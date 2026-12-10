@@ -1,5 +1,5 @@
 {
-  "matches {\"body\":{\"inputs\":{\"maxRent\":\"2000000\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"vault\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"bunker/owner.set\",\"version\":\"1.0.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"maxRent\":\"2000000\",\"owner\":\"8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm\",\"vault\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"bunker/owner.set\",\"version\":\"1.0.0\"}": {
     "answer": [
       {
         "id": "bunker/bunker.owner.set.ed25519",
@@ -12,7 +12,7 @@
         "failed": null,
         "inputs": {
           "vault": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
-          "owner": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
+          "owner": "8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm",
           "maxRent": "2000000"
         }
       },
@@ -198,10 +198,7 @@
               }
             ]
           }
-        ],
-        "outputs": {
-          "sol": "systemProgram"
-        }
+        ]
       },
       "postConditions": [
         {

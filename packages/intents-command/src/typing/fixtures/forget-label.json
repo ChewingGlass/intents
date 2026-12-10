@@ -1,4 +1,22 @@
 {
+  "matches {\"body\":{\"inputs\":{\"addresses\":[\"8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm\"],\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/labels.remove\",\"version\":\"1.2.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/sdp.labels.remove",
+        "version": "1.1.1",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "applies",
+        "reason": null,
+        "failed": null,
+        "inputs": {
+          "owner": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
+          "addresses": ["8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm"]
+        }
+      }
+    ]
+  },
   "matches {\"body\":{\"inputs\":{\"addresses\":[\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"],\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/labels.remove\",\"version\":\"1.2.0\"}": {
     "answer": [
       {

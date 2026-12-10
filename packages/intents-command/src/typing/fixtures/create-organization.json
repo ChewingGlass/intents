@@ -1,5 +1,5 @@
 {
-  "matches {\"body\":{\"inputs\":{\"authority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"creator\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"name\":\"x\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/registry.createOrganization\",\"version\":\"1.0.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"authority\":\"8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm\",\"creator\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"name\":\"x\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/registry.createOrganization\",\"version\":\"1.0.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/sdp.registry.createOrganization",
@@ -13,12 +13,12 @@
         "inputs": {
           "creator": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
           "name": "x",
-          "authority": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE"
+          "authority": "8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm"
         }
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"authority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"creator\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"name\":\"glass\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/registry.createOrganization\",\"version\":\"1.0.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"authority\":\"8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm\",\"creator\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"name\":\"glass\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/registry.createOrganization\",\"version\":\"1.0.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/sdp.registry.createOrganization",
@@ -32,7 +32,7 @@
         "inputs": {
           "creator": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
           "name": "glass",
-          "authority": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE"
+          "authority": "8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm"
         }
       }
     ]

@@ -42,23 +42,6 @@ const REFUSAL_LIST: OpenIssue = {
   owner: "definitions",
   kinds: ["notActionable", "rawText"],
 };
-/// The saved world's interfaces predate `rank`, so route selection opens `via`.
-const UNRANKED_DEVNET: OpenIssue = {
-  issue: "the devnet interface ranks no bound yet, so the person picks via before the bound",
-  owner: "definitions",
-  kinds: ["hiddenBound"],
-};
-const UNIT_WORD: OpenIssue = {
-  issue: "I-6 a unit word after an amount whose mint is an output fills the next slot",
-  owner: "definitions",
-  kinds: ["notOffered", "deadEnd", "notPlanned"],
-};
-
-const MINT_AUTHORITY: OpenIssue = {
-  issue: "I-29 the mint rows rank by mint authority once the implementations check it",
-  owner: "definitions",
-  kinds: ["wrongCommand"],
-};
 
 /// The registry walks whose plan names each implementation's refusal.
 const refused = ["set-idl", "upgrade-program"];
@@ -153,15 +136,15 @@ export const WALKS: ActionWalk[] = [
     name: "swap-sol-for-devusdc",
     interface: "chewing.glass/token.swap",
     organizations: DEFAULT,
-    keys: [type("swap 0.001 "), pick("sol"), pick("devusdc"), TAB, TAB],
-    command: "swap 0.001 sol for devusdc pool orca sol/devusdc min out 0.022176",
+    keys: [type("swap 0.001 "), pick("sol"), pick("devusdc"), TAB],
+    command: "swap 0.001 sol for devusdc min out 0.022311",
   },
   {
     name: "swap-devusdc-for-sol",
     interface: "chewing.glass/token.swap",
     organizations: DEFAULT,
-    keys: [type("swap 1 "), pick("devusdc"), pick("sol"), TAB, TAB],
-    command: "swap 1 devusdc for sol pool orca sol/devusdc min out 0.044016601",
+    keys: [type("swap 1 "), pick("devusdc"), pick("sol"), TAB],
+    command: "swap 1 devusdc for sol min out 0.047300166",
   },
   {
     name: "swap-usdc-for-sol",
@@ -176,15 +159,15 @@ export const WALKS: ActionWalk[] = [
     name: "swap-sol-for-usdc",
     interface: "chewing.glass/token.swap",
     organizations: DEFAULT,
-    keys: [type("swap 1 "), pick("sol"), pick("usdc"), TAB, TAB],
-    command: "swap 1 sol for usdc pool orca sol/usdc min out 9.676756",
+    keys: [type("swap 1 "), pick("sol"), pick("usdc"), TAB],
+    command: "swap 1 sol for usdc min out 9.657846",
   },
   {
     name: "swap-sol-to-usdc",
     interface: "chewing.glass/token.swap",
     organizations: DEFAULT,
-    keys: [type("swap 1 sol to "), pick("usdc"), TAB, TAB],
-    command: "swap 1 sol for usdc pool orca sol/usdc min out 9.676756",
+    keys: [type("swap 1 sol to "), pick("usdc"), TAB],
+    command: "swap 1 sol for usdc min out 9.657846",
     values: { sell: "SOL", buy: "USDC" },
   },
   {
@@ -215,15 +198,14 @@ export const WALKS: ActionWalk[] = [
     organizations: DEFAULT,
     keys: [type("create token Glass GLS https://example.com/glass.json 1000 "), TAB, TAB, TAB],
     command:
-      "create token Glass GLS with metadata https://example.com/glass.json and mint 1000 via spl-token mint rent 540750 max cost 12618775",
-    open: [UNRANKED_DEVNET],
+      "create token Glass GLS with metadata https://example.com/glass.json and issue 1000 via token2022 mint rent 0.001248875 max cost 0.001248875",
   },
   {
     name: "issue-bnkr",
     interface: "chewing.glass/token.mint",
     organizations: DEFAULT,
-    keys: [type("issue 1 "), pick("bnkr"), type(`to ${RECIPIENT} `)],
-    command: `issue 1 bnkr to ${RECIPIENT}`,
+    keys: [type("mint 1 "), pick("bnkr"), type(`to ${RECIPIENT} `)],
+    command: `mint 1 bnkr to ${RECIPIENT}`,
   },
   {
     name: "launch-token",
@@ -238,15 +220,14 @@ export const WALKS: ActionWalk[] = [
     interface: "chewing.glass/stake.delegate",
     organizations: DEFAULT,
     keys: [type("stake 1 "), pick("validator")],
-    command: "stake 1 with 2f9C…gRVv",
+    command: "stake 1 sol with 23Ao…ohjF",
   },
   {
     name: "stake-sol-with-unit",
     interface: "chewing.glass/stake.delegate",
     organizations: DEFAULT,
     keys: [type("stake 1 sol "), pick("validator")],
-    command: "stake 1 sol validator",
-    open: [UNIT_WORD],
+    command: "stake 1 sol with 23Ao…ohjF",
   },
   {
     name: "stake-below-minimum",
@@ -269,10 +250,9 @@ export const WALKS: ActionWalk[] = [
     name: "issue-ranks-mints",
     interface: "chewing.glass/token.mint",
     organizations: DEFAULT,
-    keys: [type("issue 1 "), TAB],
-    command: "issue 1 bnkr to",
+    keys: [type("mint 1 "), TAB],
+    command: "mint 1 Kamino SOL shares to",
     blocked: "the walk stops at the recipient",
-    open: [MINT_AUTHORITY],
   },
   {
     name: "unstake",
@@ -287,29 +267,28 @@ export const WALKS: ActionWalk[] = [
     interface: "chewing.glass/stake.liquid",
     organizations: DEFAULT,
     keys: [type("liq"), TAB, type("0.00001 "), type("j"), TAB, TAB],
-    command: "liquid stake 0.00001 in jito min out 9653",
+    command: "liquid stake 0.00001 sol in jito min out 0.000009653",
   },
   {
     name: "liquid-stake-jito-with-unit",
     interface: "chewing.glass/stake.liquid",
     organizations: DEFAULT,
     keys: [type("liquid stake 0.00001 sol in jito "), TAB],
-    command: "liquid stake 0.00001 sol in jito min out",
-    open: [UNIT_WORD],
+    command: "liquid stake 0.00001 sol in jito min out 0.000009653",
   },
   {
     name: "liquid-stake-marinade",
     interface: "chewing.glass/stake.liquid",
     organizations: DEFAULT,
     keys: [type("liquid stake 0.01 "), pick("marinade"), TAB],
-    command: "liquid stake 0.01 in marinade min out 9050933",
+    command: "liquid stake 0.01 sol in marinade min out 0.009049658",
   },
   {
     name: "deposit-sol-kamino",
     interface: "chewing.glass/vault.deposit",
     organizations: DEFAULT,
     keys: [type("deposit 0.01 "), pick("sol"), pick("kamino lend sol"), TAB],
-    command: "deposit 0.01 sol into kamino lend sol min shares 9900000",
+    command: "deposit 0.01 sol into kamino lend sol min shares 9.9",
   },
   {
     name: "withdraw-all-kamino",
@@ -339,8 +318,7 @@ export const WALKS: ActionWalk[] = [
     organizations: DEFAULT,
     keys: [type("mint collectible Glass https://example.com/glass.json "), TAB, TAB],
     command:
-      "mint collectible Glass with metadata https://example.com/glass.json via metaplex-token-metadata max price 14429000",
-    open: [UNRANKED_DEVNET],
+      "mint collectible Glass with metadata https://example.com/glass.json via metaplex-core max price 0.0011",
   },
   {
     name: "create-multisig",

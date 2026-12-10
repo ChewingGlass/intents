@@ -3,7 +3,7 @@
     "answer": [
       {
         "id": "chewing.glass/system.token.transfer",
-        "version": "1.0.2",
+        "version": "1.0.3",
         "recipe": "static",
         "approved": true,
         "deprecation": null,
@@ -20,7 +20,7 @@
       },
       {
         "id": "chewing.glass/splToken.transfer",
-        "version": "1.0.3",
+        "version": "1.0.4",
         "recipe": "static",
         "approved": true,
         "deprecation": null,
@@ -28,12 +28,26 @@
         "reason": "the check \"{inputs.mint} is owned by TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA\" does not hold",
         "failed": {
           "input": "mint",
-          "message": null
+          "message": "the mint is not an SPL Token mint"
         },
         "inputs": null
       },
       {
         "id": "chewing.glass/splToken.transfer.memo",
+        "version": "1.0.4",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{inputs.memo} is present\" does not hold",
+        "failed": {
+          "input": "memo",
+          "message": "a transfer without a memo runs through splToken.transfer"
+        },
+        "inputs": null
+      },
+      {
+        "id": "chewing.glass/system.token.transfer.memo",
         "version": "1.0.3",
         "recipe": "static",
         "approved": true,
@@ -42,27 +56,13 @@
         "reason": "the check \"{inputs.memo} is present\" does not hold",
         "failed": {
           "input": "memo",
-          "message": null
-        },
-        "inputs": null
-      },
-      {
-        "id": "chewing.glass/system.token.transfer.memo",
-        "version": "1.0.2",
-        "recipe": "static",
-        "approved": true,
-        "deprecation": null,
-        "status": "doesNotApply",
-        "reason": "the check \"{inputs.memo} is present\" does not hold",
-        "failed": {
-          "input": "memo",
-          "message": null
+          "message": "a transfer without a memo runs through system.token.transfer"
         },
         "inputs": null
       },
       {
         "id": "chewing.glass/token2022.transfer",
-        "version": "1.1.1",
+        "version": "1.1.2",
         "recipe": "program",
         "approved": true,
         "deprecation": null,
@@ -70,13 +70,13 @@
         "reason": "the check \"{inputs.mint} is owned by TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb and does not hold the extension transferFeeConfig\" does not hold",
         "failed": {
           "input": "mint",
-          "message": null
+          "message": "the mint is not a Token-2022 mint without a transfer fee"
         },
         "inputs": null
       },
       {
         "id": "chewing.glass/token2022.transfer.withTransferFee",
-        "version": "1.0.1",
+        "version": "1.0.2",
         "recipe": "program",
         "approved": true,
         "deprecation": null,
@@ -84,28 +84,30 @@
         "reason": "the check \"{inputs.mint} is owned by TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb and holds the extension transferFeeConfig\" does not hold",
         "failed": {
           "input": "mint",
-          "message": null
+          "message": "the mint is not a Token-2022 mint with a transfer fee"
         },
         "inputs": null
       }
     ]
   },
-  "document {\"id\":\"chewing.glass/system.token.transfer\",\"version\":\"1.0.2\"}": {
+  "document {\"id\":\"chewing.glass/system.token.transfer\",\"version\":\"1.0.3\"}": {
     "answer": {
       "spec": "sdp-intents@2",
       "kind": "implementation",
       "id": "chewing.glass/system.token.transfer",
-      "version": "1.0.2",
+      "version": "1.0.3",
       "cluster": "devnet",
       "implements": "chewing.glass/token.transfer@^1.1",
       "applies": [
         {
           "value": "{inputs.mint}",
-          "equals": "11111111111111111111111111111111"
+          "equals": "11111111111111111111111111111111",
+          "message": "the mint is not SOL"
         },
         {
           "value": "{inputs.memo}",
-          "present": false
+          "present": false,
+          "message": "a transfer with a memo runs through system.token.transfer.memo"
         }
       ],
       "message": "transfer {inputs.amount} SOL from {inputs.from} to {inputs.to}",

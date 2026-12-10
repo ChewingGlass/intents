@@ -3,7 +3,7 @@
     "answer": [
       {
         "id": "chewing.glass/pumpFun.curve.launch",
-        "version": "1.0.4",
+        "version": "1.0.5",
         "recipe": "static",
         "approved": true,
         "deprecation": null,
@@ -18,7 +18,7 @@
     "answer": [
       {
         "id": "chewing.glass/pumpFun.curve.launch",
-        "version": "1.0.4",
+        "version": "1.0.5",
         "recipe": "static",
         "approved": true,
         "deprecation": null,
@@ -33,7 +33,7 @@
     "answer": [
       {
         "id": "chewing.glass/pumpFun.curve.launch",
-        "version": "1.0.4",
+        "version": "1.0.5",
         "recipe": "static",
         "approved": true,
         "deprecation": null,
@@ -48,7 +48,7 @@
     "answer": [
       {
         "id": "chewing.glass/pumpFun.curve.launch",
-        "version": "1.0.4",
+        "version": "1.0.5",
         "recipe": "static",
         "approved": true,
         "deprecation": null,
@@ -63,22 +63,7 @@
     "answer": [
       {
         "id": "chewing.glass/pumpFun.curve.launch",
-        "version": "1.0.4",
-        "recipe": "static",
-        "approved": true,
-        "deprecation": null,
-        "status": "invalidInputs",
-        "reason": "expected a string, found null",
-        "failed": null,
-        "inputs": null
-      }
-    ]
-  },
-  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"0.01\"},\"creator\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"minTokens\":\"0\",\"mint\":null,\"name\":\"Glass\",\"quote\":\"BRjpCHtyQLNCo8gqRUr8jtdAj5AjPYQaoqbvcZiHok1k\",\"symbol\":\"GLS\",\"uri\":\"https://example.com/glass.json\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.launch\",\"version\":\"1.3.0\"}": {
-    "answer": [
-      {
-        "id": "chewing.glass/pumpFun.curve.launch",
-        "version": "1.0.4",
+        "version": "1.0.5",
         "recipe": "static",
         "approved": true,
         "deprecation": null,
@@ -93,7 +78,37 @@
     "answer": [
       {
         "id": "chewing.glass/pumpFun.curve.launch",
-        "version": "1.0.4",
+        "version": "1.0.5",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "invalidInputs",
+        "reason": "expected a string, found null",
+        "failed": null,
+        "inputs": null
+      }
+    ]
+  },
+  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"0.01\"},\"creator\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"minTokens\":\"0\",\"mint\":null,\"name\":\"Glass\",\"quote\":\"FRBsLX5yuWaNrQDoQ3VzAjT4SmZrjisNKgyzhzwuz36o\",\"symbol\":\"GLS\",\"uri\":\"https://example.com/glass.json\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.launch\",\"version\":\"1.3.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/pumpFun.curve.launch",
+        "version": "1.0.5",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "invalidInputs",
+        "reason": "expected a string, found null",
+        "failed": null,
+        "inputs": null
+      }
+    ]
+  },
+  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"0.01\"},\"creator\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"minTokens\":\"0\",\"mint\":null,\"name\":\"Glass\",\"quote\":\"BRjpCHtyQLNCo8gqRUr8jtdAj5AjPYQaoqbvcZiHok1k\",\"symbol\":\"GLS\",\"uri\":\"https://example.com/glass.json\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.launch\",\"version\":\"1.3.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/pumpFun.curve.launch",
+        "version": "1.0.5",
         "recipe": "static",
         "approved": true,
         "deprecation": null,
@@ -108,7 +123,7 @@
     "answer": [
       {
         "id": "chewing.glass/pumpFun.curve.launch",
-        "version": "1.0.4",
+        "version": "1.0.5",
         "recipe": "static",
         "approved": true,
         "deprecation": null,
@@ -128,21 +143,22 @@
       }
     ]
   },
-  "document {\"id\":\"chewing.glass/pumpFun.curve.launch\",\"version\":\"1.0.4\"}": {
+  "document {\"id\":\"chewing.glass/pumpFun.curve.launch\",\"version\":\"1.0.5\"}": {
     "answer": {
       "spec": "sdp-intents@2",
       "kind": "implementation",
       "id": "chewing.glass/pumpFun.curve.launch",
-      "version": "1.0.4",
+      "version": "1.0.5",
       "cluster": "devnet",
       "implements": "chewing.glass/token.launch@^1.3",
       "reads": {
-        "quote": "chewing.glass/pumpFun.curve.launch.quote@^1.0.1"
+        "quote": "chewing.glass/pumpFun.curve.launch.quote@^1.0.2"
       },
       "applies": [
         {
           "value": "{inputs.quote}",
-          "equals": "11111111111111111111111111111111"
+          "equals": "11111111111111111111111111111111",
+          "message": "a pump.fun launch buys only with SOL"
         }
       ],
       "message": "create pump.fun coin {inputs.name} ({inputs.symbol}) at {inputs.mint} with metadata {inputs.uri} and {inputs.creator} as creator, then buy at least {inputs.minTokens} base units of it for {inputs.amount} SOL, fees included",
@@ -523,10 +539,10 @@
   "decimals \"11111111111111111111111111111111\"": {
     "answer": 9
   },
-  "read {\"implementation\":\"chewing.glass/pumpFun.curve.launch.quote@^1.0.1\",\"inputs\":{\"amount\":\"10000000\",\"quote\":\"11111111111111111111111111111111\",\"slippageBps\":500},\"interface\":\"chewing.glass/token.launch.quote@^1\"}": {
+  "read {\"implementation\":\"chewing.glass/pumpFun.curve.launch.quote@^1.0.2\",\"inputs\":{\"amount\":\"10000000\",\"quote\":\"11111111111111111111111111111111\",\"slippageBps\":500},\"interface\":\"chewing.glass/token.launch.quote@^1\"}": {
     "answer": {
       "interface": "chewing.glass/token.launch.quote@1.0.0",
-      "implementation": "chewing.glass/pumpFun.curve.launch.quote@1.0.1",
+      "implementation": "chewing.glass/pumpFun.curve.launch.quote@1.0.2",
       "recipe": "read",
       "outputs": {
         "minTokens": "32563939980639"
@@ -540,7 +556,7 @@
     "answer": [
       {
         "id": "chewing.glass/pumpFun.curve.launch",
-        "version": "1.0.4",
+        "version": "1.0.5",
         "recipe": "static",
         "approved": true,
         "deprecation": null,

@@ -1,9 +1,9 @@
 {
-  "matches {\"body\":{\"inputs\":{\"authority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"buffer\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"program\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/program.upgrade\",\"version\":\"2.0.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"authority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"buffer\":\"8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm\",\"program\":\"8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/program.upgrade\",\"version\":\"2.0.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/bpf.program.upgrade",
-        "version": "2.0.0",
+        "version": "2.0.1",
         "recipe": "program",
         "approved": true,
         "deprecation": null,
@@ -11,17 +11,17 @@
         "reason": "the check \"{inputs.program} is owned by BPFLoaderUpgradeab1e11111111111111111111111\" does not hold",
         "failed": {
           "input": "program",
-          "message": null
+          "message": "the program is not an upgradeable program"
         },
         "inputs": null
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"authority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"buffer\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"program\":\"9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/program.upgrade\",\"version\":\"2.0.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"authority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"buffer\":\"8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm\",\"program\":\"9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/program.upgrade\",\"version\":\"2.0.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/bpf.program.upgrade",
-        "version": "2.0.0",
+        "version": "2.0.1",
         "recipe": "program",
         "approved": true,
         "deprecation": null,
@@ -29,7 +29,7 @@
         "reason": "the check \"{inputs.program} is owned by BPFLoaderUpgradeab1e11111111111111111111111\" does not hold",
         "failed": {
           "input": "program",
-          "message": null
+          "message": "the program is not an upgradeable program"
         },
         "inputs": null
       }
@@ -39,7 +39,7 @@
     "answer": [
       {
         "id": "chewing.glass/bpf.program.upgrade",
-        "version": "2.0.0",
+        "version": "2.0.1",
         "recipe": "program",
         "approved": true,
         "deprecation": null,
@@ -47,7 +47,7 @@
         "reason": "the check \"{inputs.program} is owned by BPFLoaderUpgradeab1e11111111111111111111111\" does not hold",
         "failed": {
           "input": "program",
-          "message": "the program is not an account that bpf.program.upgrade takes"
+          "message": "the program is not an upgradeable program"
         },
         "inputs": null
       }

@@ -3,7 +3,7 @@
     "answer": [
       {
         "id": "chewing.glass/squads.v4.reject",
-        "version": "1.0.2",
+        "version": "1.0.3",
         "recipe": "program",
         "approved": true,
         "deprecation": null,

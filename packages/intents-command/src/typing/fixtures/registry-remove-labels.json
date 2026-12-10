@@ -35,7 +35,7 @@
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"addresses\":[\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"],\"authority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"list\":\"x\",\"organization\":\"x\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/registry.removeLabels\",\"version\":\"1.0.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"addresses\":[\"8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm\"],\"authority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"list\":\"x\",\"organization\":\"x\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/registry.removeLabels\",\"version\":\"1.0.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/sdp.registry.removeLabels",
@@ -50,7 +50,7 @@
           "authority": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
           "organization": "x",
           "list": "x",
-          "addresses": ["GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE"]
+          "addresses": ["8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm"]
         }
       }
     ]

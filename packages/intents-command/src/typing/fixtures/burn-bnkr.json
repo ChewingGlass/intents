@@ -3,29 +3,29 @@
     "answer": [
       {
         "id": "chewing.glass/splToken.burn",
-        "version": "1.0.2",
+        "version": "1.0.3",
         "recipe": "static",
         "approved": true,
         "deprecation": null,
         "status": "doesNotApply",
-        "reason": "the check \"{inputs.mint} is owned by TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA\" does not hold",
+        "reason": "the check \"{inputs.mint} is not 11111111111111111111111111111111\" does not hold",
         "failed": {
           "input": "mint",
-          "message": null
+          "message": "SOL cannot be burned"
         },
         "inputs": null
       },
       {
         "id": "chewing.glass/token2022.burn",
-        "version": "1.0.2",
+        "version": "1.0.3",
         "recipe": "static",
         "approved": true,
         "deprecation": null,
         "status": "doesNotApply",
-        "reason": "the check \"{inputs.mint} is owned by TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb\" does not hold",
+        "reason": "the check \"{inputs.mint} is not 11111111111111111111111111111111\" does not hold",
         "failed": {
           "input": "mint",
-          "message": null
+          "message": "SOL cannot be burned"
         },
         "inputs": null
       }
@@ -35,7 +35,7 @@
     "answer": [
       {
         "id": "chewing.glass/token2022.burn",
-        "version": "1.0.2",
+        "version": "1.0.3",
         "recipe": "static",
         "approved": true,
         "deprecation": null,
@@ -50,7 +50,7 @@
       },
       {
         "id": "chewing.glass/splToken.burn",
-        "version": "1.0.2",
+        "version": "1.0.3",
         "recipe": "static",
         "approved": true,
         "deprecation": null,
@@ -58,7 +58,40 @@
         "reason": "the check \"{inputs.mint} is owned by TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA\" does not hold",
         "failed": {
           "input": "mint",
-          "message": "the mint is not an account that splToken.burn takes"
+          "message": "the mint is not an SPL Token mint"
+        },
+        "inputs": null
+      }
+    ]
+  },
+  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"mint\":\"FRBsLX5yuWaNrQDoQ3VzAjT4SmZrjisNKgyzhzwuz36o\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.burn\",\"version\":\"1.1.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/splToken.burn",
+        "version": "1.0.3",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "applies",
+        "reason": null,
+        "failed": null,
+        "inputs": {
+          "owner": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
+          "mint": "FRBsLX5yuWaNrQDoQ3VzAjT4SmZrjisNKgyzhzwuz36o",
+          "amount": "1000000"
+        }
+      },
+      {
+        "id": "chewing.glass/token2022.burn",
+        "version": "1.0.3",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{inputs.mint} is owned by TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb\" does not hold",
+        "failed": {
+          "input": "mint",
+          "message": "the mint is not a Token-2022 mint"
         },
         "inputs": null
       }
@@ -68,7 +101,7 @@
     "answer": [
       {
         "id": "chewing.glass/splToken.burn",
-        "version": "1.0.2",
+        "version": "1.0.3",
         "recipe": "static",
         "approved": true,
         "deprecation": null,
@@ -83,7 +116,7 @@
       },
       {
         "id": "chewing.glass/token2022.burn",
-        "version": "1.0.2",
+        "version": "1.0.3",
         "recipe": "static",
         "approved": true,
         "deprecation": null,
@@ -91,24 +124,30 @@
         "reason": "the check \"{inputs.mint} is owned by TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb\" does not hold",
         "failed": {
           "input": "mint",
-          "message": null
+          "message": "the mint is not a Token-2022 mint"
         },
         "inputs": null
       }
     ]
   },
-  "document {\"id\":\"chewing.glass/token2022.burn\",\"version\":\"1.0.2\"}": {
+  "document {\"id\":\"chewing.glass/token2022.burn\",\"version\":\"1.0.3\"}": {
     "answer": {
       "spec": "sdp-intents@2",
       "kind": "implementation",
       "id": "chewing.glass/token2022.burn",
-      "version": "1.0.2",
+      "version": "1.0.3",
       "cluster": "devnet",
       "implements": "chewing.glass/token.burn@^1.1",
       "applies": [
         {
+          "value": "{inputs.mint}",
+          "notEquals": "11111111111111111111111111111111",
+          "message": "SOL cannot be burned"
+        },
+        {
           "account": "{inputs.mint}",
-          "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
+          "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+          "message": "the mint is not a Token-2022 mint"
         }
       ],
       "message": "burn {inputs.amount} of Token-2022 mint {inputs.mint} from {inputs.owner}",

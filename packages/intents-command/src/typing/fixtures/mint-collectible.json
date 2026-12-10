@@ -1,9 +1,41 @@
 {
-  "matches {\"body\":{\"inputs\":{\"asset\":null,\"maxPrice\":\"0\",\"name\":\"x\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"uri\":\"x\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/collectible.mint\",\"version\":\"1.2.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"authority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"mint\":\"11111111111111111111111111111111\",\"to\":\"8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.mint\",\"version\":\"1.3.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/splToken.mint",
+        "version": "1.0.4",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{inputs.mint} is not 11111111111111111111111111111111\" does not hold",
+        "failed": {
+          "input": "mint",
+          "message": "SOL cannot be minted"
+        },
+        "inputs": null
+      },
+      {
+        "id": "chewing.glass/token2022.mint",
+        "version": "1.0.4",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{inputs.mint} is not 11111111111111111111111111111111\" does not hold",
+        "failed": {
+          "input": "mint",
+          "message": "SOL cannot be minted"
+        },
+        "inputs": null
+      }
+    ]
+  },
+  "matches {\"body\":{\"inputs\":{\"asset\":null,\"maxPrice\":\"0\",\"name\":\"x\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"uri\":\"x\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/collectible.mint\",\"version\":\"1.3.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/metaplex.core.mint",
-        "version": "1.1.1",
+        "version": "1.1.2",
         "recipe": "static",
         "approved": true,
         "deprecation": null,
@@ -14,7 +46,7 @@
       },
       {
         "id": "chewing.glass/metaplex.tokenMetadata.mint",
-        "version": "1.0.4",
+        "version": "1.0.5",
         "recipe": "static",
         "approved": true,
         "deprecation": null,
@@ -25,11 +57,11 @@
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"asset\":null,\"maxPrice\":\"0\",\"name\":\"Glass\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"uri\":\"x\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/collectible.mint\",\"version\":\"1.2.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"asset\":null,\"maxPrice\":\"0\",\"name\":\"Glass\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"uri\":\"x\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/collectible.mint\",\"version\":\"1.3.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/metaplex.core.mint",
-        "version": "1.1.1",
+        "version": "1.1.2",
         "recipe": "static",
         "approved": true,
         "deprecation": null,
@@ -40,7 +72,7 @@
       },
       {
         "id": "chewing.glass/metaplex.tokenMetadata.mint",
-        "version": "1.0.4",
+        "version": "1.0.5",
         "recipe": "static",
         "approved": true,
         "deprecation": null,
@@ -51,11 +83,11 @@
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"asset\":\"CSifu3kDAzyFX9iVh7SytZa9qLnT9YmKs1b46KsHhTC9\",\"maxPrice\":\"0\",\"name\":\"Glass\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"uri\":\"https://example.com/glass.json\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/collectible.mint\",\"version\":\"1.2.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"asset\":\"CSifu3kDAzyFX9iVh7SytZa9qLnT9YmKs1b46KsHhTC9\",\"maxPrice\":\"0\",\"name\":\"Glass\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"uri\":\"https://example.com/glass.json\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/collectible.mint\",\"version\":\"1.3.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/metaplex.core.mint",
-        "version": "1.1.1",
+        "version": "1.1.2",
         "recipe": "static",
         "approved": true,
         "deprecation": null,
@@ -72,7 +104,7 @@
       },
       {
         "id": "chewing.glass/metaplex.tokenMetadata.mint",
-        "version": "1.0.4",
+        "version": "1.0.5",
         "recipe": "static",
         "approved": true,
         "deprecation": null,
@@ -89,11 +121,11 @@
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"asset\":\"2iEfJCtSV2C7AdBwKEhBemP2tk2FMSnV31mqDZrztfKk\",\"maxPrice\":\"0\",\"name\":\"Glass\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"uri\":\"https://example.com/glass.json\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/collectible.mint\",\"version\":\"1.2.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"asset\":\"2iEfJCtSV2C7AdBwKEhBemP2tk2FMSnV31mqDZrztfKk\",\"maxPrice\":\"0\",\"name\":\"Glass\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"uri\":\"https://example.com/glass.json\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/collectible.mint\",\"version\":\"1.3.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/metaplex.core.mint",
-        "version": "1.1.1",
+        "version": "1.1.2",
         "recipe": "static",
         "approved": true,
         "deprecation": null,
@@ -110,7 +142,7 @@
       },
       {
         "id": "chewing.glass/metaplex.tokenMetadata.mint",
-        "version": "1.0.4",
+        "version": "1.0.5",
         "recipe": "static",
         "approved": true,
         "deprecation": null,
@@ -127,11 +159,11 @@
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"asset\":\"E9NsoyZA7Bkz57UpeRt8RvrzhLTjGfjRuZbCEx71x9G8\",\"maxPrice\":\"0\",\"name\":\"Glass\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"uri\":\"https://example.com/glass.json\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/collectible.mint\",\"version\":\"1.2.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"asset\":\"E9NsoyZA7Bkz57UpeRt8RvrzhLTjGfjRuZbCEx71x9G8\",\"maxPrice\":\"0\",\"name\":\"Glass\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"uri\":\"https://example.com/glass.json\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/collectible.mint\",\"version\":\"1.3.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/metaplex.core.mint",
-        "version": "1.1.1",
+        "version": "1.1.2",
         "recipe": "static",
         "approved": true,
         "deprecation": null,
@@ -148,7 +180,7 @@
       },
       {
         "id": "chewing.glass/metaplex.tokenMetadata.mint",
-        "version": "1.0.4",
+        "version": "1.0.5",
         "recipe": "static",
         "approved": true,
         "deprecation": null,
@@ -165,14 +197,14 @@
       }
     ]
   },
-  "document {\"id\":\"chewing.glass/metaplex.core.mint\",\"version\":\"1.1.1\"}": {
+  "document {\"id\":\"chewing.glass/metaplex.core.mint\",\"version\":\"1.1.2\"}": {
     "answer": {
       "spec": "sdp-intents@2",
       "kind": "implementation",
       "id": "chewing.glass/metaplex.core.mint",
-      "version": "1.1.1",
+      "version": "1.1.2",
       "cluster": "devnet",
-      "implements": "chewing.glass/collectible.mint@^1.2",
+      "implements": "chewing.glass/collectible.mint@^1.3",
       "reads": {
         "quote": "chewing.glass/metaplex.core.mint.quote@^1.0.1"
       },
@@ -233,10 +265,7 @@
               }
             ]
           }
-        ],
-        "outputs": {
-          "sol": "systemProgram"
-        }
+        ]
       },
       "postConditions": [
         {
@@ -261,14 +290,14 @@
       ]
     }
   },
-  "document {\"id\":\"chewing.glass/metaplex.tokenMetadata.mint\",\"version\":\"1.0.4\"}": {
+  "document {\"id\":\"chewing.glass/metaplex.tokenMetadata.mint\",\"version\":\"1.0.5\"}": {
     "answer": {
       "spec": "sdp-intents@2",
       "kind": "implementation",
       "id": "chewing.glass/metaplex.tokenMetadata.mint",
-      "version": "1.0.4",
+      "version": "1.0.5",
       "cluster": "devnet",
-      "implements": "chewing.glass/collectible.mint@^1.2",
+      "implements": "chewing.glass/collectible.mint@^1.3",
       "reads": {
         "quote": "chewing.glass/metaplex.tokenMetadata.mint.quote@^1.0.1"
       },
@@ -433,10 +462,7 @@
               }
             ]
           }
-        ],
-        "outputs": {
-          "sol": "systemProgram"
-        }
+        ]
       },
       "postConditions": [
         {
@@ -471,11 +497,14 @@
       "display": "Quote collectible mint of Glass"
     }
   },
-  "matches {\"body\":{\"inputs\":{\"asset\":\"E9NsoyZA7Bkz57UpeRt8RvrzhLTjGfjRuZbCEx71x9G8\",\"maxPrice\":\"14429000\",\"name\":\"Glass\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"uri\":\"https://example.com/glass.json\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/collectible.mint\",\"version\":\"1.2.0\"}": {
+  "decimals \"11111111111111111111111111111111\"": {
+    "answer": 9
+  },
+  "matches {\"body\":{\"inputs\":{\"asset\":\"E9NsoyZA7Bkz57UpeRt8RvrzhLTjGfjRuZbCEx71x9G8\",\"maxPrice\":{\"decimal\":\"0.0011\"},\"name\":\"Glass\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"uri\":\"https://example.com/glass.json\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/collectible.mint\",\"version\":\"1.3.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/metaplex.core.mint",
-        "version": "1.1.1",
+        "version": "1.1.2",
         "recipe": "static",
         "approved": true,
         "deprecation": null,
@@ -487,12 +516,12 @@
           "asset": "E9NsoyZA7Bkz57UpeRt8RvrzhLTjGfjRuZbCEx71x9G8",
           "name": "Glass",
           "uri": "https://example.com/glass.json",
-          "maxPrice": "14429000"
+          "maxPrice": "1100000"
         }
       },
       {
         "id": "chewing.glass/metaplex.tokenMetadata.mint",
-        "version": "1.0.4",
+        "version": "1.0.5",
         "recipe": "static",
         "approved": true,
         "deprecation": null,
@@ -504,7 +533,7 @@
           "asset": "E9NsoyZA7Bkz57UpeRt8RvrzhLTjGfjRuZbCEx71x9G8",
           "name": "Glass",
           "uri": "https://example.com/glass.json",
-          "maxPrice": "14429000"
+          "maxPrice": "1100000"
         }
       }
     ]

@@ -20,7 +20,7 @@ const TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 // biome-ignore lint/security/noSecrets: a public program address.
 const TOKEN_2022_PROGRAM = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
 const LAMPORTS_DECIMALS = 9;
-/// A walk offers this many validators, as the page offers the cluster's vote accounts.
+/// A walk offers the first validators by vote address, so two recordings name the same ones.
 const VALIDATORS = 3;
 
 export interface LiveSource {
@@ -189,7 +189,8 @@ async function liveHoldings(source: LiveSource, offered: Offered): Promise<Holdi
 
 async function liveValidators(rpc: string): Promise<Validator[]> {
   const accounts = VoteAccounts.parse(await rpcCall(rpc, "getVoteAccounts", []));
-  return accounts.current
+  return [...accounts.current]
+    .sort((left, right) => left.votePubkey.localeCompare(right.votePubkey))
     .slice(0, VALIDATORS)
     .map((account) => ({ vote: account.votePubkey, commission: account.commission }));
 }
