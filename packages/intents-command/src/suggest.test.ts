@@ -119,7 +119,7 @@ describe("suggest", () => {
         ["chewing.glass/splToken.create", "chewing.glass/token2022.create"],
       ],
     ]);
-    const command = "create token Glass GLS with metadata https://a.b/t.json and mint 5 ";
+    const command = "create token Glass GLS with metadata https://a.b/t.json and issue 5 ";
     const hint = at(command, matches);
     expect(hint.items[0]?.label).toBe("via");
     expect(hint.rest).toBe("via <implementation>");

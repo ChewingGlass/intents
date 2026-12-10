@@ -28,7 +28,7 @@
     { "name": "freezeAuthority", "type": "address", "optional": true }
   ],
   "outputs": [],
-  "display": "Create token {inputs.name} ({inputs.symbol}) with metadata {inputs.uri} and mint {inputs.supply} {inputs.symbol} to {inputs.creator} for at most {inputs.maxCost} SOL",
+  "display": "Create token {inputs.name} ({inputs.symbol}) with metadata {inputs.uri} and issue {inputs.supply} {inputs.symbol} to {inputs.creator} for at most {inputs.maxCost} SOL",
   "keywords": ["mint", "new token", "issue"],
   "postConditions": [
     { "outflow": { "from": "{inputs.creator}", "mint": "11111111111111111111111111111111", "max": "{inputs.maxCost}" } },
@@ -36,6 +36,6 @@
     { "noOtherOutflows": { "from": "{inputs.creator}" } }
   ],
   "examples": [
-    {"inputs": {"name": "Glass Coin", "symbol": "GLS", "uri": "https://example.com/glass.json", "supply": "1000", "creator": "Vault 0", "mintRent": "0.0015", "maxCost": "0.002"}, "implementation": "chewing.glass/token2022.create", "sentence": "Create token Glass Coin (GLS) with metadata https://example.com/glass.json and mint 1000 GLS to Vault 0 for at most 0.002 SOL"}
+    {"inputs": {"name": "Glass Coin", "symbol": "GLS", "uri": "https://example.com/glass.json", "supply": "1000", "creator": "Vault 0", "mintRent": "0.0015", "maxCost": "0.002"}, "implementation": "chewing.glass/token2022.create", "sentence": "Create token Glass Coin (GLS) with metadata https://example.com/glass.json and issue 1000 GLS to Vault 0 for at most 0.002 SOL"}
   ]
 }
