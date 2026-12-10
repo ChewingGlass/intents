@@ -42,8 +42,8 @@
     "outputs": { "shareMint": "shareMint" }
   },
   "landed": {
-    "sharesBurned": { "event": "WithdrawResultEvent", "field": "sharesToBurn", "sum": true },
-    "assetsPaid": { "event": "WithdrawResultEvent", "field": ["availableToSendToUser", "investedLiquidityToSendToUser"], "sum": true }
+    "sharesBurned": { "event": "WithdrawResultEvent", "field": "sharesToBurn" },
+    "assetsPaid": { "event": "WithdrawResultEvent", "field": ["availableToSendToUser", "investedLiquidityToSendToUser"] }
   },
   "postConditions": [
     { "invokesOnly": [

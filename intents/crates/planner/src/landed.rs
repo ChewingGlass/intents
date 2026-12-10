@@ -210,7 +210,6 @@ pub fn absence_text(absence: Absence) -> &'static str {
     match absence {
         Absence::Unbound => "unbound",
         Absence::NoEvent => "noEvent",
-        Absence::Several => "several",
         Absence::Truncated => "truncated",
         Absence::NoBalance => "noBalance",
         Absence::Opposite => "opposite",

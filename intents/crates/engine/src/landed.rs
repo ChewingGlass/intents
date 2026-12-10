@@ -8,8 +8,7 @@
 
 use sdp_intents_spec::wire::EventV1;
 use sdp_intents_spec::{
-    Address, BaseType, EventLayout, EventType, Implementation, LandedSource, SpecError, ValueRef, ValueSource,
-    ValueType,
+    Address, BaseType, EventLayout, Implementation, LandedSource, SpecError, ValueRef, ValueSource, ValueType,
 };
 
 use crate::borsh::{unsigned, LENGTH_PREFIX};
@@ -64,8 +63,6 @@ pub enum Absence {
     Unbound,
     /// No event of the layout came from the intent's instructions.
     NoEvent,
-    /// More than one event matched a binding that reads one.
-    Several,
     /// RPC cut the logs short, and the binding read a log-line event or found none.
     Truncated,
     /// No token account of the owner and the mint is in the transaction.
@@ -142,37 +139,16 @@ pub fn decode_event<'i, 'd>(
 }
 
 impl<'d> DecodedEvent<'_, 'd> {
-    /// The field at `path`, such as `amounts.shares`. Only a scalar of fixed size has a value here.
-    pub fn field(&self, path: &[u8]) -> Result<EventField<'d>, EngineError> {
-        let layout = Layout(self.layout);
-        let mut fields = self.event.fields;
-        let mut rest = self.body;
-        let mut segments = path.split(|byte| *byte == b'.').peekable();
+    /// The field that `name` names. Only a scalar of fixed size has a value here.
+    pub fn field(&self, name: &[u8]) -> Result<EventField<'d>, EngineError> {
+        let (position, field) = self.layout.field(self.event.fields, name)?;
+        let earlier = self.layout.fields(self.event.fields)?.get(..position).ok_or(SpecError::OutOfBounds)?;
+        let rest =
+            earlier.iter().try_fold(self.body, |rest, earlier| Layout(self.layout).skip(earlier.field_type, rest))?;
+        let base = self.layout.event_type(field.field_type)?;
+        let len = fixed_len(base).ok_or(EngineError::EventLayout)?;
 
-        while let Some(segment) = segments.next() {
-            let (position, field) = self.layout.field(fields, segment)?;
-            let earlier = self.layout.fields(fields)?.get(..position).ok_or(SpecError::OutOfBounds)?;
-            rest = earlier.iter().try_fold(rest, |rest, earlier| layout.skip(earlier.field_type, rest))?;
-
-            match (self.layout.event_type(field.field_type)?, segments.peek()) {
-                (EventType::Scalar(base), None) => {
-                    let len = fixed_len(base).ok_or(EngineError::EventLayout)?;
-
-                    return Ok(EventField { base, bytes: rest.get(..len).ok_or(EngineError::EventLayout)? });
-                }
-                (EventType::Struct(inner), Some(_)) => fields = inner,
-                (
-                    EventType::Scalar(_)
-                    | EventType::Struct(_)
-                    | EventType::Array { .. }
-                    | EventType::Option(_)
-                    | EventType::Vec(_),
-                    _,
-                ) => return Err(EngineError::EventLayout),
-            }
-        }
-
-        Err(EngineError::EventLayout)
+        Ok(EventField { base, bytes: rest.get(..len).ok_or(EngineError::EventLayout)? })
     }
 
     /// The fields at the paths that `paths` joins with `+`, added up as unsigned integers.
@@ -197,43 +173,10 @@ impl<'a> Recipe<'a> {
         let width = || value_type.base.integer_len().ok_or(EngineError::BadCondition);
 
         match binding.source()? {
-            LandedSource::Field { event, path } => {
-                let paths = self.implementation().text(path)?;
-
-                match self.matching(landing, event)? {
-                    EventMatches::Complete(Matched { count: 1, first: Some(first) }) => {
-                        match paths.contains(&sdp_intents_spec::PATH_SEPARATOR) {
-                            true => Ok(Landed::Value(Scalar::integer(first.sum(paths)?, width()?)?)),
-                            false => Ok(Landed::Value(Scalar::of(first.field(paths)?.bytes)?)),
-                        }
-                    }
-                    EventMatches::Complete(Matched { count: 0, .. }) => Ok(Landed::Absent(Absence::NoEvent)),
-                    EventMatches::Complete(_) => Ok(Landed::Absent(Absence::Several)),
-                    EventMatches::Truncated(Matched { count: 2.., .. }) => Ok(Landed::Absent(Absence::Several)),
-                    EventMatches::Truncated(_) => Ok(Landed::Absent(Absence::Truncated)),
-                }
-            }
-            LandedSource::Sum { event, path } => {
-                let paths = self.implementation().text(path)?;
-
-                match self.matching(landing, event)? {
-                    EventMatches::Complete(Matched { count: 0, .. }) => Ok(Landed::Absent(Absence::NoEvent)),
-                    EventMatches::Complete(_) => {
-                        let total = self.events(landing, event).try_fold(0u128, |total, decoded| {
-                            total.checked_add(decoded?.sum(paths)?).ok_or(EngineError::LandedOverflow)
-                        })?;
-
-                        Ok(Landed::Value(Scalar::integer(total, width()?)?))
-                    }
-                    EventMatches::Truncated(_) => Ok(Landed::Absent(Absence::Truncated)),
-                }
-            }
-            LandedSource::Count { event } => match self.matching(landing, event)? {
-                EventMatches::Complete(Matched { count: 0, .. }) => Ok(Landed::Absent(Absence::NoEvent)),
-                EventMatches::Complete(matched) => {
-                    Ok(Landed::Value(Scalar::integer(u128::from(matched.count), width()?)?))
-                }
-                EventMatches::Truncated(_) => Ok(Landed::Absent(Absence::Truncated)),
+            LandedSource::Sum { event, path } => match self.sum(landing, event, self.implementation().text(path)?)? {
+                EventSum::NoEvent => Ok(Landed::Absent(Absence::NoEvent)),
+                EventSum::Truncated => Ok(Landed::Absent(Absence::Truncated)),
+                EventSum::Total(total) => Ok(Landed::Value(Scalar::integer(total, width()?)?)),
             },
             LandedSource::Increase { owner, mint } => {
                 self.balance_change(outputs, landing, [owner, mint], width()?, true)
@@ -244,32 +187,24 @@ impl<'a> Recipe<'a> {
         }
     }
 
-    /// How many of the intent's events match layout `event`, and the first of them. A truncated log
-    /// leaves the count unknown unless at least one event matched and every match came from an
-    /// inner instruction.
-    fn matching<'d>(&self, landing: &Landing<'_, 'd>, event: u8) -> Result<EventMatches<'a, 'd>, EngineError> {
-        let mut matched = Matched { count: 0, first: None };
-        let mut any_from_log = false;
+    /// The fields at `paths`, added up over the intent's events of layout `event`. A truncated log
+    /// leaves the sum unknown unless at least one event matched and every match came from an inner
+    /// instruction.
+    fn sum(&self, landing: &Landing<'_, '_>, event: u8, paths: &[u8]) -> Result<EventSum, EngineError> {
+        let (count, total, any_from_log) = self.events_with_source(landing, event).try_fold(
+            (0u32, 0u128, false),
+            |(count, total, any), (decoded, from_log)| {
+                let total = total.checked_add(decoded?.sum(paths)?).ok_or(EngineError::LandedOverflow)?;
 
-        for (decoded, from_log) in self.events_with_source(landing, event) {
-            let decoded = decoded?;
-            matched.count = matched.count.saturating_add(1);
-            matched.first = matched.first.or(Some(decoded));
-            any_from_log |= from_log;
-        }
+                Ok::<_, EngineError>((count.saturating_add(1), total, any || from_log))
+            },
+        )?;
 
-        match landing.logs_truncated && (any_from_log || matched.count == 0) {
-            true => Ok(EventMatches::Truncated(matched)),
-            false => Ok(EventMatches::Complete(matched)),
-        }
-    }
-
-    fn events<'s, 'd>(
-        &'s self,
-        landing: &'s Landing<'_, 'd>,
-        event: u8,
-    ) -> impl Iterator<Item = Result<DecodedEvent<'a, 'd>, EngineError>> + 's {
-        self.events_with_source(landing, event).map(|(decoded, _)| decoded)
+        Ok(match (landing.logs_truncated && (any_from_log || count == 0), count) {
+            (true, _) => EventSum::Truncated,
+            (false, 0) => EventSum::NoEvent,
+            (false, _) => EventSum::Total(total),
+        })
     }
 
     /// Each event of layout `event` that its program printed or emitted.
@@ -337,16 +272,12 @@ impl<'a> Recipe<'a> {
     }
 }
 
-/// The events that match a layout. A count from truncated logs is a lower bound, so a reader of
-/// one event or of every event cannot take it as exact.
-enum EventMatches<'i, 'd> {
-    Complete(Matched<'i, 'd>),
-    Truncated(Matched<'i, 'd>),
-}
-
-struct Matched<'i, 'd> {
-    count: u32,
-    first: Option<DecodedEvent<'i, 'd>>,
+/// The sum of a field over the events that match a layout. A sum from truncated logs can miss an
+/// event, so it has no value.
+enum EventSum {
+    NoEvent,
+    Truncated,
+    Total(u128),
 }
 
 /// An input, an output, or an address of the implementation.
@@ -369,8 +300,7 @@ fn fixed_len(base: BaseType) -> Option<usize> {
     ValueType { base, array: false }.fixed_len()
 }
 
-/// Walks borsh bytes by an event layout. Each type names only types before it, so the walk ends,
-/// and [`EventLayout`] bounds the nodes that it visits for each byte.
+/// Walks borsh bytes by an event layout of scalar fields.
 #[derive(Clone, Copy)]
 struct Layout<'i>(EventLayout<'i>);
 
@@ -386,51 +316,34 @@ impl Layout<'_> {
     /// The bytes after one value of type `index`.
     fn skip<'d>(&self, index: u8, bytes: &'d [u8]) -> Result<&'d [u8], EngineError> {
         match self.0.event_type(index)? {
-            EventType::Scalar(BaseType::Bool) => match bytes.split_first() {
+            BaseType::Bool => match bytes.split_first() {
                 Some((0 | 1, rest)) => Ok(rest),
                 _ => Err(EngineError::EventLayout),
             },
-            EventType::Scalar(BaseType::String | BaseType::Bytes) => {
+            BaseType::String | BaseType::Bytes => {
                 let (count, rest) = length(bytes)?;
 
                 rest.get(count..).ok_or(EngineError::EventLayout)
             }
-            EventType::Scalar(base) => {
+            base @ (BaseType::U8
+            | BaseType::U16
+            | BaseType::U32
+            | BaseType::U64
+            | BaseType::U128
+            | BaseType::I8
+            | BaseType::I16
+            | BaseType::I32
+            | BaseType::I64
+            | BaseType::I128
+            | BaseType::Address
+            | BaseType::Mint
+            | BaseType::Intent
+            | BaseType::StatedIntent) => {
                 let len = fixed_len(base).ok_or(EngineError::EventLayout)?;
 
                 bytes.get(len..).ok_or(EngineError::EventLayout)
             }
-            EventType::Option(element) => match bytes.split_first() {
-                Some((0, rest)) => Ok(rest),
-                Some((1, rest)) => self.skip(element, rest),
-                _ => Err(EngineError::EventLayout),
-            },
-            EventType::Array { element, len } => self.repeat(element, usize::from(len), bytes),
-            EventType::Vec(element) => {
-                let (count, rest) = length(bytes)?;
-
-                self.repeat(element, count, rest)
-            }
-            EventType::Struct(fields) => self.skip_fields(fields, bytes),
         }
-    }
-
-    /// `count` values of type `element`. An element of no bytes, such as a struct with no fields,
-    /// takes none however many there are, so the walk stops after the first.
-    fn repeat<'d>(&self, element: u8, count: usize, bytes: &'d [u8]) -> Result<&'d [u8], EngineError> {
-        let mut rest = bytes;
-
-        for _ in 0..count {
-            let after = self.skip(element, rest)?;
-
-            if after.len() == rest.len() {
-                return Ok(after);
-            }
-
-            rest = after;
-        }
-
-        Ok(rest)
     }
 }
 
@@ -573,8 +486,6 @@ mod tests {
         let bindings = [
             r#"{ "event": "WithdrawResultEvent", "field": "sharesToBurn" }"#,
             r#"{ "event": "WithdrawResultEvent", "field": ["sharesToBurn", "availableToSendToUser"] }"#,
-            r#"{ "event": "WithdrawResultEvent", "field": "sharesToBurn", "sum": true }"#,
-            r#"{ "event": "WithdrawResultEvent", "count": true }"#,
         ];
         let data = withdraw_event(60, 40, 7, 22);
         let from_log = [Emitted { program: address(KVAULT), data: &data, from_log: true }];
@@ -589,8 +500,7 @@ mod tests {
                     "/../../definitions/chewing.glass/interfaces"
                 )));
             catalog.compile_interface(WITHDRAW).unwrap();
-            let text = KAMINO_WITHDRAW
-                .replace(r#"{ "event": "WithdrawResultEvent", "field": "sharesToBurn", "sum": true }"#, binding);
+            let text = edit(KAMINO_WITHDRAW, r#"{ "event": "WithdrawResultEvent", "field": "sharesToBurn" }"#, binding);
             let mut documents = documents();
             documents.implementation = catalog.compile_implementation(&text).unwrap().bytes.clone();
             let recipe = documents.recipe();
@@ -604,27 +514,22 @@ mod tests {
     }
 
     #[test]
-    fn a_layout_walk_reads_nested_and_variable_fields() {
+    fn a_layout_walk_reads_past_variable_fields() {
         let mut catalog = Catalog::default().with_publisher("chewing.glass", Address([7; 32])).compile_read_interfaces(
             std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/chewing.glass/interfaces")),
         );
         catalog.compile_interface(WITHDRAW).unwrap();
-        let text = KAMINO_WITHDRAW.replace(
+        let text = edit(
+            KAMINO_WITHDRAW,
             r#"["sharesToBurn", "u64"],"#,
-            r#"["memo", "string"], ["legs", { "vec": { "struct": [["reserve", "address"], ["paid", "u64"]] } }], ["fee", { "option": "u64" }], ["sharesToBurn", "u64"],"#,
+            r#"["memo", "string"], ["paid", "bool"], ["sharesToBurn", "u64"],"#,
         );
         let implementation = catalog.compile_implementation(&text).unwrap().bytes.clone();
         let view = Implementation::parse(&implementation).unwrap();
         let body = [
             &[0x14, 0xbf, 0x0f, 0xe7, 0xc4, 0x31, 0x65, 0x26][..],
             &[2, 0, 0, 0, b'h', b'i'],
-            &[2, 0, 0, 0],
-            &[1; 32],
-            &5u64.to_le_bytes(),
-            &[2; 32],
-            &6u64.to_le_bytes(),
             &[1],
-            &3u64.to_le_bytes(),
             &[60, 0, 0, 0, 0, 0, 0, 0],
             &[0; 24],
         ]
@@ -635,14 +540,22 @@ mod tests {
         assert_eq!(decode_event(&view, 0, &[0; 8]).map(|decoded| decoded.is_none()), Ok(true));
     }
 
+    /// The text with `from` replaced by `to`, which must occur in it.
+    fn edit(text: &str, from: &str, to: &str) -> String {
+        assert!(text.contains(from), "the text holds {from}");
+
+        text.replace(from, to)
+    }
+
     #[test]
     fn a_balance_change_reads_the_owners_accounts_of_the_mint() {
         let mut catalog = Catalog::default().with_publisher("chewing.glass", Address([7; 32])).compile_read_interfaces(
             std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/chewing.glass/interfaces")),
         );
         catalog.compile_interface(WITHDRAW).unwrap();
-        let text = KAMINO_WITHDRAW.replace(
-            r#""sharesBurned": { "event": "WithdrawResultEvent", "field": "sharesToBurn", "sum": true }"#,
+        let text = edit(
+            KAMINO_WITHDRAW,
+            r#""sharesBurned": { "event": "WithdrawResultEvent", "field": "sharesToBurn" }"#,
             r#""sharesBurned": { "delta": { "owner": "{inputs.owner}", "mint": "{outputs.shareMint}", "direction": "decrease" } }"#,
         );
         let mut documents = documents();

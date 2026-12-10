@@ -9,8 +9,7 @@ pub enum Scope {
     Payers,
     Accounts,
     Builder,
-    /// A field of the event that an event condition matched, by its path, such as
-    /// `{event.amounts.shares}`.
+    /// A field of the event that an outcome matched, by its name, such as `{event.amount}`.
     Event,
     /// A landed output of the interface, which only an outcome's message can name.
     Landed,

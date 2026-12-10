@@ -73,10 +73,9 @@ pub use error::SpecError;
 pub use implementation::{check_flow_guarantees, FlowDocuments, GuaranteeError, StepDocuments};
 pub use implementation::{
     check_step_binding, AddressSource, AppliesKind, BinaryOp, BindingError, BindingInput, ComputeNode, ComputeOp,
-    DeclaredFlowTier, DerivedStepIntent, Encoding, EventLayout, EventType, EventTypeKind, Implementation, LandedKind,
+    DeclaredFlowTier, DerivedStepIntent, Encoding, EventLayout, EventTypeKind, Implementation, LandedKind,
     LandedSource, RecipeKind, Segment, ShieldedEntry, ShieldedProtocol, StatedSigners, StepBinding, StepVersions,
-    EXTENSION_BYTES, KEY_BYTES, MAX_EVENT_LAYOUT_NODES, MAX_KIND_NAME_BYTES, MAX_MATCH_BYTES, MAX_TAG_BYTES,
-    PATH_SEPARATOR, RECOVERY_BIT,
+    EXTENSION_BYTES, KEY_BYTES, MAX_KIND_NAME_BYTES, MAX_MATCH_BYTES, MAX_TAG_BYTES, PATH_SEPARATOR, RECOVERY_BIT,
 };
 pub use input_schema::{InputField, InputSchema};
 pub use intent::{Intent, IntentOptions};

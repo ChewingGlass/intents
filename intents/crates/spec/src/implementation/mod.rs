@@ -37,8 +37,8 @@ pub use flow::{DeclaredFlowTier, DocumentRefV1, StepInputV1, StepV1};
 pub use guarantees::{check_flow_guarantees, FlowDocuments, GuaranteeError, StepDocuments};
 pub use inputs::{BindingInput, BindingInputV1};
 pub use landed::{
-    EventFieldV1, EventFilterV1, EventLayout, EventType, EventTypeKind, EventTypeV1, EventV1, LandedKind, LandedSource,
-    LandedV1, OutcomeV1, MAX_EVENT_LAYOUT_NODES, PATH_SEPARATOR,
+    EventFieldV1, EventFilterV1, EventLayout, EventTypeKind, EventTypeV1, EventV1, LandedKind, LandedSource, LandedV1,
+    OutcomeV1, PATH_SEPARATOR,
 };
 pub use names::NameV1;
 pub use read::ReadOutputV1;

@@ -1,11 +1,11 @@
 //! An implementation's event layouts and landed bindings, as `implementation/landed.rs` reads them.
 
 use sdp_intents_spec::wire::{EventFieldV1, EventV1, LandedV1, RangeV1};
-use sdp_intents_spec::{EventLayout, EventType, LandedSource, ValueRef, ValueSource, PATH_SEPARATOR};
+use sdp_intents_spec::{EventLayout, LandedSource, ValueRef, ValueSource, PATH_SEPARATOR};
 use serde_json::{Map, Value};
 
 use super::implementation::Document;
-use super::json::{hex, object, sparse_object, utf8};
+use super::json::{object, sparse_object, utf8};
 use super::DecompileError;
 use crate::event_layout::discriminator;
 
@@ -35,17 +35,19 @@ impl Document<'_, '_> {
             | ValueSource::ImplementationInput
             | ValueSource::StatedBuild => self.names.reference(program)?,
         };
-        let stated = (event.discriminator != discriminator(&name)).then(|| Value::from(hex(&event.discriminator)));
-        let entry = sparse_object([
-            ("program", Some(Value::from(program))),
-            ("fields", Some(self.fields(&self.view.event_layout()?, event.fields)?)),
-            ("discriminator", stated),
+        if event.discriminator != discriminator(&name) {
+            return Err(DecompileError::Unrepresentable("an event whose discriminator is not Anchor's"));
+        }
+
+        let entry = object([
+            ("program", Value::from(program)),
+            ("fields", self.fields(&self.view.event_layout()?, event.fields)?),
         ]);
 
         Ok((name, entry))
     }
 
-    /// `[["name", <type>], …]`. [`EventLayout`] bounds the nodes that the walk writes.
+    /// `[["name", <type>], …]`.
     fn fields(&self, layout: &EventLayout<'_>, fields: RangeV1) -> Result<Value, DecompileError> {
         let fields: Vec<Value> = layout
             .fields(fields)?
@@ -53,23 +55,13 @@ impl Document<'_, '_> {
             .map(|field: &EventFieldV1| {
                 let name = utf8(layout.field_name(field)?)?;
 
-                Ok(Value::Array(vec![Value::from(name), self.event_type(layout, field.field_type)?]))
+                let base = layout.event_type(field.field_type)?;
+
+                Ok(Value::Array(vec![Value::from(name), Value::from(crate::value_type::name(base))]))
             })
             .collect::<Result<_, DecompileError>>()?;
 
         Ok(Value::Array(fields))
-    }
-
-    fn event_type(&self, layout: &EventLayout<'_>, index: u8) -> Result<Value, DecompileError> {
-        Ok(match layout.event_type(index)? {
-            EventType::Scalar(base) => Value::from(crate::value_type::name(base)),
-            EventType::Array { element, len } => {
-                object([("array", Value::Array(vec![self.event_type(layout, element)?, Value::from(len)]))])
-            }
-            EventType::Option(element) => object([("option", self.event_type(layout, element)?)]),
-            EventType::Vec(element) => object([("vec", self.event_type(layout, element)?)]),
-            EventType::Struct(fields) => object([("struct", self.fields(layout, fields)?)]),
-        })
     }
 
     /// `{ "<landed output>": <binding> }`, or `None` with no bindings.
@@ -108,40 +100,22 @@ impl Document<'_, '_> {
         };
 
         match source {
-            LandedSource::Field { event, path } => self.event_binding(event, Some(path), None),
-            LandedSource::Sum { event, path } => self.event_binding(event, Some(path), Some("sum")),
-            LandedSource::Count { event } => self.event_binding(event, None, Some("count")),
+            LandedSource::Sum { event, path } => self.event_binding(event, path),
             LandedSource::Increase { owner, mint } => delta(owner, mint, None),
             LandedSource::Decrease { owner, mint } => delta(owner, mint, Some("decrease")),
         }
     }
 
-    /// `{ "event": …, "field": … }`, with `"sum": true` or `"count": true`. Paths that add up are a
-    /// list.
-    fn event_binding(
-        &self,
-        event: u8,
-        path: Option<sdp_intents_spec::wire::PoolRefV1>,
-        flag: Option<&str>,
-    ) -> Result<Value, DecompileError> {
-        let field = path
-            .map(|path| {
-                let text = utf8(self.view.text(path)?)?;
-                let paths: Vec<&str> = text.split(char::from(PATH_SEPARATOR)).collect();
+    /// `{ "event": …, "field": … }`. Fields that add up are a list.
+    fn event_binding(&self, event: u8, path: sdp_intents_spec::wire::PoolRefV1) -> Result<Value, DecompileError> {
+        let text = utf8(self.view.text(path)?)?;
+        let paths: Vec<&str> = text.split(char::from(PATH_SEPARATOR)).collect();
+        let field = match paths.as_slice() {
+            [one] => Value::from(*one),
+            _ => Value::from(paths),
+        };
 
-                Ok::<_, DecompileError>(match paths.as_slice() {
-                    [one] => Value::from(*one),
-                    _ => Value::from(paths),
-                })
-            })
-            .transpose()?;
-
-        Ok(sparse_object([
-            ("event", Some(Value::from(self.event_name(event)?))),
-            ("field", field),
-            ("sum", (flag == Some("sum")).then_some(Value::Bool(true))),
-            ("count", (flag == Some("count")).then_some(Value::Bool(true))),
-        ]))
+        Ok(object([("event", Value::from(self.event_name(event)?)), ("field", field)]))
     }
 
     pub(super) fn event_name(&self, event: u8) -> Result<&str, DecompileError> {

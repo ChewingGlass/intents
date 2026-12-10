@@ -16,7 +16,7 @@ use sdp_intents_chain::{Confirmed, Freshness, SearchBound, SearchLimit};
 use sdp_intents_client::json::from_base58;
 use sdp_intents_compiler::{mint_decimals, IdRange, MintAccount};
 use sdp_intents_engine::decode_event;
-use sdp_intents_spec::{Address, BaseType, Implementation, LandedSource, PATH_SEPARATOR};
+use sdp_intents_spec::{Address, BaseType, Implementation, LandedSource};
 
 use super::conditions::Bound;
 use super::flow::{Bindings, Flow};
@@ -158,7 +158,7 @@ fn wanted(view: &Implementation<'_>, flow: &Flow, bound: &Bound, progress: &Prog
     let mut address = None;
 
     for (path, value) in &filters_json {
-        let base = view.event_path_type(layout.fields, path.as_bytes()).map_err(ServiceError::bad_document)?;
+        let base = view.event_field_type(layout.fields, path.as_bytes()).map_err(ServiceError::bad_document)?;
         let bytes =
             encode(base, value).ok_or_else(|| refused(format!("`{value}` is not a value of the field `{path}`")))?;
 
@@ -195,38 +195,25 @@ impl MatchedEvent {
             .ok_or_else(|| ServiceError::refused("flow", format!("the event field `{path}` is not a scalar")))
     }
 
-    /// The value of an outcome's landed output, in decimal for a number.
+    /// The value of an outcome's landed output: its fields added up over the matched events, in
+    /// decimal.
     fn output(&self, view: &Implementation<'_>, source: LandedSource) -> Result<Value, ServiceError> {
-        let sum = |paths: &[u8], events: &[Vec<u8>]| {
-            events.iter().try_fold(0u128, |total, data| {
-                let value = self.decoded(view, data)?.sum(paths).map_err(engine_error)?;
-
-                total.checked_add(value).ok_or_else(|| ServiceError::refused("flow", "an outcome output overflows"))
-            })
-        };
-
-        match source {
-            LandedSource::Field { path, .. } => {
-                let paths = view.text(path).map_err(ServiceError::bad_document)?;
-
-                match paths.contains(&PATH_SEPARATOR) {
-                    true => Ok(Value::from(sum(paths, self.events.get(..1).unwrap_or_default())?.to_string())),
-                    false => self.value(view, &String::from_utf8_lossy(paths)),
-                }
-            }
-            LandedSource::Sum { path, .. } => {
-                let paths = view.text(path).map_err(ServiceError::bad_document)?;
-
-                Ok(Value::from(sum(paths, &self.events)?.to_string()))
-            }
-            LandedSource::Count { .. } => Ok(Value::from(self.events.len().to_string())),
+        let paths = match source {
+            LandedSource::Sum { path, .. } => view.text(path).map_err(ServiceError::bad_document)?,
             LandedSource::Increase { .. } | LandedSource::Decrease { .. } => {
-                Err(ServiceError::refused("flow", "an outcome output reads its event"))
+                return Err(ServiceError::refused("flow", "an outcome output reads its event"))
             }
-        }
+        };
+        let total = self.events.iter().try_fold(0u128, |total, data| {
+            let value = self.decoded(view, data)?.sum(paths).map_err(engine_error)?;
+
+            total.checked_add(value).ok_or_else(|| ServiceError::refused("flow", "an outcome output overflows"))
+        })?;
+
+        Ok(Value::from(total.to_string()))
     }
 
-    /// The outcome's message with each `{event.<path>}` in place.
+    /// The outcome's message with each `{event.<field>}` in place.
     fn render(&self, view: &Implementation<'_>, message: &str) -> String {
         replace_references(message, "event", |path| self.value(view, path).ok().map(|value| text(&value)))
     }
@@ -511,7 +498,7 @@ mod tests {
     }
 
     #[test]
-    fn an_outcome_output_reads_the_matched_event() {
+    fn an_outcome_output_adds_up_the_matched_events() {
         let bytes = redeem();
         let view = Implementation::parse(&bytes).unwrap();
         let [fulfilled, _] = view.outcomes().unwrap() else { panic!("two outcomes") };
@@ -519,12 +506,12 @@ mod tests {
         let discriminator = view.events().unwrap()[usize::from(fulfilled.event)].discriminator;
         let matched = MatchedEvent {
             index: fulfilled.event,
-            events: vec![redeem_completed(discriminator, 20_000_000)],
+            events: vec![redeem_completed(discriminator, 20_000_000), redeem_completed(discriminator, 5)],
             signature: String::new(),
             slot: 0,
         };
 
-        assert_eq!(matched.output(&view, assets_paid.source().unwrap()).unwrap(), json!("20000000"));
+        assert_eq!(matched.output(&view, assets_paid.source().unwrap()).unwrap(), json!("20000005"));
     }
 
     #[test]

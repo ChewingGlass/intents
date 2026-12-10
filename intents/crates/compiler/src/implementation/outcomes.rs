@@ -91,11 +91,7 @@ impl Build<'_, '_> {
     /// Only the outcome's event is known when the flow ends, so an output reads that event.
     fn reads_event(&mut self, binding: &sdp_intents_spec::wire::LandedV1, event: u8, node: &Node<'_>) -> bool {
         let read = match binding.source() {
-            Ok(
-                LandedSource::Field { event: read, .. }
-                | LandedSource::Sum { event: read, .. }
-                | LandedSource::Count { event: read },
-            ) => Some(read),
+            Ok(LandedSource::Sum { event: read, .. }) => Some(read),
             Ok(LandedSource::Increase { .. } | LandedSource::Decrease { .. }) | Err(_) => None,
         };
 
@@ -161,7 +157,7 @@ impl Build<'_, '_> {
     }
 
     fn read_filter(&mut self, path: &str, node: &Node<'_>, event: u8) -> Option<(EventFilterV1, BaseType)> {
-        let base = match self.events.get(usize::from(event))?.path_type(path) {
+        let base = match self.events.get(usize::from(event))?.field_type(path) {
             Ok(base) => base,
             Err(reason) => {
                 self.sink.push(Diagnostic::new(Code::UnknownReference, &node.pointer, reason));

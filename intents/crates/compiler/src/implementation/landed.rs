@@ -23,11 +23,10 @@ pub(super) struct PendingProgram {
 }
 
 /// The keys of a binding that reads an event.
-const EVENT_KEYS: [&str; 4] = ["event", "field", "sum", "count"];
+const EVENT_KEYS: [&str; 2] = ["event", "field"];
 
 impl Build<'_, '_> {
-    /// `{ "<Name>": { "program": "…", "fields": [ … ], "discriminator"?: "<hex>" } }`. The
-    /// discriminator is Anchor's unless the event states its own.
+    /// `{ "<Name>": { "program": "…", "fields": [ … ] } }`, with Anchor's discriminator.
     pub(super) fn read_events(&mut self, node: &Node<'_>) {
         let Some(mut object) = node.object(self.sink) else { return };
         let names: Vec<String> = node.value.as_object().map(|map| map.keys().cloned().collect()).unwrap_or_default();
@@ -52,28 +51,16 @@ impl Build<'_, '_> {
             Some(PendingProgram { text, pointer: program.pointer })
         });
         let fields = object.required("fields", self.sink).and_then(|fields| read_fields(&fields, self.sink));
-        let stated = object.field("discriminator").and_then(|stated| self.read_event_discriminator(&stated));
         object.finish(self.sink);
 
         let layout = EventLayout {
             name: name.to_owned(),
             program: ValueRefV1::default(),
-            discriminator: stated.unwrap_or_else(|| discriminator(name)),
+            discriminator: discriminator(name),
             fields: fields?,
         };
 
         Some((layout, program?))
-    }
-
-    fn read_event_discriminator(&mut self, node: &Node<'_>) -> Option<[u8; 8]> {
-        let text = node.str(self.sink)?;
-        match crate::encoding::hex(text).ok().and_then(|bytes| <[u8; 8]>::try_from(bytes).ok()) {
-            Some(bytes) => Some(bytes),
-            None => {
-                self.sink.push(Diagnostic::new(Code::InvalidValue, &node.pointer, "a discriminator is 8 bytes in hex"));
-                None
-            }
-        }
     }
 
     /// Each event's program: an address, an address input, or an account whose address is static.
@@ -168,26 +155,14 @@ impl Build<'_, '_> {
         source
     }
 
-    /// `{ "event": "<Name>", "field": "<path>" | ["<path>", …], "sum"?: true }` or
-    /// `{ "event": "<Name>", "count": true }`. Several paths add up, such as the two parts of a
-    /// withdrawal that a vault pays from its available tokens and from a reserve.
+    /// `{ "event": "<Name>", "field": "<field>" | ["<field>", …] }`. The fields add up over every
+    /// event that matches, such as the two parts of a withdrawal that a vault pays from its
+    /// available tokens and from a reserve.
     fn read_event_binding(&mut self, object: &mut Object<'_>, output: &Field) -> Option<LandedSource> {
         let pointer = object.pointer().to_owned();
         let event = object.required("event", self.sink).and_then(|event| self.read_event_name(&event));
-        let sum = object.field("sum").and_then(|sum| sum.bool(self.sink)).unwrap_or(false);
-        let count = object.field("count").and_then(|count| count.bool(self.sink)).unwrap_or(false);
         let field = object.field("field");
         let event = event?;
-
-        if count {
-            return match (field, sum) {
-                (None, false) => self.check_integer_output(output, &pointer).map(|()| LandedSource::Count { event }),
-                _ => {
-                    self.sink.push(Diagnostic::new(Code::InvalidValue, &pointer, "a count names no field and no sum"));
-                    None
-                }
-            };
-        }
 
         let Some(field) = field else {
             self.sink.push(
@@ -196,12 +171,8 @@ impl Build<'_, '_> {
             );
             return None;
         };
-        let path = self.read_paths(&field, event, output, sum)?;
 
-        Some(match sum {
-            true => LandedSource::Sum { event, path },
-            false => LandedSource::Field { event, path },
-        })
+        Some(LandedSource::Sum { event, path: self.read_paths(&field, event, output)? })
     }
 
     pub(super) fn read_event_name(&mut self, node: &Node<'_>) -> Option<u8> {
@@ -225,9 +196,9 @@ impl Build<'_, '_> {
         }
     }
 
-    /// One path, or several that add up, joined by `+` in the pool. A path's type must fit the
-    /// output, and paths that add up are unsigned integers.
-    fn read_paths(&mut self, node: &Node<'_>, event: u8, output: &Field, sum: bool) -> Option<PoolRefV1> {
+    /// One field, or several, joined by `+` in the pool. The fields add up, so each is an unsigned
+    /// integer, and so is the output.
+    fn read_paths(&mut self, node: &Node<'_>, event: u8, output: &Field) -> Option<PoolRefV1> {
         let paths: Vec<(String, String)> = match node.value.as_array() {
             Some(_) => node
                 .array(self.sink)?
@@ -236,9 +207,8 @@ impl Build<'_, '_> {
                 .collect::<Option<_>>()?,
             None => vec![(node.str(self.sink)?.to_owned(), node.pointer.clone())],
         };
-        let adds = sum || paths.len() > 1;
         let fits: Vec<Option<()>> =
-            paths.iter().map(|(path, pointer)| self.check_path(event, path, pointer, output, adds)).collect();
+            paths.iter().map(|(path, pointer)| self.check_path(event, path, pointer, output)).collect();
 
         if paths.is_empty() {
             self.sink.push(Diagnostic::new(Code::InvalidValue, &node.pointer, "name at least one field"));
@@ -250,9 +220,9 @@ impl Build<'_, '_> {
         Some(self.pool.add(joined.join("+").as_bytes()))
     }
 
-    fn check_path(&mut self, event: u8, path: &str, pointer: &str, output: &Field, adds: bool) -> Option<()> {
+    fn check_path(&mut self, event: u8, path: &str, pointer: &str, output: &Field) -> Option<()> {
         let layout = self.events.get(usize::from(event))?;
-        let base = match layout.path_type(path) {
+        let base = match layout.field_type(path) {
             Ok(base) => base,
             Err(reason) => {
                 self.sink.push(Diagnostic::new(Code::UnknownReference, pointer, reason));
@@ -260,21 +230,16 @@ impl Build<'_, '_> {
             }
         };
         let wanted = output.shape.value_type;
-        let fits = match adds {
-            true => base.is_unsigned() && wanted.base.is_unsigned() && !wanted.array,
-            false => fits_output(base, wanted),
-        };
 
-        if !fits {
+        if !(base.is_unsigned() && wanted.base.is_unsigned() && !wanted.array) {
             self.sink.push(Diagnostic::new(
                 Code::InvalidValue,
                 pointer,
                 format!(
-                    "`{path}` is a `{}`, which does not fit the landed output `{}`, a `{}`{}",
+                    "`{path}` is a `{}`, which does not fit the landed output `{}`, a `{}`. Only unsigned integers add up",
                     crate::value_type::name(base),
                     output.name,
                     crate::value_type::name(wanted.base),
-                    if adds { ". Only unsigned integers add up" } else { "" },
                 ),
             ));
             return None;
@@ -365,7 +330,7 @@ impl Build<'_, '_> {
                 Code::InvalidValue,
                 pointer,
                 format!(
-                    "the landed output `{}` is not an unsigned integer, so it cannot hold a count or a balance change",
+                    "the landed output `{}` is not an unsigned integer, so it cannot hold a balance change",
                     output.name
                 ),
             ));
@@ -374,11 +339,6 @@ impl Build<'_, '_> {
 
         Some(())
     }
-}
-
-/// An event field fits a landed output of its type. An address fits an address or a mint.
-fn fits_output(base: BaseType, wanted: ValueType) -> bool {
-    !wanted.array && (base == wanted.base || (base == BaseType::Address && wanted.base == BaseType::Mint))
 }
 
 #[cfg(test)]
@@ -436,8 +396,8 @@ mod tests {
         let [shares, assets] = implementation.landed().unwrap() else { panic!("two bindings") };
 
         assert_eq!(interface.landed_outputs().unwrap().len(), 2);
-        assert!(matches!(shares.source(), Ok(LandedSource::Field { event: 0, .. })));
-        let Ok(LandedSource::Field { path, .. }) = assets.source() else { panic!("a field binding") };
+        assert!(matches!(shares.source(), Ok(LandedSource::Sum { event: 0, .. })));
+        let Ok(LandedSource::Sum { path, .. }) = assets.source() else { panic!("a sum binding") };
         assert_eq!(implementation.text(path).unwrap(), b"tokenToDeposit+crankFundsToDeposit");
     }
 
