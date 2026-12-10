@@ -1,4 +1,6 @@
+import { actionsIn } from "@sdp/intents-command/model/actions";
 import { isAddress, short } from "@sdp/intents-command/model/addresses";
+import { commandAt } from "@sdp/intents-command/parse";
 import { Address } from "@solana/ui/address";
 import { Alert } from "@solana/ui/alert";
 import { Button } from "@solana/ui/button";
@@ -31,6 +33,8 @@ interface Props {
   onAdd: (multisig: MultisigReading, landed: Landed) => Promise<void>;
 }
 
+const MULTISIG_CREATE = "chewing.glass/multisig.create";
+
 /// Joining a multisig needs nothing from the wallet: a member adds the vault's address to theirs.
 export function JoinMultisig(props: Props) {
   return (
@@ -40,10 +44,7 @@ export function JoinMultisig(props: Props) {
     >
       <div className="grid grid-cols-1 gap-xl lg:grid-cols-[minmax(0,1fr)_minmax(0,20rem)]">
         <div className="flex min-w-0 max-w-sm flex-col gap-lg">
-          <p className="type-body-sm text-subtle">
-            To create one, type create multisig in the wallet's box. Once it lands, this page asks
-            for its name.
-          </p>
+          <CreatePrompt commands={props.commands} />
           <AddForm {...props} />
         </div>
 
@@ -57,6 +58,23 @@ export function JoinMultisig(props: Props) {
         </aside>
       </div>
     </Page>
+  );
+}
+
+/// Starts the create command in the wallet's box, where the person fills in the members.
+function CreatePrompt({ commands }: { commands: RowCommands }) {
+  const create = actionsIn(commands.context.offered, "wallet").find(
+    (action) => action.id === MULTISIG_CREATE
+  );
+  if (create === undefined) return null;
+
+  return (
+    <div className="flex flex-col items-start gap-xs">
+      <Button variant="secondary" onClick={() => commands.onStart(commandAt(create))}>
+        Create a multisig
+      </Button>
+      <p className="type-body-sm text-subtle">Once it lands, this page asks for its name.</p>
+    </div>
   );
 }
 
