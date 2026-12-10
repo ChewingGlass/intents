@@ -185,7 +185,7 @@ mod tests {
 
     impl Names<'_> {
         fn text(&self, bytes: &[u8]) -> Result<String, DecompileError> {
-            self.template(Template::parse(bytes, TemplateScope::CONDITION).map_err(|_| DecompileError::BadTemplate)?)
+            self.template(Template::parse(bytes, TemplateScope::OUTCOME).map_err(|_| DecompileError::BadTemplate)?)
         }
     }
 

@@ -176,7 +176,7 @@ impl<'d> DecodedEvent<'_, 'd> {
     }
 
     /// The fields at the paths that `paths` joins with `+`, added up as unsigned integers.
-    fn sum(&self, paths: &[u8]) -> Result<u128, EngineError> {
+    pub fn sum(&self, paths: &[u8]) -> Result<u128, EngineError> {
         paths.split(|byte| *byte == sdp_intents_spec::PATH_SEPARATOR).try_fold(0u128, |sum, path| {
             let field = self.field(path)?;
             let value = unsigned(field.base, field.bytes).ok_or(EngineError::EventLayout)?;

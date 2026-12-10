@@ -1,7 +1,7 @@
 //! A flow recipe's steps and outcomes, as `implementation/flow.rs` reads them.
 
-use sdp_intents_spec::wire::{ConditionV1, DocumentRefV1, OutcomeV1, StepInputV1, StepV1};
-use sdp_intents_spec::{ConditionKind, EventCondition, SpecError, ValueRef, ValueSource};
+use sdp_intents_spec::wire::{DocumentRefV1, OutcomeV1, StepInputV1, StepV1};
+use sdp_intents_spec::{ValueRef, ValueSource};
 use serde_json::{Map, Value};
 
 use super::implementation::{caret, Document};
@@ -22,31 +22,32 @@ impl Document<'_, '_> {
         ]))
     }
 
-    /// `{ <condition>, "message"?: …, "outputs"?: { "<landed output>": "{event.<path>}" } }`.
+    /// `{ "event": { "name": …, "where": { … } }, "message"?: …, "outputs"?: { … } }`.
     fn outcome(&self, outcome: &OutcomeV1) -> Result<(String, Value), DecompileError> {
         let name = utf8(self.view.text(outcome.name)?)?.to_owned();
-        let condition = self.condition(outcome.condition)?;
-        let outputs: Map<String, Value> = self
+        let filters: Map<String, Value> = self
             .view
-            .outcome_outputs(outcome)?
+            .event_filters(outcome.filters)?
             .iter()
-            .map(|output| {
-                let landed = self.names.landed.get(usize::from(output.output)).ok_or(SpecError::BadIndex)?;
-                let path = utf8(self.view.text(output.path)?)?;
+            .map(|filter| {
+                let path = utf8(self.view.text(filter.path)?)?.to_owned();
 
-                Ok((landed.clone(), Value::from(format!("{{event.{path}}}"))))
+                Ok((path, Value::from(self.names.reference(ValueRef::try_from(filter.value)?)?)))
             })
             .collect::<Result<_, DecompileError>>()?;
-        let mut entry = match condition {
-            Value::Object(entry) => entry,
-            Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) | Value::Array(_) => Map::new(),
-        };
+        let event = object([("name", Value::from(self.event_name(outcome.event)?)), ("where", Value::Object(filters))]);
+        let message = self.view.outcome_message(outcome)?;
+        let message = (!message.is_empty()).then(|| self.names.template(message)).transpose()?;
+        let outputs = self.bindings(self.view.outcome_outputs(outcome)?)?;
 
-        if !outputs.is_empty() {
-            entry.insert("outputs".to_owned(), Value::Object(outputs));
-        }
-
-        Ok((name, Value::Object(entry)))
+        Ok((
+            name,
+            sparse_object([
+                ("event", Some(event)),
+                ("message", message.map(Value::from)),
+                ("outputs", (!outputs.is_empty()).then_some(Value::Object(outputs))),
+            ]),
+        ))
     }
 
     fn step(&self, step: &StepV1) -> Result<Value, DecompileError> {
@@ -91,38 +92,6 @@ impl Document<'_, '_> {
         let id = document_name(&document.id, self.view.text(document.name)?, self.organizations)?;
 
         Ok(format!("{id}@^{}", caret(document.id.version)))
-    }
-
-    fn condition(&self, index: u8) -> Result<Value, DecompileError> {
-        let condition = self.view.condition(index)?;
-        let message = self.view.condition_message(condition)?;
-        let message = (!message.is_empty()).then(|| self.names.template(message)).transpose()?;
-        let (key, body) = self.condition_body(condition)?;
-
-        Ok(sparse_object([(key, Some(body)), ("message", message.map(Value::from))]))
-    }
-
-    fn condition_body(&self, condition: &ConditionV1) -> Result<(&'static str, Value), DecompileError> {
-        Ok(match ConditionKind::try_from(condition.kind)? {
-            ConditionKind::Event => {
-                let event = EventCondition::from_args(condition.args)?;
-                let filters: Map<String, Value> = self
-                    .view
-                    .event_filters(event.filters)?
-                    .iter()
-                    .map(|filter| {
-                        let path = utf8(self.view.text(filter.path)?)?.to_owned();
-
-                        Ok((path, Value::from(self.names.reference(ValueRef::try_from(filter.value)?)?)))
-                    })
-                    .collect::<Result<_, DecompileError>>()?;
-
-                (
-                    "event",
-                    object([("name", Value::from(self.event_name(event.event)?)), ("where", Value::Object(filters))]),
-                )
-            }
-        })
     }
 
     fn text(&self, step: &StepV1) -> Result<&str, DecompileError> {

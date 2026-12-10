@@ -12,7 +12,6 @@
 use bytemuck::{Pod, Zeroable};
 
 use super::view::Implementation;
-use super::wire::RecipeKind;
 use crate::code::wire_code;
 use crate::counts::check_index;
 use crate::{BaseType, PodU16, PoolRefV1, RangeV1, SpecError, ValueRef, ValueRefV1, ValueSource};
@@ -71,7 +70,7 @@ pub struct LandedV1 {
     pub payload: [u8; 6],
 }
 
-/// An event condition matches an event whose field at `path` holds `value`.
+/// An outcome matches an event whose field at `path` holds `value`.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
 pub struct EventFilterV1 {
@@ -79,23 +78,18 @@ pub struct EventFilterV1 {
     pub value: ValueRefV1,
 }
 
-/// A terminal outcome of a flow, such as `fulfilled`: the condition that ends the flow with it, and
-/// the landed outputs that its event gives.
+/// A terminal outcome of a flow, such as `fulfilled`. An event that a transaction after the flow's
+/// last landed step emitted, and whose fields match `filters`, ends the flow with this outcome.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
 pub struct OutcomeV1 {
     pub name: PoolRefV1,
-    pub condition: u8,
-    /// A range of the outcome outputs table.
+    pub event: u8,
+    /// A range of the event filters table. At least one filter names an address field.
+    pub filters: RangeV1,
+    pub message: PoolRefV1,
+    /// A range of the outcome outputs table, whose bindings read the outcome's event.
     pub outputs: RangeV1,
-}
-
-/// A landed output of the interface, by index, and the field of the outcome's event that holds it.
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
-pub struct OutcomeOutputV1 {
-    pub output: u8,
-    pub path: PoolRefV1,
 }
 
 wire_code! {
@@ -144,13 +138,6 @@ pub enum LandedSource {
     Count { event: u8 },
     Increase { owner: ValueRef, mint: ValueRef },
     Decrease { owner: ValueRef, mint: ValueRef },
-}
-
-/// The event and the filters of an event condition, from its payload.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct EventCondition {
-    pub event: u8,
-    pub filters: RangeV1,
 }
 
 impl EventTypeV1 {
@@ -252,27 +239,6 @@ impl LandedV1 {
                 Ok(LandedSource::Decrease { owner: owner?, mint: mint? })
             }
         }
-    }
-}
-
-impl EventCondition {
-    /// The arguments of a `ConditionV1` of kind `Event`, which hold this payload in their six bytes.
-    pub fn to_args(self) -> [ValueRefV1; 3] {
-        [
-            ValueRefV1 { source: self.event, index: self.filters.first },
-            ValueRefV1 { source: self.filters.count, index: 0 },
-            ValueRefV1::default(),
-        ]
-    }
-
-    pub fn from_args(args: [ValueRefV1; 3]) -> Result<Self, SpecError> {
-        let [first, second, third] = args;
-
-        if second.index != 0 || third != ValueRefV1::default() {
-            return Err(SpecError::BadCode);
-        }
-
-        Ok(Self { event: first.source, filters: RangeV1 { first: first.index, count: second.source } })
     }
 }
 
@@ -397,10 +363,19 @@ impl<'a> Implementation<'a> {
         self.table(self.fixed().outcomes)
     }
 
-    pub fn outcome_outputs(&self, outcome: &OutcomeV1) -> Result<&'a [OutcomeOutputV1], SpecError> {
-        let table: &'a [OutcomeOutputV1] = self.table(self.fixed().outcome_outputs)?;
+    /// The landed outputs that the outcome gives, from its event.
+    pub fn outcome_outputs(&self, outcome: &OutcomeV1) -> Result<&'a [LandedV1], SpecError> {
+        let table: &'a [LandedV1] = self.table(self.fixed().outcome_outputs)?;
 
         table.get(outcome.outputs.within(table.len())?).ok_or(SpecError::OutOfBounds)
+    }
+
+    /// The message of an outcome, which can name the payers, its event's fields, and its landed
+    /// outputs.
+    pub fn outcome_message(&self, outcome: &OutcomeV1) -> Result<crate::template::Template<'a>, SpecError> {
+        let message = self.text(outcome.message)?;
+
+        Ok(crate::template::Template::unchecked(message, crate::template::TemplateScope::OUTCOME))
     }
 
     /// The scalar type of the field that `path` names, such as `amounts.shares`, from `fields`.
@@ -410,7 +385,7 @@ impl<'a> Implementation<'a> {
 
     /// Each type names only types before it, so no layout loops, and each expands within the node
     /// budget. Each binding names an event and a path that exist, and each landed output has one
-    /// binding at most. Only a flow has outcomes.
+    /// binding at most.
     pub(super) fn validate_landed(&self) -> Result<(), SpecError> {
         let fields: &[EventFieldV1] = self.table(self.fixed().event_fields)?;
 
@@ -421,16 +396,10 @@ impl<'a> Implementation<'a> {
         let landed = self.landed()?;
         landed.iter().try_for_each(|binding| self.check_landed(binding))?;
 
-        let repeated = landed
-            .iter()
-            .enumerate()
-            .any(|(position, binding)| landed.iter().take(position).any(|earlier| earlier.output == binding.output));
-
-        if repeated || (self.recipe()? != RecipeKind::Flow && !self.outcomes()?.is_empty()) {
-            return Err(SpecError::BadRecipe);
+        match repeats_output(landed) {
+            true => Err(SpecError::BadRecipe),
+            false => Ok(()),
         }
-
-        self.outcomes()?.iter().try_for_each(|outcome| self.check_outcome(outcome))
     }
 
     fn check_event(&self, layout: &EventLayout<'a>, event: &EventV1) -> Result<(), SpecError> {
@@ -501,37 +470,46 @@ impl<'a> Implementation<'a> {
         }
     }
 
-    /// An outcome's outputs are fields of its condition's event.
-    fn check_outcome(&self, outcome: &OutcomeV1) -> Result<(), SpecError> {
+    /// An outcome names an event that exists, filters at least one address field of it with a flow
+    /// value, and binds each landed output at most once, from its own event.
+    pub(super) fn check_outcome(&self, outcome: &OutcomeV1, literals: usize) -> Result<(), SpecError> {
         self.text(outcome.name)?;
-        let condition = self.condition(outcome.condition)?;
-        let event = match crate::ConditionKind::try_from(condition.kind)? {
-            crate::ConditionKind::Event => EventCondition::from_args(condition.args)?.event,
-        };
-        let fields = self.events()?.get(usize::from(event)).ok_or(SpecError::BadIndex)?.fields;
+        self.outcome_message(outcome)?.parts().try_for_each(|part| part.map(|_| ()))?;
 
-        self.outcome_outputs(outcome)?
-            .iter()
-            .try_for_each(|output| self.event_path_type(fields, self.text(output.path)?).map(|_| ()))
-    }
+        let fields = self.events()?.get(usize::from(outcome.event)).ok_or(SpecError::BadIndex)?.fields;
+        let addresses = self.event_filters(outcome.filters)?.iter().try_fold(0usize, |addresses, filter| {
+            super::flow::check_step_value(ValueRef::try_from(filter.value)?, literals)?;
+            let base = self.event_path_type(fields, self.text(filter.path)?)?;
 
-    /// An event condition names an event that exists and filters at least one address field of it.
-    pub(super) fn check_event_condition(&self, condition: EventCondition) -> Result<(), SpecError> {
-        let fields = self.events()?.get(usize::from(condition.event)).ok_or(SpecError::BadIndex)?.fields;
-        let filters = self.event_filters(condition.filters)?;
-        let mut addresses = 0usize;
+            Ok::<_, SpecError>(addresses.saturating_add(usize::from(base == BaseType::Address)))
+        })?;
+        let outputs = self.outcome_outputs(outcome)?;
 
-        for filter in filters {
-            if self.event_path_type(fields, self.text(filter.path)?)? == BaseType::Address {
-                addresses = addresses.saturating_add(1);
+        if addresses == 0 || repeats_output(outputs) {
+            return Err(SpecError::BadRecipe);
+        }
+
+        outputs.iter().try_for_each(|binding| match binding.source()? {
+            LandedSource::Field { event, .. } | LandedSource::Sum { event, .. } | LandedSource::Count { event }
+                if event == outcome.event =>
+            {
+                self.check_landed(binding)
             }
-        }
-
-        match addresses {
-            0 => Err(SpecError::BadRecipe),
-            _ => Ok(()),
-        }
+            LandedSource::Field { .. }
+            | LandedSource::Sum { .. }
+            | LandedSource::Count { .. }
+            | LandedSource::Increase { .. }
+            | LandedSource::Decrease { .. } => Err(SpecError::BadRecipe),
+        })
     }
+}
+
+/// Whether two bindings give the same landed output.
+fn repeats_output(bindings: &[LandedV1]) -> bool {
+    bindings
+        .iter()
+        .enumerate()
+        .any(|(position, binding)| bindings.iter().take(position).any(|earlier| earlier.output == binding.output))
 }
 
 #[cfg(test)]
@@ -546,8 +524,7 @@ mod tests {
         assert_eq!(size_of::<EventTypeV1>(), 4);
         assert_eq!(size_of::<LandedV1>(), 8);
         assert_eq!(size_of::<EventFilterV1>(), 6);
-        assert_eq!(size_of::<OutcomeV1>(), 7);
-        assert_eq!(size_of::<OutcomeOutputV1>(), 5);
+        assert_eq!(size_of::<OutcomeV1>(), 13);
     }
 
     #[test]
@@ -606,12 +583,5 @@ mod tests {
         let bytes = shared_chain(40);
         let published = Implementation::parse_published(&bytes).unwrap();
         assert_eq!(published.event_layout().err(), Some(SpecError::TooLarge));
-    }
-
-    #[test]
-    fn an_event_condition_fills_the_six_bytes_of_its_arguments() {
-        let condition = EventCondition { event: 2, filters: RangeV1 { first: 5, count: 3 } };
-
-        assert_eq!(EventCondition::from_args(condition.to_args()), Ok(condition));
     }
 }

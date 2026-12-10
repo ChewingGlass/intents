@@ -84,7 +84,6 @@ impl Build<'_, '_> {
             binding_inputs: writer.table(&self.binding_inputs),
             steps: writer.table(&self.steps),
             step_inputs: writer.table(&self.step_inputs),
-            conditions: writer.table(&self.conditions),
             flow_max_tier: self.flow_tier,
             shielded: recipe.shielded.unwrap_or_default(),
             ..landed

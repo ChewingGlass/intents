@@ -45,15 +45,15 @@ impl RecipeKind {
     }
 }
 
-const _: () = assert!(core::mem::size_of::<ImplementationDocV1>() == 379);
+const _: () = assert!(core::mem::size_of::<ImplementationDocV1>() == 376);
 const _: () = assert!(core::mem::align_of::<ImplementationDocV1>() == 1);
 const _: () = assert!(core::mem::offset_of!(ImplementationDocV1, implements) == 78);
 const _: () = assert!(core::mem::offset_of!(ImplementationDocV1, applies) == 193);
 const _: () = assert!(core::mem::offset_of!(ImplementationDocV1, stated_signers) == 271);
 const _: () = assert!(core::mem::offset_of!(ImplementationDocV1, own_inputs) == 276);
-const _: () = assert!(core::mem::offset_of!(ImplementationDocV1, flow_max_tier) == 297);
-const _: () = assert!(core::mem::offset_of!(ImplementationDocV1, shielded) == 298);
-const _: () = assert!(core::mem::offset_of!(ImplementationDocV1, pool) == 375);
+const _: () = assert!(core::mem::offset_of!(ImplementationDocV1, flow_max_tier) == 294);
+const _: () = assert!(core::mem::offset_of!(ImplementationDocV1, shielded) == 295);
+const _: () = assert!(core::mem::offset_of!(ImplementationDocV1, pool) == 372);
 
 /// The worst trust tier.
 pub const MAX_TIER: u8 = 3;
@@ -183,7 +183,6 @@ pub struct ImplementationDocV1 {
     pub binding_inputs: TableRefV1,
     pub steps: TableRefV1,
     pub step_inputs: TableRefV1,
-    pub conditions: TableRefV1,
     /// The worst tier of a flow's step implementations. The service refuses a step above it, so a
     /// new step version cannot raise the tier that the interface approved.
     pub flow_max_tier: u8,

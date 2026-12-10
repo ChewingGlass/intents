@@ -73,10 +73,10 @@ pub use error::SpecError;
 pub use implementation::{check_flow_guarantees, FlowDocuments, GuaranteeError, StepDocuments};
 pub use implementation::{
     check_step_binding, AddressSource, AppliesKind, BinaryOp, BindingError, BindingInput, ComputeNode, ComputeOp,
-    ConditionKind, DeclaredFlowTier, DerivedStepIntent, Encoding, EventCondition, EventLayout, EventType,
-    EventTypeKind, Implementation, LandedKind, LandedSource, RecipeKind, Segment, ShieldedEntry, ShieldedProtocol,
-    StatedSigners, StepBinding, StepVersions, EXTENSION_BYTES, KEY_BYTES, MAX_EVENT_LAYOUT_NODES, MAX_KIND_NAME_BYTES,
-    MAX_MATCH_BYTES, MAX_TAG_BYTES, PATH_SEPARATOR, RECOVERY_BIT,
+    DeclaredFlowTier, DerivedStepIntent, Encoding, EventLayout, EventType, EventTypeKind, Implementation, LandedKind,
+    LandedSource, RecipeKind, Segment, ShieldedEntry, ShieldedProtocol, StatedSigners, StepBinding, StepVersions,
+    EXTENSION_BYTES, KEY_BYTES, MAX_EVENT_LAYOUT_NODES, MAX_KIND_NAME_BYTES, MAX_MATCH_BYTES, MAX_TAG_BYTES,
+    PATH_SEPARATOR, RECOVERY_BIT,
 };
 pub use input_schema::{InputField, InputSchema};
 pub use intent::{Intent, IntentOptions};
@@ -99,13 +99,11 @@ pub mod wire {
     pub use crate::document::{DocumentHeaderV1, DocumentIdV1, DocumentKind, SemverV1, MAGIC, SPEC_VERSION};
     pub use crate::implementation::{AccountKindV1, AuthorityV1, FunderSlotV1, StatedSignersV1};
     pub use crate::implementation::{
-        AccountV1, AppliesV1, ConditionV1, DocumentRefV1, ImplementationDocV1, InstructionV1, OutputBindingV1,
-        ReadOutputV1, SegmentV1, ShieldedV1, StepInputV1, StepV1,
+        AccountV1, AppliesV1, DocumentRefV1, ImplementationDocV1, InstructionV1, OutputBindingV1, ReadOutputV1,
+        SegmentV1, ShieldedV1, StepInputV1, StepV1,
     };
     pub use crate::implementation::{BindingInputV1, ComputeNodeV1, NameV1, ReadBindingV1};
-    pub use crate::implementation::{
-        EventFieldV1, EventFilterV1, EventTypeV1, EventV1, LandedV1, OutcomeOutputV1, OutcomeV1,
-    };
+    pub use crate::implementation::{EventFieldV1, EventFilterV1, EventTypeV1, EventV1, LandedV1, OutcomeV1};
     pub use crate::intent::IntentDocV1;
     pub use crate::interface::{
         InputKindV1, InputSourceV1, InputV1, InterfaceDocV1, InterfaceReadV1, InterfaceSuggestionsV1, LandedOutputV1,

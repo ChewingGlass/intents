@@ -251,7 +251,6 @@ impl Build<'_, '_> {
             ("segments", self.segments.len(), limits::SEGMENTS),
             ("steps", self.steps.len(), limits::STEPS),
             ("step inputs", self.step_inputs.len(), limits::STEP_INPUTS),
-            ("conditions", self.conditions.len(), limits::CONDITIONS),
             ("events", self.events.len(), limits::EVENTS),
             ("event filters", self.event_filters.len(), limits::EVENT_FILTERS),
             ("outcomes", self.outcomes.len(), limits::OUTCOMES),

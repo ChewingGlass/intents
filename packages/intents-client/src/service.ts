@@ -442,7 +442,17 @@ export type Next =
       message: string;
       checkAfter: string;
     }
-  | { kind: "done"; message: string };
+  | {
+      kind: "done";
+      message: string;
+      /// The flow's outcome, such as `fulfilled`, or `null` when the request names no outcome.
+      outcome: string | null;
+      /// The outcome's landed outputs, by name. An amount is a `ReadAmount`.
+      outputs: Record<string, unknown>;
+      /// The transaction that emitted the outcome's event, and its slot.
+      signature?: string;
+      slot?: string;
+    };
 
 /// Every call of the loop answers the same shape. The caller keeps `progress` and sends it back
 /// unchanged.

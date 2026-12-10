@@ -1,6 +1,6 @@
 //! An implementation's event layouts and landed bindings, as `implementation/landed.rs` reads them.
 
-use sdp_intents_spec::wire::{EventFieldV1, EventV1, RangeV1};
+use sdp_intents_spec::wire::{EventFieldV1, EventV1, LandedV1, RangeV1};
 use sdp_intents_spec::{EventLayout, EventType, LandedSource, ValueRef, ValueSource, PATH_SEPARATOR};
 use serde_json::{Map, Value};
 
@@ -74,9 +74,14 @@ impl Document<'_, '_> {
 
     /// `{ "<landed output>": <binding> }`, or `None` with no bindings.
     pub(super) fn landed(&self) -> Result<Option<Value>, DecompileError> {
-        let bindings: Map<String, Value> = self
-            .view
-            .landed()?
+        let bindings = self.bindings(self.view.landed()?)?;
+
+        Ok((!bindings.is_empty()).then_some(Value::Object(bindings)))
+    }
+
+    /// `{ "<landed output>": <binding> }`, of a landed table or of an outcome's outputs.
+    pub(super) fn bindings(&self, bindings: &[LandedV1]) -> Result<Map<String, Value>, DecompileError> {
+        bindings
             .iter()
             .map(|binding| {
                 let name = self
@@ -87,9 +92,7 @@ impl Document<'_, '_> {
 
                 Ok((name.clone(), self.binding(binding.source()?)?))
             })
-            .collect::<Result<_, DecompileError>>()?;
-
-        Ok((!bindings.is_empty()).then_some(Value::Object(bindings)))
+            .collect()
     }
 
     fn binding(&self, source: LandedSource) -> Result<Value, DecompileError> {

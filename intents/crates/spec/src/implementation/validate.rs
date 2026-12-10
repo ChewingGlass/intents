@@ -124,7 +124,8 @@ impl Implementation<'_> {
         let fixed = self.fixed();
         let recipe = self.recipe()?;
         let empty = |tables: &[TableRefV1]| tables.iter().all(|table| table.count == 0);
-        let flow_unused = empty(&[fixed.steps, fixed.step_inputs, fixed.conditions]) && fixed.flow_max_tier == 0;
+        let flow_tables = [fixed.steps, fixed.step_inputs, fixed.outcomes, fixed.outcome_outputs, fixed.event_filters];
+        let flow_unused = empty(&flow_tables) && fixed.flow_max_tier == 0;
         let shielded_unused = fixed.shielded == ImplementationDocV1::default().shielded;
 
         if (recipe != RecipeKind::Flow && !flow_unused)

@@ -103,8 +103,10 @@ pub(super) fn landing_wait(name: &str, planned: &PlannedStep, expires: Expiry) -
     })
 }
 
+/// The `done` of a request whose steps all landed and that names no outcome. A flow that ends with
+/// an outcome answers its name and outputs in the same fields (`events::outcome`).
 pub(super) fn done() -> Value {
-    json!({ "kind": "done", "message": "every step landed" })
+    json!({ "kind": "done", "outcome": null, "outputs": {}, "message": "every step landed" })
 }
 
 /// A `sign` says whether the caller calls `continue` after its transactions land. `next` comes first

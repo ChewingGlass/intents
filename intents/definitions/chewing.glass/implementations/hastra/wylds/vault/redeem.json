@@ -50,7 +50,7 @@
       "fulfilled": {
         "event": { "name": "RedeemCompleted", "where": { "user": "{inputs.owner}", "vault": "{inputs.asset}" } },
         "message": "Hastra paid {landed.assetsPaid} of {inputs.asset} to {inputs.owner}",
-        "outputs": { "assetsPaid": "{event.amount}" }
+        "outputs": { "assetsPaid": { "event": "RedeemCompleted", "field": "amount" } }
       },
       "cancelled": {
         "event": { "name": "RedemptionCancelled", "where": { "user": "{inputs.owner}", "vault": "{inputs.asset}" } },

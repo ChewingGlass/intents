@@ -1,20 +1,11 @@
-//! A flow recipe (`DESIGN.md`, 4.19): steps that each name an interface, with conditions on chain
-//! state.
+//! A flow recipe (`DESIGN.md`, 4.19): steps that each name an interface, and the outcomes that
+//! end the flow.
 
 use bytemuck::{Pod, Zeroable};
 
 use super::view::Implementation;
-use crate::code::wire_code;
 use crate::counts::check_index;
 use crate::{DocumentIdV1, PoolRefV1, RangeV1, SpecError, ValueRef, ValueRefV1, ValueSource};
-
-wire_code! {
-    pub enum ConditionKind {
-        /// `args` hold an `EventCondition`: an event, and filters on its fields. Holds when a
-        /// transaction after the flow's last landed step emitted a matching event.
-        Event = 1,
-    }
-}
 
 /// An interface or an implementation that a step names. `name` holds its name, such as
 /// `private.shield`, because the id holds only its hash. An empty name names no document.
@@ -47,15 +38,6 @@ pub struct StepV1 {
     /// The implementation that recovers, pinned as a step's is. Empty exactly when `recover` is.
     pub recover_implementation: DocumentRefV1,
     pub recover_inputs: RangeV1,
-}
-
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
-pub struct ConditionV1 {
-    pub kind: u8,
-    /// An unused argument has source `None`.
-    pub args: [ValueRefV1; 3],
-    pub message: PoolRefV1,
 }
 
 impl DocumentRefV1 {
@@ -91,10 +73,6 @@ impl<'a> Implementation<'a> {
 
     pub fn steps(&self) -> Result<&'a [StepV1], SpecError> {
         self.table(self.fixed().steps)
-    }
-
-    pub fn conditions(&self) -> Result<&'a [ConditionV1], SpecError> {
-        self.table(self.fixed().conditions)
     }
 
     pub fn step_inputs(&self, step: &StepV1) -> Result<&'a [StepInputV1], SpecError> {
@@ -139,14 +117,6 @@ impl<'a> Implementation<'a> {
         })
     }
 
-    /// The message of a condition, which can name the payers, its event's fields, and its outcome's
-    /// landed outputs.
-    pub fn condition_message(&self, condition: &ConditionV1) -> Result<crate::template::Template<'a>, SpecError> {
-        let message = self.text(condition.message)?;
-
-        Ok(crate::template::Template::unchecked(message, crate::template::TemplateScope::CONDITION))
-    }
-
     /// Binds the implementation's name and the name of each document that a step names to their
     /// hashes, and returns the implementation's name.
     pub fn bind_names<H: crate::name::NameHasher>(&self) -> Result<crate::name::DocumentName<'a>, SpecError> {
@@ -163,17 +133,14 @@ impl<'a> Implementation<'a> {
         self.bound_name::<H>()
     }
 
-    pub fn condition(&self, index: u8) -> Result<&'a ConditionV1, SpecError> {
-        self.conditions()?.get(usize::from(index)).ok_or(SpecError::OutOfBounds)
-    }
-
     fn step_values(&self, range: RangeV1) -> Result<&'a [StepInputV1], SpecError> {
         let values: &[StepInputV1] = self.table(self.fixed().step_inputs)?;
 
         values.get(range.within(values.len())?).ok_or(SpecError::OutOfBounds)
     }
 
-    /// Each step names an interface and a value for each of its inputs.
+    /// Each step names an interface and a value for each of its inputs, and each outcome a value
+    /// for each of its filters.
     pub(super) fn validate_flow(&self, literals: usize) -> Result<(), SpecError> {
         let steps = self.steps()?;
 
@@ -184,7 +151,7 @@ impl<'a> Implementation<'a> {
         }
 
         steps.iter().try_for_each(|step| self.check_step(step, literals))?;
-        self.conditions()?.iter().try_for_each(|condition| self.check_condition(condition, literals))
+        self.outcomes()?.iter().try_for_each(|outcome| self.check_outcome(outcome, literals))
     }
 
     fn check_step(&self, step: &StepV1, literals: usize) -> Result<(), SpecError> {
@@ -207,25 +174,10 @@ impl<'a> Implementation<'a> {
             check_step_value(ValueRef::try_from(input.value)?, literals)
         })
     }
-
-    fn check_condition(&self, condition: &ConditionV1, literals: usize) -> Result<(), SpecError> {
-        self.condition_message(condition)?.parts().try_for_each(|part| part.map(|_| ()))?;
-
-        match ConditionKind::try_from(condition.kind)? {
-            ConditionKind::Event => {
-                let event = super::landed::EventCondition::from_args(condition.args)?;
-                self.check_event_condition(event)?;
-
-                self.event_filters(event.filters)?
-                    .iter()
-                    .try_for_each(|filter| check_step_value(ValueRef::try_from(filter.value)?, literals))
-            }
-        }
-    }
 }
 
-/// A step value names an input, a payer, or a literal.
-fn check_step_value(value: ValueRef, literals: usize) -> Result<(), SpecError> {
+/// A flow value names an input, a payer, or a literal.
+pub(super) fn check_step_value(value: ValueRef, literals: usize) -> Result<(), SpecError> {
     match value.source {
         ValueSource::None => check_none(value),
         ValueSource::Input => Ok(()),
@@ -268,7 +220,6 @@ mod tests {
     fn entry_layouts_are_pinned() {
         assert_eq!(size_of::<DocumentRefV1>(), 74);
         assert_eq!(size_of::<StepV1>(), 304);
-        assert_eq!(size_of::<ConditionV1>(), 11);
         assert_eq!(size_of::<StepInputV1>(), 6);
     }
 }

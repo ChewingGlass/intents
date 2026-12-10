@@ -27,7 +27,6 @@ pub const SEGMENTS: usize = 48;
 pub const NAMES: usize = 32;
 pub const STEPS: usize = 8;
 pub const STEP_INPUTS: usize = 128;
-pub const CONDITIONS: usize = 16;
 pub const EVENTS: usize = 8;
 pub const EVENT_FIELDS: usize = 64;
 pub const EVENT_TYPES: usize = 64;
@@ -181,7 +180,6 @@ pub fn check_implementation(implementation: &Implementation<'_>) -> Result<(), L
         binding_inputs,
         steps,
         step_inputs,
-        conditions,
         flow_max_tier: _,
         shielded: _,
         pool,
@@ -230,11 +228,10 @@ pub fn check_implementation(implementation: &Implementation<'_>) -> Result<(), L
         Bound::table("binding inputs", binding_inputs, READ_INPUTS),
         Bound::table("steps", steps, STEPS),
         Bound::table("step inputs", step_inputs, STEP_INPUTS),
-        Bound::table("conditions", conditions, CONDITIONS),
     ])?;
 
-    implementation.conditions()?.iter().try_for_each(|condition| {
-        Bound::bytes("bytes of a condition's message", condition.message, TEMPLATE_BYTES).check()
+    implementation.outcomes()?.iter().try_for_each(|outcome| {
+        Bound::bytes("bytes of an outcome's message", outcome.message, TEMPLATE_BYTES).check()
     })?;
     implementation
         .names()?
@@ -288,7 +285,6 @@ mod tests {
             NAMES,
             STEPS,
             STEP_INPUTS,
-            CONDITIONS,
             EVENTS,
             EVENT_FIELDS,
             EVENT_TYPES,
@@ -308,8 +304,8 @@ mod tests {
         assert_eq!(
             limits,
             [
-                10_000, 4_096, 256, 32, 32, 16, 32, 4, 32, 32, 32, 12, 128, 48, 32, 8, 128, 16, 8, 64, 64, 16, 4, 32,
-                8, 8, 32, 64, 8, 4, 8, 8
+                10_000, 4_096, 256, 32, 32, 16, 32, 4, 32, 32, 32, 12, 128, 48, 32, 8, 128, 8, 64, 64, 16, 4, 32, 8, 8,
+                32, 64, 8, 4, 8, 8
             ]
         );
     }

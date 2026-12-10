@@ -123,32 +123,38 @@ impl Build<'_, '_> {
 
         for name in names {
             let Some(binding) = object.field(&name) else { continue };
-            let output = self.schema.landed.iter().position(|field| field.name == name);
 
-            let Some((output, field)) =
-                output.and_then(|index| Some((u8::try_from(index).ok()?, self.schema.landed.get(index)?)))
-            else {
-                let known: Vec<&str> = self.schema.landed.iter().map(|field| field.name.as_str()).collect();
-                self.sink.push(
-                    Diagnostic::new(
-                        Code::UnknownReference,
-                        &binding.pointer,
-                        format!("the interface has no landed output `{name}`"),
-                    )
-                    .help(match known.is_empty() {
-                        true => "the interface states no `landedOutputs`".to_owned(),
-                        false => format!("its landed outputs are {}", list(&known)),
-                    }),
-                );
-                continue;
-            };
-
-            if let Some(source) = self.read_binding(&binding, field.clone()) {
-                self.landed.push(LandedV1::new(output, source));
+            if let Some(binding) = self.read_landed_binding(&name, &binding) {
+                self.landed.push(binding);
             }
         }
 
         object.finish(self.sink);
+    }
+
+    /// The binding of the landed output `name`, which an outcome's outputs also read.
+    pub(super) fn read_landed_binding(&mut self, name: &str, node: &Node<'_>) -> Option<LandedV1> {
+        let output = self.schema.landed.iter().position(|field| field.name == name);
+
+        let Some((output, field)) =
+            output.and_then(|index| Some((u8::try_from(index).ok()?, self.schema.landed.get(index)?)))
+        else {
+            let known: Vec<&str> = self.schema.landed.iter().map(|field| field.name.as_str()).collect();
+            self.sink.push(
+                Diagnostic::new(
+                    Code::UnknownReference,
+                    &node.pointer,
+                    format!("the interface has no landed output `{name}`"),
+                )
+                .help(match known.is_empty() {
+                    true => "the interface states no `landedOutputs`".to_owned(),
+                    false => format!("its landed outputs are {}", list(&known)),
+                }),
+            );
+            return None;
+        };
+
+        self.read_binding(node, field.clone()).map(|source| LandedV1::new(output, source))
     }
 
     fn read_binding(&mut self, node: &Node<'_>, output: Field) -> Option<LandedSource> {
@@ -371,7 +377,7 @@ impl Build<'_, '_> {
 }
 
 /// An event field fits a landed output of its type. An address fits an address or a mint.
-pub(super) fn fits_output(base: BaseType, wanted: ValueType) -> bool {
+fn fits_output(base: BaseType, wanted: ValueType) -> bool {
     !wanted.array && (base == wanted.base || (base == BaseType::Address && wanted.base == BaseType::Mint))
 }
 
@@ -478,16 +484,15 @@ mod tests {
         let bytes = catalog.compile_implementation(HASTRA_REDEEM).unwrap().bytes.clone();
         let implementation = Implementation::parse(&bytes).unwrap();
         let [fulfilled, cancelled] = implementation.outcomes().unwrap() else { panic!("two outcomes") };
-        let message = implementation.condition(fulfilled.condition).unwrap().message;
 
         assert_eq!(implementation.text(fulfilled.name).unwrap(), b"fulfilled");
         assert_eq!(implementation.outcome_outputs(fulfilled).unwrap().len(), 1);
         assert_eq!(implementation.outcome_outputs(cancelled).unwrap().len(), 0);
-        assert_eq!(implementation.text(message).unwrap(), b"Hastra paid {l0} of {i2} to {i0}");
+        assert_eq!(implementation.text(fulfilled.message).unwrap(), b"Hastra paid {l0} of {i2} to {i0}");
     }
 
     #[test]
-    fn an_event_condition_filters_an_address_and_names_only_its_events_fields() {
+    fn an_outcome_filters_an_address_and_reads_only_its_events_fields() {
         let mut catalog = redeems();
         let no_address = edit(
             HASTRA_REDEEM,
@@ -497,9 +502,14 @@ mod tests {
         "message": "Hastra"#,
         );
         let other_field = edit(HASTRA_REDEEM, "{event.amount} of wYLDS", "{event.admin.key} of wYLDS");
-        let unbound = edit(HASTRA_REDEEM, r#""outputs": { "assetsPaid": "{event.amount}" }"#, r#""outputs": {}"#);
+        let outputs = r#""outputs": { "assetsPaid": { "event": "RedeemCompleted", "field": "amount" } }"#;
+        let unbound = edit(HASTRA_REDEEM, outputs, r#""outputs": {}"#);
+        let other_event =
+            edit(HASTRA_REDEEM, r#""event": "RedeemCompleted", "field""#, r#""event": "RedemptionCancelled", "field""#);
+
         assert_eq!(codes(&mut catalog, &no_address), [Code::MissingKey]);
         assert_eq!(codes(&mut catalog, &other_field), [Code::UnknownReference]);
         assert_eq!(codes(&mut catalog, &unbound), [Code::ReferenceNotAllowed]);
+        assert_eq!(codes(&mut catalog, &other_event), [Code::InvalidValue]);
     }
 }

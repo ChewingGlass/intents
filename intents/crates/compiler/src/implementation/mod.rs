@@ -9,6 +9,7 @@ mod declarations;
 mod flow;
 mod landed;
 mod names;
+mod outcomes;
 mod own_inputs;
 mod read;
 mod read_bindings;
@@ -25,9 +26,9 @@ pub(crate) use compile::compile_implementation;
 pub use write::guarantee_text;
 
 use sdp_intents_spec::wire::{
-    AccountKindV1, AccountV1, AppliesV1, AuthorityV1, ComputeNodeV1, ConditionV1, DocumentIdV1, EventFilterV1,
-    FunderSlotV1, InstructionV1, LandedV1, LiteralV1, NameV1, OutcomeOutputV1, OutcomeV1, OutputBindingV1, PoolRefV1,
-    PostConditionV1, ReadBindingV1, ReadOutputV1, SegmentV1, SemverV1, StatedSignersV1, StepInputV1, StepV1,
+    AccountKindV1, AccountV1, AppliesV1, AuthorityV1, ComputeNodeV1, DocumentIdV1, EventFilterV1, FunderSlotV1,
+    InstructionV1, LandedV1, LiteralV1, NameV1, OutcomeV1, OutputBindingV1, PoolRefV1, PostConditionV1, ReadBindingV1,
+    ReadOutputV1, SegmentV1, SemverV1, StatedSignersV1, StepInputV1, StepV1,
 };
 use sdp_intents_spec::wire::{BindingInputV1, InputKindV1, InputSourceV1, InputV1};
 
@@ -100,7 +101,6 @@ struct Build<'c, 's> {
     literal_values: Vec<Option<u128>>,
     steps: Vec<StepV1>,
     step_inputs: Vec<StepInputV1>,
-    conditions: Vec<ConditionV1>,
     flow_tier: u8,
     step_documents: Vec<flow::StepCompiled<'c>>,
     events: Vec<EventLayout>,
@@ -108,7 +108,7 @@ struct Build<'c, 's> {
     landed: Vec<LandedV1>,
     event_filters: Vec<EventFilterV1>,
     outcomes: Vec<OutcomeV1>,
-    outcome_outputs: Vec<OutcomeOutputV1>,
+    outcome_outputs: Vec<LandedV1>,
     funder_slots: Vec<FunderSlotV1>,
     account_kinds: Vec<AccountKindV1>,
     authorities: Vec<AuthorityV1>,
@@ -149,7 +149,6 @@ impl<'c, 's> Build<'c, 's> {
             literal_values: Vec::new(),
             steps: Vec::new(),
             step_inputs: Vec::new(),
-            conditions: Vec::new(),
             flow_tier: 0,
             step_documents: Vec::new(),
             events: Vec::new(),
