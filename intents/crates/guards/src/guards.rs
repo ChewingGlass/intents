@@ -18,7 +18,7 @@ use alloc::vec::Vec;
 
 use sdp_intents_engine::token::{is_blank_token_account, TokenAccount, TokenIdentity, TokenProgram};
 use sdp_intents_engine::{associated_token_account, Condition, DeclaredKind, NamedAta, Payers};
-use sdp_intents_spec::Address;
+use sdp_intents_spec::{Address, Movement};
 
 use crate::controlled::{declared_guards, kept_ranges, DeclaredGuard};
 use crate::coverage::{CoverageGuard, RemoteBuild};
@@ -105,6 +105,8 @@ pub(crate) struct NewAccountGuard {
 
 pub(crate) struct GuardInputs<'g> {
     pub(crate) conditions: Vec<Condition>,
+    /// The signer inputs, whose authorities rule 3 keeps.
+    pub(crate) owners: Vec<Address>,
     pub(crate) remote: Option<RemoteBuild>,
     pub(crate) accounts: &'g [GuardedAccount<'g>],
     /// The associated token accounts that the implementation names, which need no derivation.
@@ -123,10 +125,9 @@ impl GuardInputs<'_> {
         self.check_refunds_guarded()?;
 
         let states = self.states();
-        let fixed = self.fixed_owners();
         let lamports = self.lamport_guards(&states)?;
         let delegations = delegation_rules(&self.conditions)?;
-        let tokens = self.token_guards(&fixed, &delegations)?;
+        let tokens = self.token_guards(&self.owners, &delegations)?;
         let closed = self
             .accounts
             .iter()
@@ -135,14 +136,14 @@ impl GuardInputs<'_> {
             .collect();
         let new_accounts = self.new_account_guards()?;
         let frames = self.frame_guards()?;
-        let authorities = self.authority_guards_of(&states, &fixed)?;
-        let declared = self.declared_guards(&fixed)?;
-        let supplies = self.supply_guards(&states, &fixed)?;
-        let fresh = self.fresh_guards(&states, &fixed, &new_accounts)?;
+        let authorities = self.authority_guards_of(&states, &self.owners)?;
+        let declared = self.declared_guards(&self.owners)?;
+        let supplies = self.supply_guards(&states, &self.owners)?;
+        let fresh = self.fresh_guards(&states, &self.owners, &new_accounts)?;
 
         Ok(Guards {
             delegations,
-            owners: fixed,
+            owners: self.owners.clone(),
             lamports,
             tokens,
             new_accounts,
@@ -161,11 +162,10 @@ impl GuardInputs<'_> {
     /// its new account to the fresh account guard.
     pub(crate) fn authority_guards(&self) -> Result<Guards, GuardError> {
         let states = self.states();
-        let fixed = self.fixed_owners();
         let new_accounts = self.new_account_guards().unwrap_or_default();
         let delegations = delegation_rules(&self.conditions)?;
         let tokens = self
-            .token_guards(&fixed, &delegations)?
+            .token_guards(&self.owners, &delegations)?
             .into_iter()
             .map(|guard| TokenGuard { min_change: None, ..guard })
             .collect();
@@ -176,12 +176,12 @@ impl GuardInputs<'_> {
             tokens,
             new_accounts: Vec::new(),
             frames: Vec::new(),
-            authorities: self.authority_guards_of(&states, &fixed)?,
+            authorities: self.authority_guards_of(&states, &self.owners)?,
             declared: Vec::new(),
             closed: Vec::new(),
-            supplies: self.supply_guards(&states, &fixed)?,
-            fresh: self.fresh_guards(&states, &fixed, &new_accounts)?,
-            owners: fixed,
+            supplies: self.supply_guards(&states, &self.owners)?,
+            fresh: self.fresh_guards(&states, &self.owners, &new_accounts)?,
+            owners: self.owners.clone(),
             coverage: self.coverage()?,
         })
     }
@@ -213,24 +213,7 @@ impl GuardInputs<'_> {
 
     /// Whether any `closes` postcondition holds, which spares a scan of the accounts when none does.
     pub(crate) fn closes_any(&self) -> bool {
-        self.conditions.iter().any(|condition| matches!(condition, Condition::Closes { .. }))
-    }
-
-    /// The owners whose authorities rule 3 keeps: each signer input.
-    pub(crate) fn fixed_owners(&self) -> Vec<Address> {
-        self.conditions
-            .iter()
-            .filter_map(|condition| match *condition {
-                Condition::SignerKeepsAuthorities { owner } => Some(owner),
-                Condition::Outflow { .. }
-                | Condition::Inflow { .. }
-                | Condition::NoOtherOutflows { .. }
-                | Condition::InvokesOnly
-                | Condition::Delegates { .. }
-                | Condition::NoDelegate { .. }
-                | Condition::Closes { .. } => None,
-            })
-            .collect()
+        self.conditions.iter().any(|condition| condition.closes().is_some())
     }
 
     fn declared_guards(&self, fixed: &[Address]) -> Result<Vec<DeclaredGuard>, GuardError> {
@@ -273,9 +256,10 @@ impl GuardInputs<'_> {
 
     /// Whether a `closes` postcondition closes the token account that `held` describes.
     pub(crate) fn closes(&self, held: &TokenIdentity) -> bool {
-        self.conditions.iter().any(
-            |condition| matches!(*condition, Condition::Closes { from, mint } if from == held.authority && mint == held.mint),
-        )
+        self.conditions
+            .iter()
+            .filter_map(Condition::closes)
+            .any(|closed| closed.owner == held.authority && closed.mint == held.mint)
     }
 
     /// A closed account's lamports must return to its owner, which only a lamport guard on the owner
@@ -292,12 +276,14 @@ impl GuardInputs<'_> {
 
     /// A closed account holds nothing, so no inflow to the owner of a closed mint can hold.
     fn check_no_inflow_to_closed(&self) -> Result<(), GuardError> {
-        let closed = |to: &Address, mint: &Address| {
-            self.conditions.iter().any(|condition| matches!(*condition, Condition::Closes { from, mint: closed } if from == *to && closed == *mint))
+        let closed = |inflow: &Movement<Address, u128>| {
+            self.conditions
+                .iter()
+                .filter_map(Condition::closes)
+                .any(|closed| closed.owner == inflow.owner && closed.mint == inflow.mint)
         };
-        let conflict = self.conditions.iter().any(
-            |condition| matches!(*condition, Condition::Inflow { to, mint, min } if min > 0 && closed(&to, &mint)),
-        );
+        let conflict =
+            self.conditions.iter().filter_map(Condition::inflow).any(|inflow| inflow.amount > 0 && closed(&inflow));
 
         match conflict {
             true => Err(GuardError::InflowToClosed),
@@ -326,22 +312,13 @@ impl GuardInputs<'_> {
         let owner = &identity.authority;
         let outflow = self.conditions.iter().any(|condition| is_outflow(condition, owner, &identity.mint));
 
+        let bounds = |movement: &Movement<Address, u128>| movement.owner == *owner && movement.mint == identity.mint;
         let min_change = self.conditions.iter().try_fold(None, |bound, condition| {
-            let next = match *condition {
-                Condition::Outflow { from, mint, max } if from == *owner && mint == identity.mint => Some(negate(max)?),
-                Condition::NoOtherOutflows { from } if from == *owner && !outflow => Some(0),
-                Condition::Inflow { to, mint, min } if to == *owner && mint == identity.mint => Some(signed(min)?),
-                Condition::Outflow { .. }
-                | Condition::Inflow { .. }
-                | Condition::NoOtherOutflows { .. }
-                | Condition::SignerKeepsAuthorities { .. }
-                | Condition::InvokesOnly
-                | Condition::Delegates { .. }
-                | Condition::NoDelegate { .. }
-                | Condition::Closes { .. } => None,
-            };
+            let spend = condition.outflow().filter(bounds).map(|outflow| negate(outflow.amount)).transpose()?;
+            let kept = condition.no_other_outflows().filter(|from| from == owner && !outflow).map(|_| 0);
+            let receive = condition.inflow().filter(bounds).map(|inflow| signed(inflow.amount)).transpose()?;
 
-            Ok::<_, GuardError>(stricter(bound, next))
+            Ok::<_, GuardError>(stricter(bound, spend.or(kept).or(receive)))
         })?;
 
         let delegation = delegations.iter().any(|rule| rule.matches(identity));
@@ -360,21 +337,12 @@ impl GuardInputs<'_> {
     fn new_account_guards(&self) -> Result<Vec<NewAccountGuard>, GuardError> {
         self.conditions
             .iter()
-            .filter_map(|condition| match *condition {
-                Condition::Inflow { to, mint, min } if mint != SOL && min > 0 && self.holdings(&to, &mint) == 0 => {
-                    Some(self.new_account(&to, &mint, min))
-                }
-                Condition::Inflow { to, mint: SOL, min } if min > 0 && !self.guarded(&to) => {
-                    Some(Err(GuardError::NoInflowAccount))
-                }
-                Condition::Outflow { .. }
-                | Condition::Inflow { .. }
-                | Condition::NoOtherOutflows { .. }
-                | Condition::SignerKeepsAuthorities { .. }
-                | Condition::InvokesOnly
-                | Condition::Delegates { .. }
-                | Condition::NoDelegate { .. }
-                | Condition::Closes { .. } => None,
+            .filter_map(Condition::inflow)
+            .filter(|inflow| inflow.amount > 0)
+            .filter_map(|Movement { owner, mint, amount }| match mint == SOL {
+                false if self.holdings(&owner, &mint) == 0 => Some(self.new_account(&owner, &mint, amount)),
+                true if !self.guarded(&owner) => Some(Err(GuardError::NoInflowAccount)),
+                false | true => None,
             })
             .collect()
     }
@@ -418,18 +386,11 @@ impl GuardInputs<'_> {
     /// An outflow or an inflow of a token is bounded on one account. A guard holds one account's
     /// change and does not sum the changes of several.
     fn check_single_accounts(&self) -> Result<(), GuardError> {
-        let several = self.conditions.iter().any(|condition| match *condition {
-            Condition::Outflow { from, mint, .. } if mint != SOL => self.holdings(&from, &mint) > 1,
-            Condition::Inflow { to, mint, .. } if mint != SOL => self.holdings(&to, &mint) > 1,
-            Condition::Outflow { .. }
-            | Condition::Inflow { .. }
-            | Condition::NoOtherOutflows { .. }
-            | Condition::SignerKeepsAuthorities { .. }
-            | Condition::InvokesOnly
-            | Condition::Delegates { .. }
-            | Condition::NoDelegate { .. }
-            | Condition::Closes { .. } => false,
-        });
+        let several = self
+            .conditions
+            .iter()
+            .filter_map(|condition| condition.outflow().or(condition.inflow()))
+            .any(|movement| movement.mint != SOL && self.holdings(&movement.owner, &movement.mint) > 1);
 
         if several {
             return Err(GuardError::SeveralAccounts);
@@ -473,7 +434,7 @@ impl<'a> GuardedAccount<'a> {
 }
 
 pub(crate) fn is_outflow(condition: &Condition, address: &Address, of: &Address) -> bool {
-    matches!(condition, Condition::Outflow { from, mint, .. } if from == address && mint == of)
+    condition.outflow().is_some_and(|outflow| outflow.owner == *address && outflow.mint == *of)
 }
 
 /// Every bound must hold, so the strictest is the greatest.

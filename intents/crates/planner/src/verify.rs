@@ -2,9 +2,9 @@
 //! of `DESIGN.md`, section 4.5. Each check compares an account before the transaction with the
 //! same account after it.
 
-use sdp_intents_engine::{Condition as EngineCondition, NoAccounts, Recipe};
+use sdp_intents_engine::{NoAccounts, Recipe};
 use sdp_intents_spec::wire::{PostConditionV1, RangeV1};
-use sdp_intents_spec::{Address, CheckKind, RecipeKind, SpecError, ValueRef};
+use sdp_intents_spec::{Address, Check, Holding, RecipeKind, SpecError};
 
 use crate::remote::signer_inputs;
 use crate::{Account, Instruction, PlanError};
@@ -301,25 +301,17 @@ impl<'v, 'a> Verification<'v, 'a> {
     }
 
     fn holds(&self, condition: &Condition<'_>, all: &[Condition<'_>]) -> Result<bool, PlanError> {
-        let [first, second, third] = condition.check.args.map(ValueRef::try_from);
-        let address = |value: Result<ValueRef, SpecError>| self.values.address(value?, condition.table);
+        let address = |value| self.values.address(value, condition.table);
+        let bound = |value| self.values.bound(value, condition.table);
 
-        match CheckKind::try_from(condition.check.check)? {
-            CheckKind::Outflow => {
-                let max = self.values.bound(third?, condition.table)?;
-
-                Ok(self.outflow(&address(first)?, &address(second)?)? <= max)
-            }
-            CheckKind::Inflow => {
-                let min = self.values.bound(third?, condition.table)?;
-
-                Ok(self.inflow(&address(first)?, &address(second)?) >= min)
-            }
-            CheckKind::NoOtherOutflows => self.no_other_outflows(&address(first)?, all),
+        match condition.check.decode()? {
+            Check::Outflow { from, mint, max } => Ok(self.outflow(&address(from)?, &address(mint)?)? <= bound(max)?),
+            Check::Inflow { to, mint, min } => Ok(self.inflow(&address(to)?, &address(mint)?) >= bound(min)?),
+            Check::NoOtherOutflows { from } => self.no_other_outflows(&address(from)?, all),
             // The shared snapshot already checks these conditions together.
-            CheckKind::Delegates | CheckKind::NoDelegate => Ok(true),
-            CheckKind::InvokesOnly => self.invokes_only(condition.check.programs),
-            CheckKind::Closes => Ok(self.closes(&address(first)?, &address(second)?)),
+            Check::Delegates { .. } | Check::NoDelegate { .. } => Ok(true),
+            Check::InvokesOnly { programs } => self.invokes_only(programs),
+            Check::Closes { from, mint } => Ok(self.closes(&address(from)?, &address(mint)?)),
         }
     }
 
@@ -349,19 +341,19 @@ impl<'v, 'a> Verification<'v, 'a> {
         let mut allowed_mints = Vec::new();
         let mut sol_allowed = u128::from(self.payer_allowance(from));
 
-        let unbounded = [u8::from(CheckKind::Outflow), u8::from(CheckKind::Closes)];
+        for condition in all {
+            let check = condition.check.decode()?;
+            let unbounded = check.outflow().map(|outflow| Holding { owner: outflow.owner, mint: outflow.mint });
+            let Some(holding) = unbounded.or(check.closes()) else { continue };
 
-        for condition in all.iter().filter(|condition| unbounded.contains(&condition.check.check)) {
-            let [owner, mint, max] = condition.check.args.map(ValueRef::try_from);
-
-            if self.values.address(owner?, condition.table)? != *from {
+            if self.values.address(holding.owner, condition.table)? != *from {
                 continue;
             }
 
-            let mint = self.values.address(mint?, condition.table)?;
+            let mint = self.values.address(holding.mint, condition.table)?;
 
-            if mint == Address::default() && condition.check.check == u8::from(CheckKind::Outflow) {
-                sol_allowed = sol_allowed.saturating_add(self.values.bound(max?, condition.table)?);
+            if let Some(outflow) = check.outflow().filter(|_| mint == Address::default()) {
+                sol_allowed = sol_allowed.saturating_add(self.values.bound(outflow.amount, condition.table)?);
             }
 
             allowed_mints.push(mint);
@@ -410,15 +402,16 @@ impl<'v, 'a> Verification<'v, 'a> {
         let conditions = self.conditions()?;
         let bounds = conditions
             .iter()
-            .filter(|condition| condition.check.check == u8::from(CheckKind::Outflow))
             .map(|condition| {
-                let [owner, mint, max] = condition.check.args.map(ValueRef::try_from);
-                let names_sol = self.values.address(owner?, condition.table)? == *from
-                    && self.values.address(mint?, condition.table)? == Address::default();
+                let Some(outflow) = condition.check.decode()?.outflow() else { return Ok(None) };
+                let names_sol = self.values.address(outflow.owner, condition.table)? == *from
+                    && self.values.address(outflow.mint, condition.table)? == Address::default();
 
                 match names_sol {
                     false => Ok(None),
-                    true => Ok(Some(u64::try_from(self.values.bound(max?, condition.table)?).unwrap_or(u64::MAX))),
+                    true => {
+                        Ok(Some(u64::try_from(self.values.bound(outflow.amount, condition.table)?).unwrap_or(u64::MAX)))
+                    }
                 }
             })
             .collect::<Result<Vec<Option<u64>>, PlanError>>()?;
@@ -524,10 +517,9 @@ impl<'v, 'a> Verification<'v, 'a> {
     fn closed_to(&self, owner: &Address) -> u64 {
         let Ok(conditions) = self.values.recipe.conditions(self.values.outputs) else { return 0 };
         let closed_mints: Vec<Address> = conditions
-            .filter_map(|condition| match condition {
-                Ok(EngineCondition::Closes { from, mint }) if from == *owner => Some(mint),
-                Ok(_) | Err(_) => None,
-            })
+            .filter_map(|condition| condition.ok()?.closes())
+            .filter(|closed| closed.owner == *owner)
+            .map(|closed| closed.mint)
             .collect();
         let closed = |snapshot: &&Snapshot| {
             snapshot.after.lamports == 0
@@ -544,7 +536,8 @@ impl<'v, 'a> Verification<'v, 'a> {
     fn sol_loss(&self, address: &Address) -> Result<u64, PlanError> {
         let closes = self.closes_conditions();
         let named_by_closes = |account: &Account| {
-            token_identity(account).is_some_and(|token| closes.contains(&(token.authority, token.mint)))
+            token_identity(account)
+                .is_some_and(|token| closes.contains(&Holding { owner: token.authority, mint: token.mint }))
         };
         let others = self.snapshots.iter().filter(|snapshot| snapshot.address != *address).try_fold(
             0i128,
@@ -569,15 +562,10 @@ impl<'v, 'a> Verification<'v, 'a> {
     }
 
     /// The owner and the mint of each `closes`.
-    fn closes_conditions(&self) -> Vec<(Address, Address)> {
+    fn closes_conditions(&self) -> Vec<Holding<Address>> {
         let Ok(conditions) = self.values.recipe.conditions(self.values.outputs) else { return Vec::new() };
 
-        conditions
-            .filter_map(|condition| match condition {
-                Ok(EngineCondition::Closes { from, mint }) => Some((from, mint)),
-                Ok(_) | Err(_) => None,
-            })
-            .collect()
+        conditions.filter_map(|condition| condition.ok()?.closes()).collect()
     }
 
     fn lamport_loss(&self, address: &Address) -> u64 {

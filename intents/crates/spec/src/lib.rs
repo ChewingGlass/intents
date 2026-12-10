@@ -85,7 +85,7 @@ pub use interface::{
     InputSourceKind, Interface, KeywordError, Rank, RankFault, RankFinding, RankedInput, MAX_KEYWORDS, MAX_KEYWORD_LEN,
 };
 pub use name::{DocumentName, NameHasher};
-pub use post_condition::CheckKind;
+pub use post_condition::{Allowance, Check, CheckKind, DelegateRule, Holding, Movement};
 pub use refs::{InputTable, ValueRef, ValueSource};
 pub use registry::{is_id_part, version_seeds, END_INTENT, LABEL_BUNKER_VAULT, REGISTRY_PROGRAM, VERSION_HEADER_LEN};
 pub use role::AccountRole;

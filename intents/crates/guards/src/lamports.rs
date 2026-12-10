@@ -12,8 +12,7 @@
 use alloc::vec::Vec;
 
 use sdp_intents_engine::token::{is_token_account, AMOUNT};
-use sdp_intents_engine::Condition;
-use sdp_intents_spec::Address;
+use sdp_intents_spec::{Address, Movement};
 
 use crate::controlled::withdrawers;
 use crate::guards::{
@@ -64,16 +63,12 @@ impl GuardInputs<'_> {
     /// The addresses that a lamport bound can name, each once: the payers, and the subject of each
     /// SOL outflow, SOL inflow, `noOtherOutflows`, and `closes`. Any other address has no bound.
     fn sol_subjects(&self) -> Vec<Address> {
-        let named = self.conditions.iter().filter_map(|condition| match *condition {
-            Condition::Outflow { from, mint, .. } if mint == SOL => Some(from),
-            Condition::Inflow { to, mint, .. } if mint == SOL => Some(to),
-            Condition::NoOtherOutflows { from } | Condition::Closes { from, .. } => Some(from),
-            Condition::Outflow { .. }
-            | Condition::Inflow { .. }
-            | Condition::SignerKeepsAuthorities { .. }
-            | Condition::InvokesOnly
-            | Condition::Delegates { .. }
-            | Condition::NoDelegate { .. } => None,
+        let named = self.conditions.iter().filter_map(|condition| {
+            let sol = condition.outflow().or(condition.inflow()).filter(|movement| movement.mint == SOL);
+
+            sol.map(|movement| movement.owner)
+                .or(condition.no_other_outflows())
+                .or(condition.closes().map(|closed| closed.owner))
         });
 
         [*self.payers.fee, *self.payers.rent].into_iter().chain(named).fold(Vec::new(), |mut subjects, address| {
@@ -189,28 +184,20 @@ impl GuardInputs<'_> {
         let sol_outflow = self.conditions.iter().any(|condition| is_outflow(condition, address, &SOL));
         let (spends, receives) = (side != Side::Receive, side != Side::Spend);
 
-        self.conditions.iter().try_fold(None, |bound, condition| {
-            let next = match *condition {
-                Condition::Outflow { from, mint, max } if spends && from == *address && mint == SOL => {
-                    Some(negate(add(max, allowance)?)?)
-                }
-                Condition::NoOtherOutflows { from } if spends && from == *address && !sol_outflow => {
-                    Some(negate(u128::from(allowance))?)
-                }
-                Condition::Inflow { to, mint, min } if receives && to == *address && mint == SOL => {
-                    Some(signed(min)?.checked_sub(i128::from(allowance)).ok_or(GuardError::Overflow)?)
-                }
-                Condition::Outflow { .. }
-                | Condition::Inflow { .. }
-                | Condition::NoOtherOutflows { .. }
-                | Condition::SignerKeepsAuthorities { .. }
-                | Condition::InvokesOnly
-                | Condition::Delegates { .. }
-                | Condition::NoDelegate { .. }
-                | Condition::Closes { .. } => None,
-            };
+        let bounds = |movement: &Movement<Address, u128>| movement.owner == *address && movement.mint == SOL;
 
-            Ok(stricter(bound, next))
+        self.conditions.iter().try_fold(None, |bound, condition| {
+            let spend = condition.outflow().filter(|outflow| spends && bounds(outflow));
+            let kept = condition.no_other_outflows().filter(|from| spends && !sol_outflow && from == address);
+            let receive = condition.inflow().filter(|inflow| receives && bounds(inflow));
+
+            let spend = spend.map(|outflow| negate(add(outflow.amount, allowance)?)).transpose()?;
+            let kept = kept.map(|_| negate(u128::from(allowance))).transpose()?;
+            let receive = receive
+                .map(|inflow| signed(inflow.amount)?.checked_sub(i128::from(allowance)).ok_or(GuardError::Overflow))
+                .transpose()?;
+
+            Ok(stricter(bound, spend.or(kept).or(receive)))
         })
     }
 }

@@ -4,7 +4,7 @@
 //! `max` ranks lower. The spec and the compiler both check it with [`rank_faults`].
 
 use super::wire::Rank;
-use crate::{BaseType, CheckKind, PostConditionV1, ValueRef, ValueSource, ValueType};
+use crate::{BaseType, Movement, PostConditionV1, ValueRef, ValueSource, ValueType};
 
 /// An input that states a rank, as the rule reads it.
 #[derive(Clone, Copy, Debug)]
@@ -58,21 +58,14 @@ pub fn bound_rank(conditions: &[PostConditionV1], position: u8) -> Option<Rank> 
     let input = ValueRef { source: ValueSource::Input, index: position };
 
     conditions.iter().find_map(|condition| {
-        let kind = CheckKind::try_from(condition.check).ok()?;
-        let amount = condition.args.get(kind.amount_arg()?).copied()?;
+        let check = condition.decode().ok()?;
+        let bounds =
+            |movement: Option<Movement<ValueRef, ValueRef>>| movement.is_some_and(|bound| bound.amount == input);
 
-        if ValueRef::try_from(amount).ok()? != input {
-            return None;
-        }
-
-        match kind {
-            CheckKind::Inflow => Some(Rank::Higher),
-            CheckKind::Outflow => Some(Rank::Lower),
-            CheckKind::Delegates
-            | CheckKind::NoOtherOutflows
-            | CheckKind::InvokesOnly
-            | CheckKind::NoDelegate
-            | CheckKind::Closes => None,
+        match (bounds(check.inflow()), bounds(check.outflow())) {
+            (true, _) => Some(Rank::Higher),
+            (false, true) => Some(Rank::Lower),
+            (false, false) => None,
         }
     })
 }
@@ -80,7 +73,7 @@ pub fn bound_rank(conditions: &[PostConditionV1], position: u8) -> Option<Rank> 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ValueRefV1;
+    use crate::{CheckKind, ValueRefV1};
 
     const U64: ValueType = ValueType { base: BaseType::U64, array: false };
 

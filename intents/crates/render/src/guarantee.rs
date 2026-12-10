@@ -13,8 +13,8 @@ use alloc::vec::Vec;
 
 use sdp_intents_engine::Chain;
 use sdp_intents_spec::mint::{NATIVE_MINT, NATIVE_MINT_DECIMALS};
-use sdp_intents_spec::wire::PostConditionV1;
-use sdp_intents_spec::{Address, CheckKind, RecipeKind, SpecError, ValueRef, REGISTRY_PROGRAM};
+use sdp_intents_spec::wire::{PostConditionV1, RangeV1};
+use sdp_intents_spec::{Address, Check, RecipeKind, SpecError, REGISTRY_PROGRAM};
 
 use crate::template::{base58, with_decimals};
 use crate::values::{Table, Values};
@@ -83,45 +83,41 @@ impl<C: Chain> Values<'_, '_, C> {
     }
 
     fn guarantee(&self, condition: Stated<'_>, all: &[Stated<'_>]) -> Result<String, RenderError> {
-        let check = condition.check;
-        let [first, second, third] = check.args.map(ValueRef::try_from);
-        let address = |value: Result<ValueRef, SpecError>| self.address(value?, condition.table);
+        let address = |value| self.address(value, condition.table);
+        let bound = |value| self.bound(value, condition.table);
         let name = |value| address(value).map(|address| self.name(&address));
-        let mint = |value| address(value).map(|mint| self.mint_name(&mint));
+        let mint_name = |value| address(value).map(|mint| self.mint_name(&mint));
 
-        Ok(match CheckKind::try_from(check.check)? {
-            CheckKind::Outflow => {
-                self.outflow(address(first)?, address(second)?, self.bound(third?, condition.table)?)?
-            }
-            CheckKind::Inflow => {
-                let (to, mint_address) = (address(first)?, address(second)?);
-                let rent = self.rent_clause(&to, &mint_address, ", less account rent");
-                let min = self.amount(self.bound(third?, condition.table)?, &mint_address)?;
+        Ok(match condition.check.decode()? {
+            Check::Outflow { from, mint, max } => self.outflow(address(from)?, address(mint)?, bound(max)?)?,
+            Check::Inflow { to, mint, min } => {
+                let (to, mint) = (address(to)?, address(mint)?);
+                let rent = self.rent_clause(&to, &mint, ", less account rent");
+                let min = self.amount(bound(min)?, &mint)?;
 
                 format!("At least {min} arrives in {}{rent}", self.name(&to))
             }
-            CheckKind::NoOtherOutflows => self.no_other_outflows(&address(first)?, all)?,
-            CheckKind::InvokesOnly => self.invokes_only(check)?,
-            CheckKind::Delegates => {
-                let delegate = self.address(ValueRef::try_from(check.delegate())?, condition.table)?;
-                let mint_address = address(second)?;
-
+            Check::NoOtherOutflows { from } => self.no_other_outflows(&address(from)?, all)?,
+            Check::InvokesOnly { programs } => self.invokes_only(programs)?,
+            Check::Delegates { from, mint, to, max } => format!(
+                "{} may take at most {} from each {} account that this intent writes",
+                name(to)?,
+                self.amount(bound(max)?, &address(mint)?)?,
+                name(from)?
+            ),
+            Check::NoDelegate { from, mint } => {
                 format!(
-                    "{} may take at most {} from each {} account that this intent writes",
-                    self.name(&delegate),
-                    self.amount(self.bound(third?, condition.table)?, &mint_address)?,
-                    name(first)?
+                    "No delegate may take {} from {} accounts that this intent writes",
+                    mint_name(mint)?,
+                    name(from)?
                 )
             }
-            CheckKind::NoDelegate => {
-                format!("No delegate may take {} from {} accounts that this intent writes", mint(second)?, name(first)?)
-            }
-            CheckKind::Closes => {
-                let from = name(first)?;
+            Check::Closes { from, mint } => {
+                let from = name(from)?;
 
                 format!(
                     "{from} accounts of {} that this intent writes close, and their rent returns to {from}",
-                    mint(second)?
+                    mint_name(mint)?
                 )
             }
         })
@@ -132,18 +128,18 @@ impl<C: Chain> Values<'_, '_, C> {
     /// sender's token accounts keep their authorities by rule 3 (`DESIGN.md`, 4.5) only when it signs.
     fn no_other_outflows(&self, from: &Address, all: &[Stated<'_>]) -> Result<String, RenderError> {
         let moves = all.iter().try_fold(false, |moves, condition| {
-            let [sender, _, bound] = condition.check.args.map(ValueRef::try_from);
-            let kind = CheckKind::try_from(condition.check.check)?;
+            let check = condition.check.decode()?;
+            let sender = check.outflow().map(|outflow| outflow.owner).or(check.closes().map(|closed| closed.owner));
 
-            if moves || !matches!(kind, CheckKind::Outflow | CheckKind::Closes) {
-                return Ok(moves);
+            match sender {
+                Some(sender) if !moves && self.address(sender, condition.table)? == *from => {
+                    let bounded =
+                        check.outflow().map(|outflow| self.bound(outflow.amount, condition.table)).transpose()?;
+
+                    Ok::<_, RenderError>(bounded != Some(0))
+                }
+                Some(_) | None => Ok(moves),
             }
-
-            if self.address(sender?, condition.table)? != *from {
-                return Ok(false);
-            }
-
-            Ok::<_, RenderError>(kind == CheckKind::Closes || self.bound(bound?, condition.table)? != 0)
         })?;
         let other = if moves { "other " } else { "" };
         let rent = match from == self.recipe.payers().rent {
@@ -175,12 +171,12 @@ impl<C: Chain> Values<'_, '_, C> {
     /// A `delegates` or `noDelegate` of the owner sets the delegate, so the sentence leaves it out.
     fn token_authorities(&self, owner: &Address, all: &[Stated<'_>]) -> Result<&'static str, RenderError> {
         let delegated = all.iter().try_fold(false, |delegated, condition| {
-            let kind = CheckKind::try_from(condition.check.check)?;
-            let sender = || self.address(ValueRef::try_from(condition.check.args[0])?, condition.table);
+            let owns = match condition.check.decode()?.delegate_rule() {
+                Some(rule) if !delegated => self.address(rule.holding.owner, condition.table)? == *owner,
+                Some(_) | None => false,
+            };
 
-            Ok::<_, RenderError>(
-                delegated || (matches!(kind, CheckKind::Delegates | CheckKind::NoDelegate) && sender()? == *owner),
-            )
+            Ok::<_, RenderError>(delegated || owns)
         })?;
 
         Ok(match delegated {
@@ -242,10 +238,10 @@ impl<C: Chain> Values<'_, '_, C> {
 
     /// Other programs, such as the registry, also run at the top level of the transaction, so the
     /// sentence names the intent's instructions.
-    fn invokes_only(&self, check: &PostConditionV1) -> Result<String, RenderError> {
+    fn invokes_only(&self, programs: RangeV1) -> Result<String, RenderError> {
         let addresses = self.recipe.implementation().addresses()?;
-        let start = usize::from(check.programs.first);
-        let end = start.saturating_add(usize::from(check.programs.count));
+        let start = usize::from(programs.first);
+        let end = start.saturating_add(usize::from(programs.count));
         let programs = addresses.get(start..end).ok_or(SpecError::BadIndex)?;
         let names: Vec<String> = programs.iter().map(|program| self.program_name(program)).collect();
 

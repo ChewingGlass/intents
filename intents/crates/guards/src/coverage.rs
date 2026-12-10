@@ -262,6 +262,7 @@ mod tests {
     fn remote_holds(before: &[GuardedAccount<'_>], after: &[GuardedAccount<'_>]) -> Result<(), GuardError> {
         let inputs = GuardInputs {
             conditions: Vec::new(),
+            owners: Vec::new(),
             remote: Some(remote()),
             accounts: before,
             named_atas: Vec::new(),

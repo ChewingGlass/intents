@@ -1,7 +1,7 @@
 //! Post conditions, which interfaces and implementations write the same way. An amount that names a
 //! literal is the literal's decimal.
 
-use sdp_intents_spec::wire::{PostConditionV1, ValueRefV1};
+use sdp_intents_spec::wire::{PostConditionV1, RangeV1, ValueRefV1};
 use sdp_intents_spec::{CheckKind, SpecError, ValueRef, ValueSource};
 use serde_json::{Map, Value};
 
@@ -20,14 +20,9 @@ pub(super) fn post_condition(
     let kind = CheckKind::try_from(condition.check)?;
     let form = CHECKS.iter().find(|form| form.kind == kind).ok_or(SpecError::BadCode)?;
 
-    let body = match kind {
-        CheckKind::InvokesOnly => programs(condition, names)?,
-        CheckKind::Outflow
-        | CheckKind::Inflow
-        | CheckKind::NoOtherOutflows
-        | CheckKind::Delegates
-        | CheckKind::NoDelegate
-        | CheckKind::Closes => arguments(condition, form, names, amounts)?,
+    let body = match condition.decode()?.invokes_only() {
+        Some(programs) => program_list(programs, names)?,
+        None => arguments(condition, form, names, amounts)?,
     };
 
     Ok(object([(form.key, body)]))
@@ -77,9 +72,9 @@ fn arguments(
     Ok(Value::Object(entries))
 }
 
-fn programs(condition: &PostConditionV1, names: &Names<'_>) -> Result<Value, DecompileError> {
-    let first = usize::from(condition.programs.first);
-    let end = first.saturating_add(usize::from(condition.programs.count));
+fn program_list(programs: RangeV1, names: &Names<'_>) -> Result<Value, DecompileError> {
+    let first = usize::from(programs.first);
+    let end = first.saturating_add(usize::from(programs.count));
     let programs = names.addresses.get(first..end).ok_or(SpecError::OutOfBounds)?;
 
     Ok(Value::Array(programs.iter().map(|program| Value::from(base58(program))).collect()))

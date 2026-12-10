@@ -1,6 +1,6 @@
 use sdp_intents_engine::Chain;
 use sdp_intents_render::{base58, RenderError, Table, Values};
-use sdp_intents_spec::{Address, CheckKind, Interface, SpecError, ValueRef, ValueSource};
+use sdp_intents_spec::{Address, Interface, SpecError, ValueRef, ValueSource};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MovementDirection {
@@ -28,35 +28,31 @@ pub(super) fn movements<C: Chain>(
         .iter()
         .enumerate()
         .map(|(condition, check)| {
-            let direction = match CheckKind::try_from(check.check)? {
-                CheckKind::Outflow => MovementDirection::Gives,
-                CheckKind::Inflow => MovementDirection::Gets,
-                CheckKind::NoOtherOutflows
-                | CheckKind::InvokesOnly
-                | CheckKind::Delegates
-                | CheckKind::NoDelegate
-                | CheckKind::Closes => return Ok(None),
+            let check = check.decode()?;
+            let (direction, movement) = match (check.outflow(), check.inflow()) {
+                (Some(outflow), _) => (MovementDirection::Gives, outflow),
+                (None, Some(inflow)) => (MovementDirection::Gets, inflow),
+                (None, None) => return Ok(None),
             };
-            let [party, mint_ref, amount] = check.args.map(ValueRef::try_from);
-            if values.address(party?, Table::Interface)? != actor {
+
+            if values.address(movement.owner, Table::Interface)? != actor {
                 return Ok(None);
             }
 
-            let (mint_ref, amount_ref) = (mint_ref?, amount?);
-            let amount = values.bound(amount_ref, Table::Interface)?;
+            let amount = values.bound(movement.amount, Table::Interface)?;
 
             // A literal bound of zero states that nothing moves, such as `"max": "0"`.
-            if amount == 0 && amount_ref.source == ValueSource::Literal {
+            if amount == 0 && movement.amount.source == ValueSource::Literal {
                 return Ok(None);
             }
 
-            let mint = values.address(mint_ref, Table::Interface)?;
+            let mint = values.address(movement.mint, Table::Interface)?;
 
             Ok(Some(ReviewedMovement {
                 direction,
                 condition,
                 mint,
-                mint_reference: reference(interface, mint_ref, &mint)?,
+                mint_reference: reference(interface, movement.mint, &mint)?,
                 amount,
                 decimals: values.decimals(&mint).ok(),
             }))

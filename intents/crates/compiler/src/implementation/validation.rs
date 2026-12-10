@@ -14,17 +14,9 @@ use crate::scope::{Allowed, Names};
 use super::{recipe, Build};
 /// The input that a postcondition names as a sender or a receiver.
 fn post_condition_subject(condition: &PostConditionV1) -> Option<u8> {
-    let sender_or_receiver = matches!(
-        CheckKind::try_from(condition.check),
-        Ok(CheckKind::Inflow | CheckKind::Outflow | CheckKind::NoOtherOutflows | CheckKind::Closes)
-    );
+    let subject = condition.decode().ok()?.sender_or_receiver()?;
 
-    let [subject, ..] = condition.args;
-
-    match ValueRef::try_from(subject) {
-        Ok(value) if sender_or_receiver && value.source == ValueSource::Input => Some(value.index),
-        _ => None,
-    }
+    (subject.source == ValueSource::Input).then_some(subject.index)
 }
 
 impl Build<'_, '_> {

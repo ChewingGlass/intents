@@ -58,6 +58,7 @@ impl Guard<'_, '_> {
 
         Ok(GuardInputs {
             conditions,
+            owners: self.recipe.present_signer_inputs()?.collect::<Result<Vec<_>, _>>()?,
             remote,
             accounts: self.accounts,
             named_atas,

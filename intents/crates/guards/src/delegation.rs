@@ -39,24 +39,17 @@ impl DelegationRule {
 pub(crate) fn delegation_rules(conditions: &[Condition]) -> Result<Vec<DelegationRule>, GuardError> {
     conditions
         .iter()
-        .filter_map(|condition| match *condition {
-            Condition::Delegates { from, mint, to, max } => Some(DelegationRule {
-                owner: from,
-                mint,
-                requirement: DelegationState::Some(Delegation {
-                    delegate: to,
-                    allowance: u64::try_from(max).unwrap_or(u64::MAX),
+        .filter_map(Condition::delegate_rule)
+        .map(|rule| DelegationRule {
+            owner: rule.holding.owner,
+            mint: rule.holding.mint,
+            requirement: match rule.delegate {
+                Some(allowance) => DelegationState::Some(Delegation {
+                    delegate: allowance.to,
+                    allowance: u64::try_from(allowance.max).unwrap_or(u64::MAX),
                 }),
-            }),
-            Condition::NoDelegate { from, mint } => {
-                Some(DelegationRule { owner: from, mint, requirement: DelegationState::None })
-            }
-            Condition::Outflow { .. }
-            | Condition::Inflow { .. }
-            | Condition::NoOtherOutflows { .. }
-            | Condition::SignerKeepsAuthorities { .. }
-            | Condition::InvokesOnly
-            | Condition::Closes { .. } => None,
+                None => DelegationState::None,
+            },
         })
         .try_fold(Vec::<DelegationRule>::new(), |mut rules, rule| {
             if let Some(existing) =
@@ -113,6 +106,7 @@ mod tests {
         let accounts = [before];
         let inputs = GuardInputs {
             conditions: conditions.to_vec(),
+            owners: Vec::new(),
             remote: None,
             accounts: &accounts,
             named_atas: Vec::new(),

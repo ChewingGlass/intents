@@ -1,7 +1,7 @@
 use bytemuck::{Pod, Zeroable};
 
 use crate::code::wire_code;
-use crate::{RangeV1, SpecError, ValueRefV1, ValueSource};
+use crate::{RangeV1, SpecError, ValueRef, ValueRefV1, ValueSource};
 
 wire_code! {
     pub enum CheckKind {
@@ -20,14 +20,165 @@ wire_code! {
     }
 }
 
-impl CheckKind {
-    /// The position in `args` of the check's amount: an outflow's or a delegation's `max`, or an
-    /// inflow's `min`.
-    pub fn amount_arg(self) -> Option<usize> {
+/// A postcondition's check with its values. The spec decodes a [`PostConditionV1`] as
+/// `Check<ValueRef, ValueRef>`, and the engine resolves it as `Check<Address, u128>`. `A` is an
+/// address and `N` is an amount.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Check<A, N> {
+    Outflow {
+        from: A,
+        mint: A,
+        max: N,
+    },
+    Inflow {
+        to: A,
+        mint: A,
+        min: N,
+    },
+    NoOtherOutflows {
+        from: A,
+    },
+    /// Every top-level instruction invokes a program of `programs`, a range of the implementation's
+    /// addresses table. No account state shows it.
+    InvokesOnly {
+        programs: RangeV1,
+    },
+    /// After the span, each of `from`'s token accounts of `mint` names `to` as its delegate, for at
+    /// most `max`. It is the one authority change that rule 3 then allows on those accounts.
+    Delegates {
+        from: A,
+        mint: A,
+        to: A,
+        max: N,
+    },
+    /// After the span, no token account of `from` of `mint` has a delegate.
+    NoDelegate {
+        from: A,
+        mint: A,
+    },
+    /// Each token account of `from` of `mint` closes in the span, and its lamports go to `from`.
+    Closes {
+        from: A,
+        mint: A,
+    },
+}
+
+/// An outflow's or an inflow's bound on what `owner` holds of `mint`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Movement<A, N> {
+    pub owner: A,
+    pub mint: A,
+    pub amount: N,
+}
+
+/// The token accounts of `owner` of `mint`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Holding<A> {
+    pub owner: A,
+    pub mint: A,
+}
+
+/// The delegate that a `delegates` or a `noDelegate` requires on a holding. `None` requires no
+/// delegate.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DelegateRule<A, N> {
+    pub holding: Holding<A>,
+    pub delegate: Option<Allowance<A, N>>,
+}
+
+/// A delegate `to` that may take at most `max`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Allowance<A, N> {
+    pub to: A,
+    pub max: N,
+}
+
+impl<A: Copy, N: Copy> Check<A, N> {
+    pub fn kind(&self) -> CheckKind {
         match self {
-            Self::Outflow | Self::Inflow | Self::Delegates => Some(2),
-            Self::NoOtherOutflows | Self::InvokesOnly | Self::NoDelegate | Self::Closes => None,
+            Self::Outflow { .. } => CheckKind::Outflow,
+            Self::Inflow { .. } => CheckKind::Inflow,
+            Self::NoOtherOutflows { .. } => CheckKind::NoOtherOutflows,
+            Self::InvokesOnly { .. } => CheckKind::InvokesOnly,
+            Self::Delegates { .. } => CheckKind::Delegates,
+            Self::NoDelegate { .. } => CheckKind::NoDelegate,
+            Self::Closes { .. } => CheckKind::Closes,
         }
+    }
+
+    pub fn outflow(&self) -> Option<Movement<A, N>> {
+        let Self::Outflow { from, mint, max } = *self else { return None };
+
+        Some(Movement { owner: from, mint, amount: max })
+    }
+
+    pub fn inflow(&self) -> Option<Movement<A, N>> {
+        let Self::Inflow { to, mint, min } = *self else { return None };
+
+        Some(Movement { owner: to, mint, amount: min })
+    }
+
+    /// The sender of a `noOtherOutflows`.
+    pub fn no_other_outflows(&self) -> Option<A> {
+        let Self::NoOtherOutflows { from } = *self else { return None };
+
+        Some(from)
+    }
+
+    pub fn invokes_only(&self) -> Option<RangeV1> {
+        let Self::InvokesOnly { programs } = *self else { return None };
+
+        Some(programs)
+    }
+
+    pub fn closes(&self) -> Option<Holding<A>> {
+        let Self::Closes { from, mint } = *self else { return None };
+
+        Some(Holding { owner: from, mint })
+    }
+
+    pub fn delegate_rule(&self) -> Option<DelegateRule<A, N>> {
+        match *self {
+            Self::Delegates { from, mint, to, max } => {
+                Some(DelegateRule { holding: Holding { owner: from, mint }, delegate: Some(Allowance { to, max }) })
+            }
+            Self::NoDelegate { from, mint } => {
+                Some(DelegateRule { holding: Holding { owner: from, mint }, delegate: None })
+            }
+            Self::Outflow { .. }
+            | Self::Inflow { .. }
+            | Self::NoOtherOutflows { .. }
+            | Self::InvokesOnly { .. }
+            | Self::Closes { .. } => None,
+        }
+    }
+
+    /// The account that the check names as a sender or a receiver of value.
+    pub fn sender_or_receiver(&self) -> Option<A> {
+        match *self {
+            Self::Outflow { from, .. } | Self::NoOtherOutflows { from } | Self::Closes { from, .. } => Some(from),
+            Self::Inflow { to, .. } => Some(to),
+            Self::InvokesOnly { .. } | Self::Delegates { .. } | Self::NoDelegate { .. } => None,
+        }
+    }
+
+    /// An outflow's or a delegation's `max`, or an inflow's `min`.
+    pub fn amount(&self) -> Option<N> {
+        match *self {
+            Self::Outflow { max, .. } | Self::Delegates { max, .. } => Some(max),
+            Self::Inflow { min, .. } => Some(min),
+            Self::NoOtherOutflows { .. } | Self::InvokesOnly { .. } | Self::NoDelegate { .. } | Self::Closes { .. } => {
+                None
+            }
+        }
+    }
+}
+
+/// The position in `args` of the check's amount.
+fn amount_arg(kind: CheckKind) -> Option<usize> {
+    match kind {
+        CheckKind::Outflow | CheckKind::Inflow | CheckKind::Delegates => Some(2),
+        CheckKind::NoOtherOutflows | CheckKind::InvokesOnly | CheckKind::NoDelegate | CheckKind::Closes => None,
     }
 }
 
@@ -38,7 +189,7 @@ pub(crate) fn literal_amount_index(kind: CheckKind, condition: &PostConditionV1)
 
     match (literals.next(), literals.next()) {
         (None, _) => Ok(None),
-        (Some((position, arg)), None) if kind.amount_arg() == Some(position) => Ok(Some(arg.index)),
+        (Some((position, arg)), None) if amount_arg(kind) == Some(position) => Ok(Some(arg.index)),
         (Some(_), _) => Err(SpecError::BadCode),
     }
 }
@@ -60,6 +211,23 @@ impl PostConditionV1 {
     /// The delegate of a `Delegates` check.
     pub fn delegate(&self) -> ValueRefV1 {
         ValueRefV1 { source: self.programs.first, index: self.programs.count }
+    }
+
+    /// The check with the values that it uses. It reads no unused argument.
+    pub fn decode(&self) -> Result<Check<ValueRef, ValueRef>, SpecError> {
+        let [first, second, third] = self.args.map(ValueRef::try_from);
+
+        Ok(match CheckKind::try_from(self.check)? {
+            CheckKind::Outflow => Check::Outflow { from: first?, mint: second?, max: third? },
+            CheckKind::Inflow => Check::Inflow { to: first?, mint: second?, min: third? },
+            CheckKind::NoOtherOutflows => Check::NoOtherOutflows { from: first? },
+            CheckKind::InvokesOnly => Check::InvokesOnly { programs: self.programs },
+            CheckKind::Delegates => {
+                Check::Delegates { from: first?, mint: second?, to: ValueRef::try_from(self.delegate())?, max: third? }
+            }
+            CheckKind::NoDelegate => Check::NoDelegate { from: first?, mint: second? },
+            CheckKind::Closes => Check::Closes { from: first?, mint: second? },
+        })
     }
 }
 

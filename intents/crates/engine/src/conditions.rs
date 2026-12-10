@@ -1,55 +1,16 @@
 //! The postconditions of an intent, the interface's then the implementation's, with their values
-//! resolved, then the standing rule of `DESIGN.md`, 4.5, rule 3: no authority of a signer input's
-//! accounts changes. The planner checks them in simulation, and the registry's guards check them
-//! onchain, so both read them from here.
+//! resolved, and the signer inputs that the standing rule of `DESIGN.md`, 4.5, rule 3 reads: no
+//! authority of a signer input's accounts changes. The planner checks them in simulation, and the
+//! registry's guards check them onchain, so both read them from here.
 
 use sdp_intents_spec::wire::PostConditionV1;
-use sdp_intents_spec::{Address, CheckKind, SpecError, ValueRef, ValueSource, ValueType};
+use sdp_intents_spec::{Address, Check, ValueRef, ValueSource, ValueType};
 
 use crate::borsh::{output_len, unsigned};
 use crate::{EngineError, Recipe};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Condition {
-    Outflow {
-        from: Address,
-        mint: Address,
-        max: u128,
-    },
-    Inflow {
-        to: Address,
-        mint: Address,
-        min: u128,
-    },
-    NoOtherOutflows {
-        from: Address,
-    },
-    /// Rule 3 for one signer input: no authority of `owner`'s accounts changes. Only
-    /// [`Recipe::signer_authorities`] makes it, and no postcondition states it.
-    SignerKeepsAuthorities {
-        owner: Address,
-    },
-    /// Every top-level instruction invokes a listed program. No account state shows it.
-    InvokesOnly,
-    /// After the span, each of `from`'s token accounts of `mint` names `to` as its delegate, for at
-    /// most `max`. It is the one authority change that rule 3 then allows on those accounts.
-    Delegates {
-        from: Address,
-        mint: Address,
-        to: Address,
-        max: u128,
-    },
-    /// After the span, no token account of `from` of `mint` has a delegate.
-    NoDelegate {
-        from: Address,
-        mint: Address,
-    },
-    /// Each token account of `from` of `mint` closes in the span, and its lamports go to `from`.
-    Closes {
-        from: Address,
-        mint: Address,
-    },
-}
+/// A postcondition with its values resolved.
+pub type Condition = Check<Address, u128>;
 
 /// The document whose address table a value with source `Address` indexes.
 #[derive(Clone, Copy)]
@@ -74,9 +35,8 @@ impl<'a> Recipe<'a> {
         let implementation =
             self.implementation().post_conditions()?.iter().map(|check| (check, Table::Implementation));
         let values = ConditionValues { recipe: self, outputs };
-        let stated = interface.chain(implementation).map(move |(check, table)| values.condition(check, table));
 
-        Ok(stated.chain(self.signer_authorities()?))
+        Ok(interface.chain(implementation).map(move |(check, table)| values.condition(check, table)))
     }
 
     /// The conditions that a check onchain enforces: each one that reads no private input, because
@@ -91,20 +51,11 @@ impl<'a> Recipe<'a> {
         let implementation =
             self.implementation().post_conditions()?.iter().map(|check| (check, Table::Implementation));
         let values = ConditionValues { recipe: self, outputs };
-        let stated = interface
+
+        Ok(interface
             .chain(implementation)
             .filter(move |(check, _)| !reads_private(check, private))
-            .map(move |(check, table)| values.condition(check, table));
-
-        Ok(stated.chain(self.signer_authorities()?))
-    }
-
-    /// A [`Condition::SignerKeepsAuthorities`] for each signer input that the intent holds. An
-    /// optional signer that is present signs as a required one does.
-    pub fn signer_authorities<'r>(
-        &'r self,
-    ) -> Result<impl Iterator<Item = Result<Condition, EngineError>> + 'r, EngineError> {
-        Ok(self.present_signer_inputs()?.map(|owner| Ok(Condition::SignerKeepsAuthorities { owner: owner? })))
+            .map(move |(check, table)| values.condition(check, table)))
     }
 
     /// The address of each signer input that the intent holds, in interface order. An optional
@@ -147,26 +98,23 @@ pub struct PresentSigner {
 
 impl ConditionValues<'_, '_> {
     fn condition(&self, check: &PostConditionV1, table: Table) -> Result<Condition, EngineError> {
-        let [first, second, third] = check.args.map(ValueRef::try_from);
-        let address = |value: Result<ValueRef, SpecError>| self.address(value?, table);
+        let address = |value| self.address(value, table);
+        let bound = |value| self.bound(value, table);
 
-        Ok(match CheckKind::try_from(check.check)? {
-            CheckKind::Outflow => {
-                Condition::Outflow { from: address(first)?, mint: address(second)?, max: self.bound(third?, table)? }
+        Ok(match check.decode()? {
+            Check::Outflow { from, mint, max } => {
+                Check::Outflow { from: address(from)?, mint: address(mint)?, max: bound(max)? }
             }
-            CheckKind::Inflow => {
-                Condition::Inflow { to: address(first)?, mint: address(second)?, min: self.bound(third?, table)? }
+            Check::Inflow { to, mint, min } => {
+                Check::Inflow { to: address(to)?, mint: address(mint)?, min: bound(min)? }
             }
-            CheckKind::NoOtherOutflows => Condition::NoOtherOutflows { from: address(first)? },
-            CheckKind::InvokesOnly => Condition::InvokesOnly,
-            CheckKind::Delegates => Condition::Delegates {
-                from: address(first)?,
-                mint: address(second)?,
-                to: self.address(ValueRef::try_from(check.delegate())?, table)?,
-                max: self.bound(third?, table)?,
-            },
-            CheckKind::NoDelegate => Condition::NoDelegate { from: address(first)?, mint: address(second)? },
-            CheckKind::Closes => Condition::Closes { from: address(first)?, mint: address(second)? },
+            Check::NoOtherOutflows { from } => Check::NoOtherOutflows { from: address(from)? },
+            Check::InvokesOnly { programs } => Check::InvokesOnly { programs },
+            Check::Delegates { from, mint, to, max } => {
+                Check::Delegates { from: address(from)?, mint: address(mint)?, to: address(to)?, max: bound(max)? }
+            }
+            Check::NoDelegate { from, mint } => Check::NoDelegate { from: address(from)?, mint: address(mint)? },
+            Check::Closes { from, mint } => Check::Closes { from: address(from)?, mint: address(mint)? },
         })
     }
 
@@ -277,8 +225,8 @@ mod tests {
     use super::*;
     use crate::test_support::*;
 
-    /// The interface's postconditions, then the implementation's, then rule 3 for the signer input
-    /// `from`.
+    /// The interface's postconditions, then the implementation's, and the signer input `from` that
+    /// rule 3 reads.
     #[test]
     fn resolves_the_conditions_of_a_transfer() {
         let compiled = Compiled::compile(SYSTEM_TRANSFER, INTENT_SYSTEM_TRANSFER);
@@ -292,9 +240,9 @@ mod tests {
                 Condition::Outflow { from: address(FROM), mint: Address::default(), max: 250_000_000 },
                 Condition::NoOtherOutflows { from: address(FROM) },
                 Condition::Inflow { to: address(TO), mint: Address::default(), min: 250_000_000 },
-                Condition::SignerKeepsAuthorities { owner: address(FROM) },
             ]
         );
+        assert_eq!(recipe.present_signer_inputs().unwrap().collect::<Result<Vec<_>, _>>().unwrap(), [address(FROM)]);
     }
 
     /// An optional signer that the intent holds signs as a required one, so rule 3 keeps its

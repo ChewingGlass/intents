@@ -106,17 +106,12 @@ impl GuardInputs<'_> {
     /// The sum of the inflows of `mint` that the postconditions state, which a mint of a kept key may
     /// add to its supply. A sum past `u64` bounds nothing.
     fn minted(&self, mint: &Address) -> u64 {
-        let stated = self.conditions.iter().fold(0u128, |sum, condition| match *condition {
-            Condition::Inflow { mint: inflow, min, .. } if inflow == *mint => sum.saturating_add(min),
-            Condition::Outflow { .. }
-            | Condition::Inflow { .. }
-            | Condition::NoOtherOutflows { .. }
-            | Condition::SignerKeepsAuthorities { .. }
-            | Condition::InvokesOnly
-            | Condition::Delegates { .. }
-            | Condition::NoDelegate { .. }
-            | Condition::Closes { .. } => sum,
-        });
+        let stated = self
+            .conditions
+            .iter()
+            .filter_map(Condition::inflow)
+            .filter(|inflow| inflow.mint == *mint)
+            .fold(0u128, |sum, inflow| sum.saturating_add(inflow.amount));
 
         u64::try_from(stated).unwrap_or(u64::MAX)
     }
