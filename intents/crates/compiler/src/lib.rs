@@ -62,6 +62,7 @@ mod payment_tests;
 #[cfg(test)]
 mod test_support;
 
+pub use borsh::borsh_from_json;
 pub use catalog::Catalog;
 pub use circuit::CompiledCircuit;
 pub use decimal::{

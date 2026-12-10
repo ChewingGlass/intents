@@ -3,6 +3,8 @@
 //! An integer is a decimal string, such as `"100000000"`, or a JSON integer. An address or a mint
 //! is base58, and `bytes` are hex digits.
 
+use serde_json::Value;
+
 use sdp_intents_spec::{BaseType, ValueType};
 
 use crate::encoding::{address, literal_bytes, EncodingName};
@@ -20,6 +22,11 @@ pub fn encode(node: &Node<'_>, value_type: ValueType, sink: &mut Sink) -> Option
     let encoded: Option<Vec<Vec<u8>>> = items.iter().map(|item| encode_base(item, value_type.base, sink)).collect();
 
     Some([count.to_vec(), encoded?.concat()].concat())
+}
+
+/// `encode` for a caller outside a compile, which needs no diagnostics.
+pub fn borsh_from_json(value: &Value, value_type: ValueType) -> Option<Vec<u8>> {
+    encode(&Node::root(value), value_type, &mut Sink::default())
 }
 
 fn encode_base(node: &Node<'_>, base: BaseType, sink: &mut Sink) -> Option<Vec<u8>> {

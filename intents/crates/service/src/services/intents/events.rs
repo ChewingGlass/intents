@@ -14,9 +14,9 @@ use serde_json::{json, Map, Value};
 
 use sdp_intents_chain::{Confirmed, Freshness, SearchBound, SearchLimit};
 use sdp_intents_client::json::from_base58;
-use sdp_intents_compiler::{mint_decimals, IdRange, MintAccount};
+use sdp_intents_compiler::{borsh_from_json, mint_decimals, IdRange, MintAccount};
 use sdp_intents_engine::decode_event;
-use sdp_intents_spec::{Address, BaseType, Implementation, LandedSource};
+use sdp_intents_spec::{Address, BaseType, Implementation, LandedSource, ValueType};
 
 use super::conditions::Bound;
 use super::flow::{Bindings, Flow};
@@ -410,25 +410,16 @@ fn replace_references(template: &str, scope: &str, value: impl Fn(&str) -> Optio
     rendered
 }
 
-/// A filter's value in the borsh of its field.
+/// A filter's value in the borsh of its field. A filter takes an integer only as text, and a bool as
+/// JSON or as text. It refuses a string or bytes field.
 fn encode(base: BaseType, value: &Value) -> Option<Vec<u8>> {
-    let text = value.as_str();
+    let scalar = ValueType { base, array: false };
 
-    Some(match base {
-        BaseType::Address | BaseType::Mint => from_base58(text?)?.0.to_vec(),
-        BaseType::Bool => vec![u8::from(value.as_bool().or_else(|| text?.parse().ok())?)],
-        BaseType::U8 => text?.parse::<u8>().ok()?.to_le_bytes().to_vec(),
-        BaseType::U16 => text?.parse::<u16>().ok()?.to_le_bytes().to_vec(),
-        BaseType::U32 => text?.parse::<u32>().ok()?.to_le_bytes().to_vec(),
-        BaseType::U64 => text?.parse::<u64>().ok()?.to_le_bytes().to_vec(),
-        BaseType::U128 => text?.parse::<u128>().ok()?.to_le_bytes().to_vec(),
-        BaseType::I8 => text?.parse::<i8>().ok()?.to_le_bytes().to_vec(),
-        BaseType::I16 => text?.parse::<i16>().ok()?.to_le_bytes().to_vec(),
-        BaseType::I32 => text?.parse::<i32>().ok()?.to_le_bytes().to_vec(),
-        BaseType::I64 => text?.parse::<i64>().ok()?.to_le_bytes().to_vec(),
-        BaseType::I128 => text?.parse::<i128>().ok()?.to_le_bytes().to_vec(),
-        BaseType::String | BaseType::Bytes | BaseType::Intent | BaseType::StatedIntent => return None,
-    })
+    match (base, value) {
+        (BaseType::String | BaseType::Bytes, _) | (_, Value::Number(_)) => None,
+        (BaseType::Bool, Value::String(text)) => borsh_from_json(&Value::Bool(text.parse().ok()?), scalar),
+        (_, value) => borsh_from_json(value, scalar),
+    }
 }
 
 /// An address, a bool, or an integer as JSON. Text, bytes, and intents are no scalar.
