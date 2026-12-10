@@ -1,10 +1,9 @@
 //! `applies` hints: `{ "account", "owner", "discriminator" }`, `{ "value", "present" }`,
-//! `{ "value", "equals" }`, `{ "value", "notEquals" }`, `{ "value", "atLeast" }` and
-//! `{ "value", "atMost" }`, whose bound is an integer in base units. An owner hint
-//! takes `extension` or `withoutExtension` in place of `discriminator`: a Token-2022 extension that
-//! the account holds or lacks, such as `transferFeeConfig`. Each takes an optional `message` that a
-//! client shows when the check fails. An owner hint names an input or an account of the recipe,
-//! such as a PDA of the input.
+//! `{ "value", "equals" }`, `{ "value", "notEquals" }` and `{ "value", "atLeast" }`, whose bound
+//! is an integer in base units. An owner hint takes `extension` or `withoutExtension` in place of
+//! `discriminator`: a Token-2022 extension that the account holds or lacks, such as
+//! `transferFeeConfig`. Each takes an optional `message` that a client shows when the check fails.
+//! An owner hint names an input or an account of the recipe, such as a PDA of the input.
 
 use sdp_intents_spec::wire::{AppliesV1, PoolRefV1, ValueRefV1};
 use sdp_intents_spec::{AppliesKind, ValueRef, ValueSource};
@@ -68,8 +67,6 @@ impl Build<'_, '_> {
             self.read_equals_hint(&mut object, "notEquals", AppliesKind::InputNotEquals)
         } else if object.field("atLeast").is_some() {
             self.read_bound_hint(&mut object, "atLeast", AppliesKind::InputAtLeast)
-        } else if object.field("atMost").is_some() {
-            self.read_bound_hint(&mut object, "atMost", AppliesKind::InputAtMost)
         } else {
             self.sink.push(
                 Diagnostic::new(
@@ -78,7 +75,7 @@ impl Build<'_, '_> {
                     "an `applies` hint checks an account owner or an input",
                 )
                 .help(
-                    "write `{ \"account\", \"owner\" }`, or `{ \"value\" }` with `present`, `equals`, `notEquals`, `atLeast` or `atMost`",
+                    "write `{ \"account\", \"owner\" }`, or `{ \"value\" }` with `present`, `equals`, `notEquals` or `atLeast`",
                 ),
             );
             None

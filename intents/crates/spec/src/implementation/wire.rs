@@ -105,19 +105,17 @@ wire_code! {
         InputNotEquals = 5,
         /// The unsigned input is at least the bound, in base units.
         InputAtLeast = 6,
-        /// The unsigned input is at most the bound, in base units.
-        InputAtMost = 7,
         /// The account is owned by `owner` and holds, or does not hold,
         /// the Token-2022 extension that `AppliesV1::extension` names.
-        HasExtension = 8,
-        LacksExtension = 9,
+        HasExtension = 7,
+        LacksExtension = 8,
     }
 }
 
 impl AppliesKind {
     /// Whether the kind compares an input with the `u64` bound that `AppliesV1::bound` holds.
     pub fn is_bound(self) -> bool {
-        matches!(self, Self::InputAtLeast | Self::InputAtMost)
+        matches!(self, Self::InputAtLeast)
     }
 
     /// Whether the kind reads a Token-2022 extension type from `AppliesV1::extension`.
@@ -208,7 +206,7 @@ pub struct AppliesV1 {
 }
 
 impl AppliesV1 {
-    /// The bound of `InputAtLeast` and `InputAtMost`.
+    /// The bound of `InputAtLeast`.
     pub fn bound(&self) -> u64 {
         u64::from_le_bytes(self.discriminator)
     }
@@ -273,5 +271,22 @@ mod tests {
         assert_eq!(size_of::<SegmentV1>(), 8);
         assert_eq!(size_of::<InstructionV1>(), 5);
         assert_eq!(size_of::<OutputBindingV1>(), 2);
+    }
+
+    #[test]
+    fn applies_codes_are_pinned() {
+        let codes = [
+            AppliesKind::Owner,
+            AppliesKind::InputPresent,
+            AppliesKind::InputAbsent,
+            AppliesKind::InputEquals,
+            AppliesKind::InputNotEquals,
+            AppliesKind::InputAtLeast,
+            AppliesKind::HasExtension,
+            AppliesKind::LacksExtension,
+        ]
+        .map(u8::from);
+
+        assert_eq!(codes, [1, 2, 3, 4, 5, 6, 7, 8]);
     }
 }

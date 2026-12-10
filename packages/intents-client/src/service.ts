@@ -156,7 +156,6 @@ export type AppliesCheck = { message?: string } & (
   | { value: string; equals: string }
   | { value: string; notEquals: string }
   | { value: string; atLeast: string }
-  | { value: string; atMost: string }
   | { account: string; owner: string; discriminator?: string }
   | { account: string; owner: string; extension: string }
   | { account: string; owner: string; withoutExtension: string }

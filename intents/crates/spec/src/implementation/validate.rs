@@ -270,12 +270,8 @@ fn check_applies(counts: Counts, applies: &AppliesV1) -> Result<(), SpecError> {
             check_input(counts, value)?;
             check_index(applies.owner, counts.addresses)
         }
-        AppliesKind::InputAtLeast | AppliesKind::InputAtMost if applies.discriminator_len != MAX_DISCRIMINATOR => {
-            Err(SpecError::BadCode)
-        }
-        AppliesKind::InputPresent | AppliesKind::InputAbsent | AppliesKind::InputAtLeast | AppliesKind::InputAtMost => {
-            check_input(counts, value)
-        }
+        AppliesKind::InputAtLeast if applies.discriminator_len != MAX_DISCRIMINATOR => Err(SpecError::BadCode),
+        AppliesKind::InputPresent | AppliesKind::InputAbsent | AppliesKind::InputAtLeast => check_input(counts, value),
     }
 }
 

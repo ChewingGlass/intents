@@ -81,8 +81,7 @@ impl AccountCheck {
             | AppliesKind::InputAbsent
             | AppliesKind::InputEquals
             | AppliesKind::InputNotEquals
-            | AppliesKind::InputAtLeast
-            | AppliesKind::InputAtMost => None,
+            | AppliesKind::InputAtLeast => None,
         }
     }
 

@@ -14,7 +14,7 @@ pub enum Checked {
     /// The registry's intent has its private inputs blanked, so no hint on one holds anything.
     Public,
     /// The amounts are placeholders, as when a client finds the mint of an amount before it knows
-    /// its decimals, so no `atLeast` or `atMost` runs.
+    /// its decimals, so no `atLeast` runs.
     Unbounded,
 }
 
@@ -236,7 +236,6 @@ impl<'a> Documents<'a> {
                 expected()?.is_some_and(|expected| present != Some(&expected.0[..]))
             }
             AppliesKind::InputAtLeast => integer()?.is_some_and(|value| value >= u128::from(applies.bound())),
-            AppliesKind::InputAtMost => integer()?.is_some_and(|value| value <= u128::from(applies.bound())),
         };
 
         if !holds {

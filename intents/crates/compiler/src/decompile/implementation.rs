@@ -159,7 +159,6 @@ fn applies_hint(applies: &AppliesV1, message: Option<&str>, names: &Names<'_>) -
         AppliesKind::InputEquals => object([("value", value), ("equals", address()?)]),
         AppliesKind::InputNotEquals => object([("value", value), ("notEquals", address()?)]),
         AppliesKind::InputAtLeast => object([("value", value), ("atLeast", bound())]),
-        AppliesKind::InputAtMost => object([("value", value), ("atMost", bound())]),
         AppliesKind::HasExtension => extension_hint(value, address()?, "extension", applies.extension())?,
         AppliesKind::LacksExtension => extension_hint(value, address()?, "withoutExtension", applies.extension())?,
     };

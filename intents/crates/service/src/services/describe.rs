@@ -84,7 +84,6 @@ pub fn applies_text(view: &Implementation<'_>, applies: &AppliesV1, names: &Name
         AppliesKind::InputEquals => format!("{subject} is {}", address(applies.owner)?),
         AppliesKind::InputNotEquals => format!("{subject} is not {}", address(applies.owner)?),
         AppliesKind::InputAtLeast => format!("{subject} is at least {} base units", applies.bound()),
-        AppliesKind::InputAtMost => format!("{subject} is at most {} base units", applies.bound()),
         AppliesKind::HasExtension => {
             format!("{subject} is owned by {} and holds {}", address(applies.owner)?, extension(applies))
         }
@@ -109,7 +108,6 @@ pub fn unmet_text(kind: AppliesKind, input: &str, implementation: &str) -> Strin
             format!("{implementation} does not take this {input}")
         }
         AppliesKind::InputAtLeast => format!("the {input} is less than {implementation} takes"),
-        AppliesKind::InputAtMost => format!("the {input} is more than {implementation} takes"),
     }
 }
 

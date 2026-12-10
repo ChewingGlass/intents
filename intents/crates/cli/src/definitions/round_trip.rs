@@ -224,9 +224,8 @@ fn kept(mut inputs: Map<String, Json>, check: &Json) -> Map<String, Json> {
             Some(Json::String(base58(&Address([3; 32]))))
         }
         (None, _, Some(other)) if inputs.get(name) == Some(other) => Some(Json::String(base58(&Address([4; 32])))),
-        _ => match (held, bound("atLeast"), bound("atMost")) {
-            (Some(held), Some(least), _) if held < least => Some(Json::String(least.to_string())),
-            (Some(held), _, Some(most)) if held > most => Some(Json::String(most.to_string())),
+        _ => match (held, bound("atLeast")) {
+            (Some(held), Some(least)) if held < least => Some(Json::String(least.to_string())),
             _ => None,
         },
     };
