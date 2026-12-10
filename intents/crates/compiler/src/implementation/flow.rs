@@ -146,9 +146,8 @@ impl<'c> Build<'c, '_> {
             return None;
         }
 
-        let finding = match implementation.own_inputs() {
-            Ok(inputs) if inputs.is_empty() => None,
-            Ok(_) => Some(
+        if !implementation.own_inputs.is_empty() {
+            self.sink.push(
                 Diagnostic::new(
                     Code::InvalidValue,
                     &node.pointer,
@@ -158,14 +157,7 @@ impl<'c> Build<'c, '_> {
                     ),
                 )
                 .help("pin a version of the step's implementation that declares no `inputs`"),
-            ),
-            Err(error) => {
-                Some(Diagnostic::new(Code::Internal, &node.pointer, format!("`{}`: {error}", implementation.id)))
-            }
-        };
-
-        if let Some(finding) = finding {
-            self.sink.push(finding);
+            );
             return None;
         }
 

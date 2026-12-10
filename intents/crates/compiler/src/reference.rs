@@ -2,6 +2,12 @@
 //! `"{inputs.memo}"`, names a value. Any other string is a literal. `{{` and `}}` are literal
 //! braces. A reference inside other text is valid only in a template.
 
+use sdp_intents_spec::ValueType;
+
+use crate::diagnostic::{Code, Diagnostic};
+use crate::reader::{Node, Sink};
+use crate::scope::Field;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Scope {
     Inputs,
@@ -149,6 +155,58 @@ fn parse_reference(inner: &str) -> Result<Reference<'_>, String> {
 
 pub(crate) fn is_name(name: &str) -> bool {
     !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+/// A read that `{reads.<read>.outputs.<output>}` can name, with its outputs.
+pub(crate) struct NamedRead<'r> {
+    pub(crate) name: &'r str,
+    pub(crate) outputs: &'r [Field],
+}
+
+/// The output that a read output reference names.
+pub(crate) struct ReadOutputRef<'t> {
+    /// The read's position in the list of reads.
+    pub(crate) read: usize,
+    pub(crate) output: &'t str,
+    pub(crate) position_in_read: usize,
+}
+
+/// `{reads.quote.outputs.minOut}`: an output of one of `reads`, of type `value_type`.
+pub(crate) fn read_output_reference<'v>(
+    node: &Node<'v>,
+    value_type: ValueType,
+    reads: &[NamedRead<'_>],
+    sink: &mut Sink,
+) -> Option<ReadOutputRef<'v>> {
+    let text = node.str(sink)?;
+    let parsed = text
+        .strip_prefix("{reads.")
+        .and_then(|rest| rest.strip_suffix('}'))
+        .and_then(|rest| rest.split_once(".outputs."));
+    let Some((read_name, output_name)) = parsed else {
+        sink.push(
+            Diagnostic::new(Code::BadTemplate, &node.pointer, format!("`{text}` names no read output"))
+                .help("name a read's output, such as `{reads.quote.outputs.minOut}`"),
+        );
+        return None;
+    };
+
+    let Some(read) = reads.iter().position(|read| read.name == read_name) else {
+        sink.push(Diagnostic::new(Code::UnknownReference, &node.pointer, format!("no bound read `{read_name}`")));
+        return None;
+    };
+
+    let outputs = reads.get(read)?.outputs;
+    let finding = match outputs.iter().enumerate().find(|(_, output)| output.name == output_name) {
+        None => format!("the read `{read_name}` has no output `{output_name}`"),
+        Some((_, output)) if output.shape.value_type != value_type => {
+            format!("the output `{output_name}` is of another type than the value that it fills")
+        }
+        Some((position_in_read, _)) => return Some(ReadOutputRef { read, output: output_name, position_in_read }),
+    };
+
+    sink.push(Diagnostic::new(Code::InvalidValue, &node.pointer, finding));
+    None
 }
 
 #[cfg(test)]

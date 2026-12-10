@@ -6,9 +6,7 @@
 //! values and optional segments. A nested block starts on a new line and ends the template.
 
 use crate::text::is_token_byte;
-use crate::{
-    BaseType, InputV1, Interface, Placeholder, SpecError, Template, TemplatePart, ValueRef, ValueSource, ValueType,
-};
+use crate::{BaseType, InputSchema, Placeholder, SpecError, Template, TemplatePart, ValueRef, ValueSource, ValueType};
 
 /// How a placeholder's value prints in a message.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -29,29 +27,26 @@ pub struct ValueSlot {
 }
 
 impl Slot {
-    /// How `placeholder` prints in a message of an implementation of `interface` that declares
-    /// `implementation_inputs`. `present` tells whether the implementation requires an input
-    /// present, so that it never prints `none`.
+    /// How `placeholder` prints in a message of the implementation of `schema`. `present` tells
+    /// whether the implementation requires an input present, so that it never prints `none`.
     pub fn of(
-        interface: &Interface<'_>,
-        implementation_inputs: &[InputV1],
+        schema: &InputSchema<'_>,
         placeholder: Placeholder<'_>,
         present: impl Fn(ValueRef) -> bool,
     ) -> Result<Self, SpecError> {
-        let input_slot = |inputs: &[InputV1], value: ValueRef| -> Result<(ValueType, bool), SpecError> {
-            let input = inputs.get(usize::from(value.index)).copied().ok_or(SpecError::BadIndex)?;
+        let input_slot = |value: ValueRef| -> Result<(ValueType, bool), SpecError> {
+            let input = schema.field(value)?.declaration;
 
             Ok((input.value_type()?, input.optional() && !present(value)))
         };
         let (value_type, optional) = match placeholder {
-            Placeholder::Input(index) => {
-                input_slot(interface.inputs()?, ValueRef { source: ValueSource::Input, index })?
-            }
+            Placeholder::Input(index) => input_slot(ValueRef { source: ValueSource::Input, index })?,
             Placeholder::ImplementationInput(index) => {
-                input_slot(implementation_inputs, ValueRef { source: ValueSource::ImplementationInput, index })?
+                input_slot(ValueRef { source: ValueSource::ImplementationInput, index })?
             }
             Placeholder::Output(index) => {
-                let output = interface.outputs()?.get(usize::from(index)).copied().ok_or(SpecError::BadIndex)?;
+                let outputs = schema.interface.outputs()?;
+                let output = outputs.get(usize::from(index)).copied().ok_or(SpecError::BadIndex)?;
 
                 (output.value_type()?, output.optional())
             }

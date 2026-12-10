@@ -75,6 +75,11 @@ pub(crate) trait FixedPart: Pod {
     fn pool(&self) -> PoolRefV1;
 }
 
+/// A document view whose pool holds the bytes that its tables name.
+pub(crate) trait Texts<'a> {
+    fn text(&self, range: PoolRefV1) -> Result<&'a [u8], SpecError>;
+}
+
 /// A document borrowed from its bytes. It keeps the whole document and its fixed part, so that it
 /// stays small enough for a program's stack frame, and finds the body from the header.
 #[derive(Clone, Copy)]

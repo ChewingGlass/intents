@@ -114,9 +114,10 @@ impl Build<'_, '_> {
             applies.kind == u8::from(sdp_intents_spec::AppliesKind::InputPresent) && applies.value == value
         });
 
-        let input = [sdp_intents_spec::ValueSource::Input, sdp_intents_spec::ValueSource::ImplementationInput]
-            .into_iter()
-            .any(|source| value.source == u8::from(source));
+        let input = sdp_intents_spec::ValueSource::try_from(value.source)
+            .ok()
+            .and_then(sdp_intents_spec::ValueSource::input_table)
+            .is_some();
 
         match input && required {
             true => Shape { optional: false, ..shape },

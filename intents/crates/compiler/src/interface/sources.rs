@@ -3,18 +3,18 @@
 //! output takes its witness from a read's `intent` output, whose intent check names the rent payer.
 
 use sdp_intents_spec::wire::{
-    DocumentIdV1, DocumentRefV1, InputSourceV1, InterfaceReadV1, LiteralV1, ReadInputV1, ValueRefV1, WitnessSourceV1,
+    DocumentIdV1, DocumentRefV1, InputSourceV1, InterfaceReadV1, LiteralV1, ReadInputV1, WitnessSourceV1,
 };
-use sdp_intents_spec::{BaseType, InputSource, Interface, ValueRef, ValueSource, ValueType};
+use sdp_intents_spec::{BaseType, InputSource, InputTable, Interface, ValueRef, ValueSource, ValueType};
 
 use crate::catalog::Catalog;
 use crate::diagnostic::{Code, Diagnostic};
 use crate::interface::CompiledInterface;
+use crate::read_inputs::{Binder, LiteralSink};
 use crate::reader::{Node, Sink};
-use crate::reference::{is_name, parse_value, ValueText};
+use crate::reference::{is_name, read_output_reference, NamedRead};
 use crate::resolve::{read_interface, InterfaceMatch};
-use crate::scope::{Field, Names};
-use crate::spans::escape_pointer;
+use crate::scope::Names;
 
 use super::{Build, InputDraft, OutputDraft};
 
@@ -169,7 +169,9 @@ impl Build {
 
             let first = tables.read_inputs.len();
             if let Some(inputs) = inputs_node {
-                self.read_inputs(&inputs, &interface.interface.schema.inputs, names, tables);
+                let fields = &interface.interface.schema.inputs;
+                let bound = self.binder(names, &mut tables.literals).read_inputs(&inputs, fields);
+                tables.read_inputs.extend(bound);
             }
 
             let Some(inputs) = self.range(first, tables.read_inputs.len(), &name_node.pointer) else { continue };
@@ -215,70 +217,15 @@ impl Build {
         Some(found)
     }
 
-    /// `{ "amount": "{inputs.amount}", "slippageBps": "50" }`. A read input that the object leaves out is
-    /// an option of the action, which takes the read interface's default.
-    fn read_inputs(&mut self, node: &Node<'_>, fields: &[Field], names: &Names<'_>, tables: &mut SourceTables) {
-        let Some(map) = node.value.as_object() else {
-            self.sink.push(Diagnostic::new(Code::WrongType, &node.pointer, "expected an object"));
-            return;
-        };
-
-        for (key, value) in map {
-            let entry = Node { value, pointer: format!("{}/{}", node.pointer, escape_pointer(key)) };
-            let Some(field) = fields.iter().find(|field| field.name == *key) else {
-                self.sink.push(
-                    Diagnostic::new(Code::UnknownReference, &entry.pointer, format!("the read has no input `{key}`"))
-                        .at_key(),
-                );
-                continue;
-            };
-
-            if let Some(value) = self.bound_value(&entry, field.shape.value_type, names, tables) {
-                tables.read_inputs.push(ReadInputV1 { name: self.pool.add(key.as_bytes()), value });
-            }
-        }
-    }
-
-    /// An input of this interface of the same type, or a literal of that type.
-    fn bound_value(
-        &mut self,
-        node: &Node<'_>,
-        value_type: ValueType,
-        names: &Names<'_>,
-        tables: &mut SourceTables,
-    ) -> Option<ValueRefV1> {
-        let text = match node.value.as_str() {
-            Some(text) => parse_value(text),
-            None => Ok(ValueText::Literal(String::new())),
-        };
-
-        match text {
-            Ok(ValueText::Reference(reference)) => {
-                let resolved = names.resolve(reference, &node.pointer, &mut self.sink)?;
-                let input = resolved.value.source == u8::from(ValueSource::Input);
-
-                if !input || resolved.shape.value_type != value_type {
-                    self.sink.push(Diagnostic::new(
-                        Code::InvalidValue,
-                        &node.pointer,
-                        "the value names an input of the same type, or is a literal",
-                    ));
-                    return None;
-                }
-
-                Some(resolved.value)
-            }
-            Ok(ValueText::Literal(_)) => {
-                let bytes = crate::borsh::encode(node, value_type, &mut self.sink)?;
-                let index = self.fit(tables.literals.len(), &node.pointer)?;
-                tables.literals.push(LiteralV1 { value_type: value_type.into(), bytes: self.pool.add(&bytes) });
-
-                Some(ValueRefV1 { source: ValueSource::Literal.into(), index })
-            }
-            Err(reason) => {
-                self.sink.push(Diagnostic::new(Code::BadTemplate, &node.pointer, reason));
-                None
-            }
+    /// A read input or a default: an input of this interface, or a literal. A read input that the
+    /// object leaves out is an option of the action, which takes the read interface's default.
+    fn binder<'b>(&'b mut self, names: &'b Names<'_>, literals: &'b mut Vec<LiteralV1>) -> Binder<'b> {
+        Binder {
+            names,
+            allowed: &[InputTable::Interface],
+            pool: &mut self.pool,
+            literals: LiteralSink { table: literals, values: None },
+            sink: &mut self.sink,
         }
     }
 
@@ -311,7 +258,7 @@ impl Build {
             SourceDraft::New(_) => Some(InputSource::New),
             SourceDraft::From(node) => self.read_output_source(node, value_type, reads),
             SourceDraft::Default(node) => {
-                let value = self.bound_value(node, value_type, names, tables)?;
+                let value = self.binder(names, &mut tables.literals).bound_value(node, value_type)?;
                 let value = ValueRef::try_from(value).ok()?;
 
                 if value == (ValueRef { source: ValueSource::Input, index }) {
@@ -347,41 +294,16 @@ impl Build {
         value_type: ValueType,
         reads: &[ResolvedRead<'_>],
     ) -> Option<ReadOutput> {
-        let text = node.str(&mut self.sink)?;
-        let parsed = text
-            .strip_prefix("{reads.")
-            .and_then(|rest| rest.strip_suffix('}'))
-            .and_then(|rest| rest.split_once(".outputs."));
-        let Some((read_name, output_name)) = parsed else {
-            self.sink.push(
-                Diagnostic::new(Code::BadTemplate, &node.pointer, format!("`{text}` names no read output"))
-                    .help("name a read's output, such as `{reads.quote.outputs.minOut}`"),
-            );
-            return None;
-        };
+        let named: Vec<NamedRead<'_>> =
+            reads.iter().map(|read| NamedRead { name: &read.name, outputs: &read.interface.schema.outputs }).collect();
+        let found = read_output_reference(node, value_type, &named, &mut self.sink)?;
+        let read = self.fit(found.read, &node.pointer)?;
 
-        let Some(position) = reads.iter().position(|read| read.name == read_name) else {
-            self.sink.push(Diagnostic::new(Code::UnknownReference, &node.pointer, format!("no read `{read_name}`")));
-            return None;
-        };
-
-        let interface = reads.get(position)?.interface;
-        let output = interface.schema.outputs.iter().enumerate().find(|(_, output)| output.name == output_name);
-        let finding = match output {
-            None => format!("`{}` has no output `{output_name}`", interface.id),
-            Some((_, output)) if output.shape.value_type != value_type => {
-                format!("the output `{output_name}` is of another type than the value that it fills")
-            }
-            Some((position_in_read, _)) => {
-                let read = self.fit(position, &node.pointer)?;
-                let output = self.pool.add(output_name.as_bytes());
-
-                return Some(ReadOutput { read, output, position_in_read });
-            }
-        };
-
-        self.sink.push(Diagnostic::new(Code::InvalidValue, &node.pointer, finding));
-        None
+        Some(ReadOutput {
+            read,
+            output: self.pool.add(found.output.as_bytes()),
+            position_in_read: found.position_in_read,
+        })
     }
 
     fn fit(&mut self, value: usize, pointer: &str) -> Option<u8> {

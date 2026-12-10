@@ -11,7 +11,11 @@ use bytemuck::{Pod, Zeroable};
 use super::flow::DocumentRefV1;
 use super::view::Implementation;
 use super::wire::RecipeKind;
-use crate::{PoolRefV1, SpecError};
+use crate::counts::Counts;
+use crate::input_checks::check_read_inputs;
+use crate::refs::InputTable;
+use crate::wire::ReadInputV1;
+use crate::{PoolRefV1, RangeV1, SpecError};
 
 /// `read` names a read of the interface. `implementation` names the lowest version that it accepts,
 /// as `implements` does.
@@ -20,15 +24,26 @@ use crate::{PoolRefV1, SpecError};
 pub struct ReadBindingV1 {
     pub read: PoolRefV1,
     pub implementation: DocumentRefV1,
+    /// A range of the read inputs: the read implementation's own inputs that the binding binds.
+    pub inputs: RangeV1,
 }
 
-const _: () = assert!(core::mem::size_of::<ReadBindingV1>() == 78);
+const _: () = assert!(core::mem::size_of::<ReadBindingV1>() == 80);
 const _: () = assert!(core::mem::offset_of!(ReadBindingV1, implementation) == 4);
+const _: () = assert!(core::mem::offset_of!(ReadBindingV1, inputs) == 78);
 const _: () = assert!(core::mem::align_of::<ReadBindingV1>() == 1);
 
 impl<'a> Implementation<'a> {
     pub fn read_bindings(&self) -> Result<&'a [ReadBindingV1], SpecError> {
         self.table(self.fixed().read_bindings)
+    }
+
+    /// The inputs that `binding` binds, each to an input of the interface or of this implementation,
+    /// or to a literal.
+    pub fn read_inputs(&self, binding: &ReadBindingV1) -> Result<&'a [ReadInputV1], SpecError> {
+        let all: &[ReadInputV1] = self.table(self.fixed().read_inputs)?;
+
+        all.get(binding.inputs.within(all.len())?).ok_or(SpecError::BadIndex)
     }
 
     /// The implementation bound to the read `name`, or none when the client picks it by `applies`.
@@ -58,5 +73,13 @@ impl<'a> Implementation<'a> {
             crate::name::check_id_part(read)?;
             crate::name::check_id_part(self.text(binding.implementation.name)?).map(|_| ())
         })
+    }
+
+    pub(super) fn validate_read_inputs(&self, counts: Counts) -> Result<(), SpecError> {
+        let allowed = [InputTable::Interface, InputTable::Implementation];
+
+        self.read_bindings()?
+            .iter()
+            .try_for_each(|binding| check_read_inputs(self, counts, self.read_inputs(binding)?, &allowed))
     }
 }

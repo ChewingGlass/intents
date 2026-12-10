@@ -176,7 +176,7 @@ pub fn check_implementation(implementation: &Implementation<'_>) -> Result<(), L
         own_inputs,
         own_input_kinds,
         own_input_sources,
-        binding_inputs,
+        read_inputs,
         steps,
         step_inputs,
         flow_max_tier: _,
@@ -223,7 +223,7 @@ pub fn check_implementation(implementation: &Implementation<'_>) -> Result<(), L
         Bound::table("implementation inputs", own_inputs, IMPLEMENTATION_INPUTS),
         Bound::table("implementation input kinds", own_input_kinds, IMPLEMENTATION_INPUTS),
         Bound::table("implementation input sources", own_input_sources, IMPLEMENTATION_INPUTS),
-        Bound::table("binding inputs", binding_inputs, READ_INPUTS),
+        Bound::table("read inputs", read_inputs, READ_INPUTS),
         Bound::table("steps", steps, STEPS),
         Bound::table("step inputs", step_inputs, STEP_INPUTS),
     ])?;

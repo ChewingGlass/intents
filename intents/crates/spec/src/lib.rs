@@ -39,6 +39,7 @@ mod counts;
 mod document;
 mod error;
 mod implementation;
+mod input_checks;
 mod input_schema;
 mod intent;
 mod interface;
@@ -72,10 +73,10 @@ pub use error::SpecError;
 #[cfg(not(target_os = "solana"))]
 pub use implementation::{check_flow_guarantees, FlowDocuments, GuaranteeError, StepDocuments};
 pub use implementation::{
-    check_step_binding, AddressSource, AppliesKind, BinaryOp, BindingError, BindingInput, ComputeNode, ComputeOp,
-    DeclaredFlowTier, DerivedStepIntent, Encoding, EventLayout, EventTypeKind, Implementation, LandedKind,
-    LandedSource, RecipeKind, Segment, ShieldedEntry, ShieldedProtocol, StatedSigners, StepBinding, StepVersions,
-    EXTENSION_BYTES, KEY_BYTES, MAX_KIND_NAME_BYTES, MAX_MATCH_BYTES, MAX_TAG_BYTES, PATH_SEPARATOR, RECOVERY_BIT,
+    check_step_binding, AddressSource, AppliesKind, BinaryOp, BindingError, ComputeNode, ComputeOp, DeclaredFlowTier,
+    DerivedStepIntent, Encoding, EventLayout, EventTypeKind, Implementation, LandedKind, LandedSource, RecipeKind,
+    Segment, ShieldedEntry, ShieldedProtocol, StatedSigners, StepBinding, StepVersions, EXTENSION_BYTES, KEY_BYTES,
+    MAX_KIND_NAME_BYTES, MAX_MATCH_BYTES, MAX_TAG_BYTES, PATH_SEPARATOR, RECOVERY_BIT,
 };
 pub use input_schema::{InputField, InputSchema};
 pub use intent::{Intent, IntentOptions};
@@ -85,7 +86,7 @@ pub use interface::{
 };
 pub use name::{DocumentName, NameHasher};
 pub use post_condition::CheckKind;
-pub use refs::{ValueRef, ValueSource};
+pub use refs::{InputTable, ValueRef, ValueSource};
 pub use registry::{is_id_part, version_seeds, END_INTENT, LABEL_BUNKER_VAULT, REGISTRY_PROGRAM, VERSION_HEADER_LEN};
 pub use role::AccountRole;
 pub use template::{Placeholder, Template, TemplatePart, TemplateScope};
@@ -101,7 +102,7 @@ pub mod wire {
         AccountV1, AppliesV1, DocumentRefV1, ImplementationDocV1, InstructionV1, OutputBindingV1, SegmentV1,
         ShieldedV1, StepInputV1, StepV1,
     };
-    pub use crate::implementation::{BindingInputV1, ComputeNodeV1, NameV1, ReadBindingV1};
+    pub use crate::implementation::{ComputeNodeV1, NameV1, ReadBindingV1};
     pub use crate::implementation::{EventFieldV1, EventFilterV1, EventTypeV1, EventV1, LandedV1, OutcomeV1};
     pub use crate::intent::IntentDocV1;
     pub use crate::interface::{

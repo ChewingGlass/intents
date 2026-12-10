@@ -80,7 +80,7 @@ impl Build<'_, '_> {
             own_inputs: writer.table(&self.own_inputs),
             own_input_kinds: writer.table(&self.own_input_kinds),
             own_input_sources: writer.table(&self.own_input_sources),
-            binding_inputs: writer.table(&self.binding_inputs),
+            read_inputs: writer.table(&self.read_inputs),
             steps: writer.table(&self.steps),
             step_inputs: writer.table(&self.step_inputs),
             flow_max_tier: self.flow_tier,

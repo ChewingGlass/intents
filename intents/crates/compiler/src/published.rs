@@ -84,8 +84,9 @@ impl Catalog {
         let implements = *view.implements();
         let id = self.published_id(organization, &document_id.publisher, view.bind_names::<Sha256Hasher>()?)?;
 
+        let own_inputs = crate::implementation::own_input_fields(&view)?;
         let implementation =
-            CompiledImplementation { id, version: document_id.version, document_id, implements, bytes };
+            CompiledImplementation { id, version: document_id.version, document_id, implements, own_inputs, bytes };
 
         Ok(self.insert_compiled_implementation(implementation)?)
     }

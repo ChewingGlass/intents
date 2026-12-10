@@ -6,7 +6,7 @@
 
 use serde_json::{json, Map, Value as Json};
 
-use sdp_intents_compiler::{Catalog, IdRange};
+use sdp_intents_compiler::{Catalog, Field, IdRange};
 use sdp_intents_engine::{AccountData, Chain, Payers, Recipe};
 use sdp_intents_planner::json::from_base58;
 use sdp_intents_render::parse::{decimal_digits, read_template, Printed};
@@ -75,7 +75,8 @@ pub fn check(catalog: &Catalog, definition: &str) -> Result<(), String> {
 
     let applies = source.get("applies").and_then(Json::as_array).map(Vec::as_slice).unwrap_or_default();
     let implementation = format!("{id}@{version}");
-    let own_inputs = own_inputs(catalog, &implementation)?;
+    let range = IdRange::parse(&implementation).map_err(|error| error.to_string())?;
+    let own_inputs = catalog.implementation(&range).map(|compiled| compiled.own_inputs.as_slice()).unwrap_or_default();
     let sample = Sample { implementation, interface: &implements, view: &view, applies, own_inputs };
 
     (0..SAMPLES).try_for_each(|seed| sample.check(catalog, &mut Random(seed)))
@@ -88,30 +89,8 @@ struct Sample<'s> {
     view: &'s Interface<'s>,
     /// The implementation's `applies` checks, which a sample keeps so that its intent binds.
     applies: &'s [Json],
-    own_inputs: Vec<OwnInput>,
-}
-
-/// An input that the implementation declares. It is optional.
-struct OwnInput {
-    name: String,
-    value_type: ValueType,
-}
-
-fn own_inputs(catalog: &Catalog, implementation: &str) -> Result<Vec<OwnInput>, String> {
-    let range = IdRange::parse(implementation).map_err(|error| error.to_string())?;
-    let Some(compiled) = catalog.implementation(&range) else { return Ok(Vec::new()) };
-    let view = sdp_intents_spec::Implementation::parse(&compiled.bytes).map_err(|error| error.to_string())?;
-    let inputs = view.implementation_inputs().map_err(|error| error.to_string())?;
-
-    inputs
-        .iter()
-        .map(|input| {
-            let name = view.text(input.name).map_err(|error| error.to_string())?;
-            let value_type = input.value_type().map_err(|error| error.to_string())?;
-
-            Ok(OwnInput { name: String::from_utf8_lossy(name).into_owned(), value_type })
-        })
-        .collect()
+    /// The inputs that the implementation declares. Each one is optional.
+    own_inputs: &'s [Field],
 }
 
 impl Sample<'_> {
@@ -142,7 +121,7 @@ impl Sample<'_> {
             unbound: 0,
         };
 
-        read_back(&values, self.view, &book)
+        read_back(&values, &book)
     }
 
     /// An intent of the implementation with a sample value for each input.
@@ -166,7 +145,7 @@ impl Sample<'_> {
         let own = self.own_inputs.iter().map(|input| {
             let value = match random.below(3) {
                 0 => Json::Null,
-                _ => sample_json(input.value_type, random, book),
+                _ => sample_json(input.shape.value_type, random, book),
             };
 
             (input.name.clone(), value)
@@ -238,12 +217,11 @@ fn kept(mut inputs: Map<String, Json>, check: &Json) -> Map<String, Json> {
 }
 
 /// Renders the implementation's message from `values`, reads it back, and compares each value.
-fn read_back<C: Chain>(values: &Values<'_, '_, C>, view: &Interface<'_>, book: &Book) -> Result<(), String> {
+fn read_back<C: Chain>(values: &Values<'_, '_, C>, book: &Book) -> Result<(), String> {
     let template = values.recipe.implementation().message().map_err(|error| error.to_string())?;
     let text = values.render(template, Column::Message).map_err(|error| format!("{error:?}"))?;
-    let implementation_inputs =
-        values.recipe.implementation().implementation_inputs().map_err(|error| error.to_string())?;
-    let slot = |placeholder: Placeholder<'_>| Slot::of(view, implementation_inputs, placeholder, |_| false);
+    let schema = values.recipe.schema();
+    let slot = |placeholder: Placeholder<'_>| Slot::of(&schema, placeholder, |_| false);
     let read =
         read_template(template, slot, &text).map_err(|error| format!("`{text}` does not read back: {error:?}"))?;
 

@@ -2,7 +2,7 @@
 //! intent holds `n + m` values in that order, where `n` is the count of the pinned interface
 //! version. This type owns the map from a `ValueRef` to a place in the intent.
 
-use crate::{Implementation, InputV1, Intent, Interface, SpecError, ValueRef, ValueSource};
+use crate::{Implementation, InputTable, InputV1, Intent, Interface, SpecError, ValueRef, ValueSource};
 
 #[derive(Clone, Copy)]
 pub struct InputSchema<'a> {
@@ -48,28 +48,19 @@ impl<'a> InputSchema<'a> {
         let index = usize::from(value.index);
         let interface_inputs = self.interface.inputs()?;
 
-        let (declaration, name, position) = match value.source {
-            ValueSource::Input => {
+        let (declaration, name, position) = match value.source.input_table() {
+            Some(InputTable::Interface) => {
                 let declaration = interface_inputs.get(index).ok_or(SpecError::BadIndex)?;
 
                 (declaration, self.interface.text(declaration.name)?, index)
             }
-            ValueSource::ImplementationInput => {
+            Some(InputTable::Implementation) => {
                 let declaration = self.implementation.implementation_inputs()?.get(index).ok_or(SpecError::BadIndex)?;
                 let position = interface_inputs.len().checked_add(index).ok_or(SpecError::OutOfBounds)?;
 
                 (declaration, self.implementation.text(declaration.name)?, position)
             }
-            ValueSource::None
-            | ValueSource::Output
-            | ValueSource::Payer
-            | ValueSource::Account
-            | ValueSource::Address
-            | ValueSource::Literal
-            | ValueSource::Bumps
-            | ValueSource::IntentInterface
-            | ValueSource::IntentImplementation
-            | ValueSource::StatedBuild => return Err(SpecError::BadIndex),
+            None => return Err(SpecError::BadIndex),
         };
         let position = u8::try_from(position).map_err(|_| SpecError::OutOfBounds)?;
 
@@ -81,22 +72,6 @@ impl<'a> InputSchema<'a> {
         intent.input(self.field(value)?.position)
     }
 
-    /// The input at place `position` of the intent.
-    pub fn at(&self, position: u8) -> Result<ValueRef, SpecError> {
-        let interface_inputs = self.interface.inputs()?.len();
-
-        let value = match usize::from(position).checked_sub(interface_inputs) {
-            None => ValueRef { source: ValueSource::Input, index: position },
-            Some(index) => {
-                let index = u8::try_from(index).map_err(|_| SpecError::OutOfBounds)?;
-
-                ValueRef { source: ValueSource::ImplementationInput, index }
-            }
-        };
-
-        self.field(value).map(|_| value)
-    }
-
     /// Every input, in the order of the intent.
     pub fn references(&self) -> Result<impl Iterator<Item = ValueRef> + 'a, SpecError> {
         let interface = self.interface.inputs()?.len();
@@ -106,45 +81,6 @@ impl<'a> InputSchema<'a> {
         let implementation = (0u8..).take(implementation).map(reference(ValueSource::ImplementationInput));
 
         Ok(interface.chain(implementation))
-    }
-
-    /// The input of the name `name`: the interface's first, then the implementation's (rule 2 of
-    /// implementation inputs).
-    pub fn find(&self, name: &[u8]) -> Result<Option<ValueRef>, SpecError> {
-        let named = |text: Result<&[u8], SpecError>| text.is_ok_and(|text| text == name);
-        let interface = self.interface.inputs()?.iter().position(|input| named(self.interface.text(input.name)));
-        let implementation = self.implementation.implementation_inputs()?;
-        let own = implementation.iter().position(|input| named(self.implementation.text(input.name)));
-
-        let found = match (interface, own) {
-            (Some(index), _) => Some((ValueSource::Input, index)),
-            (None, Some(index)) => Some((ValueSource::ImplementationInput, index)),
-            (None, None) => None,
-        };
-
-        found
-            .map(|(source, index)| {
-                u8::try_from(index).map(|index| ValueRef { source, index }).map_err(|_| SpecError::OutOfBounds)
-            })
-            .transpose()
-    }
-
-    /// The label kind of the input that `value` names, such as `pool`.
-    pub fn kind(&self, value: ValueRef) -> Result<Option<&'a str>, SpecError> {
-        match value.source {
-            ValueSource::Input => self.interface.input_kind(value.index),
-            ValueSource::ImplementationInput => self.implementation.implementation_input_kind(value.index),
-            ValueSource::None
-            | ValueSource::Output
-            | ValueSource::Payer
-            | ValueSource::Account
-            | ValueSource::Address
-            | ValueSource::Literal
-            | ValueSource::Bumps
-            | ValueSource::IntentInterface
-            | ValueSource::IntentImplementation
-            | ValueSource::StatedBuild => Err(SpecError::BadIndex),
-        }
     }
 
     /// An implementation input does not take the name of an interface input (rule 1).

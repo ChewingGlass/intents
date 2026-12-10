@@ -8,6 +8,8 @@ use super::view::Interface;
 use super::wire::InputV1;
 use crate::code::wire_code;
 use crate::counts::{check_index, Counts};
+use crate::input_checks::{check_one_source_each, check_read_inputs};
+use crate::refs::InputTable;
 use crate::wire::DocumentRefV1;
 use crate::{BaseType, PoolRefV1, RangeV1, SpecError, ValueRef, ValueRefV1, ValueSource, ValueType};
 
@@ -126,10 +128,8 @@ impl<'a> Interface<'a> {
     /// The bound inputs of read `read`.
     pub fn read_inputs(&self, read: &InterfaceReadV1) -> Result<&'a [ReadInputV1], SpecError> {
         let all: &[ReadInputV1] = self.table(self.fixed().read_inputs)?;
-        let first = usize::from(read.inputs.first);
-        let end = first.checked_add(usize::from(read.inputs.count)).ok_or(SpecError::BadIndex)?;
 
-        all.get(first..end).ok_or(SpecError::BadIndex)
+        all.get(read.inputs.within(all.len())?).ok_or(SpecError::BadIndex)
     }
 
     pub fn input_sources(&self) -> Result<&'a [InputSourceV1], SpecError> {
@@ -152,15 +152,9 @@ impl<'a> Interface<'a> {
         }
 
         reads.iter().enumerate().try_for_each(|(position, read)| self.check_read_source(counts, position, read))?;
+        check_one_source_each(sources)?;
 
-        sources.iter().enumerate().try_for_each(|(position, entry)| {
-            let repeated = sources.iter().skip(position.saturating_add(1)).any(|other| other.input == entry.input);
-
-            match repeated {
-                true => Err(SpecError::BadIndex),
-                false => self.check_input_source(counts, entry),
-            }
-        })
+        sources.iter().try_for_each(|entry| self.check_input_source(counts, entry))
     }
 
     fn check_read_source(&self, counts: Counts, position: usize, read: &InterfaceReadV1) -> Result<(), SpecError> {
@@ -173,22 +167,11 @@ impl<'a> Interface<'a> {
         }
 
         crate::name::check_id_part(self.text(read.interface.name)?)?;
-        let inputs = self.read_inputs(read)?;
 
-        inputs.iter().enumerate().try_for_each(|(position, input)| {
-            let name = self.text(input.name)?;
-            let repeated =
-                inputs.iter().skip(position.saturating_add(1)).any(|other| self.text(other.name) == Ok(name));
-
-            if repeated || name.is_empty() {
-                return Err(SpecError::BadIndex);
-            }
-
-            self.check_bound_value(counts, input.value.try_into()?)
-        })
+        check_read_inputs(self, counts, self.read_inputs(read)?, &[InputTable::Interface])
     }
 
-    /// A read input or a default names an input of this interface, or a literal.
+    /// A default names an input of this interface, or a literal.
     fn check_bound_value(&self, counts: Counts, value: ValueRef) -> Result<(), SpecError> {
         counts.check_value(value)?;
 

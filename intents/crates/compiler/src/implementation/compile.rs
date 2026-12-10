@@ -28,8 +28,8 @@ fn compile(value: &Value, catalog: &Catalog, sink: &mut Sink) -> Option<Compiled
     let implements = object.required("implements", sink).and_then(|node| read_implements(&node, catalog, sink))?;
     let interface_schema = &implements.interface.schema;
     let own_inputs = read_own_inputs(object.field("inputs"), interface_schema, sink);
-    let own_fields = own_inputs.iter().map(|draft| draft.field.clone()).collect();
-    let schema = Schema { own_inputs: own_fields, ..interface_schema.clone() };
+    let own_fields: Vec<_> = own_inputs.iter().map(|draft| draft.field.clone()).collect();
+    let schema = Schema { own_inputs: own_fields.clone(), ..interface_schema.clone() };
     let mut build = Build::new(&schema, catalog, sink);
 
     let interface = &implements.interface.bytes;
@@ -41,7 +41,6 @@ fn compile(value: &Value, catalog: &Catalog, sink: &mut Sink) -> Option<Compiled
     if let (Some(recipe), Some(message)) = (recipe.as_ref(), message.as_ref()) {
         build.check_printed_inputs(recipe.kind, message, &implements.interface.bytes, &pointer);
         build.check_message_coverage(recipe.kind, message, &implements.interface.bytes, &pointer);
-        build.check_unambiguous_message(message, &implements.interface.bytes, &pointer);
         build.check_own_inputs_printed(message, &pointer);
     }
 
@@ -60,12 +59,18 @@ fn compile(value: &Value, catalog: &Catalog, sink: &mut Sink) -> Option<Compiled
     }
 
     let bytes = build.write(&envelope, &implements, &message, recipe, cluster)?;
+    build.check_unambiguous_message(&bytes, &implements.interface.bytes, &pointer);
+
+    if !build.sink.is_empty() {
+        return None;
+    }
 
     Some(CompiledImplementation {
         id: envelope.id,
         version: envelope.version,
         document_id: envelope.document_id,
         implements: DocumentIdV1 { version: implements.lowest, ..implements.interface.document_id },
+        own_inputs: own_fields,
         bytes,
     })
 }

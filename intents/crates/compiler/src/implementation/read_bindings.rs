@@ -5,10 +5,8 @@
 //! A binding can be an object, `{ "implementation", "inputs" }`, that binds inputs of
 //! the read implementation.
 
-use sdp_intents_spec::wire::{
-    AppliesV1, BindingInputV1, DocumentIdV1, DocumentRefV1, InterfaceReadV1, LiteralV1, ReadBindingV1, ValueRefV1,
-};
-use sdp_intents_spec::{AppliesKind, Implementation, Interface, ValueSource, ValueType};
+use sdp_intents_spec::wire::{AppliesV1, DocumentIdV1, DocumentRefV1, InterfaceReadV1, ReadBindingV1};
+use sdp_intents_spec::{AppliesKind, Implementation, InputTable, Interface};
 
 use super::own_inputs::BoundRead;
 use super::{Build, CompiledImplementation};
@@ -16,10 +14,10 @@ use crate::diagnostic::{Code, Diagnostic};
 use crate::envelope::reported;
 use crate::id::IdRange;
 use crate::interface::CompiledInterface;
+use crate::read_inputs::{Binder, LiteralSink};
 use crate::reader::Node;
-use crate::reference::{parse_value, ValueText};
 use crate::resolve::read_implementation;
-use crate::scope::{Allowed, Field, Names};
+use crate::scope::{Allowed, Names};
 use crate::spans::escape_pointer;
 
 /// A read of the interface, with its name.
@@ -91,16 +89,23 @@ impl<'c> Build<'c, '_> {
         let lowest = reported(IdRange::parse(range_node.str(self.sink)?), &range_node, self.sink)?.lowest;
         let implementation = read_implementation(&range_node, self.catalog, self.sink)?;
         let read_interface = self.served_interface(&range_node, implementation, read)?;
-        let bindable = implementation.own_inputs().unwrap_or_default();
-        let binding = self.fit(self.read_bindings.len(), "read bindings")?;
-        self.bind_inputs(inputs_node.as_ref(), binding, &bindable, &node.pointer);
+        self.fit(self.read_bindings.len(), "read bindings")?;
 
+        let first = self.read_inputs.len();
+        if let Some(inputs) = inputs_node {
+            let names = Names::new(self.schema, &[], Allowed { payers: false, accounts: false, builder: false });
+            let bound = self.binder(&names).read_inputs(&inputs, &implementation.own_inputs);
+            self.read_inputs.extend(bound);
+        }
+
+        let inputs = self.range(first, self.read_inputs.len(), "read inputs")?;
         self.read_bindings.push(ReadBindingV1 {
             read: self.pool.add(read.name.as_bytes()),
             implementation: DocumentRefV1 {
                 id: DocumentIdV1 { version: lowest, ..implementation.document_id },
                 name: self.pool.add(implementation.id.name.as_bytes()),
             },
+            inputs,
         });
         let outputs = read_interface.schema.outputs.clone();
         self.bound_reads.push(BoundRead { name: read.name.clone(), outputs });
@@ -131,72 +136,16 @@ impl<'c> Build<'c, '_> {
         None
     }
 
-    /// `{ "pool": "{inputs.pool}" }`. A binding binds only the read implementation's own inputs,
-    /// because the interface binds the read interface's inputs.
-    fn bind_inputs(&mut self, node: Option<&Node<'_>>, binding: u8, bindable: &[Field], pointer: &str) {
-        let map = node.and_then(|node| node.value.as_object());
-
-        if let (Some(node), None) = (node, map) {
-            self.sink.push(Diagnostic::new(Code::WrongType, &node.pointer, "expected an object"));
-        }
-
-        let map = map.cloned().unwrap_or_default();
-
-        for (key, value) in &map {
-            let parent = node.map_or(pointer, |node| node.pointer.as_str());
-            let entry = Node { value, pointer: format!("{parent}/{}", escape_pointer(key)) };
-            let Some(field) = bindable.iter().find(|field| field.name == *key) else {
-                let finding = format!("the read implementation has no input `{key}` that this binding can bind");
-                self.sink.push(Diagnostic::new(Code::UnknownReference, &entry.pointer, finding).at_key());
-                continue;
-            };
-
-            if let Some(value) = self.bound_value(&entry, field.shape.value_type) {
-                let name = self.pool.add(key.as_bytes());
-                self.binding_inputs.push(BindingInputV1 { binding, name, value });
-            }
-        }
-    }
-
-    /// An input of the interface or of the implementation, of the same type, or a literal of that
-    /// type.
-    fn bound_value(&mut self, node: &Node<'_>, value_type: ValueType) -> Option<ValueRefV1> {
-        let text = match node.value.as_str() {
-            Some(text) => parse_value(text),
-            None => Ok(ValueText::Literal(String::new())),
-        };
-
-        match text {
-            Ok(ValueText::Reference(reference)) => {
-                let names = Names::new(self.schema, &[], Allowed { payers: false, accounts: false, builder: false });
-                let resolved = names.resolve(reference, &node.pointer, self.sink)?;
-                let input = [ValueSource::Input, ValueSource::ImplementationInput]
-                    .into_iter()
-                    .any(|source| resolved.value.source == u8::from(source));
-
-                if !input || resolved.shape.value_type != value_type {
-                    self.sink.push(Diagnostic::new(
-                        Code::InvalidValue,
-                        &node.pointer,
-                        "the value names an input of the same type, or is a literal",
-                    ));
-                    return None;
-                }
-
-                Some(resolved.value)
-            }
-            Ok(ValueText::Literal(_)) => {
-                let bytes = crate::borsh::encode(node, value_type, self.sink)?;
-                let index = self.fit(self.literals.len(), "literals")?;
-                self.literals.push(LiteralV1 { value_type: value_type.into(), bytes: self.pool.add(&bytes) });
-                self.literal_values.push(None);
-
-                Some(ValueRefV1 { source: ValueSource::Literal.into(), index })
-            }
-            Err(reason) => {
-                self.sink.push(Diagnostic::new(Code::BadTemplate, &node.pointer, reason));
-                None
-            }
+    /// `{ "pool": "{inputs.pool}" }`: a binding binds only the read implementation's own inputs,
+    /// because the interface binds the read interface's inputs. A value is an input of the interface
+    /// or of this implementation, or a literal.
+    fn binder<'b>(&'b mut self, names: &'b Names<'b>) -> Binder<'b> {
+        Binder {
+            names,
+            allowed: &[InputTable::Interface, InputTable::Implementation],
+            pool: &mut self.pool,
+            literals: LiteralSink { table: &mut self.literals, values: Some(&mut self.literal_values) },
+            sink: &mut *self.sink,
         }
     }
 

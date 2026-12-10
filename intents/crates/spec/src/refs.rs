@@ -60,6 +60,33 @@ wire_code! {
     }
 }
 
+/// The input table that a value names: the interface's, or the implementation's own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InputTable {
+    Interface,
+    Implementation,
+}
+
+impl ValueSource {
+    /// The input table that a value of this source names, or `None` when it names no input.
+    pub fn input_table(self) -> Option<InputTable> {
+        match self {
+            Self::Input => Some(InputTable::Interface),
+            Self::ImplementationInput => Some(InputTable::Implementation),
+            Self::None
+            | Self::Output
+            | Self::Payer
+            | Self::Account
+            | Self::Address
+            | Self::Literal
+            | Self::Bumps
+            | Self::IntentInterface
+            | Self::IntentImplementation
+            | Self::StatedBuild => None,
+        }
+    }
+}
+
 /// A decoded `ValueRefV1`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ValueRef {

@@ -51,18 +51,18 @@ pub(super) fn read_bindings(
 ) -> Result<Vec<(String, Value)>, DecompileError> {
     view.read_bindings()?
         .iter()
-        .zip(0u8..)
-        .map(|(binding, index)| {
+        .map(|binding| {
             let read = utf8(view.text(binding.read)?)?.to_owned();
             let implementation = &binding.implementation;
             let id = document_name(&implementation.id, view.text(implementation.name)?, organizations)?;
             let range = Value::from(format!("{id}@^{}", caret(implementation.id.version)));
             let inputs = view
-                .bound_inputs(index)?
+                .read_inputs(binding)?
+                .iter()
                 .map(|input| {
-                    let input = input?;
+                    let value = sdp_intents_spec::ValueRef::try_from(input.value)?;
 
-                    Ok((utf8(view.text(input.name)?)?.to_owned(), bound_value(view, input.value, names)?))
+                    Ok((utf8(view.text(input.name)?)?.to_owned(), bound_value(view, value, names)?))
                 })
                 .collect::<Result<Map<String, Value>, DecompileError>>()?;
 

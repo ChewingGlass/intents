@@ -8,9 +8,9 @@ use sdp_intents_spec::{InputSource, Placeholder, Template, TemplateScope, ValueT
 use super::Build;
 use crate::diagnostic::{Code, Diagnostic};
 use crate::encoding::Shape;
-use crate::interface::check_unique;
+use crate::interface::{check_unique, read_label_kind};
 use crate::reader::{Node, Sink};
-use crate::reference::is_name;
+use crate::reference::{is_name, read_output_reference, NamedRead};
 use crate::scope::{Field, Schema};
 use crate::value_type::read_value_type;
 
@@ -81,18 +81,6 @@ fn intent_free(value_type: ValueType, node: &Node<'_>, sink: &mut Sink) -> Optio
     Some(value_type)
 }
 
-fn read_label_kind(kind: &Node<'_>, sink: &mut Sink) -> Option<String> {
-    let text = kind.str(sink)?;
-
-    match sdp_intents_spec::labels::check_kind(text) {
-        Ok(()) => Some(text.to_owned()),
-        Err(error) => {
-            sink.push(Diagnostic::new(Code::InvalidValue, &kind.pointer, error.to_string()));
-            None
-        }
-    }
-}
-
 impl Build<'_, '_> {
     /// Writes each input, its label kind, and its source. A source names a read that the
     /// implementation binds, so the bindings are read first.
@@ -114,43 +102,15 @@ impl Build<'_, '_> {
         }
     }
 
-    /// `{reads.route.outputs.pool}`: an output of a bound read, of the input's type.
+    /// `{reads.route.outputs.pool}`: an output of a read of the interface that the implementation
+    /// binds, of the input's type.
     fn own_input_source(&mut self, node: &Node<'_>, value_type: ValueType) -> Option<InputSource> {
-        let text = node.str(self.sink)?;
-        let parsed = text
-            .strip_prefix("{reads.")
-            .and_then(|rest| rest.strip_suffix('}'))
-            .and_then(|rest| rest.split_once(".outputs."));
-        let Some((read_name, output_name)) = parsed else {
-            self.sink.push(
-                Diagnostic::new(Code::BadTemplate, &node.pointer, format!("`{text}` names no read output")).help(
-                    "name an output of a read that the implementation binds, such as `{reads.route.outputs.pool}`",
-                ),
-            );
-            return None;
-        };
+        let reads: Vec<NamedRead<'_>> =
+            self.bound_reads.iter().map(|read| NamedRead { name: &read.name, outputs: &read.outputs }).collect();
+        let found = read_output_reference(node, value_type, &reads, self.sink)?;
+        let read = self.fit(found.read, "read bindings")?;
 
-        let Some(position) = self.bound_reads.iter().position(|read| read.name == read_name) else {
-            let finding = format!("the implementation binds no read `{read_name}`");
-            self.sink.push(Diagnostic::new(Code::UnknownReference, &node.pointer, finding));
-            return None;
-        };
-
-        let output = self.bound_reads.get(position)?.outputs.iter().find(|output| output.name == output_name);
-        let finding = match output {
-            None => format!("the read `{read_name}` has no output `{output_name}`"),
-            Some(output) if output.shape.value_type != value_type => {
-                format!("the output `{output_name}` is of another type than the input that it fills")
-            }
-            Some(_) => {
-                let read = self.fit(position, "read bindings")?;
-
-                return Some(InputSource::From { read, output: self.pool.add(output_name.as_bytes()) });
-            }
-        };
-
-        self.sink.push(Diagnostic::new(Code::InvalidValue, &node.pointer, finding));
-        None
+        Some(InputSource::From { read, output: self.pool.add(found.output.as_bytes()) })
     }
 
     /// The message prints every implementation input, so the signed text names each value. The

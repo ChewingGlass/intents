@@ -430,7 +430,7 @@ pub(crate) fn read_rank(node: &Node<'_>, sink: &mut Sink) -> Option<Rank> {
     }
 }
 
-fn read_label_kind(kind: &Node<'_>, sink: &mut Sink) -> Option<String> {
+pub(crate) fn read_label_kind(kind: &Node<'_>, sink: &mut Sink) -> Option<String> {
     let text = kind.str(sink)?;
     let checked = sdp_intents_spec::labels::check_kind(text).map(|()| text.to_owned());
 

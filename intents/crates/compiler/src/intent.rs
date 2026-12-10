@@ -148,13 +148,7 @@ fn own_inputs(
     catalog: &Catalog,
     sink: &mut Sink,
 ) -> Vec<Option<Vec<u8>>> {
-    let fields = match implementation.map(CompiledImplementation::own_inputs).transpose() {
-        Ok(fields) => fields.unwrap_or_default(),
-        Err(error) => {
-            sink.push(Diagnostic::new(Code::Internal, "", format!("the implementation does not parse: {error}")));
-            return vec![None];
-        }
-    };
+    let fields = implementation.map(|implementation| implementation.own_inputs.as_slice()).unwrap_or_default();
 
     let read = |field: &Field, object: &mut Object<'_>, sink: &mut Sink| match read_input(object, field, catalog, sink)
     {

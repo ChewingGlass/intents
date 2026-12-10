@@ -3,7 +3,7 @@
 
 use bytemuck::{bytes_of, cast_slice, Pod};
 
-use crate::wire::{BindingInputV1, EventFieldV1, EventTypeV1, EventV1, InputKindV1, InputSourceV1, ReadBindingV1};
+use crate::wire::{EventFieldV1, EventTypeV1, EventV1, InputKindV1, InputSourceV1, ReadBindingV1, ReadInputV1};
 use crate::{
     AccountSourceKind, AccountV1, Address, AppliesV1, CheckKind, DocumentHeaderV1, DocumentKind, Encoding,
     ImplementationDocV1, InputV1, InstructionV1, IntentDocV1, InterfaceDocV1, LiteralV1, OutputBindingV1, OutputV1,
@@ -58,7 +58,7 @@ pub(crate) struct OwnInputs {
     pub(crate) inputs: Vec<InputV1>,
     pub(crate) kinds: Vec<InputKindV1>,
     pub(crate) sources: Vec<InputSourceV1>,
-    pub(crate) binding_inputs: Vec<BindingInputV1>,
+    pub(crate) read_inputs: Vec<ReadInputV1>,
 }
 
 impl Fixture {
@@ -134,7 +134,7 @@ impl Fixture {
             own_inputs: writer.table(&self.own_inputs.inputs),
             own_input_kinds: writer.table(&self.own_inputs.kinds),
             own_input_sources: writer.table(&self.own_inputs.sources),
-            binding_inputs: writer.table(&self.own_inputs.binding_inputs),
+            read_inputs: writer.table(&self.own_inputs.read_inputs),
             ..ImplementationDocV1::default()
         };
         let fixed = ImplementationDocV1 { pool: writer.pool(&self.pool), ..fixed };

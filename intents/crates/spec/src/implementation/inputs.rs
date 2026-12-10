@@ -2,58 +2,17 @@
 //! Orca swap.
 //!
 //! An implementation input is optional, and the implementation's message prints it, so the signed
-//! text names each value. A client fills it from a read that the implementation binds, and a person
-//! can state another value. An intent holds the implementation's inputs after the interface's.
+//! text names each value. A client fills it from a read of the interface that the implementation
+//! binds, and a person can state another value. An intent holds the implementation's inputs after the interface's.
 //! `ValueSource::ImplementationInput` names one by its place in the implementation's table, so a
 //! later interface minor that adds an input moves no implementation input.
-
-use bytemuck::{Pod, Zeroable};
 
 use super::view::Implementation;
 use super::wire::RecipeKind;
 use crate::counts::{check_index, Counts};
+use crate::input_checks::{check_input_kinds, check_one_source_each};
 use crate::interface::INPUT_OPTIONAL;
-use crate::{
-    BaseType, InputKindV1, InputSource, InputSourceV1, InputV1, Placeholder, PoolRefV1, SpecError, ValueRef,
-    ValueRefV1, ValueSource,
-};
-
-/// An input of the read implementation that read binding `binding` names, bound to an input of the
-/// interface or of this implementation, or to a literal.
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
-pub struct BindingInputV1 {
-    pub binding: u8,
-    pub name: PoolRefV1,
-    pub value: ValueRefV1,
-}
-
-const _: () = assert!(core::mem::size_of::<BindingInputV1>() == 7);
-const _: () = assert!(core::mem::offset_of!(BindingInputV1, name) == 1);
-const _: () = assert!(core::mem::offset_of!(BindingInputV1, value) == 5);
-const _: () = assert!(core::mem::align_of::<BindingInputV1>() == 1);
-
-/// A decoded [`BindingInputV1`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct BindingInput {
-    pub binding: u8,
-    pub name: PoolRefV1,
-    pub value: ValueRef,
-}
-
-impl TryFrom<BindingInputV1> for BindingInput {
-    type Error = SpecError;
-
-    fn try_from(wire: BindingInputV1) -> Result<Self, Self::Error> {
-        Ok(Self { binding: wire.binding, name: wire.name, value: ValueRef::try_from(wire.value)? })
-    }
-}
-
-impl From<BindingInput> for BindingInputV1 {
-    fn from(input: BindingInput) -> Self {
-        Self { binding: input.binding, name: input.name, value: input.value.into() }
-    }
-}
+use crate::{BaseType, InputKindV1, InputSource, InputSourceV1, InputV1, Placeholder, SpecError, ValueSource};
 
 impl<'a> Implementation<'a> {
     /// The inputs that the implementation declares, in order. An intent holds them after the
@@ -86,20 +45,6 @@ impl<'a> Implementation<'a> {
         sources.iter().find(|entry| entry.input == input).map(InputSourceV1::source).transpose()
     }
 
-    pub fn binding_inputs(&self) -> Result<&'a [BindingInputV1], SpecError> {
-        self.table(self.fixed().binding_inputs)
-    }
-
-    /// The inputs that read binding `binding` binds, in order.
-    pub fn bound_inputs(
-        &self,
-        binding: u8,
-    ) -> Result<impl Iterator<Item = Result<BindingInput, SpecError>> + 'a, SpecError> {
-        let inputs = self.binding_inputs()?;
-
-        Ok(inputs.iter().filter(move |input| input.binding == binding).map(|input| BindingInput::try_from(*input)))
-    }
-
     /// The rules of implementation inputs that a document can show alone. A name that the interface also
     /// declares, and the type of a `from`, need other documents, so the compiler and the engine
     /// check them.
@@ -112,24 +57,9 @@ impl<'a> Implementation<'a> {
 
         inputs.iter().enumerate().try_for_each(|(position, input)| self.check_implementation_input(position, input))?;
         self.check_message_prints_inputs(inputs.len())?;
-        self.check_implementation_input_kinds(inputs.len())?;
+        check_input_kinds(self, self.implementation_input_kinds()?, inputs.len(), 0)?;
         self.check_implementation_input_sources(inputs.len())?;
-
-        let binding_inputs = self.binding_inputs()?;
-
-        binding_inputs.iter().enumerate().try_for_each(|(position, entry)| {
-            let input = BindingInput::try_from(*entry)?;
-            let repeated = binding_inputs
-                .iter()
-                .skip(position.saturating_add(1))
-                .any(|other| other.binding == input.binding && self.text(other.name) == self.text(input.name));
-
-            if repeated {
-                return Err(SpecError::BadIndex);
-            }
-
-            self.check_binding_input(counts, input)
-        })
+        self.validate_read_inputs(counts)
     }
 
     /// An implementation input is optional, is not a signer, and has no amount display. Its name is
@@ -164,58 +94,24 @@ impl<'a> Implementation<'a> {
         })
     }
 
-    fn check_implementation_input_kinds(&self, count: usize) -> Result<(), SpecError> {
-        let kinds = self.implementation_input_kinds()?;
-
-        kinds.iter().enumerate().try_for_each(|(position, entry)| {
-            let repeated = kinds.iter().skip(position.saturating_add(1)).any(|other| other.input == entry.input);
-            let text = core::str::from_utf8(self.text(entry.kind)?).map_err(|_| SpecError::BadCode)?;
-
-            match usize::from(entry.input) < count && !repeated && crate::labels::check_kind(text).is_ok() {
-                true => Ok(()),
-                false => Err(SpecError::BadIndex),
-            }
-        })
-    }
-
     /// Each source is a `from` of a read that the implementation binds, and names an output by an
-    /// id part. An input has one source at most.
+    /// id part.
     fn check_implementation_input_sources(&self, count: usize) -> Result<(), SpecError> {
         let sources = self.implementation_input_sources()?;
         let bindings = self.read_bindings()?.len();
+        check_one_source_each(sources)?;
 
-        sources.iter().enumerate().try_for_each(|(position, entry)| {
+        sources.iter().try_for_each(|entry| {
             check_index(entry.input, count)?;
-            let repeated = sources.iter().skip(position.saturating_add(1)).any(|other| other.input == entry.input);
 
             let InputSource::From { read, output } = entry.source()? else { return Err(SpecError::BadCode) };
             check_index(read, bindings)?;
 
-            match !repeated && crate::is_id_part(self.text(output)?) {
+            match crate::is_id_part(self.text(output)?) {
                 true => Ok(()),
                 false => Err(SpecError::BadIndex),
             }
         })
-    }
-
-    /// A bound value is an input of the interface or of this implementation, or a literal.
-    fn check_binding_input(&self, counts: Counts, input: BindingInput) -> Result<(), SpecError> {
-        check_index(input.binding, self.read_bindings()?.len())?;
-        crate::name::check_id_part(self.text(input.name)?)?;
-        counts.check_value(input.value)?;
-
-        match input.value.source {
-            ValueSource::Input | ValueSource::ImplementationInput | ValueSource::Literal => Ok(()),
-            ValueSource::None
-            | ValueSource::Output
-            | ValueSource::Payer
-            | ValueSource::Account
-            | ValueSource::Address
-            | ValueSource::Bumps
-            | ValueSource::IntentInterface
-            | ValueSource::IntentImplementation
-            | ValueSource::StatedBuild => Err(SpecError::BadIndex),
-        }
     }
 }
 
@@ -223,8 +119,8 @@ impl<'a> Implementation<'a> {
 mod tests {
     use super::*;
     use crate::test_support::{Fixture, OwnInputs};
-    use crate::wire::{DocumentRefV1, ReadBindingV1};
-    use crate::{InputKindV1, ValueType};
+    use crate::wire::{DocumentRefV1, ReadBindingV1, ReadInputV1};
+    use crate::{RangeV1, ValueRef, ValueRefV1, ValueType};
     use proptest::prelude::*;
 
     const ADDRESS: u8 = 12;
@@ -244,12 +140,12 @@ mod tests {
             read_bindings: vec![ReadBindingV1 {
                 read: route,
                 implementation: DocumentRefV1 { name: route_name, ..DocumentRefV1::default() },
+                inputs: RangeV1 { first: 0, count: 1 },
             }],
             inputs: vec![InputV1 { name: pool, value_type: ADDRESS, flags: INPUT_OPTIONAL, ..InputV1::default() }],
             kinds: vec![InputKindV1 { input: 0, kind }],
             sources: vec![InputSourceV1::new(0, InputSource::From { read: 0, output: pool })],
-            binding_inputs: vec![BindingInputV1 {
-                binding: 0,
+            read_inputs: vec![ReadInputV1 {
                 name: sell,
                 value: ValueRefV1 { source: ValueSource::Input.into(), index: 0 },
             }],
@@ -274,10 +170,13 @@ mod tests {
         assert_eq!(implementation.implementation_input_kind(0), Ok(Some("pool")));
         assert!(matches!(implementation.implementation_input_source(0), Ok(Some(InputSource::From { read: 0, .. }))));
 
-        let bound: Vec<_> = implementation.bound_inputs(0).unwrap().collect::<Result<_, _>>().unwrap();
+        let binding = implementation.read_bindings().unwrap().first().copied().unwrap();
+        let bound = implementation.read_inputs(&binding).unwrap();
         assert_eq!(bound.len(), 1);
-        assert_eq!(bound.first().unwrap().value, ValueRef { source: ValueSource::Input, index: 0 });
-        assert_eq!(implementation.bound_inputs(1).unwrap().count(), 0);
+        assert_eq!(
+            ValueRef::try_from(bound.first().unwrap().value),
+            Ok(ValueRef { source: ValueSource::Input, index: 0 })
+        );
     }
 
     #[test]
@@ -335,18 +234,18 @@ mod tests {
     #[test]
     fn a_bound_input_is_an_input_or_a_literal() {
         let mut fixture = with_pool();
-        let entry = fixture.own_inputs.binding_inputs.first_mut().unwrap();
+        let entry = fixture.own_inputs.read_inputs.first_mut().unwrap();
         entry.value = ValueRefV1 { source: ValueSource::ImplementationInput.into(), index: 0 };
         assert_eq!(parse(&fixture), Ok(()));
 
-        let entry = fixture.own_inputs.binding_inputs.first_mut().unwrap();
+        let entry = fixture.own_inputs.read_inputs.first_mut().unwrap();
         entry.value = ValueRefV1 { source: ValueSource::Account.into(), index: 0 };
         assert_eq!(parse(&fixture), Err(SpecError::BadIndex));
 
-        let entry = fixture.own_inputs.binding_inputs.first_mut().unwrap();
+        let entry = fixture.own_inputs.read_inputs.first_mut().unwrap();
         entry.value = ValueRefV1 { source: ValueSource::Input.into(), index: 0 };
-        entry.binding = 1;
-        assert_eq!(parse(&fixture), Err(SpecError::BadIndex));
+        fixture.own_inputs.read_bindings.first_mut().unwrap().inputs = RangeV1 { first: 0, count: 2 };
+        assert_eq!(parse(&fixture), Err(SpecError::OutOfBounds));
     }
 
     #[test]
@@ -359,36 +258,11 @@ mod tests {
         assert_eq!(parse(&fixture), Err(SpecError::BadCode));
     }
 
-    fn value_source() -> impl Strategy<Value = ValueSource> {
-        (0u8..=13).prop_filter_map("a known source", |code| ValueSource::try_from(code).ok())
-    }
-
     fn name() -> impl Strategy<Value = String> {
         "[a-z][a-zA-Z0-9]{0,7}"
     }
 
     proptest! {
-        #[test]
-        fn arbitrary_binding_input_bytes_never_panic(bytes in proptest::array::uniform7(any::<u8>())) {
-            let wire: BindingInputV1 = bytemuck::cast(bytes);
-
-            let _ = BindingInput::try_from(wire);
-        }
-
-        #[test]
-        fn a_binding_input_round_trips(
-            binding in any::<u8>(),
-            offset in any::<u16>(),
-            len in any::<u16>(),
-            source in value_source(),
-            index in any::<u8>(),
-        ) {
-            let name = PoolRefV1 { offset: crate::PodU16::new(offset), len: crate::PodU16::new(len) };
-            let input = BindingInput { binding, name, value: ValueRef { source, index } };
-
-            prop_assert_eq!(BindingInput::try_from(BindingInputV1::from(input)), Ok(input));
-        }
-
         #[test]
         fn an_implementation_with_arbitrary_bytes_never_panics(
             edits in proptest::collection::vec((any::<usize>(), any::<u8>()), 1..8),
@@ -404,7 +278,8 @@ mod tests {
 
             if let Ok(implementation) = Implementation::parse(&bytes) {
                 prop_assert!(implementation.implementation_inputs().is_ok());
-                prop_assert!(implementation.bound_inputs(0).is_ok_and(|mut inputs| inputs.all(|input| input.is_ok())));
+                let bindings = implementation.read_bindings();
+                prop_assert!(bindings.is_ok_and(|bindings| bindings.iter().all(|binding| implementation.read_inputs(binding).is_ok())));
             }
         }
 
@@ -434,12 +309,5 @@ mod tests {
 
             prop_assert_eq!(read, written);
         }
-    }
-
-    #[test]
-    fn a_binding_input_refuses_an_unknown_source() {
-        let wire = BindingInputV1 { value: ValueRefV1 { source: 12, index: 0 }, ..BindingInputV1::default() };
-
-        assert_eq!(BindingInput::try_from(wire), Err(SpecError::BadCode));
     }
 }

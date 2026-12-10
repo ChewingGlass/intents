@@ -30,14 +30,15 @@ use sdp_intents_spec::wire::{
     InstructionV1, LandedV1, LiteralV1, NameV1, OutcomeV1, OutputBindingV1, PoolRefV1, PostConditionV1, ReadBindingV1,
     SegmentV1, SemverV1, StatedSignersV1, StepInputV1, StepV1,
 };
-use sdp_intents_spec::wire::{BindingInputV1, InputKindV1, InputSourceV1, InputV1};
+use sdp_intents_spec::wire::{InputKindV1, InputSourceV1, InputV1, ReadInputV1};
+use sdp_intents_spec::SpecError;
 
 use crate::catalog::Catalog;
 use crate::event_layout::EventLayout;
 use crate::id::Id;
 use crate::limits;
 use crate::reader::Sink;
-use crate::scope::Schema;
+use crate::scope::{Field, Schema};
 use crate::writer::{AddressTable, Pool};
 use applies::AccountHint;
 
@@ -49,24 +50,22 @@ pub struct CompiledImplementation {
     pub document_id: DocumentIdV1,
     /// The interface, at the lowest version that the implementation implements.
     pub implements: DocumentIdV1,
+    /// The implementation's own inputs, which an intent holds after the interface's.
+    pub own_inputs: Vec<Field>,
     pub bytes: Vec<u8>,
 }
 
-impl CompiledImplementation {
-    /// The implementation's own inputs, which an intent holds after the interface's.
-    pub(crate) fn own_inputs(&self) -> Result<Vec<crate::scope::Field>, sdp_intents_spec::SpecError> {
-        let view = sdp_intents_spec::Implementation::parse_published(&self.bytes)?;
-        let text = |name| view.text(name).map(|bytes| String::from_utf8_lossy(bytes).into_owned());
+/// The own inputs that a published implementation declares.
+pub(crate) fn own_input_fields(view: &sdp_intents_spec::Implementation<'_>) -> Result<Vec<Field>, SpecError> {
+    view.implementation_inputs()?
+        .iter()
+        .map(|input| {
+            let name = core::str::from_utf8(view.text(input.name)?).map_err(|_| SpecError::NameMismatch)?;
+            let shape = crate::encoding::Shape { value_type: input.value_type()?, optional: input.optional() };
 
-        view.implementation_inputs()?
-            .iter()
-            .map(|input| {
-                let shape = crate::encoding::Shape { value_type: input.value_type()?, optional: input.optional() };
-
-                Ok(crate::scope::Field { name: text(input.name)?, shape })
-            })
-            .collect()
-    }
+            Ok(Field { name: name.to_owned(), shape })
+        })
+        .collect()
 }
 
 /// The tables of one implementation, as the compile adds to them. The steps are methods in the files of
@@ -115,7 +114,7 @@ struct Build<'c, 's> {
     own_inputs: Vec<InputV1>,
     own_input_kinds: Vec<InputKindV1>,
     own_input_sources: Vec<InputSourceV1>,
-    binding_inputs: Vec<BindingInputV1>,
+    read_inputs: Vec<ReadInputV1>,
     /// The outputs of each read binding's read interface, in the order of `read_bindings`.
     bound_reads: Vec<own_inputs::BoundRead>,
 }
@@ -162,7 +161,7 @@ impl<'c, 's> Build<'c, 's> {
             own_inputs: Vec::new(),
             own_input_kinds: Vec::new(),
             own_input_sources: Vec::new(),
-            binding_inputs: Vec::new(),
+            read_inputs: Vec::new(),
             bound_reads: Vec::new(),
         }
     }

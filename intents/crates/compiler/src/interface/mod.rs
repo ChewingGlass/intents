@@ -7,6 +7,8 @@ mod sources;
 mod tests;
 mod write;
 
+pub(crate) use read::read_label_kind;
+
 use sdp_intents_spec::wire::{
     DocumentIdV1, InputKindV1, InputV1, IntentCheckV1, InterfaceSuggestionsV1, PostConditionV1, SemverV1, ValueRefV1,
 };

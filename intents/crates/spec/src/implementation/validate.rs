@@ -12,7 +12,7 @@ use super::wire::{
 };
 use crate::counts::{check_index, Counts};
 use crate::post_condition::literal_amount_index;
-use crate::{CheckKind, PostConditionV1, SpecError, TableRefV1, ValueRef, ValueSource};
+use crate::{CheckKind, InputTable, PostConditionV1, SpecError, TableRefV1, ValueRef};
 
 impl Implementation<'_> {
     pub(super) fn validate(&self) -> Result<(), SpecError> {
@@ -276,19 +276,10 @@ fn check_applies(counts: Counts, applies: &AppliesV1) -> Result<(), SpecError> {
 
 /// An input hint reads an input of the interface or of the implementation.
 fn check_input(counts: Counts, value: ValueRef) -> Result<(), SpecError> {
-    match value.source {
-        ValueSource::Input => Ok(()),
-        ValueSource::ImplementationInput => counts.check_value(value),
-        ValueSource::None
-        | ValueSource::Output
-        | ValueSource::Payer
-        | ValueSource::Account
-        | ValueSource::Address
-        | ValueSource::Literal
-        | ValueSource::Bumps
-        | ValueSource::IntentInterface
-        | ValueSource::IntentImplementation
-        | ValueSource::StatedBuild => Err(SpecError::BadIndex),
+    match value.source.input_table() {
+        Some(InputTable::Interface) => Ok(()),
+        Some(InputTable::Implementation) => counts.check_value(value),
+        None => Err(SpecError::BadIndex),
     }
 }
 

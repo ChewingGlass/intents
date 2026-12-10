@@ -3,7 +3,7 @@
 use super::view::{AmountUnit, Interface};
 use super::wire::{
     InputV1, LandedOutputV1, OutputV1, INPUT_NO_EFFECT, INPUT_OPTIONAL, INPUT_RANK_HIGHER, INPUT_RANK_LOWER,
-    INPUT_SIGNER, INTERFACE_READ, OUTPUT_KIND,
+    INPUT_SIGNER, INTERFACE_READ,
 };
 use crate::counts::Counts;
 use crate::post_condition::literal_amount_index;
@@ -153,23 +153,10 @@ impl Interface<'_> {
     fn check_input_kinds(&self, counts: Counts) -> Result<(), SpecError> {
         core::str::from_utf8(self.text(self.suggestions().name)?).map_err(|_| SpecError::BadCode)?;
 
-        let kinds = self.input_kinds()?;
         let inputs = counts.inputs.unwrap_or_default();
         let outputs = counts.outputs.unwrap_or_default();
-        let exists = |entry: u8| match entry & OUTPUT_KIND {
-            0 => usize::from(entry) < inputs,
-            _ => usize::from(entry & !OUTPUT_KIND) < outputs,
-        };
 
-        kinds.iter().enumerate().try_for_each(|(position, entry)| {
-            let repeated = kinds.iter().skip(position.saturating_add(1)).any(|other| other.input == entry.input);
-            let text = core::str::from_utf8(self.text(entry.kind)?).map_err(|_| SpecError::BadCode)?;
-
-            match exists(entry.input) && !repeated && crate::labels::check_kind(text).is_ok() {
-                true => Ok(()),
-                false => Err(SpecError::BadIndex),
-            }
-        })
+        crate::input_checks::check_input_kinds(self, self.input_kinds()?, inputs, outputs)
     }
 
     /// A landed output's display names a mint. The planner reads its decimals from the chain.

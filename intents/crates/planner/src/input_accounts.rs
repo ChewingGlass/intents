@@ -16,13 +16,7 @@ pub(crate) fn input_accounts(recipe: &Recipe<'_>) -> Result<Vec<Address>, PlanEr
                 return Ok(Vec::new());
             }
 
-            let bytes = recipe.intent().input(field.position)?;
-            let bytes = match (input.optional(), bytes) {
-                (true, [0]) => return Ok(Vec::new()),
-                (true, [1, bytes @ ..]) => bytes,
-                (true, _) => return Err(SpecError::LengthMismatch),
-                (false, bytes) => bytes,
-            };
+            let Some(bytes) = input.present(schema.value(recipe.intent(), reference)?) else { return Ok(Vec::new()) };
             let bytes = if value_type.array { bytes.get(4..).ok_or(SpecError::Truncated)? } else { bytes };
             let (keys, _) = bytes.as_chunks::<32>();
 

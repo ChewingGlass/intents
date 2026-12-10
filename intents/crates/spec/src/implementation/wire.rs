@@ -178,7 +178,8 @@ pub struct ImplementationDocV1 {
     pub own_inputs: TableRefV1,
     pub own_input_kinds: TableRefV1,
     pub own_input_sources: TableRefV1,
-    pub binding_inputs: TableRefV1,
+    /// The inputs of every read binding, as each binding's range names them.
+    pub read_inputs: TableRefV1,
     pub steps: TableRefV1,
     pub step_inputs: TableRefV1,
     /// The worst tier of a flow's step implementations. The service refuses a step above it, so a

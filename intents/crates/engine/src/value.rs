@@ -173,18 +173,13 @@ impl<'r, C: Chain> Context<'r, C> {
     /// encoding states an `applies` hint that it is present.
     fn input(&self, value: ValueRef, encoding: Encoding) -> Result<Bytes<'r>, EngineError> {
         let held = self.documents.input(value)?;
-        let (input, bytes, index) = (held.declaration, held.bytes, held.position);
-        let value_type = input.value_type()?;
+        let value_type = held.declaration.value_type()?;
 
         if encoding == Encoding::Borsh {
-            return Ok(Bytes::borrowed(bytes));
+            return Ok(Bytes::borrowed(held.bytes));
         }
 
-        let bytes = match (input.optional(), bytes.split_first()) {
-            (false, _) => bytes,
-            (true, Some((1, value))) => value,
-            (true, _) => return Err(EngineError::BadEncoding),
-        };
+        let bytes = held.present().ok_or(EngineError::BadEncoding)?;
 
         if value_type.array {
             return Err(EngineError::BadEncoding);
@@ -195,7 +190,7 @@ impl<'r, C: Chain> Context<'r, C> {
                 Ok(Bytes::borrowed(bytes))
             }
             (BaseType::String, Encoding::Utf8) => {
-                bytes.get(LENGTH_PREFIX..).map(Bytes::borrowed).ok_or(EngineError::BadInput { input: index })
+                bytes.get(LENGTH_PREFIX..).map(Bytes::borrowed).ok_or(EngineError::BadInput { input: held.position })
             }
             (base, encoding) => widen(base, encoding, bytes),
         }

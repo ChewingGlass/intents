@@ -21,6 +21,12 @@ impl FixedPart for ImplementationDocV1 {
     }
 }
 
+impl<'a> crate::document::Texts<'a> for Implementation<'a> {
+    fn text(&self, range: PoolRefV1) -> Result<&'a [u8], SpecError> {
+        self.document.text(range)
+    }
+}
+
 impl<'a> Implementation<'a> {
     pub fn parse(bytes: &'a [u8]) -> Result<Self, SpecError> {
         let implementation = Self::parse_published(bytes)?;

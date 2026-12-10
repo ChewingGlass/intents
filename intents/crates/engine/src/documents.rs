@@ -1,7 +1,7 @@
 use sdp_intents_spec::wire::{AppliesV1, InputV1, SegmentV1};
 use sdp_intents_spec::{
-    AddressSource, AppliesKind, Implementation, InputSchema, Intent, Interface, RecipeKind, Segment, ValueRef,
-    ValueSource,
+    AddressSource, AppliesKind, Implementation, InputSchema, InputTable, Intent, Interface, RecipeKind, Segment,
+    ValueRef,
 };
 
 use crate::borsh::{is_value, unsigned};
@@ -30,10 +30,7 @@ pub(crate) struct HeldInput<'a> {
 impl<'a> HeldInput<'a> {
     /// The value without its option tag, or `None` when an optional input is absent.
     pub(crate) fn present(&self) -> Option<&'a [u8]> {
-        match self.declaration.optional() {
-            true => self.bytes.strip_prefix(&[1]),
-            false => Some(self.bytes),
-        }
+        self.declaration.present(self.bytes)
     }
 }
 
@@ -290,19 +287,10 @@ impl InputSet {
     fn add(&mut self, value: ValueRef) {
         let bit = Self::bit(value.index);
 
-        match value.source {
-            ValueSource::Input => self.interface |= bit,
-            ValueSource::ImplementationInput => self.implementation |= bit,
-            ValueSource::None
-            | ValueSource::Output
-            | ValueSource::Payer
-            | ValueSource::Account
-            | ValueSource::Address
-            | ValueSource::Literal
-            | ValueSource::Bumps
-            | ValueSource::IntentInterface
-            | ValueSource::IntentImplementation
-            | ValueSource::StatedBuild => {}
+        match value.source.input_table() {
+            Some(InputTable::Interface) => self.interface |= bit,
+            Some(InputTable::Implementation) => self.implementation |= bit,
+            None => {}
         }
     }
 
@@ -315,19 +303,10 @@ impl InputSet {
     }
 
     fn contains(self, value: ValueRef) -> bool {
-        let bits = match value.source {
-            ValueSource::Input => self.interface,
-            ValueSource::ImplementationInput => self.implementation,
-            ValueSource::None
-            | ValueSource::Output
-            | ValueSource::Payer
-            | ValueSource::Account
-            | ValueSource::Address
-            | ValueSource::Literal
-            | ValueSource::Bumps
-            | ValueSource::IntentInterface
-            | ValueSource::IntentImplementation
-            | ValueSource::StatedBuild => 0,
+        let bits = match value.source.input_table() {
+            Some(InputTable::Interface) => self.interface,
+            Some(InputTable::Implementation) => self.implementation,
+            None => 0,
         };
 
         bits & Self::bit(value.index) != 0

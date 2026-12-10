@@ -136,6 +136,14 @@ impl InputV1 {
         self.flags & INPUT_OPTIONAL != 0
     }
 
+    /// The borsh value `held` without its option tag, or `None` when an optional input is absent.
+    pub fn present<'b>(&self, held: &'b [u8]) -> Option<&'b [u8]> {
+        match self.optional() {
+            true => held.strip_prefix(&[1]),
+            false => Some(held),
+        }
+    }
+
     pub fn value_type(&self) -> Result<ValueType, SpecError> {
         ValueType::try_from(self.value_type)
     }

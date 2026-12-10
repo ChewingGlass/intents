@@ -31,6 +31,12 @@ impl FixedPart for InterfaceDocV1 {
     }
 }
 
+impl<'a> crate::document::Texts<'a> for Interface<'a> {
+    fn text(&self, range: PoolRefV1) -> Result<&'a [u8], SpecError> {
+        self.document.text(range)
+    }
+}
+
 impl<'a> Interface<'a> {
     pub fn parse(bytes: &'a [u8]) -> Result<Self, SpecError> {
         let interface = Self::parse_published(bytes)?;

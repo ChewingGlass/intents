@@ -42,7 +42,7 @@ pub fn decompile_implementation(
 
     if !view.literals()?.is_empty()
         && view.computed_outputs()?.is_empty()
-        && view.binding_inputs()?.is_empty()
+        && view.read_bindings()?.iter().all(|binding| binding.inputs.count == 0)
         && !names_a_literal_bound(&view)?
     {
         return Err(DecompileError::Unrepresentable("a literals table"));

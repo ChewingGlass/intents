@@ -1,7 +1,8 @@
 use sdp_intents_spec::unambiguous::{self, Ambiguity, Slot};
 use sdp_intents_spec::wire::{AccountV1, PostConditionV1};
 use sdp_intents_spec::{
-    AppliesKind, CheckKind, Interface, Placeholder, RecipeKind, Template, TemplateScope, ValueRef, ValueSource,
+    AppliesKind, CheckKind, Implementation, InputSchema, Interface, Placeholder, RecipeKind, Template, TemplateScope,
+    ValueRef, ValueSource,
 };
 
 use crate::diagnostic::{Code, Diagnostic};
@@ -201,20 +202,21 @@ impl Build<'_, '_> {
     }
 
     /// Each value of the message ends where a reader can see it end, so that no two intents print
-    /// the same text (`sdp_intents_spec::unambiguous`).
-    pub(super) fn check_unambiguous_message(&mut self, message: &[u8], interface: &[u8], pointer: &str) {
-        let (Ok(interface), Ok(template)) =
-            (Interface::parse(interface), Template::parse(message, TemplateScope::VALUES))
+    /// the same text (`sdp_intents_spec::unambiguous`). It reads the written `implementation`.
+    pub(super) fn check_unambiguous_message(&mut self, implementation: &[u8], interface: &[u8], pointer: &str) {
+        let (Ok(interface), Ok(implementation)) = (Interface::parse(interface), Implementation::parse(implementation))
         else {
             return;
         };
+        let Ok(template) = implementation.message() else { return };
+        let schema = InputSchema::new(interface, implementation);
         let present = |input: ValueRef| {
             self.applies.iter().any(|applies| {
                 applies.kind == u8::from(AppliesKind::InputPresent)
                     && ValueRef::try_from(applies.value).is_ok_and(|value| value == input)
             })
         };
-        let slot = |placeholder: Placeholder<'_>| Slot::of(&interface, &self.own_inputs, placeholder, present);
+        let slot = |placeholder: Placeholder<'_>| Slot::of(&schema, placeholder, present);
 
         let Err(ambiguity) = unambiguous::check(template, slot) else {
             return;

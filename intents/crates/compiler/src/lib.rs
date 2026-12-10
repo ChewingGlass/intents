@@ -45,6 +45,7 @@ mod limits;
 mod plan;
 mod post_condition;
 mod published;
+mod read_inputs;
 mod reader;
 mod reference;
 mod resolve;
@@ -71,10 +72,12 @@ pub use decompile::{
     decompile_circuit, decompile_expression, decompile_implementation, decompile_intent, decompile_interface,
     DecompileError, IntentDocumentBytes, Organizations,
 };
+pub use encoding::Shape;
 pub use id::{parse_version, Id, IdRange};
 pub use implementation::{guarantee_text, CompiledImplementation};
 pub use intent::CompiledIntent;
 pub use interface::CompiledInterface;
 pub use plan::{CompiledPlan, PlanOutput, PlanPayers, DEFAULT_VALID_FOR_SECONDS};
 pub use published::PublishedError;
+pub use scope::Field;
 pub use ux::ux_findings;
