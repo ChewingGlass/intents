@@ -1,7 +1,6 @@
 {
   "chewing.glass/stake.delegate@2.0.0": ["ambiguousVerb"],
   "chewing.glass/token.create@3.3.0": ["fillerCollision"],
-  "chewing.glass/vault.requestWithdrawal@1.2.0": ["unresolvedUnit"],
   "ore.com/miner.claim@1.1.0": ["ambiguousVerb"],
   "ore.com/stake.claim@1.1.0": ["ambiguousVerb"],
   "ore.com/stake.deposit@1.1.0": ["ambiguousVerb"]
