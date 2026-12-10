@@ -22,7 +22,7 @@ wire_code! {
         Shielded = 5,
         /// Steps that each name an interface (`DESIGN.md`, 4.19).
         Flow = 6,
-        /// A read interface's outputs as bytes of accounts (`DESIGN.md`, 4.20).
+        /// A read interface's outputs, computed from accounts (`DESIGN.md`, 4.20).
         Read = 7,
         /// An endpoint that returns a read interface's outputs.
         RemoteOutputs = 8,

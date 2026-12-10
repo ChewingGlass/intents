@@ -52,7 +52,7 @@ transaction whose message the signer verifies from the transaction and the regis
 | R8 | A plan reads every value-bearing account live, with the fewest RPC calls. | 4.4 |
 | R9 | A wallet program can run static and program recipes, and static flows. | 4.7 |
 | R10 | Each document has one canonical zero-copy binary form, within fixed limits. | 4.9 |
-| R11 | A spec change leaves published documents and messages valid. | 4.8 |
+| R11 | The spec has one version, and a reader refuses any other. A later version adds a gate only when a deployed reader must read the new document. Published documents and messages stay valid within the version. | 4.8 |
 | R12 | A registry program holds the documents, their versions, and approvals. | 4.10 |
 | R13 | By default, each transaction proves onchain what the implementation builds. | 4.6 |
 | R14 | `prepare` returns `{ progress, next }`, with a v1 transaction or the instructions alone. | 4.1, 4.19 |
@@ -70,7 +70,7 @@ The examples are one chain for a PYUSD transfer. "…" shortens addresses and by
 
 ```json
 {
-  "spec": "sdp-intents@1.0",
+  "spec": "sdp-intents@2",
   "kind": "intent",
   "interface": "chewing.glass/token.transfer@^1",
   "implementation": "chewing.glass/token2022.transfer@^1",
@@ -87,7 +87,7 @@ the service writes the intent, so a waiver in it would let the service choose to
 
 ```json
 {
-  "spec": "sdp-intents@1.0",
+  "spec": "sdp-intents@2",
   "kind": "plan",
   "payers": { "fee": "KoRa…" },
   "cluster": "mainnet",
@@ -109,7 +109,7 @@ the service writes the intent, so a waiver in it would let the service choose to
 
 ```json
 {
-  "spec": "sdp-intents@1.0",
+  "spec": "sdp-intents@2",
   "kind": "interface",
   "id": "chewing.glass/token.transfer",
   "version": "1.0.0",
@@ -130,8 +130,8 @@ the service writes the intent, so a waiver in it would let the service choose to
 }
 ```
 
-Interface postconditions bound every implementation. Inputs have value types and no encoding. From
-spec 1.13 an output can state `"optional": true`: a number, a bool or a string that can be absent,
+Interface postconditions bound every implementation. Inputs have value types and no encoding. An
+output can state `"optional": true`: a number, a bool or a string that can be absent,
 which only an optional segment of a message prints. No postcondition or display takes its value. A
 postcondition on an output, such as a vault's share mint, trusts the recipe (4.3).
 
@@ -148,35 +148,32 @@ signer or a computed bound, leaves the command with the words that introduce it.
 does not read this way still signs correctly, but a wallet cannot offer it as a typed command.
 
 **Guarantees.** The spec words each postcondition from its kind and its arguments, so a document
-cannot state more than its check covers. From spec 1.8 a postcondition holds no `message`, and the
-compiler refuses one. An earlier document holds one, which no reader prints. One renderer in
+cannot state more than its check covers. A postcondition holds no message of its own. One renderer in
 `sdp-intents-render` writes each sentence for the planner, the service, the CLI, the bunker, and the
 WebAssembly verifier. A sentence states only what the registry's guards check (`end_intent`):
 
 | Check | Sentence |
 | :-- | :-- |
-| `outflow` | `At most {max} {mint} leaves {from}`, then `, plus account rent` for SOL of the rent payer |
+| `outflow` | `At most {max} {mint} leaves {from}`, then `, plus account rent` for SOL of the rent payer. A `max` of `"0"` reads `No {mint} leaves {from}`, then `, except account rent` |
 | `inflow` | `At least {min} {mint} arrives in {to}`, then `, less account rent` for SOL of the rent payer |
-| `noOutflow` | `No {mint} leaves {from}`, then `, except account rent` for SOL of the rent payer |
-| `noOtherOutflows` | `No other SOL or token leaves {from}, nor SOL from an account that it can withdraw or close`. `other` shows when an `outflow` or a `closes` names `from`. Then `, except account rent` for the rent payer, and for a signer input `, and its token accounts keep their owner, delegate and close authority` by rule 3 (4.5) |
-| `noAuthorityChange` | `{account} keeps its mint, stake, nonce, upgrade, lookup table and vote authorities, and its token accounts keep their owner, delegate and close authority`. The implementation's account kinds join the list, such as `upgrade and Squads multisig authorities`, and ` that this intent does not pass on` follows when it states `setsAuthority` |
+| `noOtherOutflows` | `No other SOL or token leaves {from}, nor SOL from an account that it can withdraw or close`. `other` shows when an `outflow` above zero or a `closes` names `from`. Then `, except account rent` for the rent payer, and for a signer input `, and its token accounts keep their owner and close authority without granting any new or larger delegation` by rule 3 (4.5) |
 | `invokesOnly` | `The intent's top-level instructions call only {programs}`. A known program reads as its name, such as `the System program` |
 | `delegates` | `{to} may take at most {max} {mint} from each {from} account that this intent writes` |
 | `noDelegate` | `No delegate may take {mint} from {from} accounts that this intent writes` |
 | `closes` | `{from} accounts of {mint} that this intent writes close, and their rent returns to {from}` |
-| `setsAuthority` | `Each {kinds} authority of {account} that a signer holds passes to {to}`, with the implementation's kind names joined by `or` |
 
-A sentence drops `delegate` from the token authorities when a `delegates` or `noDelegate` names
-the owner. An amount takes its mint's decimals, and states base units without them. Native SOL, the
+A bound can be a decimal literal, such as `"max": "0"`, which states that none of the mint leaves.
+A mint can be an address, such as SOL's `11111111111111111111111111111111`. A sentence drops the
+delegation clause when a `delegates` or `noDelegate` names the owner. An amount takes its mint's
+decimals, and states base units without them. Native SOL, the
 System program as a mint, renders as `SOL` in every text. `invokesOnly` names System, SPL Token,
 Token-2022, ATA, Memo, Stake, Compute Budget, Address Lookup Table, the upgradeable loader, and the
 SDP registry by name, and any other program by its label or its address.
 
 The guards of a remote recipe, of instructions or of a transaction, do not check an account of an
 unknown kind (4.16). So its `noOtherOutflows` reads `an account of a known kind that it can withdraw
-or close`, and its `noAuthorityChange` reads `authorities that the registry knows`. Its list ends
-with `A remote service built this transaction, and nothing checks the accounts of kinds that the
-registry does not know`.
+or close`. Its list ends with `A remote service built this transaction, and nothing checks the
+accounts of kinds that the registry does not know`.
 
 `keywords` lists at most 8 words that find the interface besides its verb, such as `earn` for
 `vault.deposit`. Each is 1 to 24 lowercase letters or spaces, listed once, and not the verb. Nobody
@@ -191,17 +188,17 @@ another, so `Issue {inputs.amount} {inputs.mint}` and `Mint collectible {inputs.
 The compiler and the CLI's lint enforce four rules on the signed text. Lint fails on any of them.
 
 1. **Display coverage.** Each input is in the display, has a source that the client fills (4.21),
-   is a signer, or is optional. A client then has a place for every value. From spec 1.5,
-   `Interface::parse` enforces it too, so the registry refuses such an interface.
+   is a signer, or is optional. A client then has a place for every value. `Interface::parse`
+   enforces it too, so the registry refuses such an interface.
 2. **Message coverage.** Each implementation's message prints each input that can change what the
    transaction does. A fully checked text states no guarantees, so a postcondition that names an
    input does not show it. A signer, an input that `applies` pins or requires absent, and an input
    that states `"affects": false` are exempt. The key that signs is the signer input, or the outer
    program fixes it, such as a bunker's vault or a multisig's vault 0. A flow's steps each sign their own message, and a read signs
    nothing, so neither needs it. `"affects": false` marks an input that changes no value, such as
-   `multisig.propose`'s `lookupTables`. It is spec 1.5 input flag `4`, and a minor version can add
-   it. The registry publishes an implementation without its interface, so only the compiler checks
-   this rule.
+   `multisig.propose`'s `lookupTables`. It is input flag `4`, and a minor version can add it. The
+   registry publishes an implementation without its interface, so only the compiler checks this
+   rule.
 3. **Unambiguous message** (`ambiguousTemplate`). Each value ends where a reader can see it end
    (`sdp_intents_spec::unambiguous`). The text after a value starts with a space or punctuation,
    never with a letter, a digit, `.`, `_`, `/`, `@` or `-`. No value follows another, except a
@@ -220,7 +217,7 @@ The compiler and the CLI's lint enforce four rules on the signed text. Lint fail
 
 ```json
 {
-  "spec": "sdp-intents@1.12",
+  "spec": "sdp-intents@2",
   "kind": "implementation",
   "id": "chewing.glass/token2022.transfer",
   "version": "1.0.0",
@@ -260,9 +257,8 @@ The compiler and the CLI's lint enforce four rules on the signed text. Lint fail
    as a static or remote recipe does. The service then knows the output before the build.
 
 **Landed outputs.** An interface can declare `landedOutputs`: values that an intent reports after
-its transaction lands, such as the shares that a deposit minted. Spec 1.3 adds them. The
-implementation states each event's borsh layout in `events`, and binds each landed output in
-`landed`.
+its transaction lands, such as the shares that a deposit minted. The implementation states each
+event's borsh layout in `events`, and binds each landed output in `landed`.
 
 ```json
 "events": {
@@ -273,22 +269,19 @@ implementation states each event's borsh layout in `events`, and binds each land
   }
 },
 "landed": {
-  "sharesBurned": { "event": "WithdrawResultEvent", "field": "sharesToBurn", "sum": true },
-  "assetsPaid": { "event": "WithdrawResultEvent", "field": ["availableToSendToUser", "investedLiquidityToSendToUser"], "sum": true }
+  "sharesBurned": { "event": "WithdrawResultEvent", "field": "sharesToBurn" },
+  "assetsPaid": { "event": "WithdrawResultEvent", "field": ["availableToSendToUser", "investedLiquidityToSendToUser"] }
 }
 ```
 
 | Binding | Value |
 | :-- | :-- |
-| `{ "event", "field" }` | The field of the one matching event. Several matches leave the output absent. |
-| `{ "event", "field", "sum": true }` | The sum over every matching event, such as one `withdraw` for each reserve |
-| `{ "event", "count": true }` | How many events match |
+| `{ "event", "field" }` | The sum of the field over every matching event, such as one `withdraw` for each reserve. A list of fields adds up. |
 | `{ "delta": { "owner", "mint", "direction"? } }` | How much the owner's balance of the mint grew, or shrank, from the transaction's token balances. For a program that emits nothing. |
 
-1. A field type is an integer, `bool`, `address`, `string`, `bytes`, or `{ "array": [t, n] }`,
-   `{ "option": t }`, `{ "vec": t }`, `{ "struct": [ … ] }`. A path such as `amounts.shares` steps
-   into structs only. A list of paths adds up. The discriminator is Anchor's,
-   `sha256("event:<Name>")[..8]`, unless the event states its own.
+1. A field type is an integer, `bool`, `address`, `string`, or `bytes`. A binding names a field
+   by its name, and each field that it names is an unsigned integer. The discriminator is Anchor's,
+   `sha256("event:<Name>")[..8]`.
 2. An event counts only when its layout's program emitted it: a `Program data:` log line while the
    invocation stack shows that program, or an `emit_cpi` inner instruction from the program to
    itself whose first account is its event authority. RPC truncates logs at 10 KB, and never inner
@@ -298,9 +291,9 @@ implementation states each event's borsh layout in `events`, and binds each land
    holds other intents.
 4. A landed output is an accounting value that nothing onchain checks. Lint refuses it in a
    postcondition, an `applies` hint, or a plan's message. A missing event leaves it absent with a
-   reason (`unbound`, `noEvent`, `several`, `truncated`, `noBalance`, `opposite`, `shared`), never
-   zero. Under truncated logs, a log-line event, or no event, leaves every event binding
-   `truncated`, because a second event can be missing. Two events that match are `several`.
+   reason (`unbound`, `noEvent`, `truncated`, `noBalance`, `opposite`, `shared`), never zero.
+   Under truncated logs, a log-line event, or no event, leaves every event binding `truncated`,
+   because a second event can be missing.
 
 `POST /v1/landed` takes `{ signature, plan }` and returns each intent's outputs and absences, or
 `notFoundYet` while the RPC does not hold the transaction. `continue` reads each step's transaction
@@ -473,7 +466,7 @@ content a plan.
 | `remote` | An HTTP endpoint (4.16) | Offchain search, such as a swap route, or a provider that must sign |
 | `shielded` | The statement of a spend in a named privacy protocol (4.17) | A private transfer |
 | `flow` | Steps, each an intent of another interface (4.19) | An operation of more than one transaction |
-| `read` | Each output as bytes of an account (4.20) | A point read, such as a token balance |
+| `read` | Each output computed from the bytes of accounts (4.20) | A point read, such as a token balance |
 
 SDP builders and static implementations stand in until a protocol ships its own builder, and SDP
 then deprecates them (4.10).
@@ -486,14 +479,13 @@ all must hold. An owner hint names an input or an account of the recipe, such as
 | :-- | :-- |
 | Owner | `{ "account": "{inputs.mint}", "owner": "…" }` |
 | Owner and discriminator | The owner, and data that starts with `"discriminator"`, at most 8 bytes |
-| Token-2022 extension, spec 1.12 | The owner, and `"extension": "transferFeeConfig"` or `"withoutExtension": "transferFeeConfig"`: the account holds, or does not hold, that extension |
+| Token-2022 extension | The owner, and `"extension": "transferFeeConfig"` or `"withoutExtension": "transferFeeConfig"`: the account holds, or does not hold, that extension |
 | Input present | `{ "value": "{inputs.memo}", "present": false }` |
 | Input equals | `{ "value": "{inputs.mint}", "equals": "11111111111111111111111111111111" }` |
-| Input not equals, spec 1.8 | `{ "value": "{inputs.sell}", "notEquals": "11111111111111111111111111111111" }` |
-| Input bound, spec 1.8 | `{ "value": "{inputs.amount}", "atLeast": "1000000000" }`, or `atMost`, in base units |
-| `COption` address, spec 1.14 | `{ "account": "{inputs.mint}", "owner": "<program>", "offset": "0", "optionEquals": "{inputs.authority}" }`: the account holds a `COption` tag of 1 at `offset` and then the input's address. A tag of 0 never holds, though an unset address is 32 zero bytes, as the System program's address is |
+| Input not equals | `{ "value": "{inputs.sell}", "notEquals": "11111111111111111111111111111111" }` |
+| Input bound | `{ "value": "{inputs.amount}", "atLeast": "1000000000" }`, in base units |
 
-From spec 1.8 a hint can state a `message`, which a client shows on the input that the hint reads
+A hint can state a `message`, which a client shows on the input that the hint reads
 when the hint fails, such as `the stake program delegates at least 1 SOL`. Nobody signs it.
 
 `implementationsFor` returns each approved implementation with a status: `applies`,
@@ -721,8 +713,7 @@ inputs.
    postcondition needed. `delegates` and `noDelegate` (4.15) are the only exceptions. No
    authority of a mint, a Token-2022 mint extension, a stake account, a nonce account, a
    program's data account, a buffer, a lookup table, a vote account, or an account kind that the
-   implementation declares changes either. `setsAuthority` is the only exception for a declared
-   kind. The span cannot use a signer input's authority to create a token account that escapes
+   implementation declares changes either. The span cannot use a signer input's authority to create a token account that escapes
    it, or to mint past the stated inflows (**New accounts and mints**).
 4. The fee payer loses at most the fee, a bundle's tip, the rent cap, and the SOL that an outflow
    postcondition lets it send.
@@ -734,7 +725,7 @@ An implementation's cluster replaces `assertPlanTargetsCluster`.
 
 **Funder slots.** A funder slot is an account of an instruction that funds an account that the
 instruction creates. The funder of a System create and of an ATA create is built in. An
-implementation declares every other slot in `funderSlots` (spec 1.9), such as Squads'
+implementation declares every other slot in `funderSlots`, such as Squads'
 `proposal_create`:
 
 ```json
@@ -752,7 +743,7 @@ can stand anywhere. A builder places the rent payer with `Meta::rent_payer`, and
 the placeholder in any other meta, such as one copied from a stored message.
 
 **Account kinds.** An implementation declares the accounts of other programs that hold authorities
-in `accountKinds` (spec 1.9):
+in `accountKinds`:
 
 ```json
 "accountKinds": [{ "name": "Squads multisig", "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
@@ -762,8 +753,7 @@ in `accountKinds` (spec 1.9):
 A kind matches an account of `owner` whose data starts with `discriminator`, and is `dataLength`
 bytes long when the kind states it. Each authority is a 32-byte key at `offset`. A `tag` in hex
 sits before the key, and the key is set only when the tag is there. Rule 3 keeps the tag and the key
-of each authority that names a signer input. `setsAuthority { account, to }` names a change: each
-such key of `account` names `to` after the span, and only its tag must stay.
+of each authority that names a signer input.
 
 **Threats.** A malicious approved implementation can declare a slot in any program, so a payer can
 stand where a program takes its lamports. The rent cap still bounds what the rent payer loses, and
@@ -878,10 +868,9 @@ guards and evaluates them, so the planner, `begin_intent`, a program's `begin_in
    token account's owner, delegate, and close authority, the authority fields of a mint and its
    Token-2022 extensions, a stake account, a nonce account, a program's data account, a buffer, a
    lookup table, or a vote account whose authority is a signer input, and the tag and key of a
-   declared authority that a signer input holds, at any offset (rule 3). A key that
-   `setsAuthority` names keeps only its tag, and its guard names the new key. `begin_intent`
-   accepts only the payer's PDA as the scratch account. `begin_inner_intent` also accepts a new
-   account that signs: no lamports, no data, and owned by System. A plain System create makes it,
+   declared authority that a signer input holds, at any offset (rule 3). `begin_intent` accepts
+   only the payer's PDA as the scratch account. `begin_inner_intent` also accepts a new account
+   that signs: no lamports, no data, and owned by System. A plain System create makes it,
    so a wallet that signs the transaction can never be the scratch account that `end_intent`
    closes to the payer.
 3. `end_intent` comes right after the built instructions. It returns the scratch account's rent to
@@ -1050,13 +1039,13 @@ expiry, and a step that is not its flow's. It checks:
    and no postcondition of the intent bounds it. A raised write makes the account guarded (rule 1
    of the assertions).
 8. Each intent output's witness builds the instructions that the output hashes (4.7).
-9. A step of a flow: the intent names the flow implementation, the outer intent's SHA-256, and the
-   step. `begin_intent` gets the outer intent and checks its hash. With `check_step_binding` in
-   `spec`, it checks that the flow names this step's interface and implementation at that
-   position, and that each step input equals what the flow binds from its own inputs, payers, or
-   literals. The signer's verifier runs the same check. A value that a static recipe binds from an
-   earlier step's output is derived again, and a value that a builder returned is taken as the step
-   states it. That binding is not built (10).
+9. A step of a flow: the step's intent holds no flow field. `begin_intent`'s data carries the flow
+   context: the step's position, with bit `0x80` set for the recovery after that step, then the
+   flow's intent. The flow's implementation version is the last account. With
+   `check_step_binding` in `spec`, it checks that the flow's intent names that implementation, that
+   the flow names this step's interface and implementation at that position, and that each step
+   input equals what the flow binds from its own inputs, payers, or literals. The signer's
+   verifier runs the same check.
 
 A span that runs past the transaction fails, and so does a span that holds a registry instruction
 that checks intents (4.10). A state change between `prepare` and landing fails the transaction.
@@ -1096,8 +1085,8 @@ then propose, and cannot move more than the postconditions allow. clear-msig
 (`github.com/ChewingGlass/clear-msig`) is prior art.
 
 For a static flow, the wallet stores the approved outer intent, and anyone calls `execute_step` to
-run the next step (4.19) with no further approval. A remote recipe, a program or remote flow, and a
-flow with a private balance condition have no onchain form. A builder upgrade between approval and
+run the next step (4.19) with no further approval. A remote recipe and a program or remote flow
+have no onchain form. A builder upgrade between approval and
 execution changes what runs, within the postconditions. The wallet must not enable CPI Guard,
 because a PDA signs only by CPI.
 
@@ -1217,7 +1206,7 @@ from the owner's key account, and the key from that account. The page therefore 
 signature with the scheme that the chain records, and an open names that kind.
 
 **Compact invocation.** The transaction omits the full signing text and the two 70-byte document IDs.
-It also omits the portable intent header. Expansion restores the canonical version 1.0 header with no extensions.
+It also omits the portable intent header. Expansion restores the one canonical header.
 The approval indexes remain readonly accounts. The interface index approves the implementation, and the implementation index approves its version.
 The two version accounts remain the source of the published schema and recipe.
 
@@ -1273,7 +1262,7 @@ A bunker request identifies the spending vault, without its owner's key:
 
 ```json
 {
-  "spec": "sdp-intents@1.0",
+  "spec": "sdp-intents@2",
   "kind": "plan",
   "wallet": { "address": "<vault address>", "type": "bunker" },
   "execution": { "type": "relay", "relay": "local-kora" },
@@ -1420,7 +1409,7 @@ builder, the registry, and the planner derive the intent with one function (`Der
 A build names each address of its instructions by one byte, an index into the step builder's call,
 the stated payer, and the step implementation's addresses, which the registry expands before it
 compares the hash. The multisig's builder checks that each step is the flow's step with the inputs
-that the flow binds and the flow's options, and refuses a step with a `ready` condition.
+that the flow binds and the flow's options.
 `begin_intent` checks that the flow's and each step's implementations are approved. The message
 nests the flow's block, then each step's under it. The flow's block states the checks of a step that
 rebuilds its instructions. A step states its own `Checked:` line only when its checks differ, such as
@@ -1613,7 +1602,7 @@ than the vault are new accounts, once each, in the interfaces' order, and take s
 on. The propose builder requires each to equal `ephemeral_signer_address(transaction, i)`
 (`notEphemeralSigner`). It creates the
 transaction with that many ephemeral signers, and the compact message accepts them as signers.
-`squads.v4.propose` declares these addresses as its stated signers (spec 1.10, 4.21), so a client,
+`squads.v4.propose` declares these addresses as its stated signers (4.21), so a client,
 the service or `sdp-intents prepare`, sets each new account that the request leaves out, and the
 person never names one (`sdp_intents_client::set_stated_signers`). Anyone who knows the next
 index can fund an ephemeral signer. The first stored check moves those lamports to the vault while
@@ -1869,10 +1858,10 @@ position, and adds only optional inputs, landed outputs, and postconditions.
 against the live versions on each side of it in its major, and the compiler checks it against the
 catalog.
 
-**Spec version.** Each document states `"spec": "sdp-intents@major.minor"`. A minor version only
-adds, and a reader refuses a newer minor than it knows. The message names no spec version, because
-the ids fix it. A reader rejects an unknown key or code, because an ignored check is a loosened
-check.
+**Spec version.** Each document states `"spec": "sdp-intents@2"`, and its header holds the version
+byte `2`. A reader refuses any other version, so a document has one encoding. The message names no
+spec version, because the ids fix it. A reader rejects an unknown key or code, because an ignored
+check is a loosened check.
 
 **Value types.** `u8` to `u128`, `i8` to `i128`, `bool`, `address`, `mint`, `string`, `bytes`, and
 arrays of them, and `intent` (4.7). An `intent` input is an intent that the signer states, at most
@@ -1908,12 +1897,38 @@ The registry and onchain readers use only the binary form.
    and each render walks it again, so a document that `parse_published` read is checked too.
 
 ```rust
-#[repr(C)] pub struct DocumentHeaderV1 { pub magic: [u8; 4], pub spec_major: u8, pub spec_minor: u8, pub kind: u8, pub body_len: PodU16, pub extension_len: PodU16 }
-#[repr(C)] pub struct DocumentIdV1 { pub publisher: [u8; 32], pub name_hash: [u8; 32], pub major: PodU16, pub minor: PodU16, pub patch: PodU16 }
+#[repr(C)] pub struct DocumentHeaderV1 { pub magic: [u8; 4], pub version: u8, pub kind: u8, pub body_len: PodU16 }
+#[repr(C)] pub struct SemverV1 { pub major: PodU16, pub minor: PodU16, pub patch: PodU16 }
+#[repr(C)] pub struct DocumentIdV1 { pub publisher: [u8; 32], pub name_hash: [u8; 32], pub version: SemverV1 }
+#[repr(C)] pub struct DocumentRefV1 { pub id: DocumentIdV1, pub name: PoolRefV1 }
 #[repr(C)] pub struct PoolRefV1 { pub offset: PodU16, pub len: PodU16 }
 #[repr(C)] pub struct TableRefV1 { pub offset: PodU16, pub count: u8 }
 #[repr(C)] pub struct RangeV1 { pub first: u8, pub count: u8 }
 #[repr(C)] pub struct ValueRefV1 { pub source: u8, pub index: u8 }
+
+#[repr(C)]
+pub struct InterfaceDocV1 {
+    pub header: DocumentHeaderV1,
+    pub id: DocumentIdV1,
+    pub name: PoolRefV1,
+    pub display: PoolRefV1,
+    pub inputs: TableRefV1,
+    pub outputs: TableRefV1,
+    pub post_conditions: TableRefV1,
+    pub addresses: TableRefV1,
+    pub literals: TableRefV1,
+    pub output_amount_mints: TableRefV1,
+    pub landed_outputs: TableRefV1,
+    pub suggestions: InterfaceSuggestionsV1,
+    pub reads: TableRefV1,
+    pub read_inputs: TableRefV1,
+    pub input_sources: TableRefV1,
+    pub keywords: TableRefV1,
+    pub witness_sources: TableRefV1,
+    pub intent_checks: TableRefV1,
+    pub pool: PoolRefV1,
+    pub flags: u8,
+}
 
 #[repr(C)]
 pub struct ImplementationDocV1 {
@@ -1926,6 +1941,7 @@ pub struct ImplementationDocV1 {
     pub message: PoolRefV1,
     pub url: PoolRefV1,
     pub applies: TableRefV1,
+    pub applies_messages: TableRefV1,
     pub post_conditions: TableRefV1,
     pub addresses: TableRefV1,
     pub accounts: TableRefV1,
@@ -1935,134 +1951,121 @@ pub struct ImplementationDocV1 {
     pub segments: TableRefV1,
     pub output_bindings: TableRefV1,
     pub literals: TableRefV1,
+    pub names: TableRefV1,
+    pub events: TableRefV1,
+    pub event_fields: TableRefV1,
+    pub event_types: TableRefV1,
+    pub landed: TableRefV1,
+    pub event_filters: TableRefV1,
+    pub outcomes: TableRefV1,
+    pub outcome_outputs: TableRefV1,
+    pub compute_nodes: TableRefV1,
+    pub computed_outputs: TableRefV1,
+    pub read_bindings: TableRefV1,
+    pub funder_slots: TableRefV1,
+    pub account_kinds: TableRefV1,
+    pub authorities: TableRefV1,
+    pub stated_signers: StatedSignersV1,
+    pub own_inputs: TableRefV1,
+    pub own_input_kinds: TableRefV1,
+    pub own_input_sources: TableRefV1,
+    pub read_inputs: TableRefV1,
+    pub steps: TableRefV1,
+    pub step_inputs: TableRefV1,
+    pub flow_max_tier: u8,
+    pub shielded: ShieldedV1,
     pub pool: PoolRefV1,
 }
 
 #[repr(C)] pub struct AppliesV1 { pub kind: u8, pub value: ValueRefV1, pub owner: u8, pub discriminator_len: u8, pub discriminator: [u8; 8] }
-#[repr(C)] pub struct PostConditionV1 { pub check: u8, pub args: [ValueRefV1; 3], pub programs: RangeV1, pub message: PoolRefV1 }
+#[repr(C)] pub struct PostConditionV1 { pub check: u8, pub args: [ValueRefV1; 3], pub programs: RangeV1 }
 #[repr(C)] pub struct AccountV1 { pub name: PoolRefV1, pub flags: u8, pub source: u8, pub payload: [u8; 6] }
 #[repr(C)] pub struct SegmentV1 { pub source: u8, pub encoding: u8, pub payload: [u8; 6] }
 #[repr(C)] pub struct InstructionV1 { pub program: u8, pub accounts: RangeV1, pub segments: RangeV1 }
 #[repr(C)] pub struct OutputBindingV1 { pub output: u8, pub account: u8 }
 #[repr(C)] pub struct LiteralV1 { pub value_type: u8, pub bytes: PoolRefV1 }
-```
+#[repr(C)] pub struct NameV1 { pub label: PoolRefV1, pub source: u8, pub payload: [u8; 6] }
 
-`InterfaceDocV1` holds the id, name, display, inputs, outputs, postconditions, addresses, and flags.
-`IntentDocV1` holds both ids at exact versions, the option flags, and each input in borsh, and for a
-step, the flow implementation's id, the outer intent's SHA-256, and the step's index. Minor spec
-versions add these parts:
-
-- Spec 1.1: `InterfaceExtensionV1`, which holds the mint of each output's `amount` display.
-- Spec 1.1: an extension area in three recipes. A flow's holds `FlowDocV1`, which names a steps
-  table, a step inputs table, and a conditions table in the body. A shielded recipe's holds
-  `ShieldedDocV1`, its protocol. A static read's holds `ReadDocV1`, which names a table of
-  `ReadOutputV1 { account, owner, offset: PodU32, absent: PoolRefV1 }`.
-- Spec 1.2: `NamesDocV1` after the recipe's fixed part, which names the names table (4.5), and the
-  account flag `4`, the stated payer (4.7).
-- Spec 1.3: in an interface, `InterfaceLandedV1` after the output displays, which names a table of
-  `LandedOutputV1 { name, value_type, amount_mint }`. In an implementation, `LandedDocV1` after
-  `NamesDocV1`, which names the event, field, type, binding, filter, outcome, and outcome output
-  tables (4.1, 4.19). A type names only types before it, so a walk over a layout ends. Two fields can
-  share a type, so each type and each event expands to at most 256 nodes, which `EventLayout`
-  checks before a reader walks it.
-- Spec 1.4: in an interface, `InterfaceSuggestionsV1 { owner, name: PoolRefV1, input_kinds }` after
-  `InterfaceLandedV1`, which names the labels list that suggests input values and a table of
-  `InputKindV1 { input, kind: PoolRefV1 }` (4.5). An interface that suggests also writes the earlier
-  parts, empty when it has none.
-- Spec 1.5: in an interface, `InterfaceSourcesV1 { reads, read_inputs, input_sources }` after
-  `InterfaceSuggestionsV1` (4.21), and the input flag `4`, no effect. `InterfaceReadV1 { name,
-  interface: DocumentRefV1, inputs: RangeV1 }` names a read interface at its lowest version.
-  `ReadInputV1 { name, value }` binds a read input to an input or a literal. `InputSourceV1 { input,
-  kind, payload }` holds `1` from (the read's index and the output's name), `2` default (a
-  `ValueRefV1`), or `3` new. The interface's literals table holds the literals.
-- Spec 1.6: in an implementation, `ComputeDocV1 { nodes, outputs }` after `LandedDocV1`, which holds
-  a static read's computed outputs (4.20). An implementation with computed outputs writes the earlier
-  parts, empty when it has none.
-- Spec 1.7: in an implementation, `ReadBindingsDocV1 { bindings }` after `ComputeDocV1`, which names
-  a table of `ReadBindingV1 { read: PoolRefV1, implementation: DocumentRefV1 }` (4.21). The
-  implementation names its lowest accepted version. A read implementation binds nothing. An
-  implementation with bindings writes the earlier parts, empty when it has none.
-- Spec 1.8: a postcondition's `message` is empty. In an implementation, `AppliesMessagesDocV1 {
-  messages }` after `ReadBindingsDocV1`, a table that holds no entry or one `PoolRefV1` for each
-  `applies` hint, and the hints `5` not equals, `6` at least, and `7` at most. A bound hint holds its
-  `u64` bound in `discriminator`. In an interface, `InterfaceKeywordsV1 { keywords }` after
-  `InterfaceSourcesV1`, a table of `PoolRefV1`, and an `InputKindV1` whose `input` has bit `0x80`
-  set names an output's label kind. A document of spec 1.8 writes every earlier part, empty when it
-  has none.
-- Spec 1.9: in an implementation, `DeclarationsDocV1 { funder_slots, account_kinds, authorities }`
-  after `AppliesMessagesDocV1` (4.5), and the check `10`, `setsAuthority`, which only an
-  implementation states. `FunderSlotV1` and `AccountKindV1` hold a program as a `ValueRefV1` of an
-  address or an account. A prefix, a discriminator, a tag, and a kind's name are in the pool. An
-  implementation with declarations writes the earlier parts, empty when it has none.
-
-```rust
-#[repr(C)] pub struct InterfaceSourcesV1 { pub reads: TableRefV1, pub read_inputs: TableRefV1, pub input_sources: TableRefV1 }
+#[repr(C)] pub struct InputV1 { pub name: PoolRefV1, pub value_type: u8, pub flags: u8, pub amount_mint: ValueRefV1 }
+#[repr(C)] pub struct OutputV1 { pub name: PoolRefV1, pub value_type: u8 }
+#[repr(C)] pub struct LandedOutputV1 { pub name: PoolRefV1, pub value_type: u8, pub amount_mint: ValueRefV1 }
+#[repr(C)] pub struct InterfaceSuggestionsV1 { pub owner: [u8; 32], pub name: PoolRefV1, pub input_kinds: TableRefV1 }
+#[repr(C)] pub struct InputKindV1 { pub input: u8, pub kind: PoolRefV1 }
 #[repr(C)] pub struct InterfaceReadV1 { pub name: PoolRefV1, pub interface: DocumentRefV1, pub inputs: RangeV1 }
 #[repr(C)] pub struct ReadInputV1 { pub name: PoolRefV1, pub value: ValueRefV1 }
 #[repr(C)] pub struct InputSourceV1 { pub input: u8, pub kind: u8, pub payload: [u8; 6] }
-#[repr(C)] pub struct ComputeDocV1 { pub nodes: TableRefV1, pub outputs: TableRefV1 }
+#[repr(C)] pub struct WitnessSourceV1 { pub output: u8, pub read: u8, pub intent: PoolRefV1 }
+#[repr(C)] pub struct IntentCheckV1 { pub output: u8, pub builds: u8, pub rent_payer: u8 }
+
 #[repr(C)] pub struct ComputeNodeV1 { pub op: u8, pub value_type: u8, pub payload: [u8; 6] }
-#[repr(C)] pub struct ReadBindingsDocV1 { pub bindings: TableRefV1 }
-#[repr(C)] pub struct ReadBindingV1 { pub read: PoolRefV1, pub implementation: DocumentRefV1 }
+#[repr(C)] pub struct ReadBindingV1 { pub read: PoolRefV1, pub implementation: DocumentRefV1, pub inputs: RangeV1 }
 #[repr(C)] pub struct EventV1 { pub name: PoolRefV1, pub program: ValueRefV1, pub discriminator: [u8; 8], pub fields: RangeV1 }
 #[repr(C)] pub struct EventFieldV1 { pub name: PoolRefV1, pub field_type: u8 }
 #[repr(C)] pub struct EventTypeV1 { pub kind: u8, pub payload: [u8; 3] }
 #[repr(C)] pub struct LandedV1 { pub output: u8, pub kind: u8, pub payload: [u8; 6] }
 #[repr(C)] pub struct EventFilterV1 { pub path: PoolRefV1, pub value: ValueRefV1 }
-#[repr(C)] pub struct OutcomeV1 { pub name: PoolRefV1, pub condition: u8, pub outputs: RangeV1 }
-#[repr(C)] pub struct OutcomeOutputV1 { pub output: u8, pub path: PoolRefV1 }
-#[repr(C)] pub struct DeclarationsDocV1 { pub funder_slots: TableRefV1, pub account_kinds: TableRefV1, pub authorities: TableRefV1 }
+#[repr(C)] pub struct OutcomeV1 { pub name: PoolRefV1, pub event: u8, pub filters: RangeV1, pub message: PoolRefV1, pub outputs: RangeV1 }
+#[repr(C)] pub struct StepV1 { pub name: PoolRefV1, pub interface: DocumentRefV1, pub implementation: DocumentRefV1, pub inputs: RangeV1,
+                               pub recover: DocumentRefV1, pub recover_implementation: DocumentRefV1, pub recover_inputs: RangeV1 }
+#[repr(C)] pub struct StepInputV1 { pub name: PoolRefV1, pub value: ValueRefV1 }
 #[repr(C)] pub struct FunderSlotV1 { pub program: ValueRefV1, pub account: u8, pub data_prefix: PoolRefV1, pub prefund_lamports: PodU64 }
 #[repr(C)] pub struct AccountKindV1 { pub name: PoolRefV1, pub owner: ValueRefV1, pub discriminator: PoolRefV1, pub data_len: PodU16, pub authorities: RangeV1 }
 #[repr(C)] pub struct AuthorityV1 { pub offset: PodU16, pub tag: PoolRefV1 }
-#[repr(C)] pub struct StatedSignersDocV1 { pub program: ValueRefV1, pub seeds: RangeV1, pub first: u8 }
-#[repr(C)] pub struct InterfaceWitnessesV1 { pub witness_sources: TableRefV1 }
-#[repr(C)] pub struct WitnessSourceV1 { pub output: u8, pub read: u8, pub intent: PoolRefV1, pub rent_payer: PoolRefV1 }
-#[repr(C)] pub struct InterfaceIntentChecksV1 { pub intent_checks: TableRefV1 }
-#[repr(C)] pub struct IntentCheckV1 { pub output: u8, pub builds: u8, pub rent_payer: u8 }
-#[repr(C)] pub struct ImplementationInputsDocV1 { pub inputs: TableRefV1, pub kinds: TableRefV1, pub sources: TableRefV1, pub binding_inputs: TableRefV1 }
-#[repr(C)] pub struct BindingInputV1 { pub binding: u8, pub name: PoolRefV1, pub value: ValueRefV1 }
+#[repr(C)] pub struct StatedSignersV1 { pub program: ValueRefV1, pub seeds: RangeV1, pub first: u8 }
+#[repr(C)] pub struct ShieldedV1 { pub protocol: u8, pub deposits: u8, pub withdrawals: u8, pub circuit: DocumentRefV1 }
 ```
 
-Spec 1.10 adds `StatedSignersDocV1` after an implementation's declarations, and
-`InterfaceWitnessesV1` after an interface's keywords. Spec 1.11 adds `InterfaceIntentChecksV1` after
-the witness sources. Each `IntentCheckV1` holds three indexes into the read's own outputs. Spec 1.12
-adds the compute nodes `13` to `15`, and the `applies` hints `8` has extension and `9` lacks
-extension, which hold a Token-2022 extension type as a `u16` in `discriminator`. It adds no part. An
-implementation that uses one writes every earlier part, empty when it has none.
+`IntentDocV1` holds both ids at exact versions, the option flags, and each input in borsh: the
+interface's inputs, then the implementation's. Every part of a recipe is a plain field of the fixed
+part. A table that the recipe does not use is empty, and the flow's tier and the shielded part are
+zero unless the recipe is theirs, so a document has one encoding. `const` assertions pin the size of
+each fixed part, 169 bytes for an interface and 373 for an implementation, and its offsets.
 
-Spec 1.14 adds `ImplementationInputsDocV1` after an implementation's stated signers (4.21). Its
-`inputs` and `kinds` reuse `InputV1` and `InputKindV1`, and its `sources` reuse `InputSourceV1`,
-whose `read` indexes the read bindings. A `BindingInputV1` binds an input of the read
-implementation that binding `binding` names. The value source `13` names an implementation input
-by its place in `inputs`. An intent holds the interface's inputs and then the implementation's, so
-a reader requires `n + m` values, and an intent with an implementation input states spec 1.14. An
-interface input can set the flag `8`, rank higher first, or `16`, rank lower first. An `amount`
-display can name its mint as an address of the addresses table. The `applies` check `10`,
-`optionEquals`, holds a `u32` offset and a `ValueRefV1` in `discriminator`.
-
-A document states the lowest minor version that holds its fields, so a document with no extension
-stays at 1.0.
+- `output_amount_mints` holds one `ValueRefV1` for each output: the mint of its `amount` display,
+  or source `0`. An `amount` display can name its mint as an address of the addresses table.
+- `InterfaceSuggestionsV1` names the labels list that suggests input values (4.5). An
+  `InputKindV1` names an input's label kind, or an output's when `input` has bit `0x80` set.
+- `InterfaceReadV1` names a read interface at its lowest version, and a range of `ReadInputV1`, each
+  bound to an input or a literal (4.21). `InputSourceV1` holds `1` from (the read's index and the
+  output's name), `2` default (a `ValueRefV1`), or `3` new.
+- A `WitnessSourceV1` names a read and its `intent` output. Each `IntentCheckV1` holds three indexes
+  into the read's own outputs (4.20).
+- `applies_messages` holds no entry, or one `PoolRefV1` for each `applies` hint. A bound hint holds
+  its `u64` bound in `discriminator`, and an extension hint a Token-2022 extension type as a `u16`.
+- The account flag `4` marks the stated payer (4.7). The names table holds `NameV1` entries (4.5).
+- The event, field, type, landed, filter, outcome, and outcome output tables hold the landed
+  bindings and a flow's outcomes (4.1, 4.19). An outcome output is a `LandedV1` of the outcome's
+  event. The event filters and the outcome tables are empty unless the recipe is a flow.
+- `computed_outputs` holds one compute node index for each output of the interface, and is empty
+  unless the recipe is a read (4.20).
+- A `ReadBindingV1` names a read of the interface, the lowest version of the implementation that
+  serves it, and a range of `read_inputs`, which reuse `ReadInputV1` (4.21). A read binds nothing.
+- `FunderSlotV1` and `AccountKindV1` hold a program as a `ValueRefV1` of an address or an account. A
+  prefix, a discriminator, a tag, and a kind's name are in the pool (4.5).
+- `own_inputs`, `own_input_kinds`, and `own_input_sources` reuse `InputV1`, `InputKindV1`, and
+  `InputSourceV1`, whose `read` indexes the read bindings. Value source `11` names an
+  implementation input by its place, so a reader requires `n + m` values in an intent.
+- A postcondition can name a literal only as its amount, an unsigned integer such as `0`.
 
 | Code | Values |
 | :-- | :-- |
-| `ValueRefV1` source | `0` none, `1` input, `2` output, `3` payer (`0` fee, `1` rent), `4` account, `5` address, `6` literal, `7` builder bumps, `13` implementation input (spec 1.14) |
+| `ValueRefV1` source | `0` none, `1` input, `2` output, `3` payer (`0` fee, `1` rent), `4` account, `5` address, `6` literal, `7` builder bumps, `8` the interface version account of a stated intent input, `9` its implementation version account, `10` the stated build, `11` implementation input |
 | Account flag | `1` writable, `2` signer, `4` stated payer |
-| Account source | `1` value, `2` static, `3` PDA, `4` ATA, `5` has one |
+| Account source | `1` value, `2` static, `3` PDA, `4` ATA, `5` account bytes |
 | Segment source | `1` literal, `2` reference, `3` account bytes |
-| Check | `1` outflow, `2` inflow, `3` `noOtherOutflows`, `4` `noAuthorityChange`, `5` `invokesOnly`, `6` `delegates`, `7` `noDelegate`, `8` `noOutflow` (an outflow bounded at zero), `9` `closes`, `10` `setsAuthority` |
-| Condition | `1` exists, `2` absent, `3` balance, `4` private balance, `5` spent, `6` event: the arguments' six bytes hold the event and a range of filters |
-| Event type | `1` scalar (a value type), `2` array (element, length), `3` option, `4` vec, `5` struct (a range of fields) |
-| Landed binding | `1` field, `2` sum, `3` count (event, paths joined by `+`), `4` increase, `5` decrease (owner, mint) |
+| `applies` | `1` owner, `2` input present, `3` input absent, `4` input equals, `5` input not equals, `6` input at least, `7` has extension, `8` lacks extension |
+| Check | `1` outflow, `2` inflow, `3` `noOtherOutflows`, `4` `invokesOnly`, `5` `delegates`, `6` `noDelegate`, `7` `closes` |
+| Event type | `1` scalar: a value type in the first payload byte, and zero bytes after it |
+| Landed binding | `1` sum (event, fields joined by `+`), `2` increase, `3` decrease (owner, mint) |
 | Recipe | `1` static, `2` program, `3` remote instructions, `4` remote transaction, `5` shielded, `6` flow, `7` read, `8` remote outputs |
-| Interface flag | `1` settles later, `2` read |
-| Input flag | `1` signer, `2` optional, `4` no effect (spec 1.5), `8` rank higher, `16` rank lower (spec 1.14) |
+| Interface flag | `1` read |
+| Input flag | `1` signer, `2` optional, `4` no effect, `8` rank higher, `16` rank lower |
 | Input source | `1` from, `2` default, `3` new |
-| Compute node | `1` value, `2` field, `3` length, `4` rent, `5` add, `6` sub, `7` mul, `8` div, `9` mulDiv, `10` min, `11` equals, `12` select, `13` and, `14` or, `15` ensure (spec 1.12) |
-| Value type | `1` to `10` integers, `11` bool, `12` address, `13` mint, `14` string, `15` bytes, `0x80` plus a code for an array |
+| Compute node | `1` value, `2` field, `3` exists, `4` length, `5` rent, `6` add, `7` sub, `8` mulDiv, `9` equals, `10` select, `11` and, `12` or, `13` ensure |
+| Value type | `1` to `10` integers, `11` bool, `12` address, `13` mint, `14` string, `15` bytes, `16` intent output, `17` stated intent input, `0x80` plus a code for an array, and `0x40` on an optional output |
 
-Only a program recipe's builder call can name source `7`. The compiler is deterministic: a
-decompile and compile gives the same bytes. `sdp_intents_spec::limits` holds the limits, and the
+Only a program recipe's builder call can name sources `7` and `10`. The compiler is deterministic:
+a decompile and compile gives the same bytes. `sdp_intents_spec::limits` holds the limits, and the
 compiler and `publish` check each document against it. The compiler's writer fails a document whose
 count or offset does not fit its field, so no element of the JSON is dropped without a finding.
 
@@ -2071,18 +2074,16 @@ count or offset does not fit its field, so no element of the JSON is dropped wit
 | Document | 10,000 bytes, so a version account fits a 10,240-byte CPI allocation |
 | Byte pool, template | 4,096 and 256 bytes |
 | Inputs, outputs, postconditions, literals | 32, 32, 16, 32 |
-| Reads, read inputs, compute nodes, read bindings | 8, 32, 64, 8 |
-| `applies` hints | 4 |
+| Reads, read inputs, compute nodes, read bindings, implementation inputs | 8, 32, 64, 8, 8 |
+| `applies` hints, keywords | 4, 8 |
 | Funder slots, account kinds, authorities | 8, 4, 8 |
 | Data prefix, discriminator, tag, kind name | 8, 8, 4, and 32 bytes |
-| Programs, accounts, seeds, instructions, segments | 16, 32, 32, 12, 48 |
+| Addresses, accounts, seeds, instructions, segments | 32, 32, 32, 12, 48 |
 | Instruction accounts, names | 128, 32 |
 | `read` address depth, builder rounds | 4, 4 |
-| Flow steps, step inputs, conditions | 8, 128, 16 |
+| Flow steps, step inputs | 8, 128 |
 | Events, event fields, event types, event filters, outcomes, outcome outputs | 8, 64, 64, 16, 4, 32 |
-
-A flow's step output packs the step in the high 3 bits of its index and the output in the low 5, so
-8 steps of 32 outputs fit one byte. A `const` assertion ties both limits to the packing.
+| Circuit sources | 8 |
 
 ### 4.10 Registry
 
@@ -2370,14 +2371,18 @@ tampered plan, which `begin_intent` refuses onchain.
 ### 4.15 Async settlement
 
 Some providers take the money at once and settle later: an order at the next NAV strike, a
-cross-chain mint, or a redemption that an operator pays. An interface with
-`"settlement": "async"` is a request, and its message says that it settles later.
+cross-chain mint, or a redemption that an operator pays. Such an interface is a request. Its display
+says `later`, such as `paid later in {inputs.asset}`, and no other interface's display does. Each
+implementation's message says who settles and when, such as `Hastra pays later, with no deadline`.
+The UX lint refuses an implementation of a request whose message does not say `later`
+(`unstatedSettlement`).
 
 | Interface | Providers |
 | :-- | :-- |
 | `vault.requestDeposit` | WisdomTree subscription, Plume mint |
 | `vault.requestWithdrawal` | Hastra par redemption, WisdomTree and Plume redemptions |
 | `vault.cancelRequest` | Hastra `cancel_redeem`, Plume cancellation |
+| `vault.redeem` | Hastra par redemption, as a flow that ends in an outcome (4.19) |
 
 1. A request bounds only what leaves the owner, and never promises an inflow that settles later. Its
    message says who settles, by when, and how to cancel.
@@ -2386,8 +2391,8 @@ cross-chain mint, or a redemption that an operator pays. An interface with
    that no delegate remains. `end_intent` checks both.
 3. An implementation pins where the money goes, such as WisdomTree's standing wallet for each fund
    and currency. A new wallet is a new version, which the approve authority approves.
-4. A `flow` implementation of `vault.deposit` can join a request and its claim step (4.19). A flow
-   cannot end in named outcomes, such as settled or cancelled (10).
+4. A `flow` implementation can end in named outcomes, such as Hastra's `fulfilled` and
+   `cancelled` (4.19). A flow that joins a request and its claim step is not built (10).
 
 Hastra's implementations are static, at tier 1. Its operator pays a redemption with no deadline, and
 the owner can cancel until then. A par redemption is one plan of two intents: an unstake from PRIME
@@ -2524,7 +2529,7 @@ anyone else included, is one `transact` with a proof.
 family and shape. Helius's Go prover (gnark) proves with keys from Helius's CDN
 (`proving-keys.lock`), at about 370 bytes for each constraint: 9 MB for a transfer of one note, and
 480 MB for 49 notes in an anonymous ring. A proof of one note takes 46 ms natively. A circuit is a
-registry document (kind 4, spec 1.1):
+registry document (kind 4):
 
 ```json
 {
@@ -2604,7 +2609,7 @@ match. Hiding each user's amount needs a batch with a ZK app circuit, which is n
 Token-2022 mints whose extensions are only interest-bearing, metadata, group, scaled UI amount,
 confidential transfer, or transfer fee. Transfer fees are not tested. A position that is not a
 fungible token, such as a lending obligation, a position NFT, or a stake account, cannot be a note.
-An async interface cannot refill the float in the same call.
+A request interface cannot refill the float in the same call.
 
 A private deposit and its withdrawal on a mainnet fork, with every check on
 (`packages/sdp-intents/specs/private-earn-spike.md`):
@@ -2708,9 +2713,9 @@ with xark-wasm. The spike builds only with the service's `private-bunker` featur
 `private-earn` feature of `sdp-intents-private-earn-spike`, so the default build and the workspace's
 tests compile none of it.
 
-1. The `shielded` recipe (kind 5, spec 1.1) stores its notes, deposits, and withdrawals as pool
+1. The `shielded` recipe (kind 5) stores its notes, deposits, and withdrawals as pool
    instructions, in that order, so a static recipe's account sources and segments apply to them.
-   The extension holds the protocol, the counts, and the circuit's id, which is
+   Its `ShieldedV1` holds the protocol, the counts, and the circuit's id, which is
    `chewing.glass/privacyRings.confidential@1.0.0` for every Privacy Rings recipe.
 2. `token.transfer`, `private.shield`, and `private.unshield` have Privacy Rings implementations for
    SOL and SPL tokens. A mint needs its SPL interface in the pool. Before an SPL withdrawal, the
@@ -2754,100 +2759,105 @@ policies stay outside the model, and call `prepare`.
 
 Section 10 lists what of this section is built. The rest is design.
 
-A plan proves one atomic transaction. For an operation of several, such as a request and its claim,
-a deposit through a privacy ring, or a split swap, `prepare` returns a **flow**: ordered steps under
-one message. The planner plans each step as an ordinary intent, with its own message, checks, and
-tier. `begin_intent` refuses a `flow` recipe and checks each step's own intent.
+A plan proves one atomic transaction. For an operation of several, such as a shield and then a
+private transfer, a request and its claim, or a split swap, `prepare` returns a **flow**: ordered
+steps under one message. The planner plans each step as an ordinary intent, with its own message,
+checks, and tier. `begin_intent` refuses a `flow` recipe and checks each step's own intent.
+`privacyRings.token.transfer.shieldFirst` is a flow of two steps:
 
 ```json
-{
-  "kind": "implementation",
-  "id": "acme.xyz/acme-vault-deposit",
-  "implements": "chewing.glass/vault.deposit@^1",
-  "message": "deposit {inputs.amount} of {inputs.asset} into Acme by request, then claim the shares",
-  "recipe": {
-    "kind": "flow",
-    "steps": [
-      { "name": "request",
-        "intent": { "interface": "chewing.glass/vault.requestDeposit@^1",
-                    "inputs": { "owner": "{inputs.owner}", "vault": "{inputs.vault}", "asset": "{inputs.asset}", "amount": "{inputs.amount}" } },
-        "done": { "account": "{steps.request.outputs.request}", "exists": true },
-        "recover": { "interface": "chewing.glass/vault.cancelRequest@^1", "inputs": { "owner": "{inputs.owner}", "vault": "{inputs.vault}" } } },
-      { "name": "claim",
-        "intent": { "interface": "chewing.glass/vault.claimDeposit@^1",
-                    "inputs": { "owner": "{inputs.owner}", "request": "{steps.request.outputs.request}", "minShares": "{inputs.minShares}" } },
-        "ready": { "account": "{steps.request.outputs.request}", "data": { "offset": "72", "type": "u8", "equals": "2" },
-                   "message": "the vault fulfils request {steps.request.outputs.request}" },
-        "done": { "account": "{steps.request.outputs.request}", "exists": false } }
-    ]
-  }
+"recipe": {
+  "kind": "flow",
+  "steps": [
+    { "name": "shield",
+      "intent": { "interface": "chewing.glass/private.shield@^2",
+                  "implementation": "chewing.glass/privacyRings.private.shield@^2.1.1",
+                  "inputs": { "owner": "{inputs.from}", "mint": "{inputs.mint}", "amount": "{inputs.amount}" } },
+      "recover": { "interface": "chewing.glass/private.unshield@^2",
+                   "implementation": "chewing.glass/privacyRings.private.unshield@^2.1.1",
+                   "inputs": { "owner": "{inputs.from}", "to": "{inputs.from}", "mint": "{inputs.mint}", "amount": "{inputs.amount}" } } },
+    { "name": "transfer",
+      "intent": { "interface": "chewing.glass/token.transfer@^1",
+                  "implementation": "chewing.glass/privacyRings.token.transfer@^1.1.2",
+                  "inputs": { "from": "{inputs.from}", "to": "{inputs.to}", "mint": "{inputs.mint}", "amount": "{inputs.amount}" } } }
+  ]
 }
 ```
 
 | Step field | Meaning |
 | :-- | :-- |
 | `intent` | The interface, the pinned implementation (4.1), and the inputs |
-| `ready` | The step can start. Absent means at once. |
-| `done` | The step's effect is on chain. A step is also done when its planned transaction lands. |
 | `recover` | The intent that returns the owner's funds when the flow stops after this step |
-| `submitter` | For a step that needs no approval: `owner`, which needs the owner's keys, or `anyone`. The service returns it as a `send`, or the client builds it when it keeps the keys (4.17). |
 
-A value can name an earlier step: `{steps.<name>.outputs.*}`, or `{steps.<name>.plan.*}` for facts
-that its plan fixed, such as a ring spend's nullifiers.
+A step input names a flow input, a payer, or a literal. A step is done when its planned transaction
+lands.
 
-| Condition | Form | Who checks it |
-| :-- | :-- | :-- |
-| Exists | `{ "account": …, "exists": true }` | Anyone |
-| Data | `{ "account": …, "data": { "offset", "type", "equals" } }` | Anyone |
-| Balance | `{ "balance": { "owner", "mint", "min" } }` | Anyone |
-| Private balance | `{ "privateBalance": { "owner", "mint", "min" } }` | The holder of the viewing key, such as the caller's client. The service refuses it. Not built. |
-| Spent | `{ "spent": "{steps.pay.plan.nullifiers}" }` | Anyone. The pool creates an account for each nullifier that a spend consumes. Any spend of the notes creates it, so it never marks a step done. A forester closes these accounts later, so a missing one proves nothing. |
-| Committed | `{ "committed": "{steps.pay.plan.notes.0}" }` | Anyone, with the commitment |
-| Landed | `{ "landed": ["<signature>"], "expires": { "blockHeight": "…" } }` | Anyone. Only the planner writes it, for a step in flight. |
-| Event | `{ "event": { "name": "<Name>", "where": { "<path>": "{inputs.owner}" } } }` | Anyone with the RPC's transaction history. Spec 1.3. |
-
-A condition can carry a `message` template, as a postcondition does. An event condition's message
-can name `{event.<path>}`.
-
-**Event conditions.** The flow's `events` state each layout (4.1). An event condition holds when a
-transaction after the flow's newest landed step emitted a matching event. Its `where` filters at
-least one address field. The service reads that address's history with `getSignaturesForAddress`,
-newest first, back to the landed step's signature or slot, and reads each candidate with
-`getTransaction`. The slot is the cluster's status of the step's signature, never one that
-`progress` claims. `progress` keeps the newest signature that a search read, so the next search
-stops there. One search reads at most 2 pages and 20 candidates (4.4). A history that ends before
-the bound, a search that reaches its limit, or a transaction that the RPC does not hold yet, leaves
-the search incomplete: the flow waits, and its `wait` says `"history": "incomplete"`.
-The first step cannot wait for an event, because nothing bounds the search before a step lands.
-
-**Outcomes.** A flow can name terminal outcomes. After its last step, the first outcome whose
-condition holds ends the flow, and `done` names it with its outputs. While none holds, the flow
-waits on all of them. An outcome's `outputs` give landed outputs of the interface from fields of
-its event, and its message can name them as `{landed.<name>}`.
+**Outcomes.** A flow can name terminal outcomes, and only an outcome holds an event condition. The
+flow's `events` state each layout (4.1). After the last step lands, the first outcome whose event
+a later transaction emitted ends the flow, and `done` names it with its outputs. While none holds,
+the flow waits on all of them.
 
 ```json
 "outcomes": {
   "fulfilled": {
     "event": { "name": "RedeemCompleted", "where": { "user": "{inputs.owner}", "vault": "{inputs.asset}" } },
     "message": "Hastra paid {landed.assetsPaid} of {inputs.asset} to {inputs.owner}",
-    "outputs": { "assetsPaid": "{event.amount}" }
+    "outputs": { "assetsPaid": { "event": "RedeemCompleted", "field": "amount" } }
   },
-  "cancelled": { "event": { "name": "RedemptionCancelled", "where": { "user": "{inputs.owner}" } } }
+  "cancelled": {
+    "event": { "name": "RedemptionCancelled", "where": { "user": "{inputs.owner}", "vault": "{inputs.asset}" } },
+    "message": "{inputs.owner} cancelled the request for {event.amount} of wYLDS"
+  }
 }
 ```
 
-`hastra.wylds.vault.redeem` implements `vault.redeem` with one step, `hastra.wylds.vault.requestWithdrawal`, and these two
-outcomes. It cannot implement `vault.requestWithdrawal`: that interface's delegation names its own
-outputs, and no flow binds a step's outputs to the flow's yet.
+An outcome holds its event, the event's filters, a message, and its outputs. Its `where` filters at
+least one address field. Its message can name `{event.<field>}` and `{landed.<name>}`. Each output
+gives a landed output of the interface as a landed binding of the outcome's own event (4.1), so it
+sums the field over every event that matches.
 
-**Position.** The planner scans the steps from the last to the first, and the last step whose `done`
-holds is the position. So a condition can become false later, such as a request account that the
-claim closes. The flow is done when its last step is done. Otherwise the next step plans when its
-`ready` holds, and the flow waits when it does not.
+The service reads the history of a filtered address with `getSignaturesForAddress`, newest first,
+back to the last landed step's signature or slot, and reads each candidate with `getTransaction`.
+The slot is the cluster's status of the step's signature, never one that `progress` claims.
+`progress` keeps the newest signature that a search read, so the next search stops there. One
+search reads at most 2 pages and 20 candidates (4.4). A history that ends before the bound, a search
+that reaches its limit, or a transaction that the RPC does not hold yet, leaves the search
+incomplete: the flow waits, and its `wait` says `"history": "incomplete"`. The service refuses an
+outcome's transaction whose logs are truncated, because an event that it holds can be missing.
+
+`hastra.wylds.vault.redeem` implements `vault.redeem` with one step,
+`hastra.wylds.vault.requestWithdrawal`, and these two outcomes. It cannot implement
+`vault.requestWithdrawal`: that interface's delegation names its own outputs, and no flow binds a
+step's outputs to the flow's yet.
+
+**Position.** The planner scans the steps from the last to the first, and the last step whose
+planned transaction landed is the position. The next step then plans. The flow is done when its
+last step lands, or, when it names outcomes, when an outcome holds.
+
+**Not built: a request, then a claim.** A deposit by request needs a claim step that waits until the
+vault fulfils the request, and that names the request account of the first step. The language has
+no `ready` wait, no condition on account data or a balance, and no `{steps.<name>.outputs.*}`
+value (10). A design of such a flow:
+
+```json
+{ "kind": "implementation", "id": "acme.xyz/acme-vault-deposit",
+  "implements": "chewing.glass/vault.deposit@^1",
+  "message": "deposit {inputs.amount} of {inputs.asset} into Acme by request, then claim the shares",
+  "recipe": { "kind": "flow", "steps": [
+    { "name": "request",
+      "intent": { "interface": "chewing.glass/vault.requestDeposit@^1",
+                  "inputs": { "owner": "{inputs.owner}", "vault": "{inputs.vault}", "asset": "{inputs.asset}", "amount": "{inputs.amount}" } },
+      "recover": { "interface": "chewing.glass/vault.cancelRequest@^1", "inputs": { "owner": "{inputs.owner}", "vault": "{inputs.vault}" } } },
+    { "name": "claim",
+      "intent": { "interface": "chewing.glass/vault.claimDeposit@^1",
+                  "inputs": { "owner": "{inputs.owner}", "request": "{steps.request.outputs.request}", "minShares": "{inputs.minShares}" } },
+      "ready": { "account": "{steps.request.outputs.request}", "data": { "offset": "72", "type": "u8", "equals": "2" },
+                 "message": "the vault fulfils request {steps.request.outputs.request}" } } ] } }
+```
 
 | Flow | The next step comes from |
 | :-- | :-- |
-| Static | The list and its conditions |
+| Static | The list of steps |
 | Program | A builder that the planner simulates against chain state. It returns the next intent, or done. |
 | Remote | An endpoint that returns the next intent, or done |
 
@@ -2878,8 +2888,8 @@ versions that a request pins. `check_flow_guarantees` in `spec` checks the binar
    the flow's. A bound that names a flow input takes one step's whole bound, and the others must
    be zero. A step with no bound on the mint contributes zero only when it states
    `noOtherOutflows` for the account.
-2. `noOtherOutflows`, `noAuthorityChange`, and `noDelegate` hold when every step states them.
-   `noOtherOutflows` also needs each step's other outflows to fall under one of the flow's.
+2. `noOtherOutflows` and `noDelegate` hold when every step states them. `noOtherOutflows` also
+   needs each step's other outflows to fall under one of the flow's.
 3. A recovery counts as a step, because it can run after any step. Each one pins its
    implementation, and its tier counts in the flow's worst tier.
 4. A flow cannot state an inflow, because it can stop before it receives it.
@@ -2893,10 +2903,8 @@ versions that a request pins. `check_flow_guarantees` in `spec` checks the binar
 2. **In flight.** `progress` keeps each planned transaction until it lands or expires, and
    `continue` returns that same transaction in the meantime. So a step lands at most once, whoever
    signs or sends it. After it expires, the step plans again only when the cluster's record shows
-   that its signature did not land. A `done` condition that does not hold proves nothing, because
-   an indexer can lag and a forester closes nullifier accounts. With no signature, `continue`
-   refuses with `signatureNeeded`. A plan of instructions alone needs the signature of the
-   transaction that the caller compiled.
+   that its signature did not land. With no signature, `continue` refuses with `signatureNeeded`.
+   A plan of instructions alone needs the signature of the transaction that the caller compiled.
 3. **Pinned versions.** The flow pins every implementation version when its first step plans.
    An unapproved or removed version stops the flow, and `recover` still works.
 
@@ -2906,10 +2914,9 @@ will name its builder or endpoint instead, because its steps are not known at th
 **Packing and landing.** The planner packs a request's intents into as few transactions as fit, in
 order, with each segment whole. A step joins the steps before it when its bytes do not depend on
 their results, or when they land as a bundle. The service packs consecutive steps of a static flow
-while each later step has no `ready` condition, names no earlier step, and has a static or a
-program recipe. Each segment's `begin_intent` carries its own step's position. The message starts
-`steps <i>-<j> of <n>`, with an outcome for each step. `progress` records one transaction under
-each packed step.
+while each later step has a static or a program recipe. Each segment's `begin_intent` carries its
+own step's position. The message starts `steps <i>-<j> of <n>`, with an outcome for each step.
+`progress` records one transaction under each packed step.
 
 | `land` | The steps reach the chain | The planner |
 | :-- | :-- | :-- |
@@ -2926,24 +2933,33 @@ whole, and the caller never edits it. Its fields are public.
 
 ```json
 {
-  "v": 1,
-  "request": { "spec": "sdp-intents@1.0", "kind": "plan", "payers": { "…": "…" }, "intents": [{ "…": "…" }] },
-  "pins": ["chewing.glass/privacyRings.token.transfer.shieldFirst@1.0.0", "chewing.glass/privacyRings.private.shield@1.0.0", "chewing.glass/privacyRings.token.transfer@1.0.0"],
+  "v": 3,
+  "request": { "spec": "sdp-intents@2", "kind": "plan", "payers": { "…": "…" }, "intents": [{ "…": "…" }] },
+  "pins": {
+    "request": [{ "interface": "chewing.glass/token.transfer@1.1.0",
+                  "implementation": "chewing.glass/privacyRings.token.transfer.shieldFirst@2.0.3" }],
+    "steps": [
+      { "intent": { "interface": "chewing.glass/private.shield@2.0.0", "implementation": "chewing.glass/privacyRings.private.shield@2.1.1" },
+        "recovery": { "interface": "chewing.glass/private.unshield@2.0.0", "implementation": "chewing.glass/privacyRings.private.unshield@2.1.1" } },
+      { "intent": { "interface": "chewing.glass/token.transfer@1.1.0", "implementation": "chewing.glass/privacyRings.token.transfer@1.1.2" },
+        "recovery": null }
+    ]
+  },
   "steps": {
-    "transfer": {
-      "plan": { "nullifierAccounts": ["…"] },
-      "planned": { "step": { "…": "the sign step, as next returned it" }, "expires": { "blockHeight": "289104452" }, "signatures": ["5Kd…"] }
-    }
-  }
+    "shield": { "attempt": { "state": "transaction", "value": {
+      "step": { "…": "the sign step, as next returned it" }, "expires": { "blockHeight": 289104452 }, "signatures": ["5Kd…"] } } }
+  },
+  "execution": { "type": "wallet" }
 }
 ```
 
 | Part | Holds | For |
 | :-- | :-- | :-- |
 | `request` | The plan request | What the flow does |
-| `pins` | The exact implementation versions | Rule 3 |
-| `steps.*.plan` | The facts that each planned step fixed | Conditions that the chain cannot show alone |
-| `steps.*.planned` | The step's sign step, its expiry, and the signatures that the caller sent, until it lands or expires | Rule 2 |
+| `pins` | The exact versions of the request's documents, and of each step and its recovery | Rule 3 |
+| `steps.*.attempt` | `empty`, `awaitingText` (a bunker text that waits for its owner's signature), or `transaction`: the step's sign step, its expiry, and the signatures that the caller sent, until it lands or expires | Rule 2 |
+| `wallet`, `execution` | The wallet that the request names, and whether the caller or a relay sends | The service resolves the signer from the chain again on each call |
+| `searched`, `outcome` | For each outcome, the newest signature that a search read, and the outcome that ended the flow | Outcomes |
 | `stopping`, `stopped` | That the caller stopped the flow, and how many steps had landed then. A recovery records under `<step>.recover`. | Stopping |
 
 It holds no position, key, secret, or note plaintext, and no one signs it. A changed value can stall
@@ -2956,17 +2972,19 @@ verifier.
 { "kind": "build", "step": "transfer", "spend": { "protocol": "privacy-rings", "circuit": { "…": "…" }, "spender": "…", "notes": [{ "owner": "…", "asset": "…", "amount": "250000000", "data": "" }], "deposits": [], "withdrawals": [], "pool": "…", "feePayer": "…", "rentPayer": "…" } }
 { "kind": "sign", "land": "inOrder", "steps": [{ "signs": "transaction", "message": "…", "transaction": { "…": "…" } }] }
 { "kind": "send", "land": "inOrder", "transactions": ["<base64 wire transaction>"] }
-{ "kind": "wait", "step": "claim",
-  "until": { "account": "7xQ…", "data": { "offset": "72", "type": "u8", "equals": "2" } },
-  "message": "the vault fulfils request 7xQ…", "checkAfter": "2026-11-14T20:00:00Z" }
-{ "kind": "done", "message": "the owner holds 98.2 kUSDC shares" }
+{ "kind": "wait", "step": "request",
+  "until": { "outcomes": { "fulfilled": { "event": { "name": "RedeemCompleted", "where": { "user": "7xK…", "vault": "EPjF…" } }, "message": "…" },
+                           "cancelled": { "…": "…" } } },
+  "message": "the flow waits until one outcome holds: `fulfilled` or `cancelled`", "checkAfter": "2026-11-14T20:00:00Z" }
+{ "kind": "done", "outcome": null, "outputs": {}, "message": "every step landed" }
 { "kind": "done", "outcome": "fulfilled", "outputs": { "assetsPaid": { "amount": "20000000", "decimals": 6, "uiAmountString": "20", "mint": "EPjF…" } },
   "message": "Hastra paid 20 of EPjF… to 7xK…", "signature": "…", "slot": "…" }
 ```
 
-A `wait`'s `until` is its step's `ready` condition with the values bound, which a caller can watch
-itself. A step in flight waits on `landed` when the caller sent its signatures. `pendingUntil` is
-the latest block height at which a planned step can land.
+A `wait`'s `until` holds each outcome's event condition with the values bound, which a caller can
+watch itself, or `landed` with the signatures of a step in flight. A `done` always holds `outcome`
+and `outputs`, which are `null` and `{}` for a request that names no outcome. `pendingUntil` is the
+latest block height at which a planned step can land.
 
 **Continuity.** The last `progress` alone continues the flow. Without it, the caller loses no funds,
 and can recover but not continue. `POST /v1/intents/recover`, not built, will find each stopping
@@ -2983,14 +3001,14 @@ addresses that a builder derives, such as a multisig's last 20 proposals or an o
 Any other list comes from an endpoint, because a recipe never calls `getProgramAccounts`.
 
 ```json
-{ "spec": "sdp-intents@1.1", "kind": "interface", "id": "chewing.glass/token.balance", "version": "1.0.0", "read": true,
+{ "spec": "sdp-intents@2", "kind": "interface", "id": "chewing.glass/token.balance", "version": "1.0.0", "read": true,
   "inputs": [{ "name": "owner", "type": "address" }, { "name": "mint", "type": "mint" }],
   "outputs": [{ "name": "amount", "type": "u64", "display": { "amount": { "mint": "{inputs.mint}" } } }],
   "display": "Balance of {inputs.mint} held by {inputs.owner}", "postConditions": [] }
 ```
 
-1. A read interface has no postcondition, no signer input, no settlement, and at least one output.
-   An output can have an `amount` display. From spec 1.10 an output of type `intent` holds a stated
+1. A read interface has no postcondition, no signer input, and at least one output. An output can
+   have an `amount` display. An output of type `intent` holds a stated
    intent's document, such as the intent that a multisig's transaction stores. `POST /v1/read`
    returns it as `{ interface, implementation, inputs, options, display }`.
 2. Only a read interface takes a `read` recipe, an endpoint that returns `outputs`, or a `program`
@@ -2999,32 +3017,36 @@ Any other list comes from an endpoint, because a recipe never calls `getProgramA
 
 | Recipe | Form | Example |
 | :-- | :-- | :-- |
-| Static read | `{ "kind": "read", "accounts": [ … ], "outputs": { "amount": { "account": "{accounts.tokenAccount}", "owner": "Tokenkeg…", "offset": "64", "absent": "0" } } }` | `splToken.balance` and `token2022.balance` read the owner's ATA. The `applies` owner hint on the mint picks one. |
+| Static read | `{ "kind": "read", "accounts": [ … ], "outputs": { "amount": <compute node> } }` | `splToken.balance` and `token2022.balance` read the owner's ATA. The `applies` owner hint on the mint picks one. |
 | Program read | A builder instruction, such as `read_position_v1`, run in staged simulations over its `MoreAccounts` rounds | `kamino.vault.position` returns the shares, their value in the asset, and both mints. `squads.v4.proposals` lists open proposals, and `stakeProgram.list` lists stake accounts. |
 | Remote read | `{ "kind": "remote", "url": "…", "returns": "outputs" }`. The endpoint answers `{ "kind": "outputs", "outputs": { … } }`. | `kamino.vault.list` lists the vaults of an asset from Kamino's API |
 
-**Computed outputs.** From spec 1.6, a static read can compute each output from a small expression,
-such as a swap's minimum output from a pool's price. A client uses it to fill an input before it
-plans (4.21).
+**Computed outputs.** A static read computes each output from a small expression, such as a token
+balance from an account's bytes or a swap's minimum output from a pool's price. A client uses it to
+fill an input before it plans (4.21).
 
 ```json
+"outputs": { "amount": { "select": [{ "exists": "{accounts.tokenAccount}" },
+  { "u64": { "account": "{accounts.tokenAccount}", "owner": "Tokenkeg…", "offset": "64" } }, "0"] } }
 "outputs": { "minOut": { "mulDiv": [{ "sub": [{ "u64": { "account": "{accounts.curve}", "owner": "6EF8…", "offset": "8" } }, "…"] }, { "sub": ["10000", "{inputs.slippageBps}"] }, "10000"] } }
 ```
 
 | Node | Value |
 | :-- | :-- |
 | `"{inputs.amount}"`, `"{accounts.pool}"`, `"10000"`, a base58 address | An input, an account's address, a `u128` literal, or an address |
-| `{ "u64": { "account", "owner", "offset" } }`, and `u8` to `u128` and `address` | The bytes of an account that `owner` owns |
+| `{ "u64": { "account", "owner", "offset" } }`, and `u8` to `u128` and `address` | The bytes of an account that `owner` owns. A missing account fails the read. |
+| `{ "exists": "{accounts.tokenAccount}" }` | `1` when the account exists, else `0` |
 | `{ "len": "{inputs.name}" }` | The bytes of a string or bytes input |
 | `{ "rent": { "bytes", "sysvar": "{accounts.rent}" } }` | The rent-exempt minimum of an account of that size, from the Rent sysvar |
-| `{ "add": [a, b, …] }`, `{ "mul": […] }`, `{ "sub" \| "div" \| "min" \| "equals": [a, b] }` | Arithmetic on `u128`. An overflow, a negative result, or a division by zero fails the read. |
-| `{ "mulDiv": [a, b, c] }` | `a * b / c`, rounded down, with a 256-bit product |
+| `{ "add": [a, b, …] }`, `{ "sub" \| "equals": [a, b] }` | Arithmetic on `u128`. An overflow or a negative result fails the read. |
+| `{ "mulDiv": [a, b, c] }` | `a * b / c`, rounded down, with a 256-bit product. A quotient over `u128` or a divisor of zero fails the read. A product is `[a, b, "1"]`, and a quotient `[a, "1", b]`. |
 | `{ "select": [condition, then, otherwise] }` | `then` when the condition is not zero |
-| `{ "and": [a, b, …] }`, `{ "or": [a, b, …] }` | `1` or `0`. A value that is not zero is true (spec 1.12). |
-| `{ "ensure": [condition, value] }` | `value` when the condition is not zero. Otherwise the read fails with `ensureFailed` (spec 1.12). |
+| `{ "and": [a, b, …] }`, `{ "or": [a, b, …] }` | `1` or `0`. A value that is not zero is true. |
+| `{ "ensure": [condition, value] }` | `value` when the condition is not zero. Otherwise the read fails with `ensureFailed`. |
 
-Each node runs once, in order, and a node names only earlier nodes. A node fails only when it uses a
-failed node or is an `ensure` whose condition is zero, so a `select` does not fail on the branch that
+Each node runs once, in order, and a node names only earlier nodes. A node fails when it uses a
+failed node, when it is a field of a missing account or an arithmetic node whose result does not
+fit, or when it is an `ensure` whose condition is zero. A `select` does not fail on the branch that
 it does not take. A read that cannot price its inputs fails rather than answers. A client fills an
 input only from a choice whose reads answer (4.21), so a quote that prices any input fills a wrong
 one. `orca.whirlpools.swap.quote` 1.1.0 ensures that the sell and buy mints are the pool's two mints,
@@ -3034,10 +3056,9 @@ its JSON. A literal of 32 to 44 characters is an address, also when every charac
 such as the System program. A shorter decimal string is a `u128` literal. Equal nodes share one
 index. Only the offchain reader evaluates nodes. No program runs them, and no check reads them.
 
-A static output reads as many bytes as its type holds, so its type has a fixed size. The account
-must be owned by `owner`. `absent` is the value when the account does not exist. Without it, a
-missing account fails the read. `Recipe::read_output` in the `no_std` engine computes a static read
-from the account data.
+A field reads as many bytes as its type holds, so its type has a fixed size. The account must be
+owned by `owner`. A `select` over `exists` skips the field of a missing account, so
+`splToken.balance` reads zero for an owner with no token account.
 
 A program read's simulation needs a fee payer for the scratch account (4.2). The service's
 simulator funds a fresh address. A service that simulates over RPC needs a funded `funder` in the
@@ -3077,7 +3098,7 @@ With the version indexes cached, `multisig.state`, `multisig.proposals`, `stake.
 none for a static recipe. Cold, the documents and their organizations take 1 more call, and the
 check's indexes 1 more. A program recipe's check adds 1 call for each builder round.
 
-**What an `intent` output builds.** From spec 1.11 a read's `intent` output can name a `bytes`
+**What an `intent` output builds.** A read's `intent` output can name a `bytes`
 output of the same read that holds an intent output (4.7.1), and an address output that pays the
 intent's rent. `POST /v1/read` then builds the stated intent with that payer,
 as a vote builds its witness, and adds `matches` to the intent's JSON: `true`, `false`, or `null`
@@ -3111,8 +3132,8 @@ made 16 read calls with 20 `getMultipleAccounts`, and now sends 3 batches with 4
 ### 4.21 Input sources
 
 A client fills some inputs itself. An interface states where each value comes from, so a wallet
-needs no code for each action. Spec 1.5 adds these declarations. Nobody signs them, and no check
-reads them. The postconditions bound every value, whatever its source.
+needs no code for each action. Nobody signs these declarations, and no check reads them. The
+postconditions bound every value, whatever its source.
 
 ```json
 "reads": [{ "name": "quote", "interface": "chewing.glass/token.swap.quote@^1",
@@ -3145,9 +3166,9 @@ reads them. The postconditions bound every value, whatever its source.
    the names of the inputs that they fill. Each protocol implements it, as a static read with
    computed outputs where it can (4.20). `multisig.propose.quote` serves every `propose` interface
    of a multisig.
-8. An implementation binds each read to the read implementation that serves it, from spec 1.7. A
-   client runs the bound implementation. A read without a binding takes the read interface's one
-   match by `applies`, and a client refuses more than one.
+8. An implementation binds each read to the read implementation that serves it. A client runs the
+   bound implementation. A read without a binding takes the read interface's one match by
+   `applies`, and a client refuses more than one.
 
 ```json
 "implements": "chewing.glass/token.create@^3.1",
@@ -3175,25 +3196,24 @@ implementation. The person may state the input instead, as for a vault without a
 An amount in an interface output's mint, such as `shares` in `{outputs.shareMint}`, takes the mint
 from a lookup output of the same name. So `all` counts the shares that the person holds.
 
-An output can state a `labelKind` too, from spec 1.8, such as `multisig.create`'s `multisig`. A
-client that keeps a kind, such as a wallet that follows the multisigs that its book labels with the
-kind, offers to add the address that a landed intent output. No message prints it. A read's array output of a kind lists the entries of that
-kind, such as `stake.list`'s `accounts` of `stake.account`, so a client finds the read by the kind
-of its input.
+An output can state a `labelKind` too, such as `multisig.create`'s `multisig`. A client that keeps
+a kind, such as a wallet that follows the multisigs that its book labels with the kind, offers to
+add the address that a landed intent output. No message prints it. A read's array output of a kind
+lists the entries of that kind, such as `stake.list`'s `accounts` of `stake.account`, so a client
+finds the read by the kind of its input.
 
-**Witness sources.** From spec 1.10 an `intent` output names where its witness comes from: an
-`intent` output of a read, and an address output of the same read that pays the witness's rent. The
+**Witness sources.** An `intent` output names where its witness comes from: an `intent` output of
+a read. The read's intent check names the output that pays the witness's rent (4.20). The
 implementation binds the read as it binds any read. The service runs the read for an intent that
 holds no `witnesses`. The witness proves nothing until `begin_intent` builds it and compares it with
 the output, so a wrong read fails the plan.
 
 ```json
-{ "name": "transaction", "type": "intent",
-  "from": "{reads.stored.outputs.intent}", "rentPayer": "{reads.stored.outputs.rentPayer}" }
+{ "name": "transaction", "type": "intent", "from": "{reads.stored.outputs.intent}" }
 ```
 
 **Stated signers.** A program that runs a stated intent later signs for an account only by seeds.
-From spec 1.10 an implementation with a stated payer declares the address of each signer input of
+An implementation with a stated payer declares the address of each signer input of
 the stated intent other than the payer: the program address of its seeds and one more byte, `first`
 plus the input's place among those inputs. A client sets each one that the request leaves out, and
 refuses another address. The builder checks the same addresses, so the declaration adds no trust.
@@ -3205,36 +3225,36 @@ refuses another address. The builder checks the same addresses, so the declarati
   { "value": "ephemeral_signer", "encoding": "utf8" }] }, "first": "1" }
 ```
 
-**Implementation inputs.** From spec 1.14 an implementation declares inputs of its own, which
-only it reads, such as the pool of an Orca swap. Each one is optional, and the implementation's
-message prints it, so the signed text names the value. `Implementation::parse` checks the message,
-so the registry refuses at `publish` an implementation that hides one. A read binding can be an
-object that binds inputs of the read implementation, and an implementation can bind a read that
-the interface does not declare, such as `route`. A read implementation declares inputs, but binds
-no read, so reads stay one level deep.
+**Implementation inputs.** An implementation declares inputs of its own, which only it reads, such
+as the pool of an Orca swap. Each one is optional, and the implementation's message prints it, so
+the signed text names the value. `Implementation::parse` checks the message, so the registry
+refuses at `publish` an implementation that hides one. A read binding can be an object that binds
+inputs of the read implementation. `token.swap` declares a `route` read beside `quote`, with the
+same inputs, so each Orca swap binds `route` to its route implementation and fills its pool from
+it. A read implementation declares inputs, but binds no read, so reads stay one level deep.
 
 ```json
 "inputs": [{ "name": "pool", "type": "address", "optional": true, "labelKind": "pool",
              "from": "{reads.route.outputs.pool}" }],
 "reads": {
-  "route": { "implementation": "chewing.glass/orca.whirlpools.swap.route@^1",
-             "inputs": { "sell": "{inputs.sell}", "buy": "{inputs.buy}", "amount": "{inputs.amount}" } },
+  "route": "chewing.glass/orca.whirlpools.swap.route@^1",
   "quote": { "implementation": "chewing.glass/orca.whirlpools.swap.quote@^2", "inputs": { "pool": "{inputs.pool}" } }
 }
 ```
 
 1. An implementation input is not a signer, has no `new`, and has no `amount` display. Its name is
    not the name of an interface input. `{inputs.<name>}` finds the interface's input first.
-2. `from` names a read that the implementation binds. The output is of the input's type. A typed
-   value overrides it.
-3. A binding of an interface read binds only the read implementation's own inputs. A binding of
-   the implementation's own read binds every required input of the read interface too. Each bound
-   value is an input or a literal of the same type.
+2. `from` names a read of the interface that the implementation binds. The output is of the
+   input's type. A typed value overrides it.
+3. A binding binds only the read implementation's own inputs. Each bound value is an input or a
+   literal of the same type.
 
-**Rank.** From spec 1.14 an interface input that a read fills can state `"rank": "higher"` or
-`"rank": "lower"`, such as `minOut` of `token.swap` and `maxCost` of `token.create`. A client that
-quotes several implementations ranks them by the value that each quote gives this input. The input
-is a `u64`, and an interface ranks one input at most. A minor version can add a rank, and only a
+**Rank.** An interface input that a read fills can state `"rank": "higher"` or `"rank": "lower"`,
+such as `minOut` of `token.swap` and `maxCost` of `token.create`. A client that quotes several
+implementations ranks them by the value that each quote gives this input. The input is a `u64`, and
+an interface ranks one input at most. A rank agrees with the postcondition that the input bounds:
+`higher` on an inflow's `min`, and `lower` on an outflow's `max`. The spec and the compiler check
+the rule with one predicate, `rank_faults`. A minor version can add a rank, and only a
 major version can change or drop one.
 
 ## 5. Security
@@ -3519,7 +3539,7 @@ Production is a separate project with its own design document.
 | `begin_intent` with static, program, and remote recipes | About 32,600 compute units for an SPL transfer (4.6) |
 | The warm cache and the first-fetch prefetch | One `getMultipleAccounts` for a cold SPL transfer |
 | Every transaction version | v0 with lookup tables and v1 land through the CLI, and legacy through the provider. A guarded SPL transfer is 1,018 bytes as v1. |
-| Flows: spec 1.1, static flows, the loop, `progress`, the in-flight rule, the worst step tier, the `exists` and `spent` conditions, the guarantee check, step binding, the flow part of the message, and stopping with a recovery | `privacyRings.token.transfer.shieldFirst` runs to done in the e2e and the playground |
+| Flows: static flows, the loop, `progress`, the in-flight rule, the worst step tier, the guarantee check, step binding, the flow part of the message, and stopping with a recovery | `privacyRings.token.transfer.shieldFirst` runs to done in the e2e and the playground |
 | The shielded statement, circuit documents, and proofs | Shield, transfer, and unshield of SOL and USDC land with both onchain checks on |
 | The implementation-first message, its expiry, decimal amounts, and deprecation | `begin_intent` refuses an expired intent |
 | SDP's ring program with share notes and a float, `begin_inner_intent`, `end_intent`, and projected state | Private Kamino and Jupiter Lend positions enter and exit on a mainnet fork (4.17). The float refuses a lower balance, a new buffer token account above its bound, a closed one, and a new delegate (`programs/private-earn/src/buffer.rs`). |
@@ -3527,9 +3547,9 @@ Production is a separate project with its own design document.
 | Squads v4 propose, approve, and execute, for a keypair member and a bunker | Each lands in LiteSVM with the mainnet Squads v4 program. A witness, a stated intent, a stored transaction, or a bunker text that differs fails (`programs/registry/tests/registry/squads`). |
 | The stored check of 4.7.1 with its guards (stage 2), the proposer's expiry and rent cap, and lookup tables | A direct Squads execution runs it. A changed instruction, a check that reads another transaction, a moved check, changed roles, an expired check, and a stored intent that moves more than its outflow fail, and a remote recipe is refused (`squads/checked.rs`). A checked message that loads keys from a table executes (`squads/lookup.rs`). A Kamino Lend deposit and withdrawal execute after the reserve changes (`squads/kamino.rs`). A Token-2022 send executes after someone creates the recipient's account, and fails after its hook's meta list changes (`squads/token2022.rs`). |
 | Program upgrades and IDLs as intents | Both land in LiteSVM with their hashes in the message. The builder refuses an IDL buffer that another key controls (`programs/registry/tests/registry/upgrade.rs`). |
-| Funder slots and account kinds in the implementation (spec 1.9, 4.5) | In LiteSVM a declared slot funds a new label book, and an undeclared one fails with `PayerOutsideFunderSlot`. `end_intent` refuses a declared authority that changes, and checks the key that `setsAuthority` names (`verify_remote.rs`). On devnet a keypair member proposes through Squads while another key pays the rent from the declared slots. |
-| Witness sources, `intent` read outputs, and stated signers (spec 1.10, 4.21) | On devnet the wallet proposes, approves, and executes a vault send with an expiry and a member's addition and removal through the service, which fills each vote's witness from `multisig.storedIntent` and each new account from the stated signers. A stored transaction whose transfer changed after the proposal fails onchain with `WrongInstruction`, and the service refuses its vote. `apply --multisig` publishes a document and sets its head through a two-member multisig. LiteSVM: `squads/checked.rs`, `squads/lookup.rs`, and `squads-builder/tests/read.rs`. |
-| What a read's `intent` output builds (spec 1.11, 4.20) | On devnet `multisig.storedIntent` 2.0.0 answers `matches: false` for proposal 7 of the "team" multisig, whose stored transfer of 0.003 SOL states 0.002 SOL, and `matches: true` for proposal 6. The wallet names a proposal by its intent only on a match. LiteSVM: `squads/checked.rs` reads a stored transfer of 2 SOL under a stated 1 SOL. |
+| Funder slots and account kinds in the implementation (4.5) | In LiteSVM a declared slot funds a new label book, and an undeclared one fails with `PayerOutsideFunderSlot`. `end_intent` refuses a declared authority that changes (`verify_remote.rs`). On devnet a keypair member proposes through Squads while another key pays the rent from the declared slots. |
+| Witness sources, `intent` read outputs, and stated signers (4.21) | On devnet the wallet proposes, approves, and executes a vault send with an expiry and a member's addition and removal through the service, which fills each vote's witness from `multisig.storedIntent` and each new account from the stated signers. A stored transaction whose transfer changed after the proposal fails onchain with `WrongInstruction`, and the service refuses its vote. `apply --multisig` publishes a document and sets its head through a two-member multisig. LiteSVM: `squads/checked.rs`, `squads/lookup.rs`, and `squads-builder/tests/read.rs`. |
+| What a read's `intent` output builds (4.20) | On devnet `multisig.storedIntent` 2.0.0 answers `matches: false` for proposal 7 of the "team" multisig, whose stored transfer of 0.003 SOL states 0.002 SOL, and `matches: true` for proposal 6. The wallet names a proposal by its intent only on a match. LiteSVM: `squads/checked.rs` reads a stored transfer of 2 SOL under a stated 1 SOL. |
 | Every registry authority as an intent (4.10) | On devnet the two-member "team.test" multisig moved the registry admin from its vault back to the deploy key with `set-registry-admin --multisig`, and moved the update authority of `team.test/note.balance` with `apply --multisig`. LiteSVM: `configuration.rs` creates an organization, gates, moves the admin, and changes a labels list. `squads/administration.rs` moves the admin through Squads. |
 | The registry's administration as intents (4.10) | Each change lands in LiteSVM and on a mainnet fork, and on devnet through a multisig proposal. A buffer that changes after the plan fails (`programs/registry/tests/registry/administration.rs`). |
 | Reads (4.20) | On a mainnet fork, `token.balance` takes 2 RPC calls, and `kamino.vault.position` 6. On devnet the wallet reads its token names, positions, stake accounts, and multisigs only through `POST /v1/reads`. A cold load of the test vault sends 2 to 4 batches, which take 5 to 9 `getMultipleAccounts` in all. |
@@ -3538,8 +3558,8 @@ Production is a separate project with its own design document.
 | Bunker scope (4.7.2) | In LiteSVM, a scoped bunker sends, proposes and approves only in-scope intents. An out-of-scope send, stored intent or flow step fails with `OutOfScope`, a raw proposal with `UncheckedOutput`, and every forbidden mode change with `ScopeLocked` (`programs/bunker/tests/scope.rs`, `squads/scope.rs`). |
 | A bunker's private spends, with the playground's browser prover | On a mainnet fork, an owner registers, shields USDC, pays another owner, and enters Kamino. A proof of other text, or a text that names another amount, fails (`tests/bunker.rs`). In LiteSVM, a replayed registration, a private text with a book, and the buffer or the vault as a payer fail (`programs/private-earn/tests`, `programs/bunker/tests`). |
 | New accounts that sign (4.5, 4.7.1) | In LiteSVM, a bunker creates an account with a key that its caller generated, and a member proposes, approves, and executes one at ephemeral signer 1. A new account that existed, and an address other than the ephemeral signer, fail (`squads/new_account.rs`). |
-| Labels (4.5): books, lists, `labels.add`, hints, and spec 1.4 suggestions | In LiteSVM, a transfer prints a label that `labels.add` set, and a bunker's Squads vote reads its stored transaction in the vault's labels and lands. Another book, or a label changed after signing, fails (`programs/registry/tests/registry/labels.rs`, `squads/labels.rs`). |
-| Landed outputs and event layouts (spec 1.3), event conditions, and named outcomes (4.1, 4.19) | In LiteSVM with mainnet kvault, a Kamino deposit's outputs equal its balance changes, and a withdrawal across two reserves sums two events. On a mainnet fork, `hastra.wylds.vault.redeem` ends `fulfilled` with `assetsPaid` when RedeemCompleted lands, and `cancelled` on RedemptionCancelled. |
+| Labels (4.5): books, lists, `labels.add`, hints, and suggestions | In LiteSVM, a transfer prints a label that `labels.add` set, and a bunker's Squads vote reads its stored transaction in the vault's labels and lands. Another book, or a label changed after signing, fails (`programs/registry/tests/registry/labels.rs`, `squads/labels.rs`). |
+| Landed outputs and event layouts, and named outcomes with their event conditions (4.1, 4.19) | In LiteSVM with mainnet kvault, a Kamino deposit's outputs equal its balance changes, and a withdrawal across two reserves sums two events. On a mainnet fork, `hastra.wylds.vault.redeem` ends `fulfilled` with `assetsPaid` when RedeemCompleted lands, and `cancelled` on RedemptionCancelled. |
 
 The prototype also serves `POST /v1/prepare`, which returns the plan of a one-step request without
 `progress`. The service runs the loop. The Rust client does not run it.
@@ -3562,8 +3582,8 @@ Not built:
 7. Of flows (4.19):
    - program and remote flows.
    - `POST /v1/intents/recover`, which finds an owner's stopping points with no `progress`.
-   - step inputs from earlier steps' outputs.
-   - the `data`, `balance`, and `committed` conditions.
+   - step inputs from earlier steps' outputs, a step's `ready` wait, and the `data` and `balance`
+     conditions, which a request and its claim need.
    - an event in the same transaction as the landed step that bounds its search. The search reads
      only later transactions.
    - the recoverable check, Jito bundles, and `execute_step`.
