@@ -18,7 +18,9 @@ function resultOf(candidates: Candidate[]): ProbeResult {
     const { input, message } = candidate.failed ?? {};
     return input == null || message == null ? [] : [{ input, message }];
   });
-  return refusals.length === 0 ? { kind: "unknown" } : { kind: "refused", refusals };
+  const everyNamed = refusals.length > 0 && refusals.length === approved.length;
+
+  return everyNamed ? { kind: "refused", refusals } : { kind: "unknown" };
 }
 
 /// A row read's answer: the row fits when the read reports the value that the command holds.

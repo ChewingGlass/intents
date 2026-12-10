@@ -41,3 +41,57 @@ describe("row reads", () => {
     expect(rows[0]?.[1]).not.toContain("takes");
   });
 });
+
+/// Every implementation is approved and refuses with its `failed` input, and no read refuses a row.
+function refusing(failed: { input: string; message: string }[]): CommandService {
+  return {
+    ...positions,
+    matches: async () =>
+      failed.map((one, index) => ({
+        id: `chewing.glass/route${index}`,
+        version: "1.0.0",
+        recipe: "static",
+        approved: true,
+        deprecation: null,
+        status: "doesNotApply",
+        reason: one.message,
+        failed: one,
+        inputs: null,
+      })),
+    read: async (read: BatchedRead) => ({
+      ...(await positions.read(read)),
+      outputs: { asset: SOL },
+    }),
+  };
+}
+
+async function vaultDetails(service: CommandService): Promise<string[]> {
+  const text = "deposit 1 sol into ";
+  const base = testContext();
+  const probes = await probesOf(parse(wordsOf(text), base), base, service, VAULT);
+  return hintAt(text, text.length, { ...base, probes }).items.map((item) => item.detail);
+}
+
+describe("probe refusals", () => {
+  it("say why a row cannot work when every route refuses a given value", async () => {
+    const details = await vaultDetails(
+      refusing([
+        { input: "vault", message: "the vault is closed" },
+        { input: "amount", message: "the amount is too small" },
+      ])
+    );
+
+    expect(details).toContain("the vault is closed");
+  });
+
+  it("say nothing when a route refuses an input that the person did not give", async () => {
+    const details = await vaultDetails(
+      refusing([
+        { input: "vault", message: "the vault is closed" },
+        { input: "pool", message: "no pool" },
+      ])
+    );
+
+    expect(details).not.toContain("the vault is closed");
+  });
+});

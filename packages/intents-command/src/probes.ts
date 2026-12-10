@@ -1,7 +1,9 @@
 // Probes ask `matches` about a command before it is whole, so a refusal shows at its value: a stake
 // below the minimum, a vault of another asset, a mint that the vault cannot issue. A probe fills each
-// empty slot with its first choice or a stand-in, and counts only refusals of typed slots. One cache
-// in the context keeps the results by the values asked for, so each probe runs once.
+// empty slot with its first choice or a stand-in. A refusal of a stand-in, or of an input that only a
+// lookup fills, says nothing about the command. So a probe counts its refusals only when each one
+// names a value that the person gave. One cache in the context keeps the results by the values asked
+// for, so each probe runs once.
 
 import { choicesFor, type SlotContext } from "./choices";
 import type { CommandContext } from "./context";
@@ -14,8 +16,8 @@ export interface ProbeRefusal {
   message: string;
 }
 
-/// `applies`: an approved implementation applies. `refused`: none does, and these are the refusals
-/// that name an input.
+/// `applies`: an approved implementation applies. `refused`: none does, and each approved
+/// implementation names the input of its refusal.
 export type ProbeResult =
   | { kind: "applies" }
   | { kind: "refused"; refusals: ProbeRefusal[] }
@@ -117,22 +119,35 @@ export function wantedProbes(parsed: Parsed, context: CommandContext): ProbeRequ
 /// The key of a refusal of the acting address, such as a registry action that the vault cannot sign.
 export const ACTING = "@acting";
 
-/// The refusals of the command as it stands that name a slot the person typed, or the acting
-/// address, by `ACTING`.
-export function typedRefusals(parsed: Parsed, context: CommandContext): ProbeRefusal[] {
-  const [own] = wantedProbes(parsed, context);
-  const result = own?.key.startsWith("typed ") === true ? context.probes.get(own.key) : undefined;
-  if (result?.kind !== "refused") return [];
-
-  const signers = new Set(
+const signerInputs = (parsed: Parsed): Set<string> =>
+  new Set(
     (parsed.action?.definition.inputs ?? [])
       .filter((input) => input.signer === true && input.new !== true)
       .map((input) => input.name)
   );
-  return result.refusals.flatMap((refusal) => {
-    if (signers.has(refusal.input)) return [{ ...refusal, input: ACTING }];
-    return (parsed.values[refusal.input] ?? "") === "" ? [] : [refusal];
-  });
+
+/// The refusals of `result` when each one names an input in `given`, and none otherwise.
+function settledRefusals(
+  result: ProbeResult | undefined,
+  given: (input: string) => boolean
+): ProbeRefusal[] {
+  if (result?.kind !== "refused") return [];
+
+  return result.refusals.every((refusal) => given(refusal.input)) ? result.refusals : [];
+}
+
+/// The refusals of the command as it stands, by the slot that each names, or by `ACTING` for the
+/// acting address.
+export function typedRefusals(parsed: Parsed, context: CommandContext): ProbeRefusal[] {
+  const [own] = wantedProbes(parsed, context);
+  const result = own?.key.startsWith("typed ") === true ? context.probes.get(own.key) : undefined;
+
+  const signers = signerInputs(parsed);
+  const given = (input: string) => signers.has(input) || (parsed.values[input] ?? "") !== "";
+
+  return settledRefusals(result, given).map((refusal) =>
+    signers.has(refusal.input) ? { ...refusal, input: ACTING } : refusal
+  );
 }
 
 /// Why a row's choice cannot work, from its probe, or null.
@@ -143,7 +158,12 @@ export function rowRefusal(
   choice: string
 ): string | null {
   const result = context.probes.get(rowProbe(parsed, context, step, choice).key);
-  if (result?.kind !== "refused") return null;
 
-  return result.refusals.find((refusal) => refusal.input === step.key)?.message ?? null;
+  const signers = signerInputs(parsed);
+  const given = (input: string) =>
+    input === step.key || signers.has(input) || (parsed.values[input] ?? "") !== "";
+
+  return (
+    settledRefusals(result, given).find((refusal) => refusal.input === step.key)?.message ?? null
+  );
 }
