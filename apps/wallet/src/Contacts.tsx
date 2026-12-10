@@ -8,7 +8,6 @@ import { PublicLabels } from "./PublicLabels";
 import { Page } from "./Shell";
 
 interface Props {
-  developer: boolean;
   wallet: WalletState;
   onLanded: (landed: Landed) => void;
 }

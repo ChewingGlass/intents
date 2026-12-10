@@ -62,7 +62,6 @@ describe("the multisig page", () => {
     const markup = renderToStaticMarkup(
       <QueryClientProvider client={new QueryClient()}>
         <MultisigPage
-          developer={false}
           wallet={wallet}
           onLanded={() => undefined}
           multisig={ops}
@@ -104,7 +103,6 @@ describe("the multisig page", () => {
       return renderToStaticMarkup(
         <QueryClientProvider client={new QueryClient()}>
           <MultisigPage
-            developer={false}
             wallet={wallet}
             onLanded={() => undefined}
             multisig={ops}
@@ -166,7 +164,6 @@ describe("the multisig page", () => {
     const markup = renderToStaticMarkup(
       <QueryClientProvider client={new QueryClient()}>
         <MultisigPage
-          developer={false}
           wallet={wallet}
           onLanded={() => undefined}
           multisig={ops}
@@ -218,7 +215,6 @@ describe("the multisig page", () => {
     const markup = renderToStaticMarkup(
       <QueryClientProvider client={new QueryClient()}>
         <MultisigPage
-          developer={false}
           wallet={wallet}
           onLanded={() => undefined}
           multisig={ops}
@@ -279,7 +275,6 @@ describe("the multisig page", () => {
       return renderToStaticMarkup(
         <QueryClientProvider client={client}>
           <MultisigPage
-            developer={false}
             wallet={wallet}
             onLanded={() => undefined}
             multisig={ops}
@@ -338,7 +333,6 @@ describe("the multisig page", () => {
       return renderToStaticMarkup(
         <QueryClientProvider client={client}>
           <MultisigPage
-            developer={false}
             wallet={wallet}
             onLanded={() => undefined}
             multisig={ops}

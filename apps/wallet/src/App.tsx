@@ -212,7 +212,6 @@ function ConnectedApp(props: {
   onDisconnect: () => void;
 }) {
   const { session, route } = props;
-  const [developer, setDeveloper] = useState(false);
   const chosen = useOrganizations(session.owner.address);
   /// A multisig that the vault creates opens its page, which asks for the label that follows it.
   const state = useSessionWallet(session, chosen.organizations, (address) =>
@@ -229,8 +228,6 @@ function ConnectedApp(props: {
         wallet={state.wallet}
         commands={walletCommands.commands}
         scopeMode={scope?.mode ?? null}
-        developer={developer}
-        onDeveloper={setDeveloper}
         onCancelTexts={cancelling.start}
         onDisconnect={props.onDisconnect}
       />
@@ -248,7 +245,6 @@ function ConnectedApp(props: {
         )}
         <RoutePage
           route={route}
-          developer={developer}
           state={state}
           walletCommands={walletCommands}
           chosen={chosen}
@@ -266,7 +262,6 @@ function ConnectedApp(props: {
 /// The page that the route names.
 function RoutePage(props: {
   route: Route;
-  developer: boolean;
   state: SessionWallet;
   walletCommands: WalletCommands;
   chosen: ChosenOrganizations;
@@ -274,7 +269,7 @@ function RoutePage(props: {
   onSession: (session: Session) => void;
 }) {
   const { route, state, walletCommands, chosen } = props;
-  const shared = { developer: props.developer, wallet: state.wallet, onLanded: state.onLanded };
+  const shared = { wallet: state.wallet, onLanded: state.onLanded };
   const listed = [...(state.wallet.offered?.organizations ?? []), ...chosen.organizations];
 
   switch (route.page) {
@@ -319,7 +314,6 @@ function RoutePage(props: {
 
 /// A followed multisig's page, or the page that adds a multisig that the owner's book does not follow.
 function MultisigRoute(props: {
-  developer: boolean;
   wallet: WalletState;
   onLanded: (landed: Landed) => Promise<void>;
   route: Extract<Route, { page: "join" | "multisig" }>;
@@ -459,7 +453,6 @@ function walletContext(
 }
 
 function WalletPage(props: {
-  developer: boolean;
   wallet: WalletState;
   onLanded: (landed: Landed) => void;
   activity: Activity[];

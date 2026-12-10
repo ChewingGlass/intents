@@ -33,7 +33,6 @@ import { RowActions, type RowCommands } from "./RowActions";
 import { Page, waitingOnYou } from "./Shell";
 
 interface Props {
-  developer: boolean;
   wallet: WalletState;
   onLanded: (landed: Landed) => void;
   multisig: MultisigAccount;

@@ -85,8 +85,6 @@ interface SidebarProps {
   commands: RowCommands;
   /** The vault's scope mode, or `null` while it loads. */
   scopeMode: ScopeMode | null;
-  developer: boolean;
-  onDeveloper: (on: boolean) => void;
   /// Cancels every text that the owner signed and that has not run.
   onCancelTexts: () => void;
   onDisconnect: () => void;
@@ -247,11 +245,6 @@ function AccountMenu(props: SidebarProps) {
       <Menu.Portal>
         <Menu.Positioner side="top" align="start">
           <Menu.Popup>
-            <Menu.CheckboxItem checked={props.developer} onCheckedChange={props.onDeveloper}>
-              <Menu.CheckboxItemIndicator />
-              Developer mode
-            </Menu.CheckboxItem>
-            <Menu.Separator />
             <Menu.Item onClick={props.onCancelTexts}>
               <RiForbidLine aria-hidden />
               Cancel unsent texts

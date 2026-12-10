@@ -51,8 +51,6 @@ function sidebar(): string {
       wallet={wallet}
       commands={{ context, onStart: () => undefined }}
       scopeMode={null}
-      developer={false}
-      onDeveloper={() => undefined}
       onCancelTexts={() => undefined}
       onDisconnect={() => undefined}
     />

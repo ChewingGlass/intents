@@ -27,8 +27,6 @@ import { NO_PROBES, type Probes } from "@sdp/intents-command/probes";
 import { NO_QUOTES, type Quotes } from "@sdp/intents-command/quotes";
 import { recentInterfaces } from "@sdp/intents-command/rank";
 import { wordsOf } from "@sdp/intents-command/words";
-import { Badge } from "@solana/ui/badge";
-import { Card } from "@solana/ui/card";
 import { Suggestion } from "@solana/ui/suggestion";
 import {
   type Dispatch,
@@ -55,7 +53,6 @@ import { XRay, type XRaySource } from "./XRay";
 
 interface Props {
   scope: Scope;
-  developer: boolean;
   wallet: WalletState;
   onLanded: (landed: Landed) => void;
   /** A command that a page starts in the box, such as a vote on a proposal. */
@@ -298,7 +295,6 @@ export function IntentPanel(props: Props) {
           parsed={parsed}
           flow={flow}
           context={context}
-          developer={props.developer}
           xray={source !== null}
           onXRay={toggleXRay}
         />
@@ -315,8 +311,6 @@ export function IntentPanel(props: Props) {
           onStart={(action) => command.place(commandAt(action))}
         />
       )}
-
-      {props.developer && parsed.action === null && <RegistryList wallet={props.wallet} />}
     </section>
   );
 }
@@ -363,29 +357,5 @@ function ActionChips(props: {
         </Suggestion.Item>
       )}
     </Suggestion.Root>
-  );
-}
-
-/// Every implementation that the registry offers, as the page read it.
-function RegistryList(props: { wallet: WalletState }) {
-  const implementations = [...(props.wallet.offered?.implementations.values() ?? [])]
-    .flat()
-    .map((entry) => `${entry.id}@${entry.version}`)
-    .sort();
-
-  return (
-    <Card.Root size="sm" variant="outlined">
-      <Card.Row>
-        <Card.Title>What the registry offers this vault</Card.Title>
-        <Badge tone="neutral">{implementations.length} implementations</Badge>
-      </Card.Row>
-      <ul className="flex flex-col gap-2xs">
-        {implementations.map((implementation) => (
-          <li key={implementation} className="type-mono-sm text-strong break-all">
-            {implementation}
-          </li>
-        ))}
-      </ul>
-    </Card.Root>
   );
 }

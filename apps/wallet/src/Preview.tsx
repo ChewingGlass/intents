@@ -143,7 +143,6 @@ export function CommandPreview(props: {
   parsed: Parsed;
   flow: Flow;
   context: CommandContext<WalletState>;
-  developer: boolean;
   xray: boolean;
   onXRay: () => void;
 }) {
@@ -186,12 +185,6 @@ export function CommandPreview(props: {
             {phase === "draft" ? "You sign" : "You signed"}
           </span>
           <TextBox text={preview.planned.text.text} />
-          {props.developer && (
-            <RegistryEntry
-              interface={preview.planned.intent.interface}
-              implementation={preview.planned.intent.implementation}
-            />
-          )}
         </div>
       )}
 
@@ -238,16 +231,5 @@ function Key(props: { children: string }) {
     <kbd className="rounded-xs border border-default px-1 type-body-xs text-subtle">
       {props.children}
     </kbd>
-  );
-}
-
-function RegistryEntry(entry: { interface: string; implementation: string }) {
-  return (
-    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-md gap-y-2xs type-body-xs">
-      <dt className="text-subtle">Interface</dt>
-      <dd className="type-mono-sm text-strong break-all">{entry.interface}</dd>
-      <dt className="text-subtle">Implementation</dt>
-      <dd className="type-mono-sm text-strong break-all">{entry.implementation}</dd>
-    </dl>
   );
 }
