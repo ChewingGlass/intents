@@ -1,7 +1,9 @@
 // The values a slot accepts, from its type and label kind only. A mint takes the acting holdings,
 // the live entries of its kind and the organization's mints. An address takes the live entries, the
 // organization's entries and the book's entries of its label kind, or the whole book when it has
-// none. An amount that the action sends takes `all` of a held mint, and half of it.
+// none. A followed multisig's label names its account, which is not where its funds live, so in a
+// slot that receives funds the label names the multisig's vault. An amount that the action sends
+// takes `all` of a held mint, and half of it.
 
 import type { LabelEntry } from "@sdp/intents-client/service";
 import { type Action, implementationName } from "#/model/actions";
@@ -9,10 +11,11 @@ import { isAddress, short } from "#/model/addresses";
 import type { SlotStep } from "#/model/grammar";
 import { formatAmount, type Holding, unitsText } from "#/model/holdings";
 import { referencedInput } from "#/model/inputs";
-import { liveEntries } from "#/model/live";
+import { liveEntries, SCOPE_LABEL_KIND } from "#/model/live";
+import type { Contact } from "#/model/wallet";
 import { type Acting, type CommandContext, liveContext } from "./context";
 import { lookedUp } from "./lookups";
-import { sendsMint, spendsAmount } from "./outflows";
+import { receivesAt, sendsMint, spendsAmount } from "./outflows";
 
 export interface Choice {
   /// The word a suggestion inserts.
@@ -102,17 +105,28 @@ function mintChoices(step: SlotStep, slot: SlotContext, kind: string | null): Ch
 }
 
 /// The acting address comes last and says so, because a command seldom sends to its own vault.
-function addressChoices(slot: SlotContext, kind: string | null): Choice[] {
+/// The address that a book entry names in a slot. A multisig whose vault the wallet has not read
+/// yet names nothing in a slot that receives funds.
+function bookAddress(entry: Contact, slot: SlotContext, receives: boolean): string | undefined {
+  if (!receives || entry.kind !== SCOPE_LABEL_KIND) return entry.address;
+
+  return slot.context.wallet.multisigs.find((multisig) => multisig.address === entry.address)
+    ?.vault;
+}
+
+function addressChoices(slot: SlotContext, step: SlotStep): Choice[] {
+  const kind = step.type.labelKind;
+  const receives = receivesAt(slot.action, step.key);
   const own = (address: string) => address === slot.acting.address;
   const book = slot.context.wallet.book
     .filter((entry) => kind === null || entry.kind === kind)
-    .map((entry) => ({
-      key: entry.name,
-      names: [entry.address],
-      label: entry.name,
-      detail: own(entry.address) ? `this vault · ${short(entry.address)}` : short(entry.address),
-      value: entry.address,
-    }));
+    .flatMap((entry) => {
+      const address = bookAddress(entry, slot, receives);
+      if (address === undefined) return [];
+
+      const detail = own(address) ? `this vault · ${short(address)}` : short(address);
+      return [{ key: entry.name, names: [address], label: entry.name, detail, value: address }];
+    });
   const live = liveEntries(kind, liveContext(slot.context, slot.acting));
   const all = unique([...live, ...listEntries(slot, kind).map(listChoice), ...book]);
 
@@ -179,7 +193,7 @@ export function choicesFor(step: SlotStep, slot: SlotContext): Choice[] {
     case "mint":
       return mintChoices(step, slot, labelKind);
     case "address":
-      return addressChoices(slot, labelKind);
+      return addressChoices(slot, step);
     case "amount":
       return amountChoices(step, slot);
     case "integer":

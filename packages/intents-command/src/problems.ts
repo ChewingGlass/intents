@@ -7,6 +7,7 @@ import { short } from "#/model/addresses";
 import type { SlotStep } from "#/model/grammar";
 import type { Holding } from "#/model/holdings";
 import { referencedInput, roleOf, words } from "#/model/inputs";
+import { SCOPE_LABEL_KIND } from "#/model/live";
 import { labelsOfKind } from "#/model/offered";
 import {
   amountHolding,
@@ -139,6 +140,19 @@ function stringProblem(step: SlotStep, typed: string, slot: SlotContext): string
   return typed.length > METADATA_URI_LENGTH ? `at most ${METADATA_URI_LENGTH} characters` : null;
 }
 
+/// A slot that receives funds refuses the sending vault, and the account of a followed multisig,
+/// whose funds live in its vault.
+function receiverProblem(typed: string, address: string, slot: SlotContext): string | null {
+  if (address === slot.acting.address) return `${typed} is this vault, which sends it`;
+
+  const followed = slot.context.wallet.book.find(
+    (entry) => entry.kind === SCOPE_LABEL_KIND && entry.address === address
+  );
+  return followed === undefined
+    ? null
+    : `${typed} is the account of the multisig ${followed.name}, not its vault. Type ${followed.name} to send to its vault`;
+}
+
 /// What is wrong with one value of a slot, or null.
 function oneProblem(step: SlotStep, typed: string, slot: SlotContext): string | null {
   const choices = choicesFor(step, slot);
@@ -148,9 +162,8 @@ function oneProblem(step: SlotStep, typed: string, slot: SlotContext): string | 
       return mintProblem(step, typed, slot);
     case "address":
       if (!namesAddress(choices, typed)) return addressProblem(typed, slot);
-      return receivesAt(slot.action, step.key) &&
-        resolvedValue(choices, typed) === slot.acting.address
-        ? `${typed} is this vault, which sends it`
+      return receivesAt(slot.action, step.key)
+        ? receiverProblem(typed, resolvedValue(choices, typed), slot)
         : null;
     case "amount":
       return amountProblem(step, typed, slot);

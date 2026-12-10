@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
+import { short } from "#/model/addresses";
 import { parse } from "#/parse";
 import { checked } from "#/problems";
+import { hintAt } from "#/suggest";
 import { testContext } from "#/test/definitions";
 import { BOB, VAULT, VOTE } from "#/test/wallet";
 import { wordsOf } from "#/words";
@@ -30,6 +32,27 @@ describe("problems", () => {
       to: "vault 0 is this vault, which sends it",
     });
     expect(problems("issue 1 glas to vault 0")).toEqual({});
+  });
+
+  it("sends to a followed multisig's vault, and refuses its account as a receiver", () => {
+    const account = "Stake11111111111111111111111111111111111111";
+    const vault = "Vote111111111111111111111111111111111111111";
+    const context = testContext({
+      book: [{ name: "ops", address: account, kind: "multisig" }],
+      multisigs: [
+        { name: "ops", address: account, vault, threshold: 1, holdings: [], proposals: [] },
+      ],
+    });
+    const problems = (text: string) => checked(parse(wordsOf(text), context), context).problems;
+    const offered = (text: string) =>
+      hintAt(text, text.length, context).items.find((item) => item.label === "ops")?.detail;
+
+    expect(problems("exact payment of 1 sol to ops")).toEqual({});
+    expect(offered("exact payment of 1 sol to ")).toBe(short(vault));
+    expect(problems(`exact payment of 1 sol to ${account}`)).toEqual({
+      to: `${account} is the account of the multisig ops, not its vault. Type ops to send to its vault`,
+    });
+    expect(offered("create multisig of ")).toBe(short(account));
   });
 
   it("says how to keep a name of two words whole", () => {
