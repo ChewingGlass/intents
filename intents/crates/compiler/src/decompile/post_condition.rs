@@ -24,7 +24,6 @@ pub(super) fn post_condition(
         CheckKind::Outflow
         | CheckKind::Inflow
         | CheckKind::NoOtherOutflows
-        | CheckKind::NoAuthorityChange
         | CheckKind::Delegates
         | CheckKind::NoDelegate
         | CheckKind::NoOutflow

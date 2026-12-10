@@ -312,7 +312,6 @@ impl Interface<'_> {
             CheckKind::Outflow
             | CheckKind::Inflow
             | CheckKind::NoOtherOutflows
-            | CheckKind::NoAuthorityChange
             | CheckKind::NoDelegate
             | CheckKind::NoOutflow
             | CheckKind::Closes => {}

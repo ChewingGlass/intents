@@ -8,18 +8,17 @@ wire_code! {
         Outflow = 1,
         Inflow = 2,
         NoOtherOutflows = 3,
-        NoAuthorityChange = 4,
         /// Only an implementation can state it, because an interface names no programs.
-        InvokesOnly = 5,
+        InvokesOnly = 4,
         /// The owner's token accounts of a mint have the delegate, for at most an amount.
-        Delegates = 6,
+        Delegates = 5,
         /// The owner's token accounts of a mint have no delegate.
-        NoDelegate = 7,
+        NoDelegate = 6,
         /// `from` sends none of the mint: an outflow bounded at zero. `args` are `from` and `mint`.
-        NoOutflow = 8,
+        NoOutflow = 7,
         /// `from`'s token accounts of the mint close in the span. Each ends with no lamports, so it
         /// holds nothing, and its lamports go to `from`. `args` are `from` and `mint`.
-        Closes = 9,
+        Closes = 8,
     }
 }
 
@@ -60,5 +59,22 @@ mod tests {
     #[test]
     fn layout_is_pinned() {
         assert_eq!(core::mem::size_of::<PostConditionV1>(), 13);
+    }
+
+    #[test]
+    fn check_codes_are_pinned() {
+        let codes = [
+            CheckKind::Outflow,
+            CheckKind::Inflow,
+            CheckKind::NoOtherOutflows,
+            CheckKind::InvokesOnly,
+            CheckKind::Delegates,
+            CheckKind::NoDelegate,
+            CheckKind::NoOutflow,
+            CheckKind::Closes,
+        ]
+        .map(u8::from);
+
+        assert_eq!(codes, [1, 2, 3, 4, 5, 6, 7, 8]);
     }
 }

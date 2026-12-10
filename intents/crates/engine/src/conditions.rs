@@ -24,7 +24,9 @@ pub enum Condition {
     NoOtherOutflows {
         from: Address,
     },
-    NoAuthorityChange {
+    /// Rule 3 for one signer input: no authority of `owner`'s accounts changes. Only
+    /// [`Recipe::signer_authorities`] makes it, and no postcondition states it.
+    SignerKeepsAuthorities {
         owner: Address,
     },
     /// Every top-level instruction invokes a listed program. No account state shows it.
@@ -97,12 +99,12 @@ impl<'a> Recipe<'a> {
         Ok(stated.chain(self.signer_authorities()?))
     }
 
-    /// A `NoAuthorityChange` for each signer input that the intent holds, whether or not a
-    /// postcondition states it. An optional signer that is present signs as a required one does.
+    /// A [`Condition::SignerKeepsAuthorities`] for each signer input that the intent holds. An
+    /// optional signer that is present signs as a required one does.
     pub fn signer_authorities<'r>(
         &'r self,
     ) -> Result<impl Iterator<Item = Result<Condition, EngineError>> + 'r, EngineError> {
-        Ok(self.present_signer_inputs()?.map(|owner| Ok(Condition::NoAuthorityChange { owner: owner? })))
+        Ok(self.present_signer_inputs()?.map(|owner| Ok(Condition::SignerKeepsAuthorities { owner: owner? })))
     }
 
     /// The address of each signer input that the intent holds, in interface order. An optional
@@ -156,7 +158,6 @@ impl ConditionValues<'_, '_> {
                 Condition::Inflow { to: address(first)?, mint: address(second)?, min: self.integer(third?)? }
             }
             CheckKind::NoOtherOutflows => Condition::NoOtherOutflows { from: address(first)? },
-            CheckKind::NoAuthorityChange => Condition::NoAuthorityChange { owner: address(first)? },
             CheckKind::InvokesOnly => Condition::InvokesOnly,
             CheckKind::Delegates => Condition::Delegates {
                 from: address(first)?,
@@ -289,7 +290,7 @@ mod tests {
                 Condition::Outflow { from: address(FROM), mint: Address::default(), max: 250_000_000 },
                 Condition::NoOtherOutflows { from: address(FROM) },
                 Condition::Inflow { to: address(TO), mint: Address::default(), min: 250_000_000 },
-                Condition::NoAuthorityChange { owner: address(FROM) },
+                Condition::SignerKeepsAuthorities { owner: address(FROM) },
             ]
         );
     }

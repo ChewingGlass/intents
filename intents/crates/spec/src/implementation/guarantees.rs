@@ -95,7 +95,6 @@ pub fn check_flow_guarantees(flow: FlowDocuments<'_>, steps: &[StepDocuments<'_>
             CheckKind::InvokesOnly => return Err(GuaranteeError::InvokesOnly { condition }),
             CheckKind::Outflow
             | CheckKind::NoOtherOutflows
-            | CheckKind::NoAuthorityChange
             | CheckKind::Delegates
             | CheckKind::NoDelegate
             | CheckKind::NoOutflow
@@ -282,7 +281,6 @@ impl<'a> Conditions<'a> {
             CheckKind::Outflow
             | CheckKind::Inflow
             | CheckKind::NoOtherOutflows
-            | CheckKind::NoAuthorityChange
             | CheckKind::InvokesOnly
             | CheckKind::Delegates
             | CheckKind::NoDelegate => Condition { kind, args: [first?, second?, third?, delegate] },
@@ -388,7 +386,6 @@ impl Tally {
             (
                 CheckKind::Inflow
                 | CheckKind::NoOtherOutflows
-                | CheckKind::NoAuthorityChange
                 | CheckKind::InvokesOnly
                 | CheckKind::NoDelegate
                 | CheckKind::NoOutflow,
@@ -411,7 +408,6 @@ fn share(step: Conditions<'_>, flow: &Conditions<'_>, target: &Condition<'_>) ->
         CheckKind::NoOtherOutflows => no_other_outflows_share(stated, target, flow_bounds),
         CheckKind::Delegates => delegates_share(stated, target),
         CheckKind::NoDelegate => kept(stated, CheckKind::NoDelegate, target, 2),
-        CheckKind::NoAuthorityChange => kept(stated, CheckKind::NoAuthorityChange, target, 1),
         CheckKind::Inflow | CheckKind::InvokesOnly | CheckKind::NoOutflow | CheckKind::Closes => Share::Unbounded,
     }
 }

@@ -111,7 +111,7 @@ impl GuardInputs<'_> {
             Condition::Outflow { .. }
             | Condition::Inflow { .. }
             | Condition::NoOtherOutflows { .. }
-            | Condition::NoAuthorityChange { .. }
+            | Condition::SignerKeepsAuthorities { .. }
             | Condition::InvokesOnly
             | Condition::Delegates { .. }
             | Condition::NoDelegate { .. }

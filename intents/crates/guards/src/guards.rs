@@ -216,13 +216,12 @@ impl GuardInputs<'_> {
         self.conditions.iter().any(|condition| matches!(condition, Condition::Closes { .. }))
     }
 
-    /// The owners whose authorities rule 3 keeps: each signer input, and each owner that a
-    /// `noAuthorityChange` names.
+    /// The owners whose authorities rule 3 keeps: each signer input.
     pub(crate) fn fixed_owners(&self) -> Vec<Address> {
         self.conditions
             .iter()
             .filter_map(|condition| match *condition {
-                Condition::NoAuthorityChange { owner } => Some(owner),
+                Condition::SignerKeepsAuthorities { owner } => Some(owner),
                 Condition::Outflow { .. }
                 | Condition::Inflow { .. }
                 | Condition::NoOtherOutflows { .. }
@@ -335,7 +334,7 @@ impl GuardInputs<'_> {
                 Condition::Outflow { .. }
                 | Condition::Inflow { .. }
                 | Condition::NoOtherOutflows { .. }
-                | Condition::NoAuthorityChange { .. }
+                | Condition::SignerKeepsAuthorities { .. }
                 | Condition::InvokesOnly
                 | Condition::Delegates { .. }
                 | Condition::NoDelegate { .. }
@@ -371,7 +370,7 @@ impl GuardInputs<'_> {
                 Condition::Outflow { .. }
                 | Condition::Inflow { .. }
                 | Condition::NoOtherOutflows { .. }
-                | Condition::NoAuthorityChange { .. }
+                | Condition::SignerKeepsAuthorities { .. }
                 | Condition::InvokesOnly
                 | Condition::Delegates { .. }
                 | Condition::NoDelegate { .. }
@@ -425,7 +424,7 @@ impl GuardInputs<'_> {
             Condition::Outflow { .. }
             | Condition::Inflow { .. }
             | Condition::NoOtherOutflows { .. }
-            | Condition::NoAuthorityChange { .. }
+            | Condition::SignerKeepsAuthorities { .. }
             | Condition::InvokesOnly
             | Condition::Delegates { .. }
             | Condition::NoDelegate { .. }

@@ -32,7 +32,6 @@ pub(super) fn movements<C: Chain>(
                 CheckKind::Outflow => MovementDirection::Gives,
                 CheckKind::Inflow => MovementDirection::Gets,
                 CheckKind::NoOtherOutflows
-                | CheckKind::NoAuthorityChange
                 | CheckKind::InvokesOnly
                 | CheckKind::Delegates
                 | CheckKind::NoDelegate

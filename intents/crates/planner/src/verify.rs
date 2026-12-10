@@ -317,7 +317,7 @@ impl<'v, 'a> Verification<'v, 'a> {
             }
             CheckKind::NoOtherOutflows => self.no_other_outflows(&address(first)?, all),
             // The shared snapshot already checks these conditions together.
-            CheckKind::NoAuthorityChange | CheckKind::Delegates | CheckKind::NoDelegate => Ok(true),
+            CheckKind::Delegates | CheckKind::NoDelegate => Ok(true),
             CheckKind::InvokesOnly => self.invokes_only(condition.check.programs),
             CheckKind::NoOutflow => Ok(self.outflow(&address(first)?, &address(second)?)? == 0),
             CheckKind::Closes => Ok(self.closes(&address(first)?, &address(second)?)),
@@ -798,9 +798,9 @@ mod tests {
         );
     }
 
-    /// The SOL transfer with the test vault kind, and `conditions` first among its postconditions. A
-    /// remote build names an endpoint and the programs that it may call in place of the recipe.
-    fn sol_transfer(remote: bool, conditions: &str) -> Compiled {
+    /// The SOL transfer with the test vault kind. A remote build names an endpoint and the programs
+    /// that it may call in place of the recipe.
+    fn sol_transfer(remote: bool) -> Compiled {
         let source = include_str!("../../../definitions/chewing.glass/implementations/system/token/transfer.json");
         let (head, rest) = source.split_once("  \"recipe\": {").unwrap();
         let (_, tail) = rest.split_once("  \"postConditions\": [").unwrap();
@@ -808,29 +808,24 @@ mod tests {
             true => format!(
                 r#"{head}  "recipe": {{ "kind": "remote", "url": "https://example.invalid/transfer", "returns": "instructions" }},
   {KINDS},
-  "postConditions": [{{ "invokesOnly": ["11111111111111111111111111111111"] }}, {conditions}{tail}"#
+  "postConditions": [{{ "invokesOnly": ["11111111111111111111111111111111"] }},{tail}"#
             ),
-            false => source
-                .replace("\n  \"postConditions\": [", &format!("\n  {KINDS},\n  \"postConditions\": [{conditions}")),
+            false => source.replace("\n  \"postConditions\": [", &format!("\n  {KINDS},\n  \"postConditions\": [")),
         };
 
         Compiled::compile(&source, crate::test_support::SYSTEM_TRANSFER)
     }
 
-    /// The sentences of `noOtherOutflows` and `noAuthorityChange` for the sender, which counts
-    /// accounts by kind.
+    /// The sentence of `noOtherOutflows` for the sender, which counts accounts by kind.
     fn kind_sentences(remote: bool) -> Vec<String> {
-        let compiled = sol_transfer(remote, r#"{ "noAuthorityChange": { "account": "{inputs.from}" } },"#);
+        let compiled = sol_transfer(remote);
         let from = account(FROM);
 
         Values::new(&recipe(&compiled, &from), &NoAccounts)
             .guarantees()
             .unwrap()
             .into_iter()
-            .filter(|sentence| {
-                sentence.starts_with(&format!("No other SOL or token leaves {FROM}"))
-                    || sentence.starts_with(&format!("{FROM} keeps"))
-            })
+            .filter(|sentence| sentence.starts_with(&format!("No other SOL or token leaves {FROM}")))
             .collect()
     }
 
@@ -840,17 +835,15 @@ mod tests {
     fn a_remote_builds_guarantees_count_only_known_kinds() {
         let tokens =
             "its token accounts keep their owner and close authority without granting any new or larger delegation";
-        let kinds = "mint, stake, nonce, upgrade, lookup table, vote and test vault";
         let outflows = |known: &str| {
             format!("No other SOL or token leaves {FROM}, nor SOL from an account{known} that it can withdraw or close, except account rent, and {tokens}")
         };
-        let keeps = |scope: &str| format!("{FROM} keeps its {kinds} authorities{scope}, and {tokens}");
 
-        assert_eq!(kind_sentences(false), [outflows(""), keeps("")]);
-        assert_eq!(kind_sentences(true), [outflows(" of a known kind"), keeps(" that the registry knows")]);
+        assert_eq!(kind_sentences(false), [outflows("")]);
+        assert_eq!(kind_sentences(true), [outflows(" of a known kind")]);
 
         let guarantees = |remote| {
-            let compiled = sol_transfer(remote, "");
+            let compiled = sol_transfer(remote);
             let from = account(FROM);
 
             Values::new(&recipe(&compiled, &from), &NoAccounts).guarantees().unwrap()

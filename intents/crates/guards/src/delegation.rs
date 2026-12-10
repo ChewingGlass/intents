@@ -54,7 +54,7 @@ pub(crate) fn delegation_rules(conditions: &[Condition]) -> Result<Vec<Delegatio
             Condition::Outflow { .. }
             | Condition::Inflow { .. }
             | Condition::NoOtherOutflows { .. }
-            | Condition::NoAuthorityChange { .. }
+            | Condition::SignerKeepsAuthorities { .. }
             | Condition::InvokesOnly
             | Condition::Closes { .. } => None,
         })

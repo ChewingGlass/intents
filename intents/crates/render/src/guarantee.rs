@@ -109,20 +109,6 @@ impl<C: Chain> Values<'_, '_, C> {
                 format!("No {} leaves {}{rent}", self.mint_name(&mint_address), self.name(&from))
             }
             CheckKind::NoOtherOutflows => self.no_other_outflows(&address(first)?, all)?,
-            CheckKind::NoAuthorityChange => {
-                let account = address(first)?;
-                let known = match self.built_remotely()? {
-                    false => "",
-                    true => " that the registry knows",
-                };
-
-                format!(
-                    "{} keeps its {} authorities{known}, and {}",
-                    self.name(&account),
-                    self.authority_kinds()?,
-                    self.token_authorities(&account, all)?
-                )
-            }
             CheckKind::InvokesOnly => self.invokes_only(check)?,
             CheckKind::Delegates => {
                 let delegate = self.address(ValueRef::try_from(check.delegate())?, condition.table)?;
@@ -186,31 +172,6 @@ impl<C: Chain> Values<'_, '_, C> {
     /// Whether an endpoint built the span, whose guards do not check an account of an unknown kind.
     fn built_remotely(&self) -> Result<bool, RenderError> {
         Ok(remote_build(self.recipe.implementation().recipe()?).is_some())
-    }
-
-    /// The native kinds whose authorities rule 3 keeps, then the kinds that the implementation
-    /// declares, such as `mint, stake, nonce, upgrade, lookup table, vote and Kamino obligation`.
-    fn authority_kinds(&self) -> Result<String, RenderError> {
-        let native = ["mint", "stake", "nonce", "upgrade", "lookup table", "vote"].map(String::from);
-        let kinds: Vec<String> = native.into_iter().chain(self.declared_kind_names()?).collect();
-
-        Ok(match kinds.split_last() {
-            Some((last, rest)) => format!("{} and {last}", rest.join(", ")),
-            None => String::new(),
-        })
-    }
-
-    fn declared_kind_names(&self) -> Result<Vec<String>, RenderError> {
-        self.recipe
-            .implementation()
-            .account_kinds()?
-            .iter()
-            .map(|kind| {
-                let name = self.recipe.implementation().text(kind.name)?;
-
-                Ok(String::from_utf8_lossy(name).into_owned())
-            })
-            .collect()
     }
 
     /// A `delegates` or `noDelegate` of the owner sets the delegate, so the sentence leaves it out.

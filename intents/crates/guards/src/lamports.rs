@@ -70,7 +70,7 @@ impl GuardInputs<'_> {
             Condition::NoOtherOutflows { from } | Condition::Closes { from, .. } => Some(from),
             Condition::Outflow { .. }
             | Condition::Inflow { .. }
-            | Condition::NoAuthorityChange { .. }
+            | Condition::SignerKeepsAuthorities { .. }
             | Condition::InvokesOnly
             | Condition::Delegates { .. }
             | Condition::NoDelegate { .. } => None,
@@ -203,7 +203,7 @@ impl GuardInputs<'_> {
                 Condition::Outflow { .. }
                 | Condition::Inflow { .. }
                 | Condition::NoOtherOutflows { .. }
-                | Condition::NoAuthorityChange { .. }
+                | Condition::SignerKeepsAuthorities { .. }
                 | Condition::InvokesOnly
                 | Condition::Delegates { .. }
                 | Condition::NoDelegate { .. }
