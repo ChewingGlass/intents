@@ -35,10 +35,6 @@ const RAW_QUOTE_ROWS: Known = {
 const KNOWN: Readonly<Record<string, Known>> = {
   "chewing.glass/liquidity.collect #0": RAW_QUOTE_ROWS,
   "chewing.glass/liquidity.remove #0": RAW_QUOTE_ROWS,
-  "chewing.glass/vault.deposit #0": {
-    issue: "min shares takes base units, because no read reports the share mint",
-    failures: ["notPlanned"],
-  },
   "ore.com/stake.claim #0": {
     issue: "miner.claim and stake.claim give one command",
     misread: true,
