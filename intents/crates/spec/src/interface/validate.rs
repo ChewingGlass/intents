@@ -7,8 +7,8 @@ use super::wire::{
     INPUT_SIGNER, INTERFACE_READ,
 };
 use crate::counts::Counts;
-use crate::post_condition::literal_amount_index;
-use crate::{BaseType, CheckKind, PostConditionV1, SpecError, ValueRef, ValueSource, ValueType};
+use crate::post_condition::check_post_condition;
+use crate::{BaseType, PostConditionV1, SpecError, Stater, ValueRef, ValueSource, ValueType};
 
 impl Interface<'_> {
     pub(super) fn validate(&self) -> Result<(), SpecError> {
@@ -293,24 +293,12 @@ impl Interface<'_> {
 
     fn check_post_condition(&self, counts: Counts, condition: &PostConditionV1) -> Result<(), SpecError> {
         condition.args.iter().try_for_each(|arg| self.check_not_optional_output(*arg))?;
-        let kind = CheckKind::try_from(condition.check)?;
 
-        if let Some(literal) = literal_amount_index(kind, condition)? {
+        if let Some(literal) = check_post_condition(counts, condition, Stater::Interface)? {
             self.literal_amount(literal)?;
         }
 
-        match kind {
-            CheckKind::InvokesOnly => return Err(SpecError::BadCode),
-            CheckKind::Delegates => counts.check_value(condition.delegate().try_into()?)?,
-            _ if condition.programs.count != 0 => return Err(SpecError::BadCode),
-            CheckKind::Outflow
-            | CheckKind::Inflow
-            | CheckKind::NoOtherOutflows
-            | CheckKind::NoDelegate
-            | CheckKind::Closes => {}
-        }
-
-        condition.args.iter().try_for_each(|arg| counts.check_value((*arg).try_into()?))
+        Ok(())
     }
 }
 

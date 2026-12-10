@@ -1,6 +1,7 @@
 use sdp_intents_spec::wire::{InputV1, LiteralV1, PostConditionV1, ValueRefV1, INTERFACE_READ, OUTPUT_KIND};
 use sdp_intents_spec::{
-    bound_rank, rank_faults, Address, BaseType, Rank, RankFault, RankFinding, RankedInput, ValueSource, ValueType,
+    bound_rank, rank_faults, Address, BaseType, Rank, RankFault, RankFinding, RankedInput, Stater, ValueSource,
+    ValueType,
 };
 use serde_json::Value;
 
@@ -10,7 +11,7 @@ use crate::encoding::Shape;
 use crate::envelope::{read_envelope, reported, root};
 use crate::id::Id;
 use crate::limits;
-use crate::post_condition::{read_post_condition, Allows, Literals};
+use crate::post_condition::{read_post_condition, Literals};
 use crate::reader::{Node, Object, Sink};
 use crate::reference::{parse_value, ValueText};
 use crate::scope::{Allowed, Field, Names, Resolved, Schema};
@@ -276,14 +277,7 @@ impl Build {
             .filter_map(|condition| {
                 let literals = Literals { literals: &mut *literals, pool: &mut self.pool };
 
-                read_post_condition(
-                    condition,
-                    names,
-                    Allows { invokes_only: false },
-                    &mut self.addresses,
-                    literals,
-                    &mut self.sink,
-                )
+                read_post_condition(condition, names, Stater::Interface, &mut self.addresses, literals, &mut self.sink)
             })
             .collect()
     }

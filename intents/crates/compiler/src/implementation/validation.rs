@@ -1,13 +1,13 @@
 use sdp_intents_spec::unambiguous::{self, Ambiguity, Slot};
 use sdp_intents_spec::wire::{AccountV1, PostConditionV1};
 use sdp_intents_spec::{
-    AppliesKind, CheckKind, Implementation, InputSchema, Interface, Placeholder, RecipeKind, Template, TemplateScope,
-    ValueRef, ValueSource,
+    AppliesKind, CheckKind, Implementation, InputSchema, Interface, Placeholder, RecipeKind, Stater, Template,
+    TemplateScope, ValueRef, ValueSource,
 };
 
 use crate::diagnostic::{Code, Diagnostic};
 use crate::limits;
-use crate::post_condition::{read_post_condition, Allows, Literals};
+use crate::post_condition::{read_post_condition, Literals};
 use crate::reader::Object;
 use crate::scope::{Allowed, Names};
 
@@ -47,14 +47,7 @@ impl Build<'_, '_> {
             .filter_map(|condition| {
                 let literals = Literals { literals: &mut self.literals, pool: &mut self.pool };
 
-                read_post_condition(
-                    condition,
-                    &names,
-                    Allows { invokes_only: true },
-                    &mut self.addresses,
-                    literals,
-                    self.sink,
-                )
+                read_post_condition(condition, &names, Stater::Implementation, &mut self.addresses, literals, self.sink)
             })
             .collect();
 

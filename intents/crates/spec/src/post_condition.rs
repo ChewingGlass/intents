@@ -1,6 +1,7 @@
 use bytemuck::{Pod, Zeroable};
 
 use crate::code::wire_code;
+use crate::counts::Counts;
 use crate::{RangeV1, SpecError, ValueRef, ValueRefV1, ValueSource};
 
 wire_code! {
@@ -174,23 +175,81 @@ impl<A: Copy, N: Copy> Check<A, N> {
     }
 }
 
-/// The position in `args` of the check's amount.
-fn amount_arg(kind: CheckKind) -> Option<usize> {
-    match kind {
-        CheckKind::Outflow | CheckKind::Inflow | CheckKind::Delegates => Some(2),
-        CheckKind::NoOtherOutflows | CheckKind::InvokesOnly | CheckKind::NoDelegate | CheckKind::Closes => None,
+/// The document that states a postcondition.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stater {
+    Interface,
+    Implementation,
+}
+
+impl CheckKind {
+    /// An interface names no programs, so it cannot state `InvokesOnly`.
+    pub fn stated_by(self, stater: Stater) -> bool {
+        match (self, stater) {
+            (Self::InvokesOnly, Stater::Interface) => false,
+            (Self::InvokesOnly, Stater::Implementation)
+            | (
+                Self::Outflow
+                | Self::Inflow
+                | Self::NoOtherOutflows
+                | Self::Delegates
+                | Self::NoDelegate
+                | Self::Closes,
+                Stater::Interface | Stater::Implementation,
+            ) => true,
+        }
     }
 }
 
-/// The literal that the check's amount names, if it names one. Only the amount can be a literal.
-pub(crate) fn literal_amount_index(kind: CheckKind, condition: &PostConditionV1) -> Result<Option<u8>, SpecError> {
-    let mut literals =
-        condition.args.iter().enumerate().filter(|(_, arg)| arg.source == u8::from(ValueSource::Literal));
+/// The rules that a postcondition of either document holds: each value names an entry of `counts`,
+/// `stater` may state the check, only the amount names a literal, and only `InvokesOnly` and
+/// `Delegates` use `programs`. It returns the literal that the amount names, which the document
+/// then reads as an amount.
+pub(crate) fn check_post_condition(
+    counts: Counts,
+    condition: &PostConditionV1,
+    stater: Stater,
+) -> Result<Option<u8>, SpecError> {
+    condition.args.iter().try_for_each(|arg| counts.check_value(ValueRef::try_from(*arg)?))?;
+    let check = condition.decode()?;
 
-    match (literals.next(), literals.next()) {
-        (None, _) => Ok(None),
-        (Some((position, arg)), None) if amount_arg(kind) == Some(position) => Ok(Some(arg.index)),
-        (Some(_), _) => Err(SpecError::BadCode),
+    if !check.kind().stated_by(stater) {
+        return Err(SpecError::BadCode);
+    }
+
+    let literal = literal_amount_index(&check, condition)?;
+
+    match check {
+        Check::InvokesOnly { programs } => {
+            programs.within(counts.addresses)?;
+        }
+        Check::Delegates { to, .. } => counts.check_value(to)?,
+        Check::Outflow { .. }
+        | Check::Inflow { .. }
+        | Check::NoOtherOutflows { .. }
+        | Check::NoDelegate { .. }
+        | Check::Closes { .. } => {
+            if condition.programs.count != 0 {
+                return Err(SpecError::BadCode);
+            }
+        }
+    }
+
+    Ok(literal)
+}
+
+/// The literal that the check's amount names, if it names one. Only the amount can be a literal.
+fn literal_amount_index(
+    check: &Check<ValueRef, ValueRef>,
+    condition: &PostConditionV1,
+) -> Result<Option<u8>, SpecError> {
+    let literals = condition.args.iter().filter(|arg| arg.source == u8::from(ValueSource::Literal)).count();
+    let amount = check.amount().filter(|amount| amount.source == ValueSource::Literal);
+
+    match (literals, amount) {
+        (0, _) => Ok(None),
+        (1, Some(amount)) => Ok(Some(amount.index)),
+        (_, _) => Err(SpecError::BadCode),
     }
 }
 
@@ -244,18 +303,14 @@ mod tests {
     fn only_an_amount_names_a_literal() {
         let literal = ValueRefV1 { source: ValueSource::Literal.into(), index: 4 };
         let input = ValueRefV1 { source: ValueSource::Input.into(), index: 0 };
-        let condition = |args| PostConditionV1 { check: CheckKind::Outflow.into(), args, ..PostConditionV1::default() };
+        let condition =
+            |check: CheckKind, args| PostConditionV1 { check: check.into(), args, ..PostConditionV1::default() };
+        let index = |condition: PostConditionV1| literal_amount_index(&condition.decode()?, &condition);
 
-        assert_eq!(literal_amount_index(CheckKind::Outflow, &condition([input, input, literal])), Ok(Some(4)));
-        assert_eq!(literal_amount_index(CheckKind::Outflow, &condition([input, input, input])), Ok(None));
-        assert_eq!(
-            literal_amount_index(CheckKind::Outflow, &condition([literal, input, input])),
-            Err(SpecError::BadCode)
-        );
-        assert_eq!(
-            literal_amount_index(CheckKind::Closes, &condition([input, input, literal])),
-            Err(SpecError::BadCode)
-        );
+        assert_eq!(index(condition(CheckKind::Outflow, [input, input, literal])), Ok(Some(4)));
+        assert_eq!(index(condition(CheckKind::Outflow, [input, input, input])), Ok(None));
+        assert_eq!(index(condition(CheckKind::Outflow, [literal, input, input])), Err(SpecError::BadCode));
+        assert_eq!(index(condition(CheckKind::Closes, [input, input, literal])), Err(SpecError::BadCode));
     }
 
     #[test]

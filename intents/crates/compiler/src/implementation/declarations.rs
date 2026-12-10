@@ -12,7 +12,7 @@ use sdp_intents_spec::wire::{
     AccountKindV1, AccountV1, AuthorityV1, FunderSlotV1, PodU16, PodU64, StatedSignersV1, ValueRefV1,
 };
 use sdp_intents_spec::{
-    AddressSource, BaseType, Interface, RecipeKind, ValueRef, ValueSource, KEY_BYTES, MAX_KIND_NAME_BYTES,
+    key_fits_after_tag, kind_name_fits, AddressSource, BaseType, Interface, ValueRef, ValueSource, MAX_KIND_NAME_BYTES,
     MAX_MATCH_BYTES, MAX_TAG_BYTES,
 };
 
@@ -44,9 +44,7 @@ impl Build<'_, '_> {
 
     /// A flow, a read, and remote outputs build no instructions, so they declare nothing.
     pub(super) fn check_declarations_build(&mut self, recipe: Option<&super::recipe::Recipe>, pointer: &str) {
-        let builds_nothing = recipe.is_some_and(|recipe| {
-            matches!(recipe.kind, RecipeKind::Flow | RecipeKind::Read | RecipeKind::RemoteOutputs)
-        });
+        let builds_nothing = recipe.is_some_and(|recipe| !recipe.kind.builds_instructions());
 
         if builds_nothing && self.declares() {
             self.sink.push(
@@ -181,9 +179,7 @@ impl Build<'_, '_> {
 
         let tag = tag.unwrap_or(Some(Vec::new()));
         let (Some(offset), Some(tag)) = (offset, tag) else { return };
-        let fits = u16::try_from(tag.len()).is_ok_and(|len| offset >= len) && offset.checked_add(KEY_BYTES).is_some();
-
-        if !fits {
+        if !key_fits_after_tag(offset, tag.len()) {
             self.sink.push(
                 Diagnostic::new(Code::InvalidValue, &node.pointer, "the key does not fit after its tag")
                     .help("the tag ends at the key's offset, and the key's 32 bytes end before byte 65,536"),
@@ -229,11 +225,8 @@ impl Build<'_, '_> {
     /// A signer reads the name in a guarantee, so it is a short literal.
     fn read_kind_name<'n>(&mut self, node: &Node<'n>) -> Option<&'n str> {
         let name = node.str(self.sink)?;
-        let fits = !name.is_empty()
-            && name.len() <= MAX_KIND_NAME_BYTES
-            && sdp_intents_spec::text::signable_literal(name.as_bytes());
 
-        if !fits {
+        if !kind_name_fits(name.as_bytes()) {
             self.sink.push(
                 Diagnostic::new(Code::InvalidValue, &node.pointer, "a kind's name is printable text")
                     .help(format!("write at most {MAX_KIND_NAME_BYTES} characters with no `|`, `{{` or `}}`")),

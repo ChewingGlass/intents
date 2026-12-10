@@ -11,7 +11,6 @@
 use bytemuck::{Pod, Zeroable};
 
 use super::view::Implementation;
-use super::wire::RecipeKind;
 use crate::counts::Counts;
 use crate::{PodU16, PodU64, PoolRefV1, RangeV1, SpecError, ValueRef, ValueRefV1, ValueSource};
 
@@ -92,9 +91,8 @@ impl<'a> Implementation<'a> {
     pub(super) fn validate_declarations(&self, counts: Counts) -> Result<(), SpecError> {
         let slots = self.funder_slots()?;
         let kinds = self.account_kinds()?;
-        let builds = !matches!(self.recipe()?, RecipeKind::Flow | RecipeKind::Read | RecipeKind::RemoteOutputs);
 
-        if !builds && !(slots.is_empty() && kinds.is_empty()) {
+        if !self.recipe()?.builds_instructions() && !(slots.is_empty() && kinds.is_empty()) {
             return Err(SpecError::BadRecipe);
         }
 
@@ -107,9 +105,7 @@ impl<'a> Implementation<'a> {
     }
 
     fn check_kind(&self, counts: Counts, kind: &AccountKindV1) -> Result<(), SpecError> {
-        let name = self.text(kind.name)?;
-
-        if name.is_empty() || name.len() > MAX_KIND_NAME_BYTES || !crate::text::signable_literal(name) {
+        if !kind_name_fits(self.text(kind.name)?) {
             return Err(SpecError::BadText);
         }
 
@@ -126,16 +122,22 @@ impl<'a> Implementation<'a> {
             let tag = self.text(authority.tag)?;
             check_len(tag, MAX_TAG_BYTES)?;
 
-            let tag_len = u16::try_from(tag.len()).map_err(|_| SpecError::BadCode)?;
-            let offset = authority.offset.get();
-            let fits = offset >= tag_len && offset.checked_add(KEY_BYTES).is_some();
-
-            match fits {
+            match key_fits_after_tag(authority.offset.get(), tag.len()) {
                 true => Ok(()),
                 false => Err(SpecError::BadCode),
             }
         })
     }
+}
+
+/// A signer reads a kind's name in a guarantee, so it is a short literal.
+pub fn kind_name_fits(name: &[u8]) -> bool {
+    !name.is_empty() && name.len() <= MAX_KIND_NAME_BYTES && crate::text::signable_literal(name)
+}
+
+/// The tag ends at or before the key's offset, and the key's 32 bytes end before byte 65,536.
+pub fn key_fits_after_tag(offset: u16, tag_len: usize) -> bool {
+    u16::try_from(tag_len).is_ok_and(|tag_len| offset >= tag_len) && offset.checked_add(KEY_BYTES).is_some()
 }
 
 fn check_program(counts: Counts, program: ValueRefV1) -> Result<(), SpecError> {

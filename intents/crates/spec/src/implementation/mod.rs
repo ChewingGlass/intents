@@ -28,7 +28,8 @@ pub use account::AddressSource;
 pub use binding::{check_step_binding, BindingError, StepBinding, RECOVERY_BIT};
 pub use compute::{BinaryOp, ComputeNode, ComputeNodeV1, ComputeOp};
 pub use declarations::{
-    AccountKindV1, AuthorityV1, FunderSlotV1, KEY_BYTES, MAX_KIND_NAME_BYTES, MAX_MATCH_BYTES, MAX_TAG_BYTES,
+    key_fits_after_tag, kind_name_fits, AccountKindV1, AuthorityV1, FunderSlotV1, KEY_BYTES, MAX_KIND_NAME_BYTES,
+    MAX_MATCH_BYTES, MAX_TAG_BYTES,
 };
 pub use derived::{DerivedStepIntent, StepVersions};
 pub use flow::{DeclaredFlowTier, DocumentRefV1, StepInputV1, StepV1};

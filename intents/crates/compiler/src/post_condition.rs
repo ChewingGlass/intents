@@ -4,7 +4,7 @@
 //! place of a reference, and an amount can be a decimal, such as `"max": "0"`.
 
 use sdp_intents_spec::wire::{LiteralV1, PostConditionV1, RangeV1, ValueRefV1};
-use sdp_intents_spec::{Address, BaseType, CheckKind, ValueSource, ValueType};
+use sdp_intents_spec::{Address, BaseType, CheckKind, Stater, ValueSource, ValueType};
 
 use crate::diagnostic::{Code, Diagnostic};
 use crate::encoding::address;
@@ -84,13 +84,6 @@ pub(crate) const CHECKS: [Check; 7] = [
     },
 ];
 
-/// What the document allows of a postcondition.
-#[derive(Clone, Copy)]
-pub struct Allows {
-    /// False for an interface, because an interface names no programs. It allows `invokesOnly`.
-    pub invokes_only: bool,
-}
-
 /// Where a literal amount goes: the document's literals table and its pool. An amount is a `u128`
 /// literal, as an expression's integer is.
 pub struct Literals<'t> {
@@ -101,7 +94,7 @@ pub struct Literals<'t> {
 pub fn read_post_condition(
     node: &Node<'_>,
     names: &Names<'_>,
-    allows: Allows,
+    stater: Stater,
     addresses: &mut AddressTable,
     literals: Literals<'_>,
     sink: &mut Sink,
@@ -111,7 +104,7 @@ pub fn read_post_condition(
     let body = object.required(check.key, sink)?;
     object.finish(sink);
 
-    if check.kind == CheckKind::InvokesOnly && !allows.invokes_only {
+    if !check.kind.stated_by(stater) {
         sink.push(
             Diagnostic::new(Code::InvalidValue, &body.pointer, format!("an interface cannot state `{}`", check.key))
                 .at_key()

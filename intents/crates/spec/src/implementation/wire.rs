@@ -43,6 +43,14 @@ impl RecipeKind {
             Self::Flow => None,
         }
     }
+
+    /// A flow, a read, and remote outputs build no instructions.
+    pub fn builds_instructions(self) -> bool {
+        match self {
+            Self::Static | Self::Program | Self::Remote | Self::RemoteTransaction | Self::Shielded => true,
+            Self::Flow | Self::Read | Self::RemoteOutputs => false,
+        }
+    }
 }
 
 const _: () = assert!(core::mem::size_of::<ImplementationDocV1>() == 373);

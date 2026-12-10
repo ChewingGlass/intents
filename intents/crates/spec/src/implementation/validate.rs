@@ -11,8 +11,8 @@ use super::wire::{
     MAX_DISCRIMINATOR,
 };
 use crate::counts::{check_index, Counts};
-use crate::post_condition::literal_amount_index;
-use crate::{CheckKind, InputTable, PostConditionV1, SpecError, TableRefV1, ValueRef};
+use crate::post_condition::check_post_condition;
+use crate::{InputTable, PostConditionV1, SpecError, Stater, TableRefV1, ValueRef};
 
 impl Implementation<'_> {
     pub(super) fn validate(&self) -> Result<(), SpecError> {
@@ -223,24 +223,8 @@ impl Implementation<'_> {
     }
 
     fn check_post_condition(&self, counts: Counts, condition: &PostConditionV1) -> Result<(), SpecError> {
-        condition.args.iter().try_for_each(|arg| counts.check_value(ValueRef::try_from(*arg)?))?;
-        let kind = CheckKind::try_from(condition.check)?;
-
-        if let Some(literal) = literal_amount_index(kind, condition)? {
+        if let Some(literal) = check_post_condition(counts, condition, Stater::Implementation)? {
             self.literal_amount(literal)?;
-        }
-
-        match kind {
-            CheckKind::InvokesOnly => {
-                condition.programs.within(counts.addresses)?;
-            }
-            CheckKind::Delegates => counts.check_value(ValueRef::try_from(condition.delegate())?)?,
-            _ if condition.programs.count != 0 => return Err(SpecError::BadCode),
-            CheckKind::Outflow
-            | CheckKind::Inflow
-            | CheckKind::NoOtherOutflows
-            | CheckKind::NoDelegate
-            | CheckKind::Closes => {}
         }
 
         Ok(())

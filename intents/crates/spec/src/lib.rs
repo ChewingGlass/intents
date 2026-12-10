@@ -73,10 +73,11 @@ pub use error::SpecError;
 #[cfg(not(target_os = "solana"))]
 pub use implementation::{check_flow_guarantees, FlowDocuments, GuaranteeError, StepDocuments};
 pub use implementation::{
-    check_step_binding, AddressSource, AppliesKind, BinaryOp, BindingError, ComputeNode, ComputeOp, DeclaredFlowTier,
-    DerivedStepIntent, Encoding, EventLayout, EventTypeKind, Implementation, LandedKind, LandedSource, RecipeKind,
-    Segment, ShieldedEntry, ShieldedProtocol, StatedSigners, StepBinding, StepVersions, EXTENSION_BYTES, KEY_BYTES,
-    MAX_KIND_NAME_BYTES, MAX_MATCH_BYTES, MAX_TAG_BYTES, PATH_SEPARATOR, RECOVERY_BIT,
+    check_step_binding, key_fits_after_tag, kind_name_fits, AddressSource, AppliesKind, BinaryOp, BindingError,
+    ComputeNode, ComputeOp, DeclaredFlowTier, DerivedStepIntent, Encoding, EventLayout, EventTypeKind, Implementation,
+    LandedKind, LandedSource, RecipeKind, Segment, ShieldedEntry, ShieldedProtocol, StatedSigners, StepBinding,
+    StepVersions, EXTENSION_BYTES, KEY_BYTES, MAX_KIND_NAME_BYTES, MAX_MATCH_BYTES, MAX_TAG_BYTES, PATH_SEPARATOR,
+    RECOVERY_BIT,
 };
 pub use input_schema::{InputField, InputSchema};
 pub use intent::{Intent, IntentOptions};
@@ -85,7 +86,7 @@ pub use interface::{
     InputSourceKind, Interface, KeywordError, Rank, RankFault, RankFinding, RankedInput, MAX_KEYWORDS, MAX_KEYWORD_LEN,
 };
 pub use name::{DocumentName, NameHasher};
-pub use post_condition::{Allowance, Check, CheckKind, DelegateRule, Holding, Movement};
+pub use post_condition::{Allowance, Check, CheckKind, DelegateRule, Holding, Movement, Stater};
 pub use refs::{InputTable, ValueRef, ValueSource};
 pub use registry::{is_id_part, version_seeds, END_INTENT, LABEL_BUNKER_VAULT, REGISTRY_PROGRAM, VERSION_HEADER_LEN};
 pub use role::AccountRole;
