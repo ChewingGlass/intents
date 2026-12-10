@@ -21,7 +21,7 @@
     { "name": "uri", "type": "string", "labelKind": "metadata" },
     { "name": "quote", "type": "mint", "labelKind": "mint" },
     { "name": "amount", "type": "u64", "display": { "amount": { "mint": "{inputs.quote}" } } },
-    { "name": "minTokens", "type": "u64", "from": "{reads.quote.outputs.minTokens}" }
+    { "name": "minTokens", "type": "u64", "rank": "higher", "from": "{reads.quote.outputs.minTokens}" }
   ],
   "outputs": [],
   "display": "Launch token {inputs.name} ({inputs.symbol}) with metadata {inputs.uri} and buy for {inputs.amount} {inputs.quote}",

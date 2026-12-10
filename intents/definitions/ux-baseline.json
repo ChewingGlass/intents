@@ -1,9 +1,8 @@
 {
   "chewing.glass/liquidity.open@2.0.0": ["unresolvedUnit"],
   "chewing.glass/stake.delegate@2.0.0": ["ambiguousVerb"],
-  "chewing.glass/stake.liquid@2.0.0": ["unrankedBound"],
   "chewing.glass/token.create@3.3.0": ["fillerCollision"],
-  "chewing.glass/token.launch@1.3.0": ["unrankedBound", "unresolvedUnit"],
+  "chewing.glass/token.launch@1.3.0": ["unresolvedUnit"],
   "chewing.glass/vault.deposit@1.3.0": ["unresolvedUnit"],
   "chewing.glass/vault.requestWithdrawal@1.2.0": ["unresolvedUnit"],
   "ore.com/miner.claim@1.1.0": ["ambiguousVerb"],
