@@ -1,0 +1,84 @@
+[
+  { "type": "U8", "value": "0", "borsh": "00" },
+  { "type": "U8", "value": "255", "borsh": "ff" },
+  { "type": "U8", "value": "256", "borsh": null },
+  { "type": "U16", "value": "258", "borsh": "0201" },
+  { "type": "U32", "value": "4294967295", "borsh": "ffffffff" },
+  { "type": "U64", "value": "18446744073709551615", "borsh": "ffffffffffffffff" },
+  { "type": "U64", "value": "+7", "borsh": "0700000000000000" },
+  { "type": "U64", "value": "-0", "borsh": null },
+  { "type": "U64", "value": "", "borsh": null },
+  { "type": "U64", "value": "1.5", "borsh": null },
+  { "type": "U64", "value": 1.5, "borsh": null },
+  {
+    "type": "U64",
+    "value": 7,
+    "borsh": { "compiler": "0700000000000000", "planner": null, "service": null }
+  },
+  { "type": "U128", "value": "340282366920938463463374607431768211455", "borsh": "ffffffffffffffffffffffffffffffff" },
+  { "type": "I8", "value": "-128", "borsh": "80" },
+  { "type": "I8", "value": "127", "borsh": "7f" },
+  { "type": "I8", "value": "-129", "borsh": null },
+  { "type": "I16", "value": "-2", "borsh": "feff" },
+  { "type": "I32", "value": "-1", "borsh": "ffffffff" },
+  { "type": "I64", "value": "-9223372036854775808", "borsh": "0000000000000080" },
+  { "type": "I128", "value": "-1", "borsh": "ffffffffffffffffffffffffffffffff" },
+  {
+    "type": "I64",
+    "value": -5,
+    "borsh": { "compiler": "fbffffffffffffff", "planner": null, "service": null }
+  },
+  { "type": "Bool", "value": true, "borsh": "01" },
+  { "type": "Bool", "value": false, "borsh": "00" },
+  { "type": "Bool", "value": 1, "borsh": null },
+  { "type": "Bool", "value": "true", "borsh": { "compiler": null, "planner": null, "service": "01" } },
+  { "type": "Bool", "value": "false", "borsh": { "compiler": null, "planner": null, "service": "00" } },
+  { "type": "Bool", "value": "yes", "borsh": null },
+  {
+    "type": "Address",
+    "value": "11111111111111111111111111111111",
+    "borsh": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  {
+    "type": "Address",
+    "value": "So11111111111111111111111111111111111111112",
+    "borsh": "069b8857feab8184fb687f634618c035dac439dc1aeb3b5598a0f00000000001"
+  },
+  {
+    "type": "Mint",
+    "value": "So11111111111111111111111111111111111111112",
+    "borsh": "069b8857feab8184fb687f634618c035dac439dc1aeb3b5598a0f00000000001"
+  },
+  { "type": "Address", "value": "abc", "borsh": null },
+  { "type": "Address", "value": "0OIl", "borsh": null },
+  { "type": "String", "value": "hi", "borsh": { "compiler": "020000006869", "planner": "020000006869", "service": null } },
+  { "type": "String", "value": "", "borsh": { "compiler": "00000000", "planner": "00000000", "service": null } },
+  { "type": "String", "value": "é", "borsh": { "compiler": "02000000c3a9", "planner": "02000000c3a9", "service": null } },
+  { "type": "String", "value": 5, "borsh": null },
+  { "type": "Bytes", "value": "0aff", "borsh": { "compiler": "020000000aff", "planner": "020000000aff", "service": null } },
+  { "type": "Bytes", "value": "0AFF", "borsh": { "compiler": "020000000aff", "planner": "020000000aff", "service": null } },
+  { "type": "Bytes", "value": "", "borsh": { "compiler": "00000000", "planner": "00000000", "service": null } },
+  { "type": "Bytes", "value": "0", "borsh": null },
+  { "type": "Bytes", "value": "zz", "borsh": null },
+  { "type": "Bytes", "value": "éé", "borsh": null },
+  { "type": "Intent", "value": "1", "borsh": null },
+  { "type": "StatedIntent", "value": "1", "borsh": null },
+  { "type": "U8", "array": true, "value": ["1", "2"], "borsh": "020000000102" },
+  { "type": "U8", "array": true, "value": [], "borsh": "00000000" },
+  { "type": "U8", "array": true, "value": ["1", "256"], "borsh": null },
+  { "type": "U8", "array": true, "value": "1", "borsh": null },
+  {
+    "type": "U8",
+    "array": true,
+    "value": [1, 2],
+    "borsh": { "compiler": "020000000102", "planner": null, "service": null }
+  },
+  { "type": "String", "array": true, "value": ["a", "bc"], "borsh": "020000000100000061020000006263" },
+  {
+    "type": "Address",
+    "array": true,
+    "value": ["11111111111111111111111111111111"],
+    "borsh": "010000000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  { "type": "Bool", "array": true, "value": [true, false], "borsh": "020000000100" }
+]

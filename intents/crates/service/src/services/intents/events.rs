@@ -534,4 +534,23 @@ mod tests {
         assert_eq!(scalar_json(BaseType::U64, &5u64.to_le_bytes()), Some(json!("5")));
         assert_eq!(scalar_json(BaseType::String, b"5"), None);
     }
+
+    /// A filter is a scalar, so the cases of an array do not apply.
+    #[test]
+    fn pins_the_borsh_of_each_fixture_value() {
+        let cases: Vec<Value> =
+            serde_json::from_str(include_str!("../../../../../fixtures/encoding/json-borsh.json")).unwrap();
+
+        for case in cases.iter().filter(|case| case["array"] != true) {
+            let base = (0..=u8::MAX)
+                .filter_map(|code| BaseType::try_from(code).ok())
+                .find(|base| format!("{base:?}") == case["type"])
+                .unwrap();
+            let expected = case["borsh"].get("service").unwrap_or(&case["borsh"]).as_str();
+            let hex = encode(base, &case["value"])
+                .map(|bytes| bytes.iter().map(|byte| format!("{byte:02x}")).collect::<String>());
+
+            assert_eq!(hex.as_deref(), expected, "{case}");
+        }
+    }
 }

@@ -183,6 +183,23 @@ mod tests {
     }
 
     #[test]
+    fn pins_the_borsh_of_each_fixture_value() {
+        let cases: Vec<Value> =
+            serde_json::from_str(include_str!("../../../fixtures/encoding/json-borsh.json")).unwrap();
+
+        for case in cases {
+            let base = (0..=u8::MAX)
+                .filter_map(|code| BaseType::try_from(code).ok())
+                .find(|base| format!("{base:?}") == case["type"])
+                .unwrap();
+            let expected = case["borsh"].get("planner").unwrap_or(&case["borsh"]).as_str();
+            let encoded = encode(&case["value"], of(base, case["array"] == true)).map(|bytes| hex(&bytes));
+
+            assert_eq!(encoded.as_deref(), expected, "{case}");
+        }
+    }
+
+    #[test]
     fn refuses_a_value_outside_its_type() {
         assert_eq!(encode(&Value::from("256"), of(BaseType::U8, false)), None);
         assert_eq!(encode(&Value::from("-129"), of(BaseType::I8, false)), None);

@@ -96,6 +96,24 @@ mod tests {
     }
 
     #[test]
+    fn pins_the_borsh_of_each_fixture_value() {
+        let cases: Vec<serde_json::Value> =
+            serde_json::from_str(include_str!("../../../fixtures/encoding/json-borsh.json")).unwrap();
+
+        for case in cases {
+            let base = (0..=u8::MAX)
+                .filter_map(|code| BaseType::try_from(code).ok())
+                .find(|base| format!("{base:?}") == case["type"])
+                .unwrap();
+            let expected = case["borsh"].get("compiler").unwrap_or(&case["borsh"]).as_str();
+            let hex = encoded(case["value"].clone(), base, case["array"] == true)
+                .map(|bytes| bytes.iter().map(|byte| format!("{byte:02x}")).collect::<String>());
+
+            assert_eq!(hex.as_deref(), expected, "{case}");
+        }
+    }
+
+    #[test]
     fn refuses_a_value_that_does_not_fit() {
         let mut sink = Sink::default();
         let value = json!(1.5);
