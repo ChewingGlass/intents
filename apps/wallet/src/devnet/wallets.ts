@@ -23,9 +23,21 @@ import { SIGN_OWNER_TEXT } from "@/devnet/owner-text-wallet";
 
 const SIGN_MESSAGE = "solana:signMessage";
 
+const WALLET_STORAGE_KEY = "bunker:wallet";
+
 export const walletClient = createClient().use(
-  walletWithoutSigner({ chain: "solana:devnet", storageKey: "bunker:wallet" })
+  walletWithoutSigner({ chain: "solana:devnet", storageKey: WALLET_STORAGE_KEY })
 );
+
+/// Whether the plugin remembers a wallet that it reconnects on load. Storage that throws, as in a
+/// private window, remembers none.
+export function remembersWallet(): boolean {
+  try {
+    return localStorage.getItem(WALLET_STORAGE_KEY) !== null;
+  } catch {
+    return false;
+  }
+}
 
 export type Connection = NonNullable<WalletState["connected"]>;
 

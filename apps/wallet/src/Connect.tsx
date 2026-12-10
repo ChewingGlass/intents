@@ -29,9 +29,16 @@ import { SIGN_OWNER_TEXT } from "@/devnet/owner-text-wallet";
 import { LAMPORTS_PER_SOL } from "@/devnet/rpc";
 import { type Funding, SETUP_STEPS, type Session, startSession } from "@/devnet/session";
 import { enableTestKey, isTestKeyWallet, registerKeptTestKey } from "@/devnet/test-key";
-import { type Connection, connectWallet, ownerOf, walletClient } from "@/devnet/wallets";
+import {
+  type Connection,
+  connectWallet,
+  ownerOf,
+  remembersWallet,
+  walletClient,
+} from "@/devnet/wallets";
 import { Onboarding, type OnboardingMode } from "@/onboarding/Onboarding";
 import { registerKeptOwnerWallet } from "@/onboarding/owner-key";
+import { ShellSkeleton } from "./ShellSkeleton";
 import { TextBox } from "./SignedText";
 import { ExplorerLinks } from "./TransactionFailure";
 
@@ -122,7 +129,9 @@ export function Connect({ onDone }: { onDone: (session: Session) => void }) {
   );
   const { setup, step, funding, retry } = useSetup(onDone);
   const [onboarding, setOnboarding] = useState<OnboardingMode | null>(null);
+  const [returning] = useState(remembersWallet);
   const warmingUp = state.status === "pending" || state.status === "reconnecting";
+  const reconnected = state.status === "connected" && setup.isIdle;
 
   useEffect(() => {
     void registerKeptTestKey().catch(() => null);
@@ -144,6 +153,11 @@ export function Connect({ onDone }: { onDone: (session: Session) => void }) {
 
   if (onboarding !== null)
     return <Onboarding start={onboarding} onClose={() => setOnboarding(null)} />;
+
+  // A returning person waits for the remembered wallet without the connect page. The page shows
+  // once setup fails, asks for funds, or finds no wallet to reconnect.
+  if (returning && funding === null && (warmingUp || reconnected || setup.isPending))
+    return <ShellSkeleton />;
 
   // The reconnected wallet would fail again on a retry, so restore leaves the failed setup first.
   const restore = () => {
