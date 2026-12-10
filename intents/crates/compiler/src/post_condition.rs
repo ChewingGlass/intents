@@ -1,9 +1,10 @@
 //! Post conditions, which interfaces and implementations write the same way:
 //! `{ "outflow": { "from": "{inputs.from}", "mint": "{inputs.mint}", "max": "{inputs.amount}" } }`.
-//! The renderer words each guarantee from its check, so a postcondition states no `message`.
+//! The renderer words each guarantee from its check, so a postcondition states no `message`. A
+//! `mint` can be an address, such as SOL's, in place of a reference.
 
 use sdp_intents_spec::wire::{PoolRefV1, PostConditionV1, RangeV1, ValueRefV1};
-use sdp_intents_spec::{Address, BaseType, CheckKind};
+use sdp_intents_spec::{Address, BaseType, CheckKind, ValueSource};
 
 use crate::diagnostic::{Code, Diagnostic};
 use crate::encoding::address;
@@ -156,7 +157,7 @@ pub fn read_post_condition(
     if check.kind == CheckKind::InvokesOnly {
         condition.programs = read_programs(&body, output.addresses, sink)?;
     } else {
-        let args = read_args(&body, check, names, sink)?;
+        let args = read_args(&body, check, ArgScope { names, addresses: output.addresses }, sink)?;
 
         check.args.iter().zip(args).for_each(|(arg, value)| match arg.slot {
             Slot::Arg(index) => {
@@ -185,39 +186,46 @@ fn find_check(object: &Object<'_>, sink: &mut Sink) -> Option<&'static Check> {
     found
 }
 
-fn read_args(body: &Node<'_>, check: &Check, names: &Names<'_>, sink: &mut Sink) -> Option<Vec<ValueRefV1>> {
+/// What an argument resolves against: the document's names, and its addresses for a literal mint.
+struct ArgScope<'s, 'n> {
+    names: &'s Names<'n>,
+    addresses: &'s mut AddressTable,
+}
+
+fn read_args(body: &Node<'_>, check: &Check, mut scope: ArgScope<'_, '_>, sink: &mut Sink) -> Option<Vec<ValueRefV1>> {
     let mut object = body.object(sink)?;
     let resolved: Vec<Option<ValueRefV1>> = check
         .args
         .iter()
-        .map(|arg| object.required(arg.key, sink).and_then(|node| read_arg(&node, arg.want, names, sink)))
+        .map(|arg| object.required(arg.key, sink).and_then(|node| read_arg(&node, arg.want, &mut scope, sink)))
         .collect();
     object.finish(sink);
 
     resolved.into_iter().collect()
 }
 
-fn read_arg(node: &Node<'_>, want: Want, names: &Names<'_>, sink: &mut Sink) -> Option<ValueRefV1> {
+fn read_arg(node: &Node<'_>, want: Want, scope: &mut ArgScope<'_, '_>, sink: &mut Sink) -> Option<ValueRefV1> {
     let text = node.str(sink)?;
 
-    let reference = match parse_value(text) {
-        Ok(ValueText::Reference(reference)) => reference,
-        Ok(ValueText::Literal(_)) => {
+    let reference = match (parse_value(text), want) {
+        (Ok(ValueText::Reference(reference)), _) => reference,
+        (Ok(ValueText::Literal(literal)), Want::Mint) => return literal_mint(node, &literal, scope.addresses, sink),
+        (Ok(ValueText::Literal(_)), Want::Address | Want::Amount) => {
             sink.push(
                 Diagnostic::new(Code::InvalidValue, &node.pointer, "a post condition argument must be a reference")
-                    .help("name an input or an output, such as `{inputs.amount}`"),
+                    .help("name an input or an output, such as `{inputs.amount}`. Only a `mint` can be an address"),
             );
 
             return None;
         }
-        Err(reason) => {
+        (Err(reason), _) => {
             sink.push(Diagnostic::new(Code::BadTemplate, &node.pointer, reason));
 
             return None;
         }
     };
 
-    let resolved = names.resolve(reference, &node.pointer, sink)?;
+    let resolved = scope.names.resolve(reference, &node.pointer, sink)?;
     let base = resolved.shape.value_type.base;
 
     let fits = !resolved.shape.value_type.array
@@ -244,6 +252,13 @@ fn read_arg(node: &Node<'_>, want: Want, names: &Names<'_>, sink: &mut Sink) -> 
     }
 
     Some(resolved.value)
+}
+
+/// A mint that the check names by its address, such as SOL's `11111111111111111111111111111111`.
+fn literal_mint(node: &Node<'_>, text: &str, addresses: &mut AddressTable, sink: &mut Sink) -> Option<ValueRefV1> {
+    let mint = address(text).map_err(|reason| sink.push(Diagnostic::new(Code::InvalidValue, &node.pointer, reason)));
+
+    Some(ValueRefV1 { source: ValueSource::Address.into(), index: addresses.index(Address::from(mint.ok()?)) })
 }
 
 fn read_programs(body: &Node<'_>, addresses: &mut AddressTable, sink: &mut Sink) -> Option<RangeV1> {

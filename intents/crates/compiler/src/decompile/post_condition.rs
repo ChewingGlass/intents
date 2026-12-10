@@ -10,8 +10,7 @@ use super::DecompileError;
 use crate::encoding::base58;
 use crate::post_condition::{Check, Slot, CHECKS};
 
-/// `message` is the compiled template that `condition.message` names, which only a document before
-/// spec 1.8 holds.
+/// `message` is the compiled template that `condition.message` names.
 pub(super) fn post_condition(
     condition: &PostConditionV1,
     message: Option<sdp_intents_spec::Template<'_>>,
@@ -50,7 +49,7 @@ fn arguments(condition: &PostConditionV1, form: &Check, names: &Names<'_>) -> Re
         .args
         .iter()
         .map(|arg| {
-            let value = names.reference(ValueRef::try_from(argument(arg.slot)?)?)?;
+            let value = names.value(ValueRef::try_from(argument(arg.slot)?)?)?;
 
             Ok((arg.key.to_owned(), Value::from(value)))
         })

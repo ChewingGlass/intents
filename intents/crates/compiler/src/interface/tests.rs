@@ -347,6 +347,30 @@ fn an_amount_display_names_a_mint_by_address() {
     assert!(compile_interface(&decimals, &publishers()).is_err());
 }
 
+/// A postcondition names a constant mint by its address, and only a `mint` takes an address.
+#[test]
+fn a_postcondition_names_a_mint_by_address() {
+    let reference = r#""mint": "{inputs.mint}", "max""#;
+    let sol = edit(TOKEN_TRANSFER, reference, r#""mint": "11111111111111111111111111111111", "max""#);
+    let compiled = compile_interface(&sol, &publishers()).unwrap();
+    let interface = Interface::parse(&compiled.bytes).unwrap();
+    let mint = interface.post_conditions().unwrap().first().unwrap().args[1];
+    assert_eq!(mint.source, u8::from(sdp_intents_spec::ValueSource::Address));
+    assert_eq!(interface.addresses().unwrap().get(usize::from(mint.index)), Some(&sdp_intents_spec::Address([0; 32])));
+
+    let organizations = crate::Organizations::from([(SOLANA_ORG, "chewing.glass".to_owned())]);
+    let text = serde_json::to_string(&crate::decompile_interface(&compiled.bytes, &organizations).unwrap()).unwrap();
+    assert_eq!(compile_interface(&text, &publishers()).unwrap().bytes, compiled.bytes);
+
+    let literal_from = edit(
+        TOKEN_TRANSFER,
+        r#""from": "{inputs.from}", "mint""#,
+        r#""from": "11111111111111111111111111111111", "mint""#,
+    );
+    let refused = compile_interface(&literal_from, &publishers()).map(|_| ()).unwrap_err();
+    assert_eq!(refused.codes(), [Code::InvalidValue]);
+}
+
 #[test]
 fn examples_and_unranked_are_not_part_of_the_document() {
     let annotated = edit(
