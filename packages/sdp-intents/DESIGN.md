@@ -1720,7 +1720,8 @@ widens again. The vault then acts as a very explicit multisig of one.
 
 **Layout.** The bunker's account is an Anchor v2 `Slab<BunkerV1, ScopeEntry>`. The header is the
 fixed part: the owner, version 1, the owner's kind, the epoch, the eight lanes, the bump,
-`scope_mode`, the maximum message age, the create key, and 71 reserved bytes that must be zero.
+`scope_mode`, the maximum message age, the create key, the config authority (4.7.3), and 39 reserved
+bytes that must be zero. Zero bytes of the config authority mean that the bunker has none.
 `const` assertions pin each offset and the 431-byte size, in the program and in `bunker-text/src/account.rs`, whose
 `BunkerAccount::parse` every off-chain reader uses. A `u32` count and the entries follow, sorted by
 key. Each entry is 128 bytes:
@@ -1740,8 +1741,9 @@ is refused (`ScopeNameTooLong`). The IDL of a slab shows only its header. The se
 | `org:<organization>` | Every implementation that the organization publishes |
 | `interface:<organization>/<name>@^<major>` | Every implementation of the interface at that major version |
 | `impl:<organization>/<name>@<major>.<minor>.<patch>` | One implementation version |
+| `wrapper:<organization>/<name>@<major>.<minor>.<patch>` | One implementation version, which checks its stated inner intent itself. The bunker does not check that inner intent's implementation. |
 
-The key is SHA-256 of `sdp-bunker/scope/v1`, the kind byte (1, 2 or 3), the organization's registry
+The key is SHA-256 of `sdp-bunker/scope/v1`, the kind byte (1 to 4), the organization's registry
 account (`["org", SHA-256 of the organization]`), the SHA-256 of the name, and the version rule as
 little-endian `u16`s. An organization rule stops after the account. These are the values that a
 registry version account holds, so the check reads no name. `crates/bunker-text/src/scope` pins the
@@ -1754,8 +1756,8 @@ bytes in a test.
    among the accounts that its caller passes. So this covers the intent's own implementation, a
    flow's, each step's, each stated intent's, each witness's, and each step of a witnessed flow.
 2. For each one, the candidates are the implementation's organization, the interface that it
-   implements at that major version, and the implementation itself. The ids come from the version
-   account, never from the request.
+   implements at that major version, the implementation itself, and the implementation as a
+   wrapper. The ids come from the version account, never from the request.
 3. A binary search over the entries finds a candidate, or the execute fails with `OutOfScope`.
 4. The bunker then calls `begin_inner_intent` with the output policy that refuses unchecked
    outputs. The registry refuses a witness that matches its intent output only as instructions that
@@ -1764,6 +1766,16 @@ bytes in a test.
 
 The check over-approximates. A version account that an intent only names, such as the version that
 `registry.remove` closes, must also be in the scope. A scope therefore refuses more, never less.
+
+**Wrappers.** A `wrapper:` entry is for an intent that states an inner intent and checks it
+itself, such as the guard of 4.7.4. When a `wrapper:` entry permits
+the intent's own implementation, step 1 skips the implementation of its stated inner intent, and
+only that one. The bunker finds the stated intent as the registry does: the interface's input of
+type stated intent, read from the intent in the `begin_inner_intent` data. It skips that
+implementation by its id, so the same version account in another role passes too. A stated
+flow's steps, each witness and every other version account are still checked. A `wrapper:` rule
+names one exact version, so a new version of the wrapper needs a new entry. An `impl:` entry for
+the same implementation checks the stated intent as before.
 
 **Nesting.** Every intent of the tree must pass, outer and inner. A Squads vote binds the stored
 intents that its witness names, and a proposal states its intent, so a scope of
@@ -1837,6 +1849,8 @@ transaction bytes. Each entry holds 128 bytes of rent, about 0.00089 SOL, which 
 | A request claims in-scope ids | The ids come only from registry-owned version accounts | `a_version_account_that_the_registry_does_not_own_never_passes` |
 | An extra in-scope account hides an out-of-scope one | The check reads every implementation account | the same test |
 | A nested step or a stored intent is out of scope | Stated intents, witnesses and flow steps pass the same check | `a_flow_with_one_out_of_scope_step_is_refused`, `a_scoped_member_refuses_an_out_of_scope_stored_intent` |
+| A wrapper rule lets more than the stated intent through | Only a `wrapper:` entry for the intent's own implementation skips, and only the stated intent's implementation. An `impl:` entry skips nothing. | `a_wrapper_rule_skips_only_the_stated_intent` |
+| A wrapper lets its inner intent through without a check | The owner trusts that one exact version. The registry still checks the inner intent's approval and build. | None: the wrapper's own tests |
 | A raw Squads proposal runs without its intent's checks | `begin_inner_intent` with the refusing output policy refuses an unchecked witness | `a_scoped_member_refuses_a_raw_proposal` |
 | A rejection is taken as an approval | A rejection has no intent output and authorizes nothing. An approval of the same proposal still checks the stored intents. | `a_scoped_member_rejects_an_out_of_scope_proposal_that_it_cannot_approve`, `a_rejection_names_its_proposal_and_refuses_a_closed_one` |
 | The paid relay path skips the check | The one `execute` runs every intent through `Execution::run` | `the_paid_execute_checks_the_scope` |
@@ -1857,7 +1871,7 @@ The owner changes a bunker only through intents of the registry organization `bu
 authority is the bunker program's upgrade authority (`definitions/bunker`). Each intent's only
 signer is a vault of the bunker, and its static recipe calls one bunker instruction whose only
 authority is that vault's signature. A vault signs only through `execute`, so every change is a text
-that the owner signed.
+that the owner signed. A bunker with a config authority takes these changes only from that key.
 
 | Interface | Implementation | Instruction | Changes |
 | :-- | :-- | :-- | :-- |
@@ -1866,6 +1880,7 @@ that the owner signed.
 | `scope.widen` | `bunker.scope.widen` | `widen_scope` | Adds entries, and can open the vault |
 | `scope.narrow` | `bunker.scope.narrow` | `narrow_scope` | Removes entries, and can scope the vault |
 | `vault.add` | `bunker.vault.add` | `add_vault` | Creates vault `n`'s lookup and labels it `Vault <n>` |
+| `configAuthority.set` | `bunker.configAuthority.set` | `set_config_authority` | Sets the config authority, while the bunker has none |
 
 1. Each recipe reads the bunker and the signing vault's index from the vault's `WalletLookupV1`, so
    the text names only the vault. `programs/bunker/tests/admin.rs` pins the offsets that they read.
@@ -1884,6 +1899,61 @@ that the owner signed.
    refused, so an intent never runs a nested `execute`.
 6. A relayer never sends an admin instruction at the top level: it fails without the vault's
    signature (`an_admin_call_that_the_vault_does_not_sign_is_refused`).
+
+**Config authority.** A bunker can hand its admin instructions to one key, such as a cold key or a
+Squads vault. The key sits in `BunkerV1.config_authority`, a `ConfigAuthority` in
+`bunker-text/src/account.rs`. Zero bytes are `ConfigAuthority::Owner`, so the ten devnet bunkers
+needed no migration.
+
+1. Each admin instruction takes an `authority` signer, and one check accepts it (`admin::admits`).
+   With no config authority, the signer must be the vault at the call's `vault_index`, as before.
+   With one, the signer must be that key, and `vault_index` is not read.
+2. So with a config authority, an admin intent that the owner signs fails with `WrongAuthority`.
+   The config authority sends each instruction directly as a signer of the transaction, and pays
+   or gets back its rent. A direct call runs no scope check, so the admin rules of the scope bind
+   only the owner.
+3. While the bunker has none, the owner sets one by `bunker/configAuthority.set`. Its text prints
+   the full address and says that the key alone then changes the bunker. Once one is set, only it
+   changes or clears it with `set_config_authority`. `None` gives the admin instructions back to
+   the owner. The zero address is refused, because it reads back as no config authority.
+4. Each change moves the epoch and every lane, as the other admin calls do.
+5. The owner keeps `cancel` and every intent that is not an admin intent.
+
+| Threat | Control | Test |
+| :-- | :-- | :-- |
+| The owner's key leaks and changes the scope or the owner | With a config authority, only that key signs an admin call | `a_config_authority_takes_the_admin_calls_from_the_owner` |
+| Another key calls an admin instruction | `admits` accepts only the vault or the config authority | `an_admin_call_that_another_key_signs_is_refused` |
+| An old config authority acts after a handover | The check reads the stored key on each call | `the_config_authority_calls_each_admin_instruction_directly` |
+| A bunker with no config authority changes behaviour | Zero bytes are the owner, and the vault check is the old seeds check | `the_admin_recipes_read_the_fields_of_the_lookup_and_the_bunker`, `squads::admin` |
+| The config authority is lost | Nothing recovers the admin calls. The owner still moves funds within the scope and cancels. | None |
+
+#### 4.7.4 Future work: guard program
+
+Not built. This section states the design that the `wrapper:` rule (4.7.2) and the config authority
+(4.7.3) prepare for. A guard adds spending policy to a bunker without a change to the bunker.
+
+1. A `policy.guard` intent wraps an inner intent, as `guard <inner intent>`, the way
+   `multisig.propose` states an inner intent.
+2. Its builder emits `guard.before`, the inner intent's instructions, and `guard.after`. The
+   registry builds the intent again and compares the instructions (4.6), so a caller cannot drop
+   the guard calls.
+3. The guard program is a separate program. Its state is at `PDA["policy", vault]`, and only the
+   bunker's config authority changes it.
+4. The state lists the inner intents that the guard allows. Each has:
+   - a delay, which an earlier `policy.schedule` intent starts;
+   - a cooldown between runs;
+   - a circuit breaker on the vault's holdings;
+   - minimum, maximum or equal limits on the inputs.
+5. The circuit breaker limits the loss of holdings, as an absolute amount or as a percent of the
+   holdings before the run. Its window decays linearly. This is the logic of Helium's circuit
+   breaker. The guard does not depend on Helium code.
+6. The holdings are only the vault's lamports and the token accounts that the vault owns. So a
+   guarded bunker can still use Squads, swaps and lending, which move value into other accounts.
+7. The bunker's scope permits only `wrapper:` the guard implementation. The bunker then checks the
+   guard and not the inner intent, and the guard holds the list of inner intents.
+8. The guard holds no signer and cannot move funds. But it holds the inner scope, so a bug in it can
+   let an inner intent through. The registry's approval and rebuild checks still apply to that
+   inner intent.
 
 ### 4.8 Versions and compatibility
 
