@@ -5,11 +5,12 @@ import { useState } from "react";
 import { CreateFlow } from "@/onboarding/CreateFlow";
 import { RestoreFlow } from "@/onboarding/RestoreFlow";
 
-type Mode = "choose" | "create" | "restore";
+export type OnboardingMode = "choose" | "create" | "restore";
 
 /// Makes or restores the post-quantum owner key of this browser.
-export function Onboarding({ onClose }: { onClose: () => void }) {
-  const [mode, setMode] = useState<Mode>("choose");
+export function Onboarding(props: { start: OnboardingMode; onClose: () => void }) {
+  const { onClose } = props;
+  const [mode, setMode] = useState<OnboardingMode>(props.start);
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-lg flex-col gap-xl py-(--layout-app-section-y) ps-[max(var(--layout-margin),env(safe-area-inset-left,0px))] pe-[max(var(--layout-margin),env(safe-area-inset-right,0px))]">

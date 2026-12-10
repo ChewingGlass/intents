@@ -21,6 +21,8 @@ export type DevnetFailure =
       refusal: BuilderRefusal | null;
     }
   | { kind: "wallet"; reason: string }
+  /** An ML-DSA-44 owner whose key account the bunker program does not hold. */
+  | { kind: "unregisteredOwnerKey"; wallet: string }
   | { kind: "staleNonce" }
   | { kind: "bookChanged" }
   | { kind: "notOnDevnet"; reason: string };
@@ -39,6 +41,8 @@ export function describe(failure: DevnetFailure): string {
       return `The transaction failed: ${failure.reason}`;
     case "service":
       return [failure.message, ...failure.findings, ...failure.logs].join("\n");
+    case "unregisteredOwnerKey":
+      return `${failure.wallet} has no registered key on devnet. Restore it from its 24 words to register the key and open its bunker.`;
     case "staleNonce":
       return "Another text on this lane ran first, so this one cannot. Review the new text and sign again.";
     case "bookChanged":
@@ -101,6 +105,7 @@ export async function sendingMessage<T>(
         throw new DevnetError(error.failure, transactionMessage);
       case "rateLimited":
       case "wallet":
+      case "unregisteredOwnerKey":
       case "bookChanged":
       case "notOnDevnet":
         throw error;

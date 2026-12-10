@@ -23,14 +23,14 @@ import type { UiWallet } from "@wallet-standard/ui";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { type ExplorerLink, explorerLinks } from "@/devnet/config";
-import { describeUnknown, failedTransaction } from "@/devnet/errors";
+import { DevnetError, describeUnknown, failedTransaction } from "@/devnet/errors";
 import type { OwnerSigner } from "@/devnet/owner";
 import { SIGN_OWNER_TEXT } from "@/devnet/owner-text-wallet";
 import { LAMPORTS_PER_SOL } from "@/devnet/rpc";
 import { type Funding, SETUP_STEPS, type Session, startSession } from "@/devnet/session";
 import { enableTestKey, isTestKeyWallet, registerKeptTestKey } from "@/devnet/test-key";
 import { type Connection, connectWallet, ownerOf, walletClient } from "@/devnet/wallets";
-import { Onboarding } from "@/onboarding/Onboarding";
+import { Onboarding, type OnboardingMode } from "@/onboarding/Onboarding";
 import { registerKeptOwnerWallet } from "@/onboarding/owner-key";
 import { TextBox } from "./SignedText";
 import { ExplorerLinks } from "./TransactionFailure";
@@ -121,7 +121,7 @@ export function Connect({ onDone }: { onDone: (session: Session) => void }) {
       wallet.features.includes("solana:signMessage") || wallet.features.includes(SIGN_OWNER_TEXT)
   );
   const { setup, step, funding, retry } = useSetup(onDone);
-  const [onboarding, setOnboarding] = useState(false);
+  const [onboarding, setOnboarding] = useState<OnboardingMode | null>(null);
   const warmingUp = state.status === "pending" || state.status === "reconnecting";
 
   useEffect(() => {
@@ -132,12 +132,24 @@ export function Connect({ onDone }: { onDone: (session: Session) => void }) {
   // A wallet that the plugin reconnected on load opens the session with no click. Onboarding
   // connects the wallet of its new key and opens the bunker itself, so the session waits for it.
   useEffect(() => {
-    if (!onboarding && state.status === "connected" && state.connected !== null && setup.isIdle) {
+    if (
+      onboarding === null &&
+      state.status === "connected" &&
+      state.connected !== null &&
+      setup.isIdle
+    ) {
       setup.mutate(state.connected);
     }
   }, [onboarding, state.status, state.connected, setup.isIdle, setup.mutate]);
 
-  if (onboarding) return <Onboarding onClose={() => setOnboarding(false)} />;
+  if (onboarding !== null)
+    return <Onboarding start={onboarding} onClose={() => setOnboarding(null)} />;
+
+  // The reconnected wallet would fail again on a retry, so restore leaves the failed setup first.
+  const restore = () => {
+    retry();
+    setOnboarding("restore");
+  };
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-lg flex-col gap-3xl py-(--layout-app-section-y) ps-[max(var(--layout-margin),env(safe-area-inset-left,0px))] pe-[max(var(--layout-margin),env(safe-area-inset-right,0px))] lg:max-w-(--container-lg)">
@@ -173,7 +185,7 @@ export function Connect({ onDone }: { onDone: (session: Session) => void }) {
             <WalletChoices
               wallets={wallets}
               onChoose={setup.mutate}
-              onOnboard={() => setOnboarding(true)}
+              onOnboard={() => setOnboarding("choose")}
             />
           ) : (
             <SetupProgress
@@ -182,6 +194,7 @@ export function Connect({ onDone }: { onDone: (session: Session) => void }) {
               failure={setup.isError ? describeUnknown(setup.error) : null}
               failureLinks={setup.isError ? explorerLinks(failedTransaction(setup.error)) : []}
               onRetry={retry}
+              onRestore={unregisteredOwnerKey(setup.error) ? restore : null}
             />
           )}
         </section>
@@ -266,12 +279,18 @@ function WalletMenu(props: {
   );
 }
 
+function unregisteredOwnerKey(error: unknown): boolean {
+  return error instanceof DevnetError && error.failure.kind === "unregisteredOwnerKey";
+}
+
+/// `onRestore` is set when the failure is an owner key that only a restore can register.
 function SetupProgress(props: {
   step: number;
   funding: Funding | null;
   failure: string | null;
   failureLinks: ExplorerLink[];
   onRetry: () => void;
+  onRestore: (() => void) | null;
 }) {
   return (
     <div className="flex flex-col gap-md">
@@ -308,9 +327,15 @@ function SetupProgress(props: {
             <Alert.Description>{props.failure}</Alert.Description>
             <ExplorerLinks links={props.failureLinks} />
           </div>
-          <Button size="sm" variant="secondary" onClick={props.onRetry}>
-            Try again
-          </Button>
+          {props.onRestore === null ? (
+            <Button size="sm" variant="secondary" onClick={props.onRetry}>
+              Try again
+            </Button>
+          ) : (
+            <Button size="sm" variant="secondary" onClick={props.onRestore}>
+              Restore from 24 words
+            </Button>
+          )}
         </Alert.Root>
       )}
     </div>

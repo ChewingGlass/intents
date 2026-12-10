@@ -77,10 +77,7 @@ export async function startSession(owner: OwnerSigner, hooks: SetupHooks): Promi
   void forgetKeyPair(FORMER_FEE_PAYER);
 
   if (owner.kind === OWNER_ML_DSA_44 && !(await mlDsa44KeyRegistered(owner.address))) {
-    fail({
-      kind: "wallet",
-      reason: `${owner.wallet.name} has no registered key on devnet. Restore it from its 24 words to register the key and open its bunker.`,
-    });
+    fail({ kind: "unregisteredOwnerKey", wallet: owner.wallet.name });
   }
 
   hooks.onStep(1);

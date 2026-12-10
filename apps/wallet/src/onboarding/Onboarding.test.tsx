@@ -124,7 +124,7 @@ afterEach(async () => {
 function renderOnboarding(onClose = vi.fn()) {
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <Onboarding onClose={onClose} />
+      <Onboarding start="choose" onClose={onClose} />
     </QueryClientProvider>
   );
 
