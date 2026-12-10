@@ -24,7 +24,10 @@ async function vaultLabel(wallet: WalletPage): Promise<string> {
     .filter({ hasText: vault });
   await expect(contact, `the book has no label for the vault ${vault}`).toBeVisible();
 
-  return ((await contact.locator("[data-list-title]").textContent()) ?? "").trim();
+  // The title holds the name, then a badge of the label's kind.
+  return contact
+    .locator("[data-list-title]")
+    .evaluate((title) => title.firstChild?.textContent?.trim() ?? "");
 }
 
 /// Whether the wallet page lists a lent position with `place`, such as "kamino lend usdc".
