@@ -99,6 +99,9 @@ export interface WalletState {
   liquid: ValuedPosition[];
   /// The held tokens that are positions themselves, such as a liquidity position's mint.
   positions: HeldPosition[];
+  /// The share tokens that the page lists as positions. `holdings` holds them too, so a command
+  /// counts them.
+  positionTokens: ReadonlySet<string>;
   collectibles: Collectible[];
   multisigs: MultisigAccount[];
   /** The validators that devnet lists. */

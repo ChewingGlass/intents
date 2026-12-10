@@ -51,6 +51,7 @@ import { NamePrompt, type RowCommands } from "./RowActions";
 import { ScopePage } from "./Scope";
 import { AppSidebar, hashOf, Page, type Route, routeOf } from "./Shell";
 import { TransactionFailure } from "./TransactionFailure";
+import { listedHoldings } from "./tokens";
 
 /// The page opens on connect, as a first visit does. A page's hash opens a connected wallet there.
 function useRoute(): [Route | null, (route: Route | null) => void] {
@@ -103,6 +104,8 @@ export function App() {
   );
 }
 
+const NO_POSITION_TOKENS: ReadonlySet<string> = new Set();
+
 interface SessionWallet {
   wallet: WalletState;
   activity: Activity[];
@@ -140,6 +143,7 @@ function useSessionWallet(
     earn: reading?.earn ?? [],
     liquid: reading?.liquid ?? [],
     positions: reading?.positions ?? [],
+    positionTokens: reading?.positionTokens ?? NO_POSITION_TOKENS,
     stakes: reading?.stakes ?? [],
     validators: validators.data ?? [],
     collectibles: reading?.collectibles ?? [],
@@ -497,7 +501,15 @@ function WalletPage(props: {
       </div>
       <div className="grid grid-cols-1 gap-xl pt-(--gap-lg) max-sm:order-3 lg:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-xl">
-          <Holdings holdings={props.wallet.holdings} before={props.before} commands={commands} />
+          <Holdings
+            holdings={listedHoldings(props.wallet.holdings, props.wallet.positionTokens)}
+            before={
+              props.before === null
+                ? null
+                : listedHoldings(props.before, props.wallet.positionTokens)
+            }
+            commands={commands}
+          />
           <Positions wallet={props.wallet} commands={commands} />
           <Collectibles wallet={props.wallet} commands={commands} />
         </div>

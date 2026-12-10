@@ -35,6 +35,7 @@ export function testWallet(overrides: Partial<WalletState> = {}): WalletState {
     earn: [],
     liquid: [],
     positions: [],
+    positionTokens: new Set(),
     collectibles: [],
     multisigs: [],
     validators: [{ kind: "validator", name: "Validator vgcD…nWjG", vote: VOTE, commission: 0 }],

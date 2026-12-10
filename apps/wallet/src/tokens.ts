@@ -25,6 +25,14 @@ export function solBalance(holdings: Holding[]): number {
   return holdings.find((holding) => holding.mint === SOL_MINT)?.amount ?? 0;
 }
 
+/// The holdings that the holdings list shows: each one but the share tokens that show as positions.
+export function listedHoldings(
+  holdings: readonly Holding[],
+  positionTokens: ReadonlySet<string>
+): Holding[] {
+  return holdings.filter((holding) => !positionTokens.has(holding.mint));
+}
+
 /// A balance that changed between two reads of the same holdings.
 export interface HoldingChange {
   mint: string;
