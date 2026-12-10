@@ -4,13 +4,11 @@
 use serde_json::{Map, Value};
 
 use sdp_intents_render::{Reader, Value as Read};
-use sdp_intents_spec::{BaseType, Interface, ValueType};
+use sdp_intents_spec::{Interface, ValueType};
 
-use crate::json::{base58, from_base58, hex};
+use crate::json::{base58, hex};
 use crate::read::ReadAmount;
 use crate::PlanError;
-
-const LENGTH_PREFIX: usize = 4;
 
 /// Each output of the interface, by name, in borsh and in order.
 pub(crate) fn encode_outputs(interface: &Interface<'_>, outputs: &Map<String, Value>) -> Result<Vec<u8>, PlanError> {
@@ -87,84 +85,17 @@ fn value_json(value: &Read<'_>) -> Value {
     }
 }
 
+/// A read states each integer as a decimal string, so a JSON number is refused.
 fn encode(value: &Value, value_type: ValueType) -> Option<Vec<u8>> {
-    if !value_type.array {
-        return encode_base(value, value_type.base);
-    }
+    let states_a_number = value.as_array().map_or(value.is_number(), |items| items.iter().any(Value::is_number));
 
-    let items = value.as_array()?;
-    let encoded = items.iter().map(|item| encode_base(item, value_type.base)).collect::<Option<Vec<_>>>()?;
-
-    Some([length_prefix(items.len())?.to_vec(), encoded.concat()].concat())
-}
-
-fn encode_base(value: &Value, base: BaseType) -> Option<Vec<u8>> {
-    match base {
-        BaseType::Bool => Some(vec![u8::from(value.as_bool()?)]),
-        BaseType::Address | BaseType::Mint => from_base58(value.as_str()?).map(|address| address.0.to_vec()),
-        BaseType::String => prefixed(value.as_str()?.as_bytes()),
-        BaseType::Bytes => prefixed(&decode_hex(value.as_str()?)?),
-        BaseType::Intent | BaseType::StatedIntent => None,
-        integer @ (BaseType::U8
-        | BaseType::U16
-        | BaseType::U32
-        | BaseType::U64
-        | BaseType::U128
-        | BaseType::I8
-        | BaseType::I16
-        | BaseType::I32
-        | BaseType::I64
-        | BaseType::I128) => encode_integer(value.as_str()?, integer),
-    }
-}
-
-/// The integer in little endian, at its type's width. A value outside the type's range has no form.
-fn encode_integer(text: &str, base: BaseType) -> Option<Vec<u8>> {
-    Some(match base {
-        BaseType::U8 => text.parse::<u8>().ok()?.to_le_bytes().to_vec(),
-        BaseType::U16 => text.parse::<u16>().ok()?.to_le_bytes().to_vec(),
-        BaseType::U32 => text.parse::<u32>().ok()?.to_le_bytes().to_vec(),
-        BaseType::U64 => text.parse::<u64>().ok()?.to_le_bytes().to_vec(),
-        BaseType::U128 => text.parse::<u128>().ok()?.to_le_bytes().to_vec(),
-        BaseType::I8 => text.parse::<i8>().ok()?.to_le_bytes().to_vec(),
-        BaseType::I16 => text.parse::<i16>().ok()?.to_le_bytes().to_vec(),
-        BaseType::I32 => text.parse::<i32>().ok()?.to_le_bytes().to_vec(),
-        BaseType::I64 => text.parse::<i64>().ok()?.to_le_bytes().to_vec(),
-        BaseType::I128 => text.parse::<i128>().ok()?.to_le_bytes().to_vec(),
-        BaseType::Bool
-        | BaseType::Address
-        | BaseType::Mint
-        | BaseType::String
-        | BaseType::Bytes
-        | BaseType::Intent
-        | BaseType::StatedIntent => return None,
-    })
-}
-
-fn prefixed(bytes: &[u8]) -> Option<Vec<u8>> {
-    Some([length_prefix(bytes.len())?.to_vec(), bytes.to_vec()].concat())
-}
-
-fn length_prefix(len: usize) -> Option<[u8; LENGTH_PREFIX]> {
-    u32::try_from(len).ok().map(u32::to_le_bytes)
-}
-
-fn decode_hex(text: &str) -> Option<Vec<u8>> {
-    let digits = text.as_bytes();
-
-    if !digits.len().is_multiple_of(2) {
-        return None;
-    }
-
-    digits
-        .chunks(2)
-        .map(|pair| core::str::from_utf8(pair).ok().and_then(|pair| u8::from_str_radix(pair, 16).ok()))
-        .collect()
+    (!states_a_number).then(|| sdp_intents_compiler::borsh_from_json(value, value_type)).flatten()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sdp_intents_spec::BaseType;
 
     fn of(base: BaseType, array: bool) -> ValueType {
         ValueType { base, array }

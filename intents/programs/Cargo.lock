@@ -3095,6 +3095,7 @@ dependencies = [
  "base64 0.23.1",
  "bs58",
  "sdp-intents-bunker-text",
+ "sdp-intents-compiler",
  "sdp-intents-engine",
  "sdp-intents-guards",
  "sdp-intents-owner-schemes",
