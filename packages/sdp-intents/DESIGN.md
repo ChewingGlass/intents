@@ -801,7 +801,9 @@ signer input other than the PDA is a new account:
    It sends a co-signed relay only with the caller's `bunkerText`, the owner, the vault and that
    signature, and checks the same rule.
 3. A relay signs only as the fee payer. Kora pays the network fee of each signature, so the text's
-   relay fee is the quote times the signer count. The service does not submit a relayed step with a
+   relay fee is the quote times the signer count. The count includes the write of the signature
+   buffer when the owner's signature does not fit the execute. The service and the wallet's review
+   decide that with one function (`unsigned_signature_placement`). The service does not submit a relayed step with a
    new signer. It answers the transaction, and the caller signs as the new key and sends it to
    `POST /v1/bunker/relay` with `signatures`. The gateway checks each signature before Kora signs.
 4. A Squads proposal names Squads' ephemeral signers (4.7.1).
@@ -972,13 +974,15 @@ rules make a book label name exactly one address:
    address holds. The planner refuses a book that holds one label twice, and the registry refuses
    two hinted entries with one label. Only a book from before this rule can hold them.
 3. `check_label_for_address` refuses a reserved label: `none`, `your vault`, `SOL` for any mint
-   other than native SOL, and `my vault` for any address other than the book's owner. A label is
-   shorter than an address, so it cannot read as one.
+   other than native SOL, and an own label for any address other than the book's owner. An own
+   label is `Vault <n>`, which a bunker writes when it adds vault `n`, or `my vault`, which `open`
+   wrote before vaults had indexes. A label is shorter than an address, so it cannot read as one.
 
 **`my vault` names the signer.** The registry's writes, its builder and the CLI's lint refuse `my
 vault`, in any case, for any address other than the owner of the book or list. The renderer prints
 such an entry of an older book as its address, and never prints an implementation's `my vault`. So
-`my vault` in a signed text names the signer: for a bunker, its vault, whose own book `open` labels.
+`my vault` in a signed text names the signer: for a bunker, its vault. `open` now labels vault 0
+`Vault 0`, which names the signer in the same way.
 
 So an attacker can make a text name the attacker's address by a trusted label only with a
 `labels.add` that the signer signed. That text prints each address that the book does not hold in
@@ -1107,11 +1111,11 @@ scratch account to its payer. No built instruction may name the scratch account.
 must be a payer, a signer input, or an account that the builder creates.
 
 **Bunker.** A bunker (`programs/bunker`) is the simplest such wallet. Its one owner signs text in
-place of transactions, and a browser wallet shows the text as it signs. The vault, a PDA
-with no data, holds the funds, and anyone sends and pays.
+place of transactions, and a browser wallet shows the text as it signs. Each vault, a PDA
+with no data at `["vault", bunker, index]`, holds funds, and anyone sends and pays.
 
 ```
-[bunker.execute { relay_fee, invocation, issued_at, lane, nonce, envelope, signature }]
+[bunker.execute { vault_index, relay_fee, invocation, issued_at, lane, nonce, envelope, signature }]
 ```
 
 1. The bunker expands the compact invocation. It reads the document IDs from the supplied registry version accounts.
@@ -1123,9 +1127,10 @@ with no data, holds the funds, and anyone sends and pays.
    signature over the full text. The scheme comes from `BunkerV1.owner_kind`, never from the
    request. The signature is a kind and opaque bytes, and only the module of the kind in
    `sdp-intents-owner-schemes` reads the bytes.
-4. After a blank line, the suffix names the rent that the vault pays when it pays any, a relay's
-   fee, `Network: <cluster>`, `Nonce:`, and `Valid:`, one per line. The nonce derives from the
-   bunker's address, so the text names the bunker without a line of its own.
+4. After a blank line, the suffix names the rent that the vault pays when it pays any (`Rent:`),
+   a relay's fee (`Relay:`), `Vault: <index>`, `Network: <cluster>`, `Nonce:`, and `Valid:`, one
+   per line. The nonce derives from the bunker's address, so the text names the bunker without a
+   line of its own. The index fixes the vault, so a text runs only from the vault that it names.
    The rent line names the vault as the registry's part does: by the label of the hinted entry
    of the vault's own book that names the vault, or else by its address. The planner hints that entry.
    The bunker reads the nonce from its state. The nonce moves after the signature check, so the text runs once.
@@ -1143,6 +1148,21 @@ with no data, holds the funds, and anyone sends and pays.
    no labels. A value that the owner does not see may make a text fail. It must never select between
    operations.
 
+**Lanes and cancel.** A bunker keeps an epoch and eight lanes (`bunker-text/src/nonce.rs`). A text
+names one lane's nonce as `Nonce: <lane>-<base58>`, so texts on different lanes land in any order.
+A text that runs moves its lane, and a text that changes the vault's own book moves every lane. A
+cancel takes `{ vault_index, lane, envelope, signature }` and its text has no window:
+
+```
+cancel every unexecuted text[ in lane <n>] of vault <vault>
+
+Network: <cluster>
+Nonce: <nonce>
+```
+
+A cancel of every lane moves the epoch, which moves every lane's nonce at once. A cancel stops the
+texts of every vault of the bunker.
+
 **Open.** The owner signs an open text, and anyone can send and pay for the `open`:
 
 ```
@@ -1153,26 +1173,30 @@ Network: <cluster>
 
 The text names the bunker, its vault and the network, so a signature opens no other bunker and no
 bunker on another cluster. It names no nonce, because `open` creates the bunker's account and so
-runs once. `OpenArgs` is `{ owner, kind, envelope, signature }`. Every owner kind shares the seed
-`["bunker", owner]`, and the bunker has no state before `open`, so the kind in the args selects the
-scheme. `open` verifies through the same function as the other owner texts: an Ed25519 owner signs
-with the key in `owner`, raw or in an off-chain message, and an ML-DSA-44 owner signs the raw text
-with the complete key account that `owner` names. Without the signature, anyone could open an
-Ed25519 bunker at the SHA-256 of a registered ML-DSA-44 key, and take that owner's bunker and vault
-addresses. Such an open needs an Ed25519 signature by that hash as a key, which no one can make.
+runs once. `OpenArgs` is `{ owner, kind, envelope, signature }`. The bunker is at
+`["bunker", create_key]`. The create key is a new key that signs `open` once, beside the payer.
+`BunkerV1.create_key` keeps it, and every other instruction derives the bunker from it, so the
+address stays when the owner changes. The bunker has no state before `open`, so the kind in the
+args selects the scheme. `open` verifies through the same function as the other owner texts: an
+Ed25519 owner signs with the key in `owner`, raw or in an off-chain message, and an ML-DSA-44 owner
+signs the raw text with the complete key account that `owner` names. Without the signature, anyone
+could open a bunker for an owner and list it in that owner's key account. `open` also creates the
+wallet lookup of vault 0, and adds the bunker to the owner's key account.
 
 `open` also calls the registry's `label_bunker_vault`, signed by the bunker PDA, which
-writes the vault as `my vault` into the vault's book and creates the book when it is missing. The
-registry derives the bunker, the vault and the book from the owner, so no caller chooses the label or
-the address. A book that names the vault already, holds every kind, or holds `my vault` for another
-address stays as it is, so a reopen never fails. Anyone can create an owner's book with this one
+writes the vault as `Vault 0` into the vault's book and creates the book when it is missing.
+`add_vault` and `migrate_bunker` call it for their vaults. Its data is `{ create_key, vault_index }`,
+and the registry derives the bunker, the vault and the book from it, so no caller chooses the label
+or the address. A book that names the vault already, holds every kind, or holds the label for
+another address stays as it is, so a changed book never stops an open. Anyone can create an owner's book with this one
 true entry, and with nothing else: no other entry, and no state that stops a later write by the
 owner.
 
 The service's wallet setup (`POST /v1/wallets`) answers `openText` for a bunker that is not open.
 The caller signs it and sends the request again with `ownerKind`, `signature` and `signedForm`. The
-service checks the signature before it builds the open, and with relay execution Kora pays the
-rent. A page renders the open text itself (the owner review of kind `open`) and signs only when
+service checks the signature before it builds the open. With relay execution, it then answers the
+open's message, and the request again with `messageBytes` and the create key's
+`createKeySignature` sends the open. Kora pays the rent. A page renders the open text itself (the owner review of kind `open`) and signs only when
 the service's text is the same.
 
 **Key account.** An ML-DSA-44 owner's key is too large for `BunkerV1.owner`, which holds its
@@ -1184,6 +1208,24 @@ registration first therefore does not stop the owner's calls. A call on a comple
 nothing, and a key that differs from the stored one fails. Verification refuses an account that is
 not complete. A key account does not close.
 
+The key account lists the 32-byte addresses of its owner's bunkers after the fixed part. Only the
+wallet reads the list, and no signature check depends on it. `open` adds a bunker, and `set_owner`
+moves it from the old owner's list to the new one's. A listed bunker can name another owner until
+`set_owner` moves it, so a reader compares each bunker's owner. An Ed25519 key fits
+`BunkerV1.owner`, so its key account at `["owner-key", 0, key]` holds only the header and the list.
+Its first `open` or `set_owner` creates it, and `register_key` refuses Ed25519.
+`GET /v1/owners/{owner}/bunkers?kind=` answers the listed bunkers that still name the owner.
+
+**Owner schemes.** `sdp-intents-owner-schemes` holds one module for each owner kind behind
+`OwnerScheme`: its kind, its signature length, its identity, and `verify`. A stored-key scheme
+(`StoredKeyScheme`) also states the length of its key and of its prepared form, and prepares the
+key in parts. The key account's layout is generic over the scheme. An ML-DSA-44 owner signs only
+the raw text, never an off-chain envelope.
+
+**Migration.** `migrate_bunker`, `migrate_vault_tokens` and `close_migrated_bunker` move a bunker of
+the old `["bunker", owner]` layout to a create-key bunker with its SOL and tokens, then close the
+old account. They are temporary, and `programs/bunker/src/legacy.rs` goes away with them.
+
 `POST /v1/owner-keys` registers the key through Kora with the one canonical transaction of three
 calls. It reads the account first, as `register_key` does. It continues a partial account with the
 same key, answers a complete one with a `null` signature and no transaction, and refuses an account
@@ -1194,9 +1236,11 @@ beside its one open. The rent of the key account, about 0.153 SOL, does not come
 can exceed the 4,096 bytes of a v1 transaction. `check-call` measures the signed transaction. When
 it does not fit, the fee payer first sends `write_signature_buffer`, which writes the signature to
 its buffer for the bunker at `["signature-buffer", bunker, writer]`. The execute then takes
-`OwnerSignatureSource::Buffer` and names the buffer as its sixth account. It reads the signature
-only from a buffer that the signing writer wrote for this bunker, and closes the buffer to the
-writer. `close_signature_buffer` returns the rent of a buffer that no execute read. Only the writer
+`OwnerSignatureSource::Buffer` and names the buffer as its fifth account. It reads the signature
+only from a buffer that the signing writer wrote for this bunker. It runs the intent, pays the relay
+fee, and closes the buffer to the writer last. The close moves lamports directly, and a later call
+copies the lamports of its own accounts only. So a call after the close makes the runtime refuse the
+execute as unbalanced when the writer also takes the fee. `close_signature_buffer` returns the rent of a buffer that no execute read. Only the writer
 can use or close its buffer, so a buffer gives no other account any power. The relay lands the
 write first and quotes the signature of both transactions.
 
@@ -1245,7 +1289,7 @@ Private ring instructions retain their existing format and SlotHashes policy. Th
 `InnerIntent::as_pda` takes the PDA's seeds, a `SignedTextPolicy`, and a `RentPolicy`.
 It refuses the PDA as a fee payer and any book that the policy does not allow.
 `ExternalOnly` also refuses the PDA as a rent payer. The private ring retains this policy.
-The bunker uses `SignedByOwner`. Its signed text binds ` | rent up to <amount> SOL from <vault>`.
+The bunker uses `SignedByOwner`. Its signed text binds the line `Rent: up to <amount> SOL from <vault>`.
 Vault-funded rent requires onchain guarantees. The bunker reconstructs the clause from the actual check arguments.
 `end_intent` enforces that cap. The request defaults the rent payer to the vault unless another payer is explicit.
 Only `InnerIntent::begin` makes a `BegunIntent`, and only
@@ -1273,13 +1317,13 @@ A bunker request identifies the spending vault, without its owner's key:
 `type` selects the wallet resolver. It grants no authority.
 The service reads `WalletLookupV1` at seeds `["wallet", vault]`, owned by the bunker program.
 The lookup stores version 1, the bunker, the vault's index, the canonical bump, and five reserved bytes that must be zero.
-Its data takes 40 bytes after the eight-byte discriminator. `open` creates the lookup of vault 0, and nothing changes it, so it is only the index from a vault to its bunker.
+Its data takes 40 bytes after the eight-byte discriminator. `open` creates the lookup of vault 0, and `add_vault` creates each other vault's. Nothing changes a lookup, so it is only the index from a vault to its bunker.
 The service keeps the pair of a vault, because it never changes, and derives the vault again from the bunker and the index.
 It reads the owner from the bunker state on each request, because the owner can change.
 It validates the bunker state's program owner, discriminator, and stored authority.
 Only this resolver constructs the authority used for signing. Client progress never supplies a trusted authority.
 
-Setup uses `POST /v1/wallets` with `{ type: "bunker", owner, execution }`.
+Setup uses `POST /v1/wallets` with `{ type: "bunker", createKey, owner, ownerKind, execution }`, and the signatures of the open as **Open** describes.
 It creates the bunker state if absent and registers the lookup. Existing valid registration returns without a transaction.
 Without relay execution, setup takes `payers.fee` and returns an unsigned transaction.
 The owner's key is required for setup only. Normal operation requests identify the vault.
@@ -1317,8 +1361,8 @@ Wallet execution uses `payers.fee` instead and returns a transaction for that pa
 Metadata includes `maxMessageAgeSeconds`.
 
 **Optional relay fee.** A `relay_fee` in `execute` adds an exact payment from the vault to a relay.
-Its signed text adds ` | paying transaction fee of <amount> SOL to relay <address>` before the bunker suffix.
-A token fee instead names `<amount> base units of token <mint>`. The full mint and recipient addresses are signed.
+Its signed text adds the line `Relay: <amount> SOL to <recipient>` to the bunker suffix.
+A token fee instead reads `Relay: <amount> base units of token <mint> to <recipient>`. The full mint and recipient addresses are signed.
 The instruction runs the checked intent, then pays the fee. Either both succeed or neither changes state.
 An `execute` with no `relay_fee` pays no relay.
 
@@ -1364,9 +1408,9 @@ Wallet setup uses a separate admission path that requires the exact canonical re
 Setup cannot transfer user funds. An abusive local client can spend relay funds on new wallet registrations.
 An intent cannot spend the relayer's lamports. The bunker refuses a span signer other than the vault
 that is not a new account, and the gateway refuses the relayer outside its payer places (4.5).
-The quote counts each signer of the message's header, because the network charges each signature.
-Kora pays the rent of one bunker and its vault's book, about 0.0055 SOL, for each paid execute with
-an `open`. The fee does not cover it, because the fee can be a token, which has no rate to SOL here.
+The quote counts each signer of the message's header, and the signature buffer's write when the execute reads one, because the network charges each signature.
+Kora pays the rent of one bunker, its vault's book, its wallet lookup, and the growth of the owner's
+key account for each paid execute with an `open`. The fee does not cover it, because the fee can be a token, which has no rate to SOL here.
 A compromised planner can propose misleading fees, but cannot change a signed fee or bypass the registry check.
 A compromised gateway can spend the local relay's funds within Kora's policies. It cannot debit a bunker without signed authorization.
 Signed text and transactions are public. Generated local keys and API keys stay in the ignored local test directory.
@@ -1455,11 +1499,12 @@ or a bunker's owner, reads what the vote is for:
 ```
 chewing.glass/squads.v4.approve@1.3.1
 
-approve tx 1 of <multisig> as "my vault"
+approve tx 1 of <multisig> as "Vault 0"
   chewing.glass/system.token.transfer@1.0.2
   transfer 1 SOL from <vault 0> ("multisig vault 0") to <recipient>
   Checked: guarantees, instructions
 
+Vault: 0
 Network: Mainnet
 Nonce: 0-<nonce>
 Valid: <date> <from> to <to> UTC
@@ -1593,6 +1638,10 @@ caller's witness, and its block states `Checked: none`.
   which bound every lamport that the vault loses beyond the stated outflows, rent or not. The
   proposal states it in lamports, because an amount display names a mint or a decimals input, and
   the interface has neither. Each vote states it in SOL in those words when it is above zero.
+  A cap of zero fails any transaction that creates an account, so the wallet states a measured cap
+  when the command states none. `POST /v1/proposals/rent` plans the transaction with the vault as
+  its fee and rent payer and answers the rent cap of its `begin_intent`. The cap goes into the
+  wallet's own request, so the member's review matches the plan, and the proposal's text states it.
 
 A proposal leaves out an option that it does not set.
 
@@ -1674,9 +1723,9 @@ A bunker's owner can limit the vault to a list of intents, and lock the list so 
 widens again. The vault then acts as a very explicit multisig of one.
 
 **Layout.** The bunker's account is an Anchor v2 `Slab<BunkerV1, ScopeEntry>`. The header is the
-fixed part: the owner, version 1, the owner's kind, the epoch, the eight lanes, two bumps,
-`scope_mode`, the maximum message age, and 71 reserved bytes that must be zero. `const` assertions
-pin each offset and the 400-byte size, in the program and in `bunker-text/src/account.rs`, whose
+fixed part: the owner, version 1, the owner's kind, the epoch, the eight lanes, the bump,
+`scope_mode`, the maximum message age, the create key, and 71 reserved bytes that must be zero.
+`const` assertions pin each offset and the 431-byte size, in the program and in `bunker-text/src/account.rs`, whose
 `BunkerAccount::parse` every off-chain reader uses. A `u32` count and the entries follow, sorted by
 key. Each entry is 128 bytes:
 
@@ -1794,7 +1843,7 @@ transaction bytes. Each entry holds 128 bytes of rent, about 0.00089 SOL, which 
 | A nested step or a stored intent is out of scope | Stated intents, witnesses and flow steps pass the same check | `a_flow_with_one_out_of_scope_step_is_refused`, `a_scoped_member_refuses_an_out_of_scope_stored_intent` |
 | A raw Squads proposal runs without its intent's checks | `begin_inner_intent` with the refusing output policy refuses an unchecked witness | `a_scoped_member_refuses_a_raw_proposal` |
 | A rejection is taken as an approval | A rejection has no intent output and authorizes nothing. An approval of the same proposal still checks the stored intents. | `a_scoped_member_rejects_an_out_of_scope_proposal_that_it_cannot_approve`, `a_rejection_names_its_proposal_and_refuses_a_closed_one` |
-| The paid relay path skips the check | Both executes share `Execution::run_compact` | `the_paid_execute_checks_the_scope` |
+| The paid relay path skips the check | The one `execute` runs every intent through `Execution::run` | `the_paid_execute_checks_the_scope` |
 | A relayer stores a key that the owner did not read | The bunker hashes each key from the signed names | `scope_entries::named` |
 | A narrowing widens, or a widening narrows | Each direction has one checked constructor | `each_direction_moves_the_mode_one_way`, `widen_and_narrow_each_move_the_scope_one_way` |
 | A locked scope changes | The scope check applies to the admin intents | `a_scope_without_set_owner_refuses_it` |
@@ -2174,7 +2223,7 @@ pub struct VersionIndexV1 {
 | `begin_intent` | None | Checks the instructions after it in the transaction, and its flow step, and writes the guards to the fee payer's scratch account (4.6) |
 | `begin_inner_intent` | None | Checks an intent against instructions passed as data, and writes its guards and its part of the text to the scratch account. A program calls it by CPI (4.7) |
 | `end_intent` | None | Evaluates the guards after the span or the caller runs, and closes the scratch account to its payer (4.5) |
-| `label_bunker_vault` | The bunker PDA of the owner, by CPI from its `open` | Writes the vault as `my vault` into the vault's book, unless the book names the vault already (4.5, 4.7) |
+| `label_bunker_vault` | The bunker PDA of the create key, by CPI from `open`, `add_vault` and `migrate_bunker` | Writes vault `n` as `Vault <n>` into the vault's book, unless the book names the vault already (4.5, 4.7) |
 
 **Administration as intents.** The `registry.*` interfaces of `chewing.glass` make each change that an
 authority signs an intent: approve, unapprove, set the head, remove, deprecate, clear the

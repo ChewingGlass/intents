@@ -92,7 +92,8 @@ The registry verifies no signature. The bunker reads the text from the scratch a
 passed to `begin_inner_intent`, adds its suffix, and verifies the owner's signature by the owner kind
 in its state. Its one `execute` takes an optional relay fee. `open` verifies the owner's signature
 of an open text that names the bunker, the vault and the network (`bunker_open_text`), by the kind
-in its args, so no one can open a bunker of another kind at an owner's address.
+in its args. The bunker is at the address of a one-time create key, so the signature is what binds
+the owner to the bunker and to the owner's key account.
 
 An ML-DSA-44 signature is 2,420 bytes, so a large execute and its signature can exceed the 4,096
 bytes of a v1 transaction. `check-call` measures the signed transaction, and when it does not fit,

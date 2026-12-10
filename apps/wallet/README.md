@@ -1,9 +1,9 @@
 # Bunker wallet
 
-A wallet for a bunker vault on devnet. The owner's wallet signs only texts. The page's own fee
-payer, an Ed25519 key that the browser keeps in IndexedDB, pays every fee and holds only devnet
-SOL. Each action asks the intents service for a plan, shows the text that the owner signs, and
-sends the transactions after the owner signs it.
+A wallet for a bunker vault on devnet. The owner's wallet signs only texts. Kora pays every
+network fee through the service's relay, and the vault pays the relay's fee and the rent of what a
+text creates. Each action asks the intents service for a plan, shows the text that the owner
+signs, and sends the transactions after the owner signs it.
 
 ## Run it
 
@@ -17,8 +17,13 @@ The dev server forwards `/api` to the service on port 8790. A build for the host
 `VITE_SERVICE_URL` and `VITE_RPC_URL`. The sidebar's Registry item opens `VITE_REGISTRY_URL`, which
 defaults to a registry explorer on port 5181. See `apps/intents-playground/README.md`.
 
-Public devnet closed its RPC faucet. On first connect, the page shows its fee payer's address. Fund
-it at faucet.solana.com, and the page moves the spare SOL into the vault.
+Public devnet closed its RPC faucet. On first connect, a wallet that holds devnet SOL opens and
+funds the vault in one approval. Otherwise the page shows the vault's address, and the person funds
+it at faucet.solana.com.
+
+The wallet plugin remembers the connected wallet. On a later visit the page shows the frame of the
+wallet page while the wallet reconnects and the session starts (`src/ShellSkeleton.tsx`). It shows
+the connect page only when setup fails, asks for funds, or finds no wallet to reconnect.
 
 ## Post-quantum owner
 
@@ -30,8 +35,19 @@ The restore flow takes the words again. The relay then registers the key account
 prompt. A retry continues from the step that failed. Each signature unlocks the seed for one call
 and zeroes the secret key after it signs.
 
+The page opens the bunker at a one-time create key. It keeps the key in IndexedDB until the open
+lands, then deletes it. A session starts from the first bunker that the owner's key account lists.
+A session refuses an ML-DSA-44 owner whose key account does not exist, and the connect page then
+offers the restore flow, which registers the key.
+
 A send that does not fit one transaction with its 2,420-byte signature goes in two: the relay first
-writes the signature to its signature buffer, then sends the execute that reads it.
+writes the signature to its signature buffer, then sends the execute that reads it. The relay's fee
+counts the signature of both transactions.
+
+The Owner key page moves the bunker to a new post-quantum key or to a Solana wallet's Ed25519 key.
+The new key first signs a test message, which the page checks as the bunker would. The current
+owner then signs `bunker/owner.set`, and the page connects as the new key. The passkey keeps two
+seed slots, `current` and `next`, so a rotation never overwrites the key that owns the bunker.
 
 On devnet the passkey signs in the wallet's origin. A mainnet build must name another signer
 origin: `SIGNER_ORIGIN` has the type `SignerOriginOf<typeof CLUSTER>`, so a mainnet build with the
@@ -108,12 +124,26 @@ read answers. The wallet writes one fitting choice into the command, and marks s
 
 Suggestions come from the input's type and label kind: the held tokens and the organization's lists,
 the label book, and one table of live entries for validators, stake accounts, multisigs and
-proposals (`src/model/live.ts`).
+proposals (`src/model/live.ts`). A row notes why its value cannot work only when every route
+refuses a value that the person gave. A route that refuses a placeholder, or an input that a lookup
+fills, says nothing about the command. The X-ray of a planned command lists each route that the
+service weighed: the one that the intent names, and why each other one does not apply.
 
 Multisigs are Squads v4 multisigs on devnet, with the vault as a member. `create multisig` in the box
 creates one, and the multisig's page adds it by address. On that page, `propose transaction` takes
 any other command, which vault 0 signs. The owner's book holds the multisigs that the owner added:
 adding one is a `labels.add` of the kind `multisig`, and its label is its name.
+
+A followed multisig's label names its account, which neither holds funds nor signs. In every other
+address slot, such as a send's recipient, the label names the multisig's vault, and the account's
+own address is a problem. Only a slot that asks for a multisig, and the address lists of the label
+actions, take the account. The contacts page shows each entry's kind, and a followed multisig's
+vault.
+
+A proposal states the rent cap that the service measures for its transaction
+(`POST /v1/proposals/rent`), because a cap of zero fails any transaction that creates an account.
+A command can state its own cap before the transaction, as `propose transaction rent cap <lamports>
+send 1 sol to bob`.
 
 Each proposal row shows a button for each offered action that its multisig and index fill, whose
 verb starts with approve, reject or execute. Approve and reject show while the proposal is active
