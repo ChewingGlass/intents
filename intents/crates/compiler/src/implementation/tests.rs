@@ -476,27 +476,3 @@ fn an_owner_hint_names_a_token_2022_extension() {
         assert!(codes.contains(&Code::InvalidValue), "{text}: {codes:?}");
     }
 }
-
-/// An owner hint can compare a set `COption` address of the account with an input.
-#[test]
-fn an_option_hint_compiles_and_decompiles_to_its_bytes() {
-    let owner = "\"owner\": \"TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA\",\n      \"message\"";
-    let hinted = "\"owner\": \"TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA\", \"offset\": \"0\", \"optionEquals\": \"{inputs.to}\",\n      \"message\"";
-    let text = edit(SPL_TOKEN_TRANSFER, owner, hinted);
-    let compiled = compile_implementation(&text, &catalog()).unwrap();
-    let implementation = Implementation::parse(&compiled.bytes).unwrap();
-    let check = implementation.applies().unwrap().first().unwrap().option_equals().unwrap();
-    assert_eq!(
-        check,
-        sdp_intents_spec::OptionEquals { offset: 0, input: ValueRef { source: ValueSource::Input, index: 1 } }
-    );
-
-    let interface = catalog().compile_interface(TOKEN_TRANSFER).unwrap().bytes.clone();
-    let organizations = crate::Organizations::from([(crate::test_support::SOLANA_ORG, "chewing.glass".to_owned())]);
-    let json = crate::decompile_implementation(&compiled.bytes, &interface, &organizations).unwrap();
-    assert_eq!(json["applies"][0]["optionEquals"], "{inputs.to}");
-    assert_eq!(compile_implementation(&json.to_string(), &catalog()).unwrap().bytes, compiled.bytes);
-
-    let amount = edit(&text, "\"optionEquals\": \"{inputs.to}\"", "\"optionEquals\": \"{inputs.amount}\"");
-    assert!(compile_implementation(&amount, &catalog()).is_err());
-}

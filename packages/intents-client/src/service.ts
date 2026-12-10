@@ -160,9 +160,6 @@ export type AppliesCheck = { message?: string } & (
   | { account: string; owner: string; discriminator?: string }
   | { account: string; owner: string; extension: string }
   | { account: string; owner: string; withoutExtension: string }
-  /// At the byte `offset`, a decimal string, the account holds a set `COption` whose
-  /// address is the input that `optionEquals` names.
-  | { account: string; owner: string; offset: string; optionEquals: string }
 );
 
 /// An implementation as `intents/definitions` writes it, with the fields that the playground reads.

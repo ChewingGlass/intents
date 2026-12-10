@@ -51,8 +51,8 @@ pub use shielded::{ShieldedEntry, ShieldedProtocol, ShieldedV1};
 pub use stated_signers::{StatedSigners, StatedSignersV1};
 pub use view::Implementation;
 pub use wire::{
-    AccountV1, AppliesKind, AppliesV1, Encoding, ImplementationDocV1, InstructionV1, OptionEquals, OutputBindingV1,
-    RecipeKind, SegmentV1, COPTION_SOME, EXTENSION_BYTES, OPTION_EQUALS_BYTES,
+    AccountV1, AppliesKind, AppliesV1, Encoding, ImplementationDocV1, InstructionV1, OutputBindingV1, RecipeKind,
+    SegmentV1, EXTENSION_BYTES,
 };
 
 #[cfg(test)]

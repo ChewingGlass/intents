@@ -91,12 +91,6 @@ pub fn applies_text(view: &Implementation<'_>, applies: &AppliesV1, names: &Name
         AppliesKind::LacksExtension => {
             format!("{subject} is owned by {} and does not hold {}", address(applies.owner)?, extension(applies))
         }
-        AppliesKind::OptionEquals => {
-            let check = applies.option_equals()?;
-            let input = names.reference(check.input.source, check.input.index);
-
-            format!("{subject} is owned by {} and holds {input} at byte {}", address(applies.owner)?, check.offset)
-        }
     })
 }
 
@@ -109,7 +103,6 @@ pub fn unmet_text(kind: AppliesKind, input: &str, implementation: &str) -> Strin
         AppliesKind::Owner | AppliesKind::HasExtension | AppliesKind::LacksExtension => {
             format!("the {input} is not an account that {implementation} takes")
         }
-        AppliesKind::OptionEquals => format!("the {input} names another authority than {implementation} takes"),
         AppliesKind::InputPresent => format!("{implementation} needs the {input}"),
         AppliesKind::InputAbsent => format!("{implementation} takes no {input}"),
         AppliesKind::InputEquals | AppliesKind::InputNotEquals => {

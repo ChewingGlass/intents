@@ -74,10 +74,9 @@ pub use implementation::{check_flow_guarantees, FlowDocuments, GuaranteeError, S
 pub use implementation::{
     check_step_binding, AddressSource, AppliesKind, BinaryOp, BindingError, BindingInput, ComputeNode, ComputeOp,
     ConditionKind, DeclaredFlowTier, DerivedStepIntent, Encoding, EventCondition, EventLayout, EventType,
-    EventTypeKind, Implementation, LandedKind, LandedSource, OptionEquals, RecipeKind, Segment, ShieldedEntry,
-    ShieldedProtocol, StatedSigners, StepBinding, StepValue, StepVersions, Submitter, COPTION_SOME, EXTENSION_BYTES,
-    KEY_BYTES, MAX_EVENT_LAYOUT_NODES, MAX_KIND_NAME_BYTES, MAX_MATCH_BYTES, MAX_TAG_BYTES, OPTION_EQUALS_BYTES,
-    PATH_SEPARATOR, RECOVERY_BIT,
+    EventTypeKind, Implementation, LandedKind, LandedSource, RecipeKind, Segment, ShieldedEntry, ShieldedProtocol,
+    StatedSigners, StepBinding, StepValue, StepVersions, Submitter, EXTENSION_BYTES, KEY_BYTES, MAX_EVENT_LAYOUT_NODES,
+    MAX_KIND_NAME_BYTES, MAX_MATCH_BYTES, MAX_TAG_BYTES, PATH_SEPARATOR, RECOVERY_BIT,
 };
 pub use input_schema::{InputField, InputSchema};
 pub use intent::{Intent, IntentOptions};

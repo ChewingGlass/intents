@@ -5,7 +5,7 @@ use bytemuck::{Pod, Zeroable};
 use super::shielded::ShieldedV1;
 use super::stated_signers::StatedSignersV1;
 use crate::code::wire_code;
-use crate::{Address, DocumentHeaderV1, DocumentIdV1, PoolRefV1, RangeV1, SpecError, TableRefV1, ValueRef, ValueRefV1};
+use crate::{Address, DocumentHeaderV1, DocumentIdV1, PoolRefV1, RangeV1, TableRefV1, ValueRefV1};
 
 wire_code! {
     pub enum RecipeKind {
@@ -111,9 +111,6 @@ wire_code! {
         /// the Token-2022 extension that `AppliesV1::extension` names.
         HasExtension = 8,
         LacksExtension = 9,
-        /// The account is owned by `owner`, and at the offset of [`OptionEquals`] it
-        /// holds a `COption` tag of 1 and then the address of the input that it names.
-        OptionEquals = 10,
     }
 }
 
@@ -216,20 +213,6 @@ impl AppliesV1 {
         u64::from_le_bytes(self.discriminator)
     }
 
-    /// The offset and the input of `OptionEquals`. The bytes after them are zero, so one check has
-    /// one encoding.
-    pub fn option_equals(&self) -> Result<OptionEquals, SpecError> {
-        let [first, second, third, fourth, source, index, fifth, sixth] = self.discriminator;
-
-        if self.discriminator_len != OPTION_EQUALS_BYTES || [fifth, sixth] != [0, 0] {
-            return Err(SpecError::BadCode);
-        }
-
-        let input = ValueRef::try_from(ValueRefV1 { source, index })?;
-
-        Ok(OptionEquals { offset: u32::from_le_bytes([first, second, third, fourth]), input })
-    }
-
     /// The extension type of `HasExtension` and `LacksExtension`, as Token-2022 numbers it.
     pub fn extension(&self) -> u16 {
         let [low, high, ..] = self.discriminator;
@@ -240,31 +223,6 @@ impl AppliesV1 {
 
 /// The bytes of an extension check's type, as `AppliesV1::discriminator_len` counts them.
 pub const EXTENSION_BYTES: u8 = 2;
-
-/// The bytes of an `OptionEquals` check: the offset as a little-endian `u32`, then the input.
-pub const OPTION_EQUALS_BYTES: u8 = 6;
-
-/// The tag of a `COption` that holds a value, as a little-endian `u32`.
-pub const COPTION_SOME: [u8; 4] = [1, 0, 0, 0];
-
-/// What an `OptionEquals` check reads: a `COption<Address>` at `offset` of the account's data, and
-/// the input that its address equals. A tag of 0 never holds, though an unset address is 32 zero
-/// bytes, as the System program's address is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct OptionEquals {
-    pub offset: u32,
-    pub input: ValueRef,
-}
-
-impl OptionEquals {
-    /// The check's bytes in `AppliesV1::discriminator`.
-    pub fn to_discriminator(self) -> [u8; 8] {
-        let [first, second, third, fourth] = self.offset.to_le_bytes();
-        let ValueRefV1 { source, index } = self.input.into();
-
-        [first, second, third, fourth, source, index, 0, 0]
-    }
-}
 
 /// `payload` holds the source data, laid out as `AddressSource` reads it.
 #[repr(C)]
@@ -315,55 +273,5 @@ mod tests {
         assert_eq!(size_of::<SegmentV1>(), 8);
         assert_eq!(size_of::<InstructionV1>(), 5);
         assert_eq!(size_of::<OutputBindingV1>(), 2);
-    }
-
-    #[test]
-    fn the_option_equals_code_and_tag_are_pinned() {
-        assert_eq!(u8::from(AppliesKind::OptionEquals), 10);
-        assert_eq!((OPTION_EQUALS_BYTES, COPTION_SOME), (6, [1, 0, 0, 0]));
-    }
-
-    #[test]
-    fn option_equals_refuses_a_stray_byte_and_another_length() {
-        let input = ValueRef { source: crate::ValueSource::Input, index: 2 };
-        let check = OptionEquals { offset: 4, input };
-        let applies = AppliesV1 {
-            kind: AppliesKind::OptionEquals.into(),
-            discriminator_len: OPTION_EQUALS_BYTES,
-            discriminator: check.to_discriminator(),
-            ..AppliesV1::default()
-        };
-        assert_eq!(applies.option_equals(), Ok(check));
-
-        let stray = AppliesV1 { discriminator: [4, 0, 0, 0, 1, 2, 0, 9], ..applies };
-        assert_eq!(stray.option_equals(), Err(SpecError::BadCode));
-        assert_eq!(AppliesV1 { discriminator_len: 8, ..applies }.option_equals(), Err(SpecError::BadCode));
-    }
-
-    mod properties {
-        use super::super::*;
-        use proptest::prelude::*;
-
-        proptest! {
-            #[test]
-            fn arbitrary_option_equals_bytes_never_panic(discriminator in any::<[u8; 8]>(), len in any::<u8>()) {
-                let applies = AppliesV1 { discriminator, discriminator_len: len, ..AppliesV1::default() };
-
-                let _ = applies.option_equals();
-            }
-
-            #[test]
-            fn an_option_equals_check_round_trips(offset in any::<u32>(), source in 0u8..=13, index in any::<u8>()) {
-                let input = ValueRef::try_from(ValueRefV1 { source, index }).unwrap();
-                let check = OptionEquals { offset, input };
-                let applies = AppliesV1 {
-                    discriminator_len: OPTION_EQUALS_BYTES,
-                    discriminator: check.to_discriminator(),
-                    ..AppliesV1::default()
-                };
-
-                prop_assert_eq!(applies.option_equals(), Ok(check));
-            }
-        }
     }
 }

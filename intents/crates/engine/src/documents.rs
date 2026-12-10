@@ -218,10 +218,7 @@ impl<'a> Documents<'a> {
 
         let holds = match AppliesKind::try_from(applies.kind)? {
             // An account hint needs account data, so `Recipe::resolve` checks it.
-            AppliesKind::Owner
-            | AppliesKind::HasExtension
-            | AppliesKind::LacksExtension
-            | AppliesKind::OptionEquals => true,
+            AppliesKind::Owner | AppliesKind::HasExtension | AppliesKind::LacksExtension => true,
             AppliesKind::InputPresent => self.input(value)?.present().is_some(),
             AppliesKind::InputAbsent => {
                 let input = self.input(value)?;

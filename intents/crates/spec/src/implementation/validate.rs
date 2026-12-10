@@ -276,11 +276,6 @@ fn check_applies(counts: Counts, applies: &AppliesV1) -> Result<(), SpecError> {
         AppliesKind::InputPresent | AppliesKind::InputAbsent | AppliesKind::InputAtLeast | AppliesKind::InputAtMost => {
             check_input(counts, value)
         }
-        AppliesKind::OptionEquals => {
-            counts.check_value(value)?;
-            check_index(applies.owner, counts.addresses)?;
-            check_input(counts, applies.option_equals()?.input)
-        }
     }
 }
 
