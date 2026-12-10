@@ -1,6 +1,6 @@
 //! The scope entries of a bunker's slab, as `widen_scope` and `narrow_scope` change them. The entries
-//! stay sorted by key. The vault pays the rent of added entries and gets back the rent of removed
-//! ones, so the relayer never pays.
+//! stay sorted by key. The admin authority pays the rent of added entries and gets back the rent of
+//! removed ones, so the relayer never pays.
 
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -59,15 +59,15 @@ fn publisher<'a>(organization: &'a str, publishers: &mut Vec<(&'a str, Address)>
     address
 }
 
-/// Inserts each entry at its place by key. The vault pays the rent of the growth by a System
+/// Inserts each entry at its place by key. The authority pays the rent of the growth by a System
 /// transfer, which it signs as the caller's signer.
-pub(crate) fn insert(bunker: &mut Bunker, vault: &mut Signer, added: &[ScopeEntry]) -> Result<()> {
+pub(crate) fn insert(bunker: &mut Bunker, authority: &mut Signer, added: &[ScopeEntry]) -> Result<()> {
     let capacity = bunker.len().checked_add(added.len()).ok_or(BunkerError::ScopeEntryConflict)?;
     bunker.resize_to_capacity(u32::try_from(capacity).map_err(|_| BunkerError::ScopeEntryConflict)?)?;
 
     let shortfall = bunker.min_lamports()?.saturating_sub(bunker.account().lamports());
     if shortfall > 0 {
-        let transfer = Transfer { from: vault.try_cpi_handle_mut()?, to: bunker.try_cpi_handle_mut()? };
+        let transfer = Transfer { from: authority.try_cpi_handle_mut()?, to: bunker.try_cpi_handle_mut()? };
         system_program::transfer(CpiContext::new(&system_program::ID, transfer), shortfall)?;
     }
 
@@ -85,8 +85,8 @@ pub(crate) fn insert(bunker: &mut Bunker, vault: &mut Signer, added: &[ScopeEntr
 }
 
 /// Removes each entry and keeps the rest in order. The account shrinks to its entries, and the
-/// vault gets back the rent of the shrink.
-pub(crate) fn remove(bunker: &mut Bunker, vault: &Signer, removed: &[ScopeEntry]) -> Result<()> {
+/// authority gets back the rent of the shrink.
+pub(crate) fn remove(bunker: &mut Bunker, authority: &Signer, removed: &[ScopeEntry]) -> Result<()> {
     removed.iter().try_for_each(|entry| {
         let at = position(bunker.as_slice(), &entry.key).map_err(|_| BunkerError::ScopeEntryConflict)?;
         let tail = bunker.as_mut_slice().get_mut(at..).ok_or(BunkerError::ScopeEntryConflict)?;
@@ -97,10 +97,10 @@ pub(crate) fn remove(bunker: &mut Bunker, vault: &Signer, removed: &[ScopeEntry]
     })?;
 
     bunker.resize_to_capacity(u32::try_from(bunker.len()).map_err(|_| BunkerError::ScopeEntryConflict)?)?;
-    let mut vault = *vault.account();
+    let mut authority = *authority.account();
 
     match bunker.account().lamports() > bunker.min_lamports()? {
-        true => Ok(bunker.refund(&mut vault)?),
+        true => Ok(bunker.refund(&mut authority)?),
         false => Ok(()),
     }
 }

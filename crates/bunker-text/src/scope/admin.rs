@@ -13,3 +13,4 @@ pub const CONFIGURE_RULE: &str = "impl:bunker/bunker.settings.configure@1.0.0";
 pub const WIDEN_SCOPE_RULE: &str = "impl:bunker/bunker.scope.widen@1.0.0";
 pub const NARROW_SCOPE_RULE: &str = "impl:bunker/bunker.scope.narrow@1.0.0";
 pub const ADD_VAULT_RULE: &str = "impl:bunker/bunker.vault.add@1.0.0";
+pub const SET_CONFIG_AUTHORITY_RULE: &str = "impl:bunker/bunker.configAuthority.set@1.0.0";

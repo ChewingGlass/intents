@@ -1,0 +1,35 @@
+{
+  "spec": "sdp-intents@2",
+  "kind": "implementation",
+  "id": "bunker/bunker.configAuthority.set",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "bunker/configAuthority.set@^1",
+  "message": "set config authority of bunker of {inputs.vault} to {inputs.configAuthority}, which alone then changes the owner, settings, scope, vaults and config authority, and cancel every unexecuted text",
+  "recipe": {
+    "kind": "static",
+    "accounts": [
+      { "name": "vault", "address": "{inputs.vault}", "signer": true },
+      { "name": "lookup", "address": { "pda": { "program": "BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3", "seeds": [
+        { "value": "wallet", "encoding": "utf8" },
+        { "value": "{inputs.vault}", "encoding": "address" }
+      ] } } },
+      { "name": "bunker", "writable": true, "address": { "read": { "account": "{accounts.lookup}", "owner": "BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3", "offset": "9" } } }
+    ],
+    "instructions": [
+      {
+        "program": "BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3",
+        "accounts": ["bunker", "vault"],
+        "data": [
+          { "value": "10c8d4125f2b6b59", "encoding": "hex" },
+          { "read": { "account": "{accounts.lookup}", "owner": "BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3", "offset": "41", "length": "1" } },
+          { "value": "01", "encoding": "hex" },
+          { "value": "{inputs.configAuthority}", "encoding": "address" }
+        ]
+      }
+    ]
+  },
+  "postConditions": [
+    { "invokesOnly": ["BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3"] }
+  ]
+}

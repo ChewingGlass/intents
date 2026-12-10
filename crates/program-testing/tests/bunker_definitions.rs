@@ -61,6 +61,13 @@ fn every_admin_intent_compiles() {
             "bunker/bunker.vault.add",
             format!(r#"{{ "vault": "{VAULT}", "index": "1", "maxRent": "4000000" }}"#),
         ),
+        (
+            definitions::BUNKER_CONFIG_AUTHORITY_SET,
+            definitions::BUNKER_BUNKER_CONFIG_AUTHORITY_SET,
+            "bunker/configAuthority.set",
+            "bunker/bunker.configAuthority.set",
+            format!(r#"{{ "vault": "{VAULT}", "configAuthority": "{OWNER}" }}"#),
+        ),
     ];
 
     for (interface, implementation, interface_id, implementation_id, inputs) in cases {

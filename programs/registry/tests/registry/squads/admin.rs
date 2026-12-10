@@ -2,9 +2,10 @@
 //! signs the intent's text, the registry checks the static recipe, and the vault calls the bunker
 //! instruction by a self-call (`programs/bunker/src/admin.rs`).
 
+use anchor_lang::InstructionData;
 use anchor_v2_testing::{Keypair, Signer};
 use sdp_intents_bunker_text::{
-    owned_bunkers, BunkerAccount, ScopeMode, StoredScope, NARROW_SCOPE_RULE, SET_OWNER_ED25519_RULE,
+    owned_bunkers, BunkerAccount, ConfigAuthority, ScopeMode, StoredScope, NARROW_SCOPE_RULE, SET_OWNER_ED25519_RULE,
     SET_OWNER_ML_DSA_44_RULE, WIDEN_SCOPE_RULE,
 };
 use sdp_intents_check_call::bunker::OwnerKind;
@@ -23,7 +24,7 @@ const ADMIN_ORGANIZATION: &str = "bunker";
 const TRANSFER: &str = "interface:chewing.glass/token.transfer@^1";
 
 /// The interfaces of the `bunker` organization, each with its implementations.
-const ADMIN_INTERFACES: [(&str, &str, &[&str]); 5] = [
+const ADMIN_INTERFACES: [(&str, &str, &[&str]); 6] = [
     (
         "owner.set",
         definitions::BUNKER_OWNER_SET,
@@ -33,6 +34,11 @@ const ADMIN_INTERFACES: [(&str, &str, &[&str]); 5] = [
     ("scope.widen", definitions::BUNKER_SCOPE_WIDEN, &[definitions::BUNKER_BUNKER_SCOPE_WIDEN]),
     ("scope.narrow", definitions::BUNKER_SCOPE_NARROW, &[definitions::BUNKER_BUNKER_SCOPE_NARROW]),
     ("vault.add", definitions::BUNKER_VAULT_ADD, &[definitions::BUNKER_BUNKER_VAULT_ADD]),
+    (
+        "configAuthority.set",
+        definitions::BUNKER_CONFIG_AUTHORITY_SET,
+        &[definitions::BUNKER_BUNKER_CONFIG_AUTHORITY_SET],
+    ),
 ];
 
 /// One admin intent: its interface and implementation documents, their ids, and the inputs.
@@ -95,6 +101,16 @@ impl AdminIntent<'_> {
             interface_id: "bunker/settings.configure",
             implementation_id: "bunker/bunker.settings.configure",
             inputs: format!(r#"{{ "vault": "{vault}", "maxMessageAgeSeconds": "{seconds}" }}"#),
+        }
+    }
+
+    fn set_config_authority(vault: &Address, config_authority: &Address) -> Self {
+        AdminIntent {
+            interface: definitions::BUNKER_CONFIG_AUTHORITY_SET,
+            implementation: definitions::BUNKER_BUNKER_CONFIG_AUTHORITY_SET,
+            interface_id: "bunker/configAuthority.set",
+            implementation_id: "bunker/bunker.configAuthority.set",
+            inputs: format!(r#"{{ "vault": "{vault}", "configAuthority": "{config_authority}" }}"#),
         }
     }
 
@@ -392,4 +408,47 @@ fn set_owner_to_a_registered_ml_dsa_44_key_lets_it_sign() {
     let transaction = signed_transaction(&call, &key_owner, &relayer).unwrap();
     send(&mut setup.svm, &relayer, &transaction.instructions, &[&relayer]).unwrap();
     assert_eq!(lamports(&setup.svm, &to), SOL);
+}
+
+/// The owner gives the config to a cold key by an admin intent whose text prints the key. The
+/// owner's admin intents then refuse, the cold key calls `configure` directly, and the owner's other
+/// intents still run.
+#[test]
+fn a_config_authority_takes_the_admin_calls_from_the_owner() {
+    let owner = Keypair::new();
+    let (mut setup, relayer) = bunker_setup(&owner, VOTE).unwrap();
+    let vault = setup.voter;
+    setup.svm.airdrop(&vault, 2 * SOL).unwrap();
+    let cold = crate::svm::funded(&mut setup.svm, SOL).unwrap();
+
+    let handover = AdminIntent::set_config_authority(&vault, &cold.pubkey());
+    let text = run_admin(&mut setup, &owner, &relayer, &handover).unwrap();
+    assert!(text.contains(&format!(" to {}, which alone then changes", cold.pubkey())), "{text}");
+    let data = bunker_account(&setup, &owner).unwrap();
+    let stored = BunkerAccount::parse(&data).unwrap().config_authority();
+    assert_eq!(stored, ConfigAuthority::Key(spec_address(&cold.pubkey())));
+
+    for intent in [AdminIntent::configure(&vault, 86_400), AdminIntent::set_config_authority(&vault, &vault)] {
+        let refused = run_admin(&mut setup, &owner, &relayer, &intent).unwrap_err();
+        assert!(refused.is(bunker::BunkerError::WrongAuthority), "{refused}");
+    }
+
+    let bunker = bunker_addresses(&spec_address(&owner.pubkey())).unwrap().bunker();
+    let meta = |address, role| sdp_intents_planner::AccountMeta { address, role };
+    let configure = Instruction {
+        program: spec_address(&bunker::ID),
+        accounts: vec![
+            meta(bunker, sdp_intents_spec::AccountRole::Writable),
+            meta(spec_address(&cold.pubkey()), sdp_intents_spec::AccountRole::ReadonlySigner),
+        ],
+        data: bunker::instruction::Configure {
+            args: bunker::ConfigureArgs { vault_index: 0, max_message_age_seconds: 86_400 },
+        }
+        .data(),
+    };
+    send(&mut setup.svm, &cold, &[configure], &[&cold]).unwrap();
+    let data = bunker_account(&setup, &owner).unwrap();
+    assert_eq!(BunkerAccount::parse(&data).unwrap().maximum().seconds(), 86_400);
+
+    assert_eq!(send_one(&mut setup, &owner, &relayer, Transfer::Static).unwrap(), SOL);
 }

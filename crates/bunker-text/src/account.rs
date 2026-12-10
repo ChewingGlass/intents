@@ -28,9 +28,10 @@ pub const BUNKER_BUMP_OFFSET: usize = 322;
 pub const BUNKER_SCOPE_MODE_OFFSET: usize = 323;
 pub const BUNKER_MAXIMUM_AGE_OFFSET: usize = 324;
 pub const BUNKER_CREATE_KEY_OFFSET: usize = 328;
-pub const BUNKER_RESERVED_OFFSET: usize = 360;
-/// Room for two more 32-byte keys and seven more bytes. The parser requires each byte to be zero.
-pub const BUNKER_RESERVED_LEN: usize = 71;
+pub const BUNKER_CONFIG_AUTHORITY_OFFSET: usize = 360;
+pub const BUNKER_RESERVED_OFFSET: usize = 392;
+/// Room for one more 32-byte key and seven more bytes. The parser requires each byte to be zero.
+pub const BUNKER_RESERVED_LEN: usize = 39;
 pub const BUNKER_HEADER_LEN: usize = 431;
 /// The header before `create_key`, whose accounts have the same discriminator.
 const OLD_BUNKER_HEADER_LEN: usize = 400;
@@ -51,6 +52,8 @@ pub struct BunkerHeaderV1 {
     pub max_message_age: [u8; 4],
     /// The key that signed `open`. The account's seeds name it, and it never changes.
     pub create_key: [u8; 32],
+    /// A [`ConfigAuthority`], as [`ConfigAuthority::read`] reads it.
+    pub config_authority: [u8; 32],
     pub reserved: [u8; BUNKER_RESERVED_LEN],
 }
 
@@ -66,17 +69,53 @@ const _: () = {
     assert!(core::mem::offset_of!(BunkerHeaderV1, scope_mode) == BUNKER_SCOPE_MODE_OFFSET);
     assert!(core::mem::offset_of!(BunkerHeaderV1, max_message_age) == BUNKER_MAXIMUM_AGE_OFFSET);
     assert!(core::mem::offset_of!(BunkerHeaderV1, create_key) == BUNKER_CREATE_KEY_OFFSET);
+    assert!(core::mem::offset_of!(BunkerHeaderV1, config_authority) == BUNKER_CONFIG_AUTHORITY_OFFSET);
     assert!(core::mem::offset_of!(BunkerHeaderV1, reserved) == BUNKER_RESERVED_OFFSET);
     assert!(BUNKER_RESERVED_OFFSET + BUNKER_RESERVED_LEN == BUNKER_HEADER_LEN);
-    assert!(BUNKER_RESERVED_LEN >= 64);
+    assert!(BUNKER_RESERVED_LEN >= 32);
     // An account of the old header then never holds a whole count of entries, so the parser
     // refuses it and never reads it with fewer entries.
     assert!(!(BUNKER_HEADER_LEN - OLD_BUNKER_HEADER_LEN).is_multiple_of(SCOPE_ENTRY_LEN));
 };
 
+/// Who calls the bunker's admin instructions.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ConfigAuthority {
+    /// A vault of the bunker, through an admin intent that the owner signs.
+    Owner,
+    /// This key, as a signer of the transaction. An admin intent that the owner signs then refuses.
+    Key(Address),
+}
+
+impl ConfigAuthority {
+    /// Zero bytes are [`Self::Owner`]. The zero address is the System program, which never signs.
+    pub fn read(stored: &[u8; 32]) -> Self {
+        match *stored == [0; 32] {
+            true => Self::Owner,
+            false => Self::Key(Address(*stored)),
+        }
+    }
+
+    /// The authority of `key`, or `None` for the zero address, which would read back as the owner.
+    pub fn of(key: Option<Address>) -> Option<Self> {
+        match key {
+            None => Some(Self::Owner),
+            Some(key) if key.0 == [0; 32] => None,
+            Some(key) => Some(Self::Key(key)),
+        }
+    }
+
+    pub fn stored(self) -> [u8; 32] {
+        match self {
+            Self::Owner => [0; 32],
+            Self::Key(key) => key.0,
+        }
+    }
+}
+
 impl BunkerHeaderV1 {
-    /// A version 1 header of `owner` with zero nonces and bump, an open scope and the default
-    /// message age.
+    /// A version 1 header of `owner` with zero nonces and bump, an open scope, the default message
+    /// age and no config authority.
     pub fn new(owner: &Address, owner_kind: OwnerKind, create_key: &Address) -> Self {
         Self {
             owner: owner.0,
@@ -169,6 +208,10 @@ impl<'a> BunkerAccount<'a> {
         Address(self.header.create_key)
     }
 
+    pub fn config_authority(&self) -> ConfigAuthority {
+        ConfigAuthority::read(&self.header.config_authority)
+    }
+
     pub fn nonces(&self) -> BunkerNonces {
         BunkerNonces { epoch: self.header.epoch, lanes: self.header.lanes }
     }
@@ -203,6 +246,7 @@ mod tests {
             scope_mode: 1,
             max_message_age: 86_400u32.to_le_bytes(),
             create_key: [6; 32],
+            config_authority: [9; 32],
             reserved: [0; BUNKER_RESERVED_LEN],
         }
     }
@@ -218,6 +262,8 @@ mod tests {
         assert_eq!(account.owner_kind(), OwnerKind::MlDsa44);
         assert_eq!(account.create_key(), Address([6; 32]));
         assert_eq!(data.get(8 + BUNKER_CREATE_KEY_OFFSET), Some(&6));
+        assert_eq!(account.config_authority(), ConfigAuthority::Key(Address([9; 32])));
+        assert_eq!(data.get(8 + BUNKER_CONFIG_AUTHORITY_OFFSET), Some(&9));
         assert_eq!(account.nonces(), BunkerNonces { epoch: [4; 32], lanes: [[5; 32]; LANES] });
         assert_eq!(account.maximum().seconds(), 86_400);
         assert_eq!(account.scope().mode, ScopeMode::Scoped);
@@ -236,11 +282,23 @@ mod tests {
         assert_eq!(refused(|header| header.owner_kind = 2), Some(BunkerAccountError::BadHeader));
         assert_eq!(refused(|header| header.scope_mode = 2), Some(BunkerAccountError::BadHeader));
         assert_eq!(refused(|header| header.max_message_age = [0; 4]), Some(BunkerAccountError::BadHeader));
-        assert_eq!(refused(|header| header.reserved[70] = 1), Some(BunkerAccountError::BadHeader));
+        assert_eq!(refused(|header| header.reserved[38] = 1), Some(BunkerAccountError::BadHeader));
 
         let mut data = header().account_data(&[]).unwrap();
         data[..8].copy_from_slice(&[197, 31, 66, 241, 185, 128, 178, 110]);
         assert_eq!(BunkerAccount::parse(&data).err(), Some(BunkerAccountError::NotABunker));
+    }
+
+    /// The ten devnet bunkers hold zero bytes, so they keep the owner as their config authority.
+    #[test]
+    fn zero_bytes_are_the_owner_and_a_zero_key_refuses() {
+        assert_eq!(ConfigAuthority::read(&[0; 32]), ConfigAuthority::Owner);
+        assert_eq!(ConfigAuthority::of(None), Some(ConfigAuthority::Owner));
+        assert_eq!(ConfigAuthority::of(Some(Address([0; 32]))), None);
+
+        let key = ConfigAuthority::of(Some(Address([5; 32]))).unwrap();
+        assert_eq!(key, ConfigAuthority::Key(Address([5; 32])));
+        assert_eq!(ConfigAuthority::read(&key.stored()), key);
     }
 
     fn entry() -> impl Strategy<Value = ScopeEntry> {
@@ -258,19 +316,23 @@ mod tests {
             proptest::array::uniform8(proptest::array::uniform32(any::<u8>())),
         );
         let fields = (any::<[u8; 32]>(), 0u8..2, nonces, any::<u8>(), 0u8..2, any::<[u8; 32]>());
+        let rest = (any::<[u8; 32]>(), SHORTEST_MAXIMUM_SECONDS..=LONGEST_MAXIMUM_SECONDS);
 
-        (fields, SHORTEST_MAXIMUM_SECONDS..=LONGEST_MAXIMUM_SECONDS).prop_map(
-            |((owner, owner_kind, (epoch, lanes), bump, scope_mode, create_key), seconds)| BunkerHeaderV1 {
-                owner,
-                version: BUNKER_VERSION,
-                owner_kind,
-                epoch,
-                lanes,
-                bump,
-                scope_mode,
-                max_message_age: seconds.to_le_bytes(),
-                create_key,
-                reserved: [0; BUNKER_RESERVED_LEN],
+        (fields, rest).prop_map(
+            |((owner, owner_kind, (epoch, lanes), bump, scope_mode, create_key), (config_authority, seconds))| {
+                BunkerHeaderV1 {
+                    owner,
+                    version: BUNKER_VERSION,
+                    owner_kind,
+                    epoch,
+                    lanes,
+                    bump,
+                    scope_mode,
+                    max_message_age: seconds.to_le_bytes(),
+                    create_key,
+                    config_authority,
+                    reserved: [0; BUNKER_RESERVED_LEN],
+                }
             },
         )
     }
@@ -294,6 +356,7 @@ mod tests {
             prop_assert_eq!(account.scope().entries, entries.as_slice());
             prop_assert_eq!(account.maximum().seconds(), u32::from_le_bytes(header.max_message_age));
             prop_assert_eq!(account.owner_kind().get(), header.owner_kind);
+            prop_assert_eq!(account.config_authority().stored(), header.config_authority);
             prop_assert_eq!(Some(data.len()), bunker_account_len(entries.len()));
             let (_, shorter) = data.split_last().unwrap();
             prop_assert_eq!(BunkerAccount::parse(shorter).err(), Some(BunkerAccountError::BadLength));

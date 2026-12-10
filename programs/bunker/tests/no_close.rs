@@ -8,12 +8,13 @@ use std::path::{Path, PathBuf};
 
 /// Each instruction of the program. A new one must not close or shrink a bunker account to zero.
 /// If it does, the open text needs a nonce first.
-const INSTRUCTIONS: [&str; 11] = [
+const INSTRUCTIONS: [&str; 12] = [
     "set_owner",
     "configure",
     "widen_scope",
     "narrow_scope",
     "add_vault",
+    "set_config_authority",
     "cancel",
     "open",
     "register_key",

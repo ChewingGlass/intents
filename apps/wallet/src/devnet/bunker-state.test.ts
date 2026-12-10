@@ -53,6 +53,19 @@ describe("readBunkerState", () => {
     expect(state.scope).toEqual({ mode: "scoped", entries: [] });
   });
 
+  it("reads a bunker with a config authority and refuses a nonzero reserved byte", async () => {
+    const data = await bunkerBytes();
+    data.set(new Uint8Array(32).fill(5), 8 + 360);
+    chain.account = accountOf(data);
+    expect((await readBunkerState(identity, base58(OWNER))).scope.mode).toBe("scoped");
+
+    data[8 + 392] = 1;
+    chain.account = accountOf(data);
+    await expect(readBunkerState(identity, base58(OWNER))).rejects.toThrow(
+      "account data is invalid"
+    );
+  });
+
   it("refuses a bunker that another owner owns", async () => {
     chain.account = accountOf(await bunkerBytes());
 

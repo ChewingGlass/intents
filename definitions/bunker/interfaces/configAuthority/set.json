@@ -1,0 +1,25 @@
+{
+  "spec": "sdp-intents@2",
+  "kind": "interface",
+  "id": "bunker/configAuthority.set",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "bunker/bunker.configAuthority.set": ["1.0.0"]
+    }
+  },
+  "inputs": [
+    { "name": "vault", "type": "address", "signer": true },
+    { "name": "configAuthority", "type": "address" }
+  ],
+  "outputs": [],
+  "display": "Set bunker config authority to {inputs.configAuthority}",
+  "keywords": ["config authority", "cold key", "admin"],
+  "postConditions": [
+    { "outflow": { "from": "{inputs.vault}", "mint": "11111111111111111111111111111111", "max": "0" } }
+  ],
+  "examples": [
+    {"inputs": {"configAuthority": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"}, "sentence": "Set bunker config authority to 9WzD…AWWM"}
+  ]
+}

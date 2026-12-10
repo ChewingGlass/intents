@@ -5,7 +5,8 @@
 //! Texts on different lanes land in any order. A signed cancel stops one lane's texts or all of them.
 //! A text that changes the vault's own book moves every lane, because a text prints the book's labels.
 //! The vault executes the checked instructions. The registry checks the postconditions.
-//! The owner changes the bunker itself through admin intents that a vault signs (`admin.rs`).
+//! The owner changes the bunker itself through admin intents that a vault signs, unless the bunker
+//! has a config authority, which then alone changes it (`admin.rs`).
 
 #![cfg_attr(not(feature = "idl-build"), no_std)]
 
@@ -73,6 +74,10 @@ pub mod bunker {
 
     pub fn add_vault(ctx: &mut Context<AddVault>, args: AddVaultArgs) -> Result<()> {
         AddVault::handler(ctx, &args)
+    }
+
+    pub fn set_config_authority(ctx: &mut Context<SetConfigAuthority>, args: SetConfigAuthorityArgs) -> Result<()> {
+        SetConfigAuthority::handler(ctx, &args)
     }
 
     pub fn cancel(ctx: &mut Context<Cancel>, args: CancelArgs<'_>) -> Result<()> {

@@ -1,10 +1,11 @@
 use anchor_lang::accounts::Slab;
 use anchor_lang::prelude::*;
 use sdp_intents_bunker_text::{
-    BunkerNonces, Lane, MessageAge, ScopeEntry, ScopeMode, SignatureHash, BUNKER_BUMP_OFFSET, BUNKER_CREATE_KEY_OFFSET,
-    BUNKER_EPOCH_OFFSET, BUNKER_HEADER_LEN, BUNKER_LANES_OFFSET, BUNKER_MAXIMUM_AGE_OFFSET, BUNKER_OWNER_KIND_OFFSET,
-    BUNKER_RESERVED_LEN, BUNKER_RESERVED_OFFSET, BUNKER_SCOPE_ENTRIES_OFFSET, BUNKER_SCOPE_MODE_OFFSET,
-    BUNKER_VERSION_OFFSET, LANES, SCOPE_ENTRY_LEN,
+    BunkerNonces, ConfigAuthority, Lane, MessageAge, ScopeEntry, ScopeMode, SignatureHash, BUNKER_BUMP_OFFSET,
+    BUNKER_CONFIG_AUTHORITY_OFFSET, BUNKER_CREATE_KEY_OFFSET, BUNKER_EPOCH_OFFSET, BUNKER_HEADER_LEN,
+    BUNKER_LANES_OFFSET, BUNKER_MAXIMUM_AGE_OFFSET, BUNKER_OWNER_KIND_OFFSET, BUNKER_RESERVED_LEN,
+    BUNKER_RESERVED_OFFSET, BUNKER_SCOPE_ENTRIES_OFFSET, BUNKER_SCOPE_MODE_OFFSET, BUNKER_VERSION_OFFSET, LANES,
+    SCOPE_ENTRY_LEN,
 };
 use sdp_intents_owner_schemes::{Ed25519, MlDsa44, OwnerKind, OwnerScheme};
 
@@ -60,6 +61,8 @@ pub struct BunkerV1 {
     pub scope_mode: u8,
     pub max_message_age: StoredMessageAge,
     pub create_key: Address,
+    /// A [`ConfigAuthority`], which [`BunkerV1::config_authority`] reads.
+    pub config_authority: Address,
     pub reserved: [u8; BUNKER_RESERVED_LEN],
 }
 
@@ -77,6 +80,7 @@ const _: () = {
     assert!(core::mem::offset_of!(BunkerV1, scope_mode) == BUNKER_SCOPE_MODE_OFFSET);
     assert!(core::mem::offset_of!(BunkerV1, max_message_age) == BUNKER_MAXIMUM_AGE_OFFSET);
     assert!(core::mem::offset_of!(BunkerV1, create_key) == BUNKER_CREATE_KEY_OFFSET);
+    assert!(core::mem::offset_of!(BunkerV1, config_authority) == BUNKER_CONFIG_AUTHORITY_OFFSET);
     assert!(core::mem::offset_of!(BunkerV1, reserved) == BUNKER_RESERVED_OFFSET);
     assert!(core::mem::size_of::<ScopeEntry>() == SCOPE_ENTRY_LEN);
     assert!(core::mem::align_of::<ScopeEntry>() == 1);
@@ -114,6 +118,10 @@ impl BunkerV1 {
         OwnerKind::try_from(self.owner_kind).map_err(|_| BunkerError::WrongVersion.into())
     }
 
+    pub fn config_authority(&self) -> ConfigAuthority {
+        ConfigAuthority::read(&self.config_authority.to_bytes())
+    }
+
     pub fn scope_mode(&self) -> Result<ScopeMode> {
         ScopeMode::try_from(self.scope_mode).map_err(|_| BunkerError::WrongVersion.into())
     }
@@ -139,6 +147,7 @@ impl BunkerV1 {
             scope_mode: ScopeMode::Open.get(),
             max_message_age: MessageAge::DEFAULT.into(),
             create_key,
+            config_authority: Address::new_from_array(ConfigAuthority::Owner.stored()),
             reserved: [0; BUNKER_RESERVED_LEN],
         }
     }

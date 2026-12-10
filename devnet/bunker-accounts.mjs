@@ -22,11 +22,11 @@ export const discriminator = (name) => sha256(name).subarray(0, 8);
 export const BUNKER_V1 = discriminator("account:BunkerV1");
 const ORGANIZATION = discriminator("account:OrganizationV1");
 
-/// The bunker layout: a 431-byte header with the create key at 328, then a `u32` count and 128-byte
-/// entries.
+/// The bunker layout: a 431-byte header with the create key at 328 and the config authority at 360,
+/// then a `u32` count and 128-byte entries.
 const HEADER_LEN = 431;
 const ENTRIES_AT = 8 + HEADER_LEN + 4;
-const FIELD_AT = { kind: 8 + 33, mode: 8 + 323, age: 8 + 324, createKey: 8 + 328, reserved: 8 + 360 };
+const FIELD_AT = { kind: 8 + 33, mode: 8 + 323, age: 8 + 324, createKey: 8 + 328, reserved: 8 + 392 };
 const LONGEST_AGE = 30 * 24 * 60 * 60;
 const ENTRY_LEN = 128;
 

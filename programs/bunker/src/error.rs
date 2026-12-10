@@ -44,4 +44,6 @@ pub enum BunkerError {
     NoSettingsChange,
     #[msg("The vault's wallet lookup exists")]
     VaultExists,
+    #[msg("The signer is not the bunker's config authority, or the bunker has none and the signer is not its vault")]
+    WrongAuthority,
 }

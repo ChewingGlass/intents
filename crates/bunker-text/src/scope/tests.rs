@@ -173,6 +173,10 @@ fn each_admin_rule_names_a_definition() {
         (WIDEN_SCOPE_RULE, include_str!("../../../../definitions/bunker/implementations/bunker/scope/widen.json")),
         (NARROW_SCOPE_RULE, include_str!("../../../../definitions/bunker/implementations/bunker/scope/narrow.json")),
         (ADD_VAULT_RULE, include_str!("../../../../definitions/bunker/implementations/bunker/vault/add.json")),
+        (
+            SET_CONFIG_AUTHORITY_RULE,
+            include_str!("../../../../definitions/bunker/implementations/bunker/configAuthority/set.json"),
+        ),
     ];
 
     for (rule, definition) in definitions {

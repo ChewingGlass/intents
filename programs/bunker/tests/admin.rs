@@ -1,16 +1,21 @@
-//! The admin instructions take no owner signature. Their only authority is the signature of a vault
-//! of the bunker, which only `execute` gives, so a direct call that the vault does not sign fails,
-//! and so does a call that another key signs in the vault's place. The registry's tests run each
-//! admin intent through `execute` (`programs/registry/tests/registry/squads/admin.rs`).
+//! The admin instructions take no owner signature. Without a config authority, their only authority
+//! is the signature of a vault of the bunker, which only `execute` gives, so a direct call that the
+//! vault does not sign fails, and so does a call that another key signs in the vault's place. With a
+//! config authority, that key calls each one directly. The registry's tests run each admin intent
+//! through `execute` (`programs/registry/tests/registry/squads/admin.rs`).
 
 use anchor_lang::solana_program::instruction::{AccountMeta, Instruction};
 use anchor_lang::{Address, Id, InstructionData};
 use anchor_v2_testing::{Keypair, Message, Signer, VersionedMessage, VersionedTransaction};
 use bunker::OWNER_ED25519;
+use sdp_intents_bunker_text::{BunkerAccount, ConfigAuthority, BUNKER_CONFIG_AUTHORITY_OFFSET};
 
 mod support;
 
 const SOL: u64 = 1_000_000_000;
+const BAD_DATA: u32 = 6001;
+const NO_SETTINGS_CHANGE: u32 = 6019;
+const WRONG_AUTHORITY: u32 = 6021;
 
 type Tested<T = ()> = Result<T, String>;
 
@@ -39,9 +44,9 @@ impl Opened {
         support::bunker_of(&self.owner.pubkey())
     }
 
-    /// Each admin instruction of the bunker, with `vault` in the vault's place, signing when
-    /// `signs`.
-    fn admin_calls(&self, vault: &Address, signs: bool) -> [Instruction; 5] {
+    /// Each admin instruction of the bunker, with `vault` in the authority's place, signing when
+    /// `signs`. The last one hands the config to a new key.
+    fn admin_calls(&self, vault: &Address, signs: bool) -> [Instruction; 6] {
         let bunker = AccountMeta::new(self.bunker(), false);
         let vault_meta = AccountMeta { pubkey: *vault, is_signer: signs, is_writable: true };
         let system = AccountMeta::new_readonly(anchor_lang::programs::System::id(), false);
@@ -91,7 +96,7 @@ impl Opened {
             call(
                 vec![
                     AccountMeta::new_readonly(self.bunker(), false),
-                    vault_meta,
+                    vault_meta.clone(),
                     AccountMeta::new_readonly(new_vault, false),
                     AccountMeta::new(support::lookup_of(&new_vault), false),
                     AccountMeta::new(support::book_at(&new_vault), false),
@@ -100,7 +105,33 @@ impl Opened {
                 ],
                 bunker::instruction::AddVault { args: bunker::AddVaultArgs { vault_index: 0, index: 1 } }.data(),
             ),
+            self.set_config_authority(&vault_meta, Some(Keypair::new().pubkey())),
         ]
+    }
+
+    fn set_config_authority(&self, authority: &AccountMeta, config_authority: Option<Address>) -> Instruction {
+        let args = bunker::SetConfigAuthorityArgs { vault_index: 0, config_authority };
+
+        Instruction {
+            program_id: bunker::ID,
+            accounts: vec![AccountMeta::new(self.bunker(), false), authority.clone()],
+            data: bunker::instruction::SetConfigAuthority { args }.data(),
+        }
+    }
+
+    /// Writes `key` as the bunker's config authority, as an earlier `set_config_authority` would.
+    fn give_config_to(&mut self, key: &Address) -> Tested {
+        let mut account = self.svm.get_account(&self.bunker()).ok_or("no bunker")?;
+        let at = 8 + BUNKER_CONFIG_AUTHORITY_OFFSET;
+        account.data.get_mut(at..at + 32).ok_or("short bunker")?.copy_from_slice(key.as_ref());
+
+        self.svm.set_account(self.bunker(), account).map_err(debug)
+    }
+
+    fn config_authority(&self) -> Tested<ConfigAuthority> {
+        let data = self.svm.get_account(&self.bunker()).ok_or("no bunker")?.data;
+
+        Ok(BunkerAccount::parse(&data).map_err(debug)?.config_authority())
     }
 
     fn send(&mut self, instruction: Instruction, signers: &[&Keypair]) -> Tested {
@@ -113,6 +144,10 @@ impl Opened {
 
         sent.map(drop).map_err(|failed| format!("{:?}", failed.err))
     }
+}
+
+fn refused_with(refused: Result<(), String>, code: u32) -> bool {
+    refused.is_err_and(|error| error.contains(&format!("Custom({code})")))
 }
 
 #[test]
@@ -130,7 +165,7 @@ fn an_admin_call_that_the_vault_does_not_sign_is_refused() -> Tested {
     Ok(())
 }
 
-/// A key that signs in the vault's place is not the vault's PDA, so the seeds refuse it.
+/// A key that signs in the vault's place is not the vault's PDA, so the authority check refuses it.
 #[test]
 fn an_admin_call_that_another_key_signs_is_refused() -> Tested {
     let mut opened = Opened::new()?;
@@ -139,11 +174,58 @@ fn an_admin_call_that_another_key_signs_is_refused() -> Tested {
     let before = opened.svm.get_account(&opened.bunker()).ok_or("no bunker")?.data;
 
     for call in opened.admin_calls(&impostor.pubkey(), true) {
-        let refused = opened.send(call.clone(), &[&impostor]).err().unwrap_or_default();
-        assert!(refused.contains("InvalidSeeds"), "{:?}: {refused}", call.data.get(..8));
+        let refused = opened.send(call.clone(), &[&impostor]);
+        assert!(refused_with(refused, WRONG_AUTHORITY), "{:?}", call.data.get(..8));
     }
 
     assert_eq!(opened.svm.get_account(&opened.bunker()).ok_or("no bunker")?.data, before);
+
+    Ok(())
+}
+
+/// The config authority signs each admin instruction directly and pays its rent. The last call hands
+/// the config to a new key, and the old key is then refused.
+#[test]
+fn the_config_authority_calls_each_admin_instruction_directly() -> Tested {
+    let mut opened = Opened::new()?;
+    let cold = Keypair::new();
+    opened.svm.airdrop(&cold.pubkey(), SOL).map_err(debug)?;
+    opened.give_config_to(&cold.pubkey())?;
+
+    let calls = opened.admin_calls(&cold.pubkey(), true);
+    let Some(handover) = calls.last() else { return Err("no calls".to_owned()) };
+    let next = handover.data.get(8 + 1 + 1..).ok_or("short data")?.to_vec();
+    for call in calls.clone() {
+        opened.send(call.clone(), &[&cold]).map_err(|error| format!("{:?}: {error}", call.data.get(..8)))?;
+    }
+
+    let next = ConfigAuthority::Key(sdp_intents_spec::Address(next.try_into().map_err(debug)?));
+    assert_eq!(opened.config_authority()?, next);
+    let stale = opened.admin_calls(&cold.pubkey(), true).into_iter().nth(1).ok_or("no configure")?;
+    assert!(refused_with(opened.send(stale, &[&cold]), WRONG_AUTHORITY));
+
+    Ok(())
+}
+
+/// The config authority clears itself, and then the vault's signature is needed again. The zero
+/// address and an unchanged authority are refused.
+#[test]
+fn set_config_authority_clears_and_refuses_no_change() -> Tested {
+    let mut opened = Opened::new()?;
+    let cold = Keypair::new();
+    opened.svm.airdrop(&cold.pubkey(), SOL).map_err(debug)?;
+    opened.give_config_to(&cold.pubkey())?;
+    let cold_meta = AccountMeta::new(cold.pubkey(), true);
+
+    let zero = opened.set_config_authority(&cold_meta, Some(Address::new_from_array([0; 32])));
+    assert!(refused_with(opened.send(zero, &[&cold]), BAD_DATA));
+    let same = opened.set_config_authority(&cold_meta, Some(cold.pubkey()));
+    assert!(refused_with(opened.send(same, &[&cold]), NO_SETTINGS_CHANGE));
+
+    opened.send(opened.set_config_authority(&cold_meta, None), &[&cold])?;
+    assert_eq!(opened.config_authority()?, ConfigAuthority::Owner);
+    let again = opened.set_config_authority(&cold_meta, Some(cold.pubkey()));
+    assert!(refused_with(opened.send(again, &[&cold]), WRONG_AUTHORITY));
 
     Ok(())
 }
@@ -159,13 +241,14 @@ fn debug(error: impl std::fmt::Debug) -> String {
 fn the_admin_recipes_read_the_fields_of_the_lookup_and_the_bunker() {
     use sdp_intents_bunker_text::{BUNKER_OWNER_KIND_OFFSET, BUNKER_SEED};
 
-    const DEFINITIONS: [&str; 6] = [
+    const DEFINITIONS: [&str; 7] = [
         include_str!("../../../definitions/bunker/implementations/bunker/owner/set/ed25519.json"),
         include_str!("../../../definitions/bunker/implementations/bunker/owner/set/mlDsa44.json"),
         include_str!("../../../definitions/bunker/implementations/bunker/settings/configure.json"),
         include_str!("../../../definitions/bunker/implementations/bunker/scope/widen.json"),
         include_str!("../../../definitions/bunker/implementations/bunker/scope/narrow.json"),
         include_str!("../../../definitions/bunker/implementations/bunker/vault/add.json"),
+        include_str!("../../../definitions/bunker/implementations/bunker/configAuthority/set.json"),
     ];
     const LOOKUP_BUNKER: usize = 8 + core::mem::offset_of!(bunker::WalletLookupV1, bunker);
     const LOOKUP_INDEX: usize = 8 + core::mem::offset_of!(bunker::WalletLookupV1, vault_index);
@@ -227,6 +310,10 @@ fn the_admin_recipes_name_the_instruction_discriminators() {
         (
             include_str!("../../../definitions/bunker/implementations/bunker/vault/add.json"),
             bunker::instruction::AddVault::DISCRIMINATOR,
+        ),
+        (
+            include_str!("../../../definitions/bunker/implementations/bunker/configAuthority/set.json"),
+            bunker::instruction::SetConfigAuthority::DISCRIMINATOR,
         ),
     ];
 

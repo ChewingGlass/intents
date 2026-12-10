@@ -34,3 +34,7 @@ pub const BUNKER_BUNKER_SCOPE_NARROW: &str =
 pub const BUNKER_VAULT_ADD: &str = include_str!("../../../definitions/bunker/interfaces/vault/add.json");
 pub const BUNKER_BUNKER_VAULT_ADD: &str =
     include_str!("../../../definitions/bunker/implementations/bunker/vault/add.json");
+pub const BUNKER_CONFIG_AUTHORITY_SET: &str =
+    include_str!("../../../definitions/bunker/interfaces/configAuthority/set.json");
+pub const BUNKER_BUNKER_CONFIG_AUTHORITY_SET: &str =
+    include_str!("../../../definitions/bunker/implementations/bunker/configAuthority/set.json");
