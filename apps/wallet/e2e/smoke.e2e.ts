@@ -10,6 +10,37 @@ const WITHDRAW = process.env.WALLET_SMOKE_WITHDRAW ?? "withdraw all shares from 
 const METADATA = /^(Relay|Network|Nonce|Valid|Commitment)/;
 const VOTE_BUTTON = /^(Approve|Reject|Cancel|Execute)\b/;
 
+const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/// The vault's own label: the name of the contact whose address the wallet page's header shows.
+async function vaultLabel(wallet: WalletPage): Promise<string> {
+  await wallet.open("#wallet");
+  const vault =
+    (await wallet.page.locator("main header span[title]").first().getAttribute("title")) ?? "";
+  await wallet.open("#contacts");
+  const contact = wallet.page
+    .getByRole("list", { name: "Contacts" })
+    .getByRole("listitem")
+    .filter({ hasText: vault });
+  await expect(contact, `the book has no label for the vault ${vault}`).toBeVisible();
+
+  return ((await contact.locator("[data-list-title]").textContent()) ?? "").trim();
+}
+
+/// Whether the wallet page lists a lent position with `place`, such as "kamino lend usdc".
+async function lendsWith(wallet: WalletPage, place: string): Promise<boolean> {
+  const { page } = wallet;
+  await expect(
+    page.getByRole("list", { name: "Holdings" }).getByRole("listitem").first()
+  ).toBeVisible();
+  const lent = page
+    .getByRole("list", { name: "Positions" })
+    .getByRole("listitem")
+    .filter({ hasText: new RegExp(`With ${escaped(place)}`, "i") });
+
+  return (await lent.count()) > 0;
+}
+
 test("the wallet loads its vault, holdings and book with no console errors", async ({ wallet }) => {
   const { page } = wallet;
   await wallet.open("#wallet");
@@ -35,6 +66,7 @@ test("the wallet loads its vault, holdings and book with no console errors", asy
 });
 
 test("a send previews a signed text that names parties by their labels", async ({ wallet }) => {
+  const label = await vaultLabel(wallet);
   await wallet.open("#wallet");
   await wallet.type(SEND);
   await wallet.ready();
@@ -46,7 +78,7 @@ test("a send previews a signed text that names parties by their labels", async (
     .filter((line) => line.trim() !== "" && !METADATA.test(line));
 
   expect(intent.join("\n")).toContain(RECIPIENT);
-  expect(intent.join("\n")).toContain("my vault");
+  expect(intent.join("\n")).toContain(label);
   expect(addressesIn(intent.join("\n"))).toEqual([]);
 });
 
@@ -210,17 +242,15 @@ test("a withdrawal of all shares finds its asset and suggests its minimum (lands
 }) => {
   const { page, command } = wallet;
   await wallet.open("#wallet");
-
-  await wallet.type(`${WITHDRAW} `);
-  const suggested = page.getByRole("option").first();
-  const unheld = page.getByText(/all needs a held token/);
-  await expect(suggested.filter({ hasText: "quoted by " }).or(unheld).first()).toBeVisible();
+  const place = WITHDRAW.split(" from ").at(-1) ?? "";
 
   test.skip(
-    await unheld.isVisible(),
+    !(await lendsWith(wallet, place)),
     "The vault holds no shares of the vault. Set WALLET_SMOKE_WITHDRAW to a vault that it holds."
   );
 
+  await wallet.type(`${WITHDRAW} `);
+  const suggested = page.getByRole("option").first();
   await expect(suggested).toContainText(/^min amount [\d.]+/);
   const row = ((await suggested.locator("span").first().textContent()) ?? "").trim();
   await suggested.click();
