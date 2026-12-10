@@ -11,6 +11,7 @@ import type {
   ReadsAnswer,
 } from "@sdp/intents-client/service";
 
+import type { IntentRequest } from "#/fill/prepare";
 import { ReadBatch } from "#/fill/read-batch";
 import type { CommandService, MatchesBody, NewKey } from "#/fill/service";
 
@@ -28,6 +29,7 @@ export interface RawService {
     version: string
   ) => Promise<Pick<ImplementationDefinition, "reads" | "postConditions">>;
   mintDecimals: (mint: string) => Promise<number>;
+  proposalRent: (multisig: string, transaction: IntentRequest) => Promise<string>;
 }
 
 function sortedKeys(value: unknown): unknown {
@@ -86,6 +88,10 @@ export function recording(live: RawService, tape: TapeJson): RawService {
     implementationDocument: (id, version) =>
       kept(callKey("document", { id, version }), () => live.implementationDocument(id, version)),
     mintDecimals: (mint) => kept(callKey("decimals", mint), () => live.mintDecimals(mint)),
+    proposalRent: (multisig, transaction) =>
+      kept(callKey("proposalRent", { multisig, transaction }), () =>
+        live.proposalRent(multisig, transaction)
+      ),
   };
 }
 
@@ -106,6 +112,8 @@ export function replaying(tape: TapeJson): RawService {
     read: (read) => answer(callKey("read", read)),
     implementationDocument: (id, version) => answer(callKey("document", { id, version })),
     mintDecimals: (mint) => answer(callKey("decimals", mint)),
+    proposalRent: (multisig, transaction) =>
+      answer(callKey("proposalRent", { multisig, transaction })),
   };
 }
 
@@ -123,6 +131,7 @@ export function commandServiceOf(raw: RawService): CommandService {
     read: (read) => reads.read(read),
     implementationDocument: raw.implementationDocument,
     mintDecimals: raw.mintDecimals,
+    proposalRent: raw.proposalRent,
     newKey: newKeys(),
   };
 }

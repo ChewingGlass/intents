@@ -174,5 +174,6 @@ export function stubService(source: StubSource): RawService {
         : Promise.resolve(found);
     },
     mintDecimals: (mint) => Promise.resolve(source.names.decimals(mint)),
+    proposalRent: () => Promise.resolve("0"),
   };
 }

@@ -83,38 +83,8 @@ describe("commands that enter the signing request", () => {
   });
 
   it("uses the original nested amount and the mint's decimals", async () => {
-    const context = testContext(
-      {
-        multisigs: [
-          {
-            name: "team",
-            address: VOTE,
-            vault: VAULT,
-            threshold: 1,
-            proposals: [],
-            holdings: [{ ...SOL, amount: 2, units: "2000000000" }],
-          },
-        ],
-      },
-      { kind: "multisig", name: "team" }
-    );
-    const service: CommandService = {
-      ...testCommandService,
-      matches: async (...args) =>
-        (await testCommandService.matches(...args)).map((candidate) => ({
-          ...candidate,
-          inputs: { amount: "1" },
-        })),
-      read: async (body) => ({
-        interface: body.interface,
-        implementation: body.implementation ?? "",
-        recipe: "read",
-        outputs: { transactionIndex: "42" },
-        rawOutputs: "",
-        message: "",
-        display: "",
-      }),
-    };
+    const context = teamContext();
+    const service = proposalService(async () => "0");
 
     await expect(
       command("propose transaction send 1.5 sol to bob", context, service)
@@ -124,3 +94,70 @@ describe("commands that enter the signing request", () => {
     });
   });
 });
+
+describe("the rent cap of a proposal", () => {
+  const proposed = (text: string, rent: string) =>
+    command(
+      text,
+      teamContext(),
+      proposalService(async () => rent)
+    ).then((preparation) =>
+      preparation.kind === "ready" ? preparation.prepared.intent.inputs.rentCap : preparation
+    );
+
+  it("states the rent that the service measures for the vault", async () => {
+    await expect(proposed("propose transaction send 1 sol to bob", "844600")).resolves.toBe(
+      "844600"
+    );
+  });
+
+  it("states none when the transaction spends no rent", async () => {
+    await expect(proposed("propose transaction send 1 sol to bob", "0")).resolves.toBeNull();
+  });
+
+  it("keeps the rent cap that the command states", async () => {
+    await expect(
+      proposed("propose transaction rent cap 5000 send 1 sol to bob", "844600")
+    ).resolves.toBe("5000");
+  });
+});
+
+function teamContext(): CommandContext {
+  return testContext(
+    {
+      multisigs: [
+        {
+          name: "team",
+          address: VOTE,
+          vault: VAULT,
+          threshold: 1,
+          proposals: [],
+          holdings: [{ ...SOL, amount: 2, units: "2000000000" }],
+        },
+      ],
+    },
+    { kind: "multisig", name: "team" }
+  );
+}
+
+/// Applies every implementation, answers the next transaction index, and measures `rent`.
+function proposalService(rent: CommandService["proposalRent"]): CommandService {
+  return {
+    ...testCommandService,
+    matches: async (...args) =>
+      (await testCommandService.matches(...args)).map((candidate) => ({
+        ...candidate,
+        inputs: { amount: "1" },
+      })),
+    read: async (body) => ({
+      interface: body.interface,
+      implementation: body.implementation ?? "",
+      recipe: "read",
+      outputs: { transactionIndex: "42" },
+      rawOutputs: "",
+      message: "",
+      display: "",
+    }),
+    proposalRent: rent,
+  };
+}

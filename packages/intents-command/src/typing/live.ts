@@ -64,6 +64,7 @@ export function liveService(source: LiveSource): RawService {
     implementationDocument: (id, version) =>
       client.implementationVersion(id, version).then((published) => published.document),
     mintDecimals: (mint) => rpcMintDecimals(source.rpc, mint),
+    proposalRent: client.proposalRent,
   };
 }
 

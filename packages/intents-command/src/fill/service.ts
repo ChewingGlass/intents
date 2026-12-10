@@ -4,6 +4,7 @@
 import type { BatchedRead, Candidate, ImplementationDefinition } from "@sdp/intents-client/service";
 import type { ApprovedRelayTransaction } from "@sdp/intents-verifier";
 
+import type { IntentRequest } from "./prepare";
 import type { AnsweredRead } from "./read-batch";
 
 /// The body of a `matches` call.
@@ -31,4 +32,7 @@ export interface CommandService {
   ) => Promise<Pick<ImplementationDefinition, "reads" | "inputs" | "postConditions">>;
   newKey: () => Promise<NewKey>;
   mintDecimals: (mint: string) => Promise<number>;
+  /// The lamports that `transaction` spends on rent when the vault of `multisig` runs it, which a
+  /// proposal of it states as its rent cap.
+  proposalRent: (multisig: string, transaction: IntentRequest) => Promise<string>;
 }

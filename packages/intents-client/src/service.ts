@@ -840,6 +840,11 @@ function intentRoutes({ send }: ServiceTransport) {
     resume: (body: ContinueBody) => send<Answer>("/v1/intents/continue", body),
     read: (body: ReadBody) => send<ReadAnswer>("/v1/read", body),
     reads: (reads: BatchedRead[]) => send<ReadsAnswer>("/v1/reads", { reads }),
+    /// The lamports that `transaction` spends on rent when the vault of `multisig` runs it.
+    proposalRent: (multisig: string, transaction: unknown) =>
+      send<{ rentCap: string }>("/v1/proposals/rent", { multisig, transaction }).then(
+        (answer) => answer.rentCap
+      ),
   };
 }
 

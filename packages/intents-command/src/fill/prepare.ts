@@ -125,6 +125,12 @@ class Problem extends Error {
 
 type Inputs = Record<string, unknown>;
 
+const MULTISIG_PROPOSE = "chewing.glass/multisig.propose";
+
+function isIntentRequest(value: unknown): value is IntentRequest {
+  return typeof value === "object" && value !== null && "interface" in value && "inputs" in value;
+}
+
 function isDecimal(value: unknown): value is { decimal: string } {
   return (
     typeof value === "object" &&
@@ -182,8 +188,22 @@ class Preparer {
     return {
       interface: `${action.id}@${action.version}`,
       implementation: `${chosen.id}@${chosen.version}`,
-      inputs: nested ? await this.baseUnitInputs(action, filled, null, new Set()) : filled,
+      inputs: nested
+        ? await this.baseUnitInputs(action, filled, null, new Set())
+        : await this.withProposalRent(action, filled),
     };
+  }
+
+  /// A proposal that states no rent cap lets the vault lose nothing beyond its transaction's
+  /// outflows, so a transaction that creates an account never executes (`DESIGN.md`, 4.7.1). It
+  /// states the rent that the service measures, and the member signs the text that states it.
+  private async withProposalRent(action: Action, inputs: Inputs): Promise<Inputs> {
+    const { multisig, transaction, rentCap } = inputs;
+    if (action.id !== MULTISIG_PROPOSE || (rentCap ?? null) !== null) return inputs;
+    if (typeof multisig !== "string" || !isIntentRequest(transaction)) return inputs;
+
+    const rent = await this.service.proposalRent(multisig, transaction);
+    return rent === "0" ? inputs : { ...inputs, rentCap: rent };
   }
 
   /// A send whose implementation lands an inflow at the acting address sends nothing anywhere, and

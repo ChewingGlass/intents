@@ -18,4 +18,6 @@ export const commandService: CommandService = {
   implementationDocument,
   newKey,
   mintDecimals,
+  proposalRent: (multisig, transaction) =>
+    serviceCall(() => service.proposalRent(multisig, transaction)),
 };
