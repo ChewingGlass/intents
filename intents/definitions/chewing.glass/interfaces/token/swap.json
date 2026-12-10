@@ -2,7 +2,7 @@
   "spec": "sdp-intents@2",
   "kind": "interface",
   "id": "chewing.glass/token.swap",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "suggestions": "chewing.glass/assets",
   "index": {
     "approveNewVersions": false,
@@ -15,7 +15,8 @@
     }
   },
   "reads": [
-    {"name": "quote", "interface": "chewing.glass/token.swap.quote@^2", "inputs": {"sell": "{inputs.sell}", "buy": "{inputs.buy}", "amount": "{inputs.amount}"}}
+    {"name": "quote", "interface": "chewing.glass/token.swap.quote@^2", "inputs": {"sell": "{inputs.sell}", "buy": "{inputs.buy}", "amount": "{inputs.amount}"}},
+    {"name": "route", "interface": "chewing.glass/token.swap.route@^1", "inputs": {"sell": "{inputs.sell}", "buy": "{inputs.buy}", "amount": "{inputs.amount}"}}
   ],
   "inputs": [
     { "name": "owner", "type": "address", "signer": true },

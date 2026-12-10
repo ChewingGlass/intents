@@ -62,6 +62,11 @@ export function referencedOutput(reference: string): string | null {
   return /^\{outputs\.(\w+)\}$/.exec(reference)?.[1] ?? null;
 }
 
+/// The read that `{reads.quote.outputs.minOut}` names.
+export function referencedRead(reference: string | undefined): string | null {
+  return FROM.exec(reference ?? "")?.[1] ?? null;
+}
+
 /// The inputs that name the mint of another input's amount, such as a collect's `tokenA`.
 function unitMintInputs(definition: InterfaceDefinition): ReadonlySet<string> {
   return new Set(

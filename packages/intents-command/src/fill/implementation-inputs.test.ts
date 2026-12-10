@@ -34,19 +34,16 @@ const UNLISTED_POOL = {
   from: "{reads.route.outputs.pool}",
 } as const;
 
-/// A second venue protocol, in the shape of Orca's 2.0.0 swap: an own pool, its own route read,
+/// A second venue protocol, in the shape of Orca's swap: an own pool, its binding of the route read,
 /// and a quote over the pool. The wallet holds no code for it.
 const SECOND: TestImplementation = {
   id: "chewing.glass/test.second.swap",
   version: "1.0.0",
-  implements: `${SWAP}@^2`,
+  implements: `${SWAP}@^2.1`,
   applies: [{ value: "{inputs.pool}", present: true }],
   inputs: [UNLISTED_POOL],
   reads: {
-    route: {
-      implementation: `${SECOND_ROUTE}@^1`,
-      inputs: { sell: "{inputs.sell}", buy: "{inputs.buy}", amount: "{inputs.amount}" },
-    },
+    route: `${SECOND_ROUTE}@^1`,
     quote: {
       implementation: "chewing.glass/test.second.quote@^1",
       inputs: { pool: "{inputs.pool}" },
@@ -100,7 +97,7 @@ async function routed(text: string, offered: Offered = OFFERED) {
 
 beforeEach(() => resetService([...IMPLEMENTATION_DOCUMENTS, SECOND]));
 
-describe("implementation inputs of token.swap 2.0.0", () => {
+describe("implementation inputs of token.swap 2.1.0", () => {
   it("fills Orca's pool from its route read, and passes the pool to its quote", async () => {
     serving({ [ORCA_ROUTE]: USDC_POOL }, { [USDC_POOL]: "1000" });
 
@@ -108,7 +105,7 @@ describe("implementation inputs of token.swap 2.0.0", () => {
       kind: "ready",
       prepared: {
         intent: {
-          interface: "chewing.glass/token.swap@2.0.0",
+          interface: "chewing.glass/token.swap@2.1.0",
           implementation: "chewing.glass/orca.whirlpools.swap.toSol@2.0.0",
           inputs: { pool: USDC_POOL, minOut: { decimal: "0.0005" } },
         },

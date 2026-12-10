@@ -75,7 +75,7 @@ describe("commands that enter the signing request", () => {
       kind: "ready",
       prepared: {
         intent: {
-          interface: "chewing.glass/token.swap@2.0.0",
+          interface: "chewing.glass/token.swap@2.1.0",
           inputs: { minOut: { decimal: "0.5" }, pool: DEV_USDC_POOL },
         },
       },

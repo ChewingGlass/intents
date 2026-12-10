@@ -3,8 +3,7 @@
 //! holds two implementations of its read interface whose `applies` hints can both hold.
 //!
 //! A binding can be an object, `{ "implementation", "inputs" }`, that binds inputs of
-//! the read implementation. A name that the interface does not declare, such as `route`, is a read
-//! of the implementation's own, which binds every required input of its read interface too.
+//! the read implementation.
 
 use sdp_intents_spec::wire::{
     AppliesV1, BindingInputV1, DocumentIdV1, DocumentRefV1, InterfaceReadV1, LiteralV1, ReadBindingV1, ValueRefV1,
@@ -18,7 +17,7 @@ use crate::envelope::reported;
 use crate::id::IdRange;
 use crate::interface::CompiledInterface;
 use crate::reader::Node;
-use crate::reference::{is_name, parse_value, ValueText};
+use crate::reference::{parse_value, ValueText};
 use crate::resolve::read_implementation;
 use crate::scope::{Allowed, Field, Names};
 use crate::spans::escape_pointer;
@@ -29,22 +28,8 @@ struct InterfaceRead<'i> {
     read: &'i InterfaceReadV1,
 }
 
-/// What a binding serves: a read of the interface, or a read of the implementation's own.
-#[derive(Clone, Copy)]
-enum Served<'r, 'i> {
-    Interface(&'r InterfaceRead<'i>),
-    Own,
-}
-
-/// The inputs that a binding can bind, and the ones that it must.
-struct BindableInputs {
-    allowed: Vec<Field>,
-    required: Vec<String>,
-}
-
 impl<'c> Build<'c, '_> {
-    /// Each binding names a read of `interface` or a read of the implementation's own, and an
-    /// implementation of that read's interface. A read of the interface that the object leaves out
+    /// Each binding names a read of `interface` and an implementation of that read's interface. A read of the interface that the object leaves out
     /// needs no binding unless two implementations can both serve it. A binding with a finding still
     /// names its read, so the read gets one finding.
     pub(super) fn read_bindings_of(&mut self, node: Option<&Node<'_>>, interface: &[u8], pointer: &str) {
@@ -75,17 +60,13 @@ impl<'c> Build<'c, '_> {
         map.iter()
             .filter_map(|(name, value)| {
                 let entry = Node { value, pointer: format!("{}/{}", node.pointer, escape_pointer(name)) };
-                let served = match reads.iter().find(|read| read.name == *name) {
-                    Some(read) => Served::Interface(read),
-                    None if is_name(name) => Served::Own,
-                    None => {
-                        let finding = format!("`{name}` is not a read name: use letters, digits and `_`");
-                        self.sink.push(Diagnostic::new(Code::InvalidValue, &entry.pointer, finding).at_key());
-                        return None;
-                    }
+                let Some(read) = reads.iter().find(|read| read.name == *name) else {
+                    let finding = format!("the interface declares no read `{name}`");
+                    self.sink.push(Diagnostic::new(Code::UnknownReference, &entry.pointer, finding).at_key());
+                    return None;
                 };
 
-                self.binding(&entry, name, served);
+                self.binding(&entry, read);
 
                 Some(name.clone())
             })
@@ -94,7 +75,7 @@ impl<'c> Build<'c, '_> {
 
     /// An implementation of the read's interface, at a version that the read accepts, and the inputs
     /// that the binding binds.
-    fn binding(&mut self, node: &Node<'_>, name: &str, served: Served<'_, '_>) -> Option<()> {
+    fn binding(&mut self, node: &Node<'_>, read: &InterfaceRead<'_>) -> Option<()> {
         let (range_node, inputs_node) = match node.value.is_object() {
             true => {
                 let mut object = node.object(self.sink)?;
@@ -109,55 +90,50 @@ impl<'c> Build<'c, '_> {
 
         let lowest = reported(IdRange::parse(range_node.str(self.sink)?), &range_node, self.sink)?.lowest;
         let implementation = read_implementation(&range_node, self.catalog, self.sink)?;
-        let read_interface = self.served_interface(&range_node, implementation, name, served)?;
-        let bindable = bindable_inputs(implementation, read_interface, served);
+        let read_interface = self.served_interface(&range_node, implementation, read)?;
+        let bindable = implementation.own_inputs().unwrap_or_default();
         let binding = self.fit(self.read_bindings.len(), "read bindings")?;
         self.bind_inputs(inputs_node.as_ref(), binding, &bindable, &node.pointer);
 
         self.read_bindings.push(ReadBindingV1 {
-            read: self.pool.add(name.as_bytes()),
+            read: self.pool.add(read.name.as_bytes()),
             implementation: DocumentRefV1 {
                 id: DocumentIdV1 { version: lowest, ..implementation.document_id },
                 name: self.pool.add(implementation.id.name.as_bytes()),
             },
         });
         let outputs = read_interface.schema.outputs.clone();
-        self.bound_reads.push(BoundRead { name: name.to_owned(), outputs });
+        self.bound_reads.push(BoundRead { name: read.name.clone(), outputs });
 
         Some(())
     }
 
-    /// The read interface that the binding serves: the interface's read, or for a read of the
-    /// implementation's own, the read interface that the read implementation implements.
+    /// The interface of the read that the binding serves.
     fn served_interface(
         &mut self,
         node: &Node<'_>,
         implementation: &CompiledImplementation,
-        name: &str,
-        served: Served<'_, '_>,
+        read: &InterfaceRead<'_>,
     ) -> Option<&'c CompiledInterface> {
-        let wanted = match served {
-            Served::Interface(read) => read.read.interface.id,
-            Served::Own => implementation.implements,
-        };
+        let wanted = read.read.interface.id;
         let found = self.catalog.interfaces().filter(|interface| same_major(&interface.document_id, &wanted)).last();
 
-        let finding = match (served, found) {
-            (Served::Interface(_), _) if !serves(implementation, &wanted) => {
-                format!("`{}` does not implement the interface of the read `{name}`", implementation.id)
+        let finding = match found {
+            _ if !serves(implementation, &wanted) => {
+                format!("`{}` does not implement the interface of the read `{}`", implementation.id, read.name)
             }
-            (_, Some(interface)) if interface.schema.read => return Some(interface),
-            (_, Some(interface)) => format!("`{}` is not a read interface", interface.id),
-            (_, None) => format!("the catalog holds no interface that `{}` implements", implementation.id),
+            Some(interface) if interface.schema.read => return Some(interface),
+            Some(interface) => format!("`{}` is not a read interface", interface.id),
+            None => format!("the catalog holds no interface that `{}` implements", implementation.id),
         };
 
         self.sink.push(Diagnostic::new(Code::InvalidValue, &node.pointer, finding));
         None
     }
 
-    /// `{ "pool": "{inputs.pool}" }`. A binding of the interface's read binds only the read
-    /// implementation's own inputs, because the interface binds the read interface's inputs.
-    fn bind_inputs(&mut self, node: Option<&Node<'_>>, binding: u8, bindable: &BindableInputs, pointer: &str) {
+    /// `{ "pool": "{inputs.pool}" }`. A binding binds only the read implementation's own inputs,
+    /// because the interface binds the read interface's inputs.
+    fn bind_inputs(&mut self, node: Option<&Node<'_>>, binding: u8, bindable: &[Field], pointer: &str) {
         let map = node.and_then(|node| node.value.as_object());
 
         if let (Some(node), None) = (node, map) {
@@ -165,17 +141,11 @@ impl<'c> Build<'c, '_> {
         }
 
         let map = map.cloned().unwrap_or_default();
-        let missing = bindable.required.iter().filter(|name| !map.contains_key(*name));
-
-        for name in missing {
-            let finding = format!("the read needs its input `{name}` bound");
-            self.sink.push(Diagnostic::new(Code::MissingKey, pointer, finding));
-        }
 
         for (key, value) in &map {
             let parent = node.map_or(pointer, |node| node.pointer.as_str());
             let entry = Node { value, pointer: format!("{parent}/{}", escape_pointer(key)) };
-            let Some(field) = bindable.allowed.iter().find(|field| field.name == *key) else {
+            let Some(field) = bindable.iter().find(|field| field.name == *key) else {
                 let finding = format!("the read implementation has no input `{key}` that this binding can bind");
                 self.sink.push(Diagnostic::new(Code::UnknownReference, &entry.pointer, finding).at_key());
                 continue;
@@ -285,38 +255,6 @@ fn same_major(first: &DocumentIdV1, second: &DocumentIdV1) -> bool {
     first.publisher == second.publisher
         && first.name_hash == second.name_hash
         && first.version.major == second.version.major
-}
-
-/// The read implementation's own inputs, and for a read of the implementation's own also the
-/// read interface's inputs, of which those that no client fills are required.
-fn bindable_inputs(
-    implementation: &CompiledImplementation,
-    read_interface: &CompiledInterface,
-    served: Served<'_, '_>,
-) -> BindableInputs {
-    let own = implementation.own_inputs().unwrap_or_default();
-
-    match served {
-        Served::Interface(_) => BindableInputs { allowed: own, required: Vec::new() },
-        Served::Own => {
-            let view = Interface::parse(&read_interface.bytes).ok();
-            let filled = |index: usize| {
-                let index = u8::try_from(index).ok();
-                view.as_ref().zip(index).is_some_and(|(view, index)| view.input_source(index).ok().flatten().is_some())
-            };
-            let required = read_interface
-                .schema
-                .inputs
-                .iter()
-                .enumerate()
-                .filter(|(index, field)| !field.shape.optional && !filled(*index))
-                .map(|(_, field)| field.name.clone())
-                .collect();
-            let allowed = read_interface.schema.inputs.iter().cloned().chain(own).collect();
-
-            BindableInputs { allowed, required }
-        }
-    }
 }
 
 /// Whether some hint of `first` and some hint of `second` cannot both hold for one set of inputs.
@@ -444,7 +382,7 @@ mod tests {
         assert_eq!(codes(&mut catalog, &other).first(), Some(&Code::InvalidValue));
         assert!(!codes(&mut catalog, &other).contains(&Code::MissingReadBinding));
 
-        let own_read = edit(&bound, r#"{ "quote":"#, r#"{ "price":"#);
-        assert!(codes(&mut catalog, &own_read).contains(&Code::MissingKey));
+        let undeclared = edit(&bound, r#"{ "quote":"#, r#"{ "price":"#);
+        assert!(codes(&mut catalog, &undeclared).contains(&Code::UnknownReference));
     }
 }

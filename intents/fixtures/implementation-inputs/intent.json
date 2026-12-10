@@ -1,7 +1,7 @@
 {
   "spec": "sdp-intents@2",
   "kind": "intent",
-  "interface": "chewing.glass/token.transfer@^1",
+  "interface": "chewing.glass/test.routed.transfer@^1",
   "implementation": "chewing.glass/test.pool.transfer@^1",
   "inputs": {
     "from": "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU",

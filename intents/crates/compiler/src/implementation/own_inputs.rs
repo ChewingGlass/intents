@@ -183,7 +183,7 @@ impl Build<'_, '_> {
 
 #[cfg(test)]
 mod tests {
-    use sdp_intents_spec::{Implementation, InputSource, Intent, ValueRef, ValueSource};
+    use sdp_intents_spec::{Implementation, InputSource, Intent};
 
     use crate::diagnostic::Code;
     use crate::test_support::{catalog, edit, SOLANA_ORG};
@@ -195,11 +195,18 @@ mod tests {
         std::fs::read_to_string(format!("{FIXTURES}/{name}.json")).unwrap()
     }
 
-    /// `token.transfer` and the read that fills the pool.
+    /// The routed transfer interface and the read implementation that fills the pool.
     fn with_route() -> Catalog {
+        let mut catalog = with_transfer_interface();
+        catalog.compile_implementation(&fixture("route")).unwrap();
+
+        catalog
+    }
+
+    fn with_transfer_interface() -> Catalog {
         let mut catalog = catalog();
         catalog.compile_interface(&fixture("route-interface")).unwrap();
-        catalog.compile_implementation(&fixture("route")).unwrap();
+        catalog.compile_interface(&fixture("transfer-interface")).unwrap();
 
         catalog
     }
@@ -208,8 +215,8 @@ mod tests {
         with_route().compile_implementation(text).err().map(|report| report.codes()).unwrap_or_default()
     }
 
-    fn token_transfer(catalog: &Catalog) -> Vec<u8> {
-        catalog.interfaces().find(|interface| interface.id.name == "token.transfer").unwrap().bytes.clone()
+    fn routed_transfer(catalog: &Catalog) -> Vec<u8> {
+        catalog.interfaces().find(|interface| interface.id.name == "test.routed.transfer").unwrap().bytes.clone()
     }
 
     fn organizations() -> crate::Organizations {
@@ -217,7 +224,7 @@ mod tests {
     }
 
     #[test]
-    fn writes_an_own_input_its_source_and_the_bound_inputs() {
+    fn writes_an_own_input_and_its_source() {
         let mut catalog = with_route();
         let bytes = catalog.compile_implementation(&fixture("transfer")).unwrap().bytes.clone();
         let implementation = Implementation::parse(&bytes).unwrap();
@@ -229,24 +236,17 @@ mod tests {
         assert_eq!(implementation.implementation_inputs().unwrap().len(), 1);
         assert_eq!(implementation.implementation_input_kind(0), Ok(Some("pool")));
         assert!(matches!(implementation.implementation_input_source(0), Ok(Some(InputSource::From { read: 0, .. }))));
-
-        let bound: Vec<_> = implementation.bound_inputs(0).unwrap().map(Result::unwrap).collect();
-        let values: Vec<ValueRef> = bound.iter().map(|input| input.value).collect();
-        assert_eq!(
-            values,
-            [ValueRef { source: ValueSource::Input, index: 2 }, ValueRef { source: ValueSource::Input, index: 3 }]
-        );
     }
 
     #[test]
     fn an_implementation_with_own_inputs_decompiles_to_the_same_bytes() {
         let mut catalog = with_route();
-        let interface = token_transfer(&catalog);
+        let interface = routed_transfer(&catalog);
         let bytes = catalog.compile_implementation(&fixture("transfer")).unwrap().bytes.clone();
         let json = crate::decompile_implementation(&bytes, &interface, &organizations()).unwrap();
 
         assert_eq!(json["inputs"][0]["from"], "{reads.route.outputs.pool}");
-        assert_eq!(json["reads"]["route"]["inputs"]["amount"], "{inputs.amount}");
+        assert_eq!(json["reads"]["route"], "chewing.glass/test.route.remote@^1");
         assert_eq!(with_route().compile_implementation(&json.to_string()).unwrap().bytes, bytes);
     }
 
@@ -273,7 +273,7 @@ mod tests {
     }
 
     #[test]
-    fn a_source_names_a_bound_read_and_an_output_of_its_type() {
+    fn a_source_names_a_bound_read_of_the_interface_and_an_output_of_its_type() {
         let transfer = fixture("transfer");
         let unbound = edit(&transfer, "{reads.route.outputs.pool}", "{reads.quote.outputs.pool}");
         assert!(codes(&unbound).contains(&Code::UnknownReference));
@@ -282,28 +282,12 @@ mod tests {
         assert!(codes(&missing).contains(&Code::InvalidValue));
     }
 
-    #[test]
-    fn a_read_of_its_own_binds_each_required_input() {
-        let transfer = fixture("transfer");
-        let partial = edit(&transfer, r#", "amount": "{inputs.amount}" }"#, " }");
-        assert!(codes(&partial).contains(&Code::MissingKey));
-
-        let unknown = edit(&transfer, r#""amount": "{inputs.amount}""#, r#""amount": "{inputs.amount}", "fee": "1""#);
-        assert!(codes(&unknown).contains(&Code::UnknownReference));
-
-        let typed = edit(&transfer, r#""amount": "{inputs.amount}""#, r#""amount": "{inputs.to}""#);
-        assert!(codes(&typed).contains(&Code::InvalidValue));
-
-        let literal = edit(&transfer, r#""amount": "{inputs.amount}""#, r#""amount": "5""#);
-        assert_eq!(codes(&literal), []);
-    }
-
     /// The intent holds the interface's five inputs and then the pool.
     #[test]
     fn an_intent_names_an_own_input_beside_the_interface_inputs() {
         let mut catalog = with_route();
         let implementation = catalog.compile_implementation(&fixture("transfer")).unwrap().bytes.clone();
-        let interface = token_transfer(&catalog);
+        let interface = routed_transfer(&catalog);
         let bytes = catalog.compile_intent(&fixture("intent")).unwrap().bytes;
         let intent = Intent::parse(&bytes).unwrap();
 
@@ -331,15 +315,9 @@ mod tests {
         assert_eq!(finding.pointer, "/recipe/steps/0/intent/implementation");
         assert!(finding.message.contains("declares inputs of its own"), "{}", finding.message);
 
-        let mut plain = catalog_with_flow_interface();
+        let mut plain = with_transfer_interface();
+        plain.compile_interface(&fixture("flow-interface")).unwrap();
         plain.compile_implementation(&fixture("transfer-without-pool")).unwrap();
         assert!(plain.compile_implementation(&fixture("flow")).is_ok());
-    }
-
-    fn catalog_with_flow_interface() -> Catalog {
-        let mut catalog = catalog();
-        catalog.compile_interface(&fixture("flow-interface")).unwrap();
-
-        catalog
     }
 }

@@ -1,21 +1,21 @@
 // An implementation's own inputs (`DESIGN.md`, 4.21), such as Orca's pool. A command
 // names no implementation, so each one fills its own: the value that the person types, else the
-// output of the read that the input names. These values are untrusted. The implementation's message
-// prints each one, and the postconditions bound the result.
+// output of the interface's read that the input names, served by the implementation's binding.
+// These values are untrusted. The implementation's message prints each one, and the postconditions
+// bound the result.
 
 import {
-  type BatchedRead,
   type BoundValue,
   boundImplementation,
   type ImplementationDefinition,
   type ReadBinding,
 } from "@sdp/intents-client/service";
 import type { SlotContext } from "#/choices";
-import { caretRange } from "#/model/actions";
 import { slotStep } from "#/model/grammar";
 import { referencedInput } from "#/model/inputs";
 import { type Offered, withoutVersion } from "#/model/offered";
 import { slotTypeOf } from "#/model/slot-type";
+import { readInputsOf } from "./read-inputs";
 import type { CommandService } from "./service";
 import { typedValue } from "./values";
 
@@ -54,6 +54,7 @@ export async function ownInputsOf(
   return Object.fromEntries(entries.filter((entry) => entry !== null));
 }
 
+/// The output that `from` names, of the interface's read as the implementation's binding serves it.
 async function fromRead(
   document: OwnDocument,
   from: string | undefined,
@@ -61,33 +62,23 @@ async function fromRead(
   slot: SlotContext,
   service: CommandService
 ): Promise<unknown> {
-  const [, read, output] = FROM.exec(from ?? "") ?? [];
-  const binding = read === undefined ? undefined : document.reads?.[read];
-  if (output === undefined || binding === undefined || typeof binding === "string")
-    return undefined;
+  const [, name, output] = FROM.exec(from ?? "") ?? [];
+  const read = slot.action.definition.reads?.find((entry) => entry.name === name);
+  if (name === undefined || output === undefined || read === undefined) return undefined;
 
-  const body = readBody(binding, inputs, slot.context.offered);
-  if (body === null) return undefined;
+  const binding = document.reads?.[name];
+  const implementation = bindingImplementation(binding);
+  const definition = slot.context.offered.definitions.get(withoutVersion(read.interface));
+  if (implementation === undefined || definition === undefined) return undefined;
 
+  const body = {
+    interface: read.interface,
+    implementation,
+    inputs: { ...readInputsOf(read, definition, inputs, slot), ...boundInputs(binding, inputs) },
+  };
   const answer = await service.read(body).catch(() => null);
   const value = answer?.outputs[output];
   return value ?? undefined;
-}
-
-/// An own read names only its implementation, so its interface is the one that offers it.
-function readBody(binding: ReadBinding, inputs: Inputs, offered: Offered): BatchedRead | null {
-  const id = withoutVersion(binding.implementation);
-  const [interfaceId] =
-    [...offered.implementations].find(([, listed]) => listed.some((entry) => entry.id === id)) ??
-    [];
-  const definition = interfaceId === undefined ? undefined : offered.definitions.get(interfaceId);
-  if (definition === undefined) return null;
-
-  return {
-    interface: caretRange(definition.id, definition.version),
-    implementation: binding.implementation,
-    inputs: boundInputs(binding, inputs),
-  };
 }
 
 /// The inputs that a binding states, each from the named input or as its literal.

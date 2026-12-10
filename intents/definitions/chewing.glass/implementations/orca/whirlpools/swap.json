@@ -4,15 +4,12 @@
   "id": "chewing.glass/orca.whirlpools.swap",
   "version": "2.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/token.swap@^2",
+  "implements": "chewing.glass/token.swap@^2.1",
   "inputs": [
     { "name": "pool", "type": "address", "optional": true, "labelKind": "pool", "from": "{reads.route.outputs.pool}" }
   ],
   "reads": {
-    "route": {
-      "implementation": "chewing.glass/orca.whirlpools.swap.route@^1",
-      "inputs": { "sell": "{inputs.sell}", "buy": "{inputs.buy}", "amount": "{inputs.amount}" }
-    },
+    "route": "chewing.glass/orca.whirlpools.swap.route@^1",
     "quote": {
       "implementation": "chewing.glass/orca.whirlpools.swap.quote@^2",
       "inputs": { "pool": "{inputs.pool}" }

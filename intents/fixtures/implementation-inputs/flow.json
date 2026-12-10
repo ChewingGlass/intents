@@ -12,7 +12,7 @@
       {
         "name": "transfer",
         "intent": {
-          "interface": "chewing.glass/token.transfer@^1",
+          "interface": "chewing.glass/test.routed.transfer@^1",
           "implementation": "chewing.glass/test.pool.transfer@^1",
           "inputs": { "from": "{inputs.from}", "to": "{inputs.to}", "mint": "{inputs.mint}", "amount": "{inputs.amount}" }
         }

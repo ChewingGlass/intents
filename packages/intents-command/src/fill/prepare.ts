@@ -22,6 +22,7 @@ import {
   type Input,
   referencedInput,
   referencedOutput,
+  referencedRead,
   roleOf,
   statedReadInputs,
   unitMintOutput,
@@ -37,6 +38,7 @@ import {
   hasOwnInputs,
   ownInputsOf,
 } from "./implementation-inputs";
+import { readInputsOf } from "./read-inputs";
 import { refusalOf } from "./refusal";
 import type { CommandService, NewKey } from "./service";
 import { literalValue, placeholderValue, typedValue } from "./values";
@@ -655,7 +657,8 @@ function slotOf(parsed: Parsed, action: Action, context: CommandContext): SlotCo
   return { context, action, values: parsed.values, acting: parsed.acting };
 }
 
-/// The reads of `readSet`, by the inputs that each read's outputs fill.
+/// The reads of `readSet`, by the inputs that each read's outputs fill. A read that fills no input or
+/// output of the interface fills only implementation inputs, which the chosen implementation reads.
 function readsIn(action: Action, readSet: ReadSet): InterfaceRead[] {
   const explicit = statedReadInputs(action.definition);
   const lookups = new Set(lookupReads(action).map((read) => read.name));
@@ -664,10 +667,14 @@ function readsIn(action: Action, readSet: ReadSet): InterfaceRead[] {
       const role = roleOf(input);
       return role.kind === "read" && role.read === read.name && explicit.has(input.name) === stated;
     });
+  const fillsInterface = (read: InterfaceRead) =>
+    [...action.definition.inputs, ...action.definition.outputs].some(
+      (field) => referencedRead(field.from) === read.name
+    );
 
   const wanted: Record<ReadSet, (read: InterfaceRead) => boolean> = {
     filling: (read) => fills(read, false),
-    all: (read) => !lookups.has(read.name),
+    all: (read) => !lookups.has(read.name) && fillsInterface(read),
     quotes: (read) => fills(read, true),
   };
   return (action.definition.reads ?? []).filter(wanted[readSet]);
@@ -685,35 +692,6 @@ function readFilled(action: Action, answered: { read: InterfaceRead; outputs: In
   });
 
   return Object.fromEntries(filled);
-}
-
-/// The read's inputs: those the interface binds, then each unbound one from the command's option
-/// or the read interface's default.
-function readInputsOf(
-  read: InterfaceRead,
-  definition: InterfaceDefinition,
-  inputs: Inputs,
-  slot: SlotContext
-): Inputs {
-  const entries = definition.inputs.map((input): [string, unknown] => {
-    const bound = read.inputs[input.name];
-    const type = slotTypeOf(input);
-    if (bound !== undefined) {
-      const other = typeof bound === "string" ? referencedInput(bound) : null;
-      return [input.name, other === null || type === null ? bound : inputs[other]];
-    }
-
-    const typed = slot.values[`${read.name}.${input.name}`];
-    if (typed !== undefined && type !== null)
-      return [input.name, typedValue(slotStep(input.name, input.name, type), typed, slot)];
-
-    return [
-      input.name,
-      input.default === undefined || type === null ? null : literalValue(type, input.default),
-    ];
-  });
-
-  return Object.fromEntries(entries);
 }
 
 /// The amounts whose mint a read fills, such as a collect's `minA`.

@@ -432,7 +432,7 @@ mod tests {
         let compiled = Compiled::with_own_input(&own_input_fixture("intent"));
         let without_pool = own_input_fixture("transfer-without-pool");
         let intent = edit(&own_input_fixture("intent"), &format!(",\n    \"pool\": \"{POOL}\""), "");
-        let short = Compiled::compile(&without_pool, &intent);
+        let short = Compiled::of_routed_transfer(&without_pool, &intent);
 
         let bound = crate::Recipe::parse(
             &compiled.interface,
@@ -452,9 +452,9 @@ mod tests {
         use sdp_intents_spec::{check_step_binding, BindingError, StepBinding};
 
         let mut catalog = sdp_intents_compiler::Catalog::default().with_publisher("chewing.glass", Address([7; 32]));
-        catalog.compile_interface(TOKEN_TRANSFER).unwrap();
-        catalog.compile_interface(&own_input_fixture("flow-interface")).unwrap();
         catalog.compile_interface(&own_input_fixture("route-interface")).unwrap();
+        catalog.compile_interface(&own_input_fixture("transfer-interface")).unwrap();
+        catalog.compile_interface(&own_input_fixture("flow-interface")).unwrap();
         catalog.compile_implementation(&own_input_fixture("route")).unwrap();
         catalog.compile_implementation(&own_input_fixture("transfer-without-pool")).unwrap();
         let flow = catalog.compile_implementation(&own_input_fixture("flow")).unwrap().bytes.clone();

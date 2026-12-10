@@ -4,12 +4,12 @@
   "id": "chewing.glass/test.pool.transfer",
   "version": "1.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/token.transfer@^1.1",
+  "implements": "chewing.glass/test.routed.transfer@^1",
   "inputs": [
     { "name": "pool", "type": "address", "optional": true, "labelKind": "pool", "from": "{reads.route.outputs.pool}" }
   ],
   "reads": {
-    "route": { "implementation": "chewing.glass/test.route.remote@^1", "inputs": { "mint": "{inputs.mint}", "amount": "{inputs.amount}" } }
+    "route": "chewing.glass/test.route.remote@^1"
   },
   "applies": [
     { "value": "{inputs.mint}", "equals": "11111111111111111111111111111111" },

@@ -101,9 +101,7 @@ export interface ImplementationInput {
   from?: string;
 }
 
-/// A read binding that also binds inputs of the read implementation. A binding of
-/// a read that the interface does not declare, such as `route`, binds the read interface's inputs
-/// too.
+/// A read binding that also binds inputs of the read implementation.
 export interface ReadBinding {
   implementation: string;
   inputs: Record<string, BoundValue>;
