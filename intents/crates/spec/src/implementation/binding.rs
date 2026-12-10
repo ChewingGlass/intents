@@ -33,9 +33,6 @@ pub enum BindingError {
     Spec(SpecError),
     /// The intent is not the flow's step at the position, with the inputs that the flow binds.
     NotTheStep,
-    /// The step's intent holds more values than the flow binds, as an implementation's own inputs
-    /// are. A flow binds only the step interface's inputs, so it cannot run the step.
-    StepOwnInputs,
 }
 
 impl From<SpecError> for BindingError {
@@ -68,10 +65,8 @@ pub fn check_step_binding(binding: &StepBinding<'_>, step: &Intent<'_>) -> Resul
         return Err(BindingError::NotTheStep);
     }
 
-    match step.inputs()?.len().cmp(&inputs.len()) {
-        core::cmp::Ordering::Equal => {}
-        core::cmp::Ordering::Greater => return Err(BindingError::StepOwnInputs),
-        core::cmp::Ordering::Less => return Err(BindingError::NotTheStep),
+    if step.inputs()?.len() != inputs.len() {
+        return Err(BindingError::NotTheStep);
     }
 
     let blanked = |index: u8| binding.blanked.checked_shr(u32::from(index)).is_some_and(|bits| bits & 1 == 1);

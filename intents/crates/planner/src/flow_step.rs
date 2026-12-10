@@ -133,7 +133,6 @@ impl<'a> FlowStep<'a> {
         check_step_binding(&binding, step).map_err(|error| match error {
             BindingError::Spec(error) => PlanError::Spec(error),
             BindingError::NotTheStep => PlanError::NotTheFlowStep(self.step),
-            BindingError::StepOwnInputs => PlanError::FlowStepOwnInputs(self.step),
         })
     }
 

@@ -480,6 +480,6 @@ mod tests {
         };
 
         assert_eq!(check_step_binding(&binding, &Intent::parse(&plain).unwrap()), Ok(()));
-        assert_eq!(check_step_binding(&binding, &Intent::parse(&with_pool).unwrap()), Err(BindingError::StepOwnInputs));
+        assert_eq!(check_step_binding(&binding, &Intent::parse(&with_pool).unwrap()), Err(BindingError::NotTheStep));
     }
 }

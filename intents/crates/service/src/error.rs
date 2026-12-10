@@ -125,7 +125,6 @@ impl From<PlanError> for ServiceError {
             | PlanError::NoBuilderResult
             | PlanError::BadClock
             | PlanError::NotTheFlowStep(_)
-            | PlanError::FlowStepOwnInputs(_)
             | PlanError::NoScratch
             | PlanError::TooManyRounds
             | PlanError::RemoteRecipe
