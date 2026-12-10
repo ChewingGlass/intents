@@ -40,6 +40,10 @@
     {
       "name": "minShares",
       "type": "u64"
+    },
+    {
+      "name": "shareMint",
+      "type": "mint"
     }
   ],
   "display": "Quote deposit of {inputs.amount} {inputs.asset} into {inputs.vault}",

@@ -64,7 +64,7 @@ describe("tabInsert", () => {
   it("writes the value and the filler words after a free text slot", () => {
     expect(tab("create token Bunker BNKR")).toBe("BNKR with metadata ");
     expect(tab("create token Bunker BNKR with metadata https://a.b/t.json")).toBe(
-      "https://a.b/t.json and mint "
+      "https://a.b/t.json and issue "
     );
     expect(tab("mint collectible Glass")).toBe("Glass with metadata ");
   });
@@ -72,7 +72,7 @@ describe("tabInsert", () => {
   it("writes the filler words before the next slot once a space ends a free text value", () => {
     expect(tab("create token Bunker BNKR ")).toBe("with metadata ");
     expect(tab("create token Bunker BNKR,")).toBe("with metadata ");
-    expect(tab("create token Bunker BNKR with metadata https://a.b/t.json ")).toBe("and mint ");
+    expect(tab("create token Bunker BNKR with metadata https://a.b/t.json ")).toBe("and issue ");
     expect(tab("mint collectible Glass ")).toBe("with metadata ");
   });
 

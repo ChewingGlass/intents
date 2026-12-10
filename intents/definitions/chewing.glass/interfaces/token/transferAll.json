@@ -49,5 +49,8 @@
         "from": "{inputs.from}"
       }
     }
+  ],
+  "examples": [
+    {"inputs": {"mint": "BNKR", "to": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"}, "sentence": "Send all BNKR to 9WzD…AWWM"}
   ]
 }

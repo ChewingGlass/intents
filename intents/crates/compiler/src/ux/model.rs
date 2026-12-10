@@ -67,7 +67,7 @@ fn is_name(text: &str) -> bool {
     !text.is_empty() && text.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
-/// The name that a reference such as `{outputs.sol}` names, after `{<kind>.`.
+/// The name that a reference such as `{outputs.shareMint}` names, after `{<kind>.`.
 pub(super) fn referenced<'t>(reference: &'t str, kind: &str) -> Option<&'t str> {
     let inner = reference.strip_prefix('{')?.strip_suffix('}')?.strip_prefix(kind)?.strip_prefix('.')?;
 

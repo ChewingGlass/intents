@@ -77,7 +77,7 @@ fn documents(wallets: &Wallets, amount: u64) -> Result<Documents, String> {
   "kind": "intent",
   "interface": "ore.com/stake.deposit@^1",
   "implementation": "ore.com/ore.stake.deposit@^1",
-  "inputs": {{ "owner": "{}", "mint": "{MINT}", "amount": "{amount}" }},
+  "inputs": {{ "owner": "{}", "amount": "{amount}" }},
   "options": {{ "verifyIntent": false }}
 }}"#,
         wallets.owner.pubkey(),

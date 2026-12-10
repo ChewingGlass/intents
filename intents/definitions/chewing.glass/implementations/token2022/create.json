@@ -83,8 +83,7 @@
           { "value": "{inputs.mintAuthority}", "encoding": "borsh" }
         ]
       }
-    ],
-    "outputs": { "sol": "systemProgram" }
+    ]
   },
   "postConditions": [
     {

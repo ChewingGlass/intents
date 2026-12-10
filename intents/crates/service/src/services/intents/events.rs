@@ -481,11 +481,11 @@ mod tests {
         let read = |path: &str| std::fs::read_to_string(format!("{DEFINITIONS}/{path}")).unwrap();
         let mut catalog = sdp_intents_compiler::Catalog::default().with_publisher("chewing.glass", Address([7; 32]));
 
-        for path in ["vault/redeem", "vault/requestWithdrawal", "vault/cancelRequest"] {
+        for path in ["vault/redemption", "vault/redeem", "vault/requestWithdrawal", "vault/cancelRequest"] {
             catalog.compile_interface(&read(&format!("interfaces/{path}.json"))).unwrap();
         }
 
-        for path in ["requestWithdrawal", "cancelRequest"] {
+        for path in ["redemption", "requestWithdrawal", "cancelRequest"] {
             catalog.compile_implementation(&read(&format!("implementations/hastra/wylds/vault/{path}.json"))).unwrap();
         }
 

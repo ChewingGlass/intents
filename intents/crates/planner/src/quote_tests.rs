@@ -27,6 +27,7 @@ const MSOL: &str = "mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So";
 const JITO_POOL: &str = "Jito4APyf642JPZPx3hGc6WWJ8zPKtRbRs4P815Awbb";
 const JITO_SOL: &str = "J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn";
 const KAMINO_RESERVE: &str = "HRwMj8uuoGVWCanKzKvpTWN5ZvXjtjKGxcFbn2qTPKMW";
+const KAMINO_SHARES: &str = "B8V6WVjPxW1UGwVDfxH2d2r8SyT4cqn7dQRK6XneVa7D";
 
 fn definition(path: &str) -> String {
     std::fs::read_to_string(format!("{DEFINITIONS}/{path}.json")).unwrap()
@@ -151,12 +152,13 @@ fn an_orca_quote_refuses_a_pair_that_the_pool_does_not_trade() {
     assert!(ensure_failed(try_swap(SOL, WRAPPED_SOL)));
 }
 
-/// A Kamino Lend reserve that lends `lent` and holds 1,000 tokens for 800 shares.
+/// A Kamino Lend reserve that lends `lent` and holds 1,000 tokens for 800 shares of `KAMINO_SHARES`.
 fn reserve(lent: &str) -> Account {
     let mut data = vec![0u8; 2600];
     data.splice(0..8, [0x2b, 0xf2, 0xcc, 0xca, 0x1a, 0xf7, 0x3b, 0x7f]);
     data.splice(128..160, account(lent).0);
     data.splice(224..232, 1_000_000_000u64.to_le_bytes());
+    data.splice(2560..2592, account(KAMINO_SHARES).0);
     data.splice(2592..2600, 800_000_000u64.to_le_bytes());
 
     Account { owner: account("KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD"), lamports: 1, data }
@@ -173,8 +175,8 @@ fn deposit(lent: &str, asset: &str) -> Result<serde_json::Value, PlanError> {
 #[test]
 fn a_kamino_quote_refuses_an_asset_that_the_reserve_does_not_lend() {
     // 1 USDC buys 0.8 shares, less 1% slippage.
-    assert_eq!(deposit(USDC, USDC).unwrap(), json!({ "minShares": "792000" }));
-    assert_eq!(deposit(WRAPPED_SOL, SOL).unwrap(), json!({ "minShares": "792000" }));
+    assert_eq!(deposit(USDC, USDC).unwrap(), json!({ "minShares": "792000", "shareMint": KAMINO_SHARES }));
+    assert_eq!(deposit(WRAPPED_SOL, SOL).unwrap(), json!({ "minShares": "792000", "shareMint": KAMINO_SHARES }));
     assert!(ensure_failed(deposit(USDC, JITO_SOL)));
     assert!(ensure_failed(deposit(USDC, SOL)));
 }
@@ -313,7 +315,7 @@ fn marinade_values_msol_at_its_fixed_point_price() {
     // A price of 1.5 SOL for each mSOL.
     assert_eq!(
         value("implementations/marinade/liquid/value", MARINADE_STATE, &held),
-        json!({ "lamports": "3000000000", "sol": SOL, "liquidMint": MSOL })
+        json!({ "lamports": "3000000000", "liquidMint": MSOL })
     );
 }
 
@@ -329,6 +331,6 @@ fn a_stake_pool_values_its_token_at_its_lamports_per_token() {
 
     assert_eq!(
         value("implementations/splStakePool/liquid/value", JITO_POOL, &held),
-        json!({ "lamports": "2500000000", "sol": SOL, "liquidMint": JITO_SOL })
+        json!({ "lamports": "2500000000", "liquidMint": JITO_SOL })
     );
 }

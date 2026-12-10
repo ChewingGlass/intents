@@ -22,20 +22,23 @@ import type { CommandService } from "./service";
 
 // biome-ignore lint/security/noSecrets: a public devnet address.
 const KAMINO_USDC = "HRwMj8uuoGVWCanKzKvpTWN5ZvXjtjKGxcFbn2qTPKMW";
+// biome-ignore lint/security/noSecrets: a public devnet address.
+const KAMINO_USDC_SHARES = "7D8C5pDFxug58L9zkwK7bCiDg4kD4AygzbcZUmf5usHS";
 const DEPOSIT = "deposit 1 usdc into kamino lend usdc";
 const SWAP = "swap 0.001 sol for devusdc pool orca sol/devusdc";
 const POOLLESS_SWAP = "swap 1 usdc for sol";
 // biome-ignore lint/security/noSecrets: a public devnet address.
 const USDC_POOL = "75cFnbvdn4ZXf5SoY4JMrY2PvWgb1FrxqGLw8NtaHwpE";
 
-/// The service answers the Kamino Lend quote with `minShares` and the swap quote with `minOut`.
+/// The service answers the Kamino Lend quote with `minShares` and its share mint, and the swap quote
+/// with `minOut`.
 function quoting(minShares: string, sent: BatchedRead[] = []): CommandService {
   return {
     ...testCommandService,
     read: async (read) => {
       sent.push(read);
       const outputs = read.interface.startsWith("chewing.glass/vault.deposit.quote")
-        ? { minShares }
+        ? { minShares, shareMint: KAMINO_USDC_SHARES }
         : { minOut: { amount: "1000", decimals: 6, uiAmountString: "0.001", mint: "x" } };
       return {
         interface: read.interface,
@@ -98,8 +101,8 @@ describe("quotes of stated bounds", () => {
     ]);
     expect(context.quotes.inputs.get("minShares")).toEqual({
       kind: "quoted",
-      text: "990000",
-      decimals: null,
+      text: "0.99",
+      decimals: 6,
       bound: "minimum",
       source: "quoted by kamino lend, vault Kamino Lend USDC (HRwM…PKMW), 1% slippage",
     });
@@ -110,10 +113,10 @@ describe("quotes of stated bounds", () => {
     const hint = hintAt(`${DEPOSIT} `, DEPOSIT.length + 1, context);
 
     expect(hint.items[0]).toMatchObject({
-      label: "min shares 990000",
+      label: "min shares 0.99",
       detail: "quoted by kamino lend, vault Kamino Lend USDC (HRwM…PKMW), 1% slippage",
     });
-    expect(tabbed(`${DEPOSIT} `, context)).toBe(`${DEPOSIT} min shares 990000 `);
+    expect(tabbed(`${DEPOSIT} `, context)).toBe(`${DEPOSIT} min shares 0.99 `);
   });
 
   it("prepares the accepted minimum as the person's value, and reads no quote", async () => {
@@ -126,7 +129,9 @@ describe("quotes of stated bounds", () => {
 
     await expect(prepare(read(text, context), context, service, VAULT)).resolves.toMatchObject({
       kind: "ready",
-      prepared: { intent: { inputs: { minShares: "990000", amount: { decimal: "1" } } } },
+      prepared: {
+        intent: { inputs: { minShares: { decimal: "0.99" }, amount: { decimal: "1" } } },
+      },
     });
   });
 
@@ -136,11 +141,11 @@ describe("quotes of stated bounds", () => {
     const typed = `${DEPOSIT} min shares 5`;
     const source = "quoted by kamino lend, vault Kamino Lend USDC (HRwM…PKMW), 1% slippage";
 
-    expect(hintAt(open, open.length, context).items[0]).toMatchObject({ word: "990000" });
-    expect(hintAt(typed, typed.length, context).items[0]).toMatchObject({ word: "990000" });
+    expect(hintAt(open, open.length, context).items[0]).toMatchObject({ word: "0.99" });
+    expect(hintAt(typed, typed.length, context).items[0]).toMatchObject({ word: "0.99" });
     expect(hintAt(typed, open.length, context).items[0]).toMatchObject({ detail: source });
     expect(tabbed(typed, context)).toBe(`${typed} `);
-    expect(tabbed(`${DEPOSIT} min shares 99`, context)).toBe(`${DEPOSIT} min shares 990000 `);
+    expect(tabbed(`${DEPOSIT} min shares 0.9`, context)).toBe(`${DEPOSIT} min shares 0.99 `);
   });
 
   it("writes an amount's quote as a decimal of its mint", async () => {
@@ -180,7 +185,7 @@ describe("quotes of stated bounds", () => {
 
   it("keeps a stated minimum when the amount changes, and flags one above the new quote", async () => {
     const context = await quoted(DEPOSIT, quoting("990000"));
-    const typed = "deposit 2 usdc into kamino lend usdc min shares 1500000";
+    const typed = "deposit 2 usdc into kamino lend usdc min shares 1.5";
 
     expect(checked(read(typed, context), context).problems).toEqual({});
     expect(
@@ -189,9 +194,9 @@ describe("quotes of stated bounds", () => {
     expect(hintAt(`${typed} `, typed.length + 1, context).items[0]?.id).not.toBe("quote-minShares");
 
     const requoted = await quoted("deposit 2 usdc into kamino lend usdc", quoting("1400000"));
-    expect(read(typed, requoted).values.minShares).toBe("1500000");
+    expect(read(typed, requoted).values.minShares).toBe("1.5");
     expect(checked(read(typed, requoted), requoted).problems).toEqual({
-      minShares: "above the quote of 1400000",
+      minShares: "above the quote of 1.4",
     });
   });
 

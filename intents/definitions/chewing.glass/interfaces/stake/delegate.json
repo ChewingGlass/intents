@@ -15,14 +15,16 @@
     { "name": "amount", "type": "u64", "display": { "amount": { "mint": "11111111111111111111111111111111" } } }
   ],
   "outputs": [
-    { "name": "sol", "type": "mint" },
     { "name": "stakeAccount", "type": "address" }
   ],
   "display": "Stake {inputs.amount} SOL with {inputs.validator}",
   "keywords": ["delegate"],
   "postConditions": [
-    { "outflow": { "from": "{inputs.owner}", "mint": "{outputs.sol}", "max": "{inputs.amount}" } },
-    { "inflow": { "to": "{outputs.stakeAccount}", "mint": "{outputs.sol}", "min": "{inputs.amount}" } },
+    { "outflow": { "from": "{inputs.owner}", "mint": "11111111111111111111111111111111", "max": "{inputs.amount}" } },
+    { "inflow": { "to": "{outputs.stakeAccount}", "mint": "11111111111111111111111111111111", "min": "{inputs.amount}" } },
     { "noOtherOutflows": { "from": "{inputs.owner}" } }
+  ],
+  "examples": [
+    {"inputs": {"amount": "1", "validator": "2f9C9AU8nFRKUub8NHToNiZzcwmYiNeipVuP8akKgRVv"}, "sentence": "Stake 1 SOL with 2f9C…gRVv"}
   ]
 }

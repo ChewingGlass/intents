@@ -45,16 +45,21 @@ function held(mint: string, symbol: string, decimals: number): Holding {
 }
 
 /// What the vault holds: the saved world's tokens, and each other mint that the example names in a
-/// mint input or an output, by a list's label or by the address that a person pastes.
+/// mint input or an output, by a list's label or by the address that a person pastes, or that an
+/// amount display names by its address.
 function holdingsOf(world: World, definition: InterfaceDefinition, example: Example): Holding[] {
   const own = world.wallet.holdings.map((holding) =>
     held(holding.mint, holding.symbol, holding.decimals)
   );
   const listed = [...world.offered.lists.values()].flat().filter((entry) => entry.kind === "mint");
+  const literalUnits = definition.inputs.flatMap((input) => {
+    const unit = input.display?.amount;
+    return unit !== undefined && "mint" in unit && isAddress(unit.mint) ? [unit.mint] : [];
+  });
   const added = definition.inputs
     .filter((input) => input.type === "mint" && (input.labelKind ?? "mint") === "mint")
     .map((input) => example.inputs[input.name])
-    .concat(Object.values(example.outputs ?? {}))
+    .concat(Object.values(example.outputs ?? {}), literalUnits)
     .flatMap((value) => {
       if (typeof value !== "string") return [];
 

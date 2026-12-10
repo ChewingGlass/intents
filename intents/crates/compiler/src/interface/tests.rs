@@ -363,11 +363,11 @@ fn a_postcondition_names_a_mint_by_address() {
 }
 
 #[test]
-fn examples_and_unranked_are_not_part_of_the_document() {
+fn the_ux_metadata_is_not_part_of_the_document() {
     let annotated = edit(
         TOKEN_TRANSFER,
         r#""display": "Send"#,
-        r#""examples": [{ "inputs": { "amount": "1" }, "sentence": "Send 1" }], "unranked": "one route", "display": "Send"#,
+        r#""examples": [{ "inputs": { "amount": "1" }, "sentence": "Send 1" }], "unranked": "one route", "baseUnits": { "amount": "fixed" }, "display": "Send"#,
     );
     let plain = compile_interface(TOKEN_TRANSFER, &publishers()).unwrap().bytes;
 

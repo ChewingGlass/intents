@@ -30,7 +30,7 @@ describe("grammar", () => {
     expect(template("token.swap")).toBe("swap <amount> <sell> for <buy>");
     expect(template("collectible.mint")).toBe("mint collectible <name> with metadata <uri>");
     expect(template("token.create")).toBe(
-      "create token <name> <symbol> with metadata <uri> and mint <supply>"
+      "create token <name> <symbol> with metadata <uri> and issue <supply>"
     );
   });
 

@@ -147,6 +147,22 @@ fn a_quoted_bound_has_a_unit_and_a_rank() {
 }
 
 #[test]
+fn a_bound_without_a_unit_states_why() {
+    let unitless = without(swap(), "/inputs/4", "display");
+    let unitless = set(unitless, "/display", json!("Swap {inputs.amount} {inputs.sell} for {inputs.buy}"));
+    let unitless = set(unitless, "/examples/0/sentence", json!("Swap 1 SOL for USDC"));
+    let reason = |reasons: Value| with(unitless.clone(), "baseUnits", reasons);
+
+    assert_eq!(codes(reason(json!({ "minOut": "the protocol fixes the decimals" })), &[quote()]), []);
+    assert_eq!(codes(reason(json!({ "minOut": " " })), &[quote()]), [Code::UnresolvedUnit]);
+    assert_eq!(codes(reason(json!("the protocol fixes the decimals")), &[quote()]), [Code::UnresolvedUnit; 2]);
+    assert_eq!(codes(reason(json!({ "amount": "a stated amount" })), &[quote()]), [Code::UnresolvedUnit; 2]);
+
+    let with_unit = with(swap(), "baseUnits", json!({ "minOut": "the protocol fixes the decimals" }));
+    assert_eq!(codes(with_unit, &[quote()]), [Code::UnresolvedUnit]);
+}
+
+#[test]
 fn two_actions_do_not_read_one_command() {
     let claim = |id: &str, display: &str| {
         json!({

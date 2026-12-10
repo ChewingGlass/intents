@@ -42,8 +42,7 @@
           { "value": "01", "encoding": "hex" }
         ]
       }
-    ],
-    "outputs": { "sol": "systemProgram" }
+    ]
   },
   "postConditions": [
     { "invokesOnly": ["BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3"] }

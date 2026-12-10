@@ -130,7 +130,10 @@ to copy. A new builder:
 - A bound that a quote fills has an amount display, and one bound of the interface states `rank`:
   `"higher"` on a minimum, `"lower"` on a maximum. A client orders the routes by it. When the
   routes never compete, because the vault or the pool picks the one implementation, the interface
-  states `"unranked": "<why>"` instead (`unrankedBound`).
+  states `"unranked": "<why>"` instead (`unrankedBound`). A bound whose mint the intent creates,
+  such as a new coin, cannot name a unit before the plan. When the protocol fixes its decimals, the
+  interface states `"baseUnits": { "<input>": "<why>" }`, and the bound stays in base units
+  (`unresolvedUnit`).
 - An argument that only one venue takes, such as an Orca pool, is an input of the implementation,
   not of the interface (spec 1.14, DESIGN.md 4.21, "Implementation inputs"). It is optional and
   filled `from` a read that the implementation binds, such as `route`, so the person never types
@@ -143,9 +146,10 @@ to copy. A new builder:
   `deposit {inputs.amount} of {inputs.asset} into Kamino {inputs.vault}`.
 - Each postcondition bounds a value that the operation moves. A token flow names its owner and
   its mint. A postcondition states no `message`: the spec words each guarantee from its check
-  (DESIGN.md 4.1, "Guarantees"), and the compiler refuses one from spec 1.8. Each argument of a postcondition, and each mint of an amount display, is a reference.
+  (DESIGN.md 4.1, "Guarantees"), and the compiler refuses one from spec 1.8. Each argument of a postcondition is a reference, except a `mint`, which can be an address.
   An amount whose unit is always one mint, such as SOL, names that mint by address in its display:
-  `"display": { "amount": { "mint": "11111111111111111111111111111111" } }` (spec 1.14). An amount
+  `"display": { "amount": { "mint": "11111111111111111111111111111111" } }`. Its postconditions
+  name the same address, and no output of an implementation binds it. An amount
   whose token the person picks takes the mint input. Never take a unit from an output that only
   the recipe sets: the wallet cannot name the unit before it plans (`unresolvedUnit`). An output
   that a read reports, such as `liquidMint` of a stake quote, is a unit the wallet knows.
@@ -183,7 +187,8 @@ to copy. A new builder:
                  "sentence": "Deposit 10 USDC into Kamino Lend USDC" }]
   ```
 
-  `examples` and `unranked` are not part of the document, so adding them needs no new version.
+  `examples`, `unranked` and `baseUnits` are not part of the document, so adding them needs no new
+  version.
 
 ## 6. Prove each draft
 

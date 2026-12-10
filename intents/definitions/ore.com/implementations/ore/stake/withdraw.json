@@ -8,9 +8,6 @@
   "annotations": {
     "release": "ORE Stake 0.3.0, source commit 7628af733d9338e9560b353ef731a66efe9db3c8, which OtterSec verified against the mainnet program."
   },
-  "applies": [
-    { "value": "{inputs.mint}", "equals": "oreoU2P8bN6jkk3jbaiVxYnG1dCXcYxwhwyK9jSybcp", "message": "ORE staking pays only ORE" }
-  ],
   "message": "withdraw {inputs.amount} ORE of {inputs.owner} from ORE staking. The unclaimed yield stays in its stake account.",
   "recipe": {
     "kind": "static",
@@ -21,7 +18,7 @@
       { "name": "systemProgram", "address": "11111111111111111111111111111111" },
       { "name": "tokenProgram", "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA" },
       { "name": "associatedTokenProgram", "address": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL" },
-      { "name": "mint", "address": "{inputs.mint}" },
+      { "name": "mint", "address": "oreoU2P8bN6jkk3jbaiVxYnG1dCXcYxwhwyK9jSybcp" },
       { "name": "treasury", "address": "F3ajpARUkbMnYsrbAmgnsjyp991DVbGYRzfaVXy1Dfvu", "writable": true },
       { "name": "vesting", "address": "8dPF5obsJxPsZeecAFqJbSWPEw9FkR1XGyRSJbry8B21", "writable": true },
       { "name": "ownerOre", "writable": true, "address": { "ata": { "owner": "{inputs.owner}", "mint": "{accounts.mint}", "tokenProgram": "{accounts.tokenProgram}" } } },

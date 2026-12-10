@@ -81,7 +81,7 @@ describe("problems", () => {
       uri: "at most 200 characters",
     });
     expect(
-      check("create token G G with metadata https://a.b/t.json and mint 5 decimals 300").problems
+      check("create token G G with metadata https://a.b/t.json and issue 5 decimals 300").problems
     ).toEqual({
       decimals: "at most 255",
     });

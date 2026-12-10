@@ -210,7 +210,7 @@ describe("parse", () => {
     expect(read("send 1 sol to bob memo hello").values).toMatchObject({ memo: "hello" });
     expect(
       read(
-        "create token Glass GLS with metadata https://a.b/t.json and mint 5 freeze authority none"
+        "create token Glass GLS with metadata https://a.b/t.json and issue 5 freeze authority none"
       ).values
     ).toMatchObject({
       freezeAuthority: "",

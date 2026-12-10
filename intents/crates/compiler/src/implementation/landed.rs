@@ -353,6 +353,9 @@ mod tests {
     const KAMINO_DEPOSIT: &str =
         include_str!("../../../../definitions/chewing.glass/implementations/kamino/vault/deposit.json");
     const REDEEM: &str = include_str!("../../../../definitions/chewing.glass/interfaces/vault/redeem.json");
+    const REDEMPTION: &str = include_str!("../../../../definitions/chewing.glass/interfaces/vault/redemption.json");
+    const HASTRA_REDEMPTION: &str =
+        include_str!("../../../../definitions/chewing.glass/implementations/hastra/wylds/vault/redemption.json");
     const REQUEST: &str = include_str!("../../../../definitions/chewing.glass/interfaces/vault/requestWithdrawal.json");
     const CANCEL: &str = include_str!("../../../../definitions/chewing.glass/interfaces/vault/cancelRequest.json");
     const HASTRA_REQUEST: &str =
@@ -371,11 +374,11 @@ mod tests {
 
     fn redeems() -> Catalog {
         let mut catalog = publishers();
-        for text in [REDEEM, REQUEST, CANCEL] {
+        for text in [REDEMPTION, REDEEM, REQUEST, CANCEL] {
             catalog.compile_interface(text).unwrap();
         }
 
-        for text in [HASTRA_REQUEST, HASTRA_CANCEL] {
+        for text in [HASTRA_REDEMPTION, HASTRA_REQUEST, HASTRA_CANCEL] {
             catalog.compile_implementation(text).unwrap();
         }
 

@@ -14,6 +14,7 @@
     { "name": "quote", "interface": "chewing.glass/liquidity.open.quote@^1", "inputs": { "pool": "{inputs.pool}", "tokenA": "{inputs.tokenA}", "tokenB": "{inputs.tokenB}" } }
   ],
   "unranked": "The pool names the one implementation that applies, so no two routes compete.",
+  "baseUnits": { "minPositionTokens": "The intent creates the position mint, so its decimals are not on the chain before the plan." },
   "inputs": [
     { "name": "owner", "type": "address", "signer": true },
     { "name": "position", "type": "mint", "signer": true, "new": true },

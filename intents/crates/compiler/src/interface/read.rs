@@ -43,9 +43,10 @@ impl Build {
         let envelope = read_envelope(&mut object, "interface", catalog, &mut self.sink);
 
         let read = object.field("read").and_then(|read| read.bool(&mut self.sink)).unwrap_or(false);
-        // The UX lint reads `examples` and `unranked` (`crate::ux`). No document holds them.
+        // The UX lint reads `examples`, `unranked` and `baseUnits` (`crate::ux`). No document holds them.
         object.field("examples");
         object.field("unranked");
+        object.field("baseUnits");
         let drafts = self.inputs(&mut object);
         let output_drafts: Vec<OutputDraft<'_>> =
             self.outputs(&mut object, "outputs").into_iter().map(|draft| read_output_type(draft, read)).collect();

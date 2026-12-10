@@ -212,7 +212,7 @@ fn without_dropped_keys(value: &Value, top: bool) -> Value {
             map.iter()
                 .filter(|(key, _)| {
                     key.as_str() != "annotations"
-                        && !(top && matches!(key.as_str(), "name" | "index" | "examples" | "unranked"))
+                        && !(top && matches!(key.as_str(), "name" | "index" | "examples" | "unranked" | "baseUnits"))
                 })
                 .map(|(key, value)| (key.clone(), without_dropped_keys(value, false)))
                 .collect(),
