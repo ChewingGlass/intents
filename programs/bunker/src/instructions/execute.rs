@@ -74,11 +74,14 @@ impl Execute {
             Execution { bunker: &mut accounts.bunker, owner_key: accounts.owner_key.as_ref(), vault: &vault };
         execution.run(args, &signature, intent_accounts, payment.as_ref())?;
         drop(buffer_data);
+        let writer = check_payer.copied();
+        payment.map_or(Ok(()), |payment| payment.pay(accounts.vault.account(), &vault))?;
 
-        if let (Some(buffer), Some(writer)) = (buffer, check_payer) {
-            signature_source::close(buffer, writer)?;
+        // No call may follow the close. A call copies the lamports of its own accounts only, so the
+        // runtime sees the writer's credit without the buffer's debit and refuses the execute.
+        match (buffer, writer.as_ref()) {
+            (Some(buffer), Some(writer)) => signature_source::close(buffer, writer),
+            _ => Ok(()),
         }
-
-        payment.map_or(Ok(()), |payment| payment.pay(accounts.vault.account(), &vault))
     }
 }

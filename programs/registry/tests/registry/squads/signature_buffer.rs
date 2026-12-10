@@ -5,7 +5,7 @@
 
 use anchor_v2_testing::{Keypair, Signer};
 use sdp_intents_check_call::bunker::execute_accounts::SIGNATURE_BUFFER;
-use sdp_intents_check_call::bunker::{OwnerSignature, SignaturePlacement, SignedTransactions, TextSignature};
+use sdp_intents_check_call::bunker::{OwnerSignature, RelayFee, SignaturePlacement, SignedTransactions, TextSignature};
 use sdp_intents_planner::{AccountMeta, Transaction};
 use sdp_intents_spec::AccountRole;
 use sdp_intents_squads::VOTE;
@@ -15,6 +15,8 @@ use super::ml_dsa_44::{key_owner_setup, state, KeyOwner};
 use super::*;
 use crate::intents::spec_address;
 use crate::svm::units_consumed;
+
+const RELAY_FEE: u64 = 10_000;
 
 /// What a sent transaction measured.
 struct Measured {
@@ -122,6 +124,38 @@ fn a_large_execute_lands_through_the_signature_buffer() {
          execute {} bytes, {} CU, {} CU in the bunker",
         written.size, written.units, executed.size, executed.units, executed.bunker_units
     );
+}
+
+/// The relayer writes the buffer and takes the relay fee, as Kora's fee payer does on devnet. The
+/// execute closes the buffer to the relayer with direct lamport moves. A call into the system
+/// program after those moves would see the relayer's credit and not the buffer's debit, and the
+/// runtime would refuse the execute as unbalanced.
+#[test]
+fn a_buffered_execute_pays_its_writer_the_fee_and_the_buffers_rent() {
+    let owner = KeyOwner::new();
+    let (mut setup, relayer) = key_owner_setup(&owner, VOTE).unwrap();
+    setup.svm.airdrop(&setup.voter, SOL).unwrap();
+    let plan = vote_plan(&setup, Vote::Approve, TRANSACTION_INDEX, &relayer.pubkey()).unwrap();
+    let fee = RelayFee {
+        mint: sdp_intents_spec::Address([0; 32]),
+        amount: core::num::NonZeroU64::new(RELAY_FEE).unwrap(),
+        recipient: spec_address(&relayer.pubkey()),
+    };
+    let call =
+        BunkerCall::from_plan_with_fee(&plan, &state(&setup, &owner.owner()).unwrap(), Some(&fee), None).unwrap();
+    let signature = owner.sign(&call.text).unwrap();
+    let writer = spec_address(&relayer.pubkey());
+    let transactions = bunker_call::buffered_transactions(&call, &ml_dsa(&signature), &writer).unwrap();
+    let buffer = buffer_of(&bunker_of(&owner.owner()).unwrap(), &relayer).unwrap();
+
+    send_measured(&mut setup, &relayer, write_transaction(&transactions).unwrap()).unwrap();
+    let rent = lamports(&setup.svm, &buffer);
+    let before = lamports(&setup.svm, &relayer.pubkey());
+    send_measured(&mut setup, &relayer, &transactions.execute).unwrap();
+
+    assert!(closed(&setup, &buffer));
+    assert_eq!(lamports(&setup.svm, &relayer.pubkey()), before + rent + RELAY_FEE - 5_000);
+    assert_eq!(proposal_status(&setup, TRANSACTION_INDEX), Some(APPROVED));
 }
 
 /// Another payer's buffer for the bunker, and lamports that it sends to the relayer's buffer, do not
