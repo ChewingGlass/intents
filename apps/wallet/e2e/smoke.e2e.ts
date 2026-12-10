@@ -233,7 +233,7 @@ test("a quote suggests the deposit's minimum, and a click accepts it (lands noth
   await expect(command).toHaveValue(`${DEPOSIT} ${row} `);
 
   await wallet.ready();
-  expect(await wallet.signedText()).toMatch(/for at least \S+ of /);
+  expect(await wallet.signedText()).toMatch(/for at least [\d.]+ (SOL|of \S+)/);
   expect(wallet.errors).toEqual([]);
 });
 
@@ -257,6 +257,6 @@ test("a withdrawal of all shares finds its asset and suggests its minimum (lands
   await expect(command).toHaveValue(`${WITHDRAW} ${row} `);
 
   await wallet.ready();
-  expect(await wallet.signedText()).toMatch(/for at least \S+ of /);
+  expect(await wallet.signedText()).toMatch(/for at least [\d.]+ (SOL|of \S+)/);
   expect(wallet.errors).toEqual([]);
 });
