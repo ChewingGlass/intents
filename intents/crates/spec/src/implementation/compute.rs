@@ -1,5 +1,6 @@
 //! A static read's computed outputs (`DESIGN.md`, 4.20): each output is the value of a node of a
-//! small expression over inputs, literals, account fields, string lengths and rent. A client uses
+//! small expression over inputs, literals, account fields, account existence, string lengths and
+//! rent. A client uses
 //! one to quote a bound, such as a swap's minimum output, before it plans. Nothing onchain runs it.
 //!
 //! A node names only nodes before it, so one pass in order evaluates every node. `And`, `Or` and
@@ -30,18 +31,19 @@ wire_code! {
     pub enum ComputeOp {
         Value = 1,
         Field = 2,
-        Len = 3,
-        Rent = 4,
-        Add = 5,
-        Sub = 6,
-        Mul = 7,
-        Div = 8,
-        MulDiv = 9,
-        Equals = 10,
-        Select = 11,
-        And = 12,
-        Or = 13,
-        Ensure = 14,
+        Exists = 3,
+        Len = 4,
+        Rent = 5,
+        Add = 6,
+        Sub = 7,
+        Mul = 8,
+        Div = 9,
+        MulDiv = 10,
+        Equals = 11,
+        Select = 12,
+        And = 13,
+        Or = 14,
+        Ensure = 15,
     }
 }
 
@@ -70,6 +72,8 @@ pub enum ComputeNode {
         offset: u32,
         value_type: ValueType,
     },
+    /// `1` when account `account` exists, else `0`.
+    Exists(u8),
     /// The length in bytes of a string or bytes value.
     Len(u8),
     /// The rent-exempt minimum of an account of `bytes` bytes, from the Rent sysvar at account `sysvar`.
@@ -114,6 +118,7 @@ impl ComputeNodeV1 {
 
                 (ComputeOp::Field, value_type.into(), [account, owner, first, second, third, fourth])
             }
+            ComputeNode::Exists(account) => (ComputeOp::Exists, 0, [account, 0, 0, 0, 0, 0]),
             ComputeNode::Len(value) => (ComputeOp::Len, 0, [value, 0, 0, 0, 0, 0]),
             ComputeNode::Rent { bytes, sysvar } => (ComputeOp::Rent, 0, [bytes, sysvar, 0, 0, 0, 0]),
             ComputeNode::Binary { op, left, right } => (binary_code(op), 0, [left, right, 0, 0, 0, 0]),
@@ -138,6 +143,7 @@ impl ComputeNodeV1 {
 
                 return Ok(ComputeNode::Field { account: first, owner: second, offset, value_type });
             }
+            ComputeOp::Exists => (ComputeNode::Exists(first), 1),
             ComputeOp::Len => (ComputeNode::Len(first), 1),
             ComputeOp::Rent => (ComputeNode::Rent { bytes: first, sysvar: second }, 2),
             ComputeOp::MulDiv => (ComputeNode::MulDiv { a: first, b: second, divisor: third }, 3),
@@ -184,6 +190,7 @@ fn binary_op(op: ComputeOp) -> Result<BinaryOp, SpecError> {
         ComputeOp::Or => Ok(BinaryOp::Or),
         ComputeOp::Value
         | ComputeOp::Field
+        | ComputeOp::Exists
         | ComputeOp::Len
         | ComputeOp::Rent
         | ComputeOp::MulDiv
@@ -196,7 +203,7 @@ impl ComputeNode {
     /// The nodes that this node reads.
     pub fn children(&self) -> ([u8; 3], usize) {
         match *self {
-            Self::Value(_) | Self::Field { .. } => ([0; 3], 0),
+            Self::Value(_) | Self::Field { .. } | Self::Exists(_) => ([0; 3], 0),
             Self::Len(value) => ([value, 0, 0], 1),
             Self::Rent { bytes, .. } => ([bytes, 0, 0], 1),
             Self::Binary { left, right, .. } => ([left, right, 0], 2),
@@ -212,20 +219,20 @@ impl<'a> Implementation<'a> {
         self.table(self.fixed().compute_nodes)
     }
 
-    /// The node of each computed output, in order, or none when the outputs are bytes of accounts.
+    /// The node of each computed output, in order.
     pub fn computed_outputs(&self) -> Result<&'a [u8], SpecError> {
         self.table(self.fixed().computed_outputs)
     }
 
-    /// Only a read computes. A read states its outputs as bytes or as nodes, never both. Each node
-    /// names earlier nodes and entries that exist, and a field has a fixed size.
+    /// Only a read computes, and a read computes each output. Each node names earlier nodes and
+    /// entries that exist, and a field has a fixed size.
     pub(super) fn validate_compute(&self, counts: Counts) -> Result<(), SpecError> {
         let nodes = self.compute_nodes()?;
         let outputs = self.computed_outputs()?;
         let read = self.recipe()? == RecipeKind::Read;
 
         let fits = match read {
-            true => self.read_outputs()?.is_empty() != outputs.is_empty(),
+            true => !outputs.is_empty(),
             false => nodes.is_empty() && outputs.is_empty(),
         };
 
@@ -266,7 +273,9 @@ fn check_node(counts: Counts, position: usize, node: &ComputeNode) -> Result<(),
                 false => Ok(()),
             }
         }
-        ComputeNode::Rent { sysvar, .. } => check_index(sysvar, counts.accounts),
+        ComputeNode::Exists(account) | ComputeNode::Rent { sysvar: account, .. } => {
+            check_index(account, counts.accounts)
+        }
         ComputeNode::Len(_)
         | ComputeNode::Binary { .. }
         | ComputeNode::MulDiv { .. }
@@ -293,6 +302,7 @@ mod tests {
                 offset: 70_000,
                 value_type: ValueType { base: BaseType::U128, array: false },
             },
+            ComputeNode::Exists(1),
             ComputeNode::Len(4),
             ComputeNode::Rent { bytes: 5, sysvar: 0 },
             ComputeNode::Binary { op: BinaryOp::Equals, left: 1, right: 2 },
@@ -330,6 +340,7 @@ mod tests {
         let codes = [
             ComputeOp::Value,
             ComputeOp::Field,
+            ComputeOp::Exists,
             ComputeOp::Len,
             ComputeOp::Rent,
             ComputeOp::Add,
@@ -345,7 +356,7 @@ mod tests {
         ]
         .map(u8::from);
 
-        assert_eq!(codes, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
+        assert_eq!(codes, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
     }
 
     #[test]

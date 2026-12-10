@@ -195,14 +195,6 @@ impl<'a> Reader<'a> {
         }
 
         match self.recipe.implementation().recipe()? {
-            RecipeKind::Read if self.recipe.implementation().computed_outputs()?.is_empty() => {
-                let outputs = (0u8..)
-                    .take(self.recipe.interface().outputs()?.len())
-                    .map(|output| self.recipe.read_output(chain, output))
-                    .collect::<Result<Vec<_>, _>>()?;
-
-                self.render(outputs.concat(), chain)
-            }
             RecipeKind::Read => {
                 let outputs = (0u8..)
                     .zip(self.recipe.interface().outputs()?)

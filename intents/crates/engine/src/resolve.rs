@@ -219,15 +219,11 @@ impl Documents<'_> {
             }
         }
 
-        for read in self.implementation.read_outputs()? {
-            if addresses.get(read.account).is_some_and(|address| chain.account(address).is_none()) {
-                missing.insert_address(read.account, addresses);
-            }
-        }
-
         for node in self.implementation.compute_nodes()? {
             let account = match node.node()? {
-                ComputeNode::Field { account, .. } | ComputeNode::Rent { sysvar: account, .. } => account,
+                ComputeNode::Field { account, .. }
+                | ComputeNode::Exists(account)
+                | ComputeNode::Rent { sysvar: account, .. } => account,
                 ComputeNode::Value(_)
                 | ComputeNode::Len(_)
                 | ComputeNode::Binary { .. }

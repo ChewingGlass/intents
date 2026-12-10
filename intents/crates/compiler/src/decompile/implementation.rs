@@ -13,7 +13,6 @@ use crate::implementation::cluster_text;
 /// recipe are methods in `recipe.rs`, `accounts.rs`, and `programs.rs`.
 pub(super) struct Document<'d, 'n> {
     pub(super) view: Implementation<'d>,
-    pub(super) interface: Interface<'d>,
     pub(super) names: &'n Names<'d>,
     pub(super) organizations: &'n Organizations,
 }
@@ -39,7 +38,7 @@ pub fn decompile_implementation(
     }
 
     let names = Names::new(&interface, account_names(&view)?, view.addresses()?)?.with_implementation(&view)?;
-    let document = Document { view, interface, names: &names, organizations };
+    let document = Document { view, names: &names, organizations };
     let labels: Vec<Value> = view
         .names()?
         .iter()

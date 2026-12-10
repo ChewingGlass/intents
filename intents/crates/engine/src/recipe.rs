@@ -360,11 +360,6 @@ impl<'a> Recipe<'a> {
         Instructions::new(self.context(RecipeKind::Static, chain)?)
     }
 
-    /// The borsh value of output `output` of a static read, once `resolve` completes.
-    pub fn read_output<'r, C: Chain>(&'r self, chain: &'r C, output: u8) -> Result<&'r [u8], EngineError> {
-        self.context(RecipeKind::Read, chain)?.read_output(output)
-    }
-
     /// The value of computed output `output` of a static read, once `resolve` completes.
     #[cfg(not(target_os = "solana"))]
     pub fn computed_output<C: Chain>(&self, chain: &C, output: u8) -> Result<crate::Computed, EngineError> {

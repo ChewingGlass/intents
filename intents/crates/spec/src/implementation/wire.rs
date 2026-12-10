@@ -45,15 +45,15 @@ impl RecipeKind {
     }
 }
 
-const _: () = assert!(core::mem::size_of::<ImplementationDocV1>() == 376);
+const _: () = assert!(core::mem::size_of::<ImplementationDocV1>() == 373);
 const _: () = assert!(core::mem::align_of::<ImplementationDocV1>() == 1);
 const _: () = assert!(core::mem::offset_of!(ImplementationDocV1, implements) == 78);
 const _: () = assert!(core::mem::offset_of!(ImplementationDocV1, applies) == 193);
-const _: () = assert!(core::mem::offset_of!(ImplementationDocV1, stated_signers) == 271);
-const _: () = assert!(core::mem::offset_of!(ImplementationDocV1, own_inputs) == 276);
-const _: () = assert!(core::mem::offset_of!(ImplementationDocV1, flow_max_tier) == 294);
-const _: () = assert!(core::mem::offset_of!(ImplementationDocV1, shielded) == 295);
-const _: () = assert!(core::mem::offset_of!(ImplementationDocV1, pool) == 372);
+const _: () = assert!(core::mem::offset_of!(ImplementationDocV1, stated_signers) == 268);
+const _: () = assert!(core::mem::offset_of!(ImplementationDocV1, own_inputs) == 273);
+const _: () = assert!(core::mem::offset_of!(ImplementationDocV1, flow_max_tier) == 291);
+const _: () = assert!(core::mem::offset_of!(ImplementationDocV1, shielded) == 292);
+const _: () = assert!(core::mem::offset_of!(ImplementationDocV1, pool) == 369);
 
 /// The worst trust tier.
 pub const MAX_TIER: u8 = 3;
@@ -168,10 +168,8 @@ pub struct ImplementationDocV1 {
     pub outcome_outputs: TableRefV1,
     pub compute_nodes: TableRefV1,
     /// One node index, a `u8`, for each output of the interface, in order. Empty unless the recipe
-    /// is a read whose outputs are computed.
+    /// is a read.
     pub computed_outputs: TableRefV1,
-    /// One [`ReadOutputV1`](super::ReadOutputV1) for each output of a static read, in order.
-    pub read_outputs: TableRefV1,
     pub read_bindings: TableRefV1,
     pub funder_slots: TableRefV1,
     pub account_kinds: TableRefV1,

@@ -14,7 +14,13 @@
       { "name": "tokenAccount", "address": { "ata": { "owner": "{inputs.owner}", "mint": "{inputs.mint}", "tokenProgram": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb" } } }
     ],
     "outputs": {
-      "amount": { "account": "{accounts.tokenAccount}", "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb", "offset": "64", "absent": "0" }
+      "amount": {
+        "select": [
+          { "exists": "{accounts.tokenAccount}" },
+          { "u64": { "account": "{accounts.tokenAccount}", "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb", "offset": "64" } },
+          "0"
+        ]
+      }
     }
   }
 }

@@ -164,7 +164,7 @@ fn a_static_read_takes_the_amount_from_the_token_account_in_one_fetch() {
 }
 
 #[test]
-fn a_missing_token_account_reads_as_its_absent_value() {
+fn a_missing_token_account_reads_as_zero() {
     let documents = ReadDocuments::token_balance();
     let mut reader = documents.reader();
     let mut held = AccountMap::default();
@@ -173,6 +173,27 @@ fn a_missing_token_account_reads_as_its_absent_value() {
     let result = done(fetch_until_done(&mut reader, &mut chain(), &held).unwrap());
 
     assert_eq!(result.outputs, 0u64.to_le_bytes());
+}
+
+#[test]
+fn a_field_of_a_missing_account_fails_the_read_without_a_select() {
+    let mut implementation: serde_json::Value =
+        serde_json::from_str(include_str!("../../../definitions/chewing.glass/implementations/splToken/balance.json"))
+            .unwrap();
+    let amount = implementation.pointer_mut("/recipe/outputs/amount").unwrap();
+    *amount = amount.pointer("/select/1").unwrap().clone();
+    let documents = ReadDocuments::compile(
+        include_str!("../../../definitions/chewing.glass/interfaces/token/balance.json"),
+        &implementation.to_string(),
+        json!({ "owner": OWNER, "mint": USDC }),
+    );
+    let mut reader = documents.reader();
+    let mut held = AccountMap::default();
+    held.insert_fetched(&[account(USDC)], vec![Some(mint())]);
+
+    let read = fetch_until_done(&mut reader, &mut chain(), &held);
+
+    assert_eq!(read.unwrap_err(), PlanError::Engine(sdp_intents_engine::EngineError::AbsentAccount { account: 0 }));
 }
 
 #[test]

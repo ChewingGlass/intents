@@ -6,7 +6,7 @@ use sdp_intents_spec::{Address, BaseType, Encoding, Segment, ValueRef, ValueSour
 use crate::borsh::LENGTH_PREFIX;
 use crate::documents::Documents;
 use crate::resolve::Addresses;
-use crate::{Chain, EngineError};
+use crate::{AccountData, Chain, EngineError};
 
 const WIDEST_INTEGER: usize = 16;
 
@@ -126,42 +126,22 @@ impl<'r, C: Chain> Context<'r, C> {
         }
     }
 
-    /// The borsh value of output `output` of a static read: the bytes at its offset, or its absent
-    /// value when the account does not exist.
-    pub(crate) fn read_output(&self, output: u8) -> Result<&'r [u8], EngineError> {
-        let implementation = self.documents.implementation;
-        let missing_entry = EngineError::Spec(sdp_intents_spec::SpecError::BadIndex);
-        let read = implementation.read_outputs()?.get(usize::from(output)).ok_or(missing_entry)?;
-        let interface_output = self.documents.interface.outputs()?.get(usize::from(output)).ok_or(missing_entry)?;
-        let len = interface_output.value_type()?.fixed_len().ok_or(EngineError::ReadRecipe)?;
-
-        let address = self.addresses.get(read.account).ok_or(EngineError::Unresolved { account: read.account })?;
-        let found = self.chain.account(address).ok_or(EngineError::MissingData { account: read.account })?;
-
-        if found.lamports == 0 {
-            return match implementation.text(read.absent)? {
-                [] => Err(EngineError::AbsentAccount { account: read.account }),
-                absent => Ok(absent),
-            };
-        }
-
-        let short = EngineError::ShortData { account: read.account };
-        let start = usize::try_from(read.offset.get()).map_err(|_| short)?;
-        let end = start.checked_add(len).ok_or(short)?;
-
-        self.account_data(read.account, read.owner)?.get(start..end).ok_or(short)
-    }
-
     /// The data of an account that the implementation reads, once the owner is the program it names.
     pub(crate) fn account_data(&self, account: u8, owner: u8) -> Result<&'r [u8], EngineError> {
-        let address = self.addresses.get(account).ok_or(EngineError::Unresolved { account })?;
-        let found = self.chain.account(address).ok_or(EngineError::MissingData { account })?;
+        let found = self.held_account(account)?;
 
         if found.owner != self.static_address(owner)? {
             return Err(EngineError::WrongOwner { account });
         }
 
         Ok(found.data)
+    }
+
+    /// Account `account` as the chain holds it, which is the default account when it does not exist.
+    pub(crate) fn held_account(&self, account: u8) -> Result<AccountData<'r>, EngineError> {
+        let address = self.addresses.get(account).ok_or(EngineError::Unresolved { account })?;
+
+        self.chain.account(address).ok_or(EngineError::MissingData { account })
     }
 
     fn encoded(&self, value: ValueRef, encoding: Encoding) -> Result<Bytes<'r>, EngineError> {

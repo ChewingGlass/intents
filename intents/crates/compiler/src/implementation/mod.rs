@@ -28,7 +28,7 @@ pub use write::guarantee_text;
 use sdp_intents_spec::wire::{
     AccountKindV1, AccountV1, AppliesV1, AuthorityV1, ComputeNodeV1, DocumentIdV1, EventFilterV1, FunderSlotV1,
     InstructionV1, LandedV1, LiteralV1, NameV1, OutcomeV1, OutputBindingV1, PoolRefV1, PostConditionV1, ReadBindingV1,
-    ReadOutputV1, SegmentV1, SemverV1, StatedSignersV1, StepInputV1, StepV1,
+    SegmentV1, SemverV1, StatedSignersV1, StepInputV1, StepV1,
 };
 use sdp_intents_spec::wire::{BindingInputV1, InputKindV1, InputSourceV1, InputV1};
 
@@ -91,7 +91,6 @@ struct Build<'c, 's> {
     post_conditions: Vec<PostConditionV1>,
     output_bindings: Vec<OutputBindingV1>,
     names: Vec<NameV1>,
-    read_outputs: Vec<ReadOutputV1>,
     read_bindings: Vec<ReadBindingV1>,
     compute_nodes: Vec<ComputeNodeV1>,
     /// The node of each computed output, in order.
@@ -141,7 +140,6 @@ impl<'c, 's> Build<'c, 's> {
             post_conditions: Vec::new(),
             output_bindings: Vec::new(),
             names: Vec::new(),
-            read_outputs: Vec::new(),
             read_bindings: Vec::new(),
             compute_nodes: Vec::new(),
             computed_outputs: Vec::new(),

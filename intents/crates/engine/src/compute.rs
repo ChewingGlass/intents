@@ -1,6 +1,7 @@
 //! Evaluates a static read's computed outputs (`DESIGN.md`, 4.20). Each node runs once, in order,
-//! and keeps its value or its error. A node fails only when it uses a failed node or is an `Ensure`
-//! whose condition is zero, so a `Select` never fails on the branch that it does not take.
+//! and keeps its value or its error. A `Select` never fails on the branch that it does not take.
+//! A field of an account that does not exist fails, so a read that allows a missing account
+//! guards the field with a `Select` over an `Exists`.
 //!
 //! Offchain only: the table of values exceeds the SBF stack frame, and no program reads a quote.
 
@@ -62,6 +63,9 @@ impl<'r, C: Chain> Context<'r, C> {
         match entry.node()? {
             ComputeNode::Value(value) => self.computed_value(value),
             ComputeNode::Field { account, owner, offset, value_type } => self.field(account, owner, offset, value_type),
+            ComputeNode::Exists(account) => {
+                self.held_account(account).map(|found| Computed::Integer(u128::from(found.lamports != 0)))
+            }
             ComputeNode::Len(value) => self.length(value),
             ComputeNode::Rent { bytes, sysvar } => self.rent(integer(bytes)?, sysvar).map(Computed::Integer),
             ComputeNode::Binary { op: BinaryOp::Equals, left, right } => {
@@ -108,6 +112,10 @@ impl<'r, C: Chain> Context<'r, C> {
     }
 
     fn field(&self, account: u8, owner: u8, offset: u32, value_type: ValueType) -> Result<Computed, EngineError> {
+        if self.held_account(account)?.lamports == 0 {
+            return Err(EngineError::AbsentAccount { account });
+        }
+
         let short = EngineError::ShortData { account };
         let len = value_type.fixed_len().ok_or(EngineError::Compute)?;
         let start = usize::try_from(offset).map_err(|_| short)?;
@@ -154,7 +162,7 @@ impl<'r, C: Chain> Context<'r, C> {
 
     fn rent(&self, bytes: u128, sysvar: u8) -> Result<u128, EngineError> {
         let address = self.addresses.get(sysvar).ok_or(EngineError::Unresolved { account: sysvar })?;
-        let account = self.chain.account(address).ok_or(EngineError::MissingData { account: sysvar })?;
+        let account = self.held_account(sysvar)?;
 
         if *address != RENT_SYSVAR {
             return Err(EngineError::Compute);

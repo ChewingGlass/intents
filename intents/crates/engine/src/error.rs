@@ -83,7 +83,7 @@ pub enum EngineError {
     /// The recipe does not fit the interface. A read interface takes a static read, a builder, or
     /// an endpoint that returns outputs, and only a read interface takes the first or the last.
     ReadRecipe,
-    /// A static read names an account that does not exist, and states no value for that case.
+    /// A computed field reads an account that does not exist.
     AbsentAccount {
         account: u8,
     },

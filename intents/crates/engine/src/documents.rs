@@ -126,8 +126,7 @@ impl<'a> Documents<'a> {
     }
 
     /// A read interface takes a read, a builder, or an endpoint that returns outputs, and no other
-    /// interface takes a read. A static read states one output for each output of the interface, each of a type with a
-    /// fixed size, and an absent value of that size or none.
+    /// interface takes a read. A static read computes each output of the interface.
     fn check_read(&self) -> Result<(), EngineError> {
         let recipe = self.implementation.recipe()?;
         let read_recipe = matches!(recipe, RecipeKind::Read | RecipeKind::RemoteOutputs);
@@ -144,30 +143,12 @@ impl<'a> Documents<'a> {
             return Ok(());
         }
 
-        let outputs = self.interface.outputs()?;
-        let reads = self.implementation.read_outputs()?;
         let computed = self.implementation.computed_outputs()?;
 
-        if !computed.is_empty() {
-            return match computed.len() == outputs.len() && self.fixed_outputs()? {
-                true => Ok(()),
-                false => Err(EngineError::ReadRecipe),
-            };
+        match computed.len() == self.interface.outputs()?.len() && self.fixed_outputs()? {
+            true => Ok(()),
+            false => Err(EngineError::ReadRecipe),
         }
-
-        if outputs.len() != reads.len() {
-            return Err(EngineError::ReadRecipe);
-        }
-
-        outputs.iter().zip(reads).try_for_each(|(output, read)| {
-            let len = output.value_type()?.fixed_len().ok_or(EngineError::ReadRecipe)?;
-            let absent = self.implementation.text(read.absent)?.len();
-
-            match absent == 0 || absent == len {
-                true => Ok(()),
-                false => Err(EngineError::ReadRecipe),
-            }
-        })
     }
 
     /// A computed output is an unsigned integer or a key, which a node's value fits.

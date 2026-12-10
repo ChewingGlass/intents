@@ -6,12 +6,15 @@
 //! | :-- | :-- |
 //! | `"{inputs.amount}"`, `"{accounts.pool}"`, `"10000"`, a base58 address | A value |
 //! | `{ "u64": { "account", "owner", "offset" } }`, also `u8` to `u128` and `address` | A field |
+//! | `{ "exists": "{accounts.tokenAccount}" }` | `1` when the account exists, else `0` |
 //! | `{ "len": "{inputs.name}" }` | A string's length |
 //! | `{ "rent": { "bytes": e, "sysvar": "{accounts.rent}" } }` | A rent-exempt minimum |
 //! | `{ "add": [e, …] }`, `{ "mul": [e, …] }` | A sum or a product, left to right |
 //! | `{ "and": [e, …] }`, `{ "or": [e, …] }` | `1` or `0`, left to right |
 //! | `{ "sub" \| "div" \| "equals": [a, b] }`, `{ "mulDiv": [a, b, c] }` | One operation |
 //! | `{ "select": [condition, then, otherwise] }` | `then` when the condition is not zero |
+//!
+//! A field of an account that does not exist fails the read, unless a `select` over `exists` skips it.
 //! | `{ "ensure": [condition, value] }` | `value` when the condition is not zero, else the read fails |
 //!
 //! A literal of 32 to 44 characters is an address, also when every character is a digit, such as
@@ -102,6 +105,10 @@ impl Build<'_, '_> {
         };
 
         match key {
+            "exists" => {
+                let account = self.read_account_index(operand, self.accounts.len())?;
+                self.node(ComputeNode::Exists(account), pointer)
+            }
             "len" => {
                 let value = self.read_expression(operand)?;
                 self.node(ComputeNode::Len(value), pointer)
@@ -146,7 +153,7 @@ impl Build<'_, '_> {
             other => {
                 self.sink.push(
                     Diagnostic::new(Code::InvalidValue, pointer, format!("`{other}` is not an operation")).help(
-                        "the operations are u8 to u128, address, len, rent, add, sub, mul, div, mulDiv, \
+                        "the operations are u8 to u128, address, exists, len, rent, add, sub, mul, div, mulDiv, \
                              equals, and, or, select and ensure",
                     ),
                 );

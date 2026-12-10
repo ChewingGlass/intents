@@ -98,8 +98,8 @@ pub mod wire {
     pub use crate::document::{DocumentHeaderV1, DocumentIdV1, DocumentKind, SemverV1, MAGIC, SPEC_VERSION};
     pub use crate::implementation::{AccountKindV1, AuthorityV1, FunderSlotV1, StatedSignersV1};
     pub use crate::implementation::{
-        AccountV1, AppliesV1, DocumentRefV1, ImplementationDocV1, InstructionV1, OutputBindingV1, ReadOutputV1,
-        SegmentV1, ShieldedV1, StepInputV1, StepV1,
+        AccountV1, AppliesV1, DocumentRefV1, ImplementationDocV1, InstructionV1, OutputBindingV1, SegmentV1,
+        ShieldedV1, StepInputV1, StepV1,
     };
     pub use crate::implementation::{BindingInputV1, ComputeNodeV1, NameV1, ReadBindingV1};
     pub use crate::implementation::{EventFieldV1, EventFilterV1, EventTypeV1, EventV1, LandedV1, OutcomeV1};

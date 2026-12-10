@@ -1,17 +1,16 @@
-//! A static read (`DESIGN.md`, 4.20): each output of a read interface is bytes of an account.
+//! A static read (`DESIGN.md`, 4.20): each output of a read interface is a computed expression.
 
-use sdp_intents_spec::wire::{PodU32, ReadOutputV1};
 use sdp_intents_spec::RecipeKind;
 
-use super::accounts::{read_integer, Table};
+use super::accounts::Table;
 use super::recipe::Recipe;
 use super::Build;
 use crate::diagnostic::{Code, Diagnostic};
-use crate::reader::{Node, Object};
+use crate::reader::Object;
 
 impl Build<'_, '_> {
-    /// `{ "accounts": [ … ], "outputs": { "amount": { "account": "{accounts.tokenAccount}", "owner": "…",
-    /// "offset": "64", "absent": "0" } } }`. The output's type gives the length of the bytes.
+    /// `{ "accounts": [ … ], "outputs": { "amount": { "u64": { "account": "{accounts.tokenAccount}",
+    /// "owner": "…", "offset": "64" } } } }`.
     pub(super) fn read_static_read(&mut self, object: &mut Object<'_>) -> Option<Recipe> {
         if let Some(accounts) = object.required("accounts", self.sink) {
             self.read_accounts(&accounts, Table::Static);
@@ -24,22 +23,9 @@ impl Build<'_, '_> {
         outputs.finish(self.sink);
         let nodes = nodes.into_iter().collect::<Option<Vec<_>>>()?;
 
-        if nodes.iter().any(|node| !is_bytes_entry(node)) {
-            let computed: Vec<Option<u8>> = nodes.iter().map(|node| self.read_expression(node)).collect();
-            self.computed_outputs = computed.into_iter().collect::<Option<Vec<_>>>()?;
-            self.check_computed_types();
-
-            return Some(Recipe { kind: RecipeKind::Read, url: Vec::new(), shielded: None });
-        }
-
-        let read: Vec<Option<ReadOutputV1>> = schema
-            .outputs
-            .iter()
-            .zip(&nodes)
-            .map(|(output, node)| self.read_output_entry(node, output.shape.value_type))
-            .collect();
-
-        self.read_outputs = read.into_iter().collect::<Option<Vec<_>>>()?;
+        let computed: Vec<Option<u8>> = nodes.iter().map(|node| self.read_expression(node)).collect();
+        self.computed_outputs = computed.into_iter().collect::<Option<Vec<_>>>()?;
+        self.check_computed_types();
 
         Some(Recipe { kind: RecipeKind::Read, url: Vec::new(), shielded: None })
     }
@@ -62,47 +48,11 @@ impl Build<'_, '_> {
             ));
         }
     }
-
-    fn read_output_entry(&mut self, node: &Node<'_>, value_type: sdp_intents_spec::ValueType) -> Option<ReadOutputV1> {
-        let mut object = node.object(self.sink)?;
-        let visible = self.accounts.len();
-        let account =
-            object.required("account", self.sink).and_then(|account| self.read_account_index(&account, visible));
-        let owner = object.required("owner", self.sink).and_then(|owner| self.read_literal_address(&owner));
-        let offset = object.required("offset", self.sink).and_then(|offset| read_integer::<u32>(&offset, self.sink));
-        let absent = object.field("absent");
-        object.finish(self.sink);
-
-        if value_type.fixed_len().is_none() {
-            self.sink.push(
-                Diagnostic::new(Code::InvalidValue, &node.pointer, "a static read reads only a value of a fixed size")
-                    .help("read an integer, a bool, an address, or a mint, or read with a builder program"),
-            );
-            return None;
-        }
-
-        let absent = match absent {
-            Some(absent) => crate::borsh::encode(&absent, value_type, self.sink)?,
-            None => Vec::new(),
-        };
-
-        Some(ReadOutputV1 {
-            account: account?,
-            owner: owner?,
-            offset: PodU32::new(offset?),
-            absent: self.pool.add(&absent),
-        })
-    }
-}
-
-/// `{ "account", "owner", "offset", "absent" }`: bytes of an account.
-fn is_bytes_entry(node: &Node<'_>) -> bool {
-    node.value.get("account").is_some()
 }
 
 #[cfg(test)]
 mod tests {
-    use sdp_intents_spec::{Implementation, Interface, RecipeKind, ValueRef, ValueSource};
+    use sdp_intents_spec::{ComputeNode, Implementation, Interface, RecipeKind, ValueRef, ValueSource};
 
     use crate::diagnostic::Code;
     use crate::test_support::{edit, publishers, TOKEN_TRANSFER};
@@ -112,19 +62,28 @@ mod tests {
         include_str!("../../../../definitions/chewing.glass/implementations/splToken/balance.json");
 
     #[test]
-    fn compiles_a_static_read_with_its_absent_value() {
+    fn compiles_a_balance_that_selects_zero_for_a_missing_account() {
         let mut catalog = publishers();
         let interface = catalog.compile_interface(TOKEN_BALANCE).unwrap().bytes.clone();
         let compiled = catalog.compile_implementation(SPL_TOKEN_BALANCE).unwrap();
         let implementation = Implementation::parse(&compiled.bytes).unwrap();
-        let [read] = implementation.read_outputs().unwrap() else { panic!("the read has one output") };
+        let nodes: Vec<ComputeNode> =
+            implementation.compute_nodes().unwrap().iter().map(|node| node.node().unwrap()).collect();
         let interface = Interface::parse(&interface).unwrap();
 
         assert!(interface.is_read());
         assert_eq!(interface.output_amount_mint(0), Ok(ValueRef { source: ValueSource::Input, index: 1 }));
         assert_eq!(implementation.recipe(), Ok(RecipeKind::Read));
-        assert_eq!(read.offset.get(), 64);
-        assert_eq!(implementation.text(read.absent).unwrap(), 0u64.to_le_bytes());
+        assert_eq!(implementation.computed_outputs().unwrap(), [3]);
+        assert!(matches!(
+            nodes.as_slice(),
+            [
+                ComputeNode::Exists(0),
+                ComputeNode::Field { account: 0, offset: 64, .. },
+                ComputeNode::Value(ValueRef { source: ValueSource::Literal, .. }),
+                ComputeNode::Select { condition: 0, then: 1, otherwise: 2 }
+            ]
+        ));
     }
 
     #[test]
@@ -171,7 +130,6 @@ mod computed_tests {
         let nodes: Vec<ComputeNode> =
             implementation.compute_nodes().unwrap().iter().map(|node| node.node().unwrap()).collect();
 
-        assert!(implementation.read_outputs().unwrap().is_empty());
         assert_eq!(implementation.computed_outputs().unwrap(), [2]);
         assert!(matches!(
             nodes.as_slice(),

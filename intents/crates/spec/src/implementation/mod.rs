@@ -16,7 +16,6 @@ mod inputs;
 mod landed;
 mod names;
 mod payload;
-mod read;
 mod read_bindings;
 mod segment;
 mod shielded;
@@ -41,7 +40,6 @@ pub use landed::{
     OutcomeV1, PATH_SEPARATOR,
 };
 pub use names::NameV1;
-pub use read::ReadOutputV1;
 pub use read_bindings::ReadBindingV1;
 pub use segment::Segment;
 pub use shielded::{ShieldedEntry, ShieldedProtocol, ShieldedV1};

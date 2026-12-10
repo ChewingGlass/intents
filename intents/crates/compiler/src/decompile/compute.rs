@@ -23,7 +23,7 @@ pub fn decompile_expression(implementation: &[u8], interface: &[u8], node: u8) -
     let names = Names::new(&interface, account_names(&view)?, view.addresses()?)?.with_implementation(&view)?;
     let organizations = Organizations::new();
 
-    Document { view, interface, names: &names, organizations: &organizations }.expression(node)
+    Document { view, names: &names, organizations: &organizations }.expression(node)
 }
 
 impl Document<'_, '_> {
@@ -65,6 +65,7 @@ impl Document<'_, '_> {
                     ("offset", Value::from(offset.to_string())),
                 ]),
             )]),
+            ComputeNode::Exists(account) => object([("exists", Value::from(self.names.account_reference(account)?))]),
             ComputeNode::Len(value) => object([("len", self.expression_at(value, next)?)]),
             ComputeNode::Rent { bytes, sysvar } => object([(
                 "rent",
@@ -102,6 +103,7 @@ impl Document<'_, '_> {
                 }
                 ComputeNode::Value(_)
                 | ComputeNode::Field { .. }
+                | ComputeNode::Exists(_)
                 | ComputeNode::Len(_)
                 | ComputeNode::Rent { .. }
                 | ComputeNode::Binary { .. }

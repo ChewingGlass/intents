@@ -118,8 +118,8 @@ impl Implementation<'_> {
         Ok(self.output_bindings()?.is_empty() && self.post_conditions()?.is_empty())
     }
 
-    /// A flow's tables and tier, a shielded recipe's part, and a static read's outputs are empty or
-    /// zero unless the recipe is theirs, so a document has one encoding.
+    /// A flow's tables and tier and a shielded recipe's part are empty or zero unless the recipe is
+    /// theirs, so a document has one encoding.
     fn validate_recipe_parts(&self) -> Result<(), SpecError> {
         let fixed = self.fixed();
         let recipe = self.recipe()?;
@@ -128,10 +128,7 @@ impl Implementation<'_> {
         let flow_unused = empty(&flow_tables) && fixed.flow_max_tier == 0;
         let shielded_unused = fixed.shielded == ImplementationDocV1::default().shielded;
 
-        if (recipe != RecipeKind::Flow && !flow_unused)
-            || (recipe != RecipeKind::Shielded && !shielded_unused)
-            || (recipe != RecipeKind::Read && fixed.read_outputs.count != 0)
-        {
+        if (recipe != RecipeKind::Flow && !flow_unused) || (recipe != RecipeKind::Shielded && !shielded_unused) {
             return Err(SpecError::BadRecipe);
         }
 
@@ -140,8 +137,8 @@ impl Implementation<'_> {
 
         match self.recipe()? {
             RecipeKind::Flow => self.validate_flow(self.literals()?.len()),
-            RecipeKind::Read => self.validate_read(),
             RecipeKind::Static
+            | RecipeKind::Read
             | RecipeKind::Program
             | RecipeKind::Remote
             | RecipeKind::RemoteTransaction

@@ -72,7 +72,6 @@ impl Build<'_, '_> {
             applies_messages: writer.table(self.applies_messages()),
             compute_nodes: writer.table(&self.compute_nodes),
             computed_outputs: writer.table(&self.computed_outputs),
-            read_outputs: writer.table(&self.read_outputs),
             read_bindings: writer.table(&self.read_bindings),
             funder_slots: writer.table(&self.funder_slots),
             account_kinds: writer.table(&self.account_kinds),
