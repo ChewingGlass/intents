@@ -4,7 +4,7 @@
 //! of a token balance in it.
 
 use sdp_intents_spec::wire::{LandedV1, PoolRefV1, ValueRefV1};
-use sdp_intents_spec::{AddressSource, BaseType, LandedSource, ValueRef, ValueSource, ValueType};
+use sdp_intents_spec::{AddressSource, BaseType, LandedSource, Place, ValueRef, ValueSource, ValueType};
 
 use super::accounts::Table;
 use super::Build;
@@ -78,7 +78,7 @@ impl Build<'_, '_> {
                     .and_then(|account| account.address().ok());
 
                 match (value.source, account) {
-                    (ValueSource::Address | ValueSource::Input, _) => Some(value),
+                    (source, _) if Place::EventProgram.allows(source) => Some(value),
                     (ValueSource::Account, Some(AddressSource::Static { address })) => {
                         Some(ValueRef { source: ValueSource::Address, index: address })
                     }

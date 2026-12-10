@@ -11,7 +11,7 @@ use crate::counts::{check_index, Counts};
 use crate::input_checks::{check_one_source_each, check_read_inputs};
 use crate::refs::InputTable;
 use crate::wire::DocumentRefV1;
-use crate::{BaseType, PoolRefV1, RangeV1, SpecError, ValueRef, ValueRefV1, ValueSource, ValueType};
+use crate::{BaseType, Place, PoolRefV1, RangeV1, SpecError, ValueRef, ValueRefV1, ValueSource, ValueType};
 
 /// A read interface that the client runs before it plans, by name. `interface` names the lowest
 /// version that it accepts, as `implements` does.
@@ -175,18 +175,9 @@ impl<'a> Interface<'a> {
     fn check_bound_value(&self, counts: Counts, value: ValueRef) -> Result<(), SpecError> {
         counts.check_value(value)?;
 
-        match value.source {
-            ValueSource::Input | ValueSource::Literal => Ok(()),
-            ValueSource::None
-            | ValueSource::Output
-            | ValueSource::Payer
-            | ValueSource::Account
-            | ValueSource::Address
-            | ValueSource::Bumps
-            | ValueSource::IntentInterface
-            | ValueSource::IntentImplementation
-            | ValueSource::ImplementationInput
-            | ValueSource::StatedBuild => Err(SpecError::BadIndex),
+        match Place::InputBound.allows(value.source) {
+            true => Ok(()),
+            false => Err(SpecError::BadIndex),
         }
     }
 

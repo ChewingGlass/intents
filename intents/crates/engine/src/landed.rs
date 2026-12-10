@@ -8,7 +8,7 @@
 
 use sdp_intents_spec::wire::EventV1;
 use sdp_intents_spec::{
-    Address, BaseType, EventLayout, Implementation, LandedSource, SpecError, ValueRef, ValueSource, ValueType,
+    Address, BaseType, EventLayout, Implementation, LandedSource, Place, SpecError, ValueRef, ValueType,
 };
 
 use crate::borsh::{unsigned, LENGTH_PREFIX};
@@ -282,17 +282,9 @@ enum EventSum {
 
 /// An input, an output, or an address of the implementation.
 fn balance_address(values: &ConditionValues<'_, '_>, value: ValueRef) -> Result<Address, EngineError> {
-    match value.source {
-        ValueSource::Input | ValueSource::Output | ValueSource::Address => values.address(value, Table::Implementation),
-        ValueSource::None
-        | ValueSource::Payer
-        | ValueSource::Account
-        | ValueSource::Literal
-        | ValueSource::Bumps
-        | ValueSource::IntentInterface
-        | ValueSource::IntentImplementation
-        | ValueSource::ImplementationInput
-        | ValueSource::StatedBuild => Err(EngineError::BadCondition),
+    match Place::Balance.allows(value.source) {
+        true => values.address(value, Table::Implementation),
+        false => Err(EngineError::BadCondition),
     }
 }
 

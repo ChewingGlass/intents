@@ -12,7 +12,7 @@ use sdp_intents_spec::wire::{
     AccountKindV1, AccountV1, AuthorityV1, FunderSlotV1, PodU16, PodU64, StatedSignersV1, ValueRefV1,
 };
 use sdp_intents_spec::{
-    key_fits_after_tag, kind_name_fits, AddressSource, BaseType, Interface, ValueRef, ValueSource, MAX_KIND_NAME_BYTES,
+    key_fits_after_tag, kind_name_fits, AddressSource, BaseType, Interface, Place, ValueRef, MAX_KIND_NAME_BYTES,
     MAX_MATCH_BYTES, MAX_TAG_BYTES,
 };
 
@@ -87,7 +87,7 @@ impl Build<'_, '_> {
 
         let Some(AddressSource::Pda { program, seeds }) = source else { return };
 
-        if !matches!(program.source, ValueSource::Address | ValueSource::Account) {
+        if !Place::Program.allows(program.source) {
             let pointer = pda.map_or_else(|| node.pointer.clone(), |pda| pda.pointer);
             self.sink.push(Diagnostic::new(Code::InvalidValue, &pointer, "a program is an address or an account"));
             return;
@@ -195,7 +195,7 @@ impl Build<'_, '_> {
     fn read_declared_program(&mut self, node: &Node<'_>) -> Option<ValueRefV1> {
         let value = self.read_value(node, self.accounts.len(), Table::Static)?;
 
-        if !matches!(value.source, ValueSource::Address | ValueSource::Account) {
+        if !Place::Program.allows(value.source) {
             self.sink.push(
                 Diagnostic::new(Code::InvalidValue, &node.pointer, "a program is an address or an account")
                     .help("write the program's address, or name an account, such as `{accounts.program}`"),

@@ -132,29 +132,18 @@ impl<'r, C: Chain> Context<'r, C> {
             return Err(EngineError::Compute);
         };
 
-        let bytes = match reference.source {
-            ValueSource::Input | ValueSource::ImplementationInput => {
-                let input = self.documents.input(reference)?;
-                let value_type = input.declaration.value_type()?;
+        if reference.source.input_table().is_none() {
+            return Err(EngineError::Compute);
+        }
 
-                if value_type.array || !matches!(value_type.base, BaseType::String | BaseType::Bytes) {
-                    return Err(EngineError::Compute);
-                }
+        let input = self.documents.input(reference)?;
+        let value_type = input.declaration.value_type()?;
 
-                input.present().ok_or(EngineError::Compute)?
-            }
-            ValueSource::None
-            | ValueSource::Output
-            | ValueSource::Payer
-            | ValueSource::Account
-            | ValueSource::Address
-            | ValueSource::Literal
-            | ValueSource::Bumps
-            | ValueSource::IntentInterface
-            | ValueSource::IntentImplementation
-            | ValueSource::StatedBuild => return Err(EngineError::Compute),
-        };
+        if value_type.array || !matches!(value_type.base, BaseType::String | BaseType::Bytes) {
+            return Err(EngineError::Compute);
+        }
 
+        let bytes = input.present().ok_or(EngineError::Compute)?;
         let len = bytes.len().checked_sub(LENGTH_PREFIX).ok_or(EngineError::Compute)?;
 
         Ok(Computed::Integer(u128::try_from(len).map_err(|_| EngineError::Compute)?))

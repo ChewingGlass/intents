@@ -87,7 +87,7 @@ pub use interface::{
 };
 pub use name::{DocumentName, NameHasher};
 pub use post_condition::{Allowance, Check, CheckKind, DelegateRule, Holding, Movement, Stater};
-pub use refs::{InputTable, ValueRef, ValueSource};
+pub use refs::{InputTable, Place, ValueRef, ValueSource};
 pub use registry::{is_id_part, version_seeds, END_INTENT, LABEL_BUNKER_VAULT, REGISTRY_PROGRAM, VERSION_HEADER_LEN};
 pub use role::AccountRole;
 pub use template::{Placeholder, Template, TemplatePart, TemplateScope};

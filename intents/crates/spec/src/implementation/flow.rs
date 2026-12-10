@@ -5,7 +5,7 @@ use bytemuck::{Pod, Zeroable};
 
 use super::view::Implementation;
 use crate::counts::check_index;
-use crate::{DocumentIdV1, PoolRefV1, RangeV1, SpecError, ValueRef, ValueRefV1, ValueSource};
+use crate::{DocumentIdV1, InputTable, PoolRefV1, RangeV1, SpecError, ValueRef, ValueRefV1, ValueSource};
 
 /// An interface or an implementation that a step names. `name` holds its name, such as
 /// `private.shield`, because the id holds only its hash. An empty name names no document.
@@ -97,22 +97,11 @@ impl<'a> Implementation<'a> {
             let private = step_private.checked_shr(u32::from(index)).is_some_and(|bits| bits & 1 == 1);
             let value = ValueRef::try_from(input.value)?;
 
-            Ok(match value.source {
-                ValueSource::Input if !private => {
+            Ok(match (value.source.input_table(), private) {
+                (Some(InputTable::Interface), false) => {
                     shown | 1u64.checked_shl(u32::from(value.index)).ok_or(SpecError::BadIndex)?
                 }
-                ValueSource::None
-                | ValueSource::Input
-                | ValueSource::Output
-                | ValueSource::Payer
-                | ValueSource::Account
-                | ValueSource::Address
-                | ValueSource::Literal
-                | ValueSource::Bumps
-                | ValueSource::IntentInterface
-                | ValueSource::IntentImplementation
-                | ValueSource::ImplementationInput
-                | ValueSource::StatedBuild => shown,
+                (Some(InputTable::Interface), true) | (Some(InputTable::Implementation) | None, _) => shown,
             })
         })
     }

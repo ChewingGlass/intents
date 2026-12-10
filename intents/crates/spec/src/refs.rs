@@ -87,6 +87,44 @@ impl ValueSource {
     }
 }
 
+/// A place in a document that names a value, which allows only some sources.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Place {
+    /// The bound of an interface input's source.
+    InputBound,
+    /// A compute `Value` node.
+    ComputeValue,
+    /// A funder slot's program, an account kind's owner, or the program of the stated signers.
+    Program,
+    EventProgram,
+    /// The owner or the mint of a landed balance, which is known after the intent lands.
+    Balance,
+}
+
+impl Place {
+    /// The one table of the sources that each place allows, so a new source breaks only this match.
+    pub fn allows(self, source: ValueSource) -> bool {
+        match source {
+            ValueSource::Input => {
+                matches!(self, Self::InputBound | Self::ComputeValue | Self::EventProgram | Self::Balance)
+            }
+            ValueSource::ImplementationInput => self == Self::ComputeValue,
+            ValueSource::Output => self == Self::Balance,
+            ValueSource::Account => matches!(self, Self::ComputeValue | Self::Program),
+            ValueSource::Address => {
+                matches!(self, Self::ComputeValue | Self::Program | Self::EventProgram | Self::Balance)
+            }
+            ValueSource::Literal => matches!(self, Self::InputBound | Self::ComputeValue),
+            ValueSource::None
+            | ValueSource::Payer
+            | ValueSource::Bumps
+            | ValueSource::IntentInterface
+            | ValueSource::IntentImplementation
+            | ValueSource::StatedBuild => false,
+        }
+    }
+}
+
 /// A decoded `ValueRefV1`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ValueRef {

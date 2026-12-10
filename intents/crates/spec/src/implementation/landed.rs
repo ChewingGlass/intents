@@ -10,7 +10,7 @@ use bytemuck::{Pod, Zeroable};
 use super::view::Implementation;
 use crate::code::wire_code;
 use crate::counts::check_index;
-use crate::{BaseType, PodU16, PoolRefV1, RangeV1, SpecError, ValueRef, ValueRefV1, ValueSource};
+use crate::{BaseType, Place, PodU16, PoolRefV1, RangeV1, SpecError, ValueRef, ValueRefV1, ValueSource};
 
 /// Joins the fields of a binding whose values add up, such as `available+disinvested`.
 pub const PATH_SEPARATOR: u8 = b'+';
@@ -287,22 +287,7 @@ impl<'a> Implementation<'a> {
         self.text(event.name)?;
         layout.fields(event.fields)?.iter().try_for_each(|field| check_index(field.field_type, layout.types.len()))?;
 
-        let program = ValueRef::try_from(event.program)?;
-
-        match program.source {
-            ValueSource::Address => check_index(program.index, self.addresses()?.len()),
-            ValueSource::Input => Ok(()),
-            ValueSource::None
-            | ValueSource::Output
-            | ValueSource::Payer
-            | ValueSource::Account
-            | ValueSource::Literal
-            | ValueSource::Bumps
-            | ValueSource::IntentInterface
-            | ValueSource::IntentImplementation
-            | ValueSource::ImplementationInput
-            | ValueSource::StatedBuild => Err(SpecError::BadIndex),
-        }
+        self.check_landed_value(Place::EventProgram, ValueRef::try_from(event.program)?)
     }
 
     fn check_landed(&self, binding: &LandedV1) -> Result<(), SpecError> {
@@ -312,7 +297,7 @@ impl<'a> Implementation<'a> {
         match binding.source()? {
             LandedSource::Sum { event: index, path } => self.check_paths(event(index)?, self.text(path)?),
             LandedSource::Increase { owner, mint } | LandedSource::Decrease { owner, mint } => {
-                [owner, mint].into_iter().try_for_each(|value| self.check_balance_value(value))
+                [owner, mint].into_iter().try_for_each(|value| self.check_landed_value(Place::Balance, value))
             }
         }
     }
@@ -327,20 +312,15 @@ impl<'a> Implementation<'a> {
         })
     }
 
-    /// A balance names an input, an output, or an address of the implementation.
-    fn check_balance_value(&self, value: ValueRef) -> Result<(), SpecError> {
-        match value.source {
-            ValueSource::Input | ValueSource::Output => Ok(()),
-            ValueSource::Address => check_index(value.index, self.addresses()?.len()),
-            ValueSource::None
-            | ValueSource::Payer
-            | ValueSource::Account
-            | ValueSource::Literal
-            | ValueSource::Bumps
-            | ValueSource::IntentInterface
-            | ValueSource::IntentImplementation
-            | ValueSource::ImplementationInput
-            | ValueSource::StatedBuild => Err(SpecError::BadIndex),
+    /// A value that `place` allows. An address names an entry of the implementation's table.
+    fn check_landed_value(&self, place: Place, value: ValueRef) -> Result<(), SpecError> {
+        if !place.allows(value.source) {
+            return Err(SpecError::BadIndex);
+        }
+
+        match value.source == ValueSource::Address {
+            true => check_index(value.index, self.addresses()?.len()),
+            false => Ok(()),
         }
     }
 

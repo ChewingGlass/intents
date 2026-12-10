@@ -12,7 +12,7 @@ use bytemuck::{Pod, Zeroable};
 
 use super::view::Implementation;
 use crate::counts::Counts;
-use crate::{PodU16, PodU64, PoolRefV1, RangeV1, SpecError, ValueRef, ValueRefV1, ValueSource};
+use crate::{Place, PodU16, PodU64, PoolRefV1, RangeV1, SpecError, ValueRef, ValueRefV1};
 
 /// The most bytes of a data prefix and of a discriminator.
 pub const MAX_MATCH_BYTES: usize = 8;
@@ -143,7 +143,7 @@ pub fn key_fits_after_tag(offset: u16, tag_len: usize) -> bool {
 fn check_program(counts: Counts, program: ValueRefV1) -> Result<(), SpecError> {
     let program = ValueRef::try_from(program)?;
 
-    if !matches!(program.source, ValueSource::Address | ValueSource::Account) {
+    if !Place::Program.allows(program.source) {
         return Err(SpecError::BadIndex);
     }
 

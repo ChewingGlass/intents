@@ -11,7 +11,7 @@ use super::segment::Segment;
 use super::view::Implementation;
 use super::wire::{RecipeKind, SegmentV1};
 use crate::code::wire_code;
-use crate::{SpecError, ValueRef, ValueSource};
+use crate::{InputTable, SpecError, ValueRef};
 
 wire_code! {
     pub enum ShieldedProtocol {
@@ -117,19 +117,9 @@ fn inputs_of(segments: &[SegmentV1]) -> Result<u64, SpecError> {
 /// The input's bit. An interface with more than 64 inputs has no private input to track, so it
 /// fails rather than read as public.
 fn bit(value: ValueRef) -> Result<u64, SpecError> {
-    match value.source {
-        ValueSource::Input => 1u64.checked_shl(u32::from(value.index)).ok_or(SpecError::BadIndex),
-        ValueSource::None
-        | ValueSource::Output
-        | ValueSource::Payer
-        | ValueSource::Account
-        | ValueSource::Address
-        | ValueSource::Literal
-        | ValueSource::Bumps
-        | ValueSource::IntentInterface
-        | ValueSource::IntentImplementation
-        | ValueSource::ImplementationInput
-        | ValueSource::StatedBuild => Ok(0),
+    match value.source.input_table() {
+        Some(InputTable::Interface) => 1u64.checked_shl(u32::from(value.index)).ok_or(SpecError::BadIndex),
+        Some(InputTable::Implementation) | None => Ok(0),
     }
 }
 

@@ -12,7 +12,7 @@ use super::view::Implementation;
 use super::wire::RecipeKind;
 use crate::code::wire_code;
 use crate::counts::{check_index, Counts};
-use crate::{BaseType, SpecError, ValueRef, ValueRefV1, ValueSource, ValueType};
+use crate::{BaseType, Place, SpecError, ValueRef, ValueRefV1, ValueType};
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
@@ -238,19 +238,9 @@ fn check_node(counts: Counts, position: usize, node: &ComputeNode) -> Result<(),
     children.iter().take(count).try_for_each(|child| check_index(*child, position))?;
 
     match *node {
-        ComputeNode::Value(value) => match value.source {
-            ValueSource::Input
-            | ValueSource::ImplementationInput
-            | ValueSource::Literal
-            | ValueSource::Address
-            | ValueSource::Account => counts.check_value(value),
-            ValueSource::None
-            | ValueSource::Output
-            | ValueSource::Payer
-            | ValueSource::Bumps
-            | ValueSource::IntentInterface
-            | ValueSource::IntentImplementation
-            | ValueSource::StatedBuild => Err(SpecError::BadIndex),
+        ComputeNode::Value(value) => match Place::ComputeValue.allows(value.source) {
+            true => counts.check_value(value),
+            false => Err(SpecError::BadIndex),
         },
         ComputeNode::Field { account, owner, value_type, .. } => {
             check_index(account, counts.accounts)?;
@@ -279,6 +269,7 @@ fn is_key(base: BaseType) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ValueSource;
 
     #[test]
     fn each_node_round_trips() {
