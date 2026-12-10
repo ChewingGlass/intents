@@ -175,28 +175,6 @@ impl MatchedEvent {
     }
 }
 
-/// Whether an event condition holds, as `ready` or `done` of a step. A `ready` search keeps where it
-/// stopped in `progress`.
-pub(super) async fn holds(
-    service: &Service,
-    flow: &Flow,
-    bound: &Bound,
-    progress: &mut Progress,
-    latest: Option<&Confirmed>,
-    key: &str,
-) -> Result<bool, ServiceError> {
-    match search(service, flow, bound, progress, latest, key).await? {
-        Search::Found(_) => Ok(true),
-        Search::NotYet { searched, .. } => {
-            if let Some(searched) = searched {
-                progress.searched.insert(key.to_owned(), searched);
-            }
-
-            Ok(false)
-        }
-    }
-}
-
 /// After the last step, the first outcome whose condition holds ends the flow with its outputs, and
 /// the flow waits while none holds. An outcome that a search found stays in `progress`.
 pub(super) async fn outcome(

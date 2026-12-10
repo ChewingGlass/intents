@@ -1,8 +1,7 @@
 //! A stated flow: a static flow whose steps all run in one stored transaction (`DESIGN.md`, 4.19). The
 //! planner's build holds each step's intent, whole or derived from the flow, and its build. Each
 //! step must be the flow's step at its position, with the inputs that the flow binds and the flow's
-//! options, so the steps are the flow that the signer states. A step that waits for a condition
-//! cannot run in the same transaction as the steps before it, so the builder refuses such a flow.
+//! options, so the steps are the flow that the signer states.
 //!
 //! Each step is its own segment, which the registry checks as an intent when the transaction runs.
 //! The first check holds the flow's intent, and each check its step as the build holds it, so the
@@ -13,7 +12,6 @@ use alloc::vec::Vec;
 
 use sdp_intents_spec::builder::{StatedSteps, StepIntent, CARRIED, DERIVED};
 use sdp_intents_spec::wire::DocumentKind;
-use sdp_intents_spec::wire::NO_CONDITION;
 use sdp_intents_spec::{check_step_binding, Address, Implementation, Intent, StepBinding};
 
 use sdp_intents_render::stated_step_intent;
@@ -35,7 +33,7 @@ pub fn build_flow(
     let steps = StatedSteps::read(stated_build).map_err(|_| Refusal::BadBuild)?;
     let steps = steps.collect::<Result<Vec<_>, _>>().map_err(|_| Refusal::BadBuild)?;
 
-    if steps.len() != named.len() || named.iter().any(|step| step.ready != NO_CONDITION) {
+    if steps.len() != named.len() {
         return Err(Refusal::NotBuildable.into());
     }
 

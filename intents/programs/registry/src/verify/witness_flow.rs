@@ -19,7 +19,7 @@ use anchor_lang::prelude::*;
 use sdp_intents_engine::{Payers, Recipe};
 use sdp_intents_render::{stated_step_intent, Column, Values};
 use sdp_intents_spec::builder::{IndexedInstruction, StepIntent};
-use sdp_intents_spec::wire::{DocumentKind, NO_CONDITION};
+use sdp_intents_spec::wire::DocumentKind;
 use sdp_intents_spec::RecipeKind;
 
 use crate::error::RegistryError;
@@ -71,10 +71,7 @@ pub(crate) fn check(
     let implementation = recipe.implementation();
     let kind = implementation.recipe().map_err(|error| refused(error.into()))?;
     let named = implementation.steps().map_err(|error| refused(error.into()))?;
-    require!(
-        kind == RecipeKind::Flow && named.iter().all(|step| step.ready == NO_CONDITION),
-        RegistryError::WrongWitness
-    );
+    require!(kind == RecipeKind::Flow, RegistryError::WrongWitness);
 
     let mut reader = Steps(steps);
     let mut remaining = built;

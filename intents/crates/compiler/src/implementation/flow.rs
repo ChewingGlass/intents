@@ -19,7 +19,7 @@ use crate::resolve::{read_implementation, read_interface};
 use crate::scope::{Allowed, Field, Names};
 use crate::template::compile_template;
 
-const CONDITIONS: [&str; 5] = ["exists", "balance", "privateBalance", "spent", "event"];
+const CONDITIONS: [&str; 2] = ["spent", "event"];
 /// The keys of an outcome beside its condition.
 const OUTCOME_KEYS: [&str; 2] = ["message", "outputs"];
 /// The JSON name of each submitter that a step can state. A step with no `submitter` is `Signer`.
@@ -27,14 +27,6 @@ pub(crate) const SUBMITTERS: [(&str, Submitter); 2] = [("owner", Submitter::Owne
 /// The start of a reference to a step, and the end of a reference to its nullifiers.
 const STEP_REFERENCE: &str = "\x7bsteps.";
 const NULLIFIERS_END: &str = ".plan.nullifiers\x7d";
-
-/// What a condition argument must name.
-#[derive(Clone, Copy)]
-enum Want {
-    Address,
-    Mint,
-    Amount,
-}
 
 impl<'c> Build<'c, '_> {
     /// `{ "steps": [ … ] }`. Every step's name is known before any step reads, so a condition can
@@ -190,7 +182,6 @@ impl<'c> Build<'c, '_> {
         let pointer = object.pointer().to_owned();
         let name = object.required("name", self.sink).and_then(|name| name.str(self.sink).map(str::to_owned));
         let intent = object.required("intent", self.sink).and_then(|intent| self.read_step_intent(&intent, position));
-        let ready = object.field("ready").map(|ready| self.read_condition(&ready, steps, position));
         let done = object.field("done").map(|done| self.read_condition(&done, steps, position));
         let recover = object.field("recover").and_then(|recover| self.read_step_intent(&recover, position));
         let submitter = object.field("submitter").map(|submitter| self.read_submitter(&submitter));
@@ -222,7 +213,6 @@ impl<'c> Build<'c, '_> {
             interface: intent.interface,
             implementation: intent.implementation,
             inputs: intent.inputs,
-            ready: condition(ready),
             done: condition(done),
             recover: recover.interface,
             recover_implementation: recover.implementation,
@@ -450,9 +440,6 @@ impl<'c> Build<'c, '_> {
         }
 
         let (condition, event) = match kind.as_str() {
-            "exists" => (self.read_exists(&body), None),
-            "balance" => (self.read_balance(&body, ConditionKind::Balance), None),
-            "privateBalance" => (self.read_balance(&body, ConditionKind::PrivateBalance), None),
             "event" => match self.read_event_condition(&body) {
                 Some((condition, event)) => (Some(condition), Some(event)),
                 None => (None, None),
@@ -566,40 +553,6 @@ impl<'c> Build<'c, '_> {
         Some((EventFilterV1 { path: self.pool.add(path.as_bytes()), value: resolved.value }, base))
     }
 
-    /// `{ "account": "{inputs.vault}", "exists": true }`, where `exists` is the key's value.
-    fn read_exists(&mut self, body: &Node<'_>) -> Option<ConditionV1> {
-        let mut object = body.object(self.sink)?;
-        let account = object.required("account", self.sink).and_then(|account| self.read_arg(&account, Want::Address));
-        let exists = object.required("exists", self.sink).and_then(|exists| match exists.value.as_bool() {
-            Some(exists) => Some(exists),
-            None => {
-                self.sink.push(Diagnostic::new(Code::WrongType, &exists.pointer, "expected `true` or `false`"));
-                None
-            }
-        });
-        object.finish(self.sink);
-
-        let kind = if exists? { ConditionKind::Exists } else { ConditionKind::Absent };
-
-        Some(ConditionV1 {
-            kind: kind.into(),
-            args: [account?, ValueRefV1::default(), ValueRefV1::default()],
-            ..ConditionV1::default()
-        })
-    }
-
-    /// `{ "owner": …, "mint": …, "min": … }`.
-    fn read_balance(&mut self, body: &Node<'_>, kind: ConditionKind) -> Option<ConditionV1> {
-        let mut object = body.object(self.sink)?;
-        let args = [("owner", Want::Address), ("mint", Want::Mint), ("min", Want::Amount)]
-            .map(|(key, want)| object.required(key, self.sink).and_then(|arg| self.read_arg(&arg, want)));
-        object.finish(self.sink);
-
-        let [owner, mint, min] = args;
-
-        Some(ConditionV1 { kind: kind.into(), args: [owner?, mint?, min?], ..ConditionV1::default() })
-    }
-
     /// `"{steps.<name>.plan.nullifiers}"`.
     fn read_spent(&mut self, body: &Node<'_>, steps: &[String]) -> Option<ConditionV1> {
         let text = body.str(self.sink)?;
@@ -625,30 +578,6 @@ impl<'c> Build<'c, '_> {
             args: [fact, ValueRefV1::default(), ValueRefV1::default()],
             ..ConditionV1::default()
         })
-    }
-
-    fn read_arg(&mut self, node: &Node<'_>, want: Want) -> Option<ValueRefV1> {
-        let text = node.str(self.sink)?;
-        let resolved = self.resolve_flow_reference(node, text)?;
-        let base = resolved.shape.value_type.base;
-        let fits = !resolved.shape.value_type.array
-            && match want {
-                Want::Address => is_address(base),
-                Want::Mint => base == BaseType::Mint,
-                Want::Amount => matches!(base, BaseType::U8 | BaseType::U16 | BaseType::U32 | BaseType::U64),
-            };
-
-        if !fits {
-            self.sink.push(Diagnostic::new(
-                Code::InvalidValue,
-                &node.pointer,
-                format!("`{text}` is a `{}`, which this argument cannot take", crate::value_type::name(base)),
-            ));
-
-            return None;
-        }
-
-        Some(resolved.value)
     }
 
     /// A reference to the flow's inputs or payers. A flow has no accounts and no builder.
@@ -688,7 +617,7 @@ impl<'c> Build<'c, '_> {
     }
 }
 
-/// Where a condition is: a step's `ready` or `done`, at the step's position, or an outcome, with
+/// Where a condition is: a step's `done`, at the step's position, or an outcome, with
 /// the landed outputs that it gives.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ConditionPlace<'l> {

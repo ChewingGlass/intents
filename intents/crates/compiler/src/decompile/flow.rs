@@ -62,7 +62,6 @@ impl Document<'_, '_> {
         Ok(sparse_object([
             ("name", Some(Value::from(self.text(step)?))),
             ("intent", Some(intent)),
-            ("ready", self.condition(step.ready, names)?),
             ("done", self.condition(step.done, names)?),
             ("recover", recover),
             ("submitter", submitter),
@@ -112,23 +111,9 @@ impl Document<'_, '_> {
     }
 
     fn condition_body(&self, condition: &ConditionV1, steps: &[&str]) -> Result<(&'static str, Value), DecompileError> {
-        let [first, second, third] = condition.args.map(ValueRef::try_from);
-        let reference = |value: Result<ValueRef, _>| -> Result<Value, DecompileError> {
-            Ok(Value::from(self.names.reference(value?)?))
-        };
+        let [first, ..] = condition.args.map(ValueRef::try_from);
 
         Ok(match ConditionKind::try_from(condition.kind)? {
-            ConditionKind::Exists | ConditionKind::Absent => (
-                "exists",
-                object([
-                    ("account", reference(first)?),
-                    ("exists", Value::Bool(condition.kind == u8::from(ConditionKind::Exists))),
-                ]),
-            ),
-            kind @ (ConditionKind::Balance | ConditionKind::PrivateBalance) => (
-                if kind == ConditionKind::Balance { "balance" } else { "privateBalance" },
-                object([("owner", reference(first)?), ("mint", reference(second)?), ("min", reference(third)?)]),
-            ),
             ConditionKind::Event => {
                 let event = EventCondition::from_args(condition.args)?;
                 let filters: Map<String, Value> = self

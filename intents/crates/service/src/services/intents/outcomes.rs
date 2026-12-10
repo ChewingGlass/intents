@@ -2,7 +2,7 @@ use super::{
     check_after,
     conditions::Bound,
     events,
-    flow::{Bindings, Steps, Which},
+    flow::{Bindings, Steps},
     landing_wait,
     progress::{Progress, StepRecord},
     receipt, Flight, MatchedTransaction, Outcomes,
@@ -69,7 +69,7 @@ pub(super) async fn step_done(
         return Ok(true);
     }
 
-    let bound = match steps.condition(position, Which::Done) {
+    let bound = match steps.done(position) {
         Some(done) if !done.contains_key("spent") => Bound::new(done, &Bindings { progress })?,
         _ => return Ok(false),
     };

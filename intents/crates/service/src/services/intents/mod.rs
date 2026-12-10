@@ -28,7 +28,7 @@ use outcomes::{in_flight, position, record_signatures};
 use planning::{co_signed, plan_intent, plan_target, signed_text};
 #[cfg(test)]
 use response::iso_time;
-use response::{answer, build, check_after, done, landing_wait, now_seconds, sign, sign_step, text_step, wait};
+use response::{answer, build, check_after, done, landing_wait, now_seconds, sign, sign_step, text_step};
 #[cfg(test)]
 use versions::check_step_tiers;
 use versions::{deprecation_warnings, pins, steps};

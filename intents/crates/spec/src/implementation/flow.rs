@@ -10,18 +10,11 @@ use crate::{DocumentIdV1, PoolRefV1, RangeV1, SpecError, ValueRef, ValueRefV1, V
 
 wire_code! {
     pub enum ConditionKind {
-        /// `args` are the account.
-        Exists = 1,
-        Absent = 2,
-        /// `args` are the owner, the mint, and the minimum, in base units.
-        Balance = 3,
-        /// As `Balance`, for the owner's unspent notes in a privacy ring.
-        PrivateBalance = 4,
         /// `args` are the nullifiers that a step's plan fixed. Holds when a transaction spent them.
-        Spent = 5,
+        Spent = 1,
         /// `args` hold an `EventCondition`: an event, and filters on its fields. Holds when a
         /// transaction after the flow's last landed step emitted a matching event.
-        Event = 6,
+        Event = 2,
     }
 }
 
@@ -36,7 +29,7 @@ wire_code! {
     }
 }
 
-/// A step's `ready` or `done` names no condition.
+/// A step's `done` names no condition.
 pub const NO_CONDITION: u8 = u8::MAX;
 
 /// The facts that a step's plan fixes, by `StepFact` index.
@@ -76,7 +69,6 @@ pub struct StepV1 {
     pub interface: DocumentRefV1,
     pub implementation: DocumentRefV1,
     pub inputs: RangeV1,
-    pub ready: u8,
     pub done: u8,
     /// Empty when the step leaves nothing to recover.
     pub recover: DocumentRefV1,
@@ -266,7 +258,7 @@ impl<'a> Implementation<'a> {
             .iter()
             .try_for_each(|document| check_reference_name(self.text(document.name)?))?;
 
-        [step.ready, step.done].into_iter().try_for_each(|index| self.condition(index).map(|_| ()))?;
+        self.condition(step.done)?;
 
         let earlier = usize::from(position);
         self.step_inputs(step)?.iter().chain(self.recover_inputs(step)?).try_for_each(|input| {
@@ -293,8 +285,6 @@ impl<'a> Implementation<'a> {
         let (first, second, third) = (first?, second?, third?);
 
         let used = match ConditionKind::try_from(condition.kind)? {
-            ConditionKind::Exists | ConditionKind::Absent => 1,
-            ConditionKind::Balance | ConditionKind::PrivateBalance => 3,
             ConditionKind::Spent => {
                 let fact = StepValue::of(first).filter(|_| first.source == ValueSource::StepFact);
 
@@ -360,7 +350,7 @@ mod tests {
     #[test]
     fn entry_layouts_are_pinned() {
         assert_eq!(size_of::<DocumentRefV1>(), 74);
-        assert_eq!(size_of::<StepV1>(), 307);
+        assert_eq!(size_of::<StepV1>(), 306);
         assert_eq!(size_of::<ConditionV1>(), 11);
         assert_eq!(size_of::<StepInputV1>(), 6);
     }

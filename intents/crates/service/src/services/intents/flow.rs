@@ -16,8 +16,6 @@ pub struct FlowStep {
     pub name: String,
     pub intent: StepIntent,
     #[serde(default)]
-    pub ready: Option<Map<String, Value>>,
-    #[serde(default)]
     pub done: Option<Map<String, Value>>,
     /// What recovers the funds when the flow stops after this step. The service does not run it
     /// yet, and pins it as it pins the step.
@@ -56,14 +54,14 @@ impl Steps {
         }
     }
 
-    /// The step at `position` can share a transaction with the steps before it: it waits for no
-    /// condition, and no input names an earlier step, so its bytes do not depend on their results.
+    /// The step at `position` can share a transaction with the steps before it: no input names an
+    /// earlier step, so its bytes do not depend on their results.
     pub fn joins_earlier(&self, position: usize) -> bool {
         let Self::Flow(flow) = self else { return false };
 
-        flow.steps.get(position).is_some_and(|step| {
-            step.ready.is_none() && !Value::Object(step.intent.inputs.clone()).to_string().contains("{steps.")
-        })
+        flow.steps
+            .get(position)
+            .is_some_and(|step| !Value::Object(step.intent.inputs.clone()).to_string().contains("{steps."))
     }
 
     /// The recovery that the step at `position` names.
@@ -73,23 +71,13 @@ impl Steps {
         flow.steps.get(position)?.recover.as_ref()
     }
 
-    pub fn condition(&self, position: usize, which: Which) -> Option<&Map<String, Value>> {
+    pub fn done(&self, position: usize) -> Option<&Map<String, Value>> {
         let Self::Flow(flow) = self else {
             return None;
         };
-        let step = flow.steps.get(position)?;
 
-        match which {
-            Which::Ready => step.ready.as_ref(),
-            Which::Done => step.done.as_ref(),
-        }
+        flow.steps.get(position)?.done.as_ref()
     }
-}
-
-#[derive(Clone, Copy)]
-pub enum Which {
-    Ready,
-    Done,
 }
 
 /// Values for the references of a flow: the outer intent's inputs, the request's payers, and the

@@ -1,11 +1,9 @@
 use super::{
-    answer, co_signed,
-    conditions::Bound,
-    done,
-    flow::{Bindings, Steps, Which},
+    answer, co_signed, done,
+    flow::Steps,
     in_flight, now_seconds, plan_intent, plan_target, position,
     progress::{Attempt, Progress},
-    record_signatures, sign, signed_text, steps, wait, Advance, Flight, Outcomes, StepList,
+    record_signatures, sign, signed_text, steps, Advance, Flight, Outcomes, StepList,
 };
 use super::{events, landed, stop};
 use crate::owner_signature::SignedText;
@@ -69,11 +67,7 @@ pub(super) async fn advance(service: &Service, mut progress: Progress, call: Adv
         Flight::Idle => {}
     }
 
-    let step = StepRun { service, steps: &steps, outcomes: &outcomes, current };
-    if let Some(waiting) = step.wait_for_ready(&mut progress, name).await? {
-        return answer(&progress, &list(&progress), waiting);
-    }
-
+    let step = StepRun { service, steps: &steps, current };
     let next = step.plan(&mut progress, &names, call.built, call.tamper).await?;
 
     answer(&progress, &list(&progress), next)
@@ -201,31 +195,10 @@ async fn plan_pack(
 struct StepRun<'a> {
     service: &'a Service,
     steps: &'a Steps,
-    outcomes: &'a Outcomes,
     current: usize,
 }
 
 impl StepRun<'_> {
-    async fn wait_for_ready(&self, progress: &mut Progress, name: &str) -> Result<Option<Value>, ServiceError> {
-        if let Some(ready) = self.steps.condition(self.current, Which::Ready) {
-            let bound = Bound::new(ready, &Bindings { progress })?;
-            let holds = match self.steps {
-                Steps::Flow(flow) if bound.kind == "event" => {
-                    let key = format!("{name}.ready");
-
-                    events::holds(self.service, flow, &bound, progress, self.outcomes.latest(), &key).await?
-                }
-                Steps::Single | Steps::Flow(_) => bound.holds(self.service).await?,
-            };
-
-            if !holds {
-                return Ok(Some(wait(name, &bound)));
-            }
-        }
-
-        Ok(None)
-    }
-
     async fn plan(
         &self,
         progress: &mut Progress,

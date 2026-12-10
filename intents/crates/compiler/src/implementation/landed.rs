@@ -506,7 +506,7 @@ mod tests {
         }"#,
             r#""inputs": { "owner": "{inputs.owner}", "vault": "{inputs.vault}" }
         },
-        "ready": { "event": { "name": "RedeemCompleted", "where": { "user": "{inputs.owner}" } } }"#,
+        "done": { "event": { "name": "RedeemCompleted", "where": { "user": "{inputs.owner}" } } }"#,
         );
 
         assert_eq!(codes(&mut catalog, &no_address), [Code::MissingKey]);

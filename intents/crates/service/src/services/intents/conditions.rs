@@ -1,4 +1,4 @@
-//! Whether a step's `ready` or `done` condition holds (`DESIGN.md`, 4.19). A condition is bound
+//! Whether a step's `done` condition holds (`DESIGN.md`, 4.19). A condition is bound
 //! first: each reference becomes its value, which is also what a `wait` returns as `until`.
 
 use serde_json::{Map, Value};
@@ -36,19 +36,6 @@ impl Bound {
 
     pub async fn holds(&self, service: &Service) -> Result<bool, ServiceError> {
         match self.kind.as_str() {
-            "exists" => {
-                let account = address(self.body.get("account"))?;
-                let exists = self.body.get("exists").and_then(Value::as_bool).unwrap_or(true);
-                let fetched = service.chain.accounts(&[account], Freshness::Live).await?;
-
-                Ok(fetched.first().is_some_and(Option::is_some) == exists)
-            }
-            // Only the owner's viewing key reads a private balance, and the service holds no key and
-            // asks no key holder.
-            "privateBalance" => Err(ServiceError::refused(
-                "ownerCondition",
-                "a privateBalance condition needs the owner's viewing key, which the service does not hold",
-            )),
             // The pool creates an account for each nullifier that a spend consumes, so one that
             // exists proves that some spend of the notes landed. A forester closes them later, so a
             // missing one proves nothing, and the in-flight rule never plans a spend again on it alone.

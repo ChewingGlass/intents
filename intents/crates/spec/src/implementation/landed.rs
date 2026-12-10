@@ -513,11 +513,7 @@ impl<'a> Implementation<'a> {
         let outputs = self.outcome_outputs(outcome)?;
         let event = match crate::ConditionKind::try_from(condition.kind)? {
             crate::ConditionKind::Event => Some(EventCondition::from_args(condition.args)?.event),
-            crate::ConditionKind::Exists
-            | crate::ConditionKind::Absent
-            | crate::ConditionKind::Balance
-            | crate::ConditionKind::PrivateBalance
-            | crate::ConditionKind::Spent => None,
+            crate::ConditionKind::Spent => None,
         };
 
         match event {
