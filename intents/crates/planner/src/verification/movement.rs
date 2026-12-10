@@ -35,7 +35,6 @@ pub(super) fn movements<C: Chain>(
                 | CheckKind::InvokesOnly
                 | CheckKind::Delegates
                 | CheckKind::NoDelegate
-                | CheckKind::NoOutflow
                 | CheckKind::Closes => return Ok(None),
             };
             let [party, mint_ref, amount] = check.args.map(ValueRef::try_from);
@@ -43,7 +42,14 @@ pub(super) fn movements<C: Chain>(
                 return Ok(None);
             }
 
-            let mint_ref = mint_ref?;
+            let (mint_ref, amount_ref) = (mint_ref?, amount?);
+            let amount = values.bound(amount_ref, Table::Interface)?;
+
+            // A literal bound of zero states that nothing moves, such as `"max": "0"`.
+            if amount == 0 && amount_ref.source == ValueSource::Literal {
+                return Ok(None);
+            }
+
             let mint = values.address(mint_ref, Table::Interface)?;
 
             Ok(Some(ReviewedMovement {
@@ -51,7 +57,7 @@ pub(super) fn movements<C: Chain>(
                 condition,
                 mint,
                 mint_reference: reference(interface, mint_ref, &mint)?,
-                amount: values.integer(amount?)?,
+                amount,
                 decimals: values.decimals(&mint).ok(),
             }))
         })

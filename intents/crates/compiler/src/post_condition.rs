@@ -1,17 +1,19 @@
 //! Post conditions, which interfaces and implementations write the same way:
 //! `{ "outflow": { "from": "{inputs.from}", "mint": "{inputs.mint}", "max": "{inputs.amount}" } }`.
 //! The renderer words each guarantee from its check. A `mint` can be an address, such as SOL's, in
-//! place of a reference.
+//! place of a reference, and an amount can be a decimal, such as `"max": "0"`.
 
-use sdp_intents_spec::wire::{PostConditionV1, RangeV1, ValueRefV1};
-use sdp_intents_spec::{Address, BaseType, CheckKind, ValueSource};
+use sdp_intents_spec::wire::{LiteralV1, PostConditionV1, RangeV1, ValueRefV1};
+use sdp_intents_spec::{Address, BaseType, CheckKind, ValueSource, ValueType};
 
 use crate::diagnostic::{Code, Diagnostic};
 use crate::encoding::address;
 use crate::reader::{list, Node, Object, Sink};
 use crate::reference::{parse_value, ValueText};
 use crate::scope::Names;
-use crate::writer::AddressTable;
+use crate::writer::{AddressTable, Pool};
+
+const U128: ValueType = ValueType { base: BaseType::U128, array: false };
 
 /// The kind of value that an argument must name.
 #[derive(Clone, Copy)]
@@ -47,7 +49,7 @@ pub(crate) struct Check {
 
 /// The keys of each check, in the order that the definitions write them. The decompiler writes the
 /// same keys.
-pub(crate) const CHECKS: [Check; 8] = [
+pub(crate) const CHECKS: [Check; 7] = [
     Check {
         key: "outflow",
         kind: CheckKind::Outflow,
@@ -76,11 +78,6 @@ pub(crate) const CHECKS: [Check; 8] = [
         args: &[arg("from", Want::Address, 0), arg("mint", Want::Mint, 1)],
     },
     Check {
-        key: "noOutflow",
-        kind: CheckKind::NoOutflow,
-        args: &[arg("from", Want::Address, 0), arg("mint", Want::Mint, 1)],
-    },
-    Check {
         key: "closes",
         kind: CheckKind::Closes,
         args: &[arg("from", Want::Address, 0), arg("mint", Want::Mint, 1)],
@@ -94,11 +91,19 @@ pub struct Allows {
     pub invokes_only: bool,
 }
 
+/// Where a literal amount goes: the document's literals table and its pool. An amount is a `u128`
+/// literal, as an expression's integer is.
+pub struct Literals<'t> {
+    pub literals: &'t mut Vec<LiteralV1>,
+    pub pool: &'t mut Pool,
+}
+
 pub fn read_post_condition(
     node: &Node<'_>,
     names: &Names<'_>,
     allows: Allows,
     addresses: &mut AddressTable,
+    literals: Literals<'_>,
     sink: &mut Sink,
 ) -> Option<PostConditionV1> {
     let mut object = node.object(sink)?;
@@ -121,7 +126,7 @@ pub fn read_post_condition(
     if check.kind == CheckKind::InvokesOnly {
         condition.programs = read_programs(&body, addresses, sink)?;
     } else {
-        let args = read_args(&body, check, ArgScope { names, addresses }, sink)?;
+        let args = read_args(&body, check, ArgScope { names, addresses, literals }, sink)?;
 
         check.args.iter().zip(args).for_each(|(arg, value)| match arg.slot {
             Slot::Arg(index) => {
@@ -150,10 +155,12 @@ fn find_check(object: &Object<'_>, sink: &mut Sink) -> Option<&'static Check> {
     found
 }
 
-/// What an argument resolves against: the document's names, and its addresses for a literal mint.
+/// What an argument resolves against: the document's names, its addresses for a literal mint, and
+/// its literals for a literal amount.
 struct ArgScope<'s, 'n> {
     names: &'s Names<'n>,
     addresses: &'s mut AddressTable,
+    literals: Literals<'s>,
 }
 
 fn read_args(body: &Node<'_>, check: &Check, mut scope: ArgScope<'_, '_>, sink: &mut Sink) -> Option<Vec<ValueRefV1>> {
@@ -174,10 +181,13 @@ fn read_arg(node: &Node<'_>, want: Want, scope: &mut ArgScope<'_, '_>, sink: &mu
     let reference = match (parse_value(text), want) {
         (Ok(ValueText::Reference(reference)), _) => reference,
         (Ok(ValueText::Literal(literal)), Want::Mint) => return literal_mint(node, &literal, scope.addresses, sink),
-        (Ok(ValueText::Literal(_)), Want::Address | Want::Amount) => {
+        (Ok(ValueText::Literal(literal)), Want::Amount) => {
+            return literal_amount(node, &literal, &mut scope.literals, sink);
+        }
+        (Ok(ValueText::Literal(_)), Want::Address) => {
             sink.push(
-                Diagnostic::new(Code::InvalidValue, &node.pointer, "a post condition argument must be a reference")
-                    .help("name an input or an output, such as `{inputs.amount}`. Only a `mint` can be an address"),
+                Diagnostic::new(Code::InvalidValue, &node.pointer, "a post condition address must be a reference")
+                    .help("name an input or an output, such as `{inputs.from}`. Only a `mint` can be an address"),
             );
 
             return None;
@@ -223,6 +233,23 @@ fn literal_mint(node: &Node<'_>, text: &str, addresses: &mut AddressTable, sink:
     let mint = address(text).map_err(|reason| sink.push(Diagnostic::new(Code::InvalidValue, &node.pointer, reason)));
 
     Some(ValueRefV1 { source: ValueSource::Address.into(), index: addresses.index(Address::from(mint.ok()?)) })
+}
+
+/// An amount that the check states as a decimal, such as the `"0"` of an outflow that sends nothing.
+fn literal_amount(node: &Node<'_>, text: &str, literals: &mut Literals<'_>, sink: &mut Sink) -> Option<ValueRefV1> {
+    let Ok(amount) = text.parse::<u128>() else {
+        sink.push(
+            Diagnostic::new(Code::InvalidValue, &node.pointer, format!("`{text}` is not an unsigned amount"))
+                .help("write a decimal integer, such as `\"0\"`, or name an input, such as `{inputs.amount}`"),
+        );
+
+        return None;
+    };
+
+    let index = crate::limits::fit_u8(literals.literals.len(), &node.pointer, "literals", sink)?;
+    literals.literals.push(LiteralV1 { value_type: U128.into(), bytes: literals.pool.add(&amount.to_le_bytes()) });
+
+    Some(ValueRefV1 { source: ValueSource::Literal.into(), index })
 }
 
 fn read_programs(body: &Node<'_>, addresses: &mut AddressTable, sink: &mut Sink) -> Option<RangeV1> {

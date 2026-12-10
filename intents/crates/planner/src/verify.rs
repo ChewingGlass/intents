@@ -306,12 +306,12 @@ impl<'v, 'a> Verification<'v, 'a> {
 
         match CheckKind::try_from(condition.check.check)? {
             CheckKind::Outflow => {
-                let max = self.values.integer(third?)?;
+                let max = self.values.bound(third?, condition.table)?;
 
                 Ok(self.outflow(&address(first)?, &address(second)?)? <= max)
             }
             CheckKind::Inflow => {
-                let min = self.values.integer(third?)?;
+                let min = self.values.bound(third?, condition.table)?;
 
                 Ok(self.inflow(&address(first)?, &address(second)?) >= min)
             }
@@ -319,7 +319,6 @@ impl<'v, 'a> Verification<'v, 'a> {
             // The shared snapshot already checks these conditions together.
             CheckKind::Delegates | CheckKind::NoDelegate => Ok(true),
             CheckKind::InvokesOnly => self.invokes_only(condition.check.programs),
-            CheckKind::NoOutflow => Ok(self.outflow(&address(first)?, &address(second)?)? == 0),
             CheckKind::Closes => Ok(self.closes(&address(first)?, &address(second)?)),
         }
     }
@@ -362,7 +361,7 @@ impl<'v, 'a> Verification<'v, 'a> {
             let mint = self.values.address(mint?, condition.table)?;
 
             if mint == Address::default() && condition.check.check == u8::from(CheckKind::Outflow) {
-                sol_allowed = sol_allowed.saturating_add(self.values.integer(max?)?);
+                sol_allowed = sol_allowed.saturating_add(self.values.bound(max?, condition.table)?);
             }
 
             allowed_mints.push(mint);
@@ -411,18 +410,15 @@ impl<'v, 'a> Verification<'v, 'a> {
         let conditions = self.conditions()?;
         let bounds = conditions
             .iter()
-            .filter(|condition| {
-                [u8::from(CheckKind::Outflow), u8::from(CheckKind::NoOutflow)].contains(&condition.check.check)
-            })
+            .filter(|condition| condition.check.check == u8::from(CheckKind::Outflow))
             .map(|condition| {
                 let [owner, mint, max] = condition.check.args.map(ValueRef::try_from);
                 let names_sol = self.values.address(owner?, condition.table)? == *from
                     && self.values.address(mint?, condition.table)? == Address::default();
 
-                match (names_sol, condition.check.check == u8::from(CheckKind::NoOutflow)) {
-                    (false, _) => Ok(None),
-                    (true, true) => Ok(Some(0)),
-                    (true, false) => Ok(Some(u64::try_from(self.values.integer(max?)?).unwrap_or(u64::MAX))),
+                match names_sol {
+                    false => Ok(None),
+                    true => Ok(Some(u64::try_from(self.values.bound(max?, condition.table)?).unwrap_or(u64::MAX))),
                 }
             })
             .collect::<Result<Vec<Option<u64>>, PlanError>>()?;

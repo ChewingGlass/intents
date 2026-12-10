@@ -6,7 +6,7 @@ use sdp_intents_spec::{
 
 use crate::diagnostic::{Code, Diagnostic};
 use crate::limits;
-use crate::post_condition::{read_post_condition, Allows};
+use crate::post_condition::{read_post_condition, Allows, Literals};
 use crate::reader::Object;
 use crate::scope::{Allowed, Names};
 
@@ -15,11 +15,7 @@ use super::{recipe, Build};
 fn post_condition_subject(condition: &PostConditionV1) -> Option<u8> {
     let sender_or_receiver = matches!(
         CheckKind::try_from(condition.check),
-        Ok(CheckKind::Inflow
-            | CheckKind::Outflow
-            | CheckKind::NoOtherOutflows
-            | CheckKind::NoOutflow
-            | CheckKind::Closes)
+        Ok(CheckKind::Inflow | CheckKind::Outflow | CheckKind::NoOtherOutflows | CheckKind::Closes)
     );
 
     let [subject, ..] = condition.args;
@@ -56,11 +52,22 @@ impl Build<'_, '_> {
         let conditions: Vec<PostConditionV1> = nodes
             .iter()
             .filter_map(|condition| {
-                read_post_condition(condition, &names, Allows { invokes_only: true }, &mut self.addresses, self.sink)
+                let literals = Literals { literals: &mut self.literals, pool: &mut self.pool };
+
+                read_post_condition(
+                    condition,
+                    &names,
+                    Allows { invokes_only: true },
+                    &mut self.addresses,
+                    literals,
+                    self.sink,
+                )
             })
             .collect();
 
         self.post_conditions.extend(conditions);
+        // `literal_values` holds one entry for each literal, so that a compute literal finds its index.
+        self.literal_values.resize(self.literals.len(), None);
     }
 
     /// A read interface takes a static read, a builder, or an endpoint that returns outputs, and only

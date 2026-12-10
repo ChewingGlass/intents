@@ -38,7 +38,7 @@
   },
   "postConditions": [
     {
-      "noOutflow": { "from": "{inputs.from}", "mint": "{inputs.mint}" }
+      "outflow": { "from": "{inputs.from}", "mint": "{inputs.mint}", "max": "0" }
     },
     {
       "invokesOnly": [

@@ -1,6 +1,6 @@
 use bytemuck::{Pod, Zeroable};
 
-use crate::PoolRefV1;
+use crate::{PoolRefV1, SpecError, ValueType};
 
 /// A literal value that a `ValueRefV1` with source `Literal` names. `bytes` hold the value in
 /// `borsh`.
@@ -11,6 +11,17 @@ pub struct LiteralV1 {
     pub bytes: PoolRefV1,
 }
 
+/// The amount that `literal` states in `bytes`: an unsigned integer, little-endian.
+pub(crate) fn literal_amount(literal: &LiteralV1, bytes: &[u8]) -> Result<u128, SpecError> {
+    let value_type = ValueType::try_from(literal.value_type)?;
+    let unsigned = value_type.base.is_unsigned() && !value_type.array;
+    let len = value_type.base.integer_len().filter(|len| unsigned && *len == bytes.len()).ok_or(SpecError::BadCode)?;
+    let mut wide = [0u8; 16];
+    wide.get_mut(..len).ok_or(SpecError::BadCode)?.copy_from_slice(bytes);
+
+    Ok(u128::from_le_bytes(wide))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -18,5 +29,18 @@ mod tests {
     #[test]
     fn layout_is_pinned() {
         assert_eq!(core::mem::size_of::<LiteralV1>(), 5);
+    }
+
+    #[test]
+    fn an_amount_is_an_unsigned_integer_of_its_width() {
+        let of = |base: crate::BaseType| LiteralV1 {
+            value_type: ValueType { base, array: false }.into(),
+            ..LiteralV1::default()
+        };
+
+        assert_eq!(literal_amount(&of(crate::BaseType::U64), &5u64.to_le_bytes()), Ok(5));
+        assert_eq!(literal_amount(&of(crate::BaseType::U128), &u128::MAX.to_le_bytes()), Ok(u128::MAX));
+        assert_eq!(literal_amount(&of(crate::BaseType::U64), &5u32.to_le_bytes()), Err(SpecError::BadCode));
+        assert_eq!(literal_amount(&of(crate::BaseType::I64), &5i64.to_le_bytes()), Err(SpecError::BadCode));
     }
 }

@@ -38,6 +38,20 @@ describe("movementsOf", () => {
     ]);
   });
 
+  it("shows no movement for an outflow bounded at zero", () => {
+    const collect = definition("chewing.glass/liquidity.collect");
+    const inputs = {
+      owner: VAULT,
+      position: SHARES,
+      tokenA: SOL_MINT,
+      tokenB: USDC,
+      minA: "1",
+      minB: "2",
+    };
+    const directions = movementsOf(collect, inputs, VAULT).map((movement) => movement.direction);
+    expect(directions).toEqual(["gets", "gets"]);
+  });
+
   it("shows nothing for another party, or for an action with no flow checks", () => {
     const send = definition("chewing.glass/token.transfer");
     expect(movementsOf(send, { from: USDC, mint: SOL_MINT, amount: "1" }, VAULT)).toEqual([]);

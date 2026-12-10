@@ -18,7 +18,7 @@
   "display": "Narrow scope by {inputs.remove} with mode {inputs.mode}",
   "keywords": ["restrict", "limit", "lock"],
   "postConditions": [
-    { "noOutflow": { "from": "{inputs.vault}", "mint": "11111111111111111111111111111111" } }
+    { "outflow": { "from": "{inputs.vault}", "mint": "11111111111111111111111111111111", "max": "0" } }
   ],
   "examples": [
     {"inputs": {"remove": ["chewing.glass/token.swap"], "mode": "scoped"}, "sentence": "Narrow scope by chewing.glass/token.swap with mode scoped"}

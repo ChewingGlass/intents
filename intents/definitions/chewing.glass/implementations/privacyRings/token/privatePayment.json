@@ -44,9 +44,10 @@
   },
   "postConditions": [
     {
-      "noOutflow": {
+      "outflow": {
         "from": "{inputs.from}",
-        "mint": "{inputs.mint}"
+        "mint": "{inputs.mint}",
+        "max": "0"
       }
     },
     {

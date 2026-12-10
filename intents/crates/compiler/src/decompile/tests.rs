@@ -405,7 +405,7 @@ fn a_flow_compiles_only_when_its_steps_prove_its_guarantees() {
 
     let unbounded = |text: &str| {
         text.replace(
-            r#""noOutflow": { "from": "{inputs.from}", "mint": "{inputs.mint}" }"#,
+            r#""outflow": { "from": "{inputs.from}", "mint": "{inputs.mint}", "max": "0" }"#,
             r#""noOtherOutflows": { "from": "{inputs.from}" }"#,
         )
     };

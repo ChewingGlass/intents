@@ -620,9 +620,10 @@
       "keywords": ["restrict", "limit", "lock"],
       "postConditions": [
         {
-          "noOutflow": {
+          "outflow": {
             "from": "{inputs.vault}",
-            "mint": "{outputs.sol}"
+            "mint": "{outputs.sol}",
+            "max": "0"
           }
         }
       ]
@@ -765,9 +766,10 @@
           }
         },
         {
-          "noOutflow": {
+          "outflow": {
             "from": "{inputs.owner}",
-            "mint": "{inputs.position}"
+            "mint": "{inputs.position}",
+            "max": "0"
           }
         },
         {
@@ -2020,9 +2022,10 @@
           }
         },
         {
-          "noOutflow": {
+          "outflow": {
             "from": "{inputs.owner}",
-            "mint": "{inputs.position}"
+            "mint": "{inputs.position}",
+            "max": "0"
           }
         },
         {
@@ -2854,9 +2857,10 @@
           }
         },
         {
-          "noOutflow": {
+          "outflow": {
             "from": "{inputs.owner}",
-            "mint": "{inputs.position}"
+            "mint": "{inputs.position}",
+            "max": "0"
           }
         },
         {
@@ -2986,9 +2990,10 @@
       "keywords": ["settings", "expiry"],
       "postConditions": [
         {
-          "noOutflow": {
+          "outflow": {
             "from": "{inputs.vault}",
-            "mint": "{outputs.sol}"
+            "mint": "{outputs.sol}",
+            "max": "0"
           }
         }
       ]

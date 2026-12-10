@@ -285,6 +285,28 @@ fn a_witness_comes_from_a_read_whose_check_names_the_rent_payer() {
     }
 }
 
+/// A postcondition's amount can be a decimal, which the literals table holds. No other argument can.
+#[test]
+fn an_amount_can_be_a_literal() {
+    let zero = edit(TOKEN_TRANSFER, r#""max": "{inputs.amount}""#, r#""max": "0""#);
+    let compiled = compile_interface(&zero, &publishers()).unwrap();
+    let interface = Interface::parse(&compiled.bytes).unwrap();
+    let max = interface.post_conditions().unwrap()[0].args[2];
+
+    assert_eq!(max.source, u8::from(sdp_intents_spec::ValueSource::Literal));
+    assert_eq!(interface.literal_amount(max.index), Ok(0));
+
+    let refused = [
+        (r#""max": "{inputs.amount}""#, r#""max": "zero""#),
+        (r#""from": "{inputs.from}", "mint""#, r#""from": "0", "mint""#),
+    ];
+
+    for (from, to) in refused {
+        let report = compile_interface(&edit(TOKEN_TRANSFER, from, to), &publishers()).map(drop).unwrap_err();
+        assert_eq!(report.codes(), [Code::InvalidValue], "{to}");
+    }
+}
+
 /// An output can be absent. It is a number, a bool or a string, so that only an
 /// optional segment of a message prints it.
 #[test]

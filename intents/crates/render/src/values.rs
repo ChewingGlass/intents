@@ -162,6 +162,29 @@ impl<'r, C: Chain> Values<'r, '_, C> {
         }
     }
 
+    /// A postcondition's amount: an unsigned integer, or a literal of the document that states it.
+    pub fn bound(&self, value: ValueRef, table: Table) -> Result<u128, RenderError> {
+        let literal = match table {
+            Table::Interface => self.recipe.interface().literal_amount(value.index),
+            Table::Implementation => self.recipe.implementation().literal_amount(value.index),
+        };
+
+        match value.source {
+            ValueSource::Literal => Ok(literal?),
+            ValueSource::None
+            | ValueSource::Input
+            | ValueSource::Output
+            | ValueSource::Payer
+            | ValueSource::Account
+            | ValueSource::Address
+            | ValueSource::Bumps
+            | ValueSource::IntentInterface
+            | ValueSource::IntentImplementation
+            | ValueSource::ImplementationInput
+            | ValueSource::StatedBuild => self.integer(value),
+        }
+    }
+
     pub fn integer(&self, value: ValueRef) -> Result<u128, RenderError> {
         let typed = match value.source {
             ValueSource::Input | ValueSource::ImplementationInput => self.input_value(value)?,

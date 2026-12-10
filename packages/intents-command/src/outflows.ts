@@ -11,10 +11,11 @@ const Outflow = z.object({
 });
 const Inflow = z.object({ inflow: z.object({ to: z.string() }) });
 
+/// An outflow bounded at `"0"` sends nothing, so it is not one of them.
 const outflowsOf = (action: Action) =>
   action.definition.postConditions.flatMap((condition) => {
     const parsed = Outflow.safeParse(condition);
-    return parsed.success ? [parsed.data.outflow] : [];
+    return parsed.success && parsed.data.outflow.max !== "0" ? [parsed.data.outflow] : [];
   });
 
 /// Whether an outflow bounds what leaves by input `key`, so the amount spends a holding.

@@ -1,7 +1,7 @@
 use bytemuck::{Pod, Zeroable};
 
 use crate::code::wire_code;
-use crate::{RangeV1, ValueRefV1};
+use crate::{RangeV1, SpecError, ValueRefV1, ValueSource};
 
 wire_code! {
     pub enum CheckKind {
@@ -14,11 +14,32 @@ wire_code! {
         Delegates = 5,
         /// The owner's token accounts of a mint have no delegate.
         NoDelegate = 6,
-        /// `from` sends none of the mint: an outflow bounded at zero. `args` are `from` and `mint`.
-        NoOutflow = 7,
         /// `from`'s token accounts of the mint close in the span. Each ends with no lamports, so it
         /// holds nothing, and its lamports go to `from`. `args` are `from` and `mint`.
-        Closes = 8,
+        Closes = 7,
+    }
+}
+
+impl CheckKind {
+    /// The position in `args` of the check's amount: an outflow's or a delegation's `max`, or an
+    /// inflow's `min`.
+    pub fn amount_arg(self) -> Option<usize> {
+        match self {
+            Self::Outflow | Self::Inflow | Self::Delegates => Some(2),
+            Self::NoOtherOutflows | Self::InvokesOnly | Self::NoDelegate | Self::Closes => None,
+        }
+    }
+}
+
+/// The literal that the check's amount names, if it names one. Only the amount can be a literal.
+pub(crate) fn literal_amount_index(kind: CheckKind, condition: &PostConditionV1) -> Result<Option<u8>, SpecError> {
+    let mut literals =
+        condition.args.iter().enumerate().filter(|(_, arg)| arg.source == u8::from(ValueSource::Literal));
+
+    match (literals.next(), literals.next()) {
+        (None, _) => Ok(None),
+        (Some((position, arg)), None) if kind.amount_arg() == Some(position) => Ok(Some(arg.index)),
+        (Some(_), _) => Err(SpecError::BadCode),
     }
 }
 
@@ -52,6 +73,24 @@ mod tests {
     }
 
     #[test]
+    fn only_an_amount_names_a_literal() {
+        let literal = ValueRefV1 { source: ValueSource::Literal.into(), index: 4 };
+        let input = ValueRefV1 { source: ValueSource::Input.into(), index: 0 };
+        let condition = |args| PostConditionV1 { check: CheckKind::Outflow.into(), args, ..PostConditionV1::default() };
+
+        assert_eq!(literal_amount_index(CheckKind::Outflow, &condition([input, input, literal])), Ok(Some(4)));
+        assert_eq!(literal_amount_index(CheckKind::Outflow, &condition([input, input, input])), Ok(None));
+        assert_eq!(
+            literal_amount_index(CheckKind::Outflow, &condition([literal, input, input])),
+            Err(SpecError::BadCode)
+        );
+        assert_eq!(
+            literal_amount_index(CheckKind::Closes, &condition([input, input, literal])),
+            Err(SpecError::BadCode)
+        );
+    }
+
+    #[test]
     fn check_codes_are_pinned() {
         let codes = [
             CheckKind::Outflow,
@@ -60,11 +99,10 @@ mod tests {
             CheckKind::InvokesOnly,
             CheckKind::Delegates,
             CheckKind::NoDelegate,
-            CheckKind::NoOutflow,
             CheckKind::Closes,
         ]
         .map(u8::from);
 
-        assert_eq!(codes, [1, 2, 3, 4, 5, 6, 7, 8]);
+        assert_eq!(codes, [1, 2, 3, 4, 5, 6, 7]);
     }
 }

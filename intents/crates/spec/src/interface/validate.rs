@@ -6,6 +6,7 @@ use super::wire::{
     INPUT_SIGNER, INTERFACE_READ, OUTPUT_KIND,
 };
 use crate::counts::Counts;
+use crate::post_condition::literal_amount_index;
 use crate::{BaseType, CheckKind, PostConditionV1, SpecError, ValueRef, ValueSource, ValueType};
 
 impl Interface<'_> {
@@ -299,8 +300,13 @@ impl Interface<'_> {
 
     fn check_post_condition(&self, counts: Counts, condition: &PostConditionV1) -> Result<(), SpecError> {
         condition.args.iter().try_for_each(|arg| self.check_not_optional_output(*arg))?;
+        let kind = CheckKind::try_from(condition.check)?;
 
-        match CheckKind::try_from(condition.check)? {
+        if let Some(literal) = literal_amount_index(kind, condition)? {
+            self.literal_amount(literal)?;
+        }
+
+        match kind {
             CheckKind::InvokesOnly => return Err(SpecError::BadCode),
             CheckKind::Delegates => counts.check_value(condition.delegate().try_into()?)?,
             _ if condition.programs.count != 0 => return Err(SpecError::BadCode),
@@ -308,7 +314,6 @@ impl Interface<'_> {
             | CheckKind::Inflow
             | CheckKind::NoOtherOutflows
             | CheckKind::NoDelegate
-            | CheckKind::NoOutflow
             | CheckKind::Closes => {}
         }
 

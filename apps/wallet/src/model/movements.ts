@@ -63,6 +63,9 @@ export function movementsOf(
   return definition.postConditions.flatMap((condition, index): Movement[] => {
     const outflow = Outflow.safeParse(condition);
     const inflow = Inflow.safeParse(condition);
+    // An outflow bounded at "0" moves nothing.
+    if (outflow.success && outflow.data.outflow.max === "0") return [];
+
     const check = outflow.success
       ? { direction: "gives" as const, party: outflow.data.outflow.from, ...outflow.data.outflow }
       : inflow.success

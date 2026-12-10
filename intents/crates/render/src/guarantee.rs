@@ -91,22 +91,14 @@ impl<C: Chain> Values<'_, '_, C> {
 
         Ok(match CheckKind::try_from(check.check)? {
             CheckKind::Outflow => {
-                let (from, mint_address) = (address(first)?, address(second)?);
-                let rent = self.rent_clause(&from, &mint_address, ", plus account rent");
-
-                format!("At most {} leaves {}{rent}", self.amount(third?, &mint_address)?, self.name(&from))
+                self.outflow(address(first)?, address(second)?, self.bound(third?, condition.table)?)?
             }
             CheckKind::Inflow => {
                 let (to, mint_address) = (address(first)?, address(second)?);
                 let rent = self.rent_clause(&to, &mint_address, ", less account rent");
+                let min = self.amount(self.bound(third?, condition.table)?, &mint_address)?;
 
-                format!("At least {} arrives in {}{rent}", self.amount(third?, &mint_address)?, self.name(&to))
-            }
-            CheckKind::NoOutflow => {
-                let (from, mint_address) = (address(first)?, address(second)?);
-                let rent = self.rent_clause(&from, &mint_address, ", except account rent");
-
-                format!("No {} leaves {}{rent}", self.mint_name(&mint_address), self.name(&from))
+                format!("At least {min} arrives in {}{rent}", self.name(&to))
             }
             CheckKind::NoOtherOutflows => self.no_other_outflows(&address(first)?, all)?,
             CheckKind::InvokesOnly => self.invokes_only(check)?,
@@ -117,7 +109,7 @@ impl<C: Chain> Values<'_, '_, C> {
                 format!(
                     "{} may take at most {} from each {} account that this intent writes",
                     self.name(&delegate),
-                    self.amount(third?, &mint_address)?,
+                    self.amount(self.bound(third?, condition.table)?, &mint_address)?,
                     name(first)?
                 )
             }
@@ -135,17 +127,23 @@ impl<C: Chain> Values<'_, '_, C> {
         })
     }
 
-    /// "Other" when an outflow or a close of the same sender moves something. The guards count the
-    /// SOL of each account that the sender can withdraw or close as the sender's. The sender's token
-    /// accounts keep their authorities by rule 3 (`DESIGN.md`, 4.5) only when it signs.
+    /// "Other" when an outflow above zero or a close of the same sender moves something. The guards
+    /// count the SOL of each account that the sender can withdraw or close as the sender's. The
+    /// sender's token accounts keep their authorities by rule 3 (`DESIGN.md`, 4.5) only when it signs.
     fn no_other_outflows(&self, from: &Address, all: &[Stated<'_>]) -> Result<String, RenderError> {
         let moves = all.iter().try_fold(false, |moves, condition| {
+            let [sender, _, bound] = condition.check.args.map(ValueRef::try_from);
             let kind = CheckKind::try_from(condition.check.check)?;
-            let sender = || self.address(ValueRef::try_from(condition.check.args[0])?, condition.table);
 
-            Ok::<_, RenderError>(
-                moves || (matches!(kind, CheckKind::Outflow | CheckKind::Closes) && sender()? == *from),
-            )
+            if moves || !matches!(kind, CheckKind::Outflow | CheckKind::Closes) {
+                return Ok(moves);
+            }
+
+            if self.address(sender?, condition.table)? != *from {
+                return Ok(false);
+            }
+
+            Ok::<_, RenderError>(kind == CheckKind::Closes || self.bound(bound?, condition.table)? != 0)
         })?;
         let other = if moves { "other " } else { "" };
         let rent = match from == self.recipe.payers().rent {
@@ -201,9 +199,25 @@ impl<C: Chain> Values<'_, '_, C> {
         }
     }
 
+    /// An outflow bounded at zero says that none of the mint leaves.
+    fn outflow(&self, from: Address, mint: Address, max: u128) -> Result<String, RenderError> {
+        Ok(match max {
+            0 => {
+                let rent = self.rent_clause(&from, &mint, ", except account rent");
+
+                format!("No {} leaves {}{rent}", self.mint_name(&mint), self.name(&from))
+            }
+            _ => {
+                let rent = self.rent_clause(&from, &mint, ", plus account rent");
+
+                format!("At most {} leaves {}{rent}", self.amount(max, &mint)?, self.name(&from))
+            }
+        })
+    }
+
     /// An amount with the decimals of its mint, then the mint. Without decimals it states base units.
-    fn amount(&self, value: ValueRef, mint: &Address) -> Result<String, RenderError> {
-        let digits = self.integer(value)?.to_string();
+    fn amount(&self, integer: u128, mint: &Address) -> Result<String, RenderError> {
+        let digits = integer.to_string();
         let decimals = match *mint == NATIVE_MINT {
             true => Some(NATIVE_MINT_DECIMALS),
             false => self.decimals(mint).ok(),

@@ -1,5 +1,5 @@
 use sdp_intents_spec::wire::{AppliesV1, SemverV1};
-use sdp_intents_spec::{AppliesKind, Implementation, Interface, SpecError, ValueRef};
+use sdp_intents_spec::{AppliesKind, Implementation, Interface, SpecError, ValueRef, ValueSource};
 use serde_json::Value;
 
 use super::json::{hex, non_empty, object, sparse_object, utf8};
@@ -24,6 +24,13 @@ pub(super) fn account_names(view: &Implementation<'_>) -> Result<Vec<String>, De
         .collect()
 }
 
+/// Whether a postcondition's amount is a literal, such as the `"0"` of an outflow that sends nothing.
+fn names_a_literal_bound(view: &Implementation<'_>) -> Result<bool, SpecError> {
+    let literal = u8::from(ValueSource::Literal);
+
+    Ok(view.post_conditions()?.iter().any(|condition| condition.args.iter().any(|arg| arg.source == literal)))
+}
+
 pub fn decompile_implementation(
     bytes: &[u8],
     interface: &[u8],
@@ -33,7 +40,11 @@ pub fn decompile_implementation(
     let interface = Interface::parse(interface)?;
     let implements = implements(&view, &interface, organizations)?;
 
-    if !view.literals()?.is_empty() && view.computed_outputs()?.is_empty() && view.binding_inputs()?.is_empty() {
+    if !view.literals()?.is_empty()
+        && view.computed_outputs()?.is_empty()
+        && view.binding_inputs()?.is_empty()
+        && !names_a_literal_bound(&view)?
+    {
         return Err(DecompileError::Unrepresentable("a literals table"));
     }
 
@@ -64,8 +75,13 @@ pub fn decompile_implementation(
         })
         .collect::<Result<_, _>>()?;
 
-    let post_conditions: Vec<Value> =
-        view.post_conditions()?.iter().map(|condition| post_condition(condition, &names)).collect::<Result<_, _>>()?;
+    let amounts: Vec<Option<u128>> =
+        (0u8..).zip(view.literals()?).map(|(index, _)| view.literal_amount(index).ok()).collect();
+    let post_conditions: Vec<Value> = view
+        .post_conditions()?
+        .iter()
+        .map(|condition| post_condition(condition, &names, &amounts))
+        .collect::<Result<_, _>>()?;
 
     Ok(sparse_object([
         ("spec", Some(Value::from(SPEC))),

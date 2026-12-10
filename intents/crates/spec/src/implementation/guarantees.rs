@@ -97,7 +97,6 @@ pub fn check_flow_guarantees(flow: FlowDocuments<'_>, steps: &[StepDocuments<'_>
             | CheckKind::NoOtherOutflows
             | CheckKind::Delegates
             | CheckKind::NoDelegate
-            | CheckKind::NoOutflow
             | CheckKind::Closes => {}
         }
 
@@ -120,8 +119,6 @@ enum Symbol<'a> {
     FlowInput(u8),
     Payer(u8),
     Bytes(&'a [u8]),
-    /// The bound of a `NoOutflow`.
-    Zero,
     Opaque,
 }
 
@@ -149,13 +146,7 @@ impl Symbol<'_> {
                 true => Alias::Same,
                 false => Alias::Distinct,
             },
-            (Self::Zero, Self::Zero) => Alias::Same,
-            (Self::Zero, Self::Bytes(_)) | (Self::Bytes(_), Self::Zero) => match (self.amount(), other.amount()) {
-                (Some(left), Some(right)) if left == right => Alias::Same,
-                (Some(_), Some(_)) => Alias::Distinct,
-                _ => Alias::Unknown,
-            },
-            (Self::FlowInput(_) | Self::Payer(_) | Self::Bytes(_) | Self::Zero | Self::Opaque, _) => Alias::Unknown,
+            (Self::FlowInput(_) | Self::Payer(_) | Self::Bytes(_) | Self::Opaque, _) => Alias::Unknown,
         }
     }
 
@@ -163,7 +154,6 @@ impl Symbol<'_> {
     fn amount(&self) -> Option<u128> {
         let bytes = match self {
             Self::Bytes(bytes) => bytes,
-            Self::Zero => return Some(0),
             Self::FlowInput(_) | Self::Payer(_) | Self::Opaque => return None,
         };
         let mut padded = [0u8; 16];
@@ -268,11 +258,8 @@ impl<'a> Conditions<'a> {
         let [first, second, third] = check.args.map(symbol);
         let delegate = if kind == CheckKind::Delegates { symbol(check.delegate())? } else { Symbol::Opaque };
 
-        // A `NoOutflow` is an outflow bounded at zero, and a `Closes` an outflow with no bound.
+        // A `Closes` is an outflow with no bound.
         Ok(match kind {
-            CheckKind::NoOutflow => {
-                Condition { kind: CheckKind::Outflow, args: [first?, second?, Symbol::Zero, delegate] }
-            }
             CheckKind::Closes => {
                 Condition { kind: CheckKind::Outflow, args: [first?, second?, Symbol::Opaque, delegate] }
             }
@@ -381,14 +368,9 @@ impl Tally {
             _ if self.unbounded => false,
             (CheckKind::Outflow | CheckKind::Delegates, Some(max)) => self.wholes == 0 && self.amounts <= max,
             (CheckKind::Outflow | CheckKind::Delegates, None) => self.amounts == 0 && self.wholes <= 1,
-            (
-                CheckKind::Inflow
-                | CheckKind::NoOtherOutflows
-                | CheckKind::InvokesOnly
-                | CheckKind::NoDelegate
-                | CheckKind::NoOutflow,
-                _,
-            ) => true,
+            (CheckKind::Inflow | CheckKind::NoOtherOutflows | CheckKind::InvokesOnly | CheckKind::NoDelegate, _) => {
+                true
+            }
             (CheckKind::Closes, _) => false,
         }
     }
@@ -406,7 +388,7 @@ fn share(step: Conditions<'_>, flow: &Conditions<'_>, target: &Condition<'_>) ->
         CheckKind::NoOtherOutflows => no_other_outflows_share(stated, target, flow_bounds),
         CheckKind::Delegates => delegates_share(stated, target),
         CheckKind::NoDelegate => kept(stated, CheckKind::NoDelegate, target, 2),
-        CheckKind::Inflow | CheckKind::InvokesOnly | CheckKind::NoOutflow | CheckKind::Closes => Share::Unbounded,
+        CheckKind::Inflow | CheckKind::InvokesOnly | CheckKind::Closes => Share::Unbounded,
     }
 }
 
@@ -523,7 +505,6 @@ mod tests {
         assert_eq!(Symbol::Payer(0).compare(&Symbol::FlowInput(1)), Alias::Unknown);
         assert_eq!(Symbol::Opaque.compare(&Symbol::Opaque), Alias::Unknown);
         assert_eq!(Symbol::Bytes(&[1]).compare(&Symbol::Bytes(&[2])), Alias::Distinct);
-        assert_eq!(Symbol::Zero.compare(&Symbol::Bytes(&[0])), Alias::Same);
     }
 
     /// The step states that nothing else leaves the flow's sender, and an outflow from an output

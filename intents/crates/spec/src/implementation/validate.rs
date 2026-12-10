@@ -11,6 +11,7 @@ use super::wire::{
     MAX_DISCRIMINATOR,
 };
 use crate::counts::{check_index, Counts};
+use crate::post_condition::literal_amount_index;
 use crate::{CheckKind, PostConditionV1, SpecError, TableRefV1, ValueRef, ValueSource};
 
 impl Implementation<'_> {
@@ -223,8 +224,13 @@ impl Implementation<'_> {
 
     fn check_post_condition(&self, counts: Counts, condition: &PostConditionV1) -> Result<(), SpecError> {
         condition.args.iter().try_for_each(|arg| counts.check_value(ValueRef::try_from(*arg)?))?;
+        let kind = CheckKind::try_from(condition.check)?;
 
-        match CheckKind::try_from(condition.check)? {
+        if let Some(literal) = literal_amount_index(kind, condition)? {
+            self.literal_amount(literal)?;
+        }
+
+        match kind {
             CheckKind::InvokesOnly => {
                 condition.programs.within(counts.addresses)?;
             }
@@ -234,7 +240,6 @@ impl Implementation<'_> {
             | CheckKind::Inflow
             | CheckKind::NoOtherOutflows
             | CheckKind::NoDelegate
-            | CheckKind::NoOutflow
             | CheckKind::Closes => {}
         }
 

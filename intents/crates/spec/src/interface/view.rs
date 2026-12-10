@@ -164,6 +164,13 @@ impl<'a> Interface<'a> {
         self.table(self.fixed().literals)
     }
 
+    /// Literal `index` as an amount, such as a postcondition's bound.
+    pub fn literal_amount(&self, index: u8) -> Result<u128, SpecError> {
+        let literal = self.literals()?.get(usize::from(index)).ok_or(SpecError::BadIndex)?;
+
+        crate::literal::literal_amount(literal, self.text(literal.bytes)?)
+    }
+
     pub(super) fn table<T: bytemuck::Pod>(&self, table: TableRefV1) -> Result<&'a [T], SpecError> {
         self.document.table(table)
     }

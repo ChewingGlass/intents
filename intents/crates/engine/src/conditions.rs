@@ -152,10 +152,10 @@ impl ConditionValues<'_, '_> {
 
         Ok(match CheckKind::try_from(check.check)? {
             CheckKind::Outflow => {
-                Condition::Outflow { from: address(first)?, mint: address(second)?, max: self.integer(third?)? }
+                Condition::Outflow { from: address(first)?, mint: address(second)?, max: self.bound(third?, table)? }
             }
             CheckKind::Inflow => {
-                Condition::Inflow { to: address(first)?, mint: address(second)?, min: self.integer(third?)? }
+                Condition::Inflow { to: address(first)?, mint: address(second)?, min: self.bound(third?, table)? }
             }
             CheckKind::NoOtherOutflows => Condition::NoOtherOutflows { from: address(first)? },
             CheckKind::InvokesOnly => Condition::InvokesOnly,
@@ -163,10 +163,9 @@ impl ConditionValues<'_, '_> {
                 from: address(first)?,
                 mint: address(second)?,
                 to: self.address(ValueRef::try_from(check.delegate())?, table)?,
-                max: self.integer(third?)?,
+                max: self.bound(third?, table)?,
             },
             CheckKind::NoDelegate => Condition::NoDelegate { from: address(first)?, mint: address(second)? },
-            CheckKind::NoOutflow => Condition::Outflow { from: address(first)?, mint: address(second)?, max: 0 },
             CheckKind::Closes => Condition::Closes { from: address(first)?, mint: address(second)? },
         })
     }
@@ -198,16 +197,23 @@ impl ConditionValues<'_, '_> {
         }
     }
 
-    /// An unsigned integer input or output.
-    fn integer(&self, value: ValueRef) -> Result<u128, EngineError> {
+    /// An unsigned integer input, output, or literal of the document that states the check.
+    fn bound(&self, value: ValueRef, table: Table) -> Result<u128, EngineError> {
         let typed = match value.source {
             ValueSource::Input | ValueSource::ImplementationInput => self.input(value)?,
             ValueSource::Output => self.output(value.index)?,
+            ValueSource::Literal => {
+                let amount = match table {
+                    Table::Interface => self.recipe.interface().literal_amount(value.index),
+                    Table::Implementation => self.recipe.implementation().literal_amount(value.index),
+                };
+
+                return amount.map_err(|_| EngineError::BadCondition);
+            }
             ValueSource::None
             | ValueSource::Payer
             | ValueSource::Account
             | ValueSource::Address
-            | ValueSource::Literal
             | ValueSource::Bumps
             | ValueSource::IntentInterface
             | ValueSource::IntentImplementation

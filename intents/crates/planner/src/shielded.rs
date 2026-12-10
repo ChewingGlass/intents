@@ -343,6 +343,20 @@ mod tests {
         assert_eq!(note.amount, 250_000_000);
     }
 
+    /// The private transfer states an outflow of at most `"0"`, which reads as no outflow.
+    #[test]
+    fn an_outflow_bounded_at_zero_reads_as_none_leaving() {
+        let documents = crate::test_support::Compiled::privacy_transfer();
+        let payer = crate::test_support::account(crate::test_support::PAYER);
+        let payers = sdp_intents_engine::Payers { fee: &payer, rent: &payer };
+        let recipe = Recipe::parse(&documents.interface, &documents.implementation, &documents.intent, payers).unwrap();
+        let guarantees =
+            sdp_intents_render::Values::new(&recipe, &sdp_intents_engine::NoAccounts).guarantees().unwrap();
+
+        assert!(guarantees.iter().any(|sentence| sentence.starts_with("No SOL leaves ")), "{guarantees:?}");
+        assert!(guarantees.iter().any(|sentence| sentence.starts_with("At most 0.25 SOL leaves ")), "{guarantees:?}");
+    }
+
     #[test]
     fn accepts_one_create_of_a_withdrawal_account_before_the_pool() {
         assert_eq!(check(&[create(TOKEN_PROGRAM), pool_call()]), Ok(()));

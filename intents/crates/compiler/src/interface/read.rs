@@ -1,4 +1,4 @@
-use sdp_intents_spec::wire::{InputV1, PostConditionV1, ValueRefV1, INTERFACE_READ, OUTPUT_KIND};
+use sdp_intents_spec::wire::{InputV1, LiteralV1, PostConditionV1, ValueRefV1, INTERFACE_READ, OUTPUT_KIND};
 use sdp_intents_spec::{Address, BaseType, Rank, ValueSource, ValueType};
 use serde_json::Value;
 
@@ -8,7 +8,7 @@ use crate::encoding::Shape;
 use crate::envelope::{read_envelope, reported, root};
 use crate::id::Id;
 use crate::limits;
-use crate::post_condition::{read_post_condition, Allows};
+use crate::post_condition::{read_post_condition, Allows, Literals};
 use crate::reader::{Node, Object, Sink};
 use crate::reference::{parse_value, ValueText};
 use crate::scope::{Allowed, Field, Names, Resolved, Schema};
@@ -66,12 +66,12 @@ impl Build {
             .required("display", &mut self.sink)
             .and_then(|display| compile_template(&display, &names, &mut self.sink));
         let inputs: Vec<InputV1> = drafts.iter().map(|draft| self.encode_input(draft, &names)).collect();
-        let sources = self.sources(reads, &drafts, &output_drafts, &names, catalog);
+        let mut sources = self.sources(reads, &drafts, &output_drafts, &names, catalog);
         let intent_checks = self.intent_checks(&output_drafts, read);
         let output_mints = self.amount_mints(&output_drafts, &names);
         let landed_mints = self.amount_mints(&landed_drafts, &names);
         self.check_landed_units(&landed_drafts);
-        let post_conditions = self.post_conditions(&mut object, &names);
+        let post_conditions = self.post_conditions(&mut object, &names, &mut sources.literals);
         let keywords = self.keywords(&mut object, display.as_deref());
         let flags = if read { INTERFACE_READ } else { 0 };
 
@@ -260,18 +260,26 @@ impl Build {
         });
     }
 
-    pub(super) fn post_conditions(&mut self, object: &mut Object<'_>, names: &Names<'_>) -> Vec<PostConditionV1> {
+    pub(super) fn post_conditions(
+        &mut self,
+        object: &mut Object<'_>,
+        names: &Names<'_>,
+        literals: &mut Vec<LiteralV1>,
+    ) -> Vec<PostConditionV1> {
         let nodes =
             object.field("postConditions").and_then(|conditions| conditions.array(&mut self.sink)).unwrap_or_default();
 
         nodes
             .iter()
             .filter_map(|condition| {
+                let literals = Literals { literals: &mut *literals, pool: &mut self.pool };
+
                 read_post_condition(
                     condition,
                     names,
                     Allows { invokes_only: false },
                     &mut self.addresses,
+                    literals,
                     &mut self.sink,
                 )
             })

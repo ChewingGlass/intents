@@ -27,7 +27,7 @@
   "postConditions": [
     { "inflow": { "to": "{inputs.owner}", "mint": "{inputs.tokenA}", "min": "{inputs.minA}" } },
     { "inflow": { "to": "{inputs.owner}", "mint": "{inputs.tokenB}", "min": "{inputs.minB}" } },
-    { "noOutflow": { "from": "{inputs.owner}", "mint": "{inputs.position}" } },
+    { "outflow": { "from": "{inputs.owner}", "mint": "{inputs.position}", "max": "0" } },
     { "noOtherOutflows": { "from": "{inputs.owner}" } }
   ],
   "examples": [

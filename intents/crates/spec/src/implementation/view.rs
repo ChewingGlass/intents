@@ -117,6 +117,13 @@ impl<'a> Implementation<'a> {
         self.table(self.fixed().literals)
     }
 
+    /// Literal `index` as an amount, such as a postcondition's bound.
+    pub fn literal_amount(&self, index: u8) -> Result<u128, SpecError> {
+        let literal = self.literals()?.get(usize::from(index)).ok_or(SpecError::BadIndex)?;
+
+        crate::literal::literal_amount(literal, self.text(literal.bytes)?)
+    }
+
     /// One account index for each account of the instruction, in order.
     pub fn instruction_accounts(&self, instruction: &InstructionV1) -> Result<&'a [u8], SpecError> {
         self.range(self.fixed().instruction_accounts, instruction.accounts)
