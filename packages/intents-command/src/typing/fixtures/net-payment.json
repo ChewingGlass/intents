@@ -1,9 +1,9 @@
 {
-  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"from\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"minReceived\":{\"decimal\":\"1\"},\"mint\":\"11111111111111111111111111111111\",\"to\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.netPayment\",\"version\":\"1.0.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"from\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"minReceived\":{\"decimal\":\"1\"},\"mint\":\"11111111111111111111111111111111\",\"to\":\"8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.netPayment\",\"version\":\"1.0.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/token2022.netPayment",
-        "version": "1.0.1",
+        "version": "1.0.2",
         "recipe": "program",
         "approved": true,
         "deprecation": null,
@@ -11,17 +11,17 @@
         "reason": "the check \"{inputs.mint} is owned by TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb\" does not hold",
         "failed": {
           "input": "mint",
-          "message": null
+          "message": "the mint is not a Token-2022 mint"
         },
         "inputs": null
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"from\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"minReceived\":{\"decimal\":\"0.001\"},\"mint\":\"BRjpCHtyQLNCo8gqRUr8jtdAj5AjPYQaoqbvcZiHok1k\",\"to\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.netPayment\",\"version\":\"1.0.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"from\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"minReceived\":{\"decimal\":\"0.001\"},\"mint\":\"11111111111111111111111111111111\",\"to\":\"8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.netPayment\",\"version\":\"1.0.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/token2022.netPayment",
-        "version": "1.0.1",
+        "version": "1.0.2",
         "recipe": "program",
         "approved": true,
         "deprecation": null,
@@ -29,17 +29,17 @@
         "reason": "the check \"{inputs.mint} is owned by TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb\" does not hold",
         "failed": {
           "input": "mint",
-          "message": null
+          "message": "the mint is not a Token-2022 mint"
         },
         "inputs": null
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"from\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"minReceived\":{\"decimal\":\"0.001\"},\"mint\":\"11111111111111111111111111111111\",\"to\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.netPayment\",\"version\":\"1.0.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"from\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"minReceived\":{\"decimal\":\"0.001\"},\"mint\":\"FRBsLX5yuWaNrQDoQ3VzAjT4SmZrjisNKgyzhzwuz36o\",\"to\":\"8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.netPayment\",\"version\":\"1.0.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/token2022.netPayment",
-        "version": "1.0.1",
+        "version": "1.0.2",
         "recipe": "program",
         "approved": true,
         "deprecation": null,
@@ -47,17 +47,35 @@
         "reason": "the check \"{inputs.mint} is owned by TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb\" does not hold",
         "failed": {
           "input": "mint",
-          "message": null
+          "message": "the mint is not a Token-2022 mint"
         },
         "inputs": null
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"from\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"minReceived\":{\"decimal\":\"0.001\"},\"mint\":\"DRB4cEAA8DmnsWRTas8JvR16iZjUTrgTp3tKxSW4Z3C6\",\"to\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.netPayment\",\"version\":\"1.0.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"from\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"minReceived\":{\"decimal\":\"0.001\"},\"mint\":\"BRjpCHtyQLNCo8gqRUr8jtdAj5AjPYQaoqbvcZiHok1k\",\"to\":\"8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.netPayment\",\"version\":\"1.0.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/token2022.netPayment",
-        "version": "1.0.1",
+        "version": "1.0.2",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{inputs.mint} is owned by TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb\" does not hold",
+        "failed": {
+          "input": "mint",
+          "message": "the mint is not a Token-2022 mint"
+        },
+        "inputs": null
+      }
+    ]
+  },
+  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"from\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"minReceived\":{\"decimal\":\"0.001\"},\"mint\":\"DRB4cEAA8DmnsWRTas8JvR16iZjUTrgTp3tKxSW4Z3C6\",\"to\":\"8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.netPayment\",\"version\":\"1.0.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/token2022.netPayment",
+        "version": "1.0.2",
         "recipe": "program",
         "approved": true,
         "deprecation": null,
@@ -66,7 +84,7 @@
         "failed": null,
         "inputs": {
           "from": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
-          "to": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
+          "to": "8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm",
           "mint": "DRB4cEAA8DmnsWRTas8JvR16iZjUTrgTp3tKxSW4Z3C6",
           "amount": "1000000",
           "minReceived": "1000"
@@ -74,11 +92,11 @@
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"amount\":\"2182700442\",\"from\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"minReceived\":{\"decimal\":\"0.001\"},\"mint\":\"11111111111111111111111111111111\",\"to\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.netPayment\",\"version\":\"1.0.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"amount\":\"2165011817\",\"from\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"minReceived\":{\"decimal\":\"0.001\"},\"mint\":\"11111111111111111111111111111111\",\"to\":\"8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.netPayment\",\"version\":\"1.0.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/token2022.netPayment",
-        "version": "1.0.1",
+        "version": "1.0.2",
         "recipe": "program",
         "approved": true,
         "deprecation": null,
@@ -86,17 +104,17 @@
         "reason": "the check \"{inputs.mint} is owned by TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb\" does not hold",
         "failed": {
           "input": "mint",
-          "message": null
+          "message": "the mint is not a Token-2022 mint"
         },
         "inputs": null
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"amount\":\"2182700442\",\"from\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"minReceived\":{\"decimal\":\"0.001\"},\"mint\":\"11111111111111111111111111111111\",\"to\":\"9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.netPayment\",\"version\":\"1.0.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"amount\":\"2165011817\",\"from\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"minReceived\":{\"decimal\":\"0.001\"},\"mint\":\"11111111111111111111111111111111\",\"to\":\"9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.netPayment\",\"version\":\"1.0.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/token2022.netPayment",
-        "version": "1.0.1",
+        "version": "1.0.2",
         "recipe": "program",
         "approved": true,
         "deprecation": null,
@@ -104,7 +122,7 @@
         "reason": "the check \"{inputs.mint} is owned by TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb\" does not hold",
         "failed": {
           "input": "mint",
-          "message": null
+          "message": "the mint is not a Token-2022 mint"
         },
         "inputs": null
       }
@@ -114,7 +132,7 @@
     "answer": [
       {
         "id": "chewing.glass/token2022.netPayment",
-        "version": "1.0.1",
+        "version": "1.0.2",
         "recipe": "program",
         "approved": true,
         "deprecation": null,
@@ -122,7 +140,7 @@
         "reason": "the check \"{inputs.mint} is owned by TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb\" does not hold",
         "failed": {
           "input": "mint",
-          "message": "the mint is not an account that token2022.netPayment takes"
+          "message": "the mint is not a Token-2022 mint"
         },
         "inputs": null
       }

@@ -610,19 +610,14 @@
           "default": "scoped"
         }
       ],
-      "outputs": [
-        {
-          "name": "sol",
-          "type": "mint"
-        }
-      ],
+      "outputs": [],
       "display": "Narrow scope by {inputs.remove} with mode {inputs.mode}",
       "keywords": ["restrict", "limit", "lock"],
       "postConditions": [
         {
           "outflow": {
             "from": "{inputs.vault}",
-            "mint": "{outputs.sol}",
+            "mint": "11111111111111111111111111111111",
             "max": "0"
           }
         }
@@ -822,7 +817,7 @@
       "spec": "sdp-intents@2",
       "kind": "interface",
       "id": "chewing.glass/token.swap.quote",
-      "version": "1.0.0",
+      "version": "2.0.0",
       "read": true,
       "inputs": [
         {
@@ -841,11 +836,6 @@
               "mint": "{inputs.sell}"
             }
           }
-        },
-        {
-          "name": "pool",
-          "type": "address",
-          "optional": true
         },
         {
           "name": "slippageBps",
@@ -883,7 +873,7 @@
           "type": "u64",
           "display": {
             "amount": {
-              "mint": "{outputs.sol}"
+              "mint": "11111111111111111111111111111111"
             }
           },
           "default": "71270400"
@@ -900,19 +890,14 @@
           "default": "scoped"
         }
       ],
-      "outputs": [
-        {
-          "name": "sol",
-          "type": "mint"
-        }
-      ],
-      "display": "Widen scope by {inputs.add} with mode {inputs.mode} for at most {inputs.maxRent} {outputs.sol} of rent",
+      "outputs": [],
+      "display": "Widen scope by {inputs.add} with mode {inputs.mode} for at most {inputs.maxRent} SOL of rent",
       "keywords": ["allow", "permit"],
       "postConditions": [
         {
           "outflow": {
             "from": "{inputs.vault}",
-            "mint": "{outputs.sol}",
+            "mint": "11111111111111111111111111111111",
             "max": "{inputs.maxRent}"
           }
         }
@@ -922,12 +907,12 @@
       "spec": "sdp-intents@2",
       "kind": "interface",
       "id": "chewing.glass/stake.liquid",
-      "version": "1.3.0",
+      "version": "2.0.0",
       "suggestions": "chewing.glass/assets",
       "reads": [
         {
           "name": "quote",
-          "interface": "chewing.glass/stake.liquid.quote@^1",
+          "interface": "chewing.glass/stake.liquid.quote@^2",
           "inputs": {
             "pool": "{inputs.pool}",
             "amount": "{inputs.amount}"
@@ -950,7 +935,7 @@
           "type": "u64",
           "display": {
             "amount": {
-              "mint": "{outputs.sol}"
+              "mint": "11111111111111111111111111111111"
             }
           }
         },
@@ -962,26 +947,23 @@
               "mint": "{outputs.liquidMint}"
             }
           },
+          "rank": "higher",
           "from": "{reads.quote.outputs.minOut}"
         }
       ],
       "outputs": [
         {
-          "name": "sol",
-          "type": "mint"
-        },
-        {
           "name": "liquidMint",
           "type": "mint"
         }
       ],
-      "display": "Liquid stake {inputs.amount} {outputs.sol} in {inputs.pool} for at least {inputs.minOut} {outputs.liquidMint}",
+      "display": "Liquid stake {inputs.amount} SOL in {inputs.pool} for at least {inputs.minOut} {outputs.liquidMint}",
       "keywords": ["lst", "liquid"],
       "postConditions": [
         {
           "outflow": {
             "from": "{inputs.owner}",
-            "mint": "{outputs.sol}",
+            "mint": "11111111111111111111111111111111",
             "max": "{inputs.amount}"
           }
         },
@@ -1077,6 +1059,41 @@
           }
         }
       ]
+    },
+    {
+      "spec": "sdp-intents@2",
+      "kind": "interface",
+      "id": "chewing.glass/token.swap.route",
+      "version": "1.0.0",
+      "read": true,
+      "inputs": [
+        {
+          "name": "sell",
+          "type": "mint"
+        },
+        {
+          "name": "buy",
+          "type": "mint"
+        },
+        {
+          "name": "amount",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{inputs.sell}"
+            }
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "pool",
+          "type": "address",
+          "labelKind": "pool"
+        }
+      ],
+      "display": "Route a swap of {inputs.amount} {inputs.sell} for {inputs.buy}",
+      "postConditions": []
     },
     {
       "spec": "sdp-intents@2",
@@ -1293,7 +1310,7 @@
       "spec": "sdp-intents@2",
       "kind": "interface",
       "id": "chewing.glass/stake.liquid.quote",
-      "version": "1.0.0",
+      "version": "2.0.0",
       "read": true,
       "inputs": [
         {
@@ -1302,7 +1319,12 @@
         },
         {
           "name": "amount",
-          "type": "u64"
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "11111111111111111111111111111111"
+            }
+          }
         },
         {
           "name": "slippageBps",
@@ -1313,10 +1335,19 @@
       "outputs": [
         {
           "name": "minOut",
-          "type": "u64"
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{outputs.liquidMint}"
+            }
+          }
+        },
+        {
+          "name": "liquidMint",
+          "type": "mint"
         }
       ],
-      "display": "Quote liquid stake of {inputs.amount} lamports in {inputs.pool}",
+      "display": "Quote liquid stake of {inputs.amount} SOL in {inputs.pool}",
       "postConditions": []
     },
     {
@@ -1532,7 +1563,7 @@
           "type": "u64",
           "display": {
             "amount": {
-              "mint": "{outputs.sol}"
+              "mint": "11111111111111111111111111111111"
             }
           },
           "default": "2000000"
@@ -1542,19 +1573,14 @@
           "type": "address"
         }
       ],
-      "outputs": [
-        {
-          "name": "sol",
-          "type": "mint"
-        }
-      ],
-      "display": "Set bunker owner to {inputs.owner} for at most {inputs.maxRent} {outputs.sol} of rent",
+      "outputs": [],
+      "display": "Set bunker owner to {inputs.owner} for at most {inputs.maxRent} SOL of rent",
       "keywords": ["rotate", "owner key"],
       "postConditions": [
         {
           "outflow": {
             "from": "{inputs.vault}",
-            "mint": "{outputs.sol}",
+            "mint": "11111111111111111111111111111111",
             "max": "{inputs.maxRent}"
           }
         }
@@ -1625,6 +1651,10 @@
         {
           "name": "minShares",
           "type": "u64"
+        },
+        {
+          "name": "shareMint",
+          "type": "mint"
         }
       ],
       "display": "Quote deposit of {inputs.amount} {inputs.asset} into {inputs.vault}",
@@ -1634,7 +1664,7 @@
       "spec": "sdp-intents@2",
       "kind": "interface",
       "id": "chewing.glass/collectible.mint",
-      "version": "1.2.0",
+      "version": "1.3.0",
       "reads": [
         {
           "name": "quote",
@@ -1670,25 +1700,21 @@
           "type": "u64",
           "display": {
             "amount": {
-              "mint": "{outputs.sol}"
+              "mint": "11111111111111111111111111111111"
             }
           },
+          "rank": "lower",
           "from": "{reads.quote.outputs.maxPrice}"
         }
       ],
-      "outputs": [
-        {
-          "name": "sol",
-          "type": "mint"
-        }
-      ],
-      "display": "Mint collectible {inputs.name} with metadata {inputs.uri} to {inputs.owner} for at most {inputs.maxPrice} {outputs.sol}",
+      "outputs": [],
+      "display": "Mint collectible {inputs.name} with metadata {inputs.uri} to {inputs.owner} for at most {inputs.maxPrice} SOL",
       "keywords": ["nft"],
       "postConditions": [
         {
           "outflow": {
             "from": "{inputs.owner}",
-            "mint": "{outputs.sol}",
+            "mint": "11111111111111111111111111111111",
             "max": "{inputs.maxPrice}"
           }
         },
@@ -1784,7 +1810,7 @@
       "spec": "sdp-intents@2",
       "kind": "interface",
       "id": "chewing.glass/token.create",
-      "version": "3.2.0",
+      "version": "3.3.0",
       "suggestions": "chewing.glass/assets",
       "reads": [
         {
@@ -1841,7 +1867,7 @@
           "type": "u64",
           "display": {
             "amount": {
-              "mint": "{outputs.sol}"
+              "mint": "11111111111111111111111111111111"
             }
           },
           "from": "{reads.quote.outputs.mintRent}"
@@ -1851,9 +1877,10 @@
           "type": "u64",
           "display": {
             "amount": {
-              "mint": "{outputs.sol}"
+              "mint": "11111111111111111111111111111111"
             }
           },
+          "rank": "lower",
           "from": "{reads.quote.outputs.maxCost}"
         },
         {
@@ -1868,19 +1895,14 @@
           "optional": true
         }
       ],
-      "outputs": [
-        {
-          "name": "sol",
-          "type": "mint"
-        }
-      ],
-      "display": "Create token {inputs.name} ({inputs.symbol}) with metadata {inputs.uri} and mint {inputs.supply} {inputs.symbol} to {inputs.creator} for at most {inputs.maxCost} {outputs.sol}",
+      "outputs": [],
+      "display": "Create token {inputs.name} ({inputs.symbol}) with metadata {inputs.uri} and issue {inputs.supply} {inputs.symbol} to {inputs.creator} for at most {inputs.maxCost} SOL",
       "keywords": ["mint", "new token", "issue"],
       "postConditions": [
         {
           "outflow": {
             "from": "{inputs.creator}",
-            "mint": "{outputs.sol}",
+            "mint": "11111111111111111111111111111111",
             "max": "{inputs.maxCost}"
           }
         },
@@ -1902,7 +1924,7 @@
       "spec": "sdp-intents@2",
       "kind": "interface",
       "id": "chewing.glass/token.mint",
-      "version": "1.2.0",
+      "version": "1.3.0",
       "suggestions": "chewing.glass/assets",
       "inputs": [
         {
@@ -1930,8 +1952,8 @@
         }
       ],
       "outputs": [],
-      "display": "Issue {inputs.amount} {inputs.mint} to {inputs.to}",
-      "keywords": ["mint more"],
+      "display": "Mint {inputs.amount} {inputs.mint} to {inputs.to}",
+      "keywords": ["issue", "mint more"],
       "postConditions": [
         {
           "inflow": {
@@ -2337,13 +2359,9 @@
           "type": "u64",
           "display": {
             "amount": {
-              "mint": "{outputs.sol}"
+              "mint": "11111111111111111111111111111111"
             }
           }
-        },
-        {
-          "name": "sol",
-          "type": "mint"
         },
         {
           "name": "liquidMint",
@@ -2745,7 +2763,7 @@
           "type": "u64",
           "display": {
             "amount": {
-              "mint": "{outputs.sol}"
+              "mint": "11111111111111111111111111111111"
             }
           },
           "default": "4000000"
@@ -2757,21 +2775,17 @@
       ],
       "outputs": [
         {
-          "name": "sol",
-          "type": "mint"
-        },
-        {
           "name": "newVault",
           "type": "address"
         }
       ],
-      "display": "Add vault {inputs.index} for at most {inputs.maxRent} {outputs.sol} of rent",
+      "display": "Add vault {inputs.index} for at most {inputs.maxRent} SOL of rent",
       "keywords": ["account", "new vault"],
       "postConditions": [
         {
           "outflow": {
             "from": "{inputs.vault}",
-            "mint": "{outputs.sol}",
+            "mint": "11111111111111111111111111111111",
             "max": "{inputs.maxRent}"
           }
         }
@@ -2980,19 +2994,14 @@
           "default": "300"
         }
       ],
-      "outputs": [
-        {
-          "name": "sol",
-          "type": "mint"
-        }
-      ],
+      "outputs": [],
       "display": "Set maximum message lifetime to {inputs.maxMessageAgeSeconds} seconds",
       "keywords": ["settings", "expiry"],
       "postConditions": [
         {
           "outflow": {
             "from": "{inputs.vault}",
-            "mint": "{outputs.sol}",
+            "mint": "11111111111111111111111111111111",
             "max": "0"
           }
         }
@@ -3247,6 +3256,7 @@
         {
           "name": "minTokens",
           "type": "u64",
+          "rank": "higher",
           "from": "{reads.quote.outputs.minTokens}"
         }
       ],
@@ -3449,17 +3459,25 @@
       "spec": "sdp-intents@2",
       "kind": "interface",
       "id": "chewing.glass/token.swap",
-      "version": "1.3.0",
+      "version": "2.1.0",
       "suggestions": "chewing.glass/assets",
       "reads": [
         {
           "name": "quote",
-          "interface": "chewing.glass/token.swap.quote@^1",
+          "interface": "chewing.glass/token.swap.quote@^2",
           "inputs": {
             "sell": "{inputs.sell}",
             "buy": "{inputs.buy}",
-            "amount": "{inputs.amount}",
-            "pool": "{inputs.pool}"
+            "amount": "{inputs.amount}"
+          }
+        },
+        {
+          "name": "route",
+          "interface": "chewing.glass/token.swap.route@^1",
+          "inputs": {
+            "sell": "{inputs.sell}",
+            "buy": "{inputs.buy}",
+            "amount": "{inputs.amount}"
           }
         }
       ],
@@ -3496,13 +3514,8 @@
               "mint": "{inputs.buy}"
             }
           },
+          "rank": "higher",
           "from": "{reads.quote.outputs.minOut}"
-        },
-        {
-          "name": "pool",
-          "type": "address",
-          "optional": true,
-          "labelKind": "pool"
         }
       ],
       "outputs": [],
@@ -3773,7 +3786,7 @@
       "spec": "sdp-intents@2",
       "kind": "interface",
       "id": "chewing.glass/stake.delegate",
-      "version": "1.3.0",
+      "version": "2.0.0",
       "inputs": [
         {
           "name": "owner",
@@ -3790,35 +3803,31 @@
           "type": "u64",
           "display": {
             "amount": {
-              "mint": "{outputs.sol}"
+              "mint": "11111111111111111111111111111111"
             }
           }
         }
       ],
       "outputs": [
         {
-          "name": "sol",
-          "type": "mint"
-        },
-        {
           "name": "stakeAccount",
           "type": "address"
         }
       ],
-      "display": "Stake {inputs.amount} {outputs.sol} with {inputs.validator}",
+      "display": "Stake {inputs.amount} SOL with {inputs.validator}",
       "keywords": ["delegate"],
       "postConditions": [
         {
           "outflow": {
             "from": "{inputs.owner}",
-            "mint": "{outputs.sol}",
+            "mint": "11111111111111111111111111111111",
             "max": "{inputs.amount}"
           }
         },
         {
           "inflow": {
             "to": "{outputs.stakeAccount}",
-            "mint": "{outputs.sol}",
+            "mint": "11111111111111111111111111111111",
             "min": "{inputs.amount}"
           }
         },
@@ -3922,11 +3931,11 @@
       [
         {
           "id": "chewing.glass/token2022.close",
-          "version": "1.0.2"
+          "version": "1.0.3"
         },
         {
           "id": "chewing.glass/splToken.close",
-          "version": "1.0.2"
+          "version": "1.0.3"
         }
       ]
     ],
@@ -3935,11 +3944,11 @@
       [
         {
           "id": "chewing.glass/splToken.payment",
-          "version": "1.0.1"
+          "version": "1.0.2"
         },
         {
           "id": "chewing.glass/system.token.payment",
-          "version": "1.0.1"
+          "version": "1.0.2"
         }
       ]
     ],
@@ -3948,11 +3957,11 @@
       [
         {
           "id": "chewing.glass/splToken.create",
-          "version": "3.1.5"
+          "version": "3.1.6"
         },
         {
           "id": "chewing.glass/token2022.create",
-          "version": "3.1.5"
+          "version": "3.1.6"
         }
       ]
     ],
@@ -3970,11 +3979,11 @@
       [
         {
           "id": "chewing.glass/marinade.liquid",
-          "version": "1.0.4"
+          "version": "2.0.0"
         },
         {
           "id": "chewing.glass/splStakePool.liquid",
-          "version": "1.1.1"
+          "version": "2.0.0"
         }
       ]
     ],
@@ -4001,7 +4010,7 @@
       [
         {
           "id": "chewing.glass/pumpFun.curve.launch.quote",
-          "version": "1.0.1"
+          "version": "1.0.2"
         }
       ]
     ],
@@ -4019,11 +4028,11 @@
       [
         {
           "id": "chewing.glass/metaplex.tokenMetadata.metadata",
-          "version": "1.0.1"
+          "version": "1.0.2"
         },
         {
           "id": "chewing.glass/token2022.metadata",
-          "version": "1.0.1"
+          "version": "1.0.2"
         }
       ]
     ],
@@ -4032,7 +4041,7 @@
       [
         {
           "id": "chewing.glass/token2022.netPayment",
-          "version": "1.0.1"
+          "version": "1.0.2"
         }
       ]
     ],
@@ -4059,11 +4068,11 @@
       [
         {
           "id": "chewing.glass/splStakePool.liquid.quote",
-          "version": "1.0.1"
+          "version": "2.0.0"
         },
         {
           "id": "chewing.glass/marinade.liquid.quote",
-          "version": "1.0.1"
+          "version": "2.0.0"
         }
       ]
     ],
@@ -4072,7 +4081,7 @@
       [
         {
           "id": "chewing.glass/squads.v4.approve",
-          "version": "2.0.0"
+          "version": "2.0.1"
         }
       ]
     ],
@@ -4103,7 +4112,7 @@
       [
         {
           "id": "chewing.glass/squads.v4.proposeTimeLock",
-          "version": "1.1.2"
+          "version": "1.1.3"
         }
       ]
     ],
@@ -4112,15 +4121,15 @@
       [
         {
           "id": "chewing.glass/kamino.lend.vault.withdraw",
-          "version": "1.3.2"
+          "version": "1.3.3"
         },
         {
           "id": "chewing.glass/kamino.vault.withdraw",
-          "version": "1.0.4"
+          "version": "1.0.5"
         },
         {
           "id": "chewing.glass/kamino.lend.vault.withdraw.sol",
-          "version": "1.4.2"
+          "version": "1.4.3"
         }
       ]
     ],
@@ -4129,7 +4138,7 @@
       [
         {
           "id": "chewing.glass/pmp.program.setIdl",
-          "version": "1.0.5"
+          "version": "1.0.6"
         }
       ]
     ],
@@ -4147,7 +4156,7 @@
       [
         {
           "id": "chewing.glass/squads.v4.proposals",
-          "version": "1.1.0"
+          "version": "1.1.1"
         }
       ]
     ],
@@ -4156,11 +4165,11 @@
       [
         {
           "id": "chewing.glass/kamino.lend.vault.position",
-          "version": "1.0.2"
+          "version": "1.0.3"
         },
         {
           "id": "chewing.glass/kamino.vault.position",
-          "version": "1.0.2"
+          "version": "1.0.3"
         }
       ]
     ],
@@ -4169,7 +4178,7 @@
       [
         {
           "id": "chewing.glass/bpf.program.upgrade",
-          "version": "2.0.0"
+          "version": "2.0.1"
         }
       ]
     ],
@@ -4178,7 +4187,7 @@
       [
         {
           "id": "chewing.glass/squads.v4.storedIntent",
-          "version": "2.0.2"
+          "version": "2.0.3"
         }
       ]
     ],
@@ -4187,15 +4196,15 @@
       [
         {
           "id": "chewing.glass/kamino.lend.vault.deposit.sol",
-          "version": "1.3.1"
+          "version": "1.3.2"
         },
         {
           "id": "chewing.glass/kamino.lend.vault.deposit",
-          "version": "1.3.1"
+          "version": "1.3.2"
         },
         {
           "id": "chewing.glass/kamino.vault.deposit",
-          "version": "1.0.3"
+          "version": "1.0.4"
         }
       ]
     ],
@@ -4218,19 +4227,35 @@
       ]
     ],
     [
+      "chewing.glass/token.swap.route",
+      [
+        {
+          "id": "chewing.glass/orca.whirlpools.swap.route",
+          "version": "1.0.0"
+        }
+      ]
+    ],
+    [
       "chewing.glass/token.swap.quote",
       [
         {
           "id": "chewing.glass/pumpFun.curve.swap.sell.quote",
-          "version": "1.0.1"
+          "version": "2.0.0"
         },
         {
           "id": "chewing.glass/orca.whirlpools.swap.quote",
-          "version": "1.1.1"
+          "version": "2.0.0",
+          "inputs": [
+            {
+              "name": "pool",
+              "type": "address",
+              "optional": true
+            }
+          ]
         },
         {
           "id": "chewing.glass/pumpFun.curve.swap.buy.quote",
-          "version": "1.0.1"
+          "version": "2.0.0"
         }
       ]
     ],
@@ -4239,7 +4264,7 @@
       [
         {
           "id": "chewing.glass/squads.v4.reject",
-          "version": "1.0.2"
+          "version": "1.0.3"
         }
       ]
     ],
@@ -4248,7 +4273,7 @@
       [
         {
           "id": "chewing.glass/squads.v4.state",
-          "version": "1.0.2"
+          "version": "1.0.3"
         }
       ]
     ],
@@ -4257,11 +4282,11 @@
       [
         {
           "id": "chewing.glass/token2022.paymentAll",
-          "version": "1.0.1"
+          "version": "1.0.2"
         },
         {
           "id": "chewing.glass/splToken.paymentAll",
-          "version": "1.0.1"
+          "version": "1.0.2"
         }
       ]
     ],
@@ -4270,7 +4295,7 @@
       [
         {
           "id": "chewing.glass/orca.whirlpools.liquidity.open",
-          "version": "2.0.0"
+          "version": "2.0.1"
         }
       ]
     ],
@@ -4279,23 +4304,50 @@
       [
         {
           "id": "chewing.glass/pumpFun.curve.swap.sell",
-          "version": "1.0.4"
+          "version": "2.0.0"
         },
         {
           "id": "chewing.glass/orca.whirlpools.swap",
-          "version": "1.0.5"
+          "version": "2.0.0",
+          "inputs": [
+            {
+              "name": "pool",
+              "type": "address",
+              "optional": true,
+              "labelKind": "pool",
+              "from": "{reads.route.outputs.pool}"
+            }
+          ]
         },
         {
           "id": "chewing.glass/orca.whirlpools.swap.fromSol",
-          "version": "1.0.5"
+          "version": "2.0.0",
+          "inputs": [
+            {
+              "name": "pool",
+              "type": "address",
+              "optional": true,
+              "labelKind": "pool",
+              "from": "{reads.route.outputs.pool}"
+            }
+          ]
         },
         {
           "id": "chewing.glass/orca.whirlpools.swap.toSol",
-          "version": "1.1.5"
+          "version": "2.0.0",
+          "inputs": [
+            {
+              "name": "pool",
+              "type": "address",
+              "optional": true,
+              "labelKind": "pool",
+              "from": "{reads.route.outputs.pool}"
+            }
+          ]
         },
         {
           "id": "chewing.glass/pumpFun.curve.swap.buy",
-          "version": "1.0.4"
+          "version": "2.0.0"
         }
       ]
     ],
@@ -4304,27 +4356,27 @@
       [
         {
           "id": "chewing.glass/token2022.transfer.withTransferFee",
-          "version": "1.0.1"
+          "version": "1.0.2"
         },
         {
           "id": "chewing.glass/system.token.transfer",
-          "version": "1.0.2"
+          "version": "1.0.3"
         },
         {
           "id": "chewing.glass/splToken.transfer",
-          "version": "1.0.3"
+          "version": "1.0.4"
         },
         {
           "id": "chewing.glass/system.token.transfer.memo",
-          "version": "1.0.2"
-        },
-        {
-          "id": "chewing.glass/splToken.transfer.memo",
           "version": "1.0.3"
         },
         {
+          "id": "chewing.glass/splToken.transfer.memo",
+          "version": "1.0.4"
+        },
+        {
           "id": "chewing.glass/token2022.transfer",
-          "version": "1.1.1"
+          "version": "1.1.2"
         }
       ]
     ],
@@ -4333,11 +4385,11 @@
       [
         {
           "id": "chewing.glass/splToken.mint",
-          "version": "1.0.3"
+          "version": "1.0.4"
         },
         {
           "id": "chewing.glass/token2022.mint",
-          "version": "1.0.3"
+          "version": "1.0.4"
         }
       ]
     ],
@@ -4355,11 +4407,11 @@
       [
         {
           "id": "chewing.glass/splToken.burn",
-          "version": "1.0.2"
+          "version": "1.0.3"
         },
         {
           "id": "chewing.glass/token2022.burn",
-          "version": "1.0.2"
+          "version": "1.0.3"
         }
       ]
     ],
@@ -4381,7 +4433,7 @@
       [
         {
           "id": "chewing.glass/squads.v4.proposeAddMember",
-          "version": "1.1.2"
+          "version": "1.1.3"
         }
       ]
     ],
@@ -4390,7 +4442,7 @@
       [
         {
           "id": "chewing.glass/bpf.program.release",
-          "version": "2.0.0"
+          "version": "2.0.1"
         }
       ]
     ],
@@ -4399,7 +4451,7 @@
       [
         {
           "id": "chewing.glass/squads.v4.propose.quote",
-          "version": "1.0.2"
+          "version": "1.0.3"
         }
       ]
     ],
@@ -4417,7 +4469,7 @@
       [
         {
           "id": "chewing.glass/stakeProgram.deactivate",
-          "version": "1.0.3"
+          "version": "1.0.4"
         }
       ]
     ],
@@ -4435,7 +4487,7 @@
       [
         {
           "id": "chewing.glass/stakeProgram.delegate",
-          "version": "1.0.4"
+          "version": "2.0.0"
         }
       ]
     ],
@@ -4444,7 +4496,7 @@
       [
         {
           "id": "chewing.glass/squads.v4.cancel",
-          "version": "1.0.0"
+          "version": "1.0.1"
         }
       ]
     ],
@@ -4453,15 +4505,15 @@
       [
         {
           "id": "chewing.glass/token2022.transferAll.withTransferFee",
-          "version": "1.0.1"
-        },
-        {
-          "id": "chewing.glass/splToken.transferAll",
           "version": "1.0.2"
         },
         {
+          "id": "chewing.glass/splToken.transferAll",
+          "version": "1.0.3"
+        },
+        {
           "id": "chewing.glass/token2022.transferAll",
-          "version": "1.1.1"
+          "version": "1.1.2"
         }
       ]
     ],
@@ -4470,11 +4522,11 @@
       [
         {
           "id": "chewing.glass/splToken.balance",
-          "version": "1.0.1"
+          "version": "1.0.2"
         },
         {
           "id": "chewing.glass/token2022.balance",
-          "version": "1.0.1"
+          "version": "1.0.2"
         }
       ]
     ],
@@ -4483,11 +4535,11 @@
       [
         {
           "id": "chewing.glass/splStakePool.liquid.value",
-          "version": "1.0.2"
+          "version": "1.0.3"
         },
         {
           "id": "chewing.glass/marinade.liquid.value",
-          "version": "1.0.2"
+          "version": "1.0.3"
         }
       ]
     ],
@@ -4496,7 +4548,7 @@
       [
         {
           "id": "chewing.glass/kamino.lend.vault.deposit.quote",
-          "version": "1.1.1"
+          "version": "1.1.2"
         }
       ]
     ],
@@ -4523,7 +4575,7 @@
       [
         {
           "id": "chewing.glass/squads.v4.propose",
-          "version": "1.4.1"
+          "version": "1.4.2"
         }
       ]
     ],
@@ -4541,11 +4593,11 @@
       [
         {
           "id": "chewing.glass/metaplex.tokenMetadata.mint",
-          "version": "1.0.4"
+          "version": "1.0.5"
         },
         {
           "id": "chewing.glass/metaplex.core.mint",
-          "version": "1.1.1"
+          "version": "1.1.2"
         }
       ]
     ],
@@ -4572,7 +4624,7 @@
       [
         {
           "id": "chewing.glass/squads.v4.proposeThreshold",
-          "version": "1.1.2"
+          "version": "1.1.3"
         }
       ]
     ],
@@ -4581,7 +4633,7 @@
       [
         {
           "id": "chewing.glass/squads.v4.approveConfig",
-          "version": "1.0.5"
+          "version": "1.0.6"
         }
       ]
     ],
@@ -4590,7 +4642,7 @@
       [
         {
           "id": "chewing.glass/pumpFun.curve.launch",
-          "version": "1.0.4"
+          "version": "1.0.5"
         }
       ]
     ],
@@ -4621,7 +4673,7 @@
       [
         {
           "id": "chewing.glass/squads.v4.execute",
-          "version": "2.0.0"
+          "version": "2.0.1"
         }
       ]
     ],
@@ -4666,7 +4718,7 @@
       [
         {
           "id": "chewing.glass/orca.whirlpools.liquidity.open.quote",
-          "version": "1.0.1"
+          "version": "1.0.2"
         }
       ]
     ],
@@ -4684,7 +4736,7 @@
       [
         {
           "id": "chewing.glass/kamino.lend.vault.withdraw.quote",
-          "version": "1.1.1"
+          "version": "1.1.2"
         }
       ]
     ],
@@ -4702,7 +4754,7 @@
       [
         {
           "id": "chewing.glass/squads.v4.executeConfig",
-          "version": "1.1.3"
+          "version": "1.1.4"
         }
       ]
     ],
@@ -4711,7 +4763,7 @@
       [
         {
           "id": "chewing.glass/metaplex.core.metadata",
-          "version": "1.0.1"
+          "version": "1.0.2"
         }
       ]
     ],
@@ -4720,7 +4772,7 @@
       [
         {
           "id": "chewing.glass/squads.v4.proposeRemoveMember",
-          "version": "1.1.2"
+          "version": "1.1.3"
         }
       ]
     ],
@@ -4979,6 +5031,11 @@
           "address": "75cFnbvdn4ZXf5SoY4JMrY2PvWgb1FrxqGLw8NtaHwpE",
           "label": "Orca SOL/USDC",
           "kind": "pool"
+        },
+        {
+          "address": "oreoU2P8bN6jkk3jbaiVxYnG1dCXcYxwhwyK9jSybcp",
+          "label": "ORE",
+          "kind": "mint"
         }
       ]
     ]
@@ -4991,16 +5048,24 @@
         "symbol": "SOL",
         "name": "SOL",
         "decimals": 9,
-        "amount": 2.182700442,
-        "units": "2182700442"
+        "amount": 2.165011817,
+        "units": "2165011817"
+      },
+      {
+        "mint": "FRBsLX5yuWaNrQDoQ3VzAjT4SmZrjisNKgyzhzwuz36o",
+        "symbol": "Kamino SOL shares",
+        "name": "Kamino SOL shares",
+        "decimals": 6,
+        "amount": 10,
+        "units": "10000000"
       },
       {
         "mint": "BRjpCHtyQLNCo8gqRUr8jtdAj5AjPYQaoqbvcZiHok1k",
         "symbol": "devUSDC",
         "name": "devUSDC",
         "decimals": 6,
-        "amount": 4.517105,
-        "units": "4517105"
+        "amount": 3.517105,
+        "units": "3517105"
       },
       {
         "mint": "DRB4cEAA8DmnsWRTas8JvR16iZjUTrgTp3tKxSW4Z3C6",
@@ -5014,15 +5079,15 @@
     "multisigs": [],
     "validators": [
       {
+        "vote": "23AoPQc3EPkfLWb14cKiWNahh1H9rtb3UBk8gWseohjF",
+        "commission": 95
+      },
+      {
         "vote": "2f9C9AU8nFRKUub8NHToNiZzcwmYiNeipVuP8akKgRVv",
         "commission": 100
       },
       {
-        "vote": "46tV2DHYRuBs8Qk4XvQWnfAw1dNXPXVD3yGKquS2Mweu",
-        "commission": 100
-      },
-      {
-        "vote": "B6kMs74PL2invrEmeyZSXiH4Rim3VmHRDJBuUcsNAoGE",
+        "vote": "2u83Dx5qPV4QnujjJQv8v2SoqG1ixuAxPK5Jwhtkovd1",
         "commission": 100
       }
     ],
@@ -5033,6 +5098,26 @@
         "name": "Vault 0",
         "address": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
         "kind": "wallet"
+      },
+      {
+        "name": "solflare-main",
+        "address": "8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm",
+        "kind": "wallet"
+      },
+      {
+        "name": "BNKR",
+        "address": "DRB4cEAA8DmnsWRTas8JvR16iZjUTrgTp3tKxSW4Z3C6",
+        "kind": "mint"
+      },
+      {
+        "name": "Treasury",
+        "address": "8Zjwxa9FjmeJ6yqNEnXJCNdSCvxYCBosLSR7Ew5vf29S",
+        "kind": "multisig"
+      },
+      {
+        "name": "Ops",
+        "address": "5wQWtBQcJ66GhveKd87f8rd1vAZ14D2gzCPpRVVEv7Xv",
+        "kind": "multisig"
       }
     ]
   }

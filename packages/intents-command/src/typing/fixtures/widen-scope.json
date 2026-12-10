@@ -118,10 +118,7 @@
               }
             ]
           }
-        ],
-        "outputs": {
-          "sol": "systemProgram"
-        }
+        ]
       },
       "postConditions": [
         {

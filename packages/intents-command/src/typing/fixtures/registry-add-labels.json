@@ -1,5 +1,5 @@
 {
-  "matches {\"body\":{\"inputs\":{\"addresses\":[\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"],\"kinds\":[\"wallet\"],\"labels\":[\"x\"],\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/labels.add\",\"version\":\"1.2.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"addresses\":[\"8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm\"],\"kinds\":[\"wallet\"],\"labels\":[\"x\"],\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/labels.add\",\"version\":\"1.2.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/sdp.labels.add",
@@ -12,7 +12,7 @@
         "failed": null,
         "inputs": {
           "owner": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
-          "addresses": ["GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE"],
+          "addresses": ["8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm"],
           "labels": ["x"],
           "kinds": ["wallet"]
         }

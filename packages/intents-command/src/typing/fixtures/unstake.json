@@ -3,7 +3,7 @@
     "answer": [
       {
         "id": "chewing.glass/stakeProgram.deactivate",
-        "version": "1.0.3",
+        "version": "1.0.4",
         "recipe": "static",
         "approved": true,
         "deprecation": null,
@@ -11,7 +11,7 @@
         "reason": "the check \"{inputs.stakeAccount} is owned by Stake11111111111111111111111111111111111111\" does not hold",
         "failed": {
           "input": "stakeAccount",
-          "message": null
+          "message": "this address is not a stake account"
         },
         "inputs": null
       }

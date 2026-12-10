@@ -1,9 +1,9 @@
 {
-  "matches {\"body\":{\"inputs\":{\"creator\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"decimals\":6,\"freezeAuthority\":null,\"maxCost\":\"0\",\"mint\":null,\"mintAuthority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"mintRent\":\"0\",\"name\":\"x\",\"supply\":{\"decimal\":\"1\"},\"symbol\":\"x\",\"uri\":\"x\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.create\",\"version\":\"3.2.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"creator\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"decimals\":6,\"freezeAuthority\":null,\"maxCost\":\"0\",\"mint\":null,\"mintAuthority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"mintRent\":\"0\",\"name\":\"x\",\"supply\":{\"decimal\":\"1\"},\"symbol\":\"x\",\"uri\":\"x\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.create\",\"version\":\"3.3.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/splToken.create",
-        "version": "3.1.5",
+        "version": "3.1.6",
         "recipe": "static",
         "approved": true,
         "deprecation": null,
@@ -14,7 +14,7 @@
       },
       {
         "id": "chewing.glass/token2022.create",
-        "version": "3.1.5",
+        "version": "3.1.6",
         "recipe": "static",
         "approved": true,
         "deprecation": null,
@@ -25,11 +25,11 @@
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"creator\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"decimals\":6,\"freezeAuthority\":null,\"maxCost\":\"0\",\"mint\":null,\"mintAuthority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"mintRent\":\"0\",\"name\":\"Glass\",\"supply\":{\"decimal\":\"1\"},\"symbol\":\"x\",\"uri\":\"x\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.create\",\"version\":\"3.2.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"creator\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"decimals\":6,\"freezeAuthority\":null,\"maxCost\":\"0\",\"mint\":null,\"mintAuthority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"mintRent\":\"0\",\"name\":\"Glass\",\"supply\":{\"decimal\":\"1\"},\"symbol\":\"x\",\"uri\":\"x\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.create\",\"version\":\"3.3.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/splToken.create",
-        "version": "3.1.5",
+        "version": "3.1.6",
         "recipe": "static",
         "approved": true,
         "deprecation": null,
@@ -40,7 +40,7 @@
       },
       {
         "id": "chewing.glass/token2022.create",
-        "version": "3.1.5",
+        "version": "3.1.6",
         "recipe": "static",
         "approved": true,
         "deprecation": null,
@@ -51,11 +51,11 @@
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"creator\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"decimals\":6,\"freezeAuthority\":null,\"maxCost\":\"0\",\"mint\":null,\"mintAuthority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"mintRent\":\"0\",\"name\":\"Glass\",\"supply\":{\"decimal\":\"1\"},\"symbol\":\"GLS\",\"uri\":\"x\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.create\",\"version\":\"3.2.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"creator\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"decimals\":6,\"freezeAuthority\":null,\"maxCost\":\"0\",\"mint\":null,\"mintAuthority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"mintRent\":\"0\",\"name\":\"Glass\",\"supply\":{\"decimal\":\"1\"},\"symbol\":\"GLS\",\"uri\":\"x\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.create\",\"version\":\"3.3.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/splToken.create",
-        "version": "3.1.5",
+        "version": "3.1.6",
         "recipe": "static",
         "approved": true,
         "deprecation": null,
@@ -66,7 +66,7 @@
       },
       {
         "id": "chewing.glass/token2022.create",
-        "version": "3.1.5",
+        "version": "3.1.6",
         "recipe": "static",
         "approved": true,
         "deprecation": null,
@@ -77,11 +77,11 @@
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"creator\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"decimals\":6,\"freezeAuthority\":null,\"maxCost\":\"0\",\"mint\":null,\"mintAuthority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"mintRent\":\"0\",\"name\":\"Glass\",\"supply\":{\"decimal\":\"1\"},\"symbol\":\"GLS\",\"uri\":\"https://example.com/glass.json\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.create\",\"version\":\"3.2.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"creator\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"decimals\":6,\"freezeAuthority\":null,\"maxCost\":\"0\",\"mint\":null,\"mintAuthority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"mintRent\":\"0\",\"name\":\"Glass\",\"supply\":{\"decimal\":\"1\"},\"symbol\":\"GLS\",\"uri\":\"https://example.com/glass.json\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.create\",\"version\":\"3.3.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/splToken.create",
-        "version": "3.1.5",
+        "version": "3.1.6",
         "recipe": "static",
         "approved": true,
         "deprecation": null,
@@ -92,7 +92,7 @@
       },
       {
         "id": "chewing.glass/token2022.create",
-        "version": "3.1.5",
+        "version": "3.1.6",
         "recipe": "static",
         "approved": true,
         "deprecation": null,
@@ -103,11 +103,11 @@
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"creator\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"decimals\":6,\"freezeAuthority\":null,\"maxCost\":\"0\",\"mint\":\"CSifu3kDAzyFX9iVh7SytZa9qLnT9YmKs1b46KsHhTC9\",\"mintAuthority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"mintRent\":\"0\",\"name\":\"Glass\",\"supply\":{\"decimal\":\"1000\"},\"symbol\":\"GLS\",\"uri\":\"https://example.com/glass.json\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.create\",\"version\":\"3.2.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"creator\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"decimals\":6,\"freezeAuthority\":null,\"maxCost\":\"0\",\"mint\":\"CSifu3kDAzyFX9iVh7SytZa9qLnT9YmKs1b46KsHhTC9\",\"mintAuthority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"mintRent\":\"0\",\"name\":\"Glass\",\"supply\":{\"decimal\":\"1000\"},\"symbol\":\"GLS\",\"uri\":\"https://example.com/glass.json\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.create\",\"version\":\"3.3.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/splToken.create",
-        "version": "3.1.5",
+        "version": "3.1.6",
         "recipe": "static",
         "approved": true,
         "deprecation": null,
@@ -130,7 +130,7 @@
       },
       {
         "id": "chewing.glass/token2022.create",
-        "version": "3.1.5",
+        "version": "3.1.6",
         "recipe": "static",
         "approved": true,
         "deprecation": null,
@@ -153,11 +153,11 @@
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"creator\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"decimals\":6,\"freezeAuthority\":null,\"maxCost\":\"0\",\"mint\":\"2iEfJCtSV2C7AdBwKEhBemP2tk2FMSnV31mqDZrztfKk\",\"mintAuthority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"mintRent\":\"0\",\"name\":\"Glass\",\"supply\":{\"decimal\":\"1000\"},\"symbol\":\"GLS\",\"uri\":\"https://example.com/glass.json\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.create\",\"version\":\"3.2.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"creator\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"decimals\":6,\"freezeAuthority\":null,\"maxCost\":\"0\",\"mint\":\"2iEfJCtSV2C7AdBwKEhBemP2tk2FMSnV31mqDZrztfKk\",\"mintAuthority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"mintRent\":\"0\",\"name\":\"Glass\",\"supply\":{\"decimal\":\"1000\"},\"symbol\":\"GLS\",\"uri\":\"https://example.com/glass.json\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.create\",\"version\":\"3.3.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/splToken.create",
-        "version": "3.1.5",
+        "version": "3.1.6",
         "recipe": "static",
         "approved": true,
         "deprecation": null,
@@ -180,7 +180,7 @@
       },
       {
         "id": "chewing.glass/token2022.create",
-        "version": "3.1.5",
+        "version": "3.1.6",
         "recipe": "static",
         "approved": true,
         "deprecation": null,
@@ -203,11 +203,11 @@
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"creator\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"decimals\":6,\"freezeAuthority\":null,\"maxCost\":\"0\",\"mint\":\"E9NsoyZA7Bkz57UpeRt8RvrzhLTjGfjRuZbCEx71x9G8\",\"mintAuthority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"mintRent\":\"0\",\"name\":\"Glass\",\"supply\":{\"decimal\":\"1000\"},\"symbol\":\"GLS\",\"uri\":\"https://example.com/glass.json\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.create\",\"version\":\"3.2.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"creator\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"decimals\":6,\"freezeAuthority\":null,\"maxCost\":\"0\",\"mint\":\"E9NsoyZA7Bkz57UpeRt8RvrzhLTjGfjRuZbCEx71x9G8\",\"mintAuthority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"mintRent\":\"0\",\"name\":\"Glass\",\"supply\":{\"decimal\":\"1000\"},\"symbol\":\"GLS\",\"uri\":\"https://example.com/glass.json\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.create\",\"version\":\"3.3.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/splToken.create",
-        "version": "3.1.5",
+        "version": "3.1.6",
         "recipe": "static",
         "approved": true,
         "deprecation": null,
@@ -230,7 +230,7 @@
       },
       {
         "id": "chewing.glass/token2022.create",
-        "version": "3.1.5",
+        "version": "3.1.6",
         "recipe": "static",
         "approved": true,
         "deprecation": null,
@@ -253,14 +253,14 @@
       }
     ]
   },
-  "document {\"id\":\"chewing.glass/splToken.create\",\"version\":\"3.1.5\"}": {
+  "document {\"id\":\"chewing.glass/splToken.create\",\"version\":\"3.1.6\"}": {
     "answer": {
       "spec": "sdp-intents@2",
       "kind": "implementation",
       "id": "chewing.glass/splToken.create",
-      "version": "3.1.5",
+      "version": "3.1.6",
       "cluster": "devnet",
-      "implements": "chewing.glass/token.create@^3.2",
+      "implements": "chewing.glass/token.create@^3.3",
       "reads": {
         "quote": "chewing.glass/splToken.create.quote@^1.0.1"
       },
@@ -453,10 +453,7 @@
               }
             ]
           }
-        ],
-        "outputs": {
-          "sol": "systemProgram"
-        }
+        ]
       },
       "postConditions": [
         {
@@ -470,14 +467,14 @@
       ]
     }
   },
-  "document {\"id\":\"chewing.glass/token2022.create\",\"version\":\"3.1.5\"}": {
+  "document {\"id\":\"chewing.glass/token2022.create\",\"version\":\"3.1.6\"}": {
     "answer": {
       "spec": "sdp-intents@2",
       "kind": "implementation",
       "id": "chewing.glass/token2022.create",
-      "version": "3.1.5",
+      "version": "3.1.6",
       "cluster": "devnet",
-      "implements": "chewing.glass/token.create@^3.2",
+      "implements": "chewing.glass/token.create@^3.3",
       "reads": {
         "quote": "chewing.glass/token2022.create.quote@^1.0.1"
       },
@@ -657,10 +654,7 @@
               }
             ]
           }
-        ],
-        "outputs": {
-          "sol": "systemProgram"
-        }
+        ]
       },
       "postConditions": [
         {
@@ -701,61 +695,14 @@
       "display": "Quote creation of token Glass (GLS) with metadata https://example.com/glass.json"
     }
   },
-  "matches {\"body\":{\"inputs\":{\"creator\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"decimals\":6,\"freezeAuthority\":null,\"maxCost\":\"1248875\",\"mint\":\"E9NsoyZA7Bkz57UpeRt8RvrzhLTjGfjRuZbCEx71x9G8\",\"mintAuthority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"mintRent\":\"1248875\",\"name\":\"Glass\",\"supply\":{\"decimal\":\"1000\"},\"symbol\":\"GLS\",\"uri\":\"https://example.com/glass.json\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.create\",\"version\":\"3.2.0\"}": {
-    "answer": [
-      {
-        "id": "chewing.glass/splToken.create",
-        "version": "3.1.5",
-        "recipe": "static",
-        "approved": true,
-        "deprecation": null,
-        "status": "applies",
-        "reason": null,
-        "failed": null,
-        "inputs": {
-          "creator": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
-          "mint": "E9NsoyZA7Bkz57UpeRt8RvrzhLTjGfjRuZbCEx71x9G8",
-          "name": "Glass",
-          "symbol": "GLS",
-          "uri": "https://example.com/glass.json",
-          "supply": "1000000000",
-          "mintRent": "1248875",
-          "maxCost": "1248875",
-          "freezeAuthority": null,
-          "decimals": 6,
-          "mintAuthority": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE"
-        }
-      },
-      {
-        "id": "chewing.glass/token2022.create",
-        "version": "3.1.5",
-        "recipe": "static",
-        "approved": true,
-        "deprecation": null,
-        "status": "applies",
-        "reason": null,
-        "failed": null,
-        "inputs": {
-          "creator": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
-          "mint": "E9NsoyZA7Bkz57UpeRt8RvrzhLTjGfjRuZbCEx71x9G8",
-          "name": "Glass",
-          "symbol": "GLS",
-          "uri": "https://example.com/glass.json",
-          "supply": "1000000000",
-          "mintRent": "1248875",
-          "maxCost": "1248875",
-          "freezeAuthority": null,
-          "decimals": 6,
-          "mintAuthority": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE"
-        }
-      }
-    ]
+  "decimals \"11111111111111111111111111111111\"": {
+    "answer": 9
   },
-  "matches {\"body\":{\"inputs\":{\"creator\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"decimals\":6,\"freezeAuthority\":null,\"maxCost\":\"12618775\",\"mint\":\"E9NsoyZA7Bkz57UpeRt8RvrzhLTjGfjRuZbCEx71x9G8\",\"mintAuthority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"mintRent\":\"540750\",\"name\":\"Glass\",\"supply\":{\"decimal\":\"1000\"},\"symbol\":\"GLS\",\"uri\":\"https://example.com/glass.json\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.create\",\"version\":\"3.2.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"creator\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"decimals\":6,\"freezeAuthority\":null,\"maxCost\":{\"decimal\":\"0.001248875\"},\"mint\":\"E9NsoyZA7Bkz57UpeRt8RvrzhLTjGfjRuZbCEx71x9G8\",\"mintAuthority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"mintRent\":{\"decimal\":\"0.001248875\"},\"name\":\"Glass\",\"supply\":{\"decimal\":\"1000\"},\"symbol\":\"GLS\",\"uri\":\"https://example.com/glass.json\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.create\",\"version\":\"3.3.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/splToken.create",
-        "version": "3.1.5",
+        "version": "3.1.6",
         "recipe": "static",
         "approved": true,
         "deprecation": null,
@@ -769,8 +716,8 @@
           "symbol": "GLS",
           "uri": "https://example.com/glass.json",
           "supply": "1000000000",
-          "mintRent": "540750",
-          "maxCost": "12618775",
+          "mintRent": "1248875",
+          "maxCost": "1248875",
           "freezeAuthority": null,
           "decimals": 6,
           "mintAuthority": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE"
@@ -778,7 +725,7 @@
       },
       {
         "id": "chewing.glass/token2022.create",
-        "version": "3.1.5",
+        "version": "3.1.6",
         "recipe": "static",
         "approved": true,
         "deprecation": null,
@@ -792,8 +739,8 @@
           "symbol": "GLS",
           "uri": "https://example.com/glass.json",
           "supply": "1000000000",
-          "mintRent": "540750",
-          "maxCost": "12618775",
+          "mintRent": "1248875",
+          "maxCost": "1248875",
           "freezeAuthority": null,
           "decimals": 6,
           "mintAuthority": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE"

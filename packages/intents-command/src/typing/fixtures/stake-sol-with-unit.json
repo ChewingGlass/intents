@@ -1,9 +1,66 @@
 {
-  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"validator\":\"2f9C9AU8nFRKUub8NHToNiZzcwmYiNeipVuP8akKgRVv\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/stake.delegate\",\"version\":\"1.3.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"amount\":\"2165011817\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"validator\":\"23AoPQc3EPkfLWb14cKiWNahh1H9rtb3UBk8gWseohjF\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/stake.delegate\",\"version\":\"2.0.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/stakeProgram.delegate",
-        "version": "1.0.4",
+        "version": "2.0.0",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "applies",
+        "reason": null,
+        "failed": null,
+        "inputs": {
+          "owner": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
+          "validator": "23AoPQc3EPkfLWb14cKiWNahh1H9rtb3UBk8gWseohjF",
+          "amount": "2165011817"
+        }
+      }
+    ]
+  },
+  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"validator\":\"23AoPQc3EPkfLWb14cKiWNahh1H9rtb3UBk8gWseohjF\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/stake.delegate\",\"version\":\"2.0.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/stakeProgram.delegate",
+        "version": "2.0.0",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "applies",
+        "reason": null,
+        "failed": null,
+        "inputs": {
+          "owner": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
+          "validator": "23AoPQc3EPkfLWb14cKiWNahh1H9rtb3UBk8gWseohjF",
+          "amount": "1000000000"
+        }
+      }
+    ]
+  },
+  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"validator\":\"2u83Dx5qPV4QnujjJQv8v2SoqG1ixuAxPK5Jwhtkovd1\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/stake.delegate\",\"version\":\"2.0.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/stakeProgram.delegate",
+        "version": "2.0.0",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "applies",
+        "reason": null,
+        "failed": null,
+        "inputs": {
+          "owner": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
+          "validator": "2u83Dx5qPV4QnujjJQv8v2SoqG1ixuAxPK5Jwhtkovd1",
+          "amount": "1000000000"
+        }
+      }
+    ]
+  },
+  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"validator\":\"2f9C9AU8nFRKUub8NHToNiZzcwmYiNeipVuP8akKgRVv\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/stake.delegate\",\"version\":\"2.0.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/stakeProgram.delegate",
+        "version": "2.0.0",
         "recipe": "program",
         "approved": true,
         "deprecation": null,
@@ -18,42 +75,67 @@
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"validator\":\"B6kMs74PL2invrEmeyZSXiH4Rim3VmHRDJBuUcsNAoGE\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/stake.delegate\",\"version\":\"1.3.0\"}": {
-    "answer": [
-      {
-        "id": "chewing.glass/stakeProgram.delegate",
-        "version": "1.0.4",
-        "recipe": "program",
-        "approved": true,
-        "deprecation": null,
-        "status": "applies",
-        "reason": null,
-        "failed": null,
-        "inputs": {
-          "owner": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
-          "validator": "B6kMs74PL2invrEmeyZSXiH4Rim3VmHRDJBuUcsNAoGE",
-          "amount": "1000000000"
+  "document {\"id\":\"chewing.glass/stakeProgram.delegate\",\"version\":\"2.0.0\"}": {
+    "answer": {
+      "spec": "sdp-intents@2",
+      "kind": "implementation",
+      "id": "chewing.glass/stakeProgram.delegate",
+      "version": "2.0.0",
+      "cluster": "devnet",
+      "implements": "chewing.glass/stake.delegate@^2",
+      "applies": [
+        {
+          "account": "{inputs.validator}",
+          "owner": "Vote111111111111111111111111111111111111111",
+          "message": "the validator is not a vote account"
+        },
+        {
+          "value": "{inputs.amount}",
+          "atLeast": "1000000000",
+          "message": "the stake program delegates at least 1 SOL"
         }
-      }
-    ]
-  },
-  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"validator\":\"46tV2DHYRuBs8Qk4XvQWnfAw1dNXPXVD3yGKquS2Mweu\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/stake.delegate\",\"version\":\"1.3.0\"}": {
-    "answer": [
-      {
-        "id": "chewing.glass/stakeProgram.delegate",
-        "version": "1.0.4",
-        "recipe": "program",
-        "approved": true,
-        "deprecation": null,
-        "status": "applies",
-        "reason": null,
-        "failed": null,
-        "inputs": {
-          "owner": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
-          "validator": "46tV2DHYRuBs8Qk4XvQWnfAw1dNXPXVD3yGKquS2Mweu",
-          "amount": "1000000000"
+      ],
+      "message": "stake {inputs.amount} SOL from {inputs.owner} in new stake account {outputs.stakeAccount}, delegated to vote account {inputs.validator}, with {inputs.owner} as its staker and withdrawer",
+      "recipe": {
+        "kind": "program",
+        "program": "StakvrG4XjXkQ9GQYVstZNXQ6fA3eHtJQ4CrrfmzjiA",
+        "accounts": [
+          {
+            "name": "owner",
+            "address": "{inputs.owner}"
+          },
+          {
+            "name": "validator",
+            "address": "{inputs.validator}"
+          },
+          {
+            "name": "systemProgram",
+            "address": "11111111111111111111111111111111"
+          }
+        ],
+        "data": [
+          {
+            "value": "5c0a370cde190660",
+            "encoding": "hex"
+          },
+          {
+            "value": "{inputs.amount}",
+            "encoding": "u64le"
+          },
+          {
+            "value": "{builder.bumps}",
+            "encoding": "borsh"
+          }
+        ]
+      },
+      "postConditions": [
+        {
+          "invokesOnly": [
+            "11111111111111111111111111111111",
+            "Stake11111111111111111111111111111111111111"
+          ]
         }
-      }
-    ]
+      ]
+    }
   }
 }

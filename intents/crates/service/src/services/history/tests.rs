@@ -1,11 +1,17 @@
-//! Recorded devnet transactions of the bunker vault `FKcp…hZqR`: a send of 0.001 SOL that the owner
-//! signed, with Kora's relay fee, and a plain transfer in. `send-accounts.json` holds each account that the text renders
-//! from, as devnet held it after the send. The implementation's version account has no build byte, which the spec no
-//! longer holds.
+//! Recorded devnet transactions of vault 1 of the test bunker, `5UqY…V6qB`. `send.json` is a send of
+//! 0.001 SOL that the owner signed, with Kora's relay fee, and `transfer-in.json` is a plain transfer
+//! into the vault. `send-accounts.json` holds each account that the text renders from, as devnet held
+//! it after the send.
 //!
-//! `squads-execute.json` is a bunker's execution of a Squads proposal on a surfnet that forks mainnet. The bunker's
-//! book labels USDC and the recipient. The proposal's stored check runs the transfer in the same transaction.
-//! `squads-execute-accounts.json` holds each account that the transaction names, and the book.
+//! `squads-execute.json` is the bunker's execution of proposal 2 of the multisig `ops`. The bunker's
+//! book labels the recipient "Vault 1". The proposal's stored check runs the transfer in the same
+//! transaction. `squads-execute-accounts.json` holds each account that the transaction names, and
+//! the book.
+//!
+//! Each fixture is the `getTransaction` answer, in base64 with `maxSupportedTransactionVersion` 1,
+//! and each accounts file is a `getMultipleAccounts` answer by address. A test that needs a missing
+//! account names it. A new registry layout needs new transactions, because a landed intent keeps the
+//! layout that it was sent under.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -18,13 +24,17 @@ use solana_rpc_client::mock_sender::MocksMap;
 use solana_rpc_client_api::request::RpcRequest;
 use tower::ServiceExt as _;
 
+use sdp_intents_client::bunker::OwnerKind;
 use sdp_intents_client::json::{base58, from_base58};
 use sdp_intents_planner::{render_landed_call, Account, AccountMap, LandedCall, LandedCallStep, RenderedCall};
 use sdp_intents_spec::Address;
 
-use super::landed::LandedRead;
+use super::bunker::{BunkerExecute, BunkerText};
+use super::landed::{LandedRead, ProgramCall, RegistryCall};
+use super::owners::BunkerOwner;
 use super::render::{
-    as_signed, legacy_if_signed, page_calls, Era, EraRendered, IntentCall, PageCall, SignedText, MAX_RENDER_ROUNDS,
+    as_signed, legacy_if_signed, page_calls, Era, EraRendered, IntentCall, PageCall, SignedText, Signer,
+    MAX_RENDER_ROUNDS,
 };
 use super::{failure_reason, PageQuery, MAX_PAGE};
 
@@ -33,11 +43,11 @@ const SEND_ACCOUNTS: &str = include_str!("fixtures/send-accounts.json");
 const TRANSFER_IN: &str = include_str!("fixtures/transfer-in.json");
 const SQUADS_EXECUTE: &str = include_str!("fixtures/squads-execute.json");
 const SQUADS_EXECUTE_ACCOUNTS: &str = include_str!("fixtures/squads-execute-accounts.json");
-const SQUADS_BUNKER_VAULT: &str = "4azr3NMiKQACqSzKpQ3qiooA8fRuU5vDX9V6e7MwEFxS";
-const SQUADS_VAULT: &str = "Ch8CNiBtTuyodhYxdBgT1TKPK7T4pPNbTqUrXWL415qT";
+const SQUADS_BUNKER_VAULT: &str = "5UqYG6WdyDzcf4NdSNNAgVh1tgNDRPy5oE61fvD1V6qB";
+const SQUADS_VAULT: &str = "hqdXAxtYnyc7YT4SUXWjBo5ecEavxYTiMdPraorFL43";
 const TRANSFER_IN_SIGNATURE: &str =
-    "4tPBf3x9wCtFXXDVPwjwMdzHhyqRZFT34HsWYNbLYGTtKxZTmta9ifmcWhSvTLgfQHvbi7HaTqrnDLEw2DCyW6c6";
-const VAULT: &str = "FKcp37wZubqWYNNa75QJLcXxXxiZYDLwwuRYLardhZqR";
+    "48LypJwkkJWy8LZy3Cy4Tfcg3UYYCBBZ62yqPZf2ASYkL6QLaiavAPtQQkpYov2dreHkeKvoXbsWadqTCfQB9zHV";
+const VAULT: &str = "5UqYG6WdyDzcf4NdSNNAgVh1tgNDRPy5oE61fvD1V6qB";
 const RECIPIENT: &str = "devnvWJS2kS48VAT4HwMmwUpHHYxRpp7R7r9DMUMMkE";
 
 fn vault() -> Address {
@@ -68,10 +78,6 @@ struct Recorded {
     rendered: RenderedCall,
     era: Era,
     accounts: AccountMap,
-}
-
-fn rendered(call: &LandedCall<'_>) -> RenderedCall {
-    recorded(call).rendered
 }
 
 fn recorded(call: &LandedCall<'_>) -> Recorded {
@@ -105,69 +111,105 @@ fn recorded_in(call: &LandedCall<'_>, fixture: &str) -> Recorded {
     panic!("the text needs more than {MAX_RENDER_ROUNDS} rounds")
 }
 
-fn send_call(read: &LandedRead) -> LandedCall<'_> {
-    let calls: Vec<LandedCall<'_>> =
-        read.calls.iter().filter_map(|call| LandedCall::parse(&call.data, &call.accounts).unwrap()).collect();
-    let [call] = <[LandedCall<'_>; 1]>::try_from(calls).unwrap();
+/// The key of the test bunker's owner, which signed each recorded text.
+const OWNER: &str = "EJGhUCT6fp23iLoX3PRhqtLjHcu6MKzhzWGv8YRvnCvT";
 
-    call
+fn owner() -> BunkerOwner {
+    BunkerOwner { owner: from_base58(OWNER).unwrap(), kind: OwnerKind::Ed25519 }
+}
+
+/// The bunker text of a registry call, as a page builds it from the call's `execute`.
+fn bunker_text(call: &RegistryCall) -> Option<BunkerText> {
+    let execute = BunkerExecute::parse(call.parent.as_ref()?)?;
+
+    Some(BunkerText { execute, owner: Some(owner()) })
+}
+
+/// The registry call that the recorded send made, the bunker's `execute` that ran it, and the
+/// intent that it holds.
+struct SentCall<'r> {
+    call: LandedCall<'r>,
+    execute: &'r ProgramCall,
+}
+
+fn send_call(read: &LandedRead) -> SentCall<'_> {
+    let calls: Vec<SentCall<'_>> = read
+        .calls
+        .iter()
+        .filter_map(|call| {
+            let landed = LandedCall::parse(&call.data, &call.accounts).unwrap()?;
+
+            Some(SentCall { call: landed, execute: call.parent.as_ref()? })
+        })
+        .collect();
+
+    let [sent] = <[SentCall<'_>; 1]>::try_from(calls).ok().unwrap();
+
+    sent
+}
+
+/// `part` with the suffix that the bunker added, and whether the owner signed that text.
+fn owner_text(sent: &SentCall<'_>, part: &str, accounts: &AccountMap) -> SignedText {
+    let signed = BunkerExecute::parse(sent.execute).unwrap().signed(&sent.call, &owner(), accounts, "devnet").unwrap();
+    let authorization = signed.authorization();
+
+    SignedText::by(part, Some(&Signer { authorization: &authorization, key: &signed.owner_key }))
 }
 
 #[test]
-fn a_bunker_transaction_carries_its_intent_in_an_inner_authorization() {
+fn a_bunker_transaction_carries_its_intent_in_an_inner_check() {
     let read = send();
-    let call = send_call(&read);
-    let suffix = String::from_utf8_lossy(call.authorization.as_ref().unwrap().suffix).into_owned();
+    let sent = send_call(&read);
+    let accounts = recorded(&sent.call).accounts;
+    let suffix = owner_text(&sent, "", &accounts).text;
 
     assert!(suffix.contains("Network: Devnet"), "{suffix}");
     assert_eq!(read.lamports_change, Some(-1_005_000), "the send and the relay's fee");
 }
 
 #[test]
-#[ignore = "the recorded devnet fixtures hold documents and intents of the spec before the reset; re-record them after the republish"]
 fn renders_the_text_that_the_owner_signed() {
     let read = send();
-    let call = send_call(&read);
-    let rendered = rendered(&call);
-    let signed = SignedText::of(&rendered.text, call.authorization.as_ref());
+    let sent = send_call(&read);
+    let Recorded { rendered, accounts, .. } = recorded(&sent.call);
+    let signed = owner_text(&sent, &rendered.text, &accounts);
 
     assert_eq!(signed.verified, Some(true));
-    assert!(signed.text.starts_with("chewing.glass/system.token.transfer@1.0.1\n\n"), "{}", signed.text);
-    assert!(signed.text.contains(&format!("transfer 0.001 SOL from your vault to {RECIPIENT}")), "{}", signed.text);
+    assert!(signed.text.starts_with("chewing.glass/system.token.transfer@1.0.3\n\n"), "{}", signed.text);
+    assert!(signed.text.contains(&format!("transfer 0.001 SOL from \"Vault 1\" to {RECIPIENT}")), "{}", signed.text);
     assert_eq!(rendered.display, "Send 0.001 SOL to devn…MMkE");
 }
 
 /// A text that differs from the signed one fails the owner's signature.
 #[test]
-#[ignore = "the recorded devnet fixtures hold documents and intents of the spec before the reset; re-record them after the republish"]
 fn another_text_fails_the_signature() {
     let read = send();
-    let call = send_call(&read);
-    let changed = rendered(&call).text.replace("0.001 SOL", "0.002 SOL");
+    let sent = send_call(&read);
+    let Recorded { rendered, accounts, .. } = recorded(&sent.call);
+    let changed = rendered.text.replace("0.001 SOL", "0.002 SOL");
 
-    assert_eq!(SignedText::of(&changed, call.authorization.as_ref()).verified, Some(false));
+    assert_eq!(owner_text(&sent, &changed, &accounts).verified, Some(false));
 }
 
 /// A text that fails the owner's signature renders again with no hinted label of today's book.
 #[test]
-#[ignore = "the recorded devnet fixtures hold documents and intents of the spec before the reset; re-record them after the republish"]
 fn a_text_that_fails_the_signature_renders_with_no_hinted_label() {
     let read = send();
-    let call = send_call(&read);
-    let Recorded { rendered, era, accounts } = recorded(&call);
-    let changed = RenderedCall { text: rendered.text.replace(RECIPIENT, "Dev"), ..rendered.clone() };
+    let sent = send_call(&read);
+    let Recorded { rendered, era, accounts } = recorded(&sent.call);
+    let changed = rendered.text.replace("\"Vault 1\"", "\"Dev\"");
+    let signature = |text: &str| owner_text(&sent, text, &accounts).verified;
+    let render =
+        |signed| as_signed(&sent.call, EraRendered { rendered: rendered.clone(), era }, &accounts, &[], signed);
 
-    let signature = |text: &str| SignedText::of(text, call.authorization.as_ref()).verified;
+    assert_eq!(signature(&changed), Some(false));
+    assert!(rendered.text.contains("\"Vault 1\""), "{}", rendered.text);
+    assert_eq!(render(signature(&rendered.text)), rendered);
 
-    assert_eq!(signature(&changed.text), Some(false));
-    assert_eq!(
-        as_signed(&call, EraRendered { rendered: changed.clone(), era }, &accounts, &[], signature(&changed.text)),
-        rendered
-    );
-    assert_eq!(
-        as_signed(&call, EraRendered { rendered: rendered.clone(), era }, &accounts, &[], signature(&rendered.text)),
-        rendered
-    );
+    let unlabeled = render(signature(&changed));
+
+    assert!(!unlabeled.text.contains("Vault 1"), "{}", unlabeled.text);
+    assert!(unlabeled.text.contains(VAULT), "{}", unlabeled.text);
 }
 
 fn squads_execute() -> LandedRead {
@@ -175,39 +217,53 @@ fn squads_execute() -> LandedRead {
         .unwrap()
 }
 
-/// The registry calls of the recorded Squads execution: the bunker's authorization, then the
-/// stored check of the transfer, which holds no labels.
+/// The registry calls of the recorded Squads execution: the bunker's own, then the stored check of
+/// the transfer, which holds no labels and which Squads made.
 fn squads_execute_calls(read: &LandedRead) -> Vec<Result<IntentCall<'_>, String>> {
-    let parsed = read.calls.iter().filter_map(|call| LandedCall::parse(&call.data, &call.accounts).unwrap());
+    let parsed = read.calls.iter().filter_map(|registry| {
+        let call = LandedCall::parse(&registry.data, &registry.accounts).unwrap()?;
 
-    parsed.map(|call| Ok(IntentCall { call, bunker: None })).collect()
+        Some(IntentCall { call, bunker: bunker_text(registry) })
+    });
+
+    parsed.map(Ok).collect()
+}
+
+/// The text of `call` with the suffix of its bunker's execute, and whether the owner signed it.
+fn squads_owner_text(calls: &[Result<IntentCall<'_>, String>], part: &str, accounts: &AccountMap) -> SignedText {
+    let execute = calls[0].as_ref().unwrap();
+    let signed = execute.bunker.as_ref().unwrap().signed(&execute.call, accounts, "devnet").unwrap();
+    let authorization = signed.authorization();
+
+    SignedText::by(part, Some(&Signer { authorization: &authorization, key: &signed.owner_key }))
 }
 
 /// The stored check of an executed proposal prints the transfer with the labels of the bunker's
 /// signed text, whose witness holds the same intent.
 #[test]
-#[ignore = "the recorded devnet fixtures hold documents and intents of the spec before the reset; re-record them after the republish"]
 fn a_nested_intent_prints_the_labels_of_its_parents_signed_text() {
     let read = squads_execute();
     let calls = squads_execute_calls(&read);
     let page = page_calls(std::slice::from_ref(&calls));
     let [execute, transfer] = <[PageCall<'_>; 2]>::try_from(page).ok().unwrap();
-    let render = |call: &LandedCall<'_>| recorded_in(call, SQUADS_EXECUTE_ACCOUNTS).rendered;
+    let recorded = |call: &LandedCall<'_>| recorded_in(call, SQUADS_EXECUTE_ACCOUNTS);
 
-    let signed = SignedText::of(&render(&execute.call).text, execute.call.authorization.as_ref());
-    let labeled = format!("transfer 1 USDC from {SQUADS_VAULT} to Bob");
-    let nested = render(&transfer.call).text;
-    let unlabeled = render(&calls[1].as_ref().unwrap().call).text;
+    let Recorded { rendered, accounts, .. } = recorded(&execute.call);
+    let signed = squads_owner_text(&calls, &rendered.text, &accounts);
+    let labeled = format!("transfer 0.001 SOL from {SQUADS_VAULT} to \"Vault 1\"");
+    let nested = recorded(&transfer.call).rendered.text;
+    let unlabeled = recorded(&calls[1].as_ref().unwrap().call).rendered.text;
 
     assert_eq!(signed.verified, Some(true));
-    assert!(signed.text.contains(&format!("transfer 1 USDC from {SQUADS_VAULT} (\"multisig vault 0\") to Bob")));
+    assert!(signed
+        .text
+        .contains(&format!("transfer 0.001 SOL from {SQUADS_VAULT} (\"multisig vault 0\") to \"Vault 1\"")));
     assert!(nested.contains(&labeled), "{nested}");
-    assert!(!unlabeled.contains("USDC") && !unlabeled.contains("Bob"), "the stored check holds no labels");
+    assert!(!unlabeled.contains("Vault 1"), "the stored check holds no labels");
 }
 
 /// When the parent's signature fails its text, the nested intent prints no hinted label either.
 #[test]
-#[ignore = "the recorded devnet fixtures hold documents and intents of the spec before the reset; re-record them after the republish"]
 fn a_nested_intent_drops_the_labels_when_its_parents_signature_fails() {
     let read = squads_execute();
     let page = page_calls(&[squads_execute_calls(&read)]);
@@ -220,7 +276,7 @@ fn a_nested_intent_drops_the_labels_when_its_parents_signature_fails() {
         as_signed(transfer, EraRendered { rendered: rendered.clone(), era }, &accounts, &[], Some(true)),
         rendered
     );
-    assert!(!unlabeled.text.contains("Bob"), "{}", unlabeled.text);
+    assert!(!unlabeled.text.contains("Vault 1"), "{}", unlabeled.text);
 }
 
 #[test]
