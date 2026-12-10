@@ -130,7 +130,10 @@ to copy. A new builder:
 - A bound that a quote fills has an amount display, and one bound of the interface states `rank`:
   `"higher"` on a minimum, `"lower"` on a maximum. A client orders the routes by it. When the
   routes never compete, because the vault or the pool picks the one implementation, the interface
-  states `"unranked": "<why>"` instead (`unrankedBound`).
+  states `"unranked": "<why>"` instead (`unrankedBound`). A bound whose mint the intent creates,
+  such as a new coin, cannot name a unit before the plan. When the protocol fixes its decimals, the
+  interface states `"baseUnits": { "<input>": "<why>" }`, and the bound stays in base units
+  (`unresolvedUnit`).
 - An argument that only one venue takes, such as an Orca pool, is an input of the implementation,
   not of the interface (spec 1.14, DESIGN.md 4.21, "Implementation inputs"). It is optional and
   filled `from` a read that the implementation binds, such as `route`, so the person never types
@@ -183,7 +186,8 @@ to copy. A new builder:
                  "sentence": "Deposit 10 USDC into Kamino Lend USDC" }]
   ```
 
-  `examples` and `unranked` are not part of the document, so adding them needs no new version.
+  `examples`, `unranked` and `baseUnits` are not part of the document, so adding them needs no new
+  version.
 
 ## 6. Prove each draft
 
