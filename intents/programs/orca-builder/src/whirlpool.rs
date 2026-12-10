@@ -4,6 +4,7 @@
 use bytemuck::{Pod, Zeroable};
 use pinocchio::address::Address;
 use sdp_intents_builder::account::ProgramAccount;
+pub use sdp_intents_orca_ticks::Direction;
 
 use crate::WHIRLPOOL_PROGRAM;
 
@@ -97,13 +98,6 @@ impl ProgramAccount for WhirlpoolHeadV1 {
     const OWNER: Address = WHIRLPOOL_PROGRAM;
     /// `sha256("account:Whirlpool")[..8]`.
     const DISCRIMINATOR: [u8; 8] = [63, 149, 209, 12, 225, 128, 99, 9];
-}
-
-/// The side of the pool that a swap pays in.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Direction {
-    AToB,
-    BToA,
 }
 
 impl WhirlpoolHeadV1 {

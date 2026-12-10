@@ -28,6 +28,8 @@ sdp-intents-chain = { path = "../chain" }
 sdp-intents-client.workspace = true
 sdp-intents-compiler.workspace = true
 sdp-intents-engine.workspace = true
+# The tick arrays that `orca-builder` names, which the route prices a pool over.
+sdp-intents-orca-ticks = { path = "../orca-ticks" }
 # Verifies an owner's signature with the scheme code that the bunker runs.
 sdp-intents-owner-schemes.workspace = true
 sdp-intents-planner.workspace = true

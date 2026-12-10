@@ -7,6 +7,7 @@ use orca_whirlpools_core::{
     AdaptiveFeeConstantsFacade, AdaptiveFeeVariablesFacade, OracleFacade, TickArrayFacade, TickFacade, WhirlpoolFacade,
     TICK_ARRAY_SIZE,
 };
+use sdp_intents_orca_ticks::Direction;
 use sdp_intents_planner::Account;
 use sdp_intents_spec::whirlpool::WHIRLPOOL_PROGRAM;
 use sdp_intents_spec::Address;
@@ -52,12 +53,6 @@ pub(super) const CLOCK_SYSVAR: Address = Address([
     85, 91, 33, 0, 0, 0, 0,
 ]);
 const CLOCK_UNIX_TIMESTAMP: usize = 32;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Direction {
-    AToB,
-    BToA,
-}
 
 /// A Whirlpool and the state that its swap math reads. The reward fields stay at their defaults,
 /// because a swap does not read them.

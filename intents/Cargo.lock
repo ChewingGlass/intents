@@ -4380,6 +4380,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "sdp-intents-orca-ticks"
+version = "0.1.0"
+
+[[package]]
 name = "sdp-intents-owner-schemes"
 version = "0.1.0"
 dependencies = [
@@ -4516,6 +4520,7 @@ dependencies = [
  "sdp-intents-client",
  "sdp-intents-compiler",
  "sdp-intents-engine",
+ "sdp-intents-orca-ticks",
  "sdp-intents-owner-schemes",
  "sdp-intents-planner",
  "sdp-intents-private-earn-spike",
