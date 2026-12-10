@@ -18,6 +18,7 @@ import { inputAddresses, namedText, nameText, shownName } from "@/names";
 import { shownToken, unitsQuantity } from "@/TokenMark";
 import { AnyWallet } from "@/XRayAnyWallet";
 import { Call, Code, Stage } from "@/XRayParts";
+import { Routes } from "@/XRayRoutes";
 
 /// One command as the X-ray shows it: its preview, and once it landed, what the run returned.
 export interface XRaySource {
@@ -125,9 +126,10 @@ export function XRay(props: { source: XRaySource; wallet: WalletState; onClose: 
   );
 }
 
-/// The implementation is chosen before the intent is built, so its calls fold under the intent.
+/// The implementation is chosen before the intent is built, so its routes and calls fold under the
+/// intent.
 function IntentStage({ shown }: { shown: Shown }) {
-  const { planned } = shown.source.ready;
+  const { planned, matched } = shown.source.ready;
 
   return (
     <Stage
@@ -136,6 +138,7 @@ function IntentStage({ shown }: { shown: Shown }) {
       calls={<Call call="POST /v1/intents" request={planned.request} response={planned.answer} />}
     >
       <Code>{JSON.stringify(planned.intent, null, 2)}</Code>
+      <Routes matched={matched} />
     </Stage>
   );
 }
