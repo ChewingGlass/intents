@@ -31,6 +31,13 @@ pub(crate) struct BatchedRead {
     pub allow_unapproved: bool,
 }
 
+/// The body of `POST /v1/proposals/rent`: the multisig, and the intent that its proposal states.
+#[derive(Deserialize)]
+pub(crate) struct ProposalRentRequest {
+    pub multisig: String,
+    pub transaction: super::plan::IntentRequest,
+}
+
 #[derive(Deserialize)]
 pub(crate) struct LandedRequest {
     pub signature: String,

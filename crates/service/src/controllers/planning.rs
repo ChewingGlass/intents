@@ -8,6 +8,7 @@ pub(super) fn routes() -> Vec<Endpoint> {
     vec![
         Endpoint::plan("/v1/prepare", "prepare", post(prepare)),
         Endpoint::plan("/v1/verify", "verify", post(verify)),
+        Endpoint::plan("/v1/proposals/rent", "proposal_rent", post(proposal_rent)),
         Endpoint::read("/v1/read", "read", post(read)),
         Endpoint::read_batch("/v1/reads", "reads", post(reads)),
         Endpoint::lookup("/v1/landed", "landed", post(landed)),
@@ -26,6 +27,13 @@ async fn verify(
     Body(body): Body<crate::requests::planning::VerifyRequest>,
 ) -> Result<Json<Value>, ServiceError> {
     planning::verify(&service, &body).await.map(Json)
+}
+
+async fn proposal_rent(
+    State(service): Shared,
+    Body(body): Body<crate::requests::planning::ProposalRentRequest>,
+) -> Result<Json<Value>, ServiceError> {
+    planning::proposal_rent(&service, &body).await.map(Json)
 }
 
 async fn read(

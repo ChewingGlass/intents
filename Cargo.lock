@@ -4526,6 +4526,7 @@ dependencies = [
  "sdp-intents-private-earn-spike",
  "sdp-intents-registry-client",
  "sdp-intents-spec",
+ "sdp-intents-squads",
  "serde",
  "serde_json",
  "sha2 0.11.1",
