@@ -161,7 +161,6 @@ fn binary_key(op: BinaryOp) -> &'static str {
         BinaryOp::Sub => "sub",
         BinaryOp::Mul => "mul",
         BinaryOp::Div => "div",
-        BinaryOp::Min => "min",
         BinaryOp::Equals => "equals",
         BinaryOp::And => "and",
         BinaryOp::Or => "or",

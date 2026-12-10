@@ -10,7 +10,7 @@
 //! | `{ "rent": { "bytes": e, "sysvar": "{accounts.rent}" } }` | A rent-exempt minimum |
 //! | `{ "add": [e, …] }`, `{ "mul": [e, …] }` | A sum or a product, left to right |
 //! | `{ "and": [e, …] }`, `{ "or": [e, …] }` | `1` or `0`, left to right |
-//! | `{ "sub" \| "div" \| "min" \| "equals": [a, b] }`, `{ "mulDiv": [a, b, c] }` | One operation |
+//! | `{ "sub" \| "div" \| "equals": [a, b] }`, `{ "mulDiv": [a, b, c] }` | One operation |
 //! | `{ "select": [condition, then, otherwise] }` | `then` when the condition is not zero |
 //! | `{ "ensure": [condition, value] }` | `value` when the condition is not zero, else the read fails |
 //!
@@ -113,7 +113,6 @@ impl Build<'_, '_> {
             "or" => self.chain(operand, BinaryOp::Or, pointer),
             "sub" => self.operation(operand, 2, binary(BinaryOp::Sub), pointer),
             "div" => self.operation(operand, 2, binary(BinaryOp::Div), pointer),
-            "min" => self.operation(operand, 2, binary(BinaryOp::Min), pointer),
             "equals" => self.operation(operand, 2, binary(BinaryOp::Equals), pointer),
             "mulDiv" => self.operation(
                 operand,
@@ -147,7 +146,7 @@ impl Build<'_, '_> {
             other => {
                 self.sink.push(
                     Diagnostic::new(Code::InvalidValue, pointer, format!("`{other}` is not an operation")).help(
-                        "the operations are u8 to u128, address, len, rent, add, sub, mul, div, mulDiv, min, \
+                        "the operations are u8 to u128, address, len, rent, add, sub, mul, div, mulDiv, \
                              equals, and, or, select and ensure",
                     ),
                 );

@@ -37,12 +37,11 @@ wire_code! {
         Mul = 7,
         Div = 8,
         MulDiv = 9,
-        Min = 10,
-        Equals = 11,
-        Select = 12,
-        And = 13,
-        Or = 14,
-        Ensure = 15,
+        Equals = 10,
+        Select = 11,
+        And = 12,
+        Or = 13,
+        Ensure = 14,
     }
 }
 
@@ -54,7 +53,6 @@ pub enum BinaryOp {
     Sub,
     Mul,
     Div,
-    Min,
     Equals,
     And,
     Or,
@@ -149,7 +147,6 @@ impl ComputeNodeV1 {
             | ComputeOp::Sub
             | ComputeOp::Mul
             | ComputeOp::Div
-            | ComputeOp::Min
             | ComputeOp::Equals
             | ComputeOp::And
             | ComputeOp::Or => (ComputeNode::Binary { op: binary_op(op)?, left: first, right: second }, 2),
@@ -170,7 +167,6 @@ fn binary_code(op: BinaryOp) -> ComputeOp {
         BinaryOp::Sub => ComputeOp::Sub,
         BinaryOp::Mul => ComputeOp::Mul,
         BinaryOp::Div => ComputeOp::Div,
-        BinaryOp::Min => ComputeOp::Min,
         BinaryOp::Equals => ComputeOp::Equals,
         BinaryOp::And => ComputeOp::And,
         BinaryOp::Or => ComputeOp::Or,
@@ -183,7 +179,6 @@ fn binary_op(op: ComputeOp) -> Result<BinaryOp, SpecError> {
         ComputeOp::Sub => Ok(BinaryOp::Sub),
         ComputeOp::Mul => Ok(BinaryOp::Mul),
         ComputeOp::Div => Ok(BinaryOp::Div),
-        ComputeOp::Min => Ok(BinaryOp::Min),
         ComputeOp::Equals => Ok(BinaryOp::Equals),
         ComputeOp::And => Ok(BinaryOp::And),
         ComputeOp::Or => Ok(BinaryOp::Or),
@@ -330,6 +325,29 @@ mod tests {
 
         assert_eq!(check_node(counts, 2, &node), Err(SpecError::BadIndex));
         assert_eq!(check_node(counts, 3, &node), Ok(()));
+    }
+
+    #[test]
+    fn compute_codes_are_pinned() {
+        let codes = [
+            ComputeOp::Value,
+            ComputeOp::Field,
+            ComputeOp::Len,
+            ComputeOp::Rent,
+            ComputeOp::Add,
+            ComputeOp::Sub,
+            ComputeOp::Mul,
+            ComputeOp::Div,
+            ComputeOp::MulDiv,
+            ComputeOp::Equals,
+            ComputeOp::Select,
+            ComputeOp::And,
+            ComputeOp::Or,
+            ComputeOp::Ensure,
+        ]
+        .map(u8::from);
+
+        assert_eq!(codes, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
     }
 
     #[test]

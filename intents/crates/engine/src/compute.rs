@@ -195,7 +195,6 @@ fn binary(op: BinaryOp, left: u128, right: u128) -> Result<u128, EngineError> {
         BinaryOp::Sub => left.checked_sub(right),
         BinaryOp::Mul => left.checked_mul(right),
         BinaryOp::Div => left.checked_div(right),
-        BinaryOp::Min => Some(left.min(right)),
         BinaryOp::Equals => Some(u128::from(left == right)),
         BinaryOp::And => Some(u128::from(left != 0 && right != 0)),
         BinaryOp::Or => Some(u128::from(left != 0 || right != 0)),
