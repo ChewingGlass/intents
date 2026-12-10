@@ -4,6 +4,7 @@
 
 import { unboundLookupInputs } from "#/lookups";
 import type { Action } from "#/model/actions";
+import { isAddress } from "#/model/addresses";
 import type { SlotStep } from "#/model/grammar";
 import type { SlotKind } from "#/model/slot-type";
 import { spendsAmount } from "#/outflows";
@@ -28,6 +29,7 @@ export type FailureKind =
   | "silentMissing"
   | "longAddress"
   | "missingLine"
+  | "rawText"
   | "crashed";
 
 export interface Failure {
@@ -212,4 +214,30 @@ export function silentMissing(parsed: Parsed, lines: readonly string[]): string 
     (step) => !lines.some((line) => line.startsWith(`${step.label.toLowerCase()}:`))
   );
   return silent === undefined ? null : `the empty ${silent.label} slot shows no line`;
+}
+
+const PROGRAM_LOG = /Program (log|data|return|consumed)|invoke \[\d+\]|custom program error/;
+const DOUBLED_PUNCTUATION = /[.,;:!?]\s*[.,;:!?]/;
+
+/// Why a text that the person reads, such as a problem line, a header, a row or the preview, holds
+/// something that is not for a person, or null. An address must show as a label or a short form,
+/// except one of `written`: a row writes the person's own words back into the command. `keys` are
+/// the input and output names of the command's action.
+export function rawText(
+  text: string,
+  keys: readonly string[],
+  written: readonly string[] = []
+): string | null {
+  const words = text.split(/[^\w.@/-]+|\.(?=\s|$)/).filter((word) => word !== "");
+  const address = text
+    .split(/[^1-9A-HJ-NP-Za-km-z]+/)
+    .find((word) => isAddress(word) && !written.includes(word));
+  if (address !== undefined) return `names the address ${address} raw`;
+
+  const key = keys.find((name) => /[A-Z]/.test(name) && words.includes(name));
+  if (key !== undefined) return `names the input key ${key}`;
+  if (/[{}]/.test(text)) return "holds a brace of a template or of JSON";
+  if (PROGRAM_LOG.test(text)) return "holds a line of a program log";
+
+  return DOUBLED_PUNCTUATION.test(text) ? "doubles its punctuation" : null;
 }

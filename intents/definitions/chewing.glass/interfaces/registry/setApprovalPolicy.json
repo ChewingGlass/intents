@@ -41,5 +41,8 @@
         "from": "{inputs.authority}"
       }
     }
+  ],
+  "examples": [
+    {"inputs": {"interface": "chewing.glass/token.transfer", "approveNewVersions": "yes"}, "sentence": "Set approval policy of chewing.glass/token.transfer to approve new versions yes"}
   ]
 }

@@ -22,5 +22,8 @@
   "keywords": ["squad", "safe"],
   "postConditions": [
     { "noOtherOutflows": { "from": "{inputs.creator}" } }
+  ],
+  "examples": [
+    {"inputs": {"members": ["9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM", "CSifu3kDAzyFX9iVh7SytZa9qLnT9YmKs1b46KsHhTC9"], "threshold": "2"}, "outputs": {"multisig": "2iEfJCtSV2C7AdBwKEhBemP2tk2FMSnV31mqDZrztfKk"}, "sentence": "Create multisig of 9WzD…AWWM, CSif…hTC9 needing 2 approvals, at 2iEf…tfKk"}
   ]
 }

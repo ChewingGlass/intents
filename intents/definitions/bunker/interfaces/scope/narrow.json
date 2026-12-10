@@ -19,5 +19,8 @@
   "keywords": ["restrict", "limit", "lock"],
   "postConditions": [
     { "noOutflow": { "from": "{inputs.vault}", "mint": "{outputs.sol}" } }
+  ],
+  "examples": [
+    {"inputs": {"remove": ["chewing.glass/token.swap"], "mode": "scoped"}, "sentence": "Narrow scope by chewing.glass/token.swap with mode scoped"}
   ]
 }

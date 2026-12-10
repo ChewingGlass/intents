@@ -45,5 +45,8 @@
         "from": "{inputs.authority}"
       }
     }
+  ],
+  "examples": [
+    {"inputs": {"program": "CSifu3kDAzyFX9iVh7SytZa9qLnT9YmKs1b46KsHhTC9", "buffer": "2iEfJCtSV2C7AdBwKEhBemP2tk2FMSnV31mqDZrztfKk"}, "outputs": {"executableHash": "8b1e44d0"}, "sentence": "Upgrade CSif…hTC9 to executable 8b1e44d0 from 2iEf…tfKk"}
   ]
 }

@@ -24,5 +24,8 @@
   "display": "Redeem {inputs.amount} from {inputs.vault} by request, paid later in {inputs.asset}",
   "postConditions": [
     { "noOtherOutflows": { "from": "{inputs.owner}" } }
+  ],
+  "examples": [
+    {"inputs": {"vault": "Kamino Lend USDC", "asset": "USDC", "amount": "5"}, "sentence": "Redeem 5 from Kamino Lend USDC by request, paid later in USDC"}
   ]
 }

@@ -18,5 +18,8 @@
   "keywords": ["settings", "expiry"],
   "postConditions": [
     { "noOutflow": { "from": "{inputs.vault}", "mint": "{outputs.sol}" } }
+  ],
+  "examples": [
+    {"inputs": {"maxMessageAgeSeconds": "600"}, "sentence": "Set maximum message lifetime to 600 seconds"}
   ]
 }

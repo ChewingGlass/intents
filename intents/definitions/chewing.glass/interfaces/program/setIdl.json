@@ -41,5 +41,8 @@
         "from": "{inputs.authority}"
       }
     }
+  ],
+  "examples": [
+    {"inputs": {"program": "CSifu3kDAzyFX9iVh7SytZa9qLnT9YmKs1b46KsHhTC9", "buffer": "2iEfJCtSV2C7AdBwKEhBemP2tk2FMSnV31mqDZrztfKk"}, "outputs": {"idlHash": "3f2a9c1d"}, "sentence": "Set IDL of CSif…hTC9 to 3f2a9c1d from 2iEf…tfKk"}
   ]
 }

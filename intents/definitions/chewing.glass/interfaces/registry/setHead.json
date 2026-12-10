@@ -37,5 +37,8 @@
         "from": "{inputs.authority}"
       }
     }
+  ],
+  "examples": [
+    {"inputs": {"document": "chewing.glass/token.transfer@1.1.0"}, "sentence": "Set head to chewing.glass/token.transfer@1.1.0"}
   ]
 }

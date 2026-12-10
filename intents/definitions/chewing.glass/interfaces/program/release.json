@@ -19,5 +19,8 @@
   "display": "Release {inputs.program} from {inputs.buffer} with IDL in {inputs.idlBuffer}",
   "postConditions": [
     { "noOtherOutflows": { "from": "{inputs.authority}" } }
+  ],
+  "examples": [
+    {"inputs": {"program": "CSifu3kDAzyFX9iVh7SytZa9qLnT9YmKs1b46KsHhTC9", "buffer": "2iEfJCtSV2C7AdBwKEhBemP2tk2FMSnV31mqDZrztfKk", "idlBuffer": "E9NsoyZA7Bkz57UpeRt8RvrzhLTjGfjRuZbCEx71x9G8"}, "sentence": "Release CSif…hTC9 from 2iEf…tfKk with IDL in E9Ns…x9G8"}
   ]
 }

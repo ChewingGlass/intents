@@ -34,5 +34,8 @@
         "from": "{inputs.creator}"
       }
     }
+  ],
+  "examples": [
+    {"inputs": {"name": "acme", "authority": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"}, "sentence": "Create the organization acme with the authority 9WzD…AWWM"}
   ]
 }

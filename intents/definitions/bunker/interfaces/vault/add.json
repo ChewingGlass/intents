@@ -22,5 +22,8 @@
   "keywords": ["account", "new vault"],
   "postConditions": [
     { "outflow": { "from": "{inputs.vault}", "mint": "{outputs.sol}", "max": "{inputs.maxRent}" } }
+  ],
+  "examples": [
+    {"inputs": {"index": "1", "maxRent": "0.004"}, "outputs": {"sol": "SOL"}, "sentence": "Add vault 1 for at most 0.004 SOL of rent"}
   ]
 }

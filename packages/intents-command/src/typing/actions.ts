@@ -40,7 +40,7 @@ const TAB: Keystroke = { tab: true };
 const REFUSAL_LIST: OpenIssue = {
   issue: "I-5 no implementation applies, and the line lists each refusal",
   owner: "definitions",
-  kinds: ["notActionable"],
+  kinds: ["notActionable", "rawText"],
 };
 /// The saved world's interfaces predate spec 1.14's `rank`, so route selection opens `via`.
 const UNRANKED_DEVNET: OpenIssue = {

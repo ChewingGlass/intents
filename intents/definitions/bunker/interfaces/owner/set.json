@@ -20,5 +20,8 @@
   "keywords": ["rotate", "owner key"],
   "postConditions": [
     { "outflow": { "from": "{inputs.vault}", "mint": "{outputs.sol}", "max": "{inputs.maxRent}" } }
+  ],
+  "examples": [
+    {"inputs": {"owner": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM", "maxRent": "0.002"}, "outputs": {"sol": "SOL"}, "sentence": "Set bunker owner to 9WzD…AWWM for at most 0.002 SOL of rent"}
   ]
 }

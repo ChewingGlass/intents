@@ -20,5 +20,8 @@
   "keywords": ["allow", "permit"],
   "postConditions": [
     { "outflow": { "from": "{inputs.vault}", "mint": "{outputs.sol}", "max": "{inputs.maxRent}" } }
+  ],
+  "examples": [
+    {"inputs": {"add": ["chewing.glass/token.swap"], "mode": "scoped", "maxRent": "0.0712704"}, "outputs": {"sol": "SOL"}, "sentence": "Widen scope by chewing.glass/token.swap with mode scoped for at most 0.0712704 SOL of rent"}
   ]
 }

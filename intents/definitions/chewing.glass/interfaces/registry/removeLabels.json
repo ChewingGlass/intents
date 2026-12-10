@@ -40,5 +40,8 @@
         "from": "{inputs.authority}"
       }
     }
+  ],
+  "examples": [
+    {"inputs": {"organization": "chewing.glass", "list": "assets", "addresses": ["9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"]}, "sentence": "Remove the labels of 9WzD…AWWM from list assets of chewing.glass"}
   ]
 }

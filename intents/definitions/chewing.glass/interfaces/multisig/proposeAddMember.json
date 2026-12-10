@@ -46,5 +46,8 @@
         "from": "{inputs.member}"
       }
     }
+  ],
+  "examples": [
+    {"inputs": {"multisig": "Team", "transactionIndex": "3", "newMember": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"}, "sentence": "Propose adding 9WzD…AWWM to Team"}
   ]
 }

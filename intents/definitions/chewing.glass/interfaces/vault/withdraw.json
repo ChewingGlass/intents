@@ -19,6 +19,7 @@
     {"name": "position", "interface": "chewing.glass/vault.position@^1", "inputs": {"owner": "{inputs.owner}", "vault": "{inputs.vault}"}},
     {"name": "quote", "interface": "chewing.glass/vault.withdraw.quote@^1", "inputs": {"vault": "{inputs.vault}", "asset": "{inputs.asset}", "shares": "{inputs.shares}"}}
   ],
+  "unranked": "The vault names the one implementation that applies, so no two routes compete.",
   "inputs": [
     { "name": "owner", "type": "address", "signer": true },
     { "name": "vault", "type": "address", "labelKind": "vault" },
@@ -39,5 +40,8 @@
     { "outflow": { "from": "{inputs.owner}", "mint": "{outputs.shareMint}", "max": "{inputs.shares}" } },
     { "inflow": { "to": "{inputs.owner}", "mint": "{inputs.asset}", "min": "{inputs.minAmount}" } },
     { "noOtherOutflows": { "from": "{inputs.owner}" } }
+  ],
+  "examples": [
+    {"inputs": {"vault": "Kamino Lend USDC", "asset": "USDC", "shares": "5", "minAmount": "5.1"}, "outputs": {"shareMint": "Kamino USDC shares"}, "sentence": "Withdraw 5 shares from Kamino Lend USDC for at least 5.1 USDC"}
   ]
 }
