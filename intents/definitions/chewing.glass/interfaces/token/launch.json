@@ -13,6 +13,7 @@
   "reads": [
     {"name": "quote", "interface": "chewing.glass/token.launch.quote@^1", "inputs": {"quote": "{inputs.quote}", "amount": "{inputs.amount}"}}
   ],
+  "baseUnits": { "minTokens": "The intent creates the coin, so its decimals are not on the chain before the plan." },
   "inputs": [
     { "name": "creator", "type": "address", "signer": true },
     { "name": "mint", "type": "mint", "signer": true, "new": true },
