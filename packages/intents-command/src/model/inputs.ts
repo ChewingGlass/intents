@@ -62,7 +62,21 @@ export function referencedOutput(reference: string): string | null {
   return /^\{outputs\.(\w+)\}$/.exec(reference)?.[1] ?? null;
 }
 
+/// The inputs that name the mint of another input's amount, such as a collect's `tokenA`.
+function unitMintInputs(definition: InterfaceDefinition): ReadonlySet<string> {
+  return new Set(
+    definition.inputs.flatMap((input) => {
+      const unit = input.display?.amount;
+      const name = unit !== undefined && "mint" in unit ? referencedInput(unit.mint) : null;
+      return name === null ? [] : [name];
+    })
+  );
+}
+
+/// Each input that the person states although a read fills it: an input of the quote, or of a read
+/// that an amount or a postcondition depends on. The read still fills the mint of an amount.
 export function statedReadInputs(definition: InterfaceDefinition): ReadonlySet<string> {
+  const unitMints = unitMintInputs(definition);
   const conditions = JSON.stringify(definition.postConditions);
   const related = definition.inputs.flatMap((input) => {
     const role = roleOf(input);
@@ -80,6 +94,23 @@ export function statedReadInputs(definition: InterfaceDefinition): ReadonlySet<s
   );
 
   return new Set(
-    related.filter(({ read }) => economicReads.has(read)).map(({ input }) => input.name)
+    related
+      .filter(({ input, read }) => economicReads.has(read) && !unitMints.has(input.name))
+      .map(({ input }) => input.name)
   );
+}
+
+/// The read output that fills the mint of an amount, such as the quote's `tokenA` for a collect's
+/// `minA`, or null when the person or the interface names the mint.
+export function unitMintOutput(
+  definition: InterfaceDefinition,
+  input: Input
+): { read: string; output: string } | null {
+  const unit = input.display?.amount;
+  const name = unit !== undefined && "mint" in unit ? referencedInput(unit.mint) : null;
+  const mint = definition.inputs.find((entry) => entry.name === name);
+  if (mint === undefined || statedReadInputs(definition).has(mint.name)) return null;
+
+  const role = roleOf(mint);
+  return role.kind === "read" ? { read: role.read, output: role.output } : null;
 }

@@ -8,6 +8,7 @@ import { z } from "zod";
 
 import type { Fit } from "#/fill/fit";
 import type { Action } from "#/model/actions";
+import { isAddress, short } from "#/model/addresses";
 import type { OptionStep } from "#/model/grammar";
 
 /// How a stated value relates to its quote: a floor that the person receives, a ceiling that the
@@ -22,6 +23,10 @@ export type Quote =
   | { kind: "quoted"; text: string; decimals: number | null; bound: Bound; source: string }
   | { kind: "failed"; message: string }
   | { kind: "unrouted"; key: string; message: string; fit: Fit };
+
+/// How a row and a line name a quoted value. An address that the slot reads only whole shows short.
+export const quoteLabel = (quote: Extract<Quote, { kind: "quoted" }>): string =>
+  isAddress(quote.text) ? short(quote.text) : quote.text;
 
 /// A quote as the command stands: its own, or one read for another command.
 export type QuoteState = Quote | { kind: "outdated" };

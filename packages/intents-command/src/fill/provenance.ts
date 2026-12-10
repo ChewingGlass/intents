@@ -45,6 +45,6 @@ function venues(pending: PendingRead, action: Action, offered: Offered): string[
       return [];
 
     const label = labelsOfKind(offered, kind).get(value);
-    return [`${words(name)} ${label === undefined ? value : `${label} (${short(value)})`}`];
+    return [`${words(name)} ${label === undefined ? short(value) : `${label} (${short(value)})`}`];
   });
 }

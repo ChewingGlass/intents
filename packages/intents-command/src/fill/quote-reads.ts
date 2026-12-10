@@ -3,11 +3,19 @@
 // no implementation applies, or several do, no quote can read. The wallet then selects a route
 // (`routes.ts`), and each quote holds that fit.
 
-import { isReadAmount } from "@sdp/intents-client/service";
+import { type InterfaceDefinition, isReadAmount } from "@sdp/intents-client/service";
+import { choicesFor, type SlotContext } from "#/choices";
 import type { CommandContext } from "#/context";
+import { isAddress } from "#/model/addresses";
 import type { OptionStep } from "#/model/grammar";
 import { unitsText } from "#/model/holdings";
-import { type Input, referencedInput, referencedOutput, roleOf } from "#/model/inputs";
+import {
+  type Input,
+  referencedInput,
+  referencedOutput,
+  roleOf,
+  unitMintOutput,
+} from "#/model/inputs";
 import type { Parsed } from "#/parse";
 import { checked } from "#/problems";
 import {
@@ -33,6 +41,18 @@ interface QuotedInput {
   output: string;
 }
 
+/// What the command states, and what the quote's read reports.
+interface KnownValues {
+  inputs: Record<string, unknown>;
+  outputs: Record<string, unknown>;
+}
+
+/// The command that a quote is for, and the service that reads a mint's decimals.
+interface QuoteContext {
+  slot: SlotContext;
+  service: CommandService;
+}
+
 type ReadOutcome =
   | { read: string; source: string; outputs: Record<string, unknown> }
   | { read: string; error: string };
@@ -52,34 +72,38 @@ function quotedInputs(parsed: Parsed): QuotedInput[] {
   });
 }
 
-/// The decimals of an amount that the quote reports in base units only, from its mint's input, or
-/// from an output that the quote reports, such as a stake pool's mint. The wallet reads the decimals
-/// of that mint itself.
-async function unitDecimals(
-  input: Input,
-  known: { inputs: Record<string, unknown>; outputs: Record<string, unknown> },
-  service: CommandService
-): Promise<number | null> {
-  const unit = input.display?.amount;
-  if (unit === undefined || !("mint" in unit)) return null;
+/// The mint of an amount: its mint's input, the output of this read that fills that input, or an
+/// output that the quote reports, such as a stake pool's mint.
+function unitMint(quoted: QuotedInput, known: KnownValues, definition: InterfaceDefinition) {
+  const unit = quoted.input.display?.amount;
+  if (unit === undefined || !("mint" in unit)) return undefined;
+
+  const filled = unitMintOutput(definition, quoted.input);
+  if (filled !== null)
+    return filled.read === quoted.read ? known.outputs[filled.output] : undefined;
 
   const reference = referencedInput(unit.mint);
   const output = referencedOutput(unit.mint);
-  const mint =
-    reference !== null
-      ? known.inputs[reference]
-      : output !== null
-        ? known.outputs[output]
-        : unit.mint;
-  return typeof mint === "string" ? service.mintDecimals(mint) : null;
+  if (reference !== null) return known.inputs[reference];
+
+  return output === null ? unit.mint : known.outputs[output];
+}
+
+/// A quoted address as the slot reads it: the word of the choice that names it, such as a mint's
+/// symbol. An address that no choice names stays whole, because the slot reads only that.
+function quotedWord(quoted: QuotedInput, text: string, slot: SlotContext): string {
+  if (!isAddress(text)) return text;
+
+  return choicesFor(quoted.option.slot, slot).find((choice) => choice.value === text)?.key ?? text;
 }
 
 /// The output as the command takes it: a decimal in an amount slot, and base units in any other.
+/// The wallet reads the decimals of an amount that the quote reports in base units only.
 async function quotedValue(
   quoted: QuotedInput,
   value: unknown,
-  known: { inputs: Record<string, unknown>; outputs: Record<string, unknown> },
-  service: CommandService
+  known: KnownValues,
+  context: QuoteContext
 ): Promise<Pick<Extract<Quote, { kind: "quoted" }>, "text" | "decimals"> | null> {
   const amount = quoted.option.slot.type.kind === "amount";
   if (isReadAmount(value))
@@ -88,17 +112,20 @@ async function quotedValue(
       : { text: value.amount, decimals: null };
 
   if (typeof value !== "string" && typeof value !== "number") return null;
-  if (!amount) return { text: String(value), decimals: null };
+  if (!amount) return { text: quotedWord(quoted, String(value), context.slot), decimals: null };
 
-  const decimals = await unitDecimals(quoted.input, known, service);
-  return decimals === null ? null : { text: unitsText(BigInt(value), decimals), decimals };
+  const mint = unitMint(quoted, known, context.slot.action.definition);
+  if (typeof mint !== "string") return null;
+
+  const decimals = await context.service.mintDecimals(mint);
+  return { text: unitsText(BigInt(value), decimals), decimals };
 }
 
 async function quoteOf(
   quoted: QuotedInput,
   outcomes: ReadOutcome[],
   inputs: Record<string, unknown>,
-  context: { definition: Parameters<typeof boundOf>[0]; service: CommandService }
+  context: QuoteContext
 ): Promise<Quote> {
   const outcome = outcomes.find((entry) => entry.read === quoted.read);
   if (outcome === undefined)
@@ -107,11 +134,11 @@ async function quoteOf(
     return { kind: "failed", message: `the ${quoted.read} read failed: ${outcome.error}` };
 
   const known = { inputs, outputs: outcome.outputs };
-  const value = await quotedValue(quoted, outcome.outputs[quoted.output], known, context.service);
+  const value = await quotedValue(quoted, outcome.outputs[quoted.output], known, context);
   if (value === null)
     return { kind: "failed", message: `the ${quoted.read} read gave no ${quoted.output}` };
 
-  const bound = boundOf(context.definition, quoted.input.name);
+  const bound = boundOf(context.slot.action.definition, quoted.input.name);
   return { kind: "quoted", ...value, bound, source: outcome.source };
 }
 
@@ -186,7 +213,10 @@ async function readQuotes(
     )
   );
 
-  const own = { definition: action.definition, service };
+  const own: QuoteContext = {
+    slot: { context, action, values: parsed.values, acting: parsed.acting },
+    service,
+  };
   const quotes = await Promise.all(
     quoted.map(
       async (one) =>

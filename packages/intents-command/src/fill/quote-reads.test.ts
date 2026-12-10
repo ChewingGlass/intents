@@ -10,11 +10,13 @@ import { NO_QUOTES, type Quotes } from "#/quotes";
 import { hintAt } from "#/suggest";
 import {
   testContext as baseContext,
+  definition,
   SWAP_1X_IMPLEMENTATION_DOCUMENTS as IMPLEMENTATION_DOCUMENTS,
+  OFFERED,
   SWAP_1X_OFFERED,
 } from "#/test/definitions";
 import { resetService, serviceState, testCommandService } from "#/test/service";
-import { USDC_MINT, VAULT } from "#/test/wallet";
+import { BOB, USDC_MINT, VAULT } from "#/test/wallet";
 import { wordsOf } from "#/words";
 import { prepare } from "./prepare";
 import { quotedFit, quotesOf, quotesWanted } from "./quote-reads";
@@ -272,5 +274,149 @@ describe("quotes of a bound whose mint the quote reports", () => {
 
     const quotes = await quotesOf(parsed, context, reporting, VAULT);
     expect(quotes.inputs.get("minOut")).toMatchObject({ kind: "quoted", text: "0.009653" });
+  });
+});
+
+describe("quotes of a collect, whose quote reports the mints of its bounds", () => {
+  // biome-ignore lint/security/noSecrets: a public devnet address.
+  const POSITION = "G7atc7TrEqZ68zH9nka8WWmr3A8rVt6oXNYH86W42N7r";
+  const COLLECT = `collect fees and rewards of ${POSITION}`;
+  const SOL_MINT = "11111111111111111111111111111111";
+  const collecting = (tokenB: string): CommandService => ({
+    ...testCommandService,
+    read: async (read) => ({
+      interface: read.interface,
+      implementation: read.implementation ?? "",
+      recipe: "read",
+      outputs: { tokenA: SOL_MINT, tokenB, minA: "1000000", minB: "20000", transactionIndex: "42" },
+      rawOutputs: "",
+      message: "",
+      display: "",
+    }),
+  });
+  const context = () => baseContext();
+
+  it("states only the bounds, and reads each bound's mint from the quote", async () => {
+    const parsed = read(COLLECT, context());
+    const options = parsed.action?.phrase.options.map((option) => option.slot.key);
+    expect(options).toEqual(expect.arrayContaining(["minA", "minB"]));
+    expect(options).not.toEqual(expect.arrayContaining(["tokenA"]));
+    expect(options).not.toEqual(expect.arrayContaining(["tokenB"]));
+
+    const quotes = await quotesOf(parsed, context(), collecting(USDC_MINT), VAULT);
+    expect(quotes.inputs.get("minA")).toMatchObject({ kind: "quoted", text: "0.001" });
+    expect(quotes.inputs.get("minB")).toMatchObject({ kind: "quoted", text: "0.02" });
+  });
+
+  it("fills the mints from the quote, and leaves the stated bounds to the service", async () => {
+    const text = `${COLLECT} min a 0.001 min b 0.02`;
+
+    await expect(
+      prepare(read(text, context()), context(), collecting(USDC_MINT), VAULT)
+    ).resolves.toMatchObject({
+      kind: "ready",
+      prepared: {
+        intent: {
+          inputs: {
+            tokenA: SOL_MINT,
+            tokenB: USDC_MINT,
+            minA: { decimal: "0.001" },
+            minB: { decimal: "0.02" },
+          },
+        },
+      },
+    });
+  });
+
+  it("converts the bounds of a proposed collect with the mints that the quote reports", async () => {
+    const team = {
+      name: "team",
+      address: BOB,
+      vault: VAULT,
+      threshold: 1,
+      holdings: [],
+      proposals: [],
+    };
+    const proposing = baseContext({ multisigs: [team] }, { kind: "multisig", name: "team" });
+    const text = `propose transaction ${COLLECT} min a 0.001 min b 0.02`;
+
+    // The Squads proposal's `applies` reads the multisig, which the test service cannot.
+    resetService(
+      IMPLEMENTATION_DOCUMENTS.map((document) =>
+        document.id === "chewing.glass/squads.v4.propose" ? { ...document, applies: [] } : document
+      )
+    );
+    await expect(
+      prepare(read(text, proposing), proposing, collecting(USDC_MINT), VAULT)
+    ).resolves.toMatchObject({
+      kind: "ready",
+      prepared: {
+        intent: { inputs: { transaction: { inputs: { minA: "1000000", minB: "20000" } } } },
+      },
+    });
+  });
+
+  it("names a position that no list labels by its short address", async () => {
+    const quotes = await quotesOf(
+      read(COLLECT, context()),
+      context(),
+      collecting(USDC_MINT),
+      VAULT
+    );
+
+    expect(quotes.inputs.get("minA")).toMatchObject({
+      source: "quoted by orca whirlpools, position G7at…2N7r",
+    });
+  });
+});
+
+describe("quotes of a mint that the person states", () => {
+  // biome-ignore lint/security/noSecrets: a public devnet address.
+  const POSITION = "G7atc7TrEqZ68zH9nka8WWmr3A8rVt6oXNYH86W42N7r";
+  // biome-ignore lint/security/noSecrets: a public devnet address.
+  const UNLISTED_MINT = "Fq9Rx2bP4hTJw6Q8fb4ixtRYp4MMNBNbWFkTQLvhWd2u";
+  const COLLECT = `collect fees and rewards of ${POSITION}`;
+  const collect = definition("chewing.glass/liquidity.collect");
+  /// The collect without the units of its bounds, so the person states each mint that the quote reports.
+  const unitless = {
+    ...collect,
+    inputs: collect.inputs.map(({ display: _display, ...input }) => input),
+  };
+  const offered = {
+    ...OFFERED,
+    definitions: new Map([...OFFERED.definitions, [collect.id, unitless]]),
+  };
+  const context = () => baseContext({}, { kind: "wallet" }, new Map(), [], offered);
+  const quoting = (tokenB: string): CommandService => ({
+    ...testCommandService,
+    read: async (read) => ({
+      interface: read.interface,
+      implementation: read.implementation ?? "",
+      recipe: "read",
+      outputs: { tokenA: USDC_MINT, tokenB, minA: "1000000", minB: "20000" },
+      rawOutputs: "",
+      message: "",
+      display: "",
+    }),
+  });
+
+  it("writes a quoted mint by the symbol that the slot reads", async () => {
+    const quotes = await quotesOf(read(COLLECT, context()), context(), quoting(USDC_MINT), VAULT);
+
+    expect(quotes.inputs.get("tokenA")).toMatchObject({ kind: "quoted", text: "USDC" });
+  });
+
+  it("shows a quoted mint that no choice names by its short address", async () => {
+    const quotes = await quotesOf(
+      read(COLLECT, context()),
+      context(),
+      quoting(UNLISTED_MINT),
+      VAULT
+    );
+    const quoted = { ...context(), quotes };
+    const hint = hintAt(`${COLLECT} token b `, `${COLLECT} token b `.length, quoted);
+
+    expect(quotes.inputs.get("tokenB")).toMatchObject({ kind: "quoted", text: UNLISTED_MINT });
+    expect(hint.items[0]).toMatchObject({ word: UNLISTED_MINT, label: "Fq9R…Wd2u" });
   });
 });
