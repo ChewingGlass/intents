@@ -306,7 +306,7 @@ impl Interface<'_> {
         self.post_condition_message(condition)?.check(counts)?;
 
         match CheckKind::try_from(condition.check)? {
-            CheckKind::InvokesOnly | CheckKind::SetsAuthority => return Err(SpecError::BadCode),
+            CheckKind::InvokesOnly => return Err(SpecError::BadCode),
             CheckKind::Delegates => counts.check_value(condition.delegate().try_into()?)?,
             _ if condition.programs.count != 0 => return Err(SpecError::BadCode),
             CheckKind::Outflow

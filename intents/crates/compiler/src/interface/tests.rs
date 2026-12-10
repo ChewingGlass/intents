@@ -43,15 +43,6 @@ fn an_amount_display_takes_its_decimals_from_a_u8() {
 }
 
 #[test]
-fn an_interface_cannot_state_sets_authority() {
-    let sets = r#"{ "setsAuthority": { "account": "{inputs.to}", "to": "{inputs.from}" } }"#;
-    let text = edit(TOKEN_TRANSFER, r#"{ "noOtherOutflows": { "from": "{inputs.from}" } }"#, sets);
-    let report = compile_interface(&text, &publishers()).unwrap_err();
-
-    assert_eq!(report.codes(), [Code::InvalidValue]);
-}
-
-#[test]
 fn an_interface_cannot_state_invokes_only() {
     let text =
         edit(TOKEN_TRANSFER, r#"{ "noOtherOutflows": { "from": "{inputs.from}" } }"#, r#"{ "invokesOnly": [] }"#);

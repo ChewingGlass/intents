@@ -111,29 +111,17 @@ impl<C: Chain> Values<'_, '_, C> {
             CheckKind::NoOtherOutflows => self.no_other_outflows(&address(first)?, all)?,
             CheckKind::NoAuthorityChange => {
                 let account = address(first)?;
-                let sets = all.iter().any(|condition| condition.check.check == u8::from(CheckKind::SetsAuthority));
-                let (known, passed) = match (self.built_remotely()?, sets) {
-                    (false, false) => ("", ""),
-                    (false, true) => ("", " that this intent does not pass on"),
-                    (true, false) => (" that the registry knows", ""),
-                    (true, true) => (" that the registry knows", " and that this intent does not pass on"),
+                let known = match self.built_remotely()? {
+                    false => "",
+                    true => " that the registry knows",
                 };
 
                 format!(
-                    "{} keeps its {} authorities{known}{passed}, and {}",
+                    "{} keeps its {} authorities{known}, and {}",
                     self.name(&account),
                     self.authority_kinds()?,
                     self.token_authorities(&account, all)?
                 )
-            }
-            CheckKind::SetsAuthority => {
-                let declared = self.declared_kind_names()?;
-                let kinds = match declared.is_empty() {
-                    true => "declared".to_string(),
-                    false => declared.join(" or "),
-                };
-
-                format!("Each {kinds} authority of {} that a signer holds passes to {}", name(first)?, name(second)?)
             }
             CheckKind::InvokesOnly => self.invokes_only(check)?,
             CheckKind::Delegates => {

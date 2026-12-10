@@ -234,8 +234,7 @@ impl Implementation<'_> {
             }
             CheckKind::Delegates => counts.check_value(ValueRef::try_from(condition.delegate())?)?,
             _ if condition.programs.count != 0 => return Err(SpecError::BadCode),
-            CheckKind::SetsAuthority
-            | CheckKind::Outflow
+            CheckKind::Outflow
             | CheckKind::Inflow
             | CheckKind::NoOtherOutflows
             | CheckKind::NoAuthorityChange

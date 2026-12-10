@@ -56,8 +56,7 @@ pub(crate) fn delegation_rules(conditions: &[Condition]) -> Result<Vec<Delegatio
             | Condition::NoOtherOutflows { .. }
             | Condition::NoAuthorityChange { .. }
             | Condition::InvokesOnly
-            | Condition::Closes { .. }
-            | Condition::SetsAuthority { .. } => None,
+            | Condition::Closes { .. } => None,
         })
         .try_fold(Vec::<DelegationRule>::new(), |mut rules, rule| {
             if let Some(existing) =

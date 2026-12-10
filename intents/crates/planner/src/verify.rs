@@ -12,8 +12,7 @@ use sdp_intents_engine::payers::{declared_prefund, is_funder_slot, system_fundin
 use sdp_intents_engine::token::{TokenAccount, TokenIdentity};
 use sdp_intents_engine::{DeclaredKind, Rent};
 use sdp_intents_guards::{
-    declared_authorities_hold, sol_controllers, sol_held, span_signers, Guard, GuardError, GuardedAccount,
-    KeptAuthorities, Meta,
+    declared_authorities_hold, sol_controllers, sol_held, span_signers, Guard, GuardError, GuardedAccount, Meta,
 };
 use sdp_intents_render::{Table, Values};
 
@@ -228,10 +227,7 @@ impl<'v, 'a> Verification<'v, 'a> {
     }
 
     fn check_signer_authorities(&self) -> Result<(), PlanError> {
-        let conditions = self.conditions()?;
-        let passed = self.passed_authorities(&conditions)?;
-
-        if !self.declared_authorities_hold(&passed)? {
+        if !self.declared_authorities_hold()? {
             return Err(PlanError::CheckFailed(
                 "an authority that a signer holds in an account of a declared kind changes".into(),
             ));
@@ -275,22 +271,9 @@ impl<'v, 'a> Verification<'v, 'a> {
         })
     }
 
-    /// The account and the new key of each `setsAuthority`.
-    fn passed_authorities(&self, all: &[Condition<'_>]) -> Result<Vec<(Address, Address)>, PlanError> {
-        all.iter()
-            .filter(|condition| condition.check.check == u8::from(CheckKind::SetsAuthority))
-            .map(|condition| {
-                let [account, to, _] = condition.check.args.map(ValueRef::try_from);
-
-                Ok((self.values.address(account?, condition.table)?, self.values.address(to?, condition.table)?))
-            })
-            .collect()
-    }
-
-    /// Whether each declared authority that a signer input holds before the transaction holds after
-    /// it: its bytes stay, or it names the key that a `setsAuthority` in `passed` states.
-    fn declared_authorities_hold(&self, passed: &[(Address, Address)]) -> Result<bool, PlanError> {
-        let kept = KeptAuthorities { owners: &self.signer_inputs, passed };
+    /// Whether each declared authority that a signer input holds before the transaction keeps its
+    /// bytes after it.
+    fn declared_authorities_hold(&self) -> Result<bool, PlanError> {
         let guarded = |snapshot: &Snapshot, account: &'v Account| GuardedAccount {
             address: snapshot.address,
             owner: account.owner,
@@ -301,7 +284,7 @@ impl<'v, 'a> Verification<'v, 'a> {
         self.snapshots.iter().try_fold(true, |hold, snapshot| {
             let (before, after) = (guarded(snapshot, &snapshot.before), guarded(snapshot, &snapshot.after));
 
-            let held = declared_authorities_hold(&self.account_kinds, &kept, &before, &after);
+            let held = declared_authorities_hold(&self.account_kinds, &self.signer_inputs, &before, &after);
 
             Ok::<_, PlanError>(hold && held.map_err(PlanError::Guard)?)
         })
@@ -338,7 +321,6 @@ impl<'v, 'a> Verification<'v, 'a> {
             CheckKind::InvokesOnly => self.invokes_only(condition.check.programs),
             CheckKind::NoOutflow => Ok(self.outflow(&address(first)?, &address(second)?)? == 0),
             CheckKind::Closes => Ok(self.closes(&address(first)?, &address(second)?)),
-            CheckKind::SetsAuthority => self.declared_authorities_hold(&[(address(first)?, address(second)?)]),
         }
     }
 
@@ -653,11 +635,10 @@ mod tests {
     /// The program of the declared slot and the owner of the declared kind.
     const PROGRAM: &str = "Stake11111111111111111111111111111111111111";
 
-    /// The SPL Token transfer with `declarations` before its postconditions, and `condition` first
-    /// among them.
-    fn declared(declarations: &str, condition: &str) -> Compiled {
+    /// The SPL Token transfer with `declarations` before its postconditions.
+    fn declared(declarations: &str) -> Compiled {
         let source = include_str!("../../../definitions/chewing.glass/implementations/splToken/transfer.json")
-            .replace("\n  \"postConditions\": [", &format!("\n  {declarations},\n  \"postConditions\": [{condition}"));
+            .replace("\n  \"postConditions\": [", &format!("\n  {declarations},\n  \"postConditions\": ["));
 
         Compiled::compile(&source, include_str!("../../../fixtures/intents/spl-token-transfer.json"))
     }
@@ -693,9 +674,9 @@ mod tests {
             Verification::new(&recipe, &[], &[], &instructions, 5_000, Rent::HIGHEST).unwrap().check_payers()
         };
 
-        assert_eq!(check(&declared(&slot, "")), Ok(()));
+        assert_eq!(check(&declared(&slot)), Ok(()));
         assert!(check(&Compiled::spl_transfer()).is_err_and(|error| error.to_string().contains("funder slot")));
-        assert!(check(&declared(&other_slot, "")).is_err(), "a slot names one account");
+        assert!(check(&declared(&other_slot)).is_err(), "a slot names one account");
     }
 
     /// An account that the declared slot's instruction creates with `lamports`, and its rent payer.
@@ -729,10 +710,10 @@ mod tests {
 
             verification.check_payers().map(|()| verification.rent_cap())
         };
-        let prefunded = declared(&slot(r#", "prefund": { "maxLamports": "1000" }"#), "");
+        let prefunded = declared(&slot(r#", "prefund": { "maxLamports": "1000" }"#));
 
-        assert_eq!(check(&declared(&slot(""), ""), minimum), Ok(minimum));
-        assert!(check(&declared(&slot(""), ""), minimum.saturating_add(1)).is_err(), "no prefund is declared");
+        assert_eq!(check(&declared(&slot("")), minimum), Ok(minimum));
+        assert!(check(&declared(&slot("")), minimum.saturating_add(1)).is_err(), "no prefund is declared");
         assert_eq!(check(&prefunded, minimum.saturating_add(1_000)), Ok(minimum.saturating_add(1_000)));
         assert!(check(&prefunded, minimum.saturating_add(1_001)).is_err(), "the prefund is bounded");
     }
@@ -779,7 +760,7 @@ mod tests {
     /// Rule 3 keeps a declared authority that a signer input holds.
     #[test]
     fn a_declared_authority_of_a_signer_does_not_change() {
-        let compiled = declared(KINDS, "");
+        let compiled = declared(KINDS);
         let payer = account(PAYER);
         let recipe = recipe(&compiled, &payer);
         let check = |snapshot: Snapshot| {
@@ -838,13 +819,8 @@ mod tests {
 
     /// The sentences of `noOtherOutflows` and `noAuthorityChange` for the sender, which counts
     /// accounts by kind.
-    fn kind_sentences(remote: bool, sets: bool) -> Vec<String> {
-        let passes = match sets {
-            true => r#"{ "setsAuthority": { "account": "{inputs.to}", "to": "{inputs.mint}" } },"#,
-            false => "",
-        };
-        let conditions = format!(r#"{passes}{{ "noAuthorityChange": {{ "account": "{{inputs.from}}" }} }},"#);
-        let compiled = sol_transfer(remote, &conditions);
+    fn kind_sentences(remote: bool) -> Vec<String> {
+        let compiled = sol_transfer(remote, r#"{ "noAuthorityChange": { "account": "{inputs.from}" } },"#);
         let from = account(FROM);
 
         Values::new(&recipe(&compiled, &from), &NoAccounts)
@@ -870,13 +846,8 @@ mod tests {
         };
         let keeps = |scope: &str| format!("{FROM} keeps its {kinds} authorities{scope}, and {tokens}");
 
-        assert_eq!(kind_sentences(false, false), [outflows(""), keeps("")]);
-        assert_eq!(kind_sentences(false, true), [outflows(""), keeps(" that this intent does not pass on")]);
-        assert_eq!(kind_sentences(true, false), [outflows(" of a known kind"), keeps(" that the registry knows")]);
-        assert_eq!(
-            kind_sentences(true, true),
-            [outflows(" of a known kind"), keeps(" that the registry knows and that this intent does not pass on")]
-        );
+        assert_eq!(kind_sentences(false), [outflows(""), keeps("")]);
+        assert_eq!(kind_sentences(true), [outflows(" of a known kind"), keeps(" that the registry knows")]);
 
         let guarantees = |remote| {
             let compiled = sol_transfer(remote, "");
@@ -889,29 +860,5 @@ mod tests {
         assert_eq!(remote.last().map(String::as_str), Some(REMOTE_BUILD));
         assert_eq!(remote.iter().filter(|sentence| *sentence == REMOTE_BUILD).count(), 1);
         assert!(!guarantees(false).iter().any(|sentence| sentence == REMOTE_BUILD));
-    }
-
-    /// A `setsAuthority` names the change, so the authority must pass to the key that it names.
-    #[test]
-    fn a_sets_authority_allows_the_change_that_it_names() {
-        let sets = r#"{ "setsAuthority": { "account": "{inputs.to}", "to": "{inputs.mint}" } },"#;
-        let compiled = declared(KINDS, sets);
-        let payer = account(PAYER);
-        let recipe = recipe(&compiled, &payer);
-        let check = |snapshot: Snapshot| {
-            let snapshots = [snapshot];
-            let verification = Verification::new(&recipe, &[], &snapshots, &[], 5_000, Rent::HIGHEST).unwrap();
-            let conditions = verification.conditions().unwrap();
-            let sets = conditions.first().unwrap();
-
-            verification.check_signer_authorities().and_then(|()| verification.holds(sets, &conditions))
-        };
-
-        let guarantees = Values::new(&recipe, &NoAccounts).guarantees().unwrap();
-        let sentence = format!("Each test vault authority of {TO} that a signer holds passes to {MINT}");
-        assert!(guarantees.contains(&sentence), "{guarantees:?}");
-        assert_eq!(check(kind_snapshot(TO, FROM, MINT)), Ok(true));
-        assert!(check(kind_snapshot(TO, FROM, FROM)).is_err(), "the authority passes");
-        assert!(check(kind_snapshot(TO, FROM, PAYER)).is_err(), "the authority passes to the named key only");
     }
 }

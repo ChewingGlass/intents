@@ -37,8 +37,7 @@ pub(super) fn movements<C: Chain>(
                 | CheckKind::Delegates
                 | CheckKind::NoDelegate
                 | CheckKind::NoOutflow
-                | CheckKind::Closes
-                | CheckKind::SetsAuthority => return Ok(None),
+                | CheckKind::Closes => return Ok(None),
             };
             let [party, mint_ref, amount] = check.args.map(ValueRef::try_from);
             if values.address(party?, Table::Interface)? != actor {

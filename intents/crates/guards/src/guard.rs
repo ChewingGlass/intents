@@ -96,12 +96,11 @@ mod tests {
     }
 
     fn spl_transfer() -> Documents {
-        declared_transfer("", "")
+        declared_transfer("")
     }
 
-    /// The SPL Token transfer, with `declarations` before its postconditions, and `condition` first
-    /// among them.
-    fn declared_transfer(declarations: &str, condition: &str) -> Documents {
+    /// The SPL Token transfer, with `declarations` before its postconditions.
+    fn declared_transfer(declarations: &str) -> Documents {
         let mut catalog = Catalog::default().with_publisher("chewing.glass", Address([7; 32])).compile_read_interfaces(
             std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/chewing.glass/interfaces")),
         );
@@ -113,10 +112,9 @@ mod tests {
         let source = include_str!("../../../definitions/chewing.glass/implementations/splToken/transfer.json");
         let source = match declarations.is_empty() {
             true => std::borrow::ToOwned::to_owned(source),
-            false => source.replace(
-                "\n  \"postConditions\": [",
-                &std::format!("\n{declarations},\n  \"postConditions\": [{condition}"),
-            ),
+            false => {
+                source.replace("\n  \"postConditions\": [", &std::format!("\n{declarations},\n  \"postConditions\": ["))
+            }
         };
         let implementation = catalog.compile_implementation(&source).unwrap().bytes.clone();
         let intent = include_str!("../../../fixtures/intents/spl-token-transfer.json")
@@ -284,17 +282,13 @@ mod tests {
     const KIND_OWNER: [u8; 32] = [11; 32];
     const VAULT: [u8; 32] = [12; 32];
 
-    fn kind_declared(sets: bool) -> Documents {
+    fn kind_declared() -> Documents {
         let kinds = std::format!(
             r#"  "accountKinds": [{{ "name": "test vault", "owner": "{}", "discriminator": "aa", "authorities": [{{ "offset": "1" }}] }}]"#,
             base58(KIND_OWNER)
         );
-        let sets = match sets {
-            true => r#"{ "setsAuthority": { "account": "{inputs.to}", "to": "{inputs.mint}" } },"#,
-            false => "",
-        };
 
-        declared_transfer(&kinds, sets)
+        declared_transfer(&kinds)
     }
 
     /// The vault names `authority` at byte 1.
@@ -331,7 +325,7 @@ mod tests {
     /// another owner may change.
     #[test]
     fn a_declared_authority_of_a_signer_does_not_change() {
-        let documents = kind_declared(false);
+        let documents = kind_declared();
         let account = |address, owner, data| GuardedAccount { address: Address(address), owner, lamports: 1, data };
         let (held, taken, other, other_taken) = (vault(FROM), vault(TO), vault([5; 32]), vault([6; 32]));
         let kind = Address(KIND_OWNER);
@@ -350,19 +344,6 @@ mod tests {
             Ok(()),
             "an account of another owner is not of the kind"
         );
-    }
-
-    /// A `setsAuthority` names the key that the signer's authority passes to, and the guards check
-    /// that key instead of the key before the span.
-    #[test]
-    fn a_sets_authority_passes_the_declared_key() {
-        let documents = kind_declared(true);
-        let account = |data| GuardedAccount { address: Address(TO), owner: Address(KIND_OWNER), lamports: 1, data };
-        let (held, passed, taken) = (vault(FROM), vault(MINT), vault([5; 32]));
-
-        assert_eq!(holds_declared(&documents, &[account(&held)], &[account(&passed)]), Ok(()));
-        assert_eq!(holds_declared(&documents, &[account(&held)], &[account(&held)]), Err(GuardError::Violated));
-        assert_eq!(holds_declared(&documents, &[account(&held)], &[account(&taken)]), Err(GuardError::Violated));
     }
 
     fn transfer(source_after: u64, destination_after: u64, source_owner_after: [u8; 32]) -> Result<(), GuardError> {

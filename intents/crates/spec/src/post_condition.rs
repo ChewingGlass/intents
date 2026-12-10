@@ -20,17 +20,12 @@ wire_code! {
         /// `from`'s token accounts of the mint close in the span. Each ends with no lamports, so it
         /// holds nothing, and its lamports go to `from`. `args` are `from` and `mint`.
         Closes = 9,
-        /// Each authority of the account's kind that a signer input holds before the span names
-        /// `to` after it. `args` are the account and `to`. Only an implementation can state it,
-        /// because the account kinds are its own.
-        SetsAuthority = 10,
     }
 }
 
 /// `args` are `from`, `mint`, and `max` for an outflow, `to`, `mint`, and `min` for an inflow,
-/// `from`, `mint`, and `max` for a delegation, the account and `to` for `SetsAuthority`, and the
-/// account first for the other checks. An unused
-/// argument has source `None`.
+/// `from`, `mint`, and `max` for a delegation, and the account first for the other checks. An
+/// unused argument has source `None`.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
 pub struct PostConditionV1 {

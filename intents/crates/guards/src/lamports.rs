@@ -73,8 +73,7 @@ impl GuardInputs<'_> {
             | Condition::NoAuthorityChange { .. }
             | Condition::InvokesOnly
             | Condition::Delegates { .. }
-            | Condition::NoDelegate { .. }
-            | Condition::SetsAuthority { .. } => None,
+            | Condition::NoDelegate { .. } => None,
         });
 
         [*self.payers.fee, *self.payers.rent].into_iter().chain(named).fold(Vec::new(), |mut subjects, address| {
@@ -208,8 +207,7 @@ impl GuardInputs<'_> {
                 | Condition::InvokesOnly
                 | Condition::Delegates { .. }
                 | Condition::NoDelegate { .. }
-                | Condition::Closes { .. }
-                | Condition::SetsAuthority { .. } => None,
+                | Condition::Closes { .. } => None,
             };
 
             Ok(stricter(bound, next))

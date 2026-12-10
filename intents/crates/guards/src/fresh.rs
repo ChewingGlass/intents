@@ -115,8 +115,7 @@ impl GuardInputs<'_> {
             | Condition::InvokesOnly
             | Condition::Delegates { .. }
             | Condition::NoDelegate { .. }
-            | Condition::Closes { .. }
-            | Condition::SetsAuthority { .. } => sum,
+            | Condition::Closes { .. } => sum,
         });
 
         u64::try_from(stated).unwrap_or(u64::MAX)
