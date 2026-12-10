@@ -45,7 +45,7 @@ export function PublishedDocument(props: {
     <>
       <div className="section-sub">
         The {props.noun} as the service decompiles it from the registry, in the format of{" "}
-        <code>intents/definitions</code>.
+        <code>definitions</code>.
       </div>
       <Code text={JSON.stringify(published.document, null, 2)} />
       <div className="section-sub">

@@ -16,7 +16,7 @@ const WORLD = join(fileURLToPath(new URL(".", import.meta.url)), "fixtures", "wo
 // The fixture is the JSON that `worldJson` wrote.
 const world = worldOf(JSON.parse(readFileSync(WORLD, "utf8")) as WorldJson);
 
-/// A known issue of a published document, which `intents/definitions/ux-baseline.json` holds too.
+/// A known issue of a published document, which `definitions/ux-baseline.json` holds too.
 /// `failures` names the failures it explains, and `misread` that the command reads otherwise. An
 /// issue that no longer shows fails the walk, so the entry goes when the document is fixed.
 interface Known {

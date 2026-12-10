@@ -130,18 +130,18 @@ async function startKora(ship, door, local, keys, logs) {
   const log = join(logs, "kora.log");
   const kora = [
     "--config",
-    join(ship.intents, "devnet/kora.toml"),
+    join(ship.repo, "devnet/kora.toml"),
     "rpc",
     "start",
     "--port",
     String(KORA_PORT),
     "--signers-config",
-    join(ship.intents, "devnet/kora-signers.toml"),
+    join(ship.repo, "devnet/kora-signers.toml"),
   ];
   startDetached({
     command: process.execPath,
-    args: [join(ship.intents, "scripts/ship/supervise.mjs"), log, "--", local.koraBin, ...kora],
-    cwd: ship.intents,
+    args: [join(ship.repo, "scripts/ship/supervise.mjs"), log, "--", local.koraBin, ...kora],
+    cwd: ship.repo,
     env: door.keyedEnv({
       SHIP_REDACT_URL: door.url,
       KORA_API_KEY: keys.apiKey,
@@ -171,13 +171,13 @@ async function startService(ship, door, sponsor, keys, logs) {
   startDetached({
     command: process.execPath,
     args: [
-      join(ship.intents, "scripts/ship/supervise.mjs"),
+      join(ship.repo, "scripts/ship/supervise.mjs"),
       log,
       "--",
-      join(ship.intents, "target/debug/sdp-intents-service"),
+      join(ship.repo, "target/debug/sdp-intents-service"),
       ...service,
     ],
-    cwd: ship.intents,
+    cwd: ship.repo,
     env: door.keyedEnv({ SHIP_REDACT_URL: door.url, INTENTS_KORA_API_KEY: keys.apiKey }),
     log,
   });
@@ -208,11 +208,7 @@ const VITES = [
 async function rebuild(ship) {
   for (const [name, command, cwd] of [
     ["verifier-wasm", ["node", "packages/sdp-intents-verifier/build-wasm.mjs"], ship.repo],
-    [
-      "service-build",
-      ["cargo", "build", "-q", "--locked", "-p", "sdp-intents-service"],
-      ship.intents,
-    ],
+    ["service-build", ["cargo", "build", "-q", "--locked", "-p", "sdp-intents-service"], ship.repo],
   ]) {
     const result = await runLogged({ command, cwd, log: join(ship.logs, `restart-${name}.log`) });
     if (!result.ok) throw new Error(`${name} failed. See ${result.log}`);
@@ -229,7 +225,7 @@ export async function restart(ship, door) {
   if (refusal) throw new Error(refusal);
 
   const keys = relayKeys(local.koraDir);
-  const logs = join(ship.intents, "target/ship-logs");
+  const logs = join(ship.repo, "target/ship-logs");
   mkdirSync(logs, { recursive: true });
 
   const running = { kora: listeners(KORA_PORT), service: listeners(8790) };

@@ -24,7 +24,7 @@ A "no" to any question is a result. Record why, and stop.
 ## Step 1: read the source
 
 Read before writing any code, and write down the answers in this file under "Findings". The Privacy
-Rings source is the fork at `~/source/zolana`, at the commit that `intents/crates/privacy-rings`
+Rings source is the fork at `~/source/zolana`, at the commit that `crates/privacy-rings`
 pins (`e97a1393`, Zolana `v0.6.0-alpha` with three dependency bumps).
 
 | Question | Where to look |
@@ -34,13 +34,13 @@ pins (`e97a1393`, Zolana `v0.6.0-alpha` with three dependency bumps).
 | How a ring program calls the pool (`ring_transact`), and whether a withdrawal can pay the program's own PDA | `programs/shielded-pool`, `sdk-libs/program/src/client/program_owner.rs` |
 | An existing ring program to copy | `sdk-libs/program/tests/wasm/program` |
 | The CPI depth: SDP program, then Kamino, then the token program, and SDP program, then the pool | The pool's own CPIs in `programs/shielded-pool` |
-| Whether the surfnet deploy can activate a ring | `intents/programs/tools/deploy-surfnet.mjs`, `fetch-zolana.mjs`, `zolana-artifacts.json` |
+| Whether the surfnet deploy can activate a ring | `programs/tools/deploy-surfnet.mjs`, `fetch-zolana.mjs`, `zolana-artifacts.json` |
 
 ## Step 2: build
 
 One program and one test. No intents definitions, wallet driver, service, or playground changes.
 
-**Program** `intents/programs/private-earn` (Anchor v2, like `intents/programs/registry`):
+**Program** `programs/private-earn` (Anchor v2, like `programs/registry`):
 
 - `deposit { spend, kamino accounts }`: calls the pool's `ring_transact` with the owner's spend,
   which withdraws USDC to the program's token account. Then deposits that USDC into Kamino as the
@@ -55,7 +55,7 @@ One program and one test. No intents definitions, wallet driver, service, or pla
 **Test** on the surfnet that `just e2e` starts, with Privacy Rings and Kamino as the e2e places
 them:
 
-1. Shield USDC for an owner, with the existing driver in `intents/crates/privacy-rings`.
+1. Shield USDC for an owner, with the existing driver in `crates/privacy-rings`.
 2. Deposit privately. Assert that the receipt holds the shares and that the owner's notes dropped by
    the amount.
 3. Withdraw privately. Assert that the owner holds a new note of at least the amount, less Kamino's
@@ -77,8 +77,8 @@ them:
 
 ## Context
 
-- Code: branch `prototype/intents`. Rust crates in `intents/crates`, programs in
-  `intents/programs` (a separate workspace), e2e in `intents/e2e`.
+- Code: branch `prototype/intents`. Rust crates in `crates`, programs in
+  `programs` (a separate workspace), e2e in `e2e`.
 - Builds: `cargo build-sbf` needs `PATH="$HOME/.local/share/solana/install/active_release/bin:$PATH"`.
   The registry tests load `programs/target/deploy/*.so`, so rebuild after a program change.
 - The e2e starts surfpool, deploys the programs, starts Photon and the prover, and runs
@@ -104,7 +104,7 @@ From the fork at `e97a1393`. Paths are relative to `~/source/zolana`.
 | A ring program to copy | `program-tests/ring-test-program`: pinocchio, forwards each ring instruction, signs `ring_auth`. `sdk-libs/program/tests/wasm/program` is a ZK program client, not a ring program. |
 | The client | `Submission` builds only `transact`. A ring spend follows `program-tests/test-utils/src/ring/ring_transact.rs`: build a `ConfidentialTransaction`, set the discriminator to `RING_TRANSACT` and `ring_data_hash`, prove with `RingTransferProver` (key `transfer_ring_<in>_<out>`, which the prover fetches), and assemble the data with `ConfidentialRingEddsa`. |
 | CPI depth | Deposit: program, then kvault, then klend, then Token is 4. Program, then pool, then Token or the pool's event is 3. The withdrawal is the same. Agave allows 5. Photon reads pool events under a CPI (`services/photon/src/ingester/parser/event_site.rs`). |
-| The surfnet | `deploy-surfnet.mjs` places the pool and the localnet snapshot: the protocol config, the asset counter, and tree `777pvSGe…`. It places every program in `intents/programs`, so the new program needs no change there. |
+| The surfnet | `deploy-surfnet.mjs` places the pool and the localnet snapshot: the protocol config, the asset counter, and tree `777pvSGe…`. It places every program in `programs`, so the new program needs no change there. |
 
 Changes from step 2 that follow from these answers and from the build:
 
@@ -122,7 +122,7 @@ Changes from step 2 that follow from these answers and from the build:
 
 ## Results
 
-The program is `intents/programs/private-earn`. The tests are in `intents/crates/private-earn-spike/tests/surfnet.rs`
+The program is `programs/private-earn`. The tests are in `crates/private-earn-spike/tests/surfnet.rs`
 (`just spike-private-earn`). Each runs on a mainnet-fork surfnet: Kamino with its USDC vault
 `HDsayq…`, and Jupiter Lend with its USDT vault `F7tLdeF2…`. An owner shields 100 tokens, enters
 for a share note, and exits for a note of the asset. The SDP planner plans each inner intent from

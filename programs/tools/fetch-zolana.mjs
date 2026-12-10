@@ -1,8 +1,8 @@
 // Fetches the Helius privacy rings (Zolana) release that `zolana-artifacts.json` pins into
-// `intents/target/zolana`: the programs, the localnet account snapshot, and the Photon indexer and
+// `target/zolana`: the programs, the localnet account snapshot, and the Photon indexer and
 // prover binaries for linux-x64. A program with its own `release` comes from that release, which is
 // the one deployed on mainnet. Each file must match its pinned SHA-256, and a file that already
-// matches is kept. From `intents`:
+// matches is kept. From the repository root:
 //
 //   node programs/tools/fetch-zolana.mjs
 

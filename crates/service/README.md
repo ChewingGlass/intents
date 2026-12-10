@@ -66,7 +66,7 @@ with a `null` signature, and refuses an account with another key with a 409.
 signature to Kora's signature buffer for the bunker. The gateway admits only Kora's canonical write
 for the executed bunker, and Kora lands it before the execute.
 
-Run checks from `intents/`:
+Run checks from the repository root:
 
 ```sh
 cargo test -p sdp-intents-service -p sdp-intents-chain

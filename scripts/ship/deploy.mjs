@@ -46,7 +46,7 @@ export async function deployedProgram(door, address) {
 /// Each declared program with its cached build and its state on devnet.
 async function comparison(ship, door) {
   return Promise.all(
-    declaredPrograms(ship.intents).map(async (program) => ({
+    declaredPrograms(ship.repo).map(async (program) => ({
       program,
       build: cachedBuild(ship, program).build,
       deployed: await deployedProgram(door, program.address),
@@ -114,7 +114,7 @@ async function writeIdls(ship, door) {
       ship.keypair,
       ...(ship.dryRun ? ["--dry-run"] : []),
     ],
-    cwd: ship.intents,
+    cwd: ship.repo,
     env: door.proxyEnv(),
     log: join(ship.logs, "idls.log"),
     redact: door.redact,

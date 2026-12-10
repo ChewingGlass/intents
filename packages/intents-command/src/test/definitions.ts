@@ -1,4 +1,4 @@
-// The chewing.glass definitions from `intents/definitions`, and the devnet assets list, as the
+// The chewing.glass definitions from `definitions`, and the devnet assets list, as the
 // registry serves them, and a command context that offers every interface.
 
 import type { InterfaceDefinition, LabelEntry } from "@sdp/intents-client/service";
@@ -12,34 +12,31 @@ import { NO_PROBES } from "#/probes";
 import { NO_QUOTES } from "#/quotes";
 import { testWallet } from "#/test/wallet";
 
-const INTERFACES = import.meta.glob(
-  "../../../../intents/definitions/chewing.glass/interfaces/**/*.json",
-  {
-    eager: true,
-    import: "default",
-  }
-);
+const INTERFACES = import.meta.glob("../../../../definitions/chewing.glass/interfaces/**/*.json", {
+  eager: true,
+  import: "default",
+});
 const IMPLEMENTATIONS = import.meta.glob(
-  "../../../../intents/definitions/chewing.glass/implementations/**/*.json",
+  "../../../../definitions/chewing.glass/implementations/**/*.json",
   { eager: true, import: "default" }
 );
 /// `token.swap` 1.3.0 and its Orca implementations, whose interface states the pool.
 const SWAP_1X_INTERFACES = import.meta.glob(
-  "../../../../intents/fixtures/definitions/swap-1.x/interfaces/**/*.json",
+  "../../../../fixtures/definitions/swap-1.x/interfaces/**/*.json",
   { eager: true, import: "default" }
 );
 const SWAP_1X_IMPLEMENTATIONS = import.meta.glob(
-  "../../../../intents/fixtures/definitions/swap-1.x/implementations/**/*.json",
+  "../../../../fixtures/definitions/swap-1.x/implementations/**/*.json",
   { eager: true, import: "default" }
 );
-const ASSETS = import.meta.glob("../../../../intents/devnet/labels/assets.json", {
+const ASSETS = import.meta.glob("../../../../devnet/labels/assets.json", {
   eager: true,
   import: "default",
 });
 
 const ArrayType = z.object({ array: z.string() });
 const Bound = z.union([z.string(), z.number(), z.boolean(), z.array(z.string())]);
-/// An interface file of `intents/definitions`, with the fields that the registry serves.
+/// An interface file of `definitions`, with the fields that the registry serves.
 export const InterfaceFile = z.object({
   id: z.string(),
   version: z.string(),

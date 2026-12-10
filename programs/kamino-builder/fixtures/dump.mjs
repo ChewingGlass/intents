@@ -7,8 +7,8 @@
 // read in one `getMultipleAccounts` call, so the accounts and the clock are of one slot.
 //
 // `kvault.so` and `klend.so` are the Kamino mainnet programs, under Kamino's licenses. They stay out
-// of git, and `just fetch-programs` in `intents` fetches them. After a new dump, pin
-// their new hashes in `intents/programs/tools/fixture-programs.json`.
+// of git, and `just fetch-programs` in the repository root fetches them. After a new dump, pin
+// their new hashes in `programs/tools/fixture-programs.json`.
 
 import { base58, fromBase58, rpcClient } from "../../../e2e/surfnet.mjs";
 import { findProgramAddress } from "../../tools/anchor-idl.mjs";

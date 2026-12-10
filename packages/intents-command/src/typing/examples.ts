@@ -1,5 +1,5 @@
 // The generated walks: one for each example of the tree's interfaces (`examples` in
-// `intents/definitions`). Each types the command that the display gives, with the example's values,
+// `definitions`). Each types the command that the display gives, with the example's values,
 // and holds it to every verdict of a recorded walk. Then the command must read as the example's
 // action, each value must land in its own slot, and each amount must reach the intent.
 

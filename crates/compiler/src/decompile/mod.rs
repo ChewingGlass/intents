@@ -1,5 +1,5 @@
 //! Turns the binary form of an interface, an implementation, or an intent back into the JSON that
-//! `intents/definitions` and a plan request use. The JSON compiles to the same bytes again.
+//! `definitions` and a plan request use. The JSON compiles to the same bytes again.
 //!
 //! allow-verbose: the dropped keys and the canonical spellings are the output contract.
 //!

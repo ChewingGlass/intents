@@ -1,4 +1,4 @@
-//! Decompiles every definition in `intents/definitions`, and compiles the JSON again.
+//! Decompiles every definition in `definitions`, and compiles the JSON again.
 
 use std::fs;
 use std::path::{Path, PathBuf};

@@ -1,4 +1,4 @@
-//! The definitions in `intents/definitions`, and a catalog that compiles them.
+//! The definitions in `definitions`, and a catalog that compiles them.
 
 use sdp_intents_spec::Address;
 

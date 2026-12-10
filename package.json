@@ -3,7 +3,7 @@
   "private": true,
   "packageManager": "pnpm@10.16.0",
   "scripts": {
-    "e2e": "intents/e2e/run-all.sh"
+    "e2e": "e2e/run-all.sh"
   },
   "engines": {
     "node": ">=24.22.1",

@@ -24,7 +24,7 @@ const PUBLISH_FLAGS = ["--parallel-writes", "8", "--steps-per-transaction", "8"]
 async function step(ship, door, name, command) {
   const result = await runLogged({
     command,
-    cwd: ship.intents,
+    cwd: ship.repo,
     env: door.proxyEnv(),
     log: join(ship.logs, `publish-${name}.log`),
     redact: door.redact,
@@ -72,7 +72,7 @@ function removeOlder(folder, keep) {
 }
 
 export async function plan(ship, door) {
-  const folder = join(ship.intents, "target/ship");
+  const folder = join(ship.repo, "target/ship");
   const name = `definitions-${new Date().toISOString().replaceAll(/[:.]/g, "-")}`;
   const root = join(folder, name);
 

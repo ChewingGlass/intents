@@ -126,14 +126,13 @@ async function main() {
   const phases = chosenPhases();
   const secrets = phases.includes("secrets") ? await relaySecrets() : undefined;
 
-  const intents = new URL("..", import.meta.url).pathname.replace(/\/$/, "");
+  const repo = new URL("..", import.meta.url).pathname.replace(/\/$/, "");
   const project = process.env.HOST_GCP_PROJECT ?? "bunker-chewing-glass";
   const region = process.env.HOST_GCP_REGION ?? "us-central1";
   const host = {
-    repo: join(intents, ".."),
-    intents,
+    repo,
     dryRun: args["dry-run"] ?? false,
-    revision: revision(join(intents, ".."), phases),
+    revision: revision(repo, phases),
     secrets,
     gcloud: gcloudBinary(),
     gcloudConfig: process.env.HOST_GCLOUD_CONFIG ?? "personal",
@@ -145,8 +144,8 @@ async function main() {
     walletOrigin: process.env.HOST_WALLET_ORIGIN ?? "https://bunker.chewing.glass",
     registryProject: process.env.HOST_REGISTRY_PROJECT ?? "intents-registry",
     registryOrigin: process.env.HOST_REGISTRY_ORIGIN ?? "https://registry.chewing.glass",
-    state: join(intents, "target/host"),
-    logs: join(intents, "target/host/logs"),
+    state: join(repo, "target/host"),
+    logs: join(repo, "target/host/logs"),
   };
   mkdirSync(host.logs, { recursive: true });
 

@@ -7,12 +7,11 @@ use sdp_intents_spec::Address;
 
 use crate::{ORGANIZATIONS, TOKEN_ACCOUNT_RENT};
 /// A mainnet program that a test runs, from `<crate_dir>/fixtures/<file>`. The binaries stay out of
-/// git: `just fetch-programs` in `intents` fetches them and checks their pinned hashes.
+/// git: `just fetch-programs` in the repository root fetches them and checks their pinned hashes.
 pub fn fixture_program(crate_dir: &str, file: &str) -> Result<Vec<u8>, String> {
     let path = std::path::Path::new(crate_dir).join("fixtures").join(file);
 
-    std::fs::read(&path)
-        .map_err(|error| format!("cannot read {}: {error}. Run `just fetch-programs` in intents.", path.display()))
+    std::fs::read(&path).map_err(|error| format!("cannot read {}: {error}. Run `just fetch-programs`.", path.display()))
 }
 
 /// A LiteSVM that checks no signatures, as a simulation over RPC with `sigVerify` off.

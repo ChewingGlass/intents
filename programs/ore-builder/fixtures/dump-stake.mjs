@@ -8,7 +8,7 @@
 // fails on a clock before the last vest.
 //
 // `stake.so` is the ORE Stake mainnet program. It stays out of git, and `just fetch-programs` in
-// `intents` fetches it.
+// the repository root fetches it.
 
 import { rpcClient } from "../../../e2e/surfnet.mjs";
 import { fixtureEntry, MAINNET_RPC, requireAccounts, writeFixture } from "../../tools/mainnet-fixtures.mjs";

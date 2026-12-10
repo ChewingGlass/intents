@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds one program of the commit at HEAD in the Solana Verified Builds image, and prints its hash.
 # The image builds at `/build`, so the bytes do not depend on where the repository is. The build uses
-# a fresh export of `intents/`, so the container compiles every crate and reuses no host build.
+# a fresh export of the repository, so the container compiles every crate and reuses no host build.
 #
 #   ./verified-build.sh registry target/verified/devnet --features devnet
 set -euo pipefail
@@ -31,17 +31,18 @@ fi
 cleanup() {
   for container in $(docker ps -q --filter "ancestor=$image"); do
     mounts=$(docker inspect -f '{{range .Mounts}}{{.Source}} {{end}}' "$container" 2>/dev/null || true)
-    [[ " $mounts " == *" $work/intents "* ]] && docker kill "$container" >/dev/null 2>&1 || true
+    [[ " $mounts " == *" $work/repo "* ]] && docker kill "$container" >/dev/null 2>&1 || true
   done
 
   rm -rf "$work"
 }
 trap cleanup EXIT
 
-git -C "$repo" archive "$commit" intents | tar -x -C "$work"
-solana-verify build "$work/intents" --workspace-path "$work/intents/programs" --library-name "$library" \
+mkdir "$work/repo"
+git -C "$repo" archive "$commit" | tar -x -C "$work/repo"
+solana-verify build "$work/repo" --workspace-path "$work/repo/programs" --library-name "$library" \
   --base-image "$image" --arch v3 -- "$@"
 
-cp "$work/intents/programs/target/deploy/$library.so" "$out_dir/"
+cp "$work/repo/programs/target/deploy/$library.so" "$out_dir/"
 echo "commit $commit"
 solana-verify get-executable-hash "$out_dir/$library.so"

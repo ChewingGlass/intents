@@ -2,7 +2,7 @@
 // Photon indexes from the surfnet's confirmed slot, because a mainnet fork starts far past slot 0.
 // The finalized slot of a new surfnet can come before the fork, and the surfnet then asks mainnet for
 // that block.
-// The prover fetches each proving key on first use into `intents/target/zolana/proving-keys`.
+// The prover fetches each proving key on first use into `target/zolana/proving-keys`.
 //
 //   node programs/tools/zolana-services.mjs [rpc]
 

@@ -1,5 +1,5 @@
 //! The registry as JSON resources: organizations, interfaces, implementations, and each published
-//! version with its document in the definition format that `intents/definitions` uses.
+//! version with its document in the definition format that `definitions` uses.
 //!
 //! A list reads the organizations and indexes of the registry listing (`listing.rs`) through the
 //! cache, then the document that names each index. The follower keeps the first two current and the

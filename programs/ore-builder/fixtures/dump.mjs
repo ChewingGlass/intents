@@ -8,8 +8,8 @@
 // give a miner a checkpoint to make.
 //
 // `ore.so` is the ORE mainnet program, under ORE's license. It stays out of git, and
-// `just fetch-programs` in `intents` fetches it. After a new dump, pin its new hash in
-// `intents/programs/tools/fixture-programs.json`.
+// `just fetch-programs` in the repository root fetches it. After a new dump, pin its new hash in
+// `programs/tools/fixture-programs.json`.
 
 import { base58, fromBase58, rpcClient } from "../../../e2e/surfnet.mjs";
 import { findProgramAddress } from "../../tools/anchor-idl.mjs";

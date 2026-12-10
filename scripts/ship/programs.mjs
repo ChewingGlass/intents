@@ -36,9 +36,9 @@ export function executableHash(bytes) {
 }
 
 /// The declared programs, each with its crate, checked against the crate's `declare_id!`.
-export function declaredPrograms(intents) {
-  const { programs } = JSON.parse(readFileSync(join(intents, "devnet/programs.json"), "utf8"));
-  const graph = cargoGraph(join(intents, "programs"));
+export function declaredPrograms(repo) {
+  const { programs } = JSON.parse(readFileSync(join(repo, "devnet/programs.json"), "utf8"));
+  const graph = cargoGraph(join(repo, "programs"));
 
   return programs.map((program) => {
     const pkg = graph.packages.find((candidate) => candidate.libraries.includes(program.library));
@@ -77,10 +77,9 @@ export function inputsHash(ship, program) {
   const crates = buildCrates(program.graph, program.pkg.name).map((pkg) =>
     relative(ship.repo, pkg.dir)
   );
-  const workspace = WORKSPACE_INPUTS.map((path) => relative(ship.repo, join(ship.intents, path)));
   const blobs = execFileSync(
     "git",
-    ["-C", ship.repo, "ls-tree", "-r", "HEAD", "--", ...crates, ...workspace],
+    ["-C", ship.repo, "ls-tree", "-r", "HEAD", "--", ...crates, ...WORKSPACE_INPUTS],
     {
       encoding: "utf8",
       maxBuffer: 64 * 1024 * 1024,
@@ -98,7 +97,7 @@ export function inputsHash(ship, program) {
     .digest("hex");
 }
 
-const cacheDir = (ship, program) => join(ship.intents, "target/ship-cache", program.library);
+const cacheDir = (ship, program) => join(ship.repo, "target/ship-cache", program.library);
 
 /// The cached build of the program's inputs, or `undefined`.
 export function cachedBuild(ship, program) {
@@ -122,8 +121,8 @@ export async function verifiedBuild(ship, program, inputs) {
 
   const features = program.features.length > 0 ? ["--features", program.features.join(",")] : [];
   const result = await runLogged({
-    command: [join(ship.intents, "programs/verified-build.sh"), program.library, out, ...features],
-    cwd: join(ship.intents, "programs"),
+    command: [join(ship.repo, "programs/verified-build.sh"), program.library, out, ...features],
+    cwd: join(ship.repo, "programs"),
     log: join(ship.logs, `build-${program.library}.log`),
   });
   if (!result.ok)
@@ -175,7 +174,7 @@ export async function eachLimited(items, jobs, work) {
 }
 
 export async function build(ship) {
-  const programs = declaredPrograms(ship.intents);
+  const programs = declaredPrograms(ship.repo);
   const states = programs.map((program) => ({ program, ...cachedBuild(ship, program) }));
 
   for (const { program, inputs, build } of states) {

@@ -153,17 +153,16 @@ async function main() {
   if (phases.some((phase) => NEEDS_RPC.has(phase))) runUnderDoppler();
 
   useToolchain();
-  const intents = new URL("..", import.meta.url).pathname.replace(/\/$/, "");
+  const repo = new URL("..", import.meta.url).pathname.replace(/\/$/, "");
   const keypairBytes = JSON.parse(readFileSync(args.keypair, "utf8"));
   const ship = {
-    repo: join(intents, ".."),
-    intents,
+    repo,
     dryRun,
     changed: args.changed ?? false,
     jobs: Math.max(1, Number(args.jobs)),
     keypair: args.keypair,
     authority: base58(Uint8Array.from(keypairBytes).subarray(32)),
-    logs: join(intents, "target/ship-logs/run"),
+    logs: join(repo, "target/ship-logs/run"),
   };
   mkdirSync(ship.logs, { recursive: true });
 

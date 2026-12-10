@@ -4,7 +4,7 @@ Verifies an SDP intents transaction for its signer, before it signs. It renders 
 that the transaction proves, and lists each instruction that no `begin_intent` segment holds. The
 signer compares the message with the one that the plan shows.
 
-The package runs the Rust verifier of `intents/crates/verifier-wasm` as WebAssembly, so TypeScript
+The package runs the Rust verifier of `crates/verifier-wasm` as WebAssembly, so TypeScript
 and `sdp_intents_client::Client::verify_message` give the same answer. It reads the registry and
 the accounts from the RPC that the caller names. The service that planned the transaction takes no
 part. The verifier trusts the RPC, as the signer's wallet does.
@@ -45,7 +45,7 @@ owner.
 ## Build
 
 The module is not committed. Build it from the Rust crate, with the toolchain that
-`intents/rust-toolchain.toml` pins:
+`rust-toolchain.toml` pins:
 
 ```sh
 pnpm --filter @sdp/intents-verifier build:wasm
@@ -59,4 +59,4 @@ pnpm --filter @sdp/intents-verifier lint
 pnpm --filter @sdp/intents-verifier test
 ```
 
-`intents/e2e/run.mjs` verifies every e2e plan with this package, next to the CLI and the service.
+`e2e/run.mjs` verifies every e2e plan with this package, next to the CLI and the service.

@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 #
-# sdp-intents-service. The build context is `intents/`:
+# sdp-intents-service. The build context is the repository root:
 #
 #     docker build -f crates/service/Dockerfile -t sdp-intents-service .
 

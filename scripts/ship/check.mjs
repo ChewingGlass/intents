@@ -16,21 +16,21 @@ const PNPM_CHECKS = ["typecheck", "lint", "test"];
 const packageFlags = (members) =>
   members === undefined ? ["--workspace"] : members.flatMap((member) => ["-p", member]);
 
-function intentsTasks(intents, members) {
+function intentsTasks(repo, members) {
   if (members?.length === 0) return [];
 
   const flags = packageFlags(members);
   const lint = members === undefined || members.includes("sdp-intents-cli");
   return [
-    { name: "intents fmt", cwd: intents, command: ["cargo", "fmt", "--all", "--", "--check"] },
+    { name: "intents fmt", cwd: repo, command: ["cargo", "fmt", "--all", "--", "--check"] },
     {
       name: "intents clippy",
-      cwd: intents,
+      cwd: repo,
       command: ["cargo", "clippy", "--locked", ...flags, "--all-targets", "--", "-D", "warnings"],
     },
     {
       name: "intents test",
-      cwd: intents,
+      cwd: repo,
       command: ["cargo", "test", "--locked", ...flags],
       after: ["intents clippy"],
     },
@@ -38,7 +38,7 @@ function intentsTasks(intents, members) {
       ? [
           {
             name: "definitions lint",
-            cwd: intents,
+            cwd: repo,
             command: ["cargo", "run", "-q", "--locked", "-p", "sdp-intents-cli", "--", "lint"],
             after: ["intents test"],
           },
@@ -80,17 +80,17 @@ function sbfTasks(programs, libraries, graph) {
   };
 }
 
-function programTasks(intents, members, libraries, graph) {
+function programTasks(repo, members, libraries, graph) {
   if (members?.length === 0) return [];
 
-  const programs = join(intents, "programs");
+  const programs = join(repo, "programs");
   const flags = packageFlags(members);
   return [
     { name: "programs fmt", cwd: programs, command: ["cargo", "fmt", "--all", "--", "--check"] },
     sbfTasks(programs, libraries, graph),
     {
       name: "programs fixtures",
-      cwd: intents,
+      cwd: repo,
       command: ["node", "programs/tools/fetch-programs.mjs"],
     },
     {
@@ -133,17 +133,17 @@ function pnpmTasks(repo, graph, names) {
 }
 
 /// The check tasks, and a line for each workspace that says what they cover.
-export function checkPlan({ repo, intents, changed }) {
-  const intentsGraph = cargoGraph(intents);
-  const programsGraph = cargoGraph(join(intents, "programs"));
+export function checkPlan({ repo, changed }) {
+  const intentsGraph = cargoGraph(repo);
+  const programsGraph = cargoGraph(join(repo, "programs"));
   const npm = pnpmGraph(repo);
 
   if (!changed) {
     return {
       scope: ["every package of both Cargo workspaces and of the pnpm workspace"],
       tasks: [
-        ...intentsTasks(intents, undefined),
-        ...programTasks(intents, undefined, undefined, programsGraph),
+        ...intentsTasks(repo, undefined),
+        ...programTasks(repo, undefined, undefined, programsGraph),
         ...pnpmTasks(repo, npm, undefined),
       ],
     };
@@ -163,8 +163,8 @@ export function checkPlan({ repo, intents, changed }) {
       `pnpm: ${list(npmTouched)}`,
     ],
     tasks: [
-      ...intentsTasks(intents, intentsTouched.members),
-      ...programTasks(intents, programsTouched.members, programsTouched.libraries, programsGraph),
+      ...intentsTasks(repo, intentsTouched.members),
+      ...programTasks(repo, programsTouched.members, programsTouched.libraries, programsGraph),
       ...pnpmTasks(repo, npm, npmTouched),
     ],
   };

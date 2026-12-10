@@ -59,7 +59,7 @@ program. It asks before it writes the record. The build arguments must be the on
 ```sh
 solana-verify verify-from-repo -u devnet -k <admin> --program-id RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky \
   https://github.com/ChewingGlass/intents --commit-hash <commit> \
-  --mount-path intents --workspace-path intents/programs --library-name registry \
+  --workspace-path programs --library-name registry \
   --base-image <the image in verified-build.sh> --arch v3 -- --features devnet
 ```
 
@@ -170,7 +170,7 @@ signature of each transaction.
 The service must sponsor the owner, with `BUNKER_SPONSOR_OWNERS=any` or with the owner above, and a
 budget of at least 0.16 SOL. Kora pays about 0.153 SOL of key account rent, which does not come
 back. The funder sends 0.00111 SOL to the vault. `solana` must be on the `PATH`. Run the script
-from `intents/`:
+from the repository root:
 
 ```sh
 node e2e/devnet-ml-dsa-44.mjs --funder <keypair> --doppler

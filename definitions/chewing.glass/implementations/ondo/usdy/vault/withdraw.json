@@ -6,7 +6,7 @@
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/vault.withdraw@^1.4",
   "annotations": {
-    "endpoint": "The local Jupiter swap wrapper of the prototype, intents/adapters/jupiter.mjs. A published implementation names SDP's hosted wrapper."
+    "endpoint": "The local Jupiter swap wrapper of the prototype, adapters/jupiter.mjs. A published implementation names SDP's hosted wrapper."
   },
   "applies": [{ "value": "{inputs.vault}", "equals": "A1KLoBrKBde8Ty9qtNQUtq3C2ortoC3u7twggz7sEto6", "message": "the vault is not Ondo USDY" }],
   "message": "withdraw {inputs.shares} of {outputs.shareMint} from Ondo USDY to {inputs.owner} for at least {inputs.minAmount} of {inputs.asset}, by Jupiter route",

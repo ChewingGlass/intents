@@ -98,7 +98,7 @@ spr-keypair = { version = "=0.10.0", optional = true }
 spr-program = { version = "=0.10.0", optional = true }
 spr-transaction = { version = "=0.10.0", optional = true }
 # The bunker's circuits and their native prover. Each circuit is its own workspace under
-# `intents/circuits`.
+# `circuits`.
 bunker-gadgets = { path = "../../circuits/bunker-gadgets", optional = true }
 bunker-register = { path = "../../circuits/bunker-register", optional = true }
 bunker-spend-large = { path = "../../circuits/bunker-spend-large", optional = true }

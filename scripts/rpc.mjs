@@ -19,7 +19,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { parseEnv } from "node:util";
 
-const ENV_FILE = new URL("../../.env.local", import.meta.url).pathname;
+const ENV_FILE = new URL("../.env.local", import.meta.url).pathname;
 const DOPPLER_PROJECT = "intents";
 const WRAPPED = "INTENTS_DOPPLER_WRAPPED";
 const PUBLIC_MAINNET_RPC = "https://api.mainnet-beta.solana.com";

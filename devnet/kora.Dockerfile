@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
 #
 # Kora for the devnet bunker wallet, at the revision and with the patch that
-# `programs/tools/build-kora.mjs` builds. The build context is `intents/`:
+# `programs/tools/build-kora.mjs` builds. The build context is the repository root:
 #
 #     podman build -f devnet/kora.Dockerfile -t intents-kora .
 #

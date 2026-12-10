@@ -227,7 +227,7 @@ export function syncSecrets(host) {
 
 /// The manifest with the pushed digests and this project in place of its placeholders.
 function renderManifest(host, images) {
-  const template = readFileSync(join(host.intents, "crates/service/cloud-run.yaml"), "utf8");
+  const template = readFileSync(join(host.repo, "crates/service/cloud-run.yaml"), "utf8");
   const manifest = template
     .replace(
       "REGION-docker.pkg.dev/PROJECT/intents/sdp-intents-service@sha256:DIGEST",

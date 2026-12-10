@@ -12,7 +12,7 @@ use sdp_intents_spec::{AccountRole, Address as SpecAddress};
 use solana_address::Address;
 use solana_instruction::AccountMeta;
 
-/// The interfaces and implementations of `intents/definitions` that the spike plans.
+/// The interfaces and implementations of `definitions` that the spike plans.
 const DEFINITIONS: [&str; 6] = [
     "interfaces/vault/deposit.json",
     "interfaces/vault/withdraw.json",

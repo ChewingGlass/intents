@@ -2269,7 +2269,7 @@ without a `vault.withdraw` implementation for the same vaults.
 
 ### 4.13 Definitions and CLI
 
-The definitions live in `intents/definitions/<organization>/` as JSON: an `organization.json`, and
+The definitions live in `definitions/<organization>/` as JSON: an `organization.json`, and
 a folder for `interfaces`, `implementations`, and `circuits`. A dot in a name is a folder, and a part
 of a name is camelCase. An implementation's name is its protocol, then its product when it has one,
 then the interface that it implements, such as `kamino.vault.withdraw` and
@@ -2304,8 +2304,8 @@ plans, verifies, and sends every flow of 4.14 with both the service and the CLI.
 
 ### 4.14 Prototype
 
-`intents/` holds two Cargo workspaces: `crates/`, the libraries and tools on Agave 4.3, and
-`programs/`, with its own `Cargo.lock`, so Anchor v2 never unifies with the service. `spec` and
+The repository root holds two Cargo workspaces: `crates/`, the libraries and tools on Agave 4.3,
+and `programs/`, with its own `Cargo.lock`, so Anchor v2 never unifies with the service. `spec` and
 `engine` are `no_std`, and `planner` and `message` do no IO.
 
 | Crate | Holds |
@@ -2338,7 +2338,7 @@ switch. The playground's keys are in `sdp-intents-local-wallet`, which only the 
 call. It builds, proves, records, checks, signs, and sends Privacy Rings spends.
 
 The service separates HTTP controllers, Serde request contracts, shared HTTP middleware, and service operations.
-`intents/crates/service/README.md` describes the source layout. Each controller declares its routes and their fixed RPC budgets.
+`crates/service/README.md` describes the source layout. Each controller declares its routes and their fixed RPC budgets.
 Shared middleware records metrics and enforces those budgets. Response serialization reads the current request's RPC counters.
 Progress version 3 stores one attempt per step and exact document versions for each step and recovery. The service reads confirmed transaction history before it returns settled outputs.
 Malformed HTTP field types return `400 invalidRequest`. Compiler diagnostics retain `422 invalidIntent` and JSON pointers.
@@ -2639,7 +2639,7 @@ from the intent before it signs.
 
 **A bunker's private spends.** A bunker's `execute` carries the text in public data, so a
 circuit checks the owner's signature of a text that names private amounts. The circuits are in
-`intents/circuits`. SDP's ring program runs them behind its `private` feature, off by default.
+`circuits`. SDP's ring program runs them behind its `private` feature, off by default.
 
 1. One shared PDA of the ring program owns every bunker owner's notes, in the default ring, and
    signs for them by CPI. So a spend shows only that a bunker owner spent. Unused slots are the
@@ -3461,7 +3461,7 @@ The refactor adds no dependency. Existing dependency failure behavior and onchai
 An incorrect request type can reject a valid request. A missed authority check can permit an unauthorized relay submission.
 
 **Package boundaries.** The package refactor is Critical because it changes code around signing and transaction verification.
-The [source guide](../../intents/README.md) describes each package boundary and its verification commands.
+The [source guide](../../README.md) describes each package boundary and its verification commands.
 Public Rust paths, TypeScript imports, transaction encodings, and canonical message text remain the same.
 The local wallet and test provider parse HTTP requests with Serde contracts. Malformed field types return structured `400` errors.
 The TypeScript verifier parses RPC and WebAssembly responses before it returns typed values. Malformed responses fail with `VerifyError`.

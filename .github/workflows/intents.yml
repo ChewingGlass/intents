@@ -17,9 +17,6 @@ jobs:
   crates:
     name: Intents crates
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: intents
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -64,9 +61,6 @@ jobs:
   programs:
     name: Intents programs
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: intents
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -85,7 +79,7 @@ jobs:
           node-version: 24.22.1
 
       - name: Format
-        working-directory: intents/programs
+        working-directory: programs
         run: cargo fmt --all -- --check
 
       # The tests load each program's build and the mainnet programs, checked against pinned hashes.
@@ -101,20 +95,20 @@ jobs:
         run: node programs/tools/fetch-programs.mjs
 
       - name: Clippy with every target
-        working-directory: intents/programs
+        working-directory: programs
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
 
       - name: Private test verifier build gate
         run: scripts/check-test-verifier-gate.sh
 
       - name: Clippy with every feature
-        working-directory: intents/programs
+        working-directory: programs
         env:
           INTENTS_TEST_VERIFIERS: "1"
         run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 
       - name: Clippy on testnet
-        working-directory: intents/programs
+        working-directory: programs
         env:
           INTENTS_TEST_VERIFIERS: "1"
         run: >-
@@ -123,11 +117,11 @@ jobs:
           -- -D warnings
 
       - name: Tests
-        working-directory: intents/programs
+        working-directory: programs
         run: cargo test --locked --workspace
 
       - name: Tests of the private instructions
-        working-directory: intents/programs
+        working-directory: programs
         env:
           INTENTS_TEST_VERIFIERS: "1"
         run: cargo test --locked -p private-earn --features test-private
@@ -139,9 +133,6 @@ jobs:
       fail-fast: false
       matrix:
         circuit: [bunker-register, bunker-spend-small, bunker-spend-large]
-    defaults:
-      run:
-        working-directory: intents
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -173,7 +164,6 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install the toolchain of rust-toolchain.toml
-        working-directory: intents
         run: rustup show active-toolchain || rustup toolchain install
 
       - name: Setup pnpm

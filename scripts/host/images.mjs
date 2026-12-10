@@ -10,7 +10,8 @@ import { gcloud } from "./cloud.mjs";
 
 const CONTAINER = process.env.HOST_CONTAINER ?? "podman";
 
-/// The image name and the Dockerfile of each image, relative to `intents/`, its build context.
+/// The image name and the Dockerfile of each image, relative to the repository root, its build
+/// context.
 const IMAGES = {
   service: { name: "sdp-intents-service", dockerfile: "crates/service/Dockerfile" },
   kora: { name: "intents-kora", dockerfile: "devnet/kora.Dockerfile" },
@@ -19,7 +20,7 @@ const IMAGES = {
 async function run(host, name, command) {
   const result = await runLogged({
     command,
-    cwd: host.intents,
+    cwd: host.repo,
     log: join(host.logs, `${name}.log`),
   });
   if (!result.ok) throw new Error(`${name} failed. See ${result.log}`);

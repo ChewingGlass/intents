@@ -12,7 +12,7 @@
 //! It needs a surfnet with Privacy Rings and the published definitions (`just surfnet`, then the
 //! e2e or the playground setup), Photon and the prover (`just zolana`), and the built programs
 //! (`just build-programs`). The test places this branch's ring program and registry, and funds the
-//! float with cheatcodes. The tests share the surfnet, so they run one at a time. From `intents`:
+//! float with cheatcodes. The tests share the surfnet, so they run one at a time. From the repository root:
 //!
 //!   cargo test -p sdp-intents-private-earn-spike --test surfnet -- --ignored --nocapture --test-threads 1
 
@@ -52,7 +52,7 @@ fn private_jupiter_lend_shares() {
     round_trip(Protocol::JupiterLend).unwrap();
 }
 
-/// A vault protocol: its two implementations in `intents/definitions`, a vault, and its asset.
+/// A vault protocol: its two implementations in `definitions`, a vault, and its asset.
 #[derive(Clone, Copy, Debug)]
 enum Protocol {
     Kamino,

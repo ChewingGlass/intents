@@ -6,7 +6,7 @@
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/vault.list@^1",
   "annotations": {
-    "endpoint": "The local adapter of the prototype, intents/adapters/jupiter.mjs, which lists the vaults from Kamino's public API. A published implementation names SDP's hosted adapter."
+    "endpoint": "The local adapter of the prototype, adapters/jupiter.mjs, which lists the vaults from Kamino's public API. A published implementation names SDP's hosted adapter."
   },
   "message": "Kamino vaults of {inputs.asset}, as Kamino's API lists them",
   "recipe": {

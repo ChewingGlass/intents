@@ -7,13 +7,13 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 
 // biome-ignore lint/style/noRestrictedImports: The intents scripts have no package, so Node loads the key source by path.
-import { derive } from "../../packages/owner-keys/src/derive.ts";
+import { derive } from "../packages/owner-keys/src/derive.ts";
 // biome-ignore lint/style/noRestrictedImports: The intents scripts have no package, so Node loads the key source by path.
-import { DEFAULT_DERIVATION_PATH } from "../../packages/owner-keys/src/path.ts";
+import { DEFAULT_DERIVATION_PATH } from "../packages/owner-keys/src/path.ts";
 // biome-ignore lint/style/noRestrictedImports: The intents scripts have no package, so Node loads the key source by path.
-import { mlDsa44PublicKey, mlDsa44Sign } from "../../packages/owner-keys/src/signers/ml-dsa-44.ts";
+import { mlDsa44PublicKey, mlDsa44Sign } from "../packages/owner-keys/src/signers/ml-dsa-44.ts";
 // biome-ignore lint/style/noRestrictedImports: The intents scripts have no package, so Node loads the key source by path.
-import { BIP39_TEST_MNEMONIC } from "../../packages/owner-keys/src/test-mnemonic.ts";
+import { BIP39_TEST_MNEMONIC } from "../packages/owner-keys/src/test-mnemonic.ts";
 import { PROFILING, currentFlow, markCheck, timed, timedSync } from "./profile.mjs";
 
 const CLI = new URL("../target/debug/sdp-intents", import.meta.url).pathname;

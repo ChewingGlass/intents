@@ -15,7 +15,7 @@ import { USDC, base58, call, expect, keypairFileSigner, poll, textSigner } from 
 
 const SERVICE = "http://127.0.0.1:8787";
 const WALLET = "http://127.0.0.1:8794";
-const PROVER = new URL("../../apps/intents-playground/public/prover/", import.meta.url).pathname;
+const PROVER = new URL("../apps/intents-playground/public/prover/", import.meta.url).pathname;
 const WALLETS = new URL("../target/playground/wallets/", import.meta.url).pathname;
 const SHIELDED = 5_000_000n;
 const SENT = 2_000_000n;

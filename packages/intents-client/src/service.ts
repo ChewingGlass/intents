@@ -1,4 +1,4 @@
-// The intents service's routes and types, as `intents/crates/service/src/lib.rs` lists them. Every
+// The intents service's routes and types, as `crates/service/src/lib.rs` lists them. Every
 // document comes from the service, which reads it from the registry.
 
 import type { SignedForm } from "@sdp/intents-verifier";
@@ -56,7 +56,7 @@ export interface InterfaceDocument {
 /// a reference.
 export type AmountDisplay = { mint: string } | { decimals: string };
 
-/// An interface as `intents/definitions` writes it. The service decompiles it from the registry.
+/// An interface as `definitions` writes it. The service decompiles it from the registry.
 /// A value that an interface binds: a reference to one of its inputs, such as `{inputs.amount}`, or a
 /// literal in the input's JSON form.
 export type BoundValue = string | number | boolean | string[];
@@ -157,7 +157,7 @@ export type AppliesCheck = { message?: string } & (
   | { account: string; owner: string; withoutExtension: string }
 );
 
-/// An implementation as `intents/definitions` writes it, with the fields that the playground reads.
+/// An implementation as `definitions` writes it, with the fields that the playground reads.
 export interface ImplementationDefinition {
   id: string;
   version: string;

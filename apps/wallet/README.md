@@ -9,7 +9,7 @@ sends the transactions after the owner signs it.
 
 ```sh
 pnpm --filter @sdp/intents-verifier build:wasm
-cd intents && cargo run -p sdp-intents-service -- --cluster devnet --rpc https://api.devnet.solana.com --listen 127.0.0.1:8790
+cargo run -p sdp-intents-service -- --cluster devnet --rpc https://api.devnet.solana.com --listen 127.0.0.1:8790
 pnpm --filter bunker-wallet dev
 ```
 
@@ -71,15 +71,15 @@ original profile never changes. It checks seven things:
 | `WALLET_SMOKE_SPEND`      | `0` leaves out the case that spends.                                                                                     |
 | `WALLET_SMOKE_RPC`        | An RPC for the page's public devnet calls, so the public rate limit does not fail a case.                                |
 
-`intents/scripts/ship.mjs` runs the suite as its last phase. It reads these variables from
-`intents/devnet/.env.local` and sets `WALLET_SMOKE_RPC` to its private RPC proxy. A failed case
+`scripts/ship.mjs` runs the suite as its last phase. It reads these variables from
+`devnet/.env.local` and sets `WALLET_SMOKE_RPC` to its private RPC proxy. A failed case
 saves a screenshot under `test-results/smoke`.
 
 ## Hosting
 
-The service runs on Cloud Run (`intents/crates/service/cloud-run.yaml`). The wallet runs on
-Cloudflare Pages at `bunker.chewing.glass`, and `intents/scripts/host.mjs` deploys both. See
-`intents/devnet/README.md`, "Hosted wallet". In Pages, `functions/api/[[path]].ts` forwards `/api/*`
+The service runs on Cloud Run (`crates/service/cloud-run.yaml`). The wallet runs on
+Cloudflare Pages at `bunker.chewing.glass`, and `scripts/host.mjs` deploys both. See
+`devnet/README.md`, "Hosted wallet". In Pages, `functions/api/[[path]].ts` forwards `/api/*`
 to the service, so the page calls only its own origin. The `Bunker wallet deploy` workflow builds
 the verifier module and the wallet and deploys both from protected `main` after the
 `wallet-production` environment approves the job. Configure the environment to require reviewers and

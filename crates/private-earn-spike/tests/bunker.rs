@@ -8,7 +8,7 @@
 //! owner did not sign fails, and so does a transfer whose text names another amount.
 //!
 //! It needs what `tests/surfnet.rs` needs, the ring program built with its `private` feature
-//! (`just build-private-earn`), and the circuits' keys (`just bunker-keys`). From `intents`:
+//! (`just build-private-earn`), and the circuits' keys (`just bunker-keys`). From the repository root:
 //!
 //!   cargo test -p sdp-intents-private-earn-spike --test bunker -- --ignored --nocapture
 

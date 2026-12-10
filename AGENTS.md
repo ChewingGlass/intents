@@ -2,7 +2,7 @@
 
 ## Which checks to run
 
-- `node intents/scripts/ship.mjs --only check` runs every routine check. It takes about 40 seconds
+- `node scripts/ship.mjs --only check` runs every routine check. It takes about 40 seconds
   with warm target dirs.
 - `cargo kani -p bunker -Z stubbing` takes about 7 minutes, and ship does not run it. Run Kani only
   when a change touches the code that a harness verifies: the owner signature check in the bunker,

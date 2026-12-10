@@ -1,6 +1,6 @@
 import type { Account } from "#/types";
 
-/// The input layout of `intents/crates/verifier-wasm/src/lib.rs`.
+/// The input layout of `crates/verifier-wasm/src/lib.rs`.
 export function encodeInput(
   message: Uint8Array,
   accounts: ReadonlyMap<string, Account | null>,

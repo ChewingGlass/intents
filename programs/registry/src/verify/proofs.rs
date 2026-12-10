@@ -1,5 +1,5 @@
 //! Kani harnesses for the comparison that ends the registry's stored-check path. The harness stubs
-//! the hash with a model and bounds the lengths of its inputs. Run it from `intents/programs` with
+//! the hash with a model and bounds the lengths of its inputs. Run it from `programs` with
 //! `cargo kani -p registry -Z stubbing`. The bunker holds the harness of the owner's signature.
 
 use alloc::vec::Vec;

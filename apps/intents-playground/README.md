@@ -5,7 +5,7 @@ provider behind it, and an intent is the request. It reads the registry on a loc
 `sdp-intents-service`. `packages/sdp-intents/DESIGN.md`, section 4.14, describes it. A devnet build
 runs at `registry.chewing.glass`, as "Hosted on devnet" below says.
 
-The backend's [source guide](../../intents/crates/service/README.md) describes its controllers, request contracts, and service operations.
+The backend's [source guide](../../crates/service/README.md) describes its controllers, request contracts, and service operations.
 
 ## Run it
 
@@ -18,10 +18,9 @@ Each step runs in its own terminal, from the repository root.
    ```
 
 2. Place the programs, fund the playground wallets, and publish the definitions. `just playground`
-   in `intents/` runs this step and the next one:
+   in the repository root runs this step and the next one:
 
    ```sh
-   cd intents
    just build-programs idl fetch-zolana
    cargo build -p sdp-intents-cli -p sdp-intents-service -p sdp-intents-test-provider -p sdp-intents-local-wallet
    node programs/tools/deploy-surfnet.mjs
@@ -34,7 +33,6 @@ Each step runs in its own terminal, from the repository root.
    holds no signing key. Explicit relay execution calls the configured Kora signer. It runs a prover for a build that asks it to prove:
 
    ```sh
-   cd intents
    node programs/tools/zolana-services.mjs &
    node adapters/jupiter.mjs &
    ./target/debug/sdp-intents-test-provider &
@@ -60,8 +58,8 @@ The page still lists the local wallet's keys, which hold nothing on devnet.
 
 ### Hosted on devnet
 
-`intents/scripts/host.mjs` builds the page for devnet and deploys it to Cloudflare Pages. See
-`intents/devnet/README.md`, "Hosted wallet". The browser calls public devnet itself, because
+`scripts/host.mjs` builds the page for devnet and deploys it to Cloudflare Pages. See
+`devnet/README.md`, "Hosted wallet". The browser calls public devnet itself, because
 `VITE_PLAYGROUND_PAGE_RPC` names it. Public devnet refuses calls from Cloudflare's servers, so no
 function forwards `/rpc`. `functions/api` forwards to the service through the wallet's proxy. The
 hosted page has no local wallet and no Jupiter wrapper, so `/wallet` and `/adapter` answer 501.
@@ -70,7 +68,7 @@ hosted page has no local wallet and no Jupiter wrapper, so `/wallet` and `/adapt
 `just idl` writes the IDL of each Anchor program, and `deploy-surfnet.mjs` places each IDL beside
 its program, so Solana Explorer decodes the registry's instructions and errors.
 
-The wallets are new keys in `intents/target/playground/wallets`, funded by cheatcodes. They hold
+The wallets are new keys in `target/playground/wallets`, funded by cheatcodes. They hold
 nothing on a real cluster.
 
 ## What it shows
@@ -146,9 +144,9 @@ a vault cannot also pay the fee. The playground defaults the fee payer to `alice
 
 ### Local Kora relay
 
-With the surfnet running, start the backend with `cd intents && just playground-kora`.
+With the surfnet running, start the backend with `just playground-kora`.
 This builds a pinned Kora CLI and applies the account-creation compatibility patch.
-The source and binary stay under `intents/target/kora`. No Docker or Redis is required.
+The source and binary stay under `target/kora`. No Docker or Redis is required.
 The frontend starts with its usual dev command.
 
 In bunker mode, the owner approves one text containing the intent and an exact relay fee:

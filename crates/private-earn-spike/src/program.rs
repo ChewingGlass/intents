@@ -1,4 +1,4 @@
-//! The ring program's addresses and instructions (`intents/programs/private-earn`).
+//! The ring program's addresses and instructions (`programs/private-earn`).
 
 use sha2::{Digest as _, Sha256};
 use solana_address::Address;

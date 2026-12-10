@@ -1,4 +1,4 @@
-// The bunker's admin intents (`intents/definitions/bunker`), as the scope names them. The scope check
+// The bunker's admin intents (`definitions/bunker`), as the scope names them. The scope check
 // has no exemption, so an admin intent runs only when the scope permits it. The rule strings are
 // the ones in `crates/bunker-text/src/scope/admin.rs`.
 

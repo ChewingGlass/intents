@@ -1,6 +1,6 @@
 ---
 name: sdp-intents-author
-description: Draft intents interfaces and implementations for the programs of a Solana protocol from their IDLs, source, and SDKs. Proposes the operations that users run, maps each one to an existing interface where one fits, chooses static or builder recipes, writes the draft JSON under intents/definitions, and proves each draft on a mainnet-fork surfnet. Use when explicitly invoked, or when asked to "add <protocol> to the intents registry", "write intents for <program>", or "turn this IDL into intents".
+description: Draft intents interfaces and implementations for the programs of a Solana protocol from their IDLs, source, and SDKs. Proposes the operations that users run, maps each one to an existing interface where one fits, chooses static or builder recipes, writes the draft JSON under definitions, and proves each draft on a mainnet-fork surfnet. Use when explicitly invoked, or when asked to "add <protocol> to the intents registry", "write intents for <program>", or "turn this IDL into intents".
 disable-model-invocation: true
 ---
 
@@ -34,7 +34,7 @@ and native programs often use 1 byte, and keep their IDLs by hand. A Steel IDL c
 
 List every interface before you propose one:
 
-- `intents/definitions/*/interfaces/*/` for the definitions in the repository.
+- `definitions/*/interfaces/*/` for the definitions in the repository.
 - `GET /v1/interfaces` on a running service, for what is published.
 
 For each operation of the program, find an existing interface that states the same operation:
@@ -77,10 +77,10 @@ Show this table, and wait for the user to agree before you write files:
 
 Recommend a builder for every operation that is not plainly static. A builder upgrades with the
 program, and it fails at compile time when an instruction changes. A static recipe goes stale
-with no signal. `intents/programs/kamino-builder` and `intents/programs/ore-builder` are builders
+with no signal. `programs/kamino-builder` and `programs/ore-builder` are builders
 to copy. A new builder:
 
-- Goes in `intents/programs/<name>`, and in the `members` of `intents/programs/Cargo.toml`.
+- Goes in `programs/<name>`, and in the `members` of `programs/Cargo.toml`.
 - Takes its `declare_id!` from a new keypair. Keep the keypair out of the repository.
 - Is called with `sha256("global:<function>")[..8]`. A `&[u8]` argument is a borsh `Vec<u8>`,
   and `{builder.bumps}` is the last argument. It sets the interface's outputs with `build.output`.
@@ -93,7 +93,7 @@ to copy. A new builder:
 
 ## 5. Write the drafts
 
-- `intents/definitions/<organization>/organization.json`, when the organization is new. It holds
+- `definitions/<organization>/organization.json`, when the organization is new. It holds
   `{ "authority": "<base58>" }`, or `{}` for the key that runs `apply`.
 - For each interface and implementation, one file at the folders of its dotted name, such as
   `interfaces/vault/withdraw.json`. An implementation's name is its protocol, then its product
@@ -195,7 +195,7 @@ to copy. A new builder:
 
 ## 6. Prove each draft
 
-Run each command on its own, from `intents/`. The `just` recipes are in `intents/justfile`. Run
+Run each command on its own, from the repository root. The `just` recipes are in `justfile`. Run
 their commands directly when `just` is not installed.
 
 1. `cargo run -q -p sdp-intents-cli -- lint`. It blocks every UX finding of a new document or a new
@@ -251,6 +251,6 @@ guarantee that does not hold, and its log names the reason.
 - Each instruction that you left out, and why.
 - What each send moved, and each refusal that you saw.
 - The state that you set with cheatcodes.
-- Each change that the drafts need outside `intents/definitions`, such as a workspace member.
+- Each change that the drafts need outside `definitions`, such as a workspace member.
 - Each lint or walk finding that the drafts keep, and why.
 - The open questions for the protocol, such as an account that the source and the IDL disagree on.

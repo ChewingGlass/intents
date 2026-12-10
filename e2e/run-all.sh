@@ -35,17 +35,17 @@
 # E2E_CACHE=off lets the surfnet clone each account from mainnet when it first needs it.
 set -euo pipefail
 
-INTENTS=$(cd "$(dirname "$0")/.." && pwd)
-SELF="$INTENTS/e2e/run-all.sh"
-LOGS=${E2E_LOGS:-$INTENTS/target/e2e-logs}
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+SELF="$ROOT/e2e/run-all.sh"
+LOGS=${E2E_LOGS:-$ROOT/target/e2e-logs}
 SLOT_TIME=${E2E_SLOT_TIME:-200}
-CACHE=${E2E_CACHE:-$INTENTS/target/e2e-cache}
+CACHE=${E2E_CACHE:-$ROOT/target/e2e-cache}
 RPC=http://127.0.0.1:8899
 SERVICE=http://127.0.0.1:8787
-OWN_KORA=$INTENTS/target/kora-bin/kora
+OWN_KORA=$ROOT/target/kora-bin/kora
 
 # The release that `solana-release` names, never `active_release`, as `programs/build-sbf.sh` uses.
-SOLANA_BIN="${SHIP_SOLANA_BIN:-$HOME/.local/share/solana/install/releases/$(<"$INTENTS/programs/solana-release")/solana-release/bin}"
+SOLANA_BIN="${SHIP_SOLANA_BIN:-$HOME/.local/share/solana/install/releases/$(<"$ROOT/programs/solana-release")/solana-release/bin}"
 [[ -x "$SOLANA_BIN/solana" ]] || { echo "no solana in $SOLANA_BIN; install that release or set SHIP_SOLANA_BIN"; exit 1; }
 export PATH="$SOLANA_BIN:$PATH"
 
@@ -53,12 +53,12 @@ export PATH="$SOLANA_BIN:$PATH"
 # holds the pinned revision.
 default_kora() {
   local main revision
-  main=$(git -C "$INTENTS" worktree list --porcelain | sed -n '1s/^worktree //p')
-  revision=$(sed -n 's/^const REVISION = "\([0-9a-f]*\)";$/\1/p' "$INTENTS/programs/tools/build-kora.mjs")
+  main=$(git -C "$ROOT" worktree list --porcelain | sed -n '1s/^worktree //p')
+  revision=$(sed -n 's/^const REVISION = "\([0-9a-f]*\)";$/\1/p' "$ROOT/programs/tools/build-kora.mjs")
 
-  if [[ ! -x $OWN_KORA && -x $main/intents/target/kora-bin/kora ]] \
-    && grep -q "\"revision\": \"$revision\"" "$main/intents/target/kora-bin/source.json" 2> /dev/null; then
-    echo "$main/intents/target/kora-bin/kora"
+  if [[ ! -x $OWN_KORA && -x $main/target/kora-bin/kora ]] \
+    && grep -q "\"revision\": \"$revision\"" "$main/target/kora-bin/source.json" 2> /dev/null; then
+    echo "$main/target/kora-bin/kora"
   else
     echo "$OWN_KORA"
   fi
@@ -78,16 +78,16 @@ answers() {
 # service and the local wallet answer.
 playground() {
   local script=$1 logs=$2
-  node "$INTENTS/e2e/playground.mjs" "$RPC" > "$logs/playground.log" 2>&1 \
+  node "$ROOT/e2e/playground.mjs" "$RPC" > "$logs/playground.log" 2>&1 \
     || { echo "$script: the playground setup failed"; tail -n 5 "$logs/playground.log"; return 1; }
 
-  (cd "$INTENTS" && exec node programs/tools/zolana-services.mjs "$RPC" > "$logs/zolana.log" 2>&1) &
-  (cd "$INTENTS" && exec node adapters/jupiter.mjs > "$logs/jupiter.log" 2>&1) &
-  (cd "$INTENTS" && exec ./target/debug/sdp-intents-test-provider "$RPC" > "$logs/test-provider.log" 2>&1) &
-  (cd "$INTENTS" && exec ./target/debug/sdp-intents-local-wallet --rpc "$RPC" --wallets target/playground/wallets \
+  (cd "$ROOT" && exec node programs/tools/zolana-services.mjs "$RPC" > "$logs/zolana.log" 2>&1) &
+  (cd "$ROOT" && exec node adapters/jupiter.mjs > "$logs/jupiter.log" 2>&1) &
+  (cd "$ROOT" && exec ./target/debug/sdp-intents-test-provider "$RPC" > "$logs/test-provider.log" 2>&1) &
+  (cd "$ROOT" && exec ./target/debug/sdp-intents-local-wallet --rpc "$RPC" --wallets target/playground/wallets \
     --ring-indexer http://127.0.0.1:8784 --ring-asset EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v \
     > "$logs/local-wallet.log" 2>&1) &
-  (cd "$INTENTS" && exec node programs/tools/playground-service.mjs "$RPC" "$KORA" > "$logs/service.log" 2>&1) &
+  (cd "$ROOT" && exec node programs/tools/playground-service.mjs "$RPC" "$KORA" > "$logs/service.log" 2>&1) &
 
   for _ in $(seq 1 600); do answers "$SERVICE/v1/registry" && answers http://127.0.0.1:8794/wallets && return 0; sleep 0.1; done
   echo "$script: the playground did not start"
@@ -106,7 +106,7 @@ inside() {
 
   local manifest=()
   [[ $CACHE != off ]] && mkdir -p "$CACHE" && manifest=("$CACHE/${script%.mjs}-accounts.json")
-  node "$INTENTS/e2e/datasource.mjs" 8898 "$logs/datasource.jsonl" "${manifest[@]}" 2> "$logs/datasource.log" &
+  node "$ROOT/e2e/datasource.mjs" 8898 "$logs/datasource.jsonl" "${manifest[@]}" 2> "$logs/datasource.log" &
   unset E2E_UPSTREAM MAINNET_RPC_URL RPC_URL RPC_KEY
 
   local proxy_up=0
@@ -122,7 +122,7 @@ inside() {
 
   local attempt setup=$SECONDS
   for attempt in 1 2 3; do
-    node "$INTENTS/programs/tools/deploy-surfnet.mjs" "$RPC" > "$logs/deploy.log" 2>&1 && break
+    node "$ROOT/programs/tools/deploy-surfnet.mjs" "$RPC" > "$logs/deploy.log" 2>&1 && break
     [[ $attempt == 3 ]] && { echo "$script: the deploy failed"; tail -n 5 "$logs/deploy.log"; return 1; }
   done
 
@@ -134,7 +134,7 @@ inside() {
   export E2E_STABLE_KEYS=1 E2E_OUT="$logs/out"
   mkdir -p "$E2E_OUT"
   # shellcheck disable=SC2086 # E2E_FLAGS holds one word per flag.
-  E2E_DATASOURCE_LOG="$logs/datasource.jsonl" node "$INTENTS/e2e/$script" "$RPC" $E2E_FLAGS > "$logs/e2e.log" 2>&1 || status=$?
+  E2E_DATASOURCE_LOG="$logs/datasource.jsonl" node "$ROOT/e2e/$script" "$RPC" $E2E_FLAGS > "$logs/e2e.log" 2>&1 || status=$?
   local checks
   checks=$(grep -c '^  ok: ' "$logs/e2e.log" || true)
   echo "$script: exit $status after $((SECONDS - started)) s, $checks checks, deploy $((started - setup)) s (log $logs/e2e.log)"
@@ -170,18 +170,18 @@ fi
 # `bunker-setup` and places the ring program. A bunker script needs Kora, which takes minutes to
 # build, so it builds only when it is missing.
 build() {
-  (cd "$INTENTS" && programs/build-sbf.sh)
-  (cd "$INTENTS/programs" && cargo run -q -p sdp-intents-idl)
-  node "$INTENTS/../packages/sdp-intents-verifier/build-wasm.mjs"
-  node "$INTENTS/programs/tools/fetch-zolana.mjs"
-  (cd "$INTENTS" && cargo build -q -p sdp-intents-cli -p sdp-intents-test-provider -p sdp-intents-local-wallet)
-  (cd "$INTENTS" && cargo build -q -p sdp-intents-service --features private-bunker)
-  (cd "$INTENTS" && cargo build -q -p sdp-intents-private-earn-spike --features private-earn --bin bunker-setup)
-  (cd "$INTENTS" && INTENTS_TEST_VERIFIERS=1 programs/build-sbf.sh --manifest-path private-earn/Cargo.toml \
+  (cd "$ROOT" && programs/build-sbf.sh)
+  (cd "$ROOT/programs" && cargo run -q -p sdp-intents-idl)
+  node "$ROOT/packages/sdp-intents-verifier/build-wasm.mjs"
+  node "$ROOT/programs/tools/fetch-zolana.mjs"
+  (cd "$ROOT" && cargo build -q -p sdp-intents-cli -p sdp-intents-test-provider -p sdp-intents-local-wallet)
+  (cd "$ROOT" && cargo build -q -p sdp-intents-service --features private-bunker)
+  (cd "$ROOT" && cargo build -q -p sdp-intents-private-earn-spike --features private-earn --bin bunker-setup)
+  (cd "$ROOT" && INTENTS_TEST_VERIFIERS=1 programs/build-sbf.sh --manifest-path private-earn/Cargo.toml \
     --features test-private --sbf-out-dir target/local-test -- --locked)
 
   if [[ " ${scripts[*]} " == *" bunker"* && ! -x $KORA ]]; then
-    node "$INTENTS/programs/tools/build-kora.mjs"
+    node "$ROOT/programs/tools/build-kora.mjs"
   fi
 }
 
@@ -212,7 +212,7 @@ if ! command -v pasta > /dev/null || ! command -v unshare > /dev/null; then
   exit "$status"
 fi
 
-mkdir -p "$LOGS" "$INTENTS/target/playground"
+mkdir -p "$LOGS" "$ROOT/target/playground"
 resolv="$LOGS/resolv.conf"
 echo "nameserver 10.0.2.3" > "$resolv"
 
@@ -223,7 +223,7 @@ for script in "${scripts[@]}"; do
   pasta --config-net -t none -u none -T none -U none --dns-forward 10.0.2.3 --quiet -- \
     unshare --mount --pid --fork --kill-child \
     sh -c 'mount --bind "$1" /etc/resolv.conf && mount --bind "$5" "$6" && exec "$2" --inside "$3" "$4"' sh \
-    "$resolv" "$SELF" "$script" "$LOGS/${script%.mjs}" "$own_playground" "$INTENTS/target/playground" &
+    "$resolv" "$SELF" "$script" "$LOGS/${script%.mjs}" "$own_playground" "$ROOT/target/playground" &
   pids+=($!)
 done
 

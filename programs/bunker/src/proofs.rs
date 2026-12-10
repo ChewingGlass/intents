@@ -1,5 +1,5 @@
 //! Kani harness of the owner's signature check, which ends the path from the registry's text to an
-//! execute. The harness stubs Ed25519 with a model. Run it from `intents/programs` with
+//! execute. The harness stubs Ed25519 with a model. Run it from `programs` with
 //! `cargo kani -p bunker -Z stubbing`.
 //!
 //! The harness fixes every length, because CBMC unrolls a loop over a symbolic length to the whole

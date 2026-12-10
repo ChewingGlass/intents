@@ -14,7 +14,7 @@ const reported = (output) =>
 export async function bunkers(ship, door) {
   const result = await runLogged({
     command: ["node", "devnet/check-bunkers.mjs"],
-    cwd: ship.intents,
+    cwd: ship.repo,
     env: door.proxyEnv(),
     log: join(ship.logs, "bunkers.log"),
     redact: door.redact,

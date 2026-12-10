@@ -13,7 +13,7 @@ fn the_shielded_implementations_declare_the_pool_funder_slot() {
     assert!(definitions.iter().all(|definition| definition.contains(&slot)), "each declares {slot}");
 }
 
-/// The `circuit` that `intents/definitions` pins for Privacy Rings. A new key set changes it, and
+/// The `circuit` that `definitions` pins for Privacy Rings. A new key set changes it, and
 /// each shielded implementation then needs a new version.
 const DEFINITIONS_KEY_SET: &str = "e19699018bbf0b7bf1f5b42ea2944498a981c119400a7c4b53d0884460136cbe";
 

@@ -17,7 +17,7 @@ import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 
-import { Verifier } from "../../packages/sdp-intents-verifier/src/index.ts";
+import { Verifier } from "../packages/sdp-intents-verifier/src/index.ts";
 
 import { currentFlow, flagList, inFlow, positional, timed } from "./profile.mjs";
 
@@ -75,7 +75,7 @@ process.env.SDP_INTENTS_PROVIDER_ORIGINS = "http://127.0.0.1:8791,http://127.0.0
 
 const rpc = rpcClient(RPC);
 const verifier = await Verifier.load(
-  readFileSync(new URL("../../packages/sdp-intents-verifier/wasm/verifier.wasm", import.meta.url)),
+  readFileSync(new URL("../packages/sdp-intents-verifier/wasm/verifier.wasm", import.meta.url)),
 );
 const keypair = (name) => keypairIn(WALLETS, name);
 

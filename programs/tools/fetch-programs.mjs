@@ -1,6 +1,6 @@
 // Fetches the mainnet programs that the tests run in LiteSVM, and checks each against its pinned
 // SHA-256 in `fixture-programs.json`. The binaries stay out of git, because they are the protocols'
-// licensed programs. Each `file` in the JSON is relative to `programs`. From `intents`:
+// licensed programs. Each `file` in the JSON is relative to `programs`. From the repository root:
 //
 //   node programs/tools/fetch-programs.mjs [--doppler]
 //

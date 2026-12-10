@@ -10,8 +10,8 @@
 // The validator list keeps its header and the entries in use, which is all that the stake pool
 // program reads. The rest of the 730 KB account is zeros.
 //
-// The programs stay out of git, and `just fetch-programs` in `intents` fetches them. After a new
-// dump, pin each new hash in `intents/programs/tools/fixture-programs.json`.
+// The programs stay out of git, and `just fetch-programs` in the repository root fetches them.
+// After a new dump, pin each new hash in `programs/tools/fixture-programs.json`.
 
 import { base58, fromBase58, rpcClient } from "../../../e2e/surfnet.mjs";
 import { findProgramAddress } from "../../tools/anchor-idl.mjs";

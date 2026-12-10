@@ -1,6 +1,6 @@
 # Bespoke code audit (December 2026, at cbc53cc)
 
-The allowed surface for a protocol is JSON under `intents/definitions/**` plus its own builder
+The allowed surface for a protocol is JSON under `definitions/**` plus its own builder
 program holding only its math. Anything else specific to a protocol, action, token, program or
 input name is a finding. H: a new protocol cannot ship without code. M: duplication or a weaker
 protocol. L: cosmetic.
@@ -38,7 +38,7 @@ code that lives in one builder, and copied constants (rent, curated mints and pr
 | F17 | L | Two refusal styles, common codes repeated | jupiter-lend and ore `refusals.rs` | `refusal::common` in the builder library | — |
 | F18 | L | Builders hard-code protocol addresses | ore, jupiter-lend, orca, kamino builders | Allowed | — |
 | F19 | L | Per-builder lists outside definitions | `programs/Cargo.toml:6-24`; `devnet/README.md` | `"*-builder"` glob | — |
-| F20 | L | Remote adapters | `intents/adapters/*.mjs` | Local stand-ins, by design | — |
+| F20 | L | Remote adapters | `adapters/*.mjs` | Local stand-ins, by design | — |
 | F21 | L | Second display renderer in the playground | `playground/src/intent.ts:112-130` | Use the service's `display` | — |
 
 ## New protocol test

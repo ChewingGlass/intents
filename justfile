@@ -36,12 +36,12 @@ idl:
 # The bunker circuits' prover as WebAssembly, in `apps/intents-playground/public/prover`. Needs the
 # `wasm-bindgen` CLI at the version that `crates/prover-wasm` pins.
 build-prover:
-    node ../apps/intents-playground/build-prover.mjs
+    node apps/intents-playground/build-prover.mjs
 
 # The verifier as WebAssembly, in `packages/sdp-intents-verifier/wasm`. The playground and the e2e
 # verify with it.
 build-verifier:
-    node ../packages/sdp-intents-verifier/build-wasm.mjs
+    node packages/sdp-intents-verifier/build-wasm.mjs
 
 # The mainnet programs that the tests run, checked against their pinned hashes.
 fetch-programs:

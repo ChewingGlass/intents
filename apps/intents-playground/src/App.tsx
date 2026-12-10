@@ -148,8 +148,8 @@ function Loading({ error }: { error: string | null }) {
           <>
             <div className="callout callout-red error-text">{error}</div>
             <div className="section-sub">
-              Start a surfnet, run <code>node intents/e2e/playground.mjs</code>, then start the
-              service with its wallets, as <code>apps/intents-playground/README.md</code> shows.
+              Start a surfnet, run <code>node e2e/playground.mjs</code>, then start the service with
+              its wallets, as <code>apps/intents-playground/README.md</code> shows.
             </div>
           </>
         )}

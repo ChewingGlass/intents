@@ -98,7 +98,7 @@ The live mode reads the service at `TYPING_SERVICE` (default `http://127.0.0.1:8
 
 ### Generated walks
 
-`examples.test.ts` walks each example of an interface in `intents/definitions` (its `examples`).
+`examples.test.ts` walks each example of an interface in `definitions` (its `examples`).
 The command comes from the display: the verb, the fillers, each value in its slot, then each bound
 and each optional input by its words. The walk types each word and pastes each address, and rests
 after each word. `stub.ts` answers as the service would, from the example, over the saved world, so

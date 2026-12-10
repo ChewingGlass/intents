@@ -1,4 +1,4 @@
-// The definitions tree of `intents/definitions`, as the generated walks read it: each interface as
+// The definitions tree of `definitions`, as the generated walks read it: each interface as
 // the registry serves it, its approved implementations and its `examples`, and each implementation
 // document. The registry serves no `examples`, because they are not part of the document.
 
@@ -8,14 +8,14 @@ import { z } from "zod";
 import type { OfferedImplementation } from "#/model/offered";
 import { InterfaceFile } from "#/test/definitions";
 
-const INTERFACES = import.meta.glob("../../../../intents/definitions/*/interfaces/**/*.json", {
+const INTERFACES = import.meta.glob("../../../../definitions/*/interfaces/**/*.json", {
   eager: true,
   import: "default",
 });
-const IMPLEMENTATIONS = import.meta.glob(
-  "../../../../intents/definitions/*/implementations/**/*.json",
-  { eager: true, import: "default" }
-);
+const IMPLEMENTATIONS = import.meta.glob("../../../../definitions/*/implementations/**/*.json", {
+  eager: true,
+  import: "default",
+});
 
 const ExampleValue = z.union([z.string(), z.array(z.string())]);
 const ExampleFile = z.object({
