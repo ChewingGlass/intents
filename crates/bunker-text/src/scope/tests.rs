@@ -156,38 +156,6 @@ fn each_direction_moves_the_mode_one_way() {
     }
 }
 
-#[test]
-fn a_legacy_mode_byte_names_one_of_four_modes() {
-    for byte in 0..=u8::MAX {
-        let mode = LegacyScopeMode::try_from(byte);
-        assert_eq!(mode.is_ok(), byte < 4, "{byte}");
-        assert!(mode.is_err() || mode.map(LegacyScopeMode::get) == Ok(byte), "{byte}");
-    }
-
-    let modes = LegacyScopeMode::ALL.map(LegacyScopeMode::get).map(ScopeMode::try_from);
-    assert_eq!(modes, [Ok(ScopeMode::Open), Ok(ScopeMode::Scoped), Err(ScopeError::BadMode), Err(ScopeError::BadMode)]);
-}
-
-/// A migrated scope permits the scope changes that the old mode permitted, and every owner change,
-/// setting and new vault.
-#[test]
-fn a_migrated_scope_keeps_the_old_ratchet() {
-    let owner = SET_OWNER_RULES.to_vec();
-    let with_owner = |rules: &[&'static str]| [rules, &owner, &[CONFIGURE_RULE, ADD_VAULT_RULE]].concat();
-    let expected = [
-        (LegacyScopeMode::Open, ScopeMode::Open, Vec::new()),
-        (LegacyScopeMode::Scoped, ScopeMode::Scoped, with_owner(&[WIDEN_SCOPE_RULE, NARROW_SCOPE_RULE])),
-        (LegacyScopeMode::NarrowOnly, ScopeMode::Scoped, with_owner(&[NARROW_SCOPE_RULE])),
-        (LegacyScopeMode::Frozen, ScopeMode::Scoped, with_owner(&[])),
-    ];
-
-    for (legacy, mode, rules) in expected {
-        let migrated = legacy.migrated();
-        assert_eq!(migrated.mode, mode, "{legacy:?}");
-        assert_eq!(migrated.admin_rules, rules.as_slice(), "{legacy:?}");
-    }
-}
-
 /// Each admin rule is canonical, names the `bunker` organization, and names a definition of this
 /// repository at that version.
 #[test]

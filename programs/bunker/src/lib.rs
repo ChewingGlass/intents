@@ -19,7 +19,6 @@ mod error;
 mod execution;
 mod fee;
 mod instructions;
-mod legacy;
 mod new_bunker;
 mod own_book;
 mod own_call;
@@ -101,17 +100,5 @@ pub mod bunker {
 
     pub fn close_signature_buffer(ctx: &mut Context<CloseSignatureBuffer>) -> Result<()> {
         CloseSignatureBuffer::handler(ctx)
-    }
-
-    pub fn migrate_bunker(ctx: &mut Context<MigrateBunker>, args: MigrateBunkerArgs) -> Result<()> {
-        MigrateBunker::handler(ctx, &args)
-    }
-
-    pub fn migrate_vault_tokens(ctx: &mut Context<MigrateVaultTokens>, owner: Address) -> Result<()> {
-        MigrateVaultTokens::handler(ctx, &owner)
-    }
-
-    pub fn close_migrated_bunker(ctx: &mut Context<CloseMigratedBunker>, owner: Address) -> Result<()> {
-        CloseMigratedBunker::handler(ctx, &owner)
     }
 }

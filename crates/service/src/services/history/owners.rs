@@ -1,6 +1,6 @@
-//! The owner that a bunker had when each of its texts ran. `open`, `migrate_bunker` and `set_owner`
-//! list the bunker in the key account of the new owner, and their arguments name that owner and
-//! its kind. A `set_owner` also names the key account of the owner before it. So history walks back
+//! The owner that a bunker had when each of its texts ran. `open` and `set_owner` list the bunker
+//! in the key account of the new owner, and their arguments name that owner and its kind. A
+//! `set_owner` also names the key account of the owner before it. So history walks back
 //! from the bunker's current owner: in the history of the owner's key account, the newest
 //! transaction that listed the bunker made that owner the owner. The owners come only from these
 //! transactions and the bunker's account, and never from a request.
@@ -30,7 +30,7 @@ use crate::ServiceError;
 pub const MAX_OWNER_CALLS: usize = 16;
 const KEY_HISTORY_PAGE: usize = 1000;
 
-/// `open` and `migrate_bunker` name the bunker after the payer and the create key.
+/// `open` names the bunker after the payer and the create key.
 const OPENED_BUNKER: usize = 2;
 const SET_OWNER_BUNKER: usize = 0;
 const SET_OWNER_PREVIOUS_KEY: usize = 2;
@@ -161,8 +161,7 @@ fn listing(call: &ProgramCall, bunker: &Address, key: &Address) -> Option<Listin
         };
     }
 
-    let opens = [instruction_discriminator("open"), instruction_discriminator("migrate_bunker")];
-    if !opens.contains(discriminator) || account(OPENED_BUNKER) != Some(bunker) {
+    if *discriminator != instruction_discriminator("open") || account(OPENED_BUNKER) != Some(bunker) {
         return None;
     }
 

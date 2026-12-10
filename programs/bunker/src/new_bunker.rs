@@ -1,5 +1,5 @@
-//! What a new bunker gains beside its own account: its place in the list of the owner's key account,
-//! and vault 0's label in its own book. `open` and `migrate_bunker` both create a bunker.
+//! What `open` writes beside the new bunker's own account: its place in the list of the owner's key
+//! account, and vault 0's label in its own book.
 
 use anchor_lang::prelude::*;
 use pinocchio::cpi::{invoke_signed_with_slice, Seed, Signer as PdaSigner};

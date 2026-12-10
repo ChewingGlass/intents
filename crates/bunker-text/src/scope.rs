@@ -10,7 +10,6 @@
 
 mod admin;
 mod change;
-mod legacy;
 
 use alloc::string::ToString;
 use core::fmt;
@@ -24,7 +23,6 @@ pub use admin::{
     SET_OWNER_ML_DSA_44_RULE, SET_OWNER_RULES, WIDEN_SCOPE_RULE,
 };
 pub use change::{ScopeChangeError, ScopeNarrowing, ScopeWidening};
-pub use legacy::{LegacyScopeMode, MigratedScope};
 
 use crate::account::{BunkerAccount, BUNKER_HEADER_LEN};
 

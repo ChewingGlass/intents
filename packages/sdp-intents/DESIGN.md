@@ -1185,7 +1185,7 @@ wallet lookup of vault 0, and adds the bunker to the owner's key account.
 
 `open` also calls the registry's `label_bunker_vault`, signed by the bunker PDA, which
 writes the vault as `Vault 0` into the vault's book and creates the book when it is missing.
-`add_vault` and `migrate_bunker` call it for their vaults. Its data is `{ create_key, vault_index }`,
+`add_vault` calls it for its vault. Its data is `{ create_key, vault_index }`,
 and the registry derives the bunker, the vault and the book from it, so no caller chooses the label
 or the address. A book that names the vault already, holds every kind, or holds the label for
 another address stays as it is, so a changed book never stops an open. Anyone can create an owner's book with this one
@@ -1221,10 +1221,6 @@ Its first `open` or `set_owner` creates it, and `register_key` refuses Ed25519.
 (`StoredKeyScheme`) also states the length of its key and of its prepared form, and prepares the
 key in parts. The key account's layout is generic over the scheme. An ML-DSA-44 owner signs only
 the raw text, never an off-chain envelope.
-
-**Migration.** `migrate_bunker`, `migrate_vault_tokens` and `close_migrated_bunker` move a bunker of
-the old `["bunker", owner]` layout to a create-key bunker with its SOL and tokens, then close the
-old account. They are temporary, and `programs/bunker/src/legacy.rs` goes away with them.
 
 `POST /v1/owner-keys` registers the key through Kora with the one canonical transaction of three
 calls. It reads the account first, as `register_key` does. It continues a partial account with the
@@ -2223,7 +2219,7 @@ pub struct VersionIndexV1 {
 | `begin_intent` | None | Checks the instructions after it in the transaction, and its flow step, and writes the guards to the fee payer's scratch account (4.6) |
 | `begin_inner_intent` | None | Checks an intent against instructions passed as data, and writes its guards and its part of the text to the scratch account. A program calls it by CPI (4.7) |
 | `end_intent` | None | Evaluates the guards after the span or the caller runs, and closes the scratch account to its payer (4.5) |
-| `label_bunker_vault` | The bunker PDA of the create key, by CPI from `open`, `add_vault` and `migrate_bunker` | Writes vault `n` as `Vault <n>` into the vault's book, unless the book names the vault already (4.5, 4.7) |
+| `label_bunker_vault` | The bunker PDA of the create key, by CPI from `open` and `add_vault` | Writes vault `n` as `Vault <n>` into the vault's book, unless the book names the vault already (4.5, 4.7) |
 
 **Administration as intents.** The `registry.*` interfaces of `chewing.glass` make each change that an
 authority signs an intent: approve, unapprove, set the head, remove, deprecate, clear the

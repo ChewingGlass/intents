@@ -10,7 +10,7 @@
 // build    verified builds of the declared programs whose inputs changed, in `target/ship-cache`
 // deploy   upgrades the programs that devnet runs differently, closes buffers, writes changed IDLs
 // publish  applies the steps of the plan, which create the organization `bunker` when it is missing
-// bunkers  fails on a bunker in the old layout, or a `bunker` organization without the bunker
+// bunkers  fails on a bunker that does not parse, or a `bunker` organization without the bunker
 //          program's upgrade authority; it sends nothing
 // restart  rebuilds the verifier module and the service, restarts Kora, the service and the Vites
 // smoke    runs the wallet's browser smoke suite against :5180

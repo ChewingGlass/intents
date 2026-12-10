@@ -1,7 +1,5 @@
 // Checks the bunker accounts and the `bunker` organization on devnet with
-// `devnet/check-bunkers.mjs`, which sends nothing. The phase fails while devnet holds a bunker in the
-// old layout. So the first ship after a deploy that adds the migration instructions skips the phase,
-// and runs it after the migration (`devnet/README.md`, "Bunker layout").
+// `devnet/check-bunkers.mjs`, which sends nothing.
 
 import { join } from "node:path";
 
@@ -27,7 +25,5 @@ export async function bunkers(ship, door) {
     return;
   }
 
-  throw new Error(
-    `the bunker check has findings. See ${result.log}. Before the migration, --skip bunkers runs the other phases.`
-  );
+  throw new Error(`the bunker check has findings. See ${result.log}.`);
 }
