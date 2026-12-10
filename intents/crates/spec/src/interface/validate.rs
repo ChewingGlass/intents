@@ -1,5 +1,6 @@
 //! The checks that `Interface::parse` runs. After them, every accessor of the view returns `Ok`.
 
+use super::rank::{bound_rank, rank_faults, RankedInput};
 use super::view::{AmountUnit, Interface};
 use super::wire::{
     InputV1, LandedOutputV1, OutputV1, INPUT_NO_EFFECT, INPUT_OPTIONAL, INPUT_RANK_HIGHER, INPUT_RANK_LOWER,
@@ -126,27 +127,32 @@ impl Interface<'_> {
         })
     }
 
-    /// One input at most states a rank. It is a `u64` that a read fills, because a client ranks
-    /// routes by the value that each route's quote gives it.
+    /// The ranked inputs keep the rank rule (`super::rank`). The first pass decodes each ranked
+    /// input, so the second drops no decode error.
     fn check_rank(&self) -> Result<(), SpecError> {
-        let ranked = self.inputs()?.iter().zip(0u8..).try_fold(0usize, |ranked, (input, index)| {
-            if input.rank()?.is_none() {
-                return Ok(ranked);
-            }
+        let inputs = self.inputs()?;
 
-            let value_type = input.value_type()?;
-            let filled = matches!(self.input_source(index)?, Some(super::InputSource::From { .. }));
+        inputs.iter().zip(0u8..).try_for_each(|(input, position)| self.ranked_input(input, position).map(|_| ()))?;
 
-            match filled && !value_type.array && value_type.base == BaseType::U64 {
-                true => Ok(ranked.saturating_add(1)),
-                false => Err(SpecError::BadCode),
-            }
-        })?;
+        let ranked =
+            inputs.iter().zip(0u8..).filter_map(|(input, position)| self.ranked_input(input, position).ok().flatten());
 
-        match ranked <= 1 {
-            true => Ok(()),
-            false => Err(SpecError::BadCode),
+        match rank_faults(ranked).next() {
+            None => Ok(()),
+            Some(_) => Err(SpecError::BadCode),
         }
+    }
+
+    fn ranked_input(&self, input: &InputV1, position: u8) -> Result<Option<RankedInput>, SpecError> {
+        let Some(rank) = input.rank()? else { return Ok(None) };
+
+        Ok(Some(RankedInput {
+            position,
+            rank,
+            value_type: input.value_type()?,
+            filled_by_read: matches!(self.input_source(position)?, Some(super::InputSource::From { .. })),
+            bound_rank: bound_rank(self.post_conditions()?, position),
+        }))
     }
 
     /// Each input and each output names one kind at most, as a kind of a labels list spells it.

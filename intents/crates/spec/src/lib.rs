@@ -81,8 +81,8 @@ pub use implementation::{
 pub use input_schema::{InputField, InputSchema};
 pub use intent::{Intent, IntentOptions};
 pub use interface::{
-    check_keywords, check_minor_successor, display_verb, AmountUnit, CompatError, InputSource, InputSourceKind,
-    Interface, KeywordError, Rank, MAX_KEYWORDS, MAX_KEYWORD_LEN,
+    bound_rank, check_keywords, check_minor_successor, display_verb, rank_faults, AmountUnit, CompatError, InputSource,
+    InputSourceKind, Interface, KeywordError, Rank, RankFault, RankFinding, RankedInput, MAX_KEYWORDS, MAX_KEYWORD_LEN,
 };
 pub use name::{DocumentName, NameHasher};
 pub use post_condition::CheckKind;

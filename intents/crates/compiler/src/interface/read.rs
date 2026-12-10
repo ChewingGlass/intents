@@ -1,5 +1,7 @@
 use sdp_intents_spec::wire::{InputV1, LiteralV1, PostConditionV1, ValueRefV1, INTERFACE_READ, OUTPUT_KIND};
-use sdp_intents_spec::{Address, BaseType, Rank, ValueSource, ValueType};
+use sdp_intents_spec::{
+    bound_rank, rank_faults, Address, BaseType, Rank, RankFault, RankFinding, RankedInput, ValueSource, ValueType,
+};
 use serde_json::Value;
 
 use crate::catalog::Catalog;
@@ -83,7 +85,7 @@ impl Build {
         self.check_schema(&pointer, &schema, &inputs, &post_conditions);
 
         self.check_landed_kinds(&landed_drafts);
-        self.check_ranks(&drafts);
+        self.check_ranks(&drafts, &post_conditions);
         let input_kinds = label_kinds(&drafts, &output_drafts);
         let document = Document {
             inputs: &inputs,
@@ -333,33 +335,23 @@ impl Build {
         }
     }
 
-    /// A rank orders the routes of a client by a `u64` that each route's quote fills, so it needs a
-    /// `from`, and an interface ranks one input at most.
-    pub(super) fn check_ranks(&mut self, drafts: &[InputDraft<'_>]) {
-        let ranked: Vec<&InputDraft<'_>> = drafts.iter().filter(|draft| draft.rank.is_some()).collect();
-        let u64_type = ValueType { base: BaseType::U64, array: false };
+    /// The ranked inputs keep the spec's rank rule (`sdp_intents_spec::rank_faults`).
+    pub(super) fn check_ranks(&mut self, drafts: &[InputDraft<'_>], conditions: &[PostConditionV1]) {
+        let ranked = drafts.iter().zip(0u8..).filter_map(|(draft, position)| {
+            Some(RankedInput {
+                position,
+                rank: draft.rank?,
+                value_type: draft.field.shape.value_type,
+                filled_by_read: matches!(draft.source, Some(super::sources::SourceDraft::From(_))),
+                bound_rank: bound_rank(conditions, position),
+            })
+        });
+        let findings: Vec<RankFinding> = rank_faults(ranked).collect();
 
-        for draft in &ranked {
-            let from = matches!(draft.source, Some(super::sources::SourceDraft::From(_)));
+        for finding in findings {
+            let Some(draft) = drafts.get(usize::from(finding.position)) else { continue };
 
-            if draft.field.shape.value_type != u64_type || !from {
-                self.sink.push(
-                    Diagnostic::new(
-                        Code::InvalidValue,
-                        &draft.name_node.pointer,
-                        format!("`{}` states a rank, which only a `u64` that a read fills takes", draft.field.name),
-                    )
-                    .help("give the input `\"type\": \"u64\"` and a `from` such as `{reads.quote.outputs.minOut}`"),
-                );
-            }
-        }
-
-        if let [_, second, ..] = ranked.as_slice() {
-            self.sink.push(Diagnostic::new(
-                Code::InvalidValue,
-                &second.name_node.pointer,
-                "an interface ranks one input at most",
-            ));
+            self.sink.push(rank_diagnostic(draft, finding.fault));
         }
     }
 
@@ -427,6 +419,27 @@ pub(crate) fn read_rank(node: &Node<'_>, sink: &mut Sink) -> Option<Rank> {
             sink.push(Diagnostic::new(Code::InvalidValue, &node.pointer, finding));
             None
         }
+    }
+}
+
+fn rank_diagnostic(draft: &InputDraft<'_>, fault: RankFault) -> Diagnostic {
+    let pointer = &draft.name_node.pointer;
+    let name = &draft.field.name;
+
+    match fault {
+        RankFault::NotAReadU64 => Diagnostic::new(
+            Code::InvalidValue,
+            pointer,
+            format!("`{name}` states a rank, which only a `u64` that a read fills takes"),
+        )
+        .help("give the input `\"type\": \"u64\"` and a `from` such as `{reads.quote.outputs.minOut}`"),
+        RankFault::Direction => Diagnostic::new(
+            Code::InvalidValue,
+            pointer,
+            format!("the rank of `{name}` disagrees with the postcondition that it bounds"),
+        )
+        .help("rank `higher` an input that bounds an inflow's `min`, and `lower` one that bounds an outflow's `max`"),
+        RankFault::SecondRank => Diagnostic::new(Code::InvalidValue, pointer, "an interface ranks one input at most"),
     }
 }
 

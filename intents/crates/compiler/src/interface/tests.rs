@@ -364,6 +364,21 @@ fn a_rank_needs_a_u64_that_a_read_fills_and_one_rank_at_most() {
     assert_eq!(compile_swap(&mint).unwrap_err(), [Code::InvalidValue]);
 }
 
+/// `minOut` bounds the inflow's `min`, so only `higher` ranks it.
+#[test]
+fn a_rank_agrees_with_the_postcondition_that_its_input_bounds() {
+    let lower = edit(&swap(), MIN_OUT_FROM, r#""from": "{reads.quote.outputs.minOut}", "rank": "lower" }"#);
+    let report = crate::test_support::with_reads(publishers()).compile_interface(&lower).unwrap_err();
+    let finding = report.diagnostics.first().unwrap();
+    assert_eq!(report.codes(), [Code::InvalidValue]);
+    assert!(finding.message.contains("disagrees with the postcondition"), "{}", finding.message);
+
+    let inflow = r#",
+    { "inflow": { "to": "{inputs.owner}", "mint": "{inputs.buy}", "min": "{inputs.minOut}" } }"#;
+    let unbound = edit(SWAP_TREE, inflow, "");
+    assert_eq!(compile_swap(&unbound).unwrap_err(), [Code::InvalidValue]);
+}
+
 /// An amount display can name its mint by address, such as SOL's.
 #[test]
 fn an_amount_display_names_a_mint_by_address() {
