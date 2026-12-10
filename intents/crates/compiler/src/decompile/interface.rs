@@ -74,7 +74,6 @@ pub fn decompile_interface(bytes: &[u8], organizations: &Organizations) -> Resul
         ("id", Some(Value::from(document_name(interface.id(), interface.name()?, organizations)?))),
         ("version", Some(Value::from(interface.id().version.to_string()))),
         ("read", interface.is_read().then_some(Value::Bool(true))),
-        ("settlement", interface.settles_later().then(|| Value::from("async"))),
         ("suggestions", suggestions),
         ("reads", reads),
         ("inputs", Some(Value::Array(inputs))),

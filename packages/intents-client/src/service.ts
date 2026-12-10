@@ -41,7 +41,6 @@ export interface Input {
 /// and builds no instructions (`DESIGN.md`, 4.20).
 export interface InterfaceDocument {
   read: boolean;
-  settlement: "atomic" | "async";
   display: string;
   inputs: Input[];
   outputs: { name: string; type: string }[];
@@ -134,7 +133,6 @@ export interface InterfaceDefinition {
   id: string;
   version: string;
   read?: true;
-  settlement?: "async";
   suggestions?: string;
   reads?: InterfaceRead[];
   inputs: InterfaceInput[];
@@ -988,7 +986,6 @@ export function amountMintOf(display: AmountDisplay | undefined): string | null 
 export function interfaceForm(definition: InterfaceDefinition): InterfaceDocument {
   return {
     read: definition.read === true,
-    settlement: definition.settlement ?? "atomic",
     display: definition.display,
     inputs: definition.inputs.map((input) => ({
       name: input.name,

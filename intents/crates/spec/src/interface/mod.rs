@@ -17,6 +17,6 @@ pub use view::{AmountUnit, Interface};
 pub(crate) use wire::INPUT_OPTIONAL;
 pub use wire::{
     InputKindV1, InputV1, InterfaceDocV1, InterfaceSuggestionsV1, LandedOutputV1, OutputV1, Rank, INTERFACE_READ,
-    INTERFACE_SETTLES_LATER, OUTPUT_KIND, OUTPUT_OPTIONAL,
+    OUTPUT_KIND, OUTPUT_OPTIONAL,
 };
 pub use witnesses::WitnessSourceV1;

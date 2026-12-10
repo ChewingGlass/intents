@@ -3,7 +3,7 @@
 use super::view::{AmountUnit, Interface};
 use super::wire::{
     InputV1, LandedOutputV1, OutputV1, INPUT_NO_EFFECT, INPUT_OPTIONAL, INPUT_RANK_HIGHER, INPUT_RANK_LOWER,
-    INPUT_SIGNER, INTERFACE_READ, INTERFACE_SETTLES_LATER, OUTPUT_KIND,
+    INPUT_SIGNER, INTERFACE_READ, OUTPUT_KIND,
 };
 use crate::counts::Counts;
 use crate::{BaseType, CheckKind, PostConditionV1, SpecError, ValueRef, ValueSource, ValueType};
@@ -48,12 +48,12 @@ impl Interface<'_> {
         })
     }
 
-    /// A read moves nothing and no one signs it, so it has no postcondition, no signer, and no
-    /// settlement. Its outputs are what it reads, so it has at least one, and no intent output.
+    /// A read moves nothing and no one signs it, so it has no postcondition and no signer. Its
+    /// outputs are what it reads, so it has at least one, and no intent output.
     fn check_read(&self) -> Result<(), SpecError> {
         let flags = self.fixed().flags;
 
-        if flags & !(INTERFACE_SETTLES_LATER | INTERFACE_READ) != 0 {
+        if flags & !INTERFACE_READ != 0 {
             return Err(SpecError::BadCode);
         }
 
@@ -64,8 +64,7 @@ impl Interface<'_> {
         let outputs = self.outputs()?;
         let intent_output =
             outputs.iter().any(|output| output.value_type().is_ok_and(|kind| kind.base == BaseType::Intent));
-        let fits = !self.settles_later()
-            && self.post_conditions()?.is_empty()
+        let fits = self.post_conditions()?.is_empty()
             && !self.inputs()?.iter().any(InputV1::signer)
             && !outputs.is_empty()
             && !intent_output;

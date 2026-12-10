@@ -762,7 +762,7 @@ const FLOWS = {
       ),
       [payer, sender],
     );
-    expect(requested.message.includes("\nSettlement: later\n\n"), "the message says the request settles later");
+    expect(requested.message.includes("Hastra pays later"), "the message says the request settles later");
     const wylds = await rpc("getTokenAccountsByOwner", [sender.address, { mint: WYLDS }, { encoding: "jsonParsed" }]);
     const delegated = wylds.value[0].account.data.parsed.info;
     expect(delegated.delegatedAmount?.amount === "50000000", `Hastra may take 50 wYLDS (${delegated.delegate})`);

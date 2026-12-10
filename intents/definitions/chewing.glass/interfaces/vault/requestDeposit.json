@@ -9,7 +9,6 @@
       "chewing.glass/testProvider.vault.requestDeposit": ["1.0.4"]
     }
   },
-  "settlement": "async",
   "suggestions": "chewing.glass/assets",
   "inputs": [
     { "name": "owner", "type": "address", "signer": true },

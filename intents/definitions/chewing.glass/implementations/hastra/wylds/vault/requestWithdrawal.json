@@ -22,7 +22,7 @@
       "message": "wYLDS pays only USDC"
     }
   ],
-  "message": "request Hastra redemption of {inputs.amount} of {outputs.escrowMint} from {inputs.owner} for {inputs.asset} at par, in request {outputs.request}; Hastra pays with no deadline, and owner can cancel until then",
+  "message": "request Hastra redemption of {inputs.amount} of {outputs.escrowMint} from {inputs.owner} for {inputs.asset} at par, in request {outputs.request}; Hastra pays later, with no deadline, and owner can cancel until then",
   "recipe": {
     "kind": "static",
     "accounts": [

@@ -25,7 +25,7 @@ pub enum CompatError {
     Outputs,
     LandedOutputs,
     PostConditions,
-    /// The settlement or the read flag differs.
+    /// The read flag differs.
     Flags,
 }
 
@@ -44,7 +44,7 @@ impl core::fmt::Display for CompatError {
             Self::Outputs => "the outputs changed",
             Self::LandedOutputs => "an earlier landed output moved or changed",
             Self::PostConditions => "an earlier postcondition moved or changed",
-            Self::Flags => "the settlement or the read flag changed",
+            Self::Flags => "the read flag changed",
         };
 
         f.write_str(text)

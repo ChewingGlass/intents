@@ -220,3 +220,20 @@ fn an_action_has_examples_that_render_its_sentence() {
 
     assert_eq!(codes(with(quote(), "examples", json!([])), &[swap()]), [Code::WrongExample]);
 }
+
+/// A display that says `later` marks a request, so the message of each implementation says it too.
+#[test]
+fn an_implementation_of_a_request_says_that_it_settles_later() {
+    let request = set(
+        swap(),
+        "/display",
+        json!("Swap {inputs.amount} {inputs.sell} for {inputs.buy}, paid later, receiving at least {inputs.minOut}"),
+    );
+    let request =
+        set(request, "/examples/0/sentence", json!("Swap 1 SOL for USDC, paid later, receiving at least 9.5"));
+    let later = "swap {inputs.amount} of {inputs.sell} for at least {inputs.minOut} of {inputs.buy}; pool pays later";
+
+    assert_eq!(codes(implementation(), &[request.clone(), quote()]), [Code::UnstatedSettlement]);
+    assert_eq!(codes(set(implementation(), "/message", json!(later)), &[request, quote()]), []);
+    assert_eq!(codes(set(implementation(), "/message", json!(later)), &[swap(), quote()]), []);
+}

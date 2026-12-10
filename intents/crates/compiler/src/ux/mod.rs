@@ -11,7 +11,8 @@
 //! - bounds: a bound that a quote fills has a unit, and the interface ranks one, or says why not;
 //! - grammar: no two approved actions read one command, and no filler word of a display starts the
 //!   words of an option;
-//! - examples: each approved action has examples, and each example renders its sentence.
+//! - examples: each approved action has examples, and each example renders its sentence;
+//! - settlement: an implementation of a request, whose display says `later`, says `later` too.
 //!
 //! The compiler checks the rest of what a command needs: a display names every required input, and
 //! an implementation's message prints every input that it declares. The caller sets the level of
@@ -22,6 +23,7 @@ mod bounds;
 mod examples;
 mod grammar;
 mod model;
+mod settlement;
 mod text;
 mod units;
 
@@ -51,7 +53,11 @@ pub fn ux_findings(texts: &[&str]) -> Vec<Vec<Diagnostic>> {
 
             match Interface::of(value) {
                 Some(interface) => tree.interface_findings(&interface, &ambiguous),
-                None => text::implementation_findings(value, &tree),
+                None => {
+                    let settlement = settlement::finding(value, &tree);
+
+                    text::implementation_findings(value, &tree).into_iter().chain(settlement).collect()
+                }
             }
         })
         .collect()

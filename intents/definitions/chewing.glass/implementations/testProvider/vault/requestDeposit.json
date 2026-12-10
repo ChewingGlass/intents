@@ -17,7 +17,7 @@
     { "value": "{inputs.vault}", "equals": "GArhnnDj3GYhmQeApKVXaRv4TQFwhPcs3SNF6FXsTeXq", "message": "the vault is not the test provider vault" },
     { "value": "{inputs.asset}", "equals": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", "message": "the test provider takes only USDC" }
   ],
-  "message": "request that test provider mint {outputs.shareMint} for {inputs.amount} of {inputs.asset} from {inputs.owner}; provider mints with no deadline, and nothing here makes it mint",
+  "message": "request that test provider mint {outputs.shareMint} for {inputs.amount} of {inputs.asset} from {inputs.owner}; provider mints later, with no deadline, and nothing here makes it mint",
   "recipe": {
     "kind": "remote",
     "url": "http://127.0.0.1:8792/deposit",

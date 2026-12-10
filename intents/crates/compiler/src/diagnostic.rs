@@ -47,6 +47,7 @@ pub enum Code {
     FillerCollision,
     MissingExamples,
     WrongExample,
+    UnstatedSettlement,
     StaleUxBaseline,
     Internal,
 }
@@ -92,6 +93,7 @@ impl Code {
             Self::FillerCollision => "fillerCollision",
             Self::MissingExamples => "missingExamples",
             Self::WrongExample => "wrongExample",
+            Self::UnstatedSettlement => "unstatedSettlement",
             Self::StaleUxBaseline => "staleUxBaseline",
             Self::Internal => "internal",
         }

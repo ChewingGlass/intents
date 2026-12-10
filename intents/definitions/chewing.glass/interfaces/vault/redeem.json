@@ -9,7 +9,6 @@
       "chewing.glass/hastra.wylds.vault.redeem": ["2.0.3"]
     }
   },
-  "settlement": "async",
   "suggestions": "chewing.glass/assets",
   "inputs": [
     { "name": "owner", "type": "address", "signer": true },

@@ -218,16 +218,14 @@ impl<C: Chain> Values<'_, '_, C> {
     }
 
     fn part(&self, organization: &str, column: Column, place: Place) -> Result<MessagePart, RenderError> {
-        let interface = self.recipe.interface();
         let implementation = self.recipe.implementation();
         let rendered = self.render(implementation.message()?, column)?;
 
         let checks = checked_text(*implementation, self.recipe.intent().options()?, place)?;
-        let settlement = if interface.settles_later() { "\nSettlement: later" } else { "" };
 
         Ok(MessagePart {
             implementation: implementation_id(organization, *implementation)?,
-            outcome: format!("{rendered}{settlement}"),
+            outcome: rendered,
             details: checks,
             payers: PayerNames::default(),
         })

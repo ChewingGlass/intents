@@ -13,7 +13,7 @@ const PUNCTUATION: &[char] = &['.', ',', ';', ':', '!', '?'];
 
 /// The literal text of a template, with each placeholder as `x`, so that no placeholder reads as a
 /// raw value and a word stays whole at its edges.
-fn literal(template: &str) -> String {
+pub(super) fn literal(template: &str) -> String {
     let mut out = String::with_capacity(template.len());
     let mut depth = 0usize;
 

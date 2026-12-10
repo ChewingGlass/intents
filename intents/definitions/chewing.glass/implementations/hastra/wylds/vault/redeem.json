@@ -13,7 +13,7 @@
     { "value": "{inputs.vault}", "equals": "8fr7WGTVFszfyNWRMXj6fRjZZAnDwmXwEpCrtzmUkdih", "message": "the vault is not wYLDS" },
     { "value": "{inputs.asset}", "equals": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", "message": "wYLDS pays only USDC" }
   ],
-  "message": "request Hastra redemption of {inputs.amount} wYLDS from {inputs.owner} for {inputs.asset} at par, then wait until Hastra pays or owner cancels",
+  "message": "request Hastra redemption of {inputs.amount} wYLDS from {inputs.owner} for {inputs.asset} at par; Hastra pays later, with no deadline, or owner cancels",
   "events": {
     "RedeemCompleted": {
       "program": "9WUyNREiPDMgwMh5Gt81Fd3JpiCKxpjZ5Dpq9Bo1RhMV",

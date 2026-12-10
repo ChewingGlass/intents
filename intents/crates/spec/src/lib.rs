@@ -106,7 +106,7 @@ pub mod wire {
     pub use crate::intent::IntentDocV1;
     pub use crate::interface::{
         InputKindV1, InputSourceV1, InputV1, InterfaceDocV1, InterfaceReadV1, InterfaceSuggestionsV1, LandedOutputV1,
-        OutputV1, ReadInputV1, INTERFACE_READ, INTERFACE_SETTLES_LATER, OUTPUT_KIND, OUTPUT_OPTIONAL,
+        OutputV1, ReadInputV1, INTERFACE_READ, OUTPUT_KIND, OUTPUT_OPTIONAL,
     };
     pub use crate::interface::{IntentCheckV1, WitnessSourceV1};
     pub use crate::literal::LiteralV1;

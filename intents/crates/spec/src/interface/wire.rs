@@ -48,7 +48,7 @@ pub struct InterfaceDocV1 {
     pub witness_sources: TableRefV1,
     pub intent_checks: TableRefV1,
     pub pool: PoolRefV1,
-    /// [`INTERFACE_SETTLES_LATER`], [`INTERFACE_READ`], or zero.
+    /// [`INTERFACE_READ`], or zero.
     pub flags: u8,
 }
 
@@ -59,12 +59,8 @@ const _: () = assert!(core::mem::offset_of!(InterfaceDocV1, suggestions) == 107)
 const _: () = assert!(core::mem::offset_of!(InterfaceDocV1, reads) == 146);
 const _: () = assert!(core::mem::offset_of!(InterfaceDocV1, pool) == 164);
 
-/// The interface is a request: the transaction moves the money in, and the provider settles the
-/// rest later, outside the transaction (`DESIGN.md`, 4.15).
-pub const INTERFACE_SETTLES_LATER: u8 = 1;
-
 /// The interface reads chain state and builds no instructions (`DESIGN.md`, 4.20).
-pub const INTERFACE_READ: u8 = 2;
+pub const INTERFACE_READ: u8 = 1;
 
 /// A value that the intent reports after its transaction lands, such as the shares that a deposit
 /// minted. It is an accounting value: no check bounds it, so no postcondition or plan message names it.

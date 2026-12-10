@@ -139,11 +139,6 @@ impl<'a> Interface<'a> {
         Ok(Template::unchecked(self.text(self.fixed().display)?, TemplateScope::VALUES))
     }
 
-    /// Whether the provider settles the operation after the transaction.
-    pub fn settles_later(&self) -> bool {
-        self.fixed().flags & super::wire::INTERFACE_SETTLES_LATER != 0
-    }
-
     /// Whether the interface reads chain state and builds no instructions.
     pub fn is_read(&self) -> bool {
         self.fixed().flags & super::wire::INTERFACE_READ != 0

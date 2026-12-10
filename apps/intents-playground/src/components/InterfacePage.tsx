@@ -53,9 +53,6 @@ export function InterfacePage(props: Props) {
           <div>
             <div className="section-sub">
               {listed.id} · {listed.shown}
-              {document.settlement === "async" && (
-                <span className="badge badge-amber header-badge">settles later</span>
-              )}
               {document.read && <span className="badge badge-gray header-badge">read</span>}
             </div>
             <h1 className="page-title">{rendered?.display ?? document.display}</h1>
@@ -145,18 +142,10 @@ function ReadNote() {
 function Guarantees({ document, implementation, rendered }: Props & { rendered: Rendered | null }) {
   const read = useImplementationVersion(implementation?.id ?? null, implementation?.shown ?? null);
   const added = (read.data?.document.postConditions ?? []).map(checkText);
-  const message = read.data?.document.message;
 
   return (
     <div className="card f-section">
       <div className="section-title">Guarantees</div>
-      {document.settlement === "async" && (
-        <div className="callout callout-amber">
-          This is a request. It settles later, outside this transaction, so no guarantee here covers
-          what comes back.
-          {message !== undefined && <> {message}.</>}
-        </div>
-      )}
       {rendered !== null && rendered.guarantees.length > 0 ? (
         <>
           <div className="section-sub">The service's words for this plan</div>

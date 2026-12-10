@@ -31,7 +31,6 @@ const Interface = z.object({
   id: z.string(),
   version: z.string(),
   read: z.literal(true).exactOptional(),
-  settlement: z.literal("async").exactOptional(),
   suggestions: z.string().exactOptional(),
   reads: z
     .array(

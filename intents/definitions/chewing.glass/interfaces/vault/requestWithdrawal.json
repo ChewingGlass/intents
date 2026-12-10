@@ -9,7 +9,6 @@
       "chewing.glass/hastra.wylds.vault.requestWithdrawal": ["1.0.4"]
     }
   },
-  "settlement": "async",
   "suggestions": "chewing.glass/assets",
   "reads": [
     {"name": "redemption", "interface": "chewing.glass/vault.redemption@^1", "inputs": {"vault": "{inputs.vault}"}}

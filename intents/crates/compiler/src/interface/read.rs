@@ -1,6 +1,4 @@
-use sdp_intents_spec::wire::{
-    InputV1, PostConditionV1, ValueRefV1, INTERFACE_READ, INTERFACE_SETTLES_LATER, OUTPUT_KIND,
-};
+use sdp_intents_spec::wire::{InputV1, PostConditionV1, ValueRefV1, INTERFACE_READ, OUTPUT_KIND};
 use sdp_intents_spec::{Address, BaseType, Rank, ValueSource, ValueType};
 use serde_json::Value;
 
@@ -75,11 +73,11 @@ impl Build {
         self.check_landed_units(&landed_drafts);
         let post_conditions = self.post_conditions(&mut object, &names);
         let keywords = self.keywords(&mut object, display.as_deref());
-        let flags = self.settlement(&mut object) | if read { INTERFACE_READ } else { 0 };
+        let flags = if read { INTERFACE_READ } else { 0 };
 
         let pointer = object.pointer().to_owned();
 
-        self.check_read(&pointer, &drafts, &schema, flags, post_conditions.len());
+        self.check_read(&pointer, &drafts, &schema, post_conditions.len());
         self.check_landed(&pointer, &schema);
         object.finish(&mut self.sink);
         self.check_schema(&pointer, &schema, &inputs, &post_conditions);
@@ -280,35 +278,8 @@ impl Build {
             .collect()
     }
 
-    /// `"settlement": "async"` marks a request, which the provider settles after the transaction.
-    /// `"atomic"` and no key mean that the transaction settles it.
-    pub(super) fn settlement(&mut self, object: &mut Object<'_>) -> u8 {
-        let Some(node) = object.field("settlement") else {
-            return 0;
-        };
-
-        match node.str(&mut self.sink) {
-            Some("async") => INTERFACE_SETTLES_LATER,
-            Some("atomic") | None => 0,
-            Some(other) => {
-                self.sink.push(
-                    Diagnostic::new(Code::InvalidValue, &node.pointer, format!("`{other}` is not a settlement"))
-                        .help("the settlements are `atomic` and `async`"),
-                );
-                0
-            }
-        }
-    }
-
     /// A read moves nothing and no one signs it. Its outputs are what it reads.
-    pub(super) fn check_read(
-        &mut self,
-        pointer: &str,
-        drafts: &[InputDraft<'_>],
-        schema: &Schema,
-        flags: u8,
-        conditions: usize,
-    ) {
+    pub(super) fn check_read(&mut self, pointer: &str, drafts: &[InputDraft<'_>], schema: &Schema, conditions: usize) {
         if !schema.read {
             return;
         }
@@ -320,7 +291,6 @@ impl Build {
         });
         let findings = [
             (conditions > 0, "postConditions", "a read interface has no postconditions, because a read moves nothing"),
-            (flags & INTERFACE_SETTLES_LATER != 0, "settlement", "a read interface settles nothing"),
             (drafts.iter().any(|draft| draft.signer), "inputs", "no one signs a read, so no input is a signer"),
             (schema.outputs.is_empty(), "outputs", "a read interface needs at least one output: what it reads"),
             (intent_output, "outputs", "a read's `intent` output is one intent, not a list"),

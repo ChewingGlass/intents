@@ -116,6 +116,9 @@ to copy. A new builder:
 - No display or message holds a raw address, an input key such as `minOut`, or doubled
   punctuation (`rawText`). Name a fixed address by an input or an account, so the wallet writes its
   label.
+- A request, which the provider settles after the transaction, says `later` in its display, such
+  as `paid later in {inputs.asset}`. Each implementation's message then says `later` too, such as
+  `Hastra pays later, with no deadline` (`unstatedSettlement`).
 - Displays and messages are stored onchain, and messages are signed, so write them
   without articles or filler: `create token {inputs.name}`, not `create the token {inputs.name}`.
   Keep every amount, address, authority and bound.

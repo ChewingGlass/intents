@@ -6,8 +6,7 @@
 //! The compiler drops these, so the JSON does not have them:
 //! - `annotations`, the top-level `name`, and the formatting of the file.
 //! - Each key that states a default: `"signer": false`, `"optional": false`, `"writable": false`,
-//!   `"settlement": "atomic"`, and an empty `applies`, `postConditions`, remote `accounts`, or
-//!   recipe `outputs`.
+//!   and an empty `applies`, `postConditions`, remote `accounts`, or recipe `outputs`.
 //! - The program accounts that the compiler adds for instructions (see `programs.rs`).
 //!
 //! When several spellings compile to the same bytes, the JSON uses one of them:
