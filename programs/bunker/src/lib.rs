@@ -64,12 +64,12 @@ pub mod bunker {
         Configure::handler(ctx, &args)
     }
 
-    pub fn widen_scope(ctx: &mut Context<WidenScope>, args: WidenScopeArgs) -> Result<()> {
-        WidenScope::handler(ctx, &args)
+    pub fn widen_scope(ctx: &mut Context<ChangeScope>, args: WidenScopeArgs) -> Result<()> {
+        ChangeScope::widen(ctx, &args)
     }
 
-    pub fn narrow_scope(ctx: &mut Context<NarrowScope>, args: NarrowScopeArgs) -> Result<()> {
-        NarrowScope::handler(ctx, &args)
+    pub fn narrow_scope(ctx: &mut Context<ChangeScope>, args: NarrowScopeArgs) -> Result<()> {
+        ChangeScope::narrow(ctx, &args)
     }
 
     pub fn add_vault(ctx: &mut Context<AddVault>, args: AddVaultArgs) -> Result<()> {

@@ -36,6 +36,7 @@ mod circuit;
 pub mod cluster;
 mod code;
 mod counts;
+pub mod cursor;
 mod document;
 mod error;
 mod implementation;

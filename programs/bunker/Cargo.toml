@@ -29,7 +29,6 @@ pinocchio.workspace = true
 sdp-intents-builder = { path = "../../crates/builder" }
 sdp-intents-inner-intent = { path = "../../crates/inner-intent" }
 sdp-intents-bunker-text = { path = "../../crates/bunker-text" }
-sdp-intents-render = { path = "../../crates/render" }
 sdp-intents-spec.workspace = true
 sdp-intents-bunker-wire = { path = "../../crates/bunker-wire" }
 # The owner's signature is checked in the program, so the transaction pays for no Ed25519

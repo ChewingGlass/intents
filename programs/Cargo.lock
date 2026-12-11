@@ -849,7 +849,6 @@ dependencies = [
  "sdp-intents-bunker-wire",
  "sdp-intents-inner-intent",
  "sdp-intents-owner-schemes",
- "sdp-intents-render",
  "sdp-intents-spec",
  "solana-account",
  "solana-clock 4.0.0",
