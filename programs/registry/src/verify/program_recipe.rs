@@ -18,8 +18,7 @@ use pinocchio::cpi::{get_return_data, invoke_with_slice};
 use pinocchio::instruction::{InstructionAccount, InstructionView};
 use pinocchio::sysvars::instructions::IntrospectedInstruction;
 use sdp_intents_engine::Recipe;
-use sdp_intents_spec::builder::{AccountMetaV1, HashedReady, InstructionHeaderV1};
-use sdp_intents_spec::wire::PodU16;
+use sdp_intents_spec::builder::{write_instruction, AccountMetaV1, HashedReady};
 use sdp_intents_spec::AccountRole;
 
 use crate::error::RegistryError;
@@ -163,23 +162,21 @@ fn instruction_section(sysvar: &SysvarInstructions, built: Range<usize>, builder
 
     for position in built {
         let instruction = sysvar.load_instruction_at(position)?;
-        let data = instruction.get_instruction_data();
-        let header = InstructionHeaderV1 {
-            program: spec_address(instruction.get_program_id()),
-            num_accounts: u8::try_from(instruction.num_account_metas()).map_err(|_| RegistryError::WrongInstruction)?,
-            data_len: PodU16::new(u16::try_from(data.len()).map_err(|_| RegistryError::WrongInstruction)?),
-        };
-        section.extend_from_slice(bytemuck::bytes_of(&header));
-
-        for account in 0..instruction.num_account_metas() {
+        let accounts = (0..instruction.num_account_metas()).map(|account| -> Result<AccountMetaV1> {
             let address = spec_address(&instruction.get_instruction_account_at(account)?.key);
             let role = roles.next().and_then(|role| AccountRole::try_from(*role).ok());
             let role = role.ok_or(RegistryError::WrongBuilderRoles)?;
 
-            section.extend_from_slice(bytemuck::bytes_of(&AccountMetaV1 { address, role: role.into() }));
-        }
+            Ok(AccountMetaV1 { address, role: role.into() })
+        });
 
-        section.extend_from_slice(data);
+        write_instruction(
+            &mut |bytes| section.extend_from_slice(bytes),
+            spec_address(instruction.get_program_id()),
+            accounts,
+            instruction.get_instruction_data(),
+            || RegistryError::WrongInstruction.into(),
+        )?;
     }
 
     require!(roles.next().is_none(), RegistryError::WrongBuilderRoles);

@@ -3,7 +3,7 @@
 //! span. An account of a kind that no guard reads stays unguarded: the endpoint can change it
 //! within what the invoked programs allow (`DESIGN.md`, 4.16).
 
-use sdp_intents_engine::token::{TOKEN_2022_PROGRAM, TOKEN_ACCOUNT_LEN};
+use sdp_intents_engine::token::{Extensions, TOKEN_2022_PROGRAM, TOKEN_ACCOUNT_LEN};
 use sdp_intents_engine::DeclaredKind;
 use sdp_intents_spec::labels::{Labels, LabelsHeaderV1, LABELS_DISCRIMINATOR};
 use sdp_intents_spec::{Address, RecipeKind, REGISTRY_PROGRAM};
@@ -185,7 +185,7 @@ impl CoveredExtension {
         }
     }
 
-    fn fits(self, layout: ExtensionLayout, len: u16) -> bool {
+    fn fits(self, layout: ExtensionLayout, len: usize) -> bool {
         // The mint guards cover both mint extension authorities. The other extensions hold no data.
         match self {
             Self::MintCloseAuthority | Self::PermanentDelegate => matches!((layout, len), (ExtensionLayout::Mint, 32)),
@@ -200,35 +200,25 @@ fn extensions_layout(account: &GuardedAccount<'_>, layout: ExtensionLayout) -> N
         return NativeLayout::Covered;
     }
 
-    let Some((_, mut extensions)) = account.data.get(TOKEN_ACCOUNT_LEN..).and_then(|bytes| bytes.split_first()) else {
+    let Some(mut entries) = Extensions::of(account.data) else {
         return NativeLayout::Unreadable;
     };
 
     let mut unknown = false;
 
-    while let Some(([tag_low, tag_high, len_low, len_high], value)) = extensions.split_first_chunk::<4>() {
-        let tag = u16::from_le_bytes([*tag_low, *tag_high]);
-
-        if tag == 0 {
-            break;
-        }
-
-        let len = u16::from_le_bytes([*len_low, *len_high]);
-
-        match CoveredExtension::parse(tag) {
-            Some(extension) if !extension.fits(layout, len) => return NativeLayout::Unreadable,
-            Some(_) => {}
-            None => unknown = true,
-        }
-
-        let Some((_, remaining)) = value.split_at_checked(usize::from(len)) else {
+    for entry in entries.by_ref() {
+        let Ok(entry) = entry else {
             return NativeLayout::Unreadable;
         };
 
-        extensions = remaining;
+        match CoveredExtension::parse(entry.kind) {
+            Some(extension) if !extension.fits(layout, entry.value.len()) => return NativeLayout::Unreadable,
+            Some(_) => {}
+            None => unknown = true,
+        }
     }
 
-    match (extensions.iter().all(|byte| *byte == 0), unknown) {
+    match (entries.rest().iter().all(|byte| *byte == 0), unknown) {
         (false, _) => NativeLayout::Unreadable,
         (true, true) => NativeLayout::UnknownKind,
         (true, false) => NativeLayout::Covered,
