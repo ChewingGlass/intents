@@ -5,7 +5,6 @@ mod administration;
 mod client;
 mod closing;
 mod configuration;
-mod document_wipe;
 mod fixture;
 mod flows;
 mod guarded;

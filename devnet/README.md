@@ -71,6 +71,17 @@ program that devnet does not hold and an IDL that devnet holds already.
 node devnet/idls.mjs --keypair <admin>
 ```
 
+### Pauses
+
+The bunker program's pause and the registry's definition pause authority are created once, after
+the deploy that adds them. Until the bunker pause exists, every bunker execute fails. The keypair
+must be the bunker program's upgrade authority and the registry admin. The script skips an
+account that exists:
+
+```sh
+node devnet/initialize-pauses.mjs --doppler --keypair ~/.config/solana/id-dev.json
+```
+
 ### Bunker organization
 
 The admin intents publish under the registry organization `bunker`, whose authority is the bunker
@@ -87,47 +98,6 @@ node devnet/check-bunkers.mjs --doppler
 The script sends nothing. It fails on a `BunkerV1` that does not parse, a `bunker` organization
 that is missing or has another authority than the upgrade authority, and a pin that is not the
 upgrade authority. Ship's `bunkers` phase runs it.
-
-### Registry wipe
-
-An index account gained a `paused` byte for the definition pause, so no index on devnet decodes
-under the new code. `remove` cannot close them, because it reads the document. The registry admin
-closes every index, version and buffer account with the temporary `close_document_account`
-instead. Only a devnet build has that instruction. The config, the organizations and the label
-books stay, so no bunker account and no "Vault <n>" label changes.
-
-Run the steps from the repository root on `main`, in this order:
-
-1. Run the checks: `node scripts/ship.mjs --only check`.
-2. Read the state: `node devnet/check-bunkers.mjs --doppler`, then
-   `node devnet/wipe-registry.mjs --doppler --dry-run`. Read the counts of each kind.
-3. Build the hosted images: `node scripts/host.mjs --only images`.
-4. Deploy the programs: `node scripts/ship.mjs --only push,build,deploy`.
-5. Wipe the registry:
-
-   ```sh
-   node devnet/wipe-registry.mjs --doppler --keypair ~/.config/solana/id-dev.json
-   ```
-
-6. Publish the heads again: `node scripts/ship.mjs --only publish`.
-7. Create the bunker pause and name the definition pause authority. Until the bunker pause exists, every
-   bunker execute fails:
-
-   ```sh
-   node devnet/initialize-pauses.mjs --doppler --keypair ~/.config/solana/id-dev.json
-   ```
-
-8. Check the bunkers, restart, and run the smoke suite: `node scripts/ship.mjs --only bunkers,restart,smoke`.
-9. Deploy the hosted wallet and service: `node scripts/host.mjs --only service,wallet,registry,check`.
-
-Do not run a plain `node scripts/ship.mjs` before step 5. Its `plan` phase stops on the old
-documents.
-
-The keypair must be the registry admin. The admin pays the fees and takes the rent. The script
-saves a snapshot of the bunker accounts, the label books, the other kept registry accounts and the
-vault balances to `target/devnet/wipe-before.json`, and another to `wipe-after.json`. It fails when
-the two differ, or when an index, a version or a buffer remains. Each run lists the accounts again,
-so a second run continues after a failure. A later deploy removes the instruction and the script.
 
 ## Definitions
 

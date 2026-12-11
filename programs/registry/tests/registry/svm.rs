@@ -12,8 +12,6 @@ use sdp_intents_program_testing::SendError;
 use crate::client;
 
 const REGISTRY: &[u8] = include_bytes!("../../../target/deploy/registry.so");
-/// Temporary, for `close_document_account`, which only a devnet build has. `build-sbf.sh` writes it.
-const DEVNET_REGISTRY: &[u8] = include_bytes!("../../../target/deploy-devnet/registry.so");
 const TEST_BUILDER: &[u8] = include_bytes!("../../../target/deploy/test_builder.so");
 pub const SOL: u64 = 1_000_000_000;
 
@@ -68,11 +66,6 @@ pub fn unconfigured_svm() -> Result<LiteSVM, Failure> {
     set_upgrade_authority(&mut svm, &registry_admin().pubkey())?;
 
     Ok(svm)
-}
-
-/// Replaces the registry with its devnet build, which keeps the accounts that the other build wrote.
-pub fn load_devnet_registry(svm: &mut LiteSVM) -> Result<(), Failure> {
-    svm.add_program(registry::ID, DEVNET_REGISTRY).map_err(|error| failure(format!("{error:?}")))
 }
 
 /// LiteSVM deploys a program with no upgrade authority. The loader's program data keeps the
