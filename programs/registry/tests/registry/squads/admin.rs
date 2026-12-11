@@ -506,11 +506,7 @@ fn a_paused_bunker_program_refuses_execute_and_keeps_cancel_and_the_config_autho
             },
             sdp_intents_planner::AccountMeta {
                 address: spec_address(&pauser.pubkey()),
-                role: sdp_intents_spec::AccountRole::WritableSigner,
-            },
-            sdp_intents_planner::AccountMeta {
-                address: spec_address(&anchor_lang::system_program::ID),
-                role: sdp_intents_spec::AccountRole::Readonly,
+                role: sdp_intents_spec::AccountRole::ReadonlySigner,
             },
         ],
         data: bunker::instruction::SetPaused { paused }.data(),

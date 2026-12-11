@@ -1961,15 +1961,13 @@ needed no migration.
 | The config authority is lost | Nothing recovers the admin calls. The owner still moves funds within the scope and cancels. | None |
 
 **Program pause.** One account at the bunker program's PDA of `"pause"` holds the pause authority
-and a deadline. An active pause stops every bunker at once during an incident.
+and a `paused` flag. A pause stops every bunker at once during an incident.
 
 1. Only the program's upgrade authority creates it, once, with `initialize_pause`, as the registry
    creates its config. It starts unpaused.
-2. The pause multisig signs `set_paused` directly. A pause ends after 24 hours unless the multisig
-   renews it. Only the current program upgrade authority can set a new pause authority.
-   Rotation clears the pause in the same instruction. Each authorized write sets the new account format.
-   The original account format has no start time. Its pause expires when the new program activates.
-   During an active incident, the pause multisig must renew it after activation.
+2. The pause multisig signs `set_paused` directly. A pause holds until the pause multisig ends it.
+   Only the current program upgrade authority can set a new pause authority. Rotation clears the
+   pause in the same instruction.
 3. `execute` takes the pause account read-only, at its fixed address after the signature buffer,
    and refuses with `Paused` while it holds. Every later account of `execute` moves one place
    (`check-call`, `execute_accounts`). The service's history inserts the pause account into an
@@ -1978,7 +1976,7 @@ and a deadline. An active pause stops every bunker at once during an incident.
    `register_key`, `open`, `accept_owner`, the signature buffer calls, and the config authority's
    direct admin calls. So a bunker with a config authority can replace a stolen owner key while no
    funds move.
-   A bunker without one can cancel until the pause expires or the authority clears it.
+   A bunker without one can still cancel its texts.
 
 ```mermaid
 stateDiagram-v2
@@ -1993,8 +1991,7 @@ stateDiagram-v2
     state "Global program pause" as Program {
         [*] --> Executable: Initialize
         Executable --> Paused: Pause authority pauses
-        Paused --> Executable: Deadline, unpause, or rotate pause authority
-        Paused --> Paused: Renew for 24 hours
+        Paused --> Executable: Unpause, or rotate pause authority
     }
 ```
 
@@ -2003,8 +2000,8 @@ The program pause applies to all bunkers independently of their owner proposals.
 | Trust boundary | Failure and impact |
 | :-- | :-- |
 | Registry version accounts | A missing or invalid account stops execution. A compromised registry upgrade can change the publisher validation and the approved instructions. |
-| Clock and loader | A missing Clock or invalid loader state prevents the dependent operation. Invalid chain time can shorten or extend a pause. |
-| Pause multisig | A stolen pause key can renew the pause until the upgrade authority rotates the key. It cannot change Bunker ownership or sign as a vault. |
+| Clock and loader | A missing Clock or invalid loader state prevents the dependent operation. |
+| Pause multisig | A stolen pause key can hold the pause until the upgrade authority rotates the key. It cannot change Bunker ownership or sign as a vault. |
 | Deployment authority | A lost upgrade authority prevents pause authority rotation. A stolen upgrade authority can replace the Bunker program. |
 
 #### 4.7.4 What is formally verified

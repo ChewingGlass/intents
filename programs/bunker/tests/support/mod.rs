@@ -33,7 +33,7 @@ pub fn pause_authority() -> Keypair {
     Keypair::new_from_array([9; 32])
 }
 
-/// Writes the legacy pause account.
+/// Writes the pause account, as `initialize_pause` and the pause authority would.
 pub fn set_pause(svm: &mut LiteSVM, authority: &Address, paused: bool) -> Result<(), String> {
     use anchor_lang::Discriminator;
 

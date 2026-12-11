@@ -1,5 +1,5 @@
 //! The program upgrade authority appoints the pause authority.
-//! The pause authority can renew a pause or end it.
+//! The pause authority starts a pause and ends it. A pause has no expiry.
 
 use anchor_lang::solana_program::instruction::{AccountMeta, Instruction};
 use anchor_lang::{Address, Id, InstructionData};
@@ -33,11 +33,7 @@ fn refused_with(refused: Tested, code: u32) -> bool {
 }
 
 fn change(data: Vec<u8>, signer: &Address) -> Instruction {
-    let accounts = vec![
-        AccountMeta::new(support::pause_address(), false),
-        AccountMeta::new(*signer, true),
-        AccountMeta::new_readonly(anchor_lang::programs::System::id(), false),
-    ];
+    let accounts = vec![AccountMeta::new(support::pause_address(), false), AccountMeta::new_readonly(*signer, true)];
 
     Instruction { program_id: bunker::ID, accounts, data }
 }
@@ -133,8 +129,9 @@ fn only_the_upgrade_authority_creates_the_pause_once() -> Tested {
     Ok(())
 }
 
+/// A pause holds at any later time, until the pause authority ends it.
 #[test]
-fn a_pause_expires_one_day_after_its_latest_renewal() -> Tested {
+fn a_pause_holds_until_the_pause_authority_ends_it() -> Tested {
     let mut svm = support::svm()?;
     let relayer = Keypair::new();
     let authority = support::pause_authority();
@@ -145,18 +142,17 @@ fn a_pause_expires_one_day_after_its_latest_renewal() -> Tested {
     let owner = Keypair::new();
     let create_key = support::create_key(&owner.pubkey());
     send(&mut svm, support::open(&relayer.pubkey(), &owner), &[&relayer, &create_key])?;
-    support::set_pause(&mut svm, &authority.pubkey(), true)?;
     assert!(!refused_with(send(&mut svm, execute(&owner.pubkey()), &[&relayer]), PAUSED));
 
     let pause = bunker::instruction::SetPaused { paused: true }.data();
+    let resume = bunker::instruction::SetPaused { paused: false }.data();
     assert!(refused_with(send(&mut svm, change(pause.clone(), &relayer.pubkey()), &[&relayer]), NOT_PAUSE_AUTHORITY));
-    set_time(&mut svm, 10);
-    send(&mut svm, change(pause.clone(), &authority.pubkey()), &[&authority])?;
-    set_time(&mut svm, 20);
     send(&mut svm, change(pause, &authority.pubkey()), &[&authority])?;
-    set_time(&mut svm, 19 + bunker::MAX_PAUSE_SECONDS);
+    set_time(&mut svm, 400 * 86_400);
     assert!(refused_with(send(&mut svm, execute(&owner.pubkey()), &[&relayer]), PAUSED));
-    set_time(&mut svm, 20 + bunker::MAX_PAUSE_SECONDS);
+
+    assert!(refused_with(send(&mut svm, change(resume.clone(), &relayer.pubkey()), &[&relayer]), NOT_PAUSE_AUTHORITY));
+    send(&mut svm, change(resume, &authority.pubkey()), &[&authority])?;
     assert!(!refused_with(send(&mut svm, execute(&owner.pubkey()), &[&relayer]), PAUSED));
 
     Ok(())

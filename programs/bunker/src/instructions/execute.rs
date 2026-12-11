@@ -4,7 +4,7 @@ use sdp_intents_inner_intent::REGISTRY;
 use crate::execution::Execution;
 use crate::fee::RelayPayment;
 use crate::signature_source::{self, OwnerSignatureSource};
-use crate::state::{Bunker, Pause, VaultSigner, BUNKER_SEED, OWNER_KEY_SEED, VAULT_SEED};
+use crate::state::{Bunker, BunkerPauseV1, VaultSigner, BUNKER_SEED, OWNER_KEY_SEED, VAULT_SEED};
 use crate::BunkerError;
 
 /// Runs the intent that the owner signed. With a relay fee, the payment's accounts (`crate::fee`)
@@ -31,9 +31,8 @@ pub struct Execute {
     /// (`crate::signature_source`). Otherwise the bunker program in its place.
     #[account(mut, owner = crate::ID @ BunkerError::WrongSignatureBuffer)]
     pub signature_buffer: Option<UncheckedAccount>,
-    #[account(address = PAUSE @ BunkerError::WrongAccount, owner = crate::ID @ BunkerError::WrongAccount,
-        constraint = !Pause::read(&pause.try_borrow()?)?.is_active()? @ BunkerError::Paused)]
-    pub pause: UncheckedAccount,
+    #[account(address = PAUSE @ BunkerError::WrongAccount, constraint = !pause.paused.get() @ BunkerError::Paused)]
+    pub pause: Account<BunkerPauseV1>,
 }
 
 const PAUSE: Address = Address::new_from_array(sdp_intents_bunker_text::BUNKER_PAUSE.0);
