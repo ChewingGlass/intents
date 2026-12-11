@@ -8,8 +8,27 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 
-import { PROVIDER_WALLET, TOKEN_PROGRAM, USDC, USDT, keypair, publishDefinitions, rpcClient } from "./surfnet.mjs";
+// biome-ignore lint/style/noRestrictedImports: The e2e setup shares the bunker program's address and discriminators.
+import { BUNKER_PROGRAM, discriminator } from "../devnet/bunker-accounts.mjs";
+// biome-ignore lint/style/noRestrictedImports: The e2e setup shares the transaction sender.
+import { keypairFile, meta, send } from "../devnet/transactions.mjs";
+// biome-ignore lint/style/noRestrictedImports: The e2e setup shares the PDA helper.
+import { findProgramAddress } from "../programs/tools/anchor-idl.mjs";
+import {
+  PROVIDER_WALLET,
+  TOKEN_PROGRAM,
+  USDC,
+  USDT,
+  base58,
+  fromBase58,
+  keypair,
+  publishDefinitions,
+  rpcClient,
+} from "./surfnet.mjs";
 
+// biome-ignore lint/security/noSecrets: The value is the upgradeable loader's public address.
+const LOADER = "BPFLoaderUpgradeab1e11111111111111111111111";
+const SYSTEM_PROGRAM = "11111111111111111111111111111111";
 const RPC = process.argv[2] ?? "http://127.0.0.1:8899";
 const PRIVATE_EARN = "7Bnvxty4UvuJbUzn7FsBkJu2KEUiqwTQNwndhZcRbS3t";
 const BUNKER_SETUP = new URL("../target/debug/bunker-setup", import.meta.url).pathname;
@@ -34,6 +53,30 @@ await rpc("surfnet_setTokenAccount", [PROVIDER_WALLET, USDC, { amount: 0 }, TOKE
 
 // The `authority` wallet is the registry's admin, so it admits `chewing.glass`.
 await publishDefinitions(rpc, RPC, authority);
+
+// The bunker program's pause, which every execute reads. The `authority` wallet is the program's
+// upgrade authority, so it creates the pause and is its pause authority.
+await rpc("surfnet_setProgramAuthority", [BUNKER_PROGRAM, authority.address]);
+const bunkerPause = base58(findProgramAddress([Buffer.from("pause")], fromBase58(BUNKER_PROGRAM)));
+
+if ((await rpc("getAccountInfo", [bunkerPause, { encoding: "base64" }])).value === null) {
+  const programData = base58(findProgramAddress([fromBase58(BUNKER_PROGRAM)], fromBase58(LOADER)));
+  const signer = keypairFile(authority.path);
+  const initializePause = {
+    program: BUNKER_PROGRAM,
+    accounts: [
+      meta(signer.address, { signer: true, writable: true }),
+      meta(signer.address, { signer: true }),
+      meta(programData),
+      meta(bunkerPause, { writable: true }),
+      meta(SYSTEM_PROGRAM),
+    ],
+    data: Buffer.concat([discriminator("global:initialize_pause"), fromBase58(signer.address)]),
+  };
+  await send(rpc, [signer], [initializePause]);
+}
+
+console.log(`the bunker pause ${bunkerPause} exists`);
 
 // The ring program's ring and its user tree, which bunker owners register in for private spends.
 // The `authority` wallet is the program's upgrade authority, which creates the ring.

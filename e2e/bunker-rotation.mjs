@@ -111,7 +111,7 @@ async function acceptAsEd25519(owner, previous, proposal) {
     data,
   ]);
   const signed = Buffer.concat([Buffer.from([1]), await owner.sign(message), message]);
-  const signature = await rpc("sendTransaction", [signed.toString("base64"), { encoding: "base64" }]);
+  const signature = await rpc("sendTransaction", [signed.toString("base64"), { encoding: "base64", preflightCommitment: "confirmed" }]);
   for (let waits = 0; waits < 60; waits += 1) {
     const { value: [status] } = await rpc("getSignatureStatuses", [[signature]]);
     if (status?.err) throw new Error(`the accept failed: ${JSON.stringify(status.err)}`);
@@ -161,7 +161,7 @@ expect((await read()).owner === ownerA.address && !(await keyAccountLists(ownerB
 console.log("B accepts with its own transaction");
 const lanesBefore = (await read()).lanes;
 const otherExpiry = await refusal(acceptAsEd25519(ownerB, ownerA, { ...toB, expiresAt: String(BigInt(toB.expiresAt) + 1n) }));
-expect(otherExpiry.includes(NO_OWNER_PROPOSAL), "an accept of another expiry finds no proposal");
+expect(otherExpiry.includes(NO_OWNER_PROPOSAL), `an accept of another expiry finds no proposal (${otherExpiry})`);
 await acceptAsEd25519(ownerB, ownerA, toB);
 const rotated = await read();
 expect(rotated.owner === ownerB.address && rotated.ownerKind === OWNER_ED25519, "the bunker names B as its Ed25519 owner");
