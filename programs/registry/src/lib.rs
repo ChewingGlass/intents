@@ -88,6 +88,13 @@ pub mod registry {
         instructions::close_buffer(ctx)
     }
 
+    /// Temporary, and only in a devnet build. A devnet registry wipe uses it, and a later deploy
+    /// removes it.
+    #[cfg(feature = "devnet")]
+    pub fn close_document_account(ctx: &mut Context<CloseDocumentAccount>) -> Result<()> {
+        instructions::close_document_account(ctx)
+    }
+
     pub fn publish(ctx: &mut Context<Publish>, document_hash: [u8; 32]) -> Result<()> {
         instructions::publish(ctx, document_hash)
     }

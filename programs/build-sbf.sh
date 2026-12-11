@@ -17,13 +17,23 @@ else
   manifests=(*/Cargo.toml)
 fi
 
-for manifest in "${manifests[@]}"; do
-  grep -q cdylib "$manifest" || continue
-  output=$(cargo build-sbf --manifest-path "$manifest" "$@" 2>&1) || { echo "$output"; exit 1; }
+build() {
+  output=$(cargo build-sbf "$@" 2>&1) || { echo "$output"; exit 1; }
   echo "$output" | tail -1
 
   if echo "$output" | grep -q "overflows the maximum allowed frame space"; then
     echo "$output" | grep "overflows the maximum allowed frame space"
     exit 1
+  fi
+}
+
+for manifest in "${manifests[@]}"; do
+  grep -q cdylib "$manifest" || continue
+  build --manifest-path "$manifest" "$@"
+
+  # Temporary. The registry tests load a devnet build too, because only that build has
+  # `close_document_account`. This block goes with that instruction after the devnet wipe.
+  if [[ "$(basename "$(dirname "$manifest")")" == registry ]]; then
+    build --manifest-path "$manifest" --features devnet --sbf-out-dir target/deploy-devnet "$@"
   fi
 done
