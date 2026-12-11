@@ -91,11 +91,6 @@ impl<'a> Organization<'a> {
         Ok(self.fixed()?.name().ok_or(Refusal::NoOrganization)?)
     }
 
-    /// The registry's rule: a stored authority of `Address::default()` names the organization authority.
-    pub fn authorizes(&self, stored: &Address, signer: &Address) -> Result<bool, Stop> {
-        Ok(self.fixed()?.authorizes(stored, signer))
-    }
-
     fn fixed(&self) -> Result<&OrganizationV1, Stop> {
         Ok(account_fixed(&self.data).ok_or(Refusal::NoOrganization)?)
     }
@@ -155,19 +150,5 @@ impl<'a> Located<'a> {
             (None, _) => Err(Refusal::NoDocument.into()),
             (Some(_), Some(_)) => Err(Refusal::AmbiguousName.into()),
         }
-    }
-
-    /// Refuses unless `signer` is the index's update authority.
-    pub fn require_update_authority(&self, signer: &Address) -> Result<(), Stop> {
-        let stored = self.index.index()?.header.update_authority;
-
-        require_authority(self.organization.authorizes(&stored, signer)?)
-    }
-}
-
-pub fn require_authority(authorized: bool) -> Result<(), Stop> {
-    match authorized {
-        true => Ok(()),
-        false => Err(Refusal::NotTheAuthority.into()),
     }
 }

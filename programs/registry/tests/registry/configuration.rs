@@ -88,7 +88,7 @@ fn the_admin_creates_an_organization_and_another_key_is_refused() {
         |creator: &Address| format!(r#"{{ "creator": "{creator}", "name": "team.test", "authority": "{authority}" }}"#);
 
     let refused = setup.plan(CREATE, &inputs(&setup.payer.pubkey())).unwrap_err();
-    assert!(refused.to_string().contains("organizationsGated"), "{refused}");
+    assert!(refused.is(registry::RegistryError::OrganizationsGated), "{refused}");
 
     let plan = setup.plan(CREATE, &inputs(&admin.pubkey())).unwrap();
     assert!(
@@ -102,8 +102,24 @@ fn the_admin_creates_an_organization_and_another_key_is_refused() {
     let created = OrganizationView::parse(&data).unwrap();
     assert_eq!(*created.authority(), spec_address(&authority));
 
-    let again = setup.plan(CREATE, &inputs(&admin.pubkey())).unwrap_err();
-    assert!(again.to_string().contains("organizationExists"), "{again}");
+    assert!(setup.plan(CREATE, &inputs(&admin.pubkey())).is_err(), "an organization is created once");
+}
+
+/// Anyone can send lamports to the address of an organization that does not exist yet. The build
+/// reads no account, and `create_organization` takes an address that holds lamports, so the
+/// transfer does not block the name. Before, the builder refused any address with lamports.
+#[test]
+fn a_transfer_to_the_organization_address_does_not_block_its_creation() {
+    let mut setup = setup().unwrap();
+    let admin = registry_admin();
+    let address = client::organization_address("team.test");
+    setup.svm.airdrop(&address, 10_000_000).unwrap();
+    let inputs =
+        format!(r#"{{ "creator": "{}", "name": "team.test", "authority": "{}" }}"#, admin.pubkey(), admin.pubkey());
+
+    let plan = setup.plan(CREATE, &inputs).unwrap();
+    setup.send(&plan, &admin).unwrap();
+    assert!(OrganizationView::parse(&setup.data(&address)).is_ok());
 }
 
 #[test]
@@ -159,19 +175,19 @@ fn the_organization_authority_labels_and_unlabels_a_list() {
     setup.send(&plan, &authority).unwrap();
     assert_eq!(held(&setup), [usdc]);
 
-    // The builder refuses a label that the list holds for another address, in any case.
+    // The registry refuses a label that the list holds for another address, in any case.
     let taken = add.replace(&format!(r#"["{usdc}", "{other}"]"#), &format!(r#"["{other}"]"#));
     let taken = taken.replace(r#"["USDC", "OTHER"]"#, r#"["usdc"]"#).replace(r#"["mint", "mint"]"#, r#"["mint"]"#);
     let refused = setup.plan(ADD_LABELS, &taken).unwrap_err();
-    assert!(refused.to_string().contains("labelTaken"), "{refused}");
+    assert!(refused.is(registry::RegistryError::LabelTaken), "{refused}");
 
-    // `my vault` names only the list's owner, so the builder refuses it for any other address.
+    // `my vault` names only the list's owner, so the registry refuses it for any other address.
     let own = taken.replace(r#"["usdc"]"#, r#"["My Vault"]"#);
     let refused = setup.plan(ADD_LABELS, &own).unwrap_err();
-    assert!(refused.to_string().contains("badLabel"), "{refused}");
+    assert!(refused.is(registry::RegistryError::BadLabel), "{refused}");
 
     let stranger = funded(&mut setup.svm, SOL).unwrap();
     let refused =
         setup.plan(REMOVE_LABELS, &remove.replace(&authority.pubkey().to_string(), &stranger.pubkey().to_string()));
-    assert!(refused.unwrap_err().to_string().contains("notTheAuthority"));
+    assert!(refused.unwrap_err().is(registry::RegistryError::WrongAuthority));
 }

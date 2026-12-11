@@ -2355,7 +2355,7 @@ fast, such as a malicious builder. It is separate from each interface's approve 
    intent's and each witness's. A Squads stored check passes the same indexes when Squads executes,
    so a pause after a proposal stops its execution. The check fails closed: an index that does not
    parse refuses.
-4. `registry.setDefinitionPaused` (its builder `build_set_definition_paused_v1`) and
+4. `registry.setDefinitionPaused` (a change of the registry builder `build_admin_v1`) and
    `registry.setDefinitionPauseAuthority` (a static recipe) state each change as text, so a pause
    multisig reads it. These intents run through `begin_intent`. So while their own documents are
    paused, the pause multisig signs `set_definition_paused` directly.
@@ -2367,8 +2367,9 @@ fast, such as a malicious builder. It is separate from each interface's approve 
 **Administration as intents.** The `registry.*` interfaces of `chewing.glass` make each change that an
 authority signs an intent: approve, unapprove, set the head, remove, deprecate, clear the
 deprecation, set an authority, set the approval policy, and publish. A multisig whose vault holds an
-authority proposes the change as a stated intent (4.7). The registry's own `build_*_v1`
-instructions build each change. They take each document as its id, such as
+authority proposes the change as a stated intent (4.7). The registry's own `build_admin_v1`
+instruction builds each change. Each implementation states its change as the variant tag after the
+discriminator. The changes take each document as its id, such as
 `chewing.glass/bpf.program.upgrade@1.1.0`, and derive the accounts from the SHA-256 of that text, so the id in
 the message is the document that the change touches. The outputs name what changes: the approved
 versions after the change, or the head or the authority that it replaces.
@@ -2386,6 +2387,9 @@ versions after the change, or the head or the authority that it replaces.
    config. `registry.createOrganization`, `registry.addLabels`, and `registry.removeLabels` run
    registry builders, because each derives an account from the SHA-256 of a name. Only
    `initialize_config` stays outside, because the upgrade authority runs it once.
+5. A builder refuses only what decides its text: an id that does not parse, a document that does
+   not exist or whose name is ambiguous, and a change that does nothing. The registry instruction
+   checks each authority and each state when it runs, also when a Squads proposal executes later.
 
 ### 4.11 Token transfers
 

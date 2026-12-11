@@ -3,12 +3,23 @@
 //! `chewing.glass/bpf.program.upgrade@1.1.0`. A builder derives each account from the SHA-256 of that text, so
 //! the id in the message is the document that the change touches.
 //!
-//! Every change but a publish takes only the authority as an account.
+//! `build_admin_v1` runs each builder, and takes only the authority as an account.
 
 pub mod accounts;
+pub mod approve;
+pub mod change_labels;
+pub mod create_organization;
 pub mod document_id;
+pub mod publish;
 pub mod refusal;
+pub mod remove;
+pub mod set_approval_policy;
+pub mod set_authority;
+pub mod set_definition_paused;
+pub mod set_deprecation;
+pub mod set_head;
 pub mod text;
+pub mod unapprove;
 
 use crate::state::wire::SemverV1;
 use crate::VersionArgs;

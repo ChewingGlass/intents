@@ -263,7 +263,7 @@ fn the_update_authority_moves_the_head_then_removes_the_old_version() {
 
     let refused =
         setup.plan(OPERATIONS[3], &setup.document_inputs("chewing.glass/bpf.program.upgrade@2.1.0")).unwrap_err();
-    assert!(refused.error.contains("removesHead"), "{refused}");
+    assert!(refused.is(registry::RegistryError::RemovesHead), "{refused}");
 
     let remove = setup.plan(OPERATIONS[3], &setup.document_inputs("chewing.glass/bpf.program.upgrade@2.0.1")).unwrap();
     let authority = setup.authority();
@@ -334,7 +334,7 @@ fn authorities_hand_their_roles_to_other_keys() {
     assert!(Index::parse(&setup.index_data(&setup.implementation_index)).unwrap().header.update_authority == next);
 
     let refused = setup.plan(OPERATIONS[6], &inputs("chewing.glass/bpf.program.upgrade", "approve")).unwrap_err();
-    assert!(refused.error.contains("wrongKind"), "{refused}");
+    assert!(refused.is(registry::RegistryError::WrongIndexKind), "{refused}");
 
     let approve = setup.plan(OPERATIONS[6], &inputs("chewing.glass/program.upgrade", "approve")).unwrap();
     assert!(approve.message.contains("set approve authority of interface chewing.glass/program.upgrade to "));
@@ -428,8 +428,8 @@ fn buffer_id(document: &[u8]) -> u32 {
     anchor_lang::sha256(document).first_chunk::<4>().map(|bytes| u32::from_le_bytes(*bytes)).unwrap_or_default()
 }
 
-/// The builder names the interface version below a new one, which `publish` checks it against,
-/// and refuses a version that moves an input of it.
+/// The builder names the interface version below a new one, and `publish` refuses a version that
+/// moves an input of it.
 #[test]
 fn the_publish_builder_checks_an_interface_version_against_the_one_below() {
     let mut setup = setup().unwrap();
@@ -456,7 +456,7 @@ fn the_publish_builder_checks_an_interface_version_against_the_one_below() {
 
     let (swapped, compatible) = (interface("2.1.0", true), interface("2.1.0", false));
     let refused = plan_for(&mut setup, &swapped).unwrap_err();
-    assert!(refused.to_string().contains("incompatibleVersion"), "{refused}");
+    assert!(refused.is(registry::RegistryError::IncompatibleVersion), "{refused}");
 
     let plan = plan_for(&mut setup, &compatible).unwrap();
     setup.send(&plan).unwrap();
@@ -491,8 +491,9 @@ fn publishing_a_new_implementation_creates_its_index() {
     assert!(index.entry(&semver(1, 0, 0)).is_some() && index.header.interface == setup.interface_index);
 }
 
+/// The builder reads no authority. The approval that it builds refuses the signer.
 #[test]
-fn the_builder_refuses_a_signer_that_is_not_the_authority() {
+fn the_registry_refuses_a_signer_that_is_not_the_authority() {
     let setup = setup().unwrap();
     let inputs = format!(
         r#"{{ "authority": "{}", "interface": "chewing.glass/program.upgrade", "implementation": "chewing.glass/bpf.program.upgrade@2.1.0" }}"#,
@@ -500,7 +501,7 @@ fn the_builder_refuses_a_signer_that_is_not_the_authority() {
     );
 
     let refused = setup.plan(OPERATIONS[0], &inputs).unwrap_err();
-    assert!(refused.error.contains("notTheAuthority"), "{refused}");
+    assert!(refused.is(registry::RegistryError::WrongAuthority), "{refused}");
 }
 
 /// The authority approves 2.1.0 by hand after the plan. The builder refuses under `begin_intent`,

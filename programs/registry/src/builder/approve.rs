@@ -10,45 +10,21 @@ use sdp_intents_builder::programs::SYSTEM;
 use sdp_intents_builder::{Build, RENT_PAYER};
 use sdp_intents_spec::wire::DocumentKind;
 
-use crate::builder::accounts::{
-    index_address, organization_address, push_instruction, require_authority, IndexAccount, Organization,
-};
+use crate::builder::accounts::{index_address, organization_address, push_instruction, IndexAccount};
 use crate::builder::document_id::DocumentId;
-use crate::builder::refusal::{finish, Refusal, Stop};
+use crate::builder::refusal::{Refusal, Stop};
 use crate::builder::text::{approved_text, later_versions_text};
 use crate::builder::version_args;
+use crate::ApprovalChangeV1;
 
-/// The account of every change but a publish: the key that the registry checks.
-#[derive(Accounts)]
-pub struct BuildRegistryChangeV1 {
-    pub authority: UncheckedAccount,
-}
-
-/// An implementation, such as `chewing.glass/bpf.program.upgrade@1.1.0`, and the interface that approves it,
-/// such as `chewing.glass/program.upgrade`.
-#[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
-pub struct BuildApprovalV1Args<'a> {
-    pub interface: &'a [u8],
-    pub implementation: &'a [u8],
-    pub bumps: &'a [u8],
-}
-
-pub fn build_approve_v1(ctx: &mut Context<BuildRegistryChangeV1>, args: BuildApprovalV1Args<'_>) -> Result<()> {
-    let remaining = ctx.remaining_accounts();
-    let header_size = <BuildRegistryChangeV1 as TryAccounts>::HEADER_SIZE;
-    let mut build = Build::new(ctx.program_id, header_size, &remaining, args.bumps)?;
-
-    finish(approve(&mut build, ctx.accounts.authority.address(), &args), build)
-}
-
-fn approve(
+/// `approve_version` is idempotent, so the build refuses an approval that changes nothing.
+pub fn approve(
     build: &mut Build<'_>,
     authority: &Address,
-    args: &BuildApprovalV1Args<'_>,
+    change: &ApprovalChangeV1<'_>,
 ) -> core::result::Result<(), Stop> {
-    let (implementation_id, version) = DocumentId::versioned(args.implementation)?;
-    let Some(approval) = Approval::find(build, args.interface, &implementation_id)? else { return Ok(()) };
-    approval.require_approve_authority(authority)?;
+    let (implementation_id, version) = DocumentId::versioned(change.implementation)?;
+    let Some(approval) = Approval::find(build, change.interface, &implementation_id)? else { return Ok(()) };
 
     let implementation = approval.implementation.index()?;
     let entry = implementation.live_entry(&version).map_err(|_| Refusal::VersionNotLive)?;
@@ -68,7 +44,7 @@ fn approve(
         let accounts = crate::accounts::ApproveImplementation {
             payer: RENT_PAYER,
             authority: *authority,
-            organization: *approval.organization.address(),
+            organization: approval.organization,
             interface_index: *approval.interface.address(),
             implementation_index: *approval.implementation.address(),
             system_program: SYSTEM,
@@ -87,7 +63,7 @@ fn approve(
 
 /// The interface's organization, which resolves its approve authority, and the two indexes.
 pub(crate) struct Approval<'a> {
-    pub organization: Organization<'a>,
+    pub organization: Address,
     pub interface: IndexAccount<'a>,
     pub implementation: IndexAccount<'a>,
 }
@@ -110,24 +86,14 @@ impl<'a> Approval<'a> {
             &implementation.name_hash(),
         )?;
 
-        let Some(views) = build.require_accounts(&[organization, interface_index, implementation_index])? else {
+        let Some(views) = build.require_accounts(&[interface_index, implementation_index])? else {
             return Ok(None);
         };
-        let [organization, interface, implementation] = views else { return Err(Refusal::NoDocument.into()) };
+        let [interface, implementation] = views else { return Err(Refusal::NoDocument.into()) };
         let interface = IndexAccount::read(interface).ok_or(Refusal::NoDocument)?;
         let implementation = IndexAccount::read(implementation).ok_or(Refusal::NoDocument)?;
 
-        if implementation.index()?.header.interface != *interface.address() {
-            return Err(Refusal::NotImplemented.into());
-        }
-
-        Ok(Some(Self { organization: Organization::read(organization)?, interface, implementation }))
-    }
-
-    pub fn require_approve_authority(&self, signer: &Address) -> core::result::Result<(), Stop> {
-        let stored = self.interface.index()?.header.approve_authority;
-
-        require_authority(self.organization.authorizes(&stored, signer)?)
+        Ok(Some(Self { organization, interface, implementation }))
     }
 
     /// The interface lists the implementation.
@@ -138,7 +104,7 @@ impl<'a> Approval<'a> {
     pub fn version_accounts(&self, authority: &Address) -> crate::accounts::SetVersionApproval {
         crate::accounts::SetVersionApproval {
             authority: *authority,
-            organization: *self.organization.address(),
+            organization: self.organization,
             interface_index: *self.interface.address(),
             implementation_index: *self.implementation.address(),
         }
