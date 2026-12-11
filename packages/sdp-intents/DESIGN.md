@@ -1768,7 +1768,7 @@ The check over-approximates. A version account that an intent only names, such a
 `registry.remove` closes, must also be in the scope. A scope therefore refuses more, never less.
 
 **Wrappers.** A `wrapper:` entry is for an intent that states an inner intent and checks it
-itself, such as the guard of 4.7.4. When a `wrapper:` entry permits
+itself, such as the guard of 4.7.5. When a `wrapper:` entry permits
 the intent's own implementation, step 1 skips the implementation of its stated inner intent, and
 only that one. The bunker finds the stated intent as the registry does: the interface's input of
 type stated intent, read from the intent in the `begin_inner_intent` data. It skips that
@@ -1943,7 +1943,38 @@ a pause authority and a paused flag. It stops every bunker at once during an inc
    calls. So a bunker with a config authority can replace a stolen owner key while no funds move.
    A bunker without one can only cancel until the unpause.
 
-#### 4.7.4 Future work: guard program
+#### 4.7.4 What is formally verified
+
+The property: the bunker changes its owner or its config authority, or signs as a vault, only when
+the current owner or the config authority signed something in that transaction. With no such
+signature, no instruction of the bunker changes those fields or signs as a vault.
+
+| Property | How it is proven |
+| :-- | :-- |
+| `owner`, `owner_kind` and `config_authority` change only through writers that take a witness | Type: the fields are private to `state/bunker.rs`. `set_owner` and `set_config_authority` take an `AdminApproved`, and `opened` takes an `OwnerApproved`. |
+| An `OwnerApproved` exists only after the owner's scheme accepted the signature, of the owner's kind | Type: one constructor, at the end of `owner_signature::verify_as`. Kani: `the_owner_witness_needs_an_accepted_signature`. |
+| An `AdminApproved` exists only for the config authority when one is set, and only for the vault PDA of the call's index when none is set | Type: one constructor in `admin`, from an Anchor `Signer`. Kani: `admits_only_the_config_authority_or_the_vault`. |
+| The writers change only their own field | Kani: `the_owner_writer_changes_only_the_owner`, `the_config_authority_writer_changes_only_the_config_authority`. |
+| The bunker signs as a vault only after `verify` returned in the same execution | Type: only `ApprovedVault::signer_seeds` gives vault seeds, and only `VaultSigner::approve`, which consumes an `OwnerApproved`, makes an `ApprovedVault`. `inner-intent` takes the PDA's address to check and render the intent, and the seeds only in `BegunIntent::steps`. |
+| No other file builds vault seeds or adds a signing call, and each witness has one constructor file | Pinning test: `tests/vault_signing.rs` (`only_the_approved_vault_builds_signing_seeds`, `only_the_known_calls_sign`, `each_witness_has_one_constructor_file`). |
+| The signature covers exactly the rendered part and the suffix | Kani: `signature_accepts_only_the_raw_text`. |
+
+The harnesses stub what Kani cannot run. `anchor_lang::find_program_address` is a syscall, so a
+stub returns any address and asserts the seeds and the program. `brine_ed25519::verify_strict`
+accepts or refuses any signature, so the harnesses assume nothing of Ed25519.
+
+Assumed and not proven:
+
+1. The Solana runtime: that a `Signer` signed the transaction, that a PDA signs only through its
+   program's seeds, and that the PDA derivation is collision free.
+2. The Ed25519 and ML-DSA-44 implementations. The ML-DSA-44 path has no harness.
+3. The registry's rendering of the text, and its check that the instructions are what the
+   implementation builds.
+4. That the text that the owner chose to sign is what the owner meant to authorize.
+5. An `OwnerApproved` names no bunker. Each handler verifies its own bunker's owner, and a witness
+   does not outlive its handler.
+
+#### 4.7.5 Future work: guard program
 
 Not built. This section states the design that the `wrapper:` rule (4.7.2) and the config authority
 (4.7.3) prepare for. A guard adds spending policy to a bunker without a change to the bunker.
