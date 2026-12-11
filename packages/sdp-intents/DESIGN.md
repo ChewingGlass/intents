@@ -1212,11 +1212,11 @@ not complete. A key account does not close.
 The key account lists the 32-byte addresses of its owner's bunkers after the fixed part. Only the
 wallet reads the list, and no signature check depends on it. The wallet opens the first bunker
 that the list names, so a bunker goes on a list only with the proof that the key's holder agrees.
-`open` adds a bunker after the owner's signature of the open text. `set_owner` moves it from the
-old owner's list to the new one's, and the new owner signs that transaction. A listed bunker can name another owner until
-`set_owner` moves it, so a reader compares each bunker's owner. An Ed25519 key fits
-`BunkerV1.owner`, so its key account at `["owner-key", 0, key]` holds only the header and the list.
-Its first `open` or `set_owner` creates it, and `register_key` refuses Ed25519.
+`open` adds a bunker after the owner's signature of the open text. `accept_owner` moves it from the
+old owner's list to the new one's, after the new owner's proof (4.7.3). A reader still compares each
+bunker's owner. An Ed25519 key fits `BunkerV1.owner`, so its key account at `["owner-key", 0, key]`
+holds only the header and the list. Its first `open` or `accept_owner` creates it, and
+`register_key` refuses Ed25519.
 `GET /v1/owners/{owner}/bunkers?kind=` answers the listed bunkers that still name the owner.
 
 **Owner schemes.** `sdp-intents-owner-schemes` holds one module for each owner kind behind
@@ -1822,7 +1822,7 @@ holds:
 | `scope.narrow` only | Narrow only |
 | neither | Frozen |
 
-The program does not force a scope to keep `owner.set`. A wallet warns before a change that drops it.
+The program does not force a scope to keep `owner.propose`. A wallet warns before a change that drops it.
 
 **Rent.** The slab resizes to its entries. The vault pays the shortfall of rent by a System transfer
 that it signs, and the slab's `refund` returns a surplus to the vault. The account always holds its
@@ -1859,7 +1859,7 @@ transaction bytes. Each entry holds 128 bytes of rent, about 0.00089 SOL, which 
 | The paid relay path skips the check | The one `execute` runs every intent through `Execution::run` | `the_paid_execute_checks_the_scope` |
 | A relayer stores a key that the owner did not read | The bunker hashes each key from the signed names | `scope_entries::named` |
 | A narrowing widens, or a widening narrows | Each direction has one checked constructor | `each_direction_moves_the_mode_one_way`, `widen_and_narrow_each_move_the_scope_one_way` |
-| A locked scope changes | The scope check applies to the admin intents | `a_scope_without_set_owner_refuses_it` |
+| A locked scope changes | The scope check applies to the admin intents | `a_scope_without_propose_owner_refuses_it` |
 | A scope change replays | Each change moves the epoch and every lane | `an_admin_call_moves_the_epoch_and_every_lane` |
 | Rent drains the relayer or strands the vault | The vault pays and receives rent, and the account stays rent-exempt | `widen_and_narrow_each_move_the_scope_one_way` |
 | The search misses a held key | Binary search equals a linear scan for random scopes | `binary_search_equals_a_linear_scan` |
@@ -1878,7 +1878,8 @@ that the owner signed. A bunker with a config authority takes these changes only
 
 | Interface | Implementation | Instruction | Changes |
 | :-- | :-- | :-- | :-- |
-| `owner.set` | `bunker.owner.set.ed25519` | `set_owner` | The owner, in one step |
+| `owner.propose` | `bunker.owner.propose` | `propose_owner` | Stores the commitment of a proposed owner |
+| `owner.cancelProposal` | `bunker.owner.cancelProposal` | `cancel_owner_proposal` | Clears the proposal |
 | `settings.configure` | `bunker.settings.configure` | `configure` | The maximum message age |
 | `scope.widen` | `bunker.scope.widen` | `widen_scope` | Adds entries, and can open the vault |
 | `scope.narrow` | `bunker.scope.narrow` | `narrow_scope` | Removes entries, and can scope the vault |
@@ -1887,22 +1888,37 @@ that the owner signed. A bunker with a config authority takes these changes only
 
 1. Each recipe reads the bunker and the signing vault's index from the vault's `WalletLookupV1`, so
    the text names only the vault. `programs/bunker/tests/admin.rs` pins the offsets that they read.
-2. `owner.set` moves the bunker to an Ed25519 key, which signs the transaction as a new signer
-   (4.7). Without that signature, an authority could list a bunker under a victim's key, let the
-   victim fund it, and take it back. An ML-DSA-44 key cannot sign a transaction, so `set_owner`
-   refuses an ML-DSA-44 owner (`ProvenOwner`). The new owner is an address, so the vault's book can
-   label it. `set_owner` moves the bunker from the old key account's list to the new one's. The
-   first bunker of an Ed25519 owner creates that owner's key account.
-3. Each instruction but `add_vault` moves the epoch and every lane (`BunkerNonces::after_admin_call`),
+2. The owner changes in two steps. `owner.propose` names the new owner, its kind and an expiry. The
+   expiry is at most seven days after the call (`LONGEST_PROPOSAL_SECONDS`). The bunker stores only
+   `sha256("sdp-bunker/owner-proposal" || bunker || owner || kind || expiry || epoch)` in
+   `BunkerV1.owner_proposal`, and lists nothing. The epoch is the one after the proposal's own
+   move. So each later admin call cancels the proposal, and a new proposal replaces the old one.
+   `owner.cancelProposal` clears it. The new owner is an address, so the vault's book can label it.
+3. The new owner then sends `accept_owner`, which is not an intent. Anyone may send it, and no vault
+   signs it. It takes the owner, the kind and the expiry, and the bunker computes the commitment
+   again and compares it with the stored one. The clock must be before the expiry. An Ed25519 owner
+   proves its key as a signer of the transaction, so a funded key can accept. An ML-DSA-44 owner
+   cannot sign a transaction, so it signs `accept ownership of bunker <bunker>\n\nNetwork:
+   <network>\nProposal: <commitment>`, in the args or in the payer's signature buffer. The bunker
+   verifies it with the complete key account of the proposed owner. The commitment names the
+   bunker and the epoch, so the signature accepts nothing on another bunker or after the epoch
+   moves. Only after the proof does the bunker move from the old key account's list to the new
+   one's (`ProvenOwner`). Without the proof, an authority could list a bunker under a victim's key,
+   let the victim fund it, and take it back. The accept clears the proposal and moves the epoch and
+   every lane. The payer pays the rent of the growth and gets back the rent of the shrink, and the
+   first bunker of an Ed25519 owner creates that owner's key account. The relay sponsors an
+   ML-DSA-44 accept (`POST /v1/wallets/{vault}/accept-owner`) only for the proposal that the bunker
+   stores, before its expiry.
+4. Each instruction but `add_vault` moves the epoch and every lane (`BunkerNonces::after_admin_call`),
    so every text signed before it stops. `add_vault` changes no authority, scope or existing book.
-4. The vault pays the rent of growth and gets back the rent of a shrink. An interface that can charge
+5. The vault pays the rent of growth and gets back the rent of a shrink. An interface that can charge
    rent bounds the vault's SOL outflow by its `maxRent` input. The others state that no SOL leaves
    the vault. None states `noOtherOutflows`, because the vault's rent is an outflow.
-5. `execute` passes the admin discriminators to `BegunIntent::steps`, which hands each such call
+6. `execute` passes the admin discriminators to `BegunIntent::steps`, which hands each such call
    back to the bunker. The bunker invokes it as the vault through the handle of its `Slab`, then
    checks the account again, because the call can resize it. Every other call of the bunker stays
    refused, so an intent never runs a nested `execute`.
-6. A relayer never sends an admin instruction at the top level: it fails without the vault's
+7. A relayer never sends an admin instruction at the top level: it fails without the vault's
    signature (`an_admin_call_that_the_vault_does_not_sign_is_refused`).
 
 **Config authority.** A bunker can hand its admin instructions to one key, such as a cold key or a
@@ -1928,7 +1944,11 @@ needed no migration.
 | :-- | :-- | :-- |
 | The owner's key leaks and changes the scope or the owner | With a config authority, only that key signs an admin call | `a_config_authority_takes_the_admin_calls_from_the_owner` |
 | Another key calls an admin instruction | `admits` accepts only the vault or the config authority | `an_admin_call_that_another_key_signs_is_refused` |
-| A config authority lists a bunker under a victim's key, lets the victim fund it, then takes it back | `set_owner` needs the new owner's signature, and `open` the owner's signature of the open text | `listing_a_bunker_under_a_key_that_did_not_sign_fails_at_set_owner`, `listing_a_bunker_under_a_key_that_did_not_sign_fails_at_open` |
+| A config authority lists a bunker under a victim's key, lets the victim fund it, then takes it back | A proposal lists nothing. `accept_owner` needs the new owner's proof, and `open` the owner's signature of the open text | `listing_a_bunker_under_a_key_that_did_not_sign_fails_at_accept_owner`, `listing_a_bunker_under_a_key_that_did_not_sign_fails_at_open` |
+| A key other than the proposed one accepts | The commitment binds the owner, the kind and the expiry | `an_accept_by_another_key_than_the_proposed_one_fails` |
+| A proposal stays usable after the owner changes its mind | The expiry, `cancel_owner_proposal`, and every admin call through the epoch | `an_accept_after_the_expiry_fails`, `an_accept_after_a_cancel_fails`, `an_accept_after_another_admin_call_fails` |
+| An ML-DSA-44 accept text replays on another bunker or after the accept | The text names the commitment, which names the bunker and the epoch | `an_accept_text_for_another_bunker_or_replayed_after_accept_fails` |
+| An accept closes another writer's signature buffer to its payer | Only a buffer that the payer wrote for the bunker is read and closed | `an_ed25519_accept_that_names_a_signature_buffer_fails` |
 | An old config authority acts after a handover | The check reads the stored key on each call | `the_config_authority_calls_each_admin_instruction_directly` |
 | A bunker with no config authority changes behaviour | Zero bytes are the owner, and the vault check is the old seeds check | `the_admin_recipes_read_the_fields_of_the_lookup_and_the_bunker`, `squads::admin` |
 | The config authority is lost | Nothing recovers the admin calls. The owner still moves funds within the scope and cancels. | None |
@@ -1945,23 +1965,25 @@ a pause authority and a paused flag. It stops every bunker at once during an inc
    (`check-call`, `execute_accounts`). The service's history inserts the pause account into an
    execute that landed before the pause, so recorded transactions still read.
 4. While paused, no intent runs, admin intents included. These keep running: `cancel`,
-   `register_key`, `open`, the signature buffer calls, and the config authority's direct admin
-   calls. So a bunker with a config authority can replace a stolen owner key while no funds move.
+   `register_key`, `open`, `accept_owner`, the signature buffer calls, and the config authority's
+   direct admin calls. So a bunker with a config authority can replace a stolen owner key while no
+   funds move.
    A bunker without one can only cancel until the unpause.
 
 #### 4.7.4 What is formally verified
 
-The property: the bunker changes its owner or its config authority, or signs as a vault, only when
-the current owner or the config authority signed something in that transaction. With no such
-signature, no instruction of the bunker changes those fields or signs as a vault.
+The property: the bunker changes its config authority or its owner proposal, or signs as a vault,
+only when the current owner or the config authority signed something in that transaction. It
+changes its owner only when the proposed owner proved its key in that transaction, for the proposal
+that the bunker stores.
 
 | Property | How it is proven |
 | :-- | :-- |
-| `owner`, `owner_kind` and `config_authority` change only through writers that take a witness | Type: the fields are private to `state/bunker.rs`. `set_owner` and `set_config_authority` take an `AdminApproved`, `set_owner` also takes the new owner's `ProvenOwner`, and `opened` takes an `OwnerApproved`. |
-| A `ProvenOwner` exists only for an Ed25519 owner that signs the transaction | Type: one constructor in `admin`, from an Anchor `Signer`. Kani: `the_owner_writer_changes_only_the_owner`, which also shows that an ML-DSA-44 owner gets none. |
+| `owner`, `owner_kind`, `config_authority` and `owner_proposal` change only through writers that take a witness | Type: the fields are private to `state/bunker.rs`. `propose_owner`, `clear_owner_proposal` and `set_config_authority` take an `AdminApproved`, `accept_owner` takes a `ProvenOwner`, and `opened` takes an `OwnerApproved`. |
+| A `ProvenOwner` exists only for the owner of the stored proposal, after its proof | Type: two constructors in `rotation`, each from a `StoredProposal`, whose one constructor compares the commitment and the expiry. `ProvenOwner::signed` takes an Anchor `Signer`, and `ProvenOwner::by_text` takes the ML-DSA-44 signature that `verify_as` accepts. Kani: `only_the_proposed_ed25519_key_proves_by_signing`. |
 | An `OwnerApproved` exists only after the owner's scheme accepted the signature, of the owner's kind | Type: one constructor, at the end of `owner_signature::verify_as`. Kani: `the_owner_witness_needs_an_accepted_signature`. |
 | An `AdminApproved` exists only for the config authority when one is set, and only for the vault PDA of the call's index when none is set | Type: one constructor in `admin`, from an Anchor `Signer`. Kani: `admits_only_the_config_authority_or_the_vault`. |
-| The writers change only their own field | Kani: `the_owner_writer_changes_only_the_owner`, `the_config_authority_writer_changes_only_the_config_authority`. |
+| The writers change only their own field | Kani: `the_owner_writer_changes_only_the_owner_and_the_proposal`, `the_proposal_writers_change_only_the_proposal`, `the_config_authority_writer_changes_only_the_config_authority`. |
 | The bunker signs as a vault only after `verify` returned in the same execution | Type: only `ApprovedVault::signer_seeds` gives vault seeds, and only `VaultSigner::approve`, which consumes an `OwnerApproved`, makes an `ApprovedVault`. `inner-intent` takes the PDA's address to check and render the intent, and the seeds only in `BegunIntent::steps`. |
 | No other file builds vault seeds or adds a signing call, and each witness has one constructor file | Pinning test: `tests/vault_signing.rs` (`only_the_approved_vault_builds_signing_seeds`, `only_the_known_calls_sign`, `each_witness_has_one_constructor_file`). |
 | The signature covers exactly the rendered part and the suffix | Kani: `signature_accepts_only_the_raw_text`. |

@@ -190,3 +190,27 @@ pub fn discriminator(name: &str) -> [u8; 8] {
 
     *discriminator
 }
+
+/// The signature buffer that `writer` writes for `bunker`.
+pub fn signature_buffer_of(bunker: &Address, writer: &Address) -> Address {
+    let seeds: [&[u8]; 3] = [sdp_intents_bunker_text::SIGNATURE_BUFFER_SEED, bunker.as_ref(), writer.as_ref()];
+
+    Address::find_program_address(&seeds, &bunker::ID).0
+}
+
+/// `write_signature_buffer` of `signature`, of `kind`, by `writer` for `bunker`.
+pub fn write_signature_buffer(bunker: &Address, writer: &Address, kind: u8, signature: &[u8]) -> Instruction {
+    let accounts = vec![
+        AccountMeta::new(*writer, true),
+        AccountMeta::new_readonly(*bunker, false),
+        AccountMeta::new(signature_buffer_of(bunker, writer), false),
+        AccountMeta::new_readonly(anchor_lang::programs::System::id(), false),
+    ];
+    let signature = OwnerSignatureArgs { kind, bytes: signature };
+
+    Instruction {
+        program_id: bunker::ID,
+        accounts,
+        data: bunker::instruction::WriteSignatureBuffer { signature }.data(),
+    }
+}

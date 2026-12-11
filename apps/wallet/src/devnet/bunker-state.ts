@@ -8,6 +8,7 @@ import {
   BUNKER_MAXIMUM_AGE_OFFSET,
   BUNKER_OWNER_KIND_OFFSET,
   BUNKER_OWNER_OFFSET,
+  BUNKER_OWNER_PROPOSAL_OFFSET,
   BUNKER_RESERVED_OFFSET,
   BUNKER_SCOPE_ENTRIES_OFFSET,
   BUNKER_SCOPE_MODE_OFFSET,
@@ -16,7 +17,7 @@ import {
 } from "@/devnet/bunker-layout";
 import { dataView, hash, utf8 } from "@/devnet/bytes";
 import { fail } from "@/devnet/errors";
-import { ownerKind } from "@/devnet/owner";
+import { type OwnerKind, ownerKind } from "@/devnet/owner";
 import { accountInfo } from "@/devnet/rpc";
 
 const BUNKER_VERSION = 1;
@@ -51,12 +52,7 @@ function malformed(): never {
 function parseScope(bytes: Uint8Array): BunkerScope {
   const mode = SCOPE_MODES[bytes[BUNKER_SCOPE_MODE_OFFSET] ?? -1];
   const maximumAge = dataView(bytes).getUint32(BUNKER_MAXIMUM_AGE_OFFSET, true);
-  if (
-    mode === undefined ||
-    maximumAge < SHORTEST_MAXIMUM_AGE ||
-    maximumAge > LONGEST_MAXIMUM_AGE ||
-    bytes.subarray(BUNKER_RESERVED_OFFSET, BUNKER_HEADER_END).some((byte) => byte !== 0)
-  )
+  if (mode === undefined || maximumAge < SHORTEST_MAXIMUM_AGE || maximumAge > LONGEST_MAXIMUM_AGE)
     return malformed();
 
   const count = dataView(bytes).getUint32(BUNKER_HEADER_END, true);
@@ -89,27 +85,59 @@ export async function hasBunkerDiscriminator(bytes: Uint8Array): Promise<boolean
   return discriminator.every((byte, index) => bytes[index] === byte);
 }
 
-/// The state of the bunker at `identity`, whose owner must be `owner`.
-export async function readBunkerState(
-  identity: { bunker: string; vault: string },
-  owner: string,
-  minContextSlot?: number
-): Promise<BunkerState> {
+/// The owner of a bunker and what an owner change reads: the epoch, and the commitment of the
+/// pending proposal, zero bytes for none.
+export interface OwnerRotationState {
+  owner: string;
+  ownerKind: OwnerKind;
+  epoch: Uint8Array;
+  ownerProposal: Uint8Array;
+}
+
+/// The bytes of the bunker's account, once its program, discriminator, version and owner kind are
+/// the ones that the page reads.
+async function bunkerBytes(bunker: string, minContextSlot?: number): Promise<Uint8Array> {
   const context =
     minContextSlot === undefined
       ? undefined
       : ({ commitment: "finalized", minContextSlot } as const);
-  const account = await accountInfo(identity.bunker, context);
+  const account = await accountInfo(bunker, context);
   if (account?.owner !== BUNKER_PROGRAM || account.data[1] !== "base64") return malformed();
 
   const bytes = fromBase64(account.data[0]);
   if (
     bytes.length < BUNKER_SCOPE_ENTRIES_OFFSET ||
     !(await hasBunkerDiscriminator(bytes)) ||
-    base58(bytes.subarray(BUNKER_OWNER_OFFSET, BUNKER_OWNER_OFFSET + 32)) !== owner ||
     bytes[BUNKER_VERSION_OFFSET] !== BUNKER_VERSION ||
-    ownerKind(bytes[BUNKER_OWNER_KIND_OFFSET]) === null
+    ownerKind(bytes[BUNKER_OWNER_KIND_OFFSET]) === null ||
+    bytes.subarray(BUNKER_RESERVED_OFFSET, BUNKER_HEADER_END).some((byte) => byte !== 0)
   )
+    return malformed();
+
+  return bytes;
+}
+
+/// The owner, the epoch and the pending owner proposal of `bunker`, whoever owns it.
+export async function readOwnerRotation(bunker: string): Promise<OwnerRotationState> {
+  const bytes = await bunkerBytes(bunker);
+  const kind = ownerKind(bytes[BUNKER_OWNER_KIND_OFFSET]) ?? malformed();
+
+  return {
+    owner: base58(bytes.subarray(BUNKER_OWNER_OFFSET, BUNKER_OWNER_OFFSET + 32)),
+    ownerKind: kind,
+    epoch: bytes.slice(BUNKER_EPOCH_OFFSET, BUNKER_EPOCH_OFFSET + 32),
+    ownerProposal: bytes.slice(BUNKER_OWNER_PROPOSAL_OFFSET, BUNKER_OWNER_PROPOSAL_OFFSET + 32),
+  };
+}
+
+/// The state of the bunker at `identity`, whose owner must be `owner`.
+export async function readBunkerState(
+  identity: { bunker: string; vault: string },
+  owner: string,
+  minContextSlot?: number
+): Promise<BunkerState> {
+  const bytes = await bunkerBytes(identity.bunker, minContextSlot);
+  if (base58(bytes.subarray(BUNKER_OWNER_OFFSET, BUNKER_OWNER_OFFSET + 32)) !== owner)
     return malformed();
 
   const epoch = bytes.subarray(BUNKER_EPOCH_OFFSET, BUNKER_EPOCH_OFFSET + 32);

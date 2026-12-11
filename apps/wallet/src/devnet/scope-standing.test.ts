@@ -31,11 +31,11 @@ describe("scopeStanding", () => {
   });
 
   it("calls a scope that permits only narrow_scope narrow only", () => {
-    expect(scopeStanding(scoped("narrowScope", "setOwner"))).toBe("narrowOnly");
+    expect(scopeStanding(scoped("narrowScope", "proposeOwner"))).toBe("narrowOnly");
   });
 
   it("calls a scope that permits neither frozen", () => {
-    expect(scopeStanding(scoped("setOwner", "configure"))).toBe("frozen");
+    expect(scopeStanding(scoped("proposeOwner", "configure"))).toBe("frozen");
     expect(scopeStanding({ mode: "scoped", entries: [] })).toBe("frozen");
   });
 
@@ -55,38 +55,38 @@ describe("permitsAdminIntent", () => {
 
     expect(permitsAdminIntent(scope, "narrowScope")).toBe(true);
     expect(permitsAdminIntent(scope, "widenScope")).toBe(false);
-    expect(permitsAdminIntent(scope, "setOwner")).toBe(false);
+    expect(permitsAdminIntent(scope, "proposeOwner")).toBe(false);
   });
 });
 
 describe("scopeWarnings", () => {
-  it("warns when a scoped scope does not permit set_owner", () => {
+  it("warns when a scoped scope does not permit propose_owner", () => {
     const warnings = scopeWarnings(scoped("widenScope", "narrowScope"));
 
-    expect(warnings).toEqual([{ kind: "setOwnerNotPermitted" }]);
+    expect(warnings).toEqual([{ kind: "proposeOwnerNotPermitted" }]);
     expect(warnings.map(describeScopeWarning)[0]).toContain("owner key can never change");
   });
 
-  it("gives no warning when the scope permits set_owner", () => {
-    expect(scopeWarnings(scoped("setOwner"))).toEqual([]);
+  it("gives no warning when the scope permits propose_owner", () => {
+    expect(scopeWarnings(scoped("proposeOwner"))).toEqual([]);
     expect(scopeWarnings({ mode: "open", entries: [] })).toEqual([]);
   });
 });
 
 describe("editWarnings", () => {
-  const holding = scoped("narrowScope", "setOwner");
+  const holding = scoped("narrowScope", "proposeOwner");
 
-  it("warns when a narrowing drops the owner.set rules", () => {
+  it("warns when a narrowing drops the owner.propose rules", () => {
     const edit = {
       kind: "narrow",
-      remove: [...ADMIN_INTENT_RULES.setOwner],
+      remove: [...ADMIN_INTENT_RULES.proposeOwner],
       mode: "scoped",
     } as const;
 
-    expect(editWarnings(holding, edit)).toEqual([{ kind: "setOwnerNotPermitted" }]);
+    expect(editWarnings(holding, edit)).toEqual([{ kind: "proposeOwnerNotPermitted" }]);
   });
 
-  it("adds no warning when the scope already lacks owner.set", () => {
+  it("adds no warning when the scope already lacks owner.propose", () => {
     const edit = { kind: "narrow", remove: [], mode: "scoped" } as const;
 
     expect(editWarnings(scoped("narrowScope"), edit)).toEqual([]);
@@ -97,11 +97,11 @@ describe("editWarnings", () => {
 
     expect(scopeAfter({ mode: "open", entries: [] }, edit).mode).toBe("scoped");
     expect(editWarnings({ mode: "open", entries: [] }, edit)).toEqual([
-      { kind: "setOwnerNotPermitted" },
+      { kind: "proposeOwnerNotPermitted" },
     ]);
   });
 
-  it("gives no warning when a widening keeps the owner.set rules", () => {
+  it("gives no warning when a widening keeps the owner.propose rules", () => {
     const edit = {
       kind: "widen",
       add: ["interface:chewing.glass/token.transfer@^1"],

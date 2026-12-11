@@ -2,6 +2,7 @@
 //! The registry renders the canonical text into the intent scratch account, and the bunker verifies
 //! the signature over it before the vault acts.
 
+mod accept_owner;
 mod cancel;
 mod compact;
 mod owner_key;
@@ -9,6 +10,10 @@ mod relayed;
 mod rent;
 mod signature_buffer;
 mod signed_form;
+pub use accept_owner::{
+    accept_owner_instruction, accept_owner_text, accept_owner_transaction, AcceptProof, BunkerOwner, OwnerChange,
+    ACCEPT_OWNER_BUNKER, ACCEPT_OWNER_KEY, ACCEPT_OWNER_PREVIOUS_KEY,
+};
 pub use cancel::cancel_call;
 pub use rent::rent_exempt;
 pub use sdp_intents_bunker_text::{
@@ -16,6 +21,7 @@ pub use sdp_intents_bunker_text::{
     StoredScope, BUNKER_DISCRIMINATOR, BUNKER_PAUSE, BUNKER_RESERVED_LEN, BUNKER_VERSION, WALLET_LOOKUP_DISCRIMINATOR,
     WALLET_LOOKUP_LEN,
 };
+pub use sdp_intents_bunker_text::{proposal_expiry_in_bounds, OwnerProposal, LONGEST_PROPOSAL_SECONDS};
 pub use sdp_intents_bunker_text::{
     BunkerNonces, CancelScope, EpochNonce, Lane, LaneNonce, MessageAge, MessageWindow, RecentSlot, CLOCK_SKEW_SECONDS,
     LANES,

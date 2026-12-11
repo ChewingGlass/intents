@@ -142,36 +142,36 @@ mod tests {
 
     const OWN: Address = Address::new_from_array([1; 32]);
     const OTHER: Address = Address::new_from_array([2; 32]);
-    const SET_OWNER: [u8; 8] = [72, 202, 120, 52, 77, 128, 96, 197];
+    const PROPOSE_OWNER: [u8; 8] = [90, 57, 141, 110, 196, 241, 172, 39];
     const EXECUTE: [u8; 8] = [130, 221, 242, 154, 13, 193, 189, 29];
 
     #[test]
     fn a_call_of_another_program_is_never_handed_back() {
-        for own_calls in [&[][..], &[SET_OWNER]] {
-            assert_eq!(Callee::of(&OTHER, &OWN, &SET_OWNER, own_calls), Ok(Callee::Other));
+        for own_calls in [&[][..], &[PROPOSE_OWNER]] {
+            assert_eq!(Callee::of(&OTHER, &OWN, &PROPOSE_OWNER, own_calls), Ok(Callee::Other));
             assert_eq!(Callee::of(&OTHER, &OWN, &[], own_calls), Ok(Callee::Other));
         }
     }
 
     #[test]
     fn an_own_call_needs_an_allowed_discriminator() {
-        let data = [&SET_OWNER[..], &[7; 40]].concat();
+        let data = [&PROPOSE_OWNER[..], &[7; 40]].concat();
 
-        assert_eq!(Callee::of(&OWN, &OWN, &data, &[SET_OWNER]), Ok(Callee::AllowedOwn));
-        assert_eq!(Callee::of(&OWN, &OWN, &data, &[EXECUTE, SET_OWNER]), Ok(Callee::AllowedOwn));
+        assert_eq!(Callee::of(&OWN, &OWN, &data, &[PROPOSE_OWNER]), Ok(Callee::AllowedOwn));
+        assert_eq!(Callee::of(&OWN, &OWN, &data, &[EXECUTE, PROPOSE_OWNER]), Ok(Callee::AllowedOwn));
         assert_eq!(Callee::of(&OWN, &OWN, &data, &[]), Err(InnerError::CallsCaller));
-        assert_eq!(Callee::of(&OWN, &OWN, &EXECUTE, &[SET_OWNER]), Err(InnerError::CallsCaller));
+        assert_eq!(Callee::of(&OWN, &OWN, &EXECUTE, &[PROPOSE_OWNER]), Err(InnerError::CallsCaller));
     }
 
     /// Data shorter than a discriminator, or one that only starts like it, never passes.
     #[test]
     fn a_partial_discriminator_is_refused() {
-        let [head @ .., _] = SET_OWNER;
+        let [head @ .., _] = PROPOSE_OWNER;
 
-        assert_eq!(Callee::of(&OWN, &OWN, &head, &[SET_OWNER]), Err(InnerError::CallsCaller));
-        assert_eq!(Callee::of(&OWN, &OWN, &[], &[SET_OWNER]), Err(InnerError::CallsCaller));
-        let mut changed = SET_OWNER;
+        assert_eq!(Callee::of(&OWN, &OWN, &head, &[PROPOSE_OWNER]), Err(InnerError::CallsCaller));
+        assert_eq!(Callee::of(&OWN, &OWN, &[], &[PROPOSE_OWNER]), Err(InnerError::CallsCaller));
+        let mut changed = PROPOSE_OWNER;
         changed[7] ^= 1;
-        assert_eq!(Callee::of(&OWN, &OWN, &changed, &[SET_OWNER]), Err(InnerError::CallsCaller));
+        assert_eq!(Callee::of(&OWN, &OWN, &changed, &[PROPOSE_OWNER]), Err(InnerError::CallsCaller));
     }
 }

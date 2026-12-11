@@ -36,9 +36,10 @@ pub const BUNKER_SCOPE_MODE_OFFSET: usize = 323;
 pub const BUNKER_MAXIMUM_AGE_OFFSET: usize = 324;
 pub const BUNKER_CREATE_KEY_OFFSET: usize = 328;
 pub const BUNKER_CONFIG_AUTHORITY_OFFSET: usize = 360;
-pub const BUNKER_RESERVED_OFFSET: usize = 392;
-/// Room for one more 32-byte key and seven more bytes. The parser requires each byte to be zero.
-pub const BUNKER_RESERVED_LEN: usize = 39;
+pub const BUNKER_OWNER_PROPOSAL_OFFSET: usize = 392;
+pub const BUNKER_RESERVED_OFFSET: usize = 424;
+/// The parser requires each reserved byte to be zero.
+pub const BUNKER_RESERVED_LEN: usize = 7;
 pub const BUNKER_HEADER_LEN: usize = 431;
 /// The header before `create_key`, whose accounts have the same discriminator.
 const OLD_BUNKER_HEADER_LEN: usize = 400;
@@ -61,6 +62,8 @@ pub struct BunkerHeaderV1 {
     pub create_key: [u8; 32],
     /// A [`ConfigAuthority`], as [`ConfigAuthority::read`] reads it.
     pub config_authority: [u8; 32],
+    /// The [`crate::OwnerProposal::commitment`] of the pending owner, or zero bytes for none.
+    pub owner_proposal: [u8; 32],
     pub reserved: [u8; BUNKER_RESERVED_LEN],
 }
 
@@ -77,9 +80,9 @@ const _: () = {
     assert!(core::mem::offset_of!(BunkerHeaderV1, max_message_age) == BUNKER_MAXIMUM_AGE_OFFSET);
     assert!(core::mem::offset_of!(BunkerHeaderV1, create_key) == BUNKER_CREATE_KEY_OFFSET);
     assert!(core::mem::offset_of!(BunkerHeaderV1, config_authority) == BUNKER_CONFIG_AUTHORITY_OFFSET);
+    assert!(core::mem::offset_of!(BunkerHeaderV1, owner_proposal) == BUNKER_OWNER_PROPOSAL_OFFSET);
     assert!(core::mem::offset_of!(BunkerHeaderV1, reserved) == BUNKER_RESERVED_OFFSET);
     assert!(BUNKER_RESERVED_OFFSET + BUNKER_RESERVED_LEN == BUNKER_HEADER_LEN);
-    assert!(BUNKER_RESERVED_LEN >= 32);
     // An account of the old header then never holds a whole count of entries, so the parser
     // refuses it and never reads it with fewer entries.
     assert!(!(BUNKER_HEADER_LEN - OLD_BUNKER_HEADER_LEN).is_multiple_of(SCOPE_ENTRY_LEN));
@@ -225,6 +228,11 @@ impl<'a> BunkerAccount<'a> {
         ConfigAuthority::read(&self.header.config_authority)
     }
 
+    /// The commitment of the pending owner proposal, or `None` when the bunker holds none.
+    pub fn owner_proposal(&self) -> Option<[u8; 32]> {
+        (self.header.owner_proposal != [0; 32]).then_some(self.header.owner_proposal)
+    }
+
     pub fn nonces(&self) -> BunkerNonces {
         BunkerNonces { epoch: self.header.epoch, lanes: self.header.lanes }
     }
@@ -260,6 +268,7 @@ mod tests {
             max_message_age: 86_400u32.to_le_bytes(),
             create_key: [6; 32],
             config_authority: [9; 32],
+            owner_proposal: [8; 32],
             reserved: [0; BUNKER_RESERVED_LEN],
         }
     }
@@ -277,6 +286,8 @@ mod tests {
         assert_eq!(data.get(8 + BUNKER_CREATE_KEY_OFFSET), Some(&6));
         assert_eq!(account.config_authority(), ConfigAuthority::Key(Address([9; 32])));
         assert_eq!(data.get(8 + BUNKER_CONFIG_AUTHORITY_OFFSET), Some(&9));
+        assert_eq!(account.owner_proposal(), Some([8; 32]));
+        assert_eq!(data.get(8 + BUNKER_OWNER_PROPOSAL_OFFSET), Some(&8));
         assert_eq!(account.nonces(), BunkerNonces { epoch: [4; 32], lanes: [[5; 32]; LANES] });
         assert_eq!(account.maximum().seconds(), 86_400);
         assert_eq!(account.scope().mode, ScopeMode::Scoped);
@@ -295,11 +306,19 @@ mod tests {
         assert_eq!(refused(|header| header.owner_kind = 2), Some(BunkerAccountError::BadHeader));
         assert_eq!(refused(|header| header.scope_mode = 2), Some(BunkerAccountError::BadHeader));
         assert_eq!(refused(|header| header.max_message_age = [0; 4]), Some(BunkerAccountError::BadHeader));
-        assert_eq!(refused(|header| header.reserved[38] = 1), Some(BunkerAccountError::BadHeader));
+        assert_eq!(refused(|header| header.reserved[6] = 1), Some(BunkerAccountError::BadHeader));
 
         let mut data = header().account_data(&[]).unwrap();
         data[..8].copy_from_slice(&[197, 31, 66, 241, 185, 128, 178, 110]);
         assert_eq!(BunkerAccount::parse(&data).err(), Some(BunkerAccountError::NotABunker));
+    }
+
+    /// A devnet bunker holds zero bytes in place of the proposal, which reads as none.
+    #[test]
+    fn zero_bytes_are_no_owner_proposal() {
+        let data = BunkerHeaderV1 { owner_proposal: [0; 32], ..header() }.account_data(&[]).unwrap();
+
+        assert_eq!(BunkerAccount::parse(&data).unwrap().owner_proposal(), None);
     }
 
     /// The ten devnet bunkers hold zero bytes, so they keep the owner as their config authority.
@@ -329,10 +348,13 @@ mod tests {
             proptest::array::uniform8(proptest::array::uniform32(any::<u8>())),
         );
         let fields = (any::<[u8; 32]>(), 0u8..2, nonces, any::<u8>(), 0u8..2, any::<[u8; 32]>());
-        let rest = (any::<[u8; 32]>(), SHORTEST_MAXIMUM_SECONDS..=LONGEST_MAXIMUM_SECONDS);
+        let rest = (any::<[u8; 32]>(), any::<[u8; 32]>(), SHORTEST_MAXIMUM_SECONDS..=LONGEST_MAXIMUM_SECONDS);
 
         (fields, rest).prop_map(
-            |((owner, owner_kind, (epoch, lanes), bump, scope_mode, create_key), (config_authority, seconds))| {
+            |(
+                (owner, owner_kind, (epoch, lanes), bump, scope_mode, create_key),
+                (config_authority, owner_proposal, seconds),
+            )| {
                 BunkerHeaderV1 {
                     owner,
                     version: BUNKER_VERSION,
@@ -344,6 +366,7 @@ mod tests {
                     max_message_age: seconds.to_le_bytes(),
                     create_key,
                     config_authority,
+                    owner_proposal,
                     reserved: [0; BUNKER_RESERVED_LEN],
                 }
             },

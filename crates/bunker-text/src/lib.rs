@@ -16,6 +16,7 @@ mod execution;
 mod nonce;
 pub mod offchain;
 mod owner_key;
+mod owner_proposal;
 mod policy;
 mod scope;
 mod signature_buffer;
@@ -24,8 +25,8 @@ pub use account::{BunkerAccount, BunkerAccountError};
 pub use account::{
     BunkerHeaderV1, ConfigAuthority, BUNKER_BUMP_OFFSET, BUNKER_CONFIG_AUTHORITY_OFFSET, BUNKER_CREATE_KEY_OFFSET,
     BUNKER_DISCRIMINATOR, BUNKER_EPOCH_OFFSET, BUNKER_HEADER_LEN, BUNKER_LANES_OFFSET, BUNKER_MAXIMUM_AGE_OFFSET,
-    BUNKER_OWNER_KIND_OFFSET, BUNKER_RESERVED_LEN, BUNKER_RESERVED_OFFSET, BUNKER_SCOPE_MODE_OFFSET, BUNKER_VERSION,
-    BUNKER_VERSION_OFFSET,
+    BUNKER_OWNER_KIND_OFFSET, BUNKER_OWNER_PROPOSAL_OFFSET, BUNKER_RESERVED_LEN, BUNKER_RESERVED_OFFSET,
+    BUNKER_SCOPE_MODE_OFFSET, BUNKER_VERSION, BUNKER_VERSION_OFFSET,
 };
 #[cfg(not(target_os = "solana"))]
 pub use execution::{has_execution_commitment, RelayTokenAccounts};
@@ -36,6 +37,9 @@ pub use owner_key::{
 };
 #[cfg(not(target_os = "solana"))]
 pub use owner_key::{owner_key_len, stored_key_owner};
+pub use owner_proposal::{
+    bunker_accept_owner_text, proposal_expiry_in_bounds, OwnerProposal, LONGEST_PROPOSAL_SECONDS,
+};
 pub use policy::{
     bunker_cancel_text, bunker_message_suffix, bunker_open_text, CancelScope, MessageAge, MessageWindow,
     LONGEST_MAXIMUM_SECONDS, SHORTEST_MAXIMUM_SECONDS, WALLET_LOOKUP_DISCRIMINATOR, WALLET_LOOKUP_LEN,
@@ -48,8 +52,8 @@ pub use scope::{
     candidate_keys, implementation_key, interface_key, organization_key, organization_name_hash, permits,
     stated_implementation, wrapper_key, ExactVersion, ScopeChangeError, ScopeEntry, ScopeError, ScopeKind, ScopeMode,
     ScopeNarrowing, ScopeRule, ScopeWidening, ADD_VAULT_RULE, ADMIN_ORGANIZATION, BUNKER_SCOPE_ENTRIES_OFFSET,
-    BUNKER_SCOPE_LEN_OFFSET, CONFIGURE_RULE, NARROW_SCOPE_RULE, SCOPE_ENTRY_LEN, SCOPE_NAME_CAPACITY,
-    SET_CONFIG_AUTHORITY_RULE, SET_OWNER_ED25519_RULE, WIDEN_SCOPE_RULE,
+    BUNKER_SCOPE_LEN_OFFSET, CANCEL_OWNER_PROPOSAL_RULE, CONFIGURE_RULE, NARROW_SCOPE_RULE, PROPOSE_OWNER_RULE,
+    SCOPE_ENTRY_LEN, SCOPE_NAME_CAPACITY, SET_CONFIG_AUTHORITY_RULE, WIDEN_SCOPE_RULE,
 };
 pub use signature_buffer::{
     signature_buffer_len, SignatureBuffer, SignatureBufferError, SignatureBufferHeaderV1,

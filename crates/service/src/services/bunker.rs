@@ -87,10 +87,9 @@ fn vault_index(query: Option<&str>) -> Result<u8, ServiceError> {
     })
 }
 
-/// The bunkers that the key account of `owner` of `kind` lists, and that `owner` still owns. A
-/// bunker stays in the list of its old owner until `set_owner` moves it, so each bunker's owner is
-/// read again. A `set_owner` that the service did not send changes both the list and the owner, so
-/// both reads are uncached.
+/// The bunkers that the key account of `owner` of `kind` lists, and that `owner` still owns. Each
+/// bunker's owner is read again. An `accept_owner` that the service did not send changes both the
+/// list and the owner, so both reads are uncached.
 pub async fn of_owner(service: &Service, owner: &str, query: Option<&str>) -> Result<Value, ServiceError> {
     let owner = address(Some(&json!(owner)), "owner")?;
     let named = query.into_iter().flat_map(|query| query.split('&')).find_map(|pair| pair.strip_prefix("kind="));

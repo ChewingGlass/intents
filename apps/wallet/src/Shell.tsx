@@ -30,6 +30,7 @@ import { Sidebar } from "@solana/ui/sidebar";
 import { type ReactNode, useState } from "react";
 import { REGISTRY_URL } from "@/devnet/config";
 import { followedRow } from "@/devnet/followed-multisigs";
+import { type OwnerProposal, proposalOfQuery, proposalQuery } from "@/devnet/proposal-link";
 import { SCOPE_MODE_LABEL } from "@/devnet/scope";
 import { waitsOnVault } from "@/model/votes";
 
@@ -52,15 +53,28 @@ export type Route =
   | { page: "rotation" }
   | { page: "organizations" }
   | { page: "join" }
-  | { page: "multisig"; address: string };
+  | { page: "multisig"; address: string }
+  | { page: "accept"; proposal: OwnerProposal };
 
 export function hashOf(route: Route): string {
-  return route.page === "multisig" ? `#ms-${encodeURIComponent(route.address)}` : `#${route.page}`;
+  switch (route.page) {
+    case "multisig":
+      return `#ms-${encodeURIComponent(route.address)}`;
+    case "accept":
+      return `#accept?${proposalQuery(route.proposal)}`;
+    default:
+      return `#${route.page}`;
+  }
 }
 
 export function routeOf(hash: string): Route | null {
   if (hash.startsWith("#ms-"))
     return { page: "multisig", address: decodeURIComponent(hash.slice(4)) };
+
+  if (hash.startsWith("#accept?")) {
+    const proposal = proposalOfQuery(hash.slice("#accept?".length));
+    return proposal === null ? null : { page: "accept", proposal };
+  }
 
   if (
     hash === "#wallet" ||

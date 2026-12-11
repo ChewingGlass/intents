@@ -1,15 +1,18 @@
 use anchor_lang::prelude::*;
 use sdp_intents_bunker_text::{signature_buffer_len, SignatureBufferHeaderV1, SIGNATURE_BUFFER_SEED};
+use sdp_intents_owner_schemes::OwnerKind;
 use sdp_intents_spec::Address as SpecAddress;
 
 use crate::owner_signature::OwnerSignatureArgs;
 use crate::state::{Bunker, BUNKER_SEED};
 use crate::BunkerError;
 
-/// Writes the owner's signature of an `execute` to the writer's buffer for the bunker, before the
-/// execute (`crate::signature_source`). The seeds name the writer, so no other account can create
-/// or change the buffer. A second write replaces the signature, so a buffer that an execute did not
-/// read never blocks the writer.
+/// Writes the owner's signature of an `execute`, or a new owner's signature of an `accept_owner`, to
+/// the writer's buffer for the bunker, before the call (`crate::signature_source`). The seeds name
+/// the writer, so no other account can create or change the buffer. A second write replaces the
+/// signature, so a buffer that a call did not read never blocks the writer. The buffer takes a
+/// signature of any kind, because a new owner's kind can differ from the bunker's. The call that
+/// reads it checks the kind.
 #[derive(Accounts)]
 pub struct WriteSignatureBuffer {
     #[account(mut)]
@@ -27,8 +30,7 @@ pub struct WriteSignatureBuffer {
 impl WriteSignatureBuffer {
     pub fn handler(ctx: &mut Context<Self>, signature: &OwnerSignatureArgs<'_>) -> Result<()> {
         let accounts = &ctx.accounts;
-        let kind = accounts.bunker.owner_kind()?;
-        require!(signature.kind == kind.get(), BunkerError::WrongOwnerKind);
+        let kind = OwnerKind::try_from(signature.kind).map_err(|_| BunkerError::UnknownOwnerKind)?;
         require!(signature.bytes.len() == kind.signature_len(), BunkerError::BadData);
 
         let bunker = accounts.bunker.address();

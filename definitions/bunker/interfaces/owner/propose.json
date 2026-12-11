@@ -1,0 +1,27 @@
+{
+  "spec": "sdp-intents@2",
+  "kind": "interface",
+  "id": "bunker/owner.propose",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "bunker/bunker.owner.propose": ["1.0.0"]
+    }
+  },
+  "inputs": [
+    { "name": "vault", "type": "address", "signer": true },
+    { "name": "owner", "type": "address" },
+    { "name": "ownerKind", "type": "u8", "default": "0" },
+    { "name": "expiresAt", "type": "u64" }
+  ],
+  "outputs": [],
+  "display": "Propose new bunker key {inputs.owner} until {inputs.expiresAt}",
+  "keywords": ["rotate", "owner key"],
+  "postConditions": [
+    { "outflow": { "from": "{inputs.vault}", "mint": "11111111111111111111111111111111", "max": "0" } }
+  ],
+  "examples": [
+    {"inputs": {"owner": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM", "expiresAt": "1797000000"}, "sentence": "Propose new bunker key 9WzD…AWWM until 1797000000"}
+  ]
+}

@@ -1,4 +1,4 @@
-//! The admin instructions: `set_owner`, `configure`, `widen_scope`, `narrow_scope`, `add_vault` and
+//! The admin instructions: `propose_owner`, `cancel_owner_proposal`, `configure`, `widen_scope`, `narrow_scope`, `add_vault` and
 //! `set_config_authority`. Their only authority is the signer that [`admits`] accepts. A bunker
 //! without a config authority accepts a vault of the bunker. A vault signs only through `execute`,
 //! which runs an admin intent that the owner signed and calls the instruction as the vault
@@ -9,7 +9,6 @@
 use anchor_lang::prelude::*;
 use anchor_lang::Discriminator;
 use sdp_intents_bunker_text::ConfigAuthority;
-use sdp_intents_owner_schemes::OwnerKind;
 
 use crate::state::{Bunker, VAULT_SEED};
 use crate::BunkerError;
@@ -19,8 +18,9 @@ mod proofs;
 
 /// The bunker's own instructions that an intent may call. Every other call of the bunker, such as a
 /// nested `execute`, stays refused.
-pub(crate) const ADMIN_CALLS: [[u8; 8]; 6] = [
-    discriminator(crate::instruction::SetOwner::DISCRIMINATOR),
+pub(crate) const ADMIN_CALLS: [[u8; 8]; 7] = [
+    discriminator(crate::instruction::ProposeOwner::DISCRIMINATOR),
+    discriminator(crate::instruction::CancelOwnerProposal::DISCRIMINATOR),
     discriminator(crate::instruction::Configure::DISCRIMINATOR),
     discriminator(crate::instruction::WidenScope::DISCRIMINATOR),
     discriminator(crate::instruction::NarrowScope::DISCRIMINATOR),
@@ -38,8 +38,10 @@ const fn discriminator(bytes: &[u8]) -> [u8; 8] {
 }
 
 const _: () = {
-    let [set_owner, configure, widen_scope, narrow_scope, add_vault, set_config_authority] = ADMIN_CALLS;
-    assert!(!zero(set_owner) && !zero(configure) && !zero(widen_scope) && !zero(narrow_scope));
+    let [propose_owner, cancel_owner_proposal, configure, widen_scope, narrow_scope, add_vault, set_config_authority] =
+        ADMIN_CALLS;
+    assert!(!zero(propose_owner) && !zero(cancel_owner_proposal) && !zero(configure));
+    assert!(!zero(widen_scope) && !zero(narrow_scope));
     assert!(!zero(add_vault) && !zero(set_config_authority));
 };
 
@@ -72,42 +74,10 @@ fn admitted(config: ConfigAuthority, bunker: &Address, signer: &Address, vault_i
     allowed.then_some(AdminApproved(()))
 }
 
-/// Proof that the new owner of a `set_owner` controls its key. The wallet trusts the bunkers that a
-/// key account lists, so no authority lists a bunker under a key without this proof. [`proven_owner`]
-/// makes the only one.
-pub(crate) struct ProvenOwner {
-    address: Address,
-    kind: OwnerKind,
-}
-
-impl ProvenOwner {
-    pub(crate) fn address(&self) -> &Address {
-        &self.address
-    }
-
-    pub(crate) fn kind(&self) -> OwnerKind {
-        self.kind
-    }
-}
-
-/// Proves an owner of `kind` by `signer`, which the `Accounts` struct checks to be the new owner.
-pub(crate) fn proven_owner(signer: &Signer, kind: OwnerKind) -> Result<ProvenOwner> {
-    signed_owner(*signer.address(), kind).ok_or(BunkerError::NewOwnerUnproven.into())
-}
-
-/// An Ed25519 owner proves its key when it signs the transaction. An ML-DSA-44 key cannot sign a
-/// transaction, and `set_owner` takes no other proof, so it gets none.
-fn signed_owner(address: Address, kind: OwnerKind) -> Option<ProvenOwner> {
-    match kind {
-        OwnerKind::Ed25519 => Some(ProvenOwner { address, kind }),
-        OwnerKind::MlDsa44 => None,
-    }
-}
-
-/// Moves the epoch and every lane after an admin change, so no text signed before it runs.
-/// `instruction_data` is the call's data, discriminator first.
-pub(crate) fn cancel_unexecuted_texts(bunker: &mut Bunker, instruction_data: &[u8]) {
-    let nonces = bunker.nonces().after_admin_call(instruction_data);
+/// Moves the epoch and every lane after an admin change or an owner change, so no text signed
+/// before it runs. `call_data` names the change: an admin call's data, or the accepted commitment.
+pub(crate) fn cancel_unexecuted_texts(bunker: &mut Bunker, call_data: &[u8]) {
+    let nonces = bunker.nonces().after_admin_call(call_data);
     bunker.epoch = nonces.epoch;
     bunker.lanes = nonces.lanes;
 }

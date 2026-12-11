@@ -8,13 +8,12 @@
 use core::sync::atomic::{AtomicU8, Ordering};
 
 use anchor_lang::prelude::*;
-use sdp_intents_bunker_text::{ConfigAuthority, BUNKER_CONFIG_AUTHORITY_OFFSET, BUNKER_HEADER_LEN};
-use sdp_intents_owner_schemes::OwnerKind;
+use sdp_intents_bunker_text::{
+    ConfigAuthority, BUNKER_CONFIG_AUTHORITY_OFFSET, BUNKER_HEADER_LEN, BUNKER_OWNER_PROPOSAL_OFFSET,
+};
 
 use super::admitted;
 use crate::state::{BunkerV1, VAULT_SEED};
-
-const OWNER_KIND_AT: usize = 33;
 
 /// The bunker and the vault index that the harness expects the derivation to name, and the
 /// address that the stub returned.
@@ -80,30 +79,28 @@ fn header_and_witness() -> ([u8; BUNKER_HEADER_LEN], super::AdminApproved) {
     (kani::any(), approved)
 }
 
-/// `set_owner` writes the owner and its kind, and no other byte of the header. Only an Ed25519 owner
-/// that signs gets the proof that the writer takes.
+/// `propose_owner` writes the commitment, and `cancel_owner_proposal` writes zero bytes there. Neither
+/// changes another byte of the header.
 #[kani::proof]
 #[kani::unwind(433)]
-fn the_owner_writer_changes_only_the_owner() {
+fn the_proposal_writers_change_only_the_proposal() {
     let (before, approved) = header_and_witness();
-    let owner: [u8; 32] = kani::any();
-    let kind = if kani::any() { OwnerKind::Ed25519 } else { OwnerKind::MlDsa44 };
+    let commitment: crate::rotation::ProposalCommitment = kani::any();
+    let clears: bool = kani::any();
     let mut bunker: BunkerV1 = bytemuck::cast(before);
 
-    let Some(proven) = super::signed_owner(Address::new_from_array(owner), kind) else {
-        assert!(kind == OwnerKind::MlDsa44);
-        return;
-    };
-
-    kani::cover!(true, "an Ed25519 owner is proven");
-    bunker.set_owner(&proven, &approved);
+    match clears {
+        true => bunker.clear_owner_proposal(&approved),
+        false => bunker.propose_owner(&commitment, &approved),
+    }
     let after: [u8; BUNKER_HEADER_LEN] = bytemuck::cast(bunker);
+    let written = if clears { [0; 32] } else { commitment.bytes() };
+    let field = BUNKER_OWNER_PROPOSAL_OFFSET..BUNKER_OWNER_PROPOSAL_OFFSET + 32;
 
     for at in 0..BUNKER_HEADER_LEN {
-        let expected = match at {
-            0..32 => owner.get(at).copied(),
-            OWNER_KIND_AT => Some(kind.get()),
-            _ => before.get(at).copied(),
+        let expected = match field.contains(&at) {
+            true => written.get(at - BUNKER_OWNER_PROPOSAL_OFFSET).copied(),
+            false => before.get(at).copied(),
         };
         assert!(after.get(at).copied() == expected);
     }

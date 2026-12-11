@@ -6,7 +6,8 @@
 //! A text that changes the vault's own book moves every lane, because a text prints the book's labels.
 //! The vault executes the checked instructions. The registry checks the postconditions.
 //! The owner changes the bunker itself through admin intents that a vault signs, unless the bunker
-//! has a config authority, which then alone changes it (`admin.rs`).
+//! has a config authority, which then alone changes it (`admin.rs`). A new owner accepts a proposed
+//! change of owner with its own proof (`rotation.rs`).
 
 #![cfg_attr(not(feature = "idl-build"), no_std)]
 
@@ -27,6 +28,7 @@ mod owner_signature;
 mod policy;
 #[cfg(kani)]
 mod proofs;
+mod rotation;
 mod scope_check;
 mod scope_entries;
 mod signature_source;
@@ -56,8 +58,16 @@ pub const CLUSTER: &str = "mainnet";
 pub mod bunker {
     use super::*;
 
-    pub fn set_owner(ctx: &mut Context<SetOwner>, args: SetOwnerArgs) -> Result<()> {
-        SetOwner::handler(ctx, &args)
+    pub fn propose_owner(ctx: &mut Context<ProposeOwner>, args: ProposeOwnerArgs) -> Result<()> {
+        ProposeOwner::handler(ctx, &args)
+    }
+
+    pub fn cancel_owner_proposal(ctx: &mut Context<CancelOwnerProposal>, args: CancelOwnerProposalArgs) -> Result<()> {
+        CancelOwnerProposal::handler(ctx, &args)
+    }
+
+    pub fn accept_owner(ctx: &mut Context<AcceptOwner>, args: AcceptOwnerArgs<'_>) -> Result<()> {
+        AcceptOwner::handler(ctx, &args)
     }
 
     pub fn configure(ctx: &mut Context<Configure>, args: ConfigureArgs) -> Result<()> {

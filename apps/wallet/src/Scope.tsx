@@ -33,7 +33,7 @@ type Stage = (edit: ScopeEdit) => void;
 
 /// The vault's scope by name, with its mode. The owner adds and removes entries and switches the
 /// mode where the scope permits the admin intent, each change by one signed text. A change that
-/// drops `owner.set` shows its warning before the owner signs.
+/// drops `owner.propose` shows its warning before the owner signs.
 export function ScopePage(props: { onLanded: (landed: Landed) => void }) {
   const session = useSession();
   const queryClient = useQueryClient();

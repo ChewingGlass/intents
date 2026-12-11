@@ -117,12 +117,13 @@ mod tests {
     use crate::test_support::edit;
     use crate::Catalog;
 
-    const OWNER_SET: &str = include_str!("../../../definitions/bunker/interfaces/owner/set.json");
-    const OWNER_SET_ED25519: &str =
-        include_str!("../../../definitions/bunker/implementations/bunker/owner/set/ed25519.json");
+    const PROPOSE: &str = include_str!("../../../definitions/bunker/interfaces/owner/propose.json");
+    const PROPOSE_IMPLEMENTATION: &str =
+        include_str!("../../../definitions/bunker/implementations/bunker/owner/propose.json");
     const VAULT: &str = "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU";
     const OWNER: &str = "9aBcGQ7GmCAqXyJTHWqqMtDGvmx6GDDa4AmBfDNwzVuL";
-    const MAX_RENT: u8 = 1;
+    const OWNER_KIND: u8 = 2;
+    const EXPIRES_AT: &str = r#""expiresAt": "1797000000""#;
 
     fn catalog(interface: &str, implementation: &str) -> Catalog {
         let mut catalog = Catalog::default().with_publisher("bunker", Address([8; 32]));
@@ -132,39 +133,39 @@ mod tests {
         catalog
     }
 
-    fn owner_set(inputs: &str) -> String {
+    fn propose(inputs: &str) -> String {
         format!(
-            r#"{{ "spec": "sdp-intents@2", "kind": "intent", "interface": "bunker/owner.set@^1",
-                "implementation": "bunker/bunker.owner.set.ed25519@^1", "inputs": {{ {inputs} }} }}"#
+            r#"{{ "spec": "sdp-intents@2", "kind": "intent", "interface": "bunker/owner.propose@^1",
+                "implementation": "bunker/bunker.owner.propose@^1", "inputs": {{ {inputs}, {EXPIRES_AT} }} }}"#
         )
     }
 
-    fn max_rent(inputs: &str, catalog: &Catalog) -> Vec<u8> {
-        let bytes = compile_intent(&owner_set(inputs), catalog).unwrap().bytes;
+    fn owner_kind(inputs: &str, catalog: &Catalog) -> Vec<u8> {
+        let bytes = compile_intent(&propose(inputs), catalog).unwrap().bytes;
 
-        Intent::parse(&bytes).unwrap().input(MAX_RENT).unwrap().to_vec()
+        Intent::parse(&bytes).unwrap().input(OWNER_KIND).unwrap().to_vec()
     }
 
     #[test]
     fn an_omitted_input_takes_its_default() {
-        let catalog = catalog(OWNER_SET, OWNER_SET_ED25519);
+        let catalog = catalog(PROPOSE, PROPOSE_IMPLEMENTATION);
         let inputs = format!(r#""vault": "{VAULT}", "owner": "{OWNER}""#);
 
-        assert_eq!(max_rent(&inputs, &catalog), 2_000_000u64.to_le_bytes());
+        assert_eq!(owner_kind(&inputs, &catalog), [0]);
     }
 
     #[test]
     fn a_stated_input_overrides_its_default() {
-        let catalog = catalog(OWNER_SET, OWNER_SET_ED25519);
-        let inputs = format!(r#""vault": "{VAULT}", "owner": "{OWNER}", "maxRent": "5""#);
+        let catalog = catalog(PROPOSE, PROPOSE_IMPLEMENTATION);
+        let inputs = format!(r#""vault": "{VAULT}", "owner": "{OWNER}", "ownerKind": "1""#);
 
-        assert_eq!(max_rent(&inputs, &catalog), 5u64.to_le_bytes());
+        assert_eq!(owner_kind(&inputs, &catalog), [1]);
     }
 
     #[test]
     fn an_omitted_input_without_a_default_is_missing() {
-        let catalog = catalog(OWNER_SET, OWNER_SET_ED25519);
-        let report = compile_intent(&owner_set(&format!(r#""vault": "{VAULT}""#)), &catalog).unwrap_err();
+        let catalog = catalog(PROPOSE, PROPOSE_IMPLEMENTATION);
+        let report = compile_intent(&propose(&format!(r#""vault": "{VAULT}""#)), &catalog).unwrap_err();
 
         assert_eq!(report.codes(), [Code::MissingKey]);
         assert_eq!(report.diagnostics[0].message, "missing the input `owner`");
@@ -173,14 +174,15 @@ mod tests {
     /// The signer reads every value, so a default that the message does not print does not apply.
     #[test]
     fn a_default_that_the_message_does_not_print_is_missing() {
-        let interface = edit(OWNER_SET, r#""default": "2000000""#, r#""default": "2000000", "affects": false"#);
-        let implementation = edit(OWNER_SET_ED25519, ", pay at most {inputs.maxRent} SOL of rent", "");
+        let interface = edit(PROPOSE, r#""default": "0""#, r#""default": "0", "affects": false"#);
+        let implementation =
+            edit(PROPOSE_IMPLEMENTATION, " of owner kind {inputs.ownerKind} (0 is Ed25519, 1 is ML-DSA-44)", "");
         let catalog = catalog(&interface, &implementation);
         let report =
-            compile_intent(&owner_set(&format!(r#""vault": "{VAULT}", "owner": "{OWNER}""#)), &catalog).unwrap_err();
+            compile_intent(&propose(&format!(r#""vault": "{VAULT}", "owner": "{OWNER}""#)), &catalog).unwrap_err();
 
         assert_eq!(report.codes(), [Code::MissingKey]);
-        assert_eq!(report.diagnostics[0].message, "missing the input `maxRent`");
+        assert_eq!(report.diagnostics[0].message, "missing the input `ownerKind`");
         assert!(report.diagnostics[0].help.as_deref().is_some_and(|help| help.contains("does not print")));
     }
 
@@ -189,21 +191,21 @@ mod tests {
     #[test]
     fn an_optional_input_takes_another_inputs_value() {
         let interface = edit(
-            OWNER_SET,
-            r#"{ "name": "owner", "type": "address", "signer": true }"#,
-            r#"{ "name": "owner", "type": "address", "signer": true },
+            PROPOSE,
+            r#"{ "name": "owner", "type": "address" }"#,
+            r#"{ "name": "owner", "type": "address" },
     { "name": "backup", "type": "address", "optional": true, "default": "{inputs.owner}" }"#,
         );
         let implementation = edit(
-            OWNER_SET_ED25519,
-            " to Ed25519 key {inputs.owner}",
-            " to Ed25519 key {inputs.owner} with backup {inputs.backup}",
+            PROPOSE_IMPLEMENTATION,
+            "propose key {inputs.owner}",
+            "propose key {inputs.owner} with backup {inputs.backup}",
         );
         let catalog = catalog(&interface, &implementation);
         let backup = |inputs: &str| {
-            let bytes = compile_intent(&owner_set(inputs), &catalog).unwrap().bytes;
+            let bytes = compile_intent(&propose(inputs), &catalog).unwrap().bytes;
 
-            Intent::parse(&bytes).unwrap().input(3).unwrap().to_vec()
+            Intent::parse(&bytes).unwrap().input(2).unwrap().to_vec()
         };
         let owner = bs58::decode(OWNER).into_vec().unwrap();
 

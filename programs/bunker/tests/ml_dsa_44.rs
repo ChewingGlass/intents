@@ -9,11 +9,11 @@ use anchor_lang::{Address, Id, InstructionData};
 use anchor_v2_testing::litesvm::types::TransactionMetadata;
 use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Signer, VersionedMessage, VersionedTransaction};
-use bunker::{OWNER_ED25519, OWNER_KEY_SEED, OWNER_ML_DSA_44};
+use bunker::{OwnerSignatureSource, OWNER_ED25519, OWNER_KEY_SEED, OWNER_ML_DSA_44};
 use fips204::ml_dsa_44;
 use fips204::traits::{KeyGen, SerDes, Signer as _};
 use sdp_intents_bunker_text::offchain::v1_wire;
-use sdp_intents_bunker_text::{bunker_cancel_text, owned_bunkers, BunkerNonces, CancelScope};
+use sdp_intents_bunker_text::{bunker_accept_owner_text, bunker_cancel_text, owned_bunkers, BunkerNonces, CancelScope};
 use sdp_intents_owner_schemes::OwnerKind;
 use solana_message::v1::{Message as V1Message, TransactionConfig};
 
@@ -600,6 +600,182 @@ fn the_key_account_lists_each_bunker_that_the_key_opens() -> Tested {
     assert_eq!(key_account.data.len(), KEY_ACCOUNT_LEN + 64);
     assert_eq!(key_account.lamports, bunker.svm.minimum_balance_for_rent_exemption(key_account.data.len()));
     bunker.send(&[bunker.signed_cancel()?]).map_err(debug)?;
+
+    Ok(())
+}
+
+const NO_OWNER_PROPOSAL: u32 = 6026;
+
+/// A rotation of an ML-DSA-44 bunker to the ML-DSA-44 key of `next`, which the config authority
+/// `cold` proposes. The proposal expires in one hour.
+struct Rotation {
+    bunker: Bunker,
+    next: KeyOwner,
+    cold: Keypair,
+    expires_at: u64,
+}
+
+impl Rotation {
+    /// Opens the bunker, registers the next key when `register` says so, and proposes it.
+    fn proposed(register: bool) -> Tested<Self> {
+        let mut bunker = Bunker::opened(42)?;
+        let next = KeyOwner::new(43);
+        if register {
+            bunker.send(&next.register_calls()).map_err(debug)?;
+        }
+
+        let cold = Keypair::new();
+        let address = bunker.bunker_address();
+        let mut account: solana_account::Account = bunker.svm.get_account(&address).ok_or("no bunker")?;
+        let at = 8 + sdp_intents_bunker_text::BUNKER_CONFIG_AUTHORITY_OFFSET;
+        account.data.get_mut(at..at + 32).ok_or("short bunker")?.copy_from_slice(cold.pubkey().as_ref());
+        bunker.svm.set_account(address, account).map_err(debug)?;
+
+        let now = u64::try_from(bunker.svm.get_sysvar::<solana_clock::Clock>().unix_timestamp).map_err(debug)?;
+        let mut rotation = Self { bunker, next, cold, expires_at: now.saturating_add(3_600) };
+        let cold = rotation.cold.insecure_clone();
+        rotation.bunker.send_signed(&[rotation.propose()], &[&cold])?;
+
+        Ok(rotation)
+    }
+
+    fn propose(&self) -> Instruction {
+        let args = bunker::ProposeOwnerArgs {
+            vault_index: 0,
+            owner: self.next.owner(),
+            owner_kind: OWNER_ML_DSA_44,
+            expires_at: self.expires_at,
+        };
+        let accounts = vec![
+            AccountMeta::new(self.bunker.bunker_address(), false),
+            AccountMeta::new_readonly(self.cold.pubkey(), true),
+        ];
+
+        Instruction { program_id: bunker::ID, accounts, data: bunker::instruction::ProposeOwner { args }.data() }
+    }
+
+    fn account(&self) -> Tested<sdp_intents_bunker_text::BunkerHeaderV1> {
+        let data = self.bunker.svm.get_account(&self.bunker.bunker_address()).ok_or("no bunker")?.data;
+
+        Ok(*sdp_intents_bunker_text::BunkerAccount::parse(&data).map_err(debug)?.header())
+    }
+
+    /// The accept text of the stored proposal of `bunker`.
+    fn accept_text(&self, bunker: &Address) -> Tested<String> {
+        let commitment = self.account()?.owner_proposal;
+
+        Ok(bunker_accept_owner_text(bunker::CLUSTER, &sdp_intents_spec::Address(bunker.to_bytes()), &commitment))
+    }
+
+    fn accept(&self, signature: OwnerSignatureSource<'_>, buffer: Option<Address>) -> Instruction {
+        let args = bunker::AcceptOwnerArgs {
+            owner: self.next.owner(),
+            owner_kind: OWNER_ML_DSA_44,
+            expires_at: self.expires_at,
+            signature: Some(signature),
+        };
+        let no_account = AccountMeta::new_readonly(bunker::ID, false);
+        let accounts = vec![
+            AccountMeta::new(self.bunker.bunker_address(), false),
+            AccountMeta::new(payer(), true),
+            AccountMeta::new(self.bunker.owner.key_account(), false),
+            AccountMeta::new(self.next.key_account(), false),
+            AccountMeta::new_readonly(anchor_lang::programs::System::id(), false),
+            no_account.clone(),
+            buffer.map_or(no_account, |buffer| AccountMeta::new(buffer, false)),
+        ];
+
+        Instruction { program_id: bunker::ID, accounts, data: bunker::instruction::AcceptOwner { args }.data() }
+    }
+
+    fn accept_signed(&self, signature: &[u8]) -> Instruction {
+        let source = OwnerSignatureSource::Args(bunker::OwnerSignatureArgs { kind: OWNER_ML_DSA_44, bytes: signature });
+
+        self.accept(source, None)
+    }
+
+    fn listed(&self, owner: &KeyOwner) -> Tested<Vec<sdp_intents_spec::Address>> {
+        let account = self.bunker.svm.get_account(&owner.key_account()).ok_or("no key account")?;
+
+        Ok(owned_bunkers(&account.data, OwnerKind::MlDsa44).map_err(debug)?.to_vec())
+    }
+}
+
+/// The proposed ML-DSA-44 key signs the accept text. The bunker moves to it from the old key's list,
+/// and the proposal clears.
+#[test]
+fn an_ml_dsa_44_owner_accepts_with_its_signature_of_the_accept_text() -> Tested {
+    let mut rotation = Rotation::proposed(true)?;
+    let bunker = rotation.bunker.bunker_address();
+    let signature = rotation.next.sign(rotation.accept_text(&bunker)?.as_bytes())?;
+
+    rotation.bunker.send(&[rotation.accept_signed(&signature)]).map_err(debug)?;
+
+    let header = rotation.account()?;
+    assert_eq!((header.owner, header.owner_kind), (rotation.next.owner().to_bytes(), OWNER_ML_DSA_44));
+    assert_eq!(header.owner_proposal, [0; 32]);
+    let listed = sdp_intents_spec::Address(bunker.to_bytes());
+    assert_eq!(rotation.listed(&rotation.next)?, [listed]);
+    assert_eq!(rotation.listed(&rotation.bunker.owner)?, []);
+
+    Ok(())
+}
+
+/// The payer writes the 2,420-byte signature to its buffer first, and the accept reads and closes it.
+#[test]
+fn an_ml_dsa_44_accept_reads_its_signature_from_the_payers_buffer() -> Tested {
+    let mut rotation = Rotation::proposed(true)?;
+    let bunker = rotation.bunker.bunker_address();
+    let signature = rotation.next.sign(rotation.accept_text(&bunker)?.as_bytes())?;
+    let buffer = support::signature_buffer_of(&bunker, &payer());
+
+    let write = support::write_signature_buffer(&bunker, &payer(), OWNER_ML_DSA_44, &signature);
+    rotation.bunker.send(&[write]).map_err(debug)?;
+    rotation.bunker.send(&[rotation.accept(OwnerSignatureSource::Buffer, Some(buffer))]).map_err(debug)?;
+
+    assert_eq!(rotation.account()?.owner, rotation.next.owner().to_bytes());
+    assert!(rotation.bunker.svm.get_account(&buffer).is_none_or(|account| account.lamports == 0));
+
+    Ok(())
+}
+
+/// A signature of the accept text of another bunker is refused. The commitment clears on accept, so
+/// the same accept sent again, with the new owner's key account in the old one's place, finds no
+/// proposal.
+#[test]
+fn an_accept_text_for_another_bunker_or_replayed_after_accept_fails() -> Tested {
+    let mut rotation = Rotation::proposed(true)?;
+    let bunker = rotation.bunker.bunker_address();
+
+    let other_bunker = rotation.next.sign(rotation.accept_text(&Keypair::new().pubkey())?.as_bytes())?;
+    let refused = rotation.bunker.send(&[rotation.accept_signed(&other_bunker)]).err();
+    assert_eq!(refused, Some(Some(WRONG_SIGNATURE)));
+
+    let signature = rotation.next.sign(rotation.accept_text(&bunker)?.as_bytes())?;
+    let accept = rotation.accept_signed(&signature);
+    rotation.bunker.send(std::slice::from_ref(&accept)).map_err(debug)?;
+    let mut replay = accept;
+    replay.accounts.get_mut(2).ok_or("no previous key")?.pubkey = rotation.next.key_account();
+    let replayed = rotation.bunker.send_or_refusal(&[replay]).err();
+    assert_eq!(replayed.as_deref().and_then(custom_code), Some(NO_OWNER_PROPOSAL), "{replayed:?}");
+
+    Ok(())
+}
+
+/// The accept verifies with the complete key account of the proposed owner. A key that is not
+/// registered, or only partly, accepts nothing.
+#[test]
+fn an_ml_dsa_44_accept_needs_the_complete_key_account() -> Tested {
+    let mut rotation = Rotation::proposed(false)?;
+    let bunker = rotation.bunker.bunker_address();
+    let signature = rotation.next.sign(rotation.accept_text(&bunker)?.as_bytes())?;
+    let accept = rotation.accept_signed(&signature);
+    assert!(rotation.bunker.send(std::slice::from_ref(&accept)).is_err());
+
+    let [first, second, _] = rotation.next.register_calls();
+    rotation.bunker.send(&[first, second]).map_err(debug)?;
+    assert_eq!(rotation.bunker.send(&[accept]).err(), Some(Some(WRONG_KEY_ACCOUNT)));
+    assert_eq!(rotation.account()?.owner, rotation.bunker.owner.owner().to_bytes());
 
     Ok(())
 }

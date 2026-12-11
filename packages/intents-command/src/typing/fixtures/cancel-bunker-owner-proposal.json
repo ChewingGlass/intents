@@ -1,0 +1,94 @@
+{
+  "matches {\"body\":{\"inputs\":{\"vault\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"bunker/owner.cancelProposal\",\"version\":\"1.0.0\"}": {
+    "answer": [
+      {
+        "id": "bunker/bunker.owner.cancelProposal",
+        "version": "1.0.0",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "applies",
+        "reason": null,
+        "failed": null,
+        "inputs": {
+          "vault": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE"
+        }
+      }
+    ]
+  },
+  "document {\"id\":\"bunker/bunker.owner.cancelProposal\",\"version\":\"1.0.0\"}": {
+    "answer": {
+      "spec": "sdp-intents@2",
+      "kind": "implementation",
+      "id": "bunker/bunker.owner.cancelProposal",
+      "version": "1.0.0",
+      "cluster": "devnet",
+      "implements": "bunker/owner.cancelProposal@^1",
+      "message": "cancel the owner proposal of bunker of {inputs.vault}, and cancel every unexecuted text",
+      "recipe": {
+        "kind": "static",
+        "accounts": [
+          {
+            "name": "vault",
+            "address": "{inputs.vault}",
+            "signer": true
+          },
+          {
+            "name": "lookup",
+            "address": {
+              "pda": {
+                "program": "BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3",
+                "seeds": [
+                  {
+                    "value": "wallet",
+                    "encoding": "utf8"
+                  },
+                  {
+                    "value": "{inputs.vault}",
+                    "encoding": "address"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "name": "bunker",
+            "writable": true,
+            "address": {
+              "read": {
+                "account": "{accounts.lookup}",
+                "owner": "BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3",
+                "offset": "9"
+              }
+            }
+          }
+        ],
+        "instructions": [
+          {
+            "program": "BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3",
+            "accounts": ["bunker", "vault"],
+            "data": [
+              {
+                "value": "332c712a1fa124b9",
+                "encoding": "hex"
+              },
+              {
+                "read": {
+                  "account": "{accounts.lookup}",
+                  "owner": "BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3",
+                  "offset": "41",
+                  "length": "1"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "postConditions": [
+        {
+          "invokesOnly": ["BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3"]
+        }
+      ]
+    }
+  }
+}

@@ -434,12 +434,18 @@ export const WALKS: ActionWalk[] = [
     })
   ),
   {
-    name: "set-bunker-owner",
-    interface: "bunker/owner.set",
+    name: "propose-bunker-owner",
+    interface: "bunker/owner.propose",
     organizations: WITH_BUNKER,
-    keys: [type(`set bunker owner to ${RECIPIENT} `)],
-    command: `set bunker owner to ${RECIPIENT}`,
-    blocked: "the new owner signs the change, and the command bar signs only as the vault",
+    keys: [type(`propose new bunker key ${RECIPIENT} until 1797000000 `)],
+    command: `propose new bunker key ${RECIPIENT} until 1797000000`,
+  },
+  {
+    name: "cancel-bunker-owner-proposal",
+    interface: "bunker/owner.cancelProposal",
+    organizations: WITH_BUNKER,
+    keys: [type("cancel bunker owner proposal ")],
+    command: "cancel bunker owner proposal",
   },
   {
     name: "set-config-authority",

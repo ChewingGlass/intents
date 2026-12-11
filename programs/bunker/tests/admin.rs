@@ -1,16 +1,15 @@
 //! The admin instructions take no owner signature. Without a config authority, their only authority
 //! is the signature of a vault of the bunker, which only `execute` gives, so a direct call that the
 //! vault does not sign fails, and so does a call that another key signs in the vault's place. With a
-//! config authority, that key calls each one directly. `set_owner` also needs the new owner's
-//! signature. The registry's tests run each admin intent through `execute`
+//! config authority, that key calls each one directly. The new owner's accept of a proposal is not
+//! an admin call (`rotation.rs`). The registry's tests run each admin intent through `execute`
 //! (`programs/registry/tests/registry/squads/admin.rs`).
 
 use anchor_lang::solana_program::instruction::{AccountMeta, Instruction};
 use anchor_lang::{Address, Id, InstructionData};
 use anchor_v2_testing::{Keypair, Message, Signer, VersionedMessage, VersionedTransaction};
-use bunker::{OWNER_ED25519, OWNER_ML_DSA_44};
-use sdp_intents_bunker_text::{owned_bunkers, BunkerAccount, ConfigAuthority, BUNKER_CONFIG_AUTHORITY_OFFSET};
-use sdp_intents_owner_schemes::OwnerKind;
+use bunker::OWNER_ED25519;
+use sdp_intents_bunker_text::{BunkerAccount, ConfigAuthority, BUNKER_CONFIG_AUTHORITY_OFFSET};
 
 mod support;
 
@@ -18,16 +17,14 @@ const SOL: u64 = 1_000_000_000;
 const BAD_DATA: u32 = 6001;
 const NO_SETTINGS_CHANGE: u32 = 6019;
 const WRONG_AUTHORITY: u32 = 6021;
-const NEW_OWNER_UNPROVEN: u32 = 6025;
 
 type Tested<T = ()> = Result<T, String>;
 
-/// An opened bunker, and the key that each `set_owner` of the tests names as the new owner.
+/// An opened bunker.
 struct Opened {
     svm: anchor_v2_testing::litesvm::LiteSVM,
     relayer: Keypair,
     owner: Keypair,
-    new_owner: Keypair,
 }
 
 impl Opened {
@@ -36,7 +33,7 @@ impl Opened {
         let relayer = Keypair::new();
         svm.airdrop(&relayer.pubkey(), 10 * SOL).map_err(debug)?;
         let owner = Keypair::new();
-        let mut opened = Self { svm, relayer, owner, new_owner: Keypair::new() };
+        let mut opened = Self { svm, relayer, owner };
         let open = support::open(&opened.relayer.pubkey(), &opened.owner);
         let create_key = support::create_key(&opened.owner.pubkey());
         opened.send(open, &[&create_key])?;
@@ -49,16 +46,29 @@ impl Opened {
     }
 
     /// Each admin instruction of the bunker, with `vault` in the authority's place, signing when
-    /// `signs`. The last one hands the config to a new key.
-    fn admin_calls(&self, vault: &Address, signs: bool) -> [Instruction; 6] {
+    /// `signs`. The second clears the proposal of the first. The last one hands the config to a new
+    /// key.
+    fn admin_calls(&self, vault: &Address, signs: bool) -> [Instruction; 7] {
         let bunker = AccountMeta::new(self.bunker(), false);
         let vault_meta = AccountMeta { pubkey: *vault, is_signer: signs, is_writable: true };
         let system = AccountMeta::new_readonly(anchor_lang::programs::System::id(), false);
         let new_vault = support::vault_at(&self.bunker(), 1);
         let call = |accounts: Vec<AccountMeta>, data: Vec<u8>| Instruction { program_id: bunker::ID, accounts, data };
 
+        let proposal = bunker::ProposeOwnerArgs {
+            vault_index: 0,
+            owner: Keypair::new().pubkey(),
+            owner_kind: OWNER_ED25519,
+            expires_at: self.now().saturating_add(3_600),
+        };
+
         [
-            self.set_owner(&vault_meta, &AccountMeta::new_readonly(self.new_owner.pubkey(), true), OWNER_ED25519),
+            call(vec![bunker.clone(), vault_meta.clone()], bunker::instruction::ProposeOwner { args: proposal }.data()),
+            call(
+                vec![bunker.clone(), vault_meta.clone()],
+                bunker::instruction::CancelOwnerProposal { args: bunker::CancelOwnerProposalArgs { vault_index: 0 } }
+                    .data(),
+            ),
             call(
                 vec![bunker.clone(), vault_meta.clone()],
                 bunker::instruction::Configure {
@@ -100,22 +110,8 @@ impl Opened {
         ]
     }
 
-    /// `set_owner` to the key of `new_owner`, of `kind`, which signs when its meta says so.
-    fn set_owner(&self, authority: &AccountMeta, new_owner: &AccountMeta, kind: u8) -> Instruction {
-        let args = bunker::SetOwnerArgs { vault_index: 0, owner: new_owner.pubkey, owner_kind: kind };
-
-        Instruction {
-            program_id: bunker::ID,
-            accounts: vec![
-                AccountMeta::new(self.bunker(), false),
-                authority.clone(),
-                AccountMeta::new(support::owner_key(OWNER_ED25519, &self.owner.pubkey()), false),
-                AccountMeta::new(support::owner_key(kind, &new_owner.pubkey), false),
-                AccountMeta::new_readonly(anchor_lang::programs::System::id(), false),
-                new_owner.clone(),
-            ],
-            data: bunker::instruction::SetOwner { args }.data(),
-        }
+    fn now(&self) -> u64 {
+        u64::try_from(self.svm.get_sysvar::<solana_clock::Clock>().unix_timestamp).unwrap_or_default()
     }
 
     fn set_config_authority(&self, authority: &AccountMeta, config_authority: Option<Address>) -> Instruction {
@@ -143,16 +139,10 @@ impl Opened {
         Ok(BunkerAccount::parse(&data).map_err(debug)?.config_authority())
     }
 
-    /// Sends `instruction` with the relayer and `signers`. The new owner signs where the
-    /// instruction names it as a signer.
+    /// Sends `instruction` with the relayer and `signers`.
     fn send(&mut self, instruction: Instruction, signers: &[&Keypair]) -> Tested {
         let blockhash = self.svm.latest_blockhash();
-        let new_owner_signs =
-            instruction.accounts.iter().any(|meta| meta.is_signer && meta.pubkey == self.new_owner.pubkey());
-        let signers: Vec<&Keypair> = core::iter::once(&self.relayer)
-            .chain(signers.iter().copied())
-            .chain(new_owner_signs.then_some(&self.new_owner))
-            .collect();
+        let signers: Vec<&Keypair> = core::iter::once(&self.relayer).chain(signers.iter().copied()).collect();
         let message = Message::new_with_blockhash(&[instruction], Some(&self.relayer.pubkey()), &blockhash);
         let transaction = VersionedTransaction::try_new(VersionedMessage::Legacy(message), &signers).map_err(debug)?;
         let sent = self.svm.send_transaction(transaction);
@@ -217,7 +207,7 @@ fn the_config_authority_calls_each_admin_instruction_directly() -> Tested {
 
     let next = ConfigAuthority::Key(sdp_intents_spec::Address(next.try_into().map_err(debug)?));
     assert_eq!(opened.config_authority()?, next);
-    let stale = opened.admin_calls(&cold.pubkey(), true).into_iter().nth(1).ok_or("no configure")?;
+    let stale = opened.admin_calls(&cold.pubkey(), true).into_iter().nth(2).ok_or("no configure")?;
     assert!(refused_with(opened.send(stale, &[&cold]), WRONG_AUTHORITY));
 
     Ok(())
@@ -246,71 +236,20 @@ fn set_config_authority_clears_and_refuses_no_change() -> Tested {
     Ok(())
 }
 
-/// A config authority lists the bunker under a victim's key only with the victim's signature. A
-/// call that the victim does not sign fails, and so does one that another key signs in its place.
-/// The victim's key account then lists nothing. The call that the new owner signs lists the bunker.
-#[test]
-fn listing_a_bunker_under_a_key_that_did_not_sign_fails_at_set_owner() -> Tested {
-    let mut opened = Opened::new()?;
-    let cold = Keypair::new();
-    let attacker = Keypair::new();
-    opened.svm.airdrop(&cold.pubkey(), SOL).map_err(debug)?;
-    opened.give_config_to(&cold.pubkey())?;
-    let cold_meta = AccountMeta::new(cold.pubkey(), true);
-    let victim = opened.new_owner.pubkey();
-    let before = opened.svm.get_account(&opened.bunker()).ok_or("no bunker")?.data;
-
-    let unsigned = opened.set_owner(&cold_meta, &AccountMeta::new_readonly(victim, false), OWNER_ED25519);
-    assert!(opened.send(unsigned, &[&cold]).is_err());
-    let mut in_place = opened.set_owner(&cold_meta, &AccountMeta::new_readonly(victim, false), OWNER_ED25519);
-    *in_place.accounts.get_mut(5).ok_or("no new owner")? = AccountMeta::new_readonly(attacker.pubkey(), true);
-    assert!(refused_with(opened.send(in_place, &[&cold, &attacker]), NEW_OWNER_UNPROVEN));
-
-    assert!(opened.svm.get_account(&support::owner_key(OWNER_ED25519, &victim)).is_none());
-    assert_eq!(opened.svm.get_account(&opened.bunker()).ok_or("no bunker")?.data, before);
-
-    let signed = opened.set_owner(&cold_meta, &AccountMeta::new_readonly(victim, true), OWNER_ED25519);
-    opened.send(signed, &[&cold])?;
-    let key_account = opened.svm.get_account(&support::owner_key(OWNER_ED25519, &victim)).ok_or("no key account")?;
-    let listed = owned_bunkers(&key_account.data, OwnerKind::Ed25519).map_err(debug)?;
-    assert_eq!(listed, [sdp_intents_spec::Address(opened.bunker().to_bytes())]);
-
-    Ok(())
-}
-
-/// An ML-DSA-44 key cannot sign a transaction, so `set_owner` refuses an ML-DSA-44 owner. A key
-/// whose address equals the owner's 32 bytes signs here, and the call still fails.
-#[test]
-fn set_owner_refuses_an_ml_dsa_44_owner() -> Tested {
-    let mut opened = Opened::new()?;
-    let cold = Keypair::new();
-    opened.svm.airdrop(&cold.pubkey(), SOL).map_err(debug)?;
-    opened.give_config_to(&cold.pubkey())?;
-    let cold_meta = AccountMeta::new(cold.pubkey(), true);
-    let new_owner = AccountMeta::new_readonly(opened.new_owner.pubkey(), true);
-
-    let ml_dsa_44 = opened.set_owner(&cold_meta, &new_owner, OWNER_ML_DSA_44);
-    let refused = opened.send(ml_dsa_44, &[&cold]);
-    assert!(refused_with(refused.clone(), NEW_OWNER_UNPROVEN), "{refused:?}");
-    let data = opened.svm.get_account(&opened.bunker()).ok_or("no bunker")?.data;
-    assert_eq!(BunkerAccount::parse(&data).map_err(debug)?.owner().0, opened.owner.pubkey().to_bytes());
-
-    Ok(())
-}
-
 fn debug(error: impl std::fmt::Debug) -> String {
     format!("{error:?}")
 }
 
 /// Each admin recipe reads the bunker and the vault's index from the signing vault's
-/// `WalletLookupV1`, and the old owner's seeds from the bunker. Each read names a field by its
-/// offset after the discriminator, so the layouts and the definitions change together.
+/// `WalletLookupV1`, and reads nothing else. Each read names a field by its offset after the
+/// discriminator, so the layouts and the definitions change together.
 #[test]
 fn the_admin_recipes_read_the_fields_of_the_lookup_and_the_bunker() {
-    use sdp_intents_bunker_text::{BUNKER_OWNER_KIND_OFFSET, BUNKER_SEED};
+    use sdp_intents_bunker_text::BUNKER_SEED;
 
-    const DEFINITIONS: [&str; 6] = [
-        include_str!("../../../definitions/bunker/implementations/bunker/owner/set/ed25519.json"),
+    const DEFINITIONS: [&str; 7] = [
+        include_str!("../../../definitions/bunker/implementations/bunker/owner/propose.json"),
+        include_str!("../../../definitions/bunker/implementations/bunker/owner/cancelProposal.json"),
         include_str!("../../../definitions/bunker/implementations/bunker/settings/configure.json"),
         include_str!("../../../definitions/bunker/implementations/bunker/scope/widen.json"),
         include_str!("../../../definitions/bunker/implementations/bunker/scope/narrow.json"),
@@ -319,30 +258,21 @@ fn the_admin_recipes_read_the_fields_of_the_lookup_and_the_bunker() {
     ];
     const LOOKUP_BUNKER: usize = 8 + core::mem::offset_of!(bunker::WalletLookupV1, bunker);
     const LOOKUP_INDEX: usize = 8 + core::mem::offset_of!(bunker::WalletLookupV1, vault_index);
-    const BUNKER_OWNER: usize = 8 + core::mem::offset_of!(sdp_intents_bunker_text::BunkerHeaderV1, owner);
-    const BUNKER_KIND: usize = 8 + BUNKER_OWNER_KIND_OFFSET;
-    let (lookup_bunker, lookup_index, bunker_owner, bunker_owner_kind) =
-        (LOOKUP_BUNKER, LOOKUP_INDEX, BUNKER_OWNER, BUNKER_KIND);
+    let (lookup_bunker, lookup_index) = (LOOKUP_BUNKER, LOOKUP_INDEX);
     let read = |account: &str, offset: usize| {
         format!(r#""account": "{{accounts.{account}}}", "owner": "{}", "offset": "{offset}""#, bunker::ID)
     };
 
-    assert_eq!([lookup_bunker, lookup_index, bunker_owner, bunker_owner_kind], [9, 41, 8, 41]);
+    assert_eq!([lookup_bunker, lookup_index], [9, 41]);
     assert_eq!(BUNKER_SEED, b"bunker");
     for definition in DEFINITIONS {
         let reads = definition.matches(r#""read": {"#).count();
         let lookup_reads =
             [lookup_bunker, lookup_index].map(|offset| definition.matches(&read("lookup", offset)).count());
-        let bunker_reads =
-            [bunker_owner, bunker_owner_kind].map(|offset| definition.matches(&read("bunker", offset)).count());
 
         assert_eq!(lookup_reads, [1, 1], "{definition}");
-        assert_eq!(Some(reads), bunker_reads.iter().sum::<usize>().checked_add(2), "{definition}");
+        assert_eq!(reads, 2, "{definition}");
     }
-
-    let [set_owner, ..] = DEFINITIONS;
-    assert!(set_owner.contains(&read("bunker", bunker_owner)), "{set_owner}");
-    assert!(set_owner.contains(&read("bunker", bunker_owner_kind)), "{set_owner}");
 }
 
 /// Each admin recipe calls the instruction by its Anchor discriminator.
@@ -353,8 +283,12 @@ fn the_admin_recipes_name_the_instruction_discriminators() {
     let hex = |bytes: &[u8]| bytes.iter().map(|byte| format!("{byte:02x}")).collect::<String>();
     let pairs = [
         (
-            include_str!("../../../definitions/bunker/implementations/bunker/owner/set/ed25519.json"),
-            bunker::instruction::SetOwner::DISCRIMINATOR,
+            include_str!("../../../definitions/bunker/implementations/bunker/owner/propose.json"),
+            bunker::instruction::ProposeOwner::DISCRIMINATOR,
+        ),
+        (
+            include_str!("../../../definitions/bunker/implementations/bunker/owner/cancelProposal.json"),
+            bunker::instruction::CancelOwnerProposal::DISCRIMINATOR,
         ),
         (
             include_str!("../../../definitions/bunker/implementations/bunker/settings/configure.json"),

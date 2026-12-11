@@ -56,8 +56,7 @@ fn addresses_json(addresses: &BunkerAddresses) -> Value {
 /// crate doc, and its message is `{ "owner": base58, "ownerKind": u8 }`. The answer is `{ "fetch":
 /// [address] }` until the owner's key account and each bunker that it lists are read, then `{
 /// "bunkers": [{ bunker, vaultIndex, vault, createKey }] }` of the default vault of each listed bunker
-/// that still names the owner and the kind. A bunker stays in the list of its old owner until
-/// `set_owner` moves it, so the owner of each bunker is read again.
+/// that still names the owner and the kind. The owner of each bunker is read again.
 pub fn owned_bunkers_json_answer(input: &[u8]) -> Value {
     match owned(input) {
         Ok(answer) => answer,

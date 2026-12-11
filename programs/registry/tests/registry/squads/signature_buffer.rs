@@ -282,20 +282,25 @@ fn the_writer_replaces_or_closes_its_buffer() {
     assert!(lamports(&setup.svm, &relayer.pubkey()) > before);
 }
 
-/// A buffer of another kind or length than the bunker's owner signs is refused when it is written.
+/// A buffer takes a signature of either kind, because a new owner that accepts the bunker can have
+/// another kind than the owner. The call that reads the buffer checks the kind. A signature of
+/// another length than its kind's is refused when it is written.
 #[test]
-fn a_write_of_another_kind_or_length_is_refused() {
+fn a_write_of_another_length_is_refused_and_another_kind_is_kept() {
     let owner = KeyOwner::new();
     let (mut setup, relayer) = key_owner_setup(&owner, VOTE).unwrap();
     let bunker = bunker_of(&owner.owner()).unwrap();
 
-    let ed25519 = write(&relayer, &bunker, OwnerSignature::new(bunker::OWNER_ED25519, &[7; 64])).unwrap();
-    let refused = send(&mut setup.svm, &relayer, &[ed25519], &[&relayer]).unwrap_err();
-    assert!(refused.is(bunker::BunkerError::WrongOwnerKind), "{refused}");
-
     let short = write(&relayer, &bunker, OwnerSignature::new(bunker::OWNER_ML_DSA_44, &[7; 2_419])).unwrap();
     let refused = send(&mut setup.svm, &relayer, &[short], &[&relayer]).unwrap_err();
     assert!(refused.is(bunker::BunkerError::BadData), "{refused}");
+
+    let ed25519 = write(&relayer, &bunker, OwnerSignature::new(bunker::OWNER_ED25519, &[7; 64])).unwrap();
+    send(&mut setup.svm, &relayer, &[ed25519], &[&relayer]).unwrap();
+    let buffer = buffer_of(&bunker, &relayer).unwrap();
+    let data = setup.svm.get_account(&buffer).unwrap().data;
+    let kept = sdp_intents_bunker_text::SignatureBuffer::parse(&data).unwrap();
+    assert_eq!(kept.signature.kind(), bunker::OWNER_ED25519);
 }
 
 /// An Ed25519 owner's execute reads its signature from the buffer as an ML-DSA-44 owner's does.

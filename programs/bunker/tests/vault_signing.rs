@@ -53,10 +53,12 @@ const VAULT_SEED_ARRAYS: [(&str, &str); 2] = [
 ];
 
 /// Each witness and the one file that may construct it.
-const WITNESSES: [(&str, &str); 4] = [
+const WITNESSES: [(&str, &str); 6] = [
     ("OwnerApproved(())", "owner_signature.rs"),
     ("AdminApproved(())", "admin.rs"),
-    ("ProvenOwner { address", "admin.rs"),
+    ("ProvenOwner { address", "rotation.rs"),
+    ("StoredProposal { owner", "rotation.rs"),
+    ("ProposalCommitment(", "rotation.rs"),
     ("ApprovedVault {", "state/vault.rs"),
 ];
 

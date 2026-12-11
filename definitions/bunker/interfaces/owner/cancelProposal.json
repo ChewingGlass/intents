@@ -1,0 +1,24 @@
+{
+  "spec": "sdp-intents@2",
+  "kind": "interface",
+  "id": "bunker/owner.cancelProposal",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "bunker/bunker.owner.cancelProposal": ["1.0.0"]
+    }
+  },
+  "inputs": [
+    { "name": "vault", "type": "address", "signer": true }
+  ],
+  "outputs": [],
+  "display": "Cancel bunker owner proposal",
+  "keywords": ["rotate", "owner key"],
+  "postConditions": [
+    { "outflow": { "from": "{inputs.vault}", "mint": "11111111111111111111111111111111", "max": "0" } }
+  ],
+  "examples": [
+    {"inputs": {}, "sentence": "Cancel bunker owner proposal"}
+  ]
+}

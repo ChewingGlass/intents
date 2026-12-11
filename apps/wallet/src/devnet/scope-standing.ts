@@ -17,7 +17,7 @@ export const SCOPE_STANDING_LABEL: Record<ScopeStanding, string> = {
   frozen: "Frozen",
 };
 
-export type ScopeWarning = { kind: "setOwnerNotPermitted" };
+export type ScopeWarning = { kind: "proposeOwnerNotPermitted" };
 
 function assertNever(value: never): never {
   throw new Error(`unhandled value ${JSON.stringify(value)}`);
@@ -47,13 +47,13 @@ export function scopeStanding(scope: ScopeEntries): ScopeStanding {
 }
 
 export function scopeWarnings(scope: ScopeEntries): ScopeWarning[] {
-  return permitsAdminIntent(scope, "setOwner") ? [] : [{ kind: "setOwnerNotPermitted" }];
+  return permitsAdminIntent(scope, "proposeOwner") ? [] : [{ kind: "proposeOwnerNotPermitted" }];
 }
 
 export function describeScopeWarning(warning: ScopeWarning): string {
   switch (warning.kind) {
-    case "setOwnerNotPermitted":
-      return "This scope does not permit the owner.set intent, so the owner key can never change.";
+    case "proposeOwnerNotPermitted":
+      return "This scope does not permit the owner.propose intent, so the owner key can never change.";
     default:
       return assertNever(warning.kind);
   }
@@ -82,7 +82,7 @@ export function scopeAfter(scope: ScopeEntries, edit: ScopeEdit): ScopeEntries {
   }
 }
 
-/// The warnings that a change adds: it drops `owner.set` where the scope held it.
+/// The warnings that a change adds: it drops `owner.propose` where the scope held it.
 export function editWarnings(scope: ScopeEntries, edit: ScopeEdit): ScopeWarning[] {
   return scopeWarnings(scope).length === 0 ? scopeWarnings(scopeAfter(scope, edit)) : [];
 }

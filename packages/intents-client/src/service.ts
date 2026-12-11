@@ -876,6 +876,23 @@ function walletRoutes({ get, send }: ServiceTransport) {
         signature: string | null;
         transaction: NonNullable<Plan["transaction"]> | null;
       }>(`/v1/wallets/${vault}/cancel`, { kind: "submit", authorization, ...signed }),
+    /// The text that the ML-DSA-44 key `owner` signs to accept the proposal of the bunker of `vault`
+    /// that expires at `expiresAt`. The service refuses a proposal that the bunker does not store.
+    prepareAcceptOwner: (vault: string, owner: string, expiresAt: string) =>
+      send<{ kind: "sign"; text: string }>(`/v1/wallets/${vault}/accept-owner`, {
+        kind: "prepare",
+        owner,
+        expiresAt,
+      }),
+    /// Kora sponsors the accept with the owner's base58 `signature` of the accept text. Answers the
+    /// accept's signature once it lands.
+    submitAcceptOwner: (vault: string, owner: string, expiresAt: string, signature: string) =>
+      send<{ kind: "done"; signature: string }>(`/v1/wallets/${vault}/accept-owner`, {
+        kind: "submit",
+        owner,
+        expiresAt,
+        signature,
+      }),
     /// Has the relay sign `messageBytes` as its fee payer and send it, with `signatures` from the keys
     /// beside it. Answers the transaction's signature once it lands. `signatureBuffer` is the message
     /// that writes the execute's signature buffer, which the relay lands first.

@@ -1,7 +1,6 @@
-import { OWNER_ED25519 } from "@sdp/intents-client/owner-signature";
+import { OWNER_ML_DSA_44 } from "@sdp/owner-keys/signers/ml-dsa-44";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { OwnerSigner } from "@/devnet/owner";
-import { submitSetOwner } from "@/devnet/rotation";
+import { submitProposal } from "@/devnet/rotation";
 import { submitScopeChange } from "@/devnet/scope";
 import type { Session } from "@/devnet/session";
 
@@ -64,19 +63,24 @@ describe("admin intents", () => {
     });
   });
 
-  it("plans a rotation to a Solana wallet as bunker/owner.set, which the new key signs", async () => {
-    const signer = { kind: OWNER_ED25519, address: "wallet-owner" } as unknown as OwnerSigner;
-    const key = { address: "wallet-owner", sign: vi.fn() };
+  it("plans a rotation as bunker/owner.propose, with the kind and an expiry six days out", async () => {
+    const now = 1_700_000_000_000;
+    const owner = { address: "next-owner", kind: OWNER_ML_DSA_44 } as const;
 
-    await submitSetOwner(SESSION, { signer, key });
+    const { proposal } = await submitProposal(SESSION, owner, now);
 
     expect(calls.plan.mock.calls[0]?.[0]).toEqual({
-      interface: "bunker/owner.set@^1",
-      implementation: "bunker/bunker.owner.set.ed25519@^1",
-      inputs: { vault: "vault", owner: "wallet-owner" },
+      interface: "bunker/owner.propose@^1",
+      implementation: "bunker/bunker.owner.propose@^1",
+      inputs: { vault: "vault", owner: "next-owner", ownerKind: "1", expiresAt: "1700518400" },
     });
-    expect(calls.plan.mock.calls[0]?.[2]).toEqual([key]);
-    expect(calls.run.mock.calls[0]?.[2]).toEqual([key]);
+    expect(calls.plan.mock.calls[0]?.[2]).toEqual([]);
+    expect(proposal).toEqual({
+      vault: "vault",
+      bunker: "bunker",
+      owner,
+      expiresAt: 1_700_518_400n,
+    });
   });
 
   it("signs nothing when the plan fails its review", async () => {

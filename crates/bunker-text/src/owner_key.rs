@@ -110,8 +110,8 @@ pub fn owner_key_len(kind: OwnerKind, bunkers: usize) -> Option<usize> {
     bunkers.checked_mul(OWNED_BUNKER_LEN)?.checked_add(owner_key_fixed_len(kind))
 }
 
-/// The bunkers that the key account of `kind` lists, in place. A bunker stays in the list of a key
-/// that no longer owns it only until `set_owner` moves it, so a reader compares each bunker's owner.
+/// The bunkers that the key account of `kind` lists, in place. `accept_owner` moves a bunker from
+/// the list of the old owner to the list of the new one. A reader still compares each bunker's owner.
 pub fn owned_bunkers(data: &[u8], kind: OwnerKind) -> Result<&[Address], OwnerKeyError> {
     if OwnerKeyHeaderV1::parse(data)?.kind() != kind.get() {
         return Err(OwnerKeyError::WrongKind);

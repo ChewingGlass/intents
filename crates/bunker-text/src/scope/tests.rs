@@ -176,9 +176,10 @@ fn each_direction_moves_the_mode_one_way() {
 #[test]
 fn each_admin_rule_names_a_definition() {
     let definitions = [
+        (PROPOSE_OWNER_RULE, include_str!("../../../../definitions/bunker/implementations/bunker/owner/propose.json")),
         (
-            SET_OWNER_ED25519_RULE,
-            include_str!("../../../../definitions/bunker/implementations/bunker/owner/set/ed25519.json"),
+            CANCEL_OWNER_PROPOSAL_RULE,
+            include_str!("../../../../definitions/bunker/implementations/bunker/owner/cancelProposal.json"),
         ),
         (CONFIGURE_RULE, include_str!("../../../../definitions/bunker/implementations/bunker/settings/configure.json")),
         (WIDEN_SCOPE_RULE, include_str!("../../../../definitions/bunker/implementations/bunker/scope/widen.json")),
