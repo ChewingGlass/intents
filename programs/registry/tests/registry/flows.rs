@@ -205,6 +205,7 @@ fn publish_refuses_a_wrong_hash_a_wrong_signer_and_another_name() {
         version: client::version_address(DocumentKind::Interface, &organization.address, INTERFACE, &version(1, 0, 0))
             .unwrap(),
         interface_index: None,
+        interface_version: None,
         lower_version: None,
         higher_version: None,
     };
@@ -501,6 +502,65 @@ fn the_approval_policy_approves_new_versions_of_an_approved_implementation() {
     let data = index_data(&svm, &implementation_index).unwrap();
     let approved: Vec<bool> = Index::parse(&data).unwrap().versions.iter().map(|entry| entry.approved.get()).collect();
     assert_eq!(approved, [true, false, false, true]);
+}
+
+/// `system.token.transfer` at `version`, with `from` in its compiled message replaced by `to` of the
+/// same length. The compiler never sees the edited message, so only `publish` checks it.
+fn edited_message(organization: &Organization, version: &str, from: &str, to: &str) -> Result<Vec<u8>, Failure> {
+    let mut document = implementation_document(organization, version)?;
+    let at = document
+        .windows(from.len())
+        .position(|window| window == from.as_bytes())
+        .ok_or_else(|| failure(format!("the message holds no `{from}`")))?;
+    document
+        .get_mut(at..)
+        .and_then(|rest| rest.get_mut(..to.len()))
+        .ok_or_else(|| failure("the edit is too long".into()))?
+        .copy_from_slice(to.as_bytes());
+    sdp_intents_spec::Implementation::parse(&document).map_err(|error| failure(error.to_string()))?;
+
+    Ok(document)
+}
+
+/// An approved implementation's publisher ships a version whose message runs a value into the text
+/// after it, so two intents print one text. The interface's policy would approve it with no review,
+/// so `publish` refuses it.
+#[test]
+fn publish_refuses_an_auto_approved_version_whose_message_is_ambiguous() {
+    let Implemented { mut svm, organization, interface_index, implementation_index } = implemented().unwrap();
+    let change = IndexChange {
+        authority: organization.authority.pubkey(),
+        organization: organization.address,
+        index: interface_index,
+    };
+    send(&mut svm, &[change.set_approval_policy(true)], &[&organization.authority]).unwrap();
+    organization
+        .approve(&mut svm, &organization.approval(&interface_index, &implementation_index), &version(1, 0, 0))
+        .unwrap();
+
+    let ambiguous = edited_message(&organization, "1.0.1", "} to {", "}_to {").unwrap();
+    let refused = organization.publish(&mut svm, IMPLEMENTATION, &ambiguous, Some(interface_index)).unwrap_err();
+    assert!(refused.is(RegistryError::AmbiguousMessage), "{refused}");
+
+    let document = implementation_document(&organization, "1.0.1").unwrap();
+    organization.publish(&mut svm, IMPLEMENTATION, &document, Some(interface_index)).unwrap();
+    let data = index_data(&svm, &implementation_index).unwrap();
+    assert!(Index::parse(&data).unwrap().versions.iter().all(|entry| entry.approved.get()));
+}
+
+/// A message that leaves out the recipient lets a relay swap the recipient under the owner's
+/// signed text, so `publish` refuses it.
+#[test]
+fn publish_refuses_a_version_whose_message_leaves_out_an_input() {
+    let Implemented { mut svm, organization, interface_index, .. } = implemented().unwrap();
+    let mut unprinted = implementation_document(&organization, "1.0.1").unwrap();
+    let opened = unprinted.windows(5).position(|window| window == b" to {").unwrap() + 4;
+    let closed = opened + unprinted[opened..].iter().position(|byte| *byte == b'}').unwrap();
+    unprinted[opened] = b'(';
+    unprinted[closed] = b')';
+
+    let refused = organization.publish(&mut svm, IMPLEMENTATION, &unprinted, Some(interface_index)).unwrap_err();
+    assert!(refused.is(RegistryError::UnprintedInput), "{refused}");
 }
 
 /// `system.token.transfer` as an endpoint's instructions, at tier 2.

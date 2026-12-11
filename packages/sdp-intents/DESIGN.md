@@ -197,15 +197,16 @@ The compiler and the CLI's lint enforce four rules on the signed text. Lint fail
    program fixes it, such as a bunker's vault or a multisig's vault 0. A flow's steps each sign their own message, and a read signs
    nothing, so neither needs it. `"affects": false` marks an input that changes no value, such as
    `multisig.propose`'s `lookupTables`. It is input flag `4`, and a minor version can add it. The
-   registry publishes an implementation without its interface, so only the compiler checks this
-   rule.
+   compiler checks this rule (`sdp_intents_spec::message_coverage`). `publish` checks it again
+   against the interface version that the implementation's range starts at, so an approval policy
+   never approves a version that breaks it.
 3. **Unambiguous message** (`ambiguousTemplate`). Each value ends where a reader can see it end
    (`sdp_intents_spec::unambiguous`). The text after a value starts with a space or punctuation,
    never with a letter, a digit, `.`, `_`, `/`, `@` or `-`. No value follows another, except a
    nested block. A comma never follows a list, and ` (` never follows an address. Each `[...]`
    segment starts with words that the text after it does not start with. An optional list needs
    its own segment. A nested intent ends the template, outside any optional segment.
-   The compiler checks these boundaries for each implementation.
+   The compiler checks these boundaries for each implementation, and `publish` checks them again.
 4. **Round trip** (`notInjective`). The CLI's lint renders 48 sample intents of each
    implementation and reads each value back from the text (`sdp_intents_render::parse`). The
    samples hold book labels and strings with separators, quotes and template words, empty values,
@@ -2330,7 +2331,7 @@ pub struct VersionIndexV1 {
 | `create_interface`, `create_implementation`, `create_circuit` | Organization authority | Creates an index. A circuit index has no approvals (4.17). |
 | `set_update_authority`, `set_approve_authority` | That authority | Changes it |
 | `write_buffer`, `close_buffer` | Any key, the buffer's writer | Uploads a document in parts |
-| `publish` | Update authority | Checks the buffer's SHA-256, `parse`, the limits, the ids, and the cluster |
+| `publish` | Update authority | Checks the buffer's SHA-256, `parse`, the limits, the ids, the cluster, and an implementation's message (4.5, rules 2 and 3) |
 | `set_head`, `remove` | Update authority | Moves the head, or removes a version that is not the head |
 | `approve_*`, `unapprove_*`, `set_approval_policy` | Interface's approve authority | Approves implementations and versions |
 | `begin_intent` | None | Checks the instructions after it in the transaction, and its flow step, and writes the guards to the fee payer's scratch account (4.6) |

@@ -1,8 +1,9 @@
-use sdp_intents_spec::unambiguous::{self, Ambiguity, Slot};
+use sdp_intents_spec::message_coverage::unprinted_inputs;
+use sdp_intents_spec::unambiguous::{self, Ambiguity};
 use sdp_intents_spec::wire::{AccountV1, PostConditionV1};
 use sdp_intents_spec::{
-    AppliesKind, CheckKind, Implementation, InputSchema, Interface, Placeholder, RecipeKind, Stater, Template,
-    TemplateScope, ValueRef, ValueSource,
+    AppliesKind, CheckKind, Implementation, Interface, Placeholder, RecipeKind, Stater, Template, TemplateScope,
+    ValueRef, ValueSource,
 };
 
 use crate::diagnostic::{Code, Diagnostic};
@@ -134,10 +135,8 @@ impl Build<'_, '_> {
         }
     }
 
-    /// The message prints each input that can change what the transaction does. The text is all
-    /// that a signer reads, and a fully checked text states no guarantees, so a postcondition that
-    /// names an input does not show it. A signer input is exempt: the key that signs is that input,
-    /// or the outer program fixes it, such as a bunker's vault or a multisig's vault 0.
+    /// Reports each input that the message leaves out (`sdp_intents_spec::message_coverage`).
+    /// `publish` refuses the same implementation.
     pub(super) fn check_message_coverage(
         &mut self,
         recipe: RecipeKind,
@@ -146,30 +145,10 @@ impl Build<'_, '_> {
         pointer: &str,
     ) {
         let Ok(interface) = Interface::parse(interface) else { return };
-
-        if interface.is_read() || recipe == RecipeKind::Flow {
-            return;
-        }
-
-        let printed = |index: u8| {
-            Template::parse(message, TemplateScope::VALUES).is_ok_and(|template| {
-                template.placeholders().any(|placeholder| placeholder == Ok(Placeholder::Input(index)))
-            })
-        };
-        let pinned = |index: u8| {
-            self.applies.iter().any(|applies| {
-                let fixes = applies.kind == u8::from(AppliesKind::InputEquals)
-                    || applies.kind == u8::from(AppliesKind::InputAbsent);
-
-                fixes && ValueRef::try_from(applies.value) == Ok(ValueRef { source: ValueSource::Input, index })
-            })
-        };
-        let inputs = interface.inputs().unwrap_or_default();
-        let unprinted: Vec<String> = inputs
-            .iter()
-            .zip(0u8..)
-            .filter(|(input, index)| input.affects() && !input.signer() && !pinned(*index) && !printed(*index))
-            .filter_map(|(_, index)| self.schema.inputs.get(usize::from(index)).map(|field| field.name.clone()))
+        let Ok(template) = Template::parse(message, TemplateScope::VALUES) else { return };
+        let Ok(unprinted) = unprinted_inputs(&interface, recipe, template, &self.applies) else { return };
+        let unprinted: Vec<String> = unprinted
+            .filter_map(|index| self.schema.inputs.get(usize::from(index)).map(|field| field.name.clone()))
             .collect();
 
         for name in unprinted {
@@ -193,17 +172,7 @@ impl Build<'_, '_> {
         else {
             return;
         };
-        let Ok(template) = implementation.message() else { return };
-        let schema = InputSchema::new(interface, implementation);
-        let present = |input: ValueRef| {
-            self.applies.iter().any(|applies| {
-                applies.kind == u8::from(AppliesKind::InputPresent)
-                    && ValueRef::try_from(applies.value).is_ok_and(|value| value == input)
-            })
-        };
-        let slot = |placeholder: Placeholder<'_>| Slot::of(&schema, placeholder, present);
-
-        let Err(ambiguity) = unambiguous::check(template, slot) else {
+        let Err(ambiguity) = unambiguous::check_message(interface, implementation) else {
             return;
         };
 

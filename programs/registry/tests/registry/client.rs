@@ -7,7 +7,7 @@ use registry::{
     CreateImplementationArgs, CreateInterfaceArgs, CreateOrganizationArgs, SetDeprecationArgs, VersionArgs,
     WriteBufferArgs,
 };
-use sdp_intents_spec::wire::{DocumentKind, SemverV1};
+use sdp_intents_spec::wire::{DocumentIdV1, DocumentKind, SemverV1};
 
 pub fn system_program() -> Address {
     anchor_lang::programs::System::id()
@@ -47,6 +47,14 @@ pub fn version_address(kind: DocumentKind, organization: &Address, name: &str, v
     };
     let seeds: [&[u8]; 6] =
         [seed, organization.as_ref(), &name_hash(name), &version.major.0, &version.minor.0, &version.patch.0];
+
+    Some(Address::find_program_address(&seeds, &registry::ID).0)
+}
+
+/// The version account of the document that `id` names, such as the interface version that an
+/// implementation implements.
+pub fn version_account(kind: DocumentKind, id: &DocumentIdV1) -> Option<Address> {
+    let seeds = sdp_intents_spec::version_seeds(kind, id)?;
 
     Some(Address::find_program_address(&seeds, &registry::ID).0)
 }
@@ -277,6 +285,7 @@ pub struct Publication {
     pub buffer_writer: Address,
     pub version: Address,
     pub interface_index: Option<Address>,
+    pub interface_version: Option<Address>,
     /// For an interface, its live versions beside the new one in its major.
     pub lower_version: Option<Address>,
     pub higher_version: Option<Address>,
@@ -292,6 +301,7 @@ pub fn publish(publication: &Publication, document_hash: [u8; 32]) -> Instructio
         buffer_writer: publication.buffer_writer,
         version: publication.version,
         interface_index: publication.interface_index,
+        interface_version: publication.interface_version,
         system_program: system_program(),
         lower_version: publication.lower_version,
         higher_version: publication.higher_version,

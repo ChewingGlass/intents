@@ -1,6 +1,7 @@
 use anchor_lang::prelude::*;
+use sdp_intents_spec::message_coverage::unprinted_inputs;
 use sdp_intents_spec::wire::{DocumentIdV1, DocumentKind};
-use sdp_intents_spec::{check_minor_successor, Circuit, Implementation, Interface};
+use sdp_intents_spec::{check_minor_successor, unambiguous, Circuit, Implementation, Interface};
 
 use crate::error::RegistryError;
 use crate::state::buffer::{BufferAccount, MAX_DOCUMENT_LEN};
@@ -11,8 +12,9 @@ use crate::state::wire::{PodBool, PodU64, SemverV1};
 use crate::state::{spec_address, stored_version, write_fixed, ProgramHasher};
 
 /// Publishes the document in `buffer` as a new version of `index`, and closes the buffer. The head
-/// does not move. `interface_index` is the interface's index when `index` is an implementation's.
-/// The version account's address derives from the document, so the handler checks it.
+/// does not move. `interface_index` and `interface_version` are the interface's index and the
+/// version that the implementation implements, when `index` is an implementation's. The address of
+/// each version account derives from a document, so the handler checks it.
 #[derive(Accounts)]
 pub struct Publish {
     #[account(mut)]
@@ -34,6 +36,7 @@ pub struct Publish {
     #[account(mut)]
     pub version: UncheckedAccount,
     pub interface_index: Option<IndexAccount>,
+    pub interface_version: Option<UncheckedAccount>,
     pub system_program: Program<System>,
     /// For an interface, the version accounts of its live versions on each side of the new one in
     /// its major. The handler derives their addresses from the index.
@@ -93,6 +96,19 @@ fn declared_flow_tier(implementation: &Implementation<'_>) -> Result<u8> {
     Ok(declared.ok_or(RegistryError::BadDocument)?.claimed())
 }
 
+/// The data of the version account of `id`, which must be the account at `passed`.
+fn version_account<'a>(
+    kind: DocumentKind,
+    id: &DocumentIdV1,
+    passed: &'a UncheckedAccount,
+) -> Result<pinocchio::account::Ref<'a, [u8]>> {
+    let seeds = sdp_intents_spec::version_seeds(kind, id).ok_or(RegistryError::WrongIndexKind)?;
+    let (address, _) = anchor_lang::find_program_address(&seeds, &crate::ID);
+    require!(address == *passed.address(), RegistryError::WrongAccount);
+
+    version::load(passed.account(), kind)
+}
+
 /// An implementation's index needs its interface's index. Another kind needs none.
 fn names_interface(index: &IndexAccount, interface_index: Option<&IndexAccount>) -> Result<bool> {
     let header = index.header()?;
@@ -123,6 +139,7 @@ impl Publish {
                 implementation.bind_names::<ProgramHasher>().map_err(|_| RegistryError::WrongNameHash)?;
                 require!(*implementation.cluster() == crate::CLUSTER, RegistryError::WrongCluster);
                 let policy_approves = self.check_implements(&implementation)?;
+                self.check_message(&implementation)?;
                 let (tier, approved) = match implementation.fixed_tier().map_err(|_| RegistryError::BadDocument)? {
                     Some(tier) => (tier, policy_approves && self.keeps_tier(tier)?),
                     None => (declared_flow_tier(&implementation)?, false),
@@ -179,11 +196,30 @@ impl Publish {
         let Some(entry) = entry else { return Ok(None) };
         let passed = passed.ok_or(RegistryError::WrongAccount)?;
         let id = version_id(self.organization.address(), &target.name_hash, &entry.version);
-        let seeds = sdp_intents_spec::version_seeds(target.kind, &id).ok_or(RegistryError::WrongIndexKind)?;
-        let (address, _) = anchor_lang::find_program_address(&seeds, &crate::ID);
-        require!(address == *passed.address(), RegistryError::WrongAccount);
 
-        version::load(passed.account(), target.kind).map(Some)
+        version_account(target.kind, &id, passed).map(Some)
+    }
+
+    /// The message prints each input that can change the transaction, and no two intents print the
+    /// same text. The interface is the lowest version of the implementation's range. A later minor
+    /// keeps each input of an earlier one at its position, so the message prints the same there.
+    fn check_message(&self, implementation: &Implementation<'_>) -> Result<()> {
+        let passed = self.interface_version.as_ref().ok_or(RegistryError::WrongAccount)?;
+        let data = version_account(DocumentKind::Interface, implementation.implements(), passed)?;
+        let interface =
+            Interface::parse_published(version::document(&data)?).map_err(|_| RegistryError::BadDocument)?;
+
+        let bad = |_| RegistryError::BadDocument;
+        let mut unprinted = unprinted_inputs(
+            &interface,
+            implementation.recipe().map_err(bad)?,
+            implementation.message().map_err(bad)?,
+            implementation.applies().map_err(bad)?,
+        )
+        .map_err(bad)?;
+        require!(unprinted.next().is_none(), RegistryError::UnprintedInput);
+
+        unambiguous::check_message(interface, *implementation).map_err(|_| RegistryError::AmbiguousMessage.into())
     }
 
     fn check_id(&self, target: &Target, id: &DocumentIdV1) -> Result<()> {

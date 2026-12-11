@@ -115,6 +115,7 @@ fn builds_the_instructions_that_anchor_builds() {
             buffer_writer: spec_address(&payer),
             version: spec_address(&version_account),
             interface_index: interface.as_ref().map(spec_address),
+            interface_version: interface.as_ref().map(spec_address),
             lower_version: interface.as_ref().map(spec_address),
             higher_version: None,
         };
@@ -127,6 +128,7 @@ fn builds_the_instructions_that_anchor_builds() {
             buffer_writer: payer,
             version: version_account,
             interface_index: interface,
+            interface_version: interface,
             lower_version: interface,
             higher_version: None,
         };

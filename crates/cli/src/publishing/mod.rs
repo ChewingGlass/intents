@@ -110,6 +110,7 @@ struct Document<'d> {
     bytes: &'d [u8],
     at: Place,
     interface_index: Option<Address>,
+    interface_version: Option<Address>,
     kind: DocumentKind,
 }
 
@@ -188,6 +189,20 @@ fn implemented_index(implementation: &CompiledImplementation) -> Result<Address,
 
     registry::index_address(DocumentKind::Interface, &implements.publisher, &implements.name_hash)
         .map_err(|error| error.to_string())
+}
+
+/// The interface version that the implementation's range starts at, which `publish` checks the
+/// message against.
+fn implemented_version(implementation: &CompiledImplementation) -> Result<Address, String> {
+    let implements = &implementation.implements;
+
+    registry::version_address(
+        DocumentKind::Interface,
+        &implements.publisher,
+        &implements.name_hash,
+        &implements.version,
+    )
+    .map_err(|error| error.to_string())
 }
 
 fn sorted_circuits(catalog: &Catalog) -> Vec<&CompiledCircuit> {

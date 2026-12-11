@@ -81,6 +81,7 @@ fn publish(build: &mut Build<'_>, accounts: &BuildPublishV1) -> core::result::Re
         buffer_writer: writer,
         version: target.version_address,
         interface_index: target.interface.as_ref().map(|interface| *interface.index.address()),
+        interface_version: target.interface.as_ref().map(|interface| interface.version),
         system_program: SYSTEM,
         lower_version: neighbours.lower,
         higher_version: neighbours.higher,
@@ -153,9 +154,11 @@ struct NeighbourVersions {
     higher: Option<Address>,
 }
 
-/// The interface that an implementation implements: its index, and its id as the message names it.
+/// The interface that an implementation implements: its index, the version account that its range
+/// starts at, and its id as the message names it.
 struct InterfaceTarget<'a> {
     index: IndexAccount<'a>,
+    version: Address,
     id: String,
 }
 
@@ -398,6 +401,6 @@ impl<'a> InterfaceTarget<'a> {
         let id =
             format!("{}@^{}", id_text(organization.name()?, name.as_str().as_bytes(), None), version_text(&lowest));
 
-        Ok(Self { index, id })
+        Ok(Self { index, version: *version.address(), id })
     }
 }

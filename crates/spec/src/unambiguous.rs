@@ -3,10 +3,14 @@
 //! A message prints each value as a plain token, in quotes, as `none`, as `(set by a later step)`,
 //! or as a nested block on its own lines. A token holds only [`is_token_byte`] bytes, so a value
 //! ends at the first byte that a token cannot hold. The compiler checks the boundaries of
-//! values and optional segments. A nested block starts on a new line and ends the template.
+//! values and optional segments, and `publish` checks them again. A nested block starts on a new
+//! line and ends the template.
 
 use crate::text::is_token_byte;
-use crate::{BaseType, InputSchema, Placeholder, SpecError, Template, TemplatePart, ValueRef, ValueSource, ValueType};
+use crate::{
+    AppliesKind, BaseType, Implementation, InputSchema, Interface, Placeholder, SpecError, Template, TemplatePart,
+    ValueRef, ValueSource, ValueType,
+};
 
 /// How a placeholder's value prints in a message.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -110,6 +114,21 @@ enum Segment {
     Outside,
     SingleValue,
     MultipleValues,
+}
+
+/// Checks the message of `implementation` against `interface`, the version that it implements. An
+/// input that an `applies` check requires present never prints `none`.
+pub fn check_message(interface: Interface<'_>, implementation: Implementation<'_>) -> Result<(), Ambiguity> {
+    let template = implementation.message().map_err(Ambiguity::Template)?;
+    let applies = implementation.applies().map_err(Ambiguity::Template)?;
+    let schema = InputSchema::new(interface, implementation);
+    let present = |input: ValueRef| {
+        applies.iter().any(|check| {
+            check.kind == u8::from(AppliesKind::InputPresent) && ValueRef::try_from(check.value) == Ok(input)
+        })
+    };
+
+    check(template, |placeholder| Slot::of(&schema, placeholder, present))
 }
 
 /// Checks that each value of `template` ends where the walk can see it end. `slot` says how each

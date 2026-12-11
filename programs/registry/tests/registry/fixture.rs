@@ -108,6 +108,9 @@ impl Organization {
             version: client::version_address(target.kind, &self.address, name, &target.version)
                 .ok_or_else(|| failure("an intent has no version account".to_owned()))?,
             interface_index,
+            interface_version: Implementation::parse(document).ok().and_then(|implementation| {
+                client::version_account(DocumentKind::Interface, implementation.implements())
+            }),
             lower_version: neighbours.0,
             higher_version: neighbours.1,
         };

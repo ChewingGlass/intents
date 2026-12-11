@@ -222,7 +222,8 @@ impl IndexChange {
     }
 }
 
-/// The accounts of `publish`. `interface_index` is set when `index` is an implementation's.
+/// The accounts of `publish`. `interface_index` and `interface_version` are set when `index` is an
+/// implementation's: the interface's index, and the version that the implementation implements.
 pub struct Publication {
     pub payer: Address,
     pub authority: Address,
@@ -232,6 +233,7 @@ pub struct Publication {
     pub buffer_writer: Address,
     pub version: Address,
     pub interface_index: Option<Address>,
+    pub interface_version: Option<Address>,
     /// For an interface, the version accounts of its live versions beside the new one in its
     /// major, which `publish` checks the new version against.
     pub lower_version: Option<Address>,
@@ -251,6 +253,7 @@ impl Publication {
             writable(&self.buffer_writer),
             writable(&self.version),
             readonly(&self.interface_index.unwrap_or(REGISTRY_PROGRAM)),
+            readonly(&self.interface_version.unwrap_or(REGISTRY_PROGRAM)),
             readonly(&SYSTEM_PROGRAM),
             readonly(&self.lower_version.unwrap_or(REGISTRY_PROGRAM)),
             readonly(&self.higher_version.unwrap_or(REGISTRY_PROGRAM)),

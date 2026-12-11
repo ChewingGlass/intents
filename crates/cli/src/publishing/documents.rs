@@ -9,7 +9,10 @@ use sdp_intents_registry_client::{
 use sdp_intents_spec::wire::{DocumentKind, SemverV1};
 use sdp_intents_spec::Address;
 
-use super::{implemented_index, place, step, Document, RegistryIntent, Side, Step, StepSigner, StepTransaction, Sync};
+use super::{
+    implemented_index, implemented_version, place, step, Document, RegistryIntent, Side, Step, StepSigner,
+    StepTransaction, Sync,
+};
 const BUFFER_PART: usize = 800;
 impl Sync<'_> {
     pub(super) fn interface_steps(&self, interface: &CompiledInterface) -> Result<Vec<Step>, String> {
@@ -32,6 +35,7 @@ impl Sync<'_> {
             bytes: &interface.bytes,
             at,
             interface_index: None,
+            interface_version: None,
             kind: DocumentKind::Interface,
         };
 
@@ -58,6 +62,7 @@ impl Sync<'_> {
             bytes: &circuit.bytes,
             at,
             interface_index: None,
+            interface_version: None,
             kind: DocumentKind::Circuit,
         };
 
@@ -98,6 +103,7 @@ impl Sync<'_> {
             bytes: &implementation.bytes,
             at: place(DocumentKind::Implementation, &implementation.id, &implementation.version)?,
             interface_index: Some(implemented_index(implementation)?),
+            interface_version: Some(implemented_version(implementation)?),
             kind: DocumentKind::Implementation,
         };
 
@@ -144,6 +150,7 @@ impl Sync<'_> {
             buffer_writer: self.writer,
             version: at.version,
             interface_index: document.interface_index,
+            interface_version: document.interface_version,
             lower_version: self.neighbour(document, Side::Lower)?,
             higher_version: self.neighbour(document, Side::Higher)?,
         };
