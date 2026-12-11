@@ -1,5 +1,4 @@
 import { RiAlertFill, RiErrorWarningFill } from "@remixicon/react";
-import { type Mnemonic, newMnemonic } from "@sdp/owner-keys/mnemonic";
 import { Address } from "@solana/ui/address";
 import { Alert } from "@solana/ui/alert";
 import { Button } from "@solana/ui/button";
@@ -12,66 +11,35 @@ import { describeUnknown, fail } from "@/devnet/errors";
 import { OWNER_KIND_NAMES } from "@/devnet/owner";
 import {
   type NewOwner,
-  newOwnerKey,
   reconnectAsNewOwner,
   signRotationTestMessage,
   submitSetOwner,
   walletAsNewOwner,
 } from "@/devnet/rotation";
 import { useBunkerScope } from "@/devnet/scope";
-import { describeScopeWarning, permitsSetOwnerTo, scopeWarnings } from "@/devnet/scope-standing";
+import { describeScopeWarning, permitsAdminIntent, scopeWarnings } from "@/devnet/scope-standing";
 import type { Session } from "@/devnet/session";
 import { useSession } from "@/devnet/session-context";
 import { walletClient } from "@/devnet/wallets";
-import { WritePhrase } from "@/onboarding/CreateFlow";
-import { PasskeyStep } from "@/onboarding/PasskeyStep";
-import { EnterPhrase } from "@/onboarding/RestoreFlow";
 import { type Landed, landedOnDevnet } from "./data";
 import { Page } from "./Shell";
 import { TransactionFailure } from "./TransactionFailure";
 
-/// A Solana wallet signs with the key that it holds, so its path has no passkey step.
-const POST_QUANTUM_STEPS = ["New key", "Passkey", "Test message", "Move the bunker"];
-const WALLET_STEPS = ["New key", "Test message", "Move the bunker"];
+const STEPS = ["New key", "Test message", "Move the bunker"];
 
 type Phase =
-  | { kind: "choose" }
-  | { kind: "write"; mnemonic: Mnemonic }
-  | { kind: "enter" }
-  | { kind: "passkey"; mnemonic: Mnemonic }
   | { kind: "pickWallet" }
   | { kind: "test"; newOwner: NewOwner }
   | { kind: "move"; newOwner: NewOwner };
 
-function stepsOf(phase: Phase): string[] {
-  switch (phase.kind) {
-    case "pickWallet":
-      return WALLET_STEPS;
-    case "test":
-    case "move":
-      return phase.newOwner.kind === "wallet" ? WALLET_STEPS : POST_QUANTUM_STEPS;
-    case "choose":
-    case "write":
-    case "enter":
-    case "passkey":
-      return POST_QUANTUM_STEPS;
-    default:
-      return assertNever(phase);
-  }
-}
-
 function stepOf(phase: Phase): number {
   switch (phase.kind) {
-    case "choose":
-    case "write":
-    case "enter":
     case "pickWallet":
       return 0;
-    case "passkey":
-      return 1;
     case "test":
+      return 1;
     case "move":
-      return stepsOf(phase).indexOf(phase.kind === "test" ? "Test message" : "Move the bunker");
+      return 2;
     default:
       return assertNever(phase);
   }
@@ -81,21 +49,22 @@ function assertNever(value: never): never {
   throw new Error(`unhandled phase ${JSON.stringify(value)}`);
 }
 
-/// Moves the bunker to a new owner key: a post-quantum key or a Solana wallet, whatever the current
-/// owner is. The new key signs a test message first, so a key that cannot sign never becomes the
-/// owner.
+/// Moves the bunker to the Ed25519 key of a Solana wallet, whatever the current owner is. The new
+/// key signs a test message first, so a key that cannot sign never becomes the owner. It then signs
+/// the move's transaction, because the bunker lists itself under a key only with its signature. An
+/// ML-DSA-44 key cannot sign a transaction, so a post-quantum key opens a new bunker instead.
 export function RotationPage(props: {
   onLanded: (landed: Landed) => void;
   onRotated: (session: Session) => void;
 }) {
-  const [phase, setPhase] = useState<Phase>({ kind: "choose" });
+  const [phase, setPhase] = useState<Phase>({ kind: "pickWallet" });
 
   return (
     <Page title="Owner key" description="Move the bunker to a new key.">
       <CurrentOwner />
       <Steps.Root value={stepOf(phase)} aria-label="Rotate the owner key">
         <Steps.List>
-          {stepsOf(phase).map((title) => (
+          {STEPS.map((title) => (
             <Steps.Item key={title}>
               <Steps.Indicator />
               <Steps.Title>{title}</Steps.Title>
@@ -103,33 +72,8 @@ export function RotationPage(props: {
           ))}
         </Steps.List>
       </Steps.Root>
-      {phase.kind === "choose" && (
-        <ChooseKey
-          onNew={() => setPhase({ kind: "write", mnemonic: newMnemonic() })}
-          onRestore={() => setPhase({ kind: "enter" })}
-          onWallet={() => setPhase({ kind: "pickWallet" })}
-        />
-      )}
       {phase.kind === "pickWallet" && (
         <PickWallet onPicked={(newOwner) => setPhase({ kind: "test", newOwner })} />
-      )}
-      {phase.kind === "write" && (
-        <WritePhrase
-          mnemonic={phase.mnemonic}
-          onSaved={() => setPhase({ kind: "passkey", mnemonic: phase.mnemonic })}
-        />
-      )}
-      {phase.kind === "enter" && (
-        <EnterPhrase onEntered={(mnemonic) => setPhase({ kind: "passkey", mnemonic })} />
-      )}
-      {phase.kind === "passkey" && (
-        <PasskeyStep
-          mnemonic={phase.mnemonic}
-          slot="next"
-          onEnrolled={(enrolled) =>
-            setPhase({ kind: "test", newOwner: { kind: "postQuantum", enrolled } })
-          }
-        />
       )}
       {phase.kind === "test" && (
         <TestMessage
@@ -161,35 +105,6 @@ function CurrentOwner() {
   );
 }
 
-function ChooseKey(props: { onNew: () => void; onRestore: () => void; onWallet: () => void }) {
-  return (
-    <div className="grid gap-md sm:grid-cols-2">
-      <Card.Root variant="elevated" size="sm">
-        <Card.Title>A post-quantum key</Card.Title>
-        <Card.Description>
-          An ML-DSA-44 key that this browser keeps behind a passkey. Create one with a new recovery
-          phrase, or restore one from its 24 words.
-        </Card.Description>
-        <div className="flex flex-wrap gap-xs">
-          <Button onClick={props.onNew}>Create a new key</Button>
-          <Button variant="secondary" onClick={props.onRestore}>
-            Restore a key
-          </Button>
-        </div>
-      </Card.Root>
-      <Card.Root variant="elevated" size="sm">
-        <Card.Title>A Solana wallet</Card.Title>
-        <Card.Description>
-          The Ed25519 key of a wallet such as Phantom or Solflare. The wallet signs each text.
-        </Card.Description>
-        <Button className="self-start" variant="secondary" onClick={props.onWallet}>
-          Choose a wallet
-        </Button>
-      </Card.Root>
-    </div>
-  );
-}
-
 /// The wallets that sign Solana messages. A wallet that holds the current owner's key is refused
 /// once it connects, because the account that it connects is only known then.
 function PickWallet(props: { onPicked: (newOwner: NewOwner) => void }) {
@@ -199,7 +114,7 @@ function PickWallet(props: { onPicked: (newOwner: NewOwner) => void }) {
   const picking = useMutation({
     mutationFn: async (wallet: UiWallet) => {
       const newOwner = await walletAsNewOwner(wallet);
-      if (newOwner.kind === "wallet" && newOwner.signer.address === session.owner.address)
+      if (newOwner.signer.address === session.owner.address)
         fail({ kind: "wallet", reason: `${wallet.name} already owns this bunker.` });
 
       return newOwner;
@@ -211,7 +126,9 @@ function PickWallet(props: { onPicked: (newOwner: NewOwner) => void }) {
     <Card.Root variant="elevated" size="sm">
       <Card.Title>Choose the wallet</Card.Title>
       <Card.Description>
-        The wallet connects beside your current owner. The current owner signs the move.
+        The wallet connects beside your current owner. The current owner signs the move, and the
+        wallet signs its transaction too. The wallet must hold no SOL, because only a new account
+        may sign beside the vault.
       </Card.Description>
       {wallets.length === 0 && (
         <p className="type-body-sm text-subtle">No Solana wallet found in this browser.</p>
@@ -276,8 +193,7 @@ function MoveBunker(props: {
   const session = useSession();
   const scope = useBunkerScope(session);
   const warnings = scope === null ? [] : scopeWarnings(scope);
-  const { kind } = newOwnerKey(props.newOwner);
-  const permitted = scope !== null && permitsSetOwnerTo(scope, kind);
+  const permitted = scope !== null && permitsAdminIntent(scope, "setOwner");
   const moving = useMutation({
     mutationFn: async () => {
       const signature = await submitSetOwner(session, props.newOwner);
@@ -302,9 +218,6 @@ function MoveBunker(props: {
       {warnings.map((warning) => (
         <Warning key={warning.kind}>{describeScopeWarning(warning)}</Warning>
       ))}
-      {scope !== null && warnings.length === 0 && !permitted && (
-        <Warning>This scope does not permit owner.set for an {OWNER_KIND_NAMES[kind]} key.</Warning>
-      )}
       {moving.isError && <TransactionFailure error={moving.error} lead="The move failed: " />}
       <Button
         className="self-start"

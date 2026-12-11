@@ -83,15 +83,40 @@ impl<'a> Implementation<'a> {
         self.step_values(step.recover_inputs)
     }
 
+    pub fn step(&self, position: u8) -> Result<&'a StepV1, SpecError> {
+        self.steps()?.get(usize::from(position)).ok_or(SpecError::BadIndex)
+    }
+
+    /// The inputs of the step at `position`, or of the recovery after it.
+    pub fn inputs_of_step(&self, position: u8, recovery: bool) -> Result<&'a [StepInputV1], SpecError> {
+        let step = self.step(position)?;
+
+        match recovery {
+            false => self.step_inputs(step),
+            true => self.recover_inputs(step),
+        }
+    }
+
+    /// The bytes of `value` when the flow intent or the flow holds them. A payer has none, because
+    /// only a plan knows it.
+    pub(crate) fn step_value_bytes(
+        &self,
+        flow_intent: &crate::Intent<'a>,
+        value: StepValue,
+    ) -> Result<Option<&'a [u8]>, SpecError> {
+        Ok(match value {
+            StepValue::Input(index) => Some(flow_intent.input(index)?),
+            StepValue::Literal(index) => Some(self.literal(index)?),
+            StepValue::None => Some(&[0]),
+            StepValue::FeePayer | StepValue::RentPayer => None,
+        })
+    }
+
     /// The flow inputs that the step at `position` shows, one bit for each: the ones that it binds
     /// to an input of its own outside `step_private`. The flow's intent goes onchain at each step
     /// with every other input blanked, so no step shows a flow input that its own transaction hides.
     pub fn shown_flow_inputs(&self, position: u8, recovery: bool, step_private: u64) -> Result<u64, SpecError> {
-        let step = self.steps()?.get(usize::from(position)).ok_or(SpecError::BadIndex)?;
-        let inputs = match recovery {
-            false => self.step_inputs(step)?,
-            true => self.recover_inputs(step)?,
-        };
+        let inputs = self.inputs_of_step(position, recovery)?;
 
         inputs.iter().zip(0u8..).try_fold(0u64, |shown, (input, index)| {
             let private = step_private.checked_shr(u32::from(index)).is_some_and(|bits| bits & 1 == 1);
@@ -165,22 +190,48 @@ impl<'a> Implementation<'a> {
     }
 }
 
-/// A flow value names an input, a payer, or a literal.
+/// The value that a flow binds to a step input: a flow input, a payer, a literal, or no value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum StepValue {
+    Input(u8),
+    FeePayer,
+    RentPayer,
+    Literal(u8),
+    None,
+}
+
+impl TryFrom<ValueRef> for StepValue {
+    type Error = SpecError;
+
+    fn try_from(value: ValueRef) -> Result<Self, SpecError> {
+        match (value.source, value.index) {
+            (ValueSource::None, 0) => Ok(Self::None),
+            (ValueSource::Input, index) => Ok(Self::Input(index)),
+            (ValueSource::Payer, 0) => Ok(Self::FeePayer),
+            (ValueSource::Payer, 1) => Ok(Self::RentPayer),
+            (ValueSource::Literal, index) => Ok(Self::Literal(index)),
+            (
+                ValueSource::None
+                | ValueSource::Payer
+                | ValueSource::Output
+                | ValueSource::Account
+                | ValueSource::Address
+                | ValueSource::Bumps
+                | ValueSource::IntentInterface
+                | ValueSource::IntentImplementation
+                | ValueSource::ImplementationInput
+                | ValueSource::StatedBuild,
+                _,
+            ) => Err(SpecError::BadIndex),
+        }
+    }
+}
+
+/// A flow value names an input, a payer, or a literal of the flow.
 pub(super) fn check_step_value(value: ValueRef, literals: usize) -> Result<(), SpecError> {
-    match value.source {
-        ValueSource::None => check_none(value),
-        ValueSource::Input => Ok(()),
-        ValueSource::Payer if value.index <= 1 => Ok(()),
-        ValueSource::Literal => check_index(value.index, literals),
-        ValueSource::Output
-        | ValueSource::Payer
-        | ValueSource::Account
-        | ValueSource::Address
-        | ValueSource::Bumps
-        | ValueSource::IntentInterface
-        | ValueSource::IntentImplementation
-        | ValueSource::ImplementationInput
-        | ValueSource::StatedBuild => Err(SpecError::BadIndex),
+    match StepValue::try_from(value)? {
+        StepValue::Literal(index) => check_index(index, literals),
+        StepValue::Input(_) | StepValue::FeePayer | StepValue::RentPayer | StepValue::None => Ok(()),
     }
 }
 
@@ -190,14 +241,6 @@ fn check_reference_name(name: &[u8]) -> Result<(), SpecError> {
         true => Ok(()),
         false => crate::name::check_id_part(name).map(|_| ()),
     }
-}
-
-fn check_none(value: ValueRef) -> Result<(), SpecError> {
-    if value.source != ValueSource::None || value.index != 0 {
-        return Err(SpecError::BadIndex);
-    }
-
-    Ok(())
 }
 
 #[cfg(test)]

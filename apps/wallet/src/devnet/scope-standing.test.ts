@@ -1,11 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { ADMIN_INTENT_RULES, type AdminIntent, SET_OWNER_RULE } from "@/devnet/admin-intents";
+import { ADMIN_INTENT_RULES, type AdminIntent } from "@/devnet/admin-intents";
 import {
   describeScopeWarning,
   editWarnings,
   permitsAdminIntent,
-  permitsSetOwnerTo,
   SCOPE_STANDING_LABEL,
   type ScopeEntries,
   scopeAfter,
@@ -110,14 +109,5 @@ describe("editWarnings", () => {
     } as const;
 
     expect(editWarnings(holding, edit)).toEqual([]);
-  });
-});
-
-describe("permitsSetOwnerTo", () => {
-  it("permits only the kind whose rule the scope holds", () => {
-    const scope: ScopeEntries = { mode: "scoped", entries: [{ name: SET_OWNER_RULE[1] }] };
-
-    expect(permitsSetOwnerTo(scope, 1)).toBe(true);
-    expect(permitsSetOwnerTo(scope, 0)).toBe(false);
   });
 });

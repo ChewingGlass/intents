@@ -283,6 +283,24 @@ fn an_open_needs_the_owners_signature_of_its_open_text() -> Tested {
     Ok(())
 }
 
+/// An open lists the bunker under the key that its args name only with that key's signature of the
+/// open text. An attacker who signs the victim's open text with its own key fails, and the victim's
+/// key account is not created.
+#[test]
+fn listing_a_bunker_under_a_key_that_did_not_sign_fails_at_open() -> Tested {
+    let mut opening = Opening::new()?;
+    let victim = opening.owner.pubkey();
+    let attacker = Keypair::new();
+    let signature = attacker.sign_message(support::open_text(&victim).as_bytes());
+
+    let refused = opening.send(opening.signed_open(signature.as_ref(), Vec::new())).err().unwrap_or_default();
+    assert!(refused.contains(&format!("Custom({WRONG_SIGNATURE})")), "{refused}");
+    assert!(opening.svm.get_account(&support::owner_key(OWNER_ED25519, &victim)).is_none());
+    assert!(opening.svm.get_account(&support::bunker_of(&victim)).is_none());
+
+    Ok(())
+}
+
 /// An Ed25519 owner can sign the open text in an off-chain message, as a Ledger does.
 #[test]
 fn an_ed25519_owner_opens_with_an_offchain_message() -> Tested {

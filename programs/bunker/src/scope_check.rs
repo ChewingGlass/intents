@@ -13,6 +13,7 @@ use anchor_lang::prelude::*;
 use sdp_intents_bunker_text::{candidate_keys, permits, stated_implementation, wrapper_key, ScopeEntry};
 use sdp_intents_bunker_wire::VERSION_DOCUMENT_OFFSET;
 use sdp_intents_inner_intent::{discriminator, OutputPolicy, REGISTRY};
+use sdp_intents_spec::cursor::ByteCursor;
 use sdp_intents_spec::wire::DocumentIdV1;
 use sdp_intents_spec::Implementation;
 
@@ -78,10 +79,10 @@ fn wrapped_implementation(
 
 /// The intent of `begin_inner_intent`'s data: a borsh `Vec<u8>` after the discriminator.
 fn check_intent(check: &[u8]) -> Result<&[u8]> {
-    let (length, rest) = check.get(8..).and_then(|args| args.split_first_chunk::<4>()).ok_or(BunkerError::BadData)?;
-    let length = usize::try_from(u32::from_le_bytes(*length)).map_err(|_| BunkerError::BadData)?;
+    let mut cursor = ByteCursor::new(check, BunkerError::BadData);
+    cursor.skip(8)?;
 
-    rest.get(..length).ok_or(BunkerError::BadData.into())
+    Ok(cursor.u32_vec()?)
 }
 
 /// The implementation in a registry version account's `data`.

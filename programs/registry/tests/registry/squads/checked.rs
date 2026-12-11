@@ -291,6 +291,25 @@ fn a_vote_and_the_execution_refuse_a_check_at_another_position() {
     assert!(failed.is(squads_builder::VerifyError::Uncovered) && failed_in(&failed, &squads_builder::ID), "{failed}");
 }
 
+/// Audit finding M4: a member stores the proposal's check with its assertions flag off, through
+/// Squads and not the propose builder. A vote and the execution refuse it, so no segment runs
+/// without the guards that `end_intent` evaluates.
+#[test]
+fn a_vote_and_the_execution_refuse_a_check_stored_without_assertions() {
+    let (mut setup, member) = keypair_setup(ALL_PERMISSIONS).unwrap();
+    let message = proposed(&mut setup, &member).unwrap();
+    let unasserted = message.with_check(|check| check.asserted = false).unwrap();
+    let unasserted = unasserted.at_index(NEXT_INDEX + 1, &setup).unwrap();
+    store_and_approve(&mut setup, NEXT_INDEX + 1, &unasserted).unwrap();
+
+    let refused = vote_plan(&setup, Vote::Execute, NEXT_INDEX + 1, &member.pubkey()).unwrap_err();
+    assert!(refused.to_string().contains("assertionsRequired"), "{refused}");
+
+    let failed = execute_directly(&mut setup, NEXT_INDEX + 1, &unasserted, &member).unwrap_err();
+    assert!(failed.is(squads_builder::VerifyError::Uncovered) && failed_in(&failed, &squads_builder::ID), "{failed}");
+    assert_eq!(lamports(&setup.svm, &setup.to), 0);
+}
+
 /// The check states the recipient as readonly, which the transfer's builder does not, so the
 /// registry refuses the instruction.
 #[test]
@@ -374,6 +393,7 @@ pub(super) struct CompactInstruction {
 /// A stored check's fields, owned so a test can change them.
 struct OwnedCheck {
     at: u8,
+    asserted: bool,
     roles: Vec<u8>,
 }
 
@@ -523,9 +543,10 @@ impl Compact {
                 let expanded =
                     ExpandedCheck::read(&instruction.data, &addresses(&self.keys, instruction)?).map_err(bad)?;
                 let mut check = expanded.check().map_err(bad)?;
-                let mut owned = OwnedCheck { at: check.at, roles: check.roles.to_vec() };
+                let mut owned = OwnedCheck { at: check.at, asserted: check.asserted, roles: check.roles.to_vec() };
                 change(&mut owned);
                 check.at = owned.at;
+                check.asserted = owned.asserted;
                 check.roles = &owned.roles;
                 let data = check.write(&addresses(&keys, instruction)?).map_err(bad)?;
 

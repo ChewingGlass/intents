@@ -1,8 +1,10 @@
-// A change of the bunker's own state is an ordinary intent of the `bunker` organization. The vault is
-// its only signer, so the owner signs the text of an `execute` that the relay sends, as for any
-// other intent. Each admin intent moves the epoch and every lane.
+// A change of the bunker's own state is an ordinary intent of the `bunker` organization. The owner
+// signs the text of an `execute` that the relay sends, as for any other intent. `owner.set` also
+// needs the new owner's signature of the transaction. Each admin intent moves the epoch and every
+// lane.
 
 import type { IntentRequest } from "@sdp/intents-command/fill/prepare";
+import type { NewKey } from "@sdp/intents-command/fill/service";
 
 import { fail } from "@/devnet/errors";
 import { plan, run } from "@/devnet/intent";
@@ -13,8 +15,13 @@ import type { Session } from "@/devnet/session";
 const ADMIN_LANE = 0;
 
 /// Plans `intent` for the session's vault, has the owner sign its text, and waits until the relay
-/// lands it. Returns the signature of the landed transaction.
-export async function runAdminIntent(session: Session, intent: IntentRequest): Promise<string> {
+/// lands it. Each of `newKeys` signs the transaction beside the relay. Returns the signature of the
+/// landed transaction.
+export async function runAdminIntent(
+  session: Session,
+  intent: IntentRequest,
+  newKeys: readonly NewKey[] = []
+): Promise<string> {
   const { bunker, owner } = session;
   const acting = {
     bunker: bunker.bunker,
@@ -24,9 +31,9 @@ export async function runAdminIntent(session: Session, intent: IntentRequest): P
     owner: owner.address,
     relay: bunker.relay,
   };
-  const planned = await plan(intent, acting, []);
+  const planned = await plan(intent, acting, newKeys);
   const signed = await signOwnerText(owner, planned.authorization, bunker.bunker);
-  const ran = await run(planned, signed, []);
+  const ran = await run(planned, signed, newKeys);
 
   return (
     ran.signatures.at(-1) ?? fail({ kind: "wallet", reason: "The relay landed no admin intent." })

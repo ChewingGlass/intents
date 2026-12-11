@@ -7,8 +7,8 @@ use sdp_intents_engine::{Condition, EngineError, Recipe};
 use sdp_intents_spec::Address;
 
 use crate::coverage::RemoteBuild;
-use crate::guards::{GuardInputs, GuardedAccount};
-use crate::snapshot::{Snapshot, SnapshotView};
+use crate::guards::{GuardInputs, GuardedAccount, Scope};
+use crate::snapshot::SnapshotView;
 use crate::GuardError;
 
 /// What the guards of one segment read.
@@ -25,17 +25,18 @@ pub struct Guard<'g, 'a> {
 }
 
 impl Guard<'_, '_> {
-    /// The guards with the values that they compare against, which `begin_intent` writes.
-    pub fn snapshot(&self) -> Result<Snapshot, GuardError> {
+    /// The snapshot of the guards with the values that they compare against, which
+    /// `begin_intent` writes.
+    pub fn snapshot(&self) -> Result<Vec<u8>, GuardError> {
         let conditions = self.recipe.onchain_conditions(self.outputs)?.collect::<Result<Vec<_>, _>>()?;
 
-        Snapshot::of(&self.inputs(conditions)?.guards()?, self.accounts)
+        self.inputs(conditions)?.snapshot(Scope::Every)
     }
 
     /// Fails unless every guard holds from `self.accounts` to `after`, the same accounts after the
     /// span. It evaluates the snapshot as `end_intent` does.
     pub fn holds(&self, after: &[GuardedAccount<'_>]) -> Result<(), GuardError> {
-        let bytes = self.snapshot()?.encode()?;
+        let bytes = self.snapshot()?;
 
         SnapshotView::parse(&bytes)?.holds(after)
     }
@@ -46,7 +47,7 @@ impl Guard<'_, '_> {
     /// own check of the amounts reads the fee that the simulation charged.
     pub fn authorities_hold(&self, after: &[GuardedAccount<'_>]) -> Result<(), GuardError> {
         let conditions = self.recipe.conditions(self.outputs)?.collect::<Result<Vec<_>, _>>()?;
-        let bytes = Snapshot::of(&self.inputs(conditions)?.authority_guards()?, self.accounts)?.encode()?;
+        let bytes = self.inputs(conditions)?.snapshot(Scope::Authorities)?;
 
         SnapshotView::parse(&bytes)?.holds(after)
     }
@@ -220,7 +221,6 @@ mod tests {
         let without_pool = Guard { accounts: &before[..3], ..guard };
 
         assert!(inputs.remote.is_none());
-        assert!(inputs.guards().unwrap().coverage.is_empty());
         assert_eq!(guard.snapshot(), without_pool.snapshot());
 
         let changed = GuardedAccount { lamports: 2, data: &[6], ..pool };

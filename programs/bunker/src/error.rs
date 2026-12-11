@@ -52,4 +52,6 @@ pub enum BunkerError {
     NotPauseAuthority,
     #[msg("The signer is not the bunker program's upgrade authority")]
     NotUpgradeAuthority,
+    #[msg("The new owner does not sign the transaction, or is an ML-DSA-44 key, which cannot sign one")]
+    NewOwnerUnproven,
 }

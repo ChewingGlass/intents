@@ -3,8 +3,9 @@
 //! signer's verifier and `begin_intent` both check it.
 
 use crate::wire::{DocumentIdV1, StepInputV1};
-use crate::{Address, Intent, RecipeKind, SpecError, ValueRef, ValueSource};
+use crate::{Address, Intent, RecipeKind, SpecError, ValueRef};
 
+use super::flow::StepValue;
 use super::view::Implementation;
 
 /// The first byte of a flow context: the step's position from zero in the low seven bits, and this
@@ -83,26 +84,16 @@ pub fn check_step_binding(binding: &StepBinding<'_>, step: &Intent<'_>) -> Resul
 /// value that only a plan knows, such as an earlier step's output, cannot be checked, so it never
 /// binds.
 fn binds(binding: &StepBinding<'_>, input: &StepInputV1, held: &[u8]) -> Result<bool, SpecError> {
-    let value = ValueRef::try_from(input.value)?;
+    let Ok(value) = StepValue::try_from(ValueRef::try_from(input.value)?) else {
+        return Ok(false);
+    };
 
-    Ok(match value.source {
-        ValueSource::Input => binding.flow_intent.input(value.index)? == held,
-        ValueSource::Payer if value.index == 0 => held == binding.fee_payer.0,
-        ValueSource::Payer => held == binding.rent_payer.0,
-        ValueSource::Literal => {
-            let literal = binding.flow.literals()?.get(usize::from(value.index)).ok_or(SpecError::BadIndex)?;
-
-            binding.flow.text(literal.bytes)? == held
+    Ok(match value {
+        StepValue::FeePayer => held == binding.fee_payer.0,
+        StepValue::RentPayer => held == binding.rent_payer.0,
+        StepValue::Input(_) | StepValue::Literal(_) | StepValue::None => {
+            binding.flow.step_value_bytes(&binding.flow_intent, value)? == Some(held)
         }
-        ValueSource::None => held == [0],
-        ValueSource::Output
-        | ValueSource::Account
-        | ValueSource::Address
-        | ValueSource::Bumps
-        | ValueSource::IntentInterface
-        | ValueSource::IntentImplementation
-        | ValueSource::ImplementationInput
-        | ValueSource::StatedBuild => false,
     })
 }
 

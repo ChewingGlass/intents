@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 /// Each file that names a signing call, and the call, once for each time it names it. Only
 /// `execution.rs`, `own_call.rs` and `fee.rs` sign as a vault, with `signer_seeds`. The others sign
 /// with the seeds of the bunker PDA or of an account that they create.
-const SIGNING: [(&str, &str); 25] = [
+const SIGNING: [(&str, &str); 24] = [
     ("execution.rs", "PdaSigner"),
     ("execution.rs", "signer_seeds"),
     ("execution.rs", "PdaSigner"),
@@ -25,7 +25,6 @@ const SIGNING: [(&str, &str); 25] = [
     ("instructions/add_vault.rs", "invoke_signed_with_slice"),
     ("instructions/add_vault.rs", "PdaSigner"),
     ("instructions/register_key.rs", "create_account_signed"),
-    ("instructions/set_owner.rs", "create_account_signed"),
     ("instructions/signature_buffer.rs", "create_account_signed"),
     ("new_bunker.rs", "invoke_signed_with_slice"),
     ("new_bunker.rs", "PdaSigner"),
@@ -54,9 +53,10 @@ const VAULT_SEED_ARRAYS: [(&str, &str); 2] = [
 ];
 
 /// Each witness and the one file that may construct it.
-const WITNESSES: [(&str, &str); 3] = [
+const WITNESSES: [(&str, &str); 4] = [
     ("OwnerApproved(())", "owner_signature.rs"),
     ("AdminApproved(())", "admin.rs"),
+    ("ProvenOwner { address", "admin.rs"),
     ("ApprovedVault {", "state/vault.rs"),
 ];
 

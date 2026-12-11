@@ -1,5 +1,5 @@
-use super::payload::require_zero;
 use super::wire::{AccountSourceKind, AccountV1, ACCOUNT_SIGNER, ACCOUNT_STATED_PAYER, ACCOUNT_WRITABLE};
+use crate::payload::require_zero;
 use crate::{PoolRefV1, RangeV1, SpecError, ValueRef};
 
 /// Where an account's address comes from. Indexes name entries of the implementation's tables.

@@ -7,7 +7,7 @@ use sdp_intents_engine::{AccountData, Chain, Recipe};
 use sdp_intents_spec::wire::{DocumentIdV1, DocumentKind};
 use sdp_intents_spec::{AccountRole, Address, Intent};
 
-use crate::witness::PlannedWitness;
+use crate::witness::{borsh_len, PlannedWitness};
 use crate::{AccountMeta, Instruction, Limit, PlanError};
 
 pub use sdp_intents_registry_client::REGISTRY_PROGRAM;
@@ -185,24 +185,34 @@ pub(crate) fn scratch_address(payer: &Address) -> Result<Address, PlanError> {
     sdp_intents_registry_client::scratch_address(payer).map_err(|_| PlanError::NoRegistryAddress)
 }
 
-/// The nested intents as `begin_intent` takes them: the count of witnesses, each one, then the
-/// count of stated intents, a stated flow's steps included, and the stated intent's build, or nothing.
-fn nested(witnesses: &[PlannedWitness], stated_intents: usize, stated_build: &[u8]) -> Result<Vec<u8>, PlanError> {
+/// The nested intents as `begin_intent` takes them, the registry's `NestedArgsV1` in borsh: the
+/// witnesses as a `Vec`, then an option of the count of stated intents, a stated flow's steps
+/// included, and the stated intent's build. Nothing when there are neither.
+pub(crate) fn nested(
+    witnesses: &[PlannedWitness],
+    stated_intents: usize,
+    stated_build: &[u8],
+) -> Result<Vec<u8>, PlanError> {
     if witnesses.is_empty() && stated_intents == 0 {
         return Ok(Vec::new());
     }
 
-    let byte = |count: usize| {
-        u8::try_from(count).map_err(|_| PlanError::DoesNotFit {
-            limit: Limit::Accounts,
-            used: count,
-            max: usize::from(u8::MAX),
-        })
-    };
     let witness_bytes: Vec<u8> = witnesses.iter().flat_map(|witness| witness.bytes.iter().copied()).collect();
-    let build = if stated_intents == 0 { &[][..] } else { stated_build };
+    // The planner's stated build is already a borsh `Vec<u8>`.
+    let stated = match stated_intents {
+        0 => vec![0],
+        count => {
+            let count = u8::try_from(count).map_err(|_| PlanError::DoesNotFit {
+                limit: Limit::Accounts,
+                used: count,
+                max: usize::from(u8::MAX),
+            })?;
 
-    Ok([&[byte(witnesses.len())?][..], &witness_bytes, &[byte(stated_intents)?], build].concat())
+            [&[1, count][..], stated_build].concat()
+        }
+    };
+
+    Ok([&borsh_len(witnesses.len())?[..], &witness_bytes, &stated].concat())
 }
 
 /// The interface index and the implementation index of the stated intent, and of each step of a

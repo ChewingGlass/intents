@@ -22,7 +22,6 @@ mod pool;
 mod pool_cpi;
 #[cfg(feature = "test-private")]
 mod private;
-mod reader;
 #[cfg(feature = "test-private")]
 mod state;
 

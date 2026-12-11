@@ -7,6 +7,7 @@ use bytemuck::{Pod, Zeroable};
 
 use super::view::Interface;
 use crate::counts::check_index;
+use crate::repeat::repeated_after;
 use crate::{BaseType, PoolRefV1, SpecError, ValueType};
 
 /// The witness of output `output` is output `intent` of read `read`, by the name of one of the read
@@ -41,7 +42,7 @@ impl<'a> Interface<'a> {
         let reads = self.reads()?.len();
 
         sources.iter().enumerate().try_for_each(|(position, source)| {
-            let repeated = sources.iter().skip(position.saturating_add(1)).any(|other| other.output == source.output);
+            let repeated = repeated_after(sources, position, |source| source.output);
             check_index(source.output, outputs.len())?;
             check_index(source.read, reads)?;
             let output = outputs.get(usize::from(source.output)).ok_or(SpecError::BadIndex)?;

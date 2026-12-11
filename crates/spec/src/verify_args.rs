@@ -73,25 +73,37 @@ impl<'a> VerifyArgsView<'a> {
     }
 
     /// How many accounts the witnesses of the intent outputs take at the end of the instruction's
-    /// accounts: each witness's header starts with its account count, six `Vec<u8>` follow the
-    /// header, and two indexes for each stated intent come last.
+    /// accounts. `nested` is the registry's `NestedArgsV1` in borsh: each witness's header starts
+    /// with its account count, and two indexes for each stated intent come last.
     pub fn witness_accounts(&self) -> Result<usize, SpecError> {
-        let Some((&count, mut rest)) = self.nested.split_first() else { return Ok(0) };
+        if self.nested.is_empty() {
+            return Ok(0);
+        }
 
-        let witnesses = (0..count).try_fold(0usize, |total, _| {
+        let mut rest = self.nested;
+        let witnesses = (0..vec_len(&mut rest)?).try_fold(0usize, |total, _| {
             let (&[accounts, _, _], tail) = rest.split_first_chunk::<3>().ok_or(SpecError::Truncated)?;
-            rest = (0..6).try_fold(tail, |mut tail, _| vec_bytes(&mut tail).map(|_| tail))?;
+            rest = tail;
+            (0..5).try_for_each(|_| vec_bytes(&mut rest).map(drop))?;
+            (0..vec_len(&mut rest)?).try_for_each(|_| skip_step(&mut rest))?;
 
             total.checked_add(usize::from(accounts)).ok_or(SpecError::OutOfBounds)
         })?;
         let stated = match rest {
             [0] => 0,
-            [stated_intents, build @ ..] if build.len() >= 4 => usize::from(*stated_intents).saturating_mul(2),
+            [1, stated_intents, build @ ..] if build.len() >= 4 => usize::from(*stated_intents).saturating_mul(2),
             _ => return Err(SpecError::BadCode),
         };
 
         witnesses.checked_add(stated).ok_or(SpecError::OutOfBounds)
     }
+}
+
+/// One step of a witnessed flow: four header bytes and four `Vec<u8>`.
+fn skip_step(rest: &mut &[u8]) -> Result<(), SpecError> {
+    *rest = rest.get(4..).ok_or(SpecError::Truncated)?;
+
+    (0..4).try_for_each(|_| vec_bytes(rest).map(drop))
 }
 
 impl<'a> SegmentLayoutView<'a> {
@@ -170,11 +182,18 @@ impl<'a> CheckedInstructions<'a> {
 /// System program of `begin_inner_intent`.
 pub const INNER_FIXED_ACCOUNTS: usize = 8;
 
+/// The `u32` length that starts a borsh `Vec`.
+fn vec_len(rest: &mut &[u8]) -> Result<u32, SpecError> {
+    let (len, tail) = rest.split_first_chunk::<4>().ok_or(SpecError::Truncated)?;
+    *rest = tail;
+
+    Ok(u32::from_le_bytes(*len))
+}
+
 /// The next borsh `Vec<u8>`: a `u32` length, then the bytes.
 fn vec_bytes<'a>(rest: &mut &'a [u8]) -> Result<&'a [u8], SpecError> {
-    let (len, tail) = rest.split_first_chunk::<4>().ok_or(SpecError::Truncated)?;
-    let len = usize::try_from(u32::from_le_bytes(*len)).map_err(|_| SpecError::OutOfBounds)?;
-    let (bytes, tail) = tail.split_at_checked(len).ok_or(SpecError::Truncated)?;
+    let len = usize::try_from(vec_len(rest)?).map_err(|_| SpecError::OutOfBounds)?;
+    let (bytes, tail) = rest.split_at_checked(len).ok_or(SpecError::Truncated)?;
     *rest = tail;
 
     Ok(bytes)
@@ -205,7 +224,7 @@ mod tests {
         layout[..8].copy_from_slice(&2_039_280u64.to_le_bytes());
         layout[GUARDED_AT..=ASSERTED_AT].copy_from_slice(&[3, 4, 1]);
         layout[11..].copy_from_slice(&77u64.to_le_bytes());
-        let bytes = data([b"intent", b"", b"out", b"b", b"bb", b"", &[0, 0]], layout);
+        let bytes = data([b"intent", b"", b"out", b"b", b"bb", b"", &[0, 0, 0, 0, 0]], layout);
         let args = VerifyArgsView::parse(&bytes).unwrap();
 
         assert_eq!(

@@ -9,7 +9,9 @@ use super::wire::InputV1;
 use crate::code::wire_code;
 use crate::counts::{check_index, Counts};
 use crate::input_checks::{check_one_source_each, check_read_inputs};
+use crate::payload::require_zero;
 use crate::refs::InputTable;
+use crate::repeat::repeated_after;
 use crate::wire::DocumentRefV1;
 use crate::{Place, PoolRefV1, RangeV1, SpecError, ValueRef, ValueRefV1, ValueSource, ValueType};
 
@@ -98,25 +100,17 @@ impl InputSourceV1 {
                     len: crate::PodU16::new(u16::from_le_bytes([fourth, fifth])),
                 };
 
-                return check_unused(&[sixth]).map(|()| InputSource::From { read: first, output });
+                return require_zero(&[sixth]).map(|()| InputSource::From { read: first, output });
             }
             InputSourceKind::Default => {
                 let value = ValueRef::try_from(ValueRefV1 { source: first, index: second })?;
 
-                return check_unused(&[third, fourth, fifth, sixth]).map(|()| InputSource::Default(value));
+                return require_zero(&[third, fourth, fifth, sixth]).map(|()| InputSource::Default(value));
             }
             InputSourceKind::New => self.payload,
         };
 
-        check_unused(&unused).map(|()| InputSource::New)
-    }
-}
-
-/// A byte that a variant does not use is zero, so one source has one encoding.
-fn check_unused(bytes: &[u8]) -> Result<(), SpecError> {
-    match bytes.iter().all(|byte| *byte == 0) {
-        true => Ok(()),
-        false => Err(SpecError::BadCode),
+        require_zero(&unused).map(|()| InputSource::New)
     }
 }
 
@@ -160,7 +154,7 @@ impl<'a> Interface<'a> {
     fn check_read_source(&self, counts: Counts, position: usize, read: &InterfaceReadV1) -> Result<(), SpecError> {
         let reads = self.reads()?;
         let name = self.text(read.name)?;
-        let repeated = reads.iter().skip(position.saturating_add(1)).any(|other| self.text(other.name) == Ok(name));
+        let repeated = repeated_after(reads, position, |read| self.text(read.name));
 
         if repeated || crate::name::check_id_part(name).is_err() || read.interface.is_empty() {
             return Err(SpecError::BadIndex);

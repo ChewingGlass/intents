@@ -44,10 +44,12 @@ A send that does not fit one transaction with its 2,420-byte signature goes in t
 writes the signature to its signature buffer, then sends the execute that reads it. The relay's fee
 counts the signature of both transactions.
 
-The Owner key page moves the bunker to a new post-quantum key or to a Solana wallet's Ed25519 key.
-The new key first signs a test message, which the page checks as the bunker would. The current
-owner then signs `bunker/owner.set`, and the page connects as the new key. The passkey keeps two
-seed slots, `current` and `next`, so a rotation never overwrites the key that owns the bunker.
+The Owner key page moves the bunker to a Solana wallet's Ed25519 key. The new key first signs a
+test message, which the page checks as the bunker would. The current owner then signs
+`bunker/owner.set`, the new key signs its transaction, and the page connects as the new key. The
+bunker lists itself under a key only with that key's signature. An ML-DSA-44 key cannot sign a
+transaction, so the page does not move a bunker to a post-quantum key. The passkey keeps two seed
+slots, `current` and `next`, for a later rotation to a post-quantum key.
 
 On devnet the passkey signs in the wallet's origin. A mainnet build must name another signer
 origin: `SIGNER_ORIGIN` has the type `SignerOriginOf<typeof CLUSTER>`, so a mainnet build with the

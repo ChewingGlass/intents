@@ -5,7 +5,7 @@ use alloc::vec::Vec;
 use bytemuck::bytes_of;
 use pinocchio::address::Address;
 use sdp_intents_spec::builder::{
-    AccountMetaV1, HashedReadyV1, InstructionHeaderV1, ReadyHeaderV1, ResultKind, ResultPointerV1, MAX_HASHED_TAIL,
+    write_instruction, AccountMetaV1, HashedReadyV1, ReadyHeaderV1, ResultKind, ResultPointerV1, MAX_HASHED_TAIL,
 };
 use sdp_intents_spec::wire::{PodU16, PodU32};
 use sdp_intents_spec::AccountRole;
@@ -30,27 +30,24 @@ impl Section {
         data: &[u8],
         rent_payer: &Address,
     ) -> Result<(), BuildError> {
-        let header = InstructionHeaderV1 {
-            program: spec_address(program),
-            num_accounts: u8::try_from(metas.len()).map_err(|_| BuildError::TooLarge)?,
-            data_len: PodU16::new(u16::try_from(data.len()).map_err(|_| BuildError::TooLarge)?),
-        };
-
-        self.count = self.count.checked_add(1).ok_or(BuildError::TooLarge)?;
-        self.bytes.extend_from_slice(bytes_of(&header));
-
-        for meta in metas {
+        let accounts = metas.iter().map(|meta| {
             let address = match *meta.address() == RENT_PAYER {
                 true => placed(meta).map(|()| rent_payer)?,
                 false => meta.address(),
             };
-            let account = AccountMetaV1 { address: spec_address(address), role: meta.role().into() };
-            self.bytes.extend_from_slice(bytes_of(&account));
-        }
 
-        self.bytes.extend_from_slice(data);
+            Ok(AccountMetaV1 { address: spec_address(address), role: meta.role().into() })
+        });
 
-        Ok(())
+        self.count = self.count.checked_add(1).ok_or(BuildError::TooLarge)?;
+
+        write_instruction(
+            &mut |bytes| self.bytes.extend_from_slice(bytes),
+            spec_address(program),
+            accounts,
+            data,
+            || BuildError::TooLarge,
+        )
     }
 }
 

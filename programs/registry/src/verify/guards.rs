@@ -40,7 +40,7 @@ impl SegmentGuards<'_, '_> {
             signers: &signers,
         };
 
-        guard.snapshot().and_then(|snapshot| snapshot.encode()).map_err(|error| {
+        guard.snapshot().map_err(|error| {
             msg!("begin_intent: {}", error);
             RegistryError::AssertionsRefused.into()
         })

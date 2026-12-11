@@ -9,6 +9,7 @@
 use anchor_lang::prelude::*;
 use anchor_lang::Discriminator;
 use sdp_intents_bunker_text::ConfigAuthority;
+use sdp_intents_owner_schemes::OwnerKind;
 
 use crate::state::{Bunker, VAULT_SEED};
 use crate::BunkerError;
@@ -69,6 +70,38 @@ fn admitted(config: ConfigAuthority, bunker: &Address, signer: &Address, vault_i
     };
 
     allowed.then_some(AdminApproved(()))
+}
+
+/// Proof that the new owner of a `set_owner` controls its key. The wallet trusts the bunkers that a
+/// key account lists, so no authority lists a bunker under a key without this proof. [`proven_owner`]
+/// makes the only one.
+pub(crate) struct ProvenOwner {
+    address: Address,
+    kind: OwnerKind,
+}
+
+impl ProvenOwner {
+    pub(crate) fn address(&self) -> &Address {
+        &self.address
+    }
+
+    pub(crate) fn kind(&self) -> OwnerKind {
+        self.kind
+    }
+}
+
+/// Proves an owner of `kind` by `signer`, which the `Accounts` struct checks to be the new owner.
+pub(crate) fn proven_owner(signer: &Signer, kind: OwnerKind) -> Result<ProvenOwner> {
+    signed_owner(*signer.address(), kind).ok_or(BunkerError::NewOwnerUnproven.into())
+}
+
+/// An Ed25519 owner proves its key when it signs the transaction. An ML-DSA-44 key cannot sign a
+/// transaction, and `set_owner` takes no other proof, so it gets none.
+fn signed_owner(address: Address, kind: OwnerKind) -> Option<ProvenOwner> {
+    match kind {
+        OwnerKind::Ed25519 => Some(ProvenOwner { address, kind }),
+        OwnerKind::MlDsa44 => None,
+    }
 }
 
 /// Moves the epoch and every lane after an admin change, so no text signed before it runs.

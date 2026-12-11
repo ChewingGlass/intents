@@ -9,7 +9,7 @@ use sdp_intents_bunker_text::{
 };
 use sdp_intents_owner_schemes::{Ed25519, MlDsa44, OwnerKind, OwnerScheme};
 
-use crate::admin::AdminApproved;
+use crate::admin::{AdminApproved, ProvenOwner};
 use crate::owner_signature::{OwnerApproved, SigningOwner};
 use crate::BunkerError;
 
@@ -136,9 +136,9 @@ impl BunkerV1 {
         ConfigAuthority::read(&self.config_authority.to_bytes())
     }
 
-    pub(crate) fn set_owner(&mut self, owner: Address, kind: OwnerKind, _approved: &AdminApproved) {
-        self.owner = owner;
-        self.owner_kind = kind.get();
+    pub(crate) fn set_owner(&mut self, owner: &ProvenOwner, _approved: &AdminApproved) {
+        self.owner = *owner.address();
+        self.owner_kind = owner.kind().get();
     }
 
     pub(crate) fn set_config_authority(&mut self, authority: ConfigAuthority, _approved: &AdminApproved) {

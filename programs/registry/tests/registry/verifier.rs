@@ -158,12 +158,15 @@ fn begin_intent_refuses_a_layout_or_outputs_that_lie() {
     let signers = [&setup.fee_payer, &setup.from];
     let verify_position = plan.intents[0].verify.unwrap();
 
-    let mut longer = plan.clone();
-    let data = &mut longer.transaction.instructions[verify_position].data;
-    let built = data.len() - 18;
-    data[built] += 1;
-    let failed = send_plan(&mut setup.svm, &longer, &signers).unwrap_err();
-    assert!(failed.is(RegistryError::WrongSegmentLayout), "{failed}");
+    // A longer span reaches `end_intent`, which checks intents.
+    for (change, refusal) in [(-1, RegistryError::WrongSegmentLayout), (1, RegistryError::RegistryInstructionInSpan)] {
+        let mut lying = plan.clone();
+        let data = &mut lying.transaction.instructions[verify_position].data;
+        let built = data.len() - 18;
+        data[built] = data[built].saturating_add_signed(change);
+        let failed = send_plan(&mut setup.svm, &lying, &signers).unwrap_err();
+        assert!(failed.is(refusal), "{failed}");
+    }
 
     let mut other_outputs = plan.clone();
     let data = &mut other_outputs.transaction.instructions[verify_position].data;

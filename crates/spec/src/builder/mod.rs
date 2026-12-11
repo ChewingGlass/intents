@@ -4,6 +4,7 @@
 mod compact;
 mod indexed;
 mod result;
+mod section;
 mod stated;
 mod wire;
 
@@ -11,6 +12,7 @@ pub use indexed::{IndexedHeaderV1, IndexedInstruction, IndexedInstructions, Inde
 
 pub use compact::{CompactAddress, CompactInstruction, CompactSection, INLINE};
 pub use result::{HashedReady, Ready, ReadyInstruction, ReadyInstructions, Refused, StagedResult};
+pub use section::write_instruction;
 pub use stated::{StatedBuild, StatedStep, StatedSteps, StepIntent, CARRIED, DERIVED};
 pub use wire::{
     AccountMetaV1, HashedReadyV1, InstructionHeaderV1, ReadyHeaderV1, ResultKind, ResultPointerV1, MAX_HASHED_TAIL,

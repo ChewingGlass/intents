@@ -4,26 +4,14 @@
 //! registry's guards check them onchain, so both read them from here.
 
 use sdp_intents_spec::wire::PostConditionV1;
-use sdp_intents_spec::{Address, Check, ValueRef, ValueSource, ValueType};
+use sdp_intents_spec::{Address, Check, ValueRef, ValueSource};
 
-use crate::borsh::{output_len, unsigned};
-use crate::{EngineError, Recipe};
+use crate::borsh::unsigned;
+use crate::value::{Context, Outputs, Table, TypedBytes};
+use crate::{Chain, EngineError, NoAccounts, Recipe};
 
 /// A postcondition with its values resolved.
 pub type Condition = Check<Address, u128>;
-
-/// The document whose address table a value with source `Address` indexes.
-#[derive(Clone, Copy)]
-pub(crate) enum Table {
-    Interface,
-    Implementation,
-}
-
-#[derive(Clone, Copy)]
-pub(crate) struct ConditionValues<'r, 'a> {
-    pub(crate) recipe: &'r Recipe<'a>,
-    pub(crate) outputs: &'r [u8],
-}
 
 impl<'a> Recipe<'a> {
     /// `outputs` holds the interface's outputs in borsh, as a builder returns them.
@@ -34,9 +22,9 @@ impl<'a> Recipe<'a> {
         let interface = self.interface().post_conditions()?.iter().map(|check| (check, Table::Interface));
         let implementation =
             self.implementation().post_conditions()?.iter().map(|check| (check, Table::Implementation));
-        let values = ConditionValues { recipe: self, outputs };
+        let context = self.condition_context(outputs);
 
-        Ok(interface.chain(implementation).map(move |(check, table)| values.condition(check, table)))
+        Ok(interface.chain(implementation).map(move |(check, table)| Context { table, ..context }.condition(check)))
     }
 
     /// The conditions that a check onchain enforces: each one that reads no private input, because
@@ -50,12 +38,17 @@ impl<'a> Recipe<'a> {
         let interface = self.interface().post_conditions()?.iter().map(|check| (check, Table::Interface));
         let implementation =
             self.implementation().post_conditions()?.iter().map(|check| (check, Table::Implementation));
-        let values = ConditionValues { recipe: self, outputs };
+        let context = self.condition_context(outputs);
 
         Ok(interface
             .chain(implementation)
             .filter(move |(check, _)| !reads_private(check, private))
-            .map(move |(check, table)| values.condition(check, table)))
+            .map(move |(check, table)| Context { table, ..context }.condition(check)))
+    }
+
+    /// A context that reads `outputs`, the interface's outputs as a builder returned them.
+    pub(crate) fn condition_context<'r>(&'r self, outputs: &'r [u8]) -> Context<'r, NoAccounts> {
+        Context { outputs: Outputs::Returned(outputs), ..self.address_context() }
     }
 
     /// The address of each signer input that the intent holds, in interface order. An optional
@@ -96,10 +89,10 @@ pub struct PresentSigner {
     pub address: Address,
 }
 
-impl ConditionValues<'_, '_> {
-    fn condition(&self, check: &PostConditionV1, table: Table) -> Result<Condition, EngineError> {
-        let address = |value| self.address(value, table);
-        let bound = |value| self.bound(value, table);
+impl<C: Chain> Context<'_, C> {
+    fn condition(&self, check: &PostConditionV1) -> Result<Condition, EngineError> {
+        let address = |value| self.condition_address(value);
+        let bound = |value| self.bound(value);
 
         Ok(match check.decode()? {
             Check::Outflow { from, mint, max } => {
@@ -118,24 +111,16 @@ impl ConditionValues<'_, '_> {
         })
     }
 
-    pub(crate) fn address(&self, value: ValueRef, table: Table) -> Result<Address, EngineError> {
-        let recipe = self.recipe;
-        let index = value.index;
-
+    /// A postcondition names an address by an input, an output, a payer, an account, or an entry of
+    /// the address table of the document that states it.
+    pub(crate) fn condition_address(&self, value: ValueRef) -> Result<Address, EngineError> {
         match value.source {
-            ValueSource::Input | ValueSource::ImplementationInput => to_address(self.input(value)?.bytes),
-            ValueSource::Output => to_address(self.output(index)?.bytes),
-            ValueSource::Payer if index == 0 => Ok(*recipe.payers().fee),
-            ValueSource::Payer => Ok(*recipe.payers().rent),
-            ValueSource::Account => recipe.address(index).copied().ok_or(EngineError::Unresolved { account: index }),
-            ValueSource::Address => {
-                let addresses = match table {
-                    Table::Interface => recipe.interface().addresses()?,
-                    Table::Implementation => recipe.implementation().addresses()?,
-                };
-
-                addresses.get(usize::from(index)).copied().ok_or(EngineError::BadCondition)
-            }
+            ValueSource::Input
+            | ValueSource::ImplementationInput
+            | ValueSource::Output
+            | ValueSource::Payer
+            | ValueSource::Account
+            | ValueSource::Address => self.address(value).copied(),
             ValueSource::None
             | ValueSource::Literal
             | ValueSource::Bumps
@@ -146,14 +131,19 @@ impl ConditionValues<'_, '_> {
     }
 
     /// An unsigned integer input, output, or literal of the document that states the check.
-    fn bound(&self, value: ValueRef, table: Table) -> Result<u128, EngineError> {
+    fn bound(&self, value: ValueRef) -> Result<u128, EngineError> {
         let typed = match value.source {
-            ValueSource::Input | ValueSource::ImplementationInput => self.input(value)?,
-            ValueSource::Output => self.output(value.index)?,
+            ValueSource::Input | ValueSource::ImplementationInput => {
+                let input = self.documents.input(value).map_err(|_| EngineError::BadCondition)?;
+                let bytes = input.present().ok_or(EngineError::BadCondition)?;
+
+                TypedBytes { value_type: input.declaration.value_type()?, bytes }
+            }
+            ValueSource::Output => self.returned_output(value.index)?,
             ValueSource::Literal => {
-                let amount = match table {
-                    Table::Interface => self.recipe.interface().literal_amount(value.index),
-                    Table::Implementation => self.recipe.implementation().literal_amount(value.index),
+                let amount = match self.table {
+                    Table::Interface => self.documents.interface.literal_amount(value.index),
+                    Table::Implementation => self.documents.implementation.literal_amount(value.index),
                 };
 
                 return amount.map_err(|_| EngineError::BadCondition);
@@ -174,38 +164,6 @@ impl ConditionValues<'_, '_> {
 
         unsigned(typed.value_type.base, typed.bytes).ok_or(EngineError::BadCondition)
     }
-
-    /// A present input without its option tag. `Recipe::bind` checked that it holds its type.
-    fn input(&self, value: ValueRef) -> Result<TypedBytes<'_>, EngineError> {
-        let input = self.recipe.documents().input(value).map_err(|_| EngineError::BadCondition)?;
-        let bytes = input.present().ok_or(EngineError::BadCondition)?;
-
-        Ok(TypedBytes { value_type: input.declaration.value_type()?, bytes })
-    }
-
-    /// Output `index`, after the outputs before it.
-    fn output(&self, index: u8) -> Result<TypedBytes<'_>, EngineError> {
-        let mut rest = self.outputs;
-
-        for (output, position) in self.recipe.interface().outputs()?.iter().zip(0u8..) {
-            let value_type = output.value_type()?;
-            let len = output_len(output, rest).ok_or(EngineError::BadCondition)?;
-            let (bytes, after) = rest.split_at_checked(len).ok_or(EngineError::BadCondition)?;
-
-            if position == index {
-                return Ok(TypedBytes { value_type, bytes });
-            }
-
-            rest = after;
-        }
-
-        Err(EngineError::BadCondition)
-    }
-}
-
-struct TypedBytes<'b> {
-    value_type: ValueType,
-    bytes: &'b [u8],
 }
 
 fn to_address(bytes: &[u8]) -> Result<Address, EngineError> {
@@ -243,6 +201,27 @@ mod tests {
             ]
         );
         assert_eq!(recipe.present_signer_inputs().unwrap().collect::<Result<Vec<_>, _>>().unwrap(), [address(FROM)]);
+    }
+
+    /// An interface postcondition reads the interface's address table. The implementation's table
+    /// holds another address at the same index, and it cannot change what the interface names.
+    #[test]
+    fn an_implementation_table_cannot_redirect_an_interface_postcondition() {
+        let wrapped_sol = "So11111111111111111111111111111111111111112";
+        let interface =
+            TOKEN_TRANSFER.replace(r#""mint": "{inputs.mint}", "max""#, &format!(r#""mint": "{wrapped_sol}", "max""#));
+        let compiled = Compiled::compile_with_interface(&interface, SYSTEM_TRANSFER, INTENT_SYSTEM_TRANSFER);
+        let recipe = compiled.recipe().unwrap();
+        let implementation_first = recipe.implementation().addresses().unwrap()[0];
+
+        let conditions: Vec<_> = recipe.conditions(&[]).unwrap().collect::<Result<_, _>>().unwrap();
+
+        assert_eq!(recipe.interface().addresses().unwrap(), [address(wrapped_sol)]);
+        assert_ne!(implementation_first, address(wrapped_sol));
+        assert_eq!(
+            conditions.first(),
+            Some(&Condition::Outflow { from: address(FROM), mint: address(wrapped_sol), max: 250_000_000 })
+        );
     }
 
     /// An optional signer that the intent holds signs as a required one, so rule 3 keeps its

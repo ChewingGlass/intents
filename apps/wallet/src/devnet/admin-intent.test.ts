@@ -1,11 +1,9 @@
-import { base58 } from "@sdp/intents-client/encoding";
 import { OWNER_ED25519 } from "@sdp/intents-client/owner-signature";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { OwnerSigner } from "@/devnet/owner";
 import { submitSetOwner } from "@/devnet/rotation";
 import { submitScopeChange } from "@/devnet/scope";
 import type { Session } from "@/devnet/session";
-import type { OwnerKeyEnrolled } from "@/onboarding/owner-key";
 
 const calls = vi.hoisted(() => ({ plan: vi.fn(), run: vi.fn(), signOwnerText: vi.fn() }));
 
@@ -66,29 +64,19 @@ describe("admin intents", () => {
     });
   });
 
-  it("plans a rotation as the ML-DSA-44 implementation of bunker/owner.set", async () => {
-    const identity = new Uint8Array(32).fill(5);
-    const enrolled = { key: { identity } } as unknown as OwnerKeyEnrolled;
-
-    await submitSetOwner(SESSION, { kind: "postQuantum", enrolled });
-
-    expect(calls.plan.mock.calls[0]?.[0]).toEqual({
-      interface: "bunker/owner.set@^1",
-      implementation: "bunker/bunker.owner.set.mlDsa44@^1",
-      inputs: { vault: "vault", owner: base58(identity) },
-    });
-  });
-
-  it("plans a rotation to a Solana wallet as the Ed25519 implementation of bunker/owner.set", async () => {
+  it("plans a rotation to a Solana wallet as bunker/owner.set, which the new key signs", async () => {
     const signer = { kind: OWNER_ED25519, address: "wallet-owner" } as unknown as OwnerSigner;
+    const key = { address: "wallet-owner", sign: vi.fn() };
 
-    await submitSetOwner(SESSION, { kind: "wallet", signer });
+    await submitSetOwner(SESSION, { signer, key });
 
     expect(calls.plan.mock.calls[0]?.[0]).toEqual({
       interface: "bunker/owner.set@^1",
       implementation: "bunker/bunker.owner.set.ed25519@^1",
       inputs: { vault: "vault", owner: "wallet-owner" },
     });
+    expect(calls.plan.mock.calls[0]?.[2]).toEqual([key]);
+    expect(calls.run.mock.calls[0]?.[2]).toEqual([key]);
   });
 
   it("signs nothing when the plan fails its review", async () => {

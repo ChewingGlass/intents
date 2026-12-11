@@ -1210,8 +1210,10 @@ nothing, and a key that differs from the stored one fails. Verification refuses 
 not complete. A key account does not close.
 
 The key account lists the 32-byte addresses of its owner's bunkers after the fixed part. Only the
-wallet reads the list, and no signature check depends on it. `open` adds a bunker, and `set_owner`
-moves it from the old owner's list to the new one's. A listed bunker can name another owner until
+wallet reads the list, and no signature check depends on it. The wallet opens the first bunker
+that the list names, so a bunker goes on a list only with the proof that the key's holder agrees.
+`open` adds a bunker after the owner's signature of the open text. `set_owner` moves it from the
+old owner's list to the new one's, and the new owner signs that transaction. A listed bunker can name another owner until
 `set_owner` moves it, so a reader compares each bunker's owner. An Ed25519 key fits
 `BunkerV1.owner`, so its key account at `["owner-key", 0, key]` holds only the header and the list.
 Its first `open` or `set_owner` creates it, and `register_key` refuses Ed25519.
@@ -1876,7 +1878,7 @@ that the owner signed. A bunker with a config authority takes these changes only
 
 | Interface | Implementation | Instruction | Changes |
 | :-- | :-- | :-- | :-- |
-| `owner.set` | `bunker.owner.set.ed25519`, `bunker.owner.set.mlDsa44` | `set_owner` | The owner and its kind, in one step |
+| `owner.set` | `bunker.owner.set.ed25519` | `set_owner` | The owner, in one step |
 | `settings.configure` | `bunker.settings.configure` | `configure` | The maximum message age |
 | `scope.widen` | `bunker.scope.widen` | `widen_scope` | Adds entries, and can open the vault |
 | `scope.narrow` | `bunker.scope.narrow` | `narrow_scope` | Removes entries, and can scope the vault |
@@ -1885,10 +1887,12 @@ that the owner signed. A bunker with a config authority takes these changes only
 
 1. Each recipe reads the bunker and the signing vault's index from the vault's `WalletLookupV1`, so
    the text names only the vault. `programs/bunker/tests/admin.rs` pins the offsets that they read.
-2. `owner.set` has one implementation for each owner kind, which fixes the kind's byte and its text
-   names the kind. The new owner is an address, so the vault's book can label it. An ML-DSA-44 owner
-   needs its complete key account. `set_owner` moves the bunker from the old key account's list to
-   the new one's. The first bunker of an Ed25519 owner creates that owner's key account.
+2. `owner.set` moves the bunker to an Ed25519 key, which signs the transaction as a new signer
+   (4.7). Without that signature, an authority could list a bunker under a victim's key, let the
+   victim fund it, and take it back. An ML-DSA-44 key cannot sign a transaction, so `set_owner`
+   refuses an ML-DSA-44 owner (`ProvenOwner`). The new owner is an address, so the vault's book can
+   label it. `set_owner` moves the bunker from the old key account's list to the new one's. The
+   first bunker of an Ed25519 owner creates that owner's key account.
 3. Each instruction but `add_vault` moves the epoch and every lane (`BunkerNonces::after_admin_call`),
    so every text signed before it stops. `add_vault` changes no authority, scope or existing book.
 4. The vault pays the rent of growth and gets back the rent of a shrink. An interface that can charge
@@ -1924,6 +1928,7 @@ needed no migration.
 | :-- | :-- | :-- |
 | The owner's key leaks and changes the scope or the owner | With a config authority, only that key signs an admin call | `a_config_authority_takes_the_admin_calls_from_the_owner` |
 | Another key calls an admin instruction | `admits` accepts only the vault or the config authority | `an_admin_call_that_another_key_signs_is_refused` |
+| A config authority lists a bunker under a victim's key, lets the victim fund it, then takes it back | `set_owner` needs the new owner's signature, and `open` the owner's signature of the open text | `listing_a_bunker_under_a_key_that_did_not_sign_fails_at_set_owner`, `listing_a_bunker_under_a_key_that_did_not_sign_fails_at_open` |
 | An old config authority acts after a handover | The check reads the stored key on each call | `the_config_authority_calls_each_admin_instruction_directly` |
 | A bunker with no config authority changes behaviour | Zero bytes are the owner, and the vault check is the old seeds check | `the_admin_recipes_read_the_fields_of_the_lookup_and_the_bunker`, `squads::admin` |
 | The config authority is lost | Nothing recovers the admin calls. The owner still moves funds within the scope and cancels. | None |
@@ -1952,7 +1957,8 @@ signature, no instruction of the bunker changes those fields or signs as a vault
 
 | Property | How it is proven |
 | :-- | :-- |
-| `owner`, `owner_kind` and `config_authority` change only through writers that take a witness | Type: the fields are private to `state/bunker.rs`. `set_owner` and `set_config_authority` take an `AdminApproved`, and `opened` takes an `OwnerApproved`. |
+| `owner`, `owner_kind` and `config_authority` change only through writers that take a witness | Type: the fields are private to `state/bunker.rs`. `set_owner` and `set_config_authority` take an `AdminApproved`, `set_owner` also takes the new owner's `ProvenOwner`, and `opened` takes an `OwnerApproved`. |
+| A `ProvenOwner` exists only for an Ed25519 owner that signs the transaction | Type: one constructor in `admin`, from an Anchor `Signer`. Kani: `the_owner_writer_changes_only_the_owner`, which also shows that an ML-DSA-44 owner gets none. |
 | An `OwnerApproved` exists only after the owner's scheme accepted the signature, of the owner's kind | Type: one constructor, at the end of `owner_signature::verify_as`. Kani: `the_owner_witness_needs_an_accepted_signature`. |
 | An `AdminApproved` exists only for the config authority when one is set, and only for the vault PDA of the call's index when none is set | Type: one constructor in `admin`, from an Anchor `Signer`. Kani: `admits_only_the_config_authority_or_the_vault`. |
 | The writers change only their own field | Kani: `the_owner_writer_changes_only_the_owner`, `the_config_authority_writer_changes_only_the_config_authority`. |
