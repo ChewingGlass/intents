@@ -1,16 +1,19 @@
 use anchor_lang::prelude::*;
 use anchor_lang::InstructionData;
-use sdp_intents_bunker_text::{owned_bunkers, owner_key_fixed_len, OwnerKey, OwnerKeyHeaderV1, OWNED_BUNKER_LEN};
-use sdp_intents_owner_schemes::{MlDsa44, OwnerKind};
+use sdp_intents_bunker_text::{owned_bunkers, owner_key_fixed_len, OWNED_BUNKER_LEN};
+use sdp_intents_owner_schemes::OwnerKind;
 
-use crate::admin::{admits, cancel_unexecuted_texts};
+use crate::admin::{admits, cancel_unexecuted_texts, proven_owner};
+use crate::new_bunker::{list_bunker, ListedOwner};
 use crate::state::{Bunker, BUNKER_SEED, OWNER_KEY_SEED};
 use crate::BunkerError;
 
-/// The admin authority gives the bunker a new owner, in one step (`bunker/owner.set`). The bunker
-/// moves from the list of the old owner's key account to the list of the new one's. The authority
-/// pays the rent of the growth and gets back the rent of the shrink. An ML-DSA-44 owner needs its
-/// complete key account. The first bunker of an Ed25519 owner creates that owner's key account.
+/// The admin authority gives the bunker a new owner, in one step (`bunker/owner.set`). The new
+/// owner signs the transaction, so no authority lists a bunker under a key without that key. An
+/// ML-DSA-44 key cannot sign a transaction, so the new owner is an Ed25519 key. The bunker moves
+/// from the list of the old owner's key account to the list of the new one's. The authority pays
+/// the rent of the growth and gets back the rent of the shrink. The first bunker of an owner creates
+/// that owner's key account.
 #[derive(Accounts)]
 // Anchor's exit hook binds the arguments and does not read them. The underscores keep that from a
 // warning.
@@ -30,9 +33,11 @@ pub struct SetOwner {
             @ BunkerError::WrongKeyAccount)]
     pub owner_key: UncheckedAccount,
     pub system_program: Program<System>,
+    #[account(constraint = new_owner.address() == &_owner @ BunkerError::NewOwnerUnproven)]
+    pub new_owner: Signer,
 }
 
-/// `owner` is the Ed25519 key, or the SHA-256 of a stored key. `owner_kind` is its kind.
+/// `owner` is the new owner's Ed25519 key, and `owner_kind` is its kind.
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType, Clone, Copy)]
 pub struct SetOwnerArgs {
     /// The vault that signs while the bunker has no config authority.
@@ -46,14 +51,17 @@ impl SetOwner {
         let kind = OwnerKind::try_from(args.owner_kind).map_err(|_| BunkerError::UnknownOwnerKind)?;
         let accounts = &mut ctx.accounts;
         let approved = admits(&accounts.bunker, &accounts.authority, args.vault_index)?;
+        let owner = proven_owner(&accounts.new_owner, kind)?;
         let previous_kind = accounts.bunker.owner_kind()?;
-        require!(args.owner != *accounts.bunker.owner() || kind != previous_kind, BunkerError::NoOwnerChange);
+        require!(owner.address() != accounts.bunker.owner() || kind != previous_kind, BunkerError::NoOwnerChange);
 
         // The shrink moves lamports directly, and a CPI after a direct move fails the runtime's
         // balance check. So the list's CPIs run first.
-        accounts.list(kind, &args.owner, ctx.bumps.owner_key)?;
+        let listed = ListedOwner { address: owner.address(), kind: owner.kind(), key_bump: ctx.bumps.owner_key };
+        let bunker = *accounts.bunker.address();
+        list_bunker(accounts.authority.account(), accounts.owner_key.account(), &listed, &bunker)?;
         accounts.unlist(previous_kind)?;
-        accounts.bunker.set_owner(args.owner, kind, &approved);
+        accounts.bunker.set_owner(&owner, &approved);
 
         let data = crate::instruction::SetOwner { args: *args }.data();
         cancel_unexecuted_texts(&mut accounts.bunker, &data);
@@ -86,39 +94,5 @@ impl SetOwner {
         };
 
         anchor_lang::realloc_account(&mut account, shrunk_len, self.authority.account(), false)
-    }
-
-    /// Appends the bunker to the list of the new owner's key account. The authority pays the rent.
-    fn list(&mut self, kind: OwnerKind, owner: &Address, bump: u8) -> Result<()> {
-        let mut account = *self.owner_key.account();
-        match (kind, account.owned_by(&crate::ID)) {
-            (OwnerKind::MlDsa44, true) => {
-                let data = account.try_borrow()?;
-                OwnerKey::<MlDsa44>::parse(&data).map_err(|_| BunkerError::WrongKeyAccount)?;
-            }
-            (OwnerKind::Ed25519, true) => {}
-            (OwnerKind::Ed25519, false) => {
-                let kind_byte = [kind.get()];
-                let seeds: [&[u8]; 4] = [OWNER_KEY_SEED, &kind_byte, owner.as_ref(), &[bump]];
-                let space = owner_key_fixed_len(kind);
-                anchor_lang::create_account_signed(self.authority.account(), &account, space, &crate::ID, &seeds)?;
-                account.try_borrow_mut()?.copy_from_slice(&OwnerKeyHeaderV1::new(kind.get()).to_bytes());
-            }
-            (OwnerKind::MlDsa44, false) => return Err(BunkerError::WrongKeyAccount.into()),
-        }
-
-        let listed_len = {
-            let data = account.try_borrow()?;
-            owned_bunkers(&data, kind).map_err(|_| BunkerError::WrongKeyAccount)?;
-            data.len()
-        };
-        let grown_len = listed_len.checked_add(OWNED_BUNKER_LEN).ok_or(BunkerError::WrongKeyAccount)?;
-        anchor_lang::realloc_account(&mut account, grown_len, self.authority.account(), true)?;
-
-        let mut data = account.try_borrow_mut()?;
-        let entry = data.get_mut(listed_len..).ok_or(BunkerError::WrongKeyAccount)?;
-        entry.copy_from_slice(self.bunker.address().as_ref());
-
-        Ok(())
     }
 }

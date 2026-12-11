@@ -24,13 +24,6 @@ fn every_admin_intent_compiles() {
             definitions::BUNKER_OWNER_SET_ED25519,
             "bunker/owner.set",
             "bunker/bunker.owner.set.ed25519",
-            owner.clone(),
-        ),
-        (
-            definitions::BUNKER_OWNER_SET,
-            definitions::BUNKER_OWNER_SET_ML_DSA_44,
-            "bunker/owner.set",
-            "bunker/bunker.owner.set.mlDsa44",
             owner,
         ),
         (

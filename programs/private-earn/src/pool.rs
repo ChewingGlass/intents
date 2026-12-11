@@ -6,10 +6,10 @@
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
+use sdp_intents_spec::cursor::ByteCursor;
 
 use crate::error::PrivateEarnError;
 use crate::pool_cpi::OuterSigners;
-use crate::reader::Reader;
 
 pub const POOL: Address = Address::from_str_const("ring1GaLCuJnkUMVkX2JeZLTTX17wKsV4fZmPVzXANW");
 
@@ -24,7 +24,8 @@ const MAX_TRANSFER_TAG: u8 = 3;
 /// The `ring_data_hash` of a `ring_transact`'s data, which follows the interface transfers and
 /// `data_hash`.
 pub(crate) fn ring_data_hash(spend: &[u8]) -> Result<Option<[u8; 32]>> {
-    let mut reader = Reader::at(spend, TRANSFERS_OFFSET);
+    let mut reader = ByteCursor::new(spend, PrivateEarnError::BadData);
+    reader.skip(TRANSFERS_OFFSET)?;
     let transfers = reader.byte()?;
 
     for _ in 0..transfers {
@@ -35,9 +36,17 @@ pub(crate) fn ring_data_hash(spend: &[u8]) -> Result<Option<[u8; 32]>> {
         reader.skip(8_usize.checked_add(bump).ok_or(PrivateEarnError::BadData)?)?;
     }
 
-    reader.option_hash()?;
+    option_hash(&mut reader)?;
 
-    reader.option_hash()
+    option_hash(&mut reader)
+}
+
+/// A wincode `Option<[u8; 32]>`. A tag other than 0 or 1 fails.
+fn option_hash(reader: &mut ByteCursor<'_, PrivateEarnError>) -> Result<Option<[u8; 32]>> {
+    Ok(match reader.option_tag()? {
+        true => Some(*reader.array::<32>()?),
+        false => None,
+    })
 }
 
 #[cfg(feature = "test-private")]
@@ -101,8 +110,8 @@ const OWNER_TAG_ACCOUNT: u8 = 1;
 /// Reads `TransactIxData` up to `private_tx_hash`, which follows the outputs and the messages. A SOL
 /// leg fails, because the program's checks read only SPL legs.
 pub(crate) fn spend_facts(spend: &[u8]) -> Result<SpendFacts> {
-    let mut reader = Reader::at(spend, 0);
-    let expiry = u64::from_le_bytes(*reader.take(8)?.first_chunk::<8>().ok_or(PrivateEarnError::BadData)?);
+    let mut reader = ByteCursor::new(spend, PrivateEarnError::BadData);
+    let expiry = reader.u64()?;
     reader.skip(33 + 16)?;
 
     let mut legs = [None; MAX_LEGS];
@@ -113,32 +122,26 @@ pub(crate) fn spend_facts(spend: &[u8]) -> Result<SpendFacts> {
         let tag = reader.byte()?;
         require!((SPL_DEPOSIT_TAG..=MAX_TRANSFER_TAG).contains(&tag), PrivateEarnError::BadData);
 
-        let amount = u64::from_le_bytes(*reader.take(8)?.first_chunk::<8>().ok_or(PrivateEarnError::BadData)?);
+        let amount = reader.u64()?;
         reader.skip(1)?;
         *leg = Some(if tag == SPL_DEPOSIT_TAG { Leg::Deposit(amount) } else { Leg::Withdrawal(amount) });
     }
 
-    reader.option_hash()?;
-    reader.option_hash()?;
+    option_hash(&mut reader)?;
+    option_hash(&mut reader)?;
 
     let mut output_owners = Vec::new();
     for _ in 0..reader.byte()? {
         reader.skip(32)?;
 
         match reader.byte()? {
-            OWNER_TAG_INLINE => {
-                output_owners.push(*reader.take(32)?.first_chunk::<32>().ok_or(PrivateEarnError::BadData)?)
-            }
+            OWNER_TAG_INLINE => output_owners.push(*reader.array::<32>()?),
             OWNER_TAG_ACCOUNT => reader.skip(1)?,
             _ => return Err(PrivateEarnError::BadData.into()),
         }
 
-        match reader.byte()? {
-            0 => (),
-            1 => {
-                reader.u16_vec()?;
-            }
-            _ => return Err(PrivateEarnError::BadData.into()),
+        if reader.option_tag()? {
+            reader.u16_vec()?;
         }
     }
 
@@ -147,7 +150,7 @@ pub(crate) fn spend_facts(spend: &[u8]) -> Result<SpendFacts> {
         reader.u16_vec()?;
     }
 
-    let private_tx_hash = *reader.take(32)?.first_chunk::<32>().ok_or(PrivateEarnError::BadData)?;
+    let private_tx_hash = *reader.array::<32>()?;
 
     Ok(SpendFacts { expiry, legs, output_owners, private_tx_hash })
 }

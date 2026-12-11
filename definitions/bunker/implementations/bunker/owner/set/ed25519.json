@@ -25,12 +25,13 @@
         { "value": "00", "encoding": "hex" },
         { "value": "{inputs.owner}", "encoding": "address" }
       ] } } },
-      { "name": "systemProgram", "address": "11111111111111111111111111111111" }
+      { "name": "systemProgram", "address": "11111111111111111111111111111111" },
+      { "name": "newOwner", "address": "{inputs.owner}", "signer": true }
     ],
     "instructions": [
       {
         "program": "BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3",
-        "accounts": ["bunker", "vault", "previousOwnerKey", "ownerKey", "systemProgram"],
+        "accounts": ["bunker", "vault", "previousOwnerKey", "ownerKey", "systemProgram", "newOwner"],
         "data": [
           { "value": "48ca78344d8060c5", "encoding": "hex" },
           { "read": { "account": "{accounts.lookup}", "owner": "BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3", "offset": "41", "length": "1" } },

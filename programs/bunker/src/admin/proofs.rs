@@ -80,7 +80,8 @@ fn header_and_witness() -> ([u8; BUNKER_HEADER_LEN], super::AdminApproved) {
     (kani::any(), approved)
 }
 
-/// `set_owner` writes the owner and its kind, and no other byte of the header.
+/// `set_owner` writes the owner and its kind, and no other byte of the header. Only an Ed25519 owner
+/// that signs gets the proof that the writer takes.
 #[kani::proof]
 #[kani::unwind(433)]
 fn the_owner_writer_changes_only_the_owner() {
@@ -89,7 +90,13 @@ fn the_owner_writer_changes_only_the_owner() {
     let kind = if kani::any() { OwnerKind::Ed25519 } else { OwnerKind::MlDsa44 };
     let mut bunker: BunkerV1 = bytemuck::cast(before);
 
-    bunker.set_owner(Address::new_from_array(owner), kind, &approved);
+    let Some(proven) = super::signed_owner(Address::new_from_array(owner), kind) else {
+        assert!(kind == OwnerKind::MlDsa44);
+        return;
+    };
+
+    kani::cover!(true, "an Ed25519 owner is proven");
+    bunker.set_owner(&proven, &approved);
     let after: [u8; BUNKER_HEADER_LEN] = bytemuck::cast(bunker);
 
     for at in 0..BUNKER_HEADER_LEN {

@@ -2,7 +2,7 @@
 // only" and "Frozen" are labels for whether the scope permits the `scope.widen` and `scope.narrow`
 // admin intents.
 
-import { ADMIN_INTENT_RULES, type AdminIntent, SET_OWNER_RULE } from "@/devnet/admin-intents";
+import { ADMIN_INTENT_RULES, type AdminIntent } from "@/devnet/admin-intents";
 
 export interface ScopeEntries {
   mode: "open" | "scoped";
@@ -36,11 +36,6 @@ function holdsAny(scope: ScopeEntries, rules: readonly string[]): boolean {
 
 export function permitsAdminIntent(scope: ScopeEntries, intent: AdminIntent): boolean {
   return holdsAny(scope, ADMIN_INTENT_RULES[intent]);
-}
-
-/// Whether the scope permits `owner.set` for a new owner of `kind`.
-export function permitsSetOwnerTo(scope: ScopeEntries, kind: keyof typeof SET_OWNER_RULE): boolean {
-  return holdsAny(scope, [SET_OWNER_RULE[kind]]);
 }
 
 /// A scope that permits `scope.widen` can undo any change, so it is editable whether or not it

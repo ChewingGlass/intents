@@ -180,10 +180,6 @@ fn each_admin_rule_names_a_definition() {
             SET_OWNER_ED25519_RULE,
             include_str!("../../../../definitions/bunker/implementations/bunker/owner/set/ed25519.json"),
         ),
-        (
-            SET_OWNER_ML_DSA_44_RULE,
-            include_str!("../../../../definitions/bunker/implementations/bunker/owner/set/mlDsa44.json"),
-        ),
         (CONFIGURE_RULE, include_str!("../../../../definitions/bunker/implementations/bunker/settings/configure.json")),
         (WIDEN_SCOPE_RULE, include_str!("../../../../definitions/bunker/implementations/bunker/scope/widen.json")),
         (NARROW_SCOPE_RULE, include_str!("../../../../definitions/bunker/implementations/bunker/scope/narrow.json")),

@@ -19,8 +19,6 @@ pub const SQUADS_V4_EXECUTE: &str =
 pub const BUNKER_OWNER_SET: &str = include_str!("../../../definitions/bunker/interfaces/owner/set.json");
 pub const BUNKER_OWNER_SET_ED25519: &str =
     include_str!("../../../definitions/bunker/implementations/bunker/owner/set/ed25519.json");
-pub const BUNKER_OWNER_SET_ML_DSA_44: &str =
-    include_str!("../../../definitions/bunker/implementations/bunker/owner/set/mlDsa44.json");
 pub const BUNKER_SETTINGS_CONFIGURE: &str =
     include_str!("../../../definitions/bunker/interfaces/settings/configure.json");
 pub const BUNKER_BUNKER_SETTINGS_CONFIGURE: &str =
