@@ -202,6 +202,8 @@ console.log("the vault's history checks each text against the owner of its time"
 const history = await call(SERVICE, `/v1/wallets/${bunker.vault}/history?limit=25`);
 const intents = history.transactions.flatMap((entry) => entry.intents ?? []);
 for (const intent of intents) console.log(`  ${intent.message?.split("\n")[0] ?? intent.error}: signed ${intent.signed}`);
-const admin = intents.filter((intent) => intent.interface?.startsWith("bunker/"));
-expect(admin.length === 3 && admin.every((intent) => intent.signed === true), "each proposal renders and verifies with the owner that signed it");
-expect(intents.length === 6 && intents.every((intent) => intent.signed === true), "each text verifies with the owner of its time");
+const proposals = intents.filter((intent) => intent.interface?.startsWith("bunker/owner.propose@"));
+const grants = intents.filter((intent) => intent.interface?.startsWith("bunker/scope.widen@"));
+expect(proposals.length === 3 && proposals.every((intent) => intent.signed === true), "each proposal renders and verifies with the owner that signed it");
+expect(grants.length === 1 && grants.every((intent) => intent.signed === true), "history verifies the signed scope grant");
+expect(intents.length === 7 && intents.every((intent) => intent.signed === true), "each text verifies with the owner of its time");
