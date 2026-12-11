@@ -31,7 +31,7 @@ const LONGEST_AGE = 30 * 24 * 60 * 60;
 const ENTRY_LEN = 128;
 
 const bunkerProgram = fromBase58(BUNKER_PROGRAM);
-export const bunkerAddress = (seeds) => base58(findProgramAddress(seeds, bunkerProgram));
+const bunkerAddress = (seeds) => base58(findProgramAddress(seeds, bunkerProgram));
 
 /// Whether `data` at `address` is a bunker: a known kind and mode, an age in its bounds, zero
 /// reserved bytes, the length of its entries, and the address of its create key.

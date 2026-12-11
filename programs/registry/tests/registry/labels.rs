@@ -39,7 +39,7 @@ fn entry(address: &Address, label: &str, kind: &str) -> LabelEntry {
     LabelEntry { address: spec_address(address), label: label.to_owned(), kind: kind.to_owned() }
 }
 
-pub fn add(
+fn add(
     svm: &mut LiteSVM,
     signer: &Keypair,
     owner: &Address,
