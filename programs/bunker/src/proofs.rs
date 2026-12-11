@@ -1,18 +1,18 @@
-//! Kani harness of the owner's signature check, which ends the path from the registry's text to an
-//! execute. The harness stubs Ed25519 with a model. Run it from `programs` with
-//! `cargo kani -p bunker -Z stubbing`.
+//! Kani harnesses of the owner's signature check, which ends the path from the registry's text to an
+//! execute, and of the `OwnerApproved` witness that it returns. The harnesses stub Ed25519 with a
+//! model. Run them from `programs` with `cargo kani -p bunker -Z stubbing`.
 //!
 //! The harness fixes every length, because CBMC unrolls a loop over a symbolic length to the whole
 //! unwind bound. It covers the raw text only. With an off-chain envelope, the run does not end
 //! within minutes.
 
-use core::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering};
 
 use anchor_lang::prelude::*;
 use sdp_intents_bunker_text::offchain::{SignedForm, SIGNING_DOMAIN};
-use sdp_intents_owner_schemes::{Ed25519, OwnerScheme, OwnerSignature};
+use sdp_intents_owner_schemes::{Ed25519, OwnerKind, OwnerScheme, OwnerSignature};
 
-use crate::owner_signature::{verify_owner, OwnerIdentity};
+use crate::owner_signature::{verify_as, verify_owner, OwnerIdentity, OwnerSignatureArgs, SigningOwner};
 
 const MESSAGE_MAX: usize = 96;
 
@@ -60,6 +60,43 @@ fn accepts_only_the_text_or_its_envelope(envelope: &[u8]) {
 
     kani::cover!(accepted, "the program accepts a signature");
     assert!(!accepted || is_expected);
+}
+
+/// Whether the stubbed Ed25519 check accepted the last signature that it read.
+static ACCEPTED: AtomicBool = AtomicBool::new(false);
+
+/// `verify_as` returns an `OwnerApproved` only when the owner's scheme accepted the signature, and
+/// only for a signature of the owner's kind. An ML-DSA-44 owner without its key account refuses.
+#[kani::proof]
+#[kani::stub(brine_ed25519::verify_strict, accepts_or_refuses)]
+#[kani::unwind(97)]
+fn the_owner_witness_needs_an_accepted_signature() {
+    let part: [u8; 2] = kani::any();
+    let signature_kind: u8 = kani::any();
+    let kind = if kani::any() { OwnerKind::Ed25519 } else { OwnerKind::MlDsa44 };
+    let owner = SigningOwner { address: &OWNER, kind };
+    let signature = OwnerSignatureArgs { kind: signature_kind, bytes: &[0; Ed25519::SIGNATURE_LEN] };
+
+    let approved = verify_as(&owner, None, &SignedForm::Text, &signature, &[&part]).is_ok();
+
+    kani::cover!(approved, "the owner's signature is approved");
+    assert!(!approved || (ACCEPTED.load(Ordering::Relaxed) && signature_kind == kind.get()));
+    assert!(!approved || kind == OwnerKind::Ed25519);
+}
+
+/// Ed25519 as an unknown function: it accepts or refuses any signature, and records which.
+fn accepts_or_refuses(
+    _owner: &Address,
+    _signature: &[u8; 64],
+    _pieces: &[&[u8]],
+) -> core::result::Result<(), ProgramError> {
+    let accepted: bool = kani::any();
+    ACCEPTED.store(accepted, Ordering::Relaxed);
+
+    match accepted {
+        true => Ok(()),
+        false => Err(ProgramError::InvalidArgument),
+    }
 }
 
 /// Ed25519 as an unforgeable scheme: it may accept any message, and a message that it accepts is

@@ -13,6 +13,9 @@ use sdp_intents_bunker_text::ConfigAuthority;
 use crate::state::{Bunker, VAULT_SEED};
 use crate::BunkerError;
 
+#[cfg(kani)]
+mod proofs;
+
 /// The bunker's own instructions that an intent may call. Every other call of the bunker, such as a
 /// nested `execute`, stays refused.
 pub(crate) const ADMIN_CALLS: [[u8; 8]; 6] = [
