@@ -154,7 +154,7 @@ async function registered(bunker: string): Promise<RelayedBunker> {
 }
 
 /// The first 8 bytes of `sha256("global:<name>")`, as Anchor names an instruction.
-async function discriminator(name: string): Promise<Uint8Array> {
+export async function discriminator(name: string): Promise<Uint8Array> {
   const hash = await crypto.subtle.digest("SHA-256", Uint8Array.from(utf8(`global:${name}`)));
 
   return new Uint8Array(hash).slice(0, 8);

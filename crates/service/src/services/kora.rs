@@ -394,6 +394,25 @@ pub(crate) async fn submit_owner_call(
     send(service, relay, &AdmittedRelay::sponsored(message, relay, written, &[])?).await
 }
 
+/// Has Kora pay for `message`, which must be `transaction` at the message's blockhash with Kora as
+/// its only signer.
+pub(crate) async fn submit_sponsored(
+    service: &crate::Service,
+    message: &WireMessage,
+    transaction: &Transaction,
+    written: Vec<Address>,
+) -> Result<String, ServiceError> {
+    let relay = service.bunker_relay.as_ref().ok_or_else(|| refused("local-kora is unavailable"))?;
+    let expected = WireMessage::compile(transaction, *message.solana().recent_blockhash(), message.version(), &[])
+        .map_err(failed)?;
+    if message.signers() != [relay.payer] || message.bytes() != expected.bytes() {
+        return Err(refused("the transaction differs from the sponsored call"));
+    }
+
+    message.check_size()?;
+    send(service, relay, &AdmittedRelay::sponsored(message, relay, written, &[])?).await
+}
+
 /// Kora signs, the service sends, and the answer waits until the RPC serves what the transaction wrote.
 async fn send(
     service: &crate::Service,

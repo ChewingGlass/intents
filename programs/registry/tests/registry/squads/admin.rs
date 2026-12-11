@@ -5,10 +5,10 @@
 use anchor_lang::InstructionData;
 use anchor_v2_testing::{Keypair, Signer};
 use sdp_intents_bunker_text::{
-    owned_bunkers, BunkerAccount, ConfigAuthority, ScopeMode, StoredScope, NARROW_SCOPE_RULE, SET_OWNER_ED25519_RULE,
+    owned_bunkers, BunkerAccount, ConfigAuthority, ScopeMode, StoredScope, NARROW_SCOPE_RULE, PROPOSE_OWNER_RULE,
     WIDEN_SCOPE_RULE,
 };
-use sdp_intents_check_call::bunker::OwnerKind;
+use sdp_intents_check_call::bunker::{AcceptProof, BunkerOwner, OwnerChange, OwnerKind};
 use sdp_intents_compiler::Catalog;
 use sdp_intents_planner::Plan;
 use sdp_intents_registry_client as registry_client;
@@ -25,8 +25,13 @@ const ADMIN_ORGANIZATION: &str = "bunker";
 const TRANSFER: &str = "interface:chewing.glass/token.transfer@^1";
 
 /// The interfaces of the `bunker` organization, each with its implementations.
-const ADMIN_INTERFACES: [(&str, &str, &[&str]); 6] = [
-    ("owner.set", definitions::BUNKER_OWNER_SET, &[definitions::BUNKER_OWNER_SET_ED25519]),
+const ADMIN_INTERFACES: [(&str, &str, &[&str]); 7] = [
+    ("owner.propose", definitions::BUNKER_OWNER_PROPOSE, &[definitions::BUNKER_BUNKER_OWNER_PROPOSE]),
+    (
+        "owner.cancelProposal",
+        definitions::BUNKER_OWNER_CANCEL_PROPOSAL,
+        &[definitions::BUNKER_BUNKER_OWNER_CANCEL_PROPOSAL],
+    ),
     ("settings.configure", definitions::BUNKER_SETTINGS_CONFIGURE, &[definitions::BUNKER_BUNKER_SETTINGS_CONFIGURE]),
     ("scope.widen", definitions::BUNKER_SCOPE_WIDEN, &[definitions::BUNKER_BUNKER_SCOPE_WIDEN]),
     ("scope.narrow", definitions::BUNKER_SCOPE_NARROW, &[definitions::BUNKER_BUNKER_SCOPE_NARROW]),
@@ -72,13 +77,25 @@ impl AdminIntent<'_> {
         }
     }
 
-    fn set_owner(vault: &Address, owner: &Address) -> Self {
+    fn propose(vault: &Address, owner: &Address, expires_at: u64) -> Self {
         AdminIntent {
-            interface: definitions::BUNKER_OWNER_SET,
-            implementation: definitions::BUNKER_OWNER_SET_ED25519,
-            interface_id: "bunker/owner.set",
-            implementation_id: "bunker/bunker.owner.set.ed25519",
-            inputs: format!(r#"{{ "vault": "{vault}", "owner": "{owner}", "maxRent": "2000000" }}"#),
+            interface: definitions::BUNKER_OWNER_PROPOSE,
+            implementation: definitions::BUNKER_BUNKER_OWNER_PROPOSE,
+            interface_id: "bunker/owner.propose",
+            implementation_id: "bunker/bunker.owner.propose",
+            inputs: format!(
+                r#"{{ "vault": "{vault}", "owner": "{owner}", "ownerKind": "0", "expiresAt": "{expires_at}" }}"#
+            ),
+        }
+    }
+
+    fn cancel_proposal(vault: &Address) -> Self {
+        AdminIntent {
+            interface: definitions::BUNKER_OWNER_CANCEL_PROPOSAL,
+            implementation: definitions::BUNKER_BUNKER_OWNER_CANCEL_PROPOSAL,
+            interface_id: "bunker/owner.cancelProposal",
+            implementation_id: "bunker/bunker.owner.cancelProposal",
+            inputs: format!(r#"{{ "vault": "{vault}" }}"#),
         }
     }
 
@@ -174,23 +191,33 @@ pub(super) fn run_admin(
     relayer: &Keypair,
     intent: &AdminIntent<'_>,
 ) -> Result<String, Failure> {
-    run_admin_signed(setup, owner, relayer, intent, &[])
-}
-
-/// [`run_admin`] for an intent whose new signers, such as the new owner of `owner.set`, sign the
-/// transaction beside the relayer.
-fn run_admin_signed(
-    setup: &mut Setup,
-    owner: &Keypair,
-    relayer: &Keypair,
-    intent: &AdminIntent<'_>,
-    new_signers: &[&Keypair],
-) -> Result<String, Failure> {
     let plan = admin_plan(setup, relayer, intent)?;
     let call = bunker_call(setup, &plan, owner)?;
-    send_signed_with(setup, owner, relayer, &call, new_signers)?;
+    send_signed_with(setup, owner, relayer, &call, &[])?;
 
     Ok(call.text)
+}
+
+/// The Unix time of the setup's clock, one hour later.
+fn in_one_hour(setup: &Setup) -> u64 {
+    let now = setup.svm.get_sysvar::<solana_clock::Clock>().unix_timestamp;
+
+    u64::try_from(now).unwrap_or_default().saturating_add(3_600)
+}
+
+/// `accept_owner` of the bunker of `owner` by the Ed25519 key `new_owner`, which pays and signs.
+fn accept(setup: &mut Setup, owner: &Keypair, new_owner: &Keypair, expires_at: u64) -> Result<(), Failure> {
+    let change = OwnerChange {
+        bunker: bunker_addresses(&spec_address(&owner.pubkey()))?.bunker(),
+        previous: BunkerOwner { owner: spec_address(&owner.pubkey()), kind: OwnerKind::Ed25519 },
+        next: BunkerOwner { owner: spec_address(&new_owner.pubkey()), kind: OwnerKind::Ed25519 },
+        expires_at,
+    };
+    let payer = spec_address(&new_owner.pubkey());
+    let instruction =
+        bunker_call::accept_owner_instruction(&payer, &change, &AcceptProof::TransactionSigner).map_err(failure)?;
+
+    send(&mut setup.svm, new_owner, &[instruction], &[new_owner])
 }
 
 fn bunker_account(setup: &Setup, owner: &Keypair) -> Result<Vec<u8>, Failure> {
@@ -207,31 +234,35 @@ fn listed(setup: &Setup, owner: &Address, kind: OwnerKind) -> Result<Vec<sdp_int
     owned_bunkers(&account.data, kind).map(<[_]>::to_vec).map_err(|error| failure(format!("{error:?}")))
 }
 
-/// The owner hands the bunker to an Ed25519 key in one step, which the new key signs. The bunker
-/// moves between the two key accounts' lists, every text signed before stops, and only the new
-/// owner's texts run.
+/// The owner proposes an Ed25519 key, which accepts with its own funded transaction. The proposal
+/// lists nothing. The accept moves the bunker between the two key accounts' lists, every text signed
+/// before stops, and only the new owner's texts run.
 #[test]
-fn set_owner_moves_the_bunker_and_only_the_new_owner_signs() {
+fn propose_then_accept_moves_the_bunker_and_only_the_new_owner_signs() {
     let owner = Keypair::new();
     let (mut setup, relayer) = bunker_setup(&owner, VOTE).unwrap();
-    let new_owner = Keypair::new();
+    let new_owner = crate::svm::funded(&mut setup.svm, SOL).unwrap();
     let vault = setup.voter;
     setup.svm.airdrop(&vault, 2 * SOL).unwrap();
     let bunker = bunker_addresses(&spec_address(&owner.pubkey())).unwrap().bunker();
     let pending_plan = super::scope::send_plan_of(&setup, &relayer, Transfer::Static, &Address::new_unique()).unwrap();
     let pending = bunker_call_in(&setup, &pending_plan, &owner, 1).unwrap();
 
-    let intent = AdminIntent::set_owner(&vault, &new_owner.pubkey());
-    let unsigned = run_admin(&mut setup, &owner, &relayer, &intent).unwrap_err();
-    assert!(unsigned.error.contains("not enough signers"), "{unsigned}");
-    let text = run_admin_signed(&mut setup, &owner, &relayer, &intent, &[&new_owner]).unwrap();
-    assert!(text.contains(&format!("to Ed25519 key {}, pay at most", new_owner.pubkey())), "{text}");
-    assert!(text.contains(", and cancel every unexecuted text"), "{text}");
+    let expires_at = in_one_hour(&setup);
+    let text = run_admin(&mut setup, &owner, &relayer, &AdminIntent::propose(&vault, &new_owner.pubkey(), expires_at))
+        .unwrap();
+    assert!(text.contains(&format!("propose key {} of owner kind 0", new_owner.pubkey())), "{text}");
+    assert!(text.contains(&format!("until unix time {expires_at}, and cancel every unexecuted text")), "{text}");
+    assert!(listed(&setup, &new_owner.pubkey(), OwnerKind::Ed25519).unwrap().is_empty());
+    let data = bunker_account(&setup, &owner).unwrap();
+    assert_eq!(BunkerAccount::parse(&data).unwrap().owner(), spec_address(&owner.pubkey()));
 
+    accept(&mut setup, &owner, &new_owner, expires_at).unwrap();
     let data = bunker_account(&setup, &owner).unwrap();
     let stored = BunkerAccount::parse(&data).unwrap();
     assert_eq!(stored.owner(), spec_address(&new_owner.pubkey()));
     assert_eq!(stored.owner_kind(), OwnerKind::Ed25519);
+    assert_eq!(stored.owner_proposal(), None);
     assert!(listed(&setup, &owner.pubkey(), OwnerKind::Ed25519).unwrap().is_empty());
     assert_eq!(listed(&setup, &new_owner.pubkey(), OwnerKind::Ed25519).unwrap(), [bunker]);
 
@@ -245,6 +276,22 @@ fn set_owner_moves_the_bunker_and_only_the_new_owner_signs() {
     let call = bunker_call_of(&setup, &plan, &new_owner, addresses, 0).unwrap();
     send_signed(&mut setup, &new_owner, &relayer, &call, &call.text.clone()).unwrap();
     assert_eq!(lamports(&setup.svm, &to), SOL);
+}
+
+/// The owner's cancel intent clears the proposal, so the new key's accept then fails.
+#[test]
+fn a_cancelled_proposal_accepts_nothing() {
+    let owner = Keypair::new();
+    let (mut setup, relayer) = bunker_setup(&owner, VOTE).unwrap();
+    let new_owner = crate::svm::funded(&mut setup.svm, SOL).unwrap();
+    let vault = setup.voter;
+    let expires_at = in_one_hour(&setup);
+    run_admin(&mut setup, &owner, &relayer, &AdminIntent::propose(&vault, &new_owner.pubkey(), expires_at)).unwrap();
+
+    let text = run_admin(&mut setup, &owner, &relayer, &AdminIntent::cancel_proposal(&vault)).unwrap();
+    assert!(text.contains("cancel the owner proposal of bunker of"), "{text}");
+    let refused = accept(&mut setup, &owner, &new_owner, expires_at).unwrap_err();
+    assert!(refused.is(bunker::BunkerError::NoOwnerProposal), "{refused}");
 }
 
 /// The vault sets the longest window of the owner's texts. Every text signed before stops.
@@ -305,21 +352,20 @@ fn widen_and_narrow_each_move_the_scope_one_way() {
     assert_eq!(send_one(&mut setup, &owner, &relayer, Transfer::Static).unwrap(), SOL);
 }
 
-/// The scope check holds for admin intents too: a scope without `set_owner` refuses it.
+/// The scope check holds for admin intents too: a scope without `propose_owner` refuses it.
 #[test]
-fn a_scope_without_set_owner_refuses_it() {
+fn a_scope_without_propose_owner_refuses_it() {
     let owner = Keypair::new();
     let (mut setup, relayer) = bunker_setup(&owner, VOTE).unwrap();
     let vault = setup.voter;
     set_scope(&mut setup, &owner, &relayer, &[TRANSFER], &[], ScopeMode::Scoped).unwrap();
 
-    let new_owner = Keypair::new();
-    let intent = AdminIntent::set_owner(&vault, &new_owner.pubkey());
-    let refused = run_admin_signed(&mut setup, &owner, &relayer, &intent, &[&new_owner]).unwrap_err();
+    let intent = AdminIntent::propose(&vault, &Keypair::new().pubkey(), in_one_hour(&setup));
+    let refused = run_admin(&mut setup, &owner, &relayer, &intent).unwrap_err();
     assert!(refused.is(bunker::BunkerError::OutOfScope), "{refused}");
 
-    set_scope(&mut setup, &owner, &relayer, &[SET_OWNER_ED25519_RULE], &[], ScopeMode::Scoped).unwrap();
-    run_admin_signed(&mut setup, &owner, &relayer, &intent, &[&new_owner]).unwrap();
+    set_scope(&mut setup, &owner, &relayer, &[PROPOSE_OWNER_RULE], &[], ScopeMode::Scoped).unwrap();
+    run_admin(&mut setup, &owner, &relayer, &intent).unwrap();
 }
 
 /// The vault adds vault 1: its wallet lookup names the bunker and index 1, and its own book labels
@@ -383,6 +429,40 @@ fn a_config_authority_takes_the_admin_calls_from_the_owner() {
     assert_eq!(BunkerAccount::parse(&data).unwrap().maximum().seconds(), 86_400);
 
     assert_eq!(send_one(&mut setup, &owner, &relayer, Transfer::Static).unwrap(), SOL);
+}
+
+/// With a config authority, the owner's propose intent refuses and the authority proposes directly.
+/// The new key accepts as it does after the vault's proposal.
+#[test]
+fn the_config_authority_proposes_as_the_vault_does() {
+    let owner = Keypair::new();
+    let (mut setup, relayer) = bunker_setup(&owner, VOTE).unwrap();
+    let vault = setup.voter;
+    let cold = crate::svm::funded(&mut setup.svm, SOL).unwrap();
+    let new_owner = crate::svm::funded(&mut setup.svm, SOL).unwrap();
+    run_admin(&mut setup, &owner, &relayer, &AdminIntent::set_config_authority(&vault, &cold.pubkey())).unwrap();
+    let expires_at = in_one_hour(&setup);
+
+    let by_vault = AdminIntent::propose(&vault, &new_owner.pubkey(), expires_at);
+    let refused = run_admin(&mut setup, &owner, &relayer, &by_vault).unwrap_err();
+    assert!(refused.is(bunker::BunkerError::WrongAuthority), "{refused}");
+
+    let bunker = bunker_addresses(&spec_address(&owner.pubkey())).unwrap().bunker();
+    let meta = |address, role| sdp_intents_planner::AccountMeta { address, role };
+    let args = bunker::ProposeOwnerArgs { vault_index: 0, owner: new_owner.pubkey(), owner_kind: 0, expires_at };
+    let propose = Instruction {
+        program: spec_address(&bunker::ID),
+        accounts: vec![
+            meta(bunker, sdp_intents_spec::AccountRole::Writable),
+            meta(spec_address(&cold.pubkey()), sdp_intents_spec::AccountRole::ReadonlySigner),
+        ],
+        data: bunker::instruction::ProposeOwner { args }.data(),
+    };
+    send(&mut setup.svm, &cold, &[propose], &[&cold]).unwrap();
+    assert!(listed(&setup, &new_owner.pubkey(), OwnerKind::Ed25519).unwrap().is_empty());
+
+    accept(&mut setup, &owner, &new_owner, expires_at).unwrap();
+    assert_eq!(listed(&setup, &new_owner.pubkey(), OwnerKind::Ed25519).unwrap(), [bunker]);
 }
 
 /// `configure` of the bunker of `owner`, signed directly by `authority`.

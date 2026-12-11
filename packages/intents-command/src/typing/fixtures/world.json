@@ -1606,7 +1606,7 @@
     {
       "spec": "sdp-intents@2",
       "kind": "interface",
-      "id": "bunker/owner.set",
+      "id": "bunker/owner.propose",
       "version": "1.0.0",
       "inputs": [
         {
@@ -1615,30 +1615,53 @@
           "signer": true
         },
         {
-          "name": "maxRent",
-          "type": "u64",
-          "display": {
-            "amount": {
-              "mint": "11111111111111111111111111111111"
-            }
-          },
-          "default": "2000000"
+          "name": "owner",
+          "type": "address"
         },
         {
-          "name": "owner",
-          "type": "address",
-          "signer": true
+          "name": "ownerKind",
+          "type": "u8",
+          "default": "0"
+        },
+        {
+          "name": "expiresAt",
+          "type": "u64"
         }
       ],
       "outputs": [],
-      "display": "Set bunker owner to {inputs.owner} for at most {inputs.maxRent} SOL of rent",
+      "display": "Propose new bunker key {inputs.owner} until {inputs.expiresAt}",
       "keywords": ["rotate", "owner key"],
       "postConditions": [
         {
           "outflow": {
             "from": "{inputs.vault}",
             "mint": "11111111111111111111111111111111",
-            "max": "{inputs.maxRent}"
+            "max": "0"
+          }
+        }
+      ]
+    },
+    {
+      "spec": "sdp-intents@2",
+      "kind": "interface",
+      "id": "bunker/owner.cancelProposal",
+      "version": "1.0.0",
+      "inputs": [
+        {
+          "name": "vault",
+          "type": "address",
+          "signer": true
+        }
+      ],
+      "outputs": [],
+      "display": "Cancel bunker owner proposal",
+      "keywords": ["rotate", "owner key"],
+      "postConditions": [
+        {
+          "outflow": {
+            "from": "{inputs.vault}",
+            "mint": "11111111111111111111111111111111",
+            "max": "0"
           }
         }
       ]
@@ -4527,10 +4550,19 @@
       ]
     ],
     [
-      "bunker/owner.set",
+      "bunker/owner.propose",
       [
         {
-          "id": "bunker/bunker.owner.set.ed25519",
+          "id": "bunker/bunker.owner.propose",
+          "version": "1.0.0"
+        }
+      ]
+    ],
+    [
+      "bunker/owner.cancelProposal",
+      [
+        {
+          "id": "bunker/bunker.owner.cancelProposal",
           "version": "1.0.0"
         }
       ]

@@ -3,14 +3,15 @@ use anchor_lang::prelude::*;
 use sdp_intents_bunker_text::{
     BunkerNonces, ConfigAuthority, Lane, MessageAge, ScopeEntry, ScopeMode, SignatureHash, BUNKER_BUMP_OFFSET,
     BUNKER_CONFIG_AUTHORITY_OFFSET, BUNKER_CREATE_KEY_OFFSET, BUNKER_EPOCH_OFFSET, BUNKER_HEADER_LEN,
-    BUNKER_LANES_OFFSET, BUNKER_MAXIMUM_AGE_OFFSET, BUNKER_OWNER_KIND_OFFSET, BUNKER_RESERVED_LEN,
-    BUNKER_RESERVED_OFFSET, BUNKER_SCOPE_ENTRIES_OFFSET, BUNKER_SCOPE_MODE_OFFSET, BUNKER_VERSION_OFFSET, LANES,
-    SCOPE_ENTRY_LEN,
+    BUNKER_LANES_OFFSET, BUNKER_MAXIMUM_AGE_OFFSET, BUNKER_OWNER_KIND_OFFSET, BUNKER_OWNER_PROPOSAL_OFFSET,
+    BUNKER_RESERVED_LEN, BUNKER_RESERVED_OFFSET, BUNKER_SCOPE_ENTRIES_OFFSET, BUNKER_SCOPE_MODE_OFFSET,
+    BUNKER_VERSION_OFFSET, LANES, SCOPE_ENTRY_LEN,
 };
 use sdp_intents_owner_schemes::{Ed25519, MlDsa44, OwnerKind, OwnerScheme};
 
-use crate::admin::{AdminApproved, ProvenOwner};
+use crate::admin::AdminApproved;
 use crate::owner_signature::{OwnerApproved, SigningOwner};
+use crate::rotation::{ProposalCommitment, ProvenOwner};
 use crate::BunkerError;
 
 pub const BUNKER_SEED: &[u8] = sdp_intents_bunker_text::BUNKER_SEED;
@@ -51,8 +52,9 @@ impl StoredMessageAge {
 /// bunker and an index. Each text that the owner signs names the nonce of one lane
 /// (`sdp_intents_bunker_text::BunkerNonces`). `scope_mode` is a `sdp_intents_bunker_text::ScopeMode`.
 ///
-/// `owner`, `owner_kind` and `config_authority` are private. Only writers that take a witness of a
-/// verified owner signature or of an admitted signer change them.
+/// `owner`, `owner_kind`, `config_authority` and `owner_proposal` are private. Only writers that take
+/// a witness of a verified owner signature, of an admitted signer, or of a proven new owner change
+/// them.
 #[account]
 #[repr(C)]
 pub struct BunkerV1 {
@@ -67,6 +69,8 @@ pub struct BunkerV1 {
     pub create_key: Address,
     /// A [`ConfigAuthority`], which [`BunkerV1::config_authority`] reads.
     config_authority: Address,
+    /// The commitment of the pending owner (`sdp_intents_bunker_text::OwnerProposal`), or zero bytes.
+    owner_proposal: [u8; 32],
     pub reserved: [u8; BUNKER_RESERVED_LEN],
 }
 
@@ -85,6 +89,7 @@ const _: () = {
     assert!(core::mem::offset_of!(BunkerV1, max_message_age) == BUNKER_MAXIMUM_AGE_OFFSET);
     assert!(core::mem::offset_of!(BunkerV1, create_key) == BUNKER_CREATE_KEY_OFFSET);
     assert!(core::mem::offset_of!(BunkerV1, config_authority) == BUNKER_CONFIG_AUTHORITY_OFFSET);
+    assert!(core::mem::offset_of!(BunkerV1, owner_proposal) == BUNKER_OWNER_PROPOSAL_OFFSET);
     assert!(core::mem::offset_of!(BunkerV1, reserved) == BUNKER_RESERVED_OFFSET);
     assert!(core::mem::size_of::<ScopeEntry>() == SCOPE_ENTRY_LEN);
     assert!(core::mem::align_of::<ScopeEntry>() == 1);
@@ -136,9 +141,24 @@ impl BunkerV1 {
         ConfigAuthority::read(&self.config_authority.to_bytes())
     }
 
-    pub(crate) fn set_owner(&mut self, owner: &ProvenOwner, _approved: &AdminApproved) {
+    pub fn owner_proposal(&self) -> &[u8; 32] {
+        &self.owner_proposal
+    }
+
+    /// Records the proposal that `commitment` names, in place of any earlier one.
+    pub(crate) fn propose_owner(&mut self, commitment: &ProposalCommitment, _approved: &AdminApproved) {
+        self.owner_proposal = commitment.bytes();
+    }
+
+    pub(crate) fn clear_owner_proposal(&mut self, _approved: &AdminApproved) {
+        self.owner_proposal = [0; 32];
+    }
+
+    /// Makes the proven owner the owner, and clears the proposal that it accepted.
+    pub(crate) fn accept_owner(&mut self, owner: &ProvenOwner) {
         self.owner = *owner.address();
         self.owner_kind = owner.kind().get();
+        self.owner_proposal = [0; 32];
     }
 
     pub(crate) fn set_config_authority(&mut self, authority: ConfigAuthority, _approved: &AdminApproved) {
@@ -172,6 +192,7 @@ impl BunkerV1 {
             max_message_age: MessageAge::DEFAULT.into(),
             create_key,
             config_authority: Address::new_from_array(ConfigAuthority::Owner.stored()),
+            owner_proposal: [0; 32],
             reserved: [0; BUNKER_RESERVED_LEN],
         }
     }

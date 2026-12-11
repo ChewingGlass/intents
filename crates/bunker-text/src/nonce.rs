@@ -177,7 +177,7 @@ impl BunkerNonces {
     }
 }
 
-fn hash(parts: &[&[u8]]) -> [u8; 32] {
+pub(crate) fn hash(parts: &[&[u8]]) -> [u8; 32] {
     solana_sha256_hasher::hashv(parts).to_bytes()
 }
 

@@ -20,8 +20,8 @@ use sdp_intents_spec::wire::DocumentIdV1;
 use sdp_intents_spec::{is_id_part, Address};
 
 pub use admin::{
-    ADD_VAULT_RULE, ADMIN_ORGANIZATION, CONFIGURE_RULE, NARROW_SCOPE_RULE, SET_CONFIG_AUTHORITY_RULE,
-    SET_OWNER_ED25519_RULE, WIDEN_SCOPE_RULE,
+    ADD_VAULT_RULE, ADMIN_ORGANIZATION, CANCEL_OWNER_PROPOSAL_RULE, CONFIGURE_RULE, NARROW_SCOPE_RULE,
+    PROPOSE_OWNER_RULE, SET_CONFIG_AUTHORITY_RULE, WIDEN_SCOPE_RULE,
 };
 pub use change::{ScopeChangeError, ScopeNarrowing, ScopeWidening};
 pub use wrapper::stated_implementation;

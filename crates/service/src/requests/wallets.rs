@@ -90,3 +90,15 @@ pub(crate) struct RelaySignature {
     pub address: String,
     pub signature: String,
 }
+
+/// The ML-DSA-44 new owner's accept of a proposal, which Kora sponsors. `owner` is the base58
+/// SHA-256 of the key, and `expiresAt` is the proposal's Unix time. `prepare` answers the accept
+/// text, and `submit` sends the base58 signature of it.
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) enum AcceptOwnerRequest {
+    #[serde(rename_all = "camelCase")]
+    Prepare { owner: String, expires_at: String },
+    #[serde(rename_all = "camelCase")]
+    Submit { owner: String, expires_at: String, signature: String },
+}

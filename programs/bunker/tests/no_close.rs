@@ -8,8 +8,10 @@ use std::path::{Path, PathBuf};
 
 /// Each instruction of the program. A new one must not close or shrink a bunker account to zero.
 /// If it does, the open text needs a nonce first.
-const INSTRUCTIONS: [&str; 15] = [
-    "set_owner",
+const INSTRUCTIONS: [&str; 17] = [
+    "propose_owner",
+    "cancel_owner_proposal",
+    "accept_owner",
     "configure",
     "widen_scope",
     "narrow_scope",
@@ -31,14 +33,15 @@ const ACCOUNT_CHANGES: [&str; 6] = ["close", "realloc", "resize", "assign", "set
 
 /// Each call of [`ACCOUNT_CHANGES`] in the program, by file. `widen_scope` and `narrow_scope` set the
 /// bunker to the capacity of its entries, which holds the fixed part. `new_bunker` grows the key
-/// account for `open` and `set_owner`, and `register_key` grows it too. `set_owner` shrinks the old
-/// owner's key account by one list entry, never below its fixed part. `execute` and
-/// `close_signature_buffer` close only a signature buffer, through `signature_source::close`. The
-/// buffer's seeds start with `SIGNATURE_BUFFER_SEED`, so a buffer is never a bunker.
-const KNOWN_CHANGES: [(&str, &str); 12] = [
+/// account for `open` and `accept_owner`, and `register_key` grows it too. `accept_owner` shrinks the
+/// old owner's key account by one list entry, never below its fixed part. `accept_owner`, `execute`
+/// and `close_signature_buffer` close only a signature buffer, through `signature_source::close`.
+/// The buffer's seeds start with `SIGNATURE_BUFFER_SEED`, so a buffer is never a bunker.
+const KNOWN_CHANGES: [(&str, &str); 13] = [
+    ("instructions/accept_owner.rs", "close"),
+    ("instructions/accept_owner.rs", "realloc_account"),
     ("instructions/execute.rs", "close"),
     ("instructions/register_key.rs", "realloc_account"),
-    ("instructions/set_owner.rs", "realloc_account"),
     ("instructions/signature_buffer.rs", "close"),
     ("lib.rs", "close_signature_buffer"),
     ("new_bunker.rs", "realloc_account"),

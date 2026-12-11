@@ -14,17 +14,24 @@ fn intent(interface: &str, implementation: &str, inputs: &str) -> String {
 #[test]
 fn every_admin_intent_compiles() {
     let payer = solana_address::Address::new_from_array([3; 32]);
-    let owner = format!(r#"{{ "vault": "{VAULT}", "owner": "{OWNER}", "maxRent": "2000000" }}"#);
+    let owner = format!(r#"{{ "vault": "{VAULT}", "owner": "{OWNER}", "ownerKind": "1", "expiresAt": "1797000000" }}"#);
     let scope = |list: &str| {
         format!(r#"{{ "vault": "{VAULT}", "{list}": ["org:ore.com"], "mode": "scoped", "maxRent": "1" }}"#)
     };
     let cases = [
         (
-            definitions::BUNKER_OWNER_SET,
-            definitions::BUNKER_OWNER_SET_ED25519,
-            "bunker/owner.set",
-            "bunker/bunker.owner.set.ed25519",
+            definitions::BUNKER_OWNER_PROPOSE,
+            definitions::BUNKER_BUNKER_OWNER_PROPOSE,
+            "bunker/owner.propose",
+            "bunker/bunker.owner.propose",
             owner,
+        ),
+        (
+            definitions::BUNKER_OWNER_CANCEL_PROPOSAL,
+            definitions::BUNKER_BUNKER_OWNER_CANCEL_PROPOSAL,
+            "bunker/owner.cancelProposal",
+            "bunker/bunker.owner.cancelProposal",
+            format!(r#"{{ "vault": "{VAULT}" }}"#),
         ),
         (
             definitions::BUNKER_SETTINGS_CONFIGURE,

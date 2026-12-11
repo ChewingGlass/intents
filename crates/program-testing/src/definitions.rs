@@ -16,9 +16,13 @@ pub const SQUADS_V4_PROPOSE: &str =
 pub const MULTISIG_EXECUTE: &str = include_str!("../../../definitions/chewing.glass/interfaces/multisig/execute.json");
 pub const SQUADS_V4_EXECUTE: &str =
     include_str!("../../../definitions/chewing.glass/implementations/squads/v4/execute.json");
-pub const BUNKER_OWNER_SET: &str = include_str!("../../../definitions/bunker/interfaces/owner/set.json");
-pub const BUNKER_OWNER_SET_ED25519: &str =
-    include_str!("../../../definitions/bunker/implementations/bunker/owner/set/ed25519.json");
+pub const BUNKER_OWNER_PROPOSE: &str = include_str!("../../../definitions/bunker/interfaces/owner/propose.json");
+pub const BUNKER_BUNKER_OWNER_PROPOSE: &str =
+    include_str!("../../../definitions/bunker/implementations/bunker/owner/propose.json");
+pub const BUNKER_OWNER_CANCEL_PROPOSAL: &str =
+    include_str!("../../../definitions/bunker/interfaces/owner/cancelProposal.json");
+pub const BUNKER_BUNKER_OWNER_CANCEL_PROPOSAL: &str =
+    include_str!("../../../definitions/bunker/implementations/bunker/owner/cancelProposal.json");
 pub const BUNKER_SETTINGS_CONFIGURE: &str =
     include_str!("../../../definitions/bunker/interfaces/settings/configure.json");
 pub const BUNKER_BUNKER_SETTINGS_CONFIGURE: &str =

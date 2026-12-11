@@ -36,6 +36,7 @@ import type { Session } from "@/devnet/session";
 import { SessionContext } from "@/devnet/session-context";
 import { isTemporaryTestKeyWallet } from "@/devnet/test-key";
 import { walletClient } from "@/devnet/wallets";
+import { AcceptOwnerPage } from "./AcceptOwner";
 import { ActivityList } from "./Activity";
 import { Connect } from "./Connect";
 import { ContactsPage } from "./Contacts";
@@ -75,6 +76,19 @@ function useRoute(): [Route | null, (route: Route | null) => void] {
 export function App() {
   const [route, setRoute] = useRoute();
   const [session, setSession] = useState<Session | null>(null);
+
+  if (route?.page === "accept" && session === null)
+    return (
+      <div className="mx-auto flex min-h-dvh w-full max-w-lg flex-col py-(--layout-app-section-y) ps-(--layout-margin) pe-(--layout-margin)">
+        <AcceptOwnerPage
+          proposal={route.proposal}
+          onAccepted={(accepted) => {
+            setSession(accepted);
+            setRoute({ page: "wallet" });
+          }}
+        />
+      </div>
+    );
 
   if (route === null || session === null) {
     return (
@@ -298,6 +312,8 @@ function RoutePage(props: {
       );
     case "rotation":
       return <RotationPage onLanded={state.onLanded} onRotated={props.onSession} />;
+    case "accept":
+      return <AcceptOwnerPage proposal={route.proposal} onAccepted={props.onSession} />;
     case "join":
     case "multisig":
       return (

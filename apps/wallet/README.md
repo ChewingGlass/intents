@@ -44,12 +44,15 @@ A send that does not fit one transaction with its 2,420-byte signature goes in t
 writes the signature to its signature buffer, then sends the execute that reads it. The relay's fee
 counts the signature of both transactions.
 
-The Owner key page moves the bunker to a Solana wallet's Ed25519 key. The new key first signs a
-test message, which the page checks as the bunker would. The current owner then signs
-`bunker/owner.set`, the new key signs its transaction, and the page connects as the new key. The
-bunker lists itself under a key only with that key's signature. An ML-DSA-44 key cannot sign a
-transaction, so the page does not move a bunker to a post-quantum key. The passkey keeps two seed
-slots, `current` and `next`, for a later rotation to a post-quantum key.
+The Owner key page moves the bunker to a new key in two steps. The new key is a post-quantum key
+that the passkey keeps in its `next` seed slot, a Solana wallet in this browser, or a key on another
+device. A key in this browser signs a test message first, which the page checks as the bunker would.
+The current owner then signs `bunker/owner.propose`, which names the new key and an expiry six days
+out, and lists nothing. The new key accepts in the same page, or on its own device through a link
+(`#accept?…`) that names the vault, the bunker, the key, its kind and the expiry. The accept page
+checks that the bunker stores that proposal. A Solana wallet signs and pays for its own accept. A
+post-quantum key signs the accept text, and the relay sponsors the accept. The page then connects as
+the new key, and a post-quantum key moves from the `next` slot to `current`.
 
 On devnet the passkey signs in the wallet's origin. A mainnet build must name another signer
 origin: `SIGNER_ORIGIN` has the type `SignerOriginOf<typeof CLUSTER>`, so a mainnet build with the

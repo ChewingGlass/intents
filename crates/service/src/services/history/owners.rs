@@ -1,6 +1,6 @@
-//! The owner that a bunker had when each of its texts ran. `open` and `set_owner` list the bunker
-//! in the key account of the new owner, and their arguments name that owner and its kind. A
-//! `set_owner` also names the key account of the owner before it. So history walks back
+//! The owner that a bunker had when each of its texts ran. `open` and `accept_owner` list the bunker
+//! in the key account of the new owner, and their arguments name that owner and its kind. An
+//! `accept_owner` also names the key account of the owner before it. So history walks back
 //! from the bunker's current owner: in the history of the owner's key account, the newest
 //! transaction that listed the bunker made that owner the owner. The owners come only from these
 //! transactions and the bunker's account, and never from a request.
@@ -18,7 +18,10 @@ use serde_json::Value;
 use solana_signature::Signature;
 
 use sdp_intents_chain::{CachedRpc, Freshness, SignedEntry};
-use sdp_intents_client::bunker::{bunker_owner, bunker_owner_kind, key_account_address, OwnerKind, BUNKER_PROGRAM};
+use sdp_intents_client::bunker::{
+    bunker_owner, bunker_owner_kind, key_account_address, OwnerKind, ACCEPT_OWNER_BUNKER, ACCEPT_OWNER_KEY,
+    ACCEPT_OWNER_PREVIOUS_KEY, BUNKER_PROGRAM,
+};
 use sdp_intents_registry_client::instruction_discriminator;
 use sdp_intents_spec::Address;
 
@@ -32,9 +35,6 @@ const KEY_HISTORY_PAGE: usize = 1000;
 
 /// `open` names the bunker after the payer and the create key.
 const OPENED_BUNKER: usize = 2;
-const SET_OWNER_BUNKER: usize = 0;
-const SET_OWNER_PREVIOUS_KEY: usize = 2;
-const SET_OWNER_KEY: usize = 3;
 
 /// A bunker's owner, and the kind whose scheme verifies its signatures.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -146,15 +146,15 @@ fn listing(call: &ProgramCall, bunker: &Address, key: &Address) -> Option<Listin
     let (discriminator, args) = call.data.split_first_chunk::<8>()?;
     let account = |at: usize| call.accounts.get(at);
 
-    if *discriminator == instruction_discriminator("set_owner") {
-        if account(SET_OWNER_BUNKER) != Some(bunker) {
+    if *discriminator == instruction_discriminator("accept_owner") {
+        if account(ACCEPT_OWNER_BUNKER) != Some(bunker) {
             return None;
         }
 
-        let previous_key = *account(SET_OWNER_PREVIOUS_KEY)?;
-        let owner = BunkerOwner::named(args.get(1..)?)?;
+        let previous_key = *account(ACCEPT_OWNER_PREVIOUS_KEY)?;
+        let owner = BunkerOwner::named(args)?;
 
-        return match (account(SET_OWNER_KEY) == Some(key), previous_key == *key) {
+        return match (account(ACCEPT_OWNER_KEY) == Some(key), previous_key == *key) {
             (true, _) => Some(Listing::Listed { owner, previous_key: Some(previous_key) }),
             (false, true) => Some(Listing::Unlisted),
             (false, false) => None,
@@ -336,7 +336,7 @@ mod tests {
     use solana_rpc_client_api::request::RpcRequest;
     use solana_signer::Signer as _;
 
-    use sdp_intents_client::bunker::{BunkerHeaderV1, MlDsa44, OwnerScheme as _};
+    use sdp_intents_client::bunker::{self, BunkerHeaderV1, MlDsa44, OwnerScheme as _};
     use sdp_intents_client::json::{base58, base64};
     use sdp_intents_client::{Blockhash, MessageVersion, WireMessage};
     use sdp_intents_planner::{AccountMeta, Budget, Instruction, LandedCall, Transaction};
@@ -348,7 +348,6 @@ mod tests {
     };
 
     const FEE: u64 = 5_000;
-    const VAULT: Address = Address([2; 32]);
 
     fn key_of(owner: &BunkerOwner) -> Address {
         key_account_address(owner.kind, &owner.owner).unwrap()
@@ -375,8 +374,9 @@ mod tests {
             priority_fee_lamports: 0,
         };
         let message = WireMessage::compile(&transaction, Blockhash::default(), MessageVersion::V1, &[]).unwrap();
+        let signatures = vec![[7; 64]; message.signers().len()];
 
-        json!({ "slot": 1, "meta": { "err": null }, "transaction": [base64(&message.signed(&[[7; 64]]).unwrap()), "base64"] })
+        json!({ "slot": 1, "meta": { "err": null }, "transaction": [base64(&message.signed(&signatures).unwrap()), "base64"] })
     }
 
     fn opened_by(owner: &BunkerOwner) -> Instruction {
@@ -386,11 +386,19 @@ mod tests {
         Instruction { program: BUNKER_PROGRAM, accounts: accounts.to_vec(), data }
     }
 
-    fn set_owner(previous: &BunkerOwner, owner: &BunkerOwner) -> Instruction {
-        let accounts = [BUNKER, VAULT, key_of(previous), key_of(owner), Address([0; 32])].map(meta);
-        let data = [&instruction_discriminator("set_owner")[..], &[0], &owner.owner.0, &[owner.kind.get()]].concat();
+    /// The new owner's `accept_owner`, as the wallet builds it.
+    fn accepted(previous: &BunkerOwner, owner: &BunkerOwner) -> Instruction {
+        let of = |owner: &BunkerOwner| bunker::BunkerOwner { owner: owner.owner, kind: owner.kind };
+        let change = bunker::OwnerChange { bunker: BUNKER, previous: of(previous), next: of(owner), expires_at: 1 };
+        let signature = [0; MlDsa44::SIGNATURE_LEN];
+        let proof = match owner.kind {
+            OwnerKind::Ed25519 => bunker::AcceptProof::TransactionSigner,
+            OwnerKind::MlDsa44 => {
+                bunker::AcceptProof::Signature(bunker::OwnerSignature::new(MlDsa44::KIND, &signature))
+            }
+        };
 
-        Instruction { program: BUNKER_PROGRAM, accounts: accounts.to_vec(), data }
+        bunker::accept_owner_instruction(&Address([5; 32]), &change, &proof).unwrap()
     }
 
     /// A text that only names the bunker, which lists nothing.
@@ -415,23 +423,6 @@ mod tests {
         json!({ "context": { "slot": 100 }, "value": [account] })
     }
 
-    /// `bunker/owner.set` runs the instruction that the definition names.
-    #[test]
-    fn set_owner_has_the_discriminator_of_the_definition() {
-        let definition: Value = serde_json::from_str(include_str!(
-            "../../../../../definitions/bunker/implementations/bunker/owner/set/ed25519.json"
-        ))
-        .unwrap();
-
-        assert_eq!(
-            definition.pointer("/recipe/instructions/0/data/0/value"),
-            Some(&json!(instruction_discriminator("set_owner")
-                .iter()
-                .map(|byte| format!("{byte:02x}"))
-                .collect::<String>()))
-        );
-    }
-
     /// A opens the bunker and signs texts, rotates it to B, and B rotates it to the ML-DSA-44
     /// owner C. Each text verifies with the key of the owner when it ran, and a text that A signed
     /// after the rotation does not. The page reads only the open, which it does not hold.
@@ -445,10 +436,10 @@ mod tests {
         let page = [&by_c, &to_c, &late_a, &by_b, &to_b, &by_a].map(Clone::clone);
         let held = [
             (by_c.signature, answer(vec![text()])),
-            (to_c.signature, answer(vec![text(), set_owner(&owner_b, &c.owner)])),
+            (to_c.signature, answer(vec![text(), accepted(&owner_b, &c.owner)])),
             (late_a.signature, answer(vec![text()])),
             (by_b.signature, answer(vec![text()])),
-            (to_b.signature, answer(vec![text(), set_owner(&owner_a, &owner_b)])),
+            (to_b.signature, answer(vec![text(), accepted(&owner_a, &owner_b)])),
             (by_a.signature, answer(vec![text()])),
         ];
         let known: HashMap<Signature, &Value> = held.iter().map(|(signature, answer)| (*signature, answer)).collect();
@@ -506,7 +497,7 @@ mod tests {
         let mocks = [
             (RpcRequest::GetMultipleAccounts, bunker_account(&owner_b)),
             (RpcRequest::GetSignaturesForAddress, signatures(&[&to_a, &to_b])),
-            (RpcRequest::GetTransaction, answer(vec![set_owner(&owner_b, &owner_a)])),
+            (RpcRequest::GetTransaction, answer(vec![accepted(&owner_b, &owner_a)])),
         ];
         let service = crate::tests::service_with(mocks.into_iter().collect());
 

@@ -13,7 +13,9 @@ export const BUNKER_SCOPE_MODE_OFFSET = DISCRIMINATOR_BYTES + 323;
 export const BUNKER_MAXIMUM_AGE_OFFSET = DISCRIMINATOR_BYTES + 324;
 export const BUNKER_CREATE_KEY_OFFSET = DISCRIMINATOR_BYTES + 328;
 /// The config authority at `DISCRIMINATOR_BYTES + 360` takes any 32 bytes, so the page reads past it.
-export const BUNKER_RESERVED_OFFSET = DISCRIMINATOR_BYTES + 392;
+/// The commitment of the pending owner proposal, or zero bytes for none.
+export const BUNKER_OWNER_PROPOSAL_OFFSET = DISCRIMINATOR_BYTES + 392;
+export const BUNKER_RESERVED_OFFSET = DISCRIMINATOR_BYTES + 424;
 export const BUNKER_HEADER_END = DISCRIMINATOR_BYTES + BUNKER_HEADER_LEN;
 
 /// The scope's entry count, a `u32`, follows the header, and the entries follow the count.

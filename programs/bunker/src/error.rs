@@ -52,6 +52,12 @@ pub enum BunkerError {
     NotPauseAuthority,
     #[msg("The signer is not the bunker program's upgrade authority")]
     NotUpgradeAuthority,
-    #[msg("The new owner does not sign the transaction, or is an ML-DSA-44 key, which cannot sign one")]
+    #[msg(
+        "An Ed25519 new owner does not sign the transaction, or an ML-DSA-44 new owner does not sign the accept text"
+    )]
     NewOwnerUnproven,
+    #[msg("The bunker holds no proposal of this owner, kind and expiry, or a later admin call cancelled it")]
+    NoOwnerProposal,
+    #[msg("The owner proposal has expired, or its expiry is not in the next seven days")]
+    ProposalExpiry,
 }

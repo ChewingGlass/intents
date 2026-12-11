@@ -2,7 +2,7 @@ import { base58, toBase64 } from "@sdp/intents-client/encoding";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { BUNKER_PROGRAM } from "@/data";
-import { readBunkerState } from "@/devnet/bunker-state";
+import { readBunkerState, readOwnerRotation } from "@/devnet/bunker-state";
 import { hash, utf8 } from "@/devnet/bytes";
 import type { RawAccount } from "@/devnet/rpc";
 
@@ -53,13 +53,17 @@ describe("readBunkerState", () => {
     expect(state.scope).toEqual({ mode: "scoped", entries: [] });
   });
 
-  it("reads a bunker with a config authority and refuses a nonzero reserved byte", async () => {
+  it("reads a bunker with a config authority and a proposal, and refuses a nonzero reserved byte", async () => {
     const data = await bunkerBytes();
     data.set(new Uint8Array(32).fill(5), 8 + 360);
+    data.set(new Uint8Array(32).fill(6), 8 + 392);
     chain.account = accountOf(data);
     expect((await readBunkerState(identity, base58(OWNER))).scope.mode).toBe("scoped");
+    expect((await readOwnerRotation(identity.bunker)).ownerProposal).toEqual(
+      new Uint8Array(32).fill(6)
+    );
 
-    data[8 + 392] = 1;
+    data[8 + 424] = 1;
     chain.account = accountOf(data);
     await expect(readBunkerState(identity, base58(OWNER))).rejects.toThrow(
       "account data is invalid"

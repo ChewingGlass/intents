@@ -233,9 +233,8 @@ export async function signBunkerText(service, request, signer) {
 }
 
 /// Lands a text that `signBunkerText` signed, and answers the signatures of its transactions. Kora
-/// relays it, or the local wallet at `wallet` pays and sends it. Each of `newSigners`, such as the
-/// new owner of `bunker/owner.set`, signs the transaction beside the payer.
-export async function landBunkerText(service, { started, signature }, wallet = LOCAL_WALLET, newSigners = []) {
+/// relays it, or the local wallet at `wallet` pays and sends it.
+export async function landBunkerText(service, { started, signature }, wallet = LOCAL_WALLET) {
   let answer = await call(service, "/v1/intents/continue", { progress: started.progress, signatures: [signature] });
   for (let waits = 0; answer.next.kind === "wait" && waits < 60; waits += 1) {
     await pause(250);
@@ -247,12 +246,7 @@ export async function landBunkerText(service, { started, signature }, wallet = L
   const [built, other] = answer.next.steps;
   if (other !== undefined) throw new Error("The text needs more than one transaction.");
 
-  const message = Buffer.from(built.transaction.messageBytes, "base64");
-  const presigned = await Promise.all(
-    newSigners.map(async (signer) => ({ address: signer.address, signature: base58(await signer.sign(message)) })),
-  );
-
-  return [(await call(wallet, "/send", { message: built.transaction.messageBytes, presigned })).signature];
+  return [(await call(wallet, "/send", { message: built.transaction.messageBytes, presigned: [] })).signature];
 }
 
 /// The PKCS #8 header of an Ed25519 private key, which the 32-byte seed follows.

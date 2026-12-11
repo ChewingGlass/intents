@@ -1,6 +1,5 @@
-//! Bunker admin texts in history. An admin recipe can derive an account from state that a later
-//! admin text changes, such as `bunker/owner.set`, whose previous owner's key account derives from
-//! the bunker's owner. History takes the recipe's accounts from the landed call, so the text still
+//! Bunker admin texts in history. A later admin text or owner change can change the state that a
+//! recipe reads. History takes the recipe's accounts from the landed call, so the text still
 //! renders, and verifies with the owner of its time.
 
 use std::collections::HashMap;
@@ -8,7 +7,7 @@ use std::collections::HashMap;
 use solana_keypair::Keypair;
 use solana_signer::Signer as _;
 
-use sdp_intents_client::bunker::{key_account_address, wallet_lookup_address, OwnerKind, BUNKER_PROGRAM};
+use sdp_intents_client::bunker::{wallet_lookup_address, BUNKER_PROGRAM};
 use sdp_intents_client::json::base58;
 use sdp_intents_compiler::Catalog;
 use sdp_intents_engine::{Payers, Recipe, Resolution};
@@ -122,15 +121,6 @@ fn rendered(call: &LandedCall<'_>, held: &HashMap<Address, Account>) -> String {
     panic!("the text needs more than 8 rounds")
 }
 
-/// The key account of `owner`, and its bump.
-fn key_account(owner: &BunkerOwner) -> (Address, u8) {
-    let program = solana_address::Address::new_from_array(BUNKER_PROGRAM.0);
-    let seeds: [&[u8]; 3] = [b"owner-key", &[owner.kind.get()], &owner.owner.0];
-    let (address, bump) = solana_address::Address::find_program_address(&seeds, &program);
-
-    (Address(address.to_bytes()), bump)
-}
-
 /// The accounts that an admin text reads: the documents, the organization, the vault's lookup, and
 /// the bunker, whose owner is `owner`.
 fn chain_at(admin: &AdminIntent, owner: &BunkerOwner) -> HashMap<Address, Account> {
@@ -161,45 +151,36 @@ fn chain_at(admin: &AdminIntent, owner: &BunkerOwner) -> HashMap<Address, Accoun
         .collect()
 }
 
-fn owner_set(owner: &BunkerOwner) -> AdminIntent {
+fn propose(owner: &BunkerOwner) -> AdminIntent {
     let intent = format!(
-        r#"{{ "spec": "sdp-intents@2", "kind": "intent", "interface": "bunker/owner.set@^1",
-            "implementation": "bunker/bunker.owner.set.ed25519@^1",
-            "inputs": {{ "vault": "{}", "owner": "{}", "maxRent": "2000000" }},
+        r#"{{ "spec": "sdp-intents@2", "kind": "intent", "interface": "bunker/owner.propose@^1",
+            "implementation": "bunker/bunker.owner.propose@^1",
+            "inputs": {{ "vault": "{}", "owner": "{}", "ownerKind": "0", "expiresAt": "1797000000" }},
             "options": {{ "assertions": false, "verifyIntent": false }} }}"#,
         base58(&VAULT),
         base58(&owner.owner),
     );
 
     AdminIntent::compile(
-        include_str!("../../../../../definitions/bunker/interfaces/owner/set.json"),
-        include_str!("../../../../../definitions/bunker/implementations/bunker/owner/set/ed25519.json"),
+        include_str!("../../../../../definitions/bunker/interfaces/owner/propose.json"),
+        include_str!("../../../../../definitions/bunker/implementations/bunker/owner/propose.json"),
         &intent,
     )
 }
 
-/// A rotates the bunker to B, and a later rotation gives it another owner. A's text still renders
-/// from the accounts that it named, and verifies with A's key and not with B's.
+/// A proposes B, and B then owns the bunker. A's text still renders, and verifies with A's key and
+/// not with B's.
 #[test]
-fn an_owner_set_before_a_later_rotation_renders_and_verifies() {
+fn a_proposal_before_the_rotation_renders_and_verifies_with_the_old_owner() {
     let (a, b) = (Keypair::new(), Keypair::new());
     let (owner_a, owner_b) = (ed25519(&a), ed25519(&b));
 
-    // Today's owner derives a previous key account whose bump differs, so a text that derives its
-    // accounts from today's bunker fails its stated bumps.
-    let today = (10u8..)
-        .map(|byte| BunkerOwner { owner: Address([byte; 32]), kind: OwnerKind::Ed25519 })
-        .find(|owner| key_account(owner).1 != key_account(&owner_a).1)
-        .unwrap();
-
-    let admin = owner_set(&owner_b);
+    let admin = propose(&owner_b);
     let check = admin.check(&chain_at(&admin, &owner_a));
     let call = LandedCall::from_check(&check.data, &check.accounts).unwrap();
-    let previous_key = key_account_address(OwnerKind::Ed25519, &owner_a.owner).unwrap();
-    assert!(check.accounts.contains(&previous_key), "the landed call names A's key account");
 
-    let part = rendered(&call, &chain_at(&admin, &today));
-    assert!(part.contains(&format!("to Ed25519 key {}", base58(&owner_b.owner))), "{part}");
+    let part = rendered(&call, &chain_at(&admin, &owner_b));
+    assert!(part.contains(&format!("propose key {} of owner kind 0", base58(&owner_b.owner))), "{part}");
 
     let accounts = AccountMap::default();
     let unsigned = BunkerExecute::parse(&ed25519_execute(FEE, &[0; 64])).unwrap();
