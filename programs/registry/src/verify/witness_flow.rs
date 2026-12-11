@@ -18,7 +18,7 @@ use alloc::vec::Vec;
 use anchor_lang::prelude::*;
 use sdp_intents_engine::{Payers, Recipe};
 use sdp_intents_render::{stated_step_intent, Column, Values};
-use sdp_intents_spec::builder::{IndexedInstruction, StepIntent};
+use sdp_intents_spec::builder::StepIntent;
 use sdp_intents_spec::wire::DocumentKind;
 use sdp_intents_spec::RecipeKind;
 
@@ -27,6 +27,7 @@ use crate::state::{spec_address, version};
 use crate::verify::chain::PassedAccounts;
 use crate::verify::check::{not_rendered, publisher};
 use crate::verify::nested::{Part, Shown, StepOf};
+use crate::verify::span::SpanInstruction;
 use crate::verify::{refused, registry};
 
 /// Each step's intent as the witness holds it, which the intent output binds. [`check`] reads the
@@ -46,7 +47,7 @@ pub(crate) fn tagged_steps(steps: &[u8]) -> Result<Vec<&[u8]>> {
 pub(crate) fn check(
     flow: &Part<'_>,
     steps: &[u8],
-    built: &[IndexedInstruction<'_>],
+    built: &[SpanInstruction<'_>],
     accounts: &[AccountView],
     rent_payer: &AccountView,
     shown: Shown<'_>,

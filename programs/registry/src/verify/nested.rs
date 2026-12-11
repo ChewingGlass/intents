@@ -22,18 +22,18 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
-use sdp_intents_engine::{intent_output, message_form, CheckedBy, MessageInstruction, Payers, Recipe};
+use sdp_intents_engine::{intent_output, message_form, CheckedBy, Payers, Recipe};
 use sdp_intents_render::{intent_outputs, Column, MessagePart, Name, NestedChecks, Values};
-use sdp_intents_spec::builder::{IndexedInstruction, IndexedInstructions};
+use sdp_intents_spec::builder::IndexedInstructions;
 use sdp_intents_spec::wire::DocumentKind;
-use sdp_intents_spec::{AccountRole, Address as SpecAddress, RecipeKind};
 
 use crate::error::RegistryError;
 use crate::state::{spec_address, version};
 use crate::verify::chain::PassedAccounts;
-use crate::verify::check::{compare_static, not_rendered, publisher, section};
+use crate::verify::check::{not_rendered, publisher};
+use crate::verify::span::{self, SpanCheck, SpanInstruction, SpanKind};
 use crate::verify::stated::{Stated, StatedText};
-use crate::verify::{program_recipe, refused, registry, resolve, static_recipe};
+use crate::verify::{refused, registry, resolve};
 
 struct Witness<'a> {
     chain_len: u8,
@@ -145,7 +145,8 @@ impl Witness<'_> {
             chain: rest.get(..usize::from(self.chain_len)).ok_or(RegistryError::WrongWitness)?,
         };
 
-        let form_hash = message_form_hash(&built, rest)?;
+        let span = span::from_indexed(&built, rest)?;
+        let form_hash = message_form_hash(&span)?;
         let flow_steps = match self.steps.is_empty() {
             true => None,
             false => Some(crate::verify::witness_flow::tagged_steps(self.steps)?),
@@ -166,15 +167,10 @@ impl Witness<'_> {
         };
 
         let message = match flow_steps {
-            None => part.check(&built, rest, rent_payer, None, Shown { names, checks })?.nested_text(),
-            Some(_) => crate::verify::witness_flow::check(
-                &part,
-                self.steps,
-                &built,
-                rest,
-                rent_payer,
-                Shown { names, checks },
-            )?,
+            None => part.check(&span, rest, rent_payer, None, Shown { names, checks })?.nested_text(),
+            Some(_) => {
+                crate::verify::witness_flow::check(&part, self.steps, &span, rest, rent_payer, Shown { names, checks })?
+            }
         };
 
         Ok(message)
@@ -212,7 +208,7 @@ impl Part<'_> {
     /// says. `accounts` are the accounts that the instructions index.
     pub(crate) fn check(
         &self,
-        built: &[IndexedInstruction<'_>],
+        built: &[SpanInstruction<'_>],
         accounts: &[AccountView],
         rent_payer: &AccountView,
         step_of: Option<&StepOf<'_>>,
@@ -257,7 +253,8 @@ impl Part<'_> {
         let chain = PassedAccounts::borrow(self.chain)?;
         resolve(&mut recipe, &chain)?;
 
-        self.check_built(&recipe, &chain, built, accounts, rent_payer)?;
+        let check = SpanCheck { recipe: &recipe, chain: &chain, rent_payer, stated_build: &[], outputs: self.outputs };
+        check.check(built, SpanKind::Witness)?;
 
         let values = Values {
             recipe: &recipe,
@@ -271,89 +268,13 @@ impl Part<'_> {
         let publishers = [publisher(accounts, *recipe.implementation())?];
         values.nested_part(&publishers, Column::Message, shown.checks).map_err(not_rendered)
     }
-
-    /// The instructions are what the implementation builds, as `begin_inner_intent` compares them. A
-    /// builder's signer would need a key that a multisig does not hold, so a witness has none.
-    fn check_built(
-        &self,
-        recipe: &Recipe<'_>,
-        chain: &PassedAccounts<'_>,
-        built: &[IndexedInstruction<'_>],
-        accounts: &[AccountView],
-        rent_payer: &AccountView,
-    ) -> Result<()> {
-        match recipe.implementation().recipe().map_err(|error| refused(error.into()))? {
-            RecipeKind::Static => {
-                compare_static(recipe, chain, built, accounts)?;
-                require!(static_recipe::outputs(recipe)? == self.outputs, RegistryError::WrongOutputs);
-            }
-            RecipeKind::Program => {
-                let hashed = program_recipe::call(recipe, chain, rent_payer, &[])?;
-                require!(hashed.outputs == self.outputs, RegistryError::WrongOutputs);
-                require!(built.len() == hashed.num_instructions, RegistryError::WrongWitness);
-                require!(hashed.signers.is_empty(), RegistryError::UnexpectedSigner);
-
-                let section = section(built, accounts)?;
-                hashed.check_section(&section)?;
-            }
-            RecipeKind::Remote
-            | RecipeKind::RemoteTransaction
-            | RecipeKind::Shielded
-            | RecipeKind::Flow
-            | RecipeKind::Read
-            | RecipeKind::RemoteOutputs => return Err(RegistryError::WrongRecipeKind.into()),
-        }
-
-        Ok(())
-    }
 }
 
-fn message_form_hash(built: &[IndexedInstruction<'_>], accounts: &[AccountView]) -> Result<[u8; 32]> {
-    let resolved = built.iter().map(|instruction| Resolved::new(instruction, accounts)).collect::<Result<Vec<_>>>()?;
+fn message_form_hash(span: &[SpanInstruction<'_>]) -> Result<[u8; 32]> {
     let mut bytes = Vec::new();
-    message_form(&resolved, |piece| bytes.extend_from_slice(piece)).map_err(refused)?;
+    message_form(span, |piece| bytes.extend_from_slice(piece)).map_err(refused)?;
 
     Ok(anchor_lang::sha256(&bytes))
-}
-
-/// An indexed instruction with its addresses looked up.
-struct Resolved<'i> {
-    program: SpecAddress,
-    accounts: Vec<(SpecAddress, AccountRole)>,
-    data: &'i [u8],
-}
-
-impl<'i> Resolved<'i> {
-    fn new(instruction: &IndexedInstruction<'i>, accounts: &[AccountView]) -> Result<Self> {
-        let address = |index: u8| {
-            accounts.get(usize::from(index)).map(|view| spec_address(view.address())).ok_or(RegistryError::WrongWitness)
-        };
-        let metas = instruction
-            .accounts
-            .iter()
-            .map(|meta| Ok((address(meta.account)?, meta.role().map_err(|_| RegistryError::WrongWitness)?)))
-            .collect::<Result<Vec<_>>>()?;
-
-        Ok(Self { program: address(instruction.program)?, accounts: metas, data: instruction.data })
-    }
-}
-
-impl MessageInstruction for Resolved<'_> {
-    fn program(&self) -> SpecAddress {
-        self.program
-    }
-
-    fn account_count(&self) -> usize {
-        self.accounts.len()
-    }
-
-    fn account(&self, index: usize) -> Option<(SpecAddress, AccountRole)> {
-        self.accounts.get(index).copied()
-    }
-
-    fn data(&self) -> &[u8] {
-        self.data
-    }
 }
 
 /// A witness's header, before its accounts are known.

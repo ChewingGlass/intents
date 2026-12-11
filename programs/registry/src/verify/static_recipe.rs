@@ -1,17 +1,17 @@
-//! A static recipe: the engine builds the instructions, and each one must equal the sysvar's
-//! instruction at its place in the span: the program, each account, and the data, byte for byte.
-//! Each account's role must be its role in the transaction, as [`super::roles`] checks it.
+//! A static recipe: the engine builds the instructions, and each one must equal the span's
+//! instruction at its place: the program, each account, and the data, byte for byte. At the top
+//! level each account's role must be its role in the transaction, as [`super::roles`] checks it.
+//! Elsewhere each role must equal the built one.
 
 use alloc::vec::Vec;
-use core::ops::Range;
 
 use anchor_lang::prelude::*;
-use pinocchio::sysvars::instructions::IntrospectedInstruction;
-use sdp_intents_engine::{BuiltInstruction, Chain, Recipe};
+use sdp_intents_engine::{Chain, Recipe};
 use sdp_intents_guards::Meta;
 
 use crate::error::RegistryError;
 use crate::verify::refused;
+use crate::verify::span::{SpanInstruction, SpanKind};
 
 /// The number of instructions that the recipe builds.
 pub fn count(recipe: &Recipe<'_>) -> Result<usize> {
@@ -29,61 +29,46 @@ pub fn outputs(recipe: &Recipe<'_>) -> Result<Vec<u8>> {
         .map(|addresses| addresses.concat())
 }
 
-/// What the comparison of the built span found: each account of the built instructions with its
-/// role, in order.
-pub struct Compared {
-    pub named: Vec<Meta>,
-}
-
-/// Builds the implementation's instructions once, and compares each with the sysvar's instruction at its
-/// place in `built`: the program, each account's address, and the data, byte for byte.
+/// Builds the implementation's instructions once, and compares each with the span's instruction at
+/// its place. Returns each account of the built instructions with its built role, in order.
 pub fn compare<C: Chain>(
     recipe: &Recipe<'_>,
     chain: &C,
-    sysvar: &SysvarInstructions,
-    built: &Range<usize>,
-) -> Result<Compared> {
-    let mut compared = Compared { named: Vec::new() };
+    span: &[SpanInstruction<'_>],
+    kind: SpanKind<'_>,
+) -> Result<Vec<Meta>> {
+    require!(count(recipe)? == span.len(), RegistryError::WrongSegmentLayout);
 
-    recipe.instructions(chain).map_err(refused)?.zip(built.clone()).try_for_each(|(expected, position)| {
-        compared.add(&expected.map_err(refused)?, &sysvar.load_instruction_at(position)?)
-    })?;
+    let compares_roles = kind.compares_roles();
+    let mut named = Vec::new();
 
-    Ok(compared)
-}
+    recipe.instructions(chain).map_err(refused)?.zip(span).try_for_each(|(expected, actual)| {
+        let expected = expected.map_err(refused)?;
+        require!(actual.program == *expected.program, RegistryError::WrongInstruction);
+        require!(actual.accounts.len() == expected.accounts_len(), RegistryError::WrongInstruction);
 
-impl Compared {
-    fn add<C: Chain>(
-        &mut self,
-        expected: &BuiltInstruction<'_, C>,
-        actual: &IntrospectedInstruction<'_>,
-    ) -> Result<()> {
-        require!(actual.get_program_id().as_ref() == expected.program.0, RegistryError::WrongInstruction);
-        require!(actual.num_account_metas() == expected.accounts_len(), RegistryError::WrongInstruction);
-
-        expected.accounts().enumerate().try_for_each(|(position, account)| {
+        expected.accounts().zip(&actual.accounts).try_for_each(|(account, meta)| {
             let account = account.map_err(refused)?;
-            let meta = actual.get_instruction_account_at(position)?;
-            require!(meta.key.as_ref() == account.address.0, RegistryError::WrongInstruction);
+            require!(meta.address == *account.address, RegistryError::WrongInstruction);
+            require!(!compares_roles || meta.role == account.role, RegistryError::WrongInstruction);
 
-            self.named.push(Meta { address: *account.address, role: account.role });
+            named.push(Meta { address: *account.address, role: account.role });
 
             Ok::<(), anchor_lang::Error>(())
         })?;
 
-        let data = actual.get_instruction_data();
         let end = expected.data().try_fold(0usize, |offset, segment| {
             let segment = segment.map_err(refused)?;
             let bytes = segment.as_slice();
             let end = offset.checked_add(bytes.len()).ok_or(ProgramError::ArithmeticOverflow)?;
-
-            require!(data.get(offset..end) == Some(bytes), RegistryError::WrongInstruction);
+            require!(actual.data.get(offset..end) == Some(bytes), RegistryError::WrongInstruction);
 
             Ok::<usize, anchor_lang::Error>(end)
         })?;
+        require!(end == actual.data.len(), RegistryError::WrongInstruction);
 
-        require!(end == data.len(), RegistryError::WrongInstruction);
+        Ok::<(), anchor_lang::Error>(())
+    })?;
 
-        Ok(())
-    }
+    Ok(named)
 }

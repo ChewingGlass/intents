@@ -4,15 +4,13 @@
 //! union of the roles that the planner states. The assertions then follow from the postconditions,
 //! as for any recipe.
 
-use core::ops::Range;
-
 use anchor_lang::prelude::*;
 use sdp_intents_engine::Recipe;
 use sdp_intents_spec::CheckKind;
 
 use crate::error::RegistryError;
-use crate::state::spec_address;
 use crate::verify::refused;
+use crate::verify::span::SpanInstruction;
 
 /// An output is one address of 32 bytes.
 const OUTPUT_LEN: usize = 32;
@@ -26,8 +24,8 @@ pub fn check_outputs(recipe: &Recipe<'_>, outputs: &[u8]) -> Result<()> {
     recipe.check_bound_outputs(outputs).map_err(refused)
 }
 
-/// Each instruction of the built span calls a program that every `invokesOnly` of the implementation lists.
-pub fn check_programs(recipe: &Recipe<'_>, sysvar: &SysvarInstructions, built: &Range<usize>) -> Result<()> {
+/// Each instruction of the span calls a program that every `invokesOnly` of the implementation lists.
+pub fn check_programs(recipe: &Recipe<'_>, span: &[SpanInstruction<'_>]) -> Result<()> {
     let implementation = recipe.implementation();
     let spec = |error: sdp_intents_spec::SpecError| refused(error.into());
     let addresses = implementation.addresses().map_err(spec)?;
@@ -45,10 +43,8 @@ pub fn check_programs(recipe: &Recipe<'_>, sysvar: &SysvarInstructions, built: &
         .collect::<Result<alloc::vec::Vec<_>>>()?;
     require!(!lists.is_empty(), RegistryError::ProgramNotListed);
 
-    for position in built.clone() {
-        let program = spec_address(sysvar.load_instruction_at(position)?.get_program_id());
-        require!(lists.iter().all(|list| list.contains(&program)), RegistryError::ProgramNotListed);
-    }
+    let listed = span.iter().all(|instruction| lists.iter().all(|list| list.contains(&instruction.program)));
+    require!(listed, RegistryError::ProgramNotListed);
 
     Ok(())
 }
