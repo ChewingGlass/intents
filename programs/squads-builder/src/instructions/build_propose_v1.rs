@@ -142,11 +142,7 @@ impl Proposed<'_> {
             tables: &tables,
         };
         let message = compile(&stated.segments, &proposal)?;
-        let stored = checks_output::StoredChecks {
-            expires_at,
-            rent_cap: proposal.rent_cap,
-            asserted: stated.segments.iter().all(|segment| segment.asserted),
-        };
+        let stored = checks_output::StoredChecks { expires_at, rent_cap: proposal.rent_cap };
         build.output_bytes(stored.text().as_bytes())?;
 
         self.emit(build, &message, ephemeral_signers)
