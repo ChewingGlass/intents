@@ -13,7 +13,9 @@ use sdp_intents_spec::wire::DocumentKind;
 use crate::client::{self, version, IndexChange, Removal};
 use crate::fixture::{write_buffer, DocumentTarget, Organization};
 use crate::intents::{catalog, report};
-use crate::svm::{failure, funded, lamports, registry_admin, send, svm, unconfigured_svm, Failure, SOL};
+use crate::svm::{
+    failure, funded, lamports, pause_authority, registry_admin, send, svm, unconfigured_svm, Failure, SOL,
+};
 
 const INTERFACE: &str = "token.transfer";
 const IMPLEMENTATION: &str = "system.token.transfer";
@@ -118,6 +120,27 @@ fn the_admin_moves_to_a_new_key() {
     send(&mut svm, &[new], &[&successor]).unwrap();
 }
 
+/// A stolen admin key must not undo a pause. `set_config` has no pause authority to change, and the
+/// admin cannot sign `set_definition_pause_authority`.
+#[test]
+fn the_admin_cannot_move_the_pause_authority() {
+    let mut svm = svm().unwrap();
+    let admin = registry_admin();
+
+    let taken = client::set_definition_pause_authority(&admin.pubkey(), &admin.pubkey());
+    assert!(send(&mut svm, &[taken], &[&admin]).unwrap_err().is(RegistryError::NotPauseAuthority));
+
+    let changes = [
+        client::set_registry_admin(&admin.pubkey(), &admin.pubkey()),
+        client::set_organizations_gated(&admin.pubkey(), false),
+    ];
+    send(&mut svm, &changes, &[&admin]).unwrap();
+    let config = svm.get_account(&client::config_address()).unwrap().data;
+    let config = sdp_intents_registry_client::ConfigView::parse(&config).unwrap();
+    assert_eq!(config.pause_authority().0, pause_authority().pubkey().to_bytes());
+    assert!(!config.organizations_gated());
+}
+
 #[test]
 fn only_the_upgrade_authority_creates_the_config() {
     let mut svm = unconfigured_svm().unwrap();
@@ -127,14 +150,17 @@ fn only_the_upgrade_authority_creates_the_config() {
         client::create_organization(&stranger.pubkey(), &stranger.pubkey(), "solana", &stranger.pubkey());
     assert!(send(&mut svm, &[organization], &[&stranger]).is_err(), "no organization exists before the config");
 
-    let taken = client::initialize_config(&stranger.pubkey(), &stranger.pubkey(), &stranger.pubkey());
+    let taken =
+        client::initialize_config(&stranger.pubkey(), &stranger.pubkey(), &stranger.pubkey(), &stranger.pubkey());
     assert!(send(&mut svm, &[taken], &[&stranger]).unwrap_err().is(RegistryError::NotUpgradeAuthority));
 
     let admin = registry_admin();
     svm.airdrop(&admin.pubkey(), SOL).unwrap();
-    send(&mut svm, &[client::initialize_config(&admin.pubkey(), &admin.pubkey(), &admin.pubkey())], &[&admin]).unwrap();
+    let pauser = pause_authority().pubkey();
+    send(&mut svm, &[client::initialize_config(&admin.pubkey(), &admin.pubkey(), &admin.pubkey(), &pauser)], &[&admin])
+        .unwrap();
 
-    let again = client::initialize_config(&admin.pubkey(), &admin.pubkey(), &stranger.pubkey());
+    let again = client::initialize_config(&admin.pubkey(), &admin.pubkey(), &stranger.pubkey(), &stranger.pubkey());
     assert!(send(&mut svm, &[again], &[&admin]).is_err(), "the config is created once");
 }
 
@@ -159,7 +185,7 @@ fn only_the_organization_authority_changes_it() {
 fn publishes_versions_in_order_and_never_moves_the_head() {
     let mut svm = svm().unwrap();
     let organization = Organization::create(&mut svm, "chewing.glass").unwrap();
-    let index = organization.create_interface(&mut svm, INTERFACE).unwrap();
+    let index = organization.index(DocumentKind::Interface, INTERFACE);
     let newer = interface_document(&organization, "1.1.0").unwrap();
     let older = interface_document(&organization, "1.0.0").unwrap();
 
@@ -190,7 +216,7 @@ fn publishes_versions_in_order_and_never_moves_the_head() {
 fn publish_refuses_a_wrong_hash_a_wrong_signer_and_another_name() {
     let mut svm = svm().unwrap();
     let organization = Organization::create(&mut svm, "chewing.glass").unwrap();
-    let index = organization.create_interface(&mut svm, INTERFACE).unwrap();
+    let index = organization.index(DocumentKind::Interface, INTERFACE);
     let document = interface_document(&organization, "1.0.0").unwrap();
     let authority = organization.authority.pubkey();
 
@@ -205,6 +231,7 @@ fn publish_refuses_a_wrong_hash_a_wrong_signer_and_another_name() {
         version: client::version_address(DocumentKind::Interface, &organization.address, INTERFACE, &version(1, 0, 0))
             .unwrap(),
         interface_index: None,
+        interface_version: None,
         lower_version: None,
         higher_version: None,
     };
@@ -215,9 +242,8 @@ fn publish_refuses_a_wrong_hash_a_wrong_signer_and_another_name() {
     let foreign = organization.publish_as(&mut svm, &stranger, INTERFACE, &document, None).unwrap_err();
     assert!(foreign.is(RegistryError::WrongAuthority), "{foreign}");
 
-    organization.create_interface(&mut svm, "vault.deposit").unwrap();
     let renamed = organization.publish(&mut svm, "vault.deposit", &document, None).unwrap_err();
-    assert!(renamed.is(RegistryError::WrongDocumentId), "{renamed}");
+    assert!(renamed.is(RegistryError::WrongAccount), "the document's own name derives its index: {renamed}");
 
     let buffer_rent = lamports(&svm, &buffer);
     let index_rent = lamports(&svm, &index);
@@ -234,7 +260,7 @@ fn publish_refuses_a_wrong_hash_a_wrong_signer_and_another_name() {
 fn remove_returns_the_version_rent_keeps_the_entry_and_refuses_the_head() {
     let mut svm = svm().unwrap();
     let organization = Organization::create(&mut svm, "chewing.glass").unwrap();
-    let index = organization.create_interface(&mut svm, INTERFACE).unwrap();
+    let index = organization.index(DocumentKind::Interface, INTERFACE);
     let first =
         organization.publish(&mut svm, INTERFACE, &interface_document(&organization, "1.0.0").unwrap(), None).unwrap();
     let second =
@@ -289,7 +315,7 @@ fn remove_returns_the_version_rent_keeps_the_entry_and_refuses_the_head() {
 fn a_removed_version_cannot_be_published_again() {
     let mut svm = svm().unwrap();
     let organization = Organization::create(&mut svm, "chewing.glass").unwrap();
-    let index = organization.create_interface(&mut svm, INTERFACE).unwrap();
+    let index = organization.index(DocumentKind::Interface, INTERFACE);
     let document = interface_document(&organization, "1.0.0").unwrap();
     let first = organization.publish(&mut svm, INTERFACE, &document, None).unwrap();
     let removal = Removal {
@@ -310,7 +336,7 @@ fn a_removed_version_cannot_be_published_again() {
 fn authorities_of_default_follow_the_organization_authority() {
     let mut svm = svm().unwrap();
     let organization = Organization::create(&mut svm, "chewing.glass").unwrap();
-    let index = organization.create_interface(&mut svm, INTERFACE).unwrap();
+    let index = organization.index(DocumentKind::Interface, INTERFACE);
     let successor = funded(&mut svm, 10 * SOL).unwrap();
     let handover = client::set_organization_authority(
         &organization.address,
@@ -350,10 +376,10 @@ struct Implemented {
 fn implemented() -> Result<Implemented, Failure> {
     let mut svm = svm()?;
     let organization = Organization::create(&mut svm, "chewing.glass")?;
-    let interface_index = organization.create_interface(&mut svm, INTERFACE)?;
+    let interface_index = organization.index(DocumentKind::Interface, INTERFACE);
     organization.publish(&mut svm, INTERFACE, &interface_document(&organization, "1.0.0")?, None)?;
 
-    let implementation_index = organization.create_implementation(&mut svm, IMPLEMENTATION, &interface_index)?;
+    let implementation_index = organization.index(DocumentKind::Implementation, IMPLEMENTATION);
     let document = implementation_document(&organization, "1.0.0")?;
     organization.publish(&mut svm, IMPLEMENTATION, &document, Some(interface_index))?;
 
@@ -421,7 +447,7 @@ fn approves_implementations_and_versions_only_with_the_approve_authority() {
         authority: stranger.pubkey(),
         ..organization.approval(&interface_index, &implementation_index)
     };
-    let refused = send(&mut svm, &[theirs.approve_implementation(&stranger.pubkey())], &[&stranger]).unwrap_err();
+    let refused = send(&mut svm, &[theirs.approve(&stranger.pubkey(), &version(1, 0, 0))], &[&stranger]).unwrap_err();
     assert!(refused.is(RegistryError::WrongAuthority), "{refused}");
 
     organization.approve(&mut svm, &approval, &version(1, 0, 0)).unwrap();
@@ -432,7 +458,7 @@ fn approves_implementations_and_versions_only_with_the_approve_authority() {
 
     let twice = send(
         &mut svm,
-        &[approval.approve_implementation(&organization.authority.pubkey())],
+        &[approval.approve(&organization.authority.pubkey(), &version(1, 0, 0))],
         &[&organization.authority],
     );
     assert!(twice.unwrap_err().is(RegistryError::AlreadyApproved));
@@ -444,20 +470,67 @@ fn approves_implementations_and_versions_only_with_the_approve_authority() {
         index: interface_index,
     };
     send(&mut svm, &[change.set_approve_authority(&approver.pubkey())], &[&organization.authority]).unwrap();
-    let old = send(&mut svm, &[approval.set_version_approval(false, &version(1, 0, 0))], &[&organization.authority]);
+    let recipient = funded(&mut svm, SOL).unwrap().pubkey();
+    let old = send(&mut svm, &[approval.unapprove(&recipient, Some(&version(1, 0, 0)))], &[&organization.authority]);
     assert!(old.unwrap_err().is(RegistryError::WrongAuthority));
 
     approval.authority = approver.pubkey();
-    send(&mut svm, &[approval.set_version_approval(false, &version(1, 0, 0))], &[&approver]).unwrap();
+    send(&mut svm, &[approval.unapprove(&recipient, Some(&version(1, 0, 0)))], &[&approver]).unwrap();
     let implementation = index_data(&svm, &implementation_index).unwrap();
     assert!(!Index::parse(&implementation).unwrap().entry(&semver(1, 0, 0)).unwrap().approved.get());
 
-    let recipient = funded(&mut svm, SOL).unwrap().pubkey();
     let before = lamports(&svm, &interface_index);
-    send(&mut svm, &[approval.unapprove_implementation(&recipient)], &[&approver]).unwrap();
+    send(&mut svm, &[approval.unapprove(&recipient, None)], &[&approver]).unwrap();
     let interface = index_data(&svm, &interface_index).unwrap();
     assert!(Index::parse(&interface).unwrap().approved.is_empty());
     assert_eq!(lamports(&svm, &recipient), SOL + before - lamports(&svm, &interface_index));
+}
+
+/// An approval of a listed implementation keeps its other approved versions. An approval that lists
+/// the implementation again approves only the version that it names, so the stale approval of 1.0.0
+/// from before the unlisting does not come back (F10).
+#[test]
+fn relisting_an_implementation_approves_only_the_version_that_it_names() {
+    let Implemented { mut svm, organization, interface_index, implementation_index } = implemented().unwrap();
+    let approval = organization.approval(&interface_index, &implementation_index);
+    let next = implementation_document(&organization, "1.0.1").unwrap();
+    organization.publish(&mut svm, IMPLEMENTATION, &next, Some(interface_index)).unwrap();
+    let approved = |svm: &LiteSVM| {
+        let data = index_data(svm, &implementation_index).unwrap();
+        Index::parse(&data).unwrap().versions.iter().map(|entry| entry.approved.get()).collect::<Vec<_>>()
+    };
+
+    organization.approve(&mut svm, &approval, &version(1, 0, 0)).unwrap();
+    organization.approve(&mut svm, &approval, &version(1, 0, 1)).unwrap();
+    assert_eq!(approved(&svm), [true, true]);
+
+    let recipient = organization.authority.pubkey();
+    send(&mut svm, &[approval.unapprove(&recipient, None)], &[&organization.authority]).unwrap();
+    assert_eq!(approved(&svm), [true, true], "an unlisting keeps the bits, and the list decides");
+
+    organization.approve(&mut svm, &approval, &version(1, 0, 1)).unwrap();
+    assert_eq!(approved(&svm), [false, true]);
+}
+
+/// An unlisting reads the implementation index only as a key in the list, so the approve authority
+/// can unlist an implementation whose index no longer parses, such as after a layout change.
+#[test]
+fn the_approve_authority_unlists_an_implementation_whose_index_does_not_parse() {
+    let Implemented { mut svm, organization, interface_index, implementation_index } = implemented().unwrap();
+    let approval = organization.approval(&interface_index, &implementation_index);
+    organization.approve(&mut svm, &approval, &version(1, 0, 0)).unwrap();
+
+    let mut broken = svm.get_account(&implementation_index).unwrap();
+    broken.data.truncate(broken.data.len() - 1);
+    svm.set_account(implementation_index, broken).unwrap();
+
+    let recipient = organization.authority.pubkey();
+    let version_change =
+        send(&mut svm, &[approval.unapprove(&recipient, Some(&version(1, 0, 0)))], &[&organization.authority]);
+    assert!(version_change.is_err(), "a version change reads the implementation index");
+    send(&mut svm, &[approval.unapprove(&recipient, None)], &[&organization.authority]).unwrap();
+    let interface = index_data(&svm, &interface_index).unwrap();
+    assert!(Index::parse(&interface).unwrap().approved.is_empty());
 }
 
 #[test]
@@ -501,6 +574,65 @@ fn the_approval_policy_approves_new_versions_of_an_approved_implementation() {
     let data = index_data(&svm, &implementation_index).unwrap();
     let approved: Vec<bool> = Index::parse(&data).unwrap().versions.iter().map(|entry| entry.approved.get()).collect();
     assert_eq!(approved, [true, false, false, true]);
+}
+
+/// `system.token.transfer` at `version`, with `from` in its compiled message replaced by `to` of the
+/// same length. The compiler never sees the edited message, so only `publish` checks it.
+fn edited_message(organization: &Organization, version: &str, from: &str, to: &str) -> Result<Vec<u8>, Failure> {
+    let mut document = implementation_document(organization, version)?;
+    let at = document
+        .windows(from.len())
+        .position(|window| window == from.as_bytes())
+        .ok_or_else(|| failure(format!("the message holds no `{from}`")))?;
+    document
+        .get_mut(at..)
+        .and_then(|rest| rest.get_mut(..to.len()))
+        .ok_or_else(|| failure("the edit is too long".into()))?
+        .copy_from_slice(to.as_bytes());
+    sdp_intents_spec::Implementation::parse(&document).map_err(|error| failure(error.to_string()))?;
+
+    Ok(document)
+}
+
+/// An approved implementation's publisher ships a version whose message runs a value into the text
+/// after it, so two intents print one text. The interface's policy would approve it with no review,
+/// so `publish` refuses it.
+#[test]
+fn publish_refuses_an_auto_approved_version_whose_message_is_ambiguous() {
+    let Implemented { mut svm, organization, interface_index, implementation_index } = implemented().unwrap();
+    let change = IndexChange {
+        authority: organization.authority.pubkey(),
+        organization: organization.address,
+        index: interface_index,
+    };
+    send(&mut svm, &[change.set_approval_policy(true)], &[&organization.authority]).unwrap();
+    organization
+        .approve(&mut svm, &organization.approval(&interface_index, &implementation_index), &version(1, 0, 0))
+        .unwrap();
+
+    let ambiguous = edited_message(&organization, "1.0.1", "} to {", "}_to {").unwrap();
+    let refused = organization.publish(&mut svm, IMPLEMENTATION, &ambiguous, Some(interface_index)).unwrap_err();
+    assert!(refused.is(RegistryError::AmbiguousMessage), "{refused}");
+
+    let document = implementation_document(&organization, "1.0.1").unwrap();
+    organization.publish(&mut svm, IMPLEMENTATION, &document, Some(interface_index)).unwrap();
+    let data = index_data(&svm, &implementation_index).unwrap();
+    assert!(Index::parse(&data).unwrap().versions.iter().all(|entry| entry.approved.get()));
+}
+
+/// A message that leaves out the recipient lets a relay swap the recipient under the owner's
+/// signed text, so `publish` refuses it.
+#[test]
+fn publish_refuses_a_version_whose_message_leaves_out_an_input() {
+    let Implemented { mut svm, organization, interface_index, .. } = implemented().unwrap();
+    let mut unprinted = implementation_document(&organization, "1.0.1").unwrap();
+    let opened = unprinted.windows(5).position(|window| window == b" to {").unwrap() + 4;
+    let closed = opened + unprinted[opened..].iter().position(|byte| *byte == b'}').unwrap();
+    unprinted[opened] = b'(';
+    unprinted[closed] = b')';
+
+    let refused = organization.publish(&mut svm, IMPLEMENTATION, &unprinted, Some(interface_index)).unwrap_err();
+    assert!(refused.is(RegistryError::UnprintedInput), "{refused}");
 }
 
 /// `system.token.transfer` as an endpoint's instructions, at tier 2.
@@ -590,7 +722,7 @@ pub fn flow_catalog(
 #[test]
 fn the_approval_policy_never_approves_a_flow_on_its_stated_tier() {
     let Implemented { mut svm, organization, interface_index, .. } = implemented().unwrap();
-    let flow_index = organization.create_implementation(&mut svm, "flow-transfer", &interface_index).unwrap();
+    let flow_index = organization.index(DocumentKind::Implementation, "flow-transfer");
     let change = IndexChange {
         authority: organization.authority.pubkey(),
         organization: organization.address,
@@ -622,11 +754,14 @@ fn the_approval_policy_never_approves_a_flow_on_its_stated_tier() {
 }
 
 /// The update authority deprecates an implementation in favor of another of the same interface, and
-/// clears the mark. An interface is no replacement for an implementation.
+/// clears the mark. An interface is no replacement for an implementation, and neither is the
+/// implementation itself. Only a deprecation takes a replacement.
 #[test]
 fn the_update_authority_deprecates_an_implementation_for_a_replacement() {
     let Implemented { mut svm, organization, interface_index, implementation_index } = implemented().unwrap();
-    let replacement = organization.create_implementation(&mut svm, "flow-transfer", &interface_index).unwrap();
+    let flow = flow_document(&organization, "1.0.0", false).unwrap();
+    organization.publish(&mut svm, "flow-transfer", &flow, Some(interface_index)).unwrap();
+    let replacement = organization.index(DocumentKind::Implementation, "flow-transfer");
     let change = IndexChange {
         authority: organization.authority.pubkey(),
         organization: organization.address,
@@ -649,6 +784,15 @@ fn the_update_authority_deprecates_an_implementation_for_a_replacement() {
 
     let interface_instead = change.set_deprecation(true, Some(interface_index), 0);
     let refused = send(&mut svm, &[interface_instead], &[&organization.authority]).unwrap_err();
+    assert!(refused.is(RegistryError::WrongReplacement), "{refused}");
+
+    let itself = change.set_deprecation(true, Some(implementation_index), 0);
+    let refused = send(&mut svm, &[itself], &[&organization.authority]).unwrap_err();
+    assert!(refused.is(RegistryError::WrongReplacement), "{refused}");
+
+    let head =
+        change.update_index(registry::IndexUpdate::SetHead(client::version_args(&version(1, 0, 0))), Some(replacement));
+    let refused = send(&mut svm, &[head], &[&organization.authority]).unwrap_err();
     assert!(refused.is(RegistryError::WrongReplacement), "{refused}");
 
     let stranger = funded(&mut svm, SOL).unwrap();
@@ -696,12 +840,64 @@ fn the_approval_policy_is_only_on_an_interface_index() {
     assert!(refused.is(RegistryError::WrongIndexKind), "{refused}");
 }
 
+/// Only the organization authority publishes the first version of a name, which creates its index.
+/// An update authority that the organization names publishes later versions, and a publish keeps
+/// the index's authorities.
+#[test]
+fn only_the_organization_authority_publishes_the_first_version_of_a_name() {
+    let mut svm = svm().unwrap();
+    let organization = Organization::create(&mut svm, "chewing.glass").unwrap();
+    let publisher = funded(&mut svm, 10 * SOL).unwrap();
+    let index = organization.index(DocumentKind::Interface, INTERFACE);
+
+    let first = interface_document(&organization, "1.0.0").unwrap();
+    let refused = organization.publish_as(&mut svm, &publisher, INTERFACE, &first, None).unwrap_err();
+    assert!(refused.is(RegistryError::WrongAuthority), "{refused}");
+    organization.publish(&mut svm, INTERFACE, &first, None).unwrap();
+
+    let change = IndexChange { authority: organization.authority.pubkey(), organization: organization.address, index };
+    send(&mut svm, &[change.set_update_authority(&publisher.pubkey())], &[&organization.authority]).unwrap();
+    let next = interface_document(&organization, "1.1.0").unwrap();
+    organization.publish_as(&mut svm, &publisher, INTERFACE, &next, None).unwrap();
+
+    let data = index_data(&svm, &index).unwrap();
+    let parsed = Index::parse(&data).unwrap();
+    assert_eq!(parsed.header.update_authority, publisher.pubkey(), "a later publish keeps the authorities");
+    assert_eq!(parsed.versions.len(), 2);
+}
+
+/// The first version of an implementation links its new index to the interface index, and only
+/// after publish checks that index against the implementation's `implements`. An interface index of
+/// another organization is refused, and no index is created.
+#[test]
+fn the_first_version_links_its_index_only_to_the_interface_that_it_implements() {
+    let mut svm = svm().unwrap();
+    let organization = Organization::create(&mut svm, "chewing.glass").unwrap();
+    let other = Organization::create(&mut svm, "other.org").unwrap();
+    let interface_index = organization.index(DocumentKind::Interface, INTERFACE);
+    let other_index = other.index(DocumentKind::Interface, INTERFACE);
+    organization.publish(&mut svm, INTERFACE, &interface_document(&organization, "1.0.0").unwrap(), None).unwrap();
+    let text = definitions::TOKEN_TRANSFER.replace("chewing.glass", "other.org");
+    let theirs = catalog(&other).compile_interface(&text).map_err(report).unwrap().bytes.clone();
+    other.publish(&mut svm, INTERFACE, &theirs, None).unwrap();
+    let document = implementation_document(&organization, "1.0.0").unwrap();
+    let implementation_index = organization.index(DocumentKind::Implementation, IMPLEMENTATION);
+
+    let wrong = organization.publish(&mut svm, IMPLEMENTATION, &document, Some(other_index)).unwrap_err();
+    assert!(wrong.is(RegistryError::WrongDocumentId), "{wrong}");
+    assert!(svm.get_account(&implementation_index).is_none_or(|account| account.data.is_empty()));
+
+    organization.publish(&mut svm, IMPLEMENTATION, &document, Some(interface_index)).unwrap();
+    let data = index_data(&svm, &implementation_index).unwrap();
+    assert_eq!(Index::parse(&data).unwrap().header.interface, interface_index);
+}
+
 #[test]
 fn an_implementation_must_name_a_published_interface_version() {
     let mut svm = svm().unwrap();
     let organization = Organization::create(&mut svm, "chewing.glass").unwrap();
-    let interface_index = organization.create_interface(&mut svm, INTERFACE).unwrap();
-    organization.create_implementation(&mut svm, IMPLEMENTATION, &interface_index).unwrap();
+    let interface_index = organization.index(DocumentKind::Interface, INTERFACE);
+    organization.publish(&mut svm, INTERFACE, &interface_document(&organization, "1.1.0").unwrap(), None).unwrap();
     let document = implementation_document(&organization, "1.0.0").unwrap();
 
     let unpublished = organization.publish(&mut svm, IMPLEMENTATION, &document, Some(interface_index)).unwrap_err();
@@ -717,9 +913,8 @@ fn an_implementation_must_name_a_published_interface_version() {
 fn publish_refuses_an_implementation_of_another_cluster() {
     let mut svm = svm().unwrap();
     let organization = Organization::create(&mut svm, "chewing.glass").unwrap();
-    let interface_index = organization.create_interface(&mut svm, INTERFACE).unwrap();
+    let interface_index = organization.index(DocumentKind::Interface, INTERFACE);
     organization.publish(&mut svm, INTERFACE, &interface_document(&organization, "1.0.0").unwrap(), None).unwrap();
-    organization.create_implementation(&mut svm, IMPLEMENTATION, &interface_index).unwrap();
     let devnet =
         first_interface(definitions::SYSTEM_TRANSFER).replace("5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d", "devnet");
     let mut catalog = catalog(&organization);

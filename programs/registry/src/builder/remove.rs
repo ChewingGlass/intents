@@ -6,33 +6,20 @@ use anchor_lang::prelude::*;
 use anchor_lang::InstructionData;
 use sdp_intents_builder::Build;
 
-use super::build_approve_v1::BuildRegistryChangeV1;
-use super::build_set_head_v1::BuildVersionChangeV1Args;
 use crate::builder::accounts::{push_instruction, version_address, Located};
 use crate::builder::document_id::DocumentId;
-use crate::builder::refusal::{finish, Refusal, Stop};
+use crate::builder::refusal::Stop;
 use crate::builder::text::kind_text;
 use crate::builder::version_args;
+use crate::VersionChangeV1;
 
-pub fn build_remove_v1(ctx: &mut Context<BuildRegistryChangeV1>, args: BuildVersionChangeV1Args<'_>) -> Result<()> {
-    let remaining = ctx.remaining_accounts();
-    let header_size = <BuildRegistryChangeV1 as TryAccounts>::HEADER_SIZE;
-    let mut build = Build::new(ctx.program_id, header_size, &remaining, args.bumps)?;
-
-    finish(remove(&mut build, ctx.accounts.authority.address(), args.document), build)
-}
-
-fn remove(build: &mut Build<'_>, authority: &Address, document: &[u8]) -> core::result::Result<(), Stop> {
-    let (id, version) = DocumentId::versioned(document)?;
+pub fn remove(
+    build: &mut Build<'_>,
+    authority: &Address,
+    change: &VersionChangeV1<'_>,
+) -> core::result::Result<(), Stop> {
+    let (id, version) = DocumentId::versioned(change.document)?;
     let Some(located) = Located::find(build, &id)? else { return Ok(()) };
-    located.require_update_authority(authority)?;
-
-    let index = located.index.index()?;
-    index.live_entry(&version).map_err(|_| Refusal::VersionNotLive)?;
-
-    if index.header.has_head.get() && index.header.head == version {
-        return Err(Refusal::RemovesHead.into());
-    }
 
     let version_account =
         version_address(build, located.kind, located.organization.address(), &id.name_hash(), &version)?;

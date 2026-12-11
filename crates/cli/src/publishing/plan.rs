@@ -111,8 +111,6 @@ impl Sync<'_> {
         let circuit_tails = all(circuits.iter().map(|circuit| self.index_tail(Kind::Circuit, &circuit.id)))?;
         let interface_steps = all(interfaces.iter().map(|interface| self.interface_steps(interface)))?;
         let policies = all(interfaces.iter().map(|interface| self.policy_step(&interface.id)))?;
-        let indexes = all(implementations.iter().map(|implementation| self.implementation_index_step(implementation)))?;
-        let approvals = all(interfaces.iter().map(|interface| self.approval_steps(&interface.id)))?;
         let versions =
             all(implementations.iter().map(|implementation| self.implementation_version_step(implementation)))?;
         let version_approvals = all(interfaces.iter().map(|interface| self.version_approval_steps(&interface.id)))?;
@@ -137,8 +135,6 @@ impl Sync<'_> {
             circuit_tails,
             interface_steps,
             policies,
-            indexes,
-            approvals,
             versions,
             version_approvals,
             deprecations,

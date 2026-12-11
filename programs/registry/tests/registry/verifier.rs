@@ -11,6 +11,7 @@ use sdp_intents_program_testing::{definitions, prepare_intents, verify};
 
 use crate::intents::{publish_transfer, spec_address, system_transfer, Published};
 use crate::svm::{failure, funded, send_plan, svm, Failure, SOL};
+use sdp_intents_spec::wire::DocumentKind;
 
 struct Setup {
     svm: LiteSVM,
@@ -92,7 +93,7 @@ fn the_implementation_line_uses_its_own_organization() {
         definitions::SYSTEM_TRANSFER.replace("chewing.glass/system.token.transfer", "publisher.example/transfer");
     let implementation = catalog.compile_implementation(&source).unwrap().bytes.clone();
     let interface_index = setup.published.accounts.interface_index;
-    let index = publisher.create_implementation(&mut setup.svm, "transfer", &interface_index).unwrap();
+    let index = publisher.index(DocumentKind::Implementation, "transfer");
     publisher.publish(&mut setup.svm, "transfer", &implementation, Some(interface_index)).unwrap();
     let version = DocumentTarget::of(&implementation).unwrap().version;
     interface_owner.approve(&mut setup.svm, &interface_owner.approval(&interface_index, &index), &version).unwrap();
@@ -222,7 +223,7 @@ fn begin_intent_checks_a_step_against_its_flow() {
     let mut setup = setup().unwrap();
     let organization = &setup.published.organization;
     let interface_index = setup.published.accounts.interface_index;
-    let flow_index = organization.create_implementation(&mut setup.svm, "flow-transfer", &interface_index).unwrap();
+    let flow_index = organization.index(DocumentKind::Implementation, "flow-transfer");
     let first = crate::flows::interface_document(organization, "1.0.0").unwrap();
     organization.publish(&mut setup.svm, "token.transfer", &first, None).unwrap();
     let (catalog, flow) = crate::flows::flow_catalog(organization, "1.0.0", false).unwrap();

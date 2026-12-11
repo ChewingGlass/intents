@@ -7,7 +7,8 @@ use crate::state::wire::PodBool;
 use crate::state::CONFIG_SEED;
 
 /// Only the program's upgrade authority creates the config, so no one can take it between the
-/// deploy and its first use. Organizations start gated.
+/// deploy and its first use. Organizations start gated. The upgrade authority names the admin and
+/// the definition pause authority, two separate keys.
 #[derive(Accounts)]
 pub struct InitializeConfig {
     #[account(mut)]
@@ -25,10 +26,17 @@ pub struct InitializeConfig {
     pub system_program: Program<System>,
 }
 
-pub fn initialize_config(ctx: &mut Context<InitializeConfig>, admin: Address) -> Result<()> {
+#[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
+pub struct InitializeConfigArgs {
+    pub admin: Address,
+    pub pause_authority: Address,
+}
+
+pub fn initialize_config(ctx: &mut Context<InitializeConfig>, args: InitializeConfigArgs) -> Result<()> {
     let config = &mut ctx.accounts.config;
-    config.admin = admin;
+    config.admin = args.admin;
     config.organizations_gated = PodBool::from(true);
+    config.pause_authority = args.pause_authority;
 
     Ok(())
 }

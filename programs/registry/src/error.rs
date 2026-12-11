@@ -144,4 +144,8 @@ pub enum RegistryError {
     DefinitionPaused,
     #[msg("The signer is not the definition pause authority")]
     NotPauseAuthority,
+    #[msg("The message can print the same text for two intents, because a value can run into the text after it")]
+    AmbiguousMessage,
+    #[msg("The message does not print an interface input that can change what the transaction does")]
+    UnprintedInput,
 }

@@ -113,7 +113,7 @@ Use a new output directory for a tree from an older generator or for one with lo
 ```sh
 node devnet/definitions.mjs
 cargo run -p sdp-intents-cli -- lint --root target/devnet/definitions
-node scripts/rpc.mjs devnet -- cargo run -p sdp-intents-cli -- init-registry --keypair <admin> --admin <admin>
+node scripts/rpc.mjs devnet -- cargo run -p sdp-intents-cli -- init-registry --keypair <admin> --admin <admin> --pause-authority <pause multisig>
 node scripts/rpc.mjs devnet -- cargo run -p sdp-intents-cli -- apply --keypair <admin> --root target/devnet/definitions
 ```
 

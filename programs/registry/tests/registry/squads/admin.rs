@@ -19,6 +19,7 @@ use super::scope::{send_one, set_scope};
 use super::*;
 use crate::intents::spec_address;
 use crate::svm::lamports;
+use sdp_intents_spec::wire::DocumentKind;
 
 const ADMIN_ORGANIZATION: &str = "bunker";
 const TRANSFER: &str = "interface:chewing.glass/token.transfer@^1";
@@ -132,14 +133,14 @@ pub(super) fn publish_admin(svm: &mut anchor_v2_testing::litesvm::LiteSVM) -> Re
     for (interface_name, interface, implementations) in ADMIN_INTERFACES {
         let mut catalog = admin_catalog();
         let interface_document = catalog.compile_interface(interface).map_err(report)?.bytes.clone();
-        let interface_index = organization.create_interface(svm, interface_name)?;
+        let interface_index = organization.index(DocumentKind::Interface, interface_name);
         organization.publish_head(svm, interface_name, &interface_document)?;
 
         for implementation in implementations {
             let compiled = catalog.compile_implementation(implementation).map_err(report)?;
             let name = compiled.id.name.clone();
             let document = compiled.bytes.clone();
-            let implementation_index = organization.create_implementation(svm, &name, &interface_index)?;
+            let implementation_index = organization.index(DocumentKind::Implementation, &name);
             organization.publish(svm, &name, &document, Some(interface_index))?;
 
             let version = crate::fixture::DocumentTarget::of(&document)?.version;

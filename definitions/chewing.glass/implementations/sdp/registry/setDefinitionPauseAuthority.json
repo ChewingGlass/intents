@@ -10,14 +10,14 @@
     "kind": "static",
     "accounts": [
       {
-        "name": "pause",
+        "name": "config",
         "writable": true,
         "address": {
           "pda": {
             "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
             "seeds": [
               {
-                "value": "definition-pause",
+                "value": "config",
                 "encoding": "utf8"
               }
             ]
@@ -34,7 +34,7 @@
       {
         "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
         "accounts": [
-          "pause",
+          "config",
           "pauseAuthority"
         ],
         "data": [

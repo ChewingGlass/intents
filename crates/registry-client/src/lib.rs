@@ -10,20 +10,18 @@ mod state;
 use sdp_intents_spec::{AccountRole, Address};
 
 pub use addresses::{
-    buffer_address, config_address, definition_pause_address, find_program_address, index_address, name_hash,
-    organization_address, program_data_address, scratch_address, version_address, UPGRADEABLE_LOADER,
+    buffer_address, config_address, find_program_address, index_address, name_hash, organization_address,
+    program_data_address, scratch_address, version_address, UPGRADEABLE_LOADER,
 };
 pub use instructions::{
-    account_discriminator, borsh_bytes, create_circuit, create_implementation, create_interface, create_organization,
-    initialize_config, instruction_discriminator, set_organization_authority, set_organizations_gated,
-    set_registry_admin, write_buffer, Approval, IndexAuthorities, IndexChange, NewCircuit, NewImplementation,
-    NewInterface, Publication,
+    account_discriminator, borsh_bytes, create_organization, initialize_config, instruction_discriminator, set_config,
+    set_organization_authority, write_buffer, Approval, ConfigChange, IndexChange, Publication,
 };
 pub use labels::{add_labels, labels_address, remove_labels, LabelEntry};
 pub use state::{
-    definition_pause_authority, ConfigView, Deprecation, IndexView, OrganizationView, VersionEntry,
-    CIRCUIT_DISCRIMINATOR, CONFIG_DISCRIMINATOR, DEFINITION_PAUSE_DISCRIMINATOR, IMPLEMENTATION_DISCRIMINATOR,
-    INDEX_DISCRIMINATOR, INTERFACE_DISCRIMINATOR, ORGANIZATION_DISCRIMINATOR, VERSION_DOCUMENT_OFFSET,
+    ConfigView, Deprecation, IndexView, OrganizationView, VersionEntry, CIRCUIT_DISCRIMINATOR, CONFIG_DISCRIMINATOR,
+    IMPLEMENTATION_DISCRIMINATOR, INDEX_DISCRIMINATOR, INTERFACE_DISCRIMINATOR, ORGANIZATION_DISCRIMINATOR,
+    VERSION_DOCUMENT_OFFSET,
 };
 
 pub use sdp_intents_spec::REGISTRY_PROGRAM;

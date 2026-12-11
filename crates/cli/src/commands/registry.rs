@@ -201,7 +201,6 @@ fn planned(args: &SyncArgs, client: &Client) -> Result<Planned, String> {
         accounts: &accounts,
         writer,
         authority,
-        by_intents: multisig.is_some(),
         organization: args.organization.as_deref(),
     };
 

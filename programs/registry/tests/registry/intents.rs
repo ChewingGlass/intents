@@ -13,6 +13,7 @@ use registry::SegmentLayout;
 
 use crate::fixture::{DocumentTarget, Organization};
 use crate::svm::{failure, Failure};
+use sdp_intents_spec::wire::DocumentKind;
 
 const DEFINITIONS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/chewing.glass");
 
@@ -40,9 +41,9 @@ pub fn publish_transfer(svm: &mut LiteSVM, implementation: &'static str, approve
     let implementation_name = compiled.id.name.clone();
     let implementation_document = compiled.bytes.clone();
 
-    let interface_index = organization.create_interface(svm, "token.transfer")?;
+    let interface_index = organization.index(DocumentKind::Interface, "token.transfer");
     let interface_version = organization.publish_head(svm, "token.transfer", &interface_document)?;
-    let implementation_index = organization.create_implementation(svm, &implementation_name, &interface_index)?;
+    let implementation_index = organization.index(DocumentKind::Implementation, &implementation_name);
     let implementation_version =
         organization.publish(svm, &implementation_name, &implementation_document, Some(interface_index))?;
 

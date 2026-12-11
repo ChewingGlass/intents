@@ -54,6 +54,7 @@ pub mod labels;
 pub mod limits;
 mod literal;
 pub mod loader;
+pub mod message_coverage;
 pub mod mint;
 mod name;
 mod payload;

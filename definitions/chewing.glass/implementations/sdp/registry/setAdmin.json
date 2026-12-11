@@ -39,12 +39,16 @@
         ],
         "data": [
           {
-            "value": "801c6188fbb227ce",
+            "value": "6c9e9aafd462344201",
             "encoding": "hex"
           },
           {
             "value": "{inputs.newAdmin}",
             "encoding": "address"
+          },
+          {
+            "value": "00",
+            "encoding": "hex"
           }
         ]
       }

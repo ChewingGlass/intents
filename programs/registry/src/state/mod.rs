@@ -6,7 +6,6 @@
 
 pub mod buffer;
 pub mod config;
-pub mod definition_pause;
 pub mod index;
 pub mod labels;
 pub mod organization;

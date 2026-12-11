@@ -41,6 +41,7 @@ use sdp_intents_squads::{self as squads, Member, VaultTransaction, ALL_PERMISSIO
 use crate::fixture::{DocumentTarget, Named, Organization};
 use crate::intents::{catalog, read, report, spec_address, system_transfer};
 use crate::svm::{failure, funded, lamports, svm, Failure, SOL};
+use sdp_intents_spec::wire::DocumentKind;
 
 const TEST_BUILDER_TRANSFER: &str = include_str!("../../../../test-builder/fixtures/test-builder-transfer.json");
 /// A static transfer that sends 2 SOL whatever amount the intent states, so its guards fail.
@@ -199,14 +200,14 @@ fn publish(svm: &mut LiteSVM) -> Result<Organization, Failure> {
     for (interface_name, interface, implementations) in all {
         let mut catalog = catalog(&organization);
         let interface_document = catalog.compile_interface(interface).map_err(report)?.bytes.clone();
-        let interface_index = organization.create_interface(svm, interface_name)?;
+        let interface_index = organization.index(DocumentKind::Interface, interface_name);
         organization.publish_head(svm, interface_name, &interface_document)?;
 
         for implementation in implementations {
             let compiled = catalog.compile_implementation(implementation).map_err(report)?;
             let name = compiled.id.name.clone();
             let document = compiled.bytes.clone();
-            let implementation_index = organization.create_implementation(svm, &name, &interface_index)?;
+            let implementation_index = organization.index(DocumentKind::Implementation, &name);
             organization.publish(svm, &name, &document, Some(interface_index))?;
 
             let version = DocumentTarget::of(&document)?.version;

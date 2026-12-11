@@ -141,6 +141,25 @@ impl<'a> Index<'a> {
         self.approved.contains(implementation_index)
     }
 
+    /// The approval policy of `self`, an interface's index. It approves a new version of the
+    /// implementation at `implementation_index` when the policy is on, the list holds the
+    /// implementation, and `tier` is no worse than the tier of the highest approved live version.
+    /// A flow's tier depends on other documents, so a flow has no `tier` and the policy never
+    /// approves it.
+    pub fn policy_approves(
+        &self,
+        implementation_index: &Address,
+        implementation: &Index<'_>,
+        tier: Option<u8>,
+    ) -> bool {
+        let highest_approved =
+            implementation.versions.iter().rev().find(|entry| entry.approved.get() && !entry.removed.get());
+
+        self.header.approve_new_versions.get()
+            && self.approves(implementation_index)
+            && tier.zip(highest_approved).is_some_and(|(tier, entry)| tier <= entry.tier)
+    }
+
     /// The live versions next to `version` in its major: the highest one below it and the lowest
     /// one above it. A removed version has no account, and nothing binds to it.
     pub fn neighbours(&self, version: &SemverV1) -> Neighbours<'a> {
@@ -241,6 +260,18 @@ pub fn set_version_approved(view: &mut AccountView, version: &SemverV1, approved
     entry_mut(view, position)?.approved = PodBool::from(approved);
 
     Ok(())
+}
+
+/// Clears the approved bit of every version. `approve` calls it when it lists the implementation, so
+/// the listing revives no earlier approval.
+pub fn clear_approvals(view: &mut AccountView) -> Result<()> {
+    let count = Index::parse(&load(view)?)?.versions.len();
+
+    (0..count).try_for_each(|position| {
+        entry_mut(view, position)?.approved = PodBool::from(false);
+
+        Ok(())
+    })
 }
 
 fn entry_mut(view: &mut AccountView, position: usize) -> Result<RefMut<'_, VersionEntryV1>> {
@@ -395,6 +426,46 @@ mod tests {
         assert_eq!(index.find(&crate::state::semver(1, 1, 0)), Err(1));
         assert!(index.entry(&crate::state::semver(1, 0, 0)).unwrap().approved.get());
         assert!(index.approves(&approved[0]));
+    }
+
+    fn interface_bytes(policy: bool, approved: &[Address]) -> Vec<u8> {
+        let mut bytes = index_bytes(&[], approved);
+        let header: &mut VersionIndexV1 = bytemuck::from_bytes_mut(&mut bytes[8..FIXED_LEN]);
+        header.approve_new_versions = PodBool::from(policy);
+
+        bytes
+    }
+
+    fn tiered(minor: u16, approved: bool, removed: bool, tier: u8) -> VersionEntryV1 {
+        VersionEntryV1 { removed: PodBool::from(removed), tier, ..entry(minor, approved) }
+    }
+
+    /// `publish` and the publish builder's text both read this rule, so the text says "approved"
+    /// exactly when `publish` stores the version approved.
+    #[test]
+    fn the_policy_approves_only_a_listed_implementation_at_a_tier_no_worse() {
+        let listed = Address::new_from_array([4; 32]);
+        let approved_at_1 = index_bytes(&[tiered(0, true, false, 1)], &[]);
+        let removed_at_2 = index_bytes(&[tiered(0, true, false, 1), tiered(1, true, true, 2)], &[]);
+        let unapproved = index_bytes(&[tiered(0, false, false, 1)], &[]);
+        let cases = [
+            (true, &[listed][..], &approved_at_1, Some(1), true),
+            (true, &[listed], &approved_at_1, Some(0), true),
+            (false, &[listed], &approved_at_1, Some(1), false),
+            (true, &[], &approved_at_1, Some(1), false),
+            (true, &[listed], &approved_at_1, Some(2), false),
+            (true, &[listed], &approved_at_1, None, false),
+            (true, &[listed], &unapproved, Some(1), false),
+            (true, &[listed], &removed_at_2, Some(2), false),
+        ];
+
+        for (policy, list, implementation, tier, expected) in cases {
+            let interface = interface_bytes(policy, list);
+            let interface = Index::parse(&interface).unwrap();
+            let implementation = Index::parse(implementation).unwrap();
+
+            assert_eq!(interface.policy_approves(&listed, &implementation, tier), expected, "{policy} {tier:?}");
+        }
     }
 
     #[test]

@@ -1,91 +1,44 @@
 use sha2::{Digest as _, Sha256};
 
 use sdp_intents_compiler::{Catalog, CompiledCircuit, CompiledImplementation, CompiledInterface, Id};
-use sdp_intents_registry_client::{
-    self as registry, IndexAuthorities, IndexView, NewCircuit, NewImplementation, NewInterface, Publication,
-    VERSION_DOCUMENT_OFFSET,
-};
+use sdp_intents_registry_client::{self as registry, IndexView, Publication, VERSION_DOCUMENT_OFFSET};
 
 use sdp_intents_spec::wire::{DocumentKind, SemverV1};
 use sdp_intents_spec::Address;
 
-use super::{implemented_index, place, step, Document, RegistryIntent, Side, Step, StepSigner, StepTransaction, Sync};
+use super::{
+    implemented_index, implemented_version, place, Document, RegistryIntent, Side, Step, StepSigner, StepTransaction,
+    Sync,
+};
 const BUFFER_PART: usize = 800;
 impl Sync<'_> {
+    /// `publish` creates a missing index, with the organization authority as its authorities.
     pub(super) fn interface_steps(&self, interface: &CompiledInterface) -> Result<Vec<Step>, String> {
-        let at = place(DocumentKind::Interface, &interface.id, &interface.version)?;
-        let index = (!self.exists(&at.index) && !self.by_intents).then(|| {
-            let new = NewInterface {
-                payer: &self.authority,
-                authority: &self.authority,
-                organization: &at.organization,
-                index: &at.index,
-            };
-
-            let instruction = registry::create_interface(&new, &interface.id.name_hash(), IndexAuthorities::default());
-
-            step(format!("create the interface index {}", interface.id), vec![instruction])
-        });
         let document = Document {
             id: &interface.id,
             version: &interface.version,
             bytes: &interface.bytes,
-            at,
+            at: place(DocumentKind::Interface, &interface.id, &interface.version)?,
             interface_index: None,
+            interface_version: None,
             kind: DocumentKind::Interface,
         };
 
-        Ok(index.into_iter().chain(self.publish_step(&document)?).collect())
+        Ok(self.publish_step(&document)?.into_iter().collect())
     }
 
     pub(super) fn circuit_steps(&self, circuit: &CompiledCircuit) -> Result<Vec<Step>, String> {
-        let at = place(DocumentKind::Circuit, &circuit.id, &circuit.version)?;
-        let index = (!self.exists(&at.index) && !self.by_intents).then(|| {
-            let new = NewCircuit {
-                payer: &self.authority,
-                authority: &self.authority,
-                organization: &at.organization,
-                index: &at.index,
-            };
-
-            let instruction = registry::create_circuit(&new, &circuit.id.name_hash(), &Address::default());
-
-            step(format!("create the circuit index {}", circuit.id), vec![instruction])
-        });
         let document = Document {
             id: &circuit.id,
             version: &circuit.version,
             bytes: &circuit.bytes,
-            at,
+            at: place(DocumentKind::Circuit, &circuit.id, &circuit.version)?,
             interface_index: None,
+            interface_version: None,
             kind: DocumentKind::Circuit,
         };
 
-        Ok(index.into_iter().chain(self.publish_step(&document)?).collect())
-    }
-
-    pub(super) fn implementation_index_step(
-        &self,
-        implementation: &CompiledImplementation,
-    ) -> Result<Option<Step>, String> {
-        let at = place(DocumentKind::Implementation, &implementation.id, &implementation.version)?;
-
-        if self.exists(&at.index) || self.by_intents {
-            return Ok(None);
-        }
-
-        let interface_index = implemented_index(implementation)?;
-        let new = NewImplementation {
-            payer: &self.authority,
-            authority: &self.authority,
-            organization: &at.organization,
-            interface_index: &interface_index,
-            index: &at.index,
-        };
-
-        let instruction = registry::create_implementation(&new, &implementation.id.name_hash(), &Address::default());
-
-        Ok(Some(step(format!("create the implementation index {}", implementation.id), vec![instruction])))
+        Ok(self.publish_step(&document)?.into_iter().collect())
     }
 
     pub(super) fn implementation_version_step(
@@ -98,6 +51,7 @@ impl Sync<'_> {
             bytes: &implementation.bytes,
             at: place(DocumentKind::Implementation, &implementation.id, &implementation.version)?,
             interface_index: Some(implemented_index(implementation)?),
+            interface_version: Some(implemented_version(implementation)?),
             kind: DocumentKind::Implementation,
         };
 
@@ -144,6 +98,7 @@ impl Sync<'_> {
             buffer_writer: self.writer,
             version: at.version,
             interface_index: document.interface_index,
+            interface_version: document.interface_version,
             lower_version: self.neighbour(document, Side::Lower)?,
             higher_version: self.neighbour(document, Side::Higher)?,
         };

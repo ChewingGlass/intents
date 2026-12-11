@@ -38,26 +38,6 @@ impl Organization {
         client::index_address(kind, &self.address, name)
     }
 
-    pub fn create_interface(&self, svm: &mut LiteSVM, name: &str) -> Result<Address, Failure> {
-        let authority = self.authority.pubkey();
-        send(svm, &[client::create_interface(&authority, &authority, &self.address, name)], &[&self.authority])?;
-
-        Ok(self.index(DocumentKind::Interface, name))
-    }
-
-    pub fn create_implementation(
-        &self,
-        svm: &mut LiteSVM,
-        name: &str,
-        interface_index: &Address,
-    ) -> Result<Address, Failure> {
-        let authority = self.authority.pubkey();
-        let create = client::create_implementation(&authority, &authority, &self.address, interface_index, name);
-        send(svm, &[create], &[&self.authority])?;
-
-        Ok(self.index(DocumentKind::Implementation, name))
-    }
-
     /// Writes `document` to a buffer of the organization authority, then publishes it with that key.
     pub fn publish(
         &self,
@@ -108,6 +88,9 @@ impl Organization {
             version: client::version_address(target.kind, &self.address, name, &target.version)
                 .ok_or_else(|| failure("an intent has no version account".to_owned()))?,
             interface_index,
+            interface_version: Implementation::parse(document).ok().and_then(|implementation| {
+                client::version_account(DocumentKind::Interface, implementation.implements())
+            }),
             lower_version: neighbours.0,
             higher_version: neighbours.1,
         };
@@ -139,21 +122,18 @@ impl Organization {
         interface: &Named<'_>,
         implementation: &Named<'_>,
     ) -> Result<(), Failure> {
-        let interface_index = self.create_interface(svm, interface.name)?;
+        let interface_index = self.index(DocumentKind::Interface, interface.name);
         self.publish_head(svm, interface.name, interface.document)?;
-        let implementation_index = self.create_implementation(svm, implementation.name, &interface_index)?;
+        let implementation_index = self.index(DocumentKind::Implementation, implementation.name);
         self.publish(svm, implementation.name, implementation.document, Some(interface_index))?;
         let version = DocumentTarget::of(implementation.document)?.version;
 
         self.approve(svm, &self.approval(&interface_index, &implementation_index), &version)
     }
 
-    /// Adds the implementation to the interface's list, and approves one of its versions.
+    /// Approves one version, and adds the implementation to the interface's list when it is missing.
     pub fn approve(&self, svm: &mut LiteSVM, approval: &Approval, version: &SemverV1) -> Result<(), Failure> {
-        let instructions =
-            [approval.approve_implementation(&self.authority.pubkey()), approval.set_version_approval(true, version)];
-
-        send(svm, &instructions, &[&self.authority]).map(|_| ())
+        send(svm, &[approval.approve(&self.authority.pubkey(), version)], &[&self.authority]).map(|_| ())
     }
 
     pub fn approval(&self, interface_index: &Address, implementation_index: &Address) -> Approval {

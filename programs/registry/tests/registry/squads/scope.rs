@@ -326,21 +326,18 @@ fn a_paused_stated_intent_stops_the_proposal() {
     let plan = propose_plan_of(&setup, &relayer.pubkey(), Transfer::Builder).unwrap();
     let call = bunker_call(&mut setup, &plan, &owner).unwrap();
 
-    let admin = crate::svm::registry_admin();
+    let pauser = crate::svm::pause_authority();
     let index =
         setup.organization.index(sdp_intents_spec::wire::DocumentKind::Implementation, Transfer::Builder.name());
-    let instructions = [
-        crate::client::initialize_definition_pause(&admin.pubkey(), &admin.pubkey(), &admin.pubkey()),
-        crate::client::set_definition_paused(&admin.pubkey(), &index, true),
-    ];
-    crate::svm::send(&mut setup.svm, &instructions, &[&admin]).unwrap();
+    let pause = crate::client::set_definition_paused(&pauser.pubkey(), &index, true);
+    crate::svm::send(&mut setup.svm, &[pause], &[&pauser]).unwrap();
 
     let failed = send_signed(&mut setup, &owner, &relayer, &call, &call.text.clone()).unwrap_err();
     assert!(failed.is(RegistryError::DefinitionPaused), "{failed}");
     assert_eq!(proposal_status(&setup, NEXT_INDEX), None);
 
-    let unpause = crate::client::set_definition_paused(&admin.pubkey(), &index, false);
-    crate::svm::send(&mut setup.svm, &[unpause], &[&admin]).unwrap();
+    let unpause = crate::client::set_definition_paused(&pauser.pubkey(), &index, false);
+    crate::svm::send(&mut setup.svm, &[unpause], &[&pauser]).unwrap();
     let call = bunker_call(&mut setup, &plan, &owner).unwrap();
     send_signed(&mut setup, &owner, &relayer, &call, &call.text.clone()).unwrap();
     assert_eq!(proposal_status(&setup, NEXT_INDEX), Some(ACTIVE));

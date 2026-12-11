@@ -10,6 +10,7 @@ use crate::fixture::{DocumentTarget, Organization};
 use crate::intents::{catalog, read, report};
 use crate::svm::{funded, send_plan, svm, Failure, SOL};
 use crate::token::{associated_token_account, set_mint, set_token_account};
+use sdp_intents_spec::wire::DocumentKind;
 
 const INTERFACE: &str = "token.close";
 const IMPLEMENTATION: &str = "splToken.close";
@@ -33,9 +34,9 @@ fn setup(interface: &str, implementation: &str) -> Result<Setup, Failure> {
     let compiled = catalog.compile_implementation(implementation).map_err(report)?;
     let (name, document) = (compiled.id.name.clone(), compiled.bytes.clone());
 
-    let interface_index = organization.create_interface(&mut svm, INTERFACE)?;
+    let interface_index = organization.index(DocumentKind::Interface, INTERFACE);
     organization.publish_head(&mut svm, INTERFACE, &interface)?;
-    let implementation_index = organization.create_implementation(&mut svm, &name, &interface_index)?;
+    let implementation_index = organization.index(DocumentKind::Implementation, &name);
     organization.publish(&mut svm, &name, &document, Some(interface_index))?;
     let version = DocumentTarget::of(&document)?.version;
     organization.approve(&mut svm, &organization.approval(&interface_index, &implementation_index), &version)?;

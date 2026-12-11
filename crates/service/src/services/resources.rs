@@ -15,8 +15,8 @@ use sdp_intents_client::json::{base58, base64};
 use sdp_intents_compiler::{decompile_circuit, decompile_implementation, decompile_interface, Id, Organizations};
 use sdp_intents_planner::Account;
 use sdp_intents_registry_client::{
-    config_address, definition_pause_address, definition_pause_authority, version_address, ConfigView, Deprecation,
-    IndexView, OrganizationView, VersionEntry, INDEX_DISCRIMINATOR, ORGANIZATION_DISCRIMINATOR, REGISTRY_PROGRAM,
+    config_address, version_address, ConfigView, Deprecation, IndexView, OrganizationView, VersionEntry,
+    INDEX_DISCRIMINATOR, ORGANIZATION_DISCRIMINATOR, REGISTRY_PROGRAM,
 };
 
 use crate::listing::RegistryListing;
@@ -460,21 +460,18 @@ fn document_name(document: &[u8]) -> Option<String> {
 }
 
 /// The registry's admin, whether only the admin creates organizations, and the definition pause
-/// authority or `null`. `null` before the registry holds its config.
+/// authority. `null` before the registry holds its config.
 async fn config_json(chain: &CachedRpc) -> Result<Value, ServiceError> {
-    let addresses = [config_address(), definition_pause_address()];
-    let addresses = addresses.into_iter().collect::<Result<Vec<_>, _>>().map_err(ServiceError::bad_document)?;
-    let mut accounts = chain.accounts(&addresses, Freshness::Live).await?.into_iter();
+    let address = config_address().map_err(ServiceError::bad_document)?;
+    let mut accounts = chain.accounts(&[address], Freshness::Live).await?.into_iter();
     let owned = |account: Option<Account>| account.filter(|account| account.owner == REGISTRY_PROGRAM);
     let Some(account) = owned(accounts.next().flatten()) else { return Ok(Value::Null) };
     let config = ConfigView::parse(&account.data).map_err(ServiceError::bad_document)?;
-    let pause = owned(accounts.next().flatten());
-    let pause_authority = pause.and_then(|pause| definition_pause_authority(&pause.data).ok().map(base58));
 
     Ok(json!({
         "admin": base58(config.admin()),
         "organizationsGated": config.organizations_gated(),
-        "definitionPauseAuthority": pause_authority,
+        "definitionPauseAuthority": base58(config.pause_authority()),
     }))
 }
 
@@ -552,17 +549,18 @@ mod tests {
         let data = base64::engine::general_purpose::STANDARD.encode(data);
         let account = json!({ "lamports": 1, "data": [data, "base64"], "owner": base58(owner), "executable": false, "rentEpoch": 0 });
 
-        json!({ "context": { "slot": 5 }, "value": [account, Value::Null] })
+        json!({ "context": { "slot": 5 }, "value": [account] })
     }
 
-    /// The config names the admin. An account at the config address that the registry does not own
-    /// is no config.
+    /// The config names the admin and the pause authority. An account at the config address that
+    /// the registry does not own is no config.
     #[tokio::test]
-    async fn the_config_names_the_admin_and_the_gate() {
+    async fn the_config_names_the_admin_the_gate_and_the_pause_authority() {
         use solana_rpc_client_api::request::RpcRequest;
 
         let admin = Address([6; 32]);
-        let data = [&sdp_intents_registry_client::CONFIG_DISCRIMINATOR[..], &admin.0, &[1]].concat();
+        let pauser = Address([8; 32]);
+        let data = [&sdp_intents_registry_client::CONFIG_DISCRIMINATOR[..], &admin.0, &[1], &pauser.0].concat();
         let config = |owner: &Address| {
             let mocks = [(RpcRequest::GetMultipleAccounts, config_answer(owner, &data))];
             let service = crate::tests::service_with(mocks.into_iter().collect());
@@ -570,7 +568,8 @@ mod tests {
             async move { config_json(&service.chain).await.unwrap() }
         };
 
-        let listed = json!({ "admin": base58(&admin), "organizationsGated": true, "definitionPauseAuthority": null });
+        let listed =
+            json!({ "admin": base58(&admin), "organizationsGated": true, "definitionPauseAuthority": base58(&pauser) });
         assert_eq!(config(&REGISTRY_PROGRAM).await, listed);
         assert_eq!(config(&Address([9; 32])).await, Value::Null);
     }

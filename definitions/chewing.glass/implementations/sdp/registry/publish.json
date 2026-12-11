@@ -13,16 +13,16 @@
       {
         "name": "authority",
         "address": "{inputs.authority}"
-      },
-      {
-        "name": "buffer",
-        "address": "{inputs.buffer}"
       }
     ],
     "data": [
       {
-        "value": "ddbdf7c4965f41d6",
+        "value": "9b0feb4c966816b708",
         "encoding": "hex"
+      },
+      {
+        "value": "{inputs.buffer}",
+        "encoding": "address"
       },
       {
         "value": "{builder.bumps}",

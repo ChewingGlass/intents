@@ -197,15 +197,16 @@ The compiler and the CLI's lint enforce four rules on the signed text. Lint fail
    program fixes it, such as a bunker's vault or a multisig's vault 0. A flow's steps each sign their own message, and a read signs
    nothing, so neither needs it. `"affects": false` marks an input that changes no value, such as
    `multisig.propose`'s `lookupTables`. It is input flag `4`, and a minor version can add it. The
-   registry publishes an implementation without its interface, so only the compiler checks this
-   rule.
+   compiler checks this rule (`sdp_intents_spec::message_coverage`). `publish` checks it again
+   against the interface version that the implementation's range starts at, so an approval policy
+   never approves a version that breaks it.
 3. **Unambiguous message** (`ambiguousTemplate`). Each value ends where a reader can see it end
    (`sdp_intents_spec::unambiguous`). The text after a value starts with a space or punctuation,
    never with a letter, a digit, `.`, `_`, `/`, `@` or `-`. No value follows another, except a
    nested block. A comma never follows a list, and ` (` never follows an address. Each `[...]`
    segment starts with words that the text after it does not start with. An optional list needs
    its own segment. A nested intent ends the template, outside any optional segment.
-   The compiler checks these boundaries for each implementation.
+   The compiler checks these boundaries for each implementation, and `publish` checks them again.
 4. **Round trip** (`notInjective`). The CLI's lint renders 48 sample intents of each
    implementation and reads each value back from the text (`sdp_intents_render::parse`). The
    samples hold book labels and strings with separators, quotes and template words, empty values,
@@ -2311,7 +2312,10 @@ pub struct VersionIndexV1 {
    interface's approved implementations. Discovery needs no `getProgramAccounts`.
 2. An authority of `Address::default()` means the organization's authority.
 3. A version of an implementation is approved when the interface's list holds the implementation
-   and the version's `approved` is set. Only the interface's approve authority changes either.
+   and the version's `approved` is set. Only the interface's approve authority changes either. An
+   `approve` that lists the implementation first clears the `approved` of every other version, so
+   a listing revives no earlier approval. An unlisting reads the implementation index only as a key
+   in the list, so it works on an index that no longer parses.
 4. With `approve_new_versions`, `publish` approves a new version of an approved implementation,
    unless the version's trust tier (4.16) is worse than the highest approved version's. A flow's
    tier is the worst tier of its steps, which other documents hold, so the flow only states it.
@@ -2320,36 +2324,39 @@ pub struct VersionIndexV1 {
    `approve_new_versions` trusts the implementation's publisher to ship later versions with no new
    review. This is an accepted authority.
 5. A range resolves to the highest version that is not above the head. A version above the head is
-   reachable only by its exact version, so a publisher can test before `set_head`.
+   reachable only by its exact version, so a publisher can test before it moves the head.
 6. `remove` closes a version account and keeps its entry, and `publish` refuses a version that
    exists. So an id names one document forever.
-7. A stolen update authority can publish, move the head, remove, and deprecate. It cannot change a
+7. The first version of a name creates its index. Only the organization authority publishes it,
+   and the new index's authorities are the organization authority. An implementation's index links
+   to the interface index that `publish` checked against its `implements`, and the link never
+   changes. A later `publish` never rewrites the index.
+8. A stolen update authority can publish, move the head, remove, and deprecate. It cannot change a
    published version, and the approve authority can unapprove at any time.
-8. `set_deprecation` marks an interface or an implementation deprecated, with an optional end of
-   life and a replacement of the same kind, and of the same interface for an implementation. A
-   deprecated document still plans. The service ranks it last in `matches`, and warns in the first
+9. A deprecation (`update_index`) marks an interface or an implementation deprecated, with an
+   optional end of life and a replacement of the same kind, and of the same interface for an
+   implementation. A deprecated document still plans. The service ranks it last in `matches`, and warns in the first
    answer of a request that pins one. An index file states `"deprecated": { "replacedBy":
    "chewing.glass/other", "endOfLife": "2027-06-30" }`.
-9. A reader groups an organization's documents by the parts of the name before each `.`, so
-   `vault.deposit` is under `vault`.
+10. A reader groups an organization's documents by the parts of the name before each `.`, so
+    `vault.deposit` is under `vault`.
 
 | Instruction | Signer | Effect |
 | :-- | :-- | :-- |
-| `initialize_config` | Program upgrade authority | Creates the config with an admin, with organizations gated |
-| `set_registry_admin`, `set_organizations_gated` | Admin | Moves the admin, or gates or opens organization creation |
+| `initialize_config` | Program upgrade authority | Creates the config with an admin and a definition pause authority, with organizations gated |
+| `set_config` | Admin | Moves the admin, or gates or opens organization creation. It never changes the pause authority. |
 | `create_organization` | The admin while gated, otherwise any key | Creates an organization, whose authority need not sign |
 | `set_organization_authority` | Organization authority | Changes it |
-| `create_interface`, `create_implementation`, `create_circuit` | Organization authority | Creates an index. A circuit index has no approvals (4.17). |
-| `set_update_authority`, `set_approve_authority` | That authority | Changes it |
 | `write_buffer`, `close_buffer` | Any key, the buffer's writer | Uploads a document in parts |
-| `publish` | Update authority | Checks the buffer's SHA-256, `parse`, the limits, the ids, and the cluster |
-| `set_head`, `remove` | Update authority | Moves the head, or removes a version that is not the head |
-| `approve_*`, `unapprove_*`, `set_approval_policy` | Interface's approve authority | Approves implementations and versions |
+| `publish` | Update authority, or the organization authority for the first version | Checks the buffer's SHA-256, `parse`, the limits, the ids, the cluster, and an implementation's message (4.5, rules 2 and 3) |
+| `update_index` | Update authority | Moves the head, moves the update authority, or sets the deprecation |
+| `remove` | Update authority | Removes a version that is not the head |
+| `update_approvals` | Interface's approve authority | Moves the approve authority, or sets the approval policy |
+| `approve`, `unapprove` | Interface's approve authority | Approves a version, lists the implementation, or takes it off the list |
 | `begin_intent` | None | Checks the instructions after it in the transaction, and its flow step, and writes the guards to the fee payer's scratch account (4.6) |
 | `begin_inner_intent` | None | Checks an intent against instructions passed as data, and writes its guards and its part of the text to the scratch account. A program calls it by CPI (4.7) |
 | `end_intent` | None | Evaluates the guards after the span or the caller runs, and closes the scratch account to its payer (4.5) |
 | `label_bunker_vault` | The bunker PDA of the create key, by CPI from `open` and `add_vault` | Writes vault `n` as `Vault <n>` into the vault's book, unless the book names the vault already (4.5, 4.7) |
-| `initialize_definition_pause` | Admin | Creates the definition pause account with its pause authority, once |
 | `set_definition_paused` | Definition pause authority | Pauses or unpauses one interface or implementation |
 | `set_definition_pause_authority` | Definition pause authority | Hands the role to another key |
 
@@ -2358,15 +2365,15 @@ fast, such as a malicious builder. It is separate from each interface's approve 
 
 1. Each version index ends its fixed part with a `paused` flag. A published version account never
    changes, so the flag cannot sit on a version. The flag added one byte to `VersionIndexV1`.
-2. The pause authority sits in its own account at the PDA of `"definition-pause"`, because the
-   config has no spare bytes. The registry admin names it once with
-   `initialize_definition_pause`. After that only the pause authority moves it.
+2. The pause authority sits in the config. `initialize_config` names it, and after that only the
+   pause authority moves it (`set_definition_pause_authority`). `set_config` has no field for it,
+   so a stolen admin key cannot undo a pause.
 3. `check_indexes` refuses a paused interface or implementation with `DefinitionPaused`. Every intent
    that a check uses passes its two indexes there: its own, a flow's and each step's, each stated
    intent's and each witness's. A Squads stored check passes the same indexes when Squads executes,
    so a pause after a proposal stops its execution. The check fails closed: an index that does not
    parse refuses.
-4. `registry.setDefinitionPaused` (its builder `build_set_definition_paused_v1`) and
+4. `registry.setDefinitionPaused` (a change of the registry builder `build_admin_v1`) and
    `registry.setDefinitionPauseAuthority` (a static recipe) state each change as text, so a pause
    multisig reads it. These intents run through `begin_intent`. So while their own documents are
    paused, the pause multisig signs `set_definition_paused` directly.
@@ -2378,8 +2385,9 @@ fast, such as a malicious builder. It is separate from each interface's approve 
 **Administration as intents.** The `registry.*` interfaces of `chewing.glass` make each change that an
 authority signs an intent: approve, unapprove, set the head, remove, deprecate, clear the
 deprecation, set an authority, set the approval policy, and publish. A multisig whose vault holds an
-authority proposes the change as a stated intent (4.7). The registry's own `build_*_v1`
-instructions build each change. They take each document as its id, such as
+authority proposes the change as a stated intent (4.7). The registry's own `build_admin_v1`
+instruction builds each change. Each implementation states its change as the variant tag after the
+discriminator. The changes take each document as its id, such as
 `chewing.glass/bpf.program.upgrade@1.1.0`, and derive the accounts from the SHA-256 of that text, so the id in
 the message is the document that the change touches. The outputs name what changes: the approved
 versions after the change, or the head or the authority that it replaces.
@@ -2397,6 +2405,9 @@ versions after the change, or the head or the authority that it replaces.
    config. `registry.createOrganization`, `registry.addLabels`, and `registry.removeLabels` run
    registry builders, because each derives an account from the SHA-256 of a name. Only
    `initialize_config` stays outside, because the upgrade authority runs it once.
+5. A builder refuses only what decides its text: an id that does not parse, a document that does
+   not exist or whose name is ambiguous, and a change that does nothing. The registry instruction
+   checks each authority and each state when it runs, also when a Squads proposal executes later.
 
 ### 4.11 Token transfers
 
@@ -2489,7 +2500,7 @@ follows the repository.
 | `sdp-intents plan` | Prints the steps that make the registry hold the definitions. It refuses a tree that `lint` refuses, and a published version whose bytes differ. |
 | `sdp-intents apply [--multisig <multisig>]` | Sends those steps. With `--multisig`, each step that needs the authority is a registry intent (4.10) nested in `multisig.propose`, and `--execute` approves and executes it with the keypair. A publish then creates its index, and an approval lists its implementation. A gated organization's creation, an authority move, a deprecation, and a labels change are registry intents too. Only a buffer write needs the writer's key. |
 | `sdp-intents multisig-create [--member <address>] [--threshold <n>]` | Creates a multisig through `multisig.create` |
-| `sdp-intents init-registry --admin <key>` | Creates the config, signed by the upgrade authority, once |
+| `sdp-intents init-registry --admin <key> --pause-authority <key>` | Creates the config, signed by the upgrade authority, once |
 | `sdp-intents set-organizations-gated on\|off`, `set-registry-admin <key>` `[--multisig <multisig>]` | Changes the config as the admin, or proposes `registry.setOrganizationsGated` or `registry.setAdmin` to the admin vault's multisig |
 | `sdp-intents prepare <request> --rpc <url>` | Plans a one-step request over RPC, with no service |
 | `sdp-intents verify <plan>`, `send <plan>` | Renders the plan's message as the signer does, and lists unverified instructions. `send` signs and sends a plan that verifies, compiled as `--version legacy\|0\|1` and `--lookup-table` say. |
