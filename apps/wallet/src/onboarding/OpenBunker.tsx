@@ -6,13 +6,20 @@ import { Steps } from "@solana/ui/steps";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 
+import { CLUSTER } from "@/devnet/config";
 import { describeUnknown } from "@/devnet/errors";
+import type { Cluster } from "@/devnet/signer-origin";
 import {
   createPostQuantumBunker,
   POST_QUANTUM_STEPS,
 } from "@/onboarding/create-post-quantum-bunker";
 import type { OwnerKeyEnrolled } from "@/onboarding/owner-key";
 import { SyncCaveat } from "@/onboarding/SyncCaveat";
+
+const DEFAULT_SCOPE_PUBLISHERS: Record<Cluster, string> = {
+  devnet: "bunker, solana.org, and chewing.glass",
+  mainnet: "bunker and solana.org",
+};
 
 /// Registers the key and opens its bunker. A failed step shows on its row, and a retry goes on from
 /// the step that failed.
@@ -30,7 +37,7 @@ export function OpenBunker(props: { enrolled: OwnerKeyEnrolled; onDone: () => vo
         <Card.Description>
           Your key is saved in this browser. The relay registers the key and opens its bunker where
           either is missing, and pays the rent. You approve a new bunker with your passkey. A new
-          bunker allows approved intents from bunker, solana.org, and chewing.glass. Approve other
+          bunker allows approved intents from {DEFAULT_SCOPE_PUBLISHERS[CLUSTER]}. Add other
           organizations in the Scope settings.
         </Card.Description>
         <Steps.Root

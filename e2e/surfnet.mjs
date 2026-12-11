@@ -249,6 +249,20 @@ export async function landBunkerText(service, { started, signature }, wallet = L
   return [(await call(wallet, "/send", { message: built.transaction.messageBytes, presigned: [] })).signature];
 }
 
+/// A mainnet-fork fixture grants access to the playground publisher.
+export async function allowPlaygroundIntents({ service, bunker, owner, feePayer = null, wallet = LOCAL_WALLET }) {
+  const entry = "org:chewing.glass";
+  if (bunker.scope.mode === "open" || bunker.scope.entries.some((rule) => rule.name === entry)) return;
+
+  const request = bunkerPlan(bunker.vault, [{
+    interface: "bunker/scope.widen@^1",
+    implementation: "bunker/bunker.scope.widen@^1",
+    inputs: { vault: bunker.vault, add: [entry], mode: "scoped" },
+  }], { feePayer });
+  const signed = await signBunkerText(service, request, owner);
+  await landBunkerText(service, signed, wallet);
+}
+
 /// The PKCS #8 header of an Ed25519 private key, which the 32-byte seed follows.
 const ED25519_PKCS8_HEADER = Buffer.from("302e020100300506032b657004220420", "hex");
 

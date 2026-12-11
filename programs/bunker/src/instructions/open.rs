@@ -1,7 +1,7 @@
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
-use sdp_intents_bunker_text::{bunker_open_text, RecentSlot, OPENED_BUNKER_LEN};
+use sdp_intents_bunker_text::{bunker_open_text, opened_bunker_len, RecentSlot};
 use sdp_intents_inner_intent::{REGISTRY, SLOT_HASHES};
 use sdp_intents_owner_schemes::OwnerKind;
 use sdp_intents_spec::labels::{LABELS_SEED, OWN_BOOK_NAME_HASH};
@@ -33,7 +33,7 @@ pub struct Open {
     #[account(mut)]
     pub payer: Signer,
     pub create_key: Signer,
-    #[account(init, payer = payer, space = OPENED_BUNKER_LEN,
+    #[account(init, payer = payer, space = opened_bunker_len(CLUSTER).ok_or(BunkerError::BadData)?,
         seeds = [BUNKER_SEED, create_key.address().as_ref()], bump)]
     pub bunker: Bunker,
     pub system_program: Program<System>,
@@ -79,9 +79,7 @@ impl Open {
         let address = *ctx.accounts.bunker.address();
         let create_key = *ctx.accounts.create_key.address();
         *ctx.accounts.bunker = BunkerV1::opened(&owner, create_key, &address, &slot_hash, ctx.bumps.bunker, &approved);
-        for entry in scope_entries::initial()? {
-            ctx.accounts.bunker.try_push(entry)?;
-        }
+        scope_entries::initialize(&mut ctx.accounts.bunker)?;
 
         *ctx.accounts.lookup = WalletLookupV1::of_vault(address, DEFAULT_VAULT_INDEX, ctx.bumps.lookup);
         let accounts = &ctx.accounts;

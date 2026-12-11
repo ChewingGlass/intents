@@ -210,6 +210,15 @@ fn an_empty_scope_holds_the_header_and_the_count() {
 }
 
 #[test]
+fn only_devnet_adds_the_prototype_organization_at_open() {
+    assert_eq!(default_scope_organizations("devnet"), ["bunker", "solana.org", "chewing.glass"]);
+    assert_eq!(default_scope_organizations("mainnet"), ["bunker", "solana.org"]);
+    assert_eq!(default_scope_organizations("testnet"), ["bunker", "solana.org"]);
+    assert_eq!(opened_bunker_len("devnet"), Some(827));
+    assert_eq!(opened_bunker_len("mainnet"), Some(699));
+}
+
+#[test]
 fn a_stored_scope_reads_the_mode_and_the_entries() {
     let entry = ScopeEntry::new(&ScopeRule::parse("org:ore.com").unwrap(), &PUBLISHER).unwrap();
     let header = crate::BunkerHeaderV1 {

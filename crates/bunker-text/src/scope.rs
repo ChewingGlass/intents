@@ -41,9 +41,17 @@ pub const SCOPE_NAME_CAPACITY: usize = 94;
 /// What the bunker's slab holds after its header: a `u32` count, then the entries.
 pub const BUNKER_SCOPE_LEN_OFFSET: usize = BUNKER_HEADER_LEN;
 pub const BUNKER_SCOPE_ENTRIES_OFFSET: usize = BUNKER_HEADER_LEN + 4;
-pub const DEFAULT_SCOPE_ORGANIZATIONS: [&str; 3] = [ADMIN_ORGANIZATION, "solana.org", "chewing.glass"];
-pub const OPENED_BUNKER_LEN: usize =
-    8 + BUNKER_SCOPE_ENTRIES_OFFSET + DEFAULT_SCOPE_ORGANIZATIONS.len() * SCOPE_ENTRY_LEN;
+
+pub const fn default_scope_organizations(cluster: &str) -> &'static [&'static str] {
+    match cluster.as_bytes() {
+        b"devnet" => &[ADMIN_ORGANIZATION, "solana.org", "chewing.glass"],
+        _ => &[ADMIN_ORGANIZATION, "solana.org"],
+    }
+}
+
+pub const fn opened_bunker_len(cluster: &str) -> Option<usize> {
+    bunker_account_len(default_scope_organizations(cluster).len())
+}
 
 /// Whether the vault checks each intent against the entries. The scope's admin intents decide how
 /// the scope can change: a scope that permits neither `bunker/scope.widen` nor
@@ -399,9 +407,10 @@ impl<'a> StoredScope<'a> {
 }
 
 /// The size of a bunker's account that holds `entries` entries, with its discriminator.
-#[cfg(not(target_os = "solana"))]
-pub fn bunker_account_len(entries: usize) -> Option<usize> {
-    entries.checked_mul(SCOPE_ENTRY_LEN)?.checked_add(8 + BUNKER_SCOPE_ENTRIES_OFFSET)
+pub const fn bunker_account_len(entries: usize) -> Option<usize> {
+    let Some(entries_len) = entries.checked_mul(SCOPE_ENTRY_LEN) else { return None };
+
+    entries_len.checked_add(8 + BUNKER_SCOPE_ENTRIES_OFFSET)
 }
 
 fn hash(parts: &[&[u8]]) -> [u8; 32] {

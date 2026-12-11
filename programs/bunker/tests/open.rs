@@ -168,8 +168,14 @@ fn open_sets_the_default_organization_scope() -> Tested {
     assert_eq!(scope.mode, ScopeMode::Scoped);
     let mut entries = scope.entries.iter().filter_map(|entry| entry.name()).collect::<Vec<_>>();
     entries.sort_unstable();
-    assert_eq!(entries, ["org:bunker", "org:chewing.glass", "org:solana.org"]);
-    assert_eq!(account.data.len(), sdp_intents_bunker_text::OPENED_BUNKER_LEN);
+    let expected: &[&str] = if cfg!(feature = "devnet") {
+        &["org:bunker", "org:chewing.glass", "org:solana.org"]
+    } else {
+        &["org:bunker", "org:solana.org"]
+    };
+
+    assert_eq!(entries, expected);
+    assert_eq!(Some(account.data.len()), sdp_intents_bunker_text::opened_bunker_len(bunker::CLUSTER));
     assert!(scope.entries.windows(2).all(|pair| matches!(pair, [left, right] if left.key < right.key)));
 
     Ok(())

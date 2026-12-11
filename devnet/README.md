@@ -20,8 +20,9 @@ node scripts/rpc.mjs devnet --doppler -- cargo run -p sdp-intents-cli -- plan --
 
 ## Programs
 
-The registry and the bunker name their cluster at build time. A build without `devnet` signs
-texts that say `Network: Mainnet`, and its `publish` refuses every devnet implementation. Each
+The registry and the bunker name their cluster at build time. The `devnet` feature adds
+`chewing.glass` to the scope of a new bunker. The default mainnet build uses `bunker` and `solana.org`
+and refuses publication of devnet implementations. Each
 `*-builder` folder is a member of the programs workspace, so the loop below builds a new builder
 with no change here.
 

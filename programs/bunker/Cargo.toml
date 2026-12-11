@@ -16,7 +16,7 @@ no-entrypoint = []
 cpi = ["no-entrypoint"]
 idl-build = []
 no-log-ix-name = []
-# The cluster that the owner's text names. A build with neither names mainnet.
+# A build with neither names mainnet. The devnet build also scopes new bunkers to chewing.glass.
 devnet = []
 testnet = []
 

@@ -7,25 +7,23 @@ use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
 use anchor_lang::system_program::{self, Transfer};
-use sdp_intents_bunker_text::{organization_name_hash, ScopeEntry, ScopeError, ScopeRule, DEFAULT_SCOPE_ORGANIZATIONS};
+use sdp_intents_bunker_text::{default_scope_organizations, organization_name_hash, ScopeEntry, ScopeError, ScopeRule};
 use sdp_intents_inner_intent::REGISTRY;
 use sdp_intents_spec::{registry::ORGANIZATION_SEED, Address as SpecAddress};
 
 use crate::scope_check::position;
 use crate::state::Bunker;
-use crate::BunkerError;
+use crate::{BunkerError, CLUSTER};
 
-pub(crate) fn initial() -> Result<[ScopeEntry; DEFAULT_SCOPE_ORGANIZATIONS.len()]> {
-    let [admin, foundation, prototype] = DEFAULT_SCOPE_ORGANIZATIONS.map(organization_entry);
-    let mut entries = [admin?, foundation?, prototype?];
+pub(crate) fn initialize(bunker: &mut Bunker) -> Result<()> {
+    for &organization in default_scope_organizations(CLUSTER) {
+        let publisher = SpecAddress(organization_address(organization).to_bytes());
+        bunker.try_push(entry(&ScopeRule::Organization { organization }, &publisher)?)?;
+    }
 
-    entries.sort_unstable_by_key(|entry| entry.key);
+    bunker.as_mut_slice().sort_unstable_by_key(|entry| entry.key);
 
-    Ok(entries)
-}
-
-fn organization_entry(organization: &str) -> Result<ScopeEntry> {
-    entry(&ScopeRule::Organization { organization }, &SpecAddress(organization_address(organization).to_bytes()))
+    Ok(())
 }
 
 /// The rules of a change, each with the entry that the bunker stores for it.
