@@ -4,6 +4,7 @@
 use crate::counts::Counts;
 use crate::document::Texts;
 use crate::refs::InputTable;
+use crate::repeat::repeated_after;
 use crate::wire::{InputKindV1, InputSourceV1, ReadInputV1, OUTPUT_KIND};
 use crate::{SpecError, ValueRef, ValueSource};
 
@@ -17,8 +18,7 @@ pub(crate) fn check_read_inputs<'a>(
 ) -> Result<(), SpecError> {
     inputs.iter().enumerate().try_for_each(|(position, input)| {
         let name = document.text(input.name)?;
-        let repeated =
-            inputs.iter().skip(position.saturating_add(1)).any(|other| document.text(other.name) == Ok(name));
+        let repeated = repeated_after(inputs, position, |input| document.text(input.name));
 
         if repeated {
             return Err(SpecError::BadIndex);
@@ -57,7 +57,7 @@ pub(crate) fn check_input_kinds<'a>(
     };
 
     kinds.iter().enumerate().try_for_each(|(position, entry)| {
-        let repeated = kinds.iter().skip(position.saturating_add(1)).any(|other| other.input == entry.input);
+        let repeated = repeated_after(kinds, position, |entry| entry.input);
         let text = core::str::from_utf8(document.text(entry.kind)?).map_err(|_| SpecError::BadCode)?;
 
         match exists(entry.input) && !repeated && crate::labels::check_kind(text).is_ok() {
@@ -69,9 +69,7 @@ pub(crate) fn check_input_kinds<'a>(
 
 /// An input has one source at most.
 pub(crate) fn check_one_source_each(sources: &[InputSourceV1]) -> Result<(), SpecError> {
-    let repeated = sources.iter().enumerate().any(|(position, entry)| {
-        sources.iter().skip(position.saturating_add(1)).any(|other| other.input == entry.input)
-    });
+    let repeated = (0..sources.len()).any(|position| repeated_after(sources, position, |entry| entry.input));
 
     match repeated {
         true => Err(SpecError::BadIndex),

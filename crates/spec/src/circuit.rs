@@ -5,7 +5,7 @@
 use bytemuck::{Pod, Zeroable};
 
 use crate::code::wire_code;
-use crate::document::{DocumentView, FixedPart};
+use crate::document::{DocumentView, FixedPart, NamedPart};
 use crate::{DocumentHeaderV1, DocumentIdV1, DocumentKind, PoolRefV1, ShieldedProtocol, SpecError, TableRefV1};
 
 wire_code! {
@@ -33,10 +33,7 @@ pub struct CircuitDocV1 {
 }
 
 /// A circuit document that `parse` validated, borrowed from its bytes.
-#[derive(Clone, Copy)]
-pub struct Circuit<'a> {
-    document: DocumentView<'a, CircuitDocV1>,
-}
+pub type Circuit<'a> = DocumentView<'a, CircuitDocV1>;
 
 impl FixedPart for CircuitDocV1 {
     const KIND: DocumentKind = DocumentKind::Circuit;
@@ -44,42 +41,27 @@ impl FixedPart for CircuitDocV1 {
     fn pool(&self) -> PoolRefV1 {
         self.pool
     }
-}
 
-impl<'a> Circuit<'a> {
-    pub fn parse(bytes: &'a [u8]) -> Result<Self, SpecError> {
-        let circuit = Self { document: DocumentView::parse(bytes)? };
-
+    fn validate(circuit: &Circuit<'_>) -> Result<(), SpecError> {
         crate::name::check_id_part(circuit.name()?)?;
         circuit.protocol()?;
         circuit.proof_system()?;
-        circuit.sources()?.iter().try_for_each(|source| circuit.text(*source).map(|_| ()))?;
 
-        Ok(circuit)
+        circuit.sources()?.iter().try_for_each(|source| circuit.text(*source).map(|_| ()))
+    }
+}
+
+impl NamedPart for CircuitDocV1 {
+    fn id(&self) -> &DocumentIdV1 {
+        &self.id
     }
 
-    pub(crate) fn fixed(&self) -> &'a CircuitDocV1 {
-        self.document.fixed()
+    fn name(&self) -> PoolRefV1 {
+        self.name
     }
+}
 
-    pub fn id(&self) -> &'a DocumentIdV1 {
-        &self.fixed().id
-    }
-
-    pub fn text(&self, range: PoolRefV1) -> Result<&'a [u8], SpecError> {
-        self.document.text(range)
-    }
-
-    /// The name's bytes. Text that names the document uses [`Self::bound_name`].
-    pub fn name(&self) -> Result<&'a [u8], SpecError> {
-        self.text(self.fixed().name)
-    }
-
-    /// The name, checked against the id's name hash.
-    pub fn bound_name<H: crate::name::NameHasher>(&self) -> Result<crate::name::DocumentName<'a>, SpecError> {
-        crate::name::DocumentName::bind::<H>(self.name()?, self.id())
-    }
-
+impl<'a> Circuit<'a> {
     pub fn protocol(&self) -> Result<ShieldedProtocol, SpecError> {
         ShieldedProtocol::try_from(self.fixed().protocol)
     }
@@ -98,13 +80,43 @@ impl<'a> Circuit<'a> {
     }
 
     pub fn sources(&self) -> Result<&'a [PoolRefV1], SpecError> {
-        self.document.table(self.fixed().sources)
+        self.table(self.fixed().sources)
     }
 }
 
 #[cfg(test)]
 mod tests {
+    extern crate std;
+
     use super::*;
+
+    /// A circuit with `proof_system`, named `name`, and no sources.
+    fn circuit(name: &[u8], proof_system: u8) -> std::vec::Vec<u8> {
+        let fixed_len = core::mem::size_of::<CircuitDocV1>();
+        let total = fixed_len.checked_add(name.len()).unwrap();
+        let len = |value: usize| crate::PodU16::new(u16::try_from(value).unwrap());
+        let fixed = CircuitDocV1 {
+            header: DocumentHeaderV1::new(DocumentKind::Circuit, total).unwrap(),
+            name: PoolRefV1 { offset: len(0), len: len(name.len()) },
+            protocol: 1,
+            proof_system,
+            sources: TableRefV1 { offset: len(fixed_len), count: 0 },
+            pool: PoolRefV1 { offset: len(fixed_len), len: len(name.len()) },
+            ..Default::default()
+        };
+
+        [bytemuck::bytes_of(&fixed), name].concat()
+    }
+
+    /// `parse` runs the circuit's own checks.
+    #[test]
+    fn parse_refuses_a_circuit_that_fails_its_checks() {
+        let circuit_of = |name: &[u8], proof_system| Circuit::parse(&circuit(name, proof_system)).map(|_| ());
+
+        assert_eq!(circuit_of(b"rings", 1), Ok(()));
+        assert_eq!(circuit_of(b"rings", 9), Err(SpecError::BadCode));
+        assert!(circuit_of(b"Not An Id", 1).is_err());
+    }
 
     #[test]
     fn layout_is_pinned() {

@@ -4,10 +4,7 @@ use crate::{DocumentIdV1, DocumentKind, PoolRefV1, SpecError};
 
 /// An intent document that `parse` validated, borrowed from its bytes. `parse` checks only the
 /// layout. The input values are checked against the interface by the code that binds the two.
-#[derive(Clone, Copy)]
-pub struct Intent<'a> {
-    document: DocumentView<'a, IntentDocV1>,
-}
+pub type Intent<'a> = DocumentView<'a, IntentDocV1>;
 
 impl FixedPart for IntentDocV1 {
     const KIND: DocumentKind = DocumentKind::Intent;
@@ -15,21 +12,15 @@ impl FixedPart for IntentDocV1 {
     fn pool(&self) -> PoolRefV1 {
         self.pool
     }
+
+    fn validate(intent: &Intent<'_>) -> Result<(), SpecError> {
+        IntentOptions::from_flags(intent.fixed().flags)?;
+
+        intent.inputs()?.iter().try_for_each(|input| intent.text(*input).map(|_| ()))
+    }
 }
 
 impl<'a> Intent<'a> {
-    pub fn parse(bytes: &'a [u8]) -> Result<Self, SpecError> {
-        let intent = Self { document: DocumentView::parse(bytes)? };
-        IntentOptions::from_flags(intent.fixed().flags)?;
-        intent.inputs()?.iter().try_for_each(|input| intent.text(*input).map(|_| ()))?;
-
-        Ok(intent)
-    }
-
-    fn fixed(&self) -> &'a IntentDocV1 {
-        self.document.fixed()
-    }
-
     pub fn interface(&self) -> &'a DocumentIdV1 {
         &self.fixed().interface
     }
@@ -43,7 +34,7 @@ impl<'a> Intent<'a> {
     }
 
     pub fn inputs(&self) -> Result<&'a [PoolRefV1], SpecError> {
-        self.document.table(self.fixed().inputs)
+        self.table(self.fixed().inputs)
     }
 
     /// The borsh bytes of input `index`.
@@ -62,10 +53,6 @@ impl<'a> Intent<'a> {
         let end = start.checked_add(usize::from(range.len.get())).ok_or(SpecError::OutOfBounds)?;
 
         Ok(start..end)
-    }
-
-    fn text(&self, range: PoolRefV1) -> Result<&'a [u8], SpecError> {
-        self.document.text(range)
     }
 }
 

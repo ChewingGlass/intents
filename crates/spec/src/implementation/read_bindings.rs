@@ -14,6 +14,7 @@ use super::wire::RecipeKind;
 use crate::counts::Counts;
 use crate::input_checks::check_read_inputs;
 use crate::refs::InputTable;
+use crate::repeat::repeated_after;
 use crate::wire::ReadInputV1;
 use crate::{PoolRefV1, RangeV1, SpecError};
 
@@ -63,8 +64,7 @@ impl<'a> Implementation<'a> {
 
         bindings.iter().enumerate().try_for_each(|(position, binding)| {
             let read = self.text(binding.read)?;
-            let repeated =
-                bindings.iter().skip(position.saturating_add(1)).any(|other| self.text(other.read) == Ok(read));
+            let repeated = repeated_after(bindings, position, |binding| self.text(binding.read));
 
             if repeated || binding.implementation.is_empty() {
                 return Err(SpecError::BadIndex);

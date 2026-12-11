@@ -106,11 +106,7 @@ impl<'a> Implementation<'a> {
     ) -> Result<Option<&'a [u8]>, SpecError> {
         Ok(match value {
             StepValue::Input(index) => Some(flow_intent.input(index)?),
-            StepValue::Literal(index) => {
-                let literal = self.literals()?.get(usize::from(index)).ok_or(SpecError::BadIndex)?;
-
-                Some(self.text(literal.bytes)?)
-            }
+            StepValue::Literal(index) => Some(self.literal(index)?),
             StepValue::None => Some(&[0]),
             StepValue::FeePayer | StepValue::RentPayer => None,
         })
