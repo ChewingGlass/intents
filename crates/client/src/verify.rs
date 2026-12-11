@@ -11,11 +11,27 @@ use sdp_intents_planner::{
 use sdp_intents_spec::Address;
 
 use crate::message::{LookupTable, WireMessage};
+use crate::verify_rpc::VerificationAccounts;
 use crate::{Client, ClientError};
 
 /// Each `begin_intent` needs its two version accounts, then the accounts that its recipe and its
 /// message read. A plan of many intents asks for each kind in one call.
 const MAX_FETCH_ROUNDS: usize = 8;
+
+pub struct SigningInspection {
+    transaction: Transaction,
+    verified: VerifiedTransaction,
+}
+
+impl SigningInspection {
+    pub fn transaction(&self) -> &Transaction {
+        &self.transaction
+    }
+
+    pub fn verified(&self) -> &VerifiedTransaction {
+        &self.verified
+    }
+}
 
 /// A transaction that proves the message its signer expects, with every instruction other than
 /// ComputeBudget ones inside a checked segment. Only [`Client::verify_message`] builds one.
@@ -84,7 +100,7 @@ impl Client {
         known: &[&[u8]],
         book: Option<&Address>,
     ) -> Result<ProvenTransaction, ClientError> {
-        let verified = self.inspect_message(message, known, book)?;
+        let verified = self.inspect_signing_message(message, known, book)?;
 
         ProvenTransaction::new(verified, expected).map_err(ClientError::Unproven)
     }
@@ -100,9 +116,30 @@ impl Client {
         book: Option<&Address>,
     ) -> Result<VerifiedTransaction, ClientError> {
         let wire = WireMessage::parse(message)?;
-        let transaction = self.decode(&wire)?;
 
-        self.verify_with_fee(&transaction, known, book, wire.estimated_fee(transaction.priority_fee_lamports))
+        Ok(VerificationAccounts::Single(&self.rpc).inspect_message(&wire, known, book)?.verified)
+    }
+
+    /// Reads the transaction's verification inputs from both signing RPC providers.
+    pub fn inspect_signing_message(
+        &self,
+        message: &[u8],
+        known: &[&[u8]],
+        book: Option<&Address>,
+    ) -> Result<VerifiedTransaction, ClientError> {
+        let wire = WireMessage::parse(message)?;
+
+        Ok(self.inspect_signing_transaction(&wire, known, book)?.verified)
+    }
+
+    /// Returns the transaction and its review from the same corroborated account reads.
+    pub fn inspect_signing_transaction(
+        &self,
+        wire: &WireMessage,
+        known: &[&[u8]],
+        book: Option<&Address>,
+    ) -> Result<SigningInspection, ClientError> {
+        VerificationAccounts::for_signing(self)?.inspect_message(wire, known, book)
     }
 
     pub fn inspect(
@@ -114,7 +151,32 @@ impl Client {
         let signatures = u64::try_from(transaction.signers().len()).unwrap_or(u64::MAX);
         let fee = estimated_fee(signatures, transaction.priority_fee_lamports);
 
-        self.verify_with_fee(transaction, known, book, fee)
+        VerificationAccounts::Single(&self.rpc).verify_with_fee(transaction, known, book, fee)
+    }
+
+    /// The transaction of `message`, with the addresses of its lookup tables read over RPC.
+    pub fn decode(&self, message: &WireMessage) -> Result<Transaction, ClientError> {
+        Ok(message.decode(&self.lookup_tables(&message.lookup_tables())?)?)
+    }
+
+    /// The lookup tables at `addresses`, in one call, or none for none.
+    pub fn lookup_tables(&self, addresses: &[Address]) -> Result<Vec<LookupTable>, ClientError> {
+        VerificationAccounts::Single(&self.rpc).lookup_tables(addresses)
+    }
+}
+
+impl VerificationAccounts<'_> {
+    fn inspect_message(
+        &self,
+        wire: &WireMessage,
+        known: &[&[u8]],
+        book: Option<&Address>,
+    ) -> Result<SigningInspection, ClientError> {
+        let transaction = wire.decode(&self.lookup_tables(&wire.lookup_tables())?)?;
+        let fee = wire.estimated_fee(transaction.priority_fee_lamports);
+        let verified = self.verify_with_fee(&transaction, known, book, fee)?;
+
+        Ok(SigningInspection { transaction, verified })
     }
 
     fn verify_with_fee(
@@ -128,7 +190,7 @@ impl Client {
 
         for _ in 0..MAX_FETCH_ROUNDS {
             match verify_transaction_labeled_with_fee(transaction, &accounts, known, book, fee)? {
-                VerifyStep::Fetch(addresses) => accounts.insert_fetched(&addresses, self.fetch(&addresses)?),
+                VerifyStep::Fetch(addresses) => accounts.insert_fetched(&addresses, self.read(&addresses)?),
                 VerifyStep::Done(verified) => return Ok(*verified),
             }
         }
@@ -136,18 +198,12 @@ impl Client {
         Err(ClientError::Decode("the verifier asked for accounts in more than 8 rounds".to_owned()))
     }
 
-    /// The transaction of `message`, with the addresses of its lookup tables read over RPC.
-    pub fn decode(&self, message: &WireMessage) -> Result<Transaction, ClientError> {
-        Ok(message.decode(&self.lookup_tables(&message.lookup_tables())?)?)
-    }
-
-    /// The lookup tables at `addresses`, in one call, or none for none.
-    pub fn lookup_tables(&self, addresses: &[sdp_intents_spec::Address]) -> Result<Vec<LookupTable>, ClientError> {
+    pub(crate) fn lookup_tables(&self, addresses: &[Address]) -> Result<Vec<LookupTable>, ClientError> {
         if addresses.is_empty() {
             return Ok(Vec::new());
         }
 
-        let fetched = self.fetch(addresses)?;
+        let fetched = self.read(addresses)?;
 
         let tables =
             addresses.iter().zip(&fetched).map(|(address, account)| LookupTable::read(*address, account.as_ref()));

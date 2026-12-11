@@ -3,7 +3,6 @@ use sdp_intents_bunker_text::{bunker_message_suffix, BunkerRent, Lane, LaneNonce
 use sdp_intents_inner_intent::{InnerIntent, Pda, PdaSigner, RentPolicy, SignedTextPolicy, Step, Steps};
 use sdp_intents_spec::Address as SpecAddress;
 
-use crate::admin::ADMIN_CALLS;
 use crate::fee::RelayPayment;
 use crate::own_book::BookBeforeSpan;
 use crate::owner_signature::{self, signed_form, OwnerSignatureArgs};
@@ -31,13 +30,20 @@ impl Execution<'_> {
     ) -> Result<ApprovedVault> {
         let form = signed_form(args.envelope)?;
         let nonce = self.current_nonce(args)?;
-        let check = crate::compact::expand(args.invocation, remaining)?;
-        let outputs = crate::scope_check::check(self.bunker, &check, remaining)?;
+        let invocation = crate::compact::expand(args.invocation, remaining)?;
+        let outputs = crate::scope_check::check(self.bunker, &invocation.check, remaining)?;
         let pda = Pda::new(*vault.address(), &crate::ID);
         let vault_address = SpecAddress(vault.address().to_bytes());
         let book = BookBeforeSpan::read(vault.address(), remaining)?;
-        let inner = InnerIntent::as_pda(remaining, &check, pda, SignedTextPolicy::PdaBook, RentPolicy::SignedByOwner)
-            .map_err(ProgramError::from)?;
+        let inner = InnerIntent::as_pda(
+            remaining,
+            &invocation.check,
+            pda,
+            SignedTextPolicy::PdaBook,
+            RentPolicy::SignedByOwner,
+        )
+        .map_err(ProgramError::from)?;
+
         let allowance = inner.rent_allowance();
         let vault_label = match allowance {
             Some(_) => inner.signer_label().map_err(ProgramError::from)?,
@@ -64,7 +70,7 @@ impl Execution<'_> {
         self.bunker.set_lane(nonce.lane, nonce.next(&signature_hash));
         let seeds = vault.signer_seeds();
         let signer = PdaSigner::new(&seeds, &crate::ID).map_err(ProgramError::from)?;
-        self.run_steps(begun.steps(signer, &ADMIN_CALLS)?, &vault)?;
+        self.run_steps(begun.steps(signer, invocation.own_calls)?, &vault)?;
 
         if book.changed()? {
             self.bunker.move_every_lane(&signature_hash);

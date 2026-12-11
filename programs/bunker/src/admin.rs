@@ -9,6 +9,7 @@
 use anchor_lang::prelude::*;
 use anchor_lang::Discriminator;
 use sdp_intents_bunker_text::ConfigAuthority;
+use sdp_intents_spec::{Address as SpecAddress, Implementation, RecipeKind};
 
 use crate::state::{Bunker, VAULT_SEED};
 use crate::BunkerError;
@@ -18,7 +19,7 @@ mod proofs;
 
 /// The bunker's own instructions that an intent may call. Every other call of the bunker, such as a
 /// nested `execute`, stays refused.
-pub(crate) const ADMIN_CALLS: [[u8; 8]; 7] = [
+const ADMIN_CALLS: [[u8; 8]; 7] = [
     discriminator(crate::instruction::ProposeOwner::DISCRIMINATOR),
     discriminator(crate::instruction::CancelOwnerProposal::DISCRIMINATOR),
     discriminator(crate::instruction::Configure::DISCRIMINATOR),
@@ -27,6 +28,17 @@ pub(crate) const ADMIN_CALLS: [[u8; 8]; 7] = [
     discriminator(crate::instruction::AddVault::DISCRIMINATOR),
     discriminator(crate::instruction::SetConfigAuthority::DISCRIMINATOR),
 ];
+
+pub(crate) const ADMIN_PUBLISHER: SpecAddress =
+    SpecAddress(Address::from_str_const("DTvgSWxG4DzPqLntbYM8xMbQY186zYf5D3kNyCmw4PgG").to_bytes());
+
+pub(crate) fn own_calls(implementation: &Implementation<'_>) -> &'static [[u8; 8]] {
+    if implementation.id().publisher == ADMIN_PUBLISHER && implementation.recipe() == Ok(RecipeKind::Static) {
+        &ADMIN_CALLS
+    } else {
+        &[]
+    }
+}
 
 /// An Anchor discriminator as a fixed array. Any other length gives zeros, which the assertion
 /// below refuses at build time.
@@ -80,4 +92,42 @@ pub(crate) fn cancel_unexecuted_texts(bunker: &mut Bunker, call_data: &[u8]) {
     let nonces = bunker.nonces().after_admin_call(call_data);
     bunker.epoch = nonces.epoch;
     bunker.lanes = nonces.lanes;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sdp_intents_bunker_text::{organization_name_hash, ADMIN_ORGANIZATION};
+    use sdp_intents_inner_intent::REGISTRY;
+    use sdp_intents_spec::registry::ORGANIZATION_SEED;
+    use sdp_intents_spec::wire::{DocumentHeaderV1, DocumentKind, ImplementationDocV1};
+
+    fn publisher(name: &str) -> SpecAddress {
+        let seeds = [ORGANIZATION_SEED, &organization_name_hash(name)];
+
+        SpecAddress(anchor_lang::find_program_address(&seeds, &REGISTRY).0.to_bytes())
+    }
+
+    fn permitted_calls(publisher: SpecAddress, recipe: RecipeKind) -> &'static [[u8; 8]] {
+        let mut document = ImplementationDocV1 {
+            header: DocumentHeaderV1::new(DocumentKind::Implementation, core::mem::size_of::<ImplementationDocV1>())
+                .unwrap(),
+            recipe_kind: recipe.into(),
+            ..ImplementationDocV1::default()
+        };
+        document.id.publisher = publisher;
+        let published = Implementation::parse_published(bytemuck::bytes_of(&document)).unwrap();
+
+        own_calls(&published)
+    }
+
+    #[test]
+    fn only_a_static_implementation_from_the_bunker_organization_supplies_own_calls() {
+        assert_eq!(publisher(ADMIN_ORGANIZATION), ADMIN_PUBLISHER);
+        assert_eq!(permitted_calls(ADMIN_PUBLISHER, RecipeKind::Static), ADMIN_CALLS);
+        assert!(permitted_calls(ADMIN_PUBLISHER, RecipeKind::Program).is_empty());
+        assert!(permitted_calls(ADMIN_PUBLISHER, RecipeKind::Flow).is_empty());
+        assert!(permitted_calls(publisher("solana.org"), RecipeKind::Static).is_empty());
+        assert!(permitted_calls(publisher("bunker.example"), RecipeKind::Static).is_empty());
+    }
 }

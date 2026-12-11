@@ -18,6 +18,7 @@ use pinocchio::account::Ref;
 use sdp_intents_engine::{Payers, Recipe};
 use sdp_intents_render::{stated_step_intent, Name, StatedIntent};
 use sdp_intents_spec::builder::{StatedBuild, StatedStep, StatedSteps};
+use sdp_intents_spec::builder_pin::BuilderPin;
 use sdp_intents_spec::wire::DocumentKind;
 use sdp_intents_spec::{Address as SpecAddress, Intent, RecipeKind};
 
@@ -36,6 +37,7 @@ pub struct Stated<'a> {
     pub indexes: &'a [AccountView],
     /// The build as a borsh `Vec<u8>`.
     pub build: &'a [u8],
+    pub program_data: &'a [AccountView],
 }
 
 /// Whether a begin call renders the stated intent's text. `begin_inner_intent` renders it, and the
@@ -50,6 +52,11 @@ pub enum StatedText<'n> {
 struct Loaded<'a> {
     interface: Ref<'a, [u8]>,
     implementation: Ref<'a, [u8]>,
+}
+
+struct Approval {
+    kind: RecipeKind,
+    pin: Option<BuilderPin>,
 }
 
 impl Stated<'_> {
@@ -69,15 +76,16 @@ impl Stated<'_> {
         let builds = StatedBuilds {
             chain: &chain,
             payer: payer.map(|payer| chain.view(payer).ok_or(RegistryError::NoStatedPayer)).transpose()?,
+            program_data: self.program_data,
         };
         let own = self.load(&chain, stated.document)?;
-        let flow = self.approved(&own, stated.document, 0)? == RecipeKind::Flow;
+        let approval = self.approved(&own, stated.document, 0)?;
         let build = self.build.get(4..).ok_or(RegistryError::WrongWitness)?;
 
-        if !flow {
+        if approval.kind != RecipeKind::Flow {
             require!(self.indexes.len() == 2, RegistryError::WrongWitness);
             let build = StatedBuild::read(build).map_err(refused_spec)?;
-            builds.check([own.interface()?, own.implementation()?], stated.document, &build)?;
+            builds.check([own.interface()?, own.implementation()?], stated.document, &build, approval.pin)?;
             let StatedText::Rendered { names } = text else { return Ok(None) };
             let stated = StatedIntent {
                 interface: own.interface()?,
@@ -145,8 +153,8 @@ impl Stated<'_> {
             stated_step_intent(flow.implementation, flow.intent, position, step.intent).map_err(not_rendered)?;
         let documents = self.load(builds.chain, &intent)?;
         let index = index.checked_add(1).ok_or(RegistryError::WrongWitness)?;
-        self.approved(&documents, &intent, index)?;
-        builds.check([documents.interface()?, documents.implementation()?], &intent, &step.build)?;
+        let approval = self.approved(&documents, &intent, index)?;
+        builds.check([documents.interface()?, documents.implementation()?], &intent, &step.build, approval.pin)?;
 
         Ok(ApprovedStep { documents, intent, outputs: step.build.outputs })
     }
@@ -167,7 +175,7 @@ impl Stated<'_> {
     }
 
     /// The intent's recipe kind, once its implementation is approved by the indexes at `position`.
-    fn approved(&self, documents: &Loaded<'_>, intent: &[u8], position: usize) -> Result<RecipeKind> {
+    fn approved(&self, documents: &Loaded<'_>, intent: &[u8], position: usize) -> Result<Approval> {
         let nobody = SpecAddress::default();
         let payers = Payers { fee: &nobody, rent: &nobody };
         let recipe = Recipe::parse_published(documents.interface()?, documents.implementation()?, intent, payers)
@@ -175,9 +183,11 @@ impl Stated<'_> {
         let first = position.checked_mul(2).ok_or(RegistryError::WrongWitness)?;
         let [interface_index, implementation_index] =
             self.indexes.get(first..).and_then(|rest| rest.first_chunk::<2>()).ok_or(RegistryError::WrongWitness)?;
-        registry::check_passed_indexes(interface_index, implementation_index, registry::DocumentIds::of(&recipe))?;
+        let pin =
+            registry::check_passed_indexes(interface_index, implementation_index, registry::DocumentIds::of(&recipe))?;
+        let kind = recipe.implementation().recipe().map_err(refused_spec)?;
 
-        recipe.implementation().recipe().map_err(refused_spec)
+        Ok(Approval { kind, pin })
     }
 }
 

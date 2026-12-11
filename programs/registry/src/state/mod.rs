@@ -5,6 +5,7 @@
 //! view checks the owner, the discriminator, and the length of the tail before it returns.
 
 pub mod buffer;
+pub mod builder_deployment;
 pub mod config;
 pub mod index;
 pub mod labels;

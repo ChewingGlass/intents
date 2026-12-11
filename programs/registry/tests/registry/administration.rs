@@ -361,8 +361,8 @@ fn the_approve_authority_sets_the_approval_policy() {
     let plan = setup.plan(OPERATIONS[7], &inputs).unwrap();
     assert!(
         plan.message.contains(
-            "to: \"approve each later version of an approved implementation when it is published, unless it is a \
-             flow or its tier is worse\"; in place of: \"approve each version by hand\"\n\n"
+            "to: \"approve later versions at the same or a better tier. Exclude flows and implementations with a \
+             builder pin\"; in place of: \"approve each version by hand\"\n\n"
         ),
         "{}",
         plan.message

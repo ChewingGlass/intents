@@ -1,6 +1,7 @@
 use sdp_intents_engine::{Chain, Rent, RENT_SYSVAR};
 use sdp_intents_spec::Address;
 
+use crate::builder_pins::{self, PinAccounts};
 use crate::labels::{book_names, planned_labels};
 use crate::onchain::PLACEHOLDER_RENT_CAP;
 use crate::plan::{message_part, signatures, signer_inputs, Built};
@@ -69,7 +70,18 @@ impl<'a> SegmentPlanner<'a> {
                 StatedMessage::Rendered(display) => StatedMessage::text(display),
             };
 
-        self.simulate_built(built, earlier, MessageNames { book, names, stated_intent, stated_display })
+        let program_data =
+            match builder_pins::for_segment(&self.recipe, self.stated_steps, &built.witnesses, earlier.chain)? {
+                PinAccounts::Fetch(addresses) => {
+                    self.state = State::Built(Box::new(built));
+
+                    return Ok(SegmentStep::Fetch(addresses));
+                }
+                PinAccounts::Ready(program_data) => program_data,
+            };
+
+        let rendered = MessageNames { book, names, stated_intent, stated_display };
+        self.simulate_built(built, earlier, rendered, program_data)
     }
 
     fn simulate_built<C: Chain>(
@@ -77,6 +89,7 @@ impl<'a> SegmentPlanner<'a> {
         built: Built,
         earlier: &Earlier<'_, C>,
         rendered: MessageNames,
+        program_data: Vec<Address>,
     ) -> Result<SegmentStep, PlanError> {
         let MessageNames { book, names, stated_intent, stated_display } = rendered;
         let stated_publishers = stated_intent.as_ref().map(|stated| stated.publishers.clone()).unwrap_or_default();
@@ -130,7 +143,7 @@ impl<'a> SegmentPlanner<'a> {
         let signatures = signatures(&values, &segment, &built)?;
         let signer_inputs = signer_inputs(&values)?;
         let before: Vec<Account> = observe.iter().map(|address| snapshot_of(earlier.chain, address)).collect();
-        let onchain = self.onchain_checks(&built, &observe, &before, PLACEHOLDER_RENT_CAP)?;
+        let onchain = self.onchain_checks(&built, &observe, &before, PLACEHOLDER_RENT_CAP, &program_data)?;
 
         let simulation = self.checks_simulation(&built, earlier, &onchain, observe.clone())?;
 
@@ -142,6 +155,7 @@ impl<'a> SegmentPlanner<'a> {
             estimated_fee: simulation.transaction.fee(),
             earlier_fee: earlier.fee,
             built,
+            program_data,
             observe,
             before,
             guarantees,

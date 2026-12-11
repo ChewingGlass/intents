@@ -7,13 +7,31 @@ use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
 use anchor_lang::system_program::{self, Transfer};
-use sdp_intents_bunker_text::{organization_name_hash, ScopeEntry, ScopeError, ScopeRule};
+use sdp_intents_bunker_text::{organization_name_hash, ScopeEntry, ScopeError, ScopeRule, ADMIN_ORGANIZATION};
 use sdp_intents_inner_intent::REGISTRY;
-use sdp_intents_spec::registry::ORGANIZATION_SEED;
+use sdp_intents_spec::{registry::ORGANIZATION_SEED, Address as SpecAddress};
 
+use crate::admin::ADMIN_PUBLISHER;
 use crate::scope_check::position;
 use crate::state::Bunker;
 use crate::BunkerError;
+
+pub(crate) const DEFAULT_SCOPE_CAPACITY: u32 = 2;
+const FOUNDATION_ORGANIZATION: &str = "solana.org";
+
+pub(crate) fn initial() -> Result<[ScopeEntry; 2]> {
+    let mut entries = [
+        entry(&ScopeRule::Organization { organization: ADMIN_ORGANIZATION }, &ADMIN_PUBLISHER)?,
+        entry(
+            &ScopeRule::Organization { organization: FOUNDATION_ORGANIZATION },
+            &SpecAddress(organization_address(FOUNDATION_ORGANIZATION).to_bytes()),
+        )?,
+    ];
+
+    entries.sort_unstable_by_key(|entry| entry.key);
+
+    Ok(entries)
+}
 
 /// The rules of a change, each with the entry that the bunker stores for it.
 pub(crate) struct NamedEntries<'a> {
@@ -33,16 +51,19 @@ pub(crate) fn named(names: &[String]) -> Result<NamedEntries<'_>> {
         .iter()
         .map(|rule| {
             let publisher = publisher(rule.organization(), &mut publishers);
-            ScopeEntry::new(rule, &sdp_intents_spec::Address(publisher.to_bytes())).map_err(|error| match error {
-                ScopeError::NameTooLong => BunkerError::ScopeNameTooLong.into(),
-                ScopeError::BadName | ScopeError::NotCanonical | ScopeError::BadMode => {
-                    BunkerError::BadScopeName.into()
-                }
-            })
+
+            entry(rule, &SpecAddress(publisher.to_bytes()))
         })
         .collect::<Result<Vec<_>>>()?;
 
     Ok(NamedEntries { rules, entries })
+}
+
+fn entry(rule: &ScopeRule<'_>, publisher: &SpecAddress) -> Result<ScopeEntry> {
+    ScopeEntry::new(rule, publisher).map_err(|error| match error {
+        ScopeError::NameTooLong => BunkerError::ScopeNameTooLong.into(),
+        ScopeError::BadName | ScopeError::NotCanonical | ScopeError::BadMode => BunkerError::BadScopeName.into(),
+    })
 }
 
 /// The registry account of `organization`, at `["org", SHA-256 of the organization]`. `publishers`
@@ -52,11 +73,14 @@ fn publisher<'a>(organization: &'a str, publishers: &mut Vec<(&'a str, Address)>
         return *known;
     }
 
-    let (address, _) =
-        anchor_lang::find_program_address(&[ORGANIZATION_SEED, &organization_name_hash(organization)], &REGISTRY);
+    let address = organization_address(organization);
     publishers.push((organization, address));
 
     address
+}
+
+fn organization_address(name: &str) -> Address {
+    anchor_lang::find_program_address(&[ORGANIZATION_SEED, &organization_name_hash(name)], &REGISTRY).0
 }
 
 /// Inserts each entry at its place by key. The authority pays the rent of the growth by a System

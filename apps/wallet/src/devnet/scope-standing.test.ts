@@ -50,12 +50,24 @@ describe("permitsAdminIntent", () => {
       expect(permitsAdminIntent({ mode: "open", entries: [] }, intent)).toBe(true);
   });
 
-  it("permits an admin intent in a scoped scope only through its own entry", () => {
+  it("matches the admin intent's implementation rule", () => {
     const scope = scoped("narrowScope");
 
     expect(permitsAdminIntent(scope, "narrowScope")).toBe(true);
     expect(permitsAdminIntent(scope, "widenScope")).toBe(false);
     expect(permitsAdminIntent(scope, "proposeOwner")).toBe(false);
+  });
+
+  it("lets a new bunker administer its scope", () => {
+    const scope = {
+      mode: "scoped",
+      entries: [{ name: "org:bunker" }, { name: "org:solana.org" }],
+    } satisfies ScopeEntries;
+
+    expect(permitsAdminIntent(scope, "widenScope")).toBe(true);
+    expect(permitsAdminIntent(scope, "narrowScope")).toBe(true);
+    expect(scopeStanding(scope)).toBe("editable");
+    expect(scopeWarnings(scope)).toEqual([]);
   });
 });
 

@@ -15,6 +15,7 @@ use sdp_intents_engine::{
 };
 use sdp_intents_render::{intent_outputs, Column, MessagePart, Name, NestedChecks, Publisher, Values};
 use sdp_intents_spec::builder::{CARRIED, DERIVED};
+use sdp_intents_spec::wire::DocumentIdV1;
 use sdp_intents_spec::{AccountRole, Address, Intent, RecipeKind};
 
 use crate::plan::{organization, Built};
@@ -29,6 +30,7 @@ pub(crate) struct PlannedWitness {
     /// The witness's header and arguments, as `nested.rs` reads them.
     pub(crate) bytes: Vec<u8>,
     pub(crate) accounts: Vec<Address>,
+    pub(crate) program_implementations: Vec<DocumentIdV1>,
     /// The witness's outcome, which the outer message shows in place of its output.
     pub(crate) message: String,
     /// The witness's interface display, which the outer display shows in place of its output.
@@ -336,10 +338,23 @@ impl<'a> WitnessPlanner<'a> {
             true => displays.join(", then "),
         };
         let encoded = Encoded::new(self, &stored, &message_accounts, chain)?;
+        let program_implementations = self
+            .parts
+            .iter()
+            .map(|part| {
+                let implementation = sdp_intents_spec::Implementation::parse_published(&part.implementation)?;
+
+                crate::builder_pins::program_implementation(implementation)
+            })
+            .collect::<Result<Vec<_>, _>>()?
+            .into_iter()
+            .flatten()
+            .collect();
 
         Ok(WitnessStep::Planned(PlannedWitness {
             bytes: encoded.bytes(self, chain)?,
             accounts: encoded.accounts,
+            program_implementations,
             message,
             display,
         }))
@@ -726,7 +741,13 @@ mod tests {
     use super::*;
 
     fn planned(bytes: Vec<u8>) -> PlannedWitness {
-        PlannedWitness { bytes, accounts: Vec::new(), message: String::new(), display: String::new() }
+        PlannedWitness {
+            bytes,
+            accounts: Vec::new(),
+            program_implementations: Vec::new(),
+            message: String::new(),
+            display: String::new(),
+        }
     }
 
     /// `begin_intent`'s data with `nested` and every other argument empty.

@@ -26,7 +26,7 @@ const ORGANIZATION = discriminator("account:OrganizationV1");
 /// then a `u32` count and 128-byte entries.
 const HEADER_LEN = 431;
 const ENTRIES_AT = 8 + HEADER_LEN + 4;
-const FIELD_AT = { kind: 8 + 33, mode: 8 + 323, age: 8 + 324, createKey: 8 + 328, reserved: 8 + 392 };
+const FIELD_AT = { kind: 8 + 33, mode: 8 + 323, age: 8 + 324, createKey: 8 + 328, reserved: 8 + 424 };
 const LONGEST_AGE = 30 * 24 * 60 * 60;
 const ENTRY_LEN = 128;
 

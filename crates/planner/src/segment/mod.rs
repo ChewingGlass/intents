@@ -132,6 +132,7 @@ struct Witnessing<'a> {
 /// passes.
 struct Checking {
     built: Built,
+    program_data: Vec<Address>,
     /// The cluster's rent, which bounds what a payer funds.
     rent: Rent,
     earlier_fee: u64,

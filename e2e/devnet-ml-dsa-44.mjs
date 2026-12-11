@@ -17,7 +17,7 @@ import { parseArgs } from "node:util";
 
 // biome-ignore lint/style/noRestrictedImports: The standalone intents scripts share the RPC resolver.
 import { redactor, resolveRpc, solanaConfig } from "../scripts/rpc.mjs";
-import { call, expect, mlDsa44Signer, openBunker, OWNER_ML_DSA_44, RELAY, SYSTEM } from "./surfnet.mjs";
+import { allowPlaygroundIntents, call, expect, mlDsa44Signer, openBunker, OWNER_ML_DSA_44, RELAY, SYSTEM } from "./surfnet.mjs";
 
 const { values: args } = parseArgs({
   options: {
@@ -32,6 +32,7 @@ const SERVICE = args.service;
 const SENT_LAMPORTS = 100_000n;
 /// The vault keeps at least the rent of an empty account, 890,880 lamports.
 const VAULT_FLOOR_LAMPORTS = 1_000_000n;
+const SCOPE_ENTRY_RENT_LAMPORTS = 890_880n;
 
 const rpc = await resolveRpc("devnet");
 const redact = redactor(rpc);
@@ -70,7 +71,9 @@ expect(fee !== null, "the service relays through Kora");
 expect(fee.mint === SYSTEM, "the relay fee is in SOL, which the funder sends");
 
 const funder = solanaCli(["address", "--keypair", args.funder]).trim();
-const funding = SENT_LAMPORTS + VAULT_FLOOR_LAMPORTS + 2n * BigInt(fee.amount);
+const widens = bunker.scope.mode === "scoped" && !bunker.scope.entries.some(({ name }) => name === "org:chewing.glass");
+const scopeBudget = widens ? SCOPE_ENTRY_RENT_LAMPORTS + BigInt(fee.amount) : 0n;
+const funding = SENT_LAMPORTS + VAULT_FLOOR_LAMPORTS + 2n * BigInt(fee.amount) + scopeBudget;
 const funded = JSON.parse(
   solanaCli([
     "transfer",
@@ -85,6 +88,7 @@ const funded = JSON.parse(
 );
 console.log(`fund the vault with ${funding} lamports: ${funded.signature}`);
 
+await allowPlaygroundIntents({ service: SERVICE, bunker, owner: signer });
 const sent = await relayedSend(funder);
 console.log(`send ${SENT_LAMPORTS} lamports to ${funder}: ${sent.join(", ")}`);
 

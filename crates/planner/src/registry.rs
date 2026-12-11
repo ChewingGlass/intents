@@ -52,6 +52,7 @@ pub(crate) struct BeginIntent<'v> {
     pub(crate) stated_build: &'v [u8],
     /// The step intents of a stated flow.
     pub(crate) stated_steps: &'v [Vec<u8>],
+    pub(crate) program_data: &'v [Address],
 }
 
 /// The instructions of a segment after `begin_intent`, which `begin_intent` checks, so a signer
@@ -116,6 +117,7 @@ impl BeginIntent<'_> {
                     .into_iter()
                     .chain(self.witnesses.iter().flat_map(|witness| witness.accounts.iter().copied()))
                     .chain(stated_indexes.iter().flatten().copied())
+                    .chain(self.program_data.iter().copied())
                     .map(readonly),
             )
             .collect();
@@ -137,6 +139,7 @@ impl BeginIntent<'_> {
             max: usize::from(u8::MAX),
         })?;
         let nested = nested(self.witnesses, stated_intents, self.stated_build)?;
+        let nested = with_program_data(nested, self.program_data.len())?;
 
         Ok([
             &discriminator[..],
@@ -160,6 +163,21 @@ impl BeginIntent<'_> {
         ]
         .concat())
     }
+}
+
+fn with_program_data(nested: Vec<u8>, count: usize) -> Result<Vec<u8>, PlanError> {
+    if count == 0 {
+        return Ok(nested);
+    }
+
+    let count = u8::try_from(count).map_err(|_| PlanError::DoesNotFit {
+        limit: Limit::Accounts,
+        used: count,
+        max: usize::from(u8::MAX),
+    })?;
+    let marker = sdp_intents_spec::verify_args::BUILDER_PIN_ACCOUNTS;
+
+    Ok([marker.as_slice(), &[count], &nested].concat())
 }
 
 /// `end_intent`: the fee payer, which takes the scratch account's rent back, the scratch account, and

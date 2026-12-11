@@ -16,6 +16,7 @@ import {
 } from "#/responses";
 import { getMultipleAccounts } from "#/rpc";
 import { ReviewedTransaction, type SigningReviewRequest } from "#/signing-review";
+import { SigningAccounts, type SigningRpc } from "#/signing-rpc";
 import type {
   Account,
   BunkerAddresses,
@@ -58,8 +59,8 @@ export class Verifier {
   /// every account that the earlier steps asked for. `intents` are the whole intents that the
   /// caller knows, such as its plan's `intents` and `flowIntent`: a private intent and a flow's
   /// intent go onchain with inputs blanked, so each renders from the one of them that blanks to it.
-  /// `book` is the signer's book of labels, as the plan request names it in `labels`. A signer
-  /// gates on `provenTransaction` of the verified result.
+  /// `book` is the signer's book of labels, as the plan request names it in `labels`. A signer uses
+  /// `verifyMessage` to check the sources of the accounts.
   step(
     message: Uint8Array,
     accounts: ReadonlyMap<string, Account | null>,
@@ -90,7 +91,7 @@ export class Verifier {
   reviewTransaction(
     message: Uint8Array,
     request: SigningReviewRequest,
-    rpc: string
+    rpc: SigningRpc
   ): Promise<ReviewedTransaction> {
     return ReviewedTransaction.verify(this.#module, message, request, rpc);
   }
@@ -286,19 +287,35 @@ export class Verifier {
   async verifyMessage(
     message: Uint8Array,
     expected: string,
-    rpc: string,
+    rpc: SigningRpc,
     intents: readonly Uint8Array[] = [],
     book?: string
   ): Promise<ProvenTransaction> {
-    return provenTransaction(await this.inspectMessage(message, rpc, intents, book), expected);
+    const bytes = message.slice();
+    const known = intents.map((intent) => intent.slice());
+    const signingAccounts = await SigningAccounts.open(rpc);
+
+    return provenTransaction(
+      await this.#inspectMessage(bytes, signingAccounts, known, book),
+      expected
+    );
   }
 
   /// What `message` proves, and the instructions that no segment holds, for display. It refuses
   /// nothing.
-  async inspectMessage(
+  inspectMessage(
     message: Uint8Array,
     rpc: string,
     intents: readonly Uint8Array[] = [],
+    book?: string
+  ): Promise<VerifiedTransaction> {
+    return this.#inspectMessage(message, rpc, intents, book);
+  }
+
+  async #inspectMessage(
+    message: Uint8Array,
+    rpc: string | SigningAccounts,
+    intents: readonly Uint8Array[],
     book?: string
   ): Promise<VerifiedTransaction> {
     const accounts = new Map<string, Account | null>();
@@ -308,7 +325,10 @@ export class Verifier {
 
       if ("verified" in step) return step.verified;
 
-      const fetched = await getMultipleAccounts(rpc, step.fetch);
+      const fetched =
+        typeof rpc === "string"
+          ? await getMultipleAccounts(rpc, step.fetch)
+          : await rpc.read(step.fetch);
       for (const [index, address] of step.fetch.entries()) {
         accounts.set(address, fetched[index] ?? null);
       }

@@ -61,7 +61,7 @@ test-programs: build-programs fetch-programs idl
 
 # A local surfnet that forks mainnet, for `e2e`. It runs in the foreground.
 surfnet:
-    surfpool start --network mainnet --no-tui --no-studio --no-deploy --airdrop-amount 0
+    surfpool start --network mainnet --genesis-hash 11111111111111111111111111111112 --no-tui --no-studio --no-deploy --airdrop-amount 0
 
 # The whole flow against a running surfnet: place the programs, publish the definitions, then plan,
 # verify, and send intents with every onchain check on, then send one privately through the ring.

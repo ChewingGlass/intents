@@ -109,6 +109,11 @@ pub mod registry {
         instructions::approve(ctx, args)
     }
 
+    #[access_control(ctx.accounts.check_pin(&args))]
+    pub fn set_builder_pin(ctx: &mut Context<SetBuilderPin>, args: SetBuilderPinArgs) -> Result<()> {
+        instructions::set_builder_pin(ctx, args)
+    }
+
     #[access_control(ctx.accounts.check_implementation(version.as_ref()))]
     pub fn unapprove(ctx: &mut Context<Unapprove>, version: Option<VersionArgs>) -> Result<()> {
         instructions::unapprove(ctx, version)

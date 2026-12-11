@@ -14,6 +14,7 @@ use anchor_lang::prelude::*;
 use sdp_intents_builder::stated::expand_section;
 use sdp_intents_engine::{Payers, Recipe, Resolution};
 use sdp_intents_spec::builder::StatedBuild;
+use sdp_intents_spec::builder_pin::BuilderPin;
 use sdp_intents_spec::RecipeKind;
 
 use crate::error::RegistryError;
@@ -26,11 +27,18 @@ pub(crate) struct StatedBuilds<'v, 'a> {
     pub chain: &'v PassedAccounts<'a>,
     /// The account that the outer implementation names to pay for the stated intent, if any.
     pub payer: Option<&'a AccountView>,
+    pub program_data: &'a [AccountView],
 }
 
 impl StatedBuilds<'_, '_> {
     /// `documents` are the interface and the implementation that `intent` names.
-    pub fn check(&self, documents: [&[u8]; 2], intent: &[u8], build: &StatedBuild<'_>) -> Result<()> {
+    pub fn check(
+        &self,
+        documents: [&[u8]; 2],
+        intent: &[u8],
+        build: &StatedBuild<'_>,
+        pin: Option<BuilderPin>,
+    ) -> Result<()> {
         let [interface, implementation] = documents;
         let kind = sdp_intents_spec::Implementation::parse_published(implementation)
             .and_then(|implementation| implementation.recipe())
@@ -53,7 +61,7 @@ impl StatedBuilds<'_, '_> {
 
                 Ok(())
             }
-            RecipeKind::Program => self.check_program(documents, intent, build),
+            RecipeKind::Program => self.check_program(documents, intent, build, pin),
             RecipeKind::Remote
             | RecipeKind::RemoteTransaction
             | RecipeKind::Shielded
@@ -68,6 +76,7 @@ impl StatedBuilds<'_, '_> {
         [interface, implementation]: [&[u8]; 2],
         intent: &[u8],
         build: &StatedBuild<'_>,
+        pin: Option<BuilderPin>,
     ) -> Result<()> {
         let payer_view = self.payer.ok_or(RegistryError::NoStatedPayer)?;
         let payer = spec_address(payer_view.address());
@@ -79,7 +88,8 @@ impl StatedBuilds<'_, '_> {
 
         let extra_accounts: Vec<sdp_intents_spec::Address> =
             build.extra_accounts.iter().map(|address| sdp_intents_spec::Address(*address)).collect();
-        let hashed = program_recipe::call_with(&recipe, self.chain, &extra_accounts, payer_view, &[])?;
+        let approval = program_recipe::BuilderApproval { pin, program_data: self.program_data };
+        let hashed = program_recipe::call_with(&recipe, self.chain, &extra_accounts, payer_view, &[], approval)?;
 
         let call = recipe.builder_call(self.chain, &extra_accounts).map_err(refused)?;
         let called = call.accounts().map(|account| account.map(|account| *account.address));

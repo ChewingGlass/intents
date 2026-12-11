@@ -13,7 +13,7 @@ import {
   type VerifiedTransaction,
   Verifier,
 } from "@sdp/intents-verifier";
-import { PAGE_RPC } from "@/rpc";
+import { PAGE_RPC, SIGNING_RPC } from "@/rpc";
 
 export interface Verified extends VerifiedTransaction {
   /// Whether the transaction proves the message that the plan shows.
@@ -82,5 +82,9 @@ export async function reviewOwnerAuthorization<T extends OwnerReviewRequest>(
 }
 
 export async function reviewTransaction(message: Uint8Array, request: SigningReviewRequest) {
-  return (await verifier()).reviewTransaction(message, request, PAGE_RPC);
+  return (await verifier()).reviewTransaction(
+    message,
+    request,
+    request.kind === "registry" ? SIGNING_RPC : PAGE_RPC
+  );
 }

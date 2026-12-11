@@ -51,7 +51,8 @@ use crate::state::{spec_address, version};
 use chain::PassedAccounts;
 use guards::SegmentGuards;
 use position::BuiltSpan;
-use registry::{ApprovedVersions, StatedBumps};
+use program_recipe::BuilderApproval;
+use registry::{ApprovedRecipe, ApprovedVersions, StatedBumps};
 use roles::CheckedRoles;
 use span::{SpanCheck, SpanKind, SpanPayers};
 
@@ -103,7 +104,7 @@ pub fn begin_intent(
     let payers = Payers { fee: &fee_payer, rent: &rent_payer };
 
     let bumps = StatedBumps { implementation: args.bumps, builder: args.builder_bumps };
-    let mut recipe = versions.recipe(args.intent, payers, bumps)?;
+    let ApprovedRecipe { mut recipe, pin } = versions.recipe(args.intent, payers, bumps)?;
 
     let layout = args.layout;
     let flow_accounts = if args.flow.is_empty() { 0 } else { FLOW_ACCOUNTS };
@@ -122,7 +123,8 @@ pub fn begin_intent(
     let span_payers = SpanPayers::of(&recipe, &signer_inputs(&recipe)?)?;
 
     let first = position::first_after(sysvar)?;
-    let ends = SegmentEnds { options, recipe: &recipe, guarded, layout, first, accounts };
+    let builder_approval = BuilderApproval { pin, program_data: witnesses.program_data };
+    let ends = SegmentEnds { options, recipe: &recipe, guarded, layout, first, accounts, builder_approval };
 
     let guards = ends.verify_span(sysvar, &chain, &args, &span_payers, &witnesses.stated_build)?;
     witnesses.check_stated(&recipe, stated::StatedText::Skipped)?;
@@ -146,6 +148,7 @@ struct SegmentEnds<'v, 'a> {
     /// The position after `begin_intent`, where the built instructions start.
     first: usize,
     accounts: &'v BeginIntent,
+    builder_approval: BuilderApproval<'v>,
 }
 
 impl SegmentEnds<'_, '_> {
@@ -164,6 +167,7 @@ impl SegmentEnds<'_, '_> {
             rent_payer: self.accounts.rent_payer.account(),
             stated_build,
             outputs: args.outputs,
+            builder_approval: self.builder_approval,
         };
         let kind = SpanKind::TopLevel { builder_roles: args.builder_roles, assertions: self.options.assertions };
         let checked = check.check(built.instructions(), kind)?;

@@ -169,8 +169,7 @@ impl BunkerV1 {
         ScopeMode::try_from(self.scope_mode).map_err(|_| BunkerError::WrongVersion.into())
     }
 
-    /// A new bunker of `owner` at `bunker`, with the nonces that `open` writes, an open scope and the
-    /// default message age. `_approved` is the owner's verified signature of the open text.
+    /// The owner's open signature permits the default scope and message age.
     pub(crate) fn opened(
         owner: &SigningOwner<'_>,
         create_key: Address,
@@ -188,7 +187,7 @@ impl BunkerV1 {
             epoch: nonces.epoch,
             lanes: nonces.lanes,
             bump,
-            scope_mode: ScopeMode::Open.get(),
+            scope_mode: ScopeMode::Scoped.get(),
             max_message_age: MessageAge::DEFAULT.into(),
             create_key,
             config_authority: Address::new_from_array(ConfigAuthority::Owner.stored()),

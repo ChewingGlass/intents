@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { provenTransaction, VerifyError } from "#/index";
+import { VerifyError } from "#/index";
+import { provenTransaction } from "#/proven";
 import type { VerifiedIntent, VerifiedTransaction } from "#/types";
 
 const INTENT: VerifiedIntent = {

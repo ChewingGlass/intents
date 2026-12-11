@@ -22,12 +22,14 @@ use anchor_lang::{wincode, BORSH_CONFIG};
 use sdp_intents_engine::{intent_output, message_form, CheckedBy, Payers, Recipe};
 use sdp_intents_render::{intent_outputs, Column, MessagePart, Name, NestedChecks, Values};
 use sdp_intents_spec::builder::IndexedInstructions;
+use sdp_intents_spec::verify_args::BuilderPinAccounts;
 
 use crate::error::RegistryError;
 use crate::state::spec_address;
 use crate::verify::chain::PassedAccounts;
 use crate::verify::check::{not_rendered, publisher};
-use crate::verify::registry::{ApprovedVersions, StatedBumps};
+use crate::verify::program_recipe::BuilderApproval;
+use crate::verify::registry::{ApprovedRecipe, ApprovedVersions, StatedBumps};
 use crate::verify::span::{self, SpanCheck, SpanInstruction, SpanKind};
 use crate::verify::stated::{Stated, StatedText};
 use crate::verify::witness_flow::StepArgsV1;
@@ -107,12 +109,17 @@ pub struct Witnesses<'a> {
     pub own: &'a [AccountView],
     witnesses: Vec<Witness<'a>>,
     stated_indexes: &'a [AccountView],
+    pub program_data: &'a [AccountView],
     /// The stated intent's build as a borsh `Vec<u8>`, which the recipe's builder checks, or empty.
     pub stated_build: Vec<u8>,
 }
 
 impl<'a> Witnesses<'a> {
     pub fn split(passed: &'a [AccountView], nested: &'a [u8]) -> Result<Self> {
+        let BuilderPinAccounts { count, nested } =
+            BuilderPinAccounts::parse(nested).ok_or(RegistryError::WrongWitness)?;
+        let ordinary = passed.len().checked_sub(count).ok_or(RegistryError::WrongWitness)?;
+        let (passed, program_data) = passed.split_at(ordinary);
         let args = NestedArgsV1::parse(nested)?;
         let stated_build = args.stated_build()?;
         let stated_len = args.stated_intents()?.saturating_mul(2);
@@ -134,12 +141,18 @@ impl<'a> Witnesses<'a> {
             })
             .collect();
 
-        Ok(Self { own, witnesses, stated_indexes: rest, stated_build })
+        Ok(Self { own, witnesses, stated_indexes: rest, stated_build, program_data })
     }
 
     /// The stated intent's text, once each implementation is approved (`stated.rs`).
     pub fn check_stated(&self, recipe: &Recipe<'_>, text: StatedText<'_>) -> Result<Option<String>> {
-        Stated { own: self.own, indexes: self.stated_indexes, build: &self.stated_build }.check(recipe, text)
+        Stated {
+            own: self.own,
+            indexes: self.stated_indexes,
+            build: &self.stated_build,
+            program_data: self.program_data,
+        }
+        .check(recipe, text)
     }
 
     /// Checks each witness against its intent output, and returns each witness's message in order,
@@ -154,7 +167,11 @@ impl<'a> Witnesses<'a> {
         let expected = intent_outputs(recipe, outputs).map_err(|_| RegistryError::WrongOutputs)?;
         require!(expected.len() == self.witnesses.len(), RegistryError::WrongWitness);
 
-        expected.iter().zip(&self.witnesses).map(|(output, witness)| witness.check(output, names, unchecked)).collect()
+        expected
+            .iter()
+            .zip(&self.witnesses)
+            .map(|(output, witness)| witness.check(output, names, unchecked, self.program_data))
+            .collect()
     }
 }
 
@@ -170,7 +187,13 @@ pub enum UncheckedOutputs {
 impl Witness<'_> {
     /// Its own frame: inlined into the iteration of [`Witnesses::check`], it overflows the 4 KB frame.
     #[inline(never)]
-    fn check(&self, output: &[u8; 32], names: &[Name], unchecked: UncheckedOutputs) -> Result<String> {
+    fn check(
+        &self,
+        output: &[u8; 32],
+        names: &[Name],
+        unchecked: UncheckedOutputs,
+        program_data: &[AccountView],
+    ) -> Result<String> {
         let args = &self.args;
         let [interface_index, implementation_index, interface_version, implementation_version, rest @ ..] =
             self.accounts
@@ -209,7 +232,7 @@ impl Witness<'_> {
                 NestedChecks::Nothing
             }
         };
-        let shown = Shown { names, checks };
+        let shown = Shown { names, checks, program_data };
 
         match args.steps.is_empty() {
             true => Ok(part.check(&span, rest, rent_payer, None, shown)?.nested_text()),
@@ -235,6 +258,7 @@ pub(crate) struct Part<'a> {
 pub(crate) struct Shown<'n> {
     pub(crate) names: &'n [Name],
     pub(crate) checks: NestedChecks,
+    pub(crate) program_data: &'n [AccountView],
 }
 
 /// The flow that a part is a step of, which binds the part's inputs.
@@ -259,7 +283,7 @@ impl Part<'_> {
         let versions = ApprovedVersions::load(self.fixed)?;
         let payers = Payers { fee: &payer, rent: &payer };
         let bumps = StatedBumps { implementation: self.bumps, builder: self.builder_bumps };
-        let mut recipe = versions.recipe(self.intent, payers, bumps)?;
+        let ApprovedRecipe { mut recipe, pin } = versions.recipe(self.intent, payers, bumps)?;
         let nested = intent_outputs(&recipe, self.outputs).map_err(|_| RegistryError::WrongOutputs)?;
         require!(nested.is_empty(), RegistryError::NestedIntent);
 
@@ -283,7 +307,14 @@ impl Part<'_> {
         let chain = PassedAccounts::borrow(self.chain)?;
         resolve(&mut recipe, &chain)?;
 
-        let check = SpanCheck { recipe: &recipe, chain: &chain, rent_payer, stated_build: &[], outputs: self.outputs };
+        let check = SpanCheck {
+            recipe: &recipe,
+            chain: &chain,
+            rent_payer,
+            stated_build: &[],
+            outputs: self.outputs,
+            builder_approval: BuilderApproval { pin, program_data: shown.program_data },
+        };
         check.check(built, SpanKind::Witness)?;
 
         let values = Values {

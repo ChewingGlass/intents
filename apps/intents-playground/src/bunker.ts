@@ -204,6 +204,28 @@ export function configureRequest(
   feePayer: string,
   maxMessageAgeSeconds: number
 ) {
+  return bunkerSettingsRequest(bunker, feePayer, {
+    interface: "bunker/settings.configure@^1",
+    implementation: "bunker/bunker.settings.configure@^1",
+    inputs: { vault: bunker.vault, maxMessageAgeSeconds },
+  });
+}
+
+export const PLAYGROUND_SCOPE_ENTRY = "org:chewing.glass";
+
+export function allowPlaygroundRequest(bunker: Pick<Bunker, "vault" | "relay">, feePayer: string) {
+  return bunkerSettingsRequest(bunker, feePayer, {
+    interface: "bunker/scope.widen@^1",
+    implementation: "bunker/bunker.scope.widen@^1",
+    inputs: { vault: bunker.vault, add: [PLAYGROUND_SCOPE_ENTRY], mode: "scoped" },
+  });
+}
+
+function bunkerSettingsRequest(
+  bunker: Pick<Bunker, "vault" | "relay">,
+  feePayer: string,
+  intent: { interface: string; implementation: string; inputs: object }
+) {
   return {
     spec: "sdp-intents@2",
     kind: "plan",
@@ -211,12 +233,6 @@ export function configureRequest(
     ...(bunker.relay
       ? { execution: { type: "relay", relay: "local-kora" } }
       : { payers: { fee: feePayer, rent: bunker.vault } }),
-    intents: [
-      {
-        interface: "bunker/settings.configure@^1",
-        implementation: "bunker/bunker.settings.configure@^1",
-        inputs: { vault: bunker.vault, maxMessageAgeSeconds },
-      },
-    ],
+    intents: [intent],
   };
 }

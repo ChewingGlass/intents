@@ -3,6 +3,7 @@
 
 use bytemuck::{Pod, Zeroable};
 
+use sdp_intents_spec::builder_pin::{BuilderPin, BuilderPinV1};
 use sdp_intents_spec::wire::{DocumentKind, PodBool, PodU32, PodU64, SemverV1};
 use sdp_intents_spec::Address;
 
@@ -114,12 +115,12 @@ impl<'a> OrganizationView<'a> {
     }
 }
 
-/// An index: the fixed part, then each version's entry in version order, then the address of each
-/// approved implementation index.
+/// An index: the fixed part, the entries in version order, the approvals, and any builder pins.
 pub struct IndexView<'a> {
     fixed: &'a VersionIndexV1,
     versions: &'a [VersionEntryV1],
     approved: &'a [Address],
+    pins: &'a [BuilderPinV1],
 }
 
 /// What an index holds about one version.
@@ -153,26 +154,36 @@ impl From<&VersionEntryV1> for VersionEntry {
 }
 
 impl<'a> IndexView<'a> {
-    /// The account must be exactly the fixed part and the two lists that the counts give.
+    /// The counts delimit versions and approvals. Only an implementation can hold pins.
     pub fn parse(data: &'a [u8]) -> Result<Self, RegistryError> {
         let fixed: &VersionIndexV1 = fixed(data, &INDEX_DISCRIMINATOR)?;
         let lists = data.get(INDEX_LISTS_OFFSET..).ok_or(RegistryError::WrongAccount)?;
         let count = |value: PodU32| usize::try_from(value.get()).map_err(|_| RegistryError::WrongAccount);
         let versions_len =
             count(fixed.version_count)?.checked_mul(size_of::<VersionEntryV1>()).ok_or(RegistryError::WrongAccount)?;
-        let (versions, approved) = lists.split_at_checked(versions_len).ok_or(RegistryError::WrongAccount)?;
+        let approved_len =
+            count(fixed.approved_count)?.checked_mul(size_of::<Address>()).ok_or(RegistryError::WrongAccount)?;
+        let (versions, rest) = lists.split_at_checked(versions_len).ok_or(RegistryError::WrongAccount)?;
+        let (approved, pins) = rest.split_at_checked(approved_len).ok_or(RegistryError::WrongAccount)?;
 
-        let index = Self {
-            fixed,
-            versions: bytemuck::try_cast_slice(versions).map_err(|_| RegistryError::WrongAccount)?,
-            approved: bytemuck::try_cast_slice(approved).map_err(|_| RegistryError::WrongAccount)?,
-        };
-
-        if index.approved.len() != count(fixed.approved_count)? {
+        if !pins.is_empty() && fixed.kind != u8::from(DocumentKind::Implementation) {
             return Err(RegistryError::WrongAccount);
         }
 
-        Ok(index)
+        Ok(Self {
+            fixed,
+            versions: bytemuck::try_cast_slice(versions).map_err(|_| RegistryError::WrongAccount)?,
+            approved: bytemuck::try_cast_slice(approved).map_err(|_| RegistryError::WrongAccount)?,
+            pins: BuilderPinV1::parse_slice(pins).ok_or(RegistryError::WrongAccount)?,
+        })
+    }
+
+    pub fn builder_pin(&self, version: &SemverV1) -> Option<BuilderPin> {
+        self.pins.iter().find(|pin| pin.version() == version).map(BuilderPinV1::pin)
+    }
+
+    pub fn has_builder_pins(&self) -> bool {
+        !self.pins.is_empty()
     }
 
     pub fn kind(&self) -> Result<DocumentKind, RegistryError> {

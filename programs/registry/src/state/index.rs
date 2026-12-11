@@ -1,6 +1,6 @@
 //! `VersionIndexV1`: the authorities, the head, and the versions of one interface or
-//! implementation. Two lists follow the fixed part: the versions, sorted so that the last entry is
-//! the newest, then the index addresses of the implementations that an interface approves.
+//! implementation. The versions follow the fixed part in version order. An interface index adds
+//! its approved implementation addresses. An implementation index can add builder pins.
 //!
 //! An entry stays when its version is removed, marked `removed`, so the index refuses to publish that
 //! version again. Otherwise a removed version could come back with other bytes under the same id.
@@ -9,6 +9,7 @@ use anchor_lang::prelude::*;
 use bytemuck::{bytes_of, Pod, Zeroable};
 use pinocchio::account::{Ref, RefMut};
 use sdp_intents_spec::account_fixed;
+use sdp_intents_spec::builder_pin::{BuilderPin, BuilderPinV1};
 use sdp_intents_spec::wire::DocumentKind;
 
 use crate::error::RegistryError;
@@ -72,25 +73,33 @@ pub struct Index<'a> {
     pub header: &'a VersionIndexV1,
     pub versions: &'a [VersionEntryV1],
     pub approved: &'a [Address],
+    pins: &'a [BuilderPinV1],
 }
 
 impl<'a> Index<'a> {
-    /// The account must be exactly the fixed part and the two lists that the counts give.
+    /// The counts delimit the versions and approvals. An implementation can hold pins after them.
     pub fn parse(data: &'a [u8]) -> Result<Self> {
         let header: &VersionIndexV1 = account_fixed(data).ok_or(RegistryError::WrongAccount)?;
         let versions_end = approved_offset(header.version_count.get(), 0)?;
         let end = approved_offset(header.version_count.get(), header.approved_count.get())?;
 
-        require!(data.len() == end, RegistryError::WrongAccount);
-
         let versions = data.get(FIXED_LEN..versions_end).ok_or(RegistryError::WrongAccount)?;
         let approved = data.get(versions_end..end).ok_or(RegistryError::WrongAccount)?;
+        let pins = data.get(end..).ok_or(RegistryError::WrongAccount)?;
+        require!(pins.is_empty() || header.kind == u8::from(DocumentKind::Implementation), RegistryError::WrongAccount);
 
         Ok(Self {
             header,
             versions: bytemuck::try_cast_slice(versions).map_err(|_| RegistryError::WrongAccount)?,
             approved: bytemuck::try_cast_slice(approved).map_err(|_| RegistryError::WrongAccount)?,
+            pins: BuilderPinV1::parse_slice(pins).ok_or(RegistryError::WrongAccount)?,
         })
+    }
+
+    pub fn builder_pin(&self, version: &SemverV1) -> Option<BuilderPin> {
+        let version = bytemuck::cast(*version);
+
+        self.pins.iter().find(|pin| *pin.version() == version).map(BuilderPinV1::pin)
     }
 
     pub fn kind(&self) -> Result<DocumentKind> {
@@ -143,7 +152,8 @@ impl<'a> Index<'a> {
 
     /// The approval policy of `self`, an interface's index. It approves a new version of the
     /// implementation at `implementation_index` when the policy is on, the list holds the
-    /// implementation, and `tier` is no worse than the tier of the highest approved live version.
+    /// implementation, and the new version has no worse tier than the highest approved live version.
+    /// An implementation with a builder pin needs explicit approval for each new version.
     /// A flow's tier depends on other documents, so a flow has no `tier` and the policy never
     /// approves it.
     pub fn policy_approves(
@@ -157,6 +167,7 @@ impl<'a> Index<'a> {
 
         self.header.approve_new_versions.get()
             && self.approves(implementation_index)
+            && implementation.pins.is_empty()
             && tier.zip(highest_approved).is_some_and(|(tier, entry)| tier <= entry.tier)
     }
 
@@ -274,6 +285,25 @@ pub fn clear_approvals(view: &mut AccountView) -> Result<()> {
     })
 }
 
+/// A pin stays with the version across unapproval.
+pub fn set_builder_pin(view: &mut AccountView, payer: &AccountView, record: BuilderPinV1) -> Result<()> {
+    let start = {
+        let data = load(view)?;
+        let index = Index::parse(&data)?;
+        require!(!index.pins.iter().any(|pin| pin.version() == record.version()), RegistryError::BuilderPinExists);
+
+        data.len()
+    };
+
+    let bytes = bytes_of(&record);
+    let end = start.checked_add(bytes.len()).ok_or(ProgramError::ArithmeticOverflow)?;
+    anchor_lang::realloc_account(view, end, payer, true)?;
+    let mut data = view.try_borrow_mut()?;
+    data.get_mut(start..end).ok_or(RegistryError::WrongAccount)?.copy_from_slice(bytes);
+
+    Ok(())
+}
+
 fn entry_mut(view: &mut AccountView, position: usize) -> Result<RefMut<'_, VersionEntryV1>> {
     let start = entry_offset(position)?;
     let end = start.checked_add(ENTRY_LEN).ok_or(ProgramError::ArithmeticOverflow)?;
@@ -386,6 +416,7 @@ fn sub(count: PodU32, value: u32) -> Result<PodU32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::state::spec_address;
 
     #[test]
     fn layouts_are_pinned() {
@@ -466,6 +497,25 @@ mod tests {
 
             assert_eq!(interface.policy_approves(&listed, &implementation, tier), expected, "{policy} {tier:?}");
         }
+    }
+
+    #[test]
+    fn a_pinned_version_requires_explicit_approval_of_its_successor() {
+        let listed = Address::new_from_array([4; 32]);
+        let unpinned = tiered(0, true, false, 1);
+        let version = tiered(1, false, false, 1);
+        let pin = BuilderPin { program: spec_address(&listed), deployment_slot: 17 };
+        let mut bytes = index_bytes(&[unpinned, version], &[]);
+        let header: &mut VersionIndexV1 = bytemuck::from_bytes_mut(&mut bytes[8..FIXED_LEN]);
+        header.kind = DocumentKind::Implementation.into();
+        let record = BuilderPinV1::new(bytemuck::cast(version.version), pin);
+        bytes.extend_from_slice(bytes_of(&record));
+
+        let implementation = Index::parse(&bytes).unwrap();
+        let interface = interface_bytes(true, &[listed]);
+        let interface = Index::parse(&interface).unwrap();
+        assert_eq!(implementation.builder_pin(&version.version), Some(pin));
+        assert!(!interface.policy_approves(&listed, &implementation, Some(1)));
     }
 
     #[test]

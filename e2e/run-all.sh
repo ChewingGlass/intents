@@ -115,6 +115,7 @@ inside() {
   echo "$script: $(head -n 1 "$logs/datasource.log")"
 
   (cd "$logs/surfpool" && exec surfpool start --rpc-url http://127.0.0.1:8898 --slot-time "$SLOT_TIME" \
+    --genesis-hash 11111111111111111111111111111112 \
     --no-tui --no-studio --no-deploy --airdrop-amount 0 > "$logs/surfpool.log" 2>&1) &
 
   for _ in $(seq 1 600); do healthy && break; sleep 0.1; done

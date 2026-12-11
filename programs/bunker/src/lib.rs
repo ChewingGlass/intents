@@ -41,8 +41,8 @@ pub use owner_signature::OwnerSignatureArgs;
 pub use sdp_intents_inner_intent::InnerError;
 pub use signature_source::OwnerSignatureSource;
 pub use state::{
-    Bunker, BunkerPauseV1, BunkerV1, StoredMessageAge, WalletLookupV1, BUNKER_SEED, DEFAULT_VAULT_INDEX, OWNER_ED25519,
-    OWNER_KEY_SEED, OWNER_ML_DSA_44, PAUSE_SEED, VAULT_SEED, WALLET_LOOKUP_SEED,
+    Bunker, BunkerPauseV1, BunkerPauseV2, BunkerV1, StoredMessageAge, WalletLookupV1, BUNKER_SEED, DEFAULT_VAULT_INDEX,
+    MAX_PAUSE_SECONDS, OWNER_ED25519, OWNER_KEY_SEED, OWNER_ML_DSA_44, PAUSE_SEED, VAULT_SEED, WALLET_LOOKUP_SEED,
 };
 
 declare_id!("BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3");
@@ -98,8 +98,8 @@ pub mod bunker {
         ChangePause::set_paused(ctx, paused)
     }
 
-    pub fn set_pause_authority(ctx: &mut Context<ChangePause>, pause_authority: Address) -> Result<()> {
-        ChangePause::set_pause_authority(ctx, pause_authority)
+    pub fn set_pause_authority(ctx: &mut Context<SetPauseAuthority>, pause_authority: Address) -> Result<()> {
+        SetPauseAuthority::handler(ctx, pause_authority)
     }
 
     pub fn cancel(ctx: &mut Context<Cancel>, args: CancelArgs<'_>) -> Result<()> {

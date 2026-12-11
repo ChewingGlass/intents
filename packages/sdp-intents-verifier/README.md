@@ -4,10 +4,11 @@ Verifies an SDP intents transaction for its signer, before it signs. It renders 
 that the transaction proves, and refuses it unless that is the message that the plan shows and
 every instruction is in a `begin_intent` segment.
 
-The package runs the Rust verifier of `crates/verifier-wasm` as WebAssembly, so TypeScript
-and `sdp_intents_client::Client::verify_message` refuse the same transactions. It reads the registry and
-the accounts from the RPC that the caller names. The service that planned the transaction takes no
-part. The verifier trusts the RPC, as the signer's wallet does.
+The package runs the Rust verifier of `crates/verifier-wasm` as WebAssembly. Registry signing
+review reads the registry and the other verification accounts from two independently operated RPC
+providers configured by the signer. Each provider must report the same cluster. The verifier
+refuses signing if either provider fails or if the providers return different account owners,
+lamports, or data. It also checks that the providers agree on whether each account exists.
 
 `src/index.ts` preserves the public imports. Types, verification, WebAssembly memory, binary encoding,
 RPC, and response parsing use separate files. The verifier parses RPC and WebAssembly responses before it returns typed values.
@@ -21,14 +22,21 @@ const verifier = await Verifier.load(verifierWasm);
 const proven = await verifier.verifyMessage(
   messageBytes,
   plan.message,
-  "https://api.mainnet-beta.solana.com"
+  { primary: primarySigningRpc, secondary: independentSigningRpc }
 );
 ```
 
-`verifyMessage` throws a `VerifyError` unless the transaction proves `plan.message` and every
-instruction is in a segment. The code is `unproven` or `messageDiffers`. `inspectMessage` returns
-the same report without the refusal, for display only. A caller of `Verifier.step` gates on
-`provenTransaction` of the verified result.
+`verifyMessage` throws `unproven` or `messageDiffers` unless the transaction proves `plan.message`
+and every instruction is in a segment. `verifyMessage` and `reviewTransaction` report invalid
+provider configuration as `rpcSources`, disagreement as `rpcMismatch`, and failures as `rpc`.
+Use a single loopback endpoint for a local development validator. Use independently operated
+providers on different HTTPS hosts for a public cluster. A mainnet RPC requires both providers
+even through a loopback proxy. For a local mainnet fork, use Surfpool's `--genesis-hash` to assign a
+development hash. In Rust, configure the second provider
+with `Client::with_signing_rpc`, or use `--signing-rpc` on `sdp-intents verify` and `send`.
+
+`inspectMessage` reads one RPC for display. `Verifier.step` returns a display report from the
+accounts supplied by the caller. `verifyMessage` returns the signing proof.
 
 In Node, pass the bytes of `verifier.wasm` to `Verifier.load`, because `fetch` does not read files.
 `Verifier.step` runs one step with no IO, for a caller that reads accounts its own way.

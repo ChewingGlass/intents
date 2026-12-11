@@ -41,10 +41,14 @@ impl Sync<'_> {
             let approval = self.approval(interface, &interface_index, &implementation.id)?;
             let listed =
                 self.index(&interface_index)?.is_some_and(|view| view.approves(&approval.implementation_index));
+            let implementation_index = self.index(&approval.implementation_index)?;
+            let autoapprove = listed
+                && settings.approve_new_versions
+                && implementation_index.as_ref().is_some_and(|view| !view.has_builder_pins());
 
             for version in &implementation.versions {
-                let entry = self.index(&approval.implementation_index)?.and_then(|view| view.entry(version));
-                let approved_at_publish = listed && entry.is_none() && settings.approve_new_versions;
+                let entry = implementation_index.as_ref().and_then(|view| view.entry(version));
+                let approved_at_publish = entry.is_none() && autoapprove;
 
                 if (listed && entry.is_some_and(|entry| entry.approved)) || approved_at_publish {
                     continue;

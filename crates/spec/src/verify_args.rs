@@ -22,6 +22,25 @@ const GUARDED_AT: usize = 8;
 const BUILT_AT: usize = 9;
 const ASSERTED_AT: usize = 10;
 
+/// This value cannot be a witness count in a transaction.
+pub const BUILDER_PIN_ACCOUNTS: [u8; 4] = u32::MAX.to_le_bytes();
+
+pub struct BuilderPinAccounts<'a> {
+    pub count: usize,
+    pub nested: &'a [u8],
+}
+
+impl<'a> BuilderPinAccounts<'a> {
+    pub fn parse(nested: &'a [u8]) -> Option<Self> {
+        let Some(after_marker) = nested.strip_prefix(&BUILDER_PIN_ACCOUNTS) else {
+            return Some(Self { count: 0, nested });
+        };
+        let (&count, nested) = after_marker.split_first()?;
+
+        (count != 0).then_some(Self { count: usize::from(count), nested })
+    }
+}
+
 /// `begin_intent`'s arguments, borrowed from its data.
 #[cfg(not(target_os = "solana"))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -79,11 +98,13 @@ impl<'a> VerifyArgsView<'a> {
     /// accounts. `nested` is the registry's `NestedArgsV1` in borsh: each witness's header starts
     /// with its account count, and two indexes for each stated intent come last.
     pub fn witness_accounts(&self) -> Result<usize, SpecError> {
-        if self.nested.is_empty() {
-            return Ok(0);
+        let BuilderPinAccounts { count, nested } = BuilderPinAccounts::parse(self.nested).ok_or(SpecError::BadCode)?;
+
+        if nested.is_empty() {
+            return Ok(count);
         }
 
-        let mut rest = self.nested;
+        let mut rest = nested;
         let witnesses = (0..vec_len(&mut rest)?).try_fold(0usize, |total, _| {
             let (&[accounts, _, _], tail) = rest.split_first_chunk::<3>().ok_or(SpecError::Truncated)?;
             rest = tail;
@@ -98,7 +119,7 @@ impl<'a> VerifyArgsView<'a> {
             _ => return Err(SpecError::BadCode),
         };
 
-        witnesses.checked_add(stated).ok_or(SpecError::OutOfBounds)
+        witnesses.checked_add(stated).and_then(|total| total.checked_add(count)).ok_or(SpecError::OutOfBounds)
     }
 }
 

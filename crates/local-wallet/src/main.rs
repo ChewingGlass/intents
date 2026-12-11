@@ -16,6 +16,10 @@ struct Args {
     #[arg(long, default_value = "http://127.0.0.1:8899")]
     rpc: String,
 
+    /// The independently operated RPC that confirms signing inputs.
+    #[arg(long, env = "SIGNING_RPC_URL", hide_env_values = true)]
+    signing_rpc: Option<String>,
+
     #[arg(long, default_value = "127.0.0.1:8794")]
     listen: LoopbackAddr,
 
@@ -74,7 +78,12 @@ async fn run(args: Args) -> Result<(), String> {
     let wallet = Arc::new(if args.allow_unverified_signers {
         Wallet::development(keys, &args.rpc, ring, service_prover)?
     } else {
-        Wallet::new(keys, Client::new(&args.rpc), ring, service_prover)
+        let client = match args.signing_rpc {
+            Some(url) => Client::new(&args.rpc).with_signing_rpc(url),
+            None => Client::new(&args.rpc),
+        };
+
+        Wallet::new(keys, client, ring, service_prover)
     });
 
     if wallet.ring.is_some() {

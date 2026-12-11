@@ -89,14 +89,16 @@ impl Wallet {
         book: Option<&Address>,
         bunker_text: Option<&ApprovedText>,
     ) -> Result<Approved, WalletError> {
-        let transaction = self.client.decode(wire)?;
-        let fee = FeeDebit::from_message(wire, &transaction)?;
-        let relay = Relay::parse(&transaction).map_err(|error| WalletError::refused("relay", error.to_string()))?;
+        let known: Vec<&[u8]> = known.iter().map(Vec::as_slice).collect();
+        let inspection = self.client.inspect_signing_transaction(wire, &known, book)?;
+        let transaction = inspection.transaction();
+        let fee = FeeDebit::from_message(wire, transaction)?;
+        let relay = Relay::parse(transaction).map_err(|error| WalletError::refused("relay", error.to_string()))?;
 
         if relay.as_ref().is_some_and(|relay| !relay.co_signers().is_empty()) {
             let checked = match bunker_text {
-                Some(text) => runs_only_approved_text(wire, &transaction, text),
-                None => runs_only_shield(&transaction).map_err(|_| {
+                Some(text) => runs_only_approved_text(wire, transaction, text),
+                None => runs_only_shield(transaction).map_err(|_| {
                     sdp_intents_client::ClientError::Relay(
                         "a relay with co-signers needs the owner's `bunkerText`, or is a ring shield that only its depositor co-signs".to_owned(),
                     )
@@ -112,8 +114,7 @@ impl Wallet {
             ));
         }
 
-        let known: Vec<&[u8]> = known.iter().map(Vec::as_slice).collect();
-        let verified = self.client.inspect(&transaction, &known, book)?;
+        let verified = inspection.verified();
         let accepted = match relay {
             Some(_) => verified.unverified.as_slice(),
             None => accepted,
@@ -121,13 +122,8 @@ impl Wallet {
 
         let built = self.built.lock().map_err(|_| WalletError::failed("wallet", "the record of spends is poisoned"))?;
         let pool = Address(pool_program().to_bytes());
-        let spent = review(&Review {
-            verified: &verified,
-            instructions: &transaction.instructions,
-            pool,
-            accepted,
-            built: &built,
-        })?;
+        let spent =
+            review(&Review { verified, instructions: &transaction.instructions, pool, accepted, built: &built })?;
 
         // A relay's program checks its instructions onchain, and `Relay::parse` places its fee
         // payer, the one key that signs it.

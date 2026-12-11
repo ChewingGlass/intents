@@ -46,6 +46,8 @@ const owner = await textSigner();
 const bunker = await openBunkerWithLocalPayer(SERVICE, owner);
 const read = (index = 0) => call(SERVICE, `/v1/bunkers/${bunker.bunker}?vault=${index}`);
 await rpc("surfnet_setAccount", [bunker.vault, { lamports: 1_000_000_000 }]);
+expect(bunker.scope.mode === "scoped", "a new bunker checks its scope");
+expect(["org:bunker", "org:solana.org"].every((rule) => bunker.scope.entries.some((entry) => entry.name === rule)), "the default scope permits the Bunker and Foundation organizations");
 console.log(`bunker ${bunker.bunker}, vault 0 ${bunker.vault}`);
 
 /// A plan of one intent from `vault`.
@@ -109,6 +111,7 @@ const again = await refusal(run(admin("vault.add", { vault: bunker.vault, index:
 expect(again !== "", "vault.add refuses a vault that exists");
 
 console.log("vault 1 runs its own texts, and no text of vault 0");
+await run(admin("scope.widen", { vault: bunker.vault, add: [TRANSFER_RULE], mode: "scoped" }));
 const bobBefore = await lamports(bob);
 const fromVault1 = await run(sendSol(vault1.vault));
 expect(fromVault1.includes("Vault: 1"), "the text of vault 1 names vault 1 in its suffix");
@@ -133,9 +136,8 @@ const suffixed = await refusal(deliver(renamed, (_execute, planned) => {
 expect(suffixed.includes(errorCode("WrongSignature")), "a text whose suffix names vault 0 fails with WrongSignature from vault 1");
 
 console.log("the owner scopes the bunker to transfers and its own scope changes");
-expect(bunker.scope.mode === "open", "a new bunker's scope is open");
-await run(admin("scope.widen", { vault: bunker.vault, add: [TRANSFER_RULE, WIDEN_RULE, NARROW_RULE], mode: "open" }));
-await run(admin("scope.narrow", { vault: bunker.vault, remove: [], mode: "scoped" }));
+await run(admin("scope.widen", { vault: bunker.vault, add: [WIDEN_RULE, NARROW_RULE], mode: "open" }));
+await run(admin("scope.narrow", { vault: bunker.vault, remove: ["org:bunker", "org:solana.org"], mode: "scoped" }));
 const { scope: scoped } = await read();
 expect(scoped.mode === "scoped", "scope.narrow makes the open bunker scoped");
 expect([TRANSFER_RULE, WIDEN_RULE, NARROW_RULE].every((rule) => scoped.entries.some((entry) => entry.name === rule)), "the scope holds the rules that scope.widen added");

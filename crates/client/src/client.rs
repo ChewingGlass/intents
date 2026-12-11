@@ -10,24 +10,33 @@ use sdp_intents_planner::{
 
 use sdp_intents_spec::Address;
 
+use crate::message::WireMessage;
+use crate::remote::frozen_from_parts;
+use crate::verify_rpc::VerificationAccounts;
 use crate::{fresh_address, instructions_only, prepared, ClientError, Prepared};
-/// `getMultipleAccounts` takes at most 100 addresses.
-const MAX_ACCOUNTS_PER_FETCH: usize = 100;
 /// A read takes at most 4 `read` address levels and 4 builder rounds, and one fetch of its mints.
 const MAX_READ_ROUNDS: usize = 10;
 
 pub struct Client {
     pub(crate) rpc: RpcClient,
+    pub(crate) signing_rpc: Option<String>,
 }
 
 impl Client {
     /// Reads and simulates at `processed`, as the service does.
     pub fn new(url: impl ToString) -> Self {
-        Self { rpc: RpcClient::new_with_commitment(url.to_string(), CommitmentConfig::processed()) }
+        Self { rpc: RpcClient::new_with_commitment(url.to_string(), CommitmentConfig::processed()), signing_rpc: None }
+    }
+
+    /// Sets the independent RPC for signing review. Planning still uses the primary RPC.
+    pub fn with_signing_rpc(mut self, url: impl ToString) -> Self {
+        self.signing_rpc = Some(url.to_string());
+
+        self
     }
 
     pub fn prepare(&self, request: &PlanRequest<'_>) -> Result<Prepared, ClientError> {
-        let plan = self.plan(request, None)?;
+        let plan = self.plan(request, None, &VerificationAccounts::Single(&self.rpc))?;
         let (blockhash, last_valid_block_height) =
             self.rpc.get_latest_blockhash_with_commitment(CommitmentConfig::confirmed())?;
 
@@ -37,7 +46,7 @@ impl Client {
     /// The plan with no message, for a caller that compiles the instructions into its own
     /// transaction. It reads no blockhash.
     pub fn prepare_instructions(&self, request: &PlanRequest<'_>) -> Result<Prepared, ClientError> {
-        instructions_only(self.plan(request, None)?)
+        instructions_only(self.plan(request, None, &VerificationAccounts::Single(&self.rpc))?)
     }
 
     /// Plans `request` again with the provider's transaction as the endpoint's answer, as its signer
@@ -50,20 +59,28 @@ impl Client {
         message: &[u8],
         presigned: Vec<ProviderSignature>,
     ) -> Result<VerifiedProvider, ClientError> {
-        let frozen = self.frozen(message, presigned)?;
-        let plan = self.plan(request, Some(RemoteAnswer::transaction(frozen, Vec::new())))?;
+        let accounts = VerificationAccounts::for_signing(self)?;
+        let wire = WireMessage::parse(message)?;
+        let tables = accounts.lookup_tables(&wire.lookup_tables())?;
+        let frozen = frozen_from_parts(&wire, presigned, &tables)?;
+        let plan = self.plan(request, Some(RemoteAnswer::transaction(frozen, Vec::new())), &accounts)?;
 
         Ok(VerifiedProvider::of(plan, message)?)
     }
 
     /// The planner's loop. A remote call takes `answer` when it is set, and the endpoint otherwise.
-    fn plan(&self, request: &PlanRequest<'_>, answer: Option<RemoteAnswer>) -> Result<Plan, ClientError> {
+    fn plan(
+        &self,
+        request: &PlanRequest<'_>,
+        answer: Option<RemoteAnswer>,
+        source: &VerificationAccounts<'_>,
+    ) -> Result<Plan, ClientError> {
         let mut planner = Planner::new(request, fresh_address())?;
         let mut accounts = AccountMap::default();
 
         loop {
             match planner.next(&accounts)? {
-                Step::Fetch(addresses) => accounts.insert_fetched(&addresses, self.fetch(&addresses)?),
+                Step::Fetch(addresses) => accounts.insert_fetched(&addresses, source.read(&addresses)?),
                 Step::Simulate(simulation) => planner.simulated(self.simulate(&simulation)?)?,
                 Step::Call(call) => match &answer {
                     Some(answer) => planner.called(answer.clone())?,
@@ -89,22 +106,7 @@ impl Client {
     }
 
     pub(crate) fn fetch(&self, addresses: &[Address]) -> Result<Vec<Option<Account>>, ClientError> {
-        let mut fetched = Vec::with_capacity(addresses.len());
-
-        for chunk in addresses.chunks(MAX_ACCOUNTS_PER_FETCH) {
-            let keys: Vec<solana_address::Address> = chunk.iter().copied().map(rpc::solana_address).collect();
-            let response = self.rpc.get_multiple_accounts_with_commitment(&keys, CommitmentConfig::processed())?;
-
-            fetched.extend(response.value.into_iter().map(|account| {
-                account.map(|account| Account {
-                    owner: Address(account.owner.to_bytes()),
-                    lamports: account.lamports,
-                    data: account.data,
-                })
-            }));
-        }
-
-        Ok(fetched)
+        rpc::fetch_accounts(&self.rpc, addresses, CommitmentConfig::processed())
     }
 
     /// The outputs of a read (`DESIGN.md`, 4.20). A program read's simulation needs a funded fee

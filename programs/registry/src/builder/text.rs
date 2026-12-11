@@ -46,7 +46,7 @@ pub fn approved_text(implementation: &Index<'_>, listed: bool, change: impl Fn(&
 /// What the interface's approval policy does for an implementation that it approves.
 pub fn later_versions_text(approve_new_versions: bool) -> &'static str {
     match approve_new_versions {
-        true => "the interface approves its later versions when they are published, unless their trust tier is worse",
+        true => "the interface approves later versions at the same or a better tier unless a version pins a builder",
         false => "each later version needs its own approval",
     }
 }
@@ -55,7 +55,7 @@ pub fn later_versions_text(approve_new_versions: bool) -> &'static str {
 pub fn policy_text(approve_new_versions: bool) -> &'static str {
     match approve_new_versions {
         true => {
-            "approve each later version of an approved implementation when it is published, unless it is a flow or its tier is worse"
+            "approve later versions at the same or a better tier. Exclude flows and implementations with a builder pin"
         }
         false => "approve each version by hand",
     }

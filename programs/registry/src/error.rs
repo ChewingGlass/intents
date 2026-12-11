@@ -148,4 +148,8 @@ pub enum RegistryError {
     AmbiguousMessage,
     #[msg("The message does not print an interface input that can change what the transaction does")]
     UnprintedInput,
+    #[msg("The builder does not match the approved deployment")]
+    BuilderDeployment,
+    #[msg("This implementation version already has an immutable builder pin")]
+    BuilderPinExists,
 }

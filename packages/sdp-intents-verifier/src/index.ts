@@ -7,9 +7,10 @@ export type {
   OwnerReviewRequest,
   ReviewedAuthorization,
 } from "#/owner-review";
-export { type ProvenTransaction, provenTransaction } from "#/proven";
+export type { ProvenTransaction } from "#/proven";
 export type { ApprovedRelayTransaction } from "#/relay";
 export type { FlowCursor, ReviewedTransaction, SigningReviewRequest } from "#/signing-review";
+export type { SigningRpc } from "#/signing-rpc";
 export type {
   Account,
   BunkerAddresses,

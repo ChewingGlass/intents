@@ -29,7 +29,9 @@ export function OpenBunker(props: { enrolled: OwnerKeyEnrolled; onDone: () => vo
         <Card.Title>Open your bunker</Card.Title>
         <Card.Description>
           Your key is saved in this browser. The relay registers the key and opens its bunker where
-          either is missing, and pays the rent. You approve a new bunker with your passkey.
+          either is missing, and pays the rent. You approve a new bunker with your passkey. A new
+          bunker allows intents from solana.org and bunker. Approve other organizations in the Scope
+          settings.
         </Card.Description>
         <Steps.Root
           value={opening.isSuccess ? POST_QUANTUM_STEPS.length : step}

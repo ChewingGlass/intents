@@ -13,6 +13,7 @@ use anchor_lang::prelude::*;
 use anchor_lang::AnchorAccount;
 use pinocchio::account::Ref;
 use sdp_intents_engine::{Payers, Recipe};
+use sdp_intents_spec::builder_pin::BuilderPin;
 use sdp_intents_spec::wire::{DocumentIdV1, DocumentKind};
 
 use crate::error::RegistryError;
@@ -27,6 +28,11 @@ pub struct ApprovedVersions<'v> {
     indexes: [&'v AccountView; 2],
     interface: Ref<'v, [u8]>,
     implementation: Ref<'v, [u8]>,
+}
+
+pub struct ApprovedRecipe<'a> {
+    pub recipe: Recipe<'a>,
+    pub pin: Option<BuilderPin>,
 }
 
 /// The bumps that the caller states: the implementation's program addresses, then the builder's.
@@ -50,7 +56,12 @@ impl<'v> ApprovedVersions<'v> {
     }
 
     /// The recipe of `intent` with the stated bumps, once the indexes approve it.
-    pub fn recipe<'d>(&'d self, intent: &'d [u8], payers: Payers<'d>, bumps: StatedBumps<'_>) -> Result<Recipe<'d>> {
+    pub fn recipe<'d>(
+        &'d self,
+        intent: &'d [u8],
+        payers: Payers<'d>,
+        bumps: StatedBumps<'_>,
+    ) -> Result<ApprovedRecipe<'d>> {
         let interface = version::document(&self.interface)?;
         let implementation = version::document(&self.implementation)?;
         let mut recipe = Recipe::parse_published(interface, implementation, intent, payers).map_err(refused)?;
@@ -58,9 +69,9 @@ impl<'v> ApprovedVersions<'v> {
         recipe.state_builder_bumps(bumps.builder).map_err(refused)?;
 
         let [interface_index, implementation_index] = self.indexes;
-        check_passed_indexes(interface_index, implementation_index, DocumentIds::of(&recipe))?;
+        let pin = check_passed_indexes(interface_index, implementation_index, DocumentIds::of(&recipe))?;
 
-        Ok(recipe)
+        Ok(ApprovedRecipe { recipe, pin })
     }
 }
 
@@ -89,7 +100,7 @@ fn check_indexes(
     interface_index: &IndexAccount,
     implementation_index: &IndexAccount,
     ids: DocumentIds<'_>,
-) -> Result<()> {
+) -> Result<Option<BuilderPin>> {
     let interface_data = interface_index.data()?;
     let interface = Index::parse(&interface_data)?;
     let implementation_data = implementation_index.data()?;
@@ -113,7 +124,7 @@ fn check_indexes(
         RegistryError::InterfaceNotResolved
     );
 
-    Ok(())
+    Ok(implementation.builder_pin(&stored_version(&implementation_id.version)))
 }
 
 /// `check_indexes` for indexes that no account constraint needs to have checked.
@@ -121,7 +132,7 @@ pub fn check_passed_indexes(
     interface_index: &AccountView,
     implementation_index: &AccountView,
     ids: DocumentIds<'_>,
-) -> Result<()> {
+) -> Result<Option<BuilderPin>> {
     let interface_index = IndexAccount::load(*interface_index)?;
     let implementation_index = IndexAccount::load(*implementation_index)?;
 

@@ -37,7 +37,7 @@ const ACCOUNT_CHANGES: [&str; 6] = ["close", "realloc", "resize", "assign", "set
 /// old owner's key account by one list entry, never below its fixed part. `accept_owner`, `execute`
 /// and `close_signature_buffer` close only a signature buffer, through `signature_source::close`.
 /// The buffer's seeds start with `SIGNATURE_BUFFER_SEED`, so a buffer is never a bunker.
-const KNOWN_CHANGES: [(&str, &str); 13] = [
+const KNOWN_CHANGES: [(&str, &str); 14] = [
     ("instructions/accept_owner.rs", "close"),
     ("instructions/accept_owner.rs", "realloc_account"),
     ("instructions/execute.rs", "close"),
@@ -51,6 +51,7 @@ const KNOWN_CHANGES: [(&str, &str); 13] = [
     ("signature_source.rs", "set_lamports"),
     ("signature_source.rs", "set_lamports"),
     ("signature_source.rs", "close"),
+    ("state/pause.rs", "realloc_account"),
 ];
 
 fn source() -> PathBuf {

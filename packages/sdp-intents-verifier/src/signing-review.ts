@@ -3,6 +3,7 @@ import { VerifyError } from "#/error";
 import type { BunkerOpening, OwnerContext } from "#/owner-review";
 import { parseSigningReview } from "#/responses";
 import { getMultipleAccounts } from "#/rpc";
+import { SigningAccounts, type SigningRpc } from "#/signing-rpc";
 import type {
   Account,
   ReviewedFlowStep,
@@ -58,12 +59,13 @@ export class ReviewedTransaction {
     module: WasmModule,
     message: Uint8Array,
     request: SigningReviewRequest,
-    rpc: string
+    rpc: SigningRpc
   ): Promise<ReviewedTransaction> {
     const bytes = message.slice();
     const encoded = btoa(String.fromCharCode(...bytes));
     const input = new TextEncoder().encode(JSON.stringify({ ...request, message: encoded }));
     const accounts = new Map<string, Account | null>();
+    const signingAccounts = request.kind === "registry" ? await SigningAccounts.open(rpc) : null;
 
     for (let round = 0; round < MAX_ROUNDS; round += 1) {
       const result = parseSigningReview(
@@ -71,7 +73,10 @@ export class ReviewedTransaction {
       );
       if ("reviewed" in result) return new ReviewedTransaction(bytes, result.reviewed);
 
-      const fetched = await getMultipleAccounts(rpc, result.fetch);
+      const fetched =
+        signingAccounts === null
+          ? await getMultipleAccounts(typeof rpc === "string" ? rpc : rpc.primary, result.fetch)
+          : await signingAccounts.read(result.fetch);
       for (const [index, address] of result.fetch.entries()) {
         accounts.set(address, fetched[index] ?? null);
       }

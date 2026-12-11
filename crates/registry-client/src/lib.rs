@@ -10,8 +10,8 @@ mod state;
 use sdp_intents_spec::{AccountRole, Address};
 
 pub use addresses::{
-    buffer_address, config_address, find_program_address, index_address, name_hash, organization_address,
-    program_data_address, scratch_address, version_address, UPGRADEABLE_LOADER,
+    buffer_address, builder_program_data_address, config_address, find_program_address, index_address, name_hash,
+    organization_address, program_data_address, scratch_address, version_address, UPGRADEABLE_LOADER,
 };
 pub use instructions::{
     account_discriminator, borsh_bytes, create_organization, initialize_config, instruction_discriminator, set_config,

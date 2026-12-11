@@ -5,7 +5,10 @@ use solana_account_decoder_client_types::{UiAccount, UiAccountEncoding};
 use solana_commitment_config::CommitmentConfig;
 use solana_hash::Hash;
 use solana_message::VersionedMessage;
-use solana_rpc_client_api::config::{RpcSimulateTransactionAccountsConfig, RpcSimulateTransactionConfig};
+use solana_rpc_client::rpc_client::RpcClient;
+use solana_rpc_client_api::config::{
+    RpcAccountInfoConfig, RpcSimulateTransactionAccountsConfig, RpcSimulateTransactionConfig,
+};
 use solana_rpc_client_api::response::RpcSimulateTransactionResult;
 use solana_signature::Signature;
 use solana_transaction::versioned::VersionedTransaction;
@@ -17,6 +20,35 @@ use crate::json::from_base58;
 use crate::ClientError;
 
 pub use sdp_intents_message::{solana_address, v1_message};
+
+/// `getMultipleAccounts` takes at most 100 addresses.
+const MAX_ACCOUNTS_PER_FETCH: usize = 100;
+
+pub(crate) fn fetch_accounts(
+    rpc: &RpcClient,
+    addresses: &[Address],
+    commitment: CommitmentConfig,
+) -> Result<Vec<Option<Account>>, ClientError> {
+    let mut fetched = Vec::with_capacity(addresses.len());
+    let config = RpcAccountInfoConfig {
+        encoding: Some(UiAccountEncoding::Base64),
+        commitment: Some(commitment),
+        ..RpcAccountInfoConfig::default()
+    };
+
+    for chunk in addresses.chunks(MAX_ACCOUNTS_PER_FETCH) {
+        let keys: Vec<_> = chunk.iter().copied().map(solana_address).collect();
+        let response = rpc.get_multiple_ui_accounts_with_config(&keys, config.clone())?;
+        if response.value.len() != chunk.len() {
+            return Err(ClientError::Decode("the RPC returned another number of accounts".to_owned()));
+        }
+
+        let accounts = response.value.iter().map(|account| account.as_ref().map(ui_account).transpose());
+        fetched.extend(accounts.collect::<Result<Vec<_>, _>>()?);
+    }
+
+    Ok(fetched)
+}
 
 /// [`crate::json::base58`] for an address by value, as an iterator of addresses maps it.
 pub fn base58(address: Address) -> String {

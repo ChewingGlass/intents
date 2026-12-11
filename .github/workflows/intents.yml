@@ -180,6 +180,9 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
 
+      - name: Bunker monitoring
+        run: node --test devnet/bunker-accounts.test.mjs devnet/bunker-flow-events.test.mjs
+
       - name: Verifier package
         run: |
           pnpm --filter @sdp/intents-verifier build:wasm

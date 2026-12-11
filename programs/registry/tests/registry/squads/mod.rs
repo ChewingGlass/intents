@@ -492,10 +492,8 @@ fn proposal_status(setup: &Setup, index: u64) -> Option<u8> {
     setup.svm.get_account(&solana(&proposal))?.data.get(PROPOSAL_STATUS).copied()
 }
 
-/// A multisig whose voter is the vault of `owner`'s bunker, with `permissions`, and a relayer that
-/// pays the fees of the bunker's calls. The vault holds 1 SOL for rent. The relayer opens the bunker,
-/// as the service's setup does, because a bunker opens before its first text.
-fn bunker_setup(owner: &Keypair, permissions: u8) -> Result<(Setup, Keypair), Failure> {
+/// A newly opened bunker votes for the multisig. The vault holds 1 SOL for rent.
+fn new_bunker_setup(owner: &Keypair, permissions: u8) -> Result<(Setup, Keypair), Failure> {
     let owner_address = spec_address(&owner.pubkey());
     let bunker = bunker_addresses(&owner_address)?;
     let mut setup = setup(&solana(&bunker.vault()), permissions)?;
@@ -515,23 +513,43 @@ fn bunker_setup(owner: &Keypair, permissions: u8) -> Result<(Setup, Keypair), Fa
     Ok((setup, relayer))
 }
 
+fn bunker_setup(owner: &Keypair, permissions: u8) -> Result<(Setup, Keypair), Failure> {
+    let (mut setup, relayer) = new_bunker_setup(owner, permissions)?;
+    use_legacy_scope(&mut setup, &spec_address(&owner.pubkey()))?;
+
+    Ok((setup, relayer))
+}
+
+/// Models a bunker opened before the default scope changed.
+fn use_legacy_scope(setup: &mut Setup, owner: &sdp_intents_spec::Address) -> Result<(), Failure> {
+    use sdp_intents_bunker_text::{bunker_account_len, ScopeMode, BUNKER_SCOPE_LEN_OFFSET, BUNKER_SCOPE_MODE_OFFSET};
+
+    let address = solana(&bunker_addresses(owner)?.bunker());
+    let mut account = setup.svm.get_account(&address).ok_or_else(|| failure("no bunker".to_owned()))?;
+    let absent = || failure("short bunker account".to_owned());
+    let mode = account.data.get_mut(8 + BUNKER_SCOPE_MODE_OFFSET).ok_or_else(absent)?;
+    *mode = ScopeMode::Open.get();
+    let count = account.data.get_mut(8 + BUNKER_SCOPE_LEN_OFFSET..).ok_or_else(absent)?;
+    let (count, _) = count.split_first_chunk_mut::<4>().ok_or_else(absent)?;
+    *count = 0u32.to_le_bytes();
+    account.data.truncate(bunker_account_len(0).ok_or_else(absent)?);
+    account.lamports = setup.svm.minimum_balance_for_rent_exemption(account.data.len());
+
+    setup.svm.set_account(address, account).map_err(|error| failure(format!("{error:?}")))
+}
+
 /// The pause authority of the bunker program in every test.
 fn pause_authority() -> Keypair {
     Keypair::new_from_array([9; 32])
 }
 
-/// The bunker program, and its pause account, unpaused, as `initialize_pause` creates it.
+/// The bunker program and its legacy pause account.
 fn add_bunker(svm: &mut LiteSVM) -> Result<(), Failure> {
     svm.add_program(bunker::ID, BUNKER).map_err(|error| failure(format!("{error:?}")))?;
 
-    set_bunker_paused(svm, false)
-}
-
-fn set_bunker_paused(svm: &mut LiteSVM, paused: bool) -> Result<(), Failure> {
     use anchor_lang::Discriminator;
 
-    let data =
-        [bunker::BunkerPauseV1::DISCRIMINATOR, pause_authority().pubkey().as_ref(), &[u8::from(paused)]].concat();
+    let data = [bunker::BunkerPauseV1::DISCRIMINATOR, pause_authority().pubkey().as_ref(), &[0]].concat();
     let account = solana_account::Account {
         lamports: svm.minimum_balance_for_rent_exemption(data.len()),
         data,

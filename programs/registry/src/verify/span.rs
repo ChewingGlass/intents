@@ -156,6 +156,7 @@ pub struct SpanCheck<'v, 'a> {
     /// The stated intent's build, which the builder names as `{builder.intent}`, or empty.
     pub stated_build: &'v [u8],
     pub outputs: &'v [u8],
+    pub builder_approval: program_recipe::BuilderApproval<'a>,
 }
 
 /// The role that the recipe or the builder states for each account of the span, and the
@@ -199,7 +200,8 @@ impl SpanCheck<'_, '_> {
     }
 
     fn check_program(&self, span: &[SpanInstruction<'_>], kind: SpanKind<'_>) -> Result<CheckedSpan> {
-        let hashed = program_recipe::call(self.recipe, self.chain, self.rent_payer, self.stated_build)?;
+        let hashed =
+            program_recipe::call(self.recipe, self.chain, self.rent_payer, self.stated_build, self.builder_approval)?;
         require!(hashed.outputs == self.outputs, RegistryError::WrongOutputs);
         require!(span.len() == hashed.num_instructions, RegistryError::WrongSegmentLayout);
 

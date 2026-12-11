@@ -32,7 +32,8 @@ use crate::state::{owned_data, spec_address};
 use crate::verify::chain::PassedAccounts;
 use crate::verify::guards::SegmentGuards;
 use crate::verify::nested::Witnesses;
-use crate::verify::registry::{ApprovedVersions, StatedBumps};
+use crate::verify::program_recipe::BuilderApproval;
+use crate::verify::registry::{ApprovedRecipe, ApprovedVersions, StatedBumps};
 use crate::verify::span::{self, SpanCheck, SpanInstruction, SpanKind, SpanPayers};
 use crate::verify::stated::StatedText;
 use crate::verify::{check_options, check_unexpired, position, refused, resolve, signer_inputs};
@@ -102,7 +103,7 @@ fn checked_part(
     let witnesses = Witnesses::split(passed, args.nested)?;
     let own = witnesses.own;
     let payers = payers.borrow();
-    let Checked { recipe, guards } = checked(own, &witnesses.stated_build, args, &versions, payers, accounts)?;
+    let Checked { recipe, guards } = checked(&witnesses, args, &versions, payers, accounts)?;
 
     let chain = PassedAccounts::borrow(own)?;
 
@@ -210,8 +211,7 @@ fn book_owner(book: &[u8; 32], recipe: &Recipe<'_>) -> Result<SpecAddress> {
 /// The checks of `begin_inner_intent`, and the recipe that they resolved.
 #[inline(never)]
 fn checked<'d>(
-    passed: &[AccountView],
-    stated_build: &[u8],
+    witnesses: &Witnesses<'_>,
     args: &BeginInnerIntentArgs<'d>,
     versions: &'d ApprovedVersions<'_>,
     payers: Payers<'d>,
@@ -222,7 +222,8 @@ fn checked<'d>(
     let options = check_options(args.intent)?;
     require!(args.layout.asserted == options.assertions, RegistryError::WrongSegmentLayout);
     let bumps = StatedBumps { implementation: args.bumps, builder: args.builder_bumps };
-    let mut recipe = versions.recipe(args.intent, payers, bumps)?;
+    let ApprovedRecipe { mut recipe, pin } = versions.recipe(args.intent, payers, bumps)?;
+    let passed = witnesses.own;
 
     let parts = parts(passed, args)?;
     let chain = PassedAccounts::borrow(parts.chain)?;
@@ -232,8 +233,9 @@ fn checked<'d>(
         recipe: &recipe,
         chain: &chain,
         rent_payer: accounts.rent_payer.account(),
-        stated_build,
+        stated_build: &witnesses.stated_build,
         outputs: args.outputs,
+        builder_approval: BuilderApproval { pin, program_data: witnesses.program_data },
     };
     let builder_signers = check.check(&parts.span, SpanKind::Inner)?.builder_signers;
 

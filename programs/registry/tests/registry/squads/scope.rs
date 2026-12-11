@@ -20,6 +20,21 @@ const TRANSFER: &str = "interface:chewing.glass/token.transfer@^1";
 const APPROVE: &str = "interface:chewing.glass/multisig.approve@^2";
 const PROPOSE: &str = "interface:chewing.glass/multisig.propose@^1";
 
+#[test]
+fn a_new_bunker_requires_a_signed_widening_for_another_organization() {
+    let owner = Keypair::new();
+    let (mut setup, relayer) = new_bunker_setup(&owner, VOTE).unwrap();
+    let vault = setup.voter;
+    setup.svm.airdrop(&vault, 2 * SOL).unwrap();
+
+    let denied = send_one(&mut setup, &owner, &relayer, Transfer::Static).unwrap_err();
+    assert!(denied.is(bunker::BunkerError::OutOfScope), "{denied}");
+
+    let widening = AdminIntent::widen(&vault, &[TRANSFER], ScopeMode::Scoped);
+    run_admin(&mut setup, &owner, &relayer, &widening).unwrap();
+    send_one(&mut setup, &owner, &relayer, Transfer::Static).unwrap();
+}
+
 /// The exact entry of a definition: `impl:<id>@<version>`.
 fn exact(definition: &str) -> String {
     let field = |name: &str| {

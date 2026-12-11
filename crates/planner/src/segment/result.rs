@@ -29,7 +29,13 @@ impl<'a> SegmentPlanner<'a> {
 
         let rent_cap = verification.rent_cap();
         let message = checking.message.clone().with_rent_cap(rent_cap);
-        let onchain = self.onchain_checks(&checking.built, &checking.observe, &checking.before, rent_cap)?;
+        let onchain = self.onchain_checks(
+            &checking.built,
+            &checking.observe,
+            &checking.before,
+            rent_cap,
+            &checking.program_data,
+        )?;
 
         self.state = State::Planned(Box::new(self.segment(checking, onchain, message, result)?));
 
@@ -42,6 +48,7 @@ impl<'a> SegmentPlanner<'a> {
         observed: &[Address],
         before: &[Account],
         rent_cap: u64,
+        program_data: &[Address],
     ) -> Result<OnchainChecks, PlanError> {
         let options = self.recipe.intent().options()?;
 
@@ -62,6 +69,7 @@ impl<'a> SegmentPlanner<'a> {
             stated_build: self.stated_build.as_deref(),
             stated_steps: self.stated_steps,
             written_later: &self.written_later,
+            program_data,
         };
 
         inputs.checks()

@@ -1721,10 +1721,16 @@ after the hook's meta list changes (`squads/token2022.rs`).
 A bunker's owner can limit the vault to a list of intents, and lock the list so that it never
 widens again. The vault then acts as a very explicit multisig of one.
 
+A new bunker starts scoped to implementations that `solana.org` and `bunker` publish.
+An admin intent must widen this scope before the owner can use another publisher's implementation.
+Existing bunkers keep their stored scope. Devnet demo implementations use `chewing.glass`, so a new
+devnet bunker needs an explicit scope widening before it can use them.
+
 **Layout.** The bunker's account is an Anchor v2 `Slab<BunkerV1, ScopeEntry>`. The header is the
 fixed part: the owner, version 1, the owner's kind, the epoch, the eight lanes, the bump,
-`scope_mode`, the maximum message age, the create key, the config authority (4.7.3), and 39 reserved
-bytes that must be zero. Zero bytes of the config authority mean that the bunker has none.
+`scope_mode`, the maximum message age, the create key, the config authority, and the owner proposal
+commitment (4.7.3). The last seven bytes are reserved and must be zero. Zero bytes of the config
+authority field mean that the bunker has no config authority.
 `const` assertions pin each offset and the 431-byte size, in the program and in `bunker-text/src/account.rs`, whose
 `BunkerAccount::parse` every off-chain reader uses. A `u32` count and the entries follow, sorted by
 key. Each entry is 128 bytes:
@@ -1914,10 +1920,10 @@ that the owner signed. A bunker with a config authority takes these changes only
 5. The vault pays the rent of growth and gets back the rent of a shrink. An interface that can charge
    rent bounds the vault's SOL outflow by its `maxRent` input. The others state that no SOL leaves
    the vault. None states `noOtherOutflows`, because the vault's rent is an outflow.
-6. `execute` passes the admin discriminators to `BegunIntent::steps`, which hands each such call
-   back to the bunker. The bunker invokes it as the vault through the handle of its `Slab`, then
-   checks the account again, because the call can resize it. Every other call of the bunker stays
-   refused, so an intent never runs a nested `execute`.
+6. `execute` enables its admin discriminators only for static implementations that the registry
+   organization `bunker` publishes. `BegunIntent::steps` hands those calls back to the bunker.
+   The bunker invokes them as the vault through the handle of its `Slab` and checks the account again.
+   An admin call can resize the account. The bunker refuses all other calls to itself.
 7. A relayer never sends an admin instruction at the top level: it fails without the vault's
    signature (`an_admin_call_that_the_vault_does_not_sign_is_refused`).
 
@@ -1942,6 +1948,7 @@ needed no migration.
 
 | Threat | Control | Test |
 | :-- | :-- | :-- |
+| Another organization's implementation requests a Bunker admin call | `execute` authorizes its own calls from a registry-owned `bunker` static implementation | `only_a_static_implementation_from_the_bunker_organization_supplies_own_calls` |
 | The owner's key leaks and changes the scope or the owner | With a config authority, only that key signs an admin call | `a_config_authority_takes_the_admin_calls_from_the_owner` |
 | Another key calls an admin instruction | `admits` accepts only the vault or the config authority | `an_admin_call_that_another_key_signs_is_refused` |
 | A config authority lists a bunker under a victim's key, lets the victim fund it, then takes it back | A proposal lists nothing. `accept_owner` needs the new owner's proof, and `open` the owner's signature of the open text | `listing_a_bunker_under_a_key_that_did_not_sign_fails_at_accept_owner`, `listing_a_bunker_under_a_key_that_did_not_sign_fails_at_open` |
@@ -1953,13 +1960,16 @@ needed no migration.
 | A bunker with no config authority changes behaviour | Zero bytes are the owner, and the vault check is the old seeds check | `the_admin_recipes_read_the_fields_of_the_lookup_and_the_bunker`, `squads::admin` |
 | The config authority is lost | Nothing recovers the admin calls. The owner still moves funds within the scope and cancels. | None |
 
-**Program pause.** One account at the bunker program's PDA of `"pause"`, a `BunkerPauseV1`, holds
-a pause authority and a paused flag. It stops every bunker at once during an incident.
+**Program pause.** One account at the bunker program's PDA of `"pause"` holds the pause authority
+and a deadline. An active pause stops every bunker at once during an incident.
 
 1. Only the program's upgrade authority creates it, once, with `initialize_pause`, as the registry
    creates its config. It starts unpaused.
-2. The pause multisig signs `set_paused` and `set_pause_authority` directly, with no intent, so a
-   pause never waits for a text that the owner signs.
+2. The pause multisig signs `set_paused` directly. A pause ends after 24 hours unless the multisig
+   renews it. Only the current program upgrade authority can set a new pause authority.
+   Rotation clears the pause in the same instruction. Each authorized write sets the new account format.
+   The original account format has no start time. Its pause expires when the new program activates.
+   During an active incident, the pause multisig must renew it after activation.
 3. `execute` takes the pause account read-only, at its fixed address after the signature buffer,
    and refuses with `Paused` while it holds. Every later account of `execute` moves one place
    (`check-call`, `execute_accounts`). The service's history inserts the pause account into an
@@ -1968,7 +1978,34 @@ a pause authority and a paused flag. It stops every bunker at once during an inc
    `register_key`, `open`, `accept_owner`, the signature buffer calls, and the config authority's
    direct admin calls. So a bunker with a config authority can replace a stolen owner key while no
    funds move.
-   A bunker without one can only cancel until the unpause.
+   A bunker without one can cancel until the pause expires or the authority clears it.
+
+```mermaid
+stateDiagram-v2
+    state "Bunker owner lifecycle" as Owner {
+        [*] --> Active: Open with the default scope
+        Active --> Active: Set config authority or change scope
+        Active --> Proposed: Propose owner
+        Proposed --> Active: New owner accepts
+        Proposed --> Active: Cancel or expire proposal
+        Proposed --> Active: Admin change moves epoch
+    }
+    state "Global program pause" as Program {
+        [*] --> Executable: Initialize
+        Executable --> Paused: Pause authority pauses
+        Paused --> Executable: Deadline, unpause, or rotate pause authority
+        Paused --> Paused: Renew for 24 hours
+    }
+```
+
+The program pause applies to all bunkers independently of their owner proposals.
+
+| Trust boundary | Failure and impact |
+| :-- | :-- |
+| Registry version accounts | A missing or invalid account stops execution. A compromised registry upgrade can change the publisher validation and the approved instructions. |
+| Clock and loader | A missing Clock or invalid loader state prevents the dependent operation. Invalid chain time can shorten or extend a pause. |
+| Pause multisig | A stolen pause key can renew the pause until the upgrade authority rotates the key. It cannot change Bunker ownership or sign as a vault. |
+| Deployment authority | A lost upgrade authority prevents pause authority rotation. A stolen upgrade authority can replace the Bunker program. |
 
 #### 4.7.4 What is formally verified
 
@@ -3493,9 +3530,8 @@ major version can change or drop one.
 
 _SDLC §2 · §3.1 · §11_
 
-**Tier: Low** while no production file uses the service or its crates, nothing deploys beyond
-local surfpool, and no mainnet key or provider credential loads. Otherwise **Critical**, because
-builders and `begin_intent` decide fund movements. Section 9 lists the gates.
+**Tier: Critical** for production and for changes to authorization, onchain logic, or fund movement.
+Builders and `begin_intent` decide fund movements. Section 9 lists the production gates.
 
 **Touches.** Public addresses and chain state. In production: customer addresses, amounts, and
 counterparties.
@@ -3546,7 +3582,7 @@ denial of service.
 | The service's RPC | No plans | A false or stale account builds a transaction that fails onchain | Another RPC |
 | Remote endpoint | That implementation cannot plan | Tier 2: the assertions refuse anything outside the postconditions. It can change accounts of unknown kinds (4.16). Tier 3: only the simulation checks it. | Another implementation |
 | Builder | That implementation cannot plan | Instructions within the postconditions, and a false output | Another implementation |
-| Builder or target program upgrade | | A changed layout fails. A new meaning for the same bytes passes, within the postconditions. | The approve authority unapproves the implementation |
+| Builder or target program upgrade | The builder cannot plan or run | A pinned builder slot mismatch stops execution before the builder runs. An unpinned builder or another target can change behavior within the postconditions. | Pause or unapprove the old implementation. Publish a new version and explicitly approve its reviewed deployment. |
 | Registry program | No plans | A `begin_intent` or `end_intent` bug can pass a transaction that breaks a guarantee | An audit, and a multisig upgrade authority |
 | Registry admin | No new organizations | A stolen admin can create organizations for free names, or open creation, and cannot change an existing one | A multisig admin, or a program upgrade |
 | Flow builder or endpoint (4.19) | The flow stops at a stopping point | It can pick steps that waste time. Each step still verifies. | `POST /v1/intents/recover` |
@@ -3555,16 +3591,27 @@ denial of service.
 | The prover, the host's or the service's (4.17) | No spend is proved | A false proof fails the host's check against the pool's verifying key. The service's prover sees the spend. | The other prover |
 | Privacy Rings: the pool, its circuits, and its proving keys (4.17) | No shielded step lands | A changed key set fails the circuit pin. A forged setup can mint, which is trust in Helius's setup and upgrade authority. | None. Public intents still run. |
 | The caller's `progress` value | The caller cannot continue | A changed value stalls or repeats the caller's flow | `POST /v1/intents/recover`, after `pendingUntil` |
-| The signer's RPC | The signer cannot verify, so it does not sign | A false document can change the message text, and not what the chain runs | A trusted RPC, or a local copy of each document, which never changes |
+| The signer's RPC | The signer cannot verify, so it does not sign | A non-Bunker verifier compares cluster and verification account data from two providers. A mismatch stops signing. Two providers that agree on false data can change the text. | Restore service from independent providers that agree on the chain and verification accounts. |
 
 **Where trust remains.** The intent service alone reaches none of these.
 
-1. The signer's RPC, for the message text.
-2. Each builder and its upgrade authority, within the postconditions. Loose postconditions bound less.
+1. The non-Bunker signer's two independent RPC providers, for the message text.
+2. Each builder and the upgrade authority of each unpinned builder, within the postconditions.
+   A pin binds a deployment slot. A new pin trusts the reviewed deployment at that slot.
 3. The code of `begin_intent` and `end_intent`, and their guards (`sdp-intents-guards`).
 4. Outputs, which trust the recipe.
 5. Tier 3, and an intent with the onchain checks off, which only the simulation checks. The
    message says so.
+
+**Builder upgrade control.** The approve authority can set one builder pin per published
+implementation version. `set_builder_pin` records the reviewed loader-v3 program and its slot.
+The planner includes the loader's ProgramData account in verified execution. Each builder call
+checks the program, its ProgramData account, and the active deployment slot before CPI.
+A missing or invalid account fails the call. A new deployment requires a new implementation
+version, review, pin, and explicit approval. The existing version keeps its pin after unapproval.
+Earlier signatures for that version cannot authorize the replacement deployment. Deliberate use of
+an unpinned deployment requires explicit approval of a new version. ProgramData authenticates the
+deployment slot. Verified-build evidence authenticates the reviewed artifact.
 
 **Keys.** The service holds no signing key. Explicit relay execution calls the configured Kora signer. A shielded spend comes from the caller's
 own wallet or custody, which signs only a pool instruction that it built from the intent's statement
@@ -3616,6 +3663,12 @@ A verification failure stops execution. A verification defect can compromise aut
 
 **Audit remediation.** The signing and account guard changes are Critical. They affect owner
 signatures, delegated token spending, and the balances that a program-derived address can move.
+
+The December 7 internal reviews are **Intents audit findings** and **Intents pre-release security
+review**. The second review records F01–F08, B01, A01 and A02 as addressed in its follow-up revision.
+The release review must verify those statuses at the release commit and record a disposition for
+D01–D10, H1–H6, M1–M5, and P1–P4 in the internal audit register. These groups include test-only findings
+and design findings. The release reviewer must identify any findings that still affect production.
 
 The registry checks the serialized CPI roles before execution. The invoker grants each declared
 signer role only to the executing PDA or a fresh transaction signer. Within one instruction,
@@ -3721,6 +3774,7 @@ _SDLC §13 · §15_
 | Data | Class | Where |
 | :-- | :-- | :-- |
 | Definitions, builder source, fixtures | Public | Repository |
+| Bunker label books, including names paired with counterparty addresses | Public | Registry accounts and transaction history onchain |
 | Playground inputs, local test keypairs | Internal, with no value on any cluster | Developer machine, process memory |
 | The `progress` value of a private flow (4.19) | Internal: it names the amounts and the vault that the ring hides | The caller's store |
 | The witness of a spend that the service proves (4.17) | Restricted: it holds the spent notes and the owner's nullifier secret | Service memory for one request. Never logged or stored. |
@@ -3732,12 +3786,33 @@ prover needs an attested enclave (4.17). The named owner (§4) is Noah Prince.
 
 The prototype is not a production system, so it is not in the systems inventory (§15).
 
+The label intent tells the owner that the name is public onchain. Removal changes the current
+label book. Prior transactions can retain the original value. When publishing the warning, approve
+`chewing.glass/sdp.labels.add@1.1.3` and explicitly unapprove `1.1.2` on each deployed registry.
+
 ## 7. Monitoring
 
 _SDLC §8.1_
 
 `GET /metrics` counts requests by outcome, RPC calls by method, and cache reads. Production alerts
 on `verify` failures, payer rule failures, builder upgrades, refusal rates, and simulation latency.
+
+M3 requires three Bunker monitors. Run each first on devnet and record an alert receipt before the
+mainnet launch. The [devnet monitor](../../devnet/README.md#bunker-monitoring) reads finalized Bunker
+transactions and checks a known history response against independent ledger evidence.
+
+| Monitor | Alert |
+| :-- | :-- |
+| Bunker flows | A vault's net SOL or token debit exceeds its reviewed per-asset limit, or the monitor loses finalized history. Track delegated assets and other transactions outside Bunker execution through the production indexer. |
+| Bunker owners | A proposal, acceptance, cancellation, or config authority change has no matching operating record. |
+| Known-answer canaries | The finalized debit, known intent text, or expected authorization outcome differs from the fixture. The authorization canary must exercise the live planner and a valid and invalid execution in simulation. |
+
+The scheduled deployment must persist the finalized cursor, alert on missing runs, and route
+alerts to the on-call team. An RPC outage or incomplete history stops cursor advancement.
+A stale RPC or missing canary creates a monitoring failure. A dishonest RPC can hide events, so the
+production indexer must corroborate finalized evidence. The monitor has no signing key.
+The on-call team checks suspicious outflows, owner changes, and unplanned upgrades against the ledger.
+The pause multisig pauses the affected definition or Bunker execution when the runbook requires it.
 
 ## 8. Platform controls
 
@@ -3747,21 +3822,42 @@ on `verify` failures, payer rule failures, builder upgrades, refusal rates, and 
 | Rust (§3.2.8) | `rustfmt.toml`, Clippy with `-D warnings`, and workspace lints. No `unwrap`, `expect`, `panic!`, or `unsafe`. |
 | Programs (§3.2.1) | Checked arithmetic, and owner, PDA, and discriminator checks on every account read |
 | New dependencies (§3.2.2) | Anchor v2 (`otter-sec/anchor`, by git revision), the Squads v4 client, `wincode`, `bytemuck`, `spl-token-2022`, `spl-tlv-account-resolution`, `kvault-interface`, `klend-interface`, `brine-ed25519` (the bunker verifies signatures without the precompile's 5,000-lamport fee), `litesvm` (with `precompiles` in tests), `axum`, `vite`, and `react`. All pinned exactly. |
-| Deployment (§3.5) | Local surfpool only |
+| Deployment (§3.5) | Local Surfpool and a public devnet prototype |
+
+| Authority | Devnet | Production requirement |
+| :-- | :-- | :-- |
+| Bunker and registry program upgrade | Devnet deployer listed in the [devnet runbook](../../devnet/README.md) | Reviewed 4-of-7 upgrade multisig with a 24-hour timelock |
+| Foundation-published builders, including Kamino, Squads, Token-2022, program and stake builders | Devnet deployer for the programs in `devnet/programs.json` | Record the upgrade authority for each builder. Apply the same multisig and timelock to Foundation-controlled upgrades. |
+| Registry admin and Bunker organization | Devnet deployer | Registry admin multisig. The Bunker organization belongs to the Bunker program upgrade authority. |
+| Bunker emergency pause | Current devnet pause account | Separate emergency pause multisig. Only the Bunker upgrade authority rotates it. |
 
 ## 9. Gates before production
 
 Production is a separate project with its own design document.
 
 1. Critical tier (§2), internal security review, and external audit (§3.4.3) of the service, the
-   registry with `begin_intent`, and every builder.
-2. Builders and the registry deployed per §3.5.1: verified builds, IDLs, multisig upgrade
-   authorities, and a multisig registry admin. With no pins, the multisig is the control on builder
-   code.
+   registry with `begin_intent`, the bunker program, and every builder. The bunker's audit covers
+   the crates that it runs: `sdp-intents-inner-intent`, `sdp-intents-bunker-text`,
+   `sdp-intents-render`, and `sdp-intents-owner-schemes` with the signature verifiers that it pins
+   (`brine-ed25519`, `solana-ml-dsa`, `fips204`). The audit covers the commit of the verified build
+   that deploys.
+2. Deploy builders and the registry per §3.5.1 with verified builds, IDLs, multisig upgrade
+   authorities, and a multisig registry admin. Pin reviewed builder deployments where the
+   implementation must stop on upgrade. Record the owner and residual trust of each unpinned builder.
 3. A threat model for the service and the registry (§3.1).
-4. Monitoring as in section 7 (§8.1).
+4. M3 monitoring as in section 7 (§8.1). Record the devnet flow, owner-change and canary alert
+   receipts before mainnet. Production runs under version-controlled monitoring configuration.
 5. An audit of the guards and their evaluator (`sdp-intents-guards`, `end_intent`).
 6. An audited Anchor v2 release, or a builder audit that covers it.
+7. M3 non-Bunker signers use locally configured independent RPC providers for verification account
+   reads. Exercise disagreement and provider failure on the mainnet configuration before launch.
+8. Use a Foundation-owned source repository for production verified builds. Protect `main` and
+   release branches with an active ruleset, signed commits, passing CI and two independent approvals.
+   Require Code Owner review for `programs/`, `crates/`, `definitions/`, signer packages and release
+   workflows. Protect `.github/CODEOWNERS` itself. Verify the rule with a test PR before the first
+   mainnet upgrade proposal. Record the protected commit and its review evidence in the proposal.
+9. Keep organization creation gated until production governance approves a change and reviews the
+   resulting trust for existing open bunkers.
 
 ## 10. Status
 

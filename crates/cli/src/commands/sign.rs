@@ -25,6 +25,10 @@ pub struct VerifyArgs {
     #[arg(long, env = "RPC_URL", hide_env_values = true, value_parser = rpc_url)]
     rpc: String,
 
+    /// The independently operated RPC that confirms signing inputs.
+    #[arg(long, env = "SIGNING_RPC_URL", hide_env_values = true)]
+    signing_rpc: Option<String>,
+
     /// The locally chosen transaction signer whose address book can appear in the review.
     #[arg(long, value_parser = address)]
     reviewer: Option<Address>,
@@ -60,6 +64,10 @@ pub struct SendArgs {
 
     #[arg(long, env = "RPC_URL", hide_env_values = true, value_parser = rpc_url)]
     rpc: String,
+
+    /// The independently operated RPC that confirms signing inputs.
+    #[arg(long, env = "SIGNING_RPC_URL", hide_env_values = true)]
+    signing_rpc: Option<String>,
 
     /// A keypair of a signer that the transaction needs. Repeat it for each signer.
     #[arg(long = "keypair", required = true)]
@@ -148,7 +156,7 @@ struct Reviewed {
 }
 
 pub fn verify(args: &VerifyArgs) -> Result<Outcome, String> {
-    let client = Client::new(&args.rpc);
+    let client = client(&args.rpc, args.signing_rpc.as_deref());
     let plan = read_plan(&args.plan, &client, &args.compile)?;
 
     let review = ReviewPolicy { root: &args.root, request: args.request.as_deref(), reviewer: args.reviewer };
@@ -157,7 +165,7 @@ pub fn verify(args: &VerifyArgs) -> Result<Outcome, String> {
 }
 
 pub fn send(args: &SendArgs) -> Result<Outcome, String> {
-    let client = Client::new(&args.rpc);
+    let client = client(&args.rpc, args.signing_rpc.as_deref());
     let plan = read_plan(&args.plan, &client, &args.compile)?;
     let keypairs = args.keypairs.iter().map(|path| keypair(path)).collect::<Result<Vec<Keypair>, _>>()?;
     let reviewer = reviewing_signer(args.reviewer, &keypairs)?;
@@ -172,6 +180,13 @@ pub fn send(args: &SendArgs) -> Result<Outcome, String> {
     println!("sent {signature}");
 
     Ok(Outcome::Clean)
+}
+
+fn client(rpc: &str, signing_rpc: Option<&str>) -> Client {
+    match signing_rpc {
+        Some(signing_rpc) => Client::new(rpc).with_signing_rpc(signing_rpc),
+        None => Client::new(rpc),
+    }
 }
 
 fn reviewing_signer(reviewer: Option<Address>, keypairs: &[Keypair]) -> Result<Option<Address>, String> {
@@ -203,7 +218,7 @@ fn reviewed(plan: PlanFile, client: &Client, policy: &ReviewPolicy<'_>) -> Resul
         let known: Vec<&[u8]> = plan.intents.iter().map(Vec::as_slice).collect();
         let book = reviewing_book(&plan, policy.reviewer)?;
         let verified =
-            client.inspect_message(&plan.compiled, &known, book.as_ref()).map_err(|error| error.to_string())?;
+            client.inspect_signing_message(&plan.compiled, &known, book.as_ref()).map_err(|error| error.to_string())?;
         let outcome = report(&plan, &verified);
 
         return Ok(Reviewed { assurance: Assurance::Registry(outcome), message: plan.compiled, presigned: Vec::new() });

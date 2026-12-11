@@ -2,13 +2,21 @@
 //! so the plan takes two builder simulations. `begin_intent` passes that account, calls the
 //! builder in hashed mode, and compares the hash with the transaction's instructions.
 
+use anchor_lang::solana_program::instruction::{AccountMeta, Instruction};
+use anchor_lang::Address;
 use anchor_v2_testing::{Keypair, Signer};
 use registry::RegistryError;
+use sdp_intents_check_call::check_call::CheckCall;
 use sdp_intents_planner::Plan;
 use sdp_intents_program_testing::prepare;
+use sdp_intents_registry_client::{self as registry_client, IndexView};
+use sdp_intents_spec::builder_pin::BuilderPin;
+use sdp_intents_spec::loader::program_data_slot;
+use sdp_intents_spec::verify_args::VerifyArgsView;
+use sdp_intents_spec::wire::{PodU16, SemverV1};
 
-use crate::intents::{builder_roles, built_count, publish_transfer, unguarded, with_verify, Published};
-use crate::svm::{failure, funded, send_plan, svm, units_consumed, Failure, SOL};
+use crate::intents::{builder_roles, built_count, publish_transfer, spec_address, unguarded, with_verify, Published};
+use crate::svm::{failure, funded, send, send_plan, svm, units_consumed, Failure, SOL};
 
 const IMPLEMENTATION: &str = include_str!("../../../test-builder/fixtures/test-builder-transfer.json");
 
@@ -145,4 +153,85 @@ fn verifies_a_builder_that_names_the_rent_payer() {
     send_plan(&mut setup.svm, &plan, &[&setup.from]).unwrap();
 
     assert_eq!(setup.svm.get_account(&setup.to.pubkey()).map(|account| account.lamports), Some(2 * SOL));
+}
+
+const VERSION_ONE: SemverV1 = SemverV1 { major: PodU16::new(1), minor: PodU16::new(0), patch: PodU16::new(0) };
+
+fn register_pin(setup: &Setup, authority: &Keypair, deployment_slot: u64) -> Result<Instruction, Failure> {
+    let accounts = &setup.published.accounts;
+    let approval = registry_client::Approval {
+        authority: spec_address(&authority.pubkey()),
+        organization: spec_address(&setup.published.organization.address),
+        interface_index: spec_address(&accounts.interface_index),
+        implementation_index: spec_address(&accounts.implementation_index),
+    };
+    let pin = BuilderPin { program: spec_address(&test_builder::ID), deployment_slot };
+    let instruction = approval
+        .set_builder_pin(&approval.authority, &VERSION_ONE, &spec_address(&accounts.implementation_version), pin)
+        .map_err(|error| failure(error.to_string()))?;
+    let accounts = instruction
+        .accounts
+        .into_iter()
+        .map(|meta| AccountMeta {
+            pubkey: Address::new_from_array(meta.address.0),
+            is_signer: meta.role.signer(),
+            is_writable: meta.role.writable(),
+        })
+        .collect();
+
+    Ok(Instruction { program_id: registry::ID, accounts, data: instruction.data })
+}
+
+fn prepare_verified(setup: &Setup, amount: u64) -> Result<Plan, Failure> {
+    let documents =
+        setup.published.compile(&intent(setup, amount, r#"{ "assertions": false }"#), &setup.fee_payer.pubkey())?;
+
+    prepare(&setup.svm, &documents).map_err(|error| failure(error.to_string()))
+}
+
+#[test]
+fn an_approved_builder_pin_checks_the_deployment_before_the_builder_runs() {
+    let mut setup = setup().unwrap();
+    let program_data = registry_client::builder_program_data_address(&spec_address(&test_builder::ID)).unwrap();
+    let address = Address::new_from_array(program_data.0);
+    let mut data_account = setup.svm.get_account(&address).unwrap();
+    let slot = program_data_slot(&data_account.data).unwrap();
+    setup.svm.warp_to_slot(slot.saturating_add(1));
+
+    let without_pin_data = plan_and_verify(&setup, SOL, true).unwrap();
+    let unauthorized = register_pin(&setup, &setup.fee_payer, slot).unwrap();
+    let error = send(&mut setup.svm, &[unauthorized], &[&setup.fee_payer]).unwrap_err();
+    assert!(error.is(RegistryError::WrongAuthority), "{error}");
+
+    let authority = &setup.published.organization.authority;
+    let pin = register_pin(&setup, authority, slot).unwrap();
+    send(&mut setup.svm, &[pin], &[authority]).unwrap();
+    let index = setup.svm.get_account(&setup.published.accounts.implementation_index).unwrap();
+    let expected_pin = BuilderPin { program: spec_address(&test_builder::ID), deployment_slot: slot };
+    assert_eq!(IndexView::parse(&index.data).unwrap().builder_pin(&VERSION_ONE), Some(expected_pin));
+
+    let signers = [&setup.fee_payer, &setup.from];
+    let missing = send_plan(&mut setup.svm, &without_pin_data, &signers).unwrap_err();
+    assert!(missing.is(RegistryError::BuilderDeployment), "{missing}");
+
+    let accepted = prepare_verified(&setup, SOL).unwrap();
+    let begin = &accepted.transaction.instructions[accepted.intents[0].verify.unwrap()];
+    assert_eq!(begin.accounts.last().unwrap().address, program_data);
+    assert_eq!(VerifyArgsView::parse(&begin.data).unwrap().witness_accounts(), Ok(1));
+    let inner = CheckCall::from_plan(&accepted, &[], &spec_address(&setup.from.pubkey())).unwrap();
+    assert_eq!(inner.accounts.last().unwrap().address, program_data);
+    send_plan(&mut setup.svm, &accepted, &signers).unwrap();
+
+    let stale = prepare_verified(&setup, 2 * SOL).unwrap();
+    let new_slot = slot.saturating_add(2);
+    data_account.data[4..12].copy_from_slice(&new_slot.to_le_bytes());
+    setup.svm.set_account(address, data_account).unwrap();
+    setup.svm.warp_to_slot(new_slot.saturating_add(1));
+    let error = send_plan(&mut setup.svm, &stale, &signers).unwrap_err();
+    assert!(error.is(RegistryError::BuilderDeployment), "{error}");
+    assert_eq!(setup.svm.get_account(&setup.to.pubkey()).unwrap().lamports, SOL);
+
+    let replacement = register_pin(&setup, authority, new_slot).unwrap();
+    let error = send(&mut setup.svm, &[replacement], &[authority]).unwrap_err();
+    assert!(error.is(RegistryError::BuilderPinExists), "{error}");
 }

@@ -27,7 +27,11 @@ pub fn config_address() -> Result<Address, RegistryError> {
 
 /// The registry's program data, which names its upgrade authority.
 pub fn program_data_address() -> Result<Address, RegistryError> {
-    find_program_address(&[&REGISTRY_PROGRAM.0], &UPGRADEABLE_LOADER)
+    builder_program_data_address(&REGISTRY_PROGRAM)
+}
+
+pub fn builder_program_data_address(program: &Address) -> Result<Address, RegistryError> {
+    find_program_address(&[&program.0], &UPGRADEABLE_LOADER)
 }
 
 pub fn organization_address(name: &str) -> Result<Address, RegistryError> {

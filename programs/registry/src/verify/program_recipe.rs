@@ -17,8 +17,10 @@ use pinocchio::cpi::{get_return_data, invoke_with_slice};
 use pinocchio::instruction::{InstructionAccount, InstructionView};
 use sdp_intents_engine::Recipe;
 use sdp_intents_spec::builder::HashedReady;
+use sdp_intents_spec::builder_pin::BuilderPin;
 
 use crate::error::RegistryError;
+use crate::state::builder_deployment::check_deployment;
 use crate::state::spec_address;
 use crate::verify::chain::PassedAccounts;
 use crate::verify::refused;
@@ -28,6 +30,21 @@ struct BuilderCall<'a> {
     program: Address,
     data: Vec<u8>,
     accounts: Vec<&'a AccountView>,
+}
+
+#[derive(Clone, Copy)]
+pub struct BuilderApproval<'a> {
+    pub pin: Option<BuilderPin>,
+    pub program_data: &'a [AccountView],
+}
+
+impl BuilderApproval<'_> {
+    fn check(&self, builder: &Address, chain: &PassedAccounts<'_>) -> Result<()> {
+        let Some(pin) = self.pin else { return Ok(()) };
+        let view = chain.view(&spec_address(builder)).ok_or(RegistryError::BuilderDeployment)?;
+
+        check_deployment(pin, view, self.program_data)
+    }
 }
 
 /// What the builder returned in hashed mode.
@@ -57,12 +74,13 @@ pub fn call<'a>(
     chain: &PassedAccounts<'a>,
     rent_payer: &'a AccountView,
     stated_build: &[u8],
+    approval: BuilderApproval<'_>,
 ) -> Result<Hashed> {
     let table_len = recipe.implementation().accounts().map_err(|error| refused(error.into()))?.len();
     let extra_accounts: Vec<sdp_intents_spec::Address> =
         chain.views.get(table_len..).unwrap_or_default().iter().map(|view| spec_address(view.address())).collect();
 
-    call_with(recipe, chain, &extra_accounts, rent_payer, stated_build)
+    call_with(recipe, chain, &extra_accounts, rent_payer, stated_build, approval)
 }
 
 /// Calls the builder with the accounts of its last round in `extra_accounts`. Each output that the
@@ -74,8 +92,10 @@ pub(crate) fn call_with<'a>(
     extra_accounts: &[sdp_intents_spec::Address],
     rent_payer: &'a AccountView,
     stated_build: &[u8],
+    approval: BuilderApproval<'_>,
 ) -> Result<Hashed> {
     let call = builder_call(recipe, chain, extra_accounts, rent_payer, stated_build)?;
+    approval.check(&call.program, chain)?;
     call.invoke()?;
 
     let return_data = get_return_data().ok_or(RegistryError::BadBuilderResult)?;

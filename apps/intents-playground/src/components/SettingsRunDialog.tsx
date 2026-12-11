@@ -1,13 +1,12 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
 
 import type { Wallet } from "@/api";
-import { configureRequest } from "@/bunker";
+import { allowPlaygroundRequest, configureRequest } from "@/bunker";
 import { Console } from "@/components/Console";
 import { useBunker } from "@/queries";
 import { settingsRuns } from "@/settings-run";
 
-/// The open settings run, over the page. The run makes every call itself, because the person
-/// already chose the lifetime. The wallet still asks before it signs the text.
+/// The wallet asks for a text signature before the settings change runs.
 export function SettingsRunDialog({
   feePayer,
   wallets,
@@ -31,14 +30,22 @@ export function SettingsRunDialog({
   return (
     <dialog ref={dialog} className="label-run-dialog" onClose={settingsRuns.close}>
       <div className="label-run-head">
-        <span>Sets the maximum message lifetime to {run.seconds} seconds.</span>
+        <span>
+          {run.kind === "lifetime"
+            ? `Sets the maximum message lifetime to ${run.seconds} seconds.`
+            : "Allows approved chewing.glass intents to run from this bunker."}
+        </span>
         <button type="button" className="btn btn-sec-sm" onClick={settingsRuns.close}>
           Close
         </button>
       </div>
       <Console
         key={run.serial}
-        request={configureRequest(bunker, feePayer, run.seconds)}
+        request={
+          run.kind === "lifetime"
+            ? configureRequest(bunker, feePayer, run.seconds)
+            : allowPlaygroundRequest(bunker, feePayer)
+        }
         recipe="static"
         tamper={false}
         ready={feePayer !== ""}

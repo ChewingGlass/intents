@@ -6,6 +6,7 @@ export type AdminIntent = "widenScope" | "narrowScope" | "proposeOwner" | "confi
 
 /// `owner.propose` has one implementation, and the new owner's kind is one of its inputs.
 export const PROPOSE_OWNER_RULE = "impl:bunker/bunker.owner.propose@1.0.0";
+export const ADMIN_ORGANIZATION_RULE = "org:bunker";
 
 /// The rules that permit each admin intent.
 export const ADMIN_INTENT_RULES: Record<AdminIntent, readonly string[]> = {

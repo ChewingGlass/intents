@@ -22,7 +22,7 @@ import type {
 
 interface RpcAccount {
   owner: string;
-  lamports: number;
+  lamports: number | bigint;
   data: [string, "base64"];
 }
 
@@ -445,14 +445,18 @@ export function parseOwnerMessages(value: unknown): OwnerMessages {
   throw new VerifyError("badOutput", "the verifier returned invalid owner messages");
 }
 
+function validLamports(value: unknown): value is number | bigint {
+  return typeof value === "bigint"
+    ? value >= 0n && value <= 18_446_744_073_709_551_615n
+    : typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+
 function rpcAccount(value: unknown): value is RpcAccount | null {
   return (
     value === null ||
     (record(value) &&
       typeof value.owner === "string" &&
-      typeof value.lamports === "number" &&
-      Number.isInteger(value.lamports) &&
-      value.lamports >= 0 &&
+      validLamports(value.lamports) &&
       Array.isArray(value.data) &&
       value.data.length === 2 &&
       typeof value.data[0] === "string" &&
@@ -462,16 +466,20 @@ function rpcAccount(value: unknown): value is RpcAccount | null {
 
 export function parseRpcResponse(value: unknown, status: number): RpcResponse {
   if (record(value)) {
+    if ("error" in value) {
+      if (record(value.error) && typeof value.error.message === "string") {
+        return { kind: "error", message: value.error.message };
+      }
+
+      throw new VerifyError("rpc", `getMultipleAccounts returned an invalid RPC error (${status})`);
+    }
+
     if (
       record(value.result) &&
       Array.isArray(value.result.value) &&
       value.result.value.every(rpcAccount)
     ) {
       return { kind: "accounts", accounts: value.result.value };
-    }
-
-    if (record(value.error) && typeof value.error.message === "string") {
-      return { kind: "error", message: value.error.message };
     }
   }
 

@@ -2,7 +2,11 @@
 // only" and "Frozen" are labels for whether the scope permits the `scope.widen` and `scope.narrow`
 // admin intents.
 
-import { ADMIN_INTENT_RULES, type AdminIntent } from "@/devnet/admin-intents";
+import {
+  ADMIN_INTENT_RULES,
+  ADMIN_ORGANIZATION_RULE,
+  type AdminIntent,
+} from "@/devnet/admin-intents";
 
 export interface ScopeEntries {
   mode: "open" | "scoped";
@@ -35,7 +39,7 @@ function holdsAny(scope: ScopeEntries, rules: readonly string[]): boolean {
 }
 
 export function permitsAdminIntent(scope: ScopeEntries, intent: AdminIntent): boolean {
-  return holdsAny(scope, ADMIN_INTENT_RULES[intent]);
+  return holdsAny(scope, [ADMIN_ORGANIZATION_RULE, ...ADMIN_INTENT_RULES[intent]]);
 }
 
 /// A scope that permits `scope.widen` can undo any change, so it is editable whether or not it

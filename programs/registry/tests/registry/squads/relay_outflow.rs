@@ -224,6 +224,7 @@ fn opened_shapes(cases: &mut Cases) -> Result<(), Failure> {
     let opening = ed25519_opening(&owner, &relayer, &signed_open(&owner)?)?;
     let opened = relay(&mut setup.svm, &transaction(&relayer, opening.instructions), &[&relayer, &opening.create_key])?;
     record(cases, "open", ED25519, opened);
+    use_legacy_scope(&mut setup, &spec_address(&owner.pubkey()))?;
 
     let plan = relayed_vote(&setup, &relayer)?;
     let call = bunker_call(&mut setup, &plan, &owner)?;
@@ -240,13 +241,13 @@ fn opened_shapes(cases: &mut Cases) -> Result<(), Failure> {
 /// nonces come from the newest slot hash, so the vote's text names them before the bunker opens.
 fn open_with_execute(cases: &mut Cases) -> Result<(), Failure> {
     let owner = Keypair::new();
-    let (setup, relayer) = unopened(&spec_address(&owner.pubkey()))?;
+    let (mut setup, relayer) = unopened(&spec_address(&owner.pubkey()))?;
     let owner_address = spec_address(&owner.pubkey());
     let addresses = bunker_addresses(&owner_address)?;
     let slot_hashes = setup.svm.get_account(&SLOT_HASHES_SYSVAR).ok_or_else(|| failure("no slot hashes".to_owned()))?;
     let newest = RecentSlot::newest(&slot_hashes.data).ok_or_else(|| failure("no slot hash".to_owned()))?;
 
-    let plan = relayed_vote(&setup, &relayer)?;
+    let plan = foundation_transfer(&mut setup, &relayer)?;
     let state = BunkerState {
         owner: &owner_address,
         addresses,
@@ -270,11 +271,36 @@ fn open_with_execute(cases: &mut Cases) -> Result<(), Failure> {
     let open = opening.instructions.into_iter().next();
     let instructions = open.into_iter().chain(execute.instructions).collect();
     let transaction = Transaction { instructions, ..execute };
-    let mut setup = setup;
     let opened = relay(&mut setup.svm, &transaction, &[&relayer, &opening.create_key])?;
     record(cases, "open, execute", ED25519, opened);
 
     Ok(())
+}
+
+fn foundation_transfer(setup: &mut Setup, relayer: &Keypair) -> Result<Plan, Failure> {
+    setup.svm.airdrop(&setup.to, SOL).map_err(|error| failure(format!("{:?}", error.err)))?;
+    let organization = Organization::create(&mut setup.svm, "solana.org")?;
+    let mut catalog = catalog(&organization);
+    let interface = definitions::TOKEN_TRANSFER.replace("chewing.glass/", "solana.org/");
+    let implementation = definitions::SYSTEM_TRANSFER.replace("chewing.glass/", "solana.org/");
+    let interface = catalog.compile_interface(&interface).map_err(report)?.bytes.clone();
+    let implementation = catalog.compile_implementation(&implementation).map_err(report)?.bytes.clone();
+    organization.publish_approved(
+        &mut setup.svm,
+        &Named { name: "token.transfer", document: &interface },
+        &Named { name: "system.token.transfer", document: &implementation },
+    )?;
+
+    let intent = format!(
+        r#"{{ "spec": "sdp-intents@2", "kind": "intent", "interface": "solana.org/token.transfer@^1",
+             "implementation": "solana.org/system.token.transfer@^1",
+             "inputs": {{ "from": "{}", "to": "{}", "mint": "11111111111111111111111111111111", "amount": "10000000" }} }}"#,
+        setup.voter, setup.to
+    );
+    let voter = setup.voter;
+    let documents = Documents::from_compiled(catalog.compile_intent(&intent).map_err(report)?, &relayer.pubkey());
+
+    prepare_for_voter(setup, &documents.with_rent_payer(&voter), &[], &[])
 }
 
 /// An ML-DSA-44 owner's key registration and open, and a vote whose signature goes through the
@@ -296,6 +322,7 @@ fn post_quantum_shapes(cases: &mut Cases) -> Result<(), Failure> {
     let opening = opening(&relayer_address, &owner.owner(), open)?;
     let opened = relay(&mut setup.svm, &transaction(&relayer, opening.instructions), &[&relayer, &opening.create_key])?;
     record(cases, "open", ML_DSA_44, opened);
+    use_legacy_scope(&mut setup, &owner.owner())?;
 
     let plan = relayed_vote(&setup, &relayer)?;
     let call = BunkerCall::from_plan(&plan, &state(&setup, &owner.owner())?).map_err(failure)?;

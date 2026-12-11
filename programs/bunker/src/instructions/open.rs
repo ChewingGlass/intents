@@ -9,6 +9,7 @@ use sdp_intents_spec::Address as SpecAddress;
 
 use crate::new_bunker::{list_bunker, DefaultVaultLabel, ListedOwner};
 use crate::owner_signature::{self, OwnerApproved, OwnerSignatureArgs, SigningOwner};
+use crate::scope_entries::{self, DEFAULT_SCOPE_CAPACITY};
 use crate::state::{
     Bunker, BunkerV1, WalletLookupV1, BUNKER_SEED, DEFAULT_VAULT_INDEX, OWNER_KEY_SEED, VAULT_SEED, WALLET_LOOKUP_SEED,
 };
@@ -32,7 +33,8 @@ pub struct Open {
     #[account(mut)]
     pub payer: Signer,
     pub create_key: Signer,
-    #[account(init, payer = payer, seeds = [BUNKER_SEED, create_key.address().as_ref()], bump)]
+    #[account(init, payer = payer, space = Bunker::space_for(DEFAULT_SCOPE_CAPACITY),
+        seeds = [BUNKER_SEED, create_key.address().as_ref()], bump)]
     pub bunker: Bunker,
     pub system_program: Program<System>,
     #[account(address = SLOT_HASHES @ BunkerError::WrongAccount)]
@@ -77,6 +79,9 @@ impl Open {
         let address = *ctx.accounts.bunker.address();
         let create_key = *ctx.accounts.create_key.address();
         *ctx.accounts.bunker = BunkerV1::opened(&owner, create_key, &address, &slot_hash, ctx.bumps.bunker, &approved);
+        for entry in scope_entries::initial()? {
+            ctx.accounts.bunker.try_push(entry)?;
+        }
 
         *ctx.accounts.lookup = WalletLookupV1::of_vault(address, DEFAULT_VAULT_INDEX, ctx.bumps.lookup);
         let accounts = &ctx.accounts;

@@ -1,5 +1,6 @@
 import type { Bunker } from "@sdp/intents-client/service";
 import { useState } from "react";
+import { PLAYGROUND_SCOPE_ENTRY } from "@/bunker";
 import { settingsRuns } from "@/settings-run";
 
 const PRESETS = [
@@ -15,6 +16,10 @@ export function BunkerSettings({ bunker }: { bunker: Bunker }) {
   const value = draft ?? String(bunker.maxMessageAgeSeconds);
   const seconds = Number(value);
   const valid = Number.isInteger(seconds) && seconds > 0 && seconds <= 4_294_967_295;
+  const canApprovePlayground =
+    bunker.scope?.mode === "scoped" &&
+    bunker.scope.entries.some((entry) => entry.name === "org:bunker") &&
+    !bunker.scope.entries.some((entry) => entry.name === PLAYGROUND_SCOPE_ENTRY);
 
   return (
     <div className="bunker-settings">
@@ -27,12 +32,21 @@ export function BunkerSettings({ bunker }: { bunker: Bunker }) {
         className="btn btn-sec-sm"
         disabled={!valid || seconds === bunker.maxMessageAgeSeconds}
         onClick={() => {
-          settingsRuns.start(seconds);
+          settingsRuns.start({ kind: "lifetime", seconds });
           setDraft(null);
         }}
       >
         Save message lifetime
       </button>
+      {canApprovePlayground && (
+        <button
+          type="button"
+          className="btn btn-sec-sm"
+          onClick={() => settingsRuns.start({ kind: "allowPlayground" })}
+        >
+          Review access for chewing.glass intents
+        </button>
+      )}
     </div>
   );
 }

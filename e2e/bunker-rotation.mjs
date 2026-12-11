@@ -17,6 +17,7 @@ import {
   SYSTEM,
   TOKEN_PROGRAM,
   USDC,
+  allowPlaygroundIntents,
   base58,
   bunkerPlan,
   call,
@@ -55,6 +56,7 @@ const read = () => call(SERVICE, `/v1/bunkers/${bunker.bunker}`);
 console.log(`bunker ${bunker.bunker}, vault ${bunker.vault}, owner A ${ownerA.address}`);
 await rpc("surfnet_setAccount", [bunker.vault, { lamports: 1_000_000_000 }]);
 await rpc("surfnet_setTokenAccount", [bunker.vault, USDC, { amount: 10_000_000, state: "initialized" }, TOKEN_PROGRAM]);
+await allowPlaygroundIntents({ service: SERVICE, bunker, owner: ownerA, feePayer: payer });
 for (const owner of [ownerA, ownerB]) await rpc("surfnet_setAccount", [owner.address, { lamports: 100_000_000 }]);
 
 const transfer = (feePayer = payer) =>

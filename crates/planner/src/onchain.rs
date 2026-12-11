@@ -42,6 +42,7 @@ pub(crate) struct OnchainInputs<'o, 'a> {
     pub(crate) stated_steps: &'o [Vec<u8>],
     /// The accounts that a later segment writes.
     pub(crate) written_later: &'o [Address],
+    pub(crate) program_data: &'o [Address],
 }
 
 impl OnchainInputs<'_, '_> {
@@ -101,6 +102,7 @@ impl OnchainInputs<'_, '_> {
             witnesses: &self.built.witnesses,
             stated_build: self.stated_build.unwrap_or_default(),
             stated_steps: self.stated_steps,
+            program_data: self.program_data,
         };
 
         verify.instruction(self.recipe)

@@ -96,6 +96,7 @@ pub(super) fn key_owner_setup(owner: &KeyOwner, permissions: u8) -> Result<(Setu
     };
     let opening = opening(&spec_address(&relayer.pubkey()), &owner.owner(), open)?;
     send(&mut setup.svm, &relayer, &opening.instructions, &[&relayer, &opening.create_key])?;
+    use_legacy_scope(&mut setup, &owner.owner())?;
 
     Ok((setup, relayer))
 }

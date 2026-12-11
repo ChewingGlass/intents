@@ -139,6 +139,10 @@ test("RPC parsing refuses malformed account data", () => {
     VerifyError
   );
   assert.throws(
+    () => parseRpcResponse({ result: { value: [{ ...account, lamports: 2 ** 53 }] } }, 200),
+    VerifyError
+  );
+  assert.throws(
     () => parseRpcResponse({ result: { value: [{ ...account, data: ["AA==", "base58"] }] } }, 200),
     VerifyError
   );

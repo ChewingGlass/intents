@@ -15,6 +15,7 @@ pub const PROGRAM: u32 = 2;
 pub const PROGRAM_DATA: u32 = 3;
 pub const BUFFER_HEADER: usize = 4 + 1 + 32;
 const SLOT_LEN: usize = 8;
+const PROGRAM_DATA_HEADER: usize = 45;
 
 /// The loader account's bytes after its `u32` variant, or `None` when the variant is not `expected`.
 pub fn state(bytes: &[u8], expected: u32) -> Option<&[u8]> {
@@ -32,6 +33,18 @@ pub fn buffer_authority(bytes: &[u8]) -> Option<&[u8; 32]> {
 /// that is no longer upgradeable.
 pub fn program_data_authority(bytes: &[u8]) -> Option<&[u8; 32]> {
     authority_of(state(bytes, PROGRAM_DATA)?.get(SLOT_LEN..)?)
+}
+
+/// The ProgramData address in a loader-v3 Program account.
+pub fn program_data_address(bytes: &[u8]) -> Option<&[u8; 32]> {
+    state(bytes, PROGRAM)?.try_into().ok()
+}
+
+pub fn program_data_slot(bytes: &[u8]) -> Option<u64> {
+    bytes.get(..PROGRAM_DATA_HEADER)?;
+    let (slot, authority) = state(bytes, PROGRAM_DATA)?.split_first_chunk::<8>()?;
+
+    matches!(authority.first(), Some(0 | 1)).then_some(u64::from_le_bytes(*slot))
 }
 
 /// An `Option<Pubkey>` that is set.

@@ -235,6 +235,32 @@ impl Approval {
 
         instruction("approve", &[&version.major.0, &version.minor.0, &version.patch.0], accounts)
     }
+
+    /// Pins a published version to a loader-v3 program at the reviewed deployment slot.
+    /// The version can receive one pin.
+    pub fn set_builder_pin(
+        &self,
+        payer: &Address,
+        version: &SemverV1,
+        implementation_version: &Address,
+        pin: sdp_intents_spec::builder_pin::BuilderPin,
+    ) -> Result<RegistryInstruction, crate::RegistryError> {
+        let program_data = crate::builder_program_data_address(&pin.program)?;
+        let accounts = vec![
+            writable_signer(payer),
+            signer(&self.authority),
+            readonly(&self.organization),
+            readonly(&self.interface_index),
+            writable(&self.implementation_index),
+            readonly(implementation_version),
+            readonly(&pin.program),
+            readonly(&program_data),
+            readonly(&SYSTEM_PROGRAM),
+        ];
+        let args = [&version.major.0[..], &version.minor.0, &version.patch.0, &pin.deployment_slot.to_le_bytes()];
+
+        Ok(instruction("set_builder_pin", &args, accounts))
+    }
 }
 
 pub(crate) fn instruction(name: &str, args: &[&[u8]], accounts: Vec<Meta>) -> RegistryInstruction {

@@ -14,7 +14,7 @@ Each step runs in its own terminal, from the repository root.
 1. Start a surfnet that forks mainnet:
 
    ```sh
-   surfpool start --network mainnet --no-tui --no-studio --no-deploy --airdrop-amount 0
+   surfpool start --network mainnet --genesis-hash 11111111111111111111111111111112 --no-tui --no-studio --no-deploy --airdrop-amount 0
    ```
 
 2. Place the programs, fund the playground wallets, and publish the definitions. `just playground`
@@ -64,6 +64,10 @@ The page still lists the local wallet's keys, which hold nothing on devnet.
 function forwards `/rpc`. `functions/api` forwards to the service through the wallet's proxy. The
 hosted page has no local wallet and no Jupiter wrapper, so `/wallet` and `/adapter` answer 501.
 `public/_headers` makes the page cross-origin isolated, as the dev server does.
+
+To enable registry transaction signing against a remote cluster, set `VITE_PLAYGROUND_REVIEW_RPC`
+to an independent browser-accessible RPC for the same cluster. The page reads both directly.
+Browser RPC URLs must be safe to publish in the bundle. The local surfnet uses `/rpc`.
 
 `just idl` writes the IDL of each Anchor program, and `deploy-surfnet.mjs` places each IDL beside
 its program, so Solana Explorer decodes the registry's instructions and errors.

@@ -168,6 +168,8 @@ fn a_transfer_prints_a_label_that_the_user_added_by_intent() {
         "{}",
         plan.message
     );
+    assert!(plan.message.contains("these names are public on-chain"), "{}", plan.message);
+
     send_plan(&mut svm, &plan, &[&user]).unwrap();
 
     let book = registry_client::labels_address(&spec_address(&user.pubkey()), "").unwrap();

@@ -39,6 +39,7 @@
 
 mod accounts;
 mod bound_output;
+mod builder_pins;
 mod error;
 mod flow_step;
 mod input_accounts;

@@ -99,6 +99,34 @@ The script sends nothing. It fails on a `BunkerV1` that does not parse, a `bunke
 that is missing or has another authority than the upgrade authority, and a pin that is not the
 upgrade authority. Ship's `bunkers` phase runs it.
 
+### Bunker monitoring
+
+`monitor-bunkers.mjs` reads finalized Bunker transactions and a service history canary. It sends
+no transactions and requires no signing key. Run it with the most recent signature from a completed
+poll and an operator-reviewed devnet canary fixture.
+
+```sh
+node devnet/monitor-bunkers.mjs --after <finalized-bunker-signature> --canary <fixture.json>
+```
+
+The fixture has four string fields. `vault` and `signature` identify a finalized SOL debit from
+a dedicated devnet canary vault. `lamports` gives the expected net debit in base units.
+`messageSha256` is the lowercase SHA-256 digest of the expected, UTF-8 encoded intent text.
+`before` is an optional, later signature for that vault to keep the fixture in the service's
+history page. The canary compares the independent RPC debit, the service's debit and the text digest.
+
+The script emits one JSON line per net SOL or token debit in a Bunker execution. It also emits
+owner proposals, acceptances, cancellations and config authority changes in top-level and inner
+instructions. Debit amounts use lamports or token base units. Feed these events to the configured
+per-asset thresholds and authorization watchlist. The production indexer must monitor delegated
+spending and changes outside Bunker execution.
+
+Persist `bunker-checkpoint` after accepting all preceding chain events. Deduplicate events by
+transaction signature and event fields if a run retries. The script stops cursor advancement when
+the RPC has stale or incomplete history. A failed canary exits with an error and does not erase the
+chain checkpoint. Alert on failures and missing runs. Mainnet launch requires a scheduled devnet
+soak, alert delivery tests, and live authorization canaries in addition to this history fixture.
+
 ## Definitions
 
 `devnet/definitions.mjs` writes `target/devnet/definitions` from the organizations `chewing.glass`

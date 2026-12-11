@@ -37,6 +37,7 @@
 mod account;
 mod address;
 pub mod builder;
+pub mod builder_pin;
 mod circuit;
 pub mod cluster;
 mod code;

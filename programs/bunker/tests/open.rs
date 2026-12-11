@@ -8,7 +8,7 @@ use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Message, Signer, VersionedMessage, VersionedTransaction};
 use bunker::{OpenArgs, OwnerSignatureArgs, OWNER_ED25519};
 use sdp_intents_bunker_text::offchain::{v1_wire, SignedForm};
-use sdp_intents_bunker_text::{owned_bunkers, owner_key_len, BunkerAccount};
+use sdp_intents_bunker_text::{owned_bunkers, owner_key_len, BunkerAccount, ScopeMode, StoredScope};
 use sdp_intents_owner_schemes::OwnerKind;
 use sdp_intents_spec::labels::{
     KindV1, LabelV1, Labels, LabelsHeaderV1, LABELS_DISCRIMINATOR, MAX_KINDS, OWN_BOOK_NAME_HASH,
@@ -152,6 +152,24 @@ fn open_creates_the_book_with_the_vault_as_my_vault() -> Tested {
     let entry = labels.entries.first().ok_or("no entry")?;
     assert_eq!(labels.kind(entry), Ok("wallet"));
     assert_eq!(opening.svm.get_account(&book(&opening.owner.pubkey())).ok_or("no book")?.owner, REGISTRY);
+
+    Ok(())
+}
+
+#[test]
+fn a_new_bunker_scopes_execution_to_the_foundation_and_bunker_organizations() -> Tested {
+    let mut opening = Opening::new()?;
+    opening.open()?;
+
+    let address = support::bunker_of(&opening.owner.pubkey());
+    let account = opening.svm.get_account(&address).ok_or("no bunker")?;
+    let scope = StoredScope::parse(&account.data).ok_or("no scope")?;
+
+    assert_eq!(scope.mode, ScopeMode::Scoped);
+    let mut entries = scope.entries.iter().filter_map(|entry| entry.name()).collect::<Vec<_>>();
+    entries.sort_unstable();
+    assert_eq!(entries, ["org:bunker", "org:solana.org"]);
+    assert!(scope.entries.windows(2).all(|pair| matches!(pair, [left, right] if left.key < right.key)));
 
     Ok(())
 }
