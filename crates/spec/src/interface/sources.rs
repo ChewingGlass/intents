@@ -5,15 +5,20 @@
 use bytemuck::{Pod, Zeroable};
 
 use super::view::Interface;
+#[cfg(not(target_os = "solana"))]
 use super::wire::InputV1;
-use crate::code::wire_code;
-use crate::counts::{check_index, Counts};
-use crate::input_checks::{check_one_source_each, check_read_inputs};
-use crate::payload::require_zero;
-use crate::refs::InputTable;
-use crate::repeat::repeated_after;
 use crate::wire::DocumentRefV1;
-use crate::{Place, PoolRefV1, RangeV1, SpecError, ValueRef, ValueRefV1, ValueSource, ValueType};
+#[cfg(not(target_os = "solana"))]
+use crate::{
+    code::wire_code,
+    counts::{check_index, Counts},
+    input_checks::{check_one_source_each, check_read_inputs},
+    payload::require_zero,
+    refs::InputTable,
+    repeat::repeated_after,
+    Place, ValueRef, ValueSource, ValueType,
+};
+use crate::{PoolRefV1, RangeV1, SpecError, ValueRefV1};
 
 /// A read interface that the client runs before it plans, by name. `interface` names the lowest
 /// version that it accepts, as `implements` does.
@@ -50,6 +55,7 @@ const _: () = assert!(core::mem::size_of::<InputSourceV1>() == 8);
 const _: () = assert!(core::mem::align_of::<InterfaceReadV1>() == 1);
 const _: () = assert!(core::mem::align_of::<InputSourceV1>() == 1);
 
+#[cfg(not(target_os = "solana"))]
 wire_code! {
     pub enum InputSourceKind {
         /// The payload holds the read's index and the output's name.
@@ -61,6 +67,7 @@ wire_code! {
 }
 
 /// A decoded [`InputSourceV1`].
+#[cfg(not(target_os = "solana"))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InputSource {
     /// The client fills the input from output `output` of read `read`, and never asks the person.
@@ -71,6 +78,7 @@ pub enum InputSource {
     New,
 }
 
+#[cfg(not(target_os = "solana"))]
 impl InputSourceV1 {
     pub fn new(input: u8, source: InputSource) -> Self {
         let (kind, payload) = match source {
@@ -115,11 +123,13 @@ impl InputSourceV1 {
 }
 
 impl<'a> Interface<'a> {
+    #[cfg(not(target_os = "solana"))]
     pub fn reads(&self) -> Result<&'a [InterfaceReadV1], SpecError> {
         self.table(self.fixed().reads)
     }
 
     /// The bound inputs of read `read`.
+    #[cfg(not(target_os = "solana"))]
     pub fn read_inputs(&self, read: &InterfaceReadV1) -> Result<&'a [ReadInputV1], SpecError> {
         let all: &[ReadInputV1] = self.table(self.fixed().read_inputs)?;
 
@@ -131,12 +141,14 @@ impl<'a> Interface<'a> {
     }
 
     /// The source of input `input`, or `None` when the person states it.
+    #[cfg(not(target_os = "solana"))]
     pub fn input_source(&self, input: u8) -> Result<Option<InputSource>, SpecError> {
         self.input_sources()?.iter().find(|entry| entry.input == input).map(InputSourceV1::source).transpose()
     }
 
     /// Each reference resolves, each name is text, and each value fits the input it fills. A read
     /// interface takes only defaults, because a read runs before nothing.
+    #[cfg(not(target_os = "solana"))]
     pub(super) fn check_sources(&self, counts: Counts) -> Result<(), SpecError> {
         let reads = self.reads()?;
         let sources = self.input_sources()?;
@@ -151,6 +163,7 @@ impl<'a> Interface<'a> {
         sources.iter().try_for_each(|entry| self.check_input_source(counts, entry))
     }
 
+    #[cfg(not(target_os = "solana"))]
     fn check_read_source(&self, counts: Counts, position: usize, read: &InterfaceReadV1) -> Result<(), SpecError> {
         let reads = self.reads()?;
         let name = self.text(read.name)?;
@@ -166,6 +179,7 @@ impl<'a> Interface<'a> {
     }
 
     /// A default names an input of this interface, or a literal.
+    #[cfg(not(target_os = "solana"))]
     fn check_bound_value(&self, counts: Counts, value: ValueRef) -> Result<(), SpecError> {
         counts.check_value(value)?;
 
@@ -177,6 +191,7 @@ impl<'a> Interface<'a> {
 
     /// A signer takes only a fresh key, and only a signer takes one, because a client signs only
     /// with a key that it holds.
+    #[cfg(not(target_os = "solana"))]
     fn check_input_source(&self, counts: Counts, entry: &InputSourceV1) -> Result<(), SpecError> {
         let inputs = self.inputs()?;
         check_index(entry.input, inputs.len())?;
@@ -207,6 +222,7 @@ impl<'a> Interface<'a> {
     }
 
     /// The type of an input or a literal.
+    #[cfg(not(target_os = "solana"))]
     fn value_type_of(&self, value: ValueRef) -> Result<ValueType, SpecError> {
         match value.source {
             ValueSource::Input => self.inputs()?.get(usize::from(value.index)).map(InputV1::value_type),
@@ -228,6 +244,7 @@ impl<'a> Interface<'a> {
     }
 }
 
+#[cfg(not(target_os = "solana"))]
 fn is_key(value_type: ValueType) -> bool {
     !value_type.array && value_type.base.is_key()
 }

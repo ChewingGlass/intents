@@ -67,6 +67,7 @@ fn stated_intent_part<C: Chain>(
 
 /// The stated intent's interface display, for a title that people read. A flow's display names
 /// the flow alone.
+#[cfg(not(target_os = "solana"))]
 pub fn stated_intent_display<C: Chain>(
     stated: &StatedIntent<'_>,
     chain: &C,

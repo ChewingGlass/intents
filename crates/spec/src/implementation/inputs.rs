@@ -9,10 +9,14 @@
 
 use super::view::Implementation;
 use super::wire::RecipeKind;
-use crate::counts::{check_index, Counts};
-use crate::input_checks::{check_input_kinds, check_one_source_each};
 use crate::interface::INPUT_OPTIONAL;
-use crate::{BaseType, InputKindV1, InputSource, InputSourceV1, InputV1, Placeholder, SpecError, ValueSource};
+#[cfg(not(target_os = "solana"))]
+use crate::{
+    counts::{check_index, Counts},
+    input_checks::{check_input_kinds, check_one_source_each},
+    InputKindV1, InputSource, InputSourceV1,
+};
+use crate::{BaseType, InputV1, Placeholder, SpecError, ValueSource};
 
 impl<'a> Implementation<'a> {
     /// The inputs that the implementation declares, in order. An intent holds them after the
@@ -21,11 +25,13 @@ impl<'a> Implementation<'a> {
         self.table(self.fixed().own_inputs)
     }
 
+    #[cfg(not(target_os = "solana"))]
     pub fn implementation_input_kinds(&self) -> Result<&'a [InputKindV1], SpecError> {
         self.table(self.fixed().own_input_kinds)
     }
 
     /// The label kind of implementation input `input`, such as `pool`.
+    #[cfg(not(target_os = "solana"))]
     pub fn implementation_input_kind(&self, input: u8) -> Result<Option<&'a str>, SpecError> {
         let kinds = self.implementation_input_kinds()?;
         let Some(entry) = kinds.iter().find(|entry| entry.input == input) else { return Ok(None) };
@@ -33,12 +39,14 @@ impl<'a> Implementation<'a> {
         core::str::from_utf8(self.text(entry.kind)?).map(Some).map_err(|_| SpecError::BadCode)
     }
 
+    #[cfg(not(target_os = "solana"))]
     pub fn implementation_input_sources(&self) -> Result<&'a [InputSourceV1], SpecError> {
         self.table(self.fixed().own_input_sources)
     }
 
     /// The source of implementation input `input`, or `None` when only a person states it. A
     /// `From` source's `read` indexes [`Self::read_bindings`].
+    #[cfg(not(target_os = "solana"))]
     pub fn implementation_input_source(&self, input: u8) -> Result<Option<InputSource>, SpecError> {
         let sources = self.implementation_input_sources()?;
 
@@ -47,8 +55,9 @@ impl<'a> Implementation<'a> {
 
     /// The rules of implementation inputs that a document can show alone. A name that the interface also
     /// declares, and the type of a `from`, need other documents, so the compiler and the engine
-    /// check them.
-    pub(super) fn validate_implementation_inputs(&self, counts: Counts) -> Result<(), SpecError> {
+    /// check them. The kinds and the sources are client hints, which `check_implementation_input_hints`
+    /// checks.
+    pub(super) fn validate_implementation_inputs(&self) -> Result<(), SpecError> {
         let inputs = self.implementation_inputs()?;
 
         if !inputs.is_empty() && matches!(self.recipe()?, RecipeKind::Flow | RecipeKind::Shielded) {
@@ -56,9 +65,17 @@ impl<'a> Implementation<'a> {
         }
 
         inputs.iter().enumerate().try_for_each(|(position, input)| self.check_implementation_input(position, input))?;
-        self.check_message_prints_inputs(inputs.len())?;
-        check_input_kinds(self, self.implementation_input_kinds()?, inputs.len(), 0)?;
-        self.check_implementation_input_sources(inputs.len())?;
+        self.check_message_prints_inputs(inputs.len())
+    }
+
+    /// The label kind and the source of each implementation input, and the inputs of each read
+    /// binding.
+    #[cfg(not(target_os = "solana"))]
+    pub(super) fn check_implementation_input_hints(&self, counts: Counts) -> Result<(), SpecError> {
+        let inputs = self.implementation_inputs()?.len();
+
+        check_input_kinds(self, self.implementation_input_kinds()?, inputs, 0)?;
+        self.check_implementation_input_sources(inputs)?;
         self.validate_read_inputs(counts)
     }
 
@@ -96,6 +113,7 @@ impl<'a> Implementation<'a> {
 
     /// Each source is a `from` of a read that the implementation binds, and names an output by an
     /// id part.
+    #[cfg(not(target_os = "solana"))]
     fn check_implementation_input_sources(&self, count: usize) -> Result<(), SpecError> {
         let sources = self.implementation_input_sources()?;
         let bindings = self.read_bindings()?.len();
@@ -158,6 +176,10 @@ mod tests {
         Implementation::parse(&fixture.build()).map(|_| ())
     }
 
+    fn publish(fixture: &Fixture) -> Result<(), SpecError> {
+        Implementation::parse_without_hints(&fixture.build()).map(|_| ())
+    }
+
     #[test]
     fn reads_an_own_input_its_kind_its_source_and_a_bound_input() {
         let fixture = with_pool();
@@ -179,11 +201,14 @@ mod tests {
         );
     }
 
+    /// An own input that the message does not print would let the signed text hide a value that
+    /// the recipe reads, so `publish` refuses it, not only the offchain readers.
     #[test]
-    fn refuses_an_own_input_that_the_message_does_not_print() {
+    fn publish_refuses_an_own_input_that_the_message_hides() {
         let mut fixture = with_pool();
         fixture.message = fixture.text(b"transfer {i3} lamports from {i0} to {i1}");
 
+        assert_eq!(publish(&fixture), Err(SpecError::BadIndex));
         assert_eq!(parse(&fixture), Err(SpecError::BadIndex));
     }
 
@@ -193,6 +218,7 @@ mod tests {
             let mut fixture = with_pool();
             fixture.own_inputs.inputs.first_mut().unwrap().flags = flags;
 
+            assert_eq!(publish(&fixture), Err(SpecError::BadCode), "flags {flags}");
             assert_eq!(parse(&fixture), Err(SpecError::BadCode), "flags {flags}");
         }
     }
@@ -213,6 +239,18 @@ mod tests {
 
         let mut fixture = with_pool();
         fixture.message = fixture.text(b"transfer {i3} lamports from {i0} to {i1} in pool {x0} {x1}");
+        assert_eq!(parse(&fixture), Err(SpecError::BadIndex));
+    }
+
+    /// The kind and the source of an own input are client hints. `publish` takes them as opaque
+    /// bytes, and every reader that parses refuses a bad one.
+    #[test]
+    fn publish_accepts_a_bad_own_input_hint_that_every_reader_refuses() {
+        let mut fixture = with_pool();
+        let kind = fixture.text(b"Not A Kind");
+        fixture.own_inputs.kinds = vec![InputKindV1 { input: 0, kind }];
+
+        assert_eq!(publish(&fixture), Ok(()));
         assert_eq!(parse(&fixture), Err(SpecError::BadIndex));
     }
 

@@ -10,6 +10,7 @@
 //! that the template's place cannot name. So a template that a document holds reaches signed text
 //! only through the checks, even in a document that `parse_published` read.
 
+#[cfg(not(target_os = "solana"))]
 use core::fmt;
 
 use crate::text::signable_literal;
@@ -30,6 +31,7 @@ impl TemplateScope {
     /// A flow outcome's message, which can name the payers, its event's fields, and its landed
     /// outputs.
     pub const OUTCOME: Self = Self { payers: true, event: true, landed: true, ..Self::VALUES };
+    #[cfg(not(target_os = "solana"))]
     const ANY: Self = Self { accounts: true, payers: true, event: true, landed: true };
 
     fn allows(self, placeholder: Placeholder<'_>) -> bool {
@@ -83,6 +85,7 @@ pub struct Template<'t> {
 
 impl<'t> Template<'t> {
     /// A template whose every part passes the checks of [`Self::parts`].
+    #[cfg(not(target_os = "solana"))]
     pub fn parse(bytes: &'t [u8], scope: TemplateScope) -> Result<Self, SpecError> {
         let template = Self::unchecked(bytes, scope);
         template.parts().try_for_each(|part| part.map(|_| ()))?;
@@ -92,6 +95,7 @@ impl<'t> Template<'t> {
 
     /// Checks the brackets and literal text of a template whose placeholders a compiler wrote, in any
     /// place. [`Self::parse`] checks the placeholders against the place.
+    #[cfg(not(target_os = "solana"))]
     pub fn check_grammar(bytes: &'t [u8]) -> Result<(), SpecError> {
         Self::unchecked(bytes, TemplateScope::ANY).parts().try_for_each(|part| part.map(|_| ()))
     }
@@ -285,6 +289,7 @@ impl PayerRole {
 
 /// A value that a template can name. Every other source has no text of its own, so a template
 /// refuses it.
+#[cfg(not(target_os = "solana"))]
 impl TryFrom<ValueRef> for Placeholder<'static> {
     type Error = SpecError;
 
@@ -306,6 +311,7 @@ impl TryFrom<ValueRef> for Placeholder<'static> {
     }
 }
 
+#[cfg(not(target_os = "solana"))]
 impl fmt::Display for Placeholder<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {

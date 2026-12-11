@@ -1,6 +1,8 @@
 use super::wire::{AccountSourceKind, AccountV1, ACCOUNT_SIGNER, ACCOUNT_STATED_PAYER, ACCOUNT_WRITABLE};
 use crate::payload::require_zero;
-use crate::{PoolRefV1, RangeV1, SpecError, ValueRef};
+#[cfg(not(target_os = "solana"))]
+use crate::PoolRefV1;
+use crate::{RangeV1, SpecError, ValueRef};
 
 /// Where an account's address comes from. Indexes name entries of the implementation's tables.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -28,6 +30,7 @@ pub enum AddressSource {
 
 impl AccountV1 {
     /// Encodes an account. `address` decodes back to the same `AddressSource`.
+    #[cfg(not(target_os = "solana"))]
     pub fn new(name: PoolRefV1, writable: bool, signer: bool, address: AddressSource) -> Self {
         let flags = if writable { ACCOUNT_WRITABLE } else { 0 } | if signer { ACCOUNT_SIGNER } else { 0 };
         let (source, payload) = match address {
@@ -67,6 +70,7 @@ impl AccountV1 {
         self.flags & ACCOUNT_STATED_PAYER != 0
     }
 
+    #[cfg(not(target_os = "solana"))]
     pub fn with_stated_payer(self) -> Self {
         Self { flags: self.flags | ACCOUNT_STATED_PAYER, ..self }
     }

@@ -147,6 +147,7 @@ impl From<ValueRef> for ValueRefV1 {
 }
 
 impl ValueRef {
+    #[cfg(not(target_os = "solana"))]
     pub(crate) fn to_bytes(self) -> [u8; 2] {
         [self.source.into(), self.index]
     }
@@ -160,6 +161,7 @@ impl ValueRef {
 
 impl RangeV1 {
     /// The entries `first..end` of a table, when both fit a `u8`.
+    #[cfg(not(target_os = "solana"))]
     pub fn try_new(first: usize, end: usize) -> Result<Self, SpecError> {
         let count = end.checked_sub(first).ok_or(SpecError::OutOfBounds)?;
         let narrow = |value: usize| u8::try_from(value).map_err(|_| SpecError::OutOfBounds);

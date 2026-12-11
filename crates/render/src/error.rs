@@ -1,3 +1,4 @@
+#[cfg(not(target_os = "solana"))]
 use core::fmt;
 
 use sdp_intents_spec::{Address, SpecError};
@@ -29,6 +30,7 @@ impl From<SpecError> for RenderError {
     }
 }
 
+#[cfg(not(target_os = "solana"))]
 impl fmt::Display for RenderError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {

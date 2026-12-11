@@ -729,7 +729,7 @@ const FLOWS = {
     );
     await fetch("http://127.0.0.1:8791/mode", { method: "POST", body: JSON.stringify({ malicious: false }) });
     // The segment's `end_intent` fails in the planner's simulation, as it would onchain.
-    const assertionFailed = refused?.includes("end_intent: a postcondition does not hold") === true;
+    const assertionFailed = refused?.includes("end_intent: Violated") === true;
     expect(assertionFailed || refused?.includes("breaks a guarantee") === true, "the service refuses it: the assertions fail");
   },
   async hastra({ sender, receiver, payer, authority }) {

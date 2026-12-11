@@ -1,5 +1,5 @@
 use super::wire::{IntentDocV1, IntentOptions};
-use crate::document::{DocumentView, FixedPart};
+use crate::document::{CheckedPart, DocumentView, FixedPart};
 use crate::{DocumentIdV1, DocumentKind, PoolRefV1, SpecError};
 
 /// An intent document that `parse` validated, borrowed from its bytes. `parse` checks only the
@@ -12,7 +12,9 @@ impl FixedPart for IntentDocV1 {
     fn pool(&self) -> PoolRefV1 {
         self.pool
     }
+}
 
+impl CheckedPart for IntentDocV1 {
     fn validate(intent: &Intent<'_>) -> Result<(), SpecError> {
         IntentOptions::from_flags(intent.fixed().flags)?;
 
@@ -45,6 +47,7 @@ impl<'a> Intent<'a> {
     }
 
     /// Where input `index` sits in the intent's bytes, for a caller that blanks it in place.
+    #[cfg(not(target_os = "solana"))]
     pub fn input_range(&self, index: u8) -> Result<core::ops::Range<usize>, SpecError> {
         let range = self.inputs()?.get(usize::from(index)).ok_or(SpecError::BadIndex)?;
         let start = usize::from(self.fixed().pool.offset.get())

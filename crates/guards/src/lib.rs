@@ -18,6 +18,9 @@
 //! 2. A token inflow to an owner with no account of the mint must reach the owner's associated
 //!    token account, which the span creates.
 //! 3. `invokesOnly` has no account state, so no guard checks it.
+//!
+//! An item that no program calls builds only off chain, under `cfg(not(target_os = "solana"))`.
+//! A program that calls one does not compile.
 
 #![no_std]
 #![deny(clippy::integer_division, clippy::print_stdout, clippy::print_stderr)]
@@ -36,6 +39,7 @@ mod kinds;
 mod lamports;
 mod snapshot;
 
+#[cfg(not(target_os = "solana"))]
 use core::fmt;
 
 use alloc::vec::Vec;
@@ -43,6 +47,7 @@ use alloc::vec::Vec;
 use sdp_intents_engine::EngineError;
 use sdp_intents_spec::{AccountRole, Address};
 
+#[cfg(not(target_os = "solana"))]
 pub use controlled::{declared_authorities_hold, sol_controllers};
 pub use guard::Guard;
 pub use guards::GuardedAccount;
@@ -77,6 +82,7 @@ impl From<EngineError> for GuardError {
     }
 }
 
+#[cfg(not(target_os = "solana"))]
 impl fmt::Display for GuardError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -93,6 +99,7 @@ impl fmt::Display for GuardError {
     }
 }
 
+#[cfg(not(target_os = "solana"))]
 impl core::error::Error for GuardError {}
 
 /// An account of an instruction, with its role.

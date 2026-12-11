@@ -163,6 +163,7 @@ impl<'r, C: Chain> Values<'r, '_, C> {
     }
 
     /// A postcondition's amount: an unsigned integer, or a literal of the document that states it.
+    #[cfg(not(target_os = "solana"))]
     pub fn bound(&self, value: ValueRef, table: Table) -> Result<u128, RenderError> {
         let literal = match table {
             Table::Interface => self.recipe.interface().literal_amount(value.index),
@@ -236,6 +237,7 @@ impl<'r, C: Chain> Values<'r, '_, C> {
     }
 
     /// The mint of output `output` when it has an `amount` display.
+    #[cfg(not(target_os = "solana"))]
     pub fn output_amount_mint(&self, output: u8) -> Result<Option<Address>, RenderError> {
         let interface = self.recipe.interface();
 
@@ -247,6 +249,7 @@ impl<'r, C: Chain> Values<'r, '_, C> {
 
     /// The mints of the amounts that an input names. A mint that an output names is not known
     /// before the recipe runs.
+    #[cfg(not(target_os = "solana"))]
     pub fn input_mints(&self) -> Result<Vec<Address>, RenderError> {
         let inputs = self.recipe.interface().inputs()?;
         let interface = self.recipe.interface();

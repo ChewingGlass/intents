@@ -12,7 +12,10 @@ impl FixedPart for ImplementationDocV1 {
     fn pool(&self) -> PoolRefV1 {
         self.pool
     }
+}
 
+#[cfg(not(target_os = "solana"))]
+impl crate::document::CheckedPart for ImplementationDocV1 {
     fn validate(document: &Implementation<'_>) -> Result<(), SpecError> {
         document.validate()
     }

@@ -4,7 +4,9 @@
 //! guarantee or a hint that reads one. The spender's wallet checks them against the spend it
 //! builds.
 
-use sdp_intents_spec::{BaseType, Implementation, Intent, Interface, ValueRef, ValueSource};
+#[cfg(not(target_os = "solana"))]
+use sdp_intents_spec::{BaseType, Implementation, Intent, Interface};
+use sdp_intents_spec::{ValueRef, ValueSource};
 
 use crate::{EngineError, Recipe};
 
@@ -20,6 +22,7 @@ impl Recipe<'_> {
 }
 
 /// Blanks each private input of `intent` in place.
+#[cfg(not(target_os = "solana"))]
 pub fn blank_private_inputs(
     intent: &mut [u8],
     interface: &Interface<'_>,
@@ -30,6 +33,7 @@ pub fn blank_private_inputs(
 
 /// Blanks each input of a flow's intent that the step at `position` does not show
 /// ([`Implementation::shown_flow_inputs`]). `step_private` holds the step's own private inputs.
+#[cfg(not(target_os = "solana"))]
 pub fn blank_flow_intent(
     flow_intent: &mut [u8],
     flow_interface: &Interface<'_>,
@@ -44,6 +48,7 @@ pub fn blank_flow_intent(
 /// Blanks each input in `hidden` in place: every byte becomes 0, except the tag of an optional
 /// input, so the document keeps its layout and still binds. A hidden input must be a fixed-size
 /// value or absent, because a length would stay onchain.
+#[cfg(not(target_os = "solana"))]
 fn blank_inputs(intent: &mut [u8], interface: &Interface<'_>, hidden: u64) -> Result<(), EngineError> {
     let inputs = interface.inputs()?;
     let hidden_input = |index: u8| is_private(ValueRef { source: ValueSource::Input, index }, hidden);

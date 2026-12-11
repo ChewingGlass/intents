@@ -262,6 +262,6 @@ fn a_first_deposit_without_a_rent_cap_fails_when_it_runs() {
 
     let failed = propose_then_execute(&mut setup, &USDC_LEND, Move::Deposit, &member, None).unwrap_err();
 
-    assert!(failed.to_string().contains("a postcondition does not hold"), "{failed}");
+    assert!(failed.to_string().contains("end_intent: Violated"), "{failed}");
     assert_eq!(shares(&setup, &USDC_LEND), 0);
 }

@@ -4,6 +4,8 @@
 //! [`Intent::parse`] validate the bytes once, then each accessor returns entries in place. An entry
 //! decodes its variant on demand into a small `Copy` value, such as [`AddressSource`] or
 //! [`Segment`]. Nothing allocates, so a program can read a document inside its 4 KB stack frame.
+//! `parse` builds only off chain. A program calls `parse_without_hints`, which skips what the
+//! client-hint tables hold (`DESIGN.md`, 4.9).
 //!
 //! ```
 //! use sdp_intents_spec::{AddressSource, Implementation, SpecError};
@@ -25,6 +27,9 @@
 //! [`wire`] holds the stored layouts, which a writer such as `sdp-intents-compiler` lays out.
 //! [`builder`] holds what a builder program returns. The design is in
 //! `packages/sdp-intents/DESIGN.md`, sections 4.2 and 4.9.
+//!
+//! An item that no program calls builds only off chain, under `cfg(not(target_os = "solana"))`.
+//! A program that calls one does not compile.
 
 #![cfg_attr(not(test), no_std)]
 #![deny(clippy::integer_division, clippy::print_stdout, clippy::print_stderr)]
@@ -40,6 +45,7 @@ pub mod cursor;
 mod document;
 mod error;
 mod implementation;
+#[cfg(not(target_os = "solana"))]
 mod input_checks;
 mod input_schema;
 mod intent;
@@ -56,6 +62,7 @@ mod post_condition;
 mod refs;
 mod region;
 pub mod registry;
+#[cfg(not(target_os = "solana"))]
 mod repeat;
 mod role;
 pub mod scratch;
@@ -77,18 +84,21 @@ pub use error::SpecError;
 #[cfg(not(target_os = "solana"))]
 pub use implementation::{check_flow_guarantees, FlowDocuments, GuaranteeError, StepDocuments};
 pub use implementation::{
-    check_step_binding, key_fits_after_tag, kind_name_fits, AddressSource, AppliesKind, BinaryOp, BindingError,
-    ComputeNode, ComputeOp, DeclaredFlowTier, DerivedStepIntent, Encoding, EventLayout, EventTypeKind, Implementation,
-    LandedKind, LandedSource, RecipeKind, Segment, ShieldedEntry, ShieldedProtocol, StatedSigners, StepBinding,
-    StepVersions, EXTENSION_BYTES, KEY_BYTES, MAX_KIND_NAME_BYTES, MAX_MATCH_BYTES, MAX_TAG_BYTES, PATH_SEPARATOR,
-    RECOVERY_BIT,
+    check_step_binding, key_fits_after_tag, kind_name_fits, AddressSource, AppliesKind, BindingError, DeclaredFlowTier,
+    DerivedStepIntent, Encoding, Implementation, RecipeKind, Segment, ShieldedEntry, ShieldedProtocol, StatedSigners,
+    StepBinding, StepVersions, EXTENSION_BYTES, KEY_BYTES, MAX_KIND_NAME_BYTES, MAX_MATCH_BYTES, MAX_TAG_BYTES,
+    PATH_SEPARATOR, RECOVERY_BIT,
 };
+#[cfg(not(target_os = "solana"))]
+pub use implementation::{BinaryOp, ComputeNode, ComputeOp, EventLayout, EventTypeKind, LandedKind, LandedSource};
 pub use input_schema::{InputField, InputSchema};
 pub use intent::{Intent, IntentOptions};
+#[cfg(not(target_os = "solana"))]
 pub use interface::{
-    bound_rank, check_keywords, check_minor_successor, display_verb, rank_faults, AmountUnit, CompatError, InputSource,
-    InputSourceKind, Interface, KeywordError, Rank, RankFault, RankFinding, RankedInput, MAX_KEYWORD_LEN,
+    bound_rank, check_keywords, display_verb, rank_faults, InputSource, InputSourceKind, KeywordError, RankFault,
+    RankFinding, RankedInput, MAX_KEYWORD_LEN,
 };
+pub use interface::{check_minor_successor, AmountUnit, CompatError, Interface, Rank};
 pub use name::{DocumentName, NameHasher};
 pub use post_condition::{Allowance, Check, CheckKind, DelegateRule, Holding, Movement, Stater};
 pub use refs::{InputTable, Place, ValueRef, ValueSource};

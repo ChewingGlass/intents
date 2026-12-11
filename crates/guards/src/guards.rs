@@ -49,7 +49,8 @@ pub(crate) enum Scope {
     Every,
     /// The guards of rule 3 alone: the authorities of each native kind, the supply of each mint of
     /// a kept key, and the accounts that held nothing. A token guard keeps the identity and the
-    /// authorities and bounds no amount.
+    /// authorities and bounds no amount. Only the planner evaluates it.
+    #[cfg(not(target_os = "solana"))]
     Authorities,
 }
 
@@ -93,6 +94,7 @@ impl GuardInputs<'_> {
                 self.new_account_guards()?
             }
             // An inflow that no account can receive leaves its new account to the fresh account guard.
+            #[cfg(not(target_os = "solana"))]
             Scope::Authorities => self.new_account_guards().unwrap_or_default(),
         };
 
@@ -283,7 +285,9 @@ impl GuardInputs<'_> {
 
                 i128::from(amount).checked_add(change).ok_or(GuardError::Overflow)?
             }
-            (Scope::Every, None) | (Scope::Authorities, _) => 0,
+            (Scope::Every, None) => 0,
+            #[cfg(not(target_os = "solana"))]
+            (Scope::Authorities, _) => 0,
         };
         writer.push(&account.address, Check::TokenHolding { identity, floor })?;
 

@@ -1,3 +1,4 @@
+#[cfg(not(target_os = "solana"))]
 use core::fmt;
 
 /// Why a document does not parse. `parse` stops at the first error.
@@ -29,6 +30,7 @@ pub enum SpecError {
     TooLarge,
 }
 
+#[cfg(not(target_os = "solana"))]
 impl fmt::Display for SpecError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let text = match self {
@@ -50,4 +52,5 @@ impl fmt::Display for SpecError {
     }
 }
 
+#[cfg(not(target_os = "solana"))]
 impl core::error::Error for SpecError {}

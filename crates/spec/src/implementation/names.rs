@@ -23,6 +23,7 @@ pub struct NameV1 {
 
 impl NameV1 {
     /// Encodes a name. `address` decodes back to the same source.
+    #[cfg(not(target_os = "solana"))]
     pub fn new(label: PoolRefV1, address: AddressSource) -> Self {
         let account = AccountV1::new(PoolRefV1::default(), false, false, address);
 

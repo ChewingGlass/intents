@@ -1,16 +1,17 @@
 //! The arguments of the registry's `begin_intent`, read in place from its instruction data. The
-//! planner writes them (`crates/planner/src/registry.rs`), and a program that runs an intent by
-//! CPI reads them back into the arguments of `begin_inner_intent`. One decoder here keeps the readers
-//! in step with the layout.
+//! planner writes them (`crates/planner/src/registry.rs`). The planner and the verifier read them
+//! back, and `begin_inner_intent` reads the segment layout. One decoder here keeps the readers in
+//! step with the layout.
 //!
 //! The data is Anchor's 8-byte discriminator, then in borsh: `intent`, `builder_roles`, `outputs`,
 //! `bumps`, `builder_bumps` as `Vec<u8>`, the 19-byte segment layout, then `flow` and `nested` as
 //! `Vec<u8>`.
 
-use crate::builder::IndexedInstructions;
-use crate::{Address, SpecError};
+#[cfg(not(target_os = "solana"))]
+use crate::SpecError;
 
 /// Anchor's instruction discriminator.
+#[cfg(not(target_os = "solana"))]
 pub const DISCRIMINATOR_LEN: usize = 8;
 
 /// `rent_cap: u64`, the counts of guarded accounts and built instructions, whether `end_intent`
@@ -22,6 +23,7 @@ const BUILT_AT: usize = 9;
 const ASSERTED_AT: usize = 10;
 
 /// `begin_intent`'s arguments, borrowed from its data.
+#[cfg(not(target_os = "solana"))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct VerifyArgsView<'a> {
     pub intent: &'a [u8],
@@ -43,6 +45,7 @@ pub struct SegmentLayoutView<'a> {
     bytes: &'a [u8; SEGMENT_LAYOUT_LEN],
 }
 
+#[cfg(not(target_os = "solana"))]
 impl<'a> VerifyArgsView<'a> {
     /// The whole data must be the arguments, with nothing after them.
     pub fn parse(data: &'a [u8]) -> Result<Self, SpecError> {
@@ -100,6 +103,7 @@ impl<'a> VerifyArgsView<'a> {
 }
 
 /// One step of a witnessed flow: four header bytes and four `Vec<u8>`.
+#[cfg(not(target_os = "solana"))]
 fn skip_step(rest: &mut &[u8]) -> Result<(), SpecError> {
     *rest = rest.get(4..).ok_or(SpecError::Truncated)?;
 
@@ -150,39 +154,12 @@ impl<'a> SegmentLayoutView<'a> {
     }
 }
 
-/// The indexed instructions that `begin_inner_intent` verifies for a CPI caller. They index the
-/// accounts after the check's eight fixed accounts, which end with the scratch account and the
-/// System program.
-pub struct CheckedInstructions<'a> {
-    pub accounts: &'a [Address],
-    pub instructions: IndexedInstructions<'a>,
-}
-
-impl<'a> CheckedInstructions<'a> {
-    pub fn parse(check: &'a [u8], accounts: &'a [Address]) -> Result<Self, SpecError> {
-        let mut rest = check.get(DISCRIMINATOR_LEN..).ok_or(SpecError::Truncated)?;
-        for _ in 0..4 {
-            vec_bytes(&mut rest)?;
-        }
-
-        let (_, tail) = rest.split_first_chunk::<SEGMENT_LAYOUT_LEN>().ok_or(SpecError::Truncated)?;
-        let accounts = accounts.get(INNER_FIXED_ACCOUNTS..).ok_or(SpecError::BadIndex)?;
-        let (_, mut rest) = tail.split_first().ok_or(SpecError::Truncated)?;
-        let instructions = IndexedInstructions::parse(vec_bytes(&mut rest)?)?;
-
-        Ok(Self { accounts, instructions })
-    }
-
-    pub fn address(&self, index: u8) -> Result<Address, SpecError> {
-        self.accounts.get(usize::from(index)).copied().ok_or(SpecError::BadIndex)
-    }
-}
-
 /// The fee payer, the rent payer, the two indexes, the two versions, the scratch account and the
 /// System program of `begin_inner_intent`.
 pub const INNER_FIXED_ACCOUNTS: usize = 8;
 
 /// The `u32` length that starts a borsh `Vec`.
+#[cfg(not(target_os = "solana"))]
 fn vec_len(rest: &mut &[u8]) -> Result<u32, SpecError> {
     let (len, tail) = rest.split_first_chunk::<4>().ok_or(SpecError::Truncated)?;
     *rest = tail;
@@ -191,6 +168,7 @@ fn vec_len(rest: &mut &[u8]) -> Result<u32, SpecError> {
 }
 
 /// The next borsh `Vec<u8>`: a `u32` length, then the bytes.
+#[cfg(not(target_os = "solana"))]
 fn vec_bytes<'a>(rest: &mut &'a [u8]) -> Result<&'a [u8], SpecError> {
     let len = usize::try_from(vec_len(rest)?).map_err(|_| SpecError::OutOfBounds)?;
     let (bytes, tail) = rest.split_at_checked(len).ok_or(SpecError::Truncated)?;

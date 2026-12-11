@@ -41,7 +41,7 @@ impl SegmentGuards<'_, '_> {
         };
 
         guard.snapshot().map_err(|error| {
-            msg!("begin_intent: {}", error);
+            msg!("begin_intent: {:?}", error);
             RegistryError::AssertionsRefused.into()
         })
     }
@@ -66,7 +66,7 @@ fn evaluate<'v>(snapshot: &[u8], views: impl Iterator<Item = &'v AccountView> + 
     let after: Vec<GuardedAccount<'_>> = views.zip(&data).map(|(view, data)| guarded(view, data)).collect();
 
     SnapshotView::parse(snapshot).and_then(|view| view.holds(&after)).map_err(|error| {
-        msg!("end_intent: {}", error);
+        msg!("end_intent: {:?}", error);
         RegistryError::PostconditionFailed.into()
     })
 }

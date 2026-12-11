@@ -137,6 +137,7 @@ impl<'a> Recipe<'a> {
     }
 
     /// Parses the three documents, then binds them.
+    #[cfg(not(target_os = "solana"))]
     pub fn parse(
         interface: &'a [u8],
         implementation: &'a [u8],
@@ -154,6 +155,7 @@ impl<'a> Recipe<'a> {
 
     /// [`Recipe::parse`] for an intent whose amounts are placeholders, which no amount bound checks.
     /// Only a client that finds an output before it knows the amounts uses it.
+    #[cfg(not(target_os = "solana"))]
     pub fn parse_unbounded(
         interface: &'a [u8],
         implementation: &'a [u8],
@@ -223,6 +225,7 @@ impl<'a> Recipe<'a> {
     /// landed call holds from the start of the implementation's table, and states `bumps`. History
     /// renders a landed call so, because the state that a seed or an address reads can change after
     /// the call ran. The registry checked these accounts against the recipe when the call ran.
+    #[cfg(not(target_os = "solana"))]
     pub fn state_landed_accounts(&mut self, landed: &[Address], bumps: &[u8]) -> Result<(), EngineError> {
         let table_len = self.documents.implementation.accounts()?.len();
         let table = landed.get(..table_len).ok_or(EngineError::ShortLandedAccounts)?;
@@ -296,6 +299,7 @@ impl<'a> Recipe<'a> {
     /// The address of the stated intent's signer input at `position` among those that are not the
     /// stated payer. It needs only the accounts that its seeds name, so it serves before
     /// `resolve` completes.
+    #[cfg(not(target_os = "solana"))]
     pub fn stated_signer(&self, position: u8) -> Result<Address, EngineError> {
         let signers = self.documents.implementation.stated_signers()?.ok_or(EngineError::BadStatedSigner)?;
 
@@ -362,6 +366,7 @@ impl<'a> Recipe<'a> {
     }
 
     /// The notes of a shielded recipe. Each note resolves as a static recipe's instruction does.
+    #[cfg(not(target_os = "solana"))]
     pub fn notes<'r, C: Chain>(&'r self, chain: &'r C) -> Result<Instructions<'r, C>, EngineError> {
         Instructions::new(self.context(RecipeKind::Shielded, chain)?)
     }

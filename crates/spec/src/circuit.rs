@@ -5,7 +5,7 @@
 use bytemuck::{Pod, Zeroable};
 
 use crate::code::wire_code;
-use crate::document::{DocumentView, FixedPart, NamedPart};
+use crate::document::{CheckedPart, DocumentView, FixedPart, NamedPart};
 use crate::{DocumentHeaderV1, DocumentIdV1, DocumentKind, PoolRefV1, ShieldedProtocol, SpecError, TableRefV1};
 
 wire_code! {
@@ -41,7 +41,9 @@ impl FixedPart for CircuitDocV1 {
     fn pool(&self) -> PoolRefV1 {
         self.pool
     }
+}
 
+impl CheckedPart for CircuitDocV1 {
     fn validate(circuit: &Circuit<'_>) -> Result<(), SpecError> {
         crate::name::check_id_part(circuit.name()?)?;
         circuit.protocol()?;
