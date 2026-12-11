@@ -1,11 +1,16 @@
 //! Views of the builder results. Each `parse` checks the whole layout once, so a result that parses
 //! has no byte that its fields do not account for.
 
-use super::wire::{AccountMetaV1, HashedReadyV1, InstructionHeaderV1, ReadyHeaderV1, ResultKind, ResultPointerV1};
+use super::wire::{AccountMetaV1, HashedReadyV1, InstructionHeaderV1, ResultKind};
+#[cfg(not(target_os = "solana"))]
+use super::wire::{ReadyHeaderV1, ResultPointerV1};
 use crate::region::Cursor;
-use crate::{AccountRole, Address, PodU16, SpecError};
+#[cfg(not(target_os = "solana"))]
+use crate::PodU16;
+use crate::{AccountRole, Address, SpecError};
 
 /// The result of a builder at stack height 1, which the service's simulation reads from scratch.
+#[cfg(not(target_os = "solana"))]
 #[derive(Clone, Copy)]
 pub enum StagedResult<'a> {
     Ready(Ready<'a>),
@@ -13,6 +18,7 @@ pub enum StagedResult<'a> {
     Refused(Refused<'a>),
 }
 
+#[cfg(not(target_os = "solana"))]
 impl<'a> StagedResult<'a> {
     /// `return_data` holds the `ResultPointerV1`, and `scratch` is the data of the scratch account.
     pub fn parse(return_data: &[u8], scratch: &'a [u8]) -> Result<Self, SpecError> {
@@ -34,6 +40,7 @@ impl<'a> StagedResult<'a> {
     }
 }
 
+#[cfg(not(target_os = "solana"))]
 fn more_accounts(bytes: &[u8]) -> Result<&[Address], SpecError> {
     let mut cursor = Cursor::new(bytes);
     let [count] = *cursor.fixed::<[u8; 1]>()?;
@@ -43,12 +50,14 @@ fn more_accounts(bytes: &[u8]) -> Result<&[Address], SpecError> {
     Ok(addresses)
 }
 
+#[cfg(not(target_os = "solana"))]
 #[derive(Clone, Copy, Debug)]
 pub struct Refused<'a> {
     pub code: &'a [u8],
     pub message: &'a [u8],
 }
 
+#[cfg(not(target_os = "solana"))]
 impl<'a> Refused<'a> {
     pub fn parse(bytes: &'a [u8]) -> Result<Self, SpecError> {
         let mut cursor = Cursor::new(bytes);
@@ -63,12 +72,14 @@ impl<'a> Refused<'a> {
 }
 
 /// A `Ready` result: the outputs, the signers, and the instruction section.
+#[cfg(not(target_os = "solana"))]
 #[derive(Clone, Copy)]
 pub struct Ready<'a> {
     header: &'a ReadyHeaderV1,
     rest: &'a [u8],
 }
 
+#[cfg(not(target_os = "solana"))]
 impl<'a> Ready<'a> {
     pub fn parse(bytes: &'a [u8]) -> Result<Self, SpecError> {
         let mut cursor = Cursor::new(bytes);
@@ -125,6 +136,7 @@ pub struct ReadyInstruction<'a> {
     pub data: &'a [u8],
 }
 
+#[cfg(not(target_os = "solana"))]
 impl ReadyInstruction<'_> {
     fn check_roles(&self) -> Result<(), SpecError> {
         self.accounts.iter().try_for_each(|account| account.role().map(|_| ()))

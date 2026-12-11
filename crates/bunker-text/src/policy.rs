@@ -12,6 +12,7 @@ use crate::nonce::{BadLane, BunkerNonces, EpochNonce, Lane, LaneNonce};
 
 /// How far before the Clock that it reads a text's `Valid from` starts. A load-balanced RPC's nodes
 /// can lag one another, and a node behind the one that the planner read still accepts the text.
+#[cfg(not(target_os = "solana"))]
 pub const CLOCK_SKEW_SECONDS: u64 = 30;
 
 pub const WALLET_LOOKUP_LEN: usize = 48;
@@ -178,11 +179,13 @@ pub fn bunker_open_text(cluster: &str, bunker: &Address, vault: &Address) -> Str
 
 /// A vault's wallet lookup (`programs/bunker`, `WalletLookupV1`): the bunker whose vault derives it,
 /// and the vault's index. Neither changes, so a reader of the owner reads it from the bunker.
+#[cfg(not(target_os = "solana"))]
 pub struct WalletLookup<'a> {
     bunker: &'a [u8; 32],
     vault_index: u8,
 }
 
+#[cfg(not(target_os = "solana"))]
 impl<'a> WalletLookup<'a> {
     /// The discriminator, version 1, the bunker, the vault's index, the bump, then five reserved
     /// bytes that must be zero.
@@ -210,10 +213,13 @@ impl<'a> WalletLookup<'a> {
     }
 }
 
+#[cfg(not(target_os = "solana"))]
 #[cfg(target_pointer_width = "64")]
 const _: () = assert!(core::mem::size_of::<WalletLookup<'_>>() == 16);
+#[cfg(not(target_os = "solana"))]
 #[cfg(target_pointer_width = "32")]
 const _: () = assert!(core::mem::size_of::<WalletLookup<'_>>() == 8);
+#[cfg(not(target_os = "solana"))]
 const _: () = assert!(core::mem::align_of::<WalletLookup<'_>>() == core::mem::align_of::<usize>());
 
 #[cfg(test)]

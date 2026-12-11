@@ -93,6 +93,7 @@ impl Build<'_, '_> {
         match Implementation::parse(bytes) {
             Ok(compiled) => {
                 crate::limits::check_spec(sdp_intents_spec::limits::check_implementation(&compiled), self.sink);
+                crate::limits::check_spec(sdp_intents_spec::limits::check_implementation_hints(&compiled), self.sink);
 
                 if kind == RecipeKind::Flow {
                     self.check_flow_guarantees(compiled, implements);

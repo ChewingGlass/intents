@@ -1,30 +1,46 @@
-//! The checks that `Interface::parse` runs. After them, every accessor of the view returns `Ok`.
+//! The checks that `publish` runs. The client-hint tables are opaque bytes here: each lies inside
+//! the document, and `limits` bounds its count. `hints.rs` checks what they hold, off chain.
 
-use super::rank::{bound_rank, rank_faults, RankedInput};
+use super::intent_checks::IntentCheckV1;
+use super::sources::{InterfaceReadV1, ReadInputV1};
 use super::view::{AmountUnit, Interface};
 use super::wire::{
-    InputV1, LandedOutputV1, OutputV1, INPUT_NO_EFFECT, INPUT_OPTIONAL, INPUT_RANK_HIGHER, INPUT_RANK_LOWER,
-    INPUT_SIGNER, INTERFACE_READ,
+    InputKindV1, InputV1, LandedOutputV1, OutputV1, INPUT_NO_EFFECT, INPUT_OPTIONAL, INPUT_RANK_HIGHER,
+    INPUT_RANK_LOWER, INPUT_SIGNER, INTERFACE_READ,
 };
+use super::witnesses::WitnessSourceV1;
 use crate::counts::Counts;
 use crate::post_condition::check_post_condition;
-use crate::{BaseType, PostConditionV1, SpecError, Stater, ValueRef, ValueSource, ValueType};
+use crate::{BaseType, PoolRefV1, PostConditionV1, SpecError, Stater, ValueRef, ValueSource, ValueType};
 
-impl Interface<'_> {
-    pub(super) fn validate(&self) -> Result<(), SpecError> {
-        crate::name::check_id_part(self.name()?)?;
+impl<'a> Interface<'a> {
+    /// Reads an interface with the checks of `publish`, which skip what the client hints hold. A
+    /// reader that shows or uses a hint calls `Interface::parse`.
+    pub fn parse_without_hints(bytes: &'a [u8]) -> Result<Self, SpecError> {
+        let interface = Self::parse_published(bytes)?;
+        interface.validate_without_hints()?;
 
-        let inputs = self.inputs()?;
-        let outputs = self.outputs()?;
-        let counts = Counts {
-            inputs: Some(inputs.len()),
+        Ok(interface)
+    }
+
+    pub(super) fn counts(&self) -> Result<Counts, SpecError> {
+        Ok(Counts {
+            inputs: Some(self.inputs()?.len()),
             implementation_inputs: 0,
-            outputs: Some(outputs.len()),
+            outputs: Some(self.outputs()?.len()),
             accounts: 0,
             addresses: self.addresses()?.len(),
             literals: self.literals()?.len(),
             bumps: false,
-        };
+        })
+    }
+
+    pub(super) fn validate_without_hints(&self) -> Result<(), SpecError> {
+        crate::name::check_id_part(self.name()?)?;
+
+        let inputs = self.inputs()?;
+        let outputs = self.outputs()?;
+        let counts = self.counts()?;
 
         self.display()?.check(counts)?;
         inputs.iter().try_for_each(|input| self.check_input(counts, input))?;
@@ -40,7 +56,8 @@ impl Interface<'_> {
         self.post_conditions()?.iter().try_for_each(|condition| self.check_post_condition(counts, condition))?;
         self.check_read()?;
         self.check_output_displays(counts)?;
-        self.check_landed_outputs(counts)?;
+        self.check_display_coverage()?;
+        self.check_hint_tables()?;
         self.literals()?.iter().try_for_each(|literal| {
             if matches!(ValueType::try_from(literal.value_type)?.base, BaseType::Intent | BaseType::StatedIntent) {
                 return Err(SpecError::BadCode);
@@ -91,96 +108,23 @@ impl Interface<'_> {
         })
     }
 
-    /// A landed output is a scalar of fixed size, and a read reports none.
-    fn check_landed_outputs(&self, counts: Counts) -> Result<(), SpecError> {
-        self.check_input_kinds(counts)?;
-        self.check_keywords()?;
-        self.check_sources(counts)?;
-        self.check_rank()?;
-        self.check_witness_sources()?;
-        self.check_intent_checks()?;
-        self.check_display_coverage()?;
-
-        let landed = self.landed_outputs()?;
-
-        if self.is_read() && !landed.is_empty() {
-            return Err(SpecError::BadCode);
-        }
-
-        landed.iter().try_for_each(|output| self.check_landed_output(counts, output))
-    }
-
     /// A client can offer every input: the display names it, the client fills it, or it is an
     /// option.
     fn check_display_coverage(&self) -> Result<(), SpecError> {
         let display = self.display()?;
+        let sources = self.input_sources()?;
+        let has_source = |index: u8| sources.iter().any(|entry| entry.input == index);
         let shown =
             |index: u8| display.placeholders().any(|placeholder| placeholder == Ok(crate::Placeholder::Input(index)));
 
         self.inputs()?.iter().zip(0u8..).try_for_each(|(input, index)| {
-            let covered = input.signer() || input.optional() || shown(index) || self.input_source(index)?.is_some();
+            let covered = input.signer() || input.optional() || shown(index) || has_source(index);
 
             match covered {
                 true => Ok(()),
                 false => Err(SpecError::BadIndex),
             }
         })
-    }
-
-    /// The ranked inputs keep the rank rule (`super::rank`). The first pass decodes each ranked
-    /// input, so the second drops no decode error.
-    fn check_rank(&self) -> Result<(), SpecError> {
-        let inputs = self.inputs()?;
-
-        inputs.iter().zip(0u8..).try_for_each(|(input, position)| self.ranked_input(input, position).map(|_| ()))?;
-
-        let ranked =
-            inputs.iter().zip(0u8..).filter_map(|(input, position)| self.ranked_input(input, position).ok().flatten());
-
-        match rank_faults(ranked).next() {
-            None => Ok(()),
-            Some(_) => Err(SpecError::BadCode),
-        }
-    }
-
-    fn ranked_input(&self, input: &InputV1, position: u8) -> Result<Option<RankedInput>, SpecError> {
-        let Some(rank) = input.rank()? else { return Ok(None) };
-
-        Ok(Some(RankedInput {
-            position,
-            rank,
-            value_type: input.value_type()?,
-            filled_by_read: matches!(self.input_source(position)?, Some(super::InputSource::From { .. })),
-            bound_rank: bound_rank(self.post_conditions()?, position),
-        }))
-    }
-
-    /// Each input and each output names one kind at most, as a kind of a labels list spells it.
-    fn check_input_kinds(&self, counts: Counts) -> Result<(), SpecError> {
-        core::str::from_utf8(self.text(self.suggestions().name)?).map_err(|_| SpecError::BadCode)?;
-
-        let inputs = counts.inputs.unwrap_or_default();
-        let outputs = counts.outputs.unwrap_or_default();
-
-        crate::input_checks::check_input_kinds(self, self.input_kinds()?, inputs, outputs)
-    }
-
-    /// A landed output's display names a mint. The planner reads its decimals from the chain.
-    fn check_landed_output(&self, counts: Counts, output: &LandedOutputV1) -> Result<(), SpecError> {
-        self.text(output.name)?;
-        let value_type = output.value_type()?;
-
-        if value_type.fixed_len().is_none() {
-            return Err(SpecError::BadCode);
-        }
-
-        let amount_mint = output.amount_mint()?;
-
-        if matches!(self.amount_unit(amount_mint), Ok(AmountUnit::Decimals(_))) {
-            return Err(SpecError::BadIndex);
-        }
-
-        self.check_amount_mint(counts, value_type, amount_mint)
     }
 
     /// An `amount` display names a mint for an integer, or a `u8` that holds its decimals, so the
@@ -193,6 +137,7 @@ impl Interface<'_> {
         }
 
         self.text(input.name)?;
+        input.rank()?;
         let value_type = input.value_type()?;
         let amount_mint = input.amount_mint()?;
 
@@ -205,7 +150,12 @@ impl Interface<'_> {
         self.check_amount_mint(counts, value_type, amount_mint)
     }
 
-    fn check_amount_mint(&self, counts: Counts, value_type: ValueType, amount_mint: ValueRef) -> Result<(), SpecError> {
+    pub(super) fn check_amount_mint(
+        &self,
+        counts: Counts,
+        value_type: ValueType,
+        amount_mint: ValueRef,
+    ) -> Result<(), SpecError> {
         if amount_mint.source == ValueSource::None {
             return Ok(());
         }
@@ -245,6 +195,22 @@ impl Interface<'_> {
             | ValueSource::ImplementationInput
             | ValueSource::StatedBuild => Err(SpecError::BadIndex),
         }
+    }
+
+    /// Each client-hint table lies inside the document.
+    fn check_hint_tables(&self) -> Result<(), SpecError> {
+        let fixed = self.fixed();
+
+        self.text(fixed.suggestions.name)?;
+        self.table::<InputKindV1>(fixed.suggestions.input_kinds)?;
+        self.table::<LandedOutputV1>(fixed.landed_outputs)?;
+        self.table::<InterfaceReadV1>(fixed.reads)?;
+        self.table::<ReadInputV1>(fixed.read_inputs)?;
+        self.table::<PoolRefV1>(fixed.keywords)?;
+        self.table::<WitnessSourceV1>(fixed.witness_sources)?;
+        self.table::<IntentCheckV1>(fixed.intent_checks)?;
+
+        Ok(())
     }
 
     /// An intent output is one intent, never a list of them. A read's `intent` output holds a stated
@@ -305,7 +271,55 @@ impl Interface<'_> {
 #[cfg(test)]
 mod tests {
     use crate::test_support::InterfaceFixture;
+    use crate::wire::{InputSourceV1, InterfaceDocV1};
     use crate::{CheckKind, Interface, SpecError, ValueRefV1};
+
+    fn publish(fixture: &InterfaceFixture) -> Result<(), SpecError> {
+        Interface::parse_without_hints(&fixture.build()).map(|_| ())
+    }
+
+    /// A source covers an input that the display does not name. `publish` tests only that a
+    /// source entry exists, and does not decode it.
+    #[test]
+    fn publish_refuses_an_input_that_no_display_names_and_no_source_fills() {
+        let mut fixture = InterfaceFixture::token_transfer();
+        fixture.display = fixture.text(b"Send {i3} {i2}");
+        assert_eq!(publish(&fixture), Err(SpecError::BadIndex));
+
+        fixture.input_sources = vec![InputSourceV1 { input: 1, kind: 9, payload: [0; 6] }];
+        assert_eq!(publish(&fixture), Ok(()));
+        assert_eq!(Interface::parse(&fixture.build()).err(), Some(SpecError::BadCode));
+    }
+
+    /// The compat rule reads an input's rank, so the rank flags have one meaning at `publish`.
+    #[test]
+    fn publish_refuses_an_input_that_ranks_both_ways() {
+        let mut fixture = InterfaceFixture::token_transfer();
+        fixture.inputs[3].flags |= 8 | 16;
+
+        assert_eq!(publish(&fixture), Err(SpecError::BadCode));
+    }
+
+    /// A hint table is opaque at `publish`, but it must lie inside the document.
+    #[test]
+    fn publish_refuses_a_hint_table_outside_the_document() {
+        let mut bytes = InterfaceFixture::token_transfer().build();
+        let end = u16::try_from(bytes.len()).unwrap();
+        let fixed: &mut InterfaceDocV1 = bytemuck::from_bytes_mut(&mut bytes[..size_of::<InterfaceDocV1>()]);
+        fixed.witness_sources.offset = crate::PodU16::new(end);
+        fixed.witness_sources.count = 1;
+
+        assert_eq!(Interface::parse_without_hints(&bytes).err(), Some(SpecError::OutOfBounds));
+    }
+
+    #[test]
+    fn publish_accepts_a_bad_keyword_that_every_reader_refuses() {
+        let mut fixture = InterfaceFixture::token_transfer();
+        fixture.keywords = vec![fixture.text(b"Not Lowercase")];
+
+        assert_eq!(publish(&fixture), Ok(()));
+        assert_eq!(Interface::parse(&fixture.build()).err(), Some(SpecError::BadText));
+    }
 
     #[test]
     fn refuses_an_amount_display_whose_mint_is_not_a_mint() {

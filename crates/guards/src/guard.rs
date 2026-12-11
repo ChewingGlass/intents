@@ -8,6 +8,7 @@ use sdp_intents_spec::Address;
 
 use crate::coverage::RemoteBuild;
 use crate::guards::{GuardInputs, GuardedAccount, Scope};
+#[cfg(not(target_os = "solana"))]
 use crate::snapshot::SnapshotView;
 use crate::GuardError;
 
@@ -35,6 +36,7 @@ impl Guard<'_, '_> {
 
     /// Fails unless every guard holds from `self.accounts` to `after`, the same accounts after the
     /// span. It evaluates the snapshot as `end_intent` does.
+    #[cfg(not(target_os = "solana"))]
     pub fn holds(&self, after: &[GuardedAccount<'_>]) -> Result<(), GuardError> {
         let bytes = self.snapshot()?;
 
@@ -45,6 +47,7 @@ impl Guard<'_, '_> {
     /// each native kind, the supply of each mint of a kept key, and the accounts that held nothing.
     /// The planner checks a simulation with it, as `end_intent` checks the chain, because its
     /// own check of the amounts reads the fee that the simulation charged.
+    #[cfg(not(target_os = "solana"))]
     pub fn authorities_hold(&self, after: &[GuardedAccount<'_>]) -> Result<(), GuardError> {
         let conditions = self.recipe.conditions(self.outputs)?.collect::<Result<Vec<_>, _>>()?;
         let bytes = self.inputs(conditions)?.snapshot(Scope::Authorities)?;

@@ -326,7 +326,7 @@ fn organization_name(passed: &[AccountView], publisher: &SpecAddress) -> Result<
 }
 
 pub(super) fn not_rendered(error: RenderError) -> anchor_lang::Error {
-    msg!("begin_inner_intent: {}", error);
+    msg!("begin_inner_intent: {:?}", error);
 
     RegistryError::BadMessage.into()
 }

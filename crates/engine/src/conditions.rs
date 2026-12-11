@@ -15,6 +15,7 @@ pub type Condition = Check<Address, u128>;
 
 impl<'a> Recipe<'a> {
     /// `outputs` holds the interface's outputs in borsh, as a builder returns them.
+    #[cfg(not(target_os = "solana"))]
     pub fn conditions<'r>(
         &'r self,
         outputs: &'r [u8],

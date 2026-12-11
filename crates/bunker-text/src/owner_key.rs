@@ -21,6 +21,7 @@ pub const OWNER_KEY_VERSION: u8 = 1;
 
 /// The owner that a stored key controls as: the SHA-256 of the key, which `BunkerV1.owner` records
 /// and the key account's seeds name.
+#[cfg(not(target_os = "solana"))]
 pub fn stored_key_owner(public_key: &[u8]) -> [u8; 32] {
     solana_sha256_hasher::hashv(&[public_key]).to_bytes()
 }
@@ -104,6 +105,7 @@ pub const fn owner_key_fixed_len(kind: OwnerKind) -> usize {
 }
 
 /// The length of the key account of `kind` that lists `bunkers` bunkers.
+#[cfg(not(target_os = "solana"))]
 pub fn owner_key_len(kind: OwnerKind, bunkers: usize) -> Option<usize> {
     bunkers.checked_mul(OWNED_BUNKER_LEN)?.checked_add(owner_key_fixed_len(kind))
 }

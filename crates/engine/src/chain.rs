@@ -11,6 +11,7 @@ pub struct AccountData<'a> {
 
 impl AccountData<'_> {
     /// Anyone can send lamports to an address, so an account with lamports and no data is not new.
+    #[cfg(not(target_os = "solana"))]
     pub fn holds_lamports_or_data(&self) -> bool {
         self.lamports > 0 || !self.data.is_empty()
     }

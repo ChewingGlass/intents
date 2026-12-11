@@ -147,7 +147,7 @@ impl Publish {
 
         match kind {
             DocumentKind::Interface => {
-                let interface = Interface::parse(document).map_err(|_| RegistryError::BadDocument)?;
+                let interface = Interface::parse_without_hints(document).map_err(|_| RegistryError::BadDocument)?;
                 crate::limits::check_interface(&interface)?;
                 interface.bound_name::<ProgramHasher>().map_err(|_| RegistryError::WrongNameHash)?;
                 let target = self.target(kind, interface.id())?;
@@ -156,7 +156,8 @@ impl Publish {
                 Ok(Published::new(target, interface.id(), false, 0))
             }
             DocumentKind::Implementation => {
-                let implementation = Implementation::parse(document).map_err(|_| RegistryError::BadDocument)?;
+                let implementation =
+                    Implementation::parse_without_hints(document).map_err(|_| RegistryError::BadDocument)?;
                 crate::limits::check_implementation(&implementation)?;
                 implementation.bind_names::<ProgramHasher>().map_err(|_| RegistryError::WrongNameHash)?;
                 require!(*implementation.cluster() == crate::CLUSTER, RegistryError::WrongCluster);

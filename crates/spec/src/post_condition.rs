@@ -155,6 +155,7 @@ impl<A: Copy, N: Copy> Check<A, N> {
     }
 
     /// The account that the check names as a sender or a receiver of value.
+    #[cfg(not(target_os = "solana"))]
     pub fn sender_or_receiver(&self) -> Option<A> {
         match *self {
             Self::Outflow { from, .. } | Self::NoOtherOutflows { from } | Self::Closes { from, .. } => Some(from),

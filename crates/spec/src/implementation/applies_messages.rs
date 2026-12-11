@@ -4,11 +4,15 @@
 //!
 //! Nobody signs a message, and no check reads it.
 
+#[cfg(not(target_os = "solana"))]
 use super::view::Implementation;
-use crate::{PoolRefV1, SpecError};
+use crate::PoolRefV1;
+#[cfg(not(target_os = "solana"))]
+use crate::SpecError;
 
 const _: () = assert!(core::mem::size_of::<PoolRefV1>() == 4);
 
+#[cfg(not(target_os = "solana"))]
 impl<'a> Implementation<'a> {
     fn applies_messages(&self) -> Result<&'a [PoolRefV1], SpecError> {
         self.table(self.fixed().applies_messages)

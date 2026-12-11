@@ -148,6 +148,8 @@ pub(crate) struct InterfaceFixture {
     pub(crate) inputs: Vec<InputV1>,
     pub(crate) outputs: Vec<OutputV1>,
     pub(crate) post_conditions: Vec<PostConditionV1>,
+    pub(crate) input_sources: Vec<InputSourceV1>,
+    pub(crate) keywords: Vec<PoolRefV1>,
     pub(crate) version: crate::wire::SemverV1,
     name: PoolRefV1,
     pub(crate) display: PoolRefV1,
@@ -188,7 +190,17 @@ impl InterfaceFixture {
 
         let version = crate::wire::SemverV1 { major: PodU16::new(1), ..crate::wire::SemverV1::default() };
 
-        Self { inputs, outputs: Vec::new(), post_conditions, version, name, display, pool }
+        Self {
+            inputs,
+            outputs: Vec::new(),
+            post_conditions,
+            input_sources: Vec::new(),
+            keywords: Vec::new(),
+            version,
+            name,
+            display,
+            pool,
+        }
     }
 
     pub(crate) fn text(&mut self, bytes: &[u8]) -> PoolRefV1 {
@@ -207,6 +219,8 @@ impl InterfaceFixture {
             post_conditions: writer.table(&self.post_conditions),
             addresses: writer.table::<Address>(&[]),
             literals: writer.table::<LiteralV1>(&[]),
+            input_sources: writer.table(&self.input_sources),
+            keywords: writer.table(&self.keywords),
             pool: writer.pool(&self.pool),
             ..InterfaceDocV1::default()
         };

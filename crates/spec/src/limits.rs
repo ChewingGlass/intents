@@ -229,13 +229,19 @@ pub fn check_implementation(implementation: &Implementation<'_>) -> Result<(), L
         Bound::table("step inputs", step_inputs, STEP_INPUTS),
     ])?;
 
-    implementation.outcomes()?.iter().try_for_each(|outcome| {
-        Bound::bytes("bytes of an outcome's message", outcome.message, TEMPLATE_BYTES).check()
-    })?;
     implementation
         .names()?
         .iter()
         .try_for_each(|name| Bound::bytes("bytes of a name's label", name.label, TEMPLATE_BYTES).check())
+}
+
+/// The limits of what the client-hint tables hold. `publish` bounds only their counts.
+#[cfg(not(target_os = "solana"))]
+pub fn check_implementation_hints(implementation: &Implementation<'_>) -> Result<(), LimitError> {
+    implementation
+        .outcomes()?
+        .iter()
+        .try_for_each(|outcome| Bound::bytes("bytes of an outcome's message", outcome.message, TEMPLATE_BYTES).check())
 }
 
 pub fn check_circuit(circuit: &Circuit<'_>) -> Result<(), LimitError> {

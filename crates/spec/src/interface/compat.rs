@@ -35,6 +35,7 @@ impl From<SpecError> for CompatError {
     }
 }
 
+#[cfg(not(target_os = "solana"))]
 impl core::fmt::Display for CompatError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         let text = match self {

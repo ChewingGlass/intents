@@ -20,19 +20,23 @@ pub const TESTNET: Address = Address([
     113, 120, 113, 97, 220, 33,
 ]);
 
+#[cfg(not(target_os = "solana"))]
 const NAMED: [(&str, Address); 3] = [("mainnet", MAINNET), ("devnet", DEVNET), ("testnet", TESTNET)];
 
 /// The name of the cluster with this genesis hash, when it has one.
+#[cfg(not(target_os = "solana"))]
 pub fn name(genesis_hash: &Address) -> Option<&'static str> {
     NAMED.iter().find(|(_, hash)| hash == genesis_hash).map(|(name, _)| *name)
 }
 
 /// The name of each cluster that has one.
+#[cfg(not(target_os = "solana"))]
 pub fn names() -> impl Iterator<Item = &'static str> {
     NAMED.iter().map(|(name, _)| *name)
 }
 
 /// The genesis hash of the cluster with this name.
+#[cfg(not(target_os = "solana"))]
 pub fn genesis_hash(name: &str) -> Option<Address> {
     NAMED.iter().find(|(named, _)| *named == name).map(|(_, hash)| *hash)
 }

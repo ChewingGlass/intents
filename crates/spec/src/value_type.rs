@@ -65,6 +65,7 @@ impl BaseType {
     }
 
     /// The little-endian encoding of an integer type at its own width, or `None` for another type.
+    #[cfg(not(target_os = "solana"))]
     pub fn integer_encoding(self) -> Option<Encoding> {
         INTEGER_ENCODINGS.into_iter().find(|(base, _)| *base == self).map(|(_, encoding)| encoding)
     }

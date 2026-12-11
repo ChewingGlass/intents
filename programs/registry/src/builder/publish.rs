@@ -86,12 +86,12 @@ impl<'a> Document<'a> {
 
         let bad = |_| Stop::from(Refusal::BadDocument);
 
-        if let Ok(interface) = Interface::parse(bytes) {
+        if let Ok(interface) = Interface::parse_without_hints(bytes) {
             let name = interface.bound_name::<ProgramHasher>().map_err(bad)?;
             return Ok(Self { kind: DocumentKind::Interface, id: interface.id(), name, implements: None });
         }
 
-        if let Ok(implementation) = Implementation::parse(bytes) {
+        if let Ok(implementation) = Implementation::parse_without_hints(bytes) {
             let implements = Some((implementation.implements(), implementation.fixed_tier().map_err(bad)?));
             let name = implementation.bind_names::<ProgramHasher>().map_err(bad)?;
             return Ok(Self { kind: DocumentKind::Implementation, id: implementation.id(), name, implements });
@@ -270,7 +270,8 @@ impl<'a> InterfaceTarget<'a> {
 
         let version_data = owned_data(version, InterfaceV1::DISCRIMINATOR).map_err(|_| Refusal::NoInterfaceVersion)?;
         let interface_document = version_account::document(&version_data).map_err(|_| Refusal::NoInterfaceVersion)?;
-        let name = Interface::parse(interface_document).and_then(|interface| interface.bound_name::<ProgramHasher>());
+        let name = Interface::parse_without_hints(interface_document)
+            .and_then(|interface| interface.bound_name::<ProgramHasher>());
         let name = name.map_err(|_| Refusal::NoInterfaceVersion)?;
         let organization = Organization::read(organization)?;
         let id =

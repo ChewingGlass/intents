@@ -23,7 +23,10 @@ impl FixedPart for InterfaceDocV1 {
     fn pool(&self) -> PoolRefV1 {
         self.pool
     }
+}
 
+#[cfg(not(target_os = "solana"))]
+impl crate::document::CheckedPart for InterfaceDocV1 {
     fn validate(document: &Interface<'_>) -> Result<(), SpecError> {
         document.validate()
     }
@@ -66,6 +69,7 @@ impl<'a> Interface<'a> {
     }
 
     /// The kind of the suggestions for input `input`, such as `mint`.
+    #[cfg(not(target_os = "solana"))]
     pub fn input_kind(&self, input: u8) -> Result<Option<&'a str>, SpecError> {
         let Some(entry) = self.input_kinds()?.iter().find(|entry| entry.input == input) else { return Ok(None) };
 
@@ -73,6 +77,7 @@ impl<'a> Interface<'a> {
     }
 
     /// The label kind of output `output`, such as `multisig`.
+    #[cfg(not(target_os = "solana"))]
     pub fn output_kind(&self, output: u8) -> Result<Option<&'a str>, SpecError> {
         self.input_kind(output | super::wire::OUTPUT_KIND)
     }

@@ -74,9 +74,13 @@ pub trait FixedPart: Pod {
     const KIND: DocumentKind;
 
     fn pool(&self) -> PoolRefV1;
+}
 
-    /// The checks of the kind's tables, which [`DocumentView::parse`] runs. A kind has no default,
-    /// so each kind states its own checks.
+/// The fixed part of a kind that [`DocumentView::parse`] reads. An interface and an implementation
+/// implement it only off chain, because their checks include the client hints. A program reads
+/// them with `parse_without_hints`.
+pub trait CheckedPart: FixedPart {
+    /// The checks of the kind's tables. A kind has no default, so each kind states its own checks.
     fn validate(document: &DocumentView<'_, Self>) -> Result<(), SpecError>;
 }
 
@@ -98,6 +102,7 @@ pub trait RecipePart: NamedPart {
 }
 
 /// A document view whose pool holds the bytes that its tables name.
+#[cfg(not(target_os = "solana"))]
 pub(crate) trait Texts<'a> {
     fn text(&self, range: PoolRefV1) -> Result<&'a [u8], SpecError>;
 }
@@ -111,7 +116,7 @@ pub struct DocumentView<'a, T> {
     fixed: &'a T,
 }
 
-impl<'a, T: FixedPart> DocumentView<'a, T> {
+impl<'a, T: CheckedPart> DocumentView<'a, T> {
     /// Reads the document and runs the checks of its kind.
     pub fn parse(bytes: &'a [u8]) -> Result<Self, SpecError> {
         let document = Self::read(bytes)?;
@@ -119,7 +124,9 @@ impl<'a, T: FixedPart> DocumentView<'a, T> {
 
         Ok(document)
     }
+}
 
+impl<'a, T: FixedPart> DocumentView<'a, T> {
     /// Checks the header and reads the fixed part.
     fn read(bytes: &'a [u8]) -> Result<Self, SpecError> {
         let header: &DocumentHeaderV1 = Region::new(bytes).fixed(0)?;
@@ -149,6 +156,7 @@ impl<'a, T: FixedPart> DocumentView<'a, T> {
     }
 }
 
+#[cfg(not(target_os = "solana"))]
 impl<'a, T: FixedPart> Texts<'a> for DocumentView<'a, T> {
     fn text(&self, range: PoolRefV1) -> Result<&'a [u8], SpecError> {
         DocumentView::text(self, range)
