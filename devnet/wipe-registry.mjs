@@ -4,6 +4,10 @@
 //     node devnet/wipe-registry.mjs --dry-run [--doppler]
 //     node devnet/wipe-registry.mjs --keypair <registry admin> [--doppler]
 //
+// A config of the layout before `pause_authority` blocks every other registry instruction. So the
+// script first sends the temporary `migrate_config` for it. That moves the pause authority from the
+// old `DefinitionPauseV1` account into the config, and closes the old account to the admin.
+//
 // The script lists the registry accounts by kind with their rent. It saves a snapshot of the
 // bunker accounts, the label books, the other kept registry accounts and the vault balances to
 // `target/devnet/wipe-before.json`. `--dry-run` sends nothing.
@@ -44,16 +48,21 @@ const { values: args } = parseArgs({
 
 const CLOSED_KINDS = ["VersionIndexV1", "InterfaceV1", "ImplementationV1", "CircuitV1", "BufferV1"];
 const KEPT_KINDS = ["RegistryConfigV1", "OrganizationV1", "LabelsV1", "IntentScratchV1"];
+const MIGRATED_KINDS = ["DefinitionPauseV1"];
 const KINDS = new Map(
-  [...CLOSED_KINDS, ...KEPT_KINDS].map((kind) => [
+  [...CLOSED_KINDS, ...KEPT_KINDS, ...MIGRATED_KINDS].map((kind) => [
     discriminator(`account:${kind}`).toString("hex"),
     kind,
   ])
 );
 const CONFIG_ADMIN_AT = 8;
+const CONFIG_BEFORE_PAUSE_LEN = 8 + 33;
+const CONFIG_PAUSE_AUTHORITY_AT = 8 + 33;
+const DEFINITION_PAUSE_AUTHORITY_AT = 8;
 const LABELS_OWNER_AT = 8 + 32;
 const PACKET_BYTES = 1232;
 const MULTIPLE_ACCOUNTS_LIMIT = 100;
+const SYSTEM_PROGRAM = "11111111111111111111111111111111";
 const LAMPORTS_PER_SOL = 1_000_000_000;
 const SNAPSHOTS = new URL("../target/devnet/", import.meta.url);
 
@@ -186,11 +195,11 @@ function differences(before, after) {
 }
 
 function report(registry) {
-  const kinds = [...CLOSED_KINDS, ...KEPT_KINDS, "unknown"];
+  const kinds = [...CLOSED_KINDS, ...MIGRATED_KINDS, ...KEPT_KINDS, "unknown"];
   for (const kind of kinds) {
     const accounts = registry.filter((account) => account.kind === kind);
     const rent = accounts.reduce((sum, account) => sum + account.lamports, 0);
-    const action = CLOSED_KINDS.includes(kind) ? "close" : "keep";
+    const action = CLOSED_KINDS.includes(kind) || MIGRATED_KINDS.includes(kind) ? "close" : "keep";
     console.log(
       `  ${kind.padEnd(18)} ${String(accounts.length).padStart(4)} ${sol(rent)} ${action}`
     );
@@ -204,7 +213,64 @@ function configAdmin(registry) {
   return base58(configs[0].data.subarray(CONFIG_ADMIN_AT, CONFIG_ADMIN_AT + 32));
 }
 
-const CONFIG = base58(findProgramAddress([Buffer.from("config")], fromBase58(REGISTRY_PROGRAM)));
+const registryAddress = (seed) =>
+  base58(findProgramAddress([Buffer.from(seed)], fromBase58(REGISTRY_PROGRAM)));
+const CONFIG = registryAddress("config");
+const DEFINITION_PAUSE = registryAddress("definition-pause");
+
+function adminSigner(admin) {
+  const signer = keypairFile(args.keypair);
+  if (signer.address !== admin)
+    throw new Error(`the keypair is ${signer.address}, not the registry admin ${admin}`);
+
+  return signer;
+}
+
+/// The admin signs, pays the rent of the grown config, and takes the rent of the old pause account.
+function migrateConfigInstruction(admin) {
+  const accounts = [
+    meta(CONFIG, { writable: true }),
+    meta(admin, { signer: true, writable: true }),
+    meta(DEFINITION_PAUSE, { writable: true }),
+    meta(SYSTEM_PROGRAM),
+  ];
+
+  return { program: REGISTRY_PROGRAM, accounts, data: discriminator("global:migrate_config") };
+}
+
+/// Sends `migrate_config` when the config has the layout before `pause_authority`, and checks the
+/// result. Returns whether it sent the migration.
+async function migrateConfig(admin) {
+  const [config, pause] = await accountsAt([CONFIG, DEFINITION_PAUSE]);
+  if (config.data.length !== CONFIG_BEFORE_PAUSE_LEN) {
+    console.log(`config ${CONFIG}: ${config.data.length} bytes, no migration`);
+    return false;
+  }
+
+  if (pause === undefined || kindOf(pause.data) !== "DefinitionPauseV1")
+    throw new Error(
+      `the config needs migrate_config, but ${DEFINITION_PAUSE} holds no DefinitionPauseV1`
+    );
+
+  const pauseAuthority = pause.data.subarray(
+    DEFINITION_PAUSE_AUTHORITY_AT,
+    DEFINITION_PAUSE_AUTHORITY_AT + 32
+  );
+  console.log(
+    `config ${CONFIG}: ${config.data.length} bytes. migrate_config: pause authority ${base58(pauseAuthority)}, close ${DEFINITION_PAUSE} for ${sol(pause.lamports)}`
+  );
+  if (args["dry-run"]) return false;
+
+  const sent = await send(rpc, [adminSigner(admin)], [migrateConfigInstruction(admin)]);
+  console.log(`  migrated: ${sent}`);
+
+  const [migrated, closed] = await accountsAt([CONFIG, DEFINITION_PAUSE]);
+  const stored = migrated?.data.subarray(CONFIG_PAUSE_AUTHORITY_AT);
+  if (stored === undefined || !stored.equals(pauseAuthority) || closed !== undefined)
+    throw new Error("migrate_config did not write the pause authority or close the old account");
+
+  return true;
+}
 
 /// The admin signs, and takes the rent as the recipient.
 function closeDocumentAccount(admin, account) {
@@ -237,9 +303,7 @@ function batches(admin, accounts) {
 }
 
 async function wipe(admin, transactions) {
-  const payer = keypairFile(args.keypair);
-  if (payer.address !== admin)
-    throw new Error(`the keypair is ${payer.address}, not the registry admin ${admin}`);
+  const payer = adminSigner(admin);
 
   for (const [at, instructions] of transactions.entries()) {
     const sent = await send(rpc, [payer], instructions);
@@ -248,11 +312,12 @@ async function wipe(admin, transactions) {
 }
 
 try {
-  const registry = await registryAccounts();
+  const listed = await registryAccounts();
+  const admin = configAdmin(listed);
+  const registry = (await migrateConfig(admin)) ? await registryAccounts() : listed;
   console.log(`registry ${REGISTRY_PROGRAM}: ${registry.length} accounts`);
   report(registry);
 
-  const admin = configAdmin(registry);
   const before = await snapshot(registry, admin);
   save("wipe-before.json", before);
 
