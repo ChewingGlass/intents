@@ -80,11 +80,13 @@ pub fn document(data: &[u8]) -> Result<&[u8]> {
     Ok(data.get(FIXED_LEN..).ok_or(RegistryError::WrongAccount)?)
 }
 
-/// The id that a document of `kind` holds.
+/// The id that a document of `kind` holds. `document` comes from [`load`], so `publish` validated it.
 pub fn document_id(kind: DocumentKind, document: &[u8]) -> Result<&DocumentIdV1> {
     let id = match kind {
-        DocumentKind::Interface => Interface::parse(document).map(|interface| interface.id()),
-        DocumentKind::Implementation => Implementation::parse(document).map(|implementation| implementation.id()),
+        DocumentKind::Interface => Interface::parse_published(document).map(|interface| interface.id()),
+        DocumentKind::Implementation => {
+            Implementation::parse_published(document).map(|implementation| implementation.id())
+        }
         DocumentKind::Circuit => Circuit::parse(document).map(|circuit| circuit.id()),
         DocumentKind::Intent => return Err(RegistryError::WrongIndexKind.into()),
     };

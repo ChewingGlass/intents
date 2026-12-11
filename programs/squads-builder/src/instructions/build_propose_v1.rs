@@ -7,6 +7,7 @@ use pinocchio::account::Ref;
 use sdp_intents_builder::programs::SYSTEM;
 use sdp_intents_builder::stated::{build_stated, CheckedSegment, Resolved, Stating, Versions, ViewChain};
 use sdp_intents_builder::{Build, BuildError, Meta};
+use sdp_intents_spec::wire::DocumentKind;
 use squads_builder_layout::{LookupTable, NO_EXPIRY};
 
 use crate::checks_output;
@@ -207,12 +208,15 @@ impl Proposed<'_> {
         let views: Vec<AccountView> =
             named.iter().map(|account| *account.account()).chain(earlier.iter().copied()).collect();
         let chain = ViewChain::borrow(&views).map_err(|stop| stop.widen())?;
-        let version = |account: &UncheckedAccount| chain.version(account.address()).map_err(Refusal::from);
-        let documents = [version(&accounts.interface)?, version(&accounts.implementation)?];
+        let version = |account: &UncheckedAccount, kind| chain.version(account.address(), kind).map_err(Refusal::from);
+        let documents = [
+            version(&accounts.interface, DocumentKind::Interface)?,
+            version(&accounts.implementation, DocumentKind::Implementation)?,
+        ];
         let address = |account: &UncheckedAccount| sdp_intents_spec::Address(account.address().to_bytes());
         let versions =
             Versions { documents, addresses: [address(&accounts.interface), address(&accounts.implementation)] };
-        let flow = sdp_intents_spec::Implementation::parse(documents[1])
+        let flow = sdp_intents_spec::Implementation::parse_published(documents[1])
             .and_then(|implementation| implementation.recipe())
             .is_ok_and(|kind| kind == sdp_intents_spec::RecipeKind::Flow);
 

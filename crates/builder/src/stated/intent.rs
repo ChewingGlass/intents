@@ -49,7 +49,7 @@ pub fn build_stated(
     stated_build: &[u8],
 ) -> Result<Resolved, Stop> {
     let [_, implementation] = versions.documents;
-    let kind = sdp_intents_spec::Implementation::parse(implementation).and_then(|parsed| parsed.recipe());
+    let kind = sdp_intents_spec::Implementation::parse_published(implementation).and_then(|parsed| parsed.recipe());
 
     match kind.map_err(|_| Refusal::BadIntent)? {
         RecipeKind::Flow => super::flow::build_flow(stating, versions.documents, intent, stated_build),
