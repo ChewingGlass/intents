@@ -222,6 +222,7 @@ function ImplementationItem(props: Props & { implementation: ListedImplementatio
           deprecated
         </span>
       )}
+      {implementation.paused && <span className="badge badge-amber">paused</span>}
     </button>
   );
 }

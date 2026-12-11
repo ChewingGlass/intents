@@ -165,6 +165,38 @@ fn squads_runs_the_check_when_a_member_executes_directly() {
     assert_eq!(lamports(&setup.svm, &setup.to), SOL);
 }
 
+/// The pause authority pauses the stored transfer's implementation after the proposal and the
+/// approval. The stored check passes the transfer's index accounts to `begin_inner_intent` when
+/// Squads executes, so the execution refuses, and it runs once the implementation is unpaused.
+#[test]
+fn a_definition_paused_after_the_proposal_stops_its_execution() {
+    let (mut setup, member) = keypair_setup(ALL_PERMISSIONS).unwrap();
+    let message = proposed(&mut setup, &member).unwrap();
+    let vote = vote_plan(&setup, Vote::Approve, NEXT_INDEX, &member.pubkey()).unwrap();
+    send_plan(&mut setup.svm, &vote, &[&member]).unwrap();
+
+    let admin = crate::svm::registry_admin();
+    let index = setup.organization.index(sdp_intents_spec::wire::DocumentKind::Implementation, Transfer::Static.name());
+    let instructions = [
+        crate::client::initialize_definition_pause(&admin.pubkey(), &admin.pubkey(), &admin.pubkey()),
+        crate::client::set_definition_paused(&admin.pubkey(), &index, true),
+    ];
+    crate::svm::send(&mut setup.svm, &instructions, &[&admin]).unwrap();
+
+    let refused = execute_directly(&mut setup, NEXT_INDEX, &message, &member).unwrap_err();
+    assert!(refused.is(registry::RegistryError::DefinitionPaused), "{refused}");
+    assert_eq!(lamports(&setup.svm, &setup.to), 0);
+
+    crate::svm::send(
+        &mut setup.svm,
+        &[crate::client::set_definition_paused(&admin.pubkey(), &index, false)],
+        &[&admin],
+    )
+    .unwrap();
+    execute_directly(&mut setup, NEXT_INDEX, &message, &member).unwrap();
+    assert_eq!(lamports(&setup.svm, &setup.to), SOL);
+}
+
 /// Someone funds the binding signer before the execution. The registry writes the guards only to a
 /// binding signer with no lamports, so the first stored check moves them to the vault.
 #[test]

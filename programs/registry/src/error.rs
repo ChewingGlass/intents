@@ -142,4 +142,8 @@ pub enum RegistryError {
     ScratchExists,
     #[msg("begin_inner_intent runs only by CPI, from the program that runs its instructions")]
     InnerIntentAtTopLevel,
+    #[msg("The definition pause authority paused an interface or an implementation that the intent uses")]
+    DefinitionPaused,
+    #[msg("The signer is not the definition pause authority")]
+    NotPauseAuthority,
 }

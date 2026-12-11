@@ -1,0 +1,44 @@
+{
+  "spec": "sdp-intents@2",
+  "kind": "implementation",
+  "id": "chewing.glass/sdp.registry.setDefinitionPaused",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "chewing.glass/registry.setDefinitionPaused@^1",
+  "message": "set paused of {outputs.kind} {inputs.document} to {inputs.paused} as definition pause authority {inputs.authority}; while it is paused, no intent that uses it begins",
+  "recipe": {
+    "kind": "program",
+    "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
+    "accounts": [
+      {
+        "name": "authority",
+        "address": "{inputs.authority}"
+      }
+    ],
+    "data": [
+      {
+        "value": "f14906179796fa6a",
+        "encoding": "hex"
+      },
+      {
+        "value": "{inputs.document}",
+        "encoding": "borsh"
+      },
+      {
+        "value": "{inputs.paused}",
+        "encoding": "borsh"
+      },
+      {
+        "value": "{builder.bumps}",
+        "encoding": "borsh"
+      }
+    ]
+  },
+  "postConditions": [
+    {
+      "invokesOnly": [
+        "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky"
+      ]
+    }
+  ]
+}

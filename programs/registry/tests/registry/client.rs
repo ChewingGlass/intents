@@ -87,6 +87,34 @@ pub fn set_registry_admin(admin: &Address, new_admin: &Address) -> Instruction {
     )
 }
 
+pub fn definition_pause_address() -> Address {
+    Address::find_program_address(&[b"definition-pause"], &registry::ID).0
+}
+
+pub fn initialize_definition_pause(payer: &Address, admin: &Address, pause_authority: &Address) -> Instruction {
+    registry_instruction(
+        instruction::InitializeDefinitionPause { pause_authority: *pause_authority }.data(),
+        accounts::InitializeDefinitionPause {
+            payer: *payer,
+            config: config_address(),
+            admin: *admin,
+            pause: definition_pause_address(),
+            system_program: system_program(),
+        },
+    )
+}
+
+pub fn set_definition_paused(pause_authority: &Address, index: &Address, paused: bool) -> Instruction {
+    registry_instruction(
+        instruction::SetDefinitionPaused { paused }.data(),
+        accounts::SetDefinitionPaused {
+            pause: definition_pause_address(),
+            pause_authority: *pause_authority,
+            index: *index,
+        },
+    )
+}
+
 pub fn set_organizations_gated(admin: &Address, gated: bool) -> Instruction {
     registry_instruction(
         instruction::SetOrganizationsGated { gated }.data(),

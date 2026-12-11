@@ -241,8 +241,15 @@ pub fn choose(
 
 /// The version that `range` resolves to: the highest that it covers, that is not removed, and
 /// that is not above the head. An exact version can be above the head, so that a publisher can test
-/// it before `set_head`.
+/// it before `set_head`. A paused document plans no version, because `begin_intent` refuses it.
 pub fn pick(index: &IndexView<'_>, range: &IdRange) -> Result<VersionEntry, ServiceError> {
+    if index.paused() {
+        return Err(ServiceError::refused(
+            "paused",
+            format!("{} is paused by the registry's definition pause authority, so no intent of it runs", range.id),
+        ));
+    }
+
     let head = index.head();
     let released = |entry: &VersionEntry| range.exact || head.is_some_and(|head| entry.version <= head);
     let highest = index
@@ -330,7 +337,7 @@ mod tests {
             &semver_bytes(head.unwrap_or(semver(0, 0, 0))),
             &u32::try_from(versions.len()).unwrap().to_le_bytes(),
             &0u32.to_le_bytes(),
-            &[0; 1 + 32 + 8],
+            &[0; 1 + 32 + 8 + 1],
         ]
         .concat();
         let entries = versions.iter().flat_map(|(version, removed)| {
@@ -378,5 +385,17 @@ mod tests {
         assert_eq!(resolve(&data, "^1"), Err("noVersion"));
         assert_eq!(resolve(&data, "1.0.0"), Ok("1.0.0".to_owned()));
         assert!(released(&IndexView::parse(&data).unwrap()).is_none());
+    }
+
+    /// The paused flag is the last byte of the fixed part. A paused index plans no version.
+    #[test]
+    fn a_paused_index_plans_no_version() {
+        let mut data = index(Some(semver(1, 0, 0)), &[(semver(1, 0, 0), false)]);
+        let paused_at = INDEX_DISCRIMINATOR.len() + 218;
+        data[paused_at] = 1;
+
+        assert!(IndexView::parse(&data).unwrap().paused());
+        assert_eq!(resolve(&data, "^1"), Err("paused"));
+        assert_eq!(resolve(&data, "1.0.0"), Err("paused"));
     }
 }

@@ -60,6 +60,24 @@ pub mod registry {
         instructions::set_organizations_gated(ctx, gated)
     }
 
+    pub fn initialize_definition_pause(
+        ctx: &mut Context<InitializeDefinitionPause>,
+        pause_authority: Address,
+    ) -> Result<()> {
+        instructions::initialize_definition_pause(ctx, pause_authority)
+    }
+
+    pub fn set_definition_paused(ctx: &mut Context<SetDefinitionPaused>, paused: bool) -> Result<()> {
+        instructions::set_definition_paused(ctx, paused)
+    }
+
+    pub fn set_definition_pause_authority(
+        ctx: &mut Context<SetDefinitionPauseAuthority>,
+        new_pause_authority: Address,
+    ) -> Result<()> {
+        instructions::set_definition_pause_authority(ctx, new_pause_authority)
+    }
+
     #[access_control(args.check_name())]
     pub fn create_organization(ctx: &mut Context<CreateOrganization>, args: CreateOrganizationArgs<'_>) -> Result<()> {
         instructions::create_organization(ctx, args)
@@ -196,6 +214,13 @@ pub mod registry {
         args: BuildSetApprovalPolicyV1Args<'_>,
     ) -> Result<()> {
         instructions::build_set_approval_policy_v1(ctx, args)
+    }
+
+    pub fn build_set_definition_paused_v1(
+        ctx: &mut Context<BuildRegistryChangeV1>,
+        args: BuildSetDefinitionPausedV1Args<'_>,
+    ) -> Result<()> {
+        instructions::build_set_definition_paused_v1(ctx, args)
     }
 
     pub fn build_publish_v1(ctx: &mut Context<BuildPublishV1>, args: BuildPublishV1Args<'_>) -> Result<()> {

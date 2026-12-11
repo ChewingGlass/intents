@@ -1,0 +1,60 @@
+{
+  "spec": "sdp-intents@2",
+  "kind": "implementation",
+  "id": "chewing.glass/sdp.registry.setDefinitionPauseAuthority",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "chewing.glass/registry.setDefinitionPauseAuthority@^1",
+  "message": "move the definition pause authority from {inputs.pauseAuthority} to {inputs.newPauseAuthority}",
+  "recipe": {
+    "kind": "static",
+    "accounts": [
+      {
+        "name": "pause",
+        "writable": true,
+        "address": {
+          "pda": {
+            "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
+            "seeds": [
+              {
+                "value": "definition-pause",
+                "encoding": "utf8"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "name": "pauseAuthority",
+        "address": "{inputs.pauseAuthority}",
+        "signer": true
+      }
+    ],
+    "instructions": [
+      {
+        "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
+        "accounts": [
+          "pause",
+          "pauseAuthority"
+        ],
+        "data": [
+          {
+            "value": "fbb20380ba846d41",
+            "encoding": "hex"
+          },
+          {
+            "value": "{inputs.newPauseAuthority}",
+            "encoding": "address"
+          }
+        ]
+      }
+    ]
+  },
+  "postConditions": [
+    {
+      "invokesOnly": [
+        "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky"
+      ]
+    }
+  ]
+}

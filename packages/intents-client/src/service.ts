@@ -245,6 +245,8 @@ export interface ListedIndex {
   versions: VersionEntry[];
   shown: string | null;
   deprecation: Deprecation | null;
+  /// The registry's definition pause authority paused the document, so no intent of it runs.
+  paused: boolean;
 }
 
 export interface ListedInterface extends ListedIndex {
@@ -264,6 +266,8 @@ export interface ListedImplementation extends ListedIndex {
 export interface RegistryConfig {
   admin: string;
   organizationsGated: boolean;
+  /// The key that pauses and unpauses any definition, or `null` before the admin names one.
+  definitionPauseAuthority: string | null;
 }
 
 export interface Registry {

@@ -202,7 +202,7 @@ pub(crate) fn candidate(
 ) -> Option<Result<Candidate, ServiceError>> {
     let view = IndexView::parse(data).ok()?;
     let implements = view.kind() == Ok(DocumentKind::Implementation) && view.interface() == interface;
-    let entry = released(&view).filter(|_| implements)?;
+    let entry = released(&view).filter(|_| implements && !view.paused())?;
     let approved = interface_view.approves(&address) && entry.approved;
 
     (all || approved).then(|| {

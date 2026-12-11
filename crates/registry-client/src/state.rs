@@ -18,6 +18,12 @@ pub const INDEX_DISCRIMINATOR: [u8; 8] = [177, 63, 132, 129, 187, 8, 159, 245];
 pub const INTERFACE_DISCRIMINATOR: [u8; 8] = [57, 128, 27, 73, 123, 154, 34, 182];
 pub const IMPLEMENTATION_DISCRIMINATOR: [u8; 8] = [65, 167, 68, 231, 67, 72, 161, 41];
 pub const CIRCUIT_DISCRIMINATOR: [u8; 8] = [252, 216, 191, 73, 36, 199, 146, 222];
+pub const DEFINITION_PAUSE_DISCRIMINATOR: [u8; 8] = [228, 251, 122, 244, 52, 113, 73, 158];
+
+/// The definition pause authority that the registry's `DefinitionPauseV1` account holds.
+pub fn definition_pause_authority(data: &[u8]) -> Result<&Address, RegistryError> {
+    fixed(data, &DEFINITION_PAUSE_DISCRIMINATOR)
+}
 
 const MAX_ORGANIZATION_NAME: usize = 64;
 const INDEX_LISTS_OFFSET: usize = DISCRIMINATOR_LEN + size_of::<VersionIndexV1>();
@@ -55,6 +61,7 @@ struct VersionIndexV1 {
     deprecated: PodBool,
     replaced_by: Address,
     end_of_life: PodU64,
+    paused: PodBool,
 }
 
 #[repr(C)]
@@ -210,6 +217,11 @@ impl<'a> IndexView<'a> {
         })
     }
 
+    /// Whether the definition pause authority paused the document, so that no intent of it begins.
+    pub fn paused(&self) -> bool {
+        self.fixed.paused.get()
+    }
+
     pub fn head(&self) -> Option<SemverV1> {
         self.fixed.has_head.get().then_some(self.fixed.head)
     }
@@ -244,7 +256,7 @@ mod tests {
     fn layouts_are_pinned() {
         assert_eq!(size_of::<RegistryConfigV1>(), 33);
         assert_eq!(size_of::<OrganizationV1>(), 129);
-        assert_eq!(size_of::<VersionIndexV1>(), 218);
+        assert_eq!(size_of::<VersionIndexV1>(), 219);
         assert_eq!(size_of::<VersionEntryV1>(), 17);
     }
 }

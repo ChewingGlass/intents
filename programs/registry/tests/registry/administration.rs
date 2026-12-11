@@ -25,7 +25,7 @@ pub(crate) const BPF_UPGRADE: &str = "bpf.program.upgrade";
 const END_OF_LIFE: u64 = 1_794_686_400;
 
 /// Each administration interface with its implementation.
-pub(crate) const OPERATIONS: [(&str, &str); 9] = [
+pub(crate) const OPERATIONS: [(&str, &str); 11] = [
     ("registry.approve", "sdp.registry.approve"),
     ("registry.unapprove", "sdp.registry.unapprove"),
     ("registry.setHead", "sdp.registry.setHead"),
@@ -35,6 +35,8 @@ pub(crate) const OPERATIONS: [(&str, &str); 9] = [
     ("registry.setAuthority", "sdp.registry.setAuthority"),
     ("registry.setApprovalPolicy", "sdp.registry.setApprovalPolicy"),
     ("registry.publish", "sdp.registry.publish"),
+    ("registry.setDefinitionPaused", "sdp.registry.setDefinitionPaused"),
+    ("registry.setDefinitionPauseAuthority", "sdp.registry.setDefinitionPauseAuthority"),
 ];
 
 /// `bpf.program.upgrade` at another version, or under another name.
@@ -513,4 +515,62 @@ fn begin_intent_refuses_an_approval_after_the_state_changed() {
     send(&mut setup.svm, &[approval.set_version_approval(true, &version(2, 1, 0))], &[&authority]).unwrap();
 
     assert!(setup.send(&plan).is_err());
+}
+
+/// The registry admin names the definition pause authority once. The pause authority pauses an
+/// implementation by an intent whose text names it, and `begin_intent` then refuses a signed intent
+/// of that implementation. The planner refuses to plan one. The pause authority unpauses directly.
+#[test]
+fn the_pause_authority_pauses_a_definition_and_begin_intent_refuses_it() {
+    let mut setup = setup().unwrap();
+    let admin = crate::svm::registry_admin();
+    let pauser = setup.organization.authority.insecure_clone();
+    let outsider = funded(&mut setup.svm, SOL).unwrap();
+    let by_outsider = client::initialize_definition_pause(&outsider.pubkey(), &outsider.pubkey(), &outsider.pubkey());
+    assert!(send(&mut setup.svm, &[by_outsider], &[&outsider]).is_err());
+    let initialize = client::initialize_definition_pause(&admin.pubkey(), &admin.pubkey(), &pauser.pubkey());
+    send(&mut setup.svm, std::slice::from_ref(&initialize), &[&admin]).unwrap();
+    assert!(send(&mut setup.svm, &[initialize], &[&admin]).is_err());
+    let address = sdp_intents_registry_client::definition_pause_address().unwrap();
+    assert_eq!(address.0, client::definition_pause_address().to_bytes());
+    let stored = setup.svm.get_account(&client::definition_pause_address()).unwrap().data;
+    let authority = sdp_intents_registry_client::definition_pause_authority(&stored).unwrap();
+    assert_eq!(authority.0, pauser.pubkey().to_bytes());
+
+    let policy = format!(
+        r#"{{ "authority": "{}", "interface": "chewing.glass/program.upgrade", "approveNewVersions": true }}"#,
+        setup.authority()
+    );
+    let signed_before = setup.plan(OPERATIONS[7], &policy).unwrap();
+    let pause = format!(
+        r#"{{ "authority": "{}", "document": "chewing.glass/sdp.registry.setApprovalPolicy", "paused": true }}"#,
+        pauser.pubkey()
+    );
+    let plan = setup.plan(OPERATIONS[9], &pause).unwrap();
+    let expected = format!(
+        "set paused of implementation chewing.glass/sdp.registry.setApprovalPolicy to true as definition pause \
+         authority {}; while it is paused, no intent that uses it begins",
+        pauser.pubkey()
+    );
+    assert!(plan.message.contains(&expected), "{}", plan.message);
+    setup.send(&plan).unwrap();
+
+    let refused = setup.send(&signed_before).unwrap_err();
+    assert!(refused.is(registry::RegistryError::DefinitionPaused), "{refused}");
+    assert!(setup.plan(OPERATIONS[7], &policy).is_err());
+
+    let index = setup.organization.index(DocumentKind::Implementation, "sdp.registry.setApprovalPolicy");
+    let by_outsider = client::set_definition_paused(&outsider.pubkey(), &index, false);
+    assert!(send(&mut setup.svm, &[by_outsider], &[&outsider]).is_err());
+    send(&mut setup.svm, &[client::set_definition_paused(&pauser.pubkey(), &index, false)], &[&pauser]).unwrap();
+    setup.send(&setup.plan(OPERATIONS[7], &policy).unwrap()).unwrap();
+
+    let next = Address::new_unique();
+    let handover = format!(r#"{{ "pauseAuthority": "{}", "newPauseAuthority": "{next}" }}"#, pauser.pubkey());
+    let plan = setup.plan(OPERATIONS[10], &handover).unwrap();
+    let moved = format!("move the definition pause authority from {} to {next}", pauser.pubkey());
+    assert!(plan.message.contains(&moved), "{}", plan.message);
+    setup.send(&plan).unwrap();
+    let stale = client::set_definition_paused(&pauser.pubkey(), &index, true);
+    assert!(send(&mut setup.svm, &[stale], &[&pauser]).is_err());
 }

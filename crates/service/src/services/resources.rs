@@ -13,9 +13,10 @@ use serde_json::{json, Map, Value};
 use sdp_intents_chain::{CachedRpc, Freshness, ProgramAccount};
 use sdp_intents_client::json::{base58, base64};
 use sdp_intents_compiler::{decompile_circuit, decompile_implementation, decompile_interface, Id, Organizations};
+use sdp_intents_planner::Account;
 use sdp_intents_registry_client::{
-    config_address, version_address, ConfigView, Deprecation, IndexView, OrganizationView, VersionEntry,
-    INDEX_DISCRIMINATOR, ORGANIZATION_DISCRIMINATOR, REGISTRY_PROGRAM,
+    config_address, definition_pause_address, definition_pause_authority, version_address, ConfigView, Deprecation,
+    IndexView, OrganizationView, VersionEntry, INDEX_DISCRIMINATOR, ORGANIZATION_DISCRIMINATOR, REGISTRY_PROGRAM,
 };
 
 use crate::listing::RegistryListing;
@@ -103,6 +104,7 @@ pub async fn index(chain: &CachedRpc, key: IndexKey) -> Result<Value, ServiceErr
     };
     if let Some(summary) = summary.as_object_mut() {
         summary.insert("deprecation".to_owned(), deprecation);
+        summary.insert("paused".to_owned(), view.paused().into());
     }
 
     Ok(summary)
@@ -175,6 +177,7 @@ pub async fn version(chain: &CachedRpc, key: IndexKey, version: SemverV1) -> Res
         "removed": entry.removed,
         "tier": entry.tier,
         "deprecation": deprecation,
+        "paused": view.paused(),
         "document": document,
         "bytes": base64(&bytes),
     }))
@@ -291,6 +294,7 @@ impl Snapshot {
                 };
                 if let Some(summary) = summary.as_object_mut() {
                     summary.insert("deprecation".to_owned(), deprecation_json(view.deprecation(), &ids));
+                    summary.insert("paused".to_owned(), view.paused().into());
                 }
 
                 summary
@@ -455,15 +459,23 @@ fn document_name(document: &[u8]) -> Option<String> {
     name.map(text)
 }
 
-/// The registry's admin, and whether only the admin creates organizations. `null` before the
-/// registry holds its config.
+/// The registry's admin, whether only the admin creates organizations, and the definition pause
+/// authority or `null`. `null` before the registry holds its config.
 async fn config_json(chain: &CachedRpc) -> Result<Value, ServiceError> {
-    let address = config_address().map_err(ServiceError::bad_document)?;
-    let account = chain.accounts(&[address], Freshness::Live).await?.into_iter().next().flatten();
-    let Some(account) = account.filter(|account| account.owner == REGISTRY_PROGRAM) else { return Ok(Value::Null) };
+    let addresses = [config_address(), definition_pause_address()];
+    let addresses = addresses.into_iter().collect::<Result<Vec<_>, _>>().map_err(ServiceError::bad_document)?;
+    let mut accounts = chain.accounts(&addresses, Freshness::Live).await?.into_iter();
+    let owned = |account: Option<Account>| account.filter(|account| account.owner == REGISTRY_PROGRAM);
+    let Some(account) = owned(accounts.next().flatten()) else { return Ok(Value::Null) };
     let config = ConfigView::parse(&account.data).map_err(ServiceError::bad_document)?;
+    let pause = owned(accounts.next().flatten());
+    let pause_authority = pause.and_then(|pause| definition_pause_authority(&pause.data).ok().map(base58));
 
-    Ok(json!({ "admin": base58(config.admin()), "organizationsGated": config.organizations_gated() }))
+    Ok(json!({
+        "admin": base58(config.admin()),
+        "organizationsGated": config.organizations_gated(),
+        "definitionPauseAuthority": pause_authority,
+    }))
 }
 
 fn organization_json(listed: &ProgramAccount) -> Option<Value> {
@@ -540,7 +552,7 @@ mod tests {
         let data = base64::engine::general_purpose::STANDARD.encode(data);
         let account = json!({ "lamports": 1, "data": [data, "base64"], "owner": base58(owner), "executable": false, "rentEpoch": 0 });
 
-        json!({ "context": { "slot": 5 }, "value": [account] })
+        json!({ "context": { "slot": 5 }, "value": [account, Value::Null] })
     }
 
     /// The config names the admin. An account at the config address that the registry does not own
@@ -558,7 +570,8 @@ mod tests {
             async move { config_json(&service.chain).await.unwrap() }
         };
 
-        assert_eq!(config(&REGISTRY_PROGRAM).await, json!({ "admin": base58(&admin), "organizationsGated": true }));
+        let listed = json!({ "admin": base58(&admin), "organizationsGated": true, "definitionPauseAuthority": null });
+        assert_eq!(config(&REGISTRY_PROGRAM).await, listed);
         assert_eq!(config(&Address([9; 32])).await, Value::Null);
     }
 }

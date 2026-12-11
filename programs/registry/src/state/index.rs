@@ -39,6 +39,8 @@ pub struct VersionIndexV1 {
     pub replaced_by: Address,
     /// The Unix time after which the publisher stops supporting the document, or zero.
     pub end_of_life: PodU64,
+    /// Set by the definition pause authority. While it holds, no intent that uses the document begins.
+    pub paused: PodBool,
 }
 
 impl VersionIndexV1 {
@@ -356,9 +358,9 @@ mod tests {
 
     #[test]
     fn layouts_are_pinned() {
-        assert_eq!(core::mem::size_of::<VersionIndexV1>(), 218);
+        assert_eq!(core::mem::size_of::<VersionIndexV1>(), 219);
         assert_eq!(ENTRY_LEN, 17);
-        assert_eq!(FIXED_LEN, 226);
+        assert_eq!(FIXED_LEN, 227);
     }
 
     fn entry(minor: u16, approved: bool) -> VersionEntryV1 {

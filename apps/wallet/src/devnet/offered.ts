@@ -44,6 +44,7 @@ export async function discover(organizations: readonly string[], vault: string):
   const approved = registry.implementations.flatMap((listed) =>
     listed.approved &&
     listed.deprecation === null &&
+    !listed.paused &&
     listed.interface !== null &&
     listed.shown !== null &&
     chosen(listed.id) &&

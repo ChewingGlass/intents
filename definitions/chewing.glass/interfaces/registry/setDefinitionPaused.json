@@ -1,0 +1,45 @@
+{
+  "spec": "sdp-intents@2",
+  "kind": "interface",
+  "id": "chewing.glass/registry.setDefinitionPaused",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "chewing.glass/sdp.registry.setDefinitionPaused": ["1.0.0"]
+    }
+  },
+  "inputs": [
+    {
+      "name": "authority",
+      "type": "address",
+      "signer": true
+    },
+    {
+      "name": "document",
+      "type": "string"
+    },
+    {
+      "name": "paused",
+      "type": "bool"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "kind",
+      "type": "string"
+    }
+  ],
+  "display": "Set {inputs.document} paused {inputs.paused}",
+  "keywords": ["pause", "unpause", "kill switch"],
+  "postConditions": [
+    {
+      "noOtherOutflows": {
+        "from": "{inputs.authority}"
+      }
+    }
+  ],
+  "examples": [
+    {"inputs": {"document": "chewing.glass/token.transfer", "paused": "yes"}, "sentence": "Set chewing.glass/token.transfer paused yes"}
+  ]
+}

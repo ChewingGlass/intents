@@ -65,6 +65,9 @@ export function InterfacePage(props: Props) {
         {listed.deprecation !== null && (
           <div className="callout callout-amber">{deprecationText(listed.deprecation)}</div>
         )}
+        {listed.paused && (
+          <div className="callout callout-amber">Paused by the registry. No intent of it runs.</div>
+        )}
         <div className="card f-section">
           <div className="section-title">Inputs</div>
           {document.inputs.map((input) => (

@@ -141,7 +141,7 @@ fn current(sysvar: &SysvarInstructions) -> usize {
 pub fn checks_intents(program: &Address, data: &[u8]) -> bool {
     use crate::instruction as registry;
 
-    const ADMINISTRATION: [&[u8]; 20] = [
+    const ADMINISTRATION: [&[u8]; 22] = [
         registry::AddLabels::DISCRIMINATOR,
         registry::RemoveLabels::DISCRIMINATOR,
         registry::ApproveImplementation::DISCRIMINATOR,
@@ -162,6 +162,8 @@ pub fn checks_intents(program: &Address, data: &[u8]) -> bool {
         registry::CreateOrganization::DISCRIMINATOR,
         registry::SetRegistryAdmin::DISCRIMINATOR,
         registry::SetOrganizationsGated::DISCRIMINATOR,
+        registry::SetDefinitionPaused::DISCRIMINATOR,
+        registry::SetDefinitionPauseAuthority::DISCRIMINATOR,
     ];
 
     *program == crate::ID && !ADMINISTRATION.iter().any(|discriminator| data.starts_with(discriminator))

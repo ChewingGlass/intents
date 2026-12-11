@@ -7,7 +7,7 @@ import { REGISTRY_AUTHORITIES, signableOffer } from "./registry-roles";
 
 const VAULT = "vault";
 const registry = (admin: string, gated: boolean): Registry => ({
-  config: { admin, organizationsGated: gated },
+  config: { admin, organizationsGated: gated, definitionPauseAuthority: admin },
   organizations: [{ name: "chewing.glass", address: "org", authority: "someone" }],
   interfaces: [],
   implementations: [],
@@ -34,5 +34,6 @@ describe("registry roles", () => {
     expect(offer.definitions.has("chewing.glass/registry.setAdmin")).toBe(true);
     expect(offer.definitions.has("chewing.glass/registry.createOrganization")).toBe(true);
     expect(offer.definitions.has("chewing.glass/registry.publish")).toBe(false);
+    expect(offer.definitions.has("chewing.glass/registry.setDefinitionPaused")).toBe(true);
   });
 });

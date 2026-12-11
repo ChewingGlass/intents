@@ -318,6 +318,34 @@ fn a_scoped_member_refuses_a_raw_proposal() {
     assert_eq!(proposal_status(&open, TRANSACTION_INDEX), Some(APPROVED));
 }
 
+/// A paused stated intent stops the proposal that states it, which the bunker's
+/// `begin_inner_intent` checks as a nested intent. The unpaused transfer runs again.
+#[test]
+fn a_paused_stated_intent_stops_the_proposal() {
+    let (mut setup, owner, relayer) = scoped_bunker(INITIATE | VOTE).unwrap();
+    let plan = propose_plan_of(&setup, &relayer.pubkey(), Transfer::Builder).unwrap();
+    let call = bunker_call(&mut setup, &plan, &owner).unwrap();
+
+    let admin = crate::svm::registry_admin();
+    let index =
+        setup.organization.index(sdp_intents_spec::wire::DocumentKind::Implementation, Transfer::Builder.name());
+    let instructions = [
+        crate::client::initialize_definition_pause(&admin.pubkey(), &admin.pubkey(), &admin.pubkey()),
+        crate::client::set_definition_paused(&admin.pubkey(), &index, true),
+    ];
+    crate::svm::send(&mut setup.svm, &instructions, &[&admin]).unwrap();
+
+    let failed = send_signed(&mut setup, &owner, &relayer, &call, &call.text.clone()).unwrap_err();
+    assert!(failed.is(RegistryError::DefinitionPaused), "{failed}");
+    assert_eq!(proposal_status(&setup, NEXT_INDEX), None);
+
+    let unpause = crate::client::set_definition_paused(&admin.pubkey(), &index, false);
+    crate::svm::send(&mut setup.svm, &[unpause], &[&admin]).unwrap();
+    let call = bunker_call(&mut setup, &plan, &owner).unwrap();
+    send_signed(&mut setup, &owner, &relayer, &call, &call.text.clone()).unwrap();
+    assert_eq!(proposal_status(&setup, NEXT_INDEX), Some(ACTIVE));
+}
+
 /// A `wrapper:` rule for the proposal permits it to state a transfer that the scope does not list,
 /// because the wrapper checks its stated intent. The same transfer without the proposal refuses. An
 /// `impl:` rule for the proposal still checks the stated transfer.

@@ -1,6 +1,8 @@
-//! The registry part of `begin_intent`: the indexes name the documents, and the implementation
-//! version is approved. No intent can waive the approval. The kinds of the indexes, and
-//! the interface of the implementation index, are constraints of the accounts.
+//! The registry part of `begin_intent`: the indexes name the documents, neither is paused, and the
+//! implementation version is approved. No intent can waive the approval. The kinds of the indexes,
+//! and the interface of the implementation index, are constraints of the accounts. Every intent
+//! that a check uses passes its two indexes here: its own, a flow's and each step's, each stated
+//! intent's and each witness's. So one paused flag stops each of them.
 //!
 //! The engine's `bind` checks that the documents are the ones that the intent names. A version
 //! account that the registry owns holds the document of the id in it, because `publish` creates
@@ -49,6 +51,7 @@ pub fn check_indexes(
 
     require_names(&interface, ids.interface)?;
     require_names(&implementation, implementation_id)?;
+    require!(!interface.header.paused.get() && !implementation.header.paused.get(), RegistryError::DefinitionPaused);
 
     let version_approved =
         implementation.entry(&stored_version(&implementation_id.version)).is_some_and(|entry| entry.approved.get());

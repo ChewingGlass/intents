@@ -32,6 +32,7 @@ pub enum Refusal {
     LabelTaken,
     BadLabel,
     NotAList,
+    NoDefinitionPause,
 }
 
 impl sdp_intents_builder::refusal::Refusal for Refusal {
@@ -65,6 +66,7 @@ impl sdp_intents_builder::refusal::Refusal for Refusal {
             Self::LabelTaken => "labelTaken",
             Self::BadLabel => "badLabel",
             Self::NotAList => "notAList",
+            Self::NoDefinitionPause => "noDefinitionPause",
         }
     }
 
@@ -102,6 +104,7 @@ impl sdp_intents_builder::refusal::Refusal for Refusal {
             Self::LabelTaken => "the list holds this label, in any case, for another address",
             Self::BadLabel => "a label is 1 to 30 printable characters, and a reserved label names only its own address",
             Self::NotAList => "the account at the list's address is not a labels list",
+            Self::NoDefinitionPause => "the registry admin has not named a definition pause authority",
         }
     }
 }
