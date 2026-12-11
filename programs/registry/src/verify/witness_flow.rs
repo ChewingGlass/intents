@@ -3,14 +3,8 @@
 //! be the flow's step at its position with the inputs that the flow binds. The text is the flow's
 //! nested text, then each step's under it.
 //!
-//! allow-verbose: the planner writes these bytes (`crates/planner/src/witness.rs`).
-//!
 //! The witness's own fields hold the flow: its intent, its two indexes and two versions, no chain, no
-//! outputs, and no bumps. Its `steps` hold, for each step, the position in the accounts after the
-//! versions of the step's two indexes and two versions, the position and the length of its chain,
-//! and its count of instructions, one byte each, then its intent, its outputs, its bumps, and its
-//! builder's bumps, each a `Vec<u8>`. A step's intent is its exact versions when it derives from the
-//! flow, or else the whole intent (`sdp_intents_spec::builder::StepIntent::read_tagged`).
+//! outputs, and no bumps. Its steps hold each step ([`StepArgsV1`]).
 
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -30,23 +24,28 @@ use crate::verify::nested::{Part, Shown, StepOf};
 use crate::verify::span::SpanInstruction;
 use crate::verify::{refused, registry};
 
-/// Each step's intent as the witness holds it, which the intent output binds. [`check`] reads the
-/// same steps.
-pub(crate) fn tagged_steps(steps: &[u8]) -> Result<Vec<&[u8]>> {
-    let mut reader = Steps(steps);
-    let mut tagged = Vec::new();
-
-    while !reader.0.is_empty() {
-        tagged.push(reader.step()?.intent);
-    }
-
-    Ok(tagged)
+/// One step of a witnessed flow. `fixed` is the position of the step's two indexes and two versions
+/// in the accounts after the witness's versions, and `chain_start` and `chain_len` place its chain
+/// there. `instructions` is its count of the witness's instructions. Its intent is its exact
+/// versions when it derives from the flow, or else the whole intent
+/// (`sdp_intents_spec::builder::StepIntent::read_tagged`).
+#[derive(AnchorDeserialize)]
+#[cfg_attr(test, derive(AnchorSerialize))]
+pub(crate) struct StepArgsV1<'a> {
+    fixed: u8,
+    chain_start: u8,
+    chain_len: u8,
+    instructions: u8,
+    pub(crate) intent: &'a [u8],
+    outputs: &'a [u8],
+    bumps: &'a [u8],
+    builder_bumps: &'a [u8],
 }
 
 /// The flow's nested text, with each step's under it.
 pub(crate) fn check(
     flow: &Part<'_>,
-    steps: &[u8],
+    steps: &[StepArgsV1<'_>],
     built: &[SpanInstruction<'_>],
     accounts: &[AccountView],
     rent_payer: &AccountView,
@@ -74,12 +73,12 @@ pub(crate) fn check(
     let named = implementation.steps().map_err(|error| refused(error.into()))?;
     require!(kind == RecipeKind::Flow, RegistryError::WrongWitness);
 
-    let mut reader = Steps(steps);
+    check_step_count(steps, named.len())?;
+
     let mut remaining = built;
     let mut messages = Vec::new();
 
-    for position in 0..named.len() {
-        let step = reader.step()?;
+    for (position, step) in steps.iter().enumerate() {
         let position_byte = u8::try_from(position).map_err(|_| RegistryError::WrongWitness)?;
         let (slice, rest) =
             remaining.split_at_checked(usize::from(step.instructions)).ok_or(RegistryError::WrongWitness)?;
@@ -109,7 +108,7 @@ pub(crate) fn check(
         messages.push(part.check(slice, accounts, rent_payer, Some(&step_of), shown)?);
     }
 
-    require!(remaining.is_empty() && reader.0.is_empty(), RegistryError::WrongWitness);
+    require!(remaining.is_empty(), RegistryError::WrongWitness);
 
     let chain = PassedAccounts::borrow(accounts)?;
     let values = Values { names: shown.names, ..Values::new(&recipe, &chain) };
@@ -119,44 +118,37 @@ pub(crate) fn check(
     Ok(sdp_intents_render::flow_text(&part, &messages))
 }
 
-/// One step's header and arguments.
-struct Step<'a> {
-    fixed: u8,
-    chain_start: u8,
-    chain_len: u8,
-    instructions: u8,
-    intent: &'a [u8],
-    outputs: &'a [u8],
-    bumps: &'a [u8],
-    builder_bumps: &'a [u8],
+/// The output binds every step, so a step that the flow does not name would be bound but never
+/// checked or shown.
+fn check_step_count(steps: &[StepArgsV1<'_>], named: usize) -> Result<()> {
+    require!(steps.len() == named, RegistryError::WrongWitness);
+
+    Ok(())
 }
 
-struct Steps<'a>(&'a [u8]);
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-impl<'a> Steps<'a> {
-    fn step(&mut self) -> Result<Step<'a>> {
-        let ([fixed, chain_start, chain_len, instructions], rest) =
-            self.0.split_first_chunk::<4>().map(|(header, rest)| (*header, rest)).ok_or(RegistryError::WrongWitness)?;
-        self.0 = rest;
-
-        Ok(Step {
-            fixed,
-            chain_start,
-            chain_len,
-            instructions,
-            intent: self.vec()?,
-            outputs: self.vec()?,
-            bumps: self.vec()?,
-            builder_bumps: self.vec()?,
-        })
+    fn step(intent: &[u8]) -> StepArgsV1<'_> {
+        StepArgsV1 {
+            fixed: 0,
+            chain_start: 0,
+            chain_len: 0,
+            instructions: 1,
+            intent,
+            outputs: &[],
+            bumps: &[],
+            builder_bumps: &[],
+        }
     }
 
-    fn vec(&mut self) -> Result<&'a [u8]> {
-        let (len, rest) = self.0.split_first_chunk::<4>().ok_or(RegistryError::WrongWitness)?;
-        let len = usize::try_from(u32::from_le_bytes(*len)).map_err(|_| RegistryError::WrongWitness)?;
-        let (bytes, rest) = rest.split_at_checked(len).ok_or(RegistryError::WrongWitness)?;
-        self.0 = rest;
+    #[test]
+    fn a_witnessed_flow_with_a_step_that_the_flow_does_not_name_fails() {
+        let steps = [step(b"upgrade"), step(b"set idl"), step(b"trailing")];
 
-        Ok(bytes)
+        assert!(check_step_count(&steps[..2], 2).is_ok());
+        assert!(check_step_count(&steps, 2).is_err());
+        assert!(check_step_count(&steps[..1], 2).is_err());
     }
 }

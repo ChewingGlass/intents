@@ -32,11 +32,10 @@ use crate::state::{owned_data, spec_address};
 use crate::verify::chain::PassedAccounts;
 use crate::verify::guards::SegmentGuards;
 use crate::verify::nested::Witnesses;
+use crate::verify::registry::{ApprovedVersions, StatedBumps};
 use crate::verify::span::{self, SpanCheck, SpanInstruction, SpanKind, SpanPayers};
 use crate::verify::stated::StatedText;
-use crate::verify::{
-    check_options, check_unexpired, position, refused, registry, resolve, signer_inputs, stated_recipe, StatedBumps,
-};
+use crate::verify::{check_options, check_unexpired, position, refused, resolve, signer_inputs};
 
 /// The accounts and the built instructions of a check, as indexes and with each index looked up.
 struct Parts<'v> {
@@ -93,14 +92,17 @@ fn checked_part(
     passed: &[AccountView],
     args: &BeginInnerIntentArgs<'_>,
 ) -> Result<CheckedPart> {
-    let interface = accounts.interface_version.document()?;
-    let implementation = accounts.implementation_version.document()?;
-    let documents = [&*interface, &*implementation];
+    let versions = ApprovedVersions::load([
+        &accounts.interface_index,
+        &accounts.implementation_index,
+        &accounts.interface_version,
+        &accounts.implementation_version,
+    ])?;
     let payers = CheckPayers::from_accounts(accounts);
     let witnesses = Witnesses::split(passed, args.nested)?;
     let own = witnesses.own;
     let payers = payers.borrow();
-    let Checked { recipe, guards } = checked(own, witnesses.stated_build, args, documents, payers, accounts)?;
+    let Checked { recipe, guards } = checked(own, &witnesses.stated_build, args, &versions, payers, accounts)?;
 
     let chain = PassedAccounts::borrow(own)?;
 
@@ -211,7 +213,7 @@ fn checked<'d>(
     passed: &[AccountView],
     stated_build: &[u8],
     args: &BeginInnerIntentArgs<'d>,
-    documents: [&'d [u8]; 2],
+    versions: &'d ApprovedVersions<'_>,
     payers: Payers<'d>,
     accounts: &BeginInnerIntent,
 ) -> Result<Checked<'d>> {
@@ -220,12 +222,7 @@ fn checked<'d>(
     let options = check_options(args.intent)?;
     require!(args.layout.asserted == options.assertions, RegistryError::WrongSegmentLayout);
     let bumps = StatedBumps { implementation: args.bumps, builder: args.builder_bumps };
-    let mut recipe = stated_recipe(documents, args.intent, payers, bumps)?;
-    registry::check_indexes(
-        &accounts.interface_index,
-        &accounts.implementation_index,
-        registry::DocumentIds::of(&recipe),
-    )?;
+    let mut recipe = versions.recipe(args.intent, payers, bumps)?;
 
     let parts = parts(passed, args)?;
     let chain = PassedAccounts::borrow(parts.chain)?;

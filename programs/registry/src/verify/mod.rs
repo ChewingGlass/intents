@@ -51,6 +51,7 @@ use crate::state::{spec_address, version};
 use chain::PassedAccounts;
 use guards::SegmentGuards;
 use position::BuiltSpan;
+use registry::{ApprovedVersions, StatedBumps};
 use roles::CheckedRoles;
 use span::{SpanCheck, SpanKind, SpanPayers};
 
@@ -90,20 +91,19 @@ pub fn begin_intent(
 
     let options = check_options(args.intent)?;
 
-    let interface = accounts.interface_version.document()?;
-    let implementation = accounts.implementation_version.document()?;
+    let versions = ApprovedVersions::load([
+        &accounts.interface_index,
+        &accounts.implementation_index,
+        &accounts.interface_version,
+        &accounts.implementation_version,
+    ])?;
 
     let fee_payer = spec_address(accounts.fee_payer.address());
     let rent_payer = spec_address(accounts.rent_payer.address());
     let payers = Payers { fee: &fee_payer, rent: &rent_payer };
 
     let bumps = StatedBumps { implementation: args.bumps, builder: args.builder_bumps };
-    let mut recipe = stated_recipe([&interface, &implementation], args.intent, payers, bumps)?;
-    registry::check_indexes(
-        &accounts.interface_index,
-        &accounts.implementation_index,
-        registry::DocumentIds::of(&recipe),
-    )?;
+    let mut recipe = versions.recipe(args.intent, payers, bumps)?;
 
     let layout = args.layout;
     let flow_accounts = if args.flow.is_empty() { 0 } else { FLOW_ACCOUNTS };
@@ -124,7 +124,7 @@ pub fn begin_intent(
     let first = position::first_after(sysvar)?;
     let ends = SegmentEnds { options, recipe: &recipe, guarded, layout, first, accounts };
 
-    let guards = ends.verify_span(sysvar, &chain, &args, &span_payers, witnesses.stated_build)?;
+    let guards = ends.verify_span(sysvar, &chain, &args, &span_payers, &witnesses.stated_build)?;
     witnesses.check_stated(&recipe, stated::StatedText::Skipped)?;
     witnesses.check(&recipe, args.outputs, &[], nested::UncheckedOutputs::Allowed)?;
 
@@ -228,27 +228,6 @@ fn check_unexpired(expires_at: u64) -> Result<()> {
     require!(now <= expires_at, RegistryError::IntentExpired);
 
     Ok(())
-}
-
-/// The bumps that the caller states: the implementation's program addresses, then the builder's.
-#[derive(Clone, Copy)]
-struct StatedBumps<'b> {
-    implementation: &'b [u8],
-    builder: &'b [u8],
-}
-
-/// The recipe of the published `[interface, implementation]` for `intent`, with the stated bumps.
-fn stated_recipe<'d>(
-    [interface, implementation]: [&'d [u8]; 2],
-    intent: &'d [u8],
-    payers: Payers<'d>,
-    bumps: StatedBumps<'_>,
-) -> Result<Recipe<'d>> {
-    let mut recipe = Recipe::parse_published(interface, implementation, intent, payers).map_err(refused)?;
-    recipe.state_bumps(bumps.implementation).map_err(refused)?;
-    recipe.state_builder_bumps(bumps.builder).map_err(refused)?;
-
-    Ok(recipe)
 }
 
 fn check_options(intent: &[u8]) -> Result<IntentOptions> {
