@@ -3,18 +3,18 @@
 
 import type { CommandContext } from "./context";
 import type { Parsed } from "./parse";
-import { quotedOptions, quoteFor, quoteKey, quoteLabel } from "./quotes";
+import { quotedOptions, quotedTransaction, quoteFor, quoteKey, quoteLabel } from "./quotes";
 
 /// Such as "min out 0.1012: quoted by orca whirlpools, pool Orca SOL/USDC (75cF…HwpE), 1% slippage".
 /// A bound that the person typed apart from the quote says so, and names the quote.
 export function quoteLines(parsed: Parsed, context: CommandContext): string[] {
-  const { action } = parsed;
+  const { action, values, acting } = quotedTransaction(parsed);
   if (action === null) return [];
 
-  const command = quoteKey(action, parsed.values, parsed.acting.address);
+  const command = quoteKey(action, values, acting.address);
   return quotedOptions(action).flatMap((option) => {
     const quote = quoteFor(context.quotes, option.slot.key, command);
-    const typed = parsed.values[option.slot.key] ?? "";
+    const typed = values[option.slot.key] ?? "";
     const words = option.words.join(" ");
     if (quote?.kind !== "quoted" || typed === "") return [];
 

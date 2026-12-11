@@ -14,7 +14,7 @@ import type { Holding } from "@sdp/intents-command/model/holdings";
 import type { Parsed } from "@sdp/intents-command/parse";
 import { type Probes, probeKey } from "@sdp/intents-command/probes";
 import { checked, isComplete } from "@sdp/intents-command/problems";
-import { NO_QUOTES, type Quotes, quoteKey } from "@sdp/intents-command/quotes";
+import { commandQuoteKey, NO_QUOTES, type Quotes } from "@sdp/intents-command/quotes";
 import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
@@ -200,7 +200,7 @@ function useFit(parsed: Parsed, context: CommandContext, planning: ReturnType<ty
 
 function useQuotes(parsed: Parsed, context: CommandContext, draft: boolean): Quotes {
   const session = useSession();
-  const key = quoteKey(parsed.action, parsed.values, parsed.acting.address);
+  const key = commandQuoteKey(parsed);
   const settled = useDebounced(key, PLAN_DEBOUNCE_MS) === key;
   const wanted = draft && quotesWanted(parsed, context);
   const found = useQuery({

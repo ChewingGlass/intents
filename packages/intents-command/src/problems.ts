@@ -367,13 +367,18 @@ function unitProblems(parsed: Parsed, context: CommandContext): Record<string, s
   return Object.fromEntries(wrong);
 }
 
-/// The wallet reads the quotes and lookups of the top command only, so a nested command has none.
 export function checked(parsed: Parsed, context: CommandContext): Checked {
+  const { nested } = parsed;
   const slots = slotChecks(parsed, context);
   const extras = extraChecks(parsed);
   const readProblems = Object.fromEntries([
     ...lookupProblems(parsed, context),
-    ...quoteProblems(parsed, context),
+    ...(nested === null
+      ? quoteProblems(parsed, context)
+      : quoteProblems(nested.parsed, context).map(([key, message]) => [
+          `${nested.key}/${key}`,
+          message,
+        ])),
   ]);
 
   const refused = Object.fromEntries(

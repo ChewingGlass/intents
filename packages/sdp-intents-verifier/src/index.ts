@@ -37,4 +37,4 @@ export type {
   VerifiedTransaction,
   VerifyStep,
 } from "#/types";
-export { Verifier } from "#/verifier";
+export { type IntentAmountsRequest, Verifier } from "#/verifier";

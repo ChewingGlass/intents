@@ -33,6 +33,7 @@ test("the rebuilt module preserves its exports and the public verifier API", asy
     "owner_signature",
     "program_address",
     "registry_interface",
+    "intent_amounts",
     "output",
   ];
   assert.ok(required.every((name) => exports.includes(name)));
@@ -49,6 +50,14 @@ test("the rebuilt module preserves its exports and the public verifier API", asy
   await assert.rejects(
     verifier.registryInterfaces(["test/interface@^1"], [], "https://rpc.example"),
     (error: unknown) => error instanceof VerifyError && error.code === "registryInterface"
+  );
+  await assert.rejects(
+    verifier.resolveIntentAmounts(
+      { interface: "test/interface@^1", implementation: "test/implementation@1.0.0", inputs: {} },
+      owner,
+      "https://rpc.example"
+    ),
+    (error: unknown) => error instanceof VerifyError && error.code === "intentAmounts"
   );
 });
 

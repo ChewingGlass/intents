@@ -11,6 +11,7 @@ interface Exports {
   ownerReview(): number;
   signingReview(): number;
   registryInterface(): number;
+  intentAmounts(): number;
   ownerMessages(): number;
   signedMessage(): number;
   ownerSignature(): number;
@@ -40,6 +41,7 @@ function exportsOf(instance: WebAssembly.Instance): Exports {
     owner_review,
     signing_review,
     registry_interface,
+    intent_amounts,
     owner_messages,
     signed_message,
     owner_signature,
@@ -58,6 +60,7 @@ function exportsOf(instance: WebAssembly.Instance): Exports {
     typeof owner_review !== "function" ||
     typeof signing_review !== "function" ||
     typeof registry_interface !== "function" ||
+    typeof intent_amounts !== "function" ||
     typeof owner_messages !== "function" ||
     typeof signed_message !== "function" ||
     typeof owner_signature !== "function" ||
@@ -78,6 +81,7 @@ function exportsOf(instance: WebAssembly.Instance): Exports {
     ownerReview: () => Number(owner_review()),
     signingReview: () => Number(signing_review()),
     registryInterface: () => Number(registry_interface()),
+    intentAmounts: () => Number(intent_amounts()),
     ownerMessages: () => Number(owner_messages()),
     signedMessage: () => Number(signed_message()),
     ownerSignature: () => Number(owner_signature()),
@@ -95,6 +99,7 @@ type Entry =
   | "ownerReview"
   | "signingReview"
   | "registryInterface"
+  | "intentAmounts"
   | "ownerMessages"
   | "signedMessage"
   | "ownerSignature"

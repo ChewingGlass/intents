@@ -1,6 +1,7 @@
 use std::sync::{Mutex, PoisonError};
 
 use crate::address::program_address_json_answer;
+use crate::amounts::intent_amounts_json;
 use crate::bunker::{bunker_json_answer, owned_bunkers_json_answer, owner_messages_json_answer};
 use crate::landed::landed_json_answer;
 use crate::owner_review::owner_review_json;
@@ -121,6 +122,13 @@ pub extern "C" fn signing_review() -> usize {
 #[no_mangle]
 pub extern "C" fn registry_interface() -> usize {
     let answer = registry_interface_json(&INPUT.lock().unwrap_or_else(PoisonError::into_inner)).to_string();
+    write_output(answer)
+}
+
+#[allow(unsafe_code, reason = "a WebAssembly export needs `#[no_mangle]`")]
+#[no_mangle]
+pub extern "C" fn intent_amounts() -> usize {
+    let answer = intent_amounts_json(&INPUT.lock().unwrap_or_else(PoisonError::into_inner)).to_string();
     write_output(answer)
 }
 

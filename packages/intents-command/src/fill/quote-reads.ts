@@ -20,10 +20,12 @@ import type { Parsed } from "#/parse";
 import { checked } from "#/problems";
 import {
   boundOf,
+  commandQuoteKey,
   NO_QUOTES,
   type Quote,
   type Quotes,
   quotedOptions,
+  quotedTransaction,
   quoteFor,
   quoteKey,
 } from "#/quotes";
@@ -172,13 +174,13 @@ export function quotedFit(parsed: Parsed, quotes: Quotes): Fit | undefined {
   return unrouted?.kind === "unrouted" ? unrouted.fit : undefined;
 }
 
-/// Whether the wallet reads the quotes: the top command holds every value but its stated bounds,
-/// and none of those values has a problem.
+/// The quoted transaction must hold every value except its stated bounds.
 export function quotesWanted(parsed: Parsed, context: CommandContext): boolean {
-  const quoted = new Set(quotedInputs(parsed).map((one) => one.option.slot.key));
-  if (parsed.nested !== null || quoted.size === 0) return false;
+  const transaction = quotedTransaction(parsed);
+  const quoted = new Set(quotedInputs(transaction).map((one) => one.option.slot.key));
+  if (quoted.size === 0) return false;
 
-  const found = checked(parsed, { ...context, quotes: NO_QUOTES });
+  const found = checked(transaction, { ...context, quotes: NO_QUOTES });
   const others = (key: string) => !quoted.has(key);
   return !found.missing.some(others) && !Object.keys(found.problems).some(others);
 }
@@ -234,11 +236,13 @@ export async function quotesOf(
   service: CommandService,
   feePayer: string
 ): Promise<Quotes> {
-  const command = quoteKey(parsed.action, parsed.values, parsed.acting.address);
-  const quoted = quotedInputs(parsed);
+  const transaction = quotedTransaction(parsed);
+  const command = commandQuoteKey(parsed);
+  const quoted = quotedInputs(transaction);
+  const payer = parsed.nested === null ? feePayer : transaction.acting.address;
 
   try {
-    return { command, inputs: await readQuotes(parsed, quoted, context, service, feePayer) };
+    return { command, inputs: await readQuotes(transaction, quoted, context, service, payer) };
   } catch (error) {
     return { command, inputs: failedEach(quoted, errorText(error)) };
   }

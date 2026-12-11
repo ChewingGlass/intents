@@ -10,6 +10,7 @@ import type { Fit } from "#/fill/fit";
 import type { Action } from "#/model/actions";
 import { isAddress, short } from "#/model/addresses";
 import type { OptionStep } from "#/model/grammar";
+import type { Parsed } from "#/parse";
 
 /// How a stated value relates to its quote: a floor that the person receives, a ceiling that the
 /// person pays, or a value without an order, such as a mint.
@@ -38,6 +39,15 @@ export interface Quotes {
 }
 
 export const NO_QUOTES: Quotes = { command: "", inputs: new Map() };
+
+export function quotedTransaction(parsed: Parsed): Parsed {
+  return parsed.nested?.parsed ?? parsed;
+}
+
+export function commandQuoteKey(parsed: Parsed): string {
+  const { action, values, acting } = quotedTransaction(parsed);
+  return quoteKey(action, values, acting.address);
+}
 
 /// The options that a quote suggests: each bound that the person must state.
 export const quotedOptions = (action: Action): OptionStep[] =>

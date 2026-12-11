@@ -16,7 +16,7 @@ import {
   SWAP_1X_OFFERED,
 } from "#/test/definitions";
 import { resetService, serviceState, testCommandService } from "#/test/service";
-import { BOB, USDC_MINT, VAULT } from "#/test/wallet";
+import { BOB, testWallet, USDC_MINT, VAULT, VOTE } from "#/test/wallet";
 import { wordsOf } from "#/words";
 import { prepare } from "./prepare";
 import { quotedFit, quotesOf, quotesWanted } from "./quote-reads";
@@ -27,6 +27,7 @@ const KAMINO_USDC = "HRwMj8uuoGVWCanKzKvpTWN5ZvXjtjKGxcFbn2qTPKMW";
 // biome-ignore lint/security/noSecrets: a public devnet address.
 const KAMINO_USDC_SHARES = "7D8C5pDFxug58L9zkwK7bCiDg4kD4AygzbcZUmf5usHS";
 const DEPOSIT = "deposit 1 usdc into kamino lend usdc";
+const PROPOSE_DEPOSIT = `propose transaction ${DEPOSIT}`;
 const SWAP = "swap 0.001 sol for devusdc pool orca sol/devusdc";
 const POOLLESS_SWAP = "swap 1 usdc for sol";
 // biome-ignore lint/security/noSecrets: a public devnet address.
@@ -63,6 +64,27 @@ const failing: CommandService = {
 /// A swap of `token.swap` 1.3.0, whose interface states the pool.
 const testContext = () => baseContext({}, { kind: "wallet" }, new Map(), [], SWAP_1X_OFFERED);
 
+function multisigContext(vault: string): CommandContext {
+  return baseContext(
+    {
+      multisigs: [
+        {
+          name: "team",
+          address: VOTE,
+          vault,
+          threshold: 1,
+          proposals: [],
+          holdings: testWallet().holdings,
+        },
+      ],
+    },
+    { kind: "multisig", name: "team" },
+    new Map(),
+    [],
+    SWAP_1X_OFFERED
+  );
+}
+
 const read = (text: string, context: CommandContext) => parse(wordsOf(text), context);
 
 async function quoted(text: string, service: CommandService) {
@@ -84,7 +106,9 @@ beforeEach(() =>
     IMPLEMENTATION_DOCUMENTS.map((document) =>
       document.id === "chewing.glass/kamino.lend.vault.deposit"
         ? { ...document, applies: (document.applies ?? []).filter((check) => "value" in check) }
-        : document
+        : document.id === "chewing.glass/squads.v4.propose"
+          ? { ...document, applies: [] }
+          : document
     )
   )
 );
@@ -119,6 +143,94 @@ describe("quotes of stated bounds", () => {
       detail: "quoted by kamino lend, vault Kamino Lend USDC (HRwM…PKMW), 1% slippage",
     });
     expect(tabbed(`${DEPOSIT} `, context)).toBe(`${DEPOSIT} min shares 0.99 `);
+  });
+
+  it("quotes the multisig vault and inserts minimum shares into the proposed transaction", async () => {
+    const scoped = multisigContext(BOB);
+    const parsed = read(PROPOSE_DEPOSIT, scoped);
+    const calls: unknown[] = [];
+    const service = quoting("990000");
+    const quotes = await quotesOf(
+      parsed,
+      scoped,
+      {
+        ...service,
+        matches: (...args) => {
+          calls.push(args[2]);
+          return service.matches(...args);
+        },
+      },
+      VAULT
+    );
+    const context = { ...scoped, quotes };
+    const text = tabbed(`${PROPOSE_DEPOSIT} `, context);
+
+    expect(quotesWanted(parsed, scoped)).toBe(true);
+    expect(calls).toContainEqual(
+      expect.objectContaining({
+        inputs: expect.objectContaining({ owner: BOB }),
+        payers: { fee: BOB },
+      })
+    );
+    expect(text).toBe(`${PROPOSE_DEPOSIT} min shares 0.99 `);
+    expect(quoteLines(read(text, context), context)).toEqual([
+      "min shares 0.99: quoted by kamino lend, vault Kamino Lend USDC (HRwM…PKMW), 1% slippage",
+    ]);
+    expect(tabbed(`${PROPOSE_DEPOSIT.replace("deposit 1", "deposit 2")} `, context)).not.toContain(
+      "0.99"
+    );
+    expect(tabbed(`${PROPOSE_DEPOSIT} `, { ...multisigContext(VAULT), quotes })).not.toContain(
+      "0.99"
+    );
+  });
+
+  it("resolves the typed minimum with the recipe and sends exact units to proposal planning", async () => {
+    const context = multisigContext(BOB);
+    const resolver: CommandService["resolveIntentAmounts"] = async (intent, payer) => {
+      expect(payer).toBe(BOB);
+      expect(intent).toMatchObject({
+        implementation: "chewing.glass/kamino.lend.vault.deposit@1.3.2",
+        inputs: { owner: BOB, amount: "1000000", minShares: { decimal: "0.95" } },
+      });
+      return { ...intent.inputs, minShares: "950000" };
+    };
+    const service: CommandService = {
+      ...testCommandService,
+      resolveIntentAmounts: resolver,
+      read: async (body) => {
+        expect(body.interface).toContain("multisig");
+        return {
+          interface: body.interface,
+          implementation: body.implementation ?? "",
+          recipe: "read",
+          outputs: { transactionIndex: "42" },
+          rawOutputs: "",
+          message: "",
+          display: "",
+        };
+      },
+      proposalRent: async (_, intent) => {
+        expect(intent.inputs.minShares).toBe("950000");
+        return "0";
+      },
+    };
+    const parsed = read(`${PROPOSE_DEPOSIT} min shares 0.95`, context);
+
+    await expect(prepare(parsed, context, service, VAULT)).resolves.toMatchObject({
+      kind: "ready",
+      prepared: { intent: { inputs: { transaction: { inputs: { minShares: "950000" } } } } },
+    });
+    await expect(
+      prepare(
+        parsed,
+        context,
+        {
+          ...service,
+          resolveIntentAmounts: () => Promise.reject(new Error("mint unavailable")),
+        },
+        VAULT
+      )
+    ).resolves.toMatchObject({ kind: "problem", key: "transaction/minShares" });
   });
 
   it("prepares the accepted minimum as the person's value, and reads no quote", async () => {

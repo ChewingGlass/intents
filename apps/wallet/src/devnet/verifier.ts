@@ -7,6 +7,7 @@ import {
   type BunkerAddresses,
   type BunkerApproval,
   type BunkerSource,
+  type IntentAmountsRequest,
   type OwnedBunker,
   type OwnerReviewRequest,
   type SigningReviewRequest,
@@ -59,6 +60,10 @@ export async function reviewOwnerAuthorization<T extends OwnerReviewRequest>(
   candidate: string
 ) {
   return (await verifier()).reviewOwnerAuthorization(request, candidate, RPC_URL);
+}
+
+export async function resolveIntentAmounts(intent: IntentAmountsRequest, payer: string) {
+  return (await verifier()).resolveIntentAmounts(intent, payer, RPC_URL);
 }
 
 /// The owner's signature of `text`, checked against the bytes that the wallet signed with the

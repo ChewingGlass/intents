@@ -47,8 +47,8 @@ mod tests;
 mod verification;
 
 pub use abi::{
-    bunker, bunker_relay, input, landed, output, owned_bunkers, owner_messages, owner_review, owner_signature,
-    registry_interface, signed_message, signing_review, verify,
+    bunker, bunker_relay, input, intent_amounts, landed, output, owned_bunkers, owner_messages, owner_review,
+    owner_signature, registry_interface, signed_message, signing_review, verify,
 };
 pub use input::{Input, InputError};
 pub use verification::{step, Step, StepError};

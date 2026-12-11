@@ -13,7 +13,7 @@ import type { CommandService } from "#/fill/service";
 import { lookupKey, NO_LOOKUPS } from "#/lookups";
 import { type Parsed, type Placement, parse } from "#/parse";
 import { checked, isComplete } from "#/problems";
-import { NO_QUOTES, quoteKey } from "#/quotes";
+import { commandQuoteKey, NO_QUOTES } from "#/quotes";
 import { wordsOf } from "#/words";
 
 /// What the page shows under the box, as its `Preview` names it, without the service's plan.
@@ -99,7 +99,7 @@ export class Session {
       return true;
     }
 
-    const quoteCommand = quoteKey(action, values, acting.address);
+    const quoteCommand = commandQuoteKey(parsed);
     if (quotesWanted(parsed, this.context) && this.context.quotes.command !== quoteCommand) {
       const quotes = await quotesOf(parsed, this.context, this.service, this.feePayer);
       this.context = { ...this.context, quotes };

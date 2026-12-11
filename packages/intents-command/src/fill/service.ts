@@ -32,6 +32,8 @@ export interface CommandService {
   ) => Promise<Pick<ImplementationDefinition, "reads" | "inputs" | "postConditions">>;
   newKey: () => Promise<NewKey>;
   mintDecimals: (mint: string) => Promise<number>;
+  /// Converts amounts whose mint comes from the chosen implementation's on-chain recipe.
+  resolveIntentAmounts?: (intent: IntentRequest, payer: string) => Promise<IntentRequest["inputs"]>;
   /// The lamports that `transaction` spends on rent when the vault of `multisig` runs it, which a
   /// proposal of it states as its rent cap.
   proposalRent: (multisig: string, transaction: IntentRequest) => Promise<string>;

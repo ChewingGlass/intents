@@ -3631,6 +3631,10 @@ The signing wallet keeps its own fee ceiling and checks the network quote for th
 The API proxy returns JSON with headers that prohibit document execution. The API service can still fail or withhold data.
 An external quote can assist review. The signing request requires an explicit minimum output.
 The wallet offers the quote as a row that the person accepts into the command.
+A multisig proposal reads quotes for the transaction that its vault will execute.
+For a decimal minimum whose mint is an output, the wallet resolves the pinned recipe through its configured RPC.
+The wallet refuses to prepare the proposal if the registry documents or mint cannot be read and validated.
+An RPC that lies about the reserve or mint can change the conversion. The signed proposal commits to the resulting base units.
 The flow service requires matching transaction history before it marks a submitted attempt complete.
 An expired attempt with unknown history remains unresolved. The caller must retain its progress and transaction signature.
 A caller can still change its own progress. Onchain checks and local signing review constrain the resulting transactions.

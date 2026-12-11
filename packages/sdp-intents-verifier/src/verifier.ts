@@ -5,6 +5,7 @@ import { type ProvenTransaction, provenTransaction } from "#/proven";
 import { ApprovedRelayTransaction } from "#/relay";
 import {
   parseBunker,
+  parseIntentAmounts,
   parseLanded,
   parseOwnedBunkers,
   parseOwnerMessages,
@@ -40,6 +41,12 @@ const MAX_ROUNDS = 9;
 const OWNER_SIGNATURE_ROUNDS = 2;
 /// The key account comes in one round, and the bunkers that it lists in the next.
 const OWNED_BUNKERS_ROUNDS = 3;
+
+export interface IntentAmountsRequest {
+  interface: string;
+  implementation: string;
+  inputs: Record<string, unknown>;
+}
 
 export class Verifier {
   readonly #module: WasmModule;
@@ -94,6 +101,31 @@ export class Verifier {
     rpc: SigningRpc
   ): Promise<ReviewedTransaction> {
     return ReviewedTransaction.verify(this.#module, message, request, rpc);
+  }
+
+  /// Converts each decimal using the mint that the registry's recipe derives for the intent.
+  async resolveIntentAmounts(
+    intent: IntentAmountsRequest,
+    payer: string,
+    rpc: string
+  ): Promise<IntentAmountsRequest["inputs"]> {
+    const request = new TextEncoder().encode(JSON.stringify({ intent, payer }));
+    const accounts = new Map<string, Account | null>();
+
+    for (let round = 0; round < MAX_ROUNDS; round += 1) {
+      const step = parseIntentAmounts(
+        this.#module.call(encodeInput(request, accounts, []), "intentAmounts")
+      );
+      if ("inputs" in step) return step.inputs;
+      if (step.fetch.length === 0) break;
+
+      const fetched = await getMultipleAccounts(rpc, step.fetch);
+      for (const [index, address] of step.fetch.entries()) {
+        accounts.set(address, fetched[index] ?? null);
+      }
+    }
+
+    throw new VerifyError("intentAmounts", "the intent amounts need more account reads");
   }
 
   /// What a landed transaction reports for each intent: `transaction` is RPC's `getTransaction`

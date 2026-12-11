@@ -296,6 +296,15 @@ export function parseBunkerRelay(value: unknown): BunkerRelayStep {
   throw new VerifyError("badOutput", "the verifier returned an invalid bunker relay");
 }
 
+export function parseIntentAmounts(
+  value: unknown
+): { fetch: string[] } | { inputs: Record<string, unknown> } {
+  const response = answer(value);
+  if (strings(response.fetch)) return { fetch: response.fetch };
+  if (record(response.inputs)) return { inputs: response.inputs };
+  throw new VerifyError("badOutput", "the verifier returned invalid intent inputs");
+}
+
 export function parseOwnerReview(value: unknown): OwnerReviewStep {
   const response = answer(value);
   if (strings(response.fetch)) return { fetch: response.fetch };

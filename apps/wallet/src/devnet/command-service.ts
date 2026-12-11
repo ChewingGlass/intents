@@ -10,6 +10,7 @@ import { mintDecimals } from "@/devnet/holdings";
 import { newKey } from "@/devnet/new-key";
 import { batchedRead } from "@/devnet/reads";
 import { serviceCall } from "@/devnet/service-call";
+import { resolveIntentAmounts } from "@/devnet/verifier";
 
 export const commandService: CommandService = {
   matches: (interfaceId, version, body) =>
@@ -18,6 +19,7 @@ export const commandService: CommandService = {
   implementationDocument,
   newKey,
   mintDecimals,
+  resolveIntentAmounts,
   proposalRent: (multisig, transaction) =>
     serviceCall(() => service.proposalRent(multisig, transaction)),
 };

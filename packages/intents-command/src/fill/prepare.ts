@@ -185,13 +185,29 @@ class Preparer {
 
     const filled = { ...inputs, ...readFilled(action, outputs) };
 
-    return {
+    const intent = {
       interface: `${action.id}@${action.version}`,
       implementation: `${chosen.id}@${chosen.version}`,
       inputs: nested
-        ? await this.baseUnitInputs(action, filled, null, new Set())
+        ? await this.baseUnitInputs(action, filled, null, recipeMintAmounts(action.definition))
         : await this.withProposalRent(action, filled),
     };
+
+    return nested ? this.resolveNestedAmounts(intent, parsed.acting.address) : intent;
+  }
+
+  private async resolveNestedAmounts(intent: IntentRequest, payer: string): Promise<IntentRequest> {
+    const amount = Object.entries(intent.inputs).find(([, value]) => isDecimal(value));
+    if (amount === undefined) return intent;
+
+    try {
+      const resolve = this.service.resolveIntentAmounts;
+      if (resolve === undefined) throw new Error("The amount's mint cannot be verified.");
+
+      return { ...intent, inputs: await resolve(intent, payer) };
+    } catch (error) {
+      throw new Problem(amount[0], errorText(error));
+    }
   }
 
   /// A proposal that states no rent cap lets the vault lose nothing beyond its transaction's
@@ -233,7 +249,10 @@ class Preparer {
     const reads = readsIn(action, readSet);
     const bindings = await this.bindings(chosen, reads);
     const probe = nested || readSet === "filling" ? null : chosen;
-    const deferred = amountsOfReadMints(action.definition);
+    const deferred = new Set([
+      ...amountsOfReadMints(action.definition),
+      ...(nested ? recipeMintAmounts(action.definition) : []),
+    ]);
     const converted =
       nested || reads.length > 0
         ? await this.baseUnitInputs(action, inputs, probe, deferred)
@@ -459,8 +478,16 @@ class Preparer {
           : typedValue(slotStep(input.name, input.name, type), typed, slot);
       case "stated":
         if (scopeFills(input, parsed.acting.scope)) return parsed.acting.multisig?.address ?? null;
-        if (type?.kind === "intent")
-          return parsed.nested === null ? null : this.intentOf(parsed.nested.parsed, true);
+        if (type?.kind === "intent") {
+          const inner = parsed.nested;
+          if (inner === null) return null;
+
+          return this.intentOf(inner.parsed, true).catch((error: unknown) => {
+            if (error instanceof Problem)
+              throw new Problem(`${inner.key}/${error.key}`, error.message);
+            throw error;
+          });
+        }
         return type === null
           ? null
           : typedValue(slotStep(input.name, input.name, type), typed ?? "", slot);
@@ -717,6 +744,15 @@ function readFilled(action: Action, answered: { read: InterfaceRead; outputs: In
 /// The amounts whose mint a read fills, such as a collect's `minA`.
 function amountsOfReadMints(definition: InterfaceDefinition): ReadonlySet<string> {
   const amounts = definition.inputs.filter((input) => unitMintOutput(definition, input) !== null);
+  return new Set(amounts.map((input) => input.name));
+}
+
+function recipeMintAmounts(definition: InterfaceDefinition): ReadonlySet<string> {
+  const amounts = definition.inputs.filter((input) => {
+    const unit = input.display?.amount;
+    return unit !== undefined && "mint" in unit && referencedOutput(unit.mint) !== null;
+  });
+
   return new Set(amounts.map((input) => input.name));
 }
 
