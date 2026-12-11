@@ -1,14 +1,15 @@
 //! Reads the value that a `ValueRef` names, as an address or as bytes in an encoding.
 
 use sdp_intents_spec::wire::SegmentV1;
-use sdp_intents_spec::{Address, BaseType, Encoding, Segment, ValueRef, ValueSource};
+use sdp_intents_spec::{Address, BaseType, Encoding, Segment, ValueRef, ValueSource, ValueType};
 
-use crate::borsh::LENGTH_PREFIX;
+use crate::borsh::{output_len, LENGTH_PREFIX};
 use crate::documents::Documents;
 use crate::resolve::Addresses;
 use crate::{AccountData, Chain, EngineError};
 
 const WIDEST_INTEGER: usize = 16;
+const BAD_INDEX: EngineError = EngineError::Spec(sdp_intents_spec::SpecError::BadIndex);
 
 /// The bytes of one data segment or seed. Most borrow from the documents or the chain. Only an
 /// integer that an encoding widens is held in place.
@@ -53,6 +54,33 @@ pub(crate) struct Context<'r, C> {
     pub(crate) addresses: &'r Addresses,
     pub(crate) chain: &'r C,
     pub(crate) stated_build: &'r [u8],
+    pub(crate) outputs: Outputs<'r>,
+    /// The document whose address table an `Address` value indexes. A postcondition reads the
+    /// table of the document that states it, so an implementation cannot change what an
+    /// interface postcondition names.
+    pub(crate) table: Table,
+}
+
+/// The document whose address table a value with source `Address` indexes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Table {
+    Interface,
+    Implementation,
+}
+
+/// Where a value with source `Output` comes from.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Outputs<'r> {
+    /// The account that the implementation binds to the output.
+    Bound,
+    /// The interface's outputs in borsh, as a builder returned them.
+    Returned(&'r [u8]),
+}
+
+/// A value with its declared type.
+pub(crate) struct TypedBytes<'b> {
+    pub(crate) value_type: ValueType,
+    pub(crate) bytes: &'b [u8],
 }
 
 impl<C> Clone for Context<'_, C> {
@@ -64,6 +92,11 @@ impl<C> Clone for Context<'_, C> {
 impl<C> Copy for Context<'_, C> {}
 
 impl<'r, C: Chain> Context<'r, C> {
+    /// A context that reads the implementation's table and the bound outputs.
+    pub(crate) fn new(documents: Documents<'r>, addresses: &'r Addresses, chain: &'r C) -> Self {
+        Self { documents, addresses, chain, stated_build: &[], outputs: Outputs::Bound, table: Table::Implementation }
+    }
+
     pub(crate) fn address(&self, value: ValueRef) -> Result<&'r Address, EngineError> {
         let index = value.index;
 
@@ -79,8 +112,16 @@ impl<'r, C: Chain> Context<'r, C> {
             ValueSource::Payer if index == 0 => Ok(self.documents.payers.fee),
             ValueSource::Payer if index == 1 => Ok(self.documents.payers.rent),
             ValueSource::Account => self.addresses.get(index).ok_or(EngineError::Unresolved { account: index }),
-            ValueSource::Address => self.static_address(index),
-            ValueSource::Output => self.output_address(index),
+            ValueSource::Address => match self.table {
+                Table::Interface => self.documents.interface.addresses()?.get(usize::from(index)).ok_or(BAD_INDEX),
+                Table::Implementation => self.static_address(index),
+            },
+            ValueSource::Output => match self.outputs {
+                Outputs::Bound => self.output_address(index),
+                Outputs::Returned(_) => {
+                    bytemuck::try_from_bytes(self.returned_output(index)?.bytes).map_err(|_| EngineError::BadCondition)
+                }
+            },
             ValueSource::IntentInterface => self.stated_intent(index).map(|stated| &stated.interface),
             ValueSource::IntentImplementation => self.stated_intent(index).map(|stated| &stated.implementation),
             ValueSource::None
@@ -101,7 +142,28 @@ impl<'r, C: Chain> Context<'r, C> {
     pub(crate) fn static_address(&self, index: u8) -> Result<&'r Address, EngineError> {
         let addresses = self.documents.implementation.addresses()?;
 
-        addresses.get(usize::from(index)).ok_or(EngineError::Spec(sdp_intents_spec::SpecError::BadIndex))
+        addresses.get(usize::from(index)).ok_or(BAD_INDEX)
+    }
+
+    /// Output `index` of the outputs that a builder returned, after the outputs before it.
+    pub(crate) fn returned_output(&self, index: u8) -> Result<TypedBytes<'r>, EngineError> {
+        let Outputs::Returned(mut rest) = self.outputs else {
+            return Err(EngineError::BadCondition);
+        };
+
+        for (output, position) in self.documents.interface.outputs()?.iter().zip(0u8..) {
+            let value_type = output.value_type()?;
+            let len = output_len(output, rest).ok_or(EngineError::BadCondition)?;
+            let (bytes, after) = rest.split_at_checked(len).ok_or(EngineError::BadCondition)?;
+
+            if position == index {
+                return Ok(TypedBytes { value_type, bytes });
+            }
+
+            rest = after;
+        }
+
+        Err(EngineError::BadCondition)
     }
 
     /// A static recipe binds each output to the address of an account.

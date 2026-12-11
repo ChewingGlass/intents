@@ -12,8 +12,8 @@ use sdp_intents_spec::{
 };
 
 use crate::borsh::{unsigned, LENGTH_PREFIX};
-use crate::conditions::{ConditionValues, Table};
-use crate::{EngineError, Recipe};
+use crate::value::Context;
+use crate::{EngineError, NoAccounts, Recipe};
 
 const ADDRESS_LEN: usize = 32;
 
@@ -232,9 +232,7 @@ impl<'a> Recipe<'a> {
 
     fn event_program(&self, event: u8) -> Result<Address, EngineError> {
         let layout = self.implementation().events()?.get(usize::from(event)).ok_or(SpecError::BadIndex)?;
-        let values = ConditionValues { recipe: self, outputs: &[] };
-
-        values.address(ValueRef::try_from(layout.program)?, Table::Implementation)
+        self.condition_context(&[]).condition_address(ValueRef::try_from(layout.program)?)
     }
 
     fn balance_change(
@@ -249,8 +247,8 @@ impl<'a> Recipe<'a> {
             return Ok(Landed::Absent(Absence::Shared));
         }
 
-        let values = ConditionValues { recipe: self, outputs };
-        let (owner, mint) = (balance_address(&values, owner)?, balance_address(&values, mint)?);
+        let context = self.condition_context(outputs);
+        let (owner, mint) = (balance_address(&context, owner)?, balance_address(&context, mint)?);
         let accounts = landing.balances.iter().filter(|balance| balance.owner == owner && balance.mint == mint);
         let (count, before, after) = accounts.fold((0usize, 0u128, 0u128), |(count, before, after), balance| {
             (
@@ -281,9 +279,9 @@ enum EventSum {
 }
 
 /// An input, an output, or an address of the implementation.
-fn balance_address(values: &ConditionValues<'_, '_>, value: ValueRef) -> Result<Address, EngineError> {
+fn balance_address(context: &Context<'_, NoAccounts>, value: ValueRef) -> Result<Address, EngineError> {
     match Place::Balance.allows(value.source) {
-        true => values.address(value, Table::Implementation),
+        true => context.condition_address(value),
         false => Err(EngineError::BadCondition),
     }
 }
