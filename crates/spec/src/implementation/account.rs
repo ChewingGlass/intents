@@ -1,5 +1,5 @@
-use super::payload::require_zero;
 use super::wire::{AccountSourceKind, AccountV1, ACCOUNT_SIGNER, ACCOUNT_STATED_PAYER, ACCOUNT_WRITABLE};
+use crate::payload::require_zero;
 #[cfg(not(target_os = "solana"))]
 use crate::PoolRefV1;
 use crate::{RangeV1, SpecError, ValueRef};

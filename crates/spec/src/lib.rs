@@ -54,11 +54,14 @@ pub mod limits;
 mod literal;
 pub mod mint;
 mod name;
+mod payload;
 mod pod;
 mod post_condition;
 mod refs;
 mod region;
 pub mod registry;
+#[cfg(not(target_os = "solana"))]
+mod repeat;
 mod role;
 pub mod scratch;
 pub mod template;

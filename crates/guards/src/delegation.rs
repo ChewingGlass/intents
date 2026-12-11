@@ -70,8 +70,8 @@ mod tests {
     use sdp_intents_engine::token::{DELEGATED_AMOUNT, DELEGATE_TAG, MINT, OWNER, TOKEN_PROGRAM};
     use sdp_intents_engine::Payers;
 
-    use crate::guards::{GuardInputs, GuardedAccount};
-    use crate::{Snapshot, SnapshotView};
+    use crate::guards::{GuardInputs, GuardedAccount, Scope};
+    use crate::SnapshotView;
 
     const OWNER_KEY: Address = Address([1; 32]);
     const MINT_KEY: Address = Address([2; 32]);
@@ -103,21 +103,28 @@ mod tests {
         before: GuardedAccount<'_>,
         after: GuardedAccount<'_>,
     ) -> Result<(), GuardError> {
-        let accounts = [before];
+        holds_all(conditions, &[before], &[after])
+    }
+
+    fn holds_all(
+        conditions: &[Condition],
+        before: &[GuardedAccount<'_>],
+        after: &[GuardedAccount<'_>],
+    ) -> Result<(), GuardError> {
         let inputs = GuardInputs {
             conditions: conditions.to_vec(),
             owners: Vec::new(),
             remote: None,
-            accounts: &accounts,
+            accounts: before,
             named_atas: Vec::new(),
             payers: Payers { fee: &PAYER, rent: &PAYER },
             rent_cap: 0,
             signers: &[],
             kinds: Vec::new(),
         };
-        let bytes = Snapshot::of(&inputs.guards()?, &accounts)?.encode()?;
+        let bytes = inputs.snapshot(Scope::Every)?;
 
-        SnapshotView::parse(&bytes)?.holds(&[after])
+        SnapshotView::parse(&bytes)?.holds(after)
     }
 
     #[test]
@@ -133,6 +140,24 @@ mod tests {
                 assert_eq!(holds(&conditions, before, token(&token_data(41))), Err(GuardError::Violated));
             }
         }
+    }
+
+    /// An account that no check names, which ends as a delegated token account of the rule's owner
+    /// and mint, still meets the rule, because the rule reads every account of the span.
+    #[test]
+    fn a_new_delegated_account_cannot_escape_a_delegation_rule() {
+        let prohibition = Condition::NoDelegate { from: OWNER_KEY, mint: MINT_KEY };
+        let mut plain = token_data(0);
+        plain[DELEGATE_TAG.start..108].fill(0);
+        let pool = GuardedAccount { address: Address([6; 32]), owner: Address([9; 32]), lamports: 1, data: &[5] };
+        let delegated = token_data(40);
+        let taken = GuardedAccount { owner: TOKEN_PROGRAM, data: &delegated, ..pool };
+
+        assert_eq!(holds_all(&[prohibition], &[token(&plain), pool], &[token(&plain), pool]), Ok(()));
+        assert_eq!(
+            holds_all(&[prohibition], &[token(&plain), pool], &[token(&plain), taken]),
+            Err(GuardError::Violated)
+        );
     }
 
     #[test]

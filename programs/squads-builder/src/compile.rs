@@ -84,7 +84,7 @@ pub fn guard_raised_writes(segments: &mut [CheckedSegment], vault: &Address) {
         .map(|(address, _)| address)
         .collect();
 
-    for segment in segments.iter_mut().filter(|segment| segment.asserted) {
+    for segment in segments.iter_mut() {
         let named = segment.named().map(|(address, role)| {
             let role = match written.contains(&address) {
                 true => role.union(AccountRole::Writable),

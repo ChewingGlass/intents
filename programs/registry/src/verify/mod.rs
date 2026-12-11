@@ -30,6 +30,7 @@ mod proofs;
 mod registry;
 mod remote_recipe;
 mod roles;
+mod span;
 mod stated;
 mod stated_build;
 mod static_recipe;
@@ -41,7 +42,7 @@ use anchor_lang::prelude::*;
 use sdp_intents_engine::{EngineError, Payers, Recipe, Resolution};
 use sdp_intents_guards::guarded_addresses;
 use sdp_intents_spec::wire::DocumentKind;
-use sdp_intents_spec::{AccountRole, Intent, IntentOptions, RecipeKind};
+use sdp_intents_spec::{Address as SpecAddress, Intent, IntentOptions, RecipeKind};
 
 use crate::error::RegistryError;
 use crate::instructions::{BeginIntent, BeginIntentArgs};
@@ -50,7 +51,9 @@ use crate::state::{spec_address, version};
 use chain::PassedAccounts;
 use guards::SegmentGuards;
 use position::BuiltSpan;
-use roles::{CheckedRoles, SpanPayers};
+use registry::{ApprovedVersions, StatedBumps};
+use roles::CheckedRoles;
+use span::{SpanCheck, SpanKind, SpanPayers};
 
 pub use check::*;
 pub use guards::end_intent;
@@ -88,20 +91,19 @@ pub fn begin_intent(
 
     let options = check_options(args.intent)?;
 
-    let interface = accounts.interface_version.document()?;
-    let implementation = accounts.implementation_version.document()?;
+    let versions = ApprovedVersions::load([
+        &accounts.interface_index,
+        &accounts.implementation_index,
+        &accounts.interface_version,
+        &accounts.implementation_version,
+    ])?;
 
     let fee_payer = spec_address(accounts.fee_payer.address());
     let rent_payer = spec_address(accounts.rent_payer.address());
     let payers = Payers { fee: &fee_payer, rent: &rent_payer };
 
     let bumps = StatedBumps { implementation: args.bumps, builder: args.builder_bumps };
-    let mut recipe = stated_recipe([&interface, &implementation], args.intent, payers, bumps)?;
-    registry::check_indexes(
-        &accounts.interface_index,
-        &accounts.implementation_index,
-        registry::DocumentIds::of(&recipe),
-    )?;
+    let mut recipe = versions.recipe(args.intent, payers, bumps)?;
 
     let layout = args.layout;
     let flow_accounts = if args.flow.is_empty() { 0 } else { FLOW_ACCOUNTS };
@@ -117,17 +119,12 @@ pub fn begin_intent(
     let chain = PassedAccounts::borrow(implementation)?;
     resolve(&mut recipe, &chain)?;
 
-    let signer_inputs = recipe.present_signer_inputs().map_err(refused)?;
-    let signer_inputs = signer_inputs.collect::<core::result::Result<Vec<_>, _>>().map_err(refused)?;
-    let guarded_payers: Vec<_> =
-        [fee_payer, rent_payer].into_iter().filter(|payer| !signer_inputs.contains(payer)).collect();
-    let funder_slots = recipe.funder_slots().collect::<core::result::Result<Vec<_>, _>>().map_err(refused)?;
-    let span_payers = SpanPayers { fee: payers.fee, guarded: &guarded_payers, slots: &funder_slots };
+    let span_payers = SpanPayers::of(&recipe, &signer_inputs(&recipe)?)?;
 
     let first = position::first_after(sysvar)?;
     let ends = SegmentEnds { options, recipe: &recipe, guarded, layout, first, accounts };
 
-    let guards = ends.verify_span(sysvar, &chain, &args, span_payers, witnesses.stated_build)?;
+    let guards = ends.verify_span(sysvar, &chain, &args, &span_payers, &witnesses.stated_build)?;
     witnesses.check_stated(&recipe, stated::StatedText::Skipped)?;
     witnesses.check(&recipe, args.outputs, &[], nested::UncheckedOutputs::Allowed)?;
 
@@ -157,66 +154,32 @@ impl SegmentEnds<'_, '_> {
         sysvar: &SysvarInstructions,
         chain: &PassedAccounts<'_>,
         args: &BeginIntentArgs<'_>,
-        span_payers: SpanPayers<'_>,
+        span_payers: &SpanPayers<'_>,
         stated_build: &[u8],
     ) -> Result<Option<Vec<u8>>> {
-        let recipe = self.recipe;
-        require!(!recipe.interface().is_read(), RegistryError::WrongRecipeKind);
+        let built = self.built(sysvar)?;
+        let check = SpanCheck {
+            recipe: self.recipe,
+            chain,
+            rent_payer: self.accounts.rent_payer.account(),
+            stated_build,
+            outputs: args.outputs,
+        };
+        let kind = SpanKind::TopLevel { builder_roles: args.builder_roles, assertions: self.options.assertions };
+        let checked = check.check(built.instructions(), kind)?;
+        let roles = CheckedRoles::check(&built, span_payers, checked.stated)?;
 
-        match recipe.implementation().recipe().map_err(|error| refused(error.into()))? {
-            RecipeKind::Static => {
-                require!(args.builder_roles.is_empty(), RegistryError::WrongBuilderRoles);
-
-                require!(static_recipe::outputs(recipe)? == args.outputs, RegistryError::WrongOutputs);
-
-                let built = self.built(sysvar, static_recipe::count(recipe)?)?;
-                let compared = static_recipe::compare(recipe, chain, sysvar, built.range())?;
-                let roles = CheckedRoles::check(sysvar, &built, span_payers, compared.named)?;
-
-                self.end(sysvar, &roles, args.outputs, &built)
-            }
-            RecipeKind::Program => {
-                let hashed = program_recipe::call(recipe, chain, self.accounts.rent_payer.account(), stated_build)?;
-                require!(hashed.outputs == args.outputs, RegistryError::WrongOutputs);
-
-                let built = self.built(sysvar, hashed.num_instructions)?;
-                program_recipe::verify(&hashed, sysvar, args.builder_roles, built.range())?;
-
-                let named = position::named(sysvar, built.range(), builder_roles(args.builder_roles)?.into_iter())?;
-                let roles = CheckedRoles::check(sysvar, &built, span_payers, named)?;
-
-                self.end(sysvar, &roles, args.outputs, &built)
-            }
-            // A shielded spend is built by the spender's client, so it is checked as a remote recipe's
-            // instructions are: only the programs of `invokesOnly`, and the guards.
-            RecipeKind::Remote | RecipeKind::Shielded => {
-                require!(self.options.assertions, RegistryError::RemoteNeedsAssertions);
-                remote_recipe::check_outputs(recipe, args.outputs)?;
-
-                let built = self.built(sysvar, usize::from(self.layout.built))?;
-                remote_recipe::check_programs(recipe, sysvar, built.range())?;
-
-                let named = position::named(sysvar, built.range(), builder_roles(args.builder_roles)?.into_iter())?;
-                require!(named.len() == args.builder_roles.len(), RegistryError::WrongBuilderRoles);
-                let roles = CheckedRoles::check(sysvar, &built, span_payers, named)?;
-
-                self.end(sysvar, &roles, args.outputs, &built)
-            }
-            RecipeKind::RemoteTransaction | RecipeKind::Flow | RecipeKind::Read | RecipeKind::RemoteOutputs => {
-                Err(RegistryError::WrongRecipeKind.into())
-            }
-        }
+        self.end(sysvar, &roles, args.outputs, &built)
     }
 
-    /// The built span after `begin_intent`. `len` comes from the implementation or the builder,
-    /// and the layout must state it.
-    fn built(&self, sysvar: &SysvarInstructions, len: usize) -> Result<BuiltSpan> {
-        require!(usize::from(self.layout.built) == len, RegistryError::WrongSegmentLayout);
+    /// The built span after `begin_intent`, as long as the layout states. The span check then
+    /// requires the length that the implementation or the builder gives.
+    fn built(&self, sysvar: &SysvarInstructions) -> Result<BuiltSpan> {
         require!(self.layout.asserted == self.options.assertions, RegistryError::WrongSegmentLayout);
 
         let scratch = self.options.assertions.then_some(self.accounts.scratch.address());
 
-        BuiltSpan::new(sysvar, self.first, len, scratch)
+        BuiltSpan::new(sysvar, self.first, usize::from(self.layout.built), scratch)
     }
 
     /// The guards that `begin_intent` writes once it releases the accounts that it reads, after it
@@ -254,8 +217,9 @@ impl SegmentEnds<'_, '_> {
     }
 }
 
-fn builder_roles(roles: &[u8]) -> Result<Vec<AccountRole>> {
-    roles.iter().map(|role| AccountRole::try_from(*role).map_err(|_| RegistryError::WrongBuilderRoles.into())).collect()
+/// The address of each signer input that the intent holds.
+fn signer_inputs(recipe: &Recipe<'_>) -> Result<Vec<SpecAddress>> {
+    recipe.present_signer_inputs().map_err(refused)?.map(|owner| owner.map_err(refused)).collect()
 }
 
 /// Refuses after `expires_at`, in Unix seconds.
@@ -264,27 +228,6 @@ fn check_unexpired(expires_at: u64) -> Result<()> {
     require!(now <= expires_at, RegistryError::IntentExpired);
 
     Ok(())
-}
-
-/// The bumps that the caller states: the implementation's program addresses, then the builder's.
-#[derive(Clone, Copy)]
-struct StatedBumps<'b> {
-    implementation: &'b [u8],
-    builder: &'b [u8],
-}
-
-/// The recipe of the published `[interface, implementation]` for `intent`, with the stated bumps.
-fn stated_recipe<'d>(
-    [interface, implementation]: [&'d [u8]; 2],
-    intent: &'d [u8],
-    payers: Payers<'d>,
-    bumps: StatedBumps<'_>,
-) -> Result<Recipe<'d>> {
-    let mut recipe = Recipe::parse_published(interface, implementation, intent, payers).map_err(refused)?;
-    recipe.state_bumps(bumps.implementation).map_err(refused)?;
-    recipe.state_builder_bumps(bumps.builder).map_err(refused)?;
-
-    Ok(recipe)
 }
 
 fn check_options(intent: &[u8]) -> Result<IntentOptions> {

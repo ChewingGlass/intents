@@ -4,9 +4,14 @@ use alloc::vec::Vec;
 
 use pinocchio::account::{AccountView, Ref};
 use sdp_intents_engine::{AccountData, Chain};
+use sdp_intents_spec::wire::DocumentKind;
 use sdp_intents_spec::{Address, REGISTRY_PROGRAM, VERSION_HEADER_LEN};
 
 use super::refusal::{Refusal, Stop};
+
+/// The Anchor discriminators of the registry's `InterfaceV1` and `ImplementationV1` version accounts.
+const INTERFACE_VERSION: [u8; 8] = [57, 128, 27, 73, 123, 154, 34, 182];
+const IMPLEMENTATION_VERSION: [u8; 8] = [65, 167, 68, 231, 67, 72, 161, 41];
 
 pub struct ViewChain<'a> {
     views: &'a [AccountView],
@@ -24,16 +29,23 @@ impl<'a> ViewChain<'a> {
         self.views.iter().find(|view| view.address().as_ref() == address.0)
     }
 
-    /// The document in a version account that the registry owns.
-    pub fn version(&self, address: &pinocchio::address::Address) -> Result<&[u8], Refusal> {
+    /// The document in a version account of `kind` that the registry owns. Only `publish` writes the
+    /// discriminator, after it validates the document, so the reader can use `parse_published`.
+    pub fn version(&self, address: &pinocchio::address::Address, kind: DocumentKind) -> Result<&[u8], Refusal> {
         let position = self.views.iter().position(|view| view.address() == address).ok_or(Refusal::NotAVersion)?;
         let view = self.views.get(position).ok_or(Refusal::NotAVersion)?;
+        let data = self.data.get(position).ok_or(Refusal::NotAVersion)?;
+        let discriminator = match kind {
+            DocumentKind::Interface => INTERFACE_VERSION,
+            DocumentKind::Implementation => IMPLEMENTATION_VERSION,
+            DocumentKind::Circuit | DocumentKind::Intent => return Err(Refusal::NotAVersion),
+        };
 
-        if view.owner().as_array() != &REGISTRY_PROGRAM.0 {
+        if view.owner().as_array() != &REGISTRY_PROGRAM.0 || !data.starts_with(&discriminator) {
             return Err(Refusal::NotAVersion);
         }
 
-        self.data.get(position).and_then(|data| data.get(VERSION_HEADER_LEN..)).ok_or(Refusal::NotAVersion)
+        data.get(VERSION_HEADER_LEN..).ok_or(Refusal::NotAVersion)
     }
 }
 
@@ -48,5 +60,22 @@ impl Chain for ViewChain<'_> {
             data: self.data.get(position)?,
             lamports: view.lamports(),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_version_discriminators_are_anchors() {
+        let discriminator = |name: &str| {
+            let digest = solana_sha256_hasher::hash(alloc::format!("account:{name}").as_bytes()).to_bytes();
+
+            digest.get(..8).map(<[u8]>::to_vec)
+        };
+
+        assert_eq!(discriminator("InterfaceV1"), Some(INTERFACE_VERSION.to_vec()));
+        assert_eq!(discriminator("ImplementationV1"), Some(IMPLEMENTATION_VERSION.to_vec()));
     }
 }

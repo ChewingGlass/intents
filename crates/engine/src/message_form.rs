@@ -5,8 +5,7 @@
 //! both write this form and compare its SHA-256. A message that grants an account more than its
 //! instructions need has another form, and the comparison refuses it.
 
-use sdp_intents_spec::builder::{AccountMetaV1, InstructionHeaderV1};
-use sdp_intents_spec::wire::PodU16;
+use sdp_intents_spec::builder::{write_instruction, AccountMetaV1};
 use sdp_intents_spec::{AccountRole, Address};
 
 use crate::EngineError;
@@ -25,20 +24,15 @@ pub fn message_form<I: MessageInstruction>(
     mut write: impl FnMut(&[u8]),
 ) -> Result<(), EngineError> {
     for instruction in instructions {
-        let header = InstructionHeaderV1 {
-            program: instruction.program(),
-            num_accounts: u8::try_from(instruction.account_count()).map_err(|_| EngineError::TooManyAccounts)?,
-            data_len: PodU16::new(u16::try_from(instruction.data().len()).map_err(|_| EngineError::BadEncoding)?),
-        };
-        write(bytemuck::bytes_of(&header));
-
-        for index in 0..instruction.account_count() {
+        let accounts = (0..instruction.account_count()).map(|index| {
             let (address, _) = instruction.account(index).ok_or(EngineError::BadEncoding)?;
-            let role = union_role(instructions, &address);
-            write(bytemuck::bytes_of(&AccountMetaV1 { address, role: role.into() }));
-        }
 
-        write(instruction.data());
+            Ok(AccountMetaV1 { address, role: union_role(instructions, &address).into() })
+        });
+
+        write_instruction(&mut write, instruction.program(), accounts, instruction.data(), || {
+            EngineError::TooManyAccounts
+        })?;
     }
 
     Ok(())
@@ -59,6 +53,8 @@ mod tests {
     extern crate std;
 
     use std::vec::Vec;
+
+    use sdp_intents_spec::builder::InstructionHeaderV1;
 
     use super::*;
 

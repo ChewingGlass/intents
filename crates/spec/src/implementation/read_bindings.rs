@@ -12,7 +12,10 @@ use super::flow::DocumentRefV1;
 #[cfg(not(target_os = "solana"))]
 use super::{view::Implementation, wire::RecipeKind};
 #[cfg(not(target_os = "solana"))]
-use crate::{counts::Counts, input_checks::check_read_inputs, refs::InputTable, wire::ReadInputV1, SpecError};
+use crate::{
+    counts::Counts, input_checks::check_read_inputs, refs::InputTable, repeat::repeated_after, wire::ReadInputV1,
+    SpecError,
+};
 use crate::{PoolRefV1, RangeV1};
 
 /// `read` names a read of the interface. `implementation` names the lowest version that it accepts,
@@ -62,8 +65,7 @@ impl<'a> Implementation<'a> {
 
         bindings.iter().enumerate().try_for_each(|(position, binding)| {
             let read = self.text(binding.read)?;
-            let repeated =
-                bindings.iter().skip(position.saturating_add(1)).any(|other| self.text(other.read) == Ok(read));
+            let repeated = repeated_after(bindings, position, |binding| self.text(binding.read));
 
             if repeated || binding.implementation.is_empty() {
                 return Err(SpecError::BadIndex);

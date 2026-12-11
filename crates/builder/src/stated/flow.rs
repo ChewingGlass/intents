@@ -27,7 +27,7 @@ pub fn build_flow(
 ) -> Result<Resolved, Stop> {
     let Stating { chain, payer, .. } = stating;
     let [_, implementation] = documents;
-    let flow = Implementation::parse_without_hints(implementation).map_err(|_| Refusal::BadIntent)?;
+    let flow = Implementation::parse_published(implementation).map_err(|_| Refusal::BadIntent)?;
     let flow_intent = Intent::parse(intent).map_err(|_| Refusal::BadIntent)?;
     let named = flow.steps().map_err(|_| Refusal::BadIntent)?;
     let steps = StatedSteps::read(stated_build).map_err(|_| Refusal::BadBuild)?;
@@ -74,9 +74,13 @@ pub fn build_flow(
     let mut more = Vec::new();
 
     for ((step, step_intent), [interface, implementation]) in steps.iter().zip(&intents).zip(&versions) {
-        let version = |address: &Address| chain.version(&pinocchio::address::Address::new_from_array(address.0));
+        let version =
+            |address: &Address, kind| chain.version(&pinocchio::address::Address::new_from_array(address.0), kind);
         let versions = Versions {
-            documents: [version(interface)?, version(implementation)?],
+            documents: [
+                version(interface, DocumentKind::Interface)?,
+                version(implementation, DocumentKind::Implementation)?,
+            ],
             addresses: [*interface, *implementation],
         };
 

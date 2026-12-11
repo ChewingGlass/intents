@@ -16,6 +16,7 @@ use crate::SpecError;
 use crate::{
     code::wire_code,
     counts::{check_index, Counts},
+    payload::require_zero,
     Place, ValueRef, ValueRefV1, ValueType,
 };
 
@@ -170,12 +171,11 @@ impl ComputeNodeV1 {
             }
         };
 
-        let unused = self.payload.get(used..).unwrap_or_default();
-
-        match self.value_type == 0 && unused.iter().all(|byte| *byte == 0) {
-            true => Ok(node),
-            false => Err(SpecError::BadCode),
+        if self.value_type != 0 {
+            return Err(SpecError::BadCode);
         }
+
+        require_zero(self.payload.get(used..).unwrap_or_default()).map(|()| node)
     }
 }
 

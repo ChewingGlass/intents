@@ -4,12 +4,11 @@
 use sdp_intents_spec::builder::PAYER_RENT_PLACEHOLDER;
 use sdp_intents_spec::{Address, Implementation, InputSchema, Intent, Interface, RecipeKind};
 
-use crate::borsh::output_len;
 use crate::documents::{Checked, Documents};
 use crate::hints::HintAccounts;
 use crate::instructions::build;
 use crate::resolve::{AccountSet, Addresses};
-use crate::value::Context;
+use crate::value::{Context, Outputs};
 use crate::{BuiltInstruction, Chain, EngineError, Instructions, NoAccounts, Payers};
 
 /// An associated token account of an implementation: its owner, its mint, and its address.
@@ -316,19 +315,19 @@ impl<'a> Recipe<'a> {
     /// Each output that the implementation binds holds the address of its account in `outputs`,
     /// which a builder returned in borsh.
     pub fn check_bound_outputs(&self, outputs: &[u8]) -> Result<(), EngineError> {
-        let mut rest = outputs;
+        let bound = self.address_context();
+        let returned = Context { outputs: Outputs::Returned(outputs), ..bound };
 
-        for (output, index) in self.documents.interface.outputs()?.iter().zip(0u8..) {
-            let len = output_len(output, rest).ok_or(EngineError::WrongOutput { output: index })?;
-            let (value, after) = rest.split_at_checked(len).ok_or(EngineError::WrongOutput { output: index })?;
+        for index in (0u8..).take(self.documents.interface.outputs()?.len()) {
+            let value = returned.returned_output(index).map_err(|_| EngineError::WrongOutput { output: index })?;
 
-            match self.output_address(index) {
-                Ok(bound) if bound.0.as_slice() != value => return Err(EngineError::WrongOutput { output: index }),
+            match bound.output_address(index) {
+                Ok(address) if address.0.as_slice() != value.bytes => {
+                    return Err(EngineError::WrongOutput { output: index })
+                }
                 Ok(_) | Err(EngineError::UnboundOutput { .. }) => {}
                 Err(error) => return Err(error),
             }
-
-            rest = after;
         }
 
         Ok(())
@@ -349,10 +348,6 @@ impl<'a> Recipe<'a> {
     /// The inputs of the interface and of the implementation, in the order of the intent.
     pub fn schema(&self) -> InputSchema<'a> {
         self.documents.schema()
-    }
-
-    pub(crate) fn documents(&self) -> &Documents<'a> {
-        &self.documents
     }
 
     pub fn payers(&self) -> Payers<'a> {
@@ -427,12 +422,12 @@ impl<'a> Recipe<'a> {
             return Err(EngineError::WrongRecipe { expected: kind });
         }
 
-        Ok(Context { documents: self.documents, addresses: &self.addresses, chain, stated_build: &[] })
+        Ok(Context::new(self.documents, &self.addresses, chain))
     }
 
     /// A context with no account data, for reads that need only addresses.
     pub(crate) fn address_context(&self) -> Context<'_, NoAccounts> {
-        Context { documents: self.documents, addresses: &self.addresses, chain: &NoAccounts, stated_build: &[] }
+        Context::new(self.documents, &self.addresses, &NoAccounts)
     }
 }
 

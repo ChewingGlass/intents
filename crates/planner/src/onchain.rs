@@ -131,7 +131,7 @@ impl OnchainInputs<'_, '_> {
             signers,
         };
 
-        let snapshot = guard.snapshot().and_then(|snapshot| snapshot.encode()).map_err(PlanError::Guard)?;
+        let snapshot = guard.snapshot().map_err(PlanError::Guard)?;
 
         Ok(snapshot.len())
     }

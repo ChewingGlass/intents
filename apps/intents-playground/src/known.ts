@@ -10,7 +10,7 @@ const PROGRAM_ERRORS: Record<string, Record<string, string>> = {
     "0x1788": "WrongInstruction: an instruction differs from what the implementation builds",
     "0x178a": "WrongInstructionsHash: the instructions do not hash to the builder's hash",
     "0x179d": "PostconditionFailed: a guarantee does not hold after the instructions",
-    "0x17ac": "ScratchInSpan: an instruction names the intent scratch account of its segment",
+    "0x17ab": "ScratchInSpan: an instruction names the intent scratch account of its segment",
   },
   BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3: {
     "0x1772": "WrongSignature: the signature is not the owner's signature of the text",

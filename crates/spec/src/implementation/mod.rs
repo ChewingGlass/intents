@@ -17,7 +17,6 @@ mod hints;
 mod inputs;
 mod landed;
 mod names;
-mod payload;
 mod read_bindings;
 mod segment;
 mod shielded;

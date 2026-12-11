@@ -16,15 +16,17 @@
 
 use alloc::vec::Vec;
 
-use sdp_intents_engine::token::{is_blank_token_account, TokenAccount, TokenIdentity, TokenProgram};
+use core::ops::Range;
+
+use sdp_intents_engine::token::{is_blank_token_account, TokenAccount, TokenIdentity, TokenProgram, CLOSE_AUTHORITY};
 use sdp_intents_engine::{associated_token_account, Condition, DeclaredKind, NamedAta, Payers};
 use sdp_intents_spec::{Address, Movement};
 
-use crate::controlled::{declared_guards, kept_ranges, DeclaredGuard};
+use crate::controlled::{declared_ranges, kept_ranges};
 use crate::coverage::{CoverageGuard, RemoteBuild};
 use crate::delegation::{delegation_rules, DelegationRule};
-use crate::fresh::{FreshGuard, SupplyGuard};
 use crate::kinds::AccountState;
+use crate::snapshot::{kept, Check, SnapshotWriter};
 use crate::GuardError;
 
 /// The System program's address names SOL as a mint.
@@ -40,58 +42,21 @@ pub struct GuardedAccount<'a> {
     pub data: &'a [u8],
 }
 
-/// The guarded values, in the order of the guarded accounts.
-pub(crate) struct Guards {
-    /// The owners whose authorities rule 3 keeps, which every fresh account guard reads.
-    pub(crate) owners: Vec<Address>,
-    pub(crate) delegations: Vec<DelegationRule>,
-    pub(crate) lamports: Vec<LamportGuard>,
-    pub(crate) tokens: Vec<TokenGuard>,
-    pub(crate) new_accounts: Vec<NewAccountGuard>,
-    pub(crate) frames: Vec<FrameGuard>,
-    pub(crate) authorities: Vec<AuthorityGuard>,
-    pub(crate) declared: Vec<DeclaredGuard>,
-    pub(crate) closed: Vec<ClosedGuard>,
-    pub(crate) supplies: Vec<SupplyGuard>,
-    pub(crate) fresh: Vec<FreshGuard>,
-    pub(crate) coverage: Vec<CoverageGuard>,
-}
-
-/// A token account that a `closes` postcondition closes. It ends with no lamports, so it holds
-/// nothing, and the lamport guard of its owner counts its lamports back.
-pub(crate) struct ClosedGuard {
-    pub(crate) address: Address,
-}
-
-/// An account that is not a token account, whose authority fields hold an owner whose authorities
-/// rule 3 keeps. Each range keeps its bytes.
-pub(crate) struct AuthorityGuard {
-    pub(crate) address: Address,
-    pub(crate) kept: Vec<core::ops::Range<u16>>,
-}
-
-/// A System account that signs in the span, with its data length before the span.
-pub(crate) struct FrameGuard {
-    pub(crate) address: Address,
-    pub(crate) data_len: u64,
-}
-
-/// A floor on the SOL of `members`, the change of their sum. One member is an account's own
-/// lamports. Several are a key's SOL: its own account and the accounts whose lamports it can take.
-pub(crate) struct LamportGuard {
-    pub(crate) members: Vec<Address>,
-    pub(crate) min_change: i128,
-}
-
-pub(crate) struct TokenGuard {
-    pub(crate) address: Address,
-    pub(crate) identity: TokenIdentity,
-    pub(crate) min_change: Option<i128>,
-    pub(crate) authorities: TokenAuthorities,
-}
-
+/// Which guards a snapshot holds.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum TokenAuthorities {
+pub(crate) enum Scope {
+    /// Every guard, which `begin_intent` writes.
+    Every,
+    /// The guards of rule 3 alone: the authorities of each native kind, the supply of each mint of
+    /// a kept key, and the accounts that held nothing. A token guard keeps the identity and the
+    /// authorities and bounds no amount. Only the planner evaluates it.
+    #[cfg(not(target_os = "solana"))]
+    Authorities,
+}
+
+/// What a token guard keeps of the account's authorities.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TokenAuthorities {
     Unrestricted,
     Preserved,
     DelegationSpecified,
@@ -119,80 +84,80 @@ pub(crate) struct GuardInputs<'g> {
 }
 
 impl GuardInputs<'_> {
-    pub(crate) fn guards(&self) -> Result<Guards, GuardError> {
-        self.check_single_accounts()?;
-        self.check_no_inflow_to_closed()?;
-        self.check_refunds_guarded()?;
-
-        let states = self.states();
-        let lamports = self.lamport_guards(&states)?;
-        let delegations = delegation_rules(&self.conditions)?;
-        let tokens = self.token_guards(&self.owners, &delegations)?;
-        let closed = self
-            .accounts
-            .iter()
-            .filter(|account| self.closed_by_condition(account))
-            .map(|account| ClosedGuard { address: account.address })
-            .collect();
-        let new_accounts = self.new_account_guards()?;
-        let frames = self.frame_guards()?;
-        let authorities = self.authority_guards_of(&states, &self.owners)?;
-        let declared = self.declared_guards(&self.owners)?;
-        let supplies = self.supply_guards(&states, &self.owners)?;
-        let fresh = self.fresh_guards(&states, &self.owners, &new_accounts)?;
-
-        Ok(Guards {
-            delegations,
-            owners: self.owners.clone(),
-            lamports,
-            tokens,
-            new_accounts,
-            frames,
-            authorities,
-            declared,
-            closed,
-            supplies,
-            fresh,
-            coverage: self.coverage()?,
-        })
-    }
-
-    /// The guards of rule 3 alone: the authorities of each native kind, the supply of each mint of a
-    /// kept key, and the accounts that held nothing. An inflow that no account can receive leaves
-    /// its new account to the fresh account guard.
-    #[cfg(not(target_os = "solana"))]
-    pub(crate) fn authority_guards(&self) -> Result<Guards, GuardError> {
-        let states = self.states();
-        let new_accounts = self.new_account_guards().unwrap_or_default();
-        let delegations = delegation_rules(&self.conditions)?;
-        let tokens = self
-            .token_guards(&self.owners, &delegations)?
-            .into_iter()
-            .map(|guard| TokenGuard { min_change: None, ..guard })
-            .collect();
-
-        Ok(Guards {
-            delegations,
-            lamports: Vec::new(),
-            tokens,
-            new_accounts: Vec::new(),
-            frames: Vec::new(),
-            authorities: self.authority_guards_of(&states, &self.owners)?,
-            declared: Vec::new(),
-            closed: Vec::new(),
-            supplies: self.supply_guards(&states, &self.owners)?,
-            fresh: self.fresh_guards(&states, &self.owners, &new_accounts)?,
-            owners: self.owners.clone(),
-            coverage: self.coverage()?,
-        })
-    }
-
-    fn coverage(&self) -> Result<Vec<CoverageGuard>, GuardError> {
-        let Some(build) = self.remote else {
-            return Ok(Vec::new());
+    /// The snapshot of the guards in `scope`, with the values of the accounts before the span.
+    pub(crate) fn snapshot(&self, scope: Scope) -> Result<Vec<u8>, GuardError> {
+        let new_accounts = match scope {
+            Scope::Every => {
+                self.check_single_accounts()?;
+                self.check_no_inflow_to_closed()?;
+                self.check_refunds_guarded()?;
+                self.new_account_guards()?
+            }
+            // An inflow that no account can receive leaves its new account to the fresh account guard.
+            #[cfg(not(target_os = "solana"))]
+            Scope::Authorities => self.new_account_guards().unwrap_or_default(),
         };
 
-        self.accounts.iter().map(|account| CoverageGuard::for_remote(account, &self.kinds, build)).collect()
+        let states = self.states();
+        let delegations = delegation_rules(&self.conditions)?;
+        let mut writer = SnapshotWriter::new(&self.owners, &delegations, self.accounts)?;
+
+        if scope == Scope::Every {
+            self.write_lamport_guards(&mut writer, &states)?;
+            self.write_value_guards(&mut writer, &new_accounts)?;
+        }
+
+        self.write_token_guards(&mut writer, &delegations, scope)?;
+        self.write_authority_guards(&mut writer, &states)?;
+        self.write_supply_guards(&mut writer, &states)?;
+        self.write_fresh_guards(&mut writer, &states, &new_accounts)?;
+        self.write_coverage(&mut writer)?;
+
+        writer.finish()
+    }
+
+    /// The guards that only [`Scope::Every`] holds: a closed account's lamports, an inflow's new
+    /// account, a signing System account's frame, and each declared authority of a kept key.
+    fn write_value_guards(
+        &self,
+        writer: &mut SnapshotWriter<'_>,
+        new_accounts: &[NewAccountGuard],
+    ) -> Result<(), GuardError> {
+        for account in self.accounts.iter().filter(|account| self.closed_by_condition(account)) {
+            writer.push(&account.address, Check::NoLamports)?;
+        }
+
+        for guard in new_accounts {
+            writer.push(&guard.address, Check::NewTokenAccount { min: guard.min, identity: guard.identity })?;
+        }
+
+        for account in self.frame_accounts() {
+            let data_len = u64::try_from(account.data.len()).map_err(|_| GuardError::Overflow)?;
+            writer.push(&account.address, Check::SystemFrame { data_len })?;
+        }
+
+        for account in self.accounts {
+            for range in declared_ranges(account, &self.kinds, &self.owners)? {
+                writer.push(&account.address, Check::Bytes { offset: range.start, bytes: kept(account, &range)? })?;
+            }
+        }
+
+        Ok(())
+    }
+
+    fn write_coverage(&self, writer: &mut SnapshotWriter<'_>) -> Result<(), GuardError> {
+        let Some(build) = self.remote else {
+            return Ok(());
+        };
+
+        for account in self.accounts {
+            match CoverageGuard::for_remote(account, &self.kinds, build)? {
+                CoverageGuard::Covered(check) => writer.push(&account.address, check)?,
+                CoverageGuard::Unguarded(_) => {}
+            }
+        }
+
+        Ok(())
     }
 
     /// The state of each guarded account before the span, in order.
@@ -217,42 +182,26 @@ impl GuardInputs<'_> {
         self.conditions.iter().any(|condition| condition.closes().is_some())
     }
 
-    fn declared_guards(&self, fixed: &[Address]) -> Result<Vec<DeclaredGuard>, GuardError> {
-        self.accounts.iter().try_fold(Vec::new(), |mut guards, account| {
-            guards.extend(declared_guards(account, &self.kinds, fixed)?);
-
-            Ok(guards)
-        })
-    }
-
-    fn authority_guards_of(
+    /// The kept authority fields of each account that is not a token account.
+    fn write_authority_guards(
         &self,
+        writer: &mut SnapshotWriter<'_>,
         states: &[AccountState],
-        fixed: &[Address],
-    ) -> Result<Vec<AuthorityGuard>, GuardError> {
-        self.accounts.iter().zip(states).try_fold(Vec::new(), |mut guards, (account, state)| {
-            let kept = kept_ranges(*state, account, fixed)?;
-
-            if !kept.is_empty() {
-                guards.push(AuthorityGuard { address: account.address, kept });
+    ) -> Result<(), GuardError> {
+        for (account, state) in self.accounts.iter().zip(states) {
+            for range in kept_ranges(*state, account, &self.owners)? {
+                writer
+                    .push(&account.address, Check::TokenBytes { offset: range.start, bytes: kept(account, &range)? })?;
             }
+        }
 
-            Ok(guards)
-        })
+        Ok(())
     }
 
-    fn frame_guards(&self) -> Result<Vec<FrameGuard>, GuardError> {
-        self.accounts
-            .iter()
-            .filter(|account| {
-                account.owner == SYSTEM_PROGRAM && account.lamports > 0 && self.signers.contains(&account.address)
-            })
-            .map(|account| {
-                let data_len = u64::try_from(account.data.len()).map_err(|_| GuardError::Overflow)?;
-
-                Ok(FrameGuard { address: account.address, data_len })
-            })
-            .collect()
+    fn frame_accounts(&self) -> impl Iterator<Item = &GuardedAccount<'_>> {
+        self.accounts.iter().filter(|account| {
+            account.owner == SYSTEM_PROGRAM && account.lamports > 0 && self.signers.contains(&account.address)
+        })
     }
 
     /// Whether a `closes` postcondition closes the token account that `held` describes.
@@ -292,45 +241,84 @@ impl GuardInputs<'_> {
         }
     }
 
-    fn token_guards(&self, fixed: &[Address], delegations: &[DelegationRule]) -> Result<Vec<TokenGuard>, GuardError> {
-        self.accounts
-            .iter()
-            .filter_map(|account| holding(account).map(|identity| (account, identity)))
-            .filter(|(_, identity)| !self.closes(identity))
-            .filter_map(|(account, identity)| {
-                self.token_guard(account.address, identity, fixed, delegations).transpose()
-            })
-            .collect()
+    fn write_token_guards(
+        &self,
+        writer: &mut SnapshotWriter<'_>,
+        delegations: &[DelegationRule],
+        scope: Scope,
+    ) -> Result<(), GuardError> {
+        for account in self.accounts {
+            if let Some(identity) = holding(account).filter(|identity| !self.closes(identity)) {
+                self.write_token_guard(writer, account, identity, delegations, scope)?;
+            }
+        }
+
+        Ok(())
     }
 
-    fn token_guard(
+    /// The identity and the amount of a token account, and the authorities of a kept owner. A
+    /// delegation rule replaces the kept delegate with the rule.
+    fn write_token_guard(
         &self,
-        address: Address,
+        writer: &mut SnapshotWriter<'_>,
+        account: &GuardedAccount<'_>,
         identity: TokenIdentity,
-        fixed: &[Address],
         delegations: &[DelegationRule],
-    ) -> Result<Option<TokenGuard>, GuardError> {
-        let owner = &identity.authority;
-        let outflow = self.conditions.iter().any(|condition| is_outflow(condition, owner, &identity.mint));
-
-        let bounds = |movement: &Movement<Address, u128>| movement.owner == *owner && movement.mint == identity.mint;
-        let min_change = self.conditions.iter().try_fold(None, |bound, condition| {
-            let spend = condition.outflow().filter(bounds).map(|outflow| negate(outflow.amount)).transpose()?;
-            let kept = condition.no_other_outflows().filter(|from| from == owner && !outflow).map(|_| 0);
-            let receive = condition.inflow().filter(bounds).map(|inflow| signed(inflow.amount)).transpose()?;
-
-            Ok::<_, GuardError>(stricter(bound, spend.or(kept).or(receive)))
-        })?;
-
+        scope: Scope,
+    ) -> Result<(), GuardError> {
+        let min_change = self.token_bound(&identity)?;
         let delegation = delegations.iter().any(|rule| rule.matches(identity));
-        let authorities = match (fixed.contains(owner), delegation) {
+        let authorities = match (self.owners.contains(&identity.authority), delegation) {
             (false, _) => TokenAuthorities::Unrestricted,
             (true, false) => TokenAuthorities::Preserved,
             (true, true) => TokenAuthorities::DelegationSpecified,
         };
 
-        Ok((min_change.is_some() || authorities != TokenAuthorities::Unrestricted || delegation)
-            .then_some(TokenGuard { address, identity, min_change, authorities }))
+        if min_change.is_none() && authorities == TokenAuthorities::Unrestricted && !delegation {
+            return Ok(());
+        }
+
+        let token = account.token().ok_or(GuardError::Violated)?;
+        let floor = match (scope, min_change) {
+            (Scope::Every, Some(change)) => {
+                let amount = token.balance().ok_or(GuardError::Violated)?;
+
+                i128::from(amount).checked_add(change).ok_or(GuardError::Overflow)?
+            }
+            (Scope::Every, None) => 0,
+            #[cfg(not(target_os = "solana"))]
+            (Scope::Authorities, _) => 0,
+        };
+        writer.push(&account.address, Check::TokenHolding { identity, floor })?;
+
+        match authorities {
+            TokenAuthorities::Unrestricted => return Ok(()),
+            TokenAuthorities::Preserved => {
+                let before = token.delegation().ok_or(GuardError::Violated)?;
+                writer.push(&account.address, Check::DelegateWithin { before })?;
+            }
+            TokenAuthorities::DelegationSpecified => {}
+        }
+
+        let close = field(CLOSE_AUTHORITY)?;
+
+        writer.push(&account.address, Check::TokenBytes { offset: close.start, bytes: kept(account, &close)? })
+    }
+
+    /// The least change of the amount of a token account with `identity`, from the token
+    /// postconditions on its owner and mint.
+    fn token_bound(&self, identity: &TokenIdentity) -> Result<Option<i128>, GuardError> {
+        let owner = &identity.authority;
+        let outflow = self.conditions.iter().any(|condition| is_outflow(condition, owner, &identity.mint));
+        let bounds = |movement: &Movement<Address, u128>| movement.owner == *owner && movement.mint == identity.mint;
+
+        self.conditions.iter().try_fold(None, |bound, condition| {
+            let spend = condition.outflow().filter(bounds).map(|outflow| negate(outflow.amount)).transpose()?;
+            let kept = condition.no_other_outflows().filter(|from| from == owner && !outflow).map(|_| 0);
+            let receive = condition.inflow().filter(bounds).map(|inflow| signed(inflow.amount)).transpose()?;
+
+            Ok(stricter(bound, spend.or(kept).or(receive)))
+        })
     }
 
     /// A token inflow to an owner with no token account of the mint before the span must reach the
@@ -452,6 +440,13 @@ pub(crate) fn add(value: u128, allowance: u64) -> Result<u128, GuardError> {
 
 pub(crate) fn signed(value: u128) -> Result<i128, GuardError> {
     i128::try_from(value).map_err(|_| GuardError::Overflow)
+}
+
+/// A token account field's byte range, which `sdp_intents_spec::token` keeps below 165.
+pub(crate) fn field(range: Range<usize>) -> Result<Range<u16>, GuardError> {
+    let offset = |at: usize| u16::try_from(at).map_err(|_| GuardError::Overflow);
+
+    Ok(offset(range.start)?..offset(range.end)?)
 }
 
 pub(crate) fn negate(value: u128) -> Result<i128, GuardError> {

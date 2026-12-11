@@ -1,8 +1,9 @@
 use bytemuck::{Pod, Zeroable};
 
 use crate::code::wire_code;
+use crate::name::{DocumentName, NameHasher};
 use crate::region::Region;
-use crate::{Address, PodU16, PoolRefV1, SpecError, TableRefV1};
+use crate::{Address, LiteralV1, PodU16, PoolRefV1, PostConditionV1, RangeV1, SpecError, TableRefV1};
 
 pub const MAGIC: [u8; 4] = *b"SDPI";
 /// The one version of the spec. A reader refuses any other, because a field that it does not know
@@ -69,10 +70,35 @@ impl DocumentHeaderV1 {
 }
 
 /// The fixed part of one document kind. It starts with the header and names the byte pool.
-pub(crate) trait FixedPart: Pod {
+pub trait FixedPart: Pod {
     const KIND: DocumentKind;
 
     fn pool(&self) -> PoolRefV1;
+}
+
+/// The fixed part of a kind that [`DocumentView::parse`] reads. An interface and an implementation
+/// implement it only off chain, because their checks include the client hints. A program reads
+/// them with `parse_without_hints`.
+pub trait CheckedPart: FixedPart {
+    /// The checks of the kind's tables. A kind has no default, so each kind states its own checks.
+    fn validate(document: &DocumentView<'_, Self>) -> Result<(), SpecError>;
+}
+
+/// The fixed part of a document with an id and a name.
+pub trait NamedPart: FixedPart {
+    fn id(&self) -> &DocumentIdV1;
+
+    fn name(&self) -> PoolRefV1;
+}
+
+/// The fixed part of an interface or an implementation: a document that the registry publishes,
+/// and that states postconditions with its own addresses and literals.
+pub trait RecipePart: NamedPart {
+    fn post_conditions(&self) -> TableRefV1;
+
+    fn addresses(&self) -> TableRefV1;
+
+    fn literals(&self) -> TableRefV1;
 }
 
 /// A document view whose pool holds the bytes that its tables name.
@@ -82,16 +108,27 @@ pub(crate) trait Texts<'a> {
 }
 
 /// A document borrowed from its bytes. It keeps the whole document and its fixed part, so that it
-/// stays small enough for a program's stack frame, and finds the body from the header.
+/// stays small enough for a program's stack frame, and finds the body from the header. Each
+/// accessor finds its table from the fixed part, and returns entries in place.
 #[derive(Clone, Copy)]
-pub(crate) struct DocumentView<'a, T> {
+pub struct DocumentView<'a, T> {
     bytes: &'a [u8],
     fixed: &'a T,
 }
 
+impl<'a, T: CheckedPart> DocumentView<'a, T> {
+    /// Reads the document and runs the checks of its kind.
+    pub fn parse(bytes: &'a [u8]) -> Result<Self, SpecError> {
+        let document = Self::read(bytes)?;
+        T::validate(&document)?;
+
+        Ok(document)
+    }
+}
+
 impl<'a, T: FixedPart> DocumentView<'a, T> {
-    /// Checks the header and reads the fixed part. Each kind checks its own tables.
-    pub(crate) fn parse(bytes: &'a [u8]) -> Result<Self, SpecError> {
+    /// Checks the header and reads the fixed part.
+    fn read(bytes: &'a [u8]) -> Result<Self, SpecError> {
         let header: &DocumentHeaderV1 = Region::new(bytes).fixed(0)?;
         header.check(T::KIND, bytes.len())?;
 
@@ -103,12 +140,80 @@ impl<'a, T: FixedPart> DocumentView<'a, T> {
     }
 
     /// Bytes of the pool, such as a name, a template, or a literal.
-    pub(crate) fn text(&self, range: PoolRefV1) -> Result<&'a [u8], SpecError> {
+    pub fn text(&self, range: PoolRefV1) -> Result<&'a [u8], SpecError> {
         Region::new(self.bytes).pool(self.fixed.pool())?.get(range)
     }
 
     pub(crate) fn table<U: Pod>(&self, table: TableRefV1) -> Result<&'a [U], SpecError> {
         Region::new(self.bytes).table(table)
+    }
+
+    /// The entries of `range` in `table`.
+    pub(crate) fn range<U: Pod>(&self, table: TableRefV1, range: RangeV1) -> Result<&'a [U], SpecError> {
+        let entries: &'a [U] = self.table(table)?;
+
+        entries.get(range.within(entries.len())?).ok_or(SpecError::OutOfBounds)
+    }
+}
+
+#[cfg(not(target_os = "solana"))]
+impl<'a, T: FixedPart> Texts<'a> for DocumentView<'a, T> {
+    fn text(&self, range: PoolRefV1) -> Result<&'a [u8], SpecError> {
+        DocumentView::text(self, range)
+    }
+}
+
+impl<'a, T: NamedPart> DocumentView<'a, T> {
+    pub fn id(&self) -> &'a DocumentIdV1 {
+        self.fixed.id()
+    }
+
+    /// The name's bytes. Text that names the document uses [`Self::bound_name`].
+    pub fn name(&self) -> Result<&'a [u8], SpecError> {
+        self.text(self.fixed.name())
+    }
+
+    /// The name, checked against the id's name hash.
+    pub fn bound_name<H: NameHasher>(&self) -> Result<DocumentName<'a>, SpecError> {
+        DocumentName::bind::<H>(self.name()?, self.id())
+    }
+}
+
+impl<'a, T: RecipePart> DocumentView<'a, T> {
+    /// Reads the header and the fixed part, and skips the checks of [`Self::parse`]. Only for a
+    /// document that the registry published: `publish` writes a version account once, after
+    /// `parse` passes, and the account never changes. An accessor still fails on an index out
+    /// of bounds.
+    pub fn parse_published(bytes: &'a [u8]) -> Result<Self, SpecError> {
+        Self::read(bytes)
+    }
+
+    pub fn post_conditions(&self) -> Result<&'a [PostConditionV1], SpecError> {
+        self.table(self.fixed.post_conditions())
+    }
+
+    pub fn addresses(&self) -> Result<&'a [Address], SpecError> {
+        self.table(self.fixed.addresses())
+    }
+
+    pub fn literals(&self) -> Result<&'a [LiteralV1], SpecError> {
+        self.table(self.fixed.literals())
+    }
+
+    /// The bytes of literal `index`.
+    pub fn literal(&self, index: u8) -> Result<&'a [u8], SpecError> {
+        self.text(self.literal_entry(index)?.bytes)
+    }
+
+    /// Literal `index` as an amount, such as a postcondition's bound.
+    pub fn literal_amount(&self, index: u8) -> Result<u128, SpecError> {
+        let literal = self.literal_entry(index)?;
+
+        crate::literal::literal_amount(literal, self.text(literal.bytes)?)
+    }
+
+    fn literal_entry(&self, index: u8) -> Result<&'a LiteralV1, SpecError> {
+        self.literals()?.get(usize::from(index)).ok_or(SpecError::BadIndex)
     }
 }
 

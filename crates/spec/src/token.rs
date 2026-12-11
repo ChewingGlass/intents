@@ -242,24 +242,66 @@ pub fn holds_extension(owner: &Address, data: &[u8], extension: u16) -> Option<b
     }
 
     extension_account_type(owner, data)?;
-    let mut tlv = data.get(TLV_OFFSET..)?;
 
-    while let Some([low, high, length_low, length_high]) = tlv.first_chunk::<TLV_HEADER_LEN>().copied() {
-        let kind = u16::from_le_bytes([low, high]);
-
-        if kind == 0 {
-            break;
-        }
-
-        if kind == extension {
+    for entry in Extensions::of(data)? {
+        if entry.ok()?.kind == extension {
             return Some(true);
         }
-
-        let entry_len = TLV_HEADER_LEN.checked_add(usize::from(u16::from_le_bytes([length_low, length_high])))?;
-        tlv = tlv.get(entry_len..)?;
     }
 
     Some(false)
+}
+
+/// One type-length-value entry of a Token-2022 account's extensions.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Extension<'a> {
+    pub kind: u16,
+    pub value: &'a [u8],
+}
+
+/// A TLV entry whose length runs past the end of the data.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Overrun;
+
+/// The TLV entries of a Token-2022 mint or token account, after its account type byte. The walk
+/// ends at an entry of type zero, or where fewer bytes than a header remain. [`Extensions::rest`]
+/// then holds the bytes from that point. An entry that overruns the data ends the walk.
+#[derive(Clone, Copy, Debug)]
+pub struct Extensions<'a> {
+    rest: &'a [u8],
+}
+
+impl<'a> Extensions<'a> {
+    /// The entries of `data`, or `None` when it holds no account type byte.
+    pub fn of(data: &'a [u8]) -> Option<Self> {
+        data.get(TLV_OFFSET..).map(|rest| Self { rest })
+    }
+
+    pub fn rest(&self) -> &'a [u8] {
+        self.rest
+    }
+}
+
+impl<'a> Iterator for Extensions<'a> {
+    type Item = Result<Extension<'a>, Overrun>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let ([kind_low, kind_high, len_low, len_high], after) = self.rest.split_first_chunk::<TLV_HEADER_LEN>()?;
+        let kind = u16::from_le_bytes([*kind_low, *kind_high]);
+
+        if kind == 0 {
+            return None;
+        }
+
+        let Some((value, rest)) = after.split_at_checked(usize::from(u16::from_le_bytes([*len_low, *len_high]))) else {
+            self.rest = &[];
+            return Some(Err(Overrun));
+        };
+
+        self.rest = rest;
+
+        Some(Ok(Extension { kind, value }))
+    }
 }
 
 /// The account type of a Token-2022 account with extensions.
@@ -317,6 +359,23 @@ mod tests {
         padded.extend([0; 8]);
         padded.extend(fee.to_le_bytes());
         assert_eq!(holds_extension(&TOKEN_2022_PROGRAM, &padded, fee), Some(false));
+    }
+
+    #[test]
+    fn the_extensions_end_at_a_zero_type_and_stop_at_an_overrun() {
+        let mut padded = mint_with(&[(18, &[7; 2])]);
+        padded.extend([0, 0, 5]);
+        let mut entries = Extensions::of(&padded).unwrap();
+
+        assert_eq!(entries.next(), Some(Ok(Extension { kind: 18, value: &[7; 2] })));
+        assert_eq!(entries.next(), None);
+        assert_eq!(entries.rest(), [0, 0, 5]);
+
+        let mut overrun = mint_with(&[(18, &[7; 2]), (3, &[1; 32])]);
+        overrun.truncate(overrun.len() - 1);
+        let walked: std::vec::Vec<_> = Extensions::of(&overrun).unwrap().collect();
+
+        assert_eq!(walked, [Ok(Extension { kind: 18, value: &[7; 2] }), Err(Overrun)]);
     }
 
     #[test]

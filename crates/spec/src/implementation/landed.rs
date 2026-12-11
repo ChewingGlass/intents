@@ -10,7 +10,10 @@ use bytemuck::{Pod, Zeroable};
 #[cfg(not(target_os = "solana"))]
 use super::view::Implementation;
 #[cfg(not(target_os = "solana"))]
-use crate::{code::wire_code, counts::check_index, BaseType, Place, PodU16, SpecError, ValueRef, ValueSource};
+use crate::{
+    code::wire_code, counts::check_index, payload::require_zero, BaseType, Place, PodU16, SpecError, ValueRef,
+    ValueSource,
+};
 use crate::{PoolRefV1, RangeV1, ValueRefV1};
 
 /// Joins the fields of a binding whose values add up, such as `available+disinvested`.
@@ -177,19 +180,15 @@ impl LandedV1 {
         let path = PoolRefV1 { offset: PodU16([second, third]), len: PodU16([fourth, fifth]) };
         let owner = ValueRef::from_bytes([first, second]);
         let mint = ValueRef::from_bytes([third, fourth]);
-        let unused = |bytes: &[u8]| match bytes.iter().all(|byte| *byte == 0) {
-            true => Ok(()),
-            false => Err(SpecError::BadCode),
-        };
 
         match LandedKind::try_from(self.kind)? {
-            LandedKind::Sum => unused(&[sixth]).map(|()| LandedSource::Sum { event: first, path }),
+            LandedKind::Sum => require_zero(&[sixth]).map(|()| LandedSource::Sum { event: first, path }),
             LandedKind::Increase => {
-                unused(&[fifth, sixth])?;
+                require_zero(&[fifth, sixth])?;
                 Ok(LandedSource::Increase { owner: owner?, mint: mint? })
             }
             LandedKind::Decrease => {
-                unused(&[fifth, sixth])?;
+                require_zero(&[fifth, sixth])?;
                 Ok(LandedSource::Decrease { owner: owner?, mint: mint? })
             }
         }

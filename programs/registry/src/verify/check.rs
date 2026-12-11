@@ -16,15 +16,13 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
-use sdp_intents_engine::payers::{is_funder_slot, system_funding, SystemCall};
 use sdp_intents_engine::{Chain, Payers, Recipe};
 use sdp_intents_guards::{guarded_addresses, Meta};
 use sdp_intents_inner_intent::FreshAccount;
 use sdp_intents_render::{printable, Name, NameSource, Publisher, RenderError, Values};
-use sdp_intents_spec::builder::{AccountMetaV1, IndexedInstruction, IndexedInstructions, InstructionHeaderV1};
+use sdp_intents_spec::builder::{IndexedInstruction, IndexedInstructions};
 use sdp_intents_spec::labels::{repeats_a_label, Labels, LABELS_SEED, OWN_BOOK_NAME_HASH};
-use sdp_intents_spec::wire::PodU16;
-use sdp_intents_spec::{account_fixed, AccountRole, Address as SpecAddress, RecipeKind};
+use sdp_intents_spec::{account_fixed, AccountRole, Address as SpecAddress};
 
 use crate::error::RegistryError;
 use crate::instructions::{BeginInnerIntent, BeginInnerIntentArgs};
@@ -34,17 +32,17 @@ use crate::state::{owned_data, spec_address};
 use crate::verify::chain::PassedAccounts;
 use crate::verify::guards::SegmentGuards;
 use crate::verify::nested::Witnesses;
+use crate::verify::registry::{ApprovedVersions, StatedBumps};
+use crate::verify::span::{self, SpanCheck, SpanInstruction, SpanKind, SpanPayers};
 use crate::verify::stated::StatedText;
-use crate::verify::{
-    check_options, check_unexpired, position, program_recipe, refused, registry, resolve, stated_recipe, static_recipe,
-    StatedBumps,
-};
+use crate::verify::{check_options, check_unexpired, position, refused, resolve, signer_inputs};
 
-/// The accounts and the built instructions of a check.
+/// The accounts and the built instructions of a check, as indexes and with each index looked up.
 struct Parts<'v> {
     chain: &'v [AccountView],
     guarded: &'v [AccountView],
     built: Vec<IndexedInstruction<'v>>,
+    span: Vec<SpanInstruction<'v>>,
 }
 
 /// Checks the intent, renders its part of the text, then writes both to the new scratch account.
@@ -94,14 +92,17 @@ fn checked_part(
     passed: &[AccountView],
     args: &BeginInnerIntentArgs<'_>,
 ) -> Result<CheckedPart> {
-    let interface = accounts.interface_version.document()?;
-    let implementation = accounts.implementation_version.document()?;
-    let documents = [&*interface, &*implementation];
+    let versions = ApprovedVersions::load([
+        &accounts.interface_index,
+        &accounts.implementation_index,
+        &accounts.interface_version,
+        &accounts.implementation_version,
+    ])?;
     let payers = CheckPayers::from_accounts(accounts);
     let witnesses = Witnesses::split(passed, args.nested)?;
     let own = witnesses.own;
     let payers = payers.borrow();
-    let Checked { recipe, guards } = checked(own, witnesses.stated_build, args, documents, payers, accounts)?;
+    let Checked { recipe, guards } = checked(own, &witnesses.stated_build, args, &versions, payers, accounts)?;
 
     let chain = PassedAccounts::borrow(own)?;
 
@@ -212,7 +213,7 @@ fn checked<'d>(
     passed: &[AccountView],
     stated_build: &[u8],
     args: &BeginInnerIntentArgs<'d>,
-    documents: [&'d [u8]; 2],
+    versions: &'d ApprovedVersions<'_>,
     payers: Payers<'d>,
     accounts: &BeginInnerIntent,
 ) -> Result<Checked<'d>> {
@@ -221,28 +222,29 @@ fn checked<'d>(
     let options = check_options(args.intent)?;
     require!(args.layout.asserted == options.assertions, RegistryError::WrongSegmentLayout);
     let bumps = StatedBumps { implementation: args.bumps, builder: args.builder_bumps };
-    let mut recipe = stated_recipe(documents, args.intent, payers, bumps)?;
-    registry::check_indexes(
-        &accounts.interface_index,
-        &accounts.implementation_index,
-        registry::DocumentIds::of(&recipe),
-    )?;
+    let mut recipe = versions.recipe(args.intent, payers, bumps)?;
 
     let parts = parts(passed, args)?;
     let chain = PassedAccounts::borrow(parts.chain)?;
     resolve(&mut recipe, &chain)?;
 
-    let build = SpanBuild { passed, stated_build, rent_payer: accounts.rent_payer.account() };
-    let builder_signers = build.verify(&recipe, &chain, &parts.built, args.outputs)?;
+    let check = SpanCheck {
+        recipe: &recipe,
+        chain: &chain,
+        rent_payer: accounts.rent_payer.account(),
+        stated_build,
+        outputs: args.outputs,
+    };
+    let builder_signers = check.check(&parts.span, SpanKind::Inner)?.builder_signers;
 
     // The guards read the accounts again, and the implementation's table can hold them.
     drop(chain);
 
     let signers = signer_inputs(&recipe)?;
-    check_payer_slots(&recipe, &parts.built, passed, payers, &signers)?;
+    SpanPayers::of(&recipe, &signers)?.check_slots(&parts.span)?;
     let allowed: Vec<SpecAddress> =
         signers.into_iter().chain([*payers.fee, *payers.rent]).chain(builder_signers).collect();
-    let named = named(&parts.built, passed)?;
+    let named = span::roles(&parts.span);
     check_signers(&named, &allowed)?;
     let named = raise_writes(named, &parts.built, passed, payers)?;
     check_guarded(&parts, &named, payers.fee, options.assertions)?;
@@ -262,89 +264,6 @@ fn checked<'d>(
     Ok(Checked { recipe, guards })
 }
 
-struct SpanBuild<'v> {
-    passed: &'v [AccountView],
-    stated_build: &'v [u8],
-    rent_payer: &'v AccountView,
-}
-
-impl SpanBuild<'_> {
-    fn verify(
-        &self,
-        recipe: &Recipe<'_>,
-        chain: &PassedAccounts<'_>,
-        built: &[IndexedInstruction<'_>],
-        outputs: &[u8],
-    ) -> Result<Vec<SpecAddress>> {
-        let passed = self.passed;
-
-        require!(!recipe.interface().is_read(), RegistryError::WrongRecipeKind);
-
-        match recipe.implementation().recipe().map_err(|error| refused(error.into()))? {
-            RecipeKind::Static => {
-                compare_static(recipe, chain, built, passed)?;
-                require!(static_recipe::outputs(recipe)? == outputs, RegistryError::WrongOutputs);
-
-                Ok(Vec::new())
-            }
-            RecipeKind::Program => {
-                let hashed = program_recipe::call(recipe, chain, self.rent_payer, self.stated_build)?;
-                require!(hashed.outputs == outputs, RegistryError::WrongOutputs);
-                require!(built.len() == hashed.num_instructions, RegistryError::WrongSegmentLayout);
-
-                let section = section(built, passed)?;
-                hashed.check_section(&section)?;
-                require!(
-                    hashed.signers.iter().all(|signer| signs(built, passed, signer)),
-                    RegistryError::UnsignedBuilderSigner
-                );
-
-                Ok(hashed.signers)
-            }
-            RecipeKind::Remote
-            | RecipeKind::RemoteTransaction
-            | RecipeKind::Shielded
-            | RecipeKind::Flow
-            | RecipeKind::Read
-            | RecipeKind::RemoteOutputs => Err(RegistryError::WrongRecipeKind.into()),
-        }
-    }
-}
-
-/// Each instruction that the engine builds for a static recipe must equal the passed one: the
-/// program, each account with its role, and the data, byte for byte.
-pub(super) fn compare_static(
-    recipe: &Recipe<'_>,
-    chain: &PassedAccounts<'_>,
-    built: &[IndexedInstruction<'_>],
-    passed: &[AccountView],
-) -> Result<()> {
-    require!(static_recipe::count(recipe)? == built.len(), RegistryError::WrongSegmentLayout);
-
-    recipe.instructions(chain).map_err(refused)?.zip(built).try_for_each(|(expected, actual)| {
-        let expected = expected.map_err(refused)?;
-        require!(address(passed, actual.program)? == *expected.program, RegistryError::WrongInstruction);
-        require!(actual.accounts.len() == expected.accounts_len(), RegistryError::WrongInstruction);
-
-        expected.accounts().zip(actual.accounts).try_for_each(|(account, meta)| {
-            let account = account.map_err(refused)?;
-            require!(address(passed, meta.account)? == *account.address, RegistryError::WrongInstruction);
-            require!(meta.role == u8::from(account.role), RegistryError::WrongInstruction);
-
-            Ok::<(), anchor_lang::Error>(())
-        })?;
-
-        let data = expected.data().try_fold(Vec::new(), |mut data, segment| {
-            data.extend_from_slice(segment.map_err(refused)?.as_slice());
-
-            Ok::<Vec<u8>, anchor_lang::Error>(data)
-        })?;
-        require!(data.as_slice() == actual.data, RegistryError::WrongInstruction);
-
-        Ok(())
-    })
-}
-
 /// The caller signs each instruction for a PDA, so an account that a built instruction names as a
 /// signer must be a payer, a signer input, or an account that the builder creates. Otherwise a PDA
 /// that no postcondition guards could sign.
@@ -354,69 +273,6 @@ fn check_signers(named: &[Meta], allowed: &[SpecAddress]) -> Result<()> {
 
         Ok(())
     })
-}
-
-/// A payer that is no signer input sits only in a funder slot, and a System funder slot spends at
-/// most the rent of what it funds, as `begin_intent` requires (F33). So no built instruction can
-/// take that payer's lamports for anything but rent.
-fn check_payer_slots(
-    recipe: &Recipe<'_>,
-    built: &[IndexedInstruction<'_>],
-    passed: &[AccountView],
-    payers: Payers<'_>,
-    signer_inputs: &[SpecAddress],
-) -> Result<()> {
-    let guarded: Vec<SpecAddress> =
-        [*payers.fee, *payers.rent].into_iter().filter(|payer| !signer_inputs.contains(payer)).collect();
-
-    if guarded.is_empty() {
-        return Ok(());
-    }
-
-    let slots = recipe.funder_slots().collect::<core::result::Result<Vec<_>, _>>().map_err(refused)?;
-
-    for (position, instruction) in built.iter().enumerate() {
-        let program = address(passed, instruction.program)?;
-
-        for (index, meta) in instruction.accounts.iter().enumerate() {
-            if !guarded.contains(&address(passed, meta.account)?) {
-                continue;
-            }
-
-            let slot = is_funder_slot(&slots, &program, instruction.data, index);
-            require!(slot && funds_rent_only(built, passed, position)?, RegistryError::PayerOutsideFunderSlot);
-        }
-    }
-
-    Ok(())
-}
-
-const SYSTEM_PROGRAM: Address = Address::new_from_array([0; 32]);
-
-/// Whether the built instruction at `position` spends at most the rent of what it funds. Another
-/// program than System sets the lamports of what it creates itself.
-fn funds_rent_only(built: &[IndexedInstruction<'_>], passed: &[AccountView], position: usize) -> Result<bool> {
-    let call_of = |position: usize| -> Result<Option<(Vec<SpecAddress>, &[u8])>> {
-        let Some(instruction) = built.get(position) else { return Ok(None) };
-
-        if address(passed, instruction.program)? != SpecAddress(SYSTEM_PROGRAM.to_bytes()) {
-            return Ok(None);
-        }
-
-        let accounts = instruction.accounts.iter().map(|meta| address(passed, meta.account)).collect::<Result<_>>()?;
-
-        Ok(Some((accounts, instruction.data)))
-    };
-    let Some((accounts, data)) = call_of(position)? else { return Ok(true) };
-    let next = position.checked_add(1).map(call_of).transpose()?.flatten();
-    let call = SystemCall { data, accounts: &accounts };
-    let next_call = next.as_ref().map(|(accounts, data)| SystemCall { data, accounts });
-
-    let Some(funding) = system_funding(call, next_call) else { return Ok(false) };
-    let space = usize::try_from(funding.space).map_err(|_| RegistryError::PayerOutsideFunderSlot)?;
-    let rent = Rent::get()?.try_minimum_balance(space).map_err(|_| RegistryError::PayerOutsideFunderSlot)?;
-
-    Ok(funding.lamports <= rent)
 }
 
 /// Each account with the role that the instructions run with. The caller passes an account
@@ -445,11 +301,6 @@ fn raise_writes(
             }
         })
         .collect()
-}
-
-/// The address of each signer input that the intent holds.
-fn signer_inputs(recipe: &Recipe<'_>) -> Result<Vec<SpecAddress>> {
-    recipe.present_signer_inputs().map_err(refused)?.map(|owner| owner.map_err(refused)).collect()
 }
 
 /// The name of the organization at `publisher`, from its account among `passed`. The registry
@@ -506,17 +357,14 @@ fn parts<'v>(passed: &'v [AccountView], args: &BeginInnerIntentArgs<'v>) -> Resu
         .map_err(|_| RegistryError::WrongInstruction)?;
     require!(built.len() == usize::from(layout.built), RegistryError::WrongSegmentLayout);
 
-    let registry_inside = built.iter().any(|instruction| {
-        passed
-            .get(usize::from(instruction.program))
-            .is_some_and(|program| position::checks_intents(program.address(), instruction.data))
-    });
-    require!(!registry_inside, RegistryError::RegistryInstructionInSpan);
+    let span = span::from_indexed(&built, passed)?;
+    span::refuse_intent_checks(&span)?;
 
     Ok(Parts {
         chain: passed.get(..chain_len).ok_or(RegistryError::WrongRecipeAccount)?,
         guarded: passed.get(chain_len..guarded_end).ok_or(RegistryError::WrongGuardedAccounts)?,
         built,
+        span,
     })
 }
 
@@ -531,53 +379,4 @@ fn check_guarded(parts: &Parts<'_>, named: &[Meta], fee_payer: &SpecAddress, ass
     require!(addresses == expected, RegistryError::WrongGuardedAccounts);
 
     Ok(())
-}
-
-fn address(passed: &[AccountView], index: u8) -> Result<SpecAddress> {
-    passed
-        .get(usize::from(index))
-        .map(|view| spec_address(view.address()))
-        .ok_or(RegistryError::WrongInstruction.into())
-}
-
-/// The instructions in the layout of the builder's instruction section.
-pub(super) fn section(built: &[IndexedInstruction<'_>], passed: &[AccountView]) -> Result<Vec<u8>> {
-    let mut bytes = Vec::new();
-
-    for instruction in built {
-        let header = InstructionHeaderV1 {
-            program: address(passed, instruction.program)?,
-            num_accounts: u8::try_from(instruction.accounts.len()).map_err(|_| RegistryError::WrongInstruction)?,
-            data_len: PodU16::new(u16::try_from(instruction.data.len()).map_err(|_| RegistryError::WrongInstruction)?),
-        };
-        bytes.extend_from_slice(bytemuck::bytes_of(&header));
-
-        for meta in instruction.accounts {
-            let account = address(passed, meta.account)?;
-            bytes.extend_from_slice(bytemuck::bytes_of(&AccountMetaV1 { address: account, role: meta.role }));
-        }
-
-        bytes.extend_from_slice(instruction.data);
-    }
-
-    Ok(bytes)
-}
-
-fn signs(built: &[IndexedInstruction<'_>], passed: &[AccountView], signer: &SpecAddress) -> bool {
-    built.iter().flat_map(|instruction| instruction.accounts).any(|meta| {
-        meta.role().is_ok_and(|role| role.signer())
-            && address(passed, meta.account).is_ok_and(|account| account == *signer)
-    })
-}
-
-fn named(built: &[IndexedInstruction<'_>], passed: &[AccountView]) -> Result<Vec<Meta>> {
-    built
-        .iter()
-        .flat_map(|instruction| instruction.accounts)
-        .map(|meta| {
-            let role = meta.role().map_err(|_| RegistryError::WrongInstruction)?;
-
-            Ok(Meta { address: address(passed, meta.account)?, role })
-        })
-        .collect()
 }

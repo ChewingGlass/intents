@@ -435,9 +435,9 @@ impl Encoded {
         Ok(Self { accounts, chain_len, rent_payer, instructions: indexed.bytes, places })
     }
 
-    /// The account count, `chain_len`, and `rent_payer`, then the intent, the outputs, the bumps,
-    /// the builder's bumps, the instructions, and a flow's steps, each a `Vec<u8>`. A lone witness's
-    /// part fills the fields, and a flow's fields are empty but for its intent.
+    /// The account count, `chain_len`, and `rent_payer`, then the intent, the outputs, the bumps, the
+    /// builder's bumps, the instructions, and a flow's steps. A lone witness's part fills the fields,
+    /// and a flow's fields are empty but for its intent.
     fn bytes<C: Chain>(&self, planner: &WitnessPlanner<'_>, chain: &C) -> Result<Vec<u8>, PlanError> {
         let rent_payer = planner.witness.rent_payer;
         let parts = planner
@@ -471,18 +471,10 @@ impl Encoded {
                             place.chain_len,
                             u8::try_from(count).map_err(|_| too_many(count))?,
                         ];
-                        let [intent, rest @ ..] = vecs;
+                        let [intent, outputs, bumps, builder_bumps] = vecs;
                         let intent = tagged_step_intent(planner.witness, position, intent)?;
 
-                        Ok([
-                            header.to_vec(),
-                            [&intent, &rest[0], &rest[1], &rest[2]]
-                                .iter()
-                                .map(|vec| prefixed(vec))
-                                .collect::<Result<Vec<_>, _>>()?
-                                .concat(),
-                        ]
-                        .concat())
+                        step_bytes(header, [&intent, outputs, bumps, builder_bumps])
                     })
                     .collect::<Result<Vec<_>, PlanError>>()?;
 
@@ -491,22 +483,34 @@ impl Encoded {
         };
         let accounts_len = u8::try_from(self.accounts.len()).map_err(|_| too_many(self.accounts.len()))?;
         let [intent, outputs, bumps, builder_bumps] = own;
-        let vecs = [intent.as_slice(), outputs, bumps, builder_bumps, &self.instructions, &steps.concat()];
-        let mut bytes = vec![accounts_len, self.chain_len, self.rent_payer];
+        let header = [accounts_len, self.chain_len, self.rent_payer];
 
-        for vec in vecs {
-            bytes.extend_from_slice(&prefixed(vec)?);
-        }
-
-        Ok(bytes)
+        witness_bytes(header, [intent, outputs, bumps, builder_bumps, &self.instructions], &steps)
     }
+}
+
+/// The registry's `WitnessArgsV1`: the header, five `Vec<u8>`, then the steps as a `Vec`.
+fn witness_bytes(header: [u8; 3], fields: [&[u8]; 5], steps: &[Vec<u8>]) -> Result<Vec<u8>, PlanError> {
+    let fields = fields.iter().map(|field| prefixed(field)).collect::<Result<Vec<_>, _>>()?;
+
+    Ok([header.to_vec(), fields.concat(), borsh_len(steps.len())?.to_vec(), steps.concat()].concat())
+}
+
+/// The registry's `StepArgsV1`: the header, then four `Vec<u8>`.
+fn step_bytes(header: [u8; 4], fields: [&[u8]; 4]) -> Result<Vec<u8>, PlanError> {
+    let fields = fields.iter().map(|field| prefixed(field)).collect::<Result<Vec<_>, _>>()?;
+
+    Ok([header.to_vec(), fields.concat()].concat())
 }
 
 /// `bytes` behind a `u32` length.
 fn prefixed(bytes: &[u8]) -> Result<Vec<u8>, PlanError> {
-    let len = u32::try_from(bytes.len()).map_err(|_| PlanError::too_long(bytes.len()))?;
+    Ok([&borsh_len(bytes.len())?[..], bytes].concat())
+}
 
-    Ok([&len.to_le_bytes()[..], bytes].concat())
+/// The `u32` length that starts a borsh `Vec`.
+pub(crate) fn borsh_len(len: usize) -> Result<[u8; 4], PlanError> {
+    Ok(u32::try_from(len).map_err(|_| PlanError::too_long(len))?.to_le_bytes())
 }
 
 /// `IndexedInstructions` (`sdp_intents_spec::builder`) over `addresses`, which grows by each
@@ -612,8 +616,8 @@ pub(crate) struct DecodedWitness<'d> {
     pub(crate) outputs: &'d [u8],
     /// The stored instructions, indexed into the accounts after the two indexes and two versions.
     pub(crate) instructions: &'d [u8],
-    /// A witnessed flow's steps (`programs/registry/src/verify/witness_flow.rs`), or empty.
-    pub(crate) steps: &'d [u8],
+    /// A witnessed flow's steps (`programs/registry/src/verify/witness_flow.rs`), or none.
+    pub(crate) steps: Vec<DecodedStep<'d>>,
 }
 
 /// One step of a witnessed flow, as `begin_intent` holds it.
@@ -622,23 +626,6 @@ pub(crate) struct DecodedStep<'d> {
     pub(crate) fixed: usize,
     pub(crate) intent: &'d [u8],
     pub(crate) outputs: &'d [u8],
-}
-
-/// Each step of a witnessed flow, in order.
-pub(crate) fn decode_steps(mut steps: &[u8]) -> Option<Vec<DecodedStep<'_>>> {
-    let mut decoded = Vec::new();
-
-    while let Some(([fixed, _chain_start, _chain_len, _instructions], tail)) =
-        steps.split_first_chunk::<4>().map(|(header, tail)| (*header, tail))
-    {
-        steps = tail;
-        let intent = take_vec(&mut steps)?;
-        let outputs = take_vec(&mut steps)?;
-        (0..2).try_for_each(|_| take_vec(&mut steps).map(drop))?;
-        decoded.push(DecodedStep { fixed: usize::from(fixed), intent, outputs });
-    }
-
-    steps.is_empty().then_some(decoded)
 }
 
 /// `begin_intent`'s nested intents: each witness, then how many stated intents' indexes end the
@@ -656,38 +643,19 @@ impl DecodedNested<'_> {
     }
 }
 
-/// Reads the count of witnesses, each header and its six `Vec<u8>`, then the count of stated
-/// intents and a stated intent's build.
+/// Reads the registry's `NestedArgsV1`: the witnesses, then the stated intents as an option of
+/// their count and the stated intent's build. Empty `nested` holds neither.
 pub(crate) fn decode_witnesses(nested: &[u8]) -> Option<DecodedNested<'_>> {
-    let Some((&count, mut rest)) = nested.split_first() else {
+    if nested.is_empty() {
         return Some(DecodedNested { witnesses: Vec::new(), stated_intents: 0, stated_build: None });
-    };
+    }
 
-    let witnesses = (0..count)
-        .map(|_| {
-            let ([accounts_len, _chain_len, rent_payer], tail) =
-                rest.split_first_chunk::<3>().map(|(header, tail)| (*header, tail))?;
-            rest = tail;
-            let intent = take_vec(&mut rest)?;
-            let outputs = take_vec(&mut rest)?;
-            (0..2).try_for_each(|_| take_vec(&mut rest).map(drop))?;
-            let instructions = take_vec(&mut rest)?;
-            let steps = take_vec(&mut rest)?;
-
-            Some(DecodedWitness {
-                accounts_len: usize::from(accounts_len),
-                rent_payer: usize::from(rent_payer),
-                intent,
-                outputs,
-                instructions,
-                steps,
-            })
-        })
-        .collect::<Option<Vec<_>>>()?;
+    let mut rest = nested;
+    let witnesses = (0..take_len(&mut rest)?).map(|_| decode_witness(&mut rest)).collect::<Option<Vec<_>>>()?;
 
     match rest {
         [0] => Some(DecodedNested { witnesses, stated_intents: 0, stated_build: None }),
-        [stated_intents, build @ ..] => {
+        [1, stated_intents, build @ ..] if *stated_intents > 0 => {
             let mut tail = build;
             take_vec(&mut tail)?;
 
@@ -701,11 +669,112 @@ pub(crate) fn decode_witnesses(nested: &[u8]) -> Option<DecodedNested<'_>> {
     }
 }
 
+/// The header, five `Vec<u8>` and the steps of one witness.
+fn decode_witness<'d>(rest: &mut &'d [u8]) -> Option<DecodedWitness<'d>> {
+    let ([accounts_len, _chain_len, rent_payer], tail) =
+        rest.split_first_chunk::<3>().map(|(header, tail)| (*header, tail))?;
+    *rest = tail;
+    let intent = take_vec(rest)?;
+    let outputs = take_vec(rest)?;
+    (0..2).try_for_each(|_| take_vec(rest).map(drop))?;
+    let instructions = take_vec(rest)?;
+    let steps = (0..take_len(rest)?).map(|_| decode_step(rest)).collect::<Option<Vec<_>>>()?;
+
+    Some(DecodedWitness {
+        accounts_len: usize::from(accounts_len),
+        rent_payer: usize::from(rent_payer),
+        intent,
+        outputs,
+        instructions,
+        steps,
+    })
+}
+
+/// The header and four `Vec<u8>` of one step.
+fn decode_step<'d>(rest: &mut &'d [u8]) -> Option<DecodedStep<'d>> {
+    let ([fixed, _chain_start, _chain_len, _instructions], tail) =
+        rest.split_first_chunk::<4>().map(|(header, tail)| (*header, tail))?;
+    *rest = tail;
+    let intent = take_vec(rest)?;
+    let outputs = take_vec(rest)?;
+    (0..2).try_for_each(|_| take_vec(rest).map(drop))?;
+
+    Some(DecodedStep { fixed: usize::from(fixed), intent, outputs })
+}
+
+/// The `u32` length of a borsh `Vec` from the front of `rest`.
+fn take_len(rest: &mut &[u8]) -> Option<u32> {
+    let (len, tail) = rest.split_first_chunk::<4>()?;
+    *rest = tail;
+
+    Some(u32::from_le_bytes(*len))
+}
+
 /// A borsh `Vec<u8>` from the front of `rest`.
 fn take_vec<'d>(rest: &mut &'d [u8]) -> Option<&'d [u8]> {
-    let (len, tail) = rest.split_first_chunk::<4>()?;
-    let (bytes, tail) = tail.split_at_checked(usize::try_from(u32::from_le_bytes(*len)).ok()?)?;
+    let len = usize::try_from(take_len(rest)?).ok()?;
+    let (bytes, tail) = rest.split_at_checked(len)?;
     *rest = tail;
 
     Some(bytes)
+}
+
+#[cfg(test)]
+mod tests {
+    use sdp_intents_spec::verify_args::{VerifyArgsView, DISCRIMINATOR_LEN, SEGMENT_LAYOUT_LEN};
+
+    use super::*;
+
+    fn planned(bytes: Vec<u8>) -> PlannedWitness {
+        PlannedWitness { bytes, accounts: Vec::new(), message: String::new(), display: String::new() }
+    }
+
+    /// `begin_intent`'s data with `nested` and every other argument empty.
+    fn verify_data(nested: &[u8]) -> Vec<u8> {
+        let empty = [0u8; 4];
+        let fields = [&[0; DISCRIMINATOR_LEN][..], &empty, &empty, &empty, &empty, &empty, &[0; SEGMENT_LAYOUT_LEN]];
+
+        [&fields.concat()[..], &empty, &prefixed(nested).unwrap()].concat()
+    }
+
+    /// What the planner writes, the planner's verifier and `VerifyArgsView` read back. The registry
+    /// reads the same bytes as `NestedArgsV1` (`programs/registry/src/verify/nested.rs`).
+    #[test]
+    fn written_witnesses_read_back() {
+        let step = |fixed, intent: &[u8]| step_bytes([fixed, 4, 2, 1], [intent, b"out", b"", b""]).unwrap();
+        let flow = witness_bytes([9, 0, 3], [b"flow", b"", b"", b"", b"ix"], &[step(0, b"one"), step(4, b"two")]);
+        let lone = witness_bytes([5, 2, 1], [b"lone", b"o", b"b", b"bb", b"ix"], &[]);
+        let build = prefixed(b"build").unwrap();
+        let witnesses = [planned(flow.unwrap()), planned(lone.unwrap())];
+        let nested = crate::registry::nested(&witnesses, 3, &build).unwrap();
+
+        let decoded = decode_witnesses(&nested).unwrap();
+        let read: Vec<_> = decoded
+            .witnesses
+            .iter()
+            .map(|witness| (witness.accounts_len, witness.rent_payer, witness.intent))
+            .collect();
+        assert_eq!(read, [(9, 3, &b"flow"[..]), (5, 1, &b"lone"[..])]);
+        let steps: Vec<_> = decoded.witnesses[0].steps.iter().map(|step| (step.fixed, step.intent)).collect();
+        assert_eq!(steps, [(0, &b"one"[..]), (4, &b"two"[..])]);
+        assert!(decoded.witnesses[1].steps.is_empty());
+        assert_eq!((decoded.stated_intents, decoded.stated_build), (3, Some(build.as_slice())));
+
+        let data = verify_data(&nested);
+        assert_eq!(VerifyArgsView::parse(&data).unwrap().witness_accounts(), Ok(9 + 5 + 6));
+        assert!(decode_witnesses(&[nested.as_slice(), &[0]].concat()).is_none());
+    }
+
+    #[test]
+    fn no_witness_and_no_stated_intent_write_nothing() {
+        let nested = crate::registry::nested(&[], 0, b"ignored").unwrap();
+        assert!(nested.is_empty());
+        assert!(decode_witnesses(&nested).unwrap().witnesses.is_empty());
+
+        let lone = witness_bytes([5, 0, 0], [b"lone", b"", b"", b"", b""], &[]).unwrap();
+        let nested = crate::registry::nested(&[planned(lone)], 0, b"ignored").unwrap();
+        assert_eq!(nested.last(), Some(&0));
+        assert_eq!(decode_witnesses(&nested).unwrap().stated_build, None);
+        assert_eq!(VerifyArgsView::parse(&verify_data(&nested)).unwrap().witness_accounts(), Ok(5));
+    }
 }

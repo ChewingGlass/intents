@@ -11,14 +11,13 @@
 //! A mint whose mint authority is a kept key, before the span or, for a new mint, after it, grows its
 //! supply by at most the inflows of that mint that the postconditions state.
 
-use alloc::vec::Vec;
-
 use sdp_intents_engine::token::{is_mint, DelegationState, OWNER};
 use sdp_intents_engine::{associated_token_account, Condition};
 use sdp_intents_spec::Address;
 
-use crate::guards::{GuardInputs, GuardedAccount, NewAccountGuard};
+use crate::guards::{field, GuardInputs, GuardedAccount, NewAccountGuard};
 use crate::kinds::{key_at, AccountState};
+use crate::snapshot::{Check, SnapshotWriter};
 use crate::{GuardError, SnapshotView};
 
 /// A mint's authority `COption` tag and key, and its supply.
@@ -27,80 +26,67 @@ const MINT_AUTHORITY: u16 = 4;
 pub(crate) const SUPPLY: core::ops::Range<usize> = 36..44;
 const NONE: [u8; 4] = [0; 4];
 
-/// A mint whose authority is a kept key before the span. Its supply ends at most `max`.
-pub(crate) struct SupplyGuard {
-    pub(crate) address: Address,
-    pub(crate) max: u64,
-}
-
-/// A guarded account that holds nothing before the span. `kept_owner` is the kept key that owns it
-/// as a blank token account, and `supply` is the most that it may mint if it ends a mint.
-pub(crate) struct FreshGuard {
-    pub(crate) address: Address,
-    pub(crate) kept_owner: Option<Address>,
-    pub(crate) supply: u64,
-}
-
 impl GuardInputs<'_> {
-    pub(crate) fn supply_guards(
+    /// A mint whose authority is a kept key before the span ends with a supply of at most its supply
+    /// before and the inflows of the mint that the postconditions state.
+    pub(crate) fn write_supply_guards(
         &self,
+        writer: &mut SnapshotWriter<'_>,
         states: &[AccountState],
-        fixed: &[Address],
-    ) -> Result<Vec<SupplyGuard>, GuardError> {
-        self.accounts
-            .iter()
-            .zip(states)
-            .filter(|(account, state)| {
-                **state == AccountState::Mint && mint_authority(account.data).is_some_and(|key| fixed.contains(&key))
-            })
-            .map(|(account, _)| {
-                let supply = u64_at(account.data, SUPPLY.start).ok_or(GuardError::Violated)?;
+    ) -> Result<(), GuardError> {
+        let supply = field(SUPPLY)?;
+        let kept_mints = self.accounts.iter().zip(states).filter(|(account, state)| {
+            **state == AccountState::Mint && mint_authority(account.data).is_some_and(|key| self.owners.contains(&key))
+        });
 
-                Ok(SupplyGuard { address: account.address, max: supply.saturating_add(self.minted(&account.address)) })
-            })
-            .collect()
+        for (account, _) in kept_mints {
+            let before = u64_at(account.data, SUPPLY.start).ok_or(GuardError::Violated)?;
+            let max = before.saturating_add(self.minted(&account.address));
+
+            writer.push(&account.address, Check::TokenAtMost { offset: supply.start, max })?;
+        }
+
+        Ok(())
     }
 
     /// The guards of the accounts that hold nothing before the span, other than an inflow's new
     /// account, whose own guard pins its owner, and a signing System account, whose frame guard
-    /// keeps it a System account.
-    pub(crate) fn fresh_guards(
+    /// keeps it a System account. A blank token account of a kept key keeps that owner.
+    pub(crate) fn write_fresh_guards(
         &self,
+        writer: &mut SnapshotWriter<'_>,
         states: &[AccountState],
-        fixed: &[Address],
         new_accounts: &[NewAccountGuard],
-    ) -> Result<Vec<FreshGuard>, GuardError> {
+    ) -> Result<(), GuardError> {
         let inflow_target = |address: &Address| new_accounts.iter().any(|guard| guard.address == *address);
 
-        Ok(self
-            .accounts
-            .iter()
-            .zip(states)
-            .filter(|(account, _)| !inflow_target(&account.address))
-            .filter_map(|(account, state)| {
-                let kept_owner = match *state {
-                    AccountState::Absent => None,
-                    AccountState::Wallet if self.signers.contains(&account.address) => return None,
-                    AccountState::Wallet => None,
-                    AccountState::Token { blank: true } => {
-                        key_at(account.data, offset(OWNER.start)).filter(|owner| fixed.contains(owner))
-                    }
-                    AccountState::Token { blank: false }
-                    | AccountState::Nonce
-                    | AccountState::Mint
-                    | AccountState::Stake
-                    | AccountState::ProgramData
-                    | AccountState::Buffer
-                    | AccountState::LookupTable
-                    | AccountState::Vote
-                    | AccountState::Loader
-                    | AccountState::Declared
-                    | AccountState::Unknown => return None,
-                };
+        let fresh = self.accounts.iter().zip(states).filter(|(account, _)| !inflow_target(&account.address));
 
-                Some(FreshGuard { address: account.address, kept_owner, supply: self.minted(&account.address) })
-            })
-            .collect())
+        for (account, state) in fresh {
+            let kept_owner = match *state {
+                AccountState::Absent => None,
+                AccountState::Wallet if self.signers.contains(&account.address) => continue,
+                AccountState::Wallet => None,
+                AccountState::Token { blank: true } => {
+                    key_at(account.data, offset(OWNER.start)).filter(|owner| self.owners.contains(owner))
+                }
+                AccountState::Token { blank: false }
+                | AccountState::Nonce
+                | AccountState::Mint
+                | AccountState::Stake
+                | AccountState::ProgramData
+                | AccountState::Buffer
+                | AccountState::LookupTable
+                | AccountState::Vote
+                | AccountState::Loader
+                | AccountState::Declared
+                | AccountState::Unknown => continue,
+            };
+
+            writer.push(&account.address, Check::FreshAccount { kept_owner, supply: self.minted(&account.address) })?;
+        }
+
+        Ok(())
     }
 
     /// The sum of the inflows of `mint` that the postconditions state, which a mint of a kept key may

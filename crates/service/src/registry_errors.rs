@@ -37,7 +37,7 @@ mod tests {
     fn the_table_follows_the_enum_from_6000() {
         assert_eq!(registry_error(6000).map(|error| error.name), Some("BadName"));
         assert_eq!(
-            registry_error(6055),
+            registry_error(6054),
             Some(&RegistryErrorText { name: "LabelTaken", message: "The list holds this label for another address" })
         );
         assert_eq!(registry_error(5999), None);
@@ -51,7 +51,7 @@ mod tests {
             vec![
                 format!("Program {program} invoke [2]"),
                 "Program log: add_labels: the list holds \"bnkr\", in some case, for another address".to_owned(),
-                format!("Program {program} failed: custom program error: 0x17a7"),
+                format!("Program {program} failed: custom program error: 0x17a6"),
             ]
         };
 

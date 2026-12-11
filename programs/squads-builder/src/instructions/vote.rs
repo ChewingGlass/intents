@@ -295,11 +295,10 @@ fn executable(settings: &Multisig, proposal: &Proposal<'_>) -> core::result::Res
 /// registry refuses a segment after its check's expiry, so the transaction cannot run after the
 /// earliest one.
 fn unexpired(checks: &[StoredCheck<'_>]) -> core::result::Result<checks_output::StoredChecks, Stop> {
-    let first = checks_output::StoredChecks { expires_at: NO_EXPIRY, rent_cap: 0, asserted: true };
+    let first = checks_output::StoredChecks { expires_at: NO_EXPIRY, rent_cap: 0 };
     let shared = checks.iter().fold(first, |shared, check| checks_output::StoredChecks {
         expires_at: shared.expires_at.min(check.expires_at),
         rent_cap: shared.rent_cap.max(check.rent_cap),
-        asserted: shared.asserted && check.asserted,
     });
     let now = u64::try_from(Clock::get()?.unix_timestamp).map_err(|_| Refusal::Expired)?;
 

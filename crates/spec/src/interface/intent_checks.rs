@@ -8,7 +8,7 @@ use bytemuck::{Pod, Zeroable};
 #[cfg(not(target_os = "solana"))]
 use super::view::Interface;
 #[cfg(not(target_os = "solana"))]
-use crate::{counts::check_index, BaseType, SpecError, ValueType};
+use crate::{counts::check_index, repeat::repeated_after, BaseType, SpecError, ValueType};
 
 /// Output `output` builds the instructions whose hash output `builds` holds, when output
 /// `rent_payer` pays its rent. Each is an index into the interface's outputs.
@@ -52,7 +52,7 @@ impl<'a> Interface<'a> {
         }
 
         checks.iter().enumerate().try_for_each(|(position, check)| {
-            let repeated = checks.iter().skip(position.saturating_add(1)).any(|other| other.output == check.output);
+            let repeated = repeated_after(checks, position, |check| check.output);
             let fits = !repeated
                 && type_of(check.output)? == scalar(BaseType::StatedIntent)
                 && type_of(check.builds)? == scalar(BaseType::Bytes)
