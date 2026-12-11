@@ -1,4 +1,44 @@
 {
+  "matches {\"body\":{\"inputs\":{\"expiresAt\":\"1\",\"owner\":\"8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm\",\"ownerKind\":0,\"vault\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"bunker/owner.propose\",\"version\":\"1.0.0\"}": {
+    "answer": [
+      {
+        "id": "bunker/bunker.owner.propose",
+        "version": "1.0.0",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "applies",
+        "reason": null,
+        "failed": null,
+        "inputs": {
+          "vault": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
+          "owner": "8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm",
+          "expiresAt": "1",
+          "ownerKind": 0
+        }
+      }
+    ]
+  },
+  "matches {\"body\":{\"inputs\":{\"expiresAt\":\"1\",\"owner\":\"9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM\",\"ownerKind\":0,\"vault\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"bunker/owner.propose\",\"version\":\"1.0.0\"}": {
+    "answer": [
+      {
+        "id": "bunker/bunker.owner.propose",
+        "version": "1.0.0",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "applies",
+        "reason": null,
+        "failed": null,
+        "inputs": {
+          "vault": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
+          "owner": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+          "expiresAt": "1",
+          "ownerKind": 0
+        }
+      }
+    ]
+  },
   "matches {\"body\":{\"inputs\":{\"expiresAt\":\"1797000000\",\"owner\":\"9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM\",\"ownerKind\":0,\"vault\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"bunker/owner.propose\",\"version\":\"1.0.0\"}": {
     "answer": [
       {
@@ -13,97 +53,10 @@
         "inputs": {
           "vault": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
           "owner": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
-          "ownerKind": 0,
-          "expiresAt": "1797000000"
+          "expiresAt": "1797000000",
+          "ownerKind": 0
         }
       }
     ]
-  },
-  "document {\"id\":\"bunker/bunker.owner.propose\",\"version\":\"1.0.0\"}": {
-    "answer": {
-      "spec": "sdp-intents@2",
-      "kind": "implementation",
-      "id": "bunker/bunker.owner.propose",
-      "version": "1.0.0",
-      "cluster": "devnet",
-      "implements": "bunker/owner.propose@^1",
-      "message": "propose key {inputs.owner} of owner kind {inputs.ownerKind} (0 is Ed25519, 1 is ML-DSA-44) as owner of bunker of {inputs.vault}, until unix time {inputs.expiresAt}, and cancel every unexecuted text",
-      "recipe": {
-        "kind": "static",
-        "accounts": [
-          {
-            "name": "vault",
-            "address": "{inputs.vault}",
-            "signer": true
-          },
-          {
-            "name": "lookup",
-            "address": {
-              "pda": {
-                "program": "BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3",
-                "seeds": [
-                  {
-                    "value": "wallet",
-                    "encoding": "utf8"
-                  },
-                  {
-                    "value": "{inputs.vault}",
-                    "encoding": "address"
-                  }
-                ]
-              }
-            }
-          },
-          {
-            "name": "bunker",
-            "writable": true,
-            "address": {
-              "read": {
-                "account": "{accounts.lookup}",
-                "owner": "BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3",
-                "offset": "9"
-              }
-            }
-          }
-        ],
-        "instructions": [
-          {
-            "program": "BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3",
-            "accounts": ["bunker", "vault"],
-            "data": [
-              {
-                "value": "5a398d6ec4f1ac27",
-                "encoding": "hex"
-              },
-              {
-                "read": {
-                  "account": "{accounts.lookup}",
-                  "owner": "BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3",
-                  "offset": "41",
-                  "length": "1"
-                }
-              },
-              {
-                "value": "{inputs.owner}",
-                "encoding": "address"
-              },
-              {
-                "value": "{inputs.ownerKind}",
-                "encoding": "u8"
-              },
-              {
-                "value": "{inputs.expiresAt}",
-                "encoding": "u64le"
-              }
-            ]
-          }
-        ]
-      },
-      "postConditions": [
-        {
-          "invokesOnly": ["BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3"]
-        }
-      ]
-    }
   }
 }
