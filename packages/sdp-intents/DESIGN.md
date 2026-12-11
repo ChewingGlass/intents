@@ -188,8 +188,8 @@ another, so `Issue {inputs.amount} {inputs.mint}` and `Mint collectible {inputs.
 The compiler and the CLI's lint enforce four rules on the signed text. Lint fails on any of them.
 
 1. **Display coverage.** Each input is in the display, has a source that the client fills (4.21),
-   is a signer, or is optional. A client then has a place for every value. `Interface::parse`
-   enforces it too, so the registry refuses such an interface.
+   is a signer, or is optional. A client then has a place for every value. `publish` enforces it
+   too, so the registry refuses such an interface. It tests only that a source entry exists.
 2. **Message coverage.** Each implementation's message prints each input that can change what the
    transaction does. A fully checked text states no guarantees, so a postcondition that names an
    input does not show it. A signer, an input that `applies` pins or requires absent, and an input
@@ -2051,6 +2051,12 @@ The registry and onchain readers use only the binary form.
 4. A view holds references only, allocates nothing, and fits the 4 KB SBF stack frame. `parse`
    checks every table, code, index, and range once. `parse_published` skips those checks for a
    document that the registry published. An accessor still fails on an index out of bounds.
+   `parse` builds only off chain. `publish` calls `parse_without_hints`, which reads each
+   client-hint table as opaque bytes: the table lies inside the document, and its count is within
+   its limit. The client hints are the input sources and reads, the witness sources, the intent
+   checks, the keywords, the rank rule, the suggestions and input kinds, the landed outputs, the
+   events and outcomes, the compute nodes, the read bindings, and the `applies` messages. No program
+   reads one. A document whose hints fail `parse` still publishes, and every client refuses it.
 5. `parse` checks that each name is an id part. `publish` also checks that the name hashes to the
    id's `name_hash`, through `NameHasher`, so a message names the document that the seeds name.
 6. A template is readable only through `Template::parts`, which refuses literal text that is not
@@ -3414,8 +3420,8 @@ refuses another address. The builder checks the same addresses, so the declarati
 
 **Implementation inputs.** An implementation declares inputs of its own, which only it reads, such
 as the pool of an Orca swap. Each one is optional, and the implementation's message prints it, so
-the signed text names the value. `Implementation::parse` checks the message, so the registry
-refuses at `publish` an implementation that hides one. A read binding can be an object that binds
+the signed text names the value. `Implementation::parse_without_hints` checks the message, so the
+registry refuses at `publish` an implementation that hides one. A read binding can be an object that binds
 inputs of the read implementation. `token.swap` declares a `route` read beside `quote`, with the
 same inputs, so each Orca swap binds `route` to its route implementation and fills its pool from
 it. A read implementation declares inputs, but binds no read, so reads stay one level deep.

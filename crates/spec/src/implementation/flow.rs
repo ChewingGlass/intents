@@ -131,8 +131,7 @@ impl<'a> Implementation<'a> {
         values.get(range.within(values.len())?).ok_or(SpecError::OutOfBounds)
     }
 
-    /// Each step names an interface and a value for each of its inputs, and each outcome a value
-    /// for each of its filters.
+    /// Each step names an interface and a value for each of its inputs.
     pub(super) fn validate_flow(&self, literals: usize) -> Result<(), SpecError> {
         let steps = self.steps()?;
 
@@ -142,8 +141,7 @@ impl<'a> Implementation<'a> {
             return Err(SpecError::BadRecipe);
         }
 
-        steps.iter().try_for_each(|step| self.check_step(step, literals))?;
-        self.outcomes()?.iter().try_for_each(|outcome| self.check_outcome(outcome, literals))
+        steps.iter().try_for_each(|step| self.check_step(step, literals))
     }
 
     fn check_step(&self, step: &StepV1, literals: usize) -> Result<(), SpecError> {

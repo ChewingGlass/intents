@@ -27,7 +27,7 @@ pub fn build_flow(
 ) -> Result<Resolved, Stop> {
     let Stating { chain, payer, .. } = stating;
     let [_, implementation] = documents;
-    let flow = Implementation::parse(implementation).map_err(|_| Refusal::BadIntent)?;
+    let flow = Implementation::parse_without_hints(implementation).map_err(|_| Refusal::BadIntent)?;
     let flow_intent = Intent::parse(intent).map_err(|_| Refusal::BadIntent)?;
     let named = flow.steps().map_err(|_| Refusal::BadIntent)?;
     let steps = StatedSteps::read(stated_build).map_err(|_| Refusal::BadBuild)?;

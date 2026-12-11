@@ -5,9 +5,11 @@
 
 use bytemuck::{Pod, Zeroable};
 
+#[cfg(not(target_os = "solana"))]
 use super::view::Interface;
-use crate::counts::check_index;
-use crate::{BaseType, PoolRefV1, SpecError, ValueType};
+use crate::PoolRefV1;
+#[cfg(not(target_os = "solana"))]
+use crate::{counts::check_index, BaseType, SpecError, ValueType};
 
 /// The witness of output `output` is output `intent` of read `read`, by the name of one of the read
 /// interface's outputs.
@@ -23,6 +25,7 @@ const _: () = assert!(core::mem::size_of::<WitnessSourceV1>() == 6);
 const _: () = assert!(core::mem::offset_of!(WitnessSourceV1, intent) == 2);
 const _: () = assert!(core::mem::align_of::<WitnessSourceV1>() == 1);
 
+#[cfg(not(target_os = "solana"))]
 impl<'a> Interface<'a> {
     pub fn witness_sources(&self) -> Result<&'a [WitnessSourceV1], SpecError> {
         self.table(self.fixed().witness_sources)

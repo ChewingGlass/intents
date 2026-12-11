@@ -255,6 +255,8 @@ impl<'a> Documents<'a> {
                 .try_for_each(|segment| used.add_segment(segment))?;
         }
 
+        // Only a read recipe computes, and no program runs one, so a program never reads a node.
+        #[cfg(not(target_os = "solana"))]
         for node in self.implementation.compute_nodes()? {
             if let sdp_intents_spec::ComputeNode::Value(value) = node.node()? {
                 used.add(value);

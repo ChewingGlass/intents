@@ -31,6 +31,7 @@ impl FixedPart for InterfaceDocV1 {
     }
 }
 
+#[cfg(not(target_os = "solana"))]
 impl<'a> crate::document::Texts<'a> for Interface<'a> {
     fn text(&self, range: PoolRefV1) -> Result<&'a [u8], SpecError> {
         self.document.text(range)
@@ -38,6 +39,7 @@ impl<'a> crate::document::Texts<'a> for Interface<'a> {
 }
 
 impl<'a> Interface<'a> {
+    #[cfg(not(target_os = "solana"))]
     pub fn parse(bytes: &'a [u8]) -> Result<Self, SpecError> {
         let interface = Self::parse_published(bytes)?;
         interface.validate()?;

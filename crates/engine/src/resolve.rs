@@ -3,8 +3,10 @@
 
 use sdp_intents_spec::wire::{AccountV1, NameV1, RangeV1};
 #[cfg(not(target_os = "solana"))]
+use sdp_intents_spec::ComputeNode;
+#[cfg(not(target_os = "solana"))]
 use sdp_intents_spec::StatedSigners;
-use sdp_intents_spec::{Address, AddressSource, ComputeNode, Segment, SpecError};
+use sdp_intents_spec::{Address, AddressSource, Segment, SpecError};
 
 use crate::documents::Documents;
 use crate::pda::{self, ASSOCIATED_TOKEN_PROGRAM, MAX_SEEDS};
@@ -222,6 +224,8 @@ impl Documents<'_> {
             }
         }
 
+        // Only a read recipe computes, and no program runs one, so a program never reads a node.
+        #[cfg(not(target_os = "solana"))]
         for node in self.implementation.compute_nodes()? {
             let account = match node.node()? {
                 ComputeNode::Field { account, .. }

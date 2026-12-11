@@ -212,7 +212,7 @@ impl Proposed<'_> {
         let address = |account: &UncheckedAccount| sdp_intents_spec::Address(account.address().to_bytes());
         let versions =
             Versions { documents, addresses: [address(&accounts.interface), address(&accounts.implementation)] };
-        let flow = sdp_intents_spec::Implementation::parse(documents[1])
+        let flow = sdp_intents_spec::Implementation::parse_without_hints(documents[1])
             .and_then(|implementation| implementation.recipe())
             .is_ok_and(|kind| kind == sdp_intents_spec::RecipeKind::Flow);
 

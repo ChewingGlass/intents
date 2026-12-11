@@ -76,6 +76,7 @@ pub(crate) trait FixedPart: Pod {
 }
 
 /// A document view whose pool holds the bytes that its tables name.
+#[cfg(not(target_os = "solana"))]
 pub(crate) trait Texts<'a> {
     fn text(&self, range: PoolRefV1) -> Result<&'a [u8], SpecError>;
 }

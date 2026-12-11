@@ -5,9 +5,10 @@
 
 use bytemuck::{Pod, Zeroable};
 
+#[cfg(not(target_os = "solana"))]
 use super::view::Interface;
-use crate::counts::check_index;
-use crate::{BaseType, SpecError, ValueType};
+#[cfg(not(target_os = "solana"))]
+use crate::{counts::check_index, BaseType, SpecError, ValueType};
 
 /// Output `output` builds the instructions whose hash output `builds` holds, when output
 /// `rent_payer` pays its rent. Each is an index into the interface's outputs.
@@ -24,6 +25,7 @@ const _: () = assert!(core::mem::offset_of!(IntentCheckV1, builds) == 1);
 const _: () = assert!(core::mem::offset_of!(IntentCheckV1, rent_payer) == 2);
 const _: () = assert!(core::mem::align_of::<IntentCheckV1>() == 1);
 
+#[cfg(not(target_os = "solana"))]
 impl<'a> Interface<'a> {
     pub fn intent_checks(&self) -> Result<&'a [IntentCheckV1], SpecError> {
         self.table(self.fixed().intent_checks)

@@ -9,13 +9,11 @@
 use bytemuck::{Pod, Zeroable};
 
 use super::flow::DocumentRefV1;
-use super::view::Implementation;
-use super::wire::RecipeKind;
-use crate::counts::Counts;
-use crate::input_checks::check_read_inputs;
-use crate::refs::InputTable;
-use crate::wire::ReadInputV1;
-use crate::{PoolRefV1, RangeV1, SpecError};
+#[cfg(not(target_os = "solana"))]
+use super::{view::Implementation, wire::RecipeKind};
+#[cfg(not(target_os = "solana"))]
+use crate::{counts::Counts, input_checks::check_read_inputs, refs::InputTable, wire::ReadInputV1, SpecError};
+use crate::{PoolRefV1, RangeV1};
 
 /// `read` names a read of the interface. `implementation` names the lowest version that it accepts,
 /// as `implements` does.
@@ -33,6 +31,7 @@ const _: () = assert!(core::mem::offset_of!(ReadBindingV1, implementation) == 4)
 const _: () = assert!(core::mem::offset_of!(ReadBindingV1, inputs) == 78);
 const _: () = assert!(core::mem::align_of::<ReadBindingV1>() == 1);
 
+#[cfg(not(target_os = "solana"))]
 impl<'a> Implementation<'a> {
     pub fn read_bindings(&self) -> Result<&'a [ReadBindingV1], SpecError> {
         self.table(self.fixed().read_bindings)

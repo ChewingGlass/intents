@@ -1,5 +1,7 @@
-//! The checks that `Implementation::parse` runs. After them, every accessor of the view returns
-//! `Ok`, and every index that an entry holds names an entry that exists.
+//! The checks that `publish` runs. After them, every accessor of the view returns `Ok`, and every
+//! index that an entry holds names an entry that exists, except in the client-hint tables. Those
+//! are opaque bytes here: each lies inside the document, and `limits` bounds its count. `hints.rs`
+//! checks what they hold, off chain.
 
 use super::account::AddressSource;
 use super::names::NameV1;
@@ -12,15 +14,24 @@ use super::wire::{
 };
 use crate::counts::{check_index, Counts};
 use crate::post_condition::check_post_condition;
-use crate::{InputTable, PostConditionV1, SpecError, Stater, TableRefV1, ValueRef};
+use crate::wire::{
+    ComputeNodeV1, EventFieldV1, EventFilterV1, EventTypeV1, EventV1, InputKindV1, InputSourceV1, LandedV1, OutcomeV1,
+    ReadBindingV1, ReadInputV1,
+};
+use crate::{InputTable, PoolRefV1, PostConditionV1, SpecError, Stater, TableRefV1, ValueRef};
 
-impl Implementation<'_> {
-    pub(super) fn validate(&self) -> Result<(), SpecError> {
-        crate::name::check_id_part(self.name()?)?;
-        self.validate_recipe()?;
-        self.validate_recipe_parts()?;
+impl<'a> Implementation<'a> {
+    /// Reads an implementation with the checks of `publish`, which skip what the client hints hold.
+    /// A reader that shows or uses a hint calls `Implementation::parse`.
+    pub fn parse_without_hints(bytes: &'a [u8]) -> Result<Self, SpecError> {
+        let implementation = Self::parse_published(bytes)?;
+        implementation.validate_without_hints()?;
 
-        let counts = Counts {
+        Ok(implementation)
+    }
+
+    pub(super) fn counts(&self) -> Result<Counts, SpecError> {
+        Ok(Counts {
             inputs: None,
             implementation_inputs: self.implementation_inputs()?.len(),
             outputs: None,
@@ -28,7 +39,15 @@ impl Implementation<'_> {
             addresses: self.addresses()?.len(),
             literals: self.literals()?.len(),
             bumps: false,
-        };
+        })
+    }
+
+    pub(super) fn validate_without_hints(&self) -> Result<(), SpecError> {
+        crate::name::check_id_part(self.name()?)?;
+        self.validate_recipe()?;
+        self.validate_recipe_parts()?;
+
+        let counts = self.counts()?;
 
         self.message()?.check(counts)?;
         self.check_url()?;
@@ -41,16 +60,37 @@ impl Implementation<'_> {
         self.instructions()?.iter().try_for_each(|instruction| self.check_instruction(call, instruction))?;
 
         self.applies()?.iter().try_for_each(|applies| check_applies(counts, applies))?;
-        self.validate_applies_messages()?;
         self.post_conditions()?.iter().try_for_each(|condition| self.check_post_condition(counts, condition))?;
 
         self.output_bindings()?.iter().try_for_each(|binding| check_index(binding.account, counts.accounts))?;
         self.literals()?.iter().try_for_each(|literal| self.text(literal.bytes).map(|_| ()))?;
-        self.validate_compute(counts)?;
         self.validate_declarations(counts)?;
         self.validate_stated_signers(counts)?;
-        self.validate_implementation_inputs(counts)?;
-        self.names()?.iter().try_for_each(|name| self.check_name(counts, name))
+        self.validate_implementation_inputs()?;
+        self.names()?.iter().try_for_each(|name| self.check_name(counts, name))?;
+        self.check_hint_tables()
+    }
+
+    /// Each client-hint table lies inside the document.
+    fn check_hint_tables(&self) -> Result<(), SpecError> {
+        let fixed = self.fixed();
+
+        self.table::<PoolRefV1>(fixed.applies_messages)?;
+        self.table::<EventV1>(fixed.events)?;
+        self.table::<EventFieldV1>(fixed.event_fields)?;
+        self.table::<EventTypeV1>(fixed.event_types)?;
+        self.table::<LandedV1>(fixed.landed)?;
+        self.table::<EventFilterV1>(fixed.event_filters)?;
+        self.table::<OutcomeV1>(fixed.outcomes)?;
+        self.table::<LandedV1>(fixed.outcome_outputs)?;
+        self.table::<ComputeNodeV1>(fixed.compute_nodes)?;
+        self.table::<u8>(fixed.computed_outputs)?;
+        self.table::<ReadBindingV1>(fixed.read_bindings)?;
+        self.table::<InputKindV1>(fixed.own_input_kinds)?;
+        self.table::<InputSourceV1>(fixed.own_input_sources)?;
+        self.table::<ReadInputV1>(fixed.read_inputs)?;
+
+        Ok(())
     }
 
     /// One account at most pays for the stated intent. It is an account of a builder's
@@ -132,9 +172,6 @@ impl Implementation<'_> {
         if (recipe != RecipeKind::Flow && !flow_unused) || (recipe != RecipeKind::Shielded && !shielded_unused) {
             return Err(SpecError::BadRecipe);
         }
-
-        self.validate_landed()?;
-        self.validate_read_bindings()?;
 
         match self.recipe()? {
             RecipeKind::Flow => self.validate_flow(self.literals()?.len()),
@@ -271,9 +308,21 @@ fn check_input(counts: Counts, value: ValueRef) -> Result<(), SpecError> {
 mod tests {
     use crate::test_support::Fixture;
     use crate::{
-        AccountSourceKind, CheckKind, Implementation, InstructionV1, PostConditionV1, RangeV1, RecipeKind, SpecError,
-        ValueRefV1,
+        AccountSourceKind, CheckKind, Implementation, ImplementationDocV1, InstructionV1, PostConditionV1, RangeV1,
+        RecipeKind, SpecError, ValueRefV1,
     };
+
+    /// A hint table is opaque at `publish`, but it must lie inside the document.
+    #[test]
+    fn publish_refuses_a_hint_table_outside_the_document() {
+        let mut bytes = Fixture::system_transfer().build();
+        let end = u16::try_from(bytes.len()).unwrap();
+        let fixed: &mut ImplementationDocV1 = bytemuck::from_bytes_mut(&mut bytes[..size_of::<ImplementationDocV1>()]);
+        fixed.compute_nodes.offset = crate::PodU16::new(end);
+        fixed.compute_nodes.count = 1;
+
+        assert_eq!(Implementation::parse_without_hints(&bytes).err(), Some(SpecError::OutOfBounds));
+    }
 
     #[test]
     fn refuses_a_program_range_on_a_check_that_names_no_programs() {

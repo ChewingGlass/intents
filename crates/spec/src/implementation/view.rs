@@ -21,6 +21,7 @@ impl FixedPart for ImplementationDocV1 {
     }
 }
 
+#[cfg(not(target_os = "solana"))]
 impl<'a> crate::document::Texts<'a> for Implementation<'a> {
     fn text(&self, range: PoolRefV1) -> Result<&'a [u8], SpecError> {
         self.document.text(range)
@@ -28,6 +29,7 @@ impl<'a> crate::document::Texts<'a> for Implementation<'a> {
 }
 
 impl<'a> Implementation<'a> {
+    #[cfg(not(target_os = "solana"))]
     pub fn parse(bytes: &'a [u8]) -> Result<Self, SpecError> {
         let implementation = Self::parse_published(bytes)?;
         implementation.validate()?;

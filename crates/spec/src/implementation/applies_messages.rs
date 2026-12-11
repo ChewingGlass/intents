@@ -4,18 +4,21 @@
 //!
 //! Nobody signs a message, and no check reads it.
 
+#[cfg(not(target_os = "solana"))]
 use super::view::Implementation;
-use crate::{PoolRefV1, SpecError};
+use crate::PoolRefV1;
+#[cfg(not(target_os = "solana"))]
+use crate::SpecError;
 
 const _: () = assert!(core::mem::size_of::<PoolRefV1>() == 4);
 
+#[cfg(not(target_os = "solana"))]
 impl<'a> Implementation<'a> {
     fn applies_messages(&self) -> Result<&'a [PoolRefV1], SpecError> {
         self.table(self.fixed().applies_messages)
     }
 
     /// The message of `applies` check `index`, or none when it states none.
-    #[cfg(not(target_os = "solana"))]
     pub fn applies_message(&self, index: u8) -> Result<Option<&'a [u8]>, SpecError> {
         match self.applies_messages()?.get(usize::from(index)) {
             Some(message) if message.len.get() > 0 => self.text(*message).map(Some),

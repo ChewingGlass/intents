@@ -9,10 +9,15 @@
 use bytemuck::{Pod, Zeroable};
 
 use super::view::Implementation;
+#[cfg(not(target_os = "solana"))]
 use super::wire::RecipeKind;
-use crate::code::wire_code;
-use crate::counts::{check_index, Counts};
-use crate::{Place, SpecError, ValueRef, ValueRefV1, ValueType};
+use crate::SpecError;
+#[cfg(not(target_os = "solana"))]
+use crate::{
+    code::wire_code,
+    counts::{check_index, Counts},
+    Place, ValueRef, ValueRefV1, ValueType,
+};
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
@@ -27,6 +32,7 @@ const _: () = assert!(core::mem::size_of::<ComputeNodeV1>() == 8);
 const _: () = assert!(core::mem::align_of::<ComputeNodeV1>() == 1);
 const _: () = assert!(core::mem::offset_of!(ComputeNodeV1, payload) == 2);
 
+#[cfg(not(target_os = "solana"))]
 wire_code! {
     pub enum ComputeOp {
         Value = 1,
@@ -45,6 +51,7 @@ wire_code! {
     }
 }
 
+#[cfg(not(target_os = "solana"))]
 wire_code! {
     /// An operation on two nodes, with the code of its [`ComputeOp`]. `Sub` fails rather than wrap.
     /// `Equals`, `And` and `Or` are `1` or `0`, and `And` and `Or` take a value that is not zero as
@@ -58,13 +65,17 @@ wire_code! {
     }
 }
 
-const _: () = assert!(BinaryOp::Add.code() == ComputeOp::Add.code());
-const _: () = assert!(BinaryOp::Sub.code() == ComputeOp::Sub.code());
-const _: () = assert!(BinaryOp::Equals.code() == ComputeOp::Equals.code());
-const _: () = assert!(BinaryOp::And.code() == ComputeOp::And.code());
-const _: () = assert!(BinaryOp::Or.code() == ComputeOp::Or.code());
+#[cfg(not(target_os = "solana"))]
+const _: () = {
+    assert!(BinaryOp::Add.code() == ComputeOp::Add.code());
+    assert!(BinaryOp::Sub.code() == ComputeOp::Sub.code());
+    assert!(BinaryOp::Equals.code() == ComputeOp::Equals.code());
+    assert!(BinaryOp::And.code() == ComputeOp::And.code());
+    assert!(BinaryOp::Or.code() == ComputeOp::Or.code());
+};
 
 /// A decoded [`ComputeNodeV1`]. Each `u8` names an earlier node.
+#[cfg(not(target_os = "solana"))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ComputeNode {
     /// An input, a literal, an address, or an account's address.
@@ -109,8 +120,8 @@ pub enum ComputeNode {
     },
 }
 
+#[cfg(not(target_os = "solana"))]
 impl ComputeNodeV1 {
-    #[cfg(not(target_os = "solana"))]
     pub fn new(node: ComputeNode) -> Self {
         let (op, value_type, payload) = match node {
             ComputeNode::Value(value) => {
@@ -168,6 +179,7 @@ impl ComputeNodeV1 {
     }
 }
 
+#[cfg(not(target_os = "solana"))]
 impl ComputeNode {
     /// The nodes that this node reads.
     pub fn children(&self) -> ([u8; 3], usize) {
@@ -184,6 +196,7 @@ impl ComputeNode {
 }
 
 impl<'a> Implementation<'a> {
+    #[cfg(not(target_os = "solana"))]
     pub fn compute_nodes(&self) -> Result<&'a [ComputeNodeV1], SpecError> {
         self.table(self.fixed().compute_nodes)
     }
@@ -195,6 +208,7 @@ impl<'a> Implementation<'a> {
 
     /// Only a read computes, and a read computes each output. Each node names earlier nodes and
     /// entries that exist, and a field has a fixed size.
+    #[cfg(not(target_os = "solana"))]
     pub(super) fn validate_compute(&self, counts: Counts) -> Result<(), SpecError> {
         let nodes = self.compute_nodes()?;
         let outputs = self.computed_outputs()?;
@@ -214,6 +228,7 @@ impl<'a> Implementation<'a> {
     }
 }
 
+#[cfg(not(target_os = "solana"))]
 fn check_node(counts: Counts, position: usize, node: &ComputeNode) -> Result<(), SpecError> {
     let (children, count) = node.children();
     children.iter().take(count).try_for_each(|child| check_index(*child, position))?;

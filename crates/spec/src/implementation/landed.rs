@@ -7,15 +7,17 @@
 
 use bytemuck::{Pod, Zeroable};
 
+#[cfg(not(target_os = "solana"))]
 use super::view::Implementation;
-use crate::code::wire_code;
-use crate::counts::check_index;
-use crate::{BaseType, Place, PodU16, PoolRefV1, RangeV1, SpecError, ValueRef, ValueRefV1, ValueSource};
+#[cfg(not(target_os = "solana"))]
+use crate::{code::wire_code, counts::check_index, BaseType, Place, PodU16, SpecError, ValueRef, ValueSource};
+use crate::{PoolRefV1, RangeV1, ValueRefV1};
 
 /// Joins the fields of a binding whose values add up, such as `available+disinvested`.
 pub const PATH_SEPARATOR: u8 = b'+';
 
 /// An implementation's event types and fields.
+#[cfg(not(target_os = "solana"))]
 #[derive(Clone, Copy)]
 pub struct EventLayout<'a> {
     implementation: Implementation<'a>,
@@ -83,6 +85,7 @@ pub struct OutcomeV1 {
     pub outputs: RangeV1,
 }
 
+#[cfg(not(target_os = "solana"))]
 wire_code! {
     pub enum EventTypeKind {
         /// An integer, a bool, an address, a string, or bytes.
@@ -90,6 +93,7 @@ wire_code! {
     }
 }
 
+#[cfg(not(target_os = "solana"))]
 wire_code! {
     pub enum LandedKind {
         /// The fields that `path` joins with `+`, added up over every event that matches.
@@ -102,6 +106,7 @@ wire_code! {
 }
 
 /// A decoded `LandedV1` payload.
+#[cfg(not(target_os = "solana"))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LandedSource {
     Sum { event: u8, path: PoolRefV1 },
@@ -109,8 +114,8 @@ pub enum LandedSource {
     Decrease { owner: ValueRef, mint: ValueRef },
 }
 
+#[cfg(not(target_os = "solana"))]
 impl EventTypeV1 {
-    #[cfg(not(target_os = "solana"))]
     pub fn new(base: BaseType) -> Self {
         Self { kind: EventTypeKind::Scalar.into(), payload: [base.into(), 0, 0] }
     }
@@ -124,6 +129,7 @@ impl EventTypeV1 {
 }
 
 /// An event field holds an integer, a bool, an address, a string, or bytes. A mint is an address.
+#[cfg(not(target_os = "solana"))]
 fn scalar(base: BaseType) -> Result<BaseType, SpecError> {
     match base {
         BaseType::Mint | BaseType::Intent | BaseType::StatedIntent => Err(SpecError::BadCode),
@@ -144,8 +150,8 @@ fn scalar(base: BaseType) -> Result<BaseType, SpecError> {
     }
 }
 
+#[cfg(not(target_os = "solana"))]
 impl LandedV1 {
-    #[cfg(not(target_os = "solana"))]
     pub fn new(output: u8, source: LandedSource) -> Self {
         let event_payload = |event: u8, path: PoolRefV1| {
             let (PodU16([offset_low, offset_high]), PodU16([len_low, len_high])) = (path.offset, path.len);
@@ -190,6 +196,7 @@ impl LandedV1 {
     }
 }
 
+#[cfg(not(target_os = "solana"))]
 impl<'a> EventLayout<'a> {
     pub fn event_type(&self, index: u8) -> Result<BaseType, SpecError> {
         self.types.get(usize::from(index)).ok_or(SpecError::BadIndex)?.decode()
@@ -217,6 +224,7 @@ impl<'a> EventLayout<'a> {
     }
 }
 
+#[cfg(not(target_os = "solana"))]
 impl<'a> Implementation<'a> {
     pub fn events(&self) -> Result<&'a [EventV1], SpecError> {
         self.table(self.fixed().events)
@@ -355,6 +363,7 @@ impl<'a> Implementation<'a> {
 }
 
 /// Whether two bindings give the same landed output.
+#[cfg(not(target_os = "solana"))]
 fn repeats_output(bindings: &[LandedV1]) -> bool {
     bindings
         .iter()
