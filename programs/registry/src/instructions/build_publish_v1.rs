@@ -306,20 +306,15 @@ impl<'a> Target<'a> {
         Ok(effects.join("; "))
     }
 
-    /// The registry's rule: the interface's policy approves a new version when the interface approves
-    /// the implementation, and the version's tier is no worse than the highest approved version's.
-    /// A flow's tier depends on other documents, so the policy never approves a flow version.
+    /// Whether the interface's policy approves the new version (`Index::policy_approves`), as
+    /// `publish` decides it.
     fn approval_text(&self, tier: Option<u8>) -> core::result::Result<&'static str, Stop> {
-        let (Some(interface), Some(index), Some(tier)) = (&self.interface, &self.index, tier) else {
-            return Ok("it is not approved until the interface's approve authority approves it");
+        let approved = match (&self.interface, &self.index) {
+            (Some(interface), Some(index)) => {
+                interface.index.index()?.policy_approves(&self.index_address, &index.index()?, tier)
+            }
+            _ => false,
         };
-        let interface_index = interface.index.index()?;
-        let implementation = index.index()?;
-        let highest_approved =
-            implementation.versions.iter().rev().find(|entry| entry.approved.get() && !entry.removed.get());
-        let approved = interface_index.header.approve_new_versions.get()
-            && interface_index.approves(&self.index_address)
-            && highest_approved.is_some_and(|entry| tier <= entry.tier);
 
         Ok(match approved {
             true => "the interface's approval policy approves it",

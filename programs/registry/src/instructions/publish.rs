@@ -138,11 +138,13 @@ impl Publish {
                 crate::limits::check_implementation(&implementation)?;
                 implementation.bind_names::<ProgramHasher>().map_err(|_| RegistryError::WrongNameHash)?;
                 require!(*implementation.cluster() == crate::CLUSTER, RegistryError::WrongCluster);
-                let policy_approves = self.check_implements(&implementation)?;
+                self.check_implements(&implementation)?;
                 self.check_message(&implementation)?;
-                let (tier, approved) = match implementation.fixed_tier().map_err(|_| RegistryError::BadDocument)? {
-                    Some(tier) => (tier, policy_approves && self.keeps_tier(tier)?),
-                    None => (declared_flow_tier(&implementation)?, false),
+                let fixed_tier = implementation.fixed_tier().map_err(|_| RegistryError::BadDocument)?;
+                let approved = self.policy_approves(fixed_tier)?;
+                let tier = match fixed_tier {
+                    Some(tier) => tier,
+                    None => declared_flow_tier(&implementation)?,
                 };
 
                 (*implementation.id(), approved, tier)
@@ -232,9 +234,7 @@ impl Publish {
     }
 
     /// The interface index must list the lowest version of the range that the implementation names.
-    /// The interface's policy approves the new version when the interface approves the
-    /// implementation.
-    fn check_implements(&self, implementation: &Implementation<'_>) -> Result<bool> {
+    fn check_implements(&self, implementation: &Implementation<'_>) -> Result<()> {
         let interface_index = self.interface_index.as_ref().ok_or(RegistryError::WrongAccount)?;
         let data = interface_index.data()?;
         let interface = Index::parse(&data)?;
@@ -251,18 +251,15 @@ impl Publish {
             interface.entry(&stored_version(&implements.version)).ok_or(RegistryError::InterfaceVersionNotPublished)?;
         require!(!interface_version.removed.get(), RegistryError::VersionRemoved);
 
-        Ok(interface.header.approve_new_versions.get() && interface.approves(self.index.address()))
+        Ok(())
     }
 
-    /// The policy carries an approval to a new version only when its tier, which its recipe kind
-    /// fixes, is no worse than the tier of the highest approved version. With no approved version, a
-    /// new version needs its own approval.
-    fn keeps_tier(&self, tier: u8) -> Result<bool> {
-        let data = self.index.data()?;
-        let index = Index::parse(&data)?;
-        let highest_approved = index.versions.iter().rev().find(|entry| entry.approved.get() && !entry.removed.get());
+    fn policy_approves(&self, tier: Option<u8>) -> Result<bool> {
+        let interface_index = self.interface_index.as_ref().ok_or(RegistryError::WrongAccount)?;
+        let interface = interface_index.data()?;
+        let implementation = self.index.data()?;
 
-        Ok(highest_approved.is_some_and(|entry| tier <= entry.tier))
+        Ok(Index::parse(&interface)?.policy_approves(self.index.address(), &Index::parse(&implementation)?, tier))
     }
 
     fn create_version(&self, target: &Target, version: &SemverV1, publish_slot: u64, document: &[u8]) -> Result<()> {
