@@ -625,16 +625,30 @@ fn send_signed(
     call: &BunkerCall,
     text: &str,
 ) -> Result<(), Failure> {
-    let signature: [u8; 64] = owner.sign_message(text.as_bytes()).into();
     let signed = BunkerCall { text: text.to_owned(), ..call.clone() };
+
+    send_signed_with(setup, owner, relayer, &signed, &[])
+}
+
+/// Sends `call` with the owner's signature of its text. The relayer and `new_signers` sign the
+/// transaction.
+fn send_signed_with(
+    setup: &mut Setup,
+    owner: &Keypair,
+    relayer: &Keypair,
+    call: &BunkerCall,
+    new_signers: &[&Keypair],
+) -> Result<(), Failure> {
+    let signature: [u8; 64] = owner.sign_message(call.text.as_bytes()).into();
     let transaction = bunker_call::signed_transaction(
-        &signed,
+        call,
         &bunker_call::TextSignature::ed25519_text(&signature),
         &spec_address(&relayer.pubkey()),
     )
     .map_err(failure)?;
+    let signers: Vec<&Keypair> = core::iter::once(relayer).chain(new_signers.iter().copied()).collect();
 
-    send(&mut setup.svm, relayer, &transaction.instructions, &[relayer])
+    send(&mut setup.svm, relayer, &transaction.instructions, &signers)
 }
 
 /// Replaces each occurrence of `from` with `to`, which has the same length, and counts them.

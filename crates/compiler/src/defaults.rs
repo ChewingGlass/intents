@@ -190,8 +190,8 @@ mod tests {
     fn an_optional_input_takes_another_inputs_value() {
         let interface = edit(
             OWNER_SET,
-            r#"{ "name": "owner", "type": "address" }"#,
-            r#"{ "name": "owner", "type": "address" },
+            r#"{ "name": "owner", "type": "address", "signer": true }"#,
+            r#"{ "name": "owner", "type": "address", "signer": true },
     { "name": "backup", "type": "address", "optional": true, "default": "{inputs.owner}" }"#,
         );
         let implementation = edit(

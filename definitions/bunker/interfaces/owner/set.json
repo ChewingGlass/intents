@@ -6,14 +6,13 @@
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "bunker/bunker.owner.set.ed25519": ["1.0.0"],
-      "bunker/bunker.owner.set.mlDsa44": ["1.0.0"]
+      "bunker/bunker.owner.set.ed25519": ["1.0.0"]
     }
   },
   "inputs": [
     { "name": "vault", "type": "address", "signer": true },
     { "name": "maxRent", "type": "u64", "display": { "amount": { "mint": "11111111111111111111111111111111" } }, "default": "2000000" },
-    { "name": "owner", "type": "address" }
+    { "name": "owner", "type": "address", "signer": true }
   ],
   "outputs": [],
   "display": "Set bunker owner to {inputs.owner} for at most {inputs.maxRent} SOL of rent",

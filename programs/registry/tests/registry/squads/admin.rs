@@ -6,7 +6,7 @@ use anchor_lang::InstructionData;
 use anchor_v2_testing::{Keypair, Signer};
 use sdp_intents_bunker_text::{
     owned_bunkers, BunkerAccount, ConfigAuthority, ScopeMode, StoredScope, NARROW_SCOPE_RULE, SET_OWNER_ED25519_RULE,
-    SET_OWNER_ML_DSA_44_RULE, WIDEN_SCOPE_RULE,
+    WIDEN_SCOPE_RULE,
 };
 use sdp_intents_check_call::bunker::OwnerKind;
 use sdp_intents_compiler::Catalog;
@@ -25,11 +25,7 @@ const TRANSFER: &str = "interface:chewing.glass/token.transfer@^1";
 
 /// The interfaces of the `bunker` organization, each with its implementations.
 const ADMIN_INTERFACES: [(&str, &str, &[&str]); 6] = [
-    (
-        "owner.set",
-        definitions::BUNKER_OWNER_SET,
-        &[definitions::BUNKER_OWNER_SET_ED25519, definitions::BUNKER_OWNER_SET_ML_DSA_44],
-    ),
+    ("owner.set", definitions::BUNKER_OWNER_SET, &[definitions::BUNKER_OWNER_SET_ED25519]),
     ("settings.configure", definitions::BUNKER_SETTINGS_CONFIGURE, &[definitions::BUNKER_BUNKER_SETTINGS_CONFIGURE]),
     ("scope.widen", definitions::BUNKER_SCOPE_WIDEN, &[definitions::BUNKER_BUNKER_SCOPE_WIDEN]),
     ("scope.narrow", definitions::BUNKER_SCOPE_NARROW, &[definitions::BUNKER_BUNKER_SCOPE_NARROW]),
@@ -75,21 +71,12 @@ impl AdminIntent<'_> {
         }
     }
 
-    fn set_owner(vault: &Address, owner: &Address, kind: OwnerKind) -> Self {
-        let implementation = match kind {
-            OwnerKind::Ed25519 => definitions::BUNKER_OWNER_SET_ED25519,
-            OwnerKind::MlDsa44 => definitions::BUNKER_OWNER_SET_ML_DSA_44,
-        };
-        let implementation_id = match kind {
-            OwnerKind::Ed25519 => "bunker/bunker.owner.set.ed25519",
-            OwnerKind::MlDsa44 => "bunker/bunker.owner.set.mlDsa44",
-        };
-
+    fn set_owner(vault: &Address, owner: &Address) -> Self {
         AdminIntent {
             interface: definitions::BUNKER_OWNER_SET,
-            implementation,
+            implementation: definitions::BUNKER_OWNER_SET_ED25519,
             interface_id: "bunker/owner.set",
-            implementation_id,
+            implementation_id: "bunker/bunker.owner.set.ed25519",
             inputs: format!(r#"{{ "vault": "{vault}", "owner": "{owner}", "maxRent": "2000000" }}"#),
         }
     }
@@ -186,9 +173,21 @@ pub(super) fn run_admin(
     relayer: &Keypair,
     intent: &AdminIntent<'_>,
 ) -> Result<String, Failure> {
+    run_admin_signed(setup, owner, relayer, intent, &[])
+}
+
+/// [`run_admin`] for an intent whose new signers, such as the new owner of `owner.set`, sign the
+/// transaction beside the relayer.
+fn run_admin_signed(
+    setup: &mut Setup,
+    owner: &Keypair,
+    relayer: &Keypair,
+    intent: &AdminIntent<'_>,
+    new_signers: &[&Keypair],
+) -> Result<String, Failure> {
     let plan = admin_plan(setup, relayer, intent)?;
     let call = bunker_call(setup, &plan, owner)?;
-    send_signed(setup, owner, relayer, &call, &call.text.clone())?;
+    send_signed_with(setup, owner, relayer, &call, new_signers)?;
 
     Ok(call.text)
 }
@@ -207,8 +206,9 @@ fn listed(setup: &Setup, owner: &Address, kind: OwnerKind) -> Result<Vec<sdp_int
     owned_bunkers(&account.data, kind).map(<[_]>::to_vec).map_err(|error| failure(format!("{error:?}")))
 }
 
-/// The owner hands the bunker to an Ed25519 key in one step. The bunker moves between the two key
-/// accounts' lists, every text signed before stops, and only the new owner's texts run.
+/// The owner hands the bunker to an Ed25519 key in one step, which the new key signs. The bunker
+/// moves between the two key accounts' lists, every text signed before stops, and only the new
+/// owner's texts run.
 #[test]
 fn set_owner_moves_the_bunker_and_only_the_new_owner_signs() {
     let owner = Keypair::new();
@@ -220,8 +220,10 @@ fn set_owner_moves_the_bunker_and_only_the_new_owner_signs() {
     let pending_plan = super::scope::send_plan_of(&setup, &relayer, Transfer::Static, &Address::new_unique()).unwrap();
     let pending = bunker_call_in(&setup, &pending_plan, &owner, 1).unwrap();
 
-    let intent = AdminIntent::set_owner(&vault, &new_owner.pubkey(), OwnerKind::Ed25519);
-    let text = run_admin(&mut setup, &owner, &relayer, &intent).unwrap();
+    let intent = AdminIntent::set_owner(&vault, &new_owner.pubkey());
+    let unsigned = run_admin(&mut setup, &owner, &relayer, &intent).unwrap_err();
+    assert!(unsigned.error.contains("not enough signers"), "{unsigned}");
+    let text = run_admin_signed(&mut setup, &owner, &relayer, &intent, &[&new_owner]).unwrap();
     assert!(text.contains(&format!("to Ed25519 key {}, pay at most", new_owner.pubkey())), "{text}");
     assert!(text.contains(", and cancel every unexecuted text"), "{text}");
 
@@ -242,22 +244,6 @@ fn set_owner_moves_the_bunker_and_only_the_new_owner_signs() {
     let call = bunker_call_of(&setup, &plan, &new_owner, addresses, 0).unwrap();
     send_signed(&mut setup, &new_owner, &relayer, &call, &call.text.clone()).unwrap();
     assert_eq!(lamports(&setup.svm, &to), SOL);
-}
-
-/// An ML-DSA-44 owner needs its key account, so the planner refuses an owner with none.
-#[test]
-fn set_owner_to_an_unregistered_ml_dsa_44_key_is_refused() {
-    let owner = Keypair::new();
-    let (mut setup, relayer) = bunker_setup(&owner, VOTE).unwrap();
-    let vault = setup.voter;
-    let unregistered = Address::new_unique();
-
-    let intent = AdminIntent::set_owner(&vault, &unregistered, OwnerKind::MlDsa44);
-    let refused = admin_plan(&mut setup, &relayer, &intent).unwrap_err();
-    assert!(refused.error.contains("AppliesFailed"), "{}", refused.error);
-
-    let data = bunker_account(&setup, &owner).unwrap();
-    assert_eq!(BunkerAccount::parse(&data).unwrap().owner(), spec_address(&owner.pubkey()));
 }
 
 /// The vault sets the longest window of the owner's texts. Every text signed before stops.
@@ -326,13 +312,13 @@ fn a_scope_without_set_owner_refuses_it() {
     let vault = setup.voter;
     set_scope(&mut setup, &owner, &relayer, &[TRANSFER], &[], ScopeMode::Scoped).unwrap();
 
-    let intent = AdminIntent::set_owner(&vault, &Keypair::new().pubkey(), OwnerKind::Ed25519);
-    let refused = run_admin(&mut setup, &owner, &relayer, &intent).unwrap_err();
+    let new_owner = Keypair::new();
+    let intent = AdminIntent::set_owner(&vault, &new_owner.pubkey());
+    let refused = run_admin_signed(&mut setup, &owner, &relayer, &intent, &[&new_owner]).unwrap_err();
     assert!(refused.is(bunker::BunkerError::OutOfScope), "{refused}");
 
-    let rules = [SET_OWNER_ED25519_RULE, SET_OWNER_ML_DSA_44_RULE];
-    set_scope(&mut setup, &owner, &relayer, &rules, &[], ScopeMode::Scoped).unwrap();
-    run_admin(&mut setup, &owner, &relayer, &intent).unwrap();
+    set_scope(&mut setup, &owner, &relayer, &[SET_OWNER_ED25519_RULE], &[], ScopeMode::Scoped).unwrap();
+    run_admin_signed(&mut setup, &owner, &relayer, &intent, &[&new_owner]).unwrap();
 }
 
 /// The vault adds vault 1: its wallet lookup names the bunker and index 1, and its own book labels
@@ -366,48 +352,6 @@ fn add_vault_creates_the_lookup_and_the_label_once() {
     let after = bunker_call::nonces(&bunker_account(&setup, &owner).unwrap()).unwrap();
     assert_eq!(after.epoch, nonces_before.epoch);
     assert!(admin_plan(&mut setup, &relayer, &AdminIntent::add_vault(&vault, 1)).is_err());
-}
-
-/// The owner hands the bunker to an ML-DSA-44 key with a complete key account. That key's account
-/// then lists the bunker, and the key signs the bunker's next text.
-#[test]
-fn set_owner_to_a_registered_ml_dsa_44_key_lets_it_sign() {
-    use super::ml_dsa_44::{signed_transaction, KeyOwner};
-
-    let owner = Keypair::new();
-    let (mut setup, relayer) = bunker_setup(&owner, VOTE).unwrap();
-    let vault = setup.voter;
-    setup.svm.airdrop(&vault, 2 * SOL).unwrap();
-    let key_owner = KeyOwner::new();
-    let register = key_owner.register_calls(&relayer.pubkey()).unwrap();
-    send(&mut setup.svm, &relayer, &register, &[&relayer]).unwrap();
-    let addresses = bunker_addresses(&spec_address(&owner.pubkey())).unwrap();
-
-    let intent = AdminIntent::set_owner(&vault, &solana(&key_owner.owner()), OwnerKind::MlDsa44);
-    let text = run_admin(&mut setup, &owner, &relayer, &intent).unwrap();
-    assert!(text.contains(&format!("to ML-DSA-44 key {}, pay at most", solana(&key_owner.owner()))), "{text}");
-    let data = bunker_account(&setup, &owner).unwrap();
-    let stored = BunkerAccount::parse(&data).unwrap();
-    assert_eq!((stored.owner(), stored.owner_kind()), (key_owner.owner(), OwnerKind::MlDsa44));
-    assert_eq!(listed(&setup, &solana(&key_owner.owner()), OwnerKind::MlDsa44).unwrap(), [addresses.bunker()]);
-
-    let to = Address::new_unique();
-    let plan = super::scope::send_plan_of(&setup, &relayer, Transfer::Static, &to).unwrap();
-    let key = key_owner.owner();
-    let state = BunkerState {
-        owner: &key,
-        addresses,
-        owner_kind: OwnerKind::MlDsa44,
-        nonces: bunker_call::nonces(&data),
-        lane: bunker_call::Lane::L0,
-        cluster: "mainnet",
-        issued_at: u64::try_from(setup.svm.get_sysvar::<solana_clock::Clock>().unix_timestamp).unwrap(),
-        maximum: bunker_call::MessageAge::DEFAULT,
-    };
-    let call = BunkerCall::from_plan(&plan, &state).unwrap();
-    let transaction = signed_transaction(&call, &key_owner, &relayer).unwrap();
-    send(&mut setup.svm, &relayer, &transaction.instructions, &[&relayer]).unwrap();
-    assert_eq!(lamports(&setup.svm, &to), SOL);
 }
 
 /// The owner gives the config to a cold key by an admin intent whose text prints the key. The

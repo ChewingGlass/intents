@@ -21,7 +21,7 @@ use sdp_intents_spec::{is_id_part, Address};
 
 pub use admin::{
     ADD_VAULT_RULE, ADMIN_ORGANIZATION, CONFIGURE_RULE, NARROW_SCOPE_RULE, SET_CONFIG_AUTHORITY_RULE,
-    SET_OWNER_ED25519_RULE, SET_OWNER_ML_DSA_44_RULE, SET_OWNER_RULES, WIDEN_SCOPE_RULE,
+    SET_OWNER_ED25519_RULE, WIDEN_SCOPE_RULE,
 };
 pub use change::{ScopeChangeError, ScopeNarrowing, ScopeWidening};
 pub use wrapper::stated_implementation;

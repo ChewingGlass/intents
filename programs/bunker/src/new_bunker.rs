@@ -1,5 +1,5 @@
 //! What `open` writes beside the new bunker's own account: its place in the list of the owner's key
-//! account, and vault 0's label in its own book.
+//! account, and vault 0's label in its own book. `set_owner` lists the bunker with the same writer.
 
 use anchor_lang::prelude::*;
 use pinocchio::cpi::{invoke_signed_with_slice, Seed, Signer as PdaSigner};
@@ -12,7 +12,8 @@ use sdp_intents_spec::LABEL_BUNKER_VAULT;
 use crate::state::{BUNKER_SEED, DEFAULT_VAULT_INDEX, OWNER_KEY_SEED};
 use crate::BunkerError;
 
-/// The owner whose key account lists a new bunker.
+/// The owner whose key account lists a bunker. The caller holds the owner's proof of control: the
+/// signature of the open text, or the new owner's signature of the `set_owner` transaction.
 pub(crate) struct ListedOwner<'a> {
     pub(crate) address: &'a Address,
     pub(crate) kind: OwnerKind,
