@@ -1,8 +1,10 @@
 use anchor_lang::prelude::*;
-use sdp_intents_builder::loader::{program_data_authority, LOADER};
+use sdp_intents_spec::loader::program_data_authority;
 
 use crate::state::{BunkerPauseV1, PAUSE_SEED};
 use crate::BunkerError;
+
+const LOADER: Address = Address::new_from_array(sdp_intents_spec::loader::LOADER.0);
 
 /// Only the program's upgrade authority creates the pause, once, so no one can take its address
 /// first. It starts unpaused.

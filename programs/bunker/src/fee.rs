@@ -11,19 +11,15 @@ use anchor_lang::prelude::*;
 use pinocchio::cpi::{invoke_signed_with_slice, Seed, Signer};
 use pinocchio::instruction::{InstructionAccount, InstructionView};
 use sdp_intents_bunker_text::RelayFee;
+use sdp_intents_spec::mint::{mint_decimals, MintAccount};
+use sdp_intents_spec::token::{TokenAccount, TokenIdentity, TokenProgram};
+use sdp_intents_spec::Address as SpecAddress;
 
 use crate::state::ApprovedVault;
 use crate::BunkerError;
 
 const SYSTEM: Address = Address::new_from_array([0; 32]);
-pub(crate) const TOKEN: Address = Address::from_str_const("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
-pub(crate) const TOKEN_2022: Address = Address::from_str_const("TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb");
-pub(crate) const ASSOCIATED_TOKEN: Address = Address::from_str_const("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL");
-
-const TOKEN_MINT: core::ops::Range<usize> = 0..32;
-const TOKEN_OWNER: core::ops::Range<usize> = 32..64;
-const TOKEN_AMOUNT: core::ops::Range<usize> = 64..72;
-const MINT_DECIMALS: usize = 44;
+const ASSOCIATED_TOKEN: Address = Address::from_str_const("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL");
 
 enum FeeAsset<'a> {
     Sol,
@@ -59,7 +55,7 @@ impl<'a> RelayPayment<'a> {
             return Err(BunkerError::WrongAccount.into());
         };
 
-        require!(*program.address() == TOKEN || *program.address() == TOKEN_2022, BunkerError::WrongAccount);
+        TokenProgram::from_address(&spec(program.address())).ok_or(BunkerError::WrongAccount)?;
         require!(mint.owner() == program.address(), BunkerError::WrongAccount);
         require!(source.address() != destination.address(), BunkerError::WrongAccount);
         require!(
@@ -116,10 +112,9 @@ impl<'a> RelayPayment<'a> {
         signer: Signer<'_, '_>,
     ) -> Result<()> {
         // The intent can change token accounts. Check the payment accounts after that CPI.
-        token_account(source, self.mint.address(), vault.address(), program.address())?;
-        token_account(destination, self.mint.address(), self.recipient.address(), program.address())?;
-        let before = token_amount(destination)?;
-        let decimals = *self.mint.try_borrow()?.get(MINT_DECIMALS).ok_or(BunkerError::BadData)?;
+        token_balance(source, self.mint, vault.address(), program.address())?;
+        let before = token_balance(destination, self.mint, self.recipient.address(), program.address())?;
+        let decimals = decimals(self.mint)?;
         let metas = [
             InstructionAccount::new(source.address(), true, false),
             InstructionAccount::new(self.mint.address(), false, false),
@@ -135,10 +130,8 @@ impl<'a> RelayPayment<'a> {
         let instruction = InstructionView { program_id: program.address(), accounts: &metas, data: &data };
         invoke_signed_with_slice(&instruction, &[*source, *self.mint, *destination, *vault], &[signer])?;
 
-        require!(
-            token_amount(destination)?.checked_sub(before) == Some(self.terms.amount.get()),
-            BunkerError::WrongAccount
-        );
+        let after = token_balance(destination, self.mint, self.recipient.address(), program.address())?;
+        require!(after.checked_sub(before) == Some(self.terms.amount.get()), BunkerError::WrongAccount);
         Ok(())
     }
 }
@@ -147,19 +140,24 @@ pub(crate) fn associated_token_account(owner: &Address, mint: &Address, program:
     anchor_lang::find_program_address(&[owner.as_ref(), program.as_ref(), mint.as_ref()], &ASSOCIATED_TOKEN).0
 }
 
-fn token_account(view: &AccountView, mint: &Address, owner: &Address, program: &Address) -> Result<()> {
-    require!(view.owner() == program, BunkerError::WrongAccount);
+/// The balance of `view`, which must be a token account of `program` for `mint` and `owner`.
+fn token_balance(view: &AccountView, mint: &AccountView, owner: &Address, program: &Address) -> Result<u64> {
+    let program = TokenProgram::from_address(&spec(program)).ok_or(BunkerError::WrongAccount)?;
+    let expected = TokenIdentity { program, mint: spec(mint.address()), authority: spec(owner) };
     let data = view.try_borrow()?;
-    require!(data.len() >= 165, BunkerError::BadData);
-    require!(data.get(TOKEN_MINT) == Some(mint.as_ref()), BunkerError::WrongAccount);
-    require!(data.get(TOKEN_OWNER) == Some(owner.as_ref()), BunkerError::WrongAccount);
+    let account = TokenAccount::parse(&spec(view.owner()), &data).ok_or(BunkerError::WrongAccount)?;
+    require!(account.identity() == Some(expected), BunkerError::WrongAccount);
 
-    Ok(())
+    account.balance().ok_or(BunkerError::BadData.into())
 }
 
-fn token_amount(view: &AccountView) -> Result<u64> {
-    let data = view.try_borrow()?;
-    let bytes = data.get(TOKEN_AMOUNT).and_then(|bytes| bytes.try_into().ok()).ok_or(BunkerError::BadData)?;
+fn decimals(mint: &AccountView) -> Result<u8> {
+    let data = mint.try_borrow()?;
+    let account = MintAccount { owner: &spec(mint.owner()), data: &data };
 
-    Ok(u64::from_le_bytes(bytes))
+    mint_decimals(&spec(mint.address()), Some(account)).ok_or(BunkerError::BadData.into())
+}
+
+fn spec(address: &Address) -> SpecAddress {
+    SpecAddress(address.to_bytes())
 }

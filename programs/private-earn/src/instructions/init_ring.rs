@@ -3,17 +3,14 @@
 //! authority creates it, so nobody else can take that role first.
 
 use anchor_lang::prelude::*;
+use sdp_intents_spec::loader::program_data_authority;
 
 use crate::error::PrivateEarnError;
 use crate::pool::{CREATE_RING_CONFIG, POOL};
 use crate::pool_cpi::OuterSigners;
 use crate::RING_AUTH_SEED;
 
-const UPGRADEABLE_LOADER: Address = Address::from_str_const("BPFLoaderUpgradeab1e11111111111111111111111");
-
-/// The `ProgramData` tag, the deploy slot, then `Some` and the upgrade authority.
-const PROGRAM_DATA_HEADER: [u8; 4] = [3, 0, 0, 0];
-const AUTHORITY: core::ops::Range<usize> = 13..45;
+const UPGRADEABLE_LOADER: Address = Address::new_from_array(sdp_intents_spec::loader::LOADER.0);
 
 #[derive(Accounts)]
 pub struct InitRing {
@@ -60,13 +57,7 @@ impl InitRing {
 /// The upgrade authority that a `ProgramData` account names. A program without one fails.
 fn upgrade_authority(program_data: &UncheckedAccount) -> Result<Address> {
     let data = program_data.try_borrow()?;
-    require!(
-        data.get(..4) == Some(&PROGRAM_DATA_HEADER[..]) && data.get(12) == Some(&1),
-        PrivateEarnError::WrongAccount
-    );
+    let authority = program_data_authority(&data).ok_or(PrivateEarnError::WrongAccount)?;
 
-    let authority: [u8; 32] =
-        data.get(AUTHORITY).and_then(|bytes| bytes.try_into().ok()).ok_or(PrivateEarnError::WrongAccount)?;
-
-    Ok(Address::new_from_array(authority))
+    Ok(Address::new_from_array(*authority))
 }
