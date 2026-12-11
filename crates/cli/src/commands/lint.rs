@@ -14,6 +14,7 @@ use sdp_intents_spec::Address;
 use crate::bounds::TreeVersions;
 use crate::labels::LabelsList;
 use crate::output::{self, Format};
+use crate::review::builder_warnings;
 use crate::settings::{check_references, read_index, read_organization, read_settings, TreeSettings};
 use crate::tree::{Definition, Kind, Tree};
 use crate::ux_baseline::{ux_reports, UxLevel};
@@ -58,25 +59,36 @@ pub fn run(args: &LintArgs) -> Result<Outcome, String> {
 
     let reports: Vec<FileReport<'_>> =
         linted.reports.into_iter().filter(|report| scope.contains(report.path)).collect();
+    let warnings: Vec<FileReport<'_>> =
+        linted.warnings.into_iter().filter(|report| scope.contains(report.path)).collect();
     let strays: Vec<&Path> = tree.strays.iter().map(PathBuf::as_path).filter(|path| scope.contains(path)).collect();
     let checked = tree.definitions.iter().filter(|definition| scope.contains(&definition.path)).count();
     let is_definition = |path: &Path| tree.definitions.iter().any(|definition| definition.path == path);
     let failed = linted.uncompiled.iter().filter(|path| is_definition(path) && scope.contains(path)).count();
 
-    print!("{}", output::render(args.format, &reports, &strays));
+    let blocked = !reports.is_empty() || !strays.is_empty();
+    let warned = warnings.len();
+    let findings: Vec<FileReport<'_>> = reports.into_iter().chain(warnings).collect();
+
+    print!("{}", output::render(args.format, &findings, &strays));
     eprintln!("{} of {checked} definitions compiled", checked.saturating_sub(failed));
+
+    if warned > 0 {
+        eprintln!("{warned} definitions have warnings, which a reviewer checks before approving");
+    }
 
     if linted.ux_held > 0 {
         eprintln!("ux-baseline.json holds {} UX findings of published documents; --all-ux shows them", linted.ux_held);
     }
 
-    Ok(if reports.is_empty() && strays.is_empty() { Outcome::Clean } else { Outcome::Findings })
+    Ok(if blocked { Outcome::Findings } else { Outcome::Clean })
 }
 
-/// The findings of a tree, its catalog, the files that did not compile, and how many UX findings
-/// the baseline holds.
+/// The findings of a tree, the warnings that block nothing, its catalog, the files that did not
+/// compile, and how many UX findings the baseline holds.
 pub struct Linted<'t> {
     pub reports: Vec<FileReport<'t>>,
+    pub warnings: Vec<FileReport<'t>>,
     pub catalog: Catalog,
     pub uncompiled: Vec<PathBuf>,
     pub ux_held: usize,
@@ -89,10 +101,11 @@ pub fn lint(tree: &Tree, level: UxLevel) -> Linted<'_> {
     let settings = settings_reports(tree, &compiled.catalog);
     let uncompiled: Vec<PathBuf> = compiled.reports.iter().map(|report| report.path.to_path_buf()).collect();
     let ux = ux_reports(tree, &uncompiled, level);
+    let warnings = builder_warnings(tree, &uncompiled);
 
     let reports = compiled.reports.into_iter().chain(settings).chain(ux.reports).collect();
 
-    Linted { reports, catalog: compiled.catalog, uncompiled, ux_held: ux.held }
+    Linted { reports, warnings, catalog: compiled.catalog, uncompiled, ux_held: ux.held }
 }
 
 /// A tree that passes every check of `lint`, with what a publish reads from it. Only [`check`]
@@ -230,21 +243,21 @@ fn round_trip_report(catalog: &Catalog, definition: &Definition) -> Report {
     Report { diagnostics: vec![diagnostic], syntax: None }
 }
 
-fn is_read(text: &str) -> bool {
+pub(crate) fn is_read(text: &str) -> bool {
     serde_json::from_str::<serde_json::Value>(text)
         .ok()
         .is_some_and(|value| value.get("read").and_then(serde_json::Value::as_bool) == Some(true))
 }
 
 /// The string at `pointer` in a definition's JSON.
-fn stated(text: &str, pointer: &str) -> Option<String> {
+pub(crate) fn stated(text: &str, pointer: &str) -> Option<String> {
     let value = serde_json::from_str::<serde_json::Value>(text).ok()?;
 
     value.pointer(pointer).and_then(serde_json::Value::as_str).map(str::to_owned)
 }
 
 /// Whether the implementation implements one of the read interfaces `read_ids`.
-fn serves_read(text: &str, read_ids: &[String]) -> bool {
+pub(crate) fn serves_read(text: &str, read_ids: &[String]) -> bool {
     let implements = stated(text, "/implements").unwrap_or_default();
     let id = implements.split('@').next().unwrap_or_default();
 

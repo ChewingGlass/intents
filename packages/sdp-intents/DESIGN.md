@@ -3610,6 +3610,11 @@ Earlier signatures for that version cannot authorize the replacement deployment.
 an unpinned deployment requires explicit approval of a new version. ProgramData authenticates the
 deployment slot. Verified-build evidence authenticates the reviewed artifact.
 
+`sdp-intents lint` warns (`unboundedBuilder`) on each `program` recipe that states no `invokesOnly`
+postcondition. A reviewer pins the builder's deployment or adds the postcondition before approving
+the version. The warning blocks neither `lint` nor a publish, because a pin is registry state that
+`lint` cannot read.
+
 **Keys.** The service holds no signing key. Explicit relay execution calls the configured Kora signer. A shielded spend comes from the caller's
 own wallet or custody, which signs only a pool instruction that it built from the intent's statement
 (4.17, prototype item 6). A forged `build` gets nothing signed. The service never reads a private

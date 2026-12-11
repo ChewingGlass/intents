@@ -49,6 +49,7 @@ pub enum Code {
     WrongExample,
     UnstatedSettlement,
     StaleUxBaseline,
+    UnboundedBuilder,
     Internal,
 }
 
@@ -95,7 +96,25 @@ impl Code {
             Self::WrongExample => "wrongExample",
             Self::UnstatedSettlement => "unstatedSettlement",
             Self::StaleUxBaseline => "staleUxBaseline",
+            Self::UnboundedBuilder => "unboundedBuilder",
             Self::Internal => "internal",
+        }
+    }
+}
+
+/// An error blocks `lint` and a publish. A warning asks a reviewer to look before approving, and
+/// blocks nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Severity {
+    Error,
+    Warning,
+}
+
+impl Severity {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Error => "error",
+            Self::Warning => "warning",
         }
     }
 }
@@ -109,6 +128,7 @@ pub enum Part {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Diagnostic {
+    pub severity: Severity,
     pub code: Code,
     pub pointer: String,
     pub part: Part,
@@ -118,7 +138,19 @@ pub struct Diagnostic {
 
 impl Diagnostic {
     pub fn new(code: Code, pointer: &str, message: impl Into<String>) -> Self {
-        Self { code, pointer: pointer.to_owned(), part: Part::Value, message: message.into(), help: None }
+        Self {
+            severity: Severity::Error,
+            code,
+            pointer: pointer.to_owned(),
+            part: Part::Value,
+            message: message.into(),
+            help: None,
+        }
+    }
+
+    pub fn warning(mut self) -> Self {
+        self.severity = Severity::Warning;
+        self
     }
 
     pub fn at_key(mut self) -> Self {
@@ -164,6 +196,11 @@ pub struct SyntaxError {
 impl Report {
     pub fn is_empty(&self) -> bool {
         self.diagnostics.is_empty() && self.syntax.is_none()
+    }
+
+    /// Whether a finding blocks: a syntax error, or a diagnostic that is not a warning.
+    pub fn blocks(&self) -> bool {
+        self.syntax.is_some() || self.diagnostics.iter().any(|diagnostic| diagnostic.severity == Severity::Error)
     }
 
     pub fn codes(&self) -> Vec<Code> {
@@ -216,7 +253,8 @@ fn location(text: &str, offset: usize) -> Location {
 fn render_one(out: &mut String, diagnostic: &Diagnostic, path: &str, text: &str, index: &SpanIndex) {
     let span = span_of(diagnostic, index);
 
-    let _ = writeln!(out, "error[{}]: {}", diagnostic.code.as_str(), diagnostic.message);
+    let severity = diagnostic.severity.as_str();
+    let _ = writeln!(out, "{severity}[{}]: {}", diagnostic.code.as_str(), diagnostic.message);
 
     match span {
         Some(span) => render_snippet(out, path, text, span),

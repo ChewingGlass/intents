@@ -4,7 +4,7 @@
 use std::fmt::Write as _;
 use std::path::Path;
 
-use sdp_intents_compiler::diagnostic::{Diagnostic, Location};
+use sdp_intents_compiler::diagnostic::{Diagnostic, Location, Severity};
 
 use crate::lint::FileReport;
 
@@ -47,17 +47,25 @@ fn github(reports: &[FileReport<'_>], strays: &[&Path]) -> String {
 
         if let Some(syntax) = &file.report.syntax {
             let location = Location { line: syntax.line, column: syntax.column };
-            annotate(&mut out, &path, Some(location), "invalidJson", &syntax.message);
+            annotate(&mut out, Severity::Error, &path, Some(location), "invalidJson", &syntax.message);
         }
 
         for located in file.report.located(file.text) {
-            annotate(&mut out, &path, located.location, located.diagnostic.code.as_str(), &message(located.diagnostic));
+            let diagnostic = located.diagnostic;
+            annotate(
+                &mut out,
+                diagnostic.severity,
+                &path,
+                located.location,
+                diagnostic.code.as_str(),
+                &message(diagnostic),
+            );
         }
     }
 
     for path in strays {
         let message = format!("this file is not at the place of a definition, so lint cannot check it\n{STRAY_HELP}");
-        annotate(&mut out, &path.display().to_string(), None, STRAY, &message);
+        annotate(&mut out, Severity::Error, &path.display().to_string(), None, STRAY, &message);
     }
 
     out
@@ -71,9 +79,10 @@ fn message(diagnostic: &Diagnostic) -> String {
     format!("{}{help}\nat {pointer}", diagnostic.message)
 }
 
-fn annotate(out: &mut String, path: &str, location: Option<Location>, code: &str, message: &str) {
+fn annotate(out: &mut String, severity: Severity, path: &str, location: Option<Location>, code: &str, message: &str) {
     let place = location.map(|Location { line, column }| format!(",line={line},col={column}")).unwrap_or_default();
-    let _ = writeln!(out, "::error file={}{place},title={code}::{}", escape_property(path), escape_data(message));
+    let level = severity.as_str();
+    let _ = writeln!(out, "::{level} file={}{place},title={code}::{}", escape_property(path), escape_data(message));
 }
 
 /// GitHub reads `%`, a carriage return, and a line feed as the end of a workflow command.
