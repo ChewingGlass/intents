@@ -141,27 +141,18 @@ fn current(sysvar: &SysvarInstructions) -> usize {
 pub fn checks_intents(program: &Address, data: &[u8]) -> bool {
     use crate::instruction as registry;
 
-    const ADMINISTRATION: [&[u8]; 22] = [
+    const ADMINISTRATION: [&[u8]; 13] = [
         registry::AddLabels::DISCRIMINATOR,
         registry::RemoveLabels::DISCRIMINATOR,
-        registry::ApproveImplementation::DISCRIMINATOR,
-        registry::UnapproveImplementation::DISCRIMINATOR,
-        registry::ApproveVersion::DISCRIMINATOR,
-        registry::UnapproveVersion::DISCRIMINATOR,
-        registry::SetHead::DISCRIMINATOR,
+        registry::Approve::DISCRIMINATOR,
+        registry::Unapprove::DISCRIMINATOR,
+        registry::UpdateIndex::DISCRIMINATOR,
+        registry::UpdateApprovals::DISCRIMINATOR,
         registry::Remove::DISCRIMINATOR,
-        registry::SetDeprecation::DISCRIMINATOR,
-        registry::SetUpdateAuthority::DISCRIMINATOR,
-        registry::SetApproveAuthority::DISCRIMINATOR,
-        registry::SetApprovalPolicy::DISCRIMINATOR,
         registry::SetOrganizationAuthority::DISCRIMINATOR,
         registry::Publish::DISCRIMINATOR,
-        registry::CreateInterface::DISCRIMINATOR,
-        registry::CreateImplementation::DISCRIMINATOR,
-        registry::CreateCircuit::DISCRIMINATOR,
         registry::CreateOrganization::DISCRIMINATOR,
-        registry::SetRegistryAdmin::DISCRIMINATOR,
-        registry::SetOrganizationsGated::DISCRIMINATOR,
+        registry::SetConfig::DISCRIMINATOR,
         registry::SetDefinitionPaused::DISCRIMINATOR,
         registry::SetDefinitionPauseAuthority::DISCRIMINATOR,
     ];
@@ -188,7 +179,7 @@ mod tests {
             assert!(!checks_intents(&Address::new_from_array([1; 32]), data));
         }
 
-        assert!(!checks_intents(&crate::ID, registry::ApproveImplementation::DISCRIMINATOR));
+        assert!(!checks_intents(&crate::ID, registry::Approve::DISCRIMINATOR));
         assert!(!checks_intents(&crate::ID, registry::AddLabels::DISCRIMINATOR));
     }
 }

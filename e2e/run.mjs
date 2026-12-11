@@ -1213,9 +1213,19 @@ for (let at = 0; at < fundings.length; at += 4) await Promise.all(fundings.slice
 const helpers = startRing().then(() => Promise.all([startWallet(), startAdapter(), startProvider()]));
 helpers.catch(() => undefined);
 
-console.log("create the registry config, with the authority as the admin that admits organizations");
+console.log("create the registry config, with the authority as the admin and the definition pause authority");
 await rpc("surfnet_setProgramAuthority", [REGISTRY, authority.address]);
-cli("init-registry", "--rpc", RPC, "--keypair", authority.path, "--admin", authority.address);
+cli(
+  "init-registry",
+  "--rpc",
+  RPC,
+  "--keypair",
+  authority.path,
+  "--admin",
+  authority.address,
+  "--pause-authority",
+  authority.address,
+);
 
 const opened = (() => {
   try {

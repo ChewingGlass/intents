@@ -36,8 +36,8 @@ pub const CLUSTER: sdp_intents_spec::Address = sdp_intents_spec::cluster::MAINNE
 pub mod registry {
     use super::*;
 
-    pub fn initialize_config(ctx: &mut Context<InitializeConfig>, admin: Address) -> Result<()> {
-        instructions::initialize_config(ctx, admin)
+    pub fn initialize_config(ctx: &mut Context<InitializeConfig>, args: InitializeConfigArgs) -> Result<()> {
+        instructions::initialize_config(ctx, args)
     }
 
     pub fn add_labels(ctx: &mut Context<AddLabels>, args: ChangeLabelsArgs) -> Result<()> {
@@ -52,19 +52,8 @@ pub mod registry {
         instructions::label_bunker_vault(ctx, &args)
     }
 
-    pub fn set_registry_admin(ctx: &mut Context<ChangeConfig>, new_admin: Address) -> Result<()> {
-        instructions::set_registry_admin(ctx, new_admin)
-    }
-
-    pub fn set_organizations_gated(ctx: &mut Context<ChangeConfig>, gated: bool) -> Result<()> {
-        instructions::set_organizations_gated(ctx, gated)
-    }
-
-    pub fn initialize_definition_pause(
-        ctx: &mut Context<InitializeDefinitionPause>,
-        pause_authority: Address,
-    ) -> Result<()> {
-        instructions::initialize_definition_pause(ctx, pause_authority)
+    pub fn set_config(ctx: &mut Context<ChangeConfig>, change: ConfigChange) -> Result<()> {
+        instructions::set_config(ctx, change)
     }
 
     pub fn set_definition_paused(ctx: &mut Context<SetDefinitionPaused>, paused: bool) -> Result<()> {
@@ -90,37 +79,6 @@ pub mod registry {
         instructions::set_organization_authority(ctx, new_authority)
     }
 
-    pub fn create_interface(ctx: &mut Context<CreateInterface>, args: CreateInterfaceArgs) -> Result<()> {
-        instructions::create_interface(ctx, args)
-    }
-
-    pub fn create_implementation(
-        ctx: &mut Context<CreateImplementation>,
-        args: CreateImplementationArgs,
-    ) -> Result<()> {
-        instructions::create_implementation(ctx, args)
-    }
-
-    pub fn create_circuit(ctx: &mut Context<CreateCircuit>, args: CreateCircuitArgs) -> Result<()> {
-        instructions::create_circuit(ctx, args)
-    }
-
-    pub fn set_update_authority(ctx: &mut Context<UpdateAuthorityChange>, new_authority: Address) -> Result<()> {
-        instructions::set_update_authority(ctx, new_authority)
-    }
-
-    pub fn set_approve_authority(ctx: &mut Context<ApproveAuthorityChange>, new_authority: Address) -> Result<()> {
-        instructions::set_approve_authority(ctx, new_authority)
-    }
-
-    pub fn set_approval_policy(ctx: &mut Context<ApproveAuthorityChange>, approve_new_versions: bool) -> Result<()> {
-        instructions::set_approval_policy(ctx, approve_new_versions)
-    }
-
-    pub fn set_deprecation(ctx: &mut Context<SetDeprecation>, args: SetDeprecationArgs) -> Result<()> {
-        instructions::set_deprecation(ctx, args)
-    }
-
     #[access_control(args.check_document_len())]
     pub fn write_buffer(ctx: &mut Context<WriteBuffer>, args: WriteBufferArgs<'_>) -> Result<()> {
         instructions::write_buffer(ctx, args)
@@ -134,28 +92,26 @@ pub mod registry {
         instructions::publish(ctx, document_hash)
     }
 
-    pub fn set_head(ctx: &mut Context<UpdateAuthorityChange>, args: VersionArgs) -> Result<()> {
-        instructions::set_head(ctx, args)
+    #[access_control(ctx.accounts.check_replacement(&update))]
+    pub fn update_index(ctx: &mut Context<UpdateIndex>, update: IndexUpdate) -> Result<()> {
+        instructions::update_index(ctx, update)
+    }
+
+    pub fn update_approvals(ctx: &mut Context<UpdateApprovals>, update: ApprovalUpdate) -> Result<()> {
+        instructions::update_approvals(ctx, update)
     }
 
     pub fn remove(ctx: &mut Context<Remove>, args: VersionArgs) -> Result<()> {
         instructions::remove(ctx, args)
     }
 
-    pub fn approve_implementation(ctx: &mut Context<ApproveImplementation>) -> Result<()> {
-        instructions::approve_implementation(ctx)
+    pub fn approve(ctx: &mut Context<Approve>, args: VersionArgs) -> Result<()> {
+        instructions::approve(ctx, args)
     }
 
-    pub fn unapprove_implementation(ctx: &mut Context<UnapproveImplementation>) -> Result<()> {
-        instructions::unapprove_implementation(ctx)
-    }
-
-    pub fn approve_version(ctx: &mut Context<SetVersionApproval>, args: VersionArgs) -> Result<()> {
-        instructions::approve_version(ctx, args)
-    }
-
-    pub fn unapprove_version(ctx: &mut Context<SetVersionApproval>, args: VersionArgs) -> Result<()> {
-        instructions::unapprove_version(ctx, args)
+    #[access_control(ctx.accounts.check_implementation(version.as_ref()))]
+    pub fn unapprove(ctx: &mut Context<Unapprove>, version: Option<VersionArgs>) -> Result<()> {
+        instructions::unapprove(ctx, version)
     }
 
     /// Checks that the instructions after it in the transaction are what the implementation builds

@@ -200,10 +200,11 @@ fn the_approve_authority_approves_a_version_that_the_message_names() {
     assert_eq!(setup.approvals(), approvals(&[version(2, 0, 1), version(2, 1, 0)], true));
 }
 
-/// Taking the implementation off the list withdraws every approval. Putting it back approves its
-/// approved entries again, so the message names 2.0.1 too.
+/// Taking the implementation off the list withdraws every approval. Putting it back clears the
+/// approved bit of every other version first, so the approval revives no earlier approval, and the
+/// message names only 2.1.0 (F10).
 #[test]
-fn an_approval_names_each_version_that_it_approves_again() {
+fn an_approval_after_an_unlisting_names_only_the_version_that_it_approves() {
     let mut setup = setup().unwrap();
     let off = setup.plan(OPERATIONS[1], &setup.approval_inputs("chewing.glass/bpf.program.upgrade")).unwrap();
     assert!(off.message.contains("for chewing.glass/program.upgrade as "), "{}", off.message);
@@ -212,10 +213,10 @@ fn an_approval_names_each_version_that_it_approves_again() {
     assert_eq!(setup.approvals(), approvals(&[version(2, 0, 1)], false));
 
     let back = setup.plan(OPERATIONS[0], &setup.approval_inputs("chewing.glass/bpf.program.upgrade@2.1.0")).unwrap();
-    assert!(back.message.contains("approved versions after: \"2.0.1, 2.1.0\""), "{}", back.message);
-    assert_eq!(sdp_intents_program_testing::built(&back).len(), 2);
+    assert!(back.message.contains("approved versions after: 2.1.0;"), "{}", back.message);
+    assert_eq!(sdp_intents_program_testing::built(&back).len(), 1);
     setup.send(&back).unwrap();
-    assert_eq!(setup.approvals(), approvals(&[version(2, 0, 1), version(2, 1, 0)], true));
+    assert_eq!(setup.approvals(), approvals(&[version(2, 1, 0)], true));
 }
 
 #[test]
@@ -231,9 +232,8 @@ fn the_approve_authority_unapproves_one_version() {
     assert_eq!(setup.approvals(), approvals(&[], true));
 }
 
-/// After the implementation leaves the list, a version keeps its approved bit, which a later
-/// approval would revive. The unapprove builder clears the bit anyway, so an approval of another
-/// version approves that version alone (F10).
+/// After the implementation leaves the list, a version keeps its approved bit. The approve authority
+/// can still clear the bit, and an approval of another version approves that version alone (F10).
 #[test]
 fn the_approve_authority_clears_a_version_while_the_implementation_is_off_the_list() {
     let mut setup = setup().unwrap();
@@ -482,7 +482,7 @@ fn publishing_a_new_implementation_creates_its_index() {
         "{}",
         plan.message
     );
-    assert_eq!(sdp_intents_program_testing::built(&plan).len(), 2);
+    assert_eq!(sdp_intents_program_testing::built(&plan).len(), 1, "publish creates the index");
 
     setup.send(&plan).unwrap();
     let index = setup.organization.index(DocumentKind::Implementation, "bpf.program.upgradeNext");
@@ -513,30 +513,26 @@ fn begin_intent_refuses_an_approval_after_the_state_changed() {
 
     let approval = setup.organization.approval(&setup.interface_index, &setup.implementation_index);
     let authority = setup.organization.authority.insecure_clone();
-    send(&mut setup.svm, &[approval.set_version_approval(true, &version(2, 1, 0))], &[&authority]).unwrap();
+    send(&mut setup.svm, &[approval.approve(&authority.pubkey(), &version(2, 1, 0))], &[&authority]).unwrap();
 
     assert!(setup.send(&plan).is_err());
 }
 
-/// The registry admin names the definition pause authority once. The pause authority pauses an
-/// implementation by an intent whose text names it, and `begin_intent` then refuses a signed intent
-/// of that implementation. The planner refuses to plan one. The pause authority unpauses directly.
+/// The config names the definition pause authority, and only that key moves it. Here it hands its
+/// role to the organization authority. The pause authority pauses an implementation by an intent
+/// whose text names it, and `begin_intent` then refuses a signed intent of that implementation. The
+/// planner refuses to plan one. The pause authority unpauses directly.
 #[test]
 fn the_pause_authority_pauses_a_definition_and_begin_intent_refuses_it() {
     let mut setup = setup().unwrap();
-    let admin = crate::svm::registry_admin();
+    let first = crate::svm::pause_authority();
     let pauser = setup.organization.authority.insecure_clone();
     let outsider = funded(&mut setup.svm, SOL).unwrap();
-    let by_outsider = client::initialize_definition_pause(&outsider.pubkey(), &outsider.pubkey(), &outsider.pubkey());
-    assert!(send(&mut setup.svm, &[by_outsider], &[&outsider]).is_err());
-    let initialize = client::initialize_definition_pause(&admin.pubkey(), &admin.pubkey(), &pauser.pubkey());
-    send(&mut setup.svm, std::slice::from_ref(&initialize), &[&admin]).unwrap();
-    assert!(send(&mut setup.svm, &[initialize], &[&admin]).is_err());
-    let address = sdp_intents_registry_client::definition_pause_address().unwrap();
-    assert_eq!(address.0, client::definition_pause_address().to_bytes());
-    let stored = setup.svm.get_account(&client::definition_pause_address()).unwrap().data;
-    let authority = sdp_intents_registry_client::definition_pause_authority(&stored).unwrap();
-    assert_eq!(authority.0, pauser.pubkey().to_bytes());
+    let handover = client::set_definition_pause_authority(&first.pubkey(), &pauser.pubkey());
+    send(&mut setup.svm, &[handover], &[&first]).unwrap();
+    let stored = setup.svm.get_account(&client::config_address()).unwrap().data;
+    let config = sdp_intents_registry_client::ConfigView::parse(&stored).unwrap();
+    assert_eq!(config.pause_authority().0, pauser.pubkey().to_bytes());
 
     let policy = format!(
         r#"{{ "authority": "{}", "interface": "chewing.glass/program.upgrade", "approveNewVersions": true }}"#,

@@ -4,7 +4,7 @@
 //! so the message names its id and its SHA-256. A change to the buffer after the plan changes the
 //! outputs, and `begin_intent` then refuses.
 //!
-//! When the document has no index, the build creates one whose authorities are the organization
+//! When the document has no index, `publish` creates one whose authorities are the organization
 //! authority, which must then sign. The head does not move, and the message says which version stays
 //! the head.
 
@@ -16,7 +16,7 @@ use crate::state::buffer::{self, BufferV1, MAX_DOCUMENT_LEN};
 use crate::state::version::{self as version_account, InterfaceV1};
 use crate::state::wire::SemverV1;
 use crate::state::{owned_data, stored_version, ProgramHasher};
-use crate::{CreateCircuitArgs, CreateImplementationArgs, CreateInterfaceArgs, PublicationV1};
+use crate::PublicationV1;
 use anchor_lang::prelude::*;
 use anchor_lang::{Discriminator, InstructionData};
 use pinocchio::account::AccountView;
@@ -48,10 +48,6 @@ pub fn publish(build: &mut Build<'_>, authority: &Address, change: &PublicationV
     build.output_bytes(id.as_bytes())?;
     build.output_bytes(&document_hash)?;
     build.output_bytes(target.effects(&document)?.as_bytes())?;
-
-    if target.index.is_none() {
-        target.push_create(build, &document, authority)?;
-    }
 
     let publication = crate::accounts::Publish {
         payer: RENT_PAYER,
@@ -257,59 +253,6 @@ impl<'a> Target<'a> {
             true => "the interface's approval policy approves it",
             false => "it is not approved until the interface's approve authority approves it",
         })
-    }
-
-    fn push_create(
-        &self,
-        build: &mut Build<'_>,
-        document: &Document<'_>,
-        authority: &Address,
-    ) -> core::result::Result<(), Stop> {
-        let name_hash = document.id.name_hash;
-        let organization = *self.organization.address();
-        let organization_authority = Address::default();
-
-        match (document.kind, &self.interface) {
-            (DocumentKind::Interface, _) => {
-                let accounts = crate::accounts::CreateInterface {
-                    payer: RENT_PAYER,
-                    organization,
-                    authority: *authority,
-                    index: self.index_address,
-                    system_program: SYSTEM,
-                };
-                let args = CreateInterfaceArgs {
-                    name_hash,
-                    update_authority: organization_authority,
-                    approve_authority: organization_authority,
-                };
-                push_instruction(build, &accounts, &crate::instruction::CreateInterface { args }.data())
-            }
-            (DocumentKind::Implementation, Some(interface)) => {
-                let accounts = crate::accounts::CreateImplementation {
-                    payer: RENT_PAYER,
-                    organization,
-                    authority: *authority,
-                    interface_index: *interface.index.address(),
-                    index: self.index_address,
-                    system_program: SYSTEM,
-                };
-                let args = CreateImplementationArgs { name_hash, update_authority: organization_authority };
-                push_instruction(build, &accounts, &crate::instruction::CreateImplementation { args }.data())
-            }
-            (DocumentKind::Circuit, _) => {
-                let accounts = crate::accounts::CreateCircuit {
-                    payer: RENT_PAYER,
-                    organization,
-                    authority: *authority,
-                    index: self.index_address,
-                    system_program: SYSTEM,
-                };
-                let args = CreateCircuitArgs { name_hash, update_authority: organization_authority };
-                push_instruction(build, &accounts, &crate::instruction::CreateCircuit { args }.data())
-            }
-            _ => Err(Refusal::BadDocument.into()),
-        }
     }
 }
 

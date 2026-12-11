@@ -16,12 +16,13 @@ pub(crate) const SYSTEM_PROGRAM: Address = Address([0; 32]);
 /// A registry buffer holds a document of at most 10,000 bytes.
 const MAX_DOCUMENT_LEN: usize = 10_000;
 
-/// Creates the config with `admin`, with organizations gated. The program's upgrade authority
-/// signs.
+/// Creates the config with `admin` and the definition pause authority, with organizations gated.
+/// The program's upgrade authority signs.
 pub fn initialize_config(
     payer: &Address,
     upgrade_authority: &Address,
     admin: &Address,
+    pause_authority: &Address,
 ) -> Result<RegistryInstruction, RegistryError> {
     let accounts = vec![
         writable_signer(payer),
@@ -31,17 +32,31 @@ pub fn initialize_config(
         readonly(&SYSTEM_PROGRAM),
     ];
 
-    Ok(instruction("initialize_config", &[&admin.0], accounts))
+    Ok(instruction("initialize_config", &[&admin.0, &pause_authority.0], accounts))
 }
 
-/// Moves the registry admin to `new_admin`. The current admin signs.
-pub fn set_registry_admin(admin: &Address, new_admin: &Address) -> Result<RegistryInstruction, RegistryError> {
-    Ok(instruction("set_registry_admin", &[&new_admin.0], vec![writable(&config_address()?), signer(admin)]))
+/// A change to the config. Each field that is set replaces the config's.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ConfigChange {
+    pub admin: Option<Address>,
+    pub organizations_gated: Option<bool>,
 }
 
-/// Gates organization creation to the admin, or opens it to anyone. The admin signs.
-pub fn set_organizations_gated(admin: &Address, gated: bool) -> Result<RegistryInstruction, RegistryError> {
-    Ok(instruction("set_organizations_gated", &[&[u8::from(gated)]], vec![writable(&config_address()?), signer(admin)]))
+/// Moves the registry admin, or gates organization creation to the admin, or opens it to anyone.
+/// The admin signs.
+pub fn set_config(admin: &Address, change: ConfigChange) -> Result<RegistryInstruction, RegistryError> {
+    let new_admin = borsh_option(change.admin.map(|address| address.0.to_vec()));
+    let gated = borsh_option(change.organizations_gated.map(|gated| vec![u8::from(gated)]));
+
+    Ok(instruction("set_config", &[&new_admin, &gated], vec![writable(&config_address()?), signer(admin)]))
+}
+
+/// A borsh `Option`: a tag byte, then the value when there is one.
+fn borsh_option(value: Option<Vec<u8>>) -> Vec<u8> {
+    match value {
+        Some(bytes) => [&[1][..], &bytes].concat(),
+        None => vec![0],
+    }
 }
 
 /// Creates the organization `name` with `authority`. While the registry gates organizations, the
@@ -74,88 +89,6 @@ pub fn set_organization_authority(
     new_authority: &Address,
 ) -> RegistryInstruction {
     instruction("set_organization_authority", &[&new_authority.0], vec![writable(organization), signer(authority)])
-}
-
-/// The authorities of a new index. `Address::default()` follows the organization authority.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct IndexAuthorities {
-    pub update: Address,
-    pub approve: Address,
-}
-
-/// The accounts that the index of an interface is created with.
-pub struct NewInterface<'n> {
-    pub payer: &'n Address,
-    pub authority: &'n Address,
-    pub organization: &'n Address,
-    pub index: &'n Address,
-}
-
-/// Creates the index of an interface.
-pub fn create_interface(
-    new: &NewInterface<'_>,
-    name_hash: &[u8; 32],
-    authorities: IndexAuthorities,
-) -> RegistryInstruction {
-    let accounts = vec![
-        writable_signer(new.payer),
-        readonly(new.organization),
-        signer(new.authority),
-        writable(new.index),
-        readonly(&SYSTEM_PROGRAM),
-    ];
-
-    instruction("create_interface", &[name_hash, &authorities.update.0, &authorities.approve.0], accounts)
-}
-
-/// The accounts that the index of an implementation is created with.
-pub struct NewImplementation<'n> {
-    pub payer: &'n Address,
-    pub authority: &'n Address,
-    pub organization: &'n Address,
-    pub interface_index: &'n Address,
-    pub index: &'n Address,
-}
-
-/// Creates the index of an implementation of the interface at `interface_index`, with
-/// `update_authority`. `Address::default()` follows the organization authority.
-pub fn create_implementation(
-    new: &NewImplementation<'_>,
-    name_hash: &[u8; 32],
-    update_authority: &Address,
-) -> RegistryInstruction {
-    let accounts = vec![
-        writable_signer(new.payer),
-        readonly(new.organization),
-        signer(new.authority),
-        readonly(new.interface_index),
-        writable(new.index),
-        readonly(&SYSTEM_PROGRAM),
-    ];
-
-    instruction("create_implementation", &[name_hash, &update_authority.0], accounts)
-}
-
-/// The accounts that the index of a circuit is created with.
-pub struct NewCircuit<'n> {
-    pub payer: &'n Address,
-    pub authority: &'n Address,
-    pub organization: &'n Address,
-    pub index: &'n Address,
-}
-
-/// Creates the index of a circuit, with `update_authority`. `Address::default()` follows the
-/// organization authority.
-pub fn create_circuit(new: &NewCircuit<'_>, name_hash: &[u8; 32], update_authority: &Address) -> RegistryInstruction {
-    let accounts = vec![
-        writable_signer(new.payer),
-        readonly(new.organization),
-        signer(new.authority),
-        writable(new.index),
-        readonly(&SYSTEM_PROGRAM),
-    ];
-
-    instruction("create_circuit", &[name_hash, &update_authority.0], accounts)
 }
 
 /// Writes `bytes` at `offset` of the buffer `buffer_id` of `writer`, which holds a document of
@@ -191,30 +124,46 @@ pub struct IndexChange {
     pub index: Address,
 }
 
+/// The tag of each variant of the registry's `IndexUpdate` and `ApprovalUpdate`, in their order.
+const SET_HEAD: u8 = 0;
+const SET_UPDATE_AUTHORITY: u8 = 1;
+const SET_DEPRECATION: u8 = 2;
+const SET_APPROVE_AUTHORITY: u8 = 0;
+const SET_APPROVAL_POLICY: u8 = 1;
+
 impl IndexChange {
     pub fn set_approval_policy(&self, approve_new_versions: bool) -> RegistryInstruction {
-        instruction("set_approval_policy", &[&[u8::from(approve_new_versions)]], self.accounts())
-    }
+        let args: [&[u8]; 2] = [&[SET_APPROVAL_POLICY], &[u8::from(approve_new_versions)]];
 
-    pub fn set_update_authority(&self, new_authority: &Address) -> RegistryInstruction {
-        instruction("set_update_authority", &[&new_authority.0], self.accounts())
+        instruction("update_approvals", &args, self.accounts())
     }
 
     pub fn set_approve_authority(&self, new_authority: &Address) -> RegistryInstruction {
-        instruction("set_approve_authority", &[&new_authority.0], self.accounts())
+        instruction("update_approvals", &[&[SET_APPROVE_AUTHORITY], &new_authority.0], self.accounts())
+    }
+
+    pub fn set_update_authority(&self, new_authority: &Address) -> RegistryInstruction {
+        self.update_index(&[&[SET_UPDATE_AUTHORITY], &new_authority.0], None)
     }
 
     pub fn set_head(&self, version: &SemverV1) -> RegistryInstruction {
-        instruction("set_head", &[&version.major.0, &version.minor.0, &version.patch.0], self.accounts())
+        self.update_index(&[&[SET_HEAD], &version.major.0, &version.minor.0, &version.patch.0], None)
     }
 
     /// `None` clears the mark. `end_of_life` is Unix seconds, or zero for none.
     pub fn set_deprecation(&self, deprecation: Option<&crate::Deprecation>) -> RegistryInstruction {
-        let replacement = deprecation.and_then(|deprecation| deprecation.replaced_by).unwrap_or(REGISTRY_PROGRAM);
+        let replacement = deprecation.and_then(|deprecation| deprecation.replaced_by);
         let end_of_life = deprecation.and_then(|deprecation| deprecation.end_of_life).unwrap_or(0);
-        let args: [&[u8]; 2] = [&[u8::from(deprecation.is_some())], &end_of_life.to_le_bytes()];
+        let args: [&[u8]; 3] = [&[SET_DEPRECATION], &[u8::from(deprecation.is_some())], &end_of_life.to_le_bytes()];
 
-        instruction("set_deprecation", &args, [self.accounts(), vec![readonly(&replacement)]].concat())
+        self.update_index(&args, replacement)
+    }
+
+    /// Anchor names an absent optional account by the program's own address.
+    fn update_index(&self, args: &[&[u8]], replacement: Option<Address>) -> RegistryInstruction {
+        let replacement = readonly(&replacement.unwrap_or(REGISTRY_PROGRAM));
+
+        instruction("update_index", args, [self.accounts(), vec![replacement]].concat())
     }
 
     fn accounts(&self) -> Vec<Meta> {
@@ -272,29 +221,19 @@ pub struct Approval {
 }
 
 impl Approval {
-    /// Adds the implementation to the interface's list of approved implementations.
-    pub fn approve_implementation(&self, payer: &Address) -> RegistryInstruction {
+    /// Approves `version`, and adds the implementation to the interface's list when it is missing.
+    /// A listing clears the approvals of the implementation's other versions.
+    pub fn approve(&self, payer: &Address, version: &SemverV1) -> RegistryInstruction {
         let accounts = vec![
             writable_signer(payer),
             signer(&self.authority),
             readonly(&self.organization),
             writable(&self.interface_index),
-            readonly(&self.implementation_index),
+            writable(&self.implementation_index),
             readonly(&SYSTEM_PROGRAM),
         ];
 
-        instruction("approve_implementation", &[], accounts)
-    }
-
-    pub fn approve_version(&self, version: &SemverV1) -> RegistryInstruction {
-        let accounts = vec![
-            signer(&self.authority),
-            readonly(&self.organization),
-            readonly(&self.interface_index),
-            writable(&self.implementation_index),
-        ];
-
-        instruction("approve_version", &[&version.major.0, &version.minor.0, &version.patch.0], accounts)
+        instruction("approve", &[&version.major.0, &version.minor.0, &version.patch.0], accounts)
     }
 }
 

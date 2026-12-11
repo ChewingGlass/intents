@@ -1,11 +1,12 @@
-// Creates the bunker program's pause and names the registry's definition pause authority on devnet:
+// Creates the bunker program's pause on devnet. The registry's definition pause authority is in its
+// config, which `sdp-intents init-registry --pause-authority` names:
 //
 //     node devnet/initialize-pauses.mjs --dry-run [--doppler]
 //     node devnet/initialize-pauses.mjs --keypair <authority> [--pause-authority <address>] [--doppler]
 //
-// The keypair must be the bunker program's upgrade authority and the registry admin, and it pays.
-// The pause authority defaults to the keypair's address. Each account is created once, so the
-// script skips one that exists.
+// The keypair must be the bunker program's upgrade authority, and it pays. The pause authority
+// defaults to the keypair's address. The account is created once, so the script skips it when it
+// exists.
 //
 // The RPC comes from `scripts/rpc.mjs`.
 
@@ -17,7 +18,7 @@ import { base58, fromBase58, rpcClient } from "../e2e/surfnet.mjs";
 import { findProgramAddress } from "../programs/tools/anchor-idl.mjs";
 // biome-ignore lint/style/noRestrictedImports: The standalone intents scripts share the RPC resolver.
 import { redactor, resolveRpc } from "../scripts/rpc.mjs";
-import { BUNKER_PROGRAM, discriminator, REGISTRY_PROGRAM } from "./bunker-accounts.mjs";
+import { BUNKER_PROGRAM, discriminator } from "./bunker-accounts.mjs";
 import { keypairFile, meta, send } from "./transactions.mjs";
 
 const { values: args } = parseArgs({
@@ -34,7 +35,7 @@ const LOADER = "BPFLoaderUpgradeab1e11111111111111111111111";
 const SYSTEM_PROGRAM = "11111111111111111111111111111111";
 
 if (!args["dry-run"] && !args.keypair)
-  throw new Error("--keypair <upgrade authority and registry admin> is required without --dry-run");
+  throw new Error("--keypair <bunker upgrade authority> is required without --dry-run");
 
 const url = await resolveRpc("devnet");
 const redact = redactor(url);
@@ -42,8 +43,6 @@ const rpc = rpcClient(url);
 
 const pda = (seeds, program) => base58(findProgramAddress(seeds, fromBase58(program)));
 const bunkerPause = pda([Buffer.from("pause")], BUNKER_PROGRAM);
-const definitionPause = pda([Buffer.from("definition-pause")], REGISTRY_PROGRAM);
-const registryConfig = pda([Buffer.from("config")], REGISTRY_PROGRAM);
 const bunkerProgramData = pda([fromBase58(BUNKER_PROGRAM)], LOADER);
 
 const exists = async (address) =>
@@ -63,29 +62,11 @@ function initializePause(payer, pauseAuthority) {
   };
 }
 
-function initializeDefinitionPause(payer, pauseAuthority) {
-  return {
-    program: REGISTRY_PROGRAM,
-    accounts: [
-      meta(payer, { signer: true, writable: true }),
-      meta(registryConfig),
-      meta(payer, { signer: true }),
-      meta(definitionPause, { writable: true }),
-      meta(SYSTEM_PROGRAM),
-    ],
-    data: Buffer.concat([
-      discriminator("global:initialize_definition_pause"),
-      fromBase58(pauseAuthority),
-    ]),
-  };
-}
-
 try {
   const signer = args.keypair ? keypairFile(args.keypair) : undefined;
   const pauseAuthority = args["pause-authority"] ?? signer?.address ?? "(the keypair)";
   const steps = [
     { name: "bunker pause", address: bunkerPause, build: initializePause },
-    { name: "definition pause", address: definitionPause, build: initializeDefinitionPause },
   ];
 
   for (const step of steps) {

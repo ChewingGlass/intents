@@ -175,13 +175,10 @@ fn a_definition_paused_after_the_proposal_stops_its_execution() {
     let vote = vote_plan(&setup, Vote::Approve, NEXT_INDEX, &member.pubkey()).unwrap();
     send_plan(&mut setup.svm, &vote, &[&member]).unwrap();
 
-    let admin = crate::svm::registry_admin();
+    let pauser = crate::svm::pause_authority();
     let index = setup.organization.index(sdp_intents_spec::wire::DocumentKind::Implementation, Transfer::Static.name());
-    let instructions = [
-        crate::client::initialize_definition_pause(&admin.pubkey(), &admin.pubkey(), &admin.pubkey()),
-        crate::client::set_definition_paused(&admin.pubkey(), &index, true),
-    ];
-    crate::svm::send(&mut setup.svm, &instructions, &[&admin]).unwrap();
+    let pause = crate::client::set_definition_paused(&pauser.pubkey(), &index, true);
+    crate::svm::send(&mut setup.svm, &[pause], &[&pauser]).unwrap();
 
     let refused = execute_directly(&mut setup, NEXT_INDEX, &message, &member).unwrap_err();
     assert!(refused.is(registry::RegistryError::DefinitionPaused), "{refused}");
@@ -189,8 +186,8 @@ fn a_definition_paused_after_the_proposal_stops_its_execution() {
 
     crate::svm::send(
         &mut setup.svm,
-        &[crate::client::set_definition_paused(&admin.pubkey(), &index, false)],
-        &[&admin],
+        &[crate::client::set_definition_paused(&pauser.pubkey(), &index, false)],
+        &[&pauser],
     )
     .unwrap();
     execute_directly(&mut setup, NEXT_INDEX, &message, &member).unwrap();

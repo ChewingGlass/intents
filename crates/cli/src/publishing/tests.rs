@@ -18,7 +18,8 @@ fn definitions() -> Tree {
 
 /// The registry config, gated to `admin` or open.
 fn config(admin: Address, gated: bool) -> HashMap<Address, Account> {
-    let data = [registry::CONFIG_DISCRIMINATOR.as_slice(), &admin.0, &[u8::from(gated)]].concat();
+    let pause_authority = Address([9; 32]);
+    let data = [registry::CONFIG_DISCRIMINATOR.as_slice(), &admin.0, &[u8::from(gated)], &pause_authority.0].concat();
     let account = Account { owner: registry::REGISTRY_PROGRAM, lamports: 1, data };
 
     HashMap::from([(registry::config_address().unwrap(), account)])
@@ -35,7 +36,6 @@ fn descriptions(tree: &Tree, settings: &TreeSettings) -> Vec<String> {
         accounts: &accounts,
         writer: SIGNER,
         authority: SIGNER,
-        by_intents: false,
         organization: None,
     };
 
@@ -54,7 +54,6 @@ fn creator(accounts: &HashMap<Address, Account>, authority: Address) -> Result<S
         accounts,
         writer: SIGNER,
         authority,
-        by_intents: false,
         organization: None,
     };
 
@@ -71,7 +70,7 @@ fn the_admin_creates_each_organization_while_the_registry_gates_them() {
 }
 
 /// An empty registry needs the organizations first, then each interface, then each
-/// implementation's index and approval before its version, and the version approvals last.
+/// implementation's version, whose publish creates its index, and the approvals after it.
 #[test]
 fn plans_an_empty_registry_in_the_order_that_it_accepts() {
     let tree = definitions();
@@ -82,14 +81,15 @@ fn plans_an_empty_registry_in_the_order_that_it_accepts() {
     assert!(organizations.iter().all(|step| step.starts_with("create the organization ")));
     assert!(organizations.contains(&"create the organization chewing.glass".to_owned()));
     assert!(!rest.iter().any(|step| step.starts_with("create the organization ")));
+    assert!(!rest.iter().any(|step| step.contains(" index ")), "publish creates each index");
     assert!(
         position("publish chewing.glass/token.transfer@1.1.0")
-            < position("create the implementation index chewing.glass/system.token.transfer")
+            < position("publish chewing.glass/system.token.transfer@1.0.3")
     );
 
     assert!(
-        position("approve chewing.glass/system.token.transfer for chewing.glass/token.transfer")
-            < position("publish chewing.glass/system.token.transfer@1.0.3")
+        position("publish chewing.glass/system.token.transfer@1.0.3")
+            < position("approve chewing.glass/system.token.transfer@1.0.3")
     );
 
     assert!(steps.last().is_some_and(|step| step.starts_with("set the head of ")));
@@ -221,7 +221,6 @@ fn sync_of<'s>(catalog: &'s Catalog, accounts: &'s HashMap<Address, Account>) ->
         accounts,
         writer: SIGNER,
         authority: SIGNER,
-        by_intents: false,
         organization: None,
     }
 }

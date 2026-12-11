@@ -48,12 +48,20 @@ pub fn registry_admin() -> Keypair {
     Keypair::new_from_array([7; 32])
 }
 
+/// The definition pause authority that the config of every test names. It is not the admin.
+pub fn pause_authority() -> Keypair {
+    Keypair::new_from_array([8; 32])
+}
+
 /// The registry with its config, which gates organizations to [`registry_admin`].
 pub fn svm() -> Result<LiteSVM, Failure> {
     let mut svm = unconfigured_svm()?;
     let admin = registry_admin();
+    let pauser = pause_authority();
     svm.airdrop(&admin.pubkey(), 10 * SOL).map_err(|failed| failure(format!("{:?}", failed.err)))?;
-    send(&mut svm, &[client::initialize_config(&admin.pubkey(), &admin.pubkey(), &admin.pubkey())], &[&admin])?;
+    svm.airdrop(&pauser.pubkey(), SOL).map_err(|failed| failure(format!("{:?}", failed.err)))?;
+    let initialize = client::initialize_config(&admin.pubkey(), &admin.pubkey(), &admin.pubkey(), &pauser.pubkey());
+    send(&mut svm, &[initialize], &[&admin])?;
 
     Ok(svm)
 }

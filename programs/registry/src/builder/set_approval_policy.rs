@@ -11,7 +11,7 @@ use crate::builder::accounts::{index_address, organization_address, push_instruc
 use crate::builder::document_id::DocumentId;
 use crate::builder::refusal::{Refusal, Stop};
 use crate::builder::text::policy_text;
-use crate::ApprovalPolicyChangeV1;
+use crate::{ApprovalPolicyChangeV1, ApprovalUpdate};
 
 pub fn set_policy(
     build: &mut Build<'_>,
@@ -28,9 +28,8 @@ pub fn set_policy(
 
     build.output_bytes(policy_text(change.approve_new_versions).as_bytes())?;
     build.output_bytes(policy_text(header.approve_new_versions.get()).as_bytes())?;
-    let accounts =
-        crate::accounts::ApproveAuthorityChange { authority: *authority, organization, index: *index.address() };
-    let data = crate::instruction::SetApprovalPolicy { approve_new_versions: change.approve_new_versions }.data();
+    let accounts = crate::accounts::UpdateApprovals { authority: *authority, organization, index: *index.address() };
+    let update = ApprovalUpdate::SetApprovalPolicy(change.approve_new_versions);
 
-    push_instruction(build, &accounts, &data)
+    push_instruction(build, &accounts, &crate::instruction::UpdateApprovals { update }.data())
 }

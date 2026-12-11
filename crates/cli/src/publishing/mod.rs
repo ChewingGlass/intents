@@ -89,9 +89,6 @@ pub struct Sync<'s> {
     pub accounts: &'s HashMap<Address, Account>,
     pub writer: Address,
     pub authority: Address,
-    /// A multisig proposes each change as a registry intent. A publish then creates its index, and
-    /// an approval lists the implementation, so neither takes a step of its own.
-    pub by_intents: bool,
     /// The one organization whose documents the steps publish, or every one in the tree.
     pub organization: Option<&'s str>,
 }
@@ -126,13 +123,6 @@ mod tests;
 
 fn all<S: IntoIterator<Item = Step>>(results: impl Iterator<Item = Result<S, String>>) -> Result<Vec<Step>, String> {
     results.collect::<Result<Vec<_>, _>>().map(|steps| steps.into_iter().flatten().collect())
-}
-
-/// A step of one transaction, which the authority signs.
-fn step(description: String, instructions: Vec<RegistryInstruction>) -> Step {
-    let transaction = StepTransaction { signer: StepSigner::Authority, instructions, intent: None };
-
-    Step { description, transactions: vec![transaction] }
 }
 
 /// A step of one transaction, which the authority signs, or a multisig proposes as `intent`.

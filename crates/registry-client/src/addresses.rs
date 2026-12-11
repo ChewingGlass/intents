@@ -25,11 +25,6 @@ pub fn config_address() -> Result<Address, RegistryError> {
     find(&[CONFIG_SEED])
 }
 
-/// The account that names the definition pause authority.
-pub fn definition_pause_address() -> Result<Address, RegistryError> {
-    find(&[b"definition-pause"])
-}
-
 /// The registry's program data, which names its upgrade authority.
 pub fn program_data_address() -> Result<Address, RegistryError> {
     find_program_address(&[&REGISTRY_PROGRAM.0], &UPGRADEABLE_LOADER)

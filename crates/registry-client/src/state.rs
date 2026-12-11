@@ -18,12 +18,6 @@ pub const INDEX_DISCRIMINATOR: [u8; 8] = [177, 63, 132, 129, 187, 8, 159, 245];
 pub const INTERFACE_DISCRIMINATOR: [u8; 8] = [57, 128, 27, 73, 123, 154, 34, 182];
 pub const IMPLEMENTATION_DISCRIMINATOR: [u8; 8] = [65, 167, 68, 231, 67, 72, 161, 41];
 pub const CIRCUIT_DISCRIMINATOR: [u8; 8] = [252, 216, 191, 73, 36, 199, 146, 222];
-pub const DEFINITION_PAUSE_DISCRIMINATOR: [u8; 8] = [228, 251, 122, 244, 52, 113, 73, 158];
-
-/// The definition pause authority that the registry's `DefinitionPauseV1` account holds.
-pub fn definition_pause_authority(data: &[u8]) -> Result<&Address, RegistryError> {
-    fixed(data, &DEFINITION_PAUSE_DISCRIMINATOR)
-}
 
 const MAX_ORGANIZATION_NAME: usize = 64;
 const INDEX_LISTS_OFFSET: usize = DISCRIMINATOR_LEN + size_of::<VersionIndexV1>();
@@ -33,6 +27,7 @@ const INDEX_LISTS_OFFSET: usize = DISCRIMINATOR_LEN + size_of::<VersionIndexV1>(
 struct RegistryConfigV1 {
     admin: Address,
     organizations_gated: PodBool,
+    pause_authority: Address,
 }
 
 #[repr(C)]
@@ -74,7 +69,8 @@ struct VersionEntryV1 {
     tier: u8,
 }
 
-/// The registry's config: its admin, and whether only the admin creates organizations.
+/// The registry's config: its admin, whether only the admin creates organizations, and the definition
+/// pause authority.
 pub struct ConfigView<'a> {
     fixed: &'a RegistryConfigV1,
 }
@@ -90,6 +86,11 @@ impl<'a> ConfigView<'a> {
 
     pub fn organizations_gated(&self) -> bool {
         self.fixed.organizations_gated.get()
+    }
+
+    /// The key that pauses and unpauses any interface or implementation.
+    pub fn pause_authority(&self) -> &'a Address {
+        &self.fixed.pause_authority
     }
 }
 
@@ -254,7 +255,7 @@ mod tests {
 
     #[test]
     fn layouts_are_pinned() {
-        assert_eq!(size_of::<RegistryConfigV1>(), 33);
+        assert_eq!(size_of::<RegistryConfigV1>(), 65);
         assert_eq!(size_of::<OrganizationV1>(), 129);
         assert_eq!(size_of::<VersionIndexV1>(), 219);
         assert_eq!(size_of::<VersionEntryV1>(), 17);

@@ -8,7 +8,7 @@ use crate::tree::Kind;
 
 use serde_json::Value;
 
-use super::{index_of, intent_step, step, RegistryIntent, Step, Sync};
+use super::{index_of, intent_step, RegistryIntent, Step, Sync};
 impl Sync<'_> {
     pub(super) fn policy_step(&self, interface: &Id) -> Result<Option<Step>, String> {
         let wanted =
@@ -28,28 +28,10 @@ impl Sync<'_> {
         Ok(Some(intent_step(description, vec![instruction], intent)))
     }
 
-    pub(super) fn approval_steps(&self, interface: &Id) -> Result<Vec<Step>, String> {
-        let Some(settings) = self.index_settings(Kind::Interface, interface).filter(|_| !self.by_intents) else {
-            return Ok(Vec::new());
-        };
-        let interface_index = index_of(DocumentKind::Interface, interface)?;
-
-        settings
-            .approvals
-            .iter()
-            .map(|implementation| {
-                let approval = self.approval(interface, &interface_index, &implementation.id)?;
-                let approved =
-                    self.index(&interface_index)?.is_some_and(|view| view.approves(&approval.implementation_index));
-                let description = format!("approve {} for {interface}", implementation.id);
-
-                Ok((!approved).then(|| step(description, vec![approval.approve_implementation(&self.authority)])))
-            })
-            .filter_map(Result::transpose)
-            .collect()
-    }
-
-    /// A version that is new and that the interface approves at publish needs no approval.
+    /// A version that is new and that the interface approves at publish needs no approval. The
+    /// policy approves only versions of a listed implementation. The first approval of an
+    /// implementation that the interface does not list lists it and clears every other approved
+    /// bit, so a version that is approved now needs its approval again.
     pub(super) fn version_approval_steps(&self, interface: &Id) -> Result<Vec<Step>, String> {
         let Some(settings) = self.index_settings(Kind::Interface, interface) else { return Ok(Vec::new()) };
         let interface_index = index_of(DocumentKind::Interface, interface)?;
@@ -57,12 +39,14 @@ impl Sync<'_> {
 
         for implementation in &settings.approvals {
             let approval = self.approval(interface, &interface_index, &implementation.id)?;
+            let listed =
+                self.index(&interface_index)?.is_some_and(|view| view.approves(&approval.implementation_index));
 
             for version in &implementation.versions {
                 let entry = self.index(&approval.implementation_index)?.and_then(|view| view.entry(version));
-                let approved_at_publish = entry.is_none() && settings.approve_new_versions;
+                let approved_at_publish = listed && entry.is_none() && settings.approve_new_versions;
 
-                if entry.is_some_and(|entry| entry.approved) || approved_at_publish {
+                if (listed && entry.is_some_and(|entry| entry.approved)) || approved_at_publish {
                     continue;
                 }
 
@@ -74,7 +58,7 @@ impl Sync<'_> {
                 let intent = RegistryIntent::by_authority("registry.approve", &inputs);
                 steps.push(intent_step(
                     format!("approve {versioned}"),
-                    vec![approval.approve_version(version)],
+                    vec![approval.approve(&self.authority, version)],
                     intent,
                 ));
             }

@@ -10,7 +10,7 @@ use crate::builder::document_id::DocumentId;
 use crate::builder::refusal::Stop;
 use crate::builder::text::{kind_text, version_text};
 use crate::builder::version_args;
-use crate::VersionChangeV1;
+use crate::{IndexUpdate, VersionChangeV1};
 
 pub fn set_head(
     build: &mut Build<'_>,
@@ -28,11 +28,13 @@ pub fn set_head(
 
     build.output_bytes(kind_text(located.kind).as_bytes())?;
     build.output_bytes(previous.as_bytes())?;
-    let accounts = crate::accounts::UpdateAuthorityChange {
+    let accounts = crate::accounts::UpdateIndex {
         authority: *authority,
         organization: *located.organization.address(),
         index: *located.index.address(),
+        replacement: None,
     };
+    let update = IndexUpdate::SetHead(version_args(&version));
 
-    push_instruction(build, &accounts, &crate::instruction::SetHead { args: version_args(&version) }.data())
+    push_instruction(build, &accounts, &crate::instruction::UpdateIndex { update }.data())
 }

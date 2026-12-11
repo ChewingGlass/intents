@@ -33,6 +33,10 @@ pub struct InitArgs {
     /// The key or vault that admits organizations.
     #[arg(long)]
     admin: String,
+
+    /// The key or vault that pauses definitions. Only it moves its role later, so it is not the admin.
+    #[arg(long)]
+    pause_authority: String,
 }
 
 #[derive(clap::Args)]
@@ -96,7 +100,8 @@ pub fn init(args: &InitArgs) -> Result<Outcome, String> {
     let keypair = keypair(&args.keypair)?;
     let signer = Address(keypair.pubkey().to_bytes());
     let created =
-        registry::initialize_config(&signer, &signer, &address(&args.admin)?).map_err(|error| error.to_string())?;
+        registry::initialize_config(&signer, &signer, &address(&args.admin)?, &address(&args.pause_authority)?)
+            .map_err(|error| error.to_string())?;
 
     send(&client, &keypair, vec![instruction(&created)])?;
     println!("The registry config admits organizations only through {}.", args.admin);
@@ -110,7 +115,11 @@ pub fn set_gate(args: &GateArgs) -> Result<Outcome, String> {
     let change = ConfigChange {
         interface: "registry.setOrganizationsGated",
         inputs: vec![("gated", Value::Bool(gated))],
-        instruction: registry::set_organizations_gated(&admin.address(), gated).map_err(|error| error.to_string())?,
+        instruction: registry::set_config(
+            &admin.address(),
+            registry::ConfigChange { organizations_gated: Some(gated), admin: None },
+        )
+        .map_err(|error| error.to_string())?,
     };
 
     admin.submit(change, if gated { "Only the admin creates organizations." } else { "Anyone creates organizations." })
@@ -122,7 +131,11 @@ pub fn set_admin(args: &SetAdminArgs) -> Result<Outcome, String> {
     let change = ConfigChange {
         interface: "registry.setAdmin",
         inputs: vec![("newAdmin", Value::from(base58(&new_admin)))],
-        instruction: registry::set_registry_admin(&admin.address(), &new_admin).map_err(|error| error.to_string())?,
+        instruction: registry::set_config(
+            &admin.address(),
+            registry::ConfigChange { admin: Some(new_admin), organizations_gated: None },
+        )
+        .map_err(|error| error.to_string())?,
     };
 
     admin.submit(change, &format!("The registry admin is {}.", args.new_admin))

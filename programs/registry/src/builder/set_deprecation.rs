@@ -12,7 +12,7 @@ use crate::builder::accounts::{index_address, organization_address, push_instruc
 use crate::builder::document_id::DocumentId;
 use crate::builder::refusal::Stop;
 use crate::builder::text::kind_text;
-use crate::{DeprecationChangeV1, SetDeprecationArgs};
+use crate::{DeprecationChangeV1, IndexUpdate, SetDeprecationArgs};
 
 pub fn set_deprecation(
     build: &mut Build<'_>,
@@ -35,7 +35,7 @@ pub fn set_deprecation(
         build.output_bytes(end_of_life.as_deref().unwrap_or("none").as_bytes())?;
     }
 
-    let accounts = crate::accounts::SetDeprecation {
+    let accounts = crate::accounts::UpdateIndex {
         authority: *authority,
         organization: *located.organization.address(),
         index: *located.index.address(),
@@ -44,11 +44,13 @@ pub fn set_deprecation(
     let deprecation =
         SetDeprecationArgs { deprecated: change.deprecated, end_of_life: change.end_of_life.unwrap_or(0) };
 
-    push_instruction(build, &accounts, &crate::instruction::SetDeprecation { args: deprecation }.data())
+    let update = IndexUpdate::SetDeprecation(deprecation);
+
+    push_instruction(build, &accounts, &crate::instruction::UpdateIndex { update }.data())
 }
 
-/// The replacement's index, of the located document's kind. `set_deprecation` checks its kind and
-/// its interface.
+/// The replacement's index, of the located document's kind. `update_index` checks its kind and its
+/// interface.
 fn replacement_index(build: &mut Build<'_>, located: &Located<'_>, text: &[u8]) -> core::result::Result<Address, Stop> {
     let id = DocumentId::unversioned(text)?;
     let organization = organization_address(build, id.organization)?;

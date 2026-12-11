@@ -31,7 +31,6 @@ fn builds_the_instructions_that_anchor_builds() {
     let authority = Address::new_unique();
     let creator = Address::new_unique();
     let organization = client::organization_address("chewing.glass");
-    let name_hash = client::name_hash("token.transfer");
     let interface_index = client::index_address(DocumentKind::Interface, &organization, "token.transfer");
     let implementation_index = client::index_address(DocumentKind::Implementation, &organization, "splToken.transfer");
     let version = SemverV1 { major: PodU16::new(1), minor: PodU16::new(2), patch: PodU16::new(3) };
@@ -40,16 +39,23 @@ fn builds_the_instructions_that_anchor_builds() {
     assert_eq!(registry_client::config_address().unwrap(), spec_address(&client::config_address()));
     assert_eq!(registry_client::program_data_address().unwrap(), spec_address(&client::program_data_address()));
     assert_same(
-        registry_client::initialize_config(&spec_address(&payer), &spec_address(&authority), &spec_address(&creator))
-            .unwrap(),
-        client::initialize_config(&payer, &authority, &creator),
+        registry_client::initialize_config(
+            &spec_address(&payer),
+            &spec_address(&authority),
+            &spec_address(&creator),
+            &spec_address(&payer),
+        )
+        .unwrap(),
+        client::initialize_config(&payer, &authority, &creator, &payer),
     );
+    let new_admin = registry_client::ConfigChange { admin: Some(spec_address(&creator)), organizations_gated: None };
     assert_same(
-        registry_client::set_registry_admin(&spec_address(&authority), &spec_address(&creator)).unwrap(),
+        registry_client::set_config(&spec_address(&authority), new_admin).unwrap(),
         client::set_registry_admin(&authority, &creator),
     );
+    let open = registry_client::ConfigChange { admin: None, organizations_gated: Some(false) };
     assert_same(
-        registry_client::set_organizations_gated(&spec_address(&authority), false).unwrap(),
+        registry_client::set_config(&spec_address(&authority), open).unwrap(),
         client::set_organizations_gated(&authority, false),
     );
     assert_same(
@@ -62,29 +68,6 @@ fn builds_the_instructions_that_anchor_builds() {
         .unwrap(),
         client::create_organization(&payer, &creator, "chewing.glass", &authority),
     );
-    let new_interface = registry_client::NewInterface {
-        payer: &spec_address(&payer),
-        authority: &spec_address(&authority),
-        organization: &spec_address(&organization),
-        index: &spec_address(&interface_index),
-    };
-    assert_same(
-        registry_client::create_interface(&new_interface, &name_hash, registry_client::IndexAuthorities::default()),
-        client::create_interface(&payer, &authority, &organization, "token.transfer"),
-    );
-
-    let new = registry_client::NewImplementation {
-        payer: &spec_address(&payer),
-        authority: &spec_address(&authority),
-        organization: &spec_address(&organization),
-        interface_index: &spec_address(&interface_index),
-        index: &spec_address(&implementation_index),
-    };
-    assert_same(
-        registry_client::create_implementation(&new, &client::name_hash("splToken.transfer"), &Default::default()),
-        client::create_implementation(&payer, &authority, &organization, &interface_index, "splToken.transfer"),
-    );
-
     let buffer = client::buffer_address(&payer, 7);
     assert_eq!(registry_client::buffer_address(&spec_address(&payer), 7).unwrap(), spec_address(&buffer));
     assert_same(
@@ -142,8 +125,7 @@ fn builds_the_instructions_that_anchor_builds() {
         implementation_index: spec_address(&implementation_index),
     };
     let anchor = client::Approval { authority, organization, interface_index, implementation_index };
-    assert_same(ours.approve_implementation(&spec_address(&payer)), anchor.approve_implementation(&payer));
-    assert_same(ours.approve_version(&version), anchor.set_version_approval(true, &version));
+    assert_same(ours.approve(&spec_address(&payer), &version), anchor.approve(&payer, &version));
 
     let change = registry_client::IndexChange {
         authority: spec_address(&authority),

@@ -262,6 +262,18 @@ pub fn set_version_approved(view: &mut AccountView, version: &SemverV1, approved
     Ok(())
 }
 
+/// Clears the approved bit of every version. `approve` calls it when it lists the implementation, so
+/// the listing revives no earlier approval.
+pub fn clear_approvals(view: &mut AccountView) -> Result<()> {
+    let count = Index::parse(&load(view)?)?.versions.len();
+
+    (0..count).try_for_each(|position| {
+        entry_mut(view, position)?.approved = PodBool::from(false);
+
+        Ok(())
+    })
+}
+
 fn entry_mut(view: &mut AccountView, position: usize) -> Result<RefMut<'_, VersionEntryV1>> {
     let start = entry_offset(position)?;
     let end = start.checked_add(ENTRY_LEN).ok_or(ProgramError::ArithmeticOverflow)?;

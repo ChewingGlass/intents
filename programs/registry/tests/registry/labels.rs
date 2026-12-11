@@ -16,6 +16,7 @@ use sdp_intents_program_testing::{definitions, prepare, prepare_request, verify,
 use crate::fixture::{DocumentTarget, Organization};
 use crate::intents::{catalog, publish_transfer, spec_address};
 use crate::svm::{failure, funded, send, send_plan, svm, Failure, SOL};
+use sdp_intents_spec::wire::DocumentKind;
 
 const LABELS_ADD: &str = include_str!("../../../../definitions/chewing.glass/interfaces/labels/add.json");
 const SDP_LABELS_ADD: &str = include_str!("../../../../definitions/chewing.glass/implementations/sdp/labels/add.json");
@@ -137,10 +138,9 @@ fn a_transfer_prints_a_label_that_the_user_added_by_intent() {
     let mut labels_catalog = catalog(organization);
     let interface = labels_catalog.compile_interface(LABELS_ADD).unwrap().bytes.clone();
     let implementation = labels_catalog.compile_implementation(SDP_LABELS_ADD).unwrap().bytes.clone();
-    let interface_index = organization.create_interface(&mut svm, "labels.add").unwrap();
+    let interface_index = organization.index(DocumentKind::Interface, "labels.add");
     organization.publish_head(&mut svm, "labels.add", &interface).unwrap();
-    let implementation_index =
-        organization.create_implementation(&mut svm, "sdp.labels.add", &interface_index).unwrap();
+    let implementation_index = organization.index(DocumentKind::Implementation, "sdp.labels.add");
     organization.publish(&mut svm, "sdp.labels.add", &implementation, Some(interface_index)).unwrap();
     let version = DocumentTarget::of(&implementation).unwrap().version;
     organization.approve(&mut svm, &organization.approval(&interface_index, &implementation_index), &version).unwrap();

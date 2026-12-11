@@ -333,7 +333,7 @@ export const publishFlags = () =>
 export async function publishDefinitions(rpc, url, authority) {
   const registry = ["--rpc", url, "--keypair", authority.path];
   await rpc("surfnet_setProgramAuthority", [REGISTRY, authority.address]);
-  cli("init-registry", ...registry, "--admin", authority.address);
+  cli("init-registry", ...registry, "--admin", authority.address, "--pause-authority", authority.address);
 
   if (!cli("plan", ...registry).includes("holds every definition")) {
     cli("apply", ...registry, ...publishFlags());
