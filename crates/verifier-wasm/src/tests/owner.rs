@@ -275,6 +275,7 @@ fn execute_accounts(addresses: bunker::BunkerAddresses, keys: [Address; 8]) -> V
         (REGISTRY_PROGRAM, AccountRole::Readonly),
         (BUNKER_PROGRAM, AccountRole::Readonly),
         (BUNKER_PROGRAM, AccountRole::Readonly),
+        (bunker::BUNKER_PAUSE, AccountRole::Readonly),
     ];
     let roles = [
         AccountRole::WritableSigner,

@@ -139,7 +139,7 @@ fn unopened(owner: &sdp_intents_spec::Address) -> Result<(Setup, Keypair), Failu
     let bunker = bunker_addresses(owner)?;
     let mut setup = setup(&solana(&bunker.vault()), VOTE)?;
     charge_the_highest_rent(&mut setup.svm)?;
-    setup.svm.add_program(bunker::ID, BUNKER).map_err(|error| failure(format!("{error:?}")))?;
+    add_bunker(&mut setup.svm)?;
     let relayer = funded(&mut setup.svm, SOL)?;
     setup.svm.airdrop(&solana(&bunker.vault()), SOL).map_err(|failed| failure(format!("{:?}", failed.err)))?;
 

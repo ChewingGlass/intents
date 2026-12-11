@@ -18,13 +18,39 @@ const REGISTRY_PROGRAM: &[u8] = include_bytes!("../../../target/deploy/registry.
 pub const REGISTRY: Address = Address::new_from_array(sdp_intents_spec::REGISTRY_PROGRAM.0);
 pub const SLOT_HASHES: Address = Address::from_str_const("SysvarS1otHashes111111111111111111111111111");
 
-/// LiteSVM with the bunker, and the registry that `open` calls.
+/// LiteSVM with the bunker, its unpaused pause account, and the registry that `open` calls.
 pub fn svm() -> Result<LiteSVM, String> {
     let mut svm = LiteSVM::new();
     svm.add_program(bunker::ID, BUNKER).map_err(|error| format!("{error:?}"))?;
     svm.add_program(REGISTRY, REGISTRY_PROGRAM).map_err(|error| format!("{error:?}"))?;
+    set_pause(&mut svm, &pause_authority().pubkey(), false)?;
 
     Ok(svm)
+}
+
+/// The pause authority of every test's pause account.
+pub fn pause_authority() -> Keypair {
+    Keypair::new_from_array([9; 32])
+}
+
+/// Writes the pause account, as `initialize_pause` and the pause authority would.
+pub fn set_pause(svm: &mut LiteSVM, authority: &Address, paused: bool) -> Result<(), String> {
+    use anchor_lang::Discriminator;
+
+    let data = [bunker::BunkerPauseV1::DISCRIMINATOR, authority.as_ref(), &[u8::from(paused)]].concat();
+    let account = solana_account::Account {
+        lamports: svm.minimum_balance_for_rent_exemption(data.len()),
+        data,
+        owner: bunker::ID,
+        executable: false,
+        rent_epoch: 0,
+    };
+
+    svm.set_account(pause_address(), account).map_err(|error| format!("{error:?}"))
+}
+
+pub fn pause_address() -> Address {
+    Address::new_from_array(sdp_intents_bunker_text::BUNKER_PAUSE.0)
 }
 
 /// The create key of the first bunker of `owner` in a test.

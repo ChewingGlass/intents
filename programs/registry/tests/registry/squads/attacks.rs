@@ -229,6 +229,7 @@ fn relayed_execute(
         AccountMeta { address: sdp_intents_planner::REGISTRY_PROGRAM, role: AccountRole::Readonly },
         AccountMeta { address: bunker_call::BUNKER_PROGRAM, role: AccountRole::Readonly },
         AccountMeta { address: bunker_call::BUNKER_PROGRAM, role: AccountRole::Readonly },
+        AccountMeta { address: sdp_intents_bunker_text::BUNKER_PAUSE, role: AccountRole::Readonly },
     ];
 
     Ok(Instruction {

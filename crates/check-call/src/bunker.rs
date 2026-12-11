@@ -13,7 +13,7 @@ pub use cancel::cancel_call;
 pub use rent::rent_exempt;
 pub use sdp_intents_bunker_text::{
     bunker_account_len, BunkerAccount, BunkerAccountError, BunkerHeaderV1, ScopeEntry, ScopeMode, ScopeRule,
-    StoredScope, BUNKER_DISCRIMINATOR, BUNKER_RESERVED_LEN, BUNKER_VERSION, WALLET_LOOKUP_DISCRIMINATOR,
+    StoredScope, BUNKER_DISCRIMINATOR, BUNKER_PAUSE, BUNKER_RESERVED_LEN, BUNKER_VERSION, WALLET_LOOKUP_DISCRIMINATOR,
     WALLET_LOOKUP_LEN,
 };
 pub use sdp_intents_bunker_text::{
@@ -337,6 +337,7 @@ fn execute_instruction(
         meta(REGISTRY_PROGRAM, AccountRole::Readonly),
         owner_key,
         signature_buffer::no_signature_buffer(),
+        meta(sdp_intents_bunker_text::BUNKER_PAUSE, AccountRole::Readonly),
     ];
     let payment = fee.map(|fee| payment_accounts(fee, &addresses.vault, tokens)).transpose()?.unwrap_or_default();
     let account_keys = check.accounts.iter().map(|account| account.address).collect::<Vec<_>>();

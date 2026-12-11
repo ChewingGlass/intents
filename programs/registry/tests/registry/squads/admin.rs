@@ -433,22 +433,75 @@ fn a_config_authority_takes_the_admin_calls_from_the_owner() {
         assert!(refused.is(bunker::BunkerError::WrongAuthority), "{refused}");
     }
 
-    let bunker = bunker_addresses(&spec_address(&owner.pubkey())).unwrap().bunker();
-    let meta = |address, role| sdp_intents_planner::AccountMeta { address, role };
-    let configure = Instruction {
-        program: spec_address(&bunker::ID),
-        accounts: vec![
-            meta(bunker, sdp_intents_spec::AccountRole::Writable),
-            meta(spec_address(&cold.pubkey()), sdp_intents_spec::AccountRole::ReadonlySigner),
-        ],
-        data: bunker::instruction::Configure {
-            args: bunker::ConfigureArgs { vault_index: 0, max_message_age_seconds: 86_400 },
-        }
-        .data(),
-    };
-    send(&mut setup.svm, &cold, &[configure], &[&cold]).unwrap();
+    send(&mut setup.svm, &cold, &[direct_configure(&owner, &cold, 86_400).unwrap()], &[&cold]).unwrap();
     let data = bunker_account(&setup, &owner).unwrap();
     assert_eq!(BunkerAccount::parse(&data).unwrap().maximum().seconds(), 86_400);
 
+    assert_eq!(send_one(&mut setup, &owner, &relayer, Transfer::Static).unwrap(), SOL);
+}
+
+/// `configure` of the bunker of `owner`, signed directly by `authority`.
+fn direct_configure(owner: &Keypair, authority: &Keypair, seconds: u32) -> Result<Instruction, Failure> {
+    let bunker = bunker_addresses(&spec_address(&owner.pubkey()))?.bunker();
+    let meta = |address, role| sdp_intents_planner::AccountMeta { address, role };
+
+    Ok(Instruction {
+        program: spec_address(&bunker::ID),
+        accounts: vec![
+            meta(bunker, sdp_intents_spec::AccountRole::Writable),
+            meta(spec_address(&authority.pubkey()), sdp_intents_spec::AccountRole::ReadonlySigner),
+        ],
+        data: bunker::instruction::Configure {
+            args: bunker::ConfigureArgs { vault_index: 0, max_message_age_seconds: seconds },
+        }
+        .data(),
+    })
+}
+
+/// The pause multisig pauses the bunker program with `set_paused`, which takes no intent. Every
+/// execute then refuses, admin intents too. The owner's cancel and the config authority's direct
+/// calls still run, so a stolen owner key can be replaced while no funds move.
+#[test]
+fn a_paused_bunker_program_refuses_execute_and_keeps_cancel_and_the_config_authority() {
+    let owner = Keypair::new();
+    let (mut setup, relayer) = bunker_setup(&owner, VOTE).unwrap();
+    let vault = setup.voter;
+    setup.svm.airdrop(&vault, 2 * SOL).unwrap();
+    let cold = crate::svm::funded(&mut setup.svm, SOL).unwrap();
+    run_admin(&mut setup, &owner, &relayer, &AdminIntent::set_config_authority(&vault, &cold.pubkey())).unwrap();
+
+    let pauser = pause_authority();
+    setup.svm.airdrop(&pauser.pubkey(), SOL).unwrap();
+    let set_paused = |paused: bool| Instruction {
+        program: spec_address(&bunker::ID),
+        accounts: vec![
+            sdp_intents_planner::AccountMeta {
+                address: sdp_intents_bunker_text::BUNKER_PAUSE,
+                role: sdp_intents_spec::AccountRole::Writable,
+            },
+            sdp_intents_planner::AccountMeta {
+                address: spec_address(&pauser.pubkey()),
+                role: sdp_intents_spec::AccountRole::ReadonlySigner,
+            },
+        ],
+        data: bunker::instruction::SetPaused { paused }.data(),
+    };
+    send(&mut setup.svm, &pauser, &[set_paused(true)], &[&pauser]).unwrap();
+
+    let refused = send_one(&mut setup, &owner, &relayer, Transfer::Static).unwrap_err();
+    assert!(refused.is(bunker::BunkerError::Paused), "{refused}");
+    send(&mut setup.svm, &cold, &[direct_configure(&owner, &cold, 86_400).unwrap()], &[&cold]).unwrap();
+
+    let addresses = bunker_addresses(&spec_address(&owner.pubkey())).unwrap();
+    let data = bunker_account(&setup, &owner).unwrap();
+    let nonces = bunker_call::nonces(&data).unwrap();
+    let scope = bunker_call::CancelScope::All(nonces.epoch_nonce());
+    let owner_address = spec_address(&owner.pubkey());
+    let cancel = bunker_call::cancel_call(&owner_address, OwnerKind::Ed25519, &addresses, "mainnet", &scope).unwrap();
+    send_signed(&mut setup, &owner, &relayer, &cancel, &cancel.text.clone()).unwrap();
+    let after = bunker_call::nonces(&bunker_account(&setup, &owner).unwrap()).unwrap();
+    assert_ne!(after.epoch, nonces.epoch);
+
+    send(&mut setup.svm, &pauser, &[set_paused(false)], &[&pauser]).unwrap();
     assert_eq!(send_one(&mut setup, &owner, &relayer, Transfer::Static).unwrap(), SOL);
 }

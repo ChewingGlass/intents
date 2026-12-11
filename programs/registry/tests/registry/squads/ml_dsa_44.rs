@@ -84,7 +84,7 @@ impl KeyOwner {
 pub(super) fn key_owner_setup(owner: &KeyOwner, permissions: u8) -> Result<(Setup, Keypair), Failure> {
     let addresses = bunker_addresses(&owner.owner())?;
     let mut setup = setup(&solana(&addresses.vault()), permissions)?;
-    setup.svm.add_program(bunker::ID, BUNKER).map_err(|error| failure(format!("{error:?}")))?;
+    add_bunker(&mut setup.svm)?;
     let relayer = funded(&mut setup.svm, SOL)?;
     setup.svm.airdrop(&solana(&addresses.vault()), SOL).map_err(|failed| failure(format!("{:?}", failed.err)))?;
     send(&mut setup.svm, &relayer, &owner.register_calls(&relayer.pubkey())?, &[&relayer])?;

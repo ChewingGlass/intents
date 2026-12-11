@@ -69,6 +69,14 @@ pub const BUNKER_SEED: &[u8] = b"bunker";
 /// The seed of a bunker's vault, before the bunker's address and the vault's index.
 pub const BUNKER_VAULT_SEED: &[u8] = b"vault";
 pub const BUNKER_WALLET_LOOKUP_SEED: &[u8] = b"wallet";
+/// The seed of the bunker program's one pause account, which every `execute` reads.
+pub const BUNKER_PAUSE_SEED: &[u8] = b"pause";
+/// `2spUQoU89FbW8UTSYiUZuUpV3uoqjguZHLnVg1XL9Xep`, the PDA of [`BUNKER_PAUSE_SEED`]. A constant, so
+/// that `execute` derives nothing. `programs/bunker/tests/pause.rs` pins it.
+pub const BUNKER_PAUSE: Address = Address([
+    27, 224, 103, 161, 187, 35, 106, 130, 43, 157, 17, 88, 218, 136, 151, 37, 133, 10, 57, 217, 87, 94, 23, 151, 128,
+    80, 43, 34, 55, 166, 120, 121,
+]);
 /// The vault that `open` names and labels. A vault has no account to create, so each index of a
 /// bunker is a vault.
 pub const DEFAULT_VAULT_INDEX: u8 = 0;

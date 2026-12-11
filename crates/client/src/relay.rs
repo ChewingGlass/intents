@@ -200,10 +200,10 @@ mod tests {
     }
 
     /// A bunker execute with no relay fee, whose check names `check` from its fee payer on, after
-    /// the five fixed accounts.
+    /// the six fixed accounts.
     fn execute(check: &[AccountMeta]) -> Instruction {
-        let fixed =
-            [BUNKER, OTHER, OTHER, BUNKER_PROGRAM, BUNKER_PROGRAM].map(|address| meta(address, AccountRole::Readonly));
+        let fixed = [BUNKER, OTHER, OTHER, BUNKER_PROGRAM, BUNKER_PROGRAM, OTHER]
+            .map(|address| meta(address, AccountRole::Readonly));
 
         Instruction {
             program: BUNKER_PROGRAM,

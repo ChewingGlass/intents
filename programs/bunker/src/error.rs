@@ -46,4 +46,10 @@ pub enum BunkerError {
     VaultExists,
     #[msg("The signer is not the bunker's config authority, or the bunker has none and the signer is not its vault")]
     WrongAuthority,
+    #[msg("The bunker program is paused, so no intent runs")]
+    Paused,
+    #[msg("The signer is not the pause authority")]
+    NotPauseAuthority,
+    #[msg("The signer is not the bunker program's upgrade authority")]
+    NotUpgradeAuthority,
 }

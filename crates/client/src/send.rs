@@ -206,6 +206,7 @@ mod tests {
             readonly(Address([6; 32])),
             readonly(crate::bunker::BUNKER_PROGRAM),
             readonly(crate::bunker::BUNKER_PROGRAM),
+            readonly(Address([7; 32])),
             meta(address(fee_payer), sdp_intents_spec::AccountRole::WritableSigner),
             meta(address(mint), sdp_intents_spec::AccountRole::WritableSigner),
         ];

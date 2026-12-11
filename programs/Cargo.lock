@@ -844,6 +844,7 @@ dependencies = [
  "bytemuck",
  "fips204",
  "pinocchio",
+ "sdp-intents-builder",
  "sdp-intents-bunker-text",
  "sdp-intents-bunker-wire",
  "sdp-intents-inner-intent",

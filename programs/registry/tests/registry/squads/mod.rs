@@ -498,7 +498,7 @@ fn bunker_setup(owner: &Keypair, permissions: u8) -> Result<(Setup, Keypair), Fa
     let owner_address = spec_address(&owner.pubkey());
     let bunker = bunker_addresses(&owner_address)?;
     let mut setup = setup(&solana(&bunker.vault()), permissions)?;
-    setup.svm.add_program(bunker::ID, BUNKER).map_err(|error| failure(format!("{error:?}")))?;
+    add_bunker(&mut setup.svm)?;
     let relayer = funded(&mut setup.svm, SOL)?;
     setup.svm.airdrop(&solana(&bunker.vault()), SOL).map_err(|failed| failure(format!("{:?}", failed.err)))?;
 
@@ -512,6 +512,35 @@ fn bunker_setup(owner: &Keypair, permissions: u8) -> Result<(Setup, Keypair), Fa
     send(&mut setup.svm, &relayer, &opening.instructions, &[&relayer, &opening.create_key])?;
 
     Ok((setup, relayer))
+}
+
+/// The pause authority of the bunker program in every test.
+fn pause_authority() -> Keypair {
+    Keypair::new_from_array([9; 32])
+}
+
+/// The bunker program, and its pause account, unpaused, as `initialize_pause` creates it.
+fn add_bunker(svm: &mut LiteSVM) -> Result<(), Failure> {
+    svm.add_program(bunker::ID, BUNKER).map_err(|error| failure(format!("{error:?}")))?;
+
+    set_bunker_paused(svm, false)
+}
+
+fn set_bunker_paused(svm: &mut LiteSVM, paused: bool) -> Result<(), Failure> {
+    use anchor_lang::Discriminator;
+
+    let data =
+        [bunker::BunkerPauseV1::DISCRIMINATOR, pause_authority().pubkey().as_ref(), &[u8::from(paused)]].concat();
+    let account = solana_account::Account {
+        lamports: svm.minimum_balance_for_rent_exemption(data.len()),
+        data,
+        owner: bunker::ID,
+        executable: false,
+        rent_epoch: 0,
+    };
+
+    svm.set_account(solana(&sdp_intents_bunker_text::BUNKER_PAUSE), account)
+        .map_err(|error| failure(format!("{error:?}")))
 }
 
 /// The create key of the bunker of `owner` in a test. It derives from the owner, so a test finds the

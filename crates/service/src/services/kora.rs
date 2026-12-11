@@ -521,6 +521,7 @@ mod tests {
             Address([4; 32]),
             BUNKER_PROGRAM,
             BUNKER_PROGRAM,
+            Address([5; 32]),
             PAYER,
             Address([0; 32]),
         ]
@@ -640,7 +641,7 @@ mod tests {
     /// The relayer as the check's rent payer or as the source of a transfer in the intent.
     #[test]
     fn refuses_the_relayer_where_the_bunker_takes_no_payer() {
-        for at in [8, 9] {
+        for at in [9, 10] {
             let mut relayed = transaction();
             relayed.instructions[0].accounts.extend([
                 AccountMeta { address: Address([6; 32]), role: AccountRole::WritableSigner },

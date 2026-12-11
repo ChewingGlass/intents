@@ -6,7 +6,8 @@
 
 use std::num::NonZeroU64;
 
-use sdp_intents_client::bunker::execute_accounts::{BUNKER, PAYMENT_MINT, PAYMENT_RECIPIENT, VAULT};
+use sdp_intents_client::bunker::execute_accounts::{BUNKER, PAUSE, PAYMENT_MINT, PAYMENT_RECIPIENT, VAULT};
+use sdp_intents_client::bunker::BUNKER_PAUSE;
 use sdp_intents_client::bunker::{
     bunker_message_suffix, compact_payload, BunkerRent, Lane, LaneNonce, MessageAge, MessageWindow, OwnerSignatureBuf,
     RelayFee, BUNKER_PROGRAM,
@@ -20,6 +21,17 @@ use crate::owner_signature::OwnerKey;
 
 /// The rent payer among the check's accounts, after the fee payer.
 const CHECK_RENT_PAYER: usize = 1;
+
+/// An execute that landed before the bunker program's pause names no pause account, so each later
+/// account sits one place earlier. History inserts the pause account, so one layout reads both.
+fn with_pause(accounts: &[Address]) -> Vec<Address> {
+    let mut accounts = accounts.to_vec();
+    if accounts.get(PAUSE) != Some(&BUNKER_PAUSE) && accounts.len() >= PAUSE {
+        accounts.insert(PAUSE, BUNKER_PAUSE);
+    }
+
+    accounts
+}
 
 /// What an execute states for its suffix, and the owner's signature.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -67,9 +79,10 @@ impl BunkerExecute {
             return None;
         }
 
-        let payload = compact_payload(&parent.data, &parent.accounts).ok()??;
+        let accounts = with_pause(&parent.accounts);
+        let payload = compact_payload(&parent.data, &accounts).ok()??;
         let signed = payload.signed().ok()?;
-        let account = |at: usize| parent.accounts.get(at).copied();
+        let account = |at: usize| accounts.get(at).copied();
         let relay_fee = match payload.relay_fee {
             None => None,
             Some(amount) => Some(RelayFee {
@@ -182,7 +195,7 @@ pub(super) mod tests {
         signature: &[u8],
     ) -> ProgramCall {
         let check_accounts = [Address([9; 32]), Address([9; 32])];
-        let accounts = [BUNKER, Address([2; 32]), Address([3; 32]), owner_key, BUNKER_PROGRAM]
+        let accounts = [BUNKER, Address([2; 32]), Address([3; 32]), owner_key, BUNKER_PROGRAM, BUNKER_PAUSE]
             .into_iter()
             .chain([Address([5; 32]), Address([0; 32])])
             .chain(check_accounts)

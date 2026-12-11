@@ -283,7 +283,8 @@ mod tests {
 
     /// An unpaid execute of `vault` at `vault_index`, with the owner's signature in its args.
     fn execute(addresses: &BunkerAddresses) -> Instruction {
-        let fixed = [addresses.bunker, addresses.vault, Address([6; 32]), BUNKER_PROGRAM, BUNKER_PROGRAM];
+        let fixed =
+            [addresses.bunker, addresses.vault, Address([6; 32]), BUNKER_PROGRAM, BUNKER_PROGRAM, Address([7; 32])];
         let signed = TextSignature::unsigned().execute_tail().unwrap();
         let data = [
             &instruction_discriminator("execute")[..],

@@ -199,7 +199,8 @@ mod tests {
     fn a_paid_execute_takes_the_payer_as_its_payee() {
         let payer = Address([9; 32]);
         let account = |address| AccountMeta { address, role: AccountRole::Writable };
-        let fixed = [Address([1; 32]), Address([2; 32]), Address([3; 32]), BUNKER_PROGRAM, BUNKER_PROGRAM];
+        let fixed =
+            [Address([1; 32]), Address([2; 32]), Address([3; 32]), BUNKER_PROGRAM, BUNKER_PROGRAM, Address([4; 32])];
         let paid_accounts = fixed.into_iter().chain([payer, SYSTEM_PROGRAM, payer]).map(account).collect();
         let discriminator = instruction_discriminator("execute");
         let paid = Instruction {
