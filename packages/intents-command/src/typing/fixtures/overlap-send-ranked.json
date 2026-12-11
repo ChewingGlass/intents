@@ -181,7 +181,7 @@
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"0.001\"},\"from\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"memo\":null,\"mint\":\"BRjpCHtyQLNCo8gqRUr8jtdAj5AjPYQaoqbvcZiHok1k\",\"to\":\"8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.transfer\",\"version\":\"1.1.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"0.001\"},\"from\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"memo\":null,\"mint\":\"FRBsLX5yuWaNrQDoQ3VzAjT4SmZrjisNKgyzhzwuz36o\",\"to\":\"8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.transfer\",\"version\":\"1.1.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/splToken.transfer",
@@ -195,7 +195,7 @@
         "inputs": {
           "from": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
           "to": "8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm",
-          "mint": "BRjpCHtyQLNCo8gqRUr8jtdAj5AjPYQaoqbvcZiHok1k",
+          "mint": "FRBsLX5yuWaNrQDoQ3VzAjT4SmZrjisNKgyzhzwuz36o",
           "amount": "1000",
           "memo": null
         }
@@ -272,7 +272,7 @@
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"0.001\"},\"from\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"memo\":null,\"mint\":\"FRBsLX5yuWaNrQDoQ3VzAjT4SmZrjisNKgyzhzwuz36o\",\"to\":\"8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.transfer\",\"version\":\"1.1.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"0.001\"},\"from\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"memo\":null,\"mint\":\"BRjpCHtyQLNCo8gqRUr8jtdAj5AjPYQaoqbvcZiHok1k\",\"to\":\"8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.transfer\",\"version\":\"1.1.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/splToken.transfer",
@@ -286,7 +286,7 @@
         "inputs": {
           "from": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
           "to": "8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm",
-          "mint": "FRBsLX5yuWaNrQDoQ3VzAjT4SmZrjisNKgyzhzwuz36o",
+          "mint": "BRjpCHtyQLNCo8gqRUr8jtdAj5AjPYQaoqbvcZiHok1k",
           "amount": "1000",
           "memo": null
         }

@@ -74,7 +74,7 @@
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"0.01\"},\"creator\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"minTokens\":\"0\",\"mint\":null,\"name\":\"Glass\",\"quote\":\"DRB4cEAA8DmnsWRTas8JvR16iZjUTrgTp3tKxSW4Z3C6\",\"symbol\":\"GLS\",\"uri\":\"https://example.com/glass.json\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.launch\",\"version\":\"1.3.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"0.01\"},\"creator\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"minTokens\":\"0\",\"mint\":null,\"name\":\"Glass\",\"quote\":\"BRjpCHtyQLNCo8gqRUr8jtdAj5AjPYQaoqbvcZiHok1k\",\"symbol\":\"GLS\",\"uri\":\"https://example.com/glass.json\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.launch\",\"version\":\"1.3.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/pumpFun.curve.launch",
@@ -104,7 +104,7 @@
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"0.01\"},\"creator\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"minTokens\":\"0\",\"mint\":null,\"name\":\"Glass\",\"quote\":\"BRjpCHtyQLNCo8gqRUr8jtdAj5AjPYQaoqbvcZiHok1k\",\"symbol\":\"GLS\",\"uri\":\"https://example.com/glass.json\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.launch\",\"version\":\"1.3.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"0.01\"},\"creator\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"minTokens\":\"0\",\"mint\":null,\"name\":\"Glass\",\"quote\":\"DRB4cEAA8DmnsWRTas8JvR16iZjUTrgTp3tKxSW4Z3C6\",\"symbol\":\"GLS\",\"uri\":\"https://example.com/glass.json\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.launch\",\"version\":\"1.3.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/pumpFun.curve.launch",

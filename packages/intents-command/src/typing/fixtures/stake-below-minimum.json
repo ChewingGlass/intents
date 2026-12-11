@@ -1,5 +1,5 @@
 {
-  "matches {\"body\":{\"inputs\":{\"amount\":\"2165011817\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"validator\":\"23AoPQc3EPkfLWb14cKiWNahh1H9rtb3UBk8gWseohjF\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/stake.delegate\",\"version\":\"2.0.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"amount\":\"2156971817\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"validator\":\"23AoPQc3EPkfLWb14cKiWNahh1H9rtb3UBk8gWseohjF\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/stake.delegate\",\"version\":\"2.0.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/stakeProgram.delegate",
@@ -13,7 +13,7 @@
         "inputs": {
           "owner": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
           "validator": "23AoPQc3EPkfLWb14cKiWNahh1H9rtb3UBk8gWseohjF",
-          "amount": "2165011817"
+          "amount": "2156971817"
         }
       }
     ]
@@ -36,7 +36,7 @@
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"0.5\"},\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"validator\":\"2f9C9AU8nFRKUub8NHToNiZzcwmYiNeipVuP8akKgRVv\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/stake.delegate\",\"version\":\"2.0.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"0.5\"},\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"validator\":\"2u83Dx5qPV4QnujjJQv8v2SoqG1ixuAxPK5Jwhtkovd1\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/stake.delegate\",\"version\":\"2.0.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/stakeProgram.delegate",
@@ -54,7 +54,7 @@
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"0.5\"},\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"validator\":\"2u83Dx5qPV4QnujjJQv8v2SoqG1ixuAxPK5Jwhtkovd1\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/stake.delegate\",\"version\":\"2.0.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"0.5\"},\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"validator\":\"2f9C9AU8nFRKUub8NHToNiZzcwmYiNeipVuP8akKgRVv\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/stake.delegate\",\"version\":\"2.0.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/stakeProgram.delegate",

@@ -1,4 +1,42 @@
 {
+  "matches {\"body\":{\"inputs\":{\"authority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"document\":\"x\",\"paused\":true},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/registry.setDefinitionPaused\",\"version\":\"1.0.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/sdp.registry.setDefinitionPaused",
+        "version": "1.0.0",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "applies",
+        "reason": null,
+        "failed": null,
+        "inputs": {
+          "authority": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
+          "document": "x",
+          "paused": true
+        }
+      }
+    ]
+  },
+  "matches {\"body\":{\"inputs\":{\"authority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"document\":\"idl\",\"paused\":true},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/registry.setDefinitionPaused\",\"version\":\"1.0.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/sdp.registry.setDefinitionPaused",
+        "version": "1.0.0",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "applies",
+        "reason": null,
+        "failed": null,
+        "inputs": {
+          "authority": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
+          "document": "idl",
+          "paused": true
+        }
+      }
+    ]
+  },
   "matches {\"body\":{\"inputs\":{\"authority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"buffer\":\"8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm\",\"program\":\"8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/program.setIdl\",\"version\":\"1.2.0\"}": {
     "answer": [
       {

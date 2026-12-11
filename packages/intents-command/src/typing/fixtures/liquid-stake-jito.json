@@ -1,5 +1,5 @@
 {
-  "matches {\"body\":{\"inputs\":{\"amount\":\"2165011817\",\"minOut\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"pool\":\"Jito4APyf642JPZPx3hGc6WWJ8zPKtRbRs4P815Awbb\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/stake.liquid\",\"version\":\"2.0.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"amount\":\"2156971817\",\"minOut\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"pool\":\"Jito4APyf642JPZPx3hGc6WWJ8zPKtRbRs4P815Awbb\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/stake.liquid\",\"version\":\"2.0.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/splStakePool.liquid",
@@ -13,7 +13,7 @@
         "inputs": {
           "owner": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
           "pool": "Jito4APyf642JPZPx3hGc6WWJ8zPKtRbRs4P815Awbb",
-          "amount": "2165011817",
+          "amount": "2156971817",
           "minOut": "0"
         }
       },
@@ -193,19 +193,19 @@
       "recipe": "read",
       "outputs": {
         "minOut": {
-          "amount": "9653",
+          "amount": "9652",
           "decimals": 9,
-          "uiAmountString": "0.000009653",
+          "uiAmountString": "0.000009652",
           "mint": "J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn"
         },
         "liquidMint": "J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn"
       },
-      "rawOutputs": "b525000000000000fcd141e9832caf10ad917495ca0f271b5b293cd47027ea737007ed40eb39a0bd",
-      "message": "quote 0.000009653 of pool token J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn for 0.00001 SOL in stake pool Jito4APyf642JPZPx3hGc6WWJ8zPKtRbRs4P815Awbb, less 100 bps",
+      "rawOutputs": "b425000000000000fcd141e9832caf10ad917495ca0f271b5b293cd47027ea737007ed40eb39a0bd",
+      "message": "quote 0.000009652 of pool token J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn for 0.00001 SOL in stake pool Jito4APyf642JPZPx3hGc6WWJ8zPKtRbRs4P815Awbb, less 100 bps",
       "display": "Quote liquid stake of 0.00001 SOL in Jito…Awbb"
     }
   },
-  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"0.00001\"},\"minOut\":{\"decimal\":\"0.000009653\"},\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"pool\":\"Jito4APyf642JPZPx3hGc6WWJ8zPKtRbRs4P815Awbb\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/stake.liquid\",\"version\":\"2.0.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"0.00001\"},\"minOut\":{\"decimal\":\"0.000009652\"},\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"pool\":\"Jito4APyf642JPZPx3hGc6WWJ8zPKtRbRs4P815Awbb\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/stake.liquid\",\"version\":\"2.0.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/splStakePool.liquid",
@@ -220,7 +220,7 @@
           "owner": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
           "pool": "Jito4APyf642JPZPx3hGc6WWJ8zPKtRbRs4P815Awbb",
           "amount": "10000",
-          "minOut": "9653"
+          "minOut": "9652"
         }
       },
       {

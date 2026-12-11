@@ -136,11 +136,11 @@
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"from\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"mint\":\"6FY2rwh5wWrtSveAG9t9ANc2YsrChNasVSEpMQubJcXd\",\"to\":\"8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.transferAll\",\"version\":\"1.1.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"from\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"mint\":\"DRB4cEAA8DmnsWRTas8JvR16iZjUTrgTp3tKxSW4Z3C6\",\"to\":\"8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.transferAll\",\"version\":\"1.1.0\"}": {
     "answer": [
       {
-        "id": "chewing.glass/splToken.transferAll",
-        "version": "1.0.3",
+        "id": "chewing.glass/token2022.transferAll",
+        "version": "1.1.2",
         "recipe": "static",
         "approved": true,
         "deprecation": null,
@@ -150,20 +150,20 @@
         "inputs": {
           "from": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
           "to": "8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm",
-          "mint": "6FY2rwh5wWrtSveAG9t9ANc2YsrChNasVSEpMQubJcXd"
+          "mint": "DRB4cEAA8DmnsWRTas8JvR16iZjUTrgTp3tKxSW4Z3C6"
         }
       },
       {
-        "id": "chewing.glass/token2022.transferAll",
-        "version": "1.1.2",
+        "id": "chewing.glass/splToken.transferAll",
+        "version": "1.0.3",
         "recipe": "static",
         "approved": true,
         "deprecation": null,
         "status": "doesNotApply",
-        "reason": "the check \"{inputs.mint} is owned by TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb and does not hold the extension transferFeeConfig\" does not hold",
+        "reason": "the check \"{inputs.mint} is owned by TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA\" does not hold",
         "failed": {
           "input": "mint",
-          "message": "the mint is not a Token-2022 mint without a transfer fee"
+          "message": "the mint is not an SPL Token mint"
         },
         "inputs": null
       },
@@ -230,7 +230,7 @@
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"from\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"mint\":\"BRjpCHtyQLNCo8gqRUr8jtdAj5AjPYQaoqbvcZiHok1k\",\"to\":\"8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.transferAll\",\"version\":\"1.1.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"from\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"mint\":\"6FY2rwh5wWrtSveAG9t9ANc2YsrChNasVSEpMQubJcXd\",\"to\":\"8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.transferAll\",\"version\":\"1.1.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/splToken.transferAll",
@@ -244,54 +244,7 @@
         "inputs": {
           "from": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
           "to": "8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm",
-          "mint": "BRjpCHtyQLNCo8gqRUr8jtdAj5AjPYQaoqbvcZiHok1k"
-        }
-      },
-      {
-        "id": "chewing.glass/token2022.transferAll",
-        "version": "1.1.2",
-        "recipe": "static",
-        "approved": true,
-        "deprecation": null,
-        "status": "doesNotApply",
-        "reason": "the check \"{inputs.mint} is owned by TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb and does not hold the extension transferFeeConfig\" does not hold",
-        "failed": {
-          "input": "mint",
-          "message": "the mint is not a Token-2022 mint without a transfer fee"
-        },
-        "inputs": null
-      },
-      {
-        "id": "chewing.glass/token2022.transferAll.withTransferFee",
-        "version": "1.0.2",
-        "recipe": "static",
-        "approved": true,
-        "deprecation": null,
-        "status": "doesNotApply",
-        "reason": "the check \"{inputs.mint} is owned by TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb and holds the extension transferFeeConfig\" does not hold",
-        "failed": {
-          "input": "mint",
-          "message": "the mint is not a Token-2022 mint with a transfer fee"
-        },
-        "inputs": null
-      }
-    ]
-  },
-  "matches {\"body\":{\"inputs\":{\"from\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"mint\":\"J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn\",\"to\":\"8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.transferAll\",\"version\":\"1.1.0\"}": {
-    "answer": [
-      {
-        "id": "chewing.glass/splToken.transferAll",
-        "version": "1.0.3",
-        "recipe": "static",
-        "approved": true,
-        "deprecation": null,
-        "status": "applies",
-        "reason": null,
-        "failed": null,
-        "inputs": {
-          "from": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
-          "to": "8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm",
-          "mint": "J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn"
+          "mint": "6FY2rwh5wWrtSveAG9t9ANc2YsrChNasVSEpMQubJcXd"
         }
       },
       {
@@ -371,7 +324,7 @@
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"from\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"mint\":\"4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU\",\"to\":\"8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.transferAll\",\"version\":\"1.1.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"from\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"mint\":\"J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn\",\"to\":\"8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.transferAll\",\"version\":\"1.1.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/splToken.transferAll",
@@ -385,7 +338,7 @@
         "inputs": {
           "from": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
           "to": "8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm",
-          "mint": "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU"
+          "mint": "J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn"
         }
       },
       {
@@ -465,11 +418,11 @@
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"from\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"mint\":\"DRB4cEAA8DmnsWRTas8JvR16iZjUTrgTp3tKxSW4Z3C6\",\"to\":\"8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.transferAll\",\"version\":\"1.1.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"from\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"mint\":\"BRjpCHtyQLNCo8gqRUr8jtdAj5AjPYQaoqbvcZiHok1k\",\"to\":\"8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.transferAll\",\"version\":\"1.1.0\"}": {
     "answer": [
       {
-        "id": "chewing.glass/token2022.transferAll",
-        "version": "1.1.2",
+        "id": "chewing.glass/splToken.transferAll",
+        "version": "1.0.3",
         "recipe": "static",
         "approved": true,
         "deprecation": null,
@@ -479,20 +432,67 @@
         "inputs": {
           "from": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
           "to": "8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm",
-          "mint": "DRB4cEAA8DmnsWRTas8JvR16iZjUTrgTp3tKxSW4Z3C6"
+          "mint": "BRjpCHtyQLNCo8gqRUr8jtdAj5AjPYQaoqbvcZiHok1k"
         }
       },
+      {
+        "id": "chewing.glass/token2022.transferAll",
+        "version": "1.1.2",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{inputs.mint} is owned by TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb and does not hold the extension transferFeeConfig\" does not hold",
+        "failed": {
+          "input": "mint",
+          "message": "the mint is not a Token-2022 mint without a transfer fee"
+        },
+        "inputs": null
+      },
+      {
+        "id": "chewing.glass/token2022.transferAll.withTransferFee",
+        "version": "1.0.2",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{inputs.mint} is owned by TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb and holds the extension transferFeeConfig\" does not hold",
+        "failed": {
+          "input": "mint",
+          "message": "the mint is not a Token-2022 mint with a transfer fee"
+        },
+        "inputs": null
+      }
+    ]
+  },
+  "matches {\"body\":{\"inputs\":{\"from\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"mint\":\"4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU\",\"to\":\"8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.transferAll\",\"version\":\"1.1.0\"}": {
+    "answer": [
       {
         "id": "chewing.glass/splToken.transferAll",
         "version": "1.0.3",
         "recipe": "static",
         "approved": true,
         "deprecation": null,
+        "status": "applies",
+        "reason": null,
+        "failed": null,
+        "inputs": {
+          "from": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
+          "to": "8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm",
+          "mint": "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU"
+        }
+      },
+      {
+        "id": "chewing.glass/token2022.transferAll",
+        "version": "1.1.2",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
         "status": "doesNotApply",
-        "reason": "the check \"{inputs.mint} is owned by TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA\" does not hold",
+        "reason": "the check \"{inputs.mint} is owned by TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb and does not hold the extension transferFeeConfig\" does not hold",
         "failed": {
           "input": "mint",
-          "message": "the mint is not an SPL Token mint"
+          "message": "the mint is not a Token-2022 mint without a transfer fee"
         },
         "inputs": null
       },

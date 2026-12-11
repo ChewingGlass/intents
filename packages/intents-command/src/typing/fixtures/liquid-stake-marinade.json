@@ -1,5 +1,5 @@
 {
-  "matches {\"body\":{\"inputs\":{\"amount\":\"2165011817\",\"minOut\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"pool\":\"Jito4APyf642JPZPx3hGc6WWJ8zPKtRbRs4P815Awbb\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/stake.liquid\",\"version\":\"2.0.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"amount\":\"2156971817\",\"minOut\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"pool\":\"Jito4APyf642JPZPx3hGc6WWJ8zPKtRbRs4P815Awbb\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/stake.liquid\",\"version\":\"2.0.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/splStakePool.liquid",
@@ -13,7 +13,7 @@
         "inputs": {
           "owner": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
           "pool": "Jito4APyf642JPZPx3hGc6WWJ8zPKtRbRs4P815Awbb",
-          "amount": "2165011817",
+          "amount": "2156971817",
           "minOut": "0"
         }
       },
@@ -326,19 +326,19 @@
       "recipe": "read",
       "outputs": {
         "minOut": {
-          "amount": "9049658",
+          "amount": "9048364",
           "decimals": 9,
-          "uiAmountString": "0.009049658",
+          "uiAmountString": "0.009048364",
           "mint": "mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So"
         },
         "liquidMint": "mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So"
       },
-      "rawOutputs": "3a168a00000000000b62ba074f722c9d4114f2d8f70a00c66002337b9bf90c873657a6d201db4c80",
-      "message": "quote 0.009049658 mSOL of mint mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So for 0.01 SOL in Marinade, less 100 bps",
+      "rawOutputs": "2c118a00000000000b62ba074f722c9d4114f2d8f70a00c66002337b9bf90c873657a6d201db4c80",
+      "message": "quote 0.009048364 mSOL of mint mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So for 0.01 SOL in Marinade, less 100 bps",
       "display": "Quote liquid stake of 0.01 SOL in 8szG…qdGC"
     }
   },
-  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"0.01\"},\"minOut\":{\"decimal\":\"0.009049658\"},\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"pool\":\"8szGkuLTAux9XMgZ2vtY39jVSowEcpBfFfD8hXSEqdGC\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/stake.liquid\",\"version\":\"2.0.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"0.01\"},\"minOut\":{\"decimal\":\"0.009048364\"},\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"pool\":\"8szGkuLTAux9XMgZ2vtY39jVSowEcpBfFfD8hXSEqdGC\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/stake.liquid\",\"version\":\"2.0.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/marinade.liquid",
@@ -353,7 +353,7 @@
           "owner": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
           "pool": "8szGkuLTAux9XMgZ2vtY39jVSowEcpBfFfD8hXSEqdGC",
           "amount": "10000000",
-          "minOut": "9049658"
+          "minOut": "9048364"
         }
       },
       {

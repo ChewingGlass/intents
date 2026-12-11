@@ -1,38 +1,4 @@
 {
-  "matches {\"body\":{\"inputs\":{\"from\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"minReceived\":{\"decimal\":\"1\"},\"mint\":\"DRB4cEAA8DmnsWRTas8JvR16iZjUTrgTp3tKxSW4Z3C6\",\"to\":\"8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.paymentAll\",\"version\":\"1.0.0\"}": {
-    "answer": [
-      {
-        "id": "chewing.glass/token2022.paymentAll",
-        "version": "1.0.2",
-        "recipe": "static",
-        "approved": true,
-        "deprecation": null,
-        "status": "applies",
-        "reason": null,
-        "failed": null,
-        "inputs": {
-          "from": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
-          "to": "8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm",
-          "mint": "DRB4cEAA8DmnsWRTas8JvR16iZjUTrgTp3tKxSW4Z3C6",
-          "minReceived": "1000000"
-        }
-      },
-      {
-        "id": "chewing.glass/splToken.paymentAll",
-        "version": "1.0.2",
-        "recipe": "static",
-        "approved": true,
-        "deprecation": null,
-        "status": "doesNotApply",
-        "reason": "the check \"{inputs.mint} is owned by TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA\" does not hold",
-        "failed": {
-          "input": "mint",
-          "message": "the mint is not an SPL Token mint"
-        },
-        "inputs": null
-      }
-    ]
-  },
   "matches {\"body\":{\"inputs\":{\"from\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"minReceived\":{\"decimal\":\"1\"},\"mint\":\"11111111111111111111111111111111\",\"to\":\"8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.paymentAll\",\"version\":\"1.0.0\"}": {
     "answer": [
       {
@@ -65,10 +31,10 @@
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"from\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"minReceived\":{\"decimal\":\"1\"},\"mint\":\"BRjpCHtyQLNCo8gqRUr8jtdAj5AjPYQaoqbvcZiHok1k\",\"to\":\"8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.paymentAll\",\"version\":\"1.0.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"from\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"minReceived\":{\"decimal\":\"1\"},\"mint\":\"DRB4cEAA8DmnsWRTas8JvR16iZjUTrgTp3tKxSW4Z3C6\",\"to\":\"8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.paymentAll\",\"version\":\"1.0.0\"}": {
     "answer": [
       {
-        "id": "chewing.glass/splToken.paymentAll",
+        "id": "chewing.glass/token2022.paymentAll",
         "version": "1.0.2",
         "recipe": "static",
         "approved": true,
@@ -79,89 +45,21 @@
         "inputs": {
           "from": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
           "to": "8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm",
-          "mint": "BRjpCHtyQLNCo8gqRUr8jtdAj5AjPYQaoqbvcZiHok1k",
+          "mint": "DRB4cEAA8DmnsWRTas8JvR16iZjUTrgTp3tKxSW4Z3C6",
           "minReceived": "1000000"
         }
       },
-      {
-        "id": "chewing.glass/token2022.paymentAll",
-        "version": "1.0.2",
-        "recipe": "static",
-        "approved": true,
-        "deprecation": null,
-        "status": "doesNotApply",
-        "reason": "the check \"{inputs.mint} is owned by TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb\" does not hold",
-        "failed": {
-          "input": "mint",
-          "message": "the mint is not a Token-2022 mint"
-        },
-        "inputs": null
-      }
-    ]
-  },
-  "matches {\"body\":{\"inputs\":{\"from\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"minReceived\":{\"decimal\":\"1\"},\"mint\":\"6FY2rwh5wWrtSveAG9t9ANc2YsrChNasVSEpMQubJcXd\",\"to\":\"8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.paymentAll\",\"version\":\"1.0.0\"}": {
-    "answer": [
       {
         "id": "chewing.glass/splToken.paymentAll",
         "version": "1.0.2",
         "recipe": "static",
         "approved": true,
         "deprecation": null,
-        "status": "applies",
-        "reason": null,
-        "failed": null,
-        "inputs": {
-          "from": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
-          "to": "8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm",
-          "mint": "6FY2rwh5wWrtSveAG9t9ANc2YsrChNasVSEpMQubJcXd",
-          "minReceived": "1000000"
-        }
-      },
-      {
-        "id": "chewing.glass/token2022.paymentAll",
-        "version": "1.0.2",
-        "recipe": "static",
-        "approved": true,
-        "deprecation": null,
         "status": "doesNotApply",
-        "reason": "the check \"{inputs.mint} is owned by TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb\" does not hold",
+        "reason": "the check \"{inputs.mint} is owned by TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA\" does not hold",
         "failed": {
           "input": "mint",
-          "message": "the mint is not a Token-2022 mint"
-        },
-        "inputs": null
-      }
-    ]
-  },
-  "matches {\"body\":{\"inputs\":{\"from\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"minReceived\":{\"decimal\":\"1\"},\"mint\":\"FRBsLX5yuWaNrQDoQ3VzAjT4SmZrjisNKgyzhzwuz36o\",\"to\":\"8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.paymentAll\",\"version\":\"1.0.0\"}": {
-    "answer": [
-      {
-        "id": "chewing.glass/splToken.paymentAll",
-        "version": "1.0.2",
-        "recipe": "static",
-        "approved": true,
-        "deprecation": null,
-        "status": "applies",
-        "reason": null,
-        "failed": null,
-        "inputs": {
-          "from": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
-          "to": "8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm",
-          "mint": "FRBsLX5yuWaNrQDoQ3VzAjT4SmZrjisNKgyzhzwuz36o",
-          "minReceived": "1000000"
-        }
-      },
-      {
-        "id": "chewing.glass/token2022.paymentAll",
-        "version": "1.0.2",
-        "recipe": "static",
-        "approved": true,
-        "deprecation": null,
-        "status": "doesNotApply",
-        "reason": "the check \"{inputs.mint} is owned by TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb\" does not hold",
-        "failed": {
-          "input": "mint",
-          "message": "the mint is not a Token-2022 mint"
+          "message": "the mint is not an SPL Token mint"
         },
         "inputs": null
       }
@@ -235,7 +133,7 @@
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"from\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"minReceived\":{\"decimal\":\"1\"},\"mint\":\"J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn\",\"to\":\"8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.paymentAll\",\"version\":\"1.0.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"from\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"minReceived\":{\"decimal\":\"1\"},\"mint\":\"BRjpCHtyQLNCo8gqRUr8jtdAj5AjPYQaoqbvcZiHok1k\",\"to\":\"8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.paymentAll\",\"version\":\"1.0.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/splToken.paymentAll",
@@ -249,8 +147,42 @@
         "inputs": {
           "from": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
           "to": "8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm",
-          "mint": "J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn",
-          "minReceived": "1000000000"
+          "mint": "BRjpCHtyQLNCo8gqRUr8jtdAj5AjPYQaoqbvcZiHok1k",
+          "minReceived": "1000000"
+        }
+      },
+      {
+        "id": "chewing.glass/token2022.paymentAll",
+        "version": "1.0.2",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{inputs.mint} is owned by TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb\" does not hold",
+        "failed": {
+          "input": "mint",
+          "message": "the mint is not a Token-2022 mint"
+        },
+        "inputs": null
+      }
+    ]
+  },
+  "matches {\"body\":{\"inputs\":{\"from\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"minReceived\":{\"decimal\":\"1\"},\"mint\":\"FRBsLX5yuWaNrQDoQ3VzAjT4SmZrjisNKgyzhzwuz36o\",\"to\":\"8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.paymentAll\",\"version\":\"1.0.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/splToken.paymentAll",
+        "version": "1.0.2",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "applies",
+        "reason": null,
+        "failed": null,
+        "inputs": {
+          "from": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
+          "to": "8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm",
+          "mint": "FRBsLX5yuWaNrQDoQ3VzAjT4SmZrjisNKgyzhzwuz36o",
+          "minReceived": "1000000"
         }
       },
       {
@@ -285,6 +217,74 @@
           "to": "8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm",
           "mint": "oreoU2P8bN6jkk3jbaiVxYnG1dCXcYxwhwyK9jSybcp",
           "minReceived": "100000000000"
+        }
+      },
+      {
+        "id": "chewing.glass/token2022.paymentAll",
+        "version": "1.0.2",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{inputs.mint} is owned by TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb\" does not hold",
+        "failed": {
+          "input": "mint",
+          "message": "the mint is not a Token-2022 mint"
+        },
+        "inputs": null
+      }
+    ]
+  },
+  "matches {\"body\":{\"inputs\":{\"from\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"minReceived\":{\"decimal\":\"1\"},\"mint\":\"6FY2rwh5wWrtSveAG9t9ANc2YsrChNasVSEpMQubJcXd\",\"to\":\"8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.paymentAll\",\"version\":\"1.0.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/splToken.paymentAll",
+        "version": "1.0.2",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "applies",
+        "reason": null,
+        "failed": null,
+        "inputs": {
+          "from": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
+          "to": "8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm",
+          "mint": "6FY2rwh5wWrtSveAG9t9ANc2YsrChNasVSEpMQubJcXd",
+          "minReceived": "1000000"
+        }
+      },
+      {
+        "id": "chewing.glass/token2022.paymentAll",
+        "version": "1.0.2",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{inputs.mint} is owned by TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb\" does not hold",
+        "failed": {
+          "input": "mint",
+          "message": "the mint is not a Token-2022 mint"
+        },
+        "inputs": null
+      }
+    ]
+  },
+  "matches {\"body\":{\"inputs\":{\"from\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"minReceived\":{\"decimal\":\"1\"},\"mint\":\"J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn\",\"to\":\"8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.paymentAll\",\"version\":\"1.0.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/splToken.paymentAll",
+        "version": "1.0.2",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "applies",
+        "reason": null,
+        "failed": null,
+        "inputs": {
+          "from": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
+          "to": "8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm",
+          "mint": "J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn",
+          "minReceived": "1000000000"
         }
       },
       {

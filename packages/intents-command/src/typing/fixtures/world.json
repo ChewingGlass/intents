@@ -1,6 +1,6 @@
 {
   "service": "http://127.0.0.1:8790",
-  "organizations": ["team.test", "chewing.glass", "bunker"],
+  "organizations": ["chewing.glass", "bunker"],
   "definitions": [
     {
       "spec": "sdp-intents@2",
@@ -126,6 +126,33 @@
         {
           "noOtherOutflows": {
             "from": "{inputs.creator}"
+          }
+        }
+      ]
+    },
+    {
+      "spec": "sdp-intents@2",
+      "kind": "interface",
+      "id": "chewing.glass/registry.setDefinitionPauseAuthority",
+      "version": "1.0.0",
+      "inputs": [
+        {
+          "name": "pauseAuthority",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "newPauseAuthority",
+          "type": "address"
+        }
+      ],
+      "outputs": [],
+      "display": "Hand definition pause authority to {inputs.newPauseAuthority}",
+      "keywords": ["pause authority", "kill switch"],
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.pauseAuthority}"
           }
         }
       ]
@@ -770,6 +797,35 @@
         {
           "noOtherOutflows": {
             "from": "{inputs.owner}"
+          }
+        }
+      ]
+    },
+    {
+      "spec": "sdp-intents@2",
+      "kind": "interface",
+      "id": "bunker/configAuthority.set",
+      "version": "1.0.0",
+      "inputs": [
+        {
+          "name": "vault",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "configAuthority",
+          "type": "address"
+        }
+      ],
+      "outputs": [],
+      "display": "Set bunker config authority to {inputs.configAuthority}",
+      "keywords": ["config authority", "cold key", "admin"],
+      "postConditions": [
+        {
+          "outflow": {
+            "from": "{inputs.vault}",
+            "mint": "11111111111111111111111111111111",
+            "max": "0"
           }
         }
       ]
@@ -1570,7 +1626,8 @@
         },
         {
           "name": "owner",
-          "type": "address"
+          "type": "address",
+          "signer": true
         }
       ],
       "outputs": [],
@@ -1659,6 +1716,42 @@
       ],
       "display": "Quote deposit of {inputs.amount} {inputs.asset} into {inputs.vault}",
       "postConditions": []
+    },
+    {
+      "spec": "sdp-intents@2",
+      "kind": "interface",
+      "id": "chewing.glass/registry.setDefinitionPaused",
+      "version": "1.0.0",
+      "inputs": [
+        {
+          "name": "authority",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "document",
+          "type": "string"
+        },
+        {
+          "name": "paused",
+          "type": "bool"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "kind",
+          "type": "string"
+        }
+      ],
+      "display": "Set {inputs.document} paused {inputs.paused}",
+      "keywords": ["pause", "unpause", "kill switch"],
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.authority}"
+          }
+        }
+      ]
     },
     {
       "spec": "sdp-intents@2",
@@ -4209,6 +4302,15 @@
       ]
     ],
     [
+      "chewing.glass/registry.setDefinitionPaused",
+      [
+        {
+          "id": "chewing.glass/sdp.registry.setDefinitionPaused",
+          "version": "1.0.0"
+        }
+      ]
+    ],
+    [
       "chewing.glass/liquidity.add",
       [
         {
@@ -4416,14 +4518,19 @@
       ]
     ],
     [
+      "bunker/configAuthority.set",
+      [
+        {
+          "id": "bunker/bunker.configAuthority.set",
+          "version": "1.0.0"
+        }
+      ]
+    ],
+    [
       "bunker/owner.set",
       [
         {
           "id": "bunker/bunker.owner.set.ed25519",
-          "version": "1.0.0"
-        },
-        {
-          "id": "bunker/bunker.owner.set.mlDsa44",
           "version": "1.0.0"
         }
       ]
@@ -4777,6 +4884,15 @@
       ]
     ],
     [
+      "chewing.glass/registry.setDefinitionPauseAuthority",
+      [
+        {
+          "id": "chewing.glass/sdp.registry.setDefinitionPauseAuthority",
+          "version": "1.0.0"
+        }
+      ]
+    ],
+    [
       "chewing.glass/registry.undeprecate",
       [
         {
@@ -5048,8 +5164,8 @@
         "symbol": "SOL",
         "name": "SOL",
         "decimals": 9,
-        "amount": 2.165011817,
-        "units": "2165011817"
+        "amount": 2.156971817,
+        "units": "2156971817"
       },
       {
         "mint": "FRBsLX5yuWaNrQDoQ3VzAjT4SmZrjisNKgyzhzwuz36o",

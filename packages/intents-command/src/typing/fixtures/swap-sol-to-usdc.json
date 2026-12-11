@@ -150,80 +150,6 @@
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"buy\":\"11111111111111111111111111111111\",\"minOut\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"sell\":\"FRBsLX5yuWaNrQDoQ3VzAjT4SmZrjisNKgyzhzwuz36o\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.swap\",\"version\":\"2.1.0\"}": {
-    "answer": [
-      {
-        "id": "chewing.glass/pumpFun.curve.swap.buy",
-        "version": "2.0.0",
-        "recipe": "static",
-        "approved": true,
-        "deprecation": null,
-        "status": "doesNotApply",
-        "reason": "the check \"{inputs.sell} is 11111111111111111111111111111111\" does not hold",
-        "failed": {
-          "input": "sell",
-          "message": "pump.fun buys only with SOL"
-        },
-        "inputs": null
-      },
-      {
-        "id": "chewing.glass/pumpFun.curve.swap.sell",
-        "version": "2.0.0",
-        "recipe": "static",
-        "approved": true,
-        "deprecation": null,
-        "status": "doesNotApply",
-        "reason": "the check \"{inputs.sell} is owned by TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb\" does not hold",
-        "failed": {
-          "input": "sell",
-          "message": "the token is not a pump.fun coin"
-        },
-        "inputs": null
-      },
-      {
-        "id": "chewing.glass/orca.whirlpools.swap",
-        "version": "2.0.0",
-        "recipe": "program",
-        "approved": true,
-        "deprecation": null,
-        "status": "doesNotApply",
-        "reason": "the check \"{inputs.pool} is present\" does not hold",
-        "failed": {
-          "input": "pool",
-          "message": "no Orca pool trades these two tokens"
-        },
-        "inputs": null
-      },
-      {
-        "id": "chewing.glass/orca.whirlpools.swap.fromSol",
-        "version": "2.0.0",
-        "recipe": "program",
-        "approved": true,
-        "deprecation": null,
-        "status": "doesNotApply",
-        "reason": "the check \"{inputs.sell} is 11111111111111111111111111111111\" does not hold",
-        "failed": {
-          "input": "sell",
-          "message": "the swap does not sell SOL"
-        },
-        "inputs": null
-      },
-      {
-        "id": "chewing.glass/orca.whirlpools.swap.toSol",
-        "version": "2.0.0",
-        "recipe": "program",
-        "approved": true,
-        "deprecation": null,
-        "status": "doesNotApply",
-        "reason": "the check \"{inputs.pool} is present\" does not hold",
-        "failed": {
-          "input": "pool",
-          "message": "no Orca pool trades these two tokens"
-        },
-        "inputs": null
-      }
-    ]
-  },
   "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"buy\":\"11111111111111111111111111111111\",\"minOut\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"sell\":\"BRjpCHtyQLNCo8gqRUr8jtdAj5AjPYQaoqbvcZiHok1k\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.swap\",\"version\":\"2.1.0\"}": {
     "answer": [
       {
@@ -298,155 +224,81 @@
       }
     ]
   },
+  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"buy\":\"11111111111111111111111111111111\",\"minOut\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"sell\":\"FRBsLX5yuWaNrQDoQ3VzAjT4SmZrjisNKgyzhzwuz36o\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.swap\",\"version\":\"2.1.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/pumpFun.curve.swap.buy",
+        "version": "2.0.0",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{inputs.sell} is 11111111111111111111111111111111\" does not hold",
+        "failed": {
+          "input": "sell",
+          "message": "pump.fun buys only with SOL"
+        },
+        "inputs": null
+      },
+      {
+        "id": "chewing.glass/pumpFun.curve.swap.sell",
+        "version": "2.0.0",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{inputs.sell} is owned by TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb\" does not hold",
+        "failed": {
+          "input": "sell",
+          "message": "the token is not a pump.fun coin"
+        },
+        "inputs": null
+      },
+      {
+        "id": "chewing.glass/orca.whirlpools.swap",
+        "version": "2.0.0",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{inputs.pool} is present\" does not hold",
+        "failed": {
+          "input": "pool",
+          "message": "no Orca pool trades these two tokens"
+        },
+        "inputs": null
+      },
+      {
+        "id": "chewing.glass/orca.whirlpools.swap.fromSol",
+        "version": "2.0.0",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{inputs.sell} is 11111111111111111111111111111111\" does not hold",
+        "failed": {
+          "input": "sell",
+          "message": "the swap does not sell SOL"
+        },
+        "inputs": null
+      },
+      {
+        "id": "chewing.glass/orca.whirlpools.swap.toSol",
+        "version": "2.0.0",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{inputs.pool} is present\" does not hold",
+        "failed": {
+          "input": "pool",
+          "message": "no Orca pool trades these two tokens"
+        },
+        "inputs": null
+      }
+    ]
+  },
   "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"buy\":\"FRBsLX5yuWaNrQDoQ3VzAjT4SmZrjisNKgyzhzwuz36o\",\"minOut\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"sell\":\"11111111111111111111111111111111\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.swap\",\"version\":\"2.1.0\"}": {
-    "answer": [
-      {
-        "id": "chewing.glass/pumpFun.curve.swap.buy",
-        "version": "2.0.0",
-        "recipe": "static",
-        "approved": true,
-        "deprecation": null,
-        "status": "doesNotApply",
-        "reason": "the check \"{inputs.buy} is owned by TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb\" does not hold",
-        "failed": {
-          "input": "buy",
-          "message": "the token is not a pump.fun coin"
-        },
-        "inputs": null
-      },
-      {
-        "id": "chewing.glass/pumpFun.curve.swap.sell",
-        "version": "2.0.0",
-        "recipe": "static",
-        "approved": true,
-        "deprecation": null,
-        "status": "doesNotApply",
-        "reason": "the check \"{inputs.buy} is 11111111111111111111111111111111\" does not hold",
-        "failed": {
-          "input": "buy",
-          "message": "pump.fun sells only for SOL"
-        },
-        "inputs": null
-      },
-      {
-        "id": "chewing.glass/orca.whirlpools.swap",
-        "version": "2.0.0",
-        "recipe": "program",
-        "approved": true,
-        "deprecation": null,
-        "status": "doesNotApply",
-        "reason": "the check \"{inputs.pool} is present\" does not hold",
-        "failed": {
-          "input": "pool",
-          "message": "no Orca pool trades these two tokens"
-        },
-        "inputs": null
-      },
-      {
-        "id": "chewing.glass/orca.whirlpools.swap.fromSol",
-        "version": "2.0.0",
-        "recipe": "program",
-        "approved": true,
-        "deprecation": null,
-        "status": "doesNotApply",
-        "reason": "the check \"{inputs.pool} is present\" does not hold",
-        "failed": {
-          "input": "pool",
-          "message": "no Orca pool trades these two tokens"
-        },
-        "inputs": null
-      },
-      {
-        "id": "chewing.glass/orca.whirlpools.swap.toSol",
-        "version": "2.0.0",
-        "recipe": "program",
-        "approved": true,
-        "deprecation": null,
-        "status": "doesNotApply",
-        "reason": "the check \"{inputs.buy} is 11111111111111111111111111111111\" does not hold",
-        "failed": {
-          "input": "buy",
-          "message": "the swap does not buy SOL"
-        },
-        "inputs": null
-      }
-    ]
-  },
-  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"buy\":\"BRjpCHtyQLNCo8gqRUr8jtdAj5AjPYQaoqbvcZiHok1k\",\"minOut\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"sell\":\"11111111111111111111111111111111\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.swap\",\"version\":\"2.1.0\"}": {
-    "answer": [
-      {
-        "id": "chewing.glass/pumpFun.curve.swap.buy",
-        "version": "2.0.0",
-        "recipe": "static",
-        "approved": true,
-        "deprecation": null,
-        "status": "doesNotApply",
-        "reason": "the check \"{inputs.buy} is owned by TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb\" does not hold",
-        "failed": {
-          "input": "buy",
-          "message": "the token is not a pump.fun coin"
-        },
-        "inputs": null
-      },
-      {
-        "id": "chewing.glass/pumpFun.curve.swap.sell",
-        "version": "2.0.0",
-        "recipe": "static",
-        "approved": true,
-        "deprecation": null,
-        "status": "doesNotApply",
-        "reason": "the check \"{inputs.buy} is 11111111111111111111111111111111\" does not hold",
-        "failed": {
-          "input": "buy",
-          "message": "pump.fun sells only for SOL"
-        },
-        "inputs": null
-      },
-      {
-        "id": "chewing.glass/orca.whirlpools.swap",
-        "version": "2.0.0",
-        "recipe": "program",
-        "approved": true,
-        "deprecation": null,
-        "status": "doesNotApply",
-        "reason": "the check \"{inputs.pool} is present\" does not hold",
-        "failed": {
-          "input": "pool",
-          "message": "no Orca pool trades these two tokens"
-        },
-        "inputs": null
-      },
-      {
-        "id": "chewing.glass/orca.whirlpools.swap.fromSol",
-        "version": "2.0.0",
-        "recipe": "program",
-        "approved": true,
-        "deprecation": null,
-        "status": "doesNotApply",
-        "reason": "the check \"{inputs.pool} is present\" does not hold",
-        "failed": {
-          "input": "pool",
-          "message": "no Orca pool trades these two tokens"
-        },
-        "inputs": null
-      },
-      {
-        "id": "chewing.glass/orca.whirlpools.swap.toSol",
-        "version": "2.0.0",
-        "recipe": "program",
-        "approved": true,
-        "deprecation": null,
-        "status": "doesNotApply",
-        "reason": "the check \"{inputs.buy} is 11111111111111111111111111111111\" does not hold",
-        "failed": {
-          "input": "buy",
-          "message": "the swap does not buy SOL"
-        },
-        "inputs": null
-      }
-    ]
-  },
-  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"buy\":\"4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU\",\"minOut\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"sell\":\"11111111111111111111111111111111\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.swap\",\"version\":\"2.1.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/pumpFun.curve.swap.buy",
@@ -597,81 +449,7 @@
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"buy\":\"oreoU2P8bN6jkk3jbaiVxYnG1dCXcYxwhwyK9jSybcp\",\"minOut\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"sell\":\"11111111111111111111111111111111\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.swap\",\"version\":\"2.1.0\"}": {
-    "answer": [
-      {
-        "id": "chewing.glass/pumpFun.curve.swap.buy",
-        "version": "2.0.0",
-        "recipe": "static",
-        "approved": true,
-        "deprecation": null,
-        "status": "doesNotApply",
-        "reason": "the check \"{inputs.buy} is owned by TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb\" does not hold",
-        "failed": {
-          "input": "buy",
-          "message": "the token is not a pump.fun coin"
-        },
-        "inputs": null
-      },
-      {
-        "id": "chewing.glass/pumpFun.curve.swap.sell",
-        "version": "2.0.0",
-        "recipe": "static",
-        "approved": true,
-        "deprecation": null,
-        "status": "doesNotApply",
-        "reason": "the check \"{inputs.buy} is 11111111111111111111111111111111\" does not hold",
-        "failed": {
-          "input": "buy",
-          "message": "pump.fun sells only for SOL"
-        },
-        "inputs": null
-      },
-      {
-        "id": "chewing.glass/orca.whirlpools.swap",
-        "version": "2.0.0",
-        "recipe": "program",
-        "approved": true,
-        "deprecation": null,
-        "status": "doesNotApply",
-        "reason": "the check \"{inputs.pool} is present\" does not hold",
-        "failed": {
-          "input": "pool",
-          "message": "no Orca pool trades these two tokens"
-        },
-        "inputs": null
-      },
-      {
-        "id": "chewing.glass/orca.whirlpools.swap.fromSol",
-        "version": "2.0.0",
-        "recipe": "program",
-        "approved": true,
-        "deprecation": null,
-        "status": "doesNotApply",
-        "reason": "the check \"{inputs.pool} is present\" does not hold",
-        "failed": {
-          "input": "pool",
-          "message": "no Orca pool trades these two tokens"
-        },
-        "inputs": null
-      },
-      {
-        "id": "chewing.glass/orca.whirlpools.swap.toSol",
-        "version": "2.0.0",
-        "recipe": "program",
-        "approved": true,
-        "deprecation": null,
-        "status": "doesNotApply",
-        "reason": "the check \"{inputs.buy} is 11111111111111111111111111111111\" does not hold",
-        "failed": {
-          "input": "buy",
-          "message": "the swap does not buy SOL"
-        },
-        "inputs": null
-      }
-    ]
-  },
-  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"buy\":\"J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn\",\"minOut\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"sell\":\"11111111111111111111111111111111\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.swap\",\"version\":\"2.1.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"buy\":\"BRjpCHtyQLNCo8gqRUr8jtdAj5AjPYQaoqbvcZiHok1k\",\"minOut\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"sell\":\"11111111111111111111111111111111\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.swap\",\"version\":\"2.1.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/pumpFun.curve.swap.buy",
@@ -819,7 +597,229 @@
       }
     ]
   },
+  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"buy\":\"oreoU2P8bN6jkk3jbaiVxYnG1dCXcYxwhwyK9jSybcp\",\"minOut\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"sell\":\"11111111111111111111111111111111\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.swap\",\"version\":\"2.1.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/pumpFun.curve.swap.buy",
+        "version": "2.0.0",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{inputs.buy} is owned by TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb\" does not hold",
+        "failed": {
+          "input": "buy",
+          "message": "the token is not a pump.fun coin"
+        },
+        "inputs": null
+      },
+      {
+        "id": "chewing.glass/pumpFun.curve.swap.sell",
+        "version": "2.0.0",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{inputs.buy} is 11111111111111111111111111111111\" does not hold",
+        "failed": {
+          "input": "buy",
+          "message": "pump.fun sells only for SOL"
+        },
+        "inputs": null
+      },
+      {
+        "id": "chewing.glass/orca.whirlpools.swap",
+        "version": "2.0.0",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{inputs.pool} is present\" does not hold",
+        "failed": {
+          "input": "pool",
+          "message": "no Orca pool trades these two tokens"
+        },
+        "inputs": null
+      },
+      {
+        "id": "chewing.glass/orca.whirlpools.swap.fromSol",
+        "version": "2.0.0",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{inputs.pool} is present\" does not hold",
+        "failed": {
+          "input": "pool",
+          "message": "no Orca pool trades these two tokens"
+        },
+        "inputs": null
+      },
+      {
+        "id": "chewing.glass/orca.whirlpools.swap.toSol",
+        "version": "2.0.0",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{inputs.buy} is 11111111111111111111111111111111\" does not hold",
+        "failed": {
+          "input": "buy",
+          "message": "the swap does not buy SOL"
+        },
+        "inputs": null
+      }
+    ]
+  },
   "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"buy\":\"6FY2rwh5wWrtSveAG9t9ANc2YsrChNasVSEpMQubJcXd\",\"minOut\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"sell\":\"11111111111111111111111111111111\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.swap\",\"version\":\"2.1.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/pumpFun.curve.swap.buy",
+        "version": "2.0.0",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{inputs.buy} is owned by TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb\" does not hold",
+        "failed": {
+          "input": "buy",
+          "message": "the token is not a pump.fun coin"
+        },
+        "inputs": null
+      },
+      {
+        "id": "chewing.glass/pumpFun.curve.swap.sell",
+        "version": "2.0.0",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{inputs.buy} is 11111111111111111111111111111111\" does not hold",
+        "failed": {
+          "input": "buy",
+          "message": "pump.fun sells only for SOL"
+        },
+        "inputs": null
+      },
+      {
+        "id": "chewing.glass/orca.whirlpools.swap",
+        "version": "2.0.0",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{inputs.pool} is present\" does not hold",
+        "failed": {
+          "input": "pool",
+          "message": "no Orca pool trades these two tokens"
+        },
+        "inputs": null
+      },
+      {
+        "id": "chewing.glass/orca.whirlpools.swap.fromSol",
+        "version": "2.0.0",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{inputs.pool} is present\" does not hold",
+        "failed": {
+          "input": "pool",
+          "message": "no Orca pool trades these two tokens"
+        },
+        "inputs": null
+      },
+      {
+        "id": "chewing.glass/orca.whirlpools.swap.toSol",
+        "version": "2.0.0",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{inputs.buy} is 11111111111111111111111111111111\" does not hold",
+        "failed": {
+          "input": "buy",
+          "message": "the swap does not buy SOL"
+        },
+        "inputs": null
+      }
+    ]
+  },
+  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"buy\":\"J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn\",\"minOut\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"sell\":\"11111111111111111111111111111111\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.swap\",\"version\":\"2.1.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/pumpFun.curve.swap.buy",
+        "version": "2.0.0",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{inputs.buy} is owned by TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb\" does not hold",
+        "failed": {
+          "input": "buy",
+          "message": "the token is not a pump.fun coin"
+        },
+        "inputs": null
+      },
+      {
+        "id": "chewing.glass/pumpFun.curve.swap.sell",
+        "version": "2.0.0",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{inputs.buy} is 11111111111111111111111111111111\" does not hold",
+        "failed": {
+          "input": "buy",
+          "message": "pump.fun sells only for SOL"
+        },
+        "inputs": null
+      },
+      {
+        "id": "chewing.glass/orca.whirlpools.swap",
+        "version": "2.0.0",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{inputs.pool} is present\" does not hold",
+        "failed": {
+          "input": "pool",
+          "message": "no Orca pool trades these two tokens"
+        },
+        "inputs": null
+      },
+      {
+        "id": "chewing.glass/orca.whirlpools.swap.fromSol",
+        "version": "2.0.0",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{inputs.pool} is present\" does not hold",
+        "failed": {
+          "input": "pool",
+          "message": "no Orca pool trades these two tokens"
+        },
+        "inputs": null
+      },
+      {
+        "id": "chewing.glass/orca.whirlpools.swap.toSol",
+        "version": "2.0.0",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{inputs.buy} is 11111111111111111111111111111111\" does not hold",
+        "failed": {
+          "input": "buy",
+          "message": "the swap does not buy SOL"
+        },
+        "inputs": null
+      }
+    ]
+  },
+  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"buy\":\"4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU\",\"minOut\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"sell\":\"11111111111111111111111111111111\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.swap\",\"version\":\"2.1.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/pumpFun.curve.swap.buy",
@@ -1263,18 +1263,18 @@
       "recipe": "remote outputs",
       "outputs": {
         "minOut": {
-          "amount": "9657846",
+          "amount": "9580805",
           "decimals": 6,
-          "uiAmountString": "9.657846",
+          "uiAmountString": "9.580805",
           "mint": "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU"
         }
       },
-      "rawOutputs": "f65d930000000000",
-      "message": "quote 9.657846 of 4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU for 1 of SOL in Orca pool 75cFnbvdn4ZXf5SoY4JMrY2PvWgb1FrxqGLw8NtaHwpE, as the service prices it over the pool's ticks, less 100 bps",
+      "rawOutputs": "0531920000000000",
+      "message": "quote 9.580805 of 4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU for 1 of SOL in Orca pool 75cFnbvdn4ZXf5SoY4JMrY2PvWgb1FrxqGLw8NtaHwpE, as the service prices it over the pool's ticks, less 100 bps",
       "display": "Quote swap of 1 SOL for 4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU"
     }
   },
-  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"buy\":\"4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU\",\"minOut\":{\"decimal\":\"9.657846\"},\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"sell\":\"11111111111111111111111111111111\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.swap\",\"version\":\"2.1.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"buy\":\"4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU\",\"minOut\":{\"decimal\":\"9.580805\"},\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"sell\":\"11111111111111111111111111111111\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.swap\",\"version\":\"2.1.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/pumpFun.curve.swap.buy",
@@ -1351,7 +1351,7 @@
   "decimals \"4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU\"": {
     "answer": 6
   },
-  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"buy\":\"4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU\",\"minOut\":{\"decimal\":\"9.657846\"},\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"pool\":\"75cFnbvdn4ZXf5SoY4JMrY2PvWgb1FrxqGLw8NtaHwpE\",\"sell\":\"11111111111111111111111111111111\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.swap\",\"version\":\"2.1.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"buy\":\"4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU\",\"minOut\":{\"decimal\":\"9.580805\"},\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"pool\":\"75cFnbvdn4ZXf5SoY4JMrY2PvWgb1FrxqGLw8NtaHwpE\",\"sell\":\"11111111111111111111111111111111\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.swap\",\"version\":\"2.1.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/orca.whirlpools.swap.fromSol",
@@ -1367,7 +1367,7 @@
           "sell": "11111111111111111111111111111111",
           "buy": "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU",
           "amount": "1000000000",
-          "minOut": "9657846",
+          "minOut": "9580805",
           "pool": "75cFnbvdn4ZXf5SoY4JMrY2PvWgb1FrxqGLw8NtaHwpE"
         }
       },

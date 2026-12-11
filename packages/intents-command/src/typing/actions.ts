@@ -160,14 +160,14 @@ export const WALKS: ActionWalk[] = [
     interface: "chewing.glass/token.swap",
     organizations: DEFAULT,
     keys: [type("swap 1 "), pick("sol"), pick("usdc"), TAB],
-    command: "swap 1 sol for usdc min out 9.657846",
+    command: "swap 1 sol for usdc min out 9.580805",
   },
   {
     name: "swap-sol-to-usdc",
     interface: "chewing.glass/token.swap",
     organizations: DEFAULT,
     keys: [type("swap 1 sol to "), pick("usdc"), TAB],
-    command: "swap 1 sol for usdc min out 9.657846",
+    command: "swap 1 sol for usdc min out 9.580805",
     values: { sell: "SOL", buy: "USDC" },
   },
   {
@@ -267,21 +267,21 @@ export const WALKS: ActionWalk[] = [
     interface: "chewing.glass/stake.liquid",
     organizations: DEFAULT,
     keys: [type("liq"), TAB, type("0.00001 "), type("j"), TAB, TAB],
-    command: "liquid stake 0.00001 sol in jito min out 0.000009653",
+    command: "liquid stake 0.00001 sol in jito min out 0.000009652",
   },
   {
     name: "liquid-stake-jito-with-unit",
     interface: "chewing.glass/stake.liquid",
     organizations: DEFAULT,
     keys: [type("liquid stake 0.00001 sol in jito "), TAB],
-    command: "liquid stake 0.00001 sol in jito min out 0.000009653",
+    command: "liquid stake 0.00001 sol in jito min out 0.000009652",
   },
   {
     name: "liquid-stake-marinade",
     interface: "chewing.glass/stake.liquid",
     organizations: DEFAULT,
     keys: [type("liquid stake 0.01 "), pick("marinade"), TAB],
-    command: "liquid stake 0.01 sol in marinade min out 0.009049658",
+    command: "liquid stake 0.01 sol in marinade min out 0.009048364",
   },
   {
     name: "deposit-sol-kamino",
@@ -403,6 +403,16 @@ export const WALKS: ActionWalk[] = [
     ],
     ["set-head", "chewing.glass/registry.setHead", `set head to ${RECIPIENT}`],
     [
+      "pause-definition",
+      "chewing.glass/registry.setDefinitionPaused",
+      "set chewing.glass/token.transfer paused yes",
+    ],
+    [
+      "set-pause-authority",
+      "chewing.glass/registry.setDefinitionPauseAuthority",
+      `hand definition pause authority to ${RECIPIENT}`,
+    ],
+    [
       "gate-organizations",
       "chewing.glass/registry.setOrganizationsGated",
       "let only registry admin create organizations yes",
@@ -429,6 +439,14 @@ export const WALKS: ActionWalk[] = [
     organizations: WITH_BUNKER,
     keys: [type(`set bunker owner to ${RECIPIENT} `)],
     command: `set bunker owner to ${RECIPIENT}`,
+    blocked: "the new owner signs the change, and the command bar signs only as the vault",
+  },
+  {
+    name: "set-config-authority",
+    interface: "bunker/configAuthority.set",
+    organizations: WITH_BUNKER,
+    keys: [type(`set bunker config authority to ${RECIPIENT} `)],
+    command: `set bunker config authority to ${RECIPIENT}`,
   },
   {
     name: "narrow-scope",

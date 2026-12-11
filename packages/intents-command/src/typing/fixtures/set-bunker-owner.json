@@ -1,38 +1,43 @@
 {
-  "matches {\"body\":{\"inputs\":{\"maxRent\":\"2000000\",\"owner\":\"8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm\",\"vault\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"bunker/owner.set\",\"version\":\"1.0.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"authority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"document\":\"x\",\"paused\":true},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/registry.setDefinitionPaused\",\"version\":\"1.0.0\"}": {
     "answer": [
       {
-        "id": "bunker/bunker.owner.set.ed25519",
+        "id": "chewing.glass/sdp.registry.setDefinitionPaused",
         "version": "1.0.0",
-        "recipe": "static",
+        "recipe": "program",
         "approved": true,
         "deprecation": null,
         "status": "applies",
         "reason": null,
         "failed": null,
         "inputs": {
-          "vault": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
-          "owner": "8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm",
-          "maxRent": "2000000"
+          "authority": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
+          "document": "x",
+          "paused": true
         }
-      },
-      {
-        "id": "bunker/bunker.owner.set.mlDsa44",
-        "version": "1.0.0",
-        "recipe": "static",
-        "approved": true,
-        "deprecation": null,
-        "status": "doesNotApply",
-        "reason": "the check \"{accounts.ownerKey} is owned by BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3 and has its discriminator\" does not hold",
-        "failed": {
-          "input": null,
-          "message": "the new owner registers its ML-DSA-44 key first"
-        },
-        "inputs": null
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"maxRent\":\"2000000\",\"owner\":\"9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM\",\"vault\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"bunker/owner.set\",\"version\":\"1.0.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"authority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"document\":\"bunker\",\"paused\":true},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/registry.setDefinitionPaused\",\"version\":\"1.0.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/sdp.registry.setDefinitionPaused",
+        "version": "1.0.0",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "applies",
+        "reason": null,
+        "failed": null,
+        "inputs": {
+          "authority": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
+          "document": "bunker",
+          "paused": true
+        }
+      }
+    ]
+  },
+  "matches {\"body\":{\"inputs\":{\"maxRent\":\"2156971817\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"vault\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"bunker/owner.set\",\"version\":\"1.0.0\"}": {
     "answer": [
       {
         "id": "bunker/bunker.owner.set.ed25519",
@@ -45,23 +50,28 @@
         "failed": null,
         "inputs": {
           "vault": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
-          "owner": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
-          "maxRent": "2000000"
+          "maxRent": "2156971817",
+          "owner": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE"
         }
-      },
+      }
+    ]
+  },
+  "matches {\"body\":{\"inputs\":{\"maxRent\":\"2000000\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"vault\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"bunker/owner.set\",\"version\":\"1.0.0\"}": {
+    "answer": [
       {
-        "id": "bunker/bunker.owner.set.mlDsa44",
+        "id": "bunker/bunker.owner.set.ed25519",
         "version": "1.0.0",
         "recipe": "static",
         "approved": true,
         "deprecation": null,
-        "status": "doesNotApply",
-        "reason": "the check \"{accounts.ownerKey} is owned by BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3 and has its discriminator\" does not hold",
-        "failed": {
-          "input": null,
-          "message": "the new owner registers its ML-DSA-44 key first"
-        },
-        "inputs": null
+        "status": "applies",
+        "reason": null,
+        "failed": null,
+        "inputs": {
+          "vault": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
+          "owner": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
+          "maxRent": "2000000"
+        }
       }
     ]
   },
@@ -169,12 +179,24 @@
           {
             "name": "systemProgram",
             "address": "11111111111111111111111111111111"
+          },
+          {
+            "name": "newOwner",
+            "address": "{inputs.owner}",
+            "signer": true
           }
         ],
         "instructions": [
           {
             "program": "BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3",
-            "accounts": ["bunker", "vault", "previousOwnerKey", "ownerKey", "systemProgram"],
+            "accounts": [
+              "bunker",
+              "vault",
+              "previousOwnerKey",
+              "ownerKey",
+              "systemProgram",
+              "newOwner"
+            ],
             "data": [
               {
                 "value": "48ca78344d8060c5",
