@@ -18,8 +18,8 @@ pub use cancel::cancel_call;
 pub use rent::rent_exempt;
 pub use sdp_intents_bunker_text::{
     bunker_account_len, BunkerAccount, BunkerAccountError, BunkerHeaderV1, ScopeEntry, ScopeMode, ScopeRule,
-    StoredScope, BUNKER_DISCRIMINATOR, BUNKER_PAUSE, BUNKER_RESERVED_LEN, BUNKER_VERSION, WALLET_LOOKUP_DISCRIMINATOR,
-    WALLET_LOOKUP_LEN,
+    StoredScope, BUNKER_DISCRIMINATOR, BUNKER_PAUSE, BUNKER_RESERVED_LEN, BUNKER_VERSION, OPENED_BUNKER_LEN,
+    WALLET_LOOKUP_DISCRIMINATOR, WALLET_LOOKUP_LEN,
 };
 pub use sdp_intents_bunker_text::{proposal_expiry_in_bounds, OwnerProposal, LONGEST_PROPOSAL_SECONDS};
 pub use sdp_intents_bunker_text::{

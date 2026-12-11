@@ -10,6 +10,7 @@ use sdp_intents_planner::Plan;
 use sdp_intents_squads::{EXECUTE, INITIATE, VOTE};
 
 use super::admin::{run_admin, AdminIntent};
+use super::relay_outflow::organization_transfer;
 use super::release::{propose_release, release_setup, vote_on_release};
 use super::*;
 use crate::intents::read;
@@ -21,18 +22,23 @@ const APPROVE: &str = "interface:chewing.glass/multisig.approve@^2";
 const PROPOSE: &str = "interface:chewing.glass/multisig.propose@^1";
 
 #[test]
-fn a_new_bunker_requires_a_signed_widening_for_another_organization() {
+fn a_new_bunker_runs_prototype_intents_and_requires_a_widening_for_another_organization() {
     let owner = Keypair::new();
     let (mut setup, relayer) = new_bunker_setup(&owner, VOTE).unwrap();
     let vault = setup.voter;
     setup.svm.airdrop(&vault, 2 * SOL).unwrap();
 
-    let denied = send_one(&mut setup, &owner, &relayer, Transfer::Static).unwrap_err();
+    assert_eq!(send_one(&mut setup, &owner, &relayer, Transfer::Static).unwrap(), SOL);
+
+    let plan = organization_transfer(&mut setup, &relayer, "ore.com").unwrap();
+    let call = bunker_call(&mut setup, &plan, &owner).unwrap();
+    let denied = send_signed(&mut setup, &owner, &relayer, &call, &call.text).unwrap_err();
     assert!(denied.is(bunker::BunkerError::OutOfScope), "{denied}");
 
-    let widening = AdminIntent::widen(&vault, &[TRANSFER], ScopeMode::Scoped);
+    let widening = AdminIntent::widen(&vault, &["org:ore.com"], ScopeMode::Scoped);
     run_admin(&mut setup, &owner, &relayer, &widening).unwrap();
-    send_one(&mut setup, &owner, &relayer, Transfer::Static).unwrap();
+    let call = bunker_call(&mut setup, &plan, &owner).unwrap();
+    send_signed(&mut setup, &owner, &relayer, &call, &call.text).unwrap();
 }
 
 /// The exact entry of a definition: `impl:<id>@<version>`.

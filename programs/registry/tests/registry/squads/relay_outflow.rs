@@ -247,7 +247,7 @@ fn open_with_execute(cases: &mut Cases) -> Result<(), Failure> {
     let slot_hashes = setup.svm.get_account(&SLOT_HASHES_SYSVAR).ok_or_else(|| failure("no slot hashes".to_owned()))?;
     let newest = RecentSlot::newest(&slot_hashes.data).ok_or_else(|| failure("no slot hash".to_owned()))?;
 
-    let plan = foundation_transfer(&mut setup, &relayer)?;
+    let plan = organization_transfer(&mut setup, &relayer, "solana.org")?;
     let state = BunkerState {
         owner: &owner_address,
         addresses,
@@ -277,12 +277,13 @@ fn open_with_execute(cases: &mut Cases) -> Result<(), Failure> {
     Ok(())
 }
 
-fn foundation_transfer(setup: &mut Setup, relayer: &Keypair) -> Result<Plan, Failure> {
+pub(super) fn organization_transfer(setup: &mut Setup, relayer: &Keypair, name: &str) -> Result<Plan, Failure> {
     setup.svm.airdrop(&setup.to, SOL).map_err(|error| failure(format!("{:?}", error.err)))?;
-    let organization = Organization::create(&mut setup.svm, "solana.org")?;
+    let organization = Organization::create(&mut setup.svm, name)?;
     let mut catalog = catalog(&organization);
-    let interface = definitions::TOKEN_TRANSFER.replace("chewing.glass/", "solana.org/");
-    let implementation = definitions::SYSTEM_TRANSFER.replace("chewing.glass/", "solana.org/");
+    let prefix = format!("{name}/");
+    let interface = definitions::TOKEN_TRANSFER.replace("chewing.glass/", &prefix);
+    let implementation = definitions::SYSTEM_TRANSFER.replace("chewing.glass/", &prefix);
     let interface = catalog.compile_interface(&interface).map_err(report)?.bytes.clone();
     let implementation = catalog.compile_implementation(&implementation).map_err(report)?.bytes.clone();
     organization.publish_approved(
@@ -292,8 +293,8 @@ fn foundation_transfer(setup: &mut Setup, relayer: &Keypair) -> Result<Plan, Fai
     )?;
 
     let intent = format!(
-        r#"{{ "spec": "sdp-intents@2", "kind": "intent", "interface": "solana.org/token.transfer@^1",
-             "implementation": "solana.org/system.token.transfer@^1",
+        r#"{{ "spec": "sdp-intents@2", "kind": "intent", "interface": "{name}/token.transfer@^1",
+             "implementation": "{name}/system.token.transfer@^1",
              "inputs": {{ "from": "{}", "to": "{}", "mint": "11111111111111111111111111111111", "amount": "10000000" }} }}"#,
         setup.voter, setup.to
     );

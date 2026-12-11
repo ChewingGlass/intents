@@ -6,7 +6,7 @@
 //
 // It sends 1 USDC from the vault to bob, then shows the bunker refuse other text and a replay.
 
-import { SYSTEM, TOKEN_PROGRAM, USDC, allowPlaygroundIntents, bookOf, call, expect, openBunkerWithLocalPayer, poll, rpcClient, textSigner, tokenAmount } from "./surfnet.mjs";
+import { SYSTEM, TOKEN_PROGRAM, USDC, bookOf, call, expect, openBunkerWithLocalPayer, poll, rpcClient, textSigner, tokenAmount } from "./surfnet.mjs";
 
 const RPC = process.argv[2] ?? "http://127.0.0.1:8899";
 const SERVICE = "http://127.0.0.1:8787";
@@ -27,7 +27,6 @@ expect(bunker.owner === owner && bunker.vaultIndex === 0, "the open bunker names
 
 await rpc("surfnet_setAccount", [bunker.vault, { lamports: 1_000_000_000 }]);
 await rpc("surfnet_setTokenAccount", [bunker.vault, USDC, { amount: 10_000_000, state: "initialized" }, TOKEN_PROGRAM]);
-await allowPlaygroundIntents({ service: SERVICE, bunker, owner: ownerKey, feePayer: payer });
 
 const transfer = {
   spec: "sdp-intents@2",

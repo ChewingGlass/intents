@@ -17,7 +17,6 @@ import {
   SYSTEM,
   TOKEN_PROGRAM,
   USDC,
-  allowPlaygroundIntents,
   base58,
   bunkerPlan,
   call,
@@ -56,7 +55,6 @@ const read = () => call(SERVICE, `/v1/bunkers/${bunker.bunker}`);
 console.log(`bunker ${bunker.bunker}, vault ${bunker.vault}, owner A ${ownerA.address}`);
 await rpc("surfnet_setAccount", [bunker.vault, { lamports: 1_000_000_000 }]);
 await rpc("surfnet_setTokenAccount", [bunker.vault, USDC, { amount: 10_000_000, state: "initialized" }, TOKEN_PROGRAM]);
-await allowPlaygroundIntents({ service: SERVICE, bunker, owner: ownerA, feePayer: payer });
 for (const owner of [ownerA, ownerB]) await rpc("surfnet_setAccount", [owner.address, { lamports: 100_000_000 }]);
 
 const transfer = (feePayer = payer) =>
@@ -203,7 +201,5 @@ const history = await call(SERVICE, `/v1/wallets/${bunker.vault}/history?limit=2
 const intents = history.transactions.flatMap((entry) => entry.intents ?? []);
 for (const intent of intents) console.log(`  ${intent.message?.split("\n")[0] ?? intent.error}: signed ${intent.signed}`);
 const proposals = intents.filter((intent) => intent.interface?.startsWith("bunker/owner.propose@"));
-const grants = intents.filter((intent) => intent.interface?.startsWith("bunker/scope.widen@"));
 expect(proposals.length === 3 && proposals.every((intent) => intent.signed === true), "each proposal renders and verifies with the owner that signed it");
-expect(grants.length === 1 && grants.every((intent) => intent.signed === true), "history verifies the signed scope grant");
-expect(intents.length === 7 && intents.every((intent) => intent.signed === true), "each text verifies with the owner of its time");
+expect(intents.length === 6 && intents.every((intent) => intent.signed === true), "each text verifies with the owner of its time");

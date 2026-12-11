@@ -61,7 +61,7 @@ describe("permitsAdminIntent", () => {
   it("lets a new bunker administer its scope", () => {
     const scope = {
       mode: "scoped",
-      entries: [{ name: "org:bunker" }, { name: "org:solana.org" }],
+      entries: [{ name: "org:bunker" }, { name: "org:solana.org" }, { name: "org:chewing.glass" }],
     } satisfies ScopeEntries;
 
     expect(permitsAdminIntent(scope, "widenScope")).toBe(true);

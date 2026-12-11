@@ -52,8 +52,9 @@ pub use scope::{
     candidate_keys, implementation_key, interface_key, organization_key, organization_name_hash, permits,
     stated_implementation, wrapper_key, ExactVersion, ScopeChangeError, ScopeEntry, ScopeError, ScopeKind, ScopeMode,
     ScopeNarrowing, ScopeRule, ScopeWidening, ADD_VAULT_RULE, ADMIN_ORGANIZATION, BUNKER_SCOPE_ENTRIES_OFFSET,
-    BUNKER_SCOPE_LEN_OFFSET, CANCEL_OWNER_PROPOSAL_RULE, CONFIGURE_RULE, NARROW_SCOPE_RULE, PROPOSE_OWNER_RULE,
-    SCOPE_ENTRY_LEN, SCOPE_NAME_CAPACITY, SET_CONFIG_AUTHORITY_RULE, WIDEN_SCOPE_RULE,
+    BUNKER_SCOPE_LEN_OFFSET, CANCEL_OWNER_PROPOSAL_RULE, CONFIGURE_RULE, DEFAULT_SCOPE_ORGANIZATIONS,
+    NARROW_SCOPE_RULE, OPENED_BUNKER_LEN, PROPOSE_OWNER_RULE, SCOPE_ENTRY_LEN, SCOPE_NAME_CAPACITY,
+    SET_CONFIG_AUTHORITY_RULE, WIDEN_SCOPE_RULE,
 };
 pub use signature_buffer::{
     signature_buffer_len, SignatureBuffer, SignatureBufferError, SignatureBufferHeaderV1,

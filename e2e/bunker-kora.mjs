@@ -3,7 +3,6 @@
 
 import { readFileSync } from "node:fs";
 import {
-  allowPlaygroundIntents,
   call,
   fromBase58,
   expect,
@@ -65,7 +64,6 @@ if (fee.mint !== SYSTEM) {
     feeProgram,
   ]);
 }
-await allowPlaygroundIntents({ service: SERVICE, bunker, owner });
 
 const reopened = await call(SERVICE, "/v1/wallets", {
   type: "bunker",

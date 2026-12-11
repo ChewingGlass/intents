@@ -149,12 +149,11 @@ struct RegistrationCosts {
 impl RegistrationCosts {
     fn read(rent: &[u8]) -> Result<Self, ServiceError> {
         let price = |len| bunker::rent_exempt(rent, len).ok_or_else(|| refused("the Rent sysvar has an invalid price"));
-        let bunker = bunker::bunker_account_len(0).ok_or_else(|| refused("the bunker size is invalid"))?;
         let key_list = bunker::owner_key_len(bunker::OwnerKind::Ed25519, 1)
             .ok_or_else(|| refused("the key account size is invalid"))?;
 
         Ok(Self {
-            bunker: price(bunker)?,
+            bunker: price(bunker::OPENED_BUNKER_LEN)?,
             book: price(bunker::OPENED_BOOK_LEN)?,
             lookup: price(bunker::WALLET_LOOKUP_LEN)?,
             key_list: price(key_list)?,
@@ -289,5 +288,12 @@ mod tests {
         let rent = [&3_480u64.to_le_bytes()[..], &2.0f64.to_le_bytes(), &[50]].concat();
 
         assert_eq!(owner_key_rent(&rent).unwrap(), 153_064_320);
+    }
+
+    #[test]
+    fn the_open_budget_covers_the_bunker_with_its_default_scope() {
+        let rent = [&3_480u64.to_le_bytes()[..], &2.0f64.to_le_bytes(), &[50]].concat();
+
+        assert_eq!(RegistrationCosts::read(&rent).unwrap().bunker, 6_646_800);
     }
 }

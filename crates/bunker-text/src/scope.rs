@@ -41,6 +41,9 @@ pub const SCOPE_NAME_CAPACITY: usize = 94;
 /// What the bunker's slab holds after its header: a `u32` count, then the entries.
 pub const BUNKER_SCOPE_LEN_OFFSET: usize = BUNKER_HEADER_LEN;
 pub const BUNKER_SCOPE_ENTRIES_OFFSET: usize = BUNKER_HEADER_LEN + 4;
+pub const DEFAULT_SCOPE_ORGANIZATIONS: [&str; 3] = [ADMIN_ORGANIZATION, "solana.org", "chewing.glass"];
+pub const OPENED_BUNKER_LEN: usize =
+    8 + BUNKER_SCOPE_ENTRIES_OFFSET + DEFAULT_SCOPE_ORGANIZATIONS.len() * SCOPE_ENTRY_LEN;
 
 /// Whether the vault checks each intent against the entries. The scope's admin intents decide how
 /// the scope can change: a scope that permits neither `bunker/scope.widen` nor

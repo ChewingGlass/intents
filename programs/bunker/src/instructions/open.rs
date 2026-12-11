@@ -1,7 +1,7 @@
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
-use sdp_intents_bunker_text::{bunker_open_text, RecentSlot};
+use sdp_intents_bunker_text::{bunker_open_text, RecentSlot, OPENED_BUNKER_LEN};
 use sdp_intents_inner_intent::{REGISTRY, SLOT_HASHES};
 use sdp_intents_owner_schemes::OwnerKind;
 use sdp_intents_spec::labels::{LABELS_SEED, OWN_BOOK_NAME_HASH};
@@ -9,7 +9,7 @@ use sdp_intents_spec::Address as SpecAddress;
 
 use crate::new_bunker::{list_bunker, DefaultVaultLabel, ListedOwner};
 use crate::owner_signature::{self, OwnerApproved, OwnerSignatureArgs, SigningOwner};
-use crate::scope_entries::{self, DEFAULT_SCOPE_CAPACITY};
+use crate::scope_entries;
 use crate::state::{
     Bunker, BunkerV1, WalletLookupV1, BUNKER_SEED, DEFAULT_VAULT_INDEX, OWNER_KEY_SEED, VAULT_SEED, WALLET_LOOKUP_SEED,
 };
@@ -33,7 +33,7 @@ pub struct Open {
     #[account(mut)]
     pub payer: Signer,
     pub create_key: Signer,
-    #[account(init, payer = payer, space = Bunker::space_for(DEFAULT_SCOPE_CAPACITY),
+    #[account(init, payer = payer, space = OPENED_BUNKER_LEN,
         seeds = [BUNKER_SEED, create_key.address().as_ref()], bump)]
     pub bunker: Bunker,
     pub system_program: Program<System>,

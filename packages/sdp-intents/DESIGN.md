@@ -1721,10 +1721,9 @@ after the hook's meta list changes (`squads/token2022.rs`).
 A bunker's owner can limit the vault to a list of intents, and lock the list so that it never
 widens again. The vault then acts as a very explicit multisig of one.
 
-A new bunker starts scoped to implementations that `solana.org` and `bunker` publish.
-An admin intent must widen this scope before the owner can use another publisher's implementation.
-Existing bunkers keep their stored scope. Devnet demo implementations use `chewing.glass`, so a new
-devnet bunker needs an explicit scope widening before it can use them.
+The `open` instruction sets the default scope to the `bunker`, `solana.org`, and `chewing.glass`
+organizations. `chewing.glass` publishes the prototype's implementations. An admin intent must
+widen this scope before the owner can use another publisher's implementation.
 
 **Layout.** The bunker's account is an Anchor v2 `Slab<BunkerV1, ScopeEntry>`. The header is the
 fixed part: the owner, version 1, the owner's kind, the epoch, the eight lanes, the bump,

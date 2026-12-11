@@ -19,7 +19,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, readFileSync } from "node:fs";
 
 import { currentFlow, inFlow, positional, timed } from "./profile.mjs";
-import { SYSTEM, allowPlaygroundIntents, call, cli, expect, fromBase58, intentsOf, keypair, openBunker, pause, poll, publishDefinitions, rpcClient, textSigner } from "./surfnet.mjs";
+import { SYSTEM, call, cli, expect, fromBase58, intentsOf, keypair, openBunker, pause, poll, publishDefinitions, rpcClient, textSigner } from "./surfnet.mjs";
 
 const RPC = positional()[0] ?? "http://127.0.0.1:8899";
 const SERVICE_PORT = process.env.SERVICE_PORT ?? "8787";
@@ -91,7 +91,6 @@ const { signText } = ownerSigner;
 const bunker = await openBunker({ service: SERVICE, owner: ownerSigner, feePayer: treasury.address, wallet: WALLET });
 
 await rpc("surfnet_setAccount", [bunker.vault, { lamports: 1_000_000_000 }]);
-await allowPlaygroundIntents({ service: SERVICE, bunker, owner: ownerSigner, feePayer: treasury.address, wallet: WALLET });
 
 const created = cli("multisig-create", "--rpc", RPC, "--keypair", proposer.path, "--member", bunker.vault);
 const multisig = created.match(/multisig (\S+)/)[1];

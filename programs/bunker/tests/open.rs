@@ -157,7 +157,7 @@ fn open_creates_the_book_with_the_vault_as_my_vault() -> Tested {
 }
 
 #[test]
-fn a_new_bunker_scopes_execution_to_the_foundation_and_bunker_organizations() -> Tested {
+fn open_sets_the_default_organization_scope() -> Tested {
     let mut opening = Opening::new()?;
     opening.open()?;
 
@@ -168,7 +168,8 @@ fn a_new_bunker_scopes_execution_to_the_foundation_and_bunker_organizations() ->
     assert_eq!(scope.mode, ScopeMode::Scoped);
     let mut entries = scope.entries.iter().filter_map(|entry| entry.name()).collect::<Vec<_>>();
     entries.sort_unstable();
-    assert_eq!(entries, ["org:bunker", "org:solana.org"]);
+    assert_eq!(entries, ["org:bunker", "org:chewing.glass", "org:solana.org"]);
+    assert_eq!(account.data.len(), sdp_intents_bunker_text::OPENED_BUNKER_LEN);
     assert!(scope.entries.windows(2).all(|pair| matches!(pair, [left, right] if left.key < right.key)));
 
     Ok(())
