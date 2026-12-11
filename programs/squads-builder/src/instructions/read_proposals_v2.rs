@@ -1,11 +1,10 @@
-//! `read_proposals_v1`: the open proposals among a multisig's last `PROPOSAL_WINDOW` transactions,
-//! for the `multisig.proposals` read interface. It builds no instructions. Round 1 reads the multisig
-//! and asks for the proposal and the transaction at each index of the window, and round 2 reads them.
+//! `read_proposals_v2`: the open proposals among a multisig's last `PROPOSAL_WINDOW` transactions,
+//! with their votes and whether each time lock has passed, for the `multisig.proposals` read
+//! interface. It builds no instructions. Round 1 reads the multisig and asks for the proposal and
+//! the transaction at each index of the window, and round 2 reads them.
 //!
 //! A proposal is open when it is active or approved and no later config change made it stale. Squads
 //! still executes an approved vault transaction that went stale, so that one is open too.
-//!
-//! `read_proposals_v2` adds the rejecters of each proposal, and whether its time lock has passed.
 
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -30,32 +29,23 @@ const SEED_PROPOSAL: &[u8] = b"proposal";
 const UNREAD_CHANGE: &str = "change a spending limit";
 
 #[derive(Accounts)]
-pub struct ReadProposalsV1 {
+pub struct ReadProposalsV2 {
     #[account(owner = SQUADS)]
     pub multisig: UncheckedAccount,
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
-pub struct ReadProposalsV1Args<'a> {
+pub struct ReadProposalsV2Args<'a> {
     pub bumps: &'a [u8],
 }
 
-/// The outputs of an instruction version. V2 reads the clock for the time lock.
-pub(crate) enum Outputs {
-    V1,
-    V2(Clock),
-}
-
-pub(crate) fn handler(
-    ctx: &mut Context<ReadProposalsV1>,
-    args: ReadProposalsV1Args<'_>,
-    outputs: Outputs,
-) -> Result<()> {
+pub(crate) fn handler(ctx: &mut Context<ReadProposalsV2>, args: ReadProposalsV2Args<'_>) -> Result<()> {
     let remaining = ctx.remaining_accounts();
-    let mut build = Build::new(ctx.program_id, <ReadProposalsV1 as TryAccounts>::HEADER_SIZE, &remaining, args.bumps)?;
+    let mut build = Build::new(ctx.program_id, <ReadProposalsV2 as TryAccounts>::HEADER_SIZE, &remaining, args.bumps)?;
     let multisig = ctx.accounts.multisig.account();
+    let clock = Clock::get()?;
 
-    finish(read_proposals(&mut build, multisig.address(), &multisig.try_borrow()?, outputs), build)
+    finish(read_proposals(&mut build, multisig.address(), &multisig.try_borrow()?, &clock), build)
 }
 
 /// An open proposal, as the outputs list it.
@@ -73,7 +63,7 @@ fn read_proposals(
     build: &mut Build<'_>,
     multisig: &Address,
     data: &[u8],
-    outputs: Outputs,
+    clock: &Clock,
 ) -> core::result::Result<(), Stop> {
     let settings = Settings::read(data)?;
     let first = settings.transaction_index.saturating_sub(PROPOSAL_WINDOW).saturating_add(1);
@@ -96,10 +86,7 @@ fn read_proposals(
     let open = open.into_iter().flatten().collect::<Vec<_>>();
     write_outputs(build, &open)?;
 
-    match outputs {
-        Outputs::V1 => Ok(()),
-        Outputs::V2(clock) => write_vote_outputs(build, &open, &settings, &clock),
-    }
+    write_vote_outputs(build, &open, &settings, clock)
 }
 
 /// The proposal and the transaction at `index`, in that order.
@@ -189,7 +176,7 @@ fn write_outputs(build: &mut Build<'_>, open: &[Open]) -> core::result::Result<(
     Ok(())
 }
 
-/// The V2 outputs after the V1 outputs: each proposal's count of rejections, the rejecters of every
+/// The outputs after [`write_outputs`]: each proposal's count of rejections, the rejecters of every
 /// proposal in order, and whether each proposal is approved and past its time lock.
 fn write_vote_outputs(
     build: &mut Build<'_>,

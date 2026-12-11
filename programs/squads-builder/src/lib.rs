@@ -80,12 +80,8 @@ pub mod squads_builder {
         instructions::read_multisig_v1::handler(ctx, args)
     }
 
-    pub fn read_proposals_v1(ctx: &mut Context<ReadProposalsV1>, args: ReadProposalsV1Args<'_>) -> Result<()> {
-        instructions::read_proposals_v1::handler(ctx, args, instructions::read_proposals_v1::Outputs::V1)
-    }
-
-    pub fn read_proposals_v2(ctx: &mut Context<ReadProposalsV1>, args: ReadProposalsV1Args<'_>) -> Result<()> {
-        instructions::read_proposals_v1::handler(ctx, args, instructions::read_proposals_v1::Outputs::V2(Clock::get()?))
+    pub fn read_proposals_v2(ctx: &mut Context<ReadProposalsV2>, args: ReadProposalsV2Args<'_>) -> Result<()> {
+        instructions::read_proposals_v2::handler(ctx, args)
     }
 
     pub fn read_stored_intent_v2(
