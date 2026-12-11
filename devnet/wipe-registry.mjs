@@ -30,7 +30,7 @@ import {
   BUNKER_PROGRAM,
   bunkerAddress,
   discriminator,
-  isCurrentBunker,
+  isBunker,
   REGISTRY_PROGRAM,
 } from "./bunker-accounts.mjs";
 import { keypairFile, meta, send, transactionSize } from "./transactions.mjs";
@@ -140,7 +140,7 @@ async function snapshot(registry, admin) {
   const kept = registry.filter((account) => !isClosed(account) && account.kind !== "LabelsV1");
   const vaults = [
     ...books.map(bookOwner),
-    ...bunkers.filter((bunker) => isCurrentBunker(bunker.address, bunker.data)).map(firstVault),
+    ...bunkers.filter((bunker) => isBunker(bunker.address, bunker.data)).map(firstVault),
   ];
   const watched = [...new Set(vaults)].filter((address) => address !== admin).sort();
 
