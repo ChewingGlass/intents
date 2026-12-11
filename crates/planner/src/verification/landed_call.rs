@@ -28,7 +28,7 @@ use super::{
     DecodedVerify, Part, RecipeAccounts, VerifyError, FEE_PAYER, IMPLEMENTATION_VERSION, INTERFACE_VERSION, RENT_PAYER,
 };
 use crate::stated::{stated_message, StatedMessage};
-use crate::witness::{decode_steps, decode_witnesses};
+use crate::witness::decode_witnesses;
 
 /// A call of the registry that holds an intent, decoded from its data and its accounts.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -163,11 +163,9 @@ impl<'d> LandedCall<'d> {
     pub fn witnesses_intent(&self, intent: &[u8]) -> bool {
         let witnesses = decode_witnesses(self.nested).map(|nested| nested.witnesses).unwrap_or_default();
 
-        witnesses.iter().any(|witness| {
-            let steps = decode_steps(witness.steps).unwrap_or_default();
-
-            witness.intent == intent || steps.iter().any(|step| step.intent == intent)
-        })
+        witnesses
+            .iter()
+            .any(|witness| witness.intent == intent || witness.steps.iter().any(|step| step.intent == intent))
     }
 
     /// The call with the book and the hints of `parent`, whose witness holds the call's intent. The

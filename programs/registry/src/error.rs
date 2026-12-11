@@ -94,8 +94,6 @@ pub enum RegistryError {
     NotTheFlowStep,
     #[msg("A postcondition of the intent does not hold after its instructions")]
     PostconditionFailed,
-    #[msg("The snapshot of the guarded accounts does not parse")]
-    BadSnapshot,
     #[msg("A built instruction names a signer that is no payer, no signer input, and no builder account")]
     UnexpectedSigner,
     #[msg("The intent's message does not render: an account is missing, or the text is not printable")]

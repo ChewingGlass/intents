@@ -279,8 +279,7 @@ fn witness_checks(
         .collect::<Result<Vec<_>, VerifyError>>()?;
     let form_hash = crate::witness::message_form_hash(&instructions)?;
 
-    let steps = crate::witness::decode_steps(witness.steps).ok_or_else(bad)?;
-    let tagged: Vec<&[u8]> = steps.iter().map(|step| step.intent).collect();
+    let tagged: Vec<&[u8]> = witness.steps.iter().map(|step| step.intent).collect();
     let checked_by = match tagged.is_empty() {
         true => CheckedBy::Intent(witness.intent),
         false => CheckedBy::Flow { intent: witness.intent, steps: &tagged },
@@ -313,7 +312,7 @@ fn witness_message<C: Chain>(
         });
     }
 
-    let steps = crate::witness::decode_steps(witness.steps).ok_or(VerifyError::BadBeginIntent(position))?;
+    let steps = &witness.steps;
     let flow_version = address(WITNESS_IMPLEMENTATION_VERSION)?;
     let Some(flow_account) = chain.account(&flow_version) else {
         return Ok(Witnessed::Missing(vec![flow_version]));
