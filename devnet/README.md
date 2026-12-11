@@ -73,10 +73,10 @@ node devnet/idls.mjs --keypair <admin>
 
 ### Pauses
 
-The bunker program's pause and the registry's definition pause authority are created once, after
-the deploy that adds them. Until the bunker pause exists, every bunker execute fails. The keypair
-must be the bunker program's upgrade authority and the registry admin. The script skips an
-account that exists:
+The bunker program's pause is created once, after the deploy that adds it. Until it exists, every
+bunker execute fails. The keypair must be the bunker program's upgrade authority. The script skips
+the account when it exists. The registry's definition pause authority is in the registry config,
+which `sdp-intents init-registry --pause-authority` creates:
 
 ```sh
 node devnet/initialize-pauses.mjs --doppler --keypair ~/.config/solana/id-dev.json
@@ -98,6 +98,51 @@ node devnet/check-bunkers.mjs --doppler
 The script sends nothing. It fails on a `BunkerV1` that does not parse, a `bunker` organization
 that is missing or has another authority than the upgrade authority, and a pin that is not the
 upgrade authority. Ship's `bunkers` phase runs it.
+
+### Registry wipe
+
+Definitions changed without a version bump, so devnet publishes every document again. The registry
+config also grew from 33 to 65 bytes for `pause_authority`, and the old config blocks every
+instruction that reads it. Two temporary instructions, which only a devnet build has, do the wipe:
+
+- `migrate_config` grows the config, moves the pause authority into it from the old
+  `DefinitionPauseV1` account, and closes that account.
+- `close_document_account` closes one index, version or buffer account.
+
+`devnet/wipe-registry.mjs` sends `migrate_config` when the config is 33 bytes, then closes every
+index, version and buffer account. The config, the organizations and the label books stay, so no
+bunker account and no "Vault <n>" label changes. The keypair must be the registry admin, which pays
+the fees and takes the rent. `--dry-run` sends nothing.
+
+Run the steps from the repository root on `main`, in this order:
+
+1. Run the checks: `node scripts/ship.mjs --only check`.
+2. Read the state: `node devnet/check-bunkers.mjs --doppler`, then
+   `node devnet/wipe-registry.mjs --doppler --dry-run`. Read the migration line and the counts of
+   each kind.
+3. Build the hosted images: `node scripts/host.mjs --only images`.
+4. Deploy the programs: `node scripts/ship.mjs --only push,build,deploy`.
+5. Migrate the config and wipe the documents:
+
+   ```sh
+   node devnet/wipe-registry.mjs --doppler --keypair ~/.config/solana/id-dev.json
+   ```
+
+6. Publish the heads again: `node scripts/ship.mjs --only publish`.
+7. Check the bunkers, restart, and run the smoke suite:
+   `node scripts/ship.mjs --only bunkers,restart,smoke`.
+8. Deploy the hosted wallet and service: `node scripts/host.mjs --only service,wallet,registry,check`.
+9. Later, remove both instructions and the script, then deploy again:
+   `node scripts/ship.mjs --only check,push,build,deploy`.
+
+Do not run a plain `node scripts/ship.mjs` before step 5. Its `plan` phase stops on the old
+documents. From step 4 to step 5, every registry instruction that reads the config fails.
+
+The script saves a snapshot of the bunker accounts, the label books, the other kept registry
+accounts and the vault balances to `target/devnet/wipe-before.json`, after the migration, and
+another to `wipe-after.json`. It fails when the two differ, or when an index, a version or a buffer
+remains. Each run lists the accounts again, so a second run continues after a failure. A run after
+the migration skips it.
 
 ## Definitions
 
