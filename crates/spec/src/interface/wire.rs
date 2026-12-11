@@ -91,6 +91,7 @@ pub struct OutputV1 {
 }
 
 impl InputV1 {
+    #[cfg(not(target_os = "solana"))]
     pub fn new(name: PoolRefV1, value_type: ValueType, signer: bool, optional: bool, amount_mint: ValueRefV1) -> Self {
         let flags = if signer { INPUT_SIGNER } else { 0 } | if optional { INPUT_OPTIONAL } else { 0 };
 
@@ -98,11 +99,13 @@ impl InputV1 {
     }
 
     /// The input with [`INPUT_NO_EFFECT`] set.
+    #[cfg(not(target_os = "solana"))]
     pub fn without_effect(self) -> Self {
         Self { flags: self.flags | INPUT_NO_EFFECT, ..self }
     }
 
     /// The input with its rank flag set.
+    #[cfg(not(target_os = "solana"))]
     pub fn ranked(self, rank: Rank) -> Self {
         let flag = match rank {
             Rank::Higher => INPUT_RANK_HIGHER,
@@ -154,6 +157,7 @@ impl InputV1 {
 }
 
 impl OutputV1 {
+    #[cfg(not(target_os = "solana"))]
     pub fn new(name: PoolRefV1, value_type: ValueType, optional: bool) -> Self {
         let flag = if optional { OUTPUT_OPTIONAL } else { 0 };
 

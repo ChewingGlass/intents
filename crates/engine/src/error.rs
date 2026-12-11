@@ -1,3 +1,4 @@
+#[cfg(not(target_os = "solana"))]
 use core::fmt;
 
 use sdp_intents_spec::{RecipeKind, SpecError};
@@ -106,6 +107,7 @@ impl From<SpecError> for EngineError {
     }
 }
 
+#[cfg(not(target_os = "solana"))]
 impl fmt::Display for EngineError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -154,4 +156,5 @@ impl fmt::Display for EngineError {
     }
 }
 
+#[cfg(not(target_os = "solana"))]
 impl core::error::Error for EngineError {}

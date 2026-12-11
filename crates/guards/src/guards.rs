@@ -160,6 +160,7 @@ impl GuardInputs<'_> {
     /// The guards of rule 3 alone: the authorities of each native kind, the supply of each mint of a
     /// kept key, and the accounts that held nothing. An inflow that no account can receive leaves
     /// its new account to the fresh account guard.
+    #[cfg(not(target_os = "solana"))]
     pub(crate) fn authority_guards(&self) -> Result<Guards, GuardError> {
         let states = self.states();
         let new_accounts = self.new_account_guards().unwrap_or_default();

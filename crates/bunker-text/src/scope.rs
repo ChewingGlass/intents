@@ -26,7 +26,9 @@ pub use admin::{
 pub use change::{ScopeChangeError, ScopeNarrowing, ScopeWidening};
 pub use wrapper::stated_implementation;
 
-use crate::account::{BunkerAccount, BUNKER_HEADER_LEN};
+#[cfg(not(target_os = "solana"))]
+use crate::account::BunkerAccount;
+use crate::account::BUNKER_HEADER_LEN;
 
 /// The domain of every scope key. A key hashes it, the kind, the organization's account, the
 /// SHA-256 of the name, and the version rule as little-endian `u16`s.
@@ -371,17 +373,20 @@ impl ScopeEntry {
         Ok(Self { kind: rule.kind().get(), key: rule.key(publisher), name_len, name })
     }
 
+    #[cfg(not(target_os = "solana"))]
     pub fn name(&self) -> Option<&str> {
         core::str::from_utf8(self.name.get(..usize::from(self.name_len))?).ok()
     }
 }
 
 /// The scope that a bunker's account holds, read from its data.
+#[cfg(not(target_os = "solana"))]
 pub struct StoredScope<'a> {
     pub mode: ScopeMode,
     pub entries: &'a [ScopeEntry],
 }
 
+#[cfg(not(target_os = "solana"))]
 impl<'a> StoredScope<'a> {
     /// The scope of a bunker's account data, or `None` for data that [`BunkerAccount::parse`]
     /// refuses.
@@ -391,6 +396,7 @@ impl<'a> StoredScope<'a> {
 }
 
 /// The size of a bunker's account that holds `entries` entries, with its discriminator.
+#[cfg(not(target_os = "solana"))]
 pub fn bunker_account_len(entries: usize) -> Option<usize> {
     entries.checked_mul(SCOPE_ENTRY_LEN)?.checked_add(8 + BUNKER_SCOPE_ENTRIES_OFFSET)
 }

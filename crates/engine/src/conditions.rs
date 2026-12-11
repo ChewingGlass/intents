@@ -27,6 +27,7 @@ pub(crate) struct ConditionValues<'r, 'a> {
 
 impl<'a> Recipe<'a> {
     /// `outputs` holds the interface's outputs in borsh, as a builder returns them.
+    #[cfg(not(target_os = "solana"))]
     pub fn conditions<'r>(
         &'r self,
         outputs: &'r [u8],

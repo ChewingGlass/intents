@@ -26,6 +26,7 @@ impl<'a> Implementation<'a> {
     }
 
     /// The label kind of implementation input `input`, such as `pool`.
+    #[cfg(not(target_os = "solana"))]
     pub fn implementation_input_kind(&self, input: u8) -> Result<Option<&'a str>, SpecError> {
         let kinds = self.implementation_input_kinds()?;
         let Some(entry) = kinds.iter().find(|entry| entry.input == input) else { return Ok(None) };
@@ -39,6 +40,7 @@ impl<'a> Implementation<'a> {
 
     /// The source of implementation input `input`, or `None` when only a person states it. A
     /// `From` source's `read` indexes [`Self::read_bindings`].
+    #[cfg(not(target_os = "solana"))]
     pub fn implementation_input_source(&self, input: u8) -> Result<Option<InputSource>, SpecError> {
         let sources = self.implementation_input_sources()?;
 

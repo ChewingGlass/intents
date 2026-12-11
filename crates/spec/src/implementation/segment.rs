@@ -22,6 +22,7 @@ pub enum Segment {
 
 impl SegmentV1 {
     /// Encodes a segment. It decodes back to the same `Segment`.
+    #[cfg(not(target_os = "solana"))]
     pub fn new(segment: Segment) -> Self {
         let (source, encoding, payload) = match segment {
             Segment::Literal(range) => {

@@ -345,13 +345,12 @@ mod tests {
     #[test]
     fn the_increase_data_is_the_borsh_layout_of_by_token_amounts() {
         let data = increase_by_amounts_data(7, 9, 11, 13);
-        let band = sdp_intents_spec::whirlpool::DepositPriceBand::read(&data).unwrap().unwrap();
-        assert_eq!((band.min_sqrt_x64, band.max_sqrt_x64), (11, 13));
 
         assert_eq!(data.len(), 8 + 1 + 8 + 8 + 16 + 16 + 1);
         assert_eq!(data[8], 0, "ByTokenAmounts is the first variant");
         assert_eq!(data[9..17], 7_u64.to_le_bytes());
         assert_eq!(data[25..41], 11_u128.to_le_bytes());
+        assert_eq!(data[41..57], 13_u128.to_le_bytes());
         assert_eq!(data[57], NO_REMAINING_ACCOUNTS);
     }
 

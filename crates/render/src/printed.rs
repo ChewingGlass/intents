@@ -2,6 +2,7 @@
 //! caller's buffer. The renderer and the reader call these, and `proofs.rs` proves that each
 //! printed form reads back. They allocate nothing, so Kani reasons about them directly.
 
+#[cfg(any(kani, not(target_os = "solana")))]
 use sdp_intents_spec::text::is_token_byte;
 
 /// Writes each byte of `bytes` into `out` from the start, and returns how many it wrote. `None`
@@ -33,6 +34,7 @@ pub fn write_decimal(digits: &[u8], decimals: usize, out: &mut [u8]) -> Option<u
 
 /// Writes the base-unit digits that [`write_decimal`] printed as `text`. `None` for a text that it
 /// never prints, such as `1.50`, `01` or `1.`.
+#[cfg(any(kani, not(target_os = "solana")))]
 pub fn read_decimal(text: &[u8], decimals: usize, out: &mut [u8]) -> Option<usize> {
     let (whole, fraction) = match text.iter().position(|byte| *byte == b'.') {
         Some(dot) => (text.get(..dot)?, Some(text.get(dot.checked_add(1)?..)?)),
@@ -71,6 +73,7 @@ pub fn write_quoted(text: &[u8], out: &mut [u8]) -> Option<usize> {
 }
 
 /// A string or a label that [`read_printed`] read from the start of a text.
+#[cfg(any(kani, not(target_os = "solana")))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ReadText {
     /// The bytes that it wrote to `out`.
@@ -82,6 +85,7 @@ pub struct ReadText {
 
 /// Reads the string or label at the start of `text`: the longest run of token bytes, or text in
 /// quotes with its escapes removed. Writes the string to `out`.
+#[cfg(any(kani, not(target_os = "solana")))]
 pub fn read_printed(text: &[u8], out: &mut [u8]) -> Option<ReadText> {
     let Some(quoted) = text.strip_prefix(b"\"") else {
         let len = text.iter().position(|byte| !is_token_byte(*byte)).unwrap_or(text.len());

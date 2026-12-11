@@ -21,11 +21,13 @@ pub struct MessagePart {
     pub outcome: String,
     pub details: String,
     /// The payers that the `Rent:` and `Fee:` lines name. Only a transaction's text has them.
+    #[cfg(not(target_os = "solana"))]
     pub payers: PayerNames,
 }
 
 /// How a transaction's text names its fee payer and its rent payer. A payer is `None` when it is the
 /// intent's one signer input, which the outcome names already.
+#[cfg(not(target_os = "solana"))]
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PayerNames {
     pub fee: Option<String>,
@@ -34,6 +36,7 @@ pub struct PayerNames {
 
 impl MessagePart {
     /// The most that the rent payer spends, in SOL. A segment that creates no account states none.
+    #[cfg(not(target_os = "solana"))]
     pub fn with_rent_cap(self, rent_cap: u64) -> Self {
         match rent_cap {
             0 => self,
@@ -118,6 +121,7 @@ pub fn sol(lamports: u64) -> String {
 /// Program recipes rebuild instructions. External builders permit only program and guarantee checks.
 /// An intent that the chain checks fully, guarantees and rebuilt instructions, states nothing, so
 /// the line shows only when a check is weaker.
+#[cfg(not(target_os = "solana"))]
 pub fn checks_text(implementation: Implementation<'_>, options: IntentOptions) -> Result<String, RenderError> {
     checked_text(implementation, options, Place::Top)
 }
@@ -205,6 +209,7 @@ impl<C: Chain> Values<'_, '_, C> {
                 implementation: implementation_id(organization, *implementation)?,
                 outcome: self.render(implementation.message()?, column)?,
                 details: checked_text(*implementation, self.recipe.intent().options()?, Place::Nested(checks))?,
+                #[cfg(not(target_os = "solana"))]
                 payers: PayerNames::default(),
             }),
             RecipeKind::Static
@@ -227,11 +232,13 @@ impl<C: Chain> Values<'_, '_, C> {
             implementation: implementation_id(organization, *implementation)?,
             outcome: rendered,
             details: checks,
+            #[cfg(not(target_os = "solana"))]
             payers: PayerNames::default(),
         })
     }
 
     /// The part of a transaction's text, with the payers that its `Rent:` and `Fee:` lines name.
+    #[cfg(not(target_os = "solana"))]
     pub fn transaction_part(&self, organization: &str, column: Column) -> Result<MessagePart, RenderError> {
         let payers = self.recipe.payers();
         let payers =
@@ -241,6 +248,7 @@ impl<C: Chain> Values<'_, '_, C> {
     }
 
     /// `payer` as the text names it, or `None` when it is the intent's one signer input.
+    #[cfg(not(target_os = "solana"))]
     fn payer_name(&self, payer: &Address, column: Column) -> Result<Option<String>, RenderError> {
         let signers = self.recipe.present_signers()?.map(|signer| signer.map(|signer| signer.address));
         let signers = signers.collect::<Result<Vec<Address>, _>>()?;

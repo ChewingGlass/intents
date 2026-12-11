@@ -110,6 +110,7 @@ pub enum ComputeNode {
 }
 
 impl ComputeNodeV1 {
+    #[cfg(not(target_os = "solana"))]
     pub fn new(node: ComputeNode) -> Self {
         let (op, value_type, payload) = match node {
             ComputeNode::Value(value) => {

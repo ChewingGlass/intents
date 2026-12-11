@@ -4,6 +4,7 @@
 //! implementation declares. A payer in any other slot could lose lamports to the program that the
 //! instruction calls. The planner and the registry's `begin_intent` read the slots here.
 
+#[cfg(not(target_os = "solana"))]
 use sdp_intents_spec::builder::PAYER_RENT_PLACEHOLDER;
 use sdp_intents_spec::Address;
 
@@ -108,6 +109,7 @@ pub fn is_funder_slot(declared: &[FunderSlot<'_>], program: &Address, data: &[u8
 
 /// The most lamports above the rent-exempt minimums that a payer at account `index` lets the
 /// instruction put in the accounts that it creates. A slot that no declaration holds allows none.
+#[cfg(not(target_os = "solana"))]
 pub fn declared_prefund(declared: &[FunderSlot<'_>], program: &Address, data: &[u8], index: usize) -> u64 {
     declared.iter().filter(|slot| slot.holds(program, data, index)).map(|slot| slot.prefund_lamports).max().unwrap_or(0)
 }
@@ -122,6 +124,7 @@ pub struct Payers<'a> {
 
 impl<'a> Payers<'a> {
     /// The rent payer for the placeholder, or the address itself for any other address.
+    #[cfg(not(target_os = "solana"))]
     pub fn replace_placeholder<'b>(&self, address: &'b Address) -> &'b Address
     where
         'a: 'b,

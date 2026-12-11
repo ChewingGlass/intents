@@ -5,15 +5,22 @@
 //! The account is at the PDA of [`crate::BUNKER_SEED`] and the create key. No address derives from
 //! the owner, so `owner` can change.
 
+#[cfg(not(target_os = "solana"))]
 use alloc::vec::Vec;
 
 use bytemuck::{Pod, Zeroable};
+#[cfg(not(target_os = "solana"))]
 use sdp_intents_owner_schemes::OwnerKind;
 use sdp_intents_spec::Address;
 
-use crate::nonce::{BunkerNonces, LANES};
+#[cfg(not(target_os = "solana"))]
+use crate::nonce::BunkerNonces;
+use crate::nonce::LANES;
+#[cfg(not(target_os = "solana"))]
 use crate::policy::MessageAge;
-use crate::scope::{ScopeEntry, ScopeMode, StoredScope, SCOPE_ENTRY_LEN};
+use crate::scope::SCOPE_ENTRY_LEN;
+#[cfg(not(target_os = "solana"))]
+use crate::scope::{ScopeEntry, ScopeMode, StoredScope};
 
 /// The first 8 bytes of the SHA-256 of `account:BunkerV1`, which Anchor writes before the header.
 pub const BUNKER_DISCRIMINATOR: [u8; 8] = [43, 55, 130, 109, 230, 79, 47, 63];
@@ -113,6 +120,7 @@ impl ConfigAuthority {
     }
 }
 
+#[cfg(not(target_os = "solana"))]
 impl BunkerHeaderV1 {
     /// A version 1 header of `owner` with zero nonces and bump, an open scope, the default message
     /// age and no config authority.
@@ -138,6 +146,7 @@ impl BunkerHeaderV1 {
 }
 
 /// Why bytes are not a bunker's account.
+#[cfg(not(target_os = "solana"))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BunkerAccountError {
     /// Another discriminator, or too few bytes for the header.
@@ -150,6 +159,7 @@ pub enum BunkerAccountError {
 }
 
 /// A bunker's account that [`BunkerAccount::parse`] checked. It holds references into the bytes.
+#[cfg(not(target_os = "solana"))]
 #[derive(Clone, Copy, Debug)]
 pub struct BunkerAccount<'a> {
     header: &'a BunkerHeaderV1,
@@ -159,11 +169,14 @@ pub struct BunkerAccount<'a> {
     maximum: MessageAge,
 }
 
+#[cfg(not(target_os = "solana"))]
 #[cfg(target_pointer_width = "64")]
 const _: () = assert!(core::mem::size_of::<BunkerAccount<'_>>() == 32);
+#[cfg(not(target_os = "solana"))]
 #[cfg(target_pointer_width = "32")]
 const _: () = assert!(core::mem::size_of::<BunkerAccount<'_>>() == 20);
 
+#[cfg(not(target_os = "solana"))]
 impl<'a> BunkerAccount<'a> {
     pub fn parse(data: &'a [u8]) -> Result<Self, BunkerAccountError> {
         let (discriminator, rest) = data.split_first_chunk::<8>().ok_or(BunkerAccountError::NotABunker)?;

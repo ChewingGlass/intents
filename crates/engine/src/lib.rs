@@ -41,6 +41,9 @@
 //! A program backs [`Chain`] with the accounts of its instruction, so one `resolve` completes or
 //! fails. It then compares each resolved address with the account at that place, and each built
 //! instruction with the instructions sysvar.
+//!
+//! An item that no program calls builds only off chain, under `cfg(not(target_os = "solana"))`.
+//! A program that calls one does not compile.
 
 #![cfg_attr(not(test), no_std)]
 #![deny(clippy::integer_division, clippy::print_stdout, clippy::print_stderr)]
@@ -59,12 +62,14 @@ mod hints;
 mod instructions;
 mod intent_output;
 mod kinds;
+#[cfg(not(target_os = "solana"))]
 mod landed;
 mod message_form;
 pub mod payers;
 mod pda;
 mod private;
 mod recipe;
+#[cfg(not(target_os = "solana"))]
 mod rent;
 mod resolve;
 mod stated;
@@ -84,12 +89,15 @@ pub use error::EngineError;
 pub use instructions::{BuiltAccount, BuiltInstruction, Instructions};
 pub use intent_output::{intent_output, CheckedBy};
 pub use kinds::{DeclaredAuthority, DeclaredKind};
+#[cfg(not(target_os = "solana"))]
 pub use landed::{decode_event, Absence, DecodedEvent, Emitted, EventField, Landed, Landing, Scalar, TokenBalance};
 pub use message_form::{message_form, MessageInstruction};
 pub use payers::{FunderSlot, Payers};
 pub use pda::{associated_token_account, find_program_address, program_address, ASSOCIATED_TOKEN_PROGRAM};
+#[cfg(not(target_os = "solana"))]
 pub use private::{blank_flow_intent, blank_private_inputs};
 pub use recipe::{Bumps, Missing, NamedAta, Recipe, Resolution, StatedIntent};
+#[cfg(not(target_os = "solana"))]
 pub use rent::{rent_exempt_minimum, Rent, RENT_SYSVAR};
 pub use stated::{index_address, version_address, StatedVersions};
 pub use value::Bytes;

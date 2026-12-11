@@ -10,7 +10,9 @@ mod wire;
 pub use indexed::{IndexedHeaderV1, IndexedInstruction, IndexedInstructions, IndexedMetaV1};
 
 pub use compact::{CompactAddress, CompactInstruction, CompactSection, INLINE};
-pub use result::{HashedReady, Ready, ReadyInstruction, ReadyInstructions, Refused, StagedResult};
+pub use result::{HashedReady, ReadyInstruction, ReadyInstructions};
+#[cfg(not(target_os = "solana"))]
+pub use result::{Ready, Refused, StagedResult};
 pub use stated::{StatedBuild, StatedStep, StatedSteps, StepIntent, CARRIED, DERIVED};
 pub use wire::{
     AccountMetaV1, HashedReadyV1, InstructionHeaderV1, ReadyHeaderV1, ResultKind, ResultPointerV1, MAX_HASHED_TAIL,

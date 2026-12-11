@@ -25,6 +25,9 @@
 //! [`wire`] holds the stored layouts, which a writer such as `sdp-intents-compiler` lays out.
 //! [`builder`] holds what a builder program returns. The design is in
 //! `packages/sdp-intents/DESIGN.md`, sections 4.2 and 4.9.
+//!
+//! An item that no program calls builds only off chain, under `cfg(not(target_os = "solana"))`.
+//! A program that calls one does not compile.
 
 #![cfg_attr(not(test), no_std)]
 #![deny(clippy::integer_division, clippy::print_stdout, clippy::print_stderr)]

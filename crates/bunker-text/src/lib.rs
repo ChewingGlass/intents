@@ -1,6 +1,9 @@
 //! The text that a bunker's owner signs (`programs/bunker`): the intent's part of the message that
 //! the registry renders, then what the bunker adds so that a text runs once and expires. The bunker
 //! program, the ring program, and each client build the same text from these functions.
+//!
+//! An item that no program calls builds only off chain, under `cfg(not(target_os = "solana"))`.
+//! A program that calls one does not compile.
 
 #![no_std]
 #![deny(clippy::integer_division, clippy::print_stdout, clippy::print_stderr)]
@@ -8,6 +11,7 @@
 extern crate alloc;
 
 mod account;
+#[cfg(not(target_os = "solana"))]
 mod execution;
 mod nonce;
 pub mod offchain;
@@ -15,30 +19,37 @@ mod owner_key;
 mod policy;
 mod scope;
 mod signature_buffer;
+#[cfg(not(target_os = "solana"))]
+pub use account::{BunkerAccount, BunkerAccountError};
 pub use account::{
-    BunkerAccount, BunkerAccountError, BunkerHeaderV1, ConfigAuthority, BUNKER_BUMP_OFFSET,
-    BUNKER_CONFIG_AUTHORITY_OFFSET, BUNKER_CREATE_KEY_OFFSET, BUNKER_DISCRIMINATOR, BUNKER_EPOCH_OFFSET,
-    BUNKER_HEADER_LEN, BUNKER_LANES_OFFSET, BUNKER_MAXIMUM_AGE_OFFSET, BUNKER_OWNER_KIND_OFFSET, BUNKER_RESERVED_LEN,
-    BUNKER_RESERVED_OFFSET, BUNKER_SCOPE_MODE_OFFSET, BUNKER_VERSION, BUNKER_VERSION_OFFSET,
+    BunkerHeaderV1, ConfigAuthority, BUNKER_BUMP_OFFSET, BUNKER_CONFIG_AUTHORITY_OFFSET, BUNKER_CREATE_KEY_OFFSET,
+    BUNKER_DISCRIMINATOR, BUNKER_EPOCH_OFFSET, BUNKER_HEADER_LEN, BUNKER_LANES_OFFSET, BUNKER_MAXIMUM_AGE_OFFSET,
+    BUNKER_OWNER_KIND_OFFSET, BUNKER_RESERVED_LEN, BUNKER_RESERVED_OFFSET, BUNKER_SCOPE_MODE_OFFSET, BUNKER_VERSION,
+    BUNKER_VERSION_OFFSET,
 };
+#[cfg(not(target_os = "solana"))]
 pub use execution::{has_execution_commitment, RelayTokenAccounts};
 pub use nonce::{BadLane, BunkerNonces, EpochNonce, Lane, LaneNonce, SignatureHash, LANES};
 pub use owner_key::{
-    owned_bunkers, owner_key_fixed_len, owner_key_len, stored_key_owner, OwnerKey, OwnerKeyError, OwnerKeyHeaderV1,
-    OwnerKeyLayout, OWNED_BUNKER_LEN, OWNER_KEY_SEED, OWNER_KEY_VERSION,
+    owned_bunkers, owner_key_fixed_len, OwnerKey, OwnerKeyError, OwnerKeyHeaderV1, OwnerKeyLayout, OWNED_BUNKER_LEN,
+    OWNER_KEY_SEED, OWNER_KEY_VERSION,
 };
+#[cfg(not(target_os = "solana"))]
+pub use owner_key::{owner_key_len, stored_key_owner};
 pub use policy::{
-    bunker_cancel_text, bunker_message_suffix, bunker_open_text, CancelScope, MessageAge, MessageWindow, WalletLookup,
-    CLOCK_SKEW_SECONDS, LONGEST_MAXIMUM_SECONDS, SHORTEST_MAXIMUM_SECONDS, WALLET_LOOKUP_DISCRIMINATOR,
-    WALLET_LOOKUP_LEN,
+    bunker_cancel_text, bunker_message_suffix, bunker_open_text, CancelScope, MessageAge, MessageWindow,
+    LONGEST_MAXIMUM_SECONDS, SHORTEST_MAXIMUM_SECONDS, WALLET_LOOKUP_DISCRIMINATOR, WALLET_LOOKUP_LEN,
 };
+#[cfg(not(target_os = "solana"))]
+pub use policy::{WalletLookup, CLOCK_SKEW_SECONDS};
+#[cfg(not(target_os = "solana"))]
+pub use scope::{bunker_account_len, StoredScope};
 pub use scope::{
-    bunker_account_len, candidate_keys, implementation_key, interface_key, organization_key, organization_name_hash,
-    permits, stated_implementation, wrapper_key, ExactVersion, ScopeChangeError, ScopeEntry, ScopeError, ScopeKind,
-    ScopeMode, ScopeNarrowing, ScopeRule, ScopeWidening, StoredScope, ADD_VAULT_RULE, ADMIN_ORGANIZATION,
-    BUNKER_SCOPE_ENTRIES_OFFSET, BUNKER_SCOPE_LEN_OFFSET, CONFIGURE_RULE, NARROW_SCOPE_RULE, SCOPE_ENTRY_LEN,
-    SCOPE_NAME_CAPACITY, SET_CONFIG_AUTHORITY_RULE, SET_OWNER_ED25519_RULE, SET_OWNER_ML_DSA_44_RULE, SET_OWNER_RULES,
-    WIDEN_SCOPE_RULE,
+    candidate_keys, implementation_key, interface_key, organization_key, organization_name_hash, permits,
+    stated_implementation, wrapper_key, ExactVersion, ScopeChangeError, ScopeEntry, ScopeError, ScopeKind, ScopeMode,
+    ScopeNarrowing, ScopeRule, ScopeWidening, ADD_VAULT_RULE, ADMIN_ORGANIZATION, BUNKER_SCOPE_ENTRIES_OFFSET,
+    BUNKER_SCOPE_LEN_OFFSET, CONFIGURE_RULE, NARROW_SCOPE_RULE, SCOPE_ENTRY_LEN, SCOPE_NAME_CAPACITY,
+    SET_CONFIG_AUTHORITY_RULE, SET_OWNER_ED25519_RULE, SET_OWNER_ML_DSA_44_RULE, SET_OWNER_RULES, WIDEN_SCOPE_RULE,
 };
 pub use signature_buffer::{
     signature_buffer_len, SignatureBuffer, SignatureBufferError, SignatureBufferHeaderV1,
@@ -59,6 +70,7 @@ pub const BUNKER_PROGRAM: Address = Address([
 ]);
 /// `7Bnvxty4UvuJbUzn7FsBkJu2KEUiqwTQNwndhZcRbS3t`, the ring program with a bunker's private
 /// instructions (`programs/private-earn`).
+#[cfg(not(target_os = "solana"))]
 pub const PRIVATE_EARN_PROGRAM: Address = Address([
     91, 233, 221, 3, 15, 4, 180, 30, 60, 209, 35, 7, 56, 203, 215, 245, 35, 181, 198, 228, 254, 85, 78, 177, 19, 10,
     90, 144, 138, 134, 162, 219,
@@ -82,6 +94,7 @@ pub const BUNKER_PAUSE: Address = Address([
 pub const DEFAULT_VAULT_INDEX: u8 = 0;
 
 /// The seeds of the bunker that `create_key` opened.
+#[cfg(not(target_os = "solana"))]
 pub fn bunker_seeds(create_key: &Address) -> [&[u8]; 2] {
     [BUNKER_SEED, &create_key.0]
 }
@@ -92,15 +105,18 @@ pub fn vault_seeds<'a>(bunker: &'a Address, index: &'a u8) -> [&'a [u8]; 3] {
 }
 
 /// SHA-256 of `TSPP/derive/v1`, the application domain of the Privacy Rings derivation message.
+#[cfg(not(target_os = "solana"))]
 const DERIVATION_DOMAIN: [u8; 32] = [
     0x1d, 0x32, 0xa8, 0x85, 0x33, 0xaf, 0x12, 0xd3, 0x5e, 0x5a, 0xc6, 0xfc, 0xe8, 0x17, 0xa4, 0xcb, 0x81, 0x0b, 0xcc,
     0x41, 0x15, 0x38, 0x6b, 0x14, 0xa7, 0x8e, 0x8b, 0x2e, 0xf0, 0x9d, 0x86, 0x4c,
 ];
+#[cfg(not(target_os = "solana"))]
 const DERIVATION_PAYLOAD: &[u8] = b"TSPP/derive/v1";
 
 /// The offchain message v0 that a private bunker's owner signs once to derive its keys
 /// (`LocalKeys.fromDerivationSeed`): the signing domain, version 0, the application domain, format
 /// 0, one signer, the signer's key, the length, and the payload.
+#[cfg(not(target_os = "solana"))]
 pub fn derivation_message(owner: &Address) -> alloc::vec::Vec<u8> {
     let length = [DERIVATION_PAYLOAD.len().to_le_bytes()[0], 0];
 

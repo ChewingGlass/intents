@@ -70,6 +70,7 @@ pub enum InputSource {
 }
 
 impl InputSourceV1 {
+    #[cfg(not(target_os = "solana"))]
     pub fn new(input: u8, source: InputSource) -> Self {
         let (kind, payload) = match source {
             InputSource::From { read, output } => {

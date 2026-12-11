@@ -54,6 +54,7 @@ impl<'a> Intent<'a> {
     }
 
     /// Where input `index` sits in the intent's bytes, for a caller that blanks it in place.
+    #[cfg(not(target_os = "solana"))]
     pub fn input_range(&self, index: u8) -> Result<core::ops::Range<usize>, SpecError> {
         let range = self.inputs()?.get(usize::from(index)).ok_or(SpecError::BadIndex)?;
         let start = usize::from(self.fixed().pool.offset.get())

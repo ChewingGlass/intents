@@ -15,6 +15,7 @@ impl<'a> Implementation<'a> {
     }
 
     /// The message of `applies` check `index`, or none when it states none.
+    #[cfg(not(target_os = "solana"))]
     pub fn applies_message(&self, index: u8) -> Result<Option<&'a [u8]>, SpecError> {
         match self.applies_messages()?.get(usize::from(index)) {
             Some(message) if message.len.get() > 0 => self.text(*message).map(Some),

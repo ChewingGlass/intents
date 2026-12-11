@@ -195,6 +195,7 @@ pub fn is_blank_token_account(owner: &Address, data: &[u8]) -> bool {
 }
 
 /// Token-2022's `ExtensionType` numbers, by the camelCase name that a definition writes.
+#[cfg(not(target_os = "solana"))]
 pub const EXTENSION_TYPES: [(&str, u16); 28] = [
     ("transferFeeConfig", 1),
     ("transferFeeAmount", 2),

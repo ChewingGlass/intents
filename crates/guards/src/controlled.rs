@@ -79,6 +79,7 @@ pub(crate) fn withdrawers(
 
 /// The keys that can take the lamports of `account`, as the lamport guards count them. The planner
 /// sums a key's SOL with it, as `end_intent` does.
+#[cfg(not(target_os = "solana"))]
 pub fn sol_controllers(account: &GuardedAccount<'_>, kinds: &[DeclaredKind<'_>]) -> Result<Vec<Address>, GuardError> {
     let declared = kinds.iter().any(|kind| kind.matches(&account.owner, account.data));
 
@@ -116,6 +117,7 @@ pub(crate) struct DeclaredGuard {
 
 impl DeclaredGuard {
     /// Whether the guard holds from the account's data `before` the span to its data `after` it.
+    #[cfg(not(target_os = "solana"))]
     pub(crate) fn holds(&self, before: &[u8], after: &[u8]) -> bool {
         let range = usize::from(self.kept.start)..usize::from(self.kept.end);
 
@@ -126,6 +128,7 @@ impl DeclaredGuard {
 /// Whether each declared authority of `before` that names an owner in `owners` holds in `after`,
 /// the same account after the span. The planner checks a simulation with it, as `end_intent`
 /// checks the chain.
+#[cfg(not(target_os = "solana"))]
 pub fn declared_authorities_hold(
     kinds: &[DeclaredKind<'_>],
     owners: &[Address],

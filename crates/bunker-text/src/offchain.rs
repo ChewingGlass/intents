@@ -17,7 +17,9 @@
 //! The signed bytes are `0xff "solana offchain"`, the wire, then for v0 the text's length as a
 //! little-endian `u16`, then the text.
 
+#[cfg(not(target_os = "solana"))]
 use alloc::vec::Vec;
+#[cfg(not(target_os = "solana"))]
 use core::fmt;
 
 use bytemuck::{Pod, Zeroable};
@@ -77,6 +79,7 @@ impl TryFrom<u8> for MessageFormat {
     }
 }
 
+#[cfg(not(target_os = "solana"))]
 impl From<MessageFormat> for u8 {
     fn from(format: MessageFormat) -> u8 {
         match format {
@@ -99,6 +102,7 @@ impl MessageFormat {
         }
     }
 
+    #[cfg(not(target_os = "solana"))]
     fn name(self) -> &'static str {
         match self {
             Self::RestrictedAscii => "format 0 (restricted ASCII)",
@@ -120,6 +124,7 @@ fn is_utf8(content: &[&[u8]]) -> bool {
 
 /// Whether a hardware wallet shows `text` itself. The Ledger Solana app shows printable ASCII and
 /// line feeds, and shows any other text only as its hash.
+#[cfg(not(target_os = "solana"))]
 pub fn hardware_wallet_shows(text: &str) -> bool {
     text.bytes().all(|byte| is_ledger_ascii(&byte))
 }
@@ -143,6 +148,7 @@ impl<'a> Signers<'a> {
         Ok(Self(keys))
     }
 
+    #[cfg(not(target_os = "solana"))]
     pub fn keys(&self) -> &'a [[u8; 32]] {
         self.0
     }
@@ -174,10 +180,12 @@ impl<'a> HeaderV0<'a> {
         Ok(Self { wire, fixed, format, signers })
     }
 
+    #[cfg(not(target_os = "solana"))]
     pub fn application_domain(&self) -> &'a [u8; 32] {
         &self.fixed.application_domain
     }
 
+    #[cfg(not(target_os = "solana"))]
     pub fn format(&self) -> MessageFormat {
         self.format
     }
@@ -234,6 +242,7 @@ impl<'a> SignedForm<'a> {
 
     /// The form of the bytes that a wallet signed for `text`: the text itself, or an off-chain
     /// message whose content is the text and whose signers include `owner`.
+    #[cfg(not(target_os = "solana"))]
     pub fn of_signed(signed: &'a [u8], text: &str, owner: &[u8; 32]) -> Result<Self, EnvelopeError> {
         if signed == text.as_bytes() {
             return Ok(Self::Text);
@@ -263,6 +272,7 @@ impl<'a> SignedForm<'a> {
         Ok(form)
     }
 
+    #[cfg(not(target_os = "solana"))]
     pub fn wire(&self) -> &'a [u8] {
         match self {
             Self::Text => &[],
@@ -312,6 +322,7 @@ impl<'a> SignedForm<'a> {
 }
 
 /// The wire of a v0 header. [`SignedForm::parse`] checks it.
+#[cfg(not(target_os = "solana"))]
 pub fn v0_wire(application_domain: &[u8; 32], format: MessageFormat, signers: &[[u8; 32]]) -> Vec<u8> {
     let count = u8::try_from(signers.len()).unwrap_or(u8::MAX);
     let fixed =
@@ -321,6 +332,7 @@ pub fn v0_wire(application_domain: &[u8; 32], format: MessageFormat, signers: &[
 }
 
 /// The wire of a v1 header. [`SignedForm::parse`] checks it.
+#[cfg(not(target_os = "solana"))]
 pub fn v1_wire(signers: &[[u8; 32]]) -> Vec<u8> {
     let count = u8::try_from(signers.len()).unwrap_or(u8::MAX);
 
@@ -328,6 +340,7 @@ pub fn v1_wire(signers: &[[u8; 32]]) -> Vec<u8> {
 }
 
 /// The length of the wire at the start of `rest`, from its version and its signer count.
+#[cfg(not(target_os = "solana"))]
 fn wire_len(rest: &[u8]) -> Result<usize, EnvelopeError> {
     let (fixed, count) = match rest.first() {
         Some(0) => (size_of::<WireV0>(), rest.get(core::mem::offset_of!(WireV0, signer_count))),
@@ -359,6 +372,7 @@ impl Preamble<'_> {
     }
 
     /// The whole message that the owner signed.
+    #[cfg(not(target_os = "solana"))]
     pub fn message(&self, content: &[&[u8]]) -> Vec<u8> {
         self.pieces().iter().chain(content).flat_map(|piece| piece.iter().copied()).collect()
     }
@@ -382,6 +396,7 @@ pub enum EnvelopeError {
     OtherText,
 }
 
+#[cfg(not(target_os = "solana"))]
 impl fmt::Display for EnvelopeError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {

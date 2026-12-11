@@ -110,6 +110,7 @@ pub enum LandedSource {
 }
 
 impl EventTypeV1 {
+    #[cfg(not(target_os = "solana"))]
     pub fn new(base: BaseType) -> Self {
         Self { kind: EventTypeKind::Scalar.into(), payload: [base.into(), 0, 0] }
     }
@@ -144,6 +145,7 @@ fn scalar(base: BaseType) -> Result<BaseType, SpecError> {
 }
 
 impl LandedV1 {
+    #[cfg(not(target_os = "solana"))]
     pub fn new(output: u8, source: LandedSource) -> Self {
         let event_payload = |event: u8, path: PoolRefV1| {
             let (PodU16([offset_low, offset_high]), PodU16([len_low, len_high])) = (path.offset, path.len);

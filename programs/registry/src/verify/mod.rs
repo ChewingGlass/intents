@@ -364,7 +364,7 @@ fn resolve(recipe: &mut Recipe<'_>, chain: &PassedAccounts<'_>) -> Result<()> {
 
 /// The engine's reason goes to the log, and the instruction fails with `RecipeRefused`.
 pub(crate) fn refused(error: EngineError) -> anchor_lang::Error {
-    msg!("begin_intent: {}", error);
+    msg!("begin_intent: {:?}", error);
 
     RegistryError::RecipeRefused.into()
 }

@@ -5,7 +5,9 @@ use bytemuck::{Pod, Zeroable};
 
 use super::view::Implementation;
 use crate::counts::check_index;
-use crate::{DocumentIdV1, InputTable, PoolRefV1, RangeV1, SpecError, ValueRef, ValueRefV1, ValueSource};
+#[cfg(not(target_os = "solana"))]
+use crate::InputTable;
+use crate::{DocumentIdV1, PoolRefV1, RangeV1, SpecError, ValueRef, ValueRefV1, ValueSource};
 
 /// An interface or an implementation that a step names. `name` holds its name, such as
 /// `private.shield`, because the id holds only its hash. An empty name names no document.
@@ -86,6 +88,7 @@ impl<'a> Implementation<'a> {
     /// The flow inputs that the step at `position` shows, one bit for each: the ones that it binds
     /// to an input of its own outside `step_private`. The flow's intent goes onchain at each step
     /// with every other input blanked, so no step shows a flow input that its own transaction hides.
+    #[cfg(not(target_os = "solana"))]
     pub fn shown_flow_inputs(&self, position: u8, recovery: bool, step_private: u64) -> Result<u64, SpecError> {
         let step = self.steps()?.get(usize::from(position)).ok_or(SpecError::BadIndex)?;
         let inputs = match recovery {

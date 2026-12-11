@@ -1,3 +1,4 @@
+#[cfg(not(target_os = "solana"))]
 use core::fmt;
 
 use pinocchio::error::ProgramError;
@@ -56,6 +57,7 @@ impl From<BuildError> for ProgramError {
     }
 }
 
+#[cfg(not(target_os = "solana"))]
 impl fmt::Display for BuildError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let text = match self {

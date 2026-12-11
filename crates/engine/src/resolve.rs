@@ -2,7 +2,9 @@
 //! data allows, and names the accounts whose data the next pass needs.
 
 use sdp_intents_spec::wire::{AccountV1, NameV1, RangeV1};
-use sdp_intents_spec::{Address, AddressSource, ComputeNode, Segment, SpecError, StatedSigners};
+#[cfg(not(target_os = "solana"))]
+use sdp_intents_spec::StatedSigners;
+use sdp_intents_spec::{Address, AddressSource, ComputeNode, Segment, SpecError};
 
 use crate::documents::Documents;
 use crate::pda::{self, ASSOCIATED_TOKEN_PROGRAM, MAX_SEEDS};
@@ -64,6 +66,7 @@ impl Addresses {
     }
 
     /// Sets an address and keeps the account's bump, which `state_bump` stated.
+    #[cfg(not(target_os = "solana"))]
     pub(crate) fn set_address(&mut self, account: u8, address: Address) {
         if let Some(slot) = self.slots.get_mut(usize::from(account)) {
             *slot = address;
@@ -287,6 +290,7 @@ impl<C: Chain> Context<'_, C> {
 
     /// The address of the stated intent's signer at `position`: the program address of the declared
     /// seeds and the byte `first + position`.
+    #[cfg(not(target_os = "solana"))]
     pub(crate) fn stated_signer(&self, signers: StatedSigners, position: u8) -> Result<Address, EngineError> {
         let seeds = self.documents.implementation.seeds(signers.seeds)?;
         let index = [signers.first.checked_add(position).ok_or(EngineError::BadStatedSigner)?];
