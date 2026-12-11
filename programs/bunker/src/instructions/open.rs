@@ -8,7 +8,7 @@ use sdp_intents_spec::labels::{LABELS_SEED, OWN_BOOK_NAME_HASH};
 use sdp_intents_spec::Address as SpecAddress;
 
 use crate::new_bunker::{list_bunker, DefaultVaultLabel, ListedOwner};
-use crate::owner_signature::{self, OwnerSignatureArgs, SigningOwner};
+use crate::owner_signature::{self, OwnerApproved, OwnerSignatureArgs, SigningOwner};
 use crate::state::{
     Bunker, BunkerV1, WalletLookupV1, BUNKER_SEED, DEFAULT_VAULT_INDEX, OWNER_KEY_SEED, VAULT_SEED, WALLET_LOOKUP_SEED,
 };
@@ -67,7 +67,7 @@ impl Open {
     pub fn handler(ctx: &mut Context<Self>, args: &OpenArgs<'_>) -> Result<()> {
         let kind = OwnerKind::try_from(args.kind).map_err(|_| BunkerError::UnknownOwnerKind)?;
         let owner = SigningOwner { address: &args.owner, kind };
-        ctx.accounts.verify_owner(&owner, args)?;
+        let approved = ctx.accounts.verify_owner(&owner, args)?;
 
         let slot_hash = {
             let data = ctx.accounts.slot_hashes.account().try_borrow()?;
@@ -76,7 +76,7 @@ impl Open {
 
         let address = *ctx.accounts.bunker.address();
         let create_key = *ctx.accounts.create_key.address();
-        *ctx.accounts.bunker = BunkerV1::opened(&owner, create_key, &address, &slot_hash, ctx.bumps.bunker);
+        *ctx.accounts.bunker = BunkerV1::opened(&owner, create_key, &address, &slot_hash, ctx.bumps.bunker, &approved);
 
         *ctx.accounts.lookup = WalletLookupV1::of_vault(address, DEFAULT_VAULT_INDEX, ctx.bumps.lookup);
         let accounts = &ctx.accounts;
@@ -94,7 +94,7 @@ impl Open {
     }
 
     /// The owner's signature of the open text. The seeds of the key account bind the kind and `owner`.
-    fn verify_owner(&self, owner: &SigningOwner<'_>, args: &OpenArgs<'_>) -> Result<()> {
+    fn verify_owner(&self, owner: &SigningOwner<'_>, args: &OpenArgs<'_>) -> Result<OwnerApproved> {
         let form = owner_signature::signed_form(&args.envelope)?;
         let bunker = SpecAddress(self.bunker.address().to_bytes());
         let vault = SpecAddress(self.vault.address().to_bytes());

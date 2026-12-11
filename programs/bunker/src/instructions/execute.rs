@@ -24,7 +24,7 @@ pub struct Execute {
     pub registry: UncheckedAccount,
     /// The owner's key account, for a kind that stores its key. An Ed25519 owner passes the bunker
     /// program in its place.
-    #[account(seeds = [OWNER_KEY_SEED, core::slice::from_ref(&bunker.owner_kind), bunker.owner.as_ref()], bump,
+    #[account(seeds = [OWNER_KEY_SEED, core::slice::from_ref(bunker.owner_kind_byte()), bunker.owner().as_ref()], bump,
         owner = crate::ID @ BunkerError::WrongKeyAccount)]
     pub owner_key: Option<UncheckedAccount>,
     /// The writer's signature buffer, when the args take the owner's signature from it
@@ -62,7 +62,8 @@ impl Execute {
             .map(|amount| RelayPayment::parse(amount, accounts.vault.address(), &remaining))
             .transpose()?;
         let intent_accounts = payment.as_ref().map_or(&remaining[..], RelayPayment::intent_accounts);
-        let vault = VaultSigner::new(accounts.bunker.address(), args.vault_index, ctx.bumps.vault);
+        let vault =
+            VaultSigner::new(accounts.vault.address(), accounts.bunker.address(), args.vault_index, ctx.bumps.vault);
         let check_payer = intent_accounts.first();
 
         let buffer = accounts.signature_buffer.as_ref().map(UncheckedAccount::account);
@@ -74,9 +75,8 @@ impl Execute {
             check_payer,
         )?;
 
-        let mut execution =
-            Execution { bunker: &mut accounts.bunker, owner_key: accounts.owner_key.as_ref(), vault: &vault };
-        execution.run(args, &signature, intent_accounts, payment.as_ref())?;
+        let mut execution = Execution { bunker: &mut accounts.bunker, owner_key: accounts.owner_key.as_ref() };
+        let vault = execution.run(vault, args, &signature, intent_accounts, payment.as_ref())?;
         drop(buffer_data);
         let writer = check_payer.copied();
         payment.map_or(Ok(()), |payment| payment.pay(accounts.vault.account(), &vault))?;

@@ -52,9 +52,14 @@ pub(crate) struct SigningOwner<'a> {
 impl<'a> SigningOwner<'a> {
     /// The owner that `bunker` records.
     pub fn of(bunker: &'a BunkerV1) -> Result<Self> {
-        Ok(Self { address: &bunker.owner, kind: bunker.owner_kind()? })
+        Ok(Self { address: bunker.owner(), kind: bunker.owner_kind()? })
     }
 }
+
+/// Proof that the owner's signature of the text verified in this execution. [`verify_as`] makes the
+/// only one, after the owner's scheme accepts the signature. A vault signs only with one
+/// (`state::ApprovedVault`), and `open` records an owner only with one.
+pub(crate) struct OwnerApproved(());
 
 /// Verifies the owner's signature of the text, given in parts, in `form` with the scheme of the
 /// bunker's owner kind. `owner_key` is the key account that the instruction's `Accounts` struct
@@ -65,7 +70,7 @@ pub(crate) fn verify(
     form: &SignedForm<'_>,
     signature: &OwnerSignatureArgs<'_>,
     text: &[&[u8]],
-) -> Result<()> {
+) -> Result<OwnerApproved> {
     verify_as(&SigningOwner::of(bunker)?, owner_key, form, signature, text)
 }
 
@@ -76,7 +81,7 @@ pub(crate) fn verify_as(
     form: &SignedForm<'_>,
     signature: &OwnerSignatureArgs<'_>,
     text: &[&[u8]],
-) -> Result<()> {
+) -> Result<OwnerApproved> {
     let signature = signature.of_kind(owner.kind)?;
     let owner_bytes = owner.address.to_bytes();
 
@@ -91,7 +96,7 @@ pub(crate) fn verify_as(
         (OwnerKind::Ed25519, Some(_)) | (OwnerKind::MlDsa44, None) => return Err(BunkerError::WrongKeyAccount.into()),
     }
 
-    Ok(())
+    Ok(OwnerApproved(()))
 }
 
 /// The owner signed the text, given in parts, as it is or inside the off-chain message that `form`

@@ -9,7 +9,8 @@ use sdp_intents_bunker_text::{
 };
 use sdp_intents_owner_schemes::{Ed25519, MlDsa44, OwnerKind, OwnerScheme};
 
-use crate::owner_signature::SigningOwner;
+use crate::admin::AdminApproved;
+use crate::owner_signature::{OwnerApproved, SigningOwner};
 use crate::BunkerError;
 
 pub const BUNKER_SEED: &[u8] = sdp_intents_bunker_text::BUNKER_SEED;
@@ -49,12 +50,15 @@ impl StoredMessageAge {
 /// A bunker, at the PDA of `"bunker"` and `create_key`. Its vaults are at the PDAs of `"vault"`, the
 /// bunker and an index. Each text that the owner signs names the nonce of one lane
 /// (`sdp_intents_bunker_text::BunkerNonces`). `scope_mode` is a `sdp_intents_bunker_text::ScopeMode`.
+///
+/// `owner`, `owner_kind` and `config_authority` are private. Only writers that take a witness of a
+/// verified owner signature or of an admitted signer change them.
 #[account]
 #[repr(C)]
 pub struct BunkerV1 {
-    pub owner: Address,
+    owner: Address,
     pub version: u8,
-    pub owner_kind: u8,
+    owner_kind: u8,
     pub epoch: [u8; 32],
     pub lanes: [[u8; 32]; LANES],
     pub bump: u8,
@@ -62,7 +66,7 @@ pub struct BunkerV1 {
     pub max_message_age: StoredMessageAge,
     pub create_key: Address,
     /// A [`ConfigAuthority`], which [`BunkerV1::config_authority`] reads.
-    pub config_authority: Address,
+    config_authority: Address,
     pub reserved: [u8; BUNKER_RESERVED_LEN],
 }
 
@@ -113,13 +117,32 @@ impl BunkerV1 {
         self.lanes = self.nonces().lanes_after_book_change(signature);
     }
 
+    /// The Ed25519 key, or the SHA-256 of a stored key.
+    pub fn owner(&self) -> &Address {
+        &self.owner
+    }
+
     /// The scheme that verifies the owner's signatures.
     pub fn owner_kind(&self) -> Result<OwnerKind> {
         OwnerKind::try_from(self.owner_kind).map_err(|_| BunkerError::WrongVersion.into())
     }
 
+    /// The stored byte of [`Self::owner_kind`], a seed of the owner's key account.
+    pub fn owner_kind_byte(&self) -> &u8 {
+        &self.owner_kind
+    }
+
     pub fn config_authority(&self) -> ConfigAuthority {
         ConfigAuthority::read(&self.config_authority.to_bytes())
+    }
+
+    pub(crate) fn set_owner(&mut self, owner: Address, kind: OwnerKind, _approved: &AdminApproved) {
+        self.owner = owner;
+        self.owner_kind = kind.get();
+    }
+
+    pub(crate) fn set_config_authority(&mut self, authority: ConfigAuthority, _approved: &AdminApproved) {
+        self.config_authority = Address::new_from_array(authority.stored());
     }
 
     pub fn scope_mode(&self) -> Result<ScopeMode> {
@@ -127,13 +150,14 @@ impl BunkerV1 {
     }
 
     /// A new bunker of `owner` at `bunker`, with the nonces that `open` writes, an open scope and the
-    /// default message age.
+    /// default message age. `_approved` is the owner's verified signature of the open text.
     pub(crate) fn opened(
         owner: &SigningOwner<'_>,
         create_key: Address,
         bunker: &Address,
         slot_hash: &[u8; 32],
         bump: u8,
+        _approved: &OwnerApproved,
     ) -> Self {
         let nonces = BunkerNonces::opened(&sdp_intents_spec::Address(bunker.to_bytes()), slot_hash);
 

@@ -10,14 +10,11 @@ use crate::BunkerError;
 /// the bunker has none, a vault sets one through the owner's admin intent. Once one is set, only it
 /// changes or clears it.
 #[derive(Accounts)]
-// Anchor's exit hook binds the argument and does not read it. The underscore keeps that from a
-// warning.
-#[instruction(_vault_index: u8)]
 pub struct SetConfigAuthority {
     #[account(mut, seeds = [BUNKER_SEED, bunker.create_key.as_ref()], bump = bunker.bump,
         constraint = bunker.is_current() @ BunkerError::WrongVersion)]
     pub bunker: Bunker,
-    #[account(constraint = admits(&bunker, authority.address(), _vault_index) @ BunkerError::WrongAuthority)]
+    /// The handler admits it (`admin::admits`), because the writer needs the witness.
     pub authority: Signer,
 }
 
@@ -31,13 +28,14 @@ pub struct SetConfigAuthorityArgs {
 
 impl SetConfigAuthority {
     pub fn handler(ctx: &mut Context<Self>, args: &SetConfigAuthorityArgs) -> Result<()> {
+        let accounts = &mut ctx.accounts;
+        let approved = admits(&accounts.bunker, &accounts.authority, args.vault_index)?;
         let key = args.config_authority.map(|key| sdp_intents_spec::Address(key.to_bytes()));
         let authority = ConfigAuthority::of(key).ok_or(BunkerError::BadData)?;
-        let bunker = &mut ctx.accounts.bunker;
-        require!(bunker.config_authority() != authority, BunkerError::NoSettingsChange);
+        require!(accounts.bunker.config_authority() != authority, BunkerError::NoSettingsChange);
 
-        bunker.config_authority = Address::new_from_array(authority.stored());
-        cancel_unexecuted_texts(bunker, &crate::instruction::SetConfigAuthority { args: *args }.data());
+        accounts.bunker.set_config_authority(authority, &approved);
+        cancel_unexecuted_texts(&mut accounts.bunker, &crate::instruction::SetConfigAuthority { args: *args }.data());
 
         Ok(())
     }

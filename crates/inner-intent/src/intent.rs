@@ -16,7 +16,7 @@ use sdp_intents_spec::{Address as SpecAddress, END_INTENT};
 use crate::check_data::CheckData;
 use crate::fresh::FreshAccount;
 use crate::steps::{Step, Steps};
-use crate::{discriminator, InnerError, PdaSigner, RentPolicy, SignedTextPolicy, REGISTRY};
+use crate::{discriminator, InnerError, Pda, PdaSigner, RentPolicy, SignedTextPolicy, REGISTRY};
 
 /// The check's fee payer, which funds the scratch account, and the scratch account, which the
 /// System program follows.
@@ -28,7 +28,7 @@ pub struct InnerIntent<'a> {
     accounts: &'a [AccountView],
     check: &'a [u8],
     data: CheckData<'a>,
-    signer: PdaSigner<'a>,
+    pda: Pda<'a>,
 }
 
 /// An intent that `begin_inner_intent` checked. Only [`BegunIntent::run`] consumes it, and
@@ -67,21 +67,21 @@ impl<'a> InnerIntent<'a> {
     pub fn as_pda(
         accounts: &'a [AccountView],
         check: &'a [u8],
-        signer: PdaSigner<'a>,
+        pda: Pda<'a>,
         policy: SignedTextPolicy,
         rent: RentPolicy,
     ) -> Result<Self, InnerError> {
         let [fee_payer, rent_payer, ..] = accounts else { return Err(InnerError::WrongAccount) };
-        signer.check_payers([fee_payer.address(), rent_payer.address()], rent)?;
+        pda.check_payers([fee_payer.address(), rent_payer.address()], rent)?;
 
         if check.get(..8) != Some(&discriminator(b"global:begin_inner_intent")[..]) {
             return Err(InnerError::WrongCheck);
         }
 
         let data = CheckData::read(check)?;
-        policy.refuse_foreign_book(data.book.as_ref(), &signer)?;
+        policy.refuse_foreign_book(data.book.as_ref(), &pda)?;
 
-        if rent_payer.address() == signer.address() {
+        if rent_payer.address() == pda.address() {
             let options = sdp_intents_spec::Intent::parse(data.intent)
                 .and_then(|intent| intent.options())
                 .map_err(|_| InnerError::BadData)?;
@@ -91,14 +91,14 @@ impl<'a> InnerIntent<'a> {
             }
         }
 
-        Ok(Self { accounts, check, data, signer })
+        Ok(Self { accounts, check, data, pda })
     }
 
     pub fn rent_allowance(&self) -> Option<PdaRentAllowance> {
         let rent_payer = self.accounts.get(1)?;
 
-        (rent_payer.address() == self.signer.address())
-            .then_some(PdaRentAllowance { payer: *self.signer.address(), max_lamports: self.data.rent_cap_lamports })
+        (rent_payer.address() == self.pda.address())
+            .then_some(PdaRentAllowance { payer: *self.pda.address(), max_lamports: self.data.rent_cap_lamports })
     }
 
     /// The label that a hinted entry of the PDA's own book gives the PDA. The registry prints it in
@@ -115,14 +115,14 @@ impl<'a> InnerIntent<'a> {
 
         let data = account.try_borrow().map_err(|_| InnerError::BadData)?;
         let labels = Labels::parse(&data).map_err(|_| InnerError::BadData)?;
-        let signer = SpecAddress(self.signer.address().to_bytes());
+        let signer = SpecAddress(self.pda.address().to_bytes());
 
         Ok(labels.hinted_label(self.data.hints, &signer).map(ToOwned::to_owned))
     }
 
     /// The program that runs the intent.
     pub(crate) fn program(&self) -> &Address {
-        self.signer.program()
+        self.pda.program()
     }
 
     /// The check's expiry, which a signed text names.
@@ -162,7 +162,7 @@ impl<'a> InnerIntent<'a> {
                 let role = meta.role().map_err(|_| InnerError::BadData)?;
                 let view = indexed.get(usize::from(meta.account)).ok_or(InnerError::WrongAccount)?;
 
-                if role.signer() && view.address() != self.signer.address() && FreshAccount::of(view).is_none() {
+                if role.signer() && view.address() != self.pda.address() && FreshAccount::of(view).is_none() {
                     return Err(InnerError::SignerNotNew.into());
                 }
             }
@@ -173,11 +173,16 @@ impl<'a> InnerIntent<'a> {
 
     /// Runs an instruction of another program as the PDA. [`crate::Steps`] hands a call of the
     /// program that runs the intent back to that program.
-    pub(crate) fn invoke(&self, instruction: &IndexedInstruction<'_>, indexed: &[AccountView]) -> ProgramResult {
+    pub(crate) fn invoke(
+        &self,
+        signer: &PdaSigner<'_>,
+        instruction: &IndexedInstruction<'_>,
+        indexed: &[AccountView],
+    ) -> ProgramResult {
         let view = |index: u8| indexed.get(usize::from(index)).ok_or(InnerError::WrongAccount);
         let program = view(instruction.program)?.address();
 
-        if program == self.signer.program() {
+        if program == self.pda.program() {
             return Err(InnerError::CallsCaller.into());
         }
 
@@ -191,8 +196,8 @@ impl<'a> InnerIntent<'a> {
             .collect::<Result<Vec<_>, _>>()?;
         let cpi = InstructionView { program_id: program, accounts: &metas, data: instruction.data };
 
-        if metas.iter().any(|meta| meta.is_signer && meta.address == self.signer.address()) {
-            let seeds: Vec<Seed<'_>> = self.signer.seeds().iter().map(|seed| Seed::from(*seed)).collect();
+        if metas.iter().any(|meta| meta.is_signer && meta.address == self.pda.address()) {
+            let seeds: Vec<Seed<'_>> = signer.seeds().iter().map(|seed| Seed::from(*seed)).collect();
 
             return invoke_signed_with_slice(&cpi, &views, &[Signer::from(seeds.as_slice())]);
         }
@@ -227,8 +232,8 @@ impl<'a> BegunIntent<'a> {
     /// Runs the checked instructions as the PDA, then `end_intent`, which evaluates the guards that
     /// the begin call wrote and closes the scratch account. It refuses every call of the program
     /// that runs the intent.
-    pub fn run(self) -> ProgramResult {
-        let mut steps = self.steps(&[])?;
+    pub fn run(self, signer: PdaSigner<'a>) -> ProgramResult {
+        let mut steps = self.steps(signer, &[])?;
 
         match steps.advance()? {
             Step::Ended(_) => Ok(()),
@@ -236,15 +241,20 @@ impl<'a> BegunIntent<'a> {
         }
     }
 
-    /// The checked instructions as steps. A call of the program that runs the intent is a step
-    /// only when its data starts with one of `own_calls`, so that program runs it itself.
-    pub fn steps(self, own_calls: &'a [[u8; 8]]) -> Result<Steps<'a>, ProgramError> {
+    /// The checked instructions as steps, signed by `signer`, which must be the PDA of
+    /// [`InnerIntent::as_pda`]. A call of the program that runs the intent is a step only when its
+    /// data starts with one of `own_calls`, so that program runs it itself.
+    pub fn steps(self, signer: PdaSigner<'a>, own_calls: &'a [[u8; 8]]) -> Result<Steps<'a>, ProgramError> {
+        if signer.pda() != self.intent.pda {
+            return Err(InnerError::WrongAccount.into());
+        }
+
         let indexed = self.intent.accounts.get(INNER_FIXED_ACCOUNTS..).ok_or(InnerError::WrongAccount)?;
         let instructions =
             IndexedInstructions::parse(self.intent.data.instructions).map_err(|_| InnerError::BadData)?;
         self.intent.check_signers(instructions, indexed)?;
 
-        Ok(Steps::new(self.intent, indexed, instructions, own_calls))
+        Ok(Steps::new(self.intent, signer, indexed, instructions, own_calls))
     }
 }
 

@@ -23,7 +23,7 @@ pub struct Cancel {
     pub vault: UncheckedAccount,
     /// The owner's key account, for a kind that stores its key. An Ed25519 owner passes the bunker
     /// program in its place.
-    #[account(seeds = [OWNER_KEY_SEED, core::slice::from_ref(&bunker.owner_kind), bunker.owner.as_ref()], bump,
+    #[account(seeds = [OWNER_KEY_SEED, core::slice::from_ref(bunker.owner_kind_byte()), bunker.owner().as_ref()], bump,
         owner = crate::ID @ BunkerError::WrongKeyAccount)]
     pub owner_key: Option<UncheckedAccount>,
 }

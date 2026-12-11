@@ -10,13 +10,14 @@ use pinocchio::error::ProgramError;
 use pinocchio::{AccountView, Address};
 use sdp_intents_spec::builder::{IndexedInstruction, IndexedInstructions};
 
-use crate::{InnerError, InnerIntent};
+use crate::{InnerError, InnerIntent, PdaSigner};
 
 /// The instructions that a begun intent has not run yet. Only [`crate::BegunIntent::steps`] makes
 /// one, after it checks the signers of every instruction.
 #[must_use = "the intent's checks hold only after `end_intent`, which the last step calls"]
 pub struct Steps<'a> {
     intent: InnerIntent<'a>,
+    signer: PdaSigner<'a>,
     indexed: &'a [AccountView],
     instructions: IndexedInstructions<'a>,
     own_calls: &'a [[u8; 8]],
@@ -53,11 +54,12 @@ pub struct OwnCallAccount {
 impl<'a> Steps<'a> {
     pub(crate) fn new(
         intent: InnerIntent<'a>,
+        signer: PdaSigner<'a>,
         indexed: &'a [AccountView],
         instructions: IndexedInstructions<'a>,
         own_calls: &'a [[u8; 8]],
     ) -> Self {
-        Self { intent, indexed, instructions, own_calls, ended: false }
+        Self { intent, signer, indexed, instructions, own_calls, ended: false }
     }
 
     /// Runs the calls of other programs up to the next allowed own call, and returns it. After the
@@ -74,7 +76,7 @@ impl<'a> Steps<'a> {
                 return Ok(Step::Own(own));
             }
 
-            self.intent.invoke(&instruction, self.indexed)?;
+            self.intent.invoke(&self.signer, &instruction, self.indexed)?;
         }
 
         self.ended = true;

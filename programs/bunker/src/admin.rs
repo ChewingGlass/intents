@@ -11,6 +11,7 @@ use anchor_lang::Discriminator;
 use sdp_intents_bunker_text::ConfigAuthority;
 
 use crate::state::{Bunker, VAULT_SEED};
+use crate::BunkerError;
 
 /// The bunker's own instructions that an intent may call. Every other call of the bunker, such as a
 /// nested `execute`, stays refused.
@@ -42,17 +43,29 @@ const fn zero(bytes: [u8; 8]) -> bool {
     matches!(bytes, [0, 0, 0, 0, 0, 0, 0, 0])
 }
 
-/// Whether `signer` may call an admin instruction of `bunker`: vault `vault_index` of the bunker
-/// while it has no config authority, or else the config authority.
-pub(crate) fn admits(bunker: &Bunker, signer: &Address, vault_index: u8) -> bool {
-    match bunker.config_authority() {
+/// Proof that a transaction signer may make an admin call: vault `vault_index` of the bunker while
+/// it has no config authority, or else the config authority. [`admits`] makes the only one, from an
+/// Anchor `Signer`. The writers of the owner and the config authority take one.
+pub(crate) struct AdminApproved(());
+
+/// Approves `signer` for an admin call of `bunker` (`AdminApproved`).
+pub(crate) fn admits(bunker: &Bunker, signer: &Signer, vault_index: u8) -> Result<AdminApproved> {
+    let approved = admitted(bunker.config_authority(), bunker.address(), signer.address(), vault_index);
+
+    approved.ok_or(BunkerError::WrongAuthority.into())
+}
+
+fn admitted(config: ConfigAuthority, bunker: &Address, signer: &Address, vault_index: u8) -> Option<AdminApproved> {
+    let allowed = match config {
         ConfigAuthority::Owner => {
-            let seeds = [VAULT_SEED, bunker.address().as_ref(), core::slice::from_ref(&vault_index)];
+            let seeds = [VAULT_SEED, bunker.as_ref(), core::slice::from_ref(&vault_index)];
 
             anchor_lang::find_program_address(&seeds, &crate::ID).0 == *signer
         }
         ConfigAuthority::Key(key) => key.0 == signer.to_bytes(),
-    }
+    };
+
+    allowed.then_some(AdminApproved(()))
 }
 
 /// Moves the epoch and every lane after an admin change, so no text signed before it runs.

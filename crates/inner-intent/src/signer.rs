@@ -1,6 +1,8 @@
 //! The PDA that runs an intent, and the rules that its program states for the check's payers and
 //! labels (`DESIGN.md`, 4.7). [`crate::InnerIntent::as_pda`] applies both before any call, so no
-//! program can run an intent without them.
+//! program can run an intent without them. It takes only the PDA's address, so a program can
+//! check the intent and its text before it holds the seeds that sign. The seeds come with
+//! [`crate::BegunIntent::steps`].
 
 use pinocchio::Address;
 use sdp_intents_spec::labels::{LABELS_SEED, OWN_BOOK_NAME_HASH};
@@ -10,8 +12,7 @@ use crate::{InnerError, REGISTRY};
 /// A PDA of `program` and the seeds that sign for it. The address derives from the seeds, so the
 /// payer rule and the signature always name the same account.
 pub struct PdaSigner<'a> {
-    address: Address,
-    program: &'a Address,
+    pda: Pda<'a>,
     seeds: &'a [&'a [u8]],
 }
 
@@ -20,7 +21,32 @@ impl<'a> PdaSigner<'a> {
     pub fn new(seeds: &'a [&'a [u8]], program: &'a Address) -> Result<Self, InnerError> {
         let address = Address::create_program_address(seeds, program).map_err(|_| InnerError::WrongAccount)?;
 
-        Ok(Self { address, program, seeds })
+        Ok(Self { pda: Pda { address, program }, seeds })
+    }
+
+    pub fn address(&self) -> &Address {
+        &self.pda.address
+    }
+
+    pub fn pda(&self) -> Pda<'a> {
+        self.pda
+    }
+
+    pub(crate) fn seeds(&self) -> &[&[u8]] {
+        self.seeds
+    }
+}
+
+/// The PDA of `program` that runs an intent, without its seeds.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct Pda<'a> {
+    address: Address,
+    program: &'a Address,
+}
+
+impl<'a> Pda<'a> {
+    pub fn new(address: Address, program: &'a Address) -> Self {
+        Self { address, program }
     }
 
     pub fn address(&self) -> &Address {
@@ -29,10 +55,6 @@ impl<'a> PdaSigner<'a> {
 
     pub(crate) fn program(&self) -> &Address {
         self.program
-    }
-
-    pub(crate) fn seeds(&self) -> &[&[u8]] {
-        self.seeds
     }
 
     pub(crate) fn check_payers(&self, payers: [&Address; 2], rent: RentPolicy) -> Result<(), InnerError> {
@@ -71,10 +93,10 @@ pub enum SignedTextPolicy {
 }
 
 impl SignedTextPolicy {
-    pub(crate) fn refuse_foreign_book(self, book: Option<&[u8; 32]>, signer: &PdaSigner<'_>) -> Result<(), InnerError> {
+    pub(crate) fn refuse_foreign_book(self, book: Option<&[u8; 32]>, pda: &Pda<'_>) -> Result<(), InnerError> {
         let allowed = match (self, book) {
             (_, None) => true,
-            (SignedTextPolicy::PdaBook, Some(book)) => *book == signer.own_book().to_bytes(),
+            (SignedTextPolicy::PdaBook, Some(book)) => *book == pda.own_book().to_bytes(),
             (SignedTextPolicy::NoLabels, Some(_)) => false,
         };
 
@@ -95,7 +117,7 @@ mod tests {
         let (_, bump) = Address::find_program_address(&[b"wallet"], &program);
         let bump = [bump];
         let seeds: [&[u8]; 2] = [b"wallet", &bump];
-        let signer = PdaSigner::new(&seeds, &program).unwrap();
+        let signer = PdaSigner::new(&seeds, &program).unwrap().pda();
         let external = Address::new_from_array([8; 32]);
         let own = signer.address();
 

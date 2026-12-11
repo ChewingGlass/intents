@@ -35,7 +35,7 @@ pub use error::InnerError;
 pub use fresh::FreshAccount;
 pub use intent::{BegunIntent, InnerIntent, OutputPolicy, PdaRentAllowance};
 pub use recent::{slot_hash, SLOT_HASHES};
-pub use signer::{PdaSigner, RentPolicy, SignedTextPolicy};
+pub use signer::{Pda, PdaSigner, RentPolicy, SignedTextPolicy};
 pub use steps::{IntentEnded, OwnCall, OwnCallAccount, Step, Steps};
 
 pub const REGISTRY: Address = Address::new_from_array(sdp_intents_spec::REGISTRY_PROGRAM.0);

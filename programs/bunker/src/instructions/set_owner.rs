@@ -19,9 +19,10 @@ pub struct SetOwner {
     #[account(mut, seeds = [BUNKER_SEED, bunker.create_key.as_ref()], bump = bunker.bump,
         constraint = bunker.is_current() @ BunkerError::WrongVersion)]
     pub bunker: Bunker,
-    #[account(mut, constraint = admits(&bunker, authority.address(), _vault_index) @ BunkerError::WrongAuthority)]
+    /// The handler admits it (`admin::admits`), because the owner's writer needs the witness.
+    #[account(mut)]
     pub authority: Signer,
-    #[account(mut, seeds = [OWNER_KEY_SEED, core::slice::from_ref(&bunker.owner_kind), bunker.owner.as_ref()], bump,
+    #[account(mut, seeds = [OWNER_KEY_SEED, core::slice::from_ref(bunker.owner_kind_byte()), bunker.owner().as_ref()], bump,
         owner = crate::ID @ BunkerError::WrongKeyAccount)]
     pub previous_owner_key: UncheckedAccount,
     #[account(mut, seeds = [OWNER_KEY_SEED, core::slice::from_ref(&_owner_kind), _owner.as_ref()], bump,
@@ -44,15 +45,15 @@ impl SetOwner {
     pub fn handler(ctx: &mut Context<Self>, args: &SetOwnerArgs) -> Result<()> {
         let kind = OwnerKind::try_from(args.owner_kind).map_err(|_| BunkerError::UnknownOwnerKind)?;
         let accounts = &mut ctx.accounts;
+        let approved = admits(&accounts.bunker, &accounts.authority, args.vault_index)?;
         let previous_kind = accounts.bunker.owner_kind()?;
-        require!(args.owner != accounts.bunker.owner || kind != previous_kind, BunkerError::NoOwnerChange);
+        require!(args.owner != *accounts.bunker.owner() || kind != previous_kind, BunkerError::NoOwnerChange);
 
         // The shrink moves lamports directly, and a CPI after a direct move fails the runtime's
         // balance check. So the list's CPIs run first.
         accounts.list(kind, &args.owner, ctx.bumps.owner_key)?;
         accounts.unlist(previous_kind)?;
-        accounts.bunker.owner = args.owner;
-        accounts.bunker.owner_kind = kind.get();
+        accounts.bunker.set_owner(args.owner, kind, &approved);
 
         let data = crate::instruction::SetOwner { args: *args }.data();
         cancel_unexecuted_texts(&mut accounts.bunker, &data);

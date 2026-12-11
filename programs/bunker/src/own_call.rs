@@ -10,12 +10,12 @@ use anchor_lang::{CpiHandle, ToCpiAccounts};
 use pinocchio::instruction::InstructionAccount;
 use sdp_intents_inner_intent::OwnCall;
 
-use crate::state::{Bunker, VaultSigner};
+use crate::state::{ApprovedVault, Bunker};
 use crate::BunkerError;
 
 /// Invokes `call` as the vault. The bunker's account takes its handle from `bunker`, so the call
 /// can name it at most once and never as a signer.
-pub(crate) fn invoke(bunker: &mut Bunker, vault: &VaultSigner, mut call: OwnCall<'_>) -> Result<()> {
+pub(crate) fn invoke(bunker: &mut Bunker, vault: &ApprovedVault, mut call: OwnCall<'_>) -> Result<()> {
     let address = *bunker.address();
     let named_bunker = call.accounts.iter().filter(|account| account.view.address() == &address).count();
     require!(named_bunker <= 1, BunkerError::WrongAccount);
@@ -47,7 +47,7 @@ pub(crate) fn invoke(bunker: &mut Bunker, vault: &VaultSigner, mut call: OwnCall
         })
         .collect::<Result<Vec<_>>>()?;
 
-    let seeds = vault.seeds();
+    let seeds = vault.signer_seeds();
     let signer = [seeds.as_slice()];
     CpiContext::new_with_signer(&crate::ID, NoAccounts, &signer).with_remaining_accounts(handles).invoke(call.data)?;
 

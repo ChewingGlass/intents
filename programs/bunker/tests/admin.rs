@@ -252,7 +252,7 @@ fn the_admin_recipes_read_the_fields_of_the_lookup_and_the_bunker() {
     ];
     const LOOKUP_BUNKER: usize = 8 + core::mem::offset_of!(bunker::WalletLookupV1, bunker);
     const LOOKUP_INDEX: usize = 8 + core::mem::offset_of!(bunker::WalletLookupV1, vault_index);
-    const BUNKER_OWNER: usize = 8 + core::mem::offset_of!(bunker::BunkerV1, owner);
+    const BUNKER_OWNER: usize = 8 + core::mem::offset_of!(sdp_intents_bunker_text::BunkerHeaderV1, owner);
     const BUNKER_KIND: usize = 8 + BUNKER_OWNER_KIND_OFFSET;
     let (lookup_bunker, lookup_index, bunker_owner, bunker_owner_kind) =
         (LOOKUP_BUNKER, LOOKUP_INDEX, BUNKER_OWNER, BUNKER_KIND);

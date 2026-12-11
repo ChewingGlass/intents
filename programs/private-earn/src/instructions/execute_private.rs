@@ -74,7 +74,7 @@ impl ExecutePrivate {
         let inner = InnerIntent::as_pda(
             call_accounts.inner,
             args.check,
-            buffer,
+            buffer.pda(),
             SignedTextPolicy::NoLabels,
             RentPolicy::ExternalOnly,
         )
@@ -95,7 +95,7 @@ impl ExecutePrivate {
             &[&ring_seeds, &buffer_seeds, &owner_seeds],
             OuterSigners::Payer,
         )?;
-        begun.run()?;
+        begun.run(buffer)?;
 
         float.close(accounts.buffer.account(), &remaining, FloatBound::AtMostOneGridStep)
     }

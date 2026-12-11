@@ -20,7 +20,7 @@ pub struct WidenScope {
     #[account(mut, seeds = [BUNKER_SEED, bunker.create_key.as_ref()], bump = bunker.bump,
         constraint = bunker.is_current() @ BunkerError::WrongVersion)]
     pub bunker: Bunker,
-    #[account(mut, constraint = admits(&bunker, authority.address(), _vault_index) @ BunkerError::WrongAuthority)]
+    #[account(mut, constraint = admits(&bunker, &authority, _vault_index).is_ok() @ BunkerError::WrongAuthority)]
     pub authority: Signer,
     pub system_program: Program<System>,
 }

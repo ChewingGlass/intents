@@ -49,7 +49,7 @@ impl Execute {
         let inner = InnerIntent::as_pda(
             call_accounts.inner,
             args.check,
-            buffer,
+            buffer.pda(),
             SignedTextPolicy::NoLabels,
             RentPolicy::ExternalOnly,
         )
@@ -58,7 +58,7 @@ impl Execute {
         let float = OpenFloat::open(accounts.buffer.account(), &remaining)?;
 
         pool::ring_transact(call_accounts.pool, args.spend, &[&ring_seeds, &buffer_seeds], OuterSigners::Payer)?;
-        inner.begin(OutputPolicy::AnyWitness)?.run()?;
+        inner.begin(OutputPolicy::AnyWitness)?.run(buffer)?;
 
         float.close(accounts.buffer.account(), &remaining, FloatBound::NoDecrease)
     }
