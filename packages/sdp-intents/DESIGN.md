@@ -2022,6 +2022,9 @@ that the bunker stores.
 | No other file builds vault seeds or adds a signing call, and each witness has one constructor file | Pinning test: `tests/vault_signing.rs` (`only_the_approved_vault_builds_signing_seeds`, `only_the_known_calls_sign`, `each_witness_has_one_constructor_file`). |
 | The signature covers exactly the rendered part and the suffix | Kani: `signature_accepts_only_the_raw_text`. |
 
+CI runs every harness on each pull request and each push to `main` (the `kani` job), so a change
+that breaks a proof fails its checks.
+
 The harnesses stub what Kani cannot run. `anchor_lang::find_program_address` is a syscall, so a
 stub returns any address and asserts the seeds and the program. `brine_ed25519::verify_strict`
 accepts or refuses any signature, so the harnesses assume nothing of Ed25519.
@@ -2064,6 +2067,33 @@ Not built. This section states the design that the `wrapper:` rule (4.7.2) and t
 8. The guard holds no signer and cannot move funds. But it holds the inner scope, so a bug in it can
    let an inner intent through. The registry's approval and rebuild checks still apply to that
    inner intent.
+
+#### 4.7.6 Owner signers on mainnet
+
+The bunker checks only that the owner's key signed the text. The signer must show the owner the
+text that it signs, so the signer is part of the design. A signer renders the text itself, from
+the chain. It never shows text that a wallet page or the service supplies.
+
+| Owner key | Signer on mainnet | What shows the text |
+| :-- | :-- | :-- |
+| Ed25519 | A hardware wallet that signs Solana off-chain messages, such as Ledger, or a wallet that signs messages | The device or the wallet. A Ledger shows an off-chain message of up to 1,212 bytes. |
+| ML-DSA-44 | An ML-DSA-44 signer outside the wallet page, such as a browser extension | The signer. It renders the text with the verifier and shows it before it signs. |
+
+No hardware wallet signs ML-DSA-44 today, so the ML-DSA-44 signer is software. Its rules:
+
+1. It holds the key outside every web page's origin, so no script in the wallet page can read the
+   key or make it sign.
+2. The wallet page sends it only the unsigned execute: the args and the account keys. The signer
+   reads the documents and accounts, renders the text, and signs only that text.
+3. It reads each document from two RPC providers and refuses a mismatch, as the verifier of 4.5
+   does.
+4. It loads no remote code. Each release is built from a reviewed commit, and its hash is
+   published.
+5. It asks the owner to approve each signature, with user verification such as a passkey.
+
+On devnet, a passkey signs in the wallet's origin. That route is a demo. A mainnet build of the
+wallet refuses it: `SignerOriginOf<"mainnet">` does not accept the wallet's origin as the passkey's
+relying party, so a mainnet build that keeps it fails `tsc`.
 
 ### 4.8 Versions and compatibility
 
@@ -3820,6 +3850,35 @@ production indexer must corroborate finalized evidence. The monitor has no signi
 The on-call team checks suspicious outflows, owner changes, and unplanned upgrades against the ledger.
 The pause multisig pauses the affected definition or Bunker execution when the runbook requires it.
 
+### Kora fee payer
+
+Kora holds the only hot key of the relay. The key pays fees and rent, and it cannot move vault funds.
+A stolen key or an abused gateway can only drain the fee payer's own balance, so the configuration
+bounds that balance and the monitors watch it. The mainnet configuration is in the repository, and
+each change gets the same review as a program change.
+
+| Setting | Mainnet value |
+| :-- | :-- |
+| Signer | A key service, such as a cloud KMS or an HSM, signs for Kora. The key is never in an environment variable or a file. |
+| Balance | The fee payer holds at most one day of expected spend. A scheduled job tops it up from a Foundation multisig, never past that ceiling. |
+| Listener | Kora listens on loopback only, and only the intents service calls it, with an API key from the secret store. |
+| Methods | `sign_transaction` only. `sign_and_send_transaction` is off. |
+| Validation | `require_one_of_programs` names the bunker program. `max_allowed_lamports` stays at the largest relayed shape that `squads::relay_outflow` pins. `max_priority_fee_lamports` is 0, `max_signatures` is 2, and durable transactions are off. |
+| Sponsorship | A sponsored open or key registration needs a grant for that owner. `--bunker-sponsor-any-owner` stays off, and the service refuses it on any cluster but devnet. The sponsorship budget is a daily cap in a persistent store, so a restart does not reset it. |
+| Rate limits | The service limits relay and sponsorship requests for each client before they reach Kora. |
+| Metrics | Kora's `[metrics]` is on, and the monitors below read it. |
+
+Each of these alerts pages the on-call owner:
+
+| Monitor | Alert |
+| :-- | :-- |
+| Balance | The fee payer's balance is above its ceiling or below its minimum, or a top-up did not run. |
+| Spend | The fee payer's net spend in a window, after the relay fees that bunkers paid it, exceeds the expected spend. |
+| Sponsorship | Sponsored opens or key registrations in a window exceed their threshold, or the daily cap is reached. |
+| Key use | A finalized transaction that the fee payer signed does not call the bunker program, or has no entry in Kora's signing log. |
+| Availability | Kora's health check fails, or its refusal rate rises above its threshold. |
+| Configuration | The running Kora configuration differs from the reviewed configuration in the repository. |
+
 ## 8. Platform controls
 
 | Area | State |
@@ -3834,8 +3893,16 @@ The pause multisig pauses the affected definition or Bunker execution when the r
 | :-- | :-- | :-- |
 | Bunker and registry program upgrade | Devnet deployer listed in the [devnet runbook](../../devnet/README.md) | Reviewed 4-of-7 upgrade multisig with a 24-hour timelock |
 | Foundation-published builders, including Kamino, Squads, Token-2022, program and stake builders | Devnet deployer for the programs in `devnet/programs.json` | Record the upgrade authority for each builder. Apply the same multisig and timelock to Foundation-controlled upgrades. |
-| Registry admin and Bunker organization | Devnet deployer | Registry admin multisig. The Bunker organization belongs to the Bunker program upgrade authority. |
+| Registry admin, and the organization, update and approve authorities of `solana.org` and `bunker` | Devnet deployer | 4-of-7 multisig with a 24-hour timelock. Each authority moves in one step, so the timelock gives the signers and the alerts time to catch a wrong move. The Bunker organization belongs to the Bunker program upgrade authority. |
+| Registry definition pause | Devnet deployer | Separate pause multisig with no timelock, because it can only stop a definition |
 | Bunker emergency pause | Current devnet pause account | Separate emergency pause multisig. Only the Bunker upgrade authority rotates it. |
+
+**Mainnet release path.** No laptop deploys to mainnet. A GitHub Actions workflow on the protected
+branch runs every test and the Kani proofs, builds the verified build, proposes the upgrade to the
+Squads v4 upgrade multisig, and prints the program hash. A release engineer builds the same commit
+on a laptop and compares its hash with the hash that the workflow printed. Each approver checks the
+program hash in the proposal text before approving. The devnet scripts (`scripts/ship`,
+`scripts/host`) deploy from a laptop and do not apply to mainnet. The release workflow is not built.
 
 ## 9. Gates before production
 
@@ -3847,9 +3914,10 @@ Production is a separate project with its own design document.
    `sdp-intents-render`, and `sdp-intents-owner-schemes` with the signature verifiers that it pins
    (`brine-ed25519`, `solana-ml-dsa`, `fips204`). The audit covers the commit of the verified build
    that deploys.
-2. Deploy builders and the registry per §3.5.1 with verified builds, IDLs, multisig upgrade
-   authorities, and a multisig registry admin. Pin reviewed builder deployments where the
-   implementation must stop on upgrade. Record the owner and residual trust of each unpinned builder.
+2. Deploy builders and the registry per §3.5.1 through the mainnet release path (section 8), with
+   verified builds, IDLs, multisig upgrade authorities, and a multisig registry admin. Pin reviewed
+   builder deployments where the implementation must stop on upgrade. Record the owner and residual
+   trust of each unpinned builder.
 3. A threat model for the service and the registry (§3.1).
 4. M3 monitoring as in section 7 (§8.1). Record the devnet flow, owner-change and canary alert
    receipts before mainnet. Production runs under version-controlled monitoring configuration.

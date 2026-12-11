@@ -126,6 +126,33 @@ jobs:
           INTENTS_TEST_VERIFIERS: "1"
         run: cargo test --locked -p private-earn --features test-private
 
+  # The proofs back the bunker's authority property (DESIGN.md 4.7.4). A release requires this job.
+  kani:
+    name: Kani proofs
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install the toolchain of rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - name: Install Kani 0.68.0
+        run: |
+          cargo install --locked kani-verifier --version '=0.68.0'
+          cargo kani setup
+
+      - name: Renderer
+        run: cargo kani -p sdp-intents-render
+
+      - name: Registry
+        working-directory: programs
+        run: cargo kani -p registry -Z stubbing
+
+      - name: Bunker
+        working-directory: programs
+        run: cargo kani -p bunker -Z stubbing
+
   circuits:
     name: Circuit ${{ matrix.circuit }}
     runs-on: ubuntu-latest

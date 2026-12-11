@@ -122,12 +122,14 @@ cargo test -p registry -p bunker
 cargo clippy -p sdp-intents-program-testing --all-targets --all-features -- -D warnings
 ```
 
-The Kani harnesses of the registry's stored-check compare and the bunker's signature check run in
-under a minute. They need Kani 0.68 (`cargo install --locked kani-verifier@0.68.0 && cargo kani setup`):
+The Kani harnesses cover the renderer, the registry's stored-check compare, and the bunker's
+authority property. CI runs them in the `kani` job. They need Kani 0.68
+(`cargo install --locked kani-verifier@0.68.0 && cargo kani setup`):
 
 ```sh
-cargo kani -p registry -Z stubbing
-cargo kani -p bunker -Z stubbing
+cargo kani -p sdp-intents-render
+(cd programs && cargo kani -p registry -Z stubbing)
+(cd programs && cargo kani -p bunker -Z stubbing)
 ```
 
 Run the end-to-end scripts from the repository root. The command starts a new surfnet that forks
