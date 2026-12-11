@@ -1,5 +1,5 @@
-use super::payload::require_zero;
 use super::wire::{Encoding, SegmentSourceKind, SegmentV1, MAX_ACCOUNT_BYTES};
+use crate::payload::require_zero;
 use crate::{PodU16, PoolRefV1, SpecError, ValueRef};
 
 /// One part of an instruction's data or of a PDA's seeds.

@@ -179,11 +179,9 @@ impl<'a> Doc<'a> {
     }
 
     fn literal(&self, index: u8) -> Result<&'a [u8], SpecError> {
-        let index = usize::from(index);
-
         match self {
-            Doc::Interface(doc) => doc.text(doc.literals()?.get(index).ok_or(SpecError::BadIndex)?.bytes),
-            Doc::Implementation(doc) => doc.text(doc.literals()?.get(index).ok_or(SpecError::BadIndex)?.bytes),
+            Doc::Interface(doc) => doc.literal(index),
+            Doc::Implementation(doc) => doc.literal(index),
         }
     }
 

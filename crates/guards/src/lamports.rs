@@ -15,10 +15,9 @@ use sdp_intents_engine::token::{is_token_account, AMOUNT};
 use sdp_intents_spec::{Address, Movement};
 
 use crate::controlled::withdrawers;
-use crate::guards::{
-    add, holding, is_outflow, negate, signed, stricter, GuardInputs, GuardedAccount, LamportGuard, SOL,
-};
+use crate::guards::{add, holding, is_outflow, negate, signed, stricter, GuardInputs, GuardedAccount, SOL};
 use crate::kinds::AccountState;
+use crate::snapshot::{Check, SnapshotWriter};
 use crate::GuardError;
 
 /// The `COption` tag of a native token account's reserve, and the reserve.
@@ -49,15 +48,15 @@ pub fn sol_held(account: &GuardedAccount<'_>) -> u64 {
 }
 
 impl GuardInputs<'_> {
-    pub(crate) fn lamport_guards(&self, states: &[AccountState]) -> Result<Vec<LamportGuard>, GuardError> {
+    pub(crate) fn write_lamport_guards(
+        &self,
+        writer: &mut SnapshotWriter<'_>,
+        states: &[AccountState],
+    ) -> Result<(), GuardError> {
         let subjects = self.sol_subjects();
         let controlled = self.controlled(states, &subjects)?;
 
-        subjects.iter().try_fold(Vec::new(), |mut guards, subject| {
-            guards.extend(self.lamport_guards_of(subject, self.guarded(subject), &controlled)?);
-
-            Ok(guards)
-        })
+        subjects.iter().try_for_each(|subject| self.write_guards_of(writer, subject, &controlled))
     }
 
     /// The addresses that a lamport bound can name, each once: the payers, and the subject of each
@@ -80,15 +79,16 @@ impl GuardInputs<'_> {
         })
     }
 
-    /// The guards of `address`'s SOL, where `own` says whether `address` itself is guarded. With no
-    /// other account under its control, one floor bounds its own lamports. Otherwise the spend bound
-    /// applies to the sum, and the receive bound to its own lamports.
-    fn lamport_guards_of(
+    /// The guards of `address`'s SOL. With no other account under its control, one floor bounds its
+    /// own lamports when it is guarded. Otherwise the spend bound applies to the sum, and the receive
+    /// bound to its own lamports.
+    fn write_guards_of(
         &self,
+        writer: &mut SnapshotWriter<'_>,
         address: &Address,
-        own: bool,
         controlled: &[Controlled],
-    ) -> Result<Vec<LamportGuard>, GuardError> {
+    ) -> Result<(), GuardError> {
+        let own = self.guarded(address);
         let others = controlled
             .iter()
             .filter(|pair| pair.controller == *address && pair.account != *address)
@@ -100,25 +100,63 @@ impl GuardInputs<'_> {
 
                 others
             });
-        let single = |min_change| LamportGuard { members: alloc::vec![*address], min_change };
 
         if others.is_empty() {
-            let bound = match own {
-                true => self.lamport_bound(address, Side::Both)?,
-                false => None,
+            return match own {
+                true => self.write_bound(writer, address, Side::Both, &[*address]),
+                false => Ok(()),
             };
-
-            return Ok(bound.map(single).into_iter().collect());
         }
 
         let members: Vec<Address> = own.then_some(*address).into_iter().chain(others).collect();
-        let spend = self.lamport_bound(address, Side::Spend)?.map(|min_change| LamportGuard { members, min_change });
-        let receive = match own {
-            true => self.lamport_bound(address, Side::Receive)?.map(single),
-            false => None,
-        };
+        self.write_bound(writer, address, Side::Spend, &members)?;
 
-        Ok(spend.into_iter().chain(receive).collect())
+        match own {
+            true => self.write_bound(writer, address, Side::Receive, &[*address]),
+            false => Ok(()),
+        }
+    }
+
+    /// The floor of `members` from the bound on `side` of `address`, when one exists.
+    fn write_bound(
+        &self,
+        writer: &mut SnapshotWriter<'_>,
+        address: &Address,
+        side: Side,
+        members: &[Address],
+    ) -> Result<(), GuardError> {
+        match self.lamport_bound(address, side)? {
+            Some(min_change) => self.write_floor(writer, members, min_change),
+            None => Ok(()),
+        }
+    }
+
+    /// A floor on the raw lamports of one member, or on the SOL that several hold together. The two
+    /// read a wrapped SOL account differently, so one member never becomes a sum of one.
+    fn write_floor(
+        &self,
+        writer: &mut SnapshotWriter<'_>,
+        members: &[Address],
+        min_change: i128,
+    ) -> Result<(), GuardError> {
+        let before = |address: &Address| {
+            self.accounts.iter().find(|account| account.address == *address).ok_or(GuardError::Violated)
+        };
+        let (first, others) = members.split_first().ok_or(GuardError::Violated)?;
+
+        if others.is_empty() {
+            let floor = i128::from(before(first)?.lamports).checked_add(min_change).ok_or(GuardError::Overflow)?;
+
+            return writer.push(first, Check::LamportsAtLeast { floor });
+        }
+
+        let held = members.iter().try_fold(0i128, |sum, member| {
+            sum.checked_add(i128::from(sol_held(before(member)?))).ok_or(GuardError::Overflow)
+        })?;
+        let floor = held.checked_add(min_change).ok_or(GuardError::Overflow)?;
+        let others = others.iter().map(|other| writer.index(other)).collect::<Result<Vec<u8>, _>>()?;
+
+        writer.push(first, Check::LamportSumAtLeast { floor, others: &others })
     }
 
     /// Each guarded account, other than one that a `closes` names, with each key of `subjects` that

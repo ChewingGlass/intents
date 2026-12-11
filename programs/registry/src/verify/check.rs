@@ -21,9 +21,8 @@ use sdp_intents_engine::{Chain, Payers, Recipe};
 use sdp_intents_guards::{guarded_addresses, Meta};
 use sdp_intents_inner_intent::FreshAccount;
 use sdp_intents_render::{printable, Name, NameSource, Publisher, RenderError, Values};
-use sdp_intents_spec::builder::{AccountMetaV1, IndexedInstruction, IndexedInstructions, InstructionHeaderV1};
+use sdp_intents_spec::builder::{write_instruction, AccountMetaV1, IndexedInstruction, IndexedInstructions};
 use sdp_intents_spec::labels::{repeats_a_label, Labels, LABELS_SEED, OWN_BOOK_NAME_HASH};
-use sdp_intents_spec::wire::PodU16;
 use sdp_intents_spec::{account_fixed, AccountRole, Address as SpecAddress, RecipeKind};
 
 use crate::error::RegistryError;
@@ -545,19 +544,17 @@ pub(super) fn section(built: &[IndexedInstruction<'_>], passed: &[AccountView]) 
     let mut bytes = Vec::new();
 
     for instruction in built {
-        let header = InstructionHeaderV1 {
-            program: address(passed, instruction.program)?,
-            num_accounts: u8::try_from(instruction.accounts.len()).map_err(|_| RegistryError::WrongInstruction)?,
-            data_len: PodU16::new(u16::try_from(instruction.data.len()).map_err(|_| RegistryError::WrongInstruction)?),
-        };
-        bytes.extend_from_slice(bytemuck::bytes_of(&header));
+        let accounts = instruction.accounts.iter().map(|meta| -> Result<AccountMetaV1> {
+            Ok(AccountMetaV1 { address: address(passed, meta.account)?, role: meta.role })
+        });
 
-        for meta in instruction.accounts {
-            let account = address(passed, meta.account)?;
-            bytes.extend_from_slice(bytemuck::bytes_of(&AccountMetaV1 { address: account, role: meta.role }));
-        }
-
-        bytes.extend_from_slice(instruction.data);
+        write_instruction(
+            &mut |piece| bytes.extend_from_slice(piece),
+            address(passed, instruction.program)?,
+            accounts,
+            instruction.data,
+            || RegistryError::WrongInstruction.into(),
+        )?;
     }
 
     Ok(bytes)

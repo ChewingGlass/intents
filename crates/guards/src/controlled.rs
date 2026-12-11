@@ -106,23 +106,6 @@ fn offset(at: usize) -> Result<u16, GuardError> {
     u16::try_from(at).map_err(|_| GuardError::Overflow)
 }
 
-/// A declared authority key of `address` that names an owner whose authorities rule 3 keeps. Its
-/// tag and key keep their bytes.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct DeclaredGuard {
-    pub(crate) address: Address,
-    pub(crate) kept: Range<u16>,
-}
-
-impl DeclaredGuard {
-    /// Whether the guard holds from the account's data `before` the span to its data `after` it.
-    pub(crate) fn holds(&self, before: &[u8], after: &[u8]) -> bool {
-        let range = usize::from(self.kept.start)..usize::from(self.kept.end);
-
-        before.get(range.clone()).is_some() && before.get(range.clone()) == after.get(range)
-    }
-}
-
 /// Whether each declared authority of `before` that names an owner in `owners` holds in `after`,
 /// the same account after the span. The planner checks a simulation with it, as `end_intent`
 /// checks the chain.
@@ -132,18 +115,23 @@ pub fn declared_authorities_hold(
     before: &GuardedAccount<'_>,
     after: &GuardedAccount<'_>,
 ) -> Result<bool, GuardError> {
-    let guards = declared_guards(before, kinds, owners)?;
+    let kept = declared_ranges(before, kinds, owners)?;
+    let unchanged = |range: &Range<u16>| {
+        let range = usize::from(range.start)..usize::from(range.end);
 
-    Ok(guards.iter().all(|guard| guard.holds(before.data, after.data)))
+        before.data.get(range.clone()).is_some_and(|bytes| after.data.get(range) == Some(bytes))
+    };
+
+    Ok(kept.iter().all(unchanged))
 }
 
-/// Each declared authority key of `account` that names an owner in `owners`, under every kind of
-/// `kinds` that the account matches.
-pub(crate) fn declared_guards(
+/// The tag and key bytes of each declared authority of `account` that names an owner in `owners`,
+/// under every kind of `kinds` that the account matches. These bytes keep their value.
+pub(crate) fn declared_ranges(
     account: &GuardedAccount<'_>,
     kinds: &[DeclaredKind<'_>],
     owners: &[Address],
-) -> Result<Vec<DeclaredGuard>, GuardError> {
+) -> Result<Vec<Range<u16>>, GuardError> {
     let matching = kinds.iter().filter(|kind| kind.matches(&account.owner, account.data));
 
     matching.flat_map(DeclaredKind::authorities).try_fold(Vec::new(), |mut guards, authority| {
@@ -155,7 +143,7 @@ pub(crate) fn declared_guards(
         let held = set && owners.iter().any(|owner| key == Some(&owner.0[..]));
 
         if held {
-            guards.push(DeclaredGuard { address: account.address, kept });
+            guards.push(kept);
         }
 
         Ok(guards)

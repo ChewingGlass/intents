@@ -12,6 +12,7 @@ use super::view::Implementation;
 use super::wire::RecipeKind;
 use crate::code::wire_code;
 use crate::counts::{check_index, Counts};
+use crate::payload::require_zero;
 use crate::{Place, SpecError, ValueRef, ValueRefV1, ValueType};
 
 #[repr(C)]
@@ -158,12 +159,11 @@ impl ComputeNodeV1 {
             }
         };
 
-        let unused = self.payload.get(used..).unwrap_or_default();
-
-        match self.value_type == 0 && unused.iter().all(|byte| *byte == 0) {
-            true => Ok(node),
-            false => Err(SpecError::BadCode),
+        if self.value_type != 0 {
+            return Err(SpecError::BadCode);
         }
+
+        require_zero(self.payload.get(used..).unwrap_or_default()).map(|()| node)
     }
 }
 

@@ -178,7 +178,7 @@ impl Documents<'_> {
                 continue;
             }
 
-            let derived = Context { documents: *self, addresses, chain, stated_build: &[] }.derive(account, index);
+            let derived = Context::new(*self, addresses, chain).derive(account, index);
 
             match derived {
                 Ok(derived) => addresses.set(index, derived),

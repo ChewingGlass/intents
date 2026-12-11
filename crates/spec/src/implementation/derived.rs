@@ -6,11 +6,12 @@
 
 use bytemuck::bytes_of;
 
+use super::flow::StepValue;
 use super::view::Implementation;
 use crate::wire::PodU16;
 use crate::wire::{DocumentHeaderV1, DocumentIdV1, DocumentKind, IntentDocV1, SemverV1};
 use crate::Intent;
-use crate::{PoolRefV1, SpecError, TableRefV1, ValueRef, ValueSource};
+use crate::{PoolRefV1, SpecError, TableRefV1, ValueRef};
 
 const FIXED_LEN: usize = core::mem::size_of::<IntentDocV1>();
 const POOL_REF_LEN: usize = core::mem::size_of::<PoolRefV1>();
@@ -93,7 +94,7 @@ impl DerivedStepIntent<'_> {
 
     fn fixed(&self, count: usize, pool_start: usize, total: usize) -> Result<IntentDocV1, SpecError> {
         let flow = self.flow;
-        let named = flow.steps()?.get(usize::from(self.step)).ok_or(SpecError::BadIndex)?;
+        let named = flow.step(self.step)?;
         let pinned = |id: &DocumentIdV1, version: SemverV1| DocumentIdV1 { version, ..*id };
         let header = DocumentHeaderV1::new(DocumentKind::Intent, total)?;
 
@@ -115,11 +116,7 @@ impl DerivedStepIntent<'_> {
 
     /// The value of each step input, in the step's order.
     fn inputs(&self) -> impl Iterator<Item = Result<&[u8], SpecError>> + '_ {
-        let flow = self.flow;
-        let inputs = flow
-            .steps()
-            .and_then(|steps| steps.get(usize::from(self.step)).ok_or(SpecError::BadIndex))
-            .and_then(|step| flow.step_inputs(step));
+        let inputs = self.flow.inputs_of_step(self.step, false);
 
         let (inputs, failed) = match inputs {
             Ok(inputs) => (inputs, None),
@@ -129,27 +126,11 @@ impl DerivedStepIntent<'_> {
         failed.into_iter().chain(inputs.iter().map(move |input| self.bound(ValueRef::try_from(input.value)?)))
     }
 
+    /// A payer, or any value that only a plan knows, does not derive.
     fn bound(&self, value: ValueRef) -> Result<&[u8], SpecError> {
-        let flow = self.flow;
+        let value = StepValue::try_from(value).map_err(|_| SpecError::BadRecipe)?;
 
-        match value.source {
-            ValueSource::Input => self.flow_intent.input(value.index),
-            ValueSource::Literal => {
-                let literal = flow.literals()?.get(usize::from(value.index)).ok_or(SpecError::BadIndex)?;
-
-                flow.text(literal.bytes)
-            }
-            ValueSource::None => Ok(&[0]),
-            ValueSource::Output
-            | ValueSource::Payer
-            | ValueSource::Account
-            | ValueSource::Address
-            | ValueSource::Bumps
-            | ValueSource::IntentInterface
-            | ValueSource::IntentImplementation
-            | ValueSource::ImplementationInput
-            | ValueSource::StatedBuild => Err(SpecError::BadRecipe),
-        }
+        self.flow.step_value_bytes(&self.flow_intent, value)?.ok_or(SpecError::BadRecipe)
     }
 }
 

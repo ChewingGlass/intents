@@ -1,6 +1,6 @@
 //! The guards of an intent's postconditions. A guard bounds a value of an account that the span can
 //! change. `begin_intent` builds the guards from the account state before the span and writes them
-//! as a [`Snapshot`] to the registry's intent scratch account. `end_intent` evaluates the snapshot
+//! as a snapshot to the registry's intent scratch account. `end_intent` evaluates the snapshot
 //! against the state after the span, and the planner builds the same snapshot to refuse a plan
 //! that the registry refuses.
 //!
@@ -47,7 +47,7 @@ pub use controlled::{declared_authorities_hold, sol_controllers};
 pub use guard::Guard;
 pub use guards::GuardedAccount;
 pub use lamports::sol_held;
-pub use snapshot::{Snapshot, SnapshotView};
+pub use snapshot::SnapshotView;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GuardError {
