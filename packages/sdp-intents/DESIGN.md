@@ -1927,6 +1927,22 @@ needed no migration.
 | A bunker with no config authority changes behaviour | Zero bytes are the owner, and the vault check is the old seeds check | `the_admin_recipes_read_the_fields_of_the_lookup_and_the_bunker`, `squads::admin` |
 | The config authority is lost | Nothing recovers the admin calls. The owner still moves funds within the scope and cancels. | None |
 
+**Program pause.** One account at the bunker program's PDA of `"pause"`, a `BunkerPauseV1`, holds
+a pause authority and a paused flag. It stops every bunker at once during an incident.
+
+1. Only the program's upgrade authority creates it, once, with `initialize_pause`, as the registry
+   creates its config. It starts unpaused.
+2. The pause multisig signs `set_paused` and `set_pause_authority` directly, with no intent, so a
+   pause never waits for a text that the owner signs.
+3. `execute` takes the pause account read-only, at its fixed address after the signature buffer,
+   and refuses with `Paused` while it holds. Every later account of `execute` moves one place
+   (`check-call`, `execute_accounts`). The service's history inserts the pause account into an
+   execute that landed before the pause, so recorded transactions still read.
+4. While paused, no intent runs, admin intents included. These keep running: `cancel`,
+   `register_key`, `open`, the signature buffer calls, and the config authority's direct admin
+   calls. So a bunker with a config authority can replace a stolen owner key while no funds move.
+   A bunker without one can only cancel until the unpause.
+
 #### 4.7.4 Future work: guard program
 
 Not built. This section states the design that the `wrapper:` rule (4.7.2) and the config authority
@@ -2290,6 +2306,31 @@ pub struct VersionIndexV1 {
 | `begin_inner_intent` | None | Checks an intent against instructions passed as data, and writes its guards and its part of the text to the scratch account. A program calls it by CPI (4.7) |
 | `end_intent` | None | Evaluates the guards after the span or the caller runs, and closes the scratch account to its payer (4.5) |
 | `label_bunker_vault` | The bunker PDA of the create key, by CPI from `open` and `add_vault` | Writes vault `n` as `Vault <n>` into the vault's book, unless the book names the vault already (4.5, 4.7) |
+| `initialize_definition_pause` | Admin | Creates the definition pause account with its pause authority, once |
+| `set_definition_paused` | Definition pause authority | Pauses or unpauses one interface or implementation |
+| `set_definition_pause_authority` | Definition pause authority | Hands the role to another key |
+
+**Definition pause.** A global pause authority can switch off any interface or implementation
+fast, such as a malicious builder. It is separate from each interface's approve authority.
+
+1. Each version index ends its fixed part with a `paused` flag. A published version account never
+   changes, so the flag cannot sit on a version. The flag added one byte to `VersionIndexV1`.
+2. The pause authority sits in its own account at the PDA of `"definition-pause"`, because the
+   config has no spare bytes. The registry admin names it once with
+   `initialize_definition_pause`. After that only the pause authority moves it.
+3. `check_indexes` refuses a paused interface or implementation with `DefinitionPaused`. Every intent
+   that a check uses passes its two indexes there: its own, a flow's and each step's, each stated
+   intent's and each witness's. A Squads stored check passes the same indexes when Squads executes,
+   so a pause after a proposal stops its execution. The check fails closed: an index that does not
+   parse refuses.
+4. `registry.setDefinitionPaused` (its builder `build_set_definition_paused_v1`) and
+   `registry.setDefinitionPauseAuthority` (a static recipe) state each change as text, so a pause
+   multisig reads it. These intents run through `begin_intent`. So while their own documents are
+   paused, the pause multisig signs `set_definition_paused` directly.
+5. While a document is paused, every other intent runs, and so does each administration
+   instruction that a key signs directly. The service refuses to plan a paused document
+   (`paused`), lists `paused` beside the deprecation, and leaves a paused implementation out of
+   matches. The planner's simulation fails with `DefinitionPaused`.
 
 **Administration as intents.** The `registry.*` interfaces of `chewing.glass` make each change that an
 authority signs an intent: approve, unapprove, set the head, remove, deprecate, clear the
