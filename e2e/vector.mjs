@@ -454,30 +454,6 @@ const signedEdit = async ({ owner, payer, wallet, plan, label }) => {
   console.log(`${label}: ${await landSubmitted(submitted, payer)}`);
 };
 
-/// The registry's `create_own_scope` for `system`, which anyone may send. The service refuses a
-/// Migrate to an own scope until this lands.
-async function createOwnScope(system) {
-  const verifier = await Verifier.load(
-    readFileSync(new URL("../packages/sdp-intents-verifier/wasm/verifier.wasm", import.meta.url))
-  );
-  const address = (seeds) => verifier.programAddress(REGISTRY, seeds);
-  const payer = newSigner();
-  await fund(payer.address, WALLET_FUNDS);
-  const instruction = {
-    program: REGISTRY,
-    accounts: [
-      meta(payer.address, { signer: true, writable: true }),
-      meta(system),
-      meta(address([Buffer.from("scope defaults")])),
-      meta(address([Buffer.from("scope"), fromBase58(system)]), { writable: true }),
-      meta(SYSTEM),
-    ],
-    data: createHash("sha256").update("global:create_own_scope").digest().subarray(0, 8),
-  };
-
-  return send(rpc, [payer], [instruction]);
-}
-
 async function openWallet(owner, payer) {
   const created = await createOwn(owner, payer, 0);
   await expectScope(created, SCOPE_DEFAULT_RULES, "the own scope holds the default entries");
@@ -717,46 +693,103 @@ async function sharedScopeWallets(owner, payer, shared) {
   await fund(created.systemWallet, WALLET_FUNDS);
   await listed(owner, created, [shared.scope]);
 
-  const own = {
-    interface: "chewing.glass/vector.migrate@^2",
-    implementation: "chewing.glass/vector.account.migrateOwn@^1",
-    inputs: { vector: created.wallet, verifier: ED25519_VERIFIER, key: owner.address, walletIndex: "4" },
-  };
-  const ownPlan = { spec: "sdp-intents@2", kind: "plan", intents: [own], payers: { fee: payer.address } };
-  const refused = await call(SERVICE, "/v1/vector-wallets/prepare", { wallet: created.wallet, plan: ownPlan, relay: false })
+  await useOwnScope(owner, payer, created, shared);
+  await joinSharedScope(owner, payer, created, shared);
+  await useOwnScope(owner, payer, created, shared);
+  await editScope(owner, payer, created);
+}
+
+const migrateIntent = (wallet, owner, scope) => ({
+  interface: "chewing.glass/vector.migrate@^2",
+  implementation: scope === null ? "chewing.glass/vector.account.migrateOwn@^1" : "chewing.glass/vector.account.migrate@^2",
+  inputs: {
+    vector: wallet.wallet,
+    verifier: ED25519_VERIFIER,
+    key: owner.address,
+    ...(scope === null ? {} : { scope }),
+    walletIndex: "4",
+  },
+});
+
+/// The registry account of the own scope of the wallet whose system wallet is `system`.
+async function ownScopeAddress(system) {
+  const verifier = await Verifier.load(
+    readFileSync(new URL("../packages/sdp-intents-verifier/wasm/verifier.wasm", import.meta.url))
+  );
+
+  return verifier.programAddress(REGISTRY, [Buffer.from("scope"), fromBase58(system)]);
+}
+
+const accountExists = async (address) =>
+  (await rpc("getAccountInfo", [address, { encoding: "base64", commitment: "confirmed" }])).value !== null;
+
+const discovered = async (owner, wallet, scopes) =>
+  (await call(SERVICE, "/v1/vector-wallets/discover", { owner: owner.address, through: 9, scopes, wallets: [wallet.wallet] }))
+    .wallets.find((found) => found.address === wallet.wallet);
+
+/// Scope action: use the own scope. The Migrate runs in one transaction with the creation of the own
+/// scope when the account is missing, and the service names the creation in `alsoRuns`. The first call
+/// finds no own scope, because the wallet was created in a shared scope.
+async function useOwnScope(owner, payer, wallet, shared) {
+  const ownScope = await ownScopeAddress(wallet.systemWallet);
+  const missing = !(await accountExists(ownScope));
+  const plan = { spec: "sdp-intents@2", kind: "plan", intents: [migrateIntent(wallet, owner, null)], payers: { fee: payer.address } };
+  const prepared = await call(SERVICE, "/v1/vector-wallets/prepare", { wallet: wallet.wallet, plan, relay: false });
+  console.log(prepared.text);
+  expect(
+    missing === prepared.alsoRuns.some((line) => line.includes("own scope")),
+    `the preview names the own scope creation exactly when the own scope is missing (missing: ${missing})`
+  );
+
+  const signature = Buffer.from(await owner.sign(new TextEncoder().encode(prepared.text))).toString("base64");
+  const submitted = await call(SERVICE, "/v1/vector-wallets/submit", { preview: prepared.preview, signature });
+  console.log(`use the own scope${missing ? ", creating it" : ""}: ${await landSubmitted(submitted, payer)}`);
+  expect(await accountExists(ownScope), "the own scope exists after the move");
+  const found = await discovered(owner, wallet, [shared.scope]);
+  expect(found?.scopeKind === "own" && found.scope === ownScope, "discover lists the wallet under its own scope");
+}
+
+/// Scope action: join a shared scope. The service refuses an address that is not a registry scope.
+async function joinSharedScope(owner, payer, wallet, shared) {
+  const plan = (scope) => ({ spec: "sdp-intents@2", kind: "plan", intents: [migrateIntent(wallet, owner, scope)], payers: { fee: payer.address } });
+  const notScope = await call(SERVICE, "/v1/vector-wallets/prepare", { wallet: wallet.wallet, plan: plan(owner.address), relay: false })
     .then(() => null, (error) => error.message);
-  expect(refused?.includes("create the own scope first"), "a Migrate to an own scope that does not exist is refused");
+  expect(notScope !== null, "a join of an account that is not a scope is refused");
 
-  console.log(`create the own scope of ${created.systemWallet}: ${await createOwnScope(created.systemWallet)}`);
-  await signedEdit({ owner, payer, wallet: created, plan: ownPlan, label: "move the wallet to its own scope" });
+  await signedEdit({ owner, payer, wallet, plan: plan(shared.scope), label: `join the shared scope ${shared.scope}` });
+  const found = await discovered(owner, wallet, [shared.scope]);
+  expect(found?.scopeKind === "shared" && found.scope === shared.scope, "discover lists the wallet in the shared scope");
+}
 
-  const [ownScope] = (
-    await call(SERVICE, "/v1/vector-wallets/discover", { owner: owner.address, through: 9, wallets: [created.wallet] })
-  ).wallets.filter((found) => found.address === created.wallet);
-  expect(
-    ownScope?.scopeKind === "own" && ownScope.migrated === true,
-    "discover lists the wallet under its own scope after the Migrate"
-  );
+/// Scope action: edit. A widen, a new maximum message age and a narrow are one flow with one text,
+/// first with the external fee payer, then through Kora.
+async function editScope(owner, payer, wallet) {
+  const authority = wallet.systemWallet;
+  const scope = await ownScopeAddress(authority);
+  const intents = (rule, remove, seconds) => [
+    { interface: "chewing.glass/scope.widen@^1", implementation: "chewing.glass/sdp.scope.widen@^1", inputs: { authority, scope, entries: [rule], maxRent: SCOPE_RENT_CAP } },
+    { interface: "chewing.glass/scope.setMaxMessageAge@^1", implementation: "chewing.glass/sdp.scope.setMaxMessageAge@^1", inputs: { authority, scope, seconds } },
+    { interface: "chewing.glass/scope.narrow@^1", implementation: "chewing.glass/sdp.scope.narrow@^1", inputs: { authority, scope, remove: [remove] } },
+  ];
+  const maximumAge = async () =>
+    Buffer.from((await rpc("getAccountInfo", [scope, { encoding: "base64", commitment: "confirmed" }])).value.data[0], "base64").readUInt32LE(8 + 70);
 
-  const join = {
-    interface: "chewing.glass/vector.migrate@^2",
-    implementation: "chewing.glass/vector.account.migrate@^2",
-    inputs: { vector: created.wallet, verifier: ED25519_VERIFIER, key: owner.address, scope: shared.scope, walletIndex: "4" },
-  };
-  const joinPlan = { spec: "sdp-intents@2", kind: "plan", intents: [join], payers: { fee: payer.address } };
-  await signedEdit({ owner, payer, wallet: created, plan: joinPlan, label: `join the shared scope ${shared.scope}` });
-  const [joined] = (
-    await call(SERVICE, "/v1/vector-wallets/discover", {
-      owner: owner.address,
-      through: 9,
-      scopes: [shared.scope],
-      wallets: [created.wallet],
-    })
-  ).wallets.filter((found) => found.address === created.wallet);
-  expect(
-    joined?.scopeKind === "shared" && joined.scope === shared.scope,
-    "discover lists the wallet in the shared scope after the second Migrate"
-  );
+  const direct = { spec: "sdp-intents@2", kind: "plan", intents: intents("org:ore.com", "org:solana.org", "200"), payers: { fee: payer.address } };
+  await signedEdit({ owner, payer, wallet, plan: direct, label: "edit the own scope: widen, set the age, narrow" });
+  const edited = await readScope(scope);
+  expect(edited.rules.join() === "org:chewing.glass,org:ore.com", `the scope holds the edited rules: ${edited.rules.join(", ")}`);
+  expect((await maximumAge()) === 200, "the scope holds the new maximum message age");
+
+  const relayed = { spec: "sdp-intents@2", kind: "plan", intents: intents("org:solana.org", "org:ore.com", "250") };
+  const prepared = await call(SERVICE, "/v1/vector-wallets/prepare", { wallet: wallet.wallet, plan: relayed, relay: true });
+  console.log(prepared.text);
+  expect(prepared.text.match(/^Relay: /gm)?.length === 1, "the flow text states the relay fee once");
+
+  const signature = Buffer.from(await owner.sign(new TextEncoder().encode(prepared.text))).toString("base64");
+  const submitted = await call(SERVICE, "/v1/vector-wallets/submit", { preview: prepared.preview, signature });
+  console.log(`edit the own scope through Kora: ${await confirmed(submitted.signature)}`);
+  expect((await readScope(scope)).rules.join() === "org:chewing.glass,org:solana.org", "the relayed edit changed the rules");
+  expect((await maximumAge()) === 250, "the relayed edit changed the maximum message age");
 }
 
 async function scopedWallet(owner, payer) {

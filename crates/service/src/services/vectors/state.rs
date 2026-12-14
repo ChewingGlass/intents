@@ -3,6 +3,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use sdp_intents_check_call::vector::VectorCall;
+use sdp_intents_planner::Instruction;
 use sdp_intents_spec::Address;
 
 use crate::ServiceError;
@@ -42,6 +43,8 @@ pub(super) struct Pending {
     pub vector: Address,
     pub tables: Vec<Address>,
     pub migration: Option<MigrationTarget>,
+    /// Permissionless instructions that `submit` places before the signed instructions.
+    pub preamble: Vec<Instruction>,
     pub saved: Instant,
 }
 

@@ -65,6 +65,7 @@ pub(crate) async fn cancel(service: &Service, request: Cancel) -> Result<Value, 
         verifier: wallet.verifier,
         vector,
         migration: None,
+        preamble: Vec::new(),
         saved: Instant::now(),
         tables: Vec::new(),
     };

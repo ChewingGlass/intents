@@ -702,7 +702,19 @@ pub struct ScopeLimit {
   first action. A plan with several intents is one atomic flow text, so the owner signs once when both apply. The client refuses a custom set that removes every entry that
   permits `scope.widen`. The creation transaction never writes custom entries, because the own scope
   address commits only to its owner. A creator that chose the entries could strand the wallet.
-  The service refuses a `migrateOwn` when the own scope does not exist.
+  A `migrateOwn` needs the own scope. When the account is missing, the service puts `create_own_scope`
+  before the signed instructions of the same transaction. A flow cannot hold it as a step, because
+  `Migrate` signs as the Vector account and `create_own_scope` runs as the system wallet, and one
+  flow has one signing mode. The instruction has fixed content, so the text omits it. `prepare`
+  lists it in `alsoRuns`, and the wallet shows the line beside the text. A `Migrate` to a shared
+  scope refuses an account that is not a registry scope. It also registers the guard counter when
+  the scope has a guard and the wallet has none.
+- The wallet's scope page shows the scope with its authority, lock, maximum message age, guard and
+  rules. It writes each limit from the input names and types of the rule's interface. Each action is
+  one reviewed text. "Use the own scope" and "Join a shared scope" send a `Migrate`. "Edit" sends the
+  chosen `scope.*` intents as one flow, ordered so the widen runs first and the authority change
+  runs last. The page disables the edit and names the authority when another account governs the
+  scope. No scope route exists besides `prepare` and `submit`.
 - `POST /v1/vector-wallets/discover` takes `{owner, scheme, through, scopes, wallets}`. `wallets`
   holds the addresses that the client recorded. `submit` records each `Migrate` as a claim that
   expires after one hour. Discovery reads each claimed account and indexes it only when its landed
