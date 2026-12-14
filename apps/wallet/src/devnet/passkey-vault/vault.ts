@@ -21,7 +21,7 @@ import {
 import { open, seal } from "@/devnet/passkey-vault/wrap";
 
 const RECORD_NAME_PREFIX = "passkey-vault:";
-const PASSKEY_LABEL = "Wallet owner key";
+const PASSKEY_LABEL = "Bunker owner key";
 
 export type VaultState =
   | { kind: "empty" }

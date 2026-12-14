@@ -140,7 +140,7 @@ export function AppSidebar(props: SidebarProps) {
             <Avatar.Root shape="square" className="bg-brand text-on-brand">
               <BrandIcon aria-hidden />
             </Avatar.Root>
-            Wallet
+            Bunker
             <Badge size="sm" tone="warning">
               Devnet
             </Badge>
@@ -178,7 +178,7 @@ function VaultLinks(props: Pick<SidebarProps, "route" | "scoped" | "current">) {
       </Sidebar.Item>
       <Sidebar.Item href="#wallets" selected={is({ page: "wallets" })}>
         <WalletsIcon />
-        Wallets
+        Bunkers
         <Badge size="sm">{props.current.wallets}</Badge>
       </Sidebar.Item>
       <Sidebar.Item href="#contacts" selected={is({ page: "contacts" })}>

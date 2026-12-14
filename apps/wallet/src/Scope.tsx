@@ -61,7 +61,7 @@ export function ScopePage(props: {
     );
 
   return (
-    <Page title="Scope" description="The intents that this wallet runs.">
+    <Page title="Scope" description="The intents that this bunker runs.">
       {scope === null ? (
         <OpenScope onOpened={props.onOpened} />
       ) : (
@@ -90,7 +90,7 @@ function OpenScope(props: { onOpened: (session: Session) => void }) {
         <Badge tone="info">Open</Badge>
       </div>
       <Card.Description>
-        This wallet runs every intent that its owner signs. To limit one, create a scoped wallet.
+        This bunker runs every intent that its owner signs. To limit one, create a scoped bunker.
         Its scope names the intents that it may run, and a guard can cap the SOL that it sends.
       </Card.Description>
       <Field.Root>
@@ -123,7 +123,7 @@ function OpenScope(props: { onOpened: (session: Session) => void }) {
         disabled={rulesOf(rules).length === 0 || (cap.trim() !== "" && guardLamports === null)}
         onClick={() => opening.mutate()}
       >
-        Create a scoped wallet
+        Create a scoped bunker
       </Button>
     </Card.Root>
   );
@@ -138,7 +138,7 @@ function ScopedWallet(props: { scope: ScopeView; onLanded: (landed: Landed) => v
     mutationFn: (edit: ScopeEdit) => submitScopeChange(session, edit),
     onSuccess: (signature) => {
       setStaged(null);
-      props.onLanded(landedOnDevnet("Changed the wallet's scope", signature));
+      props.onLanded(landedOnDevnet("Changed the bunker's scope", signature));
       void queryClient.invalidateQueries({ queryKey: scopeKey(scope.address) });
       void queryClient.invalidateQueries({ queryKey: ["plan"] });
     },
@@ -166,7 +166,7 @@ function ScopedWallet(props: { scope: ScopeView; onLanded: (landed: Landed) => v
       </Card.Description>
       {!owns && (
         <Warning>
-          Another account holds this scope, so this wallet cannot change it. Its authority is{" "}
+          Another bunker holds this scope, so this bunker cannot change it. Its authority is{" "}
           {scope.authority}.
         </Warning>
       )}
@@ -217,7 +217,7 @@ function Rules(props: {
   stage: (edit: ScopeEdit) => void;
 }) {
   if (props.scope.rules.length === 0)
-    return <Card.Description>No rules, so the wallet runs no intent.</Card.Description>;
+    return <Card.Description>No rules, so the bunker runs no intent.</Card.Description>;
 
   return (
     <List.Root aria-label="Scope rules">

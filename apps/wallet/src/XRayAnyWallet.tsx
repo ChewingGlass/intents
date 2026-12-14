@@ -41,7 +41,7 @@ export function AnyWallet(props: { prepared: Record<string, unknown>; wallet: Wa
     <ol className="grid gap-md lg:grid-cols-2">
       <Stage
         number={1}
-        lead="Not a Vector account? Post the same intent for any wallet."
+        lead="Not a bunker? Post the same intent for any wallet."
         calls={<Call call="POST /v1/intents" request={request} response={plain.data?.answer} />}
       >
         <Code copy>{curl(request)}</Code>

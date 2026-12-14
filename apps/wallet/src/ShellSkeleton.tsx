@@ -36,7 +36,7 @@ export function ShellSkeleton() {
               <Avatar.Root shape="square" className="bg-brand text-on-brand">
                 <BrandIcon aria-hidden />
               </Avatar.Root>
-              Wallet
+              Bunker
               <Badge size="sm" tone="warning">
                 Devnet
               </Badge>

@@ -46,7 +46,7 @@ export function RotationPage(props: {
   const [phase, setPhase] = useState<Phase>({ kind: "choose" });
 
   return (
-    <Page title="Owner key" description="Move this wallet to a new key.">
+    <Page title="Owner key" description="Move the bunker to a new key.">
       <CurrentOwner />
       <Steps.Root value={stepOf(phase)} aria-label="Rotate the owner key">
         <Steps.List>
@@ -102,7 +102,7 @@ function PickWallet(props: { onPicked: (signer: OwnerSigner, wallet: UiWallet) =
     mutationFn: async (wallet: UiWallet) => {
       const signer = await walletAsNewOwner(wallet);
       if (signer.address === session.owner.address)
-        fail({ kind: "wallet", reason: `${wallet.name} already owns this wallet.` });
+        fail({ kind: "wallet", reason: `${wallet.name} already owns this bunker.` });
 
       return { signer, wallet };
     },
@@ -114,7 +114,7 @@ function PickWallet(props: { onPicked: (signer: OwnerSigner, wallet: UiWallet) =
       <Card.Title>Choose the wallet</Card.Title>
       <Card.Description>
         The wallet connects beside your current owner. It signs a test message, and then you move
-        this wallet to its key. A key on another device needs this page too, so connect it here
+        the bunker to its key. A key on another device needs this page too, so connect it here
         first.
       </Card.Description>
       {wallets.length === 0 && (
@@ -161,7 +161,7 @@ function TestMessage(props: { signer: OwnerSigner; onSigned: () => void }) {
     <Card.Root variant="elevated" size="sm">
       <Card.Title>Sign a test message</Card.Title>
       <Card.Description>
-        The new key signs a message that moves nothing. You move the wallet only after the key
+        The new key signs a message that moves nothing. You move the bunker only after the key
         proves that it can sign.
       </Card.Description>
       {signing.isError && <Failure title="The test message was not signed" error={signing.error} />}
@@ -192,7 +192,7 @@ function Migrate(props: {
   const migrating = useMutation({
     mutationFn: async () => {
       const moved = await migrateOwner(session, props.signer);
-      props.onLanded(landedOnDevnet("Moved the wallet to a new owner key", moved.signature));
+      props.onLanded(landedOnDevnet("Moved the bunker to a new owner key", moved.signature));
       await connectWallet(props.wallet);
 
       return moved.session;
@@ -202,9 +202,9 @@ function Migrate(props: {
 
   return (
     <Card.Root variant="elevated" size="sm">
-      <Card.Title>Move the wallet to the new key</Card.Title>
+      <Card.Title>Move the bunker to the new key</Card.Title>
       <Card.Description>
-        You sign the Vector Migrate intent with the current key. The wallet keeps its address, its
+        You sign the Vector Migrate intent with the current key. The bunker keeps its address, its
         vault and its scope. The old key stops signing for it as soon as the intent lands.
       </Card.Description>
       <Address value={props.signer.address} variant="field" />
@@ -214,7 +214,7 @@ function Migrate(props: {
       </Warning>
       {session.wallet.scope !== null && (
         <Warning>
-          This wallet has a scope. The scope must allow the Vector Migrate intent, or the move is
+          This bunker has a scope. The scope must allow the Vector Migrate intent, or the move is
           refused.
         </Warning>
       )}
@@ -226,7 +226,7 @@ function Migrate(props: {
         loading={migrating.isPending}
         onClick={() => migrating.mutate()}
       >
-        Move the wallet
+        Move the bunker
       </Button>
     </Card.Root>
   );

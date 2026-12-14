@@ -10,7 +10,7 @@ import { OpenWallet } from "@/onboarding/OpenWallet";
 import type { OwnerKeyEnrolled } from "@/onboarding/owner-key";
 import { PasskeyStep } from "@/onboarding/PasskeyStep";
 
-const STEPS = ["Recovery phrase", "Passkey", "Wallet"];
+const STEPS = ["Recovery phrase", "Passkey", "Bunker"];
 const WORD_COUNT = 24;
 
 type Phase =

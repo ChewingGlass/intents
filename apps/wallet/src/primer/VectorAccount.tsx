@@ -7,7 +7,7 @@ import { Ticks } from "./Ticks";
 const SIGNED_TEXT = `${SENTENCE}
 
 Network: Devnet
-Nonce: 9e64c1Qx…
+Nonce: 0-FNrt…
 Valid: 2026-12-09 05:26:33 to 05:31:22 UTC`;
 
 const ADDRESS = "7xKX…sAsU";
@@ -18,13 +18,13 @@ export function VectorAccount() {
   return (
     <Section
       id="vector"
-      title="Vector account"
-      lede="A smart account whose owner signs text, never a transaction. Its vault is a PDA."
+      title="Bunker"
+      lede="A smart wallet whose owner signs text, never a transaction. Its vault is a PDA."
     >
       <div className="grid grid-cols-1 gap-2xl md:grid-cols-2">
         <section aria-labelledby="verifier" className="flex flex-col gap-sm">
           <h3 id="verifier" className="type-body-lg-strong text-strong">
-            A text verifier checks the key
+            Quantum safe
           </h3>
           <p className="flex flex-wrap items-center gap-xs font-mono type-mono-sm">
             <span className="text-muted">Ed25519</span>
@@ -32,8 +32,8 @@ export function VectorAccount() {
             <span className="rounded-item bg-brand-subtle px-xs py-3xs text-strong">ML-DSA-44</span>
           </p>
           <p className="type-body-sm text-subtle">
-            Each key scheme has its own verifier program. The account names one, so the owner key
-            can be post-quantum. One key opens many accounts, each at its own index.
+            The owner key can be post-quantum. Any ML-DSA-44 signer works. This wallet's passkey and
+            24-word phrase are one way.
           </p>
         </section>
         <section aria-labelledby="once" className="flex flex-col gap-sm">
@@ -43,21 +43,6 @@ export function VectorAccount() {
           <Slip text={SIGNED_TEXT} size="sm" />
           <p className="type-body-sm text-subtle">
             The nonce moves when the text runs. A text lives at most as long as the scope allows.
-          </p>
-        </section>
-        <section aria-labelledby="scope" className="flex flex-col gap-sm">
-          <h3 id="scope" className="type-body-lg-strong text-strong">
-            A scope limits the account
-          </h3>
-          <p className="flex flex-wrap items-center gap-xs font-mono type-mono-sm">
-            <span className="rounded-item bg-brand-subtle px-xs py-3xs text-strong">
-              org:chewing.glass
-            </span>
-            <span className="text-muted">+ guard: 1 SOL per window</span>
-          </p>
-          <p className="type-body-sm text-subtle">
-            A registry scope lists the intents that the account may run. A guard program adds caps
-            and delays that need state. Only the account's vault can change its scope.
           </p>
         </section>
         <section aria-labelledby="labels" className="flex flex-col gap-sm">
@@ -82,7 +67,7 @@ export function VectorAccount() {
             size="sm"
           />
           <p className="type-body-sm text-subtle">
-            <Ticks text="A Vector account votes as a Squads member. The stored `verify_intent_v1` check runs again at execute." />
+            <Ticks text="A bunker votes as a Squads member. The stored `verify_intent_v1` check runs again at execute." />
           </p>
         </section>
       </div>

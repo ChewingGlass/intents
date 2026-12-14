@@ -26,9 +26,9 @@ export function WalletsPage(props: {
   });
 
   return (
-    <Page title="Wallets" description="The accounts that your key opens.">
+    <Page title="Bunkers" description="The bunkers that your key opens.">
       <Card.Root size="sm" className="min-w-0">
-        <List.Root aria-label="Wallets">
+        <List.Root aria-label="Bunkers">
           {session.wallets.map((wallet) => (
             <WalletRow
               key={wallet.address}
@@ -39,7 +39,7 @@ export function WalletsPage(props: {
           ))}
         </List.Root>
         {opening.isError && (
-          <TransactionFailure error={opening.error} lead="The wallet was not opened: " />
+          <TransactionFailure error={opening.error} lead="The bunker was not opened: " />
         )}
         <div className="flex flex-wrap gap-2xs">
           <Button
@@ -48,7 +48,7 @@ export function WalletsPage(props: {
             loading={opening.isPending}
             onClick={() => opening.mutate(null)}
           >
-            Open a new wallet
+            Open a new bunker
           </Button>
           {session.wallet.scope !== null && (
             <Button
@@ -71,7 +71,7 @@ export function useWalletLabel(wallet: VectorWallet): string {
   const book = useBook(wallet.vault);
   const own = book.data?.find((entry) => entry.address === wallet.vault);
 
-  return own?.name ?? `Wallet ${wallet.index}`;
+  return own?.name ?? `Bunker ${wallet.index}`;
 }
 
 function WalletRow(props: {

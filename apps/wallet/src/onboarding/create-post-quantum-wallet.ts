@@ -11,7 +11,7 @@ import type { Session } from "@/devnet/session";
 import { connectWallet, walletClient } from "@/devnet/wallets";
 import { OWNER_WALLET_NAME } from "@/onboarding/owner-key";
 
-export const POST_QUANTUM_STEPS = ["Connect the key", "Open the wallet"] as const;
+export const POST_QUANTUM_STEPS = ["Connect the key", "Open the bunker"] as const;
 
 export type PostQuantumKey = Pick<MlDsa44PublicKey, "identity" | "publicKey">;
 

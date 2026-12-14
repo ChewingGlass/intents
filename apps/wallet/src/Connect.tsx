@@ -171,7 +171,7 @@ export function Connect({ onDone }: { onDone: (session: Session) => void }) {
         <Avatar.Root shape="square" size="md" className="bg-brand text-on-brand">
           <BrandIcon aria-hidden />
         </Avatar.Root>
-        <span className="type-body-md-strong text-strong">Intents wallet</span>
+        <span className="type-body-md-strong text-strong">Bunker</span>
         <Badge size="sm" tone="warning">
           Devnet
         </Badge>

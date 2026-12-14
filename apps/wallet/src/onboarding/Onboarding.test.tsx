@@ -116,7 +116,7 @@ function renderOnboarding(onClose = vi.fn()) {
 const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 
 const stepStatuses = (): (string | null)[] =>
-  within(screen.getByLabelText("Open your wallet"))
+  within(screen.getByLabelText("Open your bunker"))
     .getAllByRole("listitem")
     .map((item) => item.getAttribute("data-status"));
 
@@ -206,18 +206,18 @@ describe("the create flow", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: "I saved these 24 words" }));
     click("Continue");
     click("Create passkey");
-    await screen.findByText("Open your wallet");
+    await screen.findByText("Open your bunker");
 
-    click("Open wallet");
-    await screen.findByText("Open the wallet failed");
+    click("Open bunker");
+    await screen.findByText("Open the bunker failed");
     expect(stepStatuses()).toEqual(["done", "failed"]);
 
     click("Try again");
-    await screen.findByRole("button", { name: "Go to your wallet" });
+    await screen.findByRole("button", { name: "Go to your bunker" });
     expect(stepStatuses()).toEqual(["done", "done"]);
     expect(chain.opens).toBe(2);
 
-    click("Go to your wallet");
+    click("Go to your bunker");
     expect(onClose).toHaveBeenCalledOnce();
   });
 
@@ -244,7 +244,7 @@ describe("the create flow", () => {
 
     vault.outcome = { kind: "enrolled", credentialId: new Uint8Array(32), sync: "synced" };
     click("Create passkey");
-    await screen.findByText("Open your wallet");
+    await screen.findByText("Open your bunker");
 
     expect(Array.from(vault.enrolledSeeds[1] ?? [])).toEqual(Array.from(seedOf(words)));
   });
@@ -303,7 +303,7 @@ describe("the restore flow", () => {
     click("Continue");
     expect(screen.queryByRole("textbox")).toBeNull();
     click("Create passkey");
-    await screen.findByText("Open your wallet");
+    await screen.findByText("Open your bunker");
 
     expect(Array.from(vault.enrolledSeeds[0] ?? [])).toEqual(
       Array.from(derive(TEST_MNEMONIC, "ML-DSA-44", DEFAULT_DERIVATION_PATH))
@@ -318,11 +318,11 @@ describe("the restore flow", () => {
       ).toContain(OWNER_WALLET_NAME)
     );
 
-    click("Open wallet");
-    await screen.findByRole("button", { name: "Go to your wallet" });
+    click("Open bunker");
+    await screen.findByRole("button", { name: "Go to your bunker" });
     expect(chain.opens).toBe(1);
 
-    click("Go to your wallet");
+    click("Go to your bunker");
     expect(onClose).toHaveBeenCalledOnce();
   });
 });

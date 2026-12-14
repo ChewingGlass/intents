@@ -34,12 +34,12 @@ function Footer() {
 export function Primer() {
   return (
     <div className="primer mx-auto flex min-h-dvh w-full max-w-(--container-lg) flex-col gap-3xl py-2xl">
-      <nav aria-label="Wallet" className="flex items-center justify-between gap-md">
+      <nav aria-label="Bunker" className="flex items-center justify-between gap-md">
         <a href={WALLET} className="flex items-center gap-xs">
           <Avatar.Root shape="square" size="md" className="bg-brand text-on-brand">
             <BrandIcon aria-hidden />
           </Avatar.Root>
-          <span className="type-body-md-strong text-strong">Intents wallet</span>
+          <span className="type-body-md-strong text-strong">Bunker</span>
         </a>
         <OpenWallet size="md" />
       </nav>

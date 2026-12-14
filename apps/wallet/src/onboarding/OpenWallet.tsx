@@ -26,16 +26,16 @@ export function OpenWallet(props: { enrolled: OwnerKeyEnrolled; onDone: () => vo
     <div className="flex flex-col gap-md">
       <SyncCaveat sync={props.enrolled.sync} />
       <Card.Root variant="elevated" size="sm">
-        <Card.Title>Open your wallet</Card.Title>
+        <Card.Title>Open your bunker</Card.Title>
         <Card.Description>
-          Your key is saved in this browser. The key opens a Vector account that its text verifier
-          checks. You approve the account with your passkey. A new account has the open scope, so
-          you can limit it later in the Scope settings.
+          Your key is saved in this browser. The key opens a bunker that its text verifier checks.
+          You approve the bunker with your passkey. A new bunker has the open scope, so you can
+          limit it later in the Scope settings.
         </Card.Description>
         <Steps.Root
           value={opening.isSuccess ? POST_QUANTUM_STEPS.length : step}
           orientation="vertical"
-          aria-label="Open your wallet"
+          aria-label="Open your bunker"
         >
           <Steps.List>
             {POST_QUANTUM_STEPS.map((title, index) => (
@@ -57,12 +57,12 @@ export function OpenWallet(props: { enrolled: OwnerKeyEnrolled; onDone: () => vo
         )}
         {opening.isSuccess ? (
           <Button className="self-start" onClick={props.onDone}>
-            Go to your wallet
+            Go to your bunker
           </Button>
         ) : (
           <div className="flex gap-xs">
             <Button loading={opening.isPending} onClick={() => opening.mutate()}>
-              {opening.isError ? "Try again" : "Open wallet"}
+              {opening.isError ? "Try again" : "Open bunker"}
             </Button>
             <Button variant="secondary" disabled={opening.isPending} onClick={props.onDone}>
               Later

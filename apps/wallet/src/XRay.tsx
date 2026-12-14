@@ -107,7 +107,7 @@ export function XRay(props: { source: XRaySource; wallet: WalletState; onClose: 
 
       <Tabs.Root value={view} onValueChange={setView} variant="pill" size="sm">
         <Tabs.List>
-          <Tabs.Tab value="vector">Vector</Tabs.Tab>
+          <Tabs.Tab value="vector">Bunker</Tabs.Tab>
           <Tabs.Tab value="anyWallet">Any wallet</Tabs.Tab>
           <Tabs.Indicator />
         </Tabs.List>

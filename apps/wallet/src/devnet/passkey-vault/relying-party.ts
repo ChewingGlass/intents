@@ -7,5 +7,5 @@ import { signerRpId } from "@/devnet/signer-origin";
 export type RelyingParty = { id: string; name: string };
 
 export function relyingParty(): RelyingParty {
-  return { id: signerRpId(CLUSTER, SIGNER_ORIGIN, location.hostname), name: "Intents wallet" };
+  return { id: signerRpId(CLUSTER, SIGNER_ORIGIN, location.hostname), name: "Bunker wallet" };
 }

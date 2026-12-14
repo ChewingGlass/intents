@@ -13,7 +13,7 @@ import type { OwnerKeyEnrolled } from "@/onboarding/owner-key";
 import { PasskeyStep } from "@/onboarding/PasskeyStep";
 import { RecoveryPhrase } from "@/onboarding/RecoveryPhrase";
 
-const STEPS = ["Recovery phrase", "Passkey", "Wallet"];
+const STEPS = ["Recovery phrase", "Passkey", "Bunker"];
 
 type Phase =
   | { kind: "phrase"; mnemonic: Mnemonic }
@@ -67,8 +67,8 @@ export function WritePhrase(props: { mnemonic: Mnemonic; onSaved: () => void }) 
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <Alert.Title>This page shows the words once</Alert.Title>
           <Alert.Description>
-            Write the 24 words on paper, in order. Anyone who has them controls your wallet. If you
-            lose them and your passkey, nobody can recover the wallet.
+            Write the 24 words on paper, in order. Anyone who has them controls your bunker. If you
+            lose them and your passkey, nobody can recover the bunker.
           </Alert.Description>
         </div>
       </Alert.Root>
