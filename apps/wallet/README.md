@@ -27,7 +27,7 @@ the connect page only when setup fails, asks for funds, or finds no wallet to re
 ## Accounts, scopes and owners
 
 - One key opens many accounts, each at an index. `src/devnet/session.ts` finds them with
-  `POST /v1/vector-wallets/discover`: the derived indexes of the open scope and of each chosen scope,
+  `POST /v1/vector-wallets/discover`: the derived indexes of the default scope and of each chosen scope,
   plus the accounts that this browser recorded. The page derives each address itself and drops any
   the service names that it cannot reproduce. The Wallets page switches and opens accounts.
 - A scope is a registry account that limits an account. The Scope page reads it, and edits go

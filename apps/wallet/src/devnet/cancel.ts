@@ -44,7 +44,7 @@ export function cancelText(cluster: string, nonce: Uint8Array, lane: string | nu
 async function mainNonce(wallet: string): Promise<Uint8Array> {
   const account = await accountInfo(wallet);
   if (account === null || account.owner !== VECTOR_PROGRAM)
-    return fail({ kind: "wallet", reason: "The wallet is not a Vector account." });
+    return fail({ kind: "wallet", reason: "This is not a Bunker wallet." });
 
   return fromBase64(account.data[0]).subarray(0, 32);
 }

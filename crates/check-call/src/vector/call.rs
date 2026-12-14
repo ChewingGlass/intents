@@ -2,7 +2,9 @@ use std::num::NonZeroU64;
 
 use solana_address::Address as SolanaAddress;
 
-use sdp_intents_bunker_text::vector::{vector_cancel_message, vector_message_suffix, vector_relay_message};
+use sdp_intents_bunker_text::vector::{
+    vector_cancel_message, vector_message_suffix, vector_relay_message, vector_rent_block,
+};
 use sdp_intents_bunker_text::{MessageAge, MessageWindow};
 use sdp_intents_planner::{AccountMeta, Budget, Instruction, Plan, PlannedIntent, Transaction};
 use sdp_intents_registry_client::find_program_address;
@@ -154,7 +156,16 @@ impl VectorCall {
         let invocation = check.compact_passed_span()?;
         let window =
             MessageWindow::new(terms.issued_at, check.expires_at, terms.now, terms.maximum_age).map_err(crate::text)?;
-        let part = format!("{}\n\n{}", intent.text, window.text());
+        let rent_payer = check.accounts.get(1).map(|meta| meta.address);
+        let rent = match rent_payer == Some(wallet.system) {
+            true => {
+                let label = intent.labels.as_ref().and_then(|labels| labels.owner_label.as_deref());
+
+                vector_rent_block(check.rent_cap_lamports, &wallet.system, label)
+            }
+            false => String::new(),
+        };
+        let part = format!("{}\n\n{rent}{}", intent.text, window.text());
         let payer = plan.transaction.fee_payer;
         let text = match terms.relay {
             Some(relay) => vector_relay_message(&part, terms.cluster, &terms.wallet.nonce, relay, payer)
@@ -308,7 +319,8 @@ fn verify(
         _ => Some(signature_buffer(&terms.wallet.verifier, &writer)?),
     };
     let fixed = fixed.into_iter().chain(buffer);
-    let accounts = fixed.chain(terms.wallet.tail.scope).map(read).chain(guard).chain(check).collect();
+    let accounts =
+        fixed.chain([terms.wallet.tail.effective_scope(terms.cluster)]).map(read).chain(guard).chain(check).collect();
     let data = [&[0][..], &terms.issued_at.to_le_bytes(), &[0, 0], invocation].concat();
 
     Ok(Instruction { program: terms.wallet.verifier, accounts, data })

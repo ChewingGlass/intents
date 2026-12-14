@@ -29,8 +29,8 @@ export function OpenWallet(props: { enrolled: OwnerKeyEnrolled; onDone: () => vo
         <Card.Title>Open your bunker</Card.Title>
         <Card.Description>
           Your key is saved in this browser. The key opens a bunker that its text verifier checks.
-          You approve the bunker with your passkey. A new bunker has the open scope, so you can
-          limit it later in the Scope settings.
+          You approve the bunker with your passkey. A new Bunker allows intents from solana.org and
+          chewing.glass. You can use your own scope later in the Scope settings.
         </Card.Description>
         <Steps.Root
           value={opening.isSuccess ? POST_QUANTUM_STEPS.length : step}

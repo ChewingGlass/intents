@@ -13,6 +13,7 @@ bytemuck.workspace = true
 [dev-dependencies]
 proptest.workspace = true
 sha2.workspace = true
+solana-address = { workspace = true, features = ["curve25519", "decode"] }
 
 [lints]
 workspace = true

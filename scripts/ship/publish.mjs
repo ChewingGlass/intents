@@ -89,15 +89,38 @@ export async function plan(ship, door) {
   if (steps.length === 0) console.log(`  ${HOLDS_EVERY}`);
 }
 
+/// Creates the devnet default scope, which a wallet without a scope of its own runs under. The
+/// command changes nothing when the scope exists.
+async function defaultScope(ship, door) {
+  if (ship.dryRun) {
+    console.log("  would create the devnet default scope when it does not exist");
+    return;
+  }
+
+  const command = ["cargo", "run", "-q", "--locked", "-p", "sdp-intents-cli", "--"];
+  const output = await step(ship, door, "default-scope", [
+    ...command,
+    "create-default-scope",
+    "--keypair",
+    ship.keypair,
+    "--cluster",
+    "devnet",
+  ]);
+  for (const line of output.split("\n").filter((line) => line.includes("default scope")))
+    console.log(`  ${line}`);
+}
+
 export async function publish(ship, door) {
   const { root, steps } = ship.registryPlan;
   if (steps.length === 0) {
     console.log(`  ${HOLDS_EVERY}`);
+    await defaultScope(ship, door);
     return;
   }
 
   if (ship.dryRun) {
     console.log(`  would apply the ${steps.length} steps of the plan`);
+    await defaultScope(ship, door);
     return;
   }
 
@@ -110,4 +133,5 @@ export async function publish(ship, door) {
   }
 
   console.log(`  ${HOLDS_EVERY}`);
+  await defaultScope(ship, door);
 }

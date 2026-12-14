@@ -14,13 +14,14 @@ use sdp_intents_check_call::vector::{
 };
 use sdp_intents_client::json::{base58, base64, from_base58};
 use sdp_intents_client::message::{MessageVersion, WireMessage};
+use sdp_intents_engine::Rent;
 use sdp_intents_owner_schemes::ml_dsa_44::verify_public_key;
-use sdp_intents_planner::{Budget, Instruction, Transaction};
+use sdp_intents_planner::{with_decimals, Budget, Instruction, Transaction};
 use sdp_intents_spec::scope::Scope;
 use sdp_intents_spec::vector_identity::VectorIdentityTail;
 use sdp_intents_spec::{Address, REGISTRY_PROGRAM};
 
-use crate::planning::{lookup_tables, planned, Planning};
+use crate::planning::{lookup_tables, planned, rent_cap, Planning};
 use crate::requests::plan::{JsonInteger, PlanOptions, PlanRequest};
 use crate::{Service, ServiceError};
 
@@ -130,10 +131,16 @@ pub(crate) async fn prepare(service: &Service, request: Prepare) -> Result<Value
         return Err(refused("the Vector relay takes Ed25519 owners, because it cannot write a signature buffer"));
     }
 
-    let settings = scope_policy(service, wallet.tail.scope, Some(wallet.addresses.system)).await?;
+    let settings =
+        scope_policy(service, Some(wallet.tail.effective_scope(service.cluster)), Some(wallet.addresses.system))
+            .await?;
     let migration = migration_target(&request.plan)?;
     let mut plan = request.plan;
-    let relay = configure(service, &mut plan, wallet.addresses.system, settings.maximum_age, request.relay)?;
+    let rent = match migration {
+        Some(_) => RentPayer::FeePayer,
+        None => RentPayer::System(wallet.addresses.system),
+    };
+    let relay = configure(service, &mut plan, wallet.addresses.system, settings.maximum_age, request.relay, rent)?;
     // The Vector account signs a Migrate, so the wallet's label book does not apply to it.
     if migration.is_some() {
         plan.labels = None;
@@ -141,6 +148,10 @@ pub(crate) async fn prepare(service: &Service, request: Prepare) -> Result<Value
     let Planning::Planned(planned) = planned(service, &plan, None, None).await? else {
         return Err(refused("a wallet preview needs a checked plan"));
     };
+    if let RentPayer::System(system) = rent {
+        require_rent_funds(service, &system, rent_cap(&planned.plan.transaction)?, relay).await?;
+    }
+
     let now = chain_time(service).await?;
     let terms = VectorTerms {
         core: programs.core,
@@ -331,12 +342,23 @@ fn migration_target(plan: &PlanRequest) -> Result<Option<MigrationTarget>, Servi
     Ok(Some(MigrationTarget { verifier: input("verifier")?, key: input("key")? }))
 }
 
+/// Who pays the rent of a span. The relayer never pays it.
+#[derive(Clone, Copy)]
+enum RentPayer {
+    /// The wallet's system wallet, which signs the span by seeds.
+    System(Address),
+    /// The external fee payer. A Migrate needs it, because the Vector account signs a Migrate and
+    /// the system wallet cannot sign beside it.
+    FeePayer,
+}
+
 fn configure(
     service: &Service,
     request: &mut PlanRequest,
     wallet: Address,
     maximum: MessageAge,
     relay: bool,
+    rent: RentPayer,
 ) -> Result<Option<NonZeroU64>, ServiceError> {
     request.cluster =
         sdp_intents_spec::cluster::genesis_hash(service.cluster.name()).map(|_| service.cluster.name().to_owned());
@@ -350,6 +372,21 @@ fn configure(
     }
 
     let payers = request.payers.get_or_insert_default();
+    match rent {
+        RentPayer::System(system) => {
+            let system = base58(&system);
+            if payers.rent.as_ref().is_some_and(|requested| requested != &system) {
+                return Err(refused("a Vector wallet pays its own rent, so the rent payer is its system wallet"));
+            }
+
+            payers.rent = Some(system);
+        }
+        RentPayer::FeePayer if relay => {
+            return Err(refused("a Migrate needs an external fee payer, because the relayer never pays rent"));
+        }
+        RentPayer::FeePayer => payers.rent.clone_from(&payers.fee),
+    }
+
     if relay {
         refuse_priority_fee(options)?;
         let relay = service.relay.as_ref().ok_or_else(|| refused("no local Kora is configured"))?;
@@ -363,7 +400,6 @@ fn configure(
         }
 
         payers.fee = Some(payer);
-        payers.rent.clone_from(&payers.fee);
         return Ok(Some(fee.amount));
     }
 
@@ -372,6 +408,36 @@ fn configure(
     }
 
     Ok(None)
+}
+
+/// The system wallet pays the rent and the relay fee, and keeps the rent-exempt minimum of an empty
+/// account. A wallet with less fails on chain, so the owner learns it before signing.
+async fn require_rent_funds(
+    service: &Service,
+    system: &Address,
+    rent_cap: u64,
+    relay: Option<NonZeroU64>,
+) -> Result<(), ServiceError> {
+    if rent_cap == 0 {
+        return Ok(());
+    }
+
+    let kept = Rent::HIGHEST.exempt_minimum(0).ok_or_else(|| refused("the rent minimum overflows"))?;
+    let needed = [rent_cap, relay.map_or(0, NonZeroU64::get), kept]
+        .into_iter()
+        .try_fold(0u64, u64::checked_add)
+        .ok_or_else(|| refused("the rent cap is too large"))?;
+    let held = service.chain.accounts(&[*system], Freshness::Uncached).await?;
+    let balance = held.into_iter().next().flatten().map_or(0, |account| account.lamports);
+
+    match balance < needed {
+        true => Err(refused(format!(
+            "the wallet needs {} SOL for rent; add SOL to {}",
+            with_decimals(needed.to_string(), Some(9)),
+            base58(system)
+        ))),
+        false => Ok(()),
+    }
 }
 
 /// Kora pays the network fee of a relay, and the gateway admits no priority fee.

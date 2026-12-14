@@ -154,6 +154,10 @@ impl<'d> LandedCall<'d> {
         self.book
     }
 
+    pub fn rent_payer(&self) -> Option<Address> {
+        self.accounts.get(RENT_PAYER).map(|meta| meta.address)
+    }
+
     /// The call with no hinted entry, so that its text prints no label of the book.
     pub fn without_hints(&self) -> Self {
         Self { hints: self.hints.as_ref().map(|_| Vec::new()), ..self.clone() }

@@ -13,6 +13,8 @@ import { useState } from "react";
 import {
   describeEdit,
   lockPermits,
+  moveToOwnScope,
+  ownScopeRules,
   SCOPE_LOCK_LABEL,
   type ScopeEdit,
   type ScopeView,
@@ -45,7 +47,8 @@ export function rulesOf(text: string): string[] {
 }
 
 /// The account's scope: the rules that its intents must match, the lock on changing them, and the
-/// guard. An account in the open scope runs every intent, and the page opens a scoped account for it.
+/// guard. An account without a scope of its own runs under the default scope, which nobody can
+/// change. The page moves it to a scope that its vault creates.
 export function ScopePage(props: {
   onLanded: (landed: Landed) => void;
   onOpened: (session: Session) => void;
@@ -62,8 +65,11 @@ export function ScopePage(props: {
 
   return (
     <Page title="Scope" description="The intents that this bunker runs.">
-      {scope === null ? (
-        <OpenScope onOpened={props.onOpened} />
+      {session.wallet.scope === null ? (
+        <>
+          <DefaultScope scope={scope} onOpened={props.onOpened} onLanded={props.onLanded} />
+          <NewScopedWallet onOpened={props.onOpened} />
+        </>
       ) : (
         <ScopedWallet scope={scope} onLanded={props.onLanded} />
       )}
@@ -71,9 +77,72 @@ export function ScopePage(props: {
   );
 }
 
-/// An open account has no scope account. A scope is chosen when an account is created, so the page
-/// creates a scope and a new account under it.
-function OpenScope(props: { onOpened: (session: Session) => void }) {
+/// The default scope is frozen and has no authority. To run other intents, the bunker creates its
+/// own scope with the default rules and the added ones, then moves to it.
+function DefaultScope(props: {
+  scope: ScopeView;
+  onOpened: (session: Session) => void;
+  onLanded: (landed: Landed) => void;
+}) {
+  const session = useSession();
+  const [added, setAdded] = useState("");
+  const rules = ownScopeRules(
+    props.scope.rules.map(({ rule }) => rule),
+    rulesOf(added)
+  );
+  const moving = useMutation({
+    mutationFn: () => moveToOwnScope(session, rules),
+    onSuccess: ({ signatures, session: moved }) => {
+      props.onOpened(moved);
+      const last = signatures.at(-1);
+      if (last !== undefined)
+        props.onLanded(landedOnDevnet("Moved the bunker to its own scope", last));
+    },
+  });
+
+  return (
+    <Card.Root size="sm" className="min-w-0">
+      <div className="flex items-center gap-2xs">
+        <Card.Description>Scope</Card.Description>
+        <Badge tone="info">Default</Badge>
+        <Badge tone="neutral">{SCOPE_LOCK_LABEL[props.scope.lock]}</Badge>
+      </div>
+      <Card.Description>
+        Only the intents below run. Nobody can change the default scope. A signed text stays valid
+        for {props.scope.maximumAge} seconds at most.
+      </Card.Description>
+      <Rules scope={props.scope} busy canRemove={false} stage={() => undefined} />
+      <Field.Root>
+        <Field.Label>Rules to add in your own scope</Field.Label>
+        <Input
+          id="scope-rules"
+          value={added}
+          placeholder="org:ore.com interface:chewing.glass/token.transfer@^1"
+          onChange={(e) => setAdded(e.target.value)}
+        />
+        <Field.Description>
+          Each rule starts with org:, interface: or impl:. Separate rules with spaces. Your scope
+          holds the default rules and these rules.
+        </Field.Description>
+      </Field.Root>
+      {moving.isError && (
+        <TransactionFailure error={moving.error} lead="The scope was not created: " />
+      )}
+      <Button
+        className="self-start"
+        loading={moving.isPending}
+        disabled={rulesOf(added).length === 0}
+        onClick={() => moving.mutate()}
+      >
+        Use your own scope
+      </Button>
+    </Card.Root>
+  );
+}
+
+/// A scope is chosen when an account is created, so the page creates a scope and a new account under
+/// it.
+function NewScopedWallet(props: { onOpened: (session: Session) => void }) {
   const session = useSession();
   const [rules, setRules] = useState("org:chewing.glass");
   const [cap, setCap] = useState("");
@@ -85,13 +154,9 @@ function OpenScope(props: { onOpened: (session: Session) => void }) {
 
   return (
     <Card.Root size="sm" className="min-w-0">
-      <div className="flex items-center gap-2xs">
-        <Card.Description>Scope</Card.Description>
-        <Badge tone="info">Open</Badge>
-      </div>
       <Card.Description>
-        This bunker runs every intent that its owner signs. To limit one, create a scoped bunker.
-        Its scope names the intents that it may run, and a guard can cap the SOL that it sends.
+        To limit another bunker, create a scoped bunker. Its scope names the intents that it may
+        run, and a guard can cap the SOL that it sends.
       </Card.Description>
       <Field.Root>
         <Field.Label>Rules of the scope</Field.Label>

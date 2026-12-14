@@ -10,7 +10,7 @@ pub struct Wallet<'a> {
     view: &'a AccountView,
     main_nonce: [u8; 32],
     system: Address,
-    scope: Option<Address>,
+    scope: Address,
     program: &'a Address,
 }
 
@@ -28,7 +28,8 @@ impl<'a> Wallet<'a> {
         deployment: &Deployment<'a>,
         key_len: usize,
     ) -> Result<Self, ProgramError> {
-        let scope = Identity::read(data, key_len)?.scope;
+        let default_scope = Address::new_from_array(deployment.cluster.default_scope().0);
+        let scope = Identity::read(data, key_len)?.scope.unwrap_or(default_scope);
         let header = VectorAccount::load(data)?;
         let seeds: &[&[u8]] = &[vector_signer::VECTOR_SEED, &header.seed, &[header.bump]];
 
@@ -50,8 +51,8 @@ impl<'a> Wallet<'a> {
         &self.system
     }
 
-    pub fn scope(&self) -> Option<&Address> {
-        self.scope.as_ref()
+    pub fn scope(&self) -> &Address {
+        &self.scope
     }
 
     pub fn effective_nonce(&self, lane: Option<&AccountView>) -> Result<[u8; 32], ProgramError> {
@@ -105,11 +106,7 @@ impl<'a> Identity<'a> {
     }
 }
 
-pub fn scope_account<'a>(
-    scope: Option<&Address>,
-    accounts: &'a [AccountView],
-) -> Result<ScopeAccount<'a>, ProgramError> {
-    let Some(address) = scope else { return Ok(ScopeAccount { scope: None, guard: None, remaining: accounts }) };
+pub fn scope_account<'a>(address: &Address, accounts: &'a [AccountView]) -> Result<ScopeAccount<'a>, ProgramError> {
     let (view, remaining) = accounts.split_first().ok_or(ProgramError::NotEnoughAccountKeys)?;
     if view.address() != address || !view.owned_by(&REGISTRY) {
         return Err(ProgramError::InvalidAccountData);

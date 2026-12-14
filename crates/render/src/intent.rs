@@ -41,8 +41,7 @@ impl MessagePart {
         match rent_cap {
             0 => self,
             _ => {
-                let from = self.payers.rent.as_ref().map_or_else(String::new, |payer| format!(" from {payer}"));
-                let rent = format!("Rent: up to {} SOL{from}", sol(rent_cap));
+                let rent = rent_text(rent_cap, self.payers.rent.as_deref());
                 let details = match self.details.is_empty() {
                     true => rent,
                     false => format!("{}\n{rent}", self.details),
@@ -151,6 +150,17 @@ fn grouped_steps(steps: &[MessagePart], shared_checks: &str) -> String {
 /// line, and an indented line comes only from a nested block.
 pub(crate) fn indented(text: &str) -> String {
     text.split('\n').map(|line| format!("  {line}")).collect::<Vec<_>>().join("\n")
+}
+
+/// The `Rent:` line of a signed Vector text. `payer` is the printed name of the rent payer.
+pub fn rent_line(rent_cap: u64, payer: &str) -> String {
+    rent_text(rent_cap, Some(payer))
+}
+
+fn rent_text(rent_cap: u64, payer: Option<&str>) -> String {
+    let from = payer.map_or_else(String::new, |payer| format!(" from {payer}"));
+
+    format!("Rent: up to {} SOL{from}", sol(rent_cap))
 }
 
 /// Lamports as SOL, such as `0.00148844`.

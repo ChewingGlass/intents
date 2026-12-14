@@ -75,7 +75,7 @@ const VAULT_MINIMUM_LAMPORTS = 10_000_000n;
 const WALLET_RESERVE_LAMPORTS = 5_000n + 7_000_000n + 890_880n;
 const FUNDS_POLL_MS = 3000;
 
-/// The accounts that the owner's key opens in its open scope and in each scope that it chose.
+/// The accounts that the owner's key opens in the default scope and in each scope that it chose.
 export function findWallets(
   owner: OwnerSigner,
   access?: PostQuantumAccess
@@ -87,7 +87,7 @@ export function findWallets(
   );
 }
 
-/// The account to act as: the one that the owner used last, then the lowest index of the open scope.
+/// The account to act as: the one that the owner used last, then the lowest index of the default scope.
 export function accountToStart(
   owner: OwnerSigner,
   wallets: readonly VectorWallet[]
@@ -138,7 +138,7 @@ export async function startSession(owner: OwnerSigner, hooks: SetupHooks): Promi
   };
 }
 
-/// Opens the account at index 0 of the open scope. The owner's wallet signs and pays the transaction,
+/// Opens the account at index 0 of the default scope. The owner's wallet signs and pays the transaction,
 /// because the account does not exist yet to pay its own relay fee. An ML-DSA-44 owner's payer does.
 export async function openFirstWallet(
   owner: OwnerSigner,

@@ -34,7 +34,7 @@ pub async fn proposal_rent(service: &Service, request: &ProposalRentRequest) -> 
 
 /// The largest rent cap of the transaction's segments. Each stored check takes the proposal's one
 /// cap.
-fn rent_cap(transaction: &Transaction) -> Result<u64, ServiceError> {
+pub(crate) fn rent_cap(transaction: &Transaction) -> Result<u64, ServiceError> {
     let begin = instruction_discriminator("begin_intent");
 
     transaction

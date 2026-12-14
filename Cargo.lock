@@ -4261,6 +4261,7 @@ name = "sdp-intents-cli"
 version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
+ "bytemuck",
  "clap",
  "proptest",
  "sdp-intents-client",
@@ -4555,6 +4556,7 @@ dependencies = [
  "bytemuck",
  "proptest",
  "sha2 0.11.1",
+ "solana-address 2.7.0",
 ]
 
 [[package]]

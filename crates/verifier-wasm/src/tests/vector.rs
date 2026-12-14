@@ -22,8 +22,10 @@ const CLUSTER: Cluster = Cluster::Localnet;
 const NOW: u64 = 1_794_686_400;
 const ISSUED_AT: u64 = NOW - 30;
 const EXPIRES_AT: u64 = NOW + 60;
+const RENT_CAP: u64 = 2_039_280;
 
 struct Fixture {
+    system: Address,
     call: VectorCall,
     message: WireMessage,
     chain: Vec<(Address, Option<Account>)>,
@@ -49,6 +51,17 @@ fn organization() -> Account {
         REGISTRY_PROGRAM,
         [ORGANIZATION_DISCRIMINATOR.as_slice(), &[0; 32], &name_hash(ORGANIZATION), &length, &name].concat(),
     )
+}
+
+/// The frozen default scope of the localnet, without entries, as the registry stores it.
+fn default_scope() -> (Address, Option<Account>) {
+    let mut data = vec![0; 148];
+    data[..8].copy_from_slice(&sdp_intents_spec::scope::SCOPE_DISCRIMINATOR);
+    data[8] = 1;
+    data[9] = 2;
+    data[78..82].copy_from_slice(&300u32.to_le_bytes());
+
+    (CLUSTER.default_scope(), Some(account(REGISTRY_PROGRAM, data)))
 }
 
 fn clock() -> (Address, Option<Account>) {
@@ -115,14 +128,14 @@ fn plan(intent: &[u8], versions: VersionAddresses, system: Address, text: &str) 
         &u32::try_from(intent.len()).unwrap().to_le_bytes(),
         intent,
         &[0; 16],
-        &[0; 8],
+        &RENT_CAP.to_le_bytes(),
         &[0, 1, 0],
         &EXPIRES_AT.to_le_bytes(),
         &[0; 8],
     ]
     .concat();
     let readonly = |address| AccountMeta { address, role: AccountRole::Readonly };
-    let fixed = [Address([3; 32]), FEE_PAYER, FEE_PAYER, Address([8; 32]), Address([9; 32])];
+    let fixed = [Address([3; 32]), FEE_PAYER, system, Address([8; 32]), Address([9; 32])];
     let scratch = scratch_address(&FEE_PAYER).unwrap();
     let named =
         [versions.interface, versions.implementation, scratch, Address([0; 32]), Address([0; 32]), system, RECIPIENT];
@@ -204,6 +217,7 @@ impl Fixture {
         let chain = vec![
             (vector, Some(wallet_account.clone())),
             clock(),
+            default_scope(),
             (versions.interface, Some(version(INTERFACE_DISCRIMINATOR, &compiled.interface.bytes))),
             (versions.implementation, Some(version(IMPLEMENTATION_DISCRIMINATOR, &compiled.implementation.bytes))),
             (organization_address(ORGANIZATION).unwrap(), Some(organization())),
@@ -219,7 +233,7 @@ impl Fixture {
             "text": call.text,
         });
 
-        Self { call, message, chain, request }
+        Self { system, call, message, chain, request }
     }
 
     /// The answer after every account that the review asks for and the chain does not hold reads as absent.
@@ -244,7 +258,9 @@ fn a_vector_text_that_says_the_request_passes() {
     let text = answer["reviewed"]["text"].as_str().unwrap_or_else(|| panic!("{answer}"));
 
     assert_eq!(text, fixture.request["text"]);
-    assert!(text.contains("\n\nValid: 2026-11-14 19:59:30 to 20:01:00 UTC\nNetwork: localnet\nNonce: "), "{text}");
+    let rent = format!("\n\nRent: up to 0.00203928 SOL from {}\nValid: ", base58(&fixture.system));
+    assert!(text.contains(&rent), "{text}");
+    assert!(text.contains("\nValid: 2026-11-14 19:59:30 to 20:01:00 UTC\nNetwork: localnet\nNonce: "), "{text}");
     assert_eq!(answer["reviewed"]["serviceChosen"]["relayLamports"], Value::Null);
 }
 

@@ -241,7 +241,7 @@ fn no_buffer_or_an_inline_signature_fails() {
     let statement = ready.statement();
     let signature = sign(&ready.owner, &statement.text);
     let without_buffer = statement.instructions(&signature, None).unwrap();
-    ready.assert_refused(&without_buffer, ProgramError::InvalidInstructionData);
+    ready.assert_refused(&without_buffer, ProgramError::InvalidAccountData);
 
     let statement = ready.statement();
     write_signature(&mut ready.setup, ready.buffer, &signature).unwrap();

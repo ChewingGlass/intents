@@ -7,7 +7,7 @@ mod args;
 mod commands;
 mod definitions;
 mod publishing;
-use commands::{config, lint, multisig, prepare, registry, sign};
+use commands::{config, default_scope, lint, multisig, prepare, registry, sign};
 use definitions::{bounds, indexes, labels, review, round_trip, settings, tree, ux_baseline};
 use publishing as sync;
 mod output;
@@ -52,6 +52,8 @@ enum Command {
     SetOrganizationsGated(config::GateArgs),
     /// Moves the registry admin.
     SetRegistryAdmin(config::SetAdminArgs),
+    /// Creates the default scope of a cluster, which a Vector wallet without a scope of its own uses.
+    CreateDefaultScope(default_scope::DefaultScopeArgs),
 }
 
 /// Exits 1 on a finding, and 2 when the command cannot run, as `clap` does for a bad argument.
@@ -67,6 +69,7 @@ fn main() -> ExitCode {
         Command::InitRegistry(args) => config::init(&args),
         Command::SetOrganizationsGated(args) => config::set_gate(&args),
         Command::SetRegistryAdmin(args) => config::set_admin(&args),
+        Command::CreateDefaultScope(args) => default_scope::run(&args),
     };
 
     match outcome {

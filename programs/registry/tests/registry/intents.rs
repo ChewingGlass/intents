@@ -45,6 +45,18 @@ pub fn publish_intent(
     approve: bool,
 ) -> Result<Published, Failure> {
     let organization = Organization::create(svm, "chewing.glass")?;
+
+    publish_pair(svm, organization, interface, implementation, approve)
+}
+
+/// Publishes `interface` and `implementation` under an organization that already exists.
+pub fn publish_pair(
+    svm: &mut LiteSVM,
+    organization: Organization,
+    interface: &'static str,
+    implementation: &'static str,
+    approve: bool,
+) -> Result<Published, Failure> {
     let mut catalog = catalog(&organization);
     let compiled = catalog.compile_interface(interface).map_err(report)?;
     let interface_name = compiled.id.name.clone();

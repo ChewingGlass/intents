@@ -1,3 +1,4 @@
+use crate::cluster::Cluster;
 use crate::{Address, SpecError};
 
 pub const VECTOR_IDENTITY_TAIL_LEN: usize = 34;
@@ -16,6 +17,11 @@ impl VectorIdentityTail {
         let index = index.try_into().map_err(|_| SpecError::LengthMismatch)?;
 
         Ok(Self { scope: (*scope != [0; 32]).then_some(Address(*scope)), index: u16::from_le_bytes(index) })
+    }
+
+    /// The scope that governs the wallet: its own, or the cluster's default scope for zero scope bytes.
+    pub fn effective_scope(&self, cluster: Cluster) -> Address {
+        self.scope.unwrap_or(cluster.default_scope())
     }
 
     pub fn bytes(self) -> [u8; VECTOR_IDENTITY_TAIL_LEN] {
@@ -40,8 +46,10 @@ mod tests {
         assert_eq!(bytes.get(32..), Some(&[1, 2][..]));
         assert_eq!(VectorIdentityTail::parse(&bytes), Ok(scoped));
 
-        let open = VectorIdentityTail { scope: None, index: u16::MAX };
-        assert_eq!(VectorIdentityTail::parse(&open.bytes()), Ok(open));
+        let unscoped = VectorIdentityTail { scope: None, index: u16::MAX };
+        assert_eq!(VectorIdentityTail::parse(&unscoped.bytes()), Ok(unscoped));
+        assert_eq!(unscoped.effective_scope(Cluster::Devnet), Cluster::Devnet.default_scope());
+        assert_eq!(scoped.effective_scope(Cluster::Devnet), Address([11; 32]));
         assert_eq!(VectorIdentityTail::parse(&[0; 32]), Err(SpecError::LengthMismatch));
     }
 }

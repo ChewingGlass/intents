@@ -77,13 +77,15 @@ pub struct ScopeGuardArgs {
 }
 
 pub fn scope_create(ctx: &mut Context<CreateScope>, args: CreateScopeArgs) -> Result<()> {
-    require!(args.authority != Address::default(), RegistryError::WrongAuthority);
+    let lock = ScopeLock::try_from(args.lock).map_err(|_| RegistryError::InvalidScope)?;
+    // The zero address has no key, so a frozen scope with this authority can never change.
+    require!(args.authority != Address::default() || lock == ScopeLock::Frozen, RegistryError::WrongAuthority);
     let remaining = ctx.remaining_accounts();
     let mut entries = compile_entries(&args.entries, &remaining)?;
     let creator = ctx.accounts.creator.account();
     let header = ScopeHeader {
         version: SCOPE_VERSION,
-        lock: u8::from(ScopeLock::try_from(args.lock).map_err(|_| RegistryError::InvalidScope)?),
+        lock: u8::from(lock),
         reserved: [0; 2],
         creator: spec_address(creator.address()),
         index: PodU16::new(args.index),

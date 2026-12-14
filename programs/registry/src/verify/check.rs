@@ -18,6 +18,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
+use sdp_intents_bunker_text::vector::vector_rent_block;
 use sdp_intents_bunker_text::{MessageAge, MessageWindow};
 use sdp_intents_engine::{Chain, Payers, Recipe};
 use sdp_intents_guards::{guarded_addresses, Meta};
@@ -162,7 +163,7 @@ fn checked_part<'a>(
         .map(|((guard, tracked), proof)| guard.for_span(&recipe, args.intent, outflow, tracked, proof))
         .transpose()?;
 
-    let text = render_part(&recipe, &witnesses, args, scope.as_ref())?;
+    let text = render_part(&recipe, &witnesses, args, scope.as_ref(), payers.rent)?;
 
     Ok(CheckedPart { text, guards, guard })
 }
@@ -173,6 +174,7 @@ fn render_part(
     witnesses: &Witnesses<'_>,
     args: &BeginInnerIntentArgs<'_>,
     scope: Option<&Scope<'_>>,
+    rent_payer: &SpecAddress,
 ) -> Result<String> {
     let own = witnesses.own;
     let chain = PassedAccounts::borrow(own)?;
@@ -198,10 +200,39 @@ fn render_part(
     };
     let part = values.message(&organization).map_err(not_rendered)?;
 
-    signed_text(part.text(), args, scope)
+    signed_text(part.text(), args, scope, SignedParts { rent_payer, names: &labeled })
 }
 
-fn signed_text(text: String, args: &BeginInnerIntentArgs<'_>, scope: Option<&Scope<'_>>) -> Result<String> {
+/// What a signed text names beyond the intent's part: the rent payer and the signer's labels.
+struct SignedParts<'a> {
+    rent_payer: &'a SpecAddress,
+    names: &'a [Name],
+}
+
+impl SignedParts<'_> {
+    /// The `Rent:` line, when the label owner pays rent and the check allows some.
+    fn rent_block(&self, label_owner: &SpecAddress, rent_cap: u64) -> String {
+        match self.rent_payer == label_owner {
+            true => {
+                let label = self
+                    .names
+                    .iter()
+                    .find(|name| name.address == *label_owner && matches!(name.source, NameSource::SignersBook { .. }))
+                    .map(|name| name.label.as_str());
+
+                vector_rent_block(rent_cap, label_owner, label)
+            }
+            false => String::new(),
+        }
+    }
+}
+
+fn signed_text(
+    text: String,
+    args: &BeginInnerIntentArgs<'_>,
+    scope: Option<&Scope<'_>>,
+    parts: SignedParts<'_>,
+) -> Result<String> {
     let Some(signed) = args.unchecked_outputs.signed_text() else { return Ok(text) };
     let now = u64::try_from(Clock::get()?.unix_timestamp).map_err(|_| RegistryError::IntentExpired)?;
     let maximum = scope
@@ -210,7 +241,9 @@ fn signed_text(text: String, args: &BeginInnerIntentArgs<'_>, scope: Option<&Sco
     let window = MessageWindow::new(signed.issued_at, args.layout.expires_at, now, maximum)
         .map_err(|_| RegistryError::IntentExpired)?;
 
-    Ok(format!("{text}\n\n{}", window.text()))
+    let rent = parts.rent_block(&spec_address(&signed.label_owner), args.layout.rent_cap);
+
+    Ok(format!("{text}\n\n{rent}{}", window.text()))
 }
 
 /// The recipe that a check resolved, and the guards that it writes, or `None` when the intent turns
@@ -342,8 +375,10 @@ fn checked<'d>(
     drop(chain);
 
     let signers = signer_inputs(&recipe)?;
-    if args.unchecked_outputs.signed_text().is_some() {
-        require!(!signers.contains(payers.fee) && !signers.contains(payers.rent), RegistryError::UnexpectedSigner);
+    if let Some(signed) = args.unchecked_outputs.signed_text() {
+        let pda = spec_address(&signed.label_owner);
+        require!(!signers.contains(payers.fee), RegistryError::UnexpectedSigner);
+        require!(payers.rent == &pda || !signers.contains(payers.rent), RegistryError::UnexpectedSigner);
         let spends_rent = parts.span.iter().any(|instruction| instruction.names(payers.rent));
         require!(!spends_rent || options.assertions, RegistryError::WrongSegmentLayout);
     }

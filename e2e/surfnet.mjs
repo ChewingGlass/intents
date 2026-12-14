@@ -245,6 +245,9 @@ export async function publishDefinitions(rpc, url, authority) {
   }
 
   console.log("the registry holds every definition");
+
+  cli("create-default-scope", ...registry, "--cluster", "localnet");
+  console.log("the localnet default scope exists");
 }
 
 /// With `E2E_STABLE_KEYS=1`, each key comes from a hash of its name, so a key has the same address

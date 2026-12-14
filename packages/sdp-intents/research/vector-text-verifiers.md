@@ -150,9 +150,10 @@ the Vector member varies with the random test keys. Its `Verify` data is 373 byt
 | Existing Kamino withdrawal, one leg | 1,182 | 191,461 | 33 |
 | Existing Kamino withdrawal, two legs | 1,363 | 404,943 | 33 |
 
-The verifier requires an external rent payer. The registry restricts that payer to approved
-funder slots and checks its rent allowance. An open scope gives the UTC window a five-minute
-maximum. A scoped wallet uses the maximum stored in its scope.
+The rent payer is the wallet's system wallet, up to the rent cap that the owner signs. The relayer
+never pays rent. The fee payer is external, and neither the Vector account nor the system wallet can be it.
+The registry restricts the rent payer to approved funder slots and checks its rent allowance. Every wallet uses the maximum stored in its scope.
+The default scope stores five minutes.
 
 ## Goal
 
@@ -188,7 +189,7 @@ The registry holds no Vector-specific code.
 ## Identity
 
 A text verifier's identity is `key || scope || index`. The scope is a registry account address
-or 32 zero bytes for open scope. The index is a little-endian `u16`. A key can open separate
+or 32 zero bytes for the cluster's default scope. No wallet starts open. The index is a little-endian `u16`. A key can open separate
 wallets at distinct indexes within the same scope. The first identity and verifier fix the
 Vector address. `Migrate` can replace the identity and keep that address. The current scope
 must permit the migration.
@@ -299,7 +300,7 @@ payment with a different source, destination, amount, or position fails.
 | Line | Rendered by |
 | :-- | :-- |
 | The intent or the ordered flow steps | Registry checks and the shared renderer |
-| `Rent:` | Bunker format, `Rent: up to <amount> SOL from <payer>`. An external payer leaves this line out. |
+| `Rent:` | Registry, `Rent: up to <amount> SOL from <payer>`, before `Valid:` and `Relay:`. The payer is the system wallet's label from its own book, or its address. The line is absent when the rent cap is 0. |
 | `Relay:` | Verifier, in Bunker format `Relay: <amount> SOL to <address>`. Present only for the transfer after `end_intent`. |
 | `Valid:` | Registry, from issuance and expiry. All steps of an atomic flow share one window. |
 | `Network:` | `vector-text`, from the build's cluster |
@@ -408,6 +409,33 @@ guard program, guard config, and entry count. Each 400-byte entry holds its 32-b
 94-byte rule, rule length, limit count, and four 68-byte limit slots. Empty slots are zero.
 An edit identifies the whole entry by its SHA-256. A stale edit cannot select a different entry
 after a rule changes or entries move.
+
+**Default scope.** Zero scope bytes in an identity mean the cluster's default scope. It is an
+ordinary registry scope account at the fixed address `Cluster::default_scope()`. Its creator is
+`Cluster::default_scope_creator()`, its index is 0, its lock is `frozen`, its maximum message
+age is 300 seconds and it has no guard. Its authority is the zero address, which has no key, so
+nobody can change the scope. The registry allows a zero authority only with a `frozen` lock. The
+`create-default-scope` command creates the scope once. The ship publish step runs the command for
+devnet after it applies the definitions, and the command changes nothing when the scope exists.
+The verifier, the offchain readers and the registry treat the default scope as any other scope.
+
+| Cluster | Creator | Scope | Rules |
+| :-- | :-- | :-- | :-- |
+| devnet | `devnvWJS2kS48VAT4HwMmwUpHHYxRpp7R7r9DMUMMkE` | `2KrGvtXAh3zTZrsSWNKzugM6zjP2WykVLnt7EGBPR4zR` | `org:solana.org`, `org:chewing.glass` |
+| localnet | `228MQQPXSiNy9oEkjcCSDvh3D2ixZjdrADELcRRyHzBk` | `GiAaW91DMFmvwoWyGzEGQHCVjQ9RUUfV5XhUT9gxDqBV` | `org:solana.org`, `org:chewing.glass` |
+| mainnet | the devnet creator, until mainnet has its own | the devnet scope, until mainnet has its own creator | `org:solana.org` |
+
+The localnet creator key derives from `sha256("sdp-intents localnet default scope creator")`.
+Anyone can derive it, so it serves a local validator only.
+
+The registry has no rule that allows every implementation, so no scope is open. A wallet widens
+in two intents that its owner signs. First, `chewing.glass/scope.create` makes a scope whose
+creator and authority are the wallet's system wallet. The scope holds the default rules and the new
+rules. Second, a `Migrate` to the same verifier and key names that scope. The wallet keeps its
+address and its vault. Both intents must pass the default scope, so the default rules must cover the
+`scope.create` and `Migrate` definitions. The mainnet default scope holds only `org:solana.org`, and
+those definitions are under `chewing.glass`. Mainnet needs these definitions under `solana.org`, or
+other default rules, before launch.
 
 **Changes.** Registry instructions that the authority signs, each one an intent:
 
@@ -609,7 +637,7 @@ pub struct ScopeLimit {
   assign each wallet a label. The wallet renders each limit from the interface's input names
   and types.
 - Discovery lists only wallets that the owner can account for. It derives indexes 0 through the
-  client's known upper index for the open scope and for each scope that the owner chose or joined.
+  client's known upper index for the default scope and for each scope that the owner chose or joined.
   One `getMultipleAccounts` fetch loads the derived addresses. It adds the wallets that the owner
   created or rotated to: the client records them, and the service indexes each `Migrate` that the
   wallet signed. Discovery uses no `getProgramAccounts`. Anyone can create a wallet for any key
@@ -626,8 +654,8 @@ pub struct ScopeLimit {
   does and compares the bytes. It reads the owner key, the nonce, the scope and the clock from the
   signer's own RPC. The service chooses the validity window and the relay fee, and the review
   shows them as such. The fee payer signs the transaction from `submit` without a review.
-- A Vector member of a Squads multisig names the relayer as the registry rent payer, because
-  `Verify` refuses the wallet as fee or rent payer. A vote on a stored transaction without checks
+- The service sets the system wallet as the rent payer of every Vector text. `prepare` refuses a
+  plan that needs more SOL for rent and the relay fee than the system wallet holds. A vote on a stored transaction without checks
   fails with `UncheckedOutput`, because Vector passes `UncheckedOutputs::Refused`.
 - The service compiles every Vector transaction as v1 (SIMD-0385): create, setup, the signature
   buffer, and `submit` on both the direct and the relay path. A v1 message has no lookup tables, so

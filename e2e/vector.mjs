@@ -1,5 +1,6 @@
-// A Vector wallet through the service: an Ed25519 owner creates an open wallet, and a scoped
-// wallet with a guard, and an ML-DSA-44 owner creates an open wallet. The owner signs the text of a SOL transfer from each wallet. The transfer
+// A Vector wallet through the service: an Ed25519 owner creates a wallet in the default scope, widens one
+// through its own scope, and creates a scoped wallet with a guard. An ML-DSA-44 owner creates a wallet in the
+// default scope. The owner signs the text of a SOL transfer from each wallet. The transfer
 // lands once with an external fee payer, and once through Kora when the service runs a relay. Each
 // owner then cancels its unsent texts, and a text that the Ed25519 owner signed before fails.
 //
@@ -37,6 +38,7 @@ import {
   pause,
   poll,
   publishDefinitions,
+  REGISTRY,
   rpcClient,
   SYSTEM,
   textSigner,
@@ -237,6 +239,63 @@ async function transfer({ owner, payer, wallet, relay }) {
   return landed;
 }
 
+const SOL_LINE = (name, text) => text.match(new RegExp(`^${name}: (?:up to )?(\\d+\\.\\d+) SOL`, "m"));
+const toLamports = (match) => BigInt(Math.round(Number(match[1]) * 1e9));
+
+/// The owner labels an address through Kora. The wallet's system wallet pays the rent of the new
+/// book, up to the cap that the text states in its `Rent:` line, and the relay fee. Kora pays only
+/// the network fee.
+async function relayedLabel({ owner, wallet }) {
+  const labeled = (await textSigner()).address;
+  const plan = {
+    spec: "sdp-intents@2",
+    kind: "plan",
+    intents: [
+      {
+        interface: "chewing.glass/labels.add@^1",
+        implementation: "chewing.glass/sdp.labels.add@^1",
+        inputs: {
+          owner: wallet.systemWallet,
+          addresses: [labeled],
+          labels: ["relayed"],
+          kinds: ["wallet"],
+        },
+      },
+    ],
+  };
+  const prepared = await call(SERVICE, "/v1/vector-wallets/prepare", {
+    wallet: wallet.wallet,
+    plan,
+    relay: true,
+  });
+  console.log(prepared.text);
+
+  const rent = SOL_LINE("Rent", prepared.text);
+  const relay = SOL_LINE("Relay", prepared.text);
+  expect(
+    rent !== null && prepared.text.includes(` SOL from ${wallet.systemWallet}\nRelay: `),
+    "the text states the rent that the system wallet pays, before the relay line"
+  );
+  expect(relay !== null, "the text states the relay fee");
+
+  const before = await balance(wallet.systemWallet);
+  const signature = Buffer.from(await owner.sign(new TextEncoder().encode(prepared.text))).toString(
+    "base64"
+  );
+  const submitted = await call(SERVICE, "/v1/vector-wallets/submit", {
+    preview: prepared.preview,
+    signature,
+  });
+  const landed = await confirmed(submitted.signature);
+  const spent = before - (await balance(wallet.systemWallet));
+  expect(
+    spent > toLamports(relay) && spent <= toLamports(rent) + toLamports(relay),
+    `the system wallet paid the relay fee and rent within the cap (${spent} lamports)`
+  );
+
+  return landed;
+}
+
 /// The version of the landed transaction `signature`.
 async function landedVersion(signature) {
   const options = { encoding: "base64", commitment: "confirmed", maxSupportedTransactionVersion: 1 };
@@ -344,7 +403,7 @@ async function openWallet(owner, payer) {
     index: 0,
   });
   console.log(
-    `create the open wallet ${created.wallet}: ${await land(created.messageBytes, payer)}`
+    `create the wallet ${created.wallet}: ${await land(created.messageBytes, payer)}`
   );
   await fund(created.systemWallet, WALLET_FUNDS);
   await listed(owner, created);
@@ -353,6 +412,7 @@ async function openWallet(owner, payer) {
     `send with the external fee payer: ${await transfer({ owner, payer, wallet: created, relay: false })}`
   );
   console.log(`send through Kora: ${await transfer({ owner, payer, wallet: created, relay: true })}`);
+  console.log(`label through Kora: ${await relayedLabel({ owner, wallet: created })}`);
 
   const unsent = await unsentTransfer(owner, payer, created);
   console.log(`cancel every unsent text: ${await cancelUnsent({ owner, payer, wallet: created, unsent })}`);
@@ -467,6 +527,66 @@ async function migrateWallet(payer) {
   console.log(`send from the migrated wallet with the new key: ${sent}`);
 }
 
+/// The owner signs the text of `intent` for `wallet`, and the fee payer lands it.
+async function runIntent({ owner, payer, wallet, intent }) {
+  const plan = { spec: "sdp-intents@2", kind: "plan", intents: [intent], payers: { fee: payer.address } };
+  const prepared = await call(SERVICE, "/v1/vector-wallets/prepare", { wallet: wallet.wallet, plan, relay: false });
+  console.log(prepared.text);
+
+  const signature = Buffer.from(await owner.sign(new TextEncoder().encode(prepared.text))).toString("base64");
+  const submitted = await call(SERVICE, "/v1/vector-wallets/submit", { preview: prepared.preview, signature });
+
+  return landSubmitted(submitted, payer);
+}
+
+/// A new wallet runs under the default scope. It widens through its own scope: the wallet's system
+/// wallet creates the scope with `scope.create`, then a Migrate moves the wallet to the same key in
+/// that scope. Discovery lists the wallet as migrated, and a transfer lands under the new scope.
+async function widenWallet(owner, payer) {
+  const created = await call(SERVICE, "/v1/vector-wallets", {
+    owner: owner.address,
+    payer: payer.address,
+    scope: null,
+    index: 2,
+  });
+  console.log(`create the wallet to widen ${created.wallet}: ${await land(created.messageBytes, payer)}`);
+  await fund(created.systemWallet, WALLET_FUNDS);
+
+  const verifier = await Verifier.load(
+    readFileSync(new URL("../packages/sdp-intents-verifier/wasm/verifier.wasm", import.meta.url))
+  );
+  const scope = verifier.programAddress(REGISTRY, [
+    Buffer.from("scope"),
+    fromBase58(created.systemWallet),
+    Buffer.from([0, 0]),
+  ]);
+  const create = {
+    interface: "chewing.glass/scope.create@^1",
+    implementation: "chewing.glass/sdp.scope.create@^1",
+    inputs: { creator: created.systemWallet, index: "0", entries: ["org:chewing.glass", "org:ore.com"] },
+  };
+  console.log(`create the scope ${scope}: ${await runIntent({ owner, payer, wallet: created, intent: create })}`);
+
+  const migrate = {
+    interface: "chewing.glass/vector.migrate@^1",
+    implementation: "chewing.glass/vector.account.migrate@^1",
+    inputs: { vector: created.wallet, verifier: ED25519_VERIFIER, key: owner.address, scope, walletIndex: "2" },
+  };
+  console.log(`move the wallet to the scope: ${await runIntent({ owner, payer, wallet: created, intent: migrate })}`);
+
+  const { wallets } = await call(SERVICE, "/v1/vector-wallets/discover", {
+    owner: owner.address,
+    scheme: owner.scheme,
+    through: 9,
+    scopes: [scope],
+    wallets: [created.wallet],
+  });
+  const found = wallets.find((wallet) => wallet.address === created.wallet);
+  expect(found?.migrated === true && found.scope === scope, "discover lists the widened wallet as migrated in its scope");
+
+  console.log(`send under the new scope: ${await transfer({ owner, payer, wallet: created, relay: false })}`);
+}
+
 async function scopedWallet(owner, payer) {
   const body = {
     owner: owner.address,
@@ -531,7 +651,7 @@ async function createWithNewKey(owner, payer) {
     scope: null,
     index: 1,
   });
-  console.log(`create the open wallet ${created.wallet}: ${await land(created.messageBytes, payer)}`);
+  console.log(`create the wallet ${created.wallet}: ${await land(created.messageBytes, payer)}`);
   await fund(created.systemWallet, WALLET_FUNDS);
 
   const mint = await GeneratedKey.generate();
@@ -585,6 +705,7 @@ console.log(`owner ${owner.address}\npayer ${payer.address}`);
 try {
   await openWallet(owner, payer);
   if (!DEVNET) console.log(`create a mint with a generated key: ${await createWithNewKey(owner, payer)}`);
+  await widenWallet(owner, payer);
   await scopedWallet(owner, payer);
   await mlDsaWallet(payer);
   await migrateWallet(payer);

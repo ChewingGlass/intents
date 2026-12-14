@@ -103,7 +103,7 @@ pub(crate) async fn discover(service: &Service, request: Discovery) -> Result<Va
     Ok(json!({ "wallets": wallets }))
 }
 
-/// A wallet lists only under an open scope or a scope that the request names, so a wallet that a
+/// A wallet lists only under the default scope or a scope that the request names, so a wallet that a
 /// third party scoped never reaches the caller through a recorded migration or the `wallets` list.
 fn in_scope(wallet: &VectorWallet<'_>, scopes: &HashSet<Option<Address>>) -> bool {
     scopes.contains(&wallet.tail.scope)

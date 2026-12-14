@@ -40,6 +40,28 @@ const MAINNET_VECTOR: Address = Address([
     182, 156, 106, 26, 67, 39, 72,
 ]);
 
+/// `devnvWJS2kS48VAT4HwMmwUpHHYxRpp7R7r9DMUMMkE`. The development upgrade authority.
+const DEVNET_DEFAULT_SCOPE_CREATOR: Address = Address([
+    9, 99, 203, 56, 23, 154, 176, 145, 103, 37, 30, 204, 59, 91, 171, 118, 12, 219, 34, 104, 16, 37, 0, 19, 53, 45,
+    194, 149, 71, 10, 248, 235,
+]);
+/// The public key of the Ed25519 seed `sha256("sdp-intents localnet default scope creator")`. Anyone can derive
+/// the key, so it serves a local validator only.
+const LOCALNET_DEFAULT_SCOPE_CREATOR: Address = Address([
+    15, 37, 148, 150, 183, 2, 113, 23, 114, 206, 192, 205, 33, 185, 95, 111, 193, 71, 138, 39, 17, 220, 45, 193, 6,
+    162, 194, 212, 132, 184, 166, 243,
+]);
+/// The registry scope account of the devnet creator at index 0.
+const DEVNET_DEFAULT_SCOPE: Address = Address([
+    19, 175, 219, 67, 192, 48, 112, 216, 55, 109, 44, 188, 185, 80, 157, 39, 83, 207, 199, 28, 207, 120, 83, 89, 164,
+    107, 183, 254, 148, 66, 134, 14,
+]);
+/// The registry scope account of the localnet creator at index 0.
+const LOCALNET_DEFAULT_SCOPE: Address = Address([
+    233, 106, 242, 79, 118, 68, 169, 158, 3, 143, 67, 140, 121, 38, 124, 88, 57, 109, 64, 247, 68, 216, 42, 93, 33,
+    132, 224, 141, 53, 6, 178, 208,
+]);
+
 impl Cluster {
     /// The address of the Vector program on this cluster.
     pub const fn vector(self) -> Address {
@@ -64,6 +86,34 @@ impl Cluster {
             Self::Localnet => "localnet",
             Self::Devnet => "devnet",
             Self::Mainnet => "mainnet",
+        }
+    }
+
+    /// The key that creates the default scope. Mainnet needs its own creator before launch.
+    pub const fn default_scope_creator(self) -> Address {
+        match self {
+            Self::Localnet => LOCALNET_DEFAULT_SCOPE_CREATOR,
+            Self::Devnet | Self::Mainnet => DEVNET_DEFAULT_SCOPE_CREATOR,
+        }
+    }
+
+    pub const fn default_scope_index(self) -> u16 {
+        0
+    }
+
+    /// The scope of a Vector wallet whose identity holds zero scope bytes. It is frozen and has no authority.
+    pub const fn default_scope(self) -> Address {
+        match self {
+            Self::Localnet => LOCALNET_DEFAULT_SCOPE,
+            Self::Devnet | Self::Mainnet => DEVNET_DEFAULT_SCOPE,
+        }
+    }
+
+    /// The rules of the default scope.
+    pub const fn default_scope_rules(self) -> &'static [&'static str] {
+        match self {
+            Self::Localnet | Self::Devnet => &["org:solana.org", "org:chewing.glass"],
+            Self::Mainnet => &["org:solana.org"],
         }
     }
 
@@ -96,6 +146,7 @@ pub fn genesis_hash(name: &str) -> Option<Address> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::scope::SCOPE_SEED;
 
     #[test]
     fn each_cluster_name_parses_back() {
@@ -104,6 +155,32 @@ mod tests {
         }
 
         assert_eq!(Cluster::from_name("testnet"), None);
+    }
+
+    #[test]
+    fn each_default_scope_is_the_registry_account_of_its_creator() {
+        let registry = solana_address::Address::from_str_const("RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky");
+
+        for cluster in [Cluster::Localnet, Cluster::Devnet, Cluster::Mainnet] {
+            let creator = cluster.default_scope_creator().0;
+            let index = cluster.default_scope_index().to_le_bytes();
+            let (derived, _) =
+                solana_address::Address::find_program_address(&[SCOPE_SEED, &creator, &index], &registry);
+
+            assert_eq!(cluster.default_scope().0, derived.to_bytes(), "{}", cluster.name());
+        }
+    }
+
+    #[test]
+    fn the_default_scopes_are_pinned() {
+        let text = |address: Address| solana_address::Address::new_from_array(address.0).to_string();
+
+        assert_eq!(text(Cluster::Devnet.default_scope_creator()), "devnvWJS2kS48VAT4HwMmwUpHHYxRpp7R7r9DMUMMkE");
+        assert_eq!(text(Cluster::Mainnet.default_scope_creator()), "devnvWJS2kS48VAT4HwMmwUpHHYxRpp7R7r9DMUMMkE");
+        assert_eq!(text(Cluster::Localnet.default_scope_creator()), "228MQQPXSiNy9oEkjcCSDvh3D2ixZjdrADELcRRyHzBk");
+        assert_eq!(text(Cluster::Devnet.default_scope()), "2KrGvtXAh3zTZrsSWNKzugM6zjP2WykVLnt7EGBPR4zR");
+        assert_eq!(text(Cluster::Mainnet.default_scope()), "2KrGvtXAh3zTZrsSWNKzugM6zjP2WykVLnt7EGBPR4zR");
+        assert_eq!(text(Cluster::Localnet.default_scope()), "GiAaW91DMFmvwoWyGzEGQHCVjQ9RUUfV5XhUT9gxDqBV");
     }
 
     #[test]

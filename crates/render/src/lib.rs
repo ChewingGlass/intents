@@ -34,7 +34,7 @@ pub use flow::AtomicFlowText;
 pub use guarantee::REMOTE_BUILD;
 #[cfg(not(target_os = "solana"))]
 pub use intent::{checks_text, flow_steps_text, PayerNames};
-pub use intent::{flow_text, network_name, printable, sol, MessagePart, NestedChecks, Publisher};
+pub use intent::{flow_text, network_name, printable, rent_line, sol, MessagePart, NestedChecks, Publisher};
 pub use names::{Name, NameSource};
 #[cfg(not(target_os = "solana"))]
 pub use stated::stated_intent_display;

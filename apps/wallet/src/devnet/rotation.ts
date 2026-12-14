@@ -18,8 +18,8 @@ import { ownerOf } from "@/devnet/wallets";
 
 const TEST_MESSAGE = "Rotation test: this key can sign. The message moves nothing.";
 
-/// The address that stands for the open scope in an intent's `scope` input.
-const OPEN_SCOPE_INPUT = "11111111111111111111111111111111";
+/// The address that stands for the default scope in an intent's `scope` input.
+const DEFAULT_SCOPE_INPUT = "11111111111111111111111111111111";
 
 /// Connects the wallet `picked` beside the owner's wallet. The wallet that the page remembers stays
 /// the owner's until the migration lands.
@@ -62,8 +62,9 @@ export async function signRotationTestMessage(signer: OwnerSigner): Promise<void
     fail({ kind: "wallet", reason: `${signer.wallet.name} did not sign the test message.` });
 }
 
-/// The `Migrate` intent that moves the session's account to `newOwner`.
-export function migrateIntent(session: Session, newOwner: string) {
+/// The `Migrate` intent that moves the session's account to `newOwner`, in `scope` or in the scope
+/// that the account has.
+export function migrateIntent(session: Session, newOwner: string, scope = session.wallet.scope) {
   const { wallet } = session;
 
   return {
@@ -73,7 +74,7 @@ export function migrateIntent(session: Session, newOwner: string) {
       vector: wallet.address,
       verifier: ED25519_VERIFIER,
       key: newOwner,
-      scope: wallet.scope ?? OPEN_SCOPE_INPUT,
+      scope: scope ?? DEFAULT_SCOPE_INPUT,
       walletIndex: String(wallet.index),
     },
   };
@@ -92,7 +93,7 @@ export async function migrateOwner(
   const signed = await signPlanned(planned, session);
   const ran = await run(planned, session, signed, []);
   const signature =
-    ran.signatures.at(-1) ?? fail({ kind: "wallet", reason: "The relay landed no migration." });
+    ran.signatures.at(-1) ?? fail({ kind: "wallet", reason: "No migration landed." });
 
   recordWallet(newOwner.address, session.wallet.address);
   rememberActiveWallet(newOwner.address, session.wallet.address);

@@ -23,7 +23,11 @@ impl AtomicFlowText {
     }
 
     pub fn push(&mut self, step: &str) -> Result<(), RenderError> {
-        let (body, window) = step.rsplit_once("\n\nValid: ").ok_or(RenderError::BadTemplate)?;
+        let (head, window) = step.rsplit_once("\nValid: ").ok_or(RenderError::BadTemplate)?;
+        let (body, rent) = match head.rsplit_once("\n\nRent: ") {
+            Some((body, rent)) => (body, Some(rent)),
+            None => (head.strip_suffix('\n').ok_or(RenderError::BadTemplate)?, None),
+        };
         let (implementation, outcome) = body.split_once("\n\n").ok_or(RenderError::BadTemplate)?;
 
         if self.window.is_empty() {
@@ -62,6 +66,11 @@ impl AtomicFlowText {
             }
         }
 
+        if let Some(rent) = rent {
+            self.text.push_str("\n    Rent: ");
+            self.text.push_str(rent);
+        }
+
         Ok(())
     }
 
@@ -80,14 +89,18 @@ mod tests {
         let mut flow = AtomicFlowText::new(&signer);
         let from = base58(&signer);
         let step = |outcome| format!("org/transfer@1.0.0\n\n{outcome}\n\nValid: window");
+        let rented =
+            |outcome| format!("org/transfer@1.0.0\n\n{outcome}\n\nRent: up to 0.1 SOL from Bob\nValid: window");
         flow.push(&step(format!("transfer 1 SOL from {from} to \"go to Bob\""))).unwrap();
         flow.push(&step("transfer 1 SOL from Alice to Bob".into())).unwrap();
         flow.push(&step(format!("transfer \"send to me\" from {from} to Bob"))).unwrap();
         flow.push(&step("transfer 1 SOL to Bob".into())).unwrap();
+        flow.push(&rented(format!("transfer 2 SOL from {from} to Bob"))).unwrap();
+        flow.push(&rented("transfer 3 SOL from Alice to Bob".into())).unwrap();
 
         assert_eq!(
             flow.finish(),
-            format!("Flow\norg/transfer@1.0.0\n  transfer 1 SOL to \"go to Bob\"\n  > transfer 1 SOL from Alice to Bob\n  > transfer \"send to me\" from {from} to Bob\n  > transfer 1 SOL to Bob\n\nValid: window")
+            format!("Flow\norg/transfer@1.0.0\n  transfer 1 SOL to \"go to Bob\"\n  > transfer 1 SOL from Alice to Bob\n  > transfer \"send to me\" from {from} to Bob\n  > transfer 1 SOL to Bob\n  transfer 2 SOL to Bob\n    Rent: up to 0.1 SOL from Bob\n  > transfer 3 SOL from Alice to Bob\n    Rent: up to 0.1 SOL from Bob\n\nValid: window")
         );
     }
 }

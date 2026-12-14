@@ -298,3 +298,35 @@ fn assign_counts_the_system_wallets_entire_balance_even_without_intent_assertion
     assert_eq!(wallet.owner, Address::default());
     assert_eq!(wallet.lamports, 5 * SOL);
 }
+
+/// The rent that a first label costs, from a wallet with no breaker rule that the label could meet.
+fn label_rent() -> Result<u64, Failure> {
+    let mut guarded = Guarded::for_definition(super::rent::LABELS_ADD_INTERFACE, super::rent::LABELS_ADD)?;
+    guarded.set_rules(&[cap(Address::default(), 5 * SOL)], &[])?;
+    guarded.add_label()?;
+
+    Ok(lamports(&guarded.setup.svm, &super::rent::book_of(&guarded.setup)))
+}
+
+impl Guarded {
+    fn add_label(&mut self) -> Result<TransactionMetadata, Failure> {
+        let plan = super::rent::add_label(&self.setup, &Address::new_unique(), "Bob", None)?;
+        let transaction = self.setup.signed(&plan, None)?;
+
+        send(&mut self.setup.svm, &transaction, &[&self.setup.payer])
+    }
+}
+
+#[test]
+fn the_breaker_counts_the_rent_that_the_system_wallet_pays() {
+    let rent = label_rent().unwrap();
+
+    let mut short = Guarded::for_definition(super::rent::LABELS_ADD_INTERFACE, super::rent::LABELS_ADD).unwrap();
+    short.set_rules(&[cap(Address::default(), rent - 1)], &[]).unwrap();
+    let error = short.add_label().unwrap_err();
+    assert!(error.is(scope_guard::GuardError::SpendLimit), "{error}");
+
+    let mut exact = Guarded::for_definition(super::rent::LABELS_ADD_INTERFACE, super::rent::LABELS_ADD).unwrap();
+    exact.set_rules(&[cap(Address::default(), rent)], &[]).unwrap();
+    exact.add_label().unwrap();
+}

@@ -21,16 +21,21 @@ export const ML_DSA_44_VERIFIER = "AQyBAuaRS9XeuedCB4Eqj7ZJVij3sM58RFwow5boKUTa"
 // biome-ignore lint/security/noSecrets: a public program id.
 export const SCOPE_GUARD_PROGRAM = "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm";
 
+/// The devnet default scope, which a wallet whose identity holds zero scope bytes runs under. It is
+/// frozen and has no authority. `Cluster::default_scope` in `crates/spec` pins this address.
+// biome-ignore lint/security/noSecrets: a public account address.
+export const DEFAULT_SCOPE = "2KrGvtXAh3zTZrsSWNKzugM6zjP2WykVLnt7EGBPR4zR";
+
 /// One discovery batch loads at most 100 addresses, so the derived part stays well below that.
 const DISCOVERY_THROUGH = 9;
-const OPEN_SCOPE = new Uint8Array(32);
+const ZERO_SCOPE = new Uint8Array(32);
 
 /// A Vector account of the owner's key. `vault` is its system PDA, which holds the funds and owns the
 /// label book.
 export interface VectorWallet {
   address: string;
   vault: string;
-  /// The registry scope that limits the wallet, or `null` for the open scope.
+  /// The registry scope that limits the wallet, or `null` for the default scope.
   scope: string | null;
   index: number;
   /// A wallet that a `Migrate` moved to this key keeps the address of its first identity.
@@ -131,7 +136,7 @@ export async function deriveWallet(
   const index = new Uint8Array(2);
   dataView(index).setUint16(0, identity.index, true);
   const tail = Uint8Array.from([
-    ...(identity.scope === null ? OPEN_SCOPE : fromBase58(identity.scope)),
+    ...(identity.scope === null ? ZERO_SCOPE : fromBase58(identity.scope)),
     ...index,
   ]);
   const seed = await hash(

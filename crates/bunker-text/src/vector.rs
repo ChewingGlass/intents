@@ -2,7 +2,7 @@ use alloc::{format, string::String};
 use core::num::NonZeroU64;
 
 use crate::RelayFee;
-use sdp_intents_render::base58;
+use sdp_intents_render::{base58, printed_text, rent_line};
 use sdp_intents_spec::cluster::Cluster;
 use sdp_intents_spec::Address;
 
@@ -20,6 +20,17 @@ pub fn vector_cancel_message(cluster: Cluster, lane: Option<&Address>, effective
     }
 }
 
+/// The `Rent:` line of a Vector text with its line break, or nothing when `rent_cap` is zero. `label`
+/// is the payer's label from its own book. Without one, the line names the payer's address.
+pub fn vector_rent_block(rent_cap: u64, payer: &Address, label: Option<&str>) -> String {
+    match rent_cap {
+        0 => String::new(),
+        _ => format!("{}\n", rent_line(rent_cap, &label.map_or_else(|| base58(payer), printed_text))),
+    }
+}
+
+/// Moves the `Valid:` line of `message` after the relay lines. The message ends with a blank line
+/// or with a `Rent:` line before `Valid:`, so the relay lines follow either one.
 pub fn vector_relay_message(
     message: &str,
     cluster: Cluster,
@@ -27,9 +38,48 @@ pub fn vector_relay_message(
     amount: NonZeroU64,
     payer: Address,
 ) -> Option<String> {
-    let (intent, valid) = message.rsplit_once("\n\nValid: ")?;
+    let (head, valid) = message.rsplit_once("\nValid: ")?;
     let suffix = vector_message_suffix(cluster, effective_nonce);
     let fee = RelayFee { mint: Address::default(), amount, recipient: payer };
 
-    Some(format!("{intent}\n\n{}{suffix}\nValid: {valid}", fee.line()))
+    Some(format!("{head}\n{}{suffix}\nValid: {valid}", fee.line()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn relayed(message: &str) -> Option<String> {
+        let amount = NonZeroU64::new(1_000)?;
+
+        vector_relay_message(message, Cluster::Localnet, &[7; 32], amount, Address([3; 32]))
+    }
+
+    #[test]
+    fn a_relay_puts_its_lines_after_the_rent_line_or_the_blank_line() {
+        let amount = NonZeroU64::new(1_000).unwrap();
+        let fee = RelayFee { mint: Address::default(), amount, recipient: Address([3; 32]) }.line();
+        let suffix = vector_message_suffix(Cluster::Localnet, &[7; 32]);
+        let plain = relayed("part\n\nValid: window").unwrap();
+        let rented = relayed("part\n\nRent: up to 0.1 SOL from Bob\nValid: window").unwrap();
+
+        assert_eq!(plain, format!("part\n\n{fee}{suffix}\nValid: window"));
+        assert_eq!(rented, format!("part\n\nRent: up to 0.1 SOL from Bob\n{fee}{suffix}\nValid: window"));
+    }
+
+    #[test]
+    fn the_rent_line_names_a_label_or_the_address() {
+        let payer = Address([5; 32]);
+
+        assert_eq!(vector_rent_block(0, &payer, Some("vault")), "");
+        assert_eq!(vector_rent_block(2_039_280, &payer, Some("vault")), "Rent: up to 0.00203928 SOL from vault\n");
+        assert_eq!(
+            vector_rent_block(2_039_280, &payer, Some("my vault")),
+            "Rent: up to 0.00203928 SOL from \"my vault\"\n"
+        );
+        assert_eq!(
+            vector_rent_block(2_039_280, &payer, None),
+            format!("Rent: up to 0.00203928 SOL from {}\n", base58(&payer))
+        );
+    }
 }

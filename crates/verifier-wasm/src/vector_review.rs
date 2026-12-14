@@ -7,7 +7,7 @@
 //! inside the wallet's lifetime and the relay fee. The text shows both, and the answer lists them.
 
 use base64::Engine as _;
-use sdp_intents_bunker_text::vector::{vector_message_suffix, vector_relay_message};
+use sdp_intents_bunker_text::vector::{vector_message_suffix, vector_relay_message, vector_rent_block};
 use sdp_intents_bunker_text::{MessageAge, MessageWindow};
 use sdp_intents_bunker_wire::{document_id, VersionIds};
 use sdp_intents_check_call::vector::{GuardAccounts, VectorPrograms, VectorWallet};
@@ -50,11 +50,11 @@ pub(crate) fn review(input: &Input, decoded: &Decoded, request: &Value) -> Resul
         return Err("the Vector wallet belongs to another signer".to_owned());
     }
 
-    let policy = match ScopePolicy::read(input, &wallet)? {
+    let policy = match ScopePolicy::read(input, &wallet, expected.cluster)? {
         Ready::Fetch(addresses) => return Ok(Review::Fetch(addresses)),
         Ready::Value(policy) => policy,
     };
-    let layout = VectorLayout { core: programs.core, wallet: &wallet, guard: policy.guard };
+    let layout = VectorLayout { core: programs.core, wallet: &wallet, scope: policy.scope, guard: policy.guard };
     let operation = layout.read(&decoded.transaction)?;
     let review = VectorReview { input, expected, transaction: &decoded.transaction, wallet, policy, operation };
 
@@ -104,15 +104,14 @@ impl<'r> Expected<'r> {
 }
 
 struct ScopePolicy {
+    scope: Address,
     maximum_age: MessageAge,
     guard: Option<GuardAccounts>,
 }
 
 impl ScopePolicy {
-    fn read(input: &Input, wallet: &VectorWallet<'_>) -> Result<Ready<Self>, String> {
-        let Some(scope) = wallet.tail.scope else {
-            return Ok(Ready::Value(Self { maximum_age: MessageAge::DEFAULT, guard: None }));
-        };
+    fn read(input: &Input, wallet: &VectorWallet<'_>, cluster: Cluster) -> Result<Ready<Self>, String> {
+        let scope = wallet.tail.effective_scope(cluster);
         let missing = input.missing([scope]);
         if !missing.is_empty() {
             return Ok(Ready::Fetch(missing));
@@ -128,7 +127,7 @@ impl ScopePolicy {
             .map(|target| GuardAccounts::derive(target, &scope, &wallet.addresses.system))
             .transpose()?;
 
-        Ok(Ready::Value(Self { maximum_age, guard }))
+        Ok(Ready::Value(Self { scope, maximum_age, guard }))
     }
 }
 
@@ -175,26 +174,36 @@ impl VectorReview<'_> {
         self.render(&call)
     }
 
-    /// The fee payer that the request names, unless a relay pays. A relay also pays the rent.
+    /// The fee payer that the request names, unless a relay pays. The wallet's system wallet pays the
+    /// rent. A span that the Vector account signs, such as a Migrate, takes the external fee payer.
     fn rent_payer(&self) -> Result<Address, String> {
         let fee = self.transaction.fee_payer;
         let expected = &self.expected;
-        let rent = match (expected.relay, expected.fee_payer) {
-            (true, None) => fee,
-            (true, Some(requested)) | (false, Some(requested)) if requested == fee => {
-                expected.rent_payer.unwrap_or(fee)
-            }
-            (true, Some(_)) | (false, Some(_)) | (false, None) => {
+        let vector_signs = self.operation.authority == self.wallet.addresses.vector;
+        let rent = match (vector_signs, expected.relay) {
+            (false, _) => self.wallet.addresses.system,
+            (true, false) => fee,
+            (true, true) => return Err("a span that the Vector account signs needs an external fee payer".to_owned()),
+        };
+
+        match (expected.relay, expected.fee_payer) {
+            (true, None) => {}
+            (true | false, Some(requested)) if requested == fee => {}
+            (true | false, Some(_)) | (false, None) => {
                 return Err("the transaction has another fee payer than the request".to_owned())
             }
-        };
+        }
+
+        if expected.rent_payer.is_some_and(|requested| requested != rent) {
+            return Err("the request names another rent payer than the wallet's".to_owned());
+        }
 
         if expected.relay != self.operation.relay_lamports.is_some() {
             return Err("the transaction adds or drops the relay payment".to_owned());
         }
 
         if self.check_account(RENT_ACCOUNT)? != rent {
-            return Err("the transaction has another rent payer than the request".to_owned());
+            return Err("the transaction has another rent payer than the wallet's".to_owned());
         }
 
         Ok(rent)
@@ -292,7 +301,11 @@ impl VectorReview<'_> {
         let window =
             MessageWindow::new(self.operation.issued_at, call.expires_at(), self.now()?, self.policy.maximum_age)
                 .map_err(|_| "the validity window is outside the wallet's message lifetime".to_owned())?;
-        let part = format!("{}\n\n{}", rendered.text, window.text());
+        let rent = match call.rent_payer() == Some(system) {
+            true => vector_rent_block(call.check_rent_cap(), &system, call.hinted_label(&accounts, &system).as_deref()),
+            false => String::new(),
+        };
+        let part = format!("{}\n\n{rent}{}", rendered.text, window.text());
         let cluster = self.expected.cluster;
         let nonce = &self.wallet.nonce;
         let text = match self.operation.relay_lamports {

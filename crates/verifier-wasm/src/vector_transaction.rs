@@ -20,6 +20,7 @@ const SYSTEM_TRANSFER: [u8; 4] = [2, 0, 0, 0];
 pub(crate) struct VectorLayout<'a> {
     pub(crate) core: Address,
     pub(crate) wallet: &'a VectorWallet<'a>,
+    pub(crate) scope: Address,
     pub(crate) guard: Option<GuardAccounts>,
 }
 
@@ -117,7 +118,7 @@ impl VectorLayout<'_> {
             .guard
             .into_iter()
             .flat_map(|guard| [guard.program, guard.config, guard.counter, wallet.addresses.system]);
-        let fixed: Vec<Address> = buffer.into_iter().chain(wallet.tail.scope).chain(guard).collect();
+        let fixed: Vec<Address> = buffer.into_iter().chain([self.scope]).chain(guard).collect();
         let check_accounts =
             rest.strip_prefix(fixed.as_slice()).ok_or("the Verify names another signature buffer, scope or guard")?;
 

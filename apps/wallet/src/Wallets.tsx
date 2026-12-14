@@ -13,7 +13,7 @@ import { Page } from "./Shell";
 import { TransactionFailure } from "./TransactionFailure";
 
 /// The wallets of the owner's key: each Vector account, with the label that its own book gives its
-/// vault. The owner opens another at the next index, in the open scope or in the scope of the
+/// vault. The owner opens another at the next index, in the default scope or in the scope of the
 /// account that acts now.
 export function WalletsPage(props: {
   onSwitch: (wallet: VectorWallet) => void;

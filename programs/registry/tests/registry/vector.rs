@@ -5,6 +5,7 @@ use anchor_lang::Address;
 use anchor_v2_testing::litesvm::{types::TransactionMetadata, LiteSVM};
 use anchor_v2_testing::{Keypair, Signer};
 use pinocchio::error::ProgramError;
+use sdp_intents_bunker_text::vector::vector_rent_block;
 use sdp_intents_bunker_text::{MessageAge, MessageWindow};
 use sdp_intents_check_call::check_call::{CheckCall, PdaSpan};
 use sdp_intents_planner::Plan;
@@ -23,12 +24,14 @@ use crate::token::{associated_token_account, set_mint, set_token_account, token_
 mod administration;
 mod book_change;
 mod cancel;
+mod default_scope;
 pub(crate) mod guard;
 mod host;
 pub(crate) mod mldsa44;
 mod pause;
 mod relay;
 mod relay_outflow;
+mod rent;
 pub(crate) mod scope;
 mod scope_changes;
 mod signature;
@@ -65,8 +68,24 @@ impl Setup {
         Self::around(svm, published)
     }
 
-    /// Adds the Vector programs and an open-scope wallet to `svm`, which holds `published`.
-    pub(crate) fn around(mut svm: LiteSVM, published: Published) -> Result<Self, Failure> {
+    /// A fixture whose default scope holds `rules`, not the localnet's rules.
+    fn with_default_rules(
+        interface: &'static str,
+        implementation: &'static str,
+        rules: &[&str],
+    ) -> Result<Self, Failure> {
+        let mut svm = svm()?;
+        let published = publish_intent(&mut svm, interface, implementation, true)?;
+
+        Self::around_with(svm, published, rules)
+    }
+
+    /// Adds the Vector programs and a wallet in the default scope to `svm`, which holds `published`.
+    pub(crate) fn around(svm: LiteSVM, published: Published) -> Result<Self, Failure> {
+        Self::around_with(svm, published, Cluster::Localnet.default_scope_rules())
+    }
+
+    fn around_with(mut svm: LiteSVM, published: Published, default_rules: &[&str]) -> Result<Self, Failure> {
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../text-ed25519");
         let vector = fixture_program(path, "vector.so").map_err(failure)?;
         let verifier = include_bytes!("../../../target/deploy/text_ed25519.so");
@@ -81,6 +100,7 @@ impl Setup {
         let mut clock = svm.get_sysvar::<solana_clock::Clock>();
         clock.unix_timestamp = i64::try_from(NOW).map_err(|error| failure(error.to_string()))?;
         svm.set_sysvar(&clock);
+        default_scope::create(&mut svm, default_rules)?;
         send(&mut svm, &wallet.initialize(&payer.pubkey()), &[&payer])?;
         let recipient = Address::new_from_array([0x87; 32]);
         svm.airdrop(&recipient, SOL).map_err(|error| failure(format!("{error:?}")))?;
@@ -97,6 +117,11 @@ impl Setup {
             scope: None,
             guard: None,
         })
+    }
+
+    /// The scope that governs the wallet: its own, or the default scope.
+    pub(crate) fn scope_address(&self) -> Address {
+        self.scope.unwrap_or_else(default_scope::address)
     }
 
     fn plan(&self, implementation: &str, from: Address, mint: Address, amount: u64) -> Result<Plan, Failure> {
@@ -141,6 +166,14 @@ impl Setup {
             CheckCall::for_pda_span(plan, &intent.message_accounts, &[signer], raised_writes).map_err(failure)?;
         let window = MessageWindow::new(NOW, check.expires_at, NOW, MessageAge::DEFAULT)
             .map_err(|error| failure(format!("{error:?}")))?;
+        let rent = match check.accounts.get(1).map(|meta| meta.address) == Some(system) {
+            true => {
+                let label = intent.labels.as_ref().and_then(|labels| labels.owner_label.as_deref());
+
+                vector_rent_block(check.rent_cap_lamports, &system, label)
+            }
+            false => String::new(),
+        };
         let registry_call = sdp_intents_message::solana_instruction(
             &check.instruction(sdp_intents_check_call::check_call::UncheckedOutputs::Refused),
         );
@@ -157,7 +190,7 @@ impl Setup {
             invocation,
             check_accounts: registry_call.accounts,
             end,
-            text: format!("{}\n\n{}", intent.text, window.text()),
+            text: format!("{}\n\n{rent}{}", intent.text, window.text()),
         })
     }
 
@@ -214,7 +247,7 @@ impl Setup {
             invocation: span.invocation,
             fixed,
             accounts: span.check_accounts,
-            scope: self.scope,
+            scope: self.scope_address(),
             guard: self.guard,
         })
     }
@@ -245,7 +278,7 @@ pub(crate) struct TextTransaction {
     invocation: Vec<u8>,
     fixed: [AccountMeta; 4],
     accounts: Vec<AccountMeta>,
-    scope: Option<Address>,
+    scope: Address,
     guard: Option<[Address; 4]>,
 }
 
@@ -259,9 +292,9 @@ impl TextTransaction {
         let mut instructions = self.prepared.finish(&[body]).map_err(|error| failure(error.to_string()))?;
         let verify = instructions.get_mut(verify_position()).ok_or_else(|| failure("missing verify".into()))?;
         let buffer = buffer.map(|address| AccountMeta::new_readonly(address, false));
-        let scope = self.scope.map(|address| AccountMeta::new_readonly(address, false));
+        let scope = AccountMeta::new_readonly(self.scope, false);
         let guard = self.guard.into_iter().flat_map(guard::metas);
-        verify.accounts.extend(self.fixed.into_iter().chain(buffer).chain(scope).chain(guard).chain(self.accounts));
+        verify.accounts.extend(self.fixed.into_iter().chain(buffer).chain([scope]).chain(guard).chain(self.accounts));
 
         Ok(instructions)
     }
@@ -285,7 +318,7 @@ pub(crate) fn identity(key: &[u8], scope: Option<Address>, index: u16) -> Vec<u8
     [key, &tail].concat()
 }
 
-/// The key of the wallet that every fixture starts with, which has no scope.
+/// The key of the wallet that every fixture starts with, which has the default scope.
 pub(crate) fn open_owner() -> Keypair {
     Keypair::new_from_array([0x86; 32])
 }
@@ -447,8 +480,9 @@ fn each_flow_step_closes_the_scratch_account_inside_its_passthrough() {
     let vector = setup.wallet.address();
     let payer = setup.payer.pubkey();
     let nonce = main_nonce(&setup.svm, &vector).unwrap();
+    let scope = setup.scope_address();
     let mut approval = setup.wallet.at(nonce);
-    let flow = Flow::from_spans(&spans, &mut approval, &payer, NOW).unwrap();
+    let flow = Flow::from_spans(&spans, &mut approval, &scope, &payer, NOW).unwrap();
     let before = budget_instructions(BUDGET);
     let options = Options { before: &before, after: &flow.after, valid_until: None };
     let prepared = vector_signer::prepare(&[approval], &payer, &flow.first, &options).unwrap();
@@ -458,7 +492,7 @@ fn each_flow_step_closes_the_scratch_account_inside_its_passthrough() {
         invocation: flow.invocation,
         fixed: [SYSVAR, setup.pause, registry::ID, vector].map(|key| AccountMeta::new_readonly(key, false)),
         accounts: flow.check_accounts,
-        scope: None,
+        scope: setup.scope_address(),
         guard: None,
     };
     let signature = setup.owner.sign_message(statement.text.as_bytes());

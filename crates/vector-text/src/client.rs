@@ -69,6 +69,7 @@ impl Flow {
     pub fn from_spans(
         spans: &[CheckedSpan],
         approval: &mut Approval<'_, '_>,
+        scope: &Address,
         payer: &Address,
         issued_at: u64,
     ) -> Result<Self, String> {
@@ -93,7 +94,7 @@ impl Flow {
         }
 
         for span in later {
-            after.extend(stage(span, approval, payer, issued_at)?);
+            after.extend(stage(span, approval, scope, payer, issued_at)?);
             for meta in &span.check_accounts {
                 if !accounts.iter().any(|known| known.pubkey == meta.pubkey) {
                     accounts.push(meta.clone());
@@ -114,12 +115,13 @@ impl Flow {
 fn stage(
     span: &CheckedSpan,
     approval: &mut Approval<'_, '_>,
+    scope: &Address,
     payer: &Address,
     issued_at: u64,
 ) -> Result<[Instruction; 2], String> {
     let vector = approval.signer.address();
     let nonce = approval.nonce_account.map_or(vector, |(address, _)| address);
-    let accounts = [vector, INSTRUCTIONS_ID, REGISTRY, nonce]
+    let accounts = [vector, INSTRUCTIONS_ID, REGISTRY, nonce, *scope]
         .map(|key| AccountMeta::new_readonly(key, false))
         .into_iter()
         .chain(span.check_accounts.iter().cloned())

@@ -86,6 +86,10 @@ async function reviewed(
   }
 }
 
+/// The Vector account signs a `Migrate`, so the system wallet cannot pay its rent. The relayer never
+/// pays rent, so the owner's wallet pays for a `Migrate`.
+const MIGRATE_INTERFACE = "chewing.glass/vector.migrate@";
+
 /// Plans `intent` for the session's account. A key list that holds new keys cannot ride the relay,
 /// because each new key signs the transaction, so the owner's wallet pays for it.
 export async function plan(
@@ -100,7 +104,8 @@ export async function plan(
       reason: "An ML-DSA-44 owner cannot create an account with a new key yet.",
     });
 
-  const relay = newKeys.length === 0 && postQuantum === undefined;
+  const migrates = intent.interface.startsWith(MIGRATE_INTERFACE);
+  const relay = newKeys.length === 0 && postQuantum === undefined && !migrates;
   const request = {
     wallet: session.wallet,
     owner: routeOf(session.owner, postQuantum).owner,

@@ -195,7 +195,8 @@ impl<'a> Operation<'a> {
         let [payer, rent, _, _, _, _, _, _, indexed @ ..] = accounts else {
             return Err(ProgramError::NotEnoughAccountKeys);
         };
-        if [payer, rent].into_iter().any(|view| [wallet.address(), wallet.system()].contains(&view.address())) {
+        let pays_fee = [wallet.address(), wallet.system()].contains(&payer.address());
+        if pays_fee || rent.address() == wallet.address() {
             return Err(ProgramError::InvalidArgument);
         }
 
@@ -229,7 +230,7 @@ impl<'a> Operation<'a> {
         };
         let pda = Pda::new(self.system, program);
         let intent =
-            InnerIntent::as_pda(self.accounts, &self.check, pda, SignedTextPolicy::PdaBook, RentPolicy::ExternalOnly)?;
+            InnerIntent::as_pda(self.accounts, &self.check, pda, SignedTextPolicy::PdaBook, RentPolicy::SignedByOwner)?;
         self.end.check_accounts(&shape.operation, [payer, scratch], intent.guarded_accounts()?, scope)?;
 
         Ok(intent)
