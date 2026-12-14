@@ -1,12 +1,10 @@
 //! `sdp_intents_check_call::relay_payer` states where each relay instruction takes the
-//! transaction's payer, for the Kora gateway, a relayer's wallet and the verifier module. Each
-//! program states it in its `Accounts` structs. This test reads both programs' sources and fails
+//! transaction's payer, for the Kora gateway, a relayer's wallet and the verifier module. The
+//! program states it in its `Accounts` structs. This test reads the program's source and fails
 //! when the two disagree, as they did when `register` took a payer that the table did not name.
 
 use std::path::{Path, PathBuf};
 
-use sdp_intents_check_call::bunker::execute_accounts::UNPAID_CHECK;
-use sdp_intents_check_call::bunker::BUNKER_PROGRAM;
 use sdp_intents_check_call::relay_payer::{
     PayerSlot, PAYER_SLOTS, PRIVATE_EARN, RELAY_SHAPES, SHIELD_DEPOSITOR_FROM_END,
 };
@@ -133,7 +131,7 @@ fn stated(program: &Address, instruction: &str) -> Stated {
 /// writes and signs, and the table puts the pool's accounts right after its declared accounts.
 #[test]
 fn the_payer_slots_are_the_programs_payers() -> Tested {
-    let programs = [Program::read(BUNKER_PROGRAM, "../bunker/src")?, Program::read(PRIVATE_EARN, "src")?];
+    let programs = [Program::read(PRIVATE_EARN, "src")?];
     let relayed = RELAY_SHAPES
         .iter()
         .flat_map(|shape| shape.steps.iter().flat_map(|names| names.iter()).map(|name| (shape.program, *name)));
@@ -149,10 +147,6 @@ fn the_payer_slots_are_the_programs_payers() -> Tested {
         assert_eq!(stated.declared, payers, "the declared payers of `{instruction}`: {fields:?}");
         for declared in &stated.pool_after {
             assert_eq!(*declared, fields.len(), "the declared accounts of `{instruction}`");
-        }
-
-        if address == BUNKER_PROGRAM && instruction == "execute" {
-            assert_eq!(UNPAID_CHECK, fields.len(), "the declared accounts of the bunker's `execute`");
         }
 
         checked.push((address, instruction));

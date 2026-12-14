@@ -8,6 +8,7 @@ use anchor_lang::prelude::*;
 use pinocchio::account::Ref;
 use sdp_intents_engine::Recipe;
 use sdp_intents_guards::{span_signers, Guard, GuardedAccount, Meta, SnapshotView};
+use sdp_intents_spec::scope::GuardedScratch;
 
 use crate::error::RegistryError;
 use crate::state::scratch::ScratchAccount;
@@ -51,14 +52,20 @@ impl SegmentGuards<'_, '_> {
 /// must hold each account that they name. An intent that turns its assertions off has no guards.
 pub fn end_intent(payer: &AccountView, scratch: &ScratchAccount, passed: &[AccountView]) -> Result<()> {
     let bytes = scratch.guards()?.to_vec();
+    let GuardedScratch { receipt, assertions } =
+        GuardedScratch::parse(&bytes).map_err(|_| RegistryError::ScopeGuardUnavailable)?;
+    let passed = match receipt {
+        Some(receipt) => super::scope_guard::finish(receipt, scratch.account(), passed)?,
+        None => passed,
+    };
     let (mut view, mut recipient) = (*scratch.account(), *payer);
     close(&mut view, &mut recipient)?;
 
-    if bytes.is_empty() {
+    if assertions.is_empty() {
         return Ok(());
     }
 
-    evaluate(&bytes, core::iter::once(payer).chain(passed))
+    evaluate(assertions, core::iter::once(payer).chain(passed))
 }
 
 fn evaluate<'v>(snapshot: &[u8], views: impl Iterator<Item = &'v AccountView> + Clone) -> Result<()> {

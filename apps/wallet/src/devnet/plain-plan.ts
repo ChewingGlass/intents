@@ -1,28 +1,23 @@
-// The same intent for a plain wallet. The request names no bunker and no relay, and the acting
-// address pays its own fee, so the service answers with a transaction that the address signs.
+// The same intent for a plain wallet. The request names no Vector account and no relay, and the
+// acting address pays its own fee, so the service answers with a transaction that the address signs.
 
 import { fromBase64 } from "@sdp/intents-client/encoding";
-import {
-  type Answer,
-  isTextStep,
-  type LabelEntry,
-  type Plan,
-  type SignStep,
-} from "@sdp/intents-client/service";
+import type { Answer, LabelEntry, Plan, SignStep } from "@sdp/intents-client/service";
 import { short } from "@sdp/intents-command/model/addresses";
 import { z } from "zod";
 
-import { service } from "@/devnet/config";
+import { CLUSTER, service } from "@/devnet/config";
 import { fail } from "@/devnet/errors";
 import { instructionName, programIdls } from "@/devnet/idl";
 import { serviceCall } from "@/devnet/service-call";
 
-const BunkerRequest = z.object({
-  spec: z.string(),
-  kind: z.string(),
-  cluster: z.string().optional(),
-  wallet: z.object({ address: z.string() }),
-  intents: z.array(z.unknown()),
+const VectorRequest = z.object({
+  plan: z.object({
+    spec: z.string(),
+    kind: z.string(),
+    cluster: z.string().optional(),
+    intents: z.array(z.unknown()),
+  }),
 });
 
 /// A native program publishes no IDL, and no label list names the System Program.
@@ -38,10 +33,11 @@ export interface PlainRequest {
   intents: unknown[];
 }
 
-export function plainRequest(bunkerRequest: Record<string, unknown>): PlainRequest {
-  const { spec, kind, cluster, wallet, intents } = BunkerRequest.parse(bunkerRequest);
+/// The plain request for the acting address `vault`, from the request that the page prepared.
+export function plainRequest(prepared: Record<string, unknown>, vault: string): PlainRequest {
+  const { spec, kind, cluster, intents } = VectorRequest.parse(prepared).plan;
 
-  return { spec, kind, cluster, payers: { fee: wallet.address }, intents };
+  return { spec, kind, cluster: cluster ?? CLUSTER, payers: { fee: vault }, intents };
 }
 
 /// Where an instruction sits in its intent's segment.
@@ -106,7 +102,7 @@ export async function planPlain(
   const answer = await serviceCall(() => service.start(request));
   const step = answer.next.kind === "sign" ? answer.next.steps[0] : undefined;
 
-  if (step === undefined || isTextStep(step))
+  if (step === undefined || step.signs !== "transaction")
     return fail({ kind: "wallet", reason: "The service did not return a transaction to sign." });
 
   return { answer, rows: await rowsOf(step, lists) };

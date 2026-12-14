@@ -25,7 +25,8 @@ const WORKSPACE_INPUTS = [
   "programs/.cargo",
 ];
 const NOT_BUILT = ["tests", "benches", "examples"];
-const DECLARED_ID = /declare_id!\("([1-9A-HJ-NP-Za-km-z]{32,44})"\)/;
+/// An Anchor `declare_id!`, or the `ID` constant of a pinocchio program.
+const DECLARED_ID = /(?:declare_id!\(|pub const ID: Address = Address::from_str_const\()"([1-9A-HJ-NP-Za-km-z]{32,44})"\)/;
 
 /// The SHA-256 of an executable without its trailing zeros, as `solana-verify` computes it for a
 /// file and for a program's data.

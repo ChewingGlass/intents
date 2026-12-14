@@ -30,6 +30,7 @@ fn builds_the_instructions_that_anchor_builds() {
     let payer = Address::new_unique();
     let authority = Address::new_unique();
     let creator = Address::new_unique();
+    let pause_admin = Address::new_unique();
     let organization = client::organization_address("chewing.glass");
     let interface_index = client::index_address(DocumentKind::Interface, &organization, "token.transfer");
     let implementation_index = client::index_address(DocumentKind::Implementation, &organization, "splToken.transfer");
@@ -44,9 +45,10 @@ fn builds_the_instructions_that_anchor_builds() {
             &spec_address(&authority),
             &spec_address(&creator),
             &spec_address(&payer),
+            &spec_address(&pause_admin),
         )
         .unwrap(),
-        client::initialize_config(&payer, &authority, &creator, &payer),
+        client::initialize_config(&payer, &authority, &creator, &payer, &pause_admin),
     );
     let new_admin = registry_client::ConfigChange { admin: Some(spec_address(&creator)), organizations_gated: None };
     assert_same(

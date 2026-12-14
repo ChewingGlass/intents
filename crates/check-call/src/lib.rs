@@ -3,10 +3,12 @@
 
 #![deny(clippy::integer_division, clippy::print_stdout, clippy::print_stderr)]
 
-pub mod bunker;
 pub mod check_call;
 pub mod landed;
+#[cfg(any(test, feature = "test-support"))]
+pub mod relay_fixture;
 pub mod relay_payer;
+pub mod vector;
 
 fn text(cause: impl std::fmt::Display) -> String {
     cause.to_string()

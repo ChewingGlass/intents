@@ -8,12 +8,15 @@ members = [
     "../crates/bunker-proof",
     "../crates/inner-intent",
     "../crates/program-testing",
+    "../crates/vector-text",
     "*-builder",
-    "bunker",
     "private-earn",
     "registry",
+    "scope-guard",
     "squads-builder/layout",
     "test-transfer-hook",
+    "text-ed25519",
+    "text-mldsa44",
     "tools/idl",
 ]
 

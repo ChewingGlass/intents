@@ -44,16 +44,8 @@ In Node, pass the bytes of `verifier.wasm` to `Verifier.load`, because `fetch` d
 The verifier takes a message of any version: legacy, v0, or v1. A provider's signed transaction has
 no `begin_intent`, so the verifier proves none of its instructions.
 
-`Verifier.ownerSignature(owner, text, signed, rpc, bunker?)` checks the owner's signature of a bunker
-text. It takes no owner kind. It reads the kind from the account of `bunker`, or before `open` from
-the owner's key account, and an ML-DSA-44 key from that account. The result names the kind.
-
-A bunker is the address of the create key that signs its `open`, and a vault is the address of the
-bunker and an index. No address derives from the owner, so the owner can change.
-`Verifier.bunker({ createKey })` derives the bunker and vault 0, and `Verifier.bunker({ bunker,
-vaultIndex })` derives another vault. `Verifier.ownedBunkers(owner, ownerKind, rpc)` reads the
-owner's key account and each bunker that it lists, and answers the bunkers that still name the
-owner.
+`Verifier.ownerMessages(owner, text?)` builds the bytes that a private bunker's owner signs. A module
+built without that call refuses it with `noModule`.
 
 ## Build
 

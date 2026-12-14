@@ -1,4 +1,5 @@
-use crate::requests::intents::{ContinueRequest, StartRequest};
+use crate::requests::intents::ContinueRequest;
+use crate::requests::plan::PlanRequest;
 use axum::routing::post;
 
 use crate::http::{middleware::Endpoint, Body, RequestContext, RpcJson};
@@ -11,7 +12,7 @@ pub(super) fn routes() -> Vec<Endpoint> {
     ]
 }
 
-async fn start(context: RequestContext, Body(body): Body<StartRequest>) -> Result<RpcJson, ServiceError> {
+async fn start(context: RequestContext, Body(body): Body<PlanRequest>) -> Result<RpcJson, ServiceError> {
     intents::start(&context.service, body, context.tamper).await.map(RpcJson)
 }
 

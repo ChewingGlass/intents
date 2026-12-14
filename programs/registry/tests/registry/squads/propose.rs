@@ -1,7 +1,7 @@
-//! `chewing.glass/squads.v4.propose`: a keypair or a bunker proposes the transfer at the next index.
+//! `chewing.glass/squads.v4.propose`: a keypair or a Vector account proposes the transfer at the next index.
 //! The stored transaction then holds the intent, so a vote on it plans with the same witness.
 
-use anchor_v2_testing::{Keypair, Signer};
+use anchor_v2_testing::Signer;
 use sdp_intents_squads::{EXECUTE, INITIATE, VOTE};
 
 use super::*;
@@ -49,20 +49,22 @@ fn a_member_proposes_an_intent_that_a_builder_builds() {
     assert_eq!(lamports(&setup.svm, &setup.to), SOL);
 }
 
-/// The bunker's owner reads the transfer in the text that they sign, and the vault pays the rent.
+/// The owner reads the transfer in the text that they sign, and the Vector account pays the rent.
 #[test]
-fn a_bunker_proposes_a_transaction_that_its_owner_read() {
-    let owner = Keypair::new();
-    let (mut setup, relayer) = bunker_setup(&owner, INITIATE).unwrap();
+fn a_vector_member_proposes_a_transaction_that_its_owner_read() {
+    let mut member = Member::with_permissions(Scoping::Open, INITIATE).unwrap();
+    let fee_payer = member.payer().pubkey();
+    let options = ProposalOptions { registry_rent_payer: Some(fee_payer), ..ProposalOptions::default() };
+    let plan = propose_transfer(&member.squads, &fee_payer, Transfer::Static, &options).unwrap();
+    let text = member.text(&plan).unwrap();
 
-    let plan = propose_plan(&setup, &relayer.pubkey()).unwrap();
-    let call = bunker_call(&mut setup, &plan, &owner).unwrap();
+    let setup = &member.squads;
     let read = format!("propose tx 2 of {} as {}{}\n\n", setup.multisig, setup.voter, setup.transfer_block(CHECKED));
-    assert!(call.text.contains(&read), "{}", call.text);
-    assert!(Setup::fits_a_ledger(&call.text), "{} bytes", call.text.len());
+    assert!(text.contains(&read), "{text}");
+    assert!(Setup::fits_a_ledger(&text), "{} bytes", text.len());
 
-    send_signed(&mut setup, &owner, &relayer, &call, &call.text.clone()).unwrap();
-    assert_eq!(proposal_status(&setup, NEXT_INDEX), Some(ACTIVE));
+    member.land(&plan).unwrap();
+    assert_eq!(proposal_status(&member.squads, NEXT_INDEX), Some(ACTIVE));
 }
 
 /// The intent in `begin_intent` states 2 SOL, so the builder compiles another message than the
@@ -103,21 +105,18 @@ fn begin_intent_refuses_a_stated_build_that_its_builder_does_not_build() {
     assert_eq!(proposal_status(&setup, NEXT_INDEX), None);
 }
 
-/// A bunker's proposal of a transfer that the test builder builds runs three programs deep: the
-/// bunker, the registry, and the Squads builder or the test builder.
+/// A Vector account's proposal of a transfer that the test builder builds runs three programs deep:
+/// the Vector program, the registry, and the Squads builder or the test builder.
 #[test]
-fn a_bunker_proposes_an_intent_that_a_builder_builds() {
-    let owner = Keypair::new();
-    let (mut setup, relayer) = bunker_setup(&owner, INITIATE).unwrap();
+fn a_vector_member_proposes_an_intent_that_a_builder_builds() {
+    let mut member = Member::with_permissions(Scoping::Open, INITIATE).unwrap();
+    let fee_payer = member.payer().pubkey();
+    let options = ProposalOptions { registry_rent_payer: Some(fee_payer), ..ProposalOptions::default() };
+    let plan = propose_transfer(&member.squads, &fee_payer, Transfer::Builder, &options).unwrap();
+    let text = member.text(&plan).unwrap();
+    let setup = &member.squads;
+    assert!(text.contains(&format!("transfer 1 SOL from {} to {}", setup.vault_label(), setup.to)), "{text}");
 
-    let plan = propose_plan_of(&setup, &relayer.pubkey(), Transfer::Builder).unwrap();
-    let call = bunker_call(&mut setup, &plan, &owner).unwrap();
-    assert!(
-        call.text.contains(&format!("transfer 1 SOL from {} to {}", setup.vault_label(), setup.to)),
-        "{}",
-        call.text
-    );
-
-    send_signed(&mut setup, &owner, &relayer, &call, &call.text.clone()).unwrap();
-    assert_eq!(proposal_status(&setup, NEXT_INDEX), Some(ACTIVE));
+    member.land(&plan).unwrap();
+    assert_eq!(proposal_status(&member.squads, NEXT_INDEX), Some(ACTIVE));
 }

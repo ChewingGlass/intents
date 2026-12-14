@@ -4,7 +4,7 @@
 //! witness, with each step as a part of the stored transaction.
 //!
 
-use anchor_v2_testing::{Keypair, Signer};
+use anchor_v2_testing::Signer;
 use sdp_intents_planner::{Plan, Witness};
 use sdp_intents_program_testing::Documents;
 use sdp_intents_squads::{EXECUTE, INITIATE, VOTE};
@@ -57,7 +57,7 @@ pub(super) fn propose_release(setup: &Setup, intents: &ReleaseIntents, fee_payer
     propose_release_with(setup, intents, fee_payer, &ProposalOptions::default())
 }
 
-fn propose_release_with(
+pub(super) fn propose_release_with(
     setup: &Setup,
     intents: &ReleaseIntents,
     fee_payer: &Address,
@@ -67,6 +67,18 @@ fn propose_release_with(
     let transaction = stated_text(RELEASE, RELEASE_IMPLEMENTATION, &inputs);
 
     propose(setup, compiled(&setup.organization)?, &transaction, fee_payer, &intents.steps, options)
+}
+
+/// The proposal of the release at the next index, whose registry rent `fee_payer` pays. A Vector
+/// account never pays the rent, because its address cannot be a rent payer.
+pub(super) fn propose_release_paid_by(
+    setup: &Setup,
+    intents: &ReleaseIntents,
+    fee_payer: &Address,
+) -> Result<Plan, Failure> {
+    let options = ProposalOptions { registry_rent_payer: Some(*fee_payer), ..ProposalOptions::default() };
+
+    propose_release_with(setup, intents, fee_payer, &options)
 }
 
 pub(super) fn vote_on_release(
@@ -123,54 +135,50 @@ fn a_member_proposes_approves_and_executes_a_release() {
     assert!(intents.release.landed(&setup.svm));
 }
 
-/// The bunker's owner reads the flow and both hashes in the text that they sign. Under the bunker,
+/// The owner reads the flow and both hashes in the text that they sign. Under the Vector account,
 /// the registry calls the Squads builder and the release's two builders.
 #[test]
-fn a_bunker_proposes_a_release_that_its_owner_read() {
-    let owner = Keypair::new();
-    let (mut setup, relayer) = bunker_setup(&owner, INITIATE).unwrap();
-    let intents = release_setup(&mut setup).unwrap();
+fn a_vector_member_proposes_a_release_that_its_owner_read() {
+    let mut member = Member::with_permissions(Scoping::Open, INITIATE).unwrap();
+    let intents = release_setup(&mut member.squads).unwrap();
+    let fee_payer = member.payer().pubkey();
 
-    let plan = propose_release(&setup, &intents, &relayer.pubkey()).unwrap();
-    let call = bunker_call(&mut setup, &plan, &owner).unwrap();
-    assert!(call.text.contains(&release_text(&setup, &intents)), "{}", call.text);
-    assert!(call.text.len() <= RELEASE_TEXT_BUDGET, "{}: {}", call.text.len(), call.text);
-    assert!(plan.message.len() < call.text.len());
+    let plan = propose_release_paid_by(&member.squads, &intents, &fee_payer).unwrap();
+    let text = member.text(&plan).unwrap();
+    assert!(text.contains(&release_text(&member.squads, &intents)), "{text}");
+    assert!(text.len() <= RELEASE_TEXT_BUDGET, "{}: {text}", text.len());
 
-    send_signed(&mut setup, &owner, &relayer, &call, &call.text.clone()).unwrap();
-    assert_eq!(proposal_status(&setup, NEXT_INDEX), Some(ACTIVE));
+    member.land(&plan).unwrap();
+    assert_eq!(proposal_status(&member.squads, NEXT_INDEX), Some(ACTIVE));
 }
 
-/// The bunker's owner reads the release in the approval and in the execution too. The witness holds
-/// each step as its versions, so a vote with the verify record's text fits a v1 transaction.
+/// The owner reads the release in the approval and in the execution too. The witness holds each
+/// step as its versions, so a vote with the verify record's text fits a v1 transaction.
 #[test]
-fn a_bunker_approves_and_executes_a_release_that_its_owner_read() {
-    let owner = Keypair::new();
-    let (mut setup, relayer) = bunker_setup(&owner, INITIATE | VOTE | EXECUTE).unwrap();
-    let intents = release_setup(&mut setup).unwrap();
+fn a_vector_member_approves_and_executes_a_release_that_its_owner_read() {
+    let mut member = Member::with_permissions(Scoping::Open, INITIATE | VOTE | EXECUTE).unwrap();
+    let intents = release_setup(&mut member.squads).unwrap();
+    let fee_payer = member.payer().pubkey();
 
-    let plan = propose_release(&setup, &intents, &relayer.pubkey()).unwrap();
-    let call = bunker_call(&mut setup, &plan, &owner).unwrap();
-    send_signed(&mut setup, &owner, &relayer, &call, &call.text.clone()).unwrap();
+    let plan = propose_release_paid_by(&member.squads, &intents, &fee_payer).unwrap();
+    member.land(&plan).unwrap();
 
     for vote in [Vote::Approve, Vote::Execute] {
-        let plan = vote_on_release(&setup, &intents, vote, &relayer.pubkey()).unwrap();
-        let call = bunker_call(&mut setup, &plan, &owner).unwrap();
-        assert!(call.text.contains(&release_text(&setup, &intents)), "{}", call.text);
+        let plan = vote_on_release(&member.squads, &intents, vote, &fee_payer).unwrap();
+        let text = member.text(&plan).unwrap();
+        assert!(text.contains(&release_text(&member.squads, &intents)), "{text}");
 
-        let relayer_address = spec_address(&relayer.pubkey());
-        let signed =
-            bunker_call::signed_transaction(&call, &bunker_call::TextSignature::unsigned(), &relayer_address).unwrap();
-        let size = sdp_intents_program_testing::v1_size(&signed).unwrap();
-        assert!(size <= BUNKER_PROPOSAL_BUDGET, "{size}");
+        let instructions = member.signed(&plan).unwrap();
+        let size = crate::vector::sizes(&member.payer(), &instructions).unwrap().transaction;
+        assert!(size <= VECTOR_PROPOSAL_BUDGET, "{size}");
 
-        send_signed(&mut setup, &owner, &relayer, &call, &call.text.clone()).unwrap();
+        member.send(&instructions).unwrap();
     }
 
-    assert!(intents.release.landed(&setup.svm));
+    assert!(intents.release.landed(&member.squads.svm));
 }
 
-/// A Ledger signs an off-chain message of at most 1,212 bytes. The bunker owner's proposal text is
+/// A Ledger signs an off-chain message of at most 1,212 bytes. The Vector owner's proposal text is
 /// the longest text of a release, at 1,175 bytes with these addresses. A real address is up to two
 /// characters longer than a test address, so the budget keeps a margin for each one.
 const RELEASE_TEXT_BUDGET: usize = 1_185;
@@ -178,65 +186,57 @@ const RELEASE_TEXT_BUDGET: usize = 1_185;
 /// Each send refuses a transaction over the 4,096 bytes of a v1 transaction. These budgets keep a
 /// margin under that limit. The stored transaction holds a check before each step, with the flow's
 /// intent and each step's outputs. The plain proposal also holds the propose intent's
-/// `begin_intent` and its `end_intent`. The bunker's compact invocation references its accounts. A
+/// `begin_intent` and its `end_intent`. The Vector account's compact invocation references its accounts. A
 /// table holds each key of the stored message in one byte.
 /// The plain proposal also holds the payer's lamport guard, so its margin is smaller. The stored
 /// message holds the System program and an `end_intent` after each step. The `end_intent`
 /// after the IDL step also reads the accounts that the upgrade step writes, because Squads runs
 /// that step with them writable too.
 const PLAIN_PROPOSAL_BUDGET: usize = 4_055;
-const BUNKER_PROPOSAL_BUDGET: usize = 4_000;
+const VECTOR_PROPOSAL_BUDGET: usize = 4_000;
 /// A plain proposal whose stored message loads every key that it can from one table.
 const TABLE_PROPOSAL_BUDGET: usize = 3_600;
 
 #[test]
 fn a_release_proposal_fits_a_v1_transaction_with_a_margin() {
-    let owner = Keypair::new();
-    let (mut setup, relayer) = bunker_setup(&owner, INITIATE).unwrap();
-    let intents = release_setup(&mut setup).unwrap();
-    let relayer_address = spec_address(&relayer.pubkey());
+    let mut member = Member::with_permissions(Scoping::Open, INITIATE).unwrap();
+    let intents = release_setup(&mut member.squads).unwrap();
+    let fee_payer = member.payer().pubkey();
 
-    let plan = propose_release(&setup, &intents, &relayer.pubkey()).unwrap();
-    let call = bunker_call(&mut setup, &plan, &owner).unwrap();
-    let signed =
-        bunker_call::signed_transaction(&call, &bunker_call::TextSignature::unsigned(), &relayer_address).unwrap();
-    let bunker_size = sdp_intents_program_testing::v1_size(&signed).unwrap();
-    assert!(bunker_size <= BUNKER_PROPOSAL_BUDGET, "{bunker_size}");
+    let plan = propose_release_paid_by(&member.squads, &intents, &fee_payer).unwrap();
+    let instructions = member.signed(&plan).unwrap();
+    let vector_size = crate::vector::sizes(&member.payer(), &instructions).unwrap().transaction;
+    assert!(vector_size <= VECTOR_PROPOSAL_BUDGET, "{vector_size}");
 
-    let plain = propose_release(&setup, &intents, &relayer.pubkey()).unwrap();
+    let setup = &mut member.squads;
+    let plain = propose_release(setup, &intents, &fee_payer).unwrap();
     let plain_size = sdp_intents_program_testing::v1_size(&plain.transaction).unwrap();
     assert!(plain_size <= PLAIN_PROPOSAL_BUDGET, "{plain_size}");
 
     let stored = super::checked::Compact::of_plan(&plain).unwrap();
     let keys = stored.keys().iter().filter(|key| !key.role.signer()).map(|key| solana(&key.address));
     let table = Address::new_unique();
-    super::lookup::set_table_of(&mut setup, &table, &keys.collect::<Vec<_>>()).unwrap();
+    super::lookup::set_table_of(setup, &table, &keys.collect::<Vec<_>>()).unwrap();
     let options = ProposalOptions { lookup_tables: vec![table], ..ProposalOptions::default() };
-    let with_table = propose_release_with(&setup, &intents, &relayer.pubkey(), &options).unwrap();
+    let with_table = propose_release_with(setup, &intents, &fee_payer, &options).unwrap();
     let table_size = sdp_intents_program_testing::v1_size(&with_table.transaction).unwrap();
     assert!(table_size <= TABLE_PROPOSAL_BUDGET, "{table_size}");
 }
 
-/// The sizes of the two-step release proposal, plain, under a bunker, and with a table, and the
-/// compute of its plain proposal and execution. Run with `--ignored --nocapture`.
+/// The sizes of the two-step release proposal, plain and under a Vector account, and the compute of
+/// its plain proposal and execution. Run with `--ignored --nocapture`.
 #[test]
 #[ignore]
+#[allow(clippy::print_stdout, reason = "a measurement prints its result")]
 fn measure_release_proposal() {
-    let owner = Keypair::new();
-    let (mut setup, relayer) = bunker_setup(&owner, INITIATE).unwrap();
-    let intents = release_setup(&mut setup).unwrap();
-    let relayer_address = spec_address(&relayer.pubkey());
-
-    let plan = propose_release(&setup, &intents, &relayer.pubkey()).unwrap();
-    let call = bunker_call(&mut setup, &plan, &owner).unwrap();
-    let signed =
-        bunker_call::signed_transaction(&call, &bunker_call::TextSignature::unsigned(), &relayer_address).unwrap();
-    println!(
-        "MEASURE release proposal under a bunker: {} bytes",
-        sdp_intents_program_testing::v1_size(&signed).unwrap()
-    );
-    let plain = propose_release(&setup, &intents, &relayer.pubkey()).unwrap();
-    println!("MEASURE release proposal: {} bytes", sdp_intents_program_testing::v1_size(&plain.transaction).unwrap());
+    let mut vector = Member::with_permissions(Scoping::Open, INITIATE).unwrap();
+    let intents = release_setup(&mut vector.squads).unwrap();
+    let fee_payer = vector.payer().pubkey();
+    let plan = propose_release_paid_by(&vector.squads, &intents, &fee_payer).unwrap();
+    let instructions = vector.signed(&plan).unwrap();
+    let sizes = crate::vector::sizes(&vector.payer(), &instructions).unwrap();
+    println!("MEASURE release proposal under a Vector account: {} bytes", sizes.transaction);
+    println!("MEASURE release proposal: {} bytes", sdp_intents_program_testing::v1_size(&plan.transaction).unwrap());
 
     let (mut setup, member) = keypair_setup(INITIATE | VOTE | EXECUTE).unwrap();
     let intents = release_setup(&mut setup).unwrap();

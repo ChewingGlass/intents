@@ -9,7 +9,7 @@ publish.workspace = true
 rust-version.workspace = true
 
 # The Solana crates are the versions that LiteSVM 0.18 uses.
-# `precompiles` loads the Ed25519 program, which a bunker's signed message runs through.
+# `precompiles` loads the Ed25519 program, which a Vector account's signed text runs through.
 [dependencies]
 anchor-v2-testing.workspace = true
 base64 = "=0.22.1"

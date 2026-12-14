@@ -1,13 +1,13 @@
-// Writes the devnet definitions tree from the organizations `chewing.glass` and `bunker` in
-// `definitions`:
+// Writes the devnet definitions tree from the organization `chewing.glass` in `definitions`:
 //
 //     node devnet/definitions.mjs [--out target/devnet/definitions] [--doppler]
 //
 // The RPC comes from `scripts/rpc.mjs`.
 //
-// The UX baseline keeps the entries of the documents that the tree keeps.
+// The UX baseline keeps the entries of the documents that the tree keeps. `DEVNET_PROGRAMS` names
+// each program that devnet holds at another address, and the tree names the devnet address.
 // An organization's `organization.json` takes the keys of `devnet/organizations/<name>.json`, such
-// as the pinned authority of `bunker`.
+// as a pinned authority.
 //
 // The chain decides what devnet can run, so the tree needs no list. An implementation stays when
 // its recipe runs on devnet, every address it names is a program or program-owned account there,
@@ -37,7 +37,7 @@ const { values: args } = parseArgs({
 
 const rpc = await resolveRpc("devnet");
 
-const ORGANIZATIONS = ["chewing.glass", "bunker"];
+const ORGANIZATIONS = ["chewing.glass"];
 const DEFINITIONS = "definitions";
 const DEVNET_ORGANIZATIONS = "devnet/organizations";
 const OFFCHAIN_RECIPES = new Set(["remote", "shielded"]);
@@ -50,6 +50,13 @@ const SYSTEM_PROGRAM = "11111111111111111111111111111111";
 /// The runtime builds the instructions sysvar for each transaction, so no account holds it.
 const RUNTIME_ACCOUNTS = ["Sysvar1nstructions1111111111111111111111111"];
 
+/// Programs that devnet holds at another address. Blueshift's Vector address is absent from devnet.
+const DEVNET_PROGRAMS = new Map([
+  ["vectorcLBXJ2TuoKuUygkEi6FWqvBnbHDEDWoYamfjV", "AoigpuRz2TBSP2jPUPTWvxsdY9i5DMqM1GhB3vyrSWPU"],
+]);
+const onDevnetAddresses = (text) =>
+  [...DEVNET_PROGRAMS].reduce((replaced, [mainnet, devnet]) => replaced.replaceAll(mainnet, devnet), text);
+
 const files = (folder) =>
   readdirSync(folder).flatMap((name) => {
     const path = join(folder, name);
@@ -59,7 +66,7 @@ const files = (folder) =>
 const documents = ORGANIZATIONS.flatMap((organization) => {
   const source = join(DEFINITIONS, organization);
   return files(source).map((path) => {
-    const text = readFileSync(path, "utf8");
+    const text = onDevnetAddresses(readFileSync(path, "utf8"));
     return { path, text, json: JSON.parse(text), kind: relative(source, path).split("/")[0] };
   });
 });

@@ -10,8 +10,8 @@ use sdp_intents_spec::{verify_args::VerifyArgsView, Address, Implementation, Int
 use serde_json::{json, Value};
 
 use crate::amounts::{base_unit_request, AmountReview};
-use crate::owner_review::{address, Review};
 use crate::request_documents::{compile_requested, error, nested_request, VersionAddresses};
+use crate::review::{address, Review};
 use crate::verification::{verify_decoded, Decoded, Step};
 use crate::Input;
 

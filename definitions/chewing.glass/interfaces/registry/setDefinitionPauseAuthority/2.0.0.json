@@ -1,0 +1,37 @@
+{
+  "spec": "sdp-intents@2",
+  "kind": "interface",
+  "id": "chewing.glass/registry.setDefinitionPauseAuthority",
+  "version": "2.0.0",
+  "index": {
+    "head": true,
+    "approveNewVersions": false,
+    "approvals": {
+      "chewing.glass/sdp.registry.setDefinitionPauseAuthority": ["2.0.0"]
+    }
+  },
+  "inputs": [
+    {
+      "name": "pauseAdmin",
+      "type": "address",
+      "signer": true
+    },
+    {
+      "name": "newPauseAuthority",
+      "type": "address"
+    }
+  ],
+  "outputs": [],
+  "display": "Set definition pause authority to {inputs.newPauseAuthority}",
+  "keywords": ["pause authority", "kill switch"],
+  "postConditions": [
+    {
+      "noOtherOutflows": {
+        "from": "{inputs.pauseAdmin}"
+      }
+    }
+  ],
+  "examples": [
+    {"inputs": {"newPauseAuthority": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"}, "sentence": "Set definition pause authority to 9WzD…AWWM"}
+  ]
+}

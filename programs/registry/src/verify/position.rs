@@ -105,7 +105,7 @@ fn current(sysvar: &SysvarInstructions) -> usize {
 pub fn checks_intents(program: &Address, data: &[u8]) -> bool {
     use crate::instruction as registry;
 
-    const ADMINISTRATION: [&[u8]; 13] = [
+    const ADMINISTRATION: [&[u8]; 21] = [
         registry::AddLabels::DISCRIMINATOR,
         registry::RemoveLabels::DISCRIMINATOR,
         registry::Approve::DISCRIMINATOR,
@@ -119,6 +119,14 @@ pub fn checks_intents(program: &Address, data: &[u8]) -> bool {
         registry::SetConfig::DISCRIMINATOR,
         registry::SetDefinitionPaused::DISCRIMINATOR,
         registry::SetDefinitionPauseAuthority::DISCRIMINATOR,
+        registry::SetDefinitionPauseAdmin::DISCRIMINATOR,
+        registry::ScopeCreate::DISCRIMINATOR,
+        registry::ScopeWiden::DISCRIMINATOR,
+        registry::ScopeNarrow::DISCRIMINATOR,
+        registry::ScopeSetMaximumAge::DISCRIMINATOR,
+        registry::ScopeSetGuard::DISCRIMINATOR,
+        registry::ScopeSetLock::DISCRIMINATOR,
+        registry::ScopeSetAuthority::DISCRIMINATOR,
     ];
 
     *program == crate::ID && !ADMINISTRATION.iter().any(|discriminator| data.starts_with(discriminator))
@@ -131,11 +139,10 @@ mod tests {
 
     #[test]
     fn an_intent_endpoint_checks_intents_and_an_administration_call_does_not() {
-        let intent_calls: [&[u8]; 4] = [
+        let intent_calls: [&[u8]; 3] = [
             registry::BeginIntent::DISCRIMINATOR,
             registry::BeginInnerIntent::DISCRIMINATOR,
             registry::EndIntent::DISCRIMINATOR,
-            registry::LabelBunkerVault::DISCRIMINATOR,
         ];
 
         for data in intent_calls {

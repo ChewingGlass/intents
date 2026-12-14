@@ -12,16 +12,20 @@
 //! account that the builder creates.
 
 use alloc::borrow::ToOwned;
+use alloc::boxed::Box;
+use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
+use sdp_intents_bunker_text::{MessageAge, MessageWindow};
 use sdp_intents_engine::{Chain, Payers, Recipe};
 use sdp_intents_guards::{guarded_addresses, Meta};
 use sdp_intents_inner_intent::FreshAccount;
 use sdp_intents_render::{printable, Name, NameSource, Publisher, RenderError, Values};
 use sdp_intents_spec::builder::{IndexedInstruction, IndexedInstructions};
 use sdp_intents_spec::labels::{repeats_a_label, Labels, LABELS_SEED, OWN_BOOK_NAME_HASH};
+use sdp_intents_spec::scope::{Scope, GUARD_SCRATCH, SCOPE_DISCRIMINATOR};
 use sdp_intents_spec::{account_fixed, AccountRole, Address as SpecAddress};
 
 use crate::error::RegistryError;
@@ -31,9 +35,10 @@ use crate::state::scratch::{scratch_address, NewScratch, PdaScratch, ScratchCont
 use crate::state::{owned_data, spec_address};
 use crate::verify::chain::PassedAccounts;
 use crate::verify::guards::SegmentGuards;
-use crate::verify::nested::Witnesses;
+use crate::verify::nested::{UncheckedOutputs, Witnesses};
 use crate::verify::program_recipe::BuilderApproval;
 use crate::verify::registry::{ApprovedRecipe, ApprovedVersions, StatedBumps};
+use crate::verify::scope_guard::{GuardInputs, GuardSpan, GuardStart};
 use crate::verify::span::{self, SpanCheck, SpanInstruction, SpanKind, SpanPayers};
 use crate::verify::stated::StatedText;
 use crate::verify::{check_options, check_unexpired, position, refused, resolve, signer_inputs};
@@ -59,11 +64,32 @@ pub fn begin_inner_intent(
     let fee_payer = accounts.fee_payer.account();
     require!(fee_payer.is_writable(), RegistryError::FeePayerNotSigner);
 
+    if matches!(args.unchecked_outputs, UncheckedOutputs::PreviewSignedText { .. }) {
+        let part = checked_part(accounts, passed, &args)?;
+        require!(part.text.len() <= pinocchio::cpi::MAX_RETURN_DATA, RegistryError::BadMessage);
+        pinocchio::cpi::set_return_data(part.text.as_bytes());
+        return Ok(());
+    }
+
     let scratch = new_scratch(accounts.scratch.account(), fee_payer)?;
     let part = checked_part(accounts, passed, &args)?;
-    let contents = ScratchContents { guards: part.guards.as_deref().unwrap_or_default(), text: part.text.as_bytes() };
+    let assertions = part.guards.as_deref().unwrap_or_default();
+    let guard = part.guard.as_ref();
+    let guarded;
+    let guards = if let Some(guard) = guard {
+        guarded = [&GUARD_SCRATCH[..], bytemuck::bytes_of(&guard.receipt), assertions].concat();
+        guarded.as_slice()
+    } else {
+        assertions
+    };
+    let contents = ScratchContents { guards, text: part.text.as_bytes() };
+    scratch.write(fee_payer, &contents)?;
 
-    scratch.write(fee_payer, &contents)
+    if let Some(guard) = guard {
+        guard.begin(accounts.scratch.account())?;
+    }
+
+    Ok(())
 }
 
 /// A scratch account that signs is a new account, such as a Squads transaction's binding signer,
@@ -80,44 +106,89 @@ fn new_scratch<'v>(scratch: &'v AccountView, fee_payer: &AccountView) -> Result<
 }
 
 /// The intent's part of the text, and the guards that the check writes.
-struct CheckedPart {
+struct CheckedPart<'a> {
     text: String,
     guards: Option<Vec<u8>>,
+    guard: Option<Box<GuardStart<'a>>>,
+}
+
+struct ScopeAccounts<'a> {
+    passed: &'a [AccountView],
+    scope: Option<&'a AccountView>,
+}
+
+impl<'a> ScopeAccounts<'a> {
+    fn split(passed: &'a [AccountView], scope: Option<Address>) -> Result<Self> {
+        let Some(address) = scope else { return Ok(Self { passed, scope: None }) };
+        let (scope, passed) = passed.split_last().ok_or(RegistryError::InvalidScope)?;
+        require!(scope.address() == &address, RegistryError::InvalidScope);
+
+        Ok(Self { passed, scope: Some(scope) })
+    }
 }
 
 /// Its own frame, as [`checked`] has: inlined into the handler, the check and the text overflow the
 /// 4 KB frame.
 #[inline(never)]
-fn checked_part(
+fn checked_part<'a>(
     accounts: &BeginInnerIntent,
-    passed: &[AccountView],
+    passed: &'a [AccountView],
     args: &BeginInnerIntentArgs<'_>,
-) -> Result<CheckedPart> {
+) -> Result<CheckedPart<'a>> {
     let versions = ApprovedVersions::load([
         &accounts.interface_index,
         &accounts.implementation_index,
         &accounts.interface_version,
         &accounts.implementation_version,
     ])?;
+    let signed = args.unchecked_outputs.signed_text();
+    let scoped = ScopeAccounts::split(passed, signed.as_ref().and_then(|signed| signed.scope))?;
+    let scope_data = scoped.scope.map(|view| owned_data(view, &SCOPE_DISCRIMINATOR)).transpose()?;
+    let scope = scope_data.as_deref().map(Scope::parse).transpose().map_err(|_| RegistryError::InvalidScope)?;
+    let target =
+        scope.as_ref().map(|scope| scope.header.guard()).transpose().map_err(|_| RegistryError::InvalidScope)?;
+    let guard = GuardSpan::split(scoped.passed, target.flatten(), scoped.scope, signed.as_ref())?;
     let payers = CheckPayers::from_accounts(accounts);
-    let witnesses = Witnesses::split(passed, args.nested)?;
-    let own = witnesses.own;
+    let witnesses = Witnesses::split(guard.remaining, args.nested, scope.as_ref())?;
     let payers = payers.borrow();
-    let Checked { recipe, guards } = checked(&witnesses, args, &versions, payers, accounts)?;
+    let Checked { recipe, guards, tracked } =
+        checked(&witnesses, args, &versions, payers, accounts, guard.inputs.as_ref())?;
+    super::scope::check(scope.as_ref(), &recipe)?;
+    let outflow = signed.as_ref().and_then(|signed| signed.declared_outflow);
+    let guard = guard
+        .inputs
+        .zip(tracked)
+        .zip(guard.proof)
+        .map(|((guard, tracked), proof)| guard.for_span(&recipe, args.intent, outflow, tracked, proof))
+        .transpose()?;
 
+    let text = render_part(&recipe, &witnesses, args, scope.as_ref())?;
+
+    Ok(CheckedPart { text, guards, guard })
+}
+
+#[inline(never)]
+fn render_part(
+    recipe: &Recipe<'_>,
+    witnesses: &Witnesses<'_>,
+    args: &BeginInnerIntentArgs<'_>,
+    scope: Option<&Scope<'_>>,
+) -> Result<String> {
+    let own = witnesses.own;
     let chain = PassedAccounts::borrow(own)?;
 
     // The signer's labels come first, so that they win over a derived name. They apply to every
     // message of the intent, nested ones included, as the planner renders them.
-    let labeled: Vec<Name> = book_names(&chain, args.labels.unwrap_or_default(), &recipe)?
+    let label_owner = args.unchecked_outputs.signed_text().map(|signed| spec_address(&signed.label_owner));
+    let labeled: Vec<Name> = book_names(&chain, args.labels.unwrap_or_default(), recipe, label_owner)?
         .into_iter()
-        .chain(names(&recipe, &chain)?)
+        .chain(names(recipe, &chain)?)
         .collect();
-    let intents = witnesses.check(&recipe, args.outputs, &labeled, args.unchecked_outputs)?;
-    let stated_intent = witnesses.check_stated(&recipe, StatedText::Rendered { names: &labeled })?;
+    let intents = witnesses.check(recipe, args.outputs, &labeled, args.unchecked_outputs)?;
+    let stated_intent = witnesses.check_stated(recipe, StatedText::Rendered { names: &labeled })?;
     let organization = organization_name(own, &recipe.implementation().id().publisher)?;
     let values = Values {
-        recipe: &recipe,
+        recipe,
         chain: &chain,
         outputs: args.outputs,
         intents: &intents,
@@ -127,7 +198,19 @@ fn checked_part(
     };
     let part = values.message(&organization).map_err(not_rendered)?;
 
-    Ok(CheckedPart { text: part.text(), guards })
+    signed_text(part.text(), args, scope)
+}
+
+fn signed_text(text: String, args: &BeginInnerIntentArgs<'_>, scope: Option<&Scope<'_>>) -> Result<String> {
+    let Some(signed) = args.unchecked_outputs.signed_text() else { return Ok(text) };
+    let now = u64::try_from(Clock::get()?.unix_timestamp).map_err(|_| RegistryError::IntentExpired)?;
+    let maximum = scope
+        .map_or(Ok(MessageAge::DEFAULT), |scope| MessageAge::try_from(scope.header.maximum_age.get()))
+        .map_err(|_| RegistryError::InvalidScope)?;
+    let window = MessageWindow::new(signed.issued_at, args.layout.expires_at, now, maximum)
+        .map_err(|_| RegistryError::IntentExpired)?;
+
+    Ok(format!("{text}\n\n{}", window.text()))
 }
 
 /// The recipe that a check resolved, and the guards that it writes, or `None` when the intent turns
@@ -135,6 +218,7 @@ fn checked_part(
 struct Checked<'d> {
     recipe: Recipe<'d>,
     guards: Option<Vec<u8>>,
+    tracked: Option<Vec<AccountView>>,
 }
 
 /// The implementation's names. Each address derives here, so each label comes from the approved
@@ -146,7 +230,12 @@ fn names(recipe: &Recipe<'_>, chain: &PassedAccounts<'_>) -> Result<Vec<Name>> {
 }
 
 /// The label hints carry the signer's book address and the index of each entry.
-fn book_names(chain: &PassedAccounts<'_>, labels: &[u8], recipe: &Recipe<'_>) -> Result<Vec<Name>> {
+fn book_names(
+    chain: &PassedAccounts<'_>,
+    labels: &[u8],
+    recipe: &Recipe<'_>,
+    label_owner: Option<SpecAddress>,
+) -> Result<Vec<Name>> {
     let Some((book, hints)) = labels.split_first_chunk::<32>() else {
         require!(labels.is_empty(), RegistryError::WrongLabelHint);
         return Ok(Vec::new());
@@ -155,7 +244,14 @@ fn book_names(chain: &PassedAccounts<'_>, labels: &[u8], recipe: &Recipe<'_>) ->
     let (hints, rest) = hints.as_chunks::<2>();
     require!(rest.is_empty(), RegistryError::WrongLabelHint);
 
-    let owner = book_owner(book, recipe)?;
+    let owner = match label_owner {
+        Some(owner) => {
+            require!(own_book(&owner).to_bytes() == *book, RegistryError::WrongLabelHint);
+
+            owner
+        }
+        None => book_owner(book, recipe)?,
+    };
     let account = chain.account(&SpecAddress(*book)).ok_or(RegistryError::WrongLabelHint)?;
     let exists = *account.owner == spec_address(&crate::ID);
     require!(exists || hints.is_empty(), RegistryError::WrongLabelHint);
@@ -198,14 +294,16 @@ fn book_owner(book: &[u8; 32], recipe: &Recipe<'_>) -> Result<SpecAddress> {
 
     for signer in signers {
         let signer = signer.map_err(refused)?;
-        let seeds: [&[u8]; 3] = [LABELS_SEED, &signer.0, &OWN_BOOK_NAME_HASH];
-
-        if Address::find_program_address(&seeds, &crate::ID).0.to_bytes() == *book {
+        if own_book(&signer).to_bytes() == *book {
             return Ok(signer);
         }
     }
 
     Err(RegistryError::WrongLabelHint.into())
+}
+
+fn own_book(owner: &SpecAddress) -> Address {
+    Address::find_program_address(&[LABELS_SEED, &owner.0, &OWN_BOOK_NAME_HASH], &crate::ID).0
 }
 
 /// The checks of `begin_inner_intent`, and the recipe that they resolved.
@@ -216,6 +314,7 @@ fn checked<'d>(
     versions: &'d ApprovedVersions<'_>,
     payers: Payers<'d>,
     accounts: &BeginInnerIntent,
+    guard: Option<&GuardInputs<'_>>,
 ) -> Result<Checked<'d>> {
     check_unexpired(args.layout.expires_at)?;
 
@@ -243,6 +342,12 @@ fn checked<'d>(
     drop(chain);
 
     let signers = signer_inputs(&recipe)?;
+    if args.unchecked_outputs.signed_text().is_some() {
+        require!(!signers.contains(payers.fee) && !signers.contains(payers.rent), RegistryError::UnexpectedSigner);
+        let spends_rent = parts.span.iter().any(|instruction| instruction.names(payers.rent));
+        require!(!spends_rent || options.assertions, RegistryError::WrongSegmentLayout);
+    }
+
     SpanPayers::of(&recipe, &signers)?.check_slots(&parts.span)?;
     let allowed: Vec<SpecAddress> =
         signers.into_iter().chain([*payers.fee, *payers.rent]).chain(builder_signers).collect();
@@ -261,9 +366,11 @@ fn checked<'d>(
         guarded: parts.guarded,
         rent_cap: args.layout.rent_cap,
     };
-    let guards = options.assertions.then(|| guards.snapshot()).transpose()?;
+    let preview = matches!(args.unchecked_outputs, UncheckedOutputs::PreviewSignedText { .. });
+    let guards = (options.assertions && !preview).then(|| guards.snapshot()).transpose()?;
+    let tracked = guard.filter(|_| !preview).map(|guard| guard.tracked(&named, passed, payers.fee)).transpose()?;
 
-    Ok(Checked { recipe, guards })
+    Ok(Checked { recipe, guards, tracked })
 }
 
 /// The caller signs each instruction for a PDA, so an account that a built instruction names as a

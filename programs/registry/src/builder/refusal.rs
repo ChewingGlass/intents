@@ -19,6 +19,14 @@ pub enum Refusal {
     NotABuffer,
     BadDocument,
     NoInterfaceVersion,
+    BadScopeRule,
+    BadScopeLimit,
+    BadScopeLock,
+    BadScopeGuard,
+    NoScope,
+    NoScopeEntry,
+    AmbiguousScopeEntry,
+    NoMint,
 }
 
 impl sdp_intents_builder::refusal::Refusal for Refusal {
@@ -38,6 +46,14 @@ impl sdp_intents_builder::refusal::Refusal for Refusal {
             Self::NotABuffer => "notABuffer",
             Self::BadDocument => "badDocument",
             Self::NoInterfaceVersion => "noInterfaceVersion",
+            Self::BadScopeRule => "badScopeRule",
+            Self::BadScopeLimit => "badScopeLimit",
+            Self::BadScopeLock => "badScopeLock",
+            Self::BadScopeGuard => "badScopeGuard",
+            Self::NoScope => "noScope",
+            Self::NoScopeEntry => "noScopeEntry",
+            Self::AmbiguousScopeEntry => "ambiguousScopeEntry",
+            Self::NoMint => "noMint",
         }
     }
 
@@ -59,6 +75,14 @@ impl sdp_intents_builder::refusal::Refusal for Refusal {
             Self::NotABuffer => "the account is not a registry buffer",
             Self::BadDocument => "the buffer does not hold a valid document",
             Self::NoInterfaceVersion => "the interface does not list the version that the implementation names",
+            Self::BadScopeRule => "a rule is org:<organization>, interface:<id>@^<major>, or impl:<id>@<version>",
+            Self::BadScopeLimit => "a limit is '<input> <op> <value>' on an input of the rule's interface",
+            Self::BadScopeLock => "the lock is editable, narrowOnly, or frozen",
+            Self::BadScopeGuard => "a guard names both a program and a config, or neither",
+            Self::NoScope => "the account is not a registry scope",
+            Self::NoScopeEntry => "the scope holds no entry of that rule",
+            Self::AmbiguousScopeEntry => "the scope holds more than one entry of that rule",
+            Self::NoMint => "an amount limit names an account that is not a mint",
         }
     }
 }

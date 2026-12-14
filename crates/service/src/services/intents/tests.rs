@@ -3,13 +3,7 @@ use super::{
     progress::*,
     *,
 };
-use crate::{
-    requests::{
-        intents::{ContinueRequest, StartRequest},
-        plan::PlanRequest,
-    },
-    wallets::Execution,
-};
+use crate::requests::{intents::ContinueRequest, plan::PlanRequest};
 use serde_json::{json, Value};
 use std::time::{Duration, UNIX_EPOCH};
 
@@ -195,48 +189,6 @@ fn lists_each_steps_state_and_says_when_the_last_step_ends_the_request() {
     assert_eq!(stopped.then(), "done");
 }
 
-/// A bunker's text is never the last call: the caller sends its signature back for the
-/// transaction, even when that transaction ends the request.
-#[test]
-fn a_bunker_text_asks_the_caller_to_continue() {
-    let names = ["1".to_owned()];
-    let progress = Progress {
-        v: VERSION,
-        request: PlanRequest::default(),
-        pins: Default::default(),
-        steps: BTreeMap::new(),
-        stopping: false,
-        stopped: None,
-        signer: None,
-        wallet: None,
-        execution: Execution::Wallet,
-        searched: BTreeMap::new(),
-        outcome: None,
-    };
-    let list = StepList::new(&progress, &names, 0);
-    let answered = answer(&progress, &list, sign(text_step(json!({ "text": "transfer" }), &names))).unwrap();
-
-    assert_eq!(answered.pointer("/next/then"), Some(&json!("continue")));
-    assert_eq!(answered.pointer("/next/steps/0/signs"), Some(&json!("text")));
-    assert_eq!(list.then(), "done");
-}
-
-#[tokio::test]
-async fn the_request_names_a_wallet_by_its_vault() {
-    let body = json!({ "spec": "sdp-intents@2", "kind": "plan", "intents": [],
-            "wallet": { "type": "bunker", "address": "vault" } });
-    let request: StartRequest = serde_json::from_value(body.clone()).unwrap();
-    assert_eq!(request.wallet, Some(crate::wallets::Wallet::Bunker { address: "vault".to_owned(), lane: None }));
-    assert_eq!(request.plan.value().unwrap(), json!({ "spec": "sdp-intents@2", "kind": "plan", "intents": [] }));
-    let unknown = json!({ "spec": "sdp-intents@2", "kind": "plan", "intents": [], "wallet": { "type": "unknown", "address": "vault" } });
-    assert!(serde_json::from_value::<StartRequest>(unknown).is_err());
-    let legacy: StartRequest = serde_json::from_value(json!({ "spec": "sdp-intents@2", "kind": "plan", "intents": [],
-            "signer": { "bunker": "owner" } }))
-    .unwrap();
-    let error = start(&crate::tests::service_with(Default::default()), legacy, false).await.unwrap_err();
-    assert_eq!(error.code, "invalidRequest");
-}
-
 /// One transaction packs both steps, so both are current, and the request ends when it lands.
 #[test]
 fn a_transaction_that_packs_the_last_step_ends_the_request() {
@@ -249,9 +201,6 @@ fn a_transaction_that_packs_the_last_step_ends_the_request() {
         steps: BTreeMap::new(),
         stopping: false,
         stopped: None,
-        signer: None,
-        wallet: None,
-        execution: Execution::Wallet,
         searched: BTreeMap::new(),
         outcome: None,
     };

@@ -1,8 +1,7 @@
 // A vault's activity: its landed transactions as the service reads them from devnet, with what
-// this session did on top until devnet lists it. The bunker's vault and a multisig's Squads vault
+// this session did on top until devnet lists it. The Vector account's vault and a multisig's Squads vault
 // both show it, because the service reads the history of any address.
 
-import type { HistoryEntry, HistoryIntent } from "@sdp/intents-client/service";
 import { short } from "@sdp/intents-command/model/addresses";
 import { formatAmount } from "@sdp/intents-command/model/holdings";
 import { SCOPE_LABEL_KIND } from "@sdp/intents-command/model/live";
@@ -12,10 +11,10 @@ import { Collapsible } from "@solana/ui/collapsible";
 import { Link } from "@solana/ui/link";
 import { Timeline } from "@solana/ui/timeline";
 import { Fragment } from "react";
-
 import type { Activity, WalletState } from "@/data";
 import { explorerTransaction } from "@/devnet/config";
 import { describeUnknown } from "@/devnet/errors";
+import type { HistoryEntry, HistoryIntent } from "@/devnet/history";
 import { useHistory } from "@/devnet/queries";
 import { LAMPORTS_PER_SOL } from "@/devnet/rpc";
 import { NamedText } from "@/NamedText";

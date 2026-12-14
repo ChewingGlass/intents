@@ -1,6 +1,6 @@
 [package]
 name = "sdp-intents-owner-schemes"
-description = "The signature schemes of a bunker's owner, one module for each, behind one trait"
+description = "The signature schemes of an owner, one module for each, behind one trait"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -11,14 +11,14 @@ rust-version.workspace = true
 # `fast-sha512` hashes in the program: mainnet has no `sol_sha512` syscall yet. A host build always
 # hashes in software.
 brine-ed25519 = { version = "=0.10.0", default-features = false, features = ["fast-sha512"] }
-bytemuck.workspace = true
 # Verifies ML-DSA-44 with a prepared key, and hashes the signed message in parts with SHAKE256. Not
-# audited yet. The same code verifies in the bunker, in the WebAssembly verifier and in the service.
+# audited yet. The same code verifies in the Vector text verifiers and in the planner.
 solana-ml-dsa = "=0.1.0"
 solana-shake = "=0.1.1"
 solana-address.workspace = true
 
 [dev-dependencies]
+bytemuck.workspace = true
 # Signs as an ML-DSA-44 owner, with FIPS 204 and an empty context. Tests only.
 fips204 = "=0.4.6"
 serde_json.workspace = true

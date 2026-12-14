@@ -2,27 +2,19 @@
 // A request of one transaction is two calls: `POST /v1/intents`, then the wallet's `POST /send`. A
 // flow adds a `continue` call after each step.
 
-import {
-  type Answer,
-  type Recipe,
-  ServiceError,
-  type SignStep,
-  type TextStep,
-} from "@sdp/intents-client/service";
-import type { BunkerApproval, FlowCursor } from "@sdp/intents-verifier";
+import { type Answer, type Recipe, ServiceError, type SignStep } from "@sdp/intents-client/service";
+import type { FlowCursor } from "@sdp/intents-verifier";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { api, type Prover, type Wallet } from "@/api";
-import { LabelForm } from "@/components/AddLabel";
 import { Snippets } from "@/components/Code";
 import { JsonView } from "@/components/JsonView";
 import { Instructions, ProposedAs, StepRows } from "@/components/Plan";
 import { errorMessage } from "@/errors";
 import { explorerUrl, programError, shortAddress } from "@/known";
-import { addressKind } from "@/labels";
 import { balanceChanges } from "@/landed";
 import { sections, tokens } from "@/message";
 import { nameOf } from "@/names";
-import { useBook, useBunker, useListEntries } from "@/queries";
+import { useListEntries } from "@/queries";
 import { keepRendered } from "@/rendered";
 import {
   type Action,
@@ -34,14 +26,12 @@ import {
   nextAction,
   type Outcome,
 } from "@/run";
-import { reviewStep, type SigningReview, signAndSendStep, signBunkerText } from "@/signing";
+import { reviewStep, type SigningReview, signAndSendStep } from "@/signing";
 import {
   buildSnippet,
-  bunkerSendSnippets,
   compileSnippets,
   continueSnippet,
   sendSnippets,
-  signTextSnippets,
   startSnippets,
 } from "@/snippets";
 
@@ -172,9 +162,7 @@ function useRun(props: Props) {
   // A step to sign is verified as soon as it arrives, so its card shows the result.
   useEffect(() => {
     if (pending !== null && pendingKey !== null && checks[pendingKey] === undefined) {
-      verify(pending, bunkerApprovals(made.current), props.request, flowCursor(made.current)).catch(
-        () => undefined
-      );
+      verify(pending, props.request, flowCursor(made.current)).catch(() => undefined);
     }
   });
 
@@ -184,7 +172,6 @@ function useRun(props: Props) {
       const call = await callFor(next, choice, {
         ...props,
         prover,
-        approvals: bunkerApprovals(made.current),
         flow: flowCursor(made.current),
       });
       made.current = [...made.current, call];
@@ -202,8 +189,6 @@ function useRun(props: Props) {
       next !== null && next.kind !== "compile" && mounted.current;
       next = nextAction(made.current)
     ) {
-      if (next.kind === "signText") break;
-
       if (next.kind === "continue" && next.checkAfter !== null) {
         await sleepUntil(next.checkAfter);
       }
@@ -218,12 +203,6 @@ function useRun(props: Props) {
     clearChecks();
   };
 
-  const approveText = async (step: TextStep) => {
-    await perform({ kind: "signText", step }, {});
-    const next = nextAction(made.current);
-    if (next?.kind === "continue") await perform(next, {});
-  };
-
   const autoStarted = useRef(false);
 
   useEffect(() => {
@@ -233,19 +212,14 @@ function useRun(props: Props) {
     }
   });
 
-  return { calls, action, busy, checks, prover, setProver, perform, approveText, runAll, reset };
+  return { calls, action, busy, checks, prover, setProver, perform, runAll, reset };
 }
 
 /// The browser's verification of each step to sign.
 function useChecks() {
   const [checks, setChecks] = useState<Record<string, Check>>({});
 
-  const verify = async (
-    step: SignStep,
-    approvals: readonly BunkerApproval[],
-    request: object,
-    flow: FlowCursor
-  ) => {
+  const verify = async (step: SignStep, request: object, flow: FlowCursor) => {
     const transaction = step.transaction;
 
     if (transaction === undefined) throw new Error("the step holds no transaction");
@@ -253,7 +227,7 @@ function useChecks() {
     const key = transaction.messageBytes;
     setChecks((all) => ({ ...all, [key]: { state: "checking" } }));
     try {
-      const review = await reviewStep(step, approvals, request, flow);
+      const review = await reviewStep(step, request, flow);
       setChecks((all) => ({ ...all, [key]: { state: "done", review } }));
     } catch (error) {
       setChecks((all) => ({ ...all, [key]: { state: "failed", message: errorMessage(error) } }));
@@ -266,7 +240,6 @@ function useChecks() {
 
 interface CallContext extends Props {
   prover: Prover;
-  approvals: readonly BunkerApproval[];
   flow: FlowCursor;
 }
 
@@ -297,7 +270,6 @@ async function callFor(action: Action, choice: Choice, context: CallContext): Pr
       const outcome = await timed(async () => {
         const { signature, flow } = await signAndSendStep(
           action.step,
-          context.approvals,
           context.request,
           context.flow
         );
@@ -308,20 +280,9 @@ async function callFor(action: Action, choice: Choice, context: CallContext): Pr
 
       return { kind: "send", step: action.step, outcome };
     }
-    case "signText": {
-      const outcome = await timed(() => signBunkerText(action.step, context.request));
-
-      return { kind: "signText", step: action.step, outcome };
-    }
     case "compile":
       throw new Error("the caller compiles the instructions itself");
   }
-}
-
-function bunkerApprovals(calls: readonly Call[]): BunkerApproval[] {
-  return calls.flatMap((call) =>
-    call.kind === "signText" && call.outcome.ok ? [call.outcome.value] : []
-  );
 }
 
 export async function timed<T>(run: () => Promise<T>): Promise<Outcome<T>> {
@@ -421,63 +382,18 @@ function CallCard(props: { number: number; call: Call; run: Run; wallets: Wallet
           <SendResult outcome={call.outcome} wallets={props.wallets} />
         </Card>
       );
-    case "signText":
-      return (
-        <Card number={number} title="signMessage" host="your wallet">
-          <TextView step={call.step} wallets={props.wallets} />
-          <Snippets snippets={signTextSnippets()} />
-          <OutcomeHead outcome={call.outcome} okLabel="Signed" />
-          {call.outcome.ok && (
-            <div className="data-rows">
-              <div className="data-row">
-                <span className="dr-label">Signature, checked in the page</span>
-                <span className="dr-value long-value">
-                  <code>{call.outcome.value.signature}</code>
-                </span>
-              </div>
-            </div>
-          )}
-        </Card>
-      );
   }
 }
 
-/// What a send shows: the browser's verification of the step, or for a bunker's transaction, the
-/// text that the bunker checks onchain.
+/// What a send shows: the browser's verification of the step, and the step's message.
 function SendBody(props: { step: SignStep; run: Run; wallets: Wallet[] }) {
   const { step } = props;
   const compiled = step.transaction?.messageBytes ?? "";
 
-  const check = checkOf(props.run, step);
-  if (check?.state === "done" && check.review.kind === "bunker") {
-    return (
-      <>
-        <div className="check-line check-good">
-          ✓ The bunker checks the owner's signed text onchain.
-        </div>
-        <Snippets snippets={bunkerSendSnippets(compiled)} />
-      </>
-    );
-  }
-
   return (
     <>
-      <SignView step={step} check={check} wallets={props.wallets} />
+      <SignView step={step} check={checkOf(props.run, step)} wallets={props.wallets} />
       <Snippets snippets={sendSnippets(compiled)} />
-    </>
-  );
-}
-
-/// A bunker's text as the owner's wallet shows it, byte for byte.
-function TextView(props: { step: TextStep; wallets: Wallet[] }) {
-  const bytes = new TextEncoder().encode(props.step.text).length;
-
-  return (
-    <>
-      <Approval message={props.step.text} wallets={props.wallets} />
-      <div className="section-sub">
-        {bytes} bytes of UTF-8, signed by {props.step.signer}. The bunker runs nothing else.
-      </div>
     </>
   );
 }
@@ -514,20 +430,6 @@ function ActionCard(props: { number: number; action: Action; run: Run; props: Pr
       return <BuildCard number={number} action={action} run={run} onRun={perform({})} />;
     case "send":
       return <SendCard number={number} step={action.step} run={run} props={props.props} />;
-    case "signText":
-      return (
-        <Card number={number} title="signMessage" host="your wallet">
-          <TextView step={action.step} wallets={props.props.wallets} />
-          <Snippets snippets={signTextSnippets()} />
-          <RunButton
-            label={run.busy ? "Signing…" : "Sign the text in your wallet"}
-            disabled={run.busy}
-            onClick={() => {
-              run.approveText(action.step).catch(() => undefined);
-            }}
-          />
-        </Card>
-      );
     case "compile":
       return (
         <Card number={number} title="Compile, verify, and send" host="your code">
@@ -541,10 +443,8 @@ function ActionCard(props: { number: number; action: Action; run: Run; props: Pr
 function SendCard(props: { number: number; step: SignStep; run: Run; props: Props }) {
   const { step, run } = props;
   const check = checkOf(run, step);
-  const review = check?.state === "done" ? check.review : null;
-  const verified = review?.kind === "registry" ? review.verified : null;
-  const proves =
-    review?.kind === "bunker" || (verified?.matches === true && verified.intents.length > 0);
+  const verified = check?.state === "done" ? check.review.verified : null;
+  const proves = verified?.matches === true && verified.intents.length > 0;
 
   return (
     <Card number={props.number} title="POST /send" host="your wallet">
@@ -662,37 +562,24 @@ function SignView(props: { step: SignStep; check: Check | undefined; wallets: Wa
 /// The approval starts with the implementation. Expanded sections preserve the signed line breaks.
 function Approval({ message, wallets }: { message: string; wallets: Wallet[] }) {
   const [what = [], ...rest] = sections(message);
-  const [labeling, setLabeling] = useState<string | null>(null);
-  const book = useBook().data?.entries ?? [];
-  const onLabel = (useBunker().data ?? null) === null ? null : setLabeling;
-  const entries = useListEntries();
-  const labeled = new Set(book.map((entry) => entry.address));
 
   return (
     <details className="approval">
       <summary>
         <span className="approval-label">The signer reads</span>
         <span className="approval-preview">
-          <Parts parts={what} wallets={wallets} labeled={labeled} onLabel={null} />
+          <Parts parts={what} wallets={wallets} />
         </span>
       </summary>
       <div className="approval-body">
         <div className="approval-what">
-          <Parts parts={what} wallets={wallets} labeled={labeled} onLabel={onLabel} />
+          <Parts parts={what} wallets={wallets} />
         </div>
         {rest.map((section) => (
           <div key={section.join("|")} className="approval-meta">
-            <Parts parts={section} wallets={wallets} labeled={labeled} onLabel={onLabel} />
+            <Parts parts={section} wallets={wallets} />
           </div>
         ))}
-        {labeling !== null && (
-          <LabelForm
-            key={labeling}
-            address={labeling}
-            kind={addressKind(labeling, entries)}
-            onClose={() => setLabeling(null)}
-          />
-        )}
         <details className="approval-exact">
           <summary>Exact text</summary>
           <code>{message}</code>
@@ -703,14 +590,8 @@ function Approval({ message, wallets }: { message: string; wallets: Wallet[] }) 
 }
 
 /// The text of each part as it is. An address that the text holds in full shows short, with the
-/// name that the playground knows for it. An address that the book already labels takes no new label.
-function Parts(props: {
-  parts: string[];
-  wallets: Wallet[];
-  labeled: Set<string>;
-  onLabel: ((address: string) => void) | null;
-}) {
-  const { onLabel } = props;
+/// name that the playground knows for it.
+function Parts(props: { parts: string[]; wallets: Wallet[] }) {
   const entries = useListEntries();
 
   return props.parts.map((part, index) => (
@@ -724,17 +605,6 @@ function Parts(props: {
           <span key={at} className="name-chip" title={token.address}>
             {shortAddress(token.address)}
             {token.name !== null && <span className="name-chip-known"> {token.name}</span>}
-            {onLabel !== null && !props.labeled.has(token.address) && (
-              <button
-                type="button"
-                className="chip-label"
-                title="Add label"
-                aria-label={`Add a label for ${token.address}`}
-                onClick={() => onLabel(token.address)}
-              >
-                +
-              </button>
-            )}
           </span>
         )
       )}
@@ -750,8 +620,6 @@ function CheckLine({ check }: { check: Check | undefined }) {
   if (check.state === "failed") {
     return <div className="check-line check-bad">✗ {check.message}</div>;
   }
-
-  if (check.review.kind !== "registry") return null;
 
   const { verified } = check.review;
 

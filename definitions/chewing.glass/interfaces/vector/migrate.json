@@ -1,0 +1,52 @@
+{
+  "spec": "sdp-intents@2",
+  "kind": "interface",
+  "id": "chewing.glass/vector.migrate",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "chewing.glass/vector.account.migrate": [
+        "1.0.0"
+      ]
+    }
+  },
+  "inputs": [
+    {
+      "name": "vector",
+      "type": "address",
+      "signer": true
+    },
+    {
+      "name": "verifier",
+      "type": "address"
+    },
+    {
+      "name": "key",
+      "type": "address"
+    },
+    {
+      "name": "scope",
+      "type": "address"
+    },
+    {
+      "name": "walletIndex",
+      "type": "u16"
+    }
+  ],
+  "outputs": [],
+  "display": "Migrate Vector account {inputs.vector} to verifier {inputs.verifier}, key {inputs.key} and scope {inputs.scope} at wallet index {inputs.walletIndex}",
+  "postConditions": [],
+  "examples": [
+    {
+      "inputs": {
+        "vector": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+        "verifier": "Sysvar1nstructions1111111111111111111111111",
+        "key": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+        "scope": "11111111111111111111111111111111",
+        "walletIndex": "2"
+      },
+      "sentence": "Migrate Vector account 9WzD…AWWM to verifier Sysv…1111, key EPjF…Dt1v and scope 1111…1111 at wallet index 2"
+    }
+  ]
+}

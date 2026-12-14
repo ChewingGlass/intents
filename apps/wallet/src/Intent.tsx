@@ -25,7 +25,6 @@ import { NOTHING_OFFERED } from "@sdp/intents-command/model/offered";
 import { commandAt, type Parsed, type Placement, parse } from "@sdp/intents-command/parse";
 import { NO_PROBES, type Probes } from "@sdp/intents-command/probes";
 import { NO_QUOTES, type Quotes } from "@sdp/intents-command/quotes";
-import { recentInterfaces } from "@sdp/intents-command/rank";
 import { wordsOf } from "@sdp/intents-command/words";
 import { Suggestion } from "@solana/ui/suggestion";
 import {
@@ -38,9 +37,9 @@ import {
   useRef,
   useState,
 } from "react";
-
 import { loadHistory, saveHistory } from "@/devnet/kept-history";
 import { useHistory } from "@/devnet/queries";
+import { recentInterfaces } from "@/devnet/recent-interfaces";
 import { namedText } from "@/names";
 import { CommandLine } from "./CommandLine";
 import type { Landed, WalletState } from "./data";

@@ -16,7 +16,7 @@ import { enroll, erase, forgetVault, vaultState } from "@/devnet/passkey-vault/v
 import { confirmTexts } from "@/devnet/signature-confirmation";
 
 /// A browser holds up to two keys, each in its own slot, so a rotation enrolls the new key without
-/// overwriting the seed of the key that signs for the bunker today. `current` is the slot that the
+/// overwriting the seed of the key that signs for the wallet today. `current` is the slot that the
 /// kept record names, and `next` is the other one. A finished rotation names the other slot.
 export type KeySlot = "current" | "next";
 
@@ -50,6 +50,7 @@ export async function walletNameOf(slot: KeySlot): Promise<string> {
 
 const identityRecord = (slot: PhysicalSlot) => `owner-identity:${SLOTS[slot].vaultName}`;
 const IDENTITY_LENGTH = 32;
+const PUBLIC_KEY_LENGTH = 1312;
 
 /// Only public parts of the key. Each signature unlocks the seed through the wallet again.
 export type OwnerKeyEnrolled = { kind: "enrolled"; key: MlDsa44PublicKey; sync: PasskeySync };
@@ -87,7 +88,10 @@ export async function enrollOwnerKey(
   );
   if (enrolled.kind !== "enrolled") return enrolled;
 
-  const kept = await keepValue(identityRecord(physical), { identity: key.identity });
+  const kept = await keepValue(identityRecord(physical), {
+    identity: key.identity,
+    publicKey: key.publicKey,
+  });
   if (kept !== "kept") {
     await forgetVault(SLOTS[physical].vaultName);
     return { kind: "storage-unavailable" };
@@ -116,6 +120,30 @@ export async function registerKeptOwnerWallet(): Promise<void> {
   );
 }
 
+/// The public key that an enrollment kept for `identity`, or `null` when this browser holds none.
+/// The routes name an ML-DSA-44 owner by its key, and the wallet reports only the hash.
+export async function keptPublicKey(identity: Uint8Array): Promise<Uint8Array | null> {
+  const found = await Promise.all(
+    (Object.keys(SLOTS) as PhysicalSlot[]).map(async (slot) => {
+      const stored = await keptValue(identityRecord(slot));
+      if (stored.kind !== "found") return null;
+
+      const kept = field(stored.value, "identity");
+      const publicKey = field(stored.value, "publicKey");
+      const same =
+        kept instanceof Uint8Array &&
+        kept.length === identity.length &&
+        kept.every((byte, index) => byte === identity[index]);
+
+      return same && publicKey instanceof Uint8Array && publicKey.length === PUBLIC_KEY_LENGTH
+        ? publicKey
+        : null;
+    })
+  );
+
+  return found.find((publicKey) => publicKey !== null) ?? null;
+}
+
 async function forgetSlot(slot: PhysicalSlot): Promise<boolean> {
   unregisterWallets[slot]?.();
   delete unregisterWallets[slot];
@@ -138,7 +166,7 @@ export async function forgetOwnerKey(slot: KeySlot = "current"): Promise<boolean
 }
 
 /// Makes the `next` key the `current` one and removes the old current key from this browser. The
-/// caller does it once the bunker has moved to the new key.
+/// caller does it once the wallet has moved to the new key.
 export async function promoteNextKey(): Promise<void> {
   const old = await physicalSlot("current");
   const next = await physicalSlot("next");

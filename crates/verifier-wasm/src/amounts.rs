@@ -11,8 +11,8 @@ use sdp_intents_spec::{
 };
 use serde_json::{json, Value};
 
-use crate::owner_review::{address, text};
 use crate::request_documents::{error, intent_source, VersionAddresses};
+use crate::review::{address, text};
 use crate::Input;
 
 pub(crate) fn intent_amounts_json(bytes: &[u8]) -> Value {

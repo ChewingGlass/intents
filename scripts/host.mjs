@@ -1,4 +1,4 @@
-// Deploys the hosted bunker wallet and registry explorer in one command, in phases:
+// Deploys the hosted wallet and registry explorer in one command, in phases:
 //
 //     node scripts/host.mjs [--dry-run] [--dirty] [--skip <phases>] [--only <phases>]
 //

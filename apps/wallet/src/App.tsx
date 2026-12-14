@@ -6,13 +6,11 @@ import { placeName } from "@sdp/intents-command/model/wallet";
 import type { Placement } from "@sdp/intents-command/parse";
 import { NO_PROBES } from "@sdp/intents-command/probes";
 import { NO_QUOTES } from "@sdp/intents-command/quotes";
-import { recentInterfaces } from "@sdp/intents-command/rank";
 import { Address } from "@solana/ui/address";
 import { Badge } from "@solana/ui/badge";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-
-import { submitCancelUnsentTexts } from "@/devnet/cancel";
+import { cancelUnsentTexts } from "@/devnet/cancel";
 import { describeUnknown } from "@/devnet/errors";
 import { useFollowedMultisigs } from "@/devnet/followed-multisigs";
 import type { MultisigReading } from "@/devnet/multisig-reading";
@@ -30,13 +28,13 @@ import {
   useVault,
   vaultKey,
 } from "@/devnet/queries";
-import { confirmRevocation } from "@/devnet/revocation";
-import { useBunkerScope } from "@/devnet/scope";
+import { recentInterfaces } from "@/devnet/recent-interfaces";
 import type { Session } from "@/devnet/session";
+import { actingAs } from "@/devnet/session";
 import { SessionContext } from "@/devnet/session-context";
 import { isTemporaryTestKeyWallet } from "@/devnet/test-key";
+import type { VectorWallet } from "@/devnet/vector";
 import { walletClient } from "@/devnet/wallets";
-import { AcceptOwnerPage } from "./AcceptOwner";
 import { ActivityList } from "./Activity";
 import { Connect } from "./Connect";
 import { ContactsPage } from "./Contacts";
@@ -53,6 +51,7 @@ import { ScopePage } from "./Scope";
 import { AppSidebar, hashOf, Page, type Route, routeOf } from "./Shell";
 import { TransactionFailure } from "./TransactionFailure";
 import { listedHoldings } from "./tokens";
+import { useWalletLabel, WalletsPage } from "./Wallets";
 
 /// The page opens on connect, as a first visit does. A page's hash opens a connected wallet there.
 function useRoute(): [Route | null, (route: Route | null) => void] {
@@ -76,19 +75,6 @@ function useRoute(): [Route | null, (route: Route | null) => void] {
 export function App() {
   const [route, setRoute] = useRoute();
   const [session, setSession] = useState<Session | null>(null);
-
-  if (route?.page === "accept" && session === null)
-    return (
-      <div className="mx-auto flex min-h-dvh w-full max-w-lg flex-col py-(--layout-app-section-y) ps-(--layout-margin) pe-(--layout-margin)">
-        <AcceptOwnerPage
-          proposal={route.proposal}
-          onAccepted={(accepted) => {
-            setSession(accepted);
-            setRoute({ page: "wallet" });
-          }}
-        />
-      </div>
-    );
 
   if (route === null || session === null) {
     return (
@@ -144,9 +130,9 @@ function useSessionWallet(
   const queryClient = useQueryClient();
   const [activity, setActivity] = useState<Activity[]>([]);
   const [before, setBefore] = useState<Holding[] | null>(null);
-  const offered = useOffered(organizations, session.bunker.vault);
-  const vault = useVault(session.bunker.vault, offered.data);
-  const book = useBook(session.bunker.vault);
+  const offered = useOffered(organizations, session.wallet.vault);
+  const vault = useVault(session.wallet.vault, offered.data);
+  const book = useBook(session.wallet.vault);
   const validators = useValidators();
   const followed = useFollowedMultisigs(book.data ?? [], offered.data);
   const reading = vault.data;
@@ -163,7 +149,7 @@ function useSessionWallet(
     collectibles: reading?.collectibles ?? [],
     book: book.data ?? [],
     offered: offered.data ?? null,
-    vault: session.bunker.vault,
+    vault: session.wallet.vault,
     owner: session.owner.address,
     ownerKind: session.owner.kind,
     ownerWallet: session.owner.wallet.name,
@@ -176,18 +162,18 @@ function useSessionWallet(
     const created = landed.kept.find((output) => output.kind === SCOPE_LABEL_KIND);
     if (created !== undefined) onCreated(created.value);
 
-    void queryClient.invalidateQueries({ queryKey: vaultKey(session.bunker.vault) });
+    void queryClient.invalidateQueries({ queryKey: vaultKey(session.wallet.vault) });
     // An action on a multisig's page lands in its Squads vault's history too.
     void queryClient.invalidateQueries({ queryKey: HISTORIES_KEY });
     void queryClient.invalidateQueries({ queryKey: MULTISIGS_KEY });
-    return queryClient.invalidateQueries({ queryKey: bookKey(session.bunker.vault) });
+    return queryClient.invalidateQueries({ queryKey: bookKey(session.wallet.vault) });
   };
 
   const failure = vault.error ?? validators.error ?? followed.error ?? null;
   const vaultError = failure === null ? null : describeUnknown(failure);
 
   const vaultUnlabeled =
-    book.data !== undefined && !book.data.some((entry) => entry.address === session.bunker.vault);
+    book.data !== undefined && !book.data.some((entry) => entry.address === session.wallet.vault);
 
   return {
     wallet,
@@ -232,8 +218,8 @@ function ConnectedApp(props: {
     props.onRoute({ page: "multisig", address })
   );
   const walletCommands = useWalletCommands(state.wallet, route, props.onRoute);
+  const label = useWalletLabel(session.wallet);
   const cancelling = useCancel(session, state.onLanded);
-  const scope = useBunkerScope(session);
 
   return (
     <div className="flex min-h-dvh max-md:flex-col">
@@ -241,7 +227,8 @@ function ConnectedApp(props: {
         route={route}
         wallet={state.wallet}
         commands={walletCommands.commands}
-        scopeMode={scope?.mode ?? null}
+        scoped={session.wallet.scope !== null}
+        current={{ label, wallets: session.wallets.length }}
         onCancelTexts={cancelling.start}
         onDisconnect={props.onDisconnect}
       />
@@ -258,6 +245,7 @@ function ConnectedApp(props: {
           </p>
         )}
         <RoutePage
+          session={session}
           route={route}
           state={state}
           walletCommands={walletCommands}
@@ -275,6 +263,7 @@ function ConnectedApp(props: {
 
 /// The page that the route names.
 function RoutePage(props: {
+  session: Session;
   route: Route;
   state: SessionWallet;
   walletCommands: WalletCommands;
@@ -301,7 +290,14 @@ function RoutePage(props: {
     case "contacts":
       return <ContactsPage {...shared} />;
     case "scope":
-      return <ScopePage onLanded={state.onLanded} />;
+      return <ScopePage onLanded={state.onLanded} onOpened={props.onSession} />;
+    case "wallets":
+      return (
+        <WalletsPage
+          onSwitch={(wallet: VectorWallet) => props.onSession(actingAs(props.session, wallet))}
+          onOpened={props.onSession}
+        />
+      );
     case "organizations":
       return (
         <OrganizationsPage
@@ -312,8 +308,6 @@ function RoutePage(props: {
       );
     case "rotation":
       return <RotationPage onLanded={state.onLanded} onRotated={props.onSession} />;
-    case "accept":
-      return <AcceptOwnerPage proposal={route.proposal} onAccepted={props.onSession} />;
     case "join":
     case "multisig":
       return (
@@ -392,34 +386,21 @@ function Notices(props: {
 }
 
 /// The owner's cancel of every unsent text. It moves every lane, so each open preview plans again.
-function useCancel(session: Session, onLanded: (landed: Landed) => void) {
+function useCancel(session: Session, onLanded: (landed: Landed) => Promise<void>) {
   const queryClient = useQueryClient();
-
-  const confirming = useMutation({
-    mutationFn: confirmRevocation,
+  const cancelling = useMutation({
+    mutationFn: () => cancelUnsentTexts(session),
     onSuccess: (signature) => {
-      onLanded(landedOnDevnet("Cancelled every unsent text", signature));
+      void onLanded(landedOnDevnet("Cancelled every unsent text", signature));
       void queryClient.invalidateQueries({ queryKey: ["plan"] });
     },
   });
-  const submitting = useMutation({
-    mutationFn: () => submitCancelUnsentTexts(session),
-    onSuccess: (receipt) => confirming.mutate(receipt),
-  });
-  const notice = submitting.isPending
-    ? "Submitting the cancellation…"
-    : confirming.isPending
-      ? "Cancellation submitted. Waiting for devnet confirmation…"
-      : null;
 
   return {
-    notice,
-    error: submitting.error ?? confirming.error,
+    notice: cancelling.isPending ? "Cancelling every unsent text…" : null,
+    error: cancelling.error,
     start: () => {
-      if (submitting.isPending || confirming.isPending) return;
-
-      confirming.reset();
-      submitting.mutate();
+      if (!cancelling.isPending) cancelling.mutate();
     },
   };
 }

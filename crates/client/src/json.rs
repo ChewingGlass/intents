@@ -79,7 +79,7 @@ fn simulation_json(plan: &Plan) -> Value {
 }
 
 /// `verify` and `span` are positions in the transaction's instructions.
-fn intent_json(intent: &PlannedIntent) -> Value {
+pub fn intent_json(intent: &PlannedIntent) -> Value {
     json!({
         "intent": base64(&intent.intent),
         "display": intent.display,

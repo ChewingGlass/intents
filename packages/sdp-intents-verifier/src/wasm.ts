@@ -5,17 +5,13 @@ interface Exports {
   input(len: number): number;
   verify(): number;
   landed(): number;
-  bunker(): number;
-  ownedBunkers(): number;
-  bunkerRelay(): number;
-  ownerReview(): number;
   signingReview(): number;
   registryInterface(): number;
   intentAmounts(): number;
-  ownerMessages(): number;
-  signedMessage(): number;
-  ownerSignature(): number;
+  /// The private bunker's derivation messages. A module built without them has none.
+  ownerMessages: (() => number) | null;
   programAddress(): number;
+  vectorRelay(): number;
   output(): number;
 }
 
@@ -35,17 +31,12 @@ function exportsOf(instance: WebAssembly.Instance): Exports {
     input,
     verify,
     landed,
-    bunker,
-    owned_bunkers,
-    bunker_relay,
-    owner_review,
     signing_review,
     registry_interface,
     intent_amounts,
     owner_messages,
-    signed_message,
-    owner_signature,
     program_address,
+    vector_relay,
     output,
   } = instance.exports;
 
@@ -54,17 +45,11 @@ function exportsOf(instance: WebAssembly.Instance): Exports {
     typeof input !== "function" ||
     typeof verify !== "function" ||
     typeof landed !== "function" ||
-    typeof bunker !== "function" ||
-    typeof owned_bunkers !== "function" ||
-    typeof bunker_relay !== "function" ||
-    typeof owner_review !== "function" ||
     typeof signing_review !== "function" ||
     typeof registry_interface !== "function" ||
     typeof intent_amounts !== "function" ||
-    typeof owner_messages !== "function" ||
-    typeof signed_message !== "function" ||
-    typeof owner_signature !== "function" ||
     typeof program_address !== "function" ||
+    typeof vector_relay !== "function" ||
     typeof output !== "function"
   ) {
     throw new VerifyError("noModule", "the module is not the SDP verifier");
@@ -75,17 +60,12 @@ function exportsOf(instance: WebAssembly.Instance): Exports {
     input: (len) => Number(input(len)),
     verify: () => Number(verify()),
     landed: () => Number(landed()),
-    bunker: () => Number(bunker()),
-    ownedBunkers: () => Number(owned_bunkers()),
-    bunkerRelay: () => Number(bunker_relay()),
-    ownerReview: () => Number(owner_review()),
     signingReview: () => Number(signing_review()),
     registryInterface: () => Number(registry_interface()),
     intentAmounts: () => Number(intent_amounts()),
-    ownerMessages: () => Number(owner_messages()),
-    signedMessage: () => Number(signed_message()),
-    ownerSignature: () => Number(owner_signature()),
+    ownerMessages: typeof owner_messages === "function" ? () => Number(owner_messages()) : null,
     programAddress: () => Number(program_address()),
+    vectorRelay: () => Number(vector_relay()),
     output: () => Number(output()),
   };
 }
@@ -93,17 +73,12 @@ function exportsOf(instance: WebAssembly.Instance): Exports {
 type Entry =
   | "verify"
   | "landed"
-  | "bunker"
-  | "ownedBunkers"
-  | "bunkerRelay"
-  | "ownerReview"
   | "signingReview"
   | "registryInterface"
   | "intentAmounts"
   | "ownerMessages"
-  | "signedMessage"
-  | "ownerSignature"
-  | "programAddress";
+  | "programAddress"
+  | "vectorRelay";
 
 export class WasmModule {
   readonly #exports: Exports;
@@ -121,11 +96,14 @@ export class WasmModule {
   }
 
   call(input: Uint8Array, entry: Entry): unknown {
+    const run = this.#exports[entry];
+    if (run === null) throw new VerifyError("noModule", `the verifier module has no ${entry} call`);
+
     const inputAt = this.#exports.input(input.length) >>> 0;
     // An input allocation can replace the memory buffer.
     new Uint8Array(this.#exports.memory.buffer, inputAt, input.length).set(input);
 
-    const length = this.#exports[entry]() >>> 0;
+    const length = run() >>> 0;
     const output = new Uint8Array(
       this.#exports.memory.buffer,
       this.#exports.output() >>> 0,

@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use sdp_intents_compiler::Catalog;
 use sdp_intents_planner::Account;
@@ -105,25 +105,23 @@ impl Sync<'_> {
             .filter(|implementation| ours(&implementation.id.organization))
             .collect();
         let names = organization_names(&circuits, &interfaces, &implementations);
+        let interface_ids: BTreeSet<_> = interfaces.iter().map(|interface| &interface.id).collect();
+        let implementation_ids: BTreeSet<_> = implementations.iter().map(|implementation| &implementation.id).collect();
 
         let created = names.iter().filter_map(|name| self.create_organization(name)).collect::<Result<Vec<_>, _>>()?;
         let circuit_steps = all(circuits.iter().map(|circuit| self.circuit_steps(circuit)))?;
         let circuit_tails = all(circuits.iter().map(|circuit| self.index_tail(Kind::Circuit, &circuit.id)))?;
         let interface_steps = all(interfaces.iter().map(|interface| self.interface_steps(interface)))?;
-        let policies = all(interfaces.iter().map(|interface| self.policy_step(&interface.id)))?;
+        let policies = all(interface_ids.iter().map(|id| self.policy_step(id)))?;
         let versions =
             all(implementations.iter().map(|implementation| self.implementation_version_step(implementation)))?;
-        let version_approvals = all(interfaces.iter().map(|interface| self.version_approval_steps(&interface.id)))?;
-        let deprecations =
-            all(interfaces.iter().map(|interface| self.deprecation_step(Kind::Interface, &interface.id)).chain(
-                implementations
-                    .iter()
-                    .map(|implementation| self.deprecation_step(Kind::Implementation, &implementation.id)),
-            ))?;
-        let interface_tails = all(interfaces.iter().map(|interface| self.index_tail(Kind::Interface, &interface.id)))?;
-        let implementation_tails = all(implementations
+        let version_approvals = all(interface_ids.iter().map(|id| self.version_approval_steps(id)))?;
+        let deprecations = all(interface_ids
             .iter()
-            .map(|implementation| self.index_tail(Kind::Implementation, &implementation.id)))?;
+            .map(|id| self.deprecation_step(Kind::Interface, id))
+            .chain(implementation_ids.iter().map(|id| self.deprecation_step(Kind::Implementation, id))))?;
+        let interface_tails = all(interface_ids.iter().map(|id| self.index_tail(Kind::Interface, id)))?;
+        let implementation_tails = all(implementation_ids.iter().map(|id| self.index_tail(Kind::Implementation, id)))?;
 
         let lists = all(self.lists.iter().filter(|list| ours(&list.organization)).map(|list| self.list_steps(list)))?;
         let moved =

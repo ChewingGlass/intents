@@ -5,7 +5,7 @@ use solana_account::ReadableAccount;
 use solana_instruction::Instruction;
 
 use sdp_intents_message::{solana_address, solana_instruction};
-use sdp_intents_planner::{Account, Transaction, COMPUTE_BUDGET_PROGRAM};
+use sdp_intents_planner::{Account, Budget, Transaction, COMPUTE_BUDGET_PROGRAM};
 use sdp_intents_spec::Address;
 
 const REQUEST_HEAP_FRAME: u8 = 1;
@@ -15,7 +15,14 @@ const DEFAULT_HEAP_SIZE: u32 = 32 * 1024;
 
 /// The ComputeBudget instructions of the budget, then the transaction's instructions.
 pub(crate) fn instructions(transaction: &Transaction) -> Vec<Instruction> {
-    let budget = transaction.budget;
+    budget_instructions(transaction.budget)
+        .into_iter()
+        .chain(transaction.instructions.iter().map(solana_instruction))
+        .collect()
+}
+
+/// The legacy prefix that the test sender uses for this budget.
+pub fn budget_instructions(budget: Budget) -> Vec<Instruction> {
     let compute_budget = |kind: u8, value: u32| Instruction {
         program_id: solana_address(COMPUTE_BUDGET_PROGRAM),
         accounts: Vec::new(),
@@ -31,7 +38,7 @@ pub(crate) fn instructions(transaction: &Transaction) -> Vec<Instruction> {
         budget_instructions.push(compute_budget(REQUEST_HEAP_FRAME, budget.heap_size));
     }
 
-    budget_instructions.into_iter().chain(transaction.instructions.iter().map(solana_instruction)).collect()
+    budget_instructions
 }
 
 /// An account after a run. An account with no lamports does not exist.

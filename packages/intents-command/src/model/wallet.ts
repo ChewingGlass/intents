@@ -54,7 +54,7 @@ export interface HeldPosition {
 }
 
 export interface CommandWallet {
-  /// The bunker's vault, which holds the funds and acts for the owner.
+  /// The wallet's system address, which holds the funds and acts for the owner.
   vault: string;
   holdings: Holding[];
   multisigs: Multisig[];

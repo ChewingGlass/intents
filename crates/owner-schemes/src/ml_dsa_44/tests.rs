@@ -6,6 +6,7 @@
 extern crate std;
 
 use alloc::string::String;
+use alloc::vec;
 use alloc::vec::Vec;
 
 use fips204::ml_dsa_44;
@@ -14,6 +15,9 @@ use serde_json::Value;
 
 use super::*;
 use crate::OwnerSignature;
+
+const PREPARED_WORDS: usize = 5_136;
+const _: () = assert!(PREPARED_WORDS * 4 == MlDsa44::PREPARED_LEN);
 
 /// The account lengths after each of the three calls that register a key, less the header and
 /// the key: one row, then three rows, then the whole form.
@@ -133,16 +137,14 @@ fn another_message_key_or_signature_fails() {
     );
 }
 
-/// A key prepared in parts, in one call, in memory and by `solana-ml-dsa` is the same bytes.
+/// A key prepared in parts and by `solana-ml-dsa` is the same bytes.
 #[test]
-fn each_way_to_prepare_a_key_gives_the_same_bytes() {
+fn a_key_prepared_in_parts_gives_the_reference_bytes() {
     let owner = Owner::new(42);
     let in_parts = prepared_in_parts(&owner.public_key).unwrap();
-    let in_memory = PreparedKeyBuf::prepare(&owner.public_key).unwrap();
     let reference = VerifyingKey::<false>::from_bytes(&owner.public_key).prepare();
 
     assert_eq!(identity(&in_parts).as_bytes(), reference.as_bytes());
-    assert_eq!(in_memory.identity().unwrap().as_bytes(), reference.as_bytes());
 }
 
 #[test]
@@ -165,4 +167,14 @@ fn a_prepare_step_out_of_order_or_past_the_form_fails() {
     assert_eq!(MlDsa44::prepare(&owner.public_key, &mut bytes[..100], 200), Err(SchemeError::WrongKey));
     assert_eq!(MlDsa44::prepare(&owner.public_key, bytes, 0), Err(SchemeError::WrongKey));
     assert_eq!(MlDsa44::prepare(&owner.public_key[1..], &mut bytes[..100], 0), Err(SchemeError::WrongKey));
+}
+
+#[test]
+fn the_public_key_verifies_what_the_owner_signed_and_nothing_else() {
+    let owner = Owner::new(3);
+    let signature = owner.sign(b"send one SOL");
+
+    assert_eq!(verify_public_key(&owner.public_key, b"send one SOL", &signature), Ok(()));
+    assert_eq!(verify_public_key(&owner.public_key, b"send two SOL", &signature), Err(SchemeError::WrongSignature));
+    assert_eq!(verify_public_key(&owner.public_key[1..], b"send one SOL", &signature), Err(SchemeError::WrongKey));
 }

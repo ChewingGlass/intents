@@ -1,0 +1,65 @@
+{
+  "spec": "sdp-intents@2",
+  "kind": "implementation",
+  "id": "chewing.glass/vector.account.withdraw",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "chewing.glass/token.transfer@^1.1",
+  "applies": [
+    {
+      "value": "{inputs.mint}",
+      "equals": "11111111111111111111111111111111",
+      "message": "the mint is not SOL"
+    },
+    {
+      "value": "{inputs.memo}",
+      "present": false,
+      "message": "the withdrawal takes no memo"
+    }
+  ],
+  "message": "withdraw {inputs.amount} SOL from {inputs.from} to {inputs.to}",
+  "recipe": {
+    "kind": "static",
+    "accounts": [
+      {
+        "name": "from",
+        "address": "{inputs.from}",
+        "writable": true,
+        "signer": true
+      },
+      {
+        "name": "to",
+        "address": "{inputs.to}",
+        "writable": true
+      }
+    ],
+    "instructions": [
+      {
+        "program": "vectorcLBXJ2TuoKuUygkEi6FWqvBnbHDEDWoYamfjV",
+        "accounts": [
+          "from",
+          "to"
+        ],
+        "data": [
+          {
+            "value": "03",
+            "encoding": "hex"
+          },
+          {
+            "value": "{inputs.amount}",
+            "encoding": "u64le"
+          }
+        ]
+      }
+    ]
+  },
+  "postConditions": [
+    {
+      "inflow": {
+        "to": "{inputs.to}",
+        "mint": "{inputs.mint}",
+        "min": "{inputs.amount}"
+      }
+    }
+  ]
+}

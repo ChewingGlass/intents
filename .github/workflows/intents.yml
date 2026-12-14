@@ -105,15 +105,36 @@ jobs:
         working-directory: programs
         env:
           INTENTS_TEST_VERIFIERS: "1"
-        run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+        run: >-
+          cargo clippy --locked --workspace --all-targets --all-features
+          --exclude text-ed25519 --exclude text-mldsa44
+          -- -D warnings
+
+      - name: Clippy on devnet text crates
+        working-directory: programs
+        env:
+          INTENTS_TEST_VERIFIERS: "1"
+        run: >-
+          cargo clippy --locked --all-targets -p text-ed25519 -p text-mldsa44
+          --features text-ed25519/devnet,text-mldsa44/devnet
+          -- -D warnings
+
+      - name: Clippy on mainnet text crates
+        working-directory: programs
+        env:
+          INTENTS_TEST_VERIFIERS: "1"
+        run: >-
+          cargo clippy --locked --all-targets -p text-ed25519 -p text-mldsa44
+          --features text-ed25519/mainnet,text-mldsa44/mainnet
+          -- -D warnings
 
       - name: Clippy on testnet
         working-directory: programs
         env:
           INTENTS_TEST_VERIFIERS: "1"
         run: >-
-          cargo clippy --locked --all-targets -p registry -p bunker -p private-earn
-          --features registry/testnet,bunker/testnet,private-earn/testnet,private-earn/test-private
+          cargo clippy --locked --all-targets -p registry -p private-earn
+          --features registry/testnet,private-earn/testnet,private-earn/test-private
           -- -D warnings
 
       - name: Tests
@@ -126,7 +147,8 @@ jobs:
           INTENTS_TEST_VERIFIERS: "1"
         run: cargo test --locked -p private-earn --features test-private
 
-  # The proofs back the bunker's authority property (DESIGN.md 4.7.4). A release requires this job.
+  # The proofs back the registry's verify code, the Vector passthrough and the owner's signature check.
+  # A release requires this job.
   kani:
     name: Kani proofs
     runs-on: ubuntu-latest
@@ -149,9 +171,9 @@ jobs:
         working-directory: programs
         run: cargo kani -p registry -Z stubbing
 
-      - name: Bunker
+      - name: Vector text proofs
         working-directory: programs
-        run: cargo kani -p bunker -Z stubbing
+        run: cargo kani -p sdp-intents-vector-text -Z stubbing
 
   circuits:
     name: Circuit ${{ matrix.circuit }}
@@ -207,9 +229,6 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
 
-      - name: Bunker monitoring
-        run: node --test devnet/bunker-accounts.test.mjs devnet/bunker-flow-events.test.mjs
-
       - name: Verifier package
         run: |
           pnpm --filter @sdp/intents-verifier build:wasm
@@ -239,8 +258,8 @@ jobs:
           pnpm --filter @sdp/owner-keys lint
           pnpm --filter @sdp/owner-keys test
 
-      - name: Bunker wallet
+      - name: Wallet
         run: |
-          pnpm --filter bunker-wallet typecheck
-          pnpm --filter bunker-wallet lint
-          pnpm --filter bunker-wallet test
+          pnpm --filter intents-wallet typecheck
+          pnpm --filter intents-wallet lint
+          pnpm --filter intents-wallet test

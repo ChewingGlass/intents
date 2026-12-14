@@ -1,7 +1,7 @@
-//! `chewing.glass/squads.v4.execute`: once the proposer approves, a keypair or a bunker executes the
+//! `chewing.glass/squads.v4.execute`: once the proposer approves, a keypair or a Vector account executes the
 //! stored transfer.
 
-use anchor_v2_testing::{Keypair, Signer};
+use anchor_v2_testing::Signer;
 use sdp_intents_squads::EXECUTE;
 
 use super::*;
@@ -21,38 +21,21 @@ fn a_member_executes_a_transaction_that_the_message_names() {
     assert_eq!(lamports(&setup.svm, &setup.to), SOL);
 }
 
-/// The bunker's owner reads the transfer in the text that they sign, and the bunker's vault runs it.
+/// The owner reads the transfer in the text that they sign, and the Vector account runs it. A Vector
+/// check refuses the raw first transaction, so the account proposes and approves a stored one.
 #[test]
-fn a_bunker_executes_a_transaction_that_its_owner_read() {
-    let owner = Keypair::new();
-    let (mut setup, relayer) = bunker_setup(&owner, EXECUTE).unwrap();
-    approve_as_proposer(&mut setup).unwrap();
+fn a_vector_member_executes_a_transaction_that_its_owner_read() {
+    let mut member = Member::new(Scoping::Open).unwrap();
+    member.propose(NEXT_INDEX).unwrap();
+    member.vote(Vote::Approve, NEXT_INDEX).unwrap();
 
-    let plan = vote_plan(&setup, Vote::Execute, TRANSACTION_INDEX, &relayer.pubkey()).unwrap();
-    let call = bunker_call(&mut setup, &plan, &owner).unwrap();
-    let read =
-        format!("execute tx 1 of {} as {}{}\n\n", setup.multisig, setup.voter, setup.transfer_block(NOT_CHECKED));
-    assert!(call.text.contains(&read), "{}", call.text);
-    assert!(Setup::fits_a_ledger(&call.text), "{} bytes", call.text.len());
+    let plan = member.vote_plan(Vote::Execute, NEXT_INDEX).unwrap();
+    let text = member.text(&plan).unwrap();
+    let setup = &member.squads;
+    let read = format!("execute tx 2 of {} as {}{}\n\n", setup.multisig, setup.voter, setup.transfer_block(CHECKED));
+    assert!(text.contains(&read), "{text}");
+    assert!(Setup::fits_a_ledger(&text), "{} bytes", text.len());
 
-    send_signed(&mut setup, &owner, &relayer, &call, &call.text.clone()).unwrap();
-    assert_eq!(lamports(&setup.svm, &setup.to), SOL);
-}
-
-/// The bunker holds the message age, so a vault that never registered its wallet lookup executes.
-#[test]
-fn a_bunker_without_a_wallet_lookup_executes() {
-    let owner = Keypair::new();
-    let (mut setup, relayer) = bunker_setup(&owner, EXECUTE).unwrap();
-    let addresses = bunker_addresses(&spec_address(&owner.pubkey())).unwrap();
-    let lookup = solana(&bunker_call::wallet_lookup_address(&addresses.vault()).unwrap());
-    setup.svm.set_account(lookup, solana_account::Account::default()).unwrap();
-    assert!(setup.svm.get_account(&lookup).is_none_or(|account| account.data.is_empty()));
-
-    approve_as_proposer(&mut setup).unwrap();
-    let plan = vote_plan(&setup, Vote::Execute, TRANSACTION_INDEX, &relayer.pubkey()).unwrap();
-    let call = bunker_call(&mut setup, &plan, &owner).unwrap();
-
-    send_signed(&mut setup, &owner, &relayer, &call, &call.text.clone()).unwrap();
-    assert_eq!(lamports(&setup.svm, &setup.to), SOL);
+    member.land(&plan).unwrap();
+    assert_eq!(member.transferred(), SOL);
 }

@@ -36,6 +36,7 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 use sdp_intents_client::json::{base64, instruction};
 use sdp_intents_client::message::{planner_instruction, WireMessage};
+use sdp_intents_client::remote;
 use sdp_intents_client::MessageVersion;
 use sdp_intents_planner::{Budget, Transaction};
 use sdp_intents_private_earn_spike::bunker::chain::{pool_mints, HistoryLimit, ProgramHistories};
@@ -46,7 +47,6 @@ use sdp_intents_private_earn_spike::Rpc;
 use sdp_intents_spec::Address;
 use spr_client::SolanaRpc;
 
-use crate::bunker::instruction_of;
 use crate::error::ServiceError;
 use crate::requests::private_bunker::{Owner, PrepareRequest, RegisterRequest, TransactionRequest};
 use crate::Service;
@@ -200,7 +200,7 @@ pub async fn prepare(service: &Service, body: PrepareRequest) -> Result<Value, S
 pub async fn transaction(service: &Service, body: &TransactionRequest) -> Result<Value, ServiceError> {
     let fee_payer = Address(solana_address(&body.fee_payer, "feePayer")?.to_bytes());
     let mut instruction =
-        instruction_of(&serde_json::to_value(&body.call.instruction)?).ok_or_else(|| invalid("call"))?;
+        remote::instruction(&serde_json::to_value(&body.call.instruction)?).map_err(|_| invalid("call"))?;
     let at = usize::try_from(body.call.proof_offset).ok();
     let proof = base64::engine::general_purpose::STANDARD
         .decode(&body.proof)

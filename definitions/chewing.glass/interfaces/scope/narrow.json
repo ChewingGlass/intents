@@ -1,0 +1,63 @@
+{
+  "spec": "sdp-intents@2",
+  "kind": "interface",
+  "id": "chewing.glass/scope.narrow",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "chewing.glass/sdp.scope.narrow": [
+        "1.0.0"
+      ]
+    }
+  },
+  "inputs": [
+    {
+      "name": "authority",
+      "type": "address",
+      "signer": true
+    },
+    {
+      "name": "scope",
+      "type": "address"
+    },
+    {
+      "name": "remove",
+      "type": {
+        "array": "string"
+      },
+      "default": []
+    },
+    {
+      "name": "replace",
+      "type": {
+        "array": "string"
+      },
+      "default": []
+    }
+  ],
+  "outputs": [],
+  "display": "Narrow scope {inputs.scope}",
+  "keywords": [
+    "restrict",
+    "revoke"
+  ],
+  "postConditions": [
+    {
+      "noOtherOutflows": {
+        "from": "{inputs.authority}"
+      }
+    }
+  ],
+  "examples": [
+    {
+      "inputs": {
+        "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+        "remove": [
+          "org:chewing.glass"
+        ]
+      },
+      "sentence": "Narrow scope 9WzD…AWWM"
+    }
+  ]
+}

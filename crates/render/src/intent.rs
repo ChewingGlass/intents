@@ -102,9 +102,49 @@ impl MessagePart {
 
 /// A nested flow: its own nested text, then each step's, indented under it.
 pub fn flow_text(flow: &MessagePart, steps: &[MessagePart]) -> String {
+    if repeats_implementation(steps) {
+        return format!("{}\n{}", flow.nested_text(), indented(&grouped_steps(steps, &flow.details)));
+    }
+
     let steps = steps.iter().map(|step| format!("\n{}", indented(&step.nested_text_under(flow))));
 
     core::iter::once(flow.nested_text()).chain(steps).collect()
+}
+
+#[cfg(not(target_os = "solana"))]
+pub fn flow_steps_text(steps: &[MessagePart]) -> String {
+    if repeats_implementation(steps) {
+        return grouped_steps(steps, "");
+    }
+
+    steps.iter().map(MessagePart::text).collect::<Vec<_>>().join("\n\n")
+}
+
+fn repeats_implementation(steps: &[MessagePart]) -> bool {
+    steps.windows(2).any(|pair| matches!(pair, [left, right] if left.implementation == right.implementation))
+}
+
+fn grouped_steps(steps: &[MessagePart], shared_checks: &str) -> String {
+    let mut text = String::from("Steps:");
+    let mut previous = "";
+
+    for step in steps {
+        if previous != step.implementation {
+            text.push_str("\n  ");
+            text.push_str(&step.implementation);
+            previous = &step.implementation;
+        }
+
+        text.push_str("\n    > ");
+        text.push_str(&step.outcome.replace('\n', "\n      "));
+
+        if !step.details.is_empty() && step.details != shared_checks {
+            text.push_str("\n    | ");
+            text.push_str(&step.details.replace('\n', "\n      "));
+        }
+    }
+
+    text
 }
 
 /// Each line of `text` two spaces in. A value holds no line break, so only the renderer starts a
@@ -306,5 +346,17 @@ mod tests {
             remote.replace('\n', "\n  ")
         );
         assert_eq!(text, expected);
+    }
+
+    #[test]
+    fn a_flow_groups_consecutive_steps_with_the_same_exact_implementation() {
+        let flow = part("flow", "");
+        let steps = [part("send@1", ""), part("send@1", ""), part("send@2", "different checks"), part("send@1", "")];
+        let text = flow_text(&flow, &steps);
+
+        assert_eq!(
+            text,
+            "flow\noutcome\n  Steps:\n    send@1\n      > outcome\n      > outcome\n    send@2\n      > outcome\n      | different checks\n    send@1\n      > outcome"
+        );
     }
 }

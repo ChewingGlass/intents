@@ -36,7 +36,7 @@ pub use client::Client;
 pub use error::ClientError;
 pub use prepared::{instructions_only, plan_request, prepared, Compiled, Prepared};
 pub use sdp_intents_check_call::set_stated_signers;
-pub use sdp_intents_check_call::{bunker, check_call, landed};
+pub use sdp_intents_check_call::{check_call, landed, vector};
 pub use sdp_intents_message as message;
 pub use sdp_intents_message::{MessageError, MessageVersion, WireMessage};
 pub use send::{sign, sign_message, sign_new_accounts};

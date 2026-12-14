@@ -1,0 +1,56 @@
+{
+  "spec": "sdp-intents@2",
+  "kind": "interface",
+  "id": "chewing.glass/scope.setMaxMessageAge",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "chewing.glass/sdp.scope.setMaxMessageAge": [
+        "1.0.0"
+      ]
+    }
+  },
+  "inputs": [
+    {
+      "name": "authority",
+      "type": "address",
+      "signer": true
+    },
+    {
+      "name": "scope",
+      "type": "address"
+    },
+    {
+      "name": "seconds",
+      "type": "u32"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "previous",
+      "type": "string"
+    }
+  ],
+  "display": "Set the maximum message age of scope {inputs.scope} to {inputs.seconds} seconds",
+  "keywords": [
+    "expiry",
+    "validity"
+  ],
+  "postConditions": [
+    {
+      "noOtherOutflows": {
+        "from": "{inputs.authority}"
+      }
+    }
+  ],
+  "examples": [
+    {
+      "inputs": {
+        "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+        "seconds": "120"
+      },
+      "sentence": "Set the maximum message age of scope 9WzD…AWWM to 120 seconds"
+    }
+  ]
+}

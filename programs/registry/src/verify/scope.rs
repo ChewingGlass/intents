@@ -1,0 +1,374 @@
+use core::cmp::Ordering;
+
+use anchor_lang::prelude::*;
+use sdp_intents_bunker_text::candidate_keys;
+use sdp_intents_engine::Recipe;
+use sdp_intents_spec::cursor::ByteCursor;
+use sdp_intents_spec::scope::{Scope, ScopeEntry, ScopeLimit, ScopeOp};
+use sdp_intents_spec::wire::InputV1;
+use sdp_intents_spec::{BaseType, Interface, ValueSource, ValueType};
+
+use crate::error::RegistryError;
+
+pub fn check(scope: Option<&Scope<'_>>, recipe: &Recipe<'_>) -> Result<()> {
+    let Some(scope) = scope else { return Ok(()) };
+    let implementation = recipe.implementation();
+    let [organization, interface, exact, _] = candidate_keys(implementation.id(), recipe.interface().id());
+    let private = recipe.private_inputs().map_err(|_| RegistryError::OutOfScope)?;
+
+    for key in [organization, interface, exact] {
+        let start = scope.entries.partition_point(|entry| entry.key < key);
+        let entries = scope.entries.get(start..).ok_or(RegistryError::InvalidScope)?;
+        for entry in entries.iter().take_while(|entry| entry.key == key) {
+            if matches(entry, recipe, private)? {
+                return Ok(());
+            }
+        }
+    }
+
+    Err(RegistryError::OutOfScope.into())
+}
+
+fn matches(entry: &ScopeEntry, recipe: &Recipe<'_>, private: u64) -> Result<bool> {
+    let limits = entry.limits().map_err(|_| RegistryError::InvalidScope)?;
+    if limits.is_empty() {
+        return Ok(true);
+    }
+
+    for limit in limits {
+        let Ok(found) = find_input(recipe.interface(), &limit.input) else { return Ok(false) };
+        let Some(bit) = 1u64.checked_shl(u32::from(found.index)) else { return Ok(false) };
+        if private & bit != 0 {
+            return Ok(false);
+        }
+
+        let held = recipe.intent().input(found.index).map_err(|_| RegistryError::InvalidScopeLimit)?;
+        let Some(held) = found.input.present(held) else { return Ok(false) };
+        let kind = found.input.value_type().map_err(|_| RegistryError::InvalidScopeLimit)?;
+        if u8::from(kind) != limit.value_type {
+            return Ok(false);
+        }
+
+        let actual = canonical_value(kind, held)?;
+        let op = limit.op().map_err(|_| RegistryError::InvalidScopeLimit)?;
+        if op != ScopeOp::Equal && require_mint_limit(recipe.interface(), found.input, limits).is_err() {
+            return Ok(false);
+        }
+
+        if !holds(op, compare(kind, &actual, &limit.value)?) {
+            return Ok(false);
+        }
+    }
+
+    Ok(true)
+}
+
+pub fn validate_limits(interface: &Interface<'_>, limits: &[ScopeLimit]) -> Result<()> {
+    for limit in limits {
+        let input = find_input(interface, &limit.input)?.input;
+        let kind = input.value_type().map_err(|_| RegistryError::InvalidScopeLimit)?;
+        let op = limit.op().map_err(|_| RegistryError::InvalidScopeLimit)?;
+        require!(u8::from(kind) == limit.value_type && limit.reserved == [0; 2], RegistryError::InvalidScopeLimit);
+        if let Some(len) = kind.fixed_len() {
+            let bytes = limit.value.get(..len).ok_or(RegistryError::InvalidScopeLimit)?;
+            require!(canonical_value(kind, bytes)? == limit.value, RegistryError::InvalidScopeLimit);
+        }
+
+        if op != ScopeOp::Equal {
+            require!(!kind.array && kind.base.integer_len().is_some(), RegistryError::InvalidScopeLimit);
+            require_mint_limit(interface, input, limits)?;
+        }
+    }
+
+    Ok(())
+}
+
+fn require_mint_limit(interface: &Interface<'_>, input: &InputV1, limits: &[ScopeLimit]) -> Result<()> {
+    let mint = input.amount_mint().map_err(|_| RegistryError::InvalidScopeLimit)?;
+    match mint.source {
+        ValueSource::None | ValueSource::Address => Ok(()),
+        ValueSource::Input => {
+            let inputs = interface.inputs().map_err(|_| RegistryError::InvalidScopeLimit)?;
+            let mint = inputs.get(usize::from(mint.index)).ok_or(RegistryError::InvalidScopeLimit)?;
+            let name = interface.text(mint.name).map_err(|_| RegistryError::InvalidScopeLimit)?;
+            let key = anchor_lang::sha256(name);
+            require!(
+                limits.iter().any(|limit| limit.input == key && limit.op == u8::from(ScopeOp::Equal)),
+                RegistryError::InvalidScopeLimit
+            );
+
+            Ok(())
+        }
+        ValueSource::Output
+        | ValueSource::Payer
+        | ValueSource::Account
+        | ValueSource::Literal
+        | ValueSource::Bumps
+        | ValueSource::IntentInterface
+        | ValueSource::IntentImplementation
+        | ValueSource::StatedBuild
+        | ValueSource::ImplementationInput => Err(RegistryError::InvalidScopeLimit.into()),
+    }
+}
+
+struct FoundInput<'a> {
+    index: u8,
+    input: &'a InputV1,
+}
+
+fn find_input<'a>(interface: &Interface<'a>, hash: &[u8; 32]) -> Result<FoundInput<'a>> {
+    let inputs = interface.inputs().map_err(|_| RegistryError::InvalidScopeLimit)?;
+    for (index, input) in (0u8..).zip(inputs) {
+        let name = interface.text(input.name).map_err(|_| RegistryError::InvalidScopeLimit)?;
+        if &anchor_lang::sha256(name) == hash {
+            return Ok(FoundInput { index, input });
+        }
+    }
+
+    Err(RegistryError::InvalidScopeLimit.into())
+}
+
+fn canonical_value(kind: ValueType, bytes: &[u8]) -> Result<[u8; 32]> {
+    if let Some(len) = kind.fixed_len() {
+        require!(bytes.len() == len, RegistryError::InvalidScopeLimit);
+        require!(kind.base != BaseType::Bool || matches!(bytes, [0] | [1]), RegistryError::InvalidScopeLimit);
+        let mut value = [0; 32];
+        value.get_mut(..len).ok_or(RegistryError::InvalidScopeLimit)?.copy_from_slice(bytes);
+
+        return Ok(value);
+    }
+
+    if !kind.array && matches!(kind.base, BaseType::String | BaseType::Bytes | BaseType::StatedIntent) {
+        let mut cursor = ByteCursor::new(bytes, RegistryError::InvalidScopeLimit);
+        let value = cursor.u32_vec()?;
+        require!(cursor.rest().is_empty(), RegistryError::InvalidScopeLimit);
+
+        return Ok(anchor_lang::sha256(value));
+    }
+
+    Ok(anchor_lang::sha256(bytes))
+}
+
+fn holds(op: ScopeOp, order: Ordering) -> bool {
+    match op {
+        ScopeOp::Equal => order.is_eq(),
+        ScopeOp::Less => order.is_lt(),
+        ScopeOp::AtMost => order.is_le(),
+        ScopeOp::Greater => order.is_gt(),
+        ScopeOp::AtLeast => order.is_ge(),
+    }
+}
+
+fn compare(kind: ValueType, first: &[u8; 32], second: &[u8; 32]) -> Result<Ordering> {
+    let Some(len) = kind.base.integer_len().filter(|_| !kind.array) else { return Ok(first.cmp(second)) };
+    let first = first.get(..len).ok_or(RegistryError::InvalidScopeLimit)?;
+    let second = second.get(..len).ok_or(RegistryError::InvalidScopeLimit)?;
+    let negative = |bytes: &[u8]| kind.base.is_signed() && bytes.last().is_some_and(|byte| byte & 0x80 != 0);
+
+    Ok(negative(second).cmp(&negative(first)).then_with(|| first.iter().rev().cmp(second.iter().rev())))
+}
+
+pub fn tightens(old: &[ScopeLimit], new: &[ScopeLimit]) -> Result<bool> {
+    for limit in old {
+        let op = limit.op().map_err(|_| RegistryError::InvalidScopeLimit)?;
+        let kind = limit.value_type().map_err(|_| RegistryError::InvalidScopeLimit)?;
+        if !has_stronger_limit(limit, op, kind, new)? {
+            return Ok(false);
+        }
+    }
+
+    Ok(true)
+}
+
+fn has_stronger_limit(limit: &ScopeLimit, op: ScopeOp, kind: ValueType, new: &[ScopeLimit]) -> Result<bool> {
+    for other in new.iter().filter(|other| other.input == limit.input && other.value_type == limit.value_type) {
+        if implies(op, other.op().ok(), compare(kind, &other.value, &limit.value)?) {
+            return Ok(true);
+        }
+    }
+
+    Ok(false)
+}
+
+/// Whether the new limit allows no value that the old limit refuses. `order` compares the new
+/// limit's value with the old limit's value.
+fn implies(old: ScopeOp, new: Option<ScopeOp>, order: Ordering) -> bool {
+    let Some(new) = new else { return false };
+
+    match (old, new) {
+        (old, ScopeOp::Equal) => holds(old, order),
+        (ScopeOp::Less, ScopeOp::Less) | (ScopeOp::AtMost, ScopeOp::AtMost | ScopeOp::Less) => order.is_le(),
+        (ScopeOp::Less, ScopeOp::AtMost) => order.is_lt(),
+        (ScopeOp::Greater, ScopeOp::Greater) | (ScopeOp::AtLeast, ScopeOp::AtLeast | ScopeOp::Greater) => order.is_ge(),
+        (ScopeOp::Greater, ScopeOp::AtLeast) => order.is_gt(),
+        (ScopeOp::Equal, ScopeOp::Less | ScopeOp::AtMost | ScopeOp::Greater | ScopeOp::AtLeast)
+        | (ScopeOp::Less | ScopeOp::AtMost, ScopeOp::Greater | ScopeOp::AtLeast)
+        | (ScopeOp::Greater | ScopeOp::AtLeast, ScopeOp::Less | ScopeOp::AtMost) => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use proptest::prelude::*;
+
+    use super::*;
+
+    const INTEGERS: [BaseType; 10] = [
+        BaseType::U8,
+        BaseType::U16,
+        BaseType::U32,
+        BaseType::U64,
+        BaseType::U128,
+        BaseType::I8,
+        BaseType::I16,
+        BaseType::I32,
+        BaseType::I64,
+        BaseType::I128,
+    ];
+    const OPS: [ScopeOp; 5] = [ScopeOp::Equal, ScopeOp::Less, ScopeOp::AtMost, ScopeOp::Greater, ScopeOp::AtLeast];
+
+    fn integer() -> impl Strategy<Value = ValueType> {
+        proptest::sample::select(INTEGERS.to_vec()).prop_map(|base| ValueType { base, array: false })
+    }
+
+    fn op() -> impl Strategy<Value = ScopeOp> {
+        proptest::sample::select(OPS.to_vec())
+    }
+
+    fn value() -> impl Strategy<Value = [u8; 32]> {
+        proptest::array::uniform32(any::<u8>())
+    }
+
+    fn widen_8(kind: ValueType, value: &[u8; 32]) -> i128 {
+        let len = kind.base.integer_len().unwrap();
+        let negative = kind.base.is_signed() && value[..len].last().is_some_and(|byte| byte & 0x80 != 0);
+        let fill = if negative { 0xff } else { 0 };
+        let mut wide = [fill; 16];
+        wide[..len].copy_from_slice(&value[..len]);
+
+        i128::from_le_bytes(wide)
+    }
+
+    /// Orders two values with the language's own integer types.
+    fn oracle(kind: ValueType, first: &[u8; 32], second: &[u8; 32]) -> Ordering {
+        let wide = |value: &[u8; 32]| <[u8; 16]>::try_from(&value[..16]).unwrap();
+
+        match kind.base {
+            BaseType::U128 => u128::from_le_bytes(wide(first)).cmp(&u128::from_le_bytes(wide(second))),
+            BaseType::I128 => i128::from_le_bytes(wide(first)).cmp(&i128::from_le_bytes(wide(second))),
+            BaseType::U8
+            | BaseType::U16
+            | BaseType::U32
+            | BaseType::U64
+            | BaseType::I8
+            | BaseType::I16
+            | BaseType::I32
+            | BaseType::I64 => widen_8(kind, first).cmp(&widen_8(kind, second)),
+            BaseType::Bool
+            | BaseType::Address
+            | BaseType::Mint
+            | BaseType::String
+            | BaseType::Bytes
+            | BaseType::Intent
+            | BaseType::StatedIntent => first.cmp(second),
+        }
+    }
+
+    fn limit(kind: ValueType, op: ScopeOp, value: [u8; 32]) -> ScopeLimit {
+        ScopeLimit { input: [7; 32], value, op: u8::from(op), value_type: u8::from(kind), reserved: [0; 2] }
+    }
+
+    fn is_upper_bound(op: ScopeOp) -> bool {
+        matches!(op, ScopeOp::Less | ScopeOp::AtMost)
+    }
+
+    proptest! {
+        #[test]
+        fn compare_agrees_with_integer_order(kind in integer(), first in value(), second in value()) {
+            prop_assert_eq!(compare(kind, &first, &second).unwrap(), oracle(kind, &first, &second));
+        }
+
+        #[test]
+        fn compare_is_antisymmetric(kind in integer(), first in value(), second in value()) {
+            prop_assert_eq!(compare(kind, &first, &second).unwrap(), compare(kind, &second, &first).unwrap().reverse());
+            prop_assert_eq!(compare(kind, &first, &first).unwrap(), Ordering::Equal);
+        }
+
+        #[test]
+        fn compare_orders_other_types_by_bytes(base in proptest::sample::select(vec![BaseType::Bool, BaseType::Address, BaseType::String]), first in value(), second in value()) {
+            let kind = ValueType { base, array: false };
+            prop_assert_eq!(compare(kind, &first, &second).unwrap(), first.cmp(&second));
+
+            let array = ValueType { base: BaseType::U64, array: true };
+            prop_assert_eq!(compare(array, &first, &second).unwrap(), first.cmp(&second));
+        }
+
+        #[test]
+        fn holds_agrees_with_compare(kind in integer(), op in op(), first in value(), second in value()) {
+            let order = oracle(kind, &first, &second);
+            let expected = match op {
+                ScopeOp::Equal => order.is_eq(),
+                ScopeOp::Less => order.is_lt(),
+                ScopeOp::AtMost => order.is_le(),
+                ScopeOp::Greater => order.is_gt(),
+                ScopeOp::AtLeast => order.is_ge(),
+            };
+            prop_assert_eq!(holds(op, compare(kind, &first, &second).unwrap()), expected);
+        }
+
+        #[test]
+        fn a_limit_tightens_itself(kind in integer(), op in op(), first in value()) {
+            let limits = [limit(kind, op, first)];
+            prop_assert!(tightens(&limits, &limits).unwrap());
+        }
+
+        #[test]
+        fn a_looser_limit_of_the_same_operator_does_not_tighten(
+            kind in integer(),
+            op in op().prop_filter("a bound", |op| *op != ScopeOp::Equal),
+            first in value(),
+            second in value(),
+        ) {
+            let order = oracle(kind, &first, &second);
+            prop_assume!(order.is_ne());
+            let (low, high) = if order.is_lt() { (first, second) } else { (second, first) };
+            let (old, looser, tighter) = match is_upper_bound(op) {
+                true => (low, high, low),
+                false => (high, low, high),
+            };
+
+            prop_assert!(!tightens(&[limit(kind, op, old)], &[limit(kind, op, looser)]).unwrap());
+            prop_assert!(tightens(&[limit(kind, op, old)], &[limit(kind, op, tighter)]).unwrap());
+        }
+
+        #[test]
+        fn an_equal_limit_tightens_a_bound_that_holds_for_it(kind in integer(), op in op(), first in value(), second in value()) {
+            let order = oracle(kind, &second, &first);
+            let tightened = tightens(&[limit(kind, op, first)], &[limit(kind, ScopeOp::Equal, second)]).unwrap();
+
+            prop_assert_eq!(tightened, holds(op, order));
+        }
+    }
+
+    #[test]
+    fn a_strict_bound_is_not_tightened_by_the_same_value_with_a_loose_bound() {
+        let kind = ValueType { base: BaseType::U64, array: false };
+        let mut five = [0; 32];
+        five[0] = 5;
+
+        assert!(!tightens(&[limit(kind, ScopeOp::Less, five)], &[limit(kind, ScopeOp::AtMost, five)]).unwrap());
+        assert!(tightens(&[limit(kind, ScopeOp::AtMost, five)], &[limit(kind, ScopeOp::Less, five)]).unwrap());
+        assert!(!tightens(&[limit(kind, ScopeOp::Greater, five)], &[limit(kind, ScopeOp::AtLeast, five)]).unwrap());
+        assert!(tightens(&[limit(kind, ScopeOp::AtLeast, five)], &[limit(kind, ScopeOp::Greater, five)]).unwrap());
+    }
+
+    #[test]
+    fn a_limit_on_another_input_does_not_tighten() {
+        let kind = ValueType { base: BaseType::U64, array: false };
+        let old = limit(kind, ScopeOp::AtMost, [0; 32]);
+        let other = ScopeLimit { input: [8; 32], ..old };
+
+        assert!(!tightens(&[old], &[other]).unwrap());
+        assert!(!tightens(&[old], &[]).unwrap());
+    }
+}

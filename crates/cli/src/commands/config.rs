@@ -34,9 +34,13 @@ pub struct InitArgs {
     #[arg(long)]
     admin: String,
 
-    /// The key or vault that pauses definitions. Only it moves its role later, so it is not the admin.
+    /// The key that pauses and unpauses definitions.
     #[arg(long)]
     pause_authority: String,
+
+    /// The key or vault that replaces the definition pause authority.
+    #[arg(long)]
+    pause_admin: String,
 }
 
 #[derive(clap::Args)]
@@ -99,9 +103,14 @@ pub fn init(args: &InitArgs) -> Result<Outcome, String> {
 
     let keypair = keypair(&args.keypair)?;
     let signer = Address(keypair.pubkey().to_bytes());
-    let created =
-        registry::initialize_config(&signer, &signer, &address(&args.admin)?, &address(&args.pause_authority)?)
-            .map_err(|error| error.to_string())?;
+    let created = registry::initialize_config(
+        &signer,
+        &signer,
+        &address(&args.admin)?,
+        &address(&args.pause_authority)?,
+        &address(&args.pause_admin)?,
+    )
+    .map_err(|error| error.to_string())?;
 
     send(&client, &keypair, vec![instruction(&created)])?;
     println!("The registry config admits organizations only through {}.", args.admin);

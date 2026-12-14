@@ -1,7 +1,7 @@
-name: Bunker wallet deploy
+name: Wallet deploy
 
-# Builds the verifier module and the bunker wallet, and deploys them with the `/api` proxy function
-# to Cloudflare Pages. A person runs it by hand. The project needs the `SERVICE_ORIGIN` variable,
+# Builds the wallet and deploys it with the `/api` proxy function to Cloudflare Pages. A person runs
+# it by hand. The project needs the `SERVICE_ORIGIN` variable,
 # the service's Cloud Run URL, and the repository needs `CLOUDFLARE_API_TOKEN` and
 # `CLOUDFLARE_ACCOUNT_ID`.
 
@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   deploy:
-    name: Deploy the bunker wallet
+    name: Deploy the wallet
     if: github.ref == 'refs/heads/main' && github.ref_protected
     environment: wallet-production
     runs-on: ubuntu-latest
@@ -49,7 +49,7 @@ jobs:
         run: pnpm --filter @sdp/intents-verifier build:wasm
 
       - name: Wallet
-        run: pnpm --filter bunker-wallet build
+        run: pnpm --filter intents-wallet build
 
       - name: Record the wallet artifact digest
         id: artifact

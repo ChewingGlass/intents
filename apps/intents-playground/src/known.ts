@@ -2,7 +2,7 @@
 // amounts. The chosen organizations' lists name programs, mints and vaults (`names.ts`).
 
 /// The custom errors that the playground's attacks end in, by program, then by code. The programs
-/// are SDP's registry, which also checks the postconditions, and the bunker.
+/// are SDP's registry, which also checks the postconditions.
 const PROGRAM_ERRORS: Record<string, Record<string, string>> = {
   RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky: {
     "0x1784":
@@ -11,14 +11,6 @@ const PROGRAM_ERRORS: Record<string, Record<string, string>> = {
     "0x178a": "WrongInstructionsHash: the instructions do not hash to the builder's hash",
     "0x179d": "PostconditionFailed: a guarantee does not hold after the instructions",
     "0x17ab": "ScratchInSpan: an instruction names the intent scratch account of its segment",
-  },
-  BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3: {
-    "0x1772": "WrongSignature: the signature is not the owner's signature of the text",
-    "0x1773":
-      "InvalidWindow: the text has expired, starts in the future, or outlives the wallet's maximum",
-    "0x1774":
-      "StaleNonce: the text's lane already ran a text, or a cancel or a change to the vault's book moved it",
-    "0x1775": "BadLane: a bunker has lanes 0 to 7",
   },
 };
 

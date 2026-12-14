@@ -5,11 +5,12 @@ use sdp_intents_spec::wire::{
 use sdp_intents_spec::{Address, Intent, SpecError};
 
 use crate::accounts::encode;
+use crate::passed_span::PassedSpan;
 use crate::{WireResult, MAX_EXPANDED_CHECK};
 
 pub const VERSION_DOCUMENT_OFFSET: usize = 22;
 const ID_LEN: usize = 70;
-pub const INTENT_PREFIX_LEN: usize = 148;
+const INTENT_PREFIX_LEN: usize = 148;
 const _: () = {
     assert!(core::mem::size_of::<DocumentIdV1>() == ID_LEN);
     assert!(DocumentHeaderV1::LEN == 8);
@@ -28,23 +29,38 @@ pub struct VersionIds<'a> {
     pub implementation: &'a [u8; ID_LEN],
 }
 
-pub fn compact(check: &[u8], accounts: &[Address]) -> WireResult<Vec<u8>> {
-    if check.len() > MAX_EXPANDED_CHECK {
-        return Err(SpecError::TooLarge);
-    }
+pub(crate) struct CheckParts<'a> {
+    pub(crate) intent: &'a [u8],
+    pub(crate) args: &'a [u8],
+}
 
-    let rest = check.get(8..).ok_or(SpecError::Truncated)?;
-    let (length, rest) = rest.split_first_chunk::<4>().ok_or(SpecError::Truncated)?;
-    let length = usize::try_from(u32::from_le_bytes(*length)).map_err(|_| SpecError::TooLarge)?;
-    let (intent, rest) = rest.split_at_checked(length).ok_or(SpecError::Truncated)?;
+impl<'a> CheckParts<'a> {
+    pub(crate) fn read(check: &'a [u8]) -> WireResult<Self> {
+        if check.len() > MAX_EXPANDED_CHECK {
+            return Err(SpecError::TooLarge);
+        }
+
+        let rest = check.get(8..).ok_or(SpecError::Truncated)?;
+        let (length, rest) = rest.split_first_chunk::<4>().ok_or(SpecError::Truncated)?;
+        let length = usize::try_from(u32::from_le_bytes(*length)).map_err(|_| SpecError::TooLarge)?;
+        let (intent, args) = rest.split_at_checked(length).ok_or(SpecError::Truncated)?;
+
+        Ok(Self { intent, args })
+    }
+}
+
+pub(crate) fn compact_parts(intent: &[u8], args: &[&[u8]], accounts: &[Address]) -> WireResult<Vec<u8>> {
     Intent::parse(intent)?;
     let tail = intent.get(INTENT_PREFIX_LEN..).ok_or(SpecError::Truncated)?;
+
     if intent.get(..DocumentHeaderV1::LEN) != Some(header(intent.len())?.as_slice()) {
         return Err(SpecError::UnsupportedVersion);
     }
 
-    let tail_len = u16::try_from(tail.len()).map_err(|_| SpecError::TooLarge)?;
-    encode(&[&tail_len.to_le_bytes()[..], tail, rest].concat(), accounts)
+    let tail_len = u16::try_from(tail.len()).map_err(|_| SpecError::TooLarge)?.to_le_bytes();
+    let compact = join(&[&tail_len, tail], args)?;
+
+    encode(&compact, accounts)
 }
 
 pub struct Invocation {
@@ -63,52 +79,21 @@ impl Invocation {
         Ok(decoded)
     }
 
-    pub fn expand(&self, ids: VersionIds<'_>, discriminator: &[u8; 8]) -> WireResult<Vec<u8>> {
+    pub fn passed_span(&self) -> WireResult<PassedSpan<'_>> {
+        PassedSpan::new(self, self.args()?)
+    }
+
+    pub(crate) fn expand_with(
+        &self,
+        ids: VersionIds<'_>,
+        discriminator: &[u8; 8],
+        args: &[&[u8]],
+    ) -> WireResult<Vec<u8>> {
         let tail = self.tail()?;
         let intent_len = INTENT_PREFIX_LEN.checked_add(tail.len()).ok_or(SpecError::TooLarge)?;
         let length = u32::try_from(intent_len).map_err(|_| SpecError::TooLarge)?.to_le_bytes();
-        let after = self.tail_len.checked_add(2).ok_or(SpecError::TooLarge)?;
-        let check = [
-            discriminator.as_slice(),
-            &length,
-            &header(intent_len)?,
-            ids.interface,
-            ids.implementation,
-            tail,
-            self.bytes.get(after..).ok_or(SpecError::Truncated)?,
-        ]
-        .concat();
-        if check.len() > MAX_EXPANDED_CHECK {
-            return Err(SpecError::TooLarge);
-        }
 
-        Ok(check)
-    }
-
-    pub fn input(&self, index: u8) -> WireResult<&[u8]> {
-        let tail = self.tail()?;
-        let &[_, a, b, count, c, d, _, _, ..] = tail else { return Err(SpecError::Truncated) };
-        if index >= count {
-            return Err(SpecError::BadIndex);
-        }
-
-        let table =
-            usize::from(u16::from_le_bytes([a, b])).checked_sub(INTENT_PREFIX_LEN).ok_or(SpecError::OutOfBounds)?;
-        let pool =
-            usize::from(u16::from_le_bytes([c, d])).checked_sub(INTENT_PREFIX_LEN).ok_or(SpecError::OutOfBounds)?;
-        let at = usize::from(index)
-            .checked_mul(4)
-            .and_then(|offset| table.checked_add(offset))
-            .ok_or(SpecError::TooLarge)?;
-        let &[a, b, c, d] = tail.get(at..).and_then(|bytes| bytes.first_chunk::<4>()).ok_or(SpecError::Truncated)?;
-        let start = pool.checked_add(usize::from(u16::from_le_bytes([a, b]))).ok_or(SpecError::TooLarge)?;
-        let end = start.checked_add(usize::from(u16::from_le_bytes([c, d]))).ok_or(SpecError::TooLarge)?;
-
-        tail.get(start..end).ok_or(SpecError::OutOfBounds)
-    }
-
-    pub fn num_inputs(&self) -> WireResult<u8> {
-        self.tail()?.get(3).copied().ok_or(SpecError::Truncated)
+        join(&[discriminator.as_slice(), &length, &header(intent_len)?, ids.interface, ids.implementation, tail], args)
     }
 
     fn tail(&self) -> WireResult<&[u8]> {
@@ -116,6 +101,28 @@ impl Invocation {
 
         self.bytes.get(2..end).ok_or(SpecError::Truncated)
     }
+
+    fn args(&self) -> WireResult<&[u8]> {
+        let start = self.tail_len.checked_add(2).ok_or(SpecError::TooLarge)?;
+
+        self.bytes.get(start..).ok_or(SpecError::Truncated)
+    }
+}
+
+fn join(prefix: &[&[u8]], args: &[&[u8]]) -> WireResult<Vec<u8>> {
+    let parts = prefix.iter().chain(args);
+    let len = parts.clone().try_fold(0usize, |len, bytes| len.checked_add(bytes.len()).ok_or(SpecError::TooLarge))?;
+
+    if len > MAX_EXPANDED_CHECK {
+        return Err(SpecError::TooLarge);
+    }
+
+    let mut bytes = Vec::with_capacity(len);
+    for part in parts {
+        bytes.extend_from_slice(part);
+    }
+
+    Ok(bytes)
 }
 
 fn header(intent_len: usize) -> WireResult<[u8; DocumentHeaderV1::LEN]> {

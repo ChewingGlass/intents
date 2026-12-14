@@ -66,7 +66,7 @@ function useFitting(
   context: CommandContext<WalletState>,
   candidates: RowAction[]
 ): RowAction[] {
-  const feePayer = useSession().bunker.relay.feePayer;
+  const feePayer = useSession().owner.address;
   const fits = useQueries({
     queries: candidates.map((offered) => ({
       queryKey: [

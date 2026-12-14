@@ -1,11 +1,12 @@
 mod endpoints;
+mod history;
 mod intents;
 mod labels;
 mod planning;
 #[cfg(feature = "private-bunker")]
 mod private_bunker;
 mod registry;
-mod wallets;
+mod vectors;
 
 use crate::http::middleware::Endpoint;
 
@@ -14,7 +15,8 @@ pub(crate) fn routes() -> Vec<Endpoint> {
         .into_iter()
         .chain(intents::routes())
         .chain(planning::routes())
-        .chain(wallets::routes())
+        .chain(history::routes())
+        .chain(vectors::routes())
         .chain(labels::routes())
         .chain(endpoints::routes());
     #[cfg(feature = "private-bunker")]

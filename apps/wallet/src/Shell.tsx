@@ -19,8 +19,8 @@ import {
   RiTeamLine,
   RiWallet3Fill,
   RiWallet3Line,
+  RiWalletLine,
 } from "@remixicon/react";
-import type { ScopeMode } from "@sdp/intents-client/service";
 import { short } from "@sdp/intents-command/model/addresses";
 import { Avatar } from "@solana/ui/avatar";
 import { Badge } from "@solana/ui/badge";
@@ -30,15 +30,14 @@ import { Sidebar } from "@solana/ui/sidebar";
 import { type ReactNode, useState } from "react";
 import { REGISTRY_URL } from "@/devnet/config";
 import { followedRow } from "@/devnet/followed-multisigs";
-import { type OwnerProposal, proposalOfQuery, proposalQuery } from "@/devnet/proposal-link";
-import { SCOPE_MODE_LABEL } from "@/devnet/scope";
 import { waitsOnVault } from "@/model/votes";
 
 import type { MultisigAccount, WalletState } from "./data";
 import { RowActions, type RowCommands } from "./RowActions";
 
-const BunkerIcon = icon(RiShieldKeyholeLine, RiShieldKeyholeFill);
+const BrandIcon = icon(RiShieldKeyholeLine, RiShieldKeyholeFill);
 const WalletIcon = icon(RiWallet3Line, RiWallet3Fill);
+const WalletsIcon = icon(RiWalletLine, RiWallet3Fill);
 const ContactsIcon = icon(RiContactsBook3Line, RiContactsBook3Fill);
 const TeamIcon = icon(RiTeamLine, RiTeamFill);
 const ScopeIcon = icon(RiFilter3Line, RiFilter3Fill);
@@ -51,17 +50,15 @@ export type Route =
   | { page: "contacts" }
   | { page: "scope" }
   | { page: "rotation" }
+  | { page: "wallets" }
   | { page: "organizations" }
   | { page: "join" }
-  | { page: "multisig"; address: string }
-  | { page: "accept"; proposal: OwnerProposal };
+  | { page: "multisig"; address: string };
 
 export function hashOf(route: Route): string {
   switch (route.page) {
     case "multisig":
       return `#ms-${encodeURIComponent(route.address)}`;
-    case "accept":
-      return `#accept?${proposalQuery(route.proposal)}`;
     default:
       return `#${route.page}`;
   }
@@ -71,16 +68,12 @@ export function routeOf(hash: string): Route | null {
   if (hash.startsWith("#ms-"))
     return { page: "multisig", address: decodeURIComponent(hash.slice(4)) };
 
-  if (hash.startsWith("#accept?")) {
-    const proposal = proposalOfQuery(hash.slice("#accept?".length));
-    return proposal === null ? null : { page: "accept", proposal };
-  }
-
   if (
     hash === "#wallet" ||
     hash === "#contacts" ||
     hash === "#scope" ||
     hash === "#rotation" ||
+    hash === "#wallets" ||
     hash === "#organizations" ||
     hash === "#join"
   )
@@ -97,8 +90,10 @@ interface SidebarProps {
   wallet: WalletState;
   /** The commands of the vault's own page, which a multisig's entry starts. */
   commands: RowCommands;
-  /** The vault's scope mode, or `null` while it loads. */
-  scopeMode: ScopeMode | null;
+  /** Whether the wallet has a registry scope. */
+  scoped: boolean;
+  /** The label of the wallet that acts, and how many wallets the key opens. */
+  current: { label: string; wallets: number };
   /// Cancels every text that the owner signed and that has not run.
   onCancelTexts: () => void;
   onDisconnect: () => void;
@@ -143,9 +138,9 @@ export function AppSidebar(props: SidebarProps) {
         <Sidebar.Header className={PHONE_HEADER}>
           <Sidebar.Item render={<a href="#wallet" />}>
             <Avatar.Root shape="square" className="bg-brand text-on-brand">
-              <BunkerIcon aria-hidden />
+              <BrandIcon aria-hidden />
             </Avatar.Root>
-            Bunker
+            Wallet
             <Badge size="sm" tone="warning">
               Devnet
             </Badge>
@@ -153,7 +148,7 @@ export function AppSidebar(props: SidebarProps) {
           <Sidebar.Trigger />
         </Sidebar.Header>
 
-        <VaultLinks route={props.route} scopeMode={props.scopeMode} />
+        <VaultLinks route={props.route} scoped={props.scoped} current={props.current} />
         <MultisigLinks {...props} />
 
         <Sidebar.Footer>
@@ -172,14 +167,19 @@ export function AppSidebar(props: SidebarProps) {
 }
 
 /// The pages of the vault itself.
-function VaultLinks(props: Pick<SidebarProps, "route" | "scopeMode">) {
+function VaultLinks(props: Pick<SidebarProps, "route" | "scoped" | "current">) {
   const is = (route: Route) => sameRoute(route, props.route);
 
   return (
     <Sidebar.Group>
       <Sidebar.Item href="#wallet" selected={is({ page: "wallet" })}>
         <WalletIcon />
-        Wallet
+        {props.current.label}
+      </Sidebar.Item>
+      <Sidebar.Item href="#wallets" selected={is({ page: "wallets" })}>
+        <WalletsIcon />
+        Wallets
+        <Badge size="sm">{props.current.wallets}</Badge>
       </Sidebar.Item>
       <Sidebar.Item href="#contacts" selected={is({ page: "contacts" })}>
         <ContactsIcon />
@@ -188,9 +188,9 @@ function VaultLinks(props: Pick<SidebarProps, "route" | "scopeMode">) {
       <Sidebar.Item href="#scope" selected={is({ page: "scope" })}>
         <ScopeIcon />
         Scope
-        {props.scopeMode !== null && props.scopeMode !== "open" && (
+        {props.scoped && (
           <Badge size="sm" tone="warning">
-            {SCOPE_MODE_LABEL[props.scopeMode]}
+            Scoped
           </Badge>
         )}
       </Sidebar.Item>

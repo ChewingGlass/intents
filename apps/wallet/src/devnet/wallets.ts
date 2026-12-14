@@ -1,11 +1,7 @@
 // The person's wallets through @solana/kit-plugin-wallet. It finds each Wallet Standard wallet,
 // remembers the one the person connected, and reconnects it without a prompt on the next load.
 
-import {
-  OWNER_ED25519,
-  readWalletSignature,
-  type WalletSignature,
-} from "@sdp/intents-client/owner-signature";
+import { readWalletSignature, type WalletSignature } from "@sdp/intents-client/owner-signature";
 import {
   createClient,
   getTransactionDecoder,
@@ -18,12 +14,12 @@ import type { WalletAccount } from "@wallet-standard/base";
 import type { UiWallet } from "@wallet-standard/ui";
 
 import { utf8 } from "@/devnet/bytes";
-import { type OwnerKind, type OwnerSigner, ownerKind } from "@/devnet/owner";
+import { OWNER_ED25519, type OwnerKind, type OwnerSigner, ownerKind } from "@/devnet/owner";
 import { SIGN_OWNER_TEXT } from "@/devnet/owner-text-wallet";
 
 const SIGN_MESSAGE = "solana:signMessage";
 
-const WALLET_STORAGE_KEY = "bunker:wallet";
+const WALLET_STORAGE_KEY = "sdp:wallet";
 
 export const walletClient = createClient().use(
   walletWithoutSigner({ chain: "solana:devnet", storageKey: WALLET_STORAGE_KEY })

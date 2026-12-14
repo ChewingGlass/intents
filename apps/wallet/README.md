@@ -1,16 +1,15 @@
-# Bunker wallet
+# Intents wallet
 
-A wallet for a bunker vault on devnet. The owner's wallet signs only texts. Kora pays every
-network fee through the service's relay, and the vault pays the relay's fee and the rent of what a
-text creates. Each action asks the intents service for a plan, shows the text that the owner
-signs, and sends the transactions after the owner signs it.
+A wallet for Vector accounts on devnet. The owner's wallet signs only texts, and a text verifier
+program checks each signature. Kora pays every network fee, and the account's vault (its system PDA)
+pays the relay. Design: `packages/sdp-intents/research/vector-text-verifiers.md`.
 
 ## Run it
 
 ```sh
 pnpm --filter @sdp/intents-verifier build:wasm
 cargo run -p sdp-intents-service -- --cluster devnet --rpc https://api.devnet.solana.com --listen 127.0.0.1:8790
-pnpm --filter bunker-wallet dev
+pnpm --filter intents-wallet dev
 ```
 
 The dev server forwards `/api` to the service on port 8790. A build for the hosted demo reads
@@ -25,39 +24,18 @@ The wallet plugin remembers the connected wallet. On a later visit the page show
 wallet page while the wallet reconnects and the session starts (`src/ShellSkeleton.tsx`). It shows
 the connect page only when setup fails, asks for funds, or finds no wallet to reconnect.
 
-## Post-quantum owner
+## Accounts, scopes and owners
 
-The connect page offers a post-quantum bunker (`src/onboarding`). The create flow makes a 24-word
-mnemonic and shows it once. The page derives an ML-DSA-44 key from it with `@sdp/owner-keys` and
-stores only the key's seed, encrypted with a passkey's PRF secret. It never stores the mnemonic.
-The restore flow takes the words again. The relay then registers the key account
-(`POST /v1/owner-keys`) and opens the bunker, and the owner approves the open text with one passkey
-prompt. A retry continues from the step that failed. Each signature unlocks the seed for one call
-and zeroes the secret key after it signs.
-
-The page opens the bunker at a one-time create key. It keeps the key in IndexedDB until the open
-lands, then deletes it. A session starts from the first bunker that the owner's key account lists.
-A session refuses an ML-DSA-44 owner whose key account does not exist, and the connect page then
-offers the restore flow, which registers the key.
-
-A send that does not fit one transaction with its 2,420-byte signature goes in two: the relay first
-writes the signature to its signature buffer, then sends the execute that reads it. The relay's fee
-counts the signature of both transactions.
-
-The Owner key page moves the bunker to a new key in two steps. The new key is a post-quantum key
-that the passkey keeps in its `next` seed slot, a Solana wallet in this browser, or a key on another
-device. A key in this browser signs a test message first, which the page checks as the bunker would.
-The current owner then signs `bunker/owner.propose`, which names the new key and an expiry six days
-out, and lists nothing. The new key accepts in the same page, or on its own device through a link
-(`#accept?…`) that names the vault, the bunker, the key, its kind and the expiry. The accept page
-checks that the bunker stores that proposal. A Solana wallet signs and pays for its own accept. A
-post-quantum key signs the accept text, and the relay sponsors the accept. The page then connects as
-the new key, and a post-quantum key moves from the `next` slot to `current`.
-
-On devnet the passkey signs in the wallet's origin. A mainnet build must name another signer
-origin: `SIGNER_ORIGIN` has the type `SignerOriginOf<typeof CLUSTER>`, so a mainnet build with the
-wallet's own origin does not type-check, and the page refuses a relying party that is the wallet's
-host or a parent domain of it.
+- One key opens many accounts, each at an index. `src/devnet/session.ts` finds them with
+  `POST /v1/vector-wallets/discover`: the derived indexes of the open scope and of each chosen scope,
+  plus the accounts that this browser recorded. The page derives each address itself and drops any
+  the service names that it cannot reproduce. The Wallets page switches and opens accounts.
+- A scope is a registry account that limits an account. The Scope page reads it, and edits go
+  through registry scope intents. An open account creates a scoped one with `POST .../setup`.
+- The Owner key page moves an account with Vector `Migrate` to a new Ed25519 key, after that key
+  signs a test message.
+- An ML-DSA-44 owner needs a payer wallet that signs v1 transactions, which the page does not wire
+  yet (`src/devnet/ml-dsa-44-wallet.ts`).
 
 ## Smoke suite
 

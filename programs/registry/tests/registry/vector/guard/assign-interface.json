@@ -1,0 +1,13 @@
+{
+  "spec": "sdp-intents@2",
+  "kind": "interface",
+  "id": "chewing.glass/test.assign",
+  "version": "1.0.0",
+  "inputs": [
+    { "name": "wallet", "type": "address", "signer": true },
+    { "name": "program", "type": "address" }
+  ],
+  "outputs": [],
+  "display": "Assign {inputs.wallet} to {inputs.program}",
+  "postConditions": []
+}

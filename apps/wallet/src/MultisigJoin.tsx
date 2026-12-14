@@ -13,7 +13,6 @@ import { useEffect, useState } from "react";
 import { labelRow } from "@/devnet/book-label";
 import { describeUnknown } from "@/devnet/errors";
 import { followedRow } from "@/devnet/followed-multisigs";
-import { useLane } from "@/devnet/lanes";
 import { findMultisig, type MultisigReading } from "@/devnet/multisig-reading";
 import { useSession } from "@/devnet/session-context";
 import { nameText, shownName } from "@/names";
@@ -166,12 +165,11 @@ function AddForm(props: Props) {
 function FoundMultisig(props: Props & { multisig: MultisigReading }) {
   const { multisig } = props;
   const session = useSession();
-  const lane = useLane();
   const [name, setName] = useState("");
   const adding = useMutation({
-    mutationFn: async (taken: number) => {
+    mutationFn: async () => {
       const row = followedRow({ address: multisig.address, name: name.trim() });
-      const landed = await labelRow(session, props.commands.context, taken, row);
+      const landed = await labelRow(session, props.commands.context, row);
       await props.onAdd(multisig, landed);
     },
   });
@@ -206,8 +204,8 @@ function FoundMultisig(props: Props & { multisig: MultisigReading }) {
       {adding.isError && <TransactionFailure error={adding.error} />}
       <Button
         className="self-start"
-        disabled={added || name.trim() === "" || lane === null || adding.isPending}
-        onClick={() => lane !== null && adding.mutate(lane)}
+        disabled={added || name.trim() === "" || adding.isPending}
+        onClick={() => adding.mutate()}
       >
         {added ? "Already added" : adding.isPending ? "Signing the label…" : "Add multisig"}
       </Button>

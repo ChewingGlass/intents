@@ -1,0 +1,93 @@
+use alloc::{format, string::String};
+
+use sdp_intents_spec::Address;
+
+use crate::{base58, RenderError};
+
+/// Consecutive steps share an implementation line only when their exact IDs agree.
+pub struct AtomicFlowText {
+    text: String,
+    implementation: String,
+    window: String,
+    signer_source: String,
+}
+
+impl AtomicFlowText {
+    pub fn new(signer: &Address) -> Self {
+        Self {
+            text: String::from("Flow"),
+            implementation: String::new(),
+            window: String::new(),
+            signer_source: format!(" from {} to ", base58(signer)),
+        }
+    }
+
+    pub fn push(&mut self, step: &str) -> Result<(), RenderError> {
+        let (body, window) = step.rsplit_once("\n\nValid: ").ok_or(RenderError::BadTemplate)?;
+        let (implementation, outcome) = body.split_once("\n\n").ok_or(RenderError::BadTemplate)?;
+
+        if self.window.is_empty() {
+            self.window.push_str(window);
+        }
+
+        if self.window != window || implementation.is_empty() || implementation.contains(char::is_whitespace) {
+            return Err(RenderError::BadTemplate);
+        }
+
+        if self.implementation != implementation {
+            self.text.push('\n');
+            self.text.push_str(implementation);
+            self.implementation.clear();
+            self.implementation.push_str(implementation);
+        }
+
+        // The first ` to ` in a compact line fixes where the signer address goes.
+        let compact = if outcome.starts_with("transfer ") {
+            outcome
+                .split_once(&self.signer_source)
+                .filter(|(before, _)| !before.contains(" to ") && !before.contains('\n'))
+        } else {
+            None
+        };
+        match compact {
+            Some((before, after)) => {
+                self.text.push_str("\n  ");
+                self.text.push_str(before);
+                self.text.push_str(" to ");
+                self.text.push_str(&after.replace('\n', "\n    "));
+            }
+            None => {
+                self.text.push_str("\n  > ");
+                self.text.push_str(&outcome.replace('\n', "\n    "));
+            }
+        }
+
+        Ok(())
+    }
+
+    pub fn finish(self) -> String {
+        format!("{}\n\nValid: {}", self.text, self.window)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_flow_makes_the_actual_signer_implicit_without_eliding_other_sources() {
+        let signer = Address([1; 32]);
+        let mut flow = AtomicFlowText::new(&signer);
+        let from = base58(&signer);
+        let step = |outcome| format!("org/transfer@1.0.0\n\n{outcome}\n\nValid: window");
+        flow.push(&step(format!("transfer 1 SOL from {from} to \"go to Bob\""))).unwrap();
+        flow.push(&step("transfer 1 SOL from Alice to Bob".into())).unwrap();
+        flow.push(&step(format!("transfer \"send to me\" from {from} to Bob"))).unwrap();
+        flow.push(&step("transfer 1 SOL to Bob".into())).unwrap();
+
+        assert_eq!(
+            flow.finish(),
+            format!("Flow\norg/transfer@1.0.0\n  transfer 1 SOL to \"go to Bob\"\n  > transfer 1 SOL from Alice to Bob\n  > transfer \"send to me\" from {from} to Bob\n  > transfer 1 SOL to Bob\n\nValid: window")
+        );
+    }
+}

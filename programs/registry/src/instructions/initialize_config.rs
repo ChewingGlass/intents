@@ -6,9 +6,8 @@ use crate::state::config::RegistryConfigV1;
 use crate::state::wire::PodBool;
 use crate::state::CONFIG_SEED;
 
-/// Only the program's upgrade authority creates the config, so no one can take it between the
-/// deploy and its first use. Organizations start gated. The upgrade authority names the admin and
-/// the definition pause authority, two separate keys.
+/// Only the upgrade authority creates the config, so no one can claim it after deployment.
+/// Organizations start gated.
 #[derive(Accounts)]
 pub struct InitializeConfig {
     #[account(mut)]
@@ -30,6 +29,7 @@ pub struct InitializeConfig {
 pub struct InitializeConfigArgs {
     pub admin: Address,
     pub pause_authority: Address,
+    pub pause_admin: Address,
 }
 
 pub fn initialize_config(ctx: &mut Context<InitializeConfig>, args: InitializeConfigArgs) -> Result<()> {
@@ -37,17 +37,16 @@ pub fn initialize_config(ctx: &mut Context<InitializeConfig>, args: InitializeCo
     config.admin = args.admin;
     config.organizations_gated = PodBool::from(true);
     config.pause_authority = args.pause_authority;
+    config.pause_admin = args.pause_admin;
 
     Ok(())
 }
 
-fn program_data_address() -> Address {
+pub(super) fn program_data_address() -> Address {
     anchor_lang::find_program_address(&[crate::ID.as_ref()], &LOADER).0
 }
 
-/// The upgrade authority in the registry's program data. A program with no upgrade authority
-/// has none, so its config cannot be created.
-fn stored_upgrade_authority(program_data: &UncheckedAccount) -> Result<Address> {
+pub(super) fn stored_upgrade_authority(program_data: &UncheckedAccount) -> Result<Address> {
     let data = program_data.try_borrow()?;
     let authority = program_data_authority(&data).ok_or(RegistryError::NotUpgradeAuthority)?;
 

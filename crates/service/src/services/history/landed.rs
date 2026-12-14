@@ -1,7 +1,6 @@
 //! One landed transaction of a wallet's history, read from RPC's `getTransaction` answer with the
 //! transaction in base64: every registry call, top-level or inner, in the order that it ran. An
-//! inner call keeps the top-level instruction that made it, such as a bunker's `execute`, which
-//! holds the owner's signature. [`program_calls`] reads the calls of another program the same way.
+//! inner call keeps the top-level instruction that made it, such as a Vector verifier's `Verify`.
 
 use base64::Engine as _;
 use serde_json::Value;
@@ -51,38 +50,20 @@ impl LandedRead {
             .top_level
             .iter()
             .zip(0u64..)
-            .flat_map(|(parent, position)| {
+            .flat_map(|(top_level, position)| {
                 let made = decoded
                     .inner
                     .iter()
                     .filter(move |inner| inner.parent == position)
                     .filter_map(move |inner| registry_call(&inner.call))
-                    .map(move |call| RegistryCall { parent: Some(parent.clone()), ..call });
+                    .map(move |call| RegistryCall { parent: Some(top_level.clone()), ..call });
 
-                registry_call(parent).into_iter().chain(made)
+                registry_call(top_level).into_iter().chain(made)
             })
             .collect();
 
         Ok(Self { calls, lamports_change: lamports_change(decoded.meta, &decoded.keys, wallet) })
     }
-}
-
-/// Every call of `program` in a landed transaction, top-level or inner, in the order that it ran.
-pub fn program_calls(answer: &Value, program: &Address) -> Result<Vec<ProgramCall>, String> {
-    let decoded = Decoded::read(answer)?;
-
-    Ok(decoded
-        .top_level
-        .iter()
-        .zip(0u64..)
-        .flat_map(|(top_level, position)| {
-            let made = decoded.inner.iter().filter(move |inner| inner.parent == position).map(|inner| &inner.call);
-
-            std::iter::once(top_level).chain(made)
-        })
-        .filter(|call| call.program == *program)
-        .cloned()
-        .collect())
 }
 
 /// A transaction's instructions with their keys resolved, and its status meta.

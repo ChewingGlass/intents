@@ -1,0 +1,27 @@
+{
+  "spec": "sdp-intents@2",
+  "kind": "implementation",
+  "id": "chewing.glass/test.token2022CloseAuthority",
+  "version": "1.0.0",
+  "cluster": "mainnet",
+  "implements": "chewing.glass/test.tokenCloseAuthority@^1",
+  "message": "give the close authority of Token-2022 account {inputs.account} of {inputs.wallet} to {inputs.authority}",
+  "recipe": {
+    "kind": "static",
+    "accounts": [
+      { "name": "account", "address": "{inputs.account}", "writable": true },
+      { "name": "wallet", "address": "{inputs.wallet}", "signer": true }
+    ],
+    "instructions": [
+      {
+        "program": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+        "accounts": ["account", "wallet"],
+        "data": [
+          { "value": "060301", "encoding": "hex" },
+          { "value": "{inputs.authority}", "encoding": "address" }
+        ]
+      }
+    ]
+  },
+  "postConditions": []
+}

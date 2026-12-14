@@ -1,0 +1,448 @@
+//! A Squads member that is a Vector account. The wallet's system address is the member. The owner
+//! signs the text of each vote, and the Vector program runs it through a passthrough.
+
+use anchor_lang::solana_program::instruction::Instruction;
+use anchor_v2_testing::litesvm::types::TransactionMetadata;
+use registry::instruction as ix;
+use registry::{NarrowScopeArgs, RegistryError, ScopeEntryArgs};
+use scope_guard::state::TimingRule;
+use scope_guard::GuardError;
+use sdp_intents_builder::BuildError;
+use sdp_intents_spec::scope::Scope;
+use sdp_intents_spec::wire::PodU32;
+use sdp_intents_spec::Intent;
+use sdp_intents_vector_text::VectorTextError;
+
+use crate::intents::{Published, VerifyAccounts};
+use crate::svm::{send, SOL};
+use crate::vector::guard::{cap, guarded_owner, Guarded};
+use crate::vector::scope::{capped, entry, install, Scopes};
+use crate::vector::{
+    self as fixture, mldsa44, open_owner, system_address, use_signature, verify_error, TextTransaction,
+};
+
+use super::*;
+
+pub(super) enum Wallet {
+    Plain(Box<fixture::Setup>),
+    Guarded(Box<Guarded>),
+}
+
+impl Wallet {
+    pub(super) fn setup(&mut self) -> &mut fixture::Setup {
+        match self {
+            Self::Plain(setup) => setup.as_mut(),
+            Self::Guarded(guarded) => &mut guarded.setup,
+        }
+    }
+
+    pub(super) fn guarded(&mut self) -> Result<&mut Guarded, Failure> {
+        match self {
+            Self::Guarded(guarded) => Ok(guarded),
+            Self::Plain(_) => Err(failure("the wallet has no guard".to_owned())),
+        }
+    }
+}
+
+pub(super) enum Scoping {
+    Open,
+    Scope(Vec<ScopeEntryArgs>),
+    Guarded,
+    MlDsa44,
+}
+
+const ML_SEED: u8 = 7;
+
+/// The Squads fixture and the Vector fixture of its voter. The Squads fixture holds the SVM. The
+/// Vector fixture reads its nonces from it only while `with_wallet` runs.
+pub(super) struct Member {
+    pub(super) squads: Setup,
+    pub(super) wallet: Wallet,
+    ml_seed: Option<u8>,
+}
+
+impl Member {
+    pub(super) fn new(scoping: Scoping) -> Result<Self, Failure> {
+        Self::with_permissions(scoping, ALL_PERMISSIONS)
+    }
+
+    pub(super) fn with_permissions(scoping: Scoping, permissions: u8) -> Result<Self, Failure> {
+        let (owner, scope) = match scoping {
+            Scoping::Open => (open_owner(), None),
+            Scoping::MlDsa44 => (open_owner(), None),
+            Scoping::Scope(_) | Scoping::Guarded => (guarded_owner(), Some(Scopes::new().key)),
+        };
+        let voter = match scoping {
+            Scoping::MlDsa44 => mldsa44::voter(ML_SEED),
+            Scoping::Open | Scoping::Scope(_) | Scoping::Guarded => system_address(&owner, scope),
+        };
+        let ml_seed = matches!(scoping, Scoping::MlDsa44).then_some(ML_SEED);
+        let mut squads = setup(&voter, permissions)?;
+        let published = transfer_published(&squads.organization)?;
+        let svm = core::mem::replace(&mut squads.svm, LiteSVM::new());
+        let mut vector = fixture::Setup::around(svm, published)?;
+        let wallet = match scoping {
+            Scoping::Open => {
+                vector.svm.airdrop(&voter, 3 * SOL).map_err(|failed| failure(format!("{:?}", failed.err)))?;
+                Wallet::Plain(Box::new(vector))
+            }
+            Scoping::MlDsa44 => {
+                mldsa44::install(&mut vector, ML_SEED)?;
+                vector.svm.airdrop(&voter, 3 * SOL).map_err(|failed| failure(format!("{:?}", failed.err)))?;
+                Wallet::Plain(Box::new(vector))
+            }
+            Scoping::Scope(entries) => {
+                let scope = Scopes::new();
+                scope.create(&mut vector, entries, 300)?;
+                install(&mut vector, guarded_owner(), scope.key)?;
+                Wallet::Plain(Box::new(vector))
+            }
+            Scoping::Guarded => Wallet::Guarded(Box::new(Guarded::around(vector)?)),
+        };
+        let mut member = Self { squads, wallet, ml_seed };
+        member.swap_svm();
+
+        if member.wallet.setup().wallet.system_address() != voter {
+            return Err(failure("the wallet is not the voter".to_owned()));
+        }
+
+        Ok(member)
+    }
+
+    fn swap_svm(&mut self) {
+        core::mem::swap(&mut self.squads.svm, &mut self.wallet.setup().svm);
+    }
+
+    pub(super) fn with_wallet<T>(&mut self, run: impl FnOnce(&mut Wallet) -> T) -> T {
+        self.swap_svm();
+        let result = run(&mut self.wallet);
+        self.swap_svm();
+
+        result
+    }
+
+    pub(super) fn payer(&mut self) -> Keypair {
+        self.wallet.setup().payer.insecure_clone()
+    }
+
+    pub(super) fn signed(&mut self, plan: &Plan) -> Result<Vec<Instruction>, Failure> {
+        let ml_seed = self.ml_seed;
+
+        self.with_wallet(|wallet| {
+            let setup = wallet.setup();
+            let statement = setup.prepare(plan, None)?;
+            let text = statement.text.clone();
+
+            owner_instructions(setup, ml_seed, statement, &text)
+        })
+    }
+
+    /// The text that the owner signs for `plan`.
+    pub(super) fn text(&mut self, plan: &Plan) -> Result<String, Failure> {
+        self.with_wallet(|wallet| wallet.setup().prepare(plan, None).map(|statement| statement.text))
+    }
+
+    /// The instructions of `plan` with the owner's signature over `edit` of its text.
+    pub(super) fn signed_text(
+        &mut self,
+        plan: &Plan,
+        edit: impl FnOnce(&str) -> String,
+    ) -> Result<Vec<Instruction>, Failure> {
+        let ml_seed = self.ml_seed;
+
+        self.with_wallet(|wallet| {
+            let setup = wallet.setup();
+            let statement = setup.prepare(plan, None)?;
+            let text = edit(&statement.text);
+
+            owner_instructions(setup, ml_seed, statement, &text)
+        })
+    }
+
+    /// Lands `plan` with a relay payment of `fee` that the owner signs.
+    pub(super) fn land_paid(
+        &mut self,
+        plan: &Plan,
+        fee: core::num::NonZeroU64,
+    ) -> Result<TransactionMetadata, Failure> {
+        let ml_seed = self.ml_seed;
+        let instructions = self.with_wallet(|wallet| {
+            let setup = wallet.setup();
+            let statement = setup.prepare_with_relay(plan, None, Some(fee))?;
+            let text = statement.text.clone();
+
+            owner_instructions(setup, ml_seed, statement, &text)
+        })?;
+
+        self.send(&instructions)
+    }
+
+    /// Adds `entries` to the scope, as its authority.
+    pub(super) fn widen_scope(&mut self, entries: Vec<ScopeEntryArgs>) -> Result<(), Failure> {
+        self.with_wallet(|wallet| {
+            let scopes = Scopes::new();
+
+            scopes.change(wallet.setup(), ix::ScopeWiden { args: entries }, &scopes.admin).map(drop)
+        })
+    }
+
+    /// Removes the entries of `rules` from the scope, as its authority.
+    pub(super) fn narrow_scope(&mut self, rules: &[&str]) -> Result<(), Failure> {
+        self.with_wallet(|wallet| {
+            let setup = wallet.setup();
+            let scopes = Scopes::new();
+            let data = setup.svm.get_account(&scopes.key).ok_or_else(|| failure("no scope".to_owned()))?.data;
+            let stored = Scope::parse(&data).map_err(|error| failure(format!("{error:?}")))?;
+            let hash = |rule: &str| {
+                stored
+                    .entries
+                    .iter()
+                    .find(|entry| entry.rule().is_ok_and(|held| held == rule))
+                    .map(|entry| solana_sha256_hasher::hash(bytemuck::bytes_of(entry)).to_bytes())
+                    .ok_or_else(|| failure(format!("the scope holds no `{rule}`")))
+            };
+            let remove = rules.iter().map(|rule| hash(rule)).collect::<Result<_, _>>()?;
+            let args = NarrowScopeArgs { remove, replace: Vec::new() };
+
+            scopes.change(setup, ix::ScopeNarrow { args }, &scopes.admin).map(drop)
+        })
+    }
+
+    pub(super) fn send(&mut self, instructions: &[Instruction]) -> Result<TransactionMetadata, Failure> {
+        let payer = self.payer();
+
+        send(&mut self.squads.svm, instructions, &[&payer])
+    }
+
+    pub(super) fn land(&mut self, plan: &Plan) -> Result<TransactionMetadata, Failure> {
+        let instructions = self.signed(plan)?;
+        let payer = self.payer();
+
+        send(&mut self.squads.svm, &instructions, &[&payer])
+    }
+
+    pub(super) fn propose(&mut self, index: u64) -> Result<TransactionMetadata, Failure> {
+        let fee_payer = self.payer().pubkey();
+        let options = ProposalOptions {
+            registry_rent_payer: Some(fee_payer),
+            transaction_index: Some(index),
+            ..ProposalOptions::default()
+        };
+        let plan = propose_transfer(&self.squads, &fee_payer, Transfer::Static, &options)?;
+
+        self.land(&plan)
+    }
+
+    pub(super) fn vote_plan(&mut self, vote: Vote, index: u64) -> Result<Plan, Failure> {
+        let fee_payer = self.payer().pubkey();
+
+        vote_plan(&self.squads, vote, index, &fee_payer)
+    }
+
+    pub(super) fn vote(&mut self, vote: Vote, index: u64) -> Result<TransactionMetadata, Failure> {
+        let plan = self.vote_plan(vote, index)?;
+
+        self.land(&plan)
+    }
+
+    pub(super) fn advance_seconds(&mut self, seconds: i64) {
+        let mut clock = self.squads.svm.get_sysvar::<solana_clock::Clock>();
+        clock.unix_timestamp = clock.unix_timestamp.saturating_add(seconds);
+        self.squads.svm.set_sysvar(&clock);
+    }
+
+    pub(super) fn transferred(&self) -> u64 {
+        lamports(&self.squads.svm, &self.squads.to)
+    }
+}
+
+/// The instructions of `statement`, with the signature of `text` by the owner of the wallet.
+fn owner_instructions(
+    setup: &mut fixture::Setup,
+    ml_seed: Option<u8>,
+    statement: TextTransaction,
+    text: &str,
+) -> Result<Vec<Instruction>, Failure> {
+    match ml_seed {
+        Some(seed) => mldsa44::instructions(setup, statement, seed, text),
+        None => statement.instructions(setup.owner.sign_message(text.as_bytes()).as_ref(), None),
+    }
+}
+
+/// The published `system.token.transfer`, whose registry accounts the scope entries read.
+fn transfer_published(organization: &Organization) -> Result<Published, Failure> {
+    let mut catalog = catalog(organization);
+    let interface = catalog.compile_interface(definitions::TOKEN_TRANSFER).map_err(report)?.bytes.clone();
+    let implementation = catalog.compile_implementation(definitions::SYSTEM_TRANSFER).map_err(report)?.bytes.clone();
+    let version = |kind, name, document: &[u8]| {
+        let target = DocumentTarget::of(document)?;
+
+        crate::client::version_address(kind, &organization.address, name, &target.version)
+            .ok_or_else(|| failure("a document has no version account".to_owned()))
+    };
+    let accounts = VerifyAccounts {
+        interface_index: organization.index(DocumentKind::Interface, "token.transfer"),
+        implementation_index: organization.index(DocumentKind::Implementation, "system.token.transfer"),
+        interface_version: version(DocumentKind::Interface, "token.transfer", &interface)?,
+        implementation_version: version(DocumentKind::Implementation, "system.token.transfer", &implementation)?,
+    };
+    let organization = Organization {
+        name: organization.name.clone(),
+        address: organization.address,
+        authority: organization.authority.insecure_clone(),
+    };
+
+    Ok(Published {
+        organization,
+        accounts,
+        interface: definitions::TOKEN_TRANSFER,
+        implementation: definitions::SYSTEM_TRANSFER,
+    })
+}
+
+const SECOND_INDEX: u64 = NEXT_INDEX + 1;
+
+#[test]
+fn an_open_vector_member_proposes_approves_and_executes_a_stored_transfer() {
+    let mut member = Member::new(Scoping::Open).unwrap();
+
+    member.propose(NEXT_INDEX).unwrap();
+    assert_eq!(proposal_status(&member.squads, NEXT_INDEX), Some(ACTIVE));
+    member.vote(Vote::Approve, NEXT_INDEX).unwrap();
+    assert_eq!(proposal_status(&member.squads, NEXT_INDEX), Some(APPROVED));
+    assert_eq!(member.transferred(), 0);
+
+    member.vote(Vote::Execute, NEXT_INDEX).unwrap();
+    assert_eq!(member.transferred(), SOL);
+}
+
+#[test]
+fn an_ml_dsa_44_member_proposes_approves_and_executes_a_stored_transfer() {
+    let mut member = Member::new(Scoping::MlDsa44).unwrap();
+
+    member.propose(NEXT_INDEX).unwrap();
+    assert_eq!(proposal_status(&member.squads, NEXT_INDEX), Some(ACTIVE));
+    member.vote(Vote::Approve, NEXT_INDEX).unwrap();
+    assert_eq!(proposal_status(&member.squads, NEXT_INDEX), Some(APPROVED));
+
+    member.vote(Vote::Execute, NEXT_INDEX).unwrap();
+    assert_eq!(member.transferred(), SOL);
+}
+
+#[test]
+fn an_ml_dsa_44_member_pays_the_relay_fee_that_it_signed() {
+    let mut member = Member::new(Scoping::MlDsa44).unwrap();
+    member.propose(NEXT_INDEX).unwrap();
+    let plan = member.vote_plan(Vote::Approve, NEXT_INDEX).unwrap();
+    let fee = core::num::NonZeroU64::new(5_000).unwrap();
+    let voter = mldsa44::voter(ML_SEED);
+    let before = lamports(&member.squads.svm, &voter);
+
+    member.land_paid(&plan, fee).unwrap();
+    assert_eq!(proposal_status(&member.squads, NEXT_INDEX), Some(APPROVED));
+    assert_eq!(before - lamports(&member.squads.svm, &voter), fee.get());
+}
+
+#[test]
+fn a_guarded_vector_member_runs_the_same_flow() {
+    let mut member = Member::new(Scoping::Guarded).unwrap();
+    member.with_wallet(|wallet| wallet.guarded()?.set_rules(&[cap(Address::default(), SOL)], &[])).unwrap();
+
+    member.propose(NEXT_INDEX).unwrap();
+    member.vote(Vote::Approve, NEXT_INDEX).unwrap();
+    member.vote(Vote::Execute, NEXT_INDEX).unwrap();
+    assert_eq!(member.transferred(), SOL);
+}
+
+#[test]
+fn a_guard_cooldown_spaces_the_votes_of_a_vector_member() {
+    let mut member = Member::new(Scoping::Guarded).unwrap();
+    member.propose(NEXT_INDEX).unwrap();
+    let plan = member.vote_plan(Vote::Approve, NEXT_INDEX).unwrap();
+    let planned = plan.intents.first().unwrap();
+    let interface = scope_guard::interface_key(Intent::parse(&planned.intent).unwrap().interface());
+    let cooldown = TimingRule { interface, delay: PodU32::new(0), cooldown: PodU32::new(12) };
+    member.with_wallet(|wallet| wallet.guarded()?.set_rules(&[cap(Address::default(), SOL)], &[cooldown])).unwrap();
+    member.propose(SECOND_INDEX).unwrap();
+
+    member.vote(Vote::Approve, NEXT_INDEX).unwrap();
+    let refused = member.vote(Vote::Approve, SECOND_INDEX).unwrap_err();
+    assert!(refused.is(GuardError::Cooldown), "{refused}");
+    assert_eq!(proposal_status(&member.squads, SECOND_INDEX), Some(ACTIVE));
+
+    member.advance_seconds(12);
+    member.vote(Vote::Approve, SECOND_INDEX).unwrap();
+    assert_eq!(proposal_status(&member.squads, SECOND_INDEX), Some(APPROVED));
+}
+
+#[test]
+fn a_scope_without_the_squads_interfaces_refuses_every_vote() {
+    let transfers_only = vec![entry("interface:chewing.glass/token.transfer@^1", vec![])];
+    let mut member = Member::new(Scoping::Scope(transfers_only)).unwrap();
+
+    let refused = member.propose(NEXT_INDEX).unwrap_err();
+    assert!(refused.is(RegistryError::OutOfScope), "{refused}");
+    assert_eq!(proposal_status(&member.squads, NEXT_INDEX), None);
+}
+
+#[test]
+fn a_vote_signed_for_another_proposal_or_replayed_is_refused() {
+    let mut member = Member::new(Scoping::Open).unwrap();
+    member.propose(NEXT_INDEX).unwrap();
+    member.propose(SECOND_INDEX).unwrap();
+    let first = member.vote_plan(Vote::Approve, NEXT_INDEX).unwrap();
+    let second = member.vote_plan(Vote::Approve, SECOND_INDEX).unwrap();
+    let first = member.signed(&first).unwrap();
+    let mut second = member.signed(&second).unwrap();
+    use_signature(&first, &mut second).unwrap();
+    let payer = member.payer();
+
+    let refused = send(&mut member.squads.svm, &second, &[&payer]).unwrap_err();
+    assert_eq!(refused.error, verify_error(VectorTextError::WrongSignature), "{refused}");
+    assert_eq!(proposal_status(&member.squads, SECOND_INDEX), Some(ACTIVE));
+
+    send(&mut member.squads.svm, &first, &[&payer]).unwrap();
+    assert_eq!(proposal_status(&member.squads, NEXT_INDEX), Some(APPROVED));
+
+    let replayed = send(&mut member.squads.svm, &first, &[&payer]).unwrap_err();
+    assert_eq!(replayed.error, verify_error(BuildError::Refused), "{replayed}");
+    assert_eq!(proposal_status(&member.squads, SECOND_INDEX), Some(ACTIVE));
+}
+
+/// The scope admits the three votes and a transfer of at most `ceiling` lamports.
+fn votes_and_a_transfer_of_at_most(ceiling: u64) -> Scoping {
+    let votes = ["multisig.propose@^1", "multisig.approve@^2", "multisig.execute@^2"]
+        .map(|interface| entry(&format!("interface:chewing.glass/{interface}"), vec![]));
+
+    Scoping::Scope(votes.into_iter().chain([capped(ceiling)]).collect())
+}
+
+#[test]
+fn a_scope_limit_binds_the_transfer_that_a_vote_stores() {
+    let mut member = Member::new(votes_and_a_transfer_of_at_most(SOL - 1)).unwrap();
+
+    let refused = member.propose(NEXT_INDEX).unwrap_err();
+    assert!(refused.is(RegistryError::OutOfScope), "{refused}");
+
+    let mut member = Member::new(votes_and_a_transfer_of_at_most(SOL)).unwrap();
+    member.propose(NEXT_INDEX).unwrap();
+    member.vote(Vote::Approve, NEXT_INDEX).unwrap();
+    member.vote(Vote::Execute, NEXT_INDEX).unwrap();
+    assert_eq!(member.transferred(), SOL);
+}
+
+/// A Vector member proposes and approves the stored transfer, then executes it.
+#[test]
+#[ignore]
+fn measure_vector_member_execute() {
+    let mut member = Member::new(Scoping::Open).unwrap();
+    member.propose(NEXT_INDEX).unwrap();
+    member.vote(Vote::Approve, NEXT_INDEX).unwrap();
+
+    let plan = member.vote_plan(Vote::Execute, NEXT_INDEX).unwrap();
+    let instructions = member.signed(&plan).unwrap();
+    let payer = member.payer();
+    let sent = send(&mut member.squads.svm, &instructions, &[&payer]).unwrap();
+    assert_eq!(member.transferred(), SOL);
+    fixture::report("MEASURE vector member squads execute", &payer, &instructions, &sent).unwrap();
+}

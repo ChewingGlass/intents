@@ -1,0 +1,28 @@
+{
+  "spec": "sdp-intents@2",
+  "kind": "implementation",
+  "id": "chewing.glass/test.token2022Approve",
+  "version": "1.0.0",
+  "cluster": "mainnet",
+  "implements": "chewing.glass/test.tokenApprove@^1",
+  "message": "approve {inputs.delegate} to spend {inputs.amount} {inputs.mint} from Token-2022 account {inputs.account} of {inputs.wallet}",
+  "recipe": {
+    "kind": "static",
+    "accounts": [
+      { "name": "account", "address": "{inputs.account}", "writable": true },
+      { "name": "delegate", "address": "{inputs.delegate}" },
+      { "name": "wallet", "address": "{inputs.wallet}", "signer": true }
+    ],
+    "instructions": [
+      {
+        "program": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+        "accounts": ["account", "delegate", "wallet"],
+        "data": [
+          { "value": "04", "encoding": "hex" },
+          { "value": "{inputs.amount}", "encoding": "u64le" }
+        ]
+      }
+    ]
+  },
+  "postConditions": []
+}

@@ -1,4 +1,4 @@
-// The Cloudflare half of `scripts/host.mjs`: builds the bunker wallet and the registry explorer,
+// The Cloudflare half of `scripts/host.mjs`: builds the wallet and the registry explorer,
 // deploys each to its Pages project with the service's origin, and checks both from outside.
 // Wrangler uses its own login or `CLOUDFLARE_API_TOKEN`.
 
@@ -14,14 +14,16 @@ const WRANGLER = ["npx", "--yes", "wrangler@4.168.0"];
 const PUBLIC_DEVNET = "https://api.devnet.solana.com";
 const ATTEMPTS = 5;
 
-/// Each Pages site: its app folder, its pnpm package, its project, and its build variables.
+/// Each Pages site: its app folder, its pnpm package, its project, its build variables, and whether
+/// its build needs the verifier module.
 function sites(host) {
   return {
     wallet: {
       app: "apps/wallet",
-      pkg: "bunker-wallet",
+      pkg: "intents-wallet",
       project: host.walletProject,
       env: { VITE_REGISTRY_URL: host.registryOrigin },
+      verifier: true,
     },
     registry: {
       app: "apps/intents-playground",
@@ -32,6 +34,7 @@ function sites(host) {
         VITE_PLAYGROUND_RPC: PUBLIC_DEVNET,
         VITE_PLAYGROUND_PAGE_RPC: PUBLIC_DEVNET,
       },
+      verifier: true,
     },
   };
 }
@@ -48,7 +51,7 @@ function wrangler(host, site, args, { input } = {}) {
 
 async function build(host, name, site) {
   for (const [step, pkg, script, env] of [
-    ["verifier", "@sdp/intents-verifier", "build:wasm", {}],
+    ...(site.verifier ? [["verifier", "@sdp/intents-verifier", "build:wasm", {}]] : []),
     [name, site.pkg, "build", site.env],
   ]) {
     const result = await runLogged({

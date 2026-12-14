@@ -1,11 +1,11 @@
-# The devnet service and its Kora relay on Cloud Run, behind the bunker wallet. `scripts/host.mjs`
+# The devnet service and its Kora relay on Cloud Run, behind the Vector wallet. `scripts/host.mjs`
 # replaces `REGION`, `PROJECT` and each `DIGEST`, and deploys it. The service holds no key. Only
 # Kora holds the fee payer's key, and its port is open only inside the instance.
 #
-# One instance at most, so every request shares one cache, one LiteSVM and one sponsorship budget.
+# One instance at most, so every request shares one cache and one LiteSVM.
 # The instance stops when idle and runs only while it serves a request, which keeps it inside the
 # free tier. The follower stalls between requests, so a value-bearing read stays live and a registry
-# read can be stale. A new instance starts the sponsorship budget again.
+# read can be stale.
 #
 # The runtime account `bunker-runtime` has no project role. It reads only the three secrets below,
 # and the instance has no VPC egress.
@@ -32,21 +32,18 @@ spec:
       containers:
         - name: service
           image: REGION-docker.pkg.dev/PROJECT/intents/sdp-intents-service@sha256:DIGEST
-          # `--bunker-kora-unsafe-public` lets any caller have Kora's fee payer fund a bunker open.
-          # The fee payer holds only devnet SOL.
+          # `--kora-unsafe-public` lets any caller have Kora's fee payer sign a Vector relay
+          # transaction. The fee payer holds only devnet SOL.
           args:
             - --cluster
             - devnet
-            - --bunker-kora
+            - --kora
             - http://127.0.0.1:18093
-            - --bunker-kora-unsafe-public
-            - --bunker-relay-fee
+            - --kora-unsafe-public
+            - --relay-fee
             - "5000"
-            - --bunker-relay-mint
+            - --relay-mint
             - "11111111111111111111111111111111"
-            - --bunker-sponsor-any-owner
-            - --bunker-sponsor-budget
-            - "1000000000"
           ports:
             - containerPort: 8080
           env:

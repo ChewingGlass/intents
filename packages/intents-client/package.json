@@ -8,7 +8,10 @@
   },
   "exports": {
     "./service": "./src/service.ts",
+    "./vector-wallets": "./src/vector-wallets.ts",
+    "./vector-routes": "./src/vector-routes.ts",
     "./browser-wallet": "./src/browser-wallet.ts",
+    "./transaction-layout": "./src/transaction-layout.ts",
     "./encoding": "./src/encoding.ts",
     "./new-keys": "./src/new-keys.ts",
     "./store": "./src/store.ts",

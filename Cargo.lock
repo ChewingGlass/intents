@@ -4198,10 +4198,8 @@ version = "0.1.0"
 dependencies = [
  "bytemuck",
  "proptest",
- "sdp-intents-owner-schemes",
  "sdp-intents-render",
  "sdp-intents-spec",
- "serde_json",
  "solana-sha256-hasher 3.1.0",
 ]
 
@@ -4248,13 +4246,13 @@ dependencies = [
  "sdp-intents-bunker-wire",
  "sdp-intents-compiler",
  "sdp-intents-engine",
- "sdp-intents-message",
- "sdp-intents-owner-schemes",
+ "sdp-intents-guards",
  "sdp-intents-planner",
  "sdp-intents-registry-client",
  "sdp-intents-render",
  "sdp-intents-spec",
  "serde_json",
+ "sha2 0.11.1",
  "solana-address 2.7.0",
 ]
 
@@ -4283,7 +4281,6 @@ dependencies = [
  "base64 0.23.1",
  "bs58",
  "reqwest",
- "sdp-intents-bunker-text",
  "sdp-intents-check-call",
  "sdp-intents-compiler",
  "sdp-intents-engine",
@@ -4500,6 +4497,8 @@ dependencies = [
 name = "sdp-intents-render"
 version = "0.1.0"
 dependencies = [
+ "five8 1.0.0",
+ "proptest",
  "sdp-intents-engine",
  "sdp-intents-spec",
 ]
@@ -4512,11 +4511,12 @@ dependencies = [
  "base64 0.23.1",
  "bs58",
  "clap",
- "fips204",
  "futures-util",
  "orca_whirlpools_core",
  "reqwest",
+ "sdp-intents-bunker-text",
  "sdp-intents-chain",
+ "sdp-intents-check-call",
  "sdp-intents-client",
  "sdp-intents-compiler",
  "sdp-intents-engine",
@@ -4532,11 +4532,9 @@ dependencies = [
  "sha2 0.11.1",
  "solana-address 2.7.0",
  "solana-instruction 3.5.1",
- "solana-keypair",
  "solana-rpc-client",
  "solana-rpc-client-api",
  "solana-signature",
- "solana-signer",
  "solana-transaction",
  "spl-token-2022-interface",
  "spl-token-interface",
@@ -4595,7 +4593,6 @@ version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
  "bs58",
- "fips204",
  "sdp-intents-bunker-proof",
  "sdp-intents-bunker-text",
  "sdp-intents-bunker-wire",
@@ -4603,15 +4600,11 @@ dependencies = [
  "sdp-intents-compiler",
  "sdp-intents-engine",
  "sdp-intents-message",
- "sdp-intents-owner-schemes",
  "sdp-intents-planner",
  "sdp-intents-registry-client",
  "sdp-intents-spec",
  "serde_json",
- "sha2 0.11.1",
  "solana-hash 4.6.0",
- "solana-keypair",
- "solana-signer",
 ]
 
 [[package]]

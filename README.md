@@ -189,7 +189,7 @@ One command checks `main`, pushes it, and brings devnet to it. Run it from the r
 node scripts/ship.mjs                        # every phase
 node scripts/ship.mjs --dry-run              # what each phase would do; it reads devnet and changes nothing
 node scripts/ship.mjs --changed              # only the checks that the diff against origin/main touches
-node scripts/ship.mjs --skip check,smoke     # or --only build,deploy
+node scripts/ship.mjs --skip check           # or --only build,deploy
 ```
 
 | Phase | What it does |
@@ -198,11 +198,9 @@ node scripts/ship.mjs --skip check,smoke     # or --only build,deploy
 | `push` | Fast-forwards `origin/main`. It refuses another branch, changes to tracked files, and a commit whose `%G?` is not `G`. |
 | `build` | Verified builds of the programs in `devnet/programs.json` whose inputs changed, cached in `target/ship-cache`. |
 | `deploy` | Upgrades each program whose devnet hash differs, in the order of `devnet/programs.json`, and checks the hash again. Then it closes leftover buffers and writes each changed IDL. |
-| `plan` | Writes the devnet definitions to a new folder and plans the registry steps that they need. It stops ship on a publish that the registry refuses, and when the tree pins another authority for the organization `bunker` than the bunker program's upgrade authority. |
-| `publish` | Applies only the steps that `plan` lists. The first publish creates the organization `bunker` with the authority that `devnet/organizations/bunker.json` pins. |
-| `bunkers` | Runs `devnet/check-bunkers.mjs`, which sends nothing. It fails on a bunker that does not parse, and on a `bunker` organization that is missing or has another authority than the upgrade authority. |
+| `plan` | Writes the devnet definitions to a new folder and plans the registry steps that they need. It stops ship on a publish that the registry refuses. |
+| `publish` | Applies only the steps that `plan` lists. |
 | `restart` | Rebuilds the verifier module and the service, then restarts Kora, the service and the wallet and playground Vites. |
-| `smoke` | The wallet's smoke suite, `apps/wallet/README.md`, "Smoke suite". |
 
 `--jobs <n>` sets how many checks or builds run at once (default 4). `--keypair` names the upgrade
 authority (default `~/.config/solana/id-dev.json`, or `SHIP_KEYPAIR`). It also signs each registry
@@ -211,7 +209,7 @@ step. An organization that `publish` creates gets it as authority, unless the tr
 Ship needs the Solana 4.3.2 release (`SHIP_SOLANA_BIN` names another folder of it), `solana-verify`
 0.5.2 with Podman or Docker, and the Doppler CLI with access to the project `intents`. The phases that
 read devnet run under `doppler run` with the config `dev_personal`. Without Doppler, ship stops. It
-never uses public devnet. Machine settings, such as `KORA_DIR` and the sponsored owners, go in
+never uses public devnet. Machine settings, such as `KORA_DIR`, go in
 `devnet/.env.local` (see `devnet/local-config.mjs`). Logs go to `target/ship-logs`.
 
 This is a prototype. Its programs are not audited.

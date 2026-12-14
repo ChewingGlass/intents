@@ -29,6 +29,7 @@ struct RegistryConfigV1 {
     admin: Address,
     organizations_gated: PodBool,
     pause_authority: Address,
+    pause_admin: Address,
 }
 
 #[repr(C)]
@@ -71,7 +72,7 @@ struct VersionEntryV1 {
 }
 
 /// The registry's config: its admin, whether only the admin creates organizations, and the definition
-/// pause authority.
+/// pause authority and pause admin.
 pub struct ConfigView<'a> {
     fixed: &'a RegistryConfigV1,
 }
@@ -92,6 +93,10 @@ impl<'a> ConfigView<'a> {
     /// The key that pauses and unpauses any interface or implementation.
     pub fn pause_authority(&self) -> &'a Address {
         &self.fixed.pause_authority
+    }
+
+    pub fn pause_admin(&self) -> &'a Address {
+        &self.fixed.pause_admin
     }
 }
 
@@ -266,7 +271,12 @@ mod tests {
 
     #[test]
     fn layouts_are_pinned() {
-        assert_eq!(size_of::<RegistryConfigV1>(), 65);
+        assert_eq!(size_of::<RegistryConfigV1>(), 97);
+        assert_eq!(align_of::<RegistryConfigV1>(), 1);
+        assert_eq!(core::mem::offset_of!(RegistryConfigV1, admin), 0);
+        assert_eq!(core::mem::offset_of!(RegistryConfigV1, organizations_gated), 32);
+        assert_eq!(core::mem::offset_of!(RegistryConfigV1, pause_authority), 33);
+        assert_eq!(core::mem::offset_of!(RegistryConfigV1, pause_admin), 65);
         assert_eq!(size_of::<OrganizationV1>(), 129);
         assert_eq!(size_of::<VersionIndexV1>(), 219);
         assert_eq!(size_of::<VersionEntryV1>(), 17);

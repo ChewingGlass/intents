@@ -14,8 +14,6 @@ pub(crate) struct CheckData<'a> {
     pub(crate) instructions: &'a [u8],
     /// The book whose labels the message prints, which [`crate::SignedTextPolicy`] judges.
     pub(crate) book: Option<[u8; 32]>,
-    /// The book's hinted entries, each a little-endian `u16`.
-    pub(crate) hints: &'a [u8],
 }
 
 impl<'a> CheckData<'a> {
@@ -37,13 +35,9 @@ impl<'a> CheckData<'a> {
         let [chain_len] = *reader.take(1)?.first_chunk::<1>().ok_or(InnerError::BadData)?;
         let instructions = reader.vec()?;
         reader.vec()?;
-        let (book, hints) = match reader.take(1)? {
-            [0] => (None, &[][..]),
-            [1] => {
-                let (book, hints) = reader.vec()?.split_first_chunk::<32>().ok_or(InnerError::BadData)?;
-
-                (Some(*book), hints)
-            }
+        let book = match reader.take(1)? {
+            [0] => None,
+            [1] => Some(*reader.vec()?.first_chunk::<32>().ok_or(InnerError::BadData)?),
             _ => return Err(InnerError::BadData),
         };
 
@@ -59,7 +53,6 @@ impl<'a> CheckData<'a> {
             guarded: usize::from(layout.guarded()),
             instructions,
             book,
-            hints,
         })
     }
 

@@ -5,12 +5,9 @@
 //! `programs/private-earn/tests/payer_slots.rs` fails when a program's `Accounts` struct disagrees.
 //! Onchain, `sdp-intents-inner-intent` keeps an outer signer out of each intent's span.
 
-use sdp_intents_planner::Instruction;
+use sdp_intents_planner::{Budget, Instruction, Transaction};
 use sdp_intents_registry_client::instruction_discriminator;
 use sdp_intents_spec::Address;
-
-use crate::bunker::execute_accounts as bunker_execute;
-use crate::bunker::BUNKER_PROGRAM;
 
 /// The first account of a relay instruction that names `fee_payer` as a signer or writable where the
 /// program takes no payer.
@@ -43,14 +40,9 @@ pub struct PayerSlots {
     pub slots: &'static [PayerSlot],
 }
 
-/// Every relay instruction that takes the payer, except the bunker's `execute`, whose slots move
-/// with its relay fee ([`execute_slots`]). An instruction of [`RELAY_SHAPES`] that this table does
-/// not name takes the payer nowhere.
-pub const PAYER_SLOTS: [PayerSlots; 9] = [
-    PayerSlots { program: BUNKER_PROGRAM, instruction: "open", slots: &[PayerSlot::Declared(0)] },
-    PayerSlots { program: BUNKER_PROGRAM, instruction: "register_key", slots: &[PayerSlot::Declared(0)] },
-    PayerSlots { program: BUNKER_PROGRAM, instruction: "write_signature_buffer", slots: &[PayerSlot::Declared(0)] },
-    PayerSlots { program: BUNKER_PROGRAM, instruction: "close_signature_buffer", slots: &[PayerSlot::Declared(0)] },
+/// Every relay instruction that takes the payer. An instruction of [`RELAY_SHAPES`] that this table
+/// does not name takes the payer nowhere.
+pub const PAYER_SLOTS: [PayerSlots; 5] = [
     PayerSlots { program: PRIVATE_EARN, instruction: "register", slots: &[PayerSlot::Declared(0)] },
     PayerSlots {
         program: PRIVATE_EARN,
@@ -98,29 +90,11 @@ impl PayerSlot {
 /// The accounts where a relay program takes the transaction's payer.
 fn payer_slots(instruction: &Instruction) -> Vec<usize> {
     let discriminator = |name: &str| instruction.data.starts_with(&instruction_discriminator(name));
-    if instruction.program == BUNKER_PROGRAM && discriminator("execute") {
-        return execute_slots(instruction);
-    }
 
     PAYER_SLOTS
         .iter()
         .find(|entry| entry.program == instruction.program && discriminator(entry.instruction))
         .map_or_else(Vec::new, |entry| entry.slots.iter().filter_map(|slot| slot.position(instruction)).collect())
-}
-
-/// The bunker's `execute` takes the payer as the check's fee payer after its declared accounts and
-/// its payment accounts, and as the payee of a paid execute.
-fn execute_slots(instruction: &Instruction) -> Vec<usize> {
-    let system_fee =
-        instruction.accounts.get(bunker_execute::PAYMENT_MINT).is_some_and(|meta| meta.address == SYSTEM_PROGRAM);
-
-    match paid_execute(instruction) {
-        true => vec![
-            bunker_execute::PAYMENT_RECIPIENT,
-            if system_fee { bunker_execute::SOL_FEE_CHECK } else { bunker_execute::TOKEN_FEE_CHECK },
-        ],
-        false => vec![bunker_execute::UNPAID_CHECK],
-    }
 }
 
 /// The depositor of a ring `shield_private`, or `None` for another instruction.
@@ -132,14 +106,6 @@ pub fn shield_depositor(instruction: &Instruction) -> Option<Address> {
     shield.then(|| instruction.accounts.get(at)).flatten().filter(|meta| meta.role.signer()).map(|meta| meta.address)
 }
 
-/// Whether a bunker's execute pays a relay fee, as its args state after the vault's index.
-fn paid_execute(instruction: &Instruction) -> bool {
-    let accounts: Vec<Address> = instruction.accounts.iter().map(|meta| meta.address).collect();
-
-    crate::bunker::compact_payload(&instruction.data, &accounts)
-        .is_ok_and(|payload| payload.is_some_and(|payload| payload.relay_fee.is_some()))
-}
-
 /// A transaction shape that a relayer's gateway admits: one relay instruction for each step, in
 /// order, and each step names the instructions that it accepts. ComputeBudget instructions may
 /// stand anywhere. The gateway (`sdp_intents_client::relay::Relay`) and the registry's test of
@@ -149,19 +115,10 @@ pub struct RelayShape {
     pub steps: &'static [&'static [&'static str]],
 }
 
-pub const RELAY_SHAPES: [RelayShape; 5] = [
-    RelayShape { program: BUNKER_PROGRAM, steps: &[&["open"]] },
-    RelayShape { program: BUNKER_PROGRAM, steps: &[&["open"], &["execute"]] },
-    RelayShape {
-        program: BUNKER_PROGRAM,
-        steps: &[&["cancel", "execute", "write_signature_buffer", "close_signature_buffer"]],
-    },
-    RelayShape { program: BUNKER_PROGRAM, steps: &[&["register_key"], &["register_key"], &["register_key"]] },
-    RelayShape {
-        program: PRIVATE_EARN,
-        steps: &[&["register", "shield_private", "transfer_private", "execute", "execute_private"]],
-    },
-];
+pub const RELAY_SHAPES: [RelayShape; 1] = [RelayShape {
+    program: PRIVATE_EARN,
+    steps: &[&["register", "shield_private", "transfer_private", "execute", "execute_private"]],
+}];
 
 impl RelayShape {
     /// Whether `instructions`, without their ComputeBudget instructions, are this shape.
@@ -186,39 +143,140 @@ pub const TRANSFER_PRIVATE_DECLARED: usize = 5;
 const SYSTEM_PROGRAM: Address = Address([0; 32]);
 pub const PRIVATE_EARN: Address = sdp_intents_bunker_text::PRIVATE_EARN_PROGRAM;
 
+/// The most compute units that a relayed Vector transaction may request. A relayed SOL send uses
+/// about 113,000 units, and a Squads execute by a Vector member about 287,000. A two-leg Kamino
+/// withdrawal uses 405,000 without the Vector calls. The bound holds each of them with a margin.
+pub const RELAY_COMPUTE_UNIT_LIMIT: u32 = 600_000;
+
+/// The budget of a relayed Vector transaction. A builder that `begin_intent` runs by CPI can need
+/// the largest heap. A v1 transaction that sets no loaded accounts limit can load no account, so
+/// the relay sets the largest.
+pub const RELAY_BUDGET: Budget = Budget {
+    compute_unit_limit: RELAY_COMPUTE_UNIT_LIMIT,
+    loaded_accounts_data_size_limit: Budget::MAXIMUM.loaded_accounts_data_size_limit,
+    heap_size: Budget::MAXIMUM.heap_size,
+};
+
+/// Refuses a budget that charges the relayer a priority fee or requests more than [`RELAY_BUDGET`].
+pub fn check_relay_budget(transaction: &Transaction) -> Result<(), &'static str> {
+    let Budget { compute_unit_limit, loaded_accounts_data_size_limit, heap_size } = transaction.budget;
+    if transaction.priority_fee_lamports != 0 {
+        return Err("a Vector relay pays no priority fee");
+    }
+
+    if compute_unit_limit == 0 {
+        return Err("a Vector relay sets a compute unit limit");
+    }
+
+    if compute_unit_limit > RELAY_BUDGET.compute_unit_limit {
+        return Err("the Vector relay compute unit limit exceeds its bound");
+    }
+
+    if loaded_accounts_data_size_limit != RELAY_BUDGET.loaded_accounts_data_size_limit {
+        return Err("a Vector relay requests the largest loaded accounts data limit");
+    }
+
+    if heap_size > RELAY_BUDGET.heap_size {
+        return Err("the Vector relay heap exceeds its bound");
+    }
+
+    Ok(())
+}
+
+/// Returns the SOL fee of a Vector relay transaction with no payer access inside its primary span.
+/// `transaction` is a decoded message, so its budget holds what its ComputeBudget instructions or
+/// its v1 header request.
+pub fn vector_fee(
+    transaction: &Transaction,
+    programs: crate::vector::VectorPrograms,
+    payer: &Address,
+) -> Result<u64, &'static str> {
+    check_relay_budget(transaction)?;
+
+    let calls = transaction.instructions.iter().filter(|ix| !ix.is_budget()).collect::<Vec<_>>();
+    let [verify, advance, passthrough] = calls.as_slice() else { return Err("wrong Vector relay shape") };
+    if verify.program != programs.ed25519
+        || !verify.data.starts_with(&[0])
+        || advance.program != programs.core
+        || !advance.data.starts_with(&[0])
+        || passthrough.program != programs.core
+    {
+        return Err("wrong Vector relay programs");
+    }
+
+    let vector = verify.accounts.first().ok_or("missing Vector signer")?.address;
+    let wallet = sdp_intents_registry_client::find_program_address(&[&vector.0], &programs.core)
+        .map_err(|_| "invalid Vector system wallet")?;
+    let [1, 1, 1, count, bytes @ ..] = passthrough.data.as_slice() else { return Err("wrong Vector signing mode") };
+    let [_, signer, accounts @ ..] = passthrough.accounts.as_slice() else { return Err("missing Passthrough signer") };
+    if signer.address != vector || advance.accounts.first().map(|meta| meta.address) != Some(vector) {
+        return Err("the Vector signer changed");
+    }
+
+    let tail = count.checked_sub(2).filter(|count| *count > 0).ok_or("missing Vector relay tail")?;
+    let mut cursor = sdp_intents_spec::cursor::ByteCursor::new(bytes, "truncated Passthrough");
+    let mut accounts = accounts;
+    for _ in 0..tail {
+        let call = next_vector_call(&mut cursor, &mut accounts)?;
+        if call.program == *payer || call.accounts.iter().any(|meta| meta.address == *payer) {
+            return Err("the relay payer appears inside the primary span");
+        }
+    }
+
+    let end = next_vector_call(&mut cursor, &mut accounts)?;
+    let fee = next_vector_call(&mut cursor, &mut accounts)?;
+    if end.program != sdp_intents_spec::REGISTRY_PROGRAM
+        || end.data != sdp_intents_spec::END_INTENT
+        || end.accounts.first().map(|meta| meta.address) != Some(*payer)
+        || end.accounts.iter().skip(1).any(|meta| meta.address == *payer)
+        || !cursor.rest().is_empty()
+        || !accounts.is_empty()
+    {
+        return Err("wrong Vector relay finalizer");
+    }
+
+    let [from, to] = fee.accounts else { return Err("wrong Vector relay fee accounts") };
+    let Some(remaining) = fee.data.strip_prefix(&crate::vector::TRANSFER) else {
+        return Err("wrong Vector relay payment instruction");
+    };
+    if fee.program != SYSTEM_PROGRAM
+        || from.address != wallet
+        || to.address != *payer
+        || !from.role.writable()
+        || !to.role.writable()
+    {
+        return Err("wrong Vector relay payment");
+    }
+
+    remaining.try_into().map(u64::from_le_bytes).map_err(|_| "wrong Vector relay amount")
+}
+
+struct VectorRelayCall<'a> {
+    program: Address,
+    accounts: &'a [sdp_intents_planner::AccountMeta],
+    data: &'a [u8],
+}
+
+fn next_vector_call<'a>(
+    cursor: &mut sdp_intents_spec::cursor::ByteCursor<'a, &'static str>,
+    remaining: &mut &'a [sdp_intents_planner::AccountMeta],
+) -> Result<VectorRelayCall<'a>, &'static str> {
+    let count = usize::from(cursor.byte()?);
+    let len = usize::from(cursor.u16()?);
+    let data = cursor.take(len)?;
+    let (program, accounts) = remaining.split_first().ok_or("missing Passthrough program")?;
+    let (accounts, rest) = accounts.split_at_checked(count).ok_or("missing Passthrough accounts")?;
+    *remaining = rest;
+
+    Ok(VectorRelayCall { program: program.address, accounts, data })
+}
+
 #[cfg(test)]
 mod tests {
     use sdp_intents_planner::AccountMeta;
     use sdp_intents_spec::AccountRole;
 
     use super::*;
-
-    /// A paid execute of vault 0 takes the relayer as its payee and as the check's fee payer, and an
-    /// unpaid execute of vault 1 only as the check's fee payer. The fee's tag follows the index.
-    #[test]
-    fn a_paid_execute_takes_the_payer_as_its_payee() {
-        let payer = Address([9; 32]);
-        let account = |address| AccountMeta { address, role: AccountRole::Writable };
-        let fixed =
-            [Address([1; 32]), Address([2; 32]), Address([3; 32]), BUNKER_PROGRAM, BUNKER_PROGRAM, Address([4; 32])];
-        let paid_accounts = fixed.into_iter().chain([payer, SYSTEM_PROGRAM, payer]).map(account).collect();
-        let discriminator = instruction_discriminator("execute");
-        let paid = Instruction {
-            program: BUNKER_PROGRAM,
-            accounts: paid_accounts,
-            data: [&discriminator[..], &[0, 1], &5_000u64.to_le_bytes(), &[0; 4]].concat(),
-        };
-        let unpaid_accounts = fixed.into_iter().chain([payer]).map(account).collect();
-        let unpaid = Instruction {
-            program: BUNKER_PROGRAM,
-            accounts: unpaid_accounts,
-            data: [&discriminator[..], &[1, 0], &[0; 4]].concat(),
-        };
-
-        assert_eq!(misplaced_fee_payer(&paid, &payer), None);
-        assert_eq!(misplaced_fee_payer(&unpaid, &payer), None);
-        assert_eq!(payer_slots(&unpaid), [bunker_execute::UNPAID_CHECK]);
-    }
 
     /// A ring instruction of `accounts` accounts, with the payer as a writable signer at `payer_at`
     /// and a pool of `pool_accounts` accounts in its args.
@@ -268,6 +326,69 @@ mod tests {
         let instruction = ring_instruction("init_users", 0, 3, 0);
 
         assert_eq!(misplaced_fee_payer(&instruction, &Address([9; 32])), Some(0));
+    }
+
+    const PAYER: Address = Address([9; 32]);
+
+    fn relay() -> crate::relay_fixture::RelayFixture {
+        crate::relay_fixture::RelayFixture::new(PAYER, 5_000)
+    }
+
+    fn fee_of(transaction: &Transaction) -> Result<u64, &'static str> {
+        vector_fee(transaction, relay().programs, &PAYER)
+    }
+
+    #[test]
+    fn a_relay_with_a_bounded_budget_and_no_priority_fee_pays_its_fee() {
+        let mut transaction = relay().transaction().unwrap();
+        assert_eq!(fee_of(&transaction), Ok(5_000));
+
+        transaction.budget = Budget { compute_unit_limit: 1, heap_size: 0, ..RELAY_BUDGET };
+        assert_eq!(fee_of(&transaction), Ok(5_000));
+    }
+
+    #[test]
+    fn a_relay_refuses_a_priority_fee() {
+        let mut transaction = relay().transaction().unwrap();
+        transaction.priority_fee_lamports = 1;
+
+        assert_eq!(fee_of(&transaction), Err("a Vector relay pays no priority fee"));
+    }
+
+    #[test]
+    fn a_relay_refuses_a_missing_or_oversized_compute_limit() {
+        let mut transaction = relay().transaction().unwrap();
+        transaction.budget.compute_unit_limit = 0;
+        assert_eq!(fee_of(&transaction), Err("a Vector relay sets a compute unit limit"));
+
+        transaction.budget.compute_unit_limit = RELAY_COMPUTE_UNIT_LIMIT + 1;
+        assert_eq!(fee_of(&transaction), Err("the Vector relay compute unit limit exceeds its bound"));
+
+        transaction.budget = Budget::MAXIMUM;
+        assert_eq!(fee_of(&transaction), Err("the Vector relay compute unit limit exceeds its bound"));
+    }
+
+    #[test]
+    fn a_relay_refuses_a_smaller_loaded_accounts_limit_or_a_larger_heap() {
+        let mut transaction = relay().transaction().unwrap();
+        transaction.budget.loaded_accounts_data_size_limit = 1;
+        assert_eq!(fee_of(&transaction), Err("a Vector relay requests the largest loaded accounts data limit"));
+
+        transaction.budget = Budget { heap_size: RELAY_BUDGET.heap_size + 1, ..RELAY_BUDGET };
+        assert_eq!(fee_of(&transaction), Err("the Vector relay heap exceeds its bound"));
+    }
+
+    #[test]
+    fn a_relay_refuses_the_payer_inside_the_primary_span() {
+        let wallet = relay().wallet().unwrap();
+        let spend = crate::relay_fixture::transfer(PAYER, Address([5; 32]), 1);
+        let rent = crate::relay_fixture::transfer(wallet, PAYER, 1);
+
+        for primary in [spend, rent] {
+            let transaction = relay().transaction_with(primary).unwrap();
+
+            assert_eq!(fee_of(&transaction), Err("the relay payer appears inside the primary span"));
+        }
     }
 
     /// A shield's depositor is its third account from the end, and only when it signs.

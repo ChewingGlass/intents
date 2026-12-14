@@ -7,7 +7,12 @@ import { REGISTRY_AUTHORITIES, signableOffer } from "./registry-roles";
 
 const VAULT = "vault";
 const registry = (admin: string, gated: boolean): Registry => ({
-  config: { admin, organizationsGated: gated, definitionPauseAuthority: admin },
+  config: {
+    admin,
+    organizationsGated: gated,
+    definitionPauseAuthority: admin,
+    definitionPauseAdmin: "pause-admin",
+  },
   organizations: [{ name: "chewing.glass", address: "org", authority: "someone" }],
   interfaces: [],
   implementations: [],
@@ -35,5 +40,14 @@ describe("registry roles", () => {
     expect(offer.definitions.has("chewing.glass/registry.createOrganization")).toBe(true);
     expect(offer.definitions.has("chewing.glass/registry.publish")).toBe(false);
     expect(offer.definitions.has("chewing.glass/registry.setDefinitionPaused")).toBe(true);
+    expect(offer.definitions.has("chewing.glass/registry.setDefinitionPauseAuthority")).toBe(false);
+
+    const pauseAdminOffer = signableOffer(OFFERED, registry(VAULT, false), "pause-admin");
+    expect(pauseAdminOffer.definitions.has("chewing.glass/registry.setDefinitionPaused")).toBe(
+      false
+    );
+    expect(
+      pauseAdminOffer.definitions.has("chewing.glass/registry.setDefinitionPauseAuthority")
+    ).toBe(true);
   });
 });

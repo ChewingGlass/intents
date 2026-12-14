@@ -1,0 +1,56 @@
+{
+  "spec": "sdp-intents@2",
+  "kind": "interface",
+  "id": "chewing.glass/scope.setAuthority",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "chewing.glass/sdp.scope.setAuthority": [
+        "1.0.0"
+      ]
+    }
+  },
+  "inputs": [
+    {
+      "name": "authority",
+      "type": "address",
+      "signer": true
+    },
+    {
+      "name": "scope",
+      "type": "address"
+    },
+    {
+      "name": "newAuthority",
+      "type": "address"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "previous",
+      "type": "string"
+    }
+  ],
+  "display": "Set the authority of scope {inputs.scope} to {inputs.newAuthority}",
+  "keywords": [
+    "owner",
+    "transfer control"
+  ],
+  "postConditions": [
+    {
+      "noOtherOutflows": {
+        "from": "{inputs.authority}"
+      }
+    }
+  ],
+  "examples": [
+    {
+      "inputs": {
+        "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+        "newAuthority": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+      },
+      "sentence": "Set the authority of scope 9WzD…AWWM to EPjF…Dt1v"
+    }
+  ]
+}

@@ -1,13 +1,11 @@
 use super::{
     build,
     flow::{Bindings, StepIntent, Steps},
-    progress::{Attempt, Expiry, PlannedStep, Progress, TextStep, UnsignedText},
-    sign, sign_step, text_step, Built, PlanTarget,
+    progress::{Attempt, Expiry, PlannedStep, Progress},
+    sign, sign_step, Built, PlanTarget,
 };
 use crate::{
-    owner_signature::SignedText,
     planning::{Prepared, StepContext, StepInput},
-    wallets::Execution,
     Service, ServiceError,
 };
 use serde_json::Value;
@@ -48,18 +46,10 @@ pub(super) async fn plan_intent(
     let name = names.first().map(String::as_str).unwrap_or_default();
     let flow = outer.as_ref().map(|request| crate::planning::FlowRequest { request, step: position, recovery });
     let built = built.map(|Built { answer }| answer);
-    let signer = progress.signer.clone();
-    let context = StepContext { service, tamper, signer: signer.as_ref() };
+    let context = StepContext { service, tamper };
     let prepared = match context.prepare(StepInput { request: &request, flow, built }).await? {
         Prepared::Step(prepared) => prepared,
         Prepared::Build(spend) => return Ok(build(name, &spend)),
-        Prepared::Text(text) => {
-            let step = text_step(text.step, names);
-            let text = TextStep { step: step.clone(), ..text };
-            names.iter().for_each(|packed| progress.step(packed).attempt = Attempt::AwaitingText(text.clone()));
-
-            return Ok(sign(step));
-        }
     };
     let step = sign_step(prepared.json, names);
     let planned = PlannedStep {
@@ -71,58 +61,4 @@ pub(super) async fn plan_intent(
     names.iter().for_each(|packed| progress.step(packed).attempt = Attempt::Transaction(planned.clone()));
 
     Ok(sign(step))
-}
-
-/// The transaction that runs a bunker's text, once its owner signed it. The fee payer of the
-/// request signs and sends it, as any step's.
-pub(super) async fn signed_text(
-    service: &Service,
-    progress: &mut Progress,
-    unsigned: UnsignedText,
-    signature: &SignedText,
-) -> Result<Value, ServiceError> {
-    let fee_payer = progress
-        .request
-        .payers
-        .as_ref()
-        .and_then(|payers| payers.fee.clone())
-        .ok_or_else(|| ServiceError::invalid_request("the request has no fee payer"))?;
-    let owner = progress
-        .signer
-        .as_ref()
-        .ok_or_else(|| ServiceError::invalid_request("the text has no resolved wallet"))?
-        .owner_key();
-    let signed =
-        crate::bunker::signed_step(service, &unsigned.text, owner, signature, &fee_payer, progress.execution).await?;
-    let step = sign_step(signed.json, &unsigned.steps);
-    let signatures = match progress.execution {
-        Execution::Wallet => Vec::new(),
-        Execution::Relay { .. } if co_signed(&unsigned.text) => Vec::new(),
-        Execution::Relay { .. } => {
-            let message = step
-                .pointer("/transaction/messageBytes")
-                .and_then(Value::as_str)
-                .ok_or_else(|| ServiceError::invalid_request("the signed step holds no transaction"))?;
-            let buffer = step.pointer("/signatureBuffer/messageBytes").and_then(Value::as_str);
-            vec![crate::kora::submit(service, message, buffer, &[]).await?]
-        }
-    };
-    let planned = PlannedStep {
-        step: step.clone(),
-        expires: Some(Expiry { block_height: signed.last_valid_block_height }),
-        signatures,
-    };
-
-    unsigned.steps.iter().for_each(|name| {
-        let record = progress.step(name);
-        record.attempt = Attempt::Transaction(planned.clone());
-    });
-
-    Ok(step)
-}
-
-/// Whether a new account signs beside the fee payer. The caller made its key, so the caller
-/// co-signs the transaction and sends it through `/v1/bunker/relay`.
-pub(super) fn co_signed(text: &TextStep) -> bool {
-    text.call.get("newSigners").and_then(Value::as_array).is_some_and(|signers| !signers.is_empty())
 }

@@ -1,7 +1,6 @@
 //! Application operations over the registry, planner, wallets, and chain.
 
 pub(crate) mod amounts;
-pub(crate) mod bunker;
 pub(crate) mod describe;
 pub mod history;
 pub(crate) mod implementations;
@@ -13,7 +12,6 @@ pub(crate) mod landed;
 pub mod listing;
 pub(crate) mod nested;
 pub(crate) mod orca_route;
-pub(crate) mod owner_signature;
 pub(crate) mod planning;
 #[cfg(feature = "private-bunker")]
 pub mod private_bunker;
@@ -24,6 +22,6 @@ pub(crate) mod registry;
 pub(crate) mod resources;
 pub(crate) mod shielded;
 pub(crate) mod stated_intents;
-pub(crate) mod wallets;
+pub mod vectors;
 pub mod warm;
 pub(crate) mod witnesses;

@@ -69,7 +69,7 @@ function useEscape(onClose: () => void) {
 export function XRay(props: { source: XRaySource; wallet: WalletState; onClose: () => void }) {
   const shown = useShown(props.source, props.wallet);
   const { landed, ready } = props.source;
-  const [view, setView] = useState<"bunker" | "anyWallet">("bunker");
+  const [view, setView] = useState<"vector" | "anyWallet">("vector");
   useEscape(props.onClose);
 
   return (
@@ -107,11 +107,11 @@ export function XRay(props: { source: XRaySource; wallet: WalletState; onClose: 
 
       <Tabs.Root value={view} onValueChange={setView} variant="pill" size="sm">
         <Tabs.List>
-          <Tabs.Tab value="bunker">Bunker</Tabs.Tab>
+          <Tabs.Tab value="vector">Vector</Tabs.Tab>
           <Tabs.Tab value="anyWallet">Any wallet</Tabs.Tab>
           <Tabs.Indicator />
         </Tabs.List>
-        <Tabs.Panel value="bunker">
+        <Tabs.Panel value="vector">
           <ol className="grid gap-md lg:grid-cols-3">
             <IntentStage shown={shown} />
             <Signed shown={shown} />
@@ -119,7 +119,7 @@ export function XRay(props: { source: XRaySource; wallet: WalletState; onClose: 
           </ol>
         </Tabs.Panel>
         <Tabs.Panel value="anyWallet">
-          <AnyWallet bunkerRequest={ready.planned.request} wallet={props.wallet} />
+          <AnyWallet prepared={ready.planned.request} wallet={props.wallet} />
         </Tabs.Panel>
       </Tabs.Root>
     </section>
@@ -135,7 +135,13 @@ function IntentStage({ shown }: { shown: Shown }) {
     <Stage
       number={1}
       lead="Form your intent and post it."
-      calls={<Call call="POST /v1/intents" request={planned.request} response={planned.answer} />}
+      calls={
+        <Call
+          call="POST /v1/vector-wallets/prepare"
+          request={planned.request}
+          response={planned.preview}
+        />
+      }
     >
       <Code>{JSON.stringify(planned.intent, null, 2)}</Code>
       <Routes matched={matched} />
@@ -155,9 +161,9 @@ function Signed({ shown }: { shown: Shown }) {
 
 function Enforced({ shown }: { shown: Shown }) {
   const { landed, ready } = shown.source;
-  const continued = {
-    progress: ready.planned.answer.progress,
-    signatures: [landed?.textSignature ?? "<your wallet's signature of the text>"],
+  const submitted = {
+    preview: ready.planned.preview.preview,
+    signature: landed?.textSignature ?? "<your wallet's signature of the text>",
   };
   const Icon = landed === null ? RiShieldLine : RiCheckLine;
 
@@ -166,7 +172,7 @@ function Enforced({ shown }: { shown: Shown }) {
       number={3}
       lead="The service turns the intent and your signature into a transaction, and Kora relays it."
       calls={
-        <Call call="POST /v1/intents/continue" request={continued} response={landed?.answer} />
+        <Call call="POST /v1/vector-wallets/submit" request={submitted} response={landed?.answer} />
       }
     >
       <span className="type-body-xs text-subtle">Checked onchain</span>

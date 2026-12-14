@@ -53,6 +53,16 @@ pub fn version_address(
 /// Adds a registry instruction with the accounts and the data that the registry's own Anchor types
 /// give, so a change to a registry instruction fails this builder's compile.
 pub fn push_instruction(build: &mut Build<'_>, accounts: &impl ToAccountMetas, data: &[u8]) -> Result<(), Stop> {
+    push_instruction_with(build, accounts, &[], data)
+}
+
+/// [`push_instruction`] with `remaining` after the instruction's own accounts, read-only.
+pub fn push_instruction_with(
+    build: &mut Build<'_>,
+    accounts: &impl ToAccountMetas,
+    remaining: &[Address],
+    data: &[u8],
+) -> Result<(), Stop> {
     let metas: Vec<Meta> = accounts
         .to_account_metas(None)
         .iter()
@@ -60,6 +70,7 @@ pub fn push_instruction(build: &mut Build<'_>, accounts: &impl ToAccountMetas, d
             true => Meta::rent_payer(),
             false => Meta::new(&meta.pubkey, meta.is_signer, meta.is_writable),
         })
+        .chain(remaining.iter().map(Meta::readonly))
         .collect();
 
     Ok(build.instruction(&REGISTRY, &metas, data)?)

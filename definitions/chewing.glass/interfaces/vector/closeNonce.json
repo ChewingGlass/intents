@@ -1,0 +1,41 @@
+{
+  "spec": "sdp-intents@2",
+  "kind": "interface",
+  "id": "chewing.glass/vector.closeNonce",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "chewing.glass/vector.account.closeNonce": [
+        "1.0.0"
+      ]
+    }
+  },
+  "inputs": [
+    {
+      "name": "vector",
+      "type": "address",
+      "signer": true
+    },
+    {
+      "name": "nonce",
+      "type": "address"
+    },
+    {
+      "name": "receiver",
+      "type": "address"
+    }
+  ],
+  "outputs": [],
+  "display": "Close Vector nonce {inputs.nonce} and send its lamports to {inputs.receiver}",
+  "postConditions": [],
+  "examples": [
+    {
+      "inputs": {
+        "nonce": "So11111111111111111111111111111111111111112",
+        "receiver": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+      },
+      "sentence": "Close Vector nonce So11…1112 and send its lamports to Toke…Q5DA"
+    }
+  ]
+}

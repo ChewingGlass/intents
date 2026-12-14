@@ -1,6 +1,7 @@
 //! The bounds of the service's state and work against a mock RPC: what a stream of requests from
 //! one caller can make the service hold, call, or run at once.
 
+use sdp_intents_spec::cluster::Cluster;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -17,7 +18,7 @@ use sdp_intents_chain::{CachedRpc, FollowFootprint, SimulateIn, DEFAULT_MAX_AGE}
 use sdp_intents_client::remote::{EndpointPolicy, RemoteTransport};
 
 use crate::listing::Listed;
-use crate::{router, BunkerVaults, Metrics, RegistryListing, Service, ServiceError};
+use crate::{router, Metrics, RegistryListing, Service, ServiceError};
 
 /// A service over a mock RPC that answers every account as absent.
 fn service() -> Arc<Service> {
@@ -41,13 +42,13 @@ pub(crate) fn service_with_max_age(mocks: MocksMap, max_age: Duration) -> Arc<Se
         prover: None,
         #[cfg(feature = "private-bunker")]
         private_bunker: None,
-        bunker_relay: None,
+        relay: None,
         history: crate::LandedHistory::default(),
-        bunker_vaults: BunkerVaults::default(),
+        vector_wallets: Default::default(),
         registry: RegistryListing::default(),
         orca_pools: crate::OrcaPools::default(),
         remote: RemoteTransport::new(EndpointPolicy::Public).unwrap(),
-        cluster: "mainnet".to_owned(),
+        cluster: Cluster::Mainnet,
     })
 }
 

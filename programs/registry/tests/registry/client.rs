@@ -80,8 +80,9 @@ pub fn initialize_config(
     upgrade_authority: &Address,
     admin: &Address,
     pause_authority: &Address,
+    pause_admin: &Address,
 ) -> Instruction {
-    let args = InitializeConfigArgs { admin: *admin, pause_authority: *pause_authority };
+    let args = InitializeConfigArgs { admin: *admin, pause_authority: *pause_authority, pause_admin: *pause_admin };
 
     registry_instruction(
         instruction::InitializeConfig { args }.data(),
@@ -117,10 +118,21 @@ pub fn set_definition_paused(pause_authority: &Address, index: &Address, paused:
     )
 }
 
-pub fn set_definition_pause_authority(pause_authority: &Address, new_pause_authority: &Address) -> Instruction {
+pub fn set_definition_pause_authority(pause_admin: &Address, new_pause_authority: &Address) -> Instruction {
     registry_instruction(
         instruction::SetDefinitionPauseAuthority { new_pause_authority: *new_pause_authority }.data(),
-        accounts::SetDefinitionPauseAuthority { config: config_address(), pause_authority: *pause_authority },
+        accounts::SetDefinitionPauseAuthority { config: config_address(), pause_admin: *pause_admin },
+    )
+}
+
+pub fn set_definition_pause_admin(upgrade_authority: &Address, pause_admin: &Address) -> Instruction {
+    registry_instruction(
+        instruction::SetDefinitionPauseAdmin { pause_admin: *pause_admin }.data(),
+        accounts::SetDefinitionPauseAdmin {
+            config: config_address(),
+            upgrade_authority: *upgrade_authority,
+            program_data: program_data_address(),
+        },
     )
 }
 

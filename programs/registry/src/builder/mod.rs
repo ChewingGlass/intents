@@ -4,15 +4,18 @@
 //! the id in the message is the document that the change touches.
 //!
 //! `build_admin_v1` runs each builder, and takes only the authority as an account.
+//! The static `registry.setDefinitionPauseAuthority` recipe takes the pause admin as its signer.
 
 pub mod accounts;
 pub mod approve;
 pub mod change_labels;
+pub mod change_scope;
 pub mod create_organization;
 pub mod document_id;
 pub mod publish;
 pub mod refusal;
 pub mod remove;
+pub mod scope_entries;
 pub mod set_approval_policy;
 pub mod set_authority;
 pub mod set_definition_paused;

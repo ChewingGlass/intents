@@ -1,20 +1,23 @@
-//! A bunker's text prints the labels of the vault's own book, and only those (`DESIGN.md`, 4.5).
+//! A Vector account's text prints the labels of the vault's own book, and only those (`DESIGN.md`, 4.5).
 
+use anchor_lang::solana_program::instruction::Instruction;
 use anchor_lang::Address;
-use anchor_v2_testing::{Keypair, Signer};
-use bunker::BunkerError;
+use anchor_v2_testing::Signer;
+use sdp_intents_inner_intent::InnerError;
 use sdp_intents_planner::{IntentDocuments, Plan, PlanRequest};
 use sdp_intents_registry_client as registry_client;
 use sdp_intents_spec::labels::{KindV1, LabelV1, LabelsHeaderV1, LABELS_DISCRIMINATOR};
 use sdp_intents_spec::wire::PodU32;
-use sdp_intents_squads::VOTE;
+use sdp_intents_squads::{INITIATE, VOTE};
+use sdp_intents_vector_text::VectorTextError;
 
 use super::*;
 use crate::intents::spec_address;
+use crate::vector::verify_error;
 
 /// Writes the book of `owner` with `labels`. A vault is a PDA and cannot sign `add_labels`, so the
 /// test writes the account that the registry would.
-fn write_book(
+pub(super) fn write_book(
     setup: &mut Setup,
     owner: &Address,
     labels: &[(Address, &str)],
@@ -55,9 +58,9 @@ fn write_book(
     Ok(book)
 }
 
-/// The approve vote of the bunker's vault, planned with `book` as the signer's book.
-fn labeled_vote(setup: &Setup, relayer: &Keypair, book: sdp_intents_spec::Address) -> Result<Plan, Failure> {
-    let documents = vote_documents(setup, Vote::Approve, TRANSACTION_INDEX, &relayer.pubkey())?;
+/// The approve vote of the Vector account's vault, planned with `book` as the signer's book.
+fn labeled_vote(setup: &Setup, fee_payer: &Address, book: sdp_intents_spec::Address) -> Result<Plan, Failure> {
+    let documents = vote_documents(setup, Vote::Approve, NEXT_INDEX, fee_payer)?;
     let witness = witness_documents(setup, Transfer::Static, SOL)?;
     let witnesses = [witness.as_witness(spec_address(&setup.vault))];
     let request = PlanRequest {
@@ -70,180 +73,140 @@ fn labeled_vote(setup: &Setup, relayer: &Keypair, book: sdp_intents_spec::Addres
         .map_err(|error| failure(format!("{error:?}")))
 }
 
+/// A member that proposed the stored transfer at the next index, which a Vector check requires.
+fn voting_member() -> Result<Member, Failure> {
+    let mut member = Member::with_permissions(Scoping::Open, INITIATE | VOTE)?;
+    member.propose(NEXT_INDEX)?;
+
+    Ok(member)
+}
+
 /// The owner reads the whole vote in the vault's labels, the stored transaction included: the
 /// multisig, the voting vault, the multisig's vault under the owner's own name in place of the
 /// derived one, and the recipient.
 #[test]
-fn a_bunker_vote_prints_the_vaults_labels_in_the_stored_transaction() {
-    let owner = Keypair::new();
-    let (mut setup, relayer) = bunker_setup(&owner, VOTE).unwrap();
+fn a_vector_vote_prints_the_vaults_labels_in_the_stored_transaction() {
+    let mut member = voting_member().unwrap();
+    let fee_payer = member.payer().pubkey();
+    let setup = &mut member.squads;
     let voter = setup.voter;
     let labels = [(setup.multisig, "Ops multisig"), (voter, "my vault"), (setup.vault, "treasury"), (setup.to, "Bob")];
-    let book = write_book(&mut setup, &voter, &labels).unwrap();
+    let book = write_book(setup, &voter, &labels).unwrap();
 
-    let plan = labeled_vote(&setup, &relayer, book).unwrap();
+    let plan = labeled_vote(&member.squads, &fee_payer, book).unwrap();
     assert_eq!(plan.intents[0].labels.as_ref().map(|labels| labels.hints.clone()), Some(vec![0, 1, 2, 3]));
 
-    let call = bunker_call(&mut setup, &plan, &owner).unwrap();
+    let text = member.text(&plan).unwrap();
     let read = format!(
-        "approve tx 1 of \"Ops multisig\" as \"my vault\"\n  {SYSTEM_TRANSFER_ID}\n  transfer 1 SOL from treasury to Bob\n  {NOT_CHECKED}\n\n"
+        "approve tx 2 of \"Ops multisig\" as \"my vault\"\n  {SYSTEM_TRANSFER_ID}\n  transfer 1 SOL from treasury to Bob\n  {CHECKED}\n\n"
     );
-    assert!(call.text.contains(&read), "{}", call.text);
+    assert!(text.contains(&read), "{text}");
 
-    send_signed(&mut setup, &owner, &relayer, &call, &call.text.clone()).unwrap();
-    assert_eq!(proposal_status(&setup, TRANSACTION_INDEX), Some(APPROVED));
+    member.land(&plan).unwrap();
+    assert_eq!(proposal_status(&member.squads, NEXT_INDEX), Some(APPROVED));
 }
 
 /// A planner that names another book could print a label that its owner chose. The planner refuses
-/// it, and the bunker refuses it onchain when a planner names it anyway.
+/// it, and the registry refuses it onchain when a planner names it anyway.
 #[test]
-fn a_bunker_refuses_labels_from_another_book() {
-    let owner = Keypair::new();
-    let (mut setup, relayer) = bunker_setup(&owner, VOTE).unwrap();
+fn a_vector_member_refuses_labels_from_another_book() {
+    let mut member = voting_member().unwrap();
+    let fee_payer = member.payer().pubkey();
+    let setup = &mut member.squads;
     let multisig = setup.multisig;
     let voter = setup.voter;
-    let foreign = write_book(&mut setup, &Address::new_unique(), &[(multisig, "Ops multisig")]).unwrap();
+    let foreign = write_book(setup, &Address::new_unique(), &[(multisig, "Ops multisig")]).unwrap();
 
-    let refused = labeled_vote(&setup, &relayer, foreign).unwrap_err();
+    let refused = labeled_vote(&member.squads, &fee_payer, foreign).unwrap_err();
     assert!(refused.error.contains("NotTheSignersBook"), "{}", refused.error);
 
-    let own = write_book(&mut setup, &voter, &[(multisig, "Ops multisig")]).unwrap();
-    let plan = labeled_vote(&setup, &relayer, own).unwrap();
-    let mut call = bunker_call(&mut setup, &plan, &owner).unwrap();
-    assert!(swap_book(&mut call, &own, &foreign) > 0, "the call names no book");
+    let own = write_book(&mut member.squads, &voter, &[(multisig, "Ops multisig")]).unwrap();
+    let plan = labeled_vote(&member.squads, &fee_payer, own).unwrap();
+    let mut instructions = member.signed(&plan).unwrap();
+    assert!(swap_book(&mut instructions, &own, &foreign) > 0, "the call names no book");
 
-    let failed = send_signed(&mut setup, &owner, &relayer, &call, &call.text.clone()).unwrap_err();
-    assert!(failed.is(bunker::InnerError::WrongBook), "{failed}");
+    let failed = member.send(&instructions).unwrap_err();
+    assert_eq!(failed.error, verify_error(InnerError::WrongBook), "{failed}");
+    assert_ne!(proposal_status(&member.squads, NEXT_INDEX), Some(APPROVED));
 }
 
-/// Names `to` in place of the book `from` in each instruction of `call`, as a planner that skips
-/// the offchain check would.
-fn swap_book(call: &mut BunkerCall, from: &sdp_intents_spec::Address, to: &sdp_intents_spec::Address) -> usize {
-    call.instructions
+/// Names `to` in place of the book `from` in each instruction, as a planner that skips the offchain
+/// check would.
+fn swap_book(
+    instructions: &mut [Instruction],
+    from: &sdp_intents_spec::Address,
+    to: &sdp_intents_spec::Address,
+) -> usize {
+    let (from, to) = (solana(from), solana(to));
+
+    instructions
         .iter_mut()
         .map(|instruction| {
             let changed = instruction
                 .accounts
                 .iter_mut()
-                .filter(|meta| meta.address == *from)
+                .filter(|meta| meta.pubkey == from)
                 .map(|meta| {
-                    meta.address = *to;
+                    meta.pubkey = to;
 
                     1
                 })
                 .sum::<usize>();
 
-            changed.saturating_add(replace_all(&mut instruction.data, &from.0, &to.0))
+            changed.saturating_add(replace_all(&mut instruction.data, from.as_ref(), to.as_ref()))
         })
         .sum()
 }
 
-/// A label that changes after the owner signs renders other text, so the bunker refuses it.
+/// A label that changes after the owner signs renders other text, so the verifier refuses it.
 #[test]
 fn a_label_that_changes_after_signing_fails_closed() {
-    let owner = Keypair::new();
-    let (mut setup, relayer) = bunker_setup(&owner, VOTE).unwrap();
+    let mut member = voting_member().unwrap();
+    let fee_payer = member.payer().pubkey();
+    let setup = &mut member.squads;
     let multisig = setup.multisig;
     let voter = setup.voter;
-    write_book(&mut setup, &voter, &[(multisig, "Ops multisig")]).unwrap();
+    write_book(setup, &voter, &[(multisig, "Ops multisig")]).unwrap();
 
     let book = registry_client::labels_address(&spec_address(&voter), "").unwrap();
-    let plan = labeled_vote(&setup, &relayer, book).unwrap();
-    let call = bunker_call(&mut setup, &plan, &owner).unwrap();
-    write_book(&mut setup, &voter, &[(multisig, "Our multisig")]).unwrap();
+    let plan = labeled_vote(&member.squads, &fee_payer, book).unwrap();
+    let instructions = member.signed(&plan).unwrap();
+    write_book(&mut member.squads, &voter, &[(multisig, "Our multisig")]).unwrap();
 
-    let failed = send_signed(&mut setup, &owner, &relayer, &call, &call.text.clone()).unwrap_err();
-    assert!(failed.is(BunkerError::WrongSignature), "{failed}");
+    let failed = member.send(&instructions).unwrap_err();
+    assert_eq!(failed.error, verify_error(VectorTextError::WrongSignature), "{failed}");
+    assert_ne!(proposal_status(&member.squads, NEXT_INDEX), Some(APPROVED));
 }
 
-/// `open` labels vault 0 `Vault 0` in its own book, so the owner's first send reads so with no
-/// label step.
-#[test]
-fn the_first_text_of_a_new_vault_names_it_vault_0() {
-    let owner = Keypair::new();
-    let (mut setup, relayer) = bunker_setup(&owner, VOTE).unwrap();
-    let vault = setup.voter;
-    let to = Address::new_unique();
-    let intent = format!(
-        r#"{{ "spec": "sdp-intents@2", "kind": "intent", "interface": "chewing.glass/token.transfer@^1",
-             "implementation": "chewing.glass/system.token.transfer@^1",
-             "inputs": {{ "from": "{vault}", "to": "{to}", "mint": "11111111111111111111111111111111", "amount": "{SOL}" }} }}"#
-    );
-    let documents = compile(
-        &setup.organization,
-        definitions::TOKEN_TRANSFER,
-        definitions::SYSTEM_TRANSFER,
-        &intent,
-        &relayer.pubkey(),
-    )
-    .unwrap();
-    let book = registry_client::labels_address(&spec_address(&vault), "").unwrap();
-    let request = PlanRequest { labels: Some(book), ..documents.request() };
-    let plan = sdp_intents_program_testing::prepare_request(&setup.svm, &request, Vec::new()).unwrap();
-
-    let call = bunker_call(&mut setup, &plan, &owner).unwrap();
-    assert!(call.text.contains(&format!("\ntransfer 1 SOL from \"Vault 0\" to {to}\n\n")), "{}", call.text);
-    send_signed(&mut setup, &owner, &relayer, &call, &call.text.clone()).unwrap();
-    assert_eq!(lamports(&setup.svm, &to), SOL);
-}
-
-/// The bunker's rent line names the vault by the label of its book, as the registry's part does.
-#[test]
-fn the_rent_line_names_the_vault_by_its_books_label() {
-    let owner = Keypair::new();
-    let (mut setup, relayer) = bunker_setup(&owner, VOTE).unwrap();
-    let vault = setup.voter;
-    let interface = read("interfaces/labels.add").unwrap();
-    let implementation = read("implementations/sdp.labels.add").unwrap();
-    let bob = Address::new_unique();
-    let intent = format!(
-        r#"{{ "spec": "sdp-intents@2", "kind": "intent", "interface": "chewing.glass/labels.add@^1",
-             "implementation": "chewing.glass/sdp.labels.add@^1",
-             "inputs": {{ "owner": "{vault}", "addresses": ["{bob}"], "labels": ["Bob"], "kinds": ["wallet"] }} }}"#
-    );
-    let documents = compile(&setup.organization, &interface, &implementation, &intent, &relayer.pubkey())
-        .unwrap()
-        .with_rent_payer(&vault);
-    let book = registry_client::labels_address(&spec_address(&vault), "").unwrap();
-    let request = PlanRequest { labels: Some(book), ..documents.request() };
-    let plan = sdp_intents_program_testing::prepare_request(&setup.svm, &request, Vec::new()).unwrap();
-
-    let call = bunker_call(&mut setup, &plan, &owner).unwrap();
-    let rent = call.text.lines().find(|line| line.starts_with("Rent: up to ")).unwrap_or_default();
-    assert!(rent.ends_with(" SOL from \"Vault 0\""), "{}", call.text);
-    send_signed(&mut setup, &owner, &relayer, &call, &call.text.clone()).unwrap();
-}
-
-/// An older vault's book lacks the entry that `open` now writes. Its owner adds `Vault 0` with
+/// An older vault's book lacks the entry for the vault itself. Its owner adds `Vault 0` with
 /// `labels.add`, and the planner fails the add for any other address.
 #[test]
-fn the_owner_labels_an_older_vault_vault_0() {
-    let owner = Keypair::new();
-    let (mut setup, relayer) = bunker_setup(&owner, VOTE).unwrap();
-    let vault = setup.voter;
-    write_book(&mut setup, &vault, &[]).unwrap();
+fn the_owner_labels_a_vault_vault_0() {
+    let mut member = voting_member().unwrap();
+    let vault = member.squads.voter;
+    write_book(&mut member.squads, &vault, &[]).unwrap();
     let interface = read("interfaces/labels.add").unwrap();
     let implementation = read("implementations/sdp.labels.add").unwrap();
+    let fee_payer = member.payer().pubkey();
     let plan_add = |setup: &Setup, address: &Address| {
         let intent = format!(
             r#"{{ "spec": "sdp-intents@2", "kind": "intent", "interface": "chewing.glass/labels.add@^1",
                  "implementation": "chewing.glass/sdp.labels.add@^1",
                  "inputs": {{ "owner": "{vault}", "addresses": ["{address}"], "labels": ["Vault 0"], "kinds": ["wallet"] }} }}"#
         );
-        let documents = compile(&setup.organization, &interface, &implementation, &intent, &relayer.pubkey())?
-            .with_rent_payer(&vault);
+        let documents =
+            compile(&setup.organization, &interface, &implementation, &intent, &fee_payer)?.with_rent_payer(&fee_payer);
 
         prepare_for_voter(setup, &documents, &[], &[])
     };
 
-    let refused = plan_add(&setup, &Address::new_unique()).unwrap_err();
+    let refused = plan_add(&member.squads, &Address::new_unique()).unwrap_err();
     assert!(refused.error.contains("names only the owner of its book"), "{}", refused.error);
 
-    let plan = plan_add(&setup, &vault).unwrap();
-    let call = bunker_call(&mut setup, &plan, &owner).unwrap();
-    send_signed(&mut setup, &owner, &relayer, &call, &call.text.clone()).unwrap();
+    let plan = plan_add(&member.squads, &vault).unwrap();
+    member.land(&plan).unwrap();
     let book = registry_client::labels_address(&spec_address(&vault), "").unwrap();
-    let data = setup.svm.get_account(&solana(&book)).unwrap().data;
+    let data = member.squads.svm.get_account(&solana(&book)).unwrap().data;
     let labels = sdp_intents_spec::labels::Labels::parse(&data).unwrap();
     let entry = labels.find(&spec_address(&vault)).map(|(_, entry)| entry.label());
     assert_eq!(entry, Some(Ok("Vault 0")));

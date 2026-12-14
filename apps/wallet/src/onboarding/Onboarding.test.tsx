@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 
 import { ml_dsa44 } from "@noble/post-quantum/ml-dsa.js";
-import { toBase64 } from "@sdp/intents-client/encoding";
 import { derive } from "@sdp/owner-keys/derive";
 import { parseMnemonic } from "@sdp/owner-keys/mnemonic";
 import { DEFAULT_DERIVATION_PATH } from "@sdp/owner-keys/path";
@@ -10,7 +9,6 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { getWallets } from "@wallet-standard/app";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { BUNKER_PROGRAM } from "@/data";
 import type { PasskeySync, VaultFailure } from "@/devnet/passkey-vault/failure";
 import { Onboarding } from "@/onboarding/Onboarding";
 import { enrollOwnerKey, forgetOwnerKey, OWNER_WALLET_NAME } from "@/onboarding/owner-key";
@@ -45,41 +43,29 @@ vi.mock("@/devnet/passkey-vault/vault", async (importOriginal) => {
   };
 });
 
-/// The service, the RPC and the relay of the last step. The open fails `openFailures` times.
-const chain = vi.hoisted(() => ({
-  registeredOwners: [] as string[],
-  keyRegistered: false,
-  opens: 0,
-  openFailures: 0,
-}));
+/// The wallet route of the last step. The open fails `openFailures` times.
+const chain = vi.hoisted(() => ({ opens: 0, openFailures: 0, owner: "owner" }));
 
-vi.mock("@/devnet/config", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/devnet/config")>()),
-  service: {
-    registerOwnerKey: async (_kind: number, owner: string) => {
-      chain.registeredOwners.push(owner);
-      chain.keyRegistered = true;
+/// The page names the owner with `base58` before it connects, so the last answer is the owner.
+vi.mock("@sdp/intents-client/encoding", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@sdp/intents-client/encoding")>();
 
-      return { owner, keyAccount: KEY_ACCOUNT, signature: "registered" };
+  return {
+    ...real,
+    base58: (bytes: Uint8Array) => {
+      chain.owner = real.base58(bytes);
+
+      return chain.owner;
     },
-  },
-}));
+  };
+});
 
-vi.mock("@/devnet/rpc", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/devnet/rpc")>()),
-  accountInfo: async () =>
-    chain.keyRegistered
-      ? { owner: BUNKER_PROGRAM, lamports: 1, data: [toBase64(new Uint8Array(21_864)), "base64"] }
-      : null,
-}));
-
-vi.mock("@/devnet/bunker", () => ({
-  ownerKeyAccount: async () => KEY_ACCOUNT,
-  openThroughRelay: async (owner: { address: string }) => {
+vi.mock("@/devnet/ml-dsa-44-wallet", () => ({
+  openPostQuantumWallet: async (owner: { address: string }) => {
     chain.opens++;
     if (chain.openFailures > 0) {
       chain.openFailures--;
-      throw new Error("The bunker's registration has not appeared yet.");
+      throw new Error("The wallet's account has not appeared yet.");
     }
 
     return { owner: owner.address };
@@ -92,19 +78,15 @@ vi.mock("@/devnet/wallets", () => ({
     wallet: { name: wallet.name },
     kind: 1,
     identity: new Uint8Array(32),
-    address: chain.registeredOwners[0],
+    address: chain.owner,
     sign: async () => ({ signature: new Uint8Array(), signedMessage: new Uint8Array() }),
     signOwnTransaction: null,
   }),
 }));
 
-const KEY_ACCOUNT = "KeyAccount1111111111111111111111111111111111";
-
 let storage: FakeIndexedDb;
 
 beforeEach(() => {
-  chain.registeredOwners = [];
-  chain.keyRegistered = false;
   chain.opens = 0;
   chain.openFailures = 0;
   vault.enrolledSeeds = [];
@@ -134,7 +116,7 @@ function renderOnboarding(onClose = vi.fn()) {
 const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 
 const stepStatuses = (): (string | null)[] =>
-  within(screen.getByLabelText("Open your bunker"))
+  within(screen.getByLabelText("Open your wallet"))
     .getAllByRole("listitem")
     .map((item) => item.getAttribute("data-status"));
 
@@ -217,26 +199,25 @@ describe("the create flow", () => {
     ).toContain(OWNER_WALLET_NAME);
   });
 
-  it("registers the key and opens the bunker, and a retry after a failed open skips the key", async () => {
+  it("connects the key and opens the wallet, and a retry after a failed open goes on", async () => {
     chain.openFailures = 1;
     const onClose = renderOnboarding();
     click("Create");
     fireEvent.click(screen.getByRole("checkbox", { name: "I saved these 24 words" }));
     click("Continue");
     click("Create passkey");
-    await screen.findByText("Open your bunker");
+    await screen.findByText("Open your wallet");
 
-    click("Open bunker");
-    await screen.findByText("Open the bunker failed");
+    click("Open wallet");
+    await screen.findByText("Open the wallet failed");
     expect(stepStatuses()).toEqual(["done", "failed"]);
 
     click("Try again");
-    await screen.findByRole("button", { name: "Go to your bunker" });
+    await screen.findByRole("button", { name: "Go to your wallet" });
     expect(stepStatuses()).toEqual(["done", "done"]);
-    expect(chain.registeredOwners).toHaveLength(1);
     expect(chain.opens).toBe(2);
 
-    click("Go to your bunker");
+    click("Go to your wallet");
     expect(onClose).toHaveBeenCalledOnce();
   });
 
@@ -263,7 +244,7 @@ describe("the create flow", () => {
 
     vault.outcome = { kind: "enrolled", credentialId: new Uint8Array(32), sync: "synced" };
     click("Create passkey");
-    await screen.findByText("Open your bunker");
+    await screen.findByText("Open your wallet");
 
     expect(Array.from(vault.enrolledSeeds[1] ?? [])).toEqual(Array.from(seedOf(words)));
   });
@@ -314,7 +295,7 @@ describe("the restore flow", () => {
     );
   });
 
-  it("derives the key of the words, enrolls a passkey, drops the words and opens the bunker", async () => {
+  it("derives the key of the words, enrolls a passkey, drops the words and opens the wallet", async () => {
     const onClose = renderOnboarding();
     click("Restore");
     type(`  ${TEST_MNEMONIC.replaceAll(" ", "\n")}  `);
@@ -322,7 +303,7 @@ describe("the restore flow", () => {
     click("Continue");
     expect(screen.queryByRole("textbox")).toBeNull();
     click("Create passkey");
-    await screen.findByText("Open your bunker");
+    await screen.findByText("Open your wallet");
 
     expect(Array.from(vault.enrolledSeeds[0] ?? [])).toEqual(
       Array.from(derive(TEST_MNEMONIC, "ML-DSA-44", DEFAULT_DERIVATION_PATH))
@@ -337,11 +318,11 @@ describe("the restore flow", () => {
       ).toContain(OWNER_WALLET_NAME)
     );
 
-    click("Open bunker");
-    await screen.findByRole("button", { name: "Go to your bunker" });
+    click("Open wallet");
+    await screen.findByRole("button", { name: "Go to your wallet" });
     expect(chain.opens).toBe(1);
 
-    click("Go to your bunker");
+    click("Go to your wallet");
     expect(onClose).toHaveBeenCalledOnce();
   });
 });

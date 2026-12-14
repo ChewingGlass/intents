@@ -42,7 +42,7 @@ import { ShellSkeleton } from "./ShellSkeleton";
 import { TextBox } from "./SignedText";
 import { ExplorerLinks } from "./TransactionFailure";
 
-const BunkerIcon = icon(RiShieldKeyholeLine, RiShieldKeyholeFill);
+const BrandIcon = icon(RiShieldKeyholeLine, RiShieldKeyholeFill);
 
 /// A text that the service rendered for a devnet send, with the vault and the recipient in the
 /// owner's address book, so they show by name. An address outside the book shows in full. The relay
@@ -139,7 +139,7 @@ export function Connect({ onDone }: { onDone: (session: Session) => void }) {
   }, []);
 
   // A wallet that the plugin reconnected on load opens the session with no click. Onboarding
-  // connects the wallet of its new key and opens the bunker itself, so the session waits for it.
+  // connects the wallet of its new key and opens the wallet itself, so the session waits for it.
   useEffect(() => {
     if (
       onboarding === null &&
@@ -169,9 +169,9 @@ export function Connect({ onDone }: { onDone: (session: Session) => void }) {
     <div className="mx-auto flex min-h-dvh w-full max-w-lg flex-col gap-3xl py-(--layout-app-section-y) ps-[max(var(--layout-margin),env(safe-area-inset-left,0px))] pe-[max(var(--layout-margin),env(safe-area-inset-right,0px))] lg:max-w-(--container-lg)">
       <header className="flex items-center gap-xs">
         <Avatar.Root shape="square" size="md" className="bg-brand text-on-brand">
-          <BunkerIcon aria-hidden />
+          <BrandIcon aria-hidden />
         </Avatar.Root>
-        <span className="type-body-md-strong text-strong">Bunker</span>
+        <span className="type-body-md-strong text-strong">Intents wallet</span>
         <Badge size="sm" tone="warning">
           Devnet
         </Badge>

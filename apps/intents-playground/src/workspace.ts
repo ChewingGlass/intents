@@ -10,7 +10,6 @@ import type {
 } from "@sdp/intents-client/service";
 import { useMemo, useState } from "react";
 import type { Wallet } from "@/api";
-import { spendsFrom } from "@/bunker";
 import {
   type FormValues,
   type IntentOptions,
@@ -20,13 +19,7 @@ import {
   planRequest,
 } from "@/intent";
 import { entryKind, type Suggestion } from "@/labels";
-import {
-  useBunker,
-  useConnectedWallet,
-  useInterfaceForm,
-  useMatches,
-  useSuggestions,
-} from "@/queries";
+import { useInterfaceForm, useMatches, useSuggestions } from "@/queries";
 
 /// The interface that the page opens on, when the registry lists it with a version.
 const FIRST_INTERFACE = "chewing.glass/token.transfer";
@@ -92,12 +85,7 @@ export function useIntentRequest(
     [document, wallets, suggestions, edits, interfaceId]
   );
 
-  const owner = useConnectedWallet()?.account.address ?? null;
-  const bunker = useBunker().data ?? null;
-  const vault = bunker?.vault ?? null;
-  const viaBunker = vault !== null && spendsFrom(values, vault);
-  const relay = viaBunker ? bunker?.relay : null;
-  const feePayer = relay?.feePayer ?? chosenFeePayer ?? walletNamed(wallets, "alice");
+  const feePayer = chosenFeePayer ?? walletNamed(wallets, "alice");
 
   const matches = useMatches(
     interfaceId,
@@ -106,7 +94,7 @@ export function useIntentRequest(
       ? null
       : {
           inputs: intentInputs(document, values),
-          payers: { fee: feePayer, ...(viaBunker ? { rent: vault } : {}) },
+          payers: { fee: feePayer },
           all: showUnapproved,
         }
   );
@@ -124,22 +112,10 @@ export function useIntentRequest(
     [listed, document, values, selected, options]
   );
   const frozen = selected?.recipe === "remote transaction";
-  const request = useMemo(() => {
-    const planned = planRequest(intent, feePayer, frozen ? "transaction" : output);
-    const viaBunker = owner !== null && vault !== null && spendsFrom(planned, vault);
-
-    if (!viaBunker) return planned;
-
-    const { payers: _payers, ...operation } = planned;
-
-    return {
-      ...operation,
-      wallet: { address: vault, type: "bunker" },
-      ...(relay
-        ? { execution: { type: "relay", relay: "local-kora" } }
-        : { payers: { fee: feePayer, rent: vault } }),
-    };
-  }, [intent, feePayer, frozen, output, owner, vault, relay]);
+  const request = useMemo(
+    () => planRequest(intent, feePayer, frozen ? "transaction" : output),
+    [intent, feePayer, frozen, output]
+  );
 
   const setValue = (name: string, value: string) =>
     setEdits((previous) => ({

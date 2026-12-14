@@ -132,7 +132,11 @@ pub(crate) struct MessageHeader<'h> {
 /// Each intent starts with its implementation. The total fee and network follow the intent blocks,
 /// after a blank line.
 pub(crate) fn plan_message(header: &MessageHeader<'_>, parts: &[MessagePart]) -> String {
-    let intents = parts.iter().map(MessagePart::text).collect::<Vec<_>>().join("\n\n");
+    let intents = if header.flow.is_some() {
+        sdp_intents_render::flow_steps_text(parts)
+    } else {
+        parts.iter().map(MessagePart::text).collect::<Vec<_>>().join("\n\n")
+    };
     let flow = header.flow.map_or_else(String::new, |flow| {
         let [first, last] = [flow.step, flow.last].map(|step| u16::from(step).saturating_add(1));
         let place = match (flow.recovery, first == last) {

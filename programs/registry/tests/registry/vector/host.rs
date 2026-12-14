@@ -1,0 +1,99 @@
+use sdp_intents_check_call::relay_payer::{vector_fee, RELAY_BUDGET};
+use sdp_intents_check_call::vector::{
+    bind_message, derive_wallet, VectorCall, VectorPrograms, VectorTerms, VectorWallet,
+};
+use sdp_intents_message::{MessageVersion, WireMessage};
+use sdp_intents_planner::Transaction;
+use sdp_intents_program_testing::send_v1_transaction;
+use sdp_intents_spec::vector_identity::VectorIdentityTail;
+use sdp_intents_vector_text::Cluster;
+
+use super::*;
+
+pub(super) fn programs(setup: &Setup) -> VectorPrograms {
+    VectorPrograms { ed25519: spec_address(&setup.verifier), ..VectorPrograms::for_cluster(Cluster::Localnet) }
+}
+
+/// The relay transaction that the service submits for `plan`, which pays `fee` to the payer, as
+/// the gateway decodes it. The owner signs its text.
+pub(super) fn relayed(setup: &Setup, plan: &Plan, fee: u64) -> Result<Transaction, Failure> {
+    relayed_with_priority_fee(setup, plan, fee, 0)
+}
+
+/// [`relayed`] with `priority_fee_lamports`, which Vector's nonce binds with the rest of the message.
+pub(super) fn relayed_with_priority_fee(
+    setup: &Setup,
+    plan: &Plan,
+    fee: u64,
+    priority_fee_lamports: u64,
+) -> Result<Transaction, Failure> {
+    let programs = programs(setup);
+    let vector = setup.wallet.address();
+    let account = setup.svm.get_account(&vector).ok_or_else(|| failure("missing vector".into()))?;
+    let wallet = VectorWallet::read(programs, spec_address(&vector), spec_address(&account.owner), &account.data)
+        .map_err(failure)?;
+    let terms = VectorTerms {
+        core: programs.core,
+        wallet,
+        cluster: Cluster::Localnet,
+        issued_at: NOW,
+        now: NOW,
+        maximum_age: MessageAge::DEFAULT,
+        relay: NonZeroU64::new(fee),
+        guard: None,
+    };
+    let call = VectorCall::from_plan(plan, &terms).map_err(|error| failure(error.into()))?;
+    let signature: [u8; 64] = setup.owner.sign_message(call.text.as_bytes()).into();
+    let mut transaction = call.signed_transaction(&signature).map_err(failure)?;
+    transaction.budget = RELAY_BUDGET;
+    transaction.priority_fee_lamports = priority_fee_lamports;
+
+    let decoded = as_relayed(setup, &transaction)?;
+    bind_message(&mut transaction, &decoded, &programs.ed25519, &call.nonce).map_err(failure)?;
+
+    as_relayed(setup, &transaction)
+}
+
+/// `transaction` as the gateway reads it: a v1 message, whose config holds the budget.
+pub(super) fn as_relayed(setup: &Setup, transaction: &Transaction) -> Result<Transaction, Failure> {
+    let message = WireMessage::compile(transaction, setup.svm.latest_blockhash(), MessageVersion::V1, &[])
+        .map_err(|error| failure(error.to_string()))?;
+
+    message.decode(&[]).map_err(|error| failure(error.to_string()))
+}
+
+/// Sends the decoded `transaction` as the v1 transaction that the gateway read.
+pub(super) fn send_decoded(setup: &mut Setup, transaction: &Transaction) -> Result<TransactionMetadata, Failure> {
+    let payer = setup.payer.insecure_clone();
+    let sent = send_v1_transaction(&mut setup.svm, transaction, &[&payer]);
+    setup.svm.expire_blockhash();
+
+    sent.map_err(send_failure)
+}
+
+#[test]
+fn the_offchain_planner_lands_a_relay_send() {
+    let mut setup = Setup::new(definitions::SYSTEM_TRANSFER).unwrap();
+    let programs = programs(&setup);
+    let vector = setup.wallet.address();
+    let system = setup.wallet.system_address();
+    let derived = derive_wallet(
+        &programs.core,
+        &programs.ed25519,
+        setup.owner.pubkey().as_ref(),
+        VectorIdentityTail { scope: None, index: 0 },
+    )
+    .unwrap();
+    assert_eq!(derived.vector, spec_address(&vector));
+    assert_eq!(derived.system, spec_address(&system));
+
+    setup.svm.airdrop(&system, 3 * SOL).unwrap();
+    let plan = setup.plan("system.token.transfer", system, Address::default(), SOL).unwrap();
+    let decoded = relayed(&setup, &plan, 1_000).unwrap();
+    let payer = spec_address(&setup.payer.pubkey());
+    assert_eq!(vector_fee(&decoded, programs, &payer), Ok(1_000));
+
+    send_decoded(&mut setup, &decoded).unwrap();
+    assert_eq!(lamports(&setup.svm, &system), 1_999_999_000);
+    assert_eq!(lamports(&setup.svm, &setup.recipient), 2 * SOL);
+}

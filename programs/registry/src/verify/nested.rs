@@ -34,6 +34,7 @@ use crate::verify::span::{self, SpanCheck, SpanInstruction, SpanKind};
 use crate::verify::stated::{Stated, StatedText};
 use crate::verify::witness_flow::StepArgsV1;
 use crate::verify::{refused, resolve};
+use sdp_intents_spec::scope::Scope;
 
 /// `nested` of the begin calls.
 #[derive(AnchorDeserialize)]
@@ -112,10 +113,11 @@ pub struct Witnesses<'a> {
     pub program_data: &'a [AccountView],
     /// The stated intent's build as a borsh `Vec<u8>`, which the recipe's builder checks, or empty.
     pub stated_build: Vec<u8>,
+    scope: Option<&'a Scope<'a>>,
 }
 
 impl<'a> Witnesses<'a> {
-    pub fn split(passed: &'a [AccountView], nested: &'a [u8]) -> Result<Self> {
+    pub fn split(passed: &'a [AccountView], nested: &'a [u8], scope: Option<&'a Scope<'a>>) -> Result<Self> {
         let BuilderPinAccounts { count, nested } =
             BuilderPinAccounts::parse(nested).ok_or(RegistryError::WrongWitness)?;
         let ordinary = passed.len().checked_sub(count).ok_or(RegistryError::WrongWitness)?;
@@ -141,7 +143,7 @@ impl<'a> Witnesses<'a> {
             })
             .collect();
 
-        Ok(Self { own, witnesses, stated_indexes: rest, stated_build, program_data })
+        Ok(Self { own, witnesses, stated_indexes: rest, stated_build, program_data, scope })
     }
 
     /// The stated intent's text, once each implementation is approved (`stated.rs`).
@@ -151,6 +153,7 @@ impl<'a> Witnesses<'a> {
             indexes: self.stated_indexes,
             build: &self.stated_build,
             program_data: self.program_data,
+            scope: self.scope,
         }
         .check(recipe, text)
     }
@@ -167,11 +170,9 @@ impl<'a> Witnesses<'a> {
         let expected = intent_outputs(recipe, outputs).map_err(|_| RegistryError::WrongOutputs)?;
         require!(expected.len() == self.witnesses.len(), RegistryError::WrongWitness);
 
-        expected
-            .iter()
-            .zip(&self.witnesses)
-            .map(|(output, witness)| witness.check(output, names, unchecked, self.program_data))
-            .collect()
+        let context = WitnessContext { names, unchecked, program_data: self.program_data, scope: self.scope };
+
+        expected.iter().zip(&self.witnesses).map(|(output, witness)| witness.check(output, &context)).collect()
     }
 }
 
@@ -182,18 +183,51 @@ impl<'a> Witnesses<'a> {
 pub enum UncheckedOutputs {
     Allowed,
     Refused,
+    /// The caller chooses the label owner. The registry refuses unchecked outputs.
+    SignedText {
+        label_owner: Address,
+        issued_at: u64,
+        scope: Option<Address>,
+        declared_outflow: Option<u64>,
+    },
+    PreviewSignedText {
+        label_owner: Address,
+        issued_at: u64,
+        scope: Option<Address>,
+        declared_outflow: Option<u64>,
+    },
+}
+
+impl UncheckedOutputs {
+    pub(super) fn signed_text(self) -> Option<SignedText> {
+        match self {
+            Self::SignedText { label_owner, issued_at, scope, declared_outflow }
+            | Self::PreviewSignedText { label_owner, issued_at, scope, declared_outflow } => {
+                Some(SignedText { label_owner, issued_at, scope, declared_outflow })
+            }
+            Self::Allowed | Self::Refused => None,
+        }
+    }
+}
+
+pub(super) struct SignedText {
+    pub label_owner: Address,
+    pub issued_at: u64,
+    pub scope: Option<Address>,
+    pub declared_outflow: Option<u64>,
+}
+
+struct WitnessContext<'a> {
+    names: &'a [Name],
+    unchecked: UncheckedOutputs,
+    program_data: &'a [AccountView],
+    scope: Option<&'a Scope<'a>>,
 }
 
 impl Witness<'_> {
     /// Its own frame: inlined into the iteration of [`Witnesses::check`], it overflows the 4 KB frame.
     #[inline(never)]
-    fn check(
-        &self,
-        output: &[u8; 32],
-        names: &[Name],
-        unchecked: UncheckedOutputs,
-        program_data: &[AccountView],
-    ) -> Result<String> {
+    fn check(&self, output: &[u8; 32], context: &WitnessContext<'_>) -> Result<String> {
         let args = &self.args;
         let [interface_index, implementation_index, interface_version, implementation_version, rest @ ..] =
             self.accounts
@@ -227,12 +261,12 @@ impl Witness<'_> {
             true => NestedChecks::Own,
             false => {
                 require!(output_of(&CheckedBy::Nothing)? == *output, RegistryError::WitnessDiffers);
-                require!(unchecked == UncheckedOutputs::Allowed, RegistryError::UncheckedOutput);
+                require!(context.unchecked == UncheckedOutputs::Allowed, RegistryError::UncheckedOutput);
 
                 NestedChecks::Nothing
             }
         };
-        let shown = Shown { names, checks, program_data };
+        let shown = Shown { names: context.names, checks, program_data: context.program_data, scope: context.scope };
 
         match args.steps.is_empty() {
             true => Ok(part.check(&span, rest, rent_payer, None, shown)?.nested_text()),
@@ -259,6 +293,7 @@ pub(crate) struct Shown<'n> {
     pub(crate) names: &'n [Name],
     pub(crate) checks: NestedChecks,
     pub(crate) program_data: &'n [AccountView],
+    pub(crate) scope: Option<&'n Scope<'n>>,
 }
 
 /// The flow that a part is a step of, which binds the part's inputs.
@@ -284,6 +319,7 @@ impl Part<'_> {
         let payers = Payers { fee: &payer, rent: &payer };
         let bumps = StatedBumps { implementation: self.bumps, builder: self.builder_bumps };
         let ApprovedRecipe { mut recipe, pin } = versions.recipe(self.intent, payers, bumps)?;
+        super::scope::check(shown.scope, &recipe)?;
         let nested = intent_outputs(&recipe, self.outputs).map_err(|_| RegistryError::WrongOutputs)?;
         require!(nested.is_empty(), RegistryError::NestedIntent);
 
@@ -341,6 +377,30 @@ fn message_form_hash(span: &[SpanInstruction<'_>]) -> Result<[u8; 32]> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn signed_text_policy_has_the_inner_intent_discriminator() {
+        use sdp_intents_spec::verify_args::{INNER_PREVIEW_SIGNED_TEXT_POLICY, INNER_SIGNED_TEXT_POLICY};
+
+        let label_owner = Address::new_from_array([9; 32]);
+        let issued_at = 7u64;
+        for (policy, discriminator) in [
+            (
+                UncheckedOutputs::SignedText { label_owner, issued_at, scope: None, declared_outflow: None },
+                INNER_SIGNED_TEXT_POLICY,
+            ),
+            (
+                UncheckedOutputs::PreviewSignedText { label_owner, issued_at, scope: None, declared_outflow: None },
+                INNER_PREVIEW_SIGNED_TEXT_POLICY,
+            ),
+        ] {
+            let encoded = wincode::config::serialize(&policy, BORSH_CONFIG).unwrap();
+            assert_eq!(
+                encoded.as_slice(),
+                [&[discriminator][..], &[9; 32], &issued_at.to_le_bytes(), &[0, 0]].concat()
+            );
+        }
+    }
 
     fn written(stated: Option<StatedArgsV1<'_>>) -> Vec<u8> {
         wincode::config::serialize(&NestedArgsV1 { witnesses: Vec::new(), stated }, BORSH_CONFIG).unwrap()

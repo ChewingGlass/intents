@@ -1,12 +1,9 @@
-//! ML-DSA-44 owners: FIPS 204 with SHAKE and an empty context. The 1,312-byte key does not fit in
-//! `BunkerV1.owner`, so a key account holds the key and its prepared form, and `BunkerV1.owner`
-//! holds the SHA-256 of the key. The identity is the prepared key, read in place.
+//! ML-DSA-44 owners: FIPS 204 with SHAKE and an empty context. The 1,312-byte key is too large to be
+//! the identity, so an account holds the key and its prepared form. The identity is the prepared key,
+//! read in place.
 //!
 //! `solana-ml-dsa` checks only the layout of a prepared key. A prepared key is valid only when the
 //! reader's own code prepared it from the key, so only [`MlDsa44::prepare`] writes one.
-
-use alloc::vec;
-use alloc::vec::Vec;
 
 use solana_ml_dsa::ml_dsa_44::{PreparedVerifyingKey, Signature, VerifyingKey};
 use solana_shake::Shake256;
@@ -22,14 +19,12 @@ pub type PreparedKey = PreparedVerifyingKey<false>;
 const EMPTY_CONTEXT: [u8; 2] = [0, 0];
 const ROW_LEN: usize = PreparedKey::ROW_BYTE_LEN;
 const ROWS: usize = 4;
-const PREPARED_WORDS: usize = 5_136;
 
 const _: () = {
     assert!(MlDsa44::PUBLIC_KEY_LEN == VerifyingKey::<false>::BYTE_LEN);
     assert!(MlDsa44::SIGNATURE_LEN == Signature::BYTE_LEN);
     assert!(MlDsa44::PREPARED_LEN == 20_544);
     assert!(PreparedKey::PUBLIC_KEY_HASH_OFFSET == ROWS * ROW_LEN);
-    assert!(PREPARED_WORDS * 4 == MlDsa44::PREPARED_LEN);
 };
 
 impl OwnerScheme for MlDsa44 {
@@ -40,15 +35,30 @@ impl OwnerScheme for MlDsa44 {
     /// The parts go into the sponge one after another, so a message in parts costs no copy.
     fn verify(identity: &PreparedKey, message: &[&[u8]], signature: &[u8]) -> Result<(), SchemeError> {
         let signature = Signature::ref_from_bytes(signature).map_err(|_| SchemeError::WrongSignature)?;
-        let mut sponge = Shake256::new();
-        sponge.absorb(identity.public_key_hash());
-        sponge.absorb(&EMPTY_CONTEXT);
-        message.iter().for_each(|part| sponge.absorb(part));
-        let mut mu = [0; 64];
-        sponge.finalize().squeeze(&mut mu);
+        let mu = message_mu(identity.public_key_hash(), message);
 
         identity.verify_mu(&mu, signature).map_err(|_| SchemeError::WrongSignature)
     }
+}
+
+/// Verifies a signature with the 1,312-byte key, not its prepared form. A host check that runs once
+/// has no use for the prepared form. It has the same result as [`MlDsa44::verify`].
+pub fn verify_public_key(public_key: &[u8], message: &[u8], signature: &[u8]) -> Result<(), SchemeError> {
+    let key = VerifyingKey::<false>::ref_from_bytes(public_key).map_err(|_| SchemeError::WrongKey)?;
+    let signature = Signature::ref_from_bytes(signature).map_err(|_| SchemeError::WrongSignature)?;
+
+    key.verify(message, signature).map_err(|_| SchemeError::WrongSignature)
+}
+
+pub fn message_mu(public_key_hash: &[u8; 64], message: &[&[u8]]) -> [u8; 64] {
+    let mut sponge = Shake256::new();
+    sponge.absorb(public_key_hash);
+    sponge.absorb(&EMPTY_CONTEXT);
+    message.iter().for_each(|part| sponge.absorb(part));
+    let mut mu = [0; 64];
+    sponge.finalize().squeeze(&mut mu);
+
+    mu
 }
 
 impl StoredKeyScheme for MlDsa44 {
@@ -83,23 +93,6 @@ impl StoredKeyScheme for MlDsa44 {
 
     fn identity(prepared: &[u8]) -> Result<&PreparedKey, SchemeError> {
         PreparedKey::ref_from_bytes(prepared).map_err(|_| SchemeError::WrongKey)
-    }
-}
-
-/// A prepared key in memory, for a reader that has the key and not its key account. It prepares
-/// with [`MlDsa44::prepare`], so it holds the bytes that a key account holds.
-pub struct PreparedKeyBuf(Vec<u32>);
-
-impl PreparedKeyBuf {
-    pub fn prepare(public_key: &[u8]) -> Result<Self, SchemeError> {
-        let mut words = vec![0; PREPARED_WORDS];
-        MlDsa44::prepare(public_key, bytemuck::cast_slice_mut(&mut words), 0)?;
-
-        Ok(Self(words))
-    }
-
-    pub fn identity(&self) -> Result<&PreparedKey, SchemeError> {
-        MlDsa44::identity(bytemuck::cast_slice(&self.0))
     }
 }
 

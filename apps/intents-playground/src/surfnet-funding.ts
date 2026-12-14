@@ -2,11 +2,9 @@
 // mint that the chosen organizations' lists name. A key that a real wallet holds then needs nothing
 // on mainnet.
 
-import { OWNER_ED25519 } from "@sdp/intents-client/owner-signature";
 import { createStore } from "@sdp/intents-client/store";
 import { useSyncExternalStore } from "react";
 import { pageRpc } from "@/rpc";
-import { ownedBunkers } from "@/verifier";
 
 const FUNDED_LAMPORTS = 10_000_000_000;
 const FUNDED_TOKEN_UNITS = 1_000_000_000;
@@ -27,15 +25,9 @@ export interface FundedMint {
   program: string;
 }
 
-/// Funds the connected wallet's own account and the vault of its first bunker, if it has one, so
-/// that it can spend in either mode. Each address is funded once in a page.
+/// Funds the connected wallet's own account. Each address is funded once in a page.
 export async function fundWallet(owner: string, mints: FundedMint[]): Promise<void> {
-  const [owned] = await ownedBunkers(owner, OWNER_ED25519);
-  const addresses = owned === undefined ? [owner] : [owner, owned.vault];
-
-  for (const address of addresses.filter((address) => !funded.get().has(address))) {
-    await fundOnSurfnet(address, mints);
-  }
+  if (!funded.get().has(owner)) await fundOnSurfnet(owner, mints);
 }
 
 export async function fundOnSurfnet(address: string, mints: FundedMint[]): Promise<void> {

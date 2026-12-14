@@ -18,9 +18,6 @@ export interface Contact {
   kind: string;
 }
 
-// biome-ignore lint/security/noSecrets: a public program id.
-export const BUNKER_PROGRAM = "BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3";
-
 /// A proposal that the page names in words. The words may print an address of `addresses` short.
 export interface DescribedProposal {
   kind: "described";
@@ -85,7 +82,7 @@ export interface Collectible {
 
 /// What the wallet knows: its holdings and positions, the multisigs it belongs to, and its label book.
 export interface WalletState {
-  /// The bunker's vault, which holds the funds and acts for the owner.
+  /// The Vector account's vault, which holds the funds and acts for the owner.
   vault: string;
   /// The owner's wallet, which signs only texts.
   owner: string;

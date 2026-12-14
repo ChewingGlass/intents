@@ -22,6 +22,8 @@ const GUARDED_AT: usize = 8;
 const BUILT_AT: usize = 9;
 const ASSERTED_AT: usize = 10;
 
+const _: () = assert!(GUARDED_AT < BUILT_AT && BUILT_AT < ASSERTED_AT && ASSERTED_AT < SEGMENT_LAYOUT_LEN);
+
 /// This value cannot be a witness count in a transaction.
 pub const BUILDER_PIN_ACCOUNTS: [u8; 4] = u32::MAX.to_le_bytes();
 
@@ -150,6 +152,16 @@ impl<'a> SegmentLayoutView<'a> {
         self.count(GUARDED_AT)
     }
 
+    #[cfg(not(target_os = "solana"))]
+    pub fn with_guarded(&self, count: u8) -> [u8; SEGMENT_LAYOUT_LEN] {
+        let mut bytes = *self.bytes;
+        if let Some(slot) = bytes.get_mut(GUARDED_AT) {
+            *slot = count;
+        }
+
+        bytes
+    }
+
     pub fn built(&self) -> u8 {
         self.count(BUILT_AT)
     }
@@ -179,6 +191,10 @@ impl<'a> SegmentLayoutView<'a> {
 /// System program of `begin_inner_intent`.
 pub const INNER_FIXED_ACCOUNTS: usize = 8;
 
+/// The inner intent policy for a signed text with a caller-selected label book.
+pub const INNER_SIGNED_TEXT_POLICY: u8 = 2;
+pub const INNER_PREVIEW_SIGNED_TEXT_POLICY: u8 = 3;
+
 /// The `u32` length that starts a borsh `Vec`.
 #[cfg(not(target_os = "solana"))]
 fn vec_len(rest: &mut &[u8]) -> Result<u32, SpecError> {
@@ -203,6 +219,15 @@ mod tests {
     extern crate std;
 
     use super::*;
+
+    #[test]
+    fn with_guarded_changes_only_the_guarded_count() {
+        let bytes: [u8; SEGMENT_LAYOUT_LEN] = core::array::from_fn(|index| u8::try_from(index).unwrap() + 1);
+        let changed = SegmentLayoutView::from_bytes(&bytes).with_guarded(200);
+
+        assert_eq!(SegmentLayoutView::from_bytes(&changed).guarded(), 200);
+        assert!(changed.iter().zip(&bytes).enumerate().all(|(index, (new, old))| index == GUARDED_AT || new == old));
+    }
     use proptest::prelude::*;
     use std::vec::Vec;
 

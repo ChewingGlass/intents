@@ -3,18 +3,15 @@ import { describe, expect, it } from "vitest";
 import { plainRequest } from "@/devnet/plain-plan";
 
 describe("plainRequest", () => {
-  it("drops the bunker and the relay, and makes the acting address pay its fee", () => {
+  it("drops the Vector account and the relay, and makes the acting address pay its fee", () => {
     const intents = [{ interface: "chewing.glass/token.transfer@^1", inputs: {} }];
-    const bunkerRequest = {
-      wallet: { type: "bunker", address: "vault", lane: 0 },
-      spec: "sdp-intents@2",
-      kind: "plan",
-      cluster: "devnet",
-      execution: { type: "relay", relay: "local-kora" },
-      intents,
+    const prepared = {
+      wallet: "vector",
+      relay: true,
+      plan: { spec: "sdp-intents@2", kind: "plan", intents },
     };
 
-    expect(plainRequest(bunkerRequest)).toEqual({
+    expect(plainRequest(prepared, "vault")).toEqual({
       spec: "sdp-intents@2",
       kind: "plan",
       cluster: "devnet",

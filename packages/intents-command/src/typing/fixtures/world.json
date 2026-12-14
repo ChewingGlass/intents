@@ -1,6 +1,6 @@
 {
   "service": "http://127.0.0.1:8790",
-  "organizations": ["chewing.glass", "bunker"],
+  "organizations": ["chewing.glass"],
   "definitions": [
     {
       "spec": "sdp-intents@2",
@@ -134,10 +134,10 @@
       "spec": "sdp-intents@2",
       "kind": "interface",
       "id": "chewing.glass/registry.setDefinitionPauseAuthority",
-      "version": "1.0.0",
+      "version": "2.0.0",
       "inputs": [
         {
-          "name": "pauseAuthority",
+          "name": "pauseAdmin",
           "type": "address",
           "signer": true
         },
@@ -147,12 +147,12 @@
         }
       ],
       "outputs": [],
-      "display": "Hand definition pause authority to {inputs.newPauseAuthority}",
+      "display": "Set definition pause authority to {inputs.newPauseAuthority}",
       "keywords": ["pause authority", "kill switch"],
       "postConditions": [
         {
           "noOtherOutflows": {
-            "from": "{inputs.pauseAuthority}"
+            "from": "{inputs.pauseAdmin}"
           }
         }
       ]
@@ -617,42 +617,6 @@
     {
       "spec": "sdp-intents@2",
       "kind": "interface",
-      "id": "bunker/scope.narrow",
-      "version": "1.0.0",
-      "inputs": [
-        {
-          "name": "vault",
-          "type": "address",
-          "signer": true
-        },
-        {
-          "name": "remove",
-          "type": {
-            "array": "string"
-          }
-        },
-        {
-          "name": "mode",
-          "type": "string",
-          "default": "scoped"
-        }
-      ],
-      "outputs": [],
-      "display": "Narrow scope by {inputs.remove} with mode {inputs.mode}",
-      "keywords": ["restrict", "limit", "lock"],
-      "postConditions": [
-        {
-          "outflow": {
-            "from": "{inputs.vault}",
-            "mint": "11111111111111111111111111111111",
-            "max": "0"
-          }
-        }
-      ]
-    },
-    {
-      "spec": "sdp-intents@2",
-      "kind": "interface",
       "id": "chewing.glass/token.netPayment",
       "version": "1.0.0",
       "suggestions": "chewing.glass/assets",
@@ -804,35 +768,6 @@
     {
       "spec": "sdp-intents@2",
       "kind": "interface",
-      "id": "bunker/configAuthority.set",
-      "version": "1.0.0",
-      "inputs": [
-        {
-          "name": "vault",
-          "type": "address",
-          "signer": true
-        },
-        {
-          "name": "configAuthority",
-          "type": "address"
-        }
-      ],
-      "outputs": [],
-      "display": "Set bunker config authority to {inputs.configAuthority}",
-      "keywords": ["config authority", "cold key", "admin"],
-      "postConditions": [
-        {
-          "outflow": {
-            "from": "{inputs.vault}",
-            "mint": "11111111111111111111111111111111",
-            "max": "0"
-          }
-        }
-      ]
-    },
-    {
-      "spec": "sdp-intents@2",
-      "kind": "interface",
       "id": "chewing.glass/vault.withdraw.quote",
       "version": "1.0.0",
       "read": true,
@@ -912,52 +847,6 @@
       ],
       "display": "Quote swap of {inputs.amount} {inputs.sell} for {inputs.buy}",
       "postConditions": []
-    },
-    {
-      "spec": "sdp-intents@2",
-      "kind": "interface",
-      "id": "bunker/scope.widen",
-      "version": "1.0.0",
-      "inputs": [
-        {
-          "name": "vault",
-          "type": "address",
-          "signer": true
-        },
-        {
-          "name": "maxRent",
-          "type": "u64",
-          "display": {
-            "amount": {
-              "mint": "11111111111111111111111111111111"
-            }
-          },
-          "default": "71270400"
-        },
-        {
-          "name": "add",
-          "type": {
-            "array": "string"
-          }
-        },
-        {
-          "name": "mode",
-          "type": "string",
-          "default": "scoped"
-        }
-      ],
-      "outputs": [],
-      "display": "Widen scope by {inputs.add} with mode {inputs.mode} for at most {inputs.maxRent} SOL of rent",
-      "keywords": ["allow", "permit"],
-      "postConditions": [
-        {
-          "outflow": {
-            "from": "{inputs.vault}",
-            "mint": "11111111111111111111111111111111",
-            "max": "{inputs.maxRent}"
-          }
-        }
-      ]
     },
     {
       "spec": "sdp-intents@2",
@@ -1599,69 +1488,6 @@
         {
           "noOtherOutflows": {
             "from": "{inputs.owner}"
-          }
-        }
-      ]
-    },
-    {
-      "spec": "sdp-intents@2",
-      "kind": "interface",
-      "id": "bunker/owner.propose",
-      "version": "1.0.0",
-      "inputs": [
-        {
-          "name": "vault",
-          "type": "address",
-          "signer": true
-        },
-        {
-          "name": "owner",
-          "type": "address"
-        },
-        {
-          "name": "ownerKind",
-          "type": "u8",
-          "default": "0"
-        },
-        {
-          "name": "expiresAt",
-          "type": "u64"
-        }
-      ],
-      "outputs": [],
-      "display": "Propose new bunker key {inputs.owner} until {inputs.expiresAt}",
-      "keywords": ["rotate", "owner key"],
-      "postConditions": [
-        {
-          "outflow": {
-            "from": "{inputs.vault}",
-            "mint": "11111111111111111111111111111111",
-            "max": "0"
-          }
-        }
-      ]
-    },
-    {
-      "spec": "sdp-intents@2",
-      "kind": "interface",
-      "id": "bunker/owner.cancelProposal",
-      "version": "1.0.0",
-      "inputs": [
-        {
-          "name": "vault",
-          "type": "address",
-          "signer": true
-        }
-      ],
-      "outputs": [],
-      "display": "Cancel bunker owner proposal",
-      "keywords": ["rotate", "owner key"],
-      "postConditions": [
-        {
-          "outflow": {
-            "from": "{inputs.vault}",
-            "mint": "11111111111111111111111111111111",
-            "max": "0"
           }
         }
       ]
@@ -2866,50 +2692,6 @@
     {
       "spec": "sdp-intents@2",
       "kind": "interface",
-      "id": "bunker/vault.add",
-      "version": "1.0.0",
-      "inputs": [
-        {
-          "name": "vault",
-          "type": "address",
-          "signer": true
-        },
-        {
-          "name": "maxRent",
-          "type": "u64",
-          "display": {
-            "amount": {
-              "mint": "11111111111111111111111111111111"
-            }
-          },
-          "default": "4000000"
-        },
-        {
-          "name": "index",
-          "type": "u8"
-        }
-      ],
-      "outputs": [
-        {
-          "name": "newVault",
-          "type": "address"
-        }
-      ],
-      "display": "Add vault {inputs.index} for at most {inputs.maxRent} SOL of rent",
-      "keywords": ["account", "new vault"],
-      "postConditions": [
-        {
-          "outflow": {
-            "from": "{inputs.vault}",
-            "mint": "11111111111111111111111111111111",
-            "max": "{inputs.maxRent}"
-          }
-        }
-      ]
-    },
-    {
-      "spec": "sdp-intents@2",
-      "kind": "interface",
       "id": "chewing.glass/liquidity.remove",
       "version": "1.0.0",
       "reads": [
@@ -3089,36 +2871,6 @@
         {
           "noOtherOutflows": {
             "from": "{inputs.member}"
-          }
-        }
-      ]
-    },
-    {
-      "spec": "sdp-intents@2",
-      "kind": "interface",
-      "id": "bunker/settings.configure",
-      "version": "1.0.0",
-      "inputs": [
-        {
-          "name": "vault",
-          "type": "address",
-          "signer": true
-        },
-        {
-          "name": "maxMessageAgeSeconds",
-          "type": "u32",
-          "default": "300"
-        }
-      ],
-      "outputs": [],
-      "display": "Set maximum message lifetime to {inputs.maxMessageAgeSeconds} seconds",
-      "keywords": ["settings", "expiry"],
-      "postConditions": [
-        {
-          "outflow": {
-            "from": "{inputs.vault}",
-            "mint": "11111111111111111111111111111111",
-            "max": "0"
           }
         }
       ]
@@ -4259,15 +4011,6 @@
       ]
     ],
     [
-      "bunker/settings.configure",
-      [
-        {
-          "id": "bunker/bunker.settings.configure",
-          "version": "1.0.0"
-        }
-      ]
-    ],
-    [
       "chewing.glass/multisig.proposals",
       [
         {
@@ -4541,33 +4284,6 @@
       ]
     ],
     [
-      "bunker/configAuthority.set",
-      [
-        {
-          "id": "bunker/bunker.configAuthority.set",
-          "version": "1.0.0"
-        }
-      ]
-    ],
-    [
-      "bunker/owner.propose",
-      [
-        {
-          "id": "bunker/bunker.owner.propose",
-          "version": "1.0.0"
-        }
-      ]
-    ],
-    [
-      "bunker/owner.cancelProposal",
-      [
-        {
-          "id": "bunker/bunker.owner.cancelProposal",
-          "version": "1.0.0"
-        }
-      ]
-    ],
-    [
       "chewing.glass/multisig.proposeAddMember",
       [
         {
@@ -4692,15 +4408,6 @@
       ]
     ],
     [
-      "bunker/scope.widen",
-      [
-        {
-          "id": "bunker/bunker.scope.widen",
-          "version": "1.0.0"
-        }
-      ]
-    ],
-    [
       "chewing.glass/labels.remove",
       [
         {
@@ -4782,15 +4489,6 @@
         {
           "id": "chewing.glass/pumpFun.curve.launch",
           "version": "1.0.5"
-        }
-      ]
-    ],
-    [
-      "bunker/vault.add",
-      [
-        {
-          "id": "bunker/bunker.vault.add",
-          "version": "1.0.0"
         }
       ]
     ],
@@ -4880,15 +4578,6 @@
       ]
     ],
     [
-      "bunker/scope.narrow",
-      [
-        {
-          "id": "bunker/bunker.scope.narrow",
-          "version": "1.0.0"
-        }
-      ]
-    ],
-    [
       "chewing.glass/multisig.executeConfig",
       [
         {
@@ -4920,7 +4609,7 @@
       [
         {
           "id": "chewing.glass/sdp.registry.setDefinitionPauseAuthority",
-          "version": "1.0.0"
+          "version": "2.0.0"
         }
       ]
     ],

@@ -3,7 +3,8 @@
 //! guards of its postconditions and the intent's part of the text to the intent scratch account. A
 //! program that acts for a signed text verifies the signature over that text itself. The program then
 //! runs the instructions in order, and signs only for its PDA. Last, `end_intent` evaluates the
-//! guards and closes the scratch account. The bunker and SDP's ring program both run intents so.
+//! guards and closes the scratch account. SDP's ring program and the Vector text verifiers run
+//! intents so.
 //!
 //! The accounts are the check's, in its order: eight fixed accounts, which end with the scratch
 //! account and the System program, then the accounts that the instructions name by index, then any
@@ -12,10 +13,10 @@
 //!
 //! A program gets an [`InnerIntent`] only from [`InnerIntent::as_pda`], which applies the payer
 //! rule and the program's [`SignedTextPolicy`]. It runs the instructions only from a
-//! [`BegunIntent`], which only [`InnerIntent::begin`] returns. [`BegunIntent::steps`] hands back to
-//! the program each call of itself that it allows ([`Steps`]). A key other than the PDA signs the
-//! span only when it names a [`FreshAccount`], so a relayer's signature never reaches it. A rent
-//! payer funds an account only by signing, so only the PDA or a new account pays the span's rent.
+//! [`BegunIntent`], which only [`InnerIntent::begin`] returns. [`BegunIntent::run`] refuses every call
+//! of the program itself. A key other than the PDA signs the span only when it names a
+//! [`FreshAccount`], so a relayer's signature never reaches it. A rent payer funds an account only by
+//! signing, so only the PDA or a new account pays the span's rent.
 
 #![no_std]
 
@@ -27,16 +28,14 @@ mod fresh;
 mod intent;
 mod recent;
 mod signer;
-mod steps;
 
 use pinocchio::Address;
 
 pub use error::InnerError;
 pub use fresh::FreshAccount;
-pub use intent::{BegunIntent, InnerIntent, OutputPolicy, PdaRentAllowance};
+pub use intent::{BegunIntent, GuardCheck, InnerIntent, OutputPolicy, PdaRentAllowance, ScopedCheck};
 pub use recent::{slot_hash, SLOT_HASHES};
 pub use signer::{Pda, PdaSigner, RentPolicy, SignedTextPolicy};
-pub use steps::{IntentEnded, OwnCall, OwnCallAccount, Step, Steps};
 
 pub const REGISTRY: Address = Address::new_from_array(sdp_intents_spec::REGISTRY_PROGRAM.0);
 

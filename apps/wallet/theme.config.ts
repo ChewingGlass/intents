@@ -1,9 +1,9 @@
 import type { ThemeConfig } from "@solana/ui-theme";
 
-// Bunker: vault green marks the one thing to do, the greys lean slightly toward it, and the signed
+// Intents wallet: vault green marks the one thing to do, the greys lean slightly toward it, and the signed
 // text is set in Plex Mono so it reads like a document.
 const theme = {
-  name: "Bunker",
+  name: "Intents wallet",
   configVersion: 1,
   modes: { available: ["light", "dark"], default: "system" },
 

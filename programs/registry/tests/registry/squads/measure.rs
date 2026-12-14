@@ -1,4 +1,4 @@
-//! The compute and the size of the Squads and bunker paths that `DESIGN.md` (4.7.1) states. Run with
+//! The compute and the size of the Squads paths that `DESIGN.md` (4.7.1) states. Run with
 //! `cargo test -p registry --test registry measure -- --ignored --nocapture`.
 
 use anchor_v2_testing::litesvm::types::TransactionMetadata;
@@ -12,7 +12,15 @@ use crate::svm::send_plan;
 #[allow(clippy::print_stdout, reason = "a measurement prints its result")]
 fn report(path: &str, plan: &Plan, sent: &TransactionMetadata) -> Result<(), Failure> {
     let size = sdp_intents_program_testing::v1_size(&plan.transaction).map_err(failure)?;
-    println!("MEASURE {path}: {} CU, {size} bytes", sent.compute_units_consumed);
+    let max_cpi_accounts = sdp_intents_program_testing::built(plan)
+        .iter()
+        .map(|instruction| instruction.accounts.len())
+        .max()
+        .unwrap_or(0);
+    println!(
+        "MEASURE {path}: {} CU, {size} bytes, {max_cpi_accounts} accounts in the largest call",
+        sent.compute_units_consumed
+    );
 
     Ok(())
 }
@@ -89,47 +97,4 @@ fn measure_add_member_propose_and_execute() {
     let execute = plan(&setup, "multisig.executeConfig", "squads.v4.executeConfig", "");
     let sent = send_plan(&mut setup.svm, &execute, &[&member]).unwrap();
     report("add-member execute", &execute, &sent).unwrap();
-}
-
-/// A bunker's owner sends 1 SOL from the vault, relayed by a fee payer.
-#[test]
-#[ignore]
-fn measure_bunker_send() {
-    let owner = Keypair::new();
-    let (mut setup, relayer) = bunker_setup(&owner, VOTE).unwrap();
-    let vault = setup.voter;
-    setup.svm.airdrop(&vault, 2 * SOL).unwrap();
-    let to = Address::new_unique();
-    let intent = format!(
-        r#"{{ "spec": "sdp-intents@2", "kind": "intent", "interface": "chewing.glass/token.transfer@^1",
-             "implementation": "chewing.glass/system.token.transfer@^1",
-             "inputs": {{ "from": "{vault}", "to": "{to}", "mint": "11111111111111111111111111111111", "amount": "{SOL}" }} }}"#
-    );
-    let documents = compile(
-        &setup.organization,
-        definitions::TOKEN_TRANSFER,
-        definitions::SYSTEM_TRANSFER,
-        &intent,
-        &relayer.pubkey(),
-    )
-    .unwrap();
-    let plan = prepare_for_voter(&setup, &documents, &[], &[]).unwrap();
-    let call = bunker_call(&mut setup, &plan, &owner).unwrap();
-    let signature: [u8; 64] = owner.sign_message(call.text.as_bytes()).into();
-    let transaction = bunker_call::signed_transaction(
-        &call,
-        &bunker_call::TextSignature::ed25519_text(&signature),
-        &spec_address(&relayer.pubkey()),
-    )
-    .unwrap();
-    let size = sdp_intents_program_testing::v1_size(&transaction).unwrap();
-    let sent = sdp_intents_program_testing::send_instructions(
-        &mut setup.svm,
-        &spec_address(&relayer.pubkey()),
-        &transaction.instructions,
-        &[&relayer],
-    )
-    .unwrap();
-    assert_eq!(lamports(&setup.svm, &to), SOL);
-    println!("MEASURE bunker send: {} CU, {size} bytes", sent.compute_units_consumed);
 }

@@ -7,9 +7,9 @@ use sdp_intents_spec::{
 };
 use serde_json::{json, Value};
 
-use crate::owner_review::{number, text};
 use crate::registry_review::{compile_against_versions, Binding as RequestBinding};
 use crate::request_documents::{error, VersionAddresses};
+use crate::review::{number, text};
 use crate::Input;
 
 const RENT_PAYER: usize = 2;

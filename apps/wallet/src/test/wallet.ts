@@ -1,9 +1,8 @@
 // A wallet state for tests: a vault with SOL, USDC and a coin, one contact and one validator.
 
-import { OWNER_ED25519 } from "@sdp/intents-client/owner-signature";
 import { BOB, COIN_MINT, USDC_MINT, VAULT, VOTE } from "@sdp/intents-command/test/wallet";
-
 import type { WalletState } from "@/data";
+import { OWNER_ED25519 } from "@/devnet/owner";
 import { SOL } from "@/tokens";
 
 export function testWallet(overrides: Partial<WalletState> = {}): WalletState {

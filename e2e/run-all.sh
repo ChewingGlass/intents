@@ -21,14 +21,19 @@
 # E2E_UPSTREAM, else from MAINNET_RPC_URL with RPC_KEY, else it uses the public mainnet RPC. Only
 # the proxy gets these variables, in its environment.
 #
-# A bunker script (`bunker*.mjs`) runs against the playground's stack, as after `just
-# playground-kora`: the script's run funds the playground wallets, publishes the definitions, and
-# starts the test provider, the local wallet, and the service with a local Kora. Kora sponsors the
-# opens and the key registrations of the owners that `sponsoredOwners` in `surfnet.mjs` names.
+# `bunker-private.mjs` runs against the playground's stack, as after `just playground`: the script's
+# run funds the playground wallets, publishes the definitions, and starts the test provider, the
+# local wallet, and the service. It also needs the WebAssembly prover (`just build-prover`) and
+# Zolana.
+#
+# `vector.mjs` and `squads.mjs` place the Vector core (only when the fork has none at its mainnet
+# address), both text verifiers with their pause accounts, and the scope guard, with
+# `vector-programs.mjs`. `vector.mjs` starts its own service with Kora and fails when Kora is missing. `--build`
+# builds Kora. The verifiers must be built without the `devnet` feature, as `--build` does.
+#
 # E2E_KORA names Kora. The default is `target/kora-bin/kora`, else the main worktree's when it holds
-# the revision that `build-kora.mjs` pins. `--build` makes it with `build-kora.mjs` when both are
-# missing. Each namespace mounts its own `target/playground`, so two runs never share a wallet.
-# `bunker-private.mjs` also needs the WebAssembly prover (`just build-prover`) and Zolana.
+# the revision that `build-kora.mjs` pins. Each namespace mounts its own `target/playground`, so two
+# runs never share a wallet.
 #
 # Each run reads the mainnet accounts that the last run cloned in a few batched calls at its
 # start. Their addresses live in `target/e2e-cache` (E2E_CACHE). Delete the folder to start over.
@@ -74,7 +79,7 @@ answers() {
   curl -s -m 2 -o /dev/null "$1"
 }
 
-# The playground's stack in the background, which a bunker script runs against. It returns once the
+# The playground's stack in the background, which `bunker-private.mjs` runs against. It returns once the
 # service and the local wallet answer.
 playground() {
   local script=$1 logs=$2
@@ -131,6 +136,12 @@ inside() {
     playground "$script" "$logs" || return 1
   fi
 
+  if [[ $script == vector* || $script == squads* ]]; then
+    node "$ROOT/e2e/vector-programs.mjs" "$RPC" > "$logs/vector-programs.log" 2>&1 \
+      || { echo "$script: the Vector setup failed"; tail -n 5 "$logs/vector-programs.log"; return 1; }
+    [[ -x $KORA ]] && export E2E_KORA=$KORA
+  fi
+
   local started=$SECONDS status=0
   export E2E_STABLE_KEYS=1 E2E_OUT="$logs/out"
   mkdir -p "$E2E_OUT"
@@ -166,24 +177,19 @@ if wants_doppler "$@" && [[ ${INTENTS_DOPPLER_WRAPPED-} != 1 ]]; then
   INTENTS_DOPPLER_WRAPPED=1 exec "${doppler[@]}" "$SELF" "$@"
 fi
 
-# The bunker scripts read the bunker's error codes from its IDL. The playground's service takes the
-# Privacy Rings flags, so the service builds with `private-bunker`. The playground's setup runs
-# `bunker-setup` and places the ring program. A bunker script needs Kora, which takes minutes to
-# build, so it builds only when it is missing.
+# The playground's service takes the Privacy Rings flags, so the service builds with
+# `private-bunker`. The playground's setup runs `bunker-setup` and places the ring program.
 build() {
   (cd "$ROOT" && programs/build-sbf.sh)
   (cd "$ROOT/programs" && cargo run -q -p sdp-intents-idl)
   node "$ROOT/packages/sdp-intents-verifier/build-wasm.mjs"
+  node "$ROOT/programs/tools/build-kora.mjs"
   node "$ROOT/programs/tools/fetch-zolana.mjs"
   (cd "$ROOT" && cargo build -q -p sdp-intents-cli -p sdp-intents-test-provider -p sdp-intents-local-wallet)
   (cd "$ROOT" && cargo build -q -p sdp-intents-service --features private-bunker)
   (cd "$ROOT" && cargo build -q -p sdp-intents-private-earn-spike --features private-earn --bin bunker-setup)
   (cd "$ROOT" && INTENTS_TEST_VERIFIERS=1 programs/build-sbf.sh --manifest-path private-earn/Cargo.toml \
     --features test-private --sbf-out-dir target/local-test -- --locked)
-
-  if [[ " ${scripts[*]} " == *" bunker"* && ! -x $KORA ]]; then
-    node "$ROOT/programs/tools/build-kora.mjs"
-  fi
 }
 
 scripts=()
@@ -200,11 +206,6 @@ done
 export E2E_FLAGS="$*"
 [[ ${#scripts[@]} -eq 0 ]] && scripts=(run.mjs squads.mjs)
 [[ $build_first == 1 ]] && build
-
-if [[ " ${scripts[*]} " == *" bunker"* && ! -x $KORA ]]; then
-  echo "no Kora at $KORA: run with --build, run node programs/tools/build-kora.mjs, or set E2E_KORA"
-  exit 1
-fi
 
 if ! command -v pasta > /dev/null || ! command -v unshare > /dev/null; then
   echo "pasta or unshare is missing, so the scripts run one at a time on the host's ports"

@@ -90,7 +90,7 @@ fn mint_data(mint: &Address, authority: &Address, extensions: Extensions) -> Res
     let entries = match extensions {
         Extensions::Metadata => {
             let pointer = [&[0; 32][..], mint.as_ref()].concat();
-            let texts = [borsh_text("Bunker")?, borsh_text("BNKR")?, borsh_text("")?].concat();
+            let texts = [borsh_text("Wallet")?, borsh_text("WLT")?, borsh_text("")?].concat();
             let metadata = [authority.as_ref(), mint.as_ref(), &texts, &0u32.to_le_bytes()].concat();
 
             [tlv(METADATA_POINTER, &pointer)?, tlv(TOKEN_METADATA, &metadata)?].concat()

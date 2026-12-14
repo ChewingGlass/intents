@@ -48,12 +48,36 @@ pub mod registry {
         instructions::remove_labels(ctx, args)
     }
 
-    pub fn label_bunker_vault(ctx: &mut Context<LabelBunkerVault>, args: LabelBunkerVaultArgs) -> Result<()> {
-        instructions::label_bunker_vault(ctx, &args)
-    }
-
     pub fn set_config(ctx: &mut Context<ChangeConfig>, change: ConfigChange) -> Result<()> {
         instructions::set_config(ctx, change)
+    }
+
+    pub fn scope_create(ctx: &mut Context<CreateScope>, args: CreateScopeArgs) -> Result<()> {
+        instructions::scope_create(ctx, args)
+    }
+
+    pub fn scope_widen(ctx: &mut Context<ChangeScope>, args: Vec<ScopeEntryArgs>) -> Result<()> {
+        instructions::scope_widen(ctx, args)
+    }
+
+    pub fn scope_narrow(ctx: &mut Context<ChangeScope>, args: NarrowScopeArgs) -> Result<()> {
+        instructions::scope_narrow(ctx, args)
+    }
+
+    pub fn scope_set_maximum_age(ctx: &mut Context<ChangeScope>, seconds: u32) -> Result<()> {
+        instructions::scope_set_maximum_age(ctx, seconds)
+    }
+
+    pub fn scope_set_guard(ctx: &mut Context<ChangeScope>, guard: Option<ScopeGuardArgs>) -> Result<()> {
+        instructions::scope_set_guard(ctx, guard)
+    }
+
+    pub fn scope_set_lock(ctx: &mut Context<ChangeScope>, lock: u8) -> Result<()> {
+        instructions::scope_set_lock(ctx, lock)
+    }
+
+    pub fn scope_set_authority(ctx: &mut Context<ChangeScope>, authority: Address) -> Result<()> {
+        instructions::scope_set_authority(ctx, authority)
     }
 
     pub fn set_definition_paused(ctx: &mut Context<SetDefinitionPaused>, paused: bool) -> Result<()> {
@@ -65,6 +89,10 @@ pub mod registry {
         new_pause_authority: Address,
     ) -> Result<()> {
         instructions::set_definition_pause_authority(ctx, new_pause_authority)
+    }
+
+    pub fn set_definition_pause_admin(ctx: &mut Context<SetDefinitionPauseAdmin>, pause_admin: Address) -> Result<()> {
+        instructions::set_definition_pause_admin(ctx, pause_admin)
     }
 
     #[access_control(args.check_name())]

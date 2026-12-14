@@ -1,0 +1,596 @@
+// A Vector wallet through the service: an Ed25519 owner creates an open wallet, and a scoped
+// wallet with a guard, and an ML-DSA-44 owner creates an open wallet. The owner signs the text of a SOL transfer from each wallet. The transfer
+// lands once with an external fee payer, and once through Kora when the service runs a relay. Each
+// owner then cancels its unsent texts, and a text that the Ed25519 owner signed before fails.
+//
+// On a surfnet (`e2e/run-all.sh vector.mjs`, or after `e2e/vector-programs.mjs`) the script starts
+// the service and Kora. E2E_KORA must name Kora, or the script fails:
+//
+//   node e2e/vector.mjs [rpc]
+//
+// On devnet it uses a running service, and the funder pays everything. The RPC comes from
+// `scripts/rpc.mjs`. Each run uses new keys, so each run creates new wallets:
+//
+//   node e2e/vector.mjs --funder <keypair> --service <url> [--doppler]
+
+import { spawn } from "node:child_process";
+import { createPublicKey, randomBytes, verify } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { parseArgs } from "node:util";
+
+// biome-ignore lint/style/noRestrictedImports: The standalone intents scripts share the transaction sender.
+import { keypairFile, meta, send } from "../devnet/transactions.mjs";
+// biome-ignore lint/style/noRestrictedImports: The intents scripts have no package, so Node loads the generated keys by path.
+import { GeneratedKey } from "../packages/intents-client/src/new-keys.ts";
+// biome-ignore lint/style/noRestrictedImports: The intents scripts have no package, so Node loads the key source by path.
+import { mlDsa44PublicKey, mlDsa44Sign } from "../packages/owner-keys/src/signers/ml-dsa-44.ts";
+// biome-ignore lint/style/noRestrictedImports: The intents scripts have no package, so Node loads the verifier by path.
+import { Verifier } from "../packages/sdp-intents-verifier/src/index.ts";
+// biome-ignore lint/style/noRestrictedImports: The standalone intents scripts share the RPC resolver.
+import { redactor, resolveRpc } from "../scripts/rpc.mjs";
+import {
+  base58,
+  call,
+  expect,
+  fromBase58,
+  keypair,
+  pause,
+  poll,
+  publishDefinitions,
+  rpcClient,
+  SYSTEM,
+  textSigner,
+} from "./surfnet.mjs";
+
+const { values: args, positionals } = parseArgs({
+  options: {
+    funder: { type: "string" },
+    service: { type: "string", default: "http://127.0.0.1:8790" },
+    doppler: { type: "boolean" },
+  },
+  allowPositionals: true,
+  strict: false,
+});
+
+const DEVNET = args.funder !== undefined;
+const SERVICE = DEVNET ? args.service : "http://127.0.0.1:8787";
+const RPC = DEVNET ? await resolveRpc("devnet") : (positionals[0] ?? "http://127.0.0.1:8899");
+const redact = DEVNET ? redactor(RPC) : (text) => text;
+const rpc = rpcClient(RPC);
+const ED25519_VERIFIER = "3ugByV8AwyDqogygjeoizisxANiNqexbnws2zBzSjjUM";
+const ED25519_SPKI_PREFIX = Buffer.from("302a300506032b6570032100", "hex");
+const OWNER_FUNDS = 70_000_000;
+const PAYER_FUNDS = 250_000_000;
+const WALLET_FUNDS = 10_000_000;
+const SENT_LAMPORTS = 1_000_000;
+const GUARD_CAP_LAMPORTS = "5000000";
+const TOKEN_2022 = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
+
+const children = [];
+process.on("exit", () => {
+  for (const child of children) child.kill();
+});
+
+/// The service and Kora on a surfnet, through the playground's launcher. It fails when E2E_KORA
+/// names no executable. The definitions come from a registry authority that this script funds.
+async function startSurfnetStack() {
+  const folder = `${process.env.E2E_OUT ?? new URL("../target/vector-e2e", import.meta.url).pathname}/wallets/`;
+  mkdirSync(folder, { recursive: true });
+
+  const authority = keypair(folder, "authority", { keep: true });
+  await rpc("surfnet_setAccount", [authority.address, { lamports: 100_000_000_000 }]);
+  await publishDefinitions(rpc, RPC, authority);
+
+  const kora = process.env.E2E_KORA ?? "";
+  if (!existsSync(kora))
+    throw new Error("E2E_KORA names no Kora. Run `e2e/run-all.sh --build` or `node programs/tools/build-kora.mjs`.");
+
+  const launcher = new URL("../programs/tools/playground-service.mjs", import.meta.url).pathname;
+  children.push(
+    spawn("node", [launcher, RPC, kora, SERVICE.replace("http://", "")], {
+      stdio: "inherit",
+      env: { ...process.env, INTENTS_CLUSTER: "localnet" },
+    })
+  );
+
+  const up = await poll(
+    () =>
+      fetch(`${SERVICE}/health`).then(
+        () => true,
+        () => false
+      ),
+    Boolean,
+    { attempts: 1200, intervalMs: 50 }
+  );
+  if (!up) throw new Error(`${SERVICE} did not start`);
+}
+
+/// Sets the balance of `address` on a surfnet, or sends the difference from the funder on devnet.
+async function fund(address, lamports) {
+  if (!DEVNET) return rpc("surfnet_setAccount", [address, { lamports }]);
+
+  const funder = keypairFile(args.funder);
+  const data = Buffer.alloc(12);
+  data.writeUInt32LE(2);
+  data.writeBigUInt64LE(BigInt(lamports), 4);
+  const transfer = {
+    program: SYSTEM,
+    accounts: [
+      meta(funder.address, { signer: true, writable: true }),
+      meta(address, { writable: true }),
+    ],
+    data,
+  };
+
+  return send(rpc, [funder], [transfer]);
+}
+
+/// Waits until `signature` confirms. The service holds an account that it read as absent for
+/// 400 ms more, so the wait lasts past that too.
+async function confirmed(signature) {
+  const done = (seen) =>
+    Boolean(seen?.err) || ["confirmed", "finalized"].includes(seen?.confirmationStatus);
+  const status = await poll(
+    async () => (await rpc("getSignatureStatuses", [[signature]])).value[0],
+    done,
+    { attempts: 600, intervalMs: 100 }
+  );
+  if (!status || status.err)
+    throw new Error(`${signature} did not land: ${JSON.stringify(status?.err)}`);
+
+  await pause(600);
+
+  return signature;
+}
+
+/// Signs the legacy or v1 message that the service built as its only signer, sends it, and waits.
+/// A v1 message starts with 0x81 and its signatures follow it.
+async function land(messageBytes, signer) {
+  const message = Buffer.from(messageBytes, "base64");
+  const v1 = message[0] === 0x81;
+  if (!v1 && message[0] !== 1) throw new Error("the message needs a signer besides its payer");
+
+  const signature = Buffer.from(await signer.sign(message));
+  const transaction = v1
+    ? Buffer.concat([message, signature])
+    : Buffer.concat([Buffer.from([1]), signature, message]);
+  const id = await rpc("sendTransaction", [
+    transaction.toString("base64"),
+    { encoding: "base64", preflightCommitment: "confirmed" },
+  ]).catch((error) => {
+    throw new Error(redact(error.message));
+  });
+  console.log(
+    `  ${v1 ? "v1" : "legacy"} message ${message.length} bytes, transaction ${transaction.length} bytes`
+  );
+
+  return confirmed(id);
+}
+
+const balance = async (address) =>
+  BigInt((await rpc("getBalance", [address, { commitment: "confirmed" }])).value);
+
+const transferIntent = (from, to) => ({
+  interface: "chewing.glass/token.transfer@^1",
+  implementation: "chewing.glass/system.token.transfer@^1",
+  inputs: { from, to, mint: SYSTEM, amount: String(SENT_LAMPORTS) },
+});
+
+/// Lands the transactions of a submit: an ML-DSA-44 owner's signature buffer first, then the Verify,
+/// then the close of the buffer. It answers the signature of the Verify.
+async function landSubmitted(submitted, payer) {
+  for (const message of submitted.signatureBufferMessages ?? []) {
+    console.log(`fill the signature buffer: ${await land(message, payer)}`);
+  }
+
+  const landed = await land(submitted.messageBytes, payer);
+  if (submitted.closeMessageBytes)
+    console.log(`close the signature buffer: ${await land(submitted.closeMessageBytes, payer)}`);
+
+  return landed;
+}
+
+/// The owner signs the text of a transfer from `wallet`. An external fee payer sends it, or Kora
+/// does with `relay`. It answers the signature.
+async function transfer({ owner, payer, wallet, relay }) {
+  const to = (await textSigner()).address;
+  const plan = {
+    spec: "sdp-intents@2",
+    kind: "plan",
+    intents: [transferIntent(wallet.systemWallet, to)],
+    ...(relay ? {} : { payers: { fee: payer.address } }),
+  };
+  const prepared = await call(SERVICE, "/v1/vector-wallets/prepare", {
+    wallet: wallet.wallet,
+    plan,
+    relay,
+  });
+
+  expect(
+    prepared.signer === owner.address && prepared.systemWallet === wallet.systemWallet,
+    "the text names the owner and the wallet"
+  );
+  expect(
+    typeof prepared.display === "string" &&
+      Array.isArray(prepared.guarantees) &&
+      Array.isArray(prepared.keptOutputs),
+    "the preview carries display, guarantees and keptOutputs"
+  );
+  console.log(prepared.text);
+
+  const signature = Buffer.from(await owner.sign(new TextEncoder().encode(prepared.text))).toString(
+    "base64"
+  );
+  const submitted = await call(SERVICE, "/v1/vector-wallets/submit", {
+    preview: prepared.preview,
+    signature,
+  });
+  const landed = relay
+    ? await confirmed(submitted.signature)
+    : await landSubmitted(submitted, payer);
+  expect((await landedVersion(landed)) === 1, "the transaction lands as v1");
+  expect(
+    (await balance(to)) === BigInt(SENT_LAMPORTS),
+    `the recipient holds ${SENT_LAMPORTS} lamports`
+  );
+
+  return landed;
+}
+
+/// The version of the landed transaction `signature`.
+async function landedVersion(signature) {
+  const options = { encoding: "base64", commitment: "confirmed", maxSupportedTransactionVersion: 1 };
+
+  return (await rpc("getTransaction", [signature, options]))?.version;
+}
+
+/// The main nonce of a Vector account: the first 32 bytes of its data.
+async function mainNonce(address) {
+  const account = await rpc("getAccountInfo", [address, { encoding: "base64", commitment: "confirmed" }]);
+
+  return Buffer.from(account.value.data[0], "base64").subarray(0, 32).toString("hex");
+}
+
+/// The owner cancels every unsent text of `wallet`. With `unsent`, the submitted message of a text
+/// that the owner signed before the cancel, the script checks that the message then fails.
+async function cancelUnsent({ owner, payer, wallet, unsent = null }) {
+  const before = await mainNonce(wallet.wallet);
+  const prepared = await call(SERVICE, "/v1/vector-wallets/cancel", {
+    wallet: wallet.wallet,
+    lane: null,
+    payer: payer.address,
+  });
+  expect(
+    prepared.text.startsWith("cancel every unsent text\nNetwork: ") && prepared.lane === null,
+    "the cancel text has no lane and no validity window"
+  );
+  console.log(prepared.text);
+
+  const signature = Buffer.from(await owner.sign(new TextEncoder().encode(prepared.text))).toString("base64");
+  const submitted = await call(SERVICE, "/v1/vector-wallets/submit", { preview: prepared.preview, signature });
+  const landed = await landSubmitted(submitted, payer);
+  expect((await mainNonce(wallet.wallet)) !== before, "the cancel moves the main nonce");
+
+  if (unsent !== null) {
+    const refused = await land(unsent, payer).then(
+      () => false,
+      () => true
+    );
+    expect(refused, "a text that the owner signed before the cancel fails");
+  }
+
+  return landed;
+}
+
+/// The submitted message of a transfer text that the owner signs and nobody sends.
+async function unsentTransfer(owner, payer, wallet) {
+  const to = (await textSigner()).address;
+  const plan = {
+    spec: "sdp-intents@2",
+    kind: "plan",
+    intents: [transferIntent(wallet.systemWallet, to)],
+    payers: { fee: payer.address },
+  };
+  const prepared = await call(SERVICE, "/v1/vector-wallets/prepare", { wallet: wallet.wallet, plan, relay: false });
+  const signature = Buffer.from(await owner.sign(new TextEncoder().encode(prepared.text))).toString("base64");
+  const submitted = await call(SERVICE, "/v1/vector-wallets/submit", { preview: prepared.preview, signature });
+
+  return submitted.messageBytes;
+}
+
+/// The owner signs a scope change of the scoped wallet, whose system wallet is the scope's
+/// authority, and an external fee payer sends it. The scope then holds the new maximum message age.
+async function changeScope(owner, payer, wallet) {
+  const intent = {
+    interface: "chewing.glass/scope.setMaxMessageAge@^1",
+    implementation: "chewing.glass/sdp.scope.setMaxMessageAge@^1",
+    inputs: { authority: wallet.systemWallet, scope: wallet.scope, seconds: "120" },
+  };
+  const plan = { spec: "sdp-intents@2", kind: "plan", intents: [intent], payers: { fee: payer.address } };
+  const prepared = await call(SERVICE, "/v1/vector-wallets/prepare", { wallet: wallet.wallet, plan, relay: false });
+  expect(prepared.text.includes("in place of 300 seconds"), "the text names the age that it replaces");
+  console.log(prepared.text);
+
+  const signature = Buffer.from(await owner.sign(new TextEncoder().encode(prepared.text))).toString("base64");
+  const submitted = await call(SERVICE, "/v1/vector-wallets/submit", { preview: prepared.preview, signature });
+  const landed = await landSubmitted(submitted, payer);
+  const scope = await rpc("getAccountInfo", [wallet.scope, { encoding: "base64", commitment: "confirmed" }]);
+  const data = Buffer.from(scope.value.data[0], "base64");
+  expect(data.readUInt32LE(8 + 70) === 120, "the scope holds a maximum message age of 120 seconds");
+
+  return landed;
+}
+
+async function listed(owner, wallet, scopes = []) {
+  const { wallets } = await call(SERVICE, "/v1/vector-wallets/discover", {
+    owner: owner.address,
+    scheme: owner.scheme,
+    through: 9,
+    scopes,
+  });
+  expect(
+    wallets.some(
+      (found) => found.address === wallet.wallet && found.systemWallet === wallet.systemWallet
+    ),
+    "discover lists the wallet"
+  );
+}
+
+async function openWallet(owner, payer) {
+  const created = await call(SERVICE, "/v1/vector-wallets", {
+    owner: owner.address,
+    payer: payer.address,
+    scope: null,
+    index: 0,
+  });
+  console.log(
+    `create the open wallet ${created.wallet}: ${await land(created.messageBytes, payer)}`
+  );
+  await fund(created.systemWallet, WALLET_FUNDS);
+  await listed(owner, created);
+
+  console.log(
+    `send with the external fee payer: ${await transfer({ owner, payer, wallet: created, relay: false })}`
+  );
+  console.log(`send through Kora: ${await transfer({ owner, payer, wallet: created, relay: true })}`);
+
+  const unsent = await unsentTransfer(owner, payer, created);
+  console.log(`cancel every unsent text: ${await cancelUnsent({ owner, payer, wallet: created, unsent })}`);
+}
+
+/// An ML-DSA-44 owner. Its address is the base64 public key, which the routes take as the owner.
+function mlDsa44Owner() {
+  const seed = randomBytes(32);
+  const { publicKey } = mlDsa44PublicKey(seed);
+  const sign = async (bytes) => mlDsa44Sign(seed, [bytes]).signed[0].signature;
+
+  return { address: Buffer.from(publicKey).toString("base64"), scheme: "mlDsa44", sign };
+}
+
+/// An ML-DSA-44 owner creates a wallet in the transactions that write and expand its key, and sends
+/// SOL from it through a signature buffer.
+async function mlDsaWallet(payer) {
+  const owner = mlDsa44Owner();
+  const created = await call(SERVICE, "/v1/vector-wallets", {
+    owner: owner.address,
+    scheme: owner.scheme,
+    payer: payer.address,
+    scope: null,
+    index: 0,
+  });
+  expect(
+    created.messageBytes === undefined && created.messages.length > 1,
+    "the ML-DSA-44 create is several messages"
+  );
+
+  for (const message of created.messages) {
+    console.log(`create the ML-DSA-44 wallet ${created.wallet}: ${await land(message, payer)}`);
+  }
+
+  await fund(created.systemWallet, WALLET_FUNDS);
+  await listed(owner, created);
+
+  console.log(
+    `send from the ML-DSA-44 wallet: ${await transfer({ owner, payer, wallet: created, relay: false })}`
+  );
+  console.log(
+    `cancel the ML-DSA-44 wallet's unsent texts: ${await cancelUnsent({ owner, payer, wallet: created })}`
+  );
+}
+
+/// The new key signs a test message, and the script verifies it before the migration, as the
+/// wallet does. Without the check, a Migrate could name a key that cannot sign.
+async function signsTestMessage(newOwner) {
+  const message = new TextEncoder().encode("Rotation test: this key can sign. The message moves nothing.");
+  const signature = await newOwner.sign(message);
+  const key = createPublicKey({
+    key: Buffer.concat([ED25519_SPKI_PREFIX, fromBase58(newOwner.address)]),
+    format: "der",
+    type: "spki",
+  });
+  expect(verify(null, message, key, signature), "the new key signs the test message");
+}
+
+/// The owner rotates an open wallet to a new Ed25519 key with a Migrate, then the new key sends from
+/// it. Discovery lists the wallet for the new key only, because the account's key is now the new one.
+async function migrateWallet(payer) {
+  const [owner, newOwner] = [await textSigner(), await textSigner()];
+  await fund(owner.address, OWNER_FUNDS);
+  const created = await call(SERVICE, "/v1/vector-wallets", {
+    owner: owner.address,
+    payer: payer.address,
+    scope: null,
+    index: 0,
+  });
+  console.log(`create the wallet to migrate ${created.wallet}: ${await land(created.messageBytes, payer)}`);
+  await fund(created.systemWallet, WALLET_FUNDS);
+  await signsTestMessage(newOwner);
+
+  const migrate = {
+    interface: "chewing.glass/vector.migrate@^1",
+    implementation: "chewing.glass/vector.account.migrate@^1",
+    inputs: {
+      vector: created.wallet,
+      verifier: ED25519_VERIFIER,
+      key: newOwner.address,
+      scope: SYSTEM,
+      walletIndex: "0",
+    },
+  };
+  const plan = {
+    spec: "sdp-intents@2",
+    kind: "plan",
+    intents: [migrate],
+    payers: { fee: payer.address },
+  };
+  const prepared = await call(SERVICE, "/v1/vector-wallets/prepare", { wallet: created.wallet, plan, relay: false });
+  expect(prepared.signer === owner.address, "the current owner signs the Migrate");
+  console.log(prepared.text);
+
+  const signature = Buffer.from(await owner.sign(new TextEncoder().encode(prepared.text))).toString("base64");
+  const submitted = await call(SERVICE, "/v1/vector-wallets/submit", { preview: prepared.preview, signature });
+  console.log(`migrate the wallet to ${newOwner.address}: ${await landSubmitted(submitted, payer)}`);
+
+  const discover = async (who) =>
+    (await call(SERVICE, "/v1/vector-wallets/discover", {
+      owner: who.address,
+      scheme: "ed25519",
+      through: 9,
+      scopes: [],
+      wallets: [created.wallet],
+    })).wallets;
+  const moved = (await discover(newOwner)).find((found) => found.address === created.wallet);
+  expect(moved?.migrated === true, "discover lists the migrated wallet for the new key");
+  expect((await discover(owner)).length === 0, "discover no longer lists the wallet for the old key");
+
+  const sent = await transfer({ owner: newOwner, payer, wallet: created, relay: false });
+  console.log(`send from the migrated wallet with the new key: ${sent}`);
+}
+
+async function scopedWallet(owner, payer) {
+  const body = {
+    owner: owner.address,
+    scopeIndex: 0,
+    walletIndex: 0,
+    rules: ["org:chewing.glass"],
+    guardLamports: GUARD_CAP_LAMPORTS,
+  };
+  const setup = await call(SERVICE, "/v1/vector-wallets/setup", body);
+
+  for (const message of setup.messageBytes) {
+    console.log(`setup the scoped wallet ${setup.wallet}: ${await land(message, owner)}`);
+  }
+
+  await fund(setup.systemWallet, WALLET_FUNDS);
+  await listed(owner, setup, [setup.scope]);
+  console.log(`the owner holds ${await balance(owner.address)} lamports after the setup`);
+
+  console.log(
+    `send from the scoped wallet: ${await transfer({ owner, payer, wallet: setup, relay: false })}`
+  );
+  console.log(`change the scope: ${await changeScope(owner, payer, setup)}`);
+}
+
+/// Signs a legacy or v1 message with each signer that its header lists, sends it, and waits. A v1
+/// message keeps its keys after 42 bytes, and its signatures follow it.
+async function landSigned(message, signers) {
+  const v1 = message[0] === 0x81;
+  const count = message[v1 ? 1 : 0];
+  const keysAt = v1 ? 42 : 4;
+  const key = (index) => message.subarray(keysAt + 32 * index, keysAt + 32 * (index + 1));
+  const keys = Array.from({ length: count }, (_, index) => base58(key(index)));
+  const signatures = await Promise.all(
+    keys.map(async (address) => {
+      const signer = signers.find((candidate) => candidate.address === address);
+      if (signer === undefined) throw new Error(`the message needs a signature of ${address}`);
+
+      return Buffer.from(await signer.sign(message));
+    })
+  );
+  const transaction = v1
+    ? Buffer.concat([message, ...signatures])
+    : Buffer.concat([Buffer.from([count]), ...signatures, message]);
+  const id = await rpc("sendTransaction", [
+    transaction.toString("base64"),
+    { encoding: "base64", preflightCommitment: "confirmed" },
+  ]);
+
+  return confirmed(id);
+}
+
+/// The owner signs the text of a Token-2022 mint whose key the script generated. The page reviews
+/// the text, and the verifier approves the submitted transaction as the reviewed one with the
+/// owner's signature. Only then the new key signs beside the fee payer.
+async function createWithNewKey(owner, payer) {
+  const verifier = await Verifier.load(
+    readFileSync(new URL("../packages/sdp-intents-verifier/wasm/verifier.wasm", import.meta.url))
+  );
+  const created = await call(SERVICE, "/v1/vector-wallets", {
+    owner: owner.address,
+    payer: payer.address,
+    scope: null,
+    index: 1,
+  });
+  console.log(`create the open wallet ${created.wallet}: ${await land(created.messageBytes, payer)}`);
+  await fund(created.systemWallet, WALLET_FUNDS);
+
+  const mint = await GeneratedKey.generate();
+  const metadata = { name: "Glass Coin", symbol: "GLS", uri: "https://example.com/glass.json" };
+  // The quote of `token2022.create.quote`: the rent of 319 bytes and the metadata's UTF-8 bytes.
+  const size = 319 + Object.values(metadata).reduce((total, text) => total + Buffer.byteLength(text), 0);
+  const rent = String(await rpc("getMinimumBalanceForRentExemption", [size]));
+  const intent = {
+    interface: "chewing.glass/token.create@^3",
+    implementation: "chewing.glass/token2022.create@^3",
+    inputs: { creator: created.systemWallet, mint: mint.address, ...metadata, supply: "1000", mintRent: rent, maxCost: rent },
+  };
+  const plan = { spec: "sdp-intents@2", kind: "plan", intents: [intent], payers: { fee: payer.address } };
+  const prepared = await call(SERVICE, "/v1/vector-wallets/prepare", { wallet: created.wallet, plan, relay: false });
+  const review = { cluster: "localnet", wallet: created.wallet, signer: owner.address, plan, relay: false };
+  const reviewed = await verifier.reviewVectorText({ ...review, text: prepared.text, message: prepared.message }, RPC);
+  console.log(reviewed.text);
+
+  const signature = await owner.sign(new TextEncoder().encode(reviewed.text));
+  const body = { preview: prepared.preview, signature: Buffer.from(signature).toString("base64") };
+  const submitted = await call(SERVICE, "/v1/vector-wallets/submit", body);
+  expect(submitted.coSigners.join() === mint.address, "the mint's key signs beside the fee payer");
+
+  const message = Buffer.from(submitted.messageBytes, "base64");
+  const approval = { commitment: reviewed.commitment, signature: base58(signature) };
+  const tampered = Uint8Array.from(message);
+  tampered[tampered.length - 1] ^= 1;
+  const refused = await verifier.approveVectorRelay(tampered, RPC, approval).then(
+    () => false,
+    () => true
+  );
+  expect(refused, "the page refuses a transaction that differs from the reviewed one");
+
+  const approved = await verifier.approveVectorRelay(message, RPC, approval);
+  const signers = [payer, { address: mint.address, sign: () => mint.sign(approved) }];
+  const landed = await landSigned(message, signers);
+  const account = await rpc("getAccountInfo", [mint.address, { encoding: "base64", commitment: "confirmed" }]);
+  expect(account.value?.owner === TOKEN_2022, "the new mint exists and Token-2022 owns it");
+  expect((await landedVersion(landed)) === 1, "the mint lands as v1");
+
+  return landed;
+}
+
+if (!DEVNET) await startSurfnetStack();
+
+const [owner, payer] = [await textSigner(), await textSigner()];
+await fund(owner.address, OWNER_FUNDS);
+await fund(payer.address, PAYER_FUNDS);
+console.log(`owner ${owner.address}\npayer ${payer.address}`);
+
+try {
+  await openWallet(owner, payer);
+  if (!DEVNET) console.log(`create a mint with a generated key: ${await createWithNewKey(owner, payer)}`);
+  await scopedWallet(owner, payer);
+  await mlDsaWallet(payer);
+  await migrateWallet(payer);
+} catch (error) {
+  throw new Error(redact(error.message));
+}
+
+console.log("done");
+process.exit(0);

@@ -30,7 +30,7 @@ describe("a text signed before the vault's book changed", () => {
     expect(await failureOf(async () => staleNonce())).toBe("staleNonce");
   });
 
-  it("reads the book only when the bunker refuses the nonce", async () => {
+  it("reads the book only when the service refuses the nonce", async () => {
     vi.mocked(readBook).mockClear();
 
     expect(await failureOf(async () => fail({ kind: "wallet", reason: "no" }))).toBe("wallet");

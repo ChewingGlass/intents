@@ -55,17 +55,23 @@ fn programs(plan: &Plan) -> Vec<String> {
 }
 
 #[allow(clippy::print_stdout, reason = "a measurement prints its result")]
-fn report(name: &str, measured: &Measured) {
+fn report(name: &str, measured: &Measured) -> Result<(), String> {
     let rounds: Vec<String> =
         measured.rounds.iter().map(|round| format!("{} CU and {} accounts", round.units, round.accounts)).collect();
 
+    let instructions = built(&measured.plan);
+    let max_cpi_accounts = instructions.iter().map(|instruction| instruction.accounts.len()).max().unwrap_or(0);
+    let size = sdp_intents_program_testing::v1_size(&measured.plan.transaction)?;
+
     println!(
-        "{name}: {} CU, {} accounts, {} instructions. Builder rounds: {}.",
+        "{name}: {} CU, {size} bytes, {} accounts, {} instructions, {max_cpi_accounts} accounts in the largest call. Builder rounds: {}.",
         measured.plan.units_consumed,
         measured.plan.transaction.accounts().len(),
         measured.plan.transaction.instructions.len(),
         rounds.join("; "),
     );
+
+    Ok(())
 }
 
 /// Each landed output of the plan's one intent, by name, from the events of its landed transaction.
@@ -105,7 +111,7 @@ fn deposits_in_two_rounds_and_creates_the_share_account() {
     let documents = deposit_documents(&wallets, 100 * USDC_UNIT, 90 * SHARE_UNIT).unwrap();
 
     let measured = prepare(&svm, &documents).unwrap();
-    report("deposit", &measured);
+    report("deposit", &measured).unwrap();
 
     assert_eq!(measured.plan.intents[0].builder_simulations, 2);
     assert_eq!(programs(&measured.plan), [ASSOCIATED_TOKEN, KVAULT]);
@@ -163,7 +169,7 @@ fn withdraws_from_the_available_tokens_in_one_leg() {
     let documents = withdraw_documents(&wallets, 50 * SHARE_UNIT, 50 * USDC_UNIT).unwrap();
 
     let measured = prepare(&svm, &documents).unwrap();
-    report("withdraw, one leg", &measured);
+    report("withdraw, one leg", &measured).unwrap();
 
     assert_eq!(measured.plan.intents[0].builder_simulations, 2);
     assert_eq!(programs(&measured.plan), [ASSOCIATED_TOKEN, KVAULT]);
@@ -183,7 +189,7 @@ fn withdraws_across_two_reserves_from_live_liquidity() {
     let documents = withdraw_documents(&wallets, shares, 12_000_000 * USDC_UNIT).unwrap();
 
     let measured = prepare(&svm, &documents).unwrap();
-    report("withdraw, two legs", &measured);
+    report("withdraw, two legs", &measured).unwrap();
 
     assert_eq!(programs(&measured.plan), [ASSOCIATED_TOKEN, KVAULT, KVAULT]);
     assert!(measured.plan.transaction.accounts().len() <= MAX_TRANSACTION_ACCOUNTS);

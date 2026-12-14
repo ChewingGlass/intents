@@ -3,7 +3,7 @@ use alloc::vec::Vec;
 use proptest::prelude::*;
 use sdp_intents_spec::{Address, SpecError};
 
-use crate::{compact, Invocation, VersionIds};
+use crate::{compact_passed_span, Invocation, VersionIds};
 
 const INTERFACE: [u8; 70] = [11; 70];
 const IMPLEMENTATION: [u8; 70] = [12; 70];
@@ -20,22 +20,35 @@ fn check(input: &[u8], rest: &[u8]) -> Vec<u8> {
     [&DISCRIMINATOR[..], &u32::try_from(intent.len()).unwrap().to_le_bytes(), &intent, rest].concat()
 }
 
-fn expand(invocation: &Invocation) -> Vec<u8> {
-    invocation.expand(VersionIds { interface: &INTERFACE, implementation: &IMPLEMENTATION }, &DISCRIMINATOR).unwrap()
+/// A check whose args end in a span of `instructions`, after `input` and 32 zero bytes of other args.
+fn spanned(input: &[u8], instructions: &[u8]) -> Vec<u8> {
+    let len = u32::try_from(instructions.len()).unwrap().to_le_bytes();
+    let rest = [&[0; 32][..], &len, instructions, &[0; 5]].concat();
+
+    check(input, &rest)
 }
+
+/// The check that the compact form of `original` expands to.
+fn expanded(original: &[u8], accounts: &[Address], instructions: &[u8]) -> Vec<u8> {
+    let encoded = compact_passed_span(original, accounts).unwrap();
+    let invocation = Invocation::decode(&encoded, accounts).unwrap();
+    let ids = VersionIds { interface: &INTERFACE, implementation: &IMPLEMENTATION };
+
+    invocation.passed_span().unwrap().expand(ids, &DISCRIMINATOR, instructions).unwrap()
+}
+
+const INSTRUCTIONS: [u8; 29] =
+    [2, 0, 3, 2, 0, 1, 3, 2, 0, 3, 1, 0x7d, 0xaa, 4, 6, 0, 0, 1, 2, 2, 3, 3, 0, 4, 0, 5, 0, 6, 3];
 
 #[test]
 fn public_keys_use_account_references_and_the_portable_ids_are_omitted() {
     let accounts = [Address([7; 32]), Address([8; 32])];
     let input = [&accounts[0].0[..], &accounts[1].0, &accounts[0].0].concat();
-    let original = check(&input, &[0; 48]);
-    let encoded = compact(&original, &accounts).unwrap();
-    let invocation = Invocation::decode(&encoded, &accounts).unwrap();
+    let original = spanned(&input, &INSTRUCTIONS);
+    let encoded = compact_passed_span(&original, &accounts).unwrap();
 
-    assert_eq!(expand(&invocation), original);
-    assert_eq!(invocation.input(0).unwrap(), input);
-    assert_eq!(invocation.num_inputs(), Ok(1));
-    assert!(encoded.len() < 80);
+    assert_eq!(expanded(&original, &accounts, &INSTRUCTIONS), original);
+    assert!(encoded.len() < 120);
     assert!(!encoded.windows(32).any(|bytes| bytes == accounts[0].0));
 }
 
@@ -50,30 +63,40 @@ fn bad_references_and_lengths_fail_closed() {
 #[test]
 fn references_above_126_round_trip() {
     let accounts = (0..=255u8).map(|byte| Address([byte; 32])).collect::<Vec<_>>();
-    let original = check(&[200; 32], &[127; 32]);
-    let encoded = compact(&original, &accounts).unwrap();
+    let original = spanned(&[200; 32], &INSTRUCTIONS);
 
-    assert_eq!(expand(&Invocation::decode(&encoded, &accounts).unwrap()), original);
+    assert_eq!(expanded(&original, &accounts, &INSTRUCTIONS), original);
+}
+
+#[test]
+fn a_passed_span_replaces_its_calls_with_writable_bits() {
+    let instructions = INSTRUCTIONS;
+    let original = spanned(&[7; 32], &instructions);
+    let accounts = [Address([7; 32])];
+    let encoded = compact_passed_span(&original, &accounts).unwrap();
+    let invocation = Invocation::decode(&encoded, &accounts).unwrap();
+    let span = invocation.passed_span().unwrap();
+    let ids = VersionIds { interface: &INTERFACE, implementation: &IMPLEMENTATION };
+
+    assert_eq!(span.writes(), &[0b0001_0101, 1]);
+    assert!(!encoded.windows(2).any(|bytes| bytes == [0x7d, 0xaa]));
+    assert_eq!(span.expand(ids, &DISCRIMINATOR, &instructions).unwrap(), original);
 }
 
 proptest! {
     #[test]
-    fn valid_invocations_round_trip(input in prop::collection::vec(any::<u8>(), 0..2048), rest in prop::collection::vec(any::<u8>(), 0..512)) {
+    fn valid_invocations_round_trip(input in prop::collection::vec(any::<u8>(), 0..2048)) {
         let accounts = [Address([0; 32]), Address([255; 32])];
-        let original = check(&input, &rest);
-        let encoded = compact(&original, &accounts).unwrap();
-        let invocation = Invocation::decode(&encoded, &accounts).unwrap();
-        prop_assert_eq!(invocation.input(0).unwrap(), input.as_slice());
-        prop_assert_eq!(expand(&invocation), original);
+        let original = spanned(&input, &INSTRUCTIONS);
+
+        prop_assert_eq!(expanded(&original, &accounts, &INSTRUCTIONS), original);
     }
 
     #[test]
     fn arbitrary_invocations_never_panic(bytes in prop::collection::vec(any::<u8>(), 0..4096)) {
         if let Ok(invocation) = Invocation::decode(&bytes, &[Address([0; 32])]) {
-            let _ = invocation.expand(VersionIds { interface: &INTERFACE, implementation: &IMPLEMENTATION }, &DISCRIMINATOR);
-            for index in 0..=255 {
-                let _ = invocation.input(index);
-            }
+            let ids = VersionIds { interface: &INTERFACE, implementation: &IMPLEMENTATION };
+            let _ = invocation.passed_span().map(|span| span.expand(ids, &DISCRIMINATOR, &[]));
         }
     }
 }

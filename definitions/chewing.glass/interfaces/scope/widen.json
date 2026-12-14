@@ -1,0 +1,67 @@
+{
+  "spec": "sdp-intents@2",
+  "kind": "interface",
+  "id": "chewing.glass/scope.widen",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "chewing.glass/sdp.scope.widen": [
+        "1.0.0"
+      ]
+    }
+  },
+  "inputs": [
+    {
+      "name": "authority",
+      "type": "address",
+      "signer": true
+    },
+    {
+      "name": "scope",
+      "type": "address"
+    },
+    {
+      "name": "entries",
+      "type": {
+        "array": "string"
+      }
+    },
+    {
+      "name": "maxRent",
+      "type": "u64",
+      "display": {
+        "amount": {
+          "mint": "11111111111111111111111111111111"
+        }
+      },
+      "default": "50000000"
+    }
+  ],
+  "outputs": [],
+  "display": "Add {inputs.entries} to scope {inputs.scope}",
+  "keywords": [
+    "allow",
+    "permit"
+  ],
+  "postConditions": [
+    {
+      "outflow": {
+        "from": "{inputs.authority}",
+        "mint": "11111111111111111111111111111111",
+        "max": "{inputs.maxRent}"
+      }
+    }
+  ],
+  "examples": [
+    {
+      "inputs": {
+        "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+        "entries": [
+          "org:chewing.glass"
+        ]
+      },
+      "sentence": "Add org:chewing.glass to scope 9WzD…AWWM"
+    }
+  ]
+}

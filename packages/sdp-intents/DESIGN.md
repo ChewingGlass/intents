@@ -1184,14 +1184,10 @@ signs the raw text with the complete key account that `owner` names. Without the
 could open a bunker for an owner and list it in that owner's key account. `open` also creates the
 wallet lookup of vault 0, and adds the bunker to the owner's key account.
 
-`open` also calls the registry's `label_bunker_vault`, signed by the bunker PDA, which
-writes the vault as `Vault 0` into the vault's book and creates the book when it is missing.
-`add_vault` calls it for its vault. Its data is `{ create_key, vault_index }`,
-and the registry derives the bunker, the vault and the book from it, so no caller chooses the label
-or the address. A book that names the vault already, holds every kind, or holds the label for
-another address stays as it is, so a changed book never stops an open. Anyone can create an owner's book with this one
-true entry, and with nothing else: no other entry, and no state that stops a later write by the
-owner.
+`open` uses the vault's PDA signature to call the registry's `add_labels` instruction.
+It creates the vault's book when it is missing and labels the vault `Vault 0`.
+`add_vault` labels its vault the same way. The Bunker leaves the book as it is if it already
+names the vault, holds every kind, or holds the default label for another address.
 
 The service's wallet setup (`POST /v1/wallets`) answers `openText` for a bunker that is not open.
 The caller signs it and sends the request again with `ownerKind`, `signature` and `signedForm`. The
@@ -1960,19 +1956,18 @@ needed no migration.
 | A bunker with no config authority changes behaviour | Zero bytes are the owner, and the vault check is the old seeds check | `the_admin_recipes_read_the_fields_of_the_lookup_and_the_bunker`, `squads::admin` |
 | The config authority is lost | Nothing recovers the admin calls. The owner still moves funds within the scope and cancels. | None |
 
-**Program pause.** One account at the bunker program's PDA of `"pause"` holds the pause authority
-and a `paused` flag. A pause stops every bunker at once during an incident.
+**Program pause.** One account at the bunker program's PDA of `"pause"` holds the pause authority,
+the pause admin, and a `paused` flag. A pause stops every bunker at once during an incident.
 
-1. Only the program's upgrade authority creates it, once, with `initialize_pause`, as the registry
-   creates its config. It starts unpaused.
-2. The pause multisig signs `set_paused` directly. A pause holds until the pause multisig ends it.
-   Only the current program upgrade authority can set a new pause authority. Rotation clears the
-   pause in the same instruction.
-3. `execute` takes the pause account read-only, at its fixed address after the signature buffer,
+1. The upgrade authority calls `initialize_pause` once. It sets both roles. The program starts unpaused.
+2. The pause authority signs `set_paused` to pause or unpause. A pause has no expiry.
+3. The pause admin multisig signs `set_pause_authority`. The upgrade authority signs `set_pause_admin`.
+   Both instructions preserve the pause flag.
+4. `execute` takes the pause account read-only, at its fixed address after the signature buffer,
    and refuses with `Paused` while it holds. Every later account of `execute` moves one place
    (`check-call`, `execute_accounts`). The service's history inserts the pause account into an
    execute that landed before the pause, so recorded transactions still read.
-4. While paused, no intent runs, admin intents included. These keep running: `cancel`,
+5. While paused, no intent runs, admin intents included. These keep running: `cancel`,
    `register_key`, `open`, `accept_owner`, the signature buffer calls, and the config authority's
    direct admin calls. So a bunker with a config authority can replace a stolen owner key while no
    funds move.
@@ -1991,7 +1986,7 @@ stateDiagram-v2
     state "Global program pause" as Program {
         [*] --> Executable: Initialize
         Executable --> Paused: Pause authority pauses
-        Paused --> Executable: Unpause, or rotate pause authority
+        Paused --> Executable: Pause authority unpauses
     }
 ```
 
@@ -2001,8 +1996,9 @@ The program pause applies to all bunkers independently of their owner proposals.
 | :-- | :-- |
 | Registry version accounts | A missing or invalid account stops execution. A compromised registry upgrade can change the publisher validation and the approved instructions. |
 | Clock and loader | A missing Clock or invalid loader state prevents the dependent operation. |
-| Pause multisig | A stolen pause key can hold the pause until the upgrade authority rotates the key. It cannot change Bunker ownership or sign as a vault. |
-| Deployment authority | A lost upgrade authority prevents pause authority rotation. A stolen upgrade authority can replace the Bunker program. |
+| Pause authority | A stolen key can pause or unpause until the pause admin replaces it. A lost key leaves the flag as it is until the replacement acts. |
+| Pause admin | A stolen multisig can give its own key the pause authority. A lost multisig cannot replace the pause authority. The upgrade authority can replace the multisig. |
+| Deployment authority | Missing or invalid ProgramData prevents pause admin changes. A lost upgrade authority prevents pause admin rotation. A stolen upgrade authority can replace the program. |
 
 #### 4.7.4 What is formally verified
 
@@ -2070,26 +2066,25 @@ Not built. This section states the design that the `wrapper:` rule (4.7.2) and t
 
 #### 4.7.6 Owner signers on mainnet
 
-The bunker checks only that the owner's key signed the text. The signer must show the owner the
-text that it signs, so the signer is part of the design. A signer renders the text itself, from
-the chain. It never shows text that a wallet page or the service supplies.
+The registry renders the text on-chain from the registry's documents and the live accounts, and
+the bunker accepts the owner's signature only over that text. So the text that the owner reads is
+the text that runs. A false text from the service or an RPC gets a signature that the bunker
+refuses, and the transaction fails. The signer needs no RPC and renders nothing. It must show the
+owner exactly the bytes that it signs.
 
 | Owner key | Signer on mainnet | What shows the text |
 | :-- | :-- | :-- |
 | Ed25519 | A hardware wallet that signs Solana off-chain messages, such as Ledger, or a wallet that signs messages | The device or the wallet. A Ledger shows an off-chain message of up to 1,212 bytes. |
-| ML-DSA-44 | An ML-DSA-44 signer outside the wallet page, such as a browser extension | The signer. It renders the text with the verifier and shows it before it signs. |
+| ML-DSA-44 | An ML-DSA-44 signer outside the wallet page, such as a browser extension | The signer, before it signs |
 
 No hardware wallet signs ML-DSA-44 today, so the ML-DSA-44 signer is software. Its rules:
 
 1. It holds the key outside every web page's origin, so no script in the wallet page can read the
    key or make it sign.
-2. The wallet page sends it only the unsigned execute: the args and the account keys. The signer
-   reads the documents and accounts, renders the text, and signs only that text.
-3. It reads each document from two RPC providers and refuses a mismatch, as the verifier of 4.5
-   does.
-4. It loads no remote code. Each release is built from a reviewed commit, and its hash is
+2. It shows the owner the complete text that it signs, byte for byte, and signs nothing else.
+3. It loads no remote code. Each release is built from a reviewed commit, and its hash is
    published.
-5. It asks the owner to approve each signature, with user verification such as a passkey.
+4. It asks the owner to approve each signature, with user verification such as a passkey.
 
 On devnet, a passkey signs in the wallet's origin. That route is a demo. A mainnet build of the
 wallet refuses it: `SignerOriginOf<"mainnet">` does not accept the wallet's origin as the passkey's
@@ -2442,31 +2437,35 @@ pub struct VersionIndexV1 {
 | `begin_intent` | None | Checks the instructions after it in the transaction, and its flow step, and writes the guards to the fee payer's scratch account (4.6) |
 | `begin_inner_intent` | None | Checks an intent against instructions passed as data, and writes its guards and its part of the text to the scratch account. A program calls it by CPI (4.7) |
 | `end_intent` | None | Evaluates the guards after the span or the caller runs, and closes the scratch account to its payer (4.5) |
-| `label_bunker_vault` | The bunker PDA of the create key, by CPI from `open` and `add_vault` | Writes vault `n` as `Vault <n>` into the vault's book, unless the book names the vault already (4.5, 4.7) |
 | `set_definition_paused` | Definition pause authority | Pauses or unpauses one interface or implementation |
-| `set_definition_pause_authority` | Definition pause authority | Hands the role to another key |
+| `set_definition_pause_authority` | Definition pause admin | Replaces the definition pause authority |
+| `set_definition_pause_admin` | Registry program upgrade authority | Replaces the definition pause admin |
 
 **Definition pause.** A global pause authority can switch off any interface or implementation
 fast, such as a malicious builder. It is separate from each interface's approve authority.
 
 1. Each version index ends its fixed part with a `paused` flag. A published version account never
    changes, so the flag cannot sit on a version. The flag added one byte to `VersionIndexV1`.
-2. The pause authority sits in the config. `initialize_config` names it, and after that only the
-   pause authority moves it (`set_definition_pause_authority`). `set_config` has no field for it,
-   so a stolen admin key cannot undo a pause.
+2. The upgrade authority calls `initialize_config` once and sets both pause roles.
+   The pause admin multisig replaces the pause authority. The upgrade authority replaces the pause admin.
+   Both changes preserve every definition pause. A pause has no expiry.
+   `set_config` only changes the registry admin and organization gating.
 3. `check_indexes` refuses a paused interface or implementation with `DefinitionPaused`. Every intent
    that a check uses passes its two indexes there: its own, a flow's and each step's, each stated
    intent's and each witness's. A Squads stored check passes the same indexes when Squads executes,
    so a pause after a proposal stops its execution. The check fails closed: an index that does not
    parse refuses.
-4. `registry.setDefinitionPaused` (a change of the registry builder `build_admin_v1`) and
-   `registry.setDefinitionPauseAuthority` (a static recipe) state each change as text, so a pause
-   multisig reads it. These intents run through `begin_intent`. So while their own documents are
-   paused, the pause multisig signs `set_definition_paused` directly.
+4. The registry builder builds `registry.setDefinitionPaused` for the pause authority.
+   The static recipe for `registry.setDefinitionPauseAuthority` 2.0.0 names the pause admin as signer.
+   If a pause intent's own document is paused, its signer calls the instruction directly.
 5. While a document is paused, every other intent runs, and so does each administration
    instruction that a key signs directly. The service refuses to plan a paused document
    (`paused`), lists `paused` beside the deprecation, and leaves a paused implementation out of
    matches. The planner's simulation fails with `DefinitionPaused`.
+
+A stolen pause authority can pause or unpause any definition. A stolen pause admin can appoint its
+own pause authority. If either role is lost, its replacement can act. Only the upgrade authority can
+replace a lost pause admin. Missing or invalid ProgramData prevents pause admin changes.
 
 **Administration as intents.** The `registry.*` interfaces of `chewing.glass` make each change that an
 authority signs an intent: approve, unapprove, set the head, remove, deprecate, clear the
@@ -2586,7 +2585,7 @@ follows the repository.
 | `sdp-intents plan` | Prints the steps that make the registry hold the definitions. It refuses a tree that `lint` refuses, and a published version whose bytes differ. |
 | `sdp-intents apply [--multisig <multisig>]` | Sends those steps. With `--multisig`, each step that needs the authority is a registry intent (4.10) nested in `multisig.propose`, and `--execute` approves and executes it with the keypair. A publish then creates its index, and an approval lists its implementation. A gated organization's creation, an authority move, a deprecation, and a labels change are registry intents too. Only a buffer write needs the writer's key. |
 | `sdp-intents multisig-create [--member <address>] [--threshold <n>]` | Creates a multisig through `multisig.create` |
-| `sdp-intents init-registry --admin <key> --pause-authority <key>` | Creates the config, signed by the upgrade authority, once |
+| `sdp-intents init-registry --admin <key> --pause-authority <key> --pause-admin <address>` | Creates the config, signed by the upgrade authority, once |
 | `sdp-intents set-organizations-gated on\|off`, `set-registry-admin <key>` `[--multisig <multisig>]` | Changes the config as the admin, or proposes `registry.setOrganizationsGated` or `registry.setAdmin` to the admin vault's multisig |
 | `sdp-intents prepare <request> --rpc <url>` | Plans a one-step request over RPC, with no service |
 | `sdp-intents verify <plan>`, `send <plan>` | Renders the plan's message as the signer does, and lists unverified instructions. `send` signs and sends a plan that verifies, compiled as `--version legacy\|0\|1` and `--lookup-table` say. |
@@ -3833,22 +3832,16 @@ _SDLC §8.1_
 `GET /metrics` counts requests by outcome, RPC calls by method, and cache reads. Production alerts
 on `verify` failures, payer rule failures, builder upgrades, refusal rates, and simulation latency.
 
-M3 requires three Bunker monitors. Run each first on devnet and record an alert receipt before the
-mainnet launch. The [devnet monitor](../../devnet/README.md#bunker-monitoring) reads finalized Bunker
-transactions and checks a known history response against independent ledger evidence.
+### Bunker monitor
 
-| Monitor | Alert |
-| :-- | :-- |
-| Bunker flows | A vault's net SOL or token debit exceeds its reviewed per-asset limit, or the monitor loses finalized history. Track delegated assets and other transactions outside Bunker execution through the production indexer. |
-| Bunker owners | A proposal, acceptance, cancellation, or config authority change has no matching operating record. |
-| Known-answer canaries | The finalized debit, known intent text, or expected authorization outcome differs from the fixture. The authorization canary must exercise the live planner and a valid and invalid execution in simulation. |
+Designed, not built.
 
-The scheduled deployment must persist the finalized cursor, alert on missing runs, and route
-alerts to the on-call team. An RPC outage or incomplete history stops cursor advancement.
-A stale RPC or missing canary creates a monitoring failure. A dishonest RPC can hide events, so the
-production indexer must corroborate finalized evidence. The monitor has no signing key.
-The on-call team checks suspicious outflows, owner changes, and unplanned upgrades against the ledger.
-The pause multisig pauses the affected definition or Bunker execution when the runbook requires it.
+A monitor watches every finalized bunker transaction, checks it again independently of the
+programs, and holds the pause authority (4.7.3), so it can pause without a person. It never unpauses
+on its own, holds no other key, and cannot move funds. Its checks, thresholds and code are in a
+separate private repository. Anyone who knows exactly what starts a pause could aim at it to halt
+the protocol, so they are not public. Run the monitor on devnet first, and record an alert receipt
+before mainnet.
 
 ### Kora fee payer
 
@@ -3894,8 +3887,10 @@ Each of these alerts pages the on-call owner:
 | Bunker and registry program upgrade | Devnet deployer listed in the [devnet runbook](../../devnet/README.md) | Reviewed 4-of-7 upgrade multisig with a 24-hour timelock |
 | Foundation-published builders, including Kamino, Squads, Token-2022, program and stake builders | Devnet deployer for the programs in `devnet/programs.json` | Record the upgrade authority for each builder. Apply the same multisig and timelock to Foundation-controlled upgrades. |
 | Registry admin, and the organization, update and approve authorities of `solana.org` and `bunker` | Devnet deployer | 4-of-7 multisig with a 24-hour timelock. Each authority moves in one step, so the timelock gives the signers and the alerts time to catch a wrong move. The Bunker organization belongs to the Bunker program upgrade authority. |
-| Registry definition pause | Devnet deployer | Separate pause multisig with no timelock, because it can only stop a definition |
-| Bunker emergency pause | Current devnet pause account | Separate emergency pause multisig. Only the Bunker upgrade authority rotates it. |
+| Registry definition pause authority | Key in the registry config | The monitor key pauses and unpauses definitions. |
+| Registry definition pause admin | Key in the registry config | The pause admin multisig replaces the pause authority. The registry upgrade authority sets the pause admin. |
+| Bunker pause authority | Key in the bunker pause account | The monitor key pauses and unpauses Bunker execution. |
+| Bunker pause admin | Key in the bunker pause account | The pause admin multisig replaces the pause authority. The Bunker upgrade authority sets the pause admin. |
 
 **Mainnet release path.** No laptop deploys to mainnet. A GitHub Actions workflow on the protected
 branch runs every test and the Kani proofs, builds the verified build, proposes the upgrade to the

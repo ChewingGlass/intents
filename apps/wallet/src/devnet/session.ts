@@ -1,37 +1,58 @@
-// A connected session: the owner's wallet, and the owner's bunker with the relay that sends its
-// texts. The page holds no key. Kora pays each network fee, and the vault pays the relay's fee and
-// the rent of what a text creates, so setup puts a little SOL in the vault.
+// A connected session: the owner's wallet and the owner's Vector account. The page holds no key.
+// The owner's text verifier checks each signed text, Kora pays each network fee, and the vault pays
+// the relay's fee and the rent of what a text creates, so setup puts a little SOL in the vault.
 
+import { toBase64 } from "@sdp/intents-client/encoding";
 import { OWNER_ML_DSA_44 } from "@sdp/owner-keys/signers/ml-dsa-44";
 
-import {
-  openFromWallet,
-  openThroughRelay,
-  type RelayedBunker,
-  servedBunker,
-} from "@/devnet/bunker";
-import { type CreateKey, forgetCreateKey, keptCreateKey } from "@/devnet/create-key";
 import { describeUnknown, fail } from "@/devnet/errors";
-import { forgetKeyPair } from "@/devnet/kept-keys";
-import { mlDsa44KeyRegistered } from "@/devnet/ml-dsa-44-key-account";
 import type { OwnerSigner } from "@/devnet/owner";
+import {
+  keptPayer,
+  landAsPayer,
+  type PostQuantumAccess,
+  requireFunds,
+  routeOf,
+} from "@/devnet/payer";
 import { lamports, sleep } from "@/devnet/rpc";
-import { bunkerAddresses, ownedBunkers } from "@/devnet/verifier";
+import { sendCompiledFromWallet, sendFromWallet, transfer } from "@/devnet/transfer";
+import {
+  createScopedWallet,
+  createWallet,
+  discoverWallets,
+  type VectorWallet,
+} from "@/devnet/vector";
+import {
+  chooseScope,
+  chosenScopes,
+  lastActiveWallet,
+  recordedWallets,
+  recordWallet,
+  rememberActiveWallet,
+} from "@/devnet/wallet-records";
+import { keptPublicKey } from "@/onboarding/owner-key";
 
 export interface Session {
   owner: OwnerSigner;
-  bunker: RelayedBunker;
+  /// The Vector account that the pages act as. `wallet.vault` holds the funds.
+  wallet: VectorWallet;
+  /// Every account of the owner that discovery found, including `wallet`.
+  wallets: readonly VectorWallet[];
+  /// Set for an ML-DSA-44 owner, whose messages the page's payer signs and lands.
+  postQuantum?: PostQuantumAccess;
 }
+
+/// What the payer of an ML-DSA-44 owner holds before it lands the messages that open an account.
+const PAYER_MINIMUM_LAMPORTS = 50_000_000n;
 
 export const SETUP_STEPS = [
   "Connecting your wallet",
-  "Funding your vault",
+  "Finding your wallets",
   "Opening your vault",
 ] as const;
 
-/// What setup waits for: the owner's wallet to approve the one transaction that opens and funds the
-/// vault, or SOL at the vault from the faucet. `walletFailure` says why the wallet did not fund it,
-/// when it tried.
+/// What setup waits for: the owner's wallet to approve the transaction that funds the vault, or SOL
+/// at the vault from the faucet. `walletFailure` says why the wallet did not fund it, when it tried.
 export type Funding =
   | { kind: "wallet"; lamports: bigint }
   | { kind: "faucet"; vault: string; lamports: bigint; walletFailure: string | null };
@@ -49,104 +70,133 @@ export interface SetupHooks {
 const VAULT_FLOAT_LAMPORTS = 50_000_000n;
 /// A vault that holds less is funded before the session starts.
 const VAULT_MINIMUM_LAMPORTS = 10_000_000n;
-/// What the owner's wallet keeps beside the float: the network fee, at most the rent of the bunker,
-/// its wallet lookup and the vault's book, and the rent-exempt minimum of an account with no data.
+/// What the owner's wallet keeps beside the float: the network fee, the rent of the Vector account
+/// and its label book, and the rent-exempt minimum of an account with no data.
 const WALLET_RESERVE_LAMPORTS = 5_000n + 7_000_000n + 890_880n;
 const FUNDS_POLL_MS = 3000;
-/// The key of the page's former fee payer. Kora pays every fee now.
-const FORMER_FEE_PAYER = "fee-payer";
 
-/// The first bunker that the owner's key account lists, or a bunker at the address of a new create
-/// key, which the session opens.
-async function bunkerToStart(
-  owner: OwnerSigner
-): Promise<{ served: RelayedBunker; createKey: CreateKey | null }> {
-  const [owned] = await ownedBunkers(owner.address, owner.kind);
-  if (owned !== undefined) return { served: await servedBunker(owned.bunker), createKey: null };
-
-  const createKey = await keptCreateKey(owner.address);
-  const { bunker } = await bunkerAddresses({ createKey: createKey.address });
-
-  return { served: await servedBunker(bunker), createKey };
+/// The accounts that the owner's key opens in its open scope and in each scope that it chose.
+export function findWallets(
+  owner: OwnerSigner,
+  access?: PostQuantumAccess
+): Promise<VectorWallet[]> {
+  return discoverWallets(
+    routeOf(owner, access),
+    chosenScopes(owner.address),
+    recordedWallets(owner.address)
+  );
 }
 
-/// The wallet plugin connects the owner before this runs, so the first step is already done. Only
-/// onboarding registers an ML-DSA-44 key. Without its key account, the verifier reads the owner as
-/// Ed25519 and refuses every signature.
-export async function startSession(owner: OwnerSigner, hooks: SetupHooks): Promise<Session> {
-  void forgetKeyPair(FORMER_FEE_PAYER);
+/// The account to act as: the one that the owner used last, then the lowest index of the open scope.
+export function accountToStart(
+  owner: OwnerSigner,
+  wallets: readonly VectorWallet[]
+): VectorWallet | null {
+  const last = lastActiveWallet(owner.address);
 
-  if (owner.kind === OWNER_ML_DSA_44 && !(await mlDsa44KeyRegistered(owner.address))) {
-    fail({ kind: "unregisteredOwnerKey", wallet: owner.wallet.name });
-  }
+  return (
+    wallets.find((wallet) => wallet.address === last) ??
+    wallets.find((wallet) => wallet.scope === null) ??
+    wallets[0] ??
+    null
+  );
+}
+
+/// The access of a connected ML-DSA-44 owner: its public key, which the browser kept at enrollment,
+/// and the page's payer.
+async function postQuantumAccess(owner: OwnerSigner): Promise<PostQuantumAccess> {
+  const publicKey = await keptPublicKey(owner.identity);
+  if (publicKey === null)
+    return fail({
+      kind: "wallet",
+      reason:
+        "This browser kept no public key for the owner. Restore the key from its recovery phrase.",
+    });
+
+  return { publicKey: toBase64(publicKey), payer: await keptPayer() };
+}
+
+/// The wallet plugin connects the owner before this runs, so the first step is already done.
+export async function startSession(owner: OwnerSigner, hooks: SetupHooks): Promise<Session> {
+  const access = owner.kind === OWNER_ML_DSA_44 ? await postQuantumAccess(owner) : undefined;
 
   hooks.onStep(1);
-  const { served, createKey } = await bunkerToStart(owner);
-  if (createKey === null) {
-    await forgetCreateKey(owner.address);
+  const found = await findWallets(owner, access);
+  const existing = accountToStart(owner, found);
+  hooks.onStep(2);
+  const opened = existing ?? (await openFirstWallet(owner, access));
+  const wallets = existing === null ? [opened] : found;
 
-    return { owner, bunker: await fundOpenBunker(owner, served, hooks) };
+  await fundVault(owner, opened, hooks);
+  rememberActiveWallet(owner.address, opened.address);
+
+  return {
+    owner,
+    wallet: opened,
+    wallets,
+    ...(access === undefined ? {} : { postQuantum: access }),
+  };
+}
+
+/// Opens the account at index 0 of the open scope. The owner's wallet signs and pays the transaction,
+/// because the account does not exist yet to pay its own relay fee. An ML-DSA-44 owner's payer does.
+export async function openFirstWallet(
+  owner: OwnerSigner,
+  access?: PostQuantumAccess
+): Promise<VectorWallet> {
+  return openWallet(owner, 0, null, access);
+}
+
+/// Opens the account at `index` of `scope`, and records it so that discovery lists it.
+export async function openWallet(
+  owner: OwnerSigner,
+  index: number,
+  scope: string | null,
+  access?: PostQuantumAccess
+): Promise<VectorWallet> {
+  const payer = access === undefined ? owner.address : access.payer.address;
+  const { wallet, messages } = await createWallet(routeOf(owner, access), index, scope, payer);
+
+  if (access === undefined) {
+    for (const message of messages) await sendCompiledFromWallet(owner, message);
+  } else {
+    await requireFunds(access.payer, PAYER_MINIMUM_LAMPORTS);
+    await landAsPayer(access.payer, messages);
   }
 
-  const opened = await openNewBunker(owner, served, createKey, hooks);
-  await forgetCreateKey(owner.address);
+  recordWallet(owner.address, wallet.address);
 
-  return { owner, bunker: await fundOpenBunker(owner, opened, hooks) };
+  return wallet;
 }
 
-/// Opens the bunker of `createKey` before anything is deposited: the vault's address shows only
-/// once the open has landed, because the key that signed the open could open the bunker for another
-/// owner. The owner's wallet opens and funds in one approval when it can, and otherwise the relay
-/// opens.
-async function openNewBunker(
+/// Funds the vault: from the owner's wallet when it can, and otherwise at the faucet.
+async function fundVault(
   owner: OwnerSigner,
-  bunker: RelayedBunker,
-  createKey: CreateKey,
+  wallet: VectorWallet,
   hooks: SetupHooks
-): Promise<RelayedBunker> {
-  const fromWallet = await fundFromWallet(owner, bunker, createKey, hooks);
-  if (fromWallet.kind === "funded") return fromWallet.bunker;
+): Promise<void> {
+  if (BigInt(await lamports(wallet.vault)) >= VAULT_MINIMUM_LAMPORTS) return;
 
-  hooks.onStep(2);
-  const current = await servedBunker(bunker.bunker);
-
-  return current.opened ? current : openThroughRelay(owner, createKey);
-}
-
-/// Funds the vault of a bunker that is open: from the owner's wallet when it can, and otherwise at
-/// the faucet.
-async function fundOpenBunker(
-  owner: OwnerSigner,
-  bunker: RelayedBunker,
-  hooks: SetupHooks
-): Promise<RelayedBunker> {
-  if (BigInt(await lamports(bunker.vault)) >= VAULT_MINIMUM_LAMPORTS) return bunker;
-
-  const fromWallet = await fundFromWallet(owner, bunker, null, hooks);
-  if (fromWallet.kind === "funded") return fromWallet.bunker;
+  const funding = await fundFromWallet(owner, wallet, hooks);
+  if (funding.kind === "funded") return;
 
   hooks.onNeedsFunds({
     kind: "faucet",
-    vault: bunker.vault,
+    vault: wallet.vault,
     lamports: VAULT_FLOAT_LAMPORTS,
-    walletFailure: fromWallet.failure,
+    walletFailure: funding.failure,
   });
-  await waitForFunds(bunker.vault, VAULT_MINIMUM_LAMPORTS, hooks.signal);
-
-  return bunker;
+  await waitForFunds(wallet.vault, VAULT_MINIMUM_LAMPORTS, hooks.signal);
 }
 
 /// `skipped` with `failure: null` when the wallet could not try: it signs no transactions, or holds
 /// too little devnet SOL.
-type WalletFunding =
-  | { kind: "funded"; bunker: RelayedBunker }
-  | { kind: "skipped"; failure: string | null };
+type WalletFunding = { kind: "funded" } | { kind: "skipped"; failure: string | null };
 
 async function fundFromWallet(
   owner: OwnerSigner,
-  bunker: RelayedBunker,
-  createKey: CreateKey | null,
-  hooks: SetupHooks
+  wallet: VectorWallet,
+  hooks: Pick<SetupHooks, "onNeedsFunds">
 ): Promise<WalletFunding> {
   if (owner.signOwnTransaction === null) return { kind: "skipped", failure: null };
 
@@ -157,10 +207,9 @@ async function fundFromWallet(
   hooks.onNeedsFunds({ kind: "wallet", lamports: VAULT_FLOAT_LAMPORTS });
 
   try {
-    return {
-      kind: "funded",
-      bunker: await openFromWallet(owner, bunker, VAULT_FLOAT_LAMPORTS, createKey),
-    };
+    await sendFromWallet(owner, [transfer(owner.address, wallet.vault, VAULT_FLOAT_LAMPORTS)]);
+
+    return { kind: "funded" };
   } catch (error) {
     return { kind: "skipped", failure: describeUnknown(error) };
   }
@@ -169,4 +218,52 @@ async function fundFromWallet(
 /// Waits until `address` holds at least `minimum` lamports. Aborting `signal` stops the wait.
 async function waitForFunds(address: string, minimum: bigint, signal: AbortSignal): Promise<void> {
   while (BigInt(await lamports(address)) < minimum) await sleep(FUNDS_POLL_MS, signal);
+}
+
+/// The session acting as `wallet`, which the owner has among its accounts.
+export function actingAs(session: Session, wallet: VectorWallet): Session {
+  rememberActiveWallet(session.owner.address, wallet.address);
+
+  return { ...session, wallet };
+}
+
+/// Creates a scope with `rules` and opens the account at index 0 under it. The scope's authority
+/// is the new account, so the account changes its own scope later. The owner's wallet signs and
+/// pays each transaction.
+export async function openScopedWallet(
+  session: Session,
+  rules: readonly string[],
+  guardLamports: string | null
+): Promise<Session> {
+  const { owner } = session;
+  if (session.postQuantum !== undefined)
+    return fail({ kind: "wallet", reason: "A scope of an ML-DSA-44 owner is not supported yet." });
+
+  const scopeIndex = chosenScopes(owner.address).length;
+  const { wallet, messages } = await createScopedWallet(owner.address, {
+    scopeIndex,
+    walletIndex: 0,
+    rules,
+    guardLamports,
+  });
+  for (const message of messages) await sendCompiledFromWallet(owner, message);
+
+  if (wallet.scope !== null) chooseScope(owner.address, wallet.scope);
+  recordWallet(owner.address, wallet.address);
+  rememberActiveWallet(owner.address, wallet.address);
+
+  return { owner, wallet, wallets: [...session.wallets, wallet] };
+}
+
+/// Opens the account at the next free index of `scope`, and funds its vault from the owner's wallet
+/// when the wallet can. Returns the session that acts as the new account.
+export async function openAnotherWallet(session: Session, scope: string | null): Promise<Session> {
+  const { owner } = session;
+  const taken = session.wallets.filter((wallet) => wallet.scope === scope);
+  const index = Math.max(-1, ...taken.map((wallet) => wallet.index)) + 1;
+  const wallet = await openWallet(owner, index, scope, session.postQuantum);
+  await fundFromWallet(owner, wallet, { onNeedsFunds: () => undefined });
+  rememberActiveWallet(owner.address, wallet.address);
+
+  return { ...session, wallet, wallets: [...session.wallets, wallet] };
 }

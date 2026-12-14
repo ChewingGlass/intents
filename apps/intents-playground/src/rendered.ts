@@ -2,7 +2,7 @@
 // of each guarantee. The interface page shows them in place of its templates, so the page renders no
 // template itself.
 
-import { type Answer, isTextStep } from "@sdp/intents-client/service";
+import type { Answer } from "@sdp/intents-client/service";
 import { createStore } from "@sdp/intents-client/store";
 import { useSyncExternalStore } from "react";
 
@@ -21,14 +21,11 @@ export function keepRendered(request: string, answer: Answer): void {
   const step = answer.next.kind === "sign" ? answer.next.steps[0] : undefined;
   if (step === undefined) return;
 
-  const rendered = isTextStep(step)
-    ? { display: step.display[0] ?? "", guarantees: (step.guarantees ?? []).flat() }
-    : {
-        display: step.intents[0]?.display ?? "",
-        guarantees: step.intents.flatMap((planned) => planned.guarantees ?? []),
-      };
-
-  latest.set({ request, ...rendered });
+  latest.set({
+    request,
+    display: step.intents[0]?.display ?? "",
+    guarantees: step.intents.flatMap((planned) => planned.guarantees ?? []),
+  });
 }
 
 /// The service's words for `request`, or `null` until it plans that request.

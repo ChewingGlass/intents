@@ -1,7 +1,7 @@
 // The key for a person with no wallet extension, such as a headless test. It is a Wallet Standard
 // wallet that the page registers, so the wallet plugin lists it and reconnects it like any other.
 // Its Ed25519 key cannot be exported and stays in IndexedDB. It signs with no prompt, so it shows
-// nothing to an owner, and it signs no transaction, so it acts only through a bunker.
+// nothing to an owner, and it signs no transaction, so it acts only through a Vector account.
 
 import { base58 } from "@sdp/intents-client/encoding";
 import { getWallets } from "@wallet-standard/app";

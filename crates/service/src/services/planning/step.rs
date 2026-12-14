@@ -1,10 +1,8 @@
 use super::execution::{plan, Answered};
 use super::inputs::{flow_step, Evidence, PlannerInputs};
 use super::references::references;
-use crate::intents::progress::TextStep;
 use crate::registry::{catalog, IntentReference, Registry};
 use crate::requests::plan::PlanRequest as ApiPlanRequest;
-use crate::wallets::Signer;
 use crate::{Service, ServiceError};
 use sdp_intents_client::{instructions_only, json as plan_json, prepared};
 use sdp_intents_compiler::PlanOutput;
@@ -15,15 +13,9 @@ use serde_json::Value;
 /// With `tamper`, the transaction differs from the plan, as `tamper` says. A request for the
 /// instructions alone reads no blockhash.
 pub async fn prepare(service: &Service, request: &ApiPlanRequest, tamper: bool) -> Result<Value, ServiceError> {
-    match (StepContext { service, tamper, signer: None })
-        .prepare(StepInput { request, flow: None, built: None })
-        .await?
-    {
+    match (StepContext { service, tamper }).prepare(StepInput { request, flow: None, built: None }).await? {
         Prepared::Step(step) => Ok(step.json),
         Prepared::Build(_) => Err(needs_build()),
-        Prepared::Text(_) => {
-            Err(ServiceError::invalid_request("a bunker's request runs the loop of `POST /v1/intents`"))
-        }
     }
 }
 
@@ -31,8 +23,6 @@ pub async fn prepare(service: &Service, request: &ApiPlanRequest, tamper: bool) 
 pub(crate) enum Prepared {
     Step(PreparedStep),
     Build(Box<ShieldedCall>),
-    /// The text that the owner of the request's bunker signs, before the step has a transaction.
-    Text(TextStep),
 }
 
 /// A plan as JSON, and what planning it fixed.
@@ -54,7 +44,6 @@ pub(crate) struct StepFacts {
 pub(crate) struct StepContext<'s> {
     pub service: &'s Service,
     pub tamper: bool,
-    pub signer: Option<&'s Signer>,
 }
 
 pub(crate) struct StepInput<'r> {
@@ -74,16 +63,6 @@ impl StepContext<'_> {
 
         if self.tamper {
             tamper_with(&mut plan);
-        }
-
-        if let Some(signer) = self.signer {
-            if output == PlanOutput::Instructions {
-                return Err(ServiceError::invalid_request(
-                    "a bunker's step builds its own transaction, so `output` is `transaction`",
-                ));
-            }
-
-            return crate::bunker::text_step(service, &plan, signer, request).await.map(Prepared::Text);
         }
 
         let (prepared, expiry) = match output {
@@ -117,7 +96,7 @@ fn with_found_witnesses(plan: &mut Value, found_witnesses: Vec<Option<Value>>) {
     });
 }
 
-pub(super) struct Planned {
+pub(crate) struct Planned {
     pub plan: Plan,
     pub output: PlanOutput,
     /// The witnesses that the service found for each intent, which the request did not hold.
@@ -125,7 +104,7 @@ pub(super) struct Planned {
 }
 
 /// A plan, or the shielded spend that the planner waits for.
-pub(super) enum Planning {
+pub(crate) enum Planning {
     Planned(Box<Planned>),
     Build(Box<ShieldedCall>),
 }
@@ -175,7 +154,7 @@ pub(crate) struct FlowRequest<'r> {
 
 /// Plans `text` with the registry's documents. A remote call or a shielded spend takes `answer`
 /// when it is set. A flow's step names its flow, so that its `begin_intent` carries it.
-pub(super) async fn planned(
+pub(crate) async fn planned(
     service: &Service,
     request: &ApiPlanRequest,
     flow: Option<FlowRequest<'_>>,

@@ -1,27 +1,19 @@
 //! `GET /v1/wallets/{address}/history`: the wallet's landed transactions, newest first, with the
 //! text that the owner signed for each intent. A transaction carries its intents in its registry
-//! calls: a top-level `begin_intent`, or a bunker's `begin_inner_intent` by CPI, which RPC lists
-//! among the inner instructions. A transaction from before these calls holds the legacy calls
+//! calls: a top-level `begin_intent`, or a `begin_inner_intent` that a program makes by CPI, which
+//! RPC lists among the inner instructions. A transaction from before these calls holds the legacy calls
 //! that `sdp_intents_planner::LEGACY_REGISTRY_CALLS` names, such as `authorize_intent`. The
 //! registry keeps every published version, so each intent renders from the exact documents that it
 //! names. A call that holds no labels, such as a Squads stored
 //! check, prints the labels of the call in its transaction whose witness holds its intent. A
 //! transaction with no registry call is `other`.
 //!
-//! A bunker text verifies against the owner that the bunker had when the text ran (`owners.rs`).
-//!
 //! A page costs one `getSignaturesForAddress`, one `getTransaction` for each signature that the
 //! service has not read, at most [`READS_AT_ONCE`] at a time, and at most
-//! [`render::MAX_RENDER_ROUNDS`] reads of accounts through the cache. A page with bunker texts also
-//! costs one uncached read of the bunkers and at most [`owners::MAX_OWNER_CALLS`] calls for their
-//! owners. A landed transaction never changes, so the service keeps each entry that rendered whole
-//! with known owners, and reads it once.
+//! [`render::MAX_RENDER_ROUNDS`] reads of accounts through the cache. A landed transaction never
+//! changes, so the service keeps each entry that rendered whole, and reads it once.
 
-#[cfg(test)]
-mod admin_tests;
-mod bunker;
 mod landed;
-mod owners;
 mod render;
 #[cfg(test)]
 mod tests;
@@ -34,16 +26,17 @@ use serde_json::{json, Value};
 use solana_signature::Signature;
 
 use sdp_intents_chain::SignedEntry;
+use sdp_intents_check_call::vector::VectorPrograms;
 use sdp_intents_client::json::from_base58;
 use sdp_intents_planner::{LandedCall, Name};
+use sdp_intents_registry_client::find_program_address;
 
-use bunker::{BunkerExecute, BunkerText};
-use owners::{BunkerTextAt, LandedAt, OwnerHistories};
-use render::IntentCall;
+use sdp_intents_spec::vector_flow::BEGIN_FLOW_STEP;
 use sdp_intents_spec::Address;
 
 use crate::{Service, ServiceError};
-use landed::LandedRead;
+use landed::{LandedRead, ProgramCall};
+use render::IntentCall;
 
 pub const MAX_PAGE: usize = 25;
 const DEFAULT_PAGE: usize = 10;
@@ -127,11 +120,9 @@ pub async fn history(service: &Service, address: &str, query: Option<&str>) -> R
 
     let unread: Vec<&SignedEntry> = signed.iter().filter(|entry| service.history.get(&key(entry)).is_none()).collect();
     let display_names = crate::labels::display_names(service, &page.lists).await?;
-    let read = read_entries(service, &wallet, &signed, &unread, &display_names).await?;
+    let read = read_entries(service, &wallet, &unread, &display_names).await?;
 
-    read.iter()
-        .filter(|read| read.owners_known && complete(&read.json))
-        .for_each(|read| service.history.keep(key(read.signed), &read.json));
+    read.iter().filter(|read| complete(&read.json)).for_each(|read| service.history.keep(key(read.signed), &read.json));
 
     let transactions: Vec<Value> = signed
         .iter()
@@ -146,12 +137,10 @@ pub async fn history(service: &Service, address: &str, query: Option<&str>) -> R
     Ok(json!({ "transactions": transactions, "next": next }))
 }
 
-/// A transaction that this request read, and its entry. `owners_known` tells whether history knew
-/// the owner of each bunker text in it.
+/// A transaction that this request read, and its entry.
 struct ReadEntry<'e> {
     signed: &'e SignedEntry,
     json: Value,
-    owners_known: bool,
 }
 
 /// A transaction that RPC answered.
@@ -160,34 +149,22 @@ struct Held<'e> {
     answer: Value,
 }
 
-/// The entry of each signature that RPC still holds, rendered. `page` is every entry of the page,
-/// newest first.
+/// The entry of each signature that RPC still holds, rendered.
 async fn read_entries<'e>(
     service: &Service,
     wallet: &Address,
-    page: &[SignedEntry],
     unread: &[&'e SignedEntry],
     display_names: &[Name],
 ) -> Result<Vec<ReadEntry<'e>>, ServiceError> {
     let held = held_transactions(service, unread).await?;
-    let landed: Vec<Landed<'_>> = held
-        .iter()
-        .map(|held| Landed {
-            signed: held.signed,
-            at: LandedAt::of(held.signed, page),
-            read: LandedRead::read(&held.answer, wallet),
-        })
-        .collect();
+    let landed: Vec<Landed<'_>> =
+        held.iter().map(|held| Landed { signed: held.signed, read: LandedRead::read(&held.answer, wallet) }).collect();
 
-    let known: HashMap<Signature, &Value> = held.iter().map(|held| (held.signed.signature, &held.answer)).collect();
-    let texts: Vec<BunkerTextAt> = landed.iter().flat_map(Landed::bunker_texts).collect();
-    let owners = OwnerHistories::read(&service.chain, page, &known, &texts).await?;
-
+    let programs = VectorPrograms::for_cluster(service.cluster);
     let calls: Vec<Vec<Result<IntentCall<'_>, String>>> =
-        landed.iter().map(|landed| landed.intent_calls(&owners)).collect();
+        landed.iter().map(|landed| landed.intent_calls(&programs, wallet)).collect();
     let page_calls = render::page_calls(&calls);
-    let mut rendered =
-        render::render_page(&service.chain, &page_calls, display_names, &service.cluster).await?.into_iter();
+    let mut rendered = render::render_page(&service.chain, &page_calls, display_names).await?.into_iter();
 
     Ok(landed
         .iter()
@@ -200,10 +177,8 @@ async fn read_entries<'e>(
                     Err(reason) => json!({ "decodeError": reason }),
                 })
                 .collect();
-            let owners_known =
-                calls.iter().flatten().filter_map(|call| call.bunker.as_ref()).all(|text| text.owner.is_some());
 
-            ReadEntry { signed: landed.signed, json: entry_json(landed.signed, &landed.read, intents), owners_known }
+            ReadEntry { signed: landed.signed, json: entry_json(landed.signed, &landed.read, intents) }
         })
         .collect())
 }
@@ -228,7 +203,6 @@ async fn held_transactions<'e>(service: &Service, unread: &[&'e SignedEntry]) ->
 /// A transaction that RPC answered, and what the service read of it.
 struct Landed<'e> {
     signed: &'e SignedEntry,
-    at: LandedAt,
     read: Result<LandedRead, String>,
 }
 
@@ -237,31 +211,82 @@ impl Landed<'_> {
         self.read.as_ref().map(|read| read.calls.as_slice()).unwrap_or_default()
     }
 
-    /// The bunker of each execute that made a registry call.
-    fn bunker_texts(&self) -> impl Iterator<Item = BunkerTextAt> + '_ {
-        self.registry_calls()
-            .iter()
-            .filter_map(|call| call.parent.as_ref().and_then(BunkerExecute::parse))
-            .map(|execute| BunkerTextAt { bunker: execute.bunker, slot: self.at.slot })
-    }
+    /// Each registry call that holds an intent, or why one does not decode. A call is
+    /// `by_verifier` when `wallet`'s text verifier ran it ([`signed_by_wallet`]).
+    fn intent_calls(&self, programs: &VectorPrograms, wallet: &Address) -> Vec<Result<IntentCall<'_>, String>> {
+        let landed = self.signed.error.is_none();
+        let calls = self.registry_calls();
 
-    /// Each registry call that holds an intent, or why one does not decode, with the bunker's
-    /// `execute` that made it and the bunker's owner when it ran.
-    fn intent_calls(&self, owners: &OwnerHistories) -> Vec<Result<IntentCall<'_>, String>> {
-        self.registry_calls()
+        calls
             .iter()
-            .filter_map(|call| {
-                let parsed = LandedCall::parse(&call.data, &call.accounts).map_err(|error| error.to_string());
-                let bunker = call
-                    .parent
-                    .as_ref()
-                    .and_then(BunkerExecute::parse)
-                    .map(|execute| BunkerText { owner: owners.owner_at(&execute.bunker, &self.at), execute });
-
-                parsed.map(|landed| landed.map(|landed| IntentCall { call: landed, bunker })).transpose()
+            .zip(signed_by_wallet(calls, programs, wallet))
+            .filter_map(|(call, signed)| {
+                LandedCall::parse(&call.data, &call.accounts)
+                    .map(|parsed| parsed.map(|call| IntentCall { call, by_verifier: landed && signed }))
+                    .map_err(|error| error.to_string())
+                    .transpose()
             })
             .collect()
     }
+}
+
+/// The first byte of a text verifier's `Verify` data.
+const VERIFY_TAG: u8 = 0;
+
+/// What a registry call's top-level instruction is, for the signature that covers the call.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Cover {
+    /// The `Verify` of a text verifier, for this wallet.
+    OwnVerify,
+    /// The `Verify` of a text verifier, for another wallet.
+    OtherVerify,
+    /// A later step of a flow, which the first step's `Verify` covers.
+    FlowStep,
+    Uncovered,
+}
+
+/// The `Verify` account that names the Vector wallet. A verifier checks the wallet's signature over
+/// the text of the intents that it passes to the registry, and the transaction fails when the check fails.
+fn cover(call: &ProgramCall, programs: &VectorPrograms, wallet: &Address) -> Cover {
+    if ![programs.ed25519, programs.mldsa44].contains(&call.program) {
+        return Cover::Uncovered;
+    }
+
+    match call.data.first() {
+        Some(&VERIFY_TAG) if call.accounts.first().is_some_and(|vector| is_wallet(vector, wallet, programs)) => {
+            Cover::OwnVerify
+        }
+        Some(&VERIFY_TAG) => Cover::OtherVerify,
+        Some(&BEGIN_FLOW_STEP) => Cover::FlowStep,
+        Some(_) | None => Cover::Uncovered,
+    }
+}
+
+/// Whether `wallet` is the Vector account or its system address, which the Vector program derives
+/// from the account.
+fn is_wallet(vector: &Address, wallet: &Address, programs: &VectorPrograms) -> bool {
+    vector == wallet || find_program_address(&[&vector.0], &programs.core).is_ok_and(|system| &system == wallet)
+}
+
+/// For each registry call, whether the signature of `wallet` covers it. A flow step takes the result
+/// of the last `Verify` before it, because the first step's `Verify` carries the signature of the flow.
+fn signed_by_wallet(calls: &[landed::RegistryCall], programs: &VectorPrograms, wallet: &Address) -> Vec<bool> {
+    let mut first_step_signed = false;
+
+    calls
+        .iter()
+        .map(|call| {
+            let covered = call.parent.as_ref().map_or(Cover::Uncovered, |parent| cover(parent, programs, wallet));
+
+            match covered {
+                Cover::OwnVerify => first_step_signed = true,
+                Cover::OtherVerify => first_step_signed = false,
+                Cover::FlowStep | Cover::Uncovered => {}
+            }
+
+            covered != Cover::Uncovered && first_step_signed
+        })
+        .collect()
 }
 
 /// A transaction that the service cannot read shows as `other`, with `readError`.

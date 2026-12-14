@@ -80,7 +80,7 @@ export function Flow() {
             <CheckGlyph />
           </span>
         }
-        label="The onchain registry and bunker verify it"
+        label="The onchain registry and text verifier check it"
       >
         <p className="type-body-xs text-subtle">
           The instructions match the sentence, and the owner signed it. Then the vault runs them.

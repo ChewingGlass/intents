@@ -1,11 +1,11 @@
-// Transactions that the owner's wallet signs and pays for itself, with instructions that the page
-// builds: a System transfer, and the bunker's `open`.
+// Transactions that the owner's wallet signs and pays for itself: a System transfer, and the
+// transactions that the service compiles to open a Vector account or a scope.
 
-import { toBase64 } from "@sdp/intents-client/encoding";
+import { fromBase64, toBase64 } from "@sdp/intents-client/encoding";
+import { unsignedTransaction } from "@sdp/intents-client/transaction-layout";
 import { u32le, u64le } from "@/devnet/bytes";
-import type { CreateKey } from "@/devnet/create-key";
 import { sendingMessage } from "@/devnet/errors";
-import { type Instruction, legacyMessage } from "@/devnet/legacy-message";
+import { type Instruction, v1Message } from "@/devnet/message";
 import type { OwnerSigner } from "@/devnet/owner";
 import { confirm, latestBlockhash, sendTransaction } from "@/devnet/rpc";
 import { SYSTEM_PROGRAM } from "@/tokens";
@@ -24,31 +24,35 @@ export function transfer(from: string, to: string, lamports: bigint): Instructio
   };
 }
 
-/// A transaction of `instructions` that the owner signs, and the create key of an `open` signs as
-/// its only other signer. The wallet asks the person first, and the page sends the transaction that
-/// it signed. Returns the signature once it is confirmed.
-export async function sendFromWallet(
+/// Has the owner's wallet sign `message`, which only the owner signs, and sends it. Returns the
+/// signature once it is confirmed.
+export async function sendMessageFromWallet(
   owner: OwnerSigner,
-  instructions: Instruction[],
-  createKey: CreateKey | null = null
+  message: Uint8Array
 ): Promise<string> {
-  if (owner.signOwnTransaction === null)
-    throw new Error(`${owner.wallet.name} signs no transactions`);
-
-  const message = legacyMessage(owner.address, instructions, await latestBlockhash());
-  const createKeySignature = createKey === null ? [] : [...(await createKey.sign(message))];
-  const unsigned = Uint8Array.from([
-    createKey === null ? 1 : 2,
-    ...new Uint8Array(64),
-    ...createKeySignature,
-    ...message,
-  ]);
   const { signOwnTransaction } = owner;
+  if (signOwnTransaction === null) throw new Error(`${owner.wallet.name} signs no transactions`);
 
   return sendingMessage(toBase64(message), async () => {
-    const sent = await sendTransaction(await signOwnTransaction(unsigned));
+    const sent = await sendTransaction(await signOwnTransaction(unsignedTransaction(message, [])));
     await confirm(sent);
 
     return sent;
   });
+}
+
+/// The same for a message that the service compiled, in base64.
+export function sendCompiledFromWallet(owner: OwnerSigner, messageBytes: string): Promise<string> {
+  return sendMessageFromWallet(owner, fromBase64(messageBytes));
+}
+
+/// A transaction of `instructions` that the owner signs and pays for.
+export async function sendFromWallet(
+  owner: OwnerSigner,
+  instructions: Instruction[]
+): Promise<string> {
+  return sendMessageFromWallet(
+    owner,
+    v1Message(owner.address, instructions, await latestBlockhash())
+  );
 }

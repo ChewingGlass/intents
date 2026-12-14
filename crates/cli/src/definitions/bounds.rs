@@ -1,10 +1,8 @@
 //! The tree deploys to an empty registry. The registry publishes an implementation only when the
 //! lowest version of its `implements` range is published, and a read binding resolves from the
-//! lowest version of its range too. The tree holds one version of each document, so the lower bound
-//! of each range must be that version. A registry that holds older versions accepts a lower bound,
-//! but e2e and every fresh surfnet start empty.
+//! lowest version of its range too. The tree must include that version, even when it has a newer head.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use serde_json::Value;
 
@@ -12,8 +10,7 @@ use sdp_intents_compiler::diagnostic::{Code, Diagnostic};
 
 use crate::tree::Definition;
 
-/// The version of each id that the tree holds, such as `chewing.glass/vault.position` at `1.2.0`.
-pub struct TreeVersions(HashMap<String, String>);
+pub struct TreeVersions(HashMap<String, BTreeSet<String>>);
 
 impl TreeVersions {
     pub fn of(definitions: &[Definition]) -> Self {
@@ -24,7 +21,12 @@ impl TreeVersions {
             Some((text("id")?, text("version")?))
         });
 
-        Self(versions.collect())
+        let mut by_id = HashMap::<_, BTreeSet<_>>::new();
+        for (id, version) in versions {
+            by_id.entry(id).or_default().insert(version);
+        }
+
+        Self(by_id)
     }
 
     /// A finding for each range of `definition` whose lower bound the tree does not hold.
@@ -46,14 +48,17 @@ impl TreeVersions {
         let held = self.0.get(id)?;
         let lowest = lower_bound(bound)?;
 
-        (lowest != *held).then(|| {
-            let message = format!(
-                "`{range}` starts at {lowest}, and the tree holds `{id}` only at {held}, so the tree does not \
-                 deploy to an empty registry"
-            );
+        if held.contains(&lowest) {
+            return None;
+        }
 
-            Diagnostic::new(Code::InvalidValue, pointer, message).help(format!("name `{id}@^{held}`"))
-        })
+        let message = format!("`{range}` starts at {lowest}, which the tree must hold to deploy to an empty registry");
+        let versions = held.iter().map(String::as_str).collect::<Vec<_>>().join(", ");
+
+        Some(
+            Diagnostic::new(Code::InvalidValue, pointer, message)
+                .help(format!("versions of `{id}` in the tree: {versions}")),
+        )
     }
 }
 
@@ -97,6 +102,23 @@ mod tests {
         assert_eq!(versions.findings(&implementation("chewing.glass/vault.position@^1.1")).len(), 1);
         let [finding] = versions.findings(&implementation("chewing.glass/vault.position@^1")).try_into().unwrap();
         assert_eq!(finding.pointer, "/implements");
+    }
+
+    #[test]
+    fn a_bound_can_name_an_older_version_in_the_tree() {
+        let interface = |version| {
+            definition(
+                &format!("chewing.glass/interfaces/vault/position/{version}.json"),
+                &format!(r#"{{ "id": "chewing.glass/vault.position", "version": "{version}" }}"#),
+            )
+        };
+        let implementation = definition(
+            "chewing.glass/implementations/kamino/vault/position.json",
+            r#"{ "implements": "chewing.glass/vault.position@^1" }"#,
+        );
+        let versions = TreeVersions::of(&[interface("1.0.0"), interface("2.0.0")]);
+
+        assert!(versions.findings(&implementation).is_empty());
     }
 
     #[test]

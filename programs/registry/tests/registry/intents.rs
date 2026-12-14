@@ -28,21 +28,33 @@ pub struct VerifyAccounts {
 pub struct Published {
     pub organization: Organization,
     pub accounts: VerifyAccounts,
+    pub interface: &'static str,
     pub implementation: &'static str,
 }
 
 /// Publishes `token.transfer` and `implementation` under `chewing.glass`. The implementation is
 /// approved when `approve` is set.
 pub fn publish_transfer(svm: &mut LiteSVM, implementation: &'static str, approve: bool) -> Result<Published, Failure> {
+    publish_intent(svm, definitions::TOKEN_TRANSFER, implementation, approve)
+}
+
+pub fn publish_intent(
+    svm: &mut LiteSVM,
+    interface: &'static str,
+    implementation: &'static str,
+    approve: bool,
+) -> Result<Published, Failure> {
     let organization = Organization::create(svm, "chewing.glass")?;
     let mut catalog = catalog(&organization);
-    let interface_document = catalog.compile_interface(definitions::TOKEN_TRANSFER).map_err(report)?.bytes.clone();
+    let compiled = catalog.compile_interface(interface).map_err(report)?;
+    let interface_name = compiled.id.name.clone();
+    let interface_document = compiled.bytes.clone();
     let compiled = catalog.compile_implementation(implementation).map_err(report)?;
     let implementation_name = compiled.id.name.clone();
     let implementation_document = compiled.bytes.clone();
 
-    let interface_index = organization.index(DocumentKind::Interface, "token.transfer");
-    let interface_version = organization.publish_head(svm, "token.transfer", &interface_document)?;
+    let interface_index = organization.index(DocumentKind::Interface, &interface_name);
+    let interface_version = organization.publish_head(svm, &interface_name, &interface_document)?;
     let implementation_index = organization.index(DocumentKind::Implementation, &implementation_name);
     let implementation_version =
         organization.publish(svm, &implementation_name, &implementation_document, Some(interface_index))?;
@@ -54,7 +66,7 @@ pub fn publish_transfer(svm: &mut LiteSVM, implementation: &'static str, approve
 
     let accounts = VerifyAccounts { interface_index, implementation_index, interface_version, implementation_version };
 
-    Ok(Published { organization, accounts, implementation })
+    Ok(Published { organization, accounts, interface, implementation })
 }
 
 impl Published {
@@ -62,7 +74,7 @@ impl Published {
     /// publisher. `fee_payer` pays the fee and the rent of the plan.
     pub fn compile(&self, intent: &str, fee_payer: &Address) -> Result<Documents, Failure> {
         let mut catalog = catalog(&self.organization);
-        catalog.compile_interface(definitions::TOKEN_TRANSFER).map_err(report)?;
+        catalog.compile_interface(self.interface).map_err(report)?;
         catalog.compile_implementation(self.implementation).map_err(report)?;
 
         Ok(Documents::from_compiled(catalog.compile_intent(intent).map_err(report)?, fee_payer))
@@ -240,7 +252,10 @@ pub fn report(report: sdp_intents_compiler::diagnostic::Report) -> Failure {
 
 /// A definition of `chewing.glass`, such as `interfaces/program.upgrade`. Each dot names a folder.
 pub fn read(path: &str) -> Result<String, Failure> {
-    let folders = path.replace('.', "/");
+    let folders = match path.split_once('@') {
+        Some((name, version)) => format!("{}/{version}", name.replace('.', "/")),
+        None => path.replace('.', "/"),
+    };
 
     std::fs::read_to_string(format!("{DEFINITIONS}/{folders}.json")).map_err(|error| failure(error.to_string()))
 }

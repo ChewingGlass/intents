@@ -253,9 +253,9 @@ fn begin_intent_checks_a_step_against_its_flow() {
     let verified = sdp_intents_program_testing::verify_known(&setup.svm, &plan.transaction, &known).unwrap();
     assert_eq!(verified.message, plan.message);
 
-    // `begin_inner_intent` takes no flow context, so a bunker cannot run a flow step. Before the refusal,
-    // the call placed the guarded accounts one slot off, and the registry refused it after the
-    // owner signed.
+    // `begin_inner_intent` takes no flow context, so a span that a PDA signs cannot run a flow step.
+    // Before the refusal, the call placed the guarded accounts one slot off, and the registry
+    // refused it after the owner signed.
     use sdp_intents_check_call::check_call::CheckCall;
     let pda = spec_address(&setup.from.pubkey());
     let refused = CheckCall::from_plan(&plan, &[], &pda).unwrap_err();

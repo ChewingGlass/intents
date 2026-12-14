@@ -1,6 +1,6 @@
-// Fetches the mainnet programs that the tests run in LiteSVM, and checks each against its pinned
-// SHA-256 in `fixture-programs.json`. The binaries stay out of git, because they are the protocols'
-// licensed programs. Each `file` in the JSON is relative to `programs`. From the repository root:
+// Fetches the programs that the tests run in LiteSVM and checks each against its pinned SHA-256
+// in `fixture-programs.json`. A fixture can name its upstream executable by URL.
+// Each `file` in the JSON is relative to `programs`. From the repository root:
 //
 //   node programs/tools/fetch-programs.mjs [--doppler]
 //
@@ -60,30 +60,43 @@ const missing = PROGRAMS.filter(({ file, sha256: pinned }) => {
 });
 if (missing.length === 0) process.exit(0);
 
-const { url, source } = await resolveUpstream();
-const redact = redactor(url);
-const rpc = rpcClient(url);
-console.error(`RPC: ${source}.`);
+async function fetchFromUpstream(fixtures) {
+  const { url, source } = await resolveUpstream();
+  const redact = redactor(url);
+  const rpc = rpcClient(url);
+  console.error(`RPC: ${source}.`);
+
+  for (const fixture of fixtures) {
+    const fetched = await fetchProgram(rpc, fixture.program).catch((error) => {
+      throw new Error(redact(error.message));
+    });
+    writeFixture(fixture, fetched.binary, `mainnet slot ${fetched.deploySlot}`);
+  }
+}
 
 let failed = false;
-for (const { program, file, sha256: pinned } of missing) {
-  const fetched = await fetchProgram(rpc, program).catch((error) => {
-    throw new Error(redact(error.message));
-  });
-  const hash = sha256(fetched.binary);
+function writeFixture({ program, file, sha256: pinned }, binary, source) {
+  const hash = sha256(binary);
 
   if (hash !== pinned) {
-    console.error(
-      `${file} (${program}) changed on mainnet at slot ${fetched.deploySlot}: pinned ${pinned}, now ${hash}`
-    );
+    console.error(`${file} (${program}) differs from ${source}: pinned ${pinned}, now ${hash}`);
     failed = true;
-    continue;
+    return;
   }
 
   const path = fileURLToPath(new URL(`../${file}`, import.meta.url));
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, fetched.binary);
+  writeFileSync(path, binary);
   console.log(`fetched ${file}`);
 }
+
+for (const fixture of missing.filter(({ url }) => url)) {
+  const response = await fetch(fixture.url);
+  if (!response.ok) throw new Error(`cannot fetch ${fixture.file}: HTTP ${response.status}`);
+  writeFixture(fixture, Buffer.from(await response.arrayBuffer()), fixture.url);
+}
+
+const mainnet = missing.filter(({ url }) => !url);
+if (mainnet.length > 0) await fetchFromUpstream(mainnet);
 
 process.exit(failed ? 1 : 0);

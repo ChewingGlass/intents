@@ -14,7 +14,7 @@ use crate::client::{self, version, IndexChange, Removal};
 use crate::fixture::{write_buffer, DocumentTarget, Organization};
 use crate::intents::{catalog, report};
 use crate::svm::{
-    failure, funded, lamports, pause_authority, registry_admin, send, svm, unconfigured_svm, Failure, SOL,
+    failure, funded, lamports, pause_admin, pause_authority, registry_admin, send, svm, unconfigured_svm, Failure, SOL,
 };
 
 const INTERFACE: &str = "token.transfer";
@@ -120,15 +120,13 @@ fn the_admin_moves_to_a_new_key() {
     send(&mut svm, &[new], &[&successor]).unwrap();
 }
 
-/// A stolen admin key must not undo a pause. `set_config` has no pause authority to change, and the
-/// admin cannot sign `set_definition_pause_authority`.
 #[test]
-fn the_admin_cannot_move_the_pause_authority() {
+fn set_config_keeps_both_pause_roles() {
     let mut svm = svm().unwrap();
     let admin = registry_admin();
 
     let taken = client::set_definition_pause_authority(&admin.pubkey(), &admin.pubkey());
-    assert!(send(&mut svm, &[taken], &[&admin]).unwrap_err().is(RegistryError::NotPauseAuthority));
+    assert!(send(&mut svm, &[taken], &[&admin]).unwrap_err().is(RegistryError::NotPauseAdmin));
 
     let changes = [
         client::set_registry_admin(&admin.pubkey(), &admin.pubkey()),
@@ -138,11 +136,12 @@ fn the_admin_cannot_move_the_pause_authority() {
     let config = svm.get_account(&client::config_address()).unwrap().data;
     let config = sdp_intents_registry_client::ConfigView::parse(&config).unwrap();
     assert_eq!(config.pause_authority().0, pause_authority().pubkey().to_bytes());
+    assert_eq!(config.pause_admin().0, pause_admin().pubkey().to_bytes());
     assert!(!config.organizations_gated());
 }
 
 #[test]
-fn only_the_upgrade_authority_creates_the_config() {
+fn only_the_upgrade_authority_creates_the_config_once() {
     let mut svm = unconfigured_svm().unwrap();
     let stranger = funded(&mut svm, SOL).unwrap();
 
@@ -150,18 +149,25 @@ fn only_the_upgrade_authority_creates_the_config() {
         client::create_organization(&stranger.pubkey(), &stranger.pubkey(), "solana", &stranger.pubkey());
     assert!(send(&mut svm, &[organization], &[&stranger]).is_err(), "no organization exists before the config");
 
-    let taken =
-        client::initialize_config(&stranger.pubkey(), &stranger.pubkey(), &stranger.pubkey(), &stranger.pubkey());
+    let address = stranger.pubkey();
+    let taken = client::initialize_config(&address, &address, &address, &address, &address);
     assert!(send(&mut svm, &[taken], &[&stranger]).unwrap_err().is(RegistryError::NotUpgradeAuthority));
 
     let admin = registry_admin();
     svm.airdrop(&admin.pubkey(), SOL).unwrap();
     let pauser = pause_authority().pubkey();
-    send(&mut svm, &[client::initialize_config(&admin.pubkey(), &admin.pubkey(), &admin.pubkey(), &pauser)], &[&admin])
-        .unwrap();
+    let upgrade = admin.pubkey();
+    let pause_admin = pause_admin().pubkey();
+    let initialize = client::initialize_config(&upgrade, &upgrade, &upgrade, &pauser, &pause_admin);
+    send(&mut svm, &[initialize], &[&admin]).unwrap();
 
-    let again = client::initialize_config(&admin.pubkey(), &admin.pubkey(), &stranger.pubkey(), &stranger.pubkey());
+    let again = client::initialize_config(&upgrade, &upgrade, &address, &address, &address);
     assert!(send(&mut svm, &[again], &[&admin]).is_err(), "the config is created once");
+    let stored = svm.get_account(&client::config_address()).unwrap().data;
+    let config = sdp_intents_registry_client::ConfigView::parse(&stored).unwrap();
+    assert_eq!(config.admin().0, upgrade.to_bytes());
+    assert_eq!(config.pause_authority().0, pauser.to_bytes());
+    assert_eq!(config.pause_admin().0, pause_admin.to_bytes());
 }
 
 #[test]

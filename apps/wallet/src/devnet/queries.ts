@@ -4,8 +4,7 @@
 import { NOTHING_OFFERED, type Offered } from "@sdp/intents-command/model/offered";
 import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-
-import { service } from "@/devnet/config";
+import { walletHistory } from "@/devnet/history";
 import { readMultisig } from "@/devnet/multisig-reading";
 import { discover } from "@/devnet/offered";
 import { readBook } from "@/devnet/registry-labels";
@@ -86,8 +85,7 @@ const HISTORY_PAGE = 10;
 export function useHistory(vault: string) {
   return useInfiniteQuery({
     queryKey: historyKey(vault),
-    queryFn: ({ pageParam }) =>
-      serviceCall(() => service.walletHistory(vault, pageParam, HISTORY_PAGE)),
+    queryFn: ({ pageParam }) => serviceCall(() => walletHistory(vault, pageParam, HISTORY_PAGE)),
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.next ?? undefined,
     refetchOnWindowFocus: true,

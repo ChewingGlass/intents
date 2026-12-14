@@ -1,0 +1,333 @@
+// The Vector account routes of the service, and the addresses of a Vector account that the page
+// derives itself. The service lists the wallets of one key, and the page keeps only the ones whose
+// address its own derivation reproduces, so a service cannot name another account as the owner's.
+
+import { fromBase58, toBase64 } from "@sdp/intents-client/encoding";
+import { z } from "zod";
+
+import { dataView, hash, utf8 } from "@/devnet/bytes";
+import { serviceCall } from "@/devnet/service-call";
+import { servicePost } from "@/devnet/service-http";
+import { programAddress } from "@/devnet/verifier";
+
+// biome-ignore lint/security/noSecrets: a public program id.
+export const VECTOR_PROGRAM = "AoigpuRz2TBSP2jPUPTWvxsdY9i5DMqM1GhB3vyrSWPU";
+// biome-ignore lint/security/noSecrets: a public program id.
+export const ED25519_VERIFIER = "3ugByV8AwyDqogygjeoizisxANiNqexbnws2zBzSjjUM";
+// biome-ignore lint/security/noSecrets: a public program id.
+export const ML_DSA_44_VERIFIER = "AQyBAuaRS9XeuedCB4Eqj7ZJVij3sM58RFwow5boKUTa";
+
+/// The registry's guard program. A scope that names it caps what its wallets send.
+// biome-ignore lint/security/noSecrets: a public program id.
+export const SCOPE_GUARD_PROGRAM = "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm";
+
+/// One discovery batch loads at most 100 addresses, so the derived part stays well below that.
+const DISCOVERY_THROUGH = 9;
+const OPEN_SCOPE = new Uint8Array(32);
+
+/// A Vector account of the owner's key. `vault` is its system PDA, which holds the funds and owns the
+/// label book.
+export interface VectorWallet {
+  address: string;
+  vault: string;
+  /// The registry scope that limits the wallet, or `null` for the open scope.
+  scope: string | null;
+  index: number;
+  /// A wallet that a `Migrate` moved to this key keeps the address of its first identity.
+  migrated: boolean;
+}
+
+const Card = z.object({
+  address: z.string(),
+  systemWallet: z.string(),
+  scope: z.string().nullable(),
+  index: z.number().int().min(0).max(65_535),
+  migrated: z.boolean(),
+});
+
+const Discovered = z.object({ wallets: z.array(Card) });
+
+/// An Ed25519 create answers one `messageBytes`. An ML-DSA-44 create answers `messages`.
+const Created = z.object({
+  wallet: z.string(),
+  systemWallet: z.string(),
+  messageBytes: z.string().optional(),
+  messages: z.array(z.string()).optional(),
+  index: z.number().int(),
+});
+
+const ScopeSetup = z.object({
+  wallet: z.string(),
+  systemWallet: z.string(),
+  scope: z.string(),
+  index: z.number().int(),
+  messageBytes: z.array(z.string()),
+});
+
+export interface VectorPreview {
+  preview: string;
+  text: string;
+  signer: string;
+  wallet: string;
+  systemWallet: string;
+  /// The sentence of the intent and the guarantees that the registry checks, when the service
+  /// states them. The service renders both from the same document as the text.
+  display: string[];
+  guarantees: string[];
+  keptOutputs: { name: string; kind: string; value: string }[];
+  /// The unsigned transaction as v1 base64, which the page's review checks against the text.
+  message: string;
+}
+
+const Preview = z.object({
+  preview: z.string(),
+  text: z.string(),
+  signer: z.string(),
+  wallet: z.string(),
+  systemWallet: z.string(),
+  message: z.string(),
+  display: z
+    .string()
+    .transform((sentence) => [sentence])
+    .default([]),
+  guarantees: z.array(z.string()).default([]),
+  keptOutputs: z
+    .array(z.object({ name: z.string(), kind: z.string(), value: z.string() }))
+    .default([]),
+});
+
+const Submitted = z.object({
+  signature: z.string().optional(),
+  messageBytes: z.string().optional(),
+  signatureBufferMessages: z.array(z.string()).default([]),
+  closeMessageBytes: z.string().optional(),
+});
+
+/// How a route names the owner. An Ed25519 owner is its base58 key. An ML-DSA-44 owner is the base64
+/// of its public key, and its Vector account derives from the SHA-256 hash of that key.
+export type OwnerRoute =
+  | { scheme: "ed25519"; owner: string }
+  | { scheme: "mlDsa44"; owner: string; identity: string };
+
+/// The key that the account's address derives from, in base58.
+const keyOf = (route: OwnerRoute): string =>
+  route.scheme === "ed25519" ? route.owner : route.identity;
+
+const verifierOf = (route: OwnerRoute): string =>
+  route.scheme === "ed25519" ? ED25519_VERIFIER : ML_DSA_44_VERIFIER;
+
+export interface Identity {
+  /// The key's 32 bytes as base58.
+  key: string;
+  scope: string | null;
+  index: number;
+}
+
+/// The Vector account and its vault for an identity under `verifier`, as Vector derives them.
+export async function deriveWallet(
+  identity: Identity,
+  verifier: string = ED25519_VERIFIER
+): Promise<Pick<VectorWallet, "address" | "vault">> {
+  const index = new Uint8Array(2);
+  dataView(index).setUint16(0, identity.index, true);
+  const tail = Uint8Array.from([
+    ...(identity.scope === null ? OPEN_SCOPE : fromBase58(identity.scope)),
+    ...index,
+  ]);
+  const seed = await hash(
+    Uint8Array.from([...fromBase58(verifier), ...fromBase58(identity.key), ...tail])
+  );
+  const address = await programAddress(VECTOR_PROGRAM, [utf8("vector"), seed]);
+  const vault = await programAddress(VECTOR_PROGRAM, [fromBase58(address)]);
+
+  return { address, vault };
+}
+
+/// The wallets of `owner` that the service finds, and that the page's own derivation confirms. A
+/// wallet that a `Migrate` moved here cannot be derived from this key, so only its vault is checked.
+export async function discoverWallets(
+  route: OwnerRoute,
+  scopes: readonly string[],
+  recorded: readonly string[]
+): Promise<VectorWallet[]> {
+  const found = await serviceCall(() =>
+    servicePost(
+      "/v1/vector-wallets/discover",
+      {
+        owner: route.owner,
+        scheme: route.scheme,
+        through: DISCOVERY_THROUGH,
+        scopes,
+        wallets: recorded,
+      },
+      Discovered
+    )
+  );
+  const checked = await Promise.all(
+    found.wallets.map(async (card): Promise<VectorWallet | null> => {
+      const own = await deriveWallet(
+        { key: keyOf(route), scope: card.scope, index: card.index },
+        verifierOf(route)
+      );
+      const vault = await programAddress(VECTOR_PROGRAM, [fromBase58(card.address)]);
+      if (vault !== card.systemWallet) return null;
+      if (!card.migrated && own.address !== card.address) return null;
+
+      return {
+        address: card.address,
+        vault: card.systemWallet,
+        scope: card.scope,
+        index: card.index,
+        migrated: card.migrated,
+      };
+    })
+  );
+
+  return checked.filter((wallet): wallet is VectorWallet => wallet !== null);
+}
+
+/// The messages that open the wallet at `index`, in the order that they land. The payer signs and
+/// pays each one: the owner's wallet for an Ed25519 owner, and the page's payer otherwise.
+export async function createWallet(
+  route: OwnerRoute,
+  index: number,
+  scope: string | null,
+  payer: string
+): Promise<{ wallet: VectorWallet; messages: string[] }> {
+  const created = await serviceCall(() =>
+    servicePost(
+      "/v1/vector-wallets",
+      { owner: route.owner, scheme: route.scheme, payer, index, scope },
+      Created
+    )
+  );
+  const own = await deriveWallet({ key: keyOf(route), scope, index }, verifierOf(route));
+  if (created.wallet !== own.address || created.systemWallet !== own.vault)
+    throw new Error("The service named another wallet than the key derives.");
+
+  const messages =
+    created.messages ?? (created.messageBytes === undefined ? [] : [created.messageBytes]);
+  if (messages.length === 0)
+    throw new Error("The service returned no message that opens the wallet.");
+
+  return {
+    wallet: { address: own.address, vault: own.vault, scope, index, migrated: false },
+    messages,
+  };
+}
+
+export interface ScopeChoice {
+  scopeIndex: number;
+  walletIndex: number;
+  /// The scope's rules, such as `org:chewing.glass`.
+  rules: readonly string[];
+  /// A cap on the SOL that the wallet sends in a window, in lamports, or `null` for no guard.
+  guardLamports: string | null;
+}
+
+/// The transactions that create a scope and open a wallet under it, in the order that they land.
+export async function createScopedWallet(
+  owner: string,
+  choice: ScopeChoice
+): Promise<{ wallet: VectorWallet; messages: string[] }> {
+  const setup = await serviceCall(() =>
+    servicePost(
+      "/v1/vector-wallets/setup",
+      {
+        owner,
+        scopeIndex: choice.scopeIndex,
+        walletIndex: choice.walletIndex,
+        rules: choice.rules,
+        guardLamports: choice.guardLamports,
+      },
+      ScopeSetup
+    )
+  );
+  const own = await deriveWallet({ key: owner, scope: setup.scope, index: choice.walletIndex });
+  if (setup.wallet !== own.address || setup.systemWallet !== own.vault)
+    throw new Error("The service named another wallet than the key derives.");
+
+  return {
+    wallet: {
+      address: own.address,
+      vault: own.vault,
+      scope: setup.scope,
+      index: choice.walletIndex,
+      migrated: false,
+    },
+    messages: setup.messageBytes,
+  };
+}
+
+export interface PrepareRequest {
+  wallet: VectorWallet;
+  /// The owner as its route names it, which must be the signer of the returned text.
+  owner: string;
+  /// The key that pays when the owner sends the transaction. Default: the owner.
+  feePayer?: string;
+  intent: unknown;
+  /// Kora sends the transaction and the vault pays its fee. Without it, the owner pays.
+  relay: boolean;
+}
+
+/// The body of `POST /v1/vector-wallets/prepare`. A relayed plan names no fee payer, because the
+/// service sets the relay's.
+export function prepareBody({
+  wallet,
+  owner,
+  feePayer = owner,
+  intent,
+  relay,
+}: PrepareRequest): Record<string, unknown> {
+  return {
+    wallet: wallet.address,
+    relay,
+    plan: {
+      spec: "sdp-intents@2",
+      kind: "plan",
+      ...(relay ? {} : { payers: { fee: feePayer } }),
+      intents: [intent],
+    },
+  };
+}
+
+/// The text that the owner signs for one intent of `wallet`. The text names the wallet's nonce, so it
+/// runs once and only on this wallet.
+export async function prepareText(request: PrepareRequest): Promise<VectorPreview> {
+  const { wallet, owner } = request;
+  const preview = await serviceCall(() =>
+    servicePost("/v1/vector-wallets/prepare", prepareBody(request), Preview)
+  );
+  if (
+    preview.wallet !== wallet.address ||
+    preview.systemWallet !== wallet.vault ||
+    preview.signer !== owner
+  )
+    throw new Error("The service returned a text for another wallet or another signer.");
+
+  return preview;
+}
+
+export interface SubmittedText {
+  /// Set when the relay sent the transaction.
+  signature: string | null;
+  /// Set when the caller sends it: the compiled message to sign.
+  messageBytes: string | null;
+  /// An ML-DSA-44 owner's messages that fill the signature buffer. They land before `messageBytes`.
+  signatureBufferMessages: string[];
+  /// An ML-DSA-44 owner's message that closes the buffer. It lands after `messageBytes`.
+  closeMessageBytes: string | null;
+}
+
+export async function submitText(preview: string, signature: Uint8Array): Promise<SubmittedText> {
+  const sent = await serviceCall(() =>
+    servicePost("/v1/vector-wallets/submit", { preview, signature: toBase64(signature) }, Submitted)
+  );
+
+  return {
+    signature: sent.signature ?? null,
+    messageBytes: sent.messageBytes ?? null,
+    signatureBufferMessages: sent.signatureBufferMessages,
+    closeMessageBytes: sent.closeMessageBytes ?? null,
+  };
+}

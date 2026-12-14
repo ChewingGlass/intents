@@ -10,18 +10,15 @@ import { wordsOf } from "@sdp/intents-command/words";
 import { type Landed, landedOnDevnet } from "@/data";
 import { commandService } from "@/devnet/command-service";
 import { fail } from "@/devnet/errors";
-import { plan, run } from "@/devnet/intent";
-import { signOwnerText } from "@/devnet/owner";
+import { plan, run, signPlanned } from "@/devnet/intent";
 import type { Session } from "@/devnet/session";
 
 /// Plans the naming command of `row`, has the owner sign its text, and waits until the relay lands it.
 export async function labelRow(
   session: Session,
   context: CommandContext,
-  lane: number,
   row: RowAddress
 ): Promise<Landed> {
-  const { bunker, owner } = session;
   const naming = rowActions(row, context).find((offered) => offered.names);
   if (naming === undefined)
     return fail({
@@ -30,21 +27,13 @@ export async function labelRow(
     });
 
   const parsed = parse(wordsOf(naming.placement.text), context);
-  const prepared = await prepare(parsed, context, commandService, bunker.relay.feePayer);
+  const prepared = await prepare(parsed, context, commandService, session.owner.address);
   if (prepared.kind === "problem") return fail({ kind: "wallet", reason: prepared.message });
 
   const { intent, newKeys } = prepared.prepared;
-  const acting = {
-    bunker: bunker.bunker,
-    vaultIndex: bunker.vaultIndex,
-    vault: bunker.vault,
-    lane,
-    owner: owner.address,
-    relay: bunker.relay,
-  };
-  const planned = await plan(intent, acting, newKeys);
-  const signature = await signOwnerText(owner, planned.authorization, bunker.bunker);
-  const ran = await run(planned, signature, newKeys);
+  const planned = await plan(intent, session, newKeys);
+  const signature = await signPlanned(planned, session);
+  const ran = await run(planned, session, signature, newKeys);
 
   const display = planned.text.display.join("; ");
   return landedOnDevnet(display, ran.signatures.at(-1) ?? "", planned.text.keptOutputs);

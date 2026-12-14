@@ -9,6 +9,7 @@ import { capitalized } from "@sdp/intents-command/model/inputs";
 import { withoutVersion } from "@sdp/intents-command/model/offered";
 import type { Parsed } from "@sdp/intents-command/parse";
 import { sentUnits, vaultCommand } from "@sdp/intents-command/sends";
+import type { VectorServiceChoices } from "@sdp/intents-verifier";
 import { Button } from "@solana/ui/button";
 import { Card } from "@solana/ui/card";
 import { List } from "@solana/ui/list";
@@ -49,9 +50,7 @@ function rowsOf(ready: Ready, parsed: Parsed, context: CommandContext<WalletStat
 
     const { holdings } = parsed.acting;
     const token = shownToken(mint, context.wallet, holdings, ready.decimals);
-    const decimals = ready.planned.authorization.execution?.movements.find(
-      (verified) => verified.condition === movement.condition
-    )?.decimals;
+    const decimals = mint === null ? undefined : ready.decimals.get(mint);
     const quantity =
       bound.kind === "decimal"
         ? bound.text
@@ -79,6 +78,19 @@ function GiveGet(props: { rows: Row[] }) {
         </List.Item>
       ))}
     </List.Root>
+  );
+}
+
+/// What the service chose and the review only bounded: the validity window and the relay fee.
+function ServiceChoices(props: { chosen: VectorServiceChoices }) {
+  const { issuedAt, expiresAt, relayLamports } = props.chosen;
+  const time = (seconds: number) => new Date(seconds * 1000).toLocaleString();
+
+  return (
+    <p className="type-body-xs text-subtle">
+      The service chose these values. Valid from {time(issuedAt)} to {time(expiresAt)}.
+      {relayLamports === null ? "" : ` Relay fee ${relayLamports} lamports.`}
+    </p>
   );
 }
 
@@ -170,9 +182,11 @@ export function CommandPreview(props: {
         <Enforced guarantees={preview.guarantees} named={named} />
       </div>
 
+      <ServiceChoices chosen={preview.planned.serviceChosen} />
+
       {warning !== null && <p className="type-body-xs text-danger">{warning}</p>}
 
-      {!preview.planned.authorization.hardwareReadable && (
+      {!/^[\x20-\x7e\n]*$/.test(preview.planned.text.text) && (
         <p className="type-body-xs text-subtle">
           This text holds characters beyond plain ASCII. A hardware wallet shows only its hash, so
           read the text here before you approve it.

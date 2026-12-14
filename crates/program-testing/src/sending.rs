@@ -71,6 +71,23 @@ pub fn send_transaction(
     svm.send_transaction(transaction).map_err(|failed| SendError::Failed(Box::new(failed)))
 }
 
+/// Sends `transaction` as a v1 transaction, whose config holds its budget, as a cluster runs a
+/// Vector relay.
+pub fn send_v1_transaction(
+    svm: &mut LiteSVM,
+    transaction: &Transaction,
+    signers: &[&Keypair],
+) -> Result<TransactionMetadata, SendError> {
+    let message = WireMessage::compile(transaction, svm.latest_blockhash(), MessageVersion::V1, &[])
+        .map_err(|error| SendError::Sign(error.to_string()))?;
+    message.check_size().map_err(|error| SendError::TooLarge(error.to_string()))?;
+
+    let transaction = VersionedTransaction::try_new(message.solana().clone(), signers)
+        .map_err(|error| SendError::Sign(error.to_string()))?;
+
+    svm.send_transaction(transaction).map_err(|failed| SendError::Failed(Box::new(failed)))
+}
+
 /// The size of `transaction` as a signed v1 transaction.
 pub fn v1_size(transaction: &Transaction) -> Result<usize, String> {
     let message = WireMessage::compile(transaction, solana_hash::Hash::default(), MessageVersion::V1, &[])

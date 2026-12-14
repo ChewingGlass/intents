@@ -245,38 +245,3 @@ fn my_vault_names_only_the_owner_of_the_book() {
             .unwrap_err();
     assert!(refused.is(RegistryError::BadLabel), "{refused}");
 }
-
-/// Only the bunker PDA of the create key signs `label_bunker_vault`, by CPI from the bunker's `open`.
-/// A direct call has no such signature, and another signer fails the seeds.
-#[test]
-fn label_bunker_vault_takes_only_the_bunkers_signature() {
-    use anchor_lang::InstructionData;
-
-    let mut svm = svm().unwrap();
-    let payer = funded(&mut svm, SOL).unwrap();
-    let impostor = funded(&mut svm, SOL).unwrap();
-    let create_key = Address::new_unique();
-    let bunker = Address::find_program_address(&[bunker::BUNKER_SEED, create_key.as_ref()], &bunker::ID).0;
-    let vault = Address::find_program_address(&[bunker::VAULT_SEED, bunker.as_ref(), &[0]], &bunker::ID).0;
-    let book = Address::new_from_array(registry_client::labels_address(&spec_address(&vault), "").unwrap().0);
-    let call = |signer: Address, signs: bool| Instruction {
-        program_id: registry::ID,
-        accounts: vec![
-            AccountMeta::new(payer.pubkey(), true),
-            AccountMeta { pubkey: signer, is_signer: signs, is_writable: false },
-            AccountMeta::new_readonly(vault, false),
-            AccountMeta::new(book, false),
-            AccountMeta::new_readonly(anchor_lang::system_program::ID, false),
-        ],
-        data: registry::instruction::LabelBunkerVault {
-            args: registry::LabelBunkerVaultArgs { create_key, vault_index: 0 },
-        }
-        .data(),
-    };
-
-    let unsigned = send(&mut svm, &[call(bunker, false)], &[&payer]).unwrap_err();
-    assert!(unsigned.error.contains("MissingRequiredSignature"), "{unsigned}");
-    let refused = send(&mut svm, &[call(impostor.pubkey(), true)], &[&payer, &impostor]).unwrap_err();
-    assert!(refused.error.contains("InvalidSeeds"), "{refused}");
-    assert!(svm.get_account(&book).is_none());
-}

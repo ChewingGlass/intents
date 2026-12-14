@@ -30,6 +30,8 @@ mod proofs;
 mod registry;
 mod remote_recipe;
 mod roles;
+pub(crate) mod scope;
+mod scope_guard;
 mod span;
 mod stated;
 mod stated_build;
@@ -83,7 +85,7 @@ pub fn begin_intent(
     passed: &[AccountView],
     args: BeginIntentArgs<'_>,
 ) -> Result<()> {
-    let witnesses = nested::Witnesses::split(passed, args.nested)?;
+    let witnesses = nested::Witnesses::split(passed, args.nested, None)?;
     let passed = witnesses.own;
     let sysvar = &accounts.instructions;
     position::check_top_level(sysvar)?;

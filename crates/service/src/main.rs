@@ -12,10 +12,10 @@ use clap::{CommandFactory, FromArgMatches, Parser};
 
 use sdp_intents_chain::{CacheLimits, CachedRpc, ChainConfig, SimulateIn};
 use sdp_intents_client::remote::{EndpointPolicy, RemoteTransport};
-use sdp_intents_service::kora::{Devnet, Sponsorship};
 #[cfg(feature = "private-bunker")]
 use sdp_intents_service::private_bunker::PrivateBunker;
-use sdp_intents_service::{router, BunkerVaults, Metrics, RegistryListing, Service};
+use sdp_intents_service::{router, Metrics, RegistryListing, Service};
+use sdp_intents_spec::cluster::Cluster;
 
 #[derive(Parser)]
 #[command(name = "sdp-intents-service", about = "The SDP intents planner behind an HTTP API")]
@@ -51,36 +51,23 @@ struct Args {
     #[arg(long)]
     allow_tamper: bool,
 
-    /// Enables the local-kora relay. Requests select it through execution.
+    /// Enables the local Kora relay of Vector wallets.
     #[arg(long)]
-    bunker_kora: Option<String>,
+    kora: Option<String>,
 
-    /// Lets a service with `--bunker-kora` listen on an address other than loopback, such as a
+    /// Lets a service with `--kora` listen on an address other than loopback, such as a
     /// container's. Without it the relay refuses to start there. Any caller can then have Kora's fee
-    /// payer fund the rent of a bunker open, so it is for a prototype only.
-    #[arg(long, requires = "bunker_kora")]
-    bunker_kora_unsafe_public: bool,
+    /// payer sign a Vector relay transaction, so it is for a prototype only.
+    #[arg(long, requires = "kora")]
+    kora_unsafe_public: bool,
 
-    /// An owner approved for one sponsored registration attempt.
-    #[arg(long, requires = "bunker_kora")]
-    bunker_sponsor_owner: Vec<String>,
-
-    /// Gives every owner one sponsored registration attempt. The service refuses to start unless
-    /// `--cluster` is devnet and the RPC returns the devnet genesis hash.
-    #[arg(long, requires = "bunker_kora", conflicts_with = "bunker_sponsor_owner")]
-    bunker_sponsor_any_owner: bool,
-
-    /// Total lamports available for sponsored registrations during this process.
-    #[arg(long, requires = "bunker_kora", default_value_t = 0)]
-    bunker_sponsor_budget: u64,
-
-    /// The exact local relay quote in base units. The vault pays operation rent separately.
+    /// The exact local relay quote in base units.
     #[arg(long, default_value = "5000")]
-    bunker_relay_fee: NonZeroU64,
+    relay_fee: NonZeroU64,
 
     /// Fee asset: the system-program address for SOL, otherwise an SPL token mint.
     #[arg(long, default_value = "11111111111111111111111111111111")]
-    bunker_relay_mint: String,
+    relay_mint: String,
 
     /// A Privacy Rings prover, which `/v1/intents/prover` forwards to for a caller that does not
     /// prove in its own host.
@@ -97,9 +84,9 @@ struct Args {
     #[arg(long, default_value = "777pvSGe5LaBd9nCczvE2FXEauiwtfGJ5XRpjKyniGor")]
     ring_tree: String,
 
-    /// The cluster that the bunker program's and the ring program's texts name, as their builds name it.
-    #[arg(long, default_value = "mainnet")]
-    cluster: String,
+    /// The cluster that the Vector and ring program texts name, as their builds name it.
+    #[arg(long, default_value = "mainnet", value_parser = cluster_flag)]
+    cluster: Cluster,
 
     /// Allow public HTTPS endpoints by default. Local mode also allows loopback origins set in
     /// SDP_INTENTS_PROVIDER_ORIGINS.
@@ -123,6 +110,10 @@ fn arguments() -> Result<Args, clap::Error> {
     }
 
     Ok(args)
+}
+
+fn cluster_flag(text: &str) -> Result<Cluster, String> {
+    Cluster::from_name(text).ok_or_else(|| "`localnet`, `devnet` or `mainnet`".to_owned())
 }
 
 fn endpoint_policy(text: &str) -> Result<EndpointPolicy, String> {
@@ -152,7 +143,13 @@ fn private_bunker(args: &Args) -> Result<Option<PrivateBunker>, String> {
 
     let tree = args.ring_tree.parse().map_err(|_| format!("`{}` is not an address", args.ring_tree))?;
 
-    Ok(Some(PrivateBunker::new(args.rpc.clone(), indexer.clone(), prover.clone(), tree, args.cluster.clone())))
+    Ok(Some(PrivateBunker::new(
+        args.rpc.clone(),
+        indexer.clone(),
+        prover.clone(),
+        tree,
+        args.cluster.name().to_owned(),
+    )))
 }
 
 #[tokio::main]
@@ -171,46 +168,24 @@ async fn main() -> ExitCode {
     }
 }
 
-async fn bunker_relay(args: &Args, chain: &CachedRpc) -> Result<Option<sdp_intents_service::kora::KoraRelay>, String> {
-    match &args.bunker_kora {
-        None => Ok(None),
-        Some(endpoint) => {
-            if !args.listen.ip().is_loopback() && !args.bunker_kora_unsafe_public {
-                return Err("the bunker relay listens on loopback unless --bunker-kora-unsafe-public is set".to_owned());
-            }
-            let mint = sdp_intents_client::json::from_base58(&args.bunker_relay_mint)
-                .ok_or("the relay mint is not an address")?;
-            let sponsorship = sponsorship(args, chain).await?;
+async fn relay(args: &Args) -> Result<Option<sdp_intents_service::kora::KoraRelay>, String> {
+    let Some(endpoint) = &args.kora else { return Ok(None) };
 
-            Ok(Some(
-                sdp_intents_service::kora::KoraRelay::connect(
-                    endpoint,
-                    std::env::var("INTENTS_KORA_API_KEY").ok(),
-                    mint,
-                    args.bunker_relay_fee,
-                )
-                .await
-                .map_err(|error| error.message)?
-                .with_registration_budget(sponsorship, args.bunker_sponsor_budget),
-            ))
-        }
-    }
-}
-
-async fn sponsorship(args: &Args, chain: &CachedRpc) -> Result<Sponsorship, String> {
-    if args.bunker_sponsor_any_owner {
-        let genesis_hash = chain.genesis_hash().await.map_err(|error| error.to_string())?;
-
-        return Ok(Sponsorship::AnyOwner(Devnet::check(&args.cluster, &genesis_hash)?));
+    if !args.listen.ip().is_loopback() && !args.kora_unsafe_public {
+        return Err("the relay listens on loopback unless --kora-unsafe-public is set".to_owned());
     }
 
-    let owners = args
-        .bunker_sponsor_owner
-        .iter()
-        .map(|owner| sdp_intents_client::json::from_base58(owner).ok_or("a sponsored owner is not an address"))
-        .collect::<Result<std::collections::HashSet<_>, _>>()?;
+    let mint = sdp_intents_client::json::from_base58(&args.relay_mint).ok_or("the relay mint is not an address")?;
+    let relay = sdp_intents_service::kora::KoraRelay::connect(
+        endpoint,
+        std::env::var("INTENTS_KORA_API_KEY").ok(),
+        mint,
+        args.relay_fee,
+    )
+    .await
+    .map_err(|error| error.message)?;
 
-    Ok(if owners.is_empty() { Sponsorship::None } else { Sponsorship::Listed(owners) })
+    Ok(Some(relay))
 }
 
 async fn run(args: Args) -> Result<(), String> {
@@ -222,7 +197,7 @@ async fn run(args: Args) -> Result<(), String> {
     let config =
         ChainConfig { max_age: Duration::from_millis(args.max_age_ms), simulate_in, limits: CacheLimits::DEFAULT };
     let followed = CachedRpc::connect(&args.rpc, &ws, config);
-    let bunker_relay = bunker_relay(&args, &followed.chain).await?;
+    let relay = relay(&args).await?;
     let endpoints = args.endpoints.unwrap_or(EndpointPolicy::Public);
     let service = Service {
         chain: followed.chain,
@@ -231,13 +206,13 @@ async fn run(args: Args) -> Result<(), String> {
         prover: args.prover.as_deref().map(sdp_intents_service::prover::Prover::new).transpose()?,
         #[cfg(feature = "private-bunker")]
         private_bunker: private_bunker(&args)?,
-        bunker_relay,
+        relay,
         history: sdp_intents_service::LandedHistory::default(),
-        bunker_vaults: BunkerVaults::default(),
+        vector_wallets: Default::default(),
         registry: RegistryListing::default(),
         orca_pools: sdp_intents_service::OrcaPools::default(),
         remote: RemoteTransport::new(endpoints).map_err(|error| error.to_string())?,
-        cluster: args.cluster.clone(),
+        cluster: args.cluster,
     };
 
     let service = Arc::new(service);
@@ -312,17 +287,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn any_owner_conflicts_with_listed_owners() {
-        let parsed = Args::try_parse_from([
-            "sdp-intents-service",
-            "--bunker-kora",
-            "http://127.0.0.1:18093",
-            "--bunker-sponsor-any-owner",
-            "--bunker-sponsor-owner",
-            "11111111111111111111111111111111",
-        ]);
-
-        assert!(parsed.is_err());
+    fn the_unsafe_public_flag_needs_the_relay() {
+        assert!(Args::try_parse_from(["sdp-intents-service", "--kora-unsafe-public"]).is_err());
+        assert!(Args::try_parse_from(["sdp-intents-service", "--kora", "http://127.0.0.1:18093"]).is_ok());
     }
 
     #[test]

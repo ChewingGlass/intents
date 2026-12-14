@@ -21,7 +21,7 @@ pub enum Column {
     /// The signed text. A string or a book label that is not a plain token prints in quotes.
     Message,
     /// The signed text before quotes: a string and a book label print as they are. History reads a
-    /// bunker text that states `Commitment v1:` with it.
+    /// text that states `Commitment v1:` with it.
     BareMessage,
     LegacyMessage,
     Display,
@@ -254,15 +254,25 @@ fn list_text(items: Vec<String>, column: Column) -> String {
     }
 }
 
-// The base58 alphabet.
+/// The address in base58, as Solana writes it.
+#[allow(clippy::indexing_slicing, reason = "encode_32 returns the number of ASCII bytes written into its fixed buffer")]
+pub fn base58(address: &Address) -> String {
+    let mut encoded = [0; five8::BASE58_ENCODED_32_MAX_LEN];
+    let len = usize::from(five8::encode_32(&address.0, &mut encoded));
+
+    String::from_utf8_lossy(&encoded[..len]).into_owned()
+}
+
+#[cfg(test)]
 const ALPHABET: [char; 58] = [
     '1', '2', '3', '4', '5', '6', '7', '8', '9', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'J', 'K', 'L', 'M', 'N', 'P',
     'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z', 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'm', 'n',
     'o', 'p', 'q', 'r', 's', 't', 'u', 'v', 'w', 'x', 'y', 'z',
 ];
 
-/// The address in base58, as Solana writes it. A program renders it too, so it needs no crate.
-pub fn base58(address: &Address) -> String {
+#[cfg(test)]
+#[allow(clippy::integer_division, reason = "the reference encoder preserves the previous digit arithmetic")]
+fn base58_reference(address: &Address) -> String {
     let mut digits: Vec<u32> = Vec::with_capacity(44);
 
     for byte in address.0 {
@@ -310,6 +320,8 @@ pub fn with_decimals(digits: String, decimals: Option<u8>) -> String {
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
+
     use super::*;
 
     #[test]
@@ -329,6 +341,28 @@ mod tests {
             145, 58, 140, 245, 133, 126, 255, 0, 169,
         ]);
         assert_eq!(base58(&Address(token)), "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
+    }
+
+    #[test]
+    fn base58_matches_the_previous_encoder_on_edges() {
+        for byte in [1, 0x80, 0xff] {
+            for zeros in 0..=32 {
+                let mut bytes = [byte; 32];
+                bytes[..zeros].fill(0);
+                let address = Address(bytes);
+                assert_eq!(base58(&address), base58_reference(&address));
+            }
+        }
+    }
+
+    proptest! {
+        #[test]
+        fn base58_matches_the_previous_encoder_on_random_addresses(bytes in any::<[u8; 32]>(), zeros in 0..=32usize) {
+            let mut address = Address(bytes);
+            prop_assert_eq!(base58(&address), base58_reference(&address));
+            address.0[..zeros].fill(0);
+            prop_assert_eq!(base58(&address), base58_reference(&address));
+        }
     }
 
     #[test]

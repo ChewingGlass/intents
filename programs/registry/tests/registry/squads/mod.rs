@@ -1,47 +1,42 @@
 //! `chewing.glass/squads.v4.approve` and `chewing.glass/squads.v4.execute` against the mainnet Squads v4
 //! program: a member votes for or executes a vault transaction, and `begin_intent` proves that the
 //! transaction is the intent in the message. The vault transaction sends SOL from the vault, and its
-//! witness is `chewing.glass/system.token.transfer`. The member is a keypair, or a bunker whose owner signs the
-//! message.
+//! witness is `chewing.glass/system.token.transfer`. The member is a keypair, or a Vector account whose owner
+//! signs the text.
 
-mod admin;
 mod administration;
 mod approve;
 mod attacks;
-mod book_change;
 mod checked;
 mod config;
-mod envelope;
 mod execute;
+mod history_fixture;
 mod kamino;
 mod labels;
 mod lookalike;
 mod lookup;
 mod measure;
-mod ml_dsa_44;
 mod new_account;
 mod propose;
-mod relay_fee;
-mod relay_outflow;
 mod release;
 mod scope;
 mod scratch;
-mod signature_buffer;
 mod token2022;
+mod vector_member;
 
 use anchor_lang::Address;
 use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Signer};
-use sdp_intents_check_call::bunker::{self as bunker_call, BunkerAddresses, BunkerCall, BunkerState};
 use sdp_intents_compiler::Catalog;
 use sdp_intents_planner::{Instruction, Plan};
 use sdp_intents_program_testing::{definitions, send_instructions, Documents};
-use sdp_intents_squads::{self as squads, Member, VaultTransaction, ALL_PERMISSIONS};
+use sdp_intents_squads::{self as squads, VaultTransaction, ALL_PERMISSIONS};
 
 use crate::fixture::{DocumentTarget, Named, Organization};
 use crate::intents::{catalog, read, report, spec_address, system_transfer};
 use crate::svm::{failure, funded, lamports, svm, Failure, SOL};
 use sdp_intents_spec::wire::DocumentKind;
+use vector_member::{Member, Scoping};
 
 const TEST_BUILDER_TRANSFER: &str = include_str!("../../../../test-builder/fixtures/test-builder-transfer.json");
 /// A static transfer that sends 2 SOL whatever amount the intent states, so its guards fail.
@@ -51,7 +46,6 @@ const LOOKALIKE_TRANSFER: &str = include_str!("lookalike-transfer.json");
 /// A transfer by an endpoint, which the registry cannot build again when the transaction runs.
 const REMOTE_TRANSFER: &str = include_str!("remote-transfer.json");
 const SQUADS_BUILDER: &[u8] = include_bytes!("../../../../target/deploy/squads_builder.so");
-const BUNKER: &[u8] = include_bytes!("../../../../target/deploy/bunker.so");
 /// `ProgramConfig`: the discriminator, the authority, the creation fee, the treasury, and 64
 /// reserved bytes.
 const PROGRAM_CONFIG_DISCRIMINATOR: [u8; 8] = [0xc4, 0xd2, 0x5a, 0xe7, 0x90, 0x95, 0x8c, 0x3f];
@@ -130,8 +124,8 @@ fn setup(voter: &Address, permissions: u8) -> Result<Setup, Failure> {
     let proposer = funded(&mut svm, 10 * SOL)?;
     let create_key = Keypair::new();
     let members = [
-        Member { key: spec_address(&proposer.pubkey()), permissions: ALL_PERMISSIONS },
-        Member { key: spec_address(voter), permissions },
+        squads::Member { key: spec_address(&proposer.pubkey()), permissions: ALL_PERMISSIONS },
+        squads::Member { key: spec_address(voter), permissions },
     ];
     let create_key_address = spec_address(&create_key.pubkey());
     let create =
@@ -322,12 +316,16 @@ fn propose_plan_of(setup: &Setup, fee_payer: &Address, transfer: Transfer) -> Re
 
 /// The proposer's optional inputs: the Unix time after which the stored checks refuse to run, the
 /// lookup tables that the stored message loads keys from, and the lamports that the vault may lose
-/// beyond what the intent states.
+/// beyond what the intent states. `registry_rent_payer` is not an input of the intent. It names who
+/// pays the registry's rent, and the voter pays when it is absent. `transaction_index` is the index
+/// that the proposal takes, and `NEXT_INDEX` when it is absent.
 #[derive(Default)]
 struct ProposalOptions {
+    transaction_index: Option<u64>,
     expires_at: Option<u64>,
     lookup_tables: Vec<Address>,
     rent_cap: Option<u64>,
+    registry_rent_payer: Option<Address>,
 }
 
 impl ProposalOptions {
@@ -378,7 +376,7 @@ fn stated_text(interface: &str, implementation: &str, inputs: &str) -> String {
 
 /// The proposal by `setup.voter` at the next index of `transaction`, from [`stated_text`], with the
 /// proposer's `options`. `catalog` holds the documents of the stated intent. `fee_payer` pays the
-/// fee, and the voter pays the rent: a bunker's relayer never pays a bunker's rent.
+/// fee, and the voter pays the rent unless `options` name another rent payer.
 fn propose(
     setup: &Setup,
     mut catalog: Catalog,
@@ -387,6 +385,8 @@ fn propose(
     stated_steps: &[Vec<u8>],
     options: &ProposalOptions,
 ) -> Result<Plan, Failure> {
+    let rent_payer = options.registry_rent_payer.unwrap_or(setup.voter);
+    let index = options.transaction_index.unwrap_or(NEXT_INDEX);
     let options = options.json();
     let intent = format!(
         r#"{{
@@ -397,7 +397,7 @@ fn propose(
   "inputs": {{
     "member": "{}",
     "multisig": "{}",
-    "transactionIndex": "{NEXT_INDEX}",
+    "transactionIndex": "{index}",
     "transaction": {transaction}{options}
   }}
 }}"#,
@@ -406,7 +406,7 @@ fn propose(
     catalog.compile_interface(definitions::MULTISIG_PROPOSE).map_err(report)?;
     catalog.compile_implementation(definitions::SQUADS_V4_PROPOSE).map_err(report)?;
     let documents = Documents::from_compiled(catalog.compile_intent(&intent).map_err(report)?, fee_payer)
-        .with_rent_payer(&setup.voter);
+        .with_rent_payer(&rent_payer);
 
     prepare_for_voter(setup, &documents, &[], stated_steps)
 }
@@ -490,184 +490,6 @@ fn proposal_status(setup: &Setup, index: u64) -> Option<u8> {
     let proposal = squads::proposal_address(&multisig, index).ok()?;
 
     setup.svm.get_account(&solana(&proposal))?.data.get(PROPOSAL_STATUS).copied()
-}
-
-/// A newly opened bunker votes for the multisig. The vault holds 1 SOL for rent.
-fn new_bunker_setup(owner: &Keypair, permissions: u8) -> Result<(Setup, Keypair), Failure> {
-    let owner_address = spec_address(&owner.pubkey());
-    let bunker = bunker_addresses(&owner_address)?;
-    let mut setup = setup(&solana(&bunker.vault()), permissions)?;
-    add_bunker(&mut setup.svm)?;
-    let relayer = funded(&mut setup.svm, SOL)?;
-    setup.svm.airdrop(&solana(&bunker.vault()), SOL).map_err(|failed| failure(format!("{:?}", failed.err)))?;
-
-    let text = open_text(&owner_address, "mainnet")?;
-    let signature: [u8; 64] = owner.sign_message(text.as_bytes()).into();
-    let open = bunker_call::SignedOpen {
-        kind: bunker_call::OwnerKind::Ed25519,
-        signature: bunker_call::TextSignature::ed25519_text(&signature),
-    };
-    let opening = opening(&spec_address(&relayer.pubkey()), &owner_address, open)?;
-    send(&mut setup.svm, &relayer, &opening.instructions, &[&relayer, &opening.create_key])?;
-
-    Ok((setup, relayer))
-}
-
-fn bunker_setup(owner: &Keypair, permissions: u8) -> Result<(Setup, Keypair), Failure> {
-    let (mut setup, relayer) = new_bunker_setup(owner, permissions)?;
-    use_legacy_scope(&mut setup, &spec_address(&owner.pubkey()))?;
-
-    Ok((setup, relayer))
-}
-
-/// Models a bunker opened before the default scope changed.
-fn use_legacy_scope(setup: &mut Setup, owner: &sdp_intents_spec::Address) -> Result<(), Failure> {
-    use sdp_intents_bunker_text::{bunker_account_len, ScopeMode, BUNKER_SCOPE_LEN_OFFSET, BUNKER_SCOPE_MODE_OFFSET};
-
-    let address = solana(&bunker_addresses(owner)?.bunker());
-    let mut account = setup.svm.get_account(&address).ok_or_else(|| failure("no bunker".to_owned()))?;
-    let absent = || failure("short bunker account".to_owned());
-    let mode = account.data.get_mut(8 + BUNKER_SCOPE_MODE_OFFSET).ok_or_else(absent)?;
-    *mode = ScopeMode::Open.get();
-    let count = account.data.get_mut(8 + BUNKER_SCOPE_LEN_OFFSET..).ok_or_else(absent)?;
-    let (count, _) = count.split_first_chunk_mut::<4>().ok_or_else(absent)?;
-    *count = 0u32.to_le_bytes();
-    account.data.truncate(bunker_account_len(0).ok_or_else(absent)?);
-    account.lamports = setup.svm.minimum_balance_for_rent_exemption(account.data.len());
-
-    setup.svm.set_account(address, account).map_err(|error| failure(format!("{error:?}")))
-}
-
-/// The pause authority of the bunker program in every test.
-fn pause_authority() -> Keypair {
-    Keypair::new_from_array([9; 32])
-}
-
-/// The bunker program and its legacy pause account.
-fn add_bunker(svm: &mut LiteSVM) -> Result<(), Failure> {
-    svm.add_program(bunker::ID, BUNKER).map_err(|error| failure(format!("{error:?}")))?;
-
-    use anchor_lang::Discriminator;
-
-    let data = [bunker::BunkerPauseV1::DISCRIMINATOR, pause_authority().pubkey().as_ref(), &[0]].concat();
-    let account = solana_account::Account {
-        lamports: svm.minimum_balance_for_rent_exemption(data.len()),
-        data,
-        owner: bunker::ID,
-        executable: false,
-        rent_epoch: 0,
-    };
-
-    svm.set_account(solana(&sdp_intents_bunker_text::BUNKER_PAUSE), account)
-        .map_err(|error| failure(format!("{error:?}")))
-}
-
-/// The create key of the bunker of `owner` in a test. It derives from the owner, so a test finds the
-/// bunker of an owner.
-fn create_key(owner: &sdp_intents_spec::Address) -> Keypair {
-    Keypair::new_from_array(anchor_lang::sha256(&[b"test create key".as_slice(), &owner.0].concat()))
-}
-
-/// Vault 0 of the bunker of `owner`.
-fn bunker_addresses(owner: &sdp_intents_spec::Address) -> Result<BunkerAddresses, Failure> {
-    BunkerAddresses::opened_by(&spec_address(&create_key(owner).pubkey())).map_err(failure)
-}
-
-/// The text that `owner` signs to open its bunker on `cluster`.
-fn open_text(owner: &sdp_intents_spec::Address, cluster: &str) -> Result<String, Failure> {
-    bunker_call::open_text(&spec_address(&create_key(owner).pubkey()), cluster).map_err(failure)
-}
-
-/// The open of the bunker of an owner, which also creates the lookup of vault 0. The create key
-/// signs beside the payer.
-struct Opening {
-    instructions: Vec<Instruction>,
-    create_key: Keypair,
-}
-
-fn opening(
-    payer: &sdp_intents_spec::Address,
-    owner: &sdp_intents_spec::Address,
-    signed: bunker_call::SignedOpen<'_>,
-) -> Result<Opening, Failure> {
-    let create_key = create_key(owner);
-    let open = bunker_call::BunkerOpen { create_key: spec_address(&create_key.pubkey()), owner: *owner, signed };
-    let instructions = vec![bunker_call::open_instruction(payer, &open).map_err(failure)?];
-
-    Ok(Opening { instructions, create_key })
-}
-
-/// The bunker's call for `plan` on lane 0, with the nonces that the bunker's account holds.
-fn bunker_call(setup: &mut Setup, plan: &Plan, owner: &Keypair) -> Result<BunkerCall, Failure> {
-    bunker_call_in(setup, plan, owner, 0)
-}
-
-fn bunker_call_in(setup: &Setup, plan: &Plan, owner: &Keypair, lane: u8) -> Result<BunkerCall, Failure> {
-    let addresses = bunker_addresses(&spec_address(&owner.pubkey()))?;
-
-    bunker_call_of(setup, plan, owner, addresses, lane)
-}
-
-/// The call for `plan` of the bunker at `addresses`, whose owner is now `owner`.
-fn bunker_call_of(
-    setup: &Setup,
-    plan: &Plan,
-    owner: &Keypair,
-    addresses: BunkerAddresses,
-    lane: u8,
-) -> Result<BunkerCall, Failure> {
-    let owner = spec_address(&owner.pubkey());
-    let nonces =
-        setup.svm.get_account(&solana(&addresses.bunker())).and_then(|account| bunker_call::nonces(&account.data));
-    let issued_at = u64::try_from(setup.svm.get_sysvar::<solana_clock::Clock>().unix_timestamp)
-        .map_err(|error| failure(error.to_string()))?;
-    let lane = bunker_call::Lane::try_from(lane).map_err(|_| failure(format!("no lane {lane}")))?;
-    let state = BunkerState {
-        owner: &owner,
-        addresses,
-        owner_kind: bunker_call::OwnerKind::Ed25519,
-        nonces,
-        lane,
-        cluster: "mainnet",
-        issued_at,
-        maximum: bunker_call::MessageAge::DEFAULT,
-    };
-
-    BunkerCall::from_plan(plan, &state).map_err(failure)
-}
-
-/// Sends the bunker's call with the owner's signature over `text`.
-fn send_signed(
-    setup: &mut Setup,
-    owner: &Keypair,
-    relayer: &Keypair,
-    call: &BunkerCall,
-    text: &str,
-) -> Result<(), Failure> {
-    let signed = BunkerCall { text: text.to_owned(), ..call.clone() };
-
-    send_signed_with(setup, owner, relayer, &signed, &[])
-}
-
-/// Sends `call` with the owner's signature of its text. The relayer and `new_signers` sign the
-/// transaction.
-fn send_signed_with(
-    setup: &mut Setup,
-    owner: &Keypair,
-    relayer: &Keypair,
-    call: &BunkerCall,
-    new_signers: &[&Keypair],
-) -> Result<(), Failure> {
-    let signature: [u8; 64] = owner.sign_message(call.text.as_bytes()).into();
-    let transaction = bunker_call::signed_transaction(
-        call,
-        &bunker_call::TextSignature::ed25519_text(&signature),
-        &spec_address(&relayer.pubkey()),
-    )
-    .map_err(failure)?;
-    let signers: Vec<&Keypair> = core::iter::once(relayer).chain(new_signers.iter().copied()).collect();
-
-    send(&mut setup.svm, relayer, &transaction.instructions, &signers)
 }
 
 /// Replaces each occurrence of `from` with `to`, which has the same length, and counts them.

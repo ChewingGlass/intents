@@ -16,13 +16,14 @@ pub(crate) const SYSTEM_PROGRAM: Address = Address([0; 32]);
 /// A registry buffer holds a document of at most 10,000 bytes.
 const MAX_DOCUMENT_LEN: usize = 10_000;
 
-/// Creates the config with `admin` and the definition pause authority, with organizations gated.
+/// Creates the config with organizations gated and both pause roles set.
 /// The program's upgrade authority signs.
 pub fn initialize_config(
     payer: &Address,
     upgrade_authority: &Address,
     admin: &Address,
     pause_authority: &Address,
+    pause_admin: &Address,
 ) -> Result<RegistryInstruction, RegistryError> {
     let accounts = vec![
         writable_signer(payer),
@@ -32,7 +33,7 @@ pub fn initialize_config(
         readonly(&SYSTEM_PROGRAM),
     ];
 
-    Ok(instruction("initialize_config", &[&admin.0, &pause_authority.0], accounts))
+    Ok(instruction("initialize_config", &[&admin.0, &pause_authority.0, &pause_admin.0], accounts))
 }
 
 /// A change to the config. Each field that is set replaces the config's.

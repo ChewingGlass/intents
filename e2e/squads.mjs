@@ -1,12 +1,12 @@
-// A bunker as a member of a Squads v4 multisig on a surfnet that forks mainnet, through the service:
-// the owner signs the text of a proposal, an approval, and an execution of a SOL transfer from the
-// multisig's vault, and a local wallet pays. The proposal states the transfer as an intent. The vote
-// and the execution send no witness: the service reads it from the stored transaction's check. A text
-// names the vault `the multisig's vault 0`, and the bunker's vault by its address. Then the
-// bunker proposes, approves, and executes a release of a program whose upgrade authority is the
-// vault: a static flow that upgrades the program and sets its IDL. At the same time, a keypair
-// authority releases a program through `POST /v1/intents`, which packs both steps into one
-// transaction. Run it with `e2e/run-all.sh squads.mjs`, or on a surfnet with the programs placed:
+// A Vector wallet as a member of a Squads v4 multisig on a surfnet that forks mainnet, through the
+// service: the owner signs the text of a proposal, an approval, and an execution of a SOL transfer
+// from the multisig's vault, and the treasury pays. The proposal states the transfer as an intent.
+// The vote and the execution send no witness: the service reads it from the stored transaction's
+// check. The wallet's system address is the member. Then the wallet proposes, approves, and
+// executes a release of a program whose upgrade authority is the vault: a static flow that upgrades
+// the program and sets its IDL. At the same time, a keypair authority releases a program through
+// `POST /v1/intents`, which packs both steps into one transaction. Run it with
+// `e2e/run-all.sh squads.mjs`, or on a surfnet with the programs placed:
 //
 //   just surfnet
 //   node programs/tools/deploy-surfnet.mjs
@@ -19,7 +19,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, readFileSync } from "node:fs";
 
 import { currentFlow, inFlow, positional, timed } from "./profile.mjs";
-import { SYSTEM, allowPlaygroundIntents, call, cli, expect, fromBase58, intentsOf, keypair, openBunker, pause, poll, publishDefinitions, rpcClient, textSigner } from "./surfnet.mjs";
+import { SYSTEM, call, cli, createVectorWallet, expect, fromBase58, intentsOf, keypair, keypairFileSigner, pause, poll, publishDefinitions, rpcClient, sendMessage, signVectorText, textSigner } from "./surfnet.mjs";
 
 const RPC = positional()[0] ?? "http://127.0.0.1:8899";
 const SERVICE_PORT = process.env.SERVICE_PORT ?? "8787";
@@ -71,7 +71,7 @@ for (const { address } of [authority, treasury, proposer]) {
 await publishDefinitions(rpc, RPC, authority);
 
 const children = [
-  spawn(new URL("../target/debug/sdp-intents-service", import.meta.url).pathname, ["--rpc", RPC, "--ws", WS, "--listen", `127.0.0.1:${SERVICE_PORT}`], {
+  spawn(new URL("../target/debug/sdp-intents-service", import.meta.url).pathname, ["--rpc", RPC, "--ws", WS, "--listen", `127.0.0.1:${SERVICE_PORT}`, "--cluster", "localnet"], {
     stdio: "inherit",
   }),
   spawn(
@@ -86,18 +86,17 @@ await timed("start a service", async () => {
   await waitFor(`${WALLET}/wallets`);
 });
 
-const ownerSigner = await textSigner();
-const { signText } = ownerSigner;
-const bunker = await openBunker({ service: SERVICE, owner: ownerSigner, feePayer: treasury.address, wallet: WALLET });
+const owner = await textSigner();
+const treasurySigner = await keypairFileSigner(treasury.path);
+const member = await createVectorWallet({ service: SERVICE, rpc, owner, payer: treasurySigner });
+await confirmed(member.signature);
+await rpc("surfnet_setAccount", [member.systemWallet, { lamports: 1_000_000_000 }]);
 
-await rpc("surfnet_setAccount", [bunker.vault, { lamports: 1_000_000_000 }]);
-await allowPlaygroundIntents({ service: SERVICE, bunker, owner: ownerSigner, feePayer: treasury.address, wallet: WALLET });
-
-const created = cli("multisig-create", "--rpc", RPC, "--keypair", proposer.path, "--member", bunker.vault);
+const created = cli("multisig-create", "--rpc", RPC, "--keypair", proposer.path, "--member", member.systemWallet);
 const multisig = created.match(/multisig (\S+)/)[1];
 const vault = created.match(/vault (\S+)/)[1];
 await rpc("surfnet_setAccount", [vault, { lamports: 5_000_000_000 }]);
-log(`multisig ${multisig}, its vault ${vault}, the bunker's vault ${bunker.vault}`);
+log(`multisig ${multisig}, its vault ${vault}, the member ${member.systemWallet}`);
 
 const transfer = {
   interface: "chewing.glass/token.transfer@^1",
@@ -105,27 +104,22 @@ const transfer = {
   inputs: { from: vault, to: bob.address, mint: SYSTEM, amount: (SOL / 10n).toString(), memo: null },
 };
 
-/// A plan of one intent that the bunker's vault signs and the treasury pays for.
+/// A plan of one intent that the Vector wallet signs and the treasury pays for.
 const plan = (intent) => ({
   spec: "sdp-intents@2",
   kind: "plan",
   payers: { fee: treasury.address },
-  options: { validForSeconds: 300 },
   intents: [intent],
 });
 
-/// Runs the loop for `request` with the bunker as its signer: the owner signs the step's text, and
-/// the wallet sends the transaction that carries the signature.
+/// The owner signs the text of `request`, and the treasury sends the message that carries the
+/// signature.
 async function send(request) {
-  const started = await call(SERVICE, "/v1/intents", { ...request, wallet: { address: bunker.vault, type: "bunker" } });
-  const [step] = started.next.steps;
-  const signature = await signText(step.text);
-  const answer = await call(SERVICE, "/v1/intents/continue", { progress: started.progress, signatures: [signature] });
-  const [built] = answer.next.steps;
-  const sent = await call(WALLET, "/send", { message: built.transaction.messageBytes, presigned: [] });
-  await confirmed(sent.signature);
+  const signed = await signVectorText({ service: SERVICE, wallet: member, plan: request, owner });
+  const signature = await sendMessage(rpc, signed.messageBytes, treasurySigner);
+  await confirmed(signature);
 
-  return { text: step.text, signature: sent.signature };
+  return { text: signed.text, signature };
 }
 
 /// Waits until the cluster confirms `signature`, so that the next step plans on its result. The
@@ -207,27 +201,29 @@ const releaseIntent = (release, authority) => ({
   inputs: { authority, program: release.program, buffer: release.buffer, idlBuffer: release.idlBuffer },
 });
 
-/// The bunker's proposals of a transfer, then of a release, on one multisig. Each proposal takes
-/// the multisig's next index, so they run in order.
+/// The Vector wallet's proposals of a transfer, then of a release, on one multisig. Each proposal
+/// takes the multisig's next index, so they run in order.
 async function proposals() {
   const index = ((await lastIndex(multisig)) + 1n).toString();
-  const member = { member: bunker.vault, multisig, transactionIndex: index };
+  const voter = { member: member.systemWallet, multisig, transactionIndex: index };
 
-  log("the bunker proposes the transfer, which the stored checks refuse after an hour");
+  log("the wallet proposes the transfer, which the stored checks refuse after an hour");
   const expiresAt = Math.floor(Date.now() / 1000) + 3600;
   const proposed = await send(
     plan({
       interface: "chewing.glass/multisig.propose@^1",
       implementation: "chewing.glass/squads.v4.propose@^1",
-      inputs: { ...member, transaction: transfer, expiresAt: String(expiresAt) },
+      inputs: { ...voter, transaction: transfer, expiresAt: String(expiresAt) },
     }),
   );
   log(`  text: ${proposed.text}`);
-  const VAULT_LABEL = "multisig vault 0";
-  const expiry = `, expiry ${expiresAt}\n  chewing.glass/system.token.transfer@`;
-  const transferBlock = `\n  transfer 0.1 SOL from ${vault} ("${VAULT_LABEL}") to ${bob.address}\n  Checked: guarantees, instructions\n\n`;
-  expect(proposed.text.includes(`propose tx ${index} of ${multisig} as "Vault 0", expiry ${expiresAt}\n  chewing.glass/system.token.transfer@`), "the text names the bunker's vault by the label that open wrote in its own book, and the transfer's implementation");
-  expect(proposed.text.includes(transferBlock), "the text shows the transfer, with the vault by its label, and its checks");
+  const expiry = `expiry ${expiresAt}`;
+  const transferText = `transfer 0.1 SOL from ${vault}`;
+  const checkedLine = `to ${bob.address}\n  Checked: guarantees, instructions\n`;
+  expect(proposed.text.includes(`propose tx ${index} of ${multisig}`), "the text names the transaction and the multisig");
+  expect(proposed.text.includes(expiry) && proposed.text.includes("chewing.glass/system.token.transfer@"), "the text names the expiry and the transfer's implementation");
+  expect(proposed.text.includes(transferText) && proposed.text.includes(`to ${bob.address}`), "the text shows the transfer");
+  expect(proposed.text.includes(checkedLine), "the text shows the transfer's checks");
 
   const read = await call(SERVICE, "/v1/read", {
     interface: "chewing.glass/multisig.storedIntent@^2",
@@ -237,7 +233,7 @@ async function proposals() {
   expect(read.outputs.intent.matches === true, "the storedIntent read builds the stated transfer and finds the stored instructions");
 
   /// A vote names the stored transaction only. The service reads the stored intent from its check.
-  const vote = (verb, inputs = member) => ({
+  const vote = (verb, inputs = voter) => ({
     interface: `chewing.glass/multisig.${verb}@^2`,
     implementation: `chewing.glass/squads.v4.${verb}@^2`,
     inputs,
@@ -247,30 +243,31 @@ async function proposals() {
   const [found] = previewed.intents[0].foundWitnesses ?? [];
   expect(found?.implementation?.startsWith("chewing.glass/system.token.transfer@") && found?.inputs.to === bob.address, "the service finds the transfer in the stored check");
   expect(found?.rentPayer === vault, "the multisig's vault pays the witness's rent");
-  expect(previewed.message.includes(`transfer 0.1 SOL from ${vault} ("${VAULT_LABEL}") to ${bob.address}`), "the vote's message shows the transfer");
+  expect(previewed.message.includes(transferText), "the vote's message shows the transfer");
 
-  log("the bunker approves it");
+  log("the wallet approves it");
   const approved = await send(plan(vote("approve")));
   log(`  text: ${approved.text}`);
   expect(approved.text.includes(`approve tx ${index} of ${multisig}`), "the text names the transaction");
   expect(approved.text.includes(expiry), "the approval names the expiry of the stored checks");
-  expect(approved.text.includes(transferBlock), "the approval shows the transfer and its checks");
+  expect(approved.text.includes(transferText), "the approval shows the transfer");
+  expect(approved.text.includes(checkedLine), "the approval shows the transfer's checks");
 
-  log("the bunker executes it");
+  log("the wallet executes it");
   const bobBefore = await lamports(bob.address);
   const executed = await send(plan(vote("execute")));
   log(`  text: ${executed.text}`);
   expect((await lamports(bob.address)) - bobBefore === SOL / 10n, "bob holds 0.1 SOL more");
 
-  log("the bunker proposes a release whose upgrade authority is the multisig's vault");
+  log("the wallet proposes a release whose upgrade authority is the multisig's vault");
   const throughVault = await placeRelease(vault);
   const releaseIndex = ((await lastIndex(multisig)) + 1n).toString();
-  const releaseMember = { ...member, transactionIndex: releaseIndex };
+  const releaseVoter = { ...voter, transactionIndex: releaseIndex };
   const proposedRelease = await send(
     plan({
       interface: "chewing.glass/multisig.propose@^1",
       implementation: "chewing.glass/squads.v4.propose@^1",
-      inputs: { ...releaseMember, transaction: releaseIntent(throughVault, vault) },
+      inputs: { ...releaseVoter, transaction: releaseIntent(throughVault, vault) },
     }),
   );
   log(`  text: ${proposedRelease.text}`);
@@ -279,11 +276,11 @@ async function proposals() {
   expect(proposedRelease.text.includes("; its upgrade authority's verify record names "), "the text names the verify record of the program's upgrade authority");
   expect(proposedRelease.text.length <= 1212, `the text fits a Ledger's 1,212 bytes: ${proposedRelease.text.length}`);
 
-  log("the bunker approves and executes the release");
-  const approvedRelease = await send(plan(vote("approve", releaseMember)));
+  log("the wallet approves and executes the release");
+  const approvedRelease = await send(plan(vote("approve", releaseVoter)));
   log(`  text: ${approvedRelease.text}`);
   expect(approvedRelease.text.includes(`\n    set IDL of program ${throughVault.program}`), "the approval shows both steps");
-  await send(plan(vote("execute", releaseMember)));
+  await send(plan(vote("execute", releaseVoter)));
   expect(await released(throughVault), "the vault's program runs the new build, with the new IDL");
 }
 

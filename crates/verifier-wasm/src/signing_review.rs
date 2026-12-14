@@ -2,7 +2,7 @@ use base64::Engine as _;
 use sdp_intents_planner::json::base58;
 use serde_json::{json, Value};
 
-use crate::owner_review::{text, Review};
+use crate::review::{text, Review};
 use crate::verification::{decode_message, DecodedMessage};
 use crate::Input;
 
@@ -27,7 +27,7 @@ fn review(bytes: &[u8]) -> Result<Review, String> {
 
     match text(&request, "kind")? {
         "registry" => crate::registry_review::review(&input, &decoded, &request),
-        "open" | "settings" => crate::operation_review::review(&input, &decoded, &request),
+        "vector" => crate::vector_review::review(&input, &decoded, &request),
         _ => Err("the transaction review kind is unknown".to_owned()),
     }
 }

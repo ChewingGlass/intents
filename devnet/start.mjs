@@ -3,8 +3,8 @@
 //
 //     node devnet/start.mjs [--doppler] [--kora-port 18093] [--listen 127.0.0.1:8790]
 //
-// The RPC comes from `scripts/rpc.mjs`. `devnet/local-config.mjs` reads `KORA_DIR`, `KORA_BIN` and
-// the sponsored owners. `KORA_DIR` holds the fee payer `fee-payer.json` and the relay's `api-key`,
+// The RPC comes from `scripts/rpc.mjs`. `devnet/local-config.mjs` reads `KORA_DIR` and `KORA_BIN`.
+// `KORA_DIR` holds the fee payer `fee-payer.json` and the relay's `api-key`,
 // which the script makes when it is missing. A Kora that answers on its port with that key stays,
 // and the script uses it. The logs in `target/devnet` hold `<redacted>` in place of the RPC.
 
@@ -17,7 +17,7 @@ import { parseArgs } from "node:util";
 import { base58, SYSTEM } from "../e2e/surfnet.mjs";
 // biome-ignore lint/style/noRestrictedImports: The standalone intents scripts share the RPC resolver.
 import { pipeRedacted, redactor, resolveRpc, rpcEnv } from "../scripts/rpc.mjs";
-import { localConfig, sponsorFlags } from "./local-config.mjs";
+import { localConfig } from "./local-config.mjs";
 
 const { values: args } = parseArgs({
   options: {
@@ -167,15 +167,13 @@ async function startService(apiKey) {
     "devnet",
     "--listen",
     args.listen,
-    "--bunker-kora",
+    "--kora",
     KORA,
-    "--bunker-relay-fee",
+    "--relay-fee",
     RELAY_FEE,
-    "--bunker-relay-mint",
+    "--relay-mint",
     SYSTEM,
-    ...sponsorFlags(LOCAL.sponsor ?? { kind: "none" }),
   ];
-  if (!LOCAL.sponsor) console.error(`Service: no sponsored registrations. See ${LOCAL.file}`);
   start("service", "cargo", service, rpcEnv(rpc, { INTENTS_KORA_API_KEY: apiKey }));
   await waitFor(() => answers(`${SERVICE}/v1/registry`), "service");
   console.error(`Service: ${SERVICE}. Ctrl-C stops what this script started.`);

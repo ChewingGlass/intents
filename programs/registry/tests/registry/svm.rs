@@ -53,14 +53,27 @@ pub fn pause_authority() -> Keypair {
     Keypair::new_from_array([8; 32])
 }
 
+pub fn pause_admin() -> Keypair {
+    Keypair::new_from_array([9; 32])
+}
+
 /// The registry with its config, which gates organizations to [`registry_admin`].
 pub fn svm() -> Result<LiteSVM, Failure> {
     let mut svm = unconfigured_svm()?;
     let admin = registry_admin();
     let pauser = pause_authority();
-    svm.airdrop(&admin.pubkey(), 10 * SOL).map_err(|failed| failure(format!("{:?}", failed.err)))?;
-    svm.airdrop(&pauser.pubkey(), SOL).map_err(|failed| failure(format!("{:?}", failed.err)))?;
-    let initialize = client::initialize_config(&admin.pubkey(), &admin.pubkey(), &admin.pubkey(), &pauser.pubkey());
+    let pause_admin = pause_admin();
+    for key in [&admin, &pauser, &pause_admin] {
+        svm.airdrop(&key.pubkey(), 10 * SOL).map_err(|failed| failure(format!("{:?}", failed.err)))?;
+    }
+
+    let initialize = client::initialize_config(
+        &admin.pubkey(),
+        &admin.pubkey(),
+        &admin.pubkey(),
+        &pauser.pubkey(),
+        &pause_admin.pubkey(),
+    );
     send(&mut svm, &[initialize], &[&admin])?;
 
     Ok(svm)
@@ -136,8 +149,12 @@ pub fn send_plan(svm: &mut LiteSVM, plan: &Plan, signers: &[&Keypair]) -> Result
     let sent = sdp_intents_program_testing::send(svm, plan, signers);
     svm.expire_blockhash();
 
-    sent.map_err(|error| match error {
+    sent.map_err(send_failure)
+}
+
+pub fn send_failure(error: SendError) -> Failure {
+    match error {
         SendError::Failed(failed) => Failure { error: format!("{:?}", failed.err), logs: failed.meta.logs },
         SendError::Sign(error) | SendError::TooLarge(error) => failure(error),
-    })
+    }
 }

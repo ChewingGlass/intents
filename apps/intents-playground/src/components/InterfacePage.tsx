@@ -11,11 +11,10 @@ import type { Wallet } from "@/api";
 import { WalletSelect } from "@/components/Field";
 import { InputField, IntentJsonField } from "@/components/InputField";
 import { PrivacyRing } from "@/components/PrivacyRing";
-import { PrivateBunker } from "@/components/PrivateBunker";
 import { WalletMenu } from "@/components/WalletMenu";
 import { type FormValues, witnessKey } from "@/intent";
 import type { Suggestion } from "@/labels";
-import { useBunker, useImplementationVersion } from "@/queries";
+import { useImplementationVersion } from "@/queries";
 import { type Rendered, useRendered } from "@/rendered";
 
 interface Props {
@@ -43,7 +42,6 @@ interface Props {
 /// them.
 export function InterfacePage(props: Props) {
   const { listed, document, values, wallets } = props;
-  const relay = useBunker().data?.relay;
   const rendered = useRendered(JSON.stringify(props.request));
 
   return (
@@ -95,24 +93,16 @@ export function InterfacePage(props: Props) {
                 />
               </details>
             ))}
-          {!document.read && relay?.feePayer === props.feePayer ? (
-            <div className="section-sub">
-              Local Kora pays the network fee. Your signed text includes the vault's relay payment.
-            </div>
-          ) : (
-            !document.read && (
-              <WalletSelect
-                id="fee-payer"
-                label="Fee payer"
-                wallets={wallets}
-                value={props.feePayer}
-                onChange={props.onFeePayer}
-              />
-            )
+          {!document.read && (
+            <WalletSelect
+              id="fee-payer"
+              label="Fee payer"
+              wallets={wallets}
+              value={props.feePayer}
+              onChange={props.onFeePayer}
+            />
           )}
         </div>
-
-        {!document.read && <PrivateBunker />}
 
         {document.read ? <ReadNote /> : <Guarantees {...props} rendered={rendered} />}
 

@@ -1,13 +1,9 @@
 use super::{
-    answer, co_signed, done,
-    flow::Steps,
-    in_flight, now_seconds, plan_intent, plan_target, position,
-    progress::{Attempt, Progress},
-    record_signatures, sign, signed_text, steps, Advance, Flight, Outcomes, StepList,
+    answer, done, flow::Steps, in_flight, plan_intent, plan_target, position, progress::Progress, record_signatures,
+    sign, steps, Advance, Flight, Outcomes, StepList,
 };
 use super::{events, landed, stop};
-use crate::owner_signature::SignedText;
-use crate::{error::DOES_NOT_FIT, registry::IndexKey, wallets::Execution, Service, ServiceError};
+use crate::{error::DOES_NOT_FIT, registry::IndexKey, Service, ServiceError};
 use sdp_intents_compiler::IdRange;
 use serde_json::Value;
 
@@ -16,16 +12,7 @@ pub(super) async fn advance(service: &Service, mut progress: Progress, call: Adv
     let names: Vec<String> = steps.names().into_iter().map(str::to_owned).collect();
     let recording: Vec<String> =
         names.iter().cloned().chain(names.iter().map(|name| stop::recovery_name(name))).collect();
-    let (text_signature, signatures) = match progress.awaits_text() {
-        true => {
-            let first = call.signatures.into_iter().next();
-            let signed = first.map(|signature| SignedText::read(&signature, call.signed_form.as_ref())).transpose()?;
-
-            (signed, Vec::new())
-        }
-        false => (None, call.signatures),
-    };
-    record_signatures(&mut progress, &recording, signatures);
+    record_signatures(&mut progress, &recording, call.signatures);
 
     let outcomes = Outcomes::read(service, &progress).await?;
     landed::record(service, &mut progress, &outcomes, &recording).await?;
@@ -49,17 +36,6 @@ pub(super) async fn advance(service: &Service, mut progress: Progress, call: Adv
         return answer(&progress, &list(&progress), next);
     };
 
-    match authorization(service, &mut progress, name, text_signature).await? {
-        Authorization::Next(next) => return answer(&progress, &list(&progress), next),
-        Authorization::Submitted => {
-            let call =
-                Advance { signatures: Vec::new(), signed_form: None, built: None, tamper: call.tamper, stop: false };
-
-            return Box::pin(advance(service, progress, call)).await;
-        }
-        Authorization::Absent => {}
-    }
-
     match in_flight(service, &progress, name, &outcomes).await? {
         Flight::Pending(step) => return answer(&progress, &list(&progress), sign(step)),
         Flight::Landing(until) | Flight::Unknown(until) => return answer(&progress, &list(&progress), until),
@@ -71,39 +47,6 @@ pub(super) async fn advance(service: &Service, mut progress: Progress, call: Adv
     let next = step.plan(&mut progress, &names, call.built, call.tamper).await?;
 
     answer(&progress, &list(&progress), next)
-}
-
-enum Authorization {
-    Next(Value),
-    Submitted,
-    Absent,
-}
-
-async fn authorization(
-    service: &Service,
-    progress: &mut Progress,
-    name: &str,
-    signature: Option<SignedText>,
-) -> Result<Authorization, ServiceError> {
-    let Some(unsigned) = progress.unsigned_text(name) else { return Ok(Authorization::Absent) };
-
-    match signature {
-        Some(signature) => {
-            let co_signed = co_signed(&unsigned.text);
-            let step = signed_text(service, progress, unsigned, &signature).await?;
-
-            Ok(match progress.execution {
-                Execution::Relay { .. } if !co_signed => Authorization::Submitted,
-                Execution::Wallet | Execution::Relay { .. } => Authorization::Next(sign(step)),
-            })
-        }
-        None if now_seconds() <= unsigned.text.expires_at => Ok(Authorization::Next(sign(unsigned.text.step))),
-        None => {
-            unsigned.steps.iter().for_each(|step| progress.step(step).attempt = Attempt::Empty);
-
-            Ok(Authorization::Absent)
-        }
-    }
 }
 
 pub(super) async fn completion(

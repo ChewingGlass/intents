@@ -117,72 +117,119 @@ mod tests {
     use crate::test_support::edit;
     use crate::Catalog;
 
-    const PROPOSE: &str = include_str!("../../../definitions/bunker/interfaces/owner/propose.json");
-    const PROPOSE_IMPLEMENTATION: &str =
-        include_str!("../../../definitions/bunker/implementations/bunker/owner/propose.json");
+    const SEND: &str = r#"{
+  "spec": "sdp-intents@2",
+  "kind": "interface",
+  "id": "demo/lamports.send",
+  "version": "1.0.0",
+  "index": { "approveNewVersions": false, "approvals": { "demo/demo.lamports.send": ["1.0.0"] } },
+  "inputs": [
+    { "name": "vault", "type": "address", "signer": true },
+    { "name": "recipient", "type": "address" },
+    { "name": "level", "type": "u8", "default": "0" },
+    { "name": "amount", "type": "u64" }
+  ],
+  "outputs": [],
+  "display": "Send {inputs.amount} lamports to {inputs.recipient}",
+  "keywords": ["transfer"],
+  "postConditions": [
+    { "outflow": { "from": "{inputs.vault}", "mint": "11111111111111111111111111111111", "max": "{inputs.amount}" } }
+  ],
+  "examples": [
+    { "inputs": { "recipient": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM", "amount": "1000" }, "sentence": "Send 1000 lamports to 9WzD…AWWM" }
+  ]
+}"#;
+    const SEND_IMPLEMENTATION: &str = r#"{
+  "spec": "sdp-intents@2",
+  "kind": "implementation",
+  "id": "demo/demo.lamports.send",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "demo/lamports.send@^1",
+  "message": "send {inputs.amount} lamports to {inputs.recipient} at level {inputs.level} (0 is low, 1 is high)",
+  "recipe": {
+    "kind": "static",
+    "accounts": [
+      { "name": "vault", "address": "{inputs.vault}", "signer": true, "writable": true },
+      { "name": "recipient", "address": "{inputs.recipient}", "writable": true }
+    ],
+    "instructions": [
+      {
+        "program": "11111111111111111111111111111111",
+        "accounts": ["vault", "recipient"],
+        "data": [
+          { "value": "02000000", "encoding": "hex" },
+          { "value": "{inputs.amount}", "encoding": "u64le" }
+        ]
+      }
+    ]
+  },
+  "postConditions": [
+    { "invokesOnly": ["11111111111111111111111111111111"] }
+  ]
+}"#;
     const VAULT: &str = "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU";
-    const OWNER: &str = "9aBcGQ7GmCAqXyJTHWqqMtDGvmx6GDDa4AmBfDNwzVuL";
-    const OWNER_KIND: u8 = 2;
-    const EXPIRES_AT: &str = r#""expiresAt": "1797000000""#;
+    const RECIPIENT: &str = "9aBcGQ7GmCAqXyJTHWqqMtDGvmx6GDDa4AmBfDNwzVuL";
+    const LEVEL: u8 = 2;
+    const AMOUNT: &str = r#""amount": "1000""#;
 
     fn catalog(interface: &str, implementation: &str) -> Catalog {
-        let mut catalog = Catalog::default().with_publisher("bunker", Address([8; 32]));
+        let mut catalog = Catalog::default().with_publisher("demo", Address([8; 32]));
         catalog.compile_interface(interface).unwrap();
         catalog.compile_implementation(implementation).unwrap();
 
         catalog
     }
 
-    fn propose(inputs: &str) -> String {
+    fn send(inputs: &str) -> String {
         format!(
-            r#"{{ "spec": "sdp-intents@2", "kind": "intent", "interface": "bunker/owner.propose@^1",
-                "implementation": "bunker/bunker.owner.propose@^1", "inputs": {{ {inputs}, {EXPIRES_AT} }} }}"#
+            r#"{{ "spec": "sdp-intents@2", "kind": "intent", "interface": "demo/lamports.send@^1",
+                "implementation": "demo/demo.lamports.send@^1", "inputs": {{ {inputs}, {AMOUNT} }} }}"#
         )
     }
 
-    fn owner_kind(inputs: &str, catalog: &Catalog) -> Vec<u8> {
-        let bytes = compile_intent(&propose(inputs), catalog).unwrap().bytes;
+    fn level(inputs: &str, catalog: &Catalog) -> Vec<u8> {
+        let bytes = compile_intent(&send(inputs), catalog).unwrap().bytes;
 
-        Intent::parse(&bytes).unwrap().input(OWNER_KIND).unwrap().to_vec()
+        Intent::parse(&bytes).unwrap().input(LEVEL).unwrap().to_vec()
     }
 
     #[test]
     fn an_omitted_input_takes_its_default() {
-        let catalog = catalog(PROPOSE, PROPOSE_IMPLEMENTATION);
-        let inputs = format!(r#""vault": "{VAULT}", "owner": "{OWNER}""#);
+        let catalog = catalog(SEND, SEND_IMPLEMENTATION);
+        let inputs = format!(r#""vault": "{VAULT}", "recipient": "{RECIPIENT}""#);
 
-        assert_eq!(owner_kind(&inputs, &catalog), [0]);
+        assert_eq!(level(&inputs, &catalog), [0]);
     }
 
     #[test]
     fn a_stated_input_overrides_its_default() {
-        let catalog = catalog(PROPOSE, PROPOSE_IMPLEMENTATION);
-        let inputs = format!(r#""vault": "{VAULT}", "owner": "{OWNER}", "ownerKind": "1""#);
+        let catalog = catalog(SEND, SEND_IMPLEMENTATION);
+        let inputs = format!(r#""vault": "{VAULT}", "recipient": "{RECIPIENT}", "level": "1""#);
 
-        assert_eq!(owner_kind(&inputs, &catalog), [1]);
+        assert_eq!(level(&inputs, &catalog), [1]);
     }
 
     #[test]
     fn an_omitted_input_without_a_default_is_missing() {
-        let catalog = catalog(PROPOSE, PROPOSE_IMPLEMENTATION);
-        let report = compile_intent(&propose(&format!(r#""vault": "{VAULT}""#)), &catalog).unwrap_err();
+        let catalog = catalog(SEND, SEND_IMPLEMENTATION);
+        let report = compile_intent(&send(&format!(r#""vault": "{VAULT}""#)), &catalog).unwrap_err();
 
         assert_eq!(report.codes(), [Code::MissingKey]);
-        assert_eq!(report.diagnostics[0].message, "missing the input `owner`");
+        assert_eq!(report.diagnostics[0].message, "missing the input `recipient`");
     }
 
     /// The signer reads every value, so a default that the message does not print does not apply.
     #[test]
     fn a_default_that_the_message_does_not_print_is_missing() {
-        let interface = edit(PROPOSE, r#""default": "0""#, r#""default": "0", "affects": false"#);
-        let implementation =
-            edit(PROPOSE_IMPLEMENTATION, " of owner kind {inputs.ownerKind} (0 is Ed25519, 1 is ML-DSA-44)", "");
+        let interface = edit(SEND, r#""default": "0""#, r#""default": "0", "affects": false"#);
+        let implementation = edit(SEND_IMPLEMENTATION, " at level {inputs.level} (0 is low, 1 is high)", "");
         let catalog = catalog(&interface, &implementation);
         let report =
-            compile_intent(&propose(&format!(r#""vault": "{VAULT}", "owner": "{OWNER}""#)), &catalog).unwrap_err();
+            compile_intent(&send(&format!(r#""vault": "{VAULT}", "recipient": "{RECIPIENT}""#)), &catalog).unwrap_err();
 
         assert_eq!(report.codes(), [Code::MissingKey]);
-        assert_eq!(report.diagnostics[0].message, "missing the input `ownerKind`");
+        assert_eq!(report.diagnostics[0].message, "missing the input `level`");
         assert!(report.diagnostics[0].help.as_deref().is_some_and(|help| help.contains("does not print")));
     }
 
@@ -191,25 +238,28 @@ mod tests {
     #[test]
     fn an_optional_input_takes_another_inputs_value() {
         let interface = edit(
-            PROPOSE,
-            r#"{ "name": "owner", "type": "address" }"#,
-            r#"{ "name": "owner", "type": "address" },
-    { "name": "backup", "type": "address", "optional": true, "default": "{inputs.owner}" }"#,
+            SEND,
+            r#"{ "name": "recipient", "type": "address" }"#,
+            r#"{ "name": "recipient", "type": "address" },
+    { "name": "backup", "type": "address", "optional": true, "default": "{inputs.recipient}" }"#,
         );
         let implementation = edit(
-            PROPOSE_IMPLEMENTATION,
-            "propose key {inputs.owner}",
-            "propose key {inputs.owner} with backup {inputs.backup}",
+            SEND_IMPLEMENTATION,
+            "send {inputs.amount} lamports to {inputs.recipient}",
+            "send {inputs.amount} lamports to {inputs.recipient} with backup {inputs.backup}",
         );
         let catalog = catalog(&interface, &implementation);
         let backup = |inputs: &str| {
-            let bytes = compile_intent(&propose(inputs), &catalog).unwrap().bytes;
+            let bytes = compile_intent(&send(inputs), &catalog).unwrap().bytes;
 
             Intent::parse(&bytes).unwrap().input(2).unwrap().to_vec()
         };
-        let owner = bs58::decode(OWNER).into_vec().unwrap();
+        let recipient = bs58::decode(RECIPIENT).into_vec().unwrap();
 
-        assert_eq!(backup(&format!(r#""vault": "{VAULT}", "owner": "{OWNER}""#)), [&[1], &owner[..]].concat());
-        assert_eq!(backup(&format!(r#""vault": "{VAULT}", "owner": "{OWNER}", "backup": null"#)), [0]);
+        assert_eq!(
+            backup(&format!(r#""vault": "{VAULT}", "recipient": "{RECIPIENT}""#)),
+            [&[1], &recipient[..]].concat()
+        );
+        assert_eq!(backup(&format!(r#""vault": "{VAULT}", "recipient": "{RECIPIENT}", "backup": null"#)), [0]);
     }
 }

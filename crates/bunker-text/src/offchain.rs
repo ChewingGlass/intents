@@ -283,7 +283,7 @@ impl<'a> SignedForm<'a> {
 
     /// The bytes that `owner` signed before `content`, once the form is checked against it: the
     /// owner is a signer, and the content fits the version and the format. `content` is the text
-    /// in pieces, such as the registry's part and the bunker's suffix.
+    /// in pieces, such as the registry's part and the program's suffix.
     pub fn preamble(&self, owner: &[u8; 32], content: &[&[u8]]) -> Result<Preamble<'a>, EnvelopeError> {
         let content_len = content.iter().try_fold(0usize, |len, piece| len.checked_add(piece.len()));
         let content_len = content_len.ok_or(EnvelopeError::TooLong)?;

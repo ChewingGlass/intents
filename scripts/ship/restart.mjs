@@ -4,8 +4,7 @@
 // the RPC. Each stops by the PID that `ss` shows on its port, and only when that process is the
 // expected program.
 //
-// The local settings come from `devnet/local-config.mjs`. When the running service sponsors bunker
-// registrations and the settings name no sponsorship, the restart stops before it stops anything.
+// The local settings come from `devnet/local-config.mjs`.
 
 import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, openSync, readFileSync } from "node:fs";
@@ -13,7 +12,7 @@ import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
 // biome-ignore lint/style/noRestrictedImports: The standalone intents scripts share the devnet settings.
-import { describeSponsor, localConfig, sponsorFlags } from "../../devnet/local-config.mjs";
+import { localConfig } from "../../devnet/local-config.mjs";
 // biome-ignore lint/style/noRestrictedImports: The standalone intents scripts share the base58 helpers.
 import { base58, SYSTEM } from "../../e2e/surfnet.mjs";
 import { runLogged } from "./tasks.mjs";
@@ -51,20 +50,6 @@ async function stopPort(port, expected) {
     if (waited > 10_000) throw new Error(`:${port} is still in use after SIGTERM`);
     await sleep(200);
   }
-}
-
-/// The sponsorship of the service on :8790, read from its command line.
-function runningSponsor() {
-  const [pid] = listeners(8790);
-  if (!pid) return undefined;
-
-  const words = commandLine(pid);
-  const values = (flag) =>
-    words.flatMap((word, index) => (word === flag ? [words[index + 1]] : []));
-  const owners = values("--bunker-sponsor-owner");
-  const budget = values("--bunker-sponsor-budget")[0] ?? "0";
-  if (words.includes("--bunker-sponsor-any-owner")) return { kind: "any", budget };
-  return owners.length > 0 ? { kind: "listed", owners, budget } : undefined;
 }
 
 /// Starts a process that outlives ship, with its own session and its output in `log`.
@@ -112,20 +97,6 @@ const withoutRpc = ({ RPC_URL: _url, RPC_KEY: _key, INTENTS_RPC: _rpc, ...rest }
 const answers = async (url) =>
   (await fetch(url, { signal: AbortSignal.timeout(2000) })).status === 200;
 
-/// The sponsorship to start with, or the refusal to drop the running one by omission.
-function chosenSponsor(local) {
-  const running = runningSponsor();
-  if (local.sponsor) return { sponsor: local.sponsor };
-  if (!running) return { sponsor: { kind: "none" } };
-
-  return {
-    refusal:
-      `the service on :8790 sponsors ${describeSponsor(running)}, and no setting ` +
-      `names a sponsorship. Set BUNKER_SPONSOR_OWNERS and BUNKER_SPONSOR_BUDGET in ${local.file}, or ` +
-      "BUNKER_SPONSOR_OWNERS=none to stop it.",
-  };
-}
-
 async function startKora(ship, door, local, keys, logs) {
   const log = join(logs, "kora.log");
   const kora = [
@@ -153,20 +124,19 @@ async function startKora(ship, door, local, keys, logs) {
   console.log(`  Kora on :${KORA_PORT} with fee payer ${keys.payer}`);
 }
 
-async function startService(ship, door, sponsor, keys, logs) {
+async function startService(ship, door, keys, logs) {
   const log = join(logs, "service.log");
   const service = [
     "--cluster",
     "devnet",
     "--listen",
     SERVICE,
-    "--bunker-kora",
+    "--kora",
     `http://127.0.0.1:${KORA_PORT}`,
-    "--bunker-relay-fee",
+    "--relay-fee",
     RELAY_FEE,
-    "--bunker-relay-mint",
+    "--relay-mint",
     SYSTEM,
-    ...sponsorFlags(sponsor),
   ];
   startDetached({
     command: process.execPath,
@@ -182,7 +152,7 @@ async function startService(ship, door, sponsor, keys, logs) {
     log,
   });
   await waitFor("the service", log, () => answers(`http://${SERVICE}/v1/registry`));
-  console.log(`  service on ${SERVICE}, sponsoring ${describeSponsor(sponsor)}`);
+  console.log(`  service on ${SERVICE}`);
 }
 
 async function startVite(ship, { name, app, port }, logs) {
@@ -217,13 +187,6 @@ async function rebuild(ship) {
 
 export async function restart(ship, door) {
   const local = localConfig();
-  const { sponsor, refusal } = chosenSponsor(local);
-  if (refusal && ship.dryRun) {
-    console.log(`  would refuse: ${refusal}`);
-    return;
-  }
-  if (refusal) throw new Error(refusal);
-
   const keys = relayKeys(local.koraDir);
   const logs = join(ship.repo, "target/ship-logs");
   mkdirSync(logs, { recursive: true });
@@ -235,7 +198,6 @@ export async function restart(ship, door) {
   console.log(
     `  Kora ${running.kora.length > 0 ? "runs" : "is stopped"}, the service ${running.service.length > 0 ? "runs" : "is stopped"}, ${vites.join(", ")}`
   );
-  console.log(`  the service will sponsor ${describeSponsor(sponsor)}`);
   if (ship.dryRun) {
     console.log("  would rebuild the verifier module and the service, then restart all four");
     return;
@@ -245,6 +207,6 @@ export async function restart(ship, door) {
   await stopPort(8790, "sdp-intents-service");
   await stopPort(KORA_PORT, "kora");
   await startKora(ship, door, local, keys, logs);
-  await startService(ship, door, sponsor, keys, logs);
+  await startService(ship, door, keys, logs);
   for (const vite of VITES) await startVite(ship, vite, logs);
 }

@@ -1,11 +1,11 @@
 //! An `Accounts` struct that writes an account and takes no `Signer` lets anyone change that state
-//! for free, as a replayed `register` once did. Each such struct in the ring program and the bunker
-//! names its reason in an `allow-unsigned-write:` comment.
+//! for free, as a replayed `register` once did. Each such struct in the ring program names its
+//! reason in an `allow-unsigned-write:` comment.
 
 use std::path::{Path, PathBuf};
 
 const MARKER: &str = "allow-unsigned-write:";
-const SOURCES: [&str; 2] = ["src", "../bunker/src"];
+const SOURCES: [&str; 1] = ["src"];
 
 type Tested<T = ()> = Result<T, String>;
 
@@ -62,7 +62,7 @@ fn every_unsigned_write_names_its_reason() -> Tested {
         .iter()
         .flat_map(|(path, source)| accounts_structs(source).into_iter().map(move |item| (path, item)))
         .collect();
-    assert!(structs.len() >= 9, "found {} `Accounts` structs", structs.len());
+    assert!(structs.len() >= 7, "found {} `Accounts` structs", structs.len());
 
     let unsigned: Vec<String> = structs
         .iter()

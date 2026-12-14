@@ -156,7 +156,7 @@ const SOL_AND_USDC: Open = Open {
     range: NEAR,
 };
 
-/// The owner pays the rent of an open, as a bunker's vault does.
+/// The owner pays the rent of an open, as a PDA wallet does.
 fn open_documents(wallets: &Wallets, position: &Address, open: &Open) -> Result<Documents, String> {
     Ok(open_documents_paid_by(wallets, position, open)?.with_rent_payer(&wallets.owner.pubkey()))
 }

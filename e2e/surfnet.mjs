@@ -6,14 +6,6 @@ import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync } fr
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 
-// biome-ignore lint/style/noRestrictedImports: The intents scripts have no package, so Node loads the key source by path.
-import { derive } from "../packages/owner-keys/src/derive.ts";
-// biome-ignore lint/style/noRestrictedImports: The intents scripts have no package, so Node loads the key source by path.
-import { DEFAULT_DERIVATION_PATH } from "../packages/owner-keys/src/path.ts";
-// biome-ignore lint/style/noRestrictedImports: The intents scripts have no package, so Node loads the key source by path.
-import { mlDsa44PublicKey, mlDsa44Sign } from "../packages/owner-keys/src/signers/ml-dsa-44.ts";
-// biome-ignore lint/style/noRestrictedImports: The intents scripts have no package, so Node loads the key source by path.
-import { BIP39_TEST_MNEMONIC } from "../packages/owner-keys/src/test-mnemonic.ts";
 import { PROFILING, currentFlow, markCheck, timed, timedSync } from "./profile.mjs";
 
 const CLI = new URL("../target/debug/sdp-intents", import.meta.url).pathname;
@@ -34,8 +26,6 @@ export const ORGANIZATION = "6sXmTFU4gHqWSxUT7LAwdU7RmHkDJVq6rnG6LbdRHXo7";
 /// The receiving wallet of the stand-in provider, which `testProvider.vault.requestDeposit` pins.
 export const PROVIDER_WALLET = "ProviderWa11et11111111111111111111111111111";
 
-export const OWNER_ED25519 = 0;
-export const OWNER_ML_DSA_44 = 1;
 
 const fromBase64Url = (text) => new Uint8Array(Buffer.from(text, "base64url"));
 
@@ -166,113 +156,45 @@ export function intentsOf(plan) {
 
 /// The local wallet of the playground's stack, which holds the fee payers.
 export const LOCAL_WALLET = "http://127.0.0.1:8794";
-/// Kora pays and sends, and the vault pays the relay fee.
-export const RELAY = { type: "relay", relay: "local-kora" };
-const OPEN_TEXT = /^open bunker (\w+) with vault (\w+)\n\nNetwork: \w+$/;
 
-/// Opens a new bunker of `owner` with a new create key, and answers the service's read of it once
-/// its default vault's lookup exists. The local wallet at `wallet` pays the open with `feePayer`,
-/// and the create key signs beside it. With `feePayer: null`, Kora pays: the create key signs the
-/// open that the service built, and the service relays it.
-export async function openBunker({ service, owner, feePayer, wallet = LOCAL_WALLET }) {
-  const createKey = await textSigner();
-  const payment = feePayer === null ? { execution: RELAY } : { payers: { fee: feePayer } };
-  const request = { type: "bunker", createKey: createKey.address, owner: owner.address, ownerKind: owner.kind, ...payment };
-  const asked = await call(service, "/v1/wallets", request);
-  const [, bunker, vault] = OPEN_TEXT.exec(asked.openText ?? "") ?? [];
-  if (bunker === undefined || asked.wallet.address !== vault) {
-    throw new Error(`the service asked to sign ${JSON.stringify(asked.openText)} for the vault ${asked.wallet.address}`);
+/// Signs the legacy or v1 message of `messageBytes`, in base64, as its only signer, sends it and
+/// answers its signature. `signer` is the message's fee payer. A v1 message starts with 0x81 and
+/// its signatures follow it.
+export async function sendMessage(rpc, messageBytes, signer) {
+  const message = Buffer.from(messageBytes, "base64");
+  const v1 = message[0] === 0x81;
+  if (!v1 && message[0] !== 1) throw new Error("the message needs a signer besides its payer");
+
+  const signature = await signer.sign(message);
+  const transaction = v1 ? Buffer.concat([message, signature]) : Buffer.concat([Buffer.from([1]), signature, message]);
+
+  return rpc("sendTransaction", [transaction.toString("base64"), { encoding: "base64", preflightCommitment: "confirmed" }]);
+}
+
+/// Creates an open Vector wallet of `owner` at `index`. `payer` pays and signs the creation. It
+/// answers the service's description of the wallet, with the signature of the creation.
+export async function createVectorWallet({ service, rpc, owner, payer, index = 0 }) {
+  const created = await call(service, "/v1/vector-wallets", { owner: owner.address, payer: payer.address, scope: null, index });
+
+  return { ...created, signature: await sendMessage(rpc, created.messageBytes, payer) };
+}
+
+/// The service renders the text of `plan` for `wallet`, and `owner` signs it. It answers the text
+/// and the message that carries the signature. The fee payer of `plan` signs that message.
+export async function signVectorText({ service, wallet, plan, owner }) {
+  const prepared = await call(service, "/v1/vector-wallets/prepare", { wallet: wallet.wallet, plan, relay: false });
+  if (prepared.signer !== owner.address || prepared.systemWallet !== wallet.systemWallet) {
+    throw new Error(`the service asked ${prepared.signer} to sign for ${prepared.systemWallet}`);
   }
 
-  const signed = { ...request, signature: await owner.signText(asked.openText), signedForm: { kind: "text" } };
-  const built = await call(service, "/v1/wallets", signed);
-  const { messageBytes } = built.transaction;
-  const createKeySignature = base58(await createKey.sign(Buffer.from(messageBytes, "base64")));
-  if (feePayer === null) {
-    await call(service, "/v1/wallets", { ...signed, messageBytes, createKeySignature });
-  } else {
-    // The create key co-signs, so the wallet signs only an open of the text that the owner signed.
-    const bunkerText = { owner: owner.address, vault, signature: signed.signature };
-    const presigned = [{ address: createKey.address, signature: createKeySignature }];
-    await call(wallet, "/send", { message: messageBytes, presigned, bunkerText });
-  }
+  const signature = Buffer.from(await owner.sign(new TextEncoder().encode(prepared.text))).toString("base64");
+  const submitted = await call(service, "/v1/vector-wallets/submit", { preview: prepared.preview, signature });
 
-  const opened = await poll(() => call(service, `/v1/bunkers/${bunker}`), (read) => read.walletRegistered, {
-    attempts: 100,
-    intervalMs: 100,
-  });
-  if (opened === undefined) throw new Error("The service does not read the open bunker.");
-
-  return opened;
-}
-
-/// The bunker that the local wallet's treasury opens for `owner`.
-export async function openBunkerWithLocalPayer(service, owner) {
-  const { wallets } = await call(LOCAL_WALLET, "/wallets");
-  const payer = wallets.find((entry) => entry.name === "treasury")?.address;
-  if (payer === undefined) throw new Error("The playground wallet has no treasury key.");
-
-  return openBunker({ service, owner, feePayer: payer });
-}
-
-/// A plan of `intents` that `vault` signs on `lane`. `feePayer` pays, or Kora with `feePayer: null`.
-export function bunkerPlan(vault, intents, { feePayer = null, lane = 0 } = {}) {
-  const payment = feePayer === null ? { execution: RELAY } : { payers: { fee: feePayer } };
-
-  return { spec: "sdp-intents@2", kind: "plan", wallet: { address: vault, type: "bunker", lane }, ...payment,
-    options: { validForSeconds: 300 }, intents };
-}
-
-/// The service plans `request`, and `signer` signs its one text.
-export async function signBunkerText(service, request, signer) {
-  const started = await call(service, "/v1/intents", request);
-  const [step, other] = started.next.steps;
-  if (other !== undefined) throw new Error("The plan has more than one text.");
-
-  return { started, text: step.text, signature: await signer.signText(step.text) };
-}
-
-/// Lands a text that `signBunkerText` signed, and answers the signatures of its transactions. Kora
-/// relays it, or the local wallet at `wallet` pays and sends it.
-export async function landBunkerText(service, { started, signature }, wallet = LOCAL_WALLET) {
-  let answer = await call(service, "/v1/intents/continue", { progress: started.progress, signatures: [signature] });
-  for (let waits = 0; answer.next.kind === "wait" && waits < 60; waits += 1) {
-    await pause(250);
-    answer = await call(service, "/v1/intents/continue", { progress: answer.progress });
-  }
-
-  if (answer.next.kind === "done") return answer.transactions.map((transaction) => transaction.signature);
-
-  const [built, other] = answer.next.steps;
-  if (other !== undefined) throw new Error("The text needs more than one transaction.");
-
-  return [(await call(wallet, "/send", { message: built.transaction.messageBytes, presigned: [] })).signature];
-}
-
-/// A mainnet-fork fixture grants access to the playground publisher.
-export async function allowPlaygroundIntents({ service, bunker, owner, feePayer = null, wallet = LOCAL_WALLET }) {
-  const entry = "org:chewing.glass";
-  if (bunker.scope.mode === "open" || bunker.scope.entries.some((rule) => rule.name === entry)) return;
-
-  const request = bunkerPlan(bunker.vault, [{
-    interface: "bunker/scope.widen@^1",
-    implementation: "bunker/bunker.scope.widen@^1",
-    inputs: { vault: bunker.vault, add: [entry], mode: "scoped" },
-  }], { feePayer });
-  const signed = await signBunkerText(service, request, owner);
-  await landBunkerText(service, signed, wallet);
+  return { text: prepared.text, messageBytes: submitted.messageBytes };
 }
 
 /// The PKCS #8 header of an Ed25519 private key, which the 32-byte seed follows.
 const ED25519_PKCS8_HEADER = Buffer.from("302e020100300506032b657004220420", "hex");
-
-/// The Ed25519 key of `name`, the same on each run, for an owner that the playground's Kora
-/// sponsors. Anyone can derive it, so it is for a local surfnet only.
-export function namedTextSigner(name) {
-  const seed = createHash("sha256").update(`sdp-intents e2e owner ${name}`).digest();
-
-  return textSigner(Buffer.concat([ED25519_PKCS8_HEADER, seed]));
-}
 
 /// The signer of a keypair file in the Solana CLI's format, whose first 32 bytes are the seed. It is
 /// for a local surfnet's wallets only.
@@ -280,21 +202,6 @@ export function keypairFileSigner(path) {
   const seed = Buffer.from(JSON.parse(readFileSync(path, "utf8")).slice(0, 32));
 
   return textSigner(Buffer.concat([ED25519_PKCS8_HEADER, seed]));
-}
-
-/// The ML-DSA-44 key of the BIP39 test mnemonic at the default path. It signs text, and its
-/// `publicKey` is what `register_key` stores. Anyone can sign for it, so it is a test key.
-export function mlDsa44Signer() {
-  const seed = derive(BIP39_TEST_MNEMONIC, "ML-DSA-44", DEFAULT_DERIVATION_PATH);
-  const key = mlDsa44PublicKey(seed);
-  const signText = async (text) => base58(mlDsa44Sign(seed, [new TextEncoder().encode(text)]).signed[0].signature);
-
-  return { address: base58(key.identity), kind: OWNER_ML_DSA_44, publicKey: key.publicKey, signText };
-}
-
-/// The owners that the playground's Kora sponsors one open and one key registration for.
-export async function sponsoredOwners() {
-  return { ed25519: await namedTextSigner("sponsored"), mlDsa44: mlDsa44Signer() };
 }
 
 /// A new Ed25519 key that stands in for a browser wallet, which signs bytes and text only.
@@ -308,25 +215,9 @@ export async function textSigner(pkcs8 = null) {
 
   return {
     address,
-    kind: OWNER_ED25519,
     sign,
     /// The signature of the UTF-8 text, in base58.
     signText: async (text) => base58(await sign(new TextEncoder().encode(text))),
-    /// The signature of the text in a Solana off-chain message, as a wallet signs for a Ledger: v0 in
-    /// format 1 with a zero application domain, or v1. It returns the `signedForm` that a request
-    /// carries beside the signature.
-    signEnvelope: async (text, version) => {
-      const content = new TextEncoder().encode(text);
-      const header = version === 0 ? [0, ...new Uint8Array(32), 1, 1, ...publicKey] : [1, 1, ...publicKey];
-      const length = version === 0 ? [content.length & 0xff, content.length >> 8] : [];
-      const domain = [0xff, ...new TextEncoder().encode("solana offchain")];
-      const signature = base58(await sign(Uint8Array.from([...domain, ...header, ...length, ...content])));
-      const signedForm = version === 0
-        ? { kind: "offchainV0", applicationDomain: base58(new Uint8Array(32)), format: 1, signers: [address] }
-        : { kind: "offchainV1", signers: [address] };
-
-      return { signature, signedForm };
-    },
   };
 }
 
@@ -347,7 +238,7 @@ export const publishFlags = () =>
 export async function publishDefinitions(rpc, url, authority) {
   const registry = ["--rpc", url, "--keypair", authority.path];
   await rpc("surfnet_setProgramAuthority", [REGISTRY, authority.address]);
-  cli("init-registry", ...registry, "--admin", authority.address, "--pause-authority", authority.address);
+  cli("init-registry", ...registry, "--admin", authority.address, "--pause-authority", authority.address, "--pause-admin", authority.address);
 
   if (!cli("plan", ...registry).includes("holds every definition")) {
     cli("apply", ...registry, ...publishFlags());

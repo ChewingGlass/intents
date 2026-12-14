@@ -3,16 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 import { Verifier, VerifyError } from "#/index";
-import {
-  parseBunker,
-  parseBunkerRelay,
-  parseLanded,
-  parseOwnedBunkers,
-  parseOwnerMessages,
-  parseOwnerSignatureStep,
-  parseRpcResponse,
-  parseStep,
-} from "#/responses";
+import { parseLanded, parseOwnerMessages, parseRpcResponse, parseStep } from "#/responses";
 import { getMultipleAccounts } from "#/rpc";
 
 test("the rebuilt module preserves its exports and the public verifier API", async () => {
@@ -24,13 +15,7 @@ test("the rebuilt module preserves its exports and the public verifier API", asy
     "input",
     "verify",
     "landed",
-    "bunker",
-    "owned_bunkers",
-    "bunker_relay",
-    "owner_review",
-    "owner_messages",
-    "signed_message",
-    "owner_signature",
+    "signing_review",
     "program_address",
     "registry_interface",
     "intent_amounts",
@@ -40,13 +25,6 @@ test("the rebuilt module preserves its exports and the public verifier API", asy
 
   const verifier = await Verifier.load(bytes);
   const owner = "11111111111111111111111111111111";
-  const addresses = verifier.bunker({ createKey: owner });
-  assert.notEqual(addresses.bunker, addresses.vault);
-  assert.equal(addresses.vaultIndex, 0);
-  assert.deepEqual(verifier.bunker({ bunker: addresses.bunker }), addresses);
-  const second = verifier.bunker({ bunker: addresses.bunker, vaultIndex: 1 });
-  assert.notEqual(second.vault, addresses.vault);
-  assert.ok(verifier.ownerMessages(owner).derivation.length > 0);
   await assert.rejects(
     verifier.registryInterfaces(["test/interface@^1"], [], "https://rpc.example"),
     (error: unknown) => error instanceof VerifyError && error.code === "registryInterface"
@@ -68,23 +46,7 @@ test("typed responses accept valid values and preserve verifier errors", () => {
   assert.deepEqual(parseLanded({ intents: [{ outputs: { amount: "1" }, absent: {} }] }), [
     { outputs: { amount: "1" }, absent: {} },
   ]);
-  assert.deepEqual(parseBunker({ bunker: "bunker", vaultIndex: 2, vault: "vault" }), {
-    bunker: "bunker",
-    vaultIndex: 2,
-    vault: "vault",
-  });
-  const owned = { bunker: "bunker", vaultIndex: 0, vault: "vault", createKey: "key" };
-  assert.deepEqual(parseOwnedBunkers({ bunkers: [owned] }), { bunkers: [owned] });
-  assert.deepEqual(parseOwnedBunkers({ fetch: ["key account"] }), { fetch: ["key account"] });
   assert.deepEqual(parseOwnerMessages({ derivation: "bytes" }), { derivation: "bytes" });
-  assert.deepEqual(parseOwnerSignatureStep({ verified: { ownerKind: 1 } }), {
-    check: { kind: "verified", ownerKind: 1 },
-  });
-  assert.deepEqual(parseOwnerSignatureStep({ fetch: ["bunker"] }), { fetch: ["bunker"] });
-  assert.deepEqual(
-    parseOwnerSignatureStep({ error: { code: "unknownOwnerKind", message: "kind 9" } }),
-    { check: { kind: "unknownOwnerKind", message: "kind 9" } }
-  );
   assert.throws(
     () => parseStep({ error: { code: "doesNotVerify", message: "refused" } }),
     (error: unknown) => error instanceof VerifyError && error.code === "doesNotVerify"
@@ -96,44 +58,7 @@ test("typed responses accept valid values and preserve verifier errors", () => {
     VerifyError
   );
   assert.throws(() => parseLanded({ intents: [{ outputs: [], absent: {} }] }), VerifyError);
-  assert.throws(() => parseBunker({ bunker: "bunker", vault: 1 }), VerifyError);
-  assert.throws(
-    () => parseBunker({ bunker: "bunker", vaultIndex: 256, vault: "vault" }),
-    VerifyError
-  );
-  assert.throws(() => parseOwnedBunkers({ bunkers: [{ ...owned, createKey: 1 }] }), VerifyError);
   assert.throws(() => parseOwnerMessages({ derivation: "bytes", spend: false }), VerifyError);
-  assert.throws(() => parseOwnerSignatureStep({ verified: true }), VerifyError);
-  assert.throws(() => parseOwnerSignatureStep({ verified: { ownerKind: 256 } }), VerifyError);
-});
-
-test("a relay answer is an execute or a lone open", () => {
-  const addresses = { bunker: "bunker", vaultIndex: 0, vault: "vault", feePayer: "payer" };
-  const open = {
-    ...addresses,
-    kind: "open",
-    openOwner: "owner",
-    openCreateKey: "key",
-    coSigners: ["key"],
-    signature: "signature",
-  };
-  const execute = {
-    ...addresses,
-    kind: "execute",
-    openOwner: null,
-    openCreateKey: null,
-    coSigners: [],
-    signature: "signature",
-    signatureBuffer: null,
-    commitment: "commitment",
-  };
-
-  assert.deepEqual(parseBunkerRelay({ relay: open }), { relay: open });
-  assert.deepEqual(parseBunkerRelay({ relay: execute }), { relay: execute });
-  assert.deepEqual(parseBunkerRelay({ relay: null }), { relay: null });
-  assert.throws(() => parseBunkerRelay({ relay: { ...open, signature: null } }), VerifyError);
-  assert.throws(() => parseBunkerRelay({ relay: { ...execute, commitment: null } }), VerifyError);
-  assert.throws(() => parseBunkerRelay({ relay: { ...execute, kind: "cancel" } }), VerifyError);
 });
 
 test("RPC parsing refuses malformed account data", () => {

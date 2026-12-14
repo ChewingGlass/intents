@@ -1,6 +1,7 @@
-use crate::{kora, listing::RegistryListing, prover, BunkerVaults, LandedHistory, Metrics, OrcaPools};
+use crate::{kora, listing::RegistryListing, prover, LandedHistory, Metrics, OrcaPools};
 use sdp_intents_chain::CachedRpc;
 use sdp_intents_client::remote::RemoteTransport;
+use sdp_intents_spec::cluster::Cluster;
 
 pub struct Service {
     pub chain: CachedRpc,
@@ -13,16 +14,16 @@ pub struct Service {
     #[cfg(feature = "private-bunker")]
     pub private_bunker: Option<crate::private_bunker::PrivateBunker>,
     /// The optional local Kora proof of concept. This service never holds its fee-payer key.
-    pub bunker_relay: Option<kora::KoraRelay>,
+    pub relay: Option<kora::KoraRelay>,
     /// The wallets' rendered history entries, which never change.
     pub history: LandedHistory,
-    pub bunker_vaults: BunkerVaults,
+    pub vector_wallets: crate::services::vectors::VectorStore,
     /// The registry's organizations and indexes, which the start-up read lists.
     pub registry: RegistryListing,
     /// The Whirlpools of each mint pair that the Orca route listed.
     pub orca_pools: OrcaPools,
     /// Every remote recipe's call goes through it.
     pub remote: RemoteTransport,
-    /// The cluster that the bunker program's and the ring program's texts name, as their builds name it.
-    pub cluster: String,
+    /// The cluster that the Vector and ring program texts name, as their builds name it.
+    pub cluster: Cluster,
 }

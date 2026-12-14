@@ -7,7 +7,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::error::ServiceError;
-use crate::wallets::{Execution, Signer, Wallet};
 
 pub const VERSION: u8 = 3;
 
@@ -24,13 +23,6 @@ pub struct Progress {
     /// How many steps had landed when the flow stopped.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stopped: Option<usize>,
-    /// The service resolves the authority from chain state on every request.
-    #[serde(skip)]
-    pub signer: Option<Signer>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub wallet: Option<Wallet>,
-    #[serde(default)]
-    pub execution: Execution,
     /// For each event condition, the newest signature that a search read and found nothing in, so
     /// that the next search stops there.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -71,7 +63,6 @@ pub struct StepRecord {
 pub enum Attempt {
     #[default]
     Empty,
-    AwaitingText(TextStep),
     Transaction(PlannedStep),
 }
 
@@ -79,40 +70,16 @@ impl StepRecord {
     pub fn planned(&self) -> Option<&PlannedStep> {
         match &self.attempt {
             Attempt::Transaction(planned) => Some(planned),
-            Attempt::Empty | Attempt::AwaitingText(_) => None,
+            Attempt::Empty => None,
         }
     }
 
     pub fn planned_mut(&mut self) -> Option<&mut PlannedStep> {
         match &mut self.attempt {
             Attempt::Transaction(planned) => Some(planned),
-            Attempt::Empty | Attempt::AwaitingText(_) => None,
+            Attempt::Empty => None,
         }
     }
-
-    fn text(&self) -> Option<&TextStep> {
-        match &self.attempt {
-            Attempt::AwaitingText(text) => Some(text),
-            Attempt::Empty | Attempt::Transaction(_) => None,
-        }
-    }
-}
-
-/// A text that waits for its owner's signature, and the steps that one transaction packs with it.
-pub struct UnsignedText {
-    pub text: TextStep,
-    pub steps: Vec<String>,
-}
-
-/// The text that a bunker's owner signs, and the bunker's call that runs it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct TextStep {
-    pub step: Value,
-    /// `crate::bunker::call_json`.
-    pub call: Value,
-    /// The Unix time after which the bunker refuses the text.
-    pub expires_at: u64,
 }
 
 /// A step's transaction until it lands or expires. `continue` returns the same step meanwhile, so
@@ -176,24 +143,6 @@ impl Progress {
             .values_mut()
             .filter(|record| record.planned().is_some_and(|planned| planned.step == step))
             .for_each(|record| record.attempt = Attempt::Empty);
-    }
-
-    /// The text that the owner of the step's bunker has not signed yet, and the steps that share it.
-    pub fn unsigned_text(&self, name: &str) -> Option<UnsignedText> {
-        let text = self.steps.get(name)?.text()?.clone();
-        let steps = self
-            .steps
-            .iter()
-            .filter(|(_, record)| record.text() == Some(&text))
-            .map(|(other, _)| other.clone())
-            .collect();
-
-        Some(UnsignedText { text, steps })
-    }
-
-    /// Whether some step's text waits for its owner's signature, so that the last `sign` signed text.
-    pub fn awaits_text(&self) -> bool {
-        self.steps.values().any(|record| record.text().is_some())
     }
 
     pub fn step(&mut self, name: &str) -> &mut StepRecord {

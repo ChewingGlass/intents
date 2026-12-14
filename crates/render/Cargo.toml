@@ -8,8 +8,12 @@ publish.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+five8 = "=1.0.0"
 sdp-intents-engine = { path = "../engine" }
 sdp-intents-spec = { path = "../spec" }
+
+[dev-dependencies]
+proptest.workspace = true
 
 [lints]
 workspace = true

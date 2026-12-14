@@ -1,0 +1,37 @@
+{
+  "spec": "sdp-intents@2",
+  "kind": "interface",
+  "id": "chewing.glass/vector.close",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "chewing.glass/vector.account.close": [
+        "1.0.0"
+      ]
+    }
+  },
+  "inputs": [
+    {
+      "name": "vector",
+      "type": "address",
+      "signer": true
+    },
+    {
+      "name": "receiver",
+      "type": "address"
+    }
+  ],
+  "outputs": [],
+  "display": "Close Vector account {inputs.vector} and send its lamports to {inputs.receiver}",
+  "postConditions": [],
+  "examples": [
+    {
+      "inputs": {
+        "vector": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+        "receiver": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+      },
+      "sentence": "Close Vector account 9WzD…AWWM and send its lamports to Toke…Q5DA"
+    }
+  ]
+}

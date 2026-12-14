@@ -67,12 +67,15 @@ pub mod registry;
 #[cfg(not(target_os = "solana"))]
 mod repeat;
 mod role;
+pub mod scope;
 pub mod scratch;
 pub mod template;
 pub mod text;
 pub mod token;
 pub mod unambiguous;
 mod value_type;
+pub mod vector_flow;
+pub mod vector_identity;
 pub mod verify_args;
 pub mod whirlpool;
 
@@ -104,7 +107,7 @@ pub use interface::{check_minor_successor, AmountUnit, CompatError, Interface, R
 pub use name::{DocumentName, NameHasher};
 pub use post_condition::{Allowance, Check, CheckKind, DelegateRule, Holding, Movement, Stater};
 pub use refs::{InputTable, Place, ValueRef, ValueSource};
-pub use registry::{is_id_part, version_seeds, END_INTENT, LABEL_BUNKER_VAULT, REGISTRY_PROGRAM, VERSION_HEADER_LEN};
+pub use registry::{is_id_part, version_seeds, END_INTENT, REGISTRY_PROGRAM, VERSION_HEADER_LEN};
 pub use role::AccountRole;
 pub use template::{Placeholder, Template, TemplatePart, TemplateScope};
 pub use value_type::{BaseType, ValueType};

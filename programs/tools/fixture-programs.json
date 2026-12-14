@@ -1,5 +1,11 @@
 [
   {
+    "program": "vectorcLBXJ2TuoKuUygkEi6FWqvBnbHDEDWoYamfjV",
+    "file": "text-ed25519/fixtures/vector.so",
+    "sha256": "ef7c223d6383a84cc076dceb8529709c42e57ede38ef5290f2ebe17dbb51dd23",
+    "url": "https://raw.githubusercontent.com/blueshift-gg/vector/4a6177ecf1fe335c7172674c7c448b2b55312e51/crates/testing/vector.so"
+  },
+  {
     "program": "jup3YeL8QhtSx1e253b2FDvsMNC87fDrgQZivbrndc9",
     "file": "jupiter-lend-builder/fixtures/jupiter_lend_lending.so",
     "sha256": "043ec5c874ddfbe0a9338620a788de96523c0c0b16df619710c53f66f0d4b473"

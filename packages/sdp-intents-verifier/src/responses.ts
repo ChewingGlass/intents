@@ -1,20 +1,14 @@
 import { VerifyError } from "#/error";
 import type {
-  BunkerAddresses,
-  BunkerRelayStep,
   LandedIntentOutputs,
-  OwnedBunker,
-  OwnedBunkersStep,
   OwnerMessages,
-  OwnerReviewStep,
-  OwnerSignature,
-  OwnerSignatureStep,
   Range,
   ReviewedFlowStep,
-  ReviewedMovement,
   ShieldedStatement,
-  SignedForm,
   SigningReviewStep,
+  VectorRelayStep,
+  VectorServiceChoices,
+  VectorTextReviewStep,
   VerifiedIntent,
   VerifiedTransaction,
   VerifyStep,
@@ -181,6 +175,71 @@ export function parseSigningReview(value: unknown): SigningReviewStep {
   throw new VerifyError("badOutput", "the verifier returned an invalid signing review");
 }
 
+function serviceChoices(value: unknown): value is VectorServiceChoices {
+  return (
+    record(value) &&
+    position(value.issuedAt) &&
+    position(value.expiresAt) &&
+    (value.relayLamports === null || typeof value.relayLamports === "string")
+  );
+}
+
+export function parseVectorTextReview(value: unknown): VectorTextReviewStep {
+  const response = answer(value);
+  if (strings(response.fetch)) return { fetch: response.fetch };
+
+  const result = response.reviewed;
+  if (
+    record(result) &&
+    typeof result.text === "string" &&
+    typeof result.display === "string" &&
+    strings(result.guarantees) &&
+    typeof result.systemWallet === "string" &&
+    typeof result.feePayer === "string" &&
+    typeof result.commitment === "string" &&
+    serviceChoices(result.serviceChosen)
+  ) {
+    return {
+      reviewed: {
+        text: result.text,
+        display: result.display,
+        guarantees: result.guarantees,
+        systemWallet: result.systemWallet,
+        feePayer: result.feePayer,
+        commitment: result.commitment,
+        serviceChosen: result.serviceChosen,
+      },
+    };
+  }
+
+  throw new VerifyError("badOutput", "the verifier returned an invalid Vector text review");
+}
+
+export function parseVectorRelay(value: unknown): VectorRelayStep {
+  const response = answer(value);
+  if (strings(response.fetch)) return { fetch: response.fetch };
+
+  const relay = response.relay;
+  if (
+    record(relay) &&
+    typeof relay.feePayer === "string" &&
+    strings(relay.coSigners) &&
+    typeof relay.signature === "string" &&
+    typeof relay.commitment === "string"
+  ) {
+    return {
+      relay: {
+        feePayer: relay.feePayer,
+        coSigners: relay.coSigners,
+        signature: relay.signature,
+        commitment: relay.commitment,
+      },
+    };
+  }
+
+  throw new VerifyError("badOutput", "the verifier returned an invalid Vector relay");
+}
+
 export function parseLanded(value: unknown): LandedIntentOutputs[] {
   const response = answer(value);
 
@@ -190,112 +249,6 @@ export function parseLanded(value: unknown): LandedIntentOutputs[] {
   throw new VerifyError("badOutput", "the verifier returned invalid landed outputs");
 }
 
-function vaultIndex(value: unknown): value is number {
-  return position(value) && value <= 255;
-}
-
-function bunkerAddresses(value: unknown): value is BunkerAddresses {
-  return (
-    record(value) &&
-    typeof value.bunker === "string" &&
-    vaultIndex(value.vaultIndex) &&
-    typeof value.vault === "string"
-  );
-}
-
-export function parseBunker(value: unknown): BunkerAddresses {
-  const response = answer(value);
-
-  if (bunkerAddresses(response)) {
-    return { bunker: response.bunker, vaultIndex: response.vaultIndex, vault: response.vault };
-  }
-
-  throw new VerifyError("badOutput", "the verifier returned invalid bunker addresses");
-}
-
-export function parseOwnedBunkers(value: unknown): OwnedBunkersStep {
-  const response = answer(value);
-  if (strings(response.fetch)) return { fetch: response.fetch };
-
-  const owned = (entry: unknown): entry is OwnedBunker =>
-    bunkerAddresses(entry) && typeof Reflect.get(entry, "createKey") === "string";
-  if (Array.isArray(response.bunkers) && response.bunkers.every(owned)) {
-    return {
-      bunkers: response.bunkers.map((entry) => ({
-        bunker: entry.bunker,
-        vaultIndex: entry.vaultIndex,
-        vault: entry.vault,
-        createKey: entry.createKey,
-      })),
-    };
-  }
-
-  throw new VerifyError("badOutput", "the verifier returned an invalid list of bunkers");
-}
-
-export function parseBunkerRelay(value: unknown): BunkerRelayStep {
-  const response = answer(value);
-  if (strings(response.fetch)) return { fetch: response.fetch };
-
-  const relay = response.relay;
-  if (relay === null) return { relay };
-  if (!record(relay) || !bunkerAddresses(relay) || typeof relay.feePayer !== "string") {
-    throw new VerifyError("badOutput", "the verifier returned an invalid bunker relay");
-  }
-
-  const base = {
-    bunker: relay.bunker,
-    vaultIndex: relay.vaultIndex,
-    vault: relay.vault,
-    feePayer: relay.feePayer,
-  };
-  if (
-    relay.kind === "open" &&
-    typeof relay.openOwner === "string" &&
-    typeof relay.openCreateKey === "string" &&
-    typeof relay.signature === "string" &&
-    strings(relay.coSigners)
-  ) {
-    return {
-      relay: {
-        ...base,
-        kind: "open",
-        openOwner: relay.openOwner,
-        openCreateKey: relay.openCreateKey,
-        coSigners: relay.coSigners,
-        signature: relay.signature,
-      },
-    };
-  }
-
-  if (
-    relay.kind === "execute" &&
-    (relay.openOwner === null || typeof relay.openOwner === "string") &&
-    (relay.openCreateKey === null || typeof relay.openCreateKey === "string") &&
-    (relay.openOwner === null) === (relay.openCreateKey === null) &&
-    (relay.signature === null || typeof relay.signature === "string") &&
-    (relay.signatureBuffer === null || typeof relay.signatureBuffer === "string") &&
-    (relay.signature === null) !== (relay.signatureBuffer === null) &&
-    typeof relay.commitment === "string" &&
-    strings(relay.coSigners)
-  ) {
-    return {
-      relay: {
-        ...base,
-        kind: "execute",
-        openOwner: relay.openOwner,
-        openCreateKey: relay.openCreateKey,
-        coSigners: relay.coSigners,
-        signature: relay.signature,
-        signatureBuffer: relay.signatureBuffer,
-        commitment: relay.commitment,
-      },
-    };
-  }
-
-  throw new VerifyError("badOutput", "the verifier returned an invalid bunker relay");
-}
-
 export function parseIntentAmounts(
   value: unknown
 ): { fetch: string[] } | { inputs: Record<string, unknown> } {
@@ -303,73 +256,6 @@ export function parseIntentAmounts(
   if (strings(response.fetch)) return { fetch: response.fetch };
   if (record(response.inputs)) return { inputs: response.inputs };
   throw new VerifyError("badOutput", "the verifier returned invalid intent inputs");
-}
-
-export function parseOwnerReview(value: unknown): OwnerReviewStep {
-  const response = answer(value);
-  if (strings(response.fetch)) return { fetch: response.fetch };
-
-  const result = response.reviewed;
-  if (
-    !record(result) ||
-    typeof result.text !== "string" ||
-    typeof result.nonce !== "string" ||
-    typeof result.hardwareReadable !== "boolean"
-  )
-    throw new VerifyError("badOutput", "the verifier returned invalid owner text");
-
-  const reviewed = {
-    text: result.text,
-    nonce: result.nonce,
-    hardwareReadable: result.hardwareReadable,
-  };
-  if (result.commitment === undefined) return { reviewed, execution: null };
-  if (
-    typeof result.display === "string" &&
-    typeof result.commitment === "string" &&
-    strings(result.guarantees) &&
-    strings(result.coSigners) &&
-    Array.isArray(result.keptOutputs) &&
-    result.keptOutputs.every(keptOutput) &&
-    Array.isArray(result.movements) &&
-    result.movements.every(movement)
-  ) {
-    return {
-      reviewed,
-      execution: {
-        display: result.display,
-        guarantees: result.guarantees,
-        keptOutputs: result.keptOutputs,
-        commitment: result.commitment,
-        coSigners: result.coSigners,
-        movements: result.movements,
-      },
-    };
-  }
-
-  throw new VerifyError("badOutput", "the verifier returned invalid execution details");
-}
-
-function movement(value: unknown): value is ReviewedMovement {
-  return (
-    record(value) &&
-    (value.direction === "gives" || value.direction === "gets") &&
-    position(value.condition) &&
-    typeof value.mint === "string" &&
-    typeof value.mintReference === "string" &&
-    typeof value.amount === "string" &&
-    /^\d+$/.test(value.amount) &&
-    (value.decimals === null || (position(value.decimals) && value.decimals <= 255))
-  );
-}
-
-function keptOutput(value: unknown): value is { name: string; kind: string; value: string } {
-  return (
-    record(value) &&
-    typeof value.name === "string" &&
-    typeof value.kind === "string" &&
-    typeof value.value === "string"
-  );
 }
 
 export function parseProgramAddress(value: unknown): string {
@@ -385,61 +271,6 @@ export function parseRegistryInterface(value: unknown): Record<string, unknown> 
   if (record(response.interface)) return response.interface;
 
   throw new VerifyError("badOutput", "the verifier returned no interface document");
-}
-
-/// The form of a wallet's signed message, and whether a hardware wallet shows its text.
-export function parseSignedMessage(
-  value: unknown
-): Omit<OwnerSignature, "signature" | "ownerKind"> {
-  const response = answer(value);
-  const form = response.signedForm;
-
-  if (signedForm(form) && typeof response.hardwareReadable === "boolean")
-    return { signedForm: form, hardwareReadable: response.hardwareReadable };
-
-  throw new VerifyError("badOutput", "the verifier returned an invalid signed form");
-}
-
-export function parseOwnerSignatureStep(value: unknown): OwnerSignatureStep {
-  const refusal = record(value) && record(value.error) ? value.error : null;
-  if (
-    refusal !== null &&
-    (refusal.code === "unknownOwnerKind" || refusal.code === "wrongOwnerSignature") &&
-    typeof refusal.message === "string"
-  )
-    return { check: { kind: refusal.code, message: refusal.message } };
-
-  const response = answer(value);
-  if (strings(response.fetch)) return { fetch: response.fetch };
-
-  const verified = response.verified;
-  if (record(verified) && byte(verified.ownerKind))
-    return { check: { kind: "verified", ownerKind: verified.ownerKind } };
-
-  throw new VerifyError("badOutput", "the verifier returned an invalid owner signature check");
-}
-
-function byte(value: unknown): value is number {
-  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 255;
-}
-
-function signedForm(value: unknown): value is SignedForm {
-  if (!record(value)) return false;
-
-  switch (value.kind) {
-    case "text":
-      return true;
-    case "offchainV0":
-      return (
-        typeof value.applicationDomain === "string" &&
-        (value.format === 0 || value.format === 1 || value.format === 2) &&
-        strings(value.signers)
-      );
-    case "offchainV1":
-      return strings(value.signers);
-    default:
-      return false;
-  }
 }
 
 export function parseOwnerMessages(value: unknown): OwnerMessages {

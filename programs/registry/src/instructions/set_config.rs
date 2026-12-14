@@ -14,8 +14,7 @@ pub struct ChangeConfig {
     pub admin: Signer,
 }
 
-/// Each field that is set replaces the config's. The pause authority is not a field, because only
-/// the pause authority moves it (`set_definition_pause_authority`).
+/// Separate instructions govern changes to the pause authority and pause admin.
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
 pub struct ConfigChange {
     pub admin: Option<Address>,

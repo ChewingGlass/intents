@@ -95,6 +95,58 @@ pub struct LabelsRemovalV1<'a> {
     pub addresses: Vec<[u8; 32]>,
 }
 
+/// A new scope `["scope", creator, index]`. `lock` is `editable`, `narrowOnly` or `frozen`. Each
+/// entry is `<rule>` or `<rule> where <input> <op> <value> and ...`, as `scope_entries` reads it.
+#[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
+pub struct ScopeCreationV1<'a> {
+    pub index: u16,
+    pub authority: Address,
+    pub lock: &'a [u8],
+    pub maximum_age: u32,
+    pub entries: Vec<String>,
+}
+
+#[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
+pub struct ScopeWideningV1 {
+    pub scope: Address,
+    pub entries: Vec<String>,
+}
+
+/// `remove` names rules, and drops every entry of each. `replace` holds entries, and each one
+/// replaces the limits of the one entry of its rule.
+#[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
+pub struct ScopeNarrowingV1 {
+    pub scope: Address,
+    pub remove: Vec<String>,
+    pub replace: Vec<String>,
+}
+
+#[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
+pub struct ScopeLockChangeV1<'a> {
+    pub scope: Address,
+    pub lock: &'a [u8],
+}
+
+#[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
+pub struct ScopeAgeChangeV1 {
+    pub scope: Address,
+    pub seconds: u32,
+}
+
+/// Both addresses, or neither to clear the guard.
+#[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
+pub struct ScopeGuardChangeV1 {
+    pub scope: Address,
+    pub program: Option<Address>,
+    pub config: Option<Address>,
+}
+
+#[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
+pub struct ScopeAuthorityChangeV1 {
+    pub scope: Address,
+    pub new_authority: Address,
+}
+
 /// One administration change. Its borsh tag is the byte after the discriminator, and each
 /// implementation document states it as a literal, so a new variant goes at the end.
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
@@ -111,6 +163,13 @@ pub enum AdminChangeV1<'a> {
     CreateOrganization(NewOrganizationV1<'a>),
     AddLabels(LabelsAdditionV1<'a>),
     RemoveLabels(LabelsRemovalV1<'a>),
+    CreateScope(ScopeCreationV1<'a>),
+    WidenScope(ScopeWideningV1),
+    NarrowScope(ScopeNarrowingV1),
+    SetScopeLock(ScopeLockChangeV1<'a>),
+    SetScopeMaximumAge(ScopeAgeChangeV1),
+    SetScopeGuard(ScopeGuardChangeV1),
+    SetScopeAuthority(ScopeAuthorityChangeV1),
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
@@ -146,6 +205,15 @@ pub fn build_admin_v1(ctx: &mut Context<BuildAdminV1>, args: BuildAdminV1Args<'_
         }
         AdminChangeV1::AddLabels(change) => builder::change_labels::add_labels(&mut build, authority, change),
         AdminChangeV1::RemoveLabels(change) => builder::change_labels::remove_labels(&mut build, authority, change),
+        AdminChangeV1::CreateScope(change) => builder::change_scope::create(&mut build, authority, change),
+        AdminChangeV1::WidenScope(change) => builder::change_scope::widen(&mut build, authority, change),
+        AdminChangeV1::NarrowScope(change) => builder::change_scope::narrow(&mut build, authority, change),
+        AdminChangeV1::SetScopeLock(change) => builder::change_scope::set_lock(&mut build, authority, change),
+        AdminChangeV1::SetScopeMaximumAge(change) => {
+            builder::change_scope::set_maximum_age(&mut build, authority, change)
+        }
+        AdminChangeV1::SetScopeGuard(change) => builder::change_scope::set_guard(&mut build, authority, change),
+        AdminChangeV1::SetScopeAuthority(change) => builder::change_scope::set_authority(&mut build, authority, change),
     };
 
     finish(built, build)

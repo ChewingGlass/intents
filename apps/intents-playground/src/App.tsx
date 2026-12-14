@@ -1,14 +1,13 @@
 import type { ListedImplementation, ListedInterface } from "@sdp/intents-client/service";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Wallet } from "@/api";
 import { InterfacePage } from "@/components/InterfacePage";
-import { LabelRunDialog } from "@/components/LabelRunDialog";
 import { RegistryTree } from "@/components/RegistryTree";
-import { SettingsRunDialog } from "@/components/SettingsRunDialog";
 import { SidePanel, type Tab } from "@/components/SidePanel";
+import { VectorWallets } from "@/components/VectorWallets";
 import { describe } from "@/errors";
 import type { IntentOptions, Output } from "@/intent";
-import { queryClient, useAdapterMode, useRefreshRing, useRegistry, useWallets } from "@/queries";
+import { useAdapterMode, useRefreshRing, useRegistry, useWallets } from "@/queries";
 import { useIntentRequest, useSelection } from "@/workspace";
 
 const DEFAULT_OPTIONS: IntentOptions = {
@@ -17,6 +16,18 @@ const DEFAULT_OPTIONS: IntentOptions = {
 };
 
 export function App() {
+  const [vector, setVector] = useState(location.hash === "#vectors");
+
+  useEffect(() => {
+    const update = () => setVector(location.hash === "#vectors");
+    addEventListener("hashchange", update);
+    return () => removeEventListener("hashchange", update);
+  }, []);
+
+  return vector ? <VectorWallets /> : <RegistryApp />;
+}
+
+function RegistryApp() {
   const registry = useRegistry();
   const wallets = useWallets();
   const [options, setOptions] = useState(DEFAULT_OPTIONS);
@@ -60,6 +71,7 @@ export function App() {
       />
       <div className="content-wrap">
         <div className="content-card workspace">
+          <a href="#vectors">Vector wallets</a>
           <InterfaceView
             listed={listed}
             form={form}
@@ -94,12 +106,6 @@ export function App() {
           )}
         </div>
       </div>
-      <LabelRunDialog feePayer={form.feePayer} wallets={wallets.data ?? []} />
-      <SettingsRunDialog
-        feePayer={form.feePayer}
-        wallets={wallets.data ?? []}
-        onSaved={() => void queryClient.invalidateQueries({ queryKey: ["bunker"] })}
-      />
     </div>
   );
 }

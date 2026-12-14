@@ -5,9 +5,8 @@ import {
   type Registry,
 } from "@sdp/intents-client/service";
 import { useState } from "react";
-import { LabelsSection } from "@/components/LabelsSection";
 import { describe } from "@/errors";
-import { useBunkerMode, useCircuitVersion } from "@/queries";
+import { useCircuitVersion } from "@/queries";
 import {
   ancestorKeys,
   HOME_ORGANIZATION,
@@ -41,7 +40,6 @@ export function RegistryTree(props: Props) {
   const [query, setQuery] = useState("");
   const [browseToggles, setBrowseToggles] = useState<Record<string, boolean>>({});
   const [searchToggles, setSearchToggles] = useState<Record<string, boolean>>({});
-  const bunkerMode = useBunkerMode();
 
   const visible = registry.implementations.filter(
     (implementation) => showUnapproved || implementation.approved
@@ -94,8 +92,6 @@ export function RegistryTree(props: Props) {
             <div className="tree-empty">Nothing matches “{query.trim()}”.</div>
           )}
         </nav>
-
-        {bunkerMode && <LabelsSection />}
       </div>
 
       <div className="sb-bottom">

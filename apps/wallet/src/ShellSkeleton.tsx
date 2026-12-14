@@ -9,7 +9,7 @@ import { Card } from "@solana/ui/card";
 import { icon } from "@solana/ui/icon";
 import { Sidebar } from "@solana/ui/sidebar";
 
-const BunkerIcon = icon(RiShieldKeyholeLine, RiShieldKeyholeFill);
+const BrandIcon = icon(RiShieldKeyholeLine, RiShieldKeyholeFill);
 
 const NAV_ITEMS = 5;
 
@@ -34,9 +34,9 @@ export function ShellSkeleton() {
           <Sidebar.Header>
             <Sidebar.Item render={<span />}>
               <Avatar.Root shape="square" className="bg-brand text-on-brand">
-                <BunkerIcon aria-hidden />
+                <BrandIcon aria-hidden />
               </Avatar.Root>
-              Bunker
+              Wallet
               <Badge size="sm" tone="warning">
                 Devnet
               </Badge>

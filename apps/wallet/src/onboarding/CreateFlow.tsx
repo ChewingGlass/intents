@@ -8,17 +8,17 @@ import { Field } from "@solana/ui/field";
 import { Steps } from "@solana/ui/steps";
 import { useState } from "react";
 
-import { OpenBunker } from "@/onboarding/OpenBunker";
+import { OpenWallet } from "@/onboarding/OpenWallet";
 import type { OwnerKeyEnrolled } from "@/onboarding/owner-key";
 import { PasskeyStep } from "@/onboarding/PasskeyStep";
 import { RecoveryPhrase } from "@/onboarding/RecoveryPhrase";
 
-const STEPS = ["Recovery phrase", "Passkey", "Bunker"];
+const STEPS = ["Recovery phrase", "Passkey", "Wallet"];
 
 type Phase =
   | { kind: "phrase"; mnemonic: Mnemonic }
   | { kind: "passkey"; mnemonic: Mnemonic }
-  | { kind: "bunker"; enrolled: OwnerKeyEnrolled };
+  | { kind: "wallet"; enrolled: OwnerKeyEnrolled };
 
 const stepOf = (phase: Phase): number =>
   phase.kind === "phrase" ? 0 : phase.kind === "passkey" ? 1 : 2;
@@ -48,10 +48,10 @@ export function CreateFlow({ onDone }: { onDone: () => void }) {
       {phase.kind === "passkey" && (
         <PasskeyStep
           mnemonic={phase.mnemonic}
-          onEnrolled={(enrolled) => setPhase({ kind: "bunker", enrolled })}
+          onEnrolled={(enrolled) => setPhase({ kind: "wallet", enrolled })}
         />
       )}
-      {phase.kind === "bunker" && <OpenBunker enrolled={phase.enrolled} onDone={onDone} />}
+      {phase.kind === "wallet" && <OpenWallet enrolled={phase.enrolled} onDone={onDone} />}
     </div>
   );
 }
@@ -67,8 +67,8 @@ export function WritePhrase(props: { mnemonic: Mnemonic; onSaved: () => void }) 
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <Alert.Title>This page shows the words once</Alert.Title>
           <Alert.Description>
-            Write the 24 words on paper, in order. Anyone who has them controls your bunker. If you
-            lose them and your passkey, nobody can recover the bunker.
+            Write the 24 words on paper, in order. Anyone who has them controls your wallet. If you
+            lose them and your passkey, nobody can recover the wallet.
           </Alert.Description>
         </div>
       </Alert.Root>

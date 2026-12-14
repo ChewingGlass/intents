@@ -178,149 +178,6 @@
   color: var(--emph-h);
 }
 
-/* Labels in the sidebar: the bunker's book, then each organization list that suggests input values. */
-
-.labels {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding-top: 16px;
-  border-top: 1px solid var(--border-xl);
-}
-
-.labels-title {
-  padding: 0 10px;
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--emph-xh);
-}
-
-.labels-list {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.labels-list > summary {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 10px;
-  border-radius: 10px;
-  font-size: 14px;
-  font-weight: 550;
-  color: var(--emph-h);
-  cursor: pointer;
-}
-
-.labels-list > summary:hover {
-  background: var(--t4);
-}
-
-.label-row {
-  padding: 4px 10px 4px 20px;
-  font-size: 13px;
-}
-
-.label-row-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  color: var(--emph-h);
-}
-
-.label-row-top .badge {
-  padding: 2px 8px;
-  font-size: 11px;
-}
-
-.label-row-meta {
-  font-size: 12px;
-  color: var(--emph-l);
-}
-
-.labels-save {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-  padding: 6px 10px 0 20px;
-}
-
-.labels-save .tree-empty {
-  padding: 0;
-  font-size: 12px;
-}
-
-/* The form that adds one label to the bunker's book, under an input or a message. */
-
-.label-current {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.label-current .input-hint {
-  margin-top: 4px;
-}
-
-.label-add {
-  height: 24px;
-  margin-top: 4px;
-  padding: 0 6px;
-  font-size: 12px;
-}
-
-.label-form {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-top: 6px;
-  padding: 10px 12px;
-  border: 1px solid var(--border-l);
-  border-radius: 10px;
-  background: white;
-}
-
-.label-form-head {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--emph-m);
-}
-
-.label-form .label-kind {
-  flex: 0 0 110px;
-}
-
-.label-form-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-}
-
-.label-run-dialog {
-  width: min(640px, calc(100vw - 32px));
-  max-height: calc(100vh - 64px);
-  padding: 20px;
-  border: 1.5px solid var(--border-l);
-  border-radius: 12px;
-  background: white;
-  overflow-y: auto;
-}
-
-.label-run-dialog::backdrop {
-  background: rgba(28, 28, 29, 0.32);
-}
-
-.label-run-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 12px;
-}
-
 .workspace {
   flex-direction: row;
 }
@@ -382,14 +239,6 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-}
-
-.bunker-settings {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  border-top: 1px solid var(--border-l);
-  padding-top: 12px;
 }
 
 .wallet-choice {
@@ -508,12 +357,6 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
-}
-
-.side-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
 }
 
 .side-actions.row {
@@ -927,18 +770,6 @@
   color: var(--emph-l);
 }
 
-.chip-label {
-  margin-left: 4px;
-  padding: 0 4px;
-  border: none;
-  border-radius: 4px;
-  background: var(--t4);
-  font-family: var(--font);
-  font-size: 12px;
-  color: var(--emph-m);
-  cursor: pointer;
-}
-
 .approval-exact > summary,
 .inside > summary {
   cursor: pointer;
@@ -1024,31 +855,6 @@
   gap: 8px;
   font-size: 13px;
   color: var(--emph-m);
-}
-
-/* The text that the bunker's owner signs. The card wraps it so that every byte shows. */
-.bunker-signs {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 14px 16px;
-  background: var(--gray-50);
-  border: 2px solid var(--blue-tx);
-  border-radius: 12px;
-}
-
-.bunker-signs-head {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.bunker-signs pre.bunker-text {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 14px;
-  line-height: 21px;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
 
 .long-value {

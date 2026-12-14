@@ -29,8 +29,6 @@ export interface ActionWalk {
 }
 
 const DEFAULT = ["chewing.glass"];
-/// The bunker organization publishes the admin actions. A person adds it on the Registry page.
-const WITH_BUNKER = ["chewing.glass", "bunker"];
 
 const type = (text: string): Keystroke => ({ type: text });
 const pick = (text: string): Keystroke => ({ pick: text });
@@ -410,7 +408,7 @@ export const WALKS: ActionWalk[] = [
     [
       "set-pause-authority",
       "chewing.glass/registry.setDefinitionPauseAuthority",
-      `hand definition pause authority to ${RECIPIENT}`,
+      `set definition pause authority to ${RECIPIENT}`,
     ],
     [
       "gate-organizations",
@@ -433,56 +431,6 @@ export const WALKS: ActionWalk[] = [
       ...(refused.includes(name) ? { blocked: "the vault holds no program buffer" } : {}),
     })
   ),
-  {
-    name: "propose-bunker-owner",
-    interface: "bunker/owner.propose",
-    organizations: WITH_BUNKER,
-    keys: [type(`propose new bunker key ${RECIPIENT} until 1797000000 `)],
-    command: `propose new bunker key ${RECIPIENT} until 1797000000`,
-  },
-  {
-    name: "cancel-bunker-owner-proposal",
-    interface: "bunker/owner.cancelProposal",
-    organizations: WITH_BUNKER,
-    keys: [type("cancel bunker owner proposal ")],
-    command: "cancel bunker owner proposal",
-  },
-  {
-    name: "set-config-authority",
-    interface: "bunker/configAuthority.set",
-    organizations: WITH_BUNKER,
-    keys: [type(`set bunker config authority to ${RECIPIENT} `)],
-    command: `set bunker config authority to ${RECIPIENT}`,
-  },
-  {
-    name: "narrow-scope",
-    interface: "bunker/scope.narrow",
-    organizations: WITH_BUNKER,
-    keys: [type("narrow scope by chewing.glass/token.transfer ")],
-    command: "narrow scope by chewing.glass/token.transfer",
-  },
-  {
-    name: "widen-scope",
-    interface: "bunker/scope.widen",
-    organizations: WITH_BUNKER,
-    keys: [type("widen scope by chewing.glass/token.transfer ")],
-    command: "widen scope by chewing.glass/token.transfer",
-  },
-  {
-    name: "configure-lifetime",
-    interface: "bunker/settings.configure",
-    organizations: WITH_BUNKER,
-    keys: [type("set maximum message lifetime to 600 ")],
-    command: "set maximum message lifetime to 600",
-    values: { maxMessageAgeSeconds: "600" },
-  },
-  {
-    name: "add-vault",
-    interface: "bunker/vault.add",
-    organizations: WITH_BUNKER,
-    keys: [type("add vault 1 ")],
-    command: "add vault 1",
-  },
   ...[
     ["approve-transaction", "chewing.glass/multisig.approve", "approve transaction 1"],
     ["approve-change", "chewing.glass/multisig.approveConfig", "approve change 1"],

@@ -1,28 +1,13 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-use super::plan::PlanRequest;
 use crate::intents::progress::Progress;
-use crate::wallets::{Execution, Wallet};
-
-#[derive(Deserialize)]
-pub(crate) struct StartRequest {
-    #[serde(default)]
-    pub wallet: Option<Wallet>,
-    #[serde(default)]
-    pub execution: Execution,
-    #[serde(flatten)]
-    pub plan: PlanRequest,
-}
 
 #[derive(Deserialize)]
 pub(crate) struct ContinueRequest {
     pub progress: Progress,
     #[serde(default, deserialize_with = "null_strings")]
     pub signatures: Vec<String>,
-    /// How the owner's wallet signed the text that the first signature signs.
-    #[serde(default, rename = "signedForm")]
-    pub signed_form: Option<serde_json::Value>,
     pub built: Option<BuiltRequest>,
     #[serde(default)]
     pub stop: bool,

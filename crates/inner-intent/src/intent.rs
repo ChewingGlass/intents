@@ -1,6 +1,5 @@
-use alloc::borrow::ToOwned;
-use alloc::string::String;
 use alloc::vec::Vec;
+use core::num::NonZeroU64;
 
 use pinocchio::account::Ref;
 use pinocchio::cpi::{invoke_signed_with_slice, Seed, Signer};
@@ -8,14 +7,12 @@ use pinocchio::error::ProgramError;
 use pinocchio::instruction::{InstructionAccount, InstructionView};
 use pinocchio::{AccountView, Address, ProgramResult};
 use sdp_intents_spec::builder::{IndexedInstruction, IndexedInstructions, IndexedMetaV1};
-use sdp_intents_spec::labels::Labels;
 use sdp_intents_spec::scratch::IntentScratch;
-use sdp_intents_spec::verify_args::INNER_FIXED_ACCOUNTS;
-use sdp_intents_spec::{Address as SpecAddress, END_INTENT};
+use sdp_intents_spec::verify_args::{INNER_FIXED_ACCOUNTS, INNER_SIGNED_TEXT_POLICY};
+use sdp_intents_spec::END_INTENT;
 
 use crate::check_data::CheckData;
 use crate::fresh::FreshAccount;
-use crate::steps::{Step, Steps};
 use crate::{discriminator, InnerError, Pda, PdaSigner, RentPolicy, SignedTextPolicy, REGISTRY};
 
 /// The check's fee payer, which funds the scratch account, and the scratch account, which the
@@ -62,6 +59,17 @@ pub struct PdaRentAllowance {
     pub max_lamports: u64,
 }
 
+pub struct ScopedCheck<'a> {
+    pub scope: &'a AccountView,
+    pub guard: Option<GuardCheck<'a>>,
+}
+
+pub struct GuardCheck<'a> {
+    pub accounts: &'a [AccountView; 4],
+    pub vector: &'a AccountView,
+    pub sysvar: &'a AccountView,
+}
+
 impl<'a> InnerIntent<'a> {
     /// The caller selects the payer and label policies. Request data cannot waive these checks.
     pub fn as_pda(
@@ -101,56 +109,101 @@ impl<'a> InnerIntent<'a> {
             .then_some(PdaRentAllowance { payer: *self.pda.address(), max_lamports: self.data.rent_cap_lamports })
     }
 
-    /// The label that a hinted entry of the PDA's own book gives the PDA. The registry prints it in
-    /// place of the PDA's address, so the program's own lines can name the PDA the same way.
-    pub fn signer_label(&self) -> Result<Option<String>, InnerError> {
-        let Some(book) = self.data.book else { return Ok(None) };
-        let Some(account) = self.accounts.iter().find(|account| account.address().to_bytes() == book) else {
-            return Ok(None);
-        };
-
-        if !account.owned_by(&REGISTRY) {
-            return Ok(None);
-        }
-
-        let data = account.try_borrow().map_err(|_| InnerError::BadData)?;
-        let labels = Labels::parse(&data).map_err(|_| InnerError::BadData)?;
-        let signer = SpecAddress(self.pda.address().to_bytes());
-
-        Ok(labels.hinted_label(self.data.hints, &signer).map(ToOwned::to_owned))
-    }
-
-    /// The program that runs the intent.
-    pub(crate) fn program(&self) -> &Address {
-        self.pda.program()
-    }
-
     /// The check's expiry, which a signed text names.
     pub fn expires_at(&self) -> u64 {
         self.data.expires_at
+    }
+
+    pub fn guarded_accounts(&self) -> Result<&'a [AccountView], InnerError> {
+        self.accounts
+            .get(INNER_FIXED_ACCOUNTS..)
+            .and_then(|indexed| indexed.get(self.data.guarded_range().ok()?))
+            .ok_or(InnerError::WrongAccount)
     }
 
     /// Calls `begin_inner_intent` with the check's data and `outputs`. The registry writes the
     /// guards and the intent's part of the text to the scratch account, which it creates.
     pub fn begin(self, outputs: OutputPolicy) -> Result<BegunIntent<'a>, ProgramError> {
         let data = [self.check, &[outputs.byte()]].concat();
-        self.call_registry(&data)?;
+        self.call_registry(&data, RegistryWrites::FeePayerAndScratch, self.accounts)?;
 
         Ok(BegunIntent { intent: self })
     }
 
-    fn call_registry(&self, data: &[u8]) -> ProgramResult {
-        let metas: Vec<InstructionAccount<'_>> = (0..)
-            .zip(self.accounts)
-            .map(|(at, view)| {
-                let writes = (at == FEE_PAYER || at == SCRATCH) && view.is_writable();
+    /// Preserves the writable flags of a span that another top-level instruction executes.
+    pub fn begin_for_passed_span(
+        self,
+        issued_at: u64,
+        scope: Option<ScopedCheck<'_>>,
+        declared_outflow: Option<NonZeroU64>,
+    ) -> Result<BegunIntent<'a>, ProgramError> {
+        self.call_signed_text(issued_at, INNER_SIGNED_TEXT_POLICY, scope, declared_outflow)?;
 
-                InstructionAccount::new(view.address(), writes, view.is_signer())
+        Ok(BegunIntent { intent: self })
+    }
+
+    pub fn preview_passed_span(&self, issued_at: u64, scope: Option<ScopedCheck<'_>>) -> Result<Vec<u8>, ProgramError> {
+        self.call_signed_text(issued_at, sdp_intents_spec::verify_args::INNER_PREVIEW_SIGNED_TEXT_POLICY, scope, None)?;
+        let data = pinocchio::cpi::get_return_data().ok_or(ProgramError::InvalidInstructionData)?;
+
+        if data.program_id() != &REGISTRY {
+            return Err(ProgramError::IncorrectProgramId);
+        }
+
+        Ok(data.as_slice().to_vec())
+    }
+
+    fn call_signed_text(
+        &self,
+        issued_at: u64,
+        policy: u8,
+        scope: Option<ScopedCheck<'_>>,
+        declared_outflow: Option<NonZeroU64>,
+    ) -> ProgramResult {
+        let tag = [u8::from(scope.is_some())];
+        let scope_key = scope.as_ref().map_or(&[][..], |scope| scope.scope.address().as_ref());
+        let outflow_tag = [u8::from(declared_outflow.is_some())];
+        let outflow = declared_outflow.map(|outflow| outflow.get().to_le_bytes());
+        let outflow = outflow.as_ref().map_or(&[][..], |outflow| outflow.as_slice());
+        let data = [
+            self.check,
+            &[policy],
+            self.pda.address().as_ref(),
+            &issued_at.to_le_bytes(),
+            &tag,
+            scope_key,
+            &outflow_tag,
+            outflow,
+        ]
+        .concat();
+
+        match scope {
+            Some(scope) => {
+                let guard =
+                    scope.guard.iter().flat_map(|guard| guard.accounts.iter().chain([guard.vector, guard.sysvar]));
+                let accounts: Vec<_> = self.accounts.iter().chain(guard).chain([scope.scope]).copied().collect();
+
+                self.call_registry(&data, RegistryWrites::AsPassed, &accounts)
+            }
+            None => self.call_registry(&data, RegistryWrites::AsPassed, self.accounts),
+        }
+    }
+
+    fn call_registry(&self, data: &[u8], writes: RegistryWrites, accounts: &[AccountView]) -> ProgramResult {
+        let metas: Vec<InstructionAccount<'_>> = (0..)
+            .zip(accounts)
+            .map(|(at, view)| {
+                let writable = match writes {
+                    RegistryWrites::AsPassed => true,
+                    RegistryWrites::FeePayerAndScratch => at == FEE_PAYER || at == SCRATCH,
+                } && view.is_writable();
+
+                InstructionAccount::new(view.address(), writable, view.is_signer())
             })
             .collect();
         let instruction = InstructionView { program_id: &REGISTRY, accounts: &metas, data };
 
-        invoke_signed_with_slice(&instruction, self.accounts, &[])
+        invoke_signed_with_slice(&instruction, accounts, &[])
     }
 
     /// An earlier instruction can fund or assign a fresh signer.
@@ -171,8 +224,8 @@ impl<'a> InnerIntent<'a> {
         Ok(())
     }
 
-    /// Runs an instruction of another program as the PDA. [`crate::Steps`] hands a call of the
-    /// program that runs the intent back to that program.
+    /// Runs an instruction of another program as the PDA. A call of the program that runs the intent
+    /// is refused.
     pub(crate) fn invoke(
         &self,
         signer: &PdaSigner<'_>,
@@ -206,6 +259,15 @@ impl<'a> InnerIntent<'a> {
     }
 }
 
+/// Which accounts of a registry call keep their writable flag.
+#[derive(Clone, Copy)]
+enum RegistryWrites {
+    /// Every writable account stays writable.
+    AsPassed,
+    /// Only the fee payer and the scratch account stay writable.
+    FeePayerAndScratch,
+}
+
 fn cpi_meta<'a>(meta: &IndexedMetaV1, address: &'a Address) -> Result<InstructionAccount<'a>, InnerError> {
     let role = meta.role().map_err(|_| InnerError::BadData)?;
 
@@ -233,18 +295,6 @@ impl<'a> BegunIntent<'a> {
     /// the begin call wrote and closes the scratch account. It refuses every call of the program
     /// that runs the intent.
     pub fn run(self, signer: PdaSigner<'a>) -> ProgramResult {
-        let mut steps = self.steps(signer, &[])?;
-
-        match steps.advance()? {
-            Step::Ended(_) => Ok(()),
-            Step::Own(_) => Err(InnerError::CallsCaller.into()),
-        }
-    }
-
-    /// The checked instructions as steps, signed by `signer`, which must be the PDA of
-    /// [`InnerIntent::as_pda`]. A call of the program that runs the intent is a step only when its
-    /// data starts with one of `own_calls`, so that program runs it itself.
-    pub fn steps(self, signer: PdaSigner<'a>, own_calls: &'a [[u8; 8]]) -> Result<Steps<'a>, ProgramError> {
         if signer.pda() != self.intent.pda {
             return Err(InnerError::WrongAccount.into());
         }
@@ -254,7 +304,13 @@ impl<'a> BegunIntent<'a> {
             IndexedInstructions::parse(self.intent.data.instructions).map_err(|_| InnerError::BadData)?;
         self.intent.check_signers(instructions, indexed)?;
 
-        Ok(Steps::new(self.intent, signer, indexed, instructions, own_calls))
+        for instruction in instructions {
+            let instruction = instruction.map_err(|_| InnerError::BadData)?;
+
+            self.intent.invoke(&signer, &instruction, indexed)?;
+        }
+
+        self.intent.end(indexed)
     }
 }
 

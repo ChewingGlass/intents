@@ -459,8 +459,7 @@ fn document_name(document: &[u8]) -> Option<String> {
     name.map(text)
 }
 
-/// The registry's admin, whether only the admin creates organizations, and the definition pause
-/// authority. `null` before the registry holds its config.
+/// The registry config. The listing returns `null` before the config exists.
 async fn config_json(chain: &CachedRpc) -> Result<Value, ServiceError> {
     let address = config_address().map_err(ServiceError::bad_document)?;
     let mut accounts = chain.accounts(&[address], Freshness::Live).await?.into_iter();
@@ -472,6 +471,7 @@ async fn config_json(chain: &CachedRpc) -> Result<Value, ServiceError> {
         "admin": base58(config.admin()),
         "organizationsGated": config.organizations_gated(),
         "definitionPauseAuthority": base58(config.pause_authority()),
+        "definitionPauseAdmin": base58(config.pause_admin()),
     }))
 }
 
@@ -552,15 +552,16 @@ mod tests {
         json!({ "context": { "slot": 5 }, "value": [account] })
     }
 
-    /// The config names the admin and the pause authority. An account at the config address that
-    /// the registry does not own is no config.
     #[tokio::test]
-    async fn the_config_names_the_admin_the_gate_and_the_pause_authority() {
+    async fn the_config_lists_the_gate_and_all_three_roles() {
         use solana_rpc_client_api::request::RpcRequest;
 
         let admin = Address([6; 32]);
         let pauser = Address([8; 32]);
-        let data = [&sdp_intents_registry_client::CONFIG_DISCRIMINATOR[..], &admin.0, &[1], &pauser.0].concat();
+        let pause_admin = Address([9; 32]);
+        let data =
+            [sdp_intents_registry_client::CONFIG_DISCRIMINATOR.as_slice(), &admin.0, &[1], &pauser.0, &pause_admin.0]
+                .concat();
         let config = |owner: &Address| {
             let mocks = [(RpcRequest::GetMultipleAccounts, config_answer(owner, &data))];
             let service = crate::tests::service_with(mocks.into_iter().collect());
@@ -568,9 +569,13 @@ mod tests {
             async move { config_json(&service.chain).await.unwrap() }
         };
 
-        let listed =
-            json!({ "admin": base58(&admin), "organizationsGated": true, "definitionPauseAuthority": base58(&pauser) });
+        let listed = json!({
+            "admin": base58(&admin),
+            "organizationsGated": true,
+            "definitionPauseAuthority": base58(&pauser),
+            "definitionPauseAdmin": base58(&pause_admin),
+        });
         assert_eq!(config(&REGISTRY_PROGRAM).await, listed);
-        assert_eq!(config(&Address([9; 32])).await, Value::Null);
+        assert_eq!(config(&Address([10; 32])).await, Value::Null);
     }
 }

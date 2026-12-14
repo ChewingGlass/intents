@@ -1,0 +1,18 @@
+{
+  "spec": "sdp-intents@2",
+  "kind": "interface",
+  "id": "chewing.glass/test.tokenApprove",
+  "version": "1.0.0",
+  "inputs": [
+    { "name": "wallet", "type": "address", "signer": true },
+    { "name": "account", "type": "address" },
+    { "name": "mint", "type": "mint" },
+    { "name": "delegate", "type": "address" },
+    { "name": "amount", "type": "u64" }
+  ],
+  "outputs": [],
+  "display": "Approve {inputs.delegate} to spend {inputs.amount} {inputs.mint} from {inputs.account} of {inputs.wallet}",
+  "postConditions": [
+    { "delegates": { "from": "{inputs.wallet}", "mint": "{inputs.mint}", "to": "{inputs.delegate}", "max": "{inputs.amount}" } }
+  ]
+}

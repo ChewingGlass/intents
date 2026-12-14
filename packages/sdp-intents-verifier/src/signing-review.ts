@@ -1,35 +1,19 @@
 import { encodeInput } from "#/codec";
 import { VerifyError } from "#/error";
-import type { BunkerOpening, OwnerContext } from "#/owner-review";
 import { parseSigningReview } from "#/responses";
-import { getMultipleAccounts } from "#/rpc";
 import { SigningAccounts, type SigningRpc } from "#/signing-rpc";
-import type {
-  Account,
-  ReviewedFlowStep,
-  ReviewedSigning,
-  SignedForm,
-  VerifiedTransaction,
-} from "#/types";
+import type { Account, ReviewedFlowStep, ReviewedSigning, VerifiedTransaction } from "#/types";
 import type { WasmModule } from "#/wasm";
-
-type Administration = OwnerContext & { feePayer: string };
-
-/// The owner's signature of the open text, which an open carries. The open's signers are the fee
-/// payer and the create key.
-interface OwnerOpen {
-  ownerKind: number;
-  signature: string;
-  signedForm: SignedForm;
-}
 
 export type FlowCursor =
   | { kind: "forward" | "recovery"; next: number; key: string | null }
   | { kind: "complete" };
 
-export type SigningReviewRequest =
-  | { kind: "registry"; request: object; flow: FlowCursor }
-  | (Administration & BunkerOpening & OwnerOpen & { kind: "open" });
+export interface SigningReviewRequest {
+  kind: "registry";
+  request: object;
+  flow: FlowCursor;
+}
 
 const MAX_ROUNDS = 12;
 
@@ -65,7 +49,7 @@ export class ReviewedTransaction {
     const encoded = btoa(String.fromCharCode(...bytes));
     const input = new TextEncoder().encode(JSON.stringify({ ...request, message: encoded }));
     const accounts = new Map<string, Account | null>();
-    const signingAccounts = request.kind === "registry" ? await SigningAccounts.open(rpc) : null;
+    const signingAccounts = await SigningAccounts.open(rpc);
 
     for (let round = 0; round < MAX_ROUNDS; round += 1) {
       const result = parseSigningReview(
@@ -73,10 +57,7 @@ export class ReviewedTransaction {
       );
       if ("reviewed" in result) return new ReviewedTransaction(bytes, result.reviewed);
 
-      const fetched =
-        signingAccounts === null
-          ? await getMultipleAccounts(typeof rpc === "string" ? rpc : rpc.primary, result.fetch)
-          : await signingAccounts.read(result.fetch);
+      const fetched = await signingAccounts.read(result.fetch);
       for (const [index, address] of result.fetch.entries()) {
         accounts.set(address, fetched[index] ?? null);
       }

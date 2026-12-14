@@ -14,7 +14,7 @@ export function isTestWallet(wallet: StandardWallet): boolean {
 }
 
 /// A new in-page key that supports `standard:connect` and `solana:signMessage` only. It signs no
-/// transaction, so it acts only through a bunker.
+/// transaction, so it serves a page that needs a message signature, such as a private derivation.
 export async function createTestWallet(): Promise<StandardWallet> {
   const keys = await crypto.subtle.generateKey("Ed25519", false, ["sign", "verify"]);
   const publicKey = new Uint8Array(await crypto.subtle.exportKey("raw", keys.publicKey));

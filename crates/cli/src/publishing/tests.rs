@@ -19,7 +19,10 @@ fn definitions() -> Tree {
 /// The registry config, gated to `admin` or open.
 fn config(admin: Address, gated: bool) -> HashMap<Address, Account> {
     let pause_authority = Address([9; 32]);
-    let data = [registry::CONFIG_DISCRIMINATOR.as_slice(), &admin.0, &[u8::from(gated)], &pause_authority.0].concat();
+    let pause_admin = Address([10; 32]);
+    let data =
+        [registry::CONFIG_DISCRIMINATOR.as_slice(), &admin.0, &[u8::from(gated)], &pause_authority.0, &pause_admin.0]
+            .concat();
     let account = Account { owner: registry::REGISTRY_PROGRAM, lamports: 1, data };
 
     HashMap::from([(registry::config_address().unwrap(), account)])
@@ -91,6 +94,12 @@ fn plans_an_empty_registry_in_the_order_that_it_accepts() {
         position("publish chewing.glass/system.token.transfer@1.0.3")
             < position("approve chewing.glass/system.token.transfer@1.0.3")
     );
+
+    for version in ["1.0.0", "2.0.0"] {
+        let interface = format!("publish chewing.glass/registry.setDefinitionPauseAuthority@{version}");
+        let implementation = format!("publish chewing.glass/sdp.registry.setDefinitionPauseAuthority@{version}");
+        assert!(position(&interface) < position(&implementation));
+    }
 
     assert!(steps.last().is_some_and(|step| step.starts_with("set the head of ")));
     assert_eq!(steps.iter().collect::<std::collections::HashSet<_>>().len(), steps.len());

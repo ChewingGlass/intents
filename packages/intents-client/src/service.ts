@@ -1,19 +1,6 @@
 // The intents service's routes and types, as `crates/service/src/lib.rs` lists them. Every
 // document comes from the service, which reads it from the registry.
 
-import type { SignedForm } from "@sdp/intents-verifier";
-
-/// The owner's base58 signature of a bunker's text, and how the owner's wallet signed it.
-export interface SignedText {
-  signature: string;
-  signedForm: SignedForm;
-}
-
-/// The owner's signature of its open text, and the `owner_kind` that verifies it.
-export interface SignedOpen extends SignedText {
-  ownerKind: number;
-}
-
 export type Recipe =
   | "static"
   | "program"
@@ -268,6 +255,7 @@ export interface RegistryConfig {
   organizationsGated: boolean;
   /// The key that pauses and unpauses any definition, or `null` before the admin names one.
   definitionPauseAuthority: string | null;
+  definitionPauseAdmin: string | null;
 }
 
 export interface Registry {
@@ -385,32 +373,6 @@ export function knownIntents(plan: Pick<Plan, "intents" | "flowIntent">): string
 export interface SignStep extends Omit<Plan, "request" | "rpcCalls"> {
   name: string;
   signs: "transaction" | "digest" | "message";
-  /// `bunker` when the transaction runs a bunker's signed text: the bunker checks the text onchain,
-  /// so no segment is there for a verifier to check. The service sets it, so the page reads it as
-  /// a label only. The wallet reads a relay's shape from the transaction itself.
-  checkedBy?: "bunker";
-  /// The transaction that writes the owner's signature to the fee payer's buffer, when the bunker's
-  /// execute does not fit one transaction with it. It lands before `transaction`, which reads it.
-  signatureBuffer?: Plan["transaction"] | null;
-}
-
-/// A bunker's text (`programs/bunker`): the owner's wallet signs it in place of a transaction, and
-/// the caller sends the signature back in `continue`.
-export interface TextStep {
-  name: string;
-  signs: "text";
-  signer: string;
-  text: string;
-  /// The unsigned message that the owner reviews.
-  reviewMessage?: string;
-  /// The bunker, the vault that runs the text and its index, the lane that the text names, and the
-  /// lane's nonce in base58.
-  bunker: { account: string; vault: string; vaultIndex: number; lane: number; nonce: string };
-  display: string[];
-  /// The sentence of each postcondition of each intent, which the spec words from its check.
-  guarantees: string[][];
-  /// Each output of the intents that the interface gives a label kind, such as a new multisig.
-  keptOutputs?: KeptOutput[];
 }
 
 /// An output that an interface gives a label kind, with its value, so a client can keep the
@@ -421,17 +383,13 @@ export interface KeptOutput {
   value: string;
 }
 
-export function isTextStep(step: SignStep | TextStep): step is TextStep {
-  return step.signs === "text";
-}
-
 /// What the caller does next (`DESIGN.md`, 4.1).
 export type Next =
   /// `then` is `done` when the request is done once these transactions land.
   | {
       kind: "sign";
       land: "inOrder" | "bundle";
-      steps: (SignStep | TextStep)[];
+      steps: SignStep[];
       then: "done" | "continue";
     }
   | { kind: "build"; step: string; spend: Record<string, unknown> }
@@ -536,12 +494,10 @@ export interface ReadsAnswer {
   rpcCalls: Record<string, number>;
 }
 
-/// The body of `POST /v1/intents/continue`. `signedForm` is how the owner's wallet signed the
-/// text that the first signature signs.
+/// The body of `POST /v1/intents/continue`.
 export interface ContinueBody {
   progress: Record<string, unknown>;
   signatures?: string[];
-  signedForm?: SignedForm;
   /// The spend that the caller's wallet built for the last `build`.
   built?: Record<string, unknown>;
   /// Stops the flow. The service then plans the recovery of the last step that landed.
@@ -563,95 +519,6 @@ interface ErrorBody {
   error?: { code: string; message: string; details: unknown };
 }
 
-/// A lane of a bunker and the nonce that a text on it names.
-export interface BunkerLane {
-  lane: number;
-  nonce: string;
-}
-
-/// A bunker (`programs/bunker`) and one of its vaults, which holds the funds. The bunker is the
-/// address of the create key that signed its `open`, and the vault the address of the bunker and
-/// `vaultIndex`. Before `open`, `opened` is false, the bunker has no owner and no lanes: `open`
-/// seeds the epoch with the newest slot hash. The owner can change, so a caller reads it here.
-export interface Bunker {
-  maxMessageAgeSeconds: number;
-  /// Whether the vault's wallet lookup names this bunker and index, so the service runs its texts.
-  walletRegistered: boolean;
-  owner: string | null;
-  ownerKind: number | null;
-  createKey: string | null;
-  bunker: string;
-  vaultIndex: number;
-  vault: string;
-  /// The vault's book, whose labels the bunker's text prints.
-  book: string;
-  opened: boolean;
-  lanes: BunkerLane[];
-  /// The nonce that a cancel of every text names, or `null` before `open`.
-  epochNonce: string | null;
-  /// The intents that the vault runs, or `null` before `open`.
-  scope: BunkerScope | null;
-  relay?: RelayQuote | null;
-}
-
-/// A bunker that the owner's key account lists and that still names the owner, at its default
-/// vault. A page derives the same list itself with `Verifier.ownedBunkers`.
-export interface OwnerBunker {
-  bunker: string;
-  vault: string;
-  createKey: string;
-}
-
-/// The owner's open of the bunker of `createKey`. `open` is the owner's signature of the open text,
-/// or `null` to ask for the text. A relayed open answers its message first. `createKeySigned`
-/// carries that message and the create key's base58 signature of it, and the relay sends it.
-export interface BunkerWalletRequest {
-  createKey: string;
-  owner: string;
-  /// The key that pays and signs, or `null` for the local Kora relay.
-  feePayer: string | null;
-  open: SignedOpen | null;
-  createKeySigned?: { messageBytes: string; signature: string } | null;
-}
-
-/// The answer to a `BunkerWalletRequest`: the open text to sign, the open's message for the fee
-/// payer and the create key to sign, or the relay's signature once the bunker is open. All are
-/// `null` for a bunker that was open before.
-export interface BunkerWalletAnswer {
-  wallet: { address: string; type: "bunker" };
-  signature: string | null;
-  transaction: NonNullable<Plan["transaction"]> | null;
-  openText: string | null;
-}
-
-/// Whether the vault checks each intent against the scope's entries. The admin intents that the
-/// scope permits decide how it can change.
-export const SCOPE_MODES = ["open", "scoped"] as const;
-export type ScopeMode = (typeof SCOPE_MODES)[number];
-
-/// A bunker's scope: under `open` every intent runs, and otherwise only an intent whose every
-/// implementation an entry permits. Each entry is a rule such as
-/// `interface:chewing.glass/token.transfer@^1`, in the bunker's key order.
-export interface BunkerScope {
-  mode: ScopeMode;
-  entries: { name: string; kind: number }[];
-}
-
-/// The relay's quote: Kora's fee payer, and what the vault pays for each signature of a relayed
-/// transaction, in base units of `mint`.
-export interface RelayQuote {
-  feePayer: string;
-  recipient: string;
-  mint: string;
-  amount: string;
-}
-
-/// A key beside the relay's fee payer that signs a relayed transaction, such as a new mint.
-export interface CoSignature {
-  address: string;
-  signature: string;
-}
-
 /// One entry of a labels list: the label that names an address, and the kind of the address.
 export interface LabelEntry {
   address: string;
@@ -664,45 +531,6 @@ export interface LabelEntry {
 export interface LabelList {
   address: string;
   entries: LabelEntry[];
-}
-
-/// One intent of a landed transaction, as the wallet's history shows it. `message` is the text that
-/// the owner signed, rendered from the chain as it is now. `signed` tells whether the owner's
-/// signature covers that text, for a bunker's intent. A label that changed since makes it `false`.
-/// An intent that does not render holds `error`, and one that does not decode `decodeError`.
-export interface HistoryIntent {
-  interface?: string;
-  implementation?: string;
-  inputs?: Record<string, unknown>;
-  message?: string;
-  display?: string;
-  signed?: boolean | null;
-  error?: string;
-  decodeError?: string;
-}
-
-interface HistoryTransaction {
-  signature: string;
-  slot: string;
-  blockTime: number | null;
-  status: "succeeded" | "failed";
-  /// Why the transaction failed, in short.
-  error?: string;
-  /// The change of the wallet's lamports, as a decimal integer.
-  lamportsChange: string | null;
-  /// Why the service cannot read the transaction, which then shows as `other`.
-  readError?: string;
-}
-
-/// A transaction with no registry call is `other`, such as a plain transfer in.
-export type HistoryEntry =
-  | (HistoryTransaction & { kind: "intents"; intents: HistoryIntent[] })
-  | (HistoryTransaction & { kind: "other" });
-
-/// A page of a wallet's history, newest first. `next` is the `before` of the following page.
-export interface WalletHistory {
-  transactions: HistoryEntry[];
-  next: string | null;
 }
 
 /// `coSigners` are the keys beside the fee payer that the message needs, such as a shield's
@@ -799,16 +627,49 @@ function idPath(id: string): string {
   return id.split("/").map(encodeURIComponent).join("/");
 }
 
-function relayOrFeePayer(feePayer: string | null) {
-  return feePayer === null
-    ? { execution: { type: "relay", relay: "local-kora" } }
-    : { payers: { fee: feePayer } };
-}
-
 type ServiceTransport = {
   get<T>(path: string): Promise<T>;
   send<T>(path: string, body: unknown, headers?: Record<string, string>): Promise<T>;
 };
+
+/// One intent of a landed transaction, as the wallet's history shows it. `message` is the text that
+/// the owner signed, rendered from the chain as it is now. `signed` tells whether the owner's
+/// signature covers that text, for a bunker's intent. A label that changed since makes it `false`.
+/// An intent that does not render holds `error`, and one that does not decode `decodeError`.
+export interface HistoryIntent {
+  interface?: string;
+  implementation?: string;
+  inputs?: Record<string, unknown>;
+  message?: string;
+  display?: string;
+  signed?: boolean | null;
+  error?: string;
+  decodeError?: string;
+}
+
+interface HistoryTransaction {
+  signature: string;
+  slot: string;
+  blockTime: number | null;
+  status: "succeeded" | "failed";
+  /// Why the transaction failed, in short.
+  error?: string;
+  /// The change of the wallet's lamports, as a decimal integer.
+  lamportsChange: string | null;
+  /// Why the service cannot read the transaction, which then shows as `other`.
+  readError?: string;
+}
+
+/// A transaction with no registry call is `other`, such as a plain transfer in.
+export type HistoryEntry =
+  | (HistoryTransaction & { kind: "intents"; intents: HistoryIntent[] })
+  | (HistoryTransaction & { kind: "other" });
+
+/// A page of a wallet's history, newest first. `next` is the `before` of the following page.
+export interface WalletHistory {
+  transactions: HistoryEntry[];
+  next: string | null;
+}
 
 function registryRoutes({ get, send }: ServiceTransport) {
   return {
@@ -852,99 +713,7 @@ function intentRoutes({ send }: ServiceTransport) {
   };
 }
 
-function walletRoutes({ get, send }: ServiceTransport) {
-  return {
-    /// The state of `bunker` and its vault at `vaultIndex`.
-    bunker: (bunker: string, vaultIndex = 0) =>
-      get<Bunker>(`/v1/bunkers/${bunker}?vault=${vaultIndex}`),
-    /// The bunkers that the key account of `owner` of `ownerKind` lists and that still name it.
-    ownerBunkers: (owner: string, ownerKind: number) =>
-      get<{ owner: string; bunkers: OwnerBunker[] }>(
-        `/v1/owners/${owner}/bunkers?kind=${ownerKind}`
-      ),
-    /// `lane` is `null` to cancel every text that has not run.
-    prepareCancel: (vault: string, lane: number | null, feePayer: string | null) =>
-      send<{
-        kind: "sign";
-        text: string;
-        authorization: { lane: number | null; nonce: string; execution: unknown; payers: unknown };
-      }>(`/v1/wallets/${vault}/cancel`, { kind: "prepare", lane, ...relayOrFeePayer(feePayer) }),
-    /// A relayed cancel answers its signature. Otherwise the fee payer sends `transaction`.
-    submitCancel: (vault: string, authorization: unknown, signed: SignedText) =>
-      send<{
-        kind: "done";
-        signature: string | null;
-        transaction: NonNullable<Plan["transaction"]> | null;
-      }>(`/v1/wallets/${vault}/cancel`, { kind: "submit", authorization, ...signed }),
-    /// The text that the ML-DSA-44 key `owner` signs to accept the proposal of the bunker of `vault`
-    /// that expires at `expiresAt`. The service refuses a proposal that the bunker does not store.
-    prepareAcceptOwner: (vault: string, owner: string, expiresAt: string) =>
-      send<{ kind: "sign"; text: string }>(`/v1/wallets/${vault}/accept-owner`, {
-        kind: "prepare",
-        owner,
-        expiresAt,
-      }),
-    /// Kora sponsors the accept with the owner's base58 `signature` of the accept text. Answers the
-    /// accept's signature once it lands.
-    submitAcceptOwner: (vault: string, owner: string, expiresAt: string, signature: string) =>
-      send<{ kind: "done"; signature: string }>(`/v1/wallets/${vault}/accept-owner`, {
-        kind: "submit",
-        owner,
-        expiresAt,
-        signature,
-      }),
-    /// Has the relay sign `messageBytes` as its fee payer and send it, with `signatures` from the keys
-    /// beside it. Answers the transaction's signature once it lands. `signatureBuffer` is the message
-    /// that writes the execute's signature buffer, which the relay lands first.
-    relayTransaction: (
-      messageBytes: string,
-      signatures: CoSignature[],
-      signatureBuffer: string | null = null
-    ) =>
-      send<{ signature: string }>("/v1/bunker/relay", {
-        messageBytes,
-        signatures,
-        ...(signatureBuffer === null ? {} : { signatureBuffer }),
-      }),
-    /// Opens the bunker of `createKey`, which also registers its default vault. A bunker that is
-    /// not open answers its `openText` first. The owner signs it, and the caller sends the request
-    /// again with `open`. With a fee payer, the answer is the open's transaction, which the fee payer
-    /// and the create key sign. With the relay, the answer is the same transaction for the create
-    /// key alone to sign, and the request again with `createKeySigned` sends it.
-    createBunkerWallet: ({
-      createKey,
-      owner,
-      feePayer,
-      open,
-      createKeySigned,
-    }: BunkerWalletRequest) =>
-      send<BunkerWalletAnswer>("/v1/wallets", {
-        type: "bunker",
-        createKey,
-        owner,
-        ...relayOrFeePayer(feePayer),
-        ...open,
-        ...(createKeySigned == null
-          ? {}
-          : {
-              messageBytes: createKeySigned.messageBytes,
-              createKeySignature: createKeySigned.signature,
-            }),
-      }),
-    /// Has the relay register the key account of an owner whose kind stores its key. `owner` is
-    /// the base58 SHA-256 of `publicKey`, which is base64. Answers once the account is complete.
-    /// `signature` is `null` when the account was complete before the call. A 409
-    /// `ownerKeyDiffers` refuses an account that holds another key.
-    registerOwnerKey: (ownerKind: number, owner: string, publicKey: string) =>
-      send<{ owner: string; keyAccount: string; signature: string | null }>("/v1/owner-keys", {
-        ownerKind,
-        owner,
-        publicKey,
-      }),
-  };
-}
-
-function walletReadRoutes({ get }: ServiceTransport) {
+function labelRoutes({ get }: ServiceTransport) {
   return {
     /// An organization's list by its id, such as `chewing.glass/assets`.
     labelList: (id: string) => get<LabelList>(`/v1/labels/${idPath(id)}`),
@@ -985,7 +754,7 @@ function privateBunkerRoutes({ get, send }: ServiceTransport) {
   };
 }
 
-/// The service's routes at `base`. A null fee payer selects the local Kora relay.
+/// The service's routes at `base`.
 export function serviceClient(base: string) {
   const transport: ServiceTransport = {
     get: (path) => call(base, path),
@@ -995,8 +764,7 @@ export function serviceClient(base: string) {
   return {
     ...registryRoutes(transport),
     ...intentRoutes(transport),
-    ...walletRoutes(transport),
-    ...walletReadRoutes(transport),
+    ...labelRoutes(transport),
     ...privateBunkerRoutes(transport),
   };
 }

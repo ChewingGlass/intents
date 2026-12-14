@@ -12,7 +12,7 @@
 //! | `GET /v1/{kind}/{organization}/{name}/versions/{version}` | | One version, with its document as definition JSON |
 //! | `GET /v1/interfaces/{organization}/{name}/implementations` | | The implementations of the interface |
 //! | `POST /v1/interfaces/{organization}/{name}/versions/{version}/matches` | `{ inputs, payers, all }` | `implementationsFor` |
-//! | `POST /v1/intents` | A plan request with an optional `wallet: { address, type }` and `execution` | `{ progress, steps, next, transactions, pendingUntil }`, and the RPC calls |
+//! | `POST /v1/intents` | A plan request | `{ progress, steps, next, transactions, pendingUntil }`, and the RPC calls |
 //! | `POST /v1/intents/continue` | `{ progress, signatures? }` | The same, for the next step (`DESIGN.md`, 4.19) |
 //! | `POST /v1/prepare` | A plan request | The plan of a request of one step, and the RPC calls that it made |
 //! | `POST /v1/verify` | `{ message, expected }` or `{ transaction, expected }`, of any version | What the message proves to its signer |
@@ -22,18 +22,13 @@
 //! | `/v1/intents/prover/*` | The Privacy Rings prover's API | The answer of the service's prover (`--prover`) |
 //! | `GET /v1/labels/{organization}/{name}` | | An organization's labels list, which suggests input values |
 //! | `GET /v1/labels/book/{owner}` | | A user's book, whose labels the user's messages print (`DESIGN.md`, 4.5) |
-//! | `GET /v1/bunkers/{bunker}?vault=` | | The bunker's owner and create key, the vault of the index, its book, and its nonces |
-//! | `GET /v1/owners/{owner}/bunkers?kind=` | | The bunkers that the owner's key account lists and that still name the owner |
+//! | `POST /v1/vector-wallets`, `/setup`, `/discover`, `/prepare`, `/cancel`, `/submit`, `/relay` | See `vectors` | Vector accounts: the create transaction, the text to sign, the signed transaction, and a relay that new keys co-sign |
 //! | `GET /v1/wallets/{vault}/history?before=&limit=` | | The vault's landed transactions, newest first, each intent with the text that its owner signed |
-//! | `POST /v1/wallets/{vault}/settings` | `kind: prepare` or `submit` | Owner-signed maximum message lifetime |
-//! | `POST /v1/wallets/{vault}/cancel` | `kind: prepare` or `submit` | Owner-signed cancel of every unsent text, or of one lane's |
-//! | `POST /v1/wallets` | `{ type: "bunker", createKey, owner, execution?, payers?, signature?, messageBytes?, createKeySignature? }` | The open text, the open's transaction, or the relay's signature of the open |
-//! | `POST /v1/owner-keys` | `{ ownerKind: 1, owner, publicKey }` | `{ owner, keyAccount, signature }` of the key account that Kora registered or continued. `signature` is `null` when the account was complete, and a 409 `ownerKeyDiffers` refuses an account with another key |
 //! | `POST /v1/endpoints/orca/whirlpools/route` | A remote read's request with `inputs: { sell, buy, amount }` | The Whirlpool that pays the most for the amount, as `orca.whirlpools.swap.route` reads it |
 //! | `POST /v1/endpoints/orca/whirlpools/quote` | A remote read's request with `inputs: { sell, buy, amount, pool, slippageBps }` | The minimum that the pool pays for the amount, as `orca.whirlpools.swap.quote` reads it |
 //! | `/v1/bunker/private/*` | A bunker owner's private spends, with the `private-bunker` feature | See `private_bunker` |
 //!
-//! The service holds no signing key. Relay execution asks the configured relay to sign and submits the transaction.
+//! The service holds no signing key. A relayed Vector transaction asks the configured Kora relay to sign it.
 //! A shielded step answers `build`, and the caller's wallet builds the spend. With `--allow-tamper`, `start`, `continue`, and
 //! `prepare` take `x-sdp-tamper: 1`, for the playground.
 //!
@@ -63,7 +58,6 @@ pub use listing::RegistryListing;
 pub use metrics::Metrics;
 pub use orca_route::OrcaPools;
 pub use state::Service;
-pub use wallets::BunkerVaults;
 
 use std::sync::Arc;
 type Shared = axum::extract::State<Arc<Service>>;
@@ -74,7 +68,7 @@ use http::with_limits;
 #[cfg(feature = "private-bunker")]
 pub use services::private_bunker;
 use services::{
-    amounts, bunker, describe, implementations, intent_checks, intents, labels, landed, nested, orca_route,
-    owner_signature, planning, read, read_batch, registry, resources, shielded, stated_intents, wallets, witnesses,
+    amounts, describe, implementations, intent_checks, intents, labels, landed, nested, orca_route, planning, read,
+    read_batch, registry, resources, shielded, stated_intents, witnesses,
 };
-pub use services::{history, kora, listing, prover, warm};
+pub use services::{history, kora, listing, prover, vectors, warm};

@@ -25,10 +25,10 @@ use std::collections::BTreeMap;
 pub(crate) use entry::{resume, start};
 use execution::advance;
 use outcomes::{in_flight, position, record_signatures};
-use planning::{co_signed, plan_intent, plan_target, signed_text};
+use planning::{plan_intent, plan_target};
 #[cfg(test)]
 use response::iso_time;
-use response::{answer, build, check_after, done, landing_wait, now_seconds, sign, sign_step, text_step};
+use response::{answer, build, check_after, done, landing_wait, sign, sign_step};
 #[cfg(test)]
 use versions::check_step_tiers;
 use versions::{deprecation_warnings, pins, steps};
@@ -36,7 +36,6 @@ use versions::{deprecation_warnings, pins, steps};
 /// What one call adds to the flow.
 struct Advance {
     signatures: Vec<String>,
-    signed_form: Option<serde_json::Value>,
     built: Option<Built>,
     tamper: bool,
     /// The caller stops the flow, and the service plans the recovery of the last step that landed.

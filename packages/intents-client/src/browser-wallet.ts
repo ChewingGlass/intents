@@ -2,9 +2,15 @@
 // registers, connects one account, and asks it to sign. The wallet sees the transaction bytes, not
 // the intent's message, so the page shows the message and the chain checks it.
 
-import { base58 } from "#/encoding";
 import { readWalletSignature, type WalletSignature } from "#/owner-signature";
 import { createStore } from "#/store";
+import {
+  concat,
+  equal,
+  type Presigned,
+  presignedFor,
+  transactionLayout,
+} from "#/transaction-layout";
 
 const CHAIN = "solana:mainnet";
 /// The chain of a transaction that the page sends to devnet itself, so the wallet reads it there.
@@ -118,8 +124,6 @@ export async function signMessage(
   return readWalletSignature(connected.wallet.name, answers, message);
 }
 
-type Presigned = { address: string; signature: Uint8Array }[];
-
 /// Whether the connected wallet signs transactions, not only messages.
 export function signsTransactions(connected: Connected): boolean {
   return "solana:signTransaction" in connected.wallet.features;
@@ -130,7 +134,8 @@ export function signsTransactions(connected: Connected): boolean {
 export async function signTransaction(
   connected: Connected,
   message: Uint8Array,
-  presigned: Presigned
+  presigned: Presigned,
+  chain = CHAIN
 ): Promise<Uint8Array> {
   const layout = transactionLayout(message);
   const position = layout.signers.findIndex((signer) => equal(signer, connected.account.publicKey));
@@ -144,7 +149,7 @@ export async function signTransaction(
   )({
     account: connected.account,
     transaction: layout.wire(layout.signers.map((signer) => presignedFor(signer, presigned))),
-    chain: CHAIN,
+    chain,
   });
   const signed: unknown = Array.isArray(answers)
     ? Reflect.get(Object(answers[0]), "signedTransaction")
@@ -203,108 +208,6 @@ export function signedTransaction(message: Uint8Array, presigned: Presigned): Ui
   return signatures.some((signature) => signature.every((byte) => byte === 0))
     ? null
     : layout.wire(signatures);
-}
-
-/// The addresses that sign the transaction of `message`, in its order.
-export function signerAddresses(message: Uint8Array): string[] {
-  return transactionLayout(message).signers.map(base58);
-}
-
-function presignedFor(signer: Uint8Array, presigned: Presigned) {
-  const address = base58(signer);
-
-  return presigned.find((entry) => entry.address === address)?.signature ?? new Uint8Array(64);
-}
-
-interface TransactionLayout {
-  message: Uint8Array;
-  signers: Uint8Array[];
-  wire: (signatures: Uint8Array[]) => Uint8Array;
-  messageOf: (transaction: Uint8Array) => Uint8Array;
-  signatureOf: (transaction: Uint8Array, position: number) => Uint8Array;
-}
-
-const V0_PREFIX = 0x80;
-const V1_PREFIX = 0x81;
-/// The prefix, the header, the config mask, the blockhash, and the two counts of a v1 message.
-const V1_KEYS_OFFSET = 42;
-
-/// A legacy or v0 transaction writes its signatures before the message, with their count, and a v1
-/// transaction writes them after it.
-function transactionLayout(message: Uint8Array): TransactionLayout {
-  const signers = signersOf(message);
-  const signaturesLength = signers.length * 64;
-
-  if (message[0] === V1_PREFIX) {
-    return {
-      message,
-      signers,
-      wire: (signatures) => concat([message, ...signatures]),
-      messageOf: (transaction) => transaction.subarray(0, transaction.length - signaturesLength),
-      signatureOf: (transaction, position) =>
-        transaction.slice(message.length + position * 64, message.length + (position + 1) * 64),
-    };
-  }
-
-  const count = shortVec(signers.length);
-  const start = count.length;
-
-  return {
-    message,
-    signers,
-    wire: (signatures) => concat([count, ...signatures, message]),
-    messageOf: (transaction) => transaction.subarray(start + signaturesLength),
-    signatureOf: (transaction, position) =>
-      transaction.slice(start + position * 64, start + (position + 1) * 64),
-  };
-}
-
-function signersOf(message: Uint8Array): Uint8Array[] {
-  const versioned = message[0] === V0_PREFIX ? 1 : 0;
-  const v1 = message[0] === V1_PREFIX;
-  const header = v1 ? 1 : versioned;
-  const required = message[header] ?? 0;
-  const keysAt = v1 ? V1_KEYS_OFFSET : header + 3 + shortVecLength(message, header + 3);
-
-  return Array.from({ length: required }, (_, index) =>
-    message.slice(keysAt + index * 32, keysAt + (index + 1) * 32)
-  );
-}
-
-function shortVec(value: number): Uint8Array {
-  const bytes: number[] = [];
-
-  for (let rest = value; ; rest >>= 7) {
-    if (rest < 0x80) {
-      bytes.push(rest);
-
-      return Uint8Array.from(bytes);
-    }
-
-    bytes.push((rest & 0x7f) | 0x80);
-  }
-}
-
-/// The number of bytes of the compact length at `offset`.
-function shortVecLength(bytes: Uint8Array, offset: number): number {
-  const ends = [0, 1, 2].findIndex((index) => ((bytes[offset + index] ?? 0) & 0x80) === 0);
-
-  return ends < 0 ? 3 : ends + 1;
-}
-
-function concat(parts: Uint8Array[]): Uint8Array {
-  const out = new Uint8Array(parts.reduce((length, part) => length + part.length, 0));
-  parts.reduce((offset, part) => {
-    out.set(part, offset);
-
-    return offset + part.length;
-  }, 0);
-
-  return out;
-}
-
-function equal(left: Uint8Array, right: Uint8Array): boolean {
-  return left.length === right.length && left.every((byte, index) => byte === right[index]);
 }
 
 /// `sha256("TSPP/derive/v1")`: the application domain of the Privacy Rings key derivation.

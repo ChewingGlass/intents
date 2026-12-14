@@ -1,0 +1,76 @@
+{
+  "spec": "sdp-intents@2",
+  "kind": "implementation",
+  "id": "chewing.glass/vector.account.migrate",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "chewing.glass/vector.migrate@^1",
+  "message": "migrate Vector account {inputs.vector} to verifier {inputs.verifier} with key {inputs.key} and scope {inputs.scope} at wallet index {inputs.walletIndex}",
+  "recipe": {
+    "kind": "static",
+    "accounts": [
+      {
+        "name": "payer",
+        "address": "{payers.rent}",
+        "writable": true,
+        "signer": true
+      },
+      {
+        "name": "vector",
+        "address": "{inputs.vector}",
+        "writable": true,
+        "signer": true
+      },
+      {
+        "name": "system",
+        "address": "11111111111111111111111111111111"
+      },
+      {
+        "name": "verifier",
+        "address": "{inputs.verifier}"
+      }
+    ],
+    "instructions": [
+      {
+        "program": "vectorcLBXJ2TuoKuUygkEi6FWqvBnbHDEDWoYamfjV",
+        "accounts": [
+          "payer",
+          "vector",
+          "system",
+          "verifier"
+        ],
+        "data": [
+          {
+            "value": "07",
+            "encoding": "hex"
+          },
+          {
+            "value": "{inputs.key}",
+            "encoding": "address"
+          },
+          {
+            "value": "{inputs.scope}",
+            "encoding": "address"
+          },
+          {
+            "value": "{inputs.walletIndex}",
+            "encoding": "u16le"
+          }
+        ]
+      }
+    ]
+  },
+  "postConditions": [
+    {
+      "invokesOnly": [
+        "vectorcLBXJ2TuoKuUygkEi6FWqvBnbHDEDWoYamfjV"
+      ]
+    }
+  ],
+  "funderSlots": [
+    {
+      "program": "vectorcLBXJ2TuoKuUygkEi6FWqvBnbHDEDWoYamfjV",
+      "account": "0"
+    }
+  ]
+}

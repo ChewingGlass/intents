@@ -18,8 +18,8 @@ pub fn registry_error(code: u32) -> Option<&'static RegistryErrorText> {
     ERRORS.get(usize::try_from(code.checked_sub(FIRST_CODE)?).ok()?)
 }
 
-/// The error of the registry's own failure line in a simulation's logs. Another program, such as the
-/// bunker, numbers its errors from 6000 too, so a code counts only on the registry's line.
+/// The error of the registry's own failure line in a simulation's logs. Another program numbers its
+/// errors from 6000 too, so a code counts only on the registry's line.
 pub fn registry_refusal(logs: &[String]) -> Option<&'static RegistryErrorText> {
     let failed = format!("Program {} failed: custom program error: 0x", base58(&REGISTRY_PROGRAM));
 

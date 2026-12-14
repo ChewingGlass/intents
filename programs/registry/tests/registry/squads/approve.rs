@@ -1,15 +1,16 @@
-//! `chewing.glass/squads.v4.approve`: a keypair or a bunker votes for the stored transfer.
+//! `chewing.glass/squads.v4.approve`: a keypair or a Vector account votes for the stored transfer.
 
 use anchor_v2_testing::{Keypair, Signer};
-use bunker::BunkerError;
 use registry::RegistryError;
 use sdp_intents_planner::PlanError;
 use sdp_intents_program_testing::prepare_witnessed;
-use sdp_intents_squads::{self as squads, VOTE};
+use sdp_intents_squads::{self as squads, INITIATE, VOTE};
+use sdp_intents_vector_text::VectorTextError;
 
 use super::*;
 use crate::intents::spec_address;
 use crate::svm::send_plan;
+use crate::vector::verify_error;
 
 #[test]
 fn a_member_approves_a_transaction_that_the_message_names() {
@@ -70,141 +71,88 @@ fn begin_intent_refuses_a_transaction_that_changed_after_the_plan() {
     assert!(failed.is(RegistryError::WrongOutputs), "{failed}");
 }
 
-/// The bunker's owner reads the stored transaction in the text that they sign, and the bunker's
-/// vault votes. Anyone sends it.
-#[test]
-fn a_bunker_approves_a_transaction_that_its_owner_read() {
-    let owner = Keypair::new();
-    let (mut setup, relayer) = bunker_setup(&owner, VOTE).unwrap();
-    let plan = vote_plan(&setup, Vote::Approve, TRANSACTION_INDEX, &relayer.pubkey()).unwrap();
-    let call = bunker_call(&mut setup, &plan, &owner).unwrap();
+/// A Vector member with `permissions` and the transfer that it proposed at the next index. A Vector
+/// check refuses the raw first transaction, which holds no stored check.
+fn proposing_member(permissions: u8) -> Result<Member, Failure> {
+    let mut member = Member::with_permissions(Scoping::Open, permissions | INITIATE)?;
+    member.propose(NEXT_INDEX)?;
 
-    let read =
-        format!("approve tx 1 of {} as {}{}\n\n", setup.multisig, setup.voter, setup.transfer_block(NOT_CHECKED));
-    assert!(call.text.contains(&read), "{}", call.text);
-    assert!(Setup::fits_a_ledger(&call.text), "{} bytes", call.text.len());
-    assert!(call.text.contains("\n\nVault: 0\nNetwork: Mainnet\nNonce: 0-"), "{}", call.text);
-    assert!(call.text.contains("\nValid: "), "{}", call.text);
-
-    send_signed(&mut setup, &owner, &relayer, &call, &call.text.clone()).unwrap();
-    assert_eq!(proposal_status(&setup, TRANSACTION_INDEX), Some(APPROVED));
+    Ok(member)
 }
 
-/// A text runs once: it moves its lane, so the same text names a nonce that the lane left.
+/// The owner reads the stored transaction in the text that they sign, and the Vector account votes.
+/// Anyone sends it.
 #[test]
-fn a_bunker_refuses_a_text_that_already_ran() {
-    let owner = Keypair::new();
-    let (mut setup, relayer) = bunker_setup(&owner, VOTE).unwrap();
-    let plan = vote_plan(&setup, Vote::Approve, TRANSACTION_INDEX, &relayer.pubkey()).unwrap();
-    let call = bunker_call(&mut setup, &plan, &owner).unwrap();
-    send_signed(&mut setup, &owner, &relayer, &call, &call.text.clone()).unwrap();
+fn a_vector_member_approves_a_transaction_that_its_owner_read() {
+    let mut member = proposing_member(VOTE).unwrap();
+    let plan = member.vote_plan(Vote::Approve, NEXT_INDEX).unwrap();
+    let text = member.text(&plan).unwrap();
 
-    let execute = BunkerCall { instructions: call.instructions.last().cloned().into_iter().collect(), ..call.clone() };
-    let replayed = send_signed(&mut setup, &owner, &relayer, &execute, &call.text.clone()).unwrap_err();
-    assert!(replayed.is(BunkerError::StaleNonce), "{replayed}");
+    let setup = &member.squads;
+    let read = format!("approve tx 2 of {} as {}{}\n\n", setup.multisig, setup.voter, setup.transfer_block(CHECKED));
+    assert!(text.contains(&read), "{text}");
+    assert!(Setup::fits_a_ledger(&text), "{} bytes", text.len());
+    assert!(text.contains("\nValid: "), "{text}");
+    assert!(text.contains("\nNetwork: "), "{text}");
+
+    member.land(&plan).unwrap();
+    assert_eq!(proposal_status(&member.squads, NEXT_INDEX), Some(APPROVED));
 }
 
-/// A message fails at its expiry, regardless of its signature.
+/// A message fails once the longest message age has passed, regardless of its signature.
 #[test]
-fn a_bunker_refuses_an_expired_message() {
-    let owner = Keypair::new();
-    let (mut setup, relayer) = bunker_setup(&owner, VOTE).unwrap();
-    let plan = vote_plan(&setup, Vote::Approve, TRANSACTION_INDEX, &relayer.pubkey()).unwrap();
-    let call = bunker_call(&mut setup, &plan, &owner).unwrap();
-    assert!(call.text.contains("\nValid: "), "{}", call.text);
-    let mut clock = setup.svm.get_sysvar::<solana_clock::Clock>();
-    clock.unix_timestamp = i64::try_from(call.expires_at).unwrap();
-    setup.svm.set_sysvar(&clock);
+fn a_vector_member_refuses_an_expired_message() {
+    let mut member = proposing_member(VOTE).unwrap();
+    let plan = member.vote_plan(Vote::Approve, NEXT_INDEX).unwrap();
+    let instructions = member.signed(&plan).unwrap();
+    member.advance_seconds(i64::from(sdp_intents_bunker_text::MessageAge::DEFAULT.seconds()));
 
-    let failed = send_signed(&mut setup, &owner, &relayer, &call, &call.text.clone()).unwrap_err();
-    assert!(failed.is(BunkerError::InvalidWindow), "{failed}");
-    assert_ne!(proposal_status(&setup, TRANSACTION_INDEX), Some(APPROVED));
+    let failed = member.send(&instructions).unwrap_err();
+    assert_eq!(failed.error, verify_error(RegistryError::IntentExpired), "{failed}");
+    assert_ne!(proposal_status(&member.squads, NEXT_INDEX), Some(APPROVED));
 }
 
-/// The signature binds the start of the validity window.
+/// A vote that a text edit leaves unsigned is refused, and a Vector account runs only the vote that
+/// its owner signed. Each edit changes what the owner reads.
 #[test]
-fn a_bunker_refuses_a_changed_valid_from_time() {
-    let owner = Keypair::new();
-    let (mut setup, relayer) = bunker_setup(&owner, VOTE).unwrap();
-    let plan = vote_plan(&setup, Vote::Approve, TRANSACTION_INDEX, &relayer.pubkey()).unwrap();
-    let call = bunker_call(&mut setup, &plan, &owner).unwrap();
-    let other = call.text.replacen("Valid: 1970-01-01 00:00:00 to", "Valid: 1970-01-01 00:00:01 to", 1);
-    assert_ne!(other, call.text);
-
-    let failed = send_signed(&mut setup, &owner, &relayer, &call, &other).unwrap_err();
-    assert!(failed.is(BunkerError::WrongSignature), "{failed}");
-}
-
-/// The bunker refuses a valid signature of the text by a key other than its owner's.
-#[test]
-fn a_bunker_refuses_another_keys_signature() {
-    let owner = Keypair::new();
-    let (mut setup, relayer) = bunker_setup(&owner, VOTE).unwrap();
-    let plan = vote_plan(&setup, Vote::Approve, TRANSACTION_INDEX, &relayer.pubkey()).unwrap();
-    let call = bunker_call(&mut setup, &plan, &owner).unwrap();
-
-    let failed = send_signed(&mut setup, &Keypair::new(), &relayer, &call, &call.text.clone()).unwrap_err();
-    assert!(failed.is(BunkerError::WrongSignature), "{failed}");
-    assert_ne!(proposal_status(&setup, TRANSACTION_INDEX), Some(APPROVED));
-}
-
-/// Display metadata does not change the canonical message that the bunker verifies.
-#[test]
-fn display_metadata_cannot_change_the_authorized_message() {
-    let owner = Keypair::new();
-    let (mut setup, relayer) = bunker_setup(&owner, VOTE).unwrap();
-    let plan = vote_plan(&setup, Vote::Approve, TRANSACTION_INDEX, &relayer.pubkey()).unwrap();
-    let call = bunker_call(&mut setup, &plan, &owner).unwrap();
-    let signature: [u8; 64] = owner.sign_message(call.text.as_bytes()).into();
-    let swapped = BunkerCall { text: call.text.replacen("transfer 1 SOL", "transfer 2 SOL", 1), ..call.clone() };
-    assert_ne!(swapped.text, call.text);
-
-    let relayer_address = spec_address(&relayer.pubkey());
-    let transaction = bunker_call::signed_transaction(
-        &swapped,
-        &bunker_call::TextSignature::ed25519_text(&signature),
-        &relayer_address,
-    )
-    .unwrap();
-    send(&mut setup.svm, &relayer, &transaction.instructions, &[&relayer]).unwrap();
-    assert_eq!(proposal_status(&setup, TRANSACTION_INDEX), Some(APPROVED));
-}
-
-/// The owner signed a text that names another transaction, so the bunker refuses to vote.
-#[test]
-fn a_bunker_refuses_a_text_that_names_another_transaction() {
-    let owner = Keypair::new();
-    let (mut setup, relayer) = bunker_setup(&owner, VOTE).unwrap();
-    let plan = vote_plan(&setup, Vote::Approve, TRANSACTION_INDEX, &relayer.pubkey()).unwrap();
-    let call = bunker_call(&mut setup, &plan, &owner).unwrap();
-    let other = call.text.replacen("transfer 1 SOL", "transfer 2 SOL", 1);
-    assert_ne!(other, call.text);
-
-    let failed = send_signed(&mut setup, &owner, &relayer, &call, &other).unwrap_err();
-    assert!(failed.is(BunkerError::WrongSignature), "{failed}");
-    assert_ne!(proposal_status(&setup, TRANSACTION_INDEX), Some(APPROVED));
-}
-
-#[test]
-fn a_bunker_signature_binds_the_implementation_checks_and_network() {
-    let owner = Keypair::new();
-    let (mut setup, relayer) = bunker_setup(&owner, VOTE).unwrap();
-    let plan = vote_plan(&setup, Vote::Approve, TRANSACTION_INDEX, &relayer.pubkey()).unwrap();
-    let call = bunker_call(&mut setup, &plan, &owner).unwrap();
-    assert!(call.text.starts_with("chewing.glass/squads.v4.approve@2.0.1\n\n"));
+fn a_vector_signature_binds_the_text_that_the_owner_read() {
+    let mut member = proposing_member(VOTE).unwrap();
+    let plan = member.vote_plan(Vote::Approve, NEXT_INDEX).unwrap();
+    let text = member.text(&plan).unwrap();
+    assert!(text.starts_with("chewing.glass/squads.v4.approve@2.0.1\n\n"), "{text}");
 
     let edits = [
-        ("chewing.glass/squads.v4.approve@2.0.1", "chewing.glass/squads.v4.approve@2.0.1 altered".to_owned()),
-        (SYSTEM_TRANSFER_ID, "chewing.glass/system.token.lookalikeTransfer@1.0.2".to_owned()),
-        (NOT_CHECKED, CHECKED.to_owned()),
-        ("Network: Mainnet", "Network: Mainnet altered".to_owned()),
+        ("chewing.glass/squads.v4.approve@2.0.1", "chewing.glass/squads.v4.approve@2.0.1 altered"),
+        ("transfer 1 SOL", "transfer 2 SOL"),
+        (SYSTEM_TRANSFER_ID, LOOKALIKE_TRANSFER_ID),
+        (CHECKED, NOT_CHECKED),
+        ("Network: ", "Network: altered "),
+        ("Valid: ", "Valid: 1970-01-01 00:00:01 to "),
     ];
 
     for (original, altered) in edits {
-        let other = call.text.replacen(original, &altered, 1);
-        assert_ne!(other, call.text);
-        let failed = send_signed(&mut setup, &owner, &relayer, &call, &other).unwrap_err();
-        assert!(failed.is(BunkerError::WrongSignature), "{failed}");
-        assert_ne!(proposal_status(&setup, TRANSACTION_INDEX), Some(APPROVED));
+        assert!(text.contains(original), "{original}");
+        let instructions = member.signed_text(&plan, |text| text.replacen(original, altered, 1)).unwrap();
+
+        let failed = member.send(&instructions).unwrap_err();
+        assert_eq!(failed.error, verify_error(VectorTextError::WrongSignature), "{original}: {failed}");
+        assert_ne!(proposal_status(&member.squads, NEXT_INDEX), Some(APPROVED));
     }
+}
+
+/// A valid signature of the text by a key other than the owner's is refused.
+#[test]
+fn a_vector_member_refuses_another_keys_signature() {
+    let mut member = proposing_member(VOTE).unwrap();
+    let plan = member.vote_plan(Vote::Approve, NEXT_INDEX).unwrap();
+    let text = member.text(&plan).unwrap();
+    let other = Keypair::new();
+    let signature = other.sign_message(text.as_bytes());
+    let instructions = member
+        .with_wallet(|wallet| wallet.setup().prepare(&plan, None)?.instructions(signature.as_ref(), None))
+        .unwrap();
+
+    let failed = member.send(&instructions).unwrap_err();
+    assert_eq!(failed.error, verify_error(VectorTextError::WrongSignature), "{failed}");
+    assert_ne!(proposal_status(&member.squads, NEXT_INDEX), Some(APPROVED));
 }

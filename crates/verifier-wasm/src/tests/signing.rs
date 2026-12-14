@@ -1,5 +1,4 @@
 use base64::Engine as _;
-use sdp_intents_check_call::bunker;
 use sdp_intents_compiler::Catalog;
 use sdp_intents_planner::{AccountMeta, REGISTRY_PROGRAM};
 use sdp_intents_registry_client::{
@@ -21,48 +20,6 @@ fn review(request: &Value, message: &WireMessage, accounts: &[(Address, Option<A
     request["message"] = json!(base64::engine::general_purpose::STANDARD.encode(message.bytes()));
 
     signing_review_json(&encoded(request.to_string().as_bytes(), accounts))
-}
-
-const CREATE_KEY: Address = Address([6; 32]);
-
-/// The page signs the open of the bunker of its create key, with the fee payer and the create key.
-/// An open for another owner, or with another signature, is refused.
-#[test]
-fn setup_accepts_the_requested_open_only() {
-    let addresses = bunker::BunkerAddresses::opened_by(&CREATE_KEY).unwrap();
-    let lookup = bunker::wallet_lookup_address(&addresses.vault()).unwrap();
-    let signature = [7; 64];
-    let request = json!({
-        "kind": "open",
-        "owner": base58(&OWNER),
-        "createKey": base58(&CREATE_KEY),
-        "vault": base58(&addresses.vault()),
-        "cluster": "mainnet",
-        "feePayer": base58(&FEE_PAYER),
-        "ownerKind": 0,
-        "signature": bs58::encode(signature).into_string(),
-    });
-    let missing = [(addresses.bunker(), None), (lookup, None)];
-    let signed = bunker::SignedOpen {
-        kind: bunker::OwnerKind::Ed25519,
-        signature: bunker::TextSignature::ed25519_text(&signature),
-    };
-    let open = |owner: Address, signed| bunker::BunkerOpen { create_key: CREATE_KEY, owner, signed };
-    let compile = |open: &bunker::BunkerOpen<'_>| {
-        let transaction = bunker::open_transaction(FEE_PAYER, open).unwrap();
-        WireMessage::compile(&transaction, Hash::default(), MessageVersion::V1, &[]).unwrap()
-    };
-
-    let valid = compile(&open(OWNER, signed));
-    let signers = json!([base58(&FEE_PAYER), base58(&CREATE_KEY)]);
-    assert_eq!(review(&request, &valid, &missing)["reviewed"]["signers"], signers);
-
-    let substituted = compile(&open(RECIPIENT, signed));
-    assert_eq!(review(&request, &substituted, &missing)["error"]["code"], "signingReview");
-
-    let other_signature = bunker::TextSignature::ed25519_text(&[8; 64]);
-    let resigned = compile(&open(OWNER, bunker::SignedOpen { signature: other_signature, ..signed }));
-    assert_eq!(review(&request, &resigned, &missing)["error"]["code"], "signingReview");
 }
 
 fn account(owner: Address, data: Vec<u8>) -> Account {

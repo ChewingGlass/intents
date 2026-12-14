@@ -152,4 +152,16 @@ pub enum RegistryError {
     BuilderDeployment,
     #[msg("This implementation version already has an immutable builder pin")]
     BuilderPinExists,
+    #[msg("The signer is not the definition pause admin")]
+    NotPauseAdmin,
+    #[msg("This intent is outside the scope")]
+    OutOfScope,
+    #[msg("A scope account or rule is invalid")]
+    InvalidScope,
+    #[msg("The scope lock refuses this change")]
+    ScopeLocked,
+    #[msg("The scope limit is invalid for this interface")]
+    InvalidScopeLimit,
+    #[msg("The scope guard is unavailable")]
+    ScopeGuardUnavailable,
 }

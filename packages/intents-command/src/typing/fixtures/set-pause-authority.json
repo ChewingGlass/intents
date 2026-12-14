@@ -1,9 +1,9 @@
 {
-  "matches {\"body\":{\"inputs\":{\"newPauseAuthority\":\"8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm\",\"pauseAuthority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/registry.setDefinitionPauseAuthority\",\"version\":\"1.0.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"newPauseAuthority\":\"8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm\",\"pauseAdmin\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/registry.setDefinitionPauseAuthority\",\"version\":\"2.0.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/sdp.registry.setDefinitionPauseAuthority",
-        "version": "1.0.0",
+        "version": "2.0.0",
         "recipe": "static",
         "approved": true,
         "deprecation": null,
@@ -11,17 +11,17 @@
         "reason": null,
         "failed": null,
         "inputs": {
-          "pauseAuthority": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
+          "pauseAdmin": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
           "newPauseAuthority": "8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm"
         }
       }
     ]
   },
-  "matches {\"body\":{\"inputs\":{\"newPauseAuthority\":\"9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM\",\"pauseAuthority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/registry.setDefinitionPauseAuthority\",\"version\":\"1.0.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"newPauseAuthority\":\"9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM\",\"pauseAdmin\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/registry.setDefinitionPauseAuthority\",\"version\":\"2.0.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/sdp.registry.setDefinitionPauseAuthority",
-        "version": "1.0.0",
+        "version": "2.0.0",
         "recipe": "static",
         "approved": true,
         "deprecation": null,
@@ -29,7 +29,7 @@
         "reason": null,
         "failed": null,
         "inputs": {
-          "pauseAuthority": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
+          "pauseAdmin": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
           "newPauseAuthority": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"
         }
       }

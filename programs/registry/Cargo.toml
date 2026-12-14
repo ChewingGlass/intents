@@ -27,6 +27,8 @@ pinocchio.workspace = true
 # A plain `CreateAccount`, which fails on an account that holds lamports. Anchor's helper allows a
 # prefund, which would take over an existing wallet.
 pinocchio-system = "=0.6.1"
+# Reads a Base58 address in a scope limit that a builder prints.
+five8 = "=1.0.0"
 sdp-intents-builder = { path = "../../crates/builder" }
 sdp-intents-bunker-text = { path = "../../crates/bunker-text" }
 sdp-intents-engine = { path = "../../crates/engine" }
@@ -40,7 +42,8 @@ sdp-intents-bunker-wire = { path = "../../crates/bunker-wire" }
 [dev-dependencies]
 solana-clock = { version = "=4.0.0", features = ["wincode"] }
 anchor-v2-testing.workspace = true
-bunker = { path = "../bunker", features = ["no-entrypoint"] }
+proptest = "=1.7.0"
+scope-guard = { path = "../scope-guard" }
 # Signs as an ML-DSA-44 owner, with FIPS 204 and an empty context.
 fips204 = "=0.4.6"
 sdp-intents-check-call = { path = "../../crates/check-call" }
@@ -58,6 +61,8 @@ solana-sha256-hasher.workspace = true
 squads-builder = { path = "../squads-builder", features = ["no-entrypoint"] }
 squads-builder-layout = { path = "../squads-builder/layout" }
 test-builder = { path = "../test-builder", features = ["no-entrypoint"] }
+sdp-intents-vector-text = { path = "../../crates/vector-text" }
+vector-signer = { git = "https://github.com/blueshift-gg/vector", rev = "4a6177ecf1fe335c7172674c7c448b2b55312e51", features = ["client"] }
 
 [lints]
 workspace = true

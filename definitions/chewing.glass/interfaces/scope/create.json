@@ -1,0 +1,82 @@
+{
+  "spec": "sdp-intents@2",
+  "kind": "interface",
+  "id": "chewing.glass/scope.create",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "chewing.glass/sdp.scope.create": [
+        "1.0.0"
+      ]
+    }
+  },
+  "inputs": [
+    {
+      "name": "creator",
+      "type": "address",
+      "signer": true
+    },
+    {
+      "name": "index",
+      "type": "u16"
+    },
+    {
+      "name": "authority",
+      "type": "address",
+      "default": "{inputs.creator}"
+    },
+    {
+      "name": "lock",
+      "type": "string",
+      "default": "editable"
+    },
+    {
+      "name": "maxMessageAge",
+      "type": "u32",
+      "default": "300"
+    },
+    {
+      "name": "entries",
+      "type": {
+        "array": "string"
+      }
+    },
+    {
+      "name": "maxRent",
+      "type": "u64",
+      "display": {
+        "amount": {
+          "mint": "11111111111111111111111111111111"
+        }
+      },
+      "default": "50000000"
+    }
+  ],
+  "outputs": [],
+  "display": "Create scope {inputs.index} with rules {inputs.entries}",
+  "keywords": [
+    "limit",
+    "restrict"
+  ],
+  "postConditions": [
+    {
+      "outflow": {
+        "from": "{inputs.creator}",
+        "mint": "11111111111111111111111111111111",
+        "max": "{inputs.maxRent}"
+      }
+    }
+  ],
+  "examples": [
+    {
+      "inputs": {
+        "index": "0",
+        "entries": [
+          "org:chewing.glass"
+        ]
+      },
+      "sentence": "Create scope 0 with rules org:chewing.glass"
+    }
+  ]
+}

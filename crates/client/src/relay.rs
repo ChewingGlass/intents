@@ -1,25 +1,29 @@
 //! A relayed transaction: a program checks onchain the text that its owner signed, and the fee
-//! payer only pays. The bunker's `execute` and the ring program's private instructions are relayed.
+//! payer only pays. The ring program's private instructions are relayed.
 //! A relayer's wallet signs one only in the shape that [`Relay::parse`] accepts, which it reads
 //! from the transaction itself. A caller's list of instructions to accept unverified never applies
 //! to a transaction that calls a relay program, so a service cannot append an instruction that the
 //! fee payer then signs.
 //!
-//! Another key can sign a relay instruction, such as the new mint of a launch. The relayer's wallet
-//! never signs for it: the caller that generated the key adds its signature. The fee payer signs or
+//! Another key can sign a relay instruction, such as the depositor of a shield. The relayer's wallet
+//! never signs for it: the caller that owns the key adds its signature. The fee payer signs or
 //! is writable only where the relay program takes a payer, so its key never reaches the intent that
 //! the program runs. The programs refuse that onchain too (`sdp-intents-inner-intent`).
+//!
+//! A Vector intent that creates an account, such as the mint of a launch, needs the signature of a
+//! key that the caller generated. That key signs only the transaction whose owner text the caller
+//! approved ([`runs_only_approved_text`]).
 
-use sdp_intents_check_call::relay_payer::{misplaced_fee_payer, shield_depositor, RELAY_SHAPES};
+use sdp_intents_check_call::relay_payer::{misplaced_fee_payer, shield_depositor, PRIVATE_EARN, RELAY_SHAPES};
+use sdp_intents_check_call::vector::{ReviewedVector, SignedVector};
 use sdp_intents_message::WireMessage;
 use sdp_intents_planner::{AccountMeta, Instruction, Transaction};
 use sdp_intents_spec::{AccountRole, Address};
 
-use crate::bunker::{LoneOpen, OwnerSignatureBuf, RelayedSignature, BUNKER_PROGRAM};
 use crate::ClientError;
 
 /// The programs whose instructions check their owner's signed text onchain.
-pub const RELAY_PROGRAMS: [Address; 2] = [BUNKER_PROGRAM, sdp_intents_bunker_text::PRIVATE_EARN_PROGRAM];
+pub const RELAY_PROGRAMS: [Address; 1] = [PRIVATE_EARN];
 
 /// A transaction of relay instructions alone. [`Relay::parse`] is its one constructor.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -87,41 +91,6 @@ impl Relay {
     }
 }
 
-/// The owner's signature of a bunker's text, which the owner's caller approved, and the vault that
-/// runs it. The vault is an address of its bunker, so it names the bunker too.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ApprovedText {
-    pub owner: Address,
-    pub vault: Address,
-    pub signature: OwnerSignatureBuf,
-}
-
-/// Fails unless `transaction`, which `wire` holds, runs the approved vault alone: the `open` of its
-/// bunker for the owner, and the compact execute of the approved signature, or that open alone
-/// ([`approved_open`]). A key that the caller generated then signs only a transaction that runs the
-/// owner's intent. In any other transaction, such as one with another bunker's execute, the key
-/// could act for someone else. An execute that reads its signature from a buffer fails, because its
-/// transaction does not hold the signature to compare.
-pub fn runs_only_approved_text(
-    wire: &WireMessage,
-    transaction: &Transaction,
-    approved: &ApprovedText,
-) -> Result<(), ClientError> {
-    if let Some(open) = LoneOpen::parse(transaction).map_err(ClientError::Relay)? {
-        return approved_open(wire, transaction, &open, approved);
-    }
-
-    let call = crate::bunker::RelayedCall::parse(transaction).map_err(ClientError::Relay)?;
-    let owned = call.vault == approved.vault
-        && call.signature == RelayedSignature::Args(approved.signature.clone())
-        && call.open.is_none_or(|open| open.owner == approved.owner);
-
-    match owned {
-        true => Ok(()),
-        false => Err(ClientError::Relay("the transaction runs more than the owner's approved text".to_owned())),
-    }
-}
-
 /// Fails unless the transaction is one ring `shield_private` whose only co-signer is its depositor.
 /// The depositor signs the whole message itself and the ring program checks the proof onchain, so
 /// the relayer's key only pays the fee. The relay checks refuse that key as the depositor.
@@ -140,24 +109,48 @@ pub fn runs_only_shield(transaction: &Transaction) -> Result<(), ClientError> {
     }
 }
 
-/// A lone open passes when it is the open that its owner signed (`LoneOpen::signed_by_owner`), of
-/// the approved owner and vault, with the approved signature.
-fn approved_open(
+/// The owner's approval of a Vector text: the reviewed form of the unsigned transaction that
+/// `prepare` answered, and the owner's Ed25519 signature of the text that the review rendered.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ApprovedText {
+    reviewed: ReviewedVector,
+    signature: [u8; 64],
+}
+
+impl ApprovedText {
+    /// `reviewed` is the unsigned message whose text the caller reviewed and the owner signed.
+    pub fn new(reviewed: &WireMessage, signature: [u8; 64]) -> Result<Self, ClientError> {
+        let unsigned = reviewed.decode(&[])?;
+        let reviewed = ReviewedVector::of_unsigned(&unsigned).map_err(|error| ClientError::Relay(error.to_string()))?;
+
+        Ok(Self { reviewed, signature })
+    }
+}
+
+/// Fails unless `transaction`, which `wire` holds, is the approved transaction with the owner's
+/// signature. A key that the caller generated then signs only the operation that the owner's text
+/// names. In any other transaction, such as one with another instruction, the key could act for
+/// someone else. The header lists no signer that no instruction names.
+pub fn runs_only_approved_text(
     wire: &WireMessage,
     transaction: &Transaction,
-    open: &LoneOpen<'_>,
     approved: &ApprovedText,
 ) -> Result<(), ClientError> {
-    let refused = |reason: &str| ClientError::Relay(format!("the lone open is refused: {reason}"));
-    let opened = open.signed_by_owner(wire, transaction).map_err(|reason| refused(&reason))?;
-
-    if open.open.owner != approved.owner || opened.vault() != approved.vault {
-        return Err(refused("it opens another owner's or another vault's bunker"));
+    let refused = |reason: &str| ClientError::Relay(format!("the transaction is not the approved one: {reason}"));
+    let signers = transaction.signers();
+    let listed = wire.signers();
+    if listed.len() != signers.len() || !listed.iter().all(|address| signers.contains(address)) {
+        return Err(refused("its header lists another signer set"));
     }
 
-    match open.signed.signature.signature.to_buf() == approved.signature {
+    let signed = SignedVector::split(transaction).map_err(|error| refused(&error.to_string()))?;
+    if signed.signature != approved.signature {
+        return Err(refused("it holds another owner signature"));
+    }
+
+    match signed.reviewed == approved.reviewed {
         true => Ok(()),
-        false => Err(refused("its signature is not the approved one")),
+        false => Err(refused("it differs from the reviewed transaction")),
     }
 }
 
@@ -189,7 +182,6 @@ mod tests {
 
     const FEE_PAYER: Address = Address([1; 32]);
     const OTHER: Address = Address([2; 32]);
-    const BUNKER: Address = Address([3; 32]);
 
     fn meta(address: Address, role: AccountRole) -> AccountMeta {
         AccountMeta { address, role }
@@ -199,16 +191,14 @@ mod tests {
         Instruction { program, accounts: vec![meta(signer, AccountRole::WritableSigner)], data: vec![] }
     }
 
-    /// A bunker execute with no relay fee, whose check names `check` from its fee payer on, after
-    /// the six fixed accounts.
-    fn execute(check: &[AccountMeta]) -> Instruction {
-        let fixed = [BUNKER, OTHER, OTHER, BUNKER_PROGRAM, BUNKER_PROGRAM, OTHER]
-            .map(|address| meta(address, AccountRole::Readonly));
+    /// A ring `register` whose accounts after the payer are `rest`.
+    fn register(rest: &[AccountMeta]) -> Instruction {
+        let payer = meta(FEE_PAYER, AccountRole::WritableSigner);
 
         Instruction {
-            program: BUNKER_PROGRAM,
-            accounts: fixed.into_iter().chain(check.iter().cloned()).collect(),
-            data: [&instruction_discriminator("execute")[..], &[0]].concat(),
+            program: PRIVATE_EARN,
+            accounts: [payer].into_iter().chain(rest.iter().cloned()).collect(),
+            data: instruction_discriminator("register").to_vec(),
         }
     }
 
@@ -217,8 +207,8 @@ mod tests {
     }
 
     #[test]
-    fn reads_a_bunker_execute_paid_by_the_fee_payer() {
-        let relayed = transaction(vec![execute(&[meta(FEE_PAYER, AccountRole::WritableSigner)])]);
+    fn reads_a_ring_instruction_paid_by_the_fee_payer() {
+        let relayed = transaction(vec![register(&[])]);
 
         assert_eq!(Relay::parse(&relayed).unwrap().map(|relay| *relay.fee_payer()), Some(FEE_PAYER));
     }
@@ -234,159 +224,39 @@ mod tests {
     #[test]
     fn refuses_an_instruction_beside_a_relay_instruction() {
         let token_program = Address([6; 32]);
-        let check = [meta(FEE_PAYER, AccountRole::WritableSigner)];
-        let appended = transaction(vec![execute(&check), instruction(token_program, FEE_PAYER)]);
+        let appended = transaction(vec![register(&[]), instruction(token_program, FEE_PAYER)]);
 
         assert!(Relay::parse(&appended).is_err());
     }
 
-    /// The new mint of a launch signs the bunker's execute. The relayer still signs as the fee payer
-    /// alone, so the key is a co-signer.
+    /// The relayer still signs as the fee payer alone, so another key of a relay instruction is a
+    /// co-signer.
     #[test]
     fn reads_another_key_of_a_relay_instruction_as_a_co_signer() {
-        let check = [meta(FEE_PAYER, AccountRole::WritableSigner), meta(OTHER, AccountRole::WritableSigner)];
-        let relay = Relay::parse(&transaction(vec![execute(&check)])).unwrap().unwrap();
+        let relay =
+            Relay::parse(&transaction(vec![register(&[meta(OTHER, AccountRole::WritableSigner)])])).unwrap().unwrap();
 
         assert_eq!(*relay.fee_payer(), FEE_PAYER);
         assert_eq!(relay.co_signers(), [OTHER]);
     }
 
-    /// The relayer pays only where the program takes a payer. An intent that names it as the rent
-    /// payer, as a signer input such as a transfer's source, or as an account that it writes, is
-    /// refused, and so is an instruction of a relay program that takes no payer.
+    /// The relayer pays only where the program takes a payer. An intent that names it as a signer or
+    /// as an account that it writes is refused, and so is an instruction of a relay program that
+    /// takes no payer.
     #[test]
     fn refuses_the_fee_payer_where_the_program_takes_no_payer() {
         let paying = meta(FEE_PAYER, AccountRole::WritableSigner);
         let shapes = [
-            ("the check's rent payer", execute(&[paying, paying])),
-            ("a transfer's source", execute(&[paying, meta(OTHER, AccountRole::Writable), paying])),
-            ("a written account", execute(&[paying, meta(FEE_PAYER, AccountRole::Writable)])),
+            ("a signer", register(&[paying])),
+            ("a written account", register(&[meta(FEE_PAYER, AccountRole::Writable)])),
             (
                 "another instruction",
-                Instruction { data: instruction_discriminator("configure").to_vec(), ..execute(&[paying]) },
+                Instruction { data: instruction_discriminator("init_users").to_vec(), ..register(&[]) },
             ),
         ];
 
         for (shape, relayed) in shapes {
             assert!(Relay::parse(&transaction(vec![relayed])).is_err(), "{shape}");
-        }
-    }
-
-    /// The fee payer pays an ML-DSA-44 key's three `register_key` calls, and writes and closes its
-    /// own signature buffer.
-    #[test]
-    fn reads_a_key_registration_and_a_signature_buffer_paid_by_the_fee_payer() {
-        let registration =
-            crate::bunker::register_key_transaction::<crate::bunker::MlDsa44>(FEE_PAYER, &[9; 1_312]).unwrap();
-        let signature = crate::bunker::OwnerSignature::new(1, &[7; 2_420]);
-        let write = crate::bunker::signature_buffer_transaction(&FEE_PAYER, &BUNKER, signature).unwrap();
-        let close = transaction(vec![crate::bunker::close_signature_buffer(&FEE_PAYER, &BUNKER).unwrap()]);
-
-        for relayed in [registration, write, close] {
-            assert_eq!(Relay::parse(&relayed).unwrap().map(|relay| relay.co_signers().len()), Some(0));
-        }
-    }
-
-    /// A relayer pays for the canonical open of the approved owner, which the owner signed. The
-    /// open with another create key, of another owner, beside another instruction, or with the
-    /// owner's signature of another text is refused.
-    mod lone_open {
-        use solana_keypair::Keypair;
-        use solana_signer::Signer as _;
-
-        use crate::bunker::{
-            open_text, open_transaction, BunkerAddresses, BunkerOpen, OwnerKind, SignedOpen, TextSignature,
-        };
-        use crate::message::MessageVersion;
-
-        use super::*;
-
-        struct Owner {
-            keypair: Keypair,
-            create_key: Address,
-        }
-
-        impl Owner {
-            fn new() -> Self {
-                Self { keypair: Keypair::new(), create_key: Address(Keypair::new().pubkey().to_bytes()) }
-            }
-
-            fn address(&self) -> Address {
-                Address(self.keypair.pubkey().to_bytes())
-            }
-
-            /// The owner's signature of the devnet open text of the bunker of `create_key`.
-            fn signs_open(&self, create_key: &Address) -> [u8; 64] {
-                let text = open_text(create_key, "devnet").unwrap();
-
-                self.keypair.sign_message(text.as_bytes()).into()
-            }
-
-            fn approved(&self, signature: &[u8; 64]) -> ApprovedText {
-                ApprovedText {
-                    owner: self.address(),
-                    vault: BunkerAddresses::opened_by(&self.create_key).unwrap().vault(),
-                    signature: OwnerSignatureBuf::new(0, signature.to_vec()),
-                }
-            }
-        }
-
-        /// The canonical open of `owner` for the bunker of `create_key`, with `signature` and the
-        /// instructions of `extra` after it.
-        fn opened(owner: Address, create_key: Address, signature: &[u8; 64], extra: &[Instruction]) -> Transaction {
-            let signed = SignedOpen { kind: OwnerKind::Ed25519, signature: TextSignature::ed25519_text(signature) };
-            let mut transaction = open_transaction(FEE_PAYER, &BunkerOpen { create_key, owner, signed }).unwrap();
-            transaction.instructions.extend_from_slice(extra);
-
-            transaction
-        }
-
-        fn checked(transaction: &Transaction, approved: &ApprovedText) -> Result<(), ClientError> {
-            let wire = WireMessage::compile(transaction, Default::default(), MessageVersion::V1, &[]).unwrap();
-
-            runs_only_approved_text(&wire, &wire.decode(&[]).unwrap(), approved)
-        }
-
-        #[test]
-        fn the_canonical_open_of_the_approved_owner_passes() {
-            let owner = Owner::new();
-            let signature = owner.signs_open(&owner.create_key);
-            let transaction = opened(owner.address(), owner.create_key, &signature, &[]);
-
-            assert!(Relay::parse(&transaction).unwrap().is_some_and(|relay| relay.co_signers() == [owner.create_key]));
-            assert!(checked(&transaction, &owner.approved(&signature)).is_ok());
-        }
-
-        #[test]
-        fn an_open_of_another_create_key_owner_or_shape_is_refused() {
-            let owner = Owner::new();
-            let signature = owner.signs_open(&owner.create_key);
-            let approved = owner.approved(&signature);
-
-            let other_key = Address(Keypair::new().pubkey().to_bytes());
-            let keyed = owner.signs_open(&other_key);
-            let another_key = opened(owner.address(), other_key, &keyed, &[]);
-            assert!(checked(&another_key, &owner.approved(&keyed)).is_err());
-
-            let another_owner = opened(Address(Keypair::new().pubkey().to_bytes()), owner.create_key, &signature, &[]);
-            assert!(checked(&another_owner, &approved).is_err());
-
-            let extra = instruction(Address([9; 32]), OTHER);
-            assert!(checked(&opened(owner.address(), owner.create_key, &signature, &[extra]), &approved).is_err());
-        }
-
-        #[test]
-        fn an_open_whose_signature_signs_another_text_is_refused() {
-            let owner = Owner::new();
-            let other_text = owner.keypair.sign_message(b"open another bunker").into();
-            let transaction = opened(owner.address(), owner.create_key, &other_text, &[]);
-
-            let refused = checked(&transaction, &owner.approved(&other_text)).unwrap_err();
-            assert!(refused.to_string().contains("does not sign the open text"), "{refused}");
-
-            let signature = owner.signs_open(&owner.create_key);
-            let unapproved = opened(owner.address(), owner.create_key, &signature, &[]);
-            assert!(checked(&unapproved, &owner.approved(&other_text)).is_err());
         }
     }
 

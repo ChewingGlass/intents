@@ -17,15 +17,15 @@ import { SOL } from "@/tokens";
 vi.mock("@/Intent", () => ({ IntentPanel: () => null }));
 vi.mock("@/devnet/scope", () => ({ SCOPE_MODE_LABEL: {} }));
 vi.mock("@/devnet/session-context", () => ({
-  useSession: () => ({ bunker: { relay: { feePayer: VAULT } } }),
+  useSession: () => ({ owner: { address: VAULT } }),
 }));
 
 // biome-ignore lint/security/noSecrets: a public devnet address.
 const OPS = "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU";
 const SQUADS_SIGNATURE =
   "46VH2fZkJcxaSquadsVaultExecuteSignatureXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX";
-const BUNKER_SIGNATURE =
-  "4V2TTZ5rEtzuBunkerVaultSendSignatureYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYY";
+const VECTOR_SIGNATURE =
+  "4V2TTZ5rEtzuVectorVaultSendSignatureYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYY";
 
 describe("the multisig page", () => {
   it("titles the multisig by its book label and names its vault by the book", () => {
@@ -231,7 +231,7 @@ describe("the multisig page", () => {
     expect(markup).not.toContain("Ready to execute");
   });
 
-  it("shows the activity of the Squads vault, not of the bunker's vault", () => {
+  it("shows the activity of the Squads vault, not of the wallet's vault", () => {
     const ops = {
       name: "Ops",
       address: OPS,
@@ -284,11 +284,11 @@ describe("the multisig page", () => {
       );
     };
 
-    const listed = page({ [BOB]: SQUADS_SIGNATURE, [VAULT]: BUNKER_SIGNATURE });
+    const listed = page({ [BOB]: SQUADS_SIGNATURE, [VAULT]: VECTOR_SIGNATURE });
     expect(listed).toMatch(/<h2[^>]*>Activity<\/h2>/);
     expect(listed).toContain("Received 0.01 SOL");
     expect(listed).toContain(short(SQUADS_SIGNATURE));
-    expect(listed).not.toContain(short(BUNKER_SIGNATURE));
+    expect(listed).not.toContain(short(VECTOR_SIGNATURE));
 
     expect(page({})).toContain("Reading the vault&#x27;s activity");
   });

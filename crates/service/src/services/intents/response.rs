@@ -46,24 +46,6 @@ impl<'n> StepList<'n> {
     }
 }
 
-/// A bunker's text as a step of a `sign`: the wallet signs the text, not a transaction, and the
-/// caller sends its signature back in `continue`.
-pub(super) fn text_step(text: Value, names: &[String]) -> Value {
-    let name = names.first().cloned().unwrap_or_default();
-    let packed = (names.len() > 1).then(|| ("steps".to_owned(), json!(names)));
-    let named = [("name".to_owned(), Value::from(name)), ("signs".to_owned(), Value::from("text"))];
-    let fields = match text {
-        Value::Object(fields) => fields,
-        Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) | Value::Array(_) => serde_json::Map::new(),
-    };
-
-    Value::Object(named.into_iter().chain(packed).chain(fields).collect())
-}
-
-pub(super) fn now_seconds() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |elapsed| elapsed.as_secs())
-}
-
 /// Asks the caller to have its wallet build `spend`, and to call `continue` with what it built.
 pub(super) fn build(name: &str, spend: &ShieldedCall) -> Value {
     json!({ "kind": "build", "step": name, "spend": crate::shielded::spend_json(spend) })
@@ -120,10 +102,7 @@ pub(super) fn answer(progress: &Progress, list: &StepList<'_>, mut next: Value) 
         .max();
 
     if let Some(sign) = next.as_object_mut().filter(|next| next.get("kind").and_then(Value::as_str) == Some("sign")) {
-        let first_step = sign.get("steps").and_then(Value::as_array).and_then(|steps| steps.first());
-        let signs_text = first_step.and_then(|step| step.get("signs")).and_then(Value::as_str) == Some("text");
-        let then = if signs_text { "continue" } else { list.then() };
-        sign.insert("then".to_owned(), Value::from(then));
+        sign.insert("then".to_owned(), Value::from(list.then()));
     }
 
     Ok(json!({

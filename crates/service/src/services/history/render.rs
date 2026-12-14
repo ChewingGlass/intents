@@ -4,9 +4,10 @@
 
 use serde_json::{json, Value};
 
+use sdp_intents_bunker_text::offchain::SignedForm;
 use sdp_intents_chain::{CachedRpc, Freshness};
-use sdp_intents_client::bunker::{SignedForm, TextSignature};
 use sdp_intents_compiler::{decompile_intent, IntentDocumentBytes, Organizations};
+use sdp_intents_owner_schemes::Ed25519;
 use sdp_intents_planner::{
     render_landed_call, render_legacy_landed_call, AccountMap, CallAuthorization, LandedCall, LandedCallStep, Name,
     RenderedCall,
@@ -14,8 +15,6 @@ use sdp_intents_planner::{
 use sdp_intents_spec::wire::{DocumentIdV1, DocumentKind};
 use sdp_intents_spec::{Address, Intent};
 
-use super::bunker::{BunkerSigned, BunkerText};
-use crate::owner_signature::OwnerKey;
 use crate::registry::VersionChoice;
 use crate::ServiceError;
 
@@ -23,10 +22,12 @@ use crate::ServiceError;
 /// the signer's book. Nested witnesses take a round each.
 pub const MAX_RENDER_ROUNDS: usize = 6;
 
-/// A registry call that holds an intent, and the bunker's `execute` that made it.
+/// A registry call that holds an intent. `by_verifier` is set when the call ran inside the `Verify`
+/// of a Vector text verifier in a transaction that landed. The verifier checked the owner's
+/// signature over the text that it built from this intent.
 pub struct IntentCall<'d> {
     pub call: LandedCall<'d>,
-    pub bunker: Option<BunkerText>,
+    pub by_verifier: bool,
 }
 
 /// A call of a page, and the position of the call whose owner's signature covers the labels that it
@@ -34,7 +35,7 @@ pub struct IntentCall<'d> {
 pub struct PageCall<'d> {
     pub call: LandedCall<'d>,
     labeled_by: usize,
-    bunker: Option<BunkerText>,
+    by_verifier: bool,
 }
 
 /// The calls of each transaction, in order. A call that holds no labels takes those of the call in
@@ -64,7 +65,7 @@ pub fn page_calls<'d>(transactions: &[Vec<Result<IntentCall<'d>, String>>]) -> V
                 PageCall {
                     call: labeled.unwrap_or_else(|| call.clone()),
                     labeled_by: start.saturating_add(parent.unwrap_or(at)),
-                    bunker: intent_call.bunker.clone(),
+                    by_verifier: intent_call.by_verifier,
                 }
             })
         })
@@ -72,13 +73,11 @@ pub fn page_calls<'d>(transactions: &[Vec<Result<IntentCall<'d>, String>>]) -> V
 }
 
 /// Each call's intent as JSON, its text, and its display, in the order of `calls`.
-/// `display_names` are labels that only the displays print, after the signer's own. `cluster` is
-/// the cluster that a bunker's suffix names.
+/// `display_names` are labels that only the displays print, after the signer's own.
 pub async fn render_page(
     chain: &CachedRpc,
     calls: &[PageCall<'_>],
     display_names: &[Name],
-    cluster: &str,
 ) -> Result<Vec<Value>, ServiceError> {
     let mut accounts = AccountMap::default();
     let mut results: Vec<Option<Result<RenderedCall, String>>> = vec![None; calls.len()];
@@ -117,55 +116,30 @@ pub async fn render_page(
             rendered.map(|rendered| legacy_if_signed(&page.call, rendered, &accounts, display_names))
         })
         .collect();
-    let bunkers: Vec<Option<BunkerSigned>> = calls
-        .iter()
-        .map(|page| page.bunker.as_ref().and_then(|text| text.signed(&page.call, &accounts, cluster)))
-        .collect();
-    let authorizations: Vec<Option<CallAuthorization<'_>>> = calls
-        .iter()
-        .zip(&bunkers)
-        .map(|(page, bunker)| {
-            page.call.authorization.clone().or_else(|| bunker.as_ref().map(BunkerSigned::authorization))
-        })
-        .collect();
-    let owner_keys: Vec<Option<OwnerKey>> = calls
-        .iter()
-        .zip(&bunkers)
-        .map(|(page, bunker)| match &page.call.authorization {
-            Some(legacy) => Some(OwnerKey::Ed25519(legacy.owner)),
-            None => bunker.as_ref().map(|bunker| bunker.owner_key.clone()),
-        })
-        .collect();
-    let signers: Vec<Option<Signer<'_, '_>>> = authorizations
-        .iter()
-        .zip(&owner_keys)
-        .map(|(authorization, key)| Some(Signer { authorization: authorization.as_ref()?, key: key.as_ref()? }))
-        .collect();
-    let verified: Vec<Option<bool>> = signers
+    let labels_covered: Vec<Option<bool>> = calls
         .iter()
         .zip(&rendered)
-        .map(|(signer, rendered)| {
+        .map(|(page, rendered)| {
             let rendered = rendered.as_ref().ok()?;
 
-            SignedText::by(&rendered.rendered.text, signer.as_ref()).verified
+            SignedText::by(&rendered.rendered.text, page.call.authorization.as_ref()).labels_covered(page.by_verifier)
         })
         .collect();
 
     Ok(calls
         .iter()
         .zip(rendered)
-        .zip(&signers)
-        .map(|((page, rendered), signer)| {
-            let labels_signed = verified.get(page.labeled_by).copied().flatten();
+        .map(|(page, rendered)| {
+            let labels_signed = labels_covered.get(page.labeled_by).copied().flatten();
             let rendered =
-                rendered.map(|rendered| as_signed(&page.call, rendered, &accounts, display_names, labels_signed));
+                rendered.and_then(|rendered| as_signed(&page.call, rendered, &accounts, display_names, labels_signed));
 
-            intent_json(&page.call, rendered, &accounts, signer.as_ref())
+            intent_json(&page.call, rendered, &accounts, page.by_verifier)
         })
         .collect())
 }
 
-/// The rules that a bunker text in history was signed under.
+/// The rules that a text in history was signed under.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Era {
     Current,
@@ -200,7 +174,7 @@ pub(super) fn legacy_if_signed(
     accounts: &AccountMap,
     names: &[Name],
 ) -> EraRendered {
-    let signed = |rendered: &RenderedCall| SignedText::of(&rendered.text, call.authorization.as_ref()).verified;
+    let signed = |rendered: &RenderedCall| SignedText::by(&rendered.text, call.authorization.as_ref()).verified;
     let legacy = (signed(&rendered) == Some(false))
         .then(|| render_in(call, accounts, names, Era::Legacy))
         .flatten()
@@ -212,28 +186,29 @@ pub(super) fn legacy_if_signed(
     }
 }
 
-/// The call rendered with the entries that its hints name in today's book. `labels_signed` tells
-/// whether the owner's signature covers the text that holds these labels. When it fails, an entry
-/// changed after signing. Then the call renders with no hinted entry, so no label of today's book
-/// prints in place of an address.
+/// The call rendered with the entries that its hints name in today's book. `labels_signed` is
+/// `Some(false)` when no signature that the service can check covers the text with these labels. An
+/// entry can have changed after signing. Then the call renders with no hinted entry, so no label
+/// of today's book prints in place of an address. A call that cannot render without the labels is
+/// an error, never the labeled text.
 pub(super) fn as_signed(
     call: &LandedCall<'_>,
     rendered: EraRendered,
     accounts: &AccountMap,
     names: &[Name],
     labels_signed: Option<bool>,
-) -> RenderedCall {
+) -> Result<RenderedCall, String> {
     if labels_signed != Some(false) {
-        return rendered.rendered;
+        return Ok(rendered.rendered);
     }
 
-    render_in(&call.without_hints(), accounts, names, rendered.era).unwrap_or(rendered.rendered)
+    render_in(&call.without_hints(), accounts, names, rendered.era)
+        .ok_or_else(|| "the text cannot render without the labels of today's book".to_owned())
 }
 
 /// The version accounts and the publishers of every call, which every render and every intent's
-/// JSON reads, and the key account of each ML-DSA-44 owner of a bunker text.
+/// JSON reads.
 fn documents_and_publishers(calls: &[PageCall<'_>]) -> Vec<Address> {
-    let owner_keys = calls.iter().filter_map(|page| page.bunker.as_ref()?.owner?.key_account());
     let mut addresses: Vec<Address> = calls
         .iter()
         .filter_map(|page| Intent::parse(page.call.intent()).ok())
@@ -246,7 +221,6 @@ fn documents_and_publishers(calls: &[PageCall<'_>]) -> Vec<Address> {
             ids.into_iter().flat_map(|(kind, id)| [version(kind, &id).address().ok(), Some(id.publisher)])
         })
         .flatten()
-        .chain(owner_keys)
         .collect();
 
     addresses.sort_unstable_by_key(|address| address.0);
@@ -259,24 +233,26 @@ fn version(kind: DocumentKind, id: &DocumentIdV1) -> VersionChoice {
 }
 
 /// `{ interface, implementation, inputs, options, message, display, signed }`. `message` is the
-/// text that the owner signed. `signed` tells whether the owner's signature covers it, for a call
-/// that holds one. An intent that does not render holds `error`.
-fn intent_json(
+/// intent's part of the text that the owner signed. `signed` tells whether the owner's signature
+/// covers it: the service checks a legacy authorization, and the chain checked a call that
+/// `by_verifier` names. An intent that does not render holds `error`.
+pub(super) fn intent_json(
     call: &LandedCall<'_>,
     rendered: Result<RenderedCall, String>,
     accounts: &AccountMap,
-    signer: Option<&Signer<'_, '_>>,
+    by_verifier: bool,
 ) -> Value {
     let mut intent = decompiled(call, accounts).unwrap_or_else(|error| json!({ "decodeError": error }));
     let Some(fields) = intent.as_object_mut() else { return intent };
 
     match rendered {
         Ok(rendered) => {
-            let signed = SignedText::by(&rendered.text, signer);
+            let signed = SignedText::by(&rendered.text, call.authorization.as_ref());
+            let verified = signed.verified.or(by_verifier.then_some(true));
 
             fields.insert("message".to_owned(), Value::from(signed.text));
             fields.insert("display".to_owned(), Value::from(rendered.display));
-            fields.insert("signed".to_owned(), signed.verified.map_or(Value::Null, Value::from));
+            fields.insert("signed".to_owned(), verified.map_or(Value::Null, Value::from));
         }
         Err(error) => {
             fields.insert("error".to_owned(), Value::from(error));
@@ -310,12 +286,6 @@ fn decompiled(call: &LandedCall<'_>, accounts: &AccountMap) -> Result<Value, Str
     decompile_intent(call.intent(), documents, &organizations).map_err(|error| error.to_string())
 }
 
-/// An owner's authorization of a call, and the owner's key that verifies it.
-pub(super) struct Signer<'a, 'd> {
-    pub(super) authorization: &'a CallAuthorization<'d>,
-    pub(super) key: &'a OwnerKey,
-}
-
 /// The text that the owner signed: the intent's part, then an authorization's suffix.
 pub(super) struct SignedText {
     pub(super) text: String,
@@ -324,23 +294,29 @@ pub(super) struct SignedText {
 }
 
 impl SignedText {
-    /// The text of a registry's legacy authorization, whose owner is an Ed25519 key.
-    pub(super) fn of(part: &str, authorization: Option<&CallAuthorization<'_>>) -> Self {
-        let key = authorization.map(|authorization| OwnerKey::Ed25519(authorization.owner));
-        let signer = authorization.zip(key.as_ref()).map(|(authorization, key)| Signer { authorization, key });
-
-        Self::by(part, signer.as_ref())
+    /// What the signature of the call covers of today's labels. A legacy authorization covers them
+    /// when it verifies. A Vector verifier checked a text that the chain no longer holds: the
+    /// nonce that the text names moved with the transaction, so the service cannot rebuild the
+    /// signed text and cannot tell whether a label changed since. Such a call covers no label.
+    pub(super) fn labels_covered(&self, by_verifier: bool) -> Option<bool> {
+        self.verified.or(by_verifier.then_some(false))
     }
 
-    pub(super) fn by(part: &str, signer: Option<&Signer<'_, '_>>) -> Self {
-        let Some(Signer { authorization, key }) = signer else {
+    /// The text of a registry's legacy authorization, whose owner is an Ed25519 key.
+    pub(super) fn by(part: &str, authorization: Option<&CallAuthorization<'_>>) -> Self {
+        let Some(authorization) = authorization else {
             return Self { text: part.to_owned(), verified: None };
         };
 
         let content = [part.as_bytes(), authorization.suffix];
-        let verified = SignedForm::parse(authorization.envelope)
-            .map_err(|error| error.to_string())
-            .and_then(|form| key.verifies(&TextSignature { signature: authorization.signature, form }, &content));
+        let verified = SignedForm::parse(authorization.envelope).map_err(|error| error.to_string()).and_then(|form| {
+            let message = form
+                .preamble(&authorization.owner.0, &content)
+                .map_err(|error| format!("the owner's wallet signed {error}"))?
+                .message(&content);
+
+            Ok(authorization.signature.verify::<Ed25519>(&authorization.owner.0, &[&message]).is_ok())
+        });
 
         Self {
             verified: Some(verified.unwrap_or(false)),

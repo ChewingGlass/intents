@@ -1,249 +1,248 @@
-// One request through the service (`DESIGN.md`, 4.1). The first answer asks the owner to sign the
-// bunker's text, which the page shows before the owner's wallet does. The service then has Kora sign
-// the transaction as its fee payer, and sends it. A transaction that a new account's key must also
-// sign comes back to the page, which signs as that key and sends it through the relay.
+// One request through the service. The service renders the text that the owner's Vector account
+// verifies, and the page shows it before the owner's wallet signs it. A relayed text runs through
+// Kora. A text that creates an account whose own key must sign, such as a coin's mint, runs
+// directly: the owner's wallet pays, and the new keys co-sign.
 
-import {
-  type Answer,
-  isTextStep,
-  type KeptOutput,
-  type LandedOutputs,
-  type RelayQuote,
-  type SignedText,
-} from "@sdp/intents-client/service";
+import { base58, fromBase64, toBase64 } from "@sdp/intents-client/encoding";
+import type { KeptOutput } from "@sdp/intents-client/service";
+import { signerAddresses, unsignedTransaction } from "@sdp/intents-client/transaction-layout";
 import type { IntentRequest } from "@sdp/intents-command/fill/prepare";
 import type { NewKey } from "@sdp/intents-command/fill/service";
-import type { ReviewedAuthorization } from "@sdp/intents-verifier";
-
-import { CLUSTER, RELAY_EXECUTION, service } from "@/devnet/config";
+import type {
+  ReviewedVectorText,
+  VectorApproval,
+  VectorServiceChoices,
+} from "@sdp/intents-verifier";
+import { VerifyError } from "@sdp/intents-verifier";
+import { CLUSTER } from "@/devnet/config";
 import { fail, sendingMessage } from "@/devnet/errors";
-import { confirmExecution } from "@/devnet/execution-receipt";
-import { sleep } from "@/devnet/rpc";
-import { relayCoSigned, sending } from "@/devnet/send";
-import { serviceCall } from "@/devnet/service-call";
-import { reviewOwnerAuthorization } from "@/devnet/verifier";
+import { signOwnerText } from "@/devnet/owner";
+import { landAsPayer, type Payer, routeOf } from "@/devnet/payer";
+import { confirm, sendTransaction } from "@/devnet/rpc";
+import type { Session } from "@/devnet/session";
+import {
+  type PrepareRequest,
+  prepareBody,
+  prepareText,
+  type SubmittedText,
+  submitText,
+  type VectorPreview,
+} from "@/devnet/vector";
+import { approveVectorRelay, reviewVectorText } from "@/devnet/verifier";
 
 /// A planned request whose next step is the owner's text.
 export interface Planned {
-  /// The body of `POST /v1/intents`, as the page sent it.
+  /// The body of `POST /v1/vector-wallets/prepare`, as the page sent it.
   request: Record<string, unknown>;
-  answer: Answer;
+  preview: VectorPreview;
+  /// Whether Kora sends the transaction. Otherwise the owner's wallet does.
+  relay: boolean;
   text: {
     text: string;
     display: string[];
     guarantees: string[][];
     keptOutputs: KeptOutput[];
   };
-  authorization: ReviewedAuthorization<"execute">;
-  relayOwner: string;
-  relayVault: string;
-  relayFeePayer: string;
-  /// The unsigned relay message that the owner reviewed, in base64.
-  relayMessage: string;
   /// The intent as the page sent it, with its implementation resolved.
   intent: IntentRequest;
+  /// The validity window and the relay fee, which the service chose and the review bounded.
+  serviceChosen: VectorServiceChoices;
+  /// The reviewed form of the prepared transaction, which a new key's transaction must have.
+  commitment: string;
 }
 
-const WAIT_FALLBACK_MS = 2000;
-
-/// The bunker that acts, and the lane whose nonce its text names (`@/devnet/lanes`).
-export interface Acting {
-  bunker: string;
-  vaultIndex: number;
-  vault: string;
-  lane: number;
-  owner: string;
-  relay: RelayQuote;
+/// The new keys of a request and the owner's approval that they sign under.
+interface CoSigning {
+  newKeys: readonly NewKey[];
+  approval: VectorApproval;
 }
 
-/// The service plans the owner's text, not a transaction for the vault to sign. The display names
-/// only what the owner's book labels, so the page names the other addresses itself (`@/names`).
+/// Reviews the service's text in the page, and refuses a text that the review does not accept.
+/// The signer and the validity window then come from the review, not from the service's word.
+async function reviewed(
+  request: PrepareRequest,
+  body: Record<string, unknown>,
+  preview: VectorPreview
+): Promise<ReviewedVectorText> {
+  try {
+    const result = await reviewVectorText({
+      cluster: CLUSTER,
+      wallet: request.wallet.address,
+      signer: request.owner,
+      plan: Object(body.plan),
+      relay: request.relay,
+      text: preview.text,
+      message: preview.message,
+    });
+    if (result.systemWallet !== request.wallet.vault)
+      return fail({ kind: "wallet", reason: "The text names another vault than this wallet's." });
+
+    return result;
+  } catch (error) {
+    if (error instanceof VerifyError)
+      return fail({ kind: "wallet", reason: `The page refused the text: ${error.message}` });
+
+    throw error;
+  }
+}
+
+/// Plans `intent` for the session's account. A key list that holds new keys cannot ride the relay,
+/// because each new key signs the transaction, so the owner's wallet pays for it.
 export async function plan(
   intent: IntentRequest,
-  acting: Acting,
+  session: Session,
   newKeys: readonly NewKey[]
 ): Promise<Planned> {
+  const { postQuantum } = session;
+  if (postQuantum !== undefined && newKeys.length > 0)
+    fail({
+      kind: "wallet",
+      reason: "An ML-DSA-44 owner cannot create an account with a new key yet.",
+    });
+
+  const relay = newKeys.length === 0 && postQuantum === undefined;
   const request = {
-    wallet: { type: "bunker", address: acting.vault, lane: acting.lane },
-    spec: "sdp-intents@2",
-    kind: "plan",
-    cluster: CLUSTER,
-    execution: RELAY_EXECUTION,
-    intents: [intent],
+    wallet: session.wallet,
+    owner: routeOf(session.owner, postQuantum).owner,
+    feePayer: postQuantum?.payer.address,
+    intent,
+    relay,
   };
-  const answer = await serviceCall(() => service.start(request));
-  const steps = answer.next.kind === "sign" ? answer.next.steps : [];
-  const [first, other] = steps;
-
-  if (
-    first === undefined ||
-    other !== undefined ||
-    !isTextStep(first) ||
-    first.signer !== acting.owner
-  ) {
-    return fail({
-      kind: "wallet",
-      reason: "The service did not ask the owner to sign a text, so the vault is not acting.",
-    });
-  }
-
-  if (typeof first.reviewMessage !== "string")
-    return fail({
-      kind: "wallet",
-      reason: "The service did not supply the unsigned relay for review.",
-    });
-
-  const authorization = await reviewOwnerAuthorization(
-    {
-      kind: "execute",
-      owner: acting.owner,
-      bunker: acting.bunker,
-      vaultIndex: acting.vaultIndex,
-      vault: acting.vault,
-      cluster: CLUSTER,
-      lane: acting.lane,
-      feePayer: acting.relay.feePayer,
-      relay: acting.relay,
-      intent,
-      message: first.reviewMessage,
-    },
-    first.text
-  );
-  const execution = authorization.execution;
-  if (
-    execution === null ||
-    execution.coSigners.length !== newKeys.length ||
-    !newKeys.every((key) => execution.coSigners.includes(key.address))
-  ) {
-    return fail({
-      kind: "wallet",
-      reason: "The relay requires different keys than this command created.",
-    });
-  }
+  const preview = await prepareText(request);
+  const body = prepareBody(request);
+  const review = await reviewed(request, body, preview);
 
   return {
-    request,
-    answer,
+    request: body,
+    preview,
+    relay,
     intent,
-    authorization,
-    relayOwner: acting.owner,
-    relayVault: acting.vault,
-    relayFeePayer: acting.relay.feePayer,
-    relayMessage: first.reviewMessage,
     text: {
-      text: authorization.text,
-      display: [execution.display],
-      guarantees: [[...execution.guarantees]],
-      keptOutputs: [...execution.keptOutputs],
+      text: review.text,
+      display: [review.display],
+      guarantees: [review.guarantees],
+      keptOutputs: preview.keptOutputs,
     },
+    serviceChosen: review.serviceChosen,
+    commitment: review.commitment,
   };
 }
 
-/// What a request did once every transaction landed: their signatures, and the outputs of its one
-/// intent when the service read them.
+/// What a request did once its transaction landed.
 export interface Ran {
   signatures: string[];
-  outputs: LandedOutputs["outputs"] | null;
-  /// The service's last answer, which names each landed transaction.
-  answer: Answer;
+  /// The owner's signature of the text, in base64.
+  textSignature: string;
+  /// The service's answer to the submit, which names the landed transaction.
+  answer: Record<string, unknown>;
 }
 
-/// The landed outputs of a request of one intent in one step. The service reads them with the
-/// transaction it already reads, so the page asks for nothing more.
-function landedOutputs(answer: Answer): Ran["outputs"] {
-  const steps = Object.values(answer.landed ?? {});
-  const [step, other] = steps;
-  if (step?.status !== "landed" || other !== undefined) return null;
-
-  const [intent, second] = step.intents;
-  return second === undefined ? (intent?.outputs ?? null) : null;
+/// The owner's wallet signs the text that the page showed.
+export function signPlanned(planned: Planned, session: Session): Promise<Uint8Array> {
+  return signOwnerText(session.owner, planned.text.text);
 }
 
-/// The relay sends the transaction for one reviewed text. A failure names the reviewed message.
-export function run(
+/// The service sends the transaction for the signed text, or hands it back to sign.
+export async function run(
   planned: Planned,
-  signed: SignedText,
+  session: Session,
+  signature: Uint8Array,
   newKeys: readonly NewKey[]
 ): Promise<Ran> {
-  return sendingMessage(planned.relayMessage, () => relayed(planned, signed, newKeys));
+  const submitted = await submitText(planned.preview.preview, signature);
+  const answer = { ...submitted };
+  const textSignature = toBase64(signature);
+
+  if (planned.relay) {
+    if (submitted.signature === null)
+      return fail({ kind: "wallet", reason: "The relay sent no transaction." });
+
+    await confirm(submitted.signature);
+
+    return { signatures: [submitted.signature], textSignature, answer };
+  }
+
+  const approval = { commitment: planned.commitment, signature: base58(signature) };
+  const coSigning = newKeys.length === 0 ? null : { newKeys, approval };
+
+  return { signatures: await landUnrelayed(session, submitted, coSigning), textSignature, answer };
 }
 
-async function relayed(
-  planned: Planned,
-  signed: SignedText,
-  newKeys: readonly NewKey[]
-): Promise<Ran> {
-  const execution = planned.authorization.execution;
-  if (execution === null) return fail({ kind: "wallet", reason: "No reviewed execution." });
+/// Lands a submitted text that the relay does not send. The owner's wallet pays, or the payer of an
+/// ML-DSA-44 owner. Answers the signatures with the Verify last.
+export async function landUnrelayed(
+  session: Session,
+  submitted: SubmittedText,
+  coSigning: CoSigning | null = null
+): Promise<string[]> {
+  if (submitted.messageBytes === null)
+    return fail({ kind: "wallet", reason: "The service returned no transaction to sign." });
 
-  const { signature } = signed;
-  const approval = {
-    owner: planned.relayOwner,
-    vault: planned.relayVault,
-    signature,
-    commitment: execution.commitment,
-  };
-  let answer = await sending(() =>
-    service.resume({
-      progress: planned.answer.progress,
-      signatures: [signature],
-      signedForm: signed.signedForm,
-    })
-  );
-  let coSigned: Awaited<ReturnType<typeof relayCoSigned>> | null = null;
-  const landed = async (): Promise<Ran> => {
-    const signatures = new Set(answer.transactions.map((sent) => sent.signature));
-    if (coSigned !== null) signatures.add(coSigned.signature);
+  if (session.postQuantum !== undefined)
+    return landSubmitted(session.postQuantum.payer, submitted, submitted.messageBytes);
 
-    const [signature] = signatures;
-    if (signature === undefined || signatures.size !== 1)
-      return fail({
-        kind: "wallet",
-        reason: "The relay did not identify one transaction for this command.",
-      });
+  return [await sendDirect(session, fromBase64(submitted.messageBytes), coSigning)];
+}
 
-    await confirmExecution({
-      signature,
-      approval,
-      feePayer: planned.relayFeePayer,
-      expectedMessage: coSigned?.message ?? null,
+/// Lands an ML-DSA-44 owner's messages: the signature buffer, then the Verify, then the close of
+/// the buffer. Answers the signatures with the Verify last, because callers read the last one.
+async function landSubmitted(
+  payer: Payer,
+  submitted: SubmittedText,
+  verifyMessage: string
+): Promise<string[]> {
+  const before = submitted.signatureBufferMessages;
+  const after = submitted.closeMessageBytes === null ? [] : [submitted.closeMessageBytes];
+  const landed = await landAsPayer(payer, [...before, verifyMessage, ...after]);
+  const verify = landed[before.length];
+  if (verify === undefined) return fail({ kind: "wallet", reason: "The Verify did not land." });
+
+  return [...landed.slice(0, before.length), ...landed.slice(before.length + 1), verify];
+}
+
+/// The owner's wallet signs and pays, and each new key signs the same message once the page
+/// approves it as the reviewed transaction with the owner's signature.
+async function sendDirect(
+  session: Session,
+  message: Uint8Array,
+  coSigning: CoSigning | null
+): Promise<string> {
+  const { signOwnTransaction } = session.owner;
+  if (signOwnTransaction === null)
+    return fail({ kind: "wallet", reason: `${session.owner.wallet.name} signs no transactions.` });
+
+  const signers = signerAddresses(message);
+  const newKeys = coSigning?.newKeys ?? [];
+  const expected = [session.owner.address, ...newKeys.map((key) => key.address)];
+  if (signers.length !== expected.length || !expected.every((address) => signers.includes(address)))
+    return fail({
+      kind: "wallet",
+      reason: "The transaction asks for other signers than the owner and the new keys.",
     });
 
-    return { signatures: [signature], outputs: landedOutputs(answer), answer };
-  };
+  const signed = coSigning === null ? [] : await coSign(message, coSigning);
+  const wire = unsignedTransaction(message, signed);
 
-  for (;;) {
-    const { next } = answer;
+  return sendingMessage(toBase64(message), async () => {
+    const sent = await sendTransaction(await signOwnTransaction(wire));
+    await confirm(sent);
 
-    if (next.kind === "done") return landed();
+    return sent;
+  });
+}
 
-    if (next.kind === "build")
-      return fail({ kind: "wallet", reason: "A private spend needs the playground's wallet." });
+async function coSign(
+  message: Uint8Array,
+  { newKeys, approval }: CoSigning
+): Promise<{ address: string; signature: Uint8Array }[]> {
+  const approved = await approveVectorRelay(message, approval).catch((error: unknown) => {
+    if (error instanceof VerifyError)
+      return fail({ kind: "wallet", reason: `The page refused the transaction: ${error.message}` });
 
-    if (next.kind === "wait") {
-      await sleep(WAIT_FALLBACK_MS);
-      answer = await serviceCall(() => service.resume({ progress: answer.progress }));
-      continue;
-    }
+    throw error;
+  });
 
-    const [step, other] = next.steps;
-    if (step === undefined || other !== undefined || isTextStep(step) || coSigned !== null)
-      return fail({ kind: "wallet", reason: "A continuation needs a new review." });
-
-    if (step.transaction === undefined)
-      return fail({ kind: "wallet", reason: `step ${step.name} holds no transaction` });
-
-    const sent = await relayCoSigned(
-      step.transaction,
-      step.signatureBuffer ?? null,
-      approval,
-      newKeys
-    );
-    coSigned = sent;
-    if (next.then === "done") return landed();
-
-    answer = await sending(() =>
-      service.resume({ progress: answer.progress, signatures: [sent.signature] })
-    );
-  }
+  return Promise.all(
+    newKeys.map(async (key) => ({ address: key.address, signature: await key.sign(approved) }))
+  );
 }

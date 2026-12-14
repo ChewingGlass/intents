@@ -1,0 +1,310 @@
+use bytemuck::{Pod, Zeroable};
+
+use crate::code::wire_code;
+use crate::document::DocumentIdV1;
+use crate::pod::{PodU16, PodU32, PodU64};
+use crate::region::Region;
+use crate::{Address, SpecError, ValueType};
+
+pub const SCOPE_SEED: &[u8] = b"scope";
+pub const SCOPE_DISCRIMINATOR: [u8; 8] = [212, 27, 141, 63, 221, 164, 102, 214];
+pub const GUARD_BEFORE: [u8; 8] = [142, 55, 129, 79, 39, 84, 216, 227];
+pub const GUARD_AFTER: [u8; 8] = [234, 183, 18, 167, 66, 97, 101, 226];
+pub const SCOPE_VERSION: u8 = 1;
+pub const MAX_LIMITS: usize = 4;
+pub const RULE_LEN: usize = 94;
+pub const GUARD_SCRATCH: &[u8; 8] = b"ScopeGRD";
+pub const GUARD_CONFIG_SEED: &[u8] = b"guard";
+pub const GUARD_COUNTER_SEED: &[u8] = b"breaker";
+
+wire_code! {
+    pub enum ScopeLock {
+        Editable = 0,
+        NarrowOnly = 1,
+        Frozen = 2,
+    }
+}
+
+wire_code! {
+    pub enum ScopeOp {
+        Equal = 0,
+        Less = 1,
+        AtMost = 2,
+        Greater = 3,
+        AtLeast = 4,
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct GuardTarget {
+    pub program: Address,
+    pub config: Address,
+}
+
+/// The bytes after `GUARD_BEFORE`. The accounts supply the wallet, scope and guard config.
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+pub struct GuardIntentV1 {
+    pub version: u8,
+    pub reserved: [u8; 3],
+    pub digest: [u8; 32],
+    pub interface: DocumentIdV1,
+    pub implementation: DocumentIdV1,
+    pub declared_outflow: PodU64,
+}
+
+const _: () = {
+    assert!(core::mem::size_of::<GuardIntentV1>() == 184);
+    assert!(core::mem::align_of::<GuardIntentV1>() == 1);
+    assert!(core::mem::offset_of!(GuardIntentV1, version) == 0);
+    assert!(core::mem::offset_of!(GuardIntentV1, reserved) == 1);
+    assert!(core::mem::offset_of!(GuardIntentV1, digest) == 4);
+    assert!(core::mem::offset_of!(GuardIntentV1, interface) == 36);
+    assert!(core::mem::offset_of!(GuardIntentV1, implementation) == 106);
+    assert!(core::mem::offset_of!(GuardIntentV1, declared_outflow) == 176);
+};
+
+impl GuardIntentV1 {
+    pub fn parse(bytes: &[u8]) -> Result<&Self, SpecError> {
+        let intent: &Self = bytemuck::try_from_bytes(bytes).map_err(|_| SpecError::LengthMismatch)?;
+        if intent.version != SCOPE_VERSION || intent.reserved != [0; 3] {
+            return Err(SpecError::UnsupportedVersion);
+        }
+
+        Ok(intent)
+    }
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+pub struct GuardReceiptV1 {
+    pub claim: GuardIntentV1,
+    pub scope: Address,
+    pub program: Address,
+    pub config: Address,
+    pub counter: Address,
+    pub wallet: Address,
+    pub accounts_hash: [u8; 32],
+    pub accounts_count: u8,
+    pub reserved: [u8; 7],
+}
+
+const _: () = {
+    assert!(core::mem::size_of::<GuardReceiptV1>() == 384);
+    assert!(core::mem::align_of::<GuardReceiptV1>() == 1);
+    assert!(core::mem::offset_of!(GuardReceiptV1, claim) == 0);
+    assert!(core::mem::offset_of!(GuardReceiptV1, scope) == 184);
+    assert!(core::mem::offset_of!(GuardReceiptV1, program) == 216);
+    assert!(core::mem::offset_of!(GuardReceiptV1, config) == 248);
+    assert!(core::mem::offset_of!(GuardReceiptV1, counter) == 280);
+    assert!(core::mem::offset_of!(GuardReceiptV1, wallet) == 312);
+    assert!(core::mem::offset_of!(GuardReceiptV1, accounts_hash) == 344);
+    assert!(core::mem::offset_of!(GuardReceiptV1, accounts_count) == 376);
+    assert!(core::mem::offset_of!(GuardReceiptV1, reserved) == 377);
+};
+
+pub struct GuardedScratch<'a> {
+    pub receipt: Option<&'a GuardReceiptV1>,
+    pub assertions: &'a [u8],
+}
+
+impl<'a> GuardedScratch<'a> {
+    pub fn parse(bytes: &'a [u8]) -> Result<Self, SpecError> {
+        let Some(bytes) = bytes.strip_prefix(GUARD_SCRATCH) else {
+            return Ok(Self { receipt: None, assertions: bytes });
+        };
+        let region = Region::new(bytes);
+        let receipt: &GuardReceiptV1 = region.fixed(0)?;
+        if receipt.claim.version != SCOPE_VERSION || receipt.claim.reserved != [0; 3] || receipt.reserved != [0; 7] {
+            return Err(SpecError::UnsupportedVersion);
+        }
+
+        let assertions = bytes.get(core::mem::size_of::<GuardReceiptV1>()..).ok_or(SpecError::Truncated)?;
+
+        Ok(Self { receipt: Some(receipt), assertions })
+    }
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Pod, Zeroable)]
+pub struct ScopeHeader {
+    pub version: u8,
+    pub lock: u8,
+    pub reserved: [u8; 2],
+    pub creator: Address,
+    pub index: PodU16,
+    pub authority: Address,
+    pub maximum_age: PodU32,
+    pub guard_program: Address,
+    pub guard_config: Address,
+    pub entries: PodU16,
+}
+
+impl ScopeHeader {
+    pub fn lock(&self) -> Result<ScopeLock, SpecError> {
+        ScopeLock::try_from(self.lock)
+    }
+
+    pub fn guard(&self) -> Result<Option<GuardTarget>, SpecError> {
+        let empty = Address::default();
+        match (self.guard_program == empty, self.guard_config == empty) {
+            (true, true) => Ok(None),
+            (false, false) => Ok(Some(GuardTarget { program: self.guard_program, config: self.guard_config })),
+            (true, false) | (false, true) => Err(SpecError::BadCode),
+        }
+    }
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Pod, Zeroable)]
+pub struct ScopeLimit {
+    pub input: [u8; 32],
+    pub value: [u8; 32],
+    pub op: u8,
+    pub value_type: u8,
+    pub reserved: [u8; 2],
+}
+
+impl ScopeLimit {
+    pub fn op(&self) -> Result<ScopeOp, SpecError> {
+        ScopeOp::try_from(self.op)
+    }
+
+    pub fn value_type(&self) -> Result<ValueType, SpecError> {
+        ValueType::try_from(self.value_type)
+    }
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Pod, Zeroable)]
+pub struct ScopeEntry {
+    pub key: [u8; 32],
+    pub rule: [u8; RULE_LEN],
+    pub rule_len: u8,
+    pub limit_count: u8,
+    pub limits: [ScopeLimit; MAX_LIMITS],
+}
+
+impl ScopeEntry {
+    pub fn rule(&self) -> Result<&str, SpecError> {
+        let (rule, rest) = self.rule.split_at_checked(usize::from(self.rule_len)).ok_or(SpecError::BadCode)?;
+        if rule.is_empty() || rest.iter().any(|byte| *byte != 0) {
+            return Err(SpecError::BadCode);
+        }
+
+        core::str::from_utf8(rule).map_err(|_| SpecError::BadCode)
+    }
+
+    pub fn limits(&self) -> Result<&[ScopeLimit], SpecError> {
+        self.limits.get(..usize::from(self.limit_count)).ok_or(SpecError::BadCode)
+    }
+
+    pub fn compare(&self, other: &Self) -> core::cmp::Ordering {
+        self.key
+            .cmp(&other.key)
+            .then_with(|| self.limits.cmp(&other.limits))
+            .then(self.limit_count.cmp(&other.limit_count))
+    }
+}
+
+pub const SCOPE_HEADER_LEN: usize = 148;
+pub const SCOPE_ENTRY_LEN: usize = 400;
+
+const _: () = {
+    assert!(core::mem::size_of::<ScopeHeader>() == SCOPE_HEADER_LEN - 8);
+    assert!(core::mem::align_of::<ScopeHeader>() == 1);
+    assert!(core::mem::offset_of!(ScopeHeader, version) == 0);
+    assert!(core::mem::offset_of!(ScopeHeader, lock) == 1);
+    assert!(core::mem::offset_of!(ScopeHeader, reserved) == 2);
+    assert!(core::mem::offset_of!(ScopeHeader, creator) == 4);
+    assert!(core::mem::offset_of!(ScopeHeader, index) == 36);
+    assert!(core::mem::offset_of!(ScopeHeader, authority) == 38);
+    assert!(core::mem::offset_of!(ScopeHeader, maximum_age) == 70);
+    assert!(core::mem::offset_of!(ScopeHeader, guard_program) == 74);
+    assert!(core::mem::offset_of!(ScopeHeader, guard_config) == 106);
+    assert!(core::mem::offset_of!(ScopeHeader, entries) == 138);
+    assert!(core::mem::size_of::<ScopeEntry>() == SCOPE_ENTRY_LEN);
+    assert!(core::mem::align_of::<ScopeEntry>() == 1);
+    assert!(core::mem::offset_of!(ScopeEntry, key) == 0);
+    assert!(core::mem::offset_of!(ScopeEntry, rule) == 32);
+    assert!(core::mem::offset_of!(ScopeEntry, rule_len) == 126);
+    assert!(core::mem::offset_of!(ScopeEntry, limit_count) == 127);
+    assert!(core::mem::offset_of!(ScopeEntry, limits) == 128);
+    assert!(core::mem::size_of::<ScopeLimit>() == 68);
+    assert!(core::mem::align_of::<ScopeLimit>() == 1);
+    assert!(core::mem::offset_of!(ScopeLimit, input) == 0);
+    assert!(core::mem::offset_of!(ScopeLimit, value) == 32);
+    assert!(core::mem::offset_of!(ScopeLimit, op) == 64);
+    assert!(core::mem::offset_of!(ScopeLimit, value_type) == 65);
+    assert!(core::mem::offset_of!(ScopeLimit, reserved) == 66);
+};
+
+pub struct Scope<'a> {
+    pub header: &'a ScopeHeader,
+    pub entries: &'a [ScopeEntry],
+}
+
+impl<'a> Scope<'a> {
+    pub fn parse(bytes: &'a [u8]) -> Result<Self, SpecError> {
+        let region = Region::new(bytes);
+        if region.slice(0, 8)? != SCOPE_DISCRIMINATOR {
+            return Err(SpecError::WrongKind);
+        }
+
+        let header: &ScopeHeader = region.fixed(8)?;
+        if header.version != SCOPE_VERSION || header.reserved != [0; 2] {
+            return Err(SpecError::UnsupportedVersion);
+        }
+
+        header.lock()?;
+        header.guard()?;
+        let entries: &[ScopeEntry] =
+            bytemuck::try_cast_slice(bytes.get(SCOPE_HEADER_LEN..).ok_or(SpecError::Truncated)?)
+                .map_err(|_| SpecError::LengthMismatch)?;
+        if entries.len() != usize::from(header.entries.get()) {
+            return Err(SpecError::LengthMismatch);
+        }
+
+        Ok(Self { header, entries })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use bytemuck::bytes_of;
+    use proptest::prelude::*;
+    use sha2::{Digest, Sha256};
+
+    use super::*;
+
+    #[test]
+    fn discriminators_match_their_names() {
+        for (name, discriminator) in
+            [("account:ScopeV1", SCOPE_DISCRIMINATOR), ("global:before", GUARD_BEFORE), ("global:after", GUARD_AFTER)]
+        {
+            assert_eq!(Sha256::digest(name).get(..8), Some(discriminator.as_slice()));
+        }
+    }
+
+    proptest! {
+        #[test]
+        fn scope_parsing_never_panics(bytes in proptest::collection::vec(any::<u8>(), 0..1024)) {
+            let _ = Scope::parse(&bytes);
+        }
+
+        #[test]
+        fn a_scope_round_trips(index in any::<u16>(), authority in any::<[u8; 32]>(), age in 120u32..=2_592_000) {
+            let header = ScopeHeader {
+                version: SCOPE_VERSION,
+                index: PodU16::new(index),
+                authority: Address(authority),
+                maximum_age: PodU32::new(age),
+                ..ScopeHeader::zeroed()
+            };
+            let bytes = [SCOPE_DISCRIMINATOR.as_slice(), bytes_of(&header)].concat();
+            let scope = Scope::parse(&bytes).unwrap();
+            prop_assert_eq!(scope.header, &header);
+            prop_assert!(scope.entries.is_empty());
+        }
+    }
+}

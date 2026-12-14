@@ -1,7 +1,8 @@
 use super::progress::{Progress, VERSION};
 use super::{advance, deprecation_warnings, pins, Advance, Built};
 use crate::{
-    requests::intents::{BuiltRequest, ContinueRequest, StartRequest},
+    requests::intents::{BuiltRequest, ContinueRequest},
+    requests::plan::PlanRequest,
     Service, ServiceError,
 };
 use sdp_intents_client::remote;
@@ -9,15 +10,7 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 
 /// With `tamper`, the first step's transaction differs from its plan, as `planning::prepare` says.
-pub(crate) async fn start(service: &Service, body: StartRequest, tamper: bool) -> Result<Value, ServiceError> {
-    let StartRequest { mut plan, wallet, execution } = body;
-    if plan.extra.contains_key("signer") {
-        return Err(ServiceError::invalid_request("use wallet: { address: <vault address>, type: bunker }"));
-    }
-
-    let signer = crate::wallets::resolve(service, wallet.as_ref(), execution, &mut plan).await?;
-    let request = plan;
-
+pub(crate) async fn start(service: &Service, request: PlanRequest, tamper: bool) -> Result<Value, ServiceError> {
     crate::planning::check_request(service, &request).await?;
 
     let unpinned = Progress {
@@ -27,9 +20,6 @@ pub(crate) async fn start(service: &Service, body: StartRequest, tamper: bool) -
         steps: BTreeMap::new(),
         stopping: false,
         stopped: None,
-        signer,
-        wallet,
-        execution,
         searched: BTreeMap::new(),
         outcome: None,
     };
@@ -39,7 +29,7 @@ pub(crate) async fn start(service: &Service, body: StartRequest, tamper: bool) -
     let mut answered = advance(
         service,
         Progress { pins: pinned.versions, ..unpinned },
-        Advance { signatures: Vec::new(), signed_form: None, built: None, tamper, stop: false },
+        Advance { signatures: Vec::new(), built: None, tamper, stop: false },
     )
     .await?;
     if let Some(answered) = answered.as_object_mut() {
@@ -50,16 +40,14 @@ pub(crate) async fn start(service: &Service, body: StartRequest, tamper: bool) -
 }
 
 pub(crate) async fn resume(service: &Service, body: ContinueRequest, tamper: bool) -> Result<Value, ServiceError> {
-    let ContinueRequest { mut progress, signatures, signed_form, built, stop } = body;
+    let ContinueRequest { progress, signatures, built, stop } = body;
     progress.validate()?;
-    progress.signer =
-        crate::wallets::resolve(service, progress.wallet.as_ref(), progress.execution, &mut progress.request).await?;
     let built = match built {
         Some(built) => Some(Built::read(service, built).await?),
         None => None,
     };
 
-    advance(service, progress, Advance { signatures, signed_form, built, tamper, stop }).await
+    advance(service, progress, Advance { signatures, built, tamper, stop }).await
 }
 
 impl Built {

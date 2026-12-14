@@ -35,9 +35,13 @@ max_signatures = 2
 price_source = "Mock"
 allow_durable_transactions = false
 # Inner instructions of the intent reach many programs, so the allowlist is open. Every signed
-# transaction must call the bunker program, which checks the owner's text.
+# transaction must call the bunker program or a Vector text verifier, which checks the owner's text.
 allowed_programs = "All"
-require_one_of_programs = ["BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3"]
+require_one_of_programs = [
+  "BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3",
+  "3ugByV8AwyDqogygjeoizisxANiNqexbnws2zBzSjjUM",
+  "AQyBAuaRS9XeuedCB4Eqj7ZJVij3sM58RFwow5boKUTa",
+]
 allowed_tokens = []
 allowed_spl_paid_tokens = []
 disallowed_accounts = []

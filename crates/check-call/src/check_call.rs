@@ -7,14 +7,14 @@
 //! `begin_inner_intent` takes no flow context, so a step of a flow has no call. [`CheckablePlan`]
 //! refuses one before any text reaches a signer, because the registry would refuse the call after.
 
+use sdp_intents_guards::{guarded_addresses, Meta};
 use sdp_intents_planner::{
     AccountMeta, IndexedInstructionsWriter, Instruction, Plan, PlannedLabels, SignerInput, SignerRole,
 };
-use sdp_intents_registry_client::instruction_discriminator;
+use sdp_intents_registry_client::{borsh_bytes, instruction_discriminator};
 use sdp_intents_spec::verify_args::VerifyArgsView;
-use sdp_intents_spec::{AccountRole, Address, REGISTRY_PROGRAM};
+use sdp_intents_spec::{AccountRole, Address, END_INTENT, REGISTRY_PROGRAM};
 
-use crate::bunker::{meta, vec_bytes};
 use crate::text;
 
 /// `begin_intent`'s instructions sysvar, then the fee payer, the rent payer, the two indexes, the
@@ -86,13 +86,36 @@ pub struct NewSigner {
     pub input: String,
 }
 
+pub struct PdaSpan {
+    pub check: CheckCall,
+    pub end: Instruction,
+}
+
 impl CheckCall {
+    /// Compacts the arguments of a span whose instructions the verifier reads from the transaction.
+    pub fn compact_passed_span(&self) -> Result<Vec<u8>, String> {
+        let accounts = self.accounts.iter().map(|meta| meta.address).collect::<Vec<_>>();
+
+        sdp_intents_bunker_wire::compact_passed_span(&self.data, &accounts).map_err(text)
+    }
+
     /// `pda` is the signer input that the calling program signs for by seeds. Every other signer
     /// input comes from the intent's interface, never from the built instructions' signer flags, and
     /// must name an account that held no lamports and no data when the plan simulated.
     pub fn from_plan(plan: &Plan, extra: &[Address], pda: &Address) -> Result<Self, String> {
+        Self::for_pda_span(plan, extra, core::slice::from_ref(pda), &[]).map(|span| span.check)
+    }
+
+    /// Builds the check and end call for a span with the outer transaction's writable accounts.
+    pub fn for_pda_span(
+        plan: &Plan,
+        extra: &[Address],
+        pdas: &[Address],
+        raised_writes: &[Address],
+    ) -> Result<PdaSpan, String> {
         let CheckablePlan { plan, intent, position, arguments } = CheckablePlan::new(plan)?;
-        let new_signers = new_signers(&intent.signer_inputs, pda, &plan.transaction.fee_payer)?;
+        let fee_payer = plan.transaction.fee_payer;
+        let new_signers = new_signers(&intent.signer_inputs, pdas, &fee_payer)?;
 
         if plan.signatures.iter().any(|signature| matches!(signature.role, SignerRole::Builder | SignerRole::Provider))
         {
@@ -112,17 +135,21 @@ impl CheckCall {
         let witnesses = arguments.witness_accounts().map_err(text)?;
         let witness_start = tail.len().checked_sub(witnesses).ok_or("the witnesses are wrong")?;
         let (tail, witness_accounts) = tail.split_at(witness_start);
-        let guarded = usize::from(arguments.layout.guarded());
-        let chain_len = tail.len().checked_sub(guarded).ok_or("the guarded count is wrong")?;
+        let chain_len =
+            tail.len().checked_sub(usize::from(arguments.layout.guarded())).ok_or("the guarded count is wrong")?;
         let built = built_span(&arguments, position)?;
         let segment = instructions.get(built).ok_or("the segment is past the transaction")?;
 
-        let addresses = tail.iter().map(|meta| meta.address).collect();
+        let guarded = if raised_writes.is_empty() {
+            tail.iter().skip(chain_len).map(|meta| meta.address).collect()
+        } else {
+            guard_raised_writes(segment, &arguments, &fee_payer, raised_writes)?
+        };
+        let addresses = tail.iter().take(chain_len).map(|meta| meta.address).chain(guarded.iter().copied()).collect();
         let indexed = IndexedInstructionsWriter::new(addresses, segment.iter()).map_err(text)?;
 
-        let data = check_data(&arguments, chain_len, &indexed, intent.labels.as_ref())?;
+        let data = check_data(&arguments, chain_len, guarded.len(), &indexed, intent.labels.as_ref())?;
 
-        let fee_payer = plan.transaction.fee_payer;
         let named = fixed.iter().map(|meta| meta.address).chain(indexed.addresses.iter().copied());
         let named: Vec<Address> = named.collect();
         let signs = |address: &Address| *address == fee_payer || new_signers.iter().any(|new| new.address == *address);
@@ -137,7 +164,10 @@ impl CheckCall {
         let accounts = named
             .into_iter()
             .map(|address| {
-                let writable = role_in(segment, &address).writable() || address == fee_payer || address == scratch;
+                let writable = role_in(segment, &address).writable()
+                    || raised_writes.contains(&address)
+                    || address == fee_payer
+                    || address == scratch;
 
                 meta(address, role(writable, signs(&address)))
             })
@@ -149,13 +179,16 @@ impl CheckCall {
             return Err("the plan's fee payer is not the check's".to_owned());
         }
 
-        Ok(Self {
+        let check = Self {
             data,
             accounts,
             expires_at: arguments.layout.expires_at(),
             rent_cap_lamports: arguments.layout.rent_cap_lamports(),
             new_signers,
-        })
+        };
+        let end = end_call(fee_payer, scratch, guarded);
+
+        Ok(PdaSpan { check, end })
     }
 
     /// The call as a top-level instruction of the registry, with `policy` after the data.
@@ -169,6 +202,7 @@ impl CheckCall {
 fn check_data(
     arguments: &VerifyArgsView<'_>,
     chain_len: usize,
+    guarded: usize,
     indexed: &IndexedInstructionsWriter,
     labels: Option<&PlannedLabels>,
 ) -> Result<Vec<u8>, String> {
@@ -178,7 +212,7 @@ fn check_data(
         &vec_bytes(arguments.outputs)?,
         &vec_bytes(arguments.bumps)?,
         &vec_bytes(arguments.builder_bumps)?,
-        arguments.layout.as_bytes(),
+        &arguments.layout.with_guarded(u8::try_from(guarded).map_err(text)?),
         &[u8::try_from(chain_len).map_err(text)?],
         &vec_bytes(&indexed.bytes)?,
         &vec_bytes(arguments.nested)?,
@@ -190,10 +224,10 @@ fn check_data(
 /// The signer inputs other than `pda`. A key that the caller generated for this request names a new
 /// account, so an input whose account existed is refused: it could be an account that the caller
 /// controls some other way, or the fee payer.
-fn new_signers(inputs: &[SignerInput], pda: &Address, fee_payer: &Address) -> Result<Vec<NewSigner>, String> {
+fn new_signers(inputs: &[SignerInput], pdas: &[Address], fee_payer: &Address) -> Result<Vec<NewSigner>, String> {
     inputs
         .iter()
-        .filter(|input| input.address != *pda)
+        .filter(|input| !pdas.contains(&input.address))
         .map(|input| match input.existed || input.address == *fee_payer {
             true => Err(format!(
                 "the signer input `{}` names an account that exists, so no new key signs for it",
@@ -202,6 +236,48 @@ fn new_signers(inputs: &[SignerInput], pda: &Address, fee_payer: &Address) -> Re
             false => Ok(NewSigner { address: input.address, input: input.name.clone() }),
         })
         .collect()
+}
+
+fn guard_raised_writes(
+    segment: &[Instruction],
+    arguments: &VerifyArgsView<'_>,
+    fee_payer: &Address,
+    raised_writes: &[Address],
+) -> Result<Vec<Address>, String> {
+    if !arguments.layout.asserted().ok_or("the assertion flag is invalid")? {
+        return Ok(Vec::new());
+    }
+
+    Ok(guarded_by_span(segment, raised_writes, fee_payer))
+}
+
+/// The accounts that `span` can change, with each account of `raised_writes` taken as writable. The
+/// fee payer is always one of them.
+pub(crate) fn guarded_by_span(span: &[Instruction], raised_writes: &[Address], fee_payer: &Address) -> Vec<Address> {
+    let named = span.iter().flat_map(|ix| &ix.accounts).map(|meta| Meta {
+        address: meta.address,
+        role: if raised_writes.contains(&meta.address) { meta.role.union(AccountRole::Writable) } else { meta.role },
+    });
+
+    guarded_addresses(named, fee_payer)
+}
+
+fn end_call(fee_payer: Address, scratch: Address, guarded: Vec<Address>) -> Instruction {
+    let accounts = [fee_payer, scratch]
+        .into_iter()
+        .chain(guarded.into_iter().filter(|address| *address != fee_payer))
+        .map(|address| meta(address, AccountRole::Writable))
+        .collect();
+
+    Instruction { program: REGISTRY_PROGRAM, accounts, data: END_INTENT.to_vec() }
+}
+
+fn meta(address: Address, role: AccountRole) -> AccountMeta {
+    AccountMeta { address, role }
+}
+
+fn vec_bytes(bytes: &[u8]) -> Result<Vec<u8>, String> {
+    borsh_bytes(bytes).ok_or_else(|| "a vector is longer than a borsh length holds".to_owned())
 }
 
 fn role(writable: bool, signer: bool) -> AccountRole {
@@ -259,7 +335,7 @@ mod tests {
     fn every_signer_input_but_the_pda_is_a_new_signer() {
         let inputs = [input("creator", VAULT, true), input("mint", MINT, false)];
 
-        let signers = new_signers(&inputs, &VAULT, &FEE_PAYER).unwrap();
+        let signers = new_signers(&inputs, &[VAULT], &FEE_PAYER).unwrap();
 
         assert_eq!(signers, [NewSigner { address: MINT, input: "mint".to_owned() }]);
     }
@@ -270,7 +346,7 @@ mod tests {
         let existing = [input("creator", VAULT, true), input("mint", MINT, true)];
         let paying = [input("creator", VAULT, true), input("mint", FEE_PAYER, false)];
 
-        assert!(new_signers(&existing, &VAULT, &FEE_PAYER).unwrap_err().contains("`mint`"));
-        assert!(new_signers(&paying, &VAULT, &FEE_PAYER).is_err());
+        assert!(new_signers(&existing, &[VAULT], &FEE_PAYER).unwrap_err().contains("`mint`"));
+        assert!(new_signers(&paying, &[VAULT], &FEE_PAYER).is_err());
     }
 }

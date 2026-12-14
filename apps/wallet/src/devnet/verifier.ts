@@ -1,21 +1,15 @@
-// `@sdp/intents-verifier` in the browser. The page derives the bunker's addresses itself, so a
-// service cannot have the wallet show another vault as the owner's.
+// `@sdp/intents-verifier` in the browser. The page derives addresses and reads registry documents
+// with the module's code, so a service cannot have the wallet show another account as the owner's.
 
-import { ownerSignature, type WalletSignature } from "@sdp/intents-client/owner-signature";
-import type { SignedOpen } from "@sdp/intents-client/service";
-import {
-  type BunkerAddresses,
-  type BunkerApproval,
-  type BunkerSource,
-  type IntentAmountsRequest,
-  type OwnedBunker,
-  type OwnerReviewRequest,
-  type SigningReviewRequest,
-  Verifier,
+import type {
+  ApprovedRelayTransaction,
+  IntentAmountsRequest,
+  ReviewedVectorText,
+  VectorApproval,
+  VectorTextReviewRequest,
 } from "@sdp/intents-verifier";
-
-import { RPC_URL } from "@/devnet/config";
-import type { OwnerSigner } from "@/devnet/owner";
+import { Verifier } from "@sdp/intents-verifier";
+import { RPC_URL, SIGNING_RPC } from "@/devnet/config";
 
 let loading: Promise<Verifier> | null = null;
 
@@ -28,16 +22,6 @@ function verifier(): Promise<Verifier> {
     });
 
   return loading;
-}
-
-/// The bunker and the vault of `source`, as the bunker program derives them.
-export async function bunkerAddresses(source: BunkerSource): Promise<BunkerAddresses> {
-  return (await verifier()).bunker(source);
-}
-
-/// The bunkers that the key account of `owner` lists and that still name it.
-export async function ownedBunkers(owner: string, ownerKind: number): Promise<OwnedBunker[]> {
-  return (await verifier()).ownedBunkers(owner, ownerKind, RPC_URL);
 }
 
 /// The program address of `seeds` under `program`, derived in the page.
@@ -55,37 +39,23 @@ export async function readRegistryInterfaces(
   return (await verifier()).registryInterfaces(references, organizations, RPC_URL);
 }
 
-export async function reviewOwnerAuthorization<T extends OwnerReviewRequest>(
-  request: T,
-  candidate: string
-) {
-  return (await verifier()).reviewOwnerAuthorization(request, candidate, RPC_URL);
-}
-
 export async function resolveIntentAmounts(intent: IntentAmountsRequest, payer: string) {
   return (await verifier()).resolveIntentAmounts(intent, payer, RPC_URL);
 }
 
-/// The owner's signature of `text`, checked against the bytes that the wallet signed with the
-/// module's code for the kind that the chain records. The module reads that kind from the bunker
-/// account, and a stored key from the bunker's key account, so the wallet names neither. `bunker`
-/// is the bunker that the text runs, or `null` before it opens.
-export async function checkOwnerSignature(
-  owner: Pick<OwnerSigner, "wallet" | "address">,
-  text: string,
-  signed: WalletSignature,
-  bunker: string | null
-): Promise<SignedOpen> {
-  return ownerSignature(await verifier(), owner.wallet.name, owner.address, text, signed, {
-    rpc: RPC_URL,
-    bunker,
-  });
+/// The service's text, reviewed in the page against the plan that the page sent. A refusal throws a
+/// `VerifyError`.
+export async function reviewVectorText(
+  request: VectorTextReviewRequest
+): Promise<ReviewedVectorText> {
+  return (await verifier()).reviewVectorText(request, SIGNING_RPC);
 }
 
-export async function approveBunkerRelay(message: Uint8Array, approval: BunkerApproval) {
-  return (await verifier()).approveBunkerRelay(message, RPC_URL, [approval]);
-}
-
-export async function reviewTransaction(message: Uint8Array, request: SigningReviewRequest) {
-  return (await verifier()).reviewTransaction(message, request, RPC_URL);
+/// The submitted `message`, approved only when it is the reviewed transaction with the owner's
+/// signature. A generated key signs only the answer.
+export async function approveVectorRelay(
+  message: Uint8Array,
+  approval: VectorApproval
+): Promise<ApprovedRelayTransaction> {
+  return (await verifier()).approveVectorRelay(message, RPC_URL, approval);
 }

@@ -1,6 +1,6 @@
 # @sdp/intents-command
 
-The command line of the Bunker wallet, without the page. It reads a command such as
+The command line of a wallet, without the page. It reads a command such as
 `swap 0.001 sol for devusdc` against the grammar that the offered interfaces' displays give. It
 suggests the next value, ranks the actions, and turns a complete command into an intent.
 

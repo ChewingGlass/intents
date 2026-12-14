@@ -338,7 +338,9 @@ mod tests {
 
         assert_eq!(tree.definitions.len(), interfaces + others);
         assert_eq!(tree.of_kind(Kind::Interface).count(), interfaces);
-        assert_eq!(tree.indexes.len(), tree.definitions.len());
+        let documents: std::collections::BTreeSet<_> =
+            tree.definitions.iter().map(|definition| definition.position.place()).collect();
+        assert_eq!(tree.indexes.len(), documents.len());
         assert!(tree.organizations().contains(&"chewing.glass"));
         assert!(tree.strays.is_empty());
         assert!(tree.index_problems.is_empty());

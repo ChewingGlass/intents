@@ -6,24 +6,24 @@ import { Steps } from "@solana/ui/steps";
 import { Textarea } from "@solana/ui/textarea";
 import { useState } from "react";
 
-import { OpenBunker } from "@/onboarding/OpenBunker";
+import { OpenWallet } from "@/onboarding/OpenWallet";
 import type { OwnerKeyEnrolled } from "@/onboarding/owner-key";
 import { PasskeyStep } from "@/onboarding/PasskeyStep";
 
-const STEPS = ["Recovery phrase", "Passkey", "Bunker"];
+const STEPS = ["Recovery phrase", "Passkey", "Wallet"];
 const WORD_COUNT = 24;
 
 type Phase =
   | { kind: "phrase" }
   | { kind: "passkey"; mnemonic: Mnemonic }
-  | { kind: "bunker"; enrolled: OwnerKeyEnrolled };
+  | { kind: "wallet"; enrolled: OwnerKeyEnrolled };
 
 const stepOf = (phase: Phase): number =>
   phase.kind === "phrase" ? 0 : phase.kind === "passkey" ? 1 : 2;
 
 const wordsIn = (text: string): number => text.trim().split(/\s+/).filter(Boolean).length;
 
-/// Restores a key from its words, then opens or reconnects its bunker. The words leave the page
+/// Restores a key from its words, then opens or reconnects its wallet. The words leave the page
 /// state once the passkey step ends.
 export function RestoreFlow({ onDone }: { onDone: () => void }) {
   const [phase, setPhase] = useState<Phase>({ kind: "phrase" });
@@ -46,10 +46,10 @@ export function RestoreFlow({ onDone }: { onDone: () => void }) {
       {phase.kind === "passkey" && (
         <PasskeyStep
           mnemonic={phase.mnemonic}
-          onEnrolled={(enrolled) => setPhase({ kind: "bunker", enrolled })}
+          onEnrolled={(enrolled) => setPhase({ kind: "wallet", enrolled })}
         />
       )}
-      {phase.kind === "bunker" && <OpenBunker enrolled={phase.enrolled} onDone={onDone} />}
+      {phase.kind === "wallet" && <OpenWallet enrolled={phase.enrolled} onDone={onDone} />}
     </div>
   );
 }

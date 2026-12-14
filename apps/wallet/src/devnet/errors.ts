@@ -21,7 +21,7 @@ export type DevnetFailure =
       refusal: BuilderRefusal | null;
     }
   | { kind: "wallet"; reason: string }
-  /** An ML-DSA-44 owner whose key account the bunker program does not hold. */
+  /** An ML-DSA-44 owner whose key the wallet cannot find. */
   | { kind: "unregisteredOwnerKey"; wallet: string }
   | { kind: "staleNonce" }
   | { kind: "bookChanged" }
@@ -42,9 +42,9 @@ export function describe(failure: DevnetFailure): string {
     case "service":
       return [failure.message, ...failure.findings, ...failure.logs].join("\n");
     case "unregisteredOwnerKey":
-      return `${failure.wallet} has no registered key on devnet. Restore it from its 24 words to register the key and open its bunker.`;
+      return `${failure.wallet} has no registered key on devnet. Restore it from its 24 words to open its wallet.`;
     case "staleNonce":
-      return "Another text on this lane ran first, so this one cannot. Review the new text and sign again.";
+      return "Another text ran first or this one expired, so it cannot run. Review the new text and sign again.";
     case "bookChanged":
       return "The vault's labels changed after you signed, so this text expired. Review the new text and sign again.";
     case "wallet":

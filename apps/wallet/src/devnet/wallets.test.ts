@@ -1,11 +1,11 @@
 import { base58 } from "@sdp/intents-client/encoding";
-import { OWNER_ED25519 } from "@sdp/intents-client/owner-signature";
 import { derive } from "@sdp/owner-keys/derive";
 import { DEFAULT_DERIVATION_PATH } from "@sdp/owner-keys/path";
 import { mlDsa44PublicKey, mlDsa44Sign, OWNER_ML_DSA_44 } from "@sdp/owner-keys/signers/ml-dsa-44";
 import { getWallets } from "@wallet-standard/app";
 import type { Wallet, WalletAccount } from "@wallet-standard/base";
 import { afterEach, describe, expect, it } from "vitest";
+import { OWNER_ED25519 } from "@/devnet/owner";
 
 import { SIGN_OWNER_TEXT, type SignOwnerTextInput } from "@/devnet/owner-text-wallet";
 import { type OwnerConnection, ownerOf } from "@/devnet/wallets";

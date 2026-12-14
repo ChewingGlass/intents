@@ -39,7 +39,7 @@ pub struct BeginInnerIntentArgs<'a> {
     /// The witness of each intent output (`verify::nested`), whose accounts end the accounts.
     pub nested: &'a [u8],
     /// The signer's book, then the index of each entry that the text prints as a `u16`. An option
-    /// costs one byte when a text prints no label, and a bunker's proposal has few bytes to spare.
+    /// costs one byte when a text prints no label, and a v1 transaction has few bytes to spare.
     pub labels: Option<&'a [u8]>,
     /// The calling program picks it from its own state, never from the request.
     pub unchecked_outputs: UncheckedOutputs,

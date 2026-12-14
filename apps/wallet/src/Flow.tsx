@@ -1,7 +1,7 @@
 // One command's signing: the preview of the text the owner signs, and the signing itself. The
 // page verifies the command's canonical text and renders its guarantees before signing.
 
-import type { Answer, InterfaceDefinition } from "@sdp/intents-client/service";
+import type { InterfaceDefinition } from "@sdp/intents-client/service";
 import type { CommandContext } from "@sdp/intents-command/context";
 import { type Fit, fitOf, needsFit, problemAfterFit } from "@sdp/intents-command/fill/fit";
 import { lookupsOf, lookupsWanted } from "@sdp/intents-command/fill/lookup-reads";
@@ -23,12 +23,10 @@ import { commandService } from "@/devnet/command-service";
 import { type ExplorerLink, explorerLinks } from "@/devnet/config";
 import { rememberCreated } from "@/devnet/created";
 import { describeUnknown, failedTransaction } from "@/devnet/errors";
-import { type Planned, plan, type Ran, run } from "@/devnet/intent";
-import { useLane } from "@/devnet/lanes";
-import { signOwnerText } from "@/devnet/owner";
+import { type Planned, plan, type Ran, run, signPlanned } from "@/devnet/intent";
 import { useDebounced } from "@/devnet/queries";
 import { useSession } from "@/devnet/session-context";
-import { type LandedAmount, landedAmount, type Movement } from "@/model/movements";
+import { type LandedAmount, type Movement, movementsOf } from "@/model/movements";
 import { inputAddresses } from "@/names";
 import { type Landed, landedOnDevnet } from "./data";
 
@@ -69,8 +67,8 @@ export type ReadyPreview = Extract<Preview, { kind: "ready" }>;
 export interface LandedRun {
   /// The owner's signature of the text, which `continue` sent.
   textSignature: string;
-  /// The service's last answer.
-  answer: Answer;
+  /// The service's answer to the submit.
+  answer: Record<string, unknown>;
 }
 
 /// A command that landed, as the card under the box shows it.
@@ -80,7 +78,8 @@ export interface LandedCommand {
   promises: number;
   /// What the acting address held when the owner signed. The card compares the refresh with it.
   before: Holding[];
-  /// Each inflow for which the landed outputs report the amount received.
+  /// Each inflow for which the landed outputs report the amount received. A Vector submit reports no
+  /// outputs, so the list is empty.
   received: { movement: Movement; amount: LandedAmount }[];
   decimals: Map<string, number>;
   /// The addresses among the intent's inputs, which the display writes short.
@@ -141,39 +140,23 @@ type Planning =
 
 function usePlanning(parsed: Parsed, context: CommandContext, draft: boolean) {
   const session = useSession();
-  const lane = useLane();
   const key = fingerprint(parsed);
   const settled = useDebounced(key, PLAN_DEBOUNCE_MS) === key;
   const complete = parsed.action !== null && isComplete(checked(parsed, context));
   const bookAtPlan = bookFingerprint(context.wallet.book);
 
   const planned = useQuery({
-    queryKey: ["plan", session.bunker.vault, lane, key, bookAtPlan],
+    queryKey: ["plan", session.wallet.address, key, bookAtPlan],
     queryFn: async (): Promise<Planning> => {
-      const prepared = await prepare(
-        parsed,
-        context,
-        commandService,
-        session.bunker.relay.feePayer
-      );
+      const prepared = await prepare(parsed, context, commandService, session.owner.address);
       if (prepared.kind === "problem") return prepared;
-      if (lane === null)
-        return { kind: "problem", key: "", message: "No lane is free.", matches: prepared.matches };
 
-      const acting = {
-        bunker: session.bunker.bunker,
-        vaultIndex: session.bunker.vaultIndex,
-        vault: session.bunker.vault,
-        lane,
-        owner: session.owner.address,
-        relay: session.bunker.relay,
-      };
       const { newKeys, decimals, matched } = prepared.prepared;
-      const answer = await plan(prepared.prepared.intent, acting, newKeys);
+      const answer = await plan(prepared.prepared.intent, session, newKeys);
       const { matches } = prepared;
       return { kind: "ready", planned: answer, newKeys, decimals, matched, matches, bookAtPlan };
     },
-    enabled: draft && complete && settled && lane !== null,
+    enabled: draft && complete && settled,
     staleTime: PLAN_FRESH_MS,
     gcTime: 0,
     retry: false,
@@ -189,7 +172,7 @@ function useFit(parsed: Parsed, context: CommandContext, planning: ReturnType<ty
   const wanted = data?.kind === "problem" && needsFit(parsed, data);
   const found = useQuery({
     queryKey: ["fit", planning.key],
-    queryFn: () => fitOf(parsed, context, commandService, session.bunker.relay.feePayer),
+    queryFn: () => fitOf(parsed, context, commandService, session.owner.address),
     enabled: wanted,
     staleTime: FIT_FRESH_MS,
     retry: false,
@@ -204,8 +187,8 @@ function useQuotes(parsed: Parsed, context: CommandContext, draft: boolean): Quo
   const settled = useDebounced(key, PLAN_DEBOUNCE_MS) === key;
   const wanted = draft && quotesWanted(parsed, context);
   const found = useQuery({
-    queryKey: ["quotes", session.bunker.vault, key],
-    queryFn: () => quotesOf(parsed, context, commandService, session.bunker.relay.feePayer),
+    queryKey: ["quotes", session.wallet.vault, key],
+    queryFn: () => quotesOf(parsed, context, commandService, session.owner.address),
     enabled: wanted && settled,
     staleTime: QUOTE_FRESH_MS,
     refetchInterval: QUOTE_FRESH_MS,
@@ -222,8 +205,8 @@ function useLookups(parsed: Parsed, context: CommandContext, draft: boolean): Lo
   const settled = useDebounced(key, PLAN_DEBOUNCE_MS) === key;
   const wanted = draft && lookupsWanted(parsed, context);
   const found = useQuery({
-    queryKey: ["lookups", session.bunker.vault, key],
-    queryFn: () => lookupsOf(parsed, context, commandService, session.bunker.relay.feePayer),
+    queryKey: ["lookups", session.wallet.vault, key],
+    queryFn: () => lookupsOf(parsed, context, commandService, session.owner.address),
     enabled: wanted && settled,
     staleTime: LOOKUP_FRESH_MS,
     placeholderData: keepPreviousData,
@@ -241,8 +224,8 @@ function useProbes(parsed: Parsed, context: CommandContext, draft: boolean): Pro
   const settled = useDebounced(key, PLAN_DEBOUNCE_MS) === key;
   const wanted = draft && probesWanted(parsed, context);
   const found = useQuery({
-    queryKey: ["probes", session.bunker.vault, key],
-    queryFn: () => probesOf(parsed, context, commandService, session.bunker.relay.feePayer),
+    queryKey: ["probes", session.wallet.vault, key],
+    queryFn: () => probesOf(parsed, context, commandService, session.owner.address),
     enabled: wanted && settled,
     staleTime: LOOKUP_FRESH_MS,
     retry: false,
@@ -278,14 +261,11 @@ function previewOf(
   }
 
   const guarantees = data.planned.text.guarantees.flat();
-  const reviewed = data.planned.authorization.execution;
-  const movements: Movement[] = (reviewed?.movements ?? []).map((movement) => ({
-    direction: movement.direction,
-    condition: movement.condition,
-    mintReference: movement.mintReference,
-    mint: movement.mint,
-    bound: { kind: "units", units: BigInt(movement.amount) },
-  }));
+  const definition = parsed.action?.definition ?? null;
+  const movements: Movement[] =
+    definition === null
+      ? []
+      : movementsOf(definition, data.planned.intent.inputs, parsed.acting.address);
   const { newKeys, decimals, matched, bookAtPlan } = data;
   return {
     kind: "ready",
@@ -305,28 +285,20 @@ interface Signing {
   definition: InterfaceDefinition | null;
 }
 
-function landedCommand(signing: Signing, ran: Ran, textSignature: string): LandedCommand {
+function landedCommand(signing: Signing, ran: Ran): LandedCommand {
   const { ready, definition } = signing;
-  const { outputs, answer } = ran;
-  const received = ready.movements.flatMap((movement) => {
-    const amount =
-      definition === null || outputs === null || movement.direction !== "gets"
-        ? null
-        : landedAmount(movement, definition, outputs);
-    return amount === null ? [] : [{ movement, amount }];
-  });
-
+  const { answer } = ran;
   return {
     display: ready.planned.text.display.join("; "),
     signature: ran.signatures.at(-1) ?? "",
     promises: ready.guarantees.length,
     before: signing.before,
-    received,
+    received: [],
     decimals: ready.decimals,
     addresses: inputAddresses(ready.planned.intent.inputs),
     signed: ready,
     definition,
-    run: { textSignature, answer },
+    run: { textSignature: ran.textSignature, answer },
   };
 }
 
@@ -340,19 +312,15 @@ function useSigning(onLanded: (landed: Landed, command: LandedCommand) => void) 
     mutationFn: async (signed: Signing) => {
       const { ready } = signed;
       setTextSigned(false);
-      const textSignature = await signOwnerText(
-        session.owner,
-        ready.planned.authorization,
-        session.bunker.bunker
-      );
+      const signature = await signPlanned(ready.planned, session);
       setTextSigned(true);
-      const ran = await sendingSignedWithBook(session.bunker.vault, ready.bookAtPlan, () =>
-        run(ready.planned, textSignature, ready.newKeys)
+      const ran = await sendingSignedWithBook(session.wallet.vault, ready.bookAtPlan, () =>
+        run(ready.planned, session, signature, ready.newKeys)
       );
       const created = ready.newKeys.map((key) => key.address);
-      rememberCreated(session.bunker.vault, created);
+      rememberCreated(session.wallet.vault, created);
 
-      return landedCommand(signed, ran, textSignature.signature);
+      return landedCommand(signed, ran);
     },
     onSuccess: (command, signed) => {
       const kept = signed.ready.planned.text.keptOutputs;

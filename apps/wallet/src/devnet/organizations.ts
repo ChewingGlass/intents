@@ -4,11 +4,10 @@
 
 import { z } from "zod";
 
-/// chewing.glass publishes the actions, and bunker the bunker's own admin intents.
-export const DEFAULT_ORGANIZATIONS: readonly string[] = ["chewing.glass", "bunker"];
+/// chewing.glass publishes the actions.
+export const DEFAULT_ORGANIZATIONS: readonly string[] = ["chewing.glass"];
 
-const LEGACY_KEY = "bunker:organizations";
-const keyOf = (owner: string) => `bunker:organizations:${owner}`;
+const keyOf = (owner: string) => `sdp:organizations:${owner}`;
 const Saved = z.array(z.string());
 
 function read(key: string): readonly string[] | null {
@@ -16,15 +15,10 @@ function read(key: string): readonly string[] | null {
   return parsed.success ? parsed.data : null;
 }
 
-/// The owner's ranked organizations, or the defaults. A list kept before the choice was per owner
-/// still counts, with bunker added, because the bunker's own intents come from it.
+/// The owner's ranked organizations, or the defaults.
 export function savedOrganizations(owner: string): readonly string[] {
   try {
-    const own = read(keyOf(owner));
-    if (own !== null) return own;
-
-    const legacy = read(LEGACY_KEY);
-    return legacy === null ? DEFAULT_ORGANIZATIONS : [...new Set([...legacy, "bunker"])];
+    return read(keyOf(owner)) ?? DEFAULT_ORGANIZATIONS;
   } catch {
     return DEFAULT_ORGANIZATIONS;
   }

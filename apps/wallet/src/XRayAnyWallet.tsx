@@ -1,4 +1,4 @@
-// The X-ray's "Any wallet" view: the same intent, posted without the bunker, comes back as a plain
+// The X-ray's "Any wallet" view: the same intent, posted without a Vector account, comes back as a plain
 // transaction that the acting address signs. The registry's checks wrap it the same way.
 
 import { RiShieldCheckLine } from "@remixicon/react";
@@ -27,8 +27,8 @@ function curl(request: PlainRequest): string {
   ].join("\n");
 }
 
-export function AnyWallet(props: { bunkerRequest: Record<string, unknown>; wallet: WalletState }) {
-  const request = plainRequest(props.bunkerRequest);
+export function AnyWallet(props: { prepared: Record<string, unknown>; wallet: WalletState }) {
+  const request = plainRequest(props.prepared, props.wallet.vault);
   const lists = [...(props.wallet.offered?.lists.values() ?? [])].flat();
   const plain = useQuery({
     queryKey: ["plain-plan", JSON.stringify(request)],
@@ -41,7 +41,7 @@ export function AnyWallet(props: { bunkerRequest: Record<string, unknown>; walle
     <ol className="grid gap-md lg:grid-cols-2">
       <Stage
         number={1}
-        lead="Not a bunker? Post the same intent for any wallet."
+        lead="Not a Vector account? Post the same intent for any wallet."
         calls={<Call call="POST /v1/intents" request={request} response={plain.data?.answer} />}
       >
         <Code copy>{curl(request)}</Code>

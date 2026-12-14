@@ -1,12 +1,21 @@
-//! An intent whose signer input names a new account (`DESIGN.md`, 4.5). A bunker's caller generates
-//! the key and co-signs the outer transaction. A Squads proposal names the transaction's ephemeral
-//! signer 1, which Squads signs for while it executes the transaction.
+//! An intent whose signer input names a new account (`DESIGN.md`, 4.5). A Vector wallet's caller
+//! generates the key and co-signs the outer transaction. A Squads proposal names the transaction's
+//! ephemeral signer 1, which Squads signs for while it executes the transaction.
 
+use anchor_lang::solana_program::instruction::Instruction as SolanaInstruction;
 use anchor_v2_testing::{Keypair, Signer};
-use sdp_intents_squads::{ephemeral_signer_address, transaction_address, ALL_PERMISSIONS, INITIATE};
+use sdp_intents_bunker_text::MessageAge;
+use sdp_intents_check_call::vector::{
+    bind_message, VectorCall, VectorCallError, VectorPrograms, VectorTerms, VectorWallet,
+};
+use sdp_intents_message::{MessageVersion, WireMessage};
+use sdp_intents_planner::Transaction;
+use sdp_intents_squads::{ephemeral_signer_address, transaction_address, ALL_PERMISSIONS};
+use sdp_intents_vector_text::Cluster;
 
 use super::*;
-use crate::svm::send_plan;
+use crate::svm::{send, send_plan};
+use crate::vector as fixture;
 
 /// A transfer to the new account, then an assign of it to `owner`. Both need the new account's
 /// signature, and neither fails when the account holds lamports already.
@@ -122,62 +131,111 @@ fn create_vote(setup: &Setup, vote: Vote, member: &Address, account: &Address) -
     prepare_for_voter(setup, &documents, &[witness.as_witness(spec_address(&setup.vault))], &[])
 }
 
-/// The bunker's owner signs the text, and the caller co-signs with the new key that it generated.
+/// The Vector call of `plan` from the wallet of `setup`, with no relay fee.
+fn vector_call(setup: &fixture::Setup, plan: &Plan) -> Result<VectorCall, VectorCallError> {
+    let programs =
+        VectorPrograms { ed25519: spec_address(&setup.verifier), ..VectorPrograms::for_cluster(Cluster::Localnet) };
+    let vector = setup.wallet.address();
+    let account = setup.svm.get_account(&vector).ok_or("missing Vector account")?;
+    let wallet = VectorWallet::read(programs, spec_address(&vector), spec_address(&account.owner), &account.data)?;
+    let now = u64::try_from(setup.svm.get_sysvar::<solana_clock::Clock>().unix_timestamp).map_err(|_| "no clock")?;
+    let terms = VectorTerms {
+        core: programs.core,
+        wallet,
+        cluster: Cluster::Localnet,
+        issued_at: now,
+        now,
+        maximum_age: MessageAge::DEFAULT,
+        relay: None,
+        guard: None,
+    };
+
+    VectorCall::from_plan(plan, &terms)
+}
+
+/// The instructions of `call` with the owner's signature of its text, bound to their message. The
+/// budget is the one that `submit` sets for a transaction that no relay sends.
+fn signed_instructions(setup: &fixture::Setup, call: &VectorCall) -> Result<Vec<SolanaInstruction>, Failure> {
+    let signature: [u8; 64] = setup.owner.sign_message(call.text.as_bytes()).into();
+    let mut transaction = call.signed_transaction(&signature).map_err(failure)?;
+    transaction.budget = sdp_intents_planner::Budget::MAXIMUM;
+    let verifier =
+        transaction.instructions.first().map(|verify| verify.program).ok_or_else(|| failure("no Verify".into()))?;
+    let compiled = |transaction: &Transaction| {
+        WireMessage::compile(transaction, setup.svm.latest_blockhash(), MessageVersion::Legacy, &[])
+            .and_then(|message| message.decode(&[]))
+            .map_err(|error| failure(error.to_string()))
+    };
+    let provisional = compiled(&transaction)?;
+    bind_message(&mut transaction, &provisional, &verifier, &call.nonce).map_err(failure)?;
+
+    Ok(compiled(&transaction)?.instructions.iter().map(sdp_intents_message::solana_instruction).collect())
+}
+
+/// A Vector member whose system wallet pays `account.create` of `account`, and the plan of it.
+fn vector_creation(account: &Address) -> Result<(Member, Plan), Failure> {
+    let mut member = Member::new(Scoping::Open)?;
+    publish_account_create(&mut member.squads)?;
+    let fee_payer = member.payer().pubkey();
+    let voter = member.squads.voter;
+    let creation = Creation { payer: &voter, account, owner: &OWNER, fee_payer: &fee_payer };
+    let documents = create_documents(&member.squads, &creation)?;
+    let plan = prepare_for_voter(&member.squads, &documents, &[], &[])?;
+
+    Ok((member, plan))
+}
+
+/// The owner signs the text, and the caller co-signs with the new key that it generated.
 #[test]
-fn a_bunker_creates_an_account_whose_key_its_caller_generated() {
-    let owner = Keypair::new();
-    let (mut setup, relayer) = bunker_setup(&owner, INITIATE).unwrap();
-    publish_account_create(&mut setup).unwrap();
-    setup.svm.airdrop(&setup.voter, SOL).unwrap();
+fn a_vector_wallet_creates_an_account_whose_key_its_caller_generated() {
     let account = Keypair::new();
+    let (mut member, plan) = vector_creation(&account.pubkey()).unwrap();
+    let fee_payer = member.payer();
 
-    let creation =
-        Creation { payer: &setup.voter, account: &account.pubkey(), owner: &OWNER, fee_payer: &relayer.pubkey() };
-    let documents = create_documents(&setup, &creation).unwrap();
-    let plan = prepare_for_voter(&setup, &documents, &[], &[]).unwrap();
-    let call = bunker_call(&mut setup, &plan, &owner).unwrap();
-    assert_eq!(call.new_signers.iter().map(|new| new.address).collect::<Vec<_>>(), [spec_address(&account.pubkey())]);
-    assert_eq!(call.new_signers[0].input, "account");
+    member.with_wallet(|wallet| {
+        let setup = wallet.setup();
+        let call = vector_call(setup, &plan).unwrap();
+        assert_eq!(call.new_signers, [spec_address(&account.pubkey())]);
+        let instructions = signed_instructions(setup, &call).unwrap();
 
-    let signature: [u8; 64] = owner.sign_message(call.text.as_bytes()).into();
-    let transaction = bunker_call::signed_transaction(
-        &call,
-        &bunker_call::TextSignature::ed25519_text(&signature),
-        &spec_address(&relayer.pubkey()),
-    )
-    .unwrap();
-    let execute = transaction.instructions.last().unwrap();
-    let signers = execute.accounts.iter().filter(|meta| meta.role.signer()).map(|meta| meta.address);
-    let signers: std::collections::BTreeSet<_> = signers.map(|address| address.0).collect();
-    assert_eq!(signers, [relayer.pubkey(), account.pubkey()].map(|key| key.to_bytes()).into());
+        assert!(send(&mut setup.svm, &instructions, &[&fee_payer]).is_err());
+        send(&mut setup.svm, &instructions, &[&fee_payer, &account]).unwrap();
+    });
 
-    let unsigned = send(&mut setup.svm, &relayer, &transaction.instructions, &[&relayer]);
-    assert!(unsigned.is_err());
-    send(&mut setup.svm, &relayer, &transaction.instructions, &[&relayer, &account]).unwrap();
-
-    let created = setup.svm.get_account(&account.pubkey()).unwrap();
+    let created = member.squads.svm.get_account(&account.pubkey()).unwrap();
     assert_eq!((created.lamports, created.owner), (LAMPORTS, OWNER));
 }
 
 /// The new account holds lamports before the plan, so a key that the caller generated may not be its
-/// only key. The call is refused before the owner reads any text. The account stays a System account,
-/// so the frame guard on its owner lets the simulation pass.
+/// only key. The call is refused before the owner reads any text.
 #[test]
-fn a_bunker_refuses_a_new_signer_whose_account_exists() {
-    let owner = Keypair::new();
-    let (mut setup, relayer) = bunker_setup(&owner, INITIATE).unwrap();
-    publish_account_create(&mut setup).unwrap();
-    setup.svm.airdrop(&setup.voter, SOL).unwrap();
+fn a_vector_call_refuses_a_new_signer_whose_account_exists() {
     let account = Keypair::new();
-    setup.svm.airdrop(&account.pubkey(), SOL).unwrap();
-
+    let mut member = Member::new(Scoping::Open).unwrap();
+    publish_account_create(&mut member.squads).unwrap();
+    member.squads.svm.airdrop(&account.pubkey(), SOL).unwrap();
+    let fee_payer = member.payer().pubkey();
+    let voter = member.squads.voter;
     let system = Address::default();
-    let creation =
-        Creation { payer: &setup.voter, account: &account.pubkey(), owner: &system, fee_payer: &relayer.pubkey() };
-    let documents = create_documents(&setup, &creation).unwrap();
-    let plan = prepare_for_voter(&setup, &documents, &[], &[]).unwrap();
-    let refused = bunker_call(&mut setup, &plan, &owner).unwrap_err();
+    let creation = Creation { payer: &voter, account: &account.pubkey(), owner: &system, fee_payer: &fee_payer };
+    let documents = create_documents(&member.squads, &creation).unwrap();
+    let plan = prepare_for_voter(&member.squads, &documents, &[], &[]).unwrap();
+
+    let refused = member.with_wallet(|wallet| vector_call(wallet.setup(), &plan)).unwrap_err();
     assert!(refused.to_string().contains("`account` names an account that exists"), "{refused}");
+}
+
+/// A planned instruction outside the intent's check, span and end has no place in the Vector call.
+#[test]
+fn a_vector_call_refuses_an_instruction_that_it_cannot_place() {
+    let account = Keypair::new();
+    let (mut member, mut plan) = vector_creation(&account.pubkey()).unwrap();
+    let extra = Instruction { program: sdp_intents_spec::Address::default(), accounts: Vec::new(), data: vec![] };
+    plan.transaction.instructions.push(extra);
+    let position = plan.transaction.instructions.len() - 1;
+
+    let refused = member.with_wallet(|wallet| vector_call(wallet.setup(), &plan)).unwrap_err();
+    assert_eq!(refused, VectorCallError::Unplaced { position });
 }
 
 /// The proposal names ephemeral signer 1 as the new account, and Squads signs for it while it

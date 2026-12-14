@@ -1,6 +1,6 @@
-//! The text that a bunker's owner signs (`programs/bunker`): the intent's part of the message that
-//! the registry renders, then what the bunker adds so that a text runs once and expires. The bunker
-//! program, the ring program, and each client build the same text from these functions.
+//! The text that an owner signs, beyond the intent's part that the registry renders: the Vector
+//! suffix, the private bunker's suffixes, and the scope rules. The Vector wallet, the ring program,
+//! and each client build the same text from these functions.
 //!
 //! An item that no program calls builds only off chain, under `cfg(not(target_os = "solana"))`.
 //! A program that calls one does not compile.
@@ -10,69 +10,30 @@
 
 extern crate alloc;
 
-mod account;
 #[cfg(not(target_os = "solana"))]
 mod execution;
-mod nonce;
 pub mod offchain;
-mod owner_key;
-mod owner_proposal;
 mod policy;
 mod scope;
-mod signature_buffer;
+pub mod vector;
+
 #[cfg(not(target_os = "solana"))]
-pub use account::{BunkerAccount, BunkerAccountError};
-pub use account::{
-    BunkerHeaderV1, ConfigAuthority, BUNKER_BUMP_OFFSET, BUNKER_CONFIG_AUTHORITY_OFFSET, BUNKER_CREATE_KEY_OFFSET,
-    BUNKER_DISCRIMINATOR, BUNKER_EPOCH_OFFSET, BUNKER_HEADER_LEN, BUNKER_LANES_OFFSET, BUNKER_MAXIMUM_AGE_OFFSET,
-    BUNKER_OWNER_KIND_OFFSET, BUNKER_OWNER_PROPOSAL_OFFSET, BUNKER_RESERVED_LEN, BUNKER_RESERVED_OFFSET,
-    BUNKER_SCOPE_MODE_OFFSET, BUNKER_VERSION, BUNKER_VERSION_OFFSET,
-};
+pub use execution::has_execution_commitment;
 #[cfg(not(target_os = "solana"))]
-pub use execution::{has_execution_commitment, RelayTokenAccounts};
-pub use nonce::{BadLane, BunkerNonces, EpochNonce, Lane, LaneNonce, SignatureHash, LANES};
-pub use owner_key::{
-    owned_bunkers, owner_key_fixed_len, OwnerKey, OwnerKeyError, OwnerKeyHeaderV1, OwnerKeyLayout, OWNED_BUNKER_LEN,
-    OWNER_KEY_SEED, OWNER_KEY_VERSION,
-};
-#[cfg(not(target_os = "solana"))]
-pub use owner_key::{owner_key_len, stored_key_owner};
-pub use owner_proposal::{
-    bunker_accept_owner_text, proposal_expiry_in_bounds, OwnerProposal, LONGEST_PROPOSAL_SECONDS,
-};
-pub use policy::{
-    bunker_cancel_text, bunker_message_suffix, bunker_open_text, CancelScope, MessageAge, MessageWindow,
-    LONGEST_MAXIMUM_SECONDS, SHORTEST_MAXIMUM_SECONDS, WALLET_LOOKUP_DISCRIMINATOR, WALLET_LOOKUP_LEN,
-};
-#[cfg(not(target_os = "solana"))]
-pub use policy::{WalletLookup, CLOCK_SKEW_SECONDS};
-#[cfg(not(target_os = "solana"))]
-pub use scope::StoredScope;
+pub use policy::CLOCK_SKEW_SECONDS;
+pub use policy::{MessageAge, MessageWindow, LONGEST_MAXIMUM_SECONDS, SHORTEST_MAXIMUM_SECONDS};
 pub use scope::{
-    bunker_account_len, candidate_keys, default_scope_organizations, implementation_key, interface_key,
-    opened_bunker_len, organization_key, organization_name_hash, permits, stated_implementation, wrapper_key,
-    ExactVersion, ScopeChangeError, ScopeEntry, ScopeError, ScopeKind, ScopeMode, ScopeNarrowing, ScopeRule,
-    ScopeWidening, ADD_VAULT_RULE, ADMIN_ORGANIZATION, BUNKER_SCOPE_ENTRIES_OFFSET, BUNKER_SCOPE_LEN_OFFSET,
-    CANCEL_OWNER_PROPOSAL_RULE, CONFIGURE_RULE, NARROW_SCOPE_RULE, PROPOSE_OWNER_RULE, SCOPE_ENTRY_LEN,
-    SCOPE_NAME_CAPACITY, SET_CONFIG_AUTHORITY_RULE, WIDEN_SCOPE_RULE,
-};
-pub use signature_buffer::{
-    signature_buffer_len, SignatureBuffer, SignatureBufferError, SignatureBufferHeaderV1,
-    SIGNATURE_BUFFER_DISCRIMINATOR, SIGNATURE_BUFFER_SEED, SIGNATURE_BUFFER_VERSION,
+    candidate_keys, implementation_key, interface_key, organization_key, wrapper_key, ExactVersion, ScopeError,
+    ScopeKind, ScopeRule,
 };
 
 use alloc::format;
 use alloc::string::{String, ToString};
 use core::num::NonZeroU64;
 
-use sdp_intents_render::{base58, network_name, printed_text, utc_time, with_decimals};
+use sdp_intents_render::{base58, network_name, utc_time, with_decimals};
 use sdp_intents_spec::Address;
 
-/// `BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3`, the bunker program (`programs/bunker`).
-pub const BUNKER_PROGRAM: Address = Address([
-    162, 26, 205, 97, 227, 180, 143, 45, 183, 89, 241, 38, 87, 62, 198, 152, 47, 27, 209, 0, 3, 48, 94, 98, 59, 140,
-    138, 113, 105, 4, 91, 130,
-]);
 /// `7Bnvxty4UvuJbUzn7FsBkJu2KEUiqwTQNwndhZcRbS3t`, the ring program with a bunker's private
 /// instructions (`programs/private-earn`).
 #[cfg(not(target_os = "solana"))]
@@ -80,35 +41,6 @@ pub const PRIVATE_EARN_PROGRAM: Address = Address([
     91, 233, 221, 3, 15, 4, 180, 30, 60, 209, 35, 7, 56, 203, 215, 245, 35, 181, 198, 228, 254, 85, 78, 177, 19, 10,
     90, 144, 138, 134, 162, 219,
 ]);
-/// The seed of a bunker's account, before the create key: the key of a fresh keypair that signs
-/// `open` and then goes away.
-pub const BUNKER_SEED: &[u8] = b"bunker";
-/// The seed of a bunker's vault, before the bunker's address and the vault's index.
-pub const BUNKER_VAULT_SEED: &[u8] = b"vault";
-pub const BUNKER_WALLET_LOOKUP_SEED: &[u8] = b"wallet";
-/// The seed of the bunker program's one pause account, which every `execute` reads.
-pub const BUNKER_PAUSE_SEED: &[u8] = b"pause";
-/// `2spUQoU89FbW8UTSYiUZuUpV3uoqjguZHLnVg1XL9Xep`, the PDA of [`BUNKER_PAUSE_SEED`]. A constant, so
-/// that `execute` derives nothing. `programs/bunker/tests/pause.rs` pins it.
-pub const BUNKER_PAUSE: Address = Address([
-    27, 224, 103, 161, 187, 35, 106, 130, 43, 157, 17, 88, 218, 136, 151, 37, 133, 10, 57, 217, 87, 94, 23, 151, 128,
-    80, 43, 34, 55, 166, 120, 121,
-]);
-/// The vault that `open` names and labels. A vault has no account to create, so each index of a
-/// bunker is a vault.
-pub const DEFAULT_VAULT_INDEX: u8 = 0;
-
-/// The seeds of the bunker that `create_key` opened.
-#[cfg(not(target_os = "solana"))]
-pub fn bunker_seeds(create_key: &Address) -> [&[u8]; 2] {
-    [BUNKER_SEED, &create_key.0]
-}
-
-/// The seeds of the vault of `bunker` at `index`.
-pub fn vault_seeds<'a>(bunker: &'a Address, index: &'a u8) -> [&'a [u8]; 3] {
-    [BUNKER_VAULT_SEED, &bunker.0, core::slice::from_ref(index)]
-}
-
 /// SHA-256 of `TSPP/derive/v1`, the application domain of the Privacy Rings derivation message.
 #[cfg(not(target_os = "solana"))]
 const DERIVATION_DOMAIN: [u8; 32] = [
@@ -128,7 +60,7 @@ pub fn derivation_message(owner: &Address) -> alloc::vec::Vec<u8> {
     [&[0xff][..], b"solana offchain", &[0], &DERIVATION_DOMAIN, &[0, 1], &owner.0, &length, DERIVATION_PAYLOAD].concat()
 }
 
-/// Private ring messages use a recent slot hash. Public bunker messages use a configurable validity window.
+/// Private ring messages use a recent slot hash.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RecentSlot {
     pub slot: u64,
@@ -148,7 +80,7 @@ impl RecentSlot {
 /// The base58 characters of a recent slot's hash that a bunker's text names.
 pub const RECENT_HASH_CHARS: usize = 12;
 
-/// An optional, exact payment from the vault to a relay. The system-program address names SOL;
+/// An optional, exact payment from the wallet to a relay. The system-program address names SOL;
 /// every other asset is a token mint, and `amount` is always in base units.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RelayFee {
@@ -161,7 +93,7 @@ impl RelayFee {
     /// The payment is outside the registry's intent, but inside the owner's signature. Token
     /// amounts deliberately use base units and the full mint, so a relay cannot supply a false
     /// symbol or scale.
-    fn line(&self) -> String {
+    pub fn line(&self) -> String {
         let amount = if self.mint == Address([0; 32]) {
             format!("{} SOL", with_decimals(self.amount.to_string(), Some(9)))
         } else {
@@ -169,26 +101,6 @@ impl RelayFee {
         };
 
         format!("Relay: {amount} to {}", base58(&self.recipient))
-    }
-}
-
-/// The most rent that the vault pays for the text's new accounts. `vault_label` is the label that
-/// a hinted entry of the vault's own book gives the vault. The registry's part of the text prints
-/// that label in place of the address, so the rent line does too.
-pub struct BunkerRent<'a> {
-    pub max_lamports: u64,
-    pub vault: &'a Address,
-    pub vault_label: Option<&'a str>,
-}
-
-impl BunkerRent<'_> {
-    /// No line when the vault pays nothing.
-    fn line(&self) -> Option<String> {
-        (self.max_lamports > 0).then(|| {
-            let vault = self.vault_label.map_or_else(|| base58(self.vault), printed_text);
-
-            format!("Rent: up to {} SOL from {vault}", with_decimals(self.max_lamports.to_string(), Some(9)))
-        })
     }
 }
 

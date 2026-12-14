@@ -1,118 +1,19 @@
-//! A bunker's scope (`programs/bunker`): the entries that limit which intents its vault runs, and
-//! the mode that says whether the vault checks them. Vault-signed admin intents change the scope
-//! (`change`), and the scope check applies to them as to any intent.
+//! The rules of a scope, which limit the intents that a wallet runs.
 //!
-//! An entry is one rule in readable form, such as `interface:chewing.glass/token.transfer@^1`, and
-//! its key. The key hashes the rule from the values that a registry version account holds: the
-//! organization's account and the SHA-256 of the name. So the bunker compares an implementation's
-//! version account with the keys and reads no name. The bunker hashes each key from the name in the
-//! owner's signed text, so a key and its name always agree.
-
-mod admin;
-mod change;
-mod wrapper;
+//! A rule is one line in readable form, such as `interface:chewing.glass/token.transfer@^1`, and its
+//! key. The key hashes the rule from the values that a registry version account holds: the
+//! organization's account and the SHA-256 of the name. A program compares an implementation's
+//! version account with the keys and reads no name.
 
 use alloc::string::ToString;
 use core::fmt;
 
-use bytemuck::{Pod, Zeroable};
 use sdp_intents_spec::wire::DocumentIdV1;
 use sdp_intents_spec::{is_id_part, Address};
-
-pub use admin::{
-    ADD_VAULT_RULE, ADMIN_ORGANIZATION, CANCEL_OWNER_PROPOSAL_RULE, CONFIGURE_RULE, NARROW_SCOPE_RULE,
-    PROPOSE_OWNER_RULE, SET_CONFIG_AUTHORITY_RULE, WIDEN_SCOPE_RULE,
-};
-pub use change::{ScopeChangeError, ScopeNarrowing, ScopeWidening};
-pub use wrapper::stated_implementation;
-
-#[cfg(not(target_os = "solana"))]
-use crate::account::BunkerAccount;
-use crate::account::BUNKER_HEADER_LEN;
 
 /// The domain of every scope key. A key hashes it, the kind, the organization's account, the
 /// SHA-256 of the name, and the version rule as little-endian `u16`s.
 const SCOPE_KEY_TAG: &[u8] = b"sdp-bunker/scope/v1";
-
-pub const SCOPE_ENTRY_LEN: usize = 128;
-/// The longest name that an entry holds, in bytes.
-pub const SCOPE_NAME_CAPACITY: usize = 94;
-
-/// What the bunker's slab holds after its header: a `u32` count, then the entries.
-pub const BUNKER_SCOPE_LEN_OFFSET: usize = BUNKER_HEADER_LEN;
-pub const BUNKER_SCOPE_ENTRIES_OFFSET: usize = BUNKER_HEADER_LEN + 4;
-
-pub const fn default_scope_organizations(cluster: &str) -> &'static [&'static str] {
-    match cluster.as_bytes() {
-        b"devnet" => &[ADMIN_ORGANIZATION, "solana.org", "chewing.glass"],
-        _ => &[ADMIN_ORGANIZATION, "solana.org"],
-    }
-}
-
-pub const fn opened_bunker_len(cluster: &str) -> Option<usize> {
-    bunker_account_len(default_scope_organizations(cluster).len())
-}
-
-/// Whether the vault checks each intent against the entries. The scope's admin intents decide how
-/// the scope can change: a scope that permits neither `bunker/scope.widen` nor
-/// `bunker/scope.narrow` is frozen.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ScopeMode {
-    /// Every intent runs.
-    Open,
-    /// Only an intent that an entry permits runs.
-    Scoped,
-}
-
-impl TryFrom<u8> for ScopeMode {
-    type Error = ScopeError;
-
-    fn try_from(byte: u8) -> Result<Self, ScopeError> {
-        Self::ALL.into_iter().find(|mode| mode.get() == byte).ok_or(ScopeError::BadMode)
-    }
-}
-
-/// The name that a scope intent's `mode` input holds.
-impl core::str::FromStr for ScopeMode {
-    type Err = ScopeError;
-
-    fn from_str(name: &str) -> Result<Self, ScopeError> {
-        Self::ALL.into_iter().find(|mode| mode.name() == name).ok_or(ScopeError::BadMode)
-    }
-}
-
-impl ScopeMode {
-    pub const ALL: [Self; 2] = [Self::Open, Self::Scoped];
-
-    pub fn get(self) -> u8 {
-        match self {
-            Self::Open => 0,
-            Self::Scoped => 1,
-        }
-    }
-
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Open => "open",
-            Self::Scoped => "scoped",
-        }
-    }
-
-    pub fn checks_intents(self) -> bool {
-        match self {
-            Self::Open => false,
-            Self::Scoped => true,
-        }
-    }
-
-    /// Whether every intent that `other` runs also runs under `self`, with the same entries.
-    pub fn permits_all_of(self, other: Self) -> bool {
-        match (self, other) {
-            (Self::Open, Self::Open | Self::Scoped) | (Self::Scoped, Self::Scoped) => true,
-            (Self::Scoped, Self::Open) => false,
-        }
-    }
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ScopeError {
@@ -120,9 +21,6 @@ pub enum ScopeError {
     BadName,
     /// The text names a valid rule in another form, such as a version with a leading zero.
     NotCanonical,
-    /// The name is longer than [`SCOPE_NAME_CAPACITY`].
-    NameTooLong,
-    BadMode,
 }
 
 /// A version of an implementation, such as `1.0.4`.
@@ -133,7 +31,7 @@ pub struct ExactVersion {
     pub patch: u16,
 }
 
-/// The kind byte of an entry, which also starts its key's hash input.
+/// The kind byte of a rule, which also starts its key's hash input.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ScopeKind {
     Organization,
@@ -164,8 +62,7 @@ pub enum ScopeRule<'a> {
     /// `impl:<organization>/<name>@<major>.<minor>.<patch>`: one implementation version.
     Implementation { organization: &'a str, name: &'a str, version: ExactVersion },
     /// `wrapper:<organization>/<name>@<major>.<minor>.<patch>`: one implementation version, which
-    /// checks its stated inner intent itself. The bunker then skips its own check of that inner
-    /// intent's implementation (`wrapper.rs`).
+    /// checks its stated inner intent itself, as a guard program does.
     Wrapper { organization: &'a str, name: &'a str, version: ExactVersion },
 }
 
@@ -294,11 +191,6 @@ fn number(digits: &str) -> Result<u16, ScopeError> {
     }
 }
 
-/// The SHA-256 of an organization's name, the seed of its registry account after `"org"`.
-pub fn organization_name_hash(organization: &str) -> [u8; 32] {
-    sha256(organization.as_bytes())
-}
-
 pub fn organization_key(publisher: &Address) -> [u8; 32] {
     hash(&[SCOPE_KEY_TAG, &[ScopeKind::Organization.get()], &publisher.0])
 }
@@ -344,73 +236,6 @@ pub fn candidate_keys(implementation: &DocumentIdV1, implements: &DocumentIdV1) 
         implementation_key(&implementation.publisher, &implementation.name_hash, exact_version(implementation)),
         wrapper_key(implementation),
     ]
-}
-
-/// Whether an entry of `entries`, sorted by key, holds one of `candidates`.
-pub fn permits(entries: &[ScopeEntry], candidates: &[[u8; 32]]) -> bool {
-    candidates.iter().any(|candidate| entries.binary_search_by(|entry| entry.key.cmp(candidate)).is_ok())
-}
-
-/// One entry of the bunker's slab: the kind, the key, and the rule's name.
-#[repr(C)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Pod, Zeroable)]
-pub struct ScopeEntry {
-    pub kind: u8,
-    pub key: [u8; 32],
-    pub name_len: u8,
-    /// The name's UTF-8 bytes, then zeros.
-    pub name: [u8; SCOPE_NAME_CAPACITY],
-}
-
-const _: () = {
-    assert!(core::mem::size_of::<ScopeEntry>() == SCOPE_ENTRY_LEN);
-    assert!(core::mem::align_of::<ScopeEntry>() == 1);
-    assert!(core::mem::offset_of!(ScopeEntry, kind) == 0);
-    assert!(core::mem::offset_of!(ScopeEntry, key) == 1);
-    assert!(core::mem::offset_of!(ScopeEntry, name_len) == 33);
-    assert!(core::mem::offset_of!(ScopeEntry, name) == 34);
-    assert!(SCOPE_NAME_CAPACITY < 256);
-};
-
-impl ScopeEntry {
-    /// The entry of `rule`, with `publisher` the registry account of its organization.
-    pub fn new(rule: &ScopeRule<'_>, publisher: &Address) -> Result<Self, ScopeError> {
-        let text = rule.to_string();
-        let bytes = text.as_bytes();
-        let name_len = u8::try_from(bytes.len()).map_err(|_| ScopeError::NameTooLong)?;
-        let mut name = [0; SCOPE_NAME_CAPACITY];
-        name.get_mut(..bytes.len()).ok_or(ScopeError::NameTooLong)?.copy_from_slice(bytes);
-
-        Ok(Self { kind: rule.kind().get(), key: rule.key(publisher), name_len, name })
-    }
-
-    #[cfg(not(target_os = "solana"))]
-    pub fn name(&self) -> Option<&str> {
-        core::str::from_utf8(self.name.get(..usize::from(self.name_len))?).ok()
-    }
-}
-
-/// The scope that a bunker's account holds, read from its data.
-#[cfg(not(target_os = "solana"))]
-pub struct StoredScope<'a> {
-    pub mode: ScopeMode,
-    pub entries: &'a [ScopeEntry],
-}
-
-#[cfg(not(target_os = "solana"))]
-impl<'a> StoredScope<'a> {
-    /// The scope of a bunker's account data, or `None` for data that [`BunkerAccount::parse`]
-    /// refuses.
-    pub fn parse(data: &'a [u8]) -> Option<Self> {
-        BunkerAccount::parse(data).ok().map(|account| account.scope())
-    }
-}
-
-/// The size of a bunker's account that holds `entries` entries, with its discriminator.
-pub const fn bunker_account_len(entries: usize) -> Option<usize> {
-    let Some(entries_len) = entries.checked_mul(SCOPE_ENTRY_LEN) else { return None };
-
-    entries_len.checked_add(8 + BUNKER_SCOPE_ENTRIES_OFFSET)
 }
 
 fn hash(parts: &[&[u8]]) -> [u8; 32] {

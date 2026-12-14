@@ -1,6 +1,6 @@
 [package]
 name = "sdp-intents-bunker-wire"
-description = "Compact bunker invocation bytes and account references"
+description = "Compact invocation bytes and account references"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

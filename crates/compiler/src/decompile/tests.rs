@@ -155,7 +155,7 @@ impl Tree {
             .find(|bytes| {
                 let id = sdp_intents_spec::Interface::parse(bytes).unwrap().id();
 
-                id.publisher == implements.publisher && id.name_hash == implements.name_hash
+                id == &implements
             })
             .unwrap()
     }

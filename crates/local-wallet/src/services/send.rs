@@ -5,17 +5,15 @@
 //! with the keys that the message requires. A relayed
 //! transaction ([`Relay`]) takes no such list: the wallet reads its shape itself and signs it with
 //! the fee payer's key alone. A co-signer's signature comes only from the caller's `presigned`,
-//! even when the wallet holds that key. Such a relay must carry the execute of the text that the
-//! caller's owner signed (`bunkerText`), or be a ring shield that only its depositor co-signs. Each
-//! spend from
-//! the Privacy Rings pool must sit in a shielded segment, and be exactly an instruction that the
+//! even when the wallet holds that key. Such a relay must be a ring shield that only its depositor
+//! co-signs. Each spend from the Privacy Rings pool must sit in a shielded segment, and be exactly an instruction that the
 //! wallet built from the statement that the segment's intent requires. The notes are hidden
 //! onchain, so the key holder is the one party that can check them.
 
 use serde_json::{json, Value};
 
 use sdp_intents_client::message::WireMessage;
-use sdp_intents_client::relay::{runs_only_approved_text, runs_only_shield, ApprovedText, Relay};
+use sdp_intents_client::relay::{runs_only_shield, Relay};
 use std::collections::HashMap;
 
 use sdp_intents_planner::{Instruction, ShieldedSpend, VerifiedTransaction};
@@ -56,11 +54,10 @@ impl Wallet {
             intents: known,
             labels: book,
             presigned,
-            bunker_text,
             allowed_signers,
         } = request;
         let wire = WireMessage::parse(&message)?;
-        let approved = self.check(&wire, &accepted, &known, book.as_ref(), bunker_text.as_ref())?;
+        let approved = self.check(&wire, &accepted, &known, book.as_ref())?;
         authorized_operation(&approved, policy)?;
         let signing = signing(&approved, |address| self.keys.keypair_of(address).is_some(), policy)?;
         let signers: Vec<_> = signing
@@ -87,7 +84,6 @@ impl Wallet {
         accepted: &[usize],
         known: &[Vec<u8>],
         book: Option<&Address>,
-        bunker_text: Option<&ApprovedText>,
     ) -> Result<Approved, WalletError> {
         let known: Vec<&[u8]> = known.iter().map(Vec::as_slice).collect();
         let inspection = self.client.inspect_signing_transaction(wire, &known, book)?;
@@ -96,15 +92,7 @@ impl Wallet {
         let relay = Relay::parse(transaction).map_err(|error| WalletError::refused("relay", error.to_string()))?;
 
         if relay.as_ref().is_some_and(|relay| !relay.co_signers().is_empty()) {
-            let checked = match bunker_text {
-                Some(text) => runs_only_approved_text(wire, transaction, text),
-                None => runs_only_shield(transaction).map_err(|_| {
-                    sdp_intents_client::ClientError::Relay(
-                        "a relay with co-signers needs the owner's `bunkerText`, or is a ring shield that only its depositor co-signs".to_owned(),
-                    )
-                }),
-            };
-            checked.map_err(|error| WalletError::refused("coSigners", error.to_string()))?;
+            runs_only_shield(transaction).map_err(|error| WalletError::refused("coSigners", error.to_string()))?;
         }
 
         if relay.is_some() && !accepted.is_empty() {

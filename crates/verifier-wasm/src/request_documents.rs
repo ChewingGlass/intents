@@ -8,7 +8,7 @@ use sdp_intents_spec::{
 };
 use serde_json::{json, Value};
 
-use crate::owner_review::text;
+use crate::review::text;
 use crate::Input;
 
 #[derive(Clone, Copy)]
@@ -124,9 +124,8 @@ pub(crate) fn intent_source(expected: &Value) -> Result<Value, String> {
 }
 
 pub(crate) fn match_compiled(catalog: &Catalog, expected: Value, bytes: &[u8]) -> Result<(), String> {
-    let compiled = compile_requested(catalog, expected)?;
-    if compiled != bytes {
-        return Err("the authorization changes the requested command's inputs or options".to_owned());
+    if compile_requested(catalog, expected)? != bytes {
+        return Err("the transaction changes the requested intent's inputs or options".to_owned());
     }
 
     Ok(())

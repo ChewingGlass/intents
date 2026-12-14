@@ -70,11 +70,12 @@ e2e rpc="http://127.0.0.1:8899": build-programs build-verifier fetch-zolana
     node programs/tools/deploy-surfnet.mjs {{rpc}}
     node e2e/run.mjs {{rpc}}
 
-# A bunker as a Squads v4 member against a running surfnet: it proposes, approves, and executes a
-# transfer from the multisig's vault through the service.
+# A Vector wallet as a Squads v4 member against a running surfnet: it proposes, approves, and
+# executes a transfer from the multisig's vault through the service.
 e2e-squads rpc="http://127.0.0.1:8899": build-programs
     cargo build -q -p sdp-intents-cli -p sdp-intents-service -p sdp-intents-local-wallet
     node programs/tools/deploy-surfnet.mjs {{rpc}}
+    node e2e/vector-programs.mjs {{rpc}}
     node e2e/squads.mjs {{rpc}}
 
 # The ring program for local tests, in `programs/target/local-test`.
@@ -114,21 +115,14 @@ build-kora:
 playground-kora rpc="http://127.0.0.1:8899": build-kora
     just playground {{rpc}} target/kora-bin/kora
 
-e2e-bunker-kora rpc="http://127.0.0.1:8899" service="http://127.0.0.1:8787":
-    node e2e/bunker-kora.mjs {{rpc}} {{service}}
+# A Vector wallet through the service on a surfnet: place the Vector programs, then open an open and
+# a scoped wallet and send SOL from each. Kora relays one send when `E2E_KORA` names it.
+e2e-vector rpc="http://127.0.0.1:8899": build-programs
+    cargo build -q -p sdp-intents-cli -p sdp-intents-service
+    node programs/tools/deploy-surfnet.mjs {{rpc}}
+    node e2e/vector-programs.mjs {{rpc}}
+    node e2e/vector.mjs {{rpc}}
 
-# An ML-DSA-44 owner on devnet through `devnet/start.mjs`: register the key, open, fund and send.
-e2e-devnet-ml-dsa-44 funder service="http://127.0.0.1:8790":
-    node e2e/devnet-ml-dsa-44.mjs --funder {{funder}} --service {{service}}
-
-# Owner-configured message lifetimes and pending-message invalidation through local Kora.
-e2e-bunker-expiry rpc="http://127.0.0.1:8899" service="http://127.0.0.1:8787":
-    node e2e/bunker-expiry.mjs {{rpc}} {{service}}
-
-# An owner's rotation to another Ed25519 key and to an ML-DSA-44 key, after `just playground-kora`.
-e2e-bunker-rotation rpc="http://127.0.0.1:8899":
-    node e2e/bunker-rotation.mjs {{rpc}}
-
-# A new vault and the scope's changes through admin intents, after `just playground-kora`.
-e2e-bunker-admin rpc="http://127.0.0.1:8899":
-    node e2e/bunker-admin.mjs {{rpc}}
+# A Vector wallet on devnet through a running service: the funder pays for each wallet.
+e2e-devnet-vector funder service="http://127.0.0.1:8790":
+    node e2e/vector.mjs --funder {{funder}} --service {{service}}

@@ -14,7 +14,7 @@ use sdp_intents_engine::{Chain, Payers, Recipe, Resolution};
 use sdp_intents_owner_schemes::{Ed25519, OwnerScheme, OwnerSignature};
 use sdp_intents_registry_client::instruction_discriminator;
 use sdp_intents_render::{Column, Name, Values};
-use sdp_intents_spec::verify_args::{VerifyArgsView, SEGMENT_LAYOUT_LEN};
+use sdp_intents_spec::verify_args::{VerifyArgsView, INNER_SIGNED_TEXT_POLICY, SEGMENT_LAYOUT_LEN};
 use sdp_intents_spec::wire::DocumentKind;
 use sdp_intents_spec::{AccountRole, Address, Intent};
 
@@ -128,7 +128,7 @@ impl<'d> LandedCall<'d> {
     }
 
     /// The `begin_inner_intent` that a program makes from `check`, the call's data without the
-    /// output policy, which the program adds. A bunker's execute holds such a check.
+    /// output policy, which the program adds.
     pub fn from_check(check: &'d [u8], accounts: &[Address]) -> Result<Self, VerifyError> {
         if !check.starts_with(&instruction_discriminator("begin_inner_intent")) {
             return Err(VerifyError::BadBeginIntent(0));
@@ -209,7 +209,7 @@ impl<'d> LandedCall<'d> {
     }
 
     /// The registry's check arguments, then what `kind` adds. A check states no rent cap in its
-    /// text: a bunker's suffix states it.
+    /// text: the program's suffix states it.
     fn check(data: &'d [u8], accounts: Vec<AccountMeta>, kind: CallKind) -> Result<Self, VerifyError> {
         let bad = || VerifyError::BadBeginIntent(0);
         let mut reader = Reader(data.get(8..).ok_or_else(bad)?);
@@ -229,7 +229,11 @@ impl<'d> LandedCall<'d> {
         let authorization = match kind {
             CallKind::Authorize => Some(authorization(core::mem::take(&mut reader.0)).ok_or_else(bad)?),
             CallKind::Check => {
-                reader.array::<1>().filter(|[policy]| *policy <= 1).ok_or_else(bad)?;
+                match *reader.array::<1>().ok_or_else(bad)? {
+                    [policy] if policy <= 1 => {}
+                    [INNER_SIGNED_TEXT_POLICY] => signed_text_tail(&mut reader).ok_or_else(bad)?,
+                    _ => return Err(bad()),
+                }
 
                 None
             }
@@ -255,6 +259,18 @@ impl<'d> LandedCall<'d> {
             authorization,
         })
     }
+}
+
+/// What a text verifier adds after the signed-text policy: the label owner, the time that the text
+/// was issued at, an optional scope key, and an optional declared outflow.
+fn signed_text_tail(reader: &mut Reader<'_>) -> Option<()> {
+    reader.take(32 + 8)?;
+    let [scope] = *reader.array::<1>().filter(|[tag]| *tag <= 1)?;
+    reader.take(usize::from(scope) * 32)?;
+    let [outflow] = *reader.array::<1>().filter(|[tag]| *tag <= 1)?;
+    reader.take(usize::from(outflow) * 8)?;
+
+    Some(())
 }
 
 /// A check's accounts as `begin_intent` orders them: the instructions sysvar, then `accounts`.
@@ -322,7 +338,7 @@ pub fn render_landed_call<C: Chain>(
     render_call(call, chain, Presentation::History(display_names), TextEra::Current, RecipeAccounts::Landed)
 }
 
-/// [`render_landed_call`] with the rules of a bunker text from before `Commitment v1:`. Nothing in
+/// [`render_landed_call`] with the rules of a text from before `Commitment v1:`. Nothing in
 /// such a text tells it from a current one, so a caller tries it when the current rules do not
 /// match the owner's signature.
 pub fn render_legacy_landed_call<C: Chain>(
@@ -341,7 +357,7 @@ pub fn render_review_call<C: Chain>(
     render_call(call, chain, Presentation::Owner(actor), TextEra::Current, RecipeAccounts::Derived)
 }
 
-/// The rules that a bunker text in history was signed under.
+/// The rules that a text in history was signed under.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum TextEra {
     /// Today's rules, or the rules from before quotes for a text that states `Commitment v1:`.

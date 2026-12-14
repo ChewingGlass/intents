@@ -1,0 +1,75 @@
+import { RiErrorWarningFill } from "@remixicon/react";
+import { Alert } from "@solana/ui/alert";
+import { Button } from "@solana/ui/button";
+import { Card } from "@solana/ui/card";
+import { Steps } from "@solana/ui/steps";
+import { useMutation } from "@tanstack/react-query";
+import { useState } from "react";
+
+import { describeUnknown } from "@/devnet/errors";
+import {
+  createPostQuantumWallet,
+  POST_QUANTUM_STEPS,
+} from "@/onboarding/create-post-quantum-wallet";
+import type { OwnerKeyEnrolled } from "@/onboarding/owner-key";
+import { SyncCaveat } from "@/onboarding/SyncCaveat";
+
+/// Connects the key and opens its Vector account. A failed step shows on its row, and a retry goes on
+/// from the step that failed.
+export function OpenWallet(props: { enrolled: OwnerKeyEnrolled; onDone: () => void }) {
+  const [step, setStep] = useState(0);
+  const opening = useMutation({
+    mutationFn: () => createPostQuantumWallet(props.enrolled.key, setStep),
+  });
+
+  return (
+    <div className="flex flex-col gap-md">
+      <SyncCaveat sync={props.enrolled.sync} />
+      <Card.Root variant="elevated" size="sm">
+        <Card.Title>Open your wallet</Card.Title>
+        <Card.Description>
+          Your key is saved in this browser. The key opens a Vector account that its text verifier
+          checks. You approve the account with your passkey. A new account has the open scope, so
+          you can limit it later in the Scope settings.
+        </Card.Description>
+        <Steps.Root
+          value={opening.isSuccess ? POST_QUANTUM_STEPS.length : step}
+          orientation="vertical"
+          aria-label="Open your wallet"
+        >
+          <Steps.List>
+            {POST_QUANTUM_STEPS.map((title, index) => (
+              <Steps.Item key={title} failed={opening.isError && index === step}>
+                <Steps.Indicator />
+                <Steps.Title>{title}</Steps.Title>
+              </Steps.Item>
+            ))}
+          </Steps.List>
+        </Steps.Root>
+        {opening.isError && (
+          <Alert.Root tone="danger">
+            <RiErrorWarningFill aria-hidden />
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+              <Alert.Title>{POST_QUANTUM_STEPS[step]} failed</Alert.Title>
+              <Alert.Description>{describeUnknown(opening.error)}</Alert.Description>
+            </div>
+          </Alert.Root>
+        )}
+        {opening.isSuccess ? (
+          <Button className="self-start" onClick={props.onDone}>
+            Go to your wallet
+          </Button>
+        ) : (
+          <div className="flex gap-xs">
+            <Button loading={opening.isPending} onClick={() => opening.mutate()}>
+              {opening.isError ? "Try again" : "Open wallet"}
+            </Button>
+            <Button variant="secondary" disabled={opening.isPending} onClick={props.onDone}>
+              Later
+            </Button>
+          </div>
+        )}
+      </Card.Root>
+    </div>
+  );
+}

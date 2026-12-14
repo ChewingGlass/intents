@@ -1,0 +1,30 @@
+[package]
+name = "scope-guard"
+description = "Delay, cooldown and spending limits for registry scopes"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[features]
+devnet = []
+mainnet = []
+
+[dependencies]
+anchor-lang.workspace = true
+bytemuck.workspace = true
+pinocchio = { workspace = true, features = ["alloc"] }
+sdp-intents-guards = { path = "../../crates/guards" }
+sdp-intents-spec.workspace = true
+
+vector-interface = { git = "https://github.com/blueshift-gg/vector", rev = "4a6177ecf1fe335c7172674c7c448b2b55312e51", default-features = false }
+vector-signer = { git = "https://github.com/blueshift-gg/vector", rev = "4a6177ecf1fe335c7172674c7c448b2b55312e51", default-features = false }
+
+solana-instruction.workspace = true
+
+[lints]
+workspace = true

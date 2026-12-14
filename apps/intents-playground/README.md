@@ -102,32 +102,17 @@ nothing on a real cluster.
   adds a wallet `build` for each private spend and a `continue` call after each step, and shows
   its steps as a bar. "Run every call" makes every call without a click. A run lives in memory: a
   change to the request starts a new run, and the Interface and Implementation tabs keep it.
-- Browser wallet: the header's wallet menu lists each Wallet Standard wallet that registers, and
-  a test key. Its Bunker mode switch stays across reloads. In bunker
-  mode the wallet's bunker vault (`programs/bunker`) holds the funds and shows as a wallet, the
-  wallet signs the text of each intent. The local wallet or optional Kora relay pays the network fee.
-  `POST /v1/intents` returns the text. The owner signs it with `signMessage`, then
-  `POST /v1/intents/continue` builds and submits through the selected relay.
-  Without relay execution, it returns the transaction for the local wallet to sign and send through `POST /send`.
-  With bunker mode off, the wallet signs transactions from its own account. The
-  surfnet funds whichever spends when the wallet connects.
-
-  To use a browser wallet, install its extension, open the playground, and pick it in the
-  wallet menu. The wallet signs text only, so its network setting does not matter, and its key
-  holds nothing on mainnet. The test key is an Ed25519 key in the page. It signs with no prompt and
-  signs no transaction, so it acts only through a bunker.
-
-- Private bunker: in bunker mode, the wallet signs the Privacy Rings derivation message once, then
-  registers, shields USDC from a local wallet, and sends it privately to another owner. The service
-  builds each spend (`/v1/bunker/private/*`), the wallet signs its text, and the page proves the
-  signature in a worker with xark-wasm (`just build-prover`). The dev server serves the page
-  cross-origin isolated, so the worker proves on every core.
-- Labels: in bunker mode, the sidebar lists the vault's book, whose labels the bunker's text prints,
-  then each organization list that an interface names in `suggestions`. A list only suggests input
-  values, and no message prints it. "Save all to my labels" adds the list's new entries to the book,
-  six at most in one `labels.add`. "Add label" under an input, or `+` on an address in a message,
-  adds one. Each `labels.add` runs in Try it through the loop of `POST /v1/intents`. An input with
-  a `labelKind` offers the list's entries of that kind, each with its publisher.
+- Browser wallet: the header's wallet menu lists each Wallet Standard wallet that registers, and a
+  test key. The wallet signs transactions from its own account, and the surfnet funds that account
+  when the wallet connects. To use a browser wallet, install its extension, open the playground, and
+  pick it in the wallet menu. The test key is an Ed25519 key in the page. It signs messages with no
+  prompt and signs no transaction.
+- Vector wallets: `#vectors` opens the panel of `@sdp/intents-client/vector-wallets`. A Vector wallet
+  holds its owner's key, and the owner signs the text that the registry renders for an intent.
+- Private bunker: `e2e/bunker-private.mjs` drives the service's private routes
+  (`/v1/bunker/private/*`) as a page would. The prover of `prover.worker.ts` proves a spend in a
+  worker with xark-wasm (`just build-prover`). The dev server serves the page cross-origin
+  isolated, so the worker proves on every core.
 - Deprecation: a deprecated interface or implementation shows a badge in the tree and on its
   candidate, with its replacement and end of life, and the first answer lists the warnings.
 - Interface: the selected interface, its authorities and versions, and its document as the registry holds it.
@@ -153,80 +138,8 @@ This builds a pinned Kora CLI and applies the account-creation compatibility pat
 The source and binary stay under `target/kora`. No Docker or Redis is required.
 The frontend starts with its usual dev command.
 
-In bunker mode, the owner approves one text containing the intent and an exact relay fee:
-
-```text
-…
-Relay: 0.000005 SOL to <address>
-Network: Mainnet
-
-Nonce: …
-```
-
-The vault pays this fee atomically with the intent. The default quote is 5,000 lamports.
-The SDK sends compact bunker instructions. The transaction carries the owner's signature, without the full readable signing text.
-The registry renders that same text and verifies the signature directly. It returns no large message through CPI.
-Document IDs come from the registry version accounts. Public-key inputs use account references, including address arrays and relay fee accounts.
-The approval indexes and the complete inner instruction list remain present and verified.
-
-The vault also pays operation account rent. The signed text binds its rent cap and full vault address.
-Onchain guarantees must remain enabled for vault-funded rent. An explicit external rent payer remains supported.
-Kora funds the initial bunker state and wallet lookup accounts. This fixed quote is not a live network-fee estimate.
 Kora holds a separate funded test key. The local wallet does not hold that key.
 The runner stores keys in the ignored `target/playground/kora` directory and authenticates Kora calls.
-
-The optional fee also supports SPL Token and plain Token-2022 mints. Set
-`INTENTS_BUNKER_RELAY_MINT=<mint>` and `INTENTS_BUNKER_RELAY_FEE=<base-unit amount>` before starting the backend.
-The signed text shows the full mint and amount in base units. The vault and recipient need existing token accounts.
-
-The wallet menu has a **Maximum message lifetime** control. It defaults to five minutes.
-Choose a preset, including 24 hours, or enter a custom number of seconds. Select **Save message lifetime** and sign the
-`bunker/settings.configure` intent in the Try it console.
-The program stores the maximum onchain. A policy change invalidates pending authorizations.
-Public bunker messages sign `valid from` and `expires` times. They do not require `after slot` or a retained slot hash.
-A request defaults `options.validForSeconds` to the wallet maximum and can choose a shorter duration.
-The program rejects a future start, an expired message, or a duration above the current maximum.
-The signed times describe the validity window, rather than attest when the signature was created.
-Private ring messages keep their existing proof and SlotHashes rules.
-
-A change of the maximum is the admin intent `bunker/settings.configure`, which runs through `/v1/intents` like any
-other intent. `GET /v1/bunkers/{bunker}` includes `maxMessageAgeSeconds`.
-Run `just e2e-bunker-expiry` to verify policy changes, owner signatures, and execution beyond the former slot window.
-The runner creates the recipient's account. The token transfer must credit the exact quoted amount.
-Transfer-fee tokens and hooks requiring extra accounts are unsupported.
-The vault needs SOL for account rent even when it pays the relay in a token.
-
-The form shows “Local Kora pays the network fee” when the backend advertises its relay.
-Send the request, then approve the text. The playground continues and relays automatically.
-The console shows three calls: request, text signature, and continuation. The continuation result links the submitted transaction.
-The bunker metadata refreshes every five seconds after a backend restart.
-
-Operation requests identify the wallet by its vault address:
-
-```json
-{
-  "spec": "sdp-intents@2",
-  "kind": "plan",
-  "wallet": { "address": "<vault address>", "type": "bunker" },
-  "execution": { "type": "relay", "relay": "local-kora" },
-  "intents": []
-}
-```
-
-Replace the empty intents list with the operation. No owner key or payer addresses are needed for relay execution.
-The service reads the wallet lookup to find the vault's owner, and the bunker state to resolve the signing authority and its message lifetime.
-It resolves the relay fee payer from its configuration and defaults rent to the vault.
-Without `execution`, `payers.fee` selects the wallet that signs and submits the transaction.
-
-Wallet setup uses `POST /v1/wallets` with `{ type: "bunker", owner, execution }` once.
-The playground completes setup when bunker mode connects, including lookup registration for existing bunkers.
-Without Kora, setup returns a transaction for the local fee payer.
-Operation requests never need the setup owner's address. A missing or invalid lookup fails closed.
-`continue` returns `transactions: [{ step, signature }]` after relay submission.
-There is no relay dispatch field or second client signing step.
-Progress uses version 2. Start a new request after upgrading from the earlier prototype contract.
-
-Run `just e2e-bunker-kora` against that backend. It checks payment, replay protection, altered fees,
-extra instructions, vault-funded rent, altered rent caps, and atomic failure.
-It also bypasses the gateway to check the program's signed fee and rent clauses.
-Private bunker spends continue to use the existing local wallet path.
+Set `INTENTS_BUNKER_RELAY_MINT=<mint>` and `INTENTS_BUNKER_RELAY_FEE=<base-unit amount>` before
+starting the backend to price the relay in an SPL Token or plain Token-2022 mint.
+The Vector routes use this relay when a request asks for it.

@@ -1,4 +1,4 @@
-// A text prints the labels of the vault's own book. A change to the book moves every bunker lane,
+// A text prints the labels of the vault's own book. A change to the book moves the wallet's nonce,
 // so a text that the owner signed before the change cannot run. The page plans again when the book
 // changes, and names the book change when a signed text fails for it.
 

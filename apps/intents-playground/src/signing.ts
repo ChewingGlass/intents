@@ -4,40 +4,21 @@ import {
   signTransaction,
 } from "@sdp/intents-client/browser-wallet";
 import { base58, fromBase58, fromBase64, toBase64 } from "@sdp/intents-client/encoding";
-import { newKeySignatures } from "@sdp/intents-client/new-keys";
-import type { SignStep, TextStep } from "@sdp/intents-client/service";
-import type {
-  ApprovedRelayTransaction,
-  BunkerApproval,
-  FlowCursor,
-  OwnerReviewRequest,
-  ReviewedFlowStep,
-  ReviewedTransaction,
-  SignedForm,
-} from "@sdp/intents-verifier";
+import type { SignStep } from "@sdp/intents-client/service";
+import type { FlowCursor, ReviewedFlowStep, ReviewedTransaction } from "@sdp/intents-verifier";
 import { api } from "@/api";
-import { bunkerOf, signText } from "@/bunker";
 import { pageRpc } from "@/rpc";
-import {
-  approveBunkerRelay,
-  reviewOwnerAuthorization,
-  reviewTransaction,
-  type Verified,
-} from "@/verifier";
+import { reviewTransaction, type Verified } from "@/verifier";
 
 type Transaction = NonNullable<SignStep["transaction"]>;
 
-export type SigningReview = { kind: "bunker"; approved: ApprovedRelayTransaction } | RegistryReview;
-
-interface RegistryReview {
-  kind: "registry";
+export interface SigningReview {
   verified: Verified;
   transaction: ReviewedTransaction;
 }
 
 export async function reviewStep(
   step: SignStep,
-  approvals: readonly BunkerApproval[],
   request: object,
   flow: FlowCursor
 ): Promise<SigningReview> {
@@ -47,15 +28,11 @@ export async function reviewStep(
   if (transaction === undefined) throw new Error("The step holds no transaction.");
 
   const message = fromBase64(transaction.messageBytes);
-  const approved = await approveBunkerRelay(message, approvals);
-  if (approved !== null) return { kind: "bunker", approved };
-
   const reviewed = await reviewTransaction(message, { kind: "registry", request, flow });
   const verified = reviewed.verified;
   if (verified === null) throw new Error("The transaction has no registry review.");
 
   return {
-    kind: "registry",
     verified: { ...verified, matches: verified.message === step.message },
     transaction: reviewed,
   };
@@ -63,7 +40,6 @@ export async function reviewStep(
 
 export async function signAndSendStep(
   step: SignStep,
-  approvals: readonly BunkerApproval[],
   request: object,
   flow: FlowCursor
 ): Promise<{ signature: string; flow: Readonly<ReviewedFlowStep> | null }> {
@@ -71,17 +47,7 @@ export async function signAndSendStep(
   if (transaction === undefined) throw new Error("The step holds no transaction.");
 
   const presigned = transaction.presigned.map((entry) => ({ ...entry }));
-  const review = await reviewStep(step, approvals, request, flow);
-  if (review.kind === "bunker") {
-    const { approved } = review;
-    const requestedKeys = approved.coSigners.filter((key) => hasInput(request, key));
-    await checkNetworkFee(approved.message());
-    const newKeys = await newKeySignatures(approved, requestedKeys);
-
-    const sent = await signAndSend(approved, [...presigned, ...newKeys]);
-
-    return { ...sent, flow: null };
-  }
+  const review = await reviewStep(step, request, flow);
 
   if (!review.verified.matches) throw new Error("The transaction proves another plan message.");
 
@@ -96,26 +62,12 @@ export async function signAndSendStep(
   return { ...sent, flow: review.transaction.flow };
 }
 
-function containsAddress(value: unknown, address: string): boolean {
-  if (value === address) return true;
-  if (typeof value !== "object" || value === null) return false;
-
-  return Object.values(value).some((entry) => containsAddress(entry, address));
-}
-
-function hasInput(value: unknown, address: string): boolean {
-  if (typeof value !== "object" || value === null) return false;
-  if ("inputs" in value && containsAddress(value.inputs, address)) return true;
-
-  return Object.values(value).some((entry) => hasInput(entry, address));
-}
-
 async function signAndSend(
-  signing: ReviewedTransaction | ApprovedRelayTransaction,
+  signing: ReviewedTransaction,
   presigned: Transaction["presigned"]
 ): Promise<{ signature: string }> {
   const message = signing.message();
-  const signers = "signers" in signing ? signing.signers : [signing.feePayer];
+  const { signers } = signing;
   const connected = connectedWallet.get();
   if (connected === null || !signers.includes(connected.account.address)) {
     return api.send(signing, presigned);
@@ -192,79 +144,4 @@ async function sendRaw(transaction: Uint8Array): Promise<string> {
 
 function record(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-type RequestedIntent = Extract<OwnerReviewRequest, { kind: "execute" }>["intent"];
-
-function intentOf(request: Record<string, unknown>): RequestedIntent {
-  const intent: unknown =
-    Array.isArray(request.intents) && request.intents.length === 1 ? request.intents[0] : undefined;
-  if (
-    !record(intent) ||
-    typeof intent.interface !== "string" ||
-    typeof intent.implementation !== "string" ||
-    !record(intent.inputs)
-  )
-    throw new Error("The bunker review requires one locally requested intent.");
-
-  return {
-    ...intent,
-    interface: intent.interface,
-    implementation: intent.implementation,
-    inputs: intent.inputs,
-  };
-}
-
-/// The owner's approval of a relayed text, with how the owner's wallet signed it.
-export type SignedApproval = BunkerApproval & { signedForm: SignedForm };
-
-export async function signBunkerText(step: TextStep, request: object): Promise<SignedApproval> {
-  const connected = connectedWallet.get();
-  if (connected === null || connected.account.address !== step.signer)
-    throw new Error("Connect the bunker's owner wallet to sign its text.");
-
-  const owner = connected.account.address;
-  const { text, reviewMessage } = step;
-  if (
-    !record(request) ||
-    !record(request.wallet) ||
-    request.wallet.type !== "bunker" ||
-    typeof request.wallet.address !== "string" ||
-    typeof reviewMessage !== "string"
-  )
-    throw new Error("The service did not return an unsigned relay for the requested bunker.");
-
-  const intent = intentOf(request);
-  const usesRelay = record(request.execution) && request.execution.type === "relay";
-  const bunker = await bunkerOf(connected);
-  if (bunker.vault !== request.wallet.address)
-    throw new Error("The request names another vault than the owner's bunker.");
-
-  const relay = usesRelay ? (bunker.relay ?? null) : null;
-  const feePayer = relay?.feePayer ?? (record(request.payers) ? request.payers.fee : undefined);
-  const lane = request.wallet.lane ?? 0;
-  if (typeof feePayer !== "string" || typeof lane !== "number" || (usesRelay && relay === null))
-    throw new Error("The bunker request has no fee payer or lane.");
-
-  const review = await reviewOwnerAuthorization(
-    {
-      kind: "execute",
-      owner,
-      bunker: bunker.bunker,
-      vaultIndex: bunker.vaultIndex,
-      vault: bunker.vault,
-      cluster: "mainnet",
-      lane,
-      message: reviewMessage,
-      feePayer,
-      relay,
-      intent,
-    },
-    text
-  );
-  if (review.execution === null) throw new Error("The bunker request has no reviewed execution.");
-
-  const signed = await signText(connected, review.consume(owner), bunker.bunker);
-
-  return { owner, vault: bunker.vault, ...signed, commitment: review.execution.commitment };
 }

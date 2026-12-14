@@ -1,6 +1,4 @@
 use base64::Engine as _;
-use sdp_intents_client::bunker::{Ed25519, OwnerScheme, OwnerSignatureBuf};
-use sdp_intents_client::relay::ApprovedText;
 use sdp_intents_planner::ProviderSignature;
 use sdp_intents_spec::Address;
 use serde::{Deserialize, Deserializer};
@@ -19,19 +17,6 @@ pub(crate) struct SendRequest {
     pub allowed_signers: Option<Vec<Address>>,
     #[serde(default, deserialize_with = "labels")]
     pub labels: Option<Address>,
-    /// The owner's signature of a bunker's text and the vault that runs it, which a relay with
-    /// co-signers must carry.
-    #[serde(default, rename = "bunkerText", deserialize_with = "bunker_text")]
-    pub bunker_text: Option<ApprovedText>,
-}
-
-#[derive(Deserialize)]
-struct BunkerText {
-    #[serde(deserialize_with = "super::address")]
-    owner: Address,
-    #[serde(deserialize_with = "super::address")]
-    vault: Address,
-    signature: String,
 }
 
 #[derive(Deserialize)]
@@ -84,19 +69,6 @@ fn allowed_signers<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<
                 .collect()
         })
         .transpose()
-}
-
-fn bunker_text<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<ApprovedText>, D::Error> {
-    Option::<BunkerText>::deserialize(deserializer)?
-        .map(|text| {
-            Ok(ApprovedText { owner: text.owner, vault: text.vault, signature: owner_signature(&text.signature)? })
-        })
-        .transpose()
-}
-
-/// The owner's signature as a request names it: the base58 bytes of an Ed25519 owner's signature.
-fn owner_signature<E: serde::de::Error>(text: &str) -> Result<OwnerSignatureBuf, E> {
-    bs58::decode(text).into_vec().map(|bytes| OwnerSignatureBuf::new(Ed25519::KIND, bytes)).map_err(E::custom)
 }
 
 fn signature<E: serde::de::Error>(text: &str) -> Result<[u8; 64], E> {

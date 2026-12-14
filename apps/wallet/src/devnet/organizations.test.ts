@@ -7,18 +7,13 @@ describe("organizations", () => {
   beforeEach(() => localStorage.clear());
 
   it("offers chewing.glass and bunker until the owner chooses", () => {
-    expect(savedOrganizations("owner-a")).toEqual(["chewing.glass", "bunker"]);
+    expect(savedOrganizations("owner-a")).toEqual(["chewing.glass"]);
   });
 
   it("keeps each owner's ranked choice apart", () => {
     saveOrganizations("owner-a", ["team.test", "chewing.glass"]);
     expect(savedOrganizations("owner-a")).toEqual(["team.test", "chewing.glass"]);
-    expect(savedOrganizations("owner-b")).toEqual(["chewing.glass", "bunker"]);
-  });
-
-  it("adds bunker to a list kept before the choice was per owner", () => {
-    localStorage.setItem("bunker:organizations", JSON.stringify(["chewing.glass"]));
-    expect(savedOrganizations("owner-a")).toEqual(["chewing.glass", "bunker"]);
+    expect(savedOrganizations("owner-b")).toEqual(["chewing.glass"]);
   });
 
   it("moves an organization one rank, and no further than the ends", () => {

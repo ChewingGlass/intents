@@ -1,8 +1,8 @@
 // What preparing a command asks outside the package. The caller builds it over
 // `@sdp/intents-client`, so the package sends no request and keeps no cache of its own.
 
+import type { GeneratedKey } from "@sdp/intents-client/new-keys";
 import type { BatchedRead, Candidate, ImplementationDefinition } from "@sdp/intents-client/service";
-import type { ApprovedRelayTransaction } from "@sdp/intents-verifier";
 
 import type { IntentRequest } from "./prepare";
 import type { AnsweredRead } from "./read-batch";
@@ -13,11 +13,9 @@ export interface MatchesBody {
   payers: { fee: string };
 }
 
-/// A key for a new account that must sign its own creation, such as a coin's mint.
-export interface NewKey {
-  address: string;
-  sign: (transaction: ApprovedRelayTransaction) => Promise<Uint8Array>;
-}
+/// A key for a new account that must sign its own creation, such as a coin's mint. It signs only a
+/// transaction that the verifier approved for the owner's reviewed text.
+export type NewKey = Pick<GeneratedKey, "address" | "sign">;
 
 export interface CommandService {
   matches: (interfaceId: string, version: string, body: MatchesBody) => Promise<Candidate[]>;

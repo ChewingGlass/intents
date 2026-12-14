@@ -6,11 +6,6 @@
       "features": ["devnet"]
     },
     {
-      "library": "bunker",
-      "address": "BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3",
-      "features": ["devnet"]
-    },
-    {
       "library": "squads_builder",
       "address": "Sqbdxhm8iPDKepzu9rwNCFLevBeZjB1oSDZhFouLYBr",
       "features": []
@@ -44,6 +39,21 @@
       "library": "metaplex_builder",
       "address": "MpxydA8J2zRA2LGEGZtXp3jYRnDRTfVXyYLFsY5ABhK",
       "features": []
+    },
+    {
+      "library": "scope_guard",
+      "address": "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
+      "features": ["devnet"]
+    },
+    {
+      "library": "text_ed25519",
+      "address": "3ugByV8AwyDqogygjeoizisxANiNqexbnws2zBzSjjUM",
+      "features": ["devnet"]
+    },
+    {
+      "library": "text_mldsa44",
+      "address": "AQyBAuaRS9XeuedCB4Eqj7ZJVij3sM58RFwow5boKUTa",
+      "features": ["devnet"]
     }
   ]
 }

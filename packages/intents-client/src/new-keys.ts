@@ -1,55 +1,40 @@
-// Keys that the page generated for a new account that must sign, such as the mint of a launch or the
-// asset of a mint. A bunker's vault signs by seeds, so the caller co-signs for such an account. The
-// page holds each key in memory with a private key that it cannot export, and a reload forgets it.
+// Keys that the page generates for a new account that must sign, such as the mint of a launch or the
+// asset of a mint. A Vector wallet signs by seeds, so the page co-signs for such an account. The page
+// holds each key in memory with a private key that it cannot export, and a reload forgets it.
 
 import type { ApprovedRelayTransaction } from "@sdp/intents-verifier";
+
 import { base58 } from "#/encoding";
 
-interface GeneratedKey {
-  privateKey: CryptoKey;
-  commitment: string | null;
-}
+/// A generated key. It signs only an approved transaction that needs it, and only the transaction
+/// of one reviewed operation: the first commitment that it signs binds it.
+export class GeneratedKey {
+  readonly address: string;
+  readonly #privateKey: CryptoKey;
+  #commitment: string | null = null;
 
-const generated = new Map<string, GeneratedKey>();
-
-/// A new key, whose address the page puts in a signer input.
-export async function generateNewKey(): Promise<string> {
-  const keys = await crypto.subtle.generateKey("Ed25519", false, ["sign", "verify"]);
-  const address = base58(new Uint8Array(await crypto.subtle.exportKey("raw", keys.publicKey)));
-  generated.set(address, { privateKey: keys.privateKey, commitment: null });
-
-  return address;
-}
-
-export async function newKeySignatures(
-  transaction: ApprovedRelayTransaction,
-  requestedKeys: readonly string[]
-): Promise<{ address: string; signature: string }[]> {
-  const commitment = transaction.commitment;
-  if (commitment === null) throw new Error("a generated key signs only a reviewed execute");
-
-  const keys = transaction.coSigners.map((address) => {
-    const key = generated.get(address);
-    if (key === undefined || !requestedKeys.includes(address))
-      throw new Error(`the request has no generated key of ${address}`);
-
-    if (key.commitment !== null && key.commitment !== commitment)
-      throw new Error(`the generated key of ${address} belongs to another reviewed operation`);
-
-    return { address, key };
-  });
-  const message = transaction.message();
-  for (const { key } of keys) {
-    key.commitment = commitment;
+  private constructor(address: string, privateKey: CryptoKey) {
+    this.address = address;
+    this.#privateKey = privateKey;
   }
 
-  return Promise.all(
-    keys.map(async ({ address, key }) => {
-      const signature = new Uint8Array(
-        await crypto.subtle.sign("Ed25519", key.privateKey, Uint8Array.from(message))
-      );
+  static async generate(): Promise<GeneratedKey> {
+    const keys = await crypto.subtle.generateKey("Ed25519", false, ["sign", "verify"]);
+    const publicKey = new Uint8Array(await crypto.subtle.exportKey("raw", keys.publicKey));
 
-      return { address, signature: base58(signature) };
-    })
-  );
+    return new GeneratedKey(base58(publicKey), keys.privateKey);
+  }
+
+  async sign(transaction: ApprovedRelayTransaction): Promise<Uint8Array> {
+    if (!transaction.coSigners.includes(this.address))
+      throw new Error(`the approved transaction needs no signature from ${this.address}`);
+
+    if (this.#commitment !== null && this.#commitment !== transaction.commitment)
+      throw new Error(`the generated key of ${this.address} belongs to another reviewed operation`);
+
+    this.#commitment = transaction.commitment;
+    const signature = await crypto.subtle.sign("Ed25519", this.#privateKey, transaction.message());
+
+    return new Uint8Array(signature);
+  }
 }

@@ -53,17 +53,6 @@ export function startCurl(request: object): string {
   return postCurl(`${SERVICE}/v1/intents`, request);
 }
 
-/// The owner's wallet signs a bunker's text, and the caller sends the signature in `continue`.
-export function signTextSnippets(): Record<string, string> {
-  return {
-    TypeScript: `// Reconstruct and approve the text against the local request and an independent RPC.\nconst { signature } = await wallet.signMessage(new TextEncoder().encode(reviewedText));\nconst next = await fetch("${SERVICE}/v1/intents/continue", {\n  method: "POST",\n  headers: { "content-type": "application/json" },\n  body: JSON.stringify({ progress: answer.progress, signatures: [bs58.encode(signature)] }),\n}).then((response) => response.json());\n// next.next is the transaction that runs the text, for the fee payer to sign and send.`,
-  };
-}
-
-export function bunkerSendSnippets(compiled: string): Record<string, Snippet> {
-  return { curl: sendCurl(compiled) };
-}
-
 export function readSnippets(body: object): Record<string, string> {
   return {
     curl: postCurl(`${SERVICE}/v1/read`, body),

@@ -45,10 +45,10 @@ fn first_argument(data: &[u8]) -> Option<&[u8]> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::bunker::vec_bytes;
+    use sdp_intents_registry_client::borsh_bytes;
 
     fn call(name: &str, argument: &[u8]) -> Vec<u8> {
-        [&instruction_discriminator(name)[..], &vec_bytes(argument).unwrap(), &[9, 9]].concat()
+        [&instruction_discriminator(name)[..], &borsh_bytes(argument).unwrap(), &[9, 9]].concat()
     }
 
     #[test]

@@ -24,13 +24,15 @@ futures-util = "=0.3.34"
 # `floats` feature it has no float code.
 orca_whirlpools_core = { version = "=2.1.1", default-features = false, features = ["swap"] }
 reqwest = { version = "=0.12.28", default-features = false, features = ["json", "rustls-tls"] }
+sdp-intents-bunker-text.workspace = true
 sdp-intents-chain = { path = "../chain" }
 sdp-intents-client.workspace = true
+sdp-intents-check-call = { path = "../check-call" }
 sdp-intents-compiler.workspace = true
 sdp-intents-engine.workspace = true
 # The tick arrays that `orca-builder` names, which the route prices a pool over.
 sdp-intents-orca-ticks = { path = "../orca-ticks" }
-# Verifies an owner's signature with the scheme code that the bunker runs.
+# Verifies the owner's signature of a legacy authorization in the wallet's history.
 sdp-intents-owner-schemes.workspace = true
 sdp-intents-planner.workspace = true
 sdp-intents-private-earn-spike = { path = "../private-earn-spike", optional = true }
@@ -70,12 +72,9 @@ private-bunker = [
 syn = { version = "=2.0.119", default-features = false, features = ["full", "parsing"] }
 
 [dev-dependencies]
-# Signs as an ML-DSA-44 owner, with FIPS 204 and an empty context.
-fips204 = "=0.4.6"
-solana-keypair = "=3.1.2"
+sdp-intents-check-call = { path = "../check-call", features = ["test-support"] }
 solana-rpc-client = "=4.3.2"
 solana-rpc-client-api = "=4.3.2"
-solana-signer = "=3.0.1"
 # The error enums of the token programs, which pin the codes of `token_errors.rs`. The RPC client
 # already locks these versions.
 spl-token-2022-interface = "=3.1.2"

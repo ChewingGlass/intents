@@ -22,7 +22,7 @@ pub async fn list(service: &Service, organization: &str, name: &str) -> Result<V
     entries(service, &address).await
 }
 
-/// `GET /v1/labels/book/{owner}`: the book of a user, or of a bunker's vault.
+/// `GET /v1/labels/book/{owner}`: the book of a user, or of a wallet's vault.
 pub async fn book(service: &Service, owner: &str) -> Result<Value, ServiceError> {
     let owner = from_base58(owner).ok_or_else(|| ServiceError::invalid_request("the owner is a base58 address"))?;
 

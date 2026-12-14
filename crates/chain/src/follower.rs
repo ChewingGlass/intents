@@ -75,8 +75,20 @@ impl Follower {
         program: &Address,
         discriminator: &[u8],
     ) -> Result<Vec<ProgramAccount>, ChainError> {
+        self.program_accounts_filtered(program, &[(0, discriminator)]).await
+    }
+
+    pub async fn program_accounts_filtered(
+        &self,
+        program: &Address,
+        filters: &[(usize, &[u8])],
+    ) -> Result<Vec<ProgramAccount>, ChainError> {
+        let filters = filters
+            .iter()
+            .map(|(offset, bytes)| RpcFilterType::Memcmp(Memcmp::new_base58_encoded(*offset, bytes)))
+            .collect();
         let config = RpcProgramAccountsConfig {
-            filters: Some(vec![RpcFilterType::Memcmp(Memcmp::new_base58_encoded(0, discriminator))]),
+            filters: Some(filters),
             account_config: RpcAccountInfoConfig {
                 encoding: Some(UiAccountEncoding::Base64),
                 commitment: Some(CommitmentConfig::processed()),
@@ -94,5 +106,15 @@ impl Follower {
                 Ok(ProgramAccount { address: Address(key.to_bytes()), account: rpc::ui_account(account)? })
             })
             .collect()
+    }
+}
+
+impl CachedRpc {
+    pub async fn program_accounts_filtered(
+        &self,
+        program: &Address,
+        filters: &[(usize, &[u8])],
+    ) -> Result<Vec<ProgramAccount>, ChainError> {
+        Follower { inner: Arc::clone(&self.inner) }.program_accounts_filtered(program, filters).await
     }
 }

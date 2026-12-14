@@ -1,16 +1,11 @@
-import type { Locator } from "@playwright/test";
+import { RECIPIENT_LABEL } from "./seed";
 import type { WalletPage } from "./wallet";
 import { addressesIn, expect, test } from "./wallet";
 
-const RECIPIENT = process.env.WALLET_SMOKE_RECIPIENT ?? "solflare-main";
+const RECIPIENT = RECIPIENT_LABEL;
 const SEND = `send 0.001 sol to ${RECIPIENT}`;
-const DEPOSIT = process.env.WALLET_SMOKE_DEPOSIT ?? "deposit 1 usdc into kamino lend usdc";
-const WITHDRAW = process.env.WALLET_SMOKE_WITHDRAW ?? "withdraw all shares from kamino lend usdc";
 /// The signed text names its document first, and its relay and validity after the intent.
 const METADATA = /^(Relay|Network|Nonce|Valid|Commitment)/;
-const VOTE_BUTTON = /^(Approve|Reject|Cancel|Execute)\b/;
-
-const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /// The vault's own label: the name of the contact whose address the wallet page's header shows.
 async function vaultLabel(wallet: WalletPage): Promise<string> {
@@ -28,20 +23,6 @@ async function vaultLabel(wallet: WalletPage): Promise<string> {
   return contact
     .locator("[data-list-title]")
     .evaluate((title) => title.firstChild?.textContent?.trim() ?? "");
-}
-
-/// Whether the wallet page lists a lent position with `place`, such as "kamino lend usdc".
-async function lendsWith(wallet: WalletPage, place: string): Promise<boolean> {
-  const { page } = wallet;
-  await expect(
-    page.getByRole("list", { name: "Holdings" }).getByRole("listitem").first()
-  ).toBeVisible();
-  const lent = page
-    .getByRole("list", { name: "Positions" })
-    .getByRole("listitem")
-    .filter({ hasText: new RegExp(`With ${escaped(place)}`, "i") });
-
-  return (await lent.count()) > 0;
 }
 
 test("the wallet loads its vault, holdings and book with no console errors", async ({ wallet }) => {
@@ -108,85 +89,6 @@ test("a small send signs and lands on devnet (spends 0.001 devnet SOL)", async (
   await expect(landed.getByRole("link")).toHaveAttribute("href", /explorer\.solana\.com\/tx\//);
 });
 
-test("a multisig page shows its book label and builds a proposal", async ({ wallet }) => {
-  const { page } = wallet;
-  await wallet.open("#wallet");
-
-  // The proposal must fit what the multisig's vault holds, so the case can name the multisig.
-  const named = process.env.WALLET_SMOKE_MULTISIG;
-  const multisig = page
-    .getByRole("navigation", { name: "Main" })
-    .locator(named === undefined ? 'a[href^="#ms-"]' : `a[href^="#ms-"][data-label="${named}"]`)
-    .first();
-  await expect(multisig).toBeVisible();
-  // The link's text also holds the count of proposals that wait on the vault.
-  const label = (await multisig.getAttribute("data-label")) ?? "";
-  expect(label).not.toBe("");
-  await multisig.click();
-  await expect(page.getByRole("heading", { level: 1, name: label })).toBeVisible();
-
-  await wallet.type(`propose transaction ${SEND}`);
-  const preview = await wallet.ready();
-  await expect(preview).toContainText(`of ${label}`);
-  await expect(page.getByRole("alert")).toHaveCount(0);
-  await expect(page.getByText(/refused/i)).toHaveCount(0);
-});
-
-async function previewVote(wallet: WalletPage, button: Locator) {
-  const label = ((await button.textContent()) ?? "").trim();
-  await button.click();
-  await expect(wallet.command).toHaveValue(new RegExp(`^${label.toLowerCase()}\\b.* #\\d+$`));
-  await wallet.ready();
-  expect(wallet.errors).toEqual([]);
-}
-
-test("a proposal's vote button writes its command and previews it (lands nothing)", async ({
-  wallet,
-}) => {
-  const { page } = wallet;
-  const proposals = page.getByRole("list", { name: "Proposals" });
-  const requiredProposal = process.env.WALLET_SMOKE_PROPOSAL;
-  if (requiredProposal !== undefined) {
-    const [address, index] = requiredProposal.split("#");
-    if (address === undefined || index === undefined || !/^\d+$/.test(index))
-      throw new Error("WALLET_SMOKE_PROPOSAL must be a multisig address and proposal index.");
-
-    await wallet.open(`#ms-${encodeURIComponent(address)}`);
-    const proposal = proposals.getByRole("listitem").filter({ hasText: new RegExp(`^#${index} `) });
-    const button = proposal.getByRole("button", { name: VOTE_BUTTON }).first();
-    await expect(button).toBeVisible();
-    await previewVote(wallet, button);
-    await expect(wallet.command).toHaveValue(new RegExp(` #${index}$`));
-    return;
-  }
-
-  await wallet.open("#wallet");
-
-  const multisigs = page.getByRole("navigation", { name: "Main" }).locator('a[href^="#ms-"]');
-  await expect(multisigs.first()).toBeVisible();
-  const hashes = await multisigs.evaluateAll((links) =>
-    links.map((link) => link.getAttribute("href"))
-  );
-  const button = proposals.getByRole("button", { name: VOTE_BUTTON }).first();
-
-  for (const hash of hashes) {
-    await wallet.open(hash ?? "#wallet");
-    await expect(page.getByRole("region", { name: "Summary" })).toBeVisible();
-    const shown = (locator: Locator, timeout: number) =>
-      locator.waitFor({ timeout }).then(
-        () => true,
-        () => false
-      );
-    if (!(await shown(proposals, 20_000))) continue;
-    if (!(await shown(button, 30_000))) continue;
-
-    await previewVote(wallet, button);
-    return;
-  }
-
-  test.skip(true, "No followed multisig has a proposal that the vault can vote on");
-});
-
 test("the command bar keeps the caret in a list slot and completes with Tab", async ({
   wallet,
 }) => {
@@ -212,54 +114,4 @@ test("the command bar keeps the caret in a list slot and completes with Tab", as
   await expect(options.first()).toBeVisible();
   await page.keyboard.press("Tab");
   await expect(command).toHaveValue(/^send\b/);
-});
-
-test("a quote suggests the deposit's minimum, and a click accepts it (lands nothing)", async ({
-  wallet,
-}) => {
-  const { page, command } = wallet;
-  await wallet.open("#wallet");
-
-  await wallet.type(`${DEPOSIT} `);
-  const suggested = page.getByRole("option").first();
-  const unheld = page.getByText(/you hold no /);
-  await expect(suggested.filter({ hasText: "quoted by " }).or(unheld).first()).toBeVisible();
-  test.skip(
-    await unheld.isVisible(),
-    "The vault holds none of the deposit's asset. Set WALLET_SMOKE_DEPOSIT to a deposit that it can fund."
-  );
-
-  await expect(suggested).toContainText(/^min shares \d+/);
-  await expect(suggested).toContainText("quoted by ");
-  const row = ((await suggested.locator("span").first().textContent()) ?? "").trim();
-  await suggested.click();
-  await expect(command).toHaveValue(`${DEPOSIT} ${row} `);
-
-  await wallet.ready();
-  expect(await wallet.signedText()).toMatch(/for at least [\d.]+ (SOL|of \S+)/);
-  expect(wallet.errors).toEqual([]);
-});
-
-test("a withdrawal of all shares finds its asset and suggests its minimum (lands nothing)", async ({
-  wallet,
-}) => {
-  const { page, command } = wallet;
-  await wallet.open("#wallet");
-  const place = WITHDRAW.split(" from ").at(-1) ?? "";
-
-  test.skip(
-    !(await lendsWith(wallet, place)),
-    "The vault holds no shares of the vault. Set WALLET_SMOKE_WITHDRAW to a vault that it holds."
-  );
-
-  await wallet.type(`${WITHDRAW} `);
-  const suggested = page.getByRole("option").first();
-  await expect(suggested).toContainText(/^min amount [\d.]+/);
-  const row = ((await suggested.locator("span").first().textContent()) ?? "").trim();
-  await suggested.click();
-  await expect(command).toHaveValue(`${WITHDRAW} ${row} `);
-
-  await wallet.ready();
-  expect(await wallet.signedText()).toMatch(/for at least [\d.]+ (SOL|of \S+)/);
-  expect(wallet.errors).toEqual([]);
 });

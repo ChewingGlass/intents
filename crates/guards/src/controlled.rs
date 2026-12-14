@@ -79,7 +79,6 @@ pub(crate) fn withdrawers(
 
 /// The keys that can take the lamports of `account`, as the lamport guards count them. The planner
 /// sums a key's SOL with it, as `end_intent` does.
-#[cfg(not(target_os = "solana"))]
 pub fn sol_controllers(account: &GuardedAccount<'_>, kinds: &[DeclaredKind<'_>]) -> Result<Vec<Address>, GuardError> {
     let declared = kinds.iter().any(|kind| kind.matches(&account.owner, account.data));
 

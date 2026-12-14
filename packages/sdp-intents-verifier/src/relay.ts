@@ -1,88 +1,58 @@
 import { encodeInput } from "#/codec";
 import { VerifyError } from "#/error";
-import { parseBunkerRelay } from "#/responses";
+import { parseVectorRelay } from "#/responses";
 import { getMultipleAccounts } from "#/rpc";
-import type { Account, BunkerApproval, BunkerRelay, BunkerText } from "#/types";
+import type { Account, VectorApproval, VectorRelay } from "#/types";
 import type { WasmModule } from "#/wasm";
 
 const MAX_ROUNDS = 2;
 
+/// A submitted Vector transaction whose reviewed form and owner signature are the owner's approval.
+/// `verify` is its one constructor, so a key that the page generated signs only such a transaction.
 export class ApprovedRelayTransaction {
-  readonly #message: Uint8Array;
-  readonly kind: BunkerRelay["kind"];
+  readonly #message: Uint8Array<ArrayBuffer>;
   readonly feePayer: string;
-  /// The reviewed execute's commitment, or `null` for a lone open.
-  readonly commitment: string | null;
+  readonly commitment: string;
   readonly coSigners: readonly string[];
-  readonly approval: Readonly<BunkerText>;
 
-  private constructor(message: Uint8Array, relay: BunkerRelay, approval: BunkerText) {
+  private constructor(message: Uint8Array<ArrayBuffer>, relay: VectorRelay) {
     this.#message = message;
-    this.kind = relay.kind;
     this.feePayer = relay.feePayer;
-    this.commitment = relay.kind === "execute" ? relay.commitment : null;
+    this.commitment = relay.commitment;
     this.coSigners = Object.freeze([...relay.coSigners]);
-    this.approval = Object.freeze({
-      owner: approval.owner,
-      vault: approval.vault,
-      signature: approval.signature,
-    });
     Object.freeze(this);
   }
 
-  message(): Uint8Array {
+  message(): Uint8Array<ArrayBuffer> {
     return this.#message.slice();
   }
 
+  /// Refuses `message` unless its reviewed form has the commitment of `approval` and its Verify
+  /// holds the owner's signature of `approval`.
   static async verify(
     module: WasmModule,
     message: Uint8Array,
     rpc: string,
-    approvals: readonly BunkerApproval[]
-  ): Promise<ApprovedRelayTransaction | null> {
+    approval: VectorApproval
+  ): Promise<ApprovedRelayTransaction> {
     const bytes = Uint8Array.from(message);
     const relay = await inspect(module, bytes, rpc);
-    if (relay === null) return null;
 
-    const approval = approvals.find((approved) => approves(relay, approved));
-    if (approval === undefined)
-      throw new VerifyError(
-        "bunkerRelay",
-        "the relay does not run an owner authorization from this request"
-      );
+    if (relay.commitment !== approval.commitment)
+      throw new VerifyError("vectorRelay", "the transaction differs from the reviewed transaction");
 
-    return new ApprovedRelayTransaction(bytes, relay, approval);
+    if (relay.signature !== approval.signature)
+      throw new VerifyError("vectorRelay", "the transaction holds another owner signature");
+
+    return new ApprovedRelayTransaction(bytes, relay);
   }
 }
 
-/// Whether `approved` is the owner's approval of `relay`. An execute that reads a buffer holds no
-/// signature. Its commitment binds every other byte, and the bunker refuses every signature but the
-/// owner's of the committed text. The module refuses a vault that its bunker and index do not
-/// derive, and an open of another bunker. A lone open is the canonical open of its create key, so
-/// its owner, vault and signature leave no other byte to choose but the blockhash.
-function approves(relay: BunkerRelay, approved: BunkerApproval): boolean {
-  if (relay.vault !== approved.vault) return false;
-
-  switch (relay.kind) {
-    case "open":
-      return (
-        approved.commitment === null &&
-        relay.openOwner === approved.owner &&
-        relay.signature === approved.signature
-      );
-    case "execute":
-      if (relay.signature !== null && approved.signature !== relay.signature) return false;
-      if (relay.openOwner !== null && relay.openOwner !== approved.owner) return false;
-
-      return approved.commitment === relay.commitment;
-  }
-}
-
-async function inspect(module: WasmModule, bytes: Uint8Array, rpc: string) {
+async function inspect(module: WasmModule, bytes: Uint8Array, rpc: string): Promise<VectorRelay> {
   const accounts = new Map<string, Account | null>();
 
   for (let round = 0; round < MAX_ROUNDS; round += 1) {
-    const response = parseBunkerRelay(module.call(encodeInput(bytes, accounts, []), "bunkerRelay"));
+    const response = parseVectorRelay(module.call(encodeInput(bytes, accounts, []), "vectorRelay"));
     if ("relay" in response) return response.relay;
 
     const fetched = await getMultipleAccounts(rpc, response.fetch);
@@ -91,5 +61,5 @@ async function inspect(module: WasmModule, bytes: Uint8Array, rpc: string) {
     }
   }
 
-  throw new VerifyError("bunkerRelay", "the message's lookup tables could not be resolved");
+  throw new VerifyError("vectorRelay", "the message's lookup tables could not be resolved");
 }

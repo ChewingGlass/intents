@@ -7,14 +7,15 @@ import type { Offered } from "@sdp/intents-command/model/offered";
 
 /// `admin`: the registry's admin. `gatedAdmin`: the admin while the registry gates organizations,
 /// else anyone. `organization`: an organization's authority, such as a list's owner. `approve` and
-/// `update`: an index's approve and update authority. `pause`: the definition pause authority.
+/// `update`: an index's approve and update authority. `pause` and `pauseAdmin`: the definition pause roles.
 export type RegistryAuthority =
   | "admin"
   | "gatedAdmin"
   | "organization"
   | "approve"
   | "update"
-  | "pause";
+  | "pause"
+  | "pauseAdmin";
 
 export const REGISTRY_AUTHORITIES: Readonly<Record<string, RegistryAuthority>> = {
   "chewing.glass/registry.setAdmin": "admin",
@@ -32,7 +33,7 @@ export const REGISTRY_AUTHORITIES: Readonly<Record<string, RegistryAuthority>> =
   "chewing.glass/registry.remove": "update",
   "chewing.glass/registry.publish": "update",
   "chewing.glass/registry.setDefinitionPaused": "pause",
-  "chewing.glass/registry.setDefinitionPauseAuthority": "pause",
+  "chewing.glass/registry.setDefinitionPauseAuthority": "pauseAdmin",
 };
 
 /// Whether `vault` holds the authority anywhere in the registry. An index's authority counts for
@@ -52,6 +53,8 @@ export function holds(registry: Registry, vault: string, authority: RegistryAuth
       return indexes.some((listed) => listed.updateAuthority === vault);
     case "pause":
       return registry.config?.definitionPauseAuthority === vault;
+    case "pauseAdmin":
+      return registry.config?.definitionPauseAdmin === vault;
   }
 }
 

@@ -2,6 +2,7 @@
 // hosted demo names the service and the RPC in its environment.
 
 import { serviceClient } from "@sdp/intents-client/service";
+import type { SigningRpc } from "@sdp/intents-verifier";
 
 import type { FailedTransaction } from "@/devnet/errors";
 import type { SignerOriginOf } from "@/devnet/signer-origin";
@@ -57,6 +58,12 @@ export const SERVICE_URL: string = import.meta.env.VITE_SERVICE_URL ?? "/api";
 export const PUBLIC_DEVNET = "https://api.devnet.solana.com";
 
 export const RPC_URL: string = import.meta.env.VITE_RPC_URL ?? PUBLIC_DEVNET;
+
+/// The RPC that reviews a text before the owner signs. The review refuses one HTTPS host, so the
+/// page needs `VITE_REVIEW_RPC`, an independent host, beside `RPC_URL`. A loopback RPC needs none.
+const REVIEW_RPC: string | undefined = import.meta.env.VITE_REVIEW_RPC;
+export const SIGNING_RPC: SigningRpc =
+  REVIEW_RPC === undefined ? RPC_URL : { primary: RPC_URL, secondary: REVIEW_RPC };
 
 export const service = serviceClient(SERVICE_URL);
 

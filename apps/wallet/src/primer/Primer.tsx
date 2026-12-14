@@ -3,14 +3,14 @@ import { Avatar } from "@solana/ui/avatar";
 import { Button } from "@solana/ui/button";
 import { icon } from "@solana/ui/icon";
 
-import { Bunker } from "./Bunker";
 import { Call } from "./Call";
 import { HowItWorks } from "./HowItWorks";
 import { Model } from "./Model";
 import { Problems } from "./Problems";
 import { Transaction } from "./Transaction";
+import { VectorAccount } from "./VectorAccount";
 
-const BunkerIcon = icon(RiShieldKeyholeLine, RiShieldKeyholeFill);
+const BrandIcon = icon(RiShieldKeyholeLine, RiShieldKeyholeFill);
 
 const WALLET = "/";
 
@@ -34,12 +34,12 @@ function Footer() {
 export function Primer() {
   return (
     <div className="primer mx-auto flex min-h-dvh w-full max-w-(--container-lg) flex-col gap-3xl py-2xl">
-      <nav aria-label="Bunker" className="flex items-center justify-between gap-md">
+      <nav aria-label="Wallet" className="flex items-center justify-between gap-md">
         <a href={WALLET} className="flex items-center gap-xs">
           <Avatar.Root shape="square" size="md" className="bg-brand text-on-brand">
-            <BunkerIcon aria-hidden />
+            <BrandIcon aria-hidden />
           </Avatar.Root>
-          <span className="type-body-md-strong text-strong">Bunker</span>
+          <span className="type-body-md-strong text-strong">Intents wallet</span>
         </a>
         <OpenWallet size="md" />
       </nav>
@@ -57,7 +57,7 @@ export function Primer() {
         <Model />
         <Call />
         <Transaction />
-        <Bunker />
+        <VectorAccount />
       </main>
       <Footer />
     </div>

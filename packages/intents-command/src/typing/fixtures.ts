@@ -27,7 +27,7 @@ export const LIVE_SOURCE: LiveSource = {
   service: process.env.TYPING_SERVICE ?? "http://127.0.0.1:8790",
   rpc: process.env.TYPING_RPC ?? "https://api.devnet.solana.com",
   vault: process.env.TYPING_VAULT ?? TEST_VAULT,
-  organizations: ["chewing.glass", "bunker"],
+  organizations: ["chewing.glass"],
   symbols: { DRB4cEAA8DmnsWRTas8JvR16iZjUTrgTp3tKxSW4Z3C6: "BNKR" },
 };
 

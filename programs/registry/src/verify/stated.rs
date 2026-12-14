@@ -38,6 +38,7 @@ pub struct Stated<'a> {
     /// The build as a borsh `Vec<u8>`.
     pub build: &'a [u8],
     pub program_data: &'a [AccountView],
+    pub scope: Option<&'a sdp_intents_spec::scope::Scope<'a>>,
 }
 
 /// Whether a begin call renders the stated intent's text. `begin_inner_intent` renders it, and the
@@ -180,6 +181,7 @@ impl Stated<'_> {
         let payers = Payers { fee: &nobody, rent: &nobody };
         let recipe = Recipe::parse_published(documents.interface()?, documents.implementation()?, intent, payers)
             .map_err(refused)?;
+        super::scope::check(self.scope, &recipe)?;
         let first = position.checked_mul(2).ok_or(RegistryError::WrongWitness)?;
         let [interface_index, implementation_index] =
             self.indexes.get(first..).and_then(|rest| rest.first_chunk::<2>()).ok_or(RegistryError::WrongWitness)?;

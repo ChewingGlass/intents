@@ -13,6 +13,7 @@
 extern crate alloc;
 
 mod error;
+mod flow;
 #[cfg(not(target_os = "solana"))]
 mod guarantee;
 mod intent;
@@ -28,10 +29,11 @@ mod time;
 mod values;
 
 pub use error::RenderError;
+pub use flow::AtomicFlowText;
 #[cfg(not(target_os = "solana"))]
 pub use guarantee::REMOTE_BUILD;
 #[cfg(not(target_os = "solana"))]
-pub use intent::{checks_text, PayerNames};
+pub use intent::{checks_text, flow_steps_text, PayerNames};
 pub use intent::{flow_text, network_name, printable, sol, MessagePart, NestedChecks, Publisher};
 pub use names::{Name, NameSource};
 #[cfg(not(target_os = "solana"))]

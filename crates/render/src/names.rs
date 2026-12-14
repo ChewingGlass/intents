@@ -24,8 +24,7 @@ pub struct Name {
 /// Where a label comes from, which decides whether it can stand for its address alone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NameSource {
-    /// The book of the signer who reads the text, by its owner. Only the signer writes it, except
-    /// for the entry that a bunker's `open` writes for its vault.
+    /// The book of the signer who reads the text, by its owner. Only the signer writes it.
     SignersBook { owner: Address },
     /// A name that the implementation derives. A book label can read the same for another address.
     Implementation,

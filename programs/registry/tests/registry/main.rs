@@ -20,6 +20,7 @@ mod squads;
 mod svm;
 mod token;
 mod upgrade;
+mod vector;
 mod verifier;
 mod verify_program;
 mod verify_remote;

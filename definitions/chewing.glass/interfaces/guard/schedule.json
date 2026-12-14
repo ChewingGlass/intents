@@ -1,0 +1,27 @@
+{
+  "spec": "sdp-intents@2",
+  "kind": "interface",
+  "id": "chewing.glass/guard.schedule",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": { "chewing.glass/sdp.guard.schedule": ["1.0.0"] }
+  },
+  "inputs": [
+    { "name": "wallet", "type": "address", "signer": true },
+    { "name": "scope", "type": "address" },
+    { "name": "digest", "type": "address" }
+  ],
+  "outputs": [],
+  "display": "Schedule guard intent {inputs.digest} for scope {inputs.scope}",
+  "postConditions": [{ "noOtherOutflows": { "from": "{inputs.wallet}" } }],
+  "examples": [
+    {
+      "inputs": {
+        "digest": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+        "scope": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+      },
+      "sentence": "Schedule guard intent 9WzD…AWWM for scope EPjF…Dt1v"
+    }
+  ]
+}

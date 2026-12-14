@@ -1,5 +1,5 @@
 // Places each built program of this workspace on a local surfnet at the address that its
-// `declare_id!` names, with the `surfnet_setAccount` cheatcode. The program keypairs are not in
+// `declare_id!` or `pub const ID` names, with the `surfnet_setAccount` cheatcode. The program keypairs are not in
 // git, so a normal deploy cannot use those addresses. Run `just build-programs` first, then:
 //
 //   node programs/tools/deploy-surfnet.mjs [rpc]
@@ -23,11 +23,16 @@ const RPC = process.argv[2] ?? "http://127.0.0.1:8899";
 const LAMPORTS = 10_000_000_000;
 const rpc = rpcClient(RPC);
 
+// A program names its address with `declare_id!`, or with `pub const ID` for a program that has
+// one address on every cluster, such as the text verifiers and the scope guard.
+const ID_PATTERN =
+  /declare_id!\("([1-9A-HJ-NP-Za-km-z]+)"\)|pub const ID: Address = Address::from_str_const\("([1-9A-HJ-NP-Za-km-z]+)"\)/;
+
 const programs = readdirSync(new URL("..", import.meta.url), { withFileTypes: true })
   .filter((entry) => entry.isDirectory() && existsSync(new URL(`../${entry.name}/src/lib.rs`, import.meta.url)))
   .map((entry) => {
     const source = readFileSync(new URL(`../${entry.name}/src/lib.rs`, import.meta.url), "utf8");
-    const address = source.match(/declare_id!\("([1-9A-HJ-NP-Za-km-z]+)"\)/)?.[1];
+    const address = source.match(ID_PATTERN)?.slice(1).find(Boolean);
 
     return { name: entry.name.replaceAll("-", "_"), address };
   })

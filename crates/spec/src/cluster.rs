@@ -20,6 +20,58 @@ pub const TESTNET: Address = Address([
     113, 120, 113, 97, 220, 33,
 ]);
 
+/// A cluster that a Vector build serves. Each variant has one Vector program address.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Cluster {
+    /// A local validator. It uses the mainnet Vector address.
+    Localnet,
+    Devnet,
+    Mainnet,
+}
+
+/// `AoigpuRz2TBSP2jPUPTWvxsdY9i5DMqM1GhB3vyrSWPU`. The Blueshift Vector build on devnet.
+const DEVNET_VECTOR: Address = Address([
+    145, 177, 8, 232, 243, 92, 214, 22, 190, 218, 141, 73, 105, 102, 180, 72, 93, 174, 71, 21, 131, 69, 136, 227, 18,
+    106, 162, 174, 237, 232, 65, 99,
+]);
+/// `vectorcLBXJ2TuoKuUygkEi6FWqvBnbHDEDWoYamfjV`.
+const MAINNET_VECTOR: Address = Address([
+    13, 190, 81, 146, 252, 136, 151, 53, 110, 147, 206, 66, 76, 46, 96, 191, 209, 36, 87, 185, 188, 141, 73, 26, 141,
+    182, 156, 106, 26, 67, 39, 72,
+]);
+
+impl Cluster {
+    /// The address of the Vector program on this cluster.
+    pub const fn vector(self) -> Address {
+        match self {
+            Self::Devnet => DEVNET_VECTOR,
+            Self::Localnet | Self::Mainnet => MAINNET_VECTOR,
+        }
+    }
+
+    /// The name that the signed text shows after `Network:`.
+    pub const fn network(self) -> &'static str {
+        match self {
+            Self::Localnet => "localnet",
+            Self::Devnet => "Devnet",
+            Self::Mainnet => "Mainnet",
+        }
+    }
+
+    /// The name that a build or a flag uses.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Localnet => "localnet",
+            Self::Devnet => "devnet",
+            Self::Mainnet => "mainnet",
+        }
+    }
+
+    pub fn from_name(name: &str) -> Option<Self> {
+        [Self::Localnet, Self::Devnet, Self::Mainnet].into_iter().find(|cluster| cluster.name() == name)
+    }
+}
+
 #[cfg(not(target_os = "solana"))]
 const NAMED: [(&str, Address); 3] = [("mainnet", MAINNET), ("devnet", DEVNET), ("testnet", TESTNET)];
 
@@ -44,6 +96,15 @@ pub fn genesis_hash(name: &str) -> Option<Address> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn each_cluster_name_parses_back() {
+        for cluster in [Cluster::Localnet, Cluster::Devnet, Cluster::Mainnet] {
+            assert_eq!(Cluster::from_name(cluster.name()), Some(cluster));
+        }
+
+        assert_eq!(Cluster::from_name("testnet"), None);
+    }
 
     #[test]
     fn each_name_maps_to_its_hash_and_back() {

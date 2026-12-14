@@ -55,8 +55,8 @@ pub(crate) fn book_owner(book: &Address, signers: &[Address]) -> Option<Address>
 }
 
 /// The hints for `text`, which rendered with the book's `entries` from [`book_names`]: each entry
-/// whose label the text holds, and the entry that labels the book's owner. A bunker prints that
-/// label in its own lines after the text (`BunkerRent` of `sdp-intents-bunker-text`).
+/// whose label the text holds, and the entry that labels the book's owner. A program that adds lines
+/// after the text can print that label in them.
 pub(crate) fn planned_labels(book: Option<&Address>, entries: &[Name], text: &str) -> Option<PlannedLabels> {
     let names_owner = |name: &Name| name.source.book_owner() == Some(&name.address);
     let hints: Vec<u16> = entries

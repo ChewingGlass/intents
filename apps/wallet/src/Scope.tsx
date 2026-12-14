@@ -1,5 +1,5 @@
 import { RiAlertFill } from "@remixicon/react";
-import type { BunkerScope } from "@sdp/intents-client/service";
+import { Address } from "@solana/ui/address";
 import { Alert } from "@solana/ui/alert";
 import { Badge } from "@solana/ui/badge";
 import { Button } from "@solana/ui/button";
@@ -9,119 +9,199 @@ import { Input } from "@solana/ui/input";
 import { List } from "@solana/ui/list";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { bunkerKey, SCOPE_MODE_LABEL, submitScopeChange, useBunkerScope } from "@/devnet/scope";
+
 import {
-  describeScopeWarning,
-  editWarnings,
-  permitsAdminIntent,
-  SCOPE_STANDING_LABEL,
+  describeEdit,
+  lockPermits,
+  SCOPE_LOCK_LABEL,
   type ScopeEdit,
-  scopeStanding,
-  scopeWarnings,
-} from "@/devnet/scope-standing";
+  type ScopeView,
+  scopeKey,
+  submitScopeChange,
+  useScope,
+} from "@/devnet/scope";
+import { openScopedWallet, type Session } from "@/devnet/session";
 import { useSession } from "@/devnet/session-context";
 import { type Landed, landedOnDevnet } from "./data";
 import { Page } from "./Shell";
 import { TransactionFailure } from "./TransactionFailure";
 
-const MODE: Record<BunkerScope["mode"], { detail: string; tone: "info" | "success" }> = {
-  open: { detail: "Every intent runs.", tone: "info" },
-  scoped: { detail: "Only the intents below run.", tone: "success" },
-};
+const LAMPORTS_PER_SOL = 1_000_000_000n;
 
-type Stage = (edit: ScopeEdit) => void;
+/// The lamports of a decimal amount of SOL with up to nine decimals, or `null` for other text.
+export function lamportsOf(sol: string): string | null {
+  const match = /^(\d+)(?:\.(\d{1,9}))?$/.exec(sol.trim());
+  if (match === null) return null;
 
-/// The vault's scope by name, with its mode. The owner adds and removes entries and switches the
-/// mode where the scope permits the admin intent, each change by one signed text. A change that
-/// drops `owner.propose` shows its warning before the owner signs.
-export function ScopePage(props: { onLanded: (landed: Landed) => void }) {
+  const total =
+    BigInt(match[1] ?? "0") * LAMPORTS_PER_SOL + BigInt((match[2] ?? "").padEnd(9, "0"));
+
+  return total === 0n ? null : total.toString();
+}
+
+/// Rules separated by spaces or commas, such as `org:chewing.glass`.
+export function rulesOf(text: string): string[] {
+  return text.split(/[\s,]+/).filter((rule) => rule !== "");
+}
+
+/// The account's scope: the rules that its intents must match, the lock on changing them, and the
+/// guard. An account in the open scope runs every intent, and the page opens a scoped account for it.
+export function ScopePage(props: {
+  onLanded: (landed: Landed) => void;
+  onOpened: (session: Session) => void;
+}) {
   const session = useSession();
-  const queryClient = useQueryClient();
-  const scope = useBunkerScope(session);
-  const [staged, setStaged] = useState<ScopeEdit | null>(null);
-  const submitting = useMutation({
-    mutationFn: (edit: ScopeEdit) => submitScopeChange(session, edit),
-    onSuccess: (signature) => {
-      setStaged(null);
-      props.onLanded(landedOnDevnet("Changed the vault's scope", signature));
-      void queryClient.invalidateQueries({ queryKey: bunkerKey(session.bunker.bunker) });
-      void queryClient.invalidateQueries({ queryKey: ["plan"] });
-    },
-  });
-  if (scope === null) {
+  const scope = useScope(session);
+
+  if (scope === undefined)
     return (
       <Page title="Scope" description="Reading it from devnet…">
         {null}
       </Page>
     );
-  }
-
-  const mode = MODE[scope.mode];
-  const busy = submitting.isPending;
-  const canWiden = permitsAdminIntent(scope, "widenScope");
-  const canNarrow = permitsAdminIntent(scope, "narrowScope");
-  const stage: Stage = (edit) => {
-    submitting.reset();
-    setStaged(edit);
-  };
 
   return (
-    <Page title="Scope" description="The intents that the vault runs.">
-      <Card.Root size="sm" className="min-w-0">
-        <div className="flex items-center gap-2xs">
-          <Card.Description>Mode</Card.Description>
-          <Badge tone={mode.tone}>{SCOPE_MODE_LABEL[scope.mode]}</Badge>
-          <Badge tone="neutral">{SCOPE_STANDING_LABEL[scopeStanding(scope)]}</Badge>
-        </div>
-        <Card.Description>{mode.detail}</Card.Description>
-        {scopeWarnings(scope).map((warning) => (
-          <Warning key={warning.kind}>{describeScopeWarning(warning)}</Warning>
-        ))}
-        <ScopeEntries scope={scope} busy={busy} canRemove={canNarrow} stage={stage} />
-        {canWiden && <AddEntry mode={scope.mode} busy={busy} stage={stage} />}
-        <div className="flex flex-wrap gap-2xs">
-          {scope.mode === "open" && canNarrow && (
-            <Button
-              size="sm"
-              variant="secondary"
-              disabled={busy}
-              onClick={() => stage({ kind: "narrow", remove: [], mode: "scoped" })}
-            >
-              Make scoped
-            </Button>
-          )}
-          {scope.mode === "scoped" && canWiden && (
-            <Button
-              size="sm"
-              variant="secondary"
-              disabled={busy}
-              onClick={() => stage({ kind: "widen", add: [], mode: "open" })}
-            >
-              Make open
-            </Button>
-          )}
-        </div>
-        {staged !== null && (
-          <Staged
-            scope={scope}
-            edit={staged}
-            busy={busy}
-            onSign={() => submitting.mutate(staged)}
-            onCancel={() => setStaged(null)}
-          />
-        )}
-        {submitting.isPending && (
-          <p className="type-body-xs text-subtle">Waiting for the scope change to land…</p>
-        )}
-        {submitting.isError && (
-          <TransactionFailure error={submitting.error} lead="The scope change failed: " />
-        )}
-      </Card.Root>
+    <Page title="Scope" description="The intents that this wallet runs.">
+      {scope === null ? (
+        <OpenScope onOpened={props.onOpened} />
+      ) : (
+        <ScopedWallet scope={scope} onLanded={props.onLanded} />
+      )}
     </Page>
   );
 }
 
-function Warning(props: { children: string }) {
+/// An open account has no scope account. A scope is chosen when an account is created, so the page
+/// creates a scope and a new account under it.
+function OpenScope(props: { onOpened: (session: Session) => void }) {
+  const session = useSession();
+  const [rules, setRules] = useState("org:chewing.glass");
+  const [cap, setCap] = useState("");
+  const guardLamports = cap.trim() === "" ? null : lamportsOf(cap);
+  const opening = useMutation({
+    mutationFn: () => openScopedWallet(session, rulesOf(rules), guardLamports),
+    onSuccess: props.onOpened,
+  });
+
+  return (
+    <Card.Root size="sm" className="min-w-0">
+      <div className="flex items-center gap-2xs">
+        <Card.Description>Scope</Card.Description>
+        <Badge tone="info">Open</Badge>
+      </div>
+      <Card.Description>
+        This wallet runs every intent that its owner signs. To limit one, create a scoped wallet.
+        Its scope names the intents that it may run, and a guard can cap the SOL that it sends.
+      </Card.Description>
+      <Field.Root>
+        <Field.Label>Rules of the scope</Field.Label>
+        <Input
+          id="scope-rules"
+          value={rules}
+          placeholder="org:chewing.glass interface:chewing.glass/token.transfer@^1"
+          onChange={(e) => setRules(e.target.value)}
+        />
+        <Field.Description>
+          Each rule starts with org:, interface: or impl:. Separate rules with spaces.
+        </Field.Description>
+      </Field.Root>
+      <Field.Root>
+        <Field.Label>Cap on SOL sent, in SOL (optional)</Field.Label>
+        <Input
+          id="scope-cap"
+          value={cap}
+          placeholder="1"
+          onChange={(e) => setCap(e.target.value)}
+        />
+      </Field.Root>
+      {opening.isError && (
+        <TransactionFailure error={opening.error} lead="The scope was not created: " />
+      )}
+      <Button
+        className="self-start"
+        loading={opening.isPending}
+        disabled={rulesOf(rules).length === 0 || (cap.trim() !== "" && guardLamports === null)}
+        onClick={() => opening.mutate()}
+      >
+        Create a scoped wallet
+      </Button>
+    </Card.Root>
+  );
+}
+
+function ScopedWallet(props: { scope: ScopeView; onLanded: (landed: Landed) => void }) {
+  const { scope } = props;
+  const session = useSession();
+  const queryClient = useQueryClient();
+  const [staged, setStaged] = useState<ScopeEdit | null>(null);
+  const submitting = useMutation({
+    mutationFn: (edit: ScopeEdit) => submitScopeChange(session, edit),
+    onSuccess: (signature) => {
+      setStaged(null);
+      props.onLanded(landedOnDevnet("Changed the wallet's scope", signature));
+      void queryClient.invalidateQueries({ queryKey: scopeKey(scope.address) });
+      void queryClient.invalidateQueries({ queryKey: ["plan"] });
+    },
+  });
+  const busy = submitting.isPending;
+  const stage = (edit: ScopeEdit) => {
+    submitting.reset();
+    setStaged(edit);
+  };
+  const owns = scope.authority === session.wallet.vault;
+  const canWiden = owns && lockPermits(scope.lock, { kind: "widen", add: [] });
+  const canNarrow = owns && lockPermits(scope.lock, { kind: "narrow", remove: [] });
+
+  return (
+    <Card.Root size="sm" className="min-w-0">
+      <div className="flex items-center gap-2xs">
+        <Card.Description>Scope</Card.Description>
+        <Badge tone="success">Scoped</Badge>
+        <Badge tone="neutral">{SCOPE_LOCK_LABEL[scope.lock]}</Badge>
+        {scope.guard !== null && <Badge tone="info">Guarded</Badge>}
+      </div>
+      <Card.Description>
+        Only the intents below run. A signed text stays valid for {scope.maximumAge} seconds at
+        most.
+      </Card.Description>
+      {!owns && (
+        <Warning>
+          Another account holds this scope, so this wallet cannot change it. Its authority is{" "}
+          {scope.authority}.
+        </Warning>
+      )}
+      <Rules scope={scope} busy={busy} canRemove={canNarrow} stage={stage} />
+      {canWiden && <AddRule busy={busy} stage={stage} />}
+      {staged !== null && (
+        <div className="flex flex-col gap-2xs">
+          <Card.Description>{describeEdit(staged)}</Card.Description>
+          <div className="flex gap-2xs">
+            <Button size="sm" loading={busy} onClick={() => submitting.mutate(staged)}>
+              Sign the change
+            </Button>
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => setStaged(null)}>
+              Cancel
+            </Button>
+          </div>
+        </div>
+      )}
+      {submitting.isPending && (
+        <p className="type-body-xs text-subtle">Waiting for the scope change to land…</p>
+      )}
+      {submitting.isError && (
+        <TransactionFailure error={submitting.error} lead="The scope change failed: " />
+      )}
+      {scope.guard !== null && (
+        <Card.Description className="wrap-anywhere">
+          Guard <Address value={scope.guard.program} /> with its config{" "}
+          <Address value={scope.guard.config} />.
+        </Card.Description>
+      )}
+    </Card.Root>
+  );
+}
+
+function Warning(props: { children: React.ReactNode }) {
   return (
     <Alert.Root tone="warning">
       <RiAlertFill aria-hidden />
@@ -130,76 +210,30 @@ function Warning(props: { children: string }) {
   );
 }
 
-function describeEdit(edit: ScopeEdit): string {
-  switch (edit.kind) {
-    case "widen":
-      return edit.add.length === 0
-        ? `Make the scope ${edit.mode}.`
-        : `Add ${edit.add.join(", ")} and make the scope ${edit.mode}.`;
-    case "narrow":
-      return edit.remove.length === 0
-        ? `Make the scope ${edit.mode}.`
-        : `Remove ${edit.remove.join(", ")} and make the scope ${edit.mode}.`;
-    default:
-      return edit satisfies never;
-  }
-}
-
-/// The change that waits for the owner's signature, with the warnings that it adds.
-function Staged(props: {
-  scope: BunkerScope;
-  edit: ScopeEdit;
-  busy: boolean;
-  onSign: () => void;
-  onCancel: () => void;
-}) {
-  return (
-    <div className="flex flex-col gap-2xs">
-      <Card.Description>{describeEdit(props.edit)}</Card.Description>
-      {editWarnings(props.scope, props.edit).map((warning) => (
-        <Warning key={warning.kind}>{describeScopeWarning(warning)}</Warning>
-      ))}
-      <div className="flex gap-2xs">
-        <Button size="sm" loading={props.busy} onClick={props.onSign}>
-          Sign the change
-        </Button>
-        <Button size="sm" variant="ghost" disabled={props.busy} onClick={props.onCancel}>
-          Cancel
-        </Button>
-      </div>
-    </div>
-  );
-}
-
-function ScopeEntries(props: {
-  scope: BunkerScope;
+function Rules(props: {
+  scope: ScopeView;
   busy: boolean;
   canRemove: boolean;
-  stage: Stage;
+  stage: (edit: ScopeEdit) => void;
 }) {
-  const { scope } = props;
-  if (scope.entries.length === 0) {
-    return (
-      <Card.Description>
-        {scope.mode === "open" ? "No entries." : "No entries, so the vault runs no intent."}
-      </Card.Description>
-    );
-  }
+  if (props.scope.rules.length === 0)
+    return <Card.Description>No rules, so the wallet runs no intent.</Card.Description>;
 
   return (
-    <List.Root aria-label="Scope entries">
-      {scope.entries.map((entry) => (
-        <List.Item key={entry.name}>
-          <span className="min-w-0 flex-1 wrap-anywhere type-body-sm">{entry.name}</span>
+    <List.Root aria-label="Scope rules">
+      {props.scope.rules.map(({ rule, limits }) => (
+        <List.Item key={rule}>
+          <span className="min-w-0 flex-1 wrap-anywhere type-body-sm">
+            {rule}
+            {limits > 0 && <span className="text-subtle"> · {limits} limits</span>}
+          </span>
           {props.canRemove && (
             <Button
               size="xs"
               variant="ghost"
-              aria-label={`Remove ${entry.name}`}
+              aria-label={`Remove ${rule}`}
               disabled={props.busy}
-              onClick={() =>
-                props.stage({ kind: "narrow", remove: [entry.name], mode: scope.mode })
-              }
+              onClick={() => props.stage({ kind: "narrow", remove: [rule] })}
             >
               Remove
             </Button>
@@ -210,27 +244,26 @@ function ScopeEntries(props: {
   );
 }
 
-/// Names separated by spaces or commas, each added by one text.
-function AddEntry(props: { mode: BunkerScope["mode"]; busy: boolean; stage: Stage }) {
-  const [name, setName] = useState("");
+function AddRule(props: { busy: boolean; stage: (edit: ScopeEdit) => void }) {
+  const [text, setText] = useState("");
 
   return (
     <Field.Root>
-      <Field.Label>Add entries</Field.Label>
+      <Field.Label>Add rules</Field.Label>
       <div className="flex gap-2xs">
         <Input
           id="scope-entry"
           className="min-w-0 flex-1"
-          value={name}
+          value={text}
           placeholder="interface:chewing.glass/token.transfer@^1"
-          onChange={(e) => setName(e.target.value)}
+          onChange={(e) => setText(e.target.value)}
         />
         <Button
           variant="secondary"
-          disabled={name.trim() === "" || props.busy}
+          disabled={rulesOf(text).length === 0 || props.busy}
           onClick={() => {
-            props.stage({ kind: "widen", add: name.trim().split(/[\s,]+/), mode: props.mode });
-            setName("");
+            props.stage({ kind: "widen", add: rulesOf(text) });
+            setText("");
           }}
         >
           Add

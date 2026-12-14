@@ -4,7 +4,7 @@
 //! `chewing.glass/splStakePool.liquid`.
 //!
 //! The stake account is at a seed of the owner (`CreateAccountWithSeed`), so the owner signs for it,
-//! and a PDA owner such as a bunker vault needs no new keypair. The seed is `stake:<n>` for the first
+//! and a PDA owner such as a Vector wallet needs no new keypair. The seed is `stake:<n>` for the first
 //! `n` whose address holds no account. The owner is the staker and the withdrawer, with no lockup.
 //! `read_stakes_v1` lists the delegations at the same seeds for `chewing.glass/stakeProgram.list`.
 

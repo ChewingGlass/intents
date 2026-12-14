@@ -9,7 +9,7 @@
 
 use serde_json::{json, Value};
 
-use sdp_intents_client::bunker::RecentSlot;
+use sdp_intents_bunker_text::RecentSlot;
 use sdp_intents_client::json::base64;
 use sdp_intents_private_earn_spike::bunker::chain::recent_slot;
 use sdp_intents_private_earn_spike::bunker::notes::{BunkerNote, RECOVERY_FIELDS};

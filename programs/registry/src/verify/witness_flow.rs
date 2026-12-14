@@ -67,6 +67,7 @@ pub(crate) fn check(
     )
     .map_err(refused)?;
     registry::check_passed_indexes(interface_index, implementation_index, registry::DocumentIds::of(&recipe))?;
+    super::scope::check(shown.scope, &recipe)?;
 
     let implementation = recipe.implementation();
     let kind = implementation.recipe().map_err(|error| refused(error.into()))?;
