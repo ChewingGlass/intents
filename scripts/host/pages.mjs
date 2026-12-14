@@ -7,6 +7,8 @@ import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 // biome-ignore lint/style/noRestrictedImports: The host and ship scripts share the logged runner.
 import { runLogged } from "../ship/tasks.mjs";
+// biome-ignore lint/style/noRestrictedImports: The host and ship scripts share the cluster settings.
+import { CLUSTERS } from "../rpc.mjs";
 import { serviceUrl } from "./cloud.mjs";
 
 /// The version that `.github/workflows/wallet-deploy.yml` pins.
@@ -22,7 +24,7 @@ function sites(host) {
       app: "apps/wallet",
       pkg: "intents-wallet",
       project: host.walletProject,
-      env: { VITE_REGISTRY_URL: host.registryOrigin },
+      env: { VITE_REGISTRY_URL: host.registryOrigin, VITE_REVIEW_RPC: CLUSTERS.devnet.reviewRpc },
       verifier: true,
     },
     registry: {

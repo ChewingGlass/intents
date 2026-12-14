@@ -171,7 +171,14 @@ async function addLabel(page: Page, address: string, name: string): Promise<void
     .getByRole("region", { name: "Command" })
     .locator("[aria-live=polite]")
     .filter({ hasText: /promises? held onchain/ })
-    .waitFor({ timeout: 150_000 });
+    .waitFor({ timeout: 150_000 })
+    .catch(async (error: unknown) => {
+      await page.screenshot({ path: "test-results/seed-landing-failure.png", fullPage: true });
+      const problems = await page.locator(".text-danger").allTextContents();
+      throw new Error(`The label did not land. The page shows: ${problems.join(" | ")}`, {
+        cause: error,
+      });
+    });
 }
 
 /// The vault address that the wallet page shows in its header.

@@ -15,6 +15,8 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { localConfig } from "../../devnet/local-config.mjs";
 // biome-ignore lint/style/noRestrictedImports: The standalone intents scripts share the base58 helpers.
 import { base58, SYSTEM } from "../../e2e/surfnet.mjs";
+// biome-ignore lint/style/noRestrictedImports: The ship scripts share the cluster settings.
+import { CLUSTERS } from "../rpc.mjs";
 import { runLogged } from "./tasks.mjs";
 
 const KORA_PORT = 18093;
@@ -163,7 +165,7 @@ async function startVite(ship, { name, app, port }, logs) {
     command: join(dir, "node_modules/.bin/vite"),
     args: ["--port", String(port), "--strictPort", "--force"],
     cwd: dir,
-    env: withoutRpc(process.env),
+    env: { ...withoutRpc(process.env), VITE_REVIEW_RPC: CLUSTERS.devnet.reviewRpc },
     log,
   });
   await waitFor(name, log, () => answers(`http://localhost:${port}/`));

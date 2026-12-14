@@ -29,6 +29,7 @@ import { deploy } from "./ship/deploy.mjs";
 import { build } from "./ship/programs.mjs";
 import { plan, publish } from "./ship/publish.mjs";
 import { push } from "./ship/push.mjs";
+import { CLUSTERS } from "./rpc.mjs";
 import { restart } from "./ship/restart.mjs";
 import { openRpcDoor, runUnderDoppler } from "./ship/rpc-door.mjs";
 import { runGraph, runLogged, seconds } from "./ship/tasks.mjs";
@@ -126,7 +127,11 @@ async function smoke(ship, door) {
     return;
   }
 
-  const env = door.proxyEnv({ ...localConfig().smokeEnv, WALLET_SMOKE_RPC: door.proxy });
+  const env = door.proxyEnv({
+    ...localConfig().smokeEnv,
+    WALLET_SMOKE_RPC: door.proxy,
+    VITE_REVIEW_RPC: CLUSTERS.devnet.reviewRpc,
+  });
   const result = await runLogged({
     command,
     cwd: ship.repo,
