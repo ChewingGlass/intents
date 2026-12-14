@@ -84,7 +84,30 @@ On 14 December 2026 the registry, the guard and both verifiers were upgraded aga
 | Send from the ML-DSA-44 wallet | `2CaXbbar3QvHJPpruwGBXuc5hkyNncj9efs9Ftu1tXcWpcGgF93eHEftaxE1w1MmLGHjj7Pzj11CVQVhYTTDkafL` |
 | Cancel the ML-DSA-44 wallet's texts | `5FDoV94n2RztCWMt42aYixv2kKsJBVAeBWJf5jHMKcpscA844uymfoJrqNVkmwihjATrbGscfeK8d9qTGcw6RwQn` |
 
-The program hashes in the table above are from the earlier verified builds. The next verified
+Ship (`scripts/ship.mjs`) then deployed twice on 14 December 2026, from local `--features devnet`
+builds. The first ship came from commit `71f122a3`. The second ship came from commit `889de22c`.
+The second ship moved rent to the system wallet. It also created the devnet default scope.
+
+| Ship | Step | Signature |
+| :-- | :-- | :-- |
+| `71f122a3` | Upgrade the registry | `4BaUu9xPgRHfN8kP1YcRCjZhJph3uB7vKdDSxSM13Fd3zHhKYb2pRsPyZBYDGHnNVod6cUKDngoerDUjhvnz3JLG` |
+| `71f122a3` | Upgrade `text_ed25519` | `53VNHAmdnLaWUzHzMoSqk8Htd3UVv5VvYHEz3VqMhxzcW9nbwN7YYJQLNydnrdZtEwpkXUVXn6hZspXPoB15RsaE` |
+| `71f122a3` | Upgrade `text_mldsa44` | `3721K4hZePNtr4SmEbgxwnqPjCkEPKQFmHq2ALAgooJndCqp7xXD5qea9thF8MiQX3hvP23rbfG2V14WhNUSopoU` |
+| `889de22c` | Upgrade the registry | `2URCEPnThzTM4oThZhxxn4TXqi2LhMHwUL2ajQPW73HP65oJh7dFeGgiZXaLm2rgvbkjFeoJo2wEyLWSinrvp9JB` |
+| `889de22c` | Upgrade `text_ed25519` | `KnRhczghsm6AmDwkeFvQjvnCzSqpdhtj8zsHpaFUkZ15epmkmVPYNuEwmisTH6yB8UuGkXoeiDc8Q5UadYrCrip` |
+| `889de22c` | Upgrade `text_mldsa44` | `g6paYopQE7tojkSjCcqP4HJkrYt2qiSS9rJ5Z13kgx28fv7Qp11V6GMhksrVrLycT3XLRWquvWVBnJrSCs7D4g9` |
+| `889de22c` | Create the default scope | `5gXcTpsWvth5gxke92S54sKXU8TGosj11vBwhf7ypEUHhEUNXD4v5ufcSLZAGVRG1XCxh7pJLfNJXiYNKXJ7RHGY` |
+
+After the second ship, `e2e/vector.mjs` ran on devnet against the hosted service:
+
+| Step | Signature |
+| :-- | :-- |
+| Label through Kora, with rent from the system wallet | `MRmKqS8f57NDZJxBaZzqZwpbh81rTEYTUTqKvdVcAnCrhK6paC7JppgvhQW4a3iNrkPoC2ZjBi2qMr36ABnqr4n` |
+| Create the wallet's own scope | `4Ubu2yYazY4qzJ9BoAwkwNvY9fhF2nWUeuagv6Xt6dtdawaGbhDRnKktWdVj3Nduum1nH9HmZY6KJbyqMHdyCX1J` |
+| Move the wallet to its own scope (`Migrate`) | `255CpxPfatEeoWVY8CF1oj2uZMvKhG8Uud8eWKBGbPYXHiu7ifGnupAwtRdMhnbBv2oYCsYPaWKRzLjtGjJKjZn1` |
+| Send under the new scope | `3iV5Hax4dpbjkNy75QGPbwQp4hg58h6KPsAuzm8aZbs3emkqgCEiuHt5oVhgs2k7UHXBEE5pdJun7dKvMHbnYsPU` |
+
+The program hashes in the first table are from the earlier verified builds. The next verified
 build from a commit replaces these upgrades.
 
 The guard counter grew to 8,152 bytes after that run. A counter of the old size does not load, so
