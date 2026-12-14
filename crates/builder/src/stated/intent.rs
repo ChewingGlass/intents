@@ -5,12 +5,12 @@
 use alloc::boxed::Box;
 use alloc::vec::Vec;
 
-use sdp_intents_engine::{index_address, Payers, Recipe, Resolution};
-use sdp_intents_guards::{guarded_addresses, Meta};
-use sdp_intents_spec::wire::DocumentKind;
-use sdp_intents_spec::{Address, RecipeKind};
+use intents_engine::{index_address, Payers, Recipe, Resolution};
+use intents_guards::{guarded_addresses, Meta};
+use intents_spec::wire::DocumentKind;
+use intents_spec::{Address, RecipeKind};
 
-use sdp_intents_spec::builder::StatedBuild;
+use intents_spec::builder::StatedBuild;
 
 use super::chain::ViewChain;
 use super::program::{extra_accounts, instructions};
@@ -41,7 +41,7 @@ pub struct Versions<'d> {
 }
 
 /// Builds the stated intent from the planner's build of it
-/// (`sdp_intents_spec::builder::StatedBuild`). A stated flow builds each step (`flow.rs`).
+/// (`intents_spec::builder::StatedBuild`). A stated flow builds each step (`flow.rs`).
 pub fn build_stated(
     stating: Stating<'_, '_>,
     versions: Versions<'_>,
@@ -49,7 +49,7 @@ pub fn build_stated(
     stated_build: &[u8],
 ) -> Result<Resolved, Stop> {
     let [_, implementation] = versions.documents;
-    let kind = sdp_intents_spec::Implementation::parse_published(implementation).and_then(|parsed| parsed.recipe());
+    let kind = intents_spec::Implementation::parse_published(implementation).and_then(|parsed| parsed.recipe());
 
     match kind.map_err(|_| Refusal::BadIntent)? {
         RecipeKind::Flow => super::flow::build_flow(stating, versions.documents, intent, stated_build),
@@ -108,8 +108,7 @@ pub fn build_one(
     };
 
     // The registry renders the intent's part of the text, which reads these accounts.
-    let values =
-        sdp_intents_render::Values { outputs: &parts.outputs, ..sdp_intents_render::Values::new(&recipe, chain) };
+    let values = intents_render::Values { outputs: &parts.outputs, ..intents_render::Values::new(&recipe, chain) };
     let message_accounts = values.message_accounts().map_err(|_| Refusal::BadIntent)?;
 
     Ok(Built::Segment(parts.segment(&recipe, intent, versions.addresses, payer, message_accounts)?))

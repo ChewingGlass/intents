@@ -6,13 +6,13 @@
 use base64::Engine as _;
 use serde_json::{json, Value};
 
-use sdp_intents_chain::{CachedRpc, Freshness};
-use sdp_intents_client::json::from_base58;
-use sdp_intents_client::message::LandedKeys;
-use sdp_intents_compiler::{mint_decimals, MintAccount};
-use sdp_intents_planner::{landed_json, landed_mints, landed_outputs, LandedIntent, LandedTransaction};
-use sdp_intents_spec::wire::DocumentKind;
-use sdp_intents_spec::{Address, Intent, Interface};
+use intents_chain::{CachedRpc, Freshness};
+use intents_client::json::from_base58;
+use intents_client::message::LandedKeys;
+use intents_compiler::{mint_decimals, MintAccount};
+use intents_planner::{landed_json, landed_mints, landed_outputs, LandedIntent, LandedTransaction};
+use intents_spec::wire::DocumentKind;
+use intents_spec::{Address, Intent, Interface};
 
 use crate::error::ServiceError;
 use crate::registry::{Registry, VersionChoice};
@@ -176,7 +176,7 @@ async fn documents(chain: &CachedRpc, planned: &[PlannedIntent]) -> Result<Vec<[
         .iter()
         .map(|planned| {
             let intent = Intent::parse(&planned.intent).map_err(ServiceError::bad_document)?;
-            let choice = |kind, id: &sdp_intents_spec::wire::DocumentIdV1| VersionChoice {
+            let choice = |kind, id: &intents_spec::wire::DocumentIdV1| VersionChoice {
                 kind,
                 organization: id.publisher,
                 name_hash: id.name_hash,

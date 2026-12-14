@@ -5,9 +5,9 @@
 //! a [`diagnostic::Report`] with every finding in the file.
 //!
 //! ```
-//! use sdp_intents_compiler::diagnostic::Report;
-//! use sdp_intents_compiler::Catalog;
-//! use sdp_intents_spec::Address;
+//! use intents_compiler::diagnostic::Report;
+//! use intents_compiler::Catalog;
+//! use intents_spec::Address;
 //!
 //! fn compile_intent(interface: &str, implementation: &str, intent: &str) -> Result<Vec<u8>, Report> {
 //!     let mut catalog = Catalog::default().with_publisher("chewing.glass", Address([7; 32]));
@@ -25,7 +25,7 @@
 //!
 //! [`diagnostic::Report::render`] shows each finding with its file, line, column, and a caret under
 //! the value, in the style of `rustc`. The compiler parses each document that it writes with the
-//! view of `sdp-intents-spec`, so a document that compiles also parses onchain.
+//! view of `intents-spec`, so a document that compiles also parses onchain.
 
 mod borsh;
 mod catalog;

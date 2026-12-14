@@ -3,8 +3,8 @@
 //! landed output of the interface from an event of the intent's own transaction, or from the change
 //! of a token balance in it.
 
-use sdp_intents_spec::wire::{LandedV1, PoolRefV1, ValueRefV1};
-use sdp_intents_spec::{AddressSource, BaseType, LandedSource, Place, ValueRef, ValueSource, ValueType};
+use intents_spec::wire::{LandedV1, PoolRefV1, ValueRefV1};
+use intents_spec::{AddressSource, BaseType, LandedSource, Place, ValueRef, ValueSource, ValueType};
 
 use super::accounts::Table;
 use super::Build;
@@ -343,7 +343,7 @@ impl Build<'_, '_> {
 
 #[cfg(test)]
 mod tests {
-    use sdp_intents_spec::{Implementation, Interface, LandedSource};
+    use intents_spec::{Implementation, Interface, LandedSource};
 
     use crate::diagnostic::Code;
     use crate::test_support::{edit, publishers};

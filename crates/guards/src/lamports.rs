@@ -11,8 +11,8 @@
 
 use alloc::vec::Vec;
 
-use sdp_intents_engine::token::{is_token_account, AMOUNT};
-use sdp_intents_spec::{Address, Movement};
+use intents_engine::token::{is_token_account, AMOUNT};
+use intents_spec::{Address, Movement};
 
 use crate::controlled::withdrawers;
 use crate::guards::{add, holding, is_outflow, negate, signed, stricter, GuardInputs, GuardedAccount, SOL};

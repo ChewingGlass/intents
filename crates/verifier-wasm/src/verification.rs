@@ -1,9 +1,9 @@
 use serde_json::{json, Value};
 
-use sdp_intents_message::{LookupTable, WireMessage};
-use sdp_intents_planner::json::{base58, verified_json};
-use sdp_intents_planner::{AccountMap, Transaction, VerifiedTransaction, VerifyStep};
-use sdp_intents_spec::Address;
+use intents_message::{LookupTable, WireMessage};
+use intents_planner::json::{base58, verified_json};
+use intents_planner::{AccountMap, Transaction, VerifiedTransaction, VerifyStep};
+use intents_spec::Address;
 
 use crate::{Input, InputError};
 /// What the verifier needs next, or what it found.
@@ -16,8 +16,8 @@ pub enum Step {
 #[derive(Debug)]
 pub enum StepError {
     Input(InputError),
-    Message(sdp_intents_message::MessageError),
-    Verify(sdp_intents_planner::VerifyError),
+    Message(intents_message::MessageError),
+    Verify(intents_planner::VerifyError),
 }
 
 impl StepError {
@@ -93,7 +93,7 @@ pub(crate) fn verify_decoded(
     let known: Vec<&[u8]> = known.iter().map(Vec::as_slice).collect();
     let fee = decoded.wire.estimated_fee(decoded.transaction.priority_fee_lamports);
 
-    match sdp_intents_planner::verify_transaction_labeled_with_fee(&decoded.transaction, &accounts, &known, book, fee)
+    match intents_planner::verify_transaction_labeled_with_fee(&decoded.transaction, &accounts, &known, book, fee)
         .map_err(StepError::Verify)?
     {
         VerifyStep::Fetch(addresses) => Ok(Step::Fetch(addresses)),

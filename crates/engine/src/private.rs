@@ -5,8 +5,8 @@
 //! builds.
 
 #[cfg(not(target_os = "solana"))]
-use sdp_intents_spec::{BaseType, Implementation, Intent, Interface};
-use sdp_intents_spec::{ValueRef, ValueSource};
+use intents_spec::{BaseType, Implementation, Intent, Interface};
+use intents_spec::{ValueRef, ValueSource};
 
 use crate::{EngineError, Recipe};
 
@@ -75,8 +75,8 @@ fn blank_inputs(intent: &mut [u8], interface: &Interface<'_>, hidden: u64) -> Re
 
 #[cfg(test)]
 mod tests {
-    use sdp_intents_compiler::Catalog;
-    use sdp_intents_spec::{Address, Implementation, Intent, Interface};
+    use intents_compiler::Catalog;
+    use intents_spec::{Address, Implementation, Intent, Interface};
 
     use super::blank_private_inputs;
     use crate::test_support::{TOKEN_TRANSFER, USDC};

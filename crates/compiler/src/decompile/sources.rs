@@ -2,7 +2,7 @@
 
 use serde_json::{Map, Value};
 
-use sdp_intents_spec::{InputSource, Interface, SpecError, ValueRef, ValueSource, ValueType};
+use intents_spec::{InputSource, Interface, SpecError, ValueRef, ValueSource, ValueType};
 
 use super::intent::input_value;
 use super::json::{object, utf8};
@@ -45,7 +45,7 @@ pub(super) fn reads(
 }
 
 /// A caret range from its lowest version, such as `1` for 1.0.0 and `1.2` for 1.2.0.
-fn lowest_range(version: sdp_intents_spec::wire::SemverV1) -> String {
+fn lowest_range(version: intents_spec::wire::SemverV1) -> String {
     match (version.minor.get(), version.patch.get()) {
         (0, 0) => version.major.get().to_string(),
         (minor, 0) => format!("{}.{minor}", version.major.get()),

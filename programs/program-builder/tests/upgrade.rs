@@ -3,8 +3,8 @@
 
 use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Signer};
-use sdp_intents_planner::PlanError;
-use sdp_intents_program_testing::{prepare, send, Documents};
+use intents_planner::PlanError;
+use intents_program_testing::{prepare, send, Documents};
 use solana_address::Address;
 
 const PROGRAM_BUILDER: &[u8] = include_bytes!("../../target/deploy/program_builder.so");
@@ -26,7 +26,7 @@ struct Setup {
 /// A program whose upgrade authority is `authority`, and a buffer of a new executable that the
 /// authority holds. The loader upgrades no program in the slot that deployed it.
 fn setup() -> Result<Setup, String> {
-    let mut svm = sdp_intents_program_testing::svm()?;
+    let mut svm = intents_program_testing::svm()?;
     svm.add_program(program_builder::ID, PROGRAM_BUILDER).map_err(debug)?;
     let authority = Keypair::new();
     svm.airdrop(&authority.pubkey(), SOL).map_err(debug)?;

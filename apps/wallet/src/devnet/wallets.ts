@@ -1,7 +1,7 @@
 // The person's wallets through @solana/kit-plugin-wallet. It finds each Wallet Standard wallet,
 // remembers the one the person connected, and reconnects it without a prompt on the next load.
 
-import { readWalletSignature, type WalletSignature } from "@sdp/intents-client/owner-signature";
+import { readWalletSignature, type WalletSignature } from "@intents/client/owner-signature";
 import {
   createClient,
   getTransactionDecoder,

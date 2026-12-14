@@ -1,5 +1,5 @@
 use core::fmt;
-use sdp_intents_planner::PlanError;
+use intents_planner::PlanError;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum MessageError {
     Plan(PlanError),

@@ -3,7 +3,7 @@
 //! interface. It builds no instructions.
 
 use anchor_lang::prelude::*;
-use sdp_intents_builder::Build;
+use intents_builder::Build;
 
 use crate::refusal::{finish, Refusal, Stop};
 use crate::squads::{Settings, SEED_PREFIX, SEED_VAULT, SQUADS};

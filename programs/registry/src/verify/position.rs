@@ -65,7 +65,7 @@ pub fn check_end(sysvar: &SysvarInstructions, position: usize, scratch: &Address
 
     let instruction = sysvar.load_instruction_at(position)?;
     let ends = *instruction.get_program_id() == crate::ID
-        && instruction.get_instruction_data() == sdp_intents_spec::END_INTENT
+        && instruction.get_instruction_data() == intents_spec::END_INTENT
         && instruction.get_instruction_account_at(1).is_ok_and(|account| account.key == *scratch);
     require!(ends, RegistryError::WrongAssert);
 

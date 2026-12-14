@@ -7,7 +7,7 @@ trap 'rm -f "$log"' EXIT
 
 cargo tree --locked --edges normal --prefix none -p private-earn >"$log"
 cargo tree --locked --edges normal --prefix none --manifest-path ../Cargo.toml \
-  -p sdp-intents-service -p sdp-intents-verifier-wasm >>"$log"
+  -p intents-service -p intents-verifier-wasm >>"$log"
 
 if grep -Eq '^bunker-(register|spend-(small|large))-verifier v' "$log"; then
   echo "A release build depends on a seeded test verifier" >&2

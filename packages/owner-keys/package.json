@@ -1,5 +1,5 @@
 {
-  "name": "@sdp/owner-keys",
+  "name": "@intents/owner-keys",
   "version": "0.1.0",
   "private": true,
   "type": "module",

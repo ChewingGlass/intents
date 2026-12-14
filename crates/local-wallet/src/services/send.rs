@@ -12,13 +12,13 @@
 
 use serde_json::{json, Value};
 
-use sdp_intents_client::message::WireMessage;
-use sdp_intents_client::relay::{runs_only_shield, Relay};
+use intents_client::message::WireMessage;
+use intents_client::relay::{runs_only_shield, Relay};
 use std::collections::HashMap;
 
-use sdp_intents_planner::{Instruction, ShieldedSpend, VerifiedTransaction};
-use sdp_intents_privacy_rings::pool_program;
-use sdp_intents_spec::Address;
+use intents_planner::{Instruction, ShieldedSpend, VerifiedTransaction};
+use intents_privacy_rings::pool_program;
+use intents_spec::Address;
 
 use super::fee::FeeDebit;
 use crate::error::WalletError;
@@ -297,9 +297,9 @@ mod signing_tests {
 
 #[cfg(test)]
 mod tests {
-    use sdp_intents_planner::{AccountMeta, ShieldedCircuit, ShieldedNote, VerifiedIntent};
-    use sdp_intents_spec::wire::DocumentIdV1;
-    use sdp_intents_spec::{AccountRole, ShieldedProtocol};
+    use intents_planner::{AccountMeta, ShieldedCircuit, ShieldedNote, VerifiedIntent};
+    use intents_spec::wire::DocumentIdV1;
+    use intents_spec::{AccountRole, ShieldedProtocol};
 
     use super::*;
 

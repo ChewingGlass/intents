@@ -1,9 +1,9 @@
 // The same intent for a plain wallet. The request names no Vector account and no relay, and the
 // acting address pays its own fee, so the service answers with a transaction that the address signs.
 
-import { fromBase64 } from "@sdp/intents-client/encoding";
-import type { Answer, LabelEntry, Plan, SignStep } from "@sdp/intents-client/service";
-import { short } from "@sdp/intents-command/model/addresses";
+import { fromBase64 } from "@intents/client/encoding";
+import type { Answer, LabelEntry, Plan, SignStep } from "@intents/client/service";
+import { short } from "@intents/command/model/addresses";
 import { z } from "zod";
 
 import { CLUSTER, service } from "@/devnet/config";

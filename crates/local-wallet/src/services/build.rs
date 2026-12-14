@@ -2,17 +2,15 @@
 //! wallet to build a spend's statement, because only the key holder can, and the wallet records each
 //! spend that it builds, so that it signs only those (`send.rs`).
 
-use sdp_intents_client::message::solana_address;
+use intents_client::message::solana_address;
 use serde_json::{json, Value};
 
-use sdp_intents_client::json::instruction as instruction_json;
-use sdp_intents_client::message::WireMessage;
-use sdp_intents_planner::{AccountMeta, Instruction, ShieldedLeg, ShieldedSpend, ASSOCIATED_TOKEN_PROGRAM};
-use sdp_intents_privacy_rings::{
-    proving_key_set, Amount, Leg, NoteOut, PreparedSpend, Shielded, Statement, TokenAccount,
-};
+use intents_client::json::instruction as instruction_json;
+use intents_client::message::WireMessage;
+use intents_planner::{AccountMeta, Instruction, ShieldedLeg, ShieldedSpend, ASSOCIATED_TOKEN_PROGRAM};
+use intents_privacy_rings::{proving_key_set, Amount, Leg, NoteOut, PreparedSpend, Shielded, Statement, TokenAccount};
 
-use sdp_intents_spec::{AccountRole, Address};
+use intents_spec::{AccountRole, Address};
 
 use crate::error::WalletError;
 use crate::Wallet;

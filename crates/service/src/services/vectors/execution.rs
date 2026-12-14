@@ -6,21 +6,21 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use solana_signature::Signature;
 
-use sdp_intents_chain::Freshness;
-use sdp_intents_check_call::relay_payer::RELAY_BUDGET;
-use sdp_intents_check_call::vector::{
+use intents_chain::Freshness;
+use intents_check_call::relay_payer::RELAY_BUDGET;
+use intents_check_call::vector::{
     bind_message, derive_wallet, initialize_steps, GuardAccounts, MessageAge, VectorPrograms, VectorTerms,
     VectorWallet, CLOCK_SKEW_SECONDS,
 };
-use sdp_intents_client::json::{base58, base64, from_base58};
-use sdp_intents_client::message::{MessageVersion, WireMessage};
-use sdp_intents_engine::Rent;
-use sdp_intents_owner_schemes::ml_dsa_44::verify_public_key;
-use sdp_intents_planner::{with_decimals, Budget, Instruction, Transaction};
-use sdp_intents_registry_client::find_program_address;
-use sdp_intents_spec::scope::Scope;
-use sdp_intents_spec::vector_identity::{VectorIdentityTail, VectorScope};
-use sdp_intents_spec::{Address, REGISTRY_PROGRAM};
+use intents_client::json::{base58, base64, from_base58};
+use intents_client::message::{MessageVersion, WireMessage};
+use intents_engine::Rent;
+use intents_owner_schemes::ml_dsa_44::verify_public_key;
+use intents_planner::{with_decimals, Budget, Instruction, Transaction};
+use intents_registry_client::find_program_address;
+use intents_spec::scope::Scope;
+use intents_spec::vector_identity::{VectorIdentityTail, VectorScope};
+use intents_spec::{Address, REGISTRY_PROGRAM};
 
 use crate::planning::{lookup_tables, planned, rent_cap, Planned, Planning};
 use crate::requests::plan::{JsonInteger, PlanOptions, PlanRequest};
@@ -156,7 +156,7 @@ impl ScopeKind {
 pub(super) fn compile(
     payer: Address,
     instructions: Vec<Instruction>,
-    blockhash: &sdp_intents_chain::RecentBlockhash,
+    blockhash: &intents_chain::RecentBlockhash,
     budget: Budget,
 ) -> Result<String, ServiceError> {
     let transaction = Transaction { fee_payer: payer, instructions, budget, priority_fee_lamports: 0 };
@@ -213,8 +213,8 @@ pub(crate) async fn prepare(service: &Service, request: Prepare) -> Result<Value
         relay,
         guard: settings.guard,
     };
-    let call = sdp_intents_check_call::vector::VectorCall::from_plans(&plans, &terms).map_err(refused)?;
-    let preview = base58(&sdp_intents_client::fresh_address());
+    let call = intents_check_call::vector::VectorCall::from_plans(&plans, &terms).map_err(refused)?;
+    let preview = base58(&intents_client::fresh_address());
     let tables = request.lookup_tables.iter().map(|text| address(text)).collect::<Result<Vec<_>, _>>()?;
     if request.relay && !tables.is_empty() {
         return Err(refused("the Vector relay takes a transaction without address lookup tables"));
@@ -222,9 +222,9 @@ pub(crate) async fn prepare(service: &Service, request: Prepare) -> Result<Value
 
     // The unsigned transaction that a wallet reviews the text against. A zero blockhash cannot land.
     let unsigned =
-        WireMessage::compile(&call.transaction, sdp_intents_client::Blockhash::default(), MessageVersion::V1, &[])?;
+        WireMessage::compile(&call.transaction, intents_client::Blockhash::default(), MessageVersion::V1, &[])?;
     let shown: Vec<Value> =
-        plans.iter().flat_map(|plan| &plan.intents).map(sdp_intents_client::json::intent_json).collect();
+        plans.iter().flat_map(|plan| &plan.intents).map(intents_client::json::intent_json).collect();
     let list = |name: &str| {
         Value::Array(
             shown.iter().filter_map(|intent| intent.get(name)).filter_map(Value::as_array).flatten().cloned().collect(),
@@ -385,7 +385,7 @@ async fn buffer_messages(
     service: &Service,
     pending: &Pending,
     signature: &[u8],
-    recent: &sdp_intents_chain::RecentBlockhash,
+    recent: &intents_chain::RecentBlockhash,
 ) -> Result<BufferMessages, ServiceError> {
     let payer = pending.call.transaction.fee_payer;
     let buffer = SignatureBuffer::new(pending.verifier, payer)?;
@@ -436,8 +436,8 @@ fn configure(
     rent: RentPayer,
 ) -> Result<Option<NonZeroU64>, ServiceError> {
     request.cluster =
-        sdp_intents_spec::cluster::genesis_hash(service.cluster.name()).map(|_| service.cluster.name().to_owned());
-    let book = sdp_intents_registry_client::labels_address(&wallet, "").map_err(|error| refused(error.to_string()))?;
+        intents_spec::cluster::genesis_hash(service.cluster.name()).map(|_| service.cluster.name().to_owned());
+    let book = intents_registry_client::labels_address(&wallet, "").map_err(|error| refused(error.to_string()))?;
     request.labels = Some(base58(&book));
     let options = request.options.get_or_insert_default();
     let available = u64::from(maximum.seconds()).saturating_sub(CLOCK_SKEW_SECONDS);
@@ -542,10 +542,7 @@ pub(super) fn address(text: &str) -> Result<Address, ServiceError> {
     from_base58(text).ok_or_else(|| refused("invalid base58 address"))
 }
 
-pub(super) async fn account(
-    service: &Service,
-    address: &Address,
-) -> Result<sdp_intents_planner::Account, ServiceError> {
+pub(super) async fn account(service: &Service, address: &Address) -> Result<intents_planner::Account, ServiceError> {
     service
         .chain
         .accounts(&[*address], Freshness::Uncached)
@@ -582,7 +579,7 @@ async fn scope_account(
     service: &Service,
     address: &Address,
     kind: ScopeKind,
-) -> Result<sdp_intents_planner::Account, ServiceError> {
+) -> Result<intents_planner::Account, ServiceError> {
     let account = service
         .chain
         .accounts(&[*address], Freshness::Uncached)
@@ -713,7 +710,7 @@ mod tests {
         assert_eq!(scope_address(&VectorScope::Shared(shared), &system).ok(), Some(shared));
         assert_eq!(
             scope_address(&VectorScope::Own, &system).ok(),
-            sdp_intents_registry_client::own_scope_address(&system).ok()
+            intents_registry_client::own_scope_address(&system).ok()
         );
         assert_ne!(scope_address(&VectorScope::Own, &system).ok(), scope_address(&VectorScope::Own, &shared).ok());
     }

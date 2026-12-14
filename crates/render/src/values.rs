@@ -4,9 +4,9 @@
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use sdp_intents_engine::{Chain, Recipe};
-use sdp_intents_spec::mint::{mint_decimals, MintAccount, NATIVE_MINT};
-use sdp_intents_spec::{Address, AmountUnit, BaseType, SpecError, ValueRef, ValueSource, ValueType};
+use intents_engine::{Chain, Recipe};
+use intents_spec::mint::{mint_decimals, MintAccount, NATIVE_MINT};
+use intents_spec::{Address, AmountUnit, BaseType, SpecError, ValueRef, ValueSource, ValueType};
 
 use crate::RenderError;
 

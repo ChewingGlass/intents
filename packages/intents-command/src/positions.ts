@@ -8,7 +8,7 @@ import {
   type InterfaceDefinition,
   type InterfaceOutput,
   ServiceError,
-} from "@sdp/intents-client/service";
+} from "@intents/client/service";
 import { z } from "zod";
 
 import { caretRange } from "#/model/actions";

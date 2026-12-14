@@ -2,11 +2,11 @@
 // record holds the public identity, so the wallet registers on a later load with no passkey prompt.
 // The mnemonic never reaches storage: it goes into `enrollOwnerKey` and the derived seed leaves.
 
-import { derive } from "@sdp/owner-keys/derive";
-import type { Mnemonic } from "@sdp/owner-keys/mnemonic";
-import { DEFAULT_DERIVATION_PATH } from "@sdp/owner-keys/path";
-import { type MlDsa44PublicKey, mlDsa44PublicKey } from "@sdp/owner-keys/signers/ml-dsa-44";
-import type { KeySeed } from "@sdp/owner-keys/slip-0174";
+import { derive } from "@intents/owner-keys/derive";
+import type { Mnemonic } from "@intents/owner-keys/mnemonic";
+import { DEFAULT_DERIVATION_PATH } from "@intents/owner-keys/path";
+import { type MlDsa44PublicKey, mlDsa44PublicKey } from "@intents/owner-keys/signers/ml-dsa-44";
+import type { KeySeed } from "@intents/owner-keys/slip-0174";
 
 import { forgetValue, keepValue, keptValue } from "@/devnet/kept-keys";
 import { registerOwnerTextWallet } from "@/devnet/owner-text-wallet";

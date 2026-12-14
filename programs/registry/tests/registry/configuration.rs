@@ -6,10 +6,10 @@
 use anchor_lang::Address;
 use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Signer};
-use sdp_intents_planner::Plan;
-use sdp_intents_program_testing::prepare;
-use sdp_intents_registry_client::{ConfigView, OrganizationView};
-use sdp_intents_spec::labels::Labels;
+use intents_planner::Plan;
+use intents_program_testing::prepare;
+use intents_registry_client::{ConfigView, OrganizationView};
+use intents_spec::labels::Labels;
 
 use crate::administration::administration_documents;
 use crate::client;
@@ -147,7 +147,7 @@ fn the_organization_authority_labels_and_unlabels_a_list() {
     let authority = setup.organization.authority.insecure_clone();
     let (usdc, other) = (Address::new_unique(), Address::new_unique());
     let list =
-        sdp_intents_registry_client::labels_address(&setup.organization.address.to_bytes().into(), "assets").unwrap();
+        intents_registry_client::labels_address(&setup.organization.address.to_bytes().into(), "assets").unwrap();
     let list = Address::new_from_array(list.0);
     let held = |setup: &Setup| {
         let data = setup.data(&list);

@@ -3,8 +3,8 @@
 //! the intent again, and a build that changed makes the execution fail.
 
 use anchor_v2_testing::{Keypair, Signer};
-use sdp_intents_planner::AccountMeta;
-use sdp_intents_spec::AccountRole;
+use intents_planner::AccountMeta;
+use intents_spec::AccountRole;
 
 use super::checked::{execute_directly, failed_in, Compact};
 use super::*;

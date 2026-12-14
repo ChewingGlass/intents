@@ -1,4 +1,4 @@
-use sdp_intents_spec::Address;
+use intents_spec::Address;
 
 use crate::SQUADS_PROGRAM;
 pub fn vault_address(multisig: &Address) -> Result<Address, String> {
@@ -28,5 +28,5 @@ pub fn ephemeral_signer_address(transaction: &Address, index: u8) -> Result<Addr
 }
 
 fn find(seeds: &[&[u8]]) -> Result<Address, String> {
-    sdp_intents_registry_client::find_program_address(seeds, &SQUADS_PROGRAM).map_err(|error| error.to_string())
+    intents_registry_client::find_program_address(seeds, &SQUADS_PROGRAM).map_err(|error| error.to_string())
 }

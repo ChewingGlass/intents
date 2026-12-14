@@ -8,7 +8,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 import { PROFILING, currentFlow, markCheck, timed, timedSync } from "./profile.mjs";
 
-const CLI = new URL("../target/debug/sdp-intents", import.meta.url).pathname;
+const CLI = new URL("../target/debug/intents", import.meta.url).pathname;
 const ROOT = new URL("..", import.meta.url).pathname;
 const ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 
@@ -305,7 +305,7 @@ export async function cliAsync(...args) {
   const { status, stdout, stderr } = await cliOutcomeAsync(...args);
 
   if (stderr) process.stderr.write(stderr);
-  if (status !== 0) throw new Error(`sdp-intents ${args.join(" ")} exited ${status}: ${stderr.trim()}`);
+  if (status !== 0) throw new Error(`intents ${args.join(" ")} exited ${status}: ${stderr.trim()}`);
 
   return stdout;
 }

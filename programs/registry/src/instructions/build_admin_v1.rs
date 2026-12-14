@@ -10,7 +10,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
-use sdp_intents_builder::Build;
+use intents_builder::Build;
 
 use crate::builder;
 use crate::builder::refusal::finish;

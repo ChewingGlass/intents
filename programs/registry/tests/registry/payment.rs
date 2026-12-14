@@ -1,10 +1,10 @@
 use anchor_lang::Address;
 use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Signer};
+use intents_compiler::Catalog;
+use intents_planner::Plan;
+use intents_program_testing::{prepare, Documents};
 use registry::RegistryError;
-use sdp_intents_compiler::Catalog;
-use sdp_intents_planner::Plan;
-use sdp_intents_program_testing::{prepare, Documents};
 use solana_account::Account;
 
 use crate::fixture::{Named, Organization};
@@ -139,7 +139,7 @@ fn fee_mint(svm: &mut LiteSVM, mint: Address, basis_points: u16) -> Result<(), F
         &FUNDING.to_le_bytes(),
         &[6, 1],
         &[0; 119],
-        &[sdp_intents_spec::token::ACCOUNT_TYPE_MINT],
+        &[intents_spec::token::ACCOUNT_TYPE_MINT],
         &TRANSFER_FEE_CONFIG.to_le_bytes(),
         &length.to_le_bytes(),
         &config,
@@ -159,7 +159,7 @@ fn fund_token_2022(setup: &mut Setup, mint: Address) -> Result<Address, Failure>
         &[0; 36],
         &[1],
         &[0; 56],
-        &[sdp_intents_spec::token::ACCOUNT_TYPE_ACCOUNT],
+        &[intents_spec::token::ACCOUNT_TYPE_ACCOUNT],
         &TRANSFER_FEE_AMOUNT.to_le_bytes(),
         &8u16.to_le_bytes(),
         &[0; 8],

@@ -8,8 +8,8 @@
 //! `MoreAccounts` round for them.
 
 use anchor_lang::prelude::*;
-use sdp_intents_builder::Build;
-use sdp_intents_spec::Address as SpecAddress;
+use intents_builder::Build;
+use intents_spec::Address as SpecAddress;
 use squads_builder_layout::BoundIntents;
 
 use crate::instructions::vote::loaded;

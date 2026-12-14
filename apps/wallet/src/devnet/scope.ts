@@ -2,7 +2,7 @@
 // authority of an own scope is the account's vault. A shared scope has the authority that its
 // creator chose.
 
-import { base58, fromBase64 } from "@sdp/intents-client/encoding";
+import { base58, fromBase64 } from "@intents/client/encoding";
 import { useQuery } from "@tanstack/react-query";
 
 import { dataView } from "@/devnet/bytes";

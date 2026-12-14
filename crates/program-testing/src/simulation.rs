@@ -4,9 +4,9 @@ use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Message, VersionedMessage, VersionedTransaction};
 use solana_signature::Signature;
 
-use sdp_intents_message::solana_address;
-use sdp_intents_planner::{ReturnData, Simulation, SimulationResult};
-use sdp_intents_spec::Address;
+use intents_message::solana_address;
+use intents_planner::{ReturnData, Simulation, SimulationResult};
+use intents_spec::Address;
 
 use crate::convert::instructions;
 
@@ -50,7 +50,7 @@ fn result(meta: &TransactionMetadata) -> SimulationResult {
     }
 }
 
-fn unsigned(svm: &LiteSVM, transaction: &sdp_intents_planner::Transaction) -> VersionedTransaction {
+fn unsigned(svm: &LiteSVM, transaction: &intents_planner::Transaction) -> VersionedTransaction {
     let blockhash = svm.latest_blockhash();
     let message = Message::new_with_blockhash(
         &instructions(transaction),

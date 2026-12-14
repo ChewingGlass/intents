@@ -3,11 +3,11 @@
 //! from its cache and its own simulator. Both run the same planner.
 //!
 //! ```
-//! use sdp_intents_planner::{
+//! use intents_planner::{
 //!     Account, AccountMap, Plan, PlanError, PlanRequest, Planner, RemoteAnswer, RemoteCall, ShieldedCall, Simulation,
 //!     SimulationResult, Step,
 //! };
-//! use sdp_intents_spec::Address;
+//! use intents_spec::Address;
 //!
 //! trait Rpc {
 //!     fn get_multiple_accounts(&self, addresses: &[Address]) -> Vec<Option<Account>>;
@@ -103,8 +103,8 @@ pub use remote::{
     VerifiedProvider,
 };
 
-pub use sdp_intents_engine::{Absence, Landed, Payers, Scalar, TokenBalance};
-pub use sdp_intents_render::{utc_time, with_decimals, Name, NameSource};
+pub use intents_engine::{Absence, Landed, Payers, Scalar, TokenBalance};
+pub use intents_render::{utc_time, with_decimals, Name, NameSource};
 pub use shielded::{ShieldedCall, ShieldedCircuit, ShieldedLeg, ShieldedNote, ShieldedSpend};
 pub use simulation::{FixedMessage, ReturnData, Simulation, SimulationResult};
 pub use transaction::{estimated_fee, Budget, RequiredSignature, SignerRole, Transaction, COMPUTE_BUDGET_PROGRAM};
@@ -136,7 +136,7 @@ pub struct Witness<'a> {
     pub interface: &'a [u8],
     pub implementation: &'a [u8],
     pub intent: &'a [u8],
-    pub rent_payer: sdp_intents_spec::Address,
+    pub rent_payer: intents_spec::Address,
     /// When the witness is a flow, the flow's step intents, in order.
     pub steps: &'a [Vec<u8>],
 }

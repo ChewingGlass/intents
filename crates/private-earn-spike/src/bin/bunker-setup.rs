@@ -4,9 +4,9 @@
 
 use std::process::ExitCode;
 
-use sdp_intents_private_earn_spike::bunker::program::{init_users, users};
-use sdp_intents_private_earn_spike::program::{init_ring, ring_config};
-use sdp_intents_private_earn_spike::Rpc;
+use intents_private_earn_spike::bunker::program::{init_users, users};
+use intents_private_earn_spike::program::{init_ring, ring_config};
+use intents_private_earn_spike::Rpc;
 use solana_address::Address;
 use solana_keypair::Keypair;
 use solana_signer::Signer as _;

@@ -3,7 +3,7 @@
 
 use core::fmt;
 
-use sdp_intents_spec::{DocumentName, Implementation, Interface, SpecError};
+use intents_spec::{DocumentName, Implementation, Interface, SpecError};
 
 use crate::catalog::{Catalog, Duplicate};
 use crate::encoding::Shape;
@@ -96,7 +96,7 @@ impl Catalog {
     fn published_id(
         &self,
         organization: &str,
-        publisher: &sdp_intents_spec::Address,
+        publisher: &intents_spec::Address,
         name: DocumentName<'_>,
     ) -> Result<Id, PublishedError> {
         if self.publisher(organization) != Some(*publisher) {
@@ -134,7 +134,7 @@ impl std::error::Error for PublishedError {}
 
 #[cfg(test)]
 mod tests {
-    use sdp_intents_spec::Address;
+    use intents_spec::Address;
 
     use super::*;
 

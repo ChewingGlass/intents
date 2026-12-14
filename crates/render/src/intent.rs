@@ -6,9 +6,9 @@ use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
-use sdp_intents_engine::Chain;
-use sdp_intents_spec::mint::NATIVE_MINT_DECIMALS;
-use sdp_intents_spec::{Address, Implementation, IntentOptions, RecipeKind};
+use intents_engine::Chain;
+use intents_spec::mint::NATIVE_MINT_DECIMALS;
+use intents_spec::{Address, Implementation, IntentOptions, RecipeKind};
 
 use crate::template::{with_decimals, Column};
 use crate::values::Values;
@@ -197,7 +197,7 @@ fn checked_text(
         RecipeKind::Flow if place != Place::Top => (String::new(), true),
         RecipeKind::Flow => return Err(RenderError::FlowRecipe),
         RecipeKind::Read | RecipeKind::RemoteOutputs => {
-            return Err(RenderError::Engine(sdp_intents_engine::EngineError::ReadRecipe))
+            return Err(RenderError::Engine(intents_engine::EngineError::ReadRecipe))
         }
     };
     let instructions = if rebuilt { "instructions" } else { "programs" };

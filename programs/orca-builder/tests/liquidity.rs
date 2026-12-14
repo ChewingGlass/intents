@@ -7,13 +7,13 @@ mod common;
 
 use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Signer};
-use sdp_intents_planner::PlanError;
-use sdp_intents_program_testing::{fixture_program, load_fixture_accounts, read, send, spl_token_account, Documents};
+use intents_planner::PlanError;
+use intents_program_testing::{fixture_program, load_fixture_accounts, read, send, spl_token_account, Documents};
 use solana_address::Address;
 
 use common::{balance, prepare, token_address, Holdings, Wallets, POOL as USDC_USDT_POOL, USDC, USDT, WHIRLPOOL};
+use intents_builder::refusal::Refusal as _;
 use orca_builder::Refusal;
-use sdp_intents_builder::refusal::Refusal as _;
 
 const SOL_USDC_POOL: Address = Address::from_str_const("Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44zE");
 const TOKEN_PROGRAM: Address = Address::from_str_const("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
@@ -95,7 +95,7 @@ struct Setup {
 
 fn setup(usdc: u64) -> Result<Setup, String> {
     let debug = |error: &dyn core::fmt::Debug| format!("{error:?}");
-    let mut svm = sdp_intents_program_testing::svm()?;
+    let mut svm = intents_program_testing::svm()?;
     svm.add_program(orca_builder::id(), BUILDER_PROGRAM).map_err(|error| debug(&error))?;
     let whirlpool = fixture_program(env!("CARGO_MANIFEST_DIR"), "whirlpool.so")?;
     svm.add_program(WHIRLPOOL, &whirlpool).map_err(|error| debug(&error))?;
@@ -179,7 +179,7 @@ fn open_documents_paid_by(wallets: &Wallets, position: &Address, open: &Open) ->
 }
 
 fn position_token_account(owner: &Address, position: &Address) -> Result<Address, String> {
-    sdp_intents_builder::offchain::find_associated_token_address(owner, position, &TOKEN_2022)
+    intents_builder::offchain::find_associated_token_address(owner, position, &TOKEN_2022)
         .ok_or("no position token account".into())
 }
 
@@ -442,7 +442,7 @@ fn an_open_creates_the_tick_arrays_that_do_not_exist() {
     let Setup { mut svm, wallets } = setup(100 * USDC_UNIT).unwrap();
     let wide = Open { range: WIDE, ..SOL_AND_USDC };
     let plan = prepare(&svm, &open_documents(&wallets, &Keypair::new().pubkey(), &wide).unwrap()).unwrap().plan;
-    let creates = sdp_intents_program_testing::built(&plan)
+    let creates = intents_program_testing::built(&plan)
         .iter()
         .filter(|instruction| instruction.data.starts_with(&[41, 33, 165, 200, 120, 231, 142, 50]))
         .count();
@@ -706,7 +706,7 @@ fn the_open_text_prints_the_plan_price() {
 fn the_plans_name_only_the_declared_programs() {
     let Setup { svm, wallets } = setup(100 * USDC_UNIT).unwrap();
     let plan = prepare(&svm, &open_documents(&wallets, &Keypair::new().pubkey(), &SOL_AND_USDC).unwrap()).unwrap().plan;
-    let programs: Vec<Address> = sdp_intents_program_testing::built(&plan)
+    let programs: Vec<Address> = intents_program_testing::built(&plan)
         .iter()
         .map(|instruction| Address::new_from_array(instruction.program.0))
         .collect();

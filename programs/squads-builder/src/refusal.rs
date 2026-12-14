@@ -1,5 +1,5 @@
-pub use sdp_intents_builder::refusal::finish;
-use sdp_intents_builder::stated::Refusal as StatedRefusal;
+pub use intents_builder::refusal::finish;
+use intents_builder::stated::Refusal as StatedRefusal;
 
 /// A precondition of the vote that does not hold.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -35,7 +35,7 @@ pub enum Refusal {
     NoRoom,
 }
 
-impl sdp_intents_builder::refusal::Refusal for Refusal {
+impl intents_builder::refusal::Refusal for Refusal {
     fn code(self) -> &'static str {
         match self {
             Self::NotSquads => "notSquads",
@@ -112,7 +112,7 @@ impl sdp_intents_builder::refusal::Refusal for Refusal {
     }
 }
 
-pub type Stop = sdp_intents_builder::refusal::Stop<Refusal>;
+pub type Stop = intents_builder::refusal::Stop<Refusal>;
 
 impl From<StatedRefusal> for Refusal {
     fn from(refusal: StatedRefusal) -> Self {
@@ -122,7 +122,7 @@ impl From<StatedRefusal> for Refusal {
 
 #[cfg(test)]
 mod tests {
-    use sdp_intents_builder::refusal::Refusal as _;
+    use intents_builder::refusal::Refusal as _;
 
     use super::*;
 

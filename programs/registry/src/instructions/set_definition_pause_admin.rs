@@ -1,5 +1,5 @@
 use anchor_lang::prelude::*;
-use sdp_intents_builder::loader::LOADER;
+use intents_builder::loader::LOADER;
 
 use super::initialize_config::{program_data_address, stored_upgrade_authority};
 use crate::error::RegistryError;

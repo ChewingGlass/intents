@@ -1,9 +1,9 @@
 use std::time::Duration;
 
+use intents_planner::Account;
+use intents_spec::cluster::MAINNET;
+use intents_spec::Address;
 use reqwest::Url;
-use sdp_intents_planner::Account;
-use sdp_intents_spec::cluster::MAINNET;
-use sdp_intents_spec::Address;
 use solana_commitment_config::CommitmentConfig;
 use solana_rpc_client::http_sender::HttpSender;
 use solana_rpc_client::rpc_client::{RpcClient, RpcClientConfig};

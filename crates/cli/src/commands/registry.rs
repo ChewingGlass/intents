@@ -1,4 +1,4 @@
-//! `sdp-intents plan` and `sdp-intents apply`: compare the definitions with the registry, then print
+//! `intents plan` and `intents apply`: compare the definitions with the registry, then print
 //! or send the steps that make the registry hold them. The key that runs them writes each buffer.
 //! It is also the authority that signs and pays every other step, unless `--multisig` names a
 //! multisig, whose vault is the authority. Then `apply` proposes the next of those steps to the
@@ -10,10 +10,10 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use sdp_intents_client::{Client, Keypair, Signer as _};
-use sdp_intents_planner::{Account, AccountMeta, Budget, Instruction, Transaction};
-use sdp_intents_registry_client::{RegistryInstruction, REGISTRY_PROGRAM};
-use sdp_intents_spec::Address;
+use intents_client::{Client, Keypair, Signer as _};
+use intents_planner::{Account, AccountMeta, Budget, Instruction, Transaction};
+use intents_registry_client::{RegistryInstruction, REGISTRY_PROGRAM};
+use intents_spec::Address;
 
 use crate::acting::Actor;
 use crate::args::{address, keypair, rpc_url};

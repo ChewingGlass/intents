@@ -2,10 +2,10 @@ import {
   connectedWallet,
   signedTransaction,
   signTransaction,
-} from "@sdp/intents-client/browser-wallet";
-import { base58, fromBase58, fromBase64, toBase64 } from "@sdp/intents-client/encoding";
-import type { SignStep } from "@sdp/intents-client/service";
-import type { FlowCursor, ReviewedFlowStep, ReviewedTransaction } from "@sdp/intents-verifier";
+} from "@intents/client/browser-wallet";
+import { base58, fromBase58, fromBase64, toBase64 } from "@intents/client/encoding";
+import type { SignStep } from "@intents/client/service";
+import type { FlowCursor, ReviewedFlowStep, ReviewedTransaction } from "@intents/verifier";
 import { api } from "@/api";
 import { pageRpc } from "@/rpc";
 import { reviewTransaction, type Verified } from "@/verifier";

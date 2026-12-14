@@ -3,7 +3,7 @@ import {
   type ListedImplementation,
   type ListedIndex,
   type Registry,
-} from "@sdp/intents-client/service";
+} from "@intents/client/service";
 import { useState } from "react";
 import { describe } from "@/errors";
 import { useCircuitVersion } from "@/queries";

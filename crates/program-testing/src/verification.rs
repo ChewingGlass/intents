@@ -1,6 +1,6 @@
 use anchor_v2_testing::litesvm::LiteSVM;
 
-use sdp_intents_planner::{
+use intents_planner::{
     verify_transaction_labeled, AccountMap, Transaction, VerifiedTransaction, VerifyError, VerifyStep,
 };
 
@@ -25,7 +25,7 @@ pub fn verify_labeled(
     svm: &LiteSVM,
     transaction: &Transaction,
     known: &[&[u8]],
-    book: Option<&sdp_intents_spec::Address>,
+    book: Option<&intents_spec::Address>,
 ) -> Result<VerifiedTransaction, VerifyError> {
     let mut accounts = AccountMap::default();
 

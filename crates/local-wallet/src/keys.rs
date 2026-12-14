@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 use solana_keypair::{read_keypair_file, Keypair};
 use solana_signer::Signer as _;
 
-use sdp_intents_spec::Address;
+use intents_spec::Address;
 
 pub struct NamedKeypair {
     pub name: String,

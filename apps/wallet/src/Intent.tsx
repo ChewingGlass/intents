@@ -1,3 +1,16 @@
+import { rank } from "@intents/command";
+import type { CommandContext, Scope } from "@intents/command/context";
+import { fitPlacement, fitsOf, NO_FITS, routeBase } from "@intents/command/fill/fit";
+import type { Matches } from "@intents/command/fill/prepare";
+import { withCommand } from "@intents/command/history";
+import { type Lookups, NO_LOOKUPS } from "@intents/command/lookups";
+import { type Action, actionsIn } from "@intents/command/model/actions";
+import { capitalized } from "@intents/command/model/inputs";
+import { NOTHING_OFFERED } from "@intents/command/model/offered";
+import { commandAt, type Parsed, type Placement, parse } from "@intents/command/parse";
+import { NO_PROBES, type Probes } from "@intents/command/probes";
+import { NO_QUOTES, type Quotes } from "@intents/command/quotes";
+import { wordsOf } from "@intents/command/words";
 import {
   type RemixiconComponentType,
   RiAddLine,
@@ -13,19 +26,6 @@ import {
   RiStackLine,
   RiUserAddLine,
 } from "@remixicon/react";
-import { rank } from "@sdp/intents-command";
-import type { CommandContext, Scope } from "@sdp/intents-command/context";
-import { fitPlacement, fitsOf, NO_FITS, routeBase } from "@sdp/intents-command/fill/fit";
-import type { Matches } from "@sdp/intents-command/fill/prepare";
-import { withCommand } from "@sdp/intents-command/history";
-import { type Lookups, NO_LOOKUPS } from "@sdp/intents-command/lookups";
-import { type Action, actionsIn } from "@sdp/intents-command/model/actions";
-import { capitalized } from "@sdp/intents-command/model/inputs";
-import { NOTHING_OFFERED } from "@sdp/intents-command/model/offered";
-import { commandAt, type Parsed, type Placement, parse } from "@sdp/intents-command/parse";
-import { NO_PROBES, type Probes } from "@sdp/intents-command/probes";
-import { NO_QUOTES, type Quotes } from "@sdp/intents-command/quotes";
-import { wordsOf } from "@sdp/intents-command/words";
 import { Suggestion } from "@solana/ui/suggestion";
 import {
   type Dispatch,

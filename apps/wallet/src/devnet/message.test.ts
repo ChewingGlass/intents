@@ -1,5 +1,5 @@
-import { base58 } from "@sdp/intents-client/encoding";
-import { signerAddresses, unsignedTransaction } from "@sdp/intents-client/transaction-layout";
+import { base58 } from "@intents/client/encoding";
+import { signerAddresses, unsignedTransaction } from "@intents/client/transaction-layout";
 import { describe, expect, it } from "vitest";
 
 import { type Instruction, v1Message } from "@/devnet/message";

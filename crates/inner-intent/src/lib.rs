@@ -37,7 +37,7 @@ pub use intent::{BegunIntent, GuardCheck, InnerIntent, OutputPolicy, PdaRentAllo
 pub use recent::{slot_hash, SLOT_HASHES};
 pub use signer::{Pda, PdaSigner, RentPolicy, SignedTextPolicy};
 
-pub const REGISTRY: Address = Address::new_from_array(sdp_intents_spec::REGISTRY_PROGRAM.0);
+pub const REGISTRY: Address = Address::new_from_array(intents_spec::REGISTRY_PROGRAM.0);
 
 /// The first 8 bytes of the SHA-256 of `name`, as Anchor names an instruction.
 pub fn discriminator(name: &[u8]) -> [u8; 8] {

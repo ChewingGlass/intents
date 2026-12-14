@@ -10,7 +10,7 @@
 // forks, from `MAINNET_RPC_URL` and `RPC_KEY`. Under Doppler, it reads them from devnet's config.
 // As a command, it runs another command with the RPC:
 //
-//     node scripts/rpc.mjs devnet [--doppler] -- cargo run -p sdp-intents-cli -- apply ...
+//     node scripts/rpc.mjs devnet [--doppler] -- cargo run -p intents-cli -- apply ...
 
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";

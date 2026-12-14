@@ -3,14 +3,14 @@
 
 mod common;
 
-use sdp_intents_planner::{Plan, PlanError};
-use sdp_intents_program_testing::{built, send, SendError};
+use intents_planner::{Plan, PlanError};
+use intents_program_testing::{built, send, SendError};
 use solana_address::Address;
 
 use anchor_v2_testing::Signer;
 use common::*;
+use intents_builder::refusal::Refusal as _;
 use orca_builder::Refusal;
-use sdp_intents_builder::refusal::Refusal as _;
 
 const UNIT: u64 = 1_000_000;
 
@@ -20,7 +20,7 @@ const ASSOCIATED_TOKEN: &str = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
 const AMOUNT_OUT_BELOW_MINIMUM: u32 = 6036;
 
 fn programs(plan: &Plan) -> Vec<String> {
-    let program = |instruction: &sdp_intents_planner::Instruction| Address::new_from_array(instruction.program.0);
+    let program = |instruction: &intents_planner::Instruction| Address::new_from_array(instruction.program.0);
 
     built(plan).iter().map(|instruction| program(instruction).to_string()).collect()
 }
@@ -60,7 +60,7 @@ fn an_output_account_that_someone_creates_after_the_plan_does_not_fail_it() {
 
     let owner = wallets.owner.pubkey();
     let output = token_address(&owner, &USDT).unwrap();
-    svm.set_account(output, sdp_intents_program_testing::spl_token_account(&USDT, &owner, 0)).unwrap();
+    svm.set_account(output, intents_program_testing::spl_token_account(&USDT, &owner, 0)).unwrap();
 
     send(&mut svm, &measured.plan, &[&wallets.fee_payer, &wallets.owner]).unwrap();
     assert!(balance(&svm, &owner, &USDT).unwrap() >= 99 * UNIT);

@@ -1,6 +1,6 @@
 use anchor_lang::prelude::*;
-use sdp_intents_spec::scratch::INTENT_SCRATCH_SEED;
-use sdp_intents_spec::wire::DocumentKind;
+use intents_spec::scratch::INTENT_SCRATCH_SEED;
+use intents_spec::wire::DocumentKind;
 
 use crate::error::RegistryError;
 use crate::state::index::IndexAccount;

@@ -17,8 +17,8 @@ mod tests;
 mod versions;
 
 use crate::requests::plan::PlanRequest;
-use sdp_intents_chain::Confirmed;
-use sdp_intents_planner::RemoteAnswer;
+use intents_chain::Confirmed;
+use intents_planner::RemoteAnswer;
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -100,5 +100,5 @@ struct Pin {
     kind: IndexKind,
     id: String,
     tier: u8,
-    deprecation: Option<sdp_intents_registry_client::Deprecation>,
+    deprecation: Option<intents_registry_client::Deprecation>,
 }

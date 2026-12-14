@@ -10,11 +10,11 @@ use serde_json::{json, Value};
 use solana_signature::Signature;
 use solana_transaction::versioned::VersionedTransaction;
 
-use sdp_intents_chain::Freshness;
-use sdp_intents_check_call::vector::RelayFee;
-use sdp_intents_client::json::{base58, base64, from_base58};
-use sdp_intents_client::message::{read_transaction, WireMessage};
-use sdp_intents_spec::Address;
+use intents_chain::Freshness;
+use intents_check_call::vector::RelayFee;
+use intents_client::json::{base58, base64, from_base58};
+use intents_client::message::{read_transaction, WireMessage};
+use intents_spec::Address;
 
 use crate::ServiceError;
 
@@ -248,7 +248,7 @@ fn failed(message: impl ToString) -> ServiceError {
 pub(crate) async fn submit_vector(
     service: &crate::Service,
     message: &WireMessage,
-    programs: sdp_intents_check_call::vector::VectorPrograms,
+    programs: intents_check_call::vector::VectorPrograms,
     co_signatures: &[CoSignature],
 ) -> Result<String, ServiceError> {
     let relay = service.relay.as_ref().ok_or_else(|| refused("no local Kora is configured"))?;
@@ -262,7 +262,7 @@ pub(crate) async fn submit_vector(
 struct Quote {
     payer: Address,
     fee: RelayFee,
-    programs: sdp_intents_check_call::vector::VectorPrograms,
+    programs: intents_check_call::vector::VectorPrograms,
 }
 
 /// Admits a Vector relay that pays the quote to its payer and charges no priority fee. Kora signs
@@ -275,7 +275,7 @@ fn admit_vector<'a>(
     let Quote { payer, fee, programs } = *quote;
     message.check_size()?;
     let transaction = message.decode(&[])?;
-    let amount = sdp_intents_check_call::relay_payer::vector_fee(&transaction, programs, &payer).map_err(refused)?;
+    let amount = intents_check_call::relay_payer::vector_fee(&transaction, programs, &payer).map_err(refused)?;
     if fee.mint != Address::default() || fee.recipient != payer || amount != fee.amount.get() {
         return Err(refused("the Vector relay payment differs from the quote"));
     }
@@ -293,11 +293,11 @@ fn admit_vector<'a>(
 
 #[cfg(test)]
 mod tests {
-    use sdp_intents_check_call::relay_fixture::{transfer, RelayFixture};
-    use sdp_intents_check_call::relay_payer::RELAY_BUDGET;
-    use sdp_intents_client::MessageVersion;
-    use sdp_intents_planner::{AccountMeta, Budget, Instruction, Transaction};
-    use sdp_intents_spec::AccountRole;
+    use intents_check_call::relay_fixture::{transfer, RelayFixture};
+    use intents_check_call::relay_payer::RELAY_BUDGET;
+    use intents_client::MessageVersion;
+    use intents_planner::{AccountMeta, Budget, Instruction, Transaction};
+    use intents_spec::AccountRole;
 
     use super::*;
 
@@ -369,7 +369,7 @@ mod tests {
     /// or extra signature is refused.
     #[test]
     fn a_new_signer_beside_kora_needs_its_own_signature() {
-        use sdp_intents_client::{Keypair, Signer as _};
+        use intents_client::{Keypair, Signer as _};
 
         let wallet = relay().wallet().unwrap();
         let mint = Keypair::new();

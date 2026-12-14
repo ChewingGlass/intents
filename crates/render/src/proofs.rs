@@ -2,9 +2,9 @@
 //! form names one value. Each harness fixes its input length, because a symbolic length grows the
 //! problem past what CBMC solves. The round trip of the definitions lint covers longer inputs.
 //!
-//! Run them with `cargo kani -p sdp-intents-render`.
+//! Run them with `cargo kani -p intents-render`.
 
-use sdp_intents_spec::text::{is_plain_token, is_token_byte};
+use intents_spec::text::{is_plain_token, is_token_byte};
 
 use crate::printed::{read_decimal, read_printed, write_decimal, write_quoted, ReadText};
 

@@ -3,8 +3,8 @@
 //! extensions, and the position, with their rent to the owner.
 
 use anchor_lang::prelude::*;
-use sdp_intents_builder::programs::TOKEN_2022;
-use sdp_intents_builder::{Build, BuildError, Meta};
+use intents_builder::programs::TOKEN_2022;
+use intents_builder::{Build, BuildError, Meta};
 
 use crate::liquidity::{
     check_holds_position, position_of, position_token_program, CLOSE_POSITION, CLOSE_POSITION_WITH_TOKEN_EXTENSIONS,

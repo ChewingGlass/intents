@@ -4,7 +4,7 @@
 
 pub use bunker_gadgets::tree::DEPTH;
 
-use sdp_intents_bunker_proof::tree_node;
+use intents_bunker_proof::tree_node;
 
 pub struct UserTree {
     levels: Vec<Vec<[u8; 32]>>,

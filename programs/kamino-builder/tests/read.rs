@@ -5,7 +5,7 @@
 mod common;
 
 use anchor_v2_testing::Signer;
-use sdp_intents_program_testing::{read, Documents, ReadRun};
+use intents_program_testing::{read, Documents, ReadRun};
 
 use common::*;
 

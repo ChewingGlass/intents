@@ -1,8 +1,8 @@
 //! Yields the built instructions of a resolved recipe, one at a time. Nothing is copied out of the
 //! documents or the chain, except an integer that an encoding widens.
 
-use sdp_intents_spec::wire::{InstructionV1, SegmentV1};
-use sdp_intents_spec::{AccountRole, Address};
+use intents_spec::wire::{InstructionV1, SegmentV1};
+use intents_spec::{AccountRole, Address};
 
 use crate::value::{Bytes, Context};
 use crate::{Chain, EngineError};
@@ -53,7 +53,7 @@ impl<'r, C: Chain> BuiltInstruction<'r, C> {
 
     pub fn data_len(&self) -> Result<usize, EngineError> {
         self.data().try_fold(0usize, |len, bytes| {
-            len.checked_add(bytes?.as_slice().len()).ok_or(EngineError::Spec(sdp_intents_spec::SpecError::OutOfBounds))
+            len.checked_add(bytes?.as_slice().len()).ok_or(EngineError::Spec(intents_spec::SpecError::OutOfBounds))
         })
     }
 }
@@ -100,7 +100,7 @@ pub(crate) fn build<'r, C: Chain>(
 
 #[cfg(test)]
 mod tests {
-    use sdp_intents_spec::AccountRole::{Readonly, ReadonlySigner, Writable, WritableSigner};
+    use intents_spec::AccountRole::{Readonly, ReadonlySigner, Writable, WritableSigner};
 
     use super::*;
     use crate::test_support::*;

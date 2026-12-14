@@ -1,9 +1,9 @@
 use std::collections::HashMap;
 use std::sync::Mutex;
 
-use sdp_intents_client::Client;
-use sdp_intents_planner::ShieldedSpend;
-use sdp_intents_privacy_rings::Endpoints;
+use intents_client::Client;
+use intents_planner::ShieldedSpend;
+use intents_privacy_rings::Endpoints;
 
 use crate::Keys;
 
@@ -51,7 +51,7 @@ impl Wallet {
 
 /// The program, then each account with its role, then the data. Two instructions with the same
 /// data and other accounts differ, such as a deposit from another key.
-pub(crate) fn fingerprint(instruction: &sdp_intents_planner::Instruction) -> Vec<u8> {
+pub(crate) fn fingerprint(instruction: &intents_planner::Instruction) -> Vec<u8> {
     let accounts = instruction.accounts.iter().flat_map(|meta| meta.address.0.into_iter().chain([u8::from(meta.role)]));
 
     instruction.program.0.into_iter().chain(accounts).chain(instruction.data.iter().copied()).collect()

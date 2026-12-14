@@ -7,7 +7,7 @@
 //! The remaining accounts are the call's (`crate::call`).
 
 use anchor_lang::prelude::*;
-use sdp_intents_inner_intent::{InnerIntent, OutputPolicy, PdaSigner, RentPolicy, SignedTextPolicy, REGISTRY};
+use intents_inner_intent::{InnerIntent, OutputPolicy, PdaSigner, RentPolicy, SignedTextPolicy, REGISTRY};
 
 use crate::buffer::{FloatBound, OpenFloat, BUFFER_SEED};
 use crate::call::Call;

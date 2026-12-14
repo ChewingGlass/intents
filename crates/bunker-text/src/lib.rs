@@ -1,6 +1,6 @@
-//! The text that an owner signs, beyond the intent's part that the registry renders: the Vector
-//! suffix, the private bunker's suffixes, and the scope rules. The Vector wallet, the ring program,
-//! and each client build the same text from these functions.
+//! The text that an owner signs, beyond the intent's part that the registry renders: the
+//! private bunker's suffixes and the scope rules. The ring program and each client build the same
+//! text from these functions.
 //!
 //! An item that no program calls builds only off chain, under `cfg(not(target_os = "solana"))`.
 //! A program that calls one does not compile.
@@ -15,7 +15,6 @@ mod execution;
 pub mod offchain;
 mod policy;
 mod scope;
-pub mod vector;
 
 #[cfg(not(target_os = "solana"))]
 pub use execution::has_execution_commitment;
@@ -31,8 +30,8 @@ use alloc::format;
 use alloc::string::{String, ToString};
 use core::num::NonZeroU64;
 
-use sdp_intents_render::{base58, network_name, utc_time, with_decimals};
-use sdp_intents_spec::Address;
+use intents_render::{base58, network_name, utc_time, with_decimals};
+use intents_spec::Address;
 
 /// `7Bnvxty4UvuJbUzn7FsBkJu2KEUiqwTQNwndhZcRbS3t`, the ring program with a bunker's private
 /// instructions (`programs/private-earn`).

@@ -16,7 +16,7 @@ mainnet = []
 
 [dependencies]
 pinocchio = { workspace = true, features = ["alloc"] }
-sdp-intents-vector-text = { path = "../../crates/vector-text" }
+intents-vector-text = { path = "../../crates/vector-text" }
 solana-address = { version = "=2.7.0", features = ["decode"] }
 
 [lints]

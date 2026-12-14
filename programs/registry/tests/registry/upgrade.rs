@@ -7,7 +7,7 @@
 use anchor_lang::Address;
 use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Signer};
-use sdp_intents_program_testing::{prepare, Documents};
+use intents_program_testing::{prepare, Documents};
 
 use crate::fixture::{Named, Organization};
 use crate::intents::{catalog, intent_text, read, report};
@@ -68,7 +68,7 @@ const DOCUMENTS: [(&str, &str); 3] = [
 ];
 
 /// Every document of `DOCUMENTS`, compiled in order.
-pub(crate) fn compiled(organization: &Organization) -> Result<sdp_intents_compiler::Catalog, Failure> {
+pub(crate) fn compiled(organization: &Organization) -> Result<intents_compiler::Catalog, Failure> {
     let mut catalog = catalog(organization);
 
     for (interface, implementation) in DOCUMENTS {
@@ -83,7 +83,7 @@ pub(crate) fn compiled(organization: &Organization) -> Result<sdp_intents_compil
 /// program metadata program.
 pub(crate) fn publish_program_documents(svm: &mut LiteSVM, organization: &Organization) -> Result<(), Failure> {
     svm.add_program(program_builder::ID, PROGRAM_BUILDER).map_err(|error| failure(format!("{error:?}")))?;
-    let metadata_binary = sdp_intents_program_testing::fixture_program(
+    let metadata_binary = intents_program_testing::fixture_program(
         concat!(env!("CARGO_MANIFEST_DIR"), "/../../crates/program-testing"),
         "program_metadata.so",
     )
@@ -325,7 +325,7 @@ fn one_transaction_runs_both_steps_of_a_release() {
     let inputs = setup.release.release_inputs(&setup.authority.pubkey());
     let release = intent_documents(&setup, RELEASE, RELEASE_IMPLEMENTATION, &inputs).unwrap();
     let steps = [upgrade_documents(&setup).unwrap(), idl_documents(&setup, &setup.release.idl_buffer).unwrap()];
-    let flow = sdp_intents_planner::FlowStep {
+    let flow = intents_planner::FlowStep {
         interface: &release.interface,
         implementation: &release.implementation,
         intent: &release.intent,
@@ -333,7 +333,7 @@ fn one_transaction_runs_both_steps_of_a_release() {
         recovery: false,
     };
 
-    let plan = sdp_intents_program_testing::prepare_flow_steps(&setup.svm, &[&steps[0], &steps[1]], flow).unwrap();
+    let plan = intents_program_testing::prepare_flow_steps(&setup.svm, &[&steps[0], &steps[1]], flow).unwrap();
     assert!(plan.message.contains(&setup.release.upgrade_text()), "{}", plan.message);
     assert!(plan.message.contains(&setup.release.idl_text(&setup.authority.pubkey().to_string())), "{}", plan.message);
     assert!(
@@ -344,7 +344,7 @@ fn one_transaction_runs_both_steps_of_a_release() {
     assert_eq!(plan.intents.iter().filter(|intent| intent.verify.is_some()).count(), 2);
 
     let known = [release.intent.as_slice()];
-    let verified = sdp_intents_program_testing::verify_known(&setup.svm, &plan.transaction, &known).unwrap();
+    let verified = intents_program_testing::verify_known(&setup.svm, &plan.transaction, &known).unwrap();
     assert_eq!(verified.message, plan.message);
 
     send_plan(&mut setup.svm, &plan, &[&setup.authority]).unwrap();

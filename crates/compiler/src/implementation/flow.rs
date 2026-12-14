@@ -1,8 +1,8 @@
 //! A flow recipe (`DESIGN.md`, 4.19): steps that each name an interface, and the outcomes that end
 //! the flow (`outcomes.rs`). A step input is a reference to the flow's own inputs or payers.
 
-use sdp_intents_spec::wire::{DocumentRefV1, StepInputV1, StepV1, ValueRefV1};
-use sdp_intents_spec::RecipeKind;
+use intents_spec::wire::{DocumentRefV1, StepInputV1, StepV1, ValueRefV1};
+use intents_spec::RecipeKind;
 
 use super::recipe::Recipe;
 use super::Build;
@@ -117,7 +117,7 @@ impl<'c> Build<'c, '_> {
 
         Some(StepIntent {
             interface: DocumentRefV1 {
-                id: sdp_intents_spec::wire::DocumentIdV1 { version: lowest, ..interface.document_id },
+                id: intents_spec::wire::DocumentIdV1 { version: lowest, ..interface.document_id },
                 name: self.pool.add(interface.id.name.as_bytes()),
             },
             implementation,
@@ -164,8 +164,8 @@ impl<'c> Build<'c, '_> {
         // The catalog's version stands for the range. The service refuses a later version above the
         // flow's tier, so a step publisher cannot raise it. A step is not a flow, so its kind fixes
         // its tier.
-        let step_tier = sdp_intents_spec::Implementation::parse(&implementation.bytes)
-            .and_then(|step| step.fixed_tier()?.ok_or(sdp_intents_spec::SpecError::BadRecipe));
+        let step_tier = intents_spec::Implementation::parse(&implementation.bytes)
+            .and_then(|step| step.fixed_tier()?.ok_or(intents_spec::SpecError::BadRecipe));
 
         match step_tier {
             Ok(tier) => self.flow_tier = self.flow_tier.max(tier),
@@ -180,7 +180,7 @@ impl<'c> Build<'c, '_> {
 
         Some(Pinned {
             reference: DocumentRefV1 {
-                id: sdp_intents_spec::wire::DocumentIdV1 { version: lowest, ..implementation.document_id },
+                id: intents_spec::wire::DocumentIdV1 { version: lowest, ..implementation.document_id },
                 name: self.pool.add(implementation.id.name.as_bytes()),
             },
             compiled: implementation,
@@ -188,7 +188,7 @@ impl<'c> Build<'c, '_> {
     }
 
     /// One value for each input of the step's interface, in its order.
-    fn read_step_inputs(&mut self, node: &Node<'_>, fields: &[Field]) -> Option<sdp_intents_spec::wire::RangeV1> {
+    fn read_step_inputs(&mut self, node: &Node<'_>, fields: &[Field]) -> Option<intents_spec::wire::RangeV1> {
         let mut object = node.object(self.sink)?;
         let values: Vec<Option<StepInputV1>> = fields
             .iter()
@@ -285,5 +285,5 @@ pub(super) struct StepCompiled<'c> {
 struct StepIntent {
     interface: DocumentRefV1,
     implementation: DocumentRefV1,
-    inputs: sdp_intents_spec::wire::RangeV1,
+    inputs: intents_spec::wire::RangeV1,
 }

@@ -1,6 +1,6 @@
-use sdp_intents_check_call::vector::signature_buffer;
-use sdp_intents_planner::{AccountMeta, Instruction};
-use sdp_intents_spec::{AccountRole, Address};
+use intents_check_call::vector::signature_buffer;
+use intents_planner::{AccountMeta, Instruction};
+use intents_spec::{AccountRole, Address};
 
 use crate::ServiceError;
 

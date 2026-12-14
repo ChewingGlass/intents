@@ -2,14 +2,14 @@
 // checks, the guarantees that the chain enforces, and the exact text that the owner signs. The
 // command is edited in the bar, so the preview holds no form.
 
+import type { CommandContext } from "@intents/command/context";
+import { implementationName } from "@intents/command/model/actions";
+import { capitalized } from "@intents/command/model/inputs";
+import { withoutVersion } from "@intents/command/model/offered";
+import type { Parsed } from "@intents/command/parse";
+import { sentUnits, vaultCommand } from "@intents/command/sends";
+import type { VectorServiceChoices } from "@intents/verifier";
 import { RiCheckLine, RiCodeSSlashLine, RiScan2Line, RiShieldCheckLine } from "@remixicon/react";
-import type { CommandContext } from "@sdp/intents-command/context";
-import { implementationName } from "@sdp/intents-command/model/actions";
-import { capitalized } from "@sdp/intents-command/model/inputs";
-import { withoutVersion } from "@sdp/intents-command/model/offered";
-import type { Parsed } from "@sdp/intents-command/parse";
-import { sentUnits, vaultCommand } from "@sdp/intents-command/sends";
-import type { VectorServiceChoices } from "@sdp/intents-verifier";
 import { Button } from "@solana/ui/button";
 import { Card } from "@solana/ui/card";
 import { List } from "@solana/ui/list";

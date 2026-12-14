@@ -2,11 +2,11 @@ use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
 use bytemuck::{bytes_of, cast_slice};
-use sdp_intents_spec::scope::{
+use intents_spec::scope::{
     ScopeDefaultsHeader, SCOPE_DEFAULTS_DISCRIMINATOR, SCOPE_DEFAULTS_HEADER_LEN, SCOPE_DEFAULTS_SEED,
     SCOPE_DEFAULTS_VERSION, SCOPE_ENTRY_LEN,
 };
-use sdp_intents_spec::wire::PodU16;
+use intents_spec::wire::PodU16;
 
 use crate::error::RegistryError;
 use crate::instructions::change_scope::{compile_entries, entry_count, maximum_age, ScopeEntryArgs};

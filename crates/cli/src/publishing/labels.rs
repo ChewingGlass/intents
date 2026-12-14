@@ -1,14 +1,14 @@
-use sdp_intents_registry_client::{self as registry, LabelEntry};
+use intents_registry_client::{self as registry, LabelEntry};
 
-use sdp_intents_spec::labels::Labels;
-use sdp_intents_spec::Address;
+use intents_spec::labels::Labels;
+use intents_spec::Address;
 
 use crate::labels::LabelsList;
 use crate::lint::publisher;
 
 use serde_json::Value;
 
-use sdp_intents_client::json::base58;
+use intents_client::json::base58;
 
 use super::{intent_step, RegistryIntent, Step, Sync};
 const LIST_BATCH: usize = 8;

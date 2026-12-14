@@ -1,4 +1,4 @@
-import { fromBase64 } from "@sdp/intents-client/encoding";
+import { fromBase64 } from "@intents/client/encoding";
 import { useState } from "react";
 
 /// A snippet as it shows, and as it copies when the shown text leaves out a long value.

@@ -2,8 +2,8 @@
 // transaction that moves its own SOL. The Vector verifier checks the signature over the raw text, so
 // a wallet that signs other bytes, such as a Ledger's off-chain message, is refused here.
 
-import type { WalletSignature } from "@sdp/intents-client/owner-signature";
-import { OWNER_ML_DSA_44 } from "@sdp/owner-keys/signers/ml-dsa-44";
+import type { WalletSignature } from "@intents/client/owner-signature";
+import { OWNER_ML_DSA_44 } from "@intents/owner-keys/signers/ml-dsa-44";
 
 import { utf8 } from "@/devnet/bytes";
 

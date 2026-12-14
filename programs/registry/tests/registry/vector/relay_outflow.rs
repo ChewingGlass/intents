@@ -6,9 +6,9 @@
 //! transfer is not measured: its recipe names the rent payer in an associated token account
 //! create, so the gateway refuses it.
 
-use sdp_intents_check_call::relay_payer::vector_fee;
-use sdp_intents_planner::Transaction;
-use sdp_intents_program_testing::system_outflow;
+use intents_check_call::relay_payer::vector_fee;
+use intents_planner::Transaction;
+use intents_program_testing::system_outflow;
 
 use super::host::{programs, relayed, send_decoded};
 use super::*;

@@ -1,11 +1,11 @@
-import type { CommandContext } from "@sdp/intents-command/context";
+import type { CommandContext } from "@intents/command/context";
 import {
   type Fit,
   type RouteOption,
   routeBase,
   routeOptionPlacement,
-} from "@sdp/intents-command/fill/fit";
-import type { Parsed, Placement } from "@sdp/intents-command/parse";
+} from "@intents/command/fill/fit";
+import type { Parsed, Placement } from "@intents/command/parse";
 
 type RouteFit = Extract<Fit, { kind: "route" }>;
 

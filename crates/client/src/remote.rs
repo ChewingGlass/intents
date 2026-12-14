@@ -8,10 +8,10 @@
 use base64::Engine as _;
 use serde_json::{json, Map, Value};
 
-use sdp_intents_planner::{
+use intents_planner::{
     AccountMeta, FrozenTransaction, InputValue, Instruction, ProviderSignature, RemoteAnswer, RemoteCall, RemoteOutput,
 };
-use sdp_intents_spec::{AccountRole, Address};
+use intents_spec::{AccountRole, Address};
 
 use crate::json::{base58, from_base58, hex};
 use crate::message::{read_transaction, LookupTable, SignedMessage, WireMessage};
@@ -258,7 +258,7 @@ fn parse_address(value: &Value) -> Result<Address, ClientError> {
 
 #[cfg(test)]
 mod tests {
-    use sdp_intents_planner::RemoteBody;
+    use intents_planner::RemoteBody;
 
     use super::*;
 
@@ -302,10 +302,10 @@ mod tests {
             ],
             data: vec![0; 52],
         };
-        let transaction = sdp_intents_planner::Transaction {
+        let transaction = intents_planner::Transaction {
             fee_payer: payer,
             instructions: vec![create],
-            budget: sdp_intents_planner::Budget::MAXIMUM,
+            budget: intents_planner::Budget::MAXIMUM,
             priority_fee_lamports: 0,
         };
         let message = crate::rpc::v1_message(&transaction, solana_hash::Hash::default()).unwrap().serialize();

@@ -4,10 +4,10 @@
 //! take the approval as their witness, and the execution approves the version.
 
 use anchor_v2_testing::Signer;
+use intents_spec::wire::DocumentKind;
+use intents_squads::{EXECUTE, INITIATE, VOTE};
 use registry::state::index::Index;
 use registry::state::semver;
-use sdp_intents_spec::wire::DocumentKind;
-use sdp_intents_squads::{EXECUTE, INITIATE, VOTE};
 
 use super::*;
 use crate::administration::{
@@ -135,6 +135,6 @@ fn a_member_moves_the_registry_admin_that_the_vault_holds() {
     }
 
     let config = setup.svm.get_account(&crate::client::config_address()).unwrap().data;
-    let config = sdp_intents_registry_client::ConfigView::parse(&config).unwrap();
+    let config = intents_registry_client::ConfigView::parse(&config).unwrap();
     assert_eq!(*config.admin(), spec_address(&admin.pubkey()));
 }

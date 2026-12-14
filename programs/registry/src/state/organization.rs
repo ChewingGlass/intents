@@ -43,7 +43,7 @@ pub fn check_name(name: &[u8], max_len: usize) -> Result<()> {
 
 /// A name is a part of an id of at most `max_len` bytes.
 pub fn is_name(name: &[u8], max_len: usize) -> bool {
-    name.len() <= max_len && sdp_intents_spec::is_id_part(name)
+    name.len() <= max_len && intents_spec::is_id_part(name)
 }
 
 #[cfg(test)]

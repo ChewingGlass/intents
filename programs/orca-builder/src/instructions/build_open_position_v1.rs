@@ -15,10 +15,10 @@ use alloc::vec::Vec;
 use core::num::NonZeroU16;
 
 use anchor_lang::prelude::*;
+use intents_builder::account::is_uninitialized;
+use intents_builder::programs::{ASSOCIATED_TOKEN, SYSTEM, TOKEN_2022};
+use intents_builder::{Build, BuildError, Meta};
 use pinocchio::error::ProgramError;
-use sdp_intents_builder::account::is_uninitialized;
-use sdp_intents_builder::programs::{ASSOCIATED_TOKEN, SYSTEM, TOKEN_2022};
-use sdp_intents_builder::{Build, BuildError, Meta};
 
 use crate::liquidity::{
     check_holds, close_sides, increase_by_amounts_data, open_paying_side, pool_of, range_array_starts, side,

@@ -14,5 +14,5 @@ pub(super) async fn deposit(
 ) -> Result<Json<Value>, ProviderError> {
     let transaction = provider.deposit(&request).await?;
 
-    Ok(Json(json!({ "kind": "transaction", "transaction": sdp_intents_client::json::base64(&transaction) })))
+    Ok(Json(json!({ "kind": "transaction", "transaction": intents_client::json::base64(&transaction) })))
 }

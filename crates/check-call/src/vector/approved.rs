@@ -9,8 +9,8 @@
 
 use core::fmt;
 
-use sdp_intents_planner::{Budget, Transaction};
-use sdp_intents_spec::Address;
+use intents_planner::{Budget, Transaction};
+use intents_spec::Address;
 
 /// The message account of `Verify` before `bind_message` sets it.
 pub const MESSAGE_PLACEHOLDER: Address = Address([255; 32]);
@@ -89,8 +89,8 @@ impl SignedVector {
 
 #[cfg(test)]
 mod tests {
-    use sdp_intents_planner::{AccountMeta, Instruction};
-    use sdp_intents_spec::AccountRole;
+    use intents_planner::{AccountMeta, Instruction};
+    use intents_spec::AccountRole;
 
     use super::*;
 

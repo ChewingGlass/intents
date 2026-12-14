@@ -1,8 +1,8 @@
 use alloc::vec::Vec;
-use sdp_intents_spec::wire::{
+use intents_spec::wire::{
     DocumentHeaderV1, DocumentIdV1, DocumentKind, ImplementationDocV1, IntentDocV1, InterfaceDocV1,
 };
-use sdp_intents_spec::{Address, Intent, SpecError};
+use intents_spec::{Address, Intent, SpecError};
 
 use crate::accounts::encode;
 use crate::passed_span::PassedSpan;

@@ -8,10 +8,10 @@
 //! of the stated intent other than the stated payer is the program address of the seeds and one more
 //! byte, `first` plus the input's place among those inputs.
 
-use sdp_intents_spec::wire::{
+use intents_spec::wire::{
     AccountKindV1, AccountV1, AuthorityV1, FunderSlotV1, PodU16, PodU64, StatedSignersV1, ValueRefV1,
 };
-use sdp_intents_spec::{
+use intents_spec::{
     key_fits_after_tag, kind_name_fits, AddressSource, BaseType, Interface, Place, ValueRef, MAX_KIND_NAME_BYTES,
     MAX_MATCH_BYTES, MAX_TAG_BYTES,
 };

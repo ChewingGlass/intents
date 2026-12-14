@@ -1,8 +1,8 @@
 //! The registry's errors by their Anchor code. `build.rs` generates the table from `RegistryError`
 //! in `programs/registry/src/error.rs`.
 
-use sdp_intents_client::json::base58;
-use sdp_intents_spec::REGISTRY_PROGRAM;
+use intents_client::json::base58;
+use intents_spec::REGISTRY_PROGRAM;
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct RegistryErrorText {

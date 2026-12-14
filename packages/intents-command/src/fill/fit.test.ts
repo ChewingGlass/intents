@@ -1,4 +1,4 @@
-import type { BatchedRead, InterfaceDefinition } from "@sdp/intents-client/service";
+import type { BatchedRead, InterfaceDefinition } from "@intents/client/service";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Offered } from "#/model/offered";
 import type { Multisig } from "#/model/wallet";

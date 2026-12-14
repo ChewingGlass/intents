@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
-import type { Candidate } from "@sdp/intents-client/service";
-import type { MatchesCall } from "@sdp/intents-command/fill/prepare";
+import type { Candidate } from "@intents/client/service";
+import type { MatchesCall } from "@intents/command/fill/prepare";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 

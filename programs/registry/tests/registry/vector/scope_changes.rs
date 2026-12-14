@@ -3,9 +3,9 @@
 //! created.
 
 use anchor_lang::InstructionData;
+use intents_spec::scope::{Scope, ScopeLock, SCOPE_SEED};
 use registry::instruction as ix;
 use registry::{CreateScopeArgs, ScopeEntryArgs};
-use sdp_intents_spec::scope::{Scope, ScopeLock, SCOPE_SEED};
 
 use crate::intents::{catalog, intent_text, report};
 
@@ -112,7 +112,7 @@ impl ScopeChanges {
 }
 
 struct StoredScope {
-    header: sdp_intents_spec::scope::ScopeHeader,
+    header: intents_spec::scope::ScopeHeader,
     rules: Vec<String>,
     limit_values: Vec<[u8; 32]>,
 }

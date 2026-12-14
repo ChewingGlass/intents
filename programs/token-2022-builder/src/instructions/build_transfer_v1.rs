@@ -1,9 +1,9 @@
 use alloc::string::String;
 
 use anchor_lang::prelude::*;
-use sdp_intents_builder::refusal::finish;
-use sdp_intents_builder::token2022::{transfer_checked, TransferAccounts};
-use sdp_intents_builder::Build;
+use intents_builder::refusal::finish;
+use intents_builder::token2022::{transfer_checked, TransferAccounts};
+use intents_builder::Build;
 
 /// The implementation's accounts, all readonly. The ATAs are those of Token-2022.
 #[derive(Accounts)]

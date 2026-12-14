@@ -1,14 +1,14 @@
 use super::step::{needs_build, planned, Planning};
 use crate::{Service, ServiceError};
 use base64::Engine as _;
-use sdp_intents_chain::{CachedRpc, Freshness};
-use sdp_intents_client::message::{read_transaction, LookupTable, WireMessage};
-use sdp_intents_client::{json as plan_json, remote};
-use sdp_intents_planner::{
+use intents_chain::{CachedRpc, Freshness};
+use intents_client::message::{read_transaction, LookupTable, WireMessage};
+use intents_client::{json as plan_json, remote};
+use intents_planner::{
     verify_transaction_labeled, AccountMap, ProviderSignature, RemoteAnswer, VerifiedProvider, VerifiedTransaction,
     VerifyStep,
 };
-use sdp_intents_spec::Address;
+use intents_spec::Address;
 use serde_json::{json, Value};
 
 const MAX_VERIFY_ROUNDS: usize = 8;
@@ -94,7 +94,7 @@ pub(crate) async fn lookup_tables(chain: &CachedRpc, addresses: &[Address]) -> R
 /// render from.
 async fn verified(
     chain: &CachedRpc,
-    transaction: &sdp_intents_planner::Transaction,
+    transaction: &intents_planner::Transaction,
     known: &[Vec<u8>],
     book: Option<&Address>,
 ) -> Result<VerifiedTransaction, ServiceError> {
@@ -119,5 +119,5 @@ async fn verified(
 
 /// The provider's signatures that a plan of a provider's transaction holds, as `presigned`.
 fn presigned(body: &Value) -> Result<Vec<ProviderSignature>, ServiceError> {
-    sdp_intents_planner::json::presigned_from_json(body.get("presigned")).map_err(ServiceError::invalid_request)
+    intents_planner::json::presigned_from_json(body.get("presigned")).map_err(ServiceError::invalid_request)
 }

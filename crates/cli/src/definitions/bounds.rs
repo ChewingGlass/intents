@@ -6,7 +6,7 @@ use std::collections::{BTreeSet, HashMap};
 
 use serde_json::Value;
 
-use sdp_intents_compiler::diagnostic::{Code, Diagnostic};
+use intents_compiler::diagnostic::{Code, Diagnostic};
 
 use crate::tree::Definition;
 

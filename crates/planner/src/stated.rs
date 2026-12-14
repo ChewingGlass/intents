@@ -3,13 +3,13 @@
 //! holds each step's. `begin_intent` checks that each implementation is approved
 //! (`programs/registry/src/verify/nested.rs`).
 
-use sdp_intents_engine::{Chain, Payers, Recipe};
-use sdp_intents_render::{
+use intents_engine::{Chain, Payers, Recipe};
+use intents_render::{
     stated_flow_message_in, stated_intent_display, stated_intent_message_in, stated_step_intent, Column, Name,
     Publisher, StatedIntent, Values,
 };
-use sdp_intents_spec::builder::{StatedBuild, StatedSteps};
-use sdp_intents_spec::{Address, Intent, RecipeKind};
+use intents_spec::builder::{StatedBuild, StatedSteps};
+use intents_spec::{Address, Intent, RecipeKind};
 
 use crate::plan::organization;
 use crate::registry::{intent_versions, read_version};
@@ -59,7 +59,7 @@ pub(crate) fn stated_message<C: Chain>(
     };
     let [interface, implementation] = own_documents.as_slice() else { return Err(PlanError::StatedRecipe) };
     let [interface, implementation] = [*interface, *implementation];
-    let flow = sdp_intents_spec::Implementation::parse(implementation)?.recipe()? == RecipeKind::Flow;
+    let flow = intents_spec::Implementation::parse(implementation)?.recipe()? == RecipeKind::Flow;
 
     let steps = match (flow, build) {
         (true, Some(build)) => StatedSteps::read(build)?.collect::<Result<Vec<_>, _>>()?,
@@ -130,7 +130,7 @@ pub(crate) fn stated_message<C: Chain>(
 fn stated_publishers(own: &StatedIntent<'_>, steps: &[StatedIntent<'_>]) -> Result<Vec<Address>, PlanError> {
     let publishers = core::iter::once(own)
         .chain(steps)
-        .map(|stated| Ok(sdp_intents_spec::Implementation::parse_published(stated.implementation)?.id().publisher))
+        .map(|stated| Ok(intents_spec::Implementation::parse_published(stated.implementation)?.id().publisher))
         .collect::<Result<Vec<Address>, PlanError>>()?;
 
     Ok(publishers.into_iter().fold(Vec::new(), |mut unique, publisher| {
@@ -209,7 +209,7 @@ pub fn stored_display<C: Chain>(
 mod tests {
     use serde_json::json;
 
-    use sdp_intents_compiler::Catalog;
+    use intents_compiler::Catalog;
 
     use super::*;
     use crate::test_support::{account, organization_address};

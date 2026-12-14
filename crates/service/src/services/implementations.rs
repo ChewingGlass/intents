@@ -7,14 +7,14 @@ use std::cmp::Ordering;
 use futures_util::future;
 use serde_json::{json, Value};
 
-use sdp_intents_chain::{CachedRpc, Freshness};
-use sdp_intents_client::json::{base58, from_base58};
-use sdp_intents_compiler::IdRange;
-use sdp_intents_engine::{EngineError, Payers, Recipe, Resolution};
-use sdp_intents_planner::AccountMap;
-use sdp_intents_registry_client::{IndexView, OrganizationView, REGISTRY_PROGRAM};
-use sdp_intents_spec::wire::DocumentKind;
-use sdp_intents_spec::{Address, Implementation, Interface, RecipeKind};
+use intents_chain::{CachedRpc, Freshness};
+use intents_client::json::{base58, from_base58};
+use intents_compiler::IdRange;
+use intents_engine::{EngineError, Payers, Recipe, Resolution};
+use intents_planner::AccountMap;
+use intents_registry_client::{IndexView, OrganizationView, REGISTRY_PROGRAM};
+use intents_spec::wire::DocumentKind;
+use intents_spec::{Address, Implementation, Interface, RecipeKind};
 
 use crate::describe::{applies_text, recipe_name, short_name, unmet_text, Names};
 use crate::error::ServiceError;
@@ -38,7 +38,7 @@ pub(crate) struct Candidate {
     pub(crate) address: Address,
     pub(crate) approved: bool,
     pub(crate) choice: VersionChoice,
-    pub(crate) deprecation: Option<sdp_intents_registry_client::Deprecation>,
+    pub(crate) deprecation: Option<intents_registry_client::Deprecation>,
 }
 
 /// Whether an implementation applies to the inputs. `DoesNotApply` is a failed `applies` check of the
@@ -215,8 +215,8 @@ async fn evaluate(
     request: &Request,
     documents: Documents<'_>,
     candidate: &Candidate,
-    document: Option<sdp_intents_planner::Account>,
-    organization: Option<sdp_intents_planner::Account>,
+    document: Option<intents_planner::Account>,
+    organization: Option<intents_planner::Account>,
 ) -> Result<Evaluated, ServiceError> {
     let organization = organization
         .as_ref()
@@ -302,10 +302,10 @@ fn failed(interface: &Document, implementation: &Document, reference: &str, erro
         let names = Names::of_interface(&interface).ok()?.with_accounts(&implementation).ok()?;
         let check = implementation.applies().ok()?.get(usize::from(applies))?;
         let sentence = applies_text(&implementation, check, &names).ok()?;
-        let value = sdp_intents_spec::ValueRef::try_from(check.value).ok()?;
-        let schema = sdp_intents_spec::InputSchema::new(interface, implementation);
+        let value = intents_spec::ValueRef::try_from(check.value).ok()?;
+        let schema = intents_spec::InputSchema::new(interface, implementation);
         let input = schema.field(value).ok().map(|field| String::from_utf8_lossy(field.name).into_owned());
-        let kind = sdp_intents_spec::AppliesKind::try_from(check.kind).ok()?;
+        let kind = intents_spec::AppliesKind::try_from(check.kind).ok()?;
         let stated =
             implementation.applies_message(applies).ok()?.map(|text| String::from_utf8_lossy(text).into_owned());
         let message = stated.or_else(|| Some(unmet_text(kind, input.as_deref()?, short_name(reference))));

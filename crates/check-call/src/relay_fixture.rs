@@ -1,9 +1,9 @@
 //! A Vector relay transaction for unit tests: one primary System transfer, `end_intent` and the
 //! relay payment, in the shape that [`crate::relay_payer::vector_fee`] admits.
 
-use sdp_intents_planner::{AccountMeta, Instruction, Transaction};
-use sdp_intents_spec::cluster::Cluster;
-use sdp_intents_spec::{AccountRole, Address, END_INTENT, REGISTRY_PROGRAM};
+use intents_planner::{AccountMeta, Instruction, Transaction};
+use intents_spec::cluster::Cluster;
+use intents_spec::{AccountRole, Address, END_INTENT, REGISTRY_PROGRAM};
 
 use crate::relay_payer::RELAY_BUDGET;
 use crate::vector::{VectorPrograms, TRANSFER};
@@ -27,7 +27,7 @@ impl RelayFixture {
 
     /// The system wallet of the fixture's Vector account, which pays the relay fee.
     pub fn wallet(&self) -> Result<Address, &'static str> {
-        sdp_intents_registry_client::find_program_address(&[&VECTOR.0], &self.programs.core)
+        intents_registry_client::find_program_address(&[&VECTOR.0], &self.programs.core)
             .map_err(|_| "no Vector system wallet")
     }
 

@@ -149,7 +149,7 @@ does not read this way still signs correctly, but a wallet cannot offer it as a 
 
 **Guarantees.** The spec words each postcondition from its kind and its arguments, so a document
 cannot state more than its check covers. A postcondition holds no message of its own. One renderer in
-`sdp-intents-render` writes each sentence for the planner, the service, the CLI, the bunker, and the
+`intents-render` writes each sentence for the planner, the service, the CLI, the bunker, and the
 WebAssembly verifier. A sentence states only what the registry's guards check (`end_intent`):
 
 | Check | Sentence |
@@ -197,18 +197,18 @@ The compiler and the CLI's lint enforce four rules on the signed text. Lint fail
    program fixes it, such as a bunker's vault or a multisig's vault 0. A flow's steps each sign their own message, and a read signs
    nothing, so neither needs it. `"affects": false` marks an input that changes no value, such as
    `multisig.propose`'s `lookupTables`. It is input flag `4`, and a minor version can add it. The
-   compiler checks this rule (`sdp_intents_spec::message_coverage`). `publish` checks it again
+   compiler checks this rule (`intents_spec::message_coverage`). `publish` checks it again
    against the interface version that the implementation's range starts at, so an approval policy
    never approves a version that breaks it.
 3. **Unambiguous message** (`ambiguousTemplate`). Each value ends where a reader can see it end
-   (`sdp_intents_spec::unambiguous`). The text after a value starts with a space or punctuation,
+   (`intents_spec::unambiguous`). The text after a value starts with a space or punctuation,
    never with a letter, a digit, `.`, `_`, `/`, `@` or `-`. No value follows another, except a
    nested block. A comma never follows a list, and ` (` never follows an address. Each `[...]`
    segment starts with words that the text after it does not start with. An optional list needs
    its own segment. A nested intent ends the template, outside any optional segment.
    The compiler checks these boundaries for each implementation, and `publish` checks them again.
 4. **Round trip** (`notInjective`). The CLI's lint renders 48 sample intents of each
-   implementation and reads each value back from the text (`sdp_intents_render::parse`). The
+   implementation and reads each value back from the text (`intents_render::parse`). The
    samples hold book labels and strings with separators, quotes and template words, empty values,
    and the bounds of each integer type. Kani proves that an amount of up to 3 digits with up to 4
    decimals, and a string of up to 4 bytes, read back from their printed forms
@@ -527,7 +527,7 @@ for the type.
 **Limit of the static language.** It has no conditions, loops, variable-length lists, or extension
 checks. A reused discriminator with a new meaning passes the simulation, within the postconditions.
 
-**Builder instruction.** The ABI is the `no_std` crate `sdp-intents-spec`. `sdp-intents-builder`,
+**Builder instruction.** The ABI is the `no_std` crate `intents-spec`. `intents-builder`,
 over pinocchio, writes the results. SDP builders use Anchor v2, which reads arguments as borsh.
 
 1. Accounts: the implementation's accounts, then those of earlier `MoreAccounts` rounds.
@@ -808,7 +808,7 @@ signer input other than the PDA is a new account:
    new signer. It answers the transaction, and the caller signs as the new key and sends it to
    `POST /v1/bunker/relay` with `signatures`. The gateway checks each signature before Kora signs.
 4. A Squads proposal names Squads' ephemeral signers (4.7.1).
-5. Onchain, a program that runs an intent as its PDA (`sdp-intents-inner-intent`) lets a key other
+5. Onchain, a program that runs an intent as its PDA (`intents-inner-intent`) lets a key other
    than the PDA sign the span only when its account is new before the span: no lamports, no data,
    and owned by System (`FreshAccount`). A relayer's fee payer holds lamports, so its signature
    never reaches the intent, and only the PDA or a new account pays the span's rent. `begin_inner_intent`
@@ -817,7 +817,7 @@ signer input other than the PDA is a new account:
 6. A relayer reads a relay with `Relay::parse`, which refuses the fee payer as a signer or a
    writable account outside the places where the relay program takes a payer: an `open` payer, a
    paid execute's payee, each check's fee payer, a ring `register` payer, and the ring's payer of
-   each private spend (`PAYER_SLOTS` in `sdp_intents_check_call::relay_payer`). The Kora gateway,
+   each private spend (`PAYER_SLOTS` in `intents_check_call::relay_payer`). The Kora gateway,
    the local wallet and the verifier module all read relays so, and a test of the ring program
    fails when a program's `Accounts` struct takes a payer that the table does not name. The ring
    program passes an outer signature only to the ring's payer.
@@ -857,7 +857,7 @@ what the instructions claim to do:
 The rule reads the authority before and after the span, not during it. A new mint that a signer
 input controls in the span and passes to another key before the span ends has no supply ceiling.
 
-**Assertions.** The registry checks the postconditions onchain. `sdp-intents-guards` builds the
+**Assertions.** The registry checks the postconditions onchain. `intents-guards` builds the
 guards and evaluates them, so the planner, `begin_intent`, a program's `begin_inner_intent`, and
 `end_intent` share one evaluator.
 
@@ -1069,7 +1069,7 @@ creation included, and `end_intent` 1,863. The range comes from the address sear
 
 **Signer.** A signer renders the message, the flow part included, from the transaction and the
 registry, never from the service. The planner's `verify_transaction` does it with no IO,
-`Client::verify_message` over RPC for any transaction version, and `@sdp/intents-verifier` in
+`Client::verify_message` over RPC for any transaction version, and `@intents/verifier` in
 WebAssembly against the signer's own RPC. A legacy or v0 fee is the unit price times the limit,
 rounded up. Each instruction outside every span shows as unverified.
 
@@ -1127,7 +1127,7 @@ with no data at `["vault", bunker, index]`, holds funds, and anyone sends and pa
    adds the suffix and the off-chain message header of the envelope, and verifies the owner's
    signature over the full text. The scheme comes from `BunkerV1.owner_kind`, never from the
    request. The signature is a kind and opaque bytes, and only the module of the kind in
-   `sdp-intents-owner-schemes` reads the bytes.
+   `intents-owner-schemes` reads the bytes.
 4. After a blank line, the suffix names the rent that the vault pays when it pays any (`Rent:`),
    a relay's fee (`Relay:`), `Vault: <index>`, `Network: <cluster>`, `Nonce:`, and `Valid:`, one
    per line. The nonce derives from the bunker's address, so the text names the bunker without a
@@ -1215,7 +1215,7 @@ holds only the header and the list. Its first `open` or `accept_owner` creates i
 `register_key` refuses Ed25519.
 `GET /v1/owners/{owner}/bunkers?kind=` answers the listed bunkers that still name the owner.
 
-**Owner schemes.** `sdp-intents-owner-schemes` holds one module for each owner kind behind
+**Owner schemes.** `intents-owner-schemes` holds one module for each owner kind behind
 `OwnerScheme`: its kind, its signature length, its identity, and `verify`. A stored-key scheme
 (`StoredKeyScheme`) also states the length of its key and of its prepared form, and prepares the
 key in parts. The key account's layout is generic over the scheme. An ML-DSA-44 owner signs only
@@ -1255,7 +1255,7 @@ Relay mint and recipient keys come directly from the payment accounts. They do n
 The transaction stores each unique account key once. Repeated account positions still require their account-index bytes.
 Opaque instruction data remains unchanged after expansion.
 
-The `sdp-intents-bunker-wire` format starts with a version byte of 1 and a little-endian expanded length of two bytes.
+The `intents-compact-invocation` format starts with a version byte of 1 and a little-endian expanded length of two bytes.
 Tags 0 through 127 introduce one through 128 literal bytes. Tags 128 through 254 reference accounts 0 through 126.
 Tag 255 introduces a full one-byte account index. The account table is the remaining check accounts, in order.
 The expanded payload starts with a two-byte intent-tail length, then the intent tail and the remaining `CheckArgs` fields.
@@ -1280,7 +1280,7 @@ An insufficient fee balance rolls back the action. Existing Squads tests cover s
 paid and unpaid instructions.
 Private ring instructions retain their existing format and SlotHashes policy. They use the separate shared private wallet.
 
-`sdp-intents-inner-intent` holds rules 5 and 6 for every program that runs an intent as its PDA.
+`intents-inner-intent` holds rules 5 and 6 for every program that runs an intent as its PDA.
 `InnerIntent::as_pda` takes the PDA's seeds, a `SignedTextPolicy`, and a `RentPolicy`.
 It refuses the PDA as a fee payer and any book that the policy does not allow.
 `ExternalOnly` also refuses the PDA as a rent payer. The private ring retains this policy.
@@ -1467,7 +1467,7 @@ propose tx 2 of <multisig> as <bunker vault>
 
 An approval or an execution names a stored transaction. Its `intent` output binds that
 transaction's instructions in message form, where each account takes the union of its roles, and
-what checks them when they run (`sdp_intents_engine::intent_output`):
+what checks them when they run (`intents_engine::intent_output`):
 
 - nothing: `SHA-256(0 ‖ form)`;
 - one intent: `SHA-256(1 ‖ len ‖ intent ‖ form)`;
@@ -1525,7 +1525,7 @@ registry.
 3. A stored transaction that loads keys from lookup tables takes a `MoreAccounts` round for the
    tables. Its account indexes run over every table's writable keys, then every table's readonly
    keys. `vault_transaction_execute` takes the loaded accounts table by table, writable then
-   readonly. `ResolvedKeys` (`sdp-intents-engine`) owns both orders. A proposal loads keys from the
+   readonly. `ResolvedKeys` (`intents-engine`) owns both orders. A proposal loads keys from the
    proposer's tables (4.7.1). The builder refuses a proposal that does not fit one Squads
    transaction. Batches wait for a design of approvals across transactions.
 4. An approval with its witness is about 1,560 bytes, so it needs a v1 transaction.
@@ -1598,9 +1598,9 @@ builder is `squads-builder` reenters it, so the propose builder refuses it (`ree
 **Wire.** The check's argument is its position, then its segment's length in the low 6 bits of a
 byte whose top 2 bits are its flags (asserted, and whether it holds a rent cap), then a body in the
 form of
-`sdp-intents-bunker-wire`, which references the check's accounts (`StoredCheck`,
+`intents-compact-invocation`, which references the check's accounts (`StoredCheck`,
 `squads-builder-layout`). That library, which `squads-builder` owns, also writes Squads' compact
-message. `ResolvedKeys` (`sdp-intents-message`) owns the two orders of a message's loaded keys. Each check holds the proposer's expiry, which it passes to `begin_inner_intent`.
+message. `ResolvedKeys` (`intents-message`) owns the two orders of a message's loaded keys. Each check holds the proposer's expiry, which it passes to `begin_inner_intent`.
 A stated flow verifies each step as its own
 segment. The first check holds the flow's intent, each check holds its step as the flow's build
 holds it, and the check derives the step's intent from the flow's implementation version. A vote
@@ -1647,8 +1647,8 @@ on. The propose builder requires each to equal `ephemeral_signer_address(transac
 (`notEphemeralSigner`). It creates the
 transaction with that many ephemeral signers, and the compact message accepts them as signers.
 `squads.v4.propose` declares these addresses as its stated signers (4.21), so a client,
-the service or `sdp-intents prepare`, sets each new account that the request leaves out, and the
-person never names one (`sdp_intents_client::set_stated_signers`). Anyone who knows the next
+the service or `intents prepare`, sets each new account that the request leaves out, and the
+person never names one (`intents_client::set_stated_signers`). Anyone who knows the next
 index can fund an ephemeral signer. The first stored check moves those lamports to the vault while
 Squads signs for the ephemeral signers, so a program that creates the account there still runs. The
 binding signer is one of them, so the registry finds it new when it writes the guards there.
@@ -2104,7 +2104,7 @@ range, which resolves against the head (4.10). `prepare` pins the exact version.
 An implementation binds its interface's inputs and outputs by position, so a later version in a
 major keeps each input, output, landed output, and postcondition of the version below it at its
 position, and adds only optional inputs, landed outputs, and postconditions.
-`sdp_intents_spec::check_minor_successor` owns the rule. `publish` checks a new interface version
+`intents_spec::check_minor_successor` owns the rule. `publish` checks a new interface version
 against the live versions on each side of it in its major, and the compiler checks it against the
 catalog.
 
@@ -2129,7 +2129,7 @@ units. An account address must not depend on an amount.
 
 ### 4.9 Binary form and limits
 
-The binary form is canonical. JSON is the authoring form, and `sdp-intents-compiler` compiles it.
+The binary form is canonical. JSON is the authoring form, and `intents-compiler` compiles it.
 The registry and onchain readers use only the binary form.
 
 1. Each table is an array of one fixed-size alignment-1 entry type, read in place as `&[T]`.
@@ -2321,7 +2321,7 @@ each fixed part, 169 bytes for an interface and 373 for an implementation, and i
 | Value type | `1` to `10` integers, `11` bool, `12` address, `13` mint, `14` string, `15` bytes, `16` intent output, `17` stated intent input, `0x80` plus a code for an array, and `0x40` on an optional output |
 
 Only a program recipe's builder call can name sources `7` and `10`. The compiler is deterministic:
-a decompile and compile gives the same bytes. `sdp_intents_spec::limits` holds the limits, and the
+a decompile and compile gives the same bytes. `intents_spec::limits` holds the limits, and the
 compiler and `publish` check each document against it. The compiler's writer fails a document whose
 count or offset does not fit its field, so no element of the JSON is dropped without a finding.
 
@@ -2345,7 +2345,7 @@ count or offset does not fit its field, so no element of the JSON is dropped wit
 
 The registry is an Anchor v2 program with zero-copy accounts. A program cannot read the genesis
 hash, so the build sets the one cluster that a deployment serves: mainnet by default, or devnet or
-testnet by feature. `sdp-intents-spec` holds the one table of cluster names and hashes. `publish`
+testnet by feature. `intents-spec` holds the one table of cluster names and hashes. `publish`
 refuses an implementation for another cluster (`WrongCluster`).
 
 An organization owns interfaces and implementations. Anyone can propose an implementation for any
@@ -2581,15 +2581,15 @@ follows the repository.
 
 | Command | Effect |
 | :-- | :-- |
-| `sdp-intents lint` | Checks the schema, the round trip, references, encodings, `implements`, version bumps, and approvals. The tree must deploy to an empty registry: the lower bound of each `implements` range and of each read binding is the version that the tree holds. |
-| `sdp-intents plan` | Prints the steps that make the registry hold the definitions. It refuses a tree that `lint` refuses, and a published version whose bytes differ. |
-| `sdp-intents apply [--multisig <multisig>]` | Sends those steps. With `--multisig`, each step that needs the authority is a registry intent (4.10) nested in `multisig.propose`, and `--execute` approves and executes it with the keypair. A publish then creates its index, and an approval lists its implementation. A gated organization's creation, an authority move, a deprecation, and a labels change are registry intents too. Only a buffer write needs the writer's key. |
-| `sdp-intents multisig-create [--member <address>] [--threshold <n>]` | Creates a multisig through `multisig.create` |
-| `sdp-intents init-registry --admin <key> --pause-authority <key> --pause-admin <address>` | Creates the config, signed by the upgrade authority, once |
-| `sdp-intents set-organizations-gated on\|off`, `set-registry-admin <key>` `[--multisig <multisig>]` | Changes the config as the admin, or proposes `registry.setOrganizationsGated` or `registry.setAdmin` to the admin vault's multisig |
-| `sdp-intents prepare <request> --rpc <url>` | Plans a one-step request over RPC, with no service |
-| `sdp-intents verify <plan>`, `send <plan>` | Renders the plan's message as the signer does, and lists unverified instructions. `send` signs and sends a plan that verifies, compiled as `--version legacy\|0\|1` and `--lookup-table` say. |
-| `sdp-intents start <request>`, `continue <progress>`, `recover <owner>` (design only) | Runs the loop with no service, and lists an owner's stopping points (4.19) |
+| `intents lint` | Checks the schema, the round trip, references, encodings, `implements`, version bumps, and approvals. The tree must deploy to an empty registry: the lower bound of each `implements` range and of each read binding is the version that the tree holds. |
+| `intents plan` | Prints the steps that make the registry hold the definitions. It refuses a tree that `lint` refuses, and a published version whose bytes differ. |
+| `intents apply [--multisig <multisig>]` | Sends those steps. With `--multisig`, each step that needs the authority is a registry intent (4.10) nested in `multisig.propose`, and `--execute` approves and executes it with the keypair. A publish then creates its index, and an approval lists its implementation. A gated organization's creation, an authority move, a deprecation, and a labels change are registry intents too. Only a buffer write needs the writer's key. |
+| `intents multisig-create [--member <address>] [--threshold <n>]` | Creates a multisig through `multisig.create` |
+| `intents init-registry --admin <key> --pause-authority <key> --pause-admin <address>` | Creates the config, signed by the upgrade authority, once |
+| `intents set-organizations-gated on\|off`, `set-registry-admin <key>` `[--multisig <multisig>]` | Changes the config as the admin, or proposes `registry.setOrganizationsGated` or `registry.setAdmin` to the admin vault's multisig |
+| `intents prepare <request> --rpc <url>` | Plans a one-step request over RPC, with no service |
+| `intents verify <plan>`, `send <plan>` | Renders the plan's message as the signer does, and lists unverified instructions. `send` signs and sends a plan that verifies, compiled as `--version legacy\|0\|1` and `--lookup-table` say. |
+| `intents start <request>`, `continue <progress>`, `recover <owner>` (design only) | Runs the loop with no service, and lists an owner's stopping points (4.19) |
 
 An action of the CLI names an interface, such as `multisig.propose`, and the one implementation that
 the tree's index approves. Each input that the interface fills from a read takes the read's output,
@@ -2608,7 +2608,7 @@ and `programs/`, with its own `Cargo.lock`, so Anchor v2 never unifies with the 
 | `spec` | The binary documents, views, limits, builder ABI, and cluster table. `no_std`, `bytemuck` only. |
 | `compiler`, `engine` | JSON to binary and the lint checks. Binding, account resolution, and instruction building, `no_std` with no heap. |
 | `guards`, `planner`, `message` | The guards and their evaluator, `prepare` and the signer's verifier, and transaction messages, with no IO |
-| `client`, `verifier-wasm` | The planner and verifier over RPC, and the verifier as WebAssembly for `packages/sdp-intents-verifier` |
+| `client`, `verifier-wasm` | The planner and verifier over RPC, and the verifier as WebAssembly for `packages/intents-verifier` |
 | `chain`, `service` | The account cache, its subscriptions, LiteSVM, and RPC counters, and the JSON API over them |
 | `cli`, `registry-client` | The CLI, and the registry's instructions and views without Anchor |
 
@@ -2626,10 +2626,10 @@ and `programs/`, with its own `Cargo.lock`, so Anchor v2 never unifies with the 
 | `token.balance`, `vault.position`, `vault.list` | `splToken.balance`, `token2022.balance`, `kamino.vault.position`, `kamino.lend.vault.position`, `kamino.vault.list` | read: static, builder, remote (4.20) |
 | `stake.liquid.value`, `stake.list`, `multisig.state`, `multisig.proposals` | `marinade.liquid.value`, `splStakePool.liquid.value`, `stakeProgram.list`, `squads.v4.state`, `squads.v4.proposals` | read: static, builder (4.20) |
 
-**Service.** `sdp-intents-service --rpc <url>` serves each registry document as definition JSON
+**Service.** `intents-service --rpc <url>` serves each registry document as definition JSON
 decompiled from its bytes. A list reads the registry listing that the service keeps (4.4), and one
 index or version reads only its derived addresses. With `--allow-tamper`, it honors the playground's tamper
-switch. The playground's keys are in `sdp-intents-local-wallet`, which only the page and the e2e
+switch. The playground's keys are in `intents-local-wallet`, which only the page and the e2e
 call. It builds, proves, records, checks, signs, and sends Privacy Rings spends.
 
 The service separates HTTP controllers, Serde request contracts, shared HTTP middleware, and service operations.
@@ -2659,7 +2659,7 @@ Registry-defined inputs remain JSON. Metrics include deserialization failures an
 | `GET /metrics` | | Requests, RPC calls, and cache reads |
 
 **Playground.** `apps/intents-playground` explores the registry against a local surfnet, and is
-never deployed. It verifies each plan with `@sdp/intents-verifier` in the browser before it sends.
+never deployed. It verifies each plan with `@intents/verifier` in the browser before it sends.
 Two switches show the checks: a malicious remote endpoint, which the assertions refuse, and a
 tampered plan, which `begin_intent` refuses onchain.
 
@@ -3005,7 +3005,7 @@ learns which owner tags a wallet asks for, and which notes it is about to spend.
 that `programs/tools/zolana-artifacts.json` pins, and the `spr-*` 0.10.0 crates. The service's
 `/v1/bunker/private/*` builds a bunker's spends for the playground, which proves in a browser worker
 with xark-wasm. The spike builds only with the service's `private-bunker` feature and the
-`private-earn` feature of `sdp-intents-private-earn-spike`, so the default build and the workspace's
+`private-earn` feature of `intents-private-earn-spike`, so the default build and the workspace's
 tests compile none of it.
 
 1. The `shielded` recipe (kind 5) stores its notes, deposits, and withdrawals as pool
@@ -3285,7 +3285,7 @@ latest block height at which a planned step can land.
 and can recover but not continue. `POST /v1/intents/recover`, not built, will find each stopping
 point, and the viewing key finds the owner's notes (4.17). The caller waits until `pendingUntil`
 before it starts the same operation again, so that an old planned transaction cannot land beside a
-new one. The Rust client will run the loop with no service, and `@sdp/intents` keeps `progress` in a
+new one. The Rust client will run the loop with no service, and `@intents/client` keeps `progress` in a
 store that the caller chooses.
 
 ### 4.20 Reads
@@ -3624,7 +3624,7 @@ denial of service.
 1. The non-Bunker signer's two independent RPC providers, for the message text.
 2. Each builder and the upgrade authority of each unpinned builder, within the postconditions.
    A pin binds a deployment slot. A new pin trusts the reviewed deployment at that slot.
-3. The code of `begin_intent` and `end_intent`, and their guards (`sdp-intents-guards`).
+3. The code of `begin_intent` and `end_intent`, and their guards (`intents-guards`).
 4. Outputs, which trust the recipe.
 5. Tier 3, and an intent with the onchain checks off, which only the simulation checks. The
    message says so.
@@ -3639,7 +3639,7 @@ Earlier signatures for that version cannot authorize the replacement deployment.
 an unpinned deployment requires explicit approval of a new version. ProgramData authenticates the
 deployment slot. Verified-build evidence authenticates the reviewed artifact.
 
-`sdp-intents lint` warns (`unboundedBuilder`) on each `program` recipe that states no `invokesOnly`
+`intents lint` warns (`unboundedBuilder`) on each `program` recipe that states no `invokesOnly`
 postcondition. A reviewer pins the builder's deployment or adds the postcondition before approving
 the version. The warning blocks neither `lint` nor a publish, because a pin is registry state that
 `lint` cannot read.
@@ -3693,7 +3693,7 @@ The bunker runs a `BegunIntent` only after its signature check of the text that 
 The bunker reads the text only from the scratch account that it passed to `begin_inner_intent`.
 A begin call refuses a scratch account that a begin call of the same slot wrote, and closes an older one before it writes. So no text that another instruction wrote passes.
 Malformed compression, stale approvals, changed labels, and incorrect signatures stop execution and roll back the relay payment.
-The bunker's signature check uses the existing exact `brine-ed25519` version, through `sdp-intents-owner-schemes`. It requires no external service or freshness source.
+The bunker's signature check uses the existing exact `brine-ed25519` version, through `intents-owner-schemes`. It requires no external service or freshness source.
 A verification failure stops execution. A verification defect can compromise authorization and requires security review before production.
 
 **Audit remediation.** The signing and account guard changes are Critical. They affect owner
@@ -3905,8 +3905,8 @@ Production is a separate project with its own design document.
 
 1. Critical tier (§2), internal security review, and external audit (§3.4.3) of the service, the
    registry with `begin_intent`, the bunker program, and every builder. The bunker's audit covers
-   the crates that it runs: `sdp-intents-inner-intent`, `sdp-intents-bunker-text`,
-   `sdp-intents-render`, and `sdp-intents-owner-schemes` with the signature verifiers that it pins
+   the crates that it runs: `intents-inner-intent`, `intents-bunker-text`,
+   `intents-render`, and `intents-owner-schemes` with the signature verifiers that it pins
    (`brine-ed25519`, `solana-ml-dsa`, `fips204`). The audit covers the commit of the verified build
    that deploys.
 2. Deploy builders and the registry per §3.5.1 through the mainnet release path (section 8), with
@@ -3916,7 +3916,7 @@ Production is a separate project with its own design document.
 3. A threat model for the service and the registry (§3.1).
 4. M3 monitoring as in section 7 (§8.1). Record the devnet flow, owner-change and canary alert
    receipts before mainnet. Production runs under version-controlled monitoring configuration.
-5. An audit of the guards and their evaluator (`sdp-intents-guards`, `end_intent`).
+5. An audit of the guards and their evaluator (`intents-guards`, `end_intent`).
 6. An audited Anchor v2 release, or a builder audit that covers it.
 7. M3 non-Bunker signers use locally configured independent RPC providers for verification account
    reads. Exercise disagreement and provider failure on the mainnet configuration before launch.
@@ -3994,7 +3994,7 @@ Not built:
     - a check at `publish` that a remote recipe's endpoint is https at a host name. The service's
       transport checks it at each call.
     - one evaluator of the postconditions. `begin_intent`, `begin_inner_intent`, and `end_intent`
-      share `sdp-intents-guards`, and the planner builds the same guards. Its simulation check
+      share `intents-guards`, and the planner builds the same guards. Its simulation check
       evaluates rule 3's guards with the same evaluator, and sums a key's SOL with the same
       account kinds, but its amount checks are its own code.
     - a strict guard for an account of a program that the code does not know. Rule 3 keeps an

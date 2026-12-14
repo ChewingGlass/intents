@@ -7,15 +7,15 @@ use alloc::vec::Vec;
 use crate::state::index::Index;
 use crate::state::wire::SemverV1;
 use anchor_lang::prelude::*;
-use sdp_intents_render::base58;
-use sdp_intents_spec::wire::DocumentKind;
+use intents_render::base58;
+use intents_spec::wire::DocumentKind;
 
 use crate::builder::accounts::Organization;
 use crate::builder::refusal::Stop;
 
 /// The IDL build stores a copy of `SemverV1` with the same layout, so the cast reaches spec's `Display`.
 pub fn version_text(version: &SemverV1) -> String {
-    bytemuck::cast::<SemverV1, sdp_intents_spec::wire::SemverV1>(*version).to_string()
+    bytemuck::cast::<SemverV1, intents_spec::wire::SemverV1>(*version).to_string()
 }
 
 pub fn kind_text(kind: DocumentKind) -> &'static str {
@@ -71,7 +71,7 @@ pub fn authority_text(stored: &Address, organization: &Organization<'_>) -> core
 }
 
 pub fn address_text(address: &Address) -> String {
-    base58(&sdp_intents_spec::Address(address.to_bytes()))
+    base58(&intents_spec::Address(address.to_bytes()))
 }
 
 /// The id of `name` under `organization`, such as `chewing.glass/bpf.program.upgrade@1.1.0`.

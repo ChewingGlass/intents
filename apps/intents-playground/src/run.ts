@@ -1,8 +1,8 @@
 // One run of a request: each HTTP call that the caller makes, in order, and the call that the latest
 // answer asks for next. A run lives only in memory, so a new request or a reload starts a new run.
 
-import type { Answer, ContinueBody, SignStep } from "@sdp/intents-client/service";
-import type { FlowCursor, ReviewedFlowStep } from "@sdp/intents-verifier";
+import type { Answer, ContinueBody, SignStep } from "@intents/client/service";
+import type { FlowCursor, ReviewedFlowStep } from "@intents/verifier";
 import type { Prover } from "@/api";
 import type { BalanceChange } from "@/landed";
 

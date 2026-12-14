@@ -3,14 +3,14 @@
 
 use core::num::NonZeroU16;
 
+use intents_orca_ticks::Direction;
+use intents_planner::Account;
+use intents_spec::whirlpool::WHIRLPOOL_PROGRAM;
+use intents_spec::Address;
 use orca_whirlpools_core::{
     AdaptiveFeeConstantsFacade, AdaptiveFeeVariablesFacade, OracleFacade, TickArrayFacade, TickFacade, WhirlpoolFacade,
     TICK_ARRAY_SIZE,
 };
-use sdp_intents_orca_ticks::Direction;
-use sdp_intents_planner::Account;
-use sdp_intents_spec::whirlpool::WHIRLPOOL_PROGRAM;
-use sdp_intents_spec::Address;
 
 /// `sha256("account:Whirlpool")[..8]`.
 pub(super) const WHIRLPOOL_DISCRIMINATOR: [u8; 8] = [63, 149, 209, 12, 225, 128, 99, 9];

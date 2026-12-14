@@ -80,7 +80,7 @@ function publishedIdl(address) {
   }
 }
 
-run("cargo", ["run", "-q", "-p", "sdp-intents-idl"], { cwd: PROGRAMS, stdio: "inherit" });
+run("cargo", ["run", "-q", "-p", "intents-idl"], { cwd: PROGRAMS, stdio: "inherit" });
 
 const authority = run("solana", ["address", "--keypair", args.keypair]).trim();
 

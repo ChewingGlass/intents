@@ -27,15 +27,15 @@ mod vector_member;
 use anchor_lang::Address;
 use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Signer};
-use sdp_intents_compiler::Catalog;
-use sdp_intents_planner::{Instruction, Plan};
-use sdp_intents_program_testing::{definitions, send_instructions, Documents};
-use sdp_intents_squads::{self as squads, VaultTransaction, ALL_PERMISSIONS};
+use intents_compiler::Catalog;
+use intents_planner::{Instruction, Plan};
+use intents_program_testing::{definitions, send_instructions, Documents};
+use intents_squads::{self as squads, VaultTransaction, ALL_PERMISSIONS};
 
 use crate::fixture::{DocumentTarget, Named, Organization};
 use crate::intents::{catalog, read, report, spec_address, system_transfer};
 use crate::svm::{failure, funded, lamports, svm, Failure, SOL};
-use sdp_intents_spec::wire::DocumentKind;
+use intents_spec::wire::DocumentKind;
 use vector_member::{Member, Scoping};
 
 const TEST_BUILDER_TRANSFER: &str = include_str!("../../../../test-builder/fixtures/test-builder-transfer.json");
@@ -93,15 +93,15 @@ impl Setup {
 fn prepare_for_voter(
     setup: &Setup,
     documents: &Documents,
-    witnesses: &[sdp_intents_planner::Witness<'_>],
+    witnesses: &[intents_planner::Witness<'_>],
     stated_steps: &[Vec<u8>],
 ) -> Result<Plan, Failure> {
-    let request = sdp_intents_planner::PlanRequest {
-        intents: vec![sdp_intents_planner::IntentDocuments { witnesses, stated_steps, ..documents.as_intent() }],
+    let request = intents_planner::PlanRequest {
+        intents: vec![intents_planner::IntentDocuments { witnesses, stated_steps, ..documents.as_intent() }],
         ..documents.request()
     };
 
-    sdp_intents_program_testing::prepare_request(&setup.svm, &request, Vec::new())
+    intents_program_testing::prepare_request(&setup.svm, &request, Vec::new())
         .map_err(|error| failure(format!("{error:?}")))
 }
 
@@ -109,7 +109,7 @@ fn prepare_for_voter(
 fn setup(voter: &Address, permissions: u8) -> Result<Setup, Failure> {
     let mut svm = svm()?;
     let squads_program = solana(&squads::SQUADS_PROGRAM);
-    let squads_binary = sdp_intents_program_testing::fixture_program(
+    let squads_binary = intents_program_testing::fixture_program(
         concat!(env!("CARGO_MANIFEST_DIR"), "/../../crates/program-testing"),
         "squads_v4.so",
     )
@@ -532,6 +532,6 @@ fn send(
     sent.map(drop).map_err(|error| failure(format!("{error:?}")))
 }
 
-fn solana(address: &sdp_intents_spec::Address) -> Address {
+fn solana(address: &intents_spec::Address) -> Address {
     Address::new_from_array(address.0)
 }

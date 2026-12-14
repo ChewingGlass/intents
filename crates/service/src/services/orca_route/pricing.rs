@@ -4,12 +4,12 @@
 use std::collections::HashMap;
 use std::num::NonZeroU64;
 
+use intents_engine::find_program_address;
+use intents_orca_ticks::{array_start, tick_array_window, Direction, TickArrayWindow};
+use intents_planner::Account;
+use intents_spec::whirlpool::WHIRLPOOL_PROGRAM;
+use intents_spec::Address;
 use orca_whirlpools_core::{swap_quote_by_input_token, TickArrayFacade, TickArrays};
-use sdp_intents_engine::find_program_address;
-use sdp_intents_orca_ticks::{array_start, tick_array_window, Direction, TickArrayWindow};
-use sdp_intents_planner::Account;
-use sdp_intents_spec::whirlpool::WHIRLPOOL_PROGRAM;
-use sdp_intents_spec::Address;
 
 use super::pool::{self, Pool};
 

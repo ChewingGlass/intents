@@ -41,10 +41,10 @@ mod witness_flow;
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
-use sdp_intents_engine::{EngineError, Payers, Recipe, Resolution};
-use sdp_intents_guards::guarded_addresses;
-use sdp_intents_spec::wire::DocumentKind;
-use sdp_intents_spec::{Address as SpecAddress, Intent, IntentOptions, RecipeKind};
+use intents_engine::{EngineError, Payers, Recipe, Resolution};
+use intents_guards::guarded_addresses;
+use intents_spec::wire::DocumentKind;
+use intents_spec::{Address as SpecAddress, Intent, IntentOptions, RecipeKind};
 
 use crate::error::RegistryError;
 use crate::instructions::{BeginIntent, BeginIntentArgs};
@@ -265,7 +265,7 @@ fn check_flow(
         flow_accounts.first_chunk::<FLOW_ACCOUNTS>().ok_or(RegistryError::WrongAccount)?;
     let flow_intent = Intent::parse(flow_intent).map_err(|error| refused(error.into()))?;
     let data = version::load(version_account, DocumentKind::Implementation)?;
-    let flow = sdp_intents_spec::Implementation::parse_published(version::document(&data)?)
+    let flow = intents_spec::Implementation::parse_published(version::document(&data)?)
         .map_err(|error| refused(error.into()))?;
     let ids = registry::DocumentIds {
         interface: flow_intent.interface(),
@@ -274,18 +274,18 @@ fn check_flow(
     };
     registry::check_passed_indexes(interface_index, implementation_index, ids)?;
 
-    let binding = sdp_intents_spec::StepBinding {
+    let binding = intents_spec::StepBinding {
         flow,
         flow_intent,
-        step: position & !sdp_intents_spec::RECOVERY_BIT,
-        recovery: position & sdp_intents_spec::RECOVERY_BIT != 0,
+        step: position & !intents_spec::RECOVERY_BIT,
+        recovery: position & intents_spec::RECOVERY_BIT != 0,
         fee_payer: payers.fee,
         rent_payer: payers.rent,
         blanked,
     };
     let step_intent = Intent::parse(intent).map_err(|error| refused(error.into()))?;
 
-    sdp_intents_spec::check_step_binding(&binding, &step_intent).map_err(|_| RegistryError::NotTheFlowStep.into())
+    intents_spec::check_step_binding(&binding, &step_intent).map_err(|_| RegistryError::NotTheFlowStep.into())
 }
 
 /// One `resolve` completes, because every account is in the instruction. Each resolved address

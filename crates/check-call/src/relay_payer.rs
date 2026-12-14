@@ -1,14 +1,14 @@
 //! Where a relayed instruction may name the transaction's fee payer. A relayer's key signs the
 //! whole transaction, so it signs or pays only where the relay program takes a payer. The Kora
 //! gateway, a relayer's wallet and the verifier module all read a relay with this module
-//! (`sdp_intents_client::relay::Relay`). [`PAYER_SLOTS`] states each program's payer slots, and
+//! (`intents_client::relay::Relay`). [`PAYER_SLOTS`] states each program's payer slots, and
 //! `programs/private-earn/tests/payer_slots.rs` fails when a program's `Accounts` struct disagrees.
-//! Onchain, `sdp-intents-inner-intent` keeps an outer signer out of each intent's span.
+//! Onchain, `intents-inner-intent` keeps an outer signer out of each intent's span.
 
-use sdp_intents_planner::{Budget, Instruction, Transaction};
-use sdp_intents_registry_client::instruction_discriminator;
-use sdp_intents_spec::vector_flow::BEGIN_FLOW_STEP;
-use sdp_intents_spec::Address;
+use intents_planner::{Budget, Instruction, Transaction};
+use intents_registry_client::instruction_discriminator;
+use intents_spec::vector_flow::BEGIN_FLOW_STEP;
+use intents_spec::Address;
 
 /// The first account of a relay instruction that names `fee_payer` as a signer or writable where the
 /// program takes no payer.
@@ -109,7 +109,7 @@ pub fn shield_depositor(instruction: &Instruction) -> Option<Address> {
 
 /// A transaction shape that a relayer's gateway admits: one relay instruction for each step, in
 /// order, and each step names the instructions that it accepts. ComputeBudget instructions may
-/// stand anywhere. The gateway (`sdp_intents_client::relay::Relay`) and the registry's test of
+/// stand anywhere. The gateway (`intents_client::relay::Relay`) and the registry's test of
 /// each shape's lamports both read [`RELAY_SHAPES`].
 pub struct RelayShape {
     pub program: Address,
@@ -142,7 +142,7 @@ pub const SHIELD_PRIVATE_DECLARED: usize = 4;
 pub const SHIELD_DEPOSITOR_FROM_END: usize = 3;
 pub const TRANSFER_PRIVATE_DECLARED: usize = 5;
 const SYSTEM_PROGRAM: Address = Address([0; 32]);
-pub const PRIVATE_EARN: Address = sdp_intents_bunker_text::PRIVATE_EARN_PROGRAM;
+pub const PRIVATE_EARN: Address = intents_bunker_text::PRIVATE_EARN_PROGRAM;
 
 /// The most compute units that a relayed Vector transaction may request. A relayed SOL send uses
 /// about 113,000 units, and a Squads execute by a Vector member about 287,000. A two-leg Kamino
@@ -224,7 +224,7 @@ pub fn vector_fee(
             _ => Err("wrong Vector relay shape"),
         })
         .collect::<Result<Vec<_>, _>>()?;
-    let wallet = sdp_intents_registry_client::find_program_address(&[&vector.0], &programs.core)
+    let wallet = intents_registry_client::find_program_address(&[&vector.0], &programs.core)
         .map_err(|_| "invalid Vector system wallet")?;
     let span = SpanOf { vector, wallet, payer };
     let (last, unpaid) = steps.split_last().map_or((*first, Vec::new()), |(last, rest)| {
@@ -262,7 +262,7 @@ impl SpanOf<'_> {
             .checked_sub(if pays_fee { 2 } else { 1 })
             .filter(|count| *count > 0)
             .ok_or("missing Vector relay tail")?;
-        let mut cursor = sdp_intents_spec::cursor::ByteCursor::new(bytes, "truncated Passthrough");
+        let mut cursor = intents_spec::cursor::ByteCursor::new(bytes, "truncated Passthrough");
         let mut accounts = accounts;
         for _ in 0..tail {
             let call = next_vector_call(&mut cursor, &mut accounts)?;
@@ -273,8 +273,8 @@ impl SpanOf<'_> {
 
         let end = next_vector_call(&mut cursor, &mut accounts)?;
         let fee = pays_fee.then(|| next_vector_call(&mut cursor, &mut accounts)).transpose()?;
-        if end.program != sdp_intents_spec::REGISTRY_PROGRAM
-            || end.data != sdp_intents_spec::END_INTENT
+        if end.program != intents_spec::REGISTRY_PROGRAM
+            || end.data != intents_spec::END_INTENT
             || end.accounts.first().map(|meta| meta.address) != Some(*payer)
             || end.accounts.iter().skip(1).any(|meta| meta.address == *payer)
             || !cursor.rest().is_empty()
@@ -306,13 +306,13 @@ impl SpanOf<'_> {
 
 struct VectorRelayCall<'a> {
     program: Address,
-    accounts: &'a [sdp_intents_planner::AccountMeta],
+    accounts: &'a [intents_planner::AccountMeta],
     data: &'a [u8],
 }
 
 fn next_vector_call<'a>(
-    cursor: &mut sdp_intents_spec::cursor::ByteCursor<'a, &'static str>,
-    remaining: &mut &'a [sdp_intents_planner::AccountMeta],
+    cursor: &mut intents_spec::cursor::ByteCursor<'a, &'static str>,
+    remaining: &mut &'a [intents_planner::AccountMeta],
 ) -> Result<VectorRelayCall<'a>, &'static str> {
     let count = usize::from(cursor.byte()?);
     let len = usize::from(cursor.u16()?);
@@ -326,8 +326,8 @@ fn next_vector_call<'a>(
 
 #[cfg(test)]
 mod tests {
-    use sdp_intents_planner::AccountMeta;
-    use sdp_intents_spec::AccountRole;
+    use intents_planner::AccountMeta;
+    use intents_spec::AccountRole;
 
     use super::*;
 

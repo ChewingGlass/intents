@@ -11,11 +11,11 @@
 
 use core::ops::Range;
 
-use sdp_intents_spec::Address;
+use intents_spec::Address;
 
 use crate::shielded::ShieldedSpend;
 use crate::Instruction;
-use sdp_intents_render::MessagePart;
+use intents_render::MessagePart;
 
 mod decode;
 mod error;

@@ -1,7 +1,7 @@
-use sdp_intents_engine::{Chain, Recipe};
-use sdp_intents_registry_client::{builder_program_data_address, IndexView, REGISTRY_PROGRAM};
-use sdp_intents_spec::wire::{DocumentIdV1, DocumentKind};
-use sdp_intents_spec::{Address, Implementation, Intent, RecipeKind};
+use intents_engine::{Chain, Recipe};
+use intents_registry_client::{builder_program_data_address, IndexView, REGISTRY_PROGRAM};
+use intents_spec::wire::{DocumentIdV1, DocumentKind};
+use intents_spec::{Address, Implementation, Intent, RecipeKind};
 
 use crate::registry::{index_address, read_version, version_address};
 use crate::witness::PlannedWitness;

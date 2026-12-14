@@ -1,8 +1,8 @@
 use anchor_lang::prelude::*;
 use bytemuck::Zeroable;
-use sdp_intents_spec::scope::GuardIntentV1;
-use sdp_intents_spec::wire::{DocumentIdV1, PodU64};
-use sdp_intents_spec::Address as SpecAddress;
+use intents_spec::scope::GuardIntentV1;
+use intents_spec::wire::{DocumentIdV1, PodU64};
+use intents_spec::Address as SpecAddress;
 
 use crate::error::GuardError;
 use crate::holdings::Losses;

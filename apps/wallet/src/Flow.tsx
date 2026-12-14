@@ -1,20 +1,20 @@
 // One command's signing: the preview of the text the owner signs, and the signing itself. The
 // page verifies the command's canonical text and renders its guarantees before signing.
 
-import type { InterfaceDefinition } from "@sdp/intents-client/service";
-import type { CommandContext } from "@sdp/intents-command/context";
-import { type Fit, fitOf, needsFit, problemAfterFit } from "@sdp/intents-command/fill/fit";
-import { lookupsOf, lookupsWanted } from "@sdp/intents-command/fill/lookup-reads";
-import { type Matches, type MatchesCall, prepare } from "@sdp/intents-command/fill/prepare";
-import { probesOf, probesWanted } from "@sdp/intents-command/fill/probe-reads";
-import { quotedFit, quotesOf, quotesWanted } from "@sdp/intents-command/fill/quote-reads";
-import type { NewKey } from "@sdp/intents-command/fill/service";
-import { type Lookups, lookupKey, NO_LOOKUPS } from "@sdp/intents-command/lookups";
-import type { Holding } from "@sdp/intents-command/model/holdings";
-import type { Parsed } from "@sdp/intents-command/parse";
-import { type Probes, probeKey } from "@sdp/intents-command/probes";
-import { checked, isComplete } from "@sdp/intents-command/problems";
-import { commandQuoteKey, NO_QUOTES, type Quotes } from "@sdp/intents-command/quotes";
+import type { InterfaceDefinition } from "@intents/client/service";
+import type { CommandContext } from "@intents/command/context";
+import { type Fit, fitOf, needsFit, problemAfterFit } from "@intents/command/fill/fit";
+import { lookupsOf, lookupsWanted } from "@intents/command/fill/lookup-reads";
+import { type Matches, type MatchesCall, prepare } from "@intents/command/fill/prepare";
+import { probesOf, probesWanted } from "@intents/command/fill/probe-reads";
+import { quotedFit, quotesOf, quotesWanted } from "@intents/command/fill/quote-reads";
+import type { NewKey } from "@intents/command/fill/service";
+import { type Lookups, lookupKey, NO_LOOKUPS } from "@intents/command/lookups";
+import type { Holding } from "@intents/command/model/holdings";
+import type { Parsed } from "@intents/command/parse";
+import { type Probes, probeKey } from "@intents/command/probes";
+import { checked, isComplete } from "@intents/command/problems";
+import { commandQuoteKey, NO_QUOTES, type Quotes } from "@intents/command/quotes";
 import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 

@@ -1,13 +1,13 @@
 //! A private transfer on a surfnet that holds Zolana's programs, with Photon and the prover running.
 //! Alice shields 1 SOL and sends Bob 0.25 SOL privately; each wallet then reads its own balance.
 //!
-//!   cargo run -p sdp-intents-privacy-rings --example surfnet -- <rpc> <indexer> <prover>
+//!   cargo run -p intents-privacy-rings --example surfnet -- <rpc> <indexer> <prover>
 
 use std::str::FromStr as _;
 use std::thread::sleep;
 use std::time::Duration;
 
-use sdp_intents_privacy_rings::{Amount, Endpoints, NoteOut, Shielded, ShieldedWallet, Statement};
+use intents_privacy_rings::{Amount, Endpoints, NoteOut, Shielded, ShieldedWallet, Statement};
 use solana_address::Address;
 use solana_keypair::Keypair;
 use spr_client::{sign_transaction, Rpc as _, SolanaRpc};

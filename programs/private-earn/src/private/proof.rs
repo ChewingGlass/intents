@@ -1,8 +1,8 @@
 //! A private spend's proof, and what the program checks it against.
 
 use anchor_lang::prelude::*;
-use sdp_intents_bunker_proof::test_verifiers::{verify_spend, SpendStatement};
-use sdp_intents_bunker_proof::{identity, recovery_hash, RECOVERY_FIELDS};
+use intents_bunker_proof::test_verifiers::{verify_spend, SpendStatement};
+use intents_bunker_proof::{identity, recovery_hash, RECOVERY_FIELDS};
 
 use crate::error::PrivateEarnError;
 use crate::pool::SpendFacts;

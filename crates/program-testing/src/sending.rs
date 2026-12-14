@@ -2,9 +2,9 @@ use anchor_v2_testing::litesvm::types::{FailedTransactionMetadata, TransactionMe
 use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Message, VersionedMessage, VersionedTransaction};
 
-use sdp_intents_message::{solana_address, MessageVersion, WireMessage};
-use sdp_intents_planner::{Instruction, Plan, Transaction};
-use sdp_intents_spec::Address;
+use intents_message::{solana_address, MessageVersion, WireMessage};
+use intents_planner::{Instruction, Plan, Transaction};
+use intents_spec::Address;
 
 use crate::convert::instructions;
 
@@ -44,7 +44,7 @@ pub fn send_instructions(
     let transaction = Transaction {
         fee_payer: *fee_payer,
         instructions: instructions.to_vec(),
-        budget: sdp_intents_planner::Budget::MAXIMUM,
+        budget: intents_planner::Budget::MAXIMUM,
         priority_fee_lamports: 0,
     };
 

@@ -1,12 +1,12 @@
-use sdp_intents_check_call::relay_payer::{vector_fee, RELAY_BUDGET};
-use sdp_intents_check_call::vector::{
+use intents_check_call::relay_payer::{vector_fee, RELAY_BUDGET};
+use intents_check_call::vector::{
     bind_message, derive_wallet, GuardAccounts, VectorCall, VectorPrograms, VectorTerms, VectorWallet,
 };
-use sdp_intents_message::{MessageVersion, WireMessage};
-use sdp_intents_planner::Transaction;
-use sdp_intents_program_testing::send_v1_transaction;
-use sdp_intents_spec::vector_identity::VectorIdentityTail;
-use sdp_intents_vector_text::Cluster;
+use intents_message::{MessageVersion, WireMessage};
+use intents_planner::Transaction;
+use intents_program_testing::send_v1_transaction;
+use intents_spec::vector_identity::VectorIdentityTail;
+use intents_vector_text::Cluster;
 
 use super::*;
 

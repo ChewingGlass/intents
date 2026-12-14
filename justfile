@@ -7,13 +7,13 @@ fmt:
 check:
     cargo fmt --all -- --check
     cargo clippy --workspace --all-targets -- -D warnings
-    cargo build -q -p sdp-intents-engine --target thumbv7em-none-eabi
-    cargo build -q -p sdp-intents-verifier-wasm --target wasm32-unknown-unknown
+    cargo build -q -p intents-engine --target thumbv7em-none-eabi
+    cargo build -q -p intents-verifier-wasm --target wasm32-unknown-unknown
     RUSTDOCFLAGS="-D warnings" cargo doc -q --no-deps --workspace
-    cargo run -q -p sdp-intents-cli -- lint
+    cargo run -q -p intents-cli -- lint
 
 lint-definitions *paths:
-    cargo run -q -p sdp-intents-cli -- lint {{paths}}
+    cargo run -q -p intents-cli -- lint {{paths}}
 
 build:
     cargo build --workspace
@@ -31,17 +31,17 @@ build-programs:
 # The IDL of each Anchor program, in `programs/target/idl`. `deploy-surfnet.mjs` places each one
 # beside its program, so that Solana Explorer decodes the instructions.
 idl:
-    cd programs && cargo run -q -p sdp-intents-idl
+    cd programs && cargo run -q -p intents-idl
 
 # The bunker circuits' prover as WebAssembly, in `apps/intents-playground/public/prover`. Needs the
 # `wasm-bindgen` CLI at the version that `crates/prover-wasm` pins.
 build-prover:
     node apps/intents-playground/build-prover.mjs
 
-# The verifier as WebAssembly, in `packages/sdp-intents-verifier/wasm`. The playground and the e2e
+# The verifier as WebAssembly, in `packages/intents-verifier/wasm`. The playground and the e2e
 # verify with it.
 build-verifier:
-    node packages/sdp-intents-verifier/build-wasm.mjs
+    node packages/intents-verifier/build-wasm.mjs
 
 # The mainnet programs that the tests run, checked against their pinned hashes.
 fetch-programs:
@@ -66,14 +66,14 @@ surfnet:
 # The whole flow against a running surfnet: place the programs, publish the definitions, then plan,
 # verify, and send intents with every onchain check on, then send one privately through the ring.
 e2e rpc="http://127.0.0.1:8899": build-programs build-verifier fetch-zolana
-    cargo build -q -p sdp-intents-cli -p sdp-intents-service -p sdp-intents-test-provider -p sdp-intents-local-wallet
+    cargo build -q -p intents-cli -p intents-service -p intents-test-provider -p intents-local-wallet
     node programs/tools/deploy-surfnet.mjs {{rpc}}
     node e2e/run.mjs {{rpc}}
 
 # A Vector wallet as a Squads v4 member against a running surfnet: it proposes, approves, and
 # executes a transfer from the multisig's vault through the service.
 e2e-squads rpc="http://127.0.0.1:8899": build-programs
-    cargo build -q -p sdp-intents-cli -p sdp-intents-service -p sdp-intents-local-wallet
+    cargo build -q -p intents-cli -p intents-service -p intents-local-wallet
     node programs/tools/deploy-surfnet.mjs {{rpc}}
     node e2e/vector-programs.mjs {{rpc}}
     node e2e/squads.mjs {{rpc}}
@@ -92,22 +92,22 @@ bunker-keys:
 # A bunker owner's private spends (`crates/private-earn-spike/tests/bunker.rs`) against the surfnet
 # that `spike-private-earn` needs.
 spike-bunker: build-programs build-private-earn
-    cargo test -p sdp-intents-private-earn-spike --features private-earn --test bunker -- --ignored --nocapture
+    cargo test -p intents-private-earn-spike --features private-earn --test bunker -- --ignored --nocapture
 
 # The private Earn spike (`packages/sdp-intents/specs/private-earn-spike.md`) against a running
 # surfnet with Privacy Rings, Photon, and the prover (`just surfnet`, `deploy-surfnet.mjs`, `just zolana`).
 spike-private-earn: build-programs
-    cargo test -p sdp-intents-private-earn-spike --features private-earn --test surfnet -- --ignored --nocapture --test-threads 1
+    cargo test -p intents-private-earn-spike --features private-earn --test surfnet -- --ignored --nocapture --test-threads 1
 
 # A surfnet for `apps/intents-playground`: place the programs, fund the playground wallets, publish
 # the definitions, then serve the API with those wallets. It runs in the foreground.
 playground rpc="http://127.0.0.1:8899" kora="": build-programs build-private-earn idl build-verifier build-prover fetch-zolana
-    cargo build -q -p sdp-intents-cli -p sdp-intents-test-provider -p sdp-intents-local-wallet
-    cargo build -q -p sdp-intents-service --features private-bunker
-    cargo build -q -p sdp-intents-private-earn-spike --features private-earn --bin bunker-setup
+    cargo build -q -p intents-cli -p intents-test-provider -p intents-local-wallet
+    cargo build -q -p intents-service --features private-bunker
+    cargo build -q -p intents-private-earn-spike --features private-earn --bin bunker-setup
     node programs/tools/deploy-surfnet.mjs {{rpc}}
     node e2e/playground.mjs {{rpc}}
-    bash -c 'trap "kill 0" EXIT; node programs/tools/zolana-services.mjs {{rpc}} & node adapters/jupiter.mjs & ./target/debug/sdp-intents-test-provider {{rpc}} & sleep 3 && ./target/debug/sdp-intents-local-wallet --rpc {{rpc}} --wallets target/playground/wallets --ring-indexer http://127.0.0.1:8784 --ring-asset EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v & node programs/tools/playground-service.mjs {{rpc}} {{kora}}'
+    bash -c 'trap "kill 0" EXIT; node programs/tools/zolana-services.mjs {{rpc}} & node adapters/jupiter.mjs & ./target/debug/intents-test-provider {{rpc}} & sleep 3 && ./target/debug/intents-local-wallet --rpc {{rpc}} --wallets target/playground/wallets --ring-indexer http://127.0.0.1:8784 --ring-asset EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v & node programs/tools/playground-service.mjs {{rpc}} {{kora}}'
 
 build-kora:
     node programs/tools/build-kora.mjs
@@ -118,7 +118,7 @@ playground-kora rpc="http://127.0.0.1:8899": build-kora
 # A Vector wallet through the service on a surfnet: place the Vector programs, then open an open and
 # a scoped wallet and send SOL from each. Kora relays one send when `E2E_KORA` names it.
 e2e-vector rpc="http://127.0.0.1:8899": build-programs
-    cargo build -q -p sdp-intents-cli -p sdp-intents-service
+    cargo build -q -p intents-cli -p intents-service
     node programs/tools/deploy-surfnet.mjs {{rpc}}
     node e2e/vector-programs.mjs {{rpc}}
     node e2e/vector.mjs {{rpc}}

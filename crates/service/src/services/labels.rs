@@ -4,12 +4,12 @@
 
 use serde_json::{json, Value};
 
-use sdp_intents_chain::Freshness;
-use sdp_intents_client::json::{base58, from_base58};
-use sdp_intents_planner::{Name, NameSource};
-use sdp_intents_registry_client::{labels_address, organization_address};
-use sdp_intents_spec::labels::Labels;
-use sdp_intents_spec::{Address, REGISTRY_PROGRAM};
+use intents_chain::Freshness;
+use intents_client::json::{base58, from_base58};
+use intents_planner::{Name, NameSource};
+use intents_registry_client::{labels_address, organization_address};
+use intents_spec::labels::Labels;
+use intents_spec::{Address, REGISTRY_PROGRAM};
 
 use crate::error::ServiceError;
 use crate::Service;

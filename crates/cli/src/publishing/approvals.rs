@@ -1,7 +1,7 @@
-use sdp_intents_compiler::Id;
-use sdp_intents_registry_client::Approval;
-use sdp_intents_spec::wire::DocumentKind;
-use sdp_intents_spec::Address;
+use intents_compiler::Id;
+use intents_registry_client::Approval;
+use intents_spec::wire::DocumentKind;
+use intents_spec::Address;
 
 use crate::lint::publisher;
 use crate::tree::Kind;

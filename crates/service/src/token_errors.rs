@@ -2,8 +2,8 @@
 //! names follow `TokenError` of `spl-token-interface`. The first 20 errors of Token-2022 are the
 //! Token program's. A test pins the table against the error enums of both programs.
 
-use sdp_intents_client::json::base58;
-use sdp_intents_spec::token::{TOKEN_2022_PROGRAM, TOKEN_PROGRAM};
+use intents_client::json::base58;
+use intents_spec::token::{TOKEN_2022_PROGRAM, TOKEN_PROGRAM};
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct TokenErrorText {

@@ -1,12 +1,12 @@
-use sdp_intents_engine::{Chain, NoAccounts, Recipe};
-use sdp_intents_spec::{Address, RecipeKind};
+use intents_engine::{Chain, NoAccounts, Recipe};
+use intents_spec::{Address, RecipeKind};
 
 use crate::onchain::{OnchainChecks, OnchainInputs};
 use crate::plan::{Built, PlannedIntent};
 use crate::remote::{self};
 use crate::verify::{Snapshot, Verification};
 use crate::{Account, Instruction, PlanError, SimulationResult, Transaction};
-use sdp_intents_render::{MessagePart, Name, Values};
+use intents_render::{MessagePart, Name, Values};
 
 use super::{Checking, ObservedAccount, Segment, SegmentPlanner, State};
 impl<'a> SegmentPlanner<'a> {
@@ -148,7 +148,7 @@ impl<'a> SegmentPlanner<'a> {
         self.recipe.implementation().cluster()
     }
 
-    /// The implementation's names (`sdp_intents_render::Name`). They apply to the segment's message
+    /// The implementation's names (`intents_render::Name`). They apply to the segment's message
     /// and to each nested message.
     pub(super) fn names<C: Chain>(&self, chain: &C) -> Result<Vec<Name>, PlanError> {
         let values = Values::new(&self.recipe, chain);

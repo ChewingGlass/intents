@@ -11,9 +11,9 @@
 //! A mint whose mint authority is a kept key, before the span or, for a new mint, after it, grows its
 //! supply by at most the inflows of that mint that the postconditions state.
 
-use sdp_intents_engine::token::{is_mint, DelegationState, OWNER};
-use sdp_intents_engine::{associated_token_account, Condition};
-use sdp_intents_spec::Address;
+use intents_engine::token::{is_mint, DelegationState, OWNER};
+use intents_engine::{associated_token_account, Condition};
+use intents_spec::Address;
 
 use crate::guards::{field, GuardInputs, GuardedAccount, NewAccountGuard};
 use crate::kinds::{key_at, AccountState};
@@ -155,7 +155,7 @@ pub(crate) fn u64_at(data: &[u8], offset: usize) -> Option<u64> {
     data.get(offset..)?.first_chunk::<8>().map(|bytes| u64::from_le_bytes(*bytes))
 }
 
-/// A token account field's offset, which `sdp_intents_spec::token` keeps below 165.
+/// A token account field's offset, which `intents_spec::token` keeps below 165.
 fn offset(at: usize) -> u16 {
     u16::try_from(at).unwrap_or(u16::MAX)
 }

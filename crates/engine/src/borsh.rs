@@ -1,8 +1,8 @@
 //! Checks that bytes hold one borsh value of a value type. `Recipe::bind` checks every input once,
 //! so a later read of an input never reaches past it.
 
-use sdp_intents_spec::wire::OutputV1;
-use sdp_intents_spec::{BaseType, ValueType};
+use intents_spec::wire::OutputV1;
+use intents_spec::{BaseType, ValueType};
 
 /// The `u32` length before a borsh string, byte vector, or vector.
 pub(crate) const LENGTH_PREFIX: usize = 4;

@@ -1,8 +1,8 @@
-import { NO_LOOKUPS } from "@sdp/intents-command/lookups";
-import { NO_PROBES } from "@sdp/intents-command/probes";
-import { NO_QUOTES } from "@sdp/intents-command/quotes";
-import { OFFERED } from "@sdp/intents-command/test/definitions";
-import { BOB, VAULT } from "@sdp/intents-command/test/wallet";
+import { NO_LOOKUPS } from "@intents/command/lookups";
+import { NO_PROBES } from "@intents/command/probes";
+import { NO_QUOTES } from "@intents/command/quotes";
+import { OFFERED } from "@intents/command/test/definitions";
+import { BOB, VAULT } from "@intents/command/test/wallet";
 import { describe, expect, it } from "vitest";
 
 import type { MultisigAccount, Proposal } from "@/data";

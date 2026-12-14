@@ -1,8 +1,8 @@
 use alloc::vec::Vec;
-use sdp_intents_spec::builder::IndexedInstructions;
-use sdp_intents_spec::cursor::ByteCursor;
-use sdp_intents_spec::verify_args::{SegmentLayoutView, SEGMENT_LAYOUT_LEN};
-use sdp_intents_spec::{Address, SpecError};
+use intents_spec::builder::IndexedInstructions;
+use intents_spec::cursor::ByteCursor;
+use intents_spec::verify_args::{SegmentLayoutView, SEGMENT_LAYOUT_LEN};
+use intents_spec::{Address, SpecError};
 
 use crate::invocation::{compact_parts, CheckParts};
 use crate::{Invocation, VersionIds, WireResult};

@@ -2,8 +2,8 @@
 // of each guarantee. The interface page shows them in place of its templates, so the page renders no
 // template itself.
 
-import type { Answer } from "@sdp/intents-client/service";
-import { createStore } from "@sdp/intents-client/store";
+import type { Answer } from "@intents/client/service";
+import { createStore } from "@intents/client/store";
 import { useSyncExternalStore } from "react";
 
 export interface Rendered {

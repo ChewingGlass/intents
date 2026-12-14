@@ -3,13 +3,13 @@
 //! A mint that an implementation binds to an output resolves first, with the amounts at zero. Those
 //! reads are live, so the plan reads the same accounts from the cache.
 
-use sdp_intents_chain::{CachedRpc, Freshness};
-use sdp_intents_compiler::{
+use intents_chain::{CachedRpc, Freshness};
+use intents_compiler::{
     bound_outputs, decimal_mints, mint_decimals, with_base_units, with_zero_amounts, BoundMint, BoundOutput, Catalog,
     CompiledIntent, MintAccount, MintDecimals,
 };
-use sdp_intents_planner::{BoundOutputSearch, BoundOutputStep, Payers};
-use sdp_intents_spec::Address;
+use intents_planner::{BoundOutputSearch, BoundOutputStep, Payers};
+use intents_spec::Address;
 use serde_json::Value;
 
 use crate::ServiceError;
@@ -43,10 +43,7 @@ pub async fn in_base_units(
             mint_decimals(mint, account).map(|decimals| MintDecimals { mint: *mint, decimals }).ok_or_else(|| {
                 ServiceError::refused(
                     "notAMint",
-                    format!(
-                        "{} is not a mint, so an amount of it has no decimals",
-                        sdp_intents_client::json::base58(mint)
-                    ),
+                    format!("{} is not a mint, so an amount of it has no decimals", intents_client::json::base58(mint)),
                 )
             })
         })

@@ -6,12 +6,12 @@ import { copyFileSync, mkdirSync } from "node:fs";
 
 const ROOT = new URL("../../", import.meta.url).pathname;
 const TARGET = "wasm32-unknown-unknown";
-const BUILT = `${ROOT}target/${TARGET}/release/sdp_intents_verifier_wasm.wasm`;
+const BUILT = `${ROOT}target/${TARGET}/release/intents_verifier_wasm.wasm`;
 const OUT = new URL("./wasm/", import.meta.url).pathname;
 
 execFileSync(
   "cargo",
-  ["build", "--locked", "--release", "-p", "sdp-intents-verifier-wasm", "--target", TARGET],
+  ["build", "--locked", "--release", "-p", "intents-verifier-wasm", "--target", TARGET],
   { cwd: ROOT, stdio: "inherit" }
 );
 mkdirSync(OUT, { recursive: true });

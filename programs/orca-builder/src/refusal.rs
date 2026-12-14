@@ -1,5 +1,5 @@
-use sdp_intents_builder::refusal::common::{self, Common};
-pub use sdp_intents_builder::refusal::finish;
+use intents_builder::refusal::common::{self, Common};
+pub use intents_builder::refusal::finish;
 
 /// A precondition that the builder reads from the accounts and that does not hold.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -26,7 +26,7 @@ pub enum Refusal {
     NothingToRemove,
 }
 
-impl sdp_intents_builder::refusal::Refusal for Refusal {
+impl intents_builder::refusal::Refusal for Refusal {
     fn code(self) -> &'static str {
         match self {
             Self::NoPool => "noPool",
@@ -78,11 +78,11 @@ impl sdp_intents_builder::refusal::Refusal for Refusal {
     }
 }
 
-pub type Stop = sdp_intents_builder::refusal::Stop<Refusal>;
+pub type Stop = intents_builder::refusal::Stop<Refusal>;
 
 #[cfg(test)]
 mod tests {
-    use sdp_intents_builder::refusal::Refusal as _;
+    use intents_builder::refusal::Refusal as _;
 
     use super::*;
 

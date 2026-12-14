@@ -5,9 +5,9 @@ use solana_commitment_config::CommitmentConfig;
 use solana_rpc_client_api::config::{RpcAccountInfoConfig, RpcProgramAccountsConfig};
 use solana_rpc_client_api::filter::{Memcmp, RpcFilterType};
 
-use sdp_intents_client::rpc;
-use sdp_intents_planner::Account;
-use sdp_intents_spec::Address;
+use intents_client::rpc;
+use intents_planner::Account;
+use intents_spec::Address;
 
 use crate::calls::RpcMethod;
 use crate::follows::Admission;

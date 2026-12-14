@@ -14,11 +14,11 @@
 
 use serde_json::{Map, Value};
 
-use sdp_intents_chain::Freshness;
-use sdp_intents_client::fresh_address;
-use sdp_intents_client::json::base58;
-use sdp_intents_planner::{AccountMap, CheckStep, Funder, StatedCheck};
-use sdp_intents_spec::Address;
+use intents_chain::Freshness;
+use intents_client::fresh_address;
+use intents_client::json::base58;
+use intents_planner::{AccountMap, CheckStep, Funder, StatedCheck};
+use intents_spec::Address;
 
 use crate::error::ServiceError;
 use crate::registry::{catalog, IntentReference, Registry};
@@ -103,7 +103,7 @@ fn reference(intent: &Value) -> Result<IntentReference, ServiceError> {
     let range = |key: &str| {
         let text = intent.get(key).and_then(Value::as_str).unwrap_or_default();
 
-        sdp_intents_compiler::IdRange::parse(text).map_err(ServiceError::invalid_request)
+        intents_compiler::IdRange::parse(text).map_err(ServiceError::invalid_request)
     };
 
     Ok(IntentReference {

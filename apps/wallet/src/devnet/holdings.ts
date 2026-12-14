@@ -1,7 +1,7 @@
 // An owner's token balances on devnet: every token account under the two token programs that the
 // spec knows. `devnet/token-names.ts` names the mints.
 
-import { fromBase64 } from "@sdp/intents-client/encoding";
+import { fromBase64 } from "@intents/client/encoding";
 import { z } from "zod";
 
 import { fail } from "@/devnet/errors";

@@ -12,11 +12,11 @@
 
 use serde_json::{json, Map, Value};
 
-use sdp_intents_chain::{Confirmed, Freshness, SearchBound, SearchLimit};
-use sdp_intents_client::json::from_base58;
-use sdp_intents_compiler::{borsh_from_json, mint_decimals, IdRange, MintAccount};
-use sdp_intents_engine::decode_event;
-use sdp_intents_spec::{Address, BaseType, Implementation, LandedSource, ValueType};
+use intents_chain::{Confirmed, Freshness, SearchBound, SearchLimit};
+use intents_client::json::from_base58;
+use intents_compiler::{borsh_from_json, mint_decimals, IdRange, MintAccount};
+use intents_engine::decode_event;
+use intents_spec::{Address, BaseType, Implementation, LandedSource, ValueType};
 
 use super::conditions::Bound;
 use super::flow::{Bindings, Flow};
@@ -112,7 +112,7 @@ impl Wanted {
     fn matching(
         &self,
         view: &Implementation<'_>,
-        transaction: &sdp_intents_planner::LandedTransaction,
+        transaction: &intents_planner::LandedTransaction,
     ) -> Result<Vec<Vec<u8>>, ServiceError> {
         let matches = |data: &[u8]| -> Result<bool, ServiceError> {
             let Some(decoded) = decode_event(view, self.index, data).map_err(engine_error)? else { return Ok(false) };
@@ -179,7 +179,7 @@ impl MatchedEvent {
         &self,
         view: &Implementation<'i>,
         data: &'d [u8],
-    ) -> Result<sdp_intents_engine::DecodedEvent<'i, 'd>, ServiceError> {
+    ) -> Result<intents_engine::DecodedEvent<'i, 'd>, ServiceError> {
         decode_event(view, self.index, data)
             .map_err(engine_error)?
             .ok_or_else(|| ServiceError::refused("flow", "the matched event no longer decodes"))
@@ -343,7 +343,7 @@ impl LandedOutput {
             Some(display) => json!({
                 "amount": text(&value),
                 "decimals": display.decimals,
-                "uiAmountString": sdp_intents_planner::with_decimals(text(&value), Some(display.decimals)),
+                "uiAmountString": intents_planner::with_decimals(text(&value), Some(display.decimals)),
                 "mint": display.mint,
             }),
             None => value,
@@ -457,7 +457,7 @@ fn text(value: &Value) -> String {
     value.as_str().map_or_else(|| value.to_string(), str::to_owned)
 }
 
-fn engine_error(error: sdp_intents_engine::EngineError) -> ServiceError {
+fn engine_error(error: intents_engine::EngineError) -> ServiceError {
     ServiceError::refused("eventLayout", error.to_string())
 }
 
@@ -470,7 +470,7 @@ mod tests {
     /// The bytes of `hastra.wylds.vault.redeem`, which ends with the outcome `fulfilled`.
     fn redeem() -> Vec<u8> {
         let read = |path: &str| std::fs::read_to_string(format!("{DEFINITIONS}/{path}")).unwrap();
-        let mut catalog = sdp_intents_compiler::Catalog::default().with_publisher("chewing.glass", Address([7; 32]));
+        let mut catalog = intents_compiler::Catalog::default().with_publisher("chewing.glass", Address([7; 32]));
 
         for path in ["vault/redemption", "vault/redeem", "vault/requestWithdrawal", "vault/cancelRequest"] {
             catalog.compile_interface(&read(&format!("interfaces/{path}.json"))).unwrap();

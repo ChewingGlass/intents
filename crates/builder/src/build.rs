@@ -1,10 +1,10 @@
 use alloc::vec::Vec;
 
 use bytemuck::bytes_of;
+use intents_spec::builder::ResultKind;
 use pinocchio::account::AccountView;
 use pinocchio::address::Address;
 use pinocchio::cpi::set_return_data;
-use sdp_intents_spec::builder::ResultKind;
 use solana_instruction::syscalls::get_stack_height;
 
 use crate::layout::{self, Section};
@@ -105,9 +105,8 @@ impl<'a> Build<'a> {
             }
             StatedBytes::Stated { bytes, used } => {
                 let bump = *bytes.get(*used).ok_or(BuildError::WrongBumps)?;
-                let program = sdp_intents_spec::Address(program.to_bytes());
-                let address =
-                    sdp_intents_engine::program_address(seeds, bump, &program).ok_or(BuildError::WrongBumps)?;
+                let program = intents_spec::Address(program.to_bytes());
+                let address = intents_engine::program_address(seeds, bump, &program).ok_or(BuildError::WrongBumps)?;
                 *used = used.saturating_add(1);
 
                 Ok(Address::new_from_array(address.0))

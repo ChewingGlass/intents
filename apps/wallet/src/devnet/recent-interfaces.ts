@@ -1,4 +1,4 @@
-import { withoutVersion } from "@sdp/intents-command/model/offered";
+import { withoutVersion } from "@intents/command/model/offered";
 
 import type { HistoryEntry } from "@/devnet/history";
 

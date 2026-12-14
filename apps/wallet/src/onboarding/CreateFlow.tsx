@@ -1,5 +1,5 @@
+import { type Mnemonic, newMnemonic } from "@intents/owner-keys/mnemonic";
 import { RiAlertFill } from "@remixicon/react";
-import { type Mnemonic, newMnemonic } from "@sdp/owner-keys/mnemonic";
 import { Alert } from "@solana/ui/alert";
 import { Button } from "@solana/ui/button";
 import { Card } from "@solana/ui/card";

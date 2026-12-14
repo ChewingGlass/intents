@@ -3,8 +3,8 @@
 //! emitted, and reports the outcome's landed outputs. An outcome output is a landed binding, which
 //! reads the outcome's own event.
 
-use sdp_intents_spec::wire::{EventFilterV1, OutcomeV1, RangeV1};
-use sdp_intents_spec::{BaseType, LandedSource};
+use intents_spec::wire::{EventFilterV1, OutcomeV1, RangeV1};
+use intents_spec::{BaseType, LandedSource};
 
 use super::Build;
 use crate::diagnostic::{Code, Diagnostic};
@@ -89,7 +89,7 @@ impl Build<'_, '_> {
     }
 
     /// Only the outcome's event is known when the flow ends, so an output reads that event.
-    fn reads_event(&mut self, binding: &sdp_intents_spec::wire::LandedV1, event: u8, node: &Node<'_>) -> bool {
+    fn reads_event(&mut self, binding: &intents_spec::wire::LandedV1, event: u8, node: &Node<'_>) -> bool {
         let read = match binding.source() {
             Ok(LandedSource::Sum { event: read, .. }) => Some(read),
             Ok(LandedSource::Increase { .. } | LandedSource::Decrease { .. }) | Err(_) => None,

@@ -45,7 +45,7 @@ fn the_derivation_message_is_a_v0_message() {
     let payload = core::str::from_utf8(DERIVATION_PAYLOAD).unwrap();
     let wire = v0_wire(&DERIVATION_DOMAIN, MessageFormat::RestrictedAscii, &[OWNER]);
 
-    assert_eq!(signed(&wire, payload), derivation_message(&sdp_intents_spec::Address(OWNER)));
+    assert_eq!(signed(&wire, payload), derivation_message(&intents_spec::Address(OWNER)));
 }
 
 #[test]

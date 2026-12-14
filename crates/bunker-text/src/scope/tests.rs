@@ -1,8 +1,8 @@
 use alloc::format;
 use alloc::string::{String, ToString};
 
+use intents_spec::wire::{DocumentIdV1, PodU16, SemverV1};
 use proptest::prelude::*;
-use sdp_intents_spec::wire::{DocumentIdV1, PodU16, SemverV1};
 
 use super::*;
 

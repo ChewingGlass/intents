@@ -5,14 +5,14 @@
 //! form does.
 //!
 //! A stored message can also load keys from address lookup tables, as a v0 message does.
-//! `sdp_intents_message::ResolvedKeys` owns the two orders of the loaded keys.
+//! `intents_message::ResolvedKeys` owns the two orders of the loaded keys.
 
 use alloc::vec;
 use alloc::vec::Vec;
 
-use sdp_intents_engine::MessageInstruction;
-use sdp_intents_message::{MessageKey, ResolvedKeys, TableLookup};
-use sdp_intents_spec::{AccountRole, Address};
+use intents_engine::MessageInstruction;
+use intents_message::{MessageKey, ResolvedKeys, TableLookup};
+use intents_spec::{AccountRole, Address};
 
 /// The keys in the order that Squads requires, and the message bytes.
 #[derive(Clone, Debug, PartialEq, Eq)]

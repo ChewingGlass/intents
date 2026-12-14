@@ -1,5 +1,5 @@
 use anchor_lang::prelude::*;
-use sdp_intents_spec::labels::{HEADER_LEN, LABELS_SEED};
+use intents_spec::labels::{HEADER_LEN, LABELS_SEED};
 
 use crate::error::RegistryError;
 use crate::state::labels;
@@ -54,7 +54,7 @@ pub fn add_labels(ctx: &mut Context<AddLabels>, args: ChangeLabelsArgs) -> Resul
     labels::initialize(&mut view, accounts.owner.address(), args.name_hash)?;
 
     for ((address, label), kind) in args.addresses.iter().zip(&args.labels).zip(&args.kinds) {
-        labels::add(&mut view, accounts.payer.as_ref(), sdp_intents_spec::Address(*address), label, kind)?;
+        labels::add(&mut view, accounts.payer.as_ref(), intents_spec::Address(*address), label, kind)?;
     }
 
     Ok(())

@@ -2,10 +2,10 @@ use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
 use bytemuck::Zeroable;
-use sdp_intents_spec::scope::{GuardReceiptV1, GuardedScratch};
-use sdp_intents_spec::scratch::IntentScratch;
-use sdp_intents_spec::wire::PodU64;
-use sdp_intents_spec::REGISTRY_PROGRAM;
+use intents_spec::scope::{GuardReceiptV1, GuardedScratch};
+use intents_spec::scratch::IntentScratch;
+use intents_spec::wire::PodU64;
+use intents_spec::REGISTRY_PROGRAM;
 
 use crate::admin::{checked_config, now};
 use crate::authenticate::authenticate_vector;

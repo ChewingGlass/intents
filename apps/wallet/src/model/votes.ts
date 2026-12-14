@@ -2,8 +2,8 @@
 // each offered action whose verb starts with its word, so the registry names every action that a
 // button starts. Where two such actions fit one proposal, each button says its whole verb.
 
-import { capitalized } from "@sdp/intents-command/model/inputs";
-import type { RowAction } from "@sdp/intents-command/row-actions";
+import { capitalized } from "@intents/command/model/inputs";
+import type { RowAction } from "@intents/command/row-actions";
 
 import type { MultisigAccount, Proposal } from "@/data";
 

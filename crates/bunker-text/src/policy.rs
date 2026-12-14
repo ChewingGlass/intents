@@ -2,9 +2,9 @@ use alloc::borrow::ToOwned;
 use alloc::format;
 use alloc::string::String;
 use core::num::NonZeroU32;
-use sdp_intents_render::utc_time;
+use intents_render::utc_time;
 
-use sdp_intents_spec::SpecError;
+use intents_spec::SpecError;
 
 /// How far before the Clock that it reads a text's `Valid from` starts. A load-balanced RPC's nodes
 /// can lag one another, and a node behind the one that the planner read still accepts the text.

@@ -16,7 +16,7 @@
 //!
 //! The compiler checks the rest of what a command needs: a display names every required input, and
 //! an implementation's message prints every input that it declares. The caller sets the level of
-//! these findings. `sdp-intents lint` blocks them, except where its UX baseline holds them for a
+//! these findings. `intents lint` blocks them, except where its UX baseline holds them for a
 //! published document.
 
 mod bounds;

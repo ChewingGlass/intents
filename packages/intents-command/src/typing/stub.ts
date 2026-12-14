@@ -10,7 +10,7 @@ import type {
   Candidate,
   InterfaceDefinition,
   ReadAmount,
-} from "@sdp/intents-client/service";
+} from "@intents/client/service";
 
 import { referencedInput, referencedOutput } from "#/model/inputs";
 import { withoutVersion } from "#/model/offered";

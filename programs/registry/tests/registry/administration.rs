@@ -8,11 +8,11 @@
 use anchor_lang::Address;
 use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Signer};
+use intents_planner::Plan;
+use intents_program_testing::{prepare, Documents};
+use intents_spec::wire::{DocumentKind, SemverV1};
 use registry::state::index::Index;
 use registry::state::semver;
-use sdp_intents_planner::Plan;
-use sdp_intents_program_testing::{prepare, Documents};
-use sdp_intents_spec::wire::{DocumentKind, SemverV1};
 
 use crate::client::{self, version, IndexChange};
 use crate::fixture::{write_buffer, Named, Organization};
@@ -127,7 +127,7 @@ impl Setup {
     fn plan(&self, operation: (&str, &str), inputs: &str) -> Result<Plan, Failure> {
         let documents = administration_documents(&self.organization, operation, inputs, &self.payer.pubkey())?;
         let plan = prepare(&self.svm, &documents).map_err(|error| failure(error.to_string()))?;
-        let verified = sdp_intents_program_testing::verify(&self.svm, &plan.transaction)
+        let verified = intents_program_testing::verify(&self.svm, &plan.transaction)
             .map_err(|error| failure(format!("{error:?}")))?;
 
         match verified.message == plan.message {
@@ -198,7 +198,7 @@ fn the_approve_authority_approves_a_version_that_the_message_names() {
         setup.authority()
     );
     assert!(plan.message.contains(&expected), "{}", plan.message);
-    assert_eq!(sdp_intents_program_testing::built(&plan).len(), 1);
+    assert_eq!(intents_program_testing::built(&plan).len(), 1);
 
     setup.send(&plan).unwrap();
     assert_eq!(setup.approvals(), approvals(&[version(2, 0, 1), version(2, 1, 0)], true));
@@ -218,7 +218,7 @@ fn an_approval_after_an_unlisting_names_only_the_version_that_it_approves() {
 
     let back = setup.plan(OPERATIONS[0], &setup.approval_inputs("chewing.glass/bpf.program.upgrade@2.1.0")).unwrap();
     assert!(back.message.contains("approved versions after: 2.1.0;"), "{}", back.message);
-    assert_eq!(sdp_intents_program_testing::built(&back).len(), 1);
+    assert_eq!(intents_program_testing::built(&back).len(), 1);
     setup.send(&back).unwrap();
     assert_eq!(setup.approvals(), approvals(&[version(2, 1, 0)], true));
 }
@@ -486,7 +486,7 @@ fn publishing_a_new_implementation_creates_its_index() {
         "{}",
         plan.message
     );
-    assert_eq!(sdp_intents_program_testing::built(&plan).len(), 1, "publish creates the index");
+    assert_eq!(intents_program_testing::built(&plan).len(), 1, "publish creates the index");
 
     setup.send(&plan).unwrap();
     let index = setup.organization.index(DocumentKind::Implementation, "bpf.program.upgradeNext");
@@ -633,7 +633,7 @@ fn only_the_upgrade_authority_replaces_the_pause_admin() -> Result<(), Failure> 
 
     let stored = setup.svm.get_account(&client::config_address()).ok_or_else(|| failure("missing config".into()))?;
     let config =
-        sdp_intents_registry_client::ConfigView::parse(&stored.data).map_err(|error| failure(error.to_string()))?;
+        intents_registry_client::ConfigView::parse(&stored.data).map_err(|error| failure(error.to_string()))?;
     assert_eq!(config.pause_admin().0, next.pubkey().to_bytes());
     assert_eq!(config.pause_authority().0, authority.pubkey().to_bytes());
     assert_pause_toggle_refused(&mut setup.svm, &next, &index, false);

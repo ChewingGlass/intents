@@ -1,9 +1,9 @@
 // The routes that the service weighed for a command: the implementation that the intent names, and
 // why each other one does not apply.
 
-import type { Candidate } from "@sdp/intents-client/service";
-import type { MatchesCall } from "@sdp/intents-command/fill/prepare";
-import { implementationName } from "@sdp/intents-command/model/actions";
+import type { Candidate } from "@intents/client/service";
+import type { MatchesCall } from "@intents/command/fill/prepare";
+import { implementationName } from "@intents/command/model/actions";
 
 import { Breakable, Call } from "@/XRayParts";
 

@@ -1,4 +1,4 @@
-//! The planner's verifier as a WebAssembly module, which `@sdp/intents-verifier` loads. A signer
+//! The planner's verifier as a WebAssembly module, which `@intents/verifier` loads. A signer
 //! runs it in its own process against its own RPC, so the service that planned a transaction does
 //! not also verify it.
 //!
@@ -6,7 +6,7 @@
 //! so far. It returns the accounts to fetch next, or what the message proves. The lookup tables
 //! come first, because the message decodes only with them.
 //!
-//! allow-verbose: the input layout is a wire format that `@sdp/intents-verifier` builds bytes from.
+//! allow-verbose: the input layout is a wire format that `@intents/verifier` builds bytes from.
 //! The input is little-endian:
 //!
 //! ```text

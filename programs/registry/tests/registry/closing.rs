@@ -4,13 +4,13 @@
 use anchor_lang::Address;
 use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Signer};
-use sdp_intents_program_testing::{prepare, Documents};
+use intents_program_testing::{prepare, Documents};
 
 use crate::fixture::{DocumentTarget, Organization};
 use crate::intents::{catalog, read, report};
 use crate::svm::{funded, send_plan, svm, Failure, SOL};
 use crate::token::{associated_token_account, set_mint, set_token_account};
-use sdp_intents_spec::wire::DocumentKind;
+use intents_spec::wire::DocumentKind;
 
 const INTERFACE: &str = "token.close";
 const IMPLEMENTATION: &str = "splToken.close";

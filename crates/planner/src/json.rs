@@ -3,7 +3,7 @@
 
 use serde_json::{json, Map, Value};
 
-use sdp_intents_spec::{Address, ShieldedProtocol};
+use intents_spec::{Address, ShieldedProtocol};
 
 use crate::{ProviderSignature, ShieldedLeg, ShieldedSpend, VerifiedIntent, VerifiedTransaction};
 
@@ -90,7 +90,7 @@ pub fn presigned_from_json(listed: Option<&Value>) -> Result<Vec<ProviderSignatu
         .collect()
 }
 
-pub use sdp_intents_render::base58;
+pub use intents_render::base58;
 
 /// The address that `text` names in base58, or `None` when it names no 32 bytes.
 pub fn from_base58(text: &str) -> Option<Address> {

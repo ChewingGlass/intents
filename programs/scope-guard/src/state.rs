@@ -1,8 +1,8 @@
 use anchor_lang::prelude::*;
 use bytemuck::{Pod, Zeroable};
-use sdp_intents_spec::scope::{Scope, GUARD_CONFIG_SEED, GUARD_COUNTER_SEED};
-use sdp_intents_spec::wire::{PodU32, PodU64};
-use sdp_intents_spec::{Address as SpecAddress, REGISTRY_PROGRAM};
+use intents_spec::scope::{Scope, GUARD_CONFIG_SEED, GUARD_COUNTER_SEED};
+use intents_spec::wire::{PodU32, PodU64};
+use intents_spec::{Address as SpecAddress, REGISTRY_PROGRAM};
 
 use crate::code::{CloseAuthorityCode, MintMode, MintModeCode, TokenKindCode};
 

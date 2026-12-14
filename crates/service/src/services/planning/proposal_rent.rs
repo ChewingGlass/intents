@@ -4,11 +4,11 @@
 //! that the stated intent spends when the vault runs it, as the planner measures it. The caller
 //! writes it into its own request, so the text that a member signs states it.
 
-use sdp_intents_client::json::{base58, from_base58};
-use sdp_intents_planner::Transaction;
-use sdp_intents_registry_client::instruction_discriminator;
-use sdp_intents_spec::verify_args::VerifyArgsView;
-use sdp_intents_spec::REGISTRY_PROGRAM;
+use intents_client::json::{base58, from_base58};
+use intents_planner::Transaction;
+use intents_registry_client::instruction_discriminator;
+use intents_spec::verify_args::VerifyArgsView;
+use intents_spec::REGISTRY_PROGRAM;
 use serde_json::{json, Map, Value};
 
 use super::step::{planned, Planning};
@@ -20,7 +20,7 @@ use crate::{Service, ServiceError};
 pub async fn proposal_rent(service: &Service, request: &ProposalRentRequest) -> Result<Value, ServiceError> {
     let multisig = from_base58(&request.multisig)
         .ok_or_else(|| ServiceError::invalid_request("`multisig` is not a base58 address"))?;
-    let vault = sdp_intents_squads::vault_address(&multisig).map_err(refused)?;
+    let vault = intents_squads::vault_address(&multisig).map_err(refused)?;
     let stated = request.transaction.clone();
 
     let payers = Payers { fee: Some(base58(&vault)), rent: Some(base58(&vault)), extra: Map::new() };
@@ -53,8 +53,8 @@ fn refused(reason: impl Into<String>) -> ServiceError {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sdp_intents_planner::{Budget, Instruction};
-    use sdp_intents_spec::Address;
+    use intents_planner::{Budget, Instruction};
+    use intents_spec::Address;
 
     /// The data of a `begin_intent` with empty arguments and `rent_cap`.
     fn begin_intent(rent_cap: u64) -> Instruction {

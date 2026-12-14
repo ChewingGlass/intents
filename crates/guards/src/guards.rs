@@ -18,9 +18,9 @@ use alloc::vec::Vec;
 
 use core::ops::Range;
 
-use sdp_intents_engine::token::{is_blank_token_account, TokenAccount, TokenIdentity, TokenProgram, CLOSE_AUTHORITY};
-use sdp_intents_engine::{associated_token_account, Condition, DeclaredKind, NamedAta, Payers};
-use sdp_intents_spec::{Address, Movement};
+use intents_engine::token::{is_blank_token_account, TokenAccount, TokenIdentity, TokenProgram, CLOSE_AUTHORITY};
+use intents_engine::{associated_token_account, Condition, DeclaredKind, NamedAta, Payers};
+use intents_spec::{Address, Movement};
 
 use crate::controlled::{declared_ranges, kept_ranges};
 use crate::coverage::{CoverageGuard, RemoteBuild};
@@ -442,7 +442,7 @@ pub(crate) fn signed(value: u128) -> Result<i128, GuardError> {
     i128::try_from(value).map_err(|_| GuardError::Overflow)
 }
 
-/// A token account field's byte range, which `sdp_intents_spec::token` keeps below 165.
+/// A token account field's byte range, which `intents_spec::token` keeps below 165.
 pub(crate) fn field(range: Range<usize>) -> Result<Range<u16>, GuardError> {
     let offset = |at: usize| u16::try_from(at).map_err(|_| GuardError::Overflow);
 

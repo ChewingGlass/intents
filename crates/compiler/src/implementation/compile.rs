@@ -1,4 +1,4 @@
-use sdp_intents_spec::wire::DocumentIdV1;
+use intents_spec::wire::DocumentIdV1;
 use serde_json::Value;
 
 use crate::catalog::Catalog;

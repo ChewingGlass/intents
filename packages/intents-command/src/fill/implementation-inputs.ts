@@ -9,7 +9,7 @@ import {
   boundImplementation,
   type ImplementationDefinition,
   type ReadBinding,
-} from "@sdp/intents-client/service";
+} from "@intents/client/service";
 import type { SlotContext } from "#/choices";
 import { slotStep } from "#/model/grammar";
 import { referencedInput } from "#/model/inputs";

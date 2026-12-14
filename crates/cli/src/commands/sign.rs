@@ -1,4 +1,4 @@
-//! `sdp-intents verify` and `sdp-intents send`: act as the signer of a plan that `prepare` printed.
+//! `intents verify` and `intents send`: act as the signer of a plan that `prepare` printed.
 //! Both render the message from the compiled transaction and the registry, never from the plan, and
 //! list each instruction that no segment holds. A plan of instructions alone compiles to a
 //! transaction of `--version`, with a recent blockhash.
@@ -8,10 +8,10 @@ use std::path::{Path, PathBuf};
 use base64::Engine as _;
 use serde_json::Value;
 
-use sdp_intents_client::{json, plan_request, remote, Client, Keypair, MessageVersion, Signer, WireMessage};
-use sdp_intents_planner::json::presigned_from_json;
-use sdp_intents_planner::{Budget, ProviderSignature, Transaction, VerifiedTransaction};
-use sdp_intents_spec::Address;
+use intents_client::{json, plan_request, remote, Client, Keypair, MessageVersion, Signer, WireMessage};
+use intents_planner::json::presigned_from_json;
+use intents_planner::{Budget, ProviderSignature, Transaction, VerifiedTransaction};
+use intents_spec::Address;
 
 use crate::args::{address, keypair, rpc_url};
 use crate::lint::Outcome;
@@ -260,7 +260,7 @@ fn reviewing_book(plan: &PlanFile, reviewer: Option<Address>) -> Result<Option<A
         return Err("--reviewer must identify a required signer in the transaction".into());
     }
 
-    let own = sdp_intents_registry_client::labels_address(&reviewer, "").map_err(|error| error.to_string())?;
+    let own = intents_registry_client::labels_address(&reviewer, "").map_err(|error| error.to_string())?;
     if book != own {
         return Err("the plan uses another signer's address book".into());
     }
@@ -290,7 +290,7 @@ fn read_plan(path: &Path, client: &Client, compile: &CompileArgs) -> Result<Plan
     let value: Value = serde_json::from_str(&text).map_err(|error| error.to_string())?;
     let message = value.get("message").and_then(Value::as_str).ok_or("the plan has no message")?;
     let request = value.get("request").cloned();
-    let intents = sdp_intents_client::json::plan_known_intents(&value)?;
+    let intents = intents_client::json::plan_known_intents(&value)?;
 
     let Some(compiled) = value.pointer("/transaction/messageBytes").and_then(Value::as_str) else {
         let transaction = planned_transaction(&value)?;
@@ -352,9 +352,9 @@ fn parse_version(text: &str) -> Result<MessageVersion, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sdp_intents_client::Blockhash;
-    use sdp_intents_planner::{AccountMeta, Instruction};
-    use sdp_intents_spec::AccountRole;
+    use intents_client::Blockhash;
+    use intents_planner::{AccountMeta, Instruction};
+    use intents_spec::AccountRole;
 
     #[test]
     fn only_a_local_opt_in_permits_simulation_only_signing() {
@@ -388,9 +388,9 @@ mod tests {
             priority_fee_lamports: 0,
         };
         let wire = WireMessage::compile(&transaction, Blockhash::default(), MessageVersion::V1, &[]).unwrap();
-        let own_book = sdp_intents_registry_client::labels_address(&reviewer, "").unwrap();
-        let other_book = sdp_intents_registry_client::labels_address(&cosigner, "").unwrap();
-        let request = |book| Some(serde_json::json!({ "labels": sdp_intents_planner::json::base58(&book) }));
+        let own_book = intents_registry_client::labels_address(&reviewer, "").unwrap();
+        let other_book = intents_registry_client::labels_address(&cosigner, "").unwrap();
+        let request = |book| Some(serde_json::json!({ "labels": intents_planner::json::base58(&book) }));
         let mut plan = PlanFile {
             message: String::new(),
             compiled: wire.bytes().to_vec(),

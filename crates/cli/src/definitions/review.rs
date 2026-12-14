@@ -7,7 +7,7 @@ use std::path::PathBuf;
 
 use serde_json::Value;
 
-use sdp_intents_compiler::diagnostic::{Code, Diagnostic, Report};
+use intents_compiler::diagnostic::{Code, Diagnostic, Report};
 
 use crate::lint::{is_read, serves_read, stated, FileReport};
 use crate::tree::{Kind, Tree};

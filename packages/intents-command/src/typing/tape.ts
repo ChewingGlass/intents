@@ -9,7 +9,7 @@ import type {
   Candidate,
   ImplementationDefinition,
   ReadsAnswer,
-} from "@sdp/intents-client/service";
+} from "@intents/client/service";
 
 import type { IntentRequest } from "#/fill/prepare";
 import { ReadBatch } from "#/fill/read-batch";

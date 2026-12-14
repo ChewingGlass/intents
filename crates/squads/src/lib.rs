@@ -1,4 +1,4 @@
-//! The Squads v4 instructions that tests and `sdp-intents squads-create` send: a multisig, a vault
+//! The Squads v4 instructions that tests and `intents squads-create` send: a multisig, a vault
 //! transaction and its proposal, a vote, and an execution. The tests of `chewing.glass/squads.v4.*`
 //! set up a multisig with them.
 //! Squads is an Anchor program, so each instruction is its Anchor discriminator, then the arguments
@@ -9,7 +9,7 @@ mod addresses;
 mod instructions;
 mod state;
 mod vault;
-use sdp_intents_spec::Address;
+use intents_spec::Address;
 
 pub use addresses::{
     ephemeral_signer_address, multisig_address, program_config_address, proposal_address, transaction_address,

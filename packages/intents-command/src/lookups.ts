@@ -2,7 +2,7 @@
 // withdrawal's asset, which the vault fixes (`DESIGN.md`, 4.21). The wallet reads them once the
 // inputs that they bind hold values. A lookup belongs to the values that it was read for.
 
-import type { InterfaceRead } from "@sdp/intents-client/service";
+import type { InterfaceRead } from "@intents/client/service";
 
 import type { SlotContext } from "#/choices";
 import type { Action } from "#/model/actions";

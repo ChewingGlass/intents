@@ -1,4 +1,4 @@
-use sdp_intents_spec::{AddressSource, Encoding, Implementation, RecipeKind, Segment, ValueRef, ValueSource};
+use intents_spec::{AddressSource, Encoding, Implementation, RecipeKind, Segment, ValueRef, ValueSource};
 
 use super::compile_implementation;
 use crate::diagnostic::Code;
@@ -443,7 +443,7 @@ fn an_owner_hint_names_an_account_of_the_recipe() {
     let implementation = Implementation::parse(&compiled.bytes).unwrap();
     let [hint, _] = implementation.applies().unwrap() else { panic!("two hints") };
     let source = implementation.accounts().unwrap().iter().position(|account| {
-        account.address().is_ok_and(|address| matches!(address, sdp_intents_spec::AddressSource::Ata { .. }))
+        account.address().is_ok_and(|address| matches!(address, intents_spec::AddressSource::Ata { .. }))
     });
 
     assert_eq!(ValueRef::try_from(hint.value).unwrap().source, ValueSource::Account);
@@ -460,12 +460,12 @@ fn an_owner_hint_names_a_token_2022_extension() {
     let compiled = compile_implementation(TOKEN_2022_TRANSFER, &catalog()).unwrap();
     let implementation = Implementation::parse(&compiled.bytes).unwrap();
     let [check] = implementation.applies().unwrap() else { panic!("one hint") };
-    assert_eq!(sdp_intents_spec::AppliesKind::try_from(check.kind), Ok(sdp_intents_spec::AppliesKind::LacksExtension));
+    assert_eq!(intents_spec::AppliesKind::try_from(check.kind), Ok(intents_spec::AppliesKind::LacksExtension));
     assert_eq!(check.extension(), 1);
 
     let has = compile_implementation(&with(r#""extension": "transferFeeConfig""#), &catalog()).unwrap();
     let [check] = Implementation::parse(&has.bytes).unwrap().applies().unwrap() else { panic!("one hint") };
-    assert_eq!(sdp_intents_spec::AppliesKind::try_from(check.kind), Ok(sdp_intents_spec::AppliesKind::HasExtension));
+    assert_eq!(intents_spec::AppliesKind::try_from(check.kind), Ok(intents_spec::AppliesKind::HasExtension));
 
     for text in [
         r#""extension": "transferFees""#,

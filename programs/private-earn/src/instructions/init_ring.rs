@@ -3,14 +3,14 @@
 //! authority creates it, so nobody else can take that role first.
 
 use anchor_lang::prelude::*;
-use sdp_intents_spec::loader::program_data_authority;
+use intents_spec::loader::program_data_authority;
 
 use crate::error::PrivateEarnError;
 use crate::pool::{CREATE_RING_CONFIG, POOL};
 use crate::pool_cpi::OuterSigners;
 use crate::RING_AUTH_SEED;
 
-const UPGRADEABLE_LOADER: Address = Address::new_from_array(sdp_intents_spec::loader::LOADER.0);
+const UPGRADEABLE_LOADER: Address = Address::new_from_array(intents_spec::loader::LOADER.0);
 
 #[derive(Accounts)]
 pub struct InitRing {

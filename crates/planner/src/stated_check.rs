@@ -3,8 +3,8 @@
 //! payer. The check builds the intent as a vote builds its witness, and compares only the
 //! hash, so it renders no message. It proves nothing onchain: a vote still builds the witness again.
 
-use sdp_intents_engine::Chain;
-use sdp_intents_spec::Address;
+use intents_engine::Chain;
+use intents_spec::Address;
 
 use crate::read::Funder;
 use crate::segment::Earlier;

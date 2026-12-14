@@ -2,9 +2,9 @@
 // The page makes it for one request. Its private key cannot be exported, and it signs only the
 // transaction that the page approved for the owner's reviewed text.
 
-import { GeneratedKey } from "@sdp/intents-client/new-keys";
+import { GeneratedKey } from "@intents/client/new-keys";
 
-import type { NewKey } from "@sdp/intents-command/fill/service";
+import type { NewKey } from "@intents/command/fill/service";
 
 /// An Ed25519 key pair whose private key cannot be exported.
 export function generateKeyPair(): Promise<CryptoKeyPair> {

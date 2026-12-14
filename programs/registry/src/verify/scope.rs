@@ -1,12 +1,12 @@
 use core::cmp::Ordering;
 
 use anchor_lang::prelude::*;
-use sdp_intents_bunker_text::candidate_keys;
-use sdp_intents_engine::Recipe;
-use sdp_intents_spec::cursor::ByteCursor;
-use sdp_intents_spec::scope::{Scope, ScopeEntry, ScopeLimit, ScopeOp};
-use sdp_intents_spec::wire::InputV1;
-use sdp_intents_spec::{BaseType, Interface, ValueSource, ValueType};
+use intents_bunker_text::candidate_keys;
+use intents_engine::Recipe;
+use intents_spec::cursor::ByteCursor;
+use intents_spec::scope::{Scope, ScopeEntry, ScopeLimit, ScopeOp};
+use intents_spec::wire::InputV1;
+use intents_spec::{BaseType, Interface, ValueSource, ValueType};
 
 use crate::error::RegistryError;
 

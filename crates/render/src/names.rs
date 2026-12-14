@@ -7,8 +7,8 @@ use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use sdp_intents_engine::Chain;
-use sdp_intents_spec::Address;
+use intents_engine::Chain;
+use intents_spec::Address;
 
 use crate::template::{printed_text, quoted};
 use crate::{base58, Column, RenderError, Values};
@@ -78,12 +78,8 @@ impl<C: Chain> Values<'_, '_, C> {
         self.names.iter().find(|name| {
             name.address == *address
                 && (column == Column::LegacyMessage
-                    || sdp_intents_spec::labels::check_label_for_address(
-                        address,
-                        &name.label,
-                        name.source.book_owner(),
-                    )
-                    .is_ok())
+                    || intents_spec::labels::check_label_for_address(address, &name.label, name.source.book_owner())
+                        .is_ok())
         })
     }
 }

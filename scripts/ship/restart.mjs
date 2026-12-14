@@ -146,7 +146,7 @@ async function startService(ship, door, keys, logs) {
       join(ship.repo, "scripts/ship/supervise.mjs"),
       log,
       "--",
-      join(ship.repo, "target/debug/sdp-intents-service"),
+      join(ship.repo, "target/debug/intents-service"),
       ...service,
     ],
     cwd: ship.repo,
@@ -179,8 +179,8 @@ const VITES = [
 
 async function rebuild(ship) {
   for (const [name, command, cwd] of [
-    ["verifier-wasm", ["node", "packages/sdp-intents-verifier/build-wasm.mjs"], ship.repo],
-    ["service-build", ["cargo", "build", "-q", "--locked", "-p", "sdp-intents-service"], ship.repo],
+    ["verifier-wasm", ["node", "packages/intents-verifier/build-wasm.mjs"], ship.repo],
+    ["service-build", ["cargo", "build", "-q", "--locked", "-p", "intents-service"], ship.repo],
   ]) {
     const result = await runLogged({ command, cwd, log: join(ship.logs, `restart-${name}.log`) });
     if (!result.ok) throw new Error(`${name} failed. See ${result.log}`);
@@ -206,7 +206,7 @@ export async function restart(ship, door) {
   }
 
   await rebuild(ship);
-  await stopPort(8790, "sdp-intents-service");
+  await stopPort(8790, "intents-service");
   await stopPort(KORA_PORT, "kora");
   await startKora(ship, door, local, keys, logs);
   await startService(ship, door, keys, logs);

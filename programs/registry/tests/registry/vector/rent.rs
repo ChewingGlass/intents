@@ -8,10 +8,10 @@
     reason = "the helpers panic like the tests that call them"
 )]
 
-use sdp_intents_check_call::relay_payer::vector_fee;
-use sdp_intents_registry_client::{self as registry_client, instruction_discriminator};
-use sdp_intents_render::sol;
-use sdp_intents_spec::verify_args::VerifyArgsView;
+use intents_check_call::relay_payer::vector_fee;
+use intents_registry_client::{self as registry_client, instruction_discriminator};
+use intents_render::sol;
+use intents_spec::verify_args::VerifyArgsView;
 
 use super::host::{programs, relayed, send_decoded};
 use super::*;
@@ -37,7 +37,7 @@ pub(super) fn add_label(
     setup: &Setup,
     address: &Address,
     label: &str,
-    book: Option<sdp_intents_spec::Address>,
+    book: Option<intents_spec::Address>,
 ) -> Result<Plan, Failure> {
     let wallet = setup.wallet.system_address();
     let request = format!(
@@ -46,9 +46,9 @@ pub(super) fn add_label(
             "inputs":{{"owner":"{wallet}","addresses":["{address}"],"labels":["{label}"],"kinds":["wallet"]}}}}"#
     );
     let documents = setup.published.compile(&request, &setup.payer.pubkey())?.with_rent_payer(&wallet);
-    let request = sdp_intents_planner::PlanRequest { labels: book, ..documents.request() };
+    let request = intents_planner::PlanRequest { labels: book, ..documents.request() };
 
-    sdp_intents_program_testing::prepare_request(&setup.svm, &request, Vec::new())
+    intents_program_testing::prepare_request(&setup.svm, &request, Vec::new())
         .map_err(|error| failure(format!("{error:?}")))
 }
 

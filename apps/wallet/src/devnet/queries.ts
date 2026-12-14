@@ -1,7 +1,7 @@
 // The page's reads of devnet and the service, as queries. A landed action invalidates the vault's
 // query, so the page reads what the action changed.
 
-import { NOTHING_OFFERED, type Offered } from "@sdp/intents-command/model/offered";
+import { NOTHING_OFFERED, type Offered } from "@intents/command/model/offered";
 import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { walletHistory } from "@/devnet/history";

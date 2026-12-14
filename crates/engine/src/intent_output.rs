@@ -14,7 +14,7 @@
 //!   as `SHA-256(3 ‖ len ‖ flow intent)` and each step makes it `SHA-256(4 ‖ steps ‖ len ‖ step)`.
 //!
 //! Each `len` is a `u32` in little-endian order. A step is as the flow's build holds it
-//! (`sdp_intents_spec::builder::StepIntent::read_tagged`).
+//! (`intents_spec::builder::StepIntent::read_tagged`).
 
 use solana_sha256_hasher::hashv;
 

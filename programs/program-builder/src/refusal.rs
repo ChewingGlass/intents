@@ -1,4 +1,4 @@
-pub use sdp_intents_builder::refusal::finish;
+pub use intents_builder::refusal::finish;
 
 /// A precondition of the upgrade that does not hold.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -10,7 +10,7 @@ pub enum Refusal {
     SpillNotAuthority,
 }
 
-impl sdp_intents_builder::refusal::Refusal for Refusal {
+impl intents_builder::refusal::Refusal for Refusal {
     fn code(self) -> &'static str {
         match self {
             Self::NotUpgradeable => "notUpgradeable",
@@ -34,4 +34,4 @@ impl sdp_intents_builder::refusal::Refusal for Refusal {
     }
 }
 
-pub type Stop = sdp_intents_builder::refusal::Stop<Refusal>;
+pub type Stop = intents_builder::refusal::Stop<Refusal>;

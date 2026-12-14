@@ -22,8 +22,8 @@ code that lives in one builder, and copied constants (rent, curated mints and pr
 | F1 | H | Payer funder slots are a hard-coded program table, compiled into the registry | `engine/src/payers.rs:91-127` `PROGRAM_FUNDER_SLOTS`; `builder/src/payer.rs` (sealed trait) | Implementation field `funderSlots: [{ program, dataPrefix, account }]`, read by the registry and planner from the approved implementation | 2-3 d, one registry upgrade |
 | F2 | H | Squads is in the service planning path | `service/src/services/proposals.rs:31` `SQUADS_VOTES`; `crates/squads/src/new_accounts.rs:15`; `planning/step.rs`; `/v1/multisigs/.../intent` | A witness input source (`from: {reads.stored.outputs.intent}`) and a derived `new` source (PDA seeds in the implementation) | 3-5 d |
 | F3 | M | Squads message and stored check in the shared engine; Squads layout copied four times | `engine/src/squads_message.rs`, `squads_check.rs`; `crates/squads/src/stored.rs`; `squads-builder/src/message.rs`; wallet `squads-accounts.ts` | Move `ResolvedKeys` to `crates/message`; Squads code into a library that squads-builder owns | 1 d |
-| F4 | M | Generic stated-intent scaffolding lives in squads-builder | `squads-builder/src/{stated_intent,flow,stated_build,view_chain}.rs` (~480 lines) | `sdp-intents-builder::stated` | 1 d |
-| F5 | M | Token-2022 hook and extension support in one builder only | `token-2022-builder/src/{hook,extra_metas,token_data,preconditions}.rs` (~1,150 lines) | `sdp-intents-builder::token2022` | 1-2 d |
+| F4 | M | Generic stated-intent scaffolding lives in squads-builder | `squads-builder/src/{stated_intent,flow,stated_build,view_chain}.rs` (~480 lines) | `intents-builder::stated` | 1 d |
+| F5 | M | Token-2022 hook and extension support in one builder only | `token-2022-builder/src/{hook,extra_metas,token_data,preconditions}.rs` (~1,150 lines) | `intents-builder::token2022` | 1-2 d |
 | F6 | M | Lighthouse guards authorities of native programs only | `lighthouse/src/controlled.rs:16-70` | Account-kind declarations (owner program, discriminator, authority ranges) in definitions | 2-3 d, same upgrade as F1 |
 | F7 | M | Wallet positions hard-code Kamino Lend, Marinade, Jito and their offsets | `positions.ts:29,57`; `devnet/position-values.ts`; `devnet/vault.ts`; `Overview.tsx:108` | `vault.position` reads per lender, LST rate reads, share mint to vault through the label list | ~2 d plus reads |
 | F8 | M | Wallet decodes Squads accounts itself | `devnet/squads*.ts`, `multisig-reading.ts`, `proposal-names.ts`, `MultisigJoin.tsx:103`, `model/live.ts:57,66` | `multisig.state` and `multisig.proposals` read interfaces | 2-3 d |
@@ -79,7 +79,7 @@ Steps 1 to 4 are done. Step 4 removed Squads from the service, the planner, and 
   a vote's witness from `multisig.storedIntent` (`squads.v4.storedIntent`, a program read of
   `squads-builder`), and a client fills a proposal's new accounts from `squads.v4.propose`'s stated
   signers. `proposals.rs`, `new_accounts.rs`, and `/v1/multisigs/.../intent` are gone.
-- F3: `ResolvedKeys` is in `sdp-intents-message`. The compact message and the stored check are in
+- F3: `ResolvedKeys` is in `intents-message`. The compact message and the stored check are in
   `squads-builder-layout`, which `squads-builder` owns. The engine allocates nothing.
 - F11: `apply --multisig` proposes each change as a registry intent nested in `multisig.propose`, and
   `multisig-create` creates a multisig through `multisig.create`. The CLI sends no raw Squads
@@ -125,17 +125,17 @@ implementation.
 
 Step 6 is done:
 
-- F9: `sdp_intents_engine::rent_exempt_minimum(sysvar, len)` reads the cluster's Rent sysvar. The
+- F9: `intents_engine::rent_exempt_minimum(sysvar, len)` reads the cluster's Rent sysvar. The
   planner reads the sysvar in the call that reads the clock, and its payer rules and the shielded
   projection use it. A builder simulation funds its scratch account at `Rent::HIGHEST`, because it
   reads no sysvar. The wallet's `session.ts` keeps its own copy, which the wallet work owns.
-- F14: `RelayedCall::parse` in `sdp-intents-check-call` reads a relayed bunker transaction for both
+- F14: `RelayedCall::parse` in `intents-check-call` reads a relayed bunker transaction for both
   the Kora gateway and a relayer's wallet.
 - F19: `programs/Cargo.toml` takes every `*-builder` folder as a member.
 - F13: the private Earn spike builds only with the `private-earn` feature of its crate and the
   `private-bunker` feature of the service. The shielded protocol enum stays in spec.
 
-`sdp-intents lint` refuses a tree that does not deploy to an empty registry: the lower bound of each
+`intents lint` refuses a tree that does not deploy to an empty registry: the lower bound of each
 `implements` range and read binding is the version that the tree holds.
 
 Left: the tests of the planner and the compiler use the Squads definitions as fixtures.

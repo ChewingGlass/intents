@@ -1,4 +1,4 @@
-import { VerifyError } from "@sdp/intents-verifier";
+import { VerifyError } from "@intents/verifier";
 import { describe, expect, it, vi } from "vitest";
 
 import type { Session } from "@/devnet/session";

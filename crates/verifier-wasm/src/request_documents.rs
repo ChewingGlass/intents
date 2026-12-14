@@ -1,8 +1,8 @@
-use sdp_intents_compiler::{Catalog, IdRange};
-use sdp_intents_registry_client::{
+use intents_compiler::{Catalog, IdRange};
+use intents_registry_client::{
     organization_address, IMPLEMENTATION_DISCRIMINATOR, INTERFACE_DISCRIMINATOR, VERSION_DOCUMENT_OFFSET,
 };
-use sdp_intents_spec::{
+use intents_spec::{
     wire::{DocumentIdV1, DocumentKind},
     Address, BaseType, Intent, Interface, REGISTRY_PROGRAM,
 };
@@ -19,7 +19,7 @@ pub(crate) struct VersionAddresses {
 
 impl VersionAddresses {
     pub(crate) fn for_intent(intent: &Intent<'_>) -> Result<Self, String> {
-        let version = |kind, id| sdp_intents_engine::version_address(kind, id).ok_or("the version address is invalid");
+        let version = |kind, id| intents_engine::version_address(kind, id).ok_or("the version address is invalid");
 
         Ok(Self {
             interface: version(DocumentKind::Interface, intent.interface())?,
@@ -133,7 +133,7 @@ pub(crate) fn match_compiled(catalog: &Catalog, expected: Value, bytes: &[u8]) -
 
 pub(crate) fn compile_requested(catalog: &Catalog, expected: Value) -> Result<Vec<u8>, String> {
     let mut plan = json!({ "intents": [expected] });
-    sdp_intents_check_call::set_stated_signers(catalog, &mut plan)?;
+    intents_check_call::set_stated_signers(catalog, &mut plan)?;
     let source = intent_source(plan.pointer("/intents/0").ok_or("the request has no intent")?)?.to_string();
     let compiled = catalog.compile_intent(&source).map_err(|report| report.render("the requested command", &source))?;
 

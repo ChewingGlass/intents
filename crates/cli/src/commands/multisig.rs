@@ -1,4 +1,4 @@
-//! `sdp-intents multisig-create`: creates a multisig of the keypair and any `--member` through the
+//! `intents multisig-create`: creates a multisig of the keypair and any `--member` through the
 //! `multisig.create` interface, for `apply --multisig` and the multisig e2e on a local surfnet. The
 //! keypair pays, and a fresh key is the multisig's create key.
 
@@ -6,8 +6,8 @@ use std::path::PathBuf;
 
 use serde_json::{Map, Value};
 
-use sdp_intents_client::json::base58;
-use sdp_intents_client::{Client, Keypair, Signer as _};
+use intents_client::json::base58;
+use intents_client::{Client, Keypair, Signer as _};
 
 use crate::acting::Actor;
 use crate::args::{address, keypair, rpc_url};

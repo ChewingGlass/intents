@@ -3,8 +3,8 @@
 //! those at the pool's price, less `slippage_bps`, so a price that moves within it still pays them.
 
 use anchor_lang::prelude::*;
+use intents_builder::Build;
 use pinocchio::error::ProgramError;
-use sdp_intents_builder::Build;
 
 use crate::observed::observe;
 use crate::price::{amounts_for_liquidity, less_bps};

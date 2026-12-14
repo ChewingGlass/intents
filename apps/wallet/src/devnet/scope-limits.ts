@@ -2,8 +2,8 @@
 // limits. The registry stores each limit by the SHA-256 of the input name, so the interface supplies
 // the name and the type that make the limit readable.
 
-import { base58 } from "@sdp/intents-client/encoding";
-import type { InterfaceDefinition } from "@sdp/intents-client/service";
+import { base58 } from "@intents/client/encoding";
+import type { InterfaceDefinition } from "@intents/client/service";
 
 import { implementationDocument, interfaceDocuments, registryListing } from "@/devnet/documents";
 import type { RawLimit } from "@/devnet/scope";

@@ -17,13 +17,13 @@ pub use invocation::{document_id, Invocation, VersionIds, VERSION_DOCUMENT_OFFSE
 pub use passed_span::{compact_passed_span, PassedSpan};
 
 /// Replaces each 32-byte value of `bytes` that is one of `accounts` with a reference to it. A
-/// Squads stored check uses the same form (`sdp_intents_engine::StoredCheck`).
-pub fn reference_accounts(bytes: &[u8], accounts: &[sdp_intents_spec::Address]) -> WireResult<alloc::vec::Vec<u8>> {
+/// Squads stored check uses the same form (`intents_engine::StoredCheck`).
+pub fn reference_accounts(bytes: &[u8], accounts: &[intents_spec::Address]) -> WireResult<alloc::vec::Vec<u8>> {
     accounts::encode(bytes, accounts)
 }
 
 /// The bytes that [`reference_accounts`] encoded against `accounts`.
-pub fn expand_references(encoded: &[u8], accounts: &[sdp_intents_spec::Address]) -> WireResult<alloc::vec::Vec<u8>> {
+pub fn expand_references(encoded: &[u8], accounts: &[intents_spec::Address]) -> WireResult<alloc::vec::Vec<u8>> {
     accounts::Chunks::parse(encoded, accounts)?.try_fold(alloc::vec::Vec::new(), |mut bytes, chunk| {
         bytes.extend_from_slice(chunk?);
 
@@ -34,4 +34,4 @@ pub fn expand_references(encoded: &[u8], accounts: &[sdp_intents_spec::Address])
 const MAX_EXPANDED_CHECK: usize = 8192;
 const FORMAT_VERSION: u8 = 1;
 
-pub type WireResult<T> = Result<T, sdp_intents_spec::SpecError>;
+pub type WireResult<T> = Result<T, intents_spec::SpecError>;

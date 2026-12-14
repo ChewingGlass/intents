@@ -10,11 +10,11 @@ use anchor_lang::solana_program::instruction::{AccountMeta, Instruction};
 use anchor_lang::{Address, Discriminator, Id};
 use anchor_v2_testing::{Keypair, Signer};
 use common::{debug, discriminator, pda, vec_bytes, Refused, TestRing, Tested, SOL};
+use intents_bunker_proof::{tree_node, RECOVERY_FIELDS};
+use intents_inner_intent::SLOT_HASHES;
 use private_earn::{
     PrivateEarnError, RegistrationV1, DEPTH, REGISTRATION_SEED, USERS_SEED, USER_RECORD_SEED, USER_REGISTRY,
 };
-use sdp_intents_bunker_proof::{tree_node, RECOVERY_FIELDS};
-use sdp_intents_inner_intent::SLOT_HASHES;
 use solana_account::Account;
 
 const PROGRAM: &[u8] = include_bytes!("../../target/local-test/private_earn.so");

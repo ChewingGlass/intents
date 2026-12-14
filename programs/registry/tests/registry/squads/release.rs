@@ -5,9 +5,9 @@
 //!
 
 use anchor_v2_testing::Signer;
-use sdp_intents_planner::{Plan, Witness};
-use sdp_intents_program_testing::Documents;
-use sdp_intents_squads::{EXECUTE, INITIATE, VOTE};
+use intents_planner::{Plan, Witness};
+use intents_program_testing::Documents;
+use intents_squads::{EXECUTE, INITIATE, VOTE};
 
 use super::*;
 use crate::intents::intent_text;
@@ -210,7 +210,7 @@ fn a_release_proposal_fits_a_v1_transaction_with_a_margin() {
 
     let setup = &mut member.squads;
     let plain = propose_release(setup, &intents, &fee_payer).unwrap();
-    let plain_size = sdp_intents_program_testing::v1_size(&plain.transaction).unwrap();
+    let plain_size = intents_program_testing::v1_size(&plain.transaction).unwrap();
     assert!(plain_size <= PLAIN_PROPOSAL_BUDGET, "{plain_size}");
 
     let stored = super::checked::Compact::of_plan(&plain).unwrap();
@@ -219,7 +219,7 @@ fn a_release_proposal_fits_a_v1_transaction_with_a_margin() {
     super::lookup::set_table_of(setup, &table, &keys.collect::<Vec<_>>()).unwrap();
     let options = ProposalOptions { lookup_tables: vec![table], ..ProposalOptions::default() };
     let with_table = propose_release_with(setup, &intents, &fee_payer, &options).unwrap();
-    let table_size = sdp_intents_program_testing::v1_size(&with_table.transaction).unwrap();
+    let table_size = intents_program_testing::v1_size(&with_table.transaction).unwrap();
     assert!(table_size <= TABLE_PROPOSAL_BUDGET, "{table_size}");
 }
 
@@ -236,7 +236,7 @@ fn measure_release_proposal() {
     let instructions = vector.signed(&plan).unwrap();
     let sizes = crate::vector::sizes(&vector.payer(), &instructions).unwrap();
     println!("MEASURE release proposal under a Vector account: {} bytes", sizes.transaction);
-    println!("MEASURE release proposal: {} bytes", sdp_intents_program_testing::v1_size(&plan.transaction).unwrap());
+    println!("MEASURE release proposal: {} bytes", intents_program_testing::v1_size(&plan.transaction).unwrap());
 
     let (mut setup, member) = keypair_setup(INITIATE | VOTE | EXECUTE).unwrap();
     let intents = release_setup(&mut setup).unwrap();
@@ -247,6 +247,6 @@ fn measure_release_proposal() {
     send_plan(&mut setup.svm, &approve, &[&member]).unwrap();
     let execute = vote_on_release(&setup, &intents, Vote::Execute, &member.pubkey()).unwrap();
     let sent = send_plan(&mut setup.svm, &execute, &[&member]).unwrap();
-    let size = sdp_intents_program_testing::v1_size(&execute.transaction).unwrap();
+    let size = intents_program_testing::v1_size(&execute.transaction).unwrap();
     println!("MEASURE release execute: {} CU, {size} bytes", sent.compute_units_consumed);
 }

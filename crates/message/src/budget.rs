@@ -2,7 +2,7 @@ use crate::solana_address;
 
 use solana_message::v1;
 
-use sdp_intents_planner::{Budget, Transaction, COMPUTE_BUDGET_PROGRAM};
+use intents_planner::{Budget, Transaction, COMPUTE_BUDGET_PROGRAM};
 
 use crate::{solana_instruction, MessageError};
 pub(crate) const MICRO_LAMPORTS_PER_LAMPORT: u128 = 1_000_000;

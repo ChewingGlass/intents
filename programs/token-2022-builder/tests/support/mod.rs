@@ -2,8 +2,8 @@
 
 use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Message, Signer, VersionedMessage, VersionedTransaction};
-use sdp_intents_planner::{Plan, PlanError};
-use sdp_intents_program_testing::{built, definitions, prepare, send, svm, Documents};
+use intents_planner::{Plan, PlanError};
+use intents_program_testing::{built, definitions, prepare, send, svm, Documents};
 use solana_account::Account;
 use solana_address::Address;
 use solana_instruction::{AccountMeta, Instruction};

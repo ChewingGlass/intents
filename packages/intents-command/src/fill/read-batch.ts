@@ -5,7 +5,7 @@ import {
   type BatchedRead,
   type ReadsAnswer,
   ServiceError,
-} from "@sdp/intents-client/service";
+} from "@intents/client/service";
 
 export type AnsweredRead = Exclude<BatchedAnswer, { error: unknown }>;
 

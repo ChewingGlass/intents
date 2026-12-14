@@ -3,7 +3,7 @@
 
 use serde_json::Value;
 
-use sdp_intents_spec::{BaseType, BinaryOp, ComputeNode, Implementation, Interface, SpecError, ValueSource};
+use intents_spec::{BaseType, BinaryOp, ComputeNode, Implementation, Interface, SpecError, ValueSource};
 
 use super::implementation::{account_names, Document};
 use super::json::object;

@@ -2,7 +2,7 @@
 //! stored transfer.
 
 use anchor_v2_testing::Signer;
-use sdp_intents_squads::EXECUTE;
+use intents_squads::EXECUTE;
 
 use super::*;
 use crate::svm::send_plan;

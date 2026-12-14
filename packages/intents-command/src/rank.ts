@@ -5,7 +5,7 @@
 // An address slot with no label kind takes any address. The own book may hold that address or not,
 // so such a slot counts as half a slot that the wallet fills.
 
-import type { HistoryEntry } from "@sdp/intents-client/service";
+import type { HistoryEntry } from "@intents/client/service";
 
 import type { Action } from "#/model/actions";
 import type { SlotStep } from "#/model/grammar";

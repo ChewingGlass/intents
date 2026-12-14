@@ -1,7 +1,7 @@
 // What a typing walk runs against: the registry's offer and the wallet, as plain JSON, so a fixture
 // that the live mode records holds them. Maps go to JSON as lists of entries.
 
-import type { InterfaceDefinition, LabelEntry } from "@sdp/intents-client/service";
+import type { InterfaceDefinition, LabelEntry } from "@intents/client/service";
 
 import type { Offered, OfferedImplementation } from "#/model/offered";
 import type { CommandWallet } from "#/model/wallet";

@@ -1,6 +1,6 @@
 use anchor_lang::prelude::*;
-use sdp_intents_spec::cluster::Cluster;
-use sdp_intents_spec::scope::{GUARD_AFTER, GUARD_BEFORE};
+use intents_spec::cluster::Cluster;
+use intents_spec::scope::{GUARD_AFTER, GUARD_BEFORE};
 
 mod admin;
 mod authenticate;

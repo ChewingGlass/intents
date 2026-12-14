@@ -1,7 +1,7 @@
 use anchor_lang::prelude::*;
-use sdp_intents_spec::builder_pin::{BuilderPin, BuilderPinV1};
-use sdp_intents_spec::wire::DocumentKind;
-use sdp_intents_spec::{AddressSource, Implementation, RecipeKind};
+use intents_spec::builder_pin::{BuilderPin, BuilderPinV1};
+use intents_spec::wire::DocumentKind;
+use intents_spec::{AddressSource, Implementation, RecipeKind};
 
 use crate::error::RegistryError;
 use crate::instructions::VersionArgs;

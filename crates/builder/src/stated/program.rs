@@ -1,14 +1,14 @@
 //! The build of a stated intent whose recipe is a program: the planner simulates the intent's builder
-//! and passes its result as `{builder.intent}` (`sdp_intents_spec::builder::StatedBuild`). The
+//! and passes its result as `{builder.intent}` (`intents_spec::builder::StatedBuild`). The
 //! registry checks the build against the intent's builder, with the stated payer, so the stating
 //! builder uses it as it is. The build names each address of its instructions by a reference into
-//! that call (`sdp_intents_spec::builder::CompactSection`).
+//! that call (`intents_spec::builder::CompactSection`).
 
 use alloc::vec::Vec;
 
-use sdp_intents_engine::Recipe;
-use sdp_intents_spec::builder::{ReadyInstruction, ReadyInstructions, StatedBuild};
-use sdp_intents_spec::{Address, SpecError};
+use intents_engine::Recipe;
+use intents_spec::builder::{ReadyInstruction, ReadyInstructions, StatedBuild};
+use intents_spec::{Address, SpecError};
 
 use super::refusal::{Refusal, Stop};
 use super::section::expand_section;

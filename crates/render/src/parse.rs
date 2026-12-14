@@ -1,12 +1,12 @@
 //! Reads a rendered template back into what each placeholder printed. A template that passes
-//! `sdp_intents_spec::unambiguous::check` reads back in one way, so the definitions lint renders
+//! `intents_spec::unambiguous::check` reads back in one way, so the definitions lint renders
 //! sample intents, reads each text back, and compares the values (`DESIGN.md`, 4.1, rule 3).
 
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use sdp_intents_spec::unambiguous::{Slot, ValueSlot};
-use sdp_intents_spec::{Placeholder, SpecError, Template, TemplatePart};
+use intents_spec::unambiguous::{Slot, ValueSlot};
+use intents_spec::{Placeholder, SpecError, Template, TemplatePart};
 
 use crate::UNBOUND;
 
@@ -38,7 +38,7 @@ pub enum ReadError {
 }
 
 /// Each placeholder of `template` with what it printed in `text`, in order. `slot` says how each
-/// placeholder prints, as `sdp_intents_spec::unambiguous::check` reads it.
+/// placeholder prints, as `intents_spec::unambiguous::check` reads it.
 pub fn read_template<'t>(
     template: Template<'t>,
     slot: impl Fn(Placeholder<'_>) -> Result<Slot, SpecError>,
@@ -177,7 +177,7 @@ pub fn decimal_digits(token: &str, decimals: Option<u8>) -> Option<String> {
 mod tests {
     use super::*;
     use crate::{printed_text, with_decimals};
-    use sdp_intents_spec::TemplateScope;
+    use intents_spec::TemplateScope;
 
     #[test]
     fn a_printed_text_reads_back_up_to_its_end() {

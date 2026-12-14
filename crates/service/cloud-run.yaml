@@ -31,7 +31,7 @@ spec:
       timeoutSeconds: 90
       containers:
         - name: service
-          image: REGION-docker.pkg.dev/PROJECT/intents/sdp-intents-service@sha256:DIGEST
+          image: REGION-docker.pkg.dev/PROJECT/intents/intents-service@sha256:DIGEST
           # `--kora-unsafe-public` lets any caller have Kora's fee payer sign a Vector relay
           # transaction. The fee payer holds only devnet SOL.
           args:

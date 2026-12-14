@@ -12,8 +12,8 @@
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
-use sdp_intents_guards::Meta;
-use sdp_intents_spec::{AccountRole, Address};
+use intents_guards::Meta;
+use intents_spec::{AccountRole, Address};
 
 use crate::error::RegistryError;
 use crate::verify::position::BuiltSpan;

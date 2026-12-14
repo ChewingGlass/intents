@@ -2,9 +2,9 @@
 // read, and the symbol that a chosen organization's list suggests. A list's label goes first,
 // because a minter can name any token "USDC". No signed text prints either.
 
-import { implementationName } from "@sdp/intents-command/model/actions";
-import type { TokenInfo } from "@sdp/intents-command/model/holdings";
-import { labelsOfKind, type Offered } from "@sdp/intents-command/model/offered";
+import { implementationName } from "@intents/command/model/actions";
+import type { TokenInfo } from "@intents/command/model/holdings";
+import { labelsOfKind, type Offered } from "@intents/command/model/offered";
 import { z } from "zod";
 
 import type { Collectible } from "@/data";

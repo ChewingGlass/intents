@@ -2,14 +2,14 @@
 // what Enter does now. The caret's slot is marked, so it is clear which value the list offers. A
 // click on a slot moves the caret there, so the slots fill in any order.
 
-import { choicesFor, resolvedValue } from "@sdp/intents-command/choices";
-import type { CommandContext } from "@sdp/intents-command/context";
-import { isAddress } from "@sdp/intents-command/model/addresses";
-import type { SlotStep } from "@sdp/intents-command/model/grammar";
-import type { Parsed, Placement, Role } from "@sdp/intents-command/parse";
-import { type PlanProblem, problemLines } from "@sdp/intents-command/problem-lines";
-import { checked } from "@sdp/intents-command/problems";
-import { quoteLines } from "@sdp/intents-command/quote-lines";
+import { choicesFor, resolvedValue } from "@intents/command/choices";
+import type { CommandContext } from "@intents/command/context";
+import { isAddress } from "@intents/command/model/addresses";
+import type { SlotStep } from "@intents/command/model/grammar";
+import type { Parsed, Placement, Role } from "@intents/command/parse";
+import { type PlanProblem, problemLines } from "@intents/command/problem-lines";
+import { checked } from "@intents/command/problems";
+import { quoteLines } from "@intents/command/quote-lines";
 import { Spinner } from "@solana/ui/spinner";
 
 import type { WalletState } from "@/data";

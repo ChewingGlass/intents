@@ -1,8 +1,8 @@
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use sdp_intents_check_call::vector::VectorPrograms;
-use sdp_intents_client::message::WireMessage;
+use intents_check_call::vector::VectorPrograms;
+use intents_client::message::WireMessage;
 
 use crate::kora::{co_signature, from_base64, submit_vector};
 use crate::{Service, ServiceError};

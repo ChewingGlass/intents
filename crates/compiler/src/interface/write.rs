@@ -1,8 +1,8 @@
-use sdp_intents_spec::wire::{
+use intents_spec::wire::{
     DocumentKind, InputKindV1, InterfaceDocV1, InterfaceSuggestionsV1, LandedOutputV1, LiteralV1, OutputV1, PoolRefV1,
 };
 
-use sdp_intents_spec::{Address, Interface};
+use intents_spec::{Address, Interface};
 
 use crate::diagnostic::{Code, Diagnostic};
 use crate::envelope::Envelope;
@@ -69,7 +69,7 @@ impl Build {
         limits::check(&mut self.sink, "", "bytes in the document", bytes.len(), limits::DOCUMENT_BYTES);
 
         match Interface::parse(&bytes) {
-            Ok(interface) => limits::check_spec(sdp_intents_spec::limits::check_interface(&interface), &mut self.sink),
+            Ok(interface) => limits::check_spec(intents_spec::limits::check_interface(&interface), &mut self.sink),
             Err(error) => self.sink.push(Diagnostic::new(
                 Code::Internal,
                 "",

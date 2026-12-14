@@ -2,11 +2,11 @@ use alloc::vec::Vec;
 use core::num::NonZeroU64;
 use core::ops::Range;
 
+use intents_inner_intent::{FreshAccount, REGISTRY};
+use intents_spec::labels::{LABELS_SEED, OWN_BOOK_NAME_HASH};
+use intents_spec::{AccountRole, END_INTENT};
 use pinocchio::sysvars::instructions::IntrospectedInstruction;
 use pinocchio::{error::ProgramError, AccountView, Address, ProgramResult};
-use sdp_intents_inner_intent::{FreshAccount, REGISTRY};
-use sdp_intents_spec::labels::{LABELS_SEED, OWN_BOOK_NAME_HASH};
-use sdp_intents_spec::{AccountRole, END_INTENT};
 
 use crate::error::VectorTextError;
 use crate::{

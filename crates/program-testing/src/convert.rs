@@ -4,9 +4,9 @@ use solana_account::AccountSharedData;
 use solana_account::ReadableAccount;
 use solana_instruction::Instruction;
 
-use sdp_intents_message::{solana_address, solana_instruction};
-use sdp_intents_planner::{Account, Budget, Transaction, COMPUTE_BUDGET_PROGRAM};
-use sdp_intents_spec::Address;
+use intents_message::{solana_address, solana_instruction};
+use intents_planner::{Account, Budget, Transaction, COMPUTE_BUDGET_PROGRAM};
+use intents_spec::Address;
 
 const REQUEST_HEAP_FRAME: u8 = 1;
 const SET_COMPUTE_UNIT_LIMIT: u8 = 2;

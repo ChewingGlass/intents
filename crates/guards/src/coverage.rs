@@ -3,10 +3,10 @@
 //! span. An account of a kind that no guard reads stays unguarded: the endpoint can change it
 //! within what the invoked programs allow (`DESIGN.md`, 4.16).
 
-use sdp_intents_engine::token::{Extensions, TOKEN_2022_PROGRAM, TOKEN_ACCOUNT_LEN};
-use sdp_intents_engine::DeclaredKind;
-use sdp_intents_spec::labels::{Labels, LabelsHeaderV1, LABELS_DISCRIMINATOR};
-use sdp_intents_spec::{Address, RecipeKind, REGISTRY_PROGRAM};
+use intents_engine::token::{Extensions, TOKEN_2022_PROGRAM, TOKEN_ACCOUNT_LEN};
+use intents_engine::DeclaredKind;
+use intents_spec::labels::{Labels, LabelsHeaderV1, LABELS_DISCRIMINATOR};
+use intents_spec::{Address, RecipeKind, REGISTRY_PROGRAM};
 
 use crate::guards::GuardedAccount;
 use crate::kinds::AccountState;
@@ -232,8 +232,8 @@ mod tests {
 
     use crate::guards::{GuardInputs, Scope};
     use crate::SnapshotView;
-    use sdp_intents_engine::token::{ACCOUNT_TYPE_ACCOUNT, ACCOUNT_TYPE_MINT, TOKEN_PROGRAM};
-    use sdp_intents_engine::Payers;
+    use intents_engine::token::{ACCOUNT_TYPE_ACCOUNT, ACCOUNT_TYPE_MINT, TOKEN_PROGRAM};
+    use intents_engine::Payers;
 
     const ADDRESS: Address = Address([7; 32]);
     const PAYER: Address = Address([8; 32]);

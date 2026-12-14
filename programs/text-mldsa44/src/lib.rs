@@ -1,5 +1,5 @@
+use intents_vector_text::{process_instruction, Cluster, TextMlDsa44};
 use pinocchio::{AccountView, Address, ProgramResult};
-use sdp_intents_vector_text::{process_instruction, Cluster, TextMlDsa44};
 
 pinocchio::entrypoint!(entry);
 

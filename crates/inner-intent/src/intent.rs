@@ -1,15 +1,15 @@
 use alloc::vec::Vec;
 use core::num::NonZeroU64;
 
+use intents_spec::builder::{IndexedInstruction, IndexedInstructions, IndexedMetaV1};
+use intents_spec::scratch::IntentScratch;
+use intents_spec::verify_args::{INNER_FIXED_ACCOUNTS, INNER_SIGNED_TEXT_POLICY};
+use intents_spec::END_INTENT;
 use pinocchio::account::Ref;
 use pinocchio::cpi::{invoke_signed_with_slice, Seed, Signer};
 use pinocchio::error::ProgramError;
 use pinocchio::instruction::{InstructionAccount, InstructionView};
 use pinocchio::{AccountView, Address, ProgramResult};
-use sdp_intents_spec::builder::{IndexedInstruction, IndexedInstructions, IndexedMetaV1};
-use sdp_intents_spec::scratch::IntentScratch;
-use sdp_intents_spec::verify_args::{INNER_FIXED_ACCOUNTS, INNER_SIGNED_TEXT_POLICY};
-use sdp_intents_spec::END_INTENT;
 
 use crate::check_data::CheckData;
 use crate::fresh::FreshAccount;
@@ -90,7 +90,7 @@ impl<'a> InnerIntent<'a> {
         policy.refuse_foreign_book(data.book.as_ref(), &pda)?;
 
         if rent_payer.address() == pda.address() {
-            let options = sdp_intents_spec::Intent::parse(data.intent)
+            let options = intents_spec::Intent::parse(data.intent)
                 .and_then(|intent| intent.options())
                 .map_err(|_| InnerError::BadData)?;
 
@@ -143,7 +143,7 @@ impl<'a> InnerIntent<'a> {
     }
 
     pub fn preview_passed_span(&self, issued_at: u64, scope: Option<ScopedCheck<'_>>) -> Result<Vec<u8>, ProgramError> {
-        self.call_signed_text(issued_at, sdp_intents_spec::verify_args::INNER_PREVIEW_SIGNED_TEXT_POLICY, scope, None)?;
+        self.call_signed_text(issued_at, intents_spec::verify_args::INNER_PREVIEW_SIGNED_TEXT_POLICY, scope, None)?;
         let data = pinocchio::cpi::get_return_data().ok_or(ProgramError::InvalidInstructionData)?;
 
         if data.program_id() != &REGISTRY {
@@ -332,7 +332,7 @@ impl InnerIntent<'_> {
 
 #[cfg(test)]
 mod tests {
-    use sdp_intents_spec::AccountRole;
+    use intents_spec::AccountRole;
 
     use super::*;
 

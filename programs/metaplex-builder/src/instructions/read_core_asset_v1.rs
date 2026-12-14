@@ -2,7 +2,7 @@
 //! read interface.
 
 use anchor_lang::prelude::*;
-use sdp_intents_builder::Build;
+use intents_builder::Build;
 
 use crate::refusal::{finish, Refusal, Stop};
 use crate::text::{borsh_text, utf8_text};

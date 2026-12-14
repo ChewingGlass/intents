@@ -6,7 +6,7 @@ import {
   type LabelEntry,
   post,
   serviceClient,
-} from "@sdp/intents-client/service";
+} from "@intents/client/service";
 import { z } from "zod";
 
 import type { Holding } from "#/model/holdings";

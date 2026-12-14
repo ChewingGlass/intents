@@ -1,6 +1,6 @@
-import { actionsIn } from "@sdp/intents-command/model/actions";
-import { isAddress, short } from "@sdp/intents-command/model/addresses";
-import { commandAt } from "@sdp/intents-command/parse";
+import { actionsIn } from "@intents/command/model/actions";
+import { isAddress, short } from "@intents/command/model/addresses";
+import { commandAt } from "@intents/command/parse";
 import { Address } from "@solana/ui/address";
 import { Alert } from "@solana/ui/alert";
 import { Button } from "@solana/ui/button";

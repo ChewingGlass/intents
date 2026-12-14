@@ -2,10 +2,10 @@
 //! state, zero padding to 165 bytes, an account type byte, and then TLV entries: a `u16` type, a
 //! `u16` length, and the value. Both numbers are little-endian.
 
+use intents_engine::token::AMOUNT;
+use intents_spec::mint::DECIMALS_OFFSET;
+use intents_spec::token::{ACCOUNT_TYPE_ACCOUNT, ACCOUNT_TYPE_MINT, MINT_LEN, TOKEN_ACCOUNT_LEN};
 use pinocchio::address::Address;
-use sdp_intents_engine::token::AMOUNT;
-use sdp_intents_spec::mint::DECIMALS_OFFSET;
-use sdp_intents_spec::token::{ACCOUNT_TYPE_ACCOUNT, ACCOUNT_TYPE_MINT, MINT_LEN, TOKEN_ACCOUNT_LEN};
 
 const ACCOUNT_TYPE_OFFSET: usize = TOKEN_ACCOUNT_LEN;
 const TLV_OFFSET: usize = 166;

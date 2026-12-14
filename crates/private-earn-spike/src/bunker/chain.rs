@@ -11,8 +11,8 @@
 use std::collections::HashSet;
 use std::sync::{Mutex, PoisonError};
 
-use sdp_intents_bunker_text::RecentSlot;
-use sdp_intents_registry_client::instruction_discriminator;
+use intents_bunker_text::RecentSlot;
+use intents_registry_client::instruction_discriminator;
 use serde_json::{json, Value};
 use solana_address::Address;
 use solana_rpc_client::rpc_client::{GetConfirmedSignaturesForAddress2Config, RpcClient};

@@ -3,16 +3,16 @@
 
 use anchor_lang::solana_program::instruction::Instruction;
 use anchor_v2_testing::litesvm::types::TransactionMetadata;
+use intents_builder::BuildError;
+use intents_spec::scope::Scope;
+use intents_spec::vector_identity::VectorScope;
+use intents_spec::wire::PodU32;
+use intents_spec::Intent;
+use intents_vector_text::VectorTextError;
 use registry::instruction as ix;
 use registry::{NarrowScopeArgs, RegistryError, ScopeEntryArgs};
 use scope_guard::state::TimingRule;
 use scope_guard::GuardError;
-use sdp_intents_builder::BuildError;
-use sdp_intents_spec::scope::Scope;
-use sdp_intents_spec::vector_identity::VectorScope;
-use sdp_intents_spec::wire::PodU32;
-use sdp_intents_spec::Intent;
-use sdp_intents_vector_text::VectorTextError;
 
 use crate::intents::{spec_address, Published, VerifyAccounts};
 use crate::svm::{send, SOL};

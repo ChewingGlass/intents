@@ -7,8 +7,8 @@
 use alloc::vec::Vec;
 use core::ops::Range;
 
-use sdp_intents_spec::AccountRole;
-use sdp_intents_spec::{Address, END_INTENT, REGISTRY_PROGRAM};
+use intents_spec::AccountRole;
+use intents_spec::{Address, END_INTENT, REGISTRY_PROGRAM};
 use squads_builder_layout::{ExpandedCheck, StoredCheck, StoredSegment};
 
 use crate::message::{LoadedInstruction, StatedSpan};

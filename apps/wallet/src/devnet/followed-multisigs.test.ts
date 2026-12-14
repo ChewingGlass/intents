@@ -1,9 +1,9 @@
-import { parse } from "@sdp/intents-command/parse";
-import { checked } from "@sdp/intents-command/problems";
-import { rowActions } from "@sdp/intents-command/row-actions";
-import { testContext } from "@sdp/intents-command/test/definitions";
-import { BOB, VAULT } from "@sdp/intents-command/test/wallet";
-import { wordsOf } from "@sdp/intents-command/words";
+import { parse } from "@intents/command/parse";
+import { checked } from "@intents/command/problems";
+import { rowActions } from "@intents/command/row-actions";
+import { testContext } from "@intents/command/test/definitions";
+import { BOB, VAULT } from "@intents/command/test/wallet";
+import { wordsOf } from "@intents/command/words";
 import { describe, expect, it } from "vitest";
 
 import { followedRow, namedMultisigs } from "@/devnet/followed-multisigs";

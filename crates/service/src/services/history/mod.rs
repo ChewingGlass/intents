@@ -2,7 +2,7 @@
 //! text that the owner signed for each intent. A transaction carries its intents in its registry
 //! calls: a top-level `begin_intent`, or a `begin_inner_intent` that a program makes by CPI, which
 //! RPC lists among the inner instructions. A transaction from before these calls holds the legacy calls
-//! that `sdp_intents_planner::LEGACY_REGISTRY_CALLS` names, such as `authorize_intent`. The
+//! that `intents_planner::LEGACY_REGISTRY_CALLS` names, such as `authorize_intent`. The
 //! registry keeps every published version, so each intent renders from the exact documents that it
 //! names. A call that holds no labels, such as a Squads stored
 //! check, prints the labels of the call in its transaction whose witness holds its intent. A
@@ -25,14 +25,14 @@ use futures_util::{stream, StreamExt as _};
 use serde_json::{json, Value};
 use solana_signature::Signature;
 
-use sdp_intents_chain::SignedEntry;
-use sdp_intents_check_call::vector::VectorPrograms;
-use sdp_intents_client::json::from_base58;
-use sdp_intents_planner::{LandedCall, Name};
-use sdp_intents_registry_client::find_program_address;
+use intents_chain::SignedEntry;
+use intents_check_call::vector::VectorPrograms;
+use intents_client::json::from_base58;
+use intents_planner::{LandedCall, Name};
+use intents_registry_client::find_program_address;
 
-use sdp_intents_spec::vector_flow::BEGIN_FLOW_STEP;
-use sdp_intents_spec::Address;
+use intents_spec::vector_flow::BEGIN_FLOW_STEP;
+use intents_spec::Address;
 
 use crate::{Service, ServiceError};
 use landed::{LandedRead, ProgramCall};

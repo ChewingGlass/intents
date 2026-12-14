@@ -1,5 +1,5 @@
 use crate::{registry::IntentReference, ServiceError};
-use sdp_intents_compiler::IdRange;
+use intents_compiler::IdRange;
 use serde_json::Value;
 
 /// The interface and the implementation of each intent, read before the compile, so that the

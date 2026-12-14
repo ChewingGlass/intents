@@ -3,8 +3,8 @@
 
 use alloc::vec::Vec;
 
-use sdp_intents_engine::{Condition, EngineError, Recipe};
-use sdp_intents_spec::Address;
+use intents_engine::{Condition, EngineError, Recipe};
+use intents_spec::Address;
 
 use crate::coverage::RemoteBuild;
 use crate::guards::{GuardInputs, GuardedAccount, Scope};
@@ -78,8 +78,8 @@ impl Guard<'_, '_> {
 mod tests {
     extern crate std;
 
-    use sdp_intents_compiler::Catalog;
-    use sdp_intents_engine::Payers;
+    use intents_compiler::Catalog;
+    use intents_engine::Payers;
 
     use super::*;
     use crate::GuardError;

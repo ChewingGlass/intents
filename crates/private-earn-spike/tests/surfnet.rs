@@ -14,17 +14,17 @@
 //! (`just build-programs`). The test places this branch's ring program and registry, and funds the
 //! float with cheatcodes. The tests share the surfnet, so they run one at a time. From the repository root:
 //!
-//!   cargo test -p sdp-intents-private-earn-spike --test surfnet -- --ignored --nocapture --test-threads 1
+//!   cargo test -p intents-private-earn-spike --test surfnet -- --ignored --nocapture --test-threads 1
 
 mod common;
 
 use std::time::{Duration, Instant};
 
 use common::{leg, report, share_mint, text, Services, Token, AMOUNT, FLOAT, KAMINO_USDC_VAULT, PROVER, USDC};
-use sdp_intents_privacy_rings::{Amount, Leg, NoteOut, ShieldedWallet, Statement};
-use sdp_intents_private_earn_spike::inner::{CheckCall, Legs};
-use sdp_intents_private_earn_spike::program::{self, REGISTRY};
-use sdp_intents_private_earn_spike::ring::{Deposit, RingDraft, Withdrawal};
+use intents_privacy_rings::{Amount, Leg, NoteOut, ShieldedWallet, Statement};
+use intents_private_earn_spike::inner::{CheckCall, Legs};
+use intents_private_earn_spike::program::{self, REGISTRY};
+use intents_private_earn_spike::ring::{Deposit, RingDraft, Withdrawal};
 use solana_address::Address;
 use solana_instruction::Instruction;
 use solana_keypair::Keypair;

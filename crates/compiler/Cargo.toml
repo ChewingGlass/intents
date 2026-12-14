@@ -1,5 +1,5 @@
 [package]
-name = "sdp-intents-compiler"
+name = "intents-compiler"
 description = "Compiles SDP intent definitions from JSON to their binary form, and lints them"
 version.workspace = true
 edition.workspace = true
@@ -10,7 +10,7 @@ rust-version.workspace = true
 [dependencies]
 bs58.workspace = true
 bytemuck.workspace = true
-sdp-intents-spec.workspace = true
+intents-spec.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 

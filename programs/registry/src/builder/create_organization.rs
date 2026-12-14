@@ -8,7 +8,7 @@
 
 use anchor_lang::prelude::*;
 use anchor_lang::InstructionData;
-use sdp_intents_builder::{Build, RENT_PAYER};
+use intents_builder::{Build, RENT_PAYER};
 
 use crate::builder::accounts::{organization_address, push_instruction, REGISTRY};
 use crate::builder::refusal::{Refusal, Stop};

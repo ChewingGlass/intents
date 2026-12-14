@@ -3,12 +3,12 @@ use crate::rpc;
 use solana_commitment_config::CommitmentConfig;
 use solana_rpc_client::rpc_client::RpcClient;
 
-use sdp_intents_planner::{
+use intents_planner::{
     Account, AccountMap, Plan, PlanRequest, Planner, ProviderSignature, ReadRequest, ReadResult, ReadStep, Reader,
     RemoteAnswer, Simulation, SimulationResult, Step, VerifiedProvider,
 };
 
-use sdp_intents_spec::Address;
+use intents_spec::Address;
 
 use crate::message::WireMessage;
 use crate::remote::frozen_from_parts;

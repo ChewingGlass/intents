@@ -53,7 +53,7 @@ function wrangler(host, site, args, { input } = {}) {
 
 async function build(host, name, site) {
   for (const [step, pkg, script, env] of [
-    ...(site.verifier ? [["verifier", "@sdp/intents-verifier", "build:wasm", {}]] : []),
+    ...(site.verifier ? [["verifier", "@intents/verifier", "build:wasm", {}]] : []),
     [name, site.pkg, "build", site.env],
   ]) {
     const result = await runLogged({

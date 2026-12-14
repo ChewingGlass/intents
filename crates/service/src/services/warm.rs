@@ -12,10 +12,10 @@
 use std::collections::HashMap;
 use std::time::Duration;
 
-use sdp_intents_chain::{Admitted, CachedRpc, Follower, Freshness, ProgramAccount};
-use sdp_intents_registry_client::{IndexView, INDEX_DISCRIMINATOR, ORGANIZATION_DISCRIMINATOR, REGISTRY_PROGRAM};
-use sdp_intents_spec::wire::DocumentKind;
-use sdp_intents_spec::{Address, Implementation};
+use intents_chain::{Admitted, CachedRpc, Follower, Freshness, ProgramAccount};
+use intents_registry_client::{IndexView, INDEX_DISCRIMINATOR, ORGANIZATION_DISCRIMINATOR, REGISTRY_PROGRAM};
+use intents_spec::wire::DocumentKind;
+use intents_spec::{Address, Implementation};
 
 use crate::error::ServiceError;
 use crate::listing::{Listed, RegistryListing};

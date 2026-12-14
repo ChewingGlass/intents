@@ -6,8 +6,8 @@ use anchor_lang::solana_program::instruction::Instruction;
 use anchor_lang::Address;
 use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Message, Signer, VersionedMessage, VersionedTransaction};
+use intents_inner_intent::{InnerError, SLOT_HASHES};
 use private_earn::PrivateEarnError;
-use sdp_intents_inner_intent::{InnerError, SLOT_HASHES};
 use solana_account::Account;
 
 pub const SOL: u64 = 1_000_000_000;

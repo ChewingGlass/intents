@@ -9,9 +9,9 @@ use solana_rpc_client_api::filter::{Memcmp, RpcFilterType};
 use solana_signature::Signature;
 use solana_transaction::versioned::VersionedTransaction;
 
-use sdp_intents_client::rpc;
-use sdp_intents_planner::{Simulation, SimulationResult};
-use sdp_intents_spec::Address;
+use intents_client::rpc;
+use intents_planner::{Simulation, SimulationResult};
+use intents_spec::Address;
 
 use crate::cache::State;
 use crate::calls::{Metered, RpcMethod};

@@ -4,8 +4,8 @@
 //! IDLs in `@jup-ag/lend` 0.4.0.
 
 use bytemuck::{Pod, Zeroable};
+use intents_builder::account::ProgramAccount;
 use pinocchio::address::Address;
-use sdp_intents_builder::account::ProgramAccount;
 
 /// One earn market of the lending program. The vault input is this account.
 #[repr(C)]

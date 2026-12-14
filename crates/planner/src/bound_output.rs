@@ -1,8 +1,8 @@
 //! The address of an output that an implementation binds to an account, before anything builds. A
 //! decimal amount whose display names the output takes the decimals of that account's mint.
 
-use sdp_intents_engine::{Payers, Recipe, Resolution};
-use sdp_intents_spec::Address;
+use intents_engine::{Payers, Recipe, Resolution};
+use intents_spec::Address;
 
 use crate::{Account, AccountMap, PlanError};
 
@@ -56,8 +56,8 @@ impl<'d> BoundOutputSearch<'d> {
 
 #[cfg(test)]
 mod tests {
-    use sdp_intents_compiler::Catalog;
-    use sdp_intents_engine::EngineError;
+    use intents_compiler::Catalog;
+    use intents_engine::EngineError;
 
     use super::*;
     use crate::test_support::account;

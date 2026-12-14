@@ -1,4 +1,4 @@
-//! `sdp-intents prepare`: plans a plan request over RPC against the definitions in this repository,
+//! `intents prepare`: plans a plan request over RPC against the definitions in this repository,
 //! and prints the plan as JSON, in the shape of `DESIGN.md`, section 4.1.
 //!
 //! The documents come from the definitions tree. The service reads them from the registry, and
@@ -8,11 +8,11 @@ use std::path::PathBuf;
 
 use serde_json::Value;
 
-use sdp_intents_client::{json, plan_request, Client, ClientError};
-use sdp_intents_planner::{BoundOutputSearch, BoundOutputStep, Payers, PlanError};
+use intents_client::{json, plan_request, Client, ClientError};
+use intents_planner::{BoundOutputSearch, BoundOutputStep, Payers, PlanError};
 
-use sdp_intents_compiler::diagnostic::Report;
-use sdp_intents_compiler::{
+use intents_compiler::diagnostic::Report;
+use intents_compiler::{
     bound_outputs, decimal_mints, mint_decimals, with_base_units, with_zero_amounts, BoundMint, Catalog, MintAccount,
     MintDecimals, PlanOutput,
 };
@@ -45,7 +45,7 @@ pub struct PrepareArgs {
 fn with_stated_signers(catalog: &Catalog, text: String) -> Result<String, String> {
     let Ok(mut request) = serde_json::from_str::<Value>(&text) else { return Ok(text) };
     let before = request.clone();
-    sdp_intents_client::set_stated_signers(catalog, &mut request)?;
+    intents_client::set_stated_signers(catalog, &mut request)?;
 
     Ok(if request == before { text } else { request.to_string() })
 }

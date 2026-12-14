@@ -1,14 +1,14 @@
 //! The build of a stated intent, which the recipe's builder names as `{builder.intent}`
-//! (`sdp_intents_spec::builder::StatedBuild`). A builder under CPI returns only a hash, so the planner
+//! (`intents_spec::builder::StatedBuild`). A builder under CPI returns only a hash, so the planner
 //! simulates the stated intent's builder at the top level, over its `MoreAccounts` rounds, and passes
 //! its result. The recipe's builder checks it against the stated intent's builder by CPI
-//! (`sdp_intents_builder::stated`). A static recipe's build holds only its outputs. A stated flow's build
+//! (`intents_builder::stated`). A static recipe's build holds only its outputs. A stated flow's build
 //! holds each step's intent and build, in order. A step whose inputs the flow binds holds its
-//! versions in place of its intent (`sdp_intents_spec::DerivedStepIntent`).
+//! versions in place of its intent (`intents_spec::DerivedStepIntent`).
 
-use sdp_intents_engine::{Chain, Payers, Recipe, Resolution};
-use sdp_intents_spec::builder::{CARRIED, DERIVED, INLINE, PAYER_RENT_PLACEHOLDER};
-use sdp_intents_spec::{Address, DerivedStepIntent, Implementation, Intent, RecipeKind, StepVersions};
+use intents_engine::{Chain, Payers, Recipe, Resolution};
+use intents_spec::builder::{CARRIED, DERIVED, INLINE, PAYER_RENT_PLACEHOLDER};
+use intents_spec::{Address, DerivedStepIntent, Implementation, Intent, RecipeKind, StepVersions};
 
 use crate::plan::Built;
 use crate::registry::{intent_versions, read_version};
@@ -41,7 +41,7 @@ struct Unit {
     documents: Option<[Vec<u8>; 2]>,
     extra_accounts: Vec<Address>,
     /// The addresses that the build's compact section names by index: the builder call's accounts,
-    /// the rent payer, then the implementation's addresses (`sdp_intents_spec::builder::CompactSection`).
+    /// the rent payer, then the implementation's addresses (`intents_spec::builder::CompactSection`).
     references: Vec<Address>,
     build: Option<Vec<u8>>,
 }
@@ -151,7 +151,7 @@ impl StatedBuildPlanner {
 
         let unit = self.units.first().ok_or(PlanError::OutOfOrder)?;
         let [_, implementation] = unit.documents.as_ref().ok_or(PlanError::OutOfOrder)?;
-        let flow = sdp_intents_spec::Implementation::parse(implementation)?.recipe()? == RecipeKind::Flow;
+        let flow = intents_spec::Implementation::parse(implementation)?.recipe()? == RecipeKind::Flow;
         self.flow = Some(flow);
 
         Ok(flow)
@@ -241,7 +241,7 @@ impl StatedBuildPlanner {
 }
 
 /// The step's exact versions when the flow binds every input of the step, so that its intent
-/// derives from the flow (`sdp_intents_spec::DerivedStepIntent`). `None` when it does not.
+/// derives from the flow (`intents_spec::DerivedStepIntent`). `None` when it does not.
 pub(crate) fn derived_step_versions(
     flow_implementation: &[u8],
     flow_intent: &[u8],
@@ -267,7 +267,7 @@ pub(crate) fn derived_step_versions(
 /// the builder that expands the section holds the vault there.
 fn references<'a>(
     recipe: &Recipe<'_>,
-    accounts: impl Iterator<Item = Result<sdp_intents_engine::BuiltAccount<'a>, sdp_intents_engine::EngineError>>,
+    accounts: impl Iterator<Item = Result<intents_engine::BuiltAccount<'a>, intents_engine::EngineError>>,
 ) -> Result<Vec<Address>, PlanError> {
     let called = accounts.map(|account| account.map(|account| *account.address)).collect::<Result<Vec<_>, _>>()?;
 
@@ -279,7 +279,7 @@ fn references<'a>(
 }
 
 /// The section with each address as a reference into `references`, or in full when they do not
-/// hold it (`sdp_intents_spec::builder::CompactSection`).
+/// hold it (`intents_spec::builder::CompactSection`).
 fn compact_section(section: &[u8], references: &[Address]) -> Result<Vec<u8>, PlanError> {
     let address = |address: &[u8; 32]| {
         let found = references

@@ -1,6 +1,6 @@
+use intents_spec::builder::PAYER_RENT_PLACEHOLDER;
+use intents_spec::AccountRole;
 use pinocchio::address::Address;
-use sdp_intents_spec::builder::PAYER_RENT_PLACEHOLDER;
-use sdp_intents_spec::AccountRole;
 
 /// The rent payer in a built instruction. In staged mode the result holds it, and the service puts
 /// the intent's rent payer in its place. In hashed mode the library writes the rent payer that the

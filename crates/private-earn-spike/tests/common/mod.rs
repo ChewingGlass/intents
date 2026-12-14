@@ -3,16 +3,16 @@
 
 use std::time::Duration;
 
-use sdp_intents_chain::{CachedRpc, SimulateIn};
-use sdp_intents_compiler::Catalog;
-use sdp_intents_planner::{Plan, ShieldedLeg};
-use sdp_intents_privacy_rings::{Endpoints, Shielded};
-use sdp_intents_private_earn_spike::inner::{self, Legs, Planned};
-use sdp_intents_private_earn_spike::program::{self, PROGRAM, REGISTRY};
-use sdp_intents_private_earn_spike::surfnet::Sent;
-use sdp_intents_private_earn_spike::Rpc;
-use sdp_intents_spec::mint::{mint_decimals, MintAccount};
-use sdp_intents_spec::Address as SpecAddress;
+use intents_chain::{CachedRpc, SimulateIn};
+use intents_compiler::Catalog;
+use intents_planner::{Plan, ShieldedLeg};
+use intents_privacy_rings::{Endpoints, Shielded};
+use intents_private_earn_spike::inner::{self, Legs, Planned};
+use intents_private_earn_spike::program::{self, PROGRAM, REGISTRY};
+use intents_private_earn_spike::surfnet::Sent;
+use intents_private_earn_spike::Rpc;
+use intents_spec::mint::{mint_decimals, MintAccount};
+use intents_spec::Address as SpecAddress;
 use solana_address::Address;
 use solana_keypair::Keypair;
 use solana_signer::Signer as _;

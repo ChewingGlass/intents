@@ -6,7 +6,7 @@ pub(crate) use send::SendRequest;
 
 use std::num::NonZeroU64;
 
-use sdp_intents_spec::Address;
+use intents_spec::Address;
 use serde::{de::DeserializeOwned, Deserialize, Deserializer};
 
 use crate::WalletError;
@@ -33,7 +33,7 @@ pub(crate) fn parse<T: DeserializeOwned>(body: &serde_json::Value) -> Result<T, 
 fn address<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Address, D::Error> {
     let text = String::deserialize(deserializer)?;
 
-    sdp_intents_client::json::from_base58(&text).ok_or_else(|| serde::de::Error::custom("expected a base58 address"))
+    intents_client::json::from_base58(&text).ok_or_else(|| serde::de::Error::custom("expected a base58 address"))
 }
 
 fn amount<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u64, D::Error> {

@@ -1,4 +1,4 @@
-import type { BatchedRead } from "@sdp/intents-client/service";
+import type { BatchedRead } from "@intents/client/service";
 import { beforeEach, describe, expect, it } from "vitest";
 import { acceptedRow } from "#/accept";
 import type { CommandContext } from "#/context";

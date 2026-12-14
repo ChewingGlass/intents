@@ -2,8 +2,8 @@
 //! and writes each input in borsh, in interface order. An intent is the operation only. The plan
 //! that holds it names the payers, the cluster, and the priority fee (`plan.rs`).
 
-use sdp_intents_spec::wire::{DocumentKind, IntentDocV1, PoolRefV1};
-use sdp_intents_spec::{BaseType, Intent, IntentOptions};
+use intents_spec::wire::{DocumentKind, IntentDocV1, PoolRefV1};
+use intents_spec::{BaseType, Intent, IntentOptions};
 use serde_json::Value;
 
 use crate::borsh::encode;
@@ -349,11 +349,11 @@ mod tests {
 
         for (step, position) in steps.iter().map(|step| &step.bytes).zip(0u8..) {
             let parsed = Intent::parse(step).unwrap();
-            let derived = sdp_intents_spec::DerivedStepIntent {
-                flow: sdp_intents_spec::Implementation::parse(&flow.implementation.bytes).unwrap(),
+            let derived = intents_spec::DerivedStepIntent {
+                flow: intents_spec::Implementation::parse(&flow.implementation.bytes).unwrap(),
                 flow_intent: Intent::parse(&flow.bytes).unwrap(),
                 step: position,
-                versions: sdp_intents_spec::StepVersions {
+                versions: intents_spec::StepVersions {
                     interface: parsed.interface().version,
                     implementation: parsed.implementation().version,
                 },

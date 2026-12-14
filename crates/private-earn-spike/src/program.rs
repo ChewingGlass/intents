@@ -4,11 +4,11 @@ use sha2::{Digest as _, Sha256};
 use solana_address::Address;
 use solana_instruction::{AccountMeta, Instruction};
 
-use sdp_intents_registry_client::{borsh_bytes, instruction_discriminator};
+use intents_registry_client::{borsh_bytes, instruction_discriminator};
 
 use crate::inner::CheckCall;
 
-pub const PROGRAM: Address = Address::new_from_array(sdp_intents_bunker_text::PRIVATE_EARN_PROGRAM.0);
+pub const PROGRAM: Address = Address::new_from_array(intents_bunker_text::PRIVATE_EARN_PROGRAM.0);
 pub const POOL: Address = Address::from_str_const("ring1GaLCuJnkUMVkX2JeZLTTX17wKsV4fZmPVzXANW");
 pub const REGISTRY: Address = Address::from_str_const("RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky");
 pub const SYSTEM: Address = Address::from_str_const("11111111111111111111111111111111");

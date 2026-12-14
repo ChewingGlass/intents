@@ -1,6 +1,6 @@
 use anchor_v2_testing::litesvm::LiteSVM;
 
-use sdp_intents_planner::{
+use intents_planner::{
     AccountMap, FlowStep, Instruction, IntentDocuments, Plan, PlanError, PlanRequest, Planner, RemoteAnswer,
     SimulationResult, Step, Witness,
 };

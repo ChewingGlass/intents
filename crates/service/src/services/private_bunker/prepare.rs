@@ -9,18 +9,18 @@
 
 use serde_json::{json, Value};
 
-use sdp_intents_bunker_text::RecentSlot;
-use sdp_intents_client::json::base64;
-use sdp_intents_private_earn_spike::bunker::chain::recent_slot;
-use sdp_intents_private_earn_spike::bunker::notes::{BunkerNote, RECOVERY_FIELDS};
-use sdp_intents_private_earn_spike::bunker::owner::BunkerOwner;
-use sdp_intents_private_earn_spike::bunker::program::{self as private, user_record};
-use sdp_intents_private_earn_spike::bunker::prove::{CircuitInputs, PROOF_LEN};
-use sdp_intents_private_earn_spike::bunker::spend::{private_arg, Payee, ShieldText, SpendPlan, RECORDS_AT};
-use sdp_intents_private_earn_spike::bunker::tree::UserTree;
-use sdp_intents_private_earn_spike::bunker::witness::{padded_text, SpendWitness};
-use sdp_intents_private_earn_spike::ring::{Deposit, RingSpend};
-use sdp_intents_private_earn_spike::Rpc;
+use intents_bunker_text::RecentSlot;
+use intents_client::json::base64;
+use intents_private_earn_spike::bunker::chain::recent_slot;
+use intents_private_earn_spike::bunker::notes::{BunkerNote, RECOVERY_FIELDS};
+use intents_private_earn_spike::bunker::owner::BunkerOwner;
+use intents_private_earn_spike::bunker::program::{self as private, user_record};
+use intents_private_earn_spike::bunker::prove::{CircuitInputs, PROOF_LEN};
+use intents_private_earn_spike::bunker::spend::{private_arg, Payee, ShieldText, SpendPlan, RECORDS_AT};
+use intents_private_earn_spike::bunker::tree::UserTree;
+use intents_private_earn_spike::bunker::witness::{padded_text, SpendWitness};
+use intents_private_earn_spike::ring::{Deposit, RingSpend};
+use intents_private_earn_spike::Rpc;
 use spr_client::user_registry::resolve_registered_address;
 use spr_client::{fetch_asset_id, SolanaRpc, SprIndexer};
 use spr_interface::pda;
@@ -29,8 +29,8 @@ use spr_transaction::Mint;
 
 use super::{call_json, invalid, owner_of, parsed, solana_address, text, PrivateBunker};
 use crate::error::ServiceError;
-use sdp_intents_spec::mint::{mint_decimals, MintAccount};
-use sdp_intents_spec::Address as SpecAddress;
+use intents_spec::mint::{mint_decimals, MintAccount};
+use intents_spec::Address as SpecAddress;
 
 /// How long a prepared spend stays valid: the owner signs, and the page proves, within it.
 const VALID_SECONDS: u64 = 600;

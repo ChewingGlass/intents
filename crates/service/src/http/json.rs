@@ -7,7 +7,7 @@ pub(crate) struct RpcJson(pub Value);
 
 impl IntoResponse for RpcJson {
     fn into_response(self) -> Response {
-        let Some(calls) = sdp_intents_chain::request_calls() else {
+        let Some(calls) = intents_chain::request_calls() else {
             return ServiceError::new(
                 axum::http::StatusCode::INTERNAL_SERVER_ERROR,
                 "rpcAccounting",
@@ -31,7 +31,7 @@ impl IntoResponse for RpcJson {
 
 /// The RPC requests that one plan made. The cache's hits and misses count accounts, so only
 /// `/metrics` shows them.
-fn calls_json(calls: sdp_intents_chain::RpcCalls) -> Value {
+fn calls_json(calls: intents_chain::RpcCalls) -> Value {
     json!({
         "getMultipleAccounts": calls.get_multiple_accounts,
         "simulateTransaction": calls.simulate_transaction,

@@ -1,7 +1,7 @@
 // The service routes that the intents client does not wrap: the Vector wallet routes and the
 // wallet history. A refusal throws a `ServiceError`, which `serviceCall` turns into a failure.
 
-import { ServiceError } from "@sdp/intents-client/service";
+import { ServiceError } from "@intents/client/service";
 import { z } from "zod";
 
 import { SERVICE_URL } from "@/devnet/config";

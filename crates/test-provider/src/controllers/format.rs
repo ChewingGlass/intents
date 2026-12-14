@@ -12,7 +12,7 @@ pub(super) async fn get(State(provider): State<Arc<Provider>>) -> Result<Json<Va
     let format = provider.format()?;
 
     Ok(Json(
-        json!({ "version": format.version.json(), "lookupTable": format.lookup_table.map(sdp_intents_client::rpc::base58) }),
+        json!({ "version": format.version.json(), "lookupTable": format.lookup_table.map(intents_client::rpc::base58) }),
     ))
 }
 

@@ -1,4 +1,4 @@
-use sdp_intents_spec::Address;
+use intents_spec::Address;
 
 use crate::json::base58;
 use crate::PlanError;

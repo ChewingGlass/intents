@@ -1,6 +1,6 @@
 use crate::MessageError;
 use core::fmt;
-use sdp_intents_planner::PlanError;
+use intents_planner::PlanError;
 use solana_rpc_client_api::client_error::ErrorKind;
 #[derive(Debug)]
 pub enum ClientError {
@@ -11,7 +11,7 @@ pub enum ClientError {
     /// The RPC answer or the message does not decode.
     Decode(String),
     /// The transaction does not verify.
-    Verify(sdp_intents_planner::VerifyError),
+    Verify(intents_planner::VerifyError),
     /// The message needs the signature of this address, and no signer holds its key.
     MissingSigner(String),
     /// A remote recipe's endpoint did not answer, or answered with an error status.
@@ -38,8 +38,8 @@ impl From<MessageError> for ClientError {
     }
 }
 
-impl From<sdp_intents_planner::VerifyError> for ClientError {
-    fn from(error: sdp_intents_planner::VerifyError) -> Self {
+impl From<intents_planner::VerifyError> for ClientError {
+    fn from(error: intents_planner::VerifyError) -> Self {
         Self::Verify(error)
     }
 }

@@ -11,13 +11,13 @@ use core::ops::Range;
 
 use anchor_lang::prelude::*;
 #[cfg(feature = "test-private")]
-use sdp_intents_bunker_text::FLOAT_RETAINED_DECIMAL_PLACES;
-use sdp_intents_engine::token::{
+use intents_bunker_text::FLOAT_RETAINED_DECIMAL_PLACES;
+use intents_engine::token::{
     TokenAccount, TokenIdentity, ACCOUNT_TYPE_ACCOUNT, CLOSE_AUTHORITY, DELEGATE, TOKEN_ACCOUNT_LEN,
 };
 #[cfg(feature = "test-private")]
-use sdp_intents_spec::mint::{mint_decimals, MintAccount};
-use sdp_intents_spec::Address as SpecAddress;
+use intents_spec::mint::{mint_decimals, MintAccount};
+use intents_spec::Address as SpecAddress;
 
 use crate::error::PrivateEarnError;
 
@@ -280,7 +280,7 @@ pub(crate) fn decimals(mint: &AccountView) -> Option<u8> {
 #[cfg(test)]
 mod tests {
     use anchor_lang::testing::AccountBuffer;
-    use sdp_intents_spec::token::{AMOUNT, MINT, OWNER, TOKEN_2022_PROGRAM, TOKEN_PROGRAM};
+    use intents_spec::token::{AMOUNT, MINT, OWNER, TOKEN_2022_PROGRAM, TOKEN_PROGRAM};
 
     use super::*;
 

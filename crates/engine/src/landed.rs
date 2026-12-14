@@ -6,8 +6,8 @@
 //! implementation's layouts and computes each value. A landed output is an accounting value that no
 //! check bounds, so a missing event leaves it absent, never zero.
 
-use sdp_intents_spec::wire::EventV1;
-use sdp_intents_spec::{
+use intents_spec::wire::EventV1;
+use intents_spec::{
     Address, BaseType, EventLayout, Implementation, LandedSource, Place, SpecError, ValueRef, ValueType,
 };
 
@@ -153,7 +153,7 @@ impl<'d> DecodedEvent<'_, 'd> {
 
     /// The fields at the paths that `paths` joins with `+`, added up as unsigned integers.
     pub fn sum(&self, paths: &[u8]) -> Result<u128, EngineError> {
-        paths.split(|byte| *byte == sdp_intents_spec::PATH_SEPARATOR).try_fold(0u128, |sum, path| {
+        paths.split(|byte| *byte == intents_spec::PATH_SEPARATOR).try_fold(0u128, |sum, path| {
             let field = self.field(path)?;
             let value = unsigned(field.base, field.bytes).ok_or(EngineError::EventLayout)?;
 
@@ -295,11 +295,7 @@ fn fixed_len(base: BaseType) -> Option<usize> {
 struct Layout<'i>(EventLayout<'i>);
 
 impl Layout<'_> {
-    fn skip_fields<'d>(
-        &self,
-        fields: sdp_intents_spec::wire::RangeV1,
-        bytes: &'d [u8],
-    ) -> Result<&'d [u8], EngineError> {
+    fn skip_fields<'d>(&self, fields: intents_spec::wire::RangeV1, bytes: &'d [u8]) -> Result<&'d [u8], EngineError> {
         self.0.fields(fields)?.iter().try_fold(bytes, |rest, field| self.skip(field.field_type, rest))
     }
 
@@ -349,7 +345,7 @@ mod tests {
     use super::*;
     use crate::test_support::{address, FROM, USDC};
     use crate::Payers;
-    use sdp_intents_compiler::Catalog;
+    use intents_compiler::Catalog;
 
     const WITHDRAW: &str = include_str!("../../../definitions/chewing.glass/interfaces/vault/withdraw.json");
     const KAMINO_WITHDRAW: &str =

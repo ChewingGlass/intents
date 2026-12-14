@@ -8,8 +8,8 @@
 use alloc::string::ToString;
 use core::fmt;
 
-use sdp_intents_spec::wire::DocumentIdV1;
-use sdp_intents_spec::{is_id_part, Address};
+use intents_spec::wire::DocumentIdV1;
+use intents_spec::{is_id_part, Address};
 
 /// The domain of every scope key. A key hashes it, the kind, the organization's account, the
 /// SHA-256 of the name, and the version rule as little-endian `u16`s.

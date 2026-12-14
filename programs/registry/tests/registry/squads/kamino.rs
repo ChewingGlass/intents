@@ -4,7 +4,7 @@
 //! stored intent runs. The check builds the intent again, and the build is the same.
 
 use anchor_v2_testing::{Keypair, Signer};
-use sdp_intents_program_testing::{fixture_program, load_fixture_accounts, prepare};
+use intents_program_testing::{fixture_program, load_fixture_accounts, prepare};
 
 use super::*;
 use crate::intents::intent_text;

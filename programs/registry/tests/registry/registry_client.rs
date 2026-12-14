@@ -4,10 +4,10 @@
 use anchor_lang::solana_program::instruction::Instruction;
 use anchor_lang::Address;
 use anchor_v2_testing::Signer;
-use sdp_intents_program_testing::definitions;
-use sdp_intents_registry_client as registry_client;
-use sdp_intents_registry_client::{ConfigView, IndexView, OrganizationView, RegistryInstruction};
-use sdp_intents_spec::wire::{DocumentKind, PodU16, SemverV1};
+use intents_program_testing::definitions;
+use intents_registry_client as registry_client;
+use intents_registry_client::{ConfigView, IndexView, OrganizationView, RegistryInstruction};
+use intents_spec::wire::{DocumentKind, PodU16, SemverV1};
 
 use crate::client;
 use crate::intents::{publish_transfer, spec_address};
@@ -193,7 +193,5 @@ fn reads_the_accounts_that_the_registry_writes() {
     assert_eq!(version_account.get(..8), Some(&registry_client::IMPLEMENTATION_DISCRIMINATOR[..]));
     assert_eq!(read(&accounts.interface_version).get(..8), Some(&registry_client::INTERFACE_DISCRIMINATOR[..]));
     assert_eq!(registry_client::VERSION_DOCUMENT_OFFSET, registry::state::version::FIXED_LEN);
-    assert!(
-        sdp_intents_spec::Implementation::parse(&version_account[registry_client::VERSION_DOCUMENT_OFFSET..]).is_ok()
-    );
+    assert!(intents_spec::Implementation::parse(&version_account[registry_client::VERSION_DOCUMENT_OFFSET..]).is_ok());
 }

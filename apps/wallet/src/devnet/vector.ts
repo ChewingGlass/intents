@@ -2,7 +2,7 @@
 // derives itself. The service lists the wallets of one key, and the page keeps only the ones whose
 // address its own derivation reproduces, so a service cannot name another account as the owner's.
 
-import { fromBase58, toBase64 } from "@sdp/intents-client/encoding";
+import { fromBase58, toBase64 } from "@intents/client/encoding";
 import { z } from "zod";
 
 import { dataView, hash, utf8 } from "@/devnet/bytes";

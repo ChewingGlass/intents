@@ -5,11 +5,11 @@ use solana_keypair::Keypair;
 use solana_rpc_client::nonblocking::rpc_client::RpcClient;
 use solana_signer::Signer as _;
 
-use sdp_intents_client::message::{LookupTable, MessageVersion, WireMessage};
-use sdp_intents_client::{json, rpc};
-use sdp_intents_planner::{Account, AccountMeta, Budget, Instruction, Transaction};
-use sdp_intents_spec::mint::{mint_decimals, MintAccount};
-use sdp_intents_spec::{AccountRole, Address};
+use intents_client::message::{LookupTable, MessageVersion, WireMessage};
+use intents_client::{json, rpc};
+use intents_planner::{Account, AccountMeta, Budget, Instruction, Transaction};
+use intents_spec::mint::{mint_decimals, MintAccount};
+use intents_spec::{AccountRole, Address};
 
 use crate::requests::{DepositRequest, Format};
 /// The wallet that receives each deposit. It needs no key, because it only receives.
@@ -64,7 +64,7 @@ async fn transaction(rpc: &RpcClient, call: &DepositRequest, order: &Keypair) ->
     let decimals = mint_decimals(&asset, Some(mint)).ok_or("the asset is not a mint")?;
     let token_program = address(TOKEN_PROGRAM)?;
     let ata = |wallet: &Address| {
-        sdp_intents_engine::associated_token_account(wallet, &asset, &token_program).ok_or_else(|| "no ATA".to_owned())
+        intents_engine::associated_token_account(wallet, &asset, &token_program).ok_or_else(|| "no ATA".to_owned())
     };
 
     let order_rent = rpc

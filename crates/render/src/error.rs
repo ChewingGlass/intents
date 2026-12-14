@@ -1,7 +1,7 @@
 #[cfg(not(target_os = "solana"))]
 use core::fmt;
 
-use sdp_intents_spec::{Address, SpecError};
+use intents_spec::{Address, SpecError};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RenderError {
@@ -15,11 +15,11 @@ pub enum RenderError {
     /// An intent output has no witness message.
     NoWitness,
     /// A stated intent does not bind to its documents.
-    Engine(sdp_intents_engine::EngineError),
+    Engine(intents_engine::EngineError),
 }
 
-impl From<sdp_intents_engine::EngineError> for RenderError {
-    fn from(error: sdp_intents_engine::EngineError) -> Self {
+impl From<intents_engine::EngineError> for RenderError {
+    fn from(error: intents_engine::EngineError) -> Self {
         Self::Engine(error)
     }
 }

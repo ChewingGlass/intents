@@ -1,5 +1,5 @@
 [package]
-name = "sdp-intents-owner-schemes"
+name = "intents-owner-schemes"
 description = "The signature schemes of an owner, one module for each, behind one trait"
 version.workspace = true
 edition.workspace = true

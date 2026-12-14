@@ -3,7 +3,7 @@
 // where it needs one. The wallet quotes each route and writes the best one. The quotes are untrusted:
 // the signed bound and the postconditions hold whatever the route.
 
-import { isReadAmount } from "@sdp/intents-client/service";
+import { isReadAmount } from "@intents/client/service";
 import { choicesFor } from "#/choices";
 import type { CommandContext } from "#/context";
 import { type Action, implementationName } from "#/model/actions";

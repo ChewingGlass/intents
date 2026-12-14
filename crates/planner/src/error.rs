@@ -1,8 +1,8 @@
 use core::fmt;
 
-use sdp_intents_engine::EngineError;
-use sdp_intents_render::{base58, RenderError};
-use sdp_intents_spec::SpecError;
+use intents_engine::EngineError;
+use intents_render::{base58, RenderError};
+use intents_spec::SpecError;
 
 /// A runtime limit that a transaction can break.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -69,7 +69,7 @@ pub enum PlanError {
     /// multisig's builder cannot build it.
     StatedRecipe,
     /// The account at a stated intent's version address is not the registry's.
-    NotAVersion(sdp_intents_spec::Address),
+    NotAVersion(intents_spec::Address),
     /// The request holds another count of witnesses than the interface has intent outputs.
     WitnessCount {
         outputs: usize,
@@ -84,7 +84,7 @@ pub enum PlanError {
     FrozenUnused,
     /// A provider signed for an account that the implementation does not list and the transaction does not
     /// create.
-    ProviderSigner(sdp_intents_spec::Address),
+    ProviderSigner(intents_spec::Address),
     /// `next` ran while a simulation has no answer, or `simulated` ran with no simulation asked.
     OutOfOrder,
     /// The intent asks for a check that prepare cannot build yet, by its option name.
@@ -94,22 +94,22 @@ pub enum PlanError {
     /// The implementations of a plan are for different clusters.
     ClustersDiffer,
     /// A document's publisher is not an organization of the registry.
-    NotAnOrganization(sdp_intents_spec::Address),
+    NotAnOrganization(intents_spec::Address),
     /// The signer's book is not a labels list of the registry.
-    NotABook(sdp_intents_spec::Address),
+    NotABook(intents_spec::Address),
     /// The book is not the list of the empty name of an account that signs, so its labels could be
     /// another party's.
-    NotTheSignersBook(sdp_intents_spec::Address),
+    NotTheSignersBook(intents_spec::Address),
     /// Two entries of the book hold one label in different case. The registry refuses such an add,
     /// so only a book written before that check can hold them.
-    BookRepeatsALabel(sdp_intents_spec::Address),
+    BookRepeatsALabel(intents_spec::Address),
     /// The plan message is longer than a hardware wallet signs, with its length and the limit.
     MessageTooLong {
         used: usize,
         max: usize,
     },
     /// A signer is no payer, no signer input, and no account that a builder signs for.
-    UnknownSigner(sdp_intents_spec::Address),
+    UnknownSigner(intents_spec::Address),
     /// The result of the final simulation does not hold one account for each that it observes.
     NoAccounts,
     /// The final simulation reports no compute units, so the plan cannot set its budget.
@@ -121,7 +121,7 @@ pub enum PlanError {
     /// A value names an account that is not resolved, or whose data is not fetched.
     Unresolved,
     /// The account that an `amount` display names is not a mint.
-    NotAMint(sdp_intents_spec::Address),
+    NotAMint(intents_spec::Address),
     /// The state after a spend that runs with the intents cannot be derived from its legs.
     CannotProject(&'static str),
     /// The plan holds no intent.
@@ -137,7 +137,7 @@ pub enum PlanError {
     /// No bump puts a registry address off the curve.
     NoRegistryAddress,
     /// The registry cannot guard the postconditions.
-    Guard(sdp_intents_guards::GuardError),
+    Guard(intents_guards::GuardError),
     /// A read interface plans no transaction. `Reader` reads it.
     ReadInterface,
     /// `Reader` reads only a read interface.

@@ -7,8 +7,8 @@ import {
   signMessage,
   verifySignature,
   watchWallets,
-} from "@sdp/intents-client/browser-wallet";
-import { createTestWallet, isTestWallet } from "@sdp/intents-client/test-wallet";
+} from "@intents/client/browser-wallet";
+import { createTestWallet, isTestWallet } from "@intents/client/test-wallet";
 import { useEffect, useRef, useState } from "react";
 import { errorMessage } from "@/errors";
 import { shortAddress } from "@/known";

@@ -1,10 +1,10 @@
-use sdp_intents_engine::{Chain, Payers};
-use sdp_intents_spec::Address;
+use intents_engine::{Chain, Payers};
+use intents_spec::Address;
 
 use crate::plan::{plan_message, MessageHeader};
 use crate::shielded::{self};
 use crate::{PlanError, Transaction};
-use sdp_intents_render::MessagePart;
+use intents_render::MessagePart;
 
 use super::decode::{account, decode_all, full_intent, WholeIntent};
 use super::flow::{resolve_flow, FlowResolved};
@@ -104,7 +104,7 @@ impl<'t> TransactionReview<'t> {
                     whole,
                     payers,
                     chain,
-                    Labeled { book, signers: &signers, hints: None, column: sdp_intents_render::Column::Message },
+                    Labeled { book, signers: &signers, hints: None, column: intents_render::Column::Message },
                 )
                 .map(|part| CheckedPart { verify, part })
             })

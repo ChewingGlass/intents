@@ -1,8 +1,8 @@
 //! Names in place of positions: a `ValueRef` becomes `{inputs.amount}`, and a compiled template
 //! becomes the template that JSON writes.
 
-use sdp_intents_spec::wire::InputV1;
-use sdp_intents_spec::{
+use intents_spec::wire::InputV1;
+use intents_spec::{
     Address, Implementation, Interface, Placeholder, SpecError, Template, TemplatePart, ValueRef, ValueSource,
 };
 
@@ -181,7 +181,7 @@ fn scoped(scope: &str, names: &[String], index: u8) -> Result<String, DecompileE
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sdp_intents_spec::TemplateScope;
+    use intents_spec::TemplateScope;
 
     impl Names<'_> {
         fn text(&self, bytes: &[u8]) -> Result<String, DecompileError> {

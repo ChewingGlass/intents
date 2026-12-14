@@ -5,10 +5,10 @@
 use base64::Engine as _;
 use serde_json::Value;
 
-use sdp_intents_client::json::from_base58;
-use sdp_intents_client::message::read_transaction;
-use sdp_intents_planner::REGISTRY_PROGRAM;
-use sdp_intents_spec::Address;
+use intents_client::json::from_base58;
+use intents_client::message::read_transaction;
+use intents_planner::REGISTRY_PROGRAM;
+use intents_spec::Address;
 
 /// A registry instruction's data, and its accounts in order.
 #[derive(Clone, Debug, PartialEq, Eq)]

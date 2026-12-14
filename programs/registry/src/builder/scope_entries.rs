@@ -14,14 +14,14 @@ use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
+use intents_builder::Build;
+use intents_bunker_text::ScopeRule;
+use intents_render::{base58, with_decimals};
+use intents_spec::mint::{mint_decimals, MintAccount, NATIVE_MINT};
+use intents_spec::scope::{ScopeOp, MAX_LIMITS};
+use intents_spec::wire::{DocumentKind, InputV1};
+use intents_spec::{AmountUnit, BaseType, Implementation, Interface, ValueSource, ValueType};
 use pinocchio::account::{AccountView, Ref};
-use sdp_intents_builder::Build;
-use sdp_intents_bunker_text::ScopeRule;
-use sdp_intents_render::{base58, with_decimals};
-use sdp_intents_spec::mint::{mint_decimals, MintAccount, NATIVE_MINT};
-use sdp_intents_spec::scope::{ScopeOp, MAX_LIMITS};
-use sdp_intents_spec::wire::{DocumentKind, InputV1};
-use sdp_intents_spec::{AmountUnit, BaseType, Implementation, Interface, ValueSource, ValueType};
 
 use crate::builder::accounts::{index_address, organization_address, version_address, IndexAccount};
 use crate::builder::refusal::{Refusal, Stop};
@@ -227,7 +227,7 @@ fn first_account(build: &mut Build<'_>, rule: Option<&ScopeRule<'_>>) -> core::r
     }
 }
 
-fn implements(view: &AccountView) -> core::result::Result<sdp_intents_spec::wire::DocumentIdV1, Refusal> {
+fn implements(view: &AccountView) -> core::result::Result<intents_spec::wire::DocumentIdV1, Refusal> {
     let data = version::load(view, DocumentKind::Implementation).map_err(|_| Refusal::NoDocument)?;
     let document = version::document(&data).map_err(|_| Refusal::NoDocument)?;
     let implementation = Implementation::parse_published(document).map_err(|_| Refusal::BadDocument)?;
@@ -235,7 +235,7 @@ fn implements(view: &AccountView) -> core::result::Result<sdp_intents_spec::wire
     Ok(*implementation.implements())
 }
 
-fn implements_version(id: &sdp_intents_spec::wire::DocumentIdV1) -> SemverV1 {
+fn implements_version(id: &intents_spec::wire::DocumentIdV1) -> SemverV1 {
     semver(id.version.major.get(), id.version.minor.get(), id.version.patch.get())
 }
 
@@ -343,7 +343,7 @@ struct MintDecimals<'m> {
 
 impl MintDecimals<'_> {
     fn of(&self, mint: &Address) -> core::result::Result<u8, Refusal> {
-        let spec_mint = sdp_intents_spec::Address(mint.to_bytes());
+        let spec_mint = intents_spec::Address(mint.to_bytes());
         if spec_mint == NATIVE_MINT {
             return mint_decimals(&spec_mint, None).ok_or(Refusal::NoMint);
         }
@@ -351,7 +351,7 @@ impl MintDecimals<'_> {
         let position = self.mints.iter().position(|known| known == mint).ok_or(Refusal::NoMint)?;
         let view = self.views.get(position).ok_or(Refusal::NoMint)?;
         let data = view.try_borrow().map_err(|_| Refusal::NoMint)?;
-        let owner = sdp_intents_spec::Address(view.owner().to_bytes());
+        let owner = intents_spec::Address(view.owner().to_bytes());
 
         mint_decimals(&spec_mint, Some(MintAccount { owner: &owner, data: &data })).ok_or(Refusal::NoMint)
     }
@@ -474,7 +474,7 @@ fn print_value(kind: ValueType, text: &str, places: Option<u8>) -> core::result:
         BaseType::Address | BaseType::Mint => {
             let address = parse_address(text)?;
 
-            Ok(PrintedValue { value: address.to_bytes(), text: base58(&sdp_intents_spec::Address(address.to_bytes())) })
+            Ok(PrintedValue { value: address.to_bytes(), text: base58(&intents_spec::Address(address.to_bytes())) })
         }
         BaseType::String => Ok(PrintedValue { value: anchor_lang::sha256(text.as_bytes()), text: text.into() }),
         BaseType::Bytes => {
@@ -578,7 +578,7 @@ fn decimal_text(value: u128, places: u8) -> String {
 fn parse_address(text: &str) -> core::result::Result<Address, Refusal> {
     let mut bytes = [0; 32];
     five8::decode_32(text, &mut bytes).map_err(|_| Refusal::BadScopeLimit)?;
-    let canonical = base58(&sdp_intents_spec::Address(bytes)) == text;
+    let canonical = base58(&intents_spec::Address(bytes)) == text;
 
     match canonical {
         true => Ok(Address::new_from_array(bytes)),

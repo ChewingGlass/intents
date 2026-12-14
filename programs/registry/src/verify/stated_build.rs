@@ -1,4 +1,4 @@
-//! The check of a stated intent's build (`sdp_intents_spec::builder::StatedBuild`). The planner
+//! The check of a stated intent's build (`intents_spec::builder::StatedBuild`). The planner
 //! builds the stated intent at the top level and passes the result as `{builder.intent}`. The
 //! recipe's builder uses that build as it is, and the registry checks it here.
 //!
@@ -11,11 +11,11 @@
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
-use sdp_intents_builder::stated::expand_section;
-use sdp_intents_engine::{Payers, Recipe, Resolution};
-use sdp_intents_spec::builder::StatedBuild;
-use sdp_intents_spec::builder_pin::BuilderPin;
-use sdp_intents_spec::RecipeKind;
+use intents_builder::stated::expand_section;
+use intents_engine::{Payers, Recipe, Resolution};
+use intents_spec::builder::StatedBuild;
+use intents_spec::builder_pin::BuilderPin;
+use intents_spec::RecipeKind;
 
 use crate::error::RegistryError;
 use crate::state::spec_address;
@@ -40,7 +40,7 @@ impl StatedBuilds<'_, '_> {
         pin: Option<BuilderPin>,
     ) -> Result<()> {
         let [interface, implementation] = documents;
-        let kind = sdp_intents_spec::Implementation::parse_published(implementation)
+        let kind = intents_spec::Implementation::parse_published(implementation)
             .and_then(|implementation| implementation.recipe())
             .map_err(|error| refused(error.into()))?;
 
@@ -86,8 +86,8 @@ impl StatedBuilds<'_, '_> {
         resolve(&mut recipe, self.chain)?;
         recipe.state_builder_bumps(build.bumps).map_err(refused)?;
 
-        let extra_accounts: Vec<sdp_intents_spec::Address> =
-            build.extra_accounts.iter().map(|address| sdp_intents_spec::Address(*address)).collect();
+        let extra_accounts: Vec<intents_spec::Address> =
+            build.extra_accounts.iter().map(|address| intents_spec::Address(*address)).collect();
         let approval = program_recipe::BuilderApproval { pin, program_data: self.program_data };
         let hashed = program_recipe::call_with(&recipe, self.chain, &extra_accounts, payer_view, &[], approval)?;
 
@@ -95,7 +95,7 @@ impl StatedBuilds<'_, '_> {
         let called = call.accounts().map(|account| account.map(|account| *account.address));
         let called = called.collect::<core::result::Result<Vec<_>, _>>().map_err(refused)?;
         let addresses = recipe.implementation().addresses().map_err(|error| refused(error.into()))?;
-        let references: Vec<sdp_intents_spec::Address> =
+        let references: Vec<intents_spec::Address> =
             called.into_iter().chain([payer]).chain(addresses.iter().copied()).collect();
         let section = expand_section(build.section, &references).map_err(|_| RegistryError::WrongStatedBuild)?;
 

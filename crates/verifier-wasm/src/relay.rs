@@ -1,12 +1,12 @@
 //! A submitted Vector transaction as a page reads it before a key that the page generated signs it.
 //! The answer holds the commitment of the transaction: the bytes of its reviewed form
-//! (`sdp_intents_check_call::vector::ReviewedVector`). The page compares it with the commitment of
+//! (`intents_check_call::vector::ReviewedVector`). The page compares it with the commitment of
 //! the review of the text that the owner signed, and the signature with the owner's.
 
 use base64::Engine as _;
-use sdp_intents_check_call::vector::{ReviewedVector, SignedVector};
-use sdp_intents_message::{MessageVersion, WireMessage};
-use sdp_intents_planner::{json::base58, Transaction};
+use intents_check_call::vector::{ReviewedVector, SignedVector};
+use intents_message::{MessageVersion, WireMessage};
+use intents_planner::{json::base58, Transaction};
 use serde_json::{json, Value};
 
 use crate::verification::{decode_message, DecodedMessage};

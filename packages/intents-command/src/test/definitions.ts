@@ -1,7 +1,7 @@
 // The chewing.glass definitions from `definitions`, and the devnet assets list, as the
 // registry serves them, and a command context that offers every interface.
 
-import type { InterfaceDefinition, LabelEntry } from "@sdp/intents-client/service";
+import type { InterfaceDefinition, LabelEntry } from "@intents/client/service";
 import { z } from "zod";
 
 import type { CommandContext, Scope } from "#/context";

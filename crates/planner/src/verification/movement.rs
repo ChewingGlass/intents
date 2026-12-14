@@ -1,6 +1,6 @@
-use sdp_intents_engine::Chain;
-use sdp_intents_render::{base58, RenderError, Table, Values};
-use sdp_intents_spec::{Address, Interface, SpecError, ValueRef, ValueSource};
+use intents_engine::Chain;
+use intents_render::{base58, RenderError, Table, Values};
+use intents_spec::{Address, Interface, SpecError, ValueRef, ValueSource};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MovementDirection {

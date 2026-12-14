@@ -6,7 +6,7 @@
 use bunker_gadgets::notes::Notes;
 use bunker_gadgets::statement::{Keys, Statement};
 use bunker_gadgets::transfer::{Transfer, AMOUNT_DIGITS, MINT_BYTES, MINT_DIGITS};
-use sdp_intents_bunker_proof::PaddedText;
+use intents_bunker_proof::PaddedText;
 use solana_address::Address;
 use spr_hasher::hash_chain::create_nonzero_hash_chain_from_slice;
 use spr_instruction::{derive_private_tx_blinding, PrivateTxHash};
@@ -24,7 +24,7 @@ use super::tree::UserTree;
 use crate::ring::RingSpend;
 use crate::text;
 
-pub use sdp_intents_bunker_proof::{LARGE_TEXT, SMALL_TEXT};
+pub use intents_bunker_proof::{LARGE_TEXT, SMALL_TEXT};
 
 pub struct SpendWitness {
     pub keys: Keys,
@@ -51,7 +51,7 @@ pub fn padded_text(text: &str) -> Result<Vec<u8>, String> {
 
 /// The commitment that the program recomputes with `sol_poseidon`, as the circuit's field element.
 pub fn text_commitment(padded: &[u8]) -> Result<Field, String> {
-    let commitment = sdp_intents_bunker_proof::text_commitment(padded).map_err(|cause| format!("{cause:?}"))?;
+    let commitment = intents_bunker_proof::text_commitment(padded).map_err(|cause| format!("{cause:?}"))?;
 
     Ok(Field::from_le_bytes(&commitment))
 }

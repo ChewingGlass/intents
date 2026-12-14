@@ -9,10 +9,10 @@
 
 use serde_json::{json, Map, Value};
 
-use sdp_intents_chain::CachedRpc;
-use sdp_intents_client::json::from_base58;
-use sdp_intents_compiler::{Catalog, IdRange};
-use sdp_intents_spec::{Address, RecipeKind};
+use intents_chain::CachedRpc;
+use intents_client::json::from_base58;
+use intents_compiler::{Catalog, IdRange};
+use intents_spec::{Address, RecipeKind};
 
 use crate::error::ServiceError;
 use crate::registry::{IndexKey, IntentReference, Registry};
@@ -27,8 +27,8 @@ pub struct CompiledWitness {
 }
 
 impl CompiledWitness {
-    pub(crate) fn as_witness(&self) -> sdp_intents_planner::Witness<'_> {
-        sdp_intents_planner::Witness {
+    pub(crate) fn as_witness(&self) -> intents_planner::Witness<'_> {
+        intents_planner::Witness {
             interface: &self.interface,
             implementation: &self.implementation,
             intent: &self.intent,
@@ -88,7 +88,7 @@ pub async fn step_intents(chain: &CachedRpc, nested: &Value) -> Result<Vec<Value
     let documents = Registry { chain }.intent_documents(core::slice::from_ref(&reference)).await?;
     let Some(documents) = documents.first() else { return Ok(Vec::new()) };
     let implementation =
-        sdp_intents_spec::Implementation::parse(&documents.implementation.bytes).map_err(ServiceError::bad_document)?;
+        intents_spec::Implementation::parse(&documents.implementation.bytes).map_err(ServiceError::bad_document)?;
 
     if implementation.recipe().map_err(ServiceError::bad_document)? != RecipeKind::Flow {
         return Ok(Vec::new());

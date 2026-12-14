@@ -3,7 +3,7 @@
 // the intent. A row offers it, and the person accepts it into the command. A quote belongs to the
 // command that it was read for, and a value that the person typed never changes the quote.
 
-import type { InterfaceDefinition } from "@sdp/intents-client/service";
+import type { InterfaceDefinition } from "@intents/client/service";
 import { z } from "zod";
 
 import type { Fit } from "#/fill/fit";

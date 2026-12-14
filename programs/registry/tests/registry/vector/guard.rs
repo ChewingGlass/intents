@@ -1,9 +1,9 @@
 use bytemuck::{bytes_of, Zeroable};
+use intents_guards::{guarded_addresses, Meta};
+use intents_spec::wire::{PodU32, PodU64};
+use intents_spec::{AccountRole, Address as SpecAddress, Intent};
 use registry::instruction as ix;
 use scope_guard::state::{config_address, counter_address, ConfigV1, MintRule, TimingRule, VERSION};
-use sdp_intents_guards::{guarded_addresses, Meta};
-use sdp_intents_spec::wire::{PodU32, PodU64};
-use sdp_intents_spec::{AccountRole, Address as SpecAddress, Intent};
 
 use super::host::{relay_call, relay_transaction, send_decoded};
 use super::scope::{entry, install, Scopes};
@@ -23,7 +23,7 @@ pub(super) fn metas([program, config, counter, wallet]: [Address; 4]) -> [Accoun
 
 pub(super) fn append_end_accounts(
     end: &mut Instruction,
-    span: &[sdp_intents_planner::Instruction],
+    span: &[intents_planner::Instruction],
     raised: &[SpecAddress],
     guard: [Address; 4],
     scope: Address,
@@ -267,8 +267,8 @@ fn the_delay_uses_a_scheduled_intent_digest_once() {
 fn schedule(guarded: &mut Guarded, digest: Address) -> Result<TransactionMetadata, Failure> {
     use crate::fixture::DocumentTarget;
     use crate::intents::{catalog, intent_text, report as compile_error};
-    use sdp_intents_program_testing::Documents;
-    use sdp_intents_spec::wire::DocumentKind;
+    use intents_program_testing::Documents;
+    use intents_spec::wire::DocumentKind;
 
     let setup = &mut guarded.setup;
     let organization = &setup.published.organization;

@@ -3,17 +3,13 @@
 // Kora. A text that creates an account whose own key must sign, such as a coin's mint, runs
 // directly: the owner's wallet pays, and the new keys co-sign.
 
-import { base58, fromBase64, toBase64 } from "@sdp/intents-client/encoding";
-import type { KeptOutput } from "@sdp/intents-client/service";
-import { signerAddresses, unsignedTransaction } from "@sdp/intents-client/transaction-layout";
-import type { IntentRequest } from "@sdp/intents-command/fill/prepare";
-import type { NewKey } from "@sdp/intents-command/fill/service";
-import type {
-  ReviewedVectorText,
-  VectorApproval,
-  VectorServiceChoices,
-} from "@sdp/intents-verifier";
-import { VerifyError } from "@sdp/intents-verifier";
+import { base58, fromBase64, toBase64 } from "@intents/client/encoding";
+import type { KeptOutput } from "@intents/client/service";
+import { signerAddresses, unsignedTransaction } from "@intents/client/transaction-layout";
+import type { IntentRequest } from "@intents/command/fill/prepare";
+import type { NewKey } from "@intents/command/fill/service";
+import type { ReviewedVectorText, VectorApproval, VectorServiceChoices } from "@intents/verifier";
+import { VerifyError } from "@intents/verifier";
 import { CLUSTER } from "@/devnet/config";
 import { fail, sendingMessage } from "@/devnet/errors";
 import { signOwnerText } from "@/devnet/owner";

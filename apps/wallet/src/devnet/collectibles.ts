@@ -3,7 +3,7 @@
 // so the page reads the accounts that it created for the vault. One that someone else sends the
 // vault does not show.
 
-import type { Offered } from "@sdp/intents-command/model/offered";
+import type { Offered } from "@intents/command/model/offered";
 import { z } from "zod";
 
 import type { Collectible } from "@/data";

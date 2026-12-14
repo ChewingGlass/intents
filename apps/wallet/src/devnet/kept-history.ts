@@ -1,7 +1,7 @@
 // The command history, kept in this browser. Storage can be missing or refuse access, so every read
 // and write fails soft and the box works without history.
 
-import { parseHistory } from "@sdp/intents-command/history";
+import { parseHistory } from "@intents/command/history";
 
 const KEY = "bunker-wallet.command-history";
 

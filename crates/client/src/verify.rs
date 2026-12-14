@@ -4,11 +4,11 @@
 
 use std::fmt;
 
-use sdp_intents_planner::{
+use intents_planner::{
     estimated_fee, verify_transaction_labeled_with_fee, AccountMap, Transaction, VerifiedIntent, VerifiedTransaction,
     VerifyStep,
 };
-use sdp_intents_spec::Address;
+use intents_spec::Address;
 
 use crate::message::{LookupTable, WireMessage};
 use crate::verify_rpc::VerificationAccounts;

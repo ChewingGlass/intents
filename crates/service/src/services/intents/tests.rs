@@ -17,9 +17,9 @@ struct TestReceipt {
 }
 
 fn receipt_wire() -> TestReceipt {
-    use sdp_intents_client::{json::base64, Blockhash, MessageVersion, WireMessage};
-    use sdp_intents_planner::{Budget, Transaction};
-    use sdp_intents_spec::Address;
+    use intents_client::{json::base64, Blockhash, MessageVersion, WireMessage};
+    use intents_planner::{Budget, Transaction};
+    use intents_spec::Address;
 
     let signature = [7; 64];
     let transaction = Transaction {

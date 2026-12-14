@@ -10,8 +10,8 @@ use solana_account::Account;
 use solana_address::Address;
 
 use common::{debug, refused, Setup, Wallets, SOL};
+use intents_program_testing::{prepare, send, spl_token_account, Documents};
 use ore_builder::refusals::Refusal;
-use sdp_intents_program_testing::{prepare, send, spl_token_account, Documents};
 
 const STAKE: Address = Address::from_str_const("stakecNP3FpiExZPCgZfqRgumVzi6dNqnfrjwXyTgeH");
 const MINT: Address = Address::from_str_const("oreoU2P8bN6jkk3jbaiVxYnG1dCXcYxwhwyK9jSybcp");

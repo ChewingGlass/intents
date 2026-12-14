@@ -4,9 +4,9 @@
 mod common;
 
 use anchor_v2_testing::{Keypair, Signer};
-use sdp_intents_program_testing::{prepare, read, send as send_plan, Documents};
-use sdp_intents_spec::Address;
-use sdp_intents_squads::{self as squads, VaultTransaction, ALL_PERMISSIONS};
+use intents_program_testing::{prepare, read, send as send_plan, Documents};
+use intents_spec::Address;
+use intents_squads::{self as squads, VaultTransaction, ALL_PERMISSIONS};
 
 use common::{debug, send, solana, spec, squad, Squad};
 

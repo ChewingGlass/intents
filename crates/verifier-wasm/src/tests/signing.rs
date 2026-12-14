@@ -1,11 +1,11 @@
 use base64::Engine as _;
-use sdp_intents_compiler::Catalog;
-use sdp_intents_planner::{AccountMeta, REGISTRY_PROGRAM};
-use sdp_intents_registry_client::{
+use intents_compiler::Catalog;
+use intents_planner::{AccountMeta, REGISTRY_PROGRAM};
+use intents_registry_client::{
     instruction_discriminator, name_hash, organization_address, scratch_address, IMPLEMENTATION_DISCRIMINATOR,
     INTERFACE_DISCRIMINATOR, ORGANIZATION_DISCRIMINATOR, VERSION_DOCUMENT_OFFSET,
 };
-use sdp_intents_spec::{AccountRole, Intent};
+use intents_spec::{AccountRole, Intent};
 use serde_json::Value;
 
 use super::*;
@@ -129,7 +129,7 @@ fn registry_fixture(intent: &Value) -> RegistryFixture {
         (versions.interface, Some(version(INTERFACE_DISCRIMINATOR, &compiled.interface.bytes))),
         (versions.implementation, Some(version(IMPLEMENTATION_DISCRIMINATOR, &compiled.implementation.bytes))),
         (publisher, Some(organization())),
-        (sdp_intents_spec::mint::NATIVE_MINT, None),
+        (intents_spec::mint::NATIVE_MINT, None),
     ];
 
     RegistryFixture { message, accounts }

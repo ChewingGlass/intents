@@ -2,8 +2,8 @@
 //! `bytes` output of the same read that holds the hash of the instructions, and an address output
 //! that pays the intent's rent: `"builds": "{outputs.instructions}", "rentPayer": "{outputs.vault}"`.
 
-use sdp_intents_spec::wire::IntentCheckV1;
-use sdp_intents_spec::{BaseType, ValueType};
+use intents_spec::wire::IntentCheckV1;
+use intents_spec::{BaseType, ValueType};
 
 use crate::diagnostic::{Code, Diagnostic};
 use crate::reader::{Node, Sink};

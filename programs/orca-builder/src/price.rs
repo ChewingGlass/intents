@@ -7,7 +7,7 @@
 
 use core::num::NonZeroU16;
 
-use sdp_intents_builder::{Build, BuildError};
+use intents_builder::{Build, BuildError};
 
 use crate::u256::{mul_div, U256};
 

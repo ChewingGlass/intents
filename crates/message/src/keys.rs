@@ -9,7 +9,7 @@
 
 use alloc::vec::Vec;
 
-use sdp_intents_spec::{AccountRole, Address};
+use intents_spec::{AccountRole, Address};
 
 /// A key of the message. A program is a readonly key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

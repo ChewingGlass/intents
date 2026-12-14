@@ -3,10 +3,10 @@
 //! that lane's texts. A cancel reads neither the scope nor the pause: it moves no funds, and an owner
 //! must be able to stop signed texts during an incident.
 
+use intents_spec::Address as SpecAddress;
 use pinocchio::error::ProgramError;
 use pinocchio::sysvars::instructions::Instructions;
 use pinocchio::{AccountView, ProgramResult};
-use sdp_intents_spec::Address as SpecAddress;
 
 use crate::account::{verifier_account, Identity, Wallet};
 use crate::args::CancelArgs;

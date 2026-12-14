@@ -1,7 +1,7 @@
 // Devnet's JSON-RPC. Each call decodes its answer with a schema, so a value of another shape fails
 // and never reaches the page as a guess. A rate-limited call retries with a growing delay.
 
-import { toBase64 } from "@sdp/intents-client/encoding";
+import { toBase64 } from "@intents/client/encoding";
 import { z } from "zod";
 
 import { RPC_URL } from "@/devnet/config";

@@ -1,5 +1,5 @@
 [package]
-name = "sdp-intents-builder"
+name = "intents-builder"
 workspace = "../../programs"
 description = "The builder library: what an SDP builder program writes, in staged mode and in hashed mode"
 version.workspace = true
@@ -12,16 +12,16 @@ rust-version.workspace = true
 # bytes. `stated-intent` names the guarded accounts of a stated intent and binds a flow's steps as
 # the renderer does.
 [features]
-stated-intent = ["dep:sdp-intents-guards", "dep:sdp-intents-render"]
+stated-intent = ["dep:intents-guards", "dep:intents-render"]
 token2022 = []
 
 [dependencies]
 bytemuck.workspace = true
 pinocchio.workspace = true
-sdp-intents-engine = { path = "../engine" }
-sdp-intents-guards = { path = "../guards", optional = true }
-sdp-intents-render = { path = "../render", optional = true }
-sdp-intents-spec.workspace = true
+intents-engine = { path = "../engine" }
+intents-guards = { path = "../guards", optional = true }
+intents-render = { path = "../render", optional = true }
+intents-spec.workspace = true
 solana-instruction.workspace = true
 solana-sha256-hasher.workspace = true
 

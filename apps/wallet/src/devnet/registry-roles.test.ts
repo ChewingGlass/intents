@@ -1,6 +1,6 @@
-import type { Registry } from "@sdp/intents-client/service";
-import { actionsIn } from "@sdp/intents-command/model/actions";
-import { OFFERED } from "@sdp/intents-command/test/definitions";
+import type { Registry } from "@intents/client/service";
+import { actionsIn } from "@intents/command/model/actions";
+import { OFFERED } from "@intents/command/test/definitions";
 import { describe, expect, it } from "vitest";
 
 import { REGISTRY_AUTHORITIES, signableOffer } from "./registry-roles";

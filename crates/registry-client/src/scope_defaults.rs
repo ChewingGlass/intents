@@ -1,7 +1,7 @@
 //! The scope defaults that the registry admin writes, and the own scope that anyone creates from them.
 
-use sdp_intents_spec::scope::{own_scope_seeds, SCOPE_DEFAULTS_SEED};
-use sdp_intents_spec::Address;
+use intents_spec::scope::{own_scope_seeds, SCOPE_DEFAULTS_SEED};
+use intents_spec::Address;
 
 use crate::instructions::{instruction, readonly, writable, writable_signer, SYSTEM_PROGRAM};
 use crate::{borsh_bytes, config_address, find_program_address, RegistryError, RegistryInstruction, REGISTRY_PROGRAM};

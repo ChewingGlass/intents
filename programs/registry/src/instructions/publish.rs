@@ -1,7 +1,7 @@
 use anchor_lang::prelude::*;
-use sdp_intents_spec::message_coverage::unprinted_inputs;
-use sdp_intents_spec::wire::{DocumentHeaderV1, DocumentIdV1, DocumentKind};
-use sdp_intents_spec::{check_minor_successor, unambiguous, Circuit, Implementation, Interface};
+use intents_spec::message_coverage::unprinted_inputs;
+use intents_spec::wire::{DocumentHeaderV1, DocumentIdV1, DocumentKind};
+use intents_spec::{check_minor_successor, unambiguous, Circuit, Implementation, Interface};
 
 use crate::error::RegistryError;
 use crate::state::buffer::{BufferAccount, MAX_DOCUMENT_LEN};
@@ -113,7 +113,7 @@ fn version_account<'a>(
     id: &DocumentIdV1,
     passed: &'a UncheckedAccount,
 ) -> Result<pinocchio::account::Ref<'a, [u8]>> {
-    let seeds = sdp_intents_spec::version_seeds(kind, id).ok_or(RegistryError::WrongIndexKind)?;
+    let seeds = intents_spec::version_seeds(kind, id).ok_or(RegistryError::WrongIndexKind)?;
     let (address, _) = anchor_lang::find_program_address(&seeds, &crate::ID);
     require!(address == *passed.address(), RegistryError::WrongAccount);
 
@@ -332,7 +332,7 @@ impl Publish {
 
     fn create_version(&self, target: &Target, version: &SemverV1, publish_slot: u64, document: &[u8]) -> Result<()> {
         let id = version_id(self.organization.address(), &target.name_hash, version);
-        let address_seeds = sdp_intents_spec::version_seeds(target.kind, &id).ok_or(RegistryError::WrongIndexKind)?;
+        let address_seeds = intents_spec::version_seeds(target.kind, &id).ok_or(RegistryError::WrongIndexKind)?;
 
         let (address, bump) = anchor_lang::find_program_address(&address_seeds, &crate::ID);
 

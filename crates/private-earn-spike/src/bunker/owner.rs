@@ -19,9 +19,9 @@ const VIEWING_DOMAIN: &[u8] = b"sdp-bunker/viewing/v1";
 /// A scalar limb of the circuit's Ed25519 signature holds 86 bits.
 const LIMB_BITS: usize = 86;
 
-/// The message that the owner's wallet signs once, from `sdp_intents_bunker_text`.
+/// The message that the owner's wallet signs once, from `intents_bunker_text`.
 pub fn derivation_message(owner: &Address) -> Vec<u8> {
-    sdp_intents_bunker_text::derivation_message(&sdp_intents_spec::Address(owner.to_bytes()))
+    intents_bunker_text::derivation_message(&intents_spec::Address(owner.to_bytes()))
 }
 
 /// The owner's key and the secret of its derivation signature.

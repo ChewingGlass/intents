@@ -2,9 +2,9 @@
 //! registry validated the document at `publish`, and a version account never changes.
 
 use anchor_lang::prelude::*;
+use intents_spec::wire::{DocumentIdV1, DocumentKind, PodU16};
+use intents_spec::{Circuit, Implementation, Interface};
 use pinocchio::account::Ref;
-use sdp_intents_spec::wire::{DocumentIdV1, DocumentKind, PodU16};
-use sdp_intents_spec::{Circuit, Implementation, Interface};
 
 use crate::error::RegistryError;
 use crate::state::validated::{Layout, Validated};
@@ -31,7 +31,7 @@ pub struct CircuitV1 {
 
 /// The discriminator and the fixed part, which every kind shares.
 pub const FIXED_LEN: usize = 8 + core::mem::size_of::<InterfaceV1>();
-const _: () = assert!(FIXED_LEN == sdp_intents_bunker_wire::VERSION_DOCUMENT_OFFSET);
+const _: () = assert!(FIXED_LEN == intents_compact_invocation::VERSION_DOCUMENT_OFFSET);
 
 const _: () = assert!(core::mem::size_of::<InterfaceV1>() == core::mem::size_of::<ImplementationV1>());
 const _: () = assert!(core::mem::size_of::<InterfaceV1>() == core::mem::size_of::<CircuitV1>());
@@ -95,9 +95,9 @@ pub fn document_id(kind: DocumentKind, document: &[u8]) -> Result<&DocumentIdV1>
 }
 
 /// The id of `version` of the document that `organization` holds under `name_hash`. The
-/// `sdp_intents_spec::version_seeds` of this id derive the version account.
+/// `intents_spec::version_seeds` of this id derive the version account.
 pub fn version_id(organization: &Address, name_hash: &[u8; 32], version: &SemverV1) -> DocumentIdV1 {
-    let version = sdp_intents_spec::wire::SemverV1 {
+    let version = intents_spec::wire::SemverV1 {
         major: PodU16::new(version.major.get()),
         minor: PodU16::new(version.minor.get()),
         patch: PodU16::new(version.patch.get()),

@@ -1,9 +1,9 @@
 //! Names in place of positions, for the sentences that the service writes about a document: each
 //! `applies` check, and the recipe kind.
 
-use sdp_intents_client::json::base58;
-use sdp_intents_spec::wire::AppliesV1;
-use sdp_intents_spec::{AppliesKind, Implementation, Interface, RecipeKind, SpecError, ValueRef, ValueSource};
+use intents_client::json::base58;
+use intents_spec::wire::AppliesV1;
+use intents_spec::{AppliesKind, Implementation, Interface, RecipeKind, SpecError, ValueRef, ValueSource};
 
 /// The names that a template's positions stand for.
 #[derive(Clone, Debug, Default)]
@@ -143,7 +143,7 @@ pub fn short_name(reference: &str) -> &str {
 /// name.
 fn extension(applies: &AppliesV1) -> String {
     let extension = applies.extension();
-    let name = sdp_intents_spec::token::EXTENSION_TYPES.iter().find(|(_, known)| *known == extension);
+    let name = intents_spec::token::EXTENSION_TYPES.iter().find(|(_, known)| *known == extension);
 
     name.map_or_else(|| format!("extension {extension}"), |(name, _)| format!("the extension {name}"))
 }

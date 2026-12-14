@@ -1,7 +1,7 @@
 // What a slot holds, from an input's type and label kind only. The kind picks the suggestions, how a
 // typed word matches, the problems, and how the value goes into the intent.
 
-import type { AmountDisplay } from "@sdp/intents-client/service";
+import type { AmountDisplay } from "@intents/client/service";
 import type { Input } from "./inputs";
 
 export type SlotKind =

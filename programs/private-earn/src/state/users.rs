@@ -3,7 +3,7 @@
 //! (`super::registration`), so no registration evicts a root that a pending proof needs.
 
 use anchor_lang::prelude::*;
-use sdp_intents_bunker_proof::tree_node;
+use intents_bunker_proof::tree_node;
 
 use super::FreshLeaf;
 use crate::error::PrivateEarnError;

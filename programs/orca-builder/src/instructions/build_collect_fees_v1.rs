@@ -4,7 +4,7 @@
 //! liquidity.
 
 use anchor_lang::prelude::*;
-use sdp_intents_builder::Build;
+use intents_builder::Build;
 
 use crate::held::{held_position, HeldAccounts};
 use crate::liquidity::{close_sides, collect_fees_data, open_receiving_side, UPDATE_FEES_AND_REWARDS};

@@ -3,7 +3,7 @@
 //! at least these.
 
 use anchor_lang::prelude::*;
-use sdp_intents_builder::Build;
+use intents_builder::Build;
 
 use crate::observed::{observe, tick};
 use crate::refusal::{finish, Stop};

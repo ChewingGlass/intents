@@ -1,7 +1,7 @@
 use sha2::{Digest, Sha256};
 
-use sdp_intents_planner::{Instruction, Transaction};
-use sdp_intents_spec::Address;
+use intents_planner::{Instruction, Transaction};
+use intents_spec::Address;
 
 /// The runtime hashes the compiled account flags, including any payer and writable promotion.
 pub fn bind_message(

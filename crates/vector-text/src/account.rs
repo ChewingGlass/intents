@@ -1,8 +1,8 @@
+use intents_inner_intent::{GuardCheck, ScopedCheck, REGISTRY};
+use intents_spec::scope::Scope;
+use intents_spec::vector_identity::{VectorIdentityTail, VectorScope};
+use intents_spec::Address as SpecAddress;
 use pinocchio::{account::Ref, error::ProgramError, AccountView, Address};
-use sdp_intents_inner_intent::{GuardCheck, ScopedCheck, REGISTRY};
-use sdp_intents_spec::scope::Scope;
-use sdp_intents_spec::vector_identity::{VectorIdentityTail, VectorScope};
-use sdp_intents_spec::Address as SpecAddress;
 use vector_signer::{NonceAccount, VectorAccount};
 
 use crate::Deployment;

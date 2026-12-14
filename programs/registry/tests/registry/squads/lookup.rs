@@ -3,7 +3,7 @@
 //! proposal can store a checked message that loads keys from the proposer's tables.
 
 use anchor_v2_testing::Signer;
-use sdp_intents_squads::{ALL_PERMISSIONS, EXECUTE, VOTE};
+use intents_squads::{ALL_PERMISSIONS, EXECUTE, VOTE};
 
 use super::checked::{stored_intent, Compact};
 use super::*;
@@ -82,8 +82,7 @@ fn a_proposal_stores_checks_and_instructions_that_load_keys_from_a_table() {
     let (mut setup, member) = keypair_setup(ALL_PERMISSIONS).unwrap();
     let plain = propose_plan(&setup, &member.pubkey()).unwrap();
     let stored = Compact::of_plan(&plain).unwrap();
-    let programs =
-        [solana(&sdp_intents_spec::Address(squads_builder::ID.to_bytes())), Address::default(), registry::ID];
+    let programs = [solana(&intents_spec::Address(squads_builder::ID.to_bytes())), Address::default(), registry::ID];
     let loadable: Vec<Address> = stored
         .keys()
         .iter()

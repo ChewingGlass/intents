@@ -7,9 +7,9 @@ use anchor_v2_testing::{Keypair, Signer};
 use solana_address::Address;
 use solana_clock::Clock;
 
-use sdp_intents_builder::refusal::Refusal as _;
-use sdp_intents_planner::{Plan, PlanError};
-use sdp_intents_program_testing::{
+use intents_builder::refusal::Refusal as _;
+use intents_planner::{Plan, PlanError};
+use intents_program_testing::{
     built, fixture_program, load_fixture_accounts, prepare, send, send_instructions, v1_size, Documents,
 };
 use stake_builder::refusal::Refusal;
@@ -53,7 +53,7 @@ struct Setup {
 }
 
 fn setup(epoch: u64) -> Result<Setup, String> {
-    let mut svm = sdp_intents_program_testing::svm()?;
+    let mut svm = intents_program_testing::svm()?;
     svm.add_program(stake_builder::id(), BUILDER_PROGRAM).map_err(debug)?;
     svm.add_program(STAKE, &fixture_program(env!("CARGO_MANIFEST_DIR"), "stake.so")?).map_err(debug)?;
     let stake_pool = fixture_program(env!("CARGO_MANIFEST_DIR"), "stake_pool.so")?;

@@ -6,7 +6,7 @@
 //! address slot of the shared PDA instead: the pool proves that the address is new, and no note
 //! moves. Unused slots are dummies, which hide the counts and add 0 to `private_tx_hash`.
 
-use sdp_intents_bunker_text::RecentSlot;
+use intents_bunker_text::RecentSlot;
 use solana_address::Address;
 use spr_client::{Rpc as _, SprIndexer};
 use spr_interface::pda;
@@ -138,12 +138,12 @@ impl Payee {
         recent: &RecentSlot,
         spend: &RingSpend,
     ) -> Result<TransferTexts, String> {
-        let recipient = sdp_intents_spec::Address(self.recipient()?.to_bytes());
-        let mint = sdp_intents_spec::Address(self.mint.asset.to_bytes());
-        let values = sdp_intents_bunker_text::TransferValues { amount: self.amount, mint: &mint };
+        let recipient = intents_spec::Address(self.recipient()?.to_bytes());
+        let mint = intents_spec::Address(self.mint.asset.to_bytes());
+        let values = intents_bunker_text::TransferValues { amount: self.amount, mint: &mint };
 
         Ok(TransferTexts {
-            signed: sdp_intents_bunker_text::bunker_transfer_text(
+            signed: intents_bunker_text::bunker_transfer_text(
                 Some(values),
                 &recipient,
                 cluster,
@@ -151,7 +151,7 @@ impl Payee {
                 recent,
                 &spend.private_tx_hash,
             ),
-            public: sdp_intents_bunker_text::bunker_transfer_text(
+            public: intents_bunker_text::bunker_transfer_text(
                 None,
                 &recipient,
                 cluster,
@@ -190,21 +190,21 @@ pub struct ShieldText<'a> {
 
 impl ShieldText<'_> {
     pub fn render(&self) -> String {
-        let shield = sdp_intents_bunker_text::ShieldValues {
+        let shield = intents_bunker_text::ShieldValues {
             amount: self.amount,
             decimals: self.decimals,
-            mint: &sdp_intents_spec::Address(self.mint.to_bytes()),
-            depositor: &sdp_intents_spec::Address(self.depositor.to_bytes()),
+            mint: &intents_spec::Address(self.mint.to_bytes()),
+            depositor: &intents_spec::Address(self.depositor.to_bytes()),
         };
 
-        sdp_intents_bunker_text::bunker_shield_text(&shield, self.cluster, self.expiry, &self.recent)
+        intents_bunker_text::bunker_shield_text(&shield, self.cluster, self.expiry, &self.recent)
     }
 }
 
 /// The text of an `execute_private`: the inner intent's text, as the registry renders it, the
 /// float's rounding, then the private suffix with the check's expiry.
 pub fn execute_text(intent_text: &str, cluster: &str, expires_at: u64, recent: &RecentSlot) -> String {
-    format!("{intent_text}{}", sdp_intents_bunker_text::bunker_execute_suffix(cluster, expires_at, recent))
+    format!("{intent_text}{}", intents_bunker_text::bunker_execute_suffix(cluster, expires_at, recent))
 }
 
 /// A fresh seed of an address slot, below the field's modulus.

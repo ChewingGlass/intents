@@ -8,8 +8,8 @@ use anchor_lang::solana_program::instruction::{AccountMeta, Instruction};
 use anchor_lang::Address;
 use anchor_v2_testing::{Keypair, Signer};
 use common::{discriminator, pda, vec_bytes, Refused, TestRing, Tested};
+use intents_inner_intent::{InnerError, REGISTRY};
 use private_earn::{execute_hash, BUFFER_SEED, RING_AUTH_SEED};
-use sdp_intents_inner_intent::{InnerError, REGISTRY};
 
 const PROGRAM: &[u8] = include_bytes!("../../target/deploy/private_earn.so");
 
@@ -101,8 +101,8 @@ fn execute_refuses_the_buffer_as_rent_payer() -> Tested {
 mod private {
     use super::*;
     use anchor_lang::Discriminator;
+    use intents_inner_intent::SLOT_HASHES;
     use private_earn::{RegistrationV1, OWNER_SEED, REGISTRATION_SEED};
-    use sdp_intents_inner_intent::SLOT_HASHES;
     use solana_account::Account;
 
     const PROGRAM: &[u8] = include_bytes!("../../target/local-test/private_earn.so");
@@ -121,7 +121,7 @@ mod private {
         let inner_addresses: Vec<&Address> = inner.iter().map(|meta| &meta.pubkey).collect();
         let declared_addresses: Vec<&Address> = declared.iter().collect();
         let call_hash = execute_hash(0, check, &declared_addresses, &inner_addresses);
-        let private = [0; 256 + 32 + 32 * sdp_intents_bunker_proof::RECOVERY_FIELDS];
+        let private = [0; 256 + 32 + 32 * intents_bunker_proof::RECOVERY_FIELDS];
         let data = [
             &discriminator("execute_private")[..],
             &[0],

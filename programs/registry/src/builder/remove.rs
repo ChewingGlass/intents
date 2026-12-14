@@ -4,7 +4,7 @@
 
 use anchor_lang::prelude::*;
 use anchor_lang::InstructionData;
-use sdp_intents_builder::Build;
+use intents_builder::Build;
 
 use crate::builder::accounts::{push_instruction, version_address, Located};
 use crate::builder::document_id::DocumentId;

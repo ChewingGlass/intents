@@ -20,7 +20,7 @@ wire_code! {
         Bytes = 15,
         /// Another intent that the recipe's accounts hold, such as a multisig's transaction. Only
         /// an output has this type. Its value is the SHA-256 of the intent's instructions in
-        /// message form (`sdp_intents_engine::message_form`), and the registry checks a witness
+        /// message form (`intents_engine::message_form`), and the registry checks a witness
         /// against it.
         Intent = 16,
         /// An intent that the signer states, such as a multisig proposal's transaction. Only an

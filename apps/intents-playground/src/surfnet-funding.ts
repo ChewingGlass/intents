@@ -2,7 +2,7 @@
 // mint that the chosen organizations' lists name. A key that a real wallet holds then needs nothing
 // on mainnet.
 
-import { createStore } from "@sdp/intents-client/store";
+import { createStore } from "@intents/client/store";
 import { useSyncExternalStore } from "react";
 import { pageRpc } from "@/rpc";
 

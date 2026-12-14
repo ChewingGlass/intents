@@ -6,14 +6,14 @@
 mod common;
 
 use anchor_v2_testing::{Message, Signer, VersionedMessage, VersionedTransaction};
-use sdp_intents_planner::{landed_outputs, Landed, LandedIntent, Plan, PlanError};
-use sdp_intents_program_testing::{built, landed, send, Documents, SendError};
+use intents_planner::{landed_outputs, Landed, LandedIntent, Plan, PlanError};
+use intents_program_testing::{built, landed, send, Documents, SendError};
 use solana_address::Address;
 use solana_instruction::{AccountMeta, Instruction};
 
 use common::*;
+use intents_builder::refusal::Refusal as _;
 use kamino_builder::Refusal;
-use sdp_intents_builder::refusal::Refusal as _;
 
 const USDC_UNIT: u64 = 1_000_000;
 const SHARE_UNIT: u64 = 1_000_000;
@@ -49,7 +49,7 @@ fn withdraw_documents(wallets: &Wallets, shares: u64, min_amount: u64) -> Result
 
 /// The program of each instruction, in base58.
 fn programs(plan: &Plan) -> Vec<String> {
-    let program = |instruction: &sdp_intents_planner::Instruction| Address::new_from_array(instruction.program.0);
+    let program = |instruction: &intents_planner::Instruction| Address::new_from_array(instruction.program.0);
 
     built(plan).iter().map(|instruction| program(instruction).to_string()).collect()
 }
@@ -61,7 +61,7 @@ fn report(name: &str, measured: &Measured) -> Result<(), String> {
 
     let instructions = built(&measured.plan);
     let max_cpi_accounts = instructions.iter().map(|instruction| instruction.accounts.len()).max().unwrap_or(0);
-    let size = sdp_intents_program_testing::v1_size(&measured.plan.transaction)?;
+    let size = intents_program_testing::v1_size(&measured.plan.transaction)?;
 
     println!(
         "{name}: {} CU, {size} bytes, {} accounts, {} instructions, {max_cpi_accounts} accounts in the largest call. Builder rounds: {}.",

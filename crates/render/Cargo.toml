@@ -1,5 +1,5 @@
 [package]
-name = "sdp-intents-render"
+name = "intents-render"
 description = "The text of an SDP intent that a signer reads, rendered the same way offchain and in a program"
 version.workspace = true
 edition.workspace = true
@@ -9,8 +9,8 @@ rust-version.workspace = true
 
 [dependencies]
 five8 = "=1.0.0"
-sdp-intents-engine = { path = "../engine" }
-sdp-intents-spec = { path = "../spec" }
+intents-engine = { path = "../engine" }
+intents-spec = { path = "../spec" }
 
 [dev-dependencies]
 proptest.workspace = true

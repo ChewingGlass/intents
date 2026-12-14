@@ -5,7 +5,7 @@
 // the label names the multisig's vault in every slot that does not ask for a multisig or a label's
 // own address. An amount that the action sends takes `all` of a held mint, and half of it.
 
-import type { LabelEntry } from "@sdp/intents-client/service";
+import type { LabelEntry } from "@intents/client/service";
 import { type Action, implementationName } from "#/model/actions";
 import { isAddress, short } from "#/model/addresses";
 import type { SlotStep } from "#/model/grammar";

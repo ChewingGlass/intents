@@ -1,4 +1,4 @@
-import type { BatchedRead } from "@sdp/intents-client/service";
+import type { BatchedRead } from "@intents/client/service";
 import { describe, expect, it } from "vitest";
 
 import { parse } from "#/parse";

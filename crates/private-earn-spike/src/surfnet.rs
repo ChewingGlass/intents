@@ -2,8 +2,8 @@
 //! that measures a transaction's size and compute units.
 
 use crate::text;
-use sdp_intents_spec::token::{is_token_account, AMOUNT};
-use sdp_intents_spec::Address as SpecAddress;
+use intents_spec::token::{is_token_account, AMOUNT};
+use intents_spec::Address as SpecAddress;
 use serde_json::{json, Value};
 use solana_address::Address;
 use solana_commitment_config::CommitmentConfig;

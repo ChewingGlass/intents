@@ -7,7 +7,7 @@ use std::sync::{Arc, PoisonError, RwLock};
 
 use axum::http::StatusCode;
 
-use sdp_intents_spec::Address;
+use intents_spec::Address;
 
 use crate::error::ServiceError;
 

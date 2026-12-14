@@ -8,7 +8,7 @@
     reason = "the helpers panic like the tests that call them"
 )]
 
-use sdp_intents_vector_text::VectorTextError;
+use intents_vector_text::VectorTextError;
 
 use super::*;
 

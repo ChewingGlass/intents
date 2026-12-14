@@ -4,7 +4,7 @@
 mod support;
 
 use anchor_v2_testing::Signer;
-use sdp_intents_program_testing::built;
+use intents_program_testing::built;
 use spl_token_2022_interface::extension::transfer_fee::TransferFeeAmount;
 use spl_token_2022_interface::extension::{BaseStateWithExtensions, StateWithExtensions};
 use spl_token_2022_interface::state::Account as TokenAccountState;

@@ -9,7 +9,7 @@
     reason = "the helpers panic like the tests that call them"
 )]
 
-use sdp_intents_registry_client::{self as registry_client, LabelEntry};
+use intents_registry_client::{self as registry_client, LabelEntry};
 
 use super::*;
 

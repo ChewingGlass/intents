@@ -3,9 +3,9 @@
 //! states, and the assertions bound what leaves the sender.
 
 use anchor_v2_testing::{Keypair, Signer};
+use intents_planner::{Plan, PlanError, RemoteAnswer, VerifiedProvider};
+use intents_program_testing::prepare_answering;
 use registry::RegistryError;
-use sdp_intents_planner::{Plan, PlanError, RemoteAnswer, VerifiedProvider};
-use sdp_intents_program_testing::prepare_answering;
 
 use crate::intents::{publish_transfer, spec_address, system_transfer, Published};
 use crate::svm::{failure, funded, send_plan, svm, Failure, SOL};
@@ -94,11 +94,11 @@ fn refuses_an_answer_that_takes_from_the_fee_payer() {
     let setup = setup().unwrap();
     let thief = Keypair::new().pubkey();
     let transfer = system_transfer(&setup.from.pubkey(), &setup.to.pubkey(), SOL);
-    let assign = sdp_intents_planner::Instruction {
+    let assign = intents_planner::Instruction {
         program: spec_address(&crate::client::system_program()),
-        accounts: vec![sdp_intents_planner::AccountMeta {
+        accounts: vec![intents_planner::AccountMeta {
             address: spec_address(&setup.fee_payer.pubkey()),
-            role: sdp_intents_spec::AccountRole::WritableSigner,
+            role: intents_spec::AccountRole::WritableSigner,
         }],
         data: [&1u32.to_le_bytes()[..], &thief.to_bytes()].concat(),
     };
@@ -131,11 +131,11 @@ fn refuses_an_answer_that_transfers_rent_from_the_fee_payer() {
 fn refuses_an_answer_that_assigns_the_sender() {
     let setup = setup().unwrap();
     let thief = Keypair::new().pubkey();
-    let assign = sdp_intents_planner::Instruction {
+    let assign = intents_planner::Instruction {
         program: spec_address(&crate::client::system_program()),
-        accounts: vec![sdp_intents_planner::AccountMeta {
+        accounts: vec![intents_planner::AccountMeta {
             address: spec_address(&setup.from.pubkey()),
-            role: sdp_intents_spec::AccountRole::WritableSigner,
+            role: intents_spec::AccountRole::WritableSigner,
         }],
         data: [&1u32.to_le_bytes()[..], &thief.to_bytes()].concat(),
     };
@@ -163,13 +163,13 @@ fn a_plan_of_instructions_proves_no_providers_transaction() {
 #[test]
 fn refuses_a_transaction_for_an_instructions_recipe() {
     let setup = setup().unwrap();
-    let transaction = sdp_intents_planner::Transaction {
+    let transaction = intents_planner::Transaction {
         fee_payer: spec_address(&setup.fee_payer.pubkey()),
         instructions: Vec::new(),
-        budget: sdp_intents_planner::Budget::MAXIMUM,
+        budget: intents_planner::Budget::MAXIMUM,
         priority_fee_lamports: 0,
     };
-    let frozen = sdp_intents_planner::FrozenTransaction {
+    let frozen = intents_planner::FrozenTransaction {
         message: vec![1],
         transaction,
         lookup_tables: Vec::new(),
@@ -218,19 +218,19 @@ const DECLARED_SLOT: &str = r#"{
 fn transfer_and_book(setup: &Setup) -> Result<RemoteAnswer, Failure> {
     let payer = spec_address(&setup.fee_payer.pubkey());
     let from = spec_address(&setup.from.pubkey());
-    let entry = sdp_intents_registry_client::LabelEntry {
+    let entry = intents_registry_client::LabelEntry {
         address: spec_address(&setup.to.pubkey()),
         label: "Bob".to_owned(),
         kind: "wallet".to_owned(),
     };
-    let book = sdp_intents_registry_client::add_labels(&payer, &from, &from, "", &[entry])
+    let book = intents_registry_client::add_labels(&payer, &from, &from, "", &[entry])
         .map_err(|error| failure(error.to_string()))?;
-    let book = sdp_intents_planner::Instruction {
-        program: sdp_intents_spec::REGISTRY_PROGRAM,
+    let book = intents_planner::Instruction {
+        program: intents_spec::REGISTRY_PROGRAM,
         accounts: book
             .accounts
             .iter()
-            .map(|meta| sdp_intents_planner::AccountMeta { address: meta.address, role: meta.role })
+            .map(|meta| intents_planner::AccountMeta { address: meta.address, role: meta.role })
             .collect(),
         data: book.data,
     };
@@ -254,7 +254,7 @@ fn book_setup(implementation: &'static str) -> Result<Setup, Failure> {
 fn a_declared_funder_slot_funds_a_new_account() {
     let mut setup = book_setup(DECLARED_SLOT).unwrap();
     let plan = plan(&setup, SOL, transfer_and_book(&setup).unwrap()).unwrap();
-    let book = sdp_intents_registry_client::labels_address(&spec_address(&setup.from.pubkey()), "").unwrap();
+    let book = intents_registry_client::labels_address(&spec_address(&setup.from.pubkey()), "").unwrap();
     let before = setup.svm.get_balance(&setup.fee_payer.pubkey()).unwrap();
 
     send_plan(&mut setup.svm, &plan, &[&setup.fee_payer, &setup.from]).unwrap();
@@ -288,8 +288,8 @@ fn an_undeclared_funder_slot_is_refused() {
 /// sender holds. The implementation declares the organization's kind, so rule 3 keeps its
 /// authority.
 fn declared_kind() -> Result<&'static str, Failure> {
-    let organization = sdp_intents_registry_client::organization_address("chewing.glass")
-        .map_err(|error| failure(error.to_string()))?;
+    let organization =
+        intents_registry_client::organization_address("chewing.glass").map_err(|error| failure(error.to_string()))?;
     let organization = anchor_lang::Address::new_from_array(organization.0).to_string();
     let document = format!(
         r#"{{
@@ -328,17 +328,17 @@ fn kind_setup() -> Result<Setup, Failure> {
 
 fn transfer_and_pass(setup: &Setup) -> RemoteAnswer {
     let organization = spec_address(&setup.published.organization.address);
-    let pass = sdp_intents_registry_client::set_organization_authority(
+    let pass = intents_registry_client::set_organization_authority(
         &organization,
         &spec_address(&setup.from.pubkey()),
         &spec_address(&setup.to.pubkey()),
     );
-    let pass = sdp_intents_planner::Instruction {
-        program: sdp_intents_spec::REGISTRY_PROGRAM,
+    let pass = intents_planner::Instruction {
+        program: intents_spec::REGISTRY_PROGRAM,
         accounts: pass
             .accounts
             .iter()
-            .map(|meta| sdp_intents_planner::AccountMeta { address: meta.address, role: meta.role })
+            .map(|meta| intents_planner::AccountMeta { address: meta.address, role: meta.role })
             .collect(),
         data: pass.data,
     };
@@ -415,7 +415,7 @@ const FROZEN_IMPLEMENTATION: &str = r#"{
 }"#;
 
 mod frozen {
-    use sdp_intents_planner::{Budget, FrozenTransaction, ProviderSignature, Transaction};
+    use intents_planner::{Budget, FrozenTransaction, ProviderSignature, Transaction};
 
     use super::*;
 
@@ -434,7 +434,7 @@ mod frozen {
     /// planner leaves the signatures to its caller, so they need not be valid here.
     fn answer(
         setup: &Setup,
-        instructions: Vec<sdp_intents_planner::Instruction>,
+        instructions: Vec<intents_planner::Instruction>,
         signers: &[anchor_lang::Address],
     ) -> RemoteAnswer {
         let transaction = Transaction {

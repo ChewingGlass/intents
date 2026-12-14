@@ -1,5 +1,5 @@
 [package]
-name = "sdp-intents-orca-ticks"
+name = "intents-orca-ticks"
 description = "The tick arrays that an Orca Whirlpool swap names, for the builder and the service"
 version.workspace = true
 edition.workspace = true

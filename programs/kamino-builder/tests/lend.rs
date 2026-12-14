@@ -6,15 +6,15 @@
 mod common;
 
 use anchor_v2_testing::{Keypair, Signer};
-use sdp_intents_planner::{Plan, PlanError};
-use sdp_intents_program_testing::{
+use intents_planner::{Plan, PlanError};
+use intents_program_testing::{
     built, fixture_program, load_fixture_accounts, prepare, read, send, spl_token_account, Documents,
 };
 use solana_address::Address;
 
 use common::{balance, token_address, Wallets, DEPOSIT_INTERFACE, USDC, WITHDRAW_INTERFACE};
+use intents_builder::refusal::Refusal as _;
 use kamino_builder::Refusal;
-use sdp_intents_builder::refusal::Refusal as _;
 
 const RESERVE: Address = Address::from_str_const("D6q6wuQSrifJKZYpR1M8R4YawnLDtDsMmWM1NbBmgJ59");
 const COLLATERAL_MINT: Address = Address::from_str_const("B8V6WVjPxW1UGwVDfxH2d2r8SyT4cqn7dQRK6XneVa7D");
@@ -43,7 +43,7 @@ struct Setup {
 
 fn setup(usdc: u64, collateral: u64) -> Result<Setup, String> {
     let debug = |error: &dyn core::fmt::Debug| format!("{error:?}");
-    let mut svm = sdp_intents_program_testing::svm()?;
+    let mut svm = intents_program_testing::svm()?;
     svm.add_program(kamino_builder::id(), BUILDER_PROGRAM).map_err(|error| debug(&error))?;
     svm.add_program(KLEND, &fixture_program(env!("CARGO_MANIFEST_DIR"), "klend.so")?).map_err(|error| debug(&error))?;
     load_fixture_accounts(&mut svm, LEND_ACCOUNTS)?;

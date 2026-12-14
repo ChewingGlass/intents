@@ -3,7 +3,7 @@
 // Its Ed25519 key cannot be exported and stays in IndexedDB. It signs with no prompt, so it shows
 // nothing to an owner, and it signs no transaction, so it acts only through a Vector account.
 
-import { base58 } from "@sdp/intents-client/encoding";
+import { base58 } from "@intents/client/encoding";
 import { getWallets } from "@wallet-standard/app";
 import type { Wallet, WalletAccount } from "@wallet-standard/base";
 

@@ -8,8 +8,8 @@
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
-use sdp_intents_builder::programs::SYSTEM;
-use sdp_intents_builder::{Build, Meta};
+use intents_builder::programs::SYSTEM;
+use intents_builder::{Build, Meta};
 
 use crate::refusal::{finish, Refusal, Stop};
 use crate::squads::{Reader, EXECUTE, INITIATE, SEED_PREFIX, SQUADS, VOTE};

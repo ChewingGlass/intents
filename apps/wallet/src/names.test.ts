@@ -1,5 +1,5 @@
-import { OFFERED } from "@sdp/intents-command/test/definitions";
-import { BOB, USDC_MINT } from "@sdp/intents-command/test/wallet";
+import { OFFERED } from "@intents/command/test/definitions";
+import { BOB, USDC_MINT } from "@intents/command/test/wallet";
 import { describe, expect, it } from "vitest";
 
 import { inputAddresses, namedParts, namedText, signedParts } from "@/names";

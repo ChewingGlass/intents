@@ -2,8 +2,8 @@
 // the owner's key cannot sign a transaction, so a separate Ed25519 key signs and pays each message
 // that the service returns. The page keeps the key in IndexedDB, and the key cannot be exported.
 
-import { base58, fromBase64 } from "@sdp/intents-client/encoding";
-import { transactionLayout } from "@sdp/intents-client/transaction-layout";
+import { base58, fromBase64 } from "@intents/client/encoding";
+import { transactionLayout } from "@intents/client/transaction-layout";
 
 import { fail, sendingMessage } from "@/devnet/errors";
 import { keepKeyPair } from "@/devnet/kept-keys";

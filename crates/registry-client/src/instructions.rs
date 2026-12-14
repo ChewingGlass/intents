@@ -4,8 +4,8 @@
 
 use sha2::{Digest as _, Sha256};
 
-use sdp_intents_spec::wire::SemverV1;
-use sdp_intents_spec::{AccountRole, Address};
+use intents_spec::wire::SemverV1;
+use intents_spec::{AccountRole, Address};
 
 use crate::{
     config_address, organization_address, program_data_address, Meta, RegistryError, RegistryInstruction,
@@ -244,7 +244,7 @@ impl Approval {
         payer: &Address,
         version: &SemverV1,
         implementation_version: &Address,
-        pin: sdp_intents_spec::builder_pin::BuilderPin,
+        pin: intents_spec::builder_pin::BuilderPin,
     ) -> Result<RegistryInstruction, crate::RegistryError> {
         let program_data = crate::builder_program_data_address(&pin.program)?;
         let accounts = vec![

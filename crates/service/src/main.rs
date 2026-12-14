@@ -1,5 +1,5 @@
-//! `sdp-intents-service --rpc <url>`: serves the API on `--listen`. Without `--rpc` or `INTENTS_RPC`,
-//! it reads `RPC_URL` and `RPC_KEY` as `sdp_intents_client::rpc_key` says.
+//! `intents-service --rpc <url>`: serves the API on `--listen`. Without `--rpc` or `INTENTS_RPC`,
+//! it reads `RPC_URL` and `RPC_KEY` as `intents_client::rpc_key` says.
 
 use std::net::SocketAddr;
 use std::num::NonZeroU64;
@@ -10,15 +10,15 @@ use std::time::Duration;
 use clap::parser::ValueSource;
 use clap::{CommandFactory, FromArgMatches, Parser};
 
-use sdp_intents_chain::{CacheLimits, CachedRpc, ChainConfig, SimulateIn};
-use sdp_intents_client::remote::{EndpointPolicy, RemoteTransport};
+use intents_chain::{CacheLimits, CachedRpc, ChainConfig, SimulateIn};
+use intents_client::remote::{EndpointPolicy, RemoteTransport};
 #[cfg(feature = "private-bunker")]
-use sdp_intents_service::private_bunker::PrivateBunker;
-use sdp_intents_service::{router, Metrics, RegistryListing, Service};
-use sdp_intents_spec::cluster::Cluster;
+use intents_service::private_bunker::PrivateBunker;
+use intents_service::{router, Metrics, RegistryListing, Service};
+use intents_spec::cluster::Cluster;
 
 #[derive(Parser)]
-#[command(name = "sdp-intents-service", about = "The SDP intents planner behind an HTTP API")]
+#[command(name = "intents-service", about = "The SDP intents planner behind an HTTP API")]
 struct Args {
     /// The RPC. An RPC URL can hold an API key, so a container passes it in the environment. Without
     /// this flag and `INTENTS_RPC`, the service reads `RPC_URL`.
@@ -95,7 +95,7 @@ struct Args {
 }
 
 fn keyed_rpc(text: &str) -> Result<String, String> {
-    Ok(sdp_intents_client::rpc_key::with_env_key(text))
+    Ok(intents_client::rpc_key::with_env_key(text))
 }
 
 /// The arguments, with `RPC_URL` in place of the default RPC when neither `--rpc` nor `INTENTS_RPC`
@@ -105,7 +105,7 @@ fn arguments() -> Result<Args, clap::Error> {
     let mut args = Args::from_arg_matches(&matches)?;
     if matches.value_source("rpc") == Some(ValueSource::DefaultValue) {
         if let Some(url) = std::env::var("RPC_URL").ok().filter(|url| !url.is_empty()) {
-            args.rpc = sdp_intents_client::rpc_key::with_env_key(&url);
+            args.rpc = intents_client::rpc_key::with_env_key(&url);
         }
     }
 
@@ -168,15 +168,15 @@ async fn main() -> ExitCode {
     }
 }
 
-async fn relay(args: &Args) -> Result<Option<sdp_intents_service::kora::KoraRelay>, String> {
+async fn relay(args: &Args) -> Result<Option<intents_service::kora::KoraRelay>, String> {
     let Some(endpoint) = &args.kora else { return Ok(None) };
 
     if !args.listen.ip().is_loopback() && !args.kora_unsafe_public {
         return Err("the relay listens on loopback unless --kora-unsafe-public is set".to_owned());
     }
 
-    let mint = sdp_intents_client::json::from_base58(&args.relay_mint).ok_or("the relay mint is not an address")?;
-    let relay = sdp_intents_service::kora::KoraRelay::connect(
+    let mint = intents_client::json::from_base58(&args.relay_mint).ok_or("the relay mint is not an address")?;
+    let relay = intents_service::kora::KoraRelay::connect(
         endpoint,
         std::env::var("INTENTS_KORA_API_KEY").ok(),
         mint,
@@ -203,14 +203,14 @@ async fn run(args: Args) -> Result<(), String> {
         chain: followed.chain,
         allow_tamper: args.allow_tamper,
         metrics: Metrics::default(),
-        prover: args.prover.as_deref().map(sdp_intents_service::prover::Prover::new).transpose()?,
+        prover: args.prover.as_deref().map(intents_service::prover::Prover::new).transpose()?,
         #[cfg(feature = "private-bunker")]
         private_bunker: private_bunker(&args)?,
         relay,
-        history: sdp_intents_service::LandedHistory::default(),
+        history: intents_service::LandedHistory::default(),
         vector_wallets: Default::default(),
         registry: RegistryListing::default(),
-        orca_pools: sdp_intents_service::OrcaPools::default(),
+        orca_pools: intents_service::OrcaPools::default(),
         remote: RemoteTransport::new(endpoints).map_err(|error| error.to_string())?,
         cluster: args.cluster,
     };
@@ -219,14 +219,14 @@ async fn run(args: Args) -> Result<(), String> {
     let starting = Arc::clone(&service);
     let follower = followed.follower;
     tokio::spawn(async move {
-        sdp_intents_service::warm::keep_warm(follower, starting.chain.clone(), &starting.registry).await;
+        intents_service::warm::keep_warm(follower, starting.chain.clone(), &starting.registry).await;
     });
 
     let listener = tokio::net::TcpListener::bind(args.listen)
         .await
         .map_err(|error| format!("cannot listen on {}: {error}", args.listen))?;
     eprintln!(
-        "sdp-intents-service on http://{} over {} and {}, simulating in {}, with {} endpoints",
+        "intents-service on http://{} over {} and {}, simulating in {}, with {} endpoints",
         args.listen,
         host_of(&args.rpc),
         host_of(&ws),
@@ -288,8 +288,8 @@ mod tests {
 
     #[test]
     fn the_unsafe_public_flag_needs_the_relay() {
-        assert!(Args::try_parse_from(["sdp-intents-service", "--kora-unsafe-public"]).is_err());
-        assert!(Args::try_parse_from(["sdp-intents-service", "--kora", "http://127.0.0.1:18093"]).is_ok());
+        assert!(Args::try_parse_from(["intents-service", "--kora-unsafe-public"]).is_err());
+        assert!(Args::try_parse_from(["intents-service", "--kora", "http://127.0.0.1:18093"]).is_ok());
     }
 
     #[test]

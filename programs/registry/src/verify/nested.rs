@@ -1,6 +1,6 @@
 //! Witnesses of intent outputs. An intent output binds the instructions that the recipe's accounts
 //! hold, such as a multisig's stored transaction, and what checks them when they run
-//! (`sdp_intents_engine::intent_output`). Its witness is the intent that should build them. The
+//! (`intents_engine::intent_output`). Its witness is the intent that should build them. The
 //! registry builds the witness as `begin_inner_intent` builds any intent, and compares the output with
 //! the witness's instructions and either nothing or the witness itself as what checks them. A flow
 //! witness's steps are as the stored checks hold them. It renders the witness's nested text, so a
@@ -19,10 +19,10 @@ use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
 use anchor_lang::{wincode, BORSH_CONFIG};
-use sdp_intents_engine::{intent_output, message_form, CheckedBy, Payers, Recipe};
-use sdp_intents_render::{intent_outputs, Column, MessagePart, Name, NestedChecks, Values};
-use sdp_intents_spec::builder::IndexedInstructions;
-use sdp_intents_spec::verify_args::BuilderPinAccounts;
+use intents_engine::{intent_output, message_form, CheckedBy, Payers, Recipe};
+use intents_render::{intent_outputs, Column, MessagePart, Name, NestedChecks, Values};
+use intents_spec::builder::IndexedInstructions;
+use intents_spec::verify_args::BuilderPinAccounts;
 
 use crate::error::RegistryError;
 use crate::state::spec_address;
@@ -34,7 +34,7 @@ use crate::verify::span::{self, SpanCheck, SpanInstruction, SpanKind};
 use crate::verify::stated::{Stated, StatedText};
 use crate::verify::witness_flow::StepArgsV1;
 use crate::verify::{refused, resolve};
-use sdp_intents_spec::scope::Scope;
+use intents_spec::scope::Scope;
 
 /// `nested` of the begin calls.
 #[derive(AnchorDeserialize)]
@@ -298,8 +298,8 @@ pub(crate) struct Shown<'n> {
 
 /// The flow that a part is a step of, which binds the part's inputs.
 pub(crate) struct StepOf<'f> {
-    pub(crate) flow: sdp_intents_spec::Implementation<'f>,
-    pub(crate) flow_intent: sdp_intents_spec::Intent<'f>,
+    pub(crate) flow: intents_spec::Implementation<'f>,
+    pub(crate) flow_intent: intents_spec::Intent<'f>,
     pub(crate) step: u8,
 }
 
@@ -324,7 +324,7 @@ impl Part<'_> {
         require!(nested.is_empty(), RegistryError::NestedIntent);
 
         if let Some(step_of) = step_of {
-            let binding = sdp_intents_spec::StepBinding {
+            let binding = intents_spec::StepBinding {
                 flow: step_of.flow,
                 flow_intent: step_of.flow_intent,
                 step: step_of.step,
@@ -333,9 +333,8 @@ impl Part<'_> {
                 rent_payer: &payer,
                 blanked: 0,
             };
-            let options =
-                |intent: &sdp_intents_spec::Intent<'_>| intent.options().map_err(|error| refused(error.into()));
-            let bound = sdp_intents_spec::check_step_binding(&binding, recipe.intent()).is_ok()
+            let options = |intent: &intents_spec::Intent<'_>| intent.options().map_err(|error| refused(error.into()));
+            let bound = intents_spec::check_step_binding(&binding, recipe.intent()).is_ok()
                 && options(recipe.intent())? == options(&step_of.flow_intent)?;
             require!(bound, RegistryError::NotTheFlowStep);
         }
@@ -380,7 +379,7 @@ mod tests {
 
     #[test]
     fn signed_text_policy_has_the_inner_intent_discriminator() {
-        use sdp_intents_spec::verify_args::{INNER_PREVIEW_SIGNED_TEXT_POLICY, INNER_SIGNED_TEXT_POLICY};
+        use intents_spec::verify_args::{INNER_PREVIEW_SIGNED_TEXT_POLICY, INNER_SIGNED_TEXT_POLICY};
 
         let label_owner = Address::new_from_array([9; 32]);
         let issued_at = 7u64;

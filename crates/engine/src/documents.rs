@@ -1,5 +1,5 @@
-use sdp_intents_spec::wire::{AppliesV1, InputV1, SegmentV1};
-use sdp_intents_spec::{
+use intents_spec::wire::{AppliesV1, InputV1, SegmentV1};
+use intents_spec::{
     AddressSource, AppliesKind, Implementation, InputSchema, InputTable, Intent, Interface, RecipeKind, Segment,
     ValueRef,
 };
@@ -258,7 +258,7 @@ impl<'a> Documents<'a> {
         // Only a read recipe computes, and no program runs one, so a program never reads a node.
         #[cfg(not(target_os = "solana"))]
         for node in self.implementation.compute_nodes()? {
-            if let sdp_intents_spec::ComputeNode::Value(value) = node.node()? {
+            if let intents_spec::ComputeNode::Value(value) = node.node()? {
                 used.add(value);
             }
         }
@@ -319,7 +319,7 @@ fn reads_private(applies: &AppliesV1, private: u64) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use sdp_intents_spec::{Address, Implementation, Intent, Interface};
+    use intents_spec::{Address, Implementation, Intent, Interface};
 
     use super::*;
     use crate::test_support::*;
@@ -427,9 +427,9 @@ mod tests {
     /// that adds an input of its own gives a step intent that the flow cannot bind.
     #[test]
     fn a_flow_step_refuses_an_implementation_with_own_inputs() {
-        use sdp_intents_spec::{check_step_binding, BindingError, StepBinding};
+        use intents_spec::{check_step_binding, BindingError, StepBinding};
 
-        let mut catalog = sdp_intents_compiler::Catalog::default().with_publisher("chewing.glass", Address([7; 32]));
+        let mut catalog = intents_compiler::Catalog::default().with_publisher("chewing.glass", Address([7; 32]));
         catalog.compile_interface(&own_input_fixture("route-interface")).unwrap();
         catalog.compile_interface(&own_input_fixture("transfer-interface")).unwrap();
         catalog.compile_interface(&own_input_fixture("flow-interface")).unwrap();

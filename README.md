@@ -13,7 +13,7 @@ tools. The protocol design is in [DESIGN.md](packages/sdp-intents/DESIGN.md).
 | `programs/` | The programs, in their own Cargo workspace |
 | `definitions/` | The interfaces and implementations that the registry publishes |
 | `apps/intents-playground/` | A local explorer for the registry |
-| `packages/sdp-intents-verifier/` | The transaction verifier for TypeScript, built from the Rust verifier |
+| `packages/intents-verifier/` | The transaction verifier for TypeScript, built from the Rust verifier |
 | `packages/sdp-intents/DESIGN.md` | The design |
 
 The sections below show how to build and test. `devnet/README.md` shows the devnet deployment.
@@ -53,11 +53,11 @@ node devnet/start.mjs --doppler
 | `service` | See the [service source guide](crates/service/README.md). |
 
 The other packages already separate their subjects or contain one small subject:
-`builder`, `bunker-proof`, `bunker-wire`, `check-call`, `engine`, `guards`, `inner-intent`,
-`private-earn-spike`, `prover-wasm`, `registry-client`, `render`, and `spec`.
+`builder`, `bunker-proof`, `compact-invocation`, `check-call`, `engine`, `guards`, `inner-intent`,
+`private-earn-spike`, `prover-wasm`, `registry-client`, `render`, `spec`, and `vector-message`.
 The binary readers retain their existing views and allocation rules.
 
-The [TypeScript verifier](packages/sdp-intents-verifier/README.md) separates public types, verification,
+The [TypeScript verifier](packages/intents-verifier/README.md) separates public types, verification,
 WebAssembly memory, binary encoding, RPC, and response parsing.
 
 ## Compatibility and request boundaries
@@ -119,7 +119,7 @@ Run the program checks from `programs/`:
 
 ```sh
 cargo test -p registry -p bunker
-cargo clippy -p sdp-intents-program-testing --all-targets --all-features -- -D warnings
+cargo clippy -p intents-program-testing --all-targets --all-features -- -D warnings
 ```
 
 The Kani harnesses cover the renderer, the registry's stored-check compare, and the bunker's
@@ -127,7 +127,7 @@ authority property. CI runs them in the `kani` job. They need Kani 0.68
 (`cargo install --locked kani-verifier@0.68.0 && cargo kani setup`):
 
 ```sh
-cargo kani -p sdp-intents-render
+cargo kani -p intents-render
 (cd programs && cargo kani -p registry -Z stubbing)
 (cd programs && cargo kani -p bunker -Z stubbing)
 ```
@@ -174,10 +174,10 @@ version that `Cargo.lock` pins for `wasm-bindgen` (`cargo install --locked wasm-
 Run the TypeScript checks from the repository root:
 
 ```sh
-pnpm --filter @sdp/intents-verifier build:wasm
-pnpm --filter @sdp/intents-verifier typecheck
-pnpm --filter @sdp/intents-verifier lint
-pnpm --filter @sdp/intents-verifier test
+pnpm --filter @intents/verifier build:wasm
+pnpm --filter @intents/verifier typecheck
+pnpm --filter @intents/verifier lint
+pnpm --filter @intents/verifier test
 ```
 
 ## Ship

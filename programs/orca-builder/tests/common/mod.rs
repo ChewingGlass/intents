@@ -5,10 +5,8 @@ use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Signer};
 use solana_address::Address;
 
-use sdp_intents_planner::{Plan, PlanError};
-use sdp_intents_program_testing::{
-    fixture_program, load_fixture_accounts, prepare_recorded, spl_token_account, Documents,
-};
+use intents_planner::{Plan, PlanError};
+use intents_program_testing::{fixture_program, load_fixture_accounts, prepare_recorded, spl_token_account, Documents};
 
 pub const POOL: Address = Address::from_str_const("4fuUiYxTQ6QCrdSq9ouBYcTM7bqSwYTSyLueGZLTy4T4");
 pub const USDC: Address = Address::from_str_const("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v");
@@ -46,7 +44,7 @@ pub struct Holdings {
 }
 
 pub fn setup(holdings: Holdings) -> Result<Setup, String> {
-    let mut svm = sdp_intents_program_testing::svm()?;
+    let mut svm = intents_program_testing::svm()?;
     svm.add_program(orca_builder::id(), BUILDER_PROGRAM).map_err(debug)?;
     svm.add_program(WHIRLPOOL, &fixture_program(env!("CARGO_MANIFEST_DIR"), "whirlpool.so")?).map_err(debug)?;
     load_fixture_accounts(&mut svm, FIXTURE_ACCOUNTS)?;
@@ -69,7 +67,7 @@ fn debug(error: impl core::fmt::Debug) -> String {
 }
 
 pub fn token_address(owner: &Address, mint: &Address) -> Result<Address, String> {
-    sdp_intents_builder::offchain::find_associated_token_address(owner, mint, &TOKEN_PROGRAM)
+    intents_builder::offchain::find_associated_token_address(owner, mint, &TOKEN_PROGRAM)
         .ok_or("no token address".into())
 }
 

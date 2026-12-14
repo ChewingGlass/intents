@@ -1,8 +1,8 @@
 //! The inputs that a read binds, as an interface's read and an implementation's read binding state
 //! them: `{ "amount": "{inputs.amount}", "slippageBps": "50" }`.
 
-use sdp_intents_spec::wire::{LiteralV1, ReadInputV1, ValueRefV1};
-use sdp_intents_spec::{InputTable, ValueSource, ValueType};
+use intents_spec::wire::{LiteralV1, ReadInputV1, ValueRefV1};
+use intents_spec::{InputTable, ValueSource, ValueType};
 
 use crate::diagnostic::{Code, Diagnostic};
 use crate::reader::{Node, Sink};

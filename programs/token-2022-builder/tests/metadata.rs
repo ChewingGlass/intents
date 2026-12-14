@@ -3,7 +3,7 @@
 
 use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Signer};
-use sdp_intents_program_testing::{read, svm, Documents};
+use intents_program_testing::{read, svm, Documents};
 use solana_account::Account;
 use solana_address::Address;
 use spl_token_2022_interface::ID as TOKEN_2022;

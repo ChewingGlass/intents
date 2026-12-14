@@ -1,8 +1,8 @@
 // Where the wallet runs. A dev server forwards `/api` to a local intents service. A build for the
 // hosted demo names the service and the RPC in its environment.
 
-import { serviceClient } from "@sdp/intents-client/service";
-import type { SigningRpc } from "@sdp/intents-verifier";
+import { serviceClient } from "@intents/client/service";
+import type { SigningRpc } from "@intents/verifier";
 
 import type { FailedTransaction } from "@/devnet/errors";
 import type { SignerOriginOf } from "@/devnet/signer-origin";

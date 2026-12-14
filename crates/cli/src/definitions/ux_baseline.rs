@@ -1,4 +1,4 @@
-//! The level of the UX lint (`sdp_intents_compiler::ux_findings`). A UX finding blocks `lint`,
+//! The level of the UX lint (`intents_compiler::ux_findings`). A UX finding blocks `lint`,
 //! `plan` and `apply`, unless `ux-baseline.json` at the root holds it. The baseline names the
 //! findings of documents that the registry published before the UX rules, as
 //! `{ "<id>@<version>": ["<code>", ...] }`.
@@ -13,8 +13,8 @@ use std::path::PathBuf;
 
 use serde_json::Value;
 
-use sdp_intents_compiler::diagnostic::{Code, Diagnostic, Report};
-use sdp_intents_compiler::ux_findings;
+use intents_compiler::diagnostic::{Code, Diagnostic, Report};
+use intents_compiler::ux_findings;
 
 use crate::lint::FileReport;
 use crate::tree::{Tree, UxBaselineFile};

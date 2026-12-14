@@ -1,5 +1,5 @@
 {
-  "name": "@sdp/intents-client",
+  "name": "@intents/client",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -25,7 +25,7 @@
     "lint": "biome check src/"
   },
   "dependencies": {
-    "@sdp/intents-verifier": "workspace:*"
+    "@intents/verifier": "workspace:*"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.3",

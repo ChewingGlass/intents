@@ -1,4 +1,4 @@
-import type { SigningRpc, Verifier } from "@sdp/intents-verifier";
+import type { SigningRpc, Verifier } from "@intents/verifier";
 import {
   type Connected,
   connect,

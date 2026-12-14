@@ -6,11 +6,11 @@
 
 use serde_json::{Map, Value};
 
-use sdp_intents_client::json::from_base58;
-use sdp_intents_compiler::diagnostic::{Code, Diagnostic, Report};
-use sdp_intents_compiler::{parse_version, Catalog, Id};
-use sdp_intents_spec::wire::SemverV1;
-use sdp_intents_spec::Address;
+use intents_client::json::from_base58;
+use intents_compiler::diagnostic::{Code, Diagnostic, Report};
+use intents_compiler::{parse_version, Catalog, Id};
+use intents_spec::wire::SemverV1;
+use intents_spec::Address;
 
 use crate::tree::{IndexFile, Kind, OrganizationFile, Tree};
 
@@ -53,7 +53,7 @@ pub struct TreeSettings {
 
 /// The settings of the tree, or the first file with a finding. `lint` reports every finding.
 pub fn read_settings(tree: &Tree) -> Result<TreeSettings, String> {
-    let failed = |path: &std::path::Path| format!("`{}` has findings. Run `sdp-intents lint`.", path.display());
+    let failed = |path: &std::path::Path| format!("`{}` has findings. Run `intents lint`.", path.display());
     let organizations = tree
         .organizations
         .iter()

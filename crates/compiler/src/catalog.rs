@@ -1,8 +1,8 @@
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, HashMap};
 
-use sdp_intents_spec::wire::SemverV1;
-use sdp_intents_spec::{check_minor_successor, Address, CompatError, Interface};
+use intents_spec::wire::SemverV1;
+use intents_spec::{check_minor_successor, Address, CompatError, Interface};
 use serde_json::Value;
 
 use crate::diagnostic::{Code, Diagnostic};

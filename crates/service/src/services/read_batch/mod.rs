@@ -11,13 +11,13 @@ mod documents;
 use futures_util::future;
 use serde_json::{json, Value};
 
-use sdp_intents_chain::{simulation_accounts, ChainError, Freshness};
-use sdp_intents_client::fresh_address;
-use sdp_intents_engine::{EngineError, Payers, Recipe, Resolution};
-use sdp_intents_planner::{
+use intents_chain::{simulation_accounts, ChainError, Freshness};
+use intents_client::fresh_address;
+use intents_engine::{EngineError, Payers, Recipe, Resolution};
+use intents_planner::{
     AccountMap, Funder, PlanError, ReadRequest, ReadResult, ReadStep, Reader, RemoteCall, Simulation,
 };
-use sdp_intents_spec::Address;
+use intents_spec::Address;
 
 use crate::error::ServiceError;
 use crate::read::{answer, call_endpoint, funder, read_failure};
@@ -173,7 +173,7 @@ async fn run(service: &Service, tasks: &mut [Task<'_>], accounts: &mut AccountMa
 
 enum Outcome {
     Fetched,
-    Simulated(Result<sdp_intents_planner::SimulationResult, ChainError>),
+    Simulated(Result<intents_planner::SimulationResult, ChainError>),
     Called(Result<serde_json::Map<String, Value>, ServiceError>),
 }
 

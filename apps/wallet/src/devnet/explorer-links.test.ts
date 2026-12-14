@@ -1,5 +1,5 @@
-import { toBase64 } from "@sdp/intents-client/encoding";
-import { ServiceError } from "@sdp/intents-client/service";
+import { toBase64 } from "@intents/client/encoding";
+import { ServiceError } from "@intents/client/service";
 import { describe, expect, it } from "vitest";
 
 import { CLUSTER, explorerInspector, explorerLinks, explorerTransaction } from "@/devnet/config";

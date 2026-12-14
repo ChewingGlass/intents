@@ -3,10 +3,10 @@
 
 use sha2::{Digest as _, Sha256};
 
-use sdp_intents_spec::registry::{BUFFER_SEED, CONFIG_SEED, INDEX_SEED, ORGANIZATION_SEED};
-use sdp_intents_spec::scratch::INTENT_SCRATCH_SEED;
-use sdp_intents_spec::wire::{DocumentIdV1, DocumentKind, SemverV1};
-use sdp_intents_spec::Address;
+use intents_spec::registry::{BUFFER_SEED, CONFIG_SEED, INDEX_SEED, ORGANIZATION_SEED};
+use intents_spec::scratch::INTENT_SCRATCH_SEED;
+use intents_spec::wire::{DocumentIdV1, DocumentKind, SemverV1};
+use intents_spec::Address;
 
 use crate::{RegistryError, REGISTRY_PROGRAM};
 
@@ -54,7 +54,7 @@ pub fn version_address(
 ) -> Result<Address, RegistryError> {
     let id = DocumentIdV1 { publisher: *organization, name_hash: *name_hash, version: *version };
 
-    sdp_intents_engine::version_address(kind, &id).ok_or(RegistryError::NoAddress)
+    intents_engine::version_address(kind, &id).ok_or(RegistryError::NoAddress)
 }
 
 pub fn buffer_address(writer: &Address, buffer_id: u32) -> Result<Address, RegistryError> {
@@ -72,7 +72,7 @@ fn find(seeds: &[&[u8]]) -> Result<Address, RegistryError> {
 
 /// The program address of `seeds` under `program`, with the first bump that puts it off the curve.
 pub fn find_program_address(seeds: &[&[u8]], program: &Address) -> Result<Address, RegistryError> {
-    sdp_intents_engine::find_program_address(seeds, program).ok_or(RegistryError::NoAddress)
+    intents_engine::find_program_address(seeds, program).ok_or(RegistryError::NoAddress)
 }
 
 #[cfg(test)]
@@ -88,7 +88,7 @@ mod tests {
     fn the_end_discriminator_is_anchors() {
         let digest: [u8; 32] = Sha256::digest(b"global:end_intent").into();
 
-        assert_eq!(digest[..8], sdp_intents_spec::END_INTENT);
+        assert_eq!(digest[..8], intents_spec::END_INTENT);
     }
 
     #[test]

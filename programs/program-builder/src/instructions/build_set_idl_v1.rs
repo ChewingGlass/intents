@@ -14,8 +14,8 @@ use alloc::format;
 use alloc::string::String;
 
 use anchor_lang::prelude::*;
-use sdp_intents_builder::loader::program_data_authority;
-use sdp_intents_builder::{Build, Meta};
+use intents_builder::loader::program_data_authority;
+use intents_builder::{Build, Meta};
 
 use crate::refusal::{finish, Refusal, Stop};
 

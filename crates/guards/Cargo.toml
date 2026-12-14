@@ -1,5 +1,5 @@
 [package]
-name = "sdp-intents-guards"
+name = "intents-guards"
 description = "The guards of an SDP intent's postconditions: the snapshot that begin_intent writes, and the evaluator that end_intent runs"
 version.workspace = true
 edition.workspace = true
@@ -8,8 +8,8 @@ publish.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-sdp-intents-engine.workspace = true
-sdp-intents-spec.workspace = true
+intents-engine.workspace = true
+intents-spec.workspace = true
 
 # A program derives addresses through the syscalls. Elsewhere `curve25519` derives them in Rust.
 [target.'cfg(target_os = "solana")'.dependencies]
@@ -20,7 +20,7 @@ solana-address = { workspace = true, features = ["curve25519"] }
 
 [dev-dependencies]
 bs58.workspace = true
-sdp-intents-compiler.workspace = true
+intents-compiler.workspace = true
 solana-address = { workspace = true, features = ["curve25519", "decode"] }
 
 [lints]

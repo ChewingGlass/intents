@@ -1,9 +1,9 @@
 use anchor_lang::InstructionData;
+use intents_program_testing::definitions;
+use intents_spec::scope::{Scope, ScopeLock, ScopeOp, SCOPE_SEED};
+use intents_spec::BaseType;
 use registry::instruction as ix;
 use registry::{CreateScopeArgs, NarrowScopeArgs, RegistryError, ScopeEntryArgs, ScopeLimitArgs, ScopeReplacement};
-use sdp_intents_program_testing::definitions;
-use sdp_intents_spec::scope::{Scope, ScopeLock, ScopeOp, SCOPE_SEED};
-use sdp_intents_spec::BaseType;
 
 use super::*;
 
@@ -162,7 +162,7 @@ fn a_limit_refuses_an_excess_or_absent_input_and_needs_the_mint() {
     let data = setup.svm.get_account(&scope.key).unwrap().data;
     let stored = Scope::parse(&data).unwrap();
     let hash =
-        solana_sha256_hasher::hash(&data[data.len() - core::mem::size_of::<sdp_intents_spec::scope::ScopeEntry>()..])
+        solana_sha256_hasher::hash(&data[data.len() - core::mem::size_of::<intents_spec::scope::ScopeEntry>()..])
             .to_bytes();
     assert_eq!(stored.entries.len(), 1);
     let mut absent = capped(SOL);
@@ -237,7 +237,7 @@ fn a_locked_scope_only_tightens_and_a_frozen_scope_can_only_change_authority() {
     scope.change(&mut setup, ix::ScopeSetMaximumAge { seconds: 120 }, &scope.admin).unwrap();
 
     let bytes = setup.svm.get_account(&scope.key).unwrap().data;
-    let hash = solana_sha256_hasher::hash(&bytes[sdp_intents_spec::scope::SCOPE_HEADER_LEN..]).to_bytes();
+    let hash = solana_sha256_hasher::hash(&bytes[intents_spec::scope::SCOPE_HEADER_LEN..]).to_bytes();
     let narrow = |maximum| ix::ScopeNarrow {
         args: NarrowScopeArgs {
             remove: vec![],

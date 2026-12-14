@@ -2,7 +2,7 @@
 // The vault holds a large amount of every token that a list names, so an example's amount never
 // exceeds what it holds. A position, a multisig and a proposal that an example names are held too.
 
-import type { InterfaceDefinition } from "@sdp/intents-client/service";
+import type { InterfaceDefinition } from "@intents/client/service";
 
 import type { CommandContext, Scope } from "#/context";
 import { NO_LOOKUPS } from "#/lookups";

@@ -2,7 +2,7 @@
 //! `"{inputs.memo}"`, names a value. Any other string is a literal. `{{` and `}}` are literal
 //! braces. A reference inside other text is valid only in a template.
 
-use sdp_intents_spec::ValueType;
+use intents_spec::ValueType;
 
 use crate::diagnostic::{Code, Diagnostic};
 use crate::reader::{Node, Sink};

@@ -5,11 +5,11 @@
 
 use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Signer};
-use sdp_intents_planner::{AccountMeta, Budget, Instruction, Simulation, Transaction};
-use sdp_intents_program_testing::{send_instructions, simulate};
-use sdp_intents_spec::builder::StagedResult;
-use sdp_intents_spec::{AccountRole, Address};
-use sdp_intents_squads::{self as squads, Member, ALL_PERMISSIONS};
+use intents_planner::{AccountMeta, Budget, Instruction, Simulation, Transaction};
+use intents_program_testing::{send_instructions, simulate};
+use intents_spec::builder::StagedResult;
+use intents_spec::{AccountRole, Address};
+use intents_squads::{self as squads, Member, ALL_PERMISSIONS};
 
 const SQUADS_BUILDER: &[u8] = include_bytes!("../../../target/deploy/squads_builder.so");
 /// `ProgramConfig`: the discriminator, the authority, the creation fee, the treasury, and 64
@@ -33,8 +33,8 @@ pub fn squad(count: usize) -> Result<Squad, String> {
 
 /// [`squad`] with `threshold`.
 pub fn squad_of(count: usize, threshold: u16) -> Result<Squad, String> {
-    let mut svm = sdp_intents_program_testing::svm()?;
-    let squads_binary = sdp_intents_program_testing::fixture_program(
+    let mut svm = intents_program_testing::svm()?;
+    let squads_binary = intents_program_testing::fixture_program(
         concat!(env!("CARGO_MANIFEST_DIR"), "/../../crates/program-testing"),
         "squads_v4.so",
     )?;

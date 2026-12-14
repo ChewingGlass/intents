@@ -1,13 +1,13 @@
 use serde_json::json;
 
-use sdp_intents_message::{LookupTable, WireMessage};
-use sdp_intents_planner::json::base58;
-use sdp_intents_spec::Address;
+use intents_message::{LookupTable, WireMessage};
+use intents_planner::json::base58;
+use intents_spec::Address;
 
 use crate::verification::step_json;
 
-use sdp_intents_message::MessageVersion;
-use sdp_intents_planner::{Account, Budget, Instruction, Transaction};
+use intents_message::MessageVersion;
+use intents_planner::{Account, Budget, Instruction, Transaction};
 use solana_hash::Hash;
 
 use super::*;
@@ -24,7 +24,7 @@ fn transaction() -> Transaction {
     }
 }
 
-/// The bytes that `@sdp/intents-verifier` writes for `message` and `accounts`.
+/// The bytes that `@intents/verifier` writes for `message` and `accounts`.
 pub(crate) fn encoded(message: &[u8], accounts: &[(Address, Option<Account>)]) -> Vec<u8> {
     let address = |address: &Address| {
         let text = base58(address);
@@ -86,10 +86,8 @@ fn reads_the_input_that_the_library_writes() {
 fn fetches_the_lookup_tables_first() {
     let table = LookupTable { address: TABLE, addresses: vec![Address([3; 32])] };
     let mut with_table = transaction();
-    with_table.instructions[0].accounts = vec![sdp_intents_planner::AccountMeta {
-        address: Address([3; 32]),
-        role: sdp_intents_spec::AccountRole::Readonly,
-    }];
+    with_table.instructions[0].accounts =
+        vec![intents_planner::AccountMeta { address: Address([3; 32]), role: intents_spec::AccountRole::Readonly }];
     let message = WireMessage::compile(&with_table, Hash::default(), MessageVersion::V0, &[table]).unwrap();
 
     let answer = step_json(&encoded(message.bytes(), &[]));

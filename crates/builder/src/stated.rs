@@ -2,7 +2,7 @@
 //! later, such as the instructions of a Squads proposal. The builder reads the intent's interface and
 //! implementation from the registry's version accounts, resolves its accounts over `MoreAccounts`
 //! rounds, and builds its instructions with the engine. A static recipe builds here. A program
-//! recipe's build comes from the planner (`sdp_intents_spec::builder::StatedBuild`), and the
+//! recipe's build comes from the planner (`intents_spec::builder::StatedBuild`), and the
 //! registry checks it.
 //!
 //! Each intent becomes a `CheckedSegment`: its instructions, and what the registry's stored check

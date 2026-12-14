@@ -4,7 +4,7 @@
 use std::fmt::Write as _;
 use std::path::Path;
 
-use sdp_intents_compiler::diagnostic::{Diagnostic, Location, Severity};
+use intents_compiler::diagnostic::{Diagnostic, Location, Severity};
 
 use crate::lint::FileReport;
 
@@ -99,7 +99,7 @@ fn escape_property(text: &str) -> String {
 mod tests {
     use std::path::PathBuf;
 
-    use sdp_intents_compiler::diagnostic::{Code, Report};
+    use intents_compiler::diagnostic::{Code, Report};
 
     use super::*;
     use crate::tree::{Definition, Position};

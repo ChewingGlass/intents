@@ -41,8 +41,8 @@ mod tests;
 
 use std::collections::HashMap;
 
-use sdp_intents_spec::wire::DocumentIdV1;
-use sdp_intents_spec::Address;
+use intents_spec::wire::DocumentIdV1;
+use intents_spec::Address;
 
 pub use circuit::decompile_circuit;
 pub use compute::decompile_expression;

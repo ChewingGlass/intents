@@ -2,7 +2,7 @@
 // `createWithSeed(findProgramAddress([], program), "anchor:idl", program)`. Its data is an account
 // discriminator, the authority, a `u32` length, then the zlib-compressed IDL.
 
-import { fromBase64 } from "@sdp/intents-client/encoding";
+import { fromBase64 } from "@intents/client/encoding";
 import { address, createAddressWithSeed, getProgramDerivedAddress } from "@solana/kit";
 import { z } from "zod";
 

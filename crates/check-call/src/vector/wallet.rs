@@ -1,12 +1,12 @@
 use sha2::{Digest, Sha256};
 use solana_address::Address as SolanaAddress;
 
-use sdp_intents_planner::{AccountMeta, Instruction};
-use sdp_intents_registry_client::find_program_address;
-use sdp_intents_spec::cluster::Cluster;
-use sdp_intents_spec::vector_identity::{VectorIdentityTail, VECTOR_IDENTITY_TAIL_LEN, VECTOR_KEY_OFFSET};
-use sdp_intents_spec::REGISTRY_PROGRAM;
-use sdp_intents_spec::{AccountRole, Address};
+use intents_planner::{AccountMeta, Instruction};
+use intents_registry_client::find_program_address;
+use intents_spec::cluster::Cluster;
+use intents_spec::vector_identity::{VectorIdentityTail, VECTOR_IDENTITY_TAIL_LEN, VECTOR_KEY_OFFSET};
+use intents_spec::REGISTRY_PROGRAM;
+use intents_spec::{AccountRole, Address};
 
 pub const MAINNET_VECTOR: Address = Cluster::Mainnet.vector();
 const ED25519: Address =
@@ -230,7 +230,7 @@ fn pda(seeds: &[&[u8]], core: &Address) -> Result<Address, String> {
 
 #[cfg(test)]
 mod tests {
-    use sdp_intents_spec::vector_identity::VectorScope;
+    use intents_spec::vector_identity::VectorScope;
 
     use super::*;
 

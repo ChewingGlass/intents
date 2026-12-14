@@ -8,11 +8,11 @@ use std::collections::BTreeSet;
 
 use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Signer};
+use intents_builder::offchain::find_associated_token_address as associated_token_address;
+use intents_builder::programs::TOKEN;
+use intents_planner::{Plan, PlanError};
+use intents_program_testing::{fixture_program, prepare_recorded, spl_token_account, svm, Documents};
 use jupiter_lend_builder::{LENDING_PROGRAM, LIQUIDITY_PROGRAM};
-use sdp_intents_builder::offchain::find_associated_token_address as associated_token_address;
-use sdp_intents_builder::programs::TOKEN;
-use sdp_intents_planner::{Plan, PlanError};
-use sdp_intents_program_testing::{fixture_program, prepare_recorded, spl_token_account, svm, Documents};
 use solana_account::Account;
 use solana_address::Address;
 use solana_clock::Clock;
@@ -191,7 +191,7 @@ fn plan(setup: &Setup, name: &str, definitions: [&str; 2], inputs: &str) -> Resu
     prepare_measured(&setup.svm, &documents).map_err(Failure::Plan)
 }
 
-/// `sdp_intents_program_testing::prepare`, which also counts the fetches and reads the builder's
+/// `intents_program_testing::prepare`, which also counts the fetches and reads the builder's
 /// compute units from the logs of each builder simulation.
 fn prepare_measured(svm: &LiteSVM, documents: &Documents) -> Result<Measured, PlanError> {
     let prepared = prepare_recorded(svm, documents)?;

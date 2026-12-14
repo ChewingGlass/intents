@@ -10,11 +10,11 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
+use intents_builder::Build;
+use intents_engine::find_program_address;
+use intents_spec::Address as SpecAddress;
 use pinocchio::account::AccountView;
 use pinocchio::error::ProgramError;
-use sdp_intents_builder::Build;
-use sdp_intents_engine::find_program_address;
-use sdp_intents_spec::Address as SpecAddress;
 
 use crate::config::{is_config_transaction, ConfigTransaction};
 use crate::refusal::{finish, Refusal, Stop};

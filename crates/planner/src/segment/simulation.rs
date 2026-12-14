@@ -1,5 +1,5 @@
-use sdp_intents_engine::{Chain, Rent, RENT_SYSVAR};
-use sdp_intents_spec::Address;
+use intents_engine::{Chain, Rent, RENT_SYSVAR};
+use intents_spec::Address;
 
 use crate::builder_pins::{self, PinAccounts};
 use crate::labels::{book_names, planned_labels};
@@ -9,7 +9,7 @@ use crate::remote::{self};
 use crate::stated::{stated_message, StatedMessage, StatedText};
 use crate::witness::{WitnessPlanner, WitnessStep};
 use crate::{Account, FixedMessage, PlanError, Simulation, Transaction};
-use sdp_intents_render::{intent_outputs, Column, Name, Values};
+use intents_render::{intent_outputs, Column, Name, Values};
 
 use super::result::snapshot_of;
 use super::{Checking, Earlier, SegmentPlanner, SegmentStep, State, Witnessing};

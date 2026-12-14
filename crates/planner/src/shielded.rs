@@ -4,16 +4,16 @@
 //! returns its instructions. They become the segment's built instructions, which `begin_intent`
 //! limits to the pool and `end_intent` bounds by the postconditions, as for a remote recipe.
 
-use sdp_intents_engine::{Chain, Recipe};
-use sdp_intents_spec::wire::{DocumentIdV1, DocumentKind};
-use sdp_intents_spec::{AccountRole, Address, Circuit, ShieldedEntry, ShieldedProtocol};
+use intents_engine::{Chain, Recipe};
+use intents_spec::wire::{DocumentIdV1, DocumentKind};
+use intents_spec::{AccountRole, Address, Circuit, ShieldedEntry, ShieldedProtocol};
 
 use crate::plan::Built;
 use crate::programs::{ASSOCIATED_TOKEN_PROGRAM, TOKEN_2022_PROGRAM, TOKEN_PROGRAM};
 use crate::registry::{version_address, version_document};
 use crate::remote::{RemoteAnswer, RemoteBody};
 use crate::{Instruction, PlanError};
-use sdp_intents_registry_client::find_program_address;
+use intents_registry_client::find_program_address;
 
 const CREATE_IDEMPOTENT: u8 = 1;
 /// The System program, which also names SOL in a statement.
@@ -328,10 +328,10 @@ mod tests {
     fn published_private_transfer_binds_the_note_to_the_requested_recipient() {
         let documents = crate::test_support::Compiled::privacy_transfer();
         let payer = crate::test_support::account(crate::test_support::PAYER);
-        let payers = sdp_intents_engine::Payers { fee: &payer, rent: &payer };
+        let payers = intents_engine::Payers { fee: &payer, rent: &payer };
         let mut recipe =
             Recipe::parse(&documents.interface, &documents.implementation, &documents.intent, payers).unwrap();
-        let chain = sdp_intents_engine::NoAccounts;
+        let chain = intents_engine::NoAccounts;
         recipe.resolve(&chain).unwrap();
 
         let notes = recipe.notes(&chain).unwrap().collect::<Result<Vec<_>, _>>().unwrap();
@@ -348,10 +348,9 @@ mod tests {
     fn an_outflow_bounded_at_zero_reads_as_none_leaving() {
         let documents = crate::test_support::Compiled::privacy_transfer();
         let payer = crate::test_support::account(crate::test_support::PAYER);
-        let payers = sdp_intents_engine::Payers { fee: &payer, rent: &payer };
+        let payers = intents_engine::Payers { fee: &payer, rent: &payer };
         let recipe = Recipe::parse(&documents.interface, &documents.implementation, &documents.intent, payers).unwrap();
-        let guarantees =
-            sdp_intents_render::Values::new(&recipe, &sdp_intents_engine::NoAccounts).guarantees().unwrap();
+        let guarantees = intents_render::Values::new(&recipe, &intents_engine::NoAccounts).guarantees().unwrap();
 
         assert!(guarantees.iter().any(|sentence| sentence.starts_with("No SOL leaves ")), "{guarantees:?}");
         assert!(guarantees.iter().any(|sentence| sentence.starts_with("At most 0.25 SOL leaves ")), "{guarantees:?}");

@@ -153,7 +153,7 @@ async function startService(apiKey) {
   if (await answers(`${SERVICE}/v1/registry`))
     throw new Error(`${SERVICE} serves already. Stop that service first.`);
 
-  execFileSync("cargo", ["build", "-q", "-p", "sdp-intents-service"], {
+  execFileSync("cargo", ["build", "-q", "-p", "intents-service"], {
     cwd: ROOT,
     stdio: "inherit",
   });
@@ -161,7 +161,7 @@ async function startService(apiKey) {
     "run",
     "-q",
     "-p",
-    "sdp-intents-service",
+    "intents-service",
     "--",
     "--cluster",
     "devnet",

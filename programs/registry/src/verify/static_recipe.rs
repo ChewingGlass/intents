@@ -6,8 +6,8 @@
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
-use sdp_intents_engine::{Chain, Recipe};
-use sdp_intents_guards::Meta;
+use intents_engine::{Chain, Recipe};
+use intents_guards::Meta;
 
 use crate::error::RegistryError;
 use crate::verify::refused;

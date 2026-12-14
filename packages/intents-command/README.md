@@ -1,4 +1,4 @@
-# @sdp/intents-command
+# @intents/command
 
 The command line of a wallet, without the page. It reads a command such as
 `swap 0.001 sol for devusdc` against the grammar that the offered interfaces' displays give. It
@@ -12,7 +12,7 @@ The package uses no browser API. All of its inputs are plain data in a `CommandC
 - the interfaces that the vault used recently, from its history.
 
 A `CommandService` carries every call to the intents service. The caller builds it over
-`@sdp/intents-client`, so the package sends no request and keeps no cache.
+`@intents/client`, so the package sends no request and keeps no cache.
 
 ## API
 
@@ -29,16 +29,16 @@ A `CommandService` carries every call to the intents service. The caller builds 
 | `rowActions(row, context)`                           | The commands that a token's, a collectible's or a held position's row starts |
 
 The wallet's page also imports the modules under these functions by path, such as
-`@sdp/intents-command/suggest`.
+`@intents/command/suggest`.
 
 ## Example
 
 ```ts
-import { serviceClient } from "@sdp/intents-client/service";
-import { fit, parse, prepare } from "@sdp/intents-command";
-import type { CommandContext } from "@sdp/intents-command/context";
-import { ReadBatch } from "@sdp/intents-command/fill/read-batch";
-import type { CommandService } from "@sdp/intents-command/fill/service";
+import { serviceClient } from "@intents/client/service";
+import { fit, parse, prepare } from "@intents/command";
+import type { CommandContext } from "@intents/command/context";
+import { ReadBatch } from "@intents/command/fill/read-batch";
+import type { CommandService } from "@intents/command/fill/service";
 
 const client = serviceClient("http://127.0.0.1:8790");
 const reads = new ReadBatch(client);

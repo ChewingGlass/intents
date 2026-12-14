@@ -2,8 +2,8 @@
 // acting vault holds no authority for. The registry builder's recipes cannot state these signers
 // as `applies` checks, so the wallet reads them from the registry's listing, which it reads anyway.
 
-import type { Registry } from "@sdp/intents-client/service";
-import type { Offered } from "@sdp/intents-command/model/offered";
+import type { Registry } from "@intents/client/service";
+import type { Offered } from "@intents/command/model/offered";
 
 /// `admin`: the registry's admin. `gatedAdmin`: the admin while the registry gates organizations,
 /// else anyone. `organization`: an organization's authority, such as a list's owner. `approve` and

@@ -1,7 +1,7 @@
 //! The bounds of the service's state and work against a mock RPC: what a stream of requests from
 //! one caller can make the service hold, call, or run at once.
 
-use sdp_intents_spec::cluster::Cluster;
+use intents_spec::cluster::Cluster;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -14,8 +14,8 @@ use solana_rpc_client::mock_sender::MocksMap;
 use solana_rpc_client::nonblocking::rpc_client::RpcClient;
 use tower::ServiceExt as _;
 
-use sdp_intents_chain::{CachedRpc, FollowFootprint, SimulateIn, DEFAULT_MAX_AGE};
-use sdp_intents_client::remote::{EndpointPolicy, RemoteTransport};
+use intents_chain::{CachedRpc, FollowFootprint, SimulateIn, DEFAULT_MAX_AGE};
+use intents_client::remote::{EndpointPolicy, RemoteTransport};
 
 use crate::listing::Listed;
 use crate::{router, Metrics, RegistryListing, Service, ServiceError};
@@ -158,7 +158,7 @@ async fn the_router_times_a_request_out() {
 /// A request past its budget gets `422 rpcBudget`, and not `502`.
 #[tokio::test]
 async fn a_spent_budget_is_the_request_s_refusal() {
-    let error = ServiceError::from(sdp_intents_chain::ChainError::BudgetExceeded { limit: 20 });
+    let error = ServiceError::from(intents_chain::ChainError::BudgetExceeded { limit: 20 });
 
     assert_eq!((error.status, error.code), (StatusCode::UNPROCESSABLE_ENTITY, "rpcBudget"));
     let service = service();
@@ -173,7 +173,7 @@ async fn a_spent_budget_is_the_request_s_refusal() {
 }
 
 async fn budgeted_lookup(State(service): crate::Shared) -> Result<Json<Value>, ServiceError> {
-    service.chain.accounts(&[sdp_intents_spec::Address([9; 32])], sdp_intents_chain::Freshness::Live).await?;
+    service.chain.accounts(&[intents_spec::Address([9; 32])], intents_chain::Freshness::Live).await?;
 
     Ok(Json(serde_json::json!({})))
 }

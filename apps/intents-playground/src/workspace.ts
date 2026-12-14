@@ -7,7 +7,7 @@ import type {
   ListedImplementation,
   ListedInterface,
   Registry,
-} from "@sdp/intents-client/service";
+} from "@intents/client/service";
 import { useMemo, useState } from "react";
 import type { Wallet } from "@/api";
 import {

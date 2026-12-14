@@ -4,16 +4,16 @@
 
 use serde_json::{json, Value};
 
-use sdp_intents_bunker_text::offchain::SignedForm;
-use sdp_intents_chain::{CachedRpc, Freshness};
-use sdp_intents_compiler::{decompile_intent, IntentDocumentBytes, Organizations};
-use sdp_intents_owner_schemes::Ed25519;
-use sdp_intents_planner::{
+use intents_bunker_text::offchain::SignedForm;
+use intents_chain::{CachedRpc, Freshness};
+use intents_compiler::{decompile_intent, IntentDocumentBytes, Organizations};
+use intents_owner_schemes::Ed25519;
+use intents_planner::{
     render_landed_call, render_legacy_landed_call, AccountMap, CallAuthorization, LandedCall, LandedCallStep, Name,
     RenderedCall,
 };
-use sdp_intents_spec::wire::{DocumentIdV1, DocumentKind};
-use sdp_intents_spec::{Address, Intent};
+use intents_spec::wire::{DocumentIdV1, DocumentKind};
+use intents_spec::{Address, Intent};
 
 use crate::registry::VersionChoice;
 use crate::ServiceError;

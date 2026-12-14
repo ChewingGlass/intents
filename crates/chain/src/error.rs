@@ -25,8 +25,8 @@ impl From<solana_rpc_client_api::client_error::Error> for ChainError {
     }
 }
 
-impl From<sdp_intents_client::ClientError> for ChainError {
-    fn from(error: sdp_intents_client::ClientError) -> Self {
+impl From<intents_client::ClientError> for ChainError {
+    fn from(error: intents_client::ClientError) -> Self {
         Self::Decode(error.to_string())
     }
 }

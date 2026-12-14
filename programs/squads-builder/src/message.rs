@@ -1,7 +1,7 @@
 //! A vault transaction's stored message: the counts of signers, writable signers, and writable
 //! non-signers, the account keys, the instructions, and the address lookup tables. Each instruction
 //! runs with each account's role in the message, so the message form of the instructions holds those
-//! roles (`sdp_intents_engine::message_form`).
+//! roles (`intents_engine::message_form`).
 //!
 //! An instruction's account index runs over the static keys, then every writable key that the
 //! tables load, in table order, then every readonly one. `vault_transaction_execute` takes the
@@ -10,12 +10,12 @@
 
 use alloc::vec::Vec;
 
+use intents_builder::Meta;
+use intents_engine::{intent_output, message_form, CheckedBy, MessageInstruction};
+use intents_message::{MessageKey, ResolvedKeys, TableLookup};
+use intents_spec::{AccountRole, Address};
 use pinocchio::account::AccountView;
 use pinocchio::address::Address as ProgramAddress;
-use sdp_intents_builder::Meta;
-use sdp_intents_engine::{intent_output, message_form, CheckedBy, MessageInstruction};
-use sdp_intents_message::{MessageKey, ResolvedKeys, TableLookup};
-use sdp_intents_spec::{AccountRole, Address};
 
 use crate::refusal::Refusal;
 use crate::squads::Reader;

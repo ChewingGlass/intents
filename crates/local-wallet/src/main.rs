@@ -1,4 +1,4 @@
-//! `sdp-intents-local-wallet --wallets <folder>`: the playground's wallet on `--listen`.
+//! `intents-local-wallet --wallets <folder>`: the playground's wallet on `--listen`.
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -6,12 +6,12 @@ use std::sync::Arc;
 
 use clap::Parser;
 
-use sdp_intents_client::Client;
-use sdp_intents_local_wallet::{router, Keys, LoopbackAddr, Wallet};
-use sdp_intents_privacy_rings::Endpoints;
+use intents_client::Client;
+use intents_local_wallet::{router, Keys, LoopbackAddr, Wallet};
+use intents_privacy_rings::Endpoints;
 
 #[derive(Parser)]
-#[command(name = "sdp-intents-local-wallet", about = "Local keypairs for the intents playground")]
+#[command(name = "intents-local-wallet", about = "Local keypairs for the intents playground")]
 struct Args {
     #[arg(long, default_value = "http://127.0.0.1:8899")]
     rpc: String,
@@ -114,7 +114,7 @@ async fn run(args: Args) -> Result<(), String> {
     let listener = tokio::net::TcpListener::bind(args.listen.socket_addr())
         .await
         .map_err(|error| format!("cannot listen on {}: {error}", args.listen))?;
-    eprintln!("sdp-intents-local-wallet on http://{} over {}", args.listen, args.rpc);
+    eprintln!("intents-local-wallet on http://{} over {}", args.listen, args.rpc);
 
     axum::serve(listener, router(wallet))
         .with_graceful_shutdown(async {

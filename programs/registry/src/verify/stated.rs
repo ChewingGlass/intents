@@ -14,13 +14,13 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
+use intents_engine::{Payers, Recipe};
+use intents_render::{stated_step_intent, Name, StatedIntent};
+use intents_spec::builder::{StatedBuild, StatedStep, StatedSteps};
+use intents_spec::builder_pin::BuilderPin;
+use intents_spec::wire::DocumentKind;
+use intents_spec::{Address as SpecAddress, Intent, RecipeKind};
 use pinocchio::account::Ref;
-use sdp_intents_engine::{Payers, Recipe};
-use sdp_intents_render::{stated_step_intent, Name, StatedIntent};
-use sdp_intents_spec::builder::{StatedBuild, StatedStep, StatedSteps};
-use sdp_intents_spec::builder_pin::BuilderPin;
-use sdp_intents_spec::wire::DocumentKind;
-use sdp_intents_spec::{Address as SpecAddress, Intent, RecipeKind};
 
 use crate::error::RegistryError;
 use crate::state::version;
@@ -38,7 +38,7 @@ pub struct Stated<'a> {
     /// The build as a borsh `Vec<u8>`.
     pub build: &'a [u8],
     pub program_data: &'a [AccountView],
-    pub scope: Option<&'a sdp_intents_spec::scope::Scope<'a>>,
+    pub scope: Option<&'a intents_spec::scope::Scope<'a>>,
 }
 
 /// Whether a begin call renders the stated intent's text. `begin_inner_intent` renders it, and the
@@ -96,7 +96,7 @@ impl Stated<'_> {
             };
             let publishers = [publisher(self.own, implementation(stated.implementation)?)?];
 
-            return sdp_intents_render::stated_intent_message(&stated, &chain, names, &publishers)
+            return intents_render::stated_intent_message(&stated, &chain, names, &publishers)
                 .map(Some)
                 .map_err(not_rendered);
         }
@@ -137,7 +137,7 @@ impl Stated<'_> {
             .map(|stated| publisher(self.own, implementation(stated.implementation)?))
             .collect::<Result<Vec<_>>>()?;
 
-        sdp_intents_render::stated_flow_message(flow, &steps, builds.chain, names, &publishers)
+        intents_render::stated_flow_message(flow, &steps, builds.chain, names, &publishers)
             .map(Some)
             .map_err(not_rendered)
     }
@@ -164,7 +164,7 @@ impl Stated<'_> {
     fn load<'v>(&self, chain: &PassedAccounts<'v>, intent: &[u8]) -> Result<Loaded<'v>> {
         let parsed = Intent::parse(intent).map_err(|_| RegistryError::WrongWitness)?;
         let view = |kind: DocumentKind, id| {
-            let address = sdp_intents_engine::version_address(kind, id).ok_or(RegistryError::WrongWitness)?;
+            let address = intents_engine::version_address(kind, id).ok_or(RegistryError::WrongWitness)?;
 
             chain.view(&address).ok_or(RegistryError::WrongWitness)
         };
@@ -220,10 +220,10 @@ impl Loaded<'_> {
     }
 }
 
-fn implementation(document: &[u8]) -> Result<sdp_intents_spec::Implementation<'_>> {
-    sdp_intents_spec::Implementation::parse_published(document).map_err(refused_spec)
+fn implementation(document: &[u8]) -> Result<intents_spec::Implementation<'_>> {
+    intents_spec::Implementation::parse_published(document).map_err(refused_spec)
 }
 
-fn refused_spec(error: sdp_intents_spec::SpecError) -> Error {
+fn refused_spec(error: intents_spec::SpecError) -> Error {
     refused(error.into())
 }

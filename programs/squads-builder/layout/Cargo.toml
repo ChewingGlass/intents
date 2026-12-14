@@ -8,10 +8,10 @@ publish.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-sdp-intents-bunker-wire = { path = "../../../crates/bunker-wire" }
-sdp-intents-engine = { path = "../../../crates/engine" }
-sdp-intents-message = { path = "../../../crates/message", default-features = false }
-sdp-intents-spec = { path = "../../../crates/spec" }
+intents-compact-invocation = { path = "../../../crates/compact-invocation" }
+intents-engine = { path = "../../../crates/engine" }
+intents-message = { path = "../../../crates/message", default-features = false }
+intents-spec = { path = "../../../crates/spec" }
 
 [dev-dependencies]
 solana-sha256-hasher = { version = "=3.1.0", features = ["sha2"] }

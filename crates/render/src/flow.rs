@@ -1,6 +1,6 @@
 use alloc::{format, string::String};
 
-use sdp_intents_spec::Address;
+use intents_spec::Address;
 
 use crate::{base58, RenderError};
 

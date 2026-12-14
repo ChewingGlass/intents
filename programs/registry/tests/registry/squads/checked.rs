@@ -4,10 +4,10 @@
 //! could.
 
 use anchor_v2_testing::{Keypair, Signer};
-use sdp_intents_engine::MessageInstruction;
-use sdp_intents_message::MessageKey;
-use sdp_intents_spec::{AccountRole, Address as SpecAddress};
-use sdp_intents_squads::{VaultTransaction, ALL_PERMISSIONS};
+use intents_engine::MessageInstruction;
+use intents_message::MessageKey;
+use intents_spec::{AccountRole, Address as SpecAddress};
+use intents_squads::{VaultTransaction, ALL_PERMISSIONS};
 use squads_builder_layout::{squads_message, ExpandedCheck, StoredSegment};
 
 use super::*;
@@ -68,14 +68,14 @@ pub(super) fn stored_read(setup: &Setup, index: u64) -> Result<StoredRead, Failu
     );
     let interface = definition("interfaces/multisig/storedIntent")?;
     let implementation = definition("implementations/squads/v4/storedIntent")?;
-    let documents = sdp_intents_program_testing::Documents::compile(
+    let documents = intents_program_testing::Documents::compile(
         &[&interface],
         &[&implementation],
         &intent,
         &setup.proposer.pubkey(),
     )
     .map_err(failure)?;
-    let outputs = sdp_intents_program_testing::read(&setup.svm, &documents).map_err(failure)?.result.outputs;
+    let outputs = intents_program_testing::read(&setup.svm, &documents).map_err(failure)?.result.outputs;
     let short = || failure("the read's outputs end too soon".to_owned());
     let (intent, rest) = borsh_vec(&outputs).ok_or_else(short)?;
     let (rent_payer, rest) = rest.split_first_chunk::<32>().ok_or_else(short)?;
@@ -140,7 +140,7 @@ fn the_read_tells_whether_the_stated_intent_builds_the_stored_instructions() {
         assert_eq!(read.rent_payer, spec_address(&setup.vault));
         let stated = witness.as_witness(read.rent_payer);
 
-        sdp_intents_program_testing::check_stated(
+        intents_program_testing::check_stated(
             &setup.svm,
             &stated,
             read.instructions_hash,
@@ -176,7 +176,7 @@ fn a_definition_paused_after_the_proposal_stops_its_execution() {
     send_plan(&mut setup.svm, &vote, &[&member]).unwrap();
 
     let pauser = crate::svm::pause_authority();
-    let index = setup.organization.index(sdp_intents_spec::wire::DocumentKind::Implementation, Transfer::Static.name());
+    let index = setup.organization.index(intents_spec::wire::DocumentKind::Implementation, Transfer::Static.name());
     let pause = crate::client::set_definition_paused(&pauser.pubkey(), &index, true);
     crate::svm::send(&mut setup.svm, &[pause], &[&pauser]).unwrap();
 
@@ -406,7 +406,7 @@ impl Compact {
 
     /// The bytes of the message, which can load keys from tables.
     pub(super) fn stored_bytes(plan: &Plan) -> Result<&[u8], Failure> {
-        let create = sdp_intents_registry_client::instruction_discriminator("vault_transaction_create");
+        let create = intents_registry_client::instruction_discriminator("vault_transaction_create");
         let data = plan
             .transaction
             .instructions

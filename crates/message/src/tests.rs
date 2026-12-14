@@ -1,8 +1,8 @@
 use super::*;
 use crate::budget::BudgetRequests;
 use crate::lookup::{LOOKUP_TABLE_HEADER_LEN, LOOKUP_TABLE_PROGRAM, LOOKUP_TABLE_TAG};
-use sdp_intents_planner::{Account, AccountMeta, Budget, Instruction, Transaction};
-use sdp_intents_spec::{AccountRole, Address};
+use intents_planner::{Account, AccountMeta, Budget, Instruction, Transaction};
+use intents_spec::{AccountRole, Address};
 use solana_hash::Hash;
 use solana_message::VersionedMessage;
 const FEE_PAYER: Address = Address([1; 32]);

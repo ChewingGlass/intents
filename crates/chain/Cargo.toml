@@ -1,5 +1,5 @@
 [package]
-name = "sdp-intents-chain"
+name = "intents-chain"
 description = "An account cache over RPC, kept current by subscriptions, for the SDP intents service"
 version.workspace = true
 edition.workspace = true
@@ -17,9 +17,9 @@ base64.workspace = true
 bs58.workspace = true
 futures-util = "=0.3.34"
 litesvm = "=0.18.2"
-sdp-intents-client.workspace = true
-sdp-intents-planner.workspace = true
-sdp-intents-spec.workspace = true
+intents-client.workspace = true
+intents-planner.workspace = true
+intents-spec.workspace = true
 serde_json.workspace = true
 solana-account-decoder-client-types = "=4.3.2"
 solana-account = "=4.7.0"

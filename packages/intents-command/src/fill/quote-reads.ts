@@ -3,7 +3,7 @@
 // no implementation applies, or several do, no quote can read. The wallet then selects a route
 // (`routes.ts`), and each quote holds that fit.
 
-import { type InterfaceDefinition, isReadAmount } from "@sdp/intents-client/service";
+import { type InterfaceDefinition, isReadAmount } from "@intents/client/service";
 import { choicesFor, type SlotContext } from "#/choices";
 import type { CommandContext } from "#/context";
 import { isAddress } from "#/model/addresses";

@@ -1,12 +1,12 @@
 //! The message of a Token-2022 transfer: the labels of the signer's book, an optional memo, and the
 //! implementation that a mint's transfer fee picks.
 
-use sdp_intents_engine::{EngineError, Payers, Recipe, Resolution};
-use sdp_intents_render::{Column, Name, NameSource, Values};
-use sdp_intents_spec::labels::{KindV1, LabelV1, LabelsHeaderV1, LABELS_DISCRIMINATOR};
-use sdp_intents_spec::token::{ACCOUNT_TYPE_MINT, TOKEN_2022_PROGRAM, TOKEN_ACCOUNT_LEN};
-use sdp_intents_spec::wire::PodU32;
-use sdp_intents_spec::Address;
+use intents_engine::{EngineError, Payers, Recipe, Resolution};
+use intents_render::{Column, Name, NameSource, Values};
+use intents_spec::labels::{KindV1, LabelV1, LabelsHeaderV1, LABELS_DISCRIMINATOR};
+use intents_spec::token::{ACCOUNT_TYPE_MINT, TOKEN_2022_PROGRAM, TOKEN_ACCOUNT_LEN};
+use intents_spec::wire::PodU32;
+use intents_spec::Address;
 
 use crate::test_support::{account, chain, Compiled};
 use crate::{Account, AccountMap, PlanError};
@@ -89,13 +89,13 @@ fn book(entries: &[(&str, &str)]) -> Account {
     ]
     .concat();
 
-    Account { owner: sdp_intents_registry_client::REGISTRY_PROGRAM, lamports: 1, data }
+    Account { owner: intents_registry_client::REGISTRY_PROGRAM, lamports: 1, data }
 }
 
 #[test]
 fn a_label_of_the_signers_book_prints_in_place_of_its_address() {
     let mut chain = chain_with_mint(mint(&[]));
-    let book_address = sdp_intents_registry_client::labels_address(&account(FROM), "").unwrap();
+    let book_address = intents_registry_client::labels_address(&account(FROM), "").unwrap();
     let entries = [(MINT, "BNKR"), (FROM, "my vault"), (TO, "solflare-main")];
     chain.insert_fetched(&[book_address], vec![Some(book(&entries))]);
     let names = crate::labels::book_names(&chain, Some(&book_address), &[account(FROM)]).unwrap();
@@ -109,7 +109,7 @@ fn a_label_of_the_signers_book_prints_in_place_of_its_address() {
 #[test]
 fn a_book_that_holds_a_label_twice_in_any_case_is_refused() {
     let mut chain = chain_with_mint(mint(&[]));
-    let book_address = sdp_intents_registry_client::labels_address(&account(FROM), "").unwrap();
+    let book_address = intents_registry_client::labels_address(&account(FROM), "").unwrap();
     chain.insert_fetched(&[book_address], vec![Some(book(&[(MINT, "BNKR"), (TO, "bnkr")]))]);
 
     let refused = crate::labels::book_names(&chain, Some(&book_address), &[account(FROM)]);

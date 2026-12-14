@@ -4,14 +4,14 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use solana_address::Address as Pubkey;
 
-use sdp_intents_check_call::vector::{derive_wallet, initialize, GuardAccounts, VectorPrograms};
-use sdp_intents_client::json::{base58, base64};
-use sdp_intents_client::message::{MessageVersion, WireMessage};
-use sdp_intents_planner::{AccountMeta, Budget, Instruction, Transaction};
-use sdp_intents_registry_client::{find_program_address, instruction_discriminator};
-use sdp_intents_spec::scope::{GUARD_CONFIG_SEED, GUARD_COUNTER_SEED, SCOPE_SEED};
-use sdp_intents_spec::vector_identity::{VectorIdentityTail, VectorScope};
-use sdp_intents_spec::{AccountRole, Address, REGISTRY_PROGRAM};
+use intents_check_call::vector::{derive_wallet, initialize, GuardAccounts, VectorPrograms};
+use intents_client::json::{base58, base64};
+use intents_client::message::{MessageVersion, WireMessage};
+use intents_planner::{AccountMeta, Budget, Instruction, Transaction};
+use intents_registry_client::{find_program_address, instruction_discriminator};
+use intents_spec::scope::{GUARD_CONFIG_SEED, GUARD_COUNTER_SEED, SCOPE_SEED};
+use intents_spec::vector_identity::{VectorIdentityTail, VectorScope};
+use intents_spec::{AccountRole, Address, REGISTRY_PROGRAM};
 
 use crate::{Service, ServiceError};
 
@@ -186,7 +186,7 @@ pub(super) fn guard_registration(
 /// Creates the own scope of the wallet whose system wallet is `system`. The payer pays its rent.
 pub(super) fn own_scope_creation(payer_address: Address, system: Address) -> Result<Instruction, ServiceError> {
     let created =
-        sdp_intents_registry_client::create_own_scope(&payer_address, &system).map_err(|e| refused(e.to_string()))?;
+        intents_registry_client::create_own_scope(&payer_address, &system).map_err(|e| refused(e.to_string()))?;
     let accounts = created.accounts.iter().map(|meta| AccountMeta { address: meta.address, role: meta.role }).collect();
 
     Ok(Instruction { program: REGISTRY_PROGRAM, accounts, data: created.data })

@@ -5,14 +5,14 @@
 //! that instruction. It takes the accounts of `deposit`, and the tests run it on the mainnet program.
 
 use anchor_lang::prelude::*;
+use intents_builder::programs::TOKEN;
+use intents_builder::token::token_account_amount;
+use intents_builder::Build;
 use kvault_interface::discriminators::sha256_first8;
 use kvault_interface::instructions::deposit::{deposit, DepositAccounts};
 use kvault_interface::state::VaultState;
 use kvault_interface::{KLEND_PROGRAM_ID, TOKEN_PROGRAM_ID};
 use pinocchio::error::ProgramError;
-use sdp_intents_builder::programs::TOKEN;
-use sdp_intents_builder::token::token_account_amount;
-use sdp_intents_builder::Build;
 use solana_instruction_2::Instruction;
 
 use crate::instructions::BuildVaultV1;

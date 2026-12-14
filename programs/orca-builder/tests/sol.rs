@@ -7,8 +7,8 @@ mod common;
 
 use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Signer};
-use sdp_intents_planner::{Plan, PlanError};
-use sdp_intents_program_testing::{
+use intents_planner::{Plan, PlanError};
+use intents_program_testing::{
     built, fixture_program, load_fixture_accounts, send, spl_token_account, wrapped_sol_account, Documents, WRAPPED_SOL,
 };
 use solana_address::Address;
@@ -17,8 +17,8 @@ use common::{
     balance, prepare, token_address, Wallets, POOL as USDC_USDT_POOL, SWAP_INTERFACE, SWAP_QUOTE_IMPLEMENTATION,
     SWAP_QUOTE_INTERFACE, USDC, WHIRLPOOL,
 };
+use intents_builder::refusal::Refusal as _;
 use orca_builder::Refusal;
-use sdp_intents_builder::refusal::Refusal as _;
 
 const SOL_USDC_POOL: Address = Address::from_str_const("Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44zE");
 const SYSTEM_PROGRAM: Address = Address::from_str_const("11111111111111111111111111111111");
@@ -61,7 +61,7 @@ struct Setup {
 
 fn setup(holdings: Holdings) -> Result<Setup, String> {
     let debug = |error: &dyn core::fmt::Debug| format!("{error:?}");
-    let mut svm = sdp_intents_program_testing::svm()?;
+    let mut svm = intents_program_testing::svm()?;
     svm.add_program(orca_builder::id(), BUILDER_PROGRAM).map_err(|error| debug(&error))?;
     let whirlpool = fixture_program(env!("CARGO_MANIFEST_DIR"), "whirlpool.so")?;
     svm.add_program(WHIRLPOOL, &whirlpool).map_err(|error| debug(&error))?;
@@ -181,7 +181,7 @@ fn lamports(svm: &LiteSVM, address: &Address) -> u64 {
 }
 
 fn temporary_wrapped_sol(owner: &Address) -> Result<Address, String> {
-    let wrapped = sdp_intents_builder::wrapped_sol::WrappedSol::of(owner).map_err(|error| format!("{error:?}"))?;
+    let wrapped = intents_builder::wrapped_sol::WrappedSol::of(owner).map_err(|error| format!("{error:?}"))?;
 
     Ok(*wrapped.address())
 }

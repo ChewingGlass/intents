@@ -1,4 +1,4 @@
-pub use sdp_intents_builder::refusal::finish;
+pub use intents_builder::refusal::finish;
 
 /// Why a builder cannot build a registry change: an id that does not parse, a document that the
 /// change cannot name, or a change that would do nothing. The registry instruction checks every
@@ -29,7 +29,7 @@ pub enum Refusal {
     NoMint,
 }
 
-impl sdp_intents_builder::refusal::Refusal for Refusal {
+impl intents_builder::refusal::Refusal for Refusal {
     fn code(self) -> &'static str {
         match self {
             Self::BadId => "badId",
@@ -87,4 +87,4 @@ impl sdp_intents_builder::refusal::Refusal for Refusal {
     }
 }
 
-pub type Stop = sdp_intents_builder::refusal::Stop<Refusal>;
+pub type Stop = intents_builder::refusal::Stop<Refusal>;

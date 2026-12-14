@@ -1,5 +1,5 @@
-use sdp_intents_spec::wire::{AppliesV1, SemverV1};
-use sdp_intents_spec::{AppliesKind, Implementation, Interface, SpecError, ValueRef, ValueSource};
+use intents_spec::wire::{AppliesV1, SemverV1};
+use intents_spec::{AppliesKind, Implementation, Interface, SpecError, ValueRef, ValueSource};
 use serde_json::Value;
 
 use super::json::{hex, non_empty, object, sparse_object, utf8};
@@ -135,7 +135,7 @@ pub(super) fn caret(lowest: SemverV1) -> String {
 }
 
 fn extension_hint(account: Value, owner: Value, key: &str, extension: u16) -> Result<Value, DecompileError> {
-    let name = sdp_intents_spec::token::EXTENSION_TYPES
+    let name = intents_spec::token::EXTENSION_TYPES
         .iter()
         .find(|(_, known)| *known == extension)
         .map(|(name, _)| *name)

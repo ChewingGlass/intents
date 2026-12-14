@@ -1,9 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use base64::Engine as _;
-use sdp_intents_client::{json::from_base58, message::read_transaction, remote, WireMessage};
-use sdp_intents_planner::{Instruction, Transaction};
-use sdp_intents_spec::{AccountRole, Address};
+use intents_client::{json::from_base58, message::read_transaction, remote, WireMessage};
+use intents_planner::{Instruction, Transaction};
+use intents_spec::{AccountRole, Address};
 use serde_json::Value;
 use solana_signature::Signature;
 
@@ -105,8 +105,8 @@ fn effective_roles(mut instructions: Vec<Instruction>, payer: Address) -> Vec<In
 mod tests {
     use serde_json::json;
 
-    use sdp_intents_client::{json::base58, Blockhash, MessageVersion};
-    use sdp_intents_planner::{AccountMeta, Budget};
+    use intents_client::{json::base58, Blockhash, MessageVersion};
+    use intents_planner::{AccountMeta, Budget};
 
     use super::*;
 
@@ -120,7 +120,7 @@ mod tests {
             data: vec![4],
         };
         let plan = json!({
-            "instructions": [sdp_intents_client::json::instruction(&instruction)],
+            "instructions": [intents_client::json::instruction(&instruction)],
             "signers": [
                 { "address": base58(&fee_payer), "role": "payer:fee" },
                 { "address": base58(&owner), "role": "input:owner" },

@@ -1,5 +1,5 @@
 //! `LabelsV1`: a list of addresses with a label and a kind each, in the layout of
-//! `sdp_intents_spec::labels`. A user's book holds the labels that a signed message may print. An
+//! `intents_spec::labels`. A user's book holds the labels that a signed message may print. An
 //! organization's lists only suggest values to UIs.
 //!
 //! Entries are not sorted: a reader finds an entry by the index that a hint gives. Adding a kind
@@ -7,13 +7,13 @@
 
 use anchor_lang::prelude::*;
 use bytemuck::bytes_of;
-use pinocchio::account::RefMut;
-use sdp_intents_spec::labels::{
+use intents_spec::labels::{
     label_taken, KindV1, LabelV1, Labels, LabelsHeaderV1, ENTRY_LEN, HEADER_LEN, KIND_LEN, LABELS_DISCRIMINATOR,
     MAX_KINDS,
 };
-use sdp_intents_spec::wire::PodU32;
-use sdp_intents_spec::{account_fixed, Address as SpecAddress};
+use intents_spec::wire::PodU32;
+use intents_spec::{account_fixed, Address as SpecAddress};
+use pinocchio::account::RefMut;
 
 use crate::error::RegistryError;
 use crate::state::organization::OrganizationV1;

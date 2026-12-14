@@ -4,17 +4,17 @@ use anchor_lang::solana_program::instruction::{AccountMeta, Instruction};
 use anchor_lang::Address;
 use anchor_v2_testing::litesvm::{types::TransactionMetadata, LiteSVM};
 use anchor_v2_testing::{Keypair, Signer};
+use intents_bunker_text::{MessageAge, MessageWindow};
+use intents_check_call::check_call::{CheckCall, PdaSpan};
+use intents_planner::Plan;
+use intents_program_testing::{budget_instructions, definitions, fixture_program, prepare};
+use intents_spec::loader::LOADER;
+use intents_spec::vector_identity::{VectorIdentityTail, VectorScope, VECTOR_KEY_OFFSET, VECTOR_VERIFIER_OFFSET};
+use intents_vector_message::vector_rent_block;
+use intents_vector_text::client::{CheckedSpan, Flow};
+use intents_vector_text::passthrough::{ADVANCE, PASSTHROUGH};
+use intents_vector_text::{vector_message_suffix, vector_relay_message, Cluster, VectorTextError, VECTOR_ID};
 use pinocchio::error::ProgramError;
-use sdp_intents_bunker_text::vector::vector_rent_block;
-use sdp_intents_bunker_text::{MessageAge, MessageWindow};
-use sdp_intents_check_call::check_call::{CheckCall, PdaSpan};
-use sdp_intents_planner::Plan;
-use sdp_intents_program_testing::{budget_instructions, definitions, fixture_program, prepare};
-use sdp_intents_spec::loader::LOADER;
-use sdp_intents_spec::vector_identity::{VectorIdentityTail, VectorScope, VECTOR_KEY_OFFSET, VECTOR_VERIFIER_OFFSET};
-use sdp_intents_vector_text::client::{CheckedSpan, Flow};
-use sdp_intents_vector_text::passthrough::{ADVANCE, PASSTHROUGH};
-use sdp_intents_vector_text::{vector_message_suffix, vector_relay_message, Cluster, VectorTextError, VECTOR_ID};
 use vector_signer::{NonceAccount, Options, Prepared, VectorAccount, VectorSigner};
 
 use crate::intents::{publish_intent, spec_address, Published};
@@ -42,7 +42,7 @@ const VERIFIER: Address = Address::new_from_array([0x83; 32]);
 const MLDSA44_VERIFIER: Address = Address::new_from_array([0x84; 32]);
 const SYSVAR: Address = pinocchio::sysvars::instructions::INSTRUCTIONS_ID;
 const NOW: u64 = 1_798_000_000;
-const BUDGET: sdp_intents_planner::Budget = sdp_intents_planner::Budget::MAXIMUM;
+const BUDGET: intents_planner::Budget = intents_planner::Budget::MAXIMUM;
 
 pub(crate) struct Setup {
     pub(crate) svm: LiteSVM,
@@ -176,18 +176,18 @@ impl Setup {
             }
             false => String::new(),
         };
-        let registry_call = sdp_intents_message::solana_instruction(
-            &check.instruction(sdp_intents_check_call::check_call::UncheckedOutputs::Refused),
+        let registry_call = intents_message::solana_instruction(
+            &check.instruction(intents_check_call::check_call::UncheckedOutputs::Refused),
         );
         let invocation = check.compact_passed_span().map_err(failure)?;
 
-        let mut end = sdp_intents_message::solana_instruction(&end);
+        let mut end = intents_message::solana_instruction(&end);
         if let Some(guard) = self.guard {
             guard::append_end_accounts(&mut end, span, raised_writes, guard, self.scope_address())?;
         }
 
         Ok(CheckedSpan {
-            instructions: span.iter().map(sdp_intents_message::solana_instruction).collect(),
+            instructions: span.iter().map(intents_message::solana_instruction).collect(),
             invocation,
             check_accounts: registry_call.accounts,
             end,
@@ -315,7 +315,7 @@ impl Setup {
         self.pause = initialize_pause(&mut self.svm, &self.payer, &verifier)?;
         self.verifier = verifier;
         let identity = identity(key, VectorScope::Own, 0);
-        let prepared_len = 20_544usize.saturating_add(sdp_intents_vector_text::PREPARED_KEY_PADDING.len());
+        let prepared_len = 20_544usize.saturating_add(intents_vector_text::PREPARED_KEY_PADDING.len());
         let identity_len =
             identity.len().checked_add(prepared_len).ok_or_else(|| failure("identity overflow".into()))?;
         self.wallet = VectorSigner::new(verifier, &identity, |_| Ok(Vec::new())).with_identity_len(identity_len);
@@ -402,7 +402,7 @@ fn initialize_lane(setup: &mut Setup, lane: &Keypair) -> Result<Address, Failure
 }
 
 fn budget() -> Instruction {
-    let program = sdp_intents_message::solana_address(sdp_intents_planner::COMPUTE_BUDGET_PROGRAM);
+    let program = intents_message::solana_address(intents_planner::COMPUTE_BUDGET_PROGRAM);
     let data = [&[2][..], &1_400_000u32.to_le_bytes()].concat();
 
     Instruction { program_id: program, accounts: Vec::new(), data }
@@ -428,20 +428,20 @@ pub(crate) fn sizes(payer: &Keypair, instructions: &[Instruction]) -> Result<Siz
     let instructions = instructions
         .iter()
         .skip(verify_position())
-        .map(|ix| sdp_intents_planner::Instruction {
+        .map(|ix| intents_planner::Instruction {
             program: spec_address(&ix.program_id),
             data: ix.data.clone(),
             accounts: ix
                 .accounts
                 .iter()
-                .map(|meta| sdp_intents_planner::AccountMeta {
+                .map(|meta| intents_planner::AccountMeta {
                     address: spec_address(&meta.pubkey),
-                    role: sdp_intents_spec::AccountRole::new(meta.is_writable, meta.is_signer),
+                    role: intents_spec::AccountRole::new(meta.is_writable, meta.is_signer),
                 })
                 .collect(),
         })
         .collect();
-    let transaction = sdp_intents_planner::Transaction {
+    let transaction = intents_planner::Transaction {
         fee_payer: spec_address(&payer.pubkey()),
         instructions,
         budget: BUDGET,
@@ -449,7 +449,7 @@ pub(crate) fn sizes(payer: &Keypair, instructions: &[Instruction]) -> Result<Siz
     };
     let verify_data = transaction.instructions.first().ok_or("missing verify")?.data.len();
 
-    Ok(Sizes { transaction: sdp_intents_program_testing::v1_size(&transaction)?, verify_data })
+    Ok(Sizes { transaction: intents_program_testing::v1_size(&transaction)?, verify_data })
 }
 
 #[allow(clippy::print_stdout, reason = "a measurement prints its result")]

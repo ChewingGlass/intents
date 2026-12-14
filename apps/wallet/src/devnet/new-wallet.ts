@@ -3,8 +3,8 @@
 // for the scope to land, and has the owner sign one text that widens and narrows the entries. An
 // existing choice opens the wallet under a shared scope that someone else governs.
 
-import { fromBase58, toBase64 } from "@sdp/intents-client/encoding";
-import { ownScopeEditPlan, scopeEntryChanges } from "@sdp/intents-client/own-scope";
+import { fromBase58, toBase64 } from "@intents/client/encoding";
+import { ownScopeEditPlan, scopeEntryChanges } from "@intents/client/own-scope";
 import { fail } from "@/devnet/errors";
 import { planIntents, run, signPlanned } from "@/devnet/intent";
 import { v1Message } from "@/devnet/message";

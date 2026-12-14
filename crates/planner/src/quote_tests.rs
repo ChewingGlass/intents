@@ -4,9 +4,9 @@
 
 use serde_json::json;
 
-use sdp_intents_compiler::Catalog;
-use sdp_intents_engine::EngineError;
-use sdp_intents_spec::Address;
+use intents_compiler::Catalog;
+use intents_engine::EngineError;
+use intents_spec::Address;
 
 use crate::test_support::{account, chain, organization_address, SCRATCH};
 use crate::{outputs_json, Account, AccountMap, PlanError, ReadRequest, ReadStep, Reader};
@@ -80,7 +80,7 @@ fn attempt(
             other @ (ReadStep::Simulate(_) | ReadStep::Call(_)) => panic!("a computed read only fetches: {other:?}"),
         }
     };
-    let interface = sdp_intents_spec::Interface::parse(&interface_bytes).unwrap();
+    let interface = intents_spec::Interface::parse(&interface_bytes).unwrap();
 
     Ok(serde_json::Value::Object(outputs_json(&interface, &result.outputs).unwrap()))
 }
@@ -279,7 +279,7 @@ fn a_rent_sysvar_with_another_threshold_fails_the_read() {
     let mut fetched = chain();
     fetched.insert_fetched(&[account(RENT)], vec![Some(rent_sysvar(3_480, 1.5))]);
 
-    assert_eq!(reader.next(&fetched).err(), Some(PlanError::Engine(sdp_intents_engine::EngineError::Compute)));
+    assert_eq!(reader.next(&fetched).err(), Some(PlanError::Engine(intents_engine::EngineError::Compute)));
 }
 
 #[test]

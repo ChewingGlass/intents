@@ -7,10 +7,10 @@
 use anchor_lang::Address;
 use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Signer};
+use intents_planner::{AccountMeta, Instruction, Plan, RemoteAnswer};
+use intents_program_testing::prepare_answering;
+use intents_spec::AccountRole;
 use registry::RegistryError;
-use sdp_intents_planner::{AccountMeta, Instruction, Plan, RemoteAnswer};
-use sdp_intents_program_testing::prepare_answering;
-use sdp_intents_spec::AccountRole;
 use solana_account::Account;
 
 use crate::intents::{publish_transfer, spec_address, system_transfer, Published};
@@ -249,7 +249,7 @@ fn a_transfer_that_writes_an_account_of_an_unknown_kind_lands() {
     assert_eq!(lamports(&setup.svm, &setup.to), SOL);
     assert_eq!(
         plan.intents.first().and_then(|intent| intent.guarantees.last()).map(String::as_str),
-        Some(sdp_intents_render::REMOTE_BUILD)
+        Some(intents_render::REMOTE_BUILD)
     );
 }
 

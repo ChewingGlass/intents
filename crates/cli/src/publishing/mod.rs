@@ -18,12 +18,12 @@
 
 use std::collections::HashMap;
 
-use sdp_intents_compiler::{Catalog, CompiledCircuit, CompiledImplementation, CompiledInterface, Id};
-use sdp_intents_planner::Account;
-use sdp_intents_registry_client::{self as registry, RegistryInstruction};
+use intents_compiler::{Catalog, CompiledCircuit, CompiledImplementation, CompiledInterface, Id};
+use intents_planner::Account;
+use intents_registry_client::{self as registry, RegistryInstruction};
 
-use sdp_intents_spec::wire::{DocumentKind, SemverV1};
-use sdp_intents_spec::Address;
+use intents_spec::wire::{DocumentKind, SemverV1};
+use intents_spec::Address;
 
 use crate::labels::LabelsList;
 use crate::lint::publisher;

@@ -1,5 +1,5 @@
 [package]
-name = "sdp-intents-prover-wasm"
+name = "intents-prover-wasm"
 description = "The bunker circuits' Groth16 prover for the browser: xark-wasm, built for wasm32 and bound with wasm-bindgen"
 version.workspace = true
 edition.workspace = true

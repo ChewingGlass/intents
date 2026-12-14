@@ -1,9 +1,9 @@
 use solana_message::v0::MessageAddressTableLookup;
 use solana_message::{AddressLookupTableAccount, MessageHeader};
 
-use sdp_intents_planner::json::base58;
-use sdp_intents_planner::Account;
-use sdp_intents_spec::{AccountRole, Address};
+use intents_planner::json::base58;
+use intents_planner::Account;
+use intents_spec::{AccountRole, Address};
 
 use crate::{solana_address, MessageError, TableLookup};
 pub(crate) const LOOKUP_TABLE_PROGRAM: Address = Address([

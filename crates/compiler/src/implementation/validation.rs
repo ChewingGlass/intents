@@ -1,7 +1,7 @@
-use sdp_intents_spec::message_coverage::unprinted_inputs;
-use sdp_intents_spec::unambiguous::{self, Ambiguity};
-use sdp_intents_spec::wire::{AccountV1, PostConditionV1};
-use sdp_intents_spec::{
+use intents_spec::message_coverage::unprinted_inputs;
+use intents_spec::unambiguous::{self, Ambiguity};
+use intents_spec::wire::{AccountV1, PostConditionV1};
+use intents_spec::{
     AppliesKind, CheckKind, Implementation, Interface, Placeholder, RecipeKind, Stater, Template, TemplateScope,
     ValueRef, ValueSource,
 };
@@ -90,7 +90,7 @@ impl Build<'_, '_> {
             .iter()
             .filter(|account| reaches_value(account))
             .filter_map(|account| match account.address() {
-                Ok(sdp_intents_spec::AddressSource::Value(value)) if value.source == ValueSource::Input => {
+                Ok(intents_spec::AddressSource::Value(value)) if value.source == ValueSource::Input => {
                     Some(value.index)
                 }
                 _ => None,
@@ -135,7 +135,7 @@ impl Build<'_, '_> {
         }
     }
 
-    /// Reports each input that the message leaves out (`sdp_intents_spec::message_coverage`).
+    /// Reports each input that the message leaves out (`intents_spec::message_coverage`).
     /// `publish` refuses the same implementation.
     pub(super) fn check_message_coverage(
         &mut self,
@@ -166,7 +166,7 @@ impl Build<'_, '_> {
     }
 
     /// Each value of the message ends where a reader can see it end, so that no two intents print
-    /// the same text (`sdp_intents_spec::unambiguous`). It reads the written `implementation`.
+    /// the same text (`intents_spec::unambiguous`). It reads the written `implementation`.
     pub(super) fn check_unambiguous_message(&mut self, implementation: &[u8], interface: &[u8], pointer: &str) {
         let (Ok(interface), Ok(implementation)) = (Interface::parse(interface), Implementation::parse(implementation))
         else {

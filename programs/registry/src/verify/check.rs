@@ -18,16 +18,16 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
-use sdp_intents_bunker_text::vector::vector_rent_block;
-use sdp_intents_bunker_text::{MessageAge, MessageWindow};
-use sdp_intents_engine::{Chain, Payers, Recipe};
-use sdp_intents_guards::{guarded_addresses, Meta};
-use sdp_intents_inner_intent::FreshAccount;
-use sdp_intents_render::{printable, Name, NameSource, Publisher, RenderError, Values};
-use sdp_intents_spec::builder::{IndexedInstruction, IndexedInstructions};
-use sdp_intents_spec::labels::{repeats_a_label, Labels, LABELS_SEED, OWN_BOOK_NAME_HASH};
-use sdp_intents_spec::scope::{Scope, GUARD_SCRATCH, SCOPE_DISCRIMINATOR};
-use sdp_intents_spec::{account_fixed, AccountRole, Address as SpecAddress};
+use intents_bunker_text::{MessageAge, MessageWindow};
+use intents_engine::{Chain, Payers, Recipe};
+use intents_guards::{guarded_addresses, Meta};
+use intents_inner_intent::FreshAccount;
+use intents_render::{printable, Name, NameSource, Publisher, RenderError, Values};
+use intents_spec::builder::{IndexedInstruction, IndexedInstructions};
+use intents_spec::labels::{repeats_a_label, Labels, LABELS_SEED, OWN_BOOK_NAME_HASH};
+use intents_spec::scope::{Scope, GUARD_SCRATCH, SCOPE_DISCRIMINATOR};
+use intents_spec::{account_fixed, AccountRole, Address as SpecAddress};
+use intents_vector_message::vector_rent_block;
 
 use crate::error::RegistryError;
 use crate::instructions::{BeginInnerIntent, BeginInnerIntentArgs};
@@ -451,10 +451,7 @@ fn raise_writes(
 /// creates each organization at the address that its name derives, so the name is its own.
 /// The publisher of a nested intent's implementation, with the name that its organization account
 /// among `passed` holds. The address comes from the document, so the id names the real publisher.
-pub(super) fn publisher(
-    passed: &[AccountView],
-    implementation: sdp_intents_spec::Implementation<'_>,
-) -> Result<Publisher> {
+pub(super) fn publisher(passed: &[AccountView], implementation: intents_spec::Implementation<'_>) -> Result<Publisher> {
     let address = implementation.id().publisher;
 
     Ok(Publisher { address, name: organization_name(passed, &address)? })

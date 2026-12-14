@@ -1,8 +1,8 @@
 //! One intent on its way to instructions: `bind` checks the documents, `resolve` runs until the chain
 //! holds every account that the recipe reads, and `instructions` builds.
 
-use sdp_intents_spec::builder::PAYER_RENT_PLACEHOLDER;
-use sdp_intents_spec::{Address, Implementation, InputSchema, Intent, Interface, RecipeKind};
+use intents_spec::builder::PAYER_RENT_PLACEHOLDER;
+use intents_spec::{Address, Implementation, InputSchema, Intent, Interface, RecipeKind};
 
 use crate::documents::{Checked, Documents};
 use crate::hints::HintAccounts;
@@ -254,7 +254,7 @@ impl<'a> Recipe<'a> {
         let accounts = self.documents.implementation.accounts().unwrap_or_default();
 
         accounts.iter().zip(0u8..).filter_map(move |(account, index)| {
-            let sdp_intents_spec::AddressSource::Ata { owner, mint, token_program } = account.address().ok()? else {
+            let intents_spec::AddressSource::Ata { owner, mint, token_program } = account.address().ok()? else {
                 return None;
             };
 
@@ -278,9 +278,9 @@ impl<'a> Recipe<'a> {
         self.addresses.get(account)
     }
 
-    /// The address of a name of the implementation (`sdp_intents_spec::wire::NameV1`), once `resolve`
+    /// The address of a name of the implementation (`intents_spec::wire::NameV1`), once `resolve`
     /// completes.
-    pub fn name_address(&self, name: &sdp_intents_spec::wire::NameV1) -> Result<Address, EngineError> {
+    pub fn name_address(&self, name: &intents_spec::wire::NameV1) -> Result<Address, EngineError> {
         if !self.complete {
             return Err(EngineError::NotResolved);
         }
@@ -289,7 +289,7 @@ impl<'a> Recipe<'a> {
     }
 
     /// The account that pays for the stated intent, which the implementation names
-    /// (`sdp_intents_spec::wire::AccountV1::stated_payer`), or `None` when no account does.
+    /// (`intents_spec::wire::AccountV1::stated_payer`), or `None` when no account does.
     pub fn stated_payer(&self) -> Result<Option<&Address>, EngineError> {
         let Some(account) = self.documents.implementation.stated_payer()? else { return Ok(None) };
 

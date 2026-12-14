@@ -18,9 +18,9 @@ use solana_account::{Account as SvmAccount, ReadableAccount as _};
 use solana_sdk_ids::{bpf_loader, bpf_loader_deprecated, bpf_loader_upgradeable, native_loader, sysvar};
 use solana_transaction::versioned::VersionedTransaction;
 
-use sdp_intents_client::rpc;
-use sdp_intents_planner::{Account, AccountMap, ReturnData, Simulation, SimulationResult};
-use sdp_intents_spec::Address;
+use intents_client::rpc;
+use intents_planner::{Account, AccountMap, ReturnData, Simulation, SimulationResult};
+use intents_spec::Address;
 
 use crate::cache::Freshness;
 use crate::follows::ProgramAdmission;
@@ -382,8 +382,8 @@ mod tests {
     use solana_rpc_client::nonblocking::rpc_client::RpcClient;
     use solana_rpc_client_api::request::RpcRequest;
 
-    use sdp_intents_planner::{AccountMeta, Budget, Instruction, Transaction};
-    use sdp_intents_spec::AccountRole;
+    use intents_planner::{AccountMeta, Budget, Instruction, Transaction};
+    use intents_spec::AccountRole;
 
     use super::*;
     use crate::SimulateIn;

@@ -1,10 +1,10 @@
-//! The bytes that a private bunker's owner signs, for `@sdp/intents-verifier`'s `ownerMessages`. A
+//! The bytes that a private bunker's owner signs, for `@intents/verifier`'s `ownerMessages`. A
 //! wallet signs no bytes that a service chose.
 
 use base64::Engine as _;
-use sdp_intents_bunker_proof::PaddedText;
-use sdp_intents_planner::json::from_base58;
-use sdp_intents_spec::Address;
+use intents_bunker_proof::PaddedText;
+use intents_planner::json::from_base58;
+use intents_spec::Address;
 use serde_json::{json, Value};
 
 /// `{ "derivation": base64, "spend"?: base64 }`: the derivation message that the owner signs once,
@@ -12,7 +12,7 @@ use serde_json::{json, Value};
 pub(crate) fn owner_messages_json_answer(input: &[u8]) -> Value {
     let Some(owner) = owner_of(input) else { return error("the input is `{ \"owner\": base58, \"text\"? }`") };
     let base64 = |bytes: &[u8]| base64::engine::general_purpose::STANDARD.encode(bytes);
-    let derivation = base64(&sdp_intents_bunker_text::derivation_message(&owner));
+    let derivation = base64(&intents_bunker_text::derivation_message(&owner));
     let text = serde_json::from_slice::<Value>(input).ok().and_then(|input| input.get("text").cloned());
 
     match text {
@@ -35,7 +35,7 @@ fn error(message: &str) -> Value {
 
 #[cfg(test)]
 mod tests {
-    use sdp_intents_planner::json::base58;
+    use intents_planner::json::base58;
 
     use super::*;
 
@@ -46,7 +46,7 @@ mod tests {
         let answer = owner_messages_json_answer(json!({ "owner": owner, "text": "hi" }).to_string().as_bytes());
         let spend = base64::engine::general_purpose::STANDARD.decode(answer["spend"].as_str().unwrap()).unwrap();
 
-        assert_eq!(spend.len(), sdp_intents_bunker_proof::SMALL_TEXT);
+        assert_eq!(spend.len(), intents_bunker_proof::SMALL_TEXT);
         assert!(spend.starts_with(b"hi ") && spend.iter().skip(2).all(|byte| *byte == b' '));
         assert!(answer["derivation"].is_string());
     }

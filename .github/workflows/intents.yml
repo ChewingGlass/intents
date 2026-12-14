@@ -45,10 +45,10 @@ jobs:
 
       # The engine runs onchain without std or a heap.
       - name: Engine without std
-        run: cargo build -q -p sdp-intents-engine --target thumbv7em-none-eabi
+        run: cargo build -q -p intents-engine --target thumbv7em-none-eabi
 
       - name: Verifier for WebAssembly
-        run: cargo build -q -p sdp-intents-verifier-wasm --target wasm32-unknown-unknown
+        run: cargo build -q -p intents-verifier-wasm --target wasm32-unknown-unknown
 
       - name: Docs
         run: cargo doc -q --no-deps --workspace
@@ -56,7 +56,7 @@ jobs:
           RUSTDOCFLAGS: -D warnings
 
       - name: Definitions
-        run: cargo run -q -p sdp-intents-cli -- lint
+        run: cargo run -q -p intents-cli -- lint
 
   programs:
     name: Intents programs
@@ -165,7 +165,7 @@ jobs:
           cargo kani setup
 
       - name: Renderer
-        run: cargo kani -p sdp-intents-render
+        run: cargo kani -p intents-render
 
       - name: Registry
         working-directory: programs
@@ -173,7 +173,7 @@ jobs:
 
       - name: Vector text proofs
         working-directory: programs
-        run: cargo kani -p sdp-intents-vector-text -Z stubbing
+        run: cargo kani -p intents-vector-text -Z stubbing
 
   circuits:
     name: Circuit ${{ matrix.circuit }}
@@ -231,10 +231,10 @@ jobs:
 
       - name: Verifier package
         run: |
-          pnpm --filter @sdp/intents-verifier build:wasm
-          pnpm --filter @sdp/intents-verifier typecheck
-          pnpm --filter @sdp/intents-verifier lint
-          pnpm --filter @sdp/intents-verifier test
+          pnpm --filter @intents/verifier build:wasm
+          pnpm --filter @intents/verifier typecheck
+          pnpm --filter @intents/verifier lint
+          pnpm --filter @intents/verifier test
 
       - name: Playground
         run: |
@@ -243,20 +243,20 @@ jobs:
 
       - name: Shared client
         run: |
-          pnpm --filter @sdp/intents-client typecheck
-          pnpm --filter @sdp/intents-client lint
+          pnpm --filter @intents/client typecheck
+          pnpm --filter @intents/client lint
 
       - name: Command package
         run: |
-          pnpm --filter @sdp/intents-command typecheck
-          pnpm --filter @sdp/intents-command lint
-          pnpm --filter @sdp/intents-command test
+          pnpm --filter @intents/command typecheck
+          pnpm --filter @intents/command lint
+          pnpm --filter @intents/command test
 
       - name: Owner keys package
         run: |
-          pnpm --filter @sdp/owner-keys typecheck
-          pnpm --filter @sdp/owner-keys lint
-          pnpm --filter @sdp/owner-keys test
+          pnpm --filter @intents/owner-keys typecheck
+          pnpm --filter @intents/owner-keys lint
+          pnpm --filter @intents/owner-keys test
 
       - name: Wallet
         run: |

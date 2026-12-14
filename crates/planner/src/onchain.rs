@@ -3,9 +3,9 @@
 //! them with a placeholder rent cap, and the planner builds them again with the rent cap that the
 //! simulation measures.
 
-use sdp_intents_engine::{blank_private_inputs, Recipe};
-use sdp_intents_guards::{guarded_addresses, span_signers, Guard, GuardedAccount, Meta};
-use sdp_intents_spec::{Address, RecipeKind};
+use intents_engine::{blank_private_inputs, Recipe};
+use intents_guards::{guarded_addresses, span_signers, Guard, GuardedAccount, Meta};
+use intents_spec::{Address, RecipeKind};
 
 use crate::plan::Built;
 use crate::registry::{end_intent, BeginIntent, SegmentCounts};
@@ -50,7 +50,7 @@ impl OnchainInputs<'_, '_> {
         let options = self.recipe.intent().options()?;
         let fee_payer = self.recipe.payers().fee;
         let changeable = |meta: &AccountMeta| match self.observed.contains(&meta.address) {
-            true => meta.role.union(sdp_intents_spec::AccountRole::Writable),
+            true => meta.role.union(intents_spec::AccountRole::Writable),
             false => meta.role,
         };
         let named = self.built.instructions.iter().flat_map(|instruction| {

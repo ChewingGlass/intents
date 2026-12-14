@@ -1,8 +1,8 @@
 //! The circuit document (`DESIGN.md`, 4.17): `{ "protocol", "proofSystem", "provingKeys", "module",
 //! "sources" }`. A shielded recipe names one at its exact version.
 
-use sdp_intents_spec::wire::{CircuitDocV1, DocumentIdV1, DocumentKind, SemverV1};
-use sdp_intents_spec::{Circuit, ProofSystem, ShieldedProtocol};
+use intents_spec::wire::{CircuitDocV1, DocumentIdV1, DocumentKind, SemverV1};
+use intents_spec::{Circuit, ProofSystem, ShieldedProtocol};
 use serde_json::Value;
 
 use crate::catalog::Catalog;
@@ -68,7 +68,7 @@ fn read_circuit(value: &Value, catalog: &Catalog, sink: &mut Sink) -> Option<Com
     let bytes = limits::written(writer.finish(&CircuitDocV1 { header, ..fixed }), sink)?;
 
     match Circuit::parse(&bytes) {
-        Ok(circuit) => limits::check_spec(sdp_intents_spec::limits::check_circuit(&circuit), sink),
+        Ok(circuit) => limits::check_spec(intents_spec::limits::check_circuit(&circuit), sink),
         Err(error) => {
             sink.push(Diagnostic::new(Code::Internal, "", format!("the compiled circuit does not parse: {error}")))
         }

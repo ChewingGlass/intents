@@ -19,12 +19,12 @@ use solana_rpc_client_api::request::RpcRequest;
 use tower::ServiceExt as _;
 
 use base64::Engine as _;
-use sdp_intents_check_call::vector::VectorPrograms;
-use sdp_intents_client::json::{base58, from_base58};
-use sdp_intents_planner::{render_landed_call, Account, AccountMap, LandedCall, LandedCallStep, RenderedCall};
-use sdp_intents_registry_client::find_program_address;
-use sdp_intents_spec::cluster::Cluster;
-use sdp_intents_spec::Address;
+use intents_check_call::vector::VectorPrograms;
+use intents_client::json::{base58, from_base58};
+use intents_planner::{render_landed_call, Account, AccountMap, LandedCall, LandedCallStep, RenderedCall};
+use intents_registry_client::find_program_address;
+use intents_spec::cluster::Cluster;
+use intents_spec::Address;
 
 use super::landed::{LandedRead, ProgramCall, RegistryCall};
 use super::render::{
@@ -328,7 +328,7 @@ fn the_wallets_own_text_signs_its_call() {
 
 #[test]
 fn later_flow_steps_carry_the_first_steps_result() {
-    let step = |wallet| verifier_call(&[sdp_intents_spec::vector_flow::BEGIN_FLOW_STEP, 7], Address([wallet; 32]));
+    let step = |wallet| verifier_call(&[intents_spec::vector_flow::BEGIN_FLOW_STEP, 7], Address([wallet; 32]));
 
     assert_eq!(signed_flags(vec![verifier_call(&[0], Address([1; 32])), step(1), step(1)]), [true, true, true]);
     assert_eq!(signed_flags(vec![verifier_call(&[0], Address([2; 32])), step(2), step(2)]), [false, false, false]);

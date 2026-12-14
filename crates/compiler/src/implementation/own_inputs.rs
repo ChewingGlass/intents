@@ -2,8 +2,8 @@
 //! such as the pool of an Orca swap. Each one is optional, and the message prints it. A client fills
 //! it `from` a read that the implementation binds, and a person can state another value.
 
-use sdp_intents_spec::wire::{InputKindV1, InputSourceV1, InputV1, ValueRefV1};
-use sdp_intents_spec::{InputSource, Placeholder, Template, TemplateScope, ValueType};
+use intents_spec::wire::{InputKindV1, InputSourceV1, InputV1, ValueRefV1};
+use intents_spec::{InputSource, Placeholder, Template, TemplateScope, ValueType};
 
 use super::Build;
 use crate::diagnostic::{Code, Diagnostic};
@@ -73,7 +73,7 @@ fn read_own_input<'v>(node: &Node<'v>, interface: &Schema, sink: &mut Sink) -> O
 }
 
 fn intent_free(value_type: ValueType, node: &Node<'_>, sink: &mut Sink) -> Option<ValueType> {
-    if matches!(value_type.base, sdp_intents_spec::BaseType::Intent | sdp_intents_spec::BaseType::StatedIntent) {
+    if matches!(value_type.base, intents_spec::BaseType::Intent | intents_spec::BaseType::StatedIntent) {
         sink.push(Diagnostic::new(Code::InvalidValue, &node.pointer, "an implementation input holds no intent"));
         return None;
     }
@@ -143,7 +143,7 @@ impl Build<'_, '_> {
 
 #[cfg(test)]
 mod tests {
-    use sdp_intents_spec::{Implementation, InputSource, Intent};
+    use intents_spec::{Implementation, InputSource, Intent};
 
     use crate::diagnostic::Code;
     use crate::test_support::{catalog, edit, SOLANA_ORG};

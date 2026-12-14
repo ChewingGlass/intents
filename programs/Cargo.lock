@@ -1901,6 +1901,254 @@ dependencies = [
 ]
 
 [[package]]
+name = "intents-builder"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "intents-engine",
+ "intents-guards",
+ "intents-render",
+ "intents-spec",
+ "pinocchio",
+ "solana-address 2.7.0",
+ "solana-instruction 4.0.0",
+ "solana-sha256-hasher 3.1.0",
+ "spl-token-2022-interface",
+]
+
+[[package]]
+name = "intents-bunker-proof"
+version = "0.1.0"
+dependencies = [
+ "bunker-register-verifier",
+ "bunker-spend-large-verifier",
+ "bunker-spend-small-verifier",
+ "solana-poseidon",
+]
+
+[[package]]
+name = "intents-bunker-text"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "intents-render",
+ "intents-spec",
+ "solana-sha256-hasher 3.1.0",
+]
+
+[[package]]
+name = "intents-check-call"
+version = "0.1.0"
+dependencies = [
+ "intents-bunker-text",
+ "intents-compact-invocation",
+ "intents-compiler",
+ "intents-engine",
+ "intents-guards",
+ "intents-planner",
+ "intents-registry-client",
+ "intents-render",
+ "intents-spec",
+ "intents-vector-message",
+ "serde_json",
+ "sha2 0.11.1",
+ "solana-address 2.7.0",
+]
+
+[[package]]
+name = "intents-compact-invocation"
+version = "0.1.0"
+dependencies = [
+ "intents-spec",
+]
+
+[[package]]
+name = "intents-compiler"
+version = "0.1.0"
+dependencies = [
+ "bs58",
+ "bytemuck",
+ "intents-spec",
+ "serde_json",
+ "sha2 0.11.1",
+]
+
+[[package]]
+name = "intents-engine"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "intents-spec",
+ "solana-address 2.7.0",
+ "solana-sha256-hasher 3.1.0",
+]
+
+[[package]]
+name = "intents-guards"
+version = "0.1.0"
+dependencies = [
+ "intents-engine",
+ "intents-spec",
+ "solana-address 2.7.0",
+]
+
+[[package]]
+name = "intents-idl"
+version = "0.1.0"
+dependencies = [
+ "anchor-lang-idl",
+ "anyhow",
+ "serde_json",
+]
+
+[[package]]
+name = "intents-inner-intent"
+version = "0.1.0"
+dependencies = [
+ "intents-spec",
+ "pinocchio",
+ "solana-address 2.7.0",
+ "solana-sha256-hasher 3.1.0",
+]
+
+[[package]]
+name = "intents-message"
+version = "0.1.0"
+dependencies = [
+ "intents-planner",
+ "intents-spec",
+ "serde_json",
+ "solana-address 2.7.0",
+ "solana-hash 4.6.0",
+ "solana-instruction 3.5.1",
+ "solana-message",
+ "solana-signature",
+ "solana-transaction",
+ "wincode",
+]
+
+[[package]]
+name = "intents-orca-ticks"
+version = "0.1.0"
+
+[[package]]
+name = "intents-owner-schemes"
+version = "0.1.0"
+dependencies = [
+ "brine-ed25519",
+ "solana-address 2.7.0",
+ "solana-ml-dsa 0.1.0",
+ "solana-shake",
+]
+
+[[package]]
+name = "intents-planner"
+version = "0.1.0"
+dependencies = [
+ "base64 0.23.1",
+ "bs58",
+ "intents-bunker-text",
+ "intents-compiler",
+ "intents-engine",
+ "intents-guards",
+ "intents-owner-schemes",
+ "intents-registry-client",
+ "intents-render",
+ "intents-spec",
+ "serde_json",
+ "sha2 0.11.1",
+]
+
+[[package]]
+name = "intents-program-testing"
+version = "0.1.0"
+dependencies = [
+ "anchor-v2-testing",
+ "base64 0.22.1",
+ "bs58",
+ "intents-compiler",
+ "intents-message",
+ "intents-planner",
+ "intents-registry-client",
+ "intents-spec",
+ "litesvm",
+ "serde_json",
+ "solana-account",
+ "solana-address 2.7.0",
+ "solana-hash 4.6.0",
+ "solana-instruction 3.5.1",
+ "solana-signature",
+]
+
+[[package]]
+name = "intents-registry-client"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "intents-engine",
+ "intents-spec",
+ "sha2 0.11.1",
+]
+
+[[package]]
+name = "intents-render"
+version = "0.1.0"
+dependencies = [
+ "five8 1.0.0",
+ "intents-engine",
+ "intents-spec",
+]
+
+[[package]]
+name = "intents-spec"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+]
+
+[[package]]
+name = "intents-squads"
+version = "0.1.0"
+dependencies = [
+ "intents-message",
+ "intents-planner",
+ "intents-registry-client",
+ "intents-spec",
+ "squads-builder-layout",
+]
+
+[[package]]
+name = "intents-vector-message"
+version = "0.1.0"
+dependencies = [
+ "intents-bunker-text",
+ "intents-render",
+ "intents-spec",
+]
+
+[[package]]
+name = "intents-vector-text"
+version = "0.1.0"
+dependencies = [
+ "intents-bunker-text",
+ "intents-compact-invocation",
+ "intents-inner-intent",
+ "intents-owner-schemes",
+ "intents-render",
+ "intents-spec",
+ "intents-vector-message",
+ "pinocchio",
+ "pinocchio-system",
+ "proptest",
+ "solana-address 2.7.0",
+ "solana-instruction 4.0.0",
+ "solana-ml-dsa 0.2.0",
+ "solana-sha256-hasher 3.1.0",
+ "vector-interface",
+ "vector-signer",
+]
+
+[[package]]
 name = "itertools"
 version = "0.10.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1960,10 +2208,10 @@ dependencies = [
  "anchor-lang",
  "anchor-v2-testing",
  "bytemuck",
+ "intents-builder",
+ "intents-planner",
+ "intents-program-testing",
  "pinocchio",
- "sdp-intents-builder",
- "sdp-intents-planner",
- "sdp-intents-program-testing",
  "solana-account",
  "solana-address 2.7.0",
  "solana-clock 3.2.1",
@@ -2005,13 +2253,13 @@ dependencies = [
  "anchor-lang",
  "anchor-v2-testing",
  "bytemuck",
+ "intents-builder",
+ "intents-planner",
+ "intents-program-testing",
+ "intents-spec",
  "klend-interface",
  "kvault-interface",
  "pinocchio",
- "sdp-intents-builder",
- "sdp-intents-planner",
- "sdp-intents-program-testing",
- "sdp-intents-spec",
  "solana-address 2.7.0",
  "solana-instruction 2.3.3",
  "solana-instruction 3.5.1",
@@ -2260,8 +2508,8 @@ version = "0.1.0"
 dependencies = [
  "anchor-lang",
  "anchor-v2-testing",
- "sdp-intents-builder",
- "sdp-intents-program-testing",
+ "intents-builder",
+ "intents-program-testing",
  "solana-account",
  "solana-address 2.7.0",
 ]
@@ -2414,12 +2662,12 @@ dependencies = [
  "anchor-lang",
  "anchor-v2-testing",
  "bytemuck",
+ "intents-builder",
+ "intents-orca-ticks",
+ "intents-planner",
+ "intents-program-testing",
+ "intents-spec",
  "pinocchio",
- "sdp-intents-builder",
- "sdp-intents-orca-ticks",
- "sdp-intents-planner",
- "sdp-intents-program-testing",
- "sdp-intents-spec",
  "solana-account",
  "solana-address 2.7.0",
  "solana-clock 4.0.0",
@@ -2433,10 +2681,10 @@ dependencies = [
  "anchor-lang",
  "anchor-v2-testing",
  "bytemuck",
+ "intents-builder",
+ "intents-planner",
+ "intents-program-testing",
  "pinocchio",
- "sdp-intents-builder",
- "sdp-intents-planner",
- "sdp-intents-program-testing",
  "solana-account",
  "solana-address 2.7.0",
 ]
@@ -2610,14 +2858,14 @@ dependencies = [
  "anchor-lang",
  "anchor-v2-testing",
  "bytemuck",
+ "intents-bunker-proof",
+ "intents-bunker-text",
+ "intents-check-call",
+ "intents-engine",
+ "intents-inner-intent",
+ "intents-render",
+ "intents-spec",
  "pinocchio",
- "sdp-intents-bunker-proof",
- "sdp-intents-bunker-text",
- "sdp-intents-check-call",
- "sdp-intents-engine",
- "sdp-intents-inner-intent",
- "sdp-intents-render",
- "sdp-intents-spec",
  "solana-account",
  "solana-sha256-hasher 3.1.0",
 ]
@@ -2656,12 +2904,12 @@ dependencies = [
  "anchor-lang",
  "anchor-v2-testing",
  "bytemuck",
+ "intents-builder",
+ "intents-planner",
+ "intents-program-testing",
+ "intents-render",
+ "intents-spec",
  "pinocchio",
- "sdp-intents-builder",
- "sdp-intents-planner",
- "sdp-intents-program-testing",
- "sdp-intents-render",
- "sdp-intents-spec",
  "solana-account",
  "solana-address 2.7.0",
  "solana-sha256-hasher 3.1.0",
@@ -2921,27 +3169,28 @@ dependencies = [
  "bytemuck",
  "fips204",
  "five8 1.0.0",
+ "intents-builder",
+ "intents-bunker-text",
+ "intents-check-call",
+ "intents-compact-invocation",
+ "intents-compiler",
+ "intents-engine",
+ "intents-guards",
+ "intents-inner-intent",
+ "intents-message",
+ "intents-planner",
+ "intents-program-testing",
+ "intents-registry-client",
+ "intents-render",
+ "intents-spec",
+ "intents-squads",
+ "intents-vector-message",
+ "intents-vector-text",
  "pinocchio",
  "pinocchio-system",
  "program-builder",
  "proptest",
  "scope-guard",
- "sdp-intents-builder",
- "sdp-intents-bunker-text",
- "sdp-intents-bunker-wire",
- "sdp-intents-check-call",
- "sdp-intents-compiler",
- "sdp-intents-engine",
- "sdp-intents-guards",
- "sdp-intents-inner-intent",
- "sdp-intents-message",
- "sdp-intents-planner",
- "sdp-intents-program-testing",
- "sdp-intents-registry-client",
- "sdp-intents-render",
- "sdp-intents-spec",
- "sdp-intents-squads",
- "sdp-intents-vector-text",
  "serde_json",
  "solana-account",
  "solana-clock 4.0.0",
@@ -3025,9 +3274,9 @@ version = "0.1.0"
 dependencies = [
  "anchor-lang",
  "bytemuck",
+ "intents-guards",
+ "intents-spec",
  "pinocchio",
- "sdp-intents-guards",
- "sdp-intents-spec",
  "solana-instruction 4.0.0",
  "vector-interface",
  "vector-signer",
@@ -3038,243 +3287,6 @@ name = "scopeguard"
 version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
-
-[[package]]
-name = "sdp-intents-builder"
-version = "0.1.0"
-dependencies = [
- "bytemuck",
- "pinocchio",
- "sdp-intents-engine",
- "sdp-intents-guards",
- "sdp-intents-render",
- "sdp-intents-spec",
- "solana-address 2.7.0",
- "solana-instruction 4.0.0",
- "solana-sha256-hasher 3.1.0",
- "spl-token-2022-interface",
-]
-
-[[package]]
-name = "sdp-intents-bunker-proof"
-version = "0.1.0"
-dependencies = [
- "bunker-register-verifier",
- "bunker-spend-large-verifier",
- "bunker-spend-small-verifier",
- "solana-poseidon",
-]
-
-[[package]]
-name = "sdp-intents-bunker-text"
-version = "0.1.0"
-dependencies = [
- "bytemuck",
- "sdp-intents-render",
- "sdp-intents-spec",
- "solana-sha256-hasher 3.1.0",
-]
-
-[[package]]
-name = "sdp-intents-bunker-wire"
-version = "0.1.0"
-dependencies = [
- "sdp-intents-spec",
-]
-
-[[package]]
-name = "sdp-intents-check-call"
-version = "0.1.0"
-dependencies = [
- "sdp-intents-bunker-text",
- "sdp-intents-bunker-wire",
- "sdp-intents-compiler",
- "sdp-intents-engine",
- "sdp-intents-guards",
- "sdp-intents-planner",
- "sdp-intents-registry-client",
- "sdp-intents-render",
- "sdp-intents-spec",
- "serde_json",
- "sha2 0.11.1",
- "solana-address 2.7.0",
-]
-
-[[package]]
-name = "sdp-intents-compiler"
-version = "0.1.0"
-dependencies = [
- "bs58",
- "bytemuck",
- "sdp-intents-spec",
- "serde_json",
- "sha2 0.11.1",
-]
-
-[[package]]
-name = "sdp-intents-engine"
-version = "0.1.0"
-dependencies = [
- "bytemuck",
- "sdp-intents-spec",
- "solana-address 2.7.0",
- "solana-sha256-hasher 3.1.0",
-]
-
-[[package]]
-name = "sdp-intents-guards"
-version = "0.1.0"
-dependencies = [
- "sdp-intents-engine",
- "sdp-intents-spec",
- "solana-address 2.7.0",
-]
-
-[[package]]
-name = "sdp-intents-idl"
-version = "0.1.0"
-dependencies = [
- "anchor-lang-idl",
- "anyhow",
- "serde_json",
-]
-
-[[package]]
-name = "sdp-intents-inner-intent"
-version = "0.1.0"
-dependencies = [
- "pinocchio",
- "sdp-intents-spec",
- "solana-address 2.7.0",
- "solana-sha256-hasher 3.1.0",
-]
-
-[[package]]
-name = "sdp-intents-message"
-version = "0.1.0"
-dependencies = [
- "sdp-intents-planner",
- "sdp-intents-spec",
- "serde_json",
- "solana-address 2.7.0",
- "solana-hash 4.6.0",
- "solana-instruction 3.5.1",
- "solana-message",
- "solana-signature",
- "solana-transaction",
- "wincode",
-]
-
-[[package]]
-name = "sdp-intents-orca-ticks"
-version = "0.1.0"
-
-[[package]]
-name = "sdp-intents-owner-schemes"
-version = "0.1.0"
-dependencies = [
- "brine-ed25519",
- "solana-address 2.7.0",
- "solana-ml-dsa 0.1.0",
- "solana-shake",
-]
-
-[[package]]
-name = "sdp-intents-planner"
-version = "0.1.0"
-dependencies = [
- "base64 0.23.1",
- "bs58",
- "sdp-intents-bunker-text",
- "sdp-intents-compiler",
- "sdp-intents-engine",
- "sdp-intents-guards",
- "sdp-intents-owner-schemes",
- "sdp-intents-registry-client",
- "sdp-intents-render",
- "sdp-intents-spec",
- "serde_json",
- "sha2 0.11.1",
-]
-
-[[package]]
-name = "sdp-intents-program-testing"
-version = "0.1.0"
-dependencies = [
- "anchor-v2-testing",
- "base64 0.22.1",
- "bs58",
- "litesvm",
- "sdp-intents-compiler",
- "sdp-intents-message",
- "sdp-intents-planner",
- "sdp-intents-registry-client",
- "sdp-intents-spec",
- "serde_json",
- "solana-account",
- "solana-address 2.7.0",
- "solana-hash 4.6.0",
- "solana-instruction 3.5.1",
- "solana-signature",
-]
-
-[[package]]
-name = "sdp-intents-registry-client"
-version = "0.1.0"
-dependencies = [
- "bytemuck",
- "sdp-intents-engine",
- "sdp-intents-spec",
- "sha2 0.11.1",
-]
-
-[[package]]
-name = "sdp-intents-render"
-version = "0.1.0"
-dependencies = [
- "five8 1.0.0",
- "sdp-intents-engine",
- "sdp-intents-spec",
-]
-
-[[package]]
-name = "sdp-intents-spec"
-version = "0.1.0"
-dependencies = [
- "bytemuck",
-]
-
-[[package]]
-name = "sdp-intents-squads"
-version = "0.1.0"
-dependencies = [
- "sdp-intents-message",
- "sdp-intents-planner",
- "sdp-intents-registry-client",
- "sdp-intents-spec",
- "squads-builder-layout",
-]
-
-[[package]]
-name = "sdp-intents-vector-text"
-version = "0.1.0"
-dependencies = [
- "pinocchio",
- "pinocchio-system",
- "proptest",
- "sdp-intents-bunker-text",
- "sdp-intents-bunker-wire",
- "sdp-intents-inner-intent",
- "sdp-intents-owner-schemes",
- "sdp-intents-render",
- "sdp-intents-spec",
- "solana-address 2.7.0",
- "solana-instruction 4.0.0",
- "solana-ml-dsa 0.2.0",
- "solana-sha256-hasher 3.1.0",
- "vector-interface",
- "vector-signer",
-]
 
 [[package]]
 name = "sec1"
@@ -5400,16 +5412,16 @@ dependencies = [
  "anchor-lang",
  "anchor-v2-testing",
  "bytemuck",
+ "intents-builder",
+ "intents-engine",
+ "intents-guards",
+ "intents-message",
+ "intents-planner",
+ "intents-program-testing",
+ "intents-render",
+ "intents-spec",
+ "intents-squads",
  "pinocchio",
- "sdp-intents-builder",
- "sdp-intents-engine",
- "sdp-intents-guards",
- "sdp-intents-message",
- "sdp-intents-planner",
- "sdp-intents-program-testing",
- "sdp-intents-render",
- "sdp-intents-spec",
- "sdp-intents-squads",
  "solana-account",
  "solana-address 2.7.0",
  "solana-sha256-hasher 3.1.0",
@@ -5420,10 +5432,10 @@ dependencies = [
 name = "squads-builder-layout"
 version = "0.1.0"
 dependencies = [
- "sdp-intents-bunker-wire",
- "sdp-intents-engine",
- "sdp-intents-message",
- "sdp-intents-spec",
+ "intents-compact-invocation",
+ "intents-engine",
+ "intents-message",
+ "intents-spec",
  "solana-sha256-hasher 3.1.0",
 ]
 
@@ -5434,10 +5446,10 @@ dependencies = [
  "anchor-lang",
  "anchor-v2-testing",
  "bytemuck",
+ "intents-builder",
+ "intents-planner",
+ "intents-program-testing",
  "pinocchio",
- "sdp-intents-builder",
- "sdp-intents-planner",
- "sdp-intents-program-testing",
  "solana-account",
  "solana-address 2.7.0",
  "solana-clock 3.2.1",
@@ -5513,9 +5525,9 @@ version = "0.1.0"
 dependencies = [
  "anchor-lang",
  "anchor-v2-testing",
- "sdp-intents-builder",
- "sdp-intents-planner",
- "sdp-intents-program-testing",
+ "intents-builder",
+ "intents-planner",
+ "intents-program-testing",
 ]
 
 [[package]]
@@ -5530,8 +5542,8 @@ dependencies = [
 name = "text-ed25519"
 version = "0.1.0"
 dependencies = [
+ "intents-vector-text",
  "pinocchio",
- "sdp-intents-vector-text",
  "solana-address 2.7.0",
 ]
 
@@ -5539,8 +5551,8 @@ dependencies = [
 name = "text-mldsa44"
 version = "0.1.0"
 dependencies = [
+ "intents-vector-text",
  "pinocchio",
- "sdp-intents-vector-text",
 ]
 
 [[package]]
@@ -5604,9 +5616,9 @@ version = "0.1.0"
 dependencies = [
  "anchor-lang",
  "anchor-v2-testing",
- "sdp-intents-builder",
- "sdp-intents-planner",
- "sdp-intents-program-testing",
+ "intents-builder",
+ "intents-planner",
+ "intents-program-testing",
  "solana-account",
  "solana-address 2.7.0",
  "solana-instruction 3.5.1",

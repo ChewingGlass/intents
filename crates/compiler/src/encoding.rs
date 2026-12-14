@@ -1,6 +1,6 @@
 //! Encodings: their names, which value types each one can hold, and how a literal turns into bytes.
 
-use sdp_intents_spec::{Address, BaseType, Encoding, ValueType};
+use intents_spec::{Address, BaseType, Encoding, ValueType};
 
 /// `hex` exists only in JSON: the compiler turns a hex literal into bytes, so it never reaches the
 /// binary form.

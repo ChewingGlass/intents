@@ -1,5 +1,5 @@
 [package]
-name = "sdp-intents-bunker-wire"
+name = "intents-compact-invocation"
 description = "Compact invocation bytes and account references"
 version.workspace = true
 edition.workspace = true
@@ -8,7 +8,7 @@ publish.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-sdp-intents-spec.workspace = true
+intents-spec.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true

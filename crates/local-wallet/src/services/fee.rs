@@ -1,6 +1,6 @@
-use sdp_intents_client::{Client, WireMessage};
-use sdp_intents_planner::Transaction;
-use sdp_intents_spec::Address;
+use intents_client::{Client, WireMessage};
+use intents_planner::Transaction;
+use intents_spec::Address;
 
 use crate::error::WalletError;
 
@@ -40,7 +40,7 @@ impl FeeDebit {
 
     fn check_ceiling(&self, fee: u64) -> Result<(), WalletError> {
         if fee > MAX_FEE_LAMPORTS {
-            let payer = sdp_intents_client::json::base58(&self.payer);
+            let payer = intents_client::json::base58(&self.payer);
 
             return Err(WalletError::refused(
                 "feeCeiling",
@@ -61,8 +61,8 @@ impl FeeDebit {
 
 #[cfg(test)]
 mod tests {
-    use sdp_intents_client::{Blockhash, MessageVersion};
-    use sdp_intents_planner::Budget;
+    use intents_client::{Blockhash, MessageVersion};
+    use intents_planner::Budget;
 
     use super::*;
 

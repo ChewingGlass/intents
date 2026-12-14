@@ -6,7 +6,7 @@
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use sdp_intents_render::{sol, utc_time};
+use intents_render::{sol, utc_time};
 use squads_builder_layout::NO_EXPIRY;
 
 /// What the stored checks of a transaction share. `expires_at` is the earliest expiry of its

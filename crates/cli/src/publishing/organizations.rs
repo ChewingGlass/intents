@@ -1,5 +1,5 @@
-use sdp_intents_client::json::base58;
-use sdp_intents_registry_client::{self as registry, OrganizationView};
+use intents_client::json::base58;
+use intents_registry_client::{self as registry, OrganizationView};
 
 use crate::lint::publisher;
 
@@ -57,7 +57,7 @@ impl Sync<'_> {
         let account = self
             .accounts
             .get(&config_address)
-            .ok_or("the registry has no config. Its upgrade authority runs `sdp-intents init-registry` first.")?;
+            .ok_or("the registry has no config. Its upgrade authority runs `intents init-registry` first.")?;
 
         let config =
             registry::ConfigView::parse(&account.data).map_err(|error| format!("the registry config: {error}"))?;

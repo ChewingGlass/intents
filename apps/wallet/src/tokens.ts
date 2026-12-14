@@ -1,7 +1,7 @@
 // The tokens that the page shows. The registry's `token.metadata` read names a token, and the chosen
 // organizations' lists suggest a symbol (`devnet/token-names.ts`). Only native SOL is named here.
 
-import type { Holding, TokenInfo } from "@sdp/intents-command/model/holdings";
+import type { Holding, TokenInfo } from "@intents/command/model/holdings";
 
 export const SYSTEM_PROGRAM = "11111111111111111111111111111111";
 // biome-ignore lint/security/noSecrets: a public program id.

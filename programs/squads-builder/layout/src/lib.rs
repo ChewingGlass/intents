@@ -1,7 +1,7 @@
 //! The Squads v4 layouts that `squads-builder` owns (`DESIGN.md`, 4.7.1). A vault transaction stores
 //! its instructions in Squads' compact message, and a proposal through the registry stores a check
 //! before each segment of an intent's instructions. The builder writes and reads both onchain, and
-//! `sdp-intents-squads` writes the compact message for the transactions that tests and the CLI send,
+//! `intents-squads` writes the compact message for the transactions that tests and the CLI send,
 //! so the two cannot write different bytes.
 
 #![cfg_attr(not(test), no_std)]

@@ -4,11 +4,11 @@
 use anchor_lang::Address;
 use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Signer};
+use intents_program_testing::definitions;
+use intents_spec::wire::DocumentKind;
 use registry::state::organization::OrganizationV1;
 use registry::state::{index::Index, semver};
 use registry::RegistryError;
-use sdp_intents_program_testing::definitions;
-use sdp_intents_spec::wire::DocumentKind;
 
 use crate::client::{self, version, IndexChange, Removal};
 use crate::fixture::{write_buffer, DocumentTarget, Organization};
@@ -134,7 +134,7 @@ fn set_config_keeps_both_pause_roles() {
     ];
     send(&mut svm, &changes, &[&admin]).unwrap();
     let config = svm.get_account(&client::config_address()).unwrap().data;
-    let config = sdp_intents_registry_client::ConfigView::parse(&config).unwrap();
+    let config = intents_registry_client::ConfigView::parse(&config).unwrap();
     assert_eq!(config.pause_authority().0, pause_authority().pubkey().to_bytes());
     assert_eq!(config.pause_admin().0, pause_admin().pubkey().to_bytes());
     assert!(!config.organizations_gated());
@@ -164,7 +164,7 @@ fn only_the_upgrade_authority_creates_the_config_once() {
     let again = client::initialize_config(&upgrade, &upgrade, &address, &address, &address);
     assert!(send(&mut svm, &[again], &[&admin]).is_err(), "the config is created once");
     let stored = svm.get_account(&client::config_address()).unwrap().data;
-    let config = sdp_intents_registry_client::ConfigView::parse(&stored).unwrap();
+    let config = intents_registry_client::ConfigView::parse(&stored).unwrap();
     assert_eq!(config.admin().0, upgrade.to_bytes());
     assert_eq!(config.pause_authority().0, pauser.to_bytes());
     assert_eq!(config.pause_admin().0, pause_admin.to_bytes());
@@ -398,11 +398,11 @@ fn implemented() -> Result<Implemented, Failure> {
 fn publish_refuses_a_name_that_is_not_its_ids() {
     let Implemented { mut svm, organization, interface_index, .. } = implemented().unwrap();
     let document = implementation_document(&organization, "1.0.1").unwrap();
-    let name = sdp_intents_spec::Implementation::parse(&document).unwrap().name().unwrap();
+    let name = intents_spec::Implementation::parse(&document).unwrap().name().unwrap();
     let last = name.as_ptr().addr() - document.as_ptr().addr() + name.len() - 1;
     let mut renamed = document.clone();
     renamed[last] = b'x';
-    assert!(sdp_intents_spec::Implementation::parse(&renamed).is_ok());
+    assert!(intents_spec::Implementation::parse(&renamed).is_ok());
 
     let failed = organization.publish(&mut svm, IMPLEMENTATION, &renamed, Some(interface_index)).unwrap_err();
     assert!(failed.is(RegistryError::WrongNameHash), "{failed}");
@@ -595,7 +595,7 @@ fn edited_message(organization: &Organization, version: &str, from: &str, to: &s
         .and_then(|rest| rest.get_mut(..to.len()))
         .ok_or_else(|| failure("the edit is too long".into()))?
         .copy_from_slice(to.as_bytes());
-    sdp_intents_spec::Implementation::parse(&document).map_err(|error| failure(error.to_string()))?;
+    intents_spec::Implementation::parse(&document).map_err(|error| failure(error.to_string()))?;
 
     Ok(document)
 }
@@ -700,7 +700,7 @@ pub fn flow_catalog(
     organization: &Organization,
     version: &str,
     remote_step: bool,
-) -> Result<(sdp_intents_compiler::Catalog, Vec<u8>), Failure> {
+) -> Result<(intents_compiler::Catalog, Vec<u8>), Failure> {
     let text = format!(
         r#"{{
   "spec": "sdp-intents@2", "kind": "implementation", "id": "chewing.glass/flow-transfer", "version": "{version}",
@@ -743,11 +743,11 @@ fn the_approval_policy_never_approves_a_flow_on_its_stated_tier() {
     let same_tier = flow_document(&organization, "1.0.1", false).unwrap();
     organization.publish(&mut svm, "flow-transfer", &same_tier, Some(interface_index)).unwrap();
     let remote_step = flow_document(&organization, "1.0.2", true).unwrap();
-    let tier_offset = core::mem::offset_of!(sdp_intents_spec::wire::ImplementationDocV1, flow_max_tier);
+    let tier_offset = core::mem::offset_of!(intents_spec::wire::ImplementationDocV1, flow_max_tier);
     let mut understated = remote_step.clone();
     understated[tier_offset] = 1;
     assert_eq!(
-        sdp_intents_spec::Implementation::parse(&understated).unwrap().declared_flow_tier().unwrap().unwrap().claimed(),
+        intents_spec::Implementation::parse(&understated).unwrap().declared_flow_tier().unwrap().unwrap().claimed(),
         1
     );
     organization.publish(&mut svm, "flow-transfer", &understated, Some(interface_index)).unwrap();
@@ -775,15 +775,15 @@ fn the_update_authority_deprecates_an_implementation_for_a_replacement() {
     };
     let deprecation = |svm: &LiteSVM| {
         let data = index_data(svm, &implementation_index).unwrap();
-        sdp_intents_registry_client::IndexView::parse(&data).unwrap().deprecation()
+        intents_registry_client::IndexView::parse(&data).unwrap().deprecation()
     };
 
     send(&mut svm, &[change.set_deprecation(true, Some(replacement), 1_800_000_000)], &[&organization.authority])
         .unwrap();
     assert_eq!(
         deprecation(&svm),
-        Some(sdp_intents_registry_client::Deprecation {
-            replaced_by: Some(sdp_intents_spec::Address(replacement.to_bytes())),
+        Some(intents_registry_client::Deprecation {
+            replaced_by: Some(intents_spec::Address(replacement.to_bytes())),
             end_of_life: Some(1_800_000_000),
         })
     );

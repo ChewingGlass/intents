@@ -2,15 +2,15 @@
 //! names, and its data starts with the discriminator, or holds or lacks a Token-2022 extension. A
 //! hint selects the implementation, and an intent that breaks it is refused before any simulation.
 
-use sdp_intents_spec::wire::AppliesV1;
-use sdp_intents_spec::{Address, AppliesKind, ValueRef};
+use intents_spec::wire::AppliesV1;
+use intents_spec::{Address, AppliesKind, ValueRef};
 
 use crate::documents::Documents;
 use crate::resolve::Addresses;
 use crate::value::Context;
 use crate::{Chain, EngineError};
 
-const MAX_HINTS: usize = sdp_intents_spec::limits::APPLIES;
+const MAX_HINTS: usize = intents_spec::limits::APPLIES;
 
 /// The hint accounts whose data the chain does not hold yet.
 #[derive(Default)]
@@ -97,7 +97,7 @@ impl AccountCheck {
             return Ok(false);
         }
 
-        let extension = || sdp_intents_spec::token::holds_extension(owner, data, applies.extension());
+        let extension = || intents_spec::token::holds_extension(owner, data, applies.extension());
 
         Ok(match self {
             Self::Discriminator => {

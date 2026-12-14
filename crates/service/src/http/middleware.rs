@@ -8,7 +8,7 @@ use axum::{
     routing::MethodRouter,
     Router,
 };
-use sdp_intents_chain::RpcBudget;
+use intents_chain::RpcBudget;
 
 use crate::Service;
 
@@ -80,7 +80,7 @@ impl Endpoint {
 
 async fn observe(State(observation): State<Observation>, request: Request, next: Next) -> Response {
     let started = Instant::now();
-    let counted = sdp_intents_chain::counted(observation.policy.budget, next.run(request)).await;
+    let counted = intents_chain::counted(observation.policy.budget, next.run(request)).await;
     let response = counted.output;
     let outcome = response
         .extensions()

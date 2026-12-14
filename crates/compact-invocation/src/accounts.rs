@@ -1,5 +1,5 @@
 use alloc::vec::Vec;
-use sdp_intents_spec::{Address, SpecError};
+use intents_spec::{Address, SpecError};
 
 use crate::{WireResult, FORMAT_VERSION, MAX_EXPANDED_CHECK};
 

@@ -10,11 +10,11 @@ use alloc::vec::Vec;
 use anchor_lang::prelude::*;
 use anchor_lang::InstructionData;
 use bytemuck::bytes_of;
-use sdp_intents_builder::programs::SYSTEM;
-use sdp_intents_builder::Build;
-use sdp_intents_bunker_text::ScopeRule;
-use sdp_intents_render::base58;
-use sdp_intents_spec::scope::{Scope, ScopeEntry, ScopeHeader, ScopeLock, SCOPE_DISCRIMINATOR, SCOPE_SEED};
+use intents_builder::programs::SYSTEM;
+use intents_builder::Build;
+use intents_bunker_text::ScopeRule;
+use intents_render::base58;
+use intents_spec::scope::{Scope, ScopeEntry, ScopeHeader, ScopeLock, SCOPE_DISCRIMINATOR, SCOPE_SEED};
 
 use crate::builder::accounts::{push_instruction_with, REGISTRY};
 use crate::builder::refusal::{Refusal, Stop};
@@ -179,8 +179,8 @@ fn lock_text(lock: ScopeLock) -> &'static str {
 }
 
 fn guard_text(program: &[u8; 32], config: &[u8; 32]) -> String {
-    let program = base58(&sdp_intents_spec::Address(*program));
-    let config = base58(&sdp_intents_spec::Address(*config));
+    let program = base58(&intents_spec::Address(*program));
+    let config = base58(&intents_spec::Address(*config));
 
     format!("program {program} with config {config}")
 }

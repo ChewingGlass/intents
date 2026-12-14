@@ -1,6 +1,6 @@
-use sdp_intents_planner::{ShieldedCircuit, ShieldedLeg, ShieldedNote, ShieldedSpend};
-use sdp_intents_spec::wire::{DocumentIdV1, PodU16, SemverV1};
-use sdp_intents_spec::{Address, ShieldedProtocol};
+use intents_planner::{ShieldedCircuit, ShieldedLeg, ShieldedNote, ShieldedSpend};
+use intents_spec::wire::{DocumentIdV1, PodU16, SemverV1};
+use intents_spec::{Address, ShieldedProtocol};
 use serde::{Deserialize, Deserializer};
 
 use crate::WalletError;
@@ -91,7 +91,7 @@ impl BuildRequest {
             circuit.proving_keys.try_into().map_err(|_| WalletError::invalid_request("`provingKeys` is a SHA-256"))?;
         let id = DocumentIdV1 {
             publisher: circuit.publisher,
-            name_hash: sdp_intents_registry_client::name_hash(&circuit.name),
+            name_hash: intents_registry_client::name_hash(&circuit.name),
             version: circuit.version,
         };
 

@@ -1,7 +1,7 @@
 use solana_hash::Hash;
 
-use sdp_intents_compiler::CompiledPlan;
-use sdp_intents_planner::{IntentDocuments, Payers, Plan, PlanError, PlanRequest};
+use intents_compiler::CompiledPlan;
+use intents_planner::{IntentDocuments, Payers, Plan, PlanError, PlanRequest};
 
 use crate::{ClientError, MessageVersion, WireMessage};
 /// A plan, with its transaction compiled for the signers when the request asks for one.

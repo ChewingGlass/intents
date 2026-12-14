@@ -1,4 +1,4 @@
-import { formatAmount, type Holding } from "@sdp/intents-command/model/holdings";
+import { formatAmount, type Holding } from "@intents/command/model/holdings";
 import { Address } from "@solana/ui/address";
 import { Change } from "@solana/ui/change";
 import { List } from "@solana/ui/list";

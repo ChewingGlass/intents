@@ -1,3 +1,4 @@
+import { short } from "@intents/command/model/addresses";
 import {
   RiAddLine,
   RiBookOpenFill,
@@ -21,7 +22,6 @@ import {
   RiWallet3Line,
   RiWalletLine,
 } from "@remixicon/react";
-import { short } from "@sdp/intents-command/model/addresses";
 import { Avatar } from "@solana/ui/avatar";
 import { Badge } from "@solana/ui/badge";
 import { icon } from "@solana/ui/icon";

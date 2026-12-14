@@ -2,10 +2,10 @@ use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
 use bytemuck::Zeroable;
-use sdp_intents_guards::{sol_controllers, GuardedAccount};
-use sdp_intents_spec::token::{DelegationState, TokenAccount, TokenProgram, TOKEN_2022_PROGRAM, WRAPPED_SOL};
-use sdp_intents_spec::wire::PodU64;
-use sdp_intents_spec::Address as SpecAddress;
+use intents_guards::{sol_controllers, GuardedAccount};
+use intents_spec::token::{DelegationState, TokenAccount, TokenProgram, TOKEN_2022_PROGRAM, WRAPPED_SOL};
+use intents_spec::wire::PodU64;
+use intents_spec::Address as SpecAddress;
 
 use crate::authenticate::{system_wallet, VECTOR};
 use crate::code::{CloseAuthority, CloseAuthorityCode, TokenKind, TokenKindCode};

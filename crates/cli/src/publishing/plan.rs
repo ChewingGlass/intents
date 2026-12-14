@@ -1,11 +1,11 @@
 use std::collections::{BTreeSet, HashMap};
 
-use sdp_intents_compiler::Catalog;
-use sdp_intents_planner::Account;
-use sdp_intents_registry_client::{self as registry, IndexView};
+use intents_compiler::Catalog;
+use intents_planner::Account;
+use intents_registry_client::{self as registry, IndexView};
 
-use sdp_intents_spec::wire::DocumentKind;
-use sdp_intents_spec::Address;
+use intents_spec::wire::DocumentKind;
+use intents_spec::Address;
 
 use crate::labels::LabelsList;
 use crate::tree::Kind;

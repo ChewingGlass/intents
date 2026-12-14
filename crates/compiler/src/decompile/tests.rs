@@ -3,8 +3,8 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use sdp_intents_spec::wire::DocumentIdV1;
-use sdp_intents_spec::{Address, SpecError};
+use intents_spec::wire::DocumentIdV1;
+use intents_spec::{Address, SpecError};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
@@ -153,7 +153,7 @@ impl Tree {
             .iter()
             .map(|interface| interface.bytes.as_slice())
             .find(|bytes| {
-                let id = sdp_intents_spec::Interface::parse(bytes).unwrap().id();
+                let id = intents_spec::Interface::parse(bytes).unwrap().id();
 
                 id == &implements
             })
@@ -351,13 +351,13 @@ fn keeps_a_declared_account_that_looks_added() {
 fn a_flow_takes_the_worst_tier_of_its_steps() {
     let tree = compile_tree();
     let flow = tree.implementations.iter().find(|definition| definition.path.contains("shieldFirst")).unwrap();
-    let implementation = sdp_intents_spec::Implementation::parse(&flow.bytes).unwrap();
+    let implementation = intents_spec::Implementation::parse(&flow.bytes).unwrap();
     assert_eq!(implementation.declared_flow_tier().unwrap().map(|tier| tier.claimed()), Some(2));
 
     let mut untiered = flow.bytes.clone();
-    untiered[core::mem::offset_of!(sdp_intents_spec::wire::ImplementationDocV1, flow_max_tier)] = 0;
+    untiered[core::mem::offset_of!(intents_spec::wire::ImplementationDocV1, flow_max_tier)] = 0;
 
-    assert!(sdp_intents_spec::Implementation::parse(&untiered).is_err());
+    assert!(intents_spec::Implementation::parse(&untiered).is_err());
 }
 
 /// Every circuit, interface, and implementation but the flows, with `edit` applied to each

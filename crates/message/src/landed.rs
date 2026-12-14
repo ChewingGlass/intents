@@ -1,10 +1,10 @@
 use std::collections::BTreeSet;
 
-use sdp_intents_spec::Address;
+use intents_spec::Address;
 
 use crate::{read_transaction, MessageError};
 /// The static account keys of a landed transaction's message, and the program of each top-level
-/// instruction, which `sdp_intents_planner::LandedTransaction::read` attributes events by.
+/// instruction, which `intents_planner::LandedTransaction::read` attributes events by.
 /// `written` holds the static keys that the message can write.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LandedKeys {
@@ -40,7 +40,7 @@ impl LandedKeys {
         Ok(Self { static_keys, programs, written })
     }
 
-    pub fn landed_message(&self) -> sdp_intents_planner::LandedMessage<'_> {
-        sdp_intents_planner::LandedMessage { static_keys: &self.static_keys, programs: &self.programs }
+    pub fn landed_message(&self) -> intents_planner::LandedMessage<'_> {
+        intents_planner::LandedMessage { static_keys: &self.static_keys, programs: &self.programs }
     }
 }

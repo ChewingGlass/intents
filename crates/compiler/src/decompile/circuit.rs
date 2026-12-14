@@ -1,4 +1,4 @@
-use sdp_intents_spec::Circuit;
+use intents_spec::Circuit;
 use serde_json::Value;
 
 use super::json::hex;

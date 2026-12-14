@@ -3,11 +3,11 @@
 #![allow(clippy::unwrap_used, clippy::get_unwrap, reason = "the helpers panic like the tests that call them")]
 
 use anchor_lang::InstructionData;
-use registry::instruction as ix;
-use registry::{CreateScopeArgs, RegistryError, SetScopeDefaultsArgs};
-use sdp_intents_spec::scope::{
+use intents_spec::scope::{
     Scope, ScopeDefaults, ScopeLock, SCOPE_DEFAULTS_DISCRIMINATOR, SCOPE_DEFAULTS_SEED, SCOPE_SEED,
 };
+use registry::instruction as ix;
+use registry::{CreateScopeArgs, RegistryError, SetScopeDefaultsArgs};
 
 use crate::fixture::Organization;
 use crate::intents::{intent_text, publish_pair};
@@ -204,7 +204,7 @@ fn publish_implementation(
     let compiled = catalog.compile_implementation(implementation).map_err(crate::intents::report)?;
     let (name, document) = (compiled.id.name.clone(), compiled.bytes.clone());
     let interface_index = published.accounts.interface_index;
-    let implementation_index = organization.index(sdp_intents_spec::wire::DocumentKind::Implementation, &name);
+    let implementation_index = organization.index(intents_spec::wire::DocumentKind::Implementation, &name);
     let version = organization.publish(&mut setup.svm, &name, &document, Some(interface_index))?;
     let target = crate::fixture::DocumentTarget::of(&document)?.version;
     organization.approve(&mut setup.svm, &organization.approval(&interface_index, &implementation_index), &target)?;
@@ -542,8 +542,8 @@ fn the_registry_client_builds_the_instructions_that_anchor_builds() {
         maximum_age: MAXIMUM_AGE,
         entries: rules.iter().map(|rule| entry(rule, vec![])).collect(),
     };
-    let set = sdp_intents_registry_client::set_scope_defaults(&spec_address(&admin), MAXIMUM_AGE, &rules).unwrap();
-    let create = sdp_intents_registry_client::create_own_scope(&spec_address(&payer), &spec_address(&owner)).unwrap();
+    let set = intents_registry_client::set_scope_defaults(&spec_address(&admin), MAXIMUM_AGE, &rules).unwrap();
+    let create = intents_registry_client::create_own_scope(&spec_address(&payer), &spec_address(&owner)).unwrap();
 
     for (ours, anchor) in [(set, set_defaults_instruction(&admin, args)), (create, create_instruction(&payer, &owner))]
     {
@@ -560,8 +560,8 @@ fn the_registry_client_builds_the_instructions_that_anchor_builds() {
     }
 
     assert_eq!(
-        sdp_intents_registry_client::own_scope_address(&spec_address(&owner)).unwrap(),
+        intents_registry_client::own_scope_address(&spec_address(&owner)).unwrap(),
         spec_address(&address(&owner))
     );
-    assert_eq!(sdp_intents_registry_client::scope_defaults_address().unwrap(), spec_address(&defaults_address()));
+    assert_eq!(intents_registry_client::scope_defaults_address().unwrap(), spec_address(&defaults_address()));
 }

@@ -1,5 +1,5 @@
 [package]
-name = "sdp-intents-local-wallet"
+name = "intents-local-wallet"
 description = "The playground's wallet: local keypairs that build, check, sign, and send, so that the intents service holds no key"
 version.workspace = true
 edition.workspace = true
@@ -8,7 +8,7 @@ publish.workspace = true
 rust-version.workspace = true
 
 [[bin]]
-name = "sdp-intents-local-wallet"
+name = "intents-local-wallet"
 path = "src/main.rs"
 
 # The same `axum` and `tokio` as the service. The wallet calls the blocking client and the
@@ -18,11 +18,11 @@ axum = { version = "=0.8.9", default-features = false, features = ["http1", "jso
 base64.workspace = true
 bs58.workspace = true
 clap.workspace = true
-sdp-intents-client.workspace = true
-sdp-intents-planner.workspace = true
-sdp-intents-privacy-rings.workspace = true
-sdp-intents-registry-client.workspace = true
-sdp-intents-spec.workspace = true
+intents-client.workspace = true
+intents-planner.workspace = true
+intents-privacy-rings.workspace = true
+intents-registry-client.workspace = true
+intents-spec.workspace = true
 serde_json.workspace = true
 serde = { version = "=1.0.229", features = ["derive"] }
 solana-address.workspace = true

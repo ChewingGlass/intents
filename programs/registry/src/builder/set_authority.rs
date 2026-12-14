@@ -5,7 +5,7 @@
 
 use anchor_lang::prelude::*;
 use anchor_lang::InstructionData;
-use sdp_intents_builder::Build;
+use intents_builder::Build;
 
 use crate::builder::accounts::{organization_address, push_instruction, Located, Organization};
 use crate::builder::document_id::{organization_name, DocumentId};

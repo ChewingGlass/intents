@@ -1,4 +1,4 @@
-//! `sdp-intents lint`: compiles every definition under the root, and reports the findings.
+//! `intents lint`: compiles every definition under the root, and reports the findings.
 //!
 //! Interfaces compile first, so that implementations can name them. Until the registry exists,
 //! every organization gets a placeholder address, which changes no finding.
@@ -7,9 +7,9 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use sdp_intents_compiler::diagnostic::{Code, Diagnostic, Report};
-use sdp_intents_compiler::Catalog;
-use sdp_intents_spec::Address;
+use intents_compiler::diagnostic::{Code, Diagnostic, Report};
+use intents_compiler::Catalog;
+use intents_spec::Address;
 
 use crate::bounds::TreeVersions;
 use crate::labels::LabelsList;
@@ -180,7 +180,7 @@ pub struct CompiledTree<'t> {
 /// The organization's registry account, which publishes its documents. A name that has no address
 /// gets the default one, and the registry refuses it.
 pub fn publisher(organization: &str) -> Address {
-    sdp_intents_registry_client::organization_address(organization).unwrap_or_default()
+    intents_registry_client::organization_address(organization).unwrap_or_default()
 }
 
 pub fn compile_tree(tree: &Tree) -> CompiledTree<'_> {
@@ -397,7 +397,7 @@ mod tests {
     fn held(definitions: &[Definition]) -> crate::tree::UxBaselineFile {
         let texts: Vec<&str> = definitions.iter().map(|definition| definition.text.as_str()).collect();
         let entries =
-            definitions.iter().zip(sdp_intents_compiler::ux_findings(&texts)).filter_map(|(definition, found)| {
+            definitions.iter().zip(intents_compiler::ux_findings(&texts)).filter_map(|(definition, found)| {
                 let value: Value = serde_json::from_str(&definition.text).ok()?;
                 let key = format!("{}@{}", value.get("id")?.as_str()?, value.get("version")?.as_str()?);
                 let codes: Vec<&str> = found.iter().map(|finding| finding.code.as_str()).collect();

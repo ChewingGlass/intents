@@ -2,7 +2,7 @@
 //! and executes the change through the builder, whose output is the change in words.
 
 use anchor_v2_testing::Signer;
-use sdp_intents_squads::{EXECUTE, INITIATE, VOTE};
+use intents_squads::{EXECUTE, INITIATE, VOTE};
 
 use super::*;
 use crate::svm::send_plan;
@@ -30,7 +30,7 @@ fn config_plan(
     );
     let documents = compile(&setup.organization, &interface_text, &implementation_text, &intent, fee_payer)?;
 
-    sdp_intents_program_testing::prepare(&setup.svm, &documents).map_err(|error| failure(error.to_string()))
+    intents_program_testing::prepare(&setup.svm, &documents).map_err(|error| failure(error.to_string()))
 }
 
 #[test]

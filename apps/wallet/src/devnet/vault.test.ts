@@ -1,5 +1,5 @@
-import { NOTHING_OFFERED } from "@sdp/intents-command/model/offered";
-import { COIN_MINT, VAULT } from "@sdp/intents-command/test/wallet";
+import { NOTHING_OFFERED } from "@intents/command/model/offered";
+import { COIN_MINT, VAULT } from "@intents/command/test/wallet";
 import { describe, expect, it, vi } from "vitest";
 
 import { readVault } from "@/devnet/vault";

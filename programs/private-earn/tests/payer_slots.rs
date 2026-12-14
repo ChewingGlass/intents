@@ -1,14 +1,12 @@
-//! `sdp_intents_check_call::relay_payer` states where each relay instruction takes the
+//! `intents_check_call::relay_payer` states where each relay instruction takes the
 //! transaction's payer, for the Kora gateway, a relayer's wallet and the verifier module. The
 //! program states it in its `Accounts` structs. This test reads the program's source and fails
 //! when the two disagree, as they did when `register` took a payer that the table did not name.
 
 use std::path::{Path, PathBuf};
 
-use sdp_intents_check_call::relay_payer::{
-    PayerSlot, PAYER_SLOTS, PRIVATE_EARN, RELAY_SHAPES, SHIELD_DEPOSITOR_FROM_END,
-};
-use sdp_intents_spec::Address;
+use intents_check_call::relay_payer::{PayerSlot, PAYER_SLOTS, PRIVATE_EARN, RELAY_SHAPES, SHIELD_DEPOSITOR_FROM_END};
+use intents_spec::Address;
 
 type Tested<T = ()> = Result<T, String>;
 

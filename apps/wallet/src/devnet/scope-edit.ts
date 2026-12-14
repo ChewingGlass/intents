@@ -2,7 +2,7 @@
 // scope intents together as one flow. A move runs the Vector `Migrate` that puts the wallet in its
 // own scope or in a shared one.
 
-import type { IntentRequest } from "@sdp/intents-command/fill/prepare";
+import type { IntentRequest } from "@intents/command/fill/prepare";
 
 import { fail } from "@/devnet/errors";
 import { type Planned, planIntents, run, signPlanned } from "@/devnet/intent";

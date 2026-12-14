@@ -10,11 +10,11 @@
 
 use alloc::vec::Vec;
 
-use sdp_intents_spec::builder::{StatedSteps, StepIntent, CARRIED, DERIVED};
-use sdp_intents_spec::wire::DocumentKind;
-use sdp_intents_spec::{check_step_binding, Address, Implementation, Intent, StepBinding};
+use intents_spec::builder::{StatedSteps, StepIntent, CARRIED, DERIVED};
+use intents_spec::wire::DocumentKind;
+use intents_spec::{check_step_binding, Address, Implementation, Intent, StepBinding};
 
-use sdp_intents_render::stated_step_intent;
+use intents_render::stated_step_intent;
 
 use super::intent::{build_one, Built, Resolved, Stating, Versions};
 use super::refusal::{Refusal, Stop};
@@ -116,7 +116,7 @@ fn tagged(step: StepIntent<'_>) -> Vec<u8> {
 
 /// The version accounts of the step's interface and implementation.
 fn step_versions(intent: &Intent<'_>) -> Result<[Address; 2], Refusal> {
-    let version = |kind, id| sdp_intents_engine::version_address(kind, id).ok_or(Refusal::BadIntent);
+    let version = |kind, id| intents_engine::version_address(kind, id).ok_or(Refusal::BadIntent);
 
     Ok([
         version(DocumentKind::Interface, intent.interface())?,

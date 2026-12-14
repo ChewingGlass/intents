@@ -1,6 +1,6 @@
 [package]
-name = "sdp-intents-bunker-text"
-description = "The text that an owner signs beyond the intent's part: the Vector suffix, the private bunker's suffixes and the scope rules"
+name = "intents-bunker-text"
+description = "The text that an owner signs beyond the intent's part: the private bunker's suffixes and the scope rules"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -9,8 +9,8 @@ rust-version.workspace = true
 
 [dependencies]
 bytemuck.workspace = true
-sdp-intents-render = { path = "../render" }
-sdp-intents-spec = { path = "../spec" }
+intents-render = { path = "../render" }
+intents-spec = { path = "../spec" }
 
 [dev-dependencies]
 proptest.workspace = true

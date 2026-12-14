@@ -5,7 +5,7 @@ use crate::{
     requests::plan::PlanRequest,
     Service, ServiceError,
 };
-use sdp_intents_client::remote;
+use intents_client::remote;
 use serde_json::Value;
 use std::collections::BTreeMap;
 

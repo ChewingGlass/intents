@@ -1,4 +1,4 @@
-// `@sdp/intents-verifier` in the browser. The page derives addresses and reads registry documents
+// `@intents/verifier` in the browser. The page derives addresses and reads registry documents
 // with the module's code, so a service cannot have the wallet show another account as the owner's.
 
 import type {
@@ -7,14 +7,14 @@ import type {
   ReviewedVectorText,
   VectorApproval,
   VectorTextReviewRequest,
-} from "@sdp/intents-verifier";
-import { Verifier } from "@sdp/intents-verifier";
+} from "@intents/verifier";
+import { Verifier } from "@intents/verifier";
 import { RPC_URL, SIGNING_RPC } from "@/devnet/config";
 
 let loading: Promise<Verifier> | null = null;
 
 function verifier(): Promise<Verifier> {
-  loading ??= import("@sdp/intents-verifier/verifier.wasm?url")
+  loading ??= import("@intents/verifier/verifier.wasm?url")
     .then((module) => Verifier.load(module.default))
     .catch((error: unknown) => {
       loading = null;

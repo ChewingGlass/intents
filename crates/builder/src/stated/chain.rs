@@ -2,10 +2,10 @@
 
 use alloc::vec::Vec;
 
+use intents_engine::{AccountData, Chain};
+use intents_spec::wire::DocumentKind;
+use intents_spec::{Address, REGISTRY_PROGRAM, VERSION_HEADER_LEN};
 use pinocchio::account::{AccountView, Ref};
-use sdp_intents_engine::{AccountData, Chain};
-use sdp_intents_spec::wire::DocumentKind;
-use sdp_intents_spec::{Address, REGISTRY_PROGRAM, VERSION_HEADER_LEN};
 
 use super::refusal::{Refusal, Stop};
 

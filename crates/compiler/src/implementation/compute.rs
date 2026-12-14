@@ -22,8 +22,8 @@
 //! A literal of 32 to 44 characters is an address, also when every character is a digit, such as
 //! the System program. A shorter literal is a decimal integer.
 
-use sdp_intents_spec::wire::{ComputeNodeV1, LiteralV1, ValueRefV1};
-use sdp_intents_spec::{BaseType, BinaryOp, ComputeNode, ValueRef, ValueSource, ValueType};
+use intents_spec::wire::{ComputeNodeV1, LiteralV1, ValueRefV1};
+use intents_spec::{BaseType, BinaryOp, ComputeNode, ValueRef, ValueSource, ValueType};
 
 use super::accounts::read_integer;
 use super::Build;

@@ -34,20 +34,20 @@ impl IntoResponse for WalletError {
     }
 }
 
-impl From<sdp_intents_client::ClientError> for WalletError {
-    fn from(error: sdp_intents_client::ClientError) -> Self {
+impl From<intents_client::ClientError> for WalletError {
+    fn from(error: intents_client::ClientError) -> Self {
         Self::failed("client", error.to_string())
     }
 }
 
-impl From<sdp_intents_client::MessageError> for WalletError {
-    fn from(error: sdp_intents_client::MessageError) -> Self {
+impl From<intents_client::MessageError> for WalletError {
+    fn from(error: intents_client::MessageError) -> Self {
         Self::invalid_request(error.to_string())
     }
 }
 
-impl From<sdp_intents_privacy_rings::ShieldedError> for WalletError {
-    fn from(error: sdp_intents_privacy_rings::ShieldedError) -> Self {
+impl From<intents_privacy_rings::ShieldedError> for WalletError {
+    fn from(error: intents_privacy_rings::ShieldedError) -> Self {
         Self::failed("privacyRings", format!("Privacy Rings failed: {error}"))
     }
 }

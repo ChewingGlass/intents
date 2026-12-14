@@ -2,9 +2,9 @@
 // guarantees, so no action has code here. The panel sets the dark mode of the design system on
 // itself, so it reads the same in both modes.
 
+import { short } from "@intents/command/model/addresses";
+import type { Holding } from "@intents/command/model/holdings";
 import { RiCheckLine, RiCloseLine, RiShieldLine } from "@remixicon/react";
-import { short } from "@sdp/intents-command/model/addresses";
-import type { Holding } from "@sdp/intents-command/model/holdings";
 import { Badge } from "@solana/ui/badge";
 import { Button } from "@solana/ui/button";
 import { Link } from "@solana/ui/link";

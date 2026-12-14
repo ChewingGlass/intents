@@ -1,5 +1,5 @@
-import { ServiceError } from "@sdp/intents-client/service";
-import { NOTHING_OFFERED } from "@sdp/intents-command/model/offered";
+import { ServiceError } from "@intents/client/service";
+import { NOTHING_OFFERED } from "@intents/command/model/offered";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { readMultisig } from "@/devnet/multisig-reading";

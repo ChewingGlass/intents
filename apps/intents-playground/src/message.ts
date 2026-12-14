@@ -1,6 +1,6 @@
 // The console preserves the canonical message sections and lines.
 
-import { ADDRESS_IN_TEXT } from "@sdp/intents-client/encoding";
+import { ADDRESS_IN_TEXT } from "@intents/client/encoding";
 import type { Wallet } from "@/api";
 import type { Suggestion } from "@/labels";
 import { nameOf } from "@/names";

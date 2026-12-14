@@ -1,4 +1,4 @@
-use sdp_intents_spec::Address;
+use intents_spec::Address;
 
 use crate::{TRANSACTION_INDEX_OFFSET, TREASURY_OFFSET};
 /// The multisig's last transaction index. The next vault transaction takes the index after it.

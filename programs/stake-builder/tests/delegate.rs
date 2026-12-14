@@ -7,9 +7,9 @@ use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Signer};
 use solana_address::Address;
 
-use sdp_intents_builder::refusal::Refusal as _;
-use sdp_intents_planner::PlanError;
-use sdp_intents_program_testing::{fixture_program, load_fixture_accounts, prepare, read, send, Documents};
+use intents_builder::refusal::Refusal as _;
+use intents_planner::PlanError;
+use intents_program_testing::{fixture_program, load_fixture_accounts, prepare, read, send, Documents};
 use stake_builder::refusal::Refusal;
 use stake_builder::{seed, stake_account_at};
 
@@ -41,7 +41,7 @@ struct Setup {
 }
 
 fn setup() -> Result<Setup, String> {
-    let mut svm = sdp_intents_program_testing::svm()?;
+    let mut svm = intents_program_testing::svm()?;
     svm.add_program(stake_builder::id(), BUILDER_PROGRAM).map_err(debug)?;
     svm.add_program(STAKE, &fixture_program(env!("CARGO_MANIFEST_DIR"), "stake.so")?).map_err(debug)?;
     load_fixture_accounts(&mut svm, FIXTURE_ACCOUNTS)?;

@@ -12,7 +12,7 @@ use solana_signature::Signature;
 use solana_signer::Signer as _;
 use solana_transaction::versioned::VersionedTransaction;
 
-use sdp_intents_planner::{ProviderSignature, Transaction};
+use intents_planner::{ProviderSignature, Transaction};
 
 use crate::message::{MessageVersion, WireMessage};
 use crate::relay::{runs_only_approved_text, ApprovedText};
@@ -102,7 +102,7 @@ impl Client {
         &self,
         transaction: &Transaction,
         version: MessageVersion,
-        tables: &[sdp_intents_spec::Address],
+        tables: &[intents_spec::Address],
     ) -> Result<WireMessage, ClientError> {
         let tables = self.lookup_tables(tables)?;
         let message = WireMessage::compile(transaction, self.recent_blockhash()?, version, &tables)?;
@@ -137,7 +137,7 @@ pub fn sign_new_accounts(
 
     keys.iter()
         .map(|key| {
-            let address = sdp_intents_spec::Address(key.pubkey().to_bytes());
+            let address = intents_spec::Address(key.pubkey().to_bytes());
             if !co_signers.contains(&address) {
                 let address = crate::rpc::base58(address);
                 return Err(ClientError::Relay(format!("the transaction does not need the new key {address}")));
@@ -172,8 +172,8 @@ pub fn sign(
 
 #[cfg(test)]
 mod tests {
-    use sdp_intents_planner::{Budget, Instruction};
-    use sdp_intents_spec::Address;
+    use intents_planner::{Budget, Instruction};
+    use intents_spec::Address;
     use solana_hash::Hash;
 
     use crate::message::read_transaction;
@@ -190,8 +190,8 @@ mod tests {
     /// A Vector-shaped transaction: a Verify with `signature` after its data, whose message account
     /// is `message`, then a passthrough that `mint` signs.
     fn launch(fee_payer: &Keypair, mint: &Keypair, message: Address, signature: &[u8]) -> Transaction {
-        let meta = |address, role| sdp_intents_planner::AccountMeta { address, role };
-        let readonly = |address| meta(address, sdp_intents_spec::AccountRole::Readonly);
+        let meta = |address, role| intents_planner::AccountMeta { address, role };
+        let readonly = |address| meta(address, intents_spec::AccountRole::Readonly);
         let verify = Instruction {
             program: PROGRAM,
             accounts: vec![readonly(Address([2; 32])), readonly(message)],
@@ -199,7 +199,7 @@ mod tests {
         };
         let passthrough = Instruction {
             program: Address([8; 32]),
-            accounts: vec![meta(address(mint), sdp_intents_spec::AccountRole::WritableSigner)],
+            accounts: vec![meta(address(mint), intents_spec::AccountRole::WritableSigner)],
             data: vec![1],
         };
 
@@ -220,7 +220,7 @@ mod tests {
     #[test]
     fn a_new_key_signs_only_the_approved_transaction_that_needs_it() {
         let (fee_payer, mint, other) = (Keypair::new(), Keypair::new(), Keypair::new());
-        let placeholder = sdp_intents_check_call::vector::MESSAGE_PLACEHOLDER;
+        let placeholder = intents_check_call::vector::MESSAGE_PLACEHOLDER;
         let reviewed = compiled(&launch(&fee_payer, &mint, placeholder, &[]));
         let approved = ApprovedText::new(&reviewed, SIGNATURE).unwrap();
         let submitted = compiled(&launch(&fee_payer, &mint, Address([7; 32]), &SIGNATURE));

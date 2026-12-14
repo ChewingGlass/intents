@@ -3,9 +3,9 @@
 //! interface and the implementation that the document names are values that a recipe can pass to
 //! its builder (`{inputs.<name>.interface}` and `{inputs.<name>.implementation}`).
 
-use sdp_intents_spec::registry::INDEX_SEED;
-use sdp_intents_spec::wire::{DocumentIdV1, DocumentKind};
-use sdp_intents_spec::{version_seeds, Address, BaseType, Intent, REGISTRY_PROGRAM};
+use intents_spec::registry::INDEX_SEED;
+use intents_spec::wire::{DocumentIdV1, DocumentKind};
+use intents_spec::{version_seeds, Address, BaseType, Intent, REGISTRY_PROGRAM};
 
 use crate::borsh::LENGTH_PREFIX;
 use crate::documents::Documents;

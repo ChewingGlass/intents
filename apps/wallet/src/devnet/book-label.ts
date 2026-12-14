@@ -1,11 +1,11 @@
 // A label in the owner's own book, written by the offered action that names a row's address. The
 // owner signs its text as any other, and the registry refuses a label that the book already holds.
 
-import type { CommandContext } from "@sdp/intents-command/context";
-import { prepare } from "@sdp/intents-command/fill/prepare";
-import { parse } from "@sdp/intents-command/parse";
-import { type RowAddress, rowActions } from "@sdp/intents-command/row-actions";
-import { wordsOf } from "@sdp/intents-command/words";
+import type { CommandContext } from "@intents/command/context";
+import { prepare } from "@intents/command/fill/prepare";
+import { parse } from "@intents/command/parse";
+import { type RowAddress, rowActions } from "@intents/command/row-actions";
+import { wordsOf } from "@intents/command/words";
 
 import { type Landed, landedOnDevnet } from "@/data";
 import { commandService } from "@/devnet/command-service";

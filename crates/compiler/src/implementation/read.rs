@@ -1,6 +1,6 @@
 //! A static read (`DESIGN.md`, 4.20): each output of a read interface is a computed expression.
 
-use sdp_intents_spec::RecipeKind;
+use intents_spec::RecipeKind;
 
 use super::accounts::Table;
 use super::recipe::Recipe;
@@ -46,7 +46,7 @@ impl Build<'_, '_> {
 
 #[cfg(test)]
 mod tests {
-    use sdp_intents_spec::{ComputeNode, Implementation, Interface, RecipeKind, ValueRef, ValueSource};
+    use intents_spec::{ComputeNode, Implementation, Interface, RecipeKind, ValueRef, ValueSource};
 
     use crate::diagnostic::Code;
     use crate::test_support::{edit, publishers, TOKEN_TRANSFER};
@@ -106,7 +106,7 @@ mod tests {
 
 #[cfg(test)]
 mod computed_tests {
-    use sdp_intents_spec::{BinaryOp, ComputeNode, Implementation, ValueRef, ValueSource};
+    use intents_spec::{BinaryOp, ComputeNode, Implementation, ValueRef, ValueSource};
 
     use crate::diagnostic::Code;
     use crate::test_support::{edit, publishers};

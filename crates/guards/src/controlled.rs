@@ -8,9 +8,9 @@ use core::ops::Range;
 
 use alloc::vec::Vec;
 
-use sdp_intents_engine::token::{CLOSE_AUTHORITY_TAG, OWNER};
-use sdp_intents_engine::DeclaredKind;
-use sdp_intents_spec::Address;
+use intents_engine::token::{CLOSE_AUTHORITY_TAG, OWNER};
+use intents_engine::DeclaredKind;
+use intents_spec::Address;
 
 use crate::guards::GuardedAccount;
 use crate::kinds::{authorities, key_at, AccountState};

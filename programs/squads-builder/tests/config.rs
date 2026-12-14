@@ -5,8 +5,8 @@
 mod common;
 
 use anchor_v2_testing::{Keypair, Signer};
-use sdp_intents_program_testing::{prepare, send as send_plan, Documents};
-use sdp_intents_squads as squads;
+use intents_program_testing::{prepare, send as send_plan, Documents};
+use intents_squads as squads;
 
 use common::{debug, send, solana, spec, squad, Squad, SOL};
 
@@ -23,7 +23,7 @@ fn definition(path: &str) -> Result<String, String> {
 
 /// The plan of `chewing.glass/multisig.{name}` by `squads.v4.{name}`, with `inputs` after the member,
 /// the multisig, and the index. `fee_payer` pays the fee and the rent.
-fn plan(squad: &Squad, name: &str, inputs: &str, fee_payer: &Keypair) -> Result<sdp_intents_planner::Plan, String> {
+fn plan(squad: &Squad, name: &str, inputs: &str, fee_payer: &Keypair) -> Result<intents_planner::Plan, String> {
     let member = squad.members.first().ok_or("no member")?.pubkey();
     let intent = format!(
         r#"{{

@@ -1,11 +1,11 @@
 //! The builder library. A builder is an instruction that returns the instructions of one operation,
-//! in the layouts of `sdp_intents_spec::builder`. The service simulates it, and `begin_intent` calls
+//! in the layouts of `intents_spec::builder`. The service simulates it, and `begin_intent` calls
 //! it by CPI. The library writes the layouts and picks the mode, so a builder author writes only the
 //! operation, the same way for both modes:
 //!
 //! ```
 //! use pinocchio::{account::AccountView, address::Address};
-//! use sdp_intents_builder::{Build, BuildError, Meta};
+//! use intents_builder::{Build, BuildError, Meta};
 //!
 //! /// `accounts` are the accounts after the implementation's: in Anchor v2, `ctx.remaining_accounts()`.
 //! /// `bumps` is the argument that the implementation passes as `{builder.bumps}`.

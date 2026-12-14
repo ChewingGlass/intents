@@ -1,7 +1,7 @@
 //! The answer of a review and the fields that a review request reads.
 
-use sdp_intents_planner::json::from_base58;
-use sdp_intents_spec::Address;
+use intents_planner::json::from_base58;
+use intents_spec::Address;
 use serde_json::Value;
 
 pub(crate) enum Review {

@@ -1,6 +1,6 @@
 // Base58 addresses: a check for a pasted one, and a short form for a label.
 
-import { fromBase58 } from "@sdp/intents-client/encoding";
+import { fromBase58 } from "@intents/client/encoding";
 
 /// Whether `text` is base58 that decodes to 32 bytes.
 export function isAddress(text: string): boolean {

@@ -1,6 +1,6 @@
 //! The JSON spellings of the values that a document holds.
 
-use sdp_intents_spec::{Encoding, ValueType};
+use intents_spec::{Encoding, ValueType};
 use serde_json::Value;
 
 use super::DecompileError;
@@ -58,7 +58,7 @@ pub(super) fn encoding_name(wire: Encoding) -> Result<&'static str, DecompileErr
 
 /// A seed of printable ASCII is `utf8` text, with its braces escaped. Every other literal is `hex`.
 pub(super) fn literal(bytes: &[u8], place: LiteralPlace) -> Value {
-    let printable = !bytes.is_empty() && sdp_intents_spec::text::signable_value(bytes);
+    let printable = !bytes.is_empty() && intents_spec::text::signable_value(bytes);
     let text = std::str::from_utf8(bytes).ok().filter(|_| printable && place == LiteralPlace::Seed);
 
     match text {

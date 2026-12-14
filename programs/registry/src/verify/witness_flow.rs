@@ -10,11 +10,11 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
-use sdp_intents_engine::{Payers, Recipe};
-use sdp_intents_render::{stated_step_intent, Column, Values};
-use sdp_intents_spec::builder::StepIntent;
-use sdp_intents_spec::wire::DocumentKind;
-use sdp_intents_spec::RecipeKind;
+use intents_engine::{Payers, Recipe};
+use intents_render::{stated_step_intent, Column, Values};
+use intents_spec::builder::StepIntent;
+use intents_spec::wire::DocumentKind;
+use intents_spec::RecipeKind;
 
 use crate::error::RegistryError;
 use crate::state::{spec_address, version};
@@ -28,7 +28,7 @@ use crate::verify::{refused, registry};
 /// in the accounts after the witness's versions, and `chain_start` and `chain_len` place its chain
 /// there. `instructions` is its count of the witness's instructions. Its intent is its exact
 /// versions when it derives from the flow, or else the whole intent
-/// (`sdp_intents_spec::builder::StepIntent::read_tagged`).
+/// (`intents_spec::builder::StepIntent::read_tagged`).
 #[derive(AnchorDeserialize)]
 #[cfg_attr(test, derive(AnchorSerialize))]
 pub(crate) struct StepArgsV1<'a> {
@@ -116,7 +116,7 @@ pub(crate) fn check(
     let publishers = [publisher(accounts, *implementation)?];
     let part = values.nested_part(&publishers, Column::Message, shown.checks).map_err(not_rendered)?;
 
-    Ok(sdp_intents_render::flow_text(&part, &messages))
+    Ok(intents_render::flow_text(&part, &messages))
 }
 
 /// The output binds every step, so a step that the flow does not name would be bound but never

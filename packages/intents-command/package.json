@@ -1,5 +1,5 @@
 {
-  "name": "@sdp/intents-command",
+  "name": "@intents/command",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -17,7 +17,7 @@
     "typing": "node scripts/typing.mjs"
   },
   "dependencies": {
-    "@sdp/intents-client": "workspace:*",
+    "@intents/client": "workspace:*",
     "zod": "4.6.7"
   },
   "devDependencies": {

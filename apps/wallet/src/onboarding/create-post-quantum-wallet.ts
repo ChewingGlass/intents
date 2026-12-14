@@ -2,8 +2,8 @@
 // Vector account that the key owns. The owner approves the account's first text with one passkey
 // prompt.
 
-import { base58 } from "@sdp/intents-client/encoding";
-import { type MlDsa44PublicKey, OWNER_ML_DSA_44 } from "@sdp/owner-keys/signers/ml-dsa-44";
+import { base58 } from "@intents/client/encoding";
+import { type MlDsa44PublicKey, OWNER_ML_DSA_44 } from "@intents/owner-keys/signers/ml-dsa-44";
 
 import { fail } from "@/devnet/errors";
 import { openPostQuantumWallet } from "@/devnet/ml-dsa-44-wallet";

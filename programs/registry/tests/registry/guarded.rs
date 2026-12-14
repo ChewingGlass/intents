@@ -4,9 +4,9 @@
 use anchor_lang::Address;
 use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Signer};
+use intents_planner::{Plan, VerifyError};
+use intents_program_testing::{definitions, prepare, prepare_intents, verify};
 use registry::RegistryError;
-use sdp_intents_planner::{Plan, VerifyError};
-use sdp_intents_program_testing::{definitions, prepare, prepare_intents, verify};
 
 use crate::intents::{publish_transfer, spec_address, Published};
 use crate::svm::{failure, funded, send_plan, svm, units_consumed, Failure, SOL};
@@ -61,8 +61,8 @@ fn plan(
 }
 
 fn assert_count(plan: &Plan) -> usize {
-    let asserts = |instruction: &&sdp_intents_planner::Instruction| {
-        instruction.program == spec_address(&registry::ID) && instruction.data == sdp_intents_spec::END_INTENT
+    let asserts = |instruction: &&intents_planner::Instruction| {
+        instruction.program == spec_address(&registry::ID) && instruction.data == intents_spec::END_INTENT
     };
 
     plan.transaction.instructions.iter().filter(asserts).count()

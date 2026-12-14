@@ -1,6 +1,6 @@
 // The public API for a caller that holds a command as text, such as an MCP server. Each function
 // takes the text and a `CommandContext` of plain data. The wallet's page also imports the modules
-// under these functions by their paths, such as `@sdp/intents-command/suggest`.
+// under these functions by their paths, such as `@intents/command/suggest`.
 
 import { acceptedRow } from "./accept";
 import { type CommandContext, topActing } from "./context";

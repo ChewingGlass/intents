@@ -5,10 +5,10 @@ use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Signer};
 use solana_address::Address;
 
+use intents_builder::refusal::Refusal as _;
+use intents_planner::PlanError;
+use intents_program_testing::{fixture_program, load_fixture_accounts};
 use ore_builder::refusals::Refusal;
-use sdp_intents_builder::refusal::Refusal as _;
-use sdp_intents_planner::PlanError;
-use sdp_intents_program_testing::{fixture_program, load_fixture_accounts};
 
 const BUILDER_PROGRAM: &[u8] = include_bytes!("../../../target/deploy/ore_builder.so");
 
@@ -26,7 +26,7 @@ pub struct Setup {
 
 /// `program_file` is a file of `fixtures`, and `fixture_accounts` is a `getMultipleAccounts` dump.
 pub fn setup(program: Address, program_file: &str, fixture_accounts: &str) -> Result<Setup, String> {
-    let mut svm = sdp_intents_program_testing::svm()?;
+    let mut svm = intents_program_testing::svm()?;
     svm.add_program(ore_builder::id(), BUILDER_PROGRAM).map_err(debug)?;
     svm.add_program(program, &fixture_program(env!("CARGO_MANIFEST_DIR"), program_file)?).map_err(debug)?;
     load_fixture_accounts(&mut svm, fixture_accounts)?;

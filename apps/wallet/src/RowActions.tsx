@@ -1,10 +1,10 @@
+import type { CommandContext } from "@intents/command/context";
+import type { Action } from "@intents/command/model/actions";
+import { capitalized } from "@intents/command/model/inputs";
+import type { Placement } from "@intents/command/parse";
+import { type RowAction, type RowAddress, rowActions } from "@intents/command/row-actions";
+import { templateOf } from "@intents/command/template";
 import { RiMore2Line } from "@remixicon/react";
-import type { CommandContext } from "@sdp/intents-command/context";
-import type { Action } from "@sdp/intents-command/model/actions";
-import { capitalized } from "@sdp/intents-command/model/inputs";
-import type { Placement } from "@sdp/intents-command/parse";
-import { type RowAction, type RowAddress, rowActions } from "@sdp/intents-command/row-actions";
-import { templateOf } from "@sdp/intents-command/template";
 import { Button } from "@solana/ui/button";
 import { Menu } from "@solana/ui/menu";
 

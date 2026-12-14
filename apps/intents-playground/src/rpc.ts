@@ -1,7 +1,7 @@
 // The page's JSON-RPC. The dev server forwards `/rpc` to the surfnet. A hosted build names a public
 // RPC in `VITE_PLAYGROUND_PAGE_RPC`, which the browser calls itself.
 
-import type { SigningRpc } from "@sdp/intents-verifier";
+import type { SigningRpc } from "@intents/verifier";
 
 export const PAGE_RPC = import.meta.env.VITE_PLAYGROUND_PAGE_RPC ?? "/rpc";
 

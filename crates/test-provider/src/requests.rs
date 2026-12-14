@@ -3,8 +3,8 @@ use axum::{
     Json,
 };
 
-use sdp_intents_client::message::MessageVersion;
-use sdp_intents_spec::Address;
+use intents_client::message::MessageVersion;
+use intents_spec::Address;
 use serde::{de::DeserializeOwned, Deserialize, Deserializer};
 
 use crate::error::ProviderError;
@@ -48,13 +48,13 @@ pub(crate) struct Format {
 fn address<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Address, D::Error> {
     let text = String::deserialize(deserializer)?;
 
-    sdp_intents_client::json::from_base58(&text).ok_or_else(|| serde::de::Error::custom("expected a base58 address"))
+    intents_client::json::from_base58(&text).ok_or_else(|| serde::de::Error::custom("expected a base58 address"))
 }
 
 fn optional_address<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Address>, D::Error> {
     Option::<String>::deserialize(deserializer)?
         .map(|text| {
-            sdp_intents_client::json::from_base58(&text)
+            intents_client::json::from_base58(&text)
                 .ok_or_else(|| serde::de::Error::custom("expected a base58 lookup table"))
         })
         .transpose()

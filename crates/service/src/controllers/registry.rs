@@ -3,8 +3,8 @@ use axum::{
     routing::{get, post},
     Json,
 };
-use sdp_intents_compiler::{parse_version, Id};
-use sdp_intents_spec::wire::{DocumentKind, SemverV1};
+use intents_compiler::{parse_version, Id};
+use intents_spec::wire::{DocumentKind, SemverV1};
 use serde::Deserialize;
 use serde_json::Value;
 

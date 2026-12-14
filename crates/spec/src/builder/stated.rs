@@ -15,7 +15,7 @@
 
 use crate::{SpecError, StepVersions};
 
-/// A step whose intent derives from the flow (`sdp_intents_spec::DerivedStepIntent`).
+/// A step whose intent derives from the flow (`intents_spec::DerivedStepIntent`).
 pub const DERIVED: u8 = 0;
 /// A step that carries its whole intent.
 pub const CARRIED: u8 = 1;

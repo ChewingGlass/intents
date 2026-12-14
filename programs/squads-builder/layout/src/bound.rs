@@ -1,5 +1,5 @@
 //! The intent that each stored check verifies when Squads runs it, read from the stored checks
-//! alone. A vote hashes these intents with the instructions (`sdp_intents_engine::intent_output`),
+//! alone. A vote hashes these intents with the instructions (`intents_engine::intent_output`),
 //! the read gives them to a voter, and each check verifies its own. All three call
 //! [`BoundIntent::of`], so what a vote binds is what the check verifies.
 //!
@@ -10,7 +10,7 @@
 
 use alloc::vec::Vec;
 
-use sdp_intents_engine::CheckedBy;
+use intents_engine::CheckedBy;
 
 use crate::check::{BadStoredCheck, StoredCheck};
 
@@ -20,7 +20,7 @@ pub enum BoundIntent<'a> {
     /// The intent of the message's one check.
     Whole(&'a [u8]),
     /// The step at `position` of the flow whose intent the first check holds, as the flow's build
-    /// holds it (`sdp_intents_spec::builder::StepIntent::read_tagged`).
+    /// holds it (`intents_spec::builder::StepIntent::read_tagged`).
     Step { flow_intent: &'a [u8], position: u8, step: &'a [u8] },
 }
 

@@ -3,8 +3,8 @@
 
 #![allow(clippy::unwrap_used, clippy::indexing_slicing, reason = "the helpers panic like the tests that call them")]
 
-use sdp_intents_check_call::relay_payer::{vector_fee, RELAY_COMPUTE_UNIT_LIMIT};
-use sdp_intents_planner::{AccountMeta as PlannedMeta, Instruction as PlannedCall, Transaction};
+use intents_check_call::relay_payer::{vector_fee, RELAY_COMPUTE_UNIT_LIMIT};
+use intents_planner::{AccountMeta as PlannedMeta, Instruction as PlannedCall, Transaction};
 
 use super::host::{programs, relay_call, relay_transaction, send_decoded};
 use super::*;
@@ -53,7 +53,7 @@ fn calls_of(passthrough: &PlannedCall) -> Vec<PlannedCall> {
 }
 
 fn with_calls(passthrough: &PlannedCall, calls: &[PlannedCall]) -> PlannedCall {
-    let readonly = |address| PlannedMeta { address, role: sdp_intents_spec::AccountRole::Readonly };
+    let readonly = |address| PlannedMeta { address, role: intents_spec::AccountRole::Readonly };
     let encoded = calls.iter().flat_map(|call| {
         [
             &[u8::try_from(call.accounts.len()).unwrap()][..],

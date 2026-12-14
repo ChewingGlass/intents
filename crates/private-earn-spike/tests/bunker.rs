@@ -10,7 +10,7 @@
 //! It needs what `tests/surfnet.rs` needs, the ring program built with its `private` feature
 //! (`just build-private-earn`), and the circuits' keys (`just bunker-keys`). From the repository root:
 //!
-//!   cargo test -p sdp-intents-private-earn-spike --test bunker -- --ignored --nocapture
+//!   cargo test -p intents-private-earn-spike --test bunker -- --ignored --nocapture
 
 mod common;
 
@@ -19,18 +19,18 @@ use std::time::{Duration, Instant};
 use common::{
     leg, report, share_mint, text, Services, Token, AMOUNT, FLOAT, KAMINO_USDC_VAULT, PROVER, RPC, TREE, USDC,
 };
-use sdp_intents_privacy_rings::{Amount, ShieldedWallet};
-use sdp_intents_private_earn_spike::bunker::chain::{recent_slot, registered_leaves, unspent_notes};
-use sdp_intents_private_earn_spike::bunker::notes::BunkerNote;
-use sdp_intents_private_earn_spike::bunker::owner::{derivation_message, BunkerOwner};
-use sdp_intents_private_earn_spike::bunker::program::{self as private, execute_private_hash, kept_root, users};
-use sdp_intents_private_earn_spike::bunker::prove::{prove_registration, prove_spend};
-use sdp_intents_private_earn_spike::bunker::spend::{execute_text, private_arg, Payee, ShieldText, SpendPlan};
-use sdp_intents_private_earn_spike::bunker::tree::UserTree;
-use sdp_intents_private_earn_spike::bunker::witness::{padded_text, SpendWitness};
-use sdp_intents_private_earn_spike::inner::{CheckCall, Legs};
-use sdp_intents_private_earn_spike::program;
-use sdp_intents_private_earn_spike::ring::{Deposit, RingSpend, Withdrawal};
+use intents_privacy_rings::{Amount, ShieldedWallet};
+use intents_private_earn_spike::bunker::chain::{recent_slot, registered_leaves, unspent_notes};
+use intents_private_earn_spike::bunker::notes::BunkerNote;
+use intents_private_earn_spike::bunker::owner::{derivation_message, BunkerOwner};
+use intents_private_earn_spike::bunker::program::{self as private, execute_private_hash, kept_root, users};
+use intents_private_earn_spike::bunker::prove::{prove_registration, prove_spend};
+use intents_private_earn_spike::bunker::spend::{execute_text, private_arg, Payee, ShieldText, SpendPlan};
+use intents_private_earn_spike::bunker::tree::UserTree;
+use intents_private_earn_spike::bunker::witness::{padded_text, SpendWitness};
+use intents_private_earn_spike::inner::{CheckCall, Legs};
+use intents_private_earn_spike::program;
+use intents_private_earn_spike::ring::{Deposit, RingSpend, Withdrawal};
 use solana_address::Address;
 use solana_instruction::Instruction;
 use solana_keypair::Keypair;
@@ -295,7 +295,7 @@ impl Bunker {
     fn prove_pool(
         &self,
         plan: &SpendPlan<'_>,
-        draft: sdp_intents_private_earn_spike::ring::RingDraft,
+        draft: intents_private_earn_spike::ring::RingDraft,
         hash: [u8; 32],
     ) -> Result<RingSpend, String> {
         let started = Instant::now();

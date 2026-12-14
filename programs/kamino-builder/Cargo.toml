@@ -24,16 +24,16 @@ anchor-lang.workspace = true
 klend-interface = "=0.6.0"
 kvault-interface = "=0.1.0"
 pinocchio.workspace = true
-sdp-intents-builder = { path = "../../crates/builder" }
+intents-builder = { path = "../../crates/builder" }
 solana-instruction-2 = { package = "solana-instruction", version = "=2.3.3", default-features = false }
 solana-pubkey = { version = "=2.4.0", default-features = false }
 
 [dev-dependencies]
 anchor-v2-testing.workspace = true
 bytemuck.workspace = true
-sdp-intents-planner = { path = "../../crates/planner" }
-sdp-intents-program-testing = { path = "../../crates/program-testing" }
-sdp-intents-spec.workspace = true
+intents-planner = { path = "../../crates/planner" }
+intents-program-testing = { path = "../../crates/program-testing" }
+intents-spec.workspace = true
 solana-address = { version = "=2.7.0", features = ["curve25519", "decode"] }
 solana-instruction = "=3.5.1"
 

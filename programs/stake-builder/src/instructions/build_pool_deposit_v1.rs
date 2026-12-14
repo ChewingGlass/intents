@@ -11,11 +11,11 @@
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
+use intents_builder::programs::{CLOCK_SYSVAR, SYSTEM};
+use intents_builder::{Build, BuildError, Meta};
 use pinocchio::account::AccountView;
 use pinocchio::sysvars::clock::Clock;
 use pinocchio::sysvars::Sysvar;
-use sdp_intents_builder::programs::{CLOCK_SYSVAR, SYSTEM};
-use sdp_intents_builder::{Build, BuildError, Meta};
 
 use crate::refusal::{finish, Refusal, Stop};
 use crate::stake_pool::{read_pool, validator_entries, StakePoolHeadV1, ValidatorStakeInfoV1};

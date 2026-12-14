@@ -1,6 +1,6 @@
-use sdp_intents_spec::wire::{DocumentIdV1, DocumentKind, ImplementationDocV1, LiteralV1};
+use intents_spec::wire::{DocumentIdV1, DocumentKind, ImplementationDocV1, LiteralV1};
 
-use sdp_intents_spec::{
+use intents_spec::{
     check_flow_guarantees, FlowDocuments, GuaranteeError, Implementation, Interface, RecipeKind, SpecError,
     StepDocuments,
 };
@@ -20,7 +20,7 @@ impl Build<'_, '_> {
         implements: &InterfaceMatch<'_>,
         message: &[u8],
         recipe: Recipe,
-        cluster: sdp_intents_spec::Address,
+        cluster: intents_spec::Address,
     ) -> Option<Vec<u8>> {
         let name = self.pool.add(envelope.id.name.as_bytes());
         let message = self.pool.add(message);
@@ -92,8 +92,8 @@ impl Build<'_, '_> {
     fn check_document(&mut self, bytes: &[u8], kind: RecipeKind, implements: &InterfaceMatch<'_>) {
         match Implementation::parse(bytes) {
             Ok(compiled) => {
-                crate::limits::check_spec(sdp_intents_spec::limits::check_implementation(&compiled), self.sink);
-                crate::limits::check_spec(sdp_intents_spec::limits::check_implementation_hints(&compiled), self.sink);
+                crate::limits::check_spec(intents_spec::limits::check_implementation(&compiled), self.sink);
+                crate::limits::check_spec(intents_spec::limits::check_implementation_hints(&compiled), self.sink);
 
                 if kind == RecipeKind::Flow {
                     self.check_flow_guarantees(compiled, implements);

@@ -7,9 +7,9 @@
 use alloc::string::String;
 
 use anchor_lang::prelude::*;
-use sdp_intents_bunker_text::{bunker_shield_text, RecentSlot, ShieldValues};
-use sdp_intents_inner_intent::SLOT_HASHES;
-use sdp_intents_spec::Address as SpecAddress;
+use intents_bunker_text::{bunker_shield_text, RecentSlot, ShieldValues};
+use intents_inner_intent::SLOT_HASHES;
+use intents_spec::Address as SpecAddress;
 
 use crate::error::PrivateEarnError;
 use crate::pool::{self, Leg, LegWithAccounts};

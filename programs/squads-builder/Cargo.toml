@@ -21,20 +21,20 @@ no-log-ix-name = []
 anchor-lang.workspace = true
 bytemuck.workspace = true
 pinocchio.workspace = true
-sdp-intents-builder = { path = "../../crates/builder", features = ["stated-intent"] }
-sdp-intents-engine = { path = "../../crates/engine" }
-sdp-intents-guards = { path = "../../crates/guards" }
-sdp-intents-message = { path = "../../crates/message", default-features = false }
-sdp-intents-render = { path = "../../crates/render" }
-sdp-intents-spec.workspace = true
+intents-builder = { path = "../../crates/builder", features = ["stated-intent"] }
+intents-engine = { path = "../../crates/engine" }
+intents-guards = { path = "../../crates/guards" }
+intents-message = { path = "../../crates/message", default-features = false }
+intents-render = { path = "../../crates/render" }
+intents-spec.workspace = true
 solana-sha256-hasher.workspace = true
 squads-builder-layout = { path = "layout" }
 
 [dev-dependencies]
 anchor-v2-testing.workspace = true
-sdp-intents-planner = { path = "../../crates/planner" }
-sdp-intents-program-testing = { path = "../../crates/program-testing" }
-sdp-intents-squads = { path = "../../crates/squads" }
+intents-planner = { path = "../../crates/planner" }
+intents-program-testing = { path = "../../crates/program-testing" }
+intents-squads = { path = "../../crates/squads" }
 solana-account = "=4.7.0"
 solana-address = { version = "=2.7.0", features = ["curve25519", "decode"] }
 

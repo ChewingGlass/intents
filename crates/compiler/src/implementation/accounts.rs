@@ -1,7 +1,7 @@
 //! The account table, and the address sources that its entries use.
 
-use sdp_intents_spec::wire::AccountV1;
-use sdp_intents_spec::{AddressSource, BaseType, ValueRef, ValueSource};
+use intents_spec::wire::AccountV1;
+use intents_spec::{AddressSource, BaseType, ValueRef, ValueSource};
 
 use super::Build;
 use crate::diagnostic::{Code, Diagnostic};

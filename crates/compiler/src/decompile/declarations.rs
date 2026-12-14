@@ -1,8 +1,8 @@
 //! An implementation's funder slots and account kinds, as `funderSlots` and `accountKinds`,
 //! and its stated signers, as `statedSigners`.
 
-use sdp_intents_spec::wire::{AccountKindV1, FunderSlotV1};
-use sdp_intents_spec::{AddressSource, ValueRef};
+use intents_spec::wire::{AccountKindV1, FunderSlotV1};
+use intents_spec::{AddressSource, ValueRef};
 use serde_json::Value;
 
 use super::implementation::Document;

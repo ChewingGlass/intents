@@ -2,8 +2,8 @@
 // vault's book stands alone, because the registry holds each label of a book once. A suggested name
 // carries the short address, because anyone can give a token or a list entry any name.
 
-import { isAddress, short } from "@sdp/intents-command/model/addresses";
-import type { Holding } from "@sdp/intents-command/model/holdings";
+import { isAddress, short } from "@intents/command/model/addresses";
+import type { Holding } from "@intents/command/model/holdings";
 
 import type { WalletState } from "@/data";
 import { SOL_MINT } from "@/tokens";

@@ -1,7 +1,7 @@
 // The probes that a command wants and the cache does not hold, asked of the service at a rest. A
 // probe that fails is unknown, and shows nothing.
 
-import type { Candidate } from "@sdp/intents-client/service";
+import type { Candidate } from "@intents/client/service";
 import type { SlotContext } from "#/choices";
 import type { CommandContext } from "#/context";
 import type { Parsed } from "#/parse";

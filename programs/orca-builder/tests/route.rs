@@ -1,4 +1,4 @@
-//! The swap that the Orca route of `sdp-intents-service` prices, run by the builder and the
+//! The swap that the Orca route of `intents-service` prices, run by the builder and the
 //! Whirlpool program over devnet's SOL/USDC pools at one slot each. The route's test pins the same
 //! output for the same fixture (`crates/service/src/services/orca_route/tests.rs`).
 
@@ -7,7 +7,7 @@ mod common;
 
 use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Signer};
-use sdp_intents_program_testing::{fixture_program, load_fixture_accounts, send, spl_token_account, Documents};
+use intents_program_testing::{fixture_program, load_fixture_accounts, send, spl_token_account, Documents};
 use solana_address::Address;
 
 use common::{
@@ -40,7 +40,7 @@ const AMOUNT_OUT_BELOW_MINIMUM: u32 = 6036;
 
 fn setup(fixture: &str) -> Result<(LiteSVM, Wallets), String> {
     let debug = |error: &dyn core::fmt::Debug| format!("{error:?}");
-    let mut svm = sdp_intents_program_testing::svm()?;
+    let mut svm = intents_program_testing::svm()?;
     svm.add_program(orca_builder::id(), BUILDER_PROGRAM).map_err(|error| debug(&error))?;
     let whirlpool = fixture_program(env!("CARGO_MANIFEST_DIR"), "whirlpool.so")?;
     svm.add_program(WHIRLPOOL, &whirlpool).map_err(|error| debug(&error))?;

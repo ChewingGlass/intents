@@ -8,11 +8,11 @@
 //! | The stored message raises a write that no check states | the vote, the registry's guards |
 
 use anchor_v2_testing::{Keypair, Signer};
-use sdp_intents_engine::{index_address, version_address};
-use sdp_intents_message::MessageKey;
-use sdp_intents_spec::wire::DocumentKind;
-use sdp_intents_spec::{AccountRole, Address as SpecAddress, Intent};
-use sdp_intents_squads::ALL_PERMISSIONS;
+use intents_engine::{index_address, version_address};
+use intents_message::MessageKey;
+use intents_spec::wire::DocumentKind;
+use intents_spec::{AccountRole, Address as SpecAddress, Intent};
+use intents_squads::ALL_PERMISSIONS;
 use squads_builder_layout::{ExpandedCheck, StoredCheck, StoredSegment};
 
 use super::checked::{execute_directly, failed_in, store_and_approve, stored_read, Compact, CompactInstruction};
@@ -68,7 +68,7 @@ fn with_carried_step(
             let mut accounts = instruction.accounts.clone();
             // The transaction, the binding signer and the registry, then the flow's version.
             accounts.insert(3, flow_index);
-            let intent = [&[sdp_intents_spec::builder::CARRIED][..], carried].concat();
+            let intent = [&[intents_spec::builder::CARRIED][..], carried].concat();
             let forged = StoredCheck { witness, intent: &intent, ..check };
             let changed = CompactInstruction { accounts, ..instruction.clone() };
             let data = forged.write(&addresses(&changed)?).map_err(bad)?;
@@ -108,7 +108,7 @@ fn a_check_verifies_a_carried_intent_under_another_witness() {
         let witness = shown.as_witness(read.rent_payer);
         let proposer = spec_address(&setup.proposer.pubkey());
         let matches =
-            sdp_intents_program_testing::check_stated(&setup.svm, &witness, read.instructions_hash, proposer).unwrap();
+            intents_program_testing::check_stated(&setup.svm, &witness, read.instructions_hash, proposer).unwrap();
         assert!(!matches);
 
         let vote = vote_plan_of(&setup, Vote::Execute, index, &member.pubkey(), Transfer::Overdrawn).unwrap_err();

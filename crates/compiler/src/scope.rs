@@ -1,8 +1,8 @@
 //! Resolves a reference such as `{inputs.amount}` to the `ValueRefV1` that the binary form holds,
 //! with the type of the value it names.
 
-use sdp_intents_spec::wire::ValueRefV1;
-use sdp_intents_spec::{BaseType, ValueSource, ValueType};
+use intents_spec::wire::ValueRefV1;
+use intents_spec::{BaseType, ValueSource, ValueType};
 
 use crate::diagnostic::{Code, Diagnostic};
 use crate::encoding::Shape;
@@ -80,7 +80,7 @@ impl<'s> Names<'s> {
             Some(index) if self.landed.iter().any(|known| known == name) => {
                 let index = crate::limits::fit_u8(index, pointer, "landed outputs", sink)?;
 
-                Some(sdp_intents_spec::Placeholder::Landed(index).to_string())
+                Some(intents_spec::Placeholder::Landed(index).to_string())
             }
             Some(_) => {
                 sink.push(
@@ -105,7 +105,7 @@ impl<'s> Names<'s> {
         let event = self.event?;
 
         match event.field_type(field) {
-            Ok(_) => Some(sdp_intents_spec::Placeholder::Event(field).to_string()),
+            Ok(_) => Some(intents_spec::Placeholder::Event(field).to_string()),
             Err(reason) => {
                 sink.push(Diagnostic::new(Code::UnknownReference, pointer, reason));
                 None

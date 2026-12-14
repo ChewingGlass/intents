@@ -4,7 +4,7 @@
 use solana_address::Address;
 use solana_instruction::{AccountMeta, Instruction};
 
-use sdp_intents_registry_client::borsh_bytes;
+use intents_registry_client::borsh_bytes;
 
 use super::prove::PROOF_LEN;
 use crate::inner::CheckCall;

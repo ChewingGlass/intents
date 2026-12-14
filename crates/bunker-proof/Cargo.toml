@@ -1,5 +1,5 @@
 [package]
-name = "sdp-intents-bunker-proof"
+name = "intents-bunker-proof"
 workspace = "../../programs"
 description = "A bunker owner's registration and private spends, checked onchain: the text's commitment, the shared owner's identity, and the Groth16 proofs"
 version.workspace = true

@@ -1,5 +1,5 @@
-use sdp_intents_engine::Recipe;
-use sdp_intents_spec::{Address, BaseType, SpecError};
+use intents_engine::Recipe;
+use intents_spec::{Address, BaseType, SpecError};
 
 use crate::PlanError;
 

@@ -13,13 +13,13 @@ use solana_rpc_client_api::response::RpcSimulateTransactionResult;
 use solana_signature::Signature;
 use solana_transaction::versioned::VersionedTransaction;
 
-use sdp_intents_planner::{Account, ReturnData, Simulation, SimulationResult};
-use sdp_intents_spec::Address;
+use intents_planner::{Account, ReturnData, Simulation, SimulationResult};
+use intents_spec::Address;
 
 use crate::json::from_base58;
 use crate::ClientError;
 
-pub use sdp_intents_message::{solana_address, v1_message};
+pub use intents_message::{solana_address, v1_message};
 
 /// `getMultipleAccounts` takes at most 100 addresses.
 const MAX_ACCOUNTS_PER_FETCH: usize = 100;
@@ -121,8 +121,8 @@ fn parse_address(text: &str) -> Result<Address, ClientError> {
 
 #[cfg(test)]
 mod tests {
-    use sdp_intents_planner::{AccountMeta, Budget, Instruction, Transaction};
-    use sdp_intents_spec::AccountRole;
+    use intents_planner::{AccountMeta, Budget, Instruction, Transaction};
+    use intents_spec::AccountRole;
 
     use super::*;
 

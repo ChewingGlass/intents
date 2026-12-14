@@ -2,12 +2,12 @@
 //! runs as the wallet.
 #![allow(clippy::unwrap_used, reason = "the helpers panic like the tests that call them")]
 
+use intents_spec::scope::ScopeLock;
+use intents_vector_text::{vector_cancel_message, Cluster, VectorTextError};
 use registry::instruction as ix;
 use registry::RegistryError;
-use sdp_intents_spec::scope::ScopeLock;
-use sdp_intents_vector_text::{vector_cancel_message, Cluster, VectorTextError};
 
-use sdp_intents_check_call::vector::{bind_message, VectorCall, VectorCancel, VectorLane, VectorWallet};
+use intents_check_call::vector::{bind_message, VectorCall, VectorCancel, VectorLane, VectorWallet};
 
 use super::host::{as_relayed, programs, send_decoded};
 use super::scope::{install, Scopes};
@@ -204,7 +204,7 @@ fn an_ml_dsa_44_owner_cancels_with_a_buffered_signature() {
 }
 
 /// The cancel that the service builds with `VectorCall::cancel`, bound to its compiled message.
-fn service_cancel(setup: &Setup, lane: Option<&Address>) -> sdp_intents_planner::Transaction {
+fn service_cancel(setup: &Setup, lane: Option<&Address>) -> intents_planner::Transaction {
     let programs = programs(setup);
     let vector = setup.wallet.address();
     let account = setup.svm.get_account(&vector).unwrap();

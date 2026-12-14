@@ -2,14 +2,14 @@
 // the proposal's state allows, and that the service finds to fit: an implementation applies to the
 // command and each of its reads answers. A button starts its command in the multisig's own bar.
 
+import type { CommandContext } from "@intents/command/context";
+import { commandFits } from "@intents/command/fill/fit";
+import type { CommandService } from "@intents/command/fill/service";
+import { SCOPE_LABEL_KIND } from "@intents/command/model/live";
+import { type Placement, parse } from "@intents/command/parse";
+import { type RowAction, valuesRowActions } from "@intents/command/row-actions";
+import { wordsOf } from "@intents/command/words";
 import { RiMore2Line } from "@remixicon/react";
-import type { CommandContext } from "@sdp/intents-command/context";
-import { commandFits } from "@sdp/intents-command/fill/fit";
-import type { CommandService } from "@sdp/intents-command/fill/service";
-import { SCOPE_LABEL_KIND } from "@sdp/intents-command/model/live";
-import { type Placement, parse } from "@sdp/intents-command/parse";
-import { type RowAction, valuesRowActions } from "@sdp/intents-command/row-actions";
-import { wordsOf } from "@sdp/intents-command/words";
 import { Button } from "@solana/ui/button";
 import { Menu } from "@solana/ui/menu";
 import { useQueries } from "@tanstack/react-query";

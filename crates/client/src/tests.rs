@@ -1,6 +1,6 @@
 use super::*;
-use sdp_intents_compiler::Catalog;
-use sdp_intents_spec::Address;
+use intents_compiler::Catalog;
+use intents_spec::Address;
 
 #[test]
 fn each_scratch_address_is_new() {

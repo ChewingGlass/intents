@@ -1,4 +1,4 @@
-use sdp_intents_spec::{BaseType, ValueType};
+use intents_spec::{BaseType, ValueType};
 
 use crate::diagnostic::{Code, Diagnostic};
 use crate::reader::{list, Node, Sink};

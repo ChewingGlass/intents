@@ -1,5 +1,5 @@
-import { base58, fromBase58, fromBase64 } from "@sdp/intents-client/encoding";
-import type { LabelEntry } from "@sdp/intents-client/service";
+import { base58, fromBase58, fromBase64 } from "@intents/client/encoding";
+import type { LabelEntry } from "@intents/client/service";
 
 import { dataView, hash, utf8 } from "@/devnet/bytes";
 import { fail } from "@/devnet/errors";

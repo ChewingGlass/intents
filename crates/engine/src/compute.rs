@@ -5,9 +5,9 @@
 //!
 //! Offchain only: the table of values exceeds the SBF stack frame, and no program reads a quote.
 
-use sdp_intents_spec::limits::COMPUTE_NODES;
-use sdp_intents_spec::wire::ComputeNodeV1;
-use sdp_intents_spec::{Address, BaseType, BinaryOp, ComputeNode, SpecError, ValueRef, ValueSource, ValueType};
+use intents_spec::limits::COMPUTE_NODES;
+use intents_spec::wire::ComputeNodeV1;
+use intents_spec::{Address, BaseType, BinaryOp, ComputeNode, SpecError, ValueRef, ValueSource, ValueType};
 
 use crate::borsh::LENGTH_PREFIX;
 use crate::rent::{rent_exempt_minimum, RENT_SYSVAR};

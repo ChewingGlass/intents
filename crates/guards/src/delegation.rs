@@ -1,8 +1,8 @@
 use alloc::vec::Vec;
 
-use sdp_intents_engine::token::{Delegation, DelegationState, TokenIdentity};
-use sdp_intents_engine::Condition;
-use sdp_intents_spec::Address;
+use intents_engine::token::{Delegation, DelegationState, TokenIdentity};
+use intents_engine::Condition;
+use intents_spec::Address;
 
 use crate::GuardError;
 
@@ -67,8 +67,8 @@ pub(crate) fn delegation_rules(conditions: &[Condition]) -> Result<Vec<Delegatio
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sdp_intents_engine::token::{DELEGATED_AMOUNT, DELEGATE_TAG, MINT, OWNER, TOKEN_PROGRAM};
-    use sdp_intents_engine::Payers;
+    use intents_engine::token::{DELEGATED_AMOUNT, DELEGATE_TAG, MINT, OWNER, TOKEN_PROGRAM};
+    use intents_engine::Payers;
 
     use crate::guards::{GuardInputs, GuardedAccount, Scope};
     use crate::SnapshotView;

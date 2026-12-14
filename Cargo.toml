@@ -8,8 +8,9 @@ members = [
     "crates/planner",
     "crates/render",
     "crates/bunker-text",
+    "crates/vector-message",
     "crates/owner-schemes",
-    "crates/bunker-wire",
+    "crates/compact-invocation",
     "crates/orca-ticks",
     "crates/message",
     "crates/verifier-wasm",
@@ -45,20 +46,21 @@ clap = { version = "=4.6.7", features = ["derive", "env"] }
 # Property tests of the parsers and the compiler. Tests only.
 proptest = "=1.7.0"
 bytemuck = { version = "=1.25.2", features = ["derive", "min_const_generics"] }
-sdp-intents-compiler = { path = "crates/compiler" }
-sdp-intents-client = { path = "crates/client" }
-sdp-intents-engine = { path = "crates/engine" }
-sdp-intents-guards = { path = "crates/guards" }
-sdp-intents-message = { path = "crates/message" }
-sdp-intents-check-call = { path = "crates/check-call" }
-sdp-intents-planner = { path = "crates/planner" }
-sdp-intents-privacy-rings = { path = "crates/privacy-rings" }
-sdp-intents-registry-client = { path = "crates/registry-client" }
-sdp-intents-squads = { path = "crates/squads" }
-sdp-intents-render = { path = "crates/render" }
-sdp-intents-bunker-text = { path = "crates/bunker-text" }
-sdp-intents-owner-schemes = { path = "crates/owner-schemes" }
-sdp-intents-spec = { path = "crates/spec" }
+intents-compiler = { path = "crates/compiler" }
+intents-client = { path = "crates/client" }
+intents-engine = { path = "crates/engine" }
+intents-guards = { path = "crates/guards" }
+intents-message = { path = "crates/message" }
+intents-check-call = { path = "crates/check-call" }
+intents-planner = { path = "crates/planner" }
+intents-privacy-rings = { path = "crates/privacy-rings" }
+intents-registry-client = { path = "crates/registry-client" }
+intents-squads = { path = "crates/squads" }
+intents-render = { path = "crates/render" }
+intents-bunker-text = { path = "crates/bunker-text" }
+intents-vector-message = { path = "crates/vector-message" }
+intents-owner-schemes = { path = "crates/owner-schemes" }
+intents-spec = { path = "crates/spec" }
 serde_json = { version = "=1.0.154", features = ["preserve_order"] }
 sha2 = "=0.11.1"
 # A range, not an exact pin: the engine is built by this workspace and by `programs/`. LiteSVM
@@ -102,7 +104,7 @@ overflow-checks = true
 [profile.release.package.bunker-spend-small-verifier]
 overflow-checks = true
 
-[profile.release.package.sdp-intents-bunker-proof]
+[profile.release.package.intents-bunker-proof]
 overflow-checks = true
 
 [profile.release.package.squads-builder-layout]

@@ -2,8 +2,8 @@
 
 use sha2::{Digest, Sha256};
 
-use sdp_intents_spec::wire::{DocumentIdV1, PodU16, SemverV1};
-use sdp_intents_spec::{Address, NameHasher};
+use intents_spec::wire::{DocumentIdV1, PodU16, SemverV1};
+use intents_spec::{Address, NameHasher};
 
 /// SHA-256 through `sha2`, which binds a document's name to its id's name hash.
 pub struct Sha256Hasher;
@@ -29,7 +29,7 @@ impl Id {
         })?;
 
         [organization, name].iter().try_for_each(|part| {
-            if sdp_intents_spec::is_id_part(part.as_bytes()) {
+            if intents_spec::is_id_part(part.as_bytes()) {
                 Ok(())
             } else {
                 Err(format!("`{part}` in `{text}` can hold only letters, digits, `.`, `-`, and `_`"))

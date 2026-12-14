@@ -1,8 +1,6 @@
+use intents_planner::{AccountMap, CheckStep, Funder, ReadRequest, ReadResult, ReadStep, Reader, StatedCheck, Witness};
+use intents_spec::Address;
 use litesvm::LiteSVM;
-use sdp_intents_planner::{
-    AccountMap, CheckStep, Funder, ReadRequest, ReadResult, ReadStep, Reader, StatedCheck, Witness,
-};
-use sdp_intents_spec::Address;
 
 use crate::{fetch, simulate, Documents, SCRATCH};
 

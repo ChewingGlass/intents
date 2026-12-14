@@ -44,8 +44,8 @@ use core::fmt;
 
 use alloc::vec::Vec;
 
-use sdp_intents_engine::EngineError;
-use sdp_intents_spec::{AccountRole, Address};
+use intents_engine::EngineError;
+use intents_spec::{AccountRole, Address};
 
 #[cfg(not(target_os = "solana"))]
 pub use controlled::declared_authorities_hold;

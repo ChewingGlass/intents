@@ -1,13 +1,13 @@
 // What the playground reads from the service and the local wallet, as react-query queries. Each
 // query's key names what it reads, so a component asks for data and never fetches it by hand.
 
-import { type Connected, connectedWallet } from "@sdp/intents-client/browser-wallet";
+import { type Connected, connectedWallet } from "@intents/client/browser-wallet";
 import {
   type InterfaceDefinition,
   interfaceForm,
   type Published,
   ServiceError,
-} from "@sdp/intents-client/service";
+} from "@intents/client/service";
 import {
   keepPreviousData,
   QueryClient,

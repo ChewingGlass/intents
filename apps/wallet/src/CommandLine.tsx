@@ -3,10 +3,9 @@
 // the Sign button signs a complete command. Every row and chip is a button, so a command can be
 // written by clicking alone.
 
-import { RiArrowRightLine } from "@remixicon/react";
-import { acceptedRow, replacedText } from "@sdp/intents-command/accept";
-import type { CommandContext } from "@sdp/intents-command/context";
-import { foldedFiller } from "@sdp/intents-command/fold";
+import { acceptedRow, replacedText } from "@intents/command/accept";
+import type { CommandContext } from "@intents/command/context";
+import { foldedFiller } from "@intents/command/fold";
 import {
   enterResult,
   FIRST,
@@ -14,13 +13,14 @@ import {
   highlightedIndex,
   steppedHighlight,
   tabInsert,
-} from "@sdp/intents-command/highlight";
-import { browse } from "@sdp/intents-command/history";
-import { slotPlacement } from "@sdp/intents-command/jump";
-import type { Parsed, Placement, Role } from "@sdp/intents-command/parse";
-import { checked, isComplete } from "@sdp/intents-command/problems";
-import { type Hint, hintAt, type Suggestion } from "@sdp/intents-command/suggest";
-import { wordsOf } from "@sdp/intents-command/words";
+} from "@intents/command/highlight";
+import { browse } from "@intents/command/history";
+import { slotPlacement } from "@intents/command/jump";
+import type { Parsed, Placement, Role } from "@intents/command/parse";
+import { checked, isComplete } from "@intents/command/problems";
+import { type Hint, hintAt, type Suggestion } from "@intents/command/suggest";
+import { wordsOf } from "@intents/command/words";
+import { RiArrowRightLine } from "@remixicon/react";
 import { Button } from "@solana/ui/button";
 import { GROUP_LABEL, ITEM, LIST_VARS } from "@solana/ui/surfaces";
 import {

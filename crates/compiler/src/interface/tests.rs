@@ -1,7 +1,7 @@
 use super::*;
 use crate::diagnostic::Code;
 use crate::test_support::{edit, publishers, SOLANA_ORG, TOKEN_TRANSFER};
-use sdp_intents_spec::Interface;
+use intents_spec::Interface;
 #[test]
 fn compiles_token_transfer() {
     let compiled = compile_interface(TOKEN_TRANSFER, &publishers()).unwrap();
@@ -100,8 +100,8 @@ fn compiles_reads_and_input_sources() {
     assert_eq!(interface.read_inputs(read).unwrap().len(), 2);
     assert!(matches!(
         interface.input_source(4),
-        Ok(Some(sdp_intents_spec::InputSource::Default(sdp_intents_spec::ValueRef {
-            source: sdp_intents_spec::ValueSource::Literal,
+        Ok(Some(intents_spec::InputSource::Default(intents_spec::ValueRef {
+            source: intents_spec::ValueSource::Literal,
             ..
         })))
     ));
@@ -155,10 +155,7 @@ fn a_minor_version_can_add_input_sources() {
     let later = quote_catalog().compile_interface(&later_text).unwrap().bytes.clone();
 
     assert_eq!(
-        sdp_intents_spec::check_minor_successor(
-            &Interface::parse(&earlier).unwrap(),
-            &Interface::parse(&later).unwrap()
-        ),
+        intents_spec::check_minor_successor(&Interface::parse(&earlier).unwrap(), &Interface::parse(&later).unwrap()),
         Ok(())
     );
 }
@@ -293,7 +290,7 @@ fn an_amount_can_be_a_literal() {
     let interface = Interface::parse(&compiled.bytes).unwrap();
     let max = interface.post_conditions().unwrap()[0].args[2];
 
-    assert_eq!(max.source, u8::from(sdp_intents_spec::ValueSource::Literal));
+    assert_eq!(max.source, u8::from(intents_spec::ValueSource::Literal));
     assert_eq!(interface.literal_amount(max.index), Ok(0));
 
     let refused = [
@@ -316,7 +313,7 @@ fn an_output_can_be_optional() {
     let compiled = publishers().compile_interface(&newer).map(|compiled| compiled.bytes.clone()).unwrap();
     let interface = Interface::parse(&compiled).unwrap();
     let output = *interface.outputs().unwrap().first().unwrap();
-    assert!(output.optional() && output.value_type().unwrap().base == sdp_intents_spec::BaseType::U64);
+    assert!(output.optional() && output.value_type().unwrap().base == intents_spec::BaseType::U64);
 
     let address = edit(&newer, r#""type": "u64", "optional": true"#, r#""type": "address", "optional": true"#);
     assert!(publishers().compile_interface(&address).is_err());
@@ -343,7 +340,7 @@ fn a_ranked_input_round_trips() {
     let bytes = compile_swap(&ranked).unwrap();
     let interface = Interface::parse(&bytes).unwrap();
     let min_out = interface.inputs().unwrap().get(4).copied().unwrap();
-    assert_eq!(min_out.rank(), Ok(Some(sdp_intents_spec::Rank::Higher)));
+    assert_eq!(min_out.rank(), Ok(Some(intents_spec::Rank::Higher)));
 
     let decompiled =
         crate::decompile_interface(&bytes, &crate::Organizations::from([(SOLANA_ORG, "chewing.glass".to_owned())]));
@@ -388,8 +385,8 @@ fn an_amount_display_names_a_mint_by_address() {
     let interface = Interface::parse(&compiled.bytes).unwrap();
     let amount = interface.inputs().unwrap().get(3).copied().unwrap();
     let mint = amount.amount_mint().unwrap();
-    assert_eq!(mint.source, sdp_intents_spec::ValueSource::Address);
-    assert_eq!(interface.amount_unit(mint), Ok(sdp_intents_spec::AmountUnit::Mint(mint)));
+    assert_eq!(mint.source, intents_spec::ValueSource::Address);
+    assert_eq!(interface.amount_unit(mint), Ok(intents_spec::AmountUnit::Mint(mint)));
 
     let decompiled = crate::decompile_interface(
         &compiled.bytes,
@@ -411,8 +408,8 @@ fn a_postcondition_names_a_mint_by_address() {
     let compiled = compile_interface(&sol, &publishers()).unwrap();
     let interface = Interface::parse(&compiled.bytes).unwrap();
     let mint = interface.post_conditions().unwrap().first().unwrap().args[1];
-    assert_eq!(mint.source, u8::from(sdp_intents_spec::ValueSource::Address));
-    assert_eq!(interface.addresses().unwrap().get(usize::from(mint.index)), Some(&sdp_intents_spec::Address([0; 32])));
+    assert_eq!(mint.source, u8::from(intents_spec::ValueSource::Address));
+    assert_eq!(interface.addresses().unwrap().get(usize::from(mint.index)), Some(&intents_spec::Address([0; 32])));
 
     let organizations = crate::Organizations::from([(SOLANA_ORG, "chewing.glass".to_owned())]);
     let text = serde_json::to_string(&crate::decompile_interface(&compiled.bytes, &organizations).unwrap()).unwrap();

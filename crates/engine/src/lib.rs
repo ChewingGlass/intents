@@ -1,7 +1,7 @@
 //! Turns an intent and its implementations into instructions. The service and the registry program run the
 //! same code.
 //!
-//! The engine reads the views of `sdp-intents-spec`. It never fetches an account, and it allocates
+//! The engine reads the views of `intents-spec`. It never fetches an account, and it allocates
 //! nothing. The caller holds the accounts behind [`Chain`]:
 //!
 //! 1. [`Recipe::parse`] checks that the intent fits the interface and the implementation.
@@ -13,8 +13,8 @@
 //!    rounds. The data borrows from the documents and the chain.
 //!
 //! ```
-//! use sdp_intents_engine::{Chain, EngineError, Payers, Recipe, Resolution};
-//! use sdp_intents_spec::Address;
+//! use intents_engine::{Chain, EngineError, Payers, Recipe, Resolution};
+//! use intents_spec::Address;
 //!
 //! /// The service's account cache. `fetch` loads accounts with one `getMultipleAccounts`.
 //! trait Cache: Chain {

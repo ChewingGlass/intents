@@ -5,13 +5,13 @@
 use anchor_lang::Address;
 use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Signer};
+use intents_planner::{Plan, VerifyError};
+use intents_program_testing::{definitions, prepare_intents, verify};
 use registry::RegistryError;
-use sdp_intents_planner::{Plan, VerifyError};
-use sdp_intents_program_testing::{definitions, prepare_intents, verify};
 
 use crate::intents::{publish_transfer, spec_address, system_transfer, Published};
 use crate::svm::{failure, funded, send_plan, svm, Failure, SOL};
-use sdp_intents_spec::wire::DocumentKind;
+use intents_spec::wire::DocumentKind;
 
 struct Setup {
     svm: LiteSVM,
@@ -75,8 +75,8 @@ fn renders_the_message_of_a_plan_of_two_intents() {
 #[test]
 fn the_implementation_line_uses_its_own_organization() {
     use crate::fixture::{DocumentTarget, Organization};
-    use sdp_intents_compiler::Catalog;
-    use sdp_intents_program_testing::Documents;
+    use intents_compiler::Catalog;
+    use intents_program_testing::Documents;
 
     let mut setup = setup().unwrap();
     let publisher = Organization::create(&mut setup.svm, "publisher.example").unwrap();
@@ -233,30 +233,30 @@ fn begin_intent_checks_a_step_against_its_flow() {
         intent(&setup, SOL, "{}").replace("chewing.glass/system.token.transfer@^1", "chewing.glass/flow-transfer@^1");
     let flow_intent = catalog.compile_intent(&flow_text).unwrap().bytes;
     let step = setup.published.compile(&intent(&setup, SOL, "{}"), &setup.fee_payer.pubkey()).unwrap();
-    let context = sdp_intents_planner::FlowStep {
+    let context = intents_planner::FlowStep {
         interface: &step.interface,
         implementation: &flow,
         intent: &flow_intent,
         step: 0,
         recovery: false,
     };
-    let unapproved = sdp_intents_program_testing::prepare_flow_step(&setup.svm, &step, context).unwrap_err();
+    let unapproved = intents_program_testing::prepare_flow_step(&setup.svm, &step, context).unwrap_err();
     assert!(format!("{unapproved:?}").contains("Custom(6016)"), "{unapproved:?}");
 
     let version = crate::fixture::DocumentTarget::of(&flow).unwrap().version;
     organization.approve(&mut setup.svm, &organization.approval(&interface_index, &flow_index), &version).unwrap();
-    let plan = sdp_intents_program_testing::prepare_flow_step(&setup.svm, &step, context).unwrap();
+    let plan = intents_program_testing::prepare_flow_step(&setup.svm, &step, context).unwrap();
     assert!(plan.message.contains("Step: 1 of 1"), "{}", plan.message);
     assert!(plan.message.contains("\nFlow: chewing.glass/flow-transfer@1.0.0\ntransfer 1 of "), "{}", plan.message);
     assert!(plan.message.contains("\nApprovals: 1\n\nFee: "), "{}", plan.message);
     let known = [flow_intent.as_slice()];
-    let verified = sdp_intents_program_testing::verify_known(&setup.svm, &plan.transaction, &known).unwrap();
+    let verified = intents_program_testing::verify_known(&setup.svm, &plan.transaction, &known).unwrap();
     assert_eq!(verified.message, plan.message);
 
     // `begin_inner_intent` takes no flow context, so a span that a PDA signs cannot run a flow step.
     // Before the refusal, the call placed the guarded accounts one slot off, and the registry
     // refused it after the owner signed.
-    use sdp_intents_check_call::check_call::CheckCall;
+    use intents_check_call::check_call::CheckCall;
     let pda = spec_address(&setup.from.pubkey());
     let refused = CheckCall::from_plan(&plan, &[], &pda).unwrap_err();
     assert!(refused.contains("flow"), "{refused}");

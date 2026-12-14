@@ -1,10 +1,18 @@
+//! The text that a Vector account owner signs: the network and nonce suffix, the cancel text, the
+//! rent line and the relay lines. A program, the verifier and each client build the same text from
+//! these functions.
+
+#![no_std]
+
+extern crate alloc;
+
 use alloc::{format, string::String};
 use core::num::NonZeroU64;
 
-use crate::RelayFee;
-use sdp_intents_render::{base58, printed_text, rent_line};
-use sdp_intents_spec::cluster::Cluster;
-use sdp_intents_spec::Address;
+use intents_bunker_text::RelayFee;
+use intents_render::{base58, printed_text, rent_line};
+use intents_spec::cluster::Cluster;
+use intents_spec::Address;
 
 pub fn vector_message_suffix(cluster: Cluster, effective_nonce: &[u8; 32]) -> String {
     format!("\nNetwork: {}\nNonce: {}", cluster.network(), base58(&Address(*effective_nonce)))

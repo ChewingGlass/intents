@@ -13,11 +13,11 @@
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
+use intents_engine::Recipe;
+use intents_spec::builder::HashedReady;
+use intents_spec::builder_pin::BuilderPin;
 use pinocchio::cpi::{get_return_data, invoke_with_slice};
 use pinocchio::instruction::{InstructionAccount, InstructionView};
-use sdp_intents_engine::Recipe;
-use sdp_intents_spec::builder::HashedReady;
-use sdp_intents_spec::builder_pin::BuilderPin;
 
 use crate::error::RegistryError;
 use crate::state::builder_deployment::check_deployment;
@@ -51,7 +51,7 @@ impl BuilderApproval<'_> {
 pub struct Hashed {
     pub num_instructions: usize,
     pub(crate) instructions_hash: [u8; 32],
-    pub(crate) signers: Vec<sdp_intents_spec::Address>,
+    pub(crate) signers: Vec<intents_spec::Address>,
     /// The interface's outputs, in borsh.
     pub outputs: Vec<u8>,
 }
@@ -77,7 +77,7 @@ pub fn call<'a>(
     approval: BuilderApproval<'_>,
 ) -> Result<Hashed> {
     let table_len = recipe.implementation().accounts().map_err(|error| refused(error.into()))?.len();
-    let extra_accounts: Vec<sdp_intents_spec::Address> =
+    let extra_accounts: Vec<intents_spec::Address> =
         chain.views.get(table_len..).unwrap_or_default().iter().map(|view| spec_address(view.address())).collect();
 
     call_with(recipe, chain, &extra_accounts, rent_payer, stated_build, approval)
@@ -89,7 +89,7 @@ pub fn call<'a>(
 pub(crate) fn call_with<'a>(
     recipe: &Recipe<'_>,
     chain: &PassedAccounts<'a>,
-    extra_accounts: &[sdp_intents_spec::Address],
+    extra_accounts: &[intents_spec::Address],
     rent_payer: &'a AccountView,
     stated_build: &[u8],
     approval: BuilderApproval<'_>,
@@ -105,7 +105,7 @@ pub(crate) fn call_with<'a>(
     recipe.check_bound_outputs(hashed.outputs).map_err(|_| RegistryError::WrongOutputs)?;
 
     let payers = recipe.payers();
-    let pays = |signer: &sdp_intents_spec::Address| signer == payers.fee || signer == payers.rent;
+    let pays = |signer: &intents_spec::Address| signer == payers.fee || signer == payers.rent;
     require!(!hashed.signers.iter().any(pays), RegistryError::UnexpectedSigner);
 
     Ok(Hashed {
@@ -119,7 +119,7 @@ pub(crate) fn call_with<'a>(
 fn builder_call<'a>(
     recipe: &Recipe<'_>,
     chain: &PassedAccounts<'a>,
-    extra_accounts: &[sdp_intents_spec::Address],
+    extra_accounts: &[intents_spec::Address],
     rent_payer: &'a AccountView,
     stated_build: &[u8],
 ) -> Result<BuilderCall<'a>> {

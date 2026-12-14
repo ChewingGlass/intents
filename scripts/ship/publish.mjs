@@ -43,7 +43,7 @@ const cli = (ship, command, root, extra = []) => [
   "-q",
   "--locked",
   "-p",
-  "sdp-intents-cli",
+  "intents-cli",
   "--",
   command,
   "--keypair",
@@ -97,7 +97,7 @@ async function scopeDefaults(ship, door) {
     return;
   }
 
-  const command = ["cargo", "run", "-q", "--locked", "-p", "sdp-intents-cli", "--"];
+  const command = ["cargo", "run", "-q", "--locked", "-p", "intents-cli", "--"];
   const output = await step(ship, door, "scope-defaults", [
     ...command,
     "set-scope-defaults",

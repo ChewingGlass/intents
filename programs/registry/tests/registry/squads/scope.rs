@@ -4,11 +4,11 @@
 
 use anchor_v2_testing::Signer;
 use core::num::NonZeroU64;
+use intents_engine::version_address;
+use intents_planner::Plan;
+use intents_spec::Intent;
+use intents_squads::{EXECUTE, INITIATE, VOTE};
 use registry::RegistryError;
-use sdp_intents_engine::version_address;
-use sdp_intents_planner::Plan;
-use sdp_intents_spec::Intent;
-use sdp_intents_squads::{EXECUTE, INITIATE, VOTE};
 
 use super::release::{propose_release_paid_by, release_setup, vote_on_release};
 use super::*;

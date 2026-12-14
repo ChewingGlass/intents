@@ -2,10 +2,10 @@
 // this session did on top until devnet lists it. The Vector account's vault and a multisig's Squads vault
 // both show it, because the service reads the history of any address.
 
-import { short } from "@sdp/intents-command/model/addresses";
-import { formatAmount } from "@sdp/intents-command/model/holdings";
-import { SCOPE_LABEL_KIND } from "@sdp/intents-command/model/live";
-import { withoutVersion } from "@sdp/intents-command/model/offered";
+import { short } from "@intents/command/model/addresses";
+import { formatAmount } from "@intents/command/model/holdings";
+import { SCOPE_LABEL_KIND } from "@intents/command/model/live";
+import { withoutVersion } from "@intents/command/model/offered";
 import { Button } from "@solana/ui/button";
 import { Collapsible } from "@solana/ui/collapsible";
 import { Link } from "@solana/ui/link";

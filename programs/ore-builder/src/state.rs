@@ -2,8 +2,8 @@
 //! 8-byte discriminator, then the struct, so each struct here has alignment 1 and is read in place.
 
 use bytemuck::{Pod, Zeroable};
+use intents_builder::account::ProgramAccount;
 use pinocchio::address::Address;
-use sdp_intents_builder::account::ProgramAccount;
 
 use crate::{ORE_PROGRAM, STAKE_PROGRAM};
 

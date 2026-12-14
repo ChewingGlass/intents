@@ -1,0 +1,16 @@
+[package]
+name = "intents-vector-message"
+description = "The text that a Vector account owner signs beyond the intent's part: the suffix, the cancel text, the rent line and the relay lines"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+intents-bunker-text.workspace = true
+intents-render.workspace = true
+intents-spec.workspace = true
+
+[lints]
+workspace = true

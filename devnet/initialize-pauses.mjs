@@ -1,5 +1,5 @@
 // Creates the pause account of each Vector text verifier on devnet. The registry's definition pause
-// authority is in its config, which `sdp-intents init-registry --pause-authority <address> --pause-admin <address>` names:
+// authority is in its config, which `intents init-registry --pause-authority <address> --pause-admin <address>` names:
 //
 //     node devnet/initialize-pauses.mjs --dry-run [--doppler]
 //     node devnet/initialize-pauses.mjs --keypair <authority> --pause-admin <address> [--pause-authority <address>] [--doppler]

@@ -2,8 +2,8 @@
 // A request of one transaction is two calls: `POST /v1/intents`, then the wallet's `POST /send`. A
 // flow adds a `continue` call after each step.
 
-import { type Answer, type Recipe, ServiceError, type SignStep } from "@sdp/intents-client/service";
-import type { FlowCursor } from "@sdp/intents-verifier";
+import { type Answer, type Recipe, ServiceError, type SignStep } from "@intents/client/service";
+import type { FlowCursor } from "@intents/verifier";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { api, type Prover, type Wallet } from "@/api";
 import { Snippets } from "@/components/Code";

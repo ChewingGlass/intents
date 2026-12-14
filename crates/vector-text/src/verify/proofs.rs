@@ -1,13 +1,13 @@
 //! Kani harnesses of the owner's Ed25519 check, which ends the path from the registry's text to a
 //! Vector advance. The harnesses stub the Ed25519 scheme with a model. CI runs them with
-//! `cargo kani -p sdp-intents-vector-text -Z stubbing` from `programs`.
+//! `cargo kani -p intents-vector-text -Z stubbing` from `programs`.
 //!
 //! The harnesses fix every length, because CBMC unrolls a loop over a symbolic length to the whole
 //! unwind bound. They cover the raw text only, as the bunker harnesses did.
 
 use core::sync::atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering};
 
-use sdp_intents_owner_schemes::{Ed25519, OwnerScheme, SchemeError};
+use intents_owner_schemes::{Ed25519, OwnerScheme, SchemeError};
 
 use super::{TextEd25519, TextScheme};
 

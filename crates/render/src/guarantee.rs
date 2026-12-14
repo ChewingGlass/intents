@@ -1,7 +1,7 @@
 //! The sentence of each postcondition. The spec words each kind from its arguments, so no document
 //! can state more than its check covers (`DESIGN.md`, 4.1, "Guarantees").
 //!
-//! Each sentence states only what the registry's guards check (`sdp-intents-guards`). A bound holds on the
+//! Each sentence states only what the registry's guards check (`intents-guards`). A bound holds on the
 //! accounts that the intent's instructions can change, so a sentence about the state of accounts,
 //! such as a delegate, names the accounts that the intent writes. The guards of a remote build do not
 //! check an account of a kind that they do not know, so a sentence that counts accounts by kind names
@@ -11,10 +11,10 @@ use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
-use sdp_intents_engine::Chain;
-use sdp_intents_spec::mint::{NATIVE_MINT, NATIVE_MINT_DECIMALS};
-use sdp_intents_spec::wire::{PostConditionV1, RangeV1};
-use sdp_intents_spec::{Address, Check, RecipeKind, SpecError, REGISTRY_PROGRAM};
+use intents_engine::Chain;
+use intents_spec::mint::{NATIVE_MINT, NATIVE_MINT_DECIMALS};
+use intents_spec::wire::{PostConditionV1, RangeV1};
+use intents_spec::{Address, Check, RecipeKind, SpecError, REGISTRY_PROGRAM};
 
 use crate::template::{base58, with_decimals};
 use crate::values::{Table, Values};

@@ -2,7 +2,7 @@
 
 An explorer for the intents registry: an interface is an endpoint, an implementation is a
 provider behind it, and an intent is the request. It reads the registry on a local surfnet through
-`sdp-intents-service`. `packages/sdp-intents/DESIGN.md`, section 4.14, describes it. A devnet build
+`intents-service`. `packages/sdp-intents/DESIGN.md`, section 4.14, describes it. A devnet build
 runs at `registry.chewing.glass`, as "Hosted on devnet" below says.
 
 The backend's [source guide](../../crates/service/README.md) describes its controllers, request contracts, and service operations.
@@ -22,7 +22,7 @@ Each step runs in its own terminal, from the repository root.
 
    ```sh
    just build-programs idl fetch-zolana
-   cargo build -p sdp-intents-cli -p sdp-intents-service -p sdp-intents-test-provider -p sdp-intents-local-wallet
+   cargo build -p intents-cli -p intents-service -p intents-test-provider -p intents-local-wallet
    node programs/tools/deploy-surfnet.mjs
    node e2e/playground.mjs
    ```
@@ -35,15 +35,15 @@ Each step runs in its own terminal, from the repository root.
    ```sh
    node programs/tools/zolana-services.mjs &
    node adapters/jupiter.mjs &
-   ./target/debug/sdp-intents-test-provider &
-   ./target/debug/sdp-intents-local-wallet --wallets target/playground/wallets --ring-indexer http://127.0.0.1:8784 --ring-asset EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v &
-   ./target/debug/sdp-intents-service --allow-tamper --prover http://127.0.0.1:3001
+   ./target/debug/intents-test-provider &
+   ./target/debug/intents-local-wallet --wallets target/playground/wallets --ring-indexer http://127.0.0.1:8784 --ring-asset EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v &
+   ./target/debug/intents-service --allow-tamper --prover http://127.0.0.1:3001
    ```
 
 4. Build the verifier module, start the playground, then open <http://localhost:5178>:
 
    ```sh
-   pnpm --filter @sdp/intents-verifier build:wasm
+   pnpm --filter @intents/verifier build:wasm
    pnpm --filter intents-playground dev
    ```
 
@@ -95,7 +95,7 @@ nothing on a real cluster.
   /send` to the local wallet. An amount is a decimal, which the service converts with the mint's
   decimals. The answer's `progress` starts folded, because the caller only sends it back. A step to
   sign shows its message as it is, with the known name beside each address that the text holds in
-  full, and `@sdp/intents-verifier` checks it in
+  full, and `@intents/verifier` checks it in
   the browser as soon as it arrives. The verifier reads the registry from the surfnet's RPC
   through the dev server's `/rpc`, never from the service. `Sign and send` stays off until the
   verifier proves the step's message. A landed step shows each balance that it changed. A flow
@@ -107,7 +107,7 @@ nothing on a real cluster.
   when the wallet connects. To use a browser wallet, install its extension, open the playground, and
   pick it in the wallet menu. The test key is an Ed25519 key in the page. It signs messages with no
   prompt and signs no transaction.
-- Vector wallets: `#vectors` opens the panel of `@sdp/intents-client/vector-wallets`. A Vector wallet
+- Vector wallets: `#vectors` opens the panel of `@intents/client/vector-wallets`. A Vector wallet
   holds its owner's key, and the owner signs the text that the registry renders for an intent.
 - Private bunker: `e2e/bunker-private.mjs` drives the service's private routes
   (`/v1/bunker/private/*`) as a page would. The prover of `prover.worker.ts` proves a spend in a

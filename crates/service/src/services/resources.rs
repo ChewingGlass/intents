@@ -10,18 +10,18 @@ use std::collections::HashMap;
 
 use serde_json::{json, Map, Value};
 
-use sdp_intents_chain::{CachedRpc, Freshness, ProgramAccount};
-use sdp_intents_client::json::{base58, base64};
-use sdp_intents_compiler::{decompile_circuit, decompile_implementation, decompile_interface, Id, Organizations};
-use sdp_intents_planner::Account;
-use sdp_intents_registry_client::{
+use intents_chain::{CachedRpc, Freshness, ProgramAccount};
+use intents_client::json::{base58, base64};
+use intents_compiler::{decompile_circuit, decompile_implementation, decompile_interface, Id, Organizations};
+use intents_planner::Account;
+use intents_registry_client::{
     config_address, version_address, ConfigView, Deprecation, IndexView, OrganizationView, VersionEntry,
     INDEX_DISCRIMINATOR, ORGANIZATION_DISCRIMINATOR, REGISTRY_PROGRAM,
 };
 
 use crate::listing::RegistryListing;
-use sdp_intents_spec::wire::{DocumentKind, SemverV1};
-use sdp_intents_spec::{Address, Circuit, Implementation, Interface};
+use intents_spec::wire::{DocumentKind, SemverV1};
+use intents_spec::{Address, Circuit, Implementation, Interface};
 
 use crate::error::ServiceError;
 use crate::registry::{released, IndexKey, Registry, VersionChoice};
@@ -379,7 +379,7 @@ pub fn deprecation_json(deprecation: Option<Deprecation>, ids: &HashMap<Address,
 
     json!({
         "replacedBy": replaced_by,
-        "endOfLife": deprecation.end_of_life.map(sdp_intents_planner::utc_time),
+        "endOfLife": deprecation.end_of_life.map(intents_planner::utc_time),
     })
 }
 
@@ -560,7 +560,7 @@ mod tests {
         let pauser = Address([8; 32]);
         let pause_admin = Address([9; 32]);
         let data =
-            [sdp_intents_registry_client::CONFIG_DISCRIMINATOR.as_slice(), &admin.0, &[1], &pauser.0, &pause_admin.0]
+            [intents_registry_client::CONFIG_DISCRIMINATOR.as_slice(), &admin.0, &[1], &pauser.0, &pause_admin.0]
                 .concat();
         let config = |owner: &Address| {
             let mocks = [(RpcRequest::GetMultipleAccounts, config_answer(owner, &data))];

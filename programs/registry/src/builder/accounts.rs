@@ -11,10 +11,10 @@ use crate::state::wire::SemverV1;
 use crate::state::{owned_data, INDEX_SEED, ORGANIZATION_SEED};
 use anchor_lang::prelude::Address;
 use anchor_lang::{Discriminator, ToAccountMetas};
+use intents_builder::{Build, Meta, RENT_PAYER};
+use intents_spec::account_fixed;
+use intents_spec::wire::DocumentKind;
 use pinocchio::account::{AccountView, Ref};
-use sdp_intents_builder::{Build, Meta, RENT_PAYER};
-use sdp_intents_spec::account_fixed;
-use sdp_intents_spec::wire::DocumentKind;
 
 use crate::builder::document_id::DocumentId;
 use crate::builder::refusal::{Refusal, Stop};
@@ -45,7 +45,7 @@ pub fn version_address(
     version: &SemverV1,
 ) -> Result<Address, Stop> {
     let id = version_id(organization, name_hash, version);
-    let seeds = sdp_intents_spec::version_seeds(kind, &id).ok_or(Refusal::WrongKind)?;
+    let seeds = intents_spec::version_seeds(kind, &id).ok_or(Refusal::WrongKind)?;
 
     Ok(build.program_address(&seeds, &REGISTRY)?)
 }

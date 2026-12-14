@@ -1,7 +1,7 @@
 use sha2::{Digest as _, Sha256};
 
-use sdp_intents_engine::{Chain, Payers, Recipe, Resolution};
-use sdp_intents_spec::{Address, RecipeKind};
+use intents_engine::{Chain, Payers, Recipe, Resolution};
+use intents_spec::{Address, RecipeKind};
 
 use crate::plan::{builder_program, Built};
 use crate::remote::{self, RemoteAnswer, RemoteBody};

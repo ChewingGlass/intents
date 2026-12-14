@@ -6,7 +6,7 @@ import type {
   ListedIndex,
   ListedInterface,
   Registry,
-} from "@sdp/intents-client/service";
+} from "@intents/client/service";
 
 /// The organization whose section is open when the page loads.
 export const HOME_ORGANIZATION = "chewing.glass";

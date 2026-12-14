@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 
+import { derive } from "@intents/owner-keys/derive";
+import { parseMnemonic } from "@intents/owner-keys/mnemonic";
+import { DEFAULT_DERIVATION_PATH } from "@intents/owner-keys/path";
 import { ml_dsa44 } from "@noble/post-quantum/ml-dsa.js";
-import { derive } from "@sdp/owner-keys/derive";
-import { parseMnemonic } from "@sdp/owner-keys/mnemonic";
-import { DEFAULT_DERIVATION_PATH } from "@sdp/owner-keys/path";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { getWallets } from "@wallet-standard/app";
@@ -54,8 +54,8 @@ const chain = vi.hoisted(() => ({
 }));
 
 /// The page names the owner with `base58` before it connects, so the last answer is the owner.
-vi.mock("@sdp/intents-client/encoding", async (importOriginal) => {
-  const real = await importOriginal<typeof import("@sdp/intents-client/encoding")>();
+vi.mock("@intents/client/encoding", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@intents/client/encoding")>();
 
   return {
     ...real,

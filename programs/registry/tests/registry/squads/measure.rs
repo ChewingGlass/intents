@@ -3,7 +3,7 @@
 
 use anchor_v2_testing::litesvm::types::TransactionMetadata;
 use anchor_v2_testing::{Keypair, Signer};
-use sdp_intents_squads::{ALL_PERMISSIONS, EXECUTE, INITIATE, VOTE};
+use intents_squads::{ALL_PERMISSIONS, EXECUTE, INITIATE, VOTE};
 
 use super::checked::Compact;
 use super::*;
@@ -11,12 +11,9 @@ use crate::svm::send_plan;
 
 #[allow(clippy::print_stdout, reason = "a measurement prints its result")]
 fn report(path: &str, plan: &Plan, sent: &TransactionMetadata) -> Result<(), Failure> {
-    let size = sdp_intents_program_testing::v1_size(&plan.transaction).map_err(failure)?;
-    let max_cpi_accounts = sdp_intents_program_testing::built(plan)
-        .iter()
-        .map(|instruction| instruction.accounts.len())
-        .max()
-        .unwrap_or(0);
+    let size = intents_program_testing::v1_size(&plan.transaction).map_err(failure)?;
+    let max_cpi_accounts =
+        intents_program_testing::built(plan).iter().map(|instruction| instruction.accounts.len()).max().unwrap_or(0);
     println!(
         "MEASURE {path}: {} CU, {size} bytes, {max_cpi_accounts} accounts in the largest call",
         sent.compute_units_consumed
@@ -48,8 +45,7 @@ fn measure_squads_execute_of_a_stored_transfer() {
 fn measure_squads_execute_with_a_lookup_table() {
     let (mut setup, member) = keypair_setup(ALL_PERMISSIONS).unwrap();
     let plain = propose_plan(&setup, &member.pubkey()).unwrap();
-    let programs =
-        [solana(&sdp_intents_spec::Address(squads_builder::ID.to_bytes())), Address::default(), registry::ID];
+    let programs = [solana(&intents_spec::Address(squads_builder::ID.to_bytes())), Address::default(), registry::ID];
     let loadable: Vec<Address> = Compact::of_plan(&plain)
         .unwrap()
         .keys()
@@ -86,7 +82,7 @@ fn measure_add_member_propose_and_execute() {
         let documents =
             compile(&setup.organization, &interface_text, &implementation_text, &intent, &member.pubkey()).unwrap();
 
-        sdp_intents_program_testing::prepare(&setup.svm, &documents).unwrap()
+        intents_program_testing::prepare(&setup.svm, &documents).unwrap()
     };
 
     let propose = plan(&setup, "multisig.proposeAddMember", "squads.v4.proposeAddMember", &inputs);

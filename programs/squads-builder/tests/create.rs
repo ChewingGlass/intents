@@ -4,8 +4,8 @@
 mod common;
 
 use anchor_v2_testing::{Keypair, Signer};
-use sdp_intents_spec::Address;
-use sdp_intents_squads as squads;
+use intents_spec::Address;
+use intents_squads as squads;
 
 use common::{send, spec, squad, staged_build};
 

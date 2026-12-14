@@ -6,12 +6,12 @@ use std::collections::HashMap;
 use futures_util::future;
 use serde_json::json;
 
-use sdp_intents_chain::Freshness;
-use sdp_intents_compiler::IdRange;
-use sdp_intents_planner::{Account, PlanError};
-use sdp_intents_registry_client::OrganizationView;
-use sdp_intents_spec::wire::DocumentKind;
-use sdp_intents_spec::{Address, Implementation};
+use intents_chain::Freshness;
+use intents_compiler::IdRange;
+use intents_planner::{Account, PlanError};
+use intents_registry_client::OrganizationView;
+use intents_spec::wire::DocumentKind;
+use intents_spec::{Address, Implementation};
 
 use super::clone_error;
 use crate::error::ServiceError;
@@ -223,7 +223,7 @@ impl Chosen {
             .iter()
             .filter_map(|address| {
                 let account = fetched.get(address)?;
-                let owned = account.owner == sdp_intents_registry_client::REGISTRY_PROGRAM;
+                let owned = account.owner == intents_registry_client::REGISTRY_PROGRAM;
 
                 owned.then(|| candidate(&index.address, &view, *address, &account.data, false)).flatten()
             })

@@ -1,5 +1,5 @@
-import { toBase64 } from "@sdp/intents-client/encoding";
-import { OWNER_ML_DSA_44 } from "@sdp/owner-keys/signers/ml-dsa-44";
+import { toBase64 } from "@intents/client/encoding";
+import { OWNER_ML_DSA_44 } from "@intents/owner-keys/signers/ml-dsa-44";
 
 import { fail } from "@/devnet/errors";
 import { DEFAULT_WALLET_SCOPE, openOrFindWallet } from "@/devnet/new-wallet";

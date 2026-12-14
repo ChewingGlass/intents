@@ -1,12 +1,12 @@
 //! Derives the address of each account of a recipe. One pass derives every account that the chain's
 //! data allows, and names the accounts whose data the next pass needs.
 
-use sdp_intents_spec::wire::{AccountV1, NameV1, RangeV1};
+use intents_spec::wire::{AccountV1, NameV1, RangeV1};
 #[cfg(not(target_os = "solana"))]
-use sdp_intents_spec::ComputeNode;
+use intents_spec::ComputeNode;
 #[cfg(not(target_os = "solana"))]
-use sdp_intents_spec::StatedSigners;
-use sdp_intents_spec::{Address, AddressSource, Segment, SpecError};
+use intents_spec::StatedSigners;
+use intents_spec::{Address, AddressSource, Segment, SpecError};
 
 use crate::documents::Documents;
 use crate::pda::{self, ASSOCIATED_TOKEN_PROGRAM, MAX_SEEDS};

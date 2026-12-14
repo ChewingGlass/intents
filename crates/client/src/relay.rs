@@ -8,17 +8,17 @@
 //! Another key can sign a relay instruction, such as the depositor of a shield. The relayer's wallet
 //! never signs for it: the caller that owns the key adds its signature. The fee payer signs or
 //! is writable only where the relay program takes a payer, so its key never reaches the intent that
-//! the program runs. The programs refuse that onchain too (`sdp-intents-inner-intent`).
+//! the program runs. The programs refuse that onchain too (`intents-inner-intent`).
 //!
 //! A Vector intent that creates an account, such as the mint of a launch, needs the signature of a
 //! key that the caller generated. That key signs only the transaction whose owner text the caller
 //! approved ([`runs_only_approved_text`]).
 
-use sdp_intents_check_call::relay_payer::{misplaced_fee_payer, shield_depositor, PRIVATE_EARN, RELAY_SHAPES};
-use sdp_intents_check_call::vector::{ReviewedVector, SignedVector};
-use sdp_intents_message::WireMessage;
-use sdp_intents_planner::{AccountMeta, Instruction, Transaction};
-use sdp_intents_spec::{AccountRole, Address};
+use intents_check_call::relay_payer::{misplaced_fee_payer, shield_depositor, PRIVATE_EARN, RELAY_SHAPES};
+use intents_check_call::vector::{ReviewedVector, SignedVector};
+use intents_message::WireMessage;
+use intents_planner::{AccountMeta, Instruction, Transaction};
+use intents_spec::{AccountRole, Address};
 
 use crate::ClientError;
 
@@ -174,9 +174,9 @@ fn signs(meta: &AccountMeta) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use sdp_intents_planner::Budget;
+    use intents_planner::Budget;
 
-    use sdp_intents_registry_client::instruction_discriminator;
+    use intents_registry_client::instruction_discriminator;
 
     use super::*;
 
@@ -263,7 +263,7 @@ mod tests {
     /// A ring shield that only its depositor co-signs passes. Another co-signer, a depositor that
     /// does not sign, and a co-signed instruction that is no shield fail.
     mod shield {
-        use sdp_intents_check_call::relay_payer::{PRIVATE_EARN, SHIELD_PRIVATE_DECLARED};
+        use intents_check_call::relay_payer::{PRIVATE_EARN, SHIELD_PRIVATE_DECLARED};
 
         use super::*;
 

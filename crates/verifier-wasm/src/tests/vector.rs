@@ -1,15 +1,15 @@
 use base64::Engine as _;
-use sdp_intents_bunker_text::MessageAge;
-use sdp_intents_check_call::vector::{VectorCall, VectorPrograms, VectorTerms, VectorWallet};
-use sdp_intents_compiler::Catalog;
-use sdp_intents_planner::{json::from_base58, AccountMeta, Digests, Plan, PlannedIntent};
-use sdp_intents_registry_client::{
+use intents_bunker_text::MessageAge;
+use intents_check_call::vector::{VectorCall, VectorPrograms, VectorTerms, VectorWallet};
+use intents_compiler::Catalog;
+use intents_planner::{json::from_base58, AccountMeta, Digests, Plan, PlannedIntent};
+use intents_registry_client::{
     instruction_discriminator, name_hash, organization_address, scratch_address, IMPLEMENTATION_DISCRIMINATOR,
     INTERFACE_DISCRIMINATOR, ORGANIZATION_DISCRIMINATOR, REGISTRY_PROGRAM, VERSION_DOCUMENT_OFFSET,
 };
-use sdp_intents_spec::cluster::Cluster;
-use sdp_intents_spec::vector_identity::{VectorIdentityTail, VectorScope, VECTOR_KEY_OFFSET};
-use sdp_intents_spec::{AccountRole, Intent};
+use intents_spec::cluster::Cluster;
+use intents_spec::vector_identity::{VectorIdentityTail, VectorScope, VECTOR_KEY_OFFSET};
+use intents_spec::{AccountRole, Intent};
 use serde_json::Value;
 use std::num::NonZeroU64;
 
@@ -57,12 +57,12 @@ fn organization() -> Account {
 /// The own scope of `system`, without entries, as the registry stores it.
 fn own_scope(system: &Address) -> (Address, Option<Account>) {
     let mut data = vec![0; 148];
-    data[..8].copy_from_slice(&sdp_intents_spec::scope::SCOPE_DISCRIMINATOR);
+    data[..8].copy_from_slice(&intents_spec::scope::SCOPE_DISCRIMINATOR);
     data[8] = 1;
     data[9] = 2;
     data[78..82].copy_from_slice(&300u32.to_le_bytes());
 
-    (sdp_intents_registry_client::own_scope_address(system).unwrap(), Some(account(REGISTRY_PROGRAM, data)))
+    (intents_registry_client::own_scope_address(system).unwrap(), Some(account(REGISTRY_PROGRAM, data)))
 }
 
 fn clock() -> (Address, Option<Account>) {
@@ -73,10 +73,7 @@ fn clock() -> (Address, Option<Account>) {
 }
 
 fn bumped(seeds: &[&[u8]], program: &Address) -> (Address, u8) {
-    (0..=255u8)
-        .rev()
-        .find_map(|bump| sdp_intents_engine::program_address(seeds, bump, program).map(|a| (a, bump)))
-        .unwrap()
+    (0..=255u8).rev().find_map(|bump| intents_engine::program_address(seeds, bump, program).map(|a| (a, bump))).unwrap()
 }
 
 /// A Vector account that holds an Ed25519 key, with its main nonce.
@@ -232,7 +229,7 @@ impl Fixture {
             (versions.interface, Some(version(INTERFACE_DISCRIMINATOR, &compiled.interface.bytes))),
             (versions.implementation, Some(version(IMPLEMENTATION_DISCRIMINATOR, &compiled.implementation.bytes))),
             (organization_address(ORGANIZATION).unwrap(), Some(organization())),
-            (sdp_intents_spec::mint::NATIVE_MINT, None),
+            (intents_spec::mint::NATIVE_MINT, None),
         ];
         let request = json!({
             "kind": "vector",

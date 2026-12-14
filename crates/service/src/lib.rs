@@ -37,7 +37,7 @@
 //! - Each API route runs within an RPC budget that its route declares. Shared middleware enforces the budget.
 //! - The router answers `503` past [`MAX_CONCURRENT_REQUESTS`], and `504` past [`REQUEST_TIMEOUT`].
 //! - A request cannot add to the state that outlives it: only the start-up read holds the
-//!   cache's [`sdp_intents_chain::Follower`], and the cache's own sets have fixed capacities.
+//!   cache's [`intents_chain::Follower`], and the cache's own sets have fixed capacities.
 
 mod controllers;
 mod error;

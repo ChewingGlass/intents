@@ -1,5 +1,5 @@
 [package]
-name = "sdp-intents-privacy-rings"
+name = "intents-privacy-rings"
 description = "Private spends through Helius privacy rings, for the shielded recipe kind"
 version.workspace = true
 edition.workspace = true
@@ -21,7 +21,7 @@ solana-keypair = "=3.1.2"
 solana-signer = "=3.0.1"
 
 [dev-dependencies]
-sdp-intents-engine.workspace = true
+intents-engine.workspace = true
 
 [lints]
 workspace = true

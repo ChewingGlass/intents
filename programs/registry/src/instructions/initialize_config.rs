@@ -1,5 +1,5 @@
 use anchor_lang::prelude::*;
-use sdp_intents_builder::loader::{program_data_authority, LOADER};
+use intents_builder::loader::{program_data_authority, LOADER};
 
 use crate::error::RegistryError;
 use crate::state::config::RegistryConfigV1;

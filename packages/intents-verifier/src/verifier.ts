@@ -42,7 +42,7 @@ export class Verifier {
   }
 
   /// Loads the module from its bytes, or fetches it from a URL. In Node, pass the bytes of
-  /// `@sdp/intents-verifier/verifier.wasm`, because `fetch` does not read files.
+  /// `@intents/verifier/verifier.wasm`, because `fetch` does not read files.
   static async load(module: BufferSource | URL | string): Promise<Verifier> {
     return new Verifier(await WasmModule.load(module));
   }

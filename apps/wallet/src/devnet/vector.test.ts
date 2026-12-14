@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { createHash } from "node:crypto";
-import { base58, fromBase58 } from "@sdp/intents-client/encoding";
-import { ServiceError } from "@sdp/intents-client/service";
+import { base58, fromBase58 } from "@intents/client/encoding";
+import { ServiceError } from "@intents/client/service";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const posts = vi.hoisted(() => ({ calls: [] as { path: string; body: unknown }[] }));

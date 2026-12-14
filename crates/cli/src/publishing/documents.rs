@@ -1,10 +1,10 @@
 use sha2::{Digest as _, Sha256};
 
-use sdp_intents_compiler::{Catalog, CompiledCircuit, CompiledImplementation, CompiledInterface, Id};
-use sdp_intents_registry_client::{self as registry, IndexView, Publication, VERSION_DOCUMENT_OFFSET};
+use intents_compiler::{Catalog, CompiledCircuit, CompiledImplementation, CompiledInterface, Id};
+use intents_registry_client::{self as registry, IndexView, Publication, VERSION_DOCUMENT_OFFSET};
 
-use sdp_intents_spec::wire::{DocumentKind, SemverV1};
-use sdp_intents_spec::Address;
+use intents_spec::wire::{DocumentKind, SemverV1};
+use intents_spec::Address;
 
 use super::{
     implemented_index, implemented_version, place, Document, RegistryIntent, Side, Step, StepSigner, StepTransaction,
@@ -103,7 +103,7 @@ impl Sync<'_> {
             higher_version: self.neighbour(document, Side::Higher)?,
         };
 
-        let inputs = [("buffer", serde_json::Value::from(sdp_intents_client::json::base58(&buffer)))];
+        let inputs = [("buffer", serde_json::Value::from(intents_client::json::base58(&buffer)))];
         let publish = StepTransaction {
             signer: StepSigner::Authority,
             instructions: vec![publication.instruction(&document_hash)],

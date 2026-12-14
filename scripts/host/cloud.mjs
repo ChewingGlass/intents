@@ -230,7 +230,7 @@ function renderManifest(host, images) {
   const template = readFileSync(join(host.repo, "crates/service/cloud-run.yaml"), "utf8");
   const manifest = template
     .replace(
-      "REGION-docker.pkg.dev/PROJECT/intents/sdp-intents-service@sha256:DIGEST",
+      "REGION-docker.pkg.dev/PROJECT/intents/intents-service@sha256:DIGEST",
       images.service
     )
     .replace("REGION-docker.pkg.dev/PROJECT/intents/intents-kora@sha256:DIGEST", images.kora)

@@ -5,10 +5,8 @@ use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Signer};
 use solana_address::Address;
 
-use sdp_intents_planner::{Plan, PlanError};
-use sdp_intents_program_testing::{
-    fixture_program, load_fixture_accounts, prepare_recorded, spl_token_account, Documents,
-};
+use intents_planner::{Plan, PlanError};
+use intents_program_testing::{fixture_program, load_fixture_accounts, prepare_recorded, spl_token_account, Documents};
 
 pub const VAULT: Address = Address::from_str_const("HDsayqAsDWy3QvANGqh2yNraqcD8Fnjgh73Mhb3WRS5E");
 pub const USDC: Address = Address::from_str_const("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v");
@@ -49,7 +47,7 @@ pub struct Holdings {
 }
 
 pub fn setup(holdings: Holdings) -> Result<Setup, String> {
-    let mut svm = sdp_intents_program_testing::svm()?;
+    let mut svm = intents_program_testing::svm()?;
     svm.add_program(kamino_builder::id(), BUILDER_PROGRAM).map_err(debug)?;
     svm.add_program(KVAULT, &fixture_program(env!("CARGO_MANIFEST_DIR"), "kvault.so")?).map_err(debug)?;
     svm.add_program(KLEND, &fixture_program(env!("CARGO_MANIFEST_DIR"), "klend.so")?).map_err(debug)?;
@@ -73,7 +71,7 @@ fn debug(error: impl core::fmt::Debug) -> String {
 }
 
 pub fn token_address(owner: &Address, mint: &Address) -> Result<Address, String> {
-    sdp_intents_builder::offchain::find_associated_token_address(owner, mint, &TOKEN_PROGRAM)
+    intents_builder::offchain::find_associated_token_address(owner, mint, &TOKEN_PROGRAM)
         .ok_or("no token address".into())
 }
 
@@ -130,7 +128,7 @@ pub struct Measured {
     pub rounds: Vec<Round>,
 }
 
-/// `sdp_intents_program_testing::prepare`, which also measures each builder simulation. The final
+/// `intents_program_testing::prepare`, which also measures each builder simulation. The final
 /// simulation is the last one, and the plan holds its units.
 pub fn prepare(svm: &LiteSVM, documents: &Documents) -> Result<Measured, PlanError> {
     let prepared = prepare_recorded(svm, documents)?;

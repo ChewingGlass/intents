@@ -7,12 +7,12 @@ use std::time::Instant;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use sdp_intents_chain::Freshness;
-use sdp_intents_check_call::vector::{VectorCall, VectorCancel, VectorLane, VectorPrograms, VectorWallet};
-use sdp_intents_client::json::{base58, base64};
-use sdp_intents_client::message::{MessageVersion, WireMessage};
-use sdp_intents_planner::Account;
-use sdp_intents_spec::Address;
+use intents_chain::Freshness;
+use intents_check_call::vector::{VectorCall, VectorCancel, VectorLane, VectorPrograms, VectorWallet};
+use intents_client::json::{base58, base64};
+use intents_client::message::{MessageVersion, WireMessage};
+use intents_planner::Account;
+use intents_spec::Address;
 
 use crate::{Service, ServiceError};
 
@@ -47,8 +47,8 @@ pub(crate) async fn cancel(service: &Service, request: Cancel) -> Result<Value, 
     let call = VectorCall::cancel(&cancel).map_err(refused)?;
 
     let unsigned =
-        WireMessage::compile(&call.transaction, sdp_intents_client::Blockhash::default(), MessageVersion::V1, &[])?;
-    let preview = base58(&sdp_intents_client::fresh_address());
+        WireMessage::compile(&call.transaction, intents_client::Blockhash::default(), MessageVersion::V1, &[])?;
+    let preview = base58(&intents_client::fresh_address());
     let answer = json!({
         "preview": preview,
         "text": call.text,

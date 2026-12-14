@@ -1,6 +1,6 @@
 //! The definitions in `definitions`, and a catalog that compiles them.
 
-use sdp_intents_spec::Address;
+use intents_spec::Address;
 
 use crate::Catalog;
 

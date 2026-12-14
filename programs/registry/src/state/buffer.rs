@@ -2,8 +2,8 @@
 //! address is the PDA of `"buffer"`, the writer, and a `u32` that the writer picks.
 
 use anchor_lang::prelude::*;
+use intents_spec::account_fixed;
 use pinocchio::account::Ref;
-use sdp_intents_spec::account_fixed;
 
 use crate::error::RegistryError;
 use crate::state::validated::{Layout, Validated};

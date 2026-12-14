@@ -3,20 +3,20 @@
 //!
 //! The System program as a mint is SOL, which the pool trades as wrapped SOL. SOL in is wrapped in the
 //! owner's wrapped SOL account before the swap. SOL out goes to a new wrapped SOL account, which the
-//! build closes after the swap (`sdp_intents_builder::wrapped_sol`).
+//! build closes after the swap (`intents_builder::wrapped_sol`).
 
 use alloc::string::ToString;
 use alloc::vec::Vec;
 use core::num::NonZeroU16;
 
 use anchor_lang::prelude::*;
+use intents_builder::account::read;
+use intents_builder::programs::{MEMO, SYSTEM, TOKEN, TOKEN_2022};
+use intents_builder::token::token_account_amount;
+use intents_builder::wrapped_sol::{Holding, WrappedSol, WRAPPED_SOL};
+use intents_builder::{Build, BuildError, Meta};
+use intents_orca_ticks::{array_start, tick_array_window, window_holds};
 use pinocchio::error::ProgramError;
-use sdp_intents_builder::account::read;
-use sdp_intents_builder::programs::{MEMO, SYSTEM, TOKEN, TOKEN_2022};
-use sdp_intents_builder::token::token_account_amount;
-use sdp_intents_builder::wrapped_sol::{Holding, WrappedSol, WRAPPED_SOL};
-use sdp_intents_builder::{Build, BuildError, Meta};
-use sdp_intents_orca_ticks::{array_start, tick_array_window, window_holds};
 
 use crate::refusal::{finish, Refusal, Stop};
 use crate::whirlpool::{Direction, WhirlpoolHeadV1};

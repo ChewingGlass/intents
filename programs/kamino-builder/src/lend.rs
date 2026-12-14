@@ -3,15 +3,15 @@
 //! `refresh_reserve`, as the klend SDK sends them.
 //!
 //! The asset of a wrapped SOL reserve can also be the System program, for SOL. The build then moves
-//! the liquidity through the owner's wrapped SOL account (`sdp_intents_builder::wrapped_sol`).
+//! the liquidity through the owner's wrapped SOL account (`intents_builder::wrapped_sol`).
 
+use intents_builder::programs::SYSTEM;
+use intents_builder::wrapped_sol::{Holding, WrappedSol, WRAPPED_SOL};
 use klend_interface::instructions::deposit::{deposit_reserve_liquidity, DepositReserveLiquidityAccounts};
 use klend_interface::instructions::refresh::{refresh_reserve, RefreshReserveAccounts};
 use klend_interface::instructions::withdraw::{redeem_reserve_collateral, RedeemReserveCollateralAccounts};
 use klend_interface::state::Reserve;
 use pinocchio::address::Address;
-use sdp_intents_builder::programs::SYSTEM;
-use sdp_intents_builder::wrapped_sol::{Holding, WrappedSol, WRAPPED_SOL};
 use solana_instruction_2::Instruction;
 use solana_pubkey::Pubkey;
 

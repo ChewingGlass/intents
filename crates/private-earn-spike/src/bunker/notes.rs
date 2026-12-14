@@ -7,7 +7,7 @@
 
 use bunker_gadgets::notes::RECOVERY_TAG;
 pub use bunker_gadgets::notes::SLOTS;
-pub use sdp_intents_bunker_proof::RECOVERY_FIELDS;
+pub use intents_bunker_proof::RECOVERY_FIELDS;
 use solana_address::Address;
 use spr_hasher::primitives::hash_bytes;
 use spr_keypair::PublicKey;
@@ -96,7 +96,7 @@ pub fn recovery_records(owner: &BunkerOwner, outputs: &[BunkerNote]) -> Result<R
 
 /// The hash of the records, as the program checks it.
 pub fn recovery_hash(records: &Records) -> Result<[u8; 32], String> {
-    sdp_intents_bunker_proof::recovery_hash(records).map_err(|cause| format!("{cause:?}"))
+    intents_bunker_proof::recovery_hash(records).map_err(|cause| format!("{cause:?}"))
 }
 
 /// The notes of `owner` among a spend's outputs, from its recovery records. `mints` are the mints

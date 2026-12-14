@@ -9,10 +9,8 @@
 //! The remaining accounts are the call's (`crate::call`).
 
 use anchor_lang::prelude::*;
-use sdp_intents_bunker_text::bunker_execute_suffix;
-use sdp_intents_inner_intent::{
-    InnerIntent, OutputPolicy, PdaSigner, RentPolicy, SignedTextPolicy, REGISTRY, SLOT_HASHES,
-};
+use intents_bunker_text::bunker_execute_suffix;
+use intents_inner_intent::{InnerIntent, OutputPolicy, PdaSigner, RentPolicy, SignedTextPolicy, REGISTRY, SLOT_HASHES};
 
 use crate::buffer::{FloatBound, OpenFloat, BUFFER_SEED};
 use crate::call::Call;

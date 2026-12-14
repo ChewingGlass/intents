@@ -1,11 +1,7 @@
 // What the registry offers this vault: each interface with an approved implementation, its
 // definition, the approved implementations, and the organizations' lists that suggest values.
 
-import type {
-  ImplementationInput,
-  InterfaceDefinition,
-  LabelEntry,
-} from "@sdp/intents-client/service";
+import type { ImplementationInput, InterfaceDefinition, LabelEntry } from "@intents/client/service";
 
 /// `inputs` are the implementation's own inputs, which the command offers as options.
 export interface OfferedImplementation {

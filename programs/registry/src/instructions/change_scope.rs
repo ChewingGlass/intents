@@ -2,13 +2,13 @@ use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
 use bytemuck::{bytes_of, cast_slice, Zeroable};
-use sdp_intents_bunker_text::{MessageAge, ScopeKind, ScopeRule};
-use sdp_intents_spec::scope::{
+use intents_bunker_text::{MessageAge, ScopeKind, ScopeRule};
+use intents_spec::scope::{
     Scope, ScopeEntry, ScopeHeader, ScopeLimit, ScopeLock, MAX_LIMITS, SCOPE_DISCRIMINATOR, SCOPE_ENTRY_LEN,
     SCOPE_HEADER_LEN, SCOPE_SEED, SCOPE_VERSION,
 };
-use sdp_intents_spec::wire::{DocumentKind, PodU16, PodU32};
-use sdp_intents_spec::{Implementation, Interface};
+use intents_spec::wire::{DocumentKind, PodU16, PodU32};
+use intents_spec::{Implementation, Interface};
 
 use crate::error::RegistryError;
 use crate::state::{owned_data, spec_address, version, ORGANIZATION_SEED};
@@ -317,7 +317,7 @@ fn validate_entry(entry: &ScopeEntry, kind: ScopeKind, args: &ScopeEntryArgs, re
             require!(args.implementation.is_none(), RegistryError::InvalidScopeLimit);
             let id = interface.id();
 
-            sdp_intents_bunker_text::interface_key(&id.publisher, &id.name_hash, id.version.major.get())
+            intents_bunker_text::interface_key(&id.publisher, &id.name_hash, id.version.major.get())
         }
         ScopeKind::Implementation => {
             let view = args.implementation.and_then(|index| remaining.get(usize::from(index)));
@@ -333,7 +333,7 @@ fn validate_entry(entry: &ScopeEntry, kind: ScopeKind, args: &ScopeEntryArgs, re
                 RegistryError::InvalidScopeLimit
             );
 
-            let [_, _, exact, _] = sdp_intents_bunker_text::candidate_keys(implementation.id(), id);
+            let [_, _, exact, _] = intents_bunker_text::candidate_keys(implementation.id(), id);
             exact
         }
         ScopeKind::Organization | ScopeKind::Wrapper => return Err(RegistryError::InvalidScopeLimit.into()),

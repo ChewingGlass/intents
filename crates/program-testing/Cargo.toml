@@ -1,5 +1,5 @@
 [package]
-name = "sdp-intents-program-testing"
+name = "intents-program-testing"
 workspace = "../../programs"
 description = "Prepares SDP intents against LiteSVM with the planner, for the tests of the programs"
 version.workspace = true
@@ -20,11 +20,11 @@ solana-address = "=2.7.0"
 solana-hash = "=4.6.0"
 solana-instruction = "=3.5.1"
 solana-signature = "=3.5.2"
-sdp-intents-compiler = { path = "../compiler" }
-sdp-intents-message = { path = "../message" }
-sdp-intents-planner = { path = "../planner" }
-sdp-intents-registry-client = { path = "../registry-client" }
-sdp-intents-spec.workspace = true
+intents-compiler = { path = "../compiler" }
+intents-message = { path = "../message" }
+intents-planner = { path = "../planner" }
+intents-registry-client = { path = "../registry-client" }
+intents-spec.workspace = true
 serde_json = { version = "=1.0.154", features = ["preserve_order"] }
 
 [lints]

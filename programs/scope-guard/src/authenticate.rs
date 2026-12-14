@@ -1,8 +1,8 @@
 use anchor_lang::prelude::*;
+use intents_spec::scope::GuardReceiptV1;
+use intents_spec::vector_identity::{VectorIdentityTail, VECTOR_IDENTITY_TAIL_LEN};
+use intents_spec::{Address as SpecAddress, REGISTRY_PROGRAM};
 use pinocchio::sysvars::instructions::Instructions;
-use sdp_intents_spec::scope::GuardReceiptV1;
-use sdp_intents_spec::vector_identity::{VectorIdentityTail, VECTOR_IDENTITY_TAIL_LEN};
-use sdp_intents_spec::{Address as SpecAddress, REGISTRY_PROGRAM};
 use vector_signer::VectorAccount;
 
 pub(crate) const VECTOR: Address = Address::new_from_array(crate::CLUSTER.vector().0);

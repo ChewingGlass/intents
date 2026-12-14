@@ -4,14 +4,14 @@
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
+use intents_builder::account::{self, is_uninitialized, read, Slot};
+use intents_builder::programs::SYSTEM;
+use intents_builder::refusal::Refusal as _;
+use intents_builder::{Build, Meta};
 use pinocchio::address::Address;
 use pinocchio::sysvars::clock::Clock;
 use pinocchio::sysvars::rent::Rent;
 use pinocchio::sysvars::Sysvar;
-use sdp_intents_builder::account::{self, is_uninitialized, read, Slot};
-use sdp_intents_builder::programs::SYSTEM;
-use sdp_intents_builder::refusal::Refusal as _;
-use sdp_intents_builder::{Build, Meta};
 
 use crate::refusals::Refusal;
 use crate::state::{BoardV1, MinerHeadV1, MINER_LEN, SQUARES};

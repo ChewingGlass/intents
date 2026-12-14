@@ -10,13 +10,11 @@
 
 use sha2::{Digest as _, Sha256};
 
-use sdp_intents_engine::{
-    intent_output, message_form, Chain, CheckedBy, MessageInstruction, Payers, Recipe, Resolution,
-};
-use sdp_intents_render::{intent_outputs, Column, MessagePart, Name, NestedChecks, Publisher, Values};
-use sdp_intents_spec::builder::{CARRIED, DERIVED};
-use sdp_intents_spec::wire::DocumentIdV1;
-use sdp_intents_spec::{AccountRole, Address, Intent, RecipeKind};
+use intents_engine::{intent_output, message_form, Chain, CheckedBy, MessageInstruction, Payers, Recipe, Resolution};
+use intents_render::{intent_outputs, Column, MessagePart, Name, NestedChecks, Publisher, Values};
+use intents_spec::builder::{CARRIED, DERIVED};
+use intents_spec::wire::DocumentIdV1;
+use intents_spec::{AccountRole, Address, Intent, RecipeKind};
 
 use crate::plan::{organization, Built};
 use crate::registry::{fixed_accounts, intent_versions, read_version};
@@ -102,7 +100,7 @@ impl PartPlan {
 
 impl<'a> WitnessPlanner<'a> {
     pub(crate) fn new(witness: &'a Witness<'a>, expected: [u8; 32], names: Vec<Name>) -> Result<Self, PlanError> {
-        let flow = sdp_intents_spec::Implementation::parse(witness.implementation)?.recipe()? == RecipeKind::Flow;
+        let flow = intents_spec::Implementation::parse(witness.implementation)?.recipe()? == RecipeKind::Flow;
         let own = PartPlan {
             interface: witness.interface.to_vec(),
             implementation: witness.implementation.to_vec(),
@@ -251,7 +249,7 @@ impl<'a> WitnessPlanner<'a> {
     }
 
     /// Whether the built parts are a witness of the output: its instructions, and either nothing or
-    /// the witness as what checks them (`sdp_intents_engine::intent_output`). A part that holds an
+    /// the witness as what checks them (`intents_engine::intent_output`). A part that holds an
     /// intent output or names a signer cannot be a witness.
     pub(crate) fn builds_expected(&self) -> Result<bool, PlanError> {
         Ok(self.checks()?.is_some())
@@ -331,7 +329,7 @@ impl<'a> WitnessPlanner<'a> {
 
         let message = match self.flow {
             false => messages.iter().map(MessagePart::nested_text).collect(),
-            true => sdp_intents_render::flow_text(&self.flow_part(earlier, checks)?, &messages),
+            true => intents_render::flow_text(&self.flow_part(earlier, checks)?, &messages),
         };
         let display = match self.flow {
             false => displays.concat(),
@@ -342,7 +340,7 @@ impl<'a> WitnessPlanner<'a> {
             .parts
             .iter()
             .map(|part| {
-                let implementation = sdp_intents_spec::Implementation::parse_published(&part.implementation)?;
+                let implementation = intents_spec::Implementation::parse_published(&part.implementation)?;
 
                 crate::builder_pins::program_implementation(implementation)
             })
@@ -371,7 +369,7 @@ impl<'a> WitnessPlanner<'a> {
     }
 
     fn flow_publisher(&self) -> Result<Address, PlanError> {
-        Ok(sdp_intents_spec::Implementation::parse(self.witness.implementation)?.id().publisher)
+        Ok(intents_spec::Implementation::parse(self.witness.implementation)?.id().publisher)
     }
 }
 
@@ -528,7 +526,7 @@ pub(crate) fn borsh_len(len: usize) -> Result<[u8; 4], PlanError> {
     Ok(u32::try_from(len).map_err(|_| PlanError::too_long(len))?.to_le_bytes())
 }
 
-/// `IndexedInstructions` (`sdp_intents_spec::builder`) over `addresses`, which grows by each
+/// `IndexedInstructions` (`intents_spec::builder`) over `addresses`, which grows by each
 /// address that it does not hold.
 pub struct IndexedInstructionsWriter {
     pub addresses: Vec<Address>,
@@ -615,7 +613,7 @@ pub(crate) fn message_form_hash(instructions: &[Instruction]) -> Result<[u8; 32]
 }
 
 /// A step's intent as a witnessed flow holds it: its exact versions when it derives from the flow,
-/// or else the whole intent (`sdp_intents_spec::builder::StepIntent::read_tagged`).
+/// or else the whole intent (`intents_spec::builder::StepIntent::read_tagged`).
 fn tagged_step_intent(flow: &Witness<'_>, position: u8, intent: &[u8]) -> Result<Vec<u8>, PlanError> {
     match derived_step_versions(flow.implementation, flow.intent, position, intent)? {
         Some(versions) => Ok([&[DERIVED][..], &versions.to_bytes()].concat()),
@@ -736,7 +734,7 @@ fn take_vec<'d>(rest: &mut &'d [u8]) -> Option<&'d [u8]> {
 
 #[cfg(test)]
 mod tests {
-    use sdp_intents_spec::verify_args::{VerifyArgsView, DISCRIMINATOR_LEN, SEGMENT_LAYOUT_LEN};
+    use intents_spec::verify_args::{VerifyArgsView, DISCRIMINATOR_LEN, SEGMENT_LAYOUT_LEN};
 
     use super::*;
 

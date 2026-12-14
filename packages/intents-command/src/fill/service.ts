@@ -1,8 +1,8 @@
 // What preparing a command asks outside the package. The caller builds it over
-// `@sdp/intents-client`, so the package sends no request and keeps no cache of its own.
+// `@intents/client`, so the package sends no request and keeps no cache of its own.
 
-import type { GeneratedKey } from "@sdp/intents-client/new-keys";
-import type { BatchedRead, Candidate, ImplementationDefinition } from "@sdp/intents-client/service";
+import type { GeneratedKey } from "@intents/client/new-keys";
+import type { BatchedRead, Candidate, ImplementationDefinition } from "@intents/client/service";
 
 import type { IntentRequest } from "./prepare";
 import type { AnsweredRead } from "./read-batch";

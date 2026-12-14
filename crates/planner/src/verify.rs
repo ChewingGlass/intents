@@ -2,19 +2,19 @@
 //! of `DESIGN.md`, section 4.5. Each check compares an account before the transaction with the
 //! same account after it.
 
-use sdp_intents_engine::{NoAccounts, Recipe};
-use sdp_intents_spec::wire::{PostConditionV1, RangeV1};
-use sdp_intents_spec::{Address, Check, Holding, RecipeKind, SpecError};
+use intents_engine::{NoAccounts, Recipe};
+use intents_spec::wire::{PostConditionV1, RangeV1};
+use intents_spec::{Address, Check, Holding, RecipeKind, SpecError};
 
 use crate::remote::signer_inputs;
 use crate::{Account, Instruction, PlanError};
-use sdp_intents_engine::payers::{declared_prefund, is_funder_slot, system_funding, FunderSlot, SystemCall};
-use sdp_intents_engine::token::{TokenAccount, TokenIdentity};
-use sdp_intents_engine::{DeclaredKind, Rent};
-use sdp_intents_guards::{
+use intents_engine::payers::{declared_prefund, is_funder_slot, system_funding, FunderSlot, SystemCall};
+use intents_engine::token::{TokenAccount, TokenIdentity};
+use intents_engine::{DeclaredKind, Rent};
+use intents_guards::{
     declared_authorities_hold, sol_controllers, sol_held, span_signers, Guard, GuardError, GuardedAccount, Meta,
 };
-use sdp_intents_render::{Table, Values};
+use intents_render::{Table, Values};
 
 /// The rent-exempt minimum of `len` bytes at the cluster's rent. A length past `u64` is no account.
 fn exempt_minimum(rent: &Rent, len: usize) -> u64 {
@@ -158,7 +158,7 @@ impl<'v, 'a> Verification<'v, 'a> {
 
     /// The fee payer loses at most the fee, the rent of the accounts that it funds, and the SOL that
     /// an outflow postcondition lets it send, and an instruction names a payer only in a funder slot
-    /// (`sdp_intents_engine::payers`) that the implementation declares or that System or the
+    /// (`intents_engine::payers`) that the implementation declares or that System or the
     /// associated token account program has. A payer that is also a signer input can be named
     /// anywhere, because the interface requires that signer, and the postconditions guard it.
     fn check_payers(&self) -> Result<(), PlanError> {
@@ -604,12 +604,12 @@ impl<'v, 'a> Verification<'v, 'a> {
 
 #[cfg(test)]
 mod tests {
-    use sdp_intents_engine::{Payers, Recipe};
-    use sdp_intents_spec::AccountRole;
+    use intents_engine::{Payers, Recipe};
+    use intents_spec::AccountRole;
 
     use super::*;
     use crate::instruction::AccountMeta;
-    use sdp_intents_render::REMOTE_BUILD;
+    use intents_render::REMOTE_BUILD;
 
     use crate::test_support::{account, Compiled, PAYER};
 
@@ -708,7 +708,7 @@ mod tests {
         let payer = account(PAYER);
         let recipe = recipe(&compiled, &payer);
         let holding = |allowance: u64| Account {
-            owner: sdp_intents_engine::token::TOKEN_PROGRAM,
+            owner: intents_engine::token::TOKEN_PROGRAM,
             lamports: 1,
             data: [
                 &account(MINT).0[..],

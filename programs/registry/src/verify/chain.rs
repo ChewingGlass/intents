@@ -4,8 +4,8 @@
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
+use intents_engine::{AccountData, Chain};
 use pinocchio::account::Ref;
-use sdp_intents_engine::{AccountData, Chain};
 
 /// The accounts after the fixed ones, with a shared borrow of the data of each. Nothing in
 /// `begin_intent` writes an account, and a readonly CPI accepts a shared borrow.
@@ -21,13 +21,13 @@ impl<'a> PassedAccounts<'a> {
         Ok(Self { views, data })
     }
 
-    pub fn view(&self, address: &sdp_intents_spec::Address) -> Option<&'a AccountView> {
+    pub fn view(&self, address: &intents_spec::Address) -> Option<&'a AccountView> {
         self.views.iter().find(|view| view.address().as_ref() == address.0)
     }
 }
 
 impl Chain for PassedAccounts<'_> {
-    fn account(&self, address: &sdp_intents_spec::Address) -> Option<AccountData<'_>> {
+    fn account(&self, address: &intents_spec::Address) -> Option<AccountData<'_>> {
         let position = self.views.iter().position(|view| view.address().as_ref() == address.0)?;
         let view = self.views.get(position)?;
         let data = self.data.get(position)?;

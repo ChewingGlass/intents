@@ -8,11 +8,11 @@
 
 use serde_json::Value;
 
-use sdp_intents_chain::{CachedRpc, Freshness};
-use sdp_intents_compiler::{decompile_intent, IntentDocumentBytes, Organizations};
-use sdp_intents_planner::{stored_display, AccountMap, StoredDisplay};
-use sdp_intents_spec::wire::{DocumentIdV1, DocumentKind};
-use sdp_intents_spec::{Address, Intent};
+use intents_chain::{CachedRpc, Freshness};
+use intents_compiler::{decompile_intent, IntentDocumentBytes, Organizations};
+use intents_planner::{stored_display, AccountMap, StoredDisplay};
+use intents_spec::wire::{DocumentIdV1, DocumentKind};
+use intents_spec::{Address, Intent};
 
 use crate::error::ServiceError;
 use crate::registry::VersionChoice;
@@ -81,7 +81,7 @@ fn version_choice(kind: DocumentKind, id: &DocumentIdV1) -> VersionChoice {
 mod tests {
     use serde_json::json;
 
-    use sdp_intents_compiler::Catalog;
+    use intents_compiler::Catalog;
 
     use super::*;
 

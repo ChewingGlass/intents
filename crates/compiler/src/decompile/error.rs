@@ -1,6 +1,6 @@
 use std::fmt;
 
-use sdp_intents_spec::{Address, SpecError};
+use intents_spec::{Address, SpecError};
 
 use crate::encoding::base58;
 

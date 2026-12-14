@@ -1,4 +1,4 @@
-# @sdp/intents-verifier
+# @intents/verifier
 
 Verifies an SDP intents transaction for its signer, before it signs. It renders the plan message
 that the transaction proves, and refuses it unless that is the message that the plan shows and
@@ -15,8 +15,8 @@ RPC, and response parsing use separate files. The verifier parses RPC and WebAss
 Malformed responses fail with `VerifyError`. RPC batching and verification rounds remain the same.
 
 ```ts
-import { Verifier } from "@sdp/intents-verifier";
-import verifierWasm from "@sdp/intents-verifier/verifier.wasm?url";
+import { Verifier } from "@intents/verifier";
+import verifierWasm from "@intents/verifier/verifier.wasm?url";
 
 const verifier = await Verifier.load(verifierWasm);
 const proven = await verifier.verifyMessage(
@@ -33,7 +33,7 @@ Use a single loopback endpoint for a local development validator. Use independen
 providers on different HTTPS hosts for a public cluster. A mainnet RPC requires both providers
 even through a loopback proxy. For a local mainnet fork, use Surfpool's `--genesis-hash` to assign a
 development hash. In Rust, configure the second provider
-with `Client::with_signing_rpc`, or use `--signing-rpc` on `sdp-intents verify` and `send`.
+with `Client::with_signing_rpc`, or use `--signing-rpc` on `intents verify` and `send`.
 
 `inspectMessage` reads one RPC for display. `Verifier.step` returns a display report from the
 accounts supplied by the caller. `verifyMessage` returns the signing proof.
@@ -53,15 +53,15 @@ The module is not committed. Build it from the Rust crate, with the toolchain th
 `rust-toolchain.toml` pins:
 
 ```sh
-pnpm --filter @sdp/intents-verifier build:wasm
+pnpm --filter @intents/verifier build:wasm
 ```
 
 ## Checks
 
 ```sh
-pnpm --filter @sdp/intents-verifier typecheck
-pnpm --filter @sdp/intents-verifier lint
-pnpm --filter @sdp/intents-verifier test
+pnpm --filter @intents/verifier typecheck
+pnpm --filter @intents/verifier lint
+pnpm --filter @intents/verifier test
 ```
 
 `e2e/run.mjs` verifies every e2e plan with this package, next to the CLI and the service.

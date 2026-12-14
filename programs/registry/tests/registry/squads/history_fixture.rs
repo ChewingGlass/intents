@@ -14,7 +14,7 @@
 use std::collections::BTreeMap;
 
 use anchor_v2_testing::{Message, VersionedMessage, VersionedTransaction};
-use sdp_intents_planner::{
+use intents_planner::{
     render_landed_call, Account, AccountMap, IntentDocuments, LandedCall, LandedCallStep, PlanRequest,
 };
 use serde_json::{json, Value};
@@ -74,7 +74,7 @@ fn base64(bytes: &[u8]) -> String {
 fn registry_calls(
     message: &VersionedMessage,
     meta: &anchor_v2_testing::litesvm::types::TransactionMetadata,
-) -> Vec<(Vec<u8>, Vec<sdp_intents_spec::Address>)> {
+) -> Vec<(Vec<u8>, Vec<intents_spec::Address>)> {
     let keys = message.static_account_keys();
     let call = |program: u8, accounts: &[u8], data: &[u8]| {
         (keys[usize::from(program)] == registry::ID).then(|| {
@@ -119,7 +119,7 @@ fn record_the_labeled_vector_execute() {
         labels: Some(book),
         ..documents.request()
     };
-    let plan = sdp_intents_program_testing::prepare_request(&member.squads.svm, &request, Vec::new()).unwrap();
+    let plan = intents_program_testing::prepare_request(&member.squads.svm, &request, Vec::new()).unwrap();
     let instructions = member.signed(&plan).unwrap();
 
     let payer = member.payer();

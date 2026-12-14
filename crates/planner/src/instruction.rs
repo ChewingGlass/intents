@@ -1,6 +1,6 @@
-use sdp_intents_engine::{BuiltInstruction, Chain, EngineError, Payers};
-use sdp_intents_spec::builder::ReadyInstruction;
-use sdp_intents_spec::{AccountRole, Address, SpecError};
+use intents_engine::{BuiltInstruction, Chain, EngineError, Payers};
+use intents_spec::builder::ReadyInstruction;
+use intents_spec::{AccountRole, Address, SpecError};
 
 /// An instruction that the planner owns, for a simulation or a plan.
 #[derive(Clone, Debug, PartialEq, Eq)]

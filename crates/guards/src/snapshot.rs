@@ -13,8 +13,8 @@
 use alloc::vec::Vec;
 use core::ops::Range;
 
-use sdp_intents_engine::token::{Delegation, DelegationState, TokenIdentity, TokenProgram};
-use sdp_intents_spec::Address;
+use intents_engine::token::{Delegation, DelegationState, TokenIdentity, TokenProgram};
+use intents_spec::Address;
 
 use crate::coverage::{declared_holds, labels_identity, native_supported};
 use crate::delegation::DelegationRule;
@@ -556,7 +556,7 @@ mod tests {
     use super::*;
 
     fn account(lamports: u64, data: &[u8]) -> GuardedAccount<'_> {
-        GuardedAccount { address: Address([1; 32]), owner: sdp_intents_spec::token::TOKEN_PROGRAM, lamports, data }
+        GuardedAccount { address: Address([1; 32]), owner: intents_spec::token::TOKEN_PROGRAM, lamports, data }
     }
 
     /// A token account that holds 500.

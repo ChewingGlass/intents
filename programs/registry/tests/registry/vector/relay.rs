@@ -8,8 +8,8 @@
 //! | A relayed transaction makes the relayer pay a priority fee | `vector_fee` |
 //! | A relayed transaction requests more compute than the relay's bound | `vector_fee` |
 
-use sdp_intents_check_call::relay_payer::{vector_fee, RELAY_BUDGET, RELAY_COMPUTE_UNIT_LIMIT};
-use sdp_intents_planner::Transaction;
+use intents_check_call::relay_payer::{vector_fee, RELAY_BUDGET, RELAY_COMPUTE_UNIT_LIMIT};
+use intents_planner::Transaction;
 
 use super::host::{as_relayed, programs, relayed, relayed_with_priority_fee, send_decoded};
 use super::*;
@@ -38,13 +38,13 @@ fn fixture_relay(setup: &Setup, instructions: &[Instruction]) -> Result<Transact
     as_relayed(setup, &transaction)
 }
 
-fn planner_instruction(instruction: &Instruction) -> sdp_intents_planner::Instruction {
-    let meta = |meta: &AccountMeta| sdp_intents_planner::AccountMeta {
+fn planner_instruction(instruction: &Instruction) -> intents_planner::Instruction {
+    let meta = |meta: &AccountMeta| intents_planner::AccountMeta {
         address: spec_address(&meta.pubkey),
-        role: sdp_intents_spec::AccountRole::new(meta.is_writable, meta.is_signer),
+        role: intents_spec::AccountRole::new(meta.is_writable, meta.is_signer),
     };
 
-    sdp_intents_planner::Instruction {
+    intents_planner::Instruction {
         program: spec_address(&instruction.program_id),
         accounts: instruction.accounts.iter().map(meta).collect(),
         data: instruction.data.clone(),
@@ -138,13 +138,13 @@ fn a_relayed_transaction_requests_at_most_the_relays_compute() {
     let with_budget = |budget| as_relayed(&setup, &Transaction { budget, ..relay.clone() }).unwrap();
 
     let oversized =
-        with_budget(sdp_intents_planner::Budget { compute_unit_limit: RELAY_COMPUTE_UNIT_LIMIT + 1, ..RELAY_BUDGET });
+        with_budget(intents_planner::Budget { compute_unit_limit: RELAY_COMPUTE_UNIT_LIMIT + 1, ..RELAY_BUDGET });
     assert_eq!(gateway(&setup, &oversized), Err("the Vector relay compute unit limit exceeds its bound"));
-    let unset = with_budget(sdp_intents_planner::Budget { compute_unit_limit: 0, ..RELAY_BUDGET });
+    let unset = with_budget(intents_planner::Budget { compute_unit_limit: 0, ..RELAY_BUDGET });
     assert_eq!(gateway(&setup, &unset), Err("a Vector relay sets a compute unit limit"));
-    let loaded = with_budget(sdp_intents_planner::Budget { loaded_accounts_data_size_limit: 1, ..RELAY_BUDGET });
+    let loaded = with_budget(intents_planner::Budget { loaded_accounts_data_size_limit: 1, ..RELAY_BUDGET });
     assert_eq!(gateway(&setup, &loaded), Err("a Vector relay requests the largest loaded accounts data limit"));
-    let maximum = with_budget(sdp_intents_planner::Budget::MAXIMUM);
+    let maximum = with_budget(intents_planner::Budget::MAXIMUM);
     assert_eq!(gateway(&setup, &maximum), Err("the Vector relay compute unit limit exceeds its bound"));
 
     let landed = send_decoded(&mut setup, &relay).unwrap();

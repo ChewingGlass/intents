@@ -8,11 +8,11 @@
 use anchor_lang::Address;
 use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Signer};
-use sdp_intents_check_call::check_call::{CheckCall, UncheckedOutputs};
-use sdp_intents_planner::{AccountMeta, Instruction, Plan, VerifyError};
-use sdp_intents_program_testing::{definitions, prepare, prepare_intents, send_instructions, verify, Documents};
-use sdp_intents_spec::scratch::{IntentScratchHeaderV1, INTENT_SCRATCH_DISCRIMINATOR};
-use sdp_intents_spec::AccountRole;
+use intents_check_call::check_call::{CheckCall, UncheckedOutputs};
+use intents_planner::{AccountMeta, Instruction, Plan, VerifyError};
+use intents_program_testing::{definitions, prepare, prepare_intents, send_instructions, verify, Documents};
+use intents_spec::scratch::{IntentScratchHeaderV1, INTENT_SCRATCH_DISCRIMINATOR};
+use intents_spec::AccountRole;
 
 use crate::intents::{publish_transfer, spec_address, system_transfer, Published};
 use crate::svm::{failure, funded, lamports, send, send_plan, svm, Failure, SOL};
@@ -234,7 +234,7 @@ fn a_scratch_account_whose_guards_fail_stops_its_pda_for_one_slot_at_most() {
             anchor_lang::solana_program::instruction::AccountMeta::new(relay, false),
             anchor_lang::solana_program::instruction::AccountMeta::new(scratch, false),
         ],
-        data: sdp_intents_spec::END_INTENT.to_vec(),
+        data: intents_spec::END_INTENT.to_vec(),
     };
     let failed = send(&mut setup.svm, &[end], &[&setup.relay]).unwrap_err();
     assert!(failed.is(registry::RegistryError::PostconditionFailed), "{failed}");

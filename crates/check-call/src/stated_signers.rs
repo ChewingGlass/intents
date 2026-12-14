@@ -9,11 +9,11 @@
 
 use serde_json::{json, Map, Value};
 
-use sdp_intents_compiler::{Catalog, IdRange};
-use sdp_intents_engine::{NoAccounts, Payers, Recipe};
-use sdp_intents_spec::{Address, BaseType, Implementation, Interface, RecipeKind};
+use intents_compiler::{Catalog, IdRange};
+use intents_engine::{NoAccounts, Payers, Recipe};
+use intents_spec::{Address, BaseType, Implementation, Interface, RecipeKind};
 
-use sdp_intents_planner::json::base58;
+use intents_planner::json::base58;
 
 /// Compiles in place of a signer that the request leaves out. No declared seed reads it.
 const STAND_IN: Address = Address([0; 32]);
@@ -199,7 +199,7 @@ mod tests {
 
     fn catalog() -> Catalog {
         let read = |path: &str| std::fs::read_to_string(format!("{DEFINITIONS}{path}")).unwrap();
-        let publisher = sdp_intents_registry_client::organization_address("chewing.glass").unwrap();
+        let publisher = intents_registry_client::organization_address("chewing.glass").unwrap();
         let mut catalog = Catalog::default()
             .with_publisher("chewing.glass", publisher)
             .compile_read_interfaces(std::path::Path::new(&format!("{DEFINITIONS}interfaces")));
@@ -219,9 +219,9 @@ mod tests {
     }
 
     fn squads_address(seeds: &[&[u8]]) -> Address {
-        let program = sdp_intents_planner::json::from_base58(SQUADS).unwrap();
+        let program = intents_planner::json::from_base58(SQUADS).unwrap();
 
-        sdp_intents_engine::find_program_address(seeds, &program).unwrap()
+        intents_engine::find_program_address(seeds, &program).unwrap()
     }
 
     fn vault() -> Address {

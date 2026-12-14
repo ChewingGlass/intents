@@ -71,11 +71,11 @@ for (const { address } of [authority, treasury, proposer]) {
 await publishDefinitions(rpc, RPC, authority);
 
 const children = [
-  spawn(new URL("../target/debug/sdp-intents-service", import.meta.url).pathname, ["--rpc", RPC, "--ws", WS, "--listen", `127.0.0.1:${SERVICE_PORT}`, "--cluster", "localnet"], {
+  spawn(new URL("../target/debug/intents-service", import.meta.url).pathname, ["--rpc", RPC, "--ws", WS, "--listen", `127.0.0.1:${SERVICE_PORT}`, "--cluster", "localnet"], {
     stdio: "inherit",
   }),
   spawn(
-    new URL("../target/debug/sdp-intents-local-wallet", import.meta.url).pathname,
+    new URL("../target/debug/intents-local-wallet", import.meta.url).pathname,
     ["--rpc", RPC, "--wallets", WALLETS, "--listen", `127.0.0.1:${WALLET_PORT}`, "--service", SERVICE],
     { stdio: "inherit" },
   ),

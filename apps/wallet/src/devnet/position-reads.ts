@@ -13,9 +13,9 @@ import {
   type InterfaceDefinition,
   type InterfaceOutput,
   type LabelEntry,
-} from "@sdp/intents-client/service";
-import type { Offered } from "@sdp/intents-command/model/offered";
-import type { HeldPosition } from "@sdp/intents-command/model/wallet";
+} from "@intents/client/service";
+import type { Offered } from "@intents/command/model/offered";
+import type { HeldPosition } from "@intents/command/model/wallet";
 import {
   heldPosition,
   type PositionRead,
@@ -23,7 +23,7 @@ import {
   type Probed,
   positionReads,
   probePositions,
-} from "@sdp/intents-command/positions";
+} from "@intents/command/positions";
 import { z } from "zod";
 
 import type { TokenBalance } from "@/devnet/holdings";

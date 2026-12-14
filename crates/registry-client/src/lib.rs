@@ -8,7 +8,7 @@ mod labels;
 mod scope_defaults;
 mod state;
 
-use sdp_intents_spec::{AccountRole, Address};
+use intents_spec::{AccountRole, Address};
 
 pub use addresses::{
     buffer_address, builder_program_data_address, config_address, find_program_address, index_address, name_hash,
@@ -26,7 +26,7 @@ pub use state::{
     VERSION_DOCUMENT_OFFSET,
 };
 
-pub use sdp_intents_spec::REGISTRY_PROGRAM;
+pub use intents_spec::REGISTRY_PROGRAM;
 
 /// An instruction of the registry program.
 #[derive(Clone, Debug, PartialEq, Eq)]

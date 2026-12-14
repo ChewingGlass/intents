@@ -1,7 +1,7 @@
 //! An implementation's event layouts and landed bindings, as `implementation/landed.rs` reads them.
 
-use sdp_intents_spec::wire::{EventFieldV1, EventV1, LandedV1, RangeV1};
-use sdp_intents_spec::{EventLayout, LandedSource, ValueRef, ValueSource, PATH_SEPARATOR};
+use intents_spec::wire::{EventFieldV1, EventV1, LandedV1, RangeV1};
+use intents_spec::{EventLayout, LandedSource, ValueRef, ValueSource, PATH_SEPARATOR};
 use serde_json::{Map, Value};
 
 use super::implementation::Document;
@@ -80,7 +80,7 @@ impl Document<'_, '_> {
                     .names
                     .landed
                     .get(usize::from(binding.output))
-                    .ok_or(DecompileError::Spec(sdp_intents_spec::SpecError::BadIndex))?;
+                    .ok_or(DecompileError::Spec(intents_spec::SpecError::BadIndex))?;
 
                 Ok((name.clone(), self.binding(binding.source()?)?))
             })
@@ -107,7 +107,7 @@ impl Document<'_, '_> {
     }
 
     /// `{ "event": …, "field": … }`. Fields that add up are a list.
-    fn event_binding(&self, event: u8, path: sdp_intents_spec::wire::PoolRefV1) -> Result<Value, DecompileError> {
+    fn event_binding(&self, event: u8, path: intents_spec::wire::PoolRefV1) -> Result<Value, DecompileError> {
         let text = utf8(self.view.text(path)?)?;
         let paths: Vec<&str> = text.split(char::from(PATH_SEPARATOR)).collect();
         let field = match paths.as_slice() {
@@ -123,7 +123,7 @@ impl Document<'_, '_> {
             .view
             .events()?
             .get(usize::from(event))
-            .ok_or(DecompileError::Spec(sdp_intents_spec::SpecError::BadIndex))?;
+            .ok_or(DecompileError::Spec(intents_spec::SpecError::BadIndex))?;
 
         utf8(self.view.text(event.name)?)
     }

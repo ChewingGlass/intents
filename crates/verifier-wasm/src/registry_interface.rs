@@ -1,9 +1,9 @@
 use base64::Engine as _;
-use sdp_intents_compiler::{decompile_interface, IdRange, Organizations};
-use sdp_intents_planner::json::{base58, from_base58};
-use sdp_intents_registry_client::{organization_address, INTERFACE_DISCRIMINATOR, VERSION_DOCUMENT_OFFSET};
-use sdp_intents_spec::wire::{DocumentIdV1, DocumentKind};
-use sdp_intents_spec::{Address, Interface, REGISTRY_PROGRAM};
+use intents_compiler::{decompile_interface, IdRange, Organizations};
+use intents_planner::json::{base58, from_base58};
+use intents_registry_client::{organization_address, INTERFACE_DISCRIMINATOR, VERSION_DOCUMENT_OFFSET};
+use intents_spec::wire::{DocumentIdV1, DocumentKind};
+use intents_spec::{Address, Interface, REGISTRY_PROGRAM};
 use serde_json::{json, Value};
 
 pub(crate) fn registry_interface_json(bytes: &[u8]) -> Value {
@@ -23,7 +23,7 @@ fn registry_interface(bytes: &[u8]) -> Result<Value, String> {
 
     let publisher = organization_address(&range.id.organization).map_err(|error| error.to_string())?;
     let id = range.id.document_id(publisher, range.lowest);
-    let address = sdp_intents_engine::version_address(DocumentKind::Interface, &id)
+    let address = intents_engine::version_address(DocumentKind::Interface, &id)
         .ok_or("the interface version has no registry address")?;
     let Some(account) = request.get("account") else {
         return Ok(json!({ "address": base58(&address) }));
@@ -45,7 +45,7 @@ fn organization_names(names: Option<&Value>, publisher: Address, organization: &
         .iter()
         .map(|name| {
             let name = name.as_str().ok_or("an organization name is invalid")?;
-            if !sdp_intents_spec::is_id_part(name.as_bytes()) {
+            if !intents_spec::is_id_part(name.as_bytes()) {
                 return Err("an organization name is invalid".to_owned());
             }
 
@@ -85,7 +85,7 @@ fn decode_interface(bytes: &[u8], id: &DocumentIdV1, organizations: &Organizatio
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sdp_intents_compiler::Catalog;
+    use intents_compiler::Catalog;
 
     const INTERFACE: &str = include_str!("../../../definitions/chewing.glass/interfaces/token/transfer.json");
     const REFERENCE: &str = "chewing.glass/token.transfer@1.1.0";
@@ -97,7 +97,7 @@ mod tests {
         let document = catalog.compile_interface(INTERFACE).unwrap();
         let version = Interface::parse(&document.bytes).unwrap();
         let id = version.id();
-        let address = sdp_intents_engine::version_address(DocumentKind::Interface, id).unwrap();
+        let address = intents_engine::version_address(DocumentKind::Interface, id).unwrap();
         let reference = format!("chewing.glass/token.transfer@{}", id.version);
 
         let fetched = registry_interface_json(json!({ "reference": reference }).to_string().as_bytes());

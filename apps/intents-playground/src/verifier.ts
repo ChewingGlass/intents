@@ -1,11 +1,7 @@
-// Verifies a plan's transaction in the browser with `@sdp/intents-verifier`. It reads the chain
+// Verifies a plan's transaction in the browser with `@intents/verifier`. It reads the chain
 // through the page's RPC (`@/rpc`), so the service that planned the transaction takes no part.
 
-import {
-  type SigningReviewRequest,
-  type VerifiedTransaction,
-  Verifier,
-} from "@sdp/intents-verifier";
+import { type SigningReviewRequest, type VerifiedTransaction, Verifier } from "@intents/verifier";
 import { SIGNING_RPC } from "@/rpc";
 
 export interface Verified extends VerifiedTransaction {
@@ -17,12 +13,12 @@ let loading: Promise<Verifier> | null = null;
 
 /// The module loads on the first verify, so a page with no built module still runs.
 export function verifier(): Promise<Verifier> {
-  loading ??= import("@sdp/intents-verifier/verifier.wasm?url")
+  loading ??= import("@intents/verifier/verifier.wasm?url")
     .then((module) => Verifier.load(module.default))
     .catch((error: unknown) => {
       loading = null;
       throw new Error(
-        `The verifier module does not load. Build it with \`pnpm --filter @sdp/intents-verifier build:wasm\`.\n\n${error}`
+        `The verifier module does not load. Build it with \`pnpm --filter @intents/verifier build:wasm\`.\n\n${error}`
       );
     });
 

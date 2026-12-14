@@ -155,7 +155,7 @@
         "!**/app/**/robots.tsx",
         "!**/app/**/manifest.ts",
         "!**/app/**/manifest.tsx",
-        "!**/packages/sdp-intents-verifier/src/index.ts"
+        "!**/packages/intents-verifier/src/index.ts"
       ],
       "linter": {
         "rules": {

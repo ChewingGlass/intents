@@ -3,17 +3,17 @@
 
 use anchor_lang::Address;
 use anchor_v2_testing::litesvm::LiteSVM;
-use sdp_intents_compiler::Catalog;
-use sdp_intents_engine::{Payers, Recipe, Resolution};
-use sdp_intents_planner::{AccountMap, AccountMeta, Instruction, Plan, Transaction};
-use sdp_intents_program_testing::{definitions, fetch, Documents};
-use sdp_intents_spec::AccountRole;
+use intents_compiler::Catalog;
+use intents_engine::{Payers, Recipe, Resolution};
+use intents_planner::{AccountMap, AccountMeta, Instruction, Plan, Transaction};
+use intents_program_testing::{definitions, fetch, Documents};
+use intents_spec::AccountRole;
 
 use registry::SegmentLayout;
 
 use crate::fixture::{DocumentTarget, Organization};
 use crate::svm::{failure, Failure};
-use sdp_intents_spec::wire::DocumentKind;
+use intents_spec::wire::DocumentKind;
 
 const DEFINITIONS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/chewing.glass");
 
@@ -119,7 +119,7 @@ impl Published {
         let scratch = registry::state::scratch::scratch_address(&fee_payer).0;
         let scratch = [
             AccountMeta { address: spec_address(&scratch), role: AccountRole::Writable },
-            AccountMeta { address: sdp_intents_spec::Address::default(), role: AccountRole::Readonly },
+            AccountMeta { address: intents_spec::Address::default(), role: AccountRole::Readonly },
         ];
         let implementation = implementation_accounts(svm, documents)?;
         let bumps = implementation.bumps;
@@ -156,7 +156,7 @@ pub fn unguarded(svm: &LiteSVM, built: u8, rent_cap: u64) -> SegmentLayout {
     let clock = Address::from_str_const("SysvarC1ock11111111111111111111111111111111");
     let data = svm.get_account(&clock).map(|account| account.data).unwrap_or_default();
     let now = data.get(32..40).and_then(|timestamp| timestamp.try_into().ok()).map_or(0, i64::from_le_bytes);
-    let expires_at = u64::try_from(now).unwrap_or(0).saturating_add(sdp_intents_compiler::DEFAULT_VALID_FOR_SECONDS);
+    let expires_at = u64::try_from(now).unwrap_or(0).saturating_add(intents_compiler::DEFAULT_VALID_FOR_SECONDS);
 
     SegmentLayout { rent_cap, guarded_accounts: 0, built, asserted: false, expires_at }
 }
@@ -180,10 +180,8 @@ pub fn builder_roles(plan: &Plan) -> Vec<u8> {
 /// `verify`.
 pub fn with_verify(plan: &Plan, verify: Instruction) -> Plan {
     let instructions = std::iter::once(verify).chain(plan.transaction.instructions.iter().cloned()).collect();
-    let budget = sdp_intents_planner::Budget {
-        heap_size: plan.transaction.budget.heap_size,
-        ..sdp_intents_planner::Budget::MAXIMUM
-    };
+    let budget =
+        intents_planner::Budget { heap_size: plan.transaction.budget.heap_size, ..intents_planner::Budget::MAXIMUM };
 
     Plan { transaction: Transaction { instructions, budget, ..plan.transaction.clone() }, ..plan.clone() }
 }
@@ -245,8 +243,8 @@ fn implementation_accounts(svm: &LiteSVM, documents: &Documents) -> Result<Imple
     Ok(ImplementationAccounts { addresses, bumps })
 }
 
-pub fn spec_address(address: &Address) -> sdp_intents_spec::Address {
-    sdp_intents_spec::Address(address.to_bytes())
+pub fn spec_address(address: &Address) -> intents_spec::Address {
+    intents_spec::Address(address.to_bytes())
 }
 
 pub fn catalog(organization: &Organization) -> Catalog {
@@ -258,7 +256,7 @@ pub fn catalog(organization: &Organization) -> Catalog {
         .compile_read_implementations(&definitions.join("implementations"))
 }
 
-pub fn report(report: sdp_intents_compiler::diagnostic::Report) -> Failure {
+pub fn report(report: intents_compiler::diagnostic::Report) -> Failure {
     failure(format!("{report:?}"))
 }
 

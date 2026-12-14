@@ -8,7 +8,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use sdp_intents_spec::Address;
+use intents_spec::Address;
 
 /// The capacity of each set.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

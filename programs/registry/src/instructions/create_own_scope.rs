@@ -1,9 +1,9 @@
 use anchor_lang::prelude::*;
-use sdp_intents_spec::scope::{
+use intents_spec::scope::{
     Scope, ScopeDefaults, ScopeHeader, ScopeLock, SCOPE_DEFAULTS_DISCRIMINATOR, SCOPE_DEFAULTS_SEED,
     SCOPE_DISCRIMINATOR, SCOPE_SEED, SCOPE_VERSION,
 };
-use sdp_intents_spec::wire::PodU16;
+use intents_spec::wire::PodU16;
 
 use crate::error::RegistryError;
 use crate::instructions::change_scope::{scope_len, write_scope};

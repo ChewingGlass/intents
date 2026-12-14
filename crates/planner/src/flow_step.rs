@@ -4,13 +4,13 @@
 //! flow's intent holds only the inputs that the step shows, and the rest are blanked. A plan packs
 //! consecutive steps, one segment each, when they fit one transaction.
 
-use sdp_intents_engine::{blank_flow_intent, Chain, Payers, Recipe};
-use sdp_intents_spec::{
+use intents_engine::{blank_flow_intent, Chain, Payers, Recipe};
+use intents_spec::{
     check_step_binding, Address, BindingError, Implementation, Intent, Interface, StepBinding, RECOVERY_BIT,
 };
 
 use crate::PlanError;
-use sdp_intents_render::{printable, Column, Values};
+use intents_render::{printable, Column, Values};
 
 /// The flow that a plan's steps belong to: the flow's interface and implementation, the flow's own
 /// intent, and the position of the plan's first step, from zero.
@@ -210,7 +210,7 @@ impl<'a> FlowStep<'a> {
 
 #[cfg(test)]
 mod tests {
-    use sdp_intents_compiler::Catalog;
+    use intents_compiler::Catalog;
 
     use super::*;
     use crate::test_support::{account, organization_address, PAYER};
@@ -336,7 +336,7 @@ mod tests {
         };
 
         let shield_only = outcome(&[0]);
-        assert!(shield_only.contains(&format!("to {}", sdp_intents_render::UNBOUND)), "{shield_only}");
+        assert!(shield_only.contains(&format!("to {}", intents_render::UNBOUND)), "{shield_only}");
         assert!(!shield_only.contains(TO), "{shield_only}");
         assert!(outcome(&[0, transfer_private]).contains(TO));
     }

@@ -3,7 +3,7 @@
 // bounds and never an amount of its own. A reference that no input holds, such as an output's mint,
 // leaves its row without that value.
 
-import { type InterfaceDefinition, isReadAmount } from "@sdp/intents-client/service";
+import { type InterfaceDefinition, isReadAmount } from "@intents/client/service";
 import { z } from "zod";
 
 /// An amount as the intent holds it: a decimal that the service converts with the mint's decimals,

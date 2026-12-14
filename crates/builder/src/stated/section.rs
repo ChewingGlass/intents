@@ -1,11 +1,11 @@
-//! The instruction section of a stated build (`sdp_intents_spec::builder::CompactSection`) in the
+//! The instruction section of a stated build (`intents_spec::builder::CompactSection`) in the
 //! layout that a builder hashes in hashed mode. The registry hashes it to check the build, and the
 //! recipe's builder reads its instructions from it.
 
 use alloc::vec::Vec;
 
-use sdp_intents_spec::builder::{CompactAddress, CompactSection};
-use sdp_intents_spec::{Address, SpecError};
+use intents_spec::builder::{CompactAddress, CompactSection};
+use intents_spec::{Address, SpecError};
 
 /// The section with each reference replaced by its address in `references`: the stated builder
 /// call's accounts, then the stated payer, then the implementation's addresses.

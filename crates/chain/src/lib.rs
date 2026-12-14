@@ -37,8 +37,8 @@ use std::time::{Duration, Instant};
 
 use solana_hash::Hash;
 
-use sdp_intents_planner::Account;
-use sdp_intents_spec::Address;
+use intents_planner::Account;
+use intents_spec::Address;
 
 use crate::cache::State;
 use crate::calls::Metered;

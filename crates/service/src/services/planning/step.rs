@@ -4,9 +4,9 @@ use super::references::references;
 use crate::registry::{catalog, IntentReference, Registry};
 use crate::requests::plan::PlanRequest as ApiPlanRequest;
 use crate::{Service, ServiceError};
-use sdp_intents_client::{instructions_only, json as plan_json, prepared};
-use sdp_intents_compiler::PlanOutput;
-use sdp_intents_planner::{Payers, Plan, RemoteAnswer, ShieldedCall};
+use intents_client::{instructions_only, json as plan_json, prepared};
+use intents_compiler::PlanOutput;
+use intents_planner::{Payers, Plan, RemoteAnswer, ShieldedCall};
 use serde_json::Value;
 
 /// A plan request as `DESIGN.md`, section 4.1, writes it. The documents come from the registry.
@@ -134,7 +134,7 @@ pub async fn check_request(service: &Service, request: &ApiPlanRequest) -> Resul
     let payers = Payers { fee: &compiled.payers.fee, rent: &compiled.payers.rent };
 
     compiled.intents.iter().try_for_each(|intent| {
-        sdp_intents_engine::Recipe::parse(&intent.interface.bytes, &intent.implementation.bytes, &intent.bytes, payers)
+        intents_engine::Recipe::parse(&intent.interface.bytes, &intent.implementation.bytes, &intent.bytes, payers)
             .map(|_| ())
             .map_err(|error| {
                 ServiceError::refused("doesNotApply", format!("the implementation refuses the intent: {error}"))
@@ -213,10 +213,9 @@ pub(crate) async fn planned(
 }
 
 /// Sets each stated signer that the request leaves out to the address that the implementation
-/// declares, so the person never names one (`sdp_intents_client::set_stated_signers`).
-fn set_stated_signers(catalog: &sdp_intents_compiler::Catalog, request: &mut Value) -> Result<(), ServiceError> {
-    sdp_intents_client::set_stated_signers(catalog, request)
-        .map_err(|reason| ServiceError::refused("newAccount", reason))
+/// declares, so the person never names one (`intents_client::set_stated_signers`).
+fn set_stated_signers(catalog: &intents_compiler::Catalog, request: &mut Value) -> Result<(), ServiceError> {
+    intents_client::set_stated_signers(catalog, request).map_err(|reason| ServiceError::refused("newAccount", reason))
 }
 
 fn tamper_with(plan: &mut Plan) {

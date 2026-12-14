@@ -34,17 +34,17 @@ use serde_json::{json, Value};
 use tokio::io::AsyncReadExt as _;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
-use sdp_intents_client::json::{base64, instruction};
-use sdp_intents_client::message::{planner_instruction, WireMessage};
-use sdp_intents_client::remote;
-use sdp_intents_client::MessageVersion;
-use sdp_intents_planner::{Budget, Transaction};
-use sdp_intents_private_earn_spike::bunker::chain::{pool_mints, HistoryLimit, ProgramHistories};
-use sdp_intents_private_earn_spike::bunker::owner::{derivation_message, BunkerOwner};
-use sdp_intents_private_earn_spike::bunker::program::{self as private, shared_owner, users};
-use sdp_intents_private_earn_spike::bunker::prove::{artifacts, CircuitInputs, PROOF_LEN};
-use sdp_intents_private_earn_spike::Rpc;
-use sdp_intents_spec::Address;
+use intents_client::json::{base64, instruction};
+use intents_client::message::{planner_instruction, WireMessage};
+use intents_client::remote;
+use intents_client::MessageVersion;
+use intents_planner::{Budget, Transaction};
+use intents_private_earn_spike::bunker::chain::{pool_mints, HistoryLimit, ProgramHistories};
+use intents_private_earn_spike::bunker::owner::{derivation_message, BunkerOwner};
+use intents_private_earn_spike::bunker::program::{self as private, shared_owner, users};
+use intents_private_earn_spike::bunker::prove::{artifacts, CircuitInputs, PROOF_LEN};
+use intents_private_earn_spike::Rpc;
+use intents_spec::Address;
 use spr_client::SolanaRpc;
 
 use crate::error::ServiceError;
@@ -114,7 +114,7 @@ impl PrivateBunker {
         owner: &BunkerOwner,
         mints: &[spr_transaction::Mint],
         tree_id: u16,
-    ) -> Result<Vec<sdp_intents_private_earn_spike::bunker::notes::BunkerNote>, String> {
+    ) -> Result<Vec<intents_private_earn_spike::bunker::notes::BunkerNote>, String> {
         self.shared.histories.unspent_notes(rpc, owner, mints, tree_id, HISTORY)
     }
 
@@ -218,7 +218,7 @@ pub async fn transaction(service: &Service, body: &TransactionRequest) -> Result
     let message = WireMessage::compile(&transaction, recent.blockhash, MessageVersion::V1, &[])
         .map_err(|error| refused(error.to_string()))?;
     let co_signers: Vec<String> =
-        message.signers().iter().filter(|signer| **signer != fee_payer).map(sdp_intents_client::json::base58).collect();
+        message.signers().iter().filter(|signer| **signer != fee_payer).map(intents_client::json::base58).collect();
 
     Ok(json!({
         "transaction": {

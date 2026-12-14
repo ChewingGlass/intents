@@ -3,7 +3,7 @@
 // and default inputs, each lookup input, each unbound read input, and `via`, which picks the
 // implementation.
 
-import type { BoundValue, InterfaceDefinition } from "@sdp/intents-client/service";
+import type { BoundValue, InterfaceDefinition } from "@intents/client/service";
 
 import {
   capitalized,

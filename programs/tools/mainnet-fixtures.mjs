@@ -1,6 +1,6 @@
 // Reads mainnet accounts and programs into the fixtures of the builder tests. A fixture entry has
 // the shape of a `getMultipleAccounts` entry, which `load_fixture_accounts` of
-// `sdp-intents-program-testing` reads.
+// `intents-program-testing` reads.
 
 import { writeFileSync } from "node:fs";
 

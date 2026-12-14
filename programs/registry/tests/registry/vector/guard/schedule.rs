@@ -46,8 +46,8 @@ const HALF_SOL: u64 = 500_000_000;
 fn schedule_for(guarded: &mut Guarded, digest: Address) -> Result<TransactionMetadata, Failure> {
     use crate::fixture::DocumentTarget;
     use crate::intents::{catalog, intent_text, report as compile_error};
-    use sdp_intents_program_testing::Documents;
-    use sdp_intents_spec::wire::DocumentKind;
+    use intents_program_testing::Documents;
+    use intents_spec::wire::DocumentKind;
 
     let setup = &mut guarded.setup;
     let organization = &setup.published.organization;

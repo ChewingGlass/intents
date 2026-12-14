@@ -4,9 +4,9 @@
 mod support;
 
 use anchor_v2_testing::Signer;
+use intents_planner::{Instruction, PlanError};
+use intents_program_testing::{built, send};
 use jupiter_lend_builder::LENDING_PROGRAM;
-use sdp_intents_planner::{Instruction, PlanError};
-use sdp_intents_program_testing::{built, send};
 use solana_address::Address;
 use support::{
     ata, balance, deposit_plan, fund, market_accounts, report, setup, signers, withdraw_plan, Amounts, Failure,
@@ -38,7 +38,7 @@ fn base58(address: &Address) -> String {
 }
 
 fn metas(instruction: &Instruction) -> Vec<(String, u8)> {
-    let address = |meta: &sdp_intents_planner::AccountMeta| base58(&Address::new_from_array(meta.address.0));
+    let address = |meta: &intents_planner::AccountMeta| base58(&Address::new_from_array(meta.address.0));
 
     instruction.accounts.iter().map(|meta| (address(meta), u8::from(meta.role))).collect()
 }

@@ -1,6 +1,6 @@
 use anchor_lang::prelude::*;
-use sdp_intents_builder::account::is_uninitialized;
-use sdp_intents_builder::{Build, BuildError, CreateAccountWithSeed, Meta};
+use intents_builder::account::is_uninitialized;
+use intents_builder::{Build, BuildError, CreateAccountWithSeed, Meta};
 
 use crate::EXTRA_ACCOUNT;
 

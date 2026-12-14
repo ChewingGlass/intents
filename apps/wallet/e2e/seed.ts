@@ -6,8 +6,8 @@ import { createPrivateKey, sign } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { base58, fromBase64, toBase64 } from "@intents/client/encoding";
 import type { BrowserContext, Page } from "@playwright/test";
-import { base58, fromBase64, toBase64 } from "@sdp/intents-client/encoding";
 import { type Instruction, v1Message } from "@/devnet/message";
 
 const PKCS8_ED25519 = Buffer.from("302e020100300506032b657004220420", "hex");

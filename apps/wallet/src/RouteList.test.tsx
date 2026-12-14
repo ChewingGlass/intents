@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 
-import { type Fit, routeBase } from "@sdp/intents-command/fill/fit";
-import { parse } from "@sdp/intents-command/parse";
-import { testContext } from "@sdp/intents-command/test/definitions";
-import { wordsOf } from "@sdp/intents-command/words";
+import { type Fit, routeBase } from "@intents/command/fill/fit";
+import { parse } from "@intents/command/parse";
+import { testContext } from "@intents/command/test/definitions";
+import { wordsOf } from "@intents/command/words";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 

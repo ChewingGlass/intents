@@ -88,7 +88,7 @@ mod tests {
     /// `apps/wallet/src/devnet/cancel.test.ts` pins the same two texts.
     #[test]
     fn the_cancel_text_names_the_lane_and_has_no_window() {
-        let lane = sdp_intents_spec::Address([1; 32]);
+        let lane = intents_spec::Address([1; 32]);
         let suffix = "\nNetwork: Devnet\nNonce: 8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR";
 
         assert_eq!(

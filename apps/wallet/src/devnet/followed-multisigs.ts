@@ -1,9 +1,9 @@
 // The multisigs that the person follows: the addresses that the owner's own book labels with the
 // multisig kind. Their label is their name, and devnet holds everything else about them.
 
-import { SCOPE_LABEL_KIND } from "@sdp/intents-command/model/live";
-import type { Offered } from "@sdp/intents-command/model/offered";
-import type { RowAddress } from "@sdp/intents-command/row-actions";
+import { SCOPE_LABEL_KIND } from "@intents/command/model/live";
+import type { Offered } from "@intents/command/model/offered";
+import type { RowAddress } from "@intents/command/row-actions";
 
 import type { Contact, MultisigAccount } from "@/data";
 import type { MultisigReading } from "@/devnet/multisig-reading";

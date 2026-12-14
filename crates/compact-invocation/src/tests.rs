@@ -1,7 +1,7 @@
 use alloc::format;
 use alloc::vec::Vec;
+use intents_spec::{Address, SpecError};
 use proptest::prelude::*;
-use sdp_intents_spec::{Address, SpecError};
 
 use crate::{compact_passed_span, Invocation, VersionIds};
 

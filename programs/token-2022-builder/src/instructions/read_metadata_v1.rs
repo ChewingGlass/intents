@@ -3,9 +3,9 @@
 //! mint without the extension states empty texts.
 
 use anchor_lang::prelude::*;
-use sdp_intents_builder::programs::TOKEN_2022;
-use sdp_intents_builder::token2022::token_data::{kind, Mint};
-use sdp_intents_builder::Build;
+use intents_builder::programs::TOKEN_2022;
+use intents_builder::token2022::token_data::{kind, Mint};
+use intents_builder::Build;
 
 /// The extension holds its update authority and its mint before the name.
 const NAME_OFFSET: usize = 64;

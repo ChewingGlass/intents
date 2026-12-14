@@ -7,7 +7,7 @@ use solana_commitment_config::CommitmentConfig;
 use solana_rpc_client_api::request::RpcRequest;
 use solana_signature::Signature;
 
-use sdp_intents_spec::Address;
+use intents_spec::Address;
 
 use crate::calls::RpcMethod;
 use crate::{CachedRpc, ChainError};

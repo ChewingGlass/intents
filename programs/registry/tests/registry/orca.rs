@@ -5,8 +5,8 @@
 use anchor_lang::Address;
 use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Signer};
-use sdp_intents_builder::BuildError;
-use sdp_intents_program_testing::{fixture_program, load_fixture_accounts, prepare, Documents};
+use intents_builder::BuildError;
+use intents_program_testing::{fixture_program, load_fixture_accounts, prepare, Documents};
 
 use crate::fixture::{Named, Organization};
 use crate::intents::{catalog, intent_text, read, report};
@@ -52,7 +52,7 @@ enum Version {
 
 /// The compiled `token.swap` and `orca.whirlpools.swap` of one version.
 struct SwapDocuments {
-    catalog: sdp_intents_compiler::Catalog,
+    catalog: intents_compiler::Catalog,
     interface: Vec<u8>,
     implementation: Vec<u8>,
     intent_interface: &'static str,

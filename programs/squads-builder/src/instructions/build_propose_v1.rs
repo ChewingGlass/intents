@@ -3,11 +3,11 @@
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
+use intents_builder::programs::SYSTEM;
+use intents_builder::stated::{build_stated, CheckedSegment, Resolved, Stating, Versions, ViewChain};
+use intents_builder::{Build, BuildError, Meta};
+use intents_spec::wire::DocumentKind;
 use pinocchio::account::Ref;
-use sdp_intents_builder::programs::SYSTEM;
-use sdp_intents_builder::stated::{build_stated, CheckedSegment, Resolved, Stating, Versions, ViewChain};
-use sdp_intents_builder::{Build, BuildError, Meta};
-use sdp_intents_spec::wire::DocumentKind;
 use squads_builder_layout::{LookupTable, NO_EXPIRY};
 
 use crate::checks_output;
@@ -62,7 +62,7 @@ pub(crate) fn handler(ctx: &mut Context<BuildProposeV1>, args: BuildProposeV1Arg
 struct StatedSegments {
     segments: Vec<CheckedSegment>,
     flow: bool,
-    new_accounts: Vec<sdp_intents_spec::Address>,
+    new_accounts: Vec<intents_spec::Address>,
 }
 
 /// A lookup table's account, with its data borrowed while the proposal compiles.
@@ -104,7 +104,7 @@ impl Proposed<'_> {
             return Err(Refusal::NotTheVault.into());
         }
 
-        let vault = sdp_intents_spec::Address(vault.to_bytes());
+        let vault = intents_spec::Address(vault.to_bytes());
         let expires_at = self.expires_at()?;
 
         let Some(mut stated) = self.stated_segments(build, &vault)? else { return Ok(()) };
@@ -115,7 +115,7 @@ impl Proposed<'_> {
             .map(|table| {
                 let addresses = active_table_addresses(table.view, &table.data)?;
 
-                Ok(LookupTable { address: sdp_intents_spec::Address(table.view.address().to_bytes()), addresses })
+                Ok(LookupTable { address: intents_spec::Address(table.view.address().to_bytes()), addresses })
             })
             .collect::<core::result::Result<Vec<_>, Refusal>>()?;
         let transaction = accounts.transaction.address();
@@ -127,12 +127,12 @@ impl Proposed<'_> {
         ephemeral_new_accounts(build, transaction, &stated.new_accounts)?;
         let flow = StoredFlow {
             intent: self.args.intent,
-            implementation: sdp_intents_spec::Address(accounts.implementation.address().to_bytes()),
+            implementation: intents_spec::Address(accounts.implementation.address().to_bytes()),
         };
         let proposal = StoredProposal {
             accounts: StoredAccounts {
-                transaction: sdp_intents_spec::Address(transaction.to_bytes()),
-                binding: sdp_intents_spec::Address(binding.to_bytes()),
+                transaction: intents_spec::Address(transaction.to_bytes()),
+                binding: intents_spec::Address(binding.to_bytes()),
                 vault,
                 new_accounts: stated.new_accounts,
             },
@@ -185,7 +185,7 @@ impl Proposed<'_> {
     fn stated_segments(
         &self,
         build: &mut Build<'_>,
-        vault: &sdp_intents_spec::Address,
+        vault: &intents_spec::Address,
     ) -> core::result::Result<Option<StatedSegments>, Stop> {
         let accounts = self.accounts;
         let earlier = self.remaining.split_last().map_or(&[][..], |(_, earlier)| earlier);
@@ -209,19 +209,18 @@ impl Proposed<'_> {
             version(&accounts.interface, DocumentKind::Interface)?,
             version(&accounts.implementation, DocumentKind::Implementation)?,
         ];
-        let address = |account: &UncheckedAccount| sdp_intents_spec::Address(account.address().to_bytes());
+        let address = |account: &UncheckedAccount| intents_spec::Address(account.address().to_bytes());
         let versions =
             Versions { documents, addresses: [address(&accounts.interface), address(&accounts.implementation)] };
-        let flow = sdp_intents_spec::Implementation::parse_published(documents[1])
+        let flow = intents_spec::Implementation::parse_published(documents[1])
             .and_then(|implementation| implementation.recipe())
-            .is_ok_and(|kind| kind == sdp_intents_spec::RecipeKind::Flow);
+            .is_ok_and(|kind| kind == intents_spec::RecipeKind::Flow);
 
         let tables = self.table_addresses();
         let missing_tables =
-            tables.iter().filter(|table| chain.view(&sdp_intents_spec::Address(table.to_bytes())).is_none());
+            tables.iter().filter(|table| chain.view(&intents_spec::Address(table.to_bytes())).is_none());
 
-        let stating =
-            Stating { chain: &chain, payer: vault, builder: &sdp_intents_spec::Address(crate::ID.to_bytes()) };
+        let stating = Stating { chain: &chain, payer: vault, builder: &intents_spec::Address(crate::ID.to_bytes()) };
 
         match build_stated(stating, versions, self.args.intent, self.args.stated_build).map_err(|stop| stop.widen())? {
             Resolved::Built(segments) => {
@@ -278,7 +277,7 @@ impl Proposed<'_> {
 }
 
 /// The new accounts of the segments, in order, once each.
-fn new_accounts(segments: &[CheckedSegment]) -> Vec<sdp_intents_spec::Address> {
+fn new_accounts(segments: &[CheckedSegment]) -> Vec<intents_spec::Address> {
     let named = segments.iter().flat_map(|segment| &segment.new_accounts);
 
     named.fold(Vec::new(), |mut unique, address| {
@@ -296,7 +295,7 @@ fn new_accounts(segments: &[CheckedSegment]) -> Vec<sdp_intents_spec::Address> {
 fn ephemeral_new_accounts(
     build: &mut Build<'_>,
     transaction: &Address,
-    new_accounts: &[sdp_intents_spec::Address],
+    new_accounts: &[intents_spec::Address],
 ) -> core::result::Result<(), Stop> {
     for (index, new_account) in (BINDING_SIGNER.saturating_add(1)..).zip(new_accounts) {
         if ephemeral_signer(build, transaction, index)?.to_bytes() != new_account.0 {

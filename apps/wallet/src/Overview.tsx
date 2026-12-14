@@ -1,7 +1,7 @@
+import { formatAmount } from "@intents/command/model/holdings";
+import { capitalized } from "@intents/command/model/inputs";
+import { placeName } from "@intents/command/model/wallet";
 import { RiDropLine, RiImageLine, RiStackLine } from "@remixicon/react";
-import { formatAmount } from "@sdp/intents-command/model/holdings";
-import { capitalized } from "@sdp/intents-command/model/inputs";
-import { placeName } from "@sdp/intents-command/model/wallet";
 import { Address } from "@solana/ui/address";
 import { Avatar } from "@solana/ui/avatar";
 import { Badge } from "@solana/ui/badge";

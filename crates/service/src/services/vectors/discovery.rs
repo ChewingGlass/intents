@@ -3,11 +3,11 @@ use std::collections::HashSet;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-use sdp_intents_chain::Freshness;
-use sdp_intents_check_call::vector::{derive_wallet, VectorPrograms, VectorWallet};
-use sdp_intents_client::json::{base58, from_base58};
-use sdp_intents_spec::vector_identity::{VectorIdentityTail, VectorScope};
-use sdp_intents_spec::Address;
+use intents_chain::Freshness;
+use intents_check_call::vector::{derive_wallet, VectorPrograms, VectorWallet};
+use intents_client::json::{base58, from_base58};
+use intents_spec::vector_identity::{VectorIdentityTail, VectorScope};
+use intents_spec::Address;
 
 use crate::{Service, ServiceError};
 
@@ -140,7 +140,7 @@ fn derive_known(
 
 #[cfg(test)]
 mod tests {
-    use sdp_intents_check_call::vector::VectorAddresses;
+    use intents_check_call::vector::VectorAddresses;
 
     use super::*;
 

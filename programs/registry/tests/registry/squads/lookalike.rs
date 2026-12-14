@@ -3,7 +3,7 @@
 //! registry renders another text for each, and a signature over one does not authorize the other.
 
 use anchor_v2_testing::Signer;
-use sdp_intents_squads::{INITIATE, VOTE};
+use intents_squads::{INITIATE, VOTE};
 
 use super::*;
 use crate::svm::send_plan;
@@ -45,7 +45,7 @@ fn assert_signature_binds_the_id(member: &mut Member, honest: &Plan, lookalike: 
     for text in [signed.clone(), other.replacen(LOOKALIKE_TRANSFER_ID, SYSTEM_TRANSFER_ID, 1)] {
         let instructions = member.signed_text(lookalike, |_| text.clone())?;
         let failed = member.send(&instructions).err().ok_or_else(|| failure("the lookalike ran".to_owned()))?;
-        assert_eq!(failed.error, verify_error(sdp_intents_vector_text::VectorTextError::WrongSignature), "{failed}");
+        assert_eq!(failed.error, verify_error(intents_vector_text::VectorTextError::WrongSignature), "{failed}");
     }
 
     Ok(())

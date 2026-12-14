@@ -12,8 +12,8 @@ use core::ops::Range;
 
 use alloc::vec::Vec;
 
-use sdp_intents_engine::token::{is_blank_token_account, is_mint, is_token_account, ACCOUNT_TYPE_MINT};
-use sdp_intents_spec::Address;
+use intents_engine::token::{is_blank_token_account, is_mint, is_token_account, ACCOUNT_TYPE_MINT};
+use intents_spec::Address;
 
 use crate::guards::GuardedAccount;
 use crate::GuardError;

@@ -20,7 +20,7 @@ function intentsTasks(repo, members) {
   if (members?.length === 0) return [];
 
   const flags = packageFlags(members);
-  const lint = members === undefined || members.includes("sdp-intents-cli");
+  const lint = members === undefined || members.includes("intents-cli");
   return [
     { name: "intents fmt", cwd: repo, command: ["cargo", "fmt", "--all", "--", "--check"] },
     {
@@ -39,7 +39,7 @@ function intentsTasks(repo, members) {
           {
             name: "definitions lint",
             cwd: repo,
-            command: ["cargo", "run", "-q", "--locked", "-p", "sdp-intents-cli", "--", "lint"],
+            command: ["cargo", "run", "-q", "--locked", "-p", "intents-cli", "--", "lint"],
             after: ["intents test"],
           },
         ]
@@ -111,7 +111,7 @@ function programTasks(repo, members, libraries, graph) {
 /// The verifier's WebAssembly module, which the packages that import the verifier load.
 const WASM = {
   name: "verifier wasm",
-  command: ["node", "packages/sdp-intents-verifier/build-wasm.mjs"],
+  command: ["node", "packages/intents-verifier/build-wasm.mjs"],
 };
 
 function pnpmTasks(repo, graph, names) {
@@ -119,10 +119,10 @@ function pnpmTasks(repo, graph, names) {
   if (chosen.length === 0) return [];
 
   const usesVerifier = (pkg) =>
-    pkg.name === "@sdp/intents-verifier" || pkg.workspace.includes("@sdp/intents-verifier");
+    pkg.name === "@intents/verifier" || pkg.workspace.includes("@intents/verifier");
   const checks = chosen.flatMap((pkg) =>
     PNPM_CHECKS.filter((script) => pkg.scripts[script]).map((script) => ({
-      name: `${pkg.name.replace("@sdp/", "")} ${script}`,
+      name: `${pkg.name.replace("@intents/", "")} ${script}`,
       cwd: pkg.dir,
       command: ["pnpm", "run", "--silent", script],
       after: usesVerifier(pkg) && script !== "lint" ? [WASM.name] : [],

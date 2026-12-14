@@ -1,6 +1,6 @@
 // The intent form's state, and the intent and plan request that it writes (`DESIGN.md`, 4.1).
 
-import type { InterfaceDocument, ListedInterface } from "@sdp/intents-client/service";
+import type { InterfaceDocument, ListedInterface } from "@intents/client/service";
 
 /// What the person typed into each input, by input name. An amount is a decimal.
 export type FormValues = Record<string, string>;

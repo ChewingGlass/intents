@@ -24,7 +24,7 @@ extern crate alloc;
 mod instructions;
 
 pub use instructions::*;
-pub use sdp_intents_builder::token2022::{hook, token_data, Refusal};
+pub use intents_builder::token2022::{hook, token_data, Refusal};
 
 declare_id!("Tk22pBzCsdH4AcUTTfqRgUAfNufH5frak16PuJUZxHp");
 

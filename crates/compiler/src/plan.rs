@@ -2,7 +2,7 @@
 //! Each intent compiles to the binary form of an intent document. `cluster` is a name, such as
 //! `mainnet`, or a genesis hash. It is not stored, and each implementation must be for it.
 
-use sdp_intents_spec::{Address, BaseType, ValueType};
+use intents_spec::{Address, BaseType, ValueType};
 use serde_json::Value;
 
 use crate::borsh::encode;
@@ -167,7 +167,7 @@ fn read_u64(node: &Node<'_>, sink: &mut Sink) -> Option<u64> {
 /// Each implementation of the plan must be for the plan's cluster.
 fn check_cluster(cluster: &Address, intents: &[Option<CompiledIntent<'_>>], pointer: &str, sink: &mut Sink) {
     let other = intents.iter().flatten().find_map(|intent| {
-        let implementation = sdp_intents_spec::Implementation::parse(&intent.implementation.bytes).ok()?;
+        let implementation = intents_spec::Implementation::parse(&intent.implementation.bytes).ok()?;
 
         (implementation.cluster() != cluster).then(|| (intent.implementation.id.to_string(), *implementation.cluster()))
     });
@@ -187,7 +187,7 @@ fn check_cluster(cluster: &Address, intents: &[Option<CompiledIntent<'_>>], poin
 
 #[cfg(test)]
 mod tests {
-    use sdp_intents_spec::Intent;
+    use intents_spec::Intent;
 
     use super::*;
     use crate::test_support::{edit, full_catalog};

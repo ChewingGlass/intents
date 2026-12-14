@@ -5,8 +5,8 @@
 //! `transferFeeConfig`. Each takes an optional `message` that a client shows when the check fails.
 //! An owner hint names an input or an account of the recipe, such as a PDA of the input.
 
-use sdp_intents_spec::wire::{AppliesV1, PoolRefV1, ValueRefV1};
-use sdp_intents_spec::{AppliesKind, ValueRef, ValueSource};
+use intents_spec::wire::{AppliesV1, PoolRefV1, ValueRefV1};
+use intents_spec::{AppliesKind, ValueRef, ValueSource};
 
 use super::Build;
 use crate::diagnostic::{Code, Diagnostic};
@@ -89,7 +89,7 @@ impl Build<'_, '_> {
     fn read_message(&mut self, node: &Node<'_>) -> Option<PoolRefV1> {
         let text = node.str(self.sink)?;
 
-        if text.is_empty() || !sdp_intents_spec::text::signable_literal(text.as_bytes()) {
+        if text.is_empty() || !intents_spec::text::signable_literal(text.as_bytes()) {
             self.sink.push(
                 Diagnostic::new(Code::InvalidValue, &node.pointer, "an `applies` message is printable text")
                     .help("write printable ASCII with no `{`, `}` or `|`"),
@@ -174,7 +174,7 @@ impl Build<'_, '_> {
             kind: kind.into(),
             value: value?,
             owner: owner?,
-            discriminator_len: sdp_intents_spec::EXTENSION_BYTES,
+            discriminator_len: intents_spec::EXTENSION_BYTES,
             discriminator: bytes,
         })
     }
@@ -182,7 +182,7 @@ impl Build<'_, '_> {
     /// A Token-2022 extension by its camelCase name, such as `transferFeeConfig`.
     fn read_extension(&mut self, node: &Node<'_>) -> Option<u16> {
         let name = node.str(self.sink)?;
-        let found = sdp_intents_spec::token::EXTENSION_TYPES.iter().find(|(known, _)| *known == name);
+        let found = intents_spec::token::EXTENSION_TYPES.iter().find(|(known, _)| *known == name);
 
         if found.is_none() {
             self.sink.push(

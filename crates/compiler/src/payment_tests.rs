@@ -1,4 +1,4 @@
-use sdp_intents_spec::{
+use intents_spec::{
     AddressSource, CheckKind, Encoding, Implementation, Interface, Segment, ShieldedEntry, ValueRef, ValueSource,
 };
 

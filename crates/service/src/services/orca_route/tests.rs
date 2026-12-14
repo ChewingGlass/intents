@@ -10,9 +10,9 @@ use serde_json::{json, Value};
 use solana_rpc_client::mock_sender::MocksMap;
 use solana_rpc_client_api::request::RpcRequest;
 
-use sdp_intents_planner::json::from_base58;
-use sdp_intents_planner::Account;
-use sdp_intents_spec::Address;
+use intents_planner::json::from_base58;
+use intents_planner::Account;
+use intents_spec::Address;
 
 use super::pairs::Pair;
 use super::pool::{self, Pool};

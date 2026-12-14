@@ -1,4 +1,4 @@
-import { ServiceError } from "@sdp/intents-client/service";
+import { ServiceError } from "@intents/client/service";
 import { describe, expect, it } from "vitest";
 
 import type { AnsweredRead } from "#/fill/read-batch";

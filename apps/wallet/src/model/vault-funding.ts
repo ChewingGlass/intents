@@ -2,8 +2,8 @@
 // check creates its guard account from the vault's SOL, and `assert_intent` returns that rent to the
 // vault after the proposal runs. So a vault that holds no SOL cannot execute even a token send.
 
-import type { Holding } from "@sdp/intents-command/model/holdings";
-import { unitsText } from "@sdp/intents-command/model/holdings";
+import type { Holding } from "@intents/command/model/holdings";
+import { unitsText } from "@intents/command/model/holdings";
 
 import type { Vote } from "@/model/votes";
 import { SOL, SOL_MINT } from "@/tokens";

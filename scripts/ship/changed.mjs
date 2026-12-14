@@ -166,7 +166,7 @@ export function pnpmGraph(repo) {
       const all = { ...manifest.dependencies, ...manifest.devDependencies };
       const scripts = readdirSync(pkg.path).filter((name) => /\.(mjs|js)$/.test(name));
       const crates = scripts.flatMap((name) => [
-        ...readFileSync(join(pkg.path, name), "utf8").matchAll(/"(sdp-intents-[a-z0-9-]+)"/g),
+        ...readFileSync(join(pkg.path, name), "utf8").matchAll(/"(intents-[a-z0-9-]+)"/g),
       ]);
 
       return {

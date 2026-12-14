@@ -11,10 +11,10 @@
 
 use anchor_lang::prelude::*;
 use anchor_lang::AnchorAccount;
+use intents_engine::{Payers, Recipe};
+use intents_spec::builder_pin::BuilderPin;
+use intents_spec::wire::{DocumentIdV1, DocumentKind};
 use pinocchio::account::Ref;
-use sdp_intents_engine::{Payers, Recipe};
-use sdp_intents_spec::builder_pin::BuilderPin;
-use sdp_intents_spec::wire::{DocumentIdV1, DocumentKind};
 
 use crate::error::RegistryError;
 use crate::state::index::{Index, IndexAccount};

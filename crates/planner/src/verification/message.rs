@@ -1,7 +1,7 @@
-use sdp_intents_engine::{Chain, Payers, Recipe, Resolution};
-use sdp_intents_spec::builder::StepIntent;
-use sdp_intents_spec::wire::DocumentKind;
-use sdp_intents_spec::{Address, Intent, RecipeKind};
+use intents_engine::{Chain, Payers, Recipe, Resolution};
+use intents_spec::builder::StepIntent;
+use intents_spec::wire::DocumentKind;
+use intents_spec::{Address, Intent, RecipeKind};
 
 use crate::labels::book_names;
 use crate::plan::organization;
@@ -9,9 +9,9 @@ use crate::shielded::{self};
 use crate::stated::{stated_message, StatedMessage};
 use crate::witness::{decode_witnesses, DecodedWitness};
 use crate::PlanError;
-use sdp_intents_engine::{intent_output, CheckedBy};
-use sdp_intents_render::{intent_outputs, Column, MessagePart, Name, NameSource, NestedChecks, Publisher, Values};
-use sdp_intents_spec::builder::IndexedInstructions;
+use intents_engine::{intent_output, CheckedBy};
+use intents_render::{intent_outputs, Column, MessagePart, Name, NameSource, NestedChecks, Publisher, Values};
+use intents_spec::builder::IndexedInstructions;
 
 use super::decode::{account, document};
 use super::{
@@ -228,7 +228,7 @@ pub struct WitnessedRequest<'a> {
 /// Reads the intent and payer that each output witness names.
 pub fn witnessed_requests(instruction: &crate::Instruction) -> Result<Vec<WitnessedRequest<'_>>, VerifyError> {
     let bad = || VerifyError::BadBeginIntent(0);
-    let args = sdp_intents_spec::verify_args::VerifyArgsView::parse(&instruction.data).map_err(|_| bad())?;
+    let args = intents_spec::verify_args::VerifyArgsView::parse(&instruction.data).map_err(|_| bad())?;
     let nested = decode_witnesses(args.nested).ok_or_else(bad)?;
     let mut accounts = witness_accounts(&instruction.accounts, &nested).ok_or_else(bad)?;
 
@@ -327,7 +327,7 @@ fn witness_message<C: Chain>(
         .map(|(step, step_position)| {
             let tagged = StepIntent::read_tagged(step.intent).map_err(|_| VerifyError::BadBeginIntent(position))?;
 
-            sdp_intents_render::stated_step_intent(flow_document, witness.intent, step_position, tagged)
+            intents_render::stated_step_intent(flow_document, witness.intent, step_position, tagged)
                 .map_err(|_| VerifyError::BadBeginIntent(position))
         })
         .collect::<Result<Vec<_>, _>>()?;
@@ -358,7 +358,7 @@ fn witness_message<C: Chain>(
             let mut steps: Vec<MessagePart> = parts.into_iter().filter_map(PartText::part).collect();
             let flow = steps.pop().ok_or(VerifyError::BadBeginIntent(position))?;
 
-            sdp_intents_render::flow_text(&flow, &steps)
+            intents_render::flow_text(&flow, &steps)
         }
         Column::Display => {
             let mut texts: Vec<String> = parts.into_iter().filter_map(PartText::display).collect();

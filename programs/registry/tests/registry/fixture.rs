@@ -3,8 +3,8 @@
 use anchor_lang::Address;
 use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Signer};
-use sdp_intents_spec::wire::{DocumentKind, SemverV1};
-use sdp_intents_spec::{Implementation, Interface};
+use intents_spec::wire::{DocumentKind, SemverV1};
+use intents_spec::{Implementation, Interface};
 
 use crate::client::{self, Approval, Publication};
 use crate::svm::{failure, funded, registry_admin, send, Failure, SOL};

@@ -2,7 +2,7 @@
 // and batched reads, the implementation documents that this browser keeps, and a fresh key for a
 // new account.
 
-import type { CommandService } from "@sdp/intents-command/fill/service";
+import type { CommandService } from "@intents/command/fill/service";
 
 import { service } from "@/devnet/config";
 import { implementationDocument } from "@/devnet/documents";

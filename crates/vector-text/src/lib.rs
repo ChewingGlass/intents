@@ -31,7 +31,7 @@ pub use text::{vector_cancel_message, vector_message_suffix, vector_relay_messag
 pub use vector_signer::ID as VECTOR_ID;
 pub use verify::{SignatureLocation, TextEd25519, TextScheme};
 
-pub use sdp_intents_spec::cluster::Cluster;
+pub use intents_spec::cluster::Cluster;
 
 struct Deployment<'a> {
     verifier: &'a Address,
@@ -74,7 +74,7 @@ mod tests {
     #[test]
     fn the_network_text_names_each_cluster() {
         for cluster in [Cluster::Localnet, Cluster::Devnet, Cluster::Mainnet] {
-            assert_eq!(cluster.network(), sdp_intents_render::network_name(cluster.name()));
+            assert_eq!(cluster.network(), intents_render::network_name(cluster.name()));
         }
     }
 }

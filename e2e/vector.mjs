@@ -33,7 +33,7 @@ import { ownScopeEditPlan } from "../packages/intents-client/src/own-scope.ts";
 // biome-ignore lint/style/noRestrictedImports: The intents scripts have no package, so Node loads the key source by path.
 import { mlDsa44PublicKey, mlDsa44Sign } from "../packages/owner-keys/src/signers/ml-dsa-44.ts";
 // biome-ignore lint/style/noRestrictedImports: The intents scripts have no package, so Node loads the verifier by path.
-import { Verifier } from "../packages/sdp-intents-verifier/src/index.ts";
+import { Verifier } from "../packages/intents-verifier/src/index.ts";
 // biome-ignore lint/style/noRestrictedImports: The standalone intents scripts share the RPC resolver.
 import { redactor, resolveRpc } from "../scripts/rpc.mjs";
 import {
@@ -714,7 +714,7 @@ const migrateIntent = (wallet, owner, scope) => ({
 /// The registry account of the own scope of the wallet whose system wallet is `system`.
 async function ownScopeAddress(system) {
   const verifier = await Verifier.load(
-    readFileSync(new URL("../packages/sdp-intents-verifier/wasm/verifier.wasm", import.meta.url))
+    readFileSync(new URL("../packages/intents-verifier/wasm/verifier.wasm", import.meta.url))
   );
 
   return verifier.programAddress(REGISTRY, [Buffer.from("scope"), fromBase58(system)]);
@@ -850,7 +850,7 @@ async function landSigned(message, signers) {
 /// owner's signature. Only then the new key signs beside the fee payer.
 async function createWithNewKey(owner, payer) {
   const verifier = await Verifier.load(
-    readFileSync(new URL("../packages/sdp-intents-verifier/wasm/verifier.wasm", import.meta.url))
+    readFileSync(new URL("../packages/intents-verifier/wasm/verifier.wasm", import.meta.url))
   );
   const created = await call(SERVICE, "/v1/vector-wallets/create", {
     owner: owner.address,

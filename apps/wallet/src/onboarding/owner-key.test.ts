@@ -1,4 +1,4 @@
-import { newMnemonic } from "@sdp/owner-keys/mnemonic";
+import { newMnemonic } from "@intents/owner-keys/mnemonic";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {

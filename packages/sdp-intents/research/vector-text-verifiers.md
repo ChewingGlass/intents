@@ -480,7 +480,7 @@ front run does not fail the wallet's create transaction. `scope_create` refuses 
 maximum age and the entries. It sits beside the config, because the config has a fixed size and the
 entries do not. Only the registry admin writes it, with `set_scope_defaults`. A change applies to own
 scopes created after it. Existing own scopes do not change. The ship publish step runs
-`sdp-intents set-scope-defaults` after it applies the definitions. The devnet and localnet defaults
+`intents set-scope-defaults` after it applies the definitions. The devnet and localnet defaults
 are `org:solana.org` and `org:chewing.glass`. The mainnet default is `org:solana.org`.
 
 An `Own` wallet edits its scope directly with `scope.widen`, `scope.narrow` and the other scope
@@ -721,7 +721,7 @@ pub struct ScopeLimit {
   verifier and key are the owner's. One `getMultipleAccounts` loads at most 100 addresses. A wallet
   is listed only when its current verifier and key are the owner's, and its scope is `Own` or one of
   `scopes`. The index refuses a new key past 1,024 keys and a new wallet past 16 for each key.
-- Before the owner signs, the wallet reviews the text in `@sdp/intents-verifier`
+- Before the owner signs, the wallet reviews the text in `@intents/verifier`
   (`reviewVectorText`). `prepare` returns the unsigned transaction with a zero blockhash. The
   review compiles the plan, compares it with that transaction, renders the text as `vector-text`
   does and compares the bytes. It reads the owner key, the nonce, the scope and the clock from the
@@ -738,8 +738,8 @@ pub struct ScopeLimit {
   the compute unit limit or the loaded accounts data limit at zero. `RELAY_BUDGET` therefore sets
   the largest loaded accounts data limit, and the gateway refuses any other value.
 - The wallet builds its own transfers as v1 messages with `@solana/kit`. It reads the signers of a
-  service message of any version from `@sdp/intents-client/transaction-layout`.
-- The verifier flow tags `BEGIN_FLOW_STEP` and `FLOW_INVOCATION` are in `sdp_intents_spec::vector_flow`.
+  service message of any version from `@intents/client/transaction-layout`.
+- The verifier flow tags `BEGIN_FLOW_STEP` and `FLOW_INVOCATION` are in `intents_spec::vector_flow`.
   `vector-text`, the service history and the WebAssembly verifier use them from there.
 - The create, discover, prepare and submit routes take an optional `scheme`, `"ed25519"` (default)
   or `"mlDsa44"`. An ML-DSA-44 owner is the base64 public key of 1,312 bytes. Create returns
@@ -792,7 +792,7 @@ pub struct ScopeLimit {
 | 4. Offchain | Service, planner, Kora, wallet, playground | The e2e passes on surfnet, and the devnet wallet sends from a Vector account |
 | 5. ML-DSA-44 | `text-mldsa44`, its `Expand`, a signature buffer | A port of `programs/bunker/tests/ml_dsa_44.rs` passes |
 | 6. Squads | Squads tests with a Vector member, guarded and not | `programs/registry/tests/registry/squads` passes with a Vector member |
-| 7. Delete the bunker | Remove the bunker program, `bunker-wire`, `definitions/bunker`, the bunker routes, and the bunker parts of `inner-intent` and `bunker-text`. Close the devnet program. | No code names the bunker |
+| 7. Delete the bunker | Remove the bunker program, `compact-invocation`, `definitions/bunker`, the bunker routes, and the bunker parts of `inner-intent` and `bunker-text`. Close the devnet program. | No code names the bunker |
 | 8. Review | Threat model, security review, audit of the verifiers, `vector-text`, the scope code and the guard | Sign-off |
 
 ## Dependency on Vector (SDLC §11)

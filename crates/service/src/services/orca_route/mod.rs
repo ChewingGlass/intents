@@ -5,7 +5,7 @@
 //! - The pools of the pair come from two `getProgramAccounts` calls, with mint A and mint B in
 //!   each order. The list serves the pair for 60 seconds (`pairs.rs`).
 //! - Each pool prices the amount with Orca's swap math, over the tick arrays that `build_swap_v1`
-//!   names (`sdp_intents_orca_ticks`). A swap that leaves those arrays fails onchain, so it gets no price.
+//!   names (`intents_orca_ticks`). A swap that leaves those arrays fails onchain, so it gets no price.
 //! - The answer names the best pool as the read's one output, `pool`. It also holds the best
 //!   pool's minimum at [`ROUTE_SLIPPAGE_BPS`], and every priced pool, best first. A client reads
 //!   only `outputs`, because the read interface declares only `pool`.
@@ -25,10 +25,10 @@ use std::time::Instant;
 
 use serde_json::{json, Value};
 
-use sdp_intents_chain::{BytesAt, CachedRpc, Freshness};
-use sdp_intents_planner::json::{base58, from_base58};
-use sdp_intents_spec::whirlpool::WHIRLPOOL_PROGRAM;
-use sdp_intents_spec::Address;
+use intents_chain::{BytesAt, CachedRpc, Freshness};
+use intents_planner::json::{base58, from_base58};
+use intents_spec::whirlpool::WHIRLPOOL_PROGRAM;
+use intents_spec::Address;
 
 use crate::requests::endpoints::OrcaRouteInputs;
 use crate::{Service, ServiceError};

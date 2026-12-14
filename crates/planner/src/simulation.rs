@@ -1,8 +1,8 @@
 //! The simulations that the planner asks for, and the answers it reads.
 
-use sdp_intents_engine::{BuiltInstruction, Chain, EngineError, Rent};
-use sdp_intents_spec::builder::{Ready, StagedResult};
-use sdp_intents_spec::{AccountRole, Address};
+use intents_engine::{BuiltInstruction, Chain, EngineError, Rent};
+use intents_spec::builder::{Ready, StagedResult};
+use intents_spec::{AccountRole, Address};
 
 use crate::{Account, AccountMeta, Instruction, PlanError, Transaction};
 

@@ -1,8 +1,8 @@
 //! Post conditions, which interfaces and implementations write the same way. An amount that names a
 //! literal is the literal's decimal.
 
-use sdp_intents_spec::wire::{PostConditionV1, RangeV1, ValueRefV1};
-use sdp_intents_spec::{CheckKind, SpecError, ValueRef, ValueSource};
+use intents_spec::wire::{PostConditionV1, RangeV1, ValueRefV1};
+use intents_spec::{CheckKind, SpecError, ValueRef, ValueSource};
 use serde_json::{Map, Value};
 
 use super::json::object;

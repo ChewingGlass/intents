@@ -1,12 +1,12 @@
 // The wallet's state. The holdings, stakes, positions, label book and multisigs come from devnet.
 // The owner's book names the multisigs that the person follows.
 
-import type { KeptOutput } from "@sdp/intents-client/service";
+import type { KeptOutput } from "@intents/client/service";
 
-import { short } from "@sdp/intents-command/model/addresses";
-import type { Holding } from "@sdp/intents-command/model/holdings";
-import type { Offered } from "@sdp/intents-command/model/offered";
-import type { HeldPosition } from "@sdp/intents-command/model/wallet";
+import { short } from "@intents/command/model/addresses";
+import type { Holding } from "@intents/command/model/holdings";
+import type { Offered } from "@intents/command/model/offered";
+import type { HeldPosition } from "@intents/command/model/wallet";
 
 import type { OwnerKind } from "@/devnet/owner";
 import type { StakePosition, Validator, ValuedPosition } from "./positions";

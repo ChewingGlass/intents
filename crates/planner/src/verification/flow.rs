@@ -1,6 +1,6 @@
-use sdp_intents_engine::{Chain, Payers};
-use sdp_intents_spec::wire::DocumentKind;
-use sdp_intents_spec::{Address, Intent};
+use intents_engine::{Chain, Payers};
+use intents_spec::wire::DocumentKind;
+use intents_spec::{Address, Intent};
 
 use crate::flow_step::{FlowPart, FlowRender, FlowStep};
 

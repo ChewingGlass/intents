@@ -1,7 +1,7 @@
 // Where each input of an interface takes its value from (`DESIGN.md`, 4.21). The interface states
 // it, so the wallet holds no rule for any one action.
 
-import type { BoundValue, InterfaceDefinition, InterfaceInput } from "@sdp/intents-client/service";
+import type { BoundValue, InterfaceDefinition, InterfaceInput } from "@intents/client/service";
 
 export type Input = InterfaceInput;
 

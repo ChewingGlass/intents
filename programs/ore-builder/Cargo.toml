@@ -21,12 +21,12 @@ no-log-ix-name = []
 anchor-lang.workspace = true
 bytemuck.workspace = true
 pinocchio.workspace = true
-sdp-intents-builder = { path = "../../crates/builder" }
+intents-builder = { path = "../../crates/builder" }
 
 [dev-dependencies]
 anchor-v2-testing.workspace = true
-sdp-intents-planner = { path = "../../crates/planner" }
-sdp-intents-program-testing = { path = "../../crates/program-testing" }
+intents-planner = { path = "../../crates/planner" }
+intents-program-testing = { path = "../../crates/program-testing" }
 solana-account = "=4.7.0"
 solana-address = { version = "=2.7.0", features = ["curve25519", "decode"] }
 

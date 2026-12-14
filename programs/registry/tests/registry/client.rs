@@ -2,12 +2,12 @@
 
 use anchor_lang::solana_program::instruction::Instruction;
 use anchor_lang::{Address, Id, InstructionData, ToAccountMetas};
+use intents_spec::wire::{DocumentIdV1, DocumentKind, SemverV1};
 use registry::{accounts, instruction};
 use registry::{
     ApprovalUpdate, ConfigChange, CreateOrganizationArgs, IndexUpdate, InitializeConfigArgs, SetDeprecationArgs,
     VersionArgs, WriteBufferArgs,
 };
-use sdp_intents_spec::wire::{DocumentIdV1, DocumentKind, SemverV1};
 
 pub fn system_program() -> Address {
     anchor_lang::programs::System::id()
@@ -54,7 +54,7 @@ pub fn version_address(kind: DocumentKind, organization: &Address, name: &str, v
 /// The version account of the document that `id` names, such as the interface version that an
 /// implementation implements.
 pub fn version_account(kind: DocumentKind, id: &DocumentIdV1) -> Option<Address> {
-    let seeds = sdp_intents_spec::version_seeds(kind, id)?;
+    let seeds = intents_spec::version_seeds(kind, id)?;
 
     Some(Address::find_program_address(&seeds, &registry::ID).0)
 }

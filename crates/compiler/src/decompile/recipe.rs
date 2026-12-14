@@ -1,7 +1,7 @@
 //! The recipe: a static list of instructions, a builder call, a remote endpoint, or a shielded spend.
 
-use sdp_intents_spec::wire::{DocumentRefV1, InstructionV1};
-use sdp_intents_spec::{AddressSource, RecipeKind, ShieldedEntry, ShieldedProtocol, SpecError};
+use intents_spec::wire::{DocumentRefV1, InstructionV1};
+use intents_spec::{AddressSource, RecipeKind, ShieldedEntry, ShieldedProtocol, SpecError};
 use serde_json::{Map, Value};
 
 use super::implementation::Document;

@@ -1,8 +1,8 @@
 //! An intent that leaves out `demo/lamports.send`'s `level` plans with the interface's default, and
 //! its signed text prints the value.
 
-use sdp_intents_compiler::Catalog;
-use sdp_intents_spec::Address;
+use intents_compiler::Catalog;
+use intents_spec::Address;
 
 use crate::test_support::{account, chain_of, request, Compiled, SCRATCH};
 use crate::{Account, Plan, Planner, SimulationResult, Step};
@@ -65,7 +65,7 @@ const IMPLEMENTATION: &str = r#"{
 
 /// The documents of a `demo/lamports.send` intent with `inputs`.
 fn send(inputs: &str) -> Compiled {
-    let organization = sdp_intents_registry_client::organization_address(ORGANIZATION).unwrap();
+    let organization = intents_registry_client::organization_address(ORGANIZATION).unwrap();
     let mut catalog = Catalog::default().with_publisher(ORGANIZATION, organization);
     let interface = catalog.compile_interface(INTERFACE).unwrap().bytes.clone();
     let implementation = catalog.compile_implementation(IMPLEMENTATION).unwrap().bytes.clone();

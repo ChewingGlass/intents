@@ -1,5 +1,5 @@
-use sdp_intents_spec::wire::{InputV1, LiteralV1, PostConditionV1, ValueRefV1, INTERFACE_READ, OUTPUT_KIND};
-use sdp_intents_spec::{
+use intents_spec::wire::{InputV1, LiteralV1, PostConditionV1, ValueRefV1, INTERFACE_READ, OUTPUT_KIND};
+use intents_spec::{
     bound_rank, rank_faults, Address, BaseType, Rank, RankFault, RankFinding, RankedInput, Stater, ValueSource,
     ValueType,
 };
@@ -17,7 +17,7 @@ use crate::reference::{parse_value, ValueText};
 use crate::scope::{Allowed, Field, Names, Resolved, Schema};
 use crate::template::compile_template;
 use crate::value_type::read_value_type;
-use sdp_intents_spec::Placeholder;
+use intents_spec::Placeholder;
 
 use super::{
     check_unique, AmountDisplay, Build, CompiledInterface, Document, InputDraft, OutputDraft, Suggestion, UnitKind,
@@ -201,8 +201,7 @@ impl Build {
         let Some(nodes) = node.array(&mut self.sink) else { return Vec::new() };
         let keywords: Vec<String> =
             nodes.iter().filter_map(|keyword| keyword.str(&mut self.sink).map(str::to_owned)).collect();
-        let checked =
-            sdp_intents_spec::check_keywords(keywords.iter().map(String::as_bytes), display.unwrap_or_default());
+        let checked = intents_spec::check_keywords(keywords.iter().map(String::as_bytes), display.unwrap_or_default());
 
         if let Err(error) = checked {
             self.sink.push(
@@ -329,7 +328,7 @@ impl Build {
         }
     }
 
-    /// The ranked inputs keep the spec's rank rule (`sdp_intents_spec::rank_faults`).
+    /// The ranked inputs keep the spec's rank rule (`intents_spec::rank_faults`).
     pub(super) fn check_ranks(&mut self, drafts: &[InputDraft<'_>], conditions: &[PostConditionV1]) {
         let ranked = drafts.iter().zip(0u8..).filter_map(|(draft, position)| {
             Some(RankedInput {
@@ -352,7 +351,7 @@ impl Build {
     /// A client can offer every input: the display names it, the client fills it, or it is an
     /// option. A required input that none of these covers has no place in the command.
     pub(super) fn check_display_coverage(&mut self, drafts: &[InputDraft<'_>], display: &[u8]) {
-        let Ok(template) = sdp_intents_spec::Template::parse(display, sdp_intents_spec::TemplateScope::VALUES) else {
+        let Ok(template) = intents_spec::Template::parse(display, intents_spec::TemplateScope::VALUES) else {
             return;
         };
 
@@ -439,7 +438,7 @@ fn rank_diagnostic(draft: &InputDraft<'_>, fault: RankFault) -> Diagnostic {
 
 pub(crate) fn read_label_kind(kind: &Node<'_>, sink: &mut Sink) -> Option<String> {
     let text = kind.str(sink)?;
-    let checked = sdp_intents_spec::labels::check_kind(text).map(|()| text.to_owned());
+    let checked = intents_spec::labels::check_kind(text).map(|()| text.to_owned());
 
     checked.map_err(|error| sink.push(Diagnostic::new(Code::InvalidValue, &kind.pointer, error.to_string()))).ok()
 }

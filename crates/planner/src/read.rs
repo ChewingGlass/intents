@@ -4,9 +4,9 @@
 
 use serde_json::{Map, Value};
 
-use sdp_intents_engine::{output_len, Chain, Computed, EngineError, NoAccounts, Payers, Recipe, Resolution};
-use sdp_intents_render::{Column, Values};
-use sdp_intents_spec::{Address, RecipeKind, ValueType};
+use intents_engine::{output_len, Chain, Computed, EngineError, NoAccounts, Payers, Recipe, Resolution};
+use intents_render::{Column, Values};
+use intents_spec::{Address, RecipeKind, ValueType};
 
 use crate::read_json::encode_outputs;
 use crate::remote::{self, RemoteCall};

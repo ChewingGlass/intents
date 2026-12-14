@@ -3,7 +3,7 @@
 // verifier refuses anything else that runs as the account, so the page checks only the text. The
 // owner's wallet pays, because the relay takes its fee only from an intent.
 
-import { base58, fromBase64 } from "@sdp/intents-client/encoding";
+import { base58, fromBase64 } from "@intents/client/encoding";
 import { z } from "zod";
 
 import { CLUSTER } from "@/devnet/config";

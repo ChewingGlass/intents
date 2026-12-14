@@ -1,8 +1,8 @@
 // Transactions that the owner's wallet signs and pays for itself: a System transfer, and the
 // transactions that the service compiles to open a Vector account or a scope.
 
-import { fromBase64, toBase64 } from "@sdp/intents-client/encoding";
-import { unsignedTransaction } from "@sdp/intents-client/transaction-layout";
+import { fromBase64, toBase64 } from "@intents/client/encoding";
+import { unsignedTransaction } from "@intents/client/transaction-layout";
 import { u32le, u64le } from "@/devnet/bytes";
 import { sendingMessage } from "@/devnet/errors";
 import { type Instruction, v1Message } from "@/devnet/message";

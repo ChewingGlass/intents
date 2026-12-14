@@ -1,6 +1,6 @@
+use intents_owner_schemes::ml_dsa_44::message_mu;
+use intents_spec::vector_identity::VECTOR_IDENTITY_TAIL_LEN;
 use pinocchio::{cpi::set_return_data, error::ProgramError, ProgramResult};
-use sdp_intents_owner_schemes::ml_dsa_44::message_mu;
-use sdp_intents_spec::vector_identity::VECTOR_IDENTITY_TAIL_LEN;
 use solana_ml_dsa::ml_dsa_44::{PreparedPoly, PreparedVerifyingKey, Signature, VerifyingKey};
 
 use crate::error::VectorTextError;

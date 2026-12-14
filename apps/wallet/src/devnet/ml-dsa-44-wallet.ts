@@ -2,8 +2,8 @@
 // the 1,312-byte key in the account's identity, so no key account exists beside it. The routes take
 // `scheme: "mlDsa44"`. They support no relay, so the page's payer signs and lands each message.
 
-import { toBase64 } from "@sdp/intents-client/encoding";
-import { OWNER_ML_DSA_44 } from "@sdp/owner-keys/signers/ml-dsa-44";
+import { toBase64 } from "@intents/client/encoding";
+import { OWNER_ML_DSA_44 } from "@intents/owner-keys/signers/ml-dsa-44";
 
 import { fail } from "@/devnet/errors";
 import { DEFAULT_WALLET_SCOPE, type NewWalletScope, openOrFindWallet } from "@/devnet/new-wallet";

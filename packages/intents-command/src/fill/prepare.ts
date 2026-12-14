@@ -11,7 +11,7 @@ import {
   type InterfaceRead,
   isReadAmount,
   type ReadBinding,
-} from "@sdp/intents-client/service";
+} from "@intents/client/service";
 import type { SlotContext } from "#/choices";
 import type { CommandContext } from "#/context";
 import { type LookupOutputs, lookedUpOutput, lookupReads } from "#/lookups";

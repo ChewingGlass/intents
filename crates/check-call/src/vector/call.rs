@@ -4,17 +4,15 @@ use sha2::{Digest, Sha256};
 
 use solana_address::Address as SolanaAddress;
 
-use sdp_intents_bunker_text::vector::{
-    vector_cancel_message, vector_message_suffix, vector_relay_message, vector_rent_block,
-};
-use sdp_intents_bunker_text::{MessageAge, MessageWindow};
-use sdp_intents_planner::{AccountMeta, Budget, Instruction, Plan, PlannedIntent, Transaction};
-use sdp_intents_registry_client::find_program_address;
-use sdp_intents_render::AtomicFlowText;
-use sdp_intents_spec::cluster::Cluster;
-use sdp_intents_spec::scope::{GuardTarget, GUARD_COUNTER_SEED};
-use sdp_intents_spec::vector_flow::{BEGIN_FLOW_STEP, FLOW_INVOCATION};
-use sdp_intents_spec::{AccountRole, Address, END_INTENT, REGISTRY_PROGRAM};
+use intents_bunker_text::{MessageAge, MessageWindow};
+use intents_planner::{AccountMeta, Budget, Instruction, Plan, PlannedIntent, Transaction};
+use intents_registry_client::find_program_address;
+use intents_render::AtomicFlowText;
+use intents_spec::cluster::Cluster;
+use intents_spec::scope::{GuardTarget, GUARD_COUNTER_SEED};
+use intents_spec::vector_flow::{BEGIN_FLOW_STEP, FLOW_INVOCATION};
+use intents_spec::{AccountRole, Address, END_INTENT, REGISTRY_PROGRAM};
+use intents_vector_message::{vector_cancel_message, vector_message_suffix, vector_relay_message, vector_rent_block};
 
 use crate::check_call::{guarded_by_span, CheckCall, NewSigner, PdaSpan};
 

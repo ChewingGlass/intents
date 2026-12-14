@@ -1,5 +1,5 @@
 use anchor_lang::prelude::*;
-use sdp_intents_spec::labels::LABELS_SEED;
+use intents_spec::labels::LABELS_SEED;
 
 use crate::state::labels;
 
@@ -30,6 +30,6 @@ pub fn remove_labels(ctx: &mut Context<RemoveLabels>, args: RemoveLabelsArgs) ->
     let mut view = *accounts.labels.as_ref();
 
     args.addresses.iter().try_for_each(|address| {
-        labels::remove(&mut view, accounts.recipient.as_ref(), &sdp_intents_spec::Address(*address))
+        labels::remove(&mut view, accounts.recipient.as_ref(), &intents_spec::Address(*address))
     })
 }

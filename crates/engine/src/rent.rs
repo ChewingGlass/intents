@@ -2,7 +2,7 @@
 //! `Rent::try_minimum_balance` of `solana-rent` 4.5: the data and a fixed overhead, at the rate,
 //! doubled while the exemption threshold is the old 2.0. SIMD-0194 sets the threshold to 1.0.
 
-use sdp_intents_spec::Address;
+use intents_spec::Address;
 
 use crate::EngineError;
 

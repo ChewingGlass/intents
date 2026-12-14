@@ -2,9 +2,9 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use sdp_intents_check_call::vector::VectorCall;
-use sdp_intents_planner::Instruction;
-use sdp_intents_spec::Address;
+use intents_check_call::vector::VectorCall;
+use intents_planner::Instruction;
+use intents_spec::Address;
 
 use crate::ServiceError;
 

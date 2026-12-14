@@ -7,8 +7,8 @@ pays the relay. Design: `packages/sdp-intents/research/vector-text-verifiers.md`
 ## Run it
 
 ```sh
-pnpm --filter @sdp/intents-verifier build:wasm
-cargo run -p sdp-intents-service -- --cluster devnet --rpc https://api.devnet.solana.com --listen 127.0.0.1:8790
+pnpm --filter @intents/verifier build:wasm
+cargo run -p intents-service -- --cluster devnet --rpc https://api.devnet.solana.com --listen 127.0.0.1:8790
 pnpm --filter intents-wallet dev
 ```
 

@@ -1,12 +1,12 @@
 //! A remote recipe's call: what the planner asks the endpoint, and what it reads back. The caller
-//! makes the call. `sdp-intents-client` holds the JSON form of both.
+//! makes the call. `intents-client` holds the JSON form of both.
 
-use sdp_intents_engine::{EngineError, Recipe};
-use sdp_intents_spec::Address;
+use intents_engine::{EngineError, Recipe};
+use intents_spec::Address;
 
 use crate::plan::{Built, Plan};
 use crate::{Instruction, PlanError, Transaction};
-use sdp_intents_render::{Reader, Value};
+use intents_render::{Reader, Value};
 
 /// The call that a remote recipe needs. The endpoint is untrusted: the planner checks what it
 /// returns as it checks any recipe.

@@ -4,9 +4,9 @@ use solana_message::compiled_instruction::CompiledInstruction;
 use solana_message::{legacy, v0, v1, AddressLookupTableAccount, VersionedMessage};
 use solana_transaction::versioned::VersionedTransaction;
 
-use sdp_intents_planner::json::base58;
-use sdp_intents_planner::{AccountMeta, Instruction, Limit, PlanError, Transaction};
-use sdp_intents_spec::Address;
+use intents_planner::json::base58;
+use intents_planner::{AccountMeta, Instruction, Limit, PlanError, Transaction};
+use intents_spec::Address;
 
 use crate::budget::{budgeted_instructions, v1_budget, BudgetRequests};
 use crate::error::decode;
@@ -92,7 +92,7 @@ impl WireMessage {
 
     /// The estimated fee before any additional precompile signatures.
     pub fn estimated_fee(&self, priority_fee_lamports: u64) -> u64 {
-        sdp_intents_planner::estimated_fee(u64::from(self.required_signatures()), priority_fee_lamports)
+        intents_planner::estimated_fee(u64::from(self.required_signatures()), priority_fee_lamports)
     }
 
     /// The accounts that must sign, in the order of the signatures.

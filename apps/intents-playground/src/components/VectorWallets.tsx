@@ -1,6 +1,6 @@
-import { DEVNET_CHAIN } from "@sdp/intents-client/browser-wallet";
-import { toBase64 } from "@sdp/intents-client/encoding";
-import { mountVectorWallets } from "@sdp/intents-client/vector-wallets";
+import { DEVNET_CHAIN } from "@intents/client/browser-wallet";
+import { toBase64 } from "@intents/client/encoding";
+import { mountVectorWallets } from "@intents/client/vector-wallets";
 import { useEffect, useRef } from "react";
 
 import { pageRpc, SIGNING_RPC } from "@/rpc";

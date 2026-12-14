@@ -3,15 +3,15 @@
 
 use sha2::{Digest as _, Sha256};
 
-use sdp_intents_engine::{AccountData, Chain, Recipe};
-use sdp_intents_spec::wire::{DocumentIdV1, DocumentKind};
-use sdp_intents_spec::{AccountRole, Address, Intent};
+use intents_engine::{AccountData, Chain, Recipe};
+use intents_spec::wire::{DocumentIdV1, DocumentKind};
+use intents_spec::{AccountRole, Address, Intent};
 
 use crate::witness::{borsh_len, PlannedWitness};
 use crate::{AccountMeta, Instruction, Limit, PlanError};
 
-pub use sdp_intents_registry_client::REGISTRY_PROGRAM;
-pub(crate) use sdp_intents_spec::VERSION_HEADER_LEN;
+pub use intents_registry_client::REGISTRY_PROGRAM;
+pub(crate) use intents_spec::VERSION_HEADER_LEN;
 /// `Sysvar1nstructions1111111111111111111111111`.
 pub(crate) const INSTRUCTIONS_SYSVAR: Address = Address([
     6, 167, 213, 23, 24, 123, 209, 102, 53, 218, 212, 4, 85, 253, 194, 192, 193, 36, 198, 143, 33, 86, 117, 165, 219,
@@ -90,7 +90,7 @@ impl BeginIntent<'_> {
 
         let flow_accounts = match self.flow.split_first() {
             Some((_, flow_intent)) => {
-                let flow_intent = sdp_intents_spec::Intent::parse(flow_intent)?;
+                let flow_intent = intents_spec::Intent::parse(flow_intent)?;
 
                 vec![
                     version_address(DocumentKind::Implementation, flow_intent.implementation())?,
@@ -175,7 +175,7 @@ fn with_program_data(nested: Vec<u8>, count: usize) -> Result<Vec<u8>, PlanError
         used: count,
         max: usize::from(u8::MAX),
     })?;
-    let marker = sdp_intents_spec::verify_args::BUILDER_PIN_ACCOUNTS;
+    let marker = intents_spec::verify_args::BUILDER_PIN_ACCOUNTS;
 
     Ok([marker.as_slice(), &[count], &nested].concat())
 }
@@ -194,13 +194,13 @@ pub(crate) fn end_intent(fee_payer: &Address, guarded: &[Address]) -> Result<Ins
     Ok(Instruction {
         program: REGISTRY_PROGRAM,
         accounts: fixed.into_iter().chain(guarded).collect(),
-        data: sdp_intents_spec::END_INTENT.to_vec(),
+        data: intents_spec::END_INTENT.to_vec(),
     })
 }
 
 /// The registry's intent scratch account of `payer`.
 pub(crate) fn scratch_address(payer: &Address) -> Result<Address, PlanError> {
-    sdp_intents_registry_client::scratch_address(payer).map_err(|_| PlanError::NoRegistryAddress)
+    intents_registry_client::scratch_address(payer).map_err(|_| PlanError::NoRegistryAddress)
 }
 
 /// The nested intents as `begin_intent` takes them, the registry's `NestedArgsV1` in borsh: the
@@ -238,7 +238,7 @@ pub(crate) fn nested(
 fn stated_indexes(recipe: &Recipe<'_>, steps: &[Vec<u8>]) -> Result<Vec<[Address; 2]>, PlanError> {
     let Some(stated) = recipe.stated_intent()? else { return Ok(Vec::new()) };
     let indexes = |intent: &[u8]| -> Result<[Address; 2], PlanError> {
-        let intent = sdp_intents_spec::Intent::parse(intent)?;
+        let intent = intents_spec::Intent::parse(intent)?;
 
         Ok([
             index_address(DocumentKind::Interface, intent.interface())?,
@@ -292,12 +292,11 @@ pub(crate) fn intent_versions(intent: &Intent<'_>) -> Result<[Address; 2], PlanE
 }
 
 pub(crate) fn index_address(kind: DocumentKind, id: &DocumentIdV1) -> Result<Address, PlanError> {
-    sdp_intents_registry_client::index_address(kind, &id.publisher, &id.name_hash)
-        .map_err(|_| PlanError::NoRegistryAddress)
+    intents_registry_client::index_address(kind, &id.publisher, &id.name_hash).map_err(|_| PlanError::NoRegistryAddress)
 }
 
 pub(crate) fn version_address(kind: DocumentKind, id: &DocumentIdV1) -> Result<Address, PlanError> {
-    sdp_intents_registry_client::version_address(kind, &id.publisher, &id.name_hash, &id.version)
+    intents_registry_client::version_address(kind, &id.publisher, &id.name_hash, &id.version)
         .map_err(|_| PlanError::NoRegistryAddress)
 }
 

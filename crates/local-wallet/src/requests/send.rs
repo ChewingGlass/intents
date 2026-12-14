@@ -1,6 +1,6 @@
 use base64::Engine as _;
-use sdp_intents_planner::ProviderSignature;
-use sdp_intents_spec::Address;
+use intents_planner::ProviderSignature;
+use intents_spec::Address;
 use serde::{Deserialize, Deserializer};
 
 #[derive(Deserialize)]
@@ -63,7 +63,7 @@ fn allowed_signers<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<
             addresses
                 .iter()
                 .map(|text| {
-                    sdp_intents_client::json::from_base58(text)
+                    intents_client::json::from_base58(text)
                         .ok_or_else(|| serde::de::Error::custom("expected a base58 signer"))
                 })
                 .collect()
@@ -84,7 +84,7 @@ fn signature<E: serde::de::Error>(text: &str) -> Result<[u8; 64], E> {
 fn labels<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Address>, D::Error> {
     Option::<String>::deserialize(deserializer)?
         .map(|text| {
-            sdp_intents_client::json::from_base58(&text)
+            intents_client::json::from_base58(&text)
                 .ok_or_else(|| serde::de::Error::custom("expected a base58 label book"))
         })
         .transpose()

@@ -13,10 +13,10 @@ extern crate std;
 use alloc::vec::Vec;
 use std::string::String;
 
-use sdp_intents_compiler::Catalog;
-use sdp_intents_engine::token::{TOKEN_2022_PROGRAM, TOKEN_PROGRAM};
-use sdp_intents_engine::{associated_token_account, Payers, Recipe};
-use sdp_intents_spec::Address;
+use intents_compiler::Catalog;
+use intents_engine::token::{TOKEN_2022_PROGRAM, TOKEN_PROGRAM};
+use intents_engine::{associated_token_account, Payers, Recipe};
+use intents_spec::Address;
 
 use crate::kinds::{LOOKUP_TABLE_PROGRAM, STAKE_PROGRAM, SYSTEM_PROGRAM, UPGRADEABLE_LOADER, VOTE_PROGRAM};
 use crate::{Guard, GuardError, GuardedAccount};

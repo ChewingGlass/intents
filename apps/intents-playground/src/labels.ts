@@ -2,7 +2,7 @@
 // An organization's list only suggests values for an interface's inputs, because its publisher could
 // name a worthless mint USDC.
 
-import type { Input, LabelEntry } from "@sdp/intents-client/service";
+import type { Input, LabelEntry } from "@intents/client/service";
 
 /// An organization list's entry, with the organization that publishes the list.
 export interface Suggestion extends LabelEntry {

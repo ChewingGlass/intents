@@ -1,7 +1,7 @@
 //! Reads the value that a `ValueRef` names, as an address or as bytes in an encoding.
 
-use sdp_intents_spec::wire::SegmentV1;
-use sdp_intents_spec::{Address, BaseType, Encoding, Segment, ValueRef, ValueSource, ValueType};
+use intents_spec::wire::SegmentV1;
+use intents_spec::{Address, BaseType, Encoding, Segment, ValueRef, ValueSource, ValueType};
 
 use crate::borsh::{output_len, LENGTH_PREFIX};
 use crate::documents::Documents;
@@ -9,7 +9,7 @@ use crate::resolve::Addresses;
 use crate::{AccountData, Chain, EngineError};
 
 const WIDEST_INTEGER: usize = 16;
-const BAD_INDEX: EngineError = EngineError::Spec(sdp_intents_spec::SpecError::BadIndex);
+const BAD_INDEX: EngineError = EngineError::Spec(intents_spec::SpecError::BadIndex);
 
 /// The bytes of one data segment or seed. Most borrow from the documents or the chain. Only an
 /// integer that an encoding widens is held in place.

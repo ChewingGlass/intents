@@ -8,12 +8,12 @@ use alloc::borrow::Cow;
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
+use intents_engine::payers::{is_funder_slot, system_funding, FunderSlot, SystemCall};
+use intents_engine::{MessageInstruction, Recipe};
+use intents_guards::Meta;
+use intents_spec::builder::{write_instruction, AccountMetaV1, IndexedInstruction};
+use intents_spec::{AccountRole, Address as SpecAddress, RecipeKind};
 use pinocchio::sysvars::instructions::IntrospectedInstruction;
-use sdp_intents_engine::payers::{is_funder_slot, system_funding, FunderSlot, SystemCall};
-use sdp_intents_engine::{MessageInstruction, Recipe};
-use sdp_intents_guards::Meta;
-use sdp_intents_spec::builder::{write_instruction, AccountMetaV1, IndexedInstruction};
-use sdp_intents_spec::{AccountRole, Address as SpecAddress, RecipeKind};
 
 use crate::error::RegistryError;
 use crate::state::spec_address;
@@ -350,7 +350,7 @@ impl MessageInstruction for SpanInstruction<'_> {
 
 #[cfg(test)]
 mod tests {
-    use sdp_intents_engine::ASSOCIATED_TOKEN_PROGRAM;
+    use intents_engine::ASSOCIATED_TOKEN_PROGRAM;
 
     use super::*;
 

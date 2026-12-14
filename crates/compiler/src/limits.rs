@@ -1,8 +1,8 @@
-//! The limits of DESIGN.md 4.9, which `sdp_intents_spec::limits` owns. The compiler checks each
+//! The limits of DESIGN.md 4.9, which `intents_spec::limits` owns. The compiler checks each
 //! one where it reads the JSON, so a finding points at the value, and then checks the written
 //! document with the spec's check, which `publish` runs too.
 
-pub use sdp_intents_spec::limits::*;
+pub use intents_spec::limits::*;
 
 use crate::diagnostic::{Code, Diagnostic};
 use crate::reader::Sink;

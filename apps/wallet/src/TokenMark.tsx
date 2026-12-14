@@ -1,9 +1,9 @@
 // A token as the page shows it: a held token's name and image, else a chosen organization's label,
 // else its short address. The names are suggestions of the page. A signed text prints its own.
 
-import { short } from "@sdp/intents-command/model/addresses";
-import { formatAmount, type Holding, unitsText } from "@sdp/intents-command/model/holdings";
-import { labelsOfKind } from "@sdp/intents-command/model/offered";
+import { short } from "@intents/command/model/addresses";
+import { formatAmount, type Holding, unitsText } from "@intents/command/model/holdings";
+import { labelsOfKind } from "@intents/command/model/offered";
 import { Avatar } from "@solana/ui/avatar";
 
 import type { WalletState } from "@/data";

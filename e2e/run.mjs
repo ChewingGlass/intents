@@ -17,7 +17,7 @@ import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 
-import { Verifier, VerifyError } from "../packages/sdp-intents-verifier/src/index.ts";
+import { Verifier, VerifyError } from "../packages/intents-verifier/src/index.ts";
 
 import { currentFlow, flagList, inFlow, positional, timed } from "./profile.mjs";
 
@@ -52,9 +52,9 @@ import {
 } from "./surfnet.mjs";
 
 const RPC = positional()[0] ?? "http://127.0.0.1:8899";
-const SERVICE_BINARY = new URL("../target/debug/sdp-intents-service", import.meta.url).pathname;
+const SERVICE_BINARY = new URL("../target/debug/intents-service", import.meta.url).pathname;
 const ADAPTER = new URL("../adapters/jupiter.mjs", import.meta.url).pathname;
-const PROVIDER_BINARY = new URL("../target/debug/sdp-intents-test-provider", import.meta.url).pathname;
+const PROVIDER_BINARY = new URL("../target/debug/intents-test-provider", import.meta.url).pathname;
 const RING_SERVICES = new URL("../programs/tools/zolana-services.mjs", import.meta.url).pathname;
 const RING_INDEXER = "http://127.0.0.1:8784";
 const NOPAL = "GArhnnDj3GYhmQeApKVXaRv4TQFwhPcs3SNF6FXsTeXq";
@@ -63,7 +63,7 @@ const PRIME = "3b8X44fLF9ooXaUm3hhSgjpmVs6rZZ3pPoGnGahc3Uu7";
 const WYLDS = "8fr7WGTVFszfyNWRMXj6fRjZZAnDwmXwEpCrtzmUkdih";
 const SERVICE_LISTEN = "127.0.0.1:8788";
 const SERVICE = `http://${SERVICE_LISTEN}`;
-const LOCAL_WALLET_BINARY = new URL("../target/debug/sdp-intents-local-wallet", import.meta.url).pathname;
+const LOCAL_WALLET_BINARY = new URL("../target/debug/intents-local-wallet", import.meta.url).pathname;
 const WALLET_LISTEN = "127.0.0.1:8795";
 const WALLET = `http://${WALLET_LISTEN}`;
 const OUT = process.env.E2E_OUT ? `${process.env.E2E_OUT}/` : new URL("../target/e2e/", import.meta.url).pathname;
@@ -75,7 +75,7 @@ process.env.SDP_INTENTS_PROVIDER_ORIGINS = "http://127.0.0.1:8791,http://127.0.0
 
 const rpc = rpcClient(RPC);
 const verifier = await Verifier.load(
-  readFileSync(new URL("../packages/sdp-intents-verifier/wasm/verifier.wasm", import.meta.url)),
+  readFileSync(new URL("../packages/intents-verifier/wasm/verifier.wasm", import.meta.url)),
 );
 const keypair = (name) => keypairIn(WALLETS, name);
 
@@ -422,7 +422,7 @@ const plan = (payer, intents) => ({ spec: "sdp-intents@2", kind: "plan", payers:
 
 /// Prepares a plan of instructions alone, then has the CLI compile it to each version, verify it,
 /// and send it. The service's verifier reads the same bytes that the CLI compiled.
-/// The roles of an account that signs, as `sdp_intents_spec::AccountRole` numbers them.
+/// The roles of an account that signs, as `intents_spec::AccountRole` numbers them.
 const SIGNER_ROLES = new Set([2, 3]);
 
 async function runEachVersion(name, request, signers, lookupTable) {

@@ -1,6 +1,6 @@
 // The inputs of an interface's read, as the command and the read interface fill them.
 
-import type { InterfaceDefinition, InterfaceRead } from "@sdp/intents-client/service";
+import type { InterfaceDefinition, InterfaceRead } from "@intents/client/service";
 import type { SlotContext } from "#/choices";
 import { slotStep } from "#/model/grammar";
 import { referencedInput } from "#/model/inputs";

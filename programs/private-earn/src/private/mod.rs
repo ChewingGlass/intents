@@ -6,8 +6,8 @@
 pub(crate) mod proof;
 
 use anchor_lang::prelude::*;
-use sdp_intents_bunker_text::RecentSlot;
-use sdp_intents_inner_intent::slot_hash;
+use intents_bunker_text::RecentSlot;
+use intents_inner_intent::slot_hash;
 
 use crate::error::PrivateEarnError;
 
@@ -22,7 +22,7 @@ pub const CLUSTER: &str = "testnet";
 pub const CLUSTER: &str = "mainnet";
 
 /// The slot that a spend's text names, which the SlotHashes sysvar must still hold
-/// (`sdp_intents_inner_intent::slot_hash`).
+/// (`intents_inner_intent::slot_hash`).
 pub(crate) fn recent_slot(sysvar: &AccountView, slot: u64) -> Result<RecentSlot> {
     let hash = slot_hash(sysvar, slot).map_err(ProgramError::from)?.ok_or(PrivateEarnError::StaleText)?;
 

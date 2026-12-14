@@ -1,4 +1,4 @@
-use sdp_intents_spec::Address;
+use intents_spec::Address;
 use std::hash::{BuildHasher, RandomState};
 /// A scratch address that others cannot predict, so that no one can create an account there
 /// first. Each `RandomState` hashes with new random keys.

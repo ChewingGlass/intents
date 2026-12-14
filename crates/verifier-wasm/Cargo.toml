@@ -1,6 +1,6 @@
 [package]
-name = "sdp-intents-verifier-wasm"
-description = "The SDP transaction verifier as a WebAssembly module, for `@sdp/intents-verifier`"
+name = "intents-verifier-wasm"
+description = "The SDP transaction verifier as a WebAssembly module, for `@intents/verifier`"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -13,16 +13,17 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 base64.workspace = true
 bs58.workspace = true
-sdp-intents-bunker-proof = { path = "../bunker-proof" }
-sdp-intents-bunker-text.workspace = true
-sdp-intents-bunker-wire = { path = "../bunker-wire" }
-sdp-intents-check-call.workspace = true
-sdp-intents-compiler.workspace = true
-sdp-intents-registry-client.workspace = true
-sdp-intents-engine.workspace = true
-sdp-intents-message.workspace = true
-sdp-intents-planner.workspace = true
-sdp-intents-spec.workspace = true
+intents-bunker-proof = { path = "../bunker-proof" }
+intents-bunker-text.workspace = true
+intents-vector-message.workspace = true
+intents-compact-invocation = { path = "../compact-invocation" }
+intents-check-call.workspace = true
+intents-compiler.workspace = true
+intents-registry-client.workspace = true
+intents-engine.workspace = true
+intents-message.workspace = true
+intents-planner.workspace = true
+intents-spec.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]

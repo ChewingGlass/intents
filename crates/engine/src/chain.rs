@@ -1,4 +1,4 @@
-use sdp_intents_spec::Address;
+use intents_spec::Address;
 
 /// An account as the engine reads it. An account that does not exist is owned by the System
 /// program and has no data, as on the chain.

@@ -5,8 +5,8 @@
 //! as for any recipe.
 
 use anchor_lang::prelude::*;
-use sdp_intents_engine::Recipe;
-use sdp_intents_spec::CheckKind;
+use intents_engine::Recipe;
+use intents_spec::CheckKind;
 
 use crate::error::RegistryError;
 use crate::verify::refused;
@@ -27,7 +27,7 @@ pub fn check_outputs(recipe: &Recipe<'_>, outputs: &[u8]) -> Result<()> {
 /// Each instruction of the span calls a program that every `invokesOnly` of the implementation lists.
 pub fn check_programs(recipe: &Recipe<'_>, span: &[SpanInstruction<'_>]) -> Result<()> {
     let implementation = recipe.implementation();
-    let spec = |error: sdp_intents_spec::SpecError| refused(error.into());
+    let spec = |error: intents_spec::SpecError| refused(error.into());
     let addresses = implementation.addresses().map_err(spec)?;
     let lists = implementation
         .post_conditions()

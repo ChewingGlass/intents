@@ -5,8 +5,8 @@
 use std::collections::HashMap;
 use std::time::Instant;
 
-use sdp_intents_planner::Account;
-use sdp_intents_spec::Address;
+use intents_planner::Account;
+use intents_spec::Address;
 
 use crate::follows::Follows;
 

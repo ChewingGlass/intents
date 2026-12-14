@@ -1,9 +1,9 @@
 use anchor_v2_testing::litesvm::LiteSVM;
 
 use base64::Engine as _;
-use sdp_intents_message::solana_address;
-use sdp_intents_planner::Account;
-use sdp_intents_spec::Address;
+use intents_message::solana_address;
+use intents_planner::Account;
+use intents_spec::Address;
 
 use crate::{ORGANIZATIONS, TOKEN_ACCOUNT_RENT};
 /// A mainnet program that a test runs, from `<crate_dir>/fixtures/<file>`. The binaries stay out of
@@ -63,7 +63,7 @@ pub fn spl_token_account(
 ) -> solana_account::Account {
     let initialized = [1];
     let data = [mint.as_ref(), owner.as_ref(), &amount.to_le_bytes(), &[0; 36], &initialized, &[0; 56]].concat();
-    let token_program = solana_address(sdp_intents_planner::TOKEN_PROGRAM);
+    let token_program = solana_address(intents_planner::TOKEN_PROGRAM);
 
     solana_account::Account {
         lamports: TOKEN_ACCOUNT_RENT,
@@ -75,13 +75,13 @@ pub fn spl_token_account(
 }
 
 pub const WRAPPED_SOL: solana_address::Address =
-    solana_address::Address::new_from_array(sdp_intents_spec::token::WRAPPED_SOL.0);
+    solana_address::Address::new_from_array(intents_spec::token::WRAPPED_SOL.0);
 
 /// An SPL Token account of wrapped SOL for `owner` that holds `amount`. A native account holds its
 /// amount as lamports above its rent, and states the rent in `is_native`. The rent is the
 /// rent-exempt minimum of `svm`, because `SyncNative` reads it from the rent sysvar.
 pub fn wrapped_sol_account(svm: &LiteSVM, owner: &solana_address::Address, amount: u64) -> solana_account::Account {
-    let rent = svm.minimum_balance_for_rent_exemption(sdp_intents_spec::token::TOKEN_ACCOUNT_LEN);
+    let rent = svm.minimum_balance_for_rent_exemption(intents_spec::token::TOKEN_ACCOUNT_LEN);
     let mut account = spl_token_account(&WRAPPED_SOL, owner, amount);
     let is_native = [&1u32.to_le_bytes()[..], &rent.to_le_bytes()].concat();
     account.data.splice(109..121, is_native);
@@ -95,19 +95,19 @@ pub fn wrapped_sol_account(svm: &LiteSVM, owner: &solana_address::Address, amoun
 pub(crate) fn organization(address: &Address) -> Option<Account> {
     let organization = ORGANIZATIONS
         .into_iter()
-        .find(|name| sdp_intents_registry_client::organization_address(name).is_ok_and(|found| found == *address))?;
+        .find(|name| intents_registry_client::organization_address(name).is_ok_and(|found| found == *address))?;
 
     let name = organization.as_bytes();
     let length = u8::try_from(name.len()).ok()?;
     let padding = 64usize.checked_sub(name.len())?;
 
     Some(Account {
-        owner: sdp_intents_registry_client::REGISTRY_PROGRAM,
+        owner: intents_registry_client::REGISTRY_PROGRAM,
         lamports: 1,
         data: [
-            &sdp_intents_registry_client::ORGANIZATION_DISCRIMINATOR[..],
+            &intents_registry_client::ORGANIZATION_DISCRIMINATOR[..],
             &[0; 32],
-            &sdp_intents_registry_client::name_hash(organization),
+            &intents_registry_client::name_hash(organization),
             &[length],
             name,
             &vec![0; padding],

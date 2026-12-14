@@ -6,9 +6,9 @@
 
 use anchor_lang::prelude::*;
 use anchor_lang::InstructionData;
-use sdp_intents_builder::programs::SYSTEM;
-use sdp_intents_builder::{Build, RENT_PAYER};
-use sdp_intents_spec::wire::DocumentKind;
+use intents_builder::programs::SYSTEM;
+use intents_builder::{Build, RENT_PAYER};
+use intents_spec::wire::DocumentKind;
 
 use crate::builder::accounts::{index_address, organization_address, push_instruction, IndexAccount};
 use crate::builder::document_id::DocumentId;

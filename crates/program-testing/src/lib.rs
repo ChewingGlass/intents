@@ -1,8 +1,8 @@
-//! Prepares intents against LiteSVM with the planner, as `sdp-intents-client` does against RPC, so a
+//! Prepares intents against LiteSVM with the planner, as `intents-client` does against RPC, so a
 //! program's tests run the same `prepare` that the service runs.
 //!
 //! ```no_run
-//! use sdp_intents_program_testing::{definitions, prepare, send, svm, Documents};
+//! use intents_program_testing::{definitions, prepare, send, svm, Documents};
 //!
 //! # fn run(intent: &str, fee_payer: &solana_address::Address, signers: &[&anchor_v2_testing::Keypair]) -> Result<(), Box<dyn std::error::Error>> {
 //! let mut svm = svm()?;
@@ -30,7 +30,7 @@ mod sending;
 mod simulation;
 mod verification;
 
-use sdp_intents_spec::Address;
+use intents_spec::Address;
 const SCRATCH: Address = Address([0x5c; 32]);
 const TOKEN_ACCOUNT_RENT: u64 = 2_039_280;
 const ORGANIZATIONS: [&str; 2] = ["chewing.glass", "ore.com"];

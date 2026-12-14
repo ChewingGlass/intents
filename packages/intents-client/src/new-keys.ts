@@ -2,7 +2,7 @@
 // asset of a mint. A Vector wallet signs by seeds, so the page co-signs for such an account. The page
 // holds each key in memory with a private key that it cannot export, and a reload forgets it.
 
-import type { ApprovedRelayTransaction } from "@sdp/intents-verifier";
+import type { ApprovedRelayTransaction } from "@intents/verifier";
 
 import { base58 } from "#/encoding";
 

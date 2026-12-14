@@ -2,7 +2,7 @@
 //! and the version's entry is approved. Only the interface's approve authority changes either.
 
 use anchor_lang::prelude::*;
-use sdp_intents_spec::wire::DocumentKind;
+use intents_spec::wire::DocumentKind;
 
 use super::VersionArgs;
 use crate::error::RegistryError;

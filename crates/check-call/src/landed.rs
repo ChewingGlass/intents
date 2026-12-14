@@ -1,11 +1,11 @@
 //! Reads portable intents from the first argument of registry instructions. A transaction that
 //! landed before `begin_intent` holds the registry's legacy calls
-//! (`sdp_intents_planner::LEGACY_REGISTRY_CALLS`), which hold the intent at the same place.
+//! (`intents_planner::LEGACY_REGISTRY_CALLS`), which hold the intent at the same place.
 
-use sdp_intents_planner::{LEGACY_REGISTRY_CALLS, REGISTRY_PROGRAM};
-use sdp_intents_spec::Address;
+use intents_planner::{LEGACY_REGISTRY_CALLS, REGISTRY_PROGRAM};
+use intents_spec::Address;
 
-use sdp_intents_registry_client::instruction_discriminator;
+use intents_registry_client::instruction_discriminator;
 
 const REGISTRY_CALLS: [&str; 2] = ["begin_intent", "begin_inner_intent"];
 
@@ -45,7 +45,7 @@ fn first_argument(data: &[u8]) -> Option<&[u8]> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sdp_intents_registry_client::borsh_bytes;
+    use intents_registry_client::borsh_bytes;
 
     fn call(name: &str, argument: &[u8]) -> Vec<u8> {
         [&instruction_discriminator(name)[..], &borsh_bytes(argument).unwrap(), &[9, 9]].concat()

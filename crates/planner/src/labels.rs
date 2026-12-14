@@ -3,10 +3,10 @@
 //!
 //! The registry checks that any hinted entry comes from the same book.
 
-use sdp_intents_engine::Chain;
-use sdp_intents_render::{printed_text, Name, NameSource};
-use sdp_intents_spec::labels::{repeats_a_label, Labels};
-use sdp_intents_spec::Address;
+use intents_engine::Chain;
+use intents_render::{printed_text, Name, NameSource};
+use intents_spec::labels::{repeats_a_label, Labels};
+use intents_spec::Address;
 
 use crate::PlanError;
 
@@ -51,7 +51,7 @@ pub(crate) fn book_owner(book: &Address, signers: &[Address]) -> Option<Address>
     signers
         .iter()
         .copied()
-        .find(|signer| sdp_intents_registry_client::labels_address(signer, "").is_ok_and(|own| own == *book))
+        .find(|signer| intents_registry_client::labels_address(signer, "").is_ok_and(|own| own == *book))
 }
 
 /// The hints for `text`, which rendered with the book's `entries` from [`book_names`]: each entry

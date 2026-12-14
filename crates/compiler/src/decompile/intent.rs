@@ -1,4 +1,4 @@
-use sdp_intents_spec::{
+use intents_spec::{
     Address, BaseType, Implementation, InputSchema, Intent, IntentOptions, Interface, SpecError, ValueType,
 };
 use serde_json::{Map, Value};

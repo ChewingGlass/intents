@@ -3,8 +3,8 @@
 
 use alloc::vec::Vec;
 
+use intents_builder::{Build, BuildError, Meta};
 use pinocchio::address::Address;
-use sdp_intents_builder::{Build, BuildError, Meta};
 use solana_instruction_2::{AccountMeta, Instruction};
 use solana_pubkey::Pubkey;
 

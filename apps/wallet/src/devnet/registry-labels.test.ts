@@ -1,4 +1,4 @@
-import { base58, toBase64 } from "@sdp/intents-client/encoding";
+import { base58, toBase64 } from "@intents/client/encoding";
 import { describe, expect, it, vi } from "vitest";
 
 import { dataView, hash, utf8 } from "@/devnet/bytes";

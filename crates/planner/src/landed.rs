@@ -12,8 +12,8 @@ use core::ops::Range;
 use base64::Engine as _;
 use serde_json::{json, Map, Value};
 
-use sdp_intents_engine::{find_program_address, Absence, Emitted, Landed, Landing, Payers, Recipe, TokenBalance};
-use sdp_intents_spec::{Address, Interface, ValueSource};
+use intents_engine::{find_program_address, Absence, Emitted, Landed, Landing, Payers, Recipe, TokenBalance};
+use intents_spec::{Address, Interface, ValueSource};
 
 use crate::json::{base58, from_base58, hex};
 use crate::PlanError;
@@ -221,8 +221,8 @@ fn value_json(interface: &Interface<'_>, index: u8, bytes: &[u8], amounts: &[(La
     let value_type =
         interface.landed_outputs().ok().and_then(|outputs| outputs.get(usize::from(index))?.value_type().ok());
     let text = match (value_type.map(|value_type| value_type.base), bytes.len()) {
-        (Some(sdp_intents_spec::BaseType::Bool), 1) => return Value::Bool(bytes.first() == Some(&1)),
-        (Some(sdp_intents_spec::BaseType::Address | sdp_intents_spec::BaseType::Mint), 32) => {
+        (Some(intents_spec::BaseType::Bool), 1) => return Value::Bool(bytes.first() == Some(&1)),
+        (Some(intents_spec::BaseType::Address | intents_spec::BaseType::Mint), 32) => {
             return Value::from(bs58::encode(bytes).into_string())
         }
         (_, len) if len <= 16 => {
@@ -240,7 +240,7 @@ fn value_json(interface: &Interface<'_>, index: u8, bytes: &[u8], amounts: &[(La
         Some((mint, decimals)) => json!({
             "amount": text,
             "decimals": decimals,
-            "uiAmountString": sdp_intents_render::with_decimals(text.clone(), Some(*decimals)),
+            "uiAmountString": intents_render::with_decimals(text.clone(), Some(*decimals)),
             "mint": base58(&mint.mint),
         }),
         None => Value::from(text),

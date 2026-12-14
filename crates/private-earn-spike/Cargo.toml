@@ -1,5 +1,5 @@
 [package]
-name = "sdp-intents-private-earn-spike"
+name = "intents-private-earn-spike"
 description = "The client and the surfnet test of the private Earn spike (packages/sdp-intents/specs/private-earn-spike.md)"
 version.workspace = true
 edition.workspace = true
@@ -12,15 +12,15 @@ rust-version.workspace = true
 # dependencies because a dev-dependency compiles with every test target.
 [features]
 private-earn = [
-    "dep:sdp-intents-chain",
-    "dep:sdp-intents-client",
-    "dep:sdp-intents-compiler",
-    "dep:sdp-intents-planner",
-    "dep:sdp-intents-registry-client",
-    "dep:sdp-intents-bunker-text",
-    "dep:sdp-intents-spec",
+    "dep:intents-chain",
+    "dep:intents-client",
+    "dep:intents-compiler",
+    "dep:intents-planner",
+    "dep:intents-registry-client",
+    "dep:intents-bunker-text",
+    "dep:intents-spec",
     "dep:tokio",
-    "dep:sdp-intents-privacy-rings",
+    "dep:intents-privacy-rings",
     "dep:serde_json",
     "dep:sha2",
     "dep:solana-address",
@@ -44,7 +44,7 @@ private-earn = [
     "dep:bunker-register",
     "dep:bunker-spend-large",
     "dep:bunker-spend-small",
-    "dep:sdp-intents-bunker-proof",
+    "dep:intents-bunker-proof",
     "dep:bs58",
     "dep:curve25519-dalek",
     "dep:spr-hasher",
@@ -67,17 +67,17 @@ required-features = ["private-earn"]
 name = "surfnet"
 required-features = ["private-earn"]
 
-# The Zolana crates are the revision that `sdp-intents-privacy-rings` pins.
+# The Zolana crates are the revision that `intents-privacy-rings` pins.
 [dependencies]
-sdp-intents-chain = { path = "../chain", optional = true }
-sdp-intents-client = { workspace = true, optional = true }
-sdp-intents-compiler = { workspace = true, optional = true }
-sdp-intents-planner = { workspace = true, optional = true }
-sdp-intents-registry-client = { workspace = true, optional = true }
-sdp-intents-bunker-text = { workspace = true, optional = true }
-sdp-intents-spec = { workspace = true, optional = true }
+intents-chain = { path = "../chain", optional = true }
+intents-client = { workspace = true, optional = true }
+intents-compiler = { workspace = true, optional = true }
+intents-planner = { workspace = true, optional = true }
+intents-registry-client = { workspace = true, optional = true }
+intents-bunker-text = { workspace = true, optional = true }
+intents-spec = { workspace = true, optional = true }
 tokio = { version = "=1.54.1", features = ["rt-multi-thread"], optional = true }
-sdp-intents-privacy-rings = { workspace = true, optional = true }
+intents-privacy-rings = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }
 sha2 = { workspace = true, optional = true }
 solana-address = { workspace = true, optional = true }
@@ -104,7 +104,7 @@ bunker-register = { path = "../../circuits/bunker-register", optional = true }
 bunker-spend-large = { path = "../../circuits/bunker-spend-large", optional = true }
 bunker-spend-small = { path = "../../circuits/bunker-spend-small", optional = true }
 # The text commitment and the text sizes that the ring program checks.
-sdp-intents-bunker-proof = { path = "../bunker-proof", optional = true }
+intents-bunker-proof = { path = "../bunker-proof", optional = true }
 bs58 = { workspace = true, optional = true }
 # Checks that 32 bytes are an Ed25519 point before xark's conversion, which panics on any other bytes.
 curve25519-dalek = { version = "=4.1.3", optional = true }

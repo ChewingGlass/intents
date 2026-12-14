@@ -4,10 +4,10 @@
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
-use sdp_intents_builder::programs::{ASSOCIATED_TOKEN, SYSTEM, TOKEN};
-use sdp_intents_builder::refusal::Refusal as _;
-use sdp_intents_builder::token::token_account_amount;
-use sdp_intents_builder::{Build, Meta};
+use intents_builder::programs::{ASSOCIATED_TOKEN, SYSTEM, TOKEN};
+use intents_builder::refusal::Refusal as _;
+use intents_builder::token::token_account_amount;
+use intents_builder::{Build, Meta};
 
 use crate::refusals::Refusal;
 use crate::{LENDING_PROGRAM, LIQUIDITY_PROGRAM};

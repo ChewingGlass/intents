@@ -3,8 +3,8 @@
 //! A mint without a Token Metadata account states empty texts.
 
 use anchor_lang::prelude::*;
-use sdp_intents_builder::programs::TOKEN;
-use sdp_intents_builder::Build;
+use intents_builder::programs::TOKEN;
+use intents_builder::Build;
 
 use crate::text::{borsh_text, utf8_text};
 use crate::TOKEN_METADATA_PROGRAM;

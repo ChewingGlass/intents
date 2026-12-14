@@ -1,8 +1,8 @@
 //! The programs and sysvars that the planner names by address.
 
-pub use sdp_intents_engine::token::{TOKEN_2022_PROGRAM, TOKEN_PROGRAM};
-pub use sdp_intents_engine::ASSOCIATED_TOKEN_PROGRAM;
-use sdp_intents_spec::Address;
+pub use intents_engine::token::{TOKEN_2022_PROGRAM, TOKEN_PROGRAM};
+pub use intents_engine::ASSOCIATED_TOKEN_PROGRAM;
+use intents_spec::Address;
 
 pub(crate) const SYSTEM_PROGRAM: Address = Address([0; 32]);
 

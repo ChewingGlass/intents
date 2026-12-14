@@ -5,7 +5,7 @@
 mod common;
 
 use anchor_v2_testing::{Keypair, Signer};
-use sdp_intents_squads::{self as squads, VaultTransaction};
+use intents_squads::{self as squads, VaultTransaction};
 
 use common::{debug, send, solana, spec, squad_of, staged_build, Squad};
 
@@ -70,7 +70,7 @@ fn build(
     squad: &mut Squad,
     discriminator: [u8; 8],
     member: &Keypair,
-) -> Result<Vec<sdp_intents_planner::Instruction>, String> {
+) -> Result<Vec<intents_planner::Instruction>, String> {
     let data = [&discriminator[..], &TRANSACTION_INDEX.to_le_bytes(), &0u32.to_le_bytes()].concat();
     let member = spec(&member.pubkey());
     let accounts = [

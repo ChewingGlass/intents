@@ -6,8 +6,8 @@
 //! price is within `slippage_bps` of it.
 
 use anchor_lang::prelude::*;
+use intents_builder::Build;
 use pinocchio::error::ProgramError;
-use sdp_intents_builder::Build;
 
 use crate::held::{held_position, HeldAccounts};
 use crate::liquidity::{check_holds, close_sides, increase_by_amounts_data, open_paying_side};

@@ -1,7 +1,7 @@
-//! Reads the input that `@sdp/intents-verifier` writes. The crate doc gives the layout.
+//! Reads the input that `@intents/verifier` writes. The crate doc gives the layout.
 
-use sdp_intents_planner::Account;
-use sdp_intents_spec::Address;
+use intents_planner::Account;
+use intents_spec::Address;
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Input {
@@ -71,7 +71,7 @@ impl Input {
 
     pub(crate) fn owned(&self, address: &Address, owner: &Address) -> Result<&Account, String> {
         self.account(address).flatten().filter(|account| account.owner == *owner).ok_or_else(|| {
-            format!("account {} is missing or has another owner", sdp_intents_planner::json::base58(address))
+            format!("account {} is missing or has another owner", intents_planner::json::base58(address))
         })
     }
 

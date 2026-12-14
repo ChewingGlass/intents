@@ -8,7 +8,7 @@
 //! client-hint tables hold (`DESIGN.md`, 4.9).
 //!
 //! ```
-//! use sdp_intents_spec::{AddressSource, Implementation, SpecError};
+//! use intents_spec::{AddressSource, Implementation, SpecError};
 //!
 //! fn count_derived_accounts(bytes: &[u8]) -> Result<usize, SpecError> {
 //!     let implementation = Implementation::parse(bytes)?;
@@ -24,7 +24,7 @@
 //! }
 //! ```
 //!
-//! [`wire`] holds the stored layouts, which a writer such as `sdp-intents-compiler` lays out.
+//! [`wire`] holds the stored layouts, which a writer such as `intents-compiler` lays out.
 //! [`builder`] holds what a builder program returns. The design is in
 //! `packages/sdp-intents/DESIGN.md`, sections 4.2 and 4.9.
 //!

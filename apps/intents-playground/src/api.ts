@@ -1,9 +1,9 @@
 // The playground's routes. The dev server forwards `/api` to the intents service and `/wallet` to
 // the local wallet, which holds the test keys.
 
-import { toBase64 } from "@sdp/intents-client/encoding";
-import { call, type Plan, post, serviceClient } from "@sdp/intents-client/service";
-import type { ReviewedTransaction } from "@sdp/intents-verifier";
+import { toBase64 } from "@intents/client/encoding";
+import { call, type Plan, post, serviceClient } from "@intents/client/service";
+import type { ReviewedTransaction } from "@intents/verifier";
 
 /// Where a build proves its spend. The service's prover sees the spend; it cannot sign it.
 export type Prover = "wallet" | "service";

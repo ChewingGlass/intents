@@ -1,5 +1,5 @@
-use sdp_intents_compiler::{Catalog, CompiledPlan};
-use sdp_intents_planner::{FlowStep, IntentDocuments, Payers, PlanRequest, Witness};
+use intents_compiler::{Catalog, CompiledPlan};
+use intents_planner::{FlowStep, IntentDocuments, Payers, PlanRequest, Witness};
 use serde_json::Value;
 
 use super::step::FlowRequest;
@@ -43,7 +43,7 @@ pub(super) struct PlannerInputs<'a, 'c> {
     pub witnesses: &'a [Vec<Witness<'a>>],
     pub stated: &'a [Vec<Vec<u8>>],
     pub flow: Option<FlowStep<'a>>,
-    pub display_names: &'a [sdp_intents_planner::Name],
+    pub display_names: &'a [intents_planner::Name],
 }
 
 impl<'a> PlannerInputs<'a, '_> {

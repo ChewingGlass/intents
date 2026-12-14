@@ -5,8 +5,8 @@
 mod common;
 
 use anchor_v2_testing::Signer;
-use sdp_intents_spec::Address;
-use sdp_intents_squads::{self as squads, VaultTransaction};
+use intents_spec::Address;
+use intents_squads::{self as squads, VaultTransaction};
 
 use common::{send, set_account, solana, spec, squad, staged_build, SOL};
 

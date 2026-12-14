@@ -1,12 +1,12 @@
 use base64::Engine as _;
-use sdp_intents_compiler::Catalog;
-use sdp_intents_engine::{blank_private_inputs, Payers, Recipe};
-use sdp_intents_planner::{
+use intents_compiler::Catalog;
+use intents_engine::{blank_private_inputs, Payers, Recipe};
+use intents_planner::{
     json::{base58, from_base58},
     witnessed_requests, Instruction, REGISTRY_PROGRAM,
 };
-use sdp_intents_registry_client::instruction_discriminator;
-use sdp_intents_spec::{verify_args::VerifyArgsView, Address, Implementation, Intent, Interface, RecipeKind};
+use intents_registry_client::instruction_discriminator;
+use intents_spec::{verify_args::VerifyArgsView, Address, Implementation, Intent, Interface, RecipeKind};
 use serde_json::{json, Value};
 
 use crate::amounts::{base_unit_request, AmountReview};
@@ -85,7 +85,7 @@ pub(crate) fn review(input: &Input, decoded: &Decoded, request: &Value) -> Resul
     match verify_decoded(input, decoded, &known, book.as_ref()).map_err(error)? {
         Step::Fetch(addresses) => Ok(Review::Fetch(addresses)),
         Step::Verified(verified) if verified.unverified.is_empty() => Ok(Review::Done(json!({
-            "verified": sdp_intents_planner::json::verified_json(&verified),
+            "verified": intents_planner::json::verified_json(&verified),
             "signers": wire_signers.iter().filter(|key| allowed.contains(key)).map(base58).collect::<Vec<_>>(),
             "known": known.iter().map(|bytes| base64::engine::general_purpose::STANDARD.encode(bytes)).collect::<Vec<_>>(),
             "book": book.as_ref().map(base58),
@@ -173,7 +173,7 @@ fn is_begin(instruction: &Instruction) -> bool {
 }
 
 pub(crate) enum Binding {
-    Fetch(Vec<sdp_intents_spec::Address>),
+    Fetch(Vec<intents_spec::Address>),
     Known(Vec<u8>),
 }
 

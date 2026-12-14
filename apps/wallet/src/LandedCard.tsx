@@ -2,10 +2,10 @@
 // balances did, and the transaction. The balances come from the vault's refresh after the landing,
 // so the card reads nothing of its own.
 
+import { type CommandContext, topActing } from "@intents/command/context";
+import { short } from "@intents/command/model/addresses";
+import { formatAmount } from "@intents/command/model/holdings";
 import { RiCheckLine } from "@remixicon/react";
-import { type CommandContext, topActing } from "@sdp/intents-command/context";
-import { short } from "@sdp/intents-command/model/addresses";
-import { formatAmount } from "@sdp/intents-command/model/holdings";
 import { Avatar } from "@solana/ui/avatar";
 import { Card } from "@solana/ui/card";
 import { Link } from "@solana/ui/link";

@@ -152,7 +152,7 @@ async function run() {
     );
   }
 
-  const service = start(`${ROOT}/target/debug/sdp-intents-service`, args, {
+  const service = start(`${ROOT}/target/debug/intents-service`, args, {
     env: {
       ...process.env,
       SDP_INTENTS_PROVIDER_ORIGINS: "http://127.0.0.1:8791,http://127.0.0.1:8792",

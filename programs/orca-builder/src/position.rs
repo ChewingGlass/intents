@@ -3,9 +3,9 @@
 //! checkpoint come from the fee growth inside its range, as `collect_fees_quote` computes them.
 
 use bytemuck::{Pod, Zeroable};
+use intents_builder::account::{is_uninitialized, ProgramAccount};
 use pinocchio::account::AccountView;
 use pinocchio::address::Address;
-use sdp_intents_builder::account::{is_uninitialized, ProgramAccount};
 
 use crate::price::TickRange;
 use crate::u256::U256;

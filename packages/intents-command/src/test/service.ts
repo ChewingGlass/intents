@@ -10,7 +10,7 @@ import type {
   ImplementationInput,
   ReadBinding,
   Recipe,
-} from "@sdp/intents-client/service";
+} from "@intents/client/service";
 
 import { ReadBatch } from "#/fill/read-batch";
 import type { CommandService } from "#/fill/service";

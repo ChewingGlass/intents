@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { base58 } from "@sdp/intents-client/encoding";
+import { base58 } from "@intents/client/encoding";
 import { describe, expect, it } from "vitest";
 
 import { parseScope } from "./scope";

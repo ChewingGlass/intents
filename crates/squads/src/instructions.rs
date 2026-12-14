@@ -1,6 +1,6 @@
-use sdp_intents_planner::{AccountMeta, Instruction};
-use sdp_intents_registry_client::instruction_discriminator;
-use sdp_intents_spec::{AccountRole, Address};
+use intents_planner::{AccountMeta, Instruction};
+use intents_registry_client::instruction_discriminator;
+use intents_spec::{AccountRole, Address};
 
 use crate::{multisig_address, program_config_address, proposal_address, SQUADS_PROGRAM, SYSTEM_PROGRAM};
 /// A member's key and permissions.

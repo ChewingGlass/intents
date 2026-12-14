@@ -5,10 +5,10 @@
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use sdp_intents_client::{Blockhash, Client, Keypair, MessageVersion, Signer as _, WireMessage};
-use sdp_intents_planner::{Budget, Transaction};
-use sdp_intents_registry_client::instruction_discriminator;
-use sdp_intents_spec::Address;
+use intents_client::{Blockhash, Client, Keypair, MessageVersion, Signer as _, WireMessage};
+use intents_planner::{Budget, Transaction};
+use intents_registry_client::instruction_discriminator;
+use intents_spec::Address;
 
 use crate::sync::{Step, StepSigner, StepTransaction};
 
@@ -141,7 +141,7 @@ fn send(client: &Client, keypair: &Keypair, transactions: &[&StepTransaction], b
 
 #[cfg(test)]
 mod tests {
-    use sdp_intents_registry_client::write_buffer;
+    use intents_registry_client::write_buffer;
 
     use super::*;
 
@@ -181,14 +181,12 @@ mod tests {
     }
 
     fn authority_step(data_len: usize) -> Step {
-        let meta = |byte| sdp_intents_registry_client::Meta {
+        let meta = |byte| intents_registry_client::Meta {
             address: Address([byte; 32]),
-            role: sdp_intents_spec::AccountRole::Writable,
+            role: intents_spec::AccountRole::Writable,
         };
-        let instruction = sdp_intents_registry_client::RegistryInstruction {
-            accounts: vec![meta(4), meta(5)],
-            data: vec![0; data_len],
-        };
+        let instruction =
+            intents_registry_client::RegistryInstruction { accounts: vec![meta(4), meta(5)], data: vec![0; data_len] };
         let transaction =
             StepTransaction { signer: StepSigner::Authority, instructions: vec![instruction], intent: None };
 

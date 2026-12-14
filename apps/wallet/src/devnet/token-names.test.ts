@@ -1,5 +1,5 @@
-import type { Offered } from "@sdp/intents-command/model/offered";
-import { COIN_MINT, USDC_MINT } from "@sdp/intents-command/test/wallet";
+import type { Offered } from "@intents/command/model/offered";
+import { COIN_MINT, USDC_MINT } from "@intents/command/test/wallet";
 import { describe, expect, it, vi } from "vitest";
 
 import { tokenInfo, tokenNames } from "@/devnet/token-names";
@@ -8,7 +8,7 @@ const LISTED = vi.hoisted(() => new Map<string, string>());
 const SYMBOLS = vi.hoisted(() => new Map<string, string>());
 
 vi.mock("@/devnet/kept", () => ({ keptValue: () => null, keepValue: () => undefined }));
-vi.mock("@sdp/intents-command/model/offered", () => ({ labelsOfKind: () => LISTED }));
+vi.mock("@intents/command/model/offered", () => ({ labelsOfKind: () => LISTED }));
 vi.mock("@/devnet/reads", () => ({
   offeredRead: () => ({}),
   readApplying: async (_read: unknown, { mint }: { mint: string }) => ({

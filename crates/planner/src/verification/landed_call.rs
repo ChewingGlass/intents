@@ -10,13 +10,13 @@
 //! [`LEGACY_REGISTRY_CALLS`] names. Of those, `authorize_intent` holds the owner's signature over the text,
 //! so its caller can tell whether the two agree.
 
-use sdp_intents_engine::{Chain, Payers, Recipe, Resolution};
-use sdp_intents_owner_schemes::{Ed25519, OwnerScheme, OwnerSignature};
-use sdp_intents_registry_client::instruction_discriminator;
-use sdp_intents_render::{Column, Name, Values};
-use sdp_intents_spec::verify_args::{VerifyArgsView, INNER_SIGNED_TEXT_POLICY, SEGMENT_LAYOUT_LEN};
-use sdp_intents_spec::wire::DocumentKind;
-use sdp_intents_spec::{AccountRole, Address, Intent};
+use intents_engine::{Chain, Payers, Recipe, Resolution};
+use intents_owner_schemes::{Ed25519, OwnerScheme, OwnerSignature};
+use intents_registry_client::instruction_discriminator;
+use intents_render::{Column, Name, Values};
+use intents_spec::verify_args::{VerifyArgsView, INNER_SIGNED_TEXT_POLICY, SEGMENT_LAYOUT_LEN};
+use intents_spec::wire::DocumentKind;
+use intents_spec::{AccountRole, Address, Intent};
 
 use crate::registry::{INSTRUCTIONS_SYSVAR, REGISTRY_PROGRAM};
 use crate::{AccountMeta, Instruction, PlanError};
@@ -187,7 +187,7 @@ impl<'d> LandedCall<'d> {
     /// The label that a hinted entry of the call's book in `chain` gives `address`.
     pub fn hinted_label<C: Chain>(&self, chain: &C, address: &Address) -> Option<String> {
         let book = chain.account(&self.book?).filter(|account| *account.owner == REGISTRY_PROGRAM)?;
-        let labels = sdp_intents_spec::labels::Labels::parse(book.data).ok()?;
+        let labels = intents_spec::labels::Labels::parse(book.data).ok()?;
         let entry = self.hints.as_ref()?.iter().find_map(|hint| labels.hinted(*hint, address))?;
 
         entry.label().ok().map(ToOwned::to_owned)
@@ -404,7 +404,7 @@ fn render_call<C: Chain>(
     let signers: Vec<Address> =
         call.accounts.iter().map(|meta| meta.address).chain(call.labeling_accounts.iter().copied()).collect();
     let column = match (presentation, &call.authorization, era) {
-        (Presentation::History(_), Some(auth), _) if sdp_intents_bunker_text::has_execution_commitment(auth.suffix) => {
+        (Presentation::History(_), Some(auth), _) if intents_bunker_text::has_execution_commitment(auth.suffix) => {
             Column::BareMessage
         }
         (Presentation::History(_), Some(_), TextEra::Legacy) => Column::LegacyMessage,

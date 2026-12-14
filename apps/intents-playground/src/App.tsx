@@ -1,4 +1,4 @@
-import type { ListedImplementation, ListedInterface } from "@sdp/intents-client/service";
+import type { ListedImplementation, ListedInterface } from "@intents/client/service";
 import { useEffect, useState } from "react";
 import type { Wallet } from "@/api";
 import { InterfacePage } from "@/components/InterfacePage";

@@ -17,19 +17,19 @@ pub mod wire;
 
 use anchor_lang::prelude::*;
 use bytemuck::Pod;
-use sdp_intents_spec::account_fixed_mut;
+use intents_spec::account_fixed_mut;
 
 use crate::error::RegistryError;
 use pinocchio::account::{Ref, RefMut};
 use wire::SemverV1;
 pub use wire::{semver, stored_version};
 
-pub use sdp_intents_spec::registry::{BUFFER_SEED, CONFIG_SEED, INDEX_SEED, ORGANIZATION_SEED};
+pub use intents_spec::registry::{BUFFER_SEED, CONFIG_SEED, INDEX_SEED, ORGANIZATION_SEED};
 
 /// SHA-256 through the syscall, which binds a document's name to its id's name hash.
 pub(crate) struct ProgramHasher;
 
-impl sdp_intents_spec::NameHasher for ProgramHasher {
+impl intents_spec::NameHasher for ProgramHasher {
     fn sha256(bytes: &[u8]) -> [u8; 32] {
         anchor_lang::sha256(bytes)
     }
@@ -82,11 +82,11 @@ pub(crate) fn close(view: &mut AccountView, recipient: &mut AccountView) -> Resu
 
 /// Casts to spec's `SemverV1`, because the IDL build stores a copy of it without an order.
 pub fn compare_versions(a: &SemverV1, b: &SemverV1) -> core::cmp::Ordering {
-    let spec = |version: &SemverV1| bytemuck::cast::<SemverV1, sdp_intents_spec::wire::SemverV1>(*version);
+    let spec = |version: &SemverV1| bytemuck::cast::<SemverV1, intents_spec::wire::SemverV1>(*version);
 
     spec(a).cmp(&spec(b))
 }
 
-pub fn spec_address(address: &Address) -> sdp_intents_spec::Address {
-    sdp_intents_spec::Address(address.to_bytes())
+pub fn spec_address(address: &Address) -> intents_spec::Address {
+    intents_spec::Address(address.to_bytes())
 }

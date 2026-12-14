@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use sdp_intents_spec::Address;
+use intents_spec::Address;
 
 pub(super) const LIST_LIFETIME: Duration = Duration::from_secs(60);
 /// A request can add a pair, so the lists have a fixed capacity.

@@ -1,6 +1,6 @@
 [package]
-name = "sdp-intents-cli"
-description = "The sdp-intents command line: lints SDP intent definitions and prepares intents"
+name = "intents-cli"
+description = "The intents command line: lints SDP intent definitions and prepares intents"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -8,19 +8,19 @@ publish.workspace = true
 rust-version.workspace = true
 
 [[bin]]
-name = "sdp-intents"
+name = "intents"
 path = "src/main.rs"
 
 [dependencies]
 base64.workspace = true
 clap.workspace = true
-sdp-intents-client.workspace = true
-sdp-intents-compiler.workspace = true
-sdp-intents-engine.workspace = true
-sdp-intents-planner.workspace = true
-sdp-intents-registry-client.workspace = true
-sdp-intents-render.workspace = true
-sdp-intents-spec.workspace = true
+intents-client.workspace = true
+intents-compiler.workspace = true
+intents-engine.workspace = true
+intents-planner.workspace = true
+intents-registry-client.workspace = true
+intents-render.workspace = true
+intents-spec.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 

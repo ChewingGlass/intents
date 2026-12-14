@@ -3,7 +3,7 @@ mod call;
 mod message;
 mod wallet;
 
-pub use sdp_intents_bunker_text::{MessageAge, RelayFee, CLOCK_SKEW_SECONDS};
+pub use intents_bunker_text::{MessageAge, RelayFee, CLOCK_SKEW_SECONDS};
 
 pub use approved::{ApprovalError, ReviewedVector, SignedVector, MESSAGE_PLACEHOLDER};
 pub(crate) use call::TRANSFER;

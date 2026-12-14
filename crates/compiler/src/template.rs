@@ -1,9 +1,9 @@
 //! Compiles a template to its binary text: each reference becomes a position, such as `{i3}` for
-//! input 3, and literal braces stay escaped. `sdp_intents_spec::template` owns the placeholder
+//! input 3, and literal braces stay escaped. `intents_spec::template` owns the placeholder
 //! grammar, so the compiler writes each placeholder through it.
 
-use sdp_intents_spec::text::signable_value;
-use sdp_intents_spec::Placeholder;
+use intents_spec::text::signable_value;
+use intents_spec::Placeholder;
 
 use crate::diagnostic::{Code, Diagnostic};
 use crate::limits;
@@ -43,7 +43,7 @@ pub fn compile_template(node: &Node<'_>, names: &Names<'_>, sink: &mut Sink) -> 
             TemplatePart::Reference(reference) => {
                 let resolved = names.resolve(*reference, &node.pointer, sink)?;
 
-                match sdp_intents_spec::ValueRef::try_from(resolved.value).and_then(Placeholder::try_from) {
+                match intents_spec::ValueRef::try_from(resolved.value).and_then(Placeholder::try_from) {
                     Ok(placeholder) => Some(placeholder.to_string()),
                     Err(_) => {
                         sink.push(
@@ -65,7 +65,7 @@ pub fn compile_template(node: &Node<'_>, names: &Names<'_>, sink: &mut Sink) -> 
 
     let compiled = compiled?.into_bytes();
 
-    if sdp_intents_spec::Template::check_grammar(&compiled).is_err() {
+    if intents_spec::Template::check_grammar(&compiled).is_err() {
         sink.push(
             Diagnostic::new(Code::BadTemplate, &node.pointer, "an optional segment does not parse")
                 .help("`[` and `]` enclose a segment with at least one reference and no other segment. Write `[[` and `]]` for literal brackets."),
@@ -84,7 +84,7 @@ mod tests {
     use super::*;
     use crate::encoding::Shape;
     use crate::scope::{Allowed, Field, Schema};
-    use sdp_intents_spec::{BaseType, ValueType};
+    use intents_spec::{BaseType, ValueType};
     use serde_json::json;
 
     #[test]

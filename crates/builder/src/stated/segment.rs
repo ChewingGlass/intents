@@ -3,8 +3,8 @@
 
 use alloc::vec::Vec;
 
-use sdp_intents_engine::MessageInstruction;
-use sdp_intents_spec::{AccountRole, Address};
+use intents_engine::MessageInstruction;
+use intents_spec::{AccountRole, Address};
 
 /// One instruction that the engine built, held whole for the compile.
 #[derive(Clone)]

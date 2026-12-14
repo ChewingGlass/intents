@@ -5,7 +5,7 @@ use std::fmt::Write as _;
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
-use sdp_intents_chain::{Footprint, RpcCalls};
+use intents_chain::{Footprint, RpcCalls};
 
 #[derive(Default)]
 pub struct Metrics {

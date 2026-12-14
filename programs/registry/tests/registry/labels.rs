@@ -5,18 +5,18 @@ use anchor_lang::solana_program::instruction::{AccountMeta, Instruction};
 use anchor_lang::Address;
 use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Signer};
+use intents_registry_client as registry_client;
+use intents_registry_client::{LabelEntry, RegistryInstruction};
+use intents_spec::labels::Labels;
 use registry::RegistryError;
-use sdp_intents_registry_client as registry_client;
-use sdp_intents_registry_client::{LabelEntry, RegistryInstruction};
-use sdp_intents_spec::labels::Labels;
 
-use sdp_intents_planner::PlanRequest;
-use sdp_intents_program_testing::{definitions, prepare, prepare_request, verify, verify_labeled, Documents};
+use intents_planner::PlanRequest;
+use intents_program_testing::{definitions, prepare, prepare_request, verify, verify_labeled, Documents};
 
 use crate::fixture::{DocumentTarget, Organization};
 use crate::intents::{catalog, publish_transfer, spec_address};
 use crate::svm::{failure, funded, send, send_plan, svm, Failure, SOL};
-use sdp_intents_spec::wire::DocumentKind;
+use intents_spec::wire::DocumentKind;
 
 const LABELS_ADD: &str = include_str!("../../../../definitions/chewing.glass/interfaces/labels/add.json");
 const SDP_LABELS_ADD: &str = include_str!("../../../../definitions/chewing.glass/implementations/sdp/labels/add.json");
@@ -214,7 +214,7 @@ fn a_transfer_prints_a_label_that_the_user_added_by_intent() {
     let other_transfer = transfer.replace(&user.pubkey().to_string(), &other.pubkey().to_string());
     let documents = published.compile(&other_transfer, &other.pubkey()).unwrap();
     let refused = prepare_request(&svm, &PlanRequest { labels: Some(book), ..documents.request() }, Vec::new());
-    assert!(matches!(refused, Err(sdp_intents_planner::PlanError::NotTheSignersBook(_))), "{refused:?}");
+    assert!(matches!(refused, Err(intents_planner::PlanError::NotTheSignersBook(_))), "{refused:?}");
 
     let unlabeled = prepare_request(&svm, &documents.request(), Vec::new()).unwrap();
     assert!(verify_labeled(&svm, &unlabeled.transaction, &[], Some(&book)).is_err());

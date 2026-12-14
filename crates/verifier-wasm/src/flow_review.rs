@@ -1,8 +1,8 @@
 use base64::Engine as _;
-use sdp_intents_engine::{blank_flow_intent, blank_private_inputs, Payers};
-use sdp_intents_planner::{witnessed_requests, Instruction};
-use sdp_intents_spec::verify_args::VerifyArgsView;
-use sdp_intents_spec::{
+use intents_engine::{blank_flow_intent, blank_private_inputs, Payers};
+use intents_planner::{witnessed_requests, Instruction};
+use intents_spec::verify_args::VerifyArgsView;
+use intents_spec::{
     check_step_binding, Address, Implementation, Intent, Interface, StepBinding, ValueRef, ValueSource, RECOVERY_BIT,
 };
 use serde_json::{json, Value};

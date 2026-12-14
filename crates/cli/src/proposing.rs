@@ -4,8 +4,8 @@
 
 use serde_json::{json, Map, Value};
 
-use sdp_intents_client::json::{base58, from_base58};
-use sdp_intents_spec::Address;
+use intents_client::json::{base58, from_base58};
+use intents_spec::Address;
 
 use crate::acting::Actor;
 use crate::sync::RegistryIntent;

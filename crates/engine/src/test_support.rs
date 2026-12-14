@@ -2,8 +2,8 @@
 
 use std::collections::HashMap;
 
-use sdp_intents_compiler::Catalog;
-use sdp_intents_spec::Address;
+use intents_compiler::Catalog;
+use intents_spec::Address;
 
 use crate::{AccountData, Chain, Payers, Recipe, Resolution};
 

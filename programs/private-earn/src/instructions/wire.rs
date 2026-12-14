@@ -1,5 +1,5 @@
 //! Each instruction's data is its discriminator, then its arguments in order, because clients build
-//! these bytes by hand: `sdp_intents_private_earn_spike::bunker::program` and the service.
+//! these bytes by hand: `intents_private_earn_spike::bunker::program` and the service.
 
 use alloc::format;
 use alloc::vec::Vec;

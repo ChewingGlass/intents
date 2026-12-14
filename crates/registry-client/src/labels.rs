@@ -1,8 +1,8 @@
 //! A labels list of the registry (`DESIGN.md`, 4.5): the address of a list, and the instructions that
 //! change it. A user's book is the list of the empty name.
 
-use sdp_intents_spec::labels::LABELS_SEED;
-use sdp_intents_spec::Address;
+use intents_spec::labels::LABELS_SEED;
+use intents_spec::Address;
 
 use crate::addresses::find_program_address;
 use crate::instructions::{borsh_bytes, instruction, readonly, signer, writable, writable_signer, SYSTEM_PROGRAM};

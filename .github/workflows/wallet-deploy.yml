@@ -46,7 +46,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Verifier module
-        run: pnpm --filter @sdp/intents-verifier build:wasm
+        run: pnpm --filter @intents/verifier build:wasm
 
       - name: Wallet
         run: pnpm --filter intents-wallet build

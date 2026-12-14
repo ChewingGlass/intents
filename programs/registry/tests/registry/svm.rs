@@ -6,8 +6,8 @@ use anchor_lang::Address;
 use anchor_v2_testing::litesvm::types::TransactionMetadata;
 use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Message, Signer, VersionedMessage, VersionedTransaction};
-use sdp_intents_planner::Plan;
-use sdp_intents_program_testing::SendError;
+use intents_planner::Plan;
+use intents_program_testing::SendError;
 
 use crate::client;
 
@@ -81,7 +81,7 @@ pub fn svm() -> Result<LiteSVM, Failure> {
 
 /// The registry with [`registry_admin`] as its upgrade authority, and no config.
 pub fn unconfigured_svm() -> Result<LiteSVM, Failure> {
-    let mut svm = sdp_intents_program_testing::svm().map_err(failure)?;
+    let mut svm = intents_program_testing::svm().map_err(failure)?;
     svm.add_program(registry::ID, REGISTRY).map_err(|error| failure(format!("{error:?}")))?;
     svm.add_program(test_builder::ID, TEST_BUILDER).map_err(|error| failure(format!("{error:?}")))?;
     set_upgrade_authority(&mut svm, &registry_admin().pubkey())?;
@@ -146,7 +146,7 @@ pub fn units_consumed(logs: &[String], program: &anchor_lang::Address) -> Option
 
 /// Sends the plan's transaction with the harness, which puts the ComputeBudget instructions first.
 pub fn send_plan(svm: &mut LiteSVM, plan: &Plan, signers: &[&Keypair]) -> Result<TransactionMetadata, Failure> {
-    let sent = sdp_intents_program_testing::send(svm, plan, signers);
+    let sent = intents_program_testing::send(svm, plan, signers);
     svm.expire_blockhash();
 
     sent.map_err(send_failure)

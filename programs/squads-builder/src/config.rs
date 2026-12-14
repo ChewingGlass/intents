@@ -6,8 +6,8 @@ use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
-use sdp_intents_render::base58;
-use sdp_intents_spec::Address;
+use intents_render::base58;
+use intents_spec::Address;
 
 use crate::refusal::Refusal;
 use crate::squads::{Reader, EXECUTE, INITIATE, VOTE};

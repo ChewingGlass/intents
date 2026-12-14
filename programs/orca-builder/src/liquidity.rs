@@ -2,22 +2,22 @@
 //! and the Whirlpool instructions that change a position.
 //!
 //! The System program as a mint is SOL, which the pool holds as wrapped SOL. A side of SOL moves
-//! through the owner's temporary wrapped SOL account (`sdp_intents_builder::wrapped_sol`), so the
+//! through the owner's temporary wrapped SOL account (`intents_builder::wrapped_sol`), so the
 //! owner's lamports pay in and receive. A side of a token moves through the owner's associated token
 //! account.
 
 use alloc::string::ToString;
 use alloc::vec::Vec;
 
+use intents_builder::account::read;
+use intents_builder::account::Slot;
+use intents_builder::programs::{MEMO, SYSTEM, TOKEN, TOKEN_2022};
+use intents_builder::token::{token_account_amount, token_slot};
+use intents_builder::wrapped_sol::{WrappedSol, WRAPPED_SOL};
+use intents_builder::{Build, BuildError, Meta};
+use intents_orca_ticks::array_start;
 use pinocchio::account::AccountView;
 use pinocchio::address::Address;
-use sdp_intents_builder::account::read;
-use sdp_intents_builder::account::Slot;
-use sdp_intents_builder::programs::{MEMO, SYSTEM, TOKEN, TOKEN_2022};
-use sdp_intents_builder::token::{token_account_amount, token_slot};
-use sdp_intents_builder::wrapped_sol::{WrappedSol, WRAPPED_SOL};
-use sdp_intents_builder::{Build, BuildError, Meta};
-use sdp_intents_orca_ticks::array_start;
 
 use crate::position::PositionV1;
 use crate::price::TickRange;
@@ -28,7 +28,7 @@ use crate::WHIRLPOOL_PROGRAM;
 /// `sha256("global:<instruction>")[..8]` of each Whirlpool instruction that the builders name.
 pub const OPEN_POSITION_WITH_TOKEN_EXTENSIONS: [u8; 8] = [212, 47, 95, 92, 114, 102, 131, 250];
 pub const INITIALIZE_DYNAMIC_TICK_ARRAY: [u8; 8] = [41, 33, 165, 200, 120, 231, 142, 50];
-use sdp_intents_spec::whirlpool::INCREASE_LIQUIDITY_BY_TOKEN_AMOUNTS_V2;
+use intents_spec::whirlpool::INCREASE_LIQUIDITY_BY_TOKEN_AMOUNTS_V2;
 pub const DECREASE_LIQUIDITY_V2: [u8; 8] = [58, 127, 188, 62, 79, 82, 196, 96];
 pub const UPDATE_FEES_AND_REWARDS: [u8; 8] = [154, 230, 250, 13, 236, 209, 75, 223];
 pub const COLLECT_FEES_V2: [u8; 8] = [207, 117, 95, 191, 229, 180, 226, 15];

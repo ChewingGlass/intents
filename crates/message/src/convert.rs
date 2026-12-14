@@ -2,8 +2,8 @@ use solana_hash::Hash;
 use solana_message::v1;
 use solana_message::v1::TransactionConfig;
 
-use sdp_intents_planner::{AccountMeta, Instruction, Transaction};
-use sdp_intents_spec::{AccountRole, Address};
+use intents_planner::{AccountMeta, Instruction, Transaction};
+use intents_spec::{AccountRole, Address};
 
 use crate::MessageError;
 pub fn solana_address(address: Address) -> solana_address::Address {

@@ -19,8 +19,8 @@ use solana_rpc_client_api::config::RpcAccountInfoConfig;
 use solana_rpc_client_api::response::{Response as RpcResponse, UiAccount};
 use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
 
-use sdp_intents_client::rpc;
-use sdp_intents_spec::Address;
+use intents_client::rpc;
+use intents_spec::Address;
 
 use crate::calls::CacheEvent;
 use crate::entries::Observed;

@@ -7,10 +7,10 @@ use axum::Json;
 use serde_json::{json, Value};
 
 use base64::Engine;
-use sdp_intents_chain::ChainError;
-use sdp_intents_client::{ClientError, MessageError};
-use sdp_intents_compiler::diagnostic::Report;
-use sdp_intents_planner::{PlanError, Simulation, VerifyError};
+use intents_chain::ChainError;
+use intents_client::{ClientError, MessageError};
+use intents_compiler::diagnostic::Report;
+use intents_planner::{PlanError, Simulation, VerifyError};
 
 #[derive(Debug)]
 pub struct ServiceError {
@@ -54,7 +54,7 @@ impl ServiceError {
     pub(crate) fn simulated(error: PlanError, simulation: &Simulation) -> Self {
         let failed = matches!(error, PlanError::Simulation { .. });
         let mut refusal = Self::from(error);
-        let message = sdp_intents_client::rpc::simulation_transaction(simulation)
+        let message = intents_client::rpc::simulation_transaction(simulation)
             .map(|transaction| base64::engine::general_purpose::STANDARD.encode(transaction.message.serialize()));
 
         if let (true, Ok(message), Value::Object(details)) = (failed, message, &mut refusal.details) {
@@ -224,8 +224,8 @@ impl IntoResponse for ServiceError {
 
 #[cfg(test)]
 mod tests {
-    use sdp_intents_planner::{AccountMeta, Budget, Instruction, Transaction};
-    use sdp_intents_spec::{AccountRole, Address};
+    use intents_planner::{AccountMeta, Budget, Instruction, Transaction};
+    use intents_spec::{AccountRole, Address};
 
     use super::*;
 
@@ -258,7 +258,7 @@ mod tests {
 
         let refusal = ServiceError::simulated(failed, &simulation);
 
-        let ran = sdp_intents_client::rpc::simulation_transaction(&simulation).unwrap().message.serialize();
+        let ran = intents_client::rpc::simulation_transaction(&simulation).unwrap().message.serialize();
         let message = refusal.details.get("message").and_then(Value::as_str).unwrap();
         assert_eq!(base64::engine::general_purpose::STANDARD.decode(message).unwrap(), ran);
         assert_eq!(refusal.details.get("logs"), Some(&json!(["log"])));

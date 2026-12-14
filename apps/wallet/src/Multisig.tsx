@@ -1,10 +1,10 @@
-import type { CommandContext } from "@sdp/intents-command/context";
-import { NO_LOOKUPS } from "@sdp/intents-command/lookups";
-import { capitalized } from "@sdp/intents-command/model/inputs";
-import { NOTHING_OFFERED } from "@sdp/intents-command/model/offered";
-import type { Placement } from "@sdp/intents-command/parse";
-import { NO_PROBES } from "@sdp/intents-command/probes";
-import { NO_QUOTES } from "@sdp/intents-command/quotes";
+import type { CommandContext } from "@intents/command/context";
+import { NO_LOOKUPS } from "@intents/command/lookups";
+import { capitalized } from "@intents/command/model/inputs";
+import { NOTHING_OFFERED } from "@intents/command/model/offered";
+import type { Placement } from "@intents/command/parse";
+import { NO_PROBES } from "@intents/command/probes";
+import { NO_QUOTES } from "@intents/command/quotes";
 import { Address } from "@solana/ui/address";
 import { Avatar } from "@solana/ui/avatar";
 import { Badge } from "@solana/ui/badge";

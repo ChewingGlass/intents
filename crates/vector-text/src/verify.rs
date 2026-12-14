@@ -1,13 +1,13 @@
 use alloc::vec::Vec;
 use core::num::NonZeroU64;
 
+use intents_bunker_text::offchain::SignedForm;
+use intents_inner_intent::{InnerIntent, Pda, RentPolicy, SignedTextPolicy, REGISTRY};
+use intents_owner_schemes::{Ed25519, OwnerScheme};
+use intents_spec::Address as SpecAddress;
 use pinocchio::error::ProgramError;
 use pinocchio::sysvars::instructions::Instructions;
 use pinocchio::{AccountView, Address, ProgramResult};
-use sdp_intents_bunker_text::offchain::SignedForm;
-use sdp_intents_inner_intent::{InnerIntent, Pda, RentPolicy, SignedTextPolicy, REGISTRY};
-use sdp_intents_owner_schemes::{Ed25519, OwnerScheme};
-use sdp_intents_spec::Address as SpecAddress;
 
 use crate::account::{scope_account, verifier_account, Identity, ScopeAccount, Wallet};
 use crate::args::{Request, VerifyArgs};

@@ -48,6 +48,6 @@ Kora still listens on loopback.
 Run checks from the repository root:
 
 ```sh
-cargo test -p sdp-intents-service -p sdp-intents-chain
-cargo clippy -p sdp-intents-service --all-targets --all-features -- -D warnings
+cargo test -p intents-service -p intents-chain
+cargo clippy -p intents-service --all-targets --all-features -- -D warnings
 ```

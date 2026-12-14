@@ -1,5 +1,5 @@
 use anchor_lang::prelude::*;
-use sdp_intents_spec::wire::DocumentKind;
+use intents_spec::wire::DocumentKind;
 
 use crate::error::RegistryError;
 use crate::state::index::{self, IndexAccount};

@@ -2,8 +2,8 @@
 //! When no earlier account holds that address as a static address, the compiler appends a readonly
 //! account for it, so the JSON states only the accounts before the added ones.
 
-use sdp_intents_spec::wire::{AccountV1, InstructionV1};
-use sdp_intents_spec::{AddressSource, Segment, ValueSource};
+use intents_spec::wire::{AccountV1, InstructionV1};
+use intents_spec::{AddressSource, Segment, ValueSource};
 
 use super::implementation::Document;
 use super::DecompileError;

@@ -7,10 +7,10 @@
 //! An onchain check rebuilds each later intent against the real state, so a wrong projection fails
 //! the transaction and cannot change what it runs.
 
-use sdp_intents_engine::token::{is_token_account, AMOUNT, MINT, OWNER, TOKEN_ACCOUNT_LEN, TOKEN_PROGRAM};
-use sdp_intents_engine::{associated_token_account, rent_exempt_minimum, Chain, RENT_SYSVAR};
-use sdp_intents_spec::token::is_mint;
-use sdp_intents_spec::Address;
+use intents_engine::token::{is_token_account, AMOUNT, MINT, OWNER, TOKEN_ACCOUNT_LEN, TOKEN_PROGRAM};
+use intents_engine::{associated_token_account, rent_exempt_minimum, Chain, RENT_SYSVAR};
+use intents_spec::token::is_mint;
+use intents_spec::Address;
 
 use crate::{Account, PlanError, ShieldedLeg};
 
@@ -182,8 +182,8 @@ fn shift(value: u64, leg: &Move) -> Result<u64, PlanError> {
 mod tests {
     use std::collections::HashMap;
 
-    use sdp_intents_engine::AccountData;
-    use sdp_intents_spec::token::MINT_LEN;
+    use intents_engine::AccountData;
+    use intents_spec::token::MINT_LEN;
 
     use super::*;
 

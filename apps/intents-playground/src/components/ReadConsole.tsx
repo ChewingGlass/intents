@@ -1,7 +1,7 @@
 // The Try it console of a read interface: one `POST /v1/read` and its outputs. A read signs nothing
 // and lands nothing, so its outputs prove nothing onchain (`DESIGN.md`, 4.20).
 
-import { isReadAmount, type ReadAnswer, type ReadBody } from "@sdp/intents-client/service";
+import { isReadAmount, type ReadAnswer, type ReadBody } from "@intents/client/service";
 import { useState } from "react";
 import { api } from "@/api";
 import { Snippets } from "@/components/Code";

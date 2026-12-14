@@ -6,7 +6,7 @@
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
-use sdp_intents_spec::cursor::ByteCursor;
+use intents_spec::cursor::ByteCursor;
 
 use crate::error::PrivateEarnError;
 use crate::pool_cpi::OuterSigners;

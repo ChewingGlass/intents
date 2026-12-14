@@ -1,9 +1,9 @@
 //! The token instructions that builders add most, for SPL Token and Token-2022. Both programs use
 //! the same layout for these instructions and for the base of a mint and a token account.
 
+use intents_engine::token::{TokenAccount as TokenState, TokenIdentity, AMOUNT, MINT, OWNER};
 use pinocchio::account::{AccountView, Ref};
 use pinocchio::address::Address;
-use sdp_intents_engine::token::{TokenAccount as TokenState, TokenIdentity, AMOUNT, MINT, OWNER};
 
 use crate::account::{is_uninitialized, Slot};
 use crate::layout::spec_address;

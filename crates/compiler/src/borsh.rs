@@ -5,7 +5,7 @@
 
 use serde_json::Value;
 
-use sdp_intents_spec::{BaseType, ValueType};
+use intents_spec::{BaseType, ValueType};
 
 use crate::encoding::{address, literal_bytes, EncodingName};
 use crate::envelope::reported;

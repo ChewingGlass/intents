@@ -1,7 +1,7 @@
 //! Data segments and seeds: `{ "value": "…", "encoding": "…" }` or `{ "read": { … } }`.
 
-use sdp_intents_spec::wire::SegmentV1;
-use sdp_intents_spec::{BaseType, Encoding, Segment, ValueRef};
+use intents_spec::wire::SegmentV1;
+use intents_spec::{BaseType, Encoding, Segment, ValueRef};
 
 use super::accounts::read_integer;
 use super::Build;
@@ -109,14 +109,15 @@ impl Build<'_, '_> {
 
     /// An optional input that an `applies` hint requires present holds a value whenever the
     /// implementation runs, so an encoding of its type fits it.
-    fn present_shape(&self, value: sdp_intents_spec::wire::ValueRefV1, shape: Shape) -> Shape {
-        let required = self.applies.iter().any(|applies| {
-            applies.kind == u8::from(sdp_intents_spec::AppliesKind::InputPresent) && applies.value == value
-        });
+    fn present_shape(&self, value: intents_spec::wire::ValueRefV1, shape: Shape) -> Shape {
+        let required = self
+            .applies
+            .iter()
+            .any(|applies| applies.kind == u8::from(intents_spec::AppliesKind::InputPresent) && applies.value == value);
 
-        let input = sdp_intents_spec::ValueSource::try_from(value.source)
+        let input = intents_spec::ValueSource::try_from(value.source)
             .ok()
-            .and_then(sdp_intents_spec::ValueSource::input_table)
+            .and_then(intents_spec::ValueSource::input_table)
             .is_some();
 
         match input && required {

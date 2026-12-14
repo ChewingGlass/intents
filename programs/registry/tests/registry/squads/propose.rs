@@ -2,7 +2,7 @@
 //! The stored transaction then holds the intent, so a vote on it plans with the same witness.
 
 use anchor_v2_testing::Signer;
-use sdp_intents_squads::{EXECUTE, INITIATE, VOTE};
+use intents_squads::{EXECUTE, INITIATE, VOTE};
 
 use super::*;
 use crate::svm::send_plan;

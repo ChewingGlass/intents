@@ -9,11 +9,11 @@ import { dirname } from "node:path";
 
 const ROOT = new URL("../../", import.meta.url).pathname;
 const TARGET = "wasm32-unknown-unknown";
-const BUILT = `${ROOT}target/${TARGET}/release/sdp_intents_prover_wasm.wasm`;
+const BUILT = `${ROOT}target/${TARGET}/release/intents_prover_wasm.wasm`;
 const OUT = new URL("./public/prover/", import.meta.url).pathname;
 const POOL_FILES = ["pool.mjs", "pool-worker.mjs"];
 
-execFileSync("cargo", ["build", "--release", "-p", "sdp-intents-prover-wasm", "--target", TARGET], {
+execFileSync("cargo", ["build", "--release", "-p", "intents-prover-wasm", "--target", TARGET], {
   cwd: ROOT,
   stdio: "inherit",
 });

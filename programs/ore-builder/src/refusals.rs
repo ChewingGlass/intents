@@ -1,6 +1,6 @@
 //! The refusals of the builder: the preconditions that it reads before it builds.
 
-use sdp_intents_builder::refusal::common::{self, Common};
+use intents_builder::refusal::common::{self, Common};
 
 /// A precondition that does not hold, as the builder returns it in `Refused`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -18,7 +18,7 @@ pub enum Refusal {
     NotAStake,
 }
 
-impl sdp_intents_builder::refusal::Refusal for Refusal {
+impl intents_builder::refusal::Refusal for Refusal {
     fn code(self) -> &'static str {
         match self {
             Self::ZeroAmount => Common::ZeroAmount.code(),
@@ -57,7 +57,7 @@ impl sdp_intents_builder::refusal::Refusal for Refusal {
 
 #[cfg(test)]
 mod tests {
-    use sdp_intents_builder::refusal::Refusal as _;
+    use intents_builder::refusal::Refusal as _;
 
     use super::*;
 

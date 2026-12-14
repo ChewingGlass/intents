@@ -29,15 +29,16 @@ pinocchio.workspace = true
 pinocchio-system = "=0.6.1"
 # Reads a Base58 address in a scope limit that a builder prints.
 five8 = "=1.0.0"
-sdp-intents-builder = { path = "../../crates/builder" }
-sdp-intents-bunker-text = { path = "../../crates/bunker-text" }
-sdp-intents-engine = { path = "../../crates/engine" }
-sdp-intents-render = { path = "../../crates/render" }
-sdp-intents-guards = { path = "../../crates/guards" }
-sdp-intents-inner-intent = { path = "../../crates/inner-intent" }
-sdp-intents-spec.workspace = true
+intents-builder = { path = "../../crates/builder" }
+intents-bunker-text = { path = "../../crates/bunker-text" }
+intents-vector-message = { path = "../../crates/vector-message" }
+intents-engine = { path = "../../crates/engine" }
+intents-render = { path = "../../crates/render" }
+intents-guards = { path = "../../crates/guards" }
+intents-inner-intent = { path = "../../crates/inner-intent" }
+intents-spec.workspace = true
 solana-instruction.workspace = true
-sdp-intents-bunker-wire = { path = "../../crates/bunker-wire" }
+intents-compact-invocation = { path = "../../crates/compact-invocation" }
 
 [dev-dependencies]
 solana-clock = { version = "=4.0.0", features = ["wincode"] }
@@ -46,13 +47,13 @@ proptest = "=1.7.0"
 scope-guard = { path = "../scope-guard" }
 # Signs as an ML-DSA-44 owner, with FIPS 204 and an empty context.
 fips204 = "=0.4.6"
-sdp-intents-check-call = { path = "../../crates/check-call" }
-sdp-intents-compiler = { path = "../../crates/compiler" }
-sdp-intents-planner = { path = "../../crates/planner" }
-sdp-intents-program-testing = { path = "../../crates/program-testing" }
-sdp-intents-registry-client = { path = "../../crates/registry-client" }
-sdp-intents-message = { path = "../../crates/message", default-features = false }
-sdp-intents-squads = { path = "../../crates/squads" }
+intents-check-call = { path = "../../crates/check-call" }
+intents-compiler = { path = "../../crates/compiler" }
+intents-planner = { path = "../../crates/planner" }
+intents-program-testing = { path = "../../crates/program-testing" }
+intents-registry-client = { path = "../../crates/registry-client" }
+intents-message = { path = "../../crates/message", default-features = false }
+intents-squads = { path = "../../crates/squads" }
 # Reads the version of a definition, which an intent of the tests names by its major.
 serde_json = { version = "=1.0.154", features = ["preserve_order"] }
 solana-account = "=4.7.0"
@@ -61,7 +62,7 @@ solana-sha256-hasher.workspace = true
 squads-builder = { path = "../squads-builder", features = ["no-entrypoint"] }
 squads-builder-layout = { path = "../squads-builder/layout" }
 test-builder = { path = "../test-builder", features = ["no-entrypoint"] }
-sdp-intents-vector-text = { path = "../../crates/vector-text" }
+intents-vector-text = { path = "../../crates/vector-text" }
 vector-signer = { git = "https://github.com/blueshift-gg/vector", rev = "4a6177ecf1fe335c7172674c7c448b2b55312e51", features = ["client"] }
 
 [lints]

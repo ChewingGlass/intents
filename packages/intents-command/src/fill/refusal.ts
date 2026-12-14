@@ -2,7 +2,7 @@
 // goes to the input that the person typed last when a refusal names it, so a deposit into the wrong
 // vault speaks about the vault. Else it goes to the input that the most refusals name.
 
-import type { Candidate } from "@sdp/intents-client/service";
+import type { Candidate } from "@intents/client/service";
 
 import { type Action, implementationName } from "#/model/actions";
 

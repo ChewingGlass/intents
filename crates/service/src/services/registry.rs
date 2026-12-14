@@ -2,16 +2,16 @@
 //! accounts are published copies, because a version never changes while it exists, and the live
 //! index that lists it is read first.
 
-use sdp_intents_chain::{CachedRpc, Freshness};
-use sdp_intents_compiler::diagnostic::Report;
-use sdp_intents_compiler::{Catalog, Id, IdRange};
-use sdp_intents_planner::Account;
-use sdp_intents_registry_client::{
+use intents_chain::{CachedRpc, Freshness};
+use intents_compiler::diagnostic::Report;
+use intents_compiler::{Catalog, Id, IdRange};
+use intents_planner::Account;
+use intents_registry_client::{
     index_address, name_hash, organization_address, version_address, IndexView, VersionEntry, CIRCUIT_DISCRIMINATOR,
     IMPLEMENTATION_DISCRIMINATOR, INTERFACE_DISCRIMINATOR, REGISTRY_PROGRAM, VERSION_DOCUMENT_OFFSET,
 };
-use sdp_intents_spec::wire::{DocumentKind, SemverV1};
-use sdp_intents_spec::Address;
+use intents_spec::wire::{DocumentKind, SemverV1};
+use intents_spec::Address;
 
 use crate::error::ServiceError;
 
@@ -316,8 +316,8 @@ pub fn first_finding(report: &Report) -> String {
 
 #[cfg(test)]
 mod tests {
-    use sdp_intents_registry_client::INDEX_DISCRIMINATOR;
-    use sdp_intents_spec::wire::PodU16;
+    use intents_registry_client::INDEX_DISCRIMINATOR;
+    use intents_spec::wire::PodU16;
 
     use super::*;
 

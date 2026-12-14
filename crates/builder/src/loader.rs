@@ -1,13 +1,13 @@
-//! The upgradeable loader's address, and its account states from `sdp_intents_spec::loader`.
+//! The upgradeable loader's address, and its account states from `intents_spec::loader`.
 
 use pinocchio::address::Address;
 
-pub use sdp_intents_spec::loader::{
+pub use intents_spec::loader::{
     buffer_authority, program_data_authority, state, BUFFER, BUFFER_HEADER, PROGRAM, PROGRAM_DATA,
 };
 
 /// `BPFLoaderUpgradeab1e11111111111111111111111`.
-pub const LOADER: Address = Address::new_from_array(sdp_intents_spec::loader::LOADER.0);
+pub const LOADER: Address = Address::new_from_array(intents_spec::loader::LOADER.0);
 
 #[cfg(test)]
 mod tests {

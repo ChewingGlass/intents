@@ -1,5 +1,5 @@
 //! What a landed transaction reports for each intent of its plan (`DESIGN.md`, 4.1), for
-//! `@sdp/intents-verifier`'s `landed`. The input is JSON: `{ transaction, intents }`, where
+//! `@intents/verifier`'s `landed`. The input is JSON: `{ transaction, intents }`, where
 //! `transaction` is RPC's `getTransaction` answer with the transaction in base64, and each intent
 //! holds base64 `interface`, `implementation`, `intent`, and `outputs`, and its `span`. The caller
 //! reads each document from the registry by the intent's ids, so this module trusts only what the
@@ -7,9 +7,9 @@
 
 use serde_json::{json, Value};
 
-use sdp_intents_message::LandedKeys;
-use sdp_intents_planner::{landed_json, landed_outputs, LandedIntent, LandedTransaction};
-use sdp_intents_spec::Interface;
+use intents_message::LandedKeys;
+use intents_planner::{landed_json, landed_outputs, LandedIntent, LandedTransaction};
+use intents_spec::Interface;
 
 /// `{ "intents": [{ outputs, absent }] }`, or `{ "error": { code, message } }`.
 pub fn landed_json_answer(input: &[u8]) -> Value {

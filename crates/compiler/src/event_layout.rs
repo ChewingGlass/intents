@@ -4,8 +4,8 @@
 
 use sha2::{Digest, Sha256};
 
-use sdp_intents_spec::wire::{EventFieldV1, EventTypeV1, EventV1, RangeV1, ValueRefV1};
-use sdp_intents_spec::BaseType;
+use intents_spec::wire::{EventFieldV1, EventTypeV1, EventV1, RangeV1, ValueRefV1};
+use intents_spec::BaseType;
 
 use crate::diagnostic::{Code, Diagnostic};
 use crate::reader::{list, Node, Sink};

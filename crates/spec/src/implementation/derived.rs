@@ -1,7 +1,7 @@
 //! A flow step's intent, derived from the flow (`DESIGN.md`, 4.19). When the flow binds every input
 //! of a step to an input of its own intent, a literal, or nothing, the step's intent follows from
 //! the flow intent and the step's exact versions. A stated flow then carries 12 bytes for the step
-//! in place of the whole intent. The bytes are the ones that `sdp-intents-compiler` writes for the
+//! in place of the whole intent. The bytes are the ones that `intents-compiler` writes for the
 //! same intent.
 
 use bytemuck::bytes_of;

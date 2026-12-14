@@ -5,16 +5,16 @@
 
 use serde_json::{json, Map, Value};
 
-use sdp_intents_chain::{CachedRpc, Freshness};
-use sdp_intents_client::fresh_address;
-use sdp_intents_client::json::from_base58;
-use sdp_intents_client::remote::{self, RemoteTransport};
-use sdp_intents_compiler::{decompile_expression, IdRange};
-use sdp_intents_engine::{output_len, EngineError};
-use sdp_intents_planner::{
+use intents_chain::{CachedRpc, Freshness};
+use intents_client::fresh_address;
+use intents_client::json::from_base58;
+use intents_client::remote::{self, RemoteTransport};
+use intents_compiler::{decompile_expression, IdRange};
+use intents_engine::{output_len, EngineError};
+use intents_planner::{
     outputs_with_amounts_json, AccountMap, Funder, PlanError, ReadRequest, ReadResult, ReadStep, Reader, RemoteCall,
 };
-use sdp_intents_spec::{Address, BaseType, Implementation, Interface};
+use intents_spec::{Address, BaseType, Implementation, Interface};
 
 use crate::describe::recipe_name;
 use crate::error::ServiceError;
@@ -115,7 +115,7 @@ pub(crate) async fn answer(
         "implementation": id(&implementation_document.organization, implementation_name, implementation.id().version),
         "recipe": recipe_name(implementation.recipe().map_err(PlanError::from)?),
         "outputs": Value::Object(outputs),
-        "rawOutputs": sdp_intents_planner::json::hex(&result.outputs),
+        "rawOutputs": intents_planner::json::hex(&result.outputs),
         "message": result.message,
         "display": result.display,
     }))

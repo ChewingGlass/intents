@@ -1,4 +1,4 @@
-import type { Input } from "@sdp/intents-client/service";
+import type { Input } from "@intents/client/service";
 import { useState } from "react";
 import type { Wallet } from "@/api";
 import type { FormValues } from "@/intent";

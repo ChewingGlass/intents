@@ -1,10 +1,10 @@
 use alloc::{format, string::String, vec::Vec};
 use core::num::NonZeroU64;
 
+use intents_inner_intent::REGISTRY;
+use intents_render::AtomicFlowText;
+use intents_spec::Address as SpecAddress;
 use pinocchio::sysvars::instructions::INSTRUCTIONS_ID;
-use sdp_intents_inner_intent::REGISTRY;
-use sdp_intents_render::AtomicFlowText;
-use sdp_intents_spec::Address as SpecAddress;
 use solana_address::Address;
 use solana_instruction::{AccountMeta, Instruction};
 use vector_signer::{Approval, Options};

@@ -1,4 +1,4 @@
-import type { InterfaceDefinition } from "@sdp/intents-client/service";
+import type { InterfaceDefinition } from "@intents/client/service";
 import { z } from "zod";
 
 const Type = z.union([z.string(), z.object({ array: z.string() })]);

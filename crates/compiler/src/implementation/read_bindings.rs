@@ -5,8 +5,8 @@
 //! A binding can be an object, `{ "implementation", "inputs" }`, that binds inputs of
 //! the read implementation.
 
-use sdp_intents_spec::wire::{AppliesV1, DocumentIdV1, DocumentRefV1, InterfaceReadV1, ReadBindingV1};
-use sdp_intents_spec::{AppliesKind, Implementation, InputTable, Interface};
+use intents_spec::wire::{AppliesV1, DocumentIdV1, DocumentRefV1, InterfaceReadV1, ReadBindingV1};
+use intents_spec::{AppliesKind, Implementation, InputTable, Interface};
 
 use super::own_inputs::BoundRead;
 use super::{Build, CompiledImplementation};
@@ -224,13 +224,13 @@ fn separated(first: &CompiledImplementation, second: &CompiledImplementation) ->
 struct Hint {
     value: (u8, u8),
     kind: AppliesKind,
-    address: Option<sdp_intents_spec::Address>,
+    address: Option<intents_spec::Address>,
     discriminator: Vec<u8>,
     extension: u16,
 }
 
 impl Hint {
-    fn of(applies: &AppliesV1, addresses: &[sdp_intents_spec::Address]) -> Option<Self> {
+    fn of(applies: &AppliesV1, addresses: &[intents_spec::Address]) -> Option<Self> {
         let length = usize::from(applies.discriminator_len);
 
         Some(Self {

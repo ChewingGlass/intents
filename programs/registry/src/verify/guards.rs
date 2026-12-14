@@ -5,10 +5,10 @@
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
+use intents_engine::Recipe;
+use intents_guards::{span_signers, Guard, GuardedAccount, Meta, SnapshotView};
+use intents_spec::scope::GuardedScratch;
 use pinocchio::account::Ref;
-use sdp_intents_engine::Recipe;
-use sdp_intents_guards::{span_signers, Guard, GuardedAccount, Meta, SnapshotView};
-use sdp_intents_spec::scope::GuardedScratch;
 
 use crate::error::RegistryError;
 use crate::state::scratch::ScratchAccount;

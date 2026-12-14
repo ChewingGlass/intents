@@ -19,11 +19,11 @@ use crate::state::{owned_data, stored_version, ProgramHasher};
 use crate::PublicationV1;
 use anchor_lang::prelude::*;
 use anchor_lang::{Discriminator, InstructionData};
+use intents_builder::programs::SYSTEM;
+use intents_builder::{Build, RENT_PAYER};
+use intents_spec::wire::{DocumentIdV1, DocumentKind};
+use intents_spec::{Circuit, DocumentName, Implementation, Interface};
 use pinocchio::account::AccountView;
-use sdp_intents_builder::programs::SYSTEM;
-use sdp_intents_builder::{Build, RENT_PAYER};
-use sdp_intents_spec::wire::{DocumentIdV1, DocumentKind};
-use sdp_intents_spec::{Circuit, DocumentName, Implementation, Interface};
 
 use crate::builder::accounts::{index_address, push_instruction, version_address, IndexAccount, Organization};
 use crate::builder::refusal::{Refusal, Stop};

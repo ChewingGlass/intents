@@ -1,4 +1,4 @@
-//! The `sdp-intents` command line. `packages/sdp-intents/DESIGN.md`, section 4.13, gives the
+//! The `intents` command line. `packages/sdp-intents/DESIGN.md`, section 4.13, gives the
 //! commands. `lint` checks the definitions, `plan` and `apply` publish them to the registry,
 //! `prepare` plans intents over RPC, and `verify` and `send` act as the plan's signer.
 
@@ -24,7 +24,7 @@ use crate::registry::SyncArgs;
 use crate::sign::{SendArgs, VerifyArgs};
 
 #[derive(Parser)]
-#[command(name = "sdp-intents", version, about = "Lints and publishes SDP intent definitions, and plans intents")]
+#[command(name = "intents", version, about = "Lints and publishes SDP intent definitions, and plans intents")]
 struct Cli {
     #[command(subcommand)]
     command: Command,

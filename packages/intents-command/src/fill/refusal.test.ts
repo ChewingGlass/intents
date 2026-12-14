@@ -1,4 +1,4 @@
-import type { Candidate } from "@sdp/intents-client/service";
+import type { Candidate } from "@intents/client/service";
 import { describe, expect, it } from "vitest";
 
 import { actionsIn } from "#/model/actions";

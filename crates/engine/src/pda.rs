@@ -4,7 +4,7 @@
 //! only when its hash is off the curve and the hash of each higher bump is on it. Any other bump
 //! derives nothing, so the plan fails.
 
-use sdp_intents_spec::Address;
+use intents_spec::Address;
 
 use crate::value::Bytes;
 

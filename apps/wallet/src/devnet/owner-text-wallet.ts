@@ -2,9 +2,9 @@
 // claims `sdp:signOwnerText` and not `solana:signMessage`: an app that expects Ed25519 would fail.
 // Each call shows the texts, unlocks the seed with one passkey prompt, signs, and erases the seed.
 
-import { base58 } from "@sdp/intents-client/encoding";
-import { mlDsa44Sign, OWNER_ML_DSA_44 } from "@sdp/owner-keys/signers/ml-dsa-44";
-import { storedKeySeed } from "@sdp/owner-keys/slip-0174";
+import { base58 } from "@intents/client/encoding";
+import { mlDsa44Sign, OWNER_ML_DSA_44 } from "@intents/owner-keys/signers/ml-dsa-44";
+import { storedKeySeed } from "@intents/owner-keys/slip-0174";
 import { getWallets } from "@wallet-standard/app";
 import type { Wallet, WalletAccount } from "@wallet-standard/base";
 

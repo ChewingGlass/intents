@@ -3,8 +3,8 @@
 mod common;
 
 use anchor_v2_testing::{Keypair, Signer};
-use sdp_intents_spec::REGISTRY_PROGRAM;
-use sdp_intents_squads as squads;
+use intents_spec::REGISTRY_PROGRAM;
+use intents_squads as squads;
 
 use common::{set_account, solana, spec, squad, staged_build};
 

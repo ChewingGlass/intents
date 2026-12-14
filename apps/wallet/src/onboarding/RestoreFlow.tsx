@@ -1,4 +1,4 @@
-import { isValidMnemonic, type Mnemonic, parseMnemonic } from "@sdp/owner-keys/mnemonic";
+import { isValidMnemonic, type Mnemonic, parseMnemonic } from "@intents/owner-keys/mnemonic";
 import { Button } from "@solana/ui/button";
 import { Card } from "@solana/ui/card";
 import { Field } from "@solana/ui/field";

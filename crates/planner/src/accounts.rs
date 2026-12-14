@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
-use sdp_intents_engine::{AccountData, Chain};
-use sdp_intents_spec::Address;
+use intents_engine::{AccountData, Chain};
+use intents_spec::Address;
 
 /// An account as a fetch or a simulation returns it. The default is an account that does not exist:
 /// the System program owns it, and it holds no lamports and no data.

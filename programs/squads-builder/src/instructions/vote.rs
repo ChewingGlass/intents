@@ -1,5 +1,5 @@
 //! A vote on a stored transaction: an approval, a rejection, a cancellation or an execution. A vault
-//! transaction's vote outputs the transaction as an intent output (`sdp_intents_engine::intent_output`),
+//! transaction's vote outputs the transaction as an intent output (`intents_engine::intent_output`),
 //! which the registry checks the witness against, and what checks it when it runs. A transaction with
 //! stored checks binds its segments' instructions and the intent that each check verifies, so a witness
 //! matches only the intents that the execution checks. A config transaction's vote outputs the change in
@@ -8,10 +8,10 @@
 //! A stored transaction that loads keys from lookup tables takes a `MoreAccounts` round for them.
 
 use anchor_lang::prelude::*;
+use intents_builder::programs::SYSTEM;
+use intents_builder::{Build, Meta};
+use intents_spec::Address as SpecAddress;
 use pinocchio::account::Ref;
-use sdp_intents_builder::programs::SYSTEM;
-use sdp_intents_builder::{Build, Meta};
-use sdp_intents_spec::Address as SpecAddress;
 use squads_builder_layout::{BoundIntents, StoredCheck, NO_EXPIRY};
 
 use crate::checks_output;

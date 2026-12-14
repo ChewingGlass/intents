@@ -5,15 +5,15 @@
 use anchor_lang::solana_program::instruction::{AccountMeta, Instruction};
 use anchor_lang::Address;
 use anchor_v2_testing::{Keypair, Signer};
+use intents_check_call::check_call::CheckCall;
+use intents_planner::Plan;
+use intents_program_testing::prepare;
+use intents_registry_client::{self as registry_client, IndexView};
+use intents_spec::builder_pin::BuilderPin;
+use intents_spec::loader::program_data_slot;
+use intents_spec::verify_args::VerifyArgsView;
+use intents_spec::wire::{PodU16, SemverV1};
 use registry::RegistryError;
-use sdp_intents_check_call::check_call::CheckCall;
-use sdp_intents_planner::Plan;
-use sdp_intents_program_testing::prepare;
-use sdp_intents_registry_client::{self as registry_client, IndexView};
-use sdp_intents_spec::builder_pin::BuilderPin;
-use sdp_intents_spec::loader::program_data_slot;
-use sdp_intents_spec::verify_args::VerifyArgsView;
-use sdp_intents_spec::wire::{PodU16, SemverV1};
 
 use crate::intents::{builder_roles, built_count, publish_transfer, spec_address, unguarded, with_verify, Published};
 use crate::svm::{failure, funded, send, send_plan, svm, units_consumed, Failure, SOL};

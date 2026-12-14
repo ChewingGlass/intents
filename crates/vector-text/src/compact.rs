@@ -1,8 +1,8 @@
 use alloc::vec::Vec;
+use intents_compact_invocation::{document_id, Invocation, PassedSpan, VersionIds, VERSION_DOCUMENT_OFFSET};
+use intents_inner_intent::{discriminator, REGISTRY};
+use intents_spec::{Address, AddressSource, Implementation, RecipeKind};
 use pinocchio::{account::Ref, error::ProgramError, AccountView, Address as Key};
-use sdp_intents_bunker_wire::{document_id, Invocation, PassedSpan, VersionIds, VERSION_DOCUMENT_OFFSET};
-use sdp_intents_inner_intent::{discriminator, REGISTRY};
-use sdp_intents_spec::{Address, AddressSource, Implementation, RecipeKind};
 
 use crate::passthrough::SigningMode;
 

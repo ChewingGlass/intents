@@ -1,15 +1,15 @@
-//! `sdp-intents set-scope-defaults`: writes the scope defaults of a cluster to the registry. The
+//! `intents set-scope-defaults`: writes the scope defaults of a cluster to the registry. The
 //! registry copies them into the own scope of each new Vector wallet. Only the registry admin
 //! writes them, and the command writes only when the stored rules differ.
 
 use std::path::PathBuf;
 
-use sdp_intents_client::json::base58;
-use sdp_intents_client::{Client, Signer as _};
-use sdp_intents_registry_client::{self as registry};
-use sdp_intents_spec::cluster::Cluster;
-use sdp_intents_spec::scope::ScopeDefaults;
-use sdp_intents_spec::Address;
+use intents_client::json::base58;
+use intents_client::{Client, Signer as _};
+use intents_registry_client::{self as registry};
+use intents_spec::cluster::Cluster;
+use intents_spec::scope::ScopeDefaults;
+use intents_spec::Address;
 
 use crate::args::{keypair, rpc_url};
 use crate::lint::Outcome;
@@ -86,10 +86,8 @@ fn matches_cluster(data: &[u8], cluster: Cluster) -> Result<bool, String> {
 #[cfg(test)]
 mod tests {
     use bytemuck::{bytes_of, Zeroable};
-    use sdp_intents_spec::scope::{
-        ScopeDefaultsHeader, ScopeEntry, SCOPE_DEFAULTS_DISCRIMINATOR, SCOPE_DEFAULTS_VERSION,
-    };
-    use sdp_intents_spec::wire::{PodU16, PodU32};
+    use intents_spec::scope::{ScopeDefaultsHeader, ScopeEntry, SCOPE_DEFAULTS_DISCRIMINATOR, SCOPE_DEFAULTS_VERSION};
+    use intents_spec::wire::{PodU16, PodU32};
 
     use super::*;
 

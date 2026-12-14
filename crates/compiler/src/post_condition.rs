@@ -3,8 +3,8 @@
 //! The renderer words each guarantee from its check. A `mint` can be an address, such as SOL's, in
 //! place of a reference, and an amount can be a decimal, such as `"max": "0"`.
 
-use sdp_intents_spec::wire::{LiteralV1, PostConditionV1, RangeV1, ValueRefV1};
-use sdp_intents_spec::{Address, BaseType, CheckKind, Stater, ValueSource, ValueType};
+use intents_spec::wire::{LiteralV1, PostConditionV1, RangeV1, ValueRefV1};
+use intents_spec::{Address, BaseType, CheckKind, Stater, ValueSource, ValueType};
 
 use crate::diagnostic::{Code, Diagnostic};
 use crate::encoding::address;

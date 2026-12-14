@@ -4,10 +4,10 @@
 
 use serde_json::Value;
 
-use sdp_intents_client::json::from_base58;
-use sdp_intents_compiler::diagnostic::{Code, Diagnostic, Report};
-use sdp_intents_registry_client::LabelEntry;
-use sdp_intents_spec::labels::{check_kind, check_label_for_address};
+use intents_client::json::from_base58;
+use intents_compiler::diagnostic::{Code, Diagnostic, Report};
+use intents_registry_client::LabelEntry;
+use intents_spec::labels::{check_kind, check_label_for_address};
 
 use crate::tree::LabelsFile;
 
@@ -53,7 +53,7 @@ pub fn read_list(file: &LabelsFile) -> Result<LabelsList, Report> {
             findings.push(Diagnostic::new(Code::DuplicateName, &pointer, "an earlier entry labels this address"));
         }
 
-        if earlier.iter().any(|other| sdp_intents_spec::labels::same_label(&other.label, &entry.label)) {
+        if earlier.iter().any(|other| intents_spec::labels::same_label(&other.label, &entry.label)) {
             findings.push(Diagnostic::new(Code::DuplicateName, &pointer, "an earlier entry has this label"));
         }
     });

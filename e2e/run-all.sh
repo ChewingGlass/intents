@@ -88,8 +88,8 @@ playground() {
 
   (cd "$ROOT" && exec node programs/tools/zolana-services.mjs "$RPC" > "$logs/zolana.log" 2>&1) &
   (cd "$ROOT" && exec node adapters/jupiter.mjs > "$logs/jupiter.log" 2>&1) &
-  (cd "$ROOT" && exec ./target/debug/sdp-intents-test-provider "$RPC" > "$logs/test-provider.log" 2>&1) &
-  (cd "$ROOT" && exec ./target/debug/sdp-intents-local-wallet --rpc "$RPC" --wallets target/playground/wallets \
+  (cd "$ROOT" && exec ./target/debug/intents-test-provider "$RPC" > "$logs/test-provider.log" 2>&1) &
+  (cd "$ROOT" && exec ./target/debug/intents-local-wallet --rpc "$RPC" --wallets target/playground/wallets \
     --ring-indexer http://127.0.0.1:8784 --ring-asset EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v \
     > "$logs/local-wallet.log" 2>&1) &
   (cd "$ROOT" && exec node programs/tools/playground-service.mjs "$RPC" "$KORA" > "$logs/service.log" 2>&1) &
@@ -181,13 +181,13 @@ fi
 # `private-bunker`. The playground's setup runs `bunker-setup` and places the ring program.
 build() {
   (cd "$ROOT" && programs/build-sbf.sh)
-  (cd "$ROOT/programs" && cargo run -q -p sdp-intents-idl)
-  node "$ROOT/packages/sdp-intents-verifier/build-wasm.mjs"
+  (cd "$ROOT/programs" && cargo run -q -p intents-idl)
+  node "$ROOT/packages/intents-verifier/build-wasm.mjs"
   node "$ROOT/programs/tools/build-kora.mjs"
   node "$ROOT/programs/tools/fetch-zolana.mjs"
-  (cd "$ROOT" && cargo build -q -p sdp-intents-cli -p sdp-intents-test-provider -p sdp-intents-local-wallet)
-  (cd "$ROOT" && cargo build -q -p sdp-intents-service --features private-bunker)
-  (cd "$ROOT" && cargo build -q -p sdp-intents-private-earn-spike --features private-earn --bin bunker-setup)
+  (cd "$ROOT" && cargo build -q -p intents-cli -p intents-test-provider -p intents-local-wallet)
+  (cd "$ROOT" && cargo build -q -p intents-service --features private-bunker)
+  (cd "$ROOT" && cargo build -q -p intents-private-earn-spike --features private-earn --bin bunker-setup)
   (cd "$ROOT" && INTENTS_TEST_VERIFIERS=1 programs/build-sbf.sh --manifest-path private-earn/Cargo.toml \
     --features test-private --sbf-out-dir target/local-test -- --locked)
 }

@@ -1,3 +1,4 @@
+import { formatAmount } from "@intents/command/model/holdings";
 import {
   RiArrowDownSLine,
   RiCheckLine,
@@ -6,7 +7,6 @@ import {
   RiShieldKeyholeLine,
   RiWallet3Line,
 } from "@remixicon/react";
-import { formatAmount } from "@sdp/intents-command/model/holdings";
 import { Address } from "@solana/ui/address";
 import { Alert } from "@solana/ui/alert";
 import { Avatar } from "@solana/ui/avatar";

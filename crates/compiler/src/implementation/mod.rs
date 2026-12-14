@@ -25,13 +25,13 @@ pub(crate) use compile::compile_implementation;
 
 pub use write::guarantee_text;
 
-use sdp_intents_spec::wire::{
+use intents_spec::wire::{
     AccountKindV1, AccountV1, AppliesV1, AuthorityV1, ComputeNodeV1, DocumentIdV1, EventFilterV1, FunderSlotV1,
     InstructionV1, LandedV1, LiteralV1, NameV1, OutcomeV1, OutputBindingV1, PoolRefV1, PostConditionV1, ReadBindingV1,
     SegmentV1, SemverV1, StatedSignersV1, StepInputV1, StepV1,
 };
-use sdp_intents_spec::wire::{InputKindV1, InputSourceV1, InputV1, ReadInputV1};
-use sdp_intents_spec::SpecError;
+use intents_spec::wire::{InputKindV1, InputSourceV1, InputV1, ReadInputV1};
+use intents_spec::SpecError;
 
 use crate::catalog::Catalog;
 use crate::event_layout::EventLayout;
@@ -56,7 +56,7 @@ pub struct CompiledImplementation {
 }
 
 /// The own inputs that a published implementation declares.
-pub(crate) fn own_input_fields(view: &sdp_intents_spec::Implementation<'_>) -> Result<Vec<Field>, SpecError> {
+pub(crate) fn own_input_fields(view: &intents_spec::Implementation<'_>) -> Result<Vec<Field>, SpecError> {
     view.implementation_inputs()?
         .iter()
         .map(|input| {
@@ -172,8 +172,8 @@ impl<'c, 's> Build<'c, 's> {
     }
 
     /// The entries `first..end` of a table, or a finding.
-    fn range(&mut self, first: usize, end: usize, what: &str) -> Option<sdp_intents_spec::wire::RangeV1> {
-        match sdp_intents_spec::wire::RangeV1::try_new(first, end) {
+    fn range(&mut self, first: usize, end: usize, what: &str) -> Option<intents_spec::wire::RangeV1> {
+        match intents_spec::wire::RangeV1::try_new(first, end) {
             Ok(range) => Some(range),
             Err(_) => {
                 limits::check(self.sink, "", what, end, usize::from(u8::MAX));

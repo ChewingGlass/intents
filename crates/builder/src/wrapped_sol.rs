@@ -7,8 +7,8 @@
 //! owner can allocate the address. Lamports that someone sent to it first go to the owner with the
 //! close. The owner funds the account, and the rent payer funds nothing.
 
+use intents_engine::token::{self, TOKEN_ACCOUNT_LEN};
 use pinocchio::address::Address;
-use sdp_intents_engine::token::{self, TOKEN_ACCOUNT_LEN};
 
 use crate::programs::TOKEN;
 use crate::system::{rent_exempt_minimum, CreateAccountWithSeed};

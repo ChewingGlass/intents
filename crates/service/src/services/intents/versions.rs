@@ -9,7 +9,7 @@ use crate::{
     Service, ServiceError,
 };
 use base64::Engine as _;
-use sdp_intents_compiler::IdRange;
+use intents_compiler::IdRange;
 use serde_json::Value;
 
 /// The request's steps. A request of one intent whose implementation is a flow has the flow's steps.

@@ -6,7 +6,7 @@ use super::{
     receipt, Flight, MatchedTransaction, Outcomes,
 };
 use crate::{Service, ServiceError};
-use sdp_intents_chain::Confirmed;
+use intents_chain::Confirmed;
 use serde_json::json;
 use std::collections::BTreeMap;
 

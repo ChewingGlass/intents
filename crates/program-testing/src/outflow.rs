@@ -5,9 +5,9 @@
 use anchor_v2_testing::litesvm::types::TransactionMetadata;
 use anchor_v2_testing::Message;
 
-use sdp_intents_message::solana_address;
-use sdp_intents_planner::Transaction;
-use sdp_intents_spec::Address;
+use intents_message::solana_address;
+use intents_planner::Transaction;
+use intents_spec::Address;
 
 use crate::convert::instructions;
 

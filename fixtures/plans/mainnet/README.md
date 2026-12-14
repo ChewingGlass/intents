@@ -1,4 +1,4 @@
-# Mainnet plans for `sdp-intents prepare`
+# Mainnet plans for `intents prepare`
 
 These plans name funded mainnet accounts, so that `prepare` can simulate them against a mainnet
 RPC. A simulation checks no signatures and lands nothing, so the accounts do not belong to SDP.
@@ -8,5 +8,5 @@ The registry is not on mainnet, so each intent turns off `verifyIntent`, which t
 registry's guards too. The plans check the postconditions only in the simulation.
 
 ```
-cargo run -q -p sdp-intents-cli -- prepare fixtures/plans/mainnet/usdc-and-sol-transfers.json --rpc https://api.mainnet-beta.solana.com
+cargo run -q -p intents-cli -- prepare fixtures/plans/mainnet/usdc-and-sol-transfers.json --rpc https://api.mainnet-beta.solana.com
 ```

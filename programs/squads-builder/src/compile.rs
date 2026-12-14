@@ -4,9 +4,9 @@
 
 use alloc::vec::Vec;
 
-use sdp_intents_builder::stated::{BuiltInstruction, CheckedSegment};
-use sdp_intents_guards::{guarded_addresses, Meta};
-use sdp_intents_spec::{AccountRole, Address, END_INTENT, REGISTRY_PROGRAM};
+use intents_builder::stated::{BuiltInstruction, CheckedSegment};
+use intents_guards::{guarded_addresses, Meta};
+use intents_spec::{AccountRole, Address, END_INTENT, REGISTRY_PROGRAM};
 use squads_builder_layout::{squads_message_with_tables, LookupTable, SquadsMessageError, StoredCheck};
 
 use crate::refusal::Refusal;

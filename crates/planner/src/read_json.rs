@@ -3,8 +3,8 @@
 
 use serde_json::{Map, Value};
 
-use sdp_intents_render::{Reader, Value as Read};
-use sdp_intents_spec::{Interface, ValueType};
+use intents_render::{Reader, Value as Read};
+use intents_spec::{Interface, ValueType};
 
 use crate::json::{base58, hex};
 use crate::read::ReadAmount;
@@ -58,7 +58,7 @@ pub fn outputs_with_amounts_json(
         let name = String::from_utf8_lossy(interface.text(output.name)?).into_owned();
 
         if let Some(Value::String(base_units)) = json.get(&name).cloned() {
-            let decimal = sdp_intents_render::with_decimals(base_units.clone(), Some(amount.decimals));
+            let decimal = intents_render::with_decimals(base_units.clone(), Some(amount.decimals));
             let rpc_form = serde_json::json!({
                 "amount": base_units,
                 "decimals": amount.decimals,
@@ -89,13 +89,13 @@ fn value_json(value: &Read<'_>) -> Value {
 fn encode(value: &Value, value_type: ValueType) -> Option<Vec<u8>> {
     let states_a_number = value.as_array().map_or(value.is_number(), |items| items.iter().any(Value::is_number));
 
-    (!states_a_number).then(|| sdp_intents_compiler::borsh_from_json(value, value_type)).flatten()
+    (!states_a_number).then(|| intents_compiler::borsh_from_json(value, value_type)).flatten()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sdp_intents_spec::BaseType;
+    use intents_spec::BaseType;
 
     fn of(base: BaseType, array: bool) -> ValueType {
         ValueType { base, array }
@@ -103,7 +103,7 @@ mod tests {
 
     #[test]
     fn encodes_each_type_in_borsh() {
-        let address = base58(&sdp_intents_spec::Address([7; 32]));
+        let address = base58(&intents_spec::Address([7; 32]));
 
         assert_eq!(encode(&Value::from("258"), of(BaseType::U16, false)), Some(vec![2, 1]));
         assert_eq!(encode(&Value::from("-2"), of(BaseType::I16, false)), Some(vec![0xfe, 0xff]));

@@ -15,7 +15,7 @@ RPC's genesis hash, so a mainnet `RPC_URL` stops a devnet script. `scripts/rpc.m
 command, such as the CLI, with the RPC in its environment.
 
 ```sh
-node scripts/rpc.mjs devnet --doppler -- cargo run -p sdp-intents-cli -- plan --keypair <admin> --root target/devnet/definitions
+node scripts/rpc.mjs devnet --doppler -- cargo run -p intents-cli -- plan --keypair <admin> --root target/devnet/definitions
 ```
 
 ## Programs
@@ -118,9 +118,9 @@ Use a new output directory for a tree from an older generator or for one with lo
 
 ```sh
 node devnet/definitions.mjs
-cargo run -p sdp-intents-cli -- lint --root target/devnet/definitions
-node scripts/rpc.mjs devnet -- cargo run -p sdp-intents-cli -- init-registry --keypair <upgrade-authority> --admin <admin> --pause-authority <pause-key> --pause-admin <multisig-vault>
-node scripts/rpc.mjs devnet -- cargo run -p sdp-intents-cli -- apply --keypair <admin> --root target/devnet/definitions
+cargo run -p intents-cli -- lint --root target/devnet/definitions
+node scripts/rpc.mjs devnet -- cargo run -p intents-cli -- init-registry --keypair <upgrade-authority> --admin <admin> --pause-authority <pause-key> --pause-admin <multisig-vault>
+node scripts/rpc.mjs devnet -- cargo run -p intents-cli -- apply --keypair <admin> --root target/devnet/definitions
 ```
 
 `apply` resumes from the registry's state. Run it again after a failed step.
@@ -141,8 +141,8 @@ KORA_DIR=<folder with fee-payer.json> node devnet/start.mjs --doppler
 The container reads the RPC from `INTENTS_RPC`:
 
 ```sh
-podman build -f crates/service/Dockerfile -t sdp-intents-service .
-podman run --rm -p 127.0.0.1:8080:8080 -e INTENTS_RPC=https://api.devnet.solana.com sdp-intents-service
+podman build -f crates/service/Dockerfile -t intents-service .
+podman run --rm -p 127.0.0.1:8080:8080 -e INTENTS_RPC=https://api.devnet.solana.com intents-service
 ```
 
 ## Hosted wallet

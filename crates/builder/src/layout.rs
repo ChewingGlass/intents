@@ -1,14 +1,14 @@
-//! The bytes of each result, as the views of `sdp_intents_spec::builder` read them.
+//! The bytes of each result, as the views of `intents_spec::builder` read them.
 
 use alloc::vec::Vec;
 
 use bytemuck::bytes_of;
-use pinocchio::address::Address;
-use sdp_intents_spec::builder::{
+use intents_spec::builder::{
     write_instruction, AccountMetaV1, HashedReadyV1, ReadyHeaderV1, ResultKind, ResultPointerV1, MAX_HASHED_TAIL,
 };
-use sdp_intents_spec::wire::{PodU16, PodU32};
-use sdp_intents_spec::AccountRole;
+use intents_spec::wire::{PodU16, PodU32};
+use intents_spec::AccountRole;
+use pinocchio::address::Address;
 
 use crate::meta::RENT_PAYER;
 use crate::{BuildError, Meta};
@@ -117,15 +117,15 @@ fn length(len: usize) -> Result<PodU16, BuildError> {
     u16::try_from(len).map(PodU16::new).map_err(|_| BuildError::TooLarge)
 }
 
-pub(crate) fn spec_address(address: &Address) -> sdp_intents_spec::Address {
-    sdp_intents_spec::Address(address.to_bytes())
+pub(crate) fn spec_address(address: &Address) -> intents_spec::Address {
+    intents_spec::Address(address.to_bytes())
 }
 
 #[cfg(test)]
 mod tests {
     extern crate std;
 
-    use sdp_intents_spec::builder::{HashedReady, Ready, StagedResult};
+    use intents_spec::builder::{HashedReady, Ready, StagedResult};
 
     use super::*;
 
@@ -190,7 +190,7 @@ mod tests {
         let Ok(StagedResult::MoreAccounts(requested)) = StagedResult::parse(bytes_of(&pointer), &scratch) else {
             panic!("the result is not a request for accounts");
         };
-        assert_eq!(requested, [sdp_intents_spec::Address([5; 32])]);
+        assert_eq!(requested, [intents_spec::Address([5; 32])]);
 
         let refusal = refused("vaultPaused", "the vault is paused").unwrap();
         let pointer = super::pointer(ResultKind::Refused, 6, refusal.len()).unwrap();

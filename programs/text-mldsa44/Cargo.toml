@@ -16,7 +16,7 @@ mainnet = []
 
 [dependencies]
 pinocchio = { workspace = true, features = ["alloc"] }
-sdp-intents-vector-text = { path = "../../crates/vector-text" }
+intents-vector-text = { path = "../../crates/vector-text" }
 
 [lints]
 workspace = true

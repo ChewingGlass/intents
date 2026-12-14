@@ -2,7 +2,7 @@
 // so this browser keeps each document it read across reloads. The listing changes when the
 // registry approves something new, so the page reads it again after a minute.
 
-import type { ImplementationDefinition, InterfaceDefinition } from "@sdp/intents-client/service";
+import type { ImplementationDefinition, InterfaceDefinition } from "@intents/client/service";
 
 import { service } from "@/devnet/config";
 import { interfaceDocument } from "@/devnet/interface-document";

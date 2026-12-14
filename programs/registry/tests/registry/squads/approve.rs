@@ -1,11 +1,11 @@
 //! `chewing.glass/squads.v4.approve`: a keypair or a Vector account votes for the stored transfer.
 
 use anchor_v2_testing::{Keypair, Signer};
+use intents_planner::PlanError;
+use intents_program_testing::prepare_witnessed;
+use intents_squads::{self as squads, INITIATE, VOTE};
+use intents_vector_text::VectorTextError;
 use registry::RegistryError;
-use sdp_intents_planner::PlanError;
-use sdp_intents_program_testing::prepare_witnessed;
-use sdp_intents_squads::{self as squads, INITIATE, VOTE};
-use sdp_intents_vector_text::VectorTextError;
 
 use super::*;
 use crate::intents::spec_address;
@@ -20,7 +20,7 @@ fn a_member_approves_a_transaction_that_the_message_names() {
         format!("approve tx 1 of {} as {}{}\n\n", setup.multisig, setup.voter, setup.transfer_block(NOT_CHECKED));
     assert!(plan.message.contains(&expected), "{}", plan.message);
 
-    let verified = sdp_intents_program_testing::verify(&setup.svm, &plan.transaction).unwrap();
+    let verified = intents_program_testing::verify(&setup.svm, &plan.transaction).unwrap();
     assert_eq!(verified.message, plan.message);
 
     send_plan(&mut setup.svm, &plan, &[&voter]).unwrap();
@@ -105,7 +105,7 @@ fn a_vector_member_refuses_an_expired_message() {
     let mut member = proposing_member(VOTE).unwrap();
     let plan = member.vote_plan(Vote::Approve, NEXT_INDEX).unwrap();
     let instructions = member.signed(&plan).unwrap();
-    member.advance_seconds(i64::from(sdp_intents_bunker_text::MessageAge::DEFAULT.seconds()));
+    member.advance_seconds(i64::from(intents_bunker_text::MessageAge::DEFAULT.seconds()));
 
     let failed = member.send(&instructions).unwrap_err();
     assert_eq!(failed.error, verify_error(RegistryError::IntentExpired), "{failed}");

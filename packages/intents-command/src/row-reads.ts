@@ -3,7 +3,7 @@
 // whose `asset` must be the asset typed. The read's inputs, its output and the command's input meet
 // by name only. Its answers join the probe cache.
 
-import type { BatchedRead, InterfaceDefinition } from "@sdp/intents-client/service";
+import type { BatchedRead, InterfaceDefinition } from "@intents/client/service";
 
 import { choicesFor, knownMints, resolvedValue, type SlotContext } from "./choices";
 import type { CommandContext } from "./context";

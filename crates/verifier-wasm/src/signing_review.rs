@@ -1,5 +1,5 @@
 use base64::Engine as _;
-use sdp_intents_planner::json::base58;
+use intents_planner::json::base58;
 use serde_json::{json, Value};
 
 use crate::review::{text, Review};

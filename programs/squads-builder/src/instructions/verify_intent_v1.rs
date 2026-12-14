@@ -31,15 +31,15 @@
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
+use intents_builder::account::is_uninitialized;
+use intents_engine::version_address;
+use intents_render::stated_step_intent;
+use intents_spec::builder::{IndexedHeaderV1, IndexedMetaV1, StepIntent};
+use intents_spec::wire::DocumentKind;
+use intents_spec::wire::PodU16;
+use intents_spec::{AccountRole, Address as SpecAddress, Implementation, Intent, RecipeKind, VERSION_HEADER_LEN};
 use pinocchio::cpi::invoke_with_slice;
 use pinocchio::instruction::{InstructionAccount, InstructionView};
-use sdp_intents_builder::account::is_uninitialized;
-use sdp_intents_engine::version_address;
-use sdp_intents_render::stated_step_intent;
-use sdp_intents_spec::builder::{IndexedHeaderV1, IndexedMetaV1, StepIntent};
-use sdp_intents_spec::wire::DocumentKind;
-use sdp_intents_spec::wire::PodU16;
-use sdp_intents_spec::{AccountRole, Address as SpecAddress, Implementation, Intent, RecipeKind, VERSION_HEADER_LEN};
 use squads_builder_layout::{BoundIntent, ExpandedCheck, StoredCheck};
 
 use crate::error::VerifyError;
@@ -52,7 +52,7 @@ const SYSTEM_SPEC: SpecAddress = SpecAddress([0; 32]);
 const TRANSFER: u32 = 2;
 /// The vault as the fee payer and the rent payer, the two indexes, the two versions, the scratch
 /// account, and the System program.
-const CHECK_FIXED_ACCOUNTS: usize = sdp_intents_spec::verify_args::INNER_FIXED_ACCOUNTS;
+const CHECK_FIXED_ACCOUNTS: usize = intents_spec::verify_args::INNER_FIXED_ACCOUNTS;
 /// The scratch account, the binding signer.
 const SCRATCH: usize = 6;
 /// The Anchor discriminator of the registry's `begin_inner_intent`.

@@ -4,7 +4,7 @@ use super::{
 };
 use super::{events, landed, stop};
 use crate::{error::DOES_NOT_FIT, registry::IndexKey, Service, ServiceError};
-use sdp_intents_compiler::IdRange;
+use intents_compiler::IdRange;
 use serde_json::Value;
 
 pub(super) async fn advance(service: &Service, mut progress: Progress, call: Advance) -> Result<Value, ServiceError> {

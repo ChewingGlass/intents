@@ -4,9 +4,9 @@
 use anchor_lang::Address;
 use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Signer};
+use intents_planner::Plan;
+use intents_program_testing::{definitions, prepare};
 use registry::RegistryError;
-use sdp_intents_planner::Plan;
-use sdp_intents_program_testing::{definitions, prepare};
 
 use crate::client::system_program;
 use crate::intents::{around, built_count, publish_transfer, system_transfer, unguarded, with_verify, Published};
@@ -55,7 +55,7 @@ fn intent(implementation: &str, wallets: &Wallets, mint: &Address, amount: u64, 
 /// The plan of the intent, and `begin_intent` for the same intent with the check on.
 struct Verified {
     plan: Plan,
-    verify: sdp_intents_planner::Instruction,
+    verify: intents_planner::Instruction,
 }
 
 fn plan_and_verify(setup: &Setup, implementation: &str, mint: &Address, amount: u64) -> Result<Verified, Failure> {
@@ -98,7 +98,7 @@ fn refuses_a_system_transfer_of_another_amount_or_to_another_wallet() {
     assert!(failed.is(RegistryError::WrongInstruction), "{failed}");
 
     let mut elsewhere = verified.plan.clone();
-    elsewhere.transaction.instructions[0].accounts[1].address = sdp_intents_spec::Address([9; 32]);
+    elsewhere.transaction.instructions[0].accounts[1].address = intents_spec::Address([9; 32]);
     let failed = send_plan(&mut setup.svm, &with_verify(&elsewhere, verified.verify.clone()), &signers).unwrap_err();
     assert!(failed.is(RegistryError::WrongInstruction), "{failed}");
 
@@ -131,7 +131,7 @@ fn refuses_a_span_that_runs_past_the_transaction() {
 
     let mut last = verified.plan.clone();
     last.transaction.instructions.push(verified.verify);
-    last.transaction.budget = sdp_intents_planner::Budget::MAXIMUM;
+    last.transaction.budget = intents_planner::Budget::MAXIMUM;
     let failed = send_plan(&mut setup.svm, &last, &signers).unwrap_err();
 
     assert!(failed.is(RegistryError::SpanPastEnd), "{failed}");
@@ -209,12 +209,12 @@ fn refuses_payer_registry_and_implementation_accounts_that_do_not_fit_the_intent
     let signers = [&setup.wallets.fee_payer, &setup.wallets.from];
 
     let mut unsigned_fee_payer = verified.verify.clone();
-    unsigned_fee_payer.accounts[1].address = sdp_intents_spec::Address(setup.wallets.to.pubkey().to_bytes());
+    unsigned_fee_payer.accounts[1].address = intents_spec::Address(setup.wallets.to.pubkey().to_bytes());
     let failed = send_plan(&mut setup.svm, &with_verify(&verified.plan, unsigned_fee_payer), &signers).unwrap_err();
     assert!(failed.is(RegistryError::FeePayerNotSigner), "{failed}");
 
     let mut other_recipient = verified.verify.clone();
-    other_recipient.accounts[10].address = sdp_intents_spec::Address([9; 32]);
+    other_recipient.accounts[10].address = intents_spec::Address([9; 32]);
     let failed = send_plan(&mut setup.svm, &with_verify(&verified.plan, other_recipient), &signers).unwrap_err();
     assert!(failed.is(RegistryError::WrongRecipeAccount), "{failed}");
 
@@ -276,8 +276,8 @@ fn refuses_an_spl_token_transfer_with_other_decimals() {
     assert!(failed.is(RegistryError::WrongInstruction), "{failed}");
 
     let mut readonly_destination = verified.plan.clone();
-    readonly_destination.transaction.instructions[1].accounts[2].role = sdp_intents_spec::AccountRole::Readonly;
-    readonly_destination.transaction.instructions[0].accounts[1].role = sdp_intents_spec::AccountRole::Readonly;
+    readonly_destination.transaction.instructions[1].accounts[2].role = intents_spec::AccountRole::Readonly;
+    readonly_destination.transaction.instructions[0].accounts[1].role = intents_spec::AccountRole::Readonly;
     let failed = send_plan(&mut setup.svm, &with_verify(&readonly_destination, verified.verify), &signers).unwrap_err();
     assert!(failed.is(RegistryError::WrongRole), "{failed}");
 }
@@ -329,7 +329,7 @@ fn refuses_a_role_that_no_built_instruction_explains() {
     setup.svm.airdrop(&setup.wallets.to.pubkey(), SOL).unwrap();
 
     let mut paid_by_receiver = with_verify(&verified.plan, verified.verify);
-    paid_by_receiver.transaction.fee_payer = sdp_intents_spec::Address(setup.wallets.to.pubkey().to_bytes());
+    paid_by_receiver.transaction.fee_payer = intents_spec::Address(setup.wallets.to.pubkey().to_bytes());
     let signers = [&setup.wallets.to, &setup.wallets.from, &setup.wallets.fee_payer];
     let failed = send_plan(&mut setup.svm, &paid_by_receiver, &signers).unwrap_err();
 

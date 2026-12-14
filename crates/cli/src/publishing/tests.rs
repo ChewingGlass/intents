@@ -1,6 +1,6 @@
 use super::labels::{list_changes, ListChanges};
-use sdp_intents_client::json::base58;
-use sdp_intents_registry_client::{LabelEntry, INDEX_DISCRIMINATOR, VERSION_DOCUMENT_OFFSET};
+use intents_client::json::base58;
+use intents_registry_client::{LabelEntry, INDEX_DISCRIMINATOR, VERSION_DOCUMENT_OFFSET};
 
 use std::path::PathBuf;
 
@@ -114,7 +114,7 @@ fn apply_list(held: &[LabelEntry], changes: &ListChanges) -> Result<Vec<LabelEnt
     for entry in &changes.added {
         let holders = list.iter().map(|held| (held.address, held.label.as_str()));
 
-        if sdp_intents_spec::labels::label_taken(holders, &entry.address, &entry.label) {
+        if intents_spec::labels::label_taken(holders, &entry.address, &entry.label) {
             return Err(format!("`{}` is taken", entry.label));
         }
 

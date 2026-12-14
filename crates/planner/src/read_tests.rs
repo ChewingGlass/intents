@@ -2,10 +2,10 @@
 
 use serde_json::json;
 
-use sdp_intents_compiler::Catalog;
-use sdp_intents_spec::builder::{ReadyHeaderV1, ResultKind};
-use sdp_intents_spec::wire::PodU16;
-use sdp_intents_spec::Address;
+use intents_compiler::Catalog;
+use intents_spec::builder::{ReadyHeaderV1, ResultKind};
+use intents_spec::wire::PodU16;
+use intents_spec::Address;
 
 use crate::test_support::{account, chain, more_accounts, organization_address, staged, BUILDER, SCRATCH};
 use crate::{
@@ -133,7 +133,7 @@ fn done(step: ReadStep) -> ReadResult {
 }
 
 fn ata(owner: &str, mint: &str) -> Address {
-    sdp_intents_engine::associated_token_account(&account(owner), &account(mint), &account(TOKEN_PROGRAM)).unwrap()
+    intents_engine::associated_token_account(&account(owner), &account(mint), &account(TOKEN_PROGRAM)).unwrap()
 }
 
 #[test]
@@ -147,7 +147,7 @@ fn a_static_read_takes_the_amount_from_the_token_account_in_one_fetch() {
     let mut fetched = chain();
     fetched.insert_fetched(&first, first.iter().map(|address| held.get(address).cloned()).collect());
     let result = done(reader.next(&fetched).unwrap());
-    let interface = sdp_intents_spec::Interface::parse(&documents.interface).unwrap();
+    let interface = intents_spec::Interface::parse(&documents.interface).unwrap();
 
     assert_eq!(first.len(), 2);
     assert_eq!(
@@ -193,7 +193,7 @@ fn a_field_of_a_missing_account_fails_the_read_without_a_select() {
 
     let read = fetch_until_done(&mut reader, &mut chain(), &held);
 
-    assert_eq!(read.unwrap_err(), PlanError::Engine(sdp_intents_engine::EngineError::AbsentAccount { account: 0 }));
+    assert_eq!(read.unwrap_err(), PlanError::Engine(intents_engine::EngineError::AbsentAccount { account: 0 }));
 }
 
 #[test]
@@ -253,7 +253,7 @@ fn a_remote_read_takes_the_endpoint_outputs_by_type() {
     };
     reader.called(json!({ "vaults": listed }).as_object().unwrap()).unwrap();
     let result = done(reader.next(&chain).unwrap());
-    let interface = sdp_intents_spec::Interface::parse(&documents.interface).unwrap();
+    let interface = intents_spec::Interface::parse(&documents.interface).unwrap();
 
     assert_eq!(call.url, "http://127.0.0.1:8791/kamino/vaults");
     assert_eq!(outputs_json(&interface, &result.outputs).unwrap(), *json!({ "vaults": listed }).as_object().unwrap());

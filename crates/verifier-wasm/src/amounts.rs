@@ -1,11 +1,11 @@
-use sdp_intents_compiler::{
+use intents_compiler::{
     bound_outputs, decimal_mints, mint_decimals, with_base_units, with_zero_amounts, BoundMint, Catalog, IdRange,
     MintAccount, MintDecimals,
 };
-use sdp_intents_engine::Payers;
-use sdp_intents_planner::{json::base58, BoundOutputSearch, BoundOutputStep};
-use sdp_intents_registry_client::organization_address;
-use sdp_intents_spec::{
+use intents_engine::Payers;
+use intents_planner::{json::base58, BoundOutputSearch, BoundOutputStep};
+use intents_registry_client::organization_address;
+use intents_spec::{
     wire::{DocumentIdV1, DocumentKind},
     Address,
 };
@@ -71,7 +71,7 @@ impl AmountVersion {
 
         let publisher = organization_address(&range.id.organization).map_err(error)?;
         let id = range.id.document_id(publisher, range.lowest);
-        let address = sdp_intents_engine::version_address(kind, &id).ok_or("the version address is invalid")?;
+        let address = intents_engine::version_address(kind, &id).ok_or("the version address is invalid")?;
 
         Ok(Self { organization: range.id.organization, id, address })
     }
@@ -135,9 +135,9 @@ pub(crate) fn base_unit_request(
 #[allow(clippy::unwrap_used, reason = "a test fixture must compile and resolve")]
 mod tests {
     use super::*;
-    use sdp_intents_planner::{json::from_base58, Account, TOKEN_PROGRAM};
-    use sdp_intents_registry_client::{IMPLEMENTATION_DISCRIMINATOR, INTERFACE_DISCRIMINATOR, VERSION_DOCUMENT_OFFSET};
-    use sdp_intents_spec::REGISTRY_PROGRAM;
+    use intents_planner::{json::from_base58, Account, TOKEN_PROGRAM};
+    use intents_registry_client::{IMPLEMENTATION_DISCRIMINATOR, INTERFACE_DISCRIMINATOR, VERSION_DOCUMENT_OFFSET};
+    use intents_spec::REGISTRY_PROGRAM;
 
     const DEFINITIONS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/chewing.glass");
     const INTERFACE: &str = include_str!("../../../definitions/chewing.glass/interfaces/vault/deposit.json");

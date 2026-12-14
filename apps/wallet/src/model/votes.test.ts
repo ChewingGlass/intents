@@ -1,4 +1,4 @@
-import { BOB, VAULT } from "@sdp/intents-command/test/wallet";
+import { BOB, VAULT } from "@intents/command/test/wallet";
 import { describe, expect, it } from "vitest";
 
 import type { MultisigAccount, Proposal } from "@/data";

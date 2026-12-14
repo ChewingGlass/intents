@@ -1,9 +1,9 @@
 use base64::Engine as _;
 use serde::{Deserialize, Serialize};
 
-use sdp_intents_check_call::vector::VectorPrograms;
-use sdp_intents_client::json::{base58, from_base58};
-use sdp_intents_spec::Address;
+use intents_check_call::vector::VectorPrograms;
+use intents_client::json::{base58, from_base58};
+use intents_spec::Address;
 
 use crate::ServiceError;
 

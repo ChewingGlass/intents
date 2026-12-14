@@ -4,12 +4,12 @@
 //! versions beside a new one. The compiler already checks the limits, the names and the versions in
 //! the catalog.
 
-use sdp_intents_client::json::base58;
-use sdp_intents_compiler::{CompiledCircuit, CompiledImplementation, CompiledInterface, Id};
-use sdp_intents_registry_client::{IndexView, VERSION_DOCUMENT_OFFSET};
+use intents_client::json::base58;
+use intents_compiler::{CompiledCircuit, CompiledImplementation, CompiledInterface, Id};
+use intents_registry_client::{IndexView, VERSION_DOCUMENT_OFFSET};
 
-use sdp_intents_spec::wire::{DocumentKind, SemverV1};
-use sdp_intents_spec::{check_minor_successor, Address, Interface};
+use intents_spec::wire::{DocumentKind, SemverV1};
+use intents_spec::{check_minor_successor, Address, Interface};
 
 use super::documents::neighbour_version;
 use super::{implemented_index, place, sorted_circuits, sorted_implementations, sorted_interfaces, Place, Side, Sync};

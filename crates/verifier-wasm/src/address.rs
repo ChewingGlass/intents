@@ -1,11 +1,11 @@
-//! A program address, for `@sdp/intents-verifier`'s `programAddress`. A page derives an account's
+//! A program address, for `@intents/verifier`'s `programAddress`. A page derives an account's
 //! address itself, such as a Pump.fun coin's bonding curve, so it reads the account that the program
 //! uses and not one that a service names. The input is JSON: `{ "program": base58, "seeds": [base64] }`.
 
 use base64::Engine as _;
 use serde_json::{json, Value};
 
-use sdp_intents_planner::json::{base58, from_base58};
+use intents_planner::json::{base58, from_base58};
 
 /// `{ "address": base58 }`, or `{ "error": { code, message } }`.
 pub fn program_address_json_answer(input: &[u8]) -> Value {
@@ -23,7 +23,7 @@ pub fn program_address_json_answer(input: &[u8]) -> Value {
     let Some(seeds) = seeds else { return error("a seed is not base64") };
     let seeds: Vec<&[u8]> = seeds.iter().map(Vec::as_slice).collect();
 
-    match sdp_intents_engine::find_program_address(&seeds, &program) {
+    match intents_engine::find_program_address(&seeds, &program) {
         Some(address) => json!({ "address": base58(&address) }),
         None => error("the seeds have no program address"),
     }
@@ -40,8 +40,8 @@ mod tests {
     /// The answer is the address that the engine derives for the same seeds.
     #[test]
     fn derives_the_engines_address() {
-        let program = sdp_intents_spec::Address([7; 32]);
-        let expected = sdp_intents_engine::find_program_address(&[b"bonding-curve", &[9; 32]], &program).unwrap();
+        let program = intents_spec::Address([7; 32]);
+        let expected = intents_engine::find_program_address(&[b"bonding-curve", &[9; 32]], &program).unwrap();
         let seed = |bytes: &[u8]| base64::engine::general_purpose::STANDARD.encode(bytes);
         let input = json!({ "program": base58(&program), "seeds": [seed(b"bonding-curve"), seed(&[9; 32])] });
 

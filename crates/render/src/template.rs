@@ -7,11 +7,11 @@ use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
-use sdp_intents_engine::Chain;
-use sdp_intents_spec::mint::NATIVE_MINT;
-use sdp_intents_spec::template::PayerRole;
-use sdp_intents_spec::text::signable_value;
-use sdp_intents_spec::{Address, BaseType, Placeholder, Template, TemplatePart};
+use intents_engine::Chain;
+use intents_spec::mint::NATIVE_MINT;
+use intents_spec::template::PayerRole;
+use intents_spec::text::signable_value;
+use intents_spec::{Address, BaseType, Placeholder, Template, TemplatePart};
 
 use crate::values::{Typed, Value, Values};
 use crate::RenderError;
@@ -36,7 +36,7 @@ impl Column {
 
 /// `text` as a message prints it: a plain token as it is, and any other text in quotes.
 pub fn printed_text(text: &str) -> String {
-    match sdp_intents_spec::text::is_plain_token(text.as_bytes()) {
+    match intents_spec::text::is_plain_token(text.as_bytes()) {
         true => text.to_owned(),
         false => quoted(text),
     }
@@ -367,7 +367,7 @@ mod tests {
 
     #[test]
     fn raw_address_and_mint_spellings_are_outside_the_label_namespace() {
-        use sdp_intents_spec::labels::{check_label_for_address, LabelError, MAX_LABEL_LEN};
+        use intents_spec::labels::{check_label_for_address, LabelError, MAX_LABEL_LEN};
 
         let shortest_address = base58(&Address([0; 32]));
         assert!(shortest_address.len() > MAX_LABEL_LEN);

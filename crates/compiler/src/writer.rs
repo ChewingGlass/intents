@@ -7,8 +7,8 @@
 
 use bytemuck::{bytes_of, cast_slice, Pod};
 
-use sdp_intents_spec::wire::{DocumentHeaderV1, DocumentKind, PodU16, PoolRefV1, RangeV1, TableRefV1};
-use sdp_intents_spec::Address;
+use intents_spec::wire::{DocumentHeaderV1, DocumentKind, PodU16, PoolRefV1, RangeV1, TableRefV1};
+use intents_spec::Address;
 
 /// A field that a value did not fit, such as `a table's count`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

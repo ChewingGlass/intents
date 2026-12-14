@@ -3,13 +3,13 @@
 
 use bytemuck::{Pod, Zeroable};
 
-use sdp_intents_spec::builder_pin::{BuilderPin, BuilderPinV1};
-use sdp_intents_spec::wire::{DocumentKind, PodBool, PodU32, PodU64, SemverV1};
-use sdp_intents_spec::Address;
+use intents_spec::builder_pin::{BuilderPin, BuilderPinV1};
+use intents_spec::wire::{DocumentKind, PodBool, PodU32, PodU64, SemverV1};
+use intents_spec::Address;
 
 use crate::RegistryError;
 
-pub const VERSION_DOCUMENT_OFFSET: usize = sdp_intents_spec::VERSION_HEADER_LEN;
+pub const VERSION_DOCUMENT_OFFSET: usize = intents_spec::VERSION_HEADER_LEN;
 const DISCRIMINATOR_LEN: usize = 8;
 
 /// The Anchor discriminator of each account: the first 8 bytes of `sha256("account:<name>")`.
@@ -262,7 +262,7 @@ fn fixed<'a, T: Pod>(data: &'a [u8], discriminator: &[u8; 8]) -> Result<&'a T, R
         return Err(RegistryError::WrongAccount);
     }
 
-    sdp_intents_spec::account_fixed(data).ok_or(RegistryError::WrongAccount)
+    intents_spec::account_fixed(data).ok_or(RegistryError::WrongAccount)
 }
 
 #[cfg(test)]

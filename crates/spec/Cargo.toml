@@ -1,5 +1,5 @@
 [package]
-name = "sdp-intents-spec"
+name = "intents-spec"
 description = "Wire format of SDP intents: binary documents and their zero-copy views"
 version.workspace = true
 edition.workspace = true

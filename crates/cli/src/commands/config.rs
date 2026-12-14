@@ -1,4 +1,4 @@
-//! `sdp-intents init-registry`, `set-organizations-gated`, and `set-registry-admin`: the registry's
+//! `intents init-registry`, `set-organizations-gated`, and `set-registry-admin`: the registry's
 //! own config. Its upgrade authority creates it once, with organizations gated to the admin. The
 //! admin's key then changes it, or with `--multisig` the admin vault's members propose the change as
 //! `registry.setOrganizationsGated` or `registry.setAdmin`.
@@ -7,10 +7,10 @@ use std::path::PathBuf;
 
 use serde_json::Value;
 
-use sdp_intents_client::json::base58;
-use sdp_intents_client::{Client, Keypair, Signer as _};
-use sdp_intents_registry_client::{self as registry, RegistryInstruction};
-use sdp_intents_spec::Address;
+use intents_client::json::base58;
+use intents_client::{Client, Keypair, Signer as _};
+use intents_registry_client::{self as registry, RegistryInstruction};
+use intents_spec::Address;
 
 use crate::acting::Actor;
 use crate::args::{address, keypair, rpc_url};

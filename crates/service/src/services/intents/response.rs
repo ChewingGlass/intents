@@ -4,7 +4,7 @@ use super::{
     StepList,
 };
 use crate::ServiceError;
-use sdp_intents_planner::ShieldedCall;
+use intents_planner::ShieldedCall;
 use serde_json::{json, Value};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 const CHECK_AFTER: Duration = Duration::from_secs(2);
@@ -127,5 +127,5 @@ pub(super) fn check_after() -> String {
 
 /// `2026-11-14T20:00:00Z`.
 pub(super) fn iso_time(time: SystemTime) -> String {
-    sdp_intents_planner::utc_time(time.duration_since(UNIX_EPOCH).map_or(0, |since| since.as_secs()))
+    intents_planner::utc_time(time.duration_since(UNIX_EPOCH).map_or(0, |since| since.as_secs()))
 }

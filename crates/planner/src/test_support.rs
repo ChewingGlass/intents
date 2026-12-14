@@ -1,12 +1,12 @@
 //! Compiled example documents, and builder results written as a builder writes them.
 
 use bytemuck::bytes_of;
-use sdp_intents_compiler::Catalog;
-use sdp_intents_spec::builder::{
+use intents_compiler::Catalog;
+use intents_spec::builder::{
     AccountMetaV1, InstructionHeaderV1, ReadyHeaderV1, ResultKind, ResultPointerV1, PAYER_RENT_PLACEHOLDER,
 };
-use sdp_intents_spec::wire::{PodU16, PodU32};
-use sdp_intents_spec::{AccountRole, Address};
+use intents_spec::wire::{PodU16, PodU32};
+use intents_spec::{AccountRole, Address};
 
 use crate::{Account, AccountMap, IntentDocuments, Payers, PlanRequest, ReturnData, SimulationResult};
 
@@ -20,7 +20,7 @@ pub(crate) const PAYER: &str = "5ZWj7a1f8tWkjBESHKgrLmXshuXxqeY9SYcfbshpAqPG";
 const ORGANIZATION: &str = "chewing.glass";
 
 pub(crate) fn organization_address() -> Address {
-    sdp_intents_registry_client::organization_address(ORGANIZATION).unwrap()
+    intents_registry_client::organization_address(ORGANIZATION).unwrap()
 }
 
 /// A chain that holds the clock and the account of the organization that publishes every test
@@ -34,18 +34,18 @@ pub(crate) fn chain() -> AccountMap {
 pub(crate) fn chain_of(organization: &str) -> AccountMap {
     let name = organization.as_bytes();
     let data = [
-        &sdp_intents_registry_client::ORGANIZATION_DISCRIMINATOR[..],
+        &intents_registry_client::ORGANIZATION_DISCRIMINATOR[..],
         &[0; 32],
-        &sdp_intents_registry_client::name_hash(organization),
+        &intents_registry_client::name_hash(organization),
         &[u8::try_from(name.len()).unwrap()],
         name,
         &vec![0; 64usize.saturating_sub(name.len())],
     ]
     .concat();
-    let account = Account { owner: sdp_intents_registry_client::REGISTRY_PROGRAM, lamports: 1, data };
-    let address = sdp_intents_registry_client::organization_address(organization).unwrap();
+    let account = Account { owner: intents_registry_client::REGISTRY_PROGRAM, lamports: 1, data };
+    let address = intents_registry_client::organization_address(organization).unwrap();
     let mut chain = AccountMap::default();
-    let sysvars = [crate::programs::CLOCK_SYSVAR, sdp_intents_engine::RENT_SYSVAR];
+    let sysvars = [crate::programs::CLOCK_SYSVAR, intents_engine::RENT_SYSVAR];
     chain.insert_fetched(&[address], vec![Some(account)]);
     chain.insert_fetched(&sysvars, vec![Some(clock()), Some(rent())]);
 
@@ -176,7 +176,7 @@ pub(crate) fn request<'a>(intents: &[&'a Compiled], priority_fee_lamports: u64) 
         intents: intents.iter().map(|compiled| compiled.documents()).collect(),
         payers: Payers { fee: &first.payer, rent: &first.rent_payer },
         priority_fee_lamports,
-        valid_for_seconds: sdp_intents_compiler::DEFAULT_VALID_FOR_SECONDS,
+        valid_for_seconds: intents_compiler::DEFAULT_VALID_FOR_SECONDS,
         flow: None,
         labels: None,
         display_names: &[],

@@ -3,10 +3,10 @@
 // implementation takes the one approved implementation whose `applies` checks hold, which the service
 // chooses in the same batch.
 
-import type { BatchedRead, InterfaceDefinition } from "@sdp/intents-client/service";
-import { type AnsweredRead, ReadBatch } from "@sdp/intents-command/fill/read-batch";
-import { caretRange } from "@sdp/intents-command/model/actions";
-import type { Offered, OfferedImplementation } from "@sdp/intents-command/model/offered";
+import type { BatchedRead, InterfaceDefinition } from "@intents/client/service";
+import { type AnsweredRead, ReadBatch } from "@intents/command/fill/read-batch";
+import { caretRange } from "@intents/command/model/actions";
+import type { Offered, OfferedImplementation } from "@intents/command/model/offered";
 import { z } from "zod";
 
 import { service } from "@/devnet/config";

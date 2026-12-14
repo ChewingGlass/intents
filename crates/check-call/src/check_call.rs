@@ -1,19 +1,19 @@
 //! A plan's one intent as the registry's `begin_inner_intent` call, for a program that runs the
 //! intent's instructions by CPI (`DESIGN.md`, 4.7). The plan's `begin_intent` already holds every
 //! argument, so the call is that instruction's data and accounts, with the segment's instructions
-//! passed as data (`sdp_intents_spec::builder::IndexedInstructions`). `sdp_intents_spec::verify_args`
+//! passed as data (`intents_spec::builder::IndexedInstructions`). `intents_spec::verify_args`
 //! reads the arguments.
 //!
 //! `begin_inner_intent` takes no flow context, so a step of a flow has no call. [`CheckablePlan`]
 //! refuses one before any text reaches a signer, because the registry would refuse the call after.
 
-use sdp_intents_guards::{guarded_addresses, Meta};
-use sdp_intents_planner::{
+use intents_guards::{guarded_addresses, Meta};
+use intents_planner::{
     AccountMeta, IndexedInstructionsWriter, Instruction, Plan, PlannedLabels, SignerInput, SignerRole,
 };
-use sdp_intents_registry_client::{borsh_bytes, instruction_discriminator};
-use sdp_intents_spec::verify_args::VerifyArgsView;
-use sdp_intents_spec::{AccountRole, Address, END_INTENT, REGISTRY_PROGRAM};
+use intents_registry_client::{borsh_bytes, instruction_discriminator};
+use intents_spec::verify_args::VerifyArgsView;
+use intents_spec::{AccountRole, Address, END_INTENT, REGISTRY_PROGRAM};
 
 use crate::text;
 
@@ -25,7 +25,7 @@ const BEGIN_SCRATCH: usize = 7;
 /// A plan of one intent that is not a step of a flow, with its `begin_intent` and arguments.
 pub struct CheckablePlan<'p> {
     plan: &'p Plan,
-    intent: &'p sdp_intents_planner::PlannedIntent,
+    intent: &'p intents_planner::PlannedIntent,
     position: usize,
     arguments: VerifyArgsView<'p>,
 }
@@ -96,7 +96,7 @@ impl CheckCall {
     pub fn compact_passed_span(&self) -> Result<Vec<u8>, String> {
         let accounts = self.accounts.iter().map(|meta| meta.address).collect::<Vec<_>>();
 
-        sdp_intents_bunker_wire::compact_passed_span(&self.data, &accounts).map_err(text)
+        intents_compact_invocation::compact_passed_span(&self.data, &accounts).map_err(text)
     }
 
     /// `pda` is the signer input that the calling program signs for by seeds. Every other signer

@@ -1,6 +1,6 @@
-use sdp_intents_compiler::{Catalog, CompiledIntent};
-use sdp_intents_planner::{IntentDocuments, Payers, PlanRequest, Witness};
-use sdp_intents_spec::Address;
+use intents_compiler::{Catalog, CompiledIntent};
+use intents_planner::{IntentDocuments, Payers, PlanRequest, Witness};
+use intents_spec::Address;
 
 use crate::ORGANIZATIONS;
 /// The three documents of one intent, compiled, and the accounts that pay for its plan.
@@ -13,7 +13,7 @@ pub struct Documents {
 }
 
 impl Documents {
-    /// Compiles the interfaces, then the implementations, then the intent, as `sdp-intents prepare`
+    /// Compiles the interfaces, then the implementations, then the intent, as `intents prepare`
     /// does. The error is the rendered findings.
     pub fn compile(
         interfaces: &[&str],
@@ -22,7 +22,7 @@ impl Documents {
         fee_payer: &solana_address::Address,
     ) -> Result<Self, String> {
         let catalog = ORGANIZATIONS.iter().try_fold(Catalog::default(), |catalog, name| {
-            sdp_intents_registry_client::organization_address(name)
+            intents_registry_client::organization_address(name)
                 .map(|publisher| catalog.with_publisher(name, publisher))
                 .map_err(|error| error.to_string())
         })?;
@@ -66,7 +66,7 @@ impl Documents {
             intents: vec![self.as_intent()],
             payers: Payers { fee: &self.fee_payer, rent: &self.rent_payer },
             priority_fee_lamports: 0,
-            valid_for_seconds: sdp_intents_compiler::DEFAULT_VALID_FOR_SECONDS,
+            valid_for_seconds: intents_compiler::DEFAULT_VALID_FOR_SECONDS,
             flow: None,
             labels: None,
             display_names: &[],

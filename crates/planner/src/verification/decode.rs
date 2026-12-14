@@ -1,7 +1,7 @@
-use sdp_intents_engine::{blank_private_inputs, Chain};
-use sdp_intents_spec::verify_args::VerifyArgsView;
-use sdp_intents_spec::wire::DocumentKind;
-use sdp_intents_spec::{Address, Implementation, Intent, Interface};
+use intents_engine::{blank_private_inputs, Chain};
+use intents_spec::verify_args::VerifyArgsView;
+use intents_spec::wire::DocumentKind;
+use intents_spec::{Address, Implementation, Intent, Interface};
 
 use crate::registry::{
     begin_intent_discriminator, scratch_address, version_address, REGISTRY_PROGRAM, VERSION_HEADER_LEN,
@@ -103,7 +103,7 @@ fn check_scratch(
 
 /// The registry's `end_intent`, which ends a segment whose intent keeps its assertions.
 fn is_end_intent(instruction: &Instruction) -> bool {
-    instruction.program == REGISTRY_PROGRAM && instruction.data == sdp_intents_spec::END_INTENT
+    instruction.program == REGISTRY_PROGRAM && instruction.data == intents_spec::END_INTENT
 }
 
 /// An intent with no input blanked, and which of its inputs its implementation keeps private.
@@ -157,9 +157,9 @@ pub(super) fn full_intent<C: Chain>(
 /// The document in a version account that the registry owns at the address of `id`.
 pub(super) fn document<'c>(
     address: &Address,
-    account: &sdp_intents_engine::AccountData<'c>,
+    account: &intents_engine::AccountData<'c>,
     kind: DocumentKind,
-    id: &sdp_intents_spec::wire::DocumentIdV1,
+    id: &intents_spec::wire::DocumentIdV1,
 ) -> Result<&'c [u8], VerifyError> {
     if *account.owner != REGISTRY_PROGRAM || version_address(kind, id)? != *address {
         return Err(VerifyError::NotAVersion(*address));

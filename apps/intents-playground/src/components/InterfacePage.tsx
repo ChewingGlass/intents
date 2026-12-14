@@ -6,7 +6,7 @@ import {
   type InterfaceDocument,
   type ListedImplementation,
   type ListedInterface,
-} from "@sdp/intents-client/service";
+} from "@intents/client/service";
 import type { Wallet } from "@/api";
 import { WalletSelect } from "@/components/Field";
 import { InputField, IntentJsonField } from "@/components/InputField";

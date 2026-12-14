@@ -1,8 +1,8 @@
 use super::verification::lookup_tables;
 use crate::{Service, ServiceError};
-use sdp_intents_chain::Freshness;
-use sdp_intents_client::{fresh_address, remote};
-use sdp_intents_planner::{AccountMap, Plan, PlanRequest, Planner, RemoteAnswer, RemoteCall, ShieldedCall, Step};
+use intents_chain::Freshness;
+use intents_client::{fresh_address, remote};
+use intents_planner::{AccountMap, Plan, PlanRequest, Planner, RemoteAnswer, RemoteCall, ShieldedCall, Step};
 
 /// A plan, or the shielded spend that the planner waits for.
 pub(super) enum Answered {

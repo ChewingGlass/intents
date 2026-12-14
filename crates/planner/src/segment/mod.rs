@@ -8,8 +8,8 @@
 //! landed transaction differs from the simulated one only in that number, and a smaller cap that
 //! the rent fits passes the same way.
 
-use sdp_intents_engine::{Recipe, Rent};
-use sdp_intents_spec::Address;
+use intents_engine::{Recipe, Rent};
+use intents_spec::Address;
 
 use crate::labels::PlannedLabels;
 use crate::onchain::OnchainChecks;
@@ -19,7 +19,7 @@ use crate::shielded::{ShieldedCall, ShieldedSpend};
 use crate::stated_build::StatedBuildPlanner;
 use crate::witness::WitnessPlanner;
 use crate::{Account, Digests, FrozenTransaction, Instruction, RequiredSignature, Simulation, Witness};
-use sdp_intents_render::MessagePart;
+use intents_render::MessagePart;
 
 /// A builder asks for accounts in at most 4 rounds.
 pub(crate) const MAX_BUILDER_SIMULATIONS: usize = 4;
@@ -70,7 +70,7 @@ pub(crate) struct SegmentPlace<'a> {
     /// Any address that holds no account, where a builder simulation writes its result.
     pub(crate) scratch: Address,
     pub(crate) labels: Option<Address>,
-    pub(crate) display_names: &'a [sdp_intents_render::Name],
+    pub(crate) display_names: &'a [intents_render::Name],
 }
 
 pub(crate) struct SegmentPlanner<'a> {
@@ -94,7 +94,7 @@ pub(crate) struct SegmentPlanner<'a> {
     /// The signer's book, whose labels the message prints.
     labels: Option<Address>,
     /// The labels that only the display prints, after the book's.
-    display_names: &'a [sdp_intents_render::Name],
+    display_names: &'a [intents_render::Name],
     extra_accounts: Vec<Address>,
     builder_simulations: usize,
     /// The stated intent's build, which the builder names as `{builder.intent}`, once planned.

@@ -198,7 +198,7 @@ to copy. A new builder:
 Run each command on its own, from the repository root. The `just` recipes are in `justfile`. Run
 their commands directly when `just` is not installed.
 
-1. `cargo run -q -p sdp-intents-cli -- lint`. It blocks every UX finding of a new document or a new
+1. `cargo run -q -p intents-cli -- lint`. It blocks every UX finding of a new document or a new
    version. Never add an entry to `definitions/ux-baseline.json`: it holds only documents that
    the registry published before the UX rules.
 2. `pnpm --dir ../packages/intents-command exec vitest run src/typing/examples.test.ts`. It types
@@ -209,13 +209,13 @@ their commands directly when `just` is not installed.
 3. Get a surfnet that forks mainnet, with the registry:
    - A new one: `just surfnet`, then `node programs/tools/deploy-surfnet.mjs` and
      `node e2e/playground.mjs`. These reset the registry.
-   - One that runs already, which other people may use: run `sdp-intents plan --rpc … --keypair …` and check
+   - One that runs already, which other people may use: run `intents plan --rpc … --keypair …` and check
      that only your organization's steps are pending, because `lint`, `plan`, and `apply` act on
-     the whole tree. Then `sdp-intents apply --rpc … --keypair target/playground/wallets/authority.json`.
+     the whole tree. Then `intents apply --rpc … --keypair target/playground/wallets/authority.json`.
      That key is the registry admin, which creates an organization while the registry is gated.
      Place a new builder with the `surfnet_writeProgram` cheatcode.
-4. For each implementation, `sdp-intents prepare <request> --rpc http://127.0.0.1:8899`, then
-   `sdp-intents send <plan> --rpc … --keypair …` with a funded test key. `send` verifies the
+4. For each implementation, `intents prepare <request> --rpc http://127.0.0.1:8899`, then
+   `intents send <plan> --rpc … --keypair …` with a funded test key. `send` verifies the
    message first. A request:
 
    ```json

@@ -2,9 +2,9 @@
 // collectible token is a collectible. A collectible is not a holding. A position's share token stays a
 // holding, so a command counts it, and the page lists it only as a position.
 
-import type { Holding } from "@sdp/intents-command/model/holdings";
-import type { Offered } from "@sdp/intents-command/model/offered";
-import type { HeldPosition } from "@sdp/intents-command/model/wallet";
+import type { Holding } from "@intents/command/model/holdings";
+import type { Offered } from "@intents/command/model/offered";
+import type { HeldPosition } from "@intents/command/model/wallet";
 
 import type { Collectible } from "@/data";
 import { readCollectibles } from "@/devnet/collectibles";

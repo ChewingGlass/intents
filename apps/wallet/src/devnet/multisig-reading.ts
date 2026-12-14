@@ -2,9 +2,9 @@
 // proposals, each named by what it does. The offered `multisig.state` and `multisig.proposals`
 // reads read the multisig, so the page decodes no account of the multisig program.
 
-import { fromBase58, fromBase64 } from "@sdp/intents-client/encoding";
-import type { Holding } from "@sdp/intents-command/model/holdings";
-import { NOTHING_OFFERED, type Offered } from "@sdp/intents-command/model/offered";
+import { fromBase58, fromBase64 } from "@intents/client/encoding";
+import type { Holding } from "@intents/command/model/holdings";
+import { NOTHING_OFFERED, type Offered } from "@intents/command/model/offered";
 import { z } from "zod";
 
 import type { MultisigAccount, Proposal } from "@/data";

@@ -1,5 +1,5 @@
-use sdp_intents_spec::wire::{InputV1, LandedOutputV1, OutputV1};
-use sdp_intents_spec::{AmountUnit, Interface, Rank};
+use intents_spec::wire::{InputV1, LandedOutputV1, OutputV1};
+use intents_spec::{AmountUnit, Interface, Rank};
 use serde_json::Value;
 
 use super::json::{flag, object, sparse_object, value_type};
@@ -25,7 +25,7 @@ pub fn decompile_interface(bytes: &[u8], organizations: &Organizations) -> Resul
         })
         .collect::<Result<_, _>>()?;
     let suggestions = Some(interface.suggestions())
-        .filter(|suggestions| suggestions.owner != sdp_intents_spec::Address::default())
+        .filter(|suggestions| suggestions.owner != intents_spec::Address::default())
         .map(|suggestions| {
             let owner =
                 organizations.get(&suggestions.owner).ok_or(DecompileError::UnknownPublisher(suggestions.owner))?;

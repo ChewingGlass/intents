@@ -1,7 +1,7 @@
 // Typed text as the JSON value that an intent input takes, from the slot's type only. An amount goes
 // as a decimal, which the service converts with its mint's decimals, or `all` as the held base units.
 
-import type { BoundValue } from "@sdp/intents-client/service";
+import type { BoundValue } from "@intents/client/service";
 
 import { choicesFor, resolvedValue, type SlotContext } from "#/choices";
 import type { SlotStep } from "#/model/grammar";

@@ -1,8 +1,8 @@
-use sdp_intents_client::json::base58;
-use sdp_intents_compiler::Id;
-use sdp_intents_registry_client::{Deprecation, IndexChange, IndexView};
+use intents_client::json::base58;
+use intents_compiler::Id;
+use intents_registry_client::{Deprecation, IndexChange, IndexView};
 
-use sdp_intents_spec::Address;
+use intents_spec::Address;
 
 use crate::lint::publisher;
 use crate::settings::IndexSettings;

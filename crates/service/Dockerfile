@@ -1,8 +1,8 @@
 # syntax=docker/dockerfile:1.7
 #
-# sdp-intents-service. The build context is the repository root:
+# intents-service. The build context is the repository root:
 #
-#     docker build -f crates/service/Dockerfile -t sdp-intents-service .
+#     docker build -f crates/service/Dockerfile -t intents-service .
 
 # Digests are pinned so that rebuilds do not float onto new base images. The runtime image uses the
 # Debian release of the build image, because the binary links glibc.
@@ -21,13 +21,13 @@ COPY programs ./programs
 
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/intents/target \
-    cargo build --release --locked -p sdp-intents-service \
-    && cp target/release/sdp-intents-service /usr/local/bin/
+    cargo build --release --locked -p intents-service \
+    && cp target/release/intents-service /usr/local/bin/
 
 FROM gcr.io/distroless/cc-debian12:nonroot@sha256:9dac0a79194e45a7da0158a9c6da57b217585af0786db3845d1f0ec1a0dd182f
-COPY --from=builder /usr/local/bin/sdp-intents-service /usr/local/bin/sdp-intents-service
+COPY --from=builder /usr/local/bin/intents-service /usr/local/bin/intents-service
 
 # `INTENTS_RPC` names the RPC, and `INTENTS_WS` its websocket when it is not at the RPC's host.
 EXPOSE 8080
-ENTRYPOINT ["/usr/local/bin/sdp-intents-service", "--listen", "0.0.0.0:8080"]
+ENTRYPOINT ["/usr/local/bin/intents-service", "--listen", "0.0.0.0:8080"]
 CMD ["--cluster", "devnet", "--allow-tamper"]

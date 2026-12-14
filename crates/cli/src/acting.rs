@@ -6,11 +6,11 @@
 
 use serde_json::{json, Map, Value};
 
-use sdp_intents_client::json::{base58, from_base58};
-use sdp_intents_client::{plan_request, set_stated_signers, Client, Keypair, Signer as _};
-use sdp_intents_compiler::{decompile_implementation, decompile_interface, Catalog, IdRange, Organizations};
-use sdp_intents_planner::{outputs_json, Funder, ReadRequest, Witness};
-use sdp_intents_spec::{Address, Interface};
+use intents_client::json::{base58, from_base58};
+use intents_client::{plan_request, set_stated_signers, Client, Keypair, Signer as _};
+use intents_compiler::{decompile_implementation, decompile_interface, Catalog, IdRange, Organizations};
+use intents_planner::{outputs_json, Funder, ReadRequest, Witness};
+use intents_spec::{Address, Interface};
 
 use crate::lint::publisher;
 use crate::settings::TreeSettings;

@@ -1,7 +1,7 @@
+use intents_spec::loader::{program_data_authority, LOADER};
 use pinocchio::cpi::{Seed, Signer};
 use pinocchio::{error::ProgramError, AccountView, Address, ProgramResult};
 use pinocchio_system::create_account_with_minimum_balance_signed;
-use sdp_intents_spec::loader::{program_data_authority, LOADER};
 
 use crate::error::VectorTextError;
 

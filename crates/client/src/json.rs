@@ -4,11 +4,11 @@
 use base64::Engine as _;
 use serde_json::{json, Value};
 
-use sdp_intents_planner::{Instruction, Plan, PlannedIntent, VerifiedTransaction};
-use sdp_intents_spec::Address;
+use intents_planner::{Instruction, Plan, PlannedIntent, VerifiedTransaction};
+use intents_spec::Address;
 
-use sdp_intents_planner::json::verified_json;
-pub use sdp_intents_planner::json::{base58, from_base58, hex, spend_json as spend};
+use intents_planner::json::verified_json;
+pub use intents_planner::json::{base58, from_base58, hex, spend_json as spend};
 
 use crate::Prepared;
 

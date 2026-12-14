@@ -2,7 +2,7 @@
 // the registry serves it, its approved implementations and its `examples`, and each implementation
 // document. The registry serves no `examples`, because they are not part of the document.
 
-import type { InterfaceDefinition, PostCondition, ReadBinding } from "@sdp/intents-client/service";
+import type { InterfaceDefinition, PostCondition, ReadBinding } from "@intents/client/service";
 import { z } from "zod";
 
 import type { OfferedImplementation } from "#/model/offered";

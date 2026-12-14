@@ -11,10 +11,10 @@ use alloc::vec::Vec;
 use core::ops::Range;
 
 use anchor_lang::prelude::*;
+use intents_builder::account::is_uninitialized;
+use intents_builder::programs::{CLOCK_SYSVAR, RENT_SYSVAR, SYSTEM};
+use intents_builder::{Build, CreateAccountWithSeed, Meta};
 use pinocchio::account::AccountView;
-use sdp_intents_builder::account::is_uninitialized;
-use sdp_intents_builder::programs::{CLOCK_SYSVAR, RENT_SYSVAR, SYSTEM};
-use sdp_intents_builder::{Build, CreateAccountWithSeed, Meta};
 
 use crate::refusal::{finish, Refusal, Stop};
 use crate::{STAKE_CONFIG, STAKE_HISTORY, STAKE_PROGRAM, VOTE_PROGRAM};

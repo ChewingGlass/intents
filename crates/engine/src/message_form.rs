@@ -5,8 +5,8 @@
 //! both write this form and compare its SHA-256. A message that grants an account more than its
 //! instructions need has another form, and the comparison refuses it.
 
-use sdp_intents_spec::builder::{write_instruction, AccountMetaV1};
-use sdp_intents_spec::{AccountRole, Address};
+use intents_spec::builder::{write_instruction, AccountMetaV1};
+use intents_spec::{AccountRole, Address};
 
 use crate::EngineError;
 
@@ -54,7 +54,7 @@ mod tests {
 
     use std::vec::Vec;
 
-    use sdp_intents_spec::builder::InstructionHeaderV1;
+    use intents_spec::builder::InstructionHeaderV1;
 
     use super::*;
 

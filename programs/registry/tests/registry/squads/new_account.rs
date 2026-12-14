@@ -4,14 +4,14 @@
 
 use anchor_lang::solana_program::instruction::Instruction as SolanaInstruction;
 use anchor_v2_testing::{Keypair, Signer};
-use sdp_intents_bunker_text::MessageAge;
-use sdp_intents_check_call::vector::{
+use intents_bunker_text::MessageAge;
+use intents_check_call::vector::{
     bind_message, VectorCall, VectorCallError, VectorPrograms, VectorTerms, VectorWallet,
 };
-use sdp_intents_message::{MessageVersion, WireMessage};
-use sdp_intents_planner::Transaction;
-use sdp_intents_squads::{ephemeral_signer_address, transaction_address, ALL_PERMISSIONS};
-use sdp_intents_vector_text::Cluster;
+use intents_message::{MessageVersion, WireMessage};
+use intents_planner::Transaction;
+use intents_squads::{ephemeral_signer_address, transaction_address, ALL_PERMISSIONS};
+use intents_vector_text::Cluster;
 
 use super::*;
 use crate::svm::{send, send_plan};
@@ -158,7 +158,7 @@ fn vector_call(setup: &fixture::Setup, plan: &Plan) -> Result<VectorCall, Vector
 fn signed_instructions(setup: &fixture::Setup, call: &VectorCall) -> Result<Vec<SolanaInstruction>, Failure> {
     let signature: [u8; 64] = setup.owner.sign_message(call.text.as_bytes()).into();
     let mut transaction = call.signed_transaction(&signature).map_err(failure)?;
-    transaction.budget = sdp_intents_planner::Budget::MAXIMUM;
+    transaction.budget = intents_planner::Budget::MAXIMUM;
     let verifier =
         transaction.instructions.first().map(|verify| verify.program).ok_or_else(|| failure("no Verify".into()))?;
     let compiled = |transaction: &Transaction| {
@@ -169,7 +169,7 @@ fn signed_instructions(setup: &fixture::Setup, call: &VectorCall) -> Result<Vec<
     let provisional = compiled(&transaction)?;
     bind_message(&mut transaction, &provisional, &verifier, &call.nonce).map_err(failure)?;
 
-    Ok(compiled(&transaction)?.instructions.iter().map(sdp_intents_message::solana_instruction).collect())
+    Ok(compiled(&transaction)?.instructions.iter().map(intents_message::solana_instruction).collect())
 }
 
 /// A Vector member whose system wallet pays `account.create` of `account`, and the plan of it.
@@ -230,7 +230,7 @@ fn a_vector_call_refuses_a_new_signer_whose_account_exists() {
 fn a_vector_call_refuses_an_instruction_that_it_cannot_place() {
     let account = Keypair::new();
     let (mut member, mut plan) = vector_creation(&account.pubkey()).unwrap();
-    let extra = Instruction { program: sdp_intents_spec::Address::default(), accounts: Vec::new(), data: vec![] };
+    let extra = Instruction { program: intents_spec::Address::default(), accounts: Vec::new(), data: vec![] };
     plan.transaction.instructions.push(extra);
     let position = plan.transaction.instructions.len() - 1;
 

@@ -5,8 +5,8 @@
 //! instruction calls. The planner and the registry's `begin_intent` read the slots here.
 
 #[cfg(not(target_os = "solana"))]
-use sdp_intents_spec::builder::PAYER_RENT_PLACEHOLDER;
-use sdp_intents_spec::Address;
+use intents_spec::builder::PAYER_RENT_PLACEHOLDER;
+use intents_spec::Address;
 
 use crate::ASSOCIATED_TOKEN_PROGRAM;
 

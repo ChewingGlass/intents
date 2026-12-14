@@ -3,13 +3,13 @@
 use anchor_lang::solana_program::instruction::Instruction;
 use anchor_lang::Address;
 use anchor_v2_testing::Signer;
-use sdp_intents_inner_intent::InnerError;
-use sdp_intents_planner::{IntentDocuments, Plan, PlanRequest};
-use sdp_intents_registry_client as registry_client;
-use sdp_intents_spec::labels::{KindV1, LabelV1, LabelsHeaderV1, LABELS_DISCRIMINATOR};
-use sdp_intents_spec::wire::PodU32;
-use sdp_intents_squads::{INITIATE, VOTE};
-use sdp_intents_vector_text::VectorTextError;
+use intents_inner_intent::InnerError;
+use intents_planner::{IntentDocuments, Plan, PlanRequest};
+use intents_registry_client as registry_client;
+use intents_spec::labels::{KindV1, LabelV1, LabelsHeaderV1, LABELS_DISCRIMINATOR};
+use intents_spec::wire::PodU32;
+use intents_squads::{INITIATE, VOTE};
+use intents_vector_text::VectorTextError;
 
 use super::*;
 use crate::intents::spec_address;
@@ -21,7 +21,7 @@ pub(super) fn write_book(
     setup: &mut Setup,
     owner: &Address,
     labels: &[(Address, &str)],
-) -> Result<sdp_intents_spec::Address, Failure> {
+) -> Result<intents_spec::Address, Failure> {
     let book = registry_client::labels_address(&spec_address(owner), "").map_err(|error| failure(error.to_string()))?;
     let count = u32::try_from(labels.len()).map_err(|error| failure(error.to_string()))?;
     let header = LabelsHeaderV1 {
@@ -59,7 +59,7 @@ pub(super) fn write_book(
 }
 
 /// The approve vote of the Vector account's vault, planned with `book` as the signer's book.
-fn labeled_vote(setup: &Setup, fee_payer: &Address, book: sdp_intents_spec::Address) -> Result<Plan, Failure> {
+fn labeled_vote(setup: &Setup, fee_payer: &Address, book: intents_spec::Address) -> Result<Plan, Failure> {
     let documents = vote_documents(setup, Vote::Approve, NEXT_INDEX, fee_payer)?;
     let witness = witness_documents(setup, Transfer::Static, SOL)?;
     let witnesses = [witness.as_witness(spec_address(&setup.vault))];
@@ -69,7 +69,7 @@ fn labeled_vote(setup: &Setup, fee_payer: &Address, book: sdp_intents_spec::Addr
         ..documents.request()
     };
 
-    sdp_intents_program_testing::prepare_request(&setup.svm, &request, Vec::new())
+    intents_program_testing::prepare_request(&setup.svm, &request, Vec::new())
         .map_err(|error| failure(format!("{error:?}")))
 }
 
@@ -132,11 +132,7 @@ fn a_vector_member_refuses_labels_from_another_book() {
 
 /// Names `to` in place of the book `from` in each instruction, as a planner that skips the offchain
 /// check would.
-fn swap_book(
-    instructions: &mut [Instruction],
-    from: &sdp_intents_spec::Address,
-    to: &sdp_intents_spec::Address,
-) -> usize {
+fn swap_book(instructions: &mut [Instruction], from: &intents_spec::Address, to: &intents_spec::Address) -> usize {
     let (from, to) = (solana(from), solana(to));
 
     instructions
@@ -207,7 +203,7 @@ fn the_owner_labels_a_vault_vault_0() {
     member.land(&plan).unwrap();
     let book = registry_client::labels_address(&spec_address(&vault), "").unwrap();
     let data = member.squads.svm.get_account(&solana(&book)).unwrap().data;
-    let labels = sdp_intents_spec::labels::Labels::parse(&data).unwrap();
+    let labels = intents_spec::labels::Labels::parse(&data).unwrap();
     let entry = labels.find(&spec_address(&vault)).map(|(_, entry)| entry.label());
     assert_eq!(entry, Some(Ok("Vault 0")));
 }

@@ -7,7 +7,7 @@
 - `cargo kani -p registry -Z stubbing` takes several minutes. CI runs every Kani harness (the `kani`
   job), and ship does not. Run Kani locally only when a change touches the code that a harness
   verifies: the registry's verify code, the renderer, or the Vector passthrough and owner signature
-  check (`cargo kani -p sdp-intents-vector-text -Z stubbing`). Run it once, on the final commit of
+  check (`cargo kani -p intents-vector-text -Z stubbing`). Run it once, on the final commit of
   the change.
 - A commit that only removes code needs only the checks of the code it touches.
 - Run `pnpm install --frozen-lockfile` in a new worktree, and in the main checkout after a change

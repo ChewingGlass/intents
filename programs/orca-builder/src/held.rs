@@ -3,9 +3,9 @@
 //! the two mints. Round 2 checks that the pool holds the two mints in order, and that the owner holds
 //! the position token.
 
+use intents_builder::{Build, BuildError};
 use pinocchio::account::AccountView;
 use pinocchio::address::Address;
-use sdp_intents_builder::{Build, BuildError};
 
 use crate::liquidity::{
     check_holds_position, pool_of, position_of, position_token_program, range_array_starts, side, tick_array_address,

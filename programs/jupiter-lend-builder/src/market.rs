@@ -1,10 +1,10 @@
 //! The accounts and the preconditions of an earn market, which a deposit and a withdrawal share.
 
 use anchor_lang::prelude::*;
-use sdp_intents_builder::programs::TOKEN;
+use intents_builder::programs::TOKEN;
 
 use crate::refusals::Refusal;
-use sdp_intents_builder::account::read;
+use intents_builder::account::read;
 
 use crate::state::{LendingV1, LiquidityV1, UserSupplyPositionV1, EXCHANGE_PRICE_PRECISION};
 

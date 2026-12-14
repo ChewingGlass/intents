@@ -1,7 +1,7 @@
 // One action for each offered interface that writes. A multisig's page offers the actions that name
 // a multisig, and fills it. The wallet page offers the others.
 
-import type { InterfaceDefinition } from "@sdp/intents-client/service";
+import type { InterfaceDefinition } from "@intents/client/service";
 
 import { type Phrase, phraseOf, type ScopeKind, scopeFills } from "./grammar";
 import type { Offered, OfferedImplementation } from "./offered";

@@ -1,7 +1,7 @@
+import { derive } from "@intents/owner-keys/derive";
+import { DEFAULT_DERIVATION_PATH } from "@intents/owner-keys/path";
+import { mlDsa44PublicKey } from "@intents/owner-keys/signers/ml-dsa-44";
 import { ml_dsa44 } from "@noble/post-quantum/ml-dsa.js";
-import { derive } from "@sdp/owner-keys/derive";
-import { DEFAULT_DERIVATION_PATH } from "@sdp/owner-keys/path";
-import { mlDsa44PublicKey } from "@sdp/owner-keys/signers/ml-dsa-44";
 import { getWallets } from "@wallet-standard/app";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 

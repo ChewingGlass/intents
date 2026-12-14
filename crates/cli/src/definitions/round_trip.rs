@@ -6,16 +6,16 @@
 
 use serde_json::{json, Map, Value as Json};
 
-use sdp_intents_compiler::{Catalog, Field, IdRange};
-use sdp_intents_engine::{AccountData, Chain, Payers, Recipe};
-use sdp_intents_planner::json::from_base58;
-use sdp_intents_render::parse::{decimal_digits, read_template, Printed};
-use sdp_intents_render::{base58, Column, Name, NameSource, Value, Values};
-use sdp_intents_spec::labels::check_label_for_address;
-use sdp_intents_spec::mint::{DECIMALS_OFFSET, MINT_LEN, NATIVE_MINT};
-use sdp_intents_spec::token::TOKEN_PROGRAM;
-use sdp_intents_spec::unambiguous::Slot;
-use sdp_intents_spec::{Address, BaseType, Interface, Placeholder, RecipeKind, ValueType};
+use intents_compiler::{Catalog, Field, IdRange};
+use intents_engine::{AccountData, Chain, Payers, Recipe};
+use intents_planner::json::from_base58;
+use intents_render::parse::{decimal_digits, read_template, Printed};
+use intents_render::{base58, Column, Name, NameSource, Value, Values};
+use intents_spec::labels::check_label_for_address;
+use intents_spec::mint::{DECIMALS_OFFSET, MINT_LEN, NATIVE_MINT};
+use intents_spec::token::TOKEN_PROGRAM;
+use intents_spec::unambiguous::Slot;
+use intents_spec::{Address, BaseType, Interface, Placeholder, RecipeKind, ValueType};
 
 /// How many sample intents each implementation renders.
 const SAMPLES: u64 = 48;

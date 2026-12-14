@@ -1,7 +1,7 @@
 // A call to the intents service. A refusal becomes a `service` failure with the compiler's findings
 // and the failing lines of the service's simulation, and keeps the message that the simulation ran.
 
-import { ServiceError } from "@sdp/intents-client/service";
+import { ServiceError } from "@intents/client/service";
 import { z } from "zod";
 
 import { fail } from "@/devnet/errors";

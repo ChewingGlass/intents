@@ -1,14 +1,14 @@
 //! An inner intent for the ring program: planned by the SDP planner from the state that the spend
 //! before it leaves, then turned into the registry's `begin_inner_intent` call
-//! (`sdp_intents_client::check_call`). Nothing here knows which intent it plans.
+//! (`intents_client::check_call`). Nothing here knows which intent it plans.
 
 use crate::surfnet::token_amount;
 use crate::text;
-use sdp_intents_chain::{CachedRpc, Freshness};
-use sdp_intents_client::check_call;
-use sdp_intents_compiler::Catalog;
-use sdp_intents_planner::{Account, AccountMap, Budget, Plan, Planner, ShieldedLeg, Simulation, Step, Transaction};
-use sdp_intents_spec::{AccountRole, Address as SpecAddress};
+use intents_chain::{CachedRpc, Freshness};
+use intents_client::check_call;
+use intents_compiler::Catalog;
+use intents_planner::{Account, AccountMap, Budget, Plan, Planner, ShieldedLeg, Simulation, Step, Transaction};
+use intents_spec::{AccountRole, Address as SpecAddress};
 use solana_address::Address;
 use solana_instruction::AccountMeta;
 
@@ -74,7 +74,7 @@ pub struct CheckCall {
 pub fn catalog() -> Result<Catalog, String> {
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/chewing.glass/");
     let publisher =
-        sdp_intents_registry_client::organization_address("chewing.glass").map_err(|_| "no organization address")?;
+        intents_registry_client::organization_address("chewing.glass").map_err(|_| "no organization address")?;
     let mut catalog = Catalog::default().with_publisher("chewing.glass", publisher).compile_read_interfaces(
         std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/chewing.glass/interfaces")),
     );
@@ -94,8 +94,8 @@ pub fn catalog() -> Result<Catalog, String> {
 /// Plans `request`, a plan request in JSON with one intent, after a spend with `withdrawals`.
 pub async fn plan(chain: &CachedRpc, catalog: &Catalog, request: &str, legs: &Legs) -> Result<Planned, String> {
     let compiled = catalog.compile_plan(request).map_err(|report| report.render("request", request))?;
-    let request = sdp_intents_client::plan_request(&compiled);
-    let mut planner = Planner::new(&request, sdp_intents_client::fresh_address())
+    let request = intents_client::plan_request(&compiled);
+    let mut planner = Planner::new(&request, intents_client::fresh_address())
         .map_err(text)?
         .after_spend(&legs.withdrawals, &legs.deposits);
     let mut accounts = AccountMap::default();

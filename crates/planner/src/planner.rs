@@ -2,12 +2,12 @@
 //! order, so each segment's simulations run the earlier segments first. The last simulation is the
 //! whole transaction, and its compute units set the budget.
 
-use sdp_intents_engine::{Chain, Payers, RENT_SYSVAR};
-use sdp_intents_spec::Address;
+use intents_engine::{Chain, Payers, RENT_SYSVAR};
+use intents_spec::Address;
 
 use crate::accounts::Overlay;
 use crate::flow_step::{FlowPart, FlowRender, FlowStep};
-use sdp_intents_render::MessagePart;
+use intents_render::MessagePart;
 
 use crate::plan::{plan_message, MessageHeader, PlannedIntent};
 use crate::programs::{CLOCK_SYSVAR, CLOCK_UNIX_TIMESTAMP};
@@ -30,7 +30,7 @@ pub struct PlanRequest<'a> {
     pub labels: Option<Address>,
     /// Labels that only the display prints, such as the entries of the organization lists that the
     /// person chose. No message prints them (`DESIGN.md`, 4.5).
-    pub display_names: &'a [sdp_intents_render::Name],
+    pub display_names: &'a [intents_render::Name],
 }
 use crate::{FrozenTransaction, RemoteAnswer, RemoteCall, ShieldedCall, SimulationResult, Transaction};
 
@@ -143,7 +143,7 @@ impl<'a> Planner<'a> {
         let step_private = request
             .intents
             .iter()
-            .map(|step| Ok(sdp_intents_spec::Implementation::parse(step.implementation)?.private_inputs()?))
+            .map(|step| Ok(intents_spec::Implementation::parse(step.implementation)?.private_inputs()?))
             .collect::<Result<Vec<u64>, PlanError>>()?;
 
         if let Some(flow) = request.flow {
@@ -151,7 +151,7 @@ impl<'a> Planner<'a> {
                 segments.iter_mut().zip(&request.intents).zip(&step_private).zip(0u8..)
             {
                 let position = flow.at(offset)?;
-                position.check_binding(&sdp_intents_spec::Intent::parse(step.intent)?, request.payers)?;
+                position.check_binding(&intents_spec::Intent::parse(step.intent)?, request.payers)?;
                 segment.flow = position.data(*private)?;
             }
         }
@@ -427,7 +427,7 @@ impl<'a> Planner<'a> {
 
 #[cfg(test)]
 mod tests {
-    use sdp_intents_spec::AccountRole;
+    use intents_spec::AccountRole;
 
     use super::*;
     use crate::test_support::*;
@@ -481,7 +481,7 @@ mod tests {
     /// 500 USDC, `destination` as the receiver's ATA, and a mint for each other account.
     fn spl_accounts(destination: Option<Account>) -> impl Fn(&Address) -> Option<Account> {
         let ata = |owner: &str| {
-            sdp_intents_engine::associated_token_account(&account(owner), &account(USDC), &account(TOKEN_PROGRAM))
+            intents_engine::associated_token_account(&account(owner), &account(USDC), &account(TOKEN_PROGRAM))
         };
         let (source, receiver) = (ata(FROM), ata(TO));
 
@@ -631,7 +631,7 @@ mod tests {
         assert_eq!(programs, [registry, account(ASSOCIATED_TOKEN), account(TOKEN_PROGRAM), registry]);
         assert_eq!(
             guarded.transaction.instructions.last().map(|assert| assert.data.as_slice()),
-            Some(&sdp_intents_spec::END_INTENT[..])
+            Some(&intents_spec::END_INTENT[..])
         );
 
         planner.simulated(spl_result(400_000_000, SOL - 15_000 - ATA_RENT)).unwrap();

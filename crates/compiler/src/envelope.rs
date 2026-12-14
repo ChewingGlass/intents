@@ -1,6 +1,6 @@
 //! The keys that every document starts with: `spec`, `kind`, `id`, and `version`.
 
-use sdp_intents_spec::wire::{DocumentIdV1, SemverV1};
+use intents_spec::wire::{DocumentIdV1, SemverV1};
 use serde_json::Value;
 
 use crate::catalog::Catalog;
@@ -11,7 +11,7 @@ use crate::reader::{list, Node, Object, Sink};
 /// The one spec string. The document header holds its version byte, `SPEC_VERSION`.
 pub const SPEC: &str = "sdp-intents@2";
 
-const _: () = assert!(sdp_intents_spec::wire::SPEC_VERSION == 2);
+const _: () = assert!(intents_spec::wire::SPEC_VERSION == 2);
 
 pub struct Envelope {
     pub id: Id,

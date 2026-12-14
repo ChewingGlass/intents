@@ -3,8 +3,8 @@
 
 use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Signer};
-use sdp_intents_planner::PlanError;
-use sdp_intents_program_testing::{built, definitions, prepare, send, svm, Documents};
+use intents_planner::PlanError;
+use intents_program_testing::{built, definitions, prepare, send, svm, Documents};
 
 const IMPLEMENTATION: &str = include_str!("../fixtures/test-builder-transfer.json");
 const PROGRAM: &[u8] = include_bytes!("../../target/deploy/test_builder.so");

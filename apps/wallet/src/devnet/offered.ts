@@ -1,8 +1,8 @@
 // Reads what the registry offers this vault (`Offered`). Only the documents of the chosen
 // organizations count, so two publishers of one verb never mix.
 
-import type { InterfaceDefinition } from "@sdp/intents-client/service";
-import type { Offered, OfferedImplementation } from "@sdp/intents-command/model/offered";
+import type { InterfaceDefinition } from "@intents/client/service";
+import type { Offered, OfferedImplementation } from "@intents/command/model/offered";
 
 import { implementationDocument, interfaceDocuments, registryListing } from "@/devnet/documents";
 import { organizationOf } from "@/devnet/organizations";

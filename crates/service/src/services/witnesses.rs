@@ -13,9 +13,9 @@
 
 use serde_json::{Map, Value};
 
-use sdp_intents_chain::Freshness;
-use sdp_intents_compiler::{decompile_implementation, decompile_interface, IdRange, Organizations};
-use sdp_intents_spec::{Address, Implementation, Interface, SpecError};
+use intents_chain::Freshness;
+use intents_compiler::{decompile_implementation, decompile_interface, IdRange, Organizations};
+use intents_spec::{Address, Implementation, Interface, SpecError};
 
 use crate::error::ServiceError;
 use crate::registry::{IntentDocuments, IntentReference, Registry};
@@ -264,7 +264,7 @@ fn needs_witness(output: &str, reason: &str) -> ServiceError {
 mod tests {
     use serde_json::json;
 
-    use sdp_intents_compiler::Catalog;
+    use intents_compiler::Catalog;
 
     use super::*;
 

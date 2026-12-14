@@ -1,7 +1,7 @@
 use anchor_lang::prelude::*;
 use bytemuck::{bytes_of, try_from_bytes_mut};
-use sdp_intents_spec::scope::{GuardTarget, ScopeLock, GUARD_CONFIG_SEED, GUARD_COUNTER_SEED};
-use sdp_intents_spec::Address as SpecAddress;
+use intents_spec::scope::{GuardTarget, ScopeLock, GUARD_CONFIG_SEED, GUARD_COUNTER_SEED};
+use intents_spec::Address as SpecAddress;
 
 use crate::state::{
     address, config_address, counter_address, registry_scope, ConfigV1, CounterV1, CONFIG_LEN, CONFIG_TAG, COUNTER_LEN,

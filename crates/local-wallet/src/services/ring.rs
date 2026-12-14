@@ -1,10 +1,10 @@
-use sdp_intents_client::message::solana_address;
+use intents_client::message::solana_address;
 use serde_json::{json, Value};
 use solana_keypair::Keypair;
 
-use sdp_intents_client::json::base58;
-use sdp_intents_privacy_rings::{Shielded, ShieldedWallet};
-use sdp_intents_spec::Address;
+use intents_client::json::base58;
+use intents_privacy_rings::{Shielded, ShieldedWallet};
+use intents_spec::Address;
 
 use crate::error::WalletError;
 use crate::Wallet;
@@ -148,7 +148,7 @@ impl Wallet {
         Ok(ShieldedWallet::from_seed(&seed)?)
     }
 
-    pub(crate) fn endpoints(&self) -> Result<sdp_intents_privacy_rings::Endpoints, WalletError> {
+    pub(crate) fn endpoints(&self) -> Result<intents_privacy_rings::Endpoints, WalletError> {
         self.ring.clone().ok_or_else(|| WalletError::refused("noRing", "the wallet started without Privacy Rings"))
     }
 }

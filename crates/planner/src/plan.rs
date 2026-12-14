@@ -1,10 +1,10 @@
 use core::ops::Range;
 
-use sdp_intents_engine::{Chain, Recipe};
-use sdp_intents_spec::builder::Ready;
-use sdp_intents_spec::{Address, ValueRef, ValueSource};
+use intents_engine::{Chain, Recipe};
+use intents_spec::builder::Ready;
+use intents_spec::{Address, ValueRef, ValueSource};
 
-use sdp_intents_render::{base58, network_name, sol, Column, MessagePart, Table, Values};
+use intents_render::{base58, network_name, sol, Column, MessagePart, Table, Values};
 
 use crate::flow_step::FlowPart;
 use crate::{FrozenTransaction, Instruction, PlanError, RequiredSignature, SignerRole, Transaction};
@@ -45,7 +45,7 @@ pub struct PlannedIntent {
     pub display: String,
     /// The sentence of each postcondition, which the spec words from its check, the interface's
     /// first, in the order that verification checks them. A remote build then adds
-    /// `sdp_intents_render::REMOTE_BUILD`.
+    /// `intents_render::REMOTE_BUILD`.
     pub guarantees: Vec<String>,
     /// The SHA-256 of the interface and the implementation documents.
     pub digests: Digests,
@@ -78,7 +78,7 @@ pub struct KeptOutput {
 
 /// The outputs that name a label kind, read from the outputs that the recipe returned. An output
 /// that does not read as JSON is left out, because nothing checks a kept output.
-pub(crate) fn kept_outputs(interface: &sdp_intents_spec::Interface<'_>, outputs: &[u8]) -> Vec<KeptOutput> {
+pub(crate) fn kept_outputs(interface: &intents_spec::Interface<'_>, outputs: &[u8]) -> Vec<KeptOutput> {
     let Ok(values) = crate::read_json::outputs_json(interface, outputs) else { return Vec::new() };
     let Ok(declared) = interface.outputs() else { return Vec::new() };
 
@@ -116,7 +116,7 @@ pub(crate) fn builder_program(recipe: &Recipe<'_>) -> Option<Address> {
     let implementation = recipe.implementation();
     let call = implementation.instructions().ok()?.first()?;
 
-    (implementation.recipe().ok()? == sdp_intents_spec::RecipeKind::Program)
+    (implementation.recipe().ok()? == intents_spec::RecipeKind::Program)
         .then(|| recipe.address(call.program).copied())
         .flatten()
 }
@@ -133,7 +133,7 @@ pub(crate) struct MessageHeader<'h> {
 /// after a blank line.
 pub(crate) fn plan_message(header: &MessageHeader<'_>, parts: &[MessagePart]) -> String {
     let intents = if header.flow.is_some() {
-        sdp_intents_render::flow_steps_text(parts)
+        intents_render::flow_steps_text(parts)
     } else {
         parts.iter().map(MessagePart::text).collect::<Vec<_>>().join("\n\n")
     };
@@ -150,8 +150,7 @@ pub(crate) fn plan_message(header: &MessageHeader<'_>, parts: &[MessagePart]) ->
     let cluster = header.cluster.map_or_else(
         || "Unknown".to_owned(),
         |cluster| {
-            sdp_intents_spec::cluster::name(cluster)
-                .map_or_else(|| base58(cluster), |name| network_name(name).to_owned())
+            intents_spec::cluster::name(cluster).map_or_else(|| base58(cluster), |name| network_name(name).to_owned())
         },
     );
     let fee = sol(header.fee_lamports);
@@ -232,14 +231,14 @@ pub(crate) fn organization<C: Chain>(chain: &C, publisher: &Address) -> Result<S
     let account = chain.account(publisher).ok_or(PlanError::Unresolved)?;
     let not_organization = || PlanError::NotAnOrganization(*publisher);
 
-    if *account.owner != sdp_intents_registry_client::REGISTRY_PROGRAM {
+    if *account.owner != intents_registry_client::REGISTRY_PROGRAM {
         return Err(not_organization());
     }
 
-    let view = sdp_intents_registry_client::OrganizationView::parse(account.data).map_err(|_| not_organization())?;
+    let view = intents_registry_client::OrganizationView::parse(account.data).map_err(|_| not_organization())?;
     let name = view.name().map_err(|_| not_organization())?;
 
-    match sdp_intents_registry_client::organization_address(name) {
+    match intents_registry_client::organization_address(name) {
         Ok(address) if address == *publisher => Ok(name.to_owned()),
         _ => Err(not_organization()),
     }

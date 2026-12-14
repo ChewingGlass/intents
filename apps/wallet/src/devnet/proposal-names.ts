@@ -8,8 +8,8 @@
 // never changes after the multisig stores it, so the page keeps each answer it reads. It also keeps
 // a refusal of the builder, which makes the proposal stale. It does not keep a read that failed.
 
-import { words } from "@sdp/intents-command/model/inputs";
-import type { Offered } from "@sdp/intents-command/model/offered";
+import { words } from "@intents/command/model/inputs";
+import type { Offered } from "@intents/command/model/offered";
 import { z } from "zod";
 
 import type { Proposal } from "@/data";

@@ -3,7 +3,7 @@
 //! prints the input, or the interface is a read, which no one signs. An input that states `null`
 //! is absent, and takes no default.
 
-use sdp_intents_spec::{BaseType, Implementation, InputSource, Interface, Placeholder, Template, ValueSource};
+use intents_spec::{BaseType, Implementation, InputSource, Interface, Placeholder, Template, ValueSource};
 
 use crate::scope::Field;
 
@@ -110,7 +110,7 @@ fn carries_tag(field: &Field) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use sdp_intents_spec::{Address, Intent};
+    use intents_spec::{Address, Intent};
 
     use crate::diagnostic::Code;
     use crate::intent::compile_intent;

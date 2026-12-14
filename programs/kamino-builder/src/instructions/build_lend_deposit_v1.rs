@@ -6,12 +6,12 @@
 //! `min_shares`, and the builder refuses a deposit that its estimate already puts below it.
 
 use anchor_lang::prelude::*;
+use intents_builder::programs::TOKEN;
+use intents_builder::token::token_account_amount;
+use intents_builder::wrapped_sol::Holding;
+use intents_builder::Build;
 use klend_interface::state::Reserve;
 use pinocchio::error::ProgramError;
-use sdp_intents_builder::programs::TOKEN;
-use sdp_intents_builder::token::token_account_amount;
-use sdp_intents_builder::wrapped_sol::Holding;
-use sdp_intents_builder::Build;
 
 use crate::instructions::BuildReserveV1;
 use crate::kamino::{self, address, pubkey};

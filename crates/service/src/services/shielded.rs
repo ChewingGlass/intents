@@ -4,8 +4,8 @@
 
 use serde_json::Value;
 
-use sdp_intents_client::json::{base58, spend};
-use sdp_intents_planner::ShieldedCall;
+use intents_client::json::{base58, spend};
+use intents_planner::ShieldedCall;
 
 /// The statement that the intent requires, with the pool that the spend calls and the payers.
 pub fn spend_json(call: &ShieldedCall) -> Value {

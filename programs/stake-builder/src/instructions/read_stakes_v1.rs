@@ -5,10 +5,10 @@
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
+use intents_builder::Build;
 use pinocchio::account::AccountView;
 use pinocchio::sysvars::clock::Clock;
 use pinocchio::sysvars::Sysvar;
-use sdp_intents_builder::Build;
 
 use crate::instructions::build_delegate_v1::{seed, stake_account_at, SEED_COUNT};
 use crate::refusal::{finish, Stop};

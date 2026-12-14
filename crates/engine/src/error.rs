@@ -1,7 +1,7 @@
 #[cfg(not(target_os = "solana"))]
 use core::fmt;
 
-use sdp_intents_spec::{RecipeKind, SpecError};
+use intents_spec::{RecipeKind, SpecError};
 
 /// Why the engine refuses an intent. An index names an entry of the implementation or the interface.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

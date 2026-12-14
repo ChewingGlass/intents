@@ -3,8 +3,8 @@
 
 use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Signer};
-use sdp_intents_planner::Plan;
-use sdp_intents_program_testing::{definitions, prepare, prepare_intents, Documents};
+use intents_planner::Plan;
+use intents_program_testing::{definitions, prepare, prepare_intents, Documents};
 
 use crate::intents::{builder_roles, publish_transfer, unguarded, Published};
 use crate::svm::{failure, funded, send_plan, svm, Failure, SOL};
@@ -42,7 +42,7 @@ fn intent(implementation: &str, wallets: &Wallets, amount: u64) -> String {
     )
 }
 
-fn verify_at(plan: &Plan, intent: usize) -> Result<&sdp_intents_planner::Instruction, Failure> {
+fn verify_at(plan: &Plan, intent: usize) -> Result<&intents_planner::Instruction, Failure> {
     plan.intents
         .get(intent)
         .and_then(|intent| intent.verify)
@@ -98,7 +98,7 @@ fn verifies_a_builder_that_the_planner_planned() {
     let plan = prepare(&svm, &documents).unwrap();
     let span = plan.intents[0].span.clone();
     let built = Plan {
-        transaction: sdp_intents_planner::Transaction {
+        transaction: intents_planner::Transaction {
             instructions: plan.transaction.instructions[span].to_vec(),
             ..plan.transaction.clone()
         },
