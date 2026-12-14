@@ -15,6 +15,8 @@ const wallet: VectorWallet = {
 const calls = vi.hoisted(() => ({
   openFirstWallet: vi.fn(),
   openWallet: vi.fn(),
+  findWallets: vi.fn(),
+  accountToStart: vi.fn(),
   planIntents: vi.fn(),
   signPlanned: vi.fn(),
   run: vi.fn(),
@@ -25,6 +27,8 @@ const calls = vi.hoisted(() => ({
 vi.mock("@/devnet/session", () => ({
   openFirstWallet: calls.openFirstWallet,
   openWallet: calls.openWallet,
+  findWallets: calls.findWallets,
+  accountToStart: calls.accountToStart,
 }));
 vi.mock("@/devnet/intent", () => ({
   planIntents: calls.planIntents,
@@ -45,7 +49,11 @@ vi.mock("@/devnet/transfer", () => ({
   transfer: (from: string, to: string, amount: bigint) => ({ from, to, amount }),
   sendFromWallet: calls.transfers,
 }));
-vi.mock("@/devnet/wallet-records", () => ({ chooseScope: vi.fn(), recordWallet: vi.fn() }));
+vi.mock("@/devnet/wallet-records", () => ({
+  chooseScope: vi.fn(),
+  recordWallet: vi.fn(),
+  rememberActiveWallet: vi.fn(),
+}));
 
 const owner = {
   address: "owner",
@@ -55,6 +63,8 @@ const owner = {
 beforeEach(() => {
   vi.clearAllMocks();
   calls.openFirstWallet.mockResolvedValue(wallet);
+  calls.findWallets.mockResolvedValue([]);
+  calls.accountToStart.mockReturnValue(null);
   calls.planIntents.mockResolvedValue({ planned: true });
   calls.signPlanned.mockResolvedValue(new Uint8Array([1]));
   calls.run.mockResolvedValue({ signatures: ["sig"] });
@@ -132,5 +142,55 @@ describe("a new wallet's scope", () => {
       "The scope account does not exist."
     );
     expect(calls.openWallet).toHaveBeenCalledWith(owner, 0, { kind: "shared", address }, undefined);
+  });
+});
+
+describe("the first account of an Ed25519 owner", () => {
+  it("asks for the scope only when the owner has no account, and opens the default in one action", async () => {
+    const { openOrFindWallet } = await import("@/devnet/new-wallet");
+    const choose = vi.fn().mockResolvedValue({ kind: "default" });
+
+    const session = await openOrFindWallet(owner, undefined, choose);
+
+    expect(choose).toHaveBeenCalledWith(null);
+    expect(session.wallet).toBe(wallet);
+    expect(session.wallets).toEqual([wallet]);
+    expect(calls.openFirstWallet).toHaveBeenCalledOnce();
+    expect(calls.signPlanned).not.toHaveBeenCalled();
+  });
+
+  it("opens custom entries with the wallet and one signed text", async () => {
+    const { openOrFindWallet } = await import("@/devnet/new-wallet");
+
+    await openOrFindWallet(owner, undefined, async () => ({
+      kind: "custom",
+      entries: ["org:chewing.glass", "org:ore.com"],
+    }));
+
+    expect(calls.openFirstWallet).toHaveBeenCalledOnce();
+    expect(calls.signPlanned).toHaveBeenCalledOnce();
+  });
+
+  it("joins a shared scope that the service checks before it builds the create", async () => {
+    const { openOrFindWallet } = await import("@/devnet/new-wallet");
+    // biome-ignore lint/security/noSecrets: a public scope address.
+    const address = "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM";
+    calls.openWallet.mockResolvedValueOnce(wallet);
+
+    await openOrFindWallet(owner, undefined, async () => ({ kind: "existing", address }));
+
+    expect(calls.openWallet).toHaveBeenCalledWith(owner, 0, { kind: "shared", address }, undefined);
+    expect(calls.openFirstWallet).not.toHaveBeenCalled();
+  });
+
+  it("keeps the accounts that discovery found and opens none", async () => {
+    const { openOrFindWallet } = await import("@/devnet/new-wallet");
+    calls.findWallets.mockResolvedValue([wallet]);
+    calls.accountToStart.mockReturnValue(wallet);
+
+    const session = await openOrFindWallet(owner, undefined, async () => ({ kind: "default" }));
+
+    expect(session.wallets).toEqual([wallet]);
+    expect(calls.openFirstWallet).not.toHaveBeenCalled();
   });
 });

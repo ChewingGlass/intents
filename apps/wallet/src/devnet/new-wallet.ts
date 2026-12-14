@@ -13,10 +13,16 @@ import { landAsPayer, type PostQuantumAccess } from "@/devnet/payer";
 import { lamports, latestBlockhash, rentExemption, sleep } from "@/devnet/rpc";
 import { ENTRY_LENGTH, readScope } from "@/devnet/scope";
 import { entryRefusal } from "@/devnet/scope-entries";
-import { openFirstWallet, openWallet, type Session } from "@/devnet/session";
+import {
+  accountToStart,
+  findWallets,
+  openFirstWallet,
+  openWallet,
+  type Session,
+} from "@/devnet/session";
 import { sendFromWallet, transfer } from "@/devnet/transfer";
 import type { VectorWallet } from "@/devnet/vector";
-import { chooseScope, recordWallet } from "@/devnet/wallet-records";
+import { chooseScope, recordWallet, rememberActiveWallet } from "@/devnet/wallet-records";
 
 export type NewWalletScope =
   | { kind: "default" }
@@ -53,6 +59,22 @@ export async function openFirstWalletUnder(
     default:
       return choice satisfies never;
   }
+}
+
+/// Finds the accounts of `owner` and acts as the one to start with. An owner with none gets a first
+/// account under the scope that `choose` answers. `choose` hears the account found, so a retry after
+/// a failed custom edit can resume it. The vault stays unfunded.
+export async function openOrFindWallet(
+  owner: OwnerSigner,
+  access: PostQuantumAccess | undefined,
+  choose: (existing: VectorWallet | null) => Promise<NewWalletScope>
+): Promise<Session> {
+  const found = await findWallets(owner, access);
+  const existing = accountToStart(owner, found);
+  const opened = await openFirstWalletUnder(owner, await choose(existing), access, existing);
+  rememberActiveWallet(owner.address, opened.wallet.address);
+
+  return { ...opened, wallets: existing === null ? opened.wallets : found };
 }
 
 const sessionOf = (

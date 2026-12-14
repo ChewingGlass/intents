@@ -2,18 +2,10 @@
 // The owner's text verifier checks each signed text, Kora pays each network fee, and the vault pays
 // the relay's fee and the rent of what a text creates, so setup puts a little SOL in the vault.
 
-import { toBase64 } from "@sdp/intents-client/encoding";
-import { OWNER_ML_DSA_44 } from "@sdp/owner-keys/signers/ml-dsa-44";
-
 import { describeUnknown, fail } from "@/devnet/errors";
+import type { NewWalletScope } from "@/devnet/new-wallet";
 import type { OwnerSigner } from "@/devnet/owner";
-import {
-  keptPayer,
-  landAsPayer,
-  type PostQuantumAccess,
-  requireFunds,
-  routeOf,
-} from "@/devnet/payer";
+import { landAsPayer, type PostQuantumAccess, requireFunds, routeOf } from "@/devnet/payer";
 import { lamports, sleep } from "@/devnet/rpc";
 import { sendCompiledFromWallet, sendFromWallet, transfer } from "@/devnet/transfer";
 import {
@@ -32,7 +24,6 @@ import {
   recordWallet,
   rememberActiveWallet,
 } from "@/devnet/wallet-records";
-import { keptPublicKey } from "@/onboarding/owner-key";
 
 export interface Session {
   owner: OwnerSigner;
@@ -63,6 +54,8 @@ export interface SetupHooks {
   /// The index of each step of `SETUP_STEPS` as it starts.
   onStep: (step: number) => void;
   onNeedsFunds: (funding: Funding) => void;
+  /// Answers with the scope of a new account, once the page finds that the owner has none.
+  askScope: () => Promise<NewWalletScope>;
   /// Aborting stops the setup, such as a wait for the faucet.
   signal: AbortSignal;
 }
@@ -104,42 +97,6 @@ export function accountToStart(
   );
 }
 
-/// The access of a connected ML-DSA-44 owner: its public key, which the browser kept at enrollment,
-/// and the page's payer.
-async function postQuantumAccess(owner: OwnerSigner): Promise<PostQuantumAccess> {
-  const publicKey = await keptPublicKey(owner.identity);
-  if (publicKey === null)
-    return fail({
-      kind: "wallet",
-      reason:
-        "This browser kept no public key for the owner. Restore the key from its recovery phrase.",
-    });
-
-  return { publicKey: toBase64(publicKey), payer: await keptPayer() };
-}
-
-/// The wallet plugin connects the owner before this runs, so the first step is already done.
-export async function startSession(owner: OwnerSigner, hooks: SetupHooks): Promise<Session> {
-  const access = owner.kind === OWNER_ML_DSA_44 ? await postQuantumAccess(owner) : undefined;
-
-  hooks.onStep(1);
-  const found = await findWallets(owner, access);
-  const existing = accountToStart(owner, found);
-  hooks.onStep(2);
-  const opened = existing ?? (await openFirstWallet(owner, access));
-  const wallets = existing === null ? [opened] : found;
-
-  await fundVault(owner, opened, hooks);
-  rememberActiveWallet(owner.address, opened.address);
-
-  return {
-    owner,
-    wallet: opened,
-    wallets,
-    ...(access === undefined ? {} : { postQuantum: access }),
-  };
-}
-
 /// Opens the account at index 0 with an own scope. The owner's wallet signs and pays the transaction,
 /// because the account does not exist yet to pay its own relay fee. An ML-DSA-44 owner's payer does.
 export async function openFirstWallet(
@@ -172,7 +129,7 @@ export async function openWallet(
 }
 
 /// Funds the vault: from the owner's wallet when it can, and otherwise at the faucet.
-async function fundVault(
+export async function fundVault(
   owner: OwnerSigner,
   wallet: VectorWallet,
   hooks: SetupHooks

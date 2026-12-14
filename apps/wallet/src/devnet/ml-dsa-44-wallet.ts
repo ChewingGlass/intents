@@ -6,15 +6,10 @@ import { toBase64 } from "@sdp/intents-client/encoding";
 import { OWNER_ML_DSA_44 } from "@sdp/owner-keys/signers/ml-dsa-44";
 
 import { fail } from "@/devnet/errors";
-import {
-  DEFAULT_WALLET_SCOPE,
-  type NewWalletScope,
-  openFirstWalletUnder,
-} from "@/devnet/new-wallet";
+import { DEFAULT_WALLET_SCOPE, type NewWalletScope, openOrFindWallet } from "@/devnet/new-wallet";
 import type { OwnerSigner } from "@/devnet/owner";
 import { keptPayer } from "@/devnet/payer";
-import { accountToStart, findWallets, type Session } from "@/devnet/session";
-import { rememberActiveWallet } from "@/devnet/wallet-records";
+import type { Session } from "@/devnet/session";
 
 /// Opens or finds the Vector account of an ML-DSA-44 owner, and the session that acts as it. The
 /// scope of `choice` applies to a new account. The vault stays unfunded until the next connect,
@@ -28,10 +23,6 @@ export async function openPostQuantumWallet(
     return fail({ kind: "wallet", reason: "This owner does not hold an ML-DSA-44 key." });
 
   const postQuantum = { publicKey: toBase64(publicKey), payer: await keptPayer() };
-  const found = await findWallets(owner, postQuantum);
-  const existing = accountToStart(owner, found);
-  const opened = await openFirstWalletUnder(owner, choice, postQuantum, existing);
-  rememberActiveWallet(owner.address, opened.wallet.address);
 
-  return { ...opened, wallets: existing === null ? opened.wallets : found };
+  return openOrFindWallet(owner, postQuantum, async () => choice);
 }

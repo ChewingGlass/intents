@@ -24,10 +24,12 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { type ExplorerLink, explorerLinks } from "@/devnet/config";
 import { DevnetError, describeUnknown, failedTransaction } from "@/devnet/errors";
+import type { NewWalletScope } from "@/devnet/new-wallet";
 import type { OwnerSigner } from "@/devnet/owner";
 import { SIGN_OWNER_TEXT } from "@/devnet/owner-text-wallet";
 import { LAMPORTS_PER_SOL } from "@/devnet/rpc";
-import { type Funding, SETUP_STEPS, type Session, startSession } from "@/devnet/session";
+import { type Funding, SETUP_STEPS, type Session } from "@/devnet/session";
+import { startSession } from "@/devnet/start-session";
 import { enableTestKey, isTestKeyWallet, registerKeptTestKey } from "@/devnet/test-key";
 import {
   type Connection,
@@ -38,6 +40,7 @@ import {
 } from "@/devnet/wallets";
 import { Onboarding, type OnboardingMode } from "@/onboarding/Onboarding";
 import { registerKeptOwnerWallet } from "@/onboarding/owner-key";
+import { ScopePrompt } from "@/onboarding/ScopePrompt";
 import { ShellSkeleton } from "./ShellSkeleton";
 import { TextBox } from "./SignedText";
 import { ExplorerLinks } from "./TransactionFailure";
@@ -85,6 +88,7 @@ async function testKeyWallet(): Promise<UiWallet> {
 function useSetup(onDone: (session: Session) => void) {
   const [step, setStep] = useState(0);
   const [funding, setFunding] = useState<Funding | null>(null);
+  const [scopeAnswer, setScopeAnswer] = useState<((scope: NewWalletScope) => void) | null>(null);
   const controller = useRef<AbortController | null>(null);
 
   useEffect(() => () => controller.current?.abort(), []);
@@ -95,6 +99,7 @@ function useSetup(onDone: (session: Session) => void) {
       const run = new AbortController();
       controller.current = run;
       setFunding(null);
+      setScopeAnswer(null);
       setStep(0);
 
       const owner =
@@ -107,6 +112,16 @@ function useSetup(onDone: (session: Session) => void) {
           setFunding(null);
         },
         onNeedsFunds: setFunding,
+        askScope: () =>
+          new Promise<NewWalletScope>((resolve, reject) => {
+            setScopeAnswer(() => (scope: NewWalletScope) => {
+              setScopeAnswer(null);
+              resolve(scope);
+            });
+            run.signal.addEventListener("abort", () => reject(new Error("Setup stopped.")), {
+              once: true,
+            });
+          }),
         signal: run.signal,
       });
     },
@@ -118,7 +133,7 @@ function useSetup(onDone: (session: Session) => void) {
     setup.reset();
   };
 
-  return { setup, step, funding, retry };
+  return { setup, step, funding, scopeAnswer, retry };
 }
 
 export function Connect({ onDone }: { onDone: (session: Session) => void }) {
@@ -127,7 +142,7 @@ export function Connect({ onDone }: { onDone: (session: Session) => void }) {
     (wallet) =>
       wallet.features.includes("solana:signMessage") || wallet.features.includes(SIGN_OWNER_TEXT)
   );
-  const { setup, step, funding, retry } = useSetup(onDone);
+  const { setup, step, funding, scopeAnswer, retry } = useSetup(onDone);
   const [onboarding, setOnboarding] = useState<OnboardingMode | null>(null);
   const [returning] = useState(remembersWallet);
   const warmingUp = state.status === "pending" || state.status === "reconnecting";
@@ -156,7 +171,12 @@ export function Connect({ onDone }: { onDone: (session: Session) => void }) {
 
   // A returning person waits for the remembered wallet without the connect page. The page shows
   // once setup fails, asks for funds, or finds no wallet to reconnect.
-  if (returning && funding === null && (warmingUp || reconnected || setup.isPending))
+  if (
+    returning &&
+    funding === null &&
+    scopeAnswer === null &&
+    (warmingUp || reconnected || setup.isPending)
+  )
     return <ShellSkeleton />;
 
   // The reconnected wallet would fail again on a retry, so restore leaves the failed setup first.
@@ -205,6 +225,7 @@ export function Connect({ onDone }: { onDone: (session: Session) => void }) {
             <SetupProgress
               step={step}
               funding={setup.isPending ? funding : null}
+              onChooseScope={setup.isPending ? scopeAnswer : null}
               failure={setup.isError ? describeUnknown(setup.error) : null}
               failureLinks={setup.isError ? explorerLinks(failedTransaction(setup.error)) : []}
               onRetry={retry}
@@ -301,6 +322,8 @@ function unregisteredOwnerKey(error: unknown): boolean {
 function SetupProgress(props: {
   step: number;
   funding: Funding | null;
+  /// Set while setup waits for the scope of a new account.
+  onChooseScope: ((scope: NewWalletScope) => void) | null;
   failure: string | null;
   failureLinks: ExplorerLink[];
   onRetry: () => void;
@@ -326,6 +349,7 @@ function SetupProgress(props: {
           </List.Item>
         ))}
       </List.Root>
+      {props.onChooseScope !== null && <ScopePrompt onChoose={props.onChooseScope} />}
       {props.funding?.kind === "faucet" && (
         <FundingRequest
           vault={props.funding.vault}
