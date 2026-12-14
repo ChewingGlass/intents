@@ -5,6 +5,7 @@ use sdp_intents_planner::{AccountMeta, Instruction};
 use sdp_intents_registry_client::find_program_address;
 use sdp_intents_spec::cluster::Cluster;
 use sdp_intents_spec::vector_identity::{VectorIdentityTail, VECTOR_IDENTITY_TAIL_LEN, VECTOR_KEY_OFFSET};
+use sdp_intents_spec::REGISTRY_PROGRAM;
 use sdp_intents_spec::{AccountRole, Address};
 
 pub const MAINNET_VECTOR: Address = Cluster::Mainnet.vector();
@@ -178,6 +179,13 @@ impl<'a> VectorWallet<'a> {
         }
     }
 
+    /// The registry account that governs the wallet. An own scope derives from the system wallet.
+    pub fn scope_address(&self) -> Result<Address, String> {
+        let derive_own = |seeds: &[&[u8]]| find_program_address(seeds, &REGISTRY_PROGRAM).ok();
+
+        self.tail.scope.address(&self.addresses.system, derive_own).map_err(crate::text)
+    }
+
     pub fn migrated(&self, core: &Address) -> Result<bool, String> {
         Ok(derive_wallet(core, &self.verifier, self.key, self.tail)?.vector != self.addresses.vector)
     }
@@ -222,9 +230,11 @@ fn pda(seeds: &[&[u8]], core: &Address) -> Result<Address, String> {
 
 #[cfg(test)]
 mod tests {
+    use sdp_intents_spec::vector_identity::VectorScope;
+
     use super::*;
 
-    const TAIL: VectorIdentityTail = VectorIdentityTail { scope: None, index: 0 };
+    const TAIL: VectorIdentityTail = VectorIdentityTail { scope: VectorScope::Own, index: 0 };
 
     #[test]
     fn the_devnet_definitions_name_the_devnet_vector_address() {

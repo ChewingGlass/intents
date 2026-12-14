@@ -29,7 +29,8 @@ interface Wallet {
   address: string;
   systemWallet: string;
   index: number;
-  scope: string | null;
+  scope: string;
+  scopeKind: "own" | "shared";
 }
 
 type Preview = {
@@ -186,7 +187,7 @@ class VectorPageController {
   private async create(scoped: boolean): Promise<void> {
     const owner = this.owner().account.address;
     const walletIndex = index(this.index.value);
-    const route = scoped ? "/v1/vector-wallets/setup" : "/v1/vector-wallets";
+    const route = scoped ? "/v1/vector-wallets/setup" : "/v1/vector-wallets/create";
     const body = scoped
       ? {
           owner,

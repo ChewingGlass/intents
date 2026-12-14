@@ -9,11 +9,12 @@ use scope_guard::state::TimingRule;
 use scope_guard::GuardError;
 use sdp_intents_builder::BuildError;
 use sdp_intents_spec::scope::Scope;
+use sdp_intents_spec::vector_identity::VectorScope;
 use sdp_intents_spec::wire::PodU32;
 use sdp_intents_spec::Intent;
 use sdp_intents_vector_text::VectorTextError;
 
-use crate::intents::{Published, VerifyAccounts};
+use crate::intents::{spec_address, Published, VerifyAccounts};
 use crate::svm::{send, SOL};
 use crate::vector::guard::{cap, guarded_owner, Guarded};
 use crate::vector::scope::{capped, entry, install, Scopes};
@@ -68,9 +69,10 @@ impl Member {
 
     pub(super) fn with_permissions(scoping: Scoping, permissions: u8) -> Result<Self, Failure> {
         let (owner, scope) = match scoping {
-            Scoping::Open => (open_owner(), None),
-            Scoping::MlDsa44 => (open_owner(), None),
-            Scoping::Scope(_) | Scoping::Guarded => (guarded_owner(), Some(Scopes::new().key)),
+            Scoping::Open | Scoping::MlDsa44 => (open_owner(), VectorScope::Own),
+            Scoping::Scope(_) | Scoping::Guarded => {
+                (guarded_owner(), VectorScope::Shared(spec_address(&Scopes::new().key)))
+            }
         };
         let voter = match scoping {
             Scoping::MlDsa44 => mldsa44::voter(ML_SEED),

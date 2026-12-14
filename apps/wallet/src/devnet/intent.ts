@@ -92,25 +92,36 @@ const MIGRATE_INTERFACE = "chewing.glass/vector.migrate@";
 
 /// Plans `intent` for the session's account. A key list that holds new keys cannot ride the relay,
 /// because each new key signs the transaction, so the owner's wallet pays for it.
-export async function plan(
+export function plan(
   intent: IntentRequest,
   session: Session,
   newKeys: readonly NewKey[]
 ): Promise<Planned> {
+  return planIntents([intent], session, newKeys);
+}
+
+/// Plans `intents` as one request, so the owner signs one text for all of them. `Planned.intent`
+/// is the first one.
+export async function planIntents(
+  intents: readonly [IntentRequest, ...IntentRequest[]],
+  session: Session,
+  newKeys: readonly NewKey[]
+): Promise<Planned> {
   const { postQuantum } = session;
+  const [intent] = intents;
   if (postQuantum !== undefined && newKeys.length > 0)
     fail({
       kind: "wallet",
       reason: "An ML-DSA-44 owner cannot create an account with a new key yet.",
     });
 
-  const migrates = intent.interface.startsWith(MIGRATE_INTERFACE);
+  const migrates = intents.some(({ interface: name }) => name.startsWith(MIGRATE_INTERFACE));
   const relay = newKeys.length === 0 && postQuantum === undefined && !migrates;
   const request = {
     wallet: session.wallet,
     owner: routeOf(session.owner, postQuantum).owner,
     feePayer: postQuantum?.payer.address,
-    intent,
+    intents,
     relay,
   };
   const preview = await prepareText(request);

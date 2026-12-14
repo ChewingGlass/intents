@@ -80,6 +80,14 @@ pub mod registry {
         instructions::scope_set_authority(ctx, authority)
     }
 
+    pub fn set_scope_defaults(ctx: &mut Context<SetScopeDefaults>, args: SetScopeDefaultsArgs) -> Result<()> {
+        instructions::set_scope_defaults(ctx, args)
+    }
+
+    pub fn create_own_scope(ctx: &mut Context<CreateOwnScope>) -> Result<()> {
+        instructions::create_own_scope(ctx)
+    }
+
     pub fn set_definition_paused(ctx: &mut Context<SetDefinitionPaused>, paused: bool) -> Result<()> {
         instructions::set_definition_paused(ctx, paused)
     }

@@ -75,7 +75,7 @@ fn migrate_binds_the_new_verifier_key_and_scope() {
     send(&mut setup.svm, &transaction, &[&setup.payer]).unwrap();
     let data = setup.svm.get_account(&vector).unwrap().data;
     let header = VectorAccount::load(&data).unwrap();
-    let identity = identity(key.as_ref(), Some(scope), 513);
+    let identity = identity(key.as_ref(), VectorScope::Shared(spec_address(&scope)), 513);
     assert_eq!(header.verifier, verifier);
-    assert_eq!(data.get(VECTOR_KEY_OFFSET..178), Some(identity.as_slice()));
+    assert_eq!(data.get(VECTOR_KEY_OFFSET..VECTOR_KEY_OFFSET + identity.len()), Some(identity.as_slice()));
 }

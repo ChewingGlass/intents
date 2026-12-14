@@ -16,6 +16,7 @@ use fips204::traits::{KeyGen, SerDes, Signer as MlSigner};
 use pinocchio::error::ProgramError;
 use sdp_intents_planner::Plan;
 use sdp_intents_program_testing::definitions;
+use sdp_intents_spec::vector_identity::VectorScope;
 use sdp_intents_vector_text::VectorTextError;
 use vector_signer::{VectorAccount, VectorSigner};
 
@@ -29,7 +30,7 @@ const SIGNATURE_LEN: usize = 2_420;
 /// The bytes that one `Expand` call appends to the identity.
 const STEP: usize = 1_024;
 /// The bytes before the prepared key in the added part of the identity.
-const PADDING: usize = 2;
+const PADDING: usize = 1;
 const SIGNING_SEED: [u8; 32] = [8; 32];
 
 fn key(seed: u8) -> (Vec<u8>, PrivateKey) {
@@ -44,7 +45,7 @@ fn sign(private: &PrivateKey, text: &str) -> Vec<u8> {
 
 /// The address of the wallet that the ML-DSA-44 key of `seed` owns, which signs for the wallet.
 pub(crate) fn voter(seed: u8) -> Address {
-    let identity = identity(&key(seed).0, None, 0);
+    let identity = identity(&key(seed).0, VectorScope::Own, 0);
 
     VectorSigner::new(MLDSA44_VERIFIER, &identity, |_| Ok(Vec::new())).system_address()
 }
@@ -148,7 +149,7 @@ impl Ready {
 
     /// The length of the vector account before the added part of the identity.
     fn base_len(&self) -> usize {
-        VectorAccount::HEADER_LEN + identity(&self.public, None, 0).len()
+        VectorAccount::HEADER_LEN + identity(&self.public, VectorScope::Own, 0).len()
     }
 
     fn expand(&mut self) -> Result<TransactionMetadata, Failure> {
@@ -283,8 +284,8 @@ fn an_expand_of_another_length_fails() {
     let base = ready.base_len();
     let extended = [full.clone(), vec![0]].concat();
     let cases = [
-        full[..base + 1].to_vec(),
         full[..base + PADDING + 1].to_vec(),
+        full[..base + PADDING + 2].to_vec(),
         full[..base + PADDING + STEP + 1].to_vec(),
         full[..full.len() - 1].to_vec(),
         extended,
@@ -302,7 +303,7 @@ fn an_expand_with_the_padding_changed_or_on_another_account_fails() {
     let mut ready = Ready::new();
     let mut data = ready.vector_data();
     let base = ready.base_len();
-    data[base + 1] = 1;
+    data[base + PADDING - 1] = 1;
     let failed = ready.expand_with(data[..base + PADDING + STEP].to_vec()).unwrap_err();
     assert!(failed.error.contains("InvalidAccountData"), "{failed}");
 

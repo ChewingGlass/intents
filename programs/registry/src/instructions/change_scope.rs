@@ -78,8 +78,7 @@ pub struct ScopeGuardArgs {
 
 pub fn scope_create(ctx: &mut Context<CreateScope>, args: CreateScopeArgs) -> Result<()> {
     let lock = ScopeLock::try_from(args.lock).map_err(|_| RegistryError::InvalidScope)?;
-    // The zero address has no key, so a frozen scope with this authority can never change.
-    require!(args.authority != Address::default() || lock == ScopeLock::Frozen, RegistryError::WrongAuthority);
+    require!(args.authority != Address::default(), RegistryError::WrongAuthority);
     let remaining = ctx.remaining_accounts();
     let mut entries = compile_entries(&args.entries, &remaining)?;
     let creator = ctx.accounts.creator.account();
@@ -233,7 +232,7 @@ impl ScopeEdit {
     }
 }
 
-fn write_scope(view: &mut AccountView, header: &ScopeHeader, entries: &[ScopeEntry]) -> Result<()> {
+pub(super) fn write_scope(view: &mut AccountView, header: &ScopeHeader, entries: &[ScopeEntry]) -> Result<()> {
     let mut data = view.try_borrow_mut()?;
     let (fixed, entries_data) = data.split_at_mut_checked(SCOPE_HEADER_LEN).ok_or(RegistryError::InvalidScope)?;
     let (discriminator, fixed) = fixed.split_at_mut(8);
@@ -244,20 +243,20 @@ fn write_scope(view: &mut AccountView, header: &ScopeHeader, entries: &[ScopeEnt
     Ok(())
 }
 
-fn maximum_age(seconds: u32) -> Result<PodU32> {
+pub(super) fn maximum_age(seconds: u32) -> Result<PodU32> {
     let age = MessageAge::try_from(seconds).map_err(|_| RegistryError::InvalidScope)?;
 
     Ok(PodU32::new(age.seconds()))
 }
 
-fn scope_len(entries: usize) -> Result<usize> {
+pub(super) fn scope_len(entries: usize) -> Result<usize> {
     entries
         .checked_mul(SCOPE_ENTRY_LEN)
         .and_then(|bytes| bytes.checked_add(SCOPE_HEADER_LEN))
         .ok_or(RegistryError::InvalidScope.into())
 }
 
-fn entry_count(entries: &mut [ScopeEntry]) -> Result<u16> {
+pub(super) fn entry_count(entries: &mut [ScopeEntry]) -> Result<u16> {
     entries.sort_unstable_by(ScopeEntry::compare);
     let unique = entries.windows(2).all(|pair| matches!(pair, [left, right] if left.compare(right).is_lt()));
     require!(unique, RegistryError::InvalidScope);
@@ -265,7 +264,7 @@ fn entry_count(entries: &mut [ScopeEntry]) -> Result<u16> {
     u16::try_from(entries.len()).map_err(|_| RegistryError::InvalidScope.into())
 }
 
-fn compile_entries(args: &[ScopeEntryArgs], remaining: &[AccountView]) -> Result<Vec<ScopeEntry>> {
+pub(super) fn compile_entries(args: &[ScopeEntryArgs], remaining: &[AccountView]) -> Result<Vec<ScopeEntry>> {
     args.iter().map(|arg| compile_entry(arg, remaining)).collect()
 }
 

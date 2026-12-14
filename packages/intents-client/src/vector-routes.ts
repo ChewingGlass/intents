@@ -10,15 +10,22 @@ export interface CreateVectorWalletRequest {
   owner: string;
   scheme?: OwnerScheme;
   payer: string;
-  scope: string | null;
+  /// A shared scope address. Without it, the wallet gets its own scope, which the first message creates.
+  scope?: string | null;
   index: number;
 }
+
+/// An `own` scope belongs to one wallet. A `shared` scope is an account that other wallets can name.
+export type ScopeKind = "own" | "shared";
 
 interface CreatedVectorWallet {
   wallet: string;
   systemWallet: string;
   index: number;
   lastValidBlockHeight: number;
+  /// The scope account that governs the wallet.
+  scope: string;
+  scopeKind: ScopeKind;
 }
 
 /** An Ed25519 create is one message. */
@@ -45,7 +52,8 @@ export interface DiscoverVectorWalletsRequest {
 export interface VectorWalletCard {
   address: string;
   systemWallet: string;
-  scope: string | null;
+  scope: string;
+  scopeKind: ScopeKind;
   index: number;
   migrated: boolean;
 }
@@ -115,8 +123,10 @@ export interface SubmittedVectorIntent {
   closeMessageBytes?: string;
 }
 
+/// The first message of the create also creates the own scope when `scope` is absent. A shared scope
+/// that does not exist, or that the registry does not own, makes the route refuse.
 export const createVectorWallet = (service: string, request: CreateVectorWalletRequest) =>
-  post<CreatedEd25519Wallet | CreatedMlDsa44Wallet>(service, "/v1/vector-wallets", request);
+  post<CreatedEd25519Wallet | CreatedMlDsa44Wallet>(service, "/v1/vector-wallets/create", request);
 
 export const discoverVectorWallets = (service: string, request: DiscoverVectorWalletsRequest) =>
   post<{ wallets: VectorWalletCard[] }>(service, "/v1/vector-wallets/discover", request);

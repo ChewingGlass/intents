@@ -92,7 +92,7 @@ fn verify_intent<S: TextScheme>(
     }
 
     let wallet = Wallet::read(vector, deployment, S::KEY_LEN)?;
-    let scope = scope_account(wallet.scope(), inputs.remaining)?;
+    let scope = scope_account(&wallet.scope()?, inputs.remaining)?;
     let steps = flow::Steps::read(args.invocation, scope.remaining)?;
     let instructions = Instructions::try_from(sysvar)?;
     let shape = Shape::check(&instructions, deployment, vector.address(), nonce_or_vector.address(), steps.count)?;

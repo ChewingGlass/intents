@@ -89,24 +89,24 @@ export async function plan(ship, door) {
   if (steps.length === 0) console.log(`  ${HOLDS_EVERY}`);
 }
 
-/// Creates the devnet default scope, which a wallet without a scope of its own runs under. The
-/// command changes nothing when the scope exists.
-async function defaultScope(ship, door) {
+/// Writes the devnet scope defaults, which the registry copies into the own scope of each new
+/// wallet. The registry admin signs. The command changes nothing when the stored defaults match.
+async function scopeDefaults(ship, door) {
   if (ship.dryRun) {
-    console.log("  would create the devnet default scope when it does not exist");
+    console.log("  would write the devnet scope defaults when they differ from the cluster's rules");
     return;
   }
 
   const command = ["cargo", "run", "-q", "--locked", "-p", "sdp-intents-cli", "--"];
-  const output = await step(ship, door, "default-scope", [
+  const output = await step(ship, door, "scope-defaults", [
     ...command,
-    "create-default-scope",
+    "set-scope-defaults",
     "--keypair",
     ship.keypair,
     "--cluster",
     "devnet",
   ]);
-  for (const line of output.split("\n").filter((line) => line.includes("default scope")))
+  for (const line of output.split("\n").filter((line) => line.includes("scope defaults")))
     console.log(`  ${line}`);
 }
 
@@ -114,13 +114,13 @@ export async function publish(ship, door) {
   const { root, steps } = ship.registryPlan;
   if (steps.length === 0) {
     console.log(`  ${HOLDS_EVERY}`);
-    await defaultScope(ship, door);
+    await scopeDefaults(ship, door);
     return;
   }
 
   if (ship.dryRun) {
     console.log(`  would apply the ${steps.length} steps of the plan`);
-    await defaultScope(ship, door);
+    await scopeDefaults(ship, door);
     return;
   }
 
@@ -133,5 +133,5 @@ export async function publish(ship, door) {
   }
 
   console.log(`  ${HOLDS_EVERY}`);
-  await defaultScope(ship, door);
+  await scopeDefaults(ship, door);
 }

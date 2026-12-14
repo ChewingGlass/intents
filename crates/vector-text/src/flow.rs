@@ -199,7 +199,7 @@ pub fn begin<S: TextScheme>(deployment: &Deployment<'_>, accounts: &[AccountView
     let shape = Shape::at(&instructions, deployment.vector, vector.address(), vector.address() != nonce.address(), 1)?;
     let wallet = Wallet::read(vector, deployment, S::KEY_LEN)?;
     let args = StepArgs::read(data)?;
-    let scope = scope_account(wallet.scope(), remaining)?;
+    let scope = scope_account(&wallet.scope()?, remaining)?;
     let operation = Operation::check(&shape, &wallet, args.invocation, scope.remaining, false)?;
     let begun = operation.intent(deployment.vector, &shape, scope)?.begin_for_passed_span(
         args.issued_at,

@@ -2,7 +2,7 @@ use std::num::NonZeroU64;
 use std::time::Instant;
 
 use base64::Engine as _;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use solana_signature::Signature;
 
@@ -17,11 +17,12 @@ use sdp_intents_client::message::{MessageVersion, WireMessage};
 use sdp_intents_engine::Rent;
 use sdp_intents_owner_schemes::ml_dsa_44::verify_public_key;
 use sdp_intents_planner::{with_decimals, Budget, Instruction, Transaction};
+use sdp_intents_registry_client::find_program_address;
 use sdp_intents_spec::scope::Scope;
-use sdp_intents_spec::vector_identity::VectorIdentityTail;
+use sdp_intents_spec::vector_identity::{VectorIdentityTail, VectorScope};
 use sdp_intents_spec::{Address, REGISTRY_PROGRAM};
 
-use crate::planning::{lookup_tables, planned, rent_cap, Planning};
+use crate::planning::{lookup_tables, planned, rent_cap, Planned, Planning};
 use crate::requests::plan::{JsonInteger, PlanOptions, PlanRequest};
 use crate::{Service, ServiceError};
 
@@ -65,22 +66,34 @@ pub(crate) struct Submit {
 pub(crate) async fn create(service: &Service, request: Create) -> Result<Value, ServiceError> {
     let key = request.scheme.parse_key(&request.owner)?;
     let payer = address(&request.payer)?;
-    let scope = request.scope.as_deref().map(address).transpose()?;
+    let scope = match request.scope.as_deref() {
+        Some(text) => VectorScope::Shared(address(text)?),
+        None => VectorScope::Own,
+    };
     let programs = VectorPrograms::for_cluster(service.cluster);
     let verifier = request.scheme.verifier(&programs);
     let tail = VectorIdentityTail { scope, index: request.index };
     let wallet = derive_wallet(&programs.core, &verifier, &key, tail).map_err(refused)?;
-    let policy = scope_policy(service, scope, Some(wallet.system)).await?;
+    let scope_address = scope_address(&scope, &wallet.system)?;
     let steps = initialize_steps(programs, verifier, payer, &key, tail).map_err(refused)?;
-    let mut registration = scope
-        .zip(policy.guard)
-        .map(|(scope, guard)| super::setup::guard_registration(payer, scope, wallet.system, guard));
+    let mut preamble = match scope {
+        VectorScope::Own => vec![super::setup::own_scope_creation(payer, wallet.system)?],
+        VectorScope::Shared(_) => {
+            let policy = scope_policy(service, scope_address, ScopeKind::Shared, wallet.system).await?;
+
+            policy
+                .guard
+                .map(|guard| super::setup::guard_registration(payer, scope_address, wallet.system, guard))
+                .into_iter()
+                .collect()
+        }
+    };
     let recent = service.chain.latest_blockhash().await?;
     let messages = steps
         .into_iter()
         .enumerate()
         .map(|(position, step)| {
-            let instructions = registration.take().into_iter().chain([step]).collect();
+            let instructions = preamble.drain(..).chain([step]).collect();
 
             let distinct = Budget {
                 compute_unit_limit: Budget::MAXIMUM
@@ -97,12 +110,45 @@ pub(crate) async fn create(service: &Service, request: Create) -> Result<Value, 
         "systemWallet": base58(&wallet.system),
         "lastValidBlockHeight": recent.last_valid_block_height,
         "index": tail.index,
+        "scope": base58(&scope_address),
+        "scopeKind": ScopeKind::of(&scope),
     });
 
     Ok(match (request.scheme, messages.as_slice()) {
         (Scheme::Ed25519, [only]) => with_field(answer, "messageBytes", json!(only)),
         _ => with_field(answer, "messages", json!(messages)),
     })
+}
+
+/// The registry account address of a wallet's scope.
+pub(super) fn scope_address(scope: &VectorScope, system: &Address) -> Result<Address, ServiceError> {
+    scope
+        .address(system, |seeds| find_program_address(seeds, &REGISTRY_PROGRAM).ok())
+        .map_err(|error| refused(error.to_string()))
+}
+
+/// Whether the scope belongs to one wallet or other wallets can name it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) enum ScopeKind {
+    Own,
+    Shared,
+}
+
+impl ScopeKind {
+    pub(super) fn of(scope: &VectorScope) -> Self {
+        match scope {
+            VectorScope::Own => Self::Own,
+            VectorScope::Shared(_) => Self::Shared,
+        }
+    }
+
+    fn missing(self) -> &'static str {
+        match self {
+            Self::Own => "the wallet's own scope does not exist; create the own scope first",
+            Self::Shared => "the scope does not exist",
+        }
+    }
 }
 
 /// The base64 v1 message of `instructions` that `payer` pays for and signs. Two steps that differ only
@@ -131,10 +177,10 @@ pub(crate) async fn prepare(service: &Service, request: Prepare) -> Result<Value
         return Err(refused("the Vector relay takes Ed25519 owners, because it cannot write a signature buffer"));
     }
 
-    let settings =
-        scope_policy(service, Some(wallet.tail.effective_scope(service.cluster)), Some(wallet.addresses.system))
-            .await?;
+    let scope = scope_address(&wallet.tail.scope, &wallet.addresses.system)?;
+    let settings = scope_policy(service, scope, ScopeKind::of(&wallet.tail.scope), wallet.addresses.system).await?;
     let migration = migration_target(&request.plan)?;
+    require_own_scope_for_migration(service, &wallet, &request.plan).await?;
     let mut plan = request.plan;
     let rent = match migration {
         Some(_) => RentPayer::FeePayer,
@@ -145,11 +191,15 @@ pub(crate) async fn prepare(service: &Service, request: Prepare) -> Result<Value
     if migration.is_some() {
         plan.labels = None;
     }
-    let Planning::Planned(planned) = planned(service, &plan, None, None).await? else {
-        return Err(refused("a wallet preview needs a checked plan"));
-    };
+    let steps = planned_steps(service, &plan).await?;
+    let plans: Vec<_> = steps.iter().map(|step| step.plan.clone()).collect();
     if let RentPayer::System(system) = rent {
-        require_rent_funds(service, &system, rent_cap(&planned.plan.transaction)?, relay).await?;
+        let cap = steps.iter().try_fold(0_u64, |total, step| {
+            let cap = rent_cap(&step.plan.transaction)?;
+
+            total.checked_add(cap).ok_or_else(|| refused("the rent caps overflow"))
+        })?;
+        require_rent_funds(service, &system, cap, relay).await?;
     }
 
     let now = chain_time(service).await?;
@@ -163,26 +213,33 @@ pub(crate) async fn prepare(service: &Service, request: Prepare) -> Result<Value
         relay,
         guard: settings.guard,
     };
-    let call = sdp_intents_check_call::vector::VectorCall::from_plan(&planned.plan, &terms).map_err(refused)?;
+    let call = sdp_intents_check_call::vector::VectorCall::from_plans(&plans, &terms).map_err(refused)?;
     let preview = base58(&sdp_intents_client::fresh_address());
     let tables = request.lookup_tables.iter().map(|text| address(text)).collect::<Result<Vec<_>, _>>()?;
     if request.relay && !tables.is_empty() {
         return Err(refused("the Vector relay takes a transaction without address lookup tables"));
     }
 
-    let [intent] = planned.plan.intents.as_slice() else {
-        return Err(refused("a wallet preview needs one checked intent"));
-    };
-
     // The unsigned transaction that a wallet reviews the text against. A zero blockhash cannot land.
     let unsigned =
         WireMessage::compile(&call.transaction, sdp_intents_client::Blockhash::default(), MessageVersion::V1, &[])?;
-    let shown = sdp_intents_client::json::intent_json(intent);
-    let field = |name: &str| shown.get(name).cloned().unwrap_or(Value::Null);
+    let shown: Vec<Value> =
+        plans.iter().flat_map(|plan| &plan.intents).map(sdp_intents_client::json::intent_json).collect();
+    let list = |name: &str| {
+        Value::Array(
+            shown.iter().filter_map(|intent| intent.get(name)).filter_map(Value::as_array).flatten().cloned().collect(),
+        )
+    };
+    let display = shown
+        .iter()
+        .filter_map(|intent| intent.get("display"))
+        .filter_map(Value::as_str)
+        .collect::<Vec<_>>()
+        .join("; ");
     let answer = json!({
-        "display": field("display"),
-        "guarantees": field("guarantees"),
-        "keptOutputs": field("keptOutputs"),
+        "display": display,
+        "guarantees": list("guarantees"),
+        "keptOutputs": list("keptOutputs"),
         "preview": preview,
         "text": call.text,
         "message": base64(unsigned.bytes()),
@@ -203,6 +260,21 @@ pub(crate) async fn prepare(service: &Service, request: Prepare) -> Result<Value
     service.vector_wallets.save(preview, pending)?;
 
     Ok(answer)
+}
+
+/// The checked plan of each intent of the request. One text approves them together as an atomic flow.
+async fn planned_steps(service: &Service, plan: &PlanRequest) -> Result<Vec<Planned>, ServiceError> {
+    let mut steps = Vec::new();
+    for intent in &plan.intents {
+        let step = PlanRequest { intents: vec![intent.clone()], ..plan.clone() };
+        let Planning::Planned(planned) = planned(service, &step, None, None).await? else {
+            return Err(refused("a wallet preview needs a checked plan"));
+        };
+
+        steps.push(*planned);
+    }
+
+    Ok(steps)
 }
 
 pub(crate) async fn submit(service: &Service, request: Submit) -> Result<Value, ServiceError> {
@@ -488,28 +560,60 @@ struct ScopePolicy {
 
 async fn scope_policy(
     service: &Service,
-    scope: Option<Address>,
-    system: Option<Address>,
+    address: Address,
+    kind: ScopeKind,
+    system: Address,
 ) -> Result<ScopePolicy, ServiceError> {
-    let Some(address) = scope else {
-        return Ok(ScopePolicy { maximum_age: MessageAge::DEFAULT, guard: None });
-    };
-    let scope = account(service, &address).await?;
-    if scope.owner != REGISTRY_PROGRAM {
-        return Err(refused("the scope is not owned by the registry"));
-    }
-
+    let scope = scope_account(service, &address, kind).await?;
     let scope = Scope::parse(&scope.data).map_err(|error| refused(error.to_string()))?;
     let maximum_age =
         MessageAge::try_from(scope.header.maximum_age.get()).map_err(|error| refused(error.to_string()))?;
     let target = scope.header.guard().map_err(|error| refused(error.to_string()))?;
-    let guard = target
-        .zip(system)
-        .map(|(guard, wallet)| GuardAccounts::derive(guard, &address, &wallet))
-        .transpose()
-        .map_err(refused)?;
+    let guard = target.map(|guard| GuardAccounts::derive(guard, &address, &system)).transpose().map_err(refused)?;
 
     Ok(ScopePolicy { maximum_age, guard })
+}
+
+/// The registry account of a scope, or the reason it is not one.
+async fn scope_account(
+    service: &Service,
+    address: &Address,
+    kind: ScopeKind,
+) -> Result<sdp_intents_planner::Account, ServiceError> {
+    let account = service
+        .chain
+        .accounts(&[*address], Freshness::Uncached)
+        .await?
+        .into_iter()
+        .next()
+        .flatten()
+        .ok_or_else(|| refused(kind.missing()))?;
+    if account.owner != REGISTRY_PROGRAM || Scope::parse(&account.data).is_err() {
+        return Err(refused("the account is not a scope"));
+    }
+
+    Ok(account)
+}
+
+/// A Migrate without a scope moves a shared wallet to its own scope, which must exist or the wallet
+/// cannot verify a text afterwards. A wallet that already has its own scope was checked by `scope_policy`.
+async fn require_own_scope_for_migration(
+    service: &Service,
+    wallet: &VectorWallet<'_>,
+    plan: &PlanRequest,
+) -> Result<(), ServiceError> {
+    let migrates_to_own_scope = plan
+        .intents
+        .iter()
+        .filter(|intent| intent.interface.split('@').next() == Some(MIGRATE_INTERFACE))
+        .any(|intent| intent.inputs.get("scope").is_none_or(Value::is_null));
+    if !migrates_to_own_scope || wallet.tail.scope == VectorScope::Own {
+        return Ok(());
+    }
+
+    let address = scope_address(&VectorScope::Own, &wallet.addresses.system)?;
+
+    scope_account(service, &address, ScopeKind::Own).await.map(|_| ())
 }
 
 #[cfg(test)]
@@ -530,5 +634,24 @@ mod tests {
 
             assert_eq!(refused.as_deref(), Some("a Vector relay pays no priority fee"));
         }
+    }
+
+    #[test]
+    fn an_own_scope_derives_from_the_system_wallet_and_a_shared_scope_is_named() {
+        let system = Address([5; 32]);
+        let shared = Address([6; 32]);
+
+        assert_eq!(scope_address(&VectorScope::Shared(shared), &system).ok(), Some(shared));
+        assert_eq!(
+            scope_address(&VectorScope::Own, &system).ok(),
+            sdp_intents_registry_client::own_scope_address(&system).ok()
+        );
+        assert_ne!(scope_address(&VectorScope::Own, &system).ok(), scope_address(&VectorScope::Own, &shared).ok());
+    }
+
+    #[test]
+    fn the_scope_kind_names_the_wallet_scope() {
+        assert_eq!(json!(ScopeKind::of(&VectorScope::Own)), json!("own"));
+        assert_eq!(json!(ScopeKind::of(&VectorScope::Shared(Address([1; 32])))), json!("shared"));
     }
 }

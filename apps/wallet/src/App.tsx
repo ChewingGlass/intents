@@ -227,7 +227,7 @@ function ConnectedApp(props: {
         route={route}
         wallet={state.wallet}
         commands={walletCommands.commands}
-        scoped={session.wallet.scope !== null}
+        shared={session.wallet.scope.kind === "shared"}
         current={{ label, wallets: session.wallets.length }}
         onCancelTexts={cancelling.start}
         onDisconnect={props.onDisconnect}

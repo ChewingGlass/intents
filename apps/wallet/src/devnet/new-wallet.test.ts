@@ -1,0 +1,136 @@
+// @vitest-environment jsdom
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { OwnerSigner } from "@/devnet/owner";
+import type { VectorWallet } from "@/devnet/vector";
+
+const wallet: VectorWallet = {
+  address: "wallet",
+  vault: "vault",
+  scope: { kind: "own", address: "scope" },
+  index: 0,
+  migrated: false,
+};
+
+const calls = vi.hoisted(() => ({
+  openFirstWallet: vi.fn(),
+  openWallet: vi.fn(),
+  planIntents: vi.fn(),
+  signPlanned: vi.fn(),
+  run: vi.fn(),
+  transfers: vi.fn(),
+  scopeRules: ["org:solana.org", "org:chewing.glass"],
+}));
+
+vi.mock("@/devnet/session", () => ({
+  openFirstWallet: calls.openFirstWallet,
+  openWallet: calls.openWallet,
+}));
+vi.mock("@/devnet/intent", () => ({
+  planIntents: calls.planIntents,
+  signPlanned: calls.signPlanned,
+  run: calls.run,
+}));
+vi.mock("@/devnet/scope", async (original) => ({
+  ...(await original<typeof import("@/devnet/scope")>()),
+  readScope: async () => ({ rules: calls.scopeRules.map((rule) => ({ rule, limits: 0 })) }),
+}));
+vi.mock("@/devnet/rpc", () => ({
+  lamports: async () => 0,
+  rentExemption: async () => 3_000_000n,
+  latestBlockhash: async () => "hash",
+  sleep: async () => undefined,
+}));
+vi.mock("@/devnet/transfer", () => ({
+  transfer: (from: string, to: string, amount: bigint) => ({ from, to, amount }),
+  sendFromWallet: calls.transfers,
+}));
+vi.mock("@/devnet/wallet-records", () => ({ chooseScope: vi.fn(), recordWallet: vi.fn() }));
+
+const owner = {
+  address: "owner",
+  signOwnTransaction: async () => new Uint8Array(),
+} as unknown as OwnerSigner;
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  calls.openFirstWallet.mockResolvedValue(wallet);
+  calls.planIntents.mockResolvedValue({ planned: true });
+  calls.signPlanned.mockResolvedValue(new Uint8Array([1]));
+  calls.run.mockResolvedValue({ signatures: ["sig"] });
+});
+
+describe("a new wallet's scope", () => {
+  it("opens the default choice with one action and no plan", async () => {
+    const { openFirstWalletUnder } = await import("@/devnet/new-wallet");
+
+    const session = await openFirstWalletUnder(owner, { kind: "default" });
+
+    expect(session.wallet).toBe(wallet);
+    expect(calls.openFirstWallet).toHaveBeenCalledOnce();
+    expect(calls.planIntents).not.toHaveBeenCalled();
+    expect(calls.signPlanned).not.toHaveBeenCalled();
+  });
+
+  it("creates the wallet for custom entries, then signs one text for the widen and the narrow", async () => {
+    const { openFirstWalletUnder } = await import("@/devnet/new-wallet");
+
+    await openFirstWalletUnder(owner, {
+      kind: "custom",
+      entries: ["org:chewing.glass", "org:ore.com"],
+    });
+
+    expect(calls.openFirstWallet).toHaveBeenCalledOnce();
+    expect(calls.planIntents).toHaveBeenCalledOnce();
+    const intents = calls.planIntents.mock.calls[0]?.[0] as {
+      interface: string;
+      inputs: unknown;
+    }[];
+    expect(intents.map((intent) => intent.interface)).toEqual([
+      "chewing.glass/scope.widen@^1",
+      "chewing.glass/scope.narrow@^1",
+    ]);
+    expect(intents[0]).toMatchObject({
+      inputs: { authority: "vault", scope: "scope", entries: ["org:ore.com"], maxRent: "3000000" },
+    });
+    expect(intents[1]).toMatchObject({ inputs: { remove: ["org:solana.org"] } });
+    expect(calls.signPlanned).toHaveBeenCalledOnce();
+    expect(calls.run).toHaveBeenCalledOnce();
+    expect(calls.transfers).toHaveBeenCalledOnce();
+  });
+
+  it("refuses custom entries that strand the wallet before it opens", async () => {
+    const { openFirstWalletUnder } = await import("@/devnet/new-wallet");
+
+    await expect(
+      openFirstWalletUnder(owner, { kind: "custom", entries: ["org:ore.com"] })
+    ).rejects.toMatchObject({ failure: { reason: expect.stringContaining("scope.widen") } });
+    expect(calls.openFirstWallet).not.toHaveBeenCalled();
+  });
+
+  it("skips the plan when a resumed wallet already holds the entries", async () => {
+    const { openFirstWalletUnder } = await import("@/devnet/new-wallet");
+
+    await openFirstWalletUnder(
+      owner,
+      { kind: "custom", entries: calls.scopeRules },
+      undefined,
+      wallet
+    );
+
+    expect(calls.openFirstWallet).not.toHaveBeenCalled();
+    expect(calls.planIntents).not.toHaveBeenCalled();
+  });
+
+  it("opens an existing scope with the pasted address and passes the refusal on", async () => {
+    const { openFirstWalletUnder } = await import("@/devnet/new-wallet");
+    // biome-ignore lint/security/noSecrets: a public scope address.
+    const address = "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM";
+    calls.openWallet.mockRejectedValueOnce(new Error("The scope account does not exist."));
+
+    await expect(openFirstWalletUnder(owner, { kind: "existing", address })).rejects.toThrow(
+      "The scope account does not exist."
+    );
+    expect(calls.openWallet).toHaveBeenCalledWith(owner, 0, { kind: "shared", address }, undefined);
+  });
+});

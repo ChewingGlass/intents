@@ -29,7 +29,7 @@ vi.mock("@/devnet/verifier", () => ({
 const wallet: VectorWallet = {
   address: "wallet",
   vault: "vault",
-  scope: null,
+  scope: { kind: "own", address: "scope" },
   index: 0,
   migrated: false,
 };

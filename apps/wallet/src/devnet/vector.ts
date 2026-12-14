@@ -6,6 +6,7 @@ import { fromBase58, toBase64 } from "@sdp/intents-client/encoding";
 import { z } from "zod";
 
 import { dataView, hash, utf8 } from "@/devnet/bytes";
+import { REGISTRY } from "@/devnet/registry-labels";
 import { serviceCall } from "@/devnet/service-call";
 import { servicePost } from "@/devnet/service-http";
 import { programAddress } from "@/devnet/verifier";
@@ -21,22 +22,48 @@ export const ML_DSA_44_VERIFIER = "AQyBAuaRS9XeuedCB4Eqj7ZJVij3sM58RFwow5boKUTa"
 // biome-ignore lint/security/noSecrets: a public program id.
 export const SCOPE_GUARD_PROGRAM = "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm";
 
-/// The devnet default scope, which a wallet whose identity holds zero scope bytes runs under. It is
-/// frozen and has no authority. `Cluster::default_scope` in `crates/spec` pins this address.
-// biome-ignore lint/security/noSecrets: a public account address.
-export const DEFAULT_SCOPE = "2KrGvtXAh3zTZrsSWNKzugM6zjP2WykVLnt7EGBPR4zR";
-
 /// One discovery batch loads at most 100 addresses, so the derived part stays well below that.
 const DISCOVERY_THROUGH = 9;
-const ZERO_SCOPE = new Uint8Array(32);
+const OWN_TAG = 0;
+const SHARED_TAG = 1;
+const ZERO_ADDRESS = new Uint8Array(32);
+
+/// The scope that a wallet's identity names. An own scope is the registry account at the wallet's
+/// system wallet, and a shared scope is an account that other wallets can name too.
+export type IdentityScope = { kind: "own" } | { kind: "shared"; address: string };
+
+/// The scope of a wallet that exists, with the address of its account.
+export type WalletScope = { kind: "own"; address: string } | { kind: "shared"; address: string };
+
+export const OWN_SCOPE: IdentityScope = { kind: "own" };
+
+export const identityScopeOf = (scope: WalletScope): IdentityScope =>
+  scope.kind === "own" ? OWN_SCOPE : { kind: "shared", address: scope.address };
+
+/// The account of the own scope of the wallet whose system wallet is `vault`.
+export function ownScopeAddress(vault: string): Promise<string> {
+  return programAddress(REGISTRY, [utf8("scope"), fromBase58(vault)]);
+}
+
+/// The scope account that `scope` names for the wallet with system wallet `vault`.
+export async function scopeOf(scope: IdentityScope, vault: string): Promise<WalletScope> {
+  switch (scope.kind) {
+    case "own":
+      return { kind: "own", address: await ownScopeAddress(vault) };
+    case "shared":
+      return scope;
+    default:
+      return scope satisfies never;
+  }
+}
 
 /// A Vector account of the owner's key. `vault` is its system PDA, which holds the funds and owns the
 /// label book.
 export interface VectorWallet {
   address: string;
   vault: string;
-  /// The registry scope that limits the wallet, or `null` for the default scope.
-  scope: string | null;
+  /// The registry scope that limits the wallet.
+  scope: WalletScope;
   index: number;
   /// A wallet that a `Migrate` moved to this key keeps the address of its first identity.
   migrated: boolean;
@@ -45,7 +72,8 @@ export interface VectorWallet {
 const Card = z.object({
   address: z.string(),
   systemWallet: z.string(),
-  scope: z.string().nullable(),
+  scope: z.string(),
+  scopeKind: z.enum(["own", "shared"]),
   index: z.number().int().min(0).max(65_535),
   migrated: z.boolean(),
 });
@@ -58,6 +86,8 @@ const Created = z.object({
   systemWallet: z.string(),
   messageBytes: z.string().optional(),
   messages: z.array(z.string()).optional(),
+  scope: z.string(),
+  scopeKind: z.enum(["own", "shared"]),
   index: z.number().int(),
 });
 
@@ -124,8 +154,19 @@ const verifierOf = (route: OwnerRoute): string =>
 export interface Identity {
   /// The key's 32 bytes as base58.
   key: string;
-  scope: string | null;
+  scope: IdentityScope;
   index: number;
+}
+
+/// The 35 bytes after the key in a Vector identity: a scope tag, the scope address (zero for an own
+/// scope) and the index.
+function identityTail({ scope, index }: Identity): Uint8Array {
+  const tail = new Uint8Array(35);
+  tail.set([scope.kind === "own" ? OWN_TAG : SHARED_TAG]);
+  tail.set(scope.kind === "own" ? ZERO_ADDRESS : fromBase58(scope.address), 1);
+  dataView(tail).setUint16(33, index, true);
+
+  return tail;
 }
 
 /// The Vector account and its vault for an identity under `verifier`, as Vector derives them.
@@ -133,14 +174,12 @@ export async function deriveWallet(
   identity: Identity,
   verifier: string = ED25519_VERIFIER
 ): Promise<Pick<VectorWallet, "address" | "vault">> {
-  const index = new Uint8Array(2);
-  dataView(index).setUint16(0, identity.index, true);
-  const tail = Uint8Array.from([
-    ...(identity.scope === null ? ZERO_SCOPE : fromBase58(identity.scope)),
-    ...index,
-  ]);
   const seed = await hash(
-    Uint8Array.from([...fromBase58(verifier), ...fromBase58(identity.key), ...tail])
+    Uint8Array.from([
+      ...fromBase58(verifier),
+      ...fromBase58(identity.key),
+      ...identityTail(identity),
+    ])
   );
   const address = await programAddress(VECTOR_PROGRAM, [utf8("vector"), seed]);
   const vault = await programAddress(VECTOR_PROGRAM, [fromBase58(address)]);
@@ -170,18 +209,22 @@ export async function discoverWallets(
   );
   const checked = await Promise.all(
     found.wallets.map(async (card): Promise<VectorWallet | null> => {
-      const own = await deriveWallet(
-        { key: keyOf(route), scope: card.scope, index: card.index },
-        verifierOf(route)
-      );
       const vault = await programAddress(VECTOR_PROGRAM, [fromBase58(card.address)]);
       if (vault !== card.systemWallet) return null;
+
+      const scope = await confirmedScope(card, vault);
+      if (scope === null) return null;
+
+      const own = await deriveWallet(
+        { key: keyOf(route), scope: identityScopeOf(scope), index: card.index },
+        verifierOf(route)
+      );
       if (!card.migrated && own.address !== card.address) return null;
 
       return {
         address: card.address,
         vault: card.systemWallet,
-        scope: card.scope,
+        scope,
         index: card.index,
         migrated: card.migrated,
       };
@@ -191,23 +234,48 @@ export async function discoverWallets(
   return checked.filter((wallet): wallet is VectorWallet => wallet !== null);
 }
 
+/// The scope that a card names, or `null` when an own scope is not the account at the wallet's vault.
+async function confirmedScope(
+  card: Pick<z.infer<typeof Card>, "scope" | "scopeKind">,
+  vault: string
+): Promise<WalletScope | null> {
+  if (card.scopeKind === "shared") return { kind: "shared", address: card.scope };
+
+  return card.scope === (await ownScopeAddress(vault))
+    ? { kind: "own", address: card.scope }
+    : null;
+}
+
 /// The messages that open the wallet at `index`, in the order that they land. The payer signs and
-/// pays each one: the owner's wallet for an Ed25519 owner, and the page's payer otherwise.
+/// pays each one: the owner's wallet for an Ed25519 owner, and the page's payer otherwise. An own
+/// scope sends no `scope`, and the service creates the scope with the first message.
 export async function createWallet(
   route: OwnerRoute,
   index: number,
-  scope: string | null,
+  scope: IdentityScope,
   payer: string
 ): Promise<{ wallet: VectorWallet; messages: string[] }> {
   const created = await serviceCall(() =>
     servicePost(
-      "/v1/vector-wallets",
-      { owner: route.owner, scheme: route.scheme, payer, index, scope },
+      "/v1/vector-wallets/create",
+      {
+        owner: route.owner,
+        scheme: route.scheme,
+        payer,
+        index,
+        ...(scope.kind === "shared" ? { scope: scope.address } : {}),
+      },
       Created
     )
   );
   const own = await deriveWallet({ key: keyOf(route), scope, index }, verifierOf(route));
-  if (created.wallet !== own.address || created.systemWallet !== own.vault)
+  const named = await scopeOf(scope, own.vault);
+  if (
+    created.wallet !== own.address ||
+    created.systemWallet !== own.vault ||
+    created.scopeKind !== scope.kind ||
+    created.scope !== named.address
+  )
     throw new Error("The service named another wallet than the key derives.");
 
   const messages =
@@ -216,12 +284,12 @@ export async function createWallet(
     throw new Error("The service returned no message that opens the wallet.");
 
   return {
-    wallet: { address: own.address, vault: own.vault, scope, index, migrated: false },
+    wallet: { address: own.address, vault: own.vault, scope: named, index, migrated: false },
     messages,
   };
 }
 
-export interface ScopeChoice {
+export interface ScopeSetupChoice {
   scopeIndex: number;
   walletIndex: number;
   /// The scope's rules, such as `org:chewing.glass`.
@@ -230,10 +298,11 @@ export interface ScopeChoice {
   guardLamports: string | null;
 }
 
-/// The transactions that create a scope and open a wallet under it, in the order that they land.
+/// The transactions that create a shared scope and open a wallet under it, in the order that they
+/// land.
 export async function createScopedWallet(
   owner: string,
-  choice: ScopeChoice
+  choice: ScopeSetupChoice
 ): Promise<{ wallet: VectorWallet; messages: string[] }> {
   const setup = await serviceCall(() =>
     servicePost(
@@ -248,7 +317,8 @@ export async function createScopedWallet(
       ScopeSetup
     )
   );
-  const own = await deriveWallet({ key: owner, scope: setup.scope, index: choice.walletIndex });
+  const scope: WalletScope = { kind: "shared", address: setup.scope };
+  const own = await deriveWallet({ key: owner, scope, index: choice.walletIndex });
   if (setup.wallet !== own.address || setup.systemWallet !== own.vault)
     throw new Error("The service named another wallet than the key derives.");
 
@@ -256,7 +326,7 @@ export async function createScopedWallet(
     wallet: {
       address: own.address,
       vault: own.vault,
-      scope: setup.scope,
+      scope,
       index: choice.walletIndex,
       migrated: false,
     },
@@ -270,7 +340,8 @@ export interface PrepareRequest {
   owner: string;
   /// The key that pays when the owner sends the transaction. Default: the owner.
   feePayer?: string;
-  intent: unknown;
+  /// One intent, or the intents of one flow that the owner signs once.
+  intents: readonly unknown[];
   /// Kora sends the transaction and the vault pays its fee. Without it, the owner pays.
   relay: boolean;
 }
@@ -281,7 +352,7 @@ export function prepareBody({
   wallet,
   owner,
   feePayer = owner,
-  intent,
+  intents,
   relay,
 }: PrepareRequest): Record<string, unknown> {
   return {
@@ -291,7 +362,7 @@ export function prepareBody({
       spec: "sdp-intents@2",
       kind: "plan",
       ...(relay ? {} : { payers: { fee: feePayer } }),
-      intents: [intent],
+      intents,
     },
   };
 }

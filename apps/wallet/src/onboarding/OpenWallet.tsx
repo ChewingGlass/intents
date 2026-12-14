@@ -7,19 +7,22 @@ import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { describeUnknown } from "@/devnet/errors";
+import { DEFAULT_WALLET_SCOPE, type NewWalletScope } from "@/devnet/new-wallet";
 import {
   createPostQuantumWallet,
   POST_QUANTUM_STEPS,
 } from "@/onboarding/create-post-quantum-wallet";
 import type { OwnerKeyEnrolled } from "@/onboarding/owner-key";
+import { isComplete, ScopeChoice } from "@/onboarding/ScopeChoice";
 import { SyncCaveat } from "@/onboarding/SyncCaveat";
 
 /// Connects the key and opens its Vector account. A failed step shows on its row, and a retry goes on
 /// from the step that failed.
 export function OpenWallet(props: { enrolled: OwnerKeyEnrolled; onDone: () => void }) {
   const [step, setStep] = useState(0);
+  const [scope, setScope] = useState<NewWalletScope>(DEFAULT_WALLET_SCOPE);
   const opening = useMutation({
-    mutationFn: () => createPostQuantumWallet(props.enrolled.key, setStep),
+    mutationFn: () => createPostQuantumWallet(props.enrolled.key, setStep, scope),
   });
 
   return (
@@ -29,9 +32,14 @@ export function OpenWallet(props: { enrolled: OwnerKeyEnrolled; onDone: () => vo
         <Card.Title>Open your bunker</Card.Title>
         <Card.Description>
           Your key is saved in this browser. The key opens a bunker that its text verifier checks.
-          You approve the bunker with your passkey. A new Bunker allows intents from solana.org and
-          chewing.glass. You can use your own scope later in the Scope settings.
+          You approve the bunker with your passkey. A custom list of entries needs one more
+          approval.
         </Card.Description>
+        <ScopeChoice
+          value={scope}
+          disabled={opening.isPending || opening.isSuccess}
+          onChange={setScope}
+        />
         <Steps.Root
           value={opening.isSuccess ? POST_QUANTUM_STEPS.length : step}
           orientation="vertical"
@@ -61,7 +69,11 @@ export function OpenWallet(props: { enrolled: OwnerKeyEnrolled; onDone: () => vo
           </Button>
         ) : (
           <div className="flex gap-xs">
-            <Button loading={opening.isPending} onClick={() => opening.mutate()}>
+            <Button
+              loading={opening.isPending}
+              disabled={!isComplete(scope)}
+              onClick={() => opening.mutate()}
+            >
               {opening.isError ? "Try again" : "Open bunker"}
             </Button>
             <Button variant="secondary" disabled={opening.isPending} onClick={props.onDone}>

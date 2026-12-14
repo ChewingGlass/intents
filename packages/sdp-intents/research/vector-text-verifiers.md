@@ -176,7 +176,7 @@ the Vector member varies with the random test keys. Its `Verify` data is 373 byt
 The rent payer is the wallet's system wallet, up to the rent cap that the owner signs. The relayer
 never pays rent. The fee payer is external, and neither the Vector account nor the system wallet can be it.
 The registry restricts the rent payer to approved funder slots and checks its rent allowance. Every wallet uses the maximum stored in its scope.
-The default scope stores five minutes.
+The scope defaults store five minutes.
 
 ## Goal
 
@@ -211,9 +211,11 @@ The registry holds no Vector-specific code.
 
 ## Identity
 
-A text verifier's identity is `key || scope || index`. The scope is a registry account address
-or 32 zero bytes for the cluster's default scope. No wallet starts open. The index is a little-endian `u16`. A key can open separate
-wallets at distinct indexes within the same scope. The first identity and verifier fix the
+A text verifier's identity is `key || scope || index`. The scope is a tagged enum of 33 bytes.
+Tag 0 is `Own`, followed by 32 zero bytes. Tag 1 is `Shared(address)`, followed by a nonzero registry
+scope address. The index is a little-endian `u16`, so the tail after the key is 35 bytes. No scope is
+open and no scope is a default. The parser refuses another tag, an `Own` with nonzero bytes and a
+`Shared` with the zero address. A key can open separate wallets at distinct indexes within the same scope. The first identity and verifier fix the
 Vector address. `Migrate` can replace the identity and keep that address. The current scope
 must permit the migration.
 
@@ -280,9 +282,8 @@ additional fee or finalizer bytes.
 The fixed verifier accounts are the Vector account, the message address, the instructions
 sysvar, the verifier pause account, the registry program, and the nonce account. The main nonce
 uses the Vector account in the nonce slot. The ML-DSA-44 signature buffer follows that slot.
-A scoped identity adds its scope next, before the registry check accounts. A later
-`BeginFlowStep` takes the same scope after its nonce slot. An open identity adds neither
-account. Opcodes `0x85` through `0x87` manage the signature buffer.
+Every intent adds its scope next, before the registry check accounts. A later
+`BeginFlowStep` takes the same scope after its nonce slot. Opcodes `0x85` through `0x87` manage the signature buffer.
 
 1. Refuse a `next_key`. Refuse an intent while the verifier is paused.
 2. Require one `Advance` immediately after `Verify`. It lists the Vector account and its optional
@@ -294,6 +295,7 @@ account. Opcodes `0x85` through `0x87` manage the signature buffer.
 4. Rebuild each span and require its `end_intent` as the next call in the same `Passthrough`.
    Check its writable payer, scratch, and guarded accounts. Use the system PDA for the label book.
    Read the scope from the verified Vector account and require that exact registry account.
+   For `Own`, derive `["scope", system wallet]`. The verifier refuses the span when that account does not exist.
    Pass the scope address in the signed text policy, with its account after the witness accounts.
 5. Call `begin_inner_intent` for the first step. Preview each later step through the registry
    without writing a scratch account. Check each preview against its staged text hash.
@@ -420,10 +422,10 @@ and applies it. The registry trusts its caller for this choice, as it trusts the
 policy. Many accounts can name one scope. The members of a multisig, for example, name one scope
 whose authority is the multisig's vault, so no member widens its own limits.
 
-**Account.** `["scope", creator, index]`, with the index as a little-endian `u16`. It holds the
-authority, the lock, the maximum message age,
-an optional guard and the entries. The creator sets the first authority. A wallet makes its system
-PDA the authority of its scope. The authority pays the rent of the entries and receives the refund. A
+**Account.** A created scope is at `["scope", creator, index]`, with the index as a little-endian
+`u16`. A signer's own scope is at `["scope", signer]`. Each one holds the authority, the lock, the
+maximum message age, an optional guard and the entries. The creator sets the first authority of a
+created scope. The signer is the authority of its own scope. The authority pays the rent of the entries and receives the refund. A
 scope account never closes: a missing scope would open, or strand, every account that names it.
 
 The eight-byte `account:ScopeV1` discriminator precedes the 140-byte header. The header stores
@@ -433,32 +435,31 @@ guard program, guard config, and entry count. Each 400-byte entry holds its 32-b
 An edit identifies the whole entry by its SHA-256. A stale edit cannot select a different entry
 after a rule changes or entries move.
 
-**Default scope.** Zero scope bytes in an identity mean the cluster's default scope. It is an
-ordinary registry scope account at the fixed address `Cluster::default_scope()`. Its creator is
-`Cluster::default_scope_creator()`, its index is 0, its lock is `frozen`, its maximum message
-age is 300 seconds and it has no guard. Its authority is the zero address, which has no key, so
-nobody can change the scope. The registry allows a zero authority only with a `frozen` lock. The
-`create-default-scope` command creates the scope once. The ship publish step runs the command for
-devnet after it applies the definitions, and the command changes nothing when the scope exists.
-The verifier, the offchain readers and the registry treat the default scope as any other scope.
+**Own scope.** An `Own` identity reads the registry PDA `["scope", system wallet]`. The system
+wallet is the wallet's system PDA, which signs ordinary spans. The verifier derives it only when a
+span needs the scope. This costs about 3,100 CU for Ed25519 sends and about 5,000 CU for ML-DSA-44.
+A cancel does not derive it. The verifier refuses a span when the account does not exist. A missing
+scope is never open and never holds the defaults.
 
-| Cluster | Creator | Scope | Rules |
-| :-- | :-- | :-- | :-- |
-| devnet | `devnvWJS2kS48VAT4HwMmwUpHHYxRpp7R7r9DMUMMkE` | `2KrGvtXAh3zTZrsSWNKzugM6zjP2WykVLnt7EGBPR4zR` | `org:solana.org`, `org:chewing.glass` |
-| localnet | `228MQQPXSiNy9oEkjcCSDvh3D2ixZjdrADELcRRyHzBk` | `GiAaW91DMFmvwoWyGzEGQHCVjQ9RUUfV5XhUT9gxDqBV` | `org:solana.org`, `org:chewing.glass` |
-| mainnet | the devnet creator, until mainnet has its own | the devnet scope, until mainnet has its own creator | `org:solana.org` |
+The registry rule `create_own_scope` takes no arguments. Its accounts are the payer, the owner, the
+scope defaults, the scope and the system program. Anyone can call it for any owner. It writes the
+default entries, the lock `editable`, the maximum age of the defaults, no guard, and the owner as
+authority. The caller chooses none of these. A third party who creates the scope early creates the
+scope that the owner would create. The rule is idempotent and accepts a prefunded address, so a
+front run does not fail the wallet's create transaction. `scope_create` refuses the zero authority.
 
-The localnet creator key derives from `sha256("sdp-intents localnet default scope creator")`.
-Anyone can derive it, so it serves a local validator only.
+**Scope defaults.** The registry PDA `["scope defaults"]` holds `ScopeDefaultsV1`: the version, the
+maximum age and the entries. It sits beside the config, because the config has a fixed size and the
+entries do not. Only the registry admin writes it, with `set_scope_defaults`. A change applies to own
+scopes created after it. Existing own scopes do not change. The ship publish step runs
+`sdp-intents set-scope-defaults` after it applies the definitions. The devnet and localnet defaults
+are `org:solana.org` and `org:chewing.glass`. The mainnet default is `org:solana.org`.
 
-The registry has no rule that allows every implementation, so no scope is open. A wallet widens
-in two intents that its owner signs. First, `chewing.glass/scope.create` makes a scope whose
-creator and authority are the wallet's system wallet. The scope holds the default rules and the new
-rules. Second, a `Migrate` to the same verifier and key names that scope. The wallet keeps its
-address and its vault. Both intents must pass the default scope, so the default rules must cover the
-`scope.create` and `Migrate` definitions. The mainnet default scope holds only `org:solana.org`, and
-those definitions are under `chewing.glass`. Mainnet needs these definitions under `solana.org`, or
-other default rules, before launch.
+An `Own` wallet edits its scope directly with `scope.widen`, `scope.narrow` and the other scope
+intents. The system wallet is the authority, so the owner signs one text. No `Migrate` is needed.
+A `Migrate` to `Shared(address)` joins a shared scope. `chewing.glass/vector.migrate` 2.0.0 has an
+optional `scope`. `vector.account.migrate` 2.0.0 applies when `scope` is present.
+`vector.account.migrateOwn` 1.0.0 applies when it is absent.
 
 **Changes.** Registry instructions that the authority signs, each one an intent:
 
@@ -660,16 +661,24 @@ pub struct ScopeLimit {
   assign each wallet a label. The wallet renders each limit from the interface's input names
   and types.
 - Discovery lists only wallets that the owner can account for. It derives indexes 0 through the
-  client's known upper index for the default scope and for each scope that the owner chose or joined.
+  client's known upper index for `Own` and for each shared scope that the owner joined. The own wallets derive from `(verifier, key, Own, index)`.
   One `getMultipleAccounts` fetch loads the derived addresses. It adds the wallets that the owner
   created or rotated to: the client records them, and the service indexes each `Migrate` that the
   wallet signed. Discovery uses no `getProgramAccounts`. Anyone can create a wallet for any key
   under a scope that they control. A scan would list that wallet as the owner's.
+- Wallet creation sends Vector `Initialize` and `create_own_scope` in one transaction with one payer.
+  Creation is one action. A creator can name an existing shared scope instead. The service checks that
+  it is a registry scope before it builds the transaction. A creator can choose custom entries. The
+  wallet then starts with the defaults, and the owner signs `scope.widen` and `scope.narrow` as the
+  first action. A plan with several intents is one atomic flow text, so the owner signs once when both apply. The client refuses a custom set that removes every entry that
+  permits `scope.widen`. The creation transaction never writes custom entries, because the own scope
+  address commits only to its owner. A creator that chose the entries could strand the wallet.
+  The service refuses a `migrateOwn` when the own scope does not exist.
 - `POST /v1/vector-wallets/discover` takes `{owner, scheme, through, scopes, wallets}`. `wallets`
   holds the addresses that the client recorded. `submit` records each `Migrate` as a claim that
   expires after one hour. Discovery reads each claimed account and indexes it only when its landed
   verifier and key are the owner's. One `getMultipleAccounts` loads at most 100 addresses. A wallet
-  is listed only when its current verifier and key are the owner's, and its scope is open or one of
+  is listed only when its current verifier and key are the owner's, and its scope is `Own` or one of
   `scopes`. The index refuses a new key past 1,024 keys and a new wallet past 16 for each key.
 - Before the owner signs, the wallet reviews the text in `@sdp/intents-verifier`
   (`reviewVectorText`). `prepare` returns the unsigned transaction with a zero blockhash. The
@@ -757,6 +766,12 @@ pub struct ScopeLimit {
 Gates before mainnet: Vector 2.0 is audited and deployed, its core is frozen or a fixed version is
 pinned, and the security review of phase 8 signs off.
 
+Before mainnet launch, the scope and Vector definitions must move from `chewing.glass` to
+`solana.org`, or the mainnet defaults must include `org:chewing.glass`. Otherwise a new mainnet
+wallet cannot edit its scope. The withdraw definition `chewing.glass/vector.account.withdraw` 1.1.0
+applies only when the Vector program owns the source, so a SOL send from a system wallet resolves to
+`system.token.transfer` alone.
+
 ## Threats specific to scopes
 
 | Threat | Control |
@@ -766,6 +781,10 @@ pinned, and the security review of phase 8 signs off.
 | A member moves to a wider scope | Moving is a `Migrate`, which runs only as an intent that the current scope permits |
 | A compromised authority widens every member | Inherent to a shared scope. The lock bounds it: `narrowOnly` and `frozen` refuse a widening. |
 | A closed scope opens or strands its members | A scope account never closes |
+| A third party creates a wallet's own scope first | `create_own_scope` fixes the content and is idempotent. The scope equals the one that the owner would create. |
+| The registry admin changes the scope defaults | A change applies only to scopes created later. The admin is the registry's trust root. Each wallet can narrow its scope. |
+| A wallet migrates to `Own` before its scope exists | The verifier refuses every span until anyone creates the scope, which needs no owner. The service refuses such a `Migrate`. |
+| A missing own scope opens a wallet | The verifier refuses the span. |
 | A limit on an amount ignores the mint | An ordered amount limit requires an `==` limit on its mint |
 | A limit names an input that the intent does not fill | The limit fails |
 | A span runs without the scope's guard | The registry brackets the span with the configured guard. The verifier derives the declared outflow from the transfer after the span. |
@@ -774,7 +793,7 @@ pinned, and the security review of phase 8 signs off.
 | Value leaves through an account that the breaker does not read | The guard reads every writable account of the span, which the registry passes. A delegate, an owner change and an `Assign` count as losses. |
 | A relay changes or reorders a flow step | The signature covers the ordered step text. The execution check compares each staged step with its signed preview. |
 | An earlier step changes the context of a later step | A later check revalidates the span and recomputes its text against current state. A text change fails the transaction. |
-| Someone creates a wallet for an owner's key under a scope that they control | The wallet derives only from that scope, so it takes no address that the owner uses. If it uses the owner's scope, it is the owner's wallet, and `Initialize` is idempotent. Discovery never lists it, because discovery derives addresses and uses no scan. |
+| Someone creates a wallet for an owner's key under a scope that they control | The wallet derives only from that scope, so it takes no address that the owner uses. An `Own` wallet derives from the owner's own scope, so it is the owner's wallet, and `Initialize` is idempotent. Discovery never lists it, because discovery derives addresses and uses no scan. |
 | A relay runs an operation with a cancel signature | The verifier requires the cancel shape: no other `Advance` runs, and no `Passthrough` names the wallet. No intent text equals a cancel text. |
 | A cancel bypasses a frozen scope or a pause | A cancel only moves the nonce that its `Advance` names. It moves no funds and changes no scope, key, identity or verifier. |
 | A relay holds a signed cancel | The cancel text binds only the nonce, so any payer can land the same signature. |

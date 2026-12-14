@@ -1,7 +1,8 @@
 use pinocchio::{account::Ref, error::ProgramError, AccountView, Address};
 use sdp_intents_inner_intent::{GuardCheck, ScopedCheck, REGISTRY};
 use sdp_intents_spec::scope::Scope;
-use sdp_intents_spec::vector_identity::VectorIdentityTail;
+use sdp_intents_spec::vector_identity::{VectorIdentityTail, VectorScope};
+use sdp_intents_spec::Address as SpecAddress;
 use vector_signer::{NonceAccount, VectorAccount};
 
 use crate::Deployment;
@@ -10,7 +11,7 @@ pub struct Wallet<'a> {
     view: &'a AccountView,
     main_nonce: [u8; 32],
     system: Address,
-    scope: Address,
+    scope: VectorScope,
     program: &'a Address,
 }
 
@@ -28,8 +29,7 @@ impl<'a> Wallet<'a> {
         deployment: &Deployment<'a>,
         key_len: usize,
     ) -> Result<Self, ProgramError> {
-        let default_scope = Address::new_from_array(deployment.cluster.default_scope().0);
-        let scope = Identity::read(data, key_len)?.scope.unwrap_or(default_scope);
+        let scope = Identity::read(data, key_len)?.scope;
         let header = VectorAccount::load(data)?;
         let seeds: &[&[u8]] = &[vector_signer::VECTOR_SEED, &header.seed, &[header.bump]];
 
@@ -51,8 +51,15 @@ impl<'a> Wallet<'a> {
         &self.system
     }
 
-    pub fn scope(&self) -> &Address {
-        &self.scope
+    /// The registry account that governs the wallet. An own scope is the PDA of the system wallet, so the
+    /// account must exist: the registry refuses a missing or foreign account.
+    pub fn scope(&self) -> Result<Address, ProgramError> {
+        let system = SpecAddress(self.system.to_bytes());
+        let derive_own =
+            |seeds: &[&[u8]]| Some(SpecAddress(Address::find_program_address(seeds, &REGISTRY).0.to_bytes()));
+        let scope = self.scope.address(&system, derive_own).map_err(|_| ProgramError::InvalidSeeds)?;
+
+        Ok(Address::new_from_array(scope.0))
     }
 
     pub fn effective_nonce(&self, lane: Option<&AccountView>) -> Result<[u8; 32], ProgramError> {
@@ -91,7 +98,7 @@ pub fn verifier_account<'a>(view: &'a AccountView, deployment: &Deployment<'_>) 
 pub struct Identity<'a> {
     pub key: &'a [u8],
     pub added: &'a [u8],
-    pub scope: Option<Address>,
+    pub scope: VectorScope,
 }
 
 impl<'a> Identity<'a> {
@@ -100,9 +107,8 @@ impl<'a> Identity<'a> {
         let (key, tail) = key.split_at_checked(key_len).ok_or(ProgramError::InvalidAccountData)?;
 
         let tail = VectorIdentityTail::parse(tail).map_err(|_| ProgramError::InvalidAccountData)?;
-        let scope = tail.scope.map(|scope| Address::new_from_array(scope.0));
 
-        Ok(Self { key, added, scope })
+        Ok(Self { key, added, scope: tail.scope })
     }
 }
 

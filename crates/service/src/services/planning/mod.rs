@@ -8,5 +8,5 @@ mod verification;
 
 pub(crate) use proposal_rent::{proposal_rent, rent_cap};
 pub(crate) use step::{check_request, prepare, FlowRequest, Prepared, StepContext, StepInput};
-pub(crate) use step::{planned, Planning};
+pub(crate) use step::{planned, Planned, Planning};
 pub(crate) use verification::{lookup_tables, verify};

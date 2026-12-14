@@ -10,7 +10,7 @@ use sdp_intents_client::message::{MessageVersion, WireMessage};
 use sdp_intents_planner::{AccountMeta, Budget, Instruction, Transaction};
 use sdp_intents_registry_client::{find_program_address, instruction_discriminator};
 use sdp_intents_spec::scope::{GUARD_CONFIG_SEED, GUARD_COUNTER_SEED, SCOPE_SEED};
-use sdp_intents_spec::vector_identity::VectorIdentityTail;
+use sdp_intents_spec::vector_identity::{VectorIdentityTail, VectorScope};
 use sdp_intents_spec::{AccountRole, Address, REGISTRY_PROGRAM};
 
 use crate::{Service, ServiceError};
@@ -40,7 +40,7 @@ pub(crate) async fn setup(service: &Service, request: Setup) -> Result<Value, Se
     let payer = address(&request.owner)?;
     let scope = find_program_address(&[SCOPE_SEED, &payer.0, &request.scope_index.to_le_bytes()], &REGISTRY_PROGRAM)
         .map_err(|error| refused(error.to_string()))?;
-    let tail = VectorIdentityTail { scope: Some(scope), index: request.wallet_index };
+    let tail = VectorIdentityTail { scope: VectorScope::Shared(scope), index: request.wallet_index };
     let programs = VectorPrograms::for_cluster(service.cluster);
     let wallet = derive_wallet(&programs.core, &programs.ed25519, &payer.0, tail).map_err(refused)?;
     let limit = request
@@ -74,6 +74,7 @@ pub(crate) async fn setup(service: &Service, request: Setup) -> Result<Value, Se
         "wallet": base58(&wallet.vector),
         "systemWallet": base58(&wallet.system),
         "scope": base58(&scope),
+        "scopeKind": super::execution::ScopeKind::Shared,
         "index": tail.index,
         "messageBytes": messages,
     }))
@@ -180,6 +181,15 @@ pub(super) fn guard_registration(
         ],
         data: b"ScopeReg".to_vec(),
     }
+}
+
+/// Creates the own scope of the wallet whose system wallet is `system`. The payer pays its rent.
+pub(super) fn own_scope_creation(payer_address: Address, system: Address) -> Result<Instruction, ServiceError> {
+    let created =
+        sdp_intents_registry_client::create_own_scope(&payer_address, &system).map_err(|e| refused(e.to_string()))?;
+    let accounts = created.accounts.iter().map(|meta| AccountMeta { address: meta.address, role: meta.role }).collect();
+
+    Ok(Instruction { program: REGISTRY_PROGRAM, accounts, data: created.data })
 }
 
 fn read(address: Address) -> AccountMeta {

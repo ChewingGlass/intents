@@ -9,6 +9,7 @@ type Answer = Result<Json<Value>, ServiceError>;
 pub(super) fn routes() -> Vec<Endpoint> {
     vec![
         Endpoint::plan("/v1/vector-wallets", "create_vector_wallet", post(create)),
+        Endpoint::plan("/v1/vector-wallets/create", "create_vector_wallet_in_scope", post(create)),
         Endpoint::plan("/v1/vector-wallets/setup", "create_scoped_vector_wallet", post(setup)),
         Endpoint::lookup("/v1/vector-wallets/discover", "discover_vector_wallets", post(discover)),
         Endpoint::plan("/v1/vector-wallets/prepare", "prepare_vector_intent", post(prepare)),

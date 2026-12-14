@@ -90,8 +90,8 @@ interface SidebarProps {
   wallet: WalletState;
   /** The commands of the vault's own page, which a multisig's entry starts. */
   commands: RowCommands;
-  /** Whether the wallet has a registry scope. */
-  scoped: boolean;
+  /** Whether a shared registry scope limits the wallet. */
+  shared: boolean;
   /** The label of the wallet that acts, and how many wallets the key opens. */
   current: { label: string; wallets: number };
   /// Cancels every text that the owner signed and that has not run.
@@ -148,7 +148,7 @@ export function AppSidebar(props: SidebarProps) {
           <Sidebar.Trigger />
         </Sidebar.Header>
 
-        <VaultLinks route={props.route} scoped={props.scoped} current={props.current} />
+        <VaultLinks route={props.route} shared={props.shared} current={props.current} />
         <MultisigLinks {...props} />
 
         <Sidebar.Footer>
@@ -167,7 +167,7 @@ export function AppSidebar(props: SidebarProps) {
 }
 
 /// The pages of the vault itself.
-function VaultLinks(props: Pick<SidebarProps, "route" | "scoped" | "current">) {
+function VaultLinks(props: Pick<SidebarProps, "route" | "shared" | "current">) {
   const is = (route: Route) => sameRoute(route, props.route);
 
   return (
@@ -188,9 +188,9 @@ function VaultLinks(props: Pick<SidebarProps, "route" | "scoped" | "current">) {
       <Sidebar.Item href="#scope" selected={is({ page: "scope" })}>
         <ScopeIcon />
         Scope
-        {props.scoped && (
+        {props.shared && (
           <Badge size="sm" tone="warning">
-            Scoped
+            Shared
           </Badge>
         )}
       </Sidebar.Item>

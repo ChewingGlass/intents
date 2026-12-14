@@ -16,10 +16,12 @@
     "./new-keys": "./src/new-keys.ts",
     "./store": "./src/store.ts",
     "./test-wallet": "./src/test-wallet.ts",
-    "./owner-signature": "./src/owner-signature.ts"
+    "./owner-signature": "./src/owner-signature.ts",
+    "./own-scope": "./src/own-scope.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
+    "test": "vitest run",
     "lint": "biome check src/"
   },
   "dependencies": {
@@ -27,6 +29,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.3",
-    "typescript": "6.0.3"
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
   }
 }

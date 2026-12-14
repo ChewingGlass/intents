@@ -7,6 +7,7 @@ import { type MlDsa44PublicKey, OWNER_ML_DSA_44 } from "@sdp/owner-keys/signers/
 
 import { fail } from "@/devnet/errors";
 import { openPostQuantumWallet } from "@/devnet/ml-dsa-44-wallet";
+import type { NewWalletScope } from "@/devnet/new-wallet";
 import type { Session } from "@/devnet/session";
 import { connectWallet, walletClient } from "@/devnet/wallets";
 import { OWNER_WALLET_NAME } from "@/onboarding/owner-key";
@@ -15,11 +16,13 @@ export const POST_QUANTUM_STEPS = ["Connect the key", "Open the bunker"] as cons
 
 export type PostQuantumKey = Pick<MlDsa44PublicKey, "identity" | "publicKey">;
 
-/// Connects the wallet of `key` as the owner, then opens the account that it owns. A reload
-/// reconnects the wallet. `onStep` hears the index in `POST_QUANTUM_STEPS` of each step as it starts.
+/// Connects the wallet of `key` as the owner, then opens the account that it owns under `scope`. A
+/// reload reconnects the wallet. `onStep` hears the index in `POST_QUANTUM_STEPS` of each step as it
+/// starts.
 export async function createPostQuantumWallet(
   key: PostQuantumKey,
-  onStep: (step: number) => void
+  onStep: (step: number) => void,
+  scope: NewWalletScope
 ): Promise<Session> {
   const owner = base58(key.identity);
   onStep(0);
@@ -29,7 +32,7 @@ export async function createPostQuantumWallet(
 
   onStep(1);
 
-  return openPostQuantumWallet(signer, key.publicKey);
+  return openPostQuantumWallet(signer, key.publicKey, scope);
 }
 
 function ownerWallet() {

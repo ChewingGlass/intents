@@ -1,8 +1,12 @@
-// A Vector wallet through the service: an Ed25519 owner creates a wallet in the default scope, widens one
-// through its own scope, and creates a scoped wallet with a guard. An ML-DSA-44 owner creates a wallet in the
-// default scope. The owner signs the text of a SOL transfer from each wallet. The transfer
-// lands once with an external fee payer, and once through Kora when the service runs a relay. Each
-// owner then cancels its unsent texts, and a text that the Ed25519 owner signed before fails.
+// A Vector wallet through the service. An Ed25519 owner creates a wallet with its own scope, which holds
+// the registry's default entries, and widens the scope with a `scope.widen` that the owner signs. The
+// owner creates a wallet with custom entries (the create, then one signed text with a widen and a narrow), a wallet in a
+// shared scope, and a wallet in a scope that does not exist, which the service refuses. A wallet leaves
+// a shared scope for its own scope and joins one again with a Migrate, and a Migrate rotates a key.
+// An ML-DSA-44 owner creates a wallet with its own scope. The owner signs the text of a SOL transfer
+// from each wallet. The transfer lands once with an external fee payer, and once through Kora when the
+// service runs a relay. Each owner then cancels its unsent texts, and a text that the Ed25519 owner
+// signed before fails.
 //
 // On a surfnet (`e2e/run-all.sh vector.mjs`, or after `e2e/vector-programs.mjs`) the script starts
 // the service and Kora. E2E_KORA must name Kora, or the script fails:
@@ -15,14 +19,16 @@
 //   node e2e/vector.mjs --funder <keypair> --service <url> [--doppler]
 
 import { spawn } from "node:child_process";
-import { createPublicKey, randomBytes, verify } from "node:crypto";
+import { createHash, createPublicKey, randomBytes, verify } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 
 // biome-ignore lint/style/noRestrictedImports: The standalone intents scripts share the transaction sender.
-import { keypairFile, meta, send } from "../devnet/transactions.mjs";
+import { keypairFile, meta, newSigner, send } from "../devnet/transactions.mjs";
 // biome-ignore lint/style/noRestrictedImports: The intents scripts have no package, so Node loads the generated keys by path.
 import { GeneratedKey } from "../packages/intents-client/src/new-keys.ts";
+// biome-ignore lint/style/noRestrictedImports: The intents scripts have no package, so Node loads the helper by path.
+import { ownScopeEditPlan } from "../packages/intents-client/src/own-scope.ts";
 // biome-ignore lint/style/noRestrictedImports: The intents scripts have no package, so Node loads the key source by path.
 import { mlDsa44PublicKey, mlDsa44Sign } from "../packages/owner-keys/src/signers/ml-dsa-44.ts";
 // biome-ignore lint/style/noRestrictedImports: The intents scripts have no package, so Node loads the verifier by path.
@@ -66,6 +72,8 @@ const PAYER_FUNDS = 250_000_000;
 const WALLET_FUNDS = 10_000_000;
 const SENT_LAMPORTS = 1_000_000;
 const GUARD_CAP_LAMPORTS = "5000000";
+const SCOPE_RENT_CAP = "4000000";
+const SCOPE_DEFAULT_RULES = ["org:solana.org", "org:chewing.glass"];
 const TOKEN_2022 = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
 
 const children = [];
@@ -387,25 +395,91 @@ async function listed(owner, wallet, scopes = []) {
     through: 9,
     scopes,
   });
+  const found = wallets.find(
+    (entry) => entry.address === wallet.wallet && entry.systemWallet === wallet.systemWallet
+  );
+  expect(found !== undefined, "discover lists the wallet");
   expect(
-    wallets.some(
-      (found) => found.address === wallet.wallet && found.systemWallet === wallet.systemWallet
-    ),
-    "discover lists the wallet"
+    found.scope === wallet.scope && found.scopeKind === wallet.scopeKind,
+    `discover names the ${wallet.scopeKind} scope of the wallet`
   );
 }
 
-async function openWallet(owner, payer) {
-  const created = await call(SERVICE, "/v1/vector-wallets", {
+/// The authority and the rules of the scope account `address`, from the registry's layout: a header
+/// of 148 bytes with the entry count at 138 and the authority at 38, then entries of 400 bytes with
+/// the rule at 32 and its length at 126.
+async function readScope(address) {
+  const account = await rpc("getAccountInfo", [address, { encoding: "base64", commitment: "confirmed" }]);
+  const data = Buffer.from(account.value.data[0], "base64");
+  const count = data.readUInt16LE(8 + 138);
+  const rules = Array.from({ length: count }, (_, index) => {
+    const entry = 148 + 400 * index;
+
+    return data.subarray(entry + 32, entry + 32 + data[entry + 126]).toString("utf8");
+  });
+
+  return { authority: base58(data.subarray(8 + 38, 8 + 70)), rules: rules.sort() };
+}
+
+async function expectScope(wallet, rules, text) {
+  const scope = await readScope(wallet.scope);
+  expect(
+    scope.authority === wallet.systemWallet && scope.rules.join() === [...rules].sort().join(),
+    `${text}: ${scope.rules.join(", ")}`
+  );
+}
+
+/// Creates the wallet at `index` with its own scope, and waits for the create to land.
+async function createOwn(owner, payer, index) {
+  const created = await call(SERVICE, "/v1/vector-wallets/create", {
     owner: owner.address,
     payer: payer.address,
-    scope: null,
-    index: 0,
+    index,
   });
-  console.log(
-    `create the wallet ${created.wallet}: ${await land(created.messageBytes, payer)}`
-  );
+  expect(created.scopeKind === "own", "a create without a scope makes an own scope");
+  console.log(`create the wallet ${created.wallet} with its own scope ${created.scope}: ${await land(created.messageBytes, payer)}`);
   await fund(created.systemWallet, WALLET_FUNDS);
+
+  return created;
+}
+
+/// Lands a plan that the wallet's owner signs, as `runIntent` does, and labels the signature.
+const signedEdit = async ({ owner, payer, wallet, plan, label }) => {
+  const prepared = await call(SERVICE, "/v1/vector-wallets/prepare", { wallet: wallet.wallet, plan, relay: false });
+  console.log(prepared.text);
+
+  const signature = Buffer.from(await owner.sign(new TextEncoder().encode(prepared.text))).toString("base64");
+  const submitted = await call(SERVICE, "/v1/vector-wallets/submit", { preview: prepared.preview, signature });
+  console.log(`${label}: ${await landSubmitted(submitted, payer)}`);
+};
+
+/// The registry's `create_own_scope` for `system`, which anyone may send. The service refuses a
+/// Migrate to an own scope until this lands.
+async function createOwnScope(system) {
+  const verifier = await Verifier.load(
+    readFileSync(new URL("../packages/sdp-intents-verifier/wasm/verifier.wasm", import.meta.url))
+  );
+  const address = (seeds) => verifier.programAddress(REGISTRY, seeds);
+  const payer = newSigner();
+  await fund(payer.address, WALLET_FUNDS);
+  const instruction = {
+    program: REGISTRY,
+    accounts: [
+      meta(payer.address, { signer: true, writable: true }),
+      meta(system),
+      meta(address([Buffer.from("scope defaults")])),
+      meta(address([Buffer.from("scope"), fromBase58(system)]), { writable: true }),
+      meta(SYSTEM),
+    ],
+    data: createHash("sha256").update("global:create_own_scope").digest().subarray(0, 8),
+  };
+
+  return send(rpc, [payer], [instruction]);
+}
+
+async function openWallet(owner, payer) {
+  const created = await createOwn(owner, payer, 0);
+  await expectScope(created, SCOPE_DEFAULT_RULES, "the own scope holds the default entries");
   await listed(owner, created);
 
   console.log(
@@ -431,11 +505,10 @@ function mlDsa44Owner() {
 /// SOL from it through a signature buffer.
 async function mlDsaWallet(payer) {
   const owner = mlDsa44Owner();
-  const created = await call(SERVICE, "/v1/vector-wallets", {
+  const created = await call(SERVICE, "/v1/vector-wallets/create", {
     owner: owner.address,
     scheme: owner.scheme,
     payer: payer.address,
-    scope: null,
     index: 0,
   });
   expect(
@@ -476,24 +549,16 @@ async function signsTestMessage(newOwner) {
 async function migrateWallet(payer) {
   const [owner, newOwner] = [await textSigner(), await textSigner()];
   await fund(owner.address, OWNER_FUNDS);
-  const created = await call(SERVICE, "/v1/vector-wallets", {
-    owner: owner.address,
-    payer: payer.address,
-    scope: null,
-    index: 0,
-  });
-  console.log(`create the wallet to migrate ${created.wallet}: ${await land(created.messageBytes, payer)}`);
-  await fund(created.systemWallet, WALLET_FUNDS);
+  const created = await createOwn(owner, payer, 0);
   await signsTestMessage(newOwner);
 
   const migrate = {
-    interface: "chewing.glass/vector.migrate@^1",
-    implementation: "chewing.glass/vector.account.migrate@^1",
+    interface: "chewing.glass/vector.migrate@^2",
+    implementation: "chewing.glass/vector.account.migrateOwn@^1",
     inputs: {
       vector: created.wallet,
       verifier: ED25519_VERIFIER,
       key: newOwner.address,
-      scope: SYSTEM,
       walletIndex: "0",
     },
   };
@@ -539,52 +604,116 @@ async function runIntent({ owner, payer, wallet, intent }) {
   return landSubmitted(submitted, payer);
 }
 
-/// A new wallet runs under the default scope. It widens through its own scope: the wallet's system
-/// wallet creates the scope with `scope.create`, then a Migrate moves the wallet to the same key in
-/// that scope. Discovery lists the wallet as migrated, and a transfer lands under the new scope.
+/// A new wallet has its own scope. The owner widens it with a `scope.widen` that the wallet's system
+/// wallet signs as the scope's authority, with no Migrate. The scope then holds the new entry, and a
+/// transfer lands under it.
 async function widenWallet(owner, payer) {
-  const created = await call(SERVICE, "/v1/vector-wallets", {
+  const created = await createOwn(owner, payer, 2);
+  const widen = {
+    interface: "chewing.glass/scope.widen@^1",
+    implementation: "chewing.glass/sdp.scope.widen@^1",
+    inputs: {
+      authority: created.systemWallet,
+      scope: created.scope,
+      entries: ["org:ore.com"],
+      maxRent: SCOPE_RENT_CAP,
+    },
+  };
+  const plan = { spec: "sdp-intents@2", kind: "plan", intents: [widen], payers: { fee: payer.address } };
+  await signedEdit({ owner, payer, wallet: created, plan, label: `widen the own scope ${created.scope}` });
+  await expectScope(created, [...SCOPE_DEFAULT_RULES, "org:ore.com"], "the scope holds the added entry");
+
+  console.log(`send under the widened scope: ${await transfer({ owner, payer, wallet: created, relay: false })}`);
+}
+
+/// A wallet with custom entries: the create, then the plan of the intents-client helper, which the
+/// owner signs once. The scope then holds exactly the custom entries.
+async function customEntriesWallet(owner, payer) {
+  const created = await createOwn(owner, payer, 3);
+  const entries = ["org:chewing.glass", "org:ore.com"];
+  const plan = ownScopeEditPlan({
+    systemWallet: created.systemWallet,
+    scope: created.scope,
+    defaults: SCOPE_DEFAULT_RULES,
+    entries,
+    payer: payer.address,
+    maxRent: SCOPE_RENT_CAP,
+  });
+  expect(plan?.intents.length === 2, "the custom entries need one widen and one narrow in one plan");
+
+  await signedEdit({ owner, payer, wallet: created, plan, label: `custom entries of the own scope ${created.scope}` });
+  await expectScope(created, entries, "the scope holds the custom entries");
+  console.log(`send under the custom entries: ${await transfer({ owner, payer, wallet: created, relay: false })}`);
+}
+
+/// A wallet in an existing shared scope, a create that names no scope account, and a wallet that
+/// leaves the shared scope for its own scope and joins it again with a Migrate.
+async function sharedScopeWallets(owner, payer, shared) {
+  const missing = await call(SERVICE, "/v1/vector-wallets/create", {
     owner: owner.address,
     payer: payer.address,
-    scope: null,
-    index: 2,
-  });
-  console.log(`create the wallet to widen ${created.wallet}: ${await land(created.messageBytes, payer)}`);
-  await fund(created.systemWallet, WALLET_FUNDS);
-
-  const verifier = await Verifier.load(
-    readFileSync(new URL("../packages/sdp-intents-verifier/wasm/verifier.wasm", import.meta.url))
+    index: 4,
+    scope: (await textSigner()).address,
+  }).then(
+    () => null,
+    (error) => error.message
   );
-  const scope = verifier.programAddress(REGISTRY, [
-    Buffer.from("scope"),
-    fromBase58(created.systemWallet),
-    Buffer.from([0, 0]),
-  ]);
-  const create = {
-    interface: "chewing.glass/scope.create@^1",
-    implementation: "chewing.glass/sdp.scope.create@^1",
-    inputs: { creator: created.systemWallet, index: "0", entries: ["org:chewing.glass", "org:ore.com"] },
-  };
-  console.log(`create the scope ${scope}: ${await runIntent({ owner, payer, wallet: created, intent: create })}`);
+  expect(missing?.includes("the scope does not exist"), "a create in a missing scope is refused");
 
-  const migrate = {
-    interface: "chewing.glass/vector.migrate@^1",
-    implementation: "chewing.glass/vector.account.migrate@^1",
-    inputs: { vector: created.wallet, verifier: ED25519_VERIFIER, key: owner.address, scope, walletIndex: "2" },
-  };
-  console.log(`move the wallet to the scope: ${await runIntent({ owner, payer, wallet: created, intent: migrate })}`);
-
-  const { wallets } = await call(SERVICE, "/v1/vector-wallets/discover", {
+  const created = await call(SERVICE, "/v1/vector-wallets/create", {
     owner: owner.address,
-    scheme: owner.scheme,
-    through: 9,
-    scopes: [scope],
-    wallets: [created.wallet],
+    payer: payer.address,
+    index: 4,
+    scope: shared.scope,
   });
-  const found = wallets.find((wallet) => wallet.address === created.wallet);
-  expect(found?.migrated === true && found.scope === scope, "discover lists the widened wallet as migrated in its scope");
+  expect(
+    created.scopeKind === "shared" && created.scope === shared.scope,
+    "a create with a scope names the shared scope"
+  );
+  console.log(`create the wallet ${created.wallet} in the shared scope ${created.scope}: ${await land(created.messageBytes, payer)}`);
+  await fund(created.systemWallet, WALLET_FUNDS);
+  await listed(owner, created, [shared.scope]);
 
-  console.log(`send under the new scope: ${await transfer({ owner, payer, wallet: created, relay: false })}`);
+  const own = {
+    interface: "chewing.glass/vector.migrate@^2",
+    implementation: "chewing.glass/vector.account.migrateOwn@^1",
+    inputs: { vector: created.wallet, verifier: ED25519_VERIFIER, key: owner.address, walletIndex: "4" },
+  };
+  const ownPlan = { spec: "sdp-intents@2", kind: "plan", intents: [own], payers: { fee: payer.address } };
+  const refused = await call(SERVICE, "/v1/vector-wallets/prepare", { wallet: created.wallet, plan: ownPlan, relay: false })
+    .then(() => null, (error) => error.message);
+  expect(refused?.includes("create the own scope first"), "a Migrate to an own scope that does not exist is refused");
+
+  console.log(`create the own scope of ${created.systemWallet}: ${await createOwnScope(created.systemWallet)}`);
+  await signedEdit({ owner, payer, wallet: created, plan: ownPlan, label: "move the wallet to its own scope" });
+
+  const [ownScope] = (
+    await call(SERVICE, "/v1/vector-wallets/discover", { owner: owner.address, through: 9, wallets: [created.wallet] })
+  ).wallets.filter((found) => found.address === created.wallet);
+  expect(
+    ownScope?.scopeKind === "own" && ownScope.migrated === true,
+    "discover lists the wallet under its own scope after the Migrate"
+  );
+
+  const join = {
+    interface: "chewing.glass/vector.migrate@^2",
+    implementation: "chewing.glass/vector.account.migrate@^2",
+    inputs: { vector: created.wallet, verifier: ED25519_VERIFIER, key: owner.address, scope: shared.scope, walletIndex: "4" },
+  };
+  const joinPlan = { spec: "sdp-intents@2", kind: "plan", intents: [join], payers: { fee: payer.address } };
+  await signedEdit({ owner, payer, wallet: created, plan: joinPlan, label: `join the shared scope ${shared.scope}` });
+  const [joined] = (
+    await call(SERVICE, "/v1/vector-wallets/discover", {
+      owner: owner.address,
+      through: 9,
+      scopes: [shared.scope],
+      wallets: [created.wallet],
+    })
+  ).wallets.filter((found) => found.address === created.wallet);
+  expect(
+    joined?.scopeKind === "shared" && joined.scope === shared.scope,
+    "discover lists the wallet in the shared scope after the second Migrate"
+  );
 }
 
 async function scopedWallet(owner, payer) {
@@ -609,6 +738,8 @@ async function scopedWallet(owner, payer) {
     `send from the scoped wallet: ${await transfer({ owner, payer, wallet: setup, relay: false })}`
   );
   console.log(`change the scope: ${await changeScope(owner, payer, setup)}`);
+
+  return setup;
 }
 
 /// Signs a legacy or v1 message with each signer that its header lists, sends it, and waits. A v1
@@ -645,10 +776,9 @@ async function createWithNewKey(owner, payer) {
   const verifier = await Verifier.load(
     readFileSync(new URL("../packages/sdp-intents-verifier/wasm/verifier.wasm", import.meta.url))
   );
-  const created = await call(SERVICE, "/v1/vector-wallets", {
+  const created = await call(SERVICE, "/v1/vector-wallets/create", {
     owner: owner.address,
     payer: payer.address,
-    scope: null,
     index: 1,
   });
   console.log(`create the wallet ${created.wallet}: ${await land(created.messageBytes, payer)}`);
@@ -706,7 +836,8 @@ try {
   await openWallet(owner, payer);
   if (!DEVNET) console.log(`create a mint with a generated key: ${await createWithNewKey(owner, payer)}`);
   await widenWallet(owner, payer);
-  await scopedWallet(owner, payer);
+  await customEntriesWallet(owner, payer);
+  await sharedScopeWallets(owner, payer, await scopedWallet(owner, payer));
   await mlDsaWallet(payer);
   await migrateWallet(payer);
 } catch (error) {

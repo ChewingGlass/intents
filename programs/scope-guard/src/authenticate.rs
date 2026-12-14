@@ -2,6 +2,7 @@ use anchor_lang::prelude::*;
 use pinocchio::sysvars::instructions::Instructions;
 use sdp_intents_spec::scope::GuardReceiptV1;
 use sdp_intents_spec::vector_identity::{VectorIdentityTail, VECTOR_IDENTITY_TAIL_LEN};
+use sdp_intents_spec::{Address as SpecAddress, REGISTRY_PROGRAM};
 use vector_signer::VectorAccount;
 
 pub(crate) const VECTOR: Address = Address::new_from_array(crate::CLUSTER.vector().0);
@@ -22,9 +23,11 @@ pub(super) fn authenticate_vector(vector: &AccountView, sysvar: &AccountView, re
     let (key, _) = vector_interface::key_and_added(&data).ok_or(ProgramError::InvalidAccountData)?;
     let tail = key.split_last_chunk::<VECTOR_IDENTITY_TAIL_LEN>().ok_or(ProgramError::InvalidAccountData)?.1;
     let identity = VectorIdentityTail::parse(tail).map_err(|_| ProgramError::InvalidAccountData)?;
-    require!(identity.scope == Some(receipt.scope), ProgramError::InvalidAccountData);
-
     let wallet = system_wallet(vector, &data)?;
+    let registry = Address::new_from_array(REGISTRY_PROGRAM.0);
+    let derive_own = |seeds: &[&[u8]]| Some(SpecAddress(Address::find_program_address(seeds, &registry).0.to_bytes()));
+    let scope = identity.scope.address(&SpecAddress(wallet.to_bytes()), derive_own);
+    require!(scope == Ok(receipt.scope), ProgramError::InvalidAccountData);
     require!(wallet.as_ref() == receipt.wallet.0, ProgramError::InvalidAccountData);
     let instructions = Instructions::try_from(sysvar)?;
     let current = instructions.get_instruction_relative(0)?;

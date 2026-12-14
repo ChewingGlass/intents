@@ -8,20 +8,20 @@ import { useMutation } from "@tanstack/react-query";
 import { useBook } from "@/devnet/queries";
 import { openAnotherWallet, type Session } from "@/devnet/session";
 import { useSession } from "@/devnet/session-context";
-import type { VectorWallet } from "@/devnet/vector";
+import { type IdentityScope, identityScopeOf, OWN_SCOPE, type VectorWallet } from "@/devnet/vector";
 import { Page } from "./Shell";
 import { TransactionFailure } from "./TransactionFailure";
 
 /// The wallets of the owner's key: each Vector account, with the label that its own book gives its
-/// vault. The owner opens another at the next index, in the default scope or in the scope of the
-/// account that acts now.
+/// vault. The owner opens another at the next index, with its own scope or under the shared scope of
+/// the account that acts now.
 export function WalletsPage(props: {
   onSwitch: (wallet: VectorWallet) => void;
   onOpened: (session: Session) => void;
 }) {
   const session = useSession();
   const opening = useMutation({
-    mutationFn: (scope: string | null) => openAnotherWallet(session, scope),
+    mutationFn: (scope: IdentityScope) => openAnotherWallet(session, scope),
     onSuccess: props.onOpened,
   });
 
@@ -46,16 +46,16 @@ export function WalletsPage(props: {
             size="sm"
             variant="secondary"
             loading={opening.isPending}
-            onClick={() => opening.mutate(null)}
+            onClick={() => opening.mutate(OWN_SCOPE)}
           >
             Open a new bunker
           </Button>
-          {session.wallet.scope !== null && (
+          {session.wallet.scope.kind === "shared" && (
             <Button
               size="sm"
               variant="secondary"
               loading={opening.isPending}
-              onClick={() => opening.mutate(session.wallet.scope)}
+              onClick={() => opening.mutate(identityScopeOf(session.wallet.scope))}
             >
               Open another under this scope
             </Button>
@@ -86,7 +86,7 @@ function WalletRow(props: {
       <span className="flex min-w-0 flex-1 flex-col gap-2xs">
         <span className="type-body-sm-strong">
           {label}
-          {props.wallet.scope !== null && <Badge tone="success"> Scoped</Badge>}
+          {props.wallet.scope.kind === "shared" && <Badge tone="info"> Shared scope</Badge>}
         </span>
         <Address value={props.wallet.vault} />
       </span>

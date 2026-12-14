@@ -7,6 +7,16 @@ use crate::region::Region;
 use crate::{Address, SpecError, ValueType};
 
 pub const SCOPE_SEED: &[u8] = b"scope";
+
+/// The seeds of a wallet's own scope, before the bump. The indexed scope has three seeds, so the two forms never
+/// share an address.
+pub fn own_scope_seeds(owner: &Address) -> [&[u8]; 2] {
+    [SCOPE_SEED, &owner.0]
+}
+pub const SCOPE_DEFAULTS_SEED: &[u8] = b"scope defaults";
+pub const SCOPE_DEFAULTS_DISCRIMINATOR: [u8; 8] = [188, 13, 147, 34, 65, 207, 102, 206];
+pub const SCOPE_DEFAULTS_VERSION: u8 = 1;
+pub const SCOPE_DEFAULTS_HEADER_LEN: usize = 18;
 pub const SCOPE_DISCRIMINATOR: [u8; 8] = [212, 27, 141, 63, 221, 164, 102, 214];
 pub const GUARD_BEFORE: [u8; 8] = [142, 55, 129, 79, 39, 84, 216, 227];
 pub const GUARD_AFTER: [u8; 8] = [234, 183, 18, 167, 66, 97, 101, 226];
@@ -239,6 +249,53 @@ const _: () = {
     assert!(core::mem::offset_of!(ScopeLimit, reserved) == 66);
 };
 
+/// The start of every wallet's own scope: its maximum message age and its entries.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Pod, Zeroable)]
+pub struct ScopeDefaultsHeader {
+    pub version: u8,
+    pub reserved: [u8; 3],
+    pub maximum_age: PodU32,
+    pub entries: PodU16,
+}
+
+const _: () = {
+    assert!(core::mem::size_of::<ScopeDefaultsHeader>() == SCOPE_DEFAULTS_HEADER_LEN - 8);
+    assert!(core::mem::align_of::<ScopeDefaultsHeader>() == 1);
+    assert!(core::mem::offset_of!(ScopeDefaultsHeader, version) == 0);
+    assert!(core::mem::offset_of!(ScopeDefaultsHeader, reserved) == 1);
+    assert!(core::mem::offset_of!(ScopeDefaultsHeader, maximum_age) == 4);
+    assert!(core::mem::offset_of!(ScopeDefaultsHeader, entries) == 8);
+};
+
+pub struct ScopeDefaults<'a> {
+    pub header: &'a ScopeDefaultsHeader,
+    pub entries: &'a [ScopeEntry],
+}
+
+impl<'a> ScopeDefaults<'a> {
+    pub fn parse(bytes: &'a [u8]) -> Result<Self, SpecError> {
+        let region = Region::new(bytes);
+        if region.slice(0, 8)? != SCOPE_DEFAULTS_DISCRIMINATOR {
+            return Err(SpecError::WrongKind);
+        }
+
+        let header: &ScopeDefaultsHeader = region.fixed(8)?;
+        if header.version != SCOPE_DEFAULTS_VERSION || header.reserved != [0; 3] {
+            return Err(SpecError::UnsupportedVersion);
+        }
+
+        let entries: &[ScopeEntry] =
+            bytemuck::try_cast_slice(bytes.get(SCOPE_DEFAULTS_HEADER_LEN..).ok_or(SpecError::Truncated)?)
+                .map_err(|_| SpecError::LengthMismatch)?;
+        if entries.len() != usize::from(header.entries.get()) {
+            return Err(SpecError::LengthMismatch);
+        }
+
+        Ok(Self { header, entries })
+    }
+}
+
 pub struct Scope<'a> {
     pub header: &'a ScopeHeader,
     pub entries: &'a [ScopeEntry],
@@ -279,17 +336,57 @@ mod tests {
 
     #[test]
     fn discriminators_match_their_names() {
-        for (name, discriminator) in
-            [("account:ScopeV1", SCOPE_DISCRIMINATOR), ("global:before", GUARD_BEFORE), ("global:after", GUARD_AFTER)]
-        {
+        for (name, discriminator) in [
+            ("account:ScopeV1", SCOPE_DISCRIMINATOR),
+            ("account:ScopeDefaultsV1", SCOPE_DEFAULTS_DISCRIMINATOR),
+            ("global:before", GUARD_BEFORE),
+            ("global:after", GUARD_AFTER),
+        ] {
             assert_eq!(Sha256::digest(name).get(..8), Some(discriminator.as_slice()));
         }
+    }
+
+    #[test]
+    fn the_own_scope_seeds_differ_in_length_from_the_indexed_seeds() {
+        let owner = Address([5; 32]);
+        let own = own_scope_seeds(&owner);
+        let indexed: [&[u8]; 3] = [SCOPE_SEED, &owner.0, &[0, 0]];
+        assert_eq!(own.len(), 2);
+        assert_eq!(indexed.len(), 3);
+        assert_eq!(own, [SCOPE_SEED, &owner.0[..]]);
+    }
+
+    #[test]
+    fn the_own_scope_address_is_not_an_indexed_scope_address() {
+        let registry = solana_address::Address::from_str_const("RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky");
+        let owner = Address([5; 32]);
+        let own = solana_address::Address::find_program_address(&own_scope_seeds(&owner), &registry).0;
+        let indexed = solana_address::Address::find_program_address(&[SCOPE_SEED, &owner.0, &[0, 0]], &registry).0;
+        assert_ne!(own, indexed);
     }
 
     proptest! {
         #[test]
         fn scope_parsing_never_panics(bytes in proptest::collection::vec(any::<u8>(), 0..1024)) {
             let _ = Scope::parse(&bytes);
+        }
+
+        #[test]
+        fn scope_defaults_parsing_never_panics(bytes in proptest::collection::vec(any::<u8>(), 0..1024)) {
+            let _ = ScopeDefaults::parse(&bytes);
+        }
+
+        #[test]
+        fn scope_defaults_round_trip(age in 120u32..=2_592_000) {
+            let header = ScopeDefaultsHeader {
+                version: SCOPE_DEFAULTS_VERSION,
+                maximum_age: PodU32::new(age),
+                ..ScopeDefaultsHeader::zeroed()
+            };
+            let bytes = [SCOPE_DEFAULTS_DISCRIMINATOR.as_slice(), bytes_of(&header)].concat();
+            let defaults = ScopeDefaults::parse(&bytes).unwrap();
+            prop_assert_eq!(defaults.header, &header);
+            prop_assert!(defaults.entries.is_empty());
         }
 
         #[test]

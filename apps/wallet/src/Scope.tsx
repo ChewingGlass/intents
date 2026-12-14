@@ -12,9 +12,8 @@ import { useState } from "react";
 
 import {
   describeEdit,
+  joinSharedScope,
   lockPermits,
-  moveToOwnScope,
-  ownScopeRules,
   SCOPE_LOCK_LABEL,
   type ScopeEdit,
   type ScopeView,
@@ -47,8 +46,8 @@ export function rulesOf(text: string): string[] {
 }
 
 /// The account's scope: the rules that its intents must match, the lock on changing them, and the
-/// guard. An account without a scope of its own runs under the default scope, which nobody can
-/// change. The page moves it to a scope that its vault creates.
+/// guard. An own scope is edited with the scope intents that the owner signs. A bunker can join a
+/// shared scope that someone else governs, or open a bunker under a new shared scope.
 export function ScopePage(props: {
   onLanded: (landed: Landed) => void;
   onOpened: (session: Session) => void;
@@ -65,76 +64,54 @@ export function ScopePage(props: {
 
   return (
     <Page title="Scope" description="The intents that this bunker runs.">
-      {session.wallet.scope === null ? (
-        <>
-          <DefaultScope scope={scope} onOpened={props.onOpened} onLanded={props.onLanded} />
-          <NewScopedWallet onOpened={props.onOpened} />
-        </>
-      ) : (
-        <ScopedWallet scope={scope} onLanded={props.onLanded} />
-      )}
+      <ScopedWallet scope={scope} onLanded={props.onLanded} />
+      <JoinSharedScope onOpened={props.onOpened} onLanded={props.onLanded} />
+      <NewScopedWallet onOpened={props.onOpened} />
     </Page>
   );
 }
 
-/// The default scope is frozen and has no authority. To run other intents, the bunker creates its
-/// own scope with the default rules and the added ones, then moves to it.
-function DefaultScope(props: {
-  scope: ScopeView;
+/// A bunker joins a shared scope with a `Migrate` to the same key. The shared scope then limits the
+/// bunker, and the bunker stops editing its own entries.
+function JoinSharedScope(props: {
   onOpened: (session: Session) => void;
   onLanded: (landed: Landed) => void;
 }) {
   const session = useSession();
-  const [added, setAdded] = useState("");
-  const rules = ownScopeRules(
-    props.scope.rules.map(({ rule }) => rule),
-    rulesOf(added)
-  );
-  const moving = useMutation({
-    mutationFn: () => moveToOwnScope(session, rules),
-    onSuccess: ({ signatures, session: moved }) => {
-      props.onOpened(moved);
-      const last = signatures.at(-1);
-      if (last !== undefined)
-        props.onLanded(landedOnDevnet("Moved the bunker to its own scope", last));
+  const [address, setAddress] = useState("");
+  const joining = useMutation({
+    mutationFn: () => joinSharedScope(session, address.trim()),
+    onSuccess: ({ signature, session: joined }) => {
+      props.onOpened(joined);
+      props.onLanded(landedOnDevnet("Moved the bunker to a shared scope", signature));
     },
   });
 
   return (
     <Card.Root size="sm" className="min-w-0">
-      <div className="flex items-center gap-2xs">
-        <Card.Description>Scope</Card.Description>
-        <Badge tone="info">Default</Badge>
-        <Badge tone="neutral">{SCOPE_LOCK_LABEL[props.scope.lock]}</Badge>
-      </div>
       <Card.Description>
-        Only the intents below run. Nobody can change the default scope. A signed text stays valid
-        for {props.scope.maximumAge} seconds at most.
+        Join a shared scope that someone else governs. The shared scope must allow the Vector
+        Migrate intent.
       </Card.Description>
-      <Rules scope={props.scope} busy canRemove={false} stage={() => undefined} />
       <Field.Root>
-        <Field.Label>Rules to add in your own scope</Field.Label>
+        <Field.Label>Shared scope address</Field.Label>
         <Input
-          id="scope-rules"
-          value={added}
-          placeholder="org:ore.com interface:chewing.glass/token.transfer@^1"
-          onChange={(e) => setAdded(e.target.value)}
+          id="shared-scope"
+          value={address}
+          placeholder="Scope address"
+          onChange={(e) => setAddress(e.target.value)}
         />
-        <Field.Description>
-          Each rule starts with org:, interface: or impl:. Separate rules with spaces. Your scope
-          holds the default rules and these rules.
-        </Field.Description>
       </Field.Root>
-      {moving.isError && (
-        <TransactionFailure error={moving.error} lead="The scope was not created: " />
+      {joining.isError && (
+        <TransactionFailure error={joining.error} lead="The bunker did not join: " />
       )}
       <Button
         className="self-start"
-        loading={moving.isPending}
-        disabled={rulesOf(added).length === 0}
-        onClick={() => moving.mutate()}
+        loading={joining.isPending}
+        disabled={address.trim() === ""}
+        onClick={() => joining.mutate()}
       >
-        Use your own scope
+        Join a shared scope
       </Button>
     </Card.Root>
   );
@@ -221,7 +198,9 @@ function ScopedWallet(props: { scope: ScopeView; onLanded: (landed: Landed) => v
     <Card.Root size="sm" className="min-w-0">
       <div className="flex items-center gap-2xs">
         <Card.Description>Scope</Card.Description>
-        <Badge tone="success">Scoped</Badge>
+        <Badge tone={session.wallet.scope.kind === "own" ? "success" : "info"}>
+          {session.wallet.scope.kind === "own" ? "Own scope" : "Shared scope"}
+        </Badge>
         <Badge tone="neutral">{SCOPE_LOCK_LABEL[scope.lock]}</Badge>
         {scope.guard !== null && <Badge tone="info">Guarded</Badge>}
       </div>
@@ -229,9 +208,14 @@ function ScopedWallet(props: { scope: ScopeView; onLanded: (landed: Landed) => v
         Only the intents below run. A signed text stays valid for {scope.maximumAge} seconds at
         most.
       </Card.Description>
+      {session.wallet.scope.kind === "shared" && (
+        <Card.Description className="wrap-anywhere">
+          Shared scope <Address value={scope.address} />
+        </Card.Description>
+      )}
       {!owns && (
         <Warning>
-          Another bunker holds this scope, so this bunker cannot change it. Its authority is{" "}
+          Another account holds this scope, so this bunker cannot change it. Its authority is{" "}
           {scope.authority}.
         </Warning>
       )}

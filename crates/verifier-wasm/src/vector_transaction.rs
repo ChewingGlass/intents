@@ -7,7 +7,7 @@ use std::num::NonZeroU64;
 use sdp_intents_bunker_wire::Invocation;
 use sdp_intents_check_call::vector::{pause_address, signature_buffer, GuardAccounts, VectorWallet};
 use sdp_intents_planner::{json::from_base58, AccountMeta, Instruction, Transaction};
-use sdp_intents_spec::vector_flow::FLOW_INVOCATION;
+use sdp_intents_spec::vector_flow::{BEGIN_FLOW_STEP, FLOW_INVOCATION};
 use sdp_intents_spec::{AccountRole, Address, END_INTENT, REGISTRY_PROGRAM};
 
 use crate::request_documents::error;
@@ -24,31 +24,67 @@ pub(crate) struct VectorLayout<'a> {
     pub(crate) guard: Option<GuardAccounts>,
 }
 
+/// What the transaction does: the steps of a flow in order, or the one step of a single intent.
 pub(crate) struct VectorOperation {
     pub(crate) issued_at: u64,
+    pub(crate) steps: Vec<VectorStep>,
+    /// The address that signs the calls: the Vector account or its system wallet.
+    pub(crate) authority: Address,
+    pub(crate) relay_lamports: Option<NonZeroU64>,
+}
+
+pub(crate) struct VectorStep {
     pub(crate) check_accounts: Vec<Address>,
     pub(crate) invocation: Invocation,
     /// The span as `begin_inner_intent` takes it, indexed into the check accounts after the fixed ones.
     pub(crate) span: Vec<u8>,
-    /// The address that signs the span's calls: the Vector account or its system wallet.
-    pub(crate) authority: Address,
-    pub(crate) relay_lamports: Option<NonZeroU64>,
+    /// The calls of the span and its `end_intent`, which any call after them follows.
+    pub(crate) calls: usize,
+    /// The hash that a `BeginFlowStep` holds of the step's text. The first step has none.
+    pub(crate) text_hash: Option<[u8; 32]>,
 }
 
 impl VectorLayout<'_> {
     pub(crate) fn read(&self, transaction: &Transaction) -> Result<VectorOperation, String> {
         let calls: Vec<&Instruction> = transaction.instructions.iter().filter(|ix| !ix.is_budget()).collect();
-        let [verify, advance, passthrough] = calls.as_slice() else {
+        let [verify, advance, first, staged @ ..] = calls.as_slice() else {
             return Err("the transaction is not one Vector Verify, Advance and Passthrough".to_owned());
         };
 
         self.check_advance(advance)?;
         let verified = self.verify_call(verify, &transaction.fee_payer)?;
-        let inner = self.passthrough_calls(passthrough)?;
-        let invocation = Invocation::decode(verified.invocation, &verified.check_accounts).map_err(error)?;
-        let passed = invocation.passed_span().map_err(error)?;
-        let indexed = verified.check_accounts.get(INNER_FIXED_ACCOUNTS..).ok_or("the check has too few accounts")?;
+        let inner = self.passthrough_calls(first)?;
         let authority = self.authority(&inner)?;
+        let first_step = self.step(&verified.first, &inner, authority, None)?;
+        let tail = inner.calls.get(first_step.calls..).ok_or("the Passthrough has no end_intent")?;
+        let relay_lamports = relay_payment(tail, authority, self.wallet.addresses.system, transaction)?;
+        let later = staged.chunks(2).map(|pair| match pair {
+            [begin, passthrough] => self.staged_step(begin, passthrough, authority, &verified),
+            _ => Err("a flow step is not a BeginFlowStep and a Passthrough".to_owned()),
+        });
+        let steps = std::iter::once(Ok(first_step)).chain(later).collect::<Result<Vec<_>, String>>()?;
+        if relay_lamports.is_some() && steps.len() > 1 {
+            return Err("a flow cannot pay a relay fee".to_owned());
+        }
+
+        if usize::from(verified.steps) != steps.len() {
+            return Err("the Verify counts another number of flow steps than the transaction holds".to_owned());
+        }
+
+        Ok(VectorOperation { issued_at: verified.issued_at, steps, authority, relay_lamports })
+    }
+
+    /// The step that `inner` holds: its span and its end, with the relay payment left in `inner`.
+    fn step(
+        &self,
+        check: &StepCheck<'_>,
+        inner: &InnerCalls,
+        authority: Address,
+        text_hash: Option<[u8; 32]>,
+    ) -> Result<VectorStep, String> {
+        let invocation = Invocation::decode(check.invocation, &check.accounts).map_err(error)?;
+        let passed = invocation.passed_span().map_err(error)?;
+        let indexed = check.accounts.get(INNER_FIXED_ACCOUNTS..).ok_or("the check has too few accounts")?;
         let vector_mode = authority == self.wallet.addresses.vector;
         let mut span = SpanWriter::new(indexed, authority, passed.writes(), passed.call_count());
         let mut calls = inner.calls.iter();
@@ -66,16 +102,53 @@ impl VectorLayout<'_> {
             return Err("the span is not followed by end_intent".to_owned());
         }
 
-        let relay_lamports = relay_payment(calls.as_slice(), authority, self.wallet.addresses.system, transaction)?;
+        let calls = usize::from(passed.call_count()).saturating_add(1);
 
-        Ok(VectorOperation {
-            issued_at: verified.issued_at,
-            check_accounts: verified.check_accounts,
-            invocation,
-            span,
-            authority,
-            relay_lamports,
-        })
+        Ok(VectorStep { check_accounts: check.accounts.clone(), invocation, span, calls, text_hash })
+    }
+
+    /// A later step of a flow: a `BeginFlowStep` that holds its check and the hash of its text, and the
+    /// `Passthrough` that runs it. The step signs as the first step does.
+    fn staged_step(
+        &self,
+        begin: &Instruction,
+        passthrough: &Instruction,
+        authority: Address,
+        verified: &VerifyCall<'_>,
+    ) -> Result<VectorStep, String> {
+        let wallet = self.wallet;
+        let vector = wallet.addresses.vector;
+        let guard = self
+            .guard
+            .into_iter()
+            .flat_map(|guard| [guard.program, guard.config, guard.counter, wallet.addresses.system]);
+        let fixed: Vec<Address> =
+            [vector, sysvar()?, REGISTRY_PROGRAM, vector, self.scope].into_iter().chain(guard).collect();
+        let addresses: Vec<Address> = begin.accounts.iter().map(|meta| meta.address).collect();
+        let accounts =
+            addresses.strip_prefix(fixed.as_slice()).ok_or("a BeginFlowStep names another wallet or scope")?;
+        let [tag, data @ ..] = begin.data.as_slice() else { return Err("a BeginFlowStep has no data".to_owned()) };
+        let (issued_at, data) = data.split_first_chunk::<8>().ok_or("a BeginFlowStep has no issue time")?;
+        let (text_hash, invocation) = data.split_first_chunk::<32>().ok_or("a BeginFlowStep has no text hash")?;
+        if begin.program != wallet.verifier
+            || *tag != BEGIN_FLOW_STEP
+            || u64::from_le_bytes(*issued_at) != verified.issued_at
+        {
+            return Err("a flow step is not a BeginFlowStep of the wallet's verifier at the signed time".to_owned());
+        }
+
+        let check = StepCheck { accounts: accounts.to_vec(), invocation };
+        let inner = self.passthrough_calls(passthrough)?;
+        if self.authority(&inner)? != authority {
+            return Err("the steps of a flow sign as different addresses".to_owned());
+        }
+
+        let step = self.step(&check, &inner, authority, Some(*text_hash))?;
+        if inner.calls.len() != step.calls {
+            return Err("a flow step runs calls after its end_intent".to_owned());
+        }
+
+        Ok(step)
     }
 
     fn check_advance(&self, advance: &Instruction) -> Result<(), String> {
@@ -129,14 +202,19 @@ impl VectorLayout<'_> {
             return Err("the Verify is not an unsigned text verification".to_owned());
         }
 
-        if matches!(invocation, [FLOW_INVOCATION, count, ..] if *count >= 2) {
-            return Err("the review takes one step, not a flow".to_owned());
-        }
+        let (steps, first_count, invocation) = match invocation {
+            [FLOW_INVOCATION, count, first_count, rest @ ..] if *count >= 2 => {
+                (*count, usize::from(*first_count), rest)
+            }
+            single => (1, check_accounts.len(), single),
+        };
+        let first_accounts =
+            check_accounts.get(..first_count).ok_or("the Verify counts too many accounts for its first step")?;
 
         Ok(VerifyCall {
             issued_at: u64::from_le_bytes(*issued_at),
-            check_accounts: check_accounts.to_vec(),
-            invocation,
+            first: StepCheck { accounts: first_accounts.to_vec(), invocation },
+            steps,
         })
     }
 
@@ -211,7 +289,14 @@ fn sysvar() -> Result<Address, String> {
 
 struct VerifyCall<'t> {
     issued_at: u64,
-    check_accounts: Vec<Address>,
+    first: StepCheck<'t>,
+    /// The number of steps of the flow, or one.
+    steps: u8,
+}
+
+/// The check accounts of a step and its compact invocation.
+struct StepCheck<'t> {
+    accounts: Vec<Address>,
     invocation: &'t [u8],
 }
 

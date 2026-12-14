@@ -1,5 +1,7 @@
 use std::num::NonZeroU64;
 
+use sha2::{Digest, Sha256};
+
 use solana_address::Address as SolanaAddress;
 
 use sdp_intents_bunker_text::vector::{
@@ -8,8 +10,10 @@ use sdp_intents_bunker_text::vector::{
 use sdp_intents_bunker_text::{MessageAge, MessageWindow};
 use sdp_intents_planner::{AccountMeta, Budget, Instruction, Plan, PlannedIntent, Transaction};
 use sdp_intents_registry_client::find_program_address;
+use sdp_intents_render::AtomicFlowText;
 use sdp_intents_spec::cluster::Cluster;
 use sdp_intents_spec::scope::{GuardTarget, GUARD_COUNTER_SEED};
+use sdp_intents_spec::vector_flow::{BEGIN_FLOW_STEP, FLOW_INVOCATION};
 use sdp_intents_spec::{AccountRole, Address, END_INTENT, REGISTRY_PROGRAM};
 
 use crate::check_call::{guarded_by_span, CheckCall, NewSigner, PdaSpan};
@@ -133,9 +137,33 @@ impl From<VectorCallError> for String {
     }
 }
 
-impl VectorCall {
-    pub fn from_plan(plan: &Plan, terms: &VectorTerms<'_>) -> Result<Self, VectorCallError> {
-        let [intent] = plan.intents.as_slice() else { return Err("a Vector call needs one checked plan".into()) };
+/// The text of an atomic flow, before the wallet's suffix. Each part is the text of one step, with its
+/// rent block and validity window.
+pub fn flow_text(signer: &Address, parts: &[&str]) -> Result<String, String> {
+    let mut flow = AtomicFlowText::new(signer);
+    parts.iter().try_for_each(|part| flow.push(part)).map_err(crate::text)?;
+
+    Ok(flow.finish())
+}
+
+/// The hash that a `BeginFlowStep` holds of its step's text.
+pub fn step_text_hash(text: &str) -> [u8; 32] {
+    Sha256::digest(text.as_bytes()).into()
+}
+
+/// One checked plan of a Vector call: its calls inside `Passthrough`, its check, and its text.
+struct Step {
+    calls: Vec<Instruction>,
+    check_accounts: Vec<AccountMeta>,
+    invocation: Vec<u8>,
+    text: String,
+    outer: Address,
+    new_signers: Vec<NewSigner>,
+}
+
+impl Step {
+    fn new(plan: &Plan, terms: &VectorTerms<'_>) -> Result<Self, VectorCallError> {
+        let [intent] = plan.intents.as_slice() else { return Err("a Vector step needs one checked plan".into()) };
         refuse_unplaced(plan, intent)?;
         let span = plan.transaction.instructions.get(intent.span.clone()).ok_or("missing checked span")?;
         let wallet = terms.wallet.addresses;
@@ -165,35 +193,123 @@ impl VectorCall {
             }
             false => String::new(),
         };
-        let part = format!("{}\n\n{rent}{}", intent.text, window.text());
-        let payer = plan.transaction.fee_payer;
-        let text = match terms.relay {
-            Some(relay) => vector_relay_message(&part, terms.cluster, &terms.wallet.nonce, relay, payer)
-                .ok_or("missing validity window")?,
-            None => format!("{part}{}", vector_message_suffix(terms.cluster, &terms.wallet.nonce)),
-        };
 
         if let Some(guard) = terms.guard {
-            let scope = terms.wallet.tail.scope.ok_or("a guard needs a scope")?;
+            let scope = terms.wallet.scope_address()?;
+            let payer = plan.transaction.fee_payer;
             GuardEnd { payer, system: wallet.system, scope, guard }.append(&mut end, span, raised);
         }
 
-        let mut calls: Vec<_> = span.iter().cloned().chain([end]).collect();
-        if let Some(relay) = terms.relay {
-            if outer != wallet.system {
-                return Err("a Vector administration span cannot pay a relay fee".into());
+        Ok(Self {
+            calls: span.iter().cloned().chain([end]).collect(),
+            check_accounts: check.accounts,
+            invocation,
+            text: format!("{}\n\n{rent}{}", intent.text, window.text()),
+            outer,
+            new_signers: check.new_signers,
+        })
+    }
+
+    /// The instruction that starts this step of a flow, and the `Passthrough` that runs it.
+    fn staged(&self, terms: &VectorTerms<'_>) -> Result<[Instruction; 2], String> {
+        let vector = terms.wallet.addresses.vector;
+        let guard = terms.guard.into_iter().flat_map(|guard| guard.metas(terms.wallet.addresses.system));
+        let accounts = [vector, SYSVAR, REGISTRY_PROGRAM, vector, terms.wallet.scope_address()?]
+            .into_iter()
+            .map(read)
+            .chain(guard)
+            .chain(self.check_accounts.iter().copied())
+            .collect();
+        let data =
+            [&[BEGIN_FLOW_STEP][..], &terms.issued_at.to_le_bytes(), &step_text_hash(&self.text), &self.invocation]
+                .concat();
+        let begin = Instruction { program: terms.wallet.verifier, accounts, data };
+
+        Ok([begin, passthrough(terms.core, vector, self.outer, &self.calls)?])
+    }
+}
+
+/// The first step's check, with the flow's step count in front, and every step's accounts once.
+fn flow_verify(terms: &VectorTerms<'_>, payer: Address, steps: &[Step]) -> Result<Instruction, VectorCallError> {
+    let [first, ..] = steps else { return Err("a flow needs steps".into()) };
+    let count = u8::try_from(steps.len()).map_err(crate::text)?;
+    let first_count = u8::try_from(first.check_accounts.len()).map_err(crate::text)?;
+    let accounts = steps.iter().skip(1).flat_map(|step| &step.check_accounts).fold(
+        first.check_accounts.clone(),
+        |mut all, meta| {
+            if all.iter().all(|known| known.address != meta.address) {
+                all.push(*meta);
             }
 
-            calls.push(payment(wallet.system, payer, relay));
+            all
+        },
+    );
+    let invocation = [&[FLOW_INVOCATION, count, first_count][..], &first.invocation].concat();
+
+    Ok(verify(terms, payer, accounts, &invocation)?)
+}
+
+impl VectorCall {
+    pub fn from_plan(plan: &Plan, terms: &VectorTerms<'_>) -> Result<Self, VectorCallError> {
+        Self::from_plans(core::slice::from_ref(plan), terms)
+    }
+
+    /// One call for the checked plans, in order. Several plans make an atomic flow: one text, one
+    /// signature and one transaction, in which each plan after the first has a `BeginFlowStep`.
+    pub fn from_plans(plans: &[Plan], terms: &VectorTerms<'_>) -> Result<Self, VectorCallError> {
+        let [first_plan, ..] = plans else { return Err("a Vector call needs a checked plan".into()) };
+        let steps = plans.iter().map(|plan| Step::new(plan, terms)).collect::<Result<Vec<_>, _>>()?;
+        let [first, later @ ..] = steps.as_slice() else { return Err("a Vector call needs a checked plan".into()) };
+        let wallet = terms.wallet.addresses;
+        let payer = first_plan.transaction.fee_payer;
+        if later.iter().any(|step| step.outer != first.outer) {
+            return Err("the steps of a Vector flow must use one signing address".into());
         }
 
-        let instructions = [
-            verify(terms, plan.transaction.fee_payer, check.accounts, &invocation)?,
+        if !later.is_empty() && terms.relay.is_some() {
+            return Err("a Vector flow cannot pay a relay fee".into());
+        }
+
+        let mut calls = first.calls.clone();
+        let text = match (terms.relay, later.is_empty()) {
+            (Some(relay), _) => {
+                if first.outer != wallet.system {
+                    return Err("a Vector administration span cannot pay a relay fee".into());
+                }
+
+                calls.push(payment(wallet.system, payer, relay));
+
+                vector_relay_message(&first.text, terms.cluster, &terms.wallet.nonce, relay, payer)
+                    .ok_or("missing validity window")?
+            }
+            (None, true) => format!("{}{}", first.text, vector_message_suffix(terms.cluster, &terms.wallet.nonce)),
+            (None, false) => {
+                let parts: Vec<&str> = steps.iter().map(|step| step.text.as_str()).collect();
+
+                format!(
+                    "{}{}",
+                    flow_text(&first.outer, &parts)?,
+                    vector_message_suffix(terms.cluster, &terms.wallet.nonce)
+                )
+            }
+        };
+
+        let verify = match later.is_empty() {
+            true => verify(terms, payer, first.check_accounts.clone(), &first.invocation)?,
+            false => flow_verify(terms, payer, &steps)?,
+        };
+        let staged = later.iter().map(|step| step.staged(terms)).collect::<Result<Vec<_>, _>>()?;
+        let instructions: Vec<Instruction> = [
+            verify,
             advance(terms.core, wallet.vector, None),
-            passthrough(terms.core, wallet.vector, outer, &calls)?,
-        ];
-        let transaction = Transaction { instructions: instructions.into(), ..plan.transaction.clone() };
-        let new_signers = signing_new_accounts(&transaction, &check.new_signers, wallet)?;
+            passthrough(terms.core, wallet.vector, first.outer, &calls)?,
+        ]
+        .into_iter()
+        .chain(staged.into_iter().flatten())
+        .collect();
+        let transaction = Transaction { instructions, ..first_plan.transaction.clone() };
+        let new_signers: Vec<NewSigner> = steps.into_iter().flat_map(|step| step.new_signers).collect();
+        let new_signers = signing_new_accounts(&transaction, terms.core, &new_signers, wallet)?;
 
         Ok(Self {
             transaction,
@@ -267,13 +383,14 @@ fn refuse_unplaced(plan: &Plan, intent: &PlannedIntent) -> Result<(), VectorCall
 /// sign the transaction. The wallet signs by seeds inside Vector, so it is never a new signer.
 fn signing_new_accounts(
     transaction: &Transaction,
+    core: Address,
     new_signers: &[NewSigner],
     wallet: VectorAddresses,
 ) -> Result<Vec<Address>, VectorCallError> {
     let addresses: Vec<Address> = new_signers.iter().map(|new| new.address).collect();
-    let passthrough = transaction.instructions.last().map(|ix| ix.accounts.as_slice()).unwrap_or_default();
+    let passthroughs = || transaction.instructions.iter().filter(|ix| ix.program == core).flat_map(|ix| &ix.accounts);
     let signs_passthrough =
-        |address: &Address| passthrough.iter().any(|meta| meta.address == *address && meta.role.signer());
+        |address: &Address| passthroughs().any(|meta| meta.address == *address && meta.role.signer());
 
     if let Some(address) = addresses.iter().find(|address| [wallet.vector, wallet.system].contains(address)) {
         return Err(VectorCallError::NewSignerIsWallet { address: *address });
@@ -319,8 +436,7 @@ fn verify(
         _ => Some(signature_buffer(&terms.wallet.verifier, &writer)?),
     };
     let fixed = fixed.into_iter().chain(buffer);
-    let accounts =
-        fixed.chain([terms.wallet.tail.effective_scope(terms.cluster)]).map(read).chain(guard).chain(check).collect();
+    let accounts = fixed.chain([terms.wallet.scope_address()?]).map(read).chain(guard).chain(check).collect();
     let data = [&[0][..], &terms.issued_at.to_le_bytes(), &[0, 0], invocation].concat();
 
     Ok(Instruction { program: terms.wallet.verifier, accounts, data })
@@ -397,6 +513,7 @@ mod tests {
 
     const FEE_PAYER: Address = Address([1; 32]);
     const MINT: Address = Address([2; 32]);
+    const CORE: Address = Address([8; 32]);
     const WALLET: VectorAddresses = VectorAddresses { vector: Address([3; 32]), system: Address([4; 32]) };
 
     fn signer(address: Address) -> AccountMeta {
@@ -410,7 +527,7 @@ mod tests {
     /// A Verify that the fee payer signs, then a passthrough whose accounts are `passed`.
     fn built(passed: Vec<AccountMeta>) -> Transaction {
         let verify = Instruction { program: Address([9; 32]), accounts: vec![signer(FEE_PAYER)], data: vec![] };
-        let passthrough = Instruction { program: Address([8; 32]), accounts: passed, data: vec![] };
+        let passthrough = Instruction { program: CORE, accounts: passed, data: vec![] };
 
         Transaction {
             fee_payer: FEE_PAYER,
@@ -424,7 +541,7 @@ mod tests {
     fn a_new_signer_signs_the_passthrough_beside_the_fee_payer() {
         let transaction = built(vec![read(WALLET.system), signer(MINT)]);
 
-        assert_eq!(signing_new_accounts(&transaction, &[new_signer(MINT)], WALLET), Ok(vec![MINT]));
+        assert_eq!(signing_new_accounts(&transaction, CORE, &[new_signer(MINT)], WALLET), Ok(vec![MINT]));
     }
 
     /// A new signer that does not sign, a new signer that is the wallet, and a signer that is no new
@@ -433,17 +550,20 @@ mod tests {
     fn every_other_signer_shape_is_refused() {
         let unsigned = built(vec![writable(MINT)]);
         assert_eq!(
-            signing_new_accounts(&unsigned, &[new_signer(MINT)], WALLET),
+            signing_new_accounts(&unsigned, CORE, &[new_signer(MINT)], WALLET),
             Err(VectorCallError::NewSignerUnsigned { address: MINT })
         );
 
         let wallet = built(vec![signer(WALLET.system)]);
         assert_eq!(
-            signing_new_accounts(&wallet, &[new_signer(WALLET.system)], WALLET),
+            signing_new_accounts(&wallet, CORE, &[new_signer(WALLET.system)], WALLET),
             Err(VectorCallError::NewSignerIsWallet { address: WALLET.system })
         );
 
         let other = built(vec![signer(MINT)]);
-        assert_eq!(signing_new_accounts(&other, &[], WALLET), Err(VectorCallError::OtherSigner { address: MINT }));
+        assert_eq!(
+            signing_new_accounts(&other, CORE, &[], WALLET),
+            Err(VectorCallError::OtherSigner { address: MINT })
+        );
     }
 }

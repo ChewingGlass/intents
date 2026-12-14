@@ -2,10 +2,17 @@
   "spec": "sdp-intents@2",
   "kind": "implementation",
   "id": "chewing.glass/vector.account.migrate",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/vector.migrate@^1",
-  "message": "migrate Vector account {inputs.vector} to verifier {inputs.verifier} with key {inputs.key} and scope {inputs.scope} at wallet index {inputs.walletIndex}",
+  "implements": "chewing.glass/vector.migrate@^2",
+  "applies": [
+    {
+      "value": "{inputs.scope}",
+      "present": true,
+      "message": "a migration without a scope runs through vector.account.migrateOwn"
+    }
+  ],
+  "message": "migrate Vector account {inputs.vector} to verifier {inputs.verifier} with key {inputs.key} and shared scope {inputs.scope} at wallet index {inputs.walletIndex}",
   "recipe": {
     "kind": "static",
     "accounts": [
@@ -47,6 +54,10 @@
           {
             "value": "{inputs.key}",
             "encoding": "address"
+          },
+          {
+            "value": "01",
+            "encoding": "hex"
           },
           {
             "value": "{inputs.scope}",

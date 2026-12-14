@@ -2,10 +2,10 @@
 import { base58 } from "@sdp/intents-client/encoding";
 import { describe, expect, it } from "vitest";
 
-import { lockPermits, ownScopeRules, parseScope } from "./scope";
+import { lockPermits, parseScope } from "./scope";
 
-/// A frozen scope with no authority, as the registry stores the default scope.
-function defaultScopeAccount(rules: readonly string[]): Uint8Array {
+/// A frozen scope with no authority.
+function frozenScopeAccount(rules: readonly string[]): Uint8Array {
   const bytes = new Uint8Array(148 + rules.length * 400);
   bytes.set([212, 27, 141, 63, 221, 164, 102, 214]);
   bytes[8] = 1;
@@ -22,10 +22,10 @@ function defaultScopeAccount(rules: readonly string[]): Uint8Array {
   return bytes;
 }
 
-describe("the default scope", () => {
-  it("reads as frozen, without an authority, with the default rules", () => {
+describe("a frozen scope", () => {
+  it("reads as frozen, without an authority, with its rules", () => {
     const rules = ["org:solana.org", "org:chewing.glass"];
-    const scope = parseScope("default", defaultScopeAccount(rules));
+    const scope = parseScope("frozen", frozenScopeAccount(rules));
 
     expect(scope.lock).toBe("frozen");
     expect(scope.authority).toBe(base58(new Uint8Array(32)));
@@ -33,13 +33,5 @@ describe("the default scope", () => {
     expect(scope.guard).toBeNull();
     expect(scope.rules.map(({ rule }) => rule)).toEqual(rules);
     expect(lockPermits(scope.lock, { kind: "widen", add: ["org:ore.com"] })).toBe(false);
-  });
-
-  it("keeps the default rules first in the rules of the wallet's own scope", () => {
-    expect(ownScopeRules(["org:a", "org:b"], ["org:c", "org:a"])).toEqual([
-      "org:a",
-      "org:b",
-      "org:c",
-    ]);
   });
 });

@@ -115,6 +115,46 @@ mod tests {
     use crate::test_support::*;
     use crate::EngineError;
 
+    const VECTOR_WITHDRAW: &str =
+        include_str!("../../../definitions/chewing.glass/implementations/vector/account/withdraw.json");
+    const SYSTEM_PROGRAM: &str = "11111111111111111111111111111111";
+    const VECTOR_PROGRAM: &str = "vectorcLBXJ2TuoKuUygkEi6FWqvBnbHDEDWoYamfjV";
+
+    /// The ids of the SOL transfer implementations that apply to a send from an account of `owner`.
+    fn sol_send_implementations(owner: &str) -> Vec<&'static str> {
+        let mut chain = MapChain::default();
+        chain.insert(address(FROM), address(owner), Vec::new());
+
+        [
+            ("chewing.glass/system.token.transfer", SYSTEM_TRANSFER, INTENT_SYSTEM_TRANSFER.to_owned()),
+            (
+                "chewing.glass/vector.account.withdraw",
+                VECTOR_WITHDRAW,
+                INTENT_SYSTEM_TRANSFER.replace("system.token.transfer@", "vector.account.withdraw@"),
+            ),
+        ]
+        .into_iter()
+        .filter(|(_, implementation, intent)| {
+            let documents = Compiled::compile(implementation, intent);
+
+            documents.recipe().unwrap().resolve(&chain).is_ok()
+        })
+        .map(|(id, _, _)| id)
+        .collect()
+    }
+
+    #[test]
+    fn a_sol_send_from_a_system_wallet_applies_to_the_system_transfer_only() {
+        assert_eq!(sol_send_implementations(SYSTEM_PROGRAM), ["chewing.glass/system.token.transfer"]);
+    }
+
+    #[test]
+    fn a_sol_send_from_a_vector_account_applies_to_the_withdrawal() {
+        let applying = sol_send_implementations(VECTOR_PROGRAM);
+
+        assert!(applying.contains(&"chewing.glass/vector.account.withdraw"), "{applying:?}");
+    }
+
     #[test]
     fn a_mint_of_another_program_breaks_the_owner_hint() {
         let documents = Compiled::compile(SPL_TOKEN_TRANSFER, INTENT_SPL_TRANSFER);

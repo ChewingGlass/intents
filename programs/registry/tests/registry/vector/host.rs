@@ -81,7 +81,7 @@ fn the_offchain_planner_lands_a_relay_send() {
         &programs.core,
         &programs.ed25519,
         setup.owner.pubkey().as_ref(),
-        VectorIdentityTail { scope: None, index: 0 },
+        VectorIdentityTail { scope: VectorScope::Own, index: 0 },
     )
     .unwrap();
     assert_eq!(derived.vector, spec_address(&vector));

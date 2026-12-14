@@ -8,7 +8,7 @@ use crate::{SignatureLocation, TextScheme};
 
 type PreparedKey = PreparedVerifyingKey<false>;
 const POLY_BYTES: usize = core::mem::size_of::<PreparedPoly>();
-pub const PREPARED_KEY_PADDING: [u8; 2] = [0; 2];
+pub const PREPARED_KEY_PADDING: [u8; 1] = [0; 1];
 const _: () = assert!(POLY_BYTES == vector_interface::EXPAND_LEN);
 const _: () = assert!((vector_interface::IDENTITY
     + TextMlDsa44::KEY_LEN

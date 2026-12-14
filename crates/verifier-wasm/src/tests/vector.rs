@@ -8,7 +8,7 @@ use sdp_intents_registry_client::{
     INTERFACE_DISCRIMINATOR, ORGANIZATION_DISCRIMINATOR, REGISTRY_PROGRAM, VERSION_DOCUMENT_OFFSET,
 };
 use sdp_intents_spec::cluster::Cluster;
-use sdp_intents_spec::vector_identity::{VectorIdentityTail, VECTOR_KEY_OFFSET};
+use sdp_intents_spec::vector_identity::{VectorIdentityTail, VectorScope, VECTOR_KEY_OFFSET};
 use sdp_intents_spec::{AccountRole, Intent};
 use serde_json::Value;
 
@@ -53,15 +53,15 @@ fn organization() -> Account {
     )
 }
 
-/// The frozen default scope of the localnet, without entries, as the registry stores it.
-fn default_scope() -> (Address, Option<Account>) {
+/// The own scope of `system`, without entries, as the registry stores it.
+fn own_scope(system: &Address) -> (Address, Option<Account>) {
     let mut data = vec![0; 148];
     data[..8].copy_from_slice(&sdp_intents_spec::scope::SCOPE_DISCRIMINATOR);
     data[8] = 1;
     data[9] = 2;
     data[78..82].copy_from_slice(&300u32.to_le_bytes());
 
-    (CLUSTER.default_scope(), Some(account(REGISTRY_PROGRAM, data)))
+    (sdp_intents_registry_client::own_scope_address(system).unwrap(), Some(account(REGISTRY_PROGRAM, data)))
 }
 
 fn clock() -> (Address, Option<Account>) {
@@ -83,7 +83,7 @@ fn wallet_account(programs: VectorPrograms) -> (Address, Account) {
     let seed = [21; 32];
     let (vector, bump) = bumped(&[b"vector", &seed], &programs.core);
     let (_, system_bump) = bumped(&[&vector.0], &programs.core);
-    let tail = VectorIdentityTail { scope: None, index: 0 }.bytes();
+    let tail = VectorIdentityTail { scope: VectorScope::Own, index: 0 }.bytes();
     let stored_len = u16::try_from(OWNER_KEY.len().checked_add(tail.len()).unwrap()).unwrap().to_le_bytes();
     let mut header = [[33; 32], seed, programs.ed25519.0].concat();
     header.extend_from_slice(&[0; 8]);
@@ -185,6 +185,11 @@ fn plan(intent: &[u8], versions: VersionAddresses, system: Address, text: &str) 
 
 impl Fixture {
     fn new() -> Self {
+        Self::with_steps(1)
+    }
+
+    /// A call whose transaction holds `steps` copies of the transfer, as one atomic flow when there are several.
+    fn with_steps(steps: usize) -> Self {
         let programs = VectorPrograms::for_cluster(CLUSTER);
         let (vector, wallet_account) = wallet_account(programs);
         let wallet = VectorWallet::read(programs, vector, wallet_account.owner, &wallet_account.data).unwrap();
@@ -212,12 +217,12 @@ impl Fixture {
             relay: None,
             guard: None,
         };
-        let call = VectorCall::from_plan(&plan, &terms).unwrap();
+        let call = VectorCall::from_plans(&vec![plan; steps], &terms).unwrap();
         let message = WireMessage::compile(&call.transaction, Hash::default(), MessageVersion::V1, &[]).unwrap();
         let chain = vec![
             (vector, Some(wallet_account.clone())),
             clock(),
-            default_scope(),
+            own_scope(&system),
             (versions.interface, Some(version(INTERFACE_DISCRIMINATOR, &compiled.interface.bytes))),
             (versions.implementation, Some(version(IMPLEMENTATION_DISCRIMINATOR, &compiled.implementation.bytes))),
             (organization_address(ORGANIZATION).unwrap(), Some(organization())),
@@ -229,7 +234,7 @@ impl Fixture {
             "wallet": base58(&vector),
             "signer": base58(&Address(OWNER_KEY)),
             "relay": false,
-            "plan": { "payers": { "fee": base58(&FEE_PAYER) }, "intents": [request_intent] },
+            "plan": { "payers": { "fee": base58(&FEE_PAYER) }, "intents": vec![request_intent; steps] },
             "text": call.text,
         });
 
@@ -262,6 +267,27 @@ fn a_vector_text_that_says_the_request_passes() {
     assert!(text.contains(&rent), "{text}");
     assert!(text.contains("\nValid: 2026-11-14 19:59:30 to 20:01:00 UTC\nNetwork: localnet\nNonce: "), "{text}");
     assert_eq!(answer["reviewed"]["serviceChosen"]["relayLamports"], Value::Null);
+}
+
+#[test]
+fn the_steps_of_a_flow_review_as_one_text() {
+    let fixture = Fixture::with_steps(2);
+    let answer = fixture.review(&fixture.request);
+    let text = answer["reviewed"]["text"].as_str().unwrap_or_else(|| panic!("{answer}"));
+
+    assert!(text.starts_with("Flow\nchewing.glass/system.token.transfer@1.0.3\n"), "{text}");
+    assert_eq!(text, fixture.request["text"]);
+    let single = Fixture::new();
+    let promises = |answer: &Value| answer["reviewed"]["guarantees"].as_array().map(Vec::len);
+    assert_eq!(promises(&answer), promises(&single.review(&single.request)).map(|count| count * 2), "{answer}");
+
+    let mut fewer = fixture.request.clone();
+    fewer["plan"]["intents"] = json!([requested(fixture.system)]);
+    assert_eq!(fixture.review(&fewer)["error"]["code"], "signingReview");
+
+    let mut other = fixture.request.clone();
+    other["plan"]["intents"][1]["inputs"]["amount"] = json!({ "decimal": "1.6" });
+    assert_eq!(fixture.review(&other)["error"]["code"], "signingReview");
 }
 
 #[test]

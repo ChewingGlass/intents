@@ -71,7 +71,7 @@ impl Scopes {
 }
 
 pub(crate) fn install(setup: &mut Setup, owner: Keypair, scope: Address) -> Result<(), Failure> {
-    let identity = identity(owner.pubkey().as_ref(), Some(scope), 0);
+    let identity = identity(owner.pubkey().as_ref(), VectorScope::Shared(spec_address(&scope)), 0);
     setup.wallet = VectorSigner::new(setup.verifier, &identity, |_| Ok(Vec::new()));
     setup.owner = owner;
     setup.scope = Some(scope);
@@ -323,7 +323,7 @@ fn a_text_for_one_index_fails_on_another_wallet_with_the_same_key_and_scope() {
     let statement = setup.prepare(&plan, None).unwrap();
     let signature = owner.sign_message(statement.text.as_bytes());
 
-    let other_identity = identity(owner.pubkey().as_ref(), Some(scope.key), 1);
+    let other_identity = identity(owner.pubkey().as_ref(), VectorScope::Shared(spec_address(&scope.key)), 1);
     setup.wallet = VectorSigner::new(setup.verifier, &other_identity, |_| Ok(Vec::new()));
     let other = setup.wallet.address();
     let other_wallet = setup.wallet.system_address();

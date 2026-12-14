@@ -27,11 +27,13 @@ the connect page only when setup fails, asks for funds, or finds no wallet to re
 ## Accounts, scopes and owners
 
 - One key opens many accounts, each at an index. `src/devnet/session.ts` finds them with
-  `POST /v1/vector-wallets/discover`: the derived indexes of the default scope and of each chosen scope,
+  `POST /v1/vector-wallets/discover`: the derived indexes of the own scope and of each shared scope that the owner joined,
   plus the accounts that this browser recorded. The page derives each address itself and drops any
   the service names that it cannot reproduce. The Wallets page switches and opens accounts.
-- A scope is a registry account that limits an account. The Scope page reads it, and edits go
-  through registry scope intents. An open account creates a scoped one with `POST .../setup`.
+- A scope is a registry account that limits an account. A new account has an own scope with the
+  registry's default entries, or joins a shared scope. The Scope page reads it, and the owner edits an
+  own scope with registry scope intents. A new account can start with custom entries, which one signed
+  plan applies. `POST .../setup` creates a shared scope and an account under it.
 - The Owner key page moves an account with Vector `Migrate` to a new Ed25519 key, after that key
   signs a test message.
 - An ML-DSA-44 owner needs a payer wallet that signs v1 transactions, which the page does not wire

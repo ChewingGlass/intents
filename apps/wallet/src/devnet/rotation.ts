@@ -12,14 +12,11 @@ import { fail } from "@/devnet/errors";
 import { plan, run, signPlanned } from "@/devnet/intent";
 import { OWNER_ED25519, type OwnerSigner } from "@/devnet/owner";
 import type { Session } from "@/devnet/session";
-import { ED25519_VERIFIER } from "@/devnet/vector";
+import { ED25519_VERIFIER, type IdentityScope, identityScopeOf } from "@/devnet/vector";
 import { recordWallet, rememberActiveWallet } from "@/devnet/wallet-records";
 import { ownerOf } from "@/devnet/wallets";
 
 const TEST_MESSAGE = "Rotation test: this key can sign. The message moves nothing.";
-
-/// The address that stands for the default scope in an intent's `scope` input.
-const DEFAULT_SCOPE_INPUT = "11111111111111111111111111111111";
 
 /// Connects the wallet `picked` beside the owner's wallet. The wallet that the page remembers stays
 /// the owner's until the migration lands.
@@ -62,22 +59,37 @@ export async function signRotationTestMessage(signer: OwnerSigner): Promise<void
     fail({ kind: "wallet", reason: `${signer.wallet.name} did not sign the test message.` });
 }
 
-/// The `Migrate` intent that moves the session's account to `newOwner`, in `scope` or in the scope
-/// that the account has.
-export function migrateIntent(session: Session, newOwner: string, scope = session.wallet.scope) {
+/// The `Migrate` intent that moves the session's account to `newOwner`. A shared scope names its
+/// account in `scope`. An own scope leaves `scope` out, and the own-scope implementation runs.
+export function migrateIntent(
+  session: Session,
+  newOwner: string,
+  scope: IdentityScope = identityScopeOf(session.wallet.scope)
+) {
   const { wallet } = session;
-
-  return {
-    interface: "chewing.glass/vector.migrate@^1",
-    implementation: "chewing.glass/vector.account.migrate@^1",
-    inputs: {
-      vector: wallet.address,
-      verifier: ED25519_VERIFIER,
-      key: newOwner,
-      scope: scope ?? DEFAULT_SCOPE_INPUT,
-      walletIndex: String(wallet.index),
-    },
+  const inputs = {
+    vector: wallet.address,
+    verifier: ED25519_VERIFIER,
+    key: newOwner,
+    walletIndex: String(wallet.index),
   };
+
+  switch (scope.kind) {
+    case "own":
+      return {
+        interface: "chewing.glass/vector.migrate@^2",
+        implementation: "chewing.glass/vector.account.migrateOwn@^1",
+        inputs,
+      };
+    case "shared":
+      return {
+        interface: "chewing.glass/vector.migrate@^2",
+        implementation: "chewing.glass/vector.account.migrate@^2",
+        inputs: { ...inputs, scope: scope.address },
+      };
+    default:
+      return scope satisfies never;
+  }
 }
 
 /// Signs and runs the `Migrate`, and returns the signature of the landed transaction and the session

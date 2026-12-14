@@ -44,7 +44,14 @@ vi.mock("@/devnet/passkey-vault/vault", async (importOriginal) => {
 });
 
 /// The wallet route of the last step. The open fails `openFailures` times.
-const chain = vi.hoisted(() => ({ opens: 0, openFailures: 0, owner: "owner" }));
+const chain = vi.hoisted(() => ({
+  opens: 0,
+  openFailures: 0,
+  owner: "owner",
+  /// The scope choice that each open received.
+  choices: [] as unknown[],
+  refusal: null as string | null,
+}));
 
 /// The page names the owner with `base58` before it connects, so the last answer is the owner.
 vi.mock("@sdp/intents-client/encoding", async (importOriginal) => {
@@ -61,8 +68,10 @@ vi.mock("@sdp/intents-client/encoding", async (importOriginal) => {
 });
 
 vi.mock("@/devnet/ml-dsa-44-wallet", () => ({
-  openPostQuantumWallet: async (owner: { address: string }) => {
+  openPostQuantumWallet: async (owner: { address: string }, _key: Uint8Array, choice: unknown) => {
     chain.opens++;
+    chain.choices.push(choice);
+    if (chain.refusal !== null) throw new Error(chain.refusal);
     if (chain.openFailures > 0) {
       chain.openFailures--;
       throw new Error("The wallet's account has not appeared yet.");
@@ -89,6 +98,8 @@ let storage: FakeIndexedDb;
 beforeEach(() => {
   chain.opens = 0;
   chain.openFailures = 0;
+  chain.choices = [];
+  chain.refusal = null;
   vault.enrolledSeeds = [];
   vault.enrolledSecrets = [];
   vault.outcome = { kind: "enrolled", credentialId: new Uint8Array(32), sync: "synced" };
@@ -219,6 +230,69 @@ describe("the create flow", () => {
 
     click("Go to your bunker");
     expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  async function reachTheOpenStep() {
+    renderOnboarding();
+    click("Create");
+    fireEvent.click(screen.getByRole("checkbox", { name: "I saved these 24 words" }));
+    click("Continue");
+    click("Create passkey");
+    await screen.findByText("Open your bunker");
+  }
+
+  const pickScope = (name: string) => fireEvent.click(screen.getByRole("radio", { name }));
+
+  it("opens with the default scope unless the person picks another", async () => {
+    await reachTheOpenStep();
+    expect((screen.getByRole("radio", { name: "Default" }) as HTMLInputElement).ariaChecked).toBe(
+      "true"
+    );
+
+    click("Open bunker");
+    await screen.findByRole("button", { name: "Go to your bunker" });
+
+    expect(chain.choices).toEqual([{ kind: "default" }]);
+  });
+
+  it("starts custom entries from the defaults and refuses a list that strands the bunker", async () => {
+    await reachTheOpenStep();
+    pickScope("Custom entries");
+    expect(screen.getByText("org:solana.org")).toBeTruthy();
+
+    click("Remove org:chewing.glass");
+    expect(screen.getByRole("alert").textContent).toContain("scope.widen");
+    expect(
+      (screen.getByRole("button", { name: "Open bunker" }) as HTMLButtonElement).disabled
+    ).toBe(true);
+
+    fireEvent.change(screen.getByLabelText("Entry to add"), { target: { value: "org:ore.com" } });
+    click("Add");
+    fireEvent.change(screen.getByLabelText("Entry to add"), {
+      target: { value: "org:chewing.glass" },
+    });
+    click("Add");
+    click("Open bunker");
+    await screen.findByRole("button", { name: "Go to your bunker" });
+
+    expect(chain.choices).toEqual([
+      { kind: "custom", entries: ["org:solana.org", "org:ore.com", "org:chewing.glass"] },
+    ]);
+  });
+
+  it("opens under a pasted scope address and shows the refusal of a missing scope", async () => {
+    chain.refusal = "The scope account does not exist.";
+    await reachTheOpenStep();
+    pickScope("Existing scope");
+    expect(
+      (screen.getByRole("button", { name: "Open bunker" }) as HTMLButtonElement).disabled
+    ).toBe(true);
+
+    fireEvent.change(screen.getByLabelText("Scope address"), { target: { value: "ScopeAddress" } });
+    click("Open bunker");
+    await screen.findByText("The scope account does not exist.");
+
+    expect(chain.choices).toEqual([{ kind: "existing", address: "ScopeAddress" }]);
   });
 
   it("states that a device-bound passkey does not sync", async () => {

@@ -20,6 +20,8 @@ import {
   createScopedWallet,
   createWallet,
   discoverWallets,
+  type IdentityScope,
+  OWN_SCOPE,
   type VectorWallet,
 } from "@/devnet/vector";
 import {
@@ -75,7 +77,7 @@ const VAULT_MINIMUM_LAMPORTS = 10_000_000n;
 const WALLET_RESERVE_LAMPORTS = 5_000n + 7_000_000n + 890_880n;
 const FUNDS_POLL_MS = 3000;
 
-/// The accounts that the owner's key opens in the default scope and in each scope that it chose.
+/// The accounts that the owner's key opens with an own scope and in each shared scope that it chose.
 export function findWallets(
   owner: OwnerSigner,
   access?: PostQuantumAccess
@@ -87,7 +89,7 @@ export function findWallets(
   );
 }
 
-/// The account to act as: the one that the owner used last, then the lowest index of the default scope.
+/// The account to act as: the one that the owner used last, then the lowest index with an own scope.
 export function accountToStart(
   owner: OwnerSigner,
   wallets: readonly VectorWallet[]
@@ -96,7 +98,7 @@ export function accountToStart(
 
   return (
     wallets.find((wallet) => wallet.address === last) ??
-    wallets.find((wallet) => wallet.scope === null) ??
+    wallets.find((wallet) => wallet.scope.kind === "own") ??
     wallets[0] ??
     null
   );
@@ -138,20 +140,20 @@ export async function startSession(owner: OwnerSigner, hooks: SetupHooks): Promi
   };
 }
 
-/// Opens the account at index 0 of the default scope. The owner's wallet signs and pays the transaction,
+/// Opens the account at index 0 with an own scope. The owner's wallet signs and pays the transaction,
 /// because the account does not exist yet to pay its own relay fee. An ML-DSA-44 owner's payer does.
 export async function openFirstWallet(
   owner: OwnerSigner,
   access?: PostQuantumAccess
 ): Promise<VectorWallet> {
-  return openWallet(owner, 0, null, access);
+  return openWallet(owner, 0, OWN_SCOPE, access);
 }
 
-/// Opens the account at `index` of `scope`, and records it so that discovery lists it.
+/// Opens the account at `index` under `scope`, and records it so that discovery lists it.
 export async function openWallet(
   owner: OwnerSigner,
   index: number,
-  scope: string | null,
+  scope: IdentityScope,
   access?: PostQuantumAccess
 ): Promise<VectorWallet> {
   const payer = access === undefined ? owner.address : access.payer.address;
@@ -248,22 +250,29 @@ export async function openScopedWallet(
   });
   for (const message of messages) await sendCompiledFromWallet(owner, message);
 
-  if (wallet.scope !== null) chooseScope(owner.address, wallet.scope);
+  chooseScope(owner.address, wallet.scope.address);
   recordWallet(owner.address, wallet.address);
   rememberActiveWallet(owner.address, wallet.address);
 
   return { owner, wallet, wallets: [...session.wallets, wallet] };
 }
 
-/// Opens the account at the next free index of `scope`, and funds its vault from the owner's wallet
-/// when the wallet can. Returns the session that acts as the new account.
-export async function openAnotherWallet(session: Session, scope: string | null): Promise<Session> {
+/// Opens the account at the next free index under `scope`, and funds its vault from the owner's
+/// wallet when the wallet can. Returns the session that acts as the new account.
+export async function openAnotherWallet(session: Session, scope: IdentityScope): Promise<Session> {
   const { owner } = session;
-  const taken = session.wallets.filter((wallet) => wallet.scope === scope);
+  const taken = session.wallets.filter((wallet) => sharesScope(wallet, scope));
   const index = Math.max(-1, ...taken.map((wallet) => wallet.index)) + 1;
   const wallet = await openWallet(owner, index, scope, session.postQuantum);
   await fundFromWallet(owner, wallet, { onNeedsFunds: () => undefined });
   rememberActiveWallet(owner.address, wallet.address);
 
   return { ...session, wallet, wallets: [...session.wallets, wallet] };
+}
+
+/// Every wallet with an own scope has its own account, so the own scopes share one index line.
+function sharesScope(wallet: VectorWallet, scope: IdentityScope): boolean {
+  return scope.kind === "own"
+    ? wallet.scope.kind === "own"
+    : wallet.scope.kind === "shared" && wallet.scope.address === scope.address;
 }

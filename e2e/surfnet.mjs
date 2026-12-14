@@ -171,10 +171,10 @@ export async function sendMessage(rpc, messageBytes, signer) {
   return rpc("sendTransaction", [transaction.toString("base64"), { encoding: "base64", preflightCommitment: "confirmed" }]);
 }
 
-/// Creates an open Vector wallet of `owner` at `index`. `payer` pays and signs the creation. It
+/// Creates a Vector wallet of `owner`, with its own scope, at `index`. `payer` pays and signs the creation. It
 /// answers the service's description of the wallet, with the signature of the creation.
 export async function createVectorWallet({ service, rpc, owner, payer, index = 0 }) {
-  const created = await call(service, "/v1/vector-wallets", { owner: owner.address, payer: payer.address, scope: null, index });
+  const created = await call(service, "/v1/vector-wallets/create", { owner: owner.address, payer: payer.address, index });
 
   return { ...created, signature: await sendMessage(rpc, created.messageBytes, payer) };
 }
@@ -246,8 +246,8 @@ export async function publishDefinitions(rpc, url, authority) {
 
   console.log("the registry holds every definition");
 
-  cli("create-default-scope", ...registry, "--cluster", "localnet");
-  console.log("the localnet default scope exists");
+  cli("set-scope-defaults", ...registry, "--cluster", "localnet");
+  console.log("the localnet scope defaults are written");
 }
 
 /// With `E2E_STABLE_KEYS=1`, each key comes from a hash of its name, so a key has the same address

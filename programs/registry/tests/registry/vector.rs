@@ -11,7 +11,7 @@ use sdp_intents_check_call::check_call::{CheckCall, PdaSpan};
 use sdp_intents_planner::Plan;
 use sdp_intents_program_testing::{budget_instructions, definitions, fixture_program, prepare};
 use sdp_intents_spec::loader::LOADER;
-use sdp_intents_spec::vector_identity::{VectorIdentityTail, VECTOR_KEY_OFFSET, VECTOR_VERIFIER_OFFSET};
+use sdp_intents_spec::vector_identity::{VectorIdentityTail, VectorScope, VECTOR_KEY_OFFSET, VECTOR_VERIFIER_OFFSET};
 use sdp_intents_vector_text::client::{CheckedSpan, Flow};
 use sdp_intents_vector_text::passthrough::{ADVANCE, PASSTHROUGH};
 use sdp_intents_vector_text::{vector_message_suffix, vector_relay_message, Cluster, VectorTextError, VECTOR_ID};
@@ -24,10 +24,10 @@ use crate::token::{associated_token_account, set_mint, set_token_account, token_
 mod administration;
 mod book_change;
 mod cancel;
-mod default_scope;
 pub(crate) mod guard;
 mod host;
 pub(crate) mod mldsa44;
+mod own_scope;
 mod pause;
 mod relay;
 mod relay_outflow;
@@ -68,7 +68,7 @@ impl Setup {
         Self::around(svm, published)
     }
 
-    /// A fixture whose default scope holds `rules`, not the localnet's rules.
+    /// A fixture whose scope defaults hold `rules`, not the localnet's rules.
     fn with_default_rules(
         interface: &'static str,
         implementation: &'static str,
@@ -80,9 +80,9 @@ impl Setup {
         Self::around_with(svm, published, rules)
     }
 
-    /// Adds the Vector programs and a wallet in the default scope to `svm`, which holds `published`.
+    /// Adds the Vector programs and a wallet in its own scope to `svm`, which holds `published`.
     pub(crate) fn around(svm: LiteSVM, published: Published) -> Result<Self, Failure> {
-        Self::around_with(svm, published, Cluster::Localnet.default_scope_rules())
+        Self::around_with(svm, published, Cluster::Localnet.scope_default_rules())
     }
 
     fn around_with(mut svm: LiteSVM, published: Published, default_rules: &[&str]) -> Result<Self, Failure> {
@@ -94,14 +94,15 @@ impl Setup {
         let payer = Keypair::new_from_array([0x85; 32]);
         let owner = open_owner();
         svm.airdrop(&payer.pubkey(), 5 * SOL).map_err(|error| failure(format!("{error:?}")))?;
-        let identity = identity(owner.pubkey().as_ref(), None, 0);
+        let identity = identity(owner.pubkey().as_ref(), VectorScope::Own, 0);
         let wallet = VectorSigner::new(VERIFIER, &identity, |_| Ok(Vec::new()));
         let pause = initialize_pause(&mut svm, &payer, &VERIFIER)?;
         let mut clock = svm.get_sysvar::<solana_clock::Clock>();
         clock.unix_timestamp = i64::try_from(NOW).map_err(|error| failure(error.to_string()))?;
         svm.set_sysvar(&clock);
-        default_scope::create(&mut svm, default_rules)?;
+        own_scope::set_defaults(&mut svm, default_rules)?;
         send(&mut svm, &wallet.initialize(&payer.pubkey()), &[&payer])?;
+        own_scope::create(&mut svm, &payer, &wallet.system_address())?;
         let recipient = Address::new_from_array([0x87; 32]);
         svm.airdrop(&recipient, SOL).map_err(|error| failure(format!("{error:?}")))?;
 
@@ -119,9 +120,9 @@ impl Setup {
         })
     }
 
-    /// The scope that governs the wallet: its own, or the default scope.
+    /// The scope that governs the wallet: the shared scope that it names, or its own.
     pub(crate) fn scope_address(&self) -> Address {
-        self.scope.unwrap_or_else(default_scope::address)
+        self.scope.unwrap_or_else(|| own_scope::address(&self.wallet.system_address()))
     }
 
     fn plan(&self, implementation: &str, from: Address, mint: Address, amount: u64) -> Result<Plan, Failure> {
@@ -181,8 +182,7 @@ impl Setup {
 
         let mut end = sdp_intents_message::solana_instruction(&end);
         if let Some(guard) = self.guard {
-            let scope = self.scope.ok_or_else(|| failure("missing scope".into()))?;
-            guard::append_end_accounts(&mut end, span, raised_writes, guard, scope)?;
+            guard::append_end_accounts(&mut end, span, raised_writes, guard, self.scope_address())?;
         }
 
         Ok(CheckedSpan {
@@ -191,6 +191,31 @@ impl Setup {
             check_accounts: registry_call.accounts,
             end,
             text: format!("{}\n\n{rent}{}", intent.text, window.text()),
+        })
+    }
+
+    /// One text for the plans, as an atomic flow.
+    pub(crate) fn prepare_flow(&mut self, plans: &[Plan]) -> Result<TextTransaction, Failure> {
+        let spans = plans.iter().map(|plan| self.checked_span(plan, false)).collect::<Result<Vec<_>, _>>()?;
+        let vector = self.wallet.address();
+        let payer = self.payer.pubkey();
+        let nonce = main_nonce(&self.svm, &vector)?;
+        let scope = self.scope_address();
+        let mut approval = self.wallet.at(nonce);
+        let flow = Flow::from_spans(&spans, &mut approval, &scope, &payer, NOW).map_err(failure)?;
+        let before = budget_instructions(BUDGET);
+        let options = Options { before: &before, after: &flow.after, valid_until: None };
+        let prepared = vector_signer::prepare(&[approval], &payer, &flow.first, &options)
+            .map_err(|error| failure(error.to_string()))?;
+
+        Ok(TextTransaction {
+            text: format!("{}{}", flow.text, vector_message_suffix(Cluster::Localnet, &nonce)),
+            prepared,
+            invocation: flow.invocation,
+            fixed: [SYSVAR, self.pause, registry::ID, vector].map(|key| AccountMeta::new_readonly(key, false)),
+            accounts: flow.check_accounts,
+            scope,
+            guard: self.guard,
         })
     }
 
@@ -258,7 +283,7 @@ impl Setup {
         self.svm.add_program(verifier, binary).map_err(|error| failure(format!("{error:?}")))?;
         self.pause = initialize_pause(&mut self.svm, &self.payer, &verifier)?;
         self.verifier = verifier;
-        let identity = identity(key, None, 0);
+        let identity = identity(key, VectorScope::Own, 0);
         let prepared_len = 20_544usize.saturating_add(sdp_intents_vector_text::PREPARED_KEY_PADDING.len());
         let identity_len =
             identity.len().checked_add(prepared_len).ok_or_else(|| failure("identity overflow".into()))?;
@@ -268,7 +293,8 @@ impl Setup {
             send(&mut self.svm, &[budget(), initialize], &[&self.payer])?;
         }
 
-        Ok(())
+        self.scope = None;
+        own_scope::create(&mut self.svm, &self.payer, &self.wallet.system_address())
     }
 }
 
@@ -312,19 +338,19 @@ fn lane_nonce(svm: &LiteSVM, address: &Address) -> Result<LaneNonce, Failure> {
     Ok(LaneNonce { address: *address, nonce: header.nonce })
 }
 
-pub(crate) fn identity(key: &[u8], scope: Option<Address>, index: u16) -> Vec<u8> {
-    let tail = VectorIdentityTail { scope: scope.as_ref().map(spec_address), index }.bytes();
+pub(crate) fn identity(key: &[u8], scope: VectorScope, index: u16) -> Vec<u8> {
+    let tail = VectorIdentityTail { scope, index }.bytes();
 
     [key, &tail].concat()
 }
 
-/// The key of the wallet that every fixture starts with, which has the default scope.
+/// The key of the wallet that every fixture starts with, which has its own scope.
 pub(crate) fn open_owner() -> Keypair {
     Keypair::new_from_array([0x86; 32])
 }
 
 /// The address that signs for the wallet of `owner` in `scope` at index 0, before the wallet exists.
-pub(crate) fn system_address(owner: &Keypair, scope: Option<Address>) -> Address {
+pub(crate) fn system_address(owner: &Keypair, scope: VectorScope) -> Address {
     VectorSigner::new(VERIFIER, &identity(owner.pubkey().as_ref(), scope, 0), |_| Ok(Vec::new())).system_address()
 }
 
@@ -448,7 +474,7 @@ fn vector_binary_matches_the_pinned_abi() {
     assert_eq!([ADVANCE, PASSTHROUGH], [0, 1]);
     assert_eq!(wallet.owner, VECTOR_ID);
     assert_eq!(wallet.data.get(VECTOR_VERIFIER_OFFSET..96), Some(VERIFIER.as_ref()));
-    assert_eq!(wallet.data.get(106..108), Some(&66u16.to_le_bytes()[..]));
+    assert_eq!(wallet.data.get(106..108), Some(&67u16.to_le_bytes()[..]));
     assert_eq!(wallet.data.get(VECTOR_KEY_OFFSET..144), Some(setup.owner.pubkey().as_ref()));
     assert_ne!(wallet.data.get(..32), Some(&[0; 32][..]));
 }
@@ -476,25 +502,8 @@ fn each_flow_step_closes_the_scratch_account_inside_its_passthrough() {
     let wallet = setup.wallet.system_address();
     setup.svm.airdrop(&wallet, 3 * SOL).unwrap();
     let plan = setup.plan("system.token.transfer", wallet, Address::default(), SOL).unwrap();
-    let spans = [setup.checked_span(&plan, false).unwrap(), setup.checked_span(&plan, false).unwrap()];
-    let vector = setup.wallet.address();
     let payer = setup.payer.pubkey();
-    let nonce = main_nonce(&setup.svm, &vector).unwrap();
-    let scope = setup.scope_address();
-    let mut approval = setup.wallet.at(nonce);
-    let flow = Flow::from_spans(&spans, &mut approval, &scope, &payer, NOW).unwrap();
-    let before = budget_instructions(BUDGET);
-    let options = Options { before: &before, after: &flow.after, valid_until: None };
-    let prepared = vector_signer::prepare(&[approval], &payer, &flow.first, &options).unwrap();
-    let statement = TextTransaction {
-        text: format!("{}{}", flow.text, vector_message_suffix(Cluster::Localnet, &nonce)),
-        prepared,
-        invocation: flow.invocation,
-        fixed: [SYSVAR, setup.pause, registry::ID, vector].map(|key| AccountMeta::new_readonly(key, false)),
-        accounts: flow.check_accounts,
-        scope: setup.scope_address(),
-        guard: None,
-    };
+    let statement = setup.prepare_flow(&[plan.clone(), plan]).unwrap();
     let signature = setup.owner.sign_message(statement.text.as_bytes());
     let transaction = statement.instructions(signature.as_ref(), None).unwrap();
     assert!(transaction.iter().all(|ix| ix.program_id != registry::ID));

@@ -2,10 +2,15 @@
   "spec": "sdp-intents@2",
   "kind": "implementation",
   "id": "chewing.glass/vector.account.withdraw",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/token.transfer@^1.1",
   "applies": [
+    {
+      "account": "{inputs.from}",
+      "owner": "vectorcLBXJ2TuoKuUygkEi6FWqvBnbHDEDWoYamfjV",
+      "message": "the source is not a Vector account"
+    },
     {
       "value": "{inputs.mint}",
       "equals": "11111111111111111111111111111111",
