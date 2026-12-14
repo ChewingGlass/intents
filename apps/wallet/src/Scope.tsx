@@ -7,27 +7,37 @@ import { Card } from "@solana/ui/card";
 import { Field } from "@solana/ui/field";
 import { Input } from "@solana/ui/input";
 import { List } from "@solana/ui/list";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
-
+import { Radio } from "@solana/ui/radio";
+import { RadioGroup } from "@solana/ui/radio-group";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type ReactNode, useState } from "react";
 import {
-  describeEdit,
-  joinSharedScope,
-  lockPermits,
   SCOPE_LOCK_LABEL,
-  type ScopeEdit,
+  type ScopeLock,
+  type ScopeRule,
   type ScopeView,
   scopeKey,
-  submitScopeChange,
   useScope,
 } from "@/devnet/scope";
+import {
+  draftEdits,
+  EMPTY_DRAFT,
+  landScopeAction,
+  planScopeAction,
+  rulesOf,
+  type ScopeAction,
+  type ScopeDraft,
+} from "@/devnet/scope-edit";
+import { limitTexts } from "@/devnet/scope-limits";
 import { openScopedWallet, type Session } from "@/devnet/session";
 import { useSession } from "@/devnet/session-context";
 import { type Landed, landedOnDevnet } from "./data";
 import { Page } from "./Shell";
+import { TextBox } from "./SignedText";
 import { TransactionFailure } from "./TransactionFailure";
 
 const LAMPORTS_PER_SOL = 1_000_000_000n;
+const LOCKS: readonly ScopeLock[] = ["editable", "narrowOnly", "frozen"];
 
 /// The lamports of a decimal amount of SOL with up to nine decimals, or `null` for other text.
 export function lamportsOf(sol: string): string | null {
@@ -40,14 +50,9 @@ export function lamportsOf(sol: string): string | null {
   return total === 0n ? null : total.toString();
 }
 
-/// Rules separated by spaces or commas, such as `org:chewing.glass`.
-export function rulesOf(text: string): string[] {
-  return text.split(/[\s,]+/).filter((rule) => rule !== "");
-}
-
 /// The account's scope: the rules that its intents must match, the lock on changing them, and the
-/// guard. An own scope is edited with the scope intents that the owner signs. A bunker can join a
-/// shared scope that someone else governs, or open a bunker under a new shared scope.
+/// guard. Each action is one text that the owner reviews and signs. The authority of an own scope is
+/// the bunker, so the owner edits it. A shared scope belongs to its authority.
 export function ScopePage(props: {
   onLanded: (landed: Landed) => void;
   onOpened: (session: Session) => void;
@@ -64,55 +69,402 @@ export function ScopePage(props: {
 
   return (
     <Page title="Scope" description="The intents that this bunker runs.">
-      <ScopedWallet scope={scope} onLanded={props.onLanded} />
-      <JoinSharedScope onOpened={props.onOpened} onLanded={props.onLanded} />
+      <CurrentScope scope={scope} />
+      <EditScope scope={scope} onLanded={props.onLanded} />
+      <MoveScope onLanded={props.onLanded} onOpened={props.onOpened} />
       <NewScopedWallet onOpened={props.onOpened} />
     </Page>
   );
 }
 
-/// A bunker joins a shared scope with a `Migrate` to the same key. The shared scope then limits the
-/// bunker, and the bunker stops editing its own entries.
-function JoinSharedScope(props: {
-  onOpened: (session: Session) => void;
-  onLanded: (landed: Landed) => void;
-}) {
-  const session = useSession();
-  const [address, setAddress] = useState("");
-  const joining = useMutation({
-    mutationFn: () => joinSharedScope(session, address.trim()),
-    onSuccess: ({ signature, session: joined }) => {
-      props.onOpened(joined);
-      props.onLanded(landedOnDevnet("Moved the bunker to a shared scope", signature));
-    },
+/// The limits of each rule, written from its interface. A rule without limits has no text.
+function useLimitTexts(rules: readonly ScopeRule[]): Map<string, string[]> {
+  const read = useQuery({
+    queryKey: ["scope-limits", rules.map(({ rule }) => rule)],
+    queryFn: async () =>
+      new Map(
+        await Promise.all(
+          rules.map(async ({ rule, limits }) => [rule, await limitTexts(rule, limits)] as const)
+        )
+      ),
+    retry: false,
   });
+
+  return read.data ?? new Map();
+}
+
+function CurrentScope(props: { scope: ScopeView }) {
+  const { scope } = props;
+  const session = useSession();
+  const limits = useLimitTexts(scope.rules);
 
   return (
     <Card.Root size="sm" className="min-w-0">
-      <Card.Description>
-        Join a shared scope that someone else governs. The shared scope must allow the Vector
-        Migrate intent.
+      <div className="flex items-center gap-2xs">
+        <Card.Description>Scope</Card.Description>
+        <Badge tone={session.wallet.scope.kind === "own" ? "success" : "info"}>
+          {session.wallet.scope.kind === "own" ? "Own scope" : "Shared scope"}
+        </Badge>
+        <Badge tone="neutral">{SCOPE_LOCK_LABEL[scope.lock]}</Badge>
+        {scope.guard !== null && <Badge tone="info">Guarded</Badge>}
+      </div>
+      <Card.Description className="wrap-anywhere">
+        Scope <Address value={scope.address} />. Governed by{" "}
+        {scope.authority === session.wallet.vault ? (
+          "this bunker"
+        ) : (
+          <Address value={scope.authority} />
+        )}
+        . A signed text stays valid for {scope.maximumAge} seconds at most.
       </Card.Description>
-      <Field.Root>
-        <Field.Label>Shared scope address</Field.Label>
-        <Input
-          id="shared-scope"
-          value={address}
-          placeholder="Scope address"
-          onChange={(e) => setAddress(e.target.value)}
-        />
-      </Field.Root>
-      {joining.isError && (
-        <TransactionFailure error={joining.error} lead="The bunker did not join: " />
+      {scope.rules.length === 0 ? (
+        <Card.Description>No rules, so the bunker runs no intent.</Card.Description>
+      ) : (
+        <List.Root aria-label="Scope rules">
+          {scope.rules.map(({ rule }) => (
+            <List.Item key={rule}>
+              <span className="min-w-0 flex-1 wrap-anywhere type-body-sm">
+                {rule}
+                {(limits.get(rule) ?? []).map((limit) => (
+                  <span key={limit} className="block text-subtle">
+                    {limit}
+                  </span>
+                ))}
+              </span>
+            </List.Item>
+          ))}
+        </List.Root>
       )}
-      <Button
-        className="self-start"
-        loading={joining.isPending}
-        disabled={address.trim() === ""}
-        onClick={() => joining.mutate()}
+      {scope.guard !== null && (
+        <Card.Description className="wrap-anywhere">
+          Guard <Address value={scope.guard.program} /> with its config{" "}
+          <Address value={scope.guard.config} />.
+        </Card.Description>
+      )}
+    </Card.Root>
+  );
+}
+
+function Warning(props: { children: ReactNode }) {
+  return (
+    <Alert.Root tone="warning">
+      <RiAlertFill aria-hidden />
+      <Alert.Description>{props.children}</Alert.Description>
+    </Alert.Root>
+  );
+}
+
+/// The text of `action`, planned by the service and checked by the page, and the button that signs
+/// it. The owner signs only the text shown here.
+function Review(props: {
+  action: ScopeAction;
+  landed: string;
+  onDone: (session: Session) => void;
+  onCancel: () => void;
+  onLanded: (landed: Landed) => void;
+}) {
+  const session = useSession();
+  const queryClient = useQueryClient();
+  const planned = useQuery({
+    queryKey: ["scope-review", session.wallet.address, JSON.stringify(props.action)],
+    queryFn: () => planScopeAction(session, props.action),
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+  });
+  const signing = useMutation({
+    mutationFn: async () => {
+      if (planned.data === undefined) throw new Error("The text is not ready.");
+
+      return landScopeAction(session, props.action, planned.data);
+    },
+    onSuccess: ({ signature, session: after }) => {
+      props.onLanded(landedOnDevnet(props.landed, signature));
+      void queryClient.invalidateQueries({ queryKey: scopeKey(session.wallet.scope.address) });
+      void queryClient.invalidateQueries({ queryKey: scopeKey(after.wallet.scope.address) });
+      void queryClient.invalidateQueries({ queryKey: ["plan"] });
+      props.onDone(after);
+    },
+  });
+
+  if (planned.isPending) return <p className="type-body-xs text-subtle">Preparing the text…</p>;
+  if (planned.isError)
+    return (
+      <>
+        <TransactionFailure error={planned.error} lead="The change cannot run: " />
+        <Button className="self-start" variant="ghost" size="sm" onClick={props.onCancel}>
+          Close
+        </Button>
+      </>
+    );
+
+  const { text, preview } = planned.data;
+
+  return (
+    <div className="flex min-w-0 flex-col gap-xs">
+      <Card.Description>You sign this text.</Card.Description>
+      <TextBox text={text.text} />
+      {preview.alsoRuns.length > 0 && (
+        <Card.Description>
+          The transaction also runs, without your signature: {preview.alsoRuns.join(" ")}
+        </Card.Description>
+      )}
+      {signing.isError && (
+        <TransactionFailure error={signing.error} lead="The scope change failed: " />
+      )}
+      <div className="flex gap-2xs">
+        <Button size="sm" loading={signing.isPending} onClick={() => signing.mutate()}>
+          Sign
+        </Button>
+        <Button size="sm" variant="ghost" disabled={signing.isPending} onClick={props.onCancel}>
+          Cancel
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/// The edits of the form, as one flow. Another account governs a shared scope, so the form is
+/// disabled and names the authority.
+function EditScope(props: { scope: ScopeView; onLanded: (landed: Landed) => void }) {
+  const { scope } = props;
+  const session = useSession();
+  const [draft, setDraft] = useState<ScopeDraft>(EMPTY_DRAFT);
+  const [action, setAction] = useState<ScopeAction | null>(null);
+  const governs = scope.authority === session.wallet.vault;
+  const ready = draftEdits(draft, { lock: scope.lock, maximumAge: scope.maximumAge });
+  const change = (next: Partial<ScopeDraft>) => {
+    setAction(null);
+    setDraft({ ...draft, ...next });
+  };
+  const toggle = (rule: string) =>
+    change({
+      remove: draft.remove.includes(rule)
+        ? draft.remove.filter((entry) => entry !== rule)
+        : [...draft.remove, rule],
+    });
+
+  return (
+    <Card.Root size="sm" className="min-w-0">
+      <Card.Title>Edit the scope</Card.Title>
+      {!governs && (
+        <Warning>
+          <span className="wrap-anywhere">
+            This bunker cannot edit the scope. <Address value={scope.authority} /> governs it.
+          </span>
+        </Warning>
+      )}
+      <fieldset disabled={!governs} className="flex min-w-0 flex-col gap-xs border-0 p-0">
+        <Field.Root>
+          <Field.Label>Add rules</Field.Label>
+          <Input
+            id="scope-entry"
+            value={draft.add}
+            placeholder="interface:chewing.glass/token.transfer@^1"
+            onChange={(e) => change({ add: e.target.value })}
+          />
+        </Field.Root>
+        {scope.rules.length > 0 && (
+          <div className="flex flex-wrap gap-2xs">
+            {scope.rules.map(({ rule }) => (
+              <Button
+                key={rule}
+                size="xs"
+                variant={draft.remove.includes(rule) ? "primary" : "secondary"}
+                aria-pressed={draft.remove.includes(rule)}
+                aria-label={`Remove ${rule}`}
+                onClick={() => toggle(rule)}
+              >
+                Remove {rule}
+              </Button>
+            ))}
+          </div>
+        )}
+        <Field.Root>
+          <Field.Label>Lock</Field.Label>
+          <RadioGroup
+            value={draft.lock}
+            aria-label="Lock"
+            onValueChange={(next) => {
+              const picked = LOCKS.find((lock) => lock === next);
+              change({ lock: picked ?? "keep" });
+            }}
+          >
+            {LOCKS.map((lock) => (
+              <Field.Item key={lock}>
+                <Radio.Root value={lock}>
+                  <Radio.Indicator />
+                </Radio.Root>
+                <Field.Label>{SCOPE_LOCK_LABEL[lock]}</Field.Label>
+              </Field.Item>
+            ))}
+          </RadioGroup>
+        </Field.Root>
+        <Field.Root>
+          <Field.Label>Maximum message age, in seconds</Field.Label>
+          <Input
+            id="scope-age"
+            value={draft.seconds}
+            placeholder={String(scope.maximumAge)}
+            onChange={(e) => change({ seconds: e.target.value })}
+          />
+        </Field.Root>
+        <GuardFields draft={draft} guarded={scope.guard !== null} change={change} />
+        <Field.Root>
+          <Field.Label>New authority</Field.Label>
+          <Input
+            id="scope-authority"
+            value={draft.authority}
+            placeholder="Address that governs the scope"
+            onChange={(e) => change({ authority: e.target.value })}
+          />
+        </Field.Root>
+      </fieldset>
+      {ready.problem !== null && <Warning>{ready.problem}</Warning>}
+      {action === null ? (
+        <Button
+          className="self-start"
+          disabled={!governs || ready.edits.length === 0 || ready.problem !== null}
+          onClick={() => setAction({ kind: "edit", edits: ready.edits })}
+        >
+          Review the change
+        </Button>
+      ) : (
+        <Review
+          action={action}
+          landed="Changed the bunker's scope"
+          onLanded={props.onLanded}
+          onCancel={() => setAction(null)}
+          onDone={() => {
+            setAction(null);
+            setDraft(EMPTY_DRAFT);
+          }}
+        />
+      )}
+    </Card.Root>
+  );
+}
+
+function GuardFields(props: {
+  draft: ScopeDraft;
+  guarded: boolean;
+  change: (next: Partial<ScopeDraft>) => void;
+}) {
+  const { draft, change } = props;
+
+  return (
+    <Field.Root>
+      <Field.Label>Guard</Field.Label>
+      <RadioGroup
+        value={draft.guard}
+        aria-label="Guard"
+        onValueChange={(next) =>
+          change({ guard: next === "clear" || next === "set" ? next : "keep" })
+        }
       >
-        Join a shared scope
-      </Button>
+        <Field.Item>
+          <Radio.Root value="keep">
+            <Radio.Indicator />
+          </Radio.Root>
+          <Field.Label>Keep</Field.Label>
+        </Field.Item>
+        {props.guarded && (
+          <Field.Item>
+            <Radio.Root value="clear">
+              <Radio.Indicator />
+            </Radio.Root>
+            <Field.Label>Remove the guard</Field.Label>
+          </Field.Item>
+        )}
+        <Field.Item>
+          <Radio.Root value="set">
+            <Radio.Indicator />
+          </Radio.Root>
+          <Field.Label>Set a guard</Field.Label>
+        </Field.Item>
+      </RadioGroup>
+      {draft.guard === "set" && (
+        <>
+          <Input
+            id="guard-program"
+            value={draft.guardProgram}
+            placeholder="Guard program address"
+            onChange={(e) => change({ guardProgram: e.target.value })}
+          />
+          <Input
+            id="guard-config"
+            value={draft.guardConfig}
+            placeholder="Guard config address"
+            onChange={(e) => change({ guardConfig: e.target.value })}
+          />
+        </>
+      )}
+    </Field.Root>
+  );
+}
+
+/// A move runs a `Migrate` to the same key. A bunker in a shared scope can return to its own scope,
+/// which the text creates when it does not exist. Any bunker can join a shared scope that allows
+/// the Vector Migrate intent.
+function MoveScope(props: {
+  onLanded: (landed: Landed) => void;
+  onOpened: (session: Session) => void;
+}) {
+  const session = useSession();
+  const [address, setAddress] = useState("");
+  const [action, setAction] = useState<ScopeAction | null>(null);
+  const shared = session.wallet.scope.kind === "shared";
+
+  return (
+    <Card.Root size="sm" className="min-w-0">
+      <Card.Title>Move the bunker</Card.Title>
+      {action === null ? (
+        <>
+          {shared && (
+            <Button
+              className="self-start"
+              variant="secondary"
+              onClick={() => setAction({ kind: "useOwn" })}
+            >
+              Use the own scope
+            </Button>
+          )}
+          <Field.Root>
+            <Field.Label>Shared scope address</Field.Label>
+            <Input
+              id="shared-scope"
+              value={address}
+              placeholder="Scope address"
+              onChange={(e) => setAddress(e.target.value)}
+            />
+            <Field.Description>
+              The shared scope must allow the Vector Migrate intent.
+            </Field.Description>
+          </Field.Root>
+          <Button
+            className="self-start"
+            disabled={address.trim() === ""}
+            onClick={() => setAction({ kind: "join", scope: address.trim() })}
+          >
+            Join a shared scope
+          </Button>
+        </>
+      ) : (
+        <Review
+          action={action}
+          landed={
+            action.kind === "useOwn"
+              ? "Moved the bunker to its own scope"
+              : "Moved the bunker to a shared scope"
+          }
+          onLanded={props.onLanded}
+          onCancel={() => setAction(null)}
+          onDone={(after) => {
+            setAction(null);
+            props.onOpened(after);
+          }}
+        />
+      )}
     </Card.Root>
   );
 }
@@ -168,156 +520,5 @@ function NewScopedWallet(props: { onOpened: (session: Session) => void }) {
         Create a scoped bunker
       </Button>
     </Card.Root>
-  );
-}
-
-function ScopedWallet(props: { scope: ScopeView; onLanded: (landed: Landed) => void }) {
-  const { scope } = props;
-  const session = useSession();
-  const queryClient = useQueryClient();
-  const [staged, setStaged] = useState<ScopeEdit | null>(null);
-  const submitting = useMutation({
-    mutationFn: (edit: ScopeEdit) => submitScopeChange(session, edit),
-    onSuccess: (signature) => {
-      setStaged(null);
-      props.onLanded(landedOnDevnet("Changed the bunker's scope", signature));
-      void queryClient.invalidateQueries({ queryKey: scopeKey(scope.address) });
-      void queryClient.invalidateQueries({ queryKey: ["plan"] });
-    },
-  });
-  const busy = submitting.isPending;
-  const stage = (edit: ScopeEdit) => {
-    submitting.reset();
-    setStaged(edit);
-  };
-  const owns = scope.authority === session.wallet.vault;
-  const canWiden = owns && lockPermits(scope.lock, { kind: "widen", add: [] });
-  const canNarrow = owns && lockPermits(scope.lock, { kind: "narrow", remove: [] });
-
-  return (
-    <Card.Root size="sm" className="min-w-0">
-      <div className="flex items-center gap-2xs">
-        <Card.Description>Scope</Card.Description>
-        <Badge tone={session.wallet.scope.kind === "own" ? "success" : "info"}>
-          {session.wallet.scope.kind === "own" ? "Own scope" : "Shared scope"}
-        </Badge>
-        <Badge tone="neutral">{SCOPE_LOCK_LABEL[scope.lock]}</Badge>
-        {scope.guard !== null && <Badge tone="info">Guarded</Badge>}
-      </div>
-      <Card.Description>
-        Only the intents below run. A signed text stays valid for {scope.maximumAge} seconds at
-        most.
-      </Card.Description>
-      {session.wallet.scope.kind === "shared" && (
-        <Card.Description className="wrap-anywhere">
-          Shared scope <Address value={scope.address} />
-        </Card.Description>
-      )}
-      {!owns && (
-        <Warning>
-          Another account holds this scope, so this bunker cannot change it. Its authority is{" "}
-          {scope.authority}.
-        </Warning>
-      )}
-      <Rules scope={scope} busy={busy} canRemove={canNarrow} stage={stage} />
-      {canWiden && <AddRule busy={busy} stage={stage} />}
-      {staged !== null && (
-        <div className="flex flex-col gap-2xs">
-          <Card.Description>{describeEdit(staged)}</Card.Description>
-          <div className="flex gap-2xs">
-            <Button size="sm" loading={busy} onClick={() => submitting.mutate(staged)}>
-              Sign the change
-            </Button>
-            <Button size="sm" variant="ghost" disabled={busy} onClick={() => setStaged(null)}>
-              Cancel
-            </Button>
-          </div>
-        </div>
-      )}
-      {submitting.isPending && (
-        <p className="type-body-xs text-subtle">Waiting for the scope change to land…</p>
-      )}
-      {submitting.isError && (
-        <TransactionFailure error={submitting.error} lead="The scope change failed: " />
-      )}
-      {scope.guard !== null && (
-        <Card.Description className="wrap-anywhere">
-          Guard <Address value={scope.guard.program} /> with its config{" "}
-          <Address value={scope.guard.config} />.
-        </Card.Description>
-      )}
-    </Card.Root>
-  );
-}
-
-function Warning(props: { children: React.ReactNode }) {
-  return (
-    <Alert.Root tone="warning">
-      <RiAlertFill aria-hidden />
-      <Alert.Description>{props.children}</Alert.Description>
-    </Alert.Root>
-  );
-}
-
-function Rules(props: {
-  scope: ScopeView;
-  busy: boolean;
-  canRemove: boolean;
-  stage: (edit: ScopeEdit) => void;
-}) {
-  if (props.scope.rules.length === 0)
-    return <Card.Description>No rules, so the bunker runs no intent.</Card.Description>;
-
-  return (
-    <List.Root aria-label="Scope rules">
-      {props.scope.rules.map(({ rule, limits }) => (
-        <List.Item key={rule}>
-          <span className="min-w-0 flex-1 wrap-anywhere type-body-sm">
-            {rule}
-            {limits > 0 && <span className="text-subtle"> · {limits} limits</span>}
-          </span>
-          {props.canRemove && (
-            <Button
-              size="xs"
-              variant="ghost"
-              aria-label={`Remove ${rule}`}
-              disabled={props.busy}
-              onClick={() => props.stage({ kind: "narrow", remove: [rule] })}
-            >
-              Remove
-            </Button>
-          )}
-        </List.Item>
-      ))}
-    </List.Root>
-  );
-}
-
-function AddRule(props: { busy: boolean; stage: (edit: ScopeEdit) => void }) {
-  const [text, setText] = useState("");
-
-  return (
-    <Field.Root>
-      <Field.Label>Add rules</Field.Label>
-      <div className="flex gap-2xs">
-        <Input
-          id="scope-entry"
-          className="min-w-0 flex-1"
-          value={text}
-          placeholder="interface:chewing.glass/token.transfer@^1"
-          onChange={(e) => setText(e.target.value)}
-        />
-        <Button
-          variant="secondary"
-          disabled={rulesOf(text).length === 0 || props.busy}
-          onClick={() => {
-            props.stage({ kind: "widen", add: rulesOf(text) });
-            setText("");
-          }}
-        >
-          Add
-        </Button>
-      </div>
-    </Field.Root>
   );
 }

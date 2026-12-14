@@ -112,6 +112,9 @@ export interface VectorPreview {
   keptOutputs: { name: string; kind: string; value: string }[];
   /// The unsigned transaction as v1 base64, which the page's review checks against the text.
   message: string;
+  /// What the transaction also runs without the owner's signature: permissionless setup of fixed
+  /// content that a Migrate needs, such as the creation of the wallet's own scope.
+  alsoRuns: string[];
 }
 
 const Preview = z.object({
@@ -121,6 +124,7 @@ const Preview = z.object({
   wallet: z.string(),
   systemWallet: z.string(),
   message: z.string(),
+  alsoRuns: z.array(z.string()).default([]),
   display: z
     .string()
     .transform((sentence) => [sentence])

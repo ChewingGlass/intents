@@ -2,7 +2,8 @@
 import { base58 } from "@sdp/intents-client/encoding";
 import { describe, expect, it } from "vitest";
 
-import { lockPermits, parseScope } from "./scope";
+import { parseScope } from "./scope";
+import { lockPermits } from "./scope-edit";
 
 /// A frozen scope with no authority.
 function frozenScopeAccount(rules: readonly string[]): Uint8Array {
