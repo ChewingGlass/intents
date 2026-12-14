@@ -13,7 +13,7 @@ use sdp_intents_spec::Address as SpecAddress;
 use crate::account::{scope_account, ScopeAccount, Wallet};
 use crate::passthrough::SigningMode;
 use crate::shape::{account, Shape};
-use crate::verify::{Operation, TextScheme};
+use crate::verify::{Operation, Relay, TextScheme};
 use crate::Deployment;
 
 pub(crate) const STAGED_STEP_INSTRUCTIONS: u8 = 2;
@@ -74,6 +74,12 @@ impl AsRef<[u8]> for Rendered<'_> {
     }
 }
 
+/// The text of the signed span and the relay fee that the span pays, if any.
+pub(crate) struct SpanText<'a> {
+    pub rendered: Rendered<'a>,
+    pub relay: Option<Relay>,
+}
+
 pub struct Context<'a, T: Deref<Target = [u8]>> {
     pub deployment: &'a Deployment<'a>,
     pub instructions: &'a Instructions<T>,
@@ -91,9 +97,14 @@ struct Policy {
 
 impl<T: Deref<Target = [u8]>> Context<'_, T> {
     #[inline(never)]
-    pub fn text<'a>(&self, steps: &Steps<'_>, first: First<'a>, issued_at: u64) -> Result<Rendered<'a>, ProgramError> {
+    pub(crate) fn text<'a>(
+        &self,
+        steps: &Steps<'_>,
+        first: First<'a>,
+        issued_at: u64,
+    ) -> Result<SpanText<'a>, ProgramError> {
         if steps.count == 1 {
-            return Ok(Rendered::Single(first.text));
+            return Ok(SpanText { rendered: Rendered::Single(first.text), relay: None });
         }
 
         let signer = match first.mode {
@@ -105,14 +116,23 @@ impl<T: Deref<Target = [u8]>> Context<'_, T> {
         append(&mut flow, &first.text)?;
         drop(first.text);
 
+        let mut relay = None;
         for step in 1..steps.count {
-            self.append_step(steps, step, &policy, &mut flow)?;
+            relay = self.append_step(steps, step, &policy, &mut flow)?;
         }
 
-        Ok(Rendered::Flow(flow.finish()))
+        Ok(SpanText { rendered: Rendered::Flow(flow.finish()), relay })
     }
 
-    fn append_step(&self, steps: &Steps<'_>, step: u8, policy: &Policy, flow: &mut AtomicFlowText) -> ProgramResult {
+    /// Only the last step can pay the relay fee, so the last call decides the flow's relay.
+    fn append_step(
+        &self,
+        steps: &Steps<'_>,
+        step: u8,
+        policy: &Policy,
+        flow: &mut AtomicFlowText,
+    ) -> Result<Option<Relay>, ProgramError> {
+        let last_step = steps.count.checked_sub(1) == Some(step);
         let offset =
             i64::from(step).checked_mul(i64::from(STAGED_STEP_INSTRUCTIONS)).ok_or(ProgramError::ArithmeticOverflow)?;
         let begin = self.instructions.get_instruction_relative(offset.saturating_add(1))?;
@@ -141,7 +161,7 @@ impl<T: Deref<Target = [u8]>> Context<'_, T> {
         };
         let args = StepArgs::read(data)?;
         let accounts = steps.step_accounts(&begin, first)?;
-        let operation = Operation::check(&shape, self.wallet, args.invocation, &accounts, false)?;
+        let operation = Operation::check(&shape, self.wallet, args.invocation, &accounts, last_step)?;
         if operation.mode != policy.mode || args.issued_at != policy.issued_at {
             return Err(ProgramError::InvalidArgument);
         }
@@ -150,8 +170,9 @@ impl<T: Deref<Target = [u8]>> Context<'_, T> {
             .intent(self.deployment.vector, &shape, self.scope)?
             .preview_passed_span(policy.issued_at, self.scope.check(self.vector, self.sysvar))?;
         args.check_text(&text)?;
+        append(flow, &text)?;
 
-        append(flow, &text)
+        Ok(operation.relay)
     }
 }
 
@@ -200,13 +221,34 @@ pub fn begin<S: TextScheme>(deployment: &Deployment<'_>, accounts: &[AccountView
     let wallet = Wallet::read(vector, deployment, S::KEY_LEN)?;
     let args = StepArgs::read(data)?;
     let scope = scope_account(&wallet.scope()?, remaining)?;
-    let operation = Operation::check(&shape, &wallet, args.invocation, scope.remaining, false)?;
+    let last_step = is_last_step(&instructions, deployment.verifier)?;
+    let operation = Operation::check(&shape, &wallet, args.invocation, scope.remaining, last_step)?;
     let begun = operation.intent(deployment.vector, &shape, scope)?.begin_for_passed_span(
         args.issued_at,
         scope.check(vector, sysvar),
-        None,
+        operation.declared_outflow(),
     )?;
     let text = begun.text()?;
 
     args.check_text(&text)
+}
+
+/// A step is the last one when no `BeginFlowStep` of this verifier follows its `Passthrough`.
+/// `verify` fixes the step count and refuses a fee on any other step. This check refuses it here too.
+fn is_last_step<T: Deref<Target = [u8]>>(
+    instructions: &Instructions<T>,
+    verifier: &Address,
+) -> Result<bool, ProgramError> {
+    let next = usize::from(instructions.load_current_index())
+        .checked_add(usize::from(STAGED_STEP_INSTRUCTIONS))
+        .ok_or(ProgramError::ArithmeticOverflow)?;
+    if next >= instructions.num_instructions() {
+        return Ok(true);
+    }
+
+    let later = instructions.load_instruction_at(next)?;
+    let begins_step =
+        later.get_program_id() == verifier && later.get_instruction_data().first() == Some(&BEGIN_FLOW_STEP);
+
+    Ok(!begins_step)
 }

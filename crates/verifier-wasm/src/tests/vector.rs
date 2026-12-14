@@ -11,6 +11,7 @@ use sdp_intents_spec::cluster::Cluster;
 use sdp_intents_spec::vector_identity::{VectorIdentityTail, VectorScope, VECTOR_KEY_OFFSET};
 use sdp_intents_spec::{AccountRole, Intent};
 use serde_json::Value;
+use std::num::NonZeroU64;
 
 use super::*;
 use crate::{request_documents::VersionAddresses, signing_review::signing_review_json};
@@ -190,6 +191,11 @@ impl Fixture {
 
     /// A call whose transaction holds `steps` copies of the transfer, as one atomic flow when there are several.
     fn with_steps(steps: usize) -> Self {
+        Self::with_relay(steps, None)
+    }
+
+    /// [`Self::with_steps`] that pays `relay` lamports to the fee payer after its last step.
+    fn with_relay(steps: usize, relay: Option<NonZeroU64>) -> Self {
         let programs = VectorPrograms::for_cluster(CLUSTER);
         let (vector, wallet_account) = wallet_account(programs);
         let wallet = VectorWallet::read(programs, vector, wallet_account.owner, &wallet_account.data).unwrap();
@@ -214,7 +220,7 @@ impl Fixture {
             issued_at: ISSUED_AT,
             now: NOW,
             maximum_age: MessageAge::DEFAULT,
-            relay: None,
+            relay,
             guard: None,
         };
         let call = VectorCall::from_plans(&vec![plan; steps], &terms).unwrap();
@@ -233,7 +239,7 @@ impl Fixture {
             "cluster": CLUSTER.name(),
             "wallet": base58(&vector),
             "signer": base58(&Address(OWNER_KEY)),
-            "relay": false,
+            "relay": relay.is_some(),
             "plan": { "payers": { "fee": base58(&FEE_PAYER) }, "intents": vec![request_intent; steps] },
             "text": call.text,
         });
@@ -288,6 +294,37 @@ fn the_steps_of_a_flow_review_as_one_text() {
     let mut other = fixture.request.clone();
     other["plan"]["intents"][1]["inputs"]["amount"] = json!({ "decimal": "1.6" });
     assert_eq!(fixture.review(&other)["error"]["code"], "signingReview");
+}
+
+#[test]
+fn a_flow_reviews_with_the_relay_fee_after_its_last_step() {
+    let relay = NonZeroU64::new(1_000);
+    let fixture = Fixture::with_relay(2, relay);
+    let answer = fixture.review(&fixture.request);
+    let text = answer["reviewed"]["text"].as_str().unwrap_or_else(|| panic!("{answer}"));
+
+    assert_eq!(text, fixture.request["text"]);
+    assert_eq!(text.matches("\nRelay: ").count(), 1, "{text}");
+    assert_eq!(answer["reviewed"]["serviceChosen"]["relayLamports"], "1000");
+
+    let mut unpaid = fixture.request.clone();
+    unpaid["relay"] = json!(false);
+    assert_eq!(fixture.review(&unpaid)["error"]["code"], "signingReview");
+}
+
+#[test]
+fn a_flow_review_refuses_a_relay_fee_on_a_step_that_is_not_the_last() {
+    let single_paid = Fixture::with_relay(1, NonZeroU64::new(1_000));
+    let mut fixture = Fixture::with_steps(2);
+    fixture.call.transaction.instructions[2] = single_paid.call.transaction.instructions[2].clone();
+    fixture.message =
+        WireMessage::compile(&fixture.call.transaction, Hash::default(), MessageVersion::V1, &[]).unwrap();
+    let mut request = fixture.request.clone();
+    request["relay"] = json!(true);
+
+    let answer = fixture.review(&request);
+    assert_eq!(answer["error"]["code"], "signingReview");
+    assert!(answer["error"]["message"].as_str().unwrap().contains("only the last step"), "{answer}");
 }
 
 #[test]

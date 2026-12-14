@@ -55,17 +55,20 @@ impl VectorLayout<'_> {
         let verified = self.verify_call(verify, &transaction.fee_payer)?;
         let inner = self.passthrough_calls(first)?;
         let authority = self.authority(&inner)?;
-        let first_step = self.step(&verified.first, &inner, authority, None)?;
-        let tail = inner.calls.get(first_step.calls..).ok_or("the Passthrough has no end_intent")?;
-        let relay_lamports = relay_payment(tail, authority, self.wallet.addresses.system, transaction)?;
+        let first_step =
+            ReadStep::new(self.step(&verified.first, &inner, authority, None)?, &inner, self, transaction)?;
         let later = staged.chunks(2).map(|pair| match pair {
-            [begin, passthrough] => self.staged_step(begin, passthrough, authority, &verified),
+            [begin, passthrough] => self.staged_step(begin, passthrough, authority, &verified, transaction),
             _ => Err("a flow step is not a BeginFlowStep and a Passthrough".to_owned()),
         });
-        let steps = std::iter::once(Ok(first_step)).chain(later).collect::<Result<Vec<_>, String>>()?;
-        if relay_lamports.is_some() && steps.len() > 1 {
-            return Err("a flow cannot pay a relay fee".to_owned());
+        let read = std::iter::once(Ok(first_step)).chain(later).collect::<Result<Vec<_>, String>>()?;
+        let (last, earlier) = read.split_last().ok_or("the transaction has no step")?;
+        if earlier.iter().any(|step| step.relay.is_some()) {
+            return Err("only the last step of a flow can pay a relay fee".to_owned());
         }
+
+        let relay_lamports = last.relay;
+        let steps: Vec<VectorStep> = read.into_iter().map(|read| read.step).collect();
 
         if usize::from(verified.steps) != steps.len() {
             return Err("the Verify counts another number of flow steps than the transaction holds".to_owned());
@@ -115,7 +118,8 @@ impl VectorLayout<'_> {
         passthrough: &Instruction,
         authority: Address,
         verified: &VerifyCall<'_>,
-    ) -> Result<VectorStep, String> {
+        transaction: &Transaction,
+    ) -> Result<ReadStep, String> {
         let wallet = self.wallet;
         let vector = wallet.addresses.vector;
         let guard = self
@@ -144,11 +148,8 @@ impl VectorLayout<'_> {
         }
 
         let step = self.step(&check, &inner, authority, Some(*text_hash))?;
-        if inner.calls.len() != step.calls {
-            return Err("a flow step runs calls after its end_intent".to_owned());
-        }
 
-        Ok(step)
+        ReadStep::new(step, &inner, self, transaction)
     }
 
     fn check_advance(&self, advance: &Instruction) -> Result<(), String> {
@@ -257,6 +258,26 @@ impl VectorLayout<'_> {
             (false, true) => Ok(self.wallet.addresses.system),
             (true, true) | (false, false) => Err("the Passthrough signing mode does not match its calls".to_owned()),
         }
+    }
+}
+
+/// A step and the relay payment that follows its `end_intent`.
+struct ReadStep {
+    step: VectorStep,
+    relay: Option<NonZeroU64>,
+}
+
+impl ReadStep {
+    fn new(
+        step: VectorStep,
+        inner: &InnerCalls,
+        layout: &VectorLayout<'_>,
+        transaction: &Transaction,
+    ) -> Result<Self, String> {
+        let tail = inner.calls.get(step.calls..).ok_or("the Passthrough has no end_intent")?;
+        let relay = relay_payment(tail, layout.authority(inner)?, layout.wallet.addresses.system, transaction)?;
+
+        Ok(Self { step, relay })
     }
 }
 

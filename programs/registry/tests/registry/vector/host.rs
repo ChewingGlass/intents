@@ -1,6 +1,6 @@
 use sdp_intents_check_call::relay_payer::{vector_fee, RELAY_BUDGET};
 use sdp_intents_check_call::vector::{
-    bind_message, derive_wallet, VectorCall, VectorPrograms, VectorTerms, VectorWallet,
+    bind_message, derive_wallet, GuardAccounts, VectorCall, VectorPrograms, VectorTerms, VectorWallet,
 };
 use sdp_intents_message::{MessageVersion, WireMessage};
 use sdp_intents_planner::Transaction;
@@ -27,6 +27,13 @@ pub(super) fn relayed_with_priority_fee(
     fee: u64,
     priority_fee_lamports: u64,
 ) -> Result<Transaction, Failure> {
+    let call = relay_call(setup, core::slice::from_ref(plan), NonZeroU64::new(fee))?;
+
+    relay_transaction(setup, &call, priority_fee_lamports, |_| {})
+}
+
+/// The call for `plans`, one step each, which pays `fee` after the last step.
+pub(super) fn relay_call(setup: &Setup, plans: &[Plan], fee: Option<NonZeroU64>) -> Result<VectorCall, Failure> {
     let programs = programs(setup);
     let vector = setup.wallet.address();
     let account = setup.svm.get_account(&vector).ok_or_else(|| failure("missing vector".into()))?;
@@ -39,14 +46,30 @@ pub(super) fn relayed_with_priority_fee(
         issued_at: NOW,
         now: NOW,
         maximum_age: MessageAge::DEFAULT,
-        relay: NonZeroU64::new(fee),
-        guard: None,
+        relay: fee,
+        guard: setup.guard.map(|[program, config, counter, _]| GuardAccounts {
+            program: spec_address(&program),
+            config: spec_address(&config),
+            counter: spec_address(&counter),
+        }),
     };
-    let call = VectorCall::from_plan(plan, &terms).map_err(|error| failure(error.into()))?;
+
+    VectorCall::from_plans(plans, &terms).map_err(|error| failure(error.into()))
+}
+
+/// The owner signs the text of `call`. `edit` changes the signed transaction before the nonce binds it.
+pub(super) fn relay_transaction(
+    setup: &Setup,
+    call: &VectorCall,
+    priority_fee_lamports: u64,
+    edit: impl FnOnce(&mut Transaction),
+) -> Result<Transaction, Failure> {
+    let programs = programs(setup);
     let signature: [u8; 64] = setup.owner.sign_message(call.text.as_bytes()).into();
     let mut transaction = call.signed_transaction(&signature).map_err(failure)?;
     transaction.budget = RELAY_BUDGET;
     transaction.priority_fee_lamports = priority_fee_lamports;
+    edit(&mut transaction);
 
     let decoded = as_relayed(setup, &transaction)?;
     bind_message(&mut transaction, &decoded, &programs.ed25519, &call.nonce).map_err(failure)?;

@@ -360,20 +360,20 @@ impl VectorReview<'_> {
         }))
     }
 
-    /// The signed text: the one step, the steps as an atomic flow, or the step with its relay fee.
+    /// The signed text: the one step or the steps as an atomic flow, with the relay fee if the last step pays one.
     fn finish(&self, steps: &[ReviewedStep]) -> Result<Review, String> {
         let system = self.wallet.addresses.system;
         let cluster = self.expected.cluster;
         let nonce = &self.wallet.nonce;
         let parts: Vec<&str> = steps.iter().map(|step| step.text.as_str()).collect();
-        let text = match (self.operation.relay_lamports, parts.as_slice()) {
-            (Some(amount), [part]) => vector_relay_message(part, cluster, nonce, amount, self.transaction.fee_payer)
+        let unpaid_text = match parts.as_slice() {
+            [part] => (*part).to_owned(),
+            _ => flow_text(&self.operation.authority, &parts)?,
+        };
+        let text = match self.operation.relay_lamports {
+            Some(amount) => vector_relay_message(&unpaid_text, cluster, nonce, amount, self.transaction.fee_payer)
                 .ok_or("the text has no validity window")?,
-            (None, [part]) => format!("{part}{}", vector_message_suffix(cluster, nonce)),
-            (None, _) => {
-                format!("{}{}", flow_text(&self.operation.authority, &parts)?, vector_message_suffix(cluster, nonce))
-            }
-            (Some(_), _) => return Err("a flow cannot pay a relay fee".to_owned()),
+            None => format!("{unpaid_text}{}", vector_message_suffix(cluster, nonce)),
         };
 
         if text != self.expected.service_text {

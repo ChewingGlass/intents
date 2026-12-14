@@ -98,11 +98,10 @@ fn verify_intent<S: TextScheme>(
     let shape = Shape::check(&instructions, deployment, vector.address(), nonce_or_vector.address(), steps.count)?;
     let nonce = wallet.effective_nonce(shape.has_lane.then_some(nonce_or_vector))?;
     let operation = Operation::check(&shape, &wallet, steps.invocation, steps.first, steps.count == 1)?;
-    let outflow = operation.relay.as_ref().map(|relay| relay.amount);
     let begun = operation.intent(deployment.vector, &shape, scope)?.begin_for_passed_span(
         args.issued_at,
         scope.check(vector, sysvar),
-        outflow,
+        operation.declared_outflow(),
     )?;
     let first = begun.text()?;
     let context = flow::Context {
@@ -115,10 +114,12 @@ fn verify_intent<S: TextScheme>(
         sysvar,
     };
     let first = flow::First { text: first, mode: operation.mode };
-    let part = context.text(&steps, first, args.issued_at)?;
+    let span = context.text(&steps, first, args.issued_at)?;
+    let part = span.rendered;
+    let relay = operation.relay.as_ref().or(span.relay.as_ref());
     let suffix;
     let paid_text;
-    let parts: &[&[u8]] = if let Some(relay) = operation.relay.as_ref() {
+    let parts: &[&[u8]] = if let Some(relay) = relay {
         let intent = core::str::from_utf8(part.as_ref()).map_err(|_| ProgramError::InvalidInstructionData)?;
         paid_text = text::vector_relay_message(intent, deployment.cluster, &nonce, relay.amount, relay.recipient)
             .ok_or(ProgramError::InvalidInstructionData)?;
@@ -175,13 +176,13 @@ pub(crate) struct Operation<'a> {
     check: Vec<u8>,
     system: Address,
     pub(crate) mode: SigningMode,
-    relay: Option<Relay>,
+    pub(crate) relay: Option<Relay>,
     end: span::EndCall,
 }
 
-struct Relay {
-    amount: NonZeroU64,
-    recipient: SpecAddress,
+pub(crate) struct Relay {
+    pub(crate) amount: NonZeroU64,
+    pub(crate) recipient: SpecAddress,
 }
 
 impl<'a> Operation<'a> {
@@ -217,6 +218,11 @@ impl<'a> Operation<'a> {
         let relay = span.fee.map(|amount| Relay { amount, recipient: SpecAddress(payer.address().to_bytes()) });
 
         Ok(Self { accounts, check, system: *wallet.system(), mode: span.mode, relay, end: span.end })
+    }
+
+    /// The relay fee that the guard counts as an outflow of the span.
+    pub(crate) fn declared_outflow(&self) -> Option<NonZeroU64> {
+        self.relay.as_ref().map(|relay| relay.amount)
     }
 
     pub(crate) fn intent<'b>(

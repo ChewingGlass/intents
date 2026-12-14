@@ -1,6 +1,7 @@
 // A Vector wallet through the service. An Ed25519 owner creates a wallet with its own scope, which holds
 // the registry's default entries, and widens the scope with a `scope.widen` that the owner signs. The
-// owner creates a wallet with custom entries (the create, then one signed text with a widen and a narrow), a wallet in a
+// owner creates a wallet with custom entries (the create, then one signed text with a widen and a narrow, which
+// also runs through Kora as one flow with one relay fee), a wallet in a
 // shared scope, and a wallet in a scope that does not exist, which the service refuses. A wallet leaves
 // a shared scope for its own scope and joins one again with a Migrate, and a Migrate rotates a key.
 // An ML-DSA-44 owner creates a wallet with its own scope. The owner signs the text of a SOL transfer
@@ -646,6 +647,48 @@ async function customEntriesWallet(owner, payer) {
   console.log(`send under the custom entries: ${await transfer({ owner, payer, wallet: created, relay: false })}`);
 }
 
+/// A wallet with custom entries through Kora: the plan of the intents-client helper has no external
+/// fee payer, so the widen and the narrow run as one flow that pays the relay fee once, after its
+/// last step.
+async function relayedCustomEntriesWallet(owner, payer) {
+  const created = await createOwn(owner, payer, 6);
+  const entries = ["org:chewing.glass", "org:ore.com"];
+  const { payers, ...plan } = ownScopeEditPlan({
+    systemWallet: created.systemWallet,
+    scope: created.scope,
+    defaults: SCOPE_DEFAULT_RULES,
+    entries,
+    payer: payer.address,
+    maxRent: SCOPE_RENT_CAP,
+  });
+  expect(plan.intents.length === 2 && payers !== undefined, "the custom entries are a widen and a narrow in one plan");
+
+  const prepared = await call(SERVICE, "/v1/vector-wallets/prepare", { wallet: created.wallet, plan, relay: true });
+  console.log(prepared.text);
+  expect(prepared.text.startsWith("Flow\n"), "the two intents are one flow text");
+  expect(prepared.text.match(/^Relay: /gm)?.length === 1, "the flow text states the relay fee once");
+  expect(
+    prepared.text.indexOf("\nRelay: ") < prepared.text.indexOf("\nNetwork: "),
+    "the relay line comes before the network line"
+  );
+
+  const relay = SOL_LINE("Relay", prepared.text);
+  const before = await balance(created.systemWallet);
+  const signature = Buffer.from(await owner.sign(new TextEncoder().encode(prepared.text))).toString("base64");
+  const submitted = await call(SERVICE, "/v1/vector-wallets/submit", { preview: prepared.preview, signature });
+  expect(typeof submitted.signature === "string", "Kora sends the flow");
+  const landed = await confirmed(submitted.signature);
+  expect((await landedVersion(landed)) === 1, "the flow lands as v1");
+
+  const spent = before - (await balance(created.systemWallet));
+  expect(
+    spent >= toLamports(relay) && spent <= toLamports(relay) + BigInt(SCOPE_RENT_CAP),
+    `the system wallet paid the relay fee once, and the scope rent within the cap (${spent} lamports)`
+  );
+  await expectScope(created, entries, "the scope holds the custom entries");
+  console.log(`custom entries of the own scope ${created.scope} through Kora: ${landed}`);
+}
+
 /// A wallet in an existing shared scope, a create that names no scope account, and a wallet that
 /// leaves the shared scope for its own scope and joins it again with a Migrate.
 async function sharedScopeWallets(owner, payer, shared) {
@@ -837,6 +880,7 @@ try {
   if (!DEVNET) console.log(`create a mint with a generated key: ${await createWithNewKey(owner, payer)}`);
   await widenWallet(owner, payer);
   await customEntriesWallet(owner, payer);
+  await relayedCustomEntriesWallet(owner, payer);
   await sharedScopeWallets(owner, payer, await scopedWallet(owner, payer));
   await mlDsaWallet(payer);
   await migrateWallet(payer);

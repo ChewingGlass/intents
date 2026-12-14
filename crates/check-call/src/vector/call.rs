@@ -162,7 +162,7 @@ struct Step {
 }
 
 impl Step {
-    fn new(plan: &Plan, terms: &VectorTerms<'_>) -> Result<Self, VectorCallError> {
+    fn new(plan: &Plan, terms: &VectorTerms<'_>, relay: Option<NonZeroU64>) -> Result<Self, VectorCallError> {
         let [intent] = plan.intents.as_slice() else { return Err("a Vector step needs one checked plan".into()) };
         refuse_unplaced(plan, intent)?;
         let span = plan.transaction.instructions.get(intent.span.clone()).ok_or("missing checked span")?;
@@ -178,8 +178,12 @@ impl Step {
             return Err("a Vector span must use one signing address".into());
         }
 
+        if relay.is_some() && outer != wallet.system {
+            return Err("a Vector administration span cannot pay a relay fee".into());
+        }
+
         let raised = [wallet.vector, wallet.system];
-        let raised = if terms.relay.is_some() { &raised[..] } else { &raised[..1] };
+        let raised = if relay.is_some() { &raised[..] } else { &raised[..1] };
         let PdaSpan { check, mut end } = CheckCall::for_pda_span(plan, &intent.message_accounts, &[outer], raised)?;
         let invocation = check.compact_passed_span()?;
         let window =
@@ -200,8 +204,10 @@ impl Step {
             GuardEnd { payer, system: wallet.system, scope, guard }.append(&mut end, span, raised);
         }
 
+        let payment = relay.map(|amount| payment(wallet.system, plan.transaction.fee_payer, amount));
+
         Ok(Self {
-            calls: span.iter().cloned().chain([end]).collect(),
+            calls: span.iter().cloned().chain([end]).chain(payment).collect(),
             check_accounts: check.accounts,
             invocation,
             text: format!("{}\n\n{rent}{}", intent.text, window.text()),
@@ -258,7 +264,12 @@ impl VectorCall {
     /// signature and one transaction, in which each plan after the first has a `BeginFlowStep`.
     pub fn from_plans(plans: &[Plan], terms: &VectorTerms<'_>) -> Result<Self, VectorCallError> {
         let [first_plan, ..] = plans else { return Err("a Vector call needs a checked plan".into()) };
-        let steps = plans.iter().map(|plan| Step::new(plan, terms)).collect::<Result<Vec<_>, _>>()?;
+        let last = plans.len().saturating_sub(1);
+        let steps = plans
+            .iter()
+            .enumerate()
+            .map(|(index, plan)| Step::new(plan, terms, terms.relay.filter(|_| index == last)))
+            .collect::<Result<Vec<_>, _>>()?;
         let [first, later @ ..] = steps.as_slice() else { return Err("a Vector call needs a checked plan".into()) };
         let wallet = terms.wallet.addresses;
         let payer = first_plan.transaction.fee_payer;
@@ -266,32 +277,15 @@ impl VectorCall {
             return Err("the steps of a Vector flow must use one signing address".into());
         }
 
-        if !later.is_empty() && terms.relay.is_some() {
-            return Err("a Vector flow cannot pay a relay fee".into());
-        }
-
-        let mut calls = first.calls.clone();
-        let text = match (terms.relay, later.is_empty()) {
-            (Some(relay), _) => {
-                if first.outer != wallet.system {
-                    return Err("a Vector administration span cannot pay a relay fee".into());
-                }
-
-                calls.push(payment(wallet.system, payer, relay));
-
-                vector_relay_message(&first.text, terms.cluster, &terms.wallet.nonce, relay, payer)
-                    .ok_or("missing validity window")?
-            }
-            (None, true) => format!("{}{}", first.text, vector_message_suffix(terms.cluster, &terms.wallet.nonce)),
-            (None, false) => {
-                let parts: Vec<&str> = steps.iter().map(|step| step.text.as_str()).collect();
-
-                format!(
-                    "{}{}",
-                    flow_text(&first.outer, &parts)?,
-                    vector_message_suffix(terms.cluster, &terms.wallet.nonce)
-                )
-            }
+        let parts: Vec<&str> = steps.iter().map(|step| step.text.as_str()).collect();
+        let unpaid_text = match later.is_empty() {
+            true => first.text.clone(),
+            false => flow_text(&first.outer, &parts)?,
+        };
+        let text = match terms.relay {
+            Some(relay) => vector_relay_message(&unpaid_text, terms.cluster, &terms.wallet.nonce, relay, payer)
+                .ok_or("missing validity window")?,
+            None => format!("{unpaid_text}{}", vector_message_suffix(terms.cluster, &terms.wallet.nonce)),
         };
 
         let verify = match later.is_empty() {
@@ -302,7 +296,7 @@ impl VectorCall {
         let instructions: Vec<Instruction> = [
             verify,
             advance(terms.core, wallet.vector, None),
-            passthrough(terms.core, wallet.vector, first.outer, &calls)?,
+            passthrough(terms.core, wallet.vector, first.outer, &first.calls)?,
         ]
         .into_iter()
         .chain(staged.into_iter().flatten())

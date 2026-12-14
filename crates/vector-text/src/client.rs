@@ -17,15 +17,17 @@ pub struct CheckedSpan {
     pub invocation: Vec<u8>,
     pub check_accounts: Vec<AccountMeta>,
     pub end: Instruction,
+    /// The relay payment, after `end_intent`. A flow takes it on its last span only.
+    pub payment: Option<Instruction>,
     pub text: String,
 }
 
 impl CheckedSpan {
     pub fn passthrough(&self) -> Vec<Instruction> {
-        self.instructions.iter().chain(core::iter::once(&self.end)).cloned().collect()
+        self.instructions.iter().chain(core::iter::once(&self.end)).chain(&self.payment).cloned().collect()
     }
 
-    /// The optional last call in a single span's Passthrough, after `end_intent`.
+    /// The last call in the Passthrough of a single span or of a flow's last span, after `end_intent`.
     pub fn relay_payment(&self, system: Address, payer: Address, amount: NonZeroU64) -> Result<Instruction, String> {
         if self.check_accounts.first().is_none_or(|meta| meta.pubkey != payer || !meta.is_signer) {
             return Err(String::from("the relay payment must name the checked signing payer"));

@@ -30,6 +30,7 @@ pub(crate) mod mldsa44;
 mod own_scope;
 mod pause;
 mod relay;
+mod relay_flow;
 mod relay_outflow;
 mod rent;
 pub(crate) mod scope;
@@ -190,13 +191,37 @@ impl Setup {
             invocation,
             check_accounts: registry_call.accounts,
             end,
+            payment: None,
             text: format!("{}\n\n{rent}{}", intent.text, window.text()),
         })
     }
 
     /// One text for the plans, as an atomic flow.
     pub(crate) fn prepare_flow(&mut self, plans: &[Plan]) -> Result<TextTransaction, Failure> {
-        let spans = plans.iter().map(|plan| self.checked_span(plan, false)).collect::<Result<Vec<_>, _>>()?;
+        self.prepare_flow_with_relay(plans, None)
+    }
+
+    /// [`Self::prepare_flow`] with the relay payment after the last step's `end_intent`.
+    pub(crate) fn prepare_flow_with_relay(
+        &mut self,
+        plans: &[Plan],
+        fee: Option<NonZeroU64>,
+    ) -> Result<TextTransaction, Failure> {
+        let last = plans.len().saturating_sub(1);
+        let spans = plans
+            .iter()
+            .enumerate()
+            .map(|(index, plan)| {
+                let paid = fee.filter(|_| index == last);
+                let mut span = self.checked_span(plan, paid.is_some())?;
+                if let Some(amount) = paid {
+                    let payment = span.relay_payment(self.wallet.system_address(), self.payer.pubkey(), amount);
+                    span.payment = Some(payment.map_err(failure)?);
+                }
+
+                Ok(span)
+            })
+            .collect::<Result<Vec<_>, Failure>>()?;
         let vector = self.wallet.address();
         let payer = self.payer.pubkey();
         let nonce = main_nonce(&self.svm, &vector)?;
@@ -208,8 +233,14 @@ impl Setup {
         let prepared = vector_signer::prepare(&[approval], &payer, &flow.first, &options)
             .map_err(|error| failure(error.to_string()))?;
 
+        let text = match fee {
+            Some(amount) => vector_relay_message(&flow.text, Cluster::Localnet, &nonce, amount, spec_address(&payer))
+                .ok_or_else(|| failure("missing validity window".into()))?,
+            None => format!("{}{}", flow.text, vector_message_suffix(Cluster::Localnet, &nonce)),
+        };
+
         Ok(TextTransaction {
-            text: format!("{}{}", flow.text, vector_message_suffix(Cluster::Localnet, &nonce)),
+            text,
             prepared,
             invocation: flow.invocation,
             fixed: [SYSVAR, self.pause, registry::ID, vector].map(|key| AccountMeta::new_readonly(key, false)),

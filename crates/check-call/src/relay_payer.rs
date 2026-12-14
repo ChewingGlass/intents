@@ -7,6 +7,7 @@
 
 use sdp_intents_planner::{Budget, Instruction, Transaction};
 use sdp_intents_registry_client::instruction_discriminator;
+use sdp_intents_spec::vector_flow::BEGIN_FLOW_STEP;
 use sdp_intents_spec::Address;
 
 /// The first account of a relay instruction that names `fee_payer` as a signer or writable where the
@@ -183,9 +184,9 @@ pub fn check_relay_budget(transaction: &Transaction) -> Result<(), &'static str>
     Ok(())
 }
 
-/// Returns the SOL fee of a Vector relay transaction with no payer access inside its primary span.
-/// `transaction` is a decoded message, so its budget holds what its ComputeBudget instructions or
-/// its v1 header request.
+/// Returns the SOL fee of a Vector relay transaction with no payer access inside its spans.
+/// A flow pays the fee once, in the `Passthrough` of its last step. `transaction` is a decoded
+/// message, so its budget holds what its ComputeBudget instructions or its v1 header request.
 pub fn vector_fee(
     transaction: &Transaction,
     programs: crate::vector::VectorPrograms,
@@ -194,61 +195,113 @@ pub fn vector_fee(
     check_relay_budget(transaction)?;
 
     let calls = transaction.instructions.iter().filter(|ix| !ix.is_budget()).collect::<Vec<_>>();
-    let [verify, advance, passthrough] = calls.as_slice() else { return Err("wrong Vector relay shape") };
+    let [verify, advance, first, staged @ ..] = calls.as_slice() else { return Err("wrong Vector relay shape") };
     if verify.program != programs.ed25519
         || !verify.data.starts_with(&[0])
         || advance.program != programs.core
         || !advance.data.starts_with(&[0])
-        || passthrough.program != programs.core
+        || first.program != programs.core
     {
         return Err("wrong Vector relay programs");
     }
 
     let vector = verify.accounts.first().ok_or("missing Vector signer")?.address;
-    let wallet = sdp_intents_registry_client::find_program_address(&[&vector.0], &programs.core)
-        .map_err(|_| "invalid Vector system wallet")?;
-    let [1, 1, 1, count, bytes @ ..] = passthrough.data.as_slice() else { return Err("wrong Vector signing mode") };
-    let [_, signer, accounts @ ..] = passthrough.accounts.as_slice() else { return Err("missing Passthrough signer") };
-    if signer.address != vector || advance.accounts.first().map(|meta| meta.address) != Some(vector) {
+    if advance.accounts.first().map(|meta| meta.address) != Some(vector) {
         return Err("the Vector signer changed");
     }
 
-    let tail = count.checked_sub(2).filter(|count| *count > 0).ok_or("missing Vector relay tail")?;
-    let mut cursor = sdp_intents_spec::cursor::ByteCursor::new(bytes, "truncated Passthrough");
-    let mut accounts = accounts;
-    for _ in 0..tail {
-        let call = next_vector_call(&mut cursor, &mut accounts)?;
-        if call.program == *payer || call.accounts.iter().any(|meta| meta.address == *payer) {
-            return Err("the relay payer appears inside the primary span");
+    let steps = staged
+        .chunks(2)
+        .map(|pair| match pair {
+            [begin, passthrough]
+                if begin.program == verify.program
+                    && begin.data.first() == Some(&BEGIN_FLOW_STEP)
+                    && passthrough.program == programs.core =>
+            {
+                Ok(*passthrough)
+            }
+            [_, _] => Err("wrong Vector relay flow step"),
+            _ => Err("wrong Vector relay shape"),
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let wallet = sdp_intents_registry_client::find_program_address(&[&vector.0], &programs.core)
+        .map_err(|_| "invalid Vector system wallet")?;
+    let span = SpanOf { vector, wallet, payer };
+    let (last, unpaid) = steps.split_last().map_or((*first, Vec::new()), |(last, rest)| {
+        (*last, core::iter::once(*first).chain(rest.iter().copied()).collect())
+    });
+
+    for passthrough in unpaid {
+        span.check(passthrough, false)?;
+    }
+
+    span.check(last, true)?.ok_or("missing Vector relay payment")
+}
+
+/// The wallet that a relayed `Passthrough` signs as, and the payer that it must not name.
+struct SpanOf<'a> {
+    vector: Address,
+    wallet: Address,
+    payer: &'a Address,
+}
+
+impl SpanOf<'_> {
+    /// Reads one `Passthrough`: its span, its `end_intent` and, when `pays_fee`, the payment that
+    /// follows. Returns the payment's amount.
+    fn check(&self, passthrough: &Instruction, pays_fee: bool) -> Result<Option<u64>, &'static str> {
+        let payer = self.payer;
+        let [1, 1, 1, count, bytes @ ..] = passthrough.data.as_slice() else { return Err("wrong Vector signing mode") };
+        let [_, signer, accounts @ ..] = passthrough.accounts.as_slice() else {
+            return Err("missing Passthrough signer");
+        };
+        if signer.address != self.vector {
+            return Err("the Vector signer changed");
         }
+
+        let tail = count
+            .checked_sub(if pays_fee { 2 } else { 1 })
+            .filter(|count| *count > 0)
+            .ok_or("missing Vector relay tail")?;
+        let mut cursor = sdp_intents_spec::cursor::ByteCursor::new(bytes, "truncated Passthrough");
+        let mut accounts = accounts;
+        for _ in 0..tail {
+            let call = next_vector_call(&mut cursor, &mut accounts)?;
+            if call.program == *payer || call.accounts.iter().any(|meta| meta.address == *payer) {
+                return Err("the relay payer appears inside the primary span");
+            }
+        }
+
+        let end = next_vector_call(&mut cursor, &mut accounts)?;
+        let fee = pays_fee.then(|| next_vector_call(&mut cursor, &mut accounts)).transpose()?;
+        if end.program != sdp_intents_spec::REGISTRY_PROGRAM
+            || end.data != sdp_intents_spec::END_INTENT
+            || end.accounts.first().map(|meta| meta.address) != Some(*payer)
+            || end.accounts.iter().skip(1).any(|meta| meta.address == *payer)
+            || !cursor.rest().is_empty()
+            || !accounts.is_empty()
+        {
+            return Err("wrong Vector relay finalizer");
+        }
+
+        fee.map(|fee| self.fee_amount(&fee)).transpose()
     }
 
-    let end = next_vector_call(&mut cursor, &mut accounts)?;
-    let fee = next_vector_call(&mut cursor, &mut accounts)?;
-    if end.program != sdp_intents_spec::REGISTRY_PROGRAM
-        || end.data != sdp_intents_spec::END_INTENT
-        || end.accounts.first().map(|meta| meta.address) != Some(*payer)
-        || end.accounts.iter().skip(1).any(|meta| meta.address == *payer)
-        || !cursor.rest().is_empty()
-        || !accounts.is_empty()
-    {
-        return Err("wrong Vector relay finalizer");
-    }
+    fn fee_amount(&self, fee: &VectorRelayCall<'_>) -> Result<u64, &'static str> {
+        let [from, to] = fee.accounts else { return Err("wrong Vector relay fee accounts") };
+        let Some(remaining) = fee.data.strip_prefix(&crate::vector::TRANSFER) else {
+            return Err("wrong Vector relay payment instruction");
+        };
+        if fee.program != SYSTEM_PROGRAM
+            || from.address != self.wallet
+            || to.address != *self.payer
+            || !from.role.writable()
+            || !to.role.writable()
+        {
+            return Err("wrong Vector relay payment");
+        }
 
-    let [from, to] = fee.accounts else { return Err("wrong Vector relay fee accounts") };
-    let Some(remaining) = fee.data.strip_prefix(&crate::vector::TRANSFER) else {
-        return Err("wrong Vector relay payment instruction");
-    };
-    if fee.program != SYSTEM_PROGRAM
-        || from.address != wallet
-        || to.address != *payer
-        || !from.role.writable()
-        || !to.role.writable()
-    {
-        return Err("wrong Vector relay payment");
+        remaining.try_into().map(u64::from_le_bytes).map_err(|_| "wrong Vector relay amount")
     }
-
-    remaining.try_into().map(u64::from_le_bytes).map_err(|_| "wrong Vector relay amount")
 }
 
 struct VectorRelayCall<'a> {

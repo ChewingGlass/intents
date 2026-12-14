@@ -5,6 +5,7 @@ use sdp_intents_guards::{guarded_addresses, Meta};
 use sdp_intents_spec::wire::{PodU32, PodU64};
 use sdp_intents_spec::{AccountRole, Address as SpecAddress, Intent};
 
+use super::host::{relay_call, relay_transaction, send_decoded};
 use super::scope::{entry, install, Scopes};
 use super::*;
 
@@ -130,6 +131,18 @@ impl Guarded {
         send(&mut self.setup.svm, &signed, &[&self.setup.payer])
     }
 
+    fn send_sol_flow(&mut self, lamports: &[u64], fee: Option<NonZeroU64>) -> Result<TransactionMetadata, Failure> {
+        let system = self.setup.wallet.system_address();
+        let plans = lamports
+            .iter()
+            .map(|amount| self.setup.plan("system.token.transfer", system, Address::default(), *amount))
+            .collect::<Result<Vec<_>, _>>()?;
+        let call = relay_call(&self.setup, &plans, fee)?;
+        let transaction = relay_transaction(&self.setup, &call, 0, |_| {})?;
+
+        send_decoded(&mut self.setup, &transaction)
+    }
+
     fn advance_seconds(&mut self, seconds: i64) {
         let mut clock = self.setup.svm.get_sysvar::<solana_clock::Clock>();
         clock.unix_timestamp = clock.unix_timestamp.saturating_add(seconds);
@@ -171,6 +184,16 @@ fn a_declared_outflow_after_the_span_counts_against_the_breaker() {
     assert!(error.is(scope_guard::GuardError::SpendLimit), "{error}");
     assert_eq!(lamports(&guarded.setup.svm, &guarded.setup.wallet.system_address()), 5 * SOL);
     guarded.send_sol(SOL, None).unwrap();
+}
+
+#[test]
+fn a_declared_outflow_after_the_last_flow_step_counts_against_the_breaker() {
+    let mut guarded = Guarded::new(definitions::SYSTEM_TRANSFER).unwrap();
+    guarded.set_rules(&[cap(Address::default(), SOL)], &[]).unwrap();
+    let error = guarded.send_sol_flow(&[500_000_000, 500_000_000], NonZeroU64::new(1)).unwrap_err();
+    assert!(error.is(scope_guard::GuardError::SpendLimit), "{error}");
+    assert_eq!(lamports(&guarded.setup.svm, &guarded.setup.wallet.system_address()), 5 * SOL);
+    guarded.send_sol_flow(&[500_000_000, 500_000_000], None).unwrap();
 }
 
 #[test]

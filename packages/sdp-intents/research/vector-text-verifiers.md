@@ -174,6 +174,7 @@ leaves it at 164 bytes. The USDC transfer includes the system PDA as a separate 
 | Vector relay payment, main nonce | 109,215 | 935 | 334 |
 | Vector relay payment, nonce account | 112,674 | 968 | 334 |
 
+A relayed flow of two SOL sends uses 245,431 CU, under the relay's limit of 600,000.
 The unpaid Vector SOL transfer with a nonce account uses 97,679 CU and 950 transaction bytes.
 The guarded Vector Ed25519 USDC transfer uses 151,453 CU and 1,238 v1 transaction bytes.
 The guarded USDC transfer crosses the 1,232-byte packet limit when it encodes every address
@@ -261,8 +262,8 @@ Vector administration span signs as the Vector account.
 
 The first `Passthrough` always invokes the registry's ordinary `end_intent` immediately after the
 checked span. It evaluates the assertions and returns the scratch account's rent to the payer.
-A fee-paying single span then invokes one System transfer. The registry reads only the checked
-span. Each later flow step adds a `BeginFlowStep` and a `Passthrough`. Each step closes its scratch
+A fee-paying span then invokes one System transfer. A flow pays the fee once, in the `Passthrough` of
+its last step. The registry reads only the checked span. Each later flow step adds a `BeginFlowStep` and a `Passthrough`. Each step closes its scratch
 account before the next step reuses it. A failure rolls back the transaction and its nonce advance.
 Vector caps each Passthrough call at 64 accounts. The planner caps the whole transaction at
 64 distinct accounts.
@@ -338,8 +339,11 @@ and any `Passthrough` that names the wallet, with `CancelNotAlone`. It then chec
 signature over the cancel text. A failed check is `CancelSignature`. A nonzero `issued_at` or an
 extra account is `CancelArguments`.
 
-For a single span, the invocation's built count fixes the boundary inside `Passthrough`.
-The verifier requires `end_intent` at that boundary. One SOL transfer may follow it.
+The invocation's built count fixes the boundary inside each `Passthrough`.
+The verifier requires `end_intent` at that boundary. One SOL transfer may follow it, in a single
+span or in the last step of a flow. `Verify` fixes the step count and refuses a fee on any other
+step. The last `BeginFlowStep` also refuses a fee while another `BeginFlowStep` follows it.
+The flow text has one `Relay:` line, at the place that a single span puts it.
 The transfer debits the system PDA and credits the checked signing payer. The verifier
 derives the signed fee from that exact transfer. A missing end, a second transfer, or a
 payment with a different source, destination, amount, or position fails.
@@ -679,7 +683,8 @@ pub struct ScopeLimit {
 ## Offchain
 
 - `crates/planner`, `crates/service`, `crates/check-call`: build the Vector transaction, and check
-  the Kora relay (`relay_payer`) for the new shape.
+  the Kora relay (`relay_payer`) for the new shape. The relay admits a flow that pays the fee once, in
+  its last step.
 - `apps/wallet`, `apps/intents-playground`, the bunker routes of `crates/service`: Vector accounts
   and scopes. The wallet and playground can open another index for the same key and scope and
   assign each wallet a label. The wallet renders each limit from the interface's input names
