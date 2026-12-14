@@ -107,8 +107,32 @@ After the second ship, `e2e/vector.mjs` ran on devnet against the hosted service
 | Move the wallet to its own scope (`Migrate`) | `255CpxPfatEeoWVY8CF1oj2uZMvKhG8Uud8eWKBGbPYXHiu7ifGnupAwtRdMhnbBv2oYCsYPaWKRzLjtGjJKjZn1` |
 | Send under the new scope | `3iV5Hax4dpbjkNy75QGPbwQp4hg58h6KPsAuzm8aZbs3emkqgCEiuHt5oVhgs2k7UHXBEE5pdJun7dKvMHbnYsPU` |
 
-The program hashes in the first table are from the earlier verified builds. The next verified
-build from a commit replaces these upgrades.
+The third ship came from commit `45642a21`. It gave each wallet its own scope and wrote the devnet
+scope defaults to `EqjhNouKKtdjSgTJnitKz3rZRG74e6rcKtwjBDoBUAMY`. A wallet from an earlier ship has
+a 34-byte identity tail, which the verifiers no longer parse.
+
+| Step | Program hash prefix | Signature |
+| :-- | :-- | :-- |
+| Upgrade the registry | `876595060dfd543a` | `5ZgdmrZtctZ3pWXQjBsMz3DWv4YzQrNV6kKB65qXctxXnwKKcZSmWYTJxdj43NxWVYEsKfW5E9yQyHjYKCSdHiEv` |
+| Upgrade `text_ed25519` | `1ce51c8a6163c820` | `4KNyjY4fxyT2A7imuatamUfy5SJrxnw9tDTxLt19ntWezsh2gYisewBqjR84XWDRBSp5qozEtaN7sxKNhj2x5K2P` |
+| Upgrade `text_mldsa44` | `d2c065d2fab2df4c` | `2gmTXSok16xB3rxJps8ij5KEowhJxidewSeez2hhEsdY4YwfXrMdiGtQVk4AJt8y292z8Q6saVGbqXZ7KgDp39o1` |
+| Upgrade `scope_guard` | `4efdc6fa3dae6ce5` | `3AcD9JR4XTZeLLKNiTzFiS2SoctGTT2pLeyoq8m2oyM2EgC1y3DrmyvkzdrJJ93rGHy4MZfdycRs2hBjdvQqr5Ex` |
+| Write the scope defaults | | `4jBdtnnD7KpQNwzPos3mTS3CNAvzqMLkpzVnrhUAaZwGd8wpVga7KhTjHx69JoHjU9F1AbRdyF2rzoeBgHFq5Hq4` |
+
+After the third ship, `e2e/vector.mjs` ran on devnet against the hosted service:
+
+| Step | Signature |
+| :-- | :-- |
+| Create a wallet and its own scope | `4CGixS1qMfS7R5xBxSzx5CiXVQ19c7okaUgmtkxCfwDZwRiZFuxxz681rYVYptctNRrNdusmmry9qY3yi5doK7ir` |
+| Widen the own scope, with no `Migrate` | `5VfeGaAZPEfTSNEVn8w5udXy7WkpkgrAagTpSHi2x8mg3xwuns9jkWGiwo5Mn5QH3B362Qz9gNajncwt3wrqhesZ` |
+| Send under the widened scope | `2HmTTW6CCkdRbHovCfsMNWQsCDq3wVorH7B3zWrvT4PsXgMwN1vNEPhSHdYVv5Nhjfus8jZCQwcGfY4gdgQLB3gF` |
+| Create a wallet for custom entries | `3Ls3rvqhQGKFtTKPeYRsWRXX3RRmjpfqMXvkYfVurPBLLB5ctAGu3hiiGj3aYQkEAa5rbM296CP2Kvgz5VmazDSo` |
+| Add and remove entries in one text | `5qUKQBH2AzmqtxkTn2DuTB4mBoCzMbaAaawFdk9Z4JpaDubYh8H34wEqyVrWeeMCsZ7D18iqCjf2u8z22GYeDVw7` |
+| Send under the custom entries | `4G8DwoV7JZB6hUhe6iNdJQA7snwNbuT1yTK8Yh4gDva84j9a3Jfz7n4Lrxt4bXd7rVobU52WnAf6iMzB4VM9KZYm` |
+| Create a wallet in a shared scope | `ukpee8ZoJnbSd1PRqFEHEs4KtVfTjRkSDcJSMeHGQ5nTcJrCAkGBt7dEyRVj4m9ogUdsVewemYwXrcH2EnyMtV6` |
+
+The program hashes in the first table are from the earlier verified builds. The third ship table
+holds the current hashes.
 
 The guard counter grew to 8,152 bytes after that run. A counter of the old size does not load, so
 a guarded devnet wallet from that run registers a new counter.
