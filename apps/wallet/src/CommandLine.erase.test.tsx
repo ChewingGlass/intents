@@ -26,6 +26,9 @@ const FLOW: Flow = {
   lookups: { command: "", state: { kind: "none" } } as never,
   probes: null,
   signature: undefined,
+  validity: null,
+  changes: null,
+  refresh: () => undefined,
   sign: () => false,
   reset: () => undefined,
 };

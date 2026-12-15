@@ -30,6 +30,7 @@ import { SOL_MINT } from "@/tokens";
 import type { Flow, Preview } from "./Flow";
 import { TextBox } from "./SignedText";
 import { Named, type ShownToken, shownToken, TokenMark, unitsQuantity } from "./TokenMark";
+import { RefreshButton, RefreshedChanges, ValidityNote } from "./Validity";
 
 type Ready = Extract<Preview, { kind: "ready" }>;
 
@@ -160,7 +161,7 @@ export function CommandPreview(props: {
 }) {
   const [textShown, setTextShown] = useState(false);
   const guardRent = useRentExemption(GUARD_ACCOUNT_MIN_BYTES).data;
-  const { preview, phase } = props.flow;
+  const { preview, phase, validity } = props.flow;
   if (preview.kind !== "ready") return null;
 
   const rows = rowsOf(preview, props.parsed, props.context);
@@ -185,6 +186,8 @@ export function CommandPreview(props: {
       <ServiceChoices chosen={preview.planned.serviceChosen} />
 
       {warning !== null && <p className="type-body-xs text-danger">{warning}</p>}
+
+      <RefreshedChanges changes={props.flow.changes} />
 
       {!/^[\x20-\x7e\n]*$/.test(preview.planned.text.text) && (
         <p className="type-body-xs text-subtle">
@@ -215,6 +218,8 @@ export function CommandPreview(props: {
           {textShown ? "Hide exactly what you sign" : "Show exactly what you sign"}
         </Button>
         <span className="type-body-xs text-subtle">{metaLine(preview)}</span>
+        {validity !== null && <ValidityNote validity={validity} />}
+        {validity?.kind === "expired" && <RefreshButton onRefresh={props.flow.refresh} />}
         <span className="ms-auto type-body-xs text-subtle max-md:hidden">
           <Key>Enter</Key> signs · <Key>Esc</Key> {props.xray ? "closes the X-ray" : "clears"}
         </span>

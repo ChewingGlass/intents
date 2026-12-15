@@ -11,6 +11,7 @@ import { Radio } from "@solana/ui/radio";
 import { RadioGroup } from "@solana/ui/radio-group";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
+import { isPreviewExpired } from "@/devnet/errors";
 import {
   SCOPE_LOCK_LABEL,
   type ScopeLock,
@@ -32,10 +33,12 @@ import { limitTexts } from "@/devnet/scope-limits";
 import { openScopedWallet, type Session } from "@/devnet/session";
 import { useSession } from "@/devnet/session-context";
 import { lamportsOf } from "@/model/sol-amount";
+import { canSign, changedLines } from "@/model/validity";
 import { type Landed, landedOnDevnet } from "./data";
 import { Page } from "./Shell";
 import { TextBox } from "./SignedText";
 import { TransactionFailure } from "./TransactionFailure";
+import { RefreshButton, RefreshedChanges, useValidity, ValidityNote } from "./Validity";
 
 const LOCKS: readonly ScopeLock[] = ["editable", "narrowOnly", "frozen"];
 
@@ -161,6 +164,9 @@ function Review(props: {
     gcTime: 0,
     retry: false,
   });
+  const [refreshedFrom, setRefreshedFrom] = useState<{ text: string; expiresAt: number } | null>(
+    null
+  );
   const signing = useMutation({
     mutationFn: async () => {
       if (planned.data === undefined) throw new Error("The text is not ready.");
@@ -175,6 +181,22 @@ function Review(props: {
       props.onDone(after);
     },
   });
+
+  const lapsed = signing.isError && isPreviewExpired(signing.error);
+  const validity = useValidity(planned.data?.serviceChosen.expiresAt ?? null, {
+    refreshing: refreshedFrom !== null && planned.isFetching,
+    lateSignature: lapsed,
+  });
+  const refresh = () => {
+    if (planned.data === undefined) return;
+
+    setRefreshedFrom({
+      text: planned.data.text.text,
+      expiresAt: planned.data.serviceChosen.expiresAt,
+    });
+    signing.reset();
+    void planned.refetch();
+  };
 
   if (planned.isPending) return <p className="type-body-xs text-subtle">Preparing the text…</p>;
   if (planned.isError)
@@ -193,18 +215,35 @@ function Review(props: {
     <div className="flex min-w-0 flex-col gap-xs">
       <Card.Description>You sign this text.</Card.Description>
       <TextBox text={text.text} />
+      <RefreshedChanges
+        changes={
+          refreshedFrom !== null && planned.data.serviceChosen.expiresAt !== refreshedFrom.expiresAt
+            ? changedLines(refreshedFrom.text, text.text)
+            : null
+        }
+      />
       {preview.alsoRuns.length > 0 && (
         <Card.Description>
           The transaction also runs, without your signature: {preview.alsoRuns.join(" ")}
         </Card.Description>
       )}
-      {signing.isError && (
+      {signing.isError && !lapsed && (
         <TransactionFailure error={signing.error} lead="The scope change failed: " />
       )}
+      {validity !== null && <ValidityNote validity={validity} />}
       <div className="flex gap-2xs">
-        <Button size="sm" loading={signing.isPending} onClick={() => signing.mutate()}>
-          Sign
-        </Button>
+        {validity?.kind === "expired" ? (
+          <RefreshButton onRefresh={refresh} />
+        ) : (
+          <Button
+            size="sm"
+            loading={signing.isPending}
+            disabled={validity === null || !canSign(validity)}
+            onClick={() => signing.mutate()}
+          >
+            Sign
+          </Button>
+        )}
         <Button size="sm" variant="ghost" disabled={signing.isPending} onClick={props.onCancel}>
           Cancel
         </Button>

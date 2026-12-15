@@ -183,9 +183,19 @@ export interface Ran {
 }
 
 /// The owner's wallet signs the text that the page showed.
-export function signPlanned(planned: Planned, session: Session): Promise<OwnerTextSignature> {
-  return signOwnerText(session.owner, planned.text.text);
+/// It refuses a text whose window ended before the wallet opened, and a signature that came back
+/// after the window ended, so the page never sends a text that the service has dropped.
+export async function signPlanned(planned: Planned, session: Session): Promise<OwnerTextSignature> {
+  const { expiresAt } = planned.serviceChosen;
+  if (hasExpired(expiresAt)) return fail({ kind: "previewExpired", signed: false });
+
+  const signature = await signOwnerText(session.owner, planned.text.text);
+  if (hasExpired(expiresAt)) return fail({ kind: "previewExpired", signed: true });
+
+  return signature;
 }
+
+const hasExpired = (expiresAt: number): boolean => Date.now() >= expiresAt * 1000;
 
 /// The service sends the transaction for the signed text, or hands it back to sign.
 export async function run(

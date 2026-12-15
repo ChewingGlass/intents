@@ -22,13 +22,15 @@ import { bookFingerprint, sendingSignedWithBook } from "@/devnet/book-change";
 import { commandService } from "@/devnet/command-service";
 import { type ExplorerLink, explorerLinks } from "@/devnet/config";
 import { rememberCreated } from "@/devnet/created";
-import { describeUnknown, failedTransaction } from "@/devnet/errors";
+import { describeUnknown, failedTransaction, isPreviewExpired } from "@/devnet/errors";
 import { type Planned, plan, type Ran, run, signPlanned } from "@/devnet/intent";
 import { useDebounced } from "@/devnet/queries";
 import { useSession } from "@/devnet/session-context";
 import { type LandedAmount, type Movement, movementsOf } from "@/model/movements";
+import { canSign, changedLines, type Validity } from "@/model/validity";
 import { inputAddresses } from "@/names";
 import { type Landed, landedOnDevnet } from "./data";
+import { useValidity } from "./Validity";
 
 /// How long the command must rest before the page asks the service for a plan.
 const PLAN_DEBOUNCE_MS = 500;
@@ -106,6 +108,12 @@ export interface Flow {
   /// The probe cache with this command's probes added, once they answered (`probes.ts`).
   probes: Probes | null;
   signature: string | undefined;
+  /// How long the preview stays valid, or null while there is no ready preview.
+  validity: Validity | null;
+  /// The lines that the last refresh changed, or null when the preview was not refreshed.
+  changes: string[] | null;
+  /** Prepares the same command again. The owner reads the new text before signing it. */
+  refresh: () => void;
   /** Signs once the preview is ready. Returns whether signing started. */
   sign: () => boolean;
   /** Forgets a failed or landed signing, so the command can change. */
@@ -339,6 +347,13 @@ function useSigning(onLanded: (landed: Landed, command: LandedCommand) => void) 
   return { signing, phase };
 }
 
+/// The preview that a refresh replaces, to show what the new one changed.
+interface Refreshed {
+  command: string;
+  text: string;
+  expiresAt: number;
+}
+
 export function useFlow(
   parsed: Parsed,
   context: CommandContext,
@@ -354,23 +369,52 @@ export function useFlow(
   const lookups = useLookups(parsed, context, phase === "draft");
   const probes = useProbes(parsed, context, phase === "draft");
 
+  const [refreshed, setRefreshed] = useState<Refreshed | null>(null);
+  const ready = preview.kind === "ready" ? preview : null;
+  const lapsed = signing.isError && isPreviewExpired(signing.error);
+  const refreshing =
+    refreshed?.command === planning.key && planning.planned.isFetching && ready !== null;
+  const validity = useValidity(ready?.planned.serviceChosen.expiresAt ?? null, {
+    refreshing,
+    lateSignature: lapsed,
+  });
+  const arrived =
+    refreshed?.command === planning.key &&
+    ready !== null &&
+    ready.planned.serviceChosen.expiresAt !== refreshed.expiresAt;
+
   return {
     phase,
-    preview: signing.isError ? failedPreview(signing.error) : preview,
+    preview: signing.isError && !lapsed ? failedPreview(signing.error) : preview,
     matches: planning.planned.data?.matches ?? EMPTY_MATCHES,
     fit: fit === undefined ? null : { command: planning.key, fit },
     quotes,
     lookups,
     probes,
     signature: signing.data?.signature,
+    validity,
+    changes: arrived ? changedLines(refreshed.text, ready.planned.text.text) : null,
+    refresh: () => {
+      if (ready === null || refreshing) return;
+
+      setRefreshed({
+        command: planning.key,
+        text: ready.planned.text.text,
+        expiresAt: ready.planned.serviceChosen.expiresAt,
+      });
+      signing.reset();
+      void planning.planned.refetch();
+    },
     sign: () => {
       if (preview.kind !== "ready" || phase !== "draft") return false;
+      if (validity === null || !canSign(validity)) return false;
 
       const definition = parsed.action?.definition ?? null;
       signing.mutate({ ready: preview, before: parsed.acting.holdings, definition });
       return true;
     },
     reset: () => {
+      setRefreshed(null);
       if (signing.isError || signing.isSuccess) signing.reset();
     },
   };

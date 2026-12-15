@@ -25,7 +25,29 @@ export type DevnetFailure =
   | { kind: "unregisteredOwnerKey"; wallet: string }
   | { kind: "staleNonce" }
   | { kind: "bookChanged" }
+  /** The preview's validity window ended. `signed` is true when the owner had already signed. */
+  | { kind: "previewExpired"; signed: boolean }
   | { kind: "notOnDevnet"; reason: string };
+
+/// The service refuses a submit whose preview left its cache with this message.
+const SERVICE_EXPIRED = /preview expired/i;
+
+export const PREVIEW_EXPIRED_COPY = {
+  unsigned: "This preview expired. Refresh to get a new one.",
+  signed:
+    "This preview expired while you were signing, so Bunker did not use that signature. Refresh to get a new one.",
+};
+
+/// Whether `error` says that a preview's validity window ended, before or after the owner signed.
+export function isPreviewExpired(error: unknown): boolean {
+  if (!(error instanceof DevnetError)) return false;
+
+  const { failure } = error;
+  return (
+    failure.kind === "previewExpired" ||
+    (failure.kind === "service" && SERVICE_EXPIRED.test(failure.message))
+  );
+}
 
 function assertNever(value: never): never {
   throw new Error(`unhandled failure ${JSON.stringify(value)}`);
@@ -40,7 +62,11 @@ export function describe(failure: DevnetFailure): string {
     case "transaction":
       return `The transaction failed: ${failure.reason}`;
     case "service":
+      if (SERVICE_EXPIRED.test(failure.message)) return PREVIEW_EXPIRED_COPY.signed;
+
       return [failure.message, ...failure.findings, ...failure.logs].join("\n");
+    case "previewExpired":
+      return failure.signed ? PREVIEW_EXPIRED_COPY.signed : PREVIEW_EXPIRED_COPY.unsigned;
     case "unregisteredOwnerKey":
       return `${failure.wallet} has no registered key on devnet. Restore it from its 24 words to open its wallet.`;
     case "staleNonce":
@@ -107,6 +133,7 @@ export async function sendingMessage<T>(
       case "wallet":
       case "unregisteredOwnerKey":
       case "bookChanged":
+      case "previewExpired":
       case "notOnDevnet":
         throw error;
       default:

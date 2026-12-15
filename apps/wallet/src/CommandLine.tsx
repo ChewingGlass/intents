@@ -20,7 +20,7 @@ import type { Parsed, Placement, Role } from "@intents/command/parse";
 import { checked, isComplete } from "@intents/command/problems";
 import { type Hint, hintAt, type Suggestion } from "@intents/command/suggest";
 import { wordsOf } from "@intents/command/words";
-import { RiArrowRightLine } from "@remixicon/react";
+import { RiArrowRightLine, RiRefreshLine } from "@remixicon/react";
 import { Button } from "@solana/ui/button";
 import { GROUP_LABEL, ITEM, LIST_VARS } from "@solana/ui/surfaces";
 import {
@@ -35,10 +35,12 @@ import {
 } from "react";
 
 import type { WalletState } from "@/data";
+import { canSign } from "@/model/validity";
 import type { Flow } from "./Flow";
 import type { PlacedRoute } from "./RouteList";
 import { SlotChips } from "./SlotChips";
 import { shownToken, TokenMark } from "./TokenMark";
+import { REFRESH_LABEL } from "./Validity";
 
 interface Props {
   inputRef: RefObject<HTMLTextAreaElement | null>;
@@ -481,19 +483,27 @@ const SIGN_LABEL = { draft: "Sign", signing: "Signing…", landing: "Landing…"
 
 /// Signs the ready command, as Enter does. On a phone it is an arrow, so the text keeps the width.
 function SignButton(props: { flow: Flow; ready: boolean }) {
-  const label = SIGN_LABEL[props.flow.phase];
+  const { flow } = props;
+  const expired = props.ready && flow.validity?.kind === "expired";
+  const refreshing = props.ready && flow.validity?.kind === "refreshing";
+  const label = expired ? REFRESH_LABEL : refreshing ? "Refreshing…" : SIGN_LABEL[flow.phase];
+  const signable = props.ready && flow.validity !== null && canSign(flow.validity);
 
   return (
     <Button
       size="lg"
       aria-label={label}
-      disabled={!props.ready}
+      disabled={!signable && !expired}
       onMouseDown={(event) => event.preventDefault()}
-      onClick={props.flow.sign}
+      onClick={expired ? flow.refresh : flow.sign}
       className="shrink-0 max-sm:w-control-lg max-sm:px-0"
     >
       <span className="max-sm:hidden">{label}</span>
-      <RiArrowRightLine aria-hidden className="sm:hidden" />
+      {expired ? (
+        <RiRefreshLine aria-hidden className="sm:hidden" />
+      ) : (
+        <RiArrowRightLine aria-hidden className="sm:hidden" />
+      )}
     </Button>
   );
 }
