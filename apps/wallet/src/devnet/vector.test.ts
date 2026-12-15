@@ -18,21 +18,35 @@ const review = vi.hoisted(() => ({
 /// A stand-in for the page's wasm derivation: a hash of the program and the seeds. The review of the
 /// create transactions has its own tests in `@intents/client`, so this stand-in returns what the
 /// test sets and records what the page asked it to review.
-vi.mock("@/devnet/verifier", () => ({
-  reviewVectorCreate: async (request: unknown) => {
-    review.requests.push(request);
-    if (review.refusal !== null) throw review.refusal;
+vi.mock("@/devnet/verifier", async () => {
+  const { deriveVectorWallet } = await import("@intents/client/vector-create-review");
+  const { DEVNET_VECTOR_PROGRAMS } = await import("@intents/client/vector-create-review");
+  const standIn = {
+    programAddress: (program: string, seeds: readonly Uint8Array[]) =>
+      base58(
+        createHash("sha256")
+          .update(program)
+          .update(Buffer.concat(seeds.map((seed) => Buffer.from(seed))))
+          .digest()
+      ),
+  };
 
-    return review.result;
-  },
-  programAddress: async (program: string, seeds: readonly Uint8Array[]) =>
-    base58(
-      createHash("sha256")
-        .update(program)
-        .update(Buffer.concat(seeds.map((seed) => Buffer.from(seed))))
-        .digest()
-    ),
-}));
+  return {
+    deriveVectorWallet: (
+      owner: Parameters<typeof deriveVectorWallet>[2],
+      scope: Parameters<typeof deriveVectorWallet>[3],
+      index: number
+    ) => deriveVectorWallet(standIn, DEVNET_VECTOR_PROGRAMS, owner, scope, index),
+    reviewVectorCreate: async (request: unknown) => {
+      review.requests.push(request);
+      if (review.refusal !== null) throw review.refusal;
+
+      return review.result;
+    },
+    programAddress: async (program: string, seeds: readonly Uint8Array[]) =>
+      standIn.programAddress(program, seeds),
+  };
+});
 
 vi.mock("@/devnet/scope", () => ({
   readScope: async () => ({ guard: null }),
@@ -48,6 +62,7 @@ vi.mock("@/devnet/service-http", () => ({
 
 const OWNER = base58(new Uint8Array(32).fill(7));
 const SHARED = base58(new Uint8Array(32).fill(9));
+const ED25519_OWNER = { scheme: "ed25519", key: OWNER } as const;
 const ROUTE = { scheme: "ed25519", owner: OWNER } as const;
 
 beforeEach(() => {
@@ -59,7 +74,7 @@ beforeEach(() => {
 /// What the service answers for the wallet that the key derives.
 async function answerFor(scope: import("@/devnet/vector").IdentityScope, index: number) {
   const { deriveWallet, scopeOf } = await import("@/devnet/vector");
-  const wallet = await deriveWallet({ key: OWNER, scope, index });
+  const wallet = await deriveWallet({ owner: ED25519_OWNER, scope, index });
   const named = await scopeOf(scope, wallet.vault);
   review.result = { wallet: wallet.address, systemWallet: wallet.vault, scope: named.address };
 
@@ -76,20 +91,24 @@ async function answerFor(scope: import("@/devnet/vector").IdentityScope, index: 
 describe("the identity of a wallet", () => {
   it("derives other wallets for an own scope, a shared scope and another index", async () => {
     const { deriveWallet } = await import("@/devnet/vector");
-    const own = await deriveWallet({ key: OWNER, scope: { kind: "own" }, index: 0 });
+    const own = await deriveWallet({ owner: ED25519_OWNER, scope: { kind: "own" }, index: 0 });
     const shared = await deriveWallet({
-      key: OWNER,
+      owner: ED25519_OWNER,
       scope: { kind: "shared", address: SHARED },
       index: 0,
     });
-    const next = await deriveWallet({ key: OWNER, scope: { kind: "own" }, index: 1 });
+    const next = await deriveWallet({ owner: ED25519_OWNER, scope: { kind: "own" }, index: 1 });
 
     expect(new Set([own.address, shared.address, next.address]).size).toBe(3);
   });
 
   it("puts the own scope at the registry account of the vault", async () => {
     const { deriveWallet, ownScopeAddress, scopeOf } = await import("@/devnet/vector");
-    const { vault } = await deriveWallet({ key: OWNER, scope: { kind: "own" }, index: 0 });
+    const { vault } = await deriveWallet({
+      owner: ED25519_OWNER,
+      scope: { kind: "own" },
+      index: 0,
+    });
 
     expect(fromBase58(await ownScopeAddress(vault))).toHaveLength(32);
     expect(await scopeOf({ kind: "own" }, vault)).toEqual({
@@ -190,5 +209,66 @@ describe("creating a wallet", () => {
     await expect(createWallet(ROUTE, 0, { kind: "own" }, OWNER, 1n)).rejects.toThrow(
       /funding transfer changed/
     );
+  });
+});
+
+describe("discovering the wallets of an ML-DSA-44 owner", () => {
+  const PUBLIC_KEY = Buffer.from(Uint8Array.from({ length: 1312 }, (_, at) => (at * 7 + 3) & 255));
+  const route = {
+    scheme: "mlDsa44",
+    owner: PUBLIC_KEY.toString("base64"),
+    identity: base58(createHash("sha256").update(PUBLIC_KEY).digest()),
+  } as const;
+
+  /// The address as the service derives it: the seed hashes the verifier, the whole key and the tail.
+  async function serviceAddress(index: number, key: Uint8Array = PUBLIC_KEY) {
+    const { programAddress } = await import("@/devnet/verifier");
+    const { DEVNET_VECTOR_PROGRAMS } = await import("@intents/client/vector-create-review");
+    const tail = new Uint8Array(35);
+    new DataView(tail.buffer).setUint16(33, index, true);
+    const seed = createHash("sha256")
+      .update(fromBase58(DEVNET_VECTOR_PROGRAMS.mlDsa44Verifier))
+      .update(key)
+      .update(tail)
+      .digest();
+    const address = await programAddress(DEVNET_VECTOR_PROGRAMS.vector, [
+      new TextEncoder().encode("vector"),
+      new Uint8Array(seed),
+    ]);
+    const systemWallet = await programAddress(DEVNET_VECTOR_PROGRAMS.vector, [fromBase58(address)]);
+
+    return { address, systemWallet };
+  }
+
+  const card = async (index: number, key: Uint8Array = PUBLIC_KEY) => {
+    const wallet = await serviceAddress(index, key);
+    const { ownScopeAddress } = await import("@/devnet/vector");
+
+    return {
+      address: wallet.address,
+      systemWallet: wallet.systemWallet,
+      scope: await ownScopeAddress(wallet.systemWallet),
+      scopeKind: "own",
+      index,
+      migrated: false,
+    };
+  };
+
+  it("finds the wallet that the whole key derives", async () => {
+    const { discoverWallets } = await import("@/devnet/vector");
+    const found = await card(2);
+    service.answer = () => ({ wallets: [found] });
+
+    const wallets = await discoverWallets(route, [], []);
+
+    expect(wallets.map((wallet) => wallet.address)).toEqual([found.address]);
+  });
+
+  it("drops a wallet that the hash of the key derives", async () => {
+    const { discoverWallets } = await import("@/devnet/vector");
+    const hashed = await card(2, createHash("sha256").update(PUBLIC_KEY).digest());
+    service.answer = () => ({ wallets: [hashed] });
+
+    expect(await discoverWallets(route, [], [])).toEqual([]);
   });
 });

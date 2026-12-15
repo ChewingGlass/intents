@@ -8,9 +8,13 @@ import {
   type VectorCancelRequest,
 } from "@intents/client/vector-cancel-review";
 import {
+  type CreateOwner,
   DEVNET_VECTOR_PROGRAMS,
+  type DerivedVectorWallet,
+  deriveVectorWallet as deriveWallet,
   type ReviewedVectorCreate,
   reviewVectorCreate as reviewCreate,
+  type ScopeName,
   type VectorCreateRequest,
 } from "@intents/client/vector-create-review";
 import type {
@@ -42,6 +46,15 @@ export async function programAddress(
   seeds: readonly Uint8Array[]
 ): Promise<string> {
   return (await verifier()).programAddress(program, seeds);
+}
+
+/// The Vector account of an owner key, a scope and an index, derived in the page.
+export async function deriveVectorWallet(
+  owner: CreateOwner,
+  scope: ScopeName,
+  index: number
+): Promise<DerivedVectorWallet> {
+  return deriveWallet(await verifier(), DEVNET_VECTOR_PROGRAMS, owner, scope, index);
 }
 
 /// The service's create transactions, reviewed in the page against the ones that the page builds

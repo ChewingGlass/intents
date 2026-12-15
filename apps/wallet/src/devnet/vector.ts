@@ -3,20 +3,19 @@
 // address its own derivation reproduces, so a service cannot name another account as the owner's.
 
 import { fromBase58, toBase64 } from "@intents/client/encoding";
-import { DEVNET_VECTOR_PROGRAMS } from "@intents/client/vector-create-review";
+import { type CreateOwner, DEVNET_VECTOR_PROGRAMS } from "@intents/client/vector-create-review";
 import { z } from "zod";
 
-import { dataView, hash, utf8 } from "@/devnet/bytes";
+import { utf8 } from "@/devnet/bytes";
 import type { OwnerTextSignature } from "@/devnet/owner";
 import { REGISTRY } from "@/devnet/registry-labels";
 import { readScope } from "@/devnet/scope";
 import { serviceCall } from "@/devnet/service-call";
 import { servicePost } from "@/devnet/service-http";
-import { programAddress, reviewVectorCreate } from "@/devnet/verifier";
+import { deriveVectorWallet, programAddress, reviewVectorCreate } from "@/devnet/verifier";
 
 export const VECTOR_PROGRAM = DEVNET_VECTOR_PROGRAMS.vector;
 export const ED25519_VERIFIER = DEVNET_VECTOR_PROGRAMS.ed25519Verifier;
-export const ML_DSA_44_VERIFIER = DEVNET_VECTOR_PROGRAMS.mlDsa44Verifier;
 
 /// The registry's guard program. A scope that names it caps what its wallets send.
 // biome-ignore lint/security/noSecrets: a public program id.
@@ -24,9 +23,6 @@ export const SCOPE_GUARD_PROGRAM = "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm
 
 /// One discovery batch loads at most 100 addresses, so the derived part stays well below that.
 const DISCOVERY_THROUGH = 9;
-const OWN_TAG = 0;
-const SHARED_TAG = 1;
-const ZERO_ADDRESS = new Uint8Array(32);
 
 /// The scope that a wallet's identity names. An own scope is the registry account at the wallet's
 /// system wallet, and a shared scope is an account that other wallets can name too.
@@ -144,52 +140,32 @@ const Submitted = z.object({
 });
 
 /// How a route names the owner. An Ed25519 owner is its base58 key. An ML-DSA-44 owner is the base64
-/// of its public key, and its Vector account derives from the SHA-256 hash of that key.
+/// of its public key, and its Vector account derives from that whole key. `identity` is the base58 of
+/// the key's SHA-256 hash, which names the owner on chain.
 export type OwnerRoute =
   | { scheme: "ed25519"; owner: string }
   | { scheme: "mlDsa44"; owner: string; identity: string };
 
-/// The key that the account's address derives from, in base58.
-const keyOf = (route: OwnerRoute): string =>
-  route.scheme === "ed25519" ? route.owner : route.identity;
-
-const verifierOf = (route: OwnerRoute): string =>
-  route.scheme === "ed25519" ? ED25519_VERIFIER : ML_DSA_44_VERIFIER;
+const ownerOf = (route: OwnerRoute): CreateOwner =>
+  route.scheme === "ed25519"
+    ? { scheme: "ed25519", key: route.owner }
+    : { scheme: "mlDsa44", publicKey: route.owner };
 
 export interface Identity {
-  /// The key's 32 bytes as base58.
-  key: string;
+  owner: CreateOwner;
   scope: IdentityScope;
   index: number;
 }
 
-/// The 35 bytes after the key in a Vector identity: a scope tag, the scope address (zero for an own
-/// scope) and the index.
-function identityTail({ scope, index }: Identity): Uint8Array {
-  const tail = new Uint8Array(35);
-  tail.set([scope.kind === "own" ? OWN_TAG : SHARED_TAG]);
-  tail.set(scope.kind === "own" ? ZERO_ADDRESS : fromBase58(scope.address), 1);
-  dataView(tail).setUint16(33, index, true);
+/// The Vector account and its vault for an identity, as Vector derives them.
+export async function deriveWallet({
+  owner,
+  scope,
+  index,
+}: Identity): Promise<Pick<VectorWallet, "address" | "vault">> {
+  const derived = await deriveVectorWallet(owner, scope, index);
 
-  return tail;
-}
-
-/// The Vector account and its vault for an identity under `verifier`, as Vector derives them.
-export async function deriveWallet(
-  identity: Identity,
-  verifier: string = ED25519_VERIFIER
-): Promise<Pick<VectorWallet, "address" | "vault">> {
-  const seed = await hash(
-    Uint8Array.from([
-      ...fromBase58(verifier),
-      ...fromBase58(identity.key),
-      ...identityTail(identity),
-    ])
-  );
-  const address = await programAddress(VECTOR_PROGRAM, [utf8("vector"), seed]);
-  const vault = await programAddress(VECTOR_PROGRAM, [fromBase58(address)]);
-
-  return { address, vault };
+  return { address: derived.wallet, vault: derived.systemWallet };
 }
 
 /// The wallets of `owner` that the service finds, and that the page's own derivation confirms. A
@@ -220,10 +196,11 @@ export async function discoverWallets(
       const scope = await confirmedScope(card, vault);
       if (scope === null) return null;
 
-      const own = await deriveWallet(
-        { key: keyOf(route), scope: identityScopeOf(scope), index: card.index },
-        verifierOf(route)
-      );
+      const own = await deriveWallet({
+        owner: ownerOf(route),
+        scope: identityScopeOf(scope),
+        index: card.index,
+      });
       if (!card.migrated && own.address !== card.address) return null;
 
       return {
@@ -284,10 +261,7 @@ export async function createWallet(
   const own = await reviewVectorCreate({
     scope:
       scope.kind === "own" ? scope : { ...scope, guard: (await readScope(scope.address)).guard },
-    owner:
-      route.scheme === "ed25519"
-        ? { scheme: "ed25519", key: route.owner }
-        : { scheme: "mlDsa44", publicKey: route.owner },
+    owner: ownerOf(route),
     index,
     payer,
     fundLamports: fundLamports ?? null,
@@ -342,7 +316,11 @@ export async function createScopedWallet(
     )
   );
   const scope: WalletScope = { kind: "shared", address: setup.scope };
-  const own = await deriveWallet({ key: owner, scope, index: choice.walletIndex });
+  const own = await deriveWallet({
+    owner: { scheme: "ed25519", key: owner },
+    scope,
+    index: choice.walletIndex,
+  });
   if (setup.wallet !== own.address || setup.systemWallet !== own.vault)
     throw new Error("The service named another wallet than the key derives.");
 

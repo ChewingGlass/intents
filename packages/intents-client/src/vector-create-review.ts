@@ -107,11 +107,13 @@ export async function reviewVectorCreate(
   request: VectorCreateRequest
 ): Promise<ReviewedVectorCreate> {
   const { programs, payer } = request;
-  const owner = ownerKey(programs, request.owner);
-  const tail = identityTail(request.scope, request.index);
-  const seed = await sha256(concat([fromBase58(owner.verifier), owner.key, tail]));
-  const wallet = deriver.programAddress(programs.vector, [utf8("vector"), seed]);
-  const systemWallet = deriver.programAddress(programs.vector, [fromBase58(wallet)]);
+  const { wallet, systemWallet, owner, tail } = await deriveVectorWallet(
+    deriver,
+    programs,
+    request.owner,
+    request.scope,
+    request.index
+  );
   const ownScope = deriver.programAddress(programs.registry, [
     utf8("scope"),
     fromBase58(systemWallet),
@@ -156,9 +158,38 @@ export async function reviewVectorCreate(
   };
 }
 
-interface OwnerKey {
+export interface OwnerKey {
   key: Uint8Array;
   verifier: string;
+}
+
+/// The scope that a wallet's identity names.
+export type ScopeName = { kind: "own" } | { kind: "shared"; address: string };
+
+export interface DerivedVectorWallet {
+  wallet: string;
+  systemWallet: string;
+  owner: OwnerKey;
+  tail: Uint8Array;
+}
+
+/// The Vector account and its system wallet, as the service derives them: the seed is the SHA-256 of
+/// the verifier program, the whole owner key and the identity tail. Every page derivation uses this
+/// function, so the review and the discovery cannot differ.
+export async function deriveVectorWallet(
+  deriver: AddressDeriver,
+  programs: VectorPrograms,
+  ownerRequest: CreateOwner,
+  scope: ScopeName,
+  index: number
+): Promise<DerivedVectorWallet> {
+  const owner = ownerKey(programs, ownerRequest);
+  const tail = identityTail(scope, index);
+  const seed = await sha256(concat([fromBase58(owner.verifier), owner.key, tail]));
+  const wallet = deriver.programAddress(programs.vector, [utf8("vector"), seed]);
+  const systemWallet = deriver.programAddress(programs.vector, [fromBase58(wallet)]);
+
+  return { wallet, systemWallet, owner, tail };
 }
 
 function ownerKey(programs: VectorPrograms, owner: CreateOwner): OwnerKey {
@@ -174,7 +205,7 @@ function ownerKey(programs: VectorPrograms, owner: CreateOwner): OwnerKey {
 
 /// The scope tag, the scope address (zero for an own scope) and the index, as Vector stores them
 /// after the key.
-function identityTail(scope: CreateScope, index: number): Uint8Array {
+function identityTail(scope: ScopeName, index: number): Uint8Array {
   if (!Number.isInteger(index) || index < 0 || index > 0xffff) {
     throw new VectorCreateRefused("the wallet index is not a u16");
   }

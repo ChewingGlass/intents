@@ -8,6 +8,7 @@ import {
   type CreateOwner,
   type CreateScope,
   DEVNET_VECTOR_PROGRAMS,
+  deriveVectorWallet,
   reviewVectorCreate,
   scopeGuardOf,
   VectorCreateRefused,
@@ -229,6 +230,37 @@ describe("reviewVectorCreate accepts the honest create", () => {
     expect(reviewedEd25519.wallet).toBe(ed25519.answer.wallet);
     expect(reviewedEd25519.scope).toBe(ed25519.answer.scope);
     expect(reviewedMlDsa44.systemWallet).toBe(mlDsa44.answer.systemWallet);
+  });
+});
+
+describe("deriveVectorWallet", () => {
+  it("derives the addresses that the hosted service created, for both key schemes", async () => {
+    const { ed25519, mlDsa44 } = hosted;
+    const own = { kind: "own" } as const;
+
+    const edWallet = await deriveVectorWallet(
+      verifier,
+      PROGRAMS,
+      { scheme: "ed25519", key: ed25519.owner },
+      own,
+      ed25519.index
+    );
+    const mlWallet = await deriveVectorWallet(
+      verifier,
+      PROGRAMS,
+      { scheme: "mlDsa44", publicKey: mlDsa44.publicKey },
+      own,
+      mlDsa44.index
+    );
+
+    expect([edWallet.wallet, edWallet.systemWallet]).toEqual([
+      ed25519.answer.wallet,
+      ed25519.answer.systemWallet,
+    ]);
+    expect([mlWallet.wallet, mlWallet.systemWallet]).toEqual([
+      mlDsa44.answer.wallet,
+      mlDsa44.answer.systemWallet,
+    ]);
   });
 });
 
