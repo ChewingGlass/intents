@@ -4,6 +4,7 @@
 
 import { fromBase58, toBase64 } from "@intents/client/encoding";
 import { type CreateOwner, DEVNET_VECTOR_PROGRAMS } from "@intents/client/vector-create-review";
+import { guardCapOf } from "@intents/client/vector-setup-review";
 import { z } from "zod";
 
 import { utf8 } from "@/devnet/bytes";
@@ -12,14 +13,16 @@ import { REGISTRY } from "@/devnet/registry-labels";
 import { readScope } from "@/devnet/scope";
 import { serviceCall } from "@/devnet/service-call";
 import { servicePost } from "@/devnet/service-http";
-import { deriveVectorWallet, programAddress, reviewVectorCreate } from "@/devnet/verifier";
+import {
+  deriveVectorWallet,
+  programAddress,
+  reviewScopeSetup,
+  reviewVectorCreate,
+} from "@/devnet/verifier";
 
 export const VECTOR_PROGRAM = DEVNET_VECTOR_PROGRAMS.vector;
 export const ED25519_VERIFIER = DEVNET_VECTOR_PROGRAMS.ed25519Verifier;
-
-/// The registry's guard program. A scope that names it caps what its wallets send.
-// biome-ignore lint/security/noSecrets: a public program id.
-export const SCOPE_GUARD_PROGRAM = "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm";
+export const ML_DSA_44_VERIFIER = DEVNET_VECTOR_PROGRAMS.mlDsa44Verifier;
 
 /// One discovery batch loads at most 100 addresses, so the derived part stays well below that.
 const DISCOVERY_THROUGH = 9;
@@ -315,20 +318,26 @@ export async function createScopedWallet(
       ScopeSetup
     )
   );
-  const scope: WalletScope = { kind: "shared", address: setup.scope };
-  const own = await deriveWallet({
-    owner: { scheme: "ed25519", key: owner },
-    scope,
-    index: choice.walletIndex,
+  const own = await reviewScopeSetup({
+    owner,
+    scopeIndex: choice.scopeIndex,
+    walletIndex: choice.walletIndex,
+    rules: choice.rules,
+    guardLamports: choice.guardLamports === null ? null : guardCapOf(choice.guardLamports),
+    messages: setup.messageBytes,
   });
-  if (setup.wallet !== own.address || setup.systemWallet !== own.vault)
+  if (
+    setup.wallet !== own.wallet ||
+    setup.systemWallet !== own.systemWallet ||
+    setup.scope !== own.scope
+  )
     throw new Error("The service named another wallet than the key derives.");
 
   return {
     wallet: {
-      address: own.address,
-      vault: own.vault,
-      scope,
+      address: own.wallet,
+      vault: own.systemWallet,
+      scope: { kind: "shared", address: own.scope },
       index: choice.walletIndex,
       migrated: false,
     },

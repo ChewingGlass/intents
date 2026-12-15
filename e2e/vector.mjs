@@ -42,6 +42,8 @@ import {
 } from "../packages/intents-client/src/open-bunker.ts";
 // biome-ignore lint/style/noRestrictedImports: The intents scripts have no package, so Node loads the helper by path.
 import { DEVNET_VECTOR_PROGRAMS, reviewVectorCreate, scopeGuardOf } from "../packages/intents-client/src/vector-create-review.ts";
+// biome-ignore lint/style/noRestrictedImports: The intents scripts have no package, so Node loads the helper by path.
+import { reviewScopeSetup, SCOPE_GUARD_PROGRAM } from "../packages/intents-client/src/vector-setup-review.ts";
 // biome-ignore lint/style/noRestrictedImports: The intents scripts have no package, so Node loads the key source by path.
 import { mlDsa44PublicKey, mlDsa44Sign } from "../packages/owner-keys/src/signers/ml-dsa-44.ts";
 // biome-ignore lint/style/noRestrictedImports: The intents scripts have no package, so Node loads the verifier by path.
@@ -536,6 +538,29 @@ async function expectReviewedCreate(created, { owner, payer, index, sharedScope,
   );
 }
 
+/// The page's review of the setup that the service answered, from the request that the page sent.
+async function expectReviewedSetup(setup, body) {
+  if (!DEVNET) return;
+
+  const verifier = await Verifier.load(
+    readFileSync(new URL("../packages/intents-verifier/wasm/verifier.wasm", import.meta.url))
+  );
+  const reviewed = await reviewScopeSetup(verifier, {
+    programs: DEVNET_VECTOR_PROGRAMS,
+    guardProgram: SCOPE_GUARD_PROGRAM,
+    owner: body.owner,
+    scopeIndex: body.scopeIndex,
+    walletIndex: body.walletIndex,
+    rules: body.rules,
+    guardLamports: body.guardLamports === null ? null : BigInt(body.guardLamports),
+    messages: setup.messageBytes,
+  });
+  expect(
+    reviewed.wallet === setup.wallet && reviewed.systemWallet === setup.systemWallet && reviewed.scope === setup.scope,
+    "the page's review passes the setup that the service answered"
+  );
+}
+
 /// Creates the wallet at `index` with its own scope and opens the bunker, as the wallet does. The
 /// create sends the system wallet the rent of the open text, and the owner signs one text that
 /// labels the wallet and, with `entries`, edits the own scope. `relay` sends that text through Kora.
@@ -962,6 +987,7 @@ async function scopedWallet(owner, payer) {
     guardLamports: GUARD_CAP_LAMPORTS,
   };
   const setup = await call(SERVICE, "/v1/vector-wallets/setup", body);
+  await expectReviewedSetup(setup, body);
 
   for (const message of setup.messageBytes) {
     console.log(`setup the scoped wallet ${setup.wallet}: ${await land(message, owner)}`);

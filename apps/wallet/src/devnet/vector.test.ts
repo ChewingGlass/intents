@@ -11,6 +11,7 @@ const service = vi.hoisted(() => ({
 
 const review = vi.hoisted(() => ({
   requests: [] as unknown[],
+  setups: [] as unknown[],
   result: { wallet: "", systemWallet: "", scope: "" },
   refusal: null as Error | null,
 }));
@@ -43,6 +44,12 @@ vi.mock("@/devnet/verifier", async () => {
 
       return review.result;
     },
+    reviewScopeSetup: async (request: unknown) => {
+      review.setups.push(request);
+      if (review.refusal !== null) throw review.refusal;
+
+      return review.result;
+    },
     programAddress: async (program: string, seeds: readonly Uint8Array[]) =>
       standIn.programAddress(program, seeds),
   };
@@ -68,6 +75,7 @@ const ROUTE = { scheme: "ed25519", owner: OWNER } as const;
 beforeEach(() => {
   posts.calls = [];
   review.requests = [];
+  review.setups = [];
   review.refusal = null;
 });
 
@@ -270,5 +278,80 @@ describe("discovering the wallets of an ML-DSA-44 owner", () => {
     service.answer = () => ({ wallets: [hashed] });
 
     expect(await discoverWallets(route, [], [])).toEqual([]);
+  });
+});
+
+describe("creating a scope and its first wallet", () => {
+  const CHOICE = {
+    scopeIndex: 2,
+    walletIndex: 1,
+    rules: ["org:chewing.glass"],
+    guardLamports: "1000000000",
+  };
+  const answer = {
+    wallet: "wallet",
+    systemWallet: "vault",
+    scope: "scope",
+    index: 1,
+    messageBytes: ["bQ==", "bg=="],
+  };
+
+  it("has the page review the setup messages with its own request", async () => {
+    const { createScopedWallet } = await import("@/devnet/vector");
+    service.answer = () => answer;
+    review.result = { wallet: "wallet", systemWallet: "vault", scope: "scope" };
+
+    const { wallet, messages } = await createScopedWallet(OWNER, CHOICE);
+
+    expect(review.setups).toEqual([
+      {
+        owner: OWNER,
+        scopeIndex: 2,
+        walletIndex: 1,
+        rules: ["org:chewing.glass"],
+        guardLamports: 1_000_000_000n,
+        messages: ["bQ==", "bg=="],
+      },
+    ]);
+    expect(wallet).toMatchObject({ address: "wallet", vault: "vault", index: 1 });
+    expect(wallet.scope).toEqual({ kind: "shared", address: "scope" });
+    expect(messages).toEqual(["bQ==", "bg=="]);
+  });
+
+  it("reviews a setup without a guard", async () => {
+    const { createScopedWallet } = await import("@/devnet/vector");
+    service.answer = () => answer;
+    review.result = { wallet: "wallet", systemWallet: "vault", scope: "scope" };
+
+    await createScopedWallet(OWNER, { ...CHOICE, guardLamports: null });
+
+    expect(review.setups[0]).toMatchObject({ guardLamports: null });
+  });
+
+  it("does not return messages that the review refuses", async () => {
+    const { createScopedWallet } = await import("@/devnet/vector");
+    service.answer = () => answer;
+    review.refusal = new Error("the guard configuration changed");
+
+    await expect(createScopedWallet(OWNER, CHOICE)).rejects.toThrow(/guard configuration changed/);
+  });
+
+  it("refuses an answer that names another wallet than the review derives", async () => {
+    const { createScopedWallet } = await import("@/devnet/vector");
+    service.answer = () => ({ ...answer, scope: "other" });
+    review.result = { wallet: "wallet", systemWallet: "vault", scope: "scope" };
+
+    await expect(createScopedWallet(OWNER, CHOICE)).rejects.toThrow(
+      /another wallet than the key derives/
+    );
+  });
+
+  it("refuses a guard cap that is no lamport amount", async () => {
+    const { createScopedWallet } = await import("@/devnet/vector");
+    service.answer = () => answer;
+
+    await expect(createScopedWallet(OWNER, { ...CHOICE, guardLamports: "1e9" })).rejects.toThrow(
+      /lamport amount/
+    );
   });
 });

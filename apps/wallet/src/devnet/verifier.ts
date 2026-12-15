@@ -17,6 +17,12 @@ import {
   type ScopeName,
   type VectorCreateRequest,
 } from "@intents/client/vector-create-review";
+import {
+  type ReviewedScopeSetup,
+  reviewScopeSetup as reviewSetup,
+  SCOPE_GUARD_PROGRAM,
+  type ScopeSetupRequest,
+} from "@intents/client/vector-setup-review";
 import type {
   ApprovedRelayTransaction,
   IntentAmountsRequest,
@@ -70,6 +76,18 @@ export async function reviewVectorCancel(
   request: Omit<VectorCancelRequest, "programs">
 ): Promise<ReviewedCancel> {
   return reviewCancel(await verifier(), { ...request, programs: DEVNET_VECTOR_PROGRAMS });
+}
+
+/// The service's scope setup transactions, reviewed in the page against the ones that the page
+/// builds from its own request. A refusal throws a `VectorCreateRefused`.
+export async function reviewScopeSetup(
+  request: Omit<ScopeSetupRequest, "programs" | "guardProgram">
+): Promise<ReviewedScopeSetup> {
+  return reviewSetup(await verifier(), {
+    ...request,
+    programs: DEVNET_VECTOR_PROGRAMS,
+    guardProgram: SCOPE_GUARD_PROGRAM,
+  });
 }
 
 export async function readRegistryInterfaces(

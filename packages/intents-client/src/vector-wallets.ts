@@ -17,6 +17,7 @@ import {
   scopeGuardOf,
   vectorProgramsOf,
 } from "#/vector-create-review";
+import { guardCapOf, reviewScopeSetup, SCOPE_GUARD_PROGRAM } from "#/vector-setup-review";
 
 /// The verifier and the signer's own RPC that review each text before the owner signs it.
 export interface VectorTextReview {
@@ -198,23 +199,29 @@ class VectorPageController {
     const owner = this.owner().account.address;
     const walletIndex = index(this.index.value);
     const route = scoped ? "/v1/vector-wallets/setup" : "/v1/vector-wallets/create";
+    const setup: ScopeSetupChoice = {
+      scopeIndex: index(this.scopeIndex.value),
+      rules: this.rules.value
+        .split(",")
+        .map((rule) => rule.trim())
+        .filter(Boolean),
+      guardLamports: this.limit.value || null,
+    };
     const body = scoped
       ? {
           owner,
           walletIndex,
-          scopeIndex: index(this.scopeIndex.value),
-          rules: this.rules.value
-            .split(",")
-            .map((rule) => rule.trim())
-            .filter(Boolean),
-          guardLamports: this.limit.value || null,
+          scopeIndex: setup.scopeIndex,
+          rules: setup.rules,
+          guardLamports: setup.guardLamports,
         }
       : { owner, payer: owner, index: walletIndex, scope: this.scope.value || null };
     const opened = await post<Opened>(this.page.service, route, body);
     const messages = Array.isArray(opened.messageBytes)
       ? opened.messageBytes
       : [opened.messageBytes];
-    if (!scoped) await this.reviewCreate(owner, walletIndex, opened, messages);
+    if (scoped) await this.reviewSetup(owner, walletIndex, setup, opened, messages);
+    else await this.reviewCreate(owner, walletIndex, opened, messages);
 
     for (const message of messages) {
       await this.send(message);
@@ -248,6 +255,40 @@ class VectorPageController {
       index: walletIndex,
       payer: owner,
       fundLamports: null,
+      messages,
+    });
+    if (
+      reviewed.wallet !== opened.wallet ||
+      reviewed.systemWallet !== opened.systemWallet ||
+      reviewed.scope !== opened.scope
+    ) {
+      throw new Error("The service named another wallet than the key derives.");
+    }
+  }
+
+  /// Refuses the service's setup messages unless they are the ones that the page builds from its own
+  /// request.
+  private async reviewSetup(
+    owner: string,
+    walletIndex: number,
+    setup: ScopeSetupChoice,
+    opened: Opened,
+    messages: readonly string[]
+  ): Promise<void> {
+    const review = this.page.review;
+    const programs = vectorProgramsOf(this.page.chain);
+    if (review === undefined || programs === null) {
+      throw new Error("This page cannot review a setup transaction, so it cannot sign.");
+    }
+
+    const reviewed = await reviewScopeSetup(review.verifier, {
+      programs,
+      guardProgram: SCOPE_GUARD_PROGRAM,
+      owner,
+      scopeIndex: setup.scopeIndex,
+      walletIndex,
+      rules: setup.rules,
+      guardLamports: setup.guardLamports === null ? null : guardCapOf(setup.guardLamports),
       messages,
     });
     if (
@@ -377,6 +418,12 @@ class VectorPageController {
     if (transaction === null) throw new Error("The transaction needs another signer.");
     return this.page.send(transaction);
   }
+}
+
+interface ScopeSetupChoice {
+  scopeIndex: number;
+  rules: string[];
+  guardLamports: string | null;
 }
 
 const RECORDED_LIMIT = 50;

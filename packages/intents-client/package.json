@@ -21,7 +21,8 @@
     "./open-bunker": "./src/open-bunker.ts",
     "./vector-create-review": "./src/vector-create-review.ts",
     "./v1-message": "./src/v1-message.ts",
-    "./vector-cancel-review": "./src/vector-cancel-review.ts"
+    "./vector-cancel-review": "./src/vector-cancel-review.ts",
+    "./vector-setup-review": "./src/vector-setup-review.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

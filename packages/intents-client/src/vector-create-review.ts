@@ -79,14 +79,14 @@ export class VectorCreateRefused extends Error {
   }
 }
 
-const SYSTEM_PROGRAM = "11111111111111111111111111111111";
+export const SYSTEM_PROGRAM = "11111111111111111111111111111111";
 const ED25519_KEY_BYTES = 32;
 const ML_DSA_44_KEY_BYTES = 1_312;
 const IDENTITY_TAIL_BYTES = 35;
 const GUARD_COUNTER_SEED = "breaker";
 const OWN_TAG = 0;
 const SHARED_TAG = 1;
-const INITIALIZE = 2;
+export const INITIALIZE = 2;
 const SYSTEM_TRANSFER = [2, 0, 0, 0];
 const MAX_COMPUTE_UNITS = 1_400_000;
 const MAX_LOADED_ACCOUNTS_DATA_BYTES = 64 * 1024 * 1024;
@@ -244,15 +244,15 @@ function expandCount(owner: OwnerKey): number {
   }
 }
 
-interface ExpectedInstruction extends DecodedInstruction {
+export interface ExpectedInstruction extends DecodedInstruction {
   name: string;
 }
 
-const signerWritable = (address: string) => ({ address, signer: true, writable: true });
-const writable = (address: string) => ({ address, signer: false, writable: true });
-const readonly = (address: string) => ({ address, signer: false, writable: false });
+export const signerWritable = (address: string) => ({ address, signer: true, writable: true });
+export const writable = (address: string) => ({ address, signer: false, writable: true });
+export const readonly = (address: string) => ({ address, signer: false, writable: false });
 
-function vectorInstruction(
+export function vectorInstruction(
   programs: VectorPrograms,
   verifier: string,
   payer: string,
@@ -297,7 +297,7 @@ async function createOwnScope(
 
 /// A wallet in a guarded shared scope registers a counter with the guard. An unguarded scope needs
 /// no instruction.
-function guardRegistration(
+export function guardRegistration(
   deriver: AddressDeriver,
   scope: Extract<CreateScope, { kind: "shared" }>,
   payer: string,
@@ -373,7 +373,7 @@ function systemTransfer(
 /// One message holds the payer as its only signer, bounded budget values, and the expected
 /// instructions in order. A v1 message holds no ComputeBudget instruction, so any extra
 /// instruction fails the comparison.
-function reviewMessage(
+export function reviewMessage(
   position: number,
   encoded: string,
   payer: string,
@@ -468,8 +468,8 @@ function sameInstruction(found: DecodedInstruction, expected: DecodedInstruction
   );
 }
 
-const utf8 = (text: string): Uint8Array => new TextEncoder().encode(text);
+export const utf8 = (text: string): Uint8Array => new TextEncoder().encode(text);
 
-async function sha256(bytes: Uint8Array): Promise<Uint8Array> {
+export async function sha256(bytes: Uint8Array): Promise<Uint8Array> {
   return new Uint8Array(await crypto.subtle.digest("SHA-256", new Uint8Array(bytes)));
 }
