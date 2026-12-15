@@ -217,9 +217,9 @@ export async function seedTestKey(context: BrowserContext, env: SeedEnvironment)
 
   await page.goto(`${env.keyOrigin}/#wallet`);
   await page.reload();
-  const vault = await shownVault(page);
+  await shownVault(page);
   await page.goto(`${env.keyOrigin}/#contacts`);
-  await signCommand(page, `open bunker ${vault} as ${VAULT_LABEL}`);
+  await signCommand(page, `open bunker as ${VAULT_LABEL}`);
   await signCommand(page, `label ${payer.address} as ${RECIPIENT_LABEL}`);
   await page.close();
 }

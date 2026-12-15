@@ -2,9 +2,9 @@
   "spec": "sdp-intents@2",
   "kind": "implementation",
   "id": "chewing.glass/sdp.bunker.open",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/bunker.open@^1",
+  "implements": "chewing.glass/bunker.open@^1.0.1",
   "message": "open bunker {inputs.owner} as {inputs.name}, where the name is public on-chain",
   "recipe": {
     "kind": "static",

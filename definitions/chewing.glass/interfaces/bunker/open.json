@@ -2,22 +2,22 @@
   "spec": "sdp-intents@2",
   "kind": "interface",
   "id": "chewing.glass/bunker.open",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "index": {
     "approveNewVersions": false,
-    "approvals": { "chewing.glass/sdp.bunker.open": ["1.0.0"] }
+    "approvals": { "chewing.glass/sdp.bunker.open": ["1.0.1"] }
   },
   "inputs": [
     { "name": "owner", "type": "address", "signer": true },
     { "name": "name", "type": "string" }
   ],
   "outputs": [],
-  "display": "Open bunker {inputs.owner} as {inputs.name}",
+  "display": "Open bunker as {inputs.name}",
   "keywords": ["new wallet", "open wallet", "name wallet"],
   "postConditions": [
     { "noOtherOutflows": { "from": "{inputs.owner}" } }
   ],
   "examples": [
-    {"inputs": {"owner": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM", "name": "Bunker 0"}, "sentence": "Open bunker 9WzD…AWWM as Bunker 0"}
+    {"inputs": {"owner": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM", "name": "Bunker 0"}, "sentence": "Open bunker as Bunker 0"}
   ]
 }

@@ -60,7 +60,7 @@ original profile never changes. It checks these cases:
 8. A withdrawal of all shares finds its asset, a quote suggests its minimum, a click writes it into
    the command, and the preview builds. The case skips when the vault holds no shares.
 9. A new bunker shows the name that its open text gave it on the Wallets page. The seed signs
-   `open bunker <vault> as smoke-vault` through the command bar.
+   `open bunker as smoke-vault` through the command bar.
 
 | Variable                  | Use                                                                                                                      |
 | :------------------------ | :----------------------------------------------------------------------------------------------------------------------- |
