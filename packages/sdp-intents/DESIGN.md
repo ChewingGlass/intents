@@ -1255,8 +1255,14 @@ the owner. The service and the ML-DSA-44 verifier refuse an envelope of an ML-DS
 **Relay.** Kora relays sends and cancels. The page's own payer pays the create. A relayed text pays the fee from the vault inside
 the signed text, and `check-call::relay_payer` admits a flow that pays it once, in its last step.
 Kora at revision `938b9b2` signs v1 transactions. `RELAY_BUDGET` sets the largest loaded accounts
-data limit, and the gateway refuses every other value. Kora's simulation refuses a relay above
-600,000 CU.
+data limit, and the gateway refuses every other value. The relay compute limit is 1,400,000 CU,
+the runtime maximum. A relay pays no priority fee. Measured relays on the hosted devnet service:
+
+| Relayed text | CU | Message bytes |
+| :-- | --: | --: |
+| Flow of six ML-DSA-44 SOL sends, signature buffer | 1,050,709 | 2,112 |
+| Token-2022 mint with metadata, ML-DSA-44 signature inline | 479,948 | |
+| Token-2022 mint with a long metadata URI, signature buffer | 525,251 | |
 
 A text that creates an account with a key that the page generated, or an ML-DSA-44 text that needs
 the buffer, has a co-signer. `submit` then answers `coSigners` and the message, and sends nothing.
@@ -1276,7 +1282,7 @@ These sends go direct, with the owner's payer:
 | :-- | :-- |
 | `Migrate` | The relay does not admit it. A `Migrate` cannot create an account with a new key. |
 | The cancel of a shared, locked or guarded scope | The relay refuses it |
-| A text above 600,000 CU, such as a flow of six ML-DSA-44 SOL sends | Kora's simulation fails it. The wallet does not send it again without the relay. |
+| A text above 1,400,000 CU | No transaction can hold it, and Kora's simulation fails it. The wallet does not send it again without the relay. |
 
 **Page-side reviews.** The wallet reviews each transaction in `@intents/verifier` before the owner
 signs or funds it. Each review derives the addresses from the owner key, the scope, the index and the

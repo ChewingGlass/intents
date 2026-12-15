@@ -845,7 +845,9 @@ pub struct ScopeLimit {
 - These sends are still direct: a `Migrate`, and a text that the relay refuses and that has no new
   key, such as the cancel of a shared or guarded scope. A relay that needs more than 1,400,000 CU, the
   runtime maximum, fails in Kora's simulation and lands nothing. A flow of six ML-DSA-44 SOL sends
-  needs more than 600,000 CU and lands through the relay with a signature buffer.
+  lands through the relay with a signature buffer. On the hosted devnet service it uses 1,050,709 CU
+  and a 2,112-byte message. A relayed inline mint uses 479,948 CU, and a long-URI buffered mint
+  525,251 CU.
 - `bunker-text` keeps the off-chain renderer of the lines that remain. The private bunker in SDP's
   ring program uses `bunker-text` and not the bunker program, so this plan does not change it.
 
