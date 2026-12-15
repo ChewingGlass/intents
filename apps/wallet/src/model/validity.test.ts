@@ -41,3 +41,36 @@ describe("text helpers", () => {
     expect(changedLines(before, after)).toEqual(["Minimum: 9 USDC"]);
   });
 });
+
+describe("validityAt against a chain clock behind wall time", () => {
+  const wallMs = 1_000_000;
+  const chainMs = wallMs - 60_000;
+  const window = { expiresAt: chainMs / 1000 + 120, refreshing: false, lateSignature: false };
+
+  it("counts a 120-second text from 2:00", () => {
+    expect(validityAt({ ...window, nowMs: chainMs })).toEqual({ kind: "fresh", secondsLeft: 120 });
+  });
+
+  it("does not expire when 60 seconds of wall time pass", () => {
+    expect(validityAt({ ...window, nowMs: chainMs + 60_000 })).toEqual({
+      kind: "expiring",
+      secondsLeft: 60,
+    });
+  });
+});
+
+describe("validityAt without chain time", () => {
+  const unknown = { ...base, nowMs: null };
+
+  it("shows no countdown and still lets the owner sign", () => {
+    expect(validityAt(unknown)).toEqual({ kind: "untimed" });
+    expect(canSign(validityAt(unknown))).toBe(true);
+  });
+
+  it("still reports a refused signature", () => {
+    expect(validityAt({ ...unknown, lateSignature: true })).toEqual({
+      kind: "expired",
+      late: true,
+    });
+  });
+});

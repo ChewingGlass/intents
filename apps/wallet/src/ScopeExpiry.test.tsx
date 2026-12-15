@@ -15,6 +15,12 @@ const VALID_SECONDS = 300;
 
 const calls = vi.hoisted(() => ({ plan: vi.fn(), land: vi.fn() }));
 
+const CHAIN_BEHIND_SECONDS = 60;
+
+vi.mock("@/devnet/chain-clock", () => ({
+  chainNowMs: () => Date.now() - CHAIN_BEHIND_SECONDS * 1000,
+  refreshChainClock: async () => undefined,
+}));
 vi.mock("@/devnet/session-context", () => ({
   useSession: () => ({
     owner: { address: "Owner" },
@@ -50,7 +56,7 @@ vi.mock("@/Shell", () => ({
 
 /// A planned text that stays valid for `seconds` from the faked clock.
 function plannedFor(seconds: number, line: string): Planned {
-  const issuedAt = Date.now() / 1000;
+  const issuedAt = Date.now() / 1000 - CHAIN_BEHIND_SECONDS;
   return {
     text: { text: `${line}\nValid: soon`, display: [line], guarantees: [[]], keptOutputs: [] },
     preview: { alsoRuns: [] },

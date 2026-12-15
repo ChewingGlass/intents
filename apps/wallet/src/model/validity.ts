@@ -9,12 +9,15 @@ export type Validity =
   | { kind: "expiring"; secondsLeft: number }
   /** `late` is true when the wallet returned a signature after the window ended. */
   | { kind: "expired"; late: boolean }
-  | { kind: "refreshing" };
+  | { kind: "refreshing" }
+  /** The chain's time is unknown, so the page shows no countdown. The service and verifier decide. */
+  | { kind: "untimed" };
 
 export interface ValidityInput {
   /// The end of the window in Unix seconds.
   expiresAt: number;
-  nowMs: number;
+  /// The chain's time in milliseconds, or `null` when it is unknown.
+  nowMs: number | null;
   refreshing: boolean;
   /// The owner signed and the window had ended, so the signature is refused.
   lateSignature: boolean;
@@ -23,8 +26,10 @@ export interface ValidityInput {
 export function validityAt(input: ValidityInput): Validity {
   if (input.refreshing) return { kind: "refreshing" };
 
-  const secondsLeft = Math.ceil(input.expiresAt - input.nowMs / 1000);
   if (input.lateSignature) return { kind: "expired", late: true };
+  if (input.nowMs === null) return { kind: "untimed" };
+
+  const secondsLeft = Math.ceil(input.expiresAt - input.nowMs / 1000);
   if (secondsLeft <= 0) return { kind: "expired", late: false };
 
   return { kind: secondsLeft <= EXPIRING_SECONDS ? "expiring" : "fresh", secondsLeft };
@@ -32,7 +37,7 @@ export function validityAt(input: ValidityInput): Validity {
 
 /// Whether the owner can sign the text now.
 export const canSign = (validity: Validity): boolean =>
-  validity.kind === "fresh" || validity.kind === "expiring";
+  validity.kind === "fresh" || validity.kind === "expiring" || validity.kind === "untimed";
 
 /// `4:32` for 272 seconds.
 export function countdown(secondsLeft: number): string {

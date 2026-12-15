@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { setChainOffsetForTest } from "@/devnet/chain-clock";
 import { isPreviewExpired } from "@/devnet/errors";
 import { type Planned, signPlanned } from "@/devnet/intent";
 import type { Session } from "@/devnet/session";
@@ -24,6 +25,7 @@ function plannedFor(seconds: number): Planned {
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW_MS });
   signing.sign.mockReset();
+  setChainOffsetForTest(null);
 });
 
 afterEach(() => vi.useRealTimers());
@@ -53,5 +55,34 @@ describe("signing a planned text", () => {
 
     expect(isPreviewExpired(error)).toBe(true);
     expect(error.message).toMatch(/expired while you were signing/);
+  });
+
+  it("compares the window with chain time when the chain runs behind wall time", async () => {
+    setChainOffsetForTest(-60);
+    signing.sign.mockImplementation(async () => {
+      vi.setSystemTime(NOW_MS + 61_000);
+      return { signature: new Uint8Array() };
+    });
+
+    await expect(signPlanned(plannedFor(60), session)).resolves.toBeDefined();
+  });
+
+  it("refuses a late signature by chain time when the chain runs ahead", async () => {
+    setChainOffsetForTest(30);
+    signing.sign.mockImplementation(async () => {
+      vi.setSystemTime(NOW_MS + 31_000);
+      return { signature: new Uint8Array() };
+    });
+
+    const error = await signPlanned(plannedFor(60), session).catch((caught) => caught);
+
+    expect(isPreviewExpired(error)).toBe(true);
+  });
+
+  it("falls back to wall time when the chain clock is unknown", async () => {
+    setChainOffsetForTest(null);
+    signing.sign.mockResolvedValue({ signature: new Uint8Array() });
+
+    await expect(signPlanned(plannedFor(60), session)).resolves.toBeDefined();
   });
 });

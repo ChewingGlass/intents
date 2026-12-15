@@ -1,0 +1,112 @@
+// @vitest-environment jsdom
+
+import type { CommandContext } from "@intents/command/context";
+import { parse } from "@intents/command/parse";
+import { OFFERED, testContext } from "@intents/command/test/definitions";
+import { wordsOf } from "@intents/command/words";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { useRef, useState } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { CommandLine } from "@/CommandLine";
+import type { Flow } from "@/Flow";
+import { installDomStubs } from "@/test/dom";
+import { testWallet } from "@/test/wallet";
+
+vi.mock("@/devnet/verifier", () => ({}));
+
+const FLOW: Flow = {
+  phase: "draft",
+  preview: { kind: "incomplete" },
+  matches: new Map(),
+  fit: null,
+  quotes: { command: "", inputs: new Map() },
+  lookups: { command: "", state: { kind: "none" } } as never,
+  probes: null,
+  signature: undefined,
+  validity: null,
+  changes: null,
+  refresh: () => undefined,
+  sign: () => false,
+  reset: () => undefined,
+};
+
+const SEND = "send 20.2 BNKR to PQC Vault ";
+
+const calls = { sign: vi.fn(() => true), refresh: vi.fn() };
+
+function Harness(props: { validity: Flow["validity"] }) {
+  const [text, setText] = useState(SEND);
+  const input = useRef<HTMLTextAreaElement>(null);
+  const base = testContext({}, { kind: "wallet" }, new Map(), [], OFFERED);
+  const context = { ...base, wallet: testWallet({ offered: OFFERED }) } as CommandContext;
+  const flow: Flow = {
+    ...FLOW,
+    preview: { kind: "ready" } as never,
+    validity: props.validity,
+    sign: calls.sign,
+    refresh: calls.refresh,
+  };
+
+  return (
+    <CommandLine
+      inputRef={input}
+      text={text}
+      parsed={parse(wordsOf(text), context)}
+      context={context as never}
+      flow={flow}
+      history={[]}
+      placement={null}
+      placeholder=""
+      onText={setText}
+      onPlace={(next) => setText(next.text)}
+      onEscape={() => setText("")}
+      landed={null}
+      route={null}
+    />
+  );
+}
+
+beforeEach(() => {
+  installDomStubs();
+  calls.sign.mockClear();
+  calls.refresh.mockClear();
+});
+afterEach(cleanup);
+
+function pressEnter(validity: Flow["validity"]): HTMLTextAreaElement {
+  render(<Harness validity={validity} />);
+  const area = screen.getByRole("combobox", { name: "Command" }) as HTMLTextAreaElement;
+  area.focus();
+  area.setSelectionRange(SEND.length, SEND.length);
+  fireEvent.select(area);
+  fireEvent.keyDown(area, { key: "Enter" });
+
+  return area;
+}
+
+describe("Enter on a shown preview", () => {
+  it("refreshes an expired preview and does not insert the memo suggestion", () => {
+    const area = pressEnter({ kind: "expired", late: false });
+
+    expect(calls.refresh).toHaveBeenCalledTimes(1);
+    expect(calls.sign).not.toHaveBeenCalled();
+    expect(area.value).toBe(SEND);
+  });
+
+  it("does nothing while the preview refreshes", () => {
+    const area = pressEnter({ kind: "refreshing" });
+
+    expect(calls.refresh).not.toHaveBeenCalled();
+    expect(calls.sign).not.toHaveBeenCalled();
+    expect(area.value).toBe(SEND);
+  });
+
+  it("signs a fresh preview", () => {
+    const area = pressEnter({ kind: "fresh", secondsLeft: 100 });
+
+    expect(calls.sign).toHaveBeenCalledTimes(1);
+    expect(calls.refresh).not.toHaveBeenCalled();
+    expect(area.value).toBe(SEND);
+  });
+});

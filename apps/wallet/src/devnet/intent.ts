@@ -12,6 +12,7 @@ import type { IntentRequest } from "@intents/command/fill/prepare";
 import type { NewKey } from "@intents/command/fill/service";
 import type { ReviewedVectorText, VectorApproval, VectorServiceChoices } from "@intents/verifier";
 import { VerifyError } from "@intents/verifier";
+import { chainOrWallNowMs, syncChainClock } from "@/devnet/chain-clock";
 import { CLUSTER } from "@/devnet/config";
 import { DevnetError, type DevnetFailure, fail, sendingMessage } from "@/devnet/errors";
 import { type OwnerTextSignature, signOwnerText } from "@/devnet/owner";
@@ -153,7 +154,7 @@ const refusesRelay = (failure: DevnetFailure): boolean =>
 
 async function plannedWith(request: PrepareRequest, intent: IntentRequest): Promise<Planned> {
   const { relay } = request;
-  const preview = await prepareText(request);
+  const [preview] = await Promise.all([prepareText(request), syncChainClock()]);
   const body = prepareBody(request);
   const review = await reviewed(request, body, preview);
 
@@ -183,6 +184,7 @@ export interface Ran {
 }
 
 /// The owner's wallet signs the text that the page showed.
+/// It compares the window with chain time, and with wall time when the chain clock is unknown.
 /// It refuses a text whose window ended before the wallet opened, and a signature that came back
 /// after the window ended, so the page never sends a text that the service has dropped.
 export async function signPlanned(planned: Planned, session: Session): Promise<OwnerTextSignature> {
@@ -195,7 +197,7 @@ export async function signPlanned(planned: Planned, session: Session): Promise<O
   return signature;
 }
 
-const hasExpired = (expiresAt: number): boolean => Date.now() >= expiresAt * 1000;
+const hasExpired = (expiresAt: number): boolean => chainOrWallNowMs() >= expiresAt * 1000;
 
 /// The service sends the transaction for the signed text, or hands it back to sign.
 export async function run(

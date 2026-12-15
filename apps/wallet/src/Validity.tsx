@@ -5,24 +5,28 @@
 import { Button } from "@solana/ui/button";
 import { useEffect, useState } from "react";
 
+import { chainNowMs, refreshChainClock } from "@/devnet/chain-clock";
 import { PREVIEW_EXPIRED_COPY } from "@/devnet/errors";
 import { countdown, type Validity, validityAt } from "@/model/validity";
 
 export const REFRESH_LABEL = "Refresh preview";
 
-/// The validity of the text that ends at `expiresAt` (Unix seconds), read every second. `null`
-/// stands for no text.
+/// The validity of the text that ends at `expiresAt` (Unix seconds), read every second against
+/// chain time. The chain clock is read again every 45 seconds. `null` stands for no text.
 export function useValidity(
   expiresAt: number | null,
   state: { refreshing: boolean; lateSignature: boolean }
 ): Validity | null {
-  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [nowMs, setNowMs] = useState(chainNowMs);
 
   useEffect(() => {
     if (expiresAt === null) return;
 
-    setNowMs(Date.now());
-    const timer = setInterval(() => setNowMs(Date.now()), 1000);
+    setNowMs(chainNowMs());
+    const timer = setInterval(() => {
+      void refreshChainClock();
+      setNowMs(chainNowMs());
+    }, 1000);
     return () => clearInterval(timer);
   }, [expiresAt]);
 
@@ -56,6 +60,8 @@ export function ValidityNote(props: { validity: Validity }) {
       );
     case "refreshing":
       return <span className="type-body-xs text-subtle">Getting a new preview…</span>;
+    case "untimed":
+      return null;
     default:
       return validity satisfies never;
   }

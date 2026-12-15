@@ -16,6 +16,12 @@ const VALID_SECONDS = 300;
 
 const calls = vi.hoisted(() => ({ prepare: vi.fn(), plan: vi.fn(), sign: vi.fn() }));
 
+const CHAIN_BEHIND_SECONDS = 60;
+
+vi.mock("@/devnet/chain-clock", () => ({
+  chainNowMs: () => Date.now() - CHAIN_BEHIND_SECONDS * 1000,
+  refreshChainClock: async () => undefined,
+}));
 vi.mock("@/devnet/session-context", () => ({
   useSession: () => ({
     owner: { address: "Owner" },
@@ -75,7 +81,7 @@ const parsed = {
 const context = { wallet: { book: [] } } as unknown as CommandContext;
 
 function plannedWith(line: string): Planned {
-  const issuedAt = Date.now() / 1000;
+  const issuedAt = Date.now() / 1000 - CHAIN_BEHIND_SECONDS;
   return {
     text: { text: line, display: [line], guarantees: [[]], keptOutputs: [] },
     intent: { inputs: {} },

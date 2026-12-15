@@ -321,7 +321,25 @@ const enterOf = (props: Props, box: Box) =>
     preview: props.flow.preview.kind,
   });
 
+/// Enter on a shown preview refreshes an expired one and waits while one refreshes. A row accepts
+/// Enter there only when an arrow key or the mouse moved the highlight. True when Enter is spent.
+function enterOnLapsedPreview(props: Props, box: Box): boolean {
+  if (props.flow.preview.kind !== "ready" || box.box.highlight.kind === "moved") return false;
+
+  switch (props.flow.validity?.kind) {
+    case "expired":
+      props.flow.refresh();
+      return true;
+    case "refreshing":
+      return true;
+    default:
+      return false;
+  }
+}
+
 function enterKey(props: Props, box: Box) {
+  if (enterOnLapsedPreview(props, box)) return;
+
   const result = enterOf(props, box);
   if (result.kind === "insert") box.replace(result.insert);
   else if (result.kind === "sign") props.flow.sign();
