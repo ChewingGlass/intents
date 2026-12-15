@@ -164,7 +164,12 @@ test("erasing a value that Tab wrote leaves the bar working, and typing it again
   const sign = page.getByRole("button", { name: "Sign", exact: true });
   await wallet.open("#wallet");
 
-  await wallet.type("create token Glass GLS https://example.com/glass.json 1000 ");
+  await wallet.type("create token Glass GLS https://example.com/glass.json 1000 via ");
+  await expect(page.getByRole("option").first()).toBeVisible();
+  await page.keyboard.press("Tab");
+  await expect(command).toHaveValue(/ via \S+ $/);
+  await page.keyboard.press("Tab");
+  await expect(command).toHaveValue(/ mint rent $/);
   await expect(page.getByRole("option").first()).toBeVisible();
   await page.keyboard.press("Tab");
   await expect(command).toHaveValue(/mint rent \d[\d.]* $/);
