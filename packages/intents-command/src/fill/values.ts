@@ -1,8 +1,8 @@
 // Typed text as the JSON value that an intent input takes, from the slot's type only. An amount goes
 // as a decimal, which the service converts with its mint's decimals, or `all` as the held base units.
 
+import { parseDecimal, parseWhole } from "@intents/client/decimal";
 import type { BoundValue } from "@intents/client/service";
-
 import { choicesFor, resolvedValue, type SlotContext } from "#/choices";
 import type { SlotStep } from "#/model/grammar";
 import type { SlotType } from "#/model/slot-type";
@@ -11,7 +11,17 @@ const SYSTEM_PROGRAM = "11111111111111111111111111111111";
 
 /// Integers up to 32 bits go as JSON numbers, and wider ones as strings that keep every digit.
 function integer(type: SlotType, text: string): number | string {
-  return Number(type.base.slice(1)) <= 32 ? Number(text) : text;
+  const whole = parseWhole(text);
+  if (whole.kind !== "valid") return text;
+
+  return Number(type.base.slice(1)) <= 32 ? Number(whole.text) : whole.text;
+}
+
+/// An amount as the service takes it. Text that is no decimal goes on as typed, so that a check
+/// names it. Typed `0.` goes as `0`, and `.5` as `0.5`.
+function decimalOf(text: string): { decimal: string } {
+  const parsed = parseDecimal(text);
+  return { decimal: parsed.kind === "valid" ? parsed.text : text };
 }
 
 function one(step: SlotStep, text: string, slot: SlotContext): unknown {
@@ -22,7 +32,7 @@ function one(step: SlotStep, text: string, slot: SlotContext): unknown {
     case "address":
       return resolvedValue(choices(), text);
     case "amount":
-      return text.toLowerCase() === "all" ? resolvedValue(choices(), text) : { decimal: text };
+      return text.toLowerCase() === "all" ? resolvedValue(choices(), text) : decimalOf(text);
     case "integer":
       return integer(step.type, resolvedValue(choices(), text));
     case "bool":

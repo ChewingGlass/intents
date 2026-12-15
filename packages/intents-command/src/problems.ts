@@ -3,6 +3,7 @@
 // refuses, a failed lookup of an input left out, and a required slot left empty. Each problem is
 // keyed by its slot, and a nested command's by `<intent key>/<key>`.
 
+import { parseDecimal, parseWhole } from "@intents/client/decimal";
 import { short } from "#/model/addresses";
 import type { SlotStep } from "#/model/grammar";
 import type { Holding } from "#/model/holdings";
@@ -36,17 +37,15 @@ export interface Checked {
 /// Metaplex stores at most 200 characters of a metadata URI.
 const METADATA_URI_LENGTH = 200;
 const METADATA_KIND = "metadata";
-const DECIMAL = /^(\d+(\.\d*)?|\.\d+)$/;
-const WHOLE = /^\d+$/;
 
 /// `amount` in base units of `decimals`, rounded down, or null when it is not a decimal.
 export function baseUnits(amount: string, decimals: number): bigint | null {
-  if (!DECIMAL.test(amount)) return null;
+  const parsed = parseDecimal(amount);
+  if (parsed.kind !== "valid") return null;
 
-  const [whole = "0", fraction = ""] = amount.split(".");
   return (
-    BigInt(whole || "0") * 10n ** BigInt(decimals) +
-    BigInt(fraction.padEnd(decimals, "0").slice(0, decimals) || "0")
+    BigInt(parsed.whole) * 10n ** BigInt(decimals) +
+    BigInt(parsed.fraction.padEnd(decimals, "0").slice(0, decimals) || "0")
   );
 }
 
@@ -86,7 +85,7 @@ function amountProblem(step: SlotStep, typed: string, slot: SlotContext): string
   const held = amountHolding(step, slot);
   if (typed.toLowerCase() === "all")
     return spends ? allProblem(held, step, slot) : "all is only for an amount that you send";
-  if (!DECIMAL.test(typed))
+  if (parseDecimal(typed).kind !== "valid")
     return spends
       ? "an amount is a number, such as 1.5, or all"
       : "an amount is a number, such as 1.5";
@@ -120,10 +119,11 @@ function addressProblem(typed: string, slot: SlotContext): string {
 
 function integerProblem(step: SlotStep, typed: string, slot: SlotContext): string | null {
   const value = resolvedValue(choicesFor(step, slot), typed);
-  if (!WHOLE.test(value)) return "a whole number";
+  const whole = parseWhole(value);
+  if (whole.kind !== "valid") return "a whole number";
 
   const bits = Number(step.type.base.slice(1));
-  return BigInt(value) >= 2n ** BigInt(bits) ? `at most ${2n ** BigInt(bits) - 1n}` : null;
+  return BigInt(whole.text) >= 2n ** BigInt(bits) ? `at most ${2n ** BigInt(bits) - 1n}` : null;
 }
 
 /// A text slot takes one word, so a name of two words without quotes moves each later value on. A

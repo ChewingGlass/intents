@@ -31,24 +31,13 @@ import {
 import { limitTexts } from "@/devnet/scope-limits";
 import { openScopedWallet, type Session } from "@/devnet/session";
 import { useSession } from "@/devnet/session-context";
+import { lamportsOf } from "@/model/sol-amount";
 import { type Landed, landedOnDevnet } from "./data";
 import { Page } from "./Shell";
 import { TextBox } from "./SignedText";
 import { TransactionFailure } from "./TransactionFailure";
 
-const LAMPORTS_PER_SOL = 1_000_000_000n;
 const LOCKS: readonly ScopeLock[] = ["editable", "narrowOnly", "frozen"];
-
-/// The lamports of a decimal amount of SOL with up to nine decimals, or `null` for other text.
-export function lamportsOf(sol: string): string | null {
-  const match = /^(\d+)(?:\.(\d{1,9}))?$/.exec(sol.trim());
-  if (match === null) return null;
-
-  const total =
-    BigInt(match[1] ?? "0") * LAMPORTS_PER_SOL + BigInt((match[2] ?? "").padEnd(9, "0"));
-
-  return total === 0n ? null : total.toString();
-}
 
 /// The account's scope: the rules that its intents must match, the lock on changing them, and the
 /// guard. Each action is one text that the owner reviews and signs. The authority of an own scope is
@@ -308,6 +297,9 @@ function EditScope(props: { scope: ScopeView; onLanded: (landed: Landed) => void
             placeholder={String(scope.maximumAge)}
             onChange={(e) => change({ seconds: e.target.value })}
           />
+          {draft.seconds.trim() === "" && (
+            <Field.Description>Empty keeps {scope.maximumAge} seconds.</Field.Description>
+          )}
         </Field.Root>
         <GuardFields draft={draft} guarded={scope.guard !== null} change={change} />
         <Field.Root>
@@ -507,6 +499,13 @@ function NewScopedWallet(props: { onOpened: (session: Session) => void }) {
           placeholder="1"
           onChange={(e) => setCap(e.target.value)}
         />
+        <Field.Description>
+          {cap.trim() === ""
+            ? "Empty sets no cap."
+            : guardLamports === null
+              ? "Enter an amount above zero, with up to nine decimals."
+              : ""}
+        </Field.Description>
       </Field.Root>
       {opening.isError && (
         <TransactionFailure error={opening.error} lead="The scope was not created: " />

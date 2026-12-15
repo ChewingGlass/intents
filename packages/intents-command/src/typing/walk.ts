@@ -37,7 +37,9 @@ export type Keystroke =
   | { paste: string }
   /** A click on the row whose word or label starts with the text. */
   | { pick: string }
-  | { tab: true };
+  | { tab: true }
+  /** Backspace pressed this many times with the caret where it is. */
+  | { erase: number };
 
 export interface SeenProblem {
   line: string;
@@ -109,6 +111,15 @@ class Walker {
   async press(keystroke: Keystroke) {
     if ("type" in keystroke) {
       for (const character of keystroke.type) await this.typeCharacter(character);
+      return;
+    }
+
+    if ("erase" in keystroke) {
+      for (let count = 0; count < keystroke.erase && this.caret > 0; count += 1) {
+        const text = this.text.slice(0, this.caret - 1) + this.text.slice(this.caret);
+        this.place({ text, caret: this.caret - 1 });
+        await this.observe("backspace", true);
+      }
       return;
     }
 

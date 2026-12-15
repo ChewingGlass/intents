@@ -13,6 +13,7 @@
     "./browser-wallet": "./src/browser-wallet.ts",
     "./transaction-layout": "./src/transaction-layout.ts",
     "./encoding": "./src/encoding.ts",
+    "./decimal": "./src/decimal.ts",
     "./new-keys": "./src/new-keys.ts",
     "./store": "./src/store.ts",
     "./test-wallet": "./src/test-wallet.ts",

@@ -128,3 +128,37 @@ test("the command bar keeps the caret in a list slot and completes with Tab", as
   await page.keyboard.press("Tab");
   await expect(command).toHaveValue(/^send\b/);
 });
+
+test("erasing a value that Tab wrote leaves the bar working, and typing it again plans the command", async ({
+  wallet,
+}) => {
+  const { page, command } = wallet;
+  const sign = page.getByRole("button", { name: "Sign", exact: true });
+  await wallet.open("#wallet");
+
+  await wallet.type("create token Glass GLS https://example.com/glass.json 1000 ");
+  await expect(page.getByRole("option").first()).toBeVisible();
+  await page.keyboard.press("Tab");
+  await expect(command).toHaveValue(/mint rent \d[\d.]* $/);
+  const rent = /mint rent (\d[\d.]*) $/.exec(await command.inputValue())?.[1] ?? "";
+  expect(rent).not.toBe("");
+
+  await page.keyboard.press("Backspace");
+  for (let at = 0; at < rent.length; at += 1) {
+    await page.keyboard.press("Backspace");
+    await expect(command).toBeVisible();
+    expect(await command.inputValue()).not.toMatch(/NaN|undefined/);
+  }
+  await expect(command).toHaveValue(/mint rent $/);
+  await expect(command).not.toHaveValue(new RegExp(`${rent.replaceAll(".", "\\.")}`));
+  await expect(sign).toBeDisabled();
+
+  await page.keyboard.type(`${rent} `);
+  await expect(command).toHaveValue(new RegExp(`mint rent ${rent.replaceAll(".", "\\.")} $`));
+  await page.keyboard.press("Tab");
+  await expect(command).toHaveValue(/max cost \d[\d.]* $/);
+  await wallet.ready();
+
+  expect(await wallet.signedText()).toContain(rent);
+  expect(wallet.errors).toEqual([]);
+});

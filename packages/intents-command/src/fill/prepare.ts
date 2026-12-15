@@ -3,6 +3,7 @@
 // out, and each read fills its outputs. The service's matches pick the implementation, and the
 // implementation's read binding picks each read's implementation.
 
+import { parseDecimal } from "@intents/client/decimal";
 import {
   type AmountDisplay,
   type BatchedRead,
@@ -141,8 +142,9 @@ function isDecimal(value: unknown): value is { decimal: string } {
 }
 
 function exactUnits(name: string, value: string, decimals: number): string {
-  const match = /^(\d+)(?:\.(\d+))?$/.exec(value);
-  const [, whole, fraction = ""] = match ?? [];
+  const parsed = parseDecimal(value);
+  const whole = parsed.kind === "valid" ? parsed.whole : undefined;
+  const fraction = parsed.kind === "valid" ? parsed.fraction : "";
   if (
     whole === undefined ||
     !Number.isInteger(decimals) ||

@@ -1,3 +1,4 @@
+import { parseWhole } from "@intents/client/decimal";
 import { useState } from "react";
 import type { Bunker } from "@/bunker";
 import { lifetimeProblem, settingsRuns } from "@/settings-run";
@@ -17,7 +18,11 @@ const DEFAULT_LIFETIME_SECONDS = 3600;
 export function BunkerSettings({ bunker }: { bunker: Bunker }) {
   const [draft, setDraft] = useState<string | null>(null);
   const value = draft ?? String(DEFAULT_LIFETIME_SECONDS);
-  const problem = lifetimeProblem(Number(value));
+  const typed = parseWhole(value);
+  const problem =
+    typed.kind === "empty"
+      ? `A lifetime is required. The default is ${DEFAULT_LIFETIME_SECONDS} seconds.`
+      : lifetimeProblem(typed.kind === "valid" ? Number(typed.text) : Number.NaN);
 
   if (bunker.scopeKind !== "own") {
     return (
@@ -37,7 +42,8 @@ export function BunkerSettings({ bunker }: { bunker: Bunker }) {
         className="btn btn-sec-sm"
         disabled={problem !== null}
         onClick={() => {
-          settingsRuns.start({ kind: "lifetime", seconds: Number(value) });
+          if (typed.kind === "valid")
+            settingsRuns.start({ kind: "lifetime", seconds: Number(typed.text) });
           setDraft(null);
         }}
       >
@@ -64,9 +70,8 @@ function LifetimeInput({
   onChange: (value: string) => void;
 }) {
   const [custom, setCustom] = useState(false);
-  const seconds = Number(value);
   const selected =
-    custom || !PRESETS.some((preset) => preset.seconds === seconds) ? "custom" : value;
+    custom || !PRESETS.some((preset) => String(preset.seconds) === value) ? "custom" : value;
 
   return (
     <>
