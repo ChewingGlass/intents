@@ -174,7 +174,7 @@ leaves it at 164 bytes. The USDC transfer includes the system PDA as a separate 
 | Vector relay payment, main nonce | 109,215 | 935 | 334 |
 | Vector relay payment, nonce account | 112,674 | 968 | 334 |
 
-A relayed flow of two SOL sends uses 245,431 CU, under the relay's limit of 600,000.
+A relayed flow of two SOL sends uses 245,431 CU, under the relay's limit of 1,400,000.
 An ML-DSA-44 co-signed account creation in LiteSVM uses 361,392 CU and 3,439 bytes with the signature
 inline, and 361,316 CU and 1,052 bytes with the signature buffer.
 The unpaid Vector SOL transfer with a nonce account uses 97,679 CU and 950 transaction bytes.
@@ -843,9 +843,9 @@ pub struct ScopeLimit {
   relay refuses a priority fee. An ML-DSA-44 owner mints the same way: inline at 3,795 bytes and
   473,361 CU, and with a long metadata URI through the buffer at 2,059 bytes and 516,213 CU.
 - These sends are still direct: a `Migrate`, and a text that the relay refuses and that has no new
-  key, such as the cancel of a shared or guarded scope. A relay that needs more than 600,000 CU fails
-  in Kora's simulation and lands nothing. A flow of six ML-DSA-44 SOL sends needs more, so it can
-  land only without the relay. The wallet does not retry it without the relay.
+  key, such as the cancel of a shared or guarded scope. A relay that needs more than 1,400,000 CU, the
+  runtime maximum, fails in Kora's simulation and lands nothing. A flow of six ML-DSA-44 SOL sends
+  needs more than 600,000 CU and lands through the relay with a signature buffer.
 - `bunker-text` keeps the off-chain renderer of the lines that remain. The private bunker in SDP's
   ring program uses `bunker-text` and not the bunker program, so this plan does not change it.
 

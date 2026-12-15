@@ -144,10 +144,10 @@ pub const TRANSFER_PRIVATE_DECLARED: usize = 5;
 const SYSTEM_PROGRAM: Address = Address([0; 32]);
 pub const PRIVATE_EARN: Address = intents_bunker_text::PRIVATE_EARN_PROGRAM;
 
-/// The most compute units that a relayed Vector transaction may request. A relayed SOL send uses
-/// about 113,000 units, and a Squads execute by a Vector member about 287,000. A two-leg Kamino
-/// withdrawal uses 405,000 without the Vector calls. The bound holds each of them with a margin.
-pub const RELAY_COMPUTE_UNIT_LIMIT: u32 = 600_000;
+/// The most compute units that a relayed Vector transaction may request. This is the runtime
+/// maximum. A relay pays no priority fee, so a high limit costs the relayer nothing. A flow of six
+/// ML-DSA-44 SOL sends needs more than 600,000 units.
+pub const RELAY_COMPUTE_UNIT_LIMIT: u32 = 1_400_000;
 
 /// The budget of a relayed Vector transaction. A builder that `begin_intent` runs by CPI can need
 /// the largest heap. A v1 transaction that sets no loaded accounts limit can load no account, so
@@ -467,9 +467,6 @@ mod tests {
         assert_eq!(fee_of(&transaction), Err("a Vector relay sets a compute unit limit"));
 
         transaction.budget.compute_unit_limit = RELAY_COMPUTE_UNIT_LIMIT + 1;
-        assert_eq!(fee_of(&transaction), Err("the Vector relay compute unit limit exceeds its bound"));
-
-        transaction.budget = Budget::MAXIMUM;
         assert_eq!(fee_of(&transaction), Err("the Vector relay compute unit limit exceeds its bound"));
     }
 

@@ -697,7 +697,7 @@ async function mlDsaWallet(payer) {
     `send from the ML-DSA-44 wallet: ${await transfer({ owner, payer, wallet: created, relay: false })}`
   );
   console.log(`relayed ML-DSA-44 send: ${await transfer({ owner, payer, wallet: created, relay: true })}`);
-  console.log(`ML-DSA-44 buffered flow with the fee payer: ${await directBufferedFlow({ owner, payer, wallet: created })}`);
+  console.log(`ML-DSA-44 relayed buffered flow of six sends: ${await relayedBufferedFlow({ owner, payer, wallet: created })}`);
   console.log(`ML-DSA-44 mint with a generated key through Kora: ${await mlDsaMint({ owner, payer, wallet: created })}`);
   console.log(`ML-DSA-44 large mint through Kora with a buffer: ${await bufferedMint({ owner, payer, wallet: created })}`);
 
@@ -713,23 +713,17 @@ async function mlDsaWallet(payer) {
 const BUFFERED_FLOW_STEPS = 6;
 
 /// An ML-DSA-44 flow whose transaction is over 4,096 bytes with the signature inline, and that needs
-/// more than the relay's 600,000 compute units. The fee payer writes the signature buffer and sends it.
-async function directBufferedFlow({ owner, payer, wallet }) {
+/// more than 600,000 compute units. Kora sends it with a signature buffer that the page's payer writes.
+async function relayedBufferedFlow({ owner, payer, wallet }) {
   const to = await Promise.all(Array.from({ length: BUFFERED_FLOW_STEPS }, async () => (await textSigner()).address));
   const intents = to.map((recipient) => transferIntent(wallet.systemWallet, recipient));
   const plan = { spec: "sdp-intents@2", kind: "plan", intents };
-  const prepared = await call(SERVICE, "/v1/vector-wallets/prepare", {
-    wallet: wallet.wallet,
-    plan: { ...plan, payers: { fee: payer.address } },
-    relay: false,
-  });
-  const signature = Buffer.from(await owner.sign(new TextEncoder().encode(prepared.text))).toString("base64");
-  const submitted = await call(SERVICE, "/v1/vector-wallets/submit", { preview: prepared.preview, signature });
-  expect(
-    submitted.signatureBufferMessages?.length > 0 && submitted.closeMessageBytes !== undefined,
-    "the service answers the messages of a signature buffer"
+  const verifier = await Verifier.load(
+    readFileSync(new URL("../packages/intents-verifier/wasm/verifier.wasm", import.meta.url))
   );
-  const landed = await landSubmitted(submitted, payer);
+  const landed = await relayedMlDsaFlow({ verifier, owner, payer, wallet, plan, newKeys: [] });
+  const used = await computeUnits(landed);
+  expect(used > 600_000, `the flow needs more than the old relay limit of 600,000 compute units (${used})`);
   for (const recipient of to) {
     expect((await balance(recipient)) === BigInt(SENT_LAMPORTS), "each recipient holds its transfer");
   }
@@ -737,8 +731,7 @@ async function directBufferedFlow({ owner, payer, wallet }) {
   return landed;
 }
 
-/// A metadata URI long enough that the mint does not hold an ML-DSA-44 signature inline. A flow of
-/// transfers that large needs more than the relay's 600,000 compute units.
+/// A metadata URI long enough that the mint does not hold an ML-DSA-44 signature inline.
 const LONG_URI = `https://example.com/${"glass/".repeat(54)}glass.json`;
 
 /// A large ML-DSA-44 text: a mint whose transaction is over 4,096 bytes with the signature inline.

@@ -476,7 +476,10 @@ mod tests {
         let priced = Transaction { priority_fee_lamports: 1, ..relay().transaction().unwrap() };
         assert_eq!(refusal(&priced), Some("a Vector relay pays no priority fee".to_owned()));
 
-        let unlimited = Transaction { budget: Budget::MAXIMUM, ..relay().transaction().unwrap() };
+        let unlimited = Transaction {
+            budget: Budget { compute_unit_limit: RELAY_BUDGET.compute_unit_limit + 1, ..RELAY_BUDGET },
+            ..relay().transaction().unwrap()
+        };
         let refused = Some("the Vector relay compute unit limit exceeds its bound".to_owned());
         assert_eq!(refusal(&unlimited), refused);
 

@@ -144,8 +144,6 @@ fn a_relayed_transaction_requests_at_most_the_relays_compute() {
     assert_eq!(gateway(&setup, &unset), Err("a Vector relay sets a compute unit limit"));
     let loaded = with_budget(intents_planner::Budget { loaded_accounts_data_size_limit: 1, ..RELAY_BUDGET });
     assert_eq!(gateway(&setup, &loaded), Err("a Vector relay requests the largest loaded accounts data limit"));
-    let maximum = with_budget(intents_planner::Budget::MAXIMUM);
-    assert_eq!(gateway(&setup, &maximum), Err("the Vector relay compute unit limit exceeds its bound"));
 
     let landed = send_decoded(&mut setup, &relay).unwrap();
     assert!(landed.compute_units_consumed < u64::from(RELAY_COMPUTE_UNIT_LIMIT));
