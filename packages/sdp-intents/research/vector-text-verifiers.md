@@ -703,10 +703,20 @@ pub struct ScopeLimit {
   wallet signed. Discovery uses no `getProgramAccounts`. Anyone can create a wallet for any key
   under a scope that they control. A scan would list that wallet as the owner's.
 - Wallet creation sends Vector `Initialize` and `create_own_scope` in one transaction with one payer.
-  Creation is one action. A creator can name an existing shared scope instead. The service checks that
-  it is a registry scope before it builds the transaction. A creator can choose custom entries. The
-  wallet then starts with the defaults, and the owner signs `scope.widen` and `scope.narrow` as the
-  first action. A plan with several intents is one atomic flow text, so the owner signs once when both apply. The client refuses a custom set that removes every entry that
+  `Initialize` stays permissionless, so the create needs no owner signature. A creator can name an
+  existing shared scope instead. The service checks that it is a registry scope before it builds the
+  transaction. A creator can choose custom entries. The wallet then starts with the defaults.
+- Opening a bunker is the create and one signed text. The text is the flow of `bunker.open`, which
+  writes the wallet's name in its own label book (`Bunker <index>` or the name that the owner types),
+  and of `scope.widen` and `scope.narrow` when the owner chose custom entries. The client builds it
+  with `openBunkerPlan`. The create takes an optional `fundLamports`, which the payer sends to the
+  system wallet in the same transaction. The system wallet then pays the rent of the label book and
+  of the added entries, and the relay fee, under the `Rent:` cap of the text. A shared scope that
+  permits neither `org:chewing.glass`, `interface:chewing.glass/bunker.open` nor
+  `impl:chewing.glass/sdp.bunker.open` gets no open step, because its rules refuse the text. The
+  wallet keeps the label that its index names. The default scope of devnet and localnet permits it.
+  The default scope of mainnet holds only `org:solana.org`, so a mainnet default needs a
+  `solana.org` implementation of `bunker.open`, or the entry `org:chewing.glass`. A plan with several intents is one atomic flow text, so the owner signs once. The client refuses a custom set that removes every entry that
   permits `scope.widen`. The creation transaction never writes custom entries, because the own scope
   address commits only to its owner. A creator that chose the entries could strand the wallet.
   A `migrateOwn` needs the own scope. When the account is missing, the service puts `create_own_scope`

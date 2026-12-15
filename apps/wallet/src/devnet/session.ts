@@ -106,15 +106,23 @@ export async function openFirstWallet(
   return openWallet(owner, 0, OWN_SCOPE, access);
 }
 
-/// Opens the account at `index` under `scope`, and records it so that discovery lists it.
+/// Opens the account at `index` under `scope`, and records it so that discovery lists it. The
+/// create sends `fundLamports` to the vault, so that the vault pays the rent of its first text.
 export async function openWallet(
   owner: OwnerSigner,
   index: number,
   scope: IdentityScope,
-  access?: PostQuantumAccess
+  access?: PostQuantumAccess,
+  fundLamports?: bigint
 ): Promise<VectorWallet> {
   const payer = access === undefined ? owner.address : access.payer.address;
-  const { wallet, messages } = await createWallet(routeOf(owner, access), index, scope, payer);
+  const { wallet, messages } = await createWallet(
+    routeOf(owner, access),
+    index,
+    scope,
+    payer,
+    fundLamports
+  );
 
   if (access === undefined) {
     for (const message of messages) await sendCompiledFromWallet(owner, message);
@@ -152,7 +160,7 @@ export async function fundVault(
 /// too little devnet SOL.
 type WalletFunding = { kind: "funded" } | { kind: "skipped"; failure: string | null };
 
-async function fundFromWallet(
+export async function fundFromWallet(
   owner: OwnerSigner,
   wallet: VectorWallet,
   hooks: Pick<SetupHooks, "onNeedsFunds">
@@ -212,24 +220,4 @@ export async function openScopedWallet(
   rememberActiveWallet(owner.address, wallet.address);
 
   return { owner, wallet, wallets: [...session.wallets, wallet] };
-}
-
-/// Opens the account at the next free index under `scope`, and funds its vault from the owner's
-/// wallet when the wallet can. Returns the session that acts as the new account.
-export async function openAnotherWallet(session: Session, scope: IdentityScope): Promise<Session> {
-  const { owner } = session;
-  const taken = session.wallets.filter((wallet) => sharesScope(wallet, scope));
-  const index = Math.max(-1, ...taken.map((wallet) => wallet.index)) + 1;
-  const wallet = await openWallet(owner, index, scope, session.postQuantum);
-  await fundFromWallet(owner, wallet, { onNeedsFunds: () => undefined });
-  rememberActiveWallet(owner.address, wallet.address);
-
-  return { ...session, wallet, wallets: [...session.wallets, wallet] };
-}
-
-/// Every wallet with an own scope has its own account, so the own scopes share one index line.
-function sharesScope(wallet: VectorWallet, scope: IdentityScope): boolean {
-  return scope.kind === "own"
-    ? wallet.scope.kind === "own"
-    : wallet.scope.kind === "shared" && wallet.scope.address === scope.address;
 }

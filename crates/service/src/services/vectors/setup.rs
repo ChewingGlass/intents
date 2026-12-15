@@ -192,6 +192,17 @@ pub(super) fn own_scope_creation(payer_address: Address, system: Address) -> Res
     Ok(Instruction { program: REGISTRY_PROGRAM, accounts, data: created.data })
 }
 
+/// A System Program transfer that `from` signs and pays.
+pub(super) fn system_transfer(from: Address, to: Address, lamports: u64) -> Instruction {
+    const TRANSFER: [u8; 4] = [2, 0, 0, 0];
+
+    Instruction {
+        program: Address::default(),
+        accounts: vec![payer(from), write(to)],
+        data: [&TRANSFER[..], &lamports.to_le_bytes()].concat(),
+    }
+}
+
 fn read(address: Address) -> AccountMeta {
     AccountMeta { address, role: AccountRole::Readonly }
 }

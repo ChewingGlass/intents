@@ -13,6 +13,9 @@ export interface CreateVectorWalletRequest {
   /// A shared scope address. Without it, the wallet gets its own scope, which the first message creates.
   scope?: string | null;
   index: number;
+  /// Lamports, as a decimal string or a number, that the create sends from the payer to the system
+  /// wallet. The wallet then pays the rent of its first signed text, such as `bunker.open`.
+  fundLamports?: string | number;
 }
 
 /// An `own` scope belongs to one wallet. A `shared` scope is an account that other wallets can name.

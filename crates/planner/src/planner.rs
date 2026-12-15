@@ -273,9 +273,9 @@ impl<'a> Planner<'a> {
             };
             let expires_at = match self.fixed_expires_at {
                 Some(fixed) => fixed,
-                None => clock_unix_seconds(clock.data)?
-                    .checked_add(self.valid_for_seconds)
-                    .ok_or(PlanError::BadClock)?,
+                None => {
+                    clock_unix_seconds(clock.data)?.checked_add(self.valid_for_seconds).ok_or(PlanError::BadClock)?
+                }
             };
             self.expires_at = Some(expires_at);
             self.segments.iter_mut().for_each(|segment| segment.expires_at = expires_at);

@@ -43,6 +43,10 @@ pub(crate) struct Create {
     payer: String,
     scope: Option<String>,
     index: u16,
+    /// Lamports that the create sends from the payer to the system wallet. The wallet then pays the
+    /// rent of its first signed text, such as the label book that opens the bunker.
+    #[serde(default)]
+    fund_lamports: Option<JsonInteger>,
 }
 
 #[derive(Deserialize)]
@@ -92,6 +96,8 @@ pub(crate) async fn create(service: &Service, request: Create) -> Result<Value, 
                 .collect()
         }
     };
+    let funding = request.fund_lamports.as_ref().map(JsonInteger::number).transpose()?.filter(|lamports| *lamports > 0);
+    preamble.extend(funding.map(|lamports| super::setup::system_transfer(payer, wallet.system, lamports)));
     let recent = service.chain.latest_blockhash().await?;
     let messages = steps
         .into_iter()

@@ -1,4 +1,4 @@
-import { RECIPIENT_LABEL } from "./seed";
+import { RECIPIENT_LABEL, VAULT_LABEL } from "./seed";
 import type { WalletPage } from "./wallet";
 import { addressesIn, expect, test } from "./wallet";
 
@@ -46,6 +46,15 @@ test("the wallet loads its vault, holdings and book with no console errors", asy
   ).toBeVisible();
   await expect(page.getByRole("list", { name: "Contacts" })).toContainText(RECIPIENT);
 
+  expect(wallet.errors).toEqual([]);
+});
+
+test("a new bunker shows the name that its open text gave it", async ({ wallet }) => {
+  await wallet.open("#wallets");
+
+  await expect(
+    wallet.page.getByRole("list", { name: "Bunkers" }).getByRole("listitem").first()
+  ).toContainText(VAULT_LABEL);
   expect(wallet.errors).toEqual([]);
 });
 

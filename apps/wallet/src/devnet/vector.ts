@@ -258,7 +258,8 @@ export async function createWallet(
   route: OwnerRoute,
   index: number,
   scope: IdentityScope,
-  payer: string
+  payer: string,
+  fundLamports?: bigint
 ): Promise<{ wallet: VectorWallet; messages: string[] }> {
   const created = await serviceCall(() =>
     servicePost(
@@ -269,6 +270,7 @@ export async function createWallet(
         payer,
         index,
         ...(scope.kind === "shared" ? { scope: scope.address } : {}),
+        ...(fundLamports === undefined ? {} : { fundLamports: String(fundLamports) }),
       },
       Created
     )

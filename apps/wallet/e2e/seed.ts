@@ -150,21 +150,25 @@ async function postJson<T>(url: string, body: unknown): Promise<T> {
 
 /// The book label of the funder, which the send cases name as their recipient.
 export const RECIPIENT_LABEL = process.env.WALLET_SMOKE_RECIPIENT ?? "solflare-main";
-const VAULT_LABEL = "smoke-vault";
+/// The name that the seed gives the new bunker when it signs the open text.
+export const VAULT_LABEL = "smoke-vault";
 
-/// Writes `label <address> as <name>` through the command bar, and waits until it lands.
-async function addLabel(page: Page, address: string, name: string): Promise<void> {
+/// Signs `text` through the command bar, and waits until it lands.
+async function signCommand(page: Page, text: string): Promise<void> {
   const command = page.getByRole("combobox", { name: "Command" });
   await command.click();
   await command.fill("");
-  await command.pressSequentially(`label ${address} as ${name}`, { delay: 10 });
+  await command.pressSequentially(text, { delay: 10 });
   const ready = page.getByRole("status").filter({ hasText: "Press Enter to sign" });
   await ready.waitFor({ timeout: 60_000 }).catch(async (error: unknown) => {
     await page.screenshot({ path: "test-results/seed-failure.png", fullPage: true });
     const problems = await page.locator(".text-danger").allTextContents();
-    throw new Error(`The label preview is not ready. The page shows: ${problems.join(" | ")}`, {
-      cause: error,
-    });
+    throw new Error(
+      `The preview of the command is not ready. The page shows: ${problems.join(" | ")}`,
+      {
+        cause: error,
+      }
+    );
   });
   await page.keyboard.press("Enter");
   await page
@@ -175,7 +179,7 @@ async function addLabel(page: Page, address: string, name: string): Promise<void
     .catch(async (error: unknown) => {
       await page.screenshot({ path: "test-results/seed-landing-failure.png", fullPage: true });
       const problems = await page.locator(".text-danger").allTextContents();
-      throw new Error(`The label did not land. The page shows: ${problems.join(" | ")}`, {
+      throw new Error(`The command did not land. The page shows: ${problems.join(" | ")}`, {
         cause: error,
       });
     });
@@ -188,8 +192,8 @@ async function shownVault(page: Page): Promise<string> {
   return (await header.getAttribute("title", { timeout: 60_000 })) ?? "";
 }
 
-/// Creates the test key in the profile, opens its Vector account, funds its vault and labels the
-/// vault and the funder in its book.
+/// Creates the test key in the profile, creates its Vector account, funds its vault, opens the
+/// bunker with the text that names it, and labels the funder in its book.
 export async function seedTestKey(context: BrowserContext, env: SeedEnvironment): Promise<void> {
   const payer = funder();
   const page = await context.newPage();
@@ -215,7 +219,7 @@ export async function seedTestKey(context: BrowserContext, env: SeedEnvironment)
   await page.reload();
   const vault = await shownVault(page);
   await page.goto(`${env.keyOrigin}/#contacts`);
-  await addLabel(page, vault, VAULT_LABEL);
-  await addLabel(page, payer.address, RECIPIENT_LABEL);
+  await signCommand(page, `open bunker ${vault} as ${VAULT_LABEL}`);
+  await signCommand(page, `label ${payer.address} as ${RECIPIENT_LABEL}`);
   await page.close();
 }

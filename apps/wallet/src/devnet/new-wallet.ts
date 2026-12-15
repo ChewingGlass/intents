@@ -1,27 +1,22 @@
 // A new wallet and the scope that it starts under. The default choice opens the wallet with its own
-// scope, which holds the registry's default entries. A custom choice opens it the same way, waits
-// for the scope to land, and has the owner sign one text that widens and narrows the entries. An
-// existing choice opens the wallet under a shared scope that someone else governs.
+// scope, which holds the registry's default entries. A custom choice opens it the same way, and the
+// one text that opens the bunker also widens and narrows the entries. An existing choice opens the
+// wallet under a shared scope that someone else governs. A resumed custom choice signs only the edit.
 
 import { fromBase58, toBase64 } from "@intents/client/encoding";
 import { ownScopeEditPlan, scopeEntryChanges } from "@intents/client/own-scope";
 import { fail } from "@/devnet/errors";
 import { planIntents, run, signPlanned } from "@/devnet/intent";
 import { v1Message } from "@/devnet/message";
+import { landedRules, openBunker } from "@/devnet/open-bunker";
 import type { OwnerSigner } from "@/devnet/owner";
 import { landAsPayer, type PostQuantumAccess } from "@/devnet/payer";
-import { lamports, latestBlockhash, rentExemption, sleep } from "@/devnet/rpc";
-import { ENTRY_LENGTH, readScope } from "@/devnet/scope";
+import { lamports, latestBlockhash, rentExemption } from "@/devnet/rpc";
+import { ENTRY_LENGTH } from "@/devnet/scope";
 import { entryRefusal } from "@/devnet/scope-entries";
-import {
-  accountToStart,
-  findWallets,
-  openFirstWallet,
-  openWallet,
-  type Session,
-} from "@/devnet/session";
+import { accountToStart, findWallets, type Session } from "@/devnet/session";
 import { sendFromWallet, transfer } from "@/devnet/transfer";
-import type { VectorWallet } from "@/devnet/vector";
+import { OWN_SCOPE, type VectorWallet } from "@/devnet/vector";
 import { chooseScope, recordWallet, rememberActiveWallet } from "@/devnet/wallet-records";
 
 export type NewWalletScope =
@@ -33,8 +28,6 @@ export const DEFAULT_WALLET_SCOPE: NewWalletScope = { kind: "default" };
 
 /// What the vault keeps beside the entry rent: the fees of the scope plan.
 const PLAN_FEE_LAMPORTS = 5_000_000n;
-const SCOPE_READ_ATTEMPTS = 20;
-const SCOPE_READ_MS = 1500;
 
 /// Opens the account at index 0 under `choice`, and returns the session that acts as it. A custom
 /// choice that fails after the wallet landed resumes on the next call: the plan holds only the
@@ -47,7 +40,11 @@ export async function openFirstWalletUnder(
 ): Promise<Session> {
   switch (choice.kind) {
     case "default":
-      return sessionOf(owner, existing ?? (await openFirstWallet(owner, access)), access);
+      return sessionOf(
+        owner,
+        existing ?? (await openBunker(owner, { index: 0, scope: OWN_SCOPE }, access)),
+        access
+      );
     case "existing":
       return sessionOf(
         owner,
@@ -96,7 +93,7 @@ async function openShared(
   if (fromBase58(address).length !== 32)
     return fail({ kind: "wallet", reason: "A scope address is 32 bytes in base58." });
 
-  const wallet = await openWallet(owner, 0, { kind: "shared", address }, access);
+  const wallet = await openBunker(owner, { index: 0, scope: { kind: "shared", address } }, access);
   chooseScope(owner.address, address);
   recordWallet(owner.address, wallet.address);
 
@@ -112,7 +109,13 @@ async function openCustom(
   const refusal = entryRefusal(entries);
   if (refusal !== null) return fail({ kind: "wallet", reason: refusal });
 
-  const wallet = existing ?? (await openFirstWallet(owner, access));
+  if (existing === null) {
+    const created = await openBunker(owner, { index: 0, scope: OWN_SCOPE, entries }, access);
+
+    return sessionOf(owner, created, access);
+  }
+
+  const wallet = existing;
   if (wallet.scope.kind !== "own")
     return fail({
       kind: "wallet",
@@ -120,7 +123,7 @@ async function openCustom(
     });
 
   const session = sessionOf(owner, wallet, access);
-  const current = (await landedScope(wallet.scope.address)).rules.map(({ rule }) => rule);
+  const current = await landedRules(wallet.scope.address);
   const entryRent = await rentExemption(ENTRY_LENGTH);
   const { add } = scopeEntryChanges(current, entries);
   const plan = ownScopeEditPlan({
@@ -140,19 +143,6 @@ async function openCustom(
   await run(planned, session, signature, []);
 
   return session;
-}
-
-/// The scope once its account is readable, which can take a few blocks after the wallet lands.
-async function landedScope(address: string) {
-  for (let attempt = 1; attempt < SCOPE_READ_ATTEMPTS; attempt++) {
-    try {
-      return await readScope(address);
-    } catch {
-      await sleep(SCOPE_READ_MS);
-    }
-  }
-
-  return readScope(address);
 }
 
 /// Tops the vault up to the rent of `added` entries and the fees of the plan. The owner's wallet

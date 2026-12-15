@@ -17,7 +17,8 @@
     "./store": "./src/store.ts",
     "./test-wallet": "./src/test-wallet.ts",
     "./owner-signature": "./src/owner-signature.ts",
-    "./own-scope": "./src/own-scope.ts"
+    "./own-scope": "./src/own-scope.ts",
+    "./open-bunker": "./src/open-bunker.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

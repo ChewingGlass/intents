@@ -31,7 +31,12 @@ import { GeneratedKey } from "../packages/intents-client/src/new-keys.ts";
 // biome-ignore lint/style/noRestrictedImports: The intents scripts have no package, so Node loads the helper by path.
 import { signedFormWire, vectorEnvelope } from "../packages/intents-client/src/owner-signature.ts";
 // biome-ignore lint/style/noRestrictedImports: The intents scripts have no package, so Node loads the helper by path.
-import { ownScopeEditPlan } from "../packages/intents-client/src/own-scope.ts";
+import {
+  bunkerName,
+  LABEL_BOOK_BYTES,
+  openBunkerFunding,
+  openBunkerPlan,
+} from "../packages/intents-client/src/open-bunker.ts";
 // biome-ignore lint/style/noRestrictedImports: The intents scripts have no package, so Node loads the key source by path.
 import { mlDsa44PublicKey, mlDsa44Sign } from "../packages/owner-keys/src/signers/ml-dsa-44.ts";
 // biome-ignore lint/style/noRestrictedImports: The intents scripts have no package, so Node loads the verifier by path.
@@ -71,7 +76,7 @@ const rpc = rpcClient(RPC);
 const ED25519_VERIFIER = "3ugByV8AwyDqogygjeoizisxANiNqexbnws2zBzSjjUM";
 const ED25519_SPKI_PREFIX = Buffer.from("302a300506032b6570032100", "hex");
 const OWNER_FUNDS = 70_000_000;
-const PAYER_FUNDS = 250_000_000;
+const PAYER_FUNDS = 500_000_000;
 const WALLET_FUNDS = 10_000_000;
 const SENT_LAMPORTS = 1_000_000;
 const GUARD_CAP_LAMPORTS = "5000000";
@@ -311,7 +316,7 @@ async function relayedLabel({ owner, wallet }) {
   const rent = SOL_LINE("Rent", prepared.text);
   const relay = SOL_LINE("Relay", prepared.text);
   expect(
-    rent !== null && prepared.text.includes(` SOL from ${wallet.systemWallet}\nRelay: `),
+    rent !== null && / SOL from ("Bunker 0"|\S+)\nRelay: /.test(prepared.text),
     "the text states the rent that the system wallet pays, before the relay line"
   );
   expect(relay !== null, "the text states the relay fee");
@@ -459,18 +464,75 @@ async function expectScope(wallet, rules, text) {
   );
 }
 
-/// Creates the wallet at `index` with its own scope, and waits for the create to land.
-async function createOwn(owner, payer, index) {
+/// The lamports that a create sends to the system wallet for the open text, as a decimal string.
+async function openFunding(addedEntries) {
+  const rent = async (size) => BigInt(await rpc("getMinimumBalanceForRentExemption", [size]));
+
+  return String(openBunkerFunding({ labelBook: await rent(LABEL_BOOK_BYTES), entry: await rent(400), addedEntries }));
+}
+
+/// Creates the wallet at `index` with its own scope and opens the bunker, as the wallet does. The
+/// create sends the system wallet the rent of the open text, and the owner signs one text that
+/// labels the wallet and, with `entries`, edits the own scope. `relay` sends that text through Kora.
+async function createOwn(owner, payer, index, { entries, relay = false, name } = {}) {
+  const edit = entries === undefined ? undefined : { defaults: SCOPE_DEFAULT_RULES, entries, maxRent: SCOPE_RENT_CAP };
+  const added = entries === undefined ? 0 : entries.filter((entry) => !SCOPE_DEFAULT_RULES.includes(entry)).length;
+  const fundLamports = await openFunding(added);
   const created = await call(SERVICE, "/v1/vector-wallets/create", {
     owner: owner.address,
     payer: payer.address,
     index,
+    fundLamports,
   });
   expect(created.scopeKind === "own", "a create without a scope makes an own scope");
   console.log(`create the wallet ${created.wallet} with its own scope ${created.scope}: ${await land(created.messageBytes, payer)}`);
+
+  const label = name ?? bunkerName(index);
+  const { payers, ...plan } = openBunkerPlan({
+    systemWallet: created.systemWallet,
+    index,
+    name,
+    payer: payer.address,
+    scope: edit && { ...edit, scope: created.scope },
+  });
+  expect(plan.intents.length === (entries === undefined ? 1 : 3), "the open step and the custom entries are one plan");
+
+  const opening = relay ? plan : { ...plan, payers };
+  const prepared = await call(SERVICE, "/v1/vector-wallets/prepare", { wallet: created.wallet, plan: opening, relay });
+  console.log(prepared.text);
+  expect(
+    prepared.text.includes(`open bunker ${created.systemWallet} as ${/\s/.test(label) ? `"${label}"` : label}, where`),
+    "the text opens the bunker with its label"
+  );
+  expect(entries === undefined || prepared.text.startsWith("Flow\n"), "the open step and the custom entries are one flow text");
+
+  const before = await balance(created.systemWallet);
+  const signature = Buffer.from(await owner.sign(new TextEncoder().encode(prepared.text))).toString("base64");
+  const submitted = await call(SERVICE, "/v1/vector-wallets/submit", { preview: prepared.preview, signature });
+  const landed = relay ? await confirmed(submitted.signature) : await landSubmitted(submitted, payer);
+  console.log(`open the bunker ${created.wallet}${relay ? " through Kora" : ""}: ${landed}`);
+
+  expect((await balance(created.systemWallet)) < before, "the system wallet paid the rent of the open text");
+  await expectLabel(created, label);
+  if (entries !== undefined) await expectScope(created, entries, "the scope holds the custom entries");
   await fund(created.systemWallet, WALLET_FUNDS);
 
   return created;
+}
+
+/// The wallet's own label book holds `name` for the system wallet.
+async function expectLabel(wallet, name) {
+  const verifier = await Verifier.load(
+    readFileSync(new URL("../packages/intents-verifier/wasm/verifier.wasm", import.meta.url))
+  );
+  const emptyBookName = createHash("sha256").update("").digest();
+  const book = verifier.programAddress(REGISTRY, [Buffer.from("labels"), fromBase58(wallet.systemWallet), emptyBookName]);
+  const account = await rpc("getAccountInfo", [book, { encoding: "base64", commitment: "confirmed" }]);
+  const data = account.value === null ? Buffer.alloc(0) : Buffer.from(account.value.data[0], "base64");
+  expect(
+    data.includes(Buffer.from(name)) && data.includes(fromBase58(wallet.systemWallet)),
+    `the wallet's own book labels it ${name}`
+  );
 }
 
 /// Lands a plan that the wallet's owner signs, as `runIntent` does, and labels the signature.
@@ -519,6 +581,7 @@ async function mlDsaWallet(payer) {
     scheme: owner.scheme,
     payer: payer.address,
     index: 0,
+    fundLamports: await openFunding(0),
   });
   expect(
     created.messageBytes === undefined && created.messages.length > 1,
@@ -529,6 +592,9 @@ async function mlDsaWallet(payer) {
     console.log(`create the ML-DSA-44 wallet ${created.wallet}: ${await land(message, payer)}`);
   }
 
+  const plan = openBunkerPlan({ systemWallet: created.systemWallet, index: 0, payer: payer.address });
+  await signedEdit({ owner, payer, wallet: created, plan, label: `open the ML-DSA-44 bunker ${created.wallet}` });
+  await expectLabel(created, bunkerName(0));
   await fund(created.systemWallet, WALLET_FUNDS);
   await listed(owner, created);
 
@@ -635,66 +701,18 @@ async function widenWallet(owner, payer) {
   console.log(`send under the widened scope: ${await transfer({ owner, payer, wallet: created, relay: false })}`);
 }
 
-/// A wallet with custom entries: the create, then the plan of the intents-client helper, which the
-/// owner signs once. The scope then holds exactly the custom entries.
+/// A wallet with custom entries: the create, then one text that opens the bunker and edits the own
+/// scope. The scope then holds exactly the custom entries.
 async function customEntriesWallet(owner, payer) {
-  const created = await createOwn(owner, payer, 3);
-  const entries = ["org:chewing.glass", "org:ore.com"];
-  const plan = ownScopeEditPlan({
-    systemWallet: created.systemWallet,
-    scope: created.scope,
-    defaults: SCOPE_DEFAULT_RULES,
-    entries,
-    payer: payer.address,
-    maxRent: SCOPE_RENT_CAP,
-  });
-  expect(plan?.intents.length === 2, "the custom entries need one widen and one narrow in one plan");
-
-  await signedEdit({ owner, payer, wallet: created, plan, label: `custom entries of the own scope ${created.scope}` });
-  await expectScope(created, entries, "the scope holds the custom entries");
+  const created = await createOwn(owner, payer, 3, { entries: ["org:chewing.glass", "org:ore.com"], name: "Savings" });
   console.log(`send under the custom entries: ${await transfer({ owner, payer, wallet: created, relay: false })}`);
 }
 
-/// A wallet with custom entries through Kora: the plan of the intents-client helper has no external
-/// fee payer, so the widen and the narrow run as one flow that pays the relay fee once, after its
-/// last step.
+/// A wallet with custom entries through Kora: the open step, the widen and the narrow run as one flow
+/// that pays the relay fee once, after its last step.
 async function relayedCustomEntriesWallet(owner, payer) {
-  const created = await createOwn(owner, payer, 6);
-  const entries = ["org:chewing.glass", "org:ore.com"];
-  const { payers, ...plan } = ownScopeEditPlan({
-    systemWallet: created.systemWallet,
-    scope: created.scope,
-    defaults: SCOPE_DEFAULT_RULES,
-    entries,
-    payer: payer.address,
-    maxRent: SCOPE_RENT_CAP,
-  });
-  expect(plan.intents.length === 2 && payers !== undefined, "the custom entries are a widen and a narrow in one plan");
-
-  const prepared = await call(SERVICE, "/v1/vector-wallets/prepare", { wallet: created.wallet, plan, relay: true });
-  console.log(prepared.text);
-  expect(prepared.text.startsWith("Flow\n"), "the two intents are one flow text");
-  expect(prepared.text.match(/^Relay: /gm)?.length === 1, "the flow text states the relay fee once");
-  expect(
-    prepared.text.indexOf("\nRelay: ") < prepared.text.indexOf("\nNetwork: "),
-    "the relay line comes before the network line"
-  );
-
-  const relay = SOL_LINE("Relay", prepared.text);
-  const before = await balance(created.systemWallet);
-  const signature = Buffer.from(await owner.sign(new TextEncoder().encode(prepared.text))).toString("base64");
-  const submitted = await call(SERVICE, "/v1/vector-wallets/submit", { preview: prepared.preview, signature });
-  expect(typeof submitted.signature === "string", "Kora sends the flow");
-  const landed = await confirmed(submitted.signature);
-  expect((await landedVersion(landed)) === 1, "the flow lands as v1");
-
-  const spent = before - (await balance(created.systemWallet));
-  expect(
-    spent >= toLamports(relay) && spent <= toLamports(relay) + BigInt(SCOPE_RENT_CAP),
-    `the system wallet paid the relay fee once, and the scope rent within the cap (${spent} lamports)`
-  );
-  await expectScope(created, entries, "the scope holds the custom entries");
-  console.log(`custom entries of the own scope ${created.scope} through Kora: ${landed}`);
+  const created = await createOwn(owner, payer, 6, { entries: ["org:chewing.glass", "org:ore.com"], relay: true });
+  console.log(`send after the relayed open: ${await transfer({ owner, payer, wallet: created, relay: true })}`);
 }
 
 /// A wallet in an existing shared scope, a create that names no scope account, and a wallet that

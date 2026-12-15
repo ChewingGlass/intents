@@ -13,7 +13,6 @@ const wallet: VectorWallet = {
 };
 
 const calls = vi.hoisted(() => ({
-  openFirstWallet: vi.fn(),
   openWallet: vi.fn(),
   findWallets: vi.fn(),
   accountToStart: vi.fn(),
@@ -25,8 +24,8 @@ const calls = vi.hoisted(() => ({
 }));
 
 vi.mock("@/devnet/session", () => ({
-  openFirstWallet: calls.openFirstWallet,
   openWallet: calls.openWallet,
+  fundFromWallet: vi.fn(),
   findWallets: calls.findWallets,
   accountToStart: calls.accountToStart,
 }));
@@ -55,6 +54,16 @@ vi.mock("@/devnet/wallet-records", () => ({
   rememberActiveWallet: vi.fn(),
 }));
 
+/// The label book, one entry and the fee allowance, at 3,000,000 lamports of rent each.
+const FUNDING = 3_000_000n + 5_000_000n;
+
+const openedIntents = () =>
+  calls.planIntents.mock.calls[0]?.[0] as {
+    interface: string;
+    implementation: string;
+    inputs: unknown;
+  }[];
+
 const owner = {
   address: "owner",
   signOwnTransaction: async () => new Uint8Array(),
@@ -62,7 +71,7 @@ const owner = {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  calls.openFirstWallet.mockResolvedValue(wallet);
+  calls.openWallet.mockResolvedValue(wallet);
   calls.findWallets.mockResolvedValue([]);
   calls.accountToStart.mockReturnValue(null);
   calls.planIntents.mockResolvedValue({ planned: true });
@@ -71,18 +80,25 @@ beforeEach(() => {
 });
 
 describe("a new wallet's scope", () => {
-  it("opens the default choice with one action and no plan", async () => {
+  it("opens the default choice with the create and one signed text that names the bunker", async () => {
     const { openFirstWalletUnder } = await import("@/devnet/new-wallet");
 
     const session = await openFirstWalletUnder(owner, { kind: "default" });
 
     expect(session.wallet).toBe(wallet);
-    expect(calls.openFirstWallet).toHaveBeenCalledOnce();
-    expect(calls.planIntents).not.toHaveBeenCalled();
-    expect(calls.signPlanned).not.toHaveBeenCalled();
+    expect(calls.openWallet).toHaveBeenCalledWith(owner, 0, { kind: "own" }, undefined, FUNDING);
+    expect(openedIntents()).toEqual([
+      {
+        interface: "chewing.glass/bunker.open@^1",
+        implementation: "chewing.glass/sdp.bunker.open@^1",
+        inputs: { owner: "vault", name: "Bunker 0" },
+      },
+    ]);
+    expect(calls.signPlanned).toHaveBeenCalledOnce();
+    expect(calls.run).toHaveBeenCalledOnce();
   });
 
-  it("creates the wallet for custom entries, then signs one text for the widen and the narrow", async () => {
+  it("creates the wallet for custom entries, then signs one text that opens, widens and narrows", async () => {
     const { openFirstWalletUnder } = await import("@/devnet/new-wallet");
 
     await openFirstWalletUnder(owner, {
@@ -90,23 +106,27 @@ describe("a new wallet's scope", () => {
       entries: ["org:chewing.glass", "org:ore.com"],
     });
 
-    expect(calls.openFirstWallet).toHaveBeenCalledOnce();
+    expect(calls.openWallet).toHaveBeenCalledWith(
+      owner,
+      0,
+      { kind: "own" },
+      undefined,
+      FUNDING + 2n * 3_000_000n
+    );
     expect(calls.planIntents).toHaveBeenCalledOnce();
-    const intents = calls.planIntents.mock.calls[0]?.[0] as {
-      interface: string;
-      inputs: unknown;
-    }[];
+    const intents = openedIntents();
     expect(intents.map((intent) => intent.interface)).toEqual([
+      "chewing.glass/bunker.open@^1",
       "chewing.glass/scope.widen@^1",
       "chewing.glass/scope.narrow@^1",
     ]);
-    expect(intents[0]).toMatchObject({
+    expect(intents[1]).toMatchObject({
       inputs: { authority: "vault", scope: "scope", entries: ["org:ore.com"], maxRent: "3000000" },
     });
-    expect(intents[1]).toMatchObject({ inputs: { remove: ["org:solana.org"] } });
+    expect(intents[2]).toMatchObject({ inputs: { remove: ["org:solana.org"] } });
     expect(calls.signPlanned).toHaveBeenCalledOnce();
     expect(calls.run).toHaveBeenCalledOnce();
-    expect(calls.transfers).toHaveBeenCalledOnce();
+    expect(calls.transfers).not.toHaveBeenCalled();
   });
 
   it("refuses custom entries that strand the wallet before it opens", async () => {
@@ -115,7 +135,7 @@ describe("a new wallet's scope", () => {
     await expect(
       openFirstWalletUnder(owner, { kind: "custom", entries: ["org:ore.com"] })
     ).rejects.toMatchObject({ failure: { reason: expect.stringContaining("scope.widen") } });
-    expect(calls.openFirstWallet).not.toHaveBeenCalled();
+    expect(calls.openWallet).not.toHaveBeenCalled();
   });
 
   it("skips the plan when a resumed wallet already holds the entries", async () => {
@@ -128,7 +148,7 @@ describe("a new wallet's scope", () => {
       wallet
     );
 
-    expect(calls.openFirstWallet).not.toHaveBeenCalled();
+    expect(calls.openWallet).not.toHaveBeenCalled();
     expect(calls.planIntents).not.toHaveBeenCalled();
   });
 
@@ -141,7 +161,32 @@ describe("a new wallet's scope", () => {
     await expect(openFirstWalletUnder(owner, { kind: "existing", address })).rejects.toThrow(
       "The scope account does not exist."
     );
-    expect(calls.openWallet).toHaveBeenCalledWith(owner, 0, { kind: "shared", address }, undefined);
+    expect(calls.openWallet).toHaveBeenCalledWith(
+      owner,
+      0,
+      { kind: "shared", address },
+      undefined,
+      FUNDING
+    );
+  });
+
+  it("opens a shared scope that refuses the open step without it", async () => {
+    const { openFirstWalletUnder } = await import("@/devnet/new-wallet");
+    // biome-ignore lint/security/noSecrets: a public scope address.
+    const address = "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM";
+    calls.scopeRules = ["org:solana.org"];
+
+    await openFirstWalletUnder(owner, { kind: "existing", address });
+    calls.scopeRules = ["org:solana.org", "org:chewing.glass"];
+
+    expect(calls.openWallet).toHaveBeenCalledWith(
+      owner,
+      0,
+      { kind: "shared", address },
+      undefined,
+      undefined
+    );
+    expect(calls.planIntents).not.toHaveBeenCalled();
   });
 });
 
@@ -155,8 +200,8 @@ describe("the first account of an Ed25519 owner", () => {
     expect(choose).toHaveBeenCalledWith(null);
     expect(session.wallet).toBe(wallet);
     expect(session.wallets).toEqual([wallet]);
-    expect(calls.openFirstWallet).toHaveBeenCalledOnce();
-    expect(calls.signPlanned).not.toHaveBeenCalled();
+    expect(calls.openWallet).toHaveBeenCalledOnce();
+    expect(calls.signPlanned).toHaveBeenCalledOnce();
   });
 
   it("opens custom entries with the wallet and one signed text", async () => {
@@ -167,7 +212,7 @@ describe("the first account of an Ed25519 owner", () => {
       entries: ["org:chewing.glass", "org:ore.com"],
     }));
 
-    expect(calls.openFirstWallet).toHaveBeenCalledOnce();
+    expect(calls.openWallet).toHaveBeenCalledOnce();
     expect(calls.signPlanned).toHaveBeenCalledOnce();
   });
 
@@ -179,8 +224,13 @@ describe("the first account of an Ed25519 owner", () => {
 
     await openOrFindWallet(owner, undefined, async () => ({ kind: "existing", address }));
 
-    expect(calls.openWallet).toHaveBeenCalledWith(owner, 0, { kind: "shared", address }, undefined);
-    expect(calls.openFirstWallet).not.toHaveBeenCalled();
+    expect(calls.openWallet).toHaveBeenCalledWith(
+      owner,
+      0,
+      { kind: "shared", address },
+      undefined,
+      FUNDING
+    );
   });
 
   it("keeps the accounts that discovery found and opens none", async () => {
@@ -191,6 +241,6 @@ describe("the first account of an Ed25519 owner", () => {
     const session = await openOrFindWallet(owner, undefined, async () => ({ kind: "default" }));
 
     expect(session.wallets).toEqual([wallet]);
-    expect(calls.openFirstWallet).not.toHaveBeenCalled();
+    expect(calls.openWallet).not.toHaveBeenCalled();
   });
 });

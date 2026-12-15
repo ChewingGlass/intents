@@ -32,8 +32,11 @@ the connect page only when setup fails, asks for funds, or finds no wallet to re
   the service names that it cannot reproduce. The Wallets page switches and opens accounts.
 - A scope is a registry account that limits an account. A new account has an own scope with the
   registry's default entries, or joins a shared scope. The Scope page reads it, and the owner edits an
-  own scope with registry scope intents. A new account can start with custom entries, which one signed
-  plan applies. `POST .../setup` creates a shared scope and an account under it.
+  own scope with registry scope intents. A new account opens with one signed text (`bunker.open`)
+  that names it in its own label book, `Bunker <index>` or the name that the owner typed. Custom
+  entries join the same text. The create sends the vault the rent for it (`fundLamports`), so the
+  owner signs once. A shared scope that does not permit `bunker.open` gets no open text.
+  `POST .../setup` creates a shared scope and an account under it.
 - The Owner key page moves an account with Vector `Migrate` to a new Ed25519 key, after that key
   signs a test message.
 - An ML-DSA-44 owner needs a payer wallet that signs v1 transactions, which the page does not wire
@@ -43,7 +46,7 @@ the connect page only when setup fails, asks for funds, or finds no wallet to re
 
 `pnpm -C apps/wallet smoke` drives the wallet in headless Chromium against devnet. It opens a copy
 of a Chromium profile whose IndexedDB for `http://localhost:5180` holds the test key, so the
-original profile never changes. It checks seven things:
+original profile never changes. It checks these cases:
 
 1. The page loads its vault, holdings and book with no console errors.
 2. A send previews its signed text, and the intent names its parties by labels only.
@@ -56,6 +59,8 @@ original profile never changes. It checks seven things:
    and the preview builds. The case skips when the vault holds none of the deposit's asset.
 8. A withdrawal of all shares finds its asset, a quote suggests its minimum, a click writes it into
    the command, and the preview builds. The case skips when the vault holds no shares.
+9. A new bunker shows the name that its open text gave it on the Wallets page. The seed signs
+   `open bunker <vault> as smoke-vault` through the command bar.
 
 | Variable                  | Use                                                                                                                      |
 | :------------------------ | :----------------------------------------------------------------------------------------------------------------------- |
