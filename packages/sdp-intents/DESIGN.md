@@ -772,7 +772,7 @@ one operation:
 3. The interface version follows from the implementation line and the interface's head (4.10).
 4. A builder value that shapes the instructions is rebuilt from the chain, or the text prints it,
    such as a Whirlpool deposit's plan price.
-5. A token relay fee moves between the associated token accounts of the printed mint and recipient.
+5. The relay fee is one SOL transfer from the vault to the fee payer that the text names.
 6. The order of the accounts changes nothing that the registry compares.
 
 History renders a text that states `Commitment v1:` with the rules from before quotes. It renders a
@@ -796,17 +796,14 @@ signer input other than the PDA is a new account:
 2. A bunker's caller generates the key, puts its address in the input, and co-signs the final
    transaction. The signed step lists `signers`: the fee payer as `payer:fee`, and each new account as
    `input:<name>`. The list is information only. A client signs only with keys that it generated for
-   the request, for signers that the message requires, and only a transaction that runs the approved
-   vault alone: the `open` of its bunker for the owner, and one execute with the text signature that
-   the client approved (`sign_new_accounts`). The local wallet signs a relay as its fee payer alone.
-   It sends a co-signed relay only with the caller's `bunkerText`, the owner, the vault and that
-   signature, and checks the same rule.
-3. A relay signs only as the fee payer. Kora pays the network fee of each signature, so the text's
-   relay fee is the quote times the signer count. The count includes the write of the signature
-   buffer when the owner's signature does not fit the execute. The service and the wallet's review
-   decide that with one function (`unsigned_signature_placement`). The service does not submit a relayed step with a
-   new signer. It answers the transaction, and the caller signs as the new key and sends it to
-   `POST /v1/bunker/relay` with `signatures`. The gateway checks each signature before Kora signs.
+   the request, for signers that the message requires, and only a transaction with the reviewed
+   commitment and the owner's signature (`approveVectorRelay`, `sign_new_accounts`).
+   `VectorCall::from_plan` lists these keys in `new_signers`, and refuses a new signer that does not
+   sign the `Passthrough`.
+3. A relay signs only as the fee payer. The service does not submit a relayed text with a new
+   signer. It answers `coSigners` and the message, and the caller signs as the new key and sends it
+   to `POST /v1/vector-wallets/relay` with `signatures`. The gateway checks each signature before
+   Kora signs (4.7).
 4. A Squads proposal names Squads' ephemeral signers (4.7.1).
 5. Onchain, a program that runs an intent as its PDA (`intents-inner-intent`) lets a key other
    than the PDA sign the span only when its account is new before the span: no lamports, no data,
@@ -969,26 +966,24 @@ without `|`, `{`, or `}`, so it is shorter than any address. A kind is lowercase
 rules make a book label name exactly one address:
 
 1. Labels come only from the book of the signer who reads the text. The registry accepts only the
-   book of a signer input. A bunker accepts only its vault's book. The CLI takes the book of the
+   book of a signer input. A Vector verifier accepts only its vault's book. The CLI takes the book of the
    reviewer that it selects from the signers.
 2. A book holds each label once, in any case. The registry refuses an add of a label that another
    address holds. The planner refuses a book that holds one label twice, and the registry refuses
    two hinted entries with one label. Only a book from before this rule can hold them.
 3. `check_label_for_address` refuses a reserved label: `none`, `your vault`, `SOL` for any mint
    other than native SOL, and an own label for any address other than the book's owner. An own
-   label is `Vault <n>`, which a bunker writes when it adds vault `n`, or `my vault`, which `open`
-   wrote before vaults had indexes. A label is shorter than an address, so it cannot read as one.
+   label is `Vault <n>` or `my vault`. A label is shorter than an address, so it cannot read as one.
 
 **`my vault` names the signer.** The registry's writes, its builder and the CLI's lint refuse `my
 vault`, in any case, for any address other than the owner of the book or list. The renderer prints
 such an entry of an older book as its address, and never prints an implementation's `my vault`. So
-`my vault` in a signed text names the signer: for a bunker, its vault. `open` now labels vault 0
-`Vault 0`, which names the signer in the same way.
+`my vault` in a signed text names the signer: for a bunker, its vault.
 
 So an attacker can make a text name the attacker's address by a trusted label only with a
 `labels.add` that the signer signed. That text prints each address that the book does not hold in
 full. An implementation's name prints beside its address, so it never reads as a book label. A
-relabel after a signature cannot move the signature to another address: the bunker renders the text
+relabel after a signature cannot move the signature to another address: the registry renders the text
 with the book as it is when the text runs, and a transaction signature commits to its instructions.
 
 `chewing.glass/labels.add` writes a book. Its inputs are the owner and three arrays of one length: the
@@ -1111,317 +1106,259 @@ caller runs the instructions, then calls `end_intent`, which evaluates the guard
 scratch account to its payer. No built instruction may name the scratch account. A built signer
 must be a payer, a signer input, or an account that the builder creates.
 
-**Bunker.** A bunker (`programs/bunker`) is the simplest such wallet. Its one owner signs text in
-place of transactions, and a browser wallet shows the text as it signs. Each vault, a PDA
-with no data at `["vault", bunker, index]`, holds funds, and anyone sends and pays.
+**Bunker.** A bunker is a Vector account whose owner signs text in place of transactions. A
+browser wallet shows the text as it signs. Blueshift's Vector program
+(`github.com/blueshift-gg/vector`) holds the account. A text verifier checks the owner's signature
+over the text that the registry renders. The plan, the measurements, the threat tables and the
+devnet records are in [Text verifiers on Vector](research/vector-text-verifiers.md).
 
+| Component | Owner | Does |
+| :-- | :-- | :-- |
+| Vector | Blueshift | The account, its main nonce and nonce accounts, `Migrate`, `Passthrough` |
+| `text-ed25519`, `text-mldsa44` | Intents | One verifier for each signature scheme: `Verify`, `BeginFlowStep`, the pause. `text-mldsa44` also holds `Expand` and the signature buffer. |
+| `intents-vector-text` | Intents | All Vector logic. Each verifier compiles it in, with one `OwnerScheme`. |
+| Registry | Intents | Checks a span against its intent, renders the text, holds the scopes and calls a scope's guard (4.7.2) |
+| `scope-guard` | Intents | Delay, cooldown and circuit breaker of a scope (4.7.5) |
+
+The registry holds no Vector code.
+
+**Identity.** A verifier's identity is `key || scope || index`. The scope is 33 bytes: tag 0 is
+`Own` with 32 zero bytes, and tag 1 is `Shared(address)` with a nonzero registry scope address. The
+index is a little-endian `u16`. The parser refuses every other form. One key opens separate wallets
+at distinct indexes of one scope. The first identity and verifier fix the Vector address. `Migrate`
+writes a new key, scope, index or verifier at the same address, if the current scope permits it.
+
+The system PDA of the Vector address is the vault, also called the system wallet. It holds the
+funds, signs ordinary spans, owns the label book and pays rent. A span of `Migrate`, `Withdraw`,
+`Close` or `CloseNonce` signs as the Vector address. Each `Passthrough` has one signing address, and
+a span that mixes the two fails. All steps of one flow use one signing address.
+
+**Transaction.**
+
+```text
+[compute budget] [verifier.Verify] [vector.Advance]
+[vector.Passthrough: span, registry.end_intent, optional System transfer of the relay fee]
+[verifier.BeginFlowStep] [vector.Passthrough: span, registry.end_intent] ...
 ```
-[bunker.execute { vault_index, relay_fee, invocation, issued_at, lane, nonce, envelope, signature }]
+
+1. `Verify` holds `issued_at`, the optional off-chain envelope, the compact invocation and the
+   signature. It requires one `Advance` immediately after it, which lists only this Vector account
+   and its optional nonce account. It refuses any other `Passthrough` that names the wallet.
+2. The verifier rebuilds each span from `Passthrough` and the instructions sysvar. It reads the
+   scope from the identity and calls `begin_inner_intent` with that exact registry account. For
+   `Own` it derives `["scope", system wallet]`, and refuses the span when that account is missing.
+3. The registry checks the recipe and writes the intent's part of the text, `Rent:` and `Valid:` to
+   the scratch account. The verifier adds `Relay:`, `Network:` and `Nonce:`, and checks the owner's
+   signature over the whole text.
+4. Vector hashes the transaction and the current nonce into the next nonce, so a text runs once.
+   `Advance` sets `valid_until` to `u64::MAX`, and the registry enforces the text's UTC window.
+5. `Passthrough` runs the span as the vault, then `end_intent`, which evaluates the guards and
+   closes the scratch account. A relay fee is one System transfer from the vault to the fee payer,
+   after `end_intent`. The verifier derives the signed fee from that exact transfer.
+6. `Verify` signs a preview of every step of a flow. Each `BeginFlowStep` renders its step against
+   the current state and compares it with the signed hash. A flow pays the fee once, in its last
+   step.
+
+A failure rolls back the transaction and its nonce advance. Vector caps each `Passthrough` at 64
+accounts, and the planner caps the transaction at 64 distinct accounts.
+
+**Text.** The lines come in this order:
+
+| Line | Rendered by |
+| :-- | :-- |
+| The intent, or the ordered flow steps | Registry |
+| `Rent: up to <amount> SOL from <system wallet>` | Registry. The line is absent when the rent cap is 0. |
+| `Relay: <amount> SOL to <fee payer>` | Verifier, from the transfer after `end_intent` |
+| `Network: <cluster>` | Verifier, from the build's cluster feature |
+| `Nonce: <base58>` | Verifier: the main nonce, or `SHA-256(lane nonce \|\| main nonce)` |
+| `Valid: <date> <from> to <to> UTC` | Registry, from issuance and expiry |
+
+```text
+chewing.glass/system.token.transfer@1.0.3
+
+transfer 1 SOL from 4UaXVWLJcevmCuRWJNL7w9LEKmPZPWpmQvVi3MXTQTWb to A83uKesNqG6aqDmWtL33HBByxSQAvaghS5yasK3sryYS
+
+Relay: 0.001 SOL to 25dqU2BT7tC3xVFTC6P69phkMyuJoYXSsFT26xuYnexA
+Network: localnet
+Nonce: 9e64c1QxCB4EWSb3ngecuANYQayEP2bfEzgW3CuQorQe
+Valid: 2026-12-23 04:26:40 to 04:27:40 UTC
 ```
 
-1. The bunker expands the compact invocation. It reads the document IDs from the supplied registry version accounts.
-2. The bunker calls `begin_inner_intent`, which checks the recipe, approvals, outputs, witnesses,
-   and instructions. The registry renders the intent's part of the text into the scratch account
-   of the relayer, the check's fee payer, and verifies no signature.
-3. The bunker reads the part from the scratch account that it passed to `begin_inner_intent`. It
-   adds the suffix and the off-chain message header of the envelope, and verifies the owner's
-   signature over the full text. The scheme comes from `BunkerV1.owner_kind`, never from the
-   request. The signature is a kind and opaque bytes, and only the module of the kind in
-   `intents-owner-schemes` reads the bytes.
-4. After a blank line, the suffix names the rent that the vault pays when it pays any (`Rent:`),
-   a relay's fee (`Relay:`), `Vault: <index>`, `Network: <cluster>`, `Nonce:`, and `Valid:`, one
-   per line. The nonce derives from the bunker's address, so the text names the bunker without a
-   line of its own. The index fixes the vault, so a text runs only from the vault that it names.
-   The rent line names the vault as the registry's part does: by the label of the hinted entry
-   of the vault's own book that names the vault, or else by its address. The planner hints that entry.
-   The bunker reads the nonce from its state. The nonce moves after the signature check, so the text runs once.
-5. Clock must be at or after the signed start and strictly before expiry. The duration must not exceed the wallet policy.
-   The default maximum is 300 seconds. The owner can set another positive duration, including 86,400 seconds.
-   The policy bounds the declared validity window. It cannot prove when the owner created the signature.
-   Public bunker messages no longer require SlotHashes. A 24-hour message can execute after the old slot window ends.
-6. The bunker runs the supplied inner instructions as the vault, then calls `end_intent`, which
-   evaluates the guards and closes the scratch account to the relayer.
-   The registry still verifies these instructions. Builders need no new return format or return account.
-   The vault can pay account rent within the signed cap. A signed fee can reimburse a relay.
-7. The text uses the vault's book or no book. A changed label changes the canonical text and invalidates the signature.
-   A change to the vault's book makes every unused text on a lane invalid. When a span changes the
-   book's bytes, the bunker moves every lane. The epoch stays, because the texts that name it print
-   no labels. A value that the owner does not see may make a text fail. It must never select between
-   operations.
+The nonce identifies the wallet, so the text has no account line. The first main nonce hashes the
+Vector seed and a slot hash, and `Migrate` resets it with a new slot hash. A value that the owner
+does not see may make a text fail. It must never select between operations.
 
-**Lanes and cancel.** A bunker keeps an epoch and eight lanes (`bunker-text/src/nonce.rs`). A text
-names one lane's nonce as `Nonce: <lane>-<base58>`, so texts on different lanes land in any order.
-A text that runs moves its lane, and a text that changes the vault's own book moves every lane. A
-cancel takes `{ vault_index, lane, envelope, signature }` and its text has no window:
+**Lanes and cancel.** A Vector nonce account is a lane. Texts on different lanes land in any order.
+A main nonce advance changes every lane's effective nonce. A span that writes the vault's own label
+book requires the main nonce, so a label change stops every unsent text.
 
-```
-cancel every unexecuted text[ in lane <n>] of vault <vault>
+A cancel is `[compute budget] [verifier.Verify] [vector.Advance]` and runs nothing as the wallet. Its
+text has no `Valid:` line, and every intent text has one, so no intent text equals a cancel text:
 
+```text
+cancel every unsent text[ in lane <nonce account>]
+[Relay: <amount> SOL to <fee payer>]
 Network: <cluster>
 Nonce: <nonce>
 ```
 
-A cancel of every lane moves the epoch, which moves every lane's nonce at once. A cancel stops the
-texts of every vault of the bunker.
+| Cancel | Who pays | Refused when |
+| :-- | :-- | :-- |
+| Unpaid | The owner's payer pays the network fee | Never. It reads no pause and no scope. |
+| Relayed | Kora pays the network fee. The vault pays the relay fee in one `Passthrough` after `Advance`. | The verifier is paused, or the scope is shared, not `editable`, or guarded (`CancelRelayScope`) |
 
-**Open.** The owner signs an open text, and anyone can send and pay for the `open`:
+An owner can stop signed texts during a pause and under a frozen scope with an unpaid cancel.
+`POST /v1/vector-wallets/cancel` builds both kinds. The wallet's "Cancel unsent texts" sends an
+unpaid cancel when the service refuses the relay.
 
-```
-open bunker <bunker> with vault <vault>
+**Rent and message age.** The system wallet pays rent, up to the cap that `Rent:` states. The relayer
+never pays rent. The fee payer is external, and neither the Vector account nor the system wallet can
+be it. The registry restricts the rent payer to approved funder slots. `prepare` refuses a plan that
+needs more SOL for rent and the relay fee than the system wallet holds. The scope stores the maximum
+message age, and the registry refuses a longer window. The scope defaults store five minutes. The
+window does not prove when the owner signed.
 
-Network: <cluster>
-```
+**Opening.** A bunker opens with one create transaction and one signed text:
 
-The text names the bunker, its vault and the network, so a signature opens no other bunker and no
-bunker on another cluster. It names no nonce, because `open` creates the bunker's account and so
-runs once. `OpenArgs` is `{ owner, kind, envelope, signature }`. The bunker is at
-`["bunker", create_key]`. The create key is a new key that signs `open` once, beside the payer.
-`BunkerV1.create_key` keeps it, and every other instruction derives the bunker from it, so the
-address stays when the owner changes. The bunker has no state before `open`, so the kind in the
-args selects the scheme. `open` verifies through the same function as the other owner texts: an
-Ed25519 owner signs with the key in `owner`, raw or in an off-chain message, and an ML-DSA-44 owner
-signs the raw text with the complete key account that `owner` names. Without the signature, anyone
-could open a bunker for an owner and list it in that owner's key account. `open` also creates the
-wallet lookup of vault 0, and adds the bunker to the owner's key account.
+1. The create sends Vector `Initialize` and the registry's `create_own_scope` in one transaction
+   with one payer. `Initialize` is permissionless, so the create needs no owner signature. An
+   optional `fundLamports` funds the system wallet in the same transaction. A creator can name an
+   existing shared scope, which the service checks is a registry scope.
+2. The owner signs one flow text: `chewing.glass/bunker.open`, which writes the wallet's name
+   (`Bunker <index>` or a typed name) to its own label book, then `scope.widen` and `scope.narrow`
+   when the owner chose custom entries. `openBunkerPlan` builds the plan.
 
-`open` uses the vault's PDA signature to call the registry's `add_labels` instruction.
-It creates the vault's book when it is missing and labels the vault `Vault 0`.
-`add_vault` labels its vault the same way. The Bunker leaves the book as it is if it already
-names the vault, holds every kind, or holds the default label for another address.
+The create never writes custom entries, because the own scope address commits only to its owner.
+The client refuses a custom set that removes every entry that permits `scope.widen`. A shared scope
+that permits no `bunker.open` gets no open step, and the wallet keeps the label of its index. The
+mainnet default scope holds only `org:solana.org`, so mainnet needs a `solana.org` implementation of
+`bunker.open` or the entry `org:chewing.glass`.
 
-The service's wallet setup (`POST /v1/wallets`) answers `openText` for a bunker that is not open.
-The caller signs it and sends the request again with `ownerKind`, `signature` and `signedForm`. The
-service checks the signature before it builds the open. With relay execution, it then answers the
-open's message, and the request again with `messageBytes` and the create key's
-`createKeySignature` sends the open. Kora pays the rent. A page renders the open text itself (the owner review of kind `open`) and signs only when
-the service's text is the same.
+**ML-DSA-44.** An ML-DSA-44 key is 1,312 bytes. Create returns three v1 messages: the key write of
+1,577 bytes, then two `Expand` messages, which land in order. `Expand` prepares one polynomial for
+each call, so that registration fits the compute budget. Discovery derives the address from the
+whole key. The 2,420-byte signature goes in one of two places:
 
-**Key account.** An ML-DSA-44 owner's key is too large for `BunkerV1.owner`, which holds its
-SHA-256. `register_key` writes the key and its prepared form to the bunker PDA
-`["owner-key", kind, sha256(key)]`. One instruction can grow an account by 10,240 bytes, so the
-21,864-byte account takes three calls in one transaction. The account's length records the
-progress, and each call continues from the progress that it finds. A sender who begins the
-registration first therefore does not stop the owner's calls. A call on a complete account changes
-nothing, and a key that differs from the stored one fails. Verification refuses an account that is
-not complete. A key account does not close.
+| Place | When | Transactions |
+| :-- | :-- | --: |
+| Inline at the end of `Verify` | The signed transaction fits in 4,096 bytes | 1 |
+| A signature buffer after the nonce slot | It does not fit | 3: write, send, close |
 
-The key account lists the 32-byte addresses of its owner's bunkers after the fixed part. Only the
-wallet reads the list, and no signature check depends on it. The wallet opens the first bunker
-that the list names, so a bunker goes on a list only with the proof that the key's holder agrees.
-`open` adds a bunker after the owner's signature of the open text. `accept_owner` moves it from the
-old owner's list to the new one's, after the new owner's proof (4.7.3). A reader still compares each
-bunker's owner. An Ed25519 key fits `BunkerV1.owner`, so its key account at `["owner-key", 0, key]`
-holds only the header and the list. Its first `open` or `accept_owner` creates it, and
-`register_key` refuses Ed25519.
-`GET /v1/owners/{owner}/bunkers?kind=` answers the listed bunkers that still name the owner.
+The verifier reads a buffer only when it owns the account and the account holds 2,420 bytes. Only
+the writer changes or closes its buffer. An ML-DSA-44 owner signs only raw text.
 
-**Owner schemes.** `intents-owner-schemes` holds one module for each owner kind behind
-`OwnerScheme`: its kind, its signature length, its identity, and `verify`. A stored-key scheme
-(`StoredKeyScheme`) also states the length of its key and of its prepared form, and prepares the
-key in parts. The key account's layout is generic over the scheme. An ML-DSA-44 owner signs only
-the raw text, never an off-chain envelope.
+**Envelopes.** An Ed25519 owner signs the raw text, or a Solana off-chain message v0 or v1 whose
+content is the text, as a Ledger does. `Verify` holds the message header, never the text. The
+verifier rebuilds the message around the text that it renders, and requires that the signers name
+the owner. The service and the ML-DSA-44 verifier refuse an envelope of an ML-DSA-44 owner.
 
-`POST /v1/owner-keys` registers the key through Kora with the one canonical transaction of three
-calls. It reads the account first, as `register_key` does. It continues a partial account with the
-same key, answers a complete one with a `null` signature and no transaction, and refuses an account
-with another key with a 409 `ownerKeyDiffers`. A sponsorship gives each owner one key registration
-beside its one open. The rent of the key account, about 0.153 SOL, does not come back.
+**Relay.** Kora relays sends and cancels. The page's own payer pays the create. A relayed text pays the fee from the vault inside
+the signed text, and `check-call::relay_payer` admits a flow that pays it once, in its last step.
+Kora at revision `938b9b2` signs v1 transactions. `RELAY_BUDGET` sets the largest loaded accounts
+data limit, and the gateway refuses every other value. Kora's simulation refuses a relay above
+600,000 CU.
 
-**Signature buffer.** An ML-DSA-44 signature is 2,420 bytes, so a large execute with its signature
-can exceed the 4,096 bytes of a v1 transaction. `check-call` measures the signed transaction. When
-it does not fit, the fee payer first sends `write_signature_buffer`, which writes the signature to
-its buffer for the bunker at `["signature-buffer", bunker, writer]`. The execute then takes
-`OwnerSignatureSource::Buffer` and names the buffer as its fifth account. It reads the signature
-only from a buffer that the signing writer wrote for this bunker. It runs the intent, pays the relay
-fee, and closes the buffer to the writer last. The close moves lamports directly, and a later call
-copies the lamports of its own accounts only. So a call after the close makes the runtime refuse the
-execute as unbalanced when the writer also takes the fee. `close_signature_buffer` returns the rent of a buffer that no execute read. Only the writer
-can use or close its buffer, so a buffer gives no other account any power. The relay lands the
-write first and quotes the signature of both transactions.
+A text that creates an account with a key that the page generated, or an ML-DSA-44 text that needs
+the buffer, has a co-signer. `submit` then answers `coSigners` and the message, and sends nothing.
+`POST /v1/vector-wallets/relay` takes `{messageBytes, signatures, signatureWriter}`. Kora signs
+first, and each other signer adds its own signature, for at most two signers.
 
-**Owner kind on the page.** The verifier's `ownerSignature` takes the owner's address, the text and
-what the wallet returned, and no kind. It reads the kind from the bunker account, or before `open`
-from the owner's key account, and the key from that account. The page therefore checks each
-signature with the scheme that the chain records, and an open names that kind.
+1. The page checks that the co-signers are the new keys and no other key.
+2. A new key signs only a transaction with the reviewed commitment and the owner's signature
+   (`approveVectorRelay`, `sign_new_accounts`). A co-signed transaction pays no priority fee.
+3. For a buffer, the page is `signatureWriter`. It writes and funds the buffer, Kora sends the
+   `Verify` that reads it, and the page closes it. The gateway admits a buffer of
+   `signatureWriter` only, never of Kora.
 
-**Compact invocation.** The transaction omits the full signing text and the two 70-byte document IDs.
-It also omits the portable intent header. Expansion restores the one canonical header.
-The approval indexes remain readonly accounts. The interface index approves the implementation, and the implementation index approves its version.
-The two version accounts remain the source of the published schema and recipe.
+These sends go direct, with the owner's payer:
 
-Public-key inputs, including address arrays, become readonly accounts unless the instruction already requires another role.
-The encoder substitutes matching public-key bytes with account references throughout the invocation.
-Relay mint and recipient keys come directly from the payment accounts. They do not appear again as fee arguments.
-The transaction stores each unique account key once. Repeated account positions still require their account-index bytes.
-Opaque instruction data remains unchanged after expansion.
+| Send | Reason |
+| :-- | :-- |
+| `Migrate` | The relay does not admit it. A `Migrate` cannot create an account with a new key. |
+| The cancel of a shared, locked or guarded scope | The relay refuses it |
+| A text above 600,000 CU, such as a flow of six ML-DSA-44 SOL sends | Kora's simulation fails it. The wallet does not send it again without the relay. |
 
-The `intents-compact-invocation` format starts with a version byte of 1 and a little-endian expanded length of two bytes.
-Tags 0 through 127 introduce one through 128 literal bytes. Tags 128 through 254 reference accounts 0 through 126.
-Tag 255 introduces a full one-byte account index. The account table is the remaining check accounts, in order.
-The expanded payload starts with a two-byte intent-tail length, then the intent tail and the remaining `CheckArgs` fields.
-Expansion restores the registry discriminator, portable header, and IDs before the existing registry parser reads the check.
-The decoder rejects unsupported versions, missing account references, length mismatches, and checks larger than 8,192 bytes.
-The chunk reader borrows the encoded bytes and account keys. Bounded expansion materializes the existing registry CPI format.
-Compaction and proposal-history decoding add no RPC requests. Proposal discovery reads the stated input from the compact payload.
+**Page-side reviews.** The wallet reviews each transaction in `@intents/verifier` before the owner
+signs or funds it. Each review derives the addresses from the owner key, the scope, the index and the
+program ids that it knows. It refuses another signer, a priority fee, a budget above the bounds and
+any other difference.
 
-Local fork samples retain the same account counts and readable signing messages:
+| Review | Checks |
+| :-- | :-- |
+| Text (`reviewVectorText`) | Compiles the plan, compares it with the unsigned transaction from `prepare`, renders the text as `intents-vector-text` does and compares the bytes. It reads the owner key, the nonce, the scope and the clock from the signer's own RPC. |
+| Create | Each v1 message holds, in order: the own scope creation or the guard registration, the funding transfer, Vector `Initialize`, and the `Expand` steps of an ML-DSA-44 key |
+| Setup | Each message holds, in order: the scope creation, the guard configuration, the guard registration, the guard attachment, the scope authority and Vector `Initialize` |
+| Cancel (`reviewVectorCancel`) | Renders the cancel text from the nonce that its RPC reads, and refuses a payment other than the stated relay fee |
 
-| Operation and relay fee | Previous transaction | Compact transaction | Previous bunker data | Compact bunker data |
-| :-- | --: | --: | --: | --: |
-| SOL transfer, SOL fee | 1,550 bytes | 766 bytes | 986 bytes | 202 bytes |
-| USDC transfer, SOL fee | 1,773 bytes | 954 bytes | 1,042 bytes | 223 bytes |
-| SOL transfer, USDC fee | 1,738 bytes | 897 bytes | 1,043 bytes | 202 bytes |
+The service chooses the validity window and the relay fee, and the review shows them as such. On
+mainnet the review reads from two independent RPC providers. On devnet it reads from one provider,
+which must report the devnet genesis hash.
 
-The relay tests also execute a signing message longer than 1,024 bytes and check address-array references.
-They reject changed text, input accounts, fee terms, rent caps, unsupported formats, and replays.
-An insufficient fee balance rolls back the action. Existing Squads tests cover stated intents, witness discovery, and changed labels.
+**Discovery.** `POST /v1/vector-wallets/discover` takes `{owner, scheme, through, scopes, wallets}`
+and lists only the wallets that the owner can account for:
 
-`execute` is the only public bunker execution path. Its optional relay fee replaces the separate
-paid and unpaid instructions.
-Private ring instructions retain their existing format and SlotHashes policy. They use the separate shared private wallet.
+1. It derives indexes 0 to `through` for `Own` and for each shared scope in `scopes`, and loads them
+   with `getMultipleAccounts`, at most 100 addresses for each call.
+2. It adds the addresses in `wallets`, which the client recorded, and each `Migrate` that the wallet
+   signed. `submit` records a `Migrate` as a claim that expires after one hour.
+3. It lists a wallet only when its current verifier and key are the owner's, and its scope is `Own`
+   or one of `scopes`.
 
-`intents-inner-intent` holds rules 5 and 6 for every program that runs an intent as its PDA.
-`InnerIntent::as_pda` takes the PDA's seeds, a `SignedTextPolicy`, and a `RentPolicy`.
-It refuses the PDA as a fee payer and any book that the policy does not allow.
-`ExternalOnly` also refuses the PDA as a rent payer. The private ring retains this policy.
-The bunker uses `SignedByOwner`. Its signed text binds the line `Rent: up to <amount> SOL from <vault>`.
-Vault-funded rent requires onchain guarantees. The bunker reconstructs the clause from the actual check arguments.
-`end_intent` enforces that cap. The request defaults the rent payer to the vault unless another payer is explicit.
-Only `InnerIntent::begin` makes a `BegunIntent`, and only
-a `BegunIntent` runs. The bunker allows the vault's book (`PdaBook`). The ring program of 4.17
-allows no book (`NoLabels`), because anyone can write the buffer's book through `execute`.
+Discovery uses no `getProgramAccounts`. Anyone can create a wallet for any key under a scope that
+they control, and a scan would list that wallet as the owner's. The index refuses a new key past
+1,024 keys, and a new wallet past 16 for each key.
 
-In LiteSVM a bunker's SOL transfer costs about 118,400 compute units in 832 bytes
-(`squads/measure.rs`). An SPL transfer costs about 121,500 compute units, of which rendering is about 37,000. The
-signature check adds about 33,600 for a 360-byte text, and grows with the text, because the
-program hashes SHA-512 itself: mainnet has no `sol_sha512` syscall yet. The text's cluster is a
-build feature, as the registry's is. Public inputs and execution-time chain state determine the canonical text.
+**Service.** The routes are `POST /v1/vector-wallets/{create, setup, discover, prepare, submit,
+cancel, relay}`. `create`, `discover`, `prepare` and `submit` take an optional `scheme`, `ed25519`
+by default or `mlDsa44`. `setup` creates a shared scope and its first wallet, for Ed25519 owners
+only. The service compiles every Vector transaction as v1 (SIMD-0385). A direct `submit` that names
+a lookup table compiles v0, because a v1 message has no lookup tables.
 
-A bunker request identifies the spending vault, without its owner's key:
+**Compact invocation.** `Verify` omits the full text, the two 70-byte document IDs and the portable
+intent header. It reads both document IDs from the registry version accounts. Public-key inputs
+become readonly account references, unless the instruction requires another role. One declared
+writable bit for each inner account occurrence keeps the recipe's roles. The decoder rejects an
+unsupported version, a missing account reference, a length mismatch and a check larger than 8,192
+bytes. An Ed25519 SOL send's `Verify` data is 164 bytes. The wire format is in the
+[plan](research/vector-text-verifiers.md#verify).
 
-```json
-{
-  "spec": "sdp-intents@2",
-  "kind": "plan",
-  "wallet": { "address": "<vault address>", "type": "bunker" },
-  "execution": { "type": "relay", "relay": "local-kora" },
-  "intents": [{ "interface": "…", "implementation": "…", "inputs": {} }]
-}
-```
+**`intents-inner-intent`** holds rules 5 and 6 for every program that runs an intent as its PDA.
+`InnerIntent::as_pda` takes the PDA, a `SignedTextPolicy` and a `RentPolicy`. It refuses the PDA as
+a fee payer and any book that the policy does not allow. Only `InnerIntent::begin` makes a
+`BegunIntent`, and only a `BegunIntent` runs. The Vector verifiers use the vault's book (`PdaBook`)
+and `SignedByOwner` rent, which the `Rent:` line binds and `end_intent` enforces. The ring program
+of 4.17 uses `NoLabels` and `ExternalOnly`, because anyone can write the buffer's book.
 
-`type` selects the wallet resolver. It grants no authority.
-The service reads `WalletLookupV1` at seeds `["wallet", vault]`, owned by the bunker program.
-The lookup stores version 1, the bunker, the vault's index, the canonical bump, and five reserved bytes that must be zero.
-Its data takes 40 bytes after the eight-byte discriminator. `open` creates the lookup of vault 0, and `add_vault` creates each other vault's. Nothing changes a lookup, so it is only the index from a vault to its bunker.
-The service keeps the pair of a vault, because it never changes, and derives the vault again from the bunker and the index.
-It reads the owner from the bunker state on each request, because the owner can change.
-It validates the bunker state's program owner, discriminator, and stored authority.
-Only this resolver constructs the authority used for signing. Client progress never supplies a trusted authority.
+**Pause.** Each verifier has a pause PDA `["pause"]`. The upgrade authority creates it once,
+unpaused. The pause authority pauses and resumes, and the pause admin sets a new pause authority.
+Every verifier has the same pause authority and pause admin, so the runbook pauses all of them at
+once.
 
-Setup uses `POST /v1/wallets` with `{ type: "bunker", createKey, owner, ownerKind, execution }`, and the signatures of the open as **Open** describes.
-It creates the bunker state if absent and registers the lookup. Existing valid registration returns without a transaction.
-Without relay execution, setup takes `payers.fee` and returns an unsigned transaction.
-The owner's key is required for setup only. Normal operation requests identify the vault.
+| While paused | Result |
+| :-- | :-- |
+| An intent `Verify`, including a scope change or a `Migrate` | Refused |
+| A relayed cancel | Refused. It moves the relay fee. |
+| An unpaid cancel | Runs. It moves no funds. |
+| `Initialize`, `Expand`, or a `Migrate` into the paused verifier | Runs. The account cannot act until the pause ends. |
 
-`POST /v1/intents` returns a `sign` step with `signs: "text"` and the resolved authority address.
-The owner signs the text and sends its signature to `continue`.
+After the pause ends, an unexpired text can run. The maximum message age bounds that time.
 
-**Signed forms.** The owner signs the raw text, or a Solana off-chain message v0 or v1 whose content is the text, as a wallet does for a Ledger.
-The request then carries the message's header (`signedForm`: version, application domain, format and signers), never the text.
-The bunker program and the registry rebuild the message around the text that they render, and require that the signers name the owner and that the version, the format and the length are ones the spec defines (`bunker-text/src/offchain.rs`).
-Format 0 admits printable ASCII and line feeds, as the Ledger app checks it. The strict spec admits only `0x20..=0x7e`, but the format byte is only a display hint.
-The leading `0xff` stops a runtime from reading the message as a transaction, and the signed content is still exactly the text, so the header adds no trust.
-With relay execution, the service builds, validates, signs through Kora, and submits the transaction itself.
-It records the submission and advances the flow. The response includes `transactions: [{ step, signature }]`.
-The client receives a result, a wait, or the next operation's authorization. It receives no relay dispatch hint.
-Without `execution`, the service returns the transaction for `payers.fee` to sign and submit.
-That transaction has `checkedBy: "bunker"` as display metadata. The fee payer checks the transaction's relay shape itself.
-Progress uses version 2. Version 1 progress and the former `signer: { bunker: owner }` request are rejected.
+**Costs.** LiteSVM, signed v1 transactions:
 
-**Wallet message lifetime.** `BunkerV1.max_message_age` holds the seconds of a `MessageAge`, from 120 to 30 days.
-`open` writes the default of 300 seconds. The bunker refuses an account whose age is outside the bounds.
-The service defaults `options.validForSeconds` to this policy. A caller can request a shorter duration.
-The service refuses a longer request. The program checks the signed duration against the bunker's policy at execution.
-`execute` reads the age from the bunker, so it takes no wallet lookup.
+| Path | CU | Bytes |
+| :-- | --: | --: |
+| Ed25519 SOL send | 94,220 | 917 |
+| Ed25519 USDC send | 133,257 | 1,098 |
+| ML-DSA-44 SOL send, signature buffer | 350,376 | 886 |
+| Ed25519 SOL send with a relay fee, main nonce | 109,215 | 935 |
+| Ed25519 SOL send with a relay fee, nonce account | 112,674 | 968 |
+| Guarded Ed25519 USDC send | 151,453 | 1,238 |
+| ML-DSA-44 relayed SOL send, signature inline | 364,105 | 3,324 |
+| Relayed flow of two SOL sends | 245,431 | |
 
-The owner changes the age with the admin intent `bunker/settings.configure` (4.7.3). The vault signs
-`configure`, which writes the age and moves the epoch and every lane, so every pending text stops.
-A setting outside the bounds, or the current one, fails without a state change.
-
-A cancel (`POST /v1/wallets/{vault}/cancel`) takes an `execution`, and Kora sponsors it as it sponsors setup.
-The gateway and a relayer's wallet admit only the shapes of `RELAY_SHAPES` in `check-call::relay_payer`, and the fee payer signs or pays only where a shape's program takes a payer.
-The registry test `squads::relay_outflow` runs each bunker shape at 6,960 lamports a byte and pins Kora's `max_allowed_lamports` at the smallest step that holds the largest count, 154,000,000 lamports.
-The registration of an ML-DSA-44 key counts the most, because its rent does not come back. The next are an ML-DSA-44 buffer write, about 0.0183 SOL, which the execute returns, and an open with an execute, about 0.0099 SOL.
-Wallet execution uses `payers.fee` instead and returns a transaction for that payer to submit.
-Metadata includes `maxMessageAgeSeconds`.
-
-**Optional relay fee.** A `relay_fee` in `execute` adds an exact payment from the vault to a relay.
-Its signed text adds the line `Relay: <amount> SOL to <recipient>` to the bunker suffix.
-A token fee instead reads `Relay: <amount> base units of token <mint> to <recipient>`. The full mint and recipient addresses are signed.
-The instruction runs the checked intent, then pays the fee. Either both succeed or neither changes state.
-An `execute` with no `relay_fee` pays no relay.
-
-SOL payments use a System transfer signed by the vault PDA. Token payments use `TransferChecked`.
-The source must belong to the vault; the destination must belong to the signed recipient.
-The program checks the token accounts after the intent's CPI and measures the payment's received amount.
-The destination must receive the exact amount. Transfer-fee tokens and hooks needing extra accounts are unsupported.
-The fee is separate from the intent's postconditions and rent allowance.
-The vault can pay account rent, but cannot pay the network fee.
-
-The local playground can use Kora through `--bunker-kora`, with a fixed fee amount and mint.
-Kora's built-in paid path checks SPL payments. This gateway instead admits one paid `execute` with its exact quote.
-It also permits an `open` for that same bunker. Kora uses free pricing and checks its own policies and simulation.
-The gateway verifies Kora's signature and unchanged message, then submits through the service's RPC.
-The owner signs only text. The quote defaults to 5,000 lamports for each signature.
-The vault pays operation account rent. Kora funds the initial bunker state, the vault's book, and the wallet lookup.
-The vault needs SOL for rent even when the relay fee uses a token.
-If a submitted transaction fails, Kora can still pay its network fee. The vault's reimbursement rolls back.
-The pinned Kora build needs `kora-prefund.patch` to reconstruct Anchor's `CreateAccountAllowPrefund` CPI.
-The patch preserves the original instruction bytes and account order. Its test covers funded and prefunded account creation.
-
-The gateway reads Kora's signer once at startup.
-Wallet resolution adds two live account reads per start or continuation: the lookup, then the bunker state.
-The state read also supplies the nonce. Text planning reads Clock once and does not fetch bunker state again. The lookup read also supplies the expiry policy.
-Wallet metadata reads the state and lookup in one batch. Setup also reads both in one batch.
-An existing registration adds no blockhash read or submission.
-A confirmed setup adds one uncached batch read that verifies registration and replaces cached absence.
-A confirmed relay submission refreshes its writable accounts in batches before the service advances the flow.
-A delayed older read cannot replace a later read from the same slot.
-If that refresh fails after confirmation, `confirmedRead` includes the confirmed signature in its error details.
-The transaction already landed. The client must retain that receipt instead of starting the operation again.
-SOL fee planning adds no account read. Token fee planning adds one live mint read to select the token program.
-Each submission adds one Kora `signTransaction` call before the existing RPC submission and confirmation.
-Kora's internal RPC work depends on the transaction and its policy.
-
-**Relay threat model.** This is a Critical change under SDLC §2 because it adds onchain fund movement.
-The owner-to-planner boundary carries untrusted text and instructions.
-The program binds the signature to the fee terms, rent payer, rent cap, and intent.
-The wallet hint and progress cross an untrusted client boundary. Neither can supply the signing authority.
-The resolver checks canonical addresses, program ownership, account versions, and the stored authority against chain state.
-The gateway-to-Kora boundary carries an unsigned transaction. The gateway accepts only its configured payer and exact quote.
-Wallet setup uses a separate admission path that requires the exact canonical registration message.
-Setup cannot transfer user funds. An abusive local client can spend relay funds on new wallet registrations.
-An intent cannot spend the relayer's lamports. The bunker refuses a span signer other than the vault
-that is not a new account, and the gateway refuses the relayer outside its payer places (4.5).
-The quote counts each signer of the message's header, and the signature buffer's write when the execute reads one, because the network charges each signature.
-Kora pays the rent of one bunker, its vault's book, its wallet lookup, and the growth of the owner's
-key account for each paid execute with an `open`. The fee does not cover it, because the fee can be a token, which has no rate to SOL here.
-A compromised planner can propose misleading fees, but cannot change a signed fee or bypass the registry check.
-A compromised gateway can spend the local relay's funds within Kora's policies. It cannot debit a bunker without signed authorization.
-Signed text and transactions are public. Generated local keys and API keys stay in the ignored local test directory.
-The PoC does not change the private bunker path. Production use requires the Critical change's security review.
-
-| Dependency | Fails | Lies or goes stale | Disappears |
-| :-- | :-- | :-- | :-- |
-| Planner and registry | Planning or execution fails atomically | The program checks the signed text against registry output | No new execution |
-| Kora | The gateway returns an error | Changed messages or invalid signatures fail; a stale payer needs a restart | No new submission |
-| Local RPC | Planning, simulation or confirmation fails | The onchain program still checks authorization; local balances are test data | No new submission or confirmation |
-| Token program | The whole execution fails | Only the two known token programs may pay; the program checks the exact credit | No token fee payment |
-
-The service checks the owner's signature before it builds the transaction. The text's nonce and
-validity window come from chain state when the step plans. `begin_inner_intent` takes no flow context, so a step
-of a flow plan has no bunker call, and the call is refused before the owner reads any text. `progress` holds the bunker's call between the
-two steps, and a caller that changes it gets a transaction that the bunker refuses.
+The derivation of the own scope costs about 3,100 CU for Ed25519 and 5,000 CU for ML-DSA-44. The
+guarded USDC send is above the 1,232-byte packet limit with every address inline, so the network
+needs a lookup table or fewer bytes for it.
 
 **Multisig members.** A proposal states the transaction as an `intent` input, whose value is the
 inner intent's document. `{inputs.transaction.interface}` and `{inputs.transaction.implementation}`
@@ -1455,7 +1392,7 @@ rebuilds its instructions. A step states its own `Checked:` line only when its c
 a step with a remote builder:
 
 ```
-propose tx 2 of <multisig> as <bunker vault>
+propose tx 2 of <multisig> as <bunker system wallet>
   chewing.glass/bpf.program.release@2.0.0
   release
   Checked: guarantees, instructions
@@ -1514,7 +1451,7 @@ only when the members do not fit. The builder names the rent payer only for that
 when the members fit, and no payer for other changes.
 
 `multisig.propose`, `approve`, and `execute` name no multisig. Squads v4 implements each with
-`squads-builder`. Another multisig version is another builder, with no change to the bunker or the
+`squads-builder`. Another multisig version is another builder, with no change to the verifiers or the
 registry.
 
 1. A stored transaction holds a check before each intent's instructions (4.7.1). A nested message
@@ -1530,7 +1467,7 @@ registry.
    transaction. Batches wait for a design of approvals across transactions.
 4. An approval with its witness is about 1,560 bytes, so it needs a v1 transaction.
 5. A proposal of `bpf.program.release` is 3,915 bytes, 3,432 when its stored message loads keys
-   from a table, and a bunker's proposal is 2,950. Each fits a v1 transaction's 4,096 bytes. The
+   from a table, and a Vector propose of a stored transfer is 2,189. Each fits a v1 transaction's 4,096 bytes. The
    tests refuse to send a larger transaction, because LiteSVM runs one of any size.
 
 **Program administration.** `program.upgrade` runs the upgradeable loader's `Upgrade` from a buffer
@@ -1584,14 +1521,14 @@ registry.end_intent            when the intent keeps its assertions
    When the first check holds a witness, each check holds a step of that flow. The check then
    requires the flow's account to be the version account that the flow intent's implementation id
    derives, and that implementation to be a flow, so a witness alone never makes a check a step.
-6. Calls `registry.begin_inner_intent` with the segment's instructions as data, as the bunker does,
+6. Calls `registry.begin_inner_intent` with the segment's instructions as data, as a Vector verifier does,
    and the output policy that allows unchecked outputs. The registry writes the guards and the
    intent's part of the text to the binding signer as its scratch account, which the vault funds.
    The check therefore names the text's accounts, such as the amount mints and the publisher.
    `end_intent` after the segment evaluates the guards and refunds the vault.
 
 The registry stays the only verifier, and `squads-builder` holds no copy of its code. The registry
-trusts `squads-builder` to read the stored message faithfully. Bunker → Squads → `squads-builder` →
+trusts `squads-builder` to read the stored message faithfully. `Passthrough` → Squads → `squads-builder` →
 registry → builder is five frames, the limit. A top-level execute is four. A stated intent whose
 builder is `squads-builder` reenters it, so the propose builder refuses it (`reentersBuilder`).
 
@@ -1705,8 +1642,8 @@ intent whose instructions move more than its outflow, which `end_intent` fails. 
 verifies a carried intent under another witness, a witness that builds the instructions but is not
 what the checks verify, a stored message that raises a write that no check states, and the relay
 shapes of 4.5. A stored message that loads keys from a table executes, and a table that loads no key is
-refused (`squads/lookup.rs`). A release runs five frames deep under a bunker, in LiteSVM and on a
-mainnet fork (`e2e/squads.mjs`). Kamino Lend deposits and withdrawals of USDC and SOL execute after
+refused (`squads/lookup.rs`). A Vector member proposes, approves and executes five frames deep, guarded and
+unguarded (`squads/vector_member.rs`). Kamino Lend deposits and withdrawals of USDC and SOL execute after
 another deposit and 1,000 slots change the reserve, and a first deposit without a rent cap fails
 when it runs (`squads/kamino.rs`). A vault sends a Token-2022 mint with token metadata, also after
 someone creates the recipient's token account. A proposal of a hook mint's send fails when it runs
@@ -1714,370 +1651,219 @@ after the hook's meta list changes (`squads/token2022.rs`).
 
 #### 4.7.2 Bunker scope
 
-A bunker's owner can limit the vault to a list of intents, and lock the list so that it never
-widens again. The vault then acts as a very explicit multisig of one.
+A scope is a registry account that limits the intents of every wallet that names it. No signer owns
+it. A signer's own program names the scope that applies to it and passes it to
+`begin_inner_intent`. The registry checks that the account is a scope and applies it. The members of
+a multisig can name one scope whose authority is the multisig's vault, so no member widens its own
+limits.
 
-The `open` instruction sets the default scope to `bunker` and `solana.org`. A build with the `devnet`
-feature also adds `chewing.glass`, which publishes the prototype's implementations. The instruction
-creates these entries in the open transaction. An admin intent must widen this scope before the owner
-can use another publisher's implementation.
+**Account.** `ScopeV1` holds the authority, the lock, the maximum message age, an optional guard and
+the entries. The authority pays the rent of the entries and receives the refund. A scope account
+never closes, because a missing scope would open or strand every account that names it.
 
-**Layout.** The bunker's account is an Anchor v2 `Slab<BunkerV1, ScopeEntry>`. The header is the
-fixed part: the owner, version 1, the owner's kind, the epoch, the eight lanes, the bump,
-`scope_mode`, the maximum message age, the create key, the config authority, and the owner proposal
-commitment (4.7.3). The last seven bytes are reserved and must be zero. Zero bytes of the config
-authority field mean that the bunker has no config authority.
-`const` assertions pin each offset and the 431-byte size, in the program and in `bunker-text/src/account.rs`, whose
-`BunkerAccount::parse` every off-chain reader uses. A `u32` count and the entries follow, sorted by
-key. Each entry is 128 bytes:
+| Scope | Address | Authority | Content at creation |
+| :-- | :-- | :-- | :-- |
+| Own | `["scope", system wallet]` | The system wallet | The scope defaults, `editable`, no guard |
+| Shared | `["scope", creator, index]` | Set by the creator | Set by the creator |
 
-```rust
-#[repr(C)] pub struct ScopeEntry { pub kind: u8, pub key: [u8; 32], pub name_len: u8, pub name: [u8; 94] }
-```
+`create_own_scope` takes no arguments. Anyone can call it for any owner, and the caller chooses
+nothing. It is idempotent and accepts a prefunded address, so a front run creates the scope that the
+owner would create and does not fail the create transaction.
 
-The name is the rule in readable form, so the wallet lists the scope without a lookup. A longer name
-is refused (`ScopeNameTooLong`). The IDL of a slab shows only its header. The service's
-`GET /v1/bunkers/{bunker}` and the wallet decode the entries.
+**Scope defaults.** The registry PDA `["scope defaults"]` holds `ScopeDefaultsV1`: the maximum age
+and the entries. Only the registry admin writes it, with `set_scope_defaults`. A change applies to
+own scopes created after it. The devnet and localnet defaults are `org:solana.org` and
+`org:chewing.glass`. The mainnet default is `org:solana.org`. Ship runs `intents set-scope-defaults`
+after it applies the definitions.
 
-**Entries.** A rule has one canonical text, and a text in another form is refused:
+**Entries.** A rule has one canonical text:
 
 | Rule | Permits |
 | :-- | :-- |
 | `org:<organization>` | Every implementation that the organization publishes |
 | `interface:<organization>/<name>@^<major>` | Every implementation of the interface at that major version |
 | `impl:<organization>/<name>@<major>.<minor>.<patch>` | One implementation version |
-| `wrapper:<organization>/<name>@<major>.<minor>.<patch>` | One implementation version, which checks its stated inner intent itself. The bunker does not check that inner intent's implementation. |
 
-The key is SHA-256 of `sdp-bunker/scope/v1`, the kind byte (1 to 4), the organization's registry
-account (`["org", SHA-256 of the organization]`), the SHA-256 of the name, and the version rule as
-little-endian `u16`s. An organization rule stops after the account. These are the values that a
-registry version account holds, so the check reads no name. `crates/bunker-text/src/scope` pins the
-bytes in a test.
+The key is the SHA-256 of `sdp-bunker/scope/v1`, the kind byte, the organization's registry account,
+the SHA-256 of the name, and the version rule as little-endian `u16`s
+(`crates/bunker-text/src/scope.rs`). An organization rule stops after the account. The check reads
+the ids only from registry version accounts. Entries sort by key and then by their limits, so one
+rule can have several entries. Each entry is 400 bytes. An edit names the whole entry by its
+SHA-256, so a stale edit cannot select another entry.
 
-**Check.** Under any mode but open, each execute, paid or not, checks before the registry renders:
+**Limits.** An `interface:` or `impl:` entry holds up to four limits on the intent's inputs, such as
+`amount <= 1.5 and mint == <mint>`. An `org:` entry holds none.
 
-1. The bunker reads every account of the check that the registry owns and that holds an
-   `ImplementationV1` discriminator. The registry reads an implementation only from such an account
-   among the accounts that its caller passes. So this covers the intent's own implementation, a
-   flow's, each step's, each stated intent's, each witness's, and each step of a witnessed flow.
-2. For each one, the candidates are the implementation's organization, the interface that it
-   implements at that major version, the implementation itself, and the implementation as a
-   wrapper. The ids come from the version account, never from the request.
-3. A binary search over the entries finds a candidate, or the execute fails with `OutOfScope`.
-4. The bunker then calls `begin_inner_intent` with the output policy that refuses unchecked
-   outputs. The registry refuses a witness that matches its intent output only as instructions that
-   nothing checks when they run (`UncheckedOutput`), such as a Squads transaction from the Squads app. Nothing would then hold the
-   instructions to the intent that the witness names.
+1. The operator is `<`, `<=`, `>`, `>=` or `==`. An ordered operator applies only to an integer or an
+   amount. A string or bytes input compares by its SHA-256.
+2. An ordered limit on an amount requires an `==` limit on its mint in the same entry.
+3. A limit fails when the input has no value at the check, such as a private input or an input that
+   a step output fills.
+4. Limits apply to every intent in the tree: flow steps, stated intents and witnessed intents.
+5. Limits hold for one intent at a time. Spending over time belongs to the guard (4.7.5).
 
-The check over-approximates. A version account that an intent only names, such as the version that
-`registry.remove` closes, must also be in the scope. A scope therefore refuses more, never less.
+**Check.** An intent passes an entry when it matches the rule and every limit holds. It passes the
+scope when one entry passes. Every implementation in the tree must pass, outer and inner, or the
+check fails with `OutOfScope`. The verifier calls `begin_inner_intent` with the output policy that
+refuses unchecked outputs, so a raw Squads proposal with no stored check fails with
+`UncheckedOutput`. The registry checks a scope when an intent runs, so a narrowed scope refuses an
+unsent text that it does not permit.
 
-**Wrappers.** A `wrapper:` entry is for an intent that states an inner intent and checks it
-itself, such as the guard of 4.7.5. When a `wrapper:` entry permits
-the intent's own implementation, step 1 skips the implementation of its stated inner intent, and
-only that one. The bunker finds the stated intent as the registry does: the interface's input of
-type stated intent, read from the intent in the `begin_inner_intent` data. It skips that
-implementation by its id, so the same version account in another role passes too. A stated
-flow's steps, each witness and every other version account are still checked. A `wrapper:` rule
-names one exact version, so a new version of the wrapper needs a new entry. An `impl:` entry for
-the same implementation checks the stated intent as before.
-
-**Nesting.** Every intent of the tree must pass, outer and inner. A Squads vote binds the stored
-intents that its witness names, and a proposal states its intent, so a scope of
+**Nesting.** A Squads vote binds the stored intents that its witness names. So a scope of
 `{multisig.approve@^2, token.transfer@^1}` lets the vault approve only proposals whose stored intents
-are transfers. A proposal that stores a Kamino deposit fails with `OutOfScope`. A raw proposal with no
-stored check fails with `UncheckedOutput`. A Squads configuration change is an interface of its own,
-such as `multisig.proposeAddMember`, so the scope names it as any other intent. A flow passes only
-when the flow and each step pass.
+are transfers. A Squads configuration change is an interface of its own, such as
+`multisig.proposeAddMember`. A flow passes only when the flow and each step pass.
 
-**Rejection.** `multisig.reject` (`squads.v4.reject`, Squads' `proposal_reject`) has no intent
-output, so its check reads no stored intent and the scope check does not recurse into one. A
-rejection authorizes nothing that the proposal holds. A vault whose scope holds
-`multisig.reject@^1` can reject any proposal, also one that it cannot approve. The builder keeps the
-checks of an approval: the proposal belongs to the named multisig and index, it is active and not
-stale, and the member can vote. One rejection serves a vault and a config transaction alike.
+**Rejection.** `multisig.reject` (`squads.v4.reject`) has no intent output, so its check reads no
+stored intent. A vault whose scope holds `multisig.reject@^1` can reject any proposal, also one that
+it cannot approve. The builder checks that the proposal belongs to the named multisig and index, is
+active and not stale, and that the member can vote.
 
-**Changed votes.** While a proposal is active, a member's approval replaces their rejection, and a
-rejection replaces their approval. An approved proposal takes no rejection. `multisig.cancel`
-(`squads.v4.cancel`, Squads' `proposal_cancel`) stops it instead, also when it is stale. It has no
-intent output, as a rejection does not, and the proposal is cancelled once a threshold of members
-cancel it. The builder refuses a repeated vote of one kind. It also refuses a cancellation that the
-proposal account has no room for, because `proposal_cancel` does not grow the account.
+**Changed votes.** While a proposal is active, a member's approval cancels their rejection, and a
+rejection cancels their approval. An approved proposal takes no rejection. `multisig.cancel`
+(`squads.v4.cancel`) stops it, also when it is stale. The builder refuses a repeated vote of one
+kind, and a cancellation that the proposal account has no room for.
 
-**Editing.** The owner changes the scope with two admin intents (4.7.3). `bunker/scope.widen`
-adds entries, and can make a scoped vault open. `bunker/scope.narrow` removes entries, and can make
-an open vault scoped. Neither moves the scope the other way (`ScopeWidening`, `ScopeNarrowing` in
-`crates/bunker-text/src/scope/change.rs`). Each intent states the mode after the change, `open` or
-`scoped`. The bunker parses each name, derives its organization's account, and hashes the key
-itself. No caller supplies a key, so a key and its name always agree. An add of a held entry, a
-removal of a missing one, or a change that changes nothing fails. Each change moves the epoch and
-every lane, so it cancels every unsent text.
+**Locks.**
 
-**Locks.** The mode only says whether the vault checks intents. The admin rules in the scope say how
-the scope can change, because the scope check applies to the admin intents as to any other. A wallet
-offers each admin intent as an `impl:` rule, and derives its label from the rules that the scope
-holds:
-
-| The scope permits | Label |
+| Lock | Refuses |
 | :-- | :-- |
-| `scope.widen` and `scope.narrow` | Editable |
-| `scope.narrow` only | Narrow only |
-| neither | Frozen |
+| `editable` | Nothing |
+| `narrowOnly` | `scope.widen`, a longer maximum message age, and a guard that is cleared or replaced. It permits a guard on a scope that has none. |
+| `frozen` | Every change except `scope.setAuthority` |
 
-The program does not force a scope to keep `owner.propose`. A wallet warns before a change that drops it.
+A cancel does not read the entries. An owner under a frozen scope with no entries can cancel its
+unsent texts.
 
-**Rent.** The slab resizes to its entries. The vault pays the shortfall of rent by a System transfer
-that it signs, and the slab's `refund` returns a surplus to the vault. The account always holds its
-rent-exempt balance. `scope.widen` bounds the vault's SOL outflow by its `maxRent` input, and the
-text's rent line states the cap. The relayer never pays: a relayer that paid for an add could have
-its rent refunded to the vault by a later removal.
+**Threat model.** This is a Critical change under SDLC §2. The full table and the tests are in the
+[plan](research/vector-text-verifiers.md#threats-specific-to-scopes).
 
-**What scope does not cover.** A cancel stays allowed in every scope, because it only revokes unsent
-texts.
-
-**Costs.** A bunker send of 1 SOL, measured in LiteSVM (`squads/scope.rs`):
-
-| Scope | Compute | Transaction |
-| :-- | --: | --: |
-| Open | 116,795 CU | 788 bytes |
-| 10 entries | 117,805 CU | 788 bytes |
-| 500 entries | 117,882 CU | 788 bytes |
-
-The check costs about 1,000 CU, and the search grows with the logarithm of the entries. It adds no
-transaction bytes. Each entry holds 128 bytes of rent, about 0.00089 SOL, which the vault pays.
-
-**Threat model.** This is a Critical change under SDLC §2: it changes onchain custody logic.
-
-| Threat | Control | Test |
-| :-- | :-- | :-- |
-| An intent outside the scope runs | Every implementation version account must pass | `each_kind_of_entry_permits_the_send_and_another_entry_refuses_it` |
-| A request claims in-scope ids | The ids come only from registry-owned version accounts | `a_version_account_that_the_registry_does_not_own_never_passes` |
-| An extra in-scope account hides an out-of-scope one | The check reads every implementation account | the same test |
-| A nested step or a stored intent is out of scope | Stated intents, witnesses and flow steps pass the same check | `a_flow_with_one_out_of_scope_step_is_refused`, `a_scoped_member_refuses_an_out_of_scope_stored_intent` |
-| A wrapper rule lets more than the stated intent through | Only a `wrapper:` entry for the intent's own implementation skips, and only the stated intent's implementation. An `impl:` entry skips nothing. | `a_wrapper_rule_skips_only_the_stated_intent` |
-| A wrapper lets its inner intent through without a check | The owner trusts that one exact version. The registry still checks the inner intent's approval and build. | None: the wrapper's own tests |
-| A raw Squads proposal runs without its intent's checks | `begin_inner_intent` with the refusing output policy refuses an unchecked witness | `a_scoped_member_refuses_a_raw_proposal` |
-| A rejection is taken as an approval | A rejection has no intent output and authorizes nothing. An approval of the same proposal still checks the stored intents. | `a_scoped_member_rejects_an_out_of_scope_proposal_that_it_cannot_approve`, `a_rejection_names_its_proposal_and_refuses_a_closed_one` |
-| The paid relay path skips the check | The one `execute` runs every intent through `Execution::run` | `the_paid_execute_checks_the_scope` |
-| A relayer stores a key that the owner did not read | The bunker hashes each key from the signed names | `scope_entries::named` |
-| A narrowing widens, or a widening narrows | Each direction has one checked constructor | `each_direction_moves_the_mode_one_way`, `widen_and_narrow_each_move_the_scope_one_way` |
-| A locked scope changes | The scope check applies to the admin intents | `a_scope_without_propose_owner_refuses_it` |
-| A scope change replays | Each change moves the epoch and every lane | `an_admin_call_moves_the_epoch_and_every_lane` |
-| Rent drains the relayer or strands the vault | The vault pays and receives rent, and the account stays rent-exempt | `widen_and_narrow_each_move_the_scope_one_way` |
-| The search misses a held key | Binary search equals a linear scan for random scopes | `binary_search_equals_a_linear_scan` |
-
-| Dependency | Fails | Lies or goes stale | Disappears |
-| :-- | :-- | :-- | :-- |
-| Registry version accounts | The execute fails | The registry writes a version once, so its ids cannot change | No intent of that version runs |
+| Threat | Control |
+| :-- | :-- |
+| A request names a wider scope | The verifier reads the scope from the identity, never from the args |
+| A member widens a shared scope | Only the scope's authority changes it |
+| A member moves to a wider scope | A move is a `Migrate`, which runs only as an intent that the current scope permits |
+| A compromised authority widens every member | `narrowOnly` and `frozen` refuse a widening |
+| A missing own scope opens a wallet | The verifier refuses the span |
+| A third party creates a wallet's own scope first | `create_own_scope` fixes the content and is idempotent |
+| The registry admin changes the scope defaults | A change applies only to scopes created later. Each wallet can narrow its scope. |
+| A limit on an amount ignores the mint | An ordered amount limit requires an `==` limit on its mint |
+| A guarded account drops its guard | `narrowOnly` and `frozen` refuse a cleared or replaced guard |
 
 #### 4.7.3 Bunker admin intents
 
-The owner changes a bunker only through intents of the registry organization `bunker`, whose
-authority is the bunker program's upgrade authority (`definitions/bunker`). Each intent's only
-signer is a vault of the bunker, and its static recipe calls one bunker instruction whose only
-authority is that vault's signature. A vault signs only through `execute`, so every change is a text
-that the owner signed. A bunker with a config authority takes these changes only from that key.
+Every change to a bunker is an intent that the owner signs and that the current scope permits.
 
-| Interface | Implementation | Instruction | Changes |
+| Intent | Implementation | Signs as | Does |
 | :-- | :-- | :-- | :-- |
-| `owner.propose` | `bunker.owner.propose` | `propose_owner` | Stores the commitment of a proposed owner |
-| `owner.cancelProposal` | `bunker.owner.cancelProposal` | `cancel_owner_proposal` | Clears the proposal |
-| `settings.configure` | `bunker.settings.configure` | `configure` | The maximum message age |
-| `scope.widen` | `bunker.scope.widen` | `widen_scope` | Adds entries, and can open the vault |
-| `scope.narrow` | `bunker.scope.narrow` | `narrow_scope` | Removes entries, and can scope the vault |
-| `vault.add` | `bunker.vault.add` | `add_vault` | Creates vault `n`'s lookup and labels it `Vault <n>` |
-| `configAuthority.set` | `bunker.configAuthority.set` | `set_config_authority` | Sets the config authority, while the bunker has none |
+| `bunker.open` | `chewing.glass/sdp.bunker.open` | System wallet | Writes the wallet's name to its own label book |
+| `scope.create` | `chewing.glass/sdp.scope.create` | The creator | Creates a shared scope with an authority, a lock and entries |
+| `scope.widen` | `chewing.glass/sdp.scope.widen` | The authority | Adds entries |
+| `scope.narrow` | `chewing.glass/sdp.scope.narrow` | The authority | Removes entries, or sets stricter limits on an entry |
+| `scope.setMaxMessageAge` | `chewing.glass/sdp.scope.setMaxMessageAge` | The authority | The maximum message age |
+| `scope.setGuard` | `chewing.glass/sdp.scope.setGuard` | The authority | Sets or clears the guard |
+| `scope.setLock` | `chewing.glass/sdp.scope.setLock` | The authority | Moves the lock to a stricter value |
+| `scope.setAuthority` | `chewing.glass/sdp.scope.setAuthority` | The authority | The authority |
+| `guard.schedule` | `chewing.glass/sdp.guard.schedule` | System wallet | Starts the delay of an intent digest (4.7.5) |
+| `vector.migrate` | `vector.account.migrate`, `vector.account.migrateOwn` | Vector account | A new key, scope, index or verifier. `migrateOwn` applies when `scope` is absent. |
+| `vector.close`, `vector.closeNonce` | `vector.account.close`, `vector.account.closeNonce` | Vector account | Closes the account or a nonce account |
+| `system.token.transfer` | `vector.account.withdraw` | Vector account | Moves SOL that the Vector program owns |
 
-1. Each recipe reads the bunker and the signing vault's index from the vault's `WalletLookupV1`, so
-   the text names only the vault. `programs/bunker/tests/admin.rs` pins the offsets that they read.
-2. The owner changes in two steps. `owner.propose` names the new owner, its kind and an expiry. The
-   expiry is at most seven days after the call (`LONGEST_PROPOSAL_SECONDS`). The bunker stores only
-   `sha256("sdp-bunker/owner-proposal" || bunker || owner || kind || expiry || epoch)` in
-   `BunkerV1.owner_proposal`, and lists nothing. The epoch is the one after the proposal's own
-   move. So each later admin call cancels the proposal, and a new proposal replaces the old one.
-   `owner.cancelProposal` clears it. The new owner is an address, so the vault's book can label it.
-3. The new owner then sends `accept_owner`, which is not an intent. Anyone may send it, and no vault
-   signs it. It takes the owner, the kind and the expiry, and the bunker computes the commitment
-   again and compares it with the stored one. The clock must be before the expiry. An Ed25519 owner
-   proves its key as a signer of the transaction, so a funded key can accept. An ML-DSA-44 owner
-   cannot sign a transaction, so it signs `accept ownership of bunker <bunker>\n\nNetwork:
-   <network>\nProposal: <commitment>`, in the args or in the payer's signature buffer. The bunker
-   verifies it with the complete key account of the proposed owner. The commitment names the
-   bunker and the epoch, so the signature accepts nothing on another bunker or after the epoch
-   moves. Only after the proof does the bunker move from the old key account's list to the new
-   one's (`ProvenOwner`). Without the proof, an authority could list a bunker under a victim's key,
-   let the victim fund it, and take it back. The accept clears the proposal and moves the epoch and
-   every lane. The payer pays the rent of the growth and gets back the rent of the shrink, and the
-   first bunker of an Ed25519 owner creates that owner's key account. The relay sponsors an
-   ML-DSA-44 accept (`POST /v1/wallets/{vault}/accept-owner`) only for the proposal that the bunker
-   stores, before its expiry.
-4. Each instruction but `add_vault` moves the epoch and every lane (`BunkerNonces::after_admin_call`),
-   so every text signed before it stops. `add_vault` changes no authority, scope or existing book.
-5. The vault pays the rent of growth and gets back the rent of a shrink. An interface that can charge
-   rent bounds the vault's SOL outflow by its `maxRent` input. The others state that no SOL leaves
-   the vault. None states `noOtherOutflows`, because the vault's rent is an outflow.
-6. `execute` enables its admin discriminators only for static implementations that the registry
-   organization `bunker` publishes. `BegunIntent::steps` hands those calls back to the bunker.
-   The bunker invokes them as the vault through the handle of its `Slab` and checks the account again.
-   An admin call can resize the account. The bunker refuses all other calls to itself.
-7. A relayer never sends an admin instruction at the top level: it fails without the vault's
-   signature (`an_admin_call_that_the_vault_does_not_sign_is_refused`).
+The scope intents call the registry's `build_admin_v1`. The builder prints each entry from the
+parsed values, and refuses an entry that prints otherwise, so the text shows the entry as the
+registry stores it. A change of one value prints the value that it changes. An `Own` wallet's system
+wallet is the authority of its scope, so the owner edits the scope with one text and no `Migrate`.
 
-**Config authority.** A bunker can hand its admin instructions to one key, such as a cold key or a
-Squads vault. The key sits in `BunkerV1.config_authority`, a `ConfigAuthority` in
-`bunker-text/src/account.rs`. Zero bytes are `ConfigAuthority::Owner`, so the ten devnet bunkers
-needed no migration.
+**Key change.** The owner changes the key with `vector.migrate`. Its text names the new verifier, the
+32-byte key, the scope and the index. A full ML-DSA-44 key does not fit in a Vector `Migrate`
+transaction. The wallet checks that the new key signs a test message before it builds the
+`Migrate`, because `Migrate` does not require a signature from the new key. A `Migrate` to `Own`
+needs the own scope. When it is missing, the service puts `create_own_scope` before the signed
+instructions, and `prepare` lists it in `alsoRuns`. A `Migrate` to a shared scope refuses an account
+that is not a registry scope, and registers the guard counter when the scope has a guard.
 
-1. Each admin instruction takes an `authority` signer, and one check accepts it (`admin::admits`).
-   With no config authority, the signer must be the vault at the call's `vault_index`, as before.
-   With one, the signer must be that key, and `vault_index` is not read.
-2. So with a config authority, an admin intent that the owner signs fails with `WrongAuthority`.
-   The config authority sends each instruction directly as a signer of the transaction, and pays
-   or gets back its rent. A direct call runs no scope check, so the admin rules of the scope bind
-   only the owner.
-3. While the bunker has none, the owner sets one by `bunker/configAuthority.set`. Its text prints
-   the full address and says that the key alone then changes the bunker. Once one is set, only it
-   changes or clears it with `set_config_authority`. `None` gives the admin instructions back to
-   the owner. The zero address is refused, because it reads back as no config authority.
-4. Each change moves the epoch and every lane, as the other admin calls do.
-5. The owner keeps `cancel` and every intent that is not an admin intent.
-
-| Threat | Control | Test |
-| :-- | :-- | :-- |
-| Another organization's implementation requests a Bunker admin call | `execute` authorizes its own calls from a registry-owned `bunker` static implementation | `only_a_static_implementation_from_the_bunker_organization_supplies_own_calls` |
-| The owner's key leaks and changes the scope or the owner | With a config authority, only that key signs an admin call | `a_config_authority_takes_the_admin_calls_from_the_owner` |
-| Another key calls an admin instruction | `admits` accepts only the vault or the config authority | `an_admin_call_that_another_key_signs_is_refused` |
-| A config authority lists a bunker under a victim's key, lets the victim fund it, then takes it back | A proposal lists nothing. `accept_owner` needs the new owner's proof, and `open` the owner's signature of the open text | `listing_a_bunker_under_a_key_that_did_not_sign_fails_at_accept_owner`, `listing_a_bunker_under_a_key_that_did_not_sign_fails_at_open` |
-| A key other than the proposed one accepts | The commitment binds the owner, the kind and the expiry | `an_accept_by_another_key_than_the_proposed_one_fails` |
-| A proposal stays usable after the owner changes its mind | The expiry, `cancel_owner_proposal`, and every admin call through the epoch | `an_accept_after_the_expiry_fails`, `an_accept_after_a_cancel_fails`, `an_accept_after_another_admin_call_fails` |
-| An ML-DSA-44 accept text replays on another bunker or after the accept | The text names the commitment, which names the bunker and the epoch | `an_accept_text_for_another_bunker_or_replayed_after_accept_fails` |
-| An accept closes another writer's signature buffer to its payer | Only a buffer that the payer wrote for the bunker is read and closed | `an_ed25519_accept_that_names_a_signature_buffer_fails` |
-| An old config authority acts after a handover | The check reads the stored key on each call | `the_config_authority_calls_each_admin_instruction_directly` |
-| A bunker with no config authority changes behaviour | Zero bytes are the owner, and the vault check is the old seeds check | `the_admin_recipes_read_the_fields_of_the_lookup_and_the_bunker`, `squads::admin` |
-| The config authority is lost | Nothing recovers the admin calls. The owner still moves funds within the scope and cancels. | None |
-
-**Program pause.** One account at the bunker program's PDA of `"pause"` holds the pause authority,
-the pause admin, and a `paused` flag. A pause stops every bunker at once during an incident.
-
-1. The upgrade authority calls `initialize_pause` once. It sets both roles. The program starts unpaused.
-2. The pause authority signs `set_paused` to pause or unpause. A pause has no expiry.
-3. The pause admin multisig signs `set_pause_authority`. The upgrade authority signs `set_pause_admin`.
-   Both instructions preserve the pause flag.
-4. `execute` takes the pause account read-only, at its fixed address after the signature buffer,
-   and refuses with `Paused` while it holds. Every later account of `execute` moves one place
-   (`check-call`, `execute_accounts`). The service's history inserts the pause account into an
-   execute that landed before the pause, so recorded transactions still read.
-5. While paused, no intent runs, admin intents included. These keep running: `cancel`,
-   `register_key`, `open`, `accept_owner`, the signature buffer calls, and the config authority's
-   direct admin calls. So a bunker with a config authority can replace a stolen owner key while no
-   funds move.
-   A bunker without one can still cancel its texts.
-
-```mermaid
-stateDiagram-v2
-    state "Bunker owner lifecycle" as Owner {
-        [*] --> Active: Open with the default scope
-        Active --> Active: Set config authority or change scope
-        Active --> Proposed: Propose owner
-        Proposed --> Active: New owner accepts
-        Proposed --> Active: Cancel or expire proposal
-        Proposed --> Active: Admin change moves epoch
-    }
-    state "Global program pause" as Program {
-        [*] --> Executable: Initialize
-        Executable --> Paused: Pause authority pauses
-        Paused --> Executable: Pause authority unpauses
-    }
-```
-
-The program pause applies to all bunkers independently of their owner proposals.
-
-| Trust boundary | Failure and impact |
-| :-- | :-- |
-| Registry version accounts | A missing or invalid account stops execution. A compromised registry upgrade can change the publisher validation and the approved instructions. |
-| Clock and loader | A missing Clock or invalid loader state prevents the dependent operation. |
-| Pause authority | A stolen key can pause or unpause until the pause admin replaces it. A lost key leaves the flag as it is until the replacement acts. |
-| Pause admin | A stolen multisig can give its own key the pause authority. A lost multisig cannot replace the pause authority. The upgrade authority can replace the multisig. |
-| Deployment authority | Missing or invalid ProgramData prevents pause admin changes. A lost upgrade authority prevents pause admin rotation. A stolen upgrade authority can replace the program. |
+**Scope page.** The wallet's scope page shows the authority, the lock, the maximum message age, the
+guard and the rules. It writes each limit from the input names and types of the rule's interface.
+"Edit" sends the chosen `scope.*` intents as one flow, with the widen first and the authority change
+last. The page disables the edit and names the authority when another account governs the scope.
 
 #### 4.7.4 What is formally verified
 
-The property: the bunker changes its config authority or its owner proposal, or signs as a vault,
-only when the current owner or the config authority signed something in that transaction. It
-changes its owner only when the proposed owner proved its key in that transaction, for the proposal
-that the bunker stores.
+The property: a Vector account acts only after the owner's scheme accepted a signature over the exact
+text that the registry rendered.
 
 | Property | How it is proven |
 | :-- | :-- |
-| `owner`, `owner_kind`, `config_authority` and `owner_proposal` change only through writers that take a witness | Type: the fields are private to `state/bunker.rs`. `propose_owner`, `clear_owner_proposal` and `set_config_authority` take an `AdminApproved`, `accept_owner` takes a `ProvenOwner`, and `opened` takes an `OwnerApproved`. |
-| A `ProvenOwner` exists only for the owner of the stored proposal, after its proof | Type: two constructors in `rotation`, each from a `StoredProposal`, whose one constructor compares the commitment and the expiry. `ProvenOwner::signed` takes an Anchor `Signer`, and `ProvenOwner::by_text` takes the ML-DSA-44 signature that `verify_as` accepts. Kani: `only_the_proposed_ed25519_key_proves_by_signing`. |
-| An `OwnerApproved` exists only after the owner's scheme accepted the signature, of the owner's kind | Type: one constructor, at the end of `owner_signature::verify_as`. Kani: `the_owner_witness_needs_an_accepted_signature`. |
-| An `AdminApproved` exists only for the config authority when one is set, and only for the vault PDA of the call's index when none is set | Type: one constructor in `admin`, from an Anchor `Signer`. Kani: `admits_only_the_config_authority_or_the_vault`. |
-| The writers change only their own field | Kani: `the_owner_writer_changes_only_the_owner_and_the_proposal`, `the_proposal_writers_change_only_the_proposal`, `the_config_authority_writer_changes_only_the_config_authority`. |
-| The bunker signs as a vault only after `verify` returned in the same execution | Type: only `ApprovedVault::signer_seeds` gives vault seeds, and only `VaultSigner::approve`, which consumes an `OwnerApproved`, makes an `ApprovedVault`. `inner-intent` takes the PDA's address to check and render the intent, and the seeds only in `BegunIntent::steps`. |
-| No other file builds vault seeds or adds a signing call, and each witness has one constructor file | Pinning test: `tests/vault_signing.rs` (`only_the_approved_vault_builds_signing_seeds`, `only_the_known_calls_sign`, `each_witness_has_one_constructor_file`). |
-| The signature covers exactly the rendered part and the suffix | Kani: `signature_accepts_only_the_raw_text`. |
+| The signature covers exactly the rendered part and the suffix | Kani: `signature_accepts_only_the_raw_text` (`crates/vector-text/src/verify/proofs.rs`) |
+| The owner witness exists only after the scheme accepted the signature | Kani: `the_owner_witness_needs_an_accepted_signature` |
+| The `Passthrough` reader stays in bounds for any input | Kani: `call_reader_stays_in_bounds` (`crates/vector-text/src/passthrough/proofs.rs`) |
+| Vector's program ID, the `Advance` and `Passthrough` discriminators, and the `VectorAccount` and `NonceAccount` offsets | Pinning tests against `vector.so` at the pinned Vector commit |
 
-CI runs every harness on each pull request and each push to `main` (the `kani` job), so a change
-that breaks a proof fails its checks.
-
-The harnesses stub what Kani cannot run. `anchor_lang::find_program_address` is a syscall, so a
-stub returns any address and asserts the seeds and the program. `brine_ed25519::verify_strict`
-accepts or refuses any signature, so the harnesses assume nothing of Ed25519.
+CI runs every harness on each pull request and each push to `main` (the `kani` job). The harnesses
+stub the Ed25519 scheme with a model and cover the raw text only.
 
 Assumed and not proven:
 
-1. The Solana runtime: that a `Signer` signed the transaction, that a PDA signs only through its
-   program's seeds, and that the PDA derivation is collision free.
+1. The Solana runtime and Vector: that `Advance` hashes the transaction into the next nonce, and that
+   `Passthrough` signs only for the account that `Verify` checked.
 2. The Ed25519 and ML-DSA-44 implementations. The ML-DSA-44 path has no harness.
 3. The registry's rendering of the text, and its check that the instructions are what the
    implementation builds.
 4. That the text that the owner chose to sign is what the owner meant to authorize.
-5. An `OwnerApproved` names no bunker. Each handler verifies its own bunker's owner, and a witness
-   does not outlive its handler.
 
-#### 4.7.5 Future work: guard program
+#### 4.7.5 Scope guard
 
-Not built. This section states the design that the `wrapper:` rule (4.7.2) and the config authority
-(4.7.3) prepare for. A guard adds spending policy to a bunker without a change to the bunker.
+A scope can name a guard: a program and its config account. The entries say what a wallet may do.
+The guard adds the checks that need state. `scope-guard` is the first program that implements the
+guard interface.
 
-1. A `policy.guard` intent wraps an inner intent, as `guard <inner intent>`, the way
-   `multisig.propose` states an inner intent.
-2. Its builder emits `guard.before`, the inner intent's instructions, and `guard.after`. The
-   registry builds the intent again and compares the instructions (4.6), so a caller cannot drop
-   the guard calls.
-3. The guard program is a separate program. Its state is at `PDA["policy", vault]`, and only the
-   bunker's config authority changes it.
-4. The state lists the inner intents that the guard allows. Each has:
-   - a delay, which an earlier `policy.schedule` intent starts;
-   - a cooldown between runs;
-   - a circuit breaker on the vault's holdings;
-   - minimum, maximum or equal limits on the inputs.
-5. The circuit breaker limits the loss of holdings, as an absolute amount or as a percent of the
-   holdings before the run. Its window decays linearly. This is the logic of Helium's circuit
-   breaker. The guard does not depend on Helium code.
-6. The holdings are only the vault's lamports and the token accounts that the vault owns. So a
-   guarded bunker can still use Squads, swaps and lending, which move value into other accounts.
-7. The bunker's scope permits only `wrapper:` the guard implementation. The bunker then checks the
-   guard and not the inner intent, and the guard holds the list of inner intents.
-8. The guard holds no signer and cannot move funds. But it holds the inner scope, so a bug in it can
-   let an inner intent through. The registry's approval and rebuild checks still apply to that
-   inner intent.
+1. `begin_inner_intent` calls `guard.before` with the vault, the scope, the intent digest, its
+   interface and implementation ids, and every writable account of the span.
+2. `end_intent` calls `guard.after`, which counts the span's loss and any declared lamport outflow
+   after the span, such as a relay fee.
+3. A guard can only refuse. Its caller supplies no signer seeds, passes span accounts read-only and
+   refuses a call back into itself. The text does not name the guard, because a guard can make a
+   text fail and never selects what it does.
+
+| Check | Rule |
+| :-- | :-- |
+| Delay | An intent with a delay runs only after a `guard.schedule` intent names its digest and the delay has passed. A digest expires after its validity window, at most 30 days. The scope authority cancels one with `ScopeCan`. |
+| Cooldown | The shortest time between two runs of one interface |
+| Circuit breaker | The loss of each mint in a window that decays linearly, as an amount or basis points of the measured starting holdings. A mint without a cap permits zero loss. |
+| Authority changes | An approved delegate counts as a loss of its allowance. An owner or close authority that moves away counts as a loss of the whole balance, and so does an `Assign` of the system wallet. |
+
+The breaker measures native SOL, SPL Token and Token-2022 holdings, from the 165-byte base layout.
+It counts the Vector account's lamports, rent reserve included, because `Close` takes them. Value
+that moves between two accounts of the wallet is no loss. The guard refuses a writable Token-2022
+account that is not a token account.
+
+The config is at `["guard", scope]`, and the counter at `["breaker", scope, account]`. Only the scope's
+authority changes the config, under the scope's lock. A sponsor creates the counter before a wallet
+uses the guard. The counter holds eight mint caps, eight interface timing records, eight scheduled
+digests and 64 holdings. The scope keeps out the Vector definitions unless its authority adds them,
+so a guarded wallet cannot migrate away from its guard.
+
+| Open finding | Severity |
+| :-- | :-- |
+| The breaker reads a mint authority, an upgrade authority or a program position as zero. A guarded scope admits only interfaces whose value the breaker measures. | Medium |
+| Delay and cooldown bind the outer interface. Another interface that moves the same value skips them. | Medium |
+| The breaker does not measure Token-2022 mint-level powers. A permanent delegate moves a guarded balance without a span. | Medium |
+| A percent cap uses the starting balance of the span's accounts, not of the whole wallet | Low |
+| `CloseNonce` drains a nonce account without a counted loss | Low |
 
 #### 4.7.6 Owner signers on mainnet
 
-The registry renders the text on-chain from the registry's documents and the live accounts, and
-the bunker accepts the owner's signature only over that text. So the text that the owner reads is
-the text that runs. A false text from the service or an RPC gets a signature that the bunker
-refuses, and the transaction fails. The signer needs no RPC and renders nothing. It must show the
-owner exactly the bytes that it signs.
+The registry renders the text onchain from its documents and the live accounts, and the verifier
+accepts the owner's signature only over that text. So the text that the owner reads is the text that
+runs. A false text from the service or an RPC gets a signature that the verifier refuses. The signer
+needs no RPC and renders nothing. It must show the owner exactly the bytes that it signs.
 
 | Owner key | Signer on mainnet | What shows the text |
 | :-- | :-- | :-- |
 | Ed25519 | A hardware wallet that signs Solana off-chain messages, such as Ledger, or a wallet that signs messages | The device or the wallet. A Ledger shows an off-chain message of up to 1,212 bytes. |
 | ML-DSA-44 | An ML-DSA-44 signer outside the wallet page, such as a browser extension | The signer, before it signs |
 
-No hardware wallet signs ML-DSA-44 today, so the ML-DSA-44 signer is software. Its rules:
+No hardware wallet signs ML-DSA-44, so the ML-DSA-44 signer is software. Its rules:
 
 1. It holds the key outside every web page's origin, so no script in the wallet page can read the
    key or make it sign.
@@ -2932,7 +2718,7 @@ the Solana signature of the owner's transaction, so the owner is visible. `Confi
 digest as 32 opaque bytes. A custody policy engine, or a Ledger app as Zcash has, recomputes it
 from the intent before it signs.
 
-**A bunker's private spends.** A bunker's `execute` carries the text in public data, so a
+**A bunker's private spends.** A public bunker transaction shows its intent, so a
 circuit checks the owner's signature of a text that names private amounts. The circuits are in
 `circuits`. SDP's ring program runs them behind its `private` feature, off by default.
 
@@ -3652,8 +3438,7 @@ balance, and sees a spend only when the caller asks it to prove one.
 **Signing and settlement trust boundaries.** These controls are Critical under the Foundation SDLC.
 The owner and local signer approve operations from the locally entered request.
 The planner and relay supply candidate transactions. An exact transaction review binds their bytes and signers to that request.
-Bunker owner text includes a versioned commitment to the registry check and its account keys.
-The Bunker program derives the commitment from the execution check. The registry verifies the signed text.
+A bunker text names exactly one registry check. The verifier rebuilds the span from the transaction, and the registry renders its text.
 A changed recipient, economic term, builder value, or execution option requires a new owner signature.
 
 The wallet uses its configured RPC for contact data, mint precision, and confirmation.
@@ -3675,26 +3460,32 @@ The pool prevents reuse of notes from the same spend. The seeded verifiers remai
 Private playground signing requires owner-side witnesses before it can accept private spend actions.
 Private Bunker test routes require a loopback listener.
 Kora requires a local owner grant for sponsored setup. It reserves a per-process budget before submission.
-`--bunker-sponsor-any-owner` gives every owner one sponsored open. The service accepts it only when its RPC returns the devnet genesis hash.
-New owner keys can then use all of the budget.
 An ambiguous Kora response consumes the reservation. Restarting the process reloads the configured grant and budget.
 
-**Compact bunker authorization.** This is a Critical change to onchain authorization and fund movement.
-The compressed payload and its account indexes are untrusted. Expansion checks the format and bounds before registry validation.
-Version IDs come from registry-owned version accounts with the expected discriminators. Existing registry constraints validate the restored documents.
-The owner's signature covers the rendered text, and that text names exactly one expanded registry check (4.5).
-The check includes document IDs, typed inputs, builder choices, conditions, and CPI instruction bytes and roles.
-The relay fee moves between associated token accounts. The suffix names the amount, mint, and recipient.
-A Whirlpool deposit's text prints the plan price and `slippageBps`. The builder derives the deposit's price bounds from them alone.
-Changing a recipient, economic limit, or price quote invalidates the signature.
-The relay gateway compares the fee terms with its configured quote.
-The bunker verifies the signed message before execution. An intent can state which onchain guarantees it requires.
-The bunker runs a `BegunIntent` only after its signature check of the text that the registry rendered succeeds.
-The bunker reads the text only from the scratch account that it passed to `begin_inner_intent`.
-A begin call refuses a scratch account that a begin call of the same slot wrote, and closes an older one before it writes. So no text that another instruction wrote passes.
-Malformed compression, stale approvals, changed labels, and incorrect signatures stop execution and roll back the relay payment.
-The bunker's signature check uses the existing exact `brine-ed25519` version, through `intents-owner-schemes`. It requires no external service or freshness source.
-A verification failure stops execution. A verification defect can compromise authorization and requires security review before production.
+**Vector Bunker.** This is a Critical change to onchain authorization and fund movement (4.7). The
+compact invocation and its account indexes are untrusted. Expansion checks the format and bounds
+before the registry check. Document IDs come only from registry version accounts. The owner's
+signature covers the rendered text, and that text names exactly one registry check, the relay fee,
+the network and the nonce. The verifier reads the text only from the scratch account that it passed
+to `begin_inner_intent`, and `Passthrough` signs as the vault only after the signature check. A
+verification defect can compromise every wallet of that verifier. Internal review and external audit
+sign-off are open ([plan](research/vector-text-verifiers.md#internal-review)).
+
+| Threat | Control |
+| :-- | :-- |
+| A relay changes the fee or moves it into the span | The verifier checks the exact transfer after `end_intent` and binds its amount and recipient to the signature |
+| A relay changes or reorders a flow step | The signature covers the ordered step text. Each `BeginFlowStep` compares its step with the signed preview. |
+| A relay runs an operation with a cancel signature | A cancel requires the cancel shape, and no intent text equals a cancel text |
+| A cancel bypasses a frozen scope or a pause | A cancel moves only the nonce that its `Advance` names |
+| A third party creates a wallet for an owner's key | Discovery derives addresses and uses no scan, so it never lists that wallet |
+| A generated key signs a changed transaction | The key signs only the reviewed commitment with the owner's signature |
+
+| If Vector | Then | Response |
+| :-- | :-- | :-- |
+| is upgraded | The new core can spend from its PDAs, also while the verifiers are paused | Monitor the program data hash. Freeze the reviewed core before mainnet. |
+| has a bug | Every account is exposed | Vector 2.0 is audited before mainnet |
+| changes the layout of `Advance` or `Passthrough` | The verifiers refuse, and the pinned tests fail | New verifier builds |
+| goes away | A deployed program stays | None |
 
 **Audit remediation.** The signing and account guard changes are Critical. They affect owner
 signatures, delegated token spending, and the balances that a program-derived address can move.
@@ -3727,7 +3518,7 @@ guarantees. A pool that stops responding prevents private-earn execution. An inc
 The deployment authority must verify the program artifact and the verifier provenance. Seeded
 verifiers serve local tests only.
 
-**Canonical message layout.** This Critical change modifies the bytes that authorize Bunker execution.
+**Canonical message layout.** This Critical change modifies the bytes that authorize a bunker text.
 The implementation ID starts the message. Its immutable definition binds its interface.
 The registry-owned organization account supplies the publisher name. The text does not need the interface publisher account.
 The registry, planner, and verifier use the same renderer. Only the renderer inserts line breaks.
@@ -3736,7 +3527,7 @@ A signature for the old layout does not authorize the new layout. Clients and pr
 A changed implementation, check description, rent cap, relay amount, network, or validity field fails signature verification.
 Network names retain the same cluster identity. The layout capitalizes known network names for display.
 Ordinary transaction fees include signature fees and priority fees. Computing this field requires no additional RPC request.
-Transaction signatures bind these fees. A Bunker relay signature binds the separate vault reimbursement.
+Transaction signatures bind these fees. A bunker text binds the relay fee that the vault pays.
 Message size limits remain unchanged. Nested outcomes retain their existing rendering.
 The layout adds no dependency. Existing RPC and registry failure behavior remains unchanged.
 Removing the interface publisher can remove one account read when the publishers differ.
@@ -3763,19 +3554,13 @@ privilege escalation. It cannot grant a signature, because only a key holder or 
 **Flows.** A flow adds no trust to a step. It adds two risks: a stop between steps can leave funds
 with SDP's ring program, and a step planned twice can land twice. 4.19 rules 1 and 2 control them.
 
-**Configurable expiry.** This Critical change replaces public bunker slot freshness with a signed time window.
-Only the controlling owner's signature changes the policy. Every compact execution reads the policy from its canonical account.
-A client-provided maximum cannot weaken it. A missing lookup permits only the fixed five-minute default.
-Policy changes consume the nonce, so increasing the limit cannot revive earlier signed messages.
-The current policy also bounds configuration signatures. Configuration cannot authorize transfers or other instructions.
-Clock is the time authority. An unavailable or invalid Clock stops execution. False chain time affects authorization timing.
-The signed start and deadline remain public. They do not attest the actual time of signing or prevent future-dated pre-signing.
-The wallet displays both times. Public execution no longer depends on a recent hash challenge.
-No production dependency is added. Tests use the existing exact `solana-clock` 4.0.0 version for time boundary checks.
+**Message age.** The scope stores the maximum message age, and only its authority changes it. Clock
+is the time authority. An unavailable or invalid Clock stops execution. The signed start and
+deadline are public. They do not attest the time of signing or prevent a signature made in advance.
 
 **Service request boundary.** The controller refactor is Critical because it moves request parsing around wallet authorization.
 Serde parses HTTP fields before service operations run. The compiler still checks registry inputs and unknown plan fields.
-Wallet resolution still reads the canonical lookup and bunker state. Continuations resolve the wallet again from the chain.
+The Vector routes take the owner scheme from the wallet's identity on chain, never from the request.
 Progress cannot deserialize an internal signer. Client fields cannot select a signing authority or waive signature verification.
 The refactor adds no dependency. Existing dependency failure behavior and onchain authorization checks remain the same.
 An incorrect request type can reject a valid request. A missed authority check can permit an unauthorized relay submission.
@@ -3836,12 +3621,13 @@ on `verify` failures, payer rule failures, builder upgrades, refusal rates, and 
 
 Designed, not built.
 
-A monitor watches every finalized bunker transaction, checks it again independently of the
-programs, and holds the pause authority (4.7.3), so it can pause without a person. It never unpauses
-on its own, holds no other key, and cannot move funds. Its checks, thresholds and code are in a
-separate private repository. Anyone who knows exactly what starts a pause could aim at it to halt
-the protocol, so they are not public. Run the monitor on devnet first, and record an alert receipt
-before mainnet.
+A monitor watches every finalized transaction of the text verifiers, the scope guard and the Vector
+program, checks it again independently of the programs, and holds the verifiers' pause authority
+(4.7). So it can pause without a person. It never unpauses on its own, holds no other key, and
+cannot move funds. It alerts when the Vector program data hash changes. Its checks, thresholds and
+code are in a separate private repository. Anyone who knows exactly what starts a pause could aim at
+it to halt the protocol, so they are not public. Run the monitor on devnet first, and record an alert
+receipt before mainnet.
 
 ### Kora fee payer
 
@@ -3856,8 +3642,8 @@ each change gets the same review as a program change.
 | Balance | The fee payer holds at most one day of expected spend. A scheduled job tops it up from a Foundation multisig, never past that ceiling. |
 | Listener | Kora listens on loopback only, and only the intents service calls it, with an API key from the secret store. |
 | Methods | `sign_transaction` only. `sign_and_send_transaction` is off. |
-| Validation | `require_one_of_programs` names the bunker program. `max_allowed_lamports` stays at the largest relayed shape that `squads::relay_outflow` pins. `max_priority_fee_lamports` is 0, `max_signatures` is 2, and durable transactions are off. |
-| Sponsorship | A sponsored open or key registration needs a grant for that owner. `--bunker-sponsor-any-owner` stays off, and the service refuses it on any cluster but devnet. The sponsorship budget is a daily cap in a persistent store, so a restart does not reset it. |
+| Validation | `require_one_of_programs` names the two text verifiers. `max_allowed_lamports` stays at the largest relayed shape that `squads::relay_outflow` pins. `max_priority_fee_lamports` is 0, `max_signatures` is 2, and durable transactions are off. |
+| Co-signing | The relay admits at most two signers: Kora and one new key or `signatureWriter`. It admits a signature buffer of `signatureWriter` only. |
 | Rate limits | The service limits relay and sponsorship requests for each client before they reach Kora. |
 | Metrics | Kora's `[metrics]` is on, and the monitors below read it. |
 
@@ -3866,9 +3652,8 @@ Each of these alerts pages the on-call owner:
 | Monitor | Alert |
 | :-- | :-- |
 | Balance | The fee payer's balance is above its ceiling or below its minimum, or a top-up did not run. |
-| Spend | The fee payer's net spend in a window, after the relay fees that bunkers paid it, exceeds the expected spend. |
-| Sponsorship | Sponsored opens or key registrations in a window exceed their threshold, or the daily cap is reached. |
-| Key use | A finalized transaction that the fee payer signed does not call the bunker program, or has no entry in Kora's signing log. |
+| Spend | The fee payer's net spend in a window, after the relay fees that vaults paid it, exceeds the expected spend. |
+| Key use | A finalized transaction that the fee payer signed does not call a text verifier, or has no entry in Kora's signing log. |
 | Availability | Kora's health check fails, or its refusal rate rises above its threshold. |
 | Configuration | The running Kora configuration differs from the reviewed configuration in the repository. |
 
@@ -3879,18 +3664,20 @@ Each of these alerts pages the on-call owner:
 | Toolchain (§3.2.3, §3.2.4) | `rust-toolchain.toml`, a `justfile`, and committed lockfiles in each workspace |
 | Rust (§3.2.8) | `rustfmt.toml`, Clippy with `-D warnings`, and workspace lints. No `unwrap`, `expect`, `panic!`, or `unsafe`. |
 | Programs (§3.2.1) | Checked arithmetic, and owner, PDA, and discriminator checks on every account read |
-| New dependencies (§3.2.2) | Anchor v2 (`otter-sec/anchor`, by git revision), the Squads v4 client, `wincode`, `bytemuck`, `spl-token-2022`, `spl-tlv-account-resolution`, `kvault-interface`, `klend-interface`, `brine-ed25519` (the bunker verifies signatures without the precompile's 5,000-lamport fee), `litesvm` (with `precompiles` in tests), `axum`, `vite`, and `react`. All pinned exactly. |
+| New dependencies (§3.2.2) | Anchor v2 (`otter-sec/anchor`, by git revision), the Squads v4 client, `wincode`, `bytemuck`, `spl-token-2022`, `spl-tlv-account-resolution`, `kvault-interface`, `klend-interface`, `brine-ed25519` (the verifier checks signatures without the precompile's 5,000-lamport fee), Blueshift's Vector at a pinned commit, `solana-ml-dsa` at a pinned revision, `litesvm` (with `precompiles` in tests), `axum`, `vite`, and `react`. All pinned exactly. |
 | Deployment (§3.5) | Local Surfpool and a public devnet prototype |
 
 | Authority | Devnet | Production requirement |
 | :-- | :-- | :-- |
-| Bunker and registry program upgrade | Devnet deployer listed in the [devnet runbook](../../devnet/README.md) | Reviewed 4-of-7 upgrade multisig with a 24-hour timelock |
+| Text verifier, scope guard and registry program upgrade | Devnet deployer listed in the [devnet runbook](../../devnet/README.md) | Reviewed 4-of-7 upgrade multisig with a 24-hour timelock |
 | Foundation-published builders, including Kamino, Squads, Token-2022, program and stake builders | Devnet deployer for the programs in `devnet/programs.json` | Record the upgrade authority for each builder. Apply the same multisig and timelock to Foundation-controlled upgrades. |
-| Registry admin, and the organization, update and approve authorities of `solana.org` and `bunker` | Devnet deployer | 4-of-7 multisig with a 24-hour timelock. Each authority moves in one step, so the timelock gives the signers and the alerts time to catch a wrong move. The Bunker organization belongs to the Bunker program upgrade authority. |
+| Registry admin, and the organization, update and approve authorities of `solana.org` and `chewing.glass` | Devnet deployer | 4-of-7 multisig with a 24-hour timelock. Each authority moves in one step, so the timelock gives the signers and the alerts time to catch a wrong move. |
 | Registry definition pause authority | Key in the registry config | The monitor key pauses and unpauses definitions. |
 | Registry definition pause admin | Key in the registry config | The pause admin multisig replaces the pause authority. The registry upgrade authority sets the pause admin. |
-| Bunker pause authority | Key in the bunker pause account | The monitor key pauses and unpauses Bunker execution. |
-| Bunker pause admin | Key in the bunker pause account | The pause admin multisig replaces the pause authority. The Bunker upgrade authority sets the pause admin. |
+| Verifier pause authority | Key in each verifier's pause account | The monitor key pauses and unpauses every text verifier. |
+| Verifier pause admin | Key in each verifier's pause account | The pause admin multisig sets a new pause authority. |
+| Scope defaults | Registry admin | The registry admin multisig. A change applies only to own scopes created later. |
+| Vector program upgrade | Blueshift. Devnet uses a separate instance under the development upgrade authority. | A frozen core, or a pinned fixed version, after the Vector 2.0 audit |
 
 **Mainnet release path.** No laptop deploys to mainnet. A GitHub Actions workflow on the protected
 branch runs every test and the Kani proofs, builds the verified build, proposes the upgrade to the
@@ -3904,10 +3691,11 @@ program hash in the proposal text before approving. The devnet scripts (`scripts
 Production is a separate project with its own design document.
 
 1. Critical tier (§2), internal security review, and external audit (§3.4.3) of the service, the
-   registry with `begin_intent`, the bunker program, and every builder. The bunker's audit covers
-   the crates that it runs: `intents-inner-intent`, `intents-bunker-text`,
-   `intents-render`, and `intents-owner-schemes` with the signature verifiers that it pins
-   (`brine-ed25519`, `solana-ml-dsa`, `fips204`). The audit covers the commit of the verified build
+   registry with `begin_intent`, the text verifiers, the scope guard, and every builder. The
+   verifiers' audit covers the crates that they run: `intents-vector-text`,
+   `intents-inner-intent`, `intents-compact-invocation`, `intents-bunker-text`, `intents-render`,
+   and `intents-owner-schemes` with the signature verifiers that it pins (`brine-ed25519`,
+   `solana-ml-dsa`, `fips204`). The audit covers the commit of the verified build
    that deploys.
 2. Deploy builders and the registry per §3.5.1 through the mainnet release path (section 8), with
    verified builds, IDLs, multisig upgrade authorities, and a multisig registry admin. Pin reviewed
@@ -3926,7 +3714,11 @@ Production is a separate project with its own design document.
    workflows. Protect `.github/CODEOWNERS` itself. Verify the rule with a test PR before the first
    mainnet upgrade proposal. Record the protected commit and its review evidence in the proposal.
 9. Keep organization creation gated until production governance approves a change and reviews the
-   resulting trust for existing open bunkers.
+   resulting trust for existing scopes.
+10. Vector 2.0 is audited and deployed, and its core is frozen or a fixed version is pinned.
+11. The scope and Vector definitions move from `chewing.glass` to `solana.org`, or the mainnet scope
+    defaults include `org:chewing.glass`. Otherwise a new mainnet wallet cannot open or edit its
+    scope.
 
 ## 10. Status
 
@@ -3940,8 +3732,9 @@ Production is a separate project with its own design document.
 | The shielded statement, circuit documents, and proofs | Shield, transfer, and unshield of SOL and USDC land with both onchain checks on |
 | The implementation-first message, its expiry, decimal amounts, and deprecation | `begin_intent` refuses an expired intent |
 | SDP's ring program with share notes and a float, `begin_inner_intent`, `end_intent`, and projected state | Private Kamino and Jupiter Lend positions enter and exit on a mainnet fork (4.17). The float refuses a lower balance, a new buffer token account above its bound, a closed one, and a new delegate (`programs/private-earn/src/buffer.rs`). |
-| The bunker and `begin_inner_intent` | A USDC and a SOL transfer land from a text signature. Other text, a replay, and another key fail (`e2e/bunker.mjs`). |
-| Squads v4 propose, approve, and execute, for a keypair member and a bunker | Each lands in LiteSVM with the mainnet Squads v4 program. A witness, a stated intent, a stored transaction, or a bunker text that differs fails (`programs/registry/tests/registry/squads`). |
+| The Vector Bunker (4.7): both text verifiers, `begin_inner_intent`, relay fees, flows, cancels and the pause | In LiteSVM, SOL and USDC sends land from a text signature for Ed25519 and ML-DSA-44. Other text, a replay, another key, a mixed span, an extra `Passthrough` and a changed fee fail (`programs/registry/tests/registry/vector`). On devnet, `e2e/vector.mjs` sends through an external payer, through Kora, from a guarded scope and from an ML-DSA-44 wallet, and cancels unsent texts. |
+| Opening, discovery, page-side reviews and co-signed relays (4.7) | `e2e/vector.mjs` opens a bunker with `bunker.open`, migrates it to a new key, and mints a Token-2022 token with a generated key through `/v1/vector-wallets/relay`, inline and through the signature buffer. The hosted run asserts that the service's create and setup pass the page's review. |
+| Squads v4 propose, approve, and execute, for a keypair member and a Vector member | Each lands in LiteSVM with the mainnet Squads v4 program, for a Vector member guarded and unguarded. A witness, a stated intent, a stored transaction, or a bunker text that differs fails (`programs/registry/tests/registry/squads`). |
 | The stored check of 4.7.1 with its guards (stage 2), the proposer's expiry and rent cap, and lookup tables | A direct Squads execution runs it. A changed instruction, a check that reads another transaction, a moved check, changed roles, an expired check, and a stored intent that moves more than its outflow fail, and a remote recipe is refused (`squads/checked.rs`). A checked message that loads keys from a table executes (`squads/lookup.rs`). A Kamino Lend deposit and withdrawal execute after the reserve changes (`squads/kamino.rs`). A Token-2022 send executes after someone creates the recipient's account, and fails after its hook's meta list changes (`squads/token2022.rs`). |
 | Program upgrades and IDLs as intents | Both land in LiteSVM with their hashes in the message. The builder refuses an IDL buffer that another key controls (`programs/registry/tests/registry/upgrade.rs`). |
 | Funder slots and account kinds in the implementation (4.5) | In LiteSVM a declared slot funds a new label book, and an undeclared one fails with `PayerOutsideFunderSlot`. `end_intent` refuses a declared authority that changes (`verify_remote.rs`). On devnet a keypair member proposes through Squads while another key pays the rent from the declared slots. |
@@ -3951,10 +3744,10 @@ Production is a separate project with its own design document.
 | The registry's administration as intents (4.10) | Each change lands in LiteSVM and on a mainnet fork, and on devnet through a multisig proposal. A buffer that changes after the plan fails (`programs/registry/tests/registry/administration.rs`). |
 | Reads (4.20) | On a mainnet fork, `token.balance` takes 2 RPC calls, and `kamino.vault.position` 6. On devnet the wallet reads its token names, positions, stake accounts, and multisigs only through `POST /v1/reads`. A cold load of the test vault sends 2 to 4 batches, which take 5 to 9 `getMultipleAccounts` in all. |
 | Packing a static flow's steps, `bpf.program.release` | One transaction upgrades a program and sets its IDL, with a `begin_intent` for each step (`e2e/squads.mjs`) |
-| A stated flow and a witnessed flow in Squads v4, and `begin_inner_intent` | A keypair member proposes, approves, and executes `bpf.program.release` in LiteSVM, and a bunker proposes it four programs deep (4.7) |
-| Bunker scope (4.7.2) | In LiteSVM, a scoped bunker sends, proposes and approves only in-scope intents. An out-of-scope send, stored intent or flow step fails with `OutOfScope`, a raw proposal with `UncheckedOutput`, and every forbidden mode change with `ScopeLocked` (`programs/bunker/tests/scope.rs`, `squads/scope.rs`). |
+| A stated flow and a witnessed flow in Squads v4, and `begin_inner_intent` | A keypair member proposes, approves, and executes `bpf.program.release` in LiteSVM, and the Squads suite runs a Vector member five frames deep (4.7.1) |
+| Registry scopes, own scopes and the scope guard (4.7.2, 4.7.5) | In LiteSVM, a scoped wallet sends, proposes and approves only in-scope intents. An out-of-scope send, stored intent or flow step fails with `OutOfScope`, a raw proposal with `UncheckedOutput`, a transfer over its limit fails, and every forbidden change fails with `ScopeLocked` (`vector/scope.rs`, `vector/own_scope.rs`, `squads/scope.rs`). The guard refuses a transfer over the breaker, a run before its delay and a run inside its cooldown (`vector/guard`). On devnet a wallet widens its own scope and adds and removes entries in one text. |
 | A bunker's private spends, with the playground's browser prover | On a mainnet fork, an owner registers, shields USDC, pays another owner, and enters Kamino. A proof of other text, or a text that names another amount, fails (`tests/bunker.rs`). In LiteSVM, a replayed registration, a private text with a book, and the buffer or the vault as a payer fail (`programs/private-earn/tests`, `programs/bunker/tests`). |
-| New accounts that sign (4.5, 4.7.1) | In LiteSVM, a bunker creates an account with a key that its caller generated, and a member proposes, approves, and executes one at ephemeral signer 1. A new account that existed, and an address other than the ephemeral signer, fail (`squads/new_account.rs`). |
+| New accounts that sign (4.5, 4.7.1) | In LiteSVM, a Vector wallet creates an account with a key that its caller generated, and a member proposes, approves, and executes one at ephemeral signer 1. A new account that existed, and an address other than the ephemeral signer, fail (`squads/new_account.rs`). |
 | Labels (4.5): books, lists, `labels.add`, hints, and suggestions | In LiteSVM, a transfer prints a label that `labels.add` set, and a bunker's Squads vote reads its stored transaction in the vault's labels and lands. Another book, or a label changed after signing, fails (`programs/registry/tests/registry/labels.rs`, `squads/labels.rs`). |
 | Landed outputs and event layouts, and named outcomes with their event conditions (4.1, 4.19) | In LiteSVM with mainnet kvault, a Kamino deposit's outputs equal its balance changes, and a withdrawal across two reserves sums two events. On a mainnet fork, `hastra.wylds.vault.redeem` ends `fulfilled` with `assetsPaid` when RedeemCompleted lands, and `cancelled` on RedemptionCancelled. |
 
@@ -4006,6 +3799,10 @@ Not built:
 ## 11. Cost
 
 About 37 engineering days for one engineer. No infrastructure or vendors: everything runs locally.
+
+The Vector Bunker removes about 1,700 lines net, and the scope guard adds 800 to 1,200 lines
+([estimate](research/vector-text-verifiers.md#estimate)). Mainnet needs an external audit of the
+verifiers, the scopes and the guard, the audit of Vector 2.0, and the monitor of section 7.
 
 ## 12. Out of scope
 
