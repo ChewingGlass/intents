@@ -3,9 +3,11 @@ import { Avatar } from "@solana/ui/avatar";
 import { Badge } from "@solana/ui/badge";
 import { List } from "@solana/ui/list";
 
+import { AddContact } from "./AddContact";
 import type { Landed, WalletState } from "./data";
 import { IntentPanel } from "./Intent";
 import { PublicLabels } from "./PublicLabels";
+import type { RowCommands } from "./RowActions";
 import { Page } from "./Shell";
 
 /// What each label kind of the book is, as a person reads it. A kind that the page does not know
@@ -24,6 +26,7 @@ const KIND_NAMES: Partial<Record<string, string>> = {
 
 interface Props {
   wallet: WalletState;
+  commands: RowCommands;
   onLanded: (landed: Landed) => void;
 }
 
@@ -38,6 +41,13 @@ export function ContactsPage(props: Props) {
       <div className="flex flex-col gap-xl">
         <IntentPanel {...props} scope={{ kind: "wallet" }} />
         <PublicLabels />
+
+        <AddContact
+          book={props.wallet.book}
+          commands={props.commands}
+          offered={props.wallet.offered !== null}
+          onLanded={props.onLanded}
+        />
 
         <List.Root aria-label="Contacts">
           {props.wallet.book.map((entry) => (

@@ -288,7 +288,7 @@ function RoutePage(props: {
         />
       );
     case "contacts":
-      return <ContactsPage {...shared} />;
+      return <ContactsPage {...shared} commands={walletCommands.commands} />;
     case "scope":
       return <ScopePage onLanded={state.onLanded} onOpened={props.onSession} />;
     case "wallets":

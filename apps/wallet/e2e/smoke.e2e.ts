@@ -1,3 +1,5 @@
+import { randomBytes } from "node:crypto";
+import { base58 } from "@intents/client/encoding";
 import { RECIPIENT_LABEL, VAULT_LABEL } from "./seed";
 import type { WalletPage } from "./wallet";
 import { addressesIn, expect, test } from "./wallet";
@@ -100,6 +102,32 @@ test("a small send signs and lands on devnet (spends 0.001 devnet SOL)", async (
   await expect(failed).toHaveCount(0);
   await expect(landed).toContainText(RECIPIENT);
   await expect(landed.getByRole("link")).toHaveAttribute("href", /explorer\.solana\.com\/tx\//);
+});
+
+test("the plus button adds a contact that the list then shows (spends devnet rent)", async ({
+  wallet,
+}) => {
+  test.skip(
+    process.env.WALLET_SMOKE_SPEND === "0",
+    "WALLET_SMOKE_SPEND=0 leaves out the case that spends"
+  );
+  test.setTimeout(180_000);
+  const { page } = wallet;
+  const name = `pal ${Date.now() % 1_000_000}`;
+
+  await wallet.open("#contacts");
+  await page.getByRole("button", { name: "Add contact" }).click();
+  await page.getByLabel("Name", { exact: true }).fill(name);
+  await page.getByLabel("Address or contact").fill(base58(randomBytes(32)));
+  await page.getByRole("button", { name: "Add contact" }).last().click();
+
+  const contacts = page.getByRole("list", { name: "Contacts" });
+  const listed = contacts.getByText(name);
+  const failed = page.locator(".text-danger");
+  await expect(listed.or(failed).first()).toBeVisible({ timeout: 150_000 });
+  expect(await failed.allTextContents()).toEqual([]);
+  await expect(listed).toBeVisible();
+  expect(wallet.errors).toEqual([]);
 });
 
 test("the command bar keeps the caret in a list slot and completes with Tab", async ({
