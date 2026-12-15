@@ -8,11 +8,11 @@ describe("plainRequest", () => {
     const prepared = {
       wallet: "vector",
       relay: true,
-      plan: { spec: "sdp-intents@2", kind: "plan", intents },
+      plan: { spec: "intents@1", kind: "plan", intents },
     };
 
     expect(plainRequest(prepared, "vault")).toEqual({
-      spec: "sdp-intents@2",
+      spec: "intents@1",
       kind: "plan",
       cluster: "devnet",
       payers: { fee: "vault" },

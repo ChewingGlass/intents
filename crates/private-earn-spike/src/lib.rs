@@ -1,6 +1,6 @@
-//! The client side of the private Earn spike (`packages/sdp-intents/specs/private-earn-spike.md`):
-//! the ring program's instructions, a ring spend, an inner intent planned by the SDP planner, and a
-//! surfnet's RPC. The test in `tests/surfnet.rs` drives them. All of it builds only with the
+//! The client side of the private Earn spike (`packages/intents/specs/private-earn-spike.md`):
+//! the ring program's instructions, a ring spend, an inner intent planned by the intents planner,
+//! and a surfnet's RPC. The test in `tests/surfnet.rs` drives them. All of it builds only with the
 //! `private-earn` feature.
 
 #![cfg(feature = "private-earn")]

@@ -1,6 +1,6 @@
 [package]
 name = "intents-test-provider"
-description = "A local stand-in for a provider that signs its own transactions, for the tier 3 flow of the SDP intents prototype"
+description = "A local stand-in for a provider that signs its own transactions, for the tier 3 flow of the intents prototype"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

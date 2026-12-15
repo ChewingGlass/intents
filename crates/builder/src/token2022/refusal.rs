@@ -1,7 +1,7 @@
 use super::token_data::InvalidTokenData;
 
 /// A precondition of the transfer that does not hold. Each one is a transfer that Token-2022
-/// refuses, or one that SDP does not support.
+/// refuses, or one that the builder does not support.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refusal {
     NotToken2022Mint,
@@ -48,8 +48,8 @@ impl crate::refusal::Refusal for Refusal {
             Self::InvalidTokenData => "a Token-2022 account has data that the builder cannot read",
             Self::NonTransferable => "the mint is non-transferable",
             Self::MintPaused => "the mint is paused",
-            Self::InterestBearing => "the mint is interest-bearing, and SDP does not transfer it",
-            Self::ScaledUiAmount => "the mint has a scaled UI amount, and SDP does not transfer it",
+            Self::InterestBearing => "the mint is interest-bearing, and the builder does not transfer it",
+            Self::ScaledUiAmount => "the mint has a scaled UI amount, and the builder does not transfer it",
             Self::UnsupportedExtension => "the mint has an extension that the builder does not know",
             Self::NoSourceAccount => "the sender has no token account for the mint",
             Self::SourceFrozen => "the sender's token account is frozen",
@@ -94,11 +94,15 @@ mod tests {
             ),
             (Refusal::NonTransferable, "nonTransferable", "the mint is non-transferable"),
             (Refusal::MintPaused, "mintPaused", "the mint is paused"),
-            (Refusal::InterestBearing, "interestBearing", "the mint is interest-bearing, and SDP does not transfer it"),
+            (
+                Refusal::InterestBearing,
+                "interestBearing",
+                "the mint is interest-bearing, and the builder does not transfer it",
+            ),
             (
                 Refusal::ScaledUiAmount,
                 "scaledUiAmount",
-                "the mint has a scaled UI amount, and SDP does not transfer it",
+                "the mint has a scaled UI amount, and the builder does not transfer it",
             ),
             (
                 Refusal::UnsupportedExtension,

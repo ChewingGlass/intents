@@ -64,7 +64,7 @@ fn a_writable_input_that_no_text_shows_is_refused() {
         let mut document: serde_json::Value = serde_json::from_str(text).unwrap();
         let object = document.as_object_mut().unwrap();
         object.remove("postConditions");
-        object["spec"] = "sdp-intents@2".into();
+        object["spec"] = "intents@1".into();
         object["applies"].as_array_mut().unwrap().iter_mut().for_each(|check| {
             check.as_object_mut().unwrap().remove("message");
         });
@@ -95,7 +95,7 @@ fn compiles_the_system_transfer() {
 
 /// A remote transfer with a pinned account, which the interface has no output to bind.
 const REMOTE_TRANSFER: &str = r#"{
-      "spec": "sdp-intents@2", "kind": "implementation", "id": "chewing.glass/remote-transfer", "version": "1.0.0",
+      "spec": "intents@1", "kind": "implementation", "id": "chewing.glass/remote-transfer", "version": "1.0.0",
       "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d", "implements": "chewing.glass/token.transfer@^1",
       "message": "transfer {inputs.amount} of {inputs.mint} from {inputs.from} to {inputs.to}; memo {inputs.memo}",
       "recipe": { "kind": "remote", "url": "https://example.invalid", "returns": "instructions",

@@ -1,5 +1,5 @@
-//! An inner intent for the ring program: planned by the SDP planner from the state that the spend
-//! before it leaves, then turned into the registry's `begin_inner_intent` call
+//! An inner intent for the ring program: planned by the intents planner from the state that the
+//! spend before it leaves, then turned into the registry's `begin_inner_intent` call
 //! (`intents_client::check_call`). Nothing here knows which intent it plans.
 
 use crate::surfnet::token_amount;

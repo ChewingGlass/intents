@@ -4,7 +4,7 @@ import { createRoot } from "react-dom/client";
 
 import { App } from "./App";
 import { queryClient } from "./queries";
-import "./styles/sdp-design-system.css";
+import "./styles/design-system.css";
 import "./styles/playground.css";
 
 const root = document.getElementById("root");

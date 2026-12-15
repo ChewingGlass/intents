@@ -1,6 +1,6 @@
-//! The registry of SDP intents: organizations, interfaces, implementations, their versions and
+//! The registry of intents: organizations, interfaces, implementations, their versions and
 //! approvals, and the intent checks `begin_intent`, `begin_inner_intent` and `end_intent`.
-//! `packages/sdp-intents/DESIGN.md`, sections 4.6 and 4.10, gives the design. The registry renders
+//! `packages/intents/DESIGN.md`, sections 4.6 and 4.10, gives the design. The registry renders
 //! and checks an intent. It holds no key and verifies no signature.
 //!
 //! An update authority or an approve authority of `Address::default()` means the organization

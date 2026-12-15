@@ -1,6 +1,6 @@
 [package]
 name = "private-earn"
-description = "SDP's ring program for Privacy Rings, as a spike: runs any registry implementation for a shielded owner, as one position's PDA"
+description = "The intents ring program for Privacy Rings, as a spike: runs any registry implementation for a shielded owner, as one position's PDA"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

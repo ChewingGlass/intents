@@ -1,12 +1,12 @@
 {
-  "spec": "sdp-intents@2",
+  "spec": "intents@1",
   "kind": "interface",
   "id": "chewing.glass/registry.unapprove",
   "version": "1.2.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/sdp.registry.unapprove": ["1.0.3"]
+      "chewing.glass/intents.registry.unapprove": ["1.0.3"]
     }
   },
   "inputs": [

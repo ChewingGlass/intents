@@ -12,7 +12,7 @@ const VAULT: &str = "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU";
 const RECIPIENT: &str = "9aBcGQ7GmCAqXyJTHWqqMtDGvmx6GDDa4AmBfDNwzVuL";
 const FEE_PAYER: &str = "5ZWj7a1f8tWkjBESHKgrLmXshuXxqeY9SYcfbshpAqPG";
 const INTERFACE: &str = r#"{
-  "spec": "sdp-intents@2",
+  "spec": "intents@1",
   "kind": "interface",
   "id": "demo/lamports.send",
   "version": "1.0.0",
@@ -34,7 +34,7 @@ const INTERFACE: &str = r#"{
   ]
 }"#;
 const IMPLEMENTATION: &str = r#"{
-  "spec": "sdp-intents@2",
+  "spec": "intents@1",
   "kind": "implementation",
   "id": "demo/demo.lamports.send",
   "version": "1.0.0",
@@ -70,7 +70,7 @@ fn send(inputs: &str) -> Compiled {
     let interface = catalog.compile_interface(INTERFACE).unwrap().bytes.clone();
     let implementation = catalog.compile_implementation(IMPLEMENTATION).unwrap().bytes.clone();
     let intent = format!(
-        r#"{{ "spec": "sdp-intents@2", "kind": "intent", "interface": "demo/lamports.send@^1",
+        r#"{{ "spec": "intents@1", "kind": "intent", "interface": "demo/lamports.send@^1",
             "implementation": "demo/demo.lamports.send@^1", "inputs": {{ {inputs}, "amount": "1000" }} }}"#
     );
     let intent = catalog.compile_intent(&intent).unwrap().bytes;

@@ -1,12 +1,12 @@
 {
-  "spec": "sdp-intents@2",
+  "spec": "intents@1",
   "kind": "interface",
   "id": "chewing.glass/registry.addLabels",
   "version": "1.0.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/sdp.registry.addLabels": [
+      "chewing.glass/intents.registry.addLabels": [
         "1.0.2"
       ]
     }

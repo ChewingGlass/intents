@@ -19,7 +19,8 @@ use crate::svm::{failure, funded, send, send_plan, svm, Failure, SOL};
 use intents_spec::wire::DocumentKind;
 
 const LABELS_ADD: &str = include_str!("../../../../definitions/chewing.glass/interfaces/labels/add.json");
-const SDP_LABELS_ADD: &str = include_str!("../../../../definitions/chewing.glass/implementations/sdp/labels/add.json");
+const LABELS_ADD_IMPLEMENTATION: &str =
+    include_str!("../../../../definitions/chewing.glass/implementations/intents/labels/add.json");
 
 fn solana(instruction: RegistryInstruction) -> Instruction {
     let accounts = instruction
@@ -137,19 +138,19 @@ fn a_transfer_prints_a_label_that_the_user_added_by_intent() {
     let organization = &published.organization;
     let mut labels_catalog = catalog(organization);
     let interface = labels_catalog.compile_interface(LABELS_ADD).unwrap().bytes.clone();
-    let implementation = labels_catalog.compile_implementation(SDP_LABELS_ADD).unwrap().bytes.clone();
+    let implementation = labels_catalog.compile_implementation(LABELS_ADD_IMPLEMENTATION).unwrap().bytes.clone();
     let interface_index = organization.index(DocumentKind::Interface, "labels.add");
     organization.publish_head(&mut svm, "labels.add", &interface).unwrap();
-    let implementation_index = organization.index(DocumentKind::Implementation, "sdp.labels.add");
-    organization.publish(&mut svm, "sdp.labels.add", &implementation, Some(interface_index)).unwrap();
+    let implementation_index = organization.index(DocumentKind::Implementation, "intents.labels.add");
+    organization.publish(&mut svm, "intents.labels.add", &implementation, Some(interface_index)).unwrap();
     let version = DocumentTarget::of(&implementation).unwrap().version;
     organization.approve(&mut svm, &organization.approval(&interface_index, &implementation_index), &version).unwrap();
 
     let user = funded(&mut svm, 10 * SOL).unwrap();
     let treasury = Address::new_unique();
     let add = format!(
-        r#"{{ "spec": "sdp-intents@2", "kind": "intent", "interface": "chewing.glass/labels.add@^1",
-             "implementation": "chewing.glass/sdp.labels.add@^1",
+        r#"{{ "spec": "intents@1", "kind": "intent", "interface": "chewing.glass/labels.add@^1",
+             "implementation": "chewing.glass/intents.labels.add@^1",
              "inputs": {{ "owner": "{}", "addresses": ["{treasury}"], "labels": ["Treasury"], "kinds": ["wallet"] }} }}"#,
         user.pubkey()
     );
@@ -174,7 +175,7 @@ fn a_transfer_prints_a_label_that_the_user_added_by_intent() {
 
     let book = registry_client::labels_address(&spec_address(&user.pubkey()), "").unwrap();
     let transfer = format!(
-        r#"{{ "spec": "sdp-intents@2", "kind": "intent", "interface": "chewing.glass/token.transfer@^1",
+        r#"{{ "spec": "intents@1", "kind": "intent", "interface": "chewing.glass/token.transfer@^1",
              "implementation": "chewing.glass/system.token.transfer@^1",
              "inputs": {{ "from": "{}", "to": "{treasury}", "mint": "11111111111111111111111111111111", "amount": "{SOL}" }} }}"#,
         user.pubkey()

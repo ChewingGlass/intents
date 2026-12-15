@@ -1,6 +1,6 @@
 [package]
 name = "intents-chain"
-description = "An account cache over RPC, kept current by subscriptions, for the SDP intents service"
+description = "An account cache over RPC, kept current by subscriptions, for the intents service"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

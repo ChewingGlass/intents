@@ -17,7 +17,7 @@ use crate::{Build, BuildError, Meta};
 /// `So11111111111111111111111111111111111111112`, the native mint of SPL Token.
 pub const WRAPPED_SOL: Address = Address::new_from_array(token::WRAPPED_SOL.0);
 
-const SEED: &str = "sdp-wrapped-sol";
+const SEED: &str = "intents-wrapped-sol";
 const INITIALIZE_ACCOUNT_3: u8 = 18;
 const CLOSE_ACCOUNT: u8 = 9;
 

@@ -154,7 +154,7 @@ impl Sample<'_> {
         let inputs = self.applies.iter().fold(inputs, kept);
 
         Ok(json!({
-            "spec": "sdp-intents@2",
+            "spec": "intents@1",
             "kind": "intent",
             "interface": self.interface,
             "implementation": self.implementation,

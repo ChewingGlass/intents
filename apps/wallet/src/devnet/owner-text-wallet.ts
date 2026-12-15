@@ -1,6 +1,7 @@
 // A Wallet Standard wallet whose key lives in a passkey vault. It signs owner text only, so it
-// claims `sdp:signOwnerText` and not `solana:signMessage`: an app that expects Ed25519 would fail.
-// Each call shows the texts, unlocks the seed with one passkey prompt, signs, and erases the seed.
+// claims `intents:signOwnerText` and not `solana:signMessage`: an app that expects Ed25519 would
+// fail. Each call shows the texts, unlocks the seed with one passkey prompt, signs, and erases the
+// seed.
 
 import { base58 } from "@intents/client/encoding";
 import { mlDsa44Sign, OWNER_ML_DSA_44 } from "@intents/owner-keys/signers/ml-dsa-44";
@@ -12,7 +13,7 @@ import type { VaultFailure } from "@/devnet/passkey-vault/failure";
 import { erase, unlock } from "@/devnet/passkey-vault/vault";
 
 /// The feature name is a placeholder that can change when other wallets settle on one.
-export const SIGN_OWNER_TEXT = "sdp:signOwnerText";
+export const SIGN_OWNER_TEXT = "intents:signOwnerText";
 
 const CHAIN = "solana:devnet";
 const ICON: `data:image/svg+xml;base64,${string}` = `data:image/svg+xml;base64,${btoa(

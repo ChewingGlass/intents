@@ -7,7 +7,7 @@ import { z } from "zod";
 /// chewing.glass publishes the actions.
 export const DEFAULT_ORGANIZATIONS: readonly string[] = ["chewing.glass"];
 
-const keyOf = (owner: string) => `sdp:organizations:${owner}`;
+const keyOf = (owner: string) => `intents:organizations:${owner}`;
 const Saved = z.array(z.string());
 
 function read(key: string): readonly string[] | null {

@@ -224,7 +224,7 @@ async function landSubmitted(submitted, payer) {
 async function transfer({ owner, payer, wallet, relay, enveloped = false }) {
   const to = (await textSigner()).address;
   const plan = {
-    spec: "sdp-intents@2",
+    spec: "intents@1",
     kind: "plan",
     intents: [transferIntent(wallet.systemWallet, to)],
     ...(relay ? {} : { payers: { fee: payer.address } }),
@@ -309,12 +309,12 @@ const toLamports = (match) => BigInt(Math.round(Number(match[1]) * 1e9));
 async function relayedLabel({ owner, wallet }) {
   const labeled = (await textSigner()).address;
   const plan = {
-    spec: "sdp-intents@2",
+    spec: "intents@1",
     kind: "plan",
     intents: [
       {
         interface: "chewing.glass/labels.add@^1",
-        implementation: "chewing.glass/sdp.labels.add@^1",
+        implementation: "chewing.glass/intents.labels.add@^1",
         inputs: {
           owner: wallet.systemWallet,
           addresses: [labeled],
@@ -429,7 +429,7 @@ async function relayedCancelRefused({ wallet }) {
 async function unsentTransfer(owner, payer, wallet) {
   const to = (await textSigner()).address;
   const plan = {
-    spec: "sdp-intents@2",
+    spec: "intents@1",
     kind: "plan",
     intents: [transferIntent(wallet.systemWallet, to)],
     payers: { fee: payer.address },
@@ -446,10 +446,10 @@ async function unsentTransfer(owner, payer, wallet) {
 async function changeScope(owner, payer, wallet) {
   const intent = {
     interface: "chewing.glass/scope.setMaxMessageAge@^1",
-    implementation: "chewing.glass/sdp.scope.setMaxMessageAge@^1",
+    implementation: "chewing.glass/intents.scope.setMaxMessageAge@^1",
     inputs: { authority: wallet.systemWallet, scope: wallet.scope, seconds: "120" },
   };
-  const plan = { spec: "sdp-intents@2", kind: "plan", intents: [intent], payers: { fee: payer.address } };
+  const plan = { spec: "intents@1", kind: "plan", intents: [intent], payers: { fee: payer.address } };
   const prepared = await call(SERVICE, "/v1/vector-wallets/prepare", { wallet: wallet.wallet, plan, relay: false });
   expect(prepared.text.includes("in place of 300 seconds"), "the text names the age that it replaces");
   console.log(prepared.text);
@@ -719,7 +719,7 @@ const BUFFERED_FLOW_STEPS = 6;
 async function relayedBufferedFlow({ owner, payer, wallet }) {
   const to = await Promise.all(Array.from({ length: BUFFERED_FLOW_STEPS }, async () => (await textSigner()).address));
   const intents = to.map((recipient) => transferIntent(wallet.systemWallet, recipient));
-  const plan = { spec: "sdp-intents@2", kind: "plan", intents };
+  const plan = { spec: "intents@1", kind: "plan", intents };
   const verifier = await Verifier.load(
     readFileSync(new URL("../packages/intents-verifier/wasm/verifier.wasm", import.meta.url))
   );
@@ -776,7 +776,7 @@ async function mintPlan(systemWallet, uri = "https://example.com/glass.json") {
     inputs: { creator: systemWallet, mint: mint.address, ...metadata, supply: "1000", mintRent: rent, maxCost: rent },
   };
 
-  return { mint, plan: { spec: "sdp-intents@2", kind: "plan", intents: [intent] } };
+  return { mint, plan: { spec: "intents@1", kind: "plan", intents: [intent] } };
 }
 
 async function expectRelayRefusesPriorityFee(wallet, plan) {
@@ -924,7 +924,7 @@ async function migrateWallet(payer) {
     },
   };
   const plan = {
-    spec: "sdp-intents@2",
+    spec: "intents@1",
     kind: "plan",
     intents: [migrate],
     payers: { fee: payer.address },
@@ -955,7 +955,7 @@ async function migrateWallet(payer) {
 
 /// The owner signs the text of `intent` for `wallet`, and the fee payer lands it.
 async function runIntent({ owner, payer, wallet, intent }) {
-  const plan = { spec: "sdp-intents@2", kind: "plan", intents: [intent], payers: { fee: payer.address } };
+  const plan = { spec: "intents@1", kind: "plan", intents: [intent], payers: { fee: payer.address } };
   const prepared = await call(SERVICE, "/v1/vector-wallets/prepare", { wallet: wallet.wallet, plan, relay: false });
   console.log(prepared.text);
 
@@ -972,7 +972,7 @@ async function widenWallet(owner, payer) {
   const created = await createOwn(owner, payer, 2);
   const widen = {
     interface: "chewing.glass/scope.widen@^1",
-    implementation: "chewing.glass/sdp.scope.widen@^1",
+    implementation: "chewing.glass/intents.scope.widen@^1",
     inputs: {
       authority: created.systemWallet,
       scope: created.scope,
@@ -980,7 +980,7 @@ async function widenWallet(owner, payer) {
       maxRent: SCOPE_RENT_CAP,
     },
   };
-  const plan = { spec: "sdp-intents@2", kind: "plan", intents: [widen], payers: { fee: payer.address } };
+  const plan = { spec: "intents@1", kind: "plan", intents: [widen], payers: { fee: payer.address } };
   await signedEdit({ owner, payer, wallet: created, plan, label: `widen the own scope ${created.scope}` });
   await expectScope(created, [...SCOPE_DEFAULT_RULES, "org:ore.com"], "the scope holds the added entry");
 
@@ -1071,7 +1071,7 @@ const discovered = async (owner, wallet, scopes) =>
 async function useOwnScope(owner, payer, wallet, shared) {
   const ownScope = await ownScopeAddress(wallet.systemWallet);
   const missing = !(await accountExists(ownScope));
-  const plan = { spec: "sdp-intents@2", kind: "plan", intents: [migrateIntent(wallet, owner, null)], payers: { fee: payer.address } };
+  const plan = { spec: "intents@1", kind: "plan", intents: [migrateIntent(wallet, owner, null)], payers: { fee: payer.address } };
   const prepared = await call(SERVICE, "/v1/vector-wallets/prepare", { wallet: wallet.wallet, plan, relay: false });
   console.log(prepared.text);
   expect(
@@ -1089,7 +1089,7 @@ async function useOwnScope(owner, payer, wallet, shared) {
 
 /// Scope action: join a shared scope. The service refuses an address that is not a registry scope.
 async function joinSharedScope(owner, payer, wallet, shared) {
-  const plan = (scope) => ({ spec: "sdp-intents@2", kind: "plan", intents: [migrateIntent(wallet, owner, scope)], payers: { fee: payer.address } });
+  const plan = (scope) => ({ spec: "intents@1", kind: "plan", intents: [migrateIntent(wallet, owner, scope)], payers: { fee: payer.address } });
   const notScope = await call(SERVICE, "/v1/vector-wallets/prepare", { wallet: wallet.wallet, plan: plan(owner.address), relay: false })
     .then(() => null, (error) => error.message);
   expect(notScope !== null, "a join of an account that is not a scope is refused");
@@ -1105,20 +1105,20 @@ async function editScope(owner, payer, wallet) {
   const authority = wallet.systemWallet;
   const scope = await ownScopeAddress(authority);
   const intents = (rule, remove, seconds) => [
-    { interface: "chewing.glass/scope.widen@^1", implementation: "chewing.glass/sdp.scope.widen@^1", inputs: { authority, scope, entries: [rule], maxRent: SCOPE_RENT_CAP } },
-    { interface: "chewing.glass/scope.setMaxMessageAge@^1", implementation: "chewing.glass/sdp.scope.setMaxMessageAge@^1", inputs: { authority, scope, seconds } },
-    { interface: "chewing.glass/scope.narrow@^1", implementation: "chewing.glass/sdp.scope.narrow@^1", inputs: { authority, scope, remove: [remove] } },
+    { interface: "chewing.glass/scope.widen@^1", implementation: "chewing.glass/intents.scope.widen@^1", inputs: { authority, scope, entries: [rule], maxRent: SCOPE_RENT_CAP } },
+    { interface: "chewing.glass/scope.setMaxMessageAge@^1", implementation: "chewing.glass/intents.scope.setMaxMessageAge@^1", inputs: { authority, scope, seconds } },
+    { interface: "chewing.glass/scope.narrow@^1", implementation: "chewing.glass/intents.scope.narrow@^1", inputs: { authority, scope, remove: [remove] } },
   ];
   const maximumAge = async () =>
     Buffer.from((await rpc("getAccountInfo", [scope, { encoding: "base64", commitment: "confirmed" }])).value.data[0], "base64").readUInt32LE(8 + 70);
 
-  const direct = { spec: "sdp-intents@2", kind: "plan", intents: intents("org:ore.com", "org:solana.org", "200"), payers: { fee: payer.address } };
+  const direct = { spec: "intents@1", kind: "plan", intents: intents("org:ore.com", "org:solana.org", "200"), payers: { fee: payer.address } };
   await signedEdit({ owner, payer, wallet, plan: direct, label: "edit the own scope: widen, set the age, narrow" });
   const edited = await readScope(scope);
   expect(edited.rules.join() === "org:chewing.glass,org:ore.com", `the scope holds the edited rules: ${edited.rules.join(", ")}`);
   expect((await maximumAge()) === 200, "the scope holds the new maximum message age");
 
-  const relayed = { spec: "sdp-intents@2", kind: "plan", intents: intents("org:solana.org", "org:ore.com", "250") };
+  const relayed = { spec: "intents@1", kind: "plan", intents: intents("org:solana.org", "org:ore.com", "250") };
   const prepared = await call(SERVICE, "/v1/vector-wallets/prepare", { wallet: wallet.wallet, plan: relayed, relay: true });
   console.log(prepared.text);
   expect(prepared.text.match(/^Relay: /gm)?.length === 1, "the flow text states the relay fee once");

@@ -275,20 +275,20 @@ fn schedule(guarded: &mut Guarded, digest: Address) -> Result<TransactionMetadat
     let mut compiled = catalog(organization);
     let interface = include_str!("../../../../../definitions/chewing.glass/interfaces/guard/schedule.json");
     let implementation =
-        include_str!("../../../../../definitions/chewing.glass/implementations/sdp/guard/schedule.json");
+        include_str!("../../../../../definitions/chewing.glass/implementations/intents/guard/schedule.json");
     let interface_doc = compiled.compile_interface(interface).map_err(compile_error)?.bytes.clone();
     let implementation_doc = compiled.compile_implementation(implementation).map_err(compile_error)?.bytes.clone();
     let interface_index = organization.index(DocumentKind::Interface, "guard.schedule");
-    let implementation_index = organization.index(DocumentKind::Implementation, "sdp.guard.schedule");
+    let implementation_index = organization.index(DocumentKind::Implementation, "intents.guard.schedule");
     organization.publish_head(&mut setup.svm, "guard.schedule", &interface_doc)?;
-    organization.publish(&mut setup.svm, "sdp.guard.schedule", &implementation_doc, Some(interface_index))?;
+    organization.publish(&mut setup.svm, "intents.guard.schedule", &implementation_doc, Some(interface_index))?;
     let version = DocumentTarget::of(&implementation_doc)?.version;
     organization.approve(&mut setup.svm, &organization.approval(&interface_index, &implementation_index), &version)?;
 
     let wallet = setup.wallet.system_address();
     let scope = guarded.scope.key;
     let inputs = format!(r#"{{"wallet":"{wallet}","scope":"{scope}","digest":"{digest}"}}"#);
-    let request = intent_text("guard.schedule", "sdp.guard.schedule", &inputs);
+    let request = intent_text("guard.schedule", "intents.guard.schedule", &inputs);
     let compiled = compiled.compile_intent(&request).map_err(compile_error)?;
     let documents = Documents::from_compiled(compiled, &setup.payer.pubkey());
     let plan = prepare(&setup.svm, &documents).map_err(|error| failure(format!("{error:?}")))?;
@@ -307,7 +307,7 @@ fn assign_counts_the_system_wallets_entire_balance_even_without_intent_assertion
     let wallet = setup.wallet.system_address();
     let program = registry::ID;
     let request = format!(
-        r#"{{"spec":"sdp-intents@2","kind":"intent","interface":"chewing.glass/test.assign@^1",
+        r#"{{"spec":"intents@1","kind":"intent","interface":"chewing.glass/test.assign@^1",
             "implementation":"chewing.glass/test.systemAssign@^1","options":{{"assertions":false}},
             "inputs":{{"wallet":"{wallet}","program":"{program}"}}}}"#
     );

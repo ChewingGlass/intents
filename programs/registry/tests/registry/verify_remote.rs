@@ -13,7 +13,7 @@ use crate::svm::{failure, funded, send_plan, svm, Failure, SOL};
 /// `token.transfer` of SOL by an endpoint. The implementation adds the recipient's inflow, because the
 /// interface does not promise it, and only the postconditions hold for a remote recipe.
 const IMPLEMENTATION: &str = r#"{
-  "spec": "sdp-intents@2",
+  "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/remote-transfer",
   "version": "1.0.0",
@@ -50,7 +50,7 @@ fn setup() -> Result<Setup, Failure> {
 fn intent(setup: &Setup, amount: u64) -> String {
     format!(
         r#"{{
-  "spec": "sdp-intents@2",
+  "spec": "intents@1",
   "kind": "intent",
   "interface": "chewing.glass/token.transfer@^1",
   "implementation": "chewing.glass/remote-transfer@^1",
@@ -198,7 +198,7 @@ fn refuses_an_answer_that_sends_elsewhere() {
 /// `token.transfer` of SOL by an endpoint that also writes the sender's label book, which the rent
 /// payer funds from account 0 of `add_labels`. The implementation declares that slot.
 const DECLARED_SLOT: &str = r#"{
-  "spec": "sdp-intents@2",
+  "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/remote-transfer",
   "version": "1.0.0",
@@ -293,7 +293,7 @@ fn declared_kind() -> Result<&'static str, Failure> {
     let organization = anchor_lang::Address::new_from_array(organization.0).to_string();
     let document = format!(
         r#"{{
-  "spec": "sdp-intents@2",
+  "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/remote-transfer",
   "version": "1.0.0",
@@ -399,7 +399,7 @@ fn refuses_begin_intent_without_the_assertions() {
 
 /// The same transfer from a provider that returns a whole transaction, at tier 3.
 const FROZEN_IMPLEMENTATION: &str = r#"{
-  "spec": "sdp-intents@2",
+  "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/remote-transfer",
   "version": "1.0.0",

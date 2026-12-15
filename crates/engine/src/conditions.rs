@@ -234,7 +234,7 @@ mod tests {
             r#"{ "name": "cosigner", "type": "address", "signer": true, "optional": true }"#,
         );
         // A remote recipe uses every input, so the intent may hold the optional signer.
-        let implementation = r#"{ "spec": "sdp-intents@2", "kind": "implementation", "id": "chewing.glass/remote-transfer",
+        let implementation = r#"{ "spec": "intents@1", "kind": "implementation", "id": "chewing.glass/remote-transfer",
           "version": "1.0.0", "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
           "implements": "chewing.glass/token.transfer@^1", "message": "transfer {inputs.amount} of {inputs.mint} to {inputs.to}",
           "recipe": { "kind": "remote", "url": "https://example.invalid/transfer", "returns": "instructions" },

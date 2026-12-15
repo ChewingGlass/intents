@@ -5,10 +5,10 @@ use crate::name::{DocumentName, NameHasher};
 use crate::region::Region;
 use crate::{Address, LiteralV1, PodU16, PoolRefV1, PostConditionV1, RangeV1, SpecError, TableRefV1};
 
-pub const MAGIC: [u8; 4] = *b"SDPI";
+pub const MAGIC: [u8; 4] = *b"INTN";
 /// The one version of the spec. A reader refuses any other, because a field that it does not know
 /// can be a loosened check. A later version adds a gate only when a deployed reader must read it.
-pub const SPEC_VERSION: u8 = 2;
+pub const SPEC_VERSION: u8 = 1;
 
 wire_code! {
     pub enum DocumentKind {
@@ -271,7 +271,8 @@ mod tests {
     fn layout_is_pinned() {
         assert_eq!(DocumentHeaderV1::LEN, 8);
         assert_eq!(core::mem::size_of::<DocumentIdV1>(), 70);
-        assert_eq!(SPEC_VERSION, 2);
+        assert_eq!(SPEC_VERSION, 1);
+        assert_eq!(&MAGIC, b"INTN");
     }
 
     #[test]
@@ -285,7 +286,7 @@ mod tests {
     fn header_refuses_another_version() {
         let header = DocumentHeaderV1::new(DocumentKind::Implementation, 8).unwrap();
 
-        for version in [0, 1, SPEC_VERSION + 1] {
+        for version in [0, SPEC_VERSION + 1, u8::MAX] {
             let other = DocumentHeaderV1 { version, ..header };
 
             assert_eq!(other.check(DocumentKind::Implementation, 8), Err(SpecError::UnsupportedVersion));

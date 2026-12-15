@@ -118,7 +118,7 @@ mod tests {
     use crate::Catalog;
 
     const SEND: &str = r#"{
-  "spec": "sdp-intents@2",
+  "spec": "intents@1",
   "kind": "interface",
   "id": "demo/lamports.send",
   "version": "1.0.0",
@@ -140,7 +140,7 @@ mod tests {
   ]
 }"#;
     const SEND_IMPLEMENTATION: &str = r#"{
-  "spec": "sdp-intents@2",
+  "spec": "intents@1",
   "kind": "implementation",
   "id": "demo/demo.lamports.send",
   "version": "1.0.0",
@@ -183,7 +183,7 @@ mod tests {
 
     fn send(inputs: &str) -> String {
         format!(
-            r#"{{ "spec": "sdp-intents@2", "kind": "intent", "interface": "demo/lamports.send@^1",
+            r#"{{ "spec": "intents@1", "kind": "intent", "interface": "demo/lamports.send@^1",
                 "implementation": "demo/demo.lamports.send@^1", "inputs": {{ {inputs}, {AMOUNT} }} }}"#
         )
     }

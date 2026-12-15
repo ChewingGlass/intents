@@ -1,10 +1,10 @@
-//! `execute_private`: SDP's ring program's `execute` for a bunker owner. The owner's wallet signs
-//! the inner intent's text, which the registry renders into the intent scratch account, and the
-//! shared PDA signs the spend after the proof. Each withdrawal pays the buffer, each deposit comes from it, and every balance of the
-//! buffer ends the call where it started, or at most one grid step above. So the inner intent
-//! takes all that the spend withdraws, and the owner's new notes receive all that it returns but the
-//! rounding, which the text names. The text prints no labels, because anyone can write the
-//! buffer's book through `execute`.
+//! `execute_private`: the intents ring program's `execute` for a bunker owner. The owner's wallet
+//! signs the inner intent's text, which the registry renders into the intent scratch account, and
+//! the shared PDA signs the spend after the proof. Each withdrawal pays the buffer, each deposit
+//! comes from it, and every balance of the buffer ends the call where it started, or at most one
+//! grid step above. So the inner intent takes all that the spend withdraws, and the owner's new
+//! notes receive all that it returns but the rounding, which the text names. The text prints no
+//! labels, because anyone can write the buffer's book through `execute`.
 //!
 //! The remaining accounts are the call's (`crate::call`).
 

@@ -1,0 +1,48 @@
+{
+  "spec": "intents@1",
+  "kind": "implementation",
+  "id": "chewing.glass/intents.registry.removeLabels",
+  "version": "1.0.1",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "chewing.glass/registry.removeLabels@^1",
+  "message": "remove the labels of {inputs.addresses} from list {inputs.list} of {inputs.organization}, as {inputs.authority}, who takes back their rent",
+  "recipe": {
+    "kind": "program",
+    "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
+    "accounts": [
+      {
+        "name": "authority",
+        "address": "{inputs.authority}"
+      }
+    ],
+    "data": [
+      {
+        "value": "9b0feb4c966816b70b",
+        "encoding": "hex"
+      },
+      {
+        "value": "{inputs.organization}",
+        "encoding": "borsh"
+      },
+      {
+        "value": "{inputs.list}",
+        "encoding": "borsh"
+      },
+      {
+        "value": "{inputs.addresses}",
+        "encoding": "borsh"
+      },
+      {
+        "value": "{builder.bumps}",
+        "encoding": "borsh"
+      }
+    ]
+  },
+  "postConditions": [
+    {
+      "invokesOnly": [
+        "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky"
+      ]
+    }
+  ]
+}

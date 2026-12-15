@@ -87,8 +87,8 @@ pub fn check(accounts: &TransferAccounts<'_>, amount: u64, has_memo: bool) -> Re
 }
 
 impl MintRules {
-    /// What the extensions of `mint` require of a transfer, or the refusal of a mint that SDP does
-    /// not transfer.
+    /// What the extensions of `mint` require of a transfer, or the refusal of a mint that the
+    /// builder does not transfer.
     pub fn of(mint: &Mint<'_>) -> Result<Self, Refusal> {
         mint.extensions().try_fold(Self::default(), |rules, extension| rules.with(extension?))
     }

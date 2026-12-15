@@ -1,4 +1,4 @@
-//! `chewing.glass/sdp.registry.setDefinitionPaused`: the definition pause authority pauses or
+//! `chewing.glass/intents.registry.setDefinitionPaused`: the definition pause authority pauses or
 //! unpauses one interface or implementation. While a document is paused, `begin_intent` and
 //! `begin_inner_intent` refuse every intent that uses it, nested ones too.
 

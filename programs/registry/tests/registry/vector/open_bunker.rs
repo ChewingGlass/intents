@@ -11,7 +11,7 @@ use intents_registry_client as registry_client;
 use super::*;
 
 const OPEN_INTERFACE: &str = include_str!("../../../../../definitions/chewing.glass/interfaces/bunker/open.json");
-const OPEN: &str = include_str!("../../../../../definitions/chewing.glass/implementations/sdp/bunker/open.json");
+const OPEN: &str = include_str!("../../../../../definitions/chewing.glass/implementations/intents/bunker/open.json");
 
 fn contains(haystack: &[u8], needle: &[u8]) -> bool {
     haystack.windows(needle.len()).any(|window| window == needle)
@@ -23,8 +23,8 @@ fn opening_a_bunker_writes_its_name_into_its_own_book() {
     let wallet = setup.wallet.system_address();
     setup.svm.airdrop(&wallet, SOL).unwrap();
     let request = format!(
-        r#"{{"spec":"sdp-intents@2","kind":"intent","interface":"chewing.glass/bunker.open@^1",
-            "implementation":"chewing.glass/sdp.bunker.open@^1",
+        r#"{{"spec":"intents@1","kind":"intent","interface":"chewing.glass/bunker.open@^1",
+            "implementation":"chewing.glass/intents.bunker.open@^1",
             "inputs":{{"owner":"{wallet}","name":"Bunker 0"}}}}"#
     );
     let documents = setup.published.compile(&request, &setup.payer.pubkey()).unwrap();

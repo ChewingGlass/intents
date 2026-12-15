@@ -2,7 +2,7 @@
   "matches {\"body\":{\"inputs\":{\"authority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"document\":\"x\",\"paused\":true},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/registry.setDefinitionPaused\",\"version\":\"1.0.0\"}": {
     "answer": [
       {
-        "id": "chewing.glass/sdp.registry.setDefinitionPaused",
+        "id": "chewing.glass/intents.registry.setDefinitionPaused",
         "version": "1.0.0",
         "recipe": "program",
         "approved": true,
@@ -21,7 +21,7 @@
   "matches {\"body\":{\"inputs\":{\"authority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"document\":\"chewing.glass/token.transfer\",\"paused\":true},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/registry.setDefinitionPaused\",\"version\":\"1.0.0\"}": {
     "answer": [
       {
-        "id": "chewing.glass/sdp.registry.setDefinitionPaused",
+        "id": "chewing.glass/intents.registry.setDefinitionPaused",
         "version": "1.0.0",
         "recipe": "program",
         "approved": true,

@@ -14,7 +14,7 @@ fn check(input: &[u8], rest: &[u8]) -> Vec<u8> {
     let tail = [&[0, 156, 0, 1, 160, 0][..], &length, &[0, 0], &length, input].concat();
     let intent_len = 148usize.checked_add(tail.len()).unwrap();
     let [a, b] = u16::try_from(intent_len.checked_sub(8).unwrap()).unwrap().to_le_bytes();
-    let header = [b'S', b'D', b'P', b'I', 2, 3, a, b];
+    let header = [b'I', b'N', b'T', b'N', 1, 3, a, b];
     let intent = [&header[..], &INTERFACE, &IMPLEMENTATION, &tail].concat();
 
     [&DISCRIMINATOR[..], &u32::try_from(intent.len()).unwrap().to_le_bytes(), &intent, rest].concat()

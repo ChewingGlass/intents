@@ -132,7 +132,7 @@
   },
   "document {\"id\":\"chewing.glass/token2022.burn\",\"version\":\"1.0.3\"}": {
     "answer": {
-      "spec": "sdp-intents@2",
+      "spec": "intents@1",
       "kind": "implementation",
       "id": "chewing.glass/token2022.burn",
       "version": "1.0.3",

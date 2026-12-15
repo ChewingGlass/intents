@@ -38,8 +38,8 @@ afterEach(() => {
   unregister = null;
 });
 
-/// Registers a wallet with only `sdp:signOwnerText`, whose feature names `kind`, and returns its
-/// connection as the plugin reports it.
+/// Registers a wallet with only `intents:signOwnerText`, whose feature names `kind`, and returns
+/// its connection as the plugin reports it.
 function connectOwnerTextWallet(kind: unknown, answer: Answer = signs): OwnerConnection {
   const account: WalletAccount = {
     address: base58(key.identity),
@@ -70,7 +70,7 @@ function connectOwnerTextWallet(kind: unknown, answer: Answer = signs): OwnerCon
   };
 }
 
-describe("ownerOf with sdp:signOwnerText", () => {
+describe("ownerOf with intents:signOwnerText", () => {
   it("signs the raw text as the kind that the feature names", async () => {
     const owner = ownerOf(connectOwnerTextWallet(OWNER_ML_DSA_44));
     const signed = await owner.sign(TEXT);

@@ -2,7 +2,7 @@
 
 /// A plan for `prepareVectorIntent`. A Vector text signs all its intents as one atomic flow, so the plan needs one signature.
 export interface ScopeEditPlan {
-  spec: "sdp-intents@2";
+  spec: "intents@1";
   kind: "plan";
   payers: { fee: string };
   intents: ScopeEditIntent[];
@@ -42,7 +42,7 @@ const MAX_ENTRY_BYTES = 94;
 const WIDEN_RULES: readonly RegExp[] = [
   /^org:chewing\.glass$/,
   /^interface:chewing\.glass\/scope\.widen@\^\d+$/,
-  /^impl:chewing\.glass\/sdp\.scope\.widen@\d+\.\d+\.\d+$/,
+  /^impl:chewing\.glass\/intents\.scope\.widen@\d+\.\d+\.\d+$/,
 ];
 
 export const permitsScopeWiden = (entry: string): boolean =>
@@ -93,7 +93,7 @@ export function ownScopeEditPlan(request: OwnScopeEditRequest): ScopeEditPlan | 
   const authority = request.systemWallet;
   const widen: ScopeEditIntent = {
     interface: "chewing.glass/scope.widen@^1",
-    implementation: "chewing.glass/sdp.scope.widen@^1",
+    implementation: "chewing.glass/intents.scope.widen@^1",
     inputs: {
       authority,
       scope: request.scope,
@@ -103,12 +103,12 @@ export function ownScopeEditPlan(request: OwnScopeEditRequest): ScopeEditPlan | 
   };
   const narrow: ScopeEditIntent = {
     interface: "chewing.glass/scope.narrow@^1",
-    implementation: "chewing.glass/sdp.scope.narrow@^1",
+    implementation: "chewing.glass/intents.scope.narrow@^1",
     inputs: { authority, scope: request.scope, remove },
   };
   const intents = [...(add.length === 0 ? [] : [widen]), ...(remove.length === 0 ? [] : [narrow])];
 
   return intents.length === 0
     ? null
-    : { spec: "sdp-intents@2", kind: "plan", payers: { fee: request.payer }, intents };
+    : { spec: "intents@1", kind: "plan", payers: { fee: request.payer }, intents };
 }

@@ -1,0 +1,107 @@
+{
+  "spec": "intents@1",
+  "kind": "implementation",
+  "id": "chewing.glass/intents.bunker.open",
+  "version": "1.0.1",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "chewing.glass/bunker.open@^1.0.1",
+  "message": "open bunker {inputs.owner} as {inputs.name}, where the name is public on-chain",
+  "recipe": {
+    "kind": "static",
+    "accounts": [
+      {
+        "name": "payer",
+        "address": "{payers.rent}",
+        "writable": true,
+        "signer": true
+      },
+      {
+        "name": "owner",
+        "address": "{inputs.owner}",
+        "signer": true
+      },
+      {
+        "name": "book",
+        "writable": true,
+        "address": {
+          "pda": {
+            "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
+            "seeds": [
+              {
+                "value": "labels",
+                "encoding": "utf8"
+              },
+              {
+                "value": "{inputs.owner}",
+                "encoding": "address"
+              },
+              {
+                "value": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "encoding": "hex"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "name": "system",
+        "address": "11111111111111111111111111111111"
+      }
+    ],
+    "instructions": [
+      {
+        "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
+        "accounts": [
+          "payer",
+          "owner",
+          "owner",
+          "book",
+          "system"
+        ],
+        "data": [
+          {
+            "value": "880dca9679708eff",
+            "encoding": "hex"
+          },
+          {
+            "value": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "encoding": "hex"
+          },
+          {
+            "value": "01000000",
+            "encoding": "hex"
+          },
+          {
+            "value": "{inputs.owner}",
+            "encoding": "address"
+          },
+          {
+            "value": "01000000",
+            "encoding": "hex"
+          },
+          {
+            "value": "{inputs.name}",
+            "encoding": "borsh"
+          },
+          {
+            "value": "010000000600000077616c6c6574",
+            "encoding": "hex"
+          }
+        ]
+      }
+    ]
+  },
+  "postConditions": [
+    {
+      "invokesOnly": [
+        "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky"
+      ]
+    }
+  ],
+  "funderSlots": [
+    {
+      "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
+      "account": "0"
+    }
+  ]
+}

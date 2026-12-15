@@ -17,11 +17,11 @@ use crate::fixture::{Named, Organization};
 use crate::intents::{catalog, read, report, spec_address};
 use crate::svm::{failure, funded, registry_admin, send_plan, svm, Failure, SOL};
 
-const GATE: (&str, &str) = ("registry.setOrganizationsGated", "sdp.registry.setOrganizationsGated");
-const SET_ADMIN: (&str, &str) = ("registry.setAdmin", "sdp.registry.setAdmin");
-const CREATE: (&str, &str) = ("registry.createOrganization", "sdp.registry.createOrganization");
-const ADD_LABELS: (&str, &str) = ("registry.addLabels", "sdp.registry.addLabels");
-const REMOVE_LABELS: (&str, &str) = ("registry.removeLabels", "sdp.registry.removeLabels");
+const GATE: (&str, &str) = ("registry.setOrganizationsGated", "intents.registry.setOrganizationsGated");
+const SET_ADMIN: (&str, &str) = ("registry.setAdmin", "intents.registry.setAdmin");
+const CREATE: (&str, &str) = ("registry.createOrganization", "intents.registry.createOrganization");
+const ADD_LABELS: (&str, &str) = ("registry.addLabels", "intents.registry.addLabels");
+const REMOVE_LABELS: (&str, &str) = ("registry.removeLabels", "intents.registry.removeLabels");
 const OPERATIONS: [(&str, &str); 5] = [GATE, SET_ADMIN, CREATE, ADD_LABELS, REMOVE_LABELS];
 
 struct Setup {

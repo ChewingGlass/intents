@@ -6,7 +6,7 @@ use crate::EXTRA_ACCOUNT;
 
 const SYSTEM_TRANSFER: u32 = 2;
 /// The seed of the account that a paid transfer creates from `from`.
-const PAID_SEED: &str = "sdp-paid-transfer";
+const PAID_SEED: &str = "intents-paid-transfer";
 
 #[derive(Accounts)]
 pub struct BuildTransferV1 {

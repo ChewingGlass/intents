@@ -125,7 +125,7 @@ impl Derived {
         }
 
         let intent_text = json!({
-            "spec": "sdp-intents@2",
+            "spec": "intents@1",
             "kind": "intent",
             "interface": standing_in.get("interface"),
             "implementation": standing_in.get("implementation"),

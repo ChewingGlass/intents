@@ -94,7 +94,7 @@ bunker-keys:
 spike-bunker: build-programs build-private-earn
     cargo test -p intents-private-earn-spike --features private-earn --test bunker -- --ignored --nocapture
 
-# The private Earn spike (`packages/sdp-intents/specs/private-earn-spike.md`) against a running
+# The private Earn spike (`packages/intents/specs/private-earn-spike.md`) against a running
 # surfnet with Privacy Rings, Photon, and the prover (`just surfnet`, `deploy-surfnet.mjs`, `just zolana`).
 spike-private-earn: build-programs
     cargo test -p intents-private-earn-spike --features private-earn --test surfnet -- --ignored --nocapture --test-threads 1

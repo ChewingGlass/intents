@@ -3,8 +3,8 @@
 //! guards of its postconditions and the intent's part of the text to the intent scratch account. A
 //! program that acts for a signed text verifies the signature over that text itself. The program then
 //! runs the instructions in order, and signs only for its PDA. Last, `end_intent` evaluates the
-//! guards and closes the scratch account. SDP's ring program and the Vector text verifiers run
-//! intents so.
+//! guards and closes the scratch account. The intents ring program and the Vector text verifiers
+//! run intents so.
 //!
 //! The accounts are the check's, in its order: eight fixed accounts, which end with the scratch
 //! account and the System program, then the accounts that the instructions name by index, then any

@@ -55,7 +55,7 @@ pub fn request_body(call: &RemoteCall) -> Value {
         call.inputs.iter().map(|input| (input.name.clone(), input_json(&input.value))).collect();
 
     json!({
-        "spec": "sdp-intents-remote@1",
+        "spec": "intents-remote@1",
         "interface": { "name": call.interface, "version": call.interface_version },
         "implementation": call.implementation,
         "inputs": inputs,

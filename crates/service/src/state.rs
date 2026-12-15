@@ -5,7 +5,7 @@ use intents_spec::cluster::Cluster;
 
 pub struct Service {
     pub chain: CachedRpc,
-    /// Whether `x-sdp-tamper: 1` changes a plan, which only the playground asks for.
+    /// Whether `x-intents-tamper: 1` changes a plan, which only the playground asks for.
     pub allow_tamper: bool,
     pub metrics: Metrics,
     /// The prover that `/v1/intents/prover` forwards to, when the service runs one.

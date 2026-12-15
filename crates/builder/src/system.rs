@@ -145,9 +145,9 @@ mod tests {
     #[test]
     fn derives_the_address_that_the_system_program_derives() {
         let base = Address::from_str_const("9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM");
-        let create = CreateAccountWithSeed { base: &base, seed: "sdp-rent", space: 0, owner: &SYSTEM };
+        let create = CreateAccountWithSeed { base: &base, seed: "intents-rent", space: 0, owner: &SYSTEM };
 
-        assert_eq!(create.address().ok(), Address::create_with_seed(&base, "sdp-rent", &SYSTEM).ok());
+        assert_eq!(create.address().ok(), Address::create_with_seed(&base, "intents-rent", &SYSTEM).ok());
 
         let long = CreateAccountWithSeed { seed: "a seed of more than thirty-two bytes", ..create };
         assert_eq!(long.address(), Err(BuildError::TooLarge));

@@ -1,6 +1,6 @@
-//! `chewing.glass/sdp.registry.createOrganization`: a creator takes an organization's name and names
-//! its authority. While the config gates organizations, only the admin creates one. The rent payer
-//! pays for the account.
+//! `chewing.glass/intents.registry.createOrganization`: a creator takes an organization's name and
+//! names its authority. While the config gates organizations, only the admin creates one. The rent
+//! payer pays for the account.
 //!
 //! The build reads no account. `create_organization` refuses a name that an organization holds, and
 //! a creator that the gate refuses. It accepts an address that holds lamports but no account, so a

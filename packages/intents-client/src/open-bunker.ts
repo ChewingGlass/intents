@@ -4,14 +4,14 @@
 import { type OwnScopeEditRequest, ownScopeEditPlan, type ScopeEditPlan } from "#/own-scope";
 
 const OPEN_INTERFACE = "chewing.glass/bunker.open@^1";
-const OPEN_IMPLEMENTATION = "chewing.glass/sdp.bunker.open@^1";
+const OPEN_IMPLEMENTATION = "chewing.glass/intents.bunker.open@^1";
 
 /// The registry rules that let a scope run the open step: the organization, the interface at any
 /// major version, or the implementation at any version.
 const OPEN_RULES: readonly RegExp[] = [
   /^org:chewing\.glass$/,
   /^interface:chewing\.glass\/bunker\.open@\^\d+$/,
-  /^impl:chewing\.glass\/sdp\.bunker\.open@\d+\.\d+\.\d+$/,
+  /^impl:chewing\.glass\/intents\.bunker\.open@\d+\.\d+\.\d+$/,
 ];
 
 /// Added to the rent of the label book and the entries: the network fee and the relay fee of the open text.
@@ -63,7 +63,7 @@ export function openBunkerPlan(request: OpenBunkerRequest): ScopeEditPlan {
     : null;
 
   return {
-    spec: "sdp-intents@2",
+    spec: "intents@1",
     kind: "plan",
     payers: { fee: request.payer },
     intents: [

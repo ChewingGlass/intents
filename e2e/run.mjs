@@ -71,7 +71,7 @@ const WALLETS = `${OUT}wallets/`;
 const RECEIVERS = `${OUT}receivers/`;
 
 // The service and the CLI reach the test provider and the Jupiter adapter only at these origins.
-process.env.SDP_INTENTS_PROVIDER_ORIGINS = "http://127.0.0.1:8791,http://127.0.0.1:8792";
+process.env.INTENTS_PROVIDER_ORIGINS = "http://127.0.0.1:8791,http://127.0.0.1:8792";
 
 const rpc = rpcClient(RPC);
 const verifier = await Verifier.load(
@@ -281,7 +281,7 @@ const ringTokensReach = (address, mint, amount) => ringReaches(address, (entry) 
 /// How many proofs the service's prover answered, from its metrics.
 async function serviceProofs() {
   const metrics = await fetch(`${SERVICE}/metrics`).then((response) => response.text());
-  const line = metrics.split("\n").find((text) => text.startsWith('sdp_intents_requests_total{route="prover",outcome="ok"}'));
+  const line = metrics.split("\n").find((text) => text.startsWith('intents_requests_total{route="prover",outcome="ok"}'));
 
   return Number(line?.split(" ").at(-1) ?? 0);
 }
@@ -418,7 +418,7 @@ async function runUntilOutcome(first) {
   return answer;
 }
 
-const plan = (payer, intents) => ({ spec: "sdp-intents@2", kind: "plan", payers: { fee: payer.address }, intents });
+const plan = (payer, intents) => ({ spec: "intents@1", kind: "plan", payers: { fee: payer.address }, intents });
 
 /// Prepares a plan of instructions alone, then has the CLI compile it to each version, verify it,
 /// and send it. The service's verifier reads the same bytes that the CLI compiled.
@@ -532,7 +532,7 @@ const FLOWS = {
       plan(payer, [
         {
           interface: "chewing.glass/labels.add@^1",
-          implementation: "chewing.glass/sdp.labels.add@^1",
+          implementation: "chewing.glass/intents.labels.add@^1",
           inputs: { owner: sender.address, addresses: [USDC, receiver.address], labels: ["USDC", "Receiver"], kinds: ["mint", "wallet"] },
         },
       ]),
@@ -947,7 +947,7 @@ const FLOWS = {
     const tamperBuilt = await build(tamperStart.next.spend);
     const tampered = await fetch(`${SERVICE}/v1/intents/continue`, {
       method: "POST",
-      headers: { "content-type": "application/json", "x-sdp-tamper": "1" },
+      headers: { "content-type": "application/json", "x-intents-tamper": "1" },
       body: JSON.stringify({ progress: tamperStart.progress, built: tamperBuilt }),
     }).then((response) => response.json());
     expect(await sendRefusal(tampered, "did not build the spend"), "the wallet refuses a spend that it did not build");

@@ -1,6 +1,6 @@
 [package]
 name = "intents-cli"
-description = "The intents command line: lints SDP intent definitions and prepares intents"
+description = "The intents command line: lints intent definitions and prepares intents"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

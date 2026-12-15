@@ -6,7 +6,7 @@ import { associatedData, IV_LENGTH, RECORD_VERSION } from "@/devnet/passkey-vaul
 /// The length of a PRF output. WebAuthn hashes the salt to 32 bytes and the HMAC gives 32 bytes.
 export const PRF_OUTPUT_LENGTH = 32;
 
-const HKDF_INFO = Uint8Array.from(utf8("sdp-intents/passkey-vault/v1/aes-gcm-256"));
+const HKDF_INFO = Uint8Array.from(utf8("intents/passkey-vault/v1/aes-gcm-256"));
 
 async function wrappingKey(prfOutput: Bytes): Promise<CryptoKey> {
   const material = await crypto.subtle.importKey("raw", prfOutput, "HKDF", false, ["deriveKey"]);

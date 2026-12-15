@@ -215,8 +215,8 @@ fn publish(svm: &mut LiteSVM) -> Result<Organization, Failure> {
 /// The interfaces that the tests read from the definitions, with their Squads implementations: the
 /// config changes, the rejection and the cancellation.
 const FILED_PAIRS: [(&str, &str); 10] = [
-    ("labels.add", "sdp.labels.add"),
-    ("labels.remove", "sdp.labels.remove"),
+    ("labels.add", "intents.labels.add"),
+    ("labels.remove", "intents.labels.remove"),
     ("multisig.reject", "squads.v4.reject"),
     ("multisig.cancel", "squads.v4.cancel"),
     ("multisig.approveConfig", "squads.v4.approveConfig"),
@@ -390,7 +390,7 @@ fn propose(
     let options = options.json();
     let intent = format!(
         r#"{{
-  "spec": "sdp-intents@2",
+  "spec": "intents@1",
   "kind": "intent",
   "interface": "chewing.glass/multisig.propose@^1",
   "implementation": "chewing.glass/squads.v4.propose@^1",
@@ -416,7 +416,7 @@ fn vote_documents(setup: &Setup, vote: Vote, index: u64, fee_payer: &Address) ->
     let verb = vote.verb();
     let intent = format!(
         r#"{{
-  "spec": "sdp-intents@2",
+  "spec": "intents@1",
   "kind": "intent",
   "interface": "chewing.glass/multisig.{verb}@^2",
   "implementation": "chewing.glass/squads.v4.{verb}@^2",
@@ -462,7 +462,7 @@ fn approve_as_proposer(setup: &mut Setup) -> Result<(), Failure> {
 fn witness_documents(setup: &Setup, transfer: Transfer, amount: u64) -> Result<Documents, Failure> {
     let intent = format!(
         r#"{{
-  "spec": "sdp-intents@2",
+  "spec": "intents@1",
   "kind": "intent",
   "interface": "chewing.glass/token.transfer@^1",
   "implementation": "chewing.glass/{}@^1",

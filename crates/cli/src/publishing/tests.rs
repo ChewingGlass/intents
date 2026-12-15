@@ -97,7 +97,7 @@ fn plans_an_empty_registry_in_the_order_that_it_accepts() {
 
     for version in ["1.0.0", "2.0.0"] {
         let interface = format!("publish chewing.glass/registry.setDefinitionPauseAuthority@{version}");
-        let implementation = format!("publish chewing.glass/sdp.registry.setDefinitionPauseAuthority@{version}");
+        let implementation = format!("publish chewing.glass/intents.registry.setDefinitionPauseAuthority@{version}");
         assert!(position(&interface) < position(&implementation));
     }
 
@@ -188,7 +188,7 @@ fn proposals(version: &str, outputs: usize) -> Catalog {
     let outputs = all.get(..outputs).unwrap().join(", ");
     let text = format!(
         r#"{{
-            "spec": "sdp-intents@2", "kind": "interface", "id": "chewing.glass/test.proposals", "version": "{version}",
+            "spec": "intents@1", "kind": "interface", "id": "chewing.glass/test.proposals", "version": "{version}",
             "read": true, "inputs": [{{ "name": "multisig", "type": "address" }}], "outputs": [{outputs}],
             "display": "Open proposals of {{inputs.multisig}}", "postConditions": []
         }}"#

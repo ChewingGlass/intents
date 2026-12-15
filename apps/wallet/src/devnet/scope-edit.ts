@@ -69,7 +69,7 @@ export function intentOf(session: Session, scope: string, edit: ScopeEdit): Inte
 
   return {
     interface: `chewing.glass/${name}@^1`,
-    implementation: `chewing.glass/sdp.${name}@^1`,
+    implementation: `chewing.glass/intents.${name}@^1`,
     inputs: { scope, authority: session.wallet.vault, ...inputs },
   };
 }

@@ -1,5 +1,5 @@
-//! SDP's ring program for Privacy Rings, as a spike (`DESIGN.md`, 4.17, and
-//! `packages/sdp-intents/specs/private-earn-spike.md`). It runs any registry implementation for a
+//! The intents ring program for Privacy Rings, as a spike (`DESIGN.md`, 4.17, and
+//! `packages/intents/specs/private-earn-spike.md`). It runs any registry implementation for a
 //! shielded owner, as one buffer PDA that holds the program's float.
 //!
 //! `execute` passes the owner's spend to the pool's `ring_transact`, then runs an inner intent as

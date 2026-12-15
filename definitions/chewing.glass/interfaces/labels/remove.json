@@ -1,11 +1,11 @@
 {
-  "spec": "sdp-intents@2",
+  "spec": "intents@1",
   "kind": "interface",
   "id": "chewing.glass/labels.remove",
   "version": "1.2.0",
   "index": {
     "approveNewVersions": false,
-    "approvals": { "chewing.glass/sdp.labels.remove": ["1.1.1"] }
+    "approvals": { "chewing.glass/intents.labels.remove": ["1.1.1"] }
   },
   "inputs": [
     { "name": "owner", "type": "address", "signer": true },

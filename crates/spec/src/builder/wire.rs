@@ -7,7 +7,7 @@ use crate::{Address, PodU16, PodU32};
 
 /// The rent payer in a built instruction. No instruction names the fee payer, because the runtime
 /// charges the fee.
-pub const PAYER_RENT_PLACEHOLDER: Address = Address(*b"sdp-intents/payer/rent\0\0\0\0\0\0\0\0\0\0");
+pub const PAYER_RENT_PLACEHOLDER: Address = Address(*b"intents/payer/rent\0\0\0\0\0\0\0\0\0\0\0\0\0\0");
 
 /// Return data holds at most 1,024 bytes. `HashedReadyV1` takes 37 of them.
 pub const MAX_HASHED_TAIL: usize = 987;

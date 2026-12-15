@@ -1,7 +1,7 @@
 //! Governance of the registry through a multisig. The vault is the approve authority of
-//! `program.upgrade`, and a member proposes `chewing.glass/sdp.registry.approve` as a stated intent, so the
-//! proposal's message names the implementation version and the interface. A vote and the execution
-//! take the approval as their witness, and the execution approves the version.
+//! `program.upgrade`, and a member proposes `chewing.glass/intents.registry.approve` as a stated
+//! intent, so the proposal's message names the implementation version and the interface. A vote and
+//! the execution take the approval as their witness, and the execution approves the version.
 
 use anchor_v2_testing::Signer;
 use intents_spec::wire::DocumentKind;
@@ -47,10 +47,10 @@ fn approval_inputs(setup: &Setup) -> String {
 
 /// The proposal of the approval at the next index by `setup.voter`.
 fn propose_approval(setup: &Setup, fee_payer: &Address) -> Result<Plan, Failure> {
-    let transaction = stated_text("registry.approve", "sdp.registry.approve", &approval_inputs(setup));
+    let transaction = stated_text("registry.approve", "intents.registry.approve", &approval_inputs(setup));
     let mut catalog = catalog(&setup.organization);
     catalog.compile_interface(&read("interfaces/registry/approve")?).map_err(report)?;
-    catalog.compile_implementation(&read("implementations/sdp/registry/approve")?).map_err(report)?;
+    catalog.compile_implementation(&read("implementations/intents/registry/approve")?).map_err(report)?;
 
     propose(setup, catalog, &transaction, fee_payer, &[], &ProposalOptions::default())
 }
@@ -81,7 +81,7 @@ fn a_member_proposes_approves_and_executes_a_registry_approval() {
 
     let plan = propose_approval(&setup, &member.pubkey()).unwrap();
     let proposed =
-        format!("propose tx 2 of {} as {}\n  chewing.glass/sdp.registry.approve@", setup.multisig, setup.voter);
+        format!("propose tx 2 of {} as {}\n  chewing.glass/intents.registry.approve@", setup.multisig, setup.voter);
     let checks = format!("own approval\"\n  {CHECKED}\n\n");
     assert!(plan.message.contains(&format!("\n  {approval}")) && plan.message.contains(&checks), "{}", plan.message);
     assert!(plan.message.contains(&proposed), "{}", plan.message);
@@ -103,11 +103,14 @@ fn a_member_proposes_approves_and_executes_a_registry_approval() {
 #[test]
 fn a_member_moves_the_registry_admin_that_the_vault_holds() {
     let (mut setup, member) = keypair_setup(INITIATE | VOTE | EXECUTE).unwrap();
-    let operation = ("registry.setAdmin", "sdp.registry.setAdmin");
+    let operation = ("registry.setAdmin", "intents.registry.setAdmin");
     let mut catalog = catalog(&setup.organization);
     let interface = catalog.compile_interface(&read("interfaces/registry/setAdmin").unwrap()).unwrap().bytes.clone();
-    let implementation =
-        catalog.compile_implementation(&read("implementations/sdp/registry/setAdmin").unwrap()).unwrap().bytes.clone();
+    let implementation = catalog
+        .compile_implementation(&read("implementations/intents/registry/setAdmin").unwrap())
+        .unwrap()
+        .bytes
+        .clone();
     let named = |name, document| crate::fixture::Named { name, document };
     let (interface, implementation) = (named(operation.0, &interface), named(operation.1, &implementation));
     setup.organization.publish_approved(&mut setup.svm, &interface, &implementation).unwrap();

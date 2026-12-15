@@ -90,7 +90,7 @@ describe("a new wallet's scope", () => {
     expect(openedIntents()).toEqual([
       {
         interface: "chewing.glass/bunker.open@^1",
-        implementation: "chewing.glass/sdp.bunker.open@^1",
+        implementation: "chewing.glass/intents.bunker.open@^1",
         inputs: { owner: "vault", name: "Bunker 0" },
       },
     ]);

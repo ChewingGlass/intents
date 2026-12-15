@@ -1,12 +1,12 @@
 {
-  "spec": "sdp-intents@2",
+  "spec": "intents@1",
   "kind": "interface",
   "id": "chewing.glass/registry.setOrganizationsGated",
   "version": "1.0.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/sdp.registry.setOrganizationsGated": [
+      "chewing.glass/intents.registry.setOrganizationsGated": [
         "1.0.1"
       ]
     }

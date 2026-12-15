@@ -250,7 +250,7 @@ mod tests {
 
     fn intent(catalog: &Catalog, interface: &str, implementation: &str, inputs: &str) -> Vec<u8> {
         let text = format!(
-            r#"{{ "spec": "sdp-intents@2", "kind": "intent", "interface": "chewing.glass/{interface}",
+            r#"{{ "spec": "intents@1", "kind": "intent", "interface": "chewing.glass/{interface}",
                 "implementation": "chewing.glass/{implementation}", "inputs": {inputs} }}"#
         );
 

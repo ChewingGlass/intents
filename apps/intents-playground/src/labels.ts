@@ -107,13 +107,13 @@ export function batches(entries: LabelEntry[]): LabelEntry[][] {
 /// text and pays the fee.
 export function labelsAddRequest(systemWallet: string, owner: string, entries: LabelEntry[]) {
   return {
-    spec: "sdp-intents@2",
+    spec: "intents@1",
     kind: "plan",
     payers: { fee: owner },
     intents: [
       {
         interface: "chewing.glass/labels.add@^1",
-        implementation: "chewing.glass/sdp.labels.add@^1",
+        implementation: "chewing.glass/intents.labels.add@^1",
         inputs: {
           owner: systemWallet,
           addresses: entries.map((entry) => entry.address),

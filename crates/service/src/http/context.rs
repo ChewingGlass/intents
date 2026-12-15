@@ -31,7 +31,7 @@ impl FromRequestParts<Arc<Service>> for RequestContext {
     async fn from_request_parts(parts: &mut Parts, service: &Arc<Service>) -> Result<Self, Self::Rejection> {
         Ok(Self {
             service: Arc::clone(service),
-            tamper: service.allow_tamper && parts.headers.get("x-sdp-tamper").is_some_and(|value| value == "1"),
+            tamper: service.allow_tamper && parts.headers.get("x-intents-tamper").is_some_and(|value| value == "1"),
         })
     }
 }

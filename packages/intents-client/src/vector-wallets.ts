@@ -184,7 +184,7 @@ class VectorPageController {
     this.wallets = answer.wallets;
     this.selected.replaceChildren(
       ...this.wallets.map((wallet) => {
-        const known = window.localStorage.getItem(`sdp:vector-label:${wallet.address}`);
+        const known = window.localStorage.getItem(`intents:vector-label:${wallet.address}`);
         return new Option(
           known ?? `Wallet ${wallet.index} · ${wallet.systemWallet}`,
           wallet.address
@@ -330,7 +330,7 @@ class VectorPageController {
           }
         : {
             interface: "chewing.glass/labels.add@^1",
-            implementation: "chewing.glass/sdp.labels.add@^1",
+            implementation: "chewing.glass/intents.labels.add@^1",
             inputs: {
               owner: wallet.systemWallet,
               addresses: [wallet.systemWallet],
@@ -341,7 +341,7 @@ class VectorPageController {
     const review = this.page.review;
     if (review === undefined) throw new Error("This page has no text review, so it cannot sign.");
 
-    const plan = { spec: "sdp-intents@2", kind: "plan", payers: { fee: payer }, intents: [intent] };
+    const plan = { spec: "intents@1", kind: "plan", payers: { fee: payer }, intents: [intent] };
     const preview = await post<Preview>(this.page.service, "/v1/vector-wallets/prepare", {
       wallet: wallet.address,
       plan,
@@ -399,8 +399,8 @@ class VectorPageController {
     );
     this.status.textContent = `Confirmed ${await this.send(result.messageBytes)}`;
     const saved = this.label.value.trim();
-    if (saved !== "" && preview.text.startsWith("chewing.glass/sdp.labels.add")) {
-      window.localStorage.setItem(`sdp:vector-label:${preview.wallet}`, saved);
+    if (saved !== "" && preview.text.startsWith("chewing.glass/intents.labels.add")) {
+      window.localStorage.setItem(`intents:vector-label:${preview.wallet}`, saved);
       const option = this.selected.selectedOptions.item(0);
       if (option !== null) option.textContent = saved;
     }
@@ -429,7 +429,7 @@ interface ScopeSetupChoice {
 const RECORDED_LIMIT = 50;
 
 function recordedKey(owner: string): string {
-  return `sdp:vector-wallets:${owner}`;
+  return `intents:vector-wallets:${owner}`;
 }
 
 function recordedWallets(owner: string): string[] {

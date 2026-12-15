@@ -16,7 +16,7 @@ const UPGRADEABLE_LOADER: Address = Address::from_str_const("BPFLoaderUpgradeab1
 
 /// The domain of the hash of `execute` and `execute_private`. `programs/private-earn/src/call.rs`
 /// holds the same.
-const EXECUTE_ACTION: &[u8] = b"sdp-ring/execute/v1";
+const EXECUTE_ACTION: &[u8] = b"intents-ring/execute/v1";
 
 pub fn ring_config() -> Address {
     Address::find_program_address(&[b"ring_auth"], &PROGRAM).0

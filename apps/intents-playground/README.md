@@ -2,7 +2,7 @@
 
 An explorer for the intents registry: an interface is an endpoint, an implementation is a
 provider behind it, and an intent is the request. It reads the registry on a local surfnet through
-`intents-service`. `packages/sdp-intents/DESIGN.md`, section 4.14, describes it. A devnet build
+`intents-service`. `packages/intents/DESIGN.md`, section 4.14, describes it. A devnet build
 runs at `registry.chewing.glass`, as "Hosted on devnet" below says.
 
 The backend's [source guide](../../crates/service/README.md) describes its controllers, request contracts, and service operations.

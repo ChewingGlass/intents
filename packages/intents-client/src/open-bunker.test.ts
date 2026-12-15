@@ -11,7 +11,7 @@ describe("openBunkerPlan", () => {
     expect(plan.intents).toEqual([
       {
         interface: "chewing.glass/bunker.open@^1",
-        implementation: "chewing.glass/sdp.bunker.open@^1",
+        implementation: "chewing.glass/intents.bunker.open@^1",
         inputs: { owner: "System1", name: "Bunker 2" },
       },
     ]);
@@ -60,7 +60,7 @@ describe("permitsBunkerOpen", () => {
   it("accepts the organization, the interface and the implementation", () => {
     expect(permitsBunkerOpen(["org:chewing.glass"])).toBe(true);
     expect(permitsBunkerOpen(["interface:chewing.glass/bunker.open@^1"])).toBe(true);
-    expect(permitsBunkerOpen(["impl:chewing.glass/sdp.bunker.open@1.0.0"])).toBe(true);
+    expect(permitsBunkerOpen(["impl:chewing.glass/intents.bunker.open@1.0.0"])).toBe(true);
   });
 
   it("refuses a scope that names neither", () => {

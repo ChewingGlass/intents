@@ -1,6 +1,6 @@
 [package]
 name = "intents-render"
-description = "The text of an SDP intent that a signer reads, rendered the same way offchain and in a program"
+description = "The text of an intent that a signer reads, rendered the same way offchain and in a program"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

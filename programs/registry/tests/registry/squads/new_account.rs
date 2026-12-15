@@ -22,7 +22,7 @@ use crate::vector as fixture;
 /// A transfer to the new account, then an assign of it to `owner`. Both need the new account's
 /// signature, and neither fails when the account holds lamports already.
 const ACCOUNT_CREATE: &str = r#"{
-  "spec": "sdp-intents@2",
+  "spec": "intents@1",
   "kind": "interface",
   "id": "chewing.glass/account.create",
   "version": "1.0.0",
@@ -42,7 +42,7 @@ const ACCOUNT_CREATE: &str = r#"{
 }"#;
 
 const SYSTEM_ACCOUNT_CREATE: &str = r#"{
-  "spec": "sdp-intents@2",
+  "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/system.account.create",
   "version": "1.0.0",
@@ -98,7 +98,7 @@ struct Creation<'c> {
 
 fn create_documents(setup: &Setup, creation: &Creation<'_>) -> Result<Documents, Failure> {
     let intent = format!(
-        r#"{{ "spec": "sdp-intents@2", "kind": "intent", "interface": "chewing.glass/account.create@^1",
+        r#"{{ "spec": "intents@1", "kind": "intent", "interface": "chewing.glass/account.create@^1",
               "implementation": "chewing.glass/system.account.create@^1", "inputs": {} }}"#,
         account_inputs(creation.payer, creation.account, creation.owner)
     );

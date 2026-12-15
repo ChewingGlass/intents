@@ -1,7 +1,7 @@
-//! `chewing.glass/sdp.registry.setAuthority`: an authority hands its role to another key. The role is
-//! `update` or `approve` of a document, or `organization` of an organization, which the document
-//! argument then names, such as `chewing.glass`. An index whose new authority is absent follows the
-//! organization authority, and the message says so.
+//! `chewing.glass/intents.registry.setAuthority`: an authority hands its role to another key. The
+//! role is `update` or `approve` of a document, or `organization` of an organization, which the
+//! document argument then names, such as `chewing.glass`. An index whose new authority is absent
+//! follows the organization authority, and the message says so.
 
 use anchor_lang::prelude::*;
 use anchor_lang::InstructionData;

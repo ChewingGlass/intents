@@ -45,7 +45,7 @@ impl EndpointPolicy {
     }
 }
 
-const LOCAL_ORIGINS: &str = "SDP_INTENTS_PROVIDER_ORIGINS";
+const LOCAL_ORIGINS: &str = "INTENTS_PROVIDER_ORIGINS";
 
 #[derive(Default)]
 struct LocalOrigins(Vec<reqwest::Url>);

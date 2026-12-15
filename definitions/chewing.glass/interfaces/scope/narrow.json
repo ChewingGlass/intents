@@ -1,12 +1,12 @@
 {
-  "spec": "sdp-intents@2",
+  "spec": "intents@1",
   "kind": "interface",
   "id": "chewing.glass/scope.narrow",
   "version": "1.0.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/sdp.scope.narrow": [
+      "chewing.glass/intents.scope.narrow": [
         "1.0.0"
       ]
     }

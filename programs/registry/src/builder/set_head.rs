@@ -1,5 +1,5 @@
-//! `chewing.glass/sdp.registry.setHead`: the update authority makes a published version the head of its
-//! document. The message names the head that it replaces.
+//! `chewing.glass/intents.registry.setHead`: the update authority makes a published version the
+//! head of its document. The message names the head that it replaces.
 
 use anchor_lang::prelude::*;
 use anchor_lang::InstructionData;

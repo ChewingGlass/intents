@@ -1,8 +1,8 @@
-// What the playground explains about the chain: SDP's own programs' errors, explorer links, and
+// What the playground explains about the chain: the intents programs' errors, explorer links, and
 // amounts. The chosen organizations' lists name programs, mints and vaults (`names.ts`).
 
 /// The custom errors that the playground's attacks end in, by program, then by code. The programs
-/// are SDP's registry, which also checks the postconditions.
+/// are the intents registry, which also checks the postconditions.
 const PROGRAM_ERRORS: Record<string, Record<string, string>> = {
   RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky: {
     "0x1784":

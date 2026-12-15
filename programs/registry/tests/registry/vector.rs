@@ -132,7 +132,7 @@ impl Setup {
         let recipient = self.recipient;
         let memo = if mint == Address::default() { "" } else { r#", "memo": null"# };
         let request = format!(
-            r#"{{"spec":"sdp-intents@2","kind":"intent","interface":"chewing.glass/token.transfer@^1",
+            r#"{{"spec":"intents@1","kind":"intent","interface":"chewing.glass/token.transfer@^1",
                 "implementation":"chewing.glass/{implementation}@^1",
                 "inputs":{{"from":"{from}","to":"{recipient}","mint":"{mint}","amount":"{amount}"{memo}}}}}"#
         );

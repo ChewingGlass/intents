@@ -203,7 +203,7 @@
   },
   "document {\"id\":\"chewing.glass/system.token.payment\",\"version\":\"1.0.2\"}": {
     "answer": {
-      "spec": "sdp-intents@2",
+      "spec": "intents@1",
       "kind": "implementation",
       "id": "chewing.glass/system.token.payment",
       "version": "1.0.2",

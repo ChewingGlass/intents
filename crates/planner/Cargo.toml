@@ -1,6 +1,6 @@
 [package]
 name = "intents-planner"
-description = "Turns an SDP intent into a plan, asking its caller for each fetch and simulation"
+description = "Turns an intent into a plan, asking its caller for each fetch and simulation"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

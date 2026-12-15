@@ -19,10 +19,10 @@ use super::*;
 const MAXIMUM_AGE: u32 = 300;
 const WIDEN: &str = include_str!("../../../../../definitions/chewing.glass/interfaces/scope/widen.json");
 const WIDEN_RECIPE: &str =
-    include_str!("../../../../../definitions/chewing.glass/implementations/sdp/scope/widen.json");
+    include_str!("../../../../../definitions/chewing.glass/implementations/intents/scope/widen.json");
 const NARROW: &str = include_str!("../../../../../definitions/chewing.glass/interfaces/scope/narrow.json");
 const NARROW_RECIPE: &str =
-    include_str!("../../../../../definitions/chewing.glass/implementations/sdp/scope/narrow.json");
+    include_str!("../../../../../definitions/chewing.glass/implementations/intents/scope/narrow.json");
 const MIGRATE: &str = include_str!("../../../../../definitions/chewing.glass/interfaces/vector/migrate.json");
 const MIGRATE_RECIPE: &str =
     include_str!("../../../../../definitions/chewing.glass/implementations/vector/account/migrate.json");
@@ -30,7 +30,7 @@ const MIGRATE_OWN_RECIPE: &str =
     include_str!("../../../../../definitions/chewing.glass/implementations/vector/account/migrateOwn.json");
 
 /// The scope defaults that allow only the `scope.widen` implementation.
-const WIDEN_ONLY: [&str; 1] = ["impl:chewing.glass/sdp.scope.widen@1.0.0"];
+const WIDEN_ONLY: [&str; 1] = ["impl:chewing.glass/intents.scope.widen@1.0.0"];
 
 pub(super) fn address(system: &Address) -> Address {
     Address::find_program_address(&[SCOPE_SEED, system.as_ref()], &registry::ID).0
@@ -287,7 +287,7 @@ fn a_wallet_widens_its_own_scope_without_a_migrate() {
     let scope = address(&system);
     let inputs = format!(r#"{{"authority":"{system}","scope":"{scope}","entries":["org:chewing.glass"]}}"#);
     let published = acting.published_copy();
-    acting.run(&published, ("scope.widen", "sdp.scope.widen"), &inputs).unwrap();
+    acting.run(&published, ("scope.widen", "intents.scope.widen"), &inputs).unwrap();
     assert_eq!(rules_of(&acting.setup.svm.get_account(&scope).unwrap().data).len(), 2);
     assert_eq!(acting.setup.scope, None);
 
@@ -301,8 +301,11 @@ fn a_wallet_widens_its_own_scope_without_a_migrate() {
 
 #[test]
 fn an_own_wallet_adds_and_removes_entries_with_one_signed_text() {
-    let defaults =
-        ["impl:chewing.glass/sdp.scope.widen@1.0.0", "impl:chewing.glass/sdp.scope.narrow@1.0.0", "org:solana.org"];
+    let defaults = [
+        "impl:chewing.glass/intents.scope.widen@1.0.0",
+        "impl:chewing.glass/intents.scope.narrow@1.0.0",
+        "org:solana.org",
+    ];
     let mut acting = Acting::new(&defaults, WIDEN, WIDEN_RECIPE).unwrap();
     let widen = acting.published_copy();
     let narrow = publish_beside(&mut acting.setup, NARROW, NARROW_RECIPE).unwrap();
@@ -321,8 +324,8 @@ fn an_own_wallet_adds_and_removes_entries_with_one_signed_text() {
     let widen_inputs = format!(r#"{{"authority":"{system}","scope":"{scope}","entries":["org:chewing.glass"]}}"#);
     let narrow_inputs = format!(r#"{{"authority":"{system}","scope":"{scope}","remove":["org:solana.org"]}}"#);
     let plans = [
-        plan(&acting, &widen, ("scope.widen", "sdp.scope.widen"), &widen_inputs),
-        plan(&acting, &narrow, ("scope.narrow", "sdp.scope.narrow"), &narrow_inputs),
+        plan(&acting, &widen, ("scope.widen", "intents.scope.widen"), &widen_inputs),
+        plan(&acting, &narrow, ("scope.narrow", "intents.scope.narrow"), &narrow_inputs),
     ];
 
     let statement = acting.setup.prepare_flow(&plans).unwrap();
@@ -335,7 +338,11 @@ fn an_own_wallet_adds_and_removes_entries_with_one_signed_text() {
 
     assert_eq!(
         rules_of(&acting.setup.svm.get_account(&scope).unwrap().data),
-        ["impl:chewing.glass/sdp.scope.narrow@1.0.0", "impl:chewing.glass/sdp.scope.widen@1.0.0", "org:chewing.glass",]
+        [
+            "impl:chewing.glass/intents.scope.narrow@1.0.0",
+            "impl:chewing.glass/intents.scope.widen@1.0.0",
+            "org:chewing.glass",
+        ]
     );
     sol_send(&mut acting.setup).unwrap();
 }

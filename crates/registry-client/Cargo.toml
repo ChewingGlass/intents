@@ -1,6 +1,6 @@
 [package]
 name = "intents-registry-client"
-description = "The SDP registry's instructions, addresses, and accounts, with no Anchor and no IO"
+description = "The intents registry's instructions, addresses, and accounts, with no Anchor and no IO"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

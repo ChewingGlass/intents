@@ -93,7 +93,7 @@ pub struct Swap {
 pub fn swap_documents(wallets: &Wallets, swap: &Swap) -> Result<Documents, String> {
     let intent = format!(
         r#"{{
-  "spec": "sdp-intents@2",
+  "spec": "intents@1",
   "kind": "intent",
   "interface": "chewing.glass/token.swap@^1",
   "implementation": "chewing.glass/orca.whirlpools.swap@^1",

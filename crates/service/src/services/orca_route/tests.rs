@@ -150,7 +150,7 @@ fn no_priced_pool_is_no_route() {
 async fn a_refusal_answers_in_the_remote_form() {
     let service = service_with(MocksMap::default());
     let body = json!({
-        "spec": "sdp-intents-remote@1",
+        "spec": "intents-remote@1",
         "inputs": { "sell": DEVNET_USDC, "buy": "11111111111111111111111111111111", "amount": "0" },
     });
 

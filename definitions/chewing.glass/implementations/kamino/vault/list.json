@@ -1,12 +1,12 @@
 {
-  "spec": "sdp-intents@2",
+  "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/kamino.vault.list",
   "version": "1.0.1",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/vault.list@^1",
   "annotations": {
-    "endpoint": "The local adapter of the prototype, adapters/jupiter.mjs, which lists the vaults from Kamino's public API. A published implementation names SDP's hosted adapter."
+    "endpoint": "The local adapter of the prototype, adapters/jupiter.mjs, which lists the vaults from Kamino's public API. A published implementation names a hosted adapter."
   },
   "message": "Kamino vaults of {inputs.asset}, as Kamino's API lists them",
   "recipe": {

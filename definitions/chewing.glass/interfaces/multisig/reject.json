@@ -1,5 +1,5 @@
 {
-  "spec": "sdp-intents@2",
+  "spec": "intents@1",
   "kind": "interface",
   "id": "chewing.glass/multisig.reject",
   "version": "1.0.0",

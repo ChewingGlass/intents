@@ -37,12 +37,12 @@ impl Metrics {
 
     pub fn render(&self, calls: RpcCalls, footprint: Footprint) -> String {
         let routes = self.routes.lock().unwrap_or_else(PoisonError::into_inner).clone();
-        let mut text = String::from("# TYPE sdp_intents_requests_total counter\n");
+        let mut text = String::from("# TYPE intents_requests_total counter\n");
 
         for (key, totals) in &routes {
             let labels = format!("route=\"{}\",outcome=\"{}\"", key.route, key.outcome);
-            let _ = writeln!(text, "sdp_intents_requests_total{{{labels}}} {}", totals.requests);
-            let _ = writeln!(text, "sdp_intents_request_microseconds_total{{{labels}}} {}", totals.microseconds);
+            let _ = writeln!(text, "intents_requests_total{{{labels}}} {}", totals.requests);
+            let _ = writeln!(text, "intents_request_microseconds_total{{{labels}}} {}", totals.microseconds);
         }
 
         let rpc = [
@@ -57,15 +57,15 @@ impl Metrics {
             ("getTransaction", calls.get_transaction),
             ("getGenesisHash", calls.get_genesis_hash),
         ];
-        text.push_str("# TYPE sdp_intents_rpc_calls_total counter\n");
+        text.push_str("# TYPE intents_rpc_calls_total counter\n");
         rpc.iter().for_each(|(method, count)| {
-            let _ = writeln!(text, "sdp_intents_rpc_calls_total{{method=\"{method}\"}} {count}");
+            let _ = writeln!(text, "intents_rpc_calls_total{{method=\"{method}\"}} {count}");
         });
 
-        let _ = writeln!(text, "sdp_intents_cache_reads_total{{result=\"hit\"}} {}", calls.cache_hits);
-        let _ = writeln!(text, "sdp_intents_cache_reads_total{{result=\"miss\"}} {}", calls.cache_misses);
-        let _ = writeln!(text, "sdp_intents_subscription_restarts_total {}", calls.subscription_restarts);
-        let _ = writeln!(text, "sdp_intents_rpc_budget_exceeded_total {}", calls.budget_exceeded);
+        let _ = writeln!(text, "intents_cache_reads_total{{result=\"hit\"}} {}", calls.cache_hits);
+        let _ = writeln!(text, "intents_cache_reads_total{{result=\"miss\"}} {}", calls.cache_misses);
+        let _ = writeln!(text, "intents_subscription_restarts_total {}", calls.subscription_restarts);
+        let _ = writeln!(text, "intents_rpc_budget_exceeded_total {}", calls.budget_exceeded);
 
         let held = [
             ("entries", footprint.entries),
@@ -76,9 +76,9 @@ impl Metrics {
             ("pinned", footprint.follows.pinned),
             ("live", footprint.follows.live),
         ];
-        text.push_str("# TYPE sdp_intents_cache_held gauge\n");
+        text.push_str("# TYPE intents_cache_held gauge\n");
         held.iter().for_each(|(kind, count)| {
-            let _ = writeln!(text, "sdp_intents_cache_held{{kind=\"{kind}\"}} {count}");
+            let _ = writeln!(text, "intents_cache_held{{kind=\"{kind}\"}} {count}");
         });
 
         text

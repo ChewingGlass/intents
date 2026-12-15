@@ -52,7 +52,7 @@ fn an_interface_cannot_state_invokes_only() {
 }
 
 const QUOTE: &str = r#"{
-  "spec": "sdp-intents@2", "kind": "interface", "id": "chewing.glass/token.transfer.quote", "version": "1.0.0",
+  "spec": "intents@1", "kind": "interface", "id": "chewing.glass/token.transfer.quote", "version": "1.0.0",
   "read": true,
   "inputs": [
     { "name": "mint", "type": "mint" },
@@ -220,7 +220,7 @@ fn keywords_are_lowercase_words_other_than_the_verb() {
 }
 
 const STORED_INTENT: &str = r#"{
-  "spec": "sdp-intents@2", "kind": "interface", "id": "chewing.glass/multisig.storedIntent", "version": "2.0.0",
+  "spec": "intents@1", "kind": "interface", "id": "chewing.glass/multisig.storedIntent", "version": "2.0.0",
   "read": true,
   "inputs": [{ "name": "multisig", "type": "address" }],
   "outputs": [

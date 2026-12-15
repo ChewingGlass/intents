@@ -1,6 +1,6 @@
 [package]
 name = "intents-verifier-wasm"
-description = "The SDP transaction verifier as a WebAssembly module, for `@intents/verifier`"
+description = "The intents transaction verifier as a WebAssembly module, for `@intents/verifier`"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

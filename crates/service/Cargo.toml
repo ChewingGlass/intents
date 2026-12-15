@@ -1,6 +1,6 @@
 [package]
 name = "intents-service"
-description = "The SDP intents planner behind an HTTP API, over a cached view of the chain"
+description = "The intents planner behind an HTTP API, over a cached view of the chain"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

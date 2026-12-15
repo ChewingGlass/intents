@@ -57,7 +57,7 @@ fn attempt(
     let implementation_id = format!("{}@{}", implementation.id, implementation.version);
     let implementation_bytes = implementation.bytes.clone();
     let intent = json!({
-        "spec": "sdp-intents@2", "kind": "intent", "interface": interface_id,
+        "spec": "intents@1", "kind": "intent", "interface": interface_id,
         "implementation": implementation_id, "inputs": inputs,
     });
     let intent = catalog.compile_intent(&intent.to_string()).unwrap().bytes;
@@ -184,7 +184,7 @@ fn a_kamino_quote_refuses_an_asset_that_the_reserve_does_not_lend() {
 /// A read of `token.swap.quote` whose `minOut` is `expression`, with every input from the test.
 fn computed(expression: serde_json::Value, slippage_bps: u16) -> Result<serde_json::Value, PlanError> {
     let implementation = json!({
-        "spec": "sdp-intents@2", "kind": "implementation", "id": "chewing.glass/test.ensure.quote",
+        "spec": "intents@1", "kind": "implementation", "id": "chewing.glass/test.ensure.quote",
         "version": "1.0.0", "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
         "implements": "chewing.glass/token.swap.quote@^1",
         "message": "quote {outputs.minOut} of {inputs.buy} for {inputs.amount} of {inputs.sell} less {inputs.slippageBps} bps",
@@ -269,7 +269,7 @@ fn a_rent_sysvar_with_another_threshold_fails_the_read() {
     let implementation =
         catalog.compile_implementation(&definition("implementations/token2022/create/quote")).unwrap().bytes.clone();
     let intent = json!({
-        "spec": "sdp-intents@2", "kind": "intent", "interface": "chewing.glass/token.create.quote@1.0.0",
+        "spec": "intents@1", "kind": "intent", "interface": "chewing.glass/token.create.quote@1.0.0",
         "implementation": "chewing.glass/token2022.create.quote@1.0.1",
         "inputs": { "name": "a", "symbol": "b", "uri": "c" },
     });

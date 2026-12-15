@@ -1,4 +1,4 @@
-//! The binary form of SDP intents: interfaces, implementations, and intents.
+//! The binary form of intents: interfaces, implementations, and intents.
 //!
 //! Read a document with its view. [`Interface::parse`], [`Implementation::parse`], and
 //! [`Intent::parse`] validate the bytes once, then each accessor returns entries in place. An entry
@@ -26,7 +26,7 @@
 //!
 //! [`wire`] holds the stored layouts, which a writer such as `intents-compiler` lays out.
 //! [`builder`] holds what a builder program returns. The design is in
-//! `packages/sdp-intents/DESIGN.md`, sections 4.2 and 4.9.
+//! `packages/intents/DESIGN.md`, sections 4.2 and 4.9.
 //!
 //! An item that no program calls builds only off chain, under `cfg(not(target_os = "solana"))`.
 //! A program that calls one does not compile.

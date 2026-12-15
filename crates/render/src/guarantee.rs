@@ -258,7 +258,7 @@ impl<C: Chain> Values<'_, '_, C> {
 
         match known {
             Some(name) => name.to_string(),
-            None if *program == REGISTRY_PROGRAM => "the SDP registry".to_string(),
+            None if *program == REGISTRY_PROGRAM => "the intents registry".to_string(),
             None => self.name(program),
         }
     }

@@ -1,7 +1,7 @@
-//! `chewing.glass/sdp.registry.addLabels` and `removeLabels`: the authority of an organization changes
-//! one of its labels lists. The list is the PDA of the organization and the hash of the list's name.
-//! An add pays the rent of the entries that it adds with the rent payer, and a removal returns the
-//! rent of the entries that it drops to the authority.
+//! `chewing.glass/intents.registry.addLabels` and `removeLabels`: the authority of an organization
+//! changes one of its labels lists. The list is the PDA of the organization and the hash of the
+//! list's name. An add pays the rent of the entries that it adds with the rent payer, and a removal
+//! returns the rent of the entries that it drops to the authority.
 //!
 //! The build reads no account. `add_labels` and `remove_labels` check the authority, the lengths
 //! of the lists, and each label.

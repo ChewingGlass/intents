@@ -12,7 +12,7 @@
 apiVersion: serving.knative.dev/v1
 kind: Service
 metadata:
-  name: sdp-intents-service
+  name: intents-service
   annotations:
     run.googleapis.com/ingress: all
 spec:

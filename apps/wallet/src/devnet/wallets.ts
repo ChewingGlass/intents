@@ -19,7 +19,7 @@ import { SIGN_OWNER_TEXT } from "@/devnet/owner-text-wallet";
 
 const SIGN_MESSAGE = "solana:signMessage";
 
-const WALLET_STORAGE_KEY = "sdp:wallet";
+const WALLET_STORAGE_KEY = "intents:wallet";
 
 export const walletClient = createClient().use(
   walletWithoutSigner({ chain: "solana:devnet", storageKey: WALLET_STORAGE_KEY })
@@ -56,7 +56,7 @@ export async function connectWallet(wallet: UiWallet): Promise<OwnerSigner> {
 }
 
 /// The connected wallet as the owner. A wallet with `solana:signMessage` signs as an Ed25519 owner.
-/// A wallet with `sdp:signOwnerText` signs as the kind that its feature names.
+/// A wallet with `intents:signOwnerText` signs as the kind that its feature names.
 export function ownerOf(connection: OwnerConnection): OwnerSigner {
   const { account, wallet } = connection;
 
@@ -93,7 +93,7 @@ function ed25519Signer(connection: OwnerConnection): TextSigner {
   };
 }
 
-/// Signs through `sdp:signOwnerText`, in the raw-text form only: the off-chain message header
+/// Signs through `intents:signOwnerText`, in the raw-text form only: the off-chain message header
 /// names a 32-byte Ed25519 signer.
 function ownerTextSigner(connection: OwnerConnection): TextSigner {
   const { name } = connection.wallet;
@@ -112,7 +112,7 @@ function ownerTextSigner(connection: OwnerConnection): TextSigner {
   };
 }
 
-/// The first output of an `sdp:signOwnerText` call for `message`, which must be of `kind` and
+/// The first output of an `intents:signOwnerText` call for `message`, which must be of `kind` and
 /// sign `message` as given.
 export function readOwnerTextSignature(
   wallet: string,

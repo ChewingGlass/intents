@@ -374,7 +374,7 @@ export function prepareBody({
     relay,
     ...(signatureWriter === undefined ? {} : { signatureWriter }),
     plan: {
-      spec: "sdp-intents@2",
+      spec: "intents@1",
       kind: "plan",
       ...(relay ? {} : { payers: { fee: feePayer } }),
       intents,

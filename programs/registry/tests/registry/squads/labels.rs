@@ -182,12 +182,12 @@ fn the_owner_labels_a_vault_vault_0() {
     let vault = member.squads.voter;
     write_book(&mut member.squads, &vault, &[]).unwrap();
     let interface = read("interfaces/labels.add").unwrap();
-    let implementation = read("implementations/sdp.labels.add").unwrap();
+    let implementation = read("implementations/intents.labels.add").unwrap();
     let fee_payer = member.payer().pubkey();
     let plan_add = |setup: &Setup, address: &Address| {
         let intent = format!(
-            r#"{{ "spec": "sdp-intents@2", "kind": "intent", "interface": "chewing.glass/labels.add@^1",
-                 "implementation": "chewing.glass/sdp.labels.add@^1",
+            r#"{{ "spec": "intents@1", "kind": "intent", "interface": "chewing.glass/labels.add@^1",
+                 "implementation": "chewing.glass/intents.labels.add@^1",
                  "inputs": {{ "owner": "{vault}", "addresses": ["{address}"], "labels": ["Vault 0"], "kinds": ["wallet"] }} }}"#
         );
         let documents =

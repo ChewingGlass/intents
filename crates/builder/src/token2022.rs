@@ -2,9 +2,9 @@
 //!
 //! - [`transfer_checked`] adds a whole transfer between two owners' ATAs: an idempotent create of the
 //!   destination ATA, the memo, and `transferChecked` with the accounts of the mint's hook.
-//! - [`preconditions::check`] refuses a transfer that Token-2022 fails or that SDP does not support,
-//!   so a caller gets a [`Refusal`] instead of a failed simulation. [`MintRules`] reads what the
-//!   mint's extensions require of any transfer.
+//! - [`preconditions::check`] refuses a transfer that Token-2022 fails or that the builder does not
+//!   support, so a caller gets a [`Refusal`] instead of a failed simulation. [`MintRules`] reads
+//!   what the mint's extensions require of any transfer.
 //! - [`hook_accounts`] resolves the extra accounts of a transfer hook over `MoreAccounts` rounds, for
 //!   a transfer that another program makes, such as a swap into a pool's vault.
 //! - [`token_data`] reads mints and token accounts with extensions in place.

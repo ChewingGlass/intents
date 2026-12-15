@@ -645,7 +645,7 @@ fn publish_refuses_a_version_whose_message_leaves_out_an_input() {
 fn remote_text(version: &str) -> String {
     format!(
         r#"{{
-  "spec": "sdp-intents@2", "kind": "implementation", "id": "chewing.glass/system.token.transfer", "version": "{version}",
+  "spec": "intents@1", "kind": "implementation", "id": "chewing.glass/system.token.transfer", "version": "{version}",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d", "implements": "chewing.glass/token.transfer@^1",
   "message": "transfer {{inputs.amount}} of {{inputs.mint}} to {{inputs.to}} by an endpoint; memo {{inputs.memo}}",
   "recipe": {{ "kind": "remote", "url": "https://example.invalid", "returns": "instructions" }},
@@ -703,7 +703,7 @@ pub fn flow_catalog(
 ) -> Result<(intents_compiler::Catalog, Vec<u8>), Failure> {
     let text = format!(
         r#"{{
-  "spec": "sdp-intents@2", "kind": "implementation", "id": "chewing.glass/flow-transfer", "version": "{version}",
+  "spec": "intents@1", "kind": "implementation", "id": "chewing.glass/flow-transfer", "version": "{version}",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d", "implements": "chewing.glass/token.transfer@^1",
   "message": "transfer {{inputs.amount}} of {{inputs.mint}} in one step",
   "recipe": {{ "kind": "flow", "steps": [{{ "name": "pay", "intent": {{

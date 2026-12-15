@@ -1,0 +1,51 @@
+{
+  "spec": "intents@1",
+  "kind": "implementation",
+  "id": "chewing.glass/intents.registry.createOrganization",
+  "version": "1.0.1",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "chewing.glass/registry.createOrganization@^1",
+  "message": "create the organization {inputs.name} with the authority {inputs.authority}, as {inputs.creator}",
+  "recipe": {
+    "kind": "program",
+    "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
+    "accounts": [
+      {
+        "name": "authority",
+        "address": "{inputs.creator}"
+      }
+    ],
+    "data": [
+      {
+        "value": "9b0feb4c966816b709",
+        "encoding": "hex"
+      },
+      {
+        "value": "{inputs.name}",
+        "encoding": "borsh"
+      },
+      {
+        "value": "{inputs.authority}",
+        "encoding": "address"
+      },
+      {
+        "value": "{builder.bumps}",
+        "encoding": "borsh"
+      }
+    ]
+  },
+  "postConditions": [
+    {
+      "invokesOnly": [
+        "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky"
+      ]
+    }
+  ],
+  "funderSlots": [
+    {
+      "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
+      "dataPrefix": "3cadb1277a1744b9",
+      "account": "0"
+    }
+  ]
+}

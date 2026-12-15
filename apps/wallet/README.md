@@ -2,7 +2,7 @@
 
 A wallet for Vector accounts on devnet. The owner's wallet signs only texts, and a text verifier
 program checks each signature. Kora pays every network fee, and the account's vault (its system PDA)
-pays the relay. Design: `packages/sdp-intents/research/vector-text-verifiers.md`.
+pays the relay. Design: `packages/intents/research/vector-text-verifiers.md`.
 
 ## Run it
 

@@ -1,4 +1,4 @@
-//! The SDP intents service: the planner and the verifier over a cached view of the chain, behind a
+//! The intents service: the planner and the verifier over a cached view of the chain, behind a
 //! JSON API. Every document comes from the registry on the chain.
 //!
 //! | Route | Body | Returns |
@@ -30,7 +30,7 @@
 //!
 //! The service holds no signing key. A relayed Vector transaction asks the configured Kora relay to sign it.
 //! A shielded step answers `build`, and the caller's wallet builds the spend. With `--allow-tamper`, `start`, `continue`, and
-//! `prepare` take `x-sdp-tamper: 1`, for the playground.
+//! `prepare` take `x-intents-tamper: 1`, for the playground.
 //!
 //! Every request has bounds that no caller can raise (`DESIGN.md`, 4.4):
 //!

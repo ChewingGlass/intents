@@ -35,7 +35,7 @@ impl fmt::Display for SpecError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let text = match self {
             Self::Truncated => "the document ends early",
-            Self::BadMagic => "the document does not start with SDPI",
+            Self::BadMagic => "the document does not start with INTN",
             Self::UnsupportedVersion => "the document's spec version is not supported",
             Self::WrongKind => "the document is a different kind",
             Self::LengthMismatch => "the header lengths do not match the document",

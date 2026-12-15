@@ -1,4 +1,4 @@
-//! Compiles SDP definitions and intents from JSON to their binary form, and lints them.
+//! Compiles intent definitions and intents from JSON to their binary form, and lints them.
 //!
 //! A [`Catalog`] compiles each document and keeps it, so that a later document can name it. Compile
 //! the interfaces first, then the implementations, then the intents. A compile returns the bytes, or

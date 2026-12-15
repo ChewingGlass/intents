@@ -14,7 +14,7 @@ const APIS = [
   "billingbudgets.googleapis.com",
 ];
 const SECRETS = ["devnet-rpc", "kora-api-key", "kora-fee-payer"];
-const SERVICE = "sdp-intents-service";
+const SERVICE = "intents-service";
 const READY_MS = 180_000;
 
 const formatValue = (field) => `--format=value(${field})`;

@@ -1,6 +1,6 @@
-//! `chewing.glass/sdp.registry.remove`: the update authority revokes a version. The registry closes the
-//! version's account, so the version no longer plans, and keeps its entry, so the version cannot be
-//! published again. The rent goes to the authority.
+//! `chewing.glass/intents.registry.remove`: the update authority revokes a version. The registry
+//! closes the version's account, so the version no longer plans, and keeps its entry, so the
+//! version cannot be published again. The rent goes to the authority.
 
 use anchor_lang::prelude::*;
 use anchor_lang::InstructionData;

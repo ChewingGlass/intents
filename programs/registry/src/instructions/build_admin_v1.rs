@@ -1,6 +1,6 @@
 //! `build_admin_v1`: the registry's builder of its own administration (`DESIGN.md`, 4.10,
-//! "Administration as intents"). Each `chewing.glass/sdp.registry.*` implementation calls it with one
-//! variant of [`AdminChangeV1`]. The `builder` module builds each change.
+//! "Administration as intents"). Each `chewing.glass/intents.registry.*` implementation calls it
+//! with one variant of [`AdminChangeV1`]. The `builder` module builds each change.
 //!
 //! A builder refuses only what decides its text: an id that does not parse, and a document that
 //! does not exist or has an ambiguous name. The registry instruction that the build holds checks

@@ -1,6 +1,6 @@
 [package]
 name = "intents-message"
-description = "Solana messages of each version, decoded to SDP plan transactions, with no IO"
+description = "Solana messages of each version, decoded to intents plan transactions, with no IO"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

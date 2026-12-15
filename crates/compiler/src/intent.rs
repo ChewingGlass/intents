@@ -319,7 +319,7 @@ mod tests {
             [1u8, 2, 3, 4].map(|byte| bs58::encode([byte; 32]).into_string());
         let intent = |interface: &str, implementation: &str, inputs: String| {
             let text = format!(
-                r#"{{ "spec": "sdp-intents@2", "kind": "intent", "interface": "chewing.glass/{interface}",
+                r#"{{ "spec": "intents@1", "kind": "intent", "interface": "chewing.glass/{interface}",
                     "implementation": "chewing.glass/{implementation}", "inputs": {{ {inputs} }},
                     "options": {{ "assertions": false }} }}"#
             );

@@ -155,7 +155,7 @@ async function run() {
   const service = start(`${ROOT}/target/debug/intents-service`, args, {
     env: {
       ...process.env,
-      SDP_INTENTS_PROVIDER_ORIGINS: "http://127.0.0.1:8791,http://127.0.0.1:8792",
+      INTENTS_PROVIDER_ORIGINS: "http://127.0.0.1:8791,http://127.0.0.1:8792",
       ...(relay ? { INTENTS_KORA_API_KEY: relay.apiKey } : {}),
     },
   });

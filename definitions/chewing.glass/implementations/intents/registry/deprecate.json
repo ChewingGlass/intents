@@ -1,0 +1,52 @@
+{
+  "spec": "intents@1",
+  "kind": "implementation",
+  "id": "chewing.glass/intents.registry.deprecate",
+  "version": "1.1.1",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "chewing.glass/registry.deprecate@^1.1",
+  "message": "deprecate {outputs.kind} {inputs.document} as {inputs.authority}; replaced by {inputs.replacement}; end of life {outputs.endOfLife}; stated end of life {inputs.endOfLife}",
+  "recipe": {
+    "kind": "program",
+    "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
+    "accounts": [
+      {
+        "name": "authority",
+        "address": "{inputs.authority}"
+      }
+    ],
+    "data": [
+      {
+        "value": "9b0feb4c966816b704",
+        "encoding": "hex"
+      },
+      {
+        "value": "{inputs.document}",
+        "encoding": "borsh"
+      },
+      {
+        "value": "01",
+        "encoding": "hex"
+      },
+      {
+        "value": "{inputs.replacement}",
+        "encoding": "borsh"
+      },
+      {
+        "value": "{inputs.endOfLife}",
+        "encoding": "borsh"
+      },
+      {
+        "value": "{builder.bumps}",
+        "encoding": "borsh"
+      }
+    ]
+  },
+  "postConditions": [
+    {
+      "invokesOnly": [
+        "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky"
+      ]
+    }
+  ]
+}

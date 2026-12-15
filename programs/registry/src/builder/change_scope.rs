@@ -1,6 +1,6 @@
-//! `chewing.glass/sdp.scope.*`: the scope's authority changes a registry scope, and a creator makes
-//! one. Each change names the scope, and the message prints every rule and limit that it adds or
-//! replaces. A change of one value names the value that it replaces. `scope_entries` checks that
+//! `chewing.glass/intents.scope.*`: the scope's authority changes a registry scope, and a creator
+//! makes one. Each change names the scope, and the message prints every rule and limit that it adds
+//! or replaces. A change of one value names the value that it replaces. `scope_entries` checks that
 //! each entry is in canonical form.
 
 use alloc::format;

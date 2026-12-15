@@ -91,7 +91,7 @@ fn quote(svm: &LiteSVM) -> Option<u64> {
 fn documents(setup: &Setup, amount: u64, min_out: u64) -> Result<Documents, String> {
     let intent = format!(
         r#"{{
-  "spec": "sdp-intents@2",
+  "spec": "intents@1",
   "kind": "intent",
   "interface": "chewing.glass/stake.liquid@^2",
   "implementation": "chewing.glass/splStakePool.liquid@^2",

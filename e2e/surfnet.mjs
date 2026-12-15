@@ -302,7 +302,7 @@ const STABLE_KEYS = process.env.E2E_STABLE_KEYS === "1";
 function newKeyPair(name) {
   if (!STABLE_KEYS) return generateKeyPairSync("ed25519");
 
-  const seed = createHash("sha256").update(`sdp-intents e2e ${name}`).digest();
+  const seed = createHash("sha256").update(`intents e2e ${name}`).digest();
   const privateKey = createPrivateKey({ key: Buffer.concat([ED25519_PKCS8_HEADER, seed]), format: "der", type: "pkcs8" });
 
   return { privateKey, publicKey: createPublicKey(privateKey) };

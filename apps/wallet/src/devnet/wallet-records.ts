@@ -27,9 +27,9 @@ function write(key: string, values: readonly string[]): void {
   }
 }
 
-const walletsKey = (owner: string) => `sdp:vector-wallets:${owner}`;
-const scopesKey = (owner: string) => `sdp:vector-scopes:${owner}`;
-const activeKey = (owner: string) => `sdp:vector-active:${owner}`;
+const walletsKey = (owner: string) => `intents:vector-wallets:${owner}`;
+const scopesKey = (owner: string) => `intents:vector-scopes:${owner}`;
+const activeKey = (owner: string) => `intents:vector-active:${owner}`;
 
 export const recordedWallets = (owner: string): string[] => read(walletsKey(owner));
 

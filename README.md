@@ -5,7 +5,7 @@ holds. A wallet shows the signer a message that the transaction proves, and the 
 itself onchain against the registry.
 
 This repository contains the registry compiler, planner, verifier, clients, and local development
-tools. The protocol design is in [DESIGN.md](packages/sdp-intents/DESIGN.md).
+tools. The protocol design is in [DESIGN.md](packages/intents/DESIGN.md).
 
 | Path | What it holds |
 | :-- | :-- |
@@ -14,7 +14,7 @@ tools. The protocol design is in [DESIGN.md](packages/sdp-intents/DESIGN.md).
 | `definitions/` | The interfaces and implementations that the registry publishes |
 | `apps/intents-playground/` | A local explorer for the registry |
 | `packages/intents-verifier/` | The transaction verifier for TypeScript, built from the Rust verifier |
-| `packages/sdp-intents/DESIGN.md` | The design |
+| `packages/intents/DESIGN.md` | The design |
 
 The sections below show how to build and test. `devnet/README.md` shows the devnet deployment.
 

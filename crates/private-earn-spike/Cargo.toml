@@ -1,6 +1,6 @@
 [package]
 name = "intents-private-earn-spike"
-description = "The client and the surfnet test of the private Earn spike (packages/sdp-intents/specs/private-earn-spike.md)"
+description = "The client and the surfnet test of the private Earn spike (packages/intents/specs/private-earn-spike.md)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

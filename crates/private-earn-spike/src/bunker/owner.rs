@@ -15,7 +15,7 @@ use super::field::poseidon;
 use super::program::shared_owner;
 use crate::text;
 
-const VIEWING_DOMAIN: &[u8] = b"sdp-bunker/viewing/v1";
+const VIEWING_DOMAIN: &[u8] = b"intents-bunker/viewing/v1";
 /// A scalar limb of the circuit's Ed25519 signature holds 86 bits.
 const LIMB_BITS: usize = 86;
 

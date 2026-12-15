@@ -22,7 +22,7 @@ fn the_key_inputs_are_pinned() {
     let implementation = [SCOPE_KEY_TAG, &[3], &PUBLISHER.0, &name_hash, &[1, 0], &[2, 0], &[3, 1]].concat();
     let wrapper = [SCOPE_KEY_TAG, &[4], &PUBLISHER.0, &name_hash, &[1, 0], &[2, 0], &[3, 1]].concat();
 
-    assert_eq!(SCOPE_KEY_TAG, b"sdp-bunker/scope/v1");
+    assert_eq!(SCOPE_KEY_TAG, b"intents-bunker/scope/v1");
     assert_eq!(organization_key(&PUBLISHER), sha256(&organization));
     assert_eq!(interface_key(&PUBLISHER, &name_hash, 1), sha256(&interface));
     let version = ExactVersion { major: 1, minor: 2, patch: 259 };
@@ -30,7 +30,7 @@ fn the_key_inputs_are_pinned() {
     let wrapper_rule = ScopeRule::Wrapper { organization: "chewing.glass", name: "token.transfer", version };
     assert_eq!(wrapper_rule.key(&PUBLISHER), sha256(&wrapper));
     assert_eq!(wrapper_key(&id(b"token.transfer", [1, 2, 259])), sha256(&wrapper));
-    assert_eq!(hex(&organization_key(&PUBLISHER)), "b4d41b1ffd782f33e9e9a567ecd7d3ac1a9759e6a61bdda8f59188c8dd6c8b2e");
+    assert_eq!(hex(&organization_key(&PUBLISHER)), "737625567047ff643c466fa452289826a756a36976058998c8a4b191d291008e");
 }
 
 #[test]

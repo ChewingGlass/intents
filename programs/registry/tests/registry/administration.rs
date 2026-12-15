@@ -26,17 +26,17 @@ const END_OF_LIFE: u64 = 1_794_686_400;
 
 /// Each administration interface with its implementation.
 pub(crate) const OPERATIONS: [(&str, &str); 11] = [
-    ("registry.approve", "sdp.registry.approve"),
-    ("registry.unapprove", "sdp.registry.unapprove"),
-    ("registry.setHead", "sdp.registry.setHead"),
-    ("registry.remove", "sdp.registry.remove"),
-    ("registry.deprecate", "sdp.registry.deprecate"),
-    ("registry.undeprecate", "sdp.registry.undeprecate"),
-    ("registry.setAuthority", "sdp.registry.setAuthority"),
-    ("registry.setApprovalPolicy", "sdp.registry.setApprovalPolicy"),
-    ("registry.publish", "sdp.registry.publish"),
-    ("registry.setDefinitionPaused", "sdp.registry.setDefinitionPaused"),
-    ("registry.setDefinitionPauseAuthority@2.0.0", "sdp.registry.setDefinitionPauseAuthority@2.0.0"),
+    ("registry.approve", "intents.registry.approve"),
+    ("registry.unapprove", "intents.registry.unapprove"),
+    ("registry.setHead", "intents.registry.setHead"),
+    ("registry.remove", "intents.registry.remove"),
+    ("registry.deprecate", "intents.registry.deprecate"),
+    ("registry.undeprecate", "intents.registry.undeprecate"),
+    ("registry.setAuthority", "intents.registry.setAuthority"),
+    ("registry.setApprovalPolicy", "intents.registry.setApprovalPolicy"),
+    ("registry.publish", "intents.registry.publish"),
+    ("registry.setDefinitionPaused", "intents.registry.setDefinitionPaused"),
+    ("registry.setDefinitionPauseAuthority@2.0.0", "intents.registry.setDefinitionPauseAuthority@2.0.0"),
 ];
 
 /// `bpf.program.upgrade` at another version, or under another name.
@@ -536,12 +536,12 @@ fn the_pause_authority_pauses_a_definition_and_begin_intent_refuses_it() -> Resu
     );
     let signed_before = setup.plan(OPERATIONS[7], &policy)?;
     let pause = format!(
-        r#"{{ "authority": "{}", "document": "chewing.glass/sdp.registry.setApprovalPolicy", "paused": true }}"#,
+        r#"{{ "authority": "{}", "document": "chewing.glass/intents.registry.setApprovalPolicy", "paused": true }}"#,
         pauser.pubkey()
     );
     let plan = setup.plan(OPERATIONS[9], &pause)?;
     let expected = format!(
-        "set paused of implementation chewing.glass/sdp.registry.setApprovalPolicy to true as definition pause \
+        "set paused of implementation chewing.glass/intents.registry.setApprovalPolicy to true as definition pause \
          authority {}; while it is paused, no intent that uses it begins",
         pauser.pubkey()
     );
@@ -553,7 +553,7 @@ fn the_pause_authority_pauses_a_definition_and_begin_intent_refuses_it() -> Resu
     assert!(refused.is_some_and(|err| err.is(registry::RegistryError::DefinitionPaused)));
     assert!(setup.plan(OPERATIONS[7], &policy).is_err());
 
-    let index = setup.organization.index(DocumentKind::Implementation, "sdp.registry.setApprovalPolicy");
+    let index = setup.organization.index(DocumentKind::Implementation, "intents.registry.setApprovalPolicy");
     let resume = client::set_definition_paused(&pauser.pubkey(), &index, false);
     send(&mut setup.svm, &[resume], &[&pauser])?;
     setup.send(&signed_before)

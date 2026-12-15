@@ -1,6 +1,6 @@
 [package]
 name = "intents-client"
-description = "Plans SDP intents over RPC, with no service"
+description = "Plans intents over RPC, with no service"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

@@ -55,7 +55,7 @@ function exportsOf(instance: WebAssembly.Instance): Exports {
     typeof vector_signed_message !== "function" ||
     typeof output !== "function"
   ) {
-    throw new VerifyError("noModule", "the module is not the SDP verifier");
+    throw new VerifyError("noModule", "the module is not the intents verifier");
   }
 
   return {

@@ -87,7 +87,7 @@ async function signOwnerText(...messages: Uint8Array[]): Promise<SignOwnerTextOu
 }
 
 describe("the owner text wallet", () => {
-  it("registers only sdp:signOwnerText and not solana:signMessage", () => {
+  it("registers only intents:signOwnerText and not solana:signMessage", () => {
     const features = Object.keys(registered().features).filter(
       (name) => name !== "standard:connect" && name !== "standard:events"
     );

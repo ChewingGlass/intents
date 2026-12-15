@@ -315,7 +315,7 @@ fn bytes_that_do_not_parse_are_an_error() {
 /// A declared account that looks like one the compiler adds stays declared, because its name comes
 /// before the instruction literals in the pool.
 const DECLARED_PROGRAM: &str = r#"{
-  "spec": "sdp-intents@2", "kind": "implementation", "id": "chewing.glass/declared-program", "version": "1.0.0",
+  "spec": "intents@1", "kind": "implementation", "id": "chewing.glass/declared-program", "version": "1.0.0",
   "cluster": "mainnet", "implements": "chewing.glass/token.transfer@^1",
   "message": "transfer {inputs.amount} {inputs.mint} to {inputs.to}; memo {inputs.memo}",
   "recipe": {

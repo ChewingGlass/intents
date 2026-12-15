@@ -56,7 +56,7 @@ function readBunkerMode(): boolean {
 }
 
 function recordedKey(owner: string): string {
-  return `sdp:vector-wallets:${owner}`;
+  return `intents:vector-wallets:${owner}`;
 }
 
 /// The Vector wallets that this browser created for `owner`. The Vector panel shares the list.

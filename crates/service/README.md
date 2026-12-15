@@ -30,7 +30,7 @@ The read endpoint applies `allowUnapproved` during registry resolution. It omits
 
 ## Provider endpoints
 
-The service uses public HTTPS endpoints by default. Local tests can set `SDP_INTENTS_PROVIDER_ORIGINS`
+The service uses public HTTPS endpoints by default. Local tests can set `INTENTS_PROVIDER_ORIGINS`
 to a comma-separated list of exact loopback origins such as `http://127.0.0.1:8791` and start the
 service with `--endpoints local`. The CLI uses the same environment variable for local providers.
 The chain RPC URL has no effect on provider access.

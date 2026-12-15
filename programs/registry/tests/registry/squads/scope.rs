@@ -43,7 +43,7 @@ fn scoped(permissions: u8, rules: &[&str]) -> Result<Member, Failure> {
 fn send_plan_of(setup: &Setup, fee_payer: &Address, transfer: Transfer, to: &Address) -> Result<Plan, Failure> {
     let vault = setup.voter;
     let intent = format!(
-        r#"{{ "spec": "sdp-intents@2", "kind": "intent", "interface": "chewing.glass/token.transfer@^1",
+        r#"{{ "spec": "intents@1", "kind": "intent", "interface": "chewing.glass/token.transfer@^1",
              "implementation": "chewing.glass/{}@^1",
              "inputs": {{ "from": "{vault}", "to": "{to}", "mint": "11111111111111111111111111111111", "amount": "{SOL}" }} }}"#,
         transfer.name()
@@ -247,7 +247,7 @@ fn reject_plan(setup: &Setup, index: u64, fee_payer: &Address) -> Result<Plan, F
 /// The vote `verb` by `setup.voter` on the transaction at `index`, which reads no stored intent.
 fn unwitnessed_vote_plan(setup: &Setup, verb: &str, index: u64, fee_payer: &Address) -> Result<Plan, Failure> {
     let intent = format!(
-        r#"{{ "spec": "sdp-intents@2", "kind": "intent", "interface": "chewing.glass/multisig.{verb}@^1",
+        r#"{{ "spec": "intents@1", "kind": "intent", "interface": "chewing.glass/multisig.{verb}@^1",
              "implementation": "chewing.glass/squads.v4.{verb}@^1",
              "inputs": {{ "member": "{}", "multisig": "{}", "transactionIndex": "{index}" }} }}"#,
         setup.voter, setup.multisig,

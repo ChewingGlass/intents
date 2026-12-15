@@ -33,7 +33,7 @@ fn setup() -> Result<Setup, Failure> {
 fn intent(setup: &Setup, amount: u64, options: &str) -> String {
     format!(
         r#"{{
-  "spec": "sdp-intents@2",
+  "spec": "intents@1",
   "kind": "intent",
   "interface": "chewing.glass/token.transfer@^1",
   "implementation": "chewing.glass/system.token.transfer@^1",

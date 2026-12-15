@@ -27,7 +27,7 @@ fn plan(squad: &Squad, name: &str, inputs: &str, fee_payer: &Keypair) -> Result<
     let member = squad.members.first().ok_or("no member")?.pubkey();
     let intent = format!(
         r#"{{
-  "spec": "sdp-intents@2",
+  "spec": "intents@1",
   "kind": "intent",
   "interface": "chewing.glass/multisig.{name}@^1",
   "implementation": "chewing.glass/squads.v4.{name}@^1",

@@ -197,7 +197,7 @@ fn a_stored_message_raises_a_write_that_no_check_states() {
     store_and_approve(&mut setup, index, &raised).unwrap();
 
     let witness = format!(
-        r#"{{ "spec": "sdp-intents@2", "kind": "intent", "interface": "chewing.glass/token.transfer@^1",
+        r#"{{ "spec": "intents@1", "kind": "intent", "interface": "chewing.glass/token.transfer@^1",
              "implementation": "chewing.glass/splToken.transfer@^1", "inputs": {inputs} }}"#
     );
     let witness = compile(

@@ -13,7 +13,7 @@ use intents_spec::{is_id_part, Address};
 
 /// The domain of every scope key. A key hashes it, the kind, the organization's account, the
 /// SHA-256 of the name, and the version rule as little-endian `u16`s.
-const SCOPE_KEY_TAG: &[u8] = b"sdp-bunker/scope/v1";
+const SCOPE_KEY_TAG: &[u8] = b"intents-bunker/scope/v1";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ScopeError {

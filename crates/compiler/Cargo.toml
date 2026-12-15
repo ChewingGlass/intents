@@ -1,6 +1,6 @@
 [package]
 name = "intents-compiler"
-description = "Compiles SDP intent definitions from JSON to their binary form, and lints them"
+description = "Compiles intent definitions from JSON to their binary form, and lints them"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

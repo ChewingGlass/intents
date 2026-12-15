@@ -1,6 +1,6 @@
 # @intents/verifier
 
-Verifies an SDP intents transaction for its signer, before it signs. It renders the plan message
+Verifies an intents transaction for its signer, before it signs. It renders the plan message
 that the transaction proves, and refuses it unless that is the message that the plan shows and
 every instruction is in a `begin_intent` segment.
 

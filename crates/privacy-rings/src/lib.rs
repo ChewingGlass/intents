@@ -1,5 +1,5 @@
 //! Private spends through Solana Privacy Rings by Helius, for the `shielded` recipe kind
-//! (`packages/sdp-intents/DESIGN.md`, 4.17).
+//! (`packages/intents/DESIGN.md`, 4.17).
 //!
 //! A spend's statement names the notes that it creates and the public amounts that it deposits and
 //! withdraws. [`Shielded::prepare`] builds any statement: it picks the wallet's notes that cover it,

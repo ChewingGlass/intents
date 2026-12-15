@@ -144,7 +144,7 @@ pub fn bunker_transfer_text(
         None => ("*".repeat(20), "*".repeat(44)),
     };
 
-    let commitment = solana_sha256_hasher::hashv(&[b"sdp-intents/private-transfer/v1", private_tx_hash]).to_bytes();
+    let commitment = solana_sha256_hasher::hashv(&[b"intents/private-transfer/v1", private_tx_hash]).to_bytes();
 
     format!(
         "send {amount} base units of {mint} to {} privately{}\nSpend commitment v1: {}",

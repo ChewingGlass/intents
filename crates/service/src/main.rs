@@ -18,7 +18,7 @@ use intents_service::{router, Metrics, RegistryListing, Service};
 use intents_spec::cluster::Cluster;
 
 #[derive(Parser)]
-#[command(name = "intents-service", about = "The SDP intents planner behind an HTTP API")]
+#[command(name = "intents-service", about = "The intents planner behind an HTTP API")]
 struct Args {
     /// The RPC. An RPC URL can hold an API key, so a container passes it in the environment. Without
     /// this flag and `INTENTS_RPC`, the service reads `RPC_URL`.
@@ -47,7 +47,8 @@ struct Args {
     #[arg(long)]
     simulate_on_rpc: bool,
 
-    /// Honors `x-sdp-tamper: 1`, which the playground uses to show `begin_intent` refusing a plan.
+    /// Honors `x-intents-tamper: 1`, which the playground uses to show `begin_intent` refusing a
+    /// plan.
     #[arg(long)]
     allow_tamper: bool,
 
@@ -89,7 +90,7 @@ struct Args {
     cluster: Cluster,
 
     /// Allow public HTTPS endpoints by default. Local mode also allows loopback origins set in
-    /// SDP_INTENTS_PROVIDER_ORIGINS.
+    /// INTENTS_PROVIDER_ORIGINS.
     #[arg(long, value_parser = endpoint_policy)]
     endpoints: Option<EndpointPolicy>,
 }

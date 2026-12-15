@@ -1,0 +1,44 @@
+{
+  "spec": "intents@1",
+  "kind": "implementation",
+  "id": "chewing.glass/intents.registry.publish",
+  "version": "1.2.1",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "chewing.glass/registry.publish@^1.2",
+  "message": "publish {outputs.kind} {outputs.document} from buffer {inputs.buffer} as {inputs.authority}; its SHA-256 is {outputs.documentHash}; {outputs.effects}",
+  "recipe": {
+    "kind": "program",
+    "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
+    "accounts": [
+      {
+        "name": "authority",
+        "address": "{inputs.authority}"
+      }
+    ],
+    "data": [
+      {
+        "value": "9b0feb4c966816b708",
+        "encoding": "hex"
+      },
+      {
+        "value": "{inputs.buffer}",
+        "encoding": "address"
+      },
+      {
+        "value": "{builder.bumps}",
+        "encoding": "borsh"
+      }
+    ]
+  },
+  "postConditions": [
+    {
+      "invokesOnly": [
+        "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky"
+      ]
+    }
+  ],
+  "funderSlots": [
+    { "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky", "account": "0" },
+    { "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky", "dataPrefix": "81b1b6a0b8e0db05", "account": "5" }
+  ]
+}

@@ -2,7 +2,7 @@
 //! then one `execute` turns it into a private note of the vault's shares, and another turns the
 //! share note back into a note of the asset. The program's buffer holds a float of each mint: the
 //! spend pays the buffer and takes the note from the float, and the inner intent, a vault deposit or
-//! withdrawal that the SDP planner plans from the definitions, refills it.
+//! withdrawal that the intents planner plans from the definitions, refills it.
 //!
 //! The ring program, the registry, and the planner know no protocol: only the intent's
 //! implementation, vault, and asset change. Every public amount is on a grid of 0.01 of its token,
@@ -171,7 +171,7 @@ impl Run {
         let (vault, asset) = (self.protocol.vault(), self.protocol.asset());
 
         format!(
-            r#"{{"spec": "sdp-intents@2", "kind": "plan", "payers": {{"fee": "{owner}", "rent": "{owner}"}},
+            r#"{{"spec": "intents@1", "kind": "plan", "payers": {{"fee": "{owner}", "rent": "{owner}"}},
               "intents": [{{"interface": "chewing.glass/{interface}@^1", "implementation": "chewing.glass/{implementation}@^1",
                 "inputs": {{"owner": "{buffer}", "vault": "{vault}", "asset": "{asset}", {amounts}}}}}]}}"#
         )
@@ -263,7 +263,8 @@ fn execute_instruction(run: &Run, call: &Move, check: &CheckCall, tamper: &[u8; 
     program::execute(&spend.accounts, &spend.data, check).ok_or_else(|| "the call is too large".to_owned())
 }
 
-/// The float that SDP funds before the program serves a mint. A cheatcode stands in for it here.
+/// The float that the operator funds before the program serves a mint. A cheatcode stands in for it
+/// here.
 fn fund_float(run: &Run, tokens: &[Token]) -> Result<(), String> {
     tokens
         .iter()

@@ -1,5 +1,5 @@
-//! `chewing.glass/sdp.registry.approve`: the interface's approve authority approves one version of an
-//! implementation. A version is approved when the interface lists the implementation and the
+//! `chewing.glass/intents.registry.approve`: the interface's approve authority approves one version
+//! of an implementation. A version is approved when the interface lists the implementation and the
 //! version's entry is approved. `approve` adds the implementation to the list when it is missing,
 //! and clears the approvals of its other versions first. The message names every version that is
 //! approved after the change.

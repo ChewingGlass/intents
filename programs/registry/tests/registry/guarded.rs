@@ -37,7 +37,7 @@ fn intent(setup: &Setup, implementation: &str, mint: &Address, amount: u64) -> S
 
     format!(
         r#"{{
-  "spec": "sdp-intents@2",
+  "spec": "intents@1",
   "kind": "intent",
   "interface": "chewing.glass/token.transfer@^1",
   "implementation": "chewing.glass/{implementation}@^1",

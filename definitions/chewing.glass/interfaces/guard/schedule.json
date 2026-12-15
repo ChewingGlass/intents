@@ -1,11 +1,11 @@
 {
-  "spec": "sdp-intents@2",
+  "spec": "intents@1",
   "kind": "interface",
   "id": "chewing.glass/guard.schedule",
   "version": "1.0.0",
   "index": {
     "approveNewVersions": false,
-    "approvals": { "chewing.glass/sdp.guard.schedule": ["1.0.0"] }
+    "approvals": { "chewing.glass/intents.guard.schedule": ["1.0.0"] }
   },
   "inputs": [
     { "name": "wallet", "type": "address", "signer": true },

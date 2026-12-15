@@ -7,12 +7,12 @@ fn each_scratch_address_is_new() {
     assert_ne!(fresh_address(), fresh_address());
 }
 
-/// Prepares the mainnet USDC transfer of the fixtures against `SDP_INTENTS_RPC_URL`, a mainnet
+/// Prepares the mainnet USDC transfer of the fixtures against `INTENTS_RPC_URL`, a mainnet
 /// RPC: two fetches, the final simulation, and the checks.
 #[test]
-#[ignore = "needs a mainnet RPC in SDP_INTENTS_RPC_URL"]
+#[ignore = "needs a mainnet RPC in INTENTS_RPC_URL"]
 fn plans_an_spl_transfer_over_rpc() {
-    let url = std::env::var("SDP_INTENTS_RPC_URL").unwrap();
+    let url = std::env::var("INTENTS_RPC_URL").unwrap();
     let mut catalog = Catalog::default().with_publisher("chewing.glass", Address([7; 32])).compile_read_interfaces(
         std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/chewing.glass/interfaces")),
     );

@@ -701,7 +701,7 @@ function registryRoutes({ get, send }: ServiceTransport) {
 function intentRoutes({ send }: ServiceTransport) {
   return {
     start: (request: unknown, tamper = false) =>
-      send<Answer>("/v1/intents", request, tamper ? { "x-sdp-tamper": "1" } : {}),
+      send<Answer>("/v1/intents", request, tamper ? { "x-intents-tamper": "1" } : {}),
     resume: (body: ContinueBody) => send<Answer>("/v1/intents/continue", body),
     read: (body: ReadBody) => send<ReadAnswer>("/v1/read", body),
     reads: (reads: BatchedRead[]) => send<ReadsAnswer>("/v1/reads", { reads }),

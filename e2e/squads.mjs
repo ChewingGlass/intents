@@ -106,7 +106,7 @@ const transfer = {
 
 /// A plan of one intent that the Vector wallet signs and the treasury pays for.
 const plan = (intent) => ({
-  spec: "sdp-intents@2",
+  spec: "intents@1",
   kind: "plan",
   payers: { fee: treasury.address },
   intents: [intent],

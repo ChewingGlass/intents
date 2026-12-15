@@ -2,7 +2,7 @@
   "matches {\"body\":{\"inputs\":{\"admin\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"newAdmin\":\"8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/registry.setAdmin\",\"version\":\"1.0.0\"}": {
     "answer": [
       {
-        "id": "chewing.glass/sdp.registry.setAdmin",
+        "id": "chewing.glass/intents.registry.setAdmin",
         "version": "1.0.1",
         "recipe": "static",
         "approved": true,
@@ -20,7 +20,7 @@
   "matches {\"body\":{\"inputs\":{\"admin\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"newAdmin\":\"9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/registry.setAdmin\",\"version\":\"1.0.0\"}": {
     "answer": [
       {
-        "id": "chewing.glass/sdp.registry.setAdmin",
+        "id": "chewing.glass/intents.registry.setAdmin",
         "version": "1.0.1",
         "recipe": "static",
         "approved": true,

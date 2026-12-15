@@ -1,6 +1,6 @@
 [package]
 name = "intents-engine"
-description = "Turns an SDP intent and its records into instructions, offchain and in a program"
+description = "Turns an intent and its records into instructions, offchain and in a program"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

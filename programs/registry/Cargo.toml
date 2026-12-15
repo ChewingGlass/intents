@@ -1,6 +1,6 @@
 [package]
 name = "registry"
-description = "The SDP intents registry: organizations, interfaces, implementations, their versions and approvals, and the intent checks"
+description = "The intents registry: organizations, interfaces, implementations, their versions and approvals, and the intent checks"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

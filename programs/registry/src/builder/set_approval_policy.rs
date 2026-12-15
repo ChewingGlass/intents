@@ -1,6 +1,6 @@
-//! `chewing.glass/sdp.registry.setApprovalPolicy`: the interface's approve authority sets whether a new
-//! version of an approved implementation is approved when it is published. The policy applies only
-//! to versions published later. The message names the policy that it replaces.
+//! `chewing.glass/intents.registry.setApprovalPolicy`: the interface's approve authority sets
+//! whether a new version of an approved implementation is approved when it is published. The policy
+//! applies only to versions published later. The message names the policy that it replaces.
 
 use anchor_lang::prelude::*;
 use anchor_lang::InstructionData;

@@ -898,7 +898,7 @@
   },
   "document {\"id\":\"chewing.glass/orca.whirlpools.swap\",\"version\":\"2.0.0\"}": {
     "answer": {
-      "spec": "sdp-intents@2",
+      "spec": "intents@1",
       "kind": "implementation",
       "id": "chewing.glass/orca.whirlpools.swap",
       "version": "2.0.0",
@@ -992,7 +992,7 @@
   },
   "document {\"id\":\"chewing.glass/orca.whirlpools.swap.toSol\",\"version\":\"2.0.0\"}": {
     "answer": {
-      "spec": "sdp-intents@2",
+      "spec": "intents@1",
       "kind": "implementation",
       "id": "chewing.glass/orca.whirlpools.swap.toSol",
       "version": "2.0.0",
@@ -1082,7 +1082,7 @@
   },
   "document {\"id\":\"chewing.glass/orca.whirlpools.swap.fromSol\",\"version\":\"2.0.0\"}": {
     "answer": {
-      "spec": "sdp-intents@2",
+      "spec": "intents@1",
       "kind": "implementation",
       "id": "chewing.glass/orca.whirlpools.swap.fromSol",
       "version": "2.0.0",

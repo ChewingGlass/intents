@@ -9,9 +9,9 @@ use crate::id::{parse_version, Id};
 use crate::reader::{list, Node, Object, Sink};
 
 /// The one spec string. The document header holds its version byte, `SPEC_VERSION`.
-pub const SPEC: &str = "sdp-intents@2";
+pub const SPEC: &str = "intents@1";
 
-const _: () = assert!(intents_spec::wire::SPEC_VERSION == 2);
+const _: () = assert!(intents_spec::wire::SPEC_VERSION == 1);
 
 pub struct Envelope {
     pub id: Id,

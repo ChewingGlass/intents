@@ -2,7 +2,7 @@
   "matches {\"body\":{\"inputs\":{\"authority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"document\":\"x\",\"paused\":true},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/registry.setDefinitionPaused\",\"version\":\"1.0.0\"}": {
     "answer": [
       {
-        "id": "chewing.glass/sdp.registry.setDefinitionPaused",
+        "id": "chewing.glass/intents.registry.setDefinitionPaused",
         "version": "1.0.0",
         "recipe": "program",
         "approved": true,
@@ -21,7 +21,7 @@
   "matches {\"body\":{\"inputs\":{\"authority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"document\":\"head\",\"paused\":true},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/registry.setDefinitionPaused\",\"version\":\"1.0.0\"}": {
     "answer": [
       {
-        "id": "chewing.glass/sdp.registry.setDefinitionPaused",
+        "id": "chewing.glass/intents.registry.setDefinitionPaused",
         "version": "1.0.0",
         "recipe": "program",
         "approved": true,
@@ -40,7 +40,7 @@
   "matches {\"body\":{\"inputs\":{\"authority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"document\":\"x\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/registry.setHead\",\"version\":\"1.3.0\"}": {
     "answer": [
       {
-        "id": "chewing.glass/sdp.registry.setHead",
+        "id": "chewing.glass/intents.registry.setHead",
         "version": "1.1.1",
         "recipe": "program",
         "approved": true,
@@ -58,7 +58,7 @@
   "matches {\"body\":{\"inputs\":{\"authority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"document\":\"9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/registry.setHead\",\"version\":\"1.3.0\"}": {
     "answer": [
       {
-        "id": "chewing.glass/sdp.registry.setHead",
+        "id": "chewing.glass/intents.registry.setHead",
         "version": "1.1.1",
         "recipe": "program",
         "approved": true,

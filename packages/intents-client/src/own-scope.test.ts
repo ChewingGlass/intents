@@ -34,7 +34,7 @@ describe("permitsScopeWiden", () => {
     for (const rule of [
       "org:chewing.glass",
       "interface:chewing.glass/scope.widen@^1",
-      "impl:chewing.glass/sdp.scope.widen@1.0.0",
+      "impl:chewing.glass/intents.scope.widen@1.0.0",
     ]) {
       expect(permitsScopeWiden(rule)).toBe(true);
     }
@@ -44,7 +44,7 @@ describe("permitsScopeWiden", () => {
     for (const rule of [
       "org:solana.org",
       "interface:chewing.glass/scope.narrow@^1",
-      "impl:chewing.glass/sdp.scope.narrow@1.0.0",
+      "impl:chewing.glass/intents.scope.narrow@1.0.0",
       "org:chewing.glass2",
     ]) {
       expect(permitsScopeWiden(rule)).toBe(false);
@@ -81,13 +81,13 @@ describe("the own scope edit plan", () => {
 
   it("makes one widen for added entries", () => {
     expect(ownScopeEditPlan(request([...DEFAULTS, "org:ore.com"]))).toEqual({
-      spec: "sdp-intents@2",
+      spec: "intents@1",
       kind: "plan",
       payers: { fee: "Payer1" },
       intents: [
         {
           interface: "chewing.glass/scope.widen@^1",
-          implementation: "chewing.glass/sdp.scope.widen@^1",
+          implementation: "chewing.glass/intents.scope.widen@^1",
           inputs: { authority: "System1", scope: "Scope1", entries: ["org:ore.com"] },
         },
       ],

@@ -124,8 +124,8 @@ node scripts/rpc.mjs devnet -- cargo run -p intents-cli -- apply --keypair <admi
 ```
 
 `apply` resumes from the registry's state. Run it again after a failed step.
-Explicitly unapprove `chewing.glass/sdp.registry.setDefinitionPauseAuthority@1.0.0` on any registry
-that approved it. The new pause admin signs version 2.0.0.
+Explicitly unapprove `chewing.glass/intents.registry.setDefinitionPauseAuthority@1.0.0` on any
+registry that approved it. The new pause admin signs version 2.0.0.
 
 ## Service
 

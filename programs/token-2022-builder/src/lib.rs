@@ -6,7 +6,7 @@
 //! - A memo before the transfer, when the intent has one. A destination that requires memos and an
 //!   intent without one is refused.
 //! - The accounts of the transfer hook. They can need `MoreAccounts` rounds (see [`hook`]).
-//! - A refusal for each transfer that Token-2022 fails or that SDP does not support (see
+//! - A refusal for each transfer that Token-2022 fails or that the builder does not support (see
 //!   [`Refusal`]).
 //!
 //! The builder library's `token2022` module holds all of it, so other builders can move Token-2022

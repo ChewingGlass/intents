@@ -1,5 +1,5 @@
-//! The `chewing.glass/sdp.scope.*` changes, each signed by a Vector wallet's owner as an intent.
-//! The wallet's system address creates a scope, or is the authority of one that the payer
+//! The `chewing.glass/intents.scope.*` changes, each signed by a Vector wallet's owner as an
+//! intent. The wallet's system address creates a scope, or is the authority of one that the payer
 //! created.
 
 use anchor_lang::InstructionData;
@@ -19,7 +19,7 @@ macro_rules! scope_definitions {
         (
             include_str!(concat!("../../../../../definitions/chewing.glass/interfaces/scope/", $name, ".json")),
             include_str!(concat!(
-                "../../../../../definitions/chewing.glass/implementations/sdp/scope/",
+                "../../../../../definitions/chewing.glass/implementations/intents/scope/",
                 $name,
                 ".json"
             )),
@@ -55,7 +55,7 @@ impl ScopeChanges {
     fn run(&mut self, action: &str, inputs: &str) -> Result<String, Failure> {
         let slot = self.setup.svm.get_sysvar::<solana_clock::Clock>().slot;
         self.setup.svm.warp_to_slot(slot.saturating_add(1));
-        let request = intent_text(&format!("scope.{action}"), &format!("sdp.scope.{action}"), inputs);
+        let request = intent_text(&format!("scope.{action}"), &format!("intents.scope.{action}"), inputs);
         let documents = self.setup.published.compile(&request, &self.setup.payer.pubkey())?;
         let plan = prepare(&self.setup.svm, &documents).map_err(|error| failure(format!("{error:?}")))?;
         let statement = self.setup.prepare(&plan, None)?;

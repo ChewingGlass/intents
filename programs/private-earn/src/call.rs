@@ -10,7 +10,7 @@ use solana_sha256_hasher::hashv;
 use crate::error::PrivateEarnError;
 use crate::pool;
 
-pub const EXECUTE_ACTION: &[u8] = b"sdp-ring/execute/v1";
+pub const EXECUTE_ACTION: &[u8] = b"intents-ring/execute/v1";
 
 /// SHA-256 of the domain, the count of the pool's accounts, the inner intent's `begin_inner_intent` data,
 /// then the addresses of the declared accounts and the inner intent's accounts. The pool's accounts
