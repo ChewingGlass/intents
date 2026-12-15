@@ -11,6 +11,12 @@ import {
 import { fromBase64, toBase64 } from "#/encoding";
 import { vectorEnvelope } from "#/owner-signature";
 import { post } from "#/service";
+import {
+  type CreateScope,
+  reviewVectorCreate,
+  scopeGuardOf,
+  vectorProgramsOf,
+} from "#/vector-create-review";
 
 /// The verifier and the signer's own RPC that review each text before the owner signs it.
 export interface VectorTextReview {
@@ -23,6 +29,9 @@ export interface VectorPage {
   chain: string;
   /// A page without a review cannot sign a text.
   review?: VectorTextReview;
+  /// The bytes of an account from the page's own RPC, or `null` when it does not exist. A create in
+  /// a shared scope reads the scope's guard from it.
+  readAccount?(address: string): Promise<Uint8Array | null>;
   send(transaction: Uint8Array): Promise<string>;
 }
 
@@ -205,6 +214,8 @@ class VectorPageController {
     const messages = Array.isArray(opened.messageBytes)
       ? opened.messageBytes
       : [opened.messageBytes];
+    if (!scoped) await this.reviewCreate(owner, walletIndex, opened, messages);
+
     for (const message of messages) {
       await this.send(message);
     }
@@ -214,6 +225,49 @@ class VectorPageController {
     await this.discover();
     this.selected.value = opened.wallet;
     this.status.textContent = `Wallet created. Fund ${opened.systemWallet} to send SOL.`;
+  }
+
+  /// Refuses the service's create messages unless they are the ones that the page builds itself. A
+  /// shared scope is the address that the page sent.
+  private async reviewCreate(
+    owner: string,
+    walletIndex: number,
+    opened: Opened,
+    messages: readonly string[]
+  ): Promise<void> {
+    const review = this.page.review;
+    const programs = vectorProgramsOf(this.page.chain);
+    if (review === undefined || programs === null) {
+      throw new Error("This page cannot review a create transaction, so it cannot sign.");
+    }
+
+    const reviewed = await reviewVectorCreate(review.verifier, {
+      programs,
+      owner: { scheme: "ed25519", key: owner },
+      scope: await this.createScope(),
+      index: walletIndex,
+      payer: owner,
+      fundLamports: null,
+      messages,
+    });
+    if (
+      reviewed.wallet !== opened.wallet ||
+      reviewed.systemWallet !== opened.systemWallet ||
+      reviewed.scope !== opened.scope
+    ) {
+      throw new Error("The service named another wallet than the key derives.");
+    }
+  }
+
+  private async createScope(): Promise<CreateScope> {
+    const address = this.scope.value;
+    if (address === "") return { kind: "own" };
+
+    const account = (await this.page.readAccount?.(address)) ?? null;
+    if (account === null)
+      throw new Error("The page cannot read the scope account to review the create.");
+
+    return { kind: "shared", address, guard: scopeGuardOf(account) };
   }
 
   private async prepare(action: "send" | "label"): Promise<void> {

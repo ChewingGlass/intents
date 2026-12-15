@@ -37,6 +37,8 @@ import {
   openBunkerFunding,
   openBunkerPlan,
 } from "../packages/intents-client/src/open-bunker.ts";
+// biome-ignore lint/style/noRestrictedImports: The intents scripts have no package, so Node loads the helper by path.
+import { DEVNET_VECTOR_PROGRAMS, reviewVectorCreate, scopeGuardOf } from "../packages/intents-client/src/vector-create-review.ts";
 // biome-ignore lint/style/noRestrictedImports: The intents scripts have no package, so Node loads the key source by path.
 import { mlDsa44PublicKey, mlDsa44Sign } from "../packages/owner-keys/src/signers/ml-dsa-44.ts";
 // biome-ignore lint/style/noRestrictedImports: The intents scripts have no package, so Node loads the verifier by path.
@@ -471,6 +473,36 @@ async function openFunding(addedEntries) {
   return String(openBunkerFunding({ labelBook: await rent(LABEL_BOOK_BYTES), entry: await rent(400), addedEntries }));
 }
 
+/// The page's review of the create that the service answered: the page rebuilds the transactions from
+/// its own values and the answer must match them. It runs on devnet, whose program ids the page knows.
+async function expectReviewedCreate(created, { owner, payer, index, sharedScope, fundLamports }) {
+  if (!DEVNET) return;
+
+  const scopeAccount =
+    sharedScope === undefined ? null : await rpc("getAccountInfo", [sharedScope, { encoding: "base64", commitment: "confirmed" }]);
+  const scope =
+    scopeAccount === null
+      ? { kind: "own" }
+      : { kind: "shared", address: sharedScope, guard: scopeGuardOf(Buffer.from(scopeAccount.value.data[0], "base64")) };
+
+  const verifier = await Verifier.load(
+    readFileSync(new URL("../packages/intents-verifier/wasm/verifier.wasm", import.meta.url))
+  );
+  const reviewed = await reviewVectorCreate(verifier, {
+    programs: DEVNET_VECTOR_PROGRAMS,
+    owner: owner.scheme === "mlDsa44" ? { scheme: "mlDsa44", publicKey: owner.address } : { scheme: "ed25519", key: owner.address },
+    scope,
+    index,
+    payer: payer.address,
+    fundLamports: fundLamports === undefined ? null : BigInt(fundLamports),
+    messages: created.messages ?? [created.messageBytes],
+  });
+  expect(
+    reviewed.wallet === created.wallet && reviewed.systemWallet === created.systemWallet && reviewed.scope === created.scope,
+    "the page's review passes the create that the service answered"
+  );
+}
+
 /// Creates the wallet at `index` with its own scope and opens the bunker, as the wallet does. The
 /// create sends the system wallet the rent of the open text, and the owner signs one text that
 /// labels the wallet and, with `entries`, edits the own scope. `relay` sends that text through Kora.
@@ -485,6 +517,7 @@ async function createOwn(owner, payer, index, { entries, relay = false, name } =
     fundLamports,
   });
   expect(created.scopeKind === "own", "a create without a scope makes an own scope");
+  await expectReviewedCreate(created, { owner, payer, index, fundLamports });
   console.log(`create the wallet ${created.wallet} with its own scope ${created.scope}: ${await land(created.messageBytes, payer)}`);
 
   const label = name ?? bunkerName(index);
@@ -587,6 +620,7 @@ async function mlDsaWallet(payer) {
     created.messageBytes === undefined && created.messages.length > 1,
     "the ML-DSA-44 create is several messages"
   );
+  await expectReviewedCreate(created, { owner, payer, index: 0, fundLamports: await openFunding(0) });
 
   for (const message of created.messages) {
     console.log(`create the ML-DSA-44 wallet ${created.wallet}: ${await land(message, payer)}`);
@@ -739,6 +773,7 @@ async function sharedScopeWallets(owner, payer, shared) {
     created.scopeKind === "shared" && created.scope === shared.scope,
     "a create with a scope names the shared scope"
   );
+  await expectReviewedCreate(created, { owner, payer, index: 4, sharedScope: shared.scope });
   console.log(`create the wallet ${created.wallet} in the shared scope ${created.scope}: ${await land(created.messageBytes, payer)}`);
   await fund(created.systemWallet, WALLET_FUNDS);
   await listed(owner, created, [shared.scope]);

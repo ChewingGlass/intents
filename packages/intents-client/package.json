@@ -18,7 +18,9 @@
     "./test-wallet": "./src/test-wallet.ts",
     "./owner-signature": "./src/owner-signature.ts",
     "./own-scope": "./src/own-scope.ts",
-    "./open-bunker": "./src/open-bunker.ts"
+    "./open-bunker": "./src/open-bunker.ts",
+    "./vector-create-review": "./src/vector-create-review.ts",
+    "./v1-message": "./src/v1-message.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
@@ -30,6 +32,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.3",
+    "@types/node": "26.6.5",
     "typescript": "6.0.3",
     "vitest": "5.1.2"
   }

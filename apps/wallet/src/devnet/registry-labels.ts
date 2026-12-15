@@ -1,13 +1,13 @@
 import { base58, fromBase58, fromBase64 } from "@intents/client/encoding";
 import type { LabelEntry } from "@intents/client/service";
+import { DEVNET_VECTOR_PROGRAMS } from "@intents/client/vector-create-review";
 
 import { dataView, hash, utf8 } from "@/devnet/bytes";
 import { fail } from "@/devnet/errors";
 import { accountInfo } from "@/devnet/rpc";
 import { programAddress } from "@/devnet/verifier";
 
-// biome-ignore lint/security/noSecrets: This is a public program address.
-export const REGISTRY = "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky";
+export const REGISTRY = DEVNET_VECTOR_PROGRAMS.registry;
 const LABELS_V1 = [87, 209, 80, 56, 189, 153, 126, 248];
 const HEADER_BYTES = 109;
 const KIND_BYTES = 32;

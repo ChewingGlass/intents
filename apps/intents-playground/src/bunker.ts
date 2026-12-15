@@ -12,6 +12,7 @@ import {
 import { fromBase64, toBase64 } from "@intents/client/encoding";
 import { vectorEnvelope } from "@intents/client/owner-signature";
 import { createStore } from "@intents/client/store";
+import { DEVNET_VECTOR_PROGRAMS, reviewVectorCreate } from "@intents/client/vector-create-review";
 import {
   createVectorWallet,
   discoverVectorWallets,
@@ -103,14 +104,32 @@ export async function bunkerOf(connected: Connected): Promise<Bunker> {
   });
   if (!("messageBytes" in created)) throw new Error("The owner's key must be an Ed25519 key.");
 
+  const reviewed = await reviewVectorCreate(await verifier(), {
+    programs: DEVNET_VECTOR_PROGRAMS,
+    owner: { scheme: "ed25519", key: owner },
+    scope: { kind: "own" },
+    index: WALLET_INDEX,
+    payer: owner,
+    fundLamports: null,
+    messages: [created.messageBytes],
+  });
+  if (
+    reviewed.wallet !== created.wallet ||
+    reviewed.systemWallet !== created.systemWallet ||
+    created.scopeKind !== "own" ||
+    reviewed.scope !== created.scope
+  ) {
+    throw new Error("The service named another wallet than the key derives.");
+  }
+
   await sendOwnerTransaction(connected, created.messageBytes);
   recordWallet(owner, created.wallet);
 
   return {
-    address: created.wallet,
-    systemWallet: created.systemWallet,
-    scope: created.scope,
-    scopeKind: created.scopeKind,
+    address: reviewed.wallet,
+    systemWallet: reviewed.systemWallet,
+    scope: reviewed.scope,
+    scopeKind: "own",
   };
 }
 

@@ -2,6 +2,12 @@
 // with the module's code, so a service cannot have the wallet show another account as the owner's.
 
 import { vectorEnvelope, type WalletSignature } from "@intents/client/owner-signature";
+import {
+  DEVNET_VECTOR_PROGRAMS,
+  type ReviewedVectorCreate,
+  reviewVectorCreate as reviewCreate,
+  type VectorCreateRequest,
+} from "@intents/client/vector-create-review";
 import type {
   ApprovedRelayTransaction,
   IntentAmountsRequest,
@@ -31,6 +37,14 @@ export async function programAddress(
   seeds: readonly Uint8Array[]
 ): Promise<string> {
   return (await verifier()).programAddress(program, seeds);
+}
+
+/// The service's create transactions, reviewed in the page against the ones that the page builds
+/// itself. A refusal throws a `VectorCreateRefused`.
+export async function reviewVectorCreate(
+  request: Omit<VectorCreateRequest, "programs">
+): Promise<ReviewedVectorCreate> {
+  return reviewCreate(await verifier(), { ...request, programs: DEVNET_VECTOR_PROGRAMS });
 }
 
 export async function readRegistryInterfaces(

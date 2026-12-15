@@ -3,21 +3,20 @@
 // address its own derivation reproduces, so a service cannot name another account as the owner's.
 
 import { fromBase58, toBase64 } from "@intents/client/encoding";
+import { DEVNET_VECTOR_PROGRAMS } from "@intents/client/vector-create-review";
 import { z } from "zod";
 
 import { dataView, hash, utf8 } from "@/devnet/bytes";
 import type { OwnerTextSignature } from "@/devnet/owner";
 import { REGISTRY } from "@/devnet/registry-labels";
+import { readScope } from "@/devnet/scope";
 import { serviceCall } from "@/devnet/service-call";
 import { servicePost } from "@/devnet/service-http";
-import { programAddress } from "@/devnet/verifier";
+import { programAddress, reviewVectorCreate } from "@/devnet/verifier";
 
-// biome-ignore lint/security/noSecrets: a public program id.
-export const VECTOR_PROGRAM = "AoigpuRz2TBSP2jPUPTWvxsdY9i5DMqM1GhB3vyrSWPU";
-// biome-ignore lint/security/noSecrets: a public program id.
-export const ED25519_VERIFIER = "3ugByV8AwyDqogygjeoizisxANiNqexbnws2zBzSjjUM";
-// biome-ignore lint/security/noSecrets: a public program id.
-export const ML_DSA_44_VERIFIER = "AQyBAuaRS9XeuedCB4Eqj7ZJVij3sM58RFwow5boKUTa";
+export const VECTOR_PROGRAM = DEVNET_VECTOR_PROGRAMS.vector;
+export const ED25519_VERIFIER = DEVNET_VECTOR_PROGRAMS.ed25519Verifier;
+export const ML_DSA_44_VERIFIER = DEVNET_VECTOR_PROGRAMS.mlDsa44Verifier;
 
 /// The registry's guard program. A scope that names it caps what its wallets send.
 // biome-ignore lint/security/noSecrets: a public program id.
@@ -253,7 +252,8 @@ async function confirmedScope(
 
 /// The messages that open the wallet at `index`, in the order that they land. The payer signs and
 /// pays each one: the owner's wallet for an Ed25519 owner, and the page's payer otherwise. An own
-/// scope sends no `scope`, and the service creates the scope with the first message.
+/// scope sends no `scope`, and the service creates the scope with the first message. The page
+/// rebuilds the transactions that it expects and refuses the service's on any difference.
 export async function createWallet(
   route: OwnerRoute,
   index: number,
@@ -275,23 +275,39 @@ export async function createWallet(
       Created
     )
   );
-  const own = await deriveWallet({ key: keyOf(route), scope, index }, verifierOf(route));
-  const named = await scopeOf(scope, own.vault);
-  if (
-    created.wallet !== own.address ||
-    created.systemWallet !== own.vault ||
-    created.scopeKind !== scope.kind ||
-    created.scope !== named.address
-  )
-    throw new Error("The service named another wallet than the key derives.");
-
   const messages =
     created.messages ?? (created.messageBytes === undefined ? [] : [created.messageBytes]);
   if (messages.length === 0)
     throw new Error("The service returned no message that opens the wallet.");
 
+  const own = await reviewVectorCreate({
+    scope:
+      scope.kind === "own" ? scope : { ...scope, guard: (await readScope(scope.address)).guard },
+    owner:
+      route.scheme === "ed25519"
+        ? { scheme: "ed25519", key: route.owner }
+        : { scheme: "mlDsa44", publicKey: route.owner },
+    index,
+    payer,
+    fundLamports: fundLamports ?? null,
+    messages,
+  });
+  if (
+    created.wallet !== own.wallet ||
+    created.systemWallet !== own.systemWallet ||
+    created.scopeKind !== scope.kind ||
+    created.scope !== own.scope
+  )
+    throw new Error("The service named another wallet than the key derives.");
+
   return {
-    wallet: { address: own.address, vault: own.vault, scope: named, index, migrated: false },
+    wallet: {
+      address: own.wallet,
+      vault: own.systemWallet,
+      scope: { kind: scope.kind, address: own.scope },
+      index,
+      migrated: false,
+    },
     messages,
   };
 }

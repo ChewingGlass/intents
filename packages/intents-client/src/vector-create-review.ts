@@ -1,0 +1,444 @@
+// The page's review of the transactions that create a Vector wallet. The service builds them and
+// the owner's wallet signs them, so the page builds the transactions it expects from values it
+// knows, and it refuses any difference.
+
+import type { Verifier } from "@intents/verifier";
+import { base58, fromBase58, fromBase64 } from "#/encoding";
+import { concat, equal } from "#/transaction-layout";
+import { type DecodedInstruction, type DecodedV1Message, decodeV1Message } from "#/v1-message";
+
+export interface VectorPrograms {
+  vector: string;
+  registry: string;
+  ed25519Verifier: string;
+  mlDsa44Verifier: string;
+}
+
+// biome-ignore lint/security/noSecrets: a public program id.
+const DEVNET_VECTOR = "AoigpuRz2TBSP2jPUPTWvxsdY9i5DMqM1GhB3vyrSWPU";
+// biome-ignore lint/security/noSecrets: a public program id.
+const DEVNET_REGISTRY = "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky";
+// biome-ignore lint/security/noSecrets: a public program id.
+const ED25519_VERIFIER = "3ugByV8AwyDqogygjeoizisxANiNqexbnws2zBzSjjUM";
+// biome-ignore lint/security/noSecrets: a public program id.
+const ML_DSA_44_VERIFIER = "AQyBAuaRS9XeuedCB4Eqj7ZJVij3sM58RFwow5boKUTa";
+
+export const DEVNET_VECTOR_PROGRAMS: VectorPrograms = {
+  vector: DEVNET_VECTOR,
+  registry: DEVNET_REGISTRY,
+  ed25519Verifier: ED25519_VERIFIER,
+  mlDsa44Verifier: ML_DSA_44_VERIFIER,
+};
+
+/// The programs of a cluster, or `null` for a chain that the page has no constants for.
+export function vectorProgramsOf(chain: string): VectorPrograms | null {
+  return chain === "solana:devnet" || chain === "devnet" ? DEVNET_VECTOR_PROGRAMS : null;
+}
+
+/// The owner key as the create route names it: a base58 Ed25519 key, or the base64 ML-DSA-44 public key.
+export type CreateOwner =
+  | { scheme: "ed25519"; key: string }
+  | { scheme: "mlDsa44"; publicKey: string };
+
+/// The guard program and config that a scope account names. The page reads them from the scope
+/// account through its own RPC, because a wallet in a guarded scope registers with the guard.
+export interface GuardTarget {
+  program: string;
+  config: string;
+}
+
+export type CreateScope =
+  | { kind: "own" }
+  | { kind: "shared"; address: string; guard: GuardTarget | null };
+
+export interface VectorCreateRequest {
+  programs: VectorPrograms;
+  owner: CreateOwner;
+  scope: CreateScope;
+  index: number;
+  payer: string;
+  /// The lamports that the page asked the create to send to the system wallet, or `null` for none.
+  fundLamports: bigint | null;
+  /// The base64 v1 messages of the service's answer, in the order that they land.
+  messages: readonly string[];
+}
+
+export interface ReviewedVectorCreate {
+  wallet: string;
+  systemWallet: string;
+  scope: string;
+}
+
+/// The part of `Verifier` that the review uses.
+export type AddressDeriver = Pick<Verifier, "programAddress">;
+
+export class VectorCreateRefused extends Error {
+  constructor(reason: string) {
+    super(`The service's create transaction is refused: ${reason}`);
+    this.name = "VectorCreateRefused";
+  }
+}
+
+const SYSTEM_PROGRAM = "11111111111111111111111111111111";
+const ED25519_KEY_BYTES = 32;
+const ML_DSA_44_KEY_BYTES = 1_312;
+const IDENTITY_TAIL_BYTES = 35;
+const GUARD_COUNTER_SEED = "breaker";
+const OWN_TAG = 0;
+const SHARED_TAG = 1;
+const INITIALIZE = 2;
+const SYSTEM_TRANSFER = [2, 0, 0, 0];
+const MAX_COMPUTE_UNITS = 1_400_000;
+const MAX_LOADED_ACCOUNTS_DATA_BYTES = 64 * 1024 * 1024;
+const MAX_HEAP_BYTES = 256 * 1024;
+
+/// Where Vector's `Initialize` stops growing an account: the header, one instruction's growth, and
+/// the bytes that the ML-DSA-44 verifier appends to the identity (padding and the prepared key).
+const VECTOR_KEY_OFFSET = 112;
+const MAX_ACCOUNT_GROWTH = 10_240;
+const EXPAND_BYTES = 1_024;
+const ML_DSA_44_ADDED_BYTES = 2 + 20_544;
+
+/// Derives the wallet from the owner key, the scope and the index, then compares each message of
+/// the create with the transaction that the page expects. Throws `VectorCreateRefused` on any
+/// difference. The result holds the addresses that the page derived itself.
+export async function reviewVectorCreate(
+  deriver: AddressDeriver,
+  request: VectorCreateRequest
+): Promise<ReviewedVectorCreate> {
+  const { programs, payer } = request;
+  const owner = ownerKey(programs, request.owner);
+  const tail = identityTail(request.scope, request.index);
+  const seed = await sha256(concat([fromBase58(owner.verifier), owner.key, tail]));
+  const wallet = deriver.programAddress(programs.vector, [utf8("vector"), seed]);
+  const systemWallet = deriver.programAddress(programs.vector, [fromBase58(wallet)]);
+  const ownScope = deriver.programAddress(programs.registry, [
+    utf8("scope"),
+    fromBase58(systemWallet),
+  ]);
+  const scopeDefaults = deriver.programAddress(programs.registry, [utf8("scope defaults")]);
+
+  const first = [
+    ...(request.scope.kind === "own"
+      ? [await createOwnScope(programs.registry, payer, systemWallet, ownScope, scopeDefaults)]
+      : guardRegistration(deriver, request.scope, payer, systemWallet)),
+    ...(request.fundLamports === null || request.fundLamports === 0n
+      ? []
+      : [systemTransfer(payer, systemWallet, request.fundLamports)]),
+  ];
+  const initialize = vectorInstruction(programs, owner.verifier, payer, wallet, [
+    INITIALIZE,
+    ...owner.key,
+    ...tail,
+  ]);
+  const expand = vectorInstruction(programs, owner.verifier, payer, wallet, [INITIALIZE]);
+  const expected = [
+    [...first, initialize],
+    ...Array.from({ length: expandCount(owner) }, () => [expand]),
+  ];
+  if (request.messages.length !== expected.length) {
+    throw new VectorCreateRefused(
+      `it holds ${request.messages.length} messages, and the page expects ${expected.length}`
+    );
+  }
+
+  expected.forEach((instructions, position) => {
+    const message = request.messages[position];
+    if (message === undefined) throw new VectorCreateRefused("a message is missing");
+
+    reviewMessage(position, message, payer, instructions);
+  });
+
+  return {
+    wallet,
+    systemWallet,
+    scope: request.scope.kind === "own" ? ownScope : request.scope.address,
+  };
+}
+
+interface OwnerKey {
+  key: Uint8Array;
+  verifier: string;
+}
+
+function ownerKey(programs: VectorPrograms, owner: CreateOwner): OwnerKey {
+  const key = owner.scheme === "ed25519" ? fromBase58(owner.key) : fromBase64(owner.publicKey);
+  const length = owner.scheme === "ed25519" ? ED25519_KEY_BYTES : ML_DSA_44_KEY_BYTES;
+  if (key.length !== length) throw new VectorCreateRefused("the owner key has the wrong length");
+
+  return {
+    key,
+    verifier: owner.scheme === "ed25519" ? programs.ed25519Verifier : programs.mlDsa44Verifier,
+  };
+}
+
+/// The scope tag, the scope address (zero for an own scope) and the index, as Vector stores them
+/// after the key.
+function identityTail(scope: CreateScope, index: number): Uint8Array {
+  if (!Number.isInteger(index) || index < 0 || index > 0xffff) {
+    throw new VectorCreateRefused("the wallet index is not a u16");
+  }
+
+  const tail = new Uint8Array(IDENTITY_TAIL_BYTES);
+  tail[0] = scope.kind === "own" ? OWN_TAG : SHARED_TAG;
+  if (scope.kind === "shared") tail.set(fromBase58(scope.address), 1);
+  new DataView(tail.buffer).setUint16(33, index, true);
+
+  return tail;
+}
+
+/// The `Expand` instructions after the first `Initialize`. An instruction grows an account by a
+/// limited length, so an ML-DSA-44 key needs more of them. An Ed25519 key needs none.
+function expandCount(owner: OwnerKey): number {
+  const mlDsa = owner.key.length === ML_DSA_44_KEY_BYTES;
+  const whole =
+    VECTOR_KEY_OFFSET +
+    owner.key.length +
+    IDENTITY_TAIL_BYTES +
+    (mlDsa ? ML_DSA_44_ADDED_BYTES : 0);
+  const written = VECTOR_KEY_OFFSET + owner.key.length + IDENTITY_TAIL_BYTES;
+
+  let length = written;
+  let limit = MAX_ACCOUNT_GROWTH;
+  let expands = 0;
+  for (;;) {
+    while (length + EXPAND_BYTES <= limit) {
+      if (length === whole) return expands;
+
+      length = Math.min(whole, length + EXPAND_BYTES);
+    }
+
+    limit = length + MAX_ACCOUNT_GROWTH;
+    expands += 1;
+  }
+}
+
+interface ExpectedInstruction extends DecodedInstruction {
+  name: string;
+}
+
+const signerWritable = (address: string) => ({ address, signer: true, writable: true });
+const writable = (address: string) => ({ address, signer: false, writable: true });
+const readonly = (address: string) => ({ address, signer: false, writable: false });
+
+function vectorInstruction(
+  programs: VectorPrograms,
+  verifier: string,
+  payer: string,
+  wallet: string,
+  data: number[]
+): ExpectedInstruction {
+  return {
+    name: data.length === 1 ? "Vector Expand" : "Vector Initialize",
+    program: programs.vector,
+    accounts: [
+      signerWritable(payer),
+      writable(wallet),
+      readonly(SYSTEM_PROGRAM),
+      readonly(verifier),
+    ],
+    data: Uint8Array.from(data),
+  };
+}
+
+async function createOwnScope(
+  registry: string,
+  payer: string,
+  systemWallet: string,
+  ownScope: string,
+  scopeDefaults: string
+): Promise<ExpectedInstruction> {
+  const discriminator = (await sha256(utf8("global:create_own_scope"))).slice(0, 8);
+
+  return {
+    name: "registry create_own_scope",
+    program: registry,
+    accounts: [
+      signerWritable(payer),
+      readonly(systemWallet),
+      readonly(scopeDefaults),
+      writable(ownScope),
+      readonly(SYSTEM_PROGRAM),
+    ],
+    data: discriminator,
+  };
+}
+
+/// A wallet in a guarded shared scope registers a counter with the guard. An unguarded scope needs
+/// no instruction.
+function guardRegistration(
+  deriver: AddressDeriver,
+  scope: Extract<CreateScope, { kind: "shared" }>,
+  payer: string,
+  systemWallet: string
+): ExpectedInstruction[] {
+  if (scope.guard === null) return [];
+
+  const counter = deriver.programAddress(scope.guard.program, [
+    utf8(GUARD_COUNTER_SEED),
+    fromBase58(scope.address),
+    fromBase58(systemWallet),
+  ]);
+
+  return [
+    {
+      name: "guard registration",
+      program: scope.guard.program,
+      accounts: [
+        signerWritable(payer),
+        readonly(scope.address),
+        readonly(scope.guard.config),
+        readonly(systemWallet),
+        writable(counter),
+        readonly(SYSTEM_PROGRAM),
+      ],
+      data: utf8("ScopeReg"),
+    },
+  ];
+}
+
+const SCOPE_ACCOUNT_DISCRIMINATOR = [212, 27, 141, 63, 221, 164, 102, 214];
+const SCOPE_GUARD_PROGRAM_OFFSET = 8 + 74;
+const SCOPE_GUARD_CONFIG_OFFSET = 8 + 106;
+const SCOPE_HEADER_END = 148;
+
+/// The guard of a registry scope account, or `null` for a scope without one. Throws on bytes that
+/// are no scope account, or a guard that names a program without a config.
+export function scopeGuardOf(data: Uint8Array): GuardTarget | null {
+  if (
+    data.length < SCOPE_HEADER_END ||
+    SCOPE_ACCOUNT_DISCRIMINATOR.some((byte, at) => data[at] !== byte)
+  ) {
+    throw new VectorCreateRefused("the scope account is not a registry scope");
+  }
+
+  const program = data.slice(SCOPE_GUARD_PROGRAM_OFFSET, SCOPE_GUARD_PROGRAM_OFFSET + 32);
+  const config = data.slice(SCOPE_GUARD_CONFIG_OFFSET, SCOPE_GUARD_CONFIG_OFFSET + 32);
+  const none = (address: Uint8Array) => address.every((byte) => byte === 0);
+  if (none(program) && none(config)) return null;
+  if (none(program) || none(config)) {
+    throw new VectorCreateRefused("the scope names a guard program or a guard config, not both");
+  }
+
+  return { program: base58(program), config: base58(config) };
+}
+
+function systemTransfer(
+  payer: string,
+  systemWallet: string,
+  lamports: bigint
+): ExpectedInstruction {
+  const amount = new Uint8Array(8);
+  new DataView(amount.buffer).setBigUint64(0, lamports, true);
+
+  return {
+    name: "funding transfer",
+    program: SYSTEM_PROGRAM,
+    accounts: [signerWritable(payer), writable(systemWallet)],
+    data: concat([Uint8Array.from(SYSTEM_TRANSFER), amount]),
+  };
+}
+
+/// One message holds the payer as its only signer, bounded budget values, and the expected
+/// instructions in order. A v1 message holds no ComputeBudget instruction, so any extra
+/// instruction fails the comparison.
+function reviewMessage(
+  position: number,
+  encoded: string,
+  payer: string,
+  expected: readonly ExpectedInstruction[]
+): void {
+  const label = `message ${position + 1}`;
+  const message = decode(encoded, label);
+  if (message.signerCount !== 1 || message.accounts[0]?.address !== payer) {
+    throw new VectorCreateRefused(`${label} is not signed by the payer alone`);
+  }
+
+  reviewBudget(message, label);
+  if (message.instructions.length !== expected.length) {
+    throw new VectorCreateRefused(
+      `${label} holds ${message.instructions.length} instructions, and the page expects ${expected.length}`
+    );
+  }
+
+  expected.forEach((instruction, at) => {
+    const found = message.instructions[at];
+    if (found === undefined || !sameInstruction(found, instruction)) {
+      throw new VectorCreateRefused(
+        `instruction ${at + 1} of ${label} is not the expected ${instruction.name}`
+      );
+    }
+  });
+
+  reviewRoles(message, expected, label);
+}
+
+function decode(encoded: string, label: string): DecodedV1Message {
+  try {
+    return decodeV1Message(fromBase64(encoded));
+  } catch (cause) {
+    throw new VectorCreateRefused(
+      `${label} does not decode: ${cause instanceof Error ? cause.message : String(cause)}`
+    );
+  }
+}
+
+/// A role holds for a whole message. So the message holds exactly the accounts of the expected
+/// instructions, each with the role that those instructions give it together.
+function reviewRoles(
+  message: DecodedV1Message,
+  expected: readonly DecodedInstruction[],
+  label: string
+): void {
+  const merged = new Map<string, { signer: boolean; writable: boolean }>();
+  const merge = (address: string, signer: boolean, writable: boolean) => {
+    const known = merged.get(address);
+    merged.set(address, {
+      signer: (known?.signer ?? false) || signer,
+      writable: (known?.writable ?? false) || writable,
+    });
+  };
+  for (const instruction of expected) {
+    merge(instruction.program, false, false);
+    for (const account of instruction.accounts)
+      merge(account.address, account.signer, account.writable);
+  }
+
+  const same =
+    message.accounts.length === merged.size &&
+    message.accounts.every((account) => {
+      const wanted = merged.get(account.address);
+
+      return wanted?.signer === account.signer && wanted.writable === account.writable;
+    });
+  if (!same) throw new VectorCreateRefused(`${label} holds other accounts or roles than expected`);
+}
+
+/// The service sets the compute limit, the loaded data limit and the heap, and no priority fee.
+function reviewBudget({ config }: DecodedV1Message, label: string): void {
+  const within = (value: number | null, maximum: number) => value === null || value <= maximum;
+  if (
+    (config.priorityFee ?? 0n) !== 0n ||
+    !within(config.computeUnitLimit, MAX_COMPUTE_UNITS) ||
+    !within(config.loadedAccountsDataSizeLimit, MAX_LOADED_ACCOUNTS_DATA_BYTES) ||
+    !within(config.heapSize, MAX_HEAP_BYTES)
+  ) {
+    throw new VectorCreateRefused(`${label} sets a fee or a budget outside the page's bounds`);
+  }
+}
+
+/// The roles are compared per message, by `reviewRoles`, so an instruction compares by address.
+function sameInstruction(found: DecodedInstruction, expected: DecodedInstruction): boolean {
+  return (
+    found.program === expected.program &&
+    equal(found.data, expected.data) &&
+    found.accounts.length === expected.accounts.length &&
+    found.accounts.every((account, at) => account.address === expected.accounts[at]?.address)
+  );
+}
+
+const utf8 = (text: string): Uint8Array => new TextEncoder().encode(text);
+
+async function sha256(bytes: Uint8Array): Promise<Uint8Array> {
+  return new Uint8Array(await crypto.subtle.digest("SHA-256", new Uint8Array(bytes)));
+}
