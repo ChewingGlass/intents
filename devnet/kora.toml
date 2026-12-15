@@ -1,7 +1,6 @@
-# Kora for the devnet bunker wallet. Only the intents service on the same machine, or in the same
-# Cloud Run instance, calls it. The intents service's gateway admits one paid bunker execute, a
-# bunker open with its registration, an owner key registration, a settings change or a cancel.
-# An execute that does not fit one transaction with its signature comes with the write of its
+# Kora for the devnet Vector wallet. Only the intents service on the same machine, or in the same
+# Cloud Run instance, calls it. The intents service's gateway admits one paid Vector relay.
+# A relay that does not fit one transaction with its signature comes with the write of its
 # signature buffer, which lands first.
 # Kora checks its own policies below and simulates before it signs.
 [kora]
@@ -35,10 +34,9 @@ max_signatures = 2
 price_source = "Mock"
 allow_durable_transactions = false
 # Inner instructions of the intent reach many programs, so the allowlist is open. Every signed
-# transaction must call the bunker program or a Vector text verifier, which checks the owner's text.
+# transaction must call a Vector text verifier, which checks the owner's text.
 allowed_programs = "All"
 require_one_of_programs = [
-  "BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3",
   "3ugByV8AwyDqogygjeoizisxANiNqexbnws2zBzSjjUM",
   "AQyBAuaRS9XeuedCB4Eqj7ZJVij3sM58RFwow5boKUTa",
 ]
@@ -47,11 +45,10 @@ allowed_spl_paid_tokens = []
 disallowed_accounts = []
 
 [validation.price]
-# The bunker pays the relay fee onchain. The gateway checks its exact amount.
+# The gateway checks the exact amount of the relay fee.
 type = "free"
 
-# Anchor's `init` of a bunker that already holds lamports transfers the rest of its rent.
-# A token create with metadata calls the Token-2022 metadata interface inside the bunker's span.
+# A token create with metadata calls the Token-2022 metadata interface inside the intent's span.
 # The registry refuses the fee payer as a signer of that span, so it can never be the metadata
 # authority or pay its rent.
 [validation.token_2022]
