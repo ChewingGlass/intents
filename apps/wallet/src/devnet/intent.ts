@@ -1,7 +1,8 @@
 // One request through the service. The service renders the text that the owner's Vector account
 // verifies, and the page shows it before the owner's wallet signs it. A relayed text runs through
-// Kora. A text that creates an account whose own key must sign, such as a coin's mint, runs
-// directly: the owner's wallet pays, and the new keys co-sign.
+// Kora. A text that creates an account whose own key must sign, such as a coin's mint, also runs
+// through Kora. The service answers the message, and each new key signs it after the page approves it.
+// The owner's wallet pays only for a `Migrate` and for the cancel of a text.
 
 import { base58, fromBase64, toBase64 } from "@intents/client/encoding";
 import type { KeptOutput } from "@intents/client/service";
@@ -17,9 +18,11 @@ import { landAsPayer, type Payer, routeOf } from "@/devnet/payer";
 import { confirm, sendTransaction } from "@/devnet/rpc";
 import type { Session } from "@/devnet/session";
 import {
+  type CoSignature,
   type PrepareRequest,
   prepareBody,
   prepareText,
+  relaySigned,
   type SubmittedText,
   submitText,
   type VectorPreview,
@@ -45,12 +48,6 @@ export interface Planned {
   serviceChosen: VectorServiceChoices;
   /// The reviewed form of the prepared transaction, which a new key's transaction must have.
   commitment: string;
-}
-
-/// The new keys of a request and the owner's approval that they sign under.
-interface CoSigning {
-  newKeys: readonly NewKey[];
-  approval: VectorApproval;
 }
 
 /// Reviews the service's text in the page, and refuses a text that the review does not accept.
@@ -86,8 +83,7 @@ async function reviewed(
 /// pays rent, so the owner's wallet pays for a `Migrate`.
 const MIGRATE_INTERFACE = "chewing.glass/vector.migrate@";
 
-/// Plans `intent` for the session's account. A key list that holds new keys cannot ride the relay,
-/// because each new key signs the transaction, so the owner's wallet pays for it.
+/// Plans `intent` for the session's account. Each new key signs the relayed transaction beside Kora.
 export function plan(
   intent: IntentRequest,
   session: Session,
@@ -112,7 +108,10 @@ export async function planIntents(
     });
 
   const migrates = intents.some(({ interface: name }) => name.startsWith(MIGRATE_INTERFACE));
-  const relay = newKeys.length === 0 && postQuantum === undefined && !migrates;
+  if (migrates && newKeys.length > 0)
+    fail({ kind: "wallet", reason: "A Migrate cannot create an account with a new key." });
+
+  const relay = postQuantum === undefined && !migrates;
   const request = {
     wallet: session.wallet,
     owner: routeOf(session.owner, postQuantum).owner,
@@ -166,34 +165,59 @@ export async function run(
   const textSignature = toBase64(signed.signature);
 
   if (planned.relay) {
-    if (submitted.signature === null)
+    const approval = { commitment: planned.commitment, signature: base58(signed.signature) };
+    const signature = await landRelayed(submitted, newKeys, approval);
+
+    return { signatures: [signature], textSignature, answer };
+  }
+
+  return { signatures: await landUnrelayed(session, submitted), textSignature, answer };
+}
+
+/// Answers the signature of a relayed transaction. Kora sends it at once when no new key signs.
+/// Otherwise the new keys sign the message that the service returned, and Kora then sends it.
+async function landRelayed(
+  submitted: SubmittedText,
+  newKeys: readonly NewKey[],
+  approval: VectorApproval
+): Promise<string> {
+  if (submitted.messageBytes === null) {
+    if (submitted.signature === null || newKeys.length > 0)
       return fail({ kind: "wallet", reason: "The relay sent no transaction." });
 
     await confirm(submitted.signature);
 
-    return { signatures: [submitted.signature], textSignature, answer };
+    return submitted.signature;
   }
 
-  const approval = { commitment: planned.commitment, signature: base58(signed.signature) };
-  const coSigning = newKeys.length === 0 ? null : { newKeys, approval };
+  const expected = newKeys.map((key) => key.address);
+  if (!sameAddresses(submitted.coSigners, expected))
+    return fail({
+      kind: "wallet",
+      reason: "The service asks for other signers than the new keys of this request.",
+    });
 
-  return { signatures: await landUnrelayed(session, submitted, coSigning), textSignature, answer };
+  const message = fromBase64(submitted.messageBytes);
+  const signatures = await coSign(message, newKeys, approval);
+  const sent = await relaySigned(toBase64(message), signatures);
+  await confirm(sent);
+
+  return sent;
 }
+
+const sameAddresses = (found: readonly string[], expected: readonly string[]): boolean =>
+  found.length === expected.length && expected.every((address) => found.includes(address));
 
 /// Lands a submitted text that the relay does not send. The owner's wallet pays, or the payer of an
 /// ML-DSA-44 owner. Answers the signatures with the Verify last.
-export async function landUnrelayed(
-  session: Session,
-  submitted: SubmittedText,
-  coSigning: CoSigning | null = null
-): Promise<string[]> {
+export async function landUnrelayed(session: Session, submitted: SubmittedText): Promise<string[]> {
   if (submitted.messageBytes === null)
     return fail({ kind: "wallet", reason: "The service returned no transaction to sign." });
 
   if (session.postQuantum !== undefined)
     return landSubmitted(session.postQuantum.payer, submitted, submitted.messageBytes);
 
-  return [await sendDirect(session, fromBase64(submitted.messageBytes), coSigning)];
+  return [await sendDirect(session, fromBase64(submitted.messageBytes))];
 }
 
 /// Lands an ML-DSA-44 owner's messages: the signature buffer, then the Verify, then the close of
@@ -212,28 +236,19 @@ async function landSubmitted(
   return [...landed.slice(0, before.length), ...landed.slice(before.length + 1), verify];
 }
 
-/// The owner's wallet signs and pays, and each new key signs the same message once the page
-/// approves it as the reviewed transaction with the owner's signature.
-async function sendDirect(
-  session: Session,
-  message: Uint8Array,
-  coSigning: CoSigning | null
-): Promise<string> {
+/// The owner's wallet signs and pays. The message has no other signer.
+async function sendDirect(session: Session, message: Uint8Array): Promise<string> {
   const { signOwnTransaction } = session.owner;
   if (signOwnTransaction === null)
     return fail({ kind: "wallet", reason: `${session.owner.wallet.name} signs no transactions.` });
 
-  const signers = signerAddresses(message);
-  const newKeys = coSigning?.newKeys ?? [];
-  const expected = [session.owner.address, ...newKeys.map((key) => key.address)];
-  if (signers.length !== expected.length || !expected.every((address) => signers.includes(address)))
+  if (!sameAddresses(signerAddresses(message), [session.owner.address]))
     return fail({
       kind: "wallet",
-      reason: "The transaction asks for other signers than the owner and the new keys.",
+      reason: "The transaction asks for other signers than the owner.",
     });
 
-  const signed = coSigning === null ? [] : await coSign(message, coSigning);
-  const wire = unsignedTransaction(message, signed);
+  const wire = unsignedTransaction(message, []);
 
   return sendingMessage(toBase64(message), async () => {
     const sent = await sendTransaction(await signOwnTransaction(wire));
@@ -243,18 +258,34 @@ async function sendDirect(
   });
 }
 
+/// Each new key signs `message` once the page approves it as the reviewed transaction with the
+/// owner's signature. The approved transaction must name the new keys as its only co-signers.
 async function coSign(
   message: Uint8Array,
-  { newKeys, approval }: CoSigning
-): Promise<{ address: string; signature: Uint8Array }[]> {
+  newKeys: readonly NewKey[],
+  approval: VectorApproval
+): Promise<CoSignature[]> {
   const approved = await approveVectorRelay(message, approval).catch((error: unknown) => {
     if (error instanceof VerifyError)
       return fail({ kind: "wallet", reason: `The page refused the transaction: ${error.message}` });
 
     throw error;
   });
+  if (
+    !sameAddresses(
+      approved.coSigners,
+      newKeys.map((key) => key.address)
+    )
+  )
+    return fail({
+      kind: "wallet",
+      reason: "The approved transaction asks for other signers than the new keys.",
+    });
 
   return Promise.all(
-    newKeys.map(async (key) => ({ address: key.address, signature: await key.sign(approved) }))
+    newKeys.map(async (key) => ({
+      address: key.address,
+      signature: base58(await key.sign(approved)),
+    }))
   );
 }

@@ -930,9 +930,10 @@ async function landSigned(message, signers) {
   return confirmed(id);
 }
 
-/// The owner signs the text of a Token-2022 mint whose key the script generated. The page reviews
-/// the text, and the verifier approves the submitted transaction as the reviewed one with the
-/// owner's signature. Only then the new key signs beside the fee payer.
+/// The owner signs the text of a Token-2022 mint with metadata whose key the script generated. The
+/// page reviews the text, and the verifier approves the submitted transaction as the reviewed one
+/// with the owner's signature. Only then the new key signs, and Kora sends the transaction through
+/// `/v1/vector-wallets/relay`. The relay admits no priority fee and at most two signers beside Kora.
 async function createWithNewKey(owner, payer) {
   const verifier = await Verifier.load(
     readFileSync(new URL("../packages/intents-verifier/wasm/verifier.wasm", import.meta.url))
@@ -955,16 +956,24 @@ async function createWithNewKey(owner, payer) {
     implementation: "chewing.glass/token2022.create@^3",
     inputs: { creator: created.systemWallet, mint: mint.address, ...metadata, supply: "1000", mintRent: rent, maxCost: rent },
   };
-  const plan = { spec: "sdp-intents@2", kind: "plan", intents: [intent], payers: { fee: payer.address } };
-  const prepared = await call(SERVICE, "/v1/vector-wallets/prepare", { wallet: created.wallet, plan, relay: false });
-  const review = { cluster: "localnet", wallet: created.wallet, signer: owner.address, plan, relay: false };
+  const plan = { spec: "sdp-intents@2", kind: "plan", intents: [intent] };
+  const priced = { ...plan, options: { priorityFeeLamports: 1 } };
+  const refusedFee = await call(SERVICE, "/v1/vector-wallets/prepare", { wallet: created.wallet, plan: priced, relay: true }).then(
+    () => null,
+    (error) => error.message
+  );
+  expect(refusedFee?.includes("a Vector relay pays no priority fee"), "the relay refuses a priority fee");
+
+  const prepared = await call(SERVICE, "/v1/vector-wallets/prepare", { wallet: created.wallet, plan, relay: true });
+  const review = { cluster: DEVNET ? "devnet" : "localnet", wallet: created.wallet, signer: owner.address, plan, relay: true };
   const reviewed = await verifier.reviewVectorText({ ...review, text: prepared.text, message: prepared.message }, RPC);
   console.log(reviewed.text);
 
   const signature = await owner.sign(new TextEncoder().encode(reviewed.text));
   const body = { preview: prepared.preview, signature: Buffer.from(signature).toString("base64") };
   const submitted = await call(SERVICE, "/v1/vector-wallets/submit", body);
-  expect(submitted.coSigners.join() === mint.address, "the mint's key signs beside the fee payer");
+  expect(submitted.coSigners.join() === mint.address, "the mint's key signs beside Kora");
+  expect(submitted.coSigners.length <= 2 && submitted.signature === undefined, "the relay sends nothing before the key signs");
 
   const message = Buffer.from(submitted.messageBytes, "base64");
   const approval = { commitment: reviewed.commitment, signature: base58(signature) };
@@ -977,11 +986,17 @@ async function createWithNewKey(owner, payer) {
   expect(refused, "the page refuses a transaction that differs from the reviewed one");
 
   const approved = await verifier.approveVectorRelay(message, RPC, approval);
-  const signers = [payer, { address: mint.address, sign: () => mint.sign(approved) }];
-  const landed = await landSigned(message, signers);
+  const signatures = [{ address: mint.address, signature: base58(await mint.sign(approved)) }];
+  const relayed = await call(SERVICE, "/v1/vector-wallets/relay", {
+    messageBytes: submitted.messageBytes,
+    signatures,
+  });
+  const landed = await confirmed(relayed.signature);
+  console.log(`mint with metadata landed through Kora: ${landed}`);
   const account = await rpc("getAccountInfo", [mint.address, { encoding: "base64", commitment: "confirmed" }]);
   expect(account.value?.owner === TOKEN_2022, "the new mint exists and Token-2022 owns it");
   expect((await landedVersion(landed)) === 1, "the mint lands as v1");
+  console.log(`the v1 message holds ${message.length} bytes`);
 
   return landed;
 }
@@ -995,7 +1010,7 @@ console.log(`owner ${owner.address}\npayer ${payer.address}`);
 
 try {
   await openWallet(owner, payer);
-  if (!DEVNET) console.log(`create a mint with a generated key: ${await createWithNewKey(owner, payer)}`);
+  console.log(`create a mint with a generated key: ${await createWithNewKey(owner, payer)}`);
   await widenWallet(owner, payer);
   await customEntriesWallet(owner, payer);
   await relayedCustomEntriesWallet(owner, payer);

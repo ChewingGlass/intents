@@ -793,8 +793,11 @@ pub struct ScopeLimit {
 - `submit` answers `coSigners`. With a relay and a new key, it returns the message and does not
   send it. `POST /v1/vector-wallets/relay` takes `{messageBytes, signatures}`. Kora signs first, and
   each other signer needs its own signature, for at most two signers.
-- `e2e/vector.mjs` creates a Token-2022 mint with a generated key on a surfnet, without a relay. The
-  verifier refuses a changed transaction before the key signs.
+- `e2e/vector.mjs` creates a Token-2022 mint with metadata and a generated key on a surfnet. The
+  transaction is a v1 message that is larger than a legacy transaction. It lands through Kora and
+  `/v1/vector-wallets/relay`. The verifier refuses a changed transaction before the key signs. The
+  relay refuses a priority fee. The wallet relays every request with new keys, except a `Migrate`
+  and a request of an ML-DSA-44 owner.
 - `bunker-text` keeps the off-chain renderer of the lines that remain. The private bunker in SDP's
   ring program uses `bunker-text` and not the bunker program, so this plan does not change it.
 

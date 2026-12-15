@@ -140,6 +140,7 @@ const Submitted = z.object({
   messageBytes: z.string().optional(),
   signatureBufferMessages: z.array(z.string()).default([]),
   closeMessageBytes: z.string().optional(),
+  coSigners: z.array(z.string()).default([]),
 });
 
 /// How a route names the owner. An Ed25519 owner is its base58 key. An ML-DSA-44 owner is the base64
@@ -416,6 +417,8 @@ export interface SubmittedText {
   signatureBufferMessages: string[];
   /// An ML-DSA-44 owner's message that closes the buffer. It lands after `messageBytes`.
   closeMessageBytes: string | null;
+  /// The keys of new accounts that sign a relayed message beside Kora. The page checks them.
+  coSigners: string[];
 }
 
 export async function submitText(
@@ -434,5 +437,29 @@ export async function submitText(
     messageBytes: sent.messageBytes ?? null,
     signatureBufferMessages: sent.signatureBufferMessages,
     closeMessageBytes: sent.closeMessageBytes ?? null,
+    coSigners: sent.coSigners,
   };
+}
+
+/// A new key's signature of a relayed message, with its address and the signature in base58.
+export interface CoSignature {
+  address: string;
+  signature: string;
+}
+
+/// Kora sends `messageBytes` once it holds the signature of each new key. Answers the signature
+/// of the landed transaction.
+export async function relaySigned(
+  messageBytes: string,
+  signatures: readonly CoSignature[]
+): Promise<string> {
+  const sent = await serviceCall(() =>
+    servicePost(
+      "/v1/vector-wallets/relay",
+      { messageBytes, signatures },
+      z.object({ signature: z.string() })
+    )
+  );
+
+  return sent.signature;
 }
