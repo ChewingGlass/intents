@@ -6,6 +6,8 @@ import type {
 } from "@intents/client/service";
 import { recipeOf } from "@intents/client/service";
 import type { Wallet } from "@/api";
+import { spendsFrom } from "@/bunker-run";
+import { BunkerConsole } from "@/components/BunkerConsole";
 import { Console } from "@/components/Console";
 import { indexAuthority, PublishedDocument } from "@/components/IndexDocument";
 import { InterfaceTab } from "@/components/InterfaceTab";
@@ -13,7 +15,7 @@ import { AddressRow, Row } from "@/components/Plan";
 import { ReadConsole } from "@/components/ReadConsole";
 import { Switch } from "@/components/Switch";
 import type { IntentOptions, Output } from "@/intent";
-import { useImplementationVersion } from "@/queries";
+import { useBunker, useImplementationVersion } from "@/queries";
 
 export type Tab = "try" | "interface" | "implementation";
 
@@ -92,17 +94,30 @@ function TryTab(props: Props) {
 }
 
 function WriteTab(props: Props) {
+  const bunker = useBunker().data ?? null;
+  const viaBunker = bunker !== null && spendsFrom(props.request, bunker.systemWallet);
+
   return (
     <>
-      <Console
-        key={props.requestKey}
-        request={props.request}
-        recipe={props.recipe}
-        tamper={props.tamper}
-        ready={props.ready}
-        wallets={props.wallets}
-        onSent={props.onSent}
-      />
+      {viaBunker ? (
+        <BunkerConsole
+          key={props.requestKey}
+          request={props.request}
+          bunker={bunker}
+          ready={props.ready}
+          onSent={props.onSent}
+        />
+      ) : (
+        <Console
+          key={props.requestKey}
+          request={props.request}
+          recipe={props.recipe}
+          tamper={props.tamper}
+          ready={props.ready}
+          wallets={props.wallets}
+          onSent={props.onSent}
+        />
+      )}
       <Attacks {...props} />
       <Options {...props} />
     </>

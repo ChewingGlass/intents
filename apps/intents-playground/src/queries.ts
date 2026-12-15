@@ -20,7 +20,9 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { api } from "@/api";
+import { api, type Wallet } from "@/api";
+import { type Bunker, bunkerMode, bunkerOf } from "@/bunker";
+import { type LabelRun, labelRuns } from "@/label-runs";
 import { type Suggestion, suggestionsOf } from "@/labels";
 import { NATIVE_DECIMALS, NATIVE_MINT } from "@/names";
 import { pageRpc } from "@/rpc";
@@ -42,30 +44,87 @@ export function useConnectedWallet(): Connected | null {
   return useSyncExternalStore(connectedWallet.subscribe, connectedWallet.get);
 }
 
-/// The local wallets, then the connected browser wallet's account.
+/// Whether Bunker mode is on.
+export function useBunkerMode(): boolean {
+  return useSyncExternalStore(bunkerMode.subscribe, bunkerMode.get);
+}
+
+/// The connected wallet's Vector wallet, while Bunker mode is on.
+export function useBunker() {
+  const connected = useConnectedWallet();
+  const owner = connected?.account.address ?? null;
+  const enabled = useBunkerMode() && connected !== null;
+
+  return useQuery({
+    queryKey: ["bunker", owner],
+    queryFn: () =>
+      connected === null
+        ? Promise.reject(new Error("No wallet is connected."))
+        : bunkerOf(connected),
+    enabled,
+    select: (bunker): Bunker | null => (enabled ? bunker : null),
+  });
+}
+
+/// The local wallets, then the browser wallet: its Vector wallet's system wallet in Bunker mode, or
+/// its own account.
 export function useWallets() {
   const connected = useConnectedWallet();
+  const bunker = useBunker().data ?? null;
+  const mode = useBunkerMode();
   const local = useQuery({ queryKey: ["wallets"], queryFn: api.wallets });
   const data = useMemo(
     () =>
       local.data === undefined
         ? undefined
-        : [
-            ...local.data,
-            ...(connected === null
-              ? []
-              : [
-                  {
-                    name: `me (${connected.wallet.name})`,
-                    address: connected.account.address,
-                    mine: true,
-                  },
-                ]),
-          ],
-    [local.data, connected]
+        : [...local.data, ...browserWallets(connected, mode, bunker)],
+    [local.data, connected, bunker, mode]
   );
 
   return { ...local, data };
+}
+
+function browserWallets(
+  connected: Connected | null,
+  mode: boolean,
+  bunker: Bunker | null
+): Wallet[] {
+  if (connected === null) return [];
+
+  if (!mode) {
+    return [
+      { name: `me (${connected.wallet.name})`, address: connected.account.address, mine: true },
+    ];
+  }
+
+  return bunker === null
+    ? []
+    : [{ name: `me (${connected.wallet.name} bunker)`, address: bunker.systemWallet, mine: true }];
+}
+
+/// The labels that the page adds to the Vector wallet's book, while a run is open.
+export function useLabelRun(): LabelRun | null {
+  return useSyncExternalStore(labelRuns.subscribe, labelRuns.get);
+}
+
+/// The book of the Vector wallet's system wallet, while Bunker mode is on.
+export function useBook() {
+  const systemWallet = useBunker().data?.systemWallet ?? null;
+
+  return useQuery({
+    queryKey: ["book", systemWallet],
+    queryFn: () => api.book(systemWallet ?? ""),
+    enabled: systemWallet !== null,
+  });
+}
+
+/// Reads the book again, after a `labels.add` lands.
+export function useRefreshBook() {
+  const client = useQueryClient();
+
+  return () => {
+    client.invalidateQueries({ queryKey: ["book"] }).catch(() => undefined);
+  };
 }
 
 /// An organization's labels list by its id, such as `chewing.glass/assets`.

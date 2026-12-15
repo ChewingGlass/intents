@@ -109,6 +109,13 @@ nothing on a real cluster.
   prompt and signs no transaction.
 - Vector wallets: `#vectors` opens the panel of `@intents/client/vector-wallets`. A Vector wallet
   holds its owner's key, and the owner signs the text that the registry renders for an intent.
+- Bunker mode: a switch in the wallet menu. The connected wallet owns a Vector wallet, which the
+  page finds or creates. A request that names the wallet's system wallet runs as three calls:
+  `POST /v1/vector-wallets/prepare`, the wallet's `signMessage` with `POST /v1/vector-wallets/submit`,
+  and the transaction that the owner pays for. The browser reviews the text with `@intents/verifier`
+  before the wallet signs it. In this mode the sidebar lists the wallet's label book and each
+  organization list, an address field offers "Add label", and the menu sets the wallet's message
+  lifetime and allows chewing.glass intents. Each change is one signed text.
 - Private bunker: `e2e/bunker-private.mjs` drives the service's private routes
   (`/v1/bunker/private/*`) as a page would. The prover of `prover.worker.ts` proves a spend in a
   worker with xark-wasm (`just build-prover`). The dev server serves the page cross-origin

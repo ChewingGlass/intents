@@ -123,3 +123,31 @@ export function sendSnippets(compiled: string): Record<string, string | Snippet>
     CLI: `# The client's verifier reads the registry over RPC, with no service.\nintents verify plan.json --rpc ${RPC}${REVIEW_RPC_FLAG}\nintents send plan.json --rpc ${RPC}${REVIEW_RPC_FLAG} --keypair <signer.json>`,
   };
 }
+
+export function prepareTextSnippets(wallet: string, plan: object): Record<string, string> {
+  const body = { wallet, plan };
+
+  return {
+    curl: postCurl(`${SERVICE}/v1/vector-wallets/prepare`, body),
+    TypeScript: postFetch(
+      "prepared",
+      "/v1/vector-wallets/prepare",
+      body,
+      "// Review prepared.text against the plan and an independent RPC before the owner signs it."
+    ),
+  };
+}
+
+/// The owner's wallet signs the text, and the caller sends the signature to the submit route.
+export function submitTextSnippets(preview: string): Record<string, string> {
+  const body = { preview: `${preview.slice(0, 24)}…`, signature: "<base64 signature>" };
+
+  return {
+    TypeScript: `const { signature } = await wallet.signMessage(new TextEncoder().encode(reviewedText));\n${postFetch(
+      "submitted",
+      "/v1/vector-wallets/submit",
+      body,
+      "// submitted.messageBytes is the transaction that runs the text. The fee payer signs and sends it."
+    )}`,
+  };
+}

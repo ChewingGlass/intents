@@ -1,8 +1,9 @@
 import type { Input } from "@intents/client/service";
 import { useState } from "react";
 import type { Wallet } from "@/api";
+import { AddLabel } from "@/components/AddLabel";
 import type { FormValues } from "@/intent";
-import { entryKind, type Suggestion } from "@/labels";
+import { entryKind, inputKind, type Suggestion } from "@/labels";
 
 interface Props {
   input: Input;
@@ -147,6 +148,10 @@ function ValueField({ input, values, wallets, suggestions, onChange }: Props) {
           placeholder={input.optional ? "Optional" : ""}
           onChange={(event) => onChange(input.name, event.target.value)}
         />
+      )}
+
+      {(input.type === "address" || input.type === "mint") && (
+        <AddLabel address={value.trim()} kind={inputKind(input)} />
       )}
 
       {input.amountMint !== null && (

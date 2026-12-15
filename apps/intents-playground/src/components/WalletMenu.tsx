@@ -10,10 +10,19 @@ import {
 } from "@intents/client/browser-wallet";
 import { createTestWallet, isTestWallet } from "@intents/client/test-wallet";
 import { useEffect, useRef, useState } from "react";
+import { bunkerMode } from "@/bunker";
+import { BunkerSettings } from "@/components/BunkerSettings";
+import { Switch } from "@/components/Switch";
 import { errorMessage } from "@/errors";
 import { shortAddress } from "@/known";
 import { entriesOf, NATIVE_MINT } from "@/names";
-import { useConnectedWallet, useListEntries, useMintFacts } from "@/queries";
+import {
+  useBunker,
+  useBunkerMode,
+  useConnectedWallet,
+  useListEntries,
+  useMintFacts,
+} from "@/queries";
 import { fundWallet, useFunded } from "@/surfnet-funding";
 
 type Derivation =
@@ -65,18 +74,23 @@ function useWalletDropdown() {
   return { menu, open, setOpen };
 }
 
-/// The header's wallet menu: each wallet that registers through the Wallet Standard, and a test key.
-/// The wallet signs transactions from its own account. The surfnet funds the account with
+/// The header's wallet menu: each wallet that registers through the Wallet Standard, a test key, and
+/// Bunker mode. In Bunker mode the wallet signs the text of each intent, and its Vector wallet's
+/// system wallet holds the funds. Otherwise it signs transactions from its own account. The surfnet funds both with
 /// cheatcodes as soon as the wallet connects, so the wallet signs with a key that holds nothing on
 /// mainnet.
 export function WalletMenu() {
   const { menu, open, setOpen } = useWalletDropdown();
   const [failure, setFailure] = useState<string | null>(null);
   const connected = useConnectedWallet();
-  const spender = connected?.account.address ?? null;
+  const mode = useBunkerMode();
+  const bunker = useBunker();
+  const vector = bunker.data ?? null;
+  const spender = mode ? (vector?.systemWallet ?? null) : (connected?.account.address ?? null);
   const funded = useFunded(spender);
 
   useWalletFunding(connected?.account.address ?? null, setFailure);
+  useWalletFunding(vector?.systemWallet ?? null, setFailure);
 
   const connectWith = (load: () => Promise<StandardWallet>) => {
     setFailure(null);
@@ -96,7 +110,7 @@ export function WalletMenu() {
         title={
           connected === null
             ? undefined
-            : `${connected.wallet.name}, ${funded ? "funded" : "funding"} on the surfnet`
+            : `${connected.wallet.name}${mode ? " bunker" : ""}, ${funded ? "funded" : "funding"} on the surfnet`
         }
       >
         {connected === null ? (
@@ -107,6 +121,7 @@ export function WalletMenu() {
             <code>{spender === null ? "…" : shortAddress(spender)}</code>
           </>
         )}
+        {mode && <span className="badge badge-gray">bunker</span>}
         <span className="wallet-caret" aria-hidden="true">
           ▾
         </span>
@@ -117,9 +132,28 @@ export function WalletMenu() {
           {connected === null ? (
             <WalletChoices onConnect={connectWith} />
           ) : (
-            <ConnectedWallet connected={connected} />
+            <ConnectedWallet
+              connected={connected}
+              vault={mode ? (vector?.systemWallet ?? null) : null}
+            />
           )}
           {failure !== null && <div className="callout callout-red error-text">{failure}</div>}
+          {bunker.error !== null && (
+            <div className="callout callout-red error-text">{errorMessage(bunker.error)}</div>
+          )}
+          <Switch
+            label="Bunker mode"
+            sub={
+              mode
+                ? "The wallet signs the text that it shows. Its Vector wallet spends, and the wallet pays the fee."
+                : "The wallet signs the transaction. The page shows the message, and the chain checks it."
+            }
+            checked={mode}
+            onChange={bunkerMode.set}
+          />
+          {mode && connected !== null && vector !== null && (
+            <BunkerSettings key={vector.address} bunker={vector} />
+          )}
         </div>
       )}
     </div>
@@ -165,7 +199,7 @@ function WalletChoices(props: { onConnect: (load: () => Promise<StandardWallet>)
   );
 }
 
-function ConnectedWallet({ connected }: { connected: Connected }) {
+function ConnectedWallet({ connected, vault }: { connected: Connected; vault: string | null }) {
   const [derivation, setDerivation] = useState<Derivation>({ state: "idle" });
 
   return (
@@ -183,6 +217,14 @@ function ConnectedWallet({ connected }: { connected: Connected }) {
             <code>{connected.account.address}</code>
           </span>
         </div>
+        {vault !== null && (
+          <div className="data-row">
+            <span className="dr-label">Vector wallet</span>
+            <span className="dr-value long-value">
+              <code>{vault}</code>
+            </span>
+          </div>
+        )}
       </div>
       <div className="wallet-actions">
         <button type="button" className="btn btn-sec-sm" onClick={() => connectedWallet.set(null)}>

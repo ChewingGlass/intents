@@ -2,7 +2,9 @@ import type { ListedImplementation, ListedInterface } from "@intents/client/serv
 import { useEffect, useState } from "react";
 import type { Wallet } from "@/api";
 import { InterfacePage } from "@/components/InterfacePage";
+import { LabelRunDialog } from "@/components/LabelRunDialog";
 import { RegistryTree } from "@/components/RegistryTree";
+import { SettingsRunDialog } from "@/components/SettingsRunDialog";
 import { SidePanel, type Tab } from "@/components/SidePanel";
 import { VectorWallets } from "@/components/VectorWallets";
 import { describe } from "@/errors";
@@ -106,6 +108,8 @@ function RegistryApp() {
           )}
         </div>
       </div>
+      <LabelRunDialog />
+      <SettingsRunDialog />
     </div>
   );
 }

@@ -1,9 +1,9 @@
 import { DEVNET_CHAIN } from "@intents/client/browser-wallet";
-import { toBase64 } from "@intents/client/encoding";
 import { mountVectorWallets } from "@intents/client/vector-wallets";
 import { useEffect, useRef } from "react";
 
-import { pageRpc, SIGNING_RPC } from "@/rpc";
+import { SIGNING_RPC } from "@/rpc";
+import { sendAndConfirm } from "@/vector-send";
 import { verifier } from "@/verifier";
 
 export function VectorWallets() {
@@ -23,7 +23,7 @@ export function VectorWallets() {
           service: "/api",
           chain: DEVNET_CHAIN,
           review: { verifier: loaded, rpc: SIGNING_RPC },
-          send,
+          send: sendAndConfirm,
         });
       })
       .catch((error: unknown) => {
@@ -42,31 +42,4 @@ export function VectorWallets() {
       <div ref={panel} />
     </main>
   );
-}
-
-async function send(transaction: Uint8Array): Promise<string> {
-  const answer = await pageRpc("sendTransaction", [
-    toBase64(transaction),
-    { encoding: "base64", preflightCommitment: "confirmed" },
-  ]);
-  const signature: unknown = Reflect.get(Object(answer), "result");
-  if (typeof signature !== "string") throw new Error("The RPC refused the transaction.");
-
-  for (let attempt = 0; attempt < 40; attempt++) {
-    const reply = await pageRpc("getSignatureStatuses", [
-      [signature],
-      { searchTransactionHistory: true },
-    ]);
-    const statuses: unknown = Reflect.get(Object(Reflect.get(Object(reply), "result")), "value");
-    const status: unknown = Array.isArray(statuses) ? statuses[0] : null;
-    if (typeof status === "object" && status !== null) {
-      if (Reflect.get(status, "err") !== null) throw new Error("The Vector transaction failed.");
-      const confirmation: unknown = Reflect.get(status, "confirmationStatus");
-      if (confirmation === "confirmed" || confirmation === "finalized") return signature;
-    }
-
-    await new Promise((resolve) => setTimeout(resolve, 400));
-  }
-
-  throw new Error("The RPC did not confirm the transaction.");
 }
