@@ -177,6 +177,7 @@ pub(crate) fn request<'a>(intents: &[&'a Compiled], priority_fee_lamports: u64) 
         payers: Payers { fee: &first.payer, rent: &first.rent_payer },
         priority_fee_lamports,
         valid_for_seconds: intents_compiler::DEFAULT_VALID_FOR_SECONDS,
+        expires_at: None,
         flow: None,
         labels: None,
         display_names: &[],

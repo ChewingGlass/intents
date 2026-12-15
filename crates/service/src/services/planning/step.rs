@@ -154,11 +154,23 @@ pub(crate) struct FlowRequest<'r> {
 
 /// Plans `text` with the registry's documents. A remote call or a shielded spend takes `answer`
 /// when it is set. A flow's step names its flow, so that its `begin_intent` carries it.
-pub(crate) async fn planned(
+pub(super) async fn planned(
     service: &Service,
     request: &ApiPlanRequest,
     flow: Option<FlowRequest<'_>>,
     answer: Option<RemoteAnswer>,
+) -> Result<Planning, ServiceError> {
+    planned_until(service, request, flow, answer, None).await
+}
+
+/// As [`planned`]. A set `expires_at` is the Clock time after which the plan cannot land, so that
+/// the steps of one signed text expire together.
+pub(crate) async fn planned_until(
+    service: &Service,
+    request: &ApiPlanRequest,
+    flow: Option<FlowRequest<'_>>,
+    answer: Option<RemoteAnswer>,
+    expires_at: Option<u64>,
 ) -> Result<Planning, ServiceError> {
     let display_lists = request.display_lists.clone();
     let mut request = request.value()?;
@@ -201,6 +213,7 @@ pub(crate) async fn planned(
         stated: &evidence.stated,
         flow,
         display_names: &display_names,
+        expires_at,
     };
     let plan_request = inputs.request();
 

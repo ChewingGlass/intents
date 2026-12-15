@@ -23,6 +23,9 @@ pub struct PlanRequest<'a> {
     pub priority_fee_lamports: u64,
     /// How long after the planner reads the clock the transaction can still land.
     pub valid_for_seconds: u64,
+    /// The Clock time after which the transaction cannot land. When it is set, it replaces the
+    /// clock plus `valid_for_seconds`, so the steps of one signed text share one expiry.
+    pub expires_at: Option<u64>,
     /// The flow that this plan's intents are consecutive steps of, from `flow.step`. A recovery is
     /// the plan's only intent.
     pub flow: Option<FlowStep<'a>>,
@@ -68,6 +71,7 @@ pub struct Planner<'a> {
     /// The genesis hash of the cluster that every implementation of the plan is for.
     cluster: Address,
     valid_for_seconds: u64,
+    fixed_expires_at: Option<u64>,
     /// The Unix time after which no `begin_intent` of the plan runs, once the clock is read.
     expires_at: Option<u64>,
     flow: Option<FlowStep<'a>>,
@@ -162,6 +166,7 @@ impl<'a> Planner<'a> {
             priority_fee_lamports: request.priority_fee_lamports,
             valid_for_seconds: request.valid_for_seconds,
             expires_at: None,
+            fixed_expires_at: request.expires_at,
             flow: request.flow,
             flow_part: None,
             step_private,
@@ -266,8 +271,12 @@ impl<'a> Planner<'a> {
             let Some(clock) = chain.account(&CLOCK_SYSVAR) else {
                 return Ok(Step::Fetch(self.with_first_accounts(chain, &[CLOCK_SYSVAR, RENT_SYSVAR])?));
             };
-            let expires_at =
-                clock_unix_seconds(clock.data)?.checked_add(self.valid_for_seconds).ok_or(PlanError::BadClock)?;
+            let expires_at = match self.fixed_expires_at {
+                Some(fixed) => fixed,
+                None => clock_unix_seconds(clock.data)?
+                    .checked_add(self.valid_for_seconds)
+                    .ok_or(PlanError::BadClock)?,
+            };
             self.expires_at = Some(expires_at);
             self.segments.iter_mut().for_each(|segment| segment.expires_at = expires_at);
         }
@@ -512,6 +521,23 @@ mod tests {
         assert_eq!(addresses.first(), Some(&CLOCK_SYSVAR));
         assert!(addresses.contains(&account(FEE_PAYER)), "{addresses:?}");
         assert_eq!(addresses.iter().filter(|address| **address == CLOCK_SYSVAR).count(), 1);
+    }
+
+    #[test]
+    fn a_fixed_expiry_replaces_the_clock_plus_the_lifetime() {
+        let documents = Compiled::spl_transfer();
+        let own = request(&[&documents], 5_000);
+        let fixed = PlanRequest { expires_at: Some(NOW + 7), ..own.clone() };
+
+        let expiry_after_first_step = |request: &PlanRequest<'_>| {
+            let mut planner = Planner::new(request, SCRATCH).unwrap();
+            let _ = planner.next(&chain());
+
+            planner.expires_at
+        };
+
+        assert_eq!(expiry_after_first_step(&own), Some(NOW + own.valid_for_seconds));
+        assert_eq!(expiry_after_first_step(&fixed), Some(NOW + 7));
     }
 
     fn spl_result(source_after: u64, fee_payer_after: u64) -> SimulationResult {

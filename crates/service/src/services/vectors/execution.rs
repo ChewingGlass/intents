@@ -22,7 +22,7 @@ use intents_spec::scope::Scope;
 use intents_spec::vector_identity::{VectorIdentityTail, VectorScope};
 use intents_spec::{Address, REGISTRY_PROGRAM};
 
-use crate::planning::{lookup_tables, planned, rent_cap, Planned, Planning};
+use crate::planning::{lookup_tables, planned_until, rent_cap, Planned, Planning};
 use crate::requests::plan::{JsonInteger, PlanOptions, PlanRequest};
 use crate::{Service, ServiceError};
 
@@ -195,7 +195,8 @@ pub(crate) async fn prepare(service: &Service, request: Prepare) -> Result<Value
         plan.labels = None;
     }
     let setup = migration_setup(service, &wallet, &plan).await?;
-    let steps = planned_steps(service, &plan).await?;
+    let now = chain_time(service).await?;
+    let steps = planned_steps(service, &plan, now).await?;
     let plans: Vec<_> = steps.iter().map(|step| step.plan.clone()).collect();
     if let RentPayer::System(system) = rent {
         let cap = steps.iter().try_fold(0_u64, |total, step| {
@@ -206,7 +207,6 @@ pub(crate) async fn prepare(service: &Service, request: Prepare) -> Result<Value
         require_rent_funds(service, &system, cap, relay).await?;
     }
 
-    let now = chain_time(service).await?;
     let terms = VectorTerms {
         core: programs.core,
         wallet,
@@ -269,11 +269,15 @@ pub(crate) async fn prepare(service: &Service, request: Prepare) -> Result<Value
 }
 
 /// The checked plan of each intent of the request. One text approves them together as an atomic flow.
-async fn planned_steps(service: &Service, plan: &PlanRequest) -> Result<Vec<Planned>, ServiceError> {
+/// Plans each intent as its own step. Every step expires at one time, because the flow's text shows
+/// one validity window.
+async fn planned_steps(service: &Service, plan: &PlanRequest, now: u64) -> Result<Vec<Planned>, ServiceError> {
+    let lifetime = plan.options.as_ref().and_then(|options| options.valid_for_seconds.as_ref());
+    let expires_at = lifetime.map(JsonInteger::number).transpose()?.and_then(|seconds| now.checked_add(seconds));
     let mut steps = Vec::new();
     for intent in &plan.intents {
         let step = PlanRequest { intents: vec![intent.clone()], ..plan.clone() };
-        let Planning::Planned(planned) = planned(service, &step, None, None).await? else {
+        let Planning::Planned(planned) = planned_until(service, &step, None, None, expires_at).await? else {
             return Err(refused("a wallet preview needs a checked plan"));
         };
 

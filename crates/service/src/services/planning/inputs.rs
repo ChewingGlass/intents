@@ -44,6 +44,7 @@ pub(super) struct PlannerInputs<'a, 'c> {
     pub stated: &'a [Vec<Vec<u8>>],
     pub flow: Option<FlowStep<'a>>,
     pub display_names: &'a [intents_planner::Name],
+    pub expires_at: Option<u64>,
 }
 
 impl<'a> PlannerInputs<'a, '_> {
@@ -67,6 +68,7 @@ impl<'a> PlannerInputs<'a, '_> {
             payers: Payers { fee: &self.compiled.payers.fee, rent: &self.compiled.payers.rent },
             priority_fee_lamports: self.compiled.priority_fee_lamports,
             valid_for_seconds: self.compiled.valid_for_seconds,
+            expires_at: self.expires_at,
             flow: self.flow,
             labels: self.compiled.labels,
             display_names: self.display_names,
