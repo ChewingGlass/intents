@@ -11,6 +11,9 @@
 // registry  builds the playground for devnet and deploys it with its functions to Cloudflare Pages
 // check     calls the service and both origins, and fails when one does not answer
 //
+// A lock file, `target/ship.lock`, shared with ship, lets one run work in a worktree at a time. A
+// run fails when `HEAD` moves during it.
+//
 // Each run first refuses a GCP project or billing account that an organization holds, so no
 // phase can reach an organization's resources. `--dry-run` reads and prints what each phase would
 // change. `--dirty` lets a phase deploy a working tree with changes. The secrets phase runs under
@@ -29,6 +32,7 @@ import { checkOwnership, deployService, setup, syncSecrets } from "./host/cloud.
 import { buildImages } from "./host/images.mjs";
 import { check, deployRegistry, deployWallet } from "./host/pages.mjs";
 import { CLUSTERS, resolveRpc } from "./rpc.mjs";
+import { acquireLock } from "./ship/lock.mjs";
 import { seconds } from "./ship/tasks.mjs";
 
 const PHASES = ["setup", "images", "secrets", "service", "wallet", "registry", "check"];
@@ -127,6 +131,7 @@ async function main() {
   const secrets = phases.includes("secrets") ? await relaySecrets() : undefined;
 
   const repo = new URL("..", import.meta.url).pathname.replace(/\/$/, "");
+  const lock = acquireLock(repo, "host");
   const project = process.env.HOST_GCP_PROJECT ?? "bunker-chewing-glass";
   const region = process.env.HOST_GCP_REGION ?? "us-central1";
   const host = {
@@ -166,6 +171,7 @@ async function main() {
   }
 
   console.log(`\n${times.join(" · ")}\ntotal ${seconds(Date.now() - started)}`);
+  lock.finish();
 }
 
 try {

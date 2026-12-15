@@ -13,6 +13,9 @@
 // restart  rebuilds the verifier module and the service, restarts Kora, the service and the Vites
 // smoke    runs the wallet's browser smoke suite against :5180
 //
+// A lock file, `target/ship.lock`, lets one ship or host run work in a worktree at a time. A run
+// fails when `HEAD` moves during it.
+//
 // `--dry-run` reads devnet and prints what each phase would do, and changes nothing. The phases that
 // read devnet run under Doppler, with `scripts/ship/rpc-door.mjs`. Logs go to `target/ship-logs`.
 
@@ -28,6 +31,7 @@ import { checkPlan } from "./ship/check.mjs";
 import { deploy } from "./ship/deploy.mjs";
 import { build } from "./ship/programs.mjs";
 import { plan, publish } from "./ship/publish.mjs";
+import { acquireLock } from "./ship/lock.mjs";
 import { push } from "./ship/push.mjs";
 import { restart } from "./ship/restart.mjs";
 import { openRpcDoor, runUnderDoppler } from "./ship/rpc-door.mjs";
@@ -153,6 +157,7 @@ async function main() {
 
   useToolchain();
   const repo = new URL("..", import.meta.url).pathname.replace(/\/$/, "");
+  const lock = acquireLock(repo, "ship");
   const keypairBytes = JSON.parse(readFileSync(args.keypair, "utf8"));
   const ship = {
     repo,
@@ -184,6 +189,7 @@ async function main() {
   }
 
   console.log(`\n${times.join(" · ")}\ntotal ${seconds(Date.now() - started)}`);
+  lock.finish();
 }
 
 try {
