@@ -9,7 +9,9 @@ use intents_spec::AccountRole;
 use super::checked::{execute_directly, failed_in, Compact};
 use super::*;
 use crate::svm::{lamports, send_plan};
-use crate::token::token_amount;
+use crate::token::{
+    associated_token_2022_account, associated_token_account, set_mint, set_token_account, token_amount,
+};
 
 const TOKEN_2022_BUILDER: &[u8] = include_bytes!("../../../../target/deploy/token_2022_builder.so");
 const TOKEN_2022_BUILDER_PROGRAM: Address = Address::from_str_const("Tk22pBzCsdH4AcUTTfqRgUAfNufH5frak16PuJUZxHp");
@@ -53,6 +55,13 @@ struct Token2022 {
 /// A multisig whose vault holds [`FUNDED`] of a mint with `extensions`.
 fn token2022_setup(extensions: Extensions) -> Result<Token2022, Failure> {
     let (mut setup, member) = keypair_setup(ALL_PERMISSIONS)?;
+    let mint = install_mint(&mut setup, extensions)?;
+
+    Ok(Token2022 { setup, member, mint })
+}
+
+/// Adds the builder and the hook, and a mint with `extensions` of which the vault holds [`FUNDED`].
+fn install_mint(setup: &mut Setup, extensions: Extensions) -> Result<Address, Failure> {
     let debug = |error: &dyn core::fmt::Debug| failure(format!("{error:?}"));
     setup.svm.add_program(TOKEN_2022_BUILDER_PROGRAM, TOKEN_2022_BUILDER).map_err(|error| debug(&error))?;
     setup.svm.add_program(HOOK_PROGRAM, HOOK).map_err(|error| debug(&error))?;
@@ -60,10 +69,10 @@ fn token2022_setup(extensions: Extensions) -> Result<Token2022, Failure> {
     let authority = funded(&mut setup.svm, SOL)?;
     let mint = Address::new_unique();
     let data = mint_data(&mint, &authority.pubkey(), extensions)?;
-    set_account(&mut setup, mint, TOKEN_2022, data)?;
+    set_account(setup, mint, TOKEN_2022, data)?;
 
     if let Extensions::Hook = extensions {
-        set_meta_list(&mut setup, &mint, &Address::new_unique())?;
+        set_meta_list(setup, &mint, &Address::new_unique())?;
     }
 
     let vault = setup.vault;
@@ -71,7 +80,7 @@ fn token2022_setup(extensions: Extensions) -> Result<Token2022, Failure> {
     let create = create_ata(&authority.pubkey(), &vault, &mint);
     send(&mut setup.svm, &authority, &[create, mint_to(&mint, &source, &authority.pubkey(), FUNDED)], &[&authority])?;
 
-    Ok(Token2022 { setup, member, mint })
+    Ok(mint)
 }
 
 fn set_account(setup: &mut Setup, address: Address, owner: Address, data: Vec<u8>) -> Result<(), Failure> {
@@ -159,24 +168,75 @@ fn mint_to(mint: &Address, account: &Address, authority: &Address, amount: u64) 
     }
 }
 
-impl Token2022 {
-    fn inputs(&self) -> String {
+/// A send of `mint` from the vault through the implementation `name`, whose document is
+/// `implementation`. `token_account` gives an owner's associated token account of the mint.
+#[derive(Clone, Copy)]
+struct TokenSend {
+    name: &'static str,
+    implementation: &'static str,
+    token_account: fn(&Address, &Address) -> Address,
+    mint: Address,
+}
+
+impl TokenSend {
+    fn token_2022(mint: Address) -> Self {
+        Self {
+            name: "token2022.transfer",
+            implementation: definitions::TOKEN_2022_TRANSFER,
+            token_account: associated_token_2022_account,
+            mint,
+        }
+    }
+
+    fn spl_token(mint: Address) -> Self {
+        Self {
+            name: "splToken.transfer",
+            implementation: definitions::SPL_TOKEN_TRANSFER,
+            token_account: associated_token_account,
+            mint,
+        }
+    }
+
+    fn balance(&self, setup: &Setup, owner: &Address) -> Option<u64> {
+        token_amount(&setup.svm, &(self.token_account)(owner, &self.mint))
+    }
+
+    fn inputs(&self, setup: &Setup) -> String {
         format!(
             r#"{{ "from": "{}", "to": "{}", "mint": "{}", "amount": "{AMOUNT}" }}"#,
-            self.setup.vault, self.setup.to, self.mint,
+            setup.vault, setup.to, self.mint
         )
     }
 
-    /// The member proposes the send. The vault funds the recipient's new token account, so the
-    /// proposal's rent cap covers its rent.
-    fn propose(&mut self) -> Result<Plan, Failure> {
-        let transaction = stated_text("token.transfer", "token2022.transfer", &self.inputs());
-        let mut catalog = catalog(&self.setup.organization);
+    /// The proposal of the send. The vault funds the recipient's new token account, so the
+    /// proposal's rent cap covers its rent. `fee_payer` pays the fee, and `options` name the rent
+    /// payer.
+    fn propose(&self, setup: &Setup, fee_payer: &Address, options: ProposalOptions) -> Result<Plan, Failure> {
+        let transaction = stated_text("token.transfer", self.name, &self.inputs(setup));
+        let mut catalog = catalog(&setup.organization);
         catalog.compile_interface(definitions::TOKEN_TRANSFER).map_err(report)?;
-        catalog.compile_implementation(definitions::TOKEN_2022_TRANSFER).map_err(report)?;
-        let rent_cap = Some(self.setup.svm.minimum_balance_for_rent_exemption(ATA_LEN));
-        let options = ProposalOptions { rent_cap, ..ProposalOptions::default() };
-        let plan = propose(&self.setup, catalog, &transaction, &self.member.pubkey(), &[], &options)?;
+        catalog.compile_implementation(self.implementation).map_err(report)?;
+        let rent_cap = Some(setup.svm.minimum_balance_for_rent_exemption(ATA_LEN));
+
+        propose(setup, catalog, &transaction, fee_payer, &[], &ProposalOptions { rent_cap, ..options })
+    }
+
+    /// The plan of `vote` on the proposal, with the send as its witness.
+    fn vote_plan(&self, setup: &Setup, vote: Vote, fee_payer: &Address) -> Result<Plan, Failure> {
+        let documents = vote_documents(setup, vote, NEXT_INDEX, fee_payer)?;
+        let intent = crate::intents::intent_text("token.transfer", self.name, &self.inputs(setup));
+        let witness =
+            compile(&setup.organization, definitions::TOKEN_TRANSFER, self.implementation, &intent, &setup.vault)?;
+
+        prepare_for_voter(setup, &documents, &[witness.as_witness(spec_address(&setup.vault))], &[])
+    }
+}
+
+impl Token2022 {
+    /// The member proposes the send.
+    fn propose(&mut self) -> Result<Plan, Failure> {
+        let send = TokenSend::token_2022(self.mint);
+        let plan = send.propose(&self.setup, &self.member.pubkey(), ProposalOptions::default())?;
         send_plan(&mut self.setup.svm, &plan, &[&self.member])?;
 
         Ok(plan)
@@ -184,17 +244,7 @@ impl Token2022 {
 
     /// `vote` on the proposal, with the send as its witness.
     fn vote(&mut self, vote: Vote) -> Result<(), Failure> {
-        let documents = vote_documents(&self.setup, vote, NEXT_INDEX, &self.member.pubkey())?;
-        let intent = crate::intents::intent_text("token.transfer", "token2022.transfer", &self.inputs());
-        let witness = compile(
-            &self.setup.organization,
-            definitions::TOKEN_TRANSFER,
-            definitions::TOKEN_2022_TRANSFER,
-            &intent,
-            &self.setup.vault,
-        )?;
-        let plan =
-            prepare_for_voter(&self.setup, &documents, &[witness.as_witness(spec_address(&self.setup.vault))], &[])?;
+        let plan = TokenSend::token_2022(self.mint).vote_plan(&self.setup, vote, &self.member.pubkey())?;
 
         send_plan(&mut self.setup.svm, &plan, &[&self.member]).map(drop)
     }
@@ -287,4 +337,43 @@ fn a_token_send_needs_sol_in_the_vault_only_while_it_runs() {
 
     assert_eq!(lamports(&token.setup.svm, &vault), SOL);
     assert_eq!(token.balance(&token.setup.to), Some(AMOUNT));
+}
+
+/// A Vector member proposes, approves and executes `send` to itself. The owner signs the text of
+/// each step. The member signs the execution, and the stored message names it as the recipient's
+/// owner. A Vector passthrough signs each meta of the member, so the built execution must state the
+/// signer role there too.
+fn vector_member_sends_to_itself(send: impl FnOnce(&mut Setup) -> Result<TokenSend, Failure>) -> Result<(), Failure> {
+    let mut member = Member::new(Scoping::Open)?;
+    member.squads.to = member.squads.voter;
+    let send = send(&mut member.squads)?;
+    let fee_payer = member.payer().pubkey();
+    let options = ProposalOptions { registry_rent_payer: Some(fee_payer), ..ProposalOptions::default() };
+
+    member.land(&send.propose(&member.squads, &fee_payer, options)?)?;
+    member.land(&send.vote_plan(&member.squads, Vote::Approve, &fee_payer)?)?;
+    member.land(&send.vote_plan(&member.squads, Vote::Execute, &fee_payer)?)?;
+
+    assert_eq!(send.balance(&member.squads, &member.squads.vault), Some(FUNDED - AMOUNT));
+    assert_eq!(send.balance(&member.squads, &member.squads.voter), Some(AMOUNT));
+
+    Ok(())
+}
+
+#[test]
+fn a_vector_member_executes_a_token_2022_send_to_itself() {
+    vector_member_sends_to_itself(|setup| install_mint(setup, Extensions::Metadata).map(TokenSend::token_2022))
+        .unwrap();
+}
+
+#[test]
+fn a_vector_member_executes_an_spl_token_send_to_itself() {
+    vector_member_sends_to_itself(|setup| {
+        let mint = Address::new_unique();
+        set_mint(&mut setup.svm, &mint, 6)?;
+        set_token_account(&mut setup.svm, &associated_token_account(&setup.vault, &mint), &mint, &setup.vault, FUNDED)?;
+
+        Ok(TokenSend::spl_token(mint))
+    })
+    .unwrap();
 }

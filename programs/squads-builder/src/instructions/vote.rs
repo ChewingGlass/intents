@@ -172,7 +172,9 @@ impl Vote {
                     Meta::signer(member),
                 ];
 
-                (fixed.into_iter().chain(optional.iter().copied()).collect(), &VAULT_TRANSACTION_EXECUTE)
+                let stored = optional.iter().map(|meta| signed_by_member(*meta, member));
+
+                (fixed.into_iter().chain(stored).collect(), &VAULT_TRANSACTION_EXECUTE)
             }
             Self::ExecuteConfig => {
                 let fixed = [
@@ -187,6 +189,16 @@ impl Vote {
         };
 
         Ok(build.instruction(&SQUADS, &metas, data)?)
+    }
+}
+
+/// `meta` with the signer role when it names the member, which signs the execution. A transaction
+/// gives each key one role, and a Vector passthrough signs each meta of its authority. So the
+/// member signs where the stored message names it too, and the built role is the role that runs.
+fn signed_by_member(meta: Meta, member: &Address) -> Meta {
+    match meta.address() == member {
+        true => Meta::new(member, true, meta.role().writable()),
+        false => meta,
     }
 }
 

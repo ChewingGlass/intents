@@ -13,7 +13,7 @@
 // that the page's own payer writes. Each owner then cancels its unsent texts, once
 // through Kora with the relay fee paid from the vault and once with an external fee payer. A text
 // that the owner signed before a cancel fails. A wallet's system wallet is the member of a multisig
-// that proposes a Token-2022 send from a vault with no SOL, and a SOL send that it executes.
+// that proposes a Token-2022 send from a vault with no SOL and executes it, and a SOL send.
 //
 // On a surfnet (`e2e/run-all.sh vector.mjs`, or after `e2e/vector-programs.mjs`) the script starts
 // the service and Kora. E2E_KORA must name Kora, or the script fails:
@@ -191,6 +191,13 @@ async function land(messageBytes, signer) {
 
 const balance = async (address) =>
   BigInt((await rpc("getBalance", [address, { commitment: "confirmed" }])).value);
+
+/// The amount of `mint` that `owner` holds in its token accounts, in base units.
+async function tokenBalance(owner, mint) {
+  const accounts = await rpc("getTokenAccountsByOwner", [owner, { mint }, { encoding: "jsonParsed", commitment: "confirmed" }]);
+
+  return accounts.value.reduce((sum, account) => sum + BigInt(account.account.data.parsed.info.tokenAmount.amount), 0n);
+}
 
 const transferIntent = (from, to) => ({
   interface: "chewing.glass/token.transfer@^1",
@@ -1282,8 +1289,8 @@ async function proposeAndApprove({ owner, payer, wallet, multisig, transaction }
 }
 
 /// Sends from a multisig's vault. A Token-2022 send is proposed and approved while the vault holds
-/// no SOL. Its execution fails onchain with `WrongInstructionsHash`, so the case stops at the
-/// approval. A SOL send then runs to its execution.
+/// no SOL. The stored check lends its guard account's rent from the vault, so the vault gets SOL
+/// before the send executes. A SOL send then runs to its execution.
 /// The wallet's system wallet is the member that proposes, approves and executes each send.
 async function multisigSends({ owner, payer, wallet, mint }) {
   await confirmedFunding(wallet.systemWallet, MEMBER_FUNDS);
@@ -1301,10 +1308,12 @@ async function multisigSends({ owner, payer, wallet, mint }) {
   const tokenVoter = await proposeAndApprove({ owner, payer, wallet, multisig, transaction: token(vault, wallet.systemWallet, 10) });
   console.log(`multisig Token-2022 proposal ${tokenVoter.transactionIndex} approved`);
 
-  // The stored check lends its guard account's rent from the vault and returns it after the run.
   const fundVault = transferIntent(wallet.systemWallet, vault);
   fundVault.inputs.amount = String(VAULT_FUNDS);
   console.log(`fund the vault with SOL: ${await runIntent({ owner, payer, wallet, intent: fundVault })}`);
+
+  console.log(`multisig Token-2022 send: ${await runIntent({ owner, payer, wallet, intent: vote("execute", tokenVoter) })}`);
+  expect((await tokenBalance(vault, mint)) === 90n, "the vault holds 90 of the token after the send");
 
   const to = (await textSigner()).address;
   const solVoter = await proposeAndApprove({ owner, payer, wallet, multisig, transaction: transferIntent(vault, to) });
