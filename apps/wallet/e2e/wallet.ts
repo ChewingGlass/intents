@@ -15,8 +15,6 @@ import { seedTestKey } from "./seed";
 /// The origin whose IndexedDB holds the test key. A wallet served elsewhere is reached through it.
 const KEY_ORIGIN = "http://localhost:5180";
 const PUBLIC_DEVNET = "https://api.devnet.solana.com";
-/// The independent host that the page reviews texts against. The wallet's `VITE_REVIEW_RPC` names it.
-const REVIEW_RPC = process.env.VITE_REVIEW_RPC;
 const PROFILE_LOCKS = ["SingletonLock", "SingletonSocket", "SingletonCookie"];
 const BASE58_ADDRESS = /\b[1-9A-HJ-NP-Za-km-z]{32,44}\b/g;
 
@@ -81,7 +79,7 @@ async function routeRpc(context: BrowserContext, rpc: string | undefined) {
     "access-control-allow-headers": "*",
     "access-control-allow-methods": "POST, OPTIONS",
   };
-  const hosts = [PUBLIC_DEVNET, ...(REVIEW_RPC ? [REVIEW_RPC] : [])];
+  const hosts = [PUBLIC_DEVNET];
   await context.route(new RegExp(`^(${hosts.map(escapeRegExp).join("|")})`), async (route) => {
     if (route.request().method() === "OPTIONS") {
       await route.fulfill({ status: 204, headers: cors });

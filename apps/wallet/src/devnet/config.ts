@@ -59,11 +59,9 @@ export const PUBLIC_DEVNET = "https://api.devnet.solana.com";
 
 export const RPC_URL: string = import.meta.env.VITE_RPC_URL ?? PUBLIC_DEVNET;
 
-/// The RPC that reviews a text before the owner signs. The review refuses one HTTPS host, so the
-/// page needs `VITE_REVIEW_RPC`, an independent host, beside `RPC_URL`. A loopback RPC needs none.
-const REVIEW_RPC: string | undefined = import.meta.env.VITE_REVIEW_RPC;
-export const SIGNING_RPC: SigningRpc =
-  REVIEW_RPC === undefined ? RPC_URL : { primary: RPC_URL, secondary: REVIEW_RPC };
+/// The RPC that reviews a text before the owner signs. Devnet uses the one RPC that reads the
+/// chain. The verifier refuses an RPC that does not serve devnet or a loopback chain.
+export const SIGNING_RPC: SigningRpc = RPC_URL;
 
 export const service = serviceClient(SERVICE_URL);
 

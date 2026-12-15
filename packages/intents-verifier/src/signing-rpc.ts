@@ -5,7 +5,10 @@ import type { Account } from "#/types";
 // biome-ignore lint/security/noSecrets: The value is mainnet's public genesis hash.
 const MAINNET_GENESIS = "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d";
 
-/// A loopback development endpoint or two independent endpoints chosen by the signer.
+// biome-ignore lint/security/noSecrets: The value is devnet's public genesis hash.
+const DEVNET_GENESIS = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG";
+
+/// One endpoint on a loopback address or on devnet, or two independent endpoints.
 export type SigningRpc = string | { readonly primary: string; readonly secondary: string };
 
 export class SigningAccounts {
@@ -18,14 +21,18 @@ export class SigningAccounts {
   static async open(source: SigningRpc): Promise<SigningAccounts> {
     if (typeof source === "string") {
       const url = rpcUrl(source);
-      if (!isLoopback(url)) {
-        throw new VerifyError("rpcSources", "signing requires two independent RPC providers");
-      }
-
-      if ((await genesis(url.href)) === MAINNET_GENESIS) {
+      const cluster = await genesis(url.href);
+      if (cluster === MAINNET_GENESIS) {
         throw new VerifyError(
           "rpcSources",
           "mainnet signing requires two independent RPC providers"
+        );
+      }
+
+      if (!isLoopback(url) && cluster !== DEVNET_GENESIS) {
+        throw new VerifyError(
+          "rpcSources",
+          "one remote signing RPC provider must serve devnet, or signing requires two providers"
         );
       }
 
@@ -47,7 +54,8 @@ export class SigningAccounts {
   }
 
   async read(addresses: string[]): Promise<(Account | null)[]> {
-    if (typeof this.#rpc === "string") return getMultipleAccounts(this.#rpc, addresses);
+    if (typeof this.#rpc === "string")
+      return getMultipleAccounts(this.#rpc, addresses, "confirmed");
 
     const [primary, secondary] = await Promise.all([
       getMultipleAccounts(this.#rpc.primary, addresses, "confirmed"),

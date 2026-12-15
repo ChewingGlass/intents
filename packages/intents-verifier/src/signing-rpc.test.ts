@@ -115,7 +115,33 @@ test("one loopback endpoint cannot approve a transaction on mainnet", async (con
   await assert.rejects(SigningAccounts.open("http://127.0.0.1:8899"), hasCode("rpcSources"));
 });
 
-test("both remote transaction signing APIs require a second provider", async () => {
+test("one remote provider signs on devnet only", async (context) => {
+  // biome-ignore lint/security/noSecrets: The value is devnet's public genesis hash.
+  const devnet = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG";
+  context.mock.method(globalThis, "fetch", async (_source: string, init?: RequestInit) =>
+    reply(init, { cluster: devnet })
+  );
+  const accounts = await SigningAccounts.open(PRIMARY);
+
+  assert.deepEqual(await accounts.read(["address"]), [
+    { owner: ACCOUNT.owner, lamports: 1n, data: Uint8Array.of(0) },
+  ]);
+});
+
+test("one remote provider cannot approve a transaction on mainnet", async (context) => {
+  // biome-ignore lint/security/noSecrets: The value is mainnet's public genesis hash.
+  const cluster = "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d";
+  context.mock.method(globalThis, "fetch", async (_source: string, init?: RequestInit) =>
+    reply(init, { cluster })
+  );
+
+  await assert.rejects(SigningAccounts.open(PRIMARY), hasCode("rpcSources"));
+});
+
+test("both remote transaction signing APIs refuse one provider on an unknown cluster", async (context) => {
+  context.mock.method(globalThis, "fetch", async (_source: string, init?: RequestInit) =>
+    reply(init, {})
+  );
   const bytes = await readFile(new URL("../wasm/verifier.wasm", import.meta.url));
   const verifier = await Verifier.load(bytes);
   const message = Uint8Array.of(0);

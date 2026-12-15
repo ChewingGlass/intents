@@ -682,6 +682,9 @@ pub struct ScopeLimit {
 
 ## Offchain
 
+- The text review of the wallet reads accounts from two independent RPC providers on mainnet. Devnet
+  uses one provider, the same RPC that reads the chain. The verifier checks that it reports the
+  devnet genesis hash.
 - `crates/planner`, `crates/service`, `crates/check-call`: build the Vector transaction, and check
   the Kora relay (`relay_payer`) for the new shape. The relay admits a flow that pays the fee once, in
   its last step.

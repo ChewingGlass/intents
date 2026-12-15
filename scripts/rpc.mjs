@@ -31,15 +31,12 @@ export const CLUSTERS = {
     // biome-ignore lint/security/noSecrets: The value is devnet's public genesis hash.
     genesis: "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG",
     publicRpc: "https://api.devnet.solana.com",
-    /// The wallet reviews each text against this second host. It needs no key.
-    reviewRpc: "https://solana-devnet.api.onfinality.io/public",
     dopplerConfig: "dev_personal",
   },
   mainnet: {
     // biome-ignore lint/security/noSecrets: The value is mainnet's public genesis hash.
     genesis: "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
     publicRpc: undefined,
-    reviewRpc: undefined,
     dopplerConfig: undefined,
   },
 };

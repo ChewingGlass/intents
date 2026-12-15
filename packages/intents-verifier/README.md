@@ -29,8 +29,9 @@ const proven = await verifier.verifyMessage(
 `verifyMessage` throws `unproven` or `messageDiffers` unless the transaction proves `plan.message`
 and every instruction is in a segment. `verifyMessage` and `reviewTransaction` report invalid
 provider configuration as `rpcSources`, disagreement as `rpcMismatch`, and failures as `rpc`.
-Use a single loopback endpoint for a local development validator. Use independently operated
-providers on different HTTPS hosts for a public cluster. A mainnet RPC requires both providers
+Use a single loopback endpoint for a local development validator. Devnet accepts one HTTPS
+provider that reports the devnet genesis hash. Use independently operated providers on different
+HTTPS hosts for mainnet. A mainnet RPC requires both providers
 even through a loopback proxy. For a local mainnet fork, use Surfpool's `--genesis-hash` to assign a
 development hash. In Rust, configure the second provider
 with `Client::with_signing_rpc`, or use `--signing-rpc` on `intents verify` and `send`.
