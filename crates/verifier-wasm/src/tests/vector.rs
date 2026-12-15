@@ -1,6 +1,8 @@
 use base64::Engine as _;
 use intents_bunker_text::MessageAge;
-use intents_check_call::vector::{SignatureSlot, VectorCall, VectorPrograms, VectorTerms, VectorWallet};
+use intents_check_call::vector::{
+    signature_buffer, SignatureSlot, VectorCall, VectorPrograms, VectorTerms, VectorWallet, ML_DSA_44_SIGNATURE,
+};
 use intents_compiler::Catalog;
 use intents_planner::{json::from_base58, AccountMeta, Digests, Plan, PlannedIntent};
 use intents_registry_client::{
@@ -283,6 +285,34 @@ impl Fixture {
 
         panic!("the review asks for accounts without end")
     }
+
+    /// The relay answer for `transaction` after every account that it asks for and `chain` does not
+    /// hold reads as absent.
+    fn relay(&self, transaction: &Transaction, extra: &[(Address, Option<Account>)]) -> Value {
+        let message = WireMessage::compile(transaction, Hash::default(), MessageVersion::V1, &[]).unwrap();
+        let request = json!({
+            "cluster": CLUSTER.name(),
+            "wallet": self.request["wallet"],
+            "message": base64::engine::general_purpose::STANDARD.encode(message.bytes()),
+        });
+        let mut chain: Vec<_> = extra.iter().cloned().chain(self.chain.iter().cloned()).collect();
+        for _ in 0..4 {
+            let answer = crate::relay::vector_relay_json_answer(&encoded(request.to_string().as_bytes(), &chain));
+            let Some(fetch) = answer["fetch"].as_array() else { return answer };
+            chain.extend(fetch.iter().map(|address| (from_base58(address.as_str().unwrap()).unwrap(), None)));
+        }
+
+        panic!("the relay asks for accounts without end")
+    }
+
+    /// The transaction that `submit` builds with `inline` after the data and a bound message account.
+    fn submitted(&self, inline: &[u8]) -> Transaction {
+        let mut submitted = self.call.signed_transaction(inline).unwrap();
+        submitted.budget = Budget::MAXIMUM;
+        submitted.instructions[0].accounts[1].address = Address([7; 32]);
+
+        submitted
+    }
 }
 
 #[test]
@@ -390,29 +420,86 @@ fn a_submitted_transaction_has_the_commitment_of_its_review() {
     let fixture = Fixture::new();
     let reviewed = fixture.review(&fixture.request);
     let signature = [6; 64];
-    let mut submitted = fixture.call.signed_transaction(&signature).unwrap();
-    submitted.budget = Budget::MAXIMUM;
-    submitted.instructions[0].accounts[1].address = Address([7; 32]);
-    let relay = |transaction: &Transaction| {
-        let message = WireMessage::compile(transaction, Hash::default(), MessageVersion::V1, &[]).unwrap();
+    let mut submitted = fixture.submitted(&signature);
 
-        crate::relay::vector_relay_json_answer(&encoded(message.bytes(), &[]))["relay"].clone()
-    };
-
-    let answer = relay(&submitted);
+    let answer = fixture.relay(&submitted, &[])["relay"].clone();
     assert_eq!(answer["commitment"], reviewed["reviewed"]["commitment"], "{reviewed}");
     assert_eq!(answer["signature"], bs58::encode(signature).into_string());
-    assert_eq!(answer["coSigners"], json!([]));
+    assert_eq!((&answer["coSigners"], &answer["signatureBuffer"]), (&json!([]), &Value::Null));
 
     submitted.instructions.push(Instruction { program: Address([9; 32]), accounts: Vec::new(), data: vec![] });
-    assert_ne!(relay(&submitted)["commitment"], reviewed["reviewed"]["commitment"]);
+    assert_ne!(fixture.relay(&submitted, &[])["relay"]["commitment"], reviewed["reviewed"]["commitment"]);
+}
+
+/// The 2,420 bytes after the data are the signature of an inline ML-DSA-44 call.
+#[test]
+fn an_inline_mldsa44_relay_has_the_commitment_of_its_review() {
+    let fixture = Fixture::mldsa44(SignatureSlot::Inline);
+    let reviewed = fixture.review(&fixture.request);
+    let signature = [6; ML_DSA_44_SIGNATURE];
+    let answer = fixture.relay(&fixture.submitted(&signature), &[])["relay"].clone();
+
+    assert_eq!(answer["commitment"], reviewed["reviewed"]["commitment"], "{answer}");
+    assert_eq!(answer["signature"], bs58::encode(signature).into_string());
+}
+
+/// The data of the buffer is the signature of a buffered call. The relay reads it from the chain, and
+/// an account that is no buffer leaves no signature.
+#[test]
+fn a_buffered_mldsa44_relay_reads_its_signature_from_the_buffer() {
+    let programs = VectorPrograms::for_cluster(CLUSTER);
+    let fixture = Fixture::mldsa44(SignatureSlot::Buffer { writer: FEE_PAYER });
+    let reviewed = fixture.review(&fixture.request);
+    let buffer = signature_buffer(&programs.mldsa44, &FEE_PAYER).unwrap();
+    let held = |owner: Address, data: Vec<u8>| [(buffer, Some(Account { owner, lamports: 1, data }))];
+    let submitted = fixture.submitted(&[]);
+
+    let answer = fixture.relay(&submitted, &held(programs.mldsa44, vec![6; ML_DSA_44_SIGNATURE]))["relay"].clone();
+    assert_eq!(answer["commitment"], reviewed["reviewed"]["commitment"], "{answer}");
+    assert_eq!(answer["signature"], bs58::encode([6; ML_DSA_44_SIGNATURE]).into_string());
+    assert_eq!(answer["signatureBuffer"], base58(&buffer));
+
+    for slot in [held(programs.core, vec![6; ML_DSA_44_SIGNATURE]), held(programs.mldsa44, vec![6; 64])] {
+        assert_eq!(fixture.relay(&submitted, &slot)["error"]["code"], "vectorRelay");
+    }
+}
+
+/// The relay reads the scheme from the wallet that the page names, never from the transaction.
+#[test]
+fn a_relay_refuses_a_transaction_of_another_wallet() {
+    let fixture = Fixture::new();
+    let mut other = fixture.request.clone();
+    other["wallet"] = json!(base58(&RECIPIENT));
+    let relayed = Fixture { request: other, ..Fixture::new() };
+
+    assert_eq!(relayed.relay(&fixture.submitted(&[6; 64]), &[])["error"]["code"], "vectorRelay");
+}
+
+/// A relayed text names the buffer of the page's payer, which the review takes as `signatureWriter`.
+#[test]
+fn a_relayed_mldsa44_review_takes_only_the_buffer_of_its_writer() {
+    let writer = Address([42; 32]);
+    let mut fixture = Fixture::mldsa44(SignatureSlot::Buffer { writer });
+    fixture.request["relay"] = json!(true);
+    fixture.request["plan"] = json!({ "intents": fixture.request["plan"]["intents"] });
+    let review = |writer: Option<Address>| {
+        let mut request = fixture.request.clone();
+        request["signatureWriter"] = writer.as_ref().map_or(Value::Null, |writer| json!(base58(writer)));
+
+        fixture.review(&request)
+    };
+
+    let refusal = |answer: Value| answer["error"]["message"].as_str().unwrap_or_default().to_owned();
+    assert!(refusal(review(Some(FEE_PAYER))).contains("signature buffer"));
+    assert!(refusal(review(None)).contains("signature buffer"));
+    assert!(!refusal(review(Some(writer))).contains("signature buffer"));
 }
 
 /// An ML-DSA-44 owner's signature is inline in `Verify`, or in the signature buffer of the fee payer.
 /// The review reads both, and the commitment of the unsigned form names the buffer only when it is used.
 #[test]
 fn an_mldsa44_text_reviews_with_its_signature_inline_or_in_the_buffer() {
-    for slot in [SignatureSlot::Inline, SignatureSlot::Buffer] {
+    for slot in [SignatureSlot::Inline, SignatureSlot::Buffer { writer: FEE_PAYER }] {
         let fixture = Fixture::mldsa44(slot);
         let reviewed = fixture.review(&fixture.request);
 
@@ -423,7 +510,7 @@ fn an_mldsa44_text_reviews_with_its_signature_inline_or_in_the_buffer() {
 
 #[test]
 fn an_mldsa44_text_refuses_the_buffer_of_another_writer() {
-    let mut fixture = Fixture::mldsa44(SignatureSlot::Buffer);
+    let mut fixture = Fixture::mldsa44(SignatureSlot::Buffer { writer: FEE_PAYER });
     fixture.call.transaction.instructions[0].accounts[6].address = Address([99; 32]);
     fixture.message =
         WireMessage::compile(&fixture.call.transaction, Hash::default(), MessageVersion::V1, &[]).unwrap();

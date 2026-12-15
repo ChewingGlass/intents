@@ -31,7 +31,8 @@ export interface Session {
   wallet: VectorWallet;
   /// Every account of the owner that discovery found, including `wallet`.
   wallets: readonly VectorWallet[];
-  /// Set for an ML-DSA-44 owner, whose messages the page's payer signs and lands.
+  /// Set for an ML-DSA-44 owner. The page's payer writes the signature buffer of a relayed text and
+  /// lands the messages that the relay does not send.
   postQuantum?: PostQuantumAccess;
 }
 

@@ -6,10 +6,12 @@ use anchor_lang::solana_program::instruction::Instruction as SolanaInstruction;
 use anchor_v2_testing::{Keypair, Signer};
 use intents_bunker_text::MessageAge;
 use intents_check_call::vector::{
-    bind_message, VectorCall, VectorCallError, VectorPrograms, VectorTerms, VectorWallet,
+    bind_message, HeldSignature, ReviewedVector, SignatureSlot, SignedVector, SlotAccount, VectorCall, VectorCallError,
+    VectorPrograms, VectorTerms, VectorWallet,
 };
 use intents_message::{MessageVersion, WireMessage};
 use intents_planner::Transaction;
+use intents_program_testing::send_v1_transaction;
 use intents_squads::{ephemeral_signer_address, transaction_address, ALL_PERMISSIONS};
 use intents_vector_text::Cluster;
 
@@ -131,16 +133,34 @@ fn create_vote(setup: &Setup, vote: Vote, member: &Address, account: &Address) -
     prepare_for_voter(setup, &documents, &[witness.as_witness(spec_address(&setup.vault))], &[])
 }
 
+/// The programs of the wallet of `setup`, with its verifier at its test address.
+fn programs(setup: &fixture::Setup) -> VectorPrograms {
+    let local = VectorPrograms::for_cluster(Cluster::Localnet);
+
+    match setup.verifier == crate::vector::MLDSA44_VERIFIER {
+        true => VectorPrograms { mldsa44: spec_address(&setup.verifier), ..local },
+        false => VectorPrograms { ed25519: spec_address(&setup.verifier), ..local },
+    }
+}
+
 /// The Vector call of `plan` from the wallet of `setup`, with no relay fee.
 fn vector_call(setup: &fixture::Setup, plan: &Plan) -> Result<VectorCall, VectorCallError> {
-    let programs =
-        VectorPrograms { ed25519: spec_address(&setup.verifier), ..VectorPrograms::for_cluster(Cluster::Localnet) };
+    vector_call_in(setup, plan, SignatureSlot::Inline)
+}
+
+/// [`vector_call`] with the owner's signature in `signature`.
+fn vector_call_in(
+    setup: &fixture::Setup,
+    plan: &Plan,
+    signature: SignatureSlot,
+) -> Result<VectorCall, VectorCallError> {
+    let programs = programs(setup);
     let vector = setup.wallet.address();
     let account = setup.svm.get_account(&vector).ok_or("missing Vector account")?;
     let wallet = VectorWallet::read(programs, spec_address(&vector), spec_address(&account.owner), &account.data)?;
     let now = u64::try_from(setup.svm.get_sysvar::<solana_clock::Clock>().unix_timestamp).map_err(|_| "no clock")?;
     let terms = VectorTerms {
-        signature: intents_check_call::vector::SignatureSlot::Inline,
+        signature,
         core: programs.core,
         wallet,
         cluster: Cluster::Localnet,
@@ -175,7 +195,11 @@ fn signed_instructions(setup: &fixture::Setup, call: &VectorCall) -> Result<Vec<
 
 /// A Vector member whose system wallet pays `account.create` of `account`, and the plan of it.
 fn vector_creation(account: &Address) -> Result<(Member, Plan), Failure> {
-    let mut member = Member::new(Scoping::Open)?;
+    vector_creation_of(account, Scoping::Open)
+}
+
+fn vector_creation_of(account: &Address, scoping: Scoping) -> Result<(Member, Plan), Failure> {
+    let mut member = Member::new(scoping)?;
     publish_account_create(&mut member.squads)?;
     let fee_payer = member.payer().pubkey();
     let voter = member.squads.voter;
@@ -205,6 +229,93 @@ fn a_vector_wallet_creates_an_account_whose_key_its_caller_generated() {
 
     let created = member.squads.svm.get_account(&account.pubkey()).unwrap();
     assert_eq!((created.lamports, created.owner), (LAMPORTS, OWNER));
+}
+
+/// The transaction that `submit` builds for an ML-DSA-44 owner's `call`, bound to its v1 message.
+/// An inline call holds the signature after the `Verify` data. A buffered call reads it from the
+/// buffer of the fee payer, which the member opened, and the fee payer writes it there.
+fn mldsa44_submitted(setup: &mut fixture::Setup, call: &VectorCall, signature: &[u8]) -> Result<Transaction, Failure> {
+    let mut transaction = call.signed_transaction(signature).map_err(failure)?;
+    transaction.budget = intents_planner::Budget::MAXIMUM;
+    if let SignatureSlot::Buffer { writer } = call.signature {
+        let buffer = Address::find_program_address(&[b"signature", writer.0.as_ref()], &setup.verifier).0;
+        crate::vector::write_signature(setup, buffer, signature)?;
+    }
+
+    let decoded = |transaction: &Transaction| {
+        WireMessage::compile(transaction, setup.svm.latest_blockhash(), MessageVersion::V1, &[])
+            .and_then(|message| message.decode(&[]))
+            .map_err(|error| failure(error.to_string()))
+    };
+    let provisional = decoded(&transaction)?;
+    bind_message(&mut transaction, &provisional, &spec_address(&setup.verifier), &call.nonce).map_err(failure)?;
+
+    decoded(&transaction)
+}
+
+/// The approval that a generated key needs: the submitted transaction has the reviewed form of the
+/// unsigned message that `prepare` answers, and the owner's signature is where the verifier reads it.
+fn assert_approved(
+    setup: &fixture::Setup,
+    call: &VectorCall,
+    submitted: &Transaction,
+    signature: &[u8],
+) -> Result<(), Failure> {
+    let address = spec_address(&setup.wallet.address());
+    let vector = setup.svm.get_account(&setup.wallet.address()).ok_or_else(|| failure("no Vector account".into()))?;
+    let wallet =
+        VectorWallet::read(programs(setup), address, spec_address(&vector.owner), &vector.data).map_err(failure)?;
+    let slot = HeldSignature::buffer_slot(submitted).and_then(|address| setup.svm.get_account(&solana(&address)));
+    let slot = slot.as_ref().map(|account| SlotAccount { owner: spec_address(&account.owner), data: &account.data });
+    let held = HeldSignature::locate(&wallet, submitted, slot).map_err(|error| failure(error.to_string()))?;
+    let signed = SignedVector::split(submitted, &held).map_err(|error| failure(error.to_string()))?;
+    let unsigned = WireMessage::compile(&call.transaction, Default::default(), MessageVersion::V1, &[])
+        .and_then(|message| message.decode(&[]))
+        .map_err(|error| failure(error.to_string()))?;
+    let reviewed = ReviewedVector::of_unsigned(&unsigned).map_err(|error| failure(error.to_string()))?;
+
+    assert_eq!(held.buffer().is_some(), call.signature != SignatureSlot::Inline);
+    assert_eq!(signed.reviewed, reviewed);
+    assert_eq!(signed.signature, signature);
+
+    Ok(())
+}
+
+/// An ML-DSA-44 owner signs the text, and the caller co-signs with the new key that it generated. The
+/// signature is inline in `Verify`, or in the signature buffer of its writer.
+#[test]
+fn an_ml_dsa_44_wallet_creates_an_account_whose_key_its_caller_generated() {
+    for buffered in [false, true] {
+        let account = Keypair::new();
+        let (mut member, plan) = vector_creation_of(&account.pubkey(), Scoping::MlDsa44).unwrap();
+        let fee_payer = member.payer();
+        let slot = match buffered {
+            true => SignatureSlot::Buffer { writer: spec_address(&fee_payer.pubkey()) },
+            false => SignatureSlot::Inline,
+        };
+
+        member.with_wallet(|wallet| {
+            let setup = wallet.setup();
+            let call = vector_call_in(setup, &plan, slot).unwrap();
+            assert_eq!(call.new_signers, [spec_address(&account.pubkey())]);
+            let signature = crate::vector::mldsa44::signature(super::vector_member::ML_SEED, &call.text);
+            let submitted = mldsa44_submitted(setup, &call, &signature).unwrap();
+            assert_approved(setup, &call, &submitted, &signature).unwrap();
+
+            let bytes =
+                WireMessage::compile(&submitted, setup.svm.latest_blockhash(), MessageVersion::V1, &[]).unwrap();
+            assert!(send_v1_transaction(&mut setup.svm, &submitted, &[&fee_payer]).is_err());
+            let landed = send_v1_transaction(&mut setup.svm, &submitted, &[&fee_payer, &account]).unwrap();
+            println!(
+                "ML-DSA-44 co-signed account creation, buffered {buffered}: {} CU, {} bytes",
+                landed.compute_units_consumed,
+                bytes.signed_len()
+            );
+        });
+
+        let created = member.squads.svm.get_account(&account.pubkey()).unwrap();
+        assert_eq!((created.lamports, created.owner), (LAMPORTS, OWNER));
+    }
 }
 
 /// The new account holds lamports before the plan, so a key that the caller generated may not be its

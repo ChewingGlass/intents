@@ -47,7 +47,11 @@ impl GuardAccounts {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SignatureSlot {
     Inline,
-    Buffer,
+    /// The buffer of `writer`, the only key that can write or close it. It is the fee payer of a
+    /// direct send, and the payer of the page for a relay.
+    Buffer {
+        writer: Address,
+    },
 }
 
 pub struct VectorTerms<'a> {
@@ -247,7 +251,7 @@ impl Step {
 }
 
 /// The first step's check, with the flow's step count in front, and every step's accounts once.
-fn flow_verify(terms: &VectorTerms<'_>, payer: Address, steps: &[Step]) -> Result<Instruction, VectorCallError> {
+fn flow_verify(terms: &VectorTerms<'_>, steps: &[Step]) -> Result<Instruction, VectorCallError> {
     let [first, ..] = steps else { return Err("a flow needs steps".into()) };
     let count = u8::try_from(steps.len()).map_err(crate::text)?;
     let first_count = u8::try_from(first.check_accounts.len()).map_err(crate::text)?;
@@ -263,7 +267,7 @@ fn flow_verify(terms: &VectorTerms<'_>, payer: Address, steps: &[Step]) -> Resul
     );
     let invocation = [&[FLOW_INVOCATION, count, first_count][..], &first.invocation].concat();
 
-    Ok(verify(terms, payer, accounts, &invocation)?)
+    Ok(verify(terms, accounts, &invocation)?)
 }
 
 impl VectorCall {
@@ -300,8 +304,8 @@ impl VectorCall {
         };
 
         let verify = match later.is_empty() {
-            true => verify(terms, payer, first.check_accounts.clone(), &first.invocation)?,
-            false => flow_verify(terms, payer, &steps)?,
+            true => verify(terms, first.check_accounts.clone(), &first.invocation)?,
+            false => flow_verify(terms, &steps)?,
         };
         let staged = later.iter().map(|step| step.staged(terms)).collect::<Result<Vec<_>, _>>()?;
         let instructions: Vec<Instruction> = [
@@ -334,7 +338,7 @@ impl VectorCall {
         let wallet = cancel.wallet.addresses;
         let lane = cancel.lane.map(|lane| lane.address);
         let nonce = cancel.wallet.effective_nonce(cancel.lane.as_ref());
-        let buffer = buffer_account(&cancel.wallet, cancel.signature, &cancel.fee_payer)?;
+        let buffer = buffer_account(&cancel.wallet, cancel.signature)?;
         let relayed = match cancel.relay {
             Some(_) => vec![pause_address(&cancel.wallet.verifier)?, cancel.wallet.scope_address()?],
             None => Vec::new(),
@@ -431,25 +435,20 @@ fn signing_new_accounts(
 }
 
 /// The signature buffer that `Verify` names after its nonce slot, if `slot` is one.
-fn buffer_account(wallet: &VectorWallet<'_>, slot: SignatureSlot, writer: &Address) -> Result<Option<Address>, String> {
+fn buffer_account(wallet: &VectorWallet<'_>, slot: SignatureSlot) -> Result<Option<Address>, String> {
     match (slot, wallet.key.len()) {
         (SignatureSlot::Inline, _) => Ok(None),
-        (SignatureSlot::Buffer, 32) => Err("an Ed25519 signature is always inline".to_owned()),
-        (SignatureSlot::Buffer, _) => signature_buffer(&wallet.verifier, writer).map(Some),
+        (SignatureSlot::Buffer { .. }, 32) => Err("an Ed25519 signature is always inline".to_owned()),
+        (SignatureSlot::Buffer { writer }, _) => signature_buffer(&wallet.verifier, &writer).map(Some),
     }
 }
 
-/// The signature buffer of a verifier that reads its signature from an account. The fee payer writes it.
+/// The signature buffer of a verifier that reads its signature from an account. Only `writer` writes it.
 pub fn signature_buffer(verifier: &Address, writer: &Address) -> Result<Address, String> {
     find_program_address(&[b"signature", &writer.0], verifier).map_err(crate::text)
 }
 
-fn verify(
-    terms: &VectorTerms<'_>,
-    writer: Address,
-    check: Vec<AccountMeta>,
-    invocation: &[u8],
-) -> Result<Instruction, String> {
+fn verify(terms: &VectorTerms<'_>, check: Vec<AccountMeta>, invocation: &[u8]) -> Result<Instruction, String> {
     let wallet = terms.wallet.addresses;
     let fixed = [
         wallet.vector,
@@ -460,7 +459,7 @@ fn verify(
         wallet.vector,
     ];
     let guard = terms.guard.into_iter().flat_map(|guard| guard.metas(wallet.system));
-    let buffer = buffer_account(&terms.wallet, terms.signature, &writer)?;
+    let buffer = buffer_account(&terms.wallet, terms.signature)?;
     let fixed = fixed.into_iter().chain(buffer);
     let accounts = fixed.chain([terms.wallet.scope_address()?]).map(read).chain(guard).chain(check).collect();
     let data = [&[0][..], &terms.issued_at.to_le_bytes(), &[0, 0], invocation].concat();

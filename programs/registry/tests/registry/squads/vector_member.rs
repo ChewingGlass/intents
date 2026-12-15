@@ -52,7 +52,7 @@ pub(super) enum Scoping {
     MlDsa44,
 }
 
-const ML_SEED: u8 = 7;
+pub(super) const ML_SEED: u8 = 7;
 
 /// The Squads fixture and the Vector fixture of its voter. The Squads fixture holds the SVM. The
 /// Vector fixture reads its nonces from it only while `with_wallet` runs.

@@ -26,7 +26,7 @@ use crate::{Service, ServiceError};
 use super::execution::{account, address, relay_quote, require_rent_funds, scope_account, scope_address, ScopeKind};
 use super::refused;
 use super::scheme::Scheme;
-use super::slot::slot_of;
+use super::slot::holds_inline_signature;
 use super::state::Pending;
 
 #[derive(Deserialize)]
@@ -79,12 +79,12 @@ pub(crate) async fn cancel(service: &Service, request: Cancel) -> Result<Value, 
             sized.budget = RELAY_BUDGET;
         }
 
-        if slot_of(&sized, false)? == SignatureSlot::Buffer {
+        if !holds_inline_signature(&sized, false)? {
             if relay.is_some() {
                 return Err(refused("the cancel does not hold the ML-DSA-44 signature; send an unpaid cancel"));
             }
 
-            cancel.signature = SignatureSlot::Buffer;
+            cancel.signature = SignatureSlot::Buffer { writer: fee_payer };
             call = VectorCall::cancel(&cancel).map_err(refused)?;
         }
     }

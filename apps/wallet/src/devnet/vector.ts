@@ -355,6 +355,8 @@ export interface PrepareRequest {
   intents: readonly unknown[];
   /// Kora sends the transaction and the vault pays its fee. Without it, the owner pays.
   relay: boolean;
+  /// The payer of an ML-DSA-44 owner, which writes the signature buffer of a relayed text.
+  signatureWriter?: string;
 }
 
 /// The body of `POST /v1/vector-wallets/prepare`. A relayed plan names no fee payer, because the
@@ -365,10 +367,12 @@ export function prepareBody({
   feePayer = owner,
   intents,
   relay,
+  signatureWriter,
 }: PrepareRequest): Record<string, unknown> {
   return {
     wallet: wallet.address,
     relay,
+    ...(signatureWriter === undefined ? {} : { signatureWriter }),
     plan: {
       spec: "sdp-intents@2",
       kind: "plan",
@@ -435,16 +439,18 @@ export interface CoSignature {
   signature: string;
 }
 
-/// Kora sends `messageBytes` once it holds the signature of each new key. Answers the signature
+/// Kora sends `messageBytes` once it holds the signature of each new key. `signatureWriter` is
+/// the payer that wrote the signature buffer, when the `Verify` reads one. Answers the signature
 /// of the landed transaction.
 export async function relaySigned(
   messageBytes: string,
-  signatures: readonly CoSignature[]
+  signatures: readonly CoSignature[],
+  signatureWriter?: string
 ): Promise<string> {
   const sent = await serviceCall(() =>
     servicePost(
       "/v1/vector-wallets/relay",
-      { messageBytes, signatures },
+      { messageBytes, signatures, ...(signatureWriter === undefined ? {} : { signatureWriter }) },
       z.object({ signature: z.string() })
     )
   );

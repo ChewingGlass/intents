@@ -175,6 +175,8 @@ leaves it at 164 bytes. The USDC transfer includes the system PDA as a separate 
 | Vector relay payment, nonce account | 112,674 | 968 | 334 |
 
 A relayed flow of two SOL sends uses 245,431 CU, under the relay's limit of 600,000.
+An ML-DSA-44 co-signed account creation in LiteSVM uses 361,392 CU and 3,439 bytes with the signature
+inline, and 361,316 CU and 1,052 bytes with the signature buffer.
 The unpaid Vector SOL transfer with a nonce account uses 97,679 CU and 950 transaction bytes.
 The guarded Vector Ed25519 USDC transfer uses 151,453 CU and 1,238 v1 transaction bytes.
 The guarded USDC transfer crosses the 1,232-byte packet limit when it encodes every address
@@ -787,10 +789,11 @@ pub struct ScopeLimit {
   the Verify with the signature in it, and a send is one transaction. A relayed send of this kind
   is 3,324 bytes and uses 364,105 CU. When it does not fit, `prepare` builds the call with a
   signature buffer, and `submit` also answers `signatureBufferMessages` (one v1 message that opens
-  the buffer and writes the signature) and `closeMessageBytes`. That send is three transactions
-  that the fee payer sends. The relay refuses a text that needs the buffer, and the client sends it
-  again without `relay`. The relay co-signs a new key for Ed25519 owners only, and `setup` takes
-  Ed25519 owners only. `e2e/vector.mjs` runs both schemes on a surfnet. The create needs about
+  the buffer and writes the signature) and `closeMessageBytes`. That send is three transactions.
+  A relayed text that needs the buffer names `signatureWriter`, the page's own payer. The payer
+  writes and funds the buffer, Kora sends the `Verify` that reads it, and the payer closes it.
+  Without `signatureWriter` the relay refuses the text, and the client sends it again without
+  `relay`. `setup` takes Ed25519 owners only. `e2e/vector.mjs` runs both schemes on a surfnet. The create needs about
   0.16 SOL of rent.
 - `POST /v1/vector-wallets/cancel` takes `{wallet, lane, payer, relay}` for both schemes. It returns
   the cancel text and a preview that `submit` finishes as it finishes an intent. Without `relay`,
@@ -816,18 +819,33 @@ pub struct ScopeLimit {
   instruction that it cannot place, a new signer that does not sign the `Passthrough`, and a
   signer other than the fee payer and the new signers.
 - The review answers a `commitment`. It is the prepared transaction without its blockhash, budget,
-  message account and owner signature. `approveVectorRelay` builds an `ApprovedRelayTransaction`
-  only for a submitted transaction with the same commitment and the owner's signature. A generated
-  key signs only that transaction, and only for one commitment. `sign_new_accounts` in
-  `crates/client` makes the same check. A co-signed transaction pays no priority fee.
-- `submit` answers `coSigners`. With a relay and a new key, it returns the message and does not
-  send it. `POST /v1/vector-wallets/relay` takes `{messageBytes, signatures}`. Kora signs first, and
-  each other signer needs its own signature, for at most two signers.
+  message account and owner signature. `approveVectorRelay` takes the cluster and the wallet that
+  the page reviewed, and builds an `ApprovedRelayTransaction` only for a submitted transaction with
+  the same commitment and the owner's signature. A generated key signs only that transaction, and
+  only for one commitment. `sign_new_accounts` in `crates/client` makes the same check. A co-signed
+  transaction pays no priority fee.
+- `HeldSignature::locate` finds the owner's signature as the verifier does. The wallet's identity on
+  chain gives the scheme, never the request. An Ed25519 signature is the last 64 bytes of the
+  `Verify` data. An ML-DSA-44 signature is the data of the account after the nonce slot when the
+  verifier owns a 2,420-byte account there, and otherwise the last 2,420 bytes. The commitment keeps
+  the address of the buffer, and the review admits only the buffer of the fee payer, or of
+  `signatureWriter` for a relay. The page approves only after it reads the owner's signature in that
+  buffer. Only the writer can change or close the buffer.
+- `submit` answers `coSigners`. With a relay and a new key or a signature buffer, it returns the
+  message and does not send it. `POST /v1/vector-wallets/relay` takes
+  `{messageBytes, signatures, signatureWriter}`. Kora signs first, and each other signer needs its
+  own signature, for at most two signers. The gateway reads the account after the nonce slot of an
+  ML-DSA-44 `Verify`. When it is a buffer, the gateway admits it only as the buffer of
+  `signatureWriter`, and never as a buffer of Kora.
 - `e2e/vector.mjs` creates a Token-2022 mint with metadata and a generated key on a surfnet. The
   transaction is a v1 message that is larger than a legacy transaction. It lands through Kora and
   `/v1/vector-wallets/relay`. The verifier refuses a changed transaction before the key signs. The
-  relay refuses a priority fee. The wallet relays every request with new keys, except a `Migrate`
-  and a request of an ML-DSA-44 owner.
+  relay refuses a priority fee. An ML-DSA-44 owner mints the same way: inline at 3,795 bytes and
+  473,361 CU, and with a long metadata URI through the buffer at 2,059 bytes and 516,213 CU.
+- These sends are still direct: a `Migrate`, and a text that the relay refuses and that has no new
+  key, such as the cancel of a shared or guarded scope. A relay that needs more than 600,000 CU fails
+  in Kora's simulation and lands nothing. A flow of six ML-DSA-44 SOL sends needs more, so it can
+  land only without the relay. The wallet does not retry it without the relay.
 - `bunker-text` keeps the off-chain renderer of the lines that remain. The private bunker in SDP's
   ring program uses `bunker-text` and not the bunker program, so this plan does not change it.
 

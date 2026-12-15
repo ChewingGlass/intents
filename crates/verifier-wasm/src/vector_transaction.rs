@@ -22,6 +22,8 @@ pub(crate) struct VectorLayout<'a> {
     pub(crate) wallet: &'a VectorWallet<'a>,
     pub(crate) scope: Address,
     pub(crate) guard: Option<GuardAccounts>,
+    /// The only key whose signature buffer an ML-DSA-44 `Verify` may name.
+    pub(crate) signature_writer: Option<Address>,
 }
 
 /// What the transaction does: the steps of a flow in order, or the one step of a single intent.
@@ -52,7 +54,7 @@ impl VectorLayout<'_> {
         };
 
         self.check_advance(advance)?;
-        let verified = self.verify_call(verify, &transaction.fee_payer)?;
+        let verified = self.verify_call(verify)?;
         let inner = self.passthrough_calls(first)?;
         let authority = self.authority(&inner)?;
         let first_step =
@@ -166,7 +168,7 @@ impl VectorLayout<'_> {
         Ok(())
     }
 
-    fn verify_call<'t>(&self, verify: &'t Instruction, fee_payer: &Address) -> Result<VerifyCall<'t>, String> {
+    fn verify_call<'t>(&self, verify: &'t Instruction) -> Result<VerifyCall<'t>, String> {
         let wallet = self.wallet;
         let vector = wallet.addresses.vector;
         let addresses: Vec<Address> = verify.accounts.iter().map(|meta| meta.address).collect();
@@ -189,7 +191,7 @@ impl VectorLayout<'_> {
             .into_iter()
             .flat_map(|guard| [guard.program, guard.config, guard.counter, wallet.addresses.system]);
         let after_signature: Vec<Address> = [self.scope].into_iter().chain(guard).collect();
-        let check_accounts = signature_location(wallet, fee_payer, rest, &after_signature)?;
+        let check_accounts = signature_location(wallet, self.signature_writer.as_ref(), rest, &after_signature)?;
 
         let (&[tag], data) = verify.data.split_first_chunk::<1>().ok_or("the Verify has no data")?;
         let (issued_at, data) = data.split_first_chunk::<8>().ok_or("the Verify has no issue time")?;
@@ -300,16 +302,16 @@ fn relay_payment(
 }
 
 /// The check accounts after the fixed ones. An ML-DSA-44 `Verify` holds its signature inline, or names
-/// the signature buffer of the fee payer before the scope. A buffer of another writer is refused.
+/// the signature buffer of `writer` before the scope. A buffer of another writer is refused.
 fn signature_location<'a>(
     wallet: &VectorWallet<'_>,
-    fee_payer: &Address,
+    writer: Option<&Address>,
     rest: &'a [Address],
     after_signature: &[Address],
 ) -> Result<&'a [Address], String> {
-    let buffered = match wallet.key.len() {
-        32 => None,
-        _ => Some(signature_buffer(&wallet.verifier, fee_payer)?),
+    let buffered = match (wallet.key.len(), writer) {
+        (32, _) | (_, None) => None,
+        (_, Some(writer)) => Some(signature_buffer(&wallet.verifier, writer)?),
     };
     let with_buffer = buffered.and_then(|buffer| rest.strip_prefix(&[buffer][..]));
 

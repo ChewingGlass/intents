@@ -89,7 +89,7 @@ fn each_form_reads_back_as_its_json() {
 /// A signature buffer holds the signature, so `Verify` keeps it out of its data.
 #[test]
 fn a_buffered_call_keeps_the_signature_out_of_verify() {
-    let buffered = VectorCall { signature: SignatureSlot::Buffer, ..call(&[3; 1_312]) };
+    let buffered = VectorCall { signature: SignatureSlot::Buffer { writer: Address([4; 32]) }, ..call(&[3; 1_312]) };
     let signed = buffered.signed_text(Vec::new()).unwrap();
 
     assert_eq!(verify_data(&signed.transaction(&[6; 2_420]).unwrap()), [&[0; 11][..], &[5]].concat());

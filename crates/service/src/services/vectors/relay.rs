@@ -14,6 +14,9 @@ use super::refused;
 pub(crate) struct Relay {
     message_bytes: String,
     signatures: Vec<CoSigned>,
+    /// The key that wrote the signature buffer of an ML-DSA-44 `Verify` that reads one.
+    #[serde(default)]
+    signature_writer: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -25,6 +28,7 @@ struct CoSigned {
 
 /// Kora pays for a submitted Vector relay whose new accounts' keys signed it. The gateway admits
 /// the same shape as a relay that `submit` sends, and each signer beside Kora needs its signature.
+/// A `Verify` that reads a signature buffer reads the buffer of `signatureWriter`.
 pub(crate) async fn relay(service: &Service, request: Relay) -> Result<Value, ServiceError> {
     let co_signatures = request
         .signatures
@@ -34,7 +38,8 @@ pub(crate) async fn relay(service: &Service, request: Relay) -> Result<Value, Se
     let bytes = from_base64(&request.message_bytes).map_err(|error| refused(error.to_string()))?;
     let message = WireMessage::parse(&bytes)?;
     let programs = VectorPrograms::for_cluster(service.cluster);
-    let signature = submit_vector(service, &message, programs, &co_signatures).await?;
+    let writer = request.signature_writer.as_deref().map(super::execution::address).transpose()?;
+    let signature = submit_vector(service, &message, programs, &co_signatures, writer).await?;
 
     Ok(json!({ "signature": signature }))
 }

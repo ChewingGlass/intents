@@ -66,6 +66,8 @@ export interface PrepareVectorIntentRequest {
   plan: unknown;
   relay?: boolean;
   lookupTables?: string[];
+  /** A relayed ML-DSA-44 text only: the page's Ed25519 payer, which writes and funds the signature buffer. */
+  signatureWriter?: string;
 }
 
 export interface PreparedVectorIntent {
@@ -140,6 +142,8 @@ export interface SubmittedVectorIntent {
   signatureBufferMessages?: string[];
   /** ML-DSA-44 only, with a buffer: the message that closes it for its rent. It lands after `messageBytes`. */
   closeMessageBytes?: string;
+  /** A relayed text with a buffer: the base58 writer of the buffer. The relay request names it again. */
+  signatureWriter?: string;
 }
 
 /// The first message of the create also creates the own scope when `scope` is absent. A shared scope
@@ -169,6 +173,8 @@ export interface CoSignature {
 export interface RelayVectorIntentRequest {
   messageBytes: string;
   signatures: CoSignature[];
+  /** The base58 writer of the signature buffer that an ML-DSA-44 `Verify` reads. */
+  signatureWriter?: string;
 }
 
 export const relayVectorIntent = (service: string, request: RelayVectorIntentRequest) =>

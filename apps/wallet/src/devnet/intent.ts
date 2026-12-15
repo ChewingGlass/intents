@@ -2,8 +2,8 @@
 // verifies, and the page shows it before the owner's wallet signs it. A relayed text runs through
 // Kora. A text that creates an account whose own key must sign, such as a coin's mint, also runs
 // through Kora. The service answers the message, and each new key signs it after the page approves it.
-// The owner's wallet pays only for a `Migrate`. An ML-DSA-44 owner's page payer pays when the
-// transaction does not hold the owner's signature inline.
+// The owner's wallet pays only for a `Migrate`. An ML-DSA-44 owner's page payer writes the
+// signature buffer of a relayed text that does not hold the owner's signature inline.
 
 import { base58, fromBase64, toBase64 } from "@intents/client/encoding";
 import type { KeptOutput } from "@intents/client/service";
@@ -65,6 +65,9 @@ async function reviewed(
       signer: request.owner,
       plan: Object(body.plan),
       relay: request.relay,
+      ...(request.signatureWriter === undefined
+        ? {}
+        : { signatureWriter: request.signatureWriter }),
       text: preview.text,
       message: preview.message,
     });
@@ -105,12 +108,6 @@ export async function planIntents(
 ): Promise<Planned> {
   const { postQuantum } = session;
   const [intent] = intents;
-  if (postQuantum !== undefined && newKeys.length > 0)
-    fail({
-      kind: "wallet",
-      reason: "An ML-DSA-44 owner cannot create an account with a new key yet.",
-    });
-
   const migrates = intents.some(({ interface: name }) => name.startsWith(MIGRATE_INTERFACE));
   if (migrates && newKeys.length > 0)
     fail({ kind: "wallet", reason: "A Migrate cannot create an account with a new key." });
@@ -123,21 +120,28 @@ export async function planIntents(
         feePayer: postQuantum?.payer.address,
         intents,
         relay,
+        ...(relay && postQuantum !== undefined
+          ? { signatureWriter: postQuantum.payer.address }
+          : {}),
       },
       intent
     );
   if (migrates) return prepared(false);
 
-  return postQuantum === undefined ? prepared(true) : relayedOrBuffered(prepared);
+  return postQuantum === undefined ? prepared(true) : relayedOrDirect(prepared, newKeys);
 }
 
-/// The service relays an ML-DSA-44 text that holds the owner's signature inline. A larger text
-/// refuses the relay, and the page then plans it for the payer, which writes a signature buffer.
-async function relayedOrBuffered(prepared: (relay: boolean) => Promise<Planned>): Promise<Planned> {
+/// The service relays an ML-DSA-44 text. When it refuses the relay, the page plans a text without
+/// new keys for the payer. A direct send cannot carry the signature of a new key.
+async function relayedOrDirect(
+  prepared: (relay: boolean) => Promise<Planned>,
+  newKeys: readonly NewKey[]
+): Promise<Planned> {
   try {
     return await prepared(true);
   } catch (error) {
-    if (error instanceof DevnetError && refusesRelay(error.failure)) return prepared(false);
+    if (newKeys.length === 0 && error instanceof DevnetError && refusesRelay(error.failure))
+      return prepared(false);
 
     throw error;
   }
@@ -195,8 +199,13 @@ export async function run(
   const textSignature = toBase64(signed.signature);
 
   if (planned.relay) {
-    const approval = { commitment: planned.commitment, signature: base58(signed.signature) };
-    const signature = await landRelayed(submitted, newKeys, approval);
+    const approval = {
+      cluster: CLUSTER,
+      wallet: session.wallet.address,
+      commitment: planned.commitment,
+      signature: base58(signed.signature),
+    };
+    const signature = await landRelayed(submitted, newKeys, approval, session.postQuantum?.payer);
 
     return { signatures: [signature], textSignature, answer };
   }
@@ -205,11 +214,13 @@ export async function run(
 }
 
 /// Answers the signature of a relayed transaction. Kora sends it at once when no new key signs.
-/// Otherwise the new keys sign the message that the service returned, and Kora then sends it.
+/// Otherwise the new keys sign the message that the service returned, and Kora then sends it. An
+/// ML-DSA-44 owner's payer first fills the signature buffer, and closes it after the relay.
 async function landRelayed(
   submitted: SubmittedText,
   newKeys: readonly NewKey[],
-  approval: VectorApproval
+  approval: VectorApproval,
+  payer: Payer | undefined
 ): Promise<string> {
   if (submitted.messageBytes === null) {
     if (submitted.signature === null || newKeys.length > 0)
@@ -228,8 +239,35 @@ async function landRelayed(
     });
 
   const message = fromBase64(submitted.messageBytes);
+  if (submitted.signatureBufferMessages.length === 0)
+    return relayApproved(message, newKeys, approval, undefined);
+
+  if (payer === undefined)
+    return fail({ kind: "wallet", reason: "The relay needs a signature buffer and no payer." });
+
+  await landAsPayer(payer, submitted.signatureBufferMessages);
+  const closing = submitted.closeMessageBytes === null ? [] : [submitted.closeMessageBytes];
+  try {
+    const sent = await relayApproved(message, newKeys, approval, payer.address);
+    await landAsPayer(payer, closing);
+
+    return sent;
+  } catch (error) {
+    await landAsPayer(payer, closing).catch(() => undefined);
+
+    throw error;
+  }
+}
+
+/// The new keys sign the approved `message`, and Kora sends it.
+async function relayApproved(
+  message: Uint8Array,
+  newKeys: readonly NewKey[],
+  approval: VectorApproval,
+  signatureWriter: string | undefined
+): Promise<string> {
   const signatures = await coSign(message, newKeys, approval);
-  const sent = await relaySigned(toBase64(message), signatures);
+  const sent = await relaySigned(toBase64(message), signatures, signatureWriter);
   await confirm(sent);
 
   return sent;

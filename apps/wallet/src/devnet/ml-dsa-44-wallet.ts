@@ -1,6 +1,6 @@
 // An ML-DSA-44 owner's Vector account. The ML-DSA-44 text verifier (`programs/text-mldsa44`) holds
 // the 1,312-byte key in the account's identity, so no key account exists beside it. The routes take
-// `scheme: "mlDsa44"`. They support no relay, so the page's payer signs and lands each message.
+// `scheme: "mlDsa44"`. The service relays their texts through Kora. The page's payer writes the signature buffer of a text that needs one.
 
 import { toBase64 } from "@intents/client/encoding";
 import { OWNER_ML_DSA_44 } from "@intents/owner-keys/signers/ml-dsa-44";

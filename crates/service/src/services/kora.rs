@@ -11,9 +11,10 @@ use solana_signature::Signature;
 use solana_transaction::versioned::VersionedTransaction;
 
 use intents_chain::Freshness;
-use intents_check_call::vector::RelayFee;
+use intents_check_call::vector::{signature_buffer, HeldSignature, RelayFee, ML_DSA_44_SIGNATURE};
 use intents_client::json::{base58, base64, from_base58};
 use intents_client::message::{read_transaction, WireMessage};
+use intents_planner::{Account, Transaction};
 use intents_spec::Address;
 
 use crate::ServiceError;
@@ -244,18 +245,67 @@ fn failed(message: impl ToString) -> ServiceError {
     ServiceError::refused("kora", message.to_string())
 }
 
-/// Kora pays for a Vector relay that its signers beside Kora signed in `co_signatures`.
+/// Kora pays for a Vector relay that its signers beside Kora signed in `co_signatures`. An ML-DSA-44
+/// `Verify` that reads a signature buffer needs `signature_writer`, the key that wrote the buffer.
 pub(crate) async fn submit_vector(
     service: &crate::Service,
     message: &WireMessage,
     programs: intents_check_call::vector::VectorPrograms,
     co_signatures: &[CoSignature],
+    signature_writer: Option<Address>,
 ) -> Result<String, ServiceError> {
     let relay = service.relay.as_ref().ok_or_else(|| refused("no local Kora is configured"))?;
     let quote = Quote { payer: relay.payer, fee: relay.fee, programs };
     let admitted = admit_vector(message, &quote, co_signatures)?;
+    let transaction = message.decode(&[])?;
+    let slot = match transaction.instructions.iter().find(|ix| !ix.is_budget()) {
+        Some(verify) if verify.program == programs.mldsa44 => HeldSignature::buffer_slot(&transaction),
+        _ => None,
+    };
+    let slot_account = match slot {
+        Some(address) => service.chain.accounts(&[address], Freshness::Uncached).await?.into_iter().next().flatten(),
+        None => None,
+    };
+    let buffer = BufferCheck { quote: &quote, slot, slot_account: slot_account.as_ref(), writer: signature_writer };
+    buffer.admit(&transaction)?;
 
     send(service, relay, &admitted).await
+}
+
+/// The account at the buffer slot of an ML-DSA-44 `Verify`, as the chain holds it, and the writer
+/// that the request names.
+struct BufferCheck<'a> {
+    quote: &'a Quote,
+    slot: Option<Address>,
+    slot_account: Option<&'a Account>,
+    writer: Option<Address>,
+}
+
+impl BufferCheck<'_> {
+    /// The verifier reads the signature from a buffer when it owns a 2,420-byte account at the slot.
+    /// The gateway admits only the buffer of the named writer, and never one of Kora. Any other
+    /// writer can close or rewrite its buffer before the transaction lands.
+    fn admit(&self, transaction: &Transaction) -> Result<(), ServiceError> {
+        let verifier = self.quote.programs.mldsa44;
+        let calls_mldsa44 =
+            transaction.instructions.iter().find(|ix| !ix.is_budget()).map(|ix| ix.program) == Some(verifier);
+        let buffered = calls_mldsa44
+            && self
+                .slot_account
+                .is_some_and(|account| account.owner == verifier && account.data.len() == ML_DSA_44_SIGNATURE);
+        match (buffered, self.writer, self.slot) {
+            (false, None, _) => Ok(()),
+            (false, Some(_), _) => Err(refused("the Verify reads no signature buffer, so the relay names no writer")),
+            (true, None, _) => Err(refused("a Verify that reads a signature buffer needs the writer of the buffer")),
+            (true, Some(writer), _) if writer == self.quote.payer => {
+                Err(refused("Kora never writes a signature buffer"))
+            }
+            (true, Some(writer), Some(slot)) if signature_buffer(&verifier, &writer).map_err(refused)? == slot => {
+                Ok(())
+            }
+            (true, Some(_), _) => Err(refused("the Verify reads the signature buffer of another writer")),
+        }
+    }
 }
 
 /// What Kora charges for a relay, and the programs that the relay calls.
@@ -440,5 +490,72 @@ mod tests {
         let transaction = Transaction { fee_payer: Address([8; 32]), ..relay().transaction().unwrap() };
 
         assert_eq!(refusal(&transaction), Some("Kora must sign first, as the fee payer".to_owned()));
+    }
+
+    /// A `Verify` of `verifier` whose buffer slot names `slot`.
+    fn verify_at(verifier: Address, slot: Address) -> Transaction {
+        let readonly = |address| AccountMeta { address, role: AccountRole::Readonly };
+        let accounts = [Address([2; 32]); 6].into_iter().chain([slot]).map(readonly).collect();
+        let verify = Instruction { program: verifier, accounts, data: vec![0] };
+
+        Transaction { fee_payer: PAYER, instructions: vec![verify], budget: Budget::MAXIMUM, priority_fee_lamports: 0 }
+    }
+
+    /// The gateway's refusal of a `Verify` whose slot holds `account`, with `writer` named.
+    fn buffer_refusal(
+        verifier: Address,
+        slot: Address,
+        account: Option<Account>,
+        writer: Option<Address>,
+    ) -> Option<String> {
+        let quote = Quote { payer: PAYER, fee: fee(), programs: relay().programs };
+        let check = BufferCheck { quote: &quote, slot: Some(slot), slot_account: account.as_ref(), writer };
+
+        check.admit(&verify_at(verifier, slot)).err().map(|error| error.message)
+    }
+
+    /// The verifier reads a 2,420-byte account that it owns as a buffer. Only its writer's is admitted.
+    #[test]
+    fn admits_only_the_signature_buffer_of_the_named_writer() {
+        let mldsa44 = relay().programs.mldsa44;
+        let writer = Address([42; 32]);
+        let buffer = signature_buffer(&mldsa44, &writer).unwrap();
+        let held = |owner, len| Some(Account { owner, lamports: 1, data: vec![6; len] });
+        let written = || held(mldsa44, ML_DSA_44_SIGNATURE);
+        let refused = |text: &str| Some(text.to_owned());
+
+        assert_eq!(buffer_refusal(mldsa44, buffer, written(), Some(writer)), None);
+        assert_eq!(
+            buffer_refusal(mldsa44, buffer, written(), Some(Address([43; 32]))),
+            refused("the Verify reads the signature buffer of another writer")
+        );
+        assert_eq!(
+            buffer_refusal(mldsa44, buffer, written(), None),
+            refused("a Verify that reads a signature buffer needs the writer of the buffer")
+        );
+        let kora_buffer = signature_buffer(&mldsa44, &PAYER).unwrap();
+        assert_eq!(
+            buffer_refusal(mldsa44, kora_buffer, written(), Some(PAYER)),
+            refused("Kora never writes a signature buffer")
+        );
+    }
+
+    /// An account of another owner or size is no buffer, so the signature is inline and no writer is
+    /// named. An Ed25519 `Verify` never reads a buffer.
+    #[test]
+    fn an_inline_verify_names_no_writer() {
+        let programs = relay().programs;
+        let writer = Address([42; 32]);
+        let buffer = signature_buffer(&programs.mldsa44, &writer).unwrap();
+        let held = |owner, len| Some(Account { owner, lamports: 1, data: vec![6; len] });
+        let unwritten = "the Verify reads no signature buffer, so the relay names no writer".to_owned();
+
+        for account in [None, held(programs.core, ML_DSA_44_SIGNATURE), held(programs.mldsa44, 64)] {
+            assert_eq!(buffer_refusal(programs.mldsa44, buffer, account.clone(), None), None);
+            assert_eq!(buffer_refusal(programs.mldsa44, buffer, account, Some(writer)), Some(unwritten.clone()));
+        }
+
+        let written = held(programs.mldsa44, ML_DSA_44_SIGNATURE);
+        assert_eq!(buffer_refusal(programs.ed25519, buffer, written, None), None);
     }
 }

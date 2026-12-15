@@ -6,7 +6,9 @@ mod wallet;
 
 pub use intents_bunker_text::{MessageAge, RelayFee, CLOCK_SKEW_SECONDS};
 
-pub use approved::{ApprovalError, ReviewedVector, SignedVector, MESSAGE_PLACEHOLDER};
+pub use approved::{
+    ApprovalError, HeldSignature, ReviewedVector, SignedVector, SlotAccount, MESSAGE_PLACEHOLDER, ML_DSA_44_SIGNATURE,
+};
 pub(crate) use call::TRANSFER;
 pub use call::{
     flow_text, signature_buffer, step_text_hash, GuardAccounts, SignatureSlot, VectorCall, VectorCallError,

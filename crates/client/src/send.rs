@@ -17,6 +17,7 @@ use intents_planner::{ProviderSignature, Transaction};
 use crate::message::{MessageVersion, WireMessage};
 use crate::relay::{runs_only_approved_text, ApprovedText};
 use crate::{Client, ClientError};
+use intents_check_call::vector::HeldSignature;
 
 /// The wait before the first status read. Each later read waits twice as long, up to
 /// [`MAX_STATUS_WAIT`]. A surfnet lands a transaction in one short slot.
@@ -126,13 +127,16 @@ pub fn sign_message(
 /// with its new mint. The caller generated each key for this request and passes no other key: a
 /// service's list of signers never chooses what it signs. A key signs only the transaction of the
 /// owner's approved text, never as the fee payer, and only when the message needs its signature.
+/// `held` is where the `Verify` reads the owner's signature, as `HeldSignature::locate` finds it from
+/// the wallet and the chain.
 pub fn sign_new_accounts(
     message: &WireMessage,
     keys: &[&Keypair],
     approved: &ApprovedText,
+    held: &HeldSignature,
 ) -> Result<Vec<ProviderSignature>, ClientError> {
     let transaction = message.decode(&[])?;
-    runs_only_approved_text(message, &transaction, approved)?;
+    runs_only_approved_text(message, &transaction, approved, held)?;
     let co_signers: Vec<_> = message.signers().into_iter().filter(|signer| *signer != transaction.fee_payer).collect();
 
     keys.iter()
@@ -182,6 +186,21 @@ mod tests {
 
     const PROGRAM: Address = Address([9; 32]);
     const SIGNATURE: [u8; 64] = [4; 64];
+    const VECTOR: Address = Address([2; 32]);
+
+    /// Where the `Verify` of an Ed25519 owner's `transaction` holds the signature.
+    fn held(transaction: &WireMessage) -> HeldSignature {
+        use intents_spec::vector_identity::{VectorIdentityTail, VectorScope};
+        let wallet = intents_check_call::vector::VectorWallet {
+            addresses: intents_check_call::vector::VectorAddresses { vector: VECTOR, system: Address([5; 32]) },
+            verifier: PROGRAM,
+            key: &[8; 32],
+            tail: VectorIdentityTail { scope: VectorScope::Own, index: 0 },
+            nonce: [3; 32],
+        };
+
+        HeldSignature::locate(&wallet, &transaction.decode(&[]).unwrap(), None).unwrap()
+    }
 
     fn address(keypair: &Keypair) -> Address {
         Address(keypair.pubkey().to_bytes())
@@ -194,7 +213,7 @@ mod tests {
         let readonly = |address| meta(address, intents_spec::AccountRole::Readonly);
         let verify = Instruction {
             program: PROGRAM,
-            accounts: vec![readonly(Address([2; 32])), readonly(message)],
+            accounts: vec![readonly(VECTOR), readonly(message)],
             data: [&[0; 11][..], &[3], signature].concat(),
         };
         let passthrough = Instruction {
@@ -222,21 +241,23 @@ mod tests {
         let (fee_payer, mint, other) = (Keypair::new(), Keypair::new(), Keypair::new());
         let placeholder = intents_check_call::vector::MESSAGE_PLACEHOLDER;
         let reviewed = compiled(&launch(&fee_payer, &mint, placeholder, &[]));
-        let approved = ApprovedText::new(&reviewed, SIGNATURE).unwrap();
+        let approved = ApprovedText::new(&reviewed, SIGNATURE.to_vec()).unwrap();
         let submitted = compiled(&launch(&fee_payer, &mint, Address([7; 32]), &SIGNATURE));
+        let sign =
+            |message: &WireMessage, keys: &[&Keypair]| sign_new_accounts(message, keys, &approved, &held(message));
 
-        let signed = sign_new_accounts(&submitted, &[&mint], &approved).unwrap();
+        let signed = sign(&submitted, &[&mint]).unwrap();
         let expected =
             ProviderSignature { signer: address(&mint), signature: mint.sign_message(submitted.bytes()).into() };
         assert_eq!(signed, [expected]);
 
         let mut appended = launch(&fee_payer, &mint, Address([7; 32]), &SIGNATURE);
         appended.instructions.push(Instruction { program: Address([6; 32]), accounts: Vec::new(), data: vec![] });
-        assert!(sign_new_accounts(&compiled(&appended), &[&mint], &approved).is_err());
+        assert!(sign(&compiled(&appended), &[&mint]).is_err());
         let resigned = compiled(&launch(&fee_payer, &mint, Address([7; 32]), &[5; 64]));
-        assert!(sign_new_accounts(&resigned, &[&mint], &approved).is_err());
-        assert!(sign_new_accounts(&submitted, &[&other], &approved).is_err());
-        assert!(sign_new_accounts(&submitted, &[&fee_payer], &approved).is_err());
+        assert!(sign(&resigned, &[&mint]).is_err());
+        assert!(sign(&submitted, &[&other]).is_err());
+        assert!(sign(&submitted, &[&fee_payer]).is_err());
     }
 
     /// A legacy transaction writes its signatures before the message, and a v1 one after it.

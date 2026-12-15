@@ -110,7 +110,11 @@ export type VectorTextReviewStep = { fetch: string[] } | { reviewed: ReviewedVec
 /// The owner's approval of a reviewed Vector text: the review's commitment and the owner's
 /// Ed25519 signature of the text, in base58.
 export interface VectorApproval {
+  /// The network and the Vector account that the page reviewed the text for.
+  cluster: string;
+  wallet: string;
   commitment: string;
+  /// The owner's signature of the text, in base58.
   signature: string;
 }
 
@@ -119,6 +123,7 @@ export interface VectorRelay {
   feePayer: string;
   coSigners: string[];
   signature: string;
+  signatureBuffer: string | null;
   commitment: string;
 }
 

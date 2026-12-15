@@ -7,8 +7,10 @@
 // An ML-DSA-44 owner creates a wallet with its own scope. The owner signs the text of a SOL transfer
 // from each wallet. The transfer lands once with an external fee payer, and once through Kora when the
 // service runs a relay. The Ed25519 owner also signs one transfer inside a Solana off-chain message.
-// The ML-DSA-44 owner holds its signature inline in Verify, and a flow that is too large for that
-// goes through a signature buffer with the fee payer. Each owner then cancels its unsent texts, once
+// The ML-DSA-44 owner holds its signature inline in Verify, and a text that is too large for that
+// goes through a signature buffer. A large flow goes with the fee payer. The ML-DSA-44 owner mints a
+// Token-2022 token with a generated key through Kora, inline and, with a long URI, through a buffer
+// that the page's own payer writes. Each owner then cancels its unsent texts, once
 // through Kora with the relay fee paid from the vault and once with an external fee payer. A text
 // that the owner signed before a cancel fails.
 //
@@ -695,7 +697,9 @@ async function mlDsaWallet(payer) {
     `send from the ML-DSA-44 wallet: ${await transfer({ owner, payer, wallet: created, relay: false })}`
   );
   console.log(`relayed ML-DSA-44 send: ${await transfer({ owner, payer, wallet: created, relay: true })}`);
-  console.log(`ML-DSA-44 buffer fallback: ${await bufferedFlow({ owner, payer, wallet: created })}`);
+  console.log(`ML-DSA-44 buffered flow with the fee payer: ${await directBufferedFlow({ owner, payer, wallet: created })}`);
+  console.log(`ML-DSA-44 mint with a generated key through Kora: ${await mlDsaMint({ owner, payer, wallet: created })}`);
+  console.log(`ML-DSA-44 large mint through Kora with a buffer: ${await bufferedMint({ owner, payer, wallet: created })}`);
 
   const unsent = await unsentTransfer(owner, payer, created);
   console.log(
@@ -706,21 +710,14 @@ async function mlDsaWallet(payer) {
   );
 }
 
-/// The steps of a flow that does not hold an ML-DSA-44 signature inline.
 const BUFFERED_FLOW_STEPS = 6;
 
-/// An ML-DSA-44 flow whose transaction is over 4,096 bytes with the signature inline. The relay
-/// refuses it, and the service then answers the messages of a signature buffer for the fee payer.
-async function bufferedFlow({ owner, payer, wallet }) {
+/// An ML-DSA-44 flow whose transaction is over 4,096 bytes with the signature inline, and that needs
+/// more than the relay's 600,000 compute units. The fee payer writes the signature buffer and sends it.
+async function directBufferedFlow({ owner, payer, wallet }) {
   const to = await Promise.all(Array.from({ length: BUFFERED_FLOW_STEPS }, async () => (await textSigner()).address));
   const intents = to.map((recipient) => transferIntent(wallet.systemWallet, recipient));
   const plan = { spec: "sdp-intents@2", kind: "plan", intents };
-  const relayed = await call(SERVICE, "/v1/vector-wallets/prepare", { wallet: wallet.wallet, plan, relay: true }).then(
-    () => null,
-    (error) => error.message
-  );
-  expect(relayed?.includes("send it without the relay"), `the relay refuses a flow of ${intents.length} transfers`);
-
   const prepared = await call(SERVICE, "/v1/vector-wallets/prepare", {
     wallet: wallet.wallet,
     plan: { ...plan, payers: { fee: payer.address } },
@@ -736,6 +733,166 @@ async function bufferedFlow({ owner, payer, wallet }) {
   for (const recipient of to) {
     expect((await balance(recipient)) === BigInt(SENT_LAMPORTS), "each recipient holds its transfer");
   }
+
+  return landed;
+}
+
+/// A metadata URI long enough that the mint does not hold an ML-DSA-44 signature inline. A flow of
+/// transfers that large needs more than the relay's 600,000 compute units.
+const LONG_URI = `https://example.com/${"glass/".repeat(54)}glass.json`;
+
+/// A large ML-DSA-44 text: a mint whose transaction is over 4,096 bytes with the signature inline.
+/// Kora sends it with a signature buffer that the page's payer writes, and the mint's key co-signs.
+async function bufferedMint({ owner, payer, wallet }) {
+  const { mint, plan } = await mintPlan(wallet.systemWallet, LONG_URI);
+  const verifier = await Verifier.load(
+    readFileSync(new URL("../packages/intents-verifier/wasm/verifier.wasm", import.meta.url))
+  );
+  const withoutWriter = await call(SERVICE, "/v1/vector-wallets/prepare", {
+    wallet: wallet.wallet,
+    plan,
+    relay: true,
+  }).then(
+    () => null,
+    (error) => error.message
+  );
+  expect(
+    withoutWriter?.includes("send it without the relay") && withoutWriter.includes("signatureWriter"),
+    `the relay needs signatureWriter for a mint with a long URI (${withoutWriter})`
+  );
+
+  const landed = await relayedMlDsaFlow({ verifier, owner, payer, wallet, plan, newKeys: [mint] });
+  const account = await rpc("getAccountInfo", [mint.address, { encoding: "base64", commitment: "confirmed" }]);
+  expect(account.value?.owner === TOKEN_2022, "the new mint exists and Token-2022 owns it");
+
+  return landed;
+}
+
+/// A Token-2022 mint with metadata whose key the script generates, as a plan for `systemWallet`.
+async function mintPlan(systemWallet, uri = "https://example.com/glass.json") {
+  const mint = await GeneratedKey.generate();
+  const metadata = { name: "Glass Coin", symbol: "GLS", uri };
+  // The quote of `token2022.create.quote`: the rent of 319 bytes and the metadata's UTF-8 bytes.
+  const size = 319 + Object.values(metadata).reduce((total, text) => total + Buffer.byteLength(text), 0);
+  const rent = String(await rpc("getMinimumBalanceForRentExemption", [size]));
+  const intent = {
+    interface: "chewing.glass/token.create@^3",
+    implementation: "chewing.glass/token2022.create@^3",
+    inputs: { creator: systemWallet, mint: mint.address, ...metadata, supply: "1000", mintRent: rent, maxCost: rent },
+  };
+
+  return { mint, plan: { spec: "sdp-intents@2", kind: "plan", intents: [intent] } };
+}
+
+async function expectRelayRefusesPriorityFee(wallet, plan) {
+  const priced = { ...plan, options: { priorityFeeLamports: 1 } };
+  const refusedFee = await call(SERVICE, "/v1/vector-wallets/prepare", { wallet, plan: priced, relay: true }).then(
+    () => null,
+    (error) => error.message
+  );
+  expect(refusedFee?.includes("a Vector relay pays no priority fee"), "the relay refuses a priority fee");
+}
+
+/// The compute units that a landed transaction consumed.
+async function computeUnits(signature) {
+  const options = { encoding: "base64", commitment: "confirmed", maxSupportedTransactionVersion: 1 };
+
+  return (await rpc("getTransaction", [signature, options]))?.meta?.computeUnitsConsumed;
+}
+
+/// An ML-DSA-44 owner signs a flow that Kora sends. The page's payer writes the signature buffer when
+/// the signature does not fit inline. The verifier then approves the submitted message, the keys that
+/// the page generated sign it, and Kora sends it. The payer closes the buffer after that.
+async function relayedMlDsaFlow({ verifier, owner, payer, wallet, plan, newKeys }) {
+  const review = {
+    cluster: DEVNET ? "devnet" : "localnet",
+    wallet: wallet.wallet,
+    signer: owner.address,
+    plan,
+    relay: true,
+    signatureWriter: payer.address,
+  };
+  const request = { wallet: wallet.wallet, plan, relay: true, signatureWriter: payer.address };
+  const prepared = await call(SERVICE, "/v1/vector-wallets/prepare", request);
+  const reviewed = await verifier.reviewVectorText({ ...review, text: prepared.text, message: prepared.message }, RPC);
+  const signature = await owner.sign(new TextEncoder().encode(reviewed.text));
+  const submitted = await call(SERVICE, "/v1/vector-wallets/submit", {
+    preview: prepared.preview,
+    signature: Buffer.from(signature).toString("base64"),
+  });
+  const buffered = submitted.signatureBufferMessages !== undefined;
+  expect(submitted.signature === undefined, "the relay sends nothing before the page approves the message");
+  expect(!buffered || submitted.signatureWriter === payer.address, "the submit names the page's payer as the writer");
+  expect(
+    submitted.coSigners.join() === newKeys.map((key) => key.address).join(),
+    "the new keys sign beside Kora"
+  );
+  console.log(`the signature is ${buffered ? "in a buffer" : "inline in Verify"}`);
+
+  for (const message of submitted.signatureBufferMessages ?? []) {
+    console.log(`fill the signature buffer: ${await land(message, payer)}`);
+  }
+
+  const message = Buffer.from(submitted.messageBytes, "base64");
+  const approval = {
+    cluster: review.cluster,
+    wallet: wallet.wallet,
+    commitment: reviewed.commitment,
+    signature: base58(signature),
+  };
+  const tampered = Uint8Array.from(message);
+  tampered[tampered.length - 1] ^= 1;
+  const refusedTamper = await verifier.approveVectorRelay(tampered, RPC, approval).then(
+    () => false,
+    () => true
+  );
+  expect(refusedTamper, "the page refuses a transaction that differs from the reviewed one");
+
+  const approved = await verifier.approveVectorRelay(message, RPC, approval);
+  const signatures = await Promise.all(
+    newKeys.map(async (key) => ({ address: key.address, signature: base58(await key.sign(approved)) }))
+  );
+  const named = buffered ? { signatureWriter: submitted.signatureWriter } : {};
+  if (buffered) {
+    const other = (await textSigner()).address;
+    const refusedWriter = await call(SERVICE, "/v1/vector-wallets/relay", {
+      messageBytes: submitted.messageBytes,
+      signatures,
+      signatureWriter: other,
+    }).then(
+      () => false,
+      () => true
+    );
+    expect(refusedWriter, "the relay refuses a message with another signatureWriter");
+  }
+
+  const relayed = await call(SERVICE, "/v1/vector-wallets/relay", {
+    messageBytes: submitted.messageBytes,
+    signatures,
+    ...named,
+  });
+  const landed = await confirmed(relayed.signature);
+  console.log(
+    `relayed message ${message.length} bytes, ${await computeUnits(landed)} compute units, version ${await landedVersion(landed)}`
+  );
+  if (submitted.closeMessageBytes)
+    console.log(`close the signature buffer: ${await land(submitted.closeMessageBytes, payer)}`);
+
+  return landed;
+}
+
+/// An ML-DSA-44 owner mints a token with a generated key through Kora.
+async function mlDsaMint({ owner, payer, wallet }) {
+  const verifier = await Verifier.load(
+    readFileSync(new URL("../packages/intents-verifier/wasm/verifier.wasm", import.meta.url))
+  );
+  await fund(wallet.systemWallet, 100_000_000);
+  const { mint, plan } = await mintPlan(wallet.systemWallet);
+  await expectRelayRefusesPriorityFee(wallet.wallet, plan);
+
+  const landed = await relayedMlDsaFlow({ verifier, owner, payer, wallet, plan, newKeys: [mint] });
+  const account = await rpc("getAccountInfo", [mint.address, { encoding: "base64", commitment: "confirmed" }]);
+  expect(account.value?.owner === TOKEN_2022, "the new mint exists and Token-2022 owns it");
 
   return landed;
 }
@@ -1048,23 +1205,8 @@ async function createWithNewKey(owner, payer) {
   console.log(`create the wallet ${created.wallet}: ${await land(created.messageBytes, payer)}`);
   await fund(created.systemWallet, WALLET_FUNDS);
 
-  const mint = await GeneratedKey.generate();
-  const metadata = { name: "Glass Coin", symbol: "GLS", uri: "https://example.com/glass.json" };
-  // The quote of `token2022.create.quote`: the rent of 319 bytes and the metadata's UTF-8 bytes.
-  const size = 319 + Object.values(metadata).reduce((total, text) => total + Buffer.byteLength(text), 0);
-  const rent = String(await rpc("getMinimumBalanceForRentExemption", [size]));
-  const intent = {
-    interface: "chewing.glass/token.create@^3",
-    implementation: "chewing.glass/token2022.create@^3",
-    inputs: { creator: created.systemWallet, mint: mint.address, ...metadata, supply: "1000", mintRent: rent, maxCost: rent },
-  };
-  const plan = { spec: "sdp-intents@2", kind: "plan", intents: [intent] };
-  const priced = { ...plan, options: { priorityFeeLamports: 1 } };
-  const refusedFee = await call(SERVICE, "/v1/vector-wallets/prepare", { wallet: created.wallet, plan: priced, relay: true }).then(
-    () => null,
-    (error) => error.message
-  );
-  expect(refusedFee?.includes("a Vector relay pays no priority fee"), "the relay refuses a priority fee");
+  const { mint, plan } = await mintPlan(created.systemWallet);
+  await expectRelayRefusesPriorityFee(created.wallet, plan);
 
   const prepared = await call(SERVICE, "/v1/vector-wallets/prepare", { wallet: created.wallet, plan, relay: true });
   const review = { cluster: DEVNET ? "devnet" : "localnet", wallet: created.wallet, signer: owner.address, plan, relay: true };
@@ -1078,7 +1220,12 @@ async function createWithNewKey(owner, payer) {
   expect(submitted.coSigners.length <= 2 && submitted.signature === undefined, "the relay sends nothing before the key signs");
 
   const message = Buffer.from(submitted.messageBytes, "base64");
-  const approval = { commitment: reviewed.commitment, signature: base58(signature) };
+  const approval = {
+    cluster: review.cluster,
+    wallet: created.wallet,
+    commitment: reviewed.commitment,
+    signature: base58(signature),
+  };
   const tampered = Uint8Array.from(message);
   tampered[tampered.length - 1] ^= 1;
   const refused = await verifier.approveVectorRelay(tampered, RPC, approval).then(

@@ -15,7 +15,7 @@
 //! approved ([`runs_only_approved_text`]).
 
 use intents_check_call::relay_payer::{misplaced_fee_payer, shield_depositor, PRIVATE_EARN, RELAY_SHAPES};
-use intents_check_call::vector::{ReviewedVector, SignedVector};
+use intents_check_call::vector::{HeldSignature, ReviewedVector, SignedVector};
 use intents_message::WireMessage;
 use intents_planner::{AccountMeta, Instruction, Transaction};
 use intents_spec::{AccountRole, Address};
@@ -110,16 +110,16 @@ pub fn runs_only_shield(transaction: &Transaction) -> Result<(), ClientError> {
 }
 
 /// The owner's approval of a Vector text: the reviewed form of the unsigned transaction that
-/// `prepare` answered, and the owner's Ed25519 signature of the text that the review rendered.
+/// `prepare` answered, and the owner's signature of the text that the review rendered.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ApprovedText {
     reviewed: ReviewedVector,
-    signature: [u8; 64],
+    signature: Vec<u8>,
 }
 
 impl ApprovedText {
     /// `reviewed` is the unsigned message whose text the caller reviewed and the owner signed.
-    pub fn new(reviewed: &WireMessage, signature: [u8; 64]) -> Result<Self, ClientError> {
+    pub fn new(reviewed: &WireMessage, signature: Vec<u8>) -> Result<Self, ClientError> {
         let unsigned = reviewed.decode(&[])?;
         let reviewed = ReviewedVector::of_unsigned(&unsigned).map_err(|error| ClientError::Relay(error.to_string()))?;
 
@@ -128,13 +128,14 @@ impl ApprovedText {
 }
 
 /// Fails unless `transaction`, which `wire` holds, is the approved transaction with the owner's
-/// signature. A key that the caller generated then signs only the operation that the owner's text
-/// names. In any other transaction, such as one with another instruction, the key could act for
-/// someone else. The header lists no signer that no instruction names.
+/// signature where `held` says that its `Verify` reads it. A key that the caller generated then signs
+/// only the operation that the owner's text names. In any other transaction, such as one with another
+/// instruction, the key could act for someone else. The header lists no signer that no instruction names.
 pub fn runs_only_approved_text(
     wire: &WireMessage,
     transaction: &Transaction,
     approved: &ApprovedText,
+    held: &HeldSignature,
 ) -> Result<(), ClientError> {
     let refused = |reason: &str| ClientError::Relay(format!("the transaction is not the approved one: {reason}"));
     let signers = transaction.signers();
@@ -143,7 +144,7 @@ pub fn runs_only_approved_text(
         return Err(refused("its header lists another signer set"));
     }
 
-    let signed = SignedVector::split(transaction).map_err(|error| refused(&error.to_string()))?;
+    let signed = SignedVector::split(transaction, held).map_err(|error| refused(&error.to_string()))?;
     if signed.signature != approved.signature {
         return Err(refused("it holds another owner signature"));
     }

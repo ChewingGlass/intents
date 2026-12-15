@@ -9,13 +9,21 @@ const relay = {
   feePayer: "payer",
   coSigners: ["mint"],
   signature: "owner",
+  signatureBuffer: null,
   commitment: "reviewed",
 };
 
 test("a Vector relay answer parses only with every field", () => {
   assert.deepEqual(parseVectorRelay({ relay }), { relay });
   assert.deepEqual(parseVectorRelay({ fetch: ["table"] }), { fetch: ["table"] });
+  assert.deepEqual(parseVectorRelay({ relay: { ...relay, signatureBuffer: "buffer" } }), {
+    relay: { ...relay, signatureBuffer: "buffer" },
+  });
   assert.throws(() => parseVectorRelay({ relay: { ...relay, commitment: null } }), VerifyError);
+  assert.throws(
+    () => parseVectorRelay({ relay: { ...relay, signatureBuffer: undefined } }),
+    VerifyError
+  );
   assert.throws(
     () => parseVectorRelay({ error: { code: "vectorRelay", message: "refused" } }),
     (error: unknown) => error instanceof VerifyError && error.code === "vectorRelay"
@@ -48,6 +56,8 @@ test("a generated key's transaction is refused without the approved commitment o
 
   await assert.rejects(
     verifier.approveVectorRelay(signed, "http://127.0.0.1:1", {
+      cluster: "localnet",
+      wallet: "11111111111111111111111111111111",
       commitment: "other",
       signature: "",
     }),
@@ -55,6 +65,8 @@ test("a generated key's transaction is refused without the approved commitment o
   );
   await assert.rejects(
     verifier.approveVectorRelay(message(new Uint8Array(1)), "http://127.0.0.1:1", {
+      cluster: "localnet",
+      wallet: "11111111111111111111111111111111",
       commitment: "other",
       signature: "",
     }),

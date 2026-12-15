@@ -43,6 +43,11 @@ fn sign(private: &PrivateKey, text: &str) -> Vec<u8> {
     private.try_sign_with_seed(&SIGNING_SEED, text.as_bytes(), &[]).unwrap().to_vec()
 }
 
+/// The signature of `text` by the ML-DSA-44 key of `seed`.
+pub(crate) fn signature(seed: u8, text: &str) -> Vec<u8> {
+    sign(&key(seed).1, text)
+}
+
 /// The address of the wallet that the ML-DSA-44 key of `seed` owns, which signs for the wallet.
 pub(crate) fn voter(seed: u8) -> Address {
     let identity = identity(&key(seed).0, VectorScope::Own, 0);

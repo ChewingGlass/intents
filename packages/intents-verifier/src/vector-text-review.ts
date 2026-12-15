@@ -15,6 +15,8 @@ export interface VectorTextReviewRequest {
   /// The `plan` and the `relay` choice that the wallet sent to prepare.
   plan: object;
   relay: boolean;
+  /// The payer of the page, which writes the signature buffer of a relayed ML-DSA-44 text.
+  signatureWriter?: string;
   /// The `text` and the unsigned `message` of the service's answer.
   text: string;
   message: string;

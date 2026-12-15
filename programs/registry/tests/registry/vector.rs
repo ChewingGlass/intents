@@ -41,7 +41,7 @@ mod signature;
 mod text_length;
 
 const VERIFIER: Address = Address::new_from_array([0x83; 32]);
-const MLDSA44_VERIFIER: Address = Address::new_from_array([0x84; 32]);
+pub(crate) const MLDSA44_VERIFIER: Address = Address::new_from_array([0x84; 32]);
 const SYSVAR: Address = pinocchio::sysvars::instructions::INSTRUCTIONS_ID;
 const NOW: u64 = 1_798_000_000;
 const BUDGET: intents_planner::Budget = intents_planner::Budget::MAXIMUM;

@@ -54,7 +54,17 @@ pub(crate) fn review(input: &Input, decoded: &Decoded, request: &Value) -> Resul
         Ready::Fetch(addresses) => return Ok(Review::Fetch(addresses)),
         Ready::Value(policy) => policy,
     };
-    let layout = VectorLayout { core: programs.core, wallet: &wallet, scope: policy.scope, guard: policy.guard };
+    let signature_writer = match expected.relay {
+        true => expected.signature_writer,
+        false => Some(decoded.transaction.fee_payer),
+    };
+    let layout = VectorLayout {
+        core: programs.core,
+        wallet: &wallet,
+        scope: policy.scope,
+        guard: policy.guard,
+        signature_writer,
+    };
     let operation = layout.read(&decoded.transaction)?;
     let review = VectorReview { input, expected, transaction: &decoded.transaction, wallet, policy, operation };
 
@@ -73,6 +83,8 @@ struct Expected<'r> {
     cluster: Cluster,
     relay: bool,
     fee_payer: Option<Address>,
+    /// The payer of the page, which writes the signature buffer of a relayed text.
+    signature_writer: Option<Address>,
     rent_payer: Option<Address>,
     intents: Vec<&'r Value>,
     service_text: &'r str,
@@ -99,6 +111,11 @@ impl<'r> Expected<'r> {
                 .ok_or("the review names a cluster without a Vector build")?,
             relay: request.get("relay").and_then(Value::as_bool).ok_or("the review has no relay choice")?,
             fee_payer: payer("fee")?,
+            signature_writer: request
+                .get("signatureWriter")
+                .filter(|value| !value.is_null())
+                .map(|_| address(request, "signatureWriter"))
+                .transpose()?,
             rent_payer: payer("rent")?,
             intents,
             service_text: text(request, "text")?,

@@ -227,6 +227,7 @@ export function parseVectorRelay(value: unknown): VectorRelayStep {
     typeof relay.feePayer === "string" &&
     strings(relay.coSigners) &&
     typeof relay.signature === "string" &&
+    (relay.signatureBuffer === null || typeof relay.signatureBuffer === "string") &&
     typeof relay.commitment === "string"
   ) {
     return {
@@ -234,6 +235,7 @@ export function parseVectorRelay(value: unknown): VectorRelayStep {
         feePayer: relay.feePayer,
         coSigners: relay.coSigners,
         signature: relay.signature,
+        signatureBuffer: relay.signatureBuffer,
         commitment: relay.commitment,
       },
     };

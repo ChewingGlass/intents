@@ -30,7 +30,7 @@ use super::buffer::SignatureBuffer;
 use super::cancel::{read_lane, wallet_and_lane};
 use super::refused;
 use super::scheme::Scheme;
-use super::slot::slot_of;
+use super::slot::holds_inline_signature;
 use super::state::{MigrationTarget, Pending};
 
 const MIGRATE_INTERFACE: &str = "chewing.glass/vector.migrate";
@@ -59,6 +59,9 @@ pub(crate) struct Prepare {
     relay: bool,
     #[serde(default)]
     lookup_tables: Vec<String>,
+    /// The page's Ed25519 payer. It writes and funds the signature buffer of a relayed ML-DSA-44 text.
+    #[serde(default)]
+    signature_writer: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -210,6 +213,11 @@ pub(crate) async fn prepare(service: &Service, request: Prepare) -> Result<Value
         require_rent_funds(service, &system, cap, relay).await?;
     }
 
+    let signature_writer = request.signature_writer.as_deref().map(address).transpose()?;
+    if signature_writer.is_some() && !(request.relay && scheme == Scheme::MlDsa44) {
+        return Err(refused("signatureWriter applies to a relayed ML-DSA-44 owner only"));
+    }
+
     let tables = request.lookup_tables.iter().map(|text| address(text)).collect::<Result<Vec<_>, _>>()?;
     if request.relay && !tables.is_empty() {
         return Err(refused("the Vector relay takes a transaction without address lookup tables"));
@@ -229,20 +237,12 @@ pub(crate) async fn prepare(service: &Service, request: Prepare) -> Result<Value
     let mut call = VectorCall::from_plans(&plans, &terms).map_err(refused)?;
     if scheme == Scheme::MlDsa44 {
         let sized = submitted_transaction(&call.transaction, request.relay, &setup.instructions);
-        if slot_of(&sized, !tables.is_empty())? == SignatureSlot::Buffer {
-            if request.relay {
-                return Err(refused(
-                    "the transaction does not hold the ML-DSA-44 signature, and the relay cannot write a signature buffer; send it without the relay",
-                ));
-            }
-
-            terms.signature = SignatureSlot::Buffer;
+        if !holds_inline_signature(&sized, !tables.is_empty())? {
+            let relay_payer = request.relay.then(|| relay_quote(service)).transpose()?.map(|quote| quote.payer);
+            let writer = buffer_writer(relay_payer, signature_writer, call.transaction.fee_payer)?;
+            terms.signature = SignatureSlot::Buffer { writer };
             call = VectorCall::from_plans(&plans, &terms).map_err(refused)?;
         }
-    }
-
-    if request.relay && scheme == Scheme::MlDsa44 && !call.new_signers.is_empty() {
-        return Err(refused("the relay co-signs new keys for Ed25519 owners only"));
     }
 
     let preview = base58(&intents_client::fresh_address());
@@ -357,9 +357,10 @@ pub(crate) async fn submit(service: &Service, request: Submit) -> Result<Value, 
         service.vector_wallets.claim_migration(target, pending.vector)?;
     }
 
-    // A new account's key signs first, so a relay with one goes to `POST /v1/vector-wallets/relay`.
-    if pending.relay && pending.call.new_signers.is_empty() {
-        let signature = crate::kora::submit_vector(service, &message, programs, &[]).await?;
+    // A new key or a signature buffer needs the page's steps first, so that relay goes to
+    // `POST /v1/vector-wallets/relay`.
+    if pending.relay && pending.call.new_signers.is_empty() && pending.call.signature == SignatureSlot::Inline {
+        let signature = crate::kora::submit_vector(service, &message, programs, &[], None).await?;
 
         return Ok(json!({ "signature": signature }));
     }
@@ -370,14 +371,37 @@ pub(crate) async fn submit(service: &Service, request: Submit) -> Result<Value, 
         "lastValidBlockHeight": recent.last_valid_block_height,
         "coSigners": co_signers,
     });
-    if pending.call.signature == SignatureSlot::Inline {
+    let SignatureSlot::Buffer { writer } = pending.call.signature else {
         return Ok(answer);
-    }
+    };
 
-    let buffer = buffer_messages(service, &pending, &signature, &recent).await?;
+    let buffer = buffer_messages(service, &pending, writer, &signature, &recent).await?;
     let answer = with_field(answer, "signatureBufferMessages", json!(buffer.fill));
+    let answer = with_field(answer, "closeMessageBytes", json!(buffer.close));
 
-    Ok(with_field(answer, "closeMessageBytes", json!(buffer.close)))
+    Ok(match pending.relay {
+        true => with_field(answer, "signatureWriter", json!(base58(&writer))),
+        false => answer,
+    })
+}
+
+/// The writer of a signature buffer. A relay needs the page's own writer, and Kora never writes it.
+/// A direct send uses the fee payer.
+fn buffer_writer(
+    relay_payer: Option<Address>,
+    requested: Option<Address>,
+    fee_payer: Address,
+) -> Result<Address, ServiceError> {
+    match (relay_payer, requested) {
+        (None, _) => Ok(fee_payer),
+        (Some(_), None) => Err(refused(
+            "the transaction does not hold the ML-DSA-44 signature, and the relay needs signatureWriter for a buffered text; send it without the relay",
+        )),
+        (Some(kora), Some(writer)) if writer == kora => {
+            Err(refused("signatureWriter must not be the relay's fee payer"))
+        }
+        (Some(_), Some(writer)) => Ok(writer),
+    }
 }
 
 /// The transaction that `submit` lands: the signed call with the relay's or the direct budget and the
@@ -420,14 +444,14 @@ struct BufferMessages {
 }
 
 /// The messages that open the signature buffer when it does not exist and write the signature into it,
-/// and the message that closes it after the Verify lands. The fee payer signs each.
+/// and the message that closes it after the Verify lands. The writer signs and pays each.
 async fn buffer_messages(
     service: &Service,
     pending: &Pending,
+    payer: Address,
     signature: &[u8],
     recent: &intents_chain::RecentBlockhash,
 ) -> Result<BufferMessages, ServiceError> {
-    let payer = pending.call.transaction.fee_payer;
     let buffer = SignatureBuffer::new(pending.verifier, payer)?;
     let held = service.chain.accounts(&[buffer.address], Freshness::Uncached).await?.into_iter().next().flatten();
     let open = held.is_none().then(|| buffer.open());
@@ -753,6 +777,28 @@ mod tests {
 
             assert_eq!(refused.as_deref(), Some("a Vector relay pays no priority fee"));
         }
+    }
+
+    #[test]
+    fn a_relayed_buffer_names_the_page_writer() {
+        let (kora, writer, fee_payer) = (Address([1; 32]), Address([2; 32]), Address([3; 32]));
+
+        assert_eq!(buffer_writer(Some(kora), Some(writer), fee_payer).ok(), Some(writer));
+        assert_eq!(buffer_writer(None, None, fee_payer).ok(), Some(fee_payer));
+    }
+
+    #[test]
+    fn a_relayed_buffer_without_a_writer_is_refused() {
+        let refused = buffer_writer(Some(Address([1; 32])), None, Address([3; 32])).err().map(|error| error.message);
+
+        assert!(refused.is_some_and(|message| message.ends_with("send it without the relay")));
+    }
+
+    #[test]
+    fn the_relay_payer_cannot_write_the_buffer() {
+        let kora = Address([1; 32]);
+
+        assert!(buffer_writer(Some(kora), Some(kora), Address([3; 32])).is_err());
     }
 
     #[test]

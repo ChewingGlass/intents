@@ -28,6 +28,16 @@ vi.mock("@/devnet/vector", async (original) => ({
 const confirmed = vi.fn();
 vi.mock("@/devnet/rpc", () => ({ confirm: (...input: unknown[]) => confirmed(...input) }));
 
+const landed = vi.fn();
+vi.mock("@/devnet/payer", async (original) => ({
+  ...(await original<typeof import("@/devnet/payer")>()),
+  landAsPayer: async (...input: unknown[]) => {
+    landed(...input);
+
+    return ["landed"];
+  },
+}));
+
 const review = vi.fn();
 const approve = vi.fn();
 vi.mock("@/devnet/verifier", () => ({
@@ -99,12 +109,74 @@ describe("a request with a new key", () => {
     await expect(plan(migrate, session, [newKey("mint")])).rejects.toThrow(/Migrate/);
   });
 
-  it("refuses an ML-DSA-44 owner", async () => {
+  it("plans an ML-DSA-44 owner's new key through the relay with the payer as signature writer", async () => {
+    review.mockResolvedValue(REVIEWED);
     const { plan } = await import("@/devnet/intent");
     const postQuantum = { payer: { address: "payer" } };
     const owner = { ...session, postQuantum } as unknown as Session;
 
-    await expect(plan(intent, owner, [newKey("mint")])).rejects.toThrow(/ML-DSA-44/);
+    const planned = await plan(intent, owner, [newKey("mint")]);
+
+    expect(planned.relay).toBe(true);
+    expect(planned.request.signatureWriter).toBe("payer");
+    expect(review).toHaveBeenLastCalledWith(expect.objectContaining({ signatureWriter: "payer" }));
+  });
+
+  it("lands the signature buffer, the relay and the close in that order", async () => {
+    review.mockResolvedValue(REVIEWED);
+    submit.mockResolvedValue({
+      signature: null,
+      messageBytes: "bQ==",
+      signatureBufferMessages: ["fill"],
+      closeMessageBytes: "close",
+      coSigners: ["mint"],
+    });
+    approve.mockResolvedValue({ coSigners: ["mint"], commitment: "c", feePayer: "kora" });
+    const order: string[] = [];
+    landed.mockImplementation((_payer, messages: string[]) => order.push(...messages));
+    relayed.mockImplementation(async () => {
+      order.push("relay");
+
+      return "landed";
+    });
+    const key = newKey("mint");
+    const payer = { address: "payer" };
+    const owner = { ...session, postQuantum: { payer } } as unknown as Session;
+    const { plan, run } = await import("@/devnet/intent");
+    const planned = await plan(intent, owner, [key]);
+    await run(planned, owner, { signature: new Uint8Array(64), envelope: undefined }, [key]);
+
+    expect(order).toEqual(["fill", "relay", "close"]);
+    expect(relayed).toHaveBeenLastCalledWith("bQ==", expect.any(Array), "payer");
+    expect(approve).toHaveBeenLastCalledWith(
+      expect.any(Uint8Array),
+      expect.objectContaining({ cluster: expect.any(String), wallet: "wallet", commitment: "c" })
+    );
+  });
+
+  it("closes the signature buffer and keeps the relay error when the relay fails", async () => {
+    review.mockResolvedValue(REVIEWED);
+    submit.mockResolvedValue({
+      signature: null,
+      messageBytes: "bQ==",
+      signatureBufferMessages: ["fill"],
+      closeMessageBytes: "close",
+      coSigners: [],
+    });
+    approve.mockResolvedValue({ coSigners: [], commitment: "c", feePayer: "kora" });
+    relayed.mockRejectedValue(new Error("relay down"));
+    landed.mockClear();
+    const owner = {
+      ...session,
+      postQuantum: { payer: { address: "payer" } },
+    } as unknown as Session;
+    const { plan, run } = await import("@/devnet/intent");
+    const planned = await plan(intent, owner, []);
+
+    await expect(
+      run(planned, owner, { signature: new Uint8Array(64), envelope: undefined }, [])
+    ).rejects.toThrow("relay down");
+    expect(landed).toHaveBeenLastCalledWith(expect.anything(), ["close"]);
   });
 
   it("refuses a service that names a signer beyond the new keys", async () => {
@@ -112,6 +184,8 @@ describe("a request with a new key", () => {
     submit.mockResolvedValue({
       signature: null,
       messageBytes: "bQ==",
+      signatureBufferMessages: [],
+      closeMessageBytes: null,
       coSigners: ["mint", "other"],
     });
     const key = newKey("mint");
@@ -126,7 +200,13 @@ describe("a request with a new key", () => {
 
   it("signs the approved message and relays the signatures", async () => {
     review.mockResolvedValue(REVIEWED);
-    submit.mockResolvedValue({ signature: null, messageBytes: "bQ==", coSigners: ["mint"] });
+    submit.mockResolvedValue({
+      signature: null,
+      messageBytes: "bQ==",
+      signatureBufferMessages: [],
+      closeMessageBytes: null,
+      coSigners: ["mint"],
+    });
     approve.mockResolvedValue({ coSigners: ["mint"], commitment: "c", feePayer: "kora" });
     relayed.mockResolvedValue("landed");
     const key = newKey("mint");
@@ -140,15 +220,23 @@ describe("a request with a new key", () => {
     );
 
     expect(ran.signatures).toEqual(["landed"]);
-    expect(relayed).toHaveBeenCalledWith("bQ==", [
-      { address: "mint", signature: expect.any(String) },
-    ]);
+    expect(relayed).toHaveBeenCalledWith(
+      "bQ==",
+      [{ address: "mint", signature: expect.any(String) }],
+      undefined
+    );
     expect(confirmed).toHaveBeenCalledWith("landed");
   });
 
   it("refuses an approved message that names another co-signer", async () => {
     review.mockResolvedValue(REVIEWED);
-    submit.mockResolvedValue({ signature: null, messageBytes: "bQ==", coSigners: ["mint"] });
+    submit.mockResolvedValue({
+      signature: null,
+      messageBytes: "bQ==",
+      signatureBufferMessages: [],
+      closeMessageBytes: null,
+      coSigners: ["mint"],
+    });
     approve.mockResolvedValue({ coSigners: ["mint", "other"], commitment: "c", feePayer: "kora" });
     relayed.mockClear();
     const key = newKey("mint");
