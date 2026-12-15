@@ -57,7 +57,7 @@ transfer 0.5 SOL from "my vault" to alice
 Relay: 0.000005 SOL to A3oZgzSpuCm6sKnGWpURQc8vLdxrWGmWRVg4S9cVhWPx
 Network: Devnet
 Nonce: 0-FNrt8eUBR7BCVAcn3yUFSWuLNb82TMaSKMdzcQAppcKv
-Valid: 2026-12-04 05:26:33 to 05:31:22 UTC`;
+Valid: until 05:28:33 UTC`;
 
 const SAMPLE_GUARANTEES = [
   "At most 0.5 SOL leaves my vault, plus account rent",

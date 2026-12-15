@@ -437,8 +437,9 @@ content a plan.
    The planner reads Clock and adds `validForSeconds`, which defaults to 60.
    A Bunker text defaults to 120, within its scope's window.
    Ordinary transaction messages omit a separate text authorization window.
-   Bunker messages name their window, `Valid: <date> <from> to <to> UTC`, because the owner signs
-   reusable text.
+   Bunker messages name their end, `Valid: until <time> UTC`, because the owner signs reusable text.
+   The date shows only when the window crosses a day. The start is 30 seconds before Clock, so the
+   text omits it. The registry still refuses a text before its start.
    A fully checked intent states no `Checked:` line. A weaker check, such as guarantees only or a
    remote builder, states one. A nested intent always states one, because its instructions run in a
    later transaction, and only a stored check runs its checks there. A nested flow states its line
@@ -1172,7 +1173,7 @@ accounts, and the planner caps the transaction at 64 distinct accounts.
 | `Relay: <amount> SOL to <fee payer>` | Verifier, from the transfer after `end_intent` |
 | `Network: <cluster>` | Verifier, from the build's cluster feature |
 | `Nonce: <base58>` | Verifier: the main nonce, or `SHA-256(lane nonce \|\| main nonce)` |
-| `Valid: <date> <from> to <to> UTC` | Registry, from issuance and expiry |
+| `Valid: until [<date>] <time> UTC` | Registry, from expiry. The date shows only when the window crosses a day. |
 
 ```text
 chewing.glass/system.token.transfer@1.0.3
@@ -1182,7 +1183,7 @@ transfer 1 SOL from 4UaXVWLJcevmCuRWJNL7w9LEKmPZPWpmQvVi3MXTQTWb to A83uKesNqG6a
 Relay: 0.001 SOL to 25dqU2BT7tC3xVFTC6P69phkMyuJoYXSsFT26xuYnexA
 Network: localnet
 Nonce: 9e64c1QxCB4EWSb3ngecuANYQayEP2bfEzgW3CuQorQe
-Valid: 2026-12-23 04:26:40 to 04:27:40 UTC
+Valid: until 04:28:40 UTC
 ```
 
 The nonce identifies the wallet, so the text has no account line. The first main nonce hashes the
@@ -1446,7 +1447,7 @@ approve tx 1 of <multisig> as "Vault 0"
 Vault: 0
 Network: Mainnet
 Nonce: 0-<nonce>
-Valid: <date> <from> to <to> UTC
+Valid: until <time> UTC
 ```
 
 A config transaction changes the multisig itself. `multisig.proposeAddMember`,

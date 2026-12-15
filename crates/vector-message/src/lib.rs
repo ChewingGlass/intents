@@ -75,11 +75,11 @@ mod tests {
         let amount = NonZeroU64::new(1_000).unwrap();
         let fee = RelayFee { mint: Address::default(), amount, recipient: Address([3; 32]) }.line();
         let suffix = vector_message_suffix(Cluster::Localnet, &[7; 32]);
-        let plain = relayed("part\n\nValid: window").unwrap();
-        let rented = relayed("part\n\nRent: up to 0.1 SOL from Bob\nValid: window").unwrap();
+        let plain = relayed("part\n\nValid: until 00:01:00 UTC").unwrap();
+        let rented = relayed("part\n\nRent: up to 0.1 SOL from Bob\nValid: until 00:01:00 UTC").unwrap();
 
-        assert_eq!(plain, format!("part\n\n{fee}{suffix}\nValid: window"));
-        assert_eq!(rented, format!("part\n\nRent: up to 0.1 SOL from Bob\n{fee}{suffix}\nValid: window"));
+        assert_eq!(plain, format!("part\n\n{fee}{suffix}\nValid: until 00:01:00 UTC"));
+        assert_eq!(rented, format!("part\n\nRent: up to 0.1 SOL from Bob\n{fee}{suffix}\nValid: until 00:01:00 UTC"));
     }
 
     #[test]

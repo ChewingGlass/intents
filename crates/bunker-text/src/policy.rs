@@ -64,14 +64,15 @@ impl MessageWindow {
         self.expires_at
     }
 
-    /// `Valid: <date> <time> to <time> UTC`, with the second date only when the window crosses a
-    /// day.
+    /// `Valid: until <time> UTC`, with the date of the end only when the window crosses a day. The
+    /// text omits the start, because the start is `CLOCK_SKEW_SECONDS` before the Clock. The
+    /// verifier still refuses a text before its start.
     pub fn text(self) -> String {
         let (from, to) = (DateTime::of(self.issued_at), DateTime::of(self.expires_at));
 
         match from.date == to.date {
-            true => format!("Valid: {} {} to {} UTC", from.date, from.time, to.time),
-            false => format!("Valid: {} {} to {} {} UTC", from.date, from.time, to.date, to.time),
+            true => format!("Valid: until {} UTC", to.time),
+            false => format!("Valid: until {} {} UTC", to.date, to.time),
         }
     }
 }
@@ -115,7 +116,14 @@ mod tests {
     fn a_window_across_midnight_names_both_dates() {
         let window = MessageWindow::new(1_796_428_700, 1_796_428_900, 1_796_428_700, MessageAge::DEFAULT).unwrap();
 
-        assert_eq!(window.text(), "Valid: 2026-12-04 23:58:20 to 2026-12-05 00:01:40 UTC");
+        assert_eq!(window.text(), "Valid: until 2026-12-05 00:01:40 UTC");
+    }
+
+    #[test]
+    fn a_window_within_one_day_names_only_the_end_time() {
+        let window = MessageWindow::new(1_796_428_000, 1_796_428_120, 1_796_428_030, MessageAge::DEFAULT).unwrap();
+
+        assert_eq!(window.text(), "Valid: until 23:48:40 UTC");
     }
 
     #[test]

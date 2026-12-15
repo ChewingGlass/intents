@@ -18,7 +18,7 @@ import { useState } from "react";
 import type { WalletState } from "@/data";
 import { useRentExemption } from "@/devnet/queries";
 import type { Movement } from "@/model/movements";
-import { relayFee, rentCap, validMinutes } from "@/model/text-lines";
+import { relayFee, rentCap, validUntil } from "@/model/text-lines";
 import {
   GUARD_ACCOUNT_MIN_BYTES,
   proposeWarning,
@@ -120,7 +120,7 @@ function metaLine(ready: Ready): string {
   const { text } = ready.planned.text;
   const fee = relayFee(text);
   const rent = rentCap(text);
-  const minutes = validMinutes(text);
+  const until = validUntil(text);
   const { intent } = ready.planned;
   const implementation = implementationName(
     withoutVersion(intent.implementation),
@@ -130,7 +130,7 @@ function metaLine(ready: Ready): string {
   return [
     fee === null ? "" : `Relay fee ${fee}`,
     rent === null ? "" : `Rent up to ${rent}`,
-    minutes === null ? "" : `valid ${minutes} ${minutes === 1 ? "minute" : "minutes"}`,
+    until === null ? "" : `valid until ${until}`,
     implementation === "" ? "" : capitalized(implementation),
   ]
     .filter((part) => part !== "")

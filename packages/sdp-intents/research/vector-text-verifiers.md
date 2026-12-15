@@ -440,7 +440,7 @@ Relay: 0.001 SOL to 25dqU2BT7tC3xVFTC6P69phkMyuJoYXSsFT26xuYnexA
 Vault: 0
 Network: localnet
 Nonce: 1-7TufqLr53vRE2o7AV83wUbRTTPuvTzHDT8X3y51PBgV2
-Valid: 2026-12-23 04:26:40 to 04:27:40 UTC
+Valid: until 04:28:40 UTC
 ```
 
 **Vector**
@@ -453,7 +453,7 @@ transfer 1 SOL from 4UaXVWLJcevmCuRWJNL7w9LEKmPZPWpmQvVi3MXTQTWb to A83uKesNqG6a
 Relay: 0.001 SOL to 25dqU2BT7tC3xVFTC6P69phkMyuJoYXSsFT26xuYnexA
 Network: localnet
 Nonce: 9e64c1QxCB4EWSb3ngecuANYQayEP2bfEzgW3CuQorQe
-Valid: 2026-12-23 04:26:40 to 04:27:40 UTC
+Valid: until 04:28:40 UTC
 ```
 
 ## Scope

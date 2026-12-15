@@ -8,7 +8,7 @@ const SIGNED_TEXT = `${SENTENCE}
 
 Network: Devnet
 Nonce: 0-FNrt…
-Valid: 2026-12-09 05:26:33 to 05:31:22 UTC`;
+Valid: until 05:28:33 UTC`;
 
 const ADDRESS = "7xKX…sAsU";
 

@@ -127,7 +127,7 @@ fn a_vector_signature_binds_the_text_that_the_owner_read() {
         (SYSTEM_TRANSFER_ID, LOOKALIKE_TRANSFER_ID),
         (CHECKED, NOT_CHECKED),
         ("Network: ", "Network: altered "),
-        ("Valid: ", "Valid: 1970-01-01 00:00:01 to "),
+        ("Valid: until ", "Valid: until 1970-01-01 "),
     ];
 
     for (original, altered) in edits {

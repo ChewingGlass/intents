@@ -324,7 +324,7 @@ fn a_vector_text_that_says_the_request_passes() {
     assert_eq!(text, fixture.request["text"]);
     let rent = format!("\n\nRent: up to 0.00203928 SOL from {}\nValid: ", base58(&fixture.system));
     assert!(text.contains(&rent), "{text}");
-    assert!(text.contains("\nValid: 2026-11-14 19:59:30 to 20:01:00 UTC\nNetwork: localnet\nNonce: "), "{text}");
+    assert!(text.contains("\nValid: until 20:01:00 UTC\nNetwork: localnet\nNonce: "), "{text}");
     assert_eq!(answer["reviewed"]["serviceChosen"]["relayLamports"], Value::Null);
 }
 

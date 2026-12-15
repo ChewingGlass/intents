@@ -88,9 +88,10 @@ mod tests {
         let signer = Address([1; 32]);
         let mut flow = AtomicFlowText::new(&signer);
         let from = base58(&signer);
-        let step = |outcome| format!("org/transfer@1.0.0\n\n{outcome}\n\nValid: window");
-        let rented =
-            |outcome| format!("org/transfer@1.0.0\n\n{outcome}\n\nRent: up to 0.1 SOL from Bob\nValid: window");
+        let step = |outcome| format!("org/transfer@1.0.0\n\n{outcome}\n\nValid: until 00:01:00 UTC");
+        let rented = |outcome| {
+            format!("org/transfer@1.0.0\n\n{outcome}\n\nRent: up to 0.1 SOL from Bob\nValid: until 00:01:00 UTC")
+        };
         flow.push(&step(format!("transfer 1 SOL from {from} to \"go to Bob\""))).unwrap();
         flow.push(&step("transfer 1 SOL from Alice to Bob".into())).unwrap();
         flow.push(&step(format!("transfer \"send to me\" from {from} to Bob"))).unwrap();
@@ -100,15 +101,15 @@ mod tests {
 
         assert_eq!(
             flow.finish(),
-            format!("Flow\norg/transfer@1.0.0\n  transfer 1 SOL to \"go to Bob\"\n  > transfer 1 SOL from Alice to Bob\n  > transfer \"send to me\" from {from} to Bob\n  > transfer 1 SOL to Bob\n  transfer 2 SOL to Bob\n    Rent: up to 0.1 SOL from Bob\n  > transfer 3 SOL from Alice to Bob\n    Rent: up to 0.1 SOL from Bob\n\nValid: window")
+            format!("Flow\norg/transfer@1.0.0\n  transfer 1 SOL to \"go to Bob\"\n  > transfer 1 SOL from Alice to Bob\n  > transfer \"send to me\" from {from} to Bob\n  > transfer 1 SOL to Bob\n  transfer 2 SOL to Bob\n    Rent: up to 0.1 SOL from Bob\n  > transfer 3 SOL from Alice to Bob\n    Rent: up to 0.1 SOL from Bob\n\nValid: until 00:01:00 UTC")
         );
     }
 
     #[test]
     fn a_flow_refuses_steps_with_different_windows() {
         let mut flow = AtomicFlowText::new(&Address([1; 32]));
-        flow.push("org/a@1.0.0\n\nfirst\n\nValid: 10 to 70").unwrap();
+        flow.push("org/a@1.0.0\n\nfirst\n\nValid: until 00:01:10 UTC").unwrap();
 
-        assert_eq!(flow.push("org/b@1.0.0\n\nsecond\n\nValid: 10 to 71"), Err(RenderError::BadTemplate));
+        assert_eq!(flow.push("org/b@1.0.0\n\nsecond\n\nValid: until 00:01:11 UTC"), Err(RenderError::BadTemplate));
     }
 }

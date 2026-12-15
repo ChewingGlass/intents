@@ -11,7 +11,7 @@ post order 7 of your vault: sell up to 100 of 4zMMC9sr... for at least 0.52 of S
 Rent: up to 0.0075 SOL from your vault   (illustrative: order 360 B, escrow and receive ATAs, at mainnet rent)
 Network: Devnet
 Nonce: 3-8xYz...
-Valid: 2026-12-04 12:00:00 to 12:05:00 UTC
+Valid: until 12:05:00 UTC
 
 Note: the renderer prints an absent optional input as "none" in a message
 (crates/render/src/template.rs:92), so the clause reads "only none until none". That is legible
@@ -27,7 +27,7 @@ cancel order 7 of your vault, returning at least 60 of 4zMMC9sr... to your vault
 
 Network: Devnet
 Nonce: 3-Qp4r...
-Valid: 2026-12-04 13:00:00 to 13:05:00 UTC
+Valid: until 13:05:00 UTC
 
 --- 3. Stop every order and every unsent text at once ---
 
