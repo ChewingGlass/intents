@@ -50,7 +50,11 @@ test("the wallet loads its vault, holdings and book with no console errors", asy
 });
 
 test("a new bunker shows the name that its open text gave it", async ({ wallet }) => {
-  await wallet.open("#wallets");
+  await wallet.open("#wallet");
+  await wallet.page
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("link", { name: "Bunkers" })
+    .click();
 
   await expect(
     wallet.page.getByRole("list", { name: "Bunkers" }).getByRole("listitem").first()
