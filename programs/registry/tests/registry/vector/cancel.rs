@@ -7,7 +7,7 @@ use intents_vector_text::{vector_cancel_message, Cluster, VectorTextError};
 use registry::instruction as ix;
 use registry::RegistryError;
 
-use intents_check_call::vector::{bind_message, VectorCall, VectorCancel, VectorLane, VectorWallet};
+use intents_check_call::vector::{bind_message, SignatureSlot, VectorCall, VectorCancel, VectorLane, VectorWallet};
 
 use super::host::{as_relayed, programs, send_decoded};
 use super::scope::{install, Scopes};
@@ -216,7 +216,9 @@ fn service_cancel(setup: &Setup, lane: Option<&Address>) -> intents_planner::Tra
         VectorLane::read(programs, spec_address(address), owner, &account.data, &spec_address(&vector)).unwrap()
     });
     let payer = spec_address(&setup.payer.pubkey());
-    let cancel = VectorCancel { core: programs.core, wallet, cluster: Cluster::Localnet, lane, fee_payer: payer };
+    let signature = SignatureSlot::Inline;
+    let cancel =
+        VectorCancel { core: programs.core, wallet, signature, cluster: Cluster::Localnet, lane, fee_payer: payer };
     let call = VectorCall::cancel(&cancel).unwrap();
     let signature: [u8; 64] = setup.owner.sign_message(call.text.as_bytes()).into();
     let mut transaction = call.signed_transaction(&signature).unwrap();

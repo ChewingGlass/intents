@@ -43,7 +43,9 @@ pub(crate) async fn cancel(service: &Service, request: Cancel) -> Result<Value, 
     let scheme =
         Scheme::of_verifier(&programs, &wallet.verifier).ok_or_else(|| refused("unsupported Vector verifier"))?;
     let lane = read_lane(programs, lane, lane_account, &vector)?;
-    let cancel = VectorCancel { core: programs.core, wallet, cluster: service.cluster, lane, fee_payer: payer };
+    let signature = scheme.signature_slot();
+    let cancel =
+        VectorCancel { core: programs.core, wallet, signature, cluster: service.cluster, lane, fee_payer: payer };
     let call = VectorCall::cancel(&cancel).map_err(refused)?;
 
     let unsigned =

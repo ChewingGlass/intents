@@ -87,15 +87,22 @@ export interface PreparedVectorIntent {
 /**
  * A cancel moves one nonce and runs nothing. Without `lane` it moves the main nonce, which stops
  * every unsent text. With `lane`, a nonce account of the wallet, it stops only that lane's texts.
- * The payer signs and pays the transaction that `submitVectorIntent` returns.
+ * Without `relay`, the payer signs and pays the transaction that `submitVectorIntent` returns. With
+ * `relay`, the vault pays the relay's fee and Kora sends the cancel, so the request names no payer.
+ * The service refuses a relay unless the wallet has an editable own scope with no guard and the
+ * verifier runs. The refusal says to send an unpaid cancel.
  */
 export interface CancelVectorTextsRequest {
   wallet: string;
   lane?: string | null;
-  payer: string;
+  payer?: string;
+  relay?: boolean;
 }
 
-/** The text is `cancel every unsent text`, with ` in lane <lane>` for a lane, then the network and nonce lines. */
+/**
+ * The text is `cancel every unsent text`, with ` in lane <lane>` for a lane, then a `Relay: <amount>
+ * SOL to <payer>` line for a relayed cancel, then the network and nonce lines.
+ */
 export interface PreparedVectorCancel {
   preview: string;
   text: string;
@@ -119,15 +126,19 @@ export interface SubmitVectorIntentRequest {
   envelope?: string;
 }
 
+/**
+ * A relayed text with no new key answers `signature` of the landed transaction. Any other text
+ * answers `messageBytes`, which the fee payer signs and sends.
+ */
 export interface SubmittedVectorIntent {
-  /** The message that carries the Verify. The fee payer signs and sends it. */
-  messageBytes: string;
-  lastValidBlockHeight: number;
+  signature?: string;
+  messageBytes?: string;
+  lastValidBlockHeight?: number;
   /** The keys of new accounts that sign beside the fee payer, after the page approves the message. */
-  coSigners: string[];
-  /** ML-DSA-44 only: the messages that fill the signature buffer. They land before `messageBytes`. */
+  coSigners?: string[];
+  /** ML-DSA-44 only, when the signature does not fit inline: the messages that fill the buffer. They land before `messageBytes`. */
   signatureBufferMessages?: string[];
-  /** ML-DSA-44 only: the message that closes the buffer for its rent. It lands after `messageBytes`. */
+  /** ML-DSA-44 only, with a buffer: the message that closes it for its rent. It lands after `messageBytes`. */
   closeMessageBytes?: string;
 }
 

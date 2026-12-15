@@ -11,18 +11,22 @@ use pinocchio::{AccountView, ProgramResult};
 use crate::account::{verifier_account, Identity, Wallet};
 use crate::args::CancelArgs;
 use crate::error::VectorTextError;
-use crate::verify::{OwnerSignature, SignatureInputs, TextScheme};
+use crate::verify::{HeldSignature, OwnerSignature, SignatureInputs, TextScheme};
 use crate::{shape, text, Deployment};
+
+/// The account after the nonce slot of a cancel.
+pub const BUFFER_SLOT: usize = 4;
 
 pub fn verify<S: TextScheme>(
     deployment: &Deployment<'_>,
     accounts: &[AccountView],
     args: CancelArgs<'_>,
+    held: HeldSignature,
 ) -> ProgramResult {
     let [vector, _message, sysvar, nonce_or_vector, remaining @ ..] = accounts else {
         return Err(ProgramError::NotEnoughAccountKeys);
     };
-    let inputs = SignatureInputs::read(S::SIGNATURE, remaining)?;
+    let inputs = SignatureInputs::read(held, remaining)?;
     if !inputs.remaining.is_empty() {
         return Err(VectorTextError::CancelArguments.into());
     }

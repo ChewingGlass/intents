@@ -19,8 +19,47 @@ use crate::{cancel, compact, flow, pause, shape::Shape, signature_buffer, span, 
 mod proofs;
 
 pub enum SignatureLocation {
+    /// The signature ends the data of `Verify`.
+    Inline(usize),
+    /// The signature ends the data of `Verify`, or a signature buffer holds it for a transaction
+    /// that cannot. A request names a buffer in the slot after its nonce account.
+    InlineOrBuffer(usize),
+}
+
+/// Where one request holds its signature.
+#[derive(Clone, Copy)]
+pub(crate) enum HeldSignature {
     Inline(usize),
     Buffer(usize),
+}
+
+/// The account after the nonce slot of an intent.
+const INTENT_BUFFER_SLOT: usize = 6;
+
+impl SignatureLocation {
+    /// Reads the data as a buffered request to find its nonce slot. Either location carries a
+    /// signature of the same key over the same text, so the choice selects no other check.
+    fn held_by(
+        &self,
+        verifier: &Address,
+        accounts: &[AccountView],
+        data: &[u8],
+    ) -> Result<HeldSignature, ProgramError> {
+        let size = match *self {
+            Self::Inline(len) => return Ok(HeldSignature::Inline(len)),
+            Self::InlineOrBuffer(size) => size,
+        };
+        let slot = match VerifyArgs::read(data, 0)?.invocation.is_empty() {
+            true => cancel::BUFFER_SLOT,
+            false => INTENT_BUFFER_SLOT,
+        };
+        let buffered = accounts.get(slot).is_some_and(|view| view.owned_by(verifier) && view.data_len() == size);
+
+        Ok(match buffered {
+            true => HeldSignature::Buffer(size),
+            false => HeldSignature::Inline(size),
+        })
+    }
 }
 
 pub trait TextScheme {
@@ -65,14 +104,15 @@ pub fn expand<S: TextScheme>(deployment: &Deployment<'_>, vector: &AccountView) 
 }
 
 pub fn verify<S: TextScheme>(deployment: &Deployment<'_>, accounts: &[AccountView], data: &[u8]) -> ProgramResult {
-    let inline_len = match S::SIGNATURE {
-        SignatureLocation::Inline(len) => len,
-        SignatureLocation::Buffer(_) => 0,
+    let held = S::SIGNATURE.held_by(deployment.verifier, accounts, data)?;
+    let inline_len = match held {
+        HeldSignature::Inline(len) => len,
+        HeldSignature::Buffer(_) => 0,
     };
 
     match VerifyArgs::read(data, inline_len)?.request()? {
-        Request::Intent(args) => verify_intent::<S>(deployment, accounts, args),
-        Request::Cancel(args) => cancel::verify::<S>(deployment, accounts, args),
+        Request::Intent(args) => verify_intent::<S>(deployment, accounts, args, held),
+        Request::Cancel(args) => cancel::verify::<S>(deployment, accounts, args, held),
     }
 }
 
@@ -80,11 +120,12 @@ fn verify_intent<S: TextScheme>(
     deployment: &Deployment<'_>,
     accounts: &[AccountView],
     args: VerifyArgs<'_>,
+    held: HeldSignature,
 ) -> ProgramResult {
     let [vector, _message, sysvar, pause_account, registry, nonce_or_vector, remaining @ ..] = accounts else {
         return Err(ProgramError::NotEnoughAccountKeys);
     };
-    let inputs = SignatureInputs::read(S::SIGNATURE, remaining)?;
+    let inputs = SignatureInputs::read(held, remaining)?;
     pause::require_running(deployment.verifier, pause_account)?;
 
     if registry.address() != &REGISTRY || !registry.executable() {
@@ -254,10 +295,10 @@ pub(crate) struct SignatureInputs<'a> {
 }
 
 impl<'a> SignatureInputs<'a> {
-    pub(crate) fn read(location: SignatureLocation, accounts: &'a [AccountView]) -> Result<Self, ProgramError> {
-        match location {
-            SignatureLocation::Inline(_) => Ok(Self { remaining: accounts, buffer: None }),
-            SignatureLocation::Buffer(size) => {
+    pub(crate) fn read(held: HeldSignature, accounts: &'a [AccountView]) -> Result<Self, ProgramError> {
+        match held {
+            HeldSignature::Inline(_) => Ok(Self { remaining: accounts, buffer: None }),
+            HeldSignature::Buffer(size) => {
                 let (view, remaining) = accounts.split_first().ok_or(ProgramError::NotEnoughAccountKeys)?;
 
                 Ok(Self { remaining, buffer: Some(Buffer { view, size }) })

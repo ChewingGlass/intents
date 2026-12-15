@@ -140,6 +140,7 @@ fn vector_call(setup: &fixture::Setup, plan: &Plan) -> Result<VectorCall, Vector
     let wallet = VectorWallet::read(programs, spec_address(&vector), spec_address(&account.owner), &account.data)?;
     let now = u64::try_from(setup.svm.get_sysvar::<solana_clock::Clock>().unix_timestamp).map_err(|_| "no clock")?;
     let terms = VectorTerms {
+        signature: intents_check_call::vector::SignatureSlot::Inline,
         core: programs.core,
         wallet,
         cluster: Cluster::Localnet,

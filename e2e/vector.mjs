@@ -6,8 +6,11 @@
 // a shared scope for its own scope and joins one again with a Migrate, and a Migrate rotates a key.
 // An ML-DSA-44 owner creates a wallet with its own scope. The owner signs the text of a SOL transfer
 // from each wallet. The transfer lands once with an external fee payer, and once through Kora when the
-// service runs a relay. The Ed25519 owner also signs one transfer inside a Solana off-chain message. Each owner then cancels its unsent texts, and a text that the Ed25519 owner
-// signed before fails.
+// service runs a relay. The Ed25519 owner also signs one transfer inside a Solana off-chain message.
+// The ML-DSA-44 owner holds its signature inline in Verify, and a flow that is too large for that
+// goes through a signature buffer with the fee payer. Each owner then cancels its unsent texts, once
+// through Kora with the relay fee paid from the vault and once with an external fee payer. A text
+// that the owner signed before a cancel fails.
 //
 // On a surfnet (`e2e/run-all.sh vector.mjs`, or after `e2e/vector-programs.mjs`) the script starts
 // the service and Kora. E2E_KORA must name Kora, or the script fails:
@@ -246,6 +249,13 @@ async function transfer({ owner, payer, wallet, relay, enveloped = false }) {
     signature: Buffer.from(signed.signature).toString("base64"),
     ...(signed.envelope === undefined ? {} : { envelope: signed.envelope }),
   });
+  if (owner.scheme === "mlDsa44") {
+    expect(
+      submitted.signatureBufferMessages === undefined && submitted.closeMessageBytes === undefined,
+      "the ML-DSA-44 signature is inline, so the submit has no buffer messages"
+    );
+  }
+
   const landed = relay
     ? await confirmed(submitted.signature)
     : await landSubmitted(submitted, payer);
@@ -356,24 +366,34 @@ async function mainNonce(address) {
 }
 
 /// The owner cancels every unsent text of `wallet`. With `unsent`, the submitted message of a text
-/// that the owner signed before the cancel, the script checks that the message then fails.
-async function cancelUnsent({ owner, payer, wallet, unsent = null }) {
+/// that the owner signed before the cancel, the script checks that the message then fails. With
+/// `relay`, Kora sends the cancel and the vault pays the relay fee, which the text states.
+async function cancelUnsent({ owner, payer, wallet, unsent = null, relay = false }) {
   const before = await mainNonce(wallet.wallet);
+  const vaultBefore = await balance(wallet.systemWallet);
   const prepared = await call(SERVICE, "/v1/vector-wallets/cancel", {
     wallet: wallet.wallet,
     lane: null,
-    payer: payer.address,
+    ...(relay ? { relay } : { payer: payer.address }),
   });
+  const relayLine = relay ? /^cancel every unsent text\nRelay: \S+ SOL to \S+\nNetwork: / : /^cancel every unsent text\nNetwork: /;
   expect(
-    prepared.text.startsWith("cancel every unsent text\nNetwork: ") && prepared.lane === null,
-    "the cancel text has no lane and no validity window"
+    relayLine.test(prepared.text) && prepared.lane === null,
+    `the ${relay ? "relayed " : ""}cancel text has no lane and no validity window`
   );
   console.log(prepared.text);
 
   const signature = Buffer.from(await owner.sign(new TextEncoder().encode(prepared.text))).toString("base64");
   const submitted = await call(SERVICE, "/v1/vector-wallets/submit", { preview: prepared.preview, signature });
-  const landed = await landSubmitted(submitted, payer);
+  expect(
+    submitted.signatureBufferMessages === undefined,
+    "the cancel signature is inline, so the submit has no buffer messages"
+  );
+  const landed = relay ? await confirmed(submitted.signature) : await landSubmitted(submitted, payer);
   expect((await mainNonce(wallet.wallet)) !== before, "the cancel moves the main nonce");
+  if (relay) {
+    expect((await balance(wallet.systemWallet)) < vaultBefore, "the vault paid the relay fee");
+  }
 
   if (unsent !== null) {
     const refused = await land(unsent, payer).then(
@@ -384,6 +404,19 @@ async function cancelUnsent({ owner, payer, wallet, unsent = null }) {
   }
 
   return landed;
+}
+
+/// A relayed cancel names the relay and not the payer, so the service refuses a wallet whose scope is
+/// not an editable own scope with no guard. The refusal tells the client to send an unpaid cancel.
+async function relayedCancelRefused({ wallet }) {
+  const message = await call(SERVICE, "/v1/vector-wallets/cancel", {
+    wallet: wallet.wallet,
+    relay: true,
+  }).then(
+    () => null,
+    (error) => error.message
+  );
+  expect(message?.includes("send an unpaid cancel"), "a relayed cancel of this scope is refused");
 }
 
 /// The submitted message of a transfer text that the owner signs and nobody sends.
@@ -593,7 +626,8 @@ async function openWallet(owner, payer) {
   console.log(`label through Kora: ${await relayedLabel({ owner, wallet: created })}`);
 
   const unsent = await unsentTransfer(owner, payer, created);
-  console.log(`cancel every unsent text: ${await cancelUnsent({ owner, payer, wallet: created, unsent })}`);
+  console.log(`relayed cancel: ${await cancelUnsent({ owner, payer, wallet: created, unsent, relay: true })}`);
+  console.log(`cancel every unsent text: ${await cancelUnsent({ owner, payer, wallet: created })}`);
 }
 
 /// An ML-DSA-44 owner. Its address is the base64 public key, which the routes take as the owner.
@@ -635,9 +669,50 @@ async function mlDsaWallet(payer) {
   console.log(
     `send from the ML-DSA-44 wallet: ${await transfer({ owner, payer, wallet: created, relay: false })}`
   );
+  console.log(`relayed ML-DSA-44 send: ${await transfer({ owner, payer, wallet: created, relay: true })}`);
+  console.log(`ML-DSA-44 buffer fallback: ${await bufferedFlow({ owner, payer, wallet: created })}`);
+
+  const unsent = await unsentTransfer(owner, payer, created);
+  console.log(
+    `relayed cancel of the ML-DSA-44 wallet: ${await cancelUnsent({ owner, payer, wallet: created, unsent, relay: true })}`
+  );
   console.log(
     `cancel the ML-DSA-44 wallet's unsent texts: ${await cancelUnsent({ owner, payer, wallet: created })}`
   );
+}
+
+/// The steps of a flow that does not hold an ML-DSA-44 signature inline.
+const BUFFERED_FLOW_STEPS = 6;
+
+/// An ML-DSA-44 flow whose transaction is over 4,096 bytes with the signature inline. The relay
+/// refuses it, and the service then answers the messages of a signature buffer for the fee payer.
+async function bufferedFlow({ owner, payer, wallet }) {
+  const to = await Promise.all(Array.from({ length: BUFFERED_FLOW_STEPS }, async () => (await textSigner()).address));
+  const intents = to.map((recipient) => transferIntent(wallet.systemWallet, recipient));
+  const plan = { spec: "sdp-intents@2", kind: "plan", intents };
+  const relayed = await call(SERVICE, "/v1/vector-wallets/prepare", { wallet: wallet.wallet, plan, relay: true }).then(
+    () => null,
+    (error) => error.message
+  );
+  expect(relayed?.includes("send it without the relay"), `the relay refuses a flow of ${intents.length} transfers`);
+
+  const prepared = await call(SERVICE, "/v1/vector-wallets/prepare", {
+    wallet: wallet.wallet,
+    plan: { ...plan, payers: { fee: payer.address } },
+    relay: false,
+  });
+  const signature = Buffer.from(await owner.sign(new TextEncoder().encode(prepared.text))).toString("base64");
+  const submitted = await call(SERVICE, "/v1/vector-wallets/submit", { preview: prepared.preview, signature });
+  expect(
+    submitted.signatureBufferMessages?.length > 0 && submitted.closeMessageBytes !== undefined,
+    "the service answers the messages of a signature buffer"
+  );
+  const landed = await landSubmitted(submitted, payer);
+  for (const recipient of to) {
+    expect((await balance(recipient)) === BigInt(SENT_LAMPORTS), "each recipient holds its transfer");
+  }
+
+  return landed;
 }
 
 /// The new key signs a test message, and the script verifies it before the migration, as the
@@ -777,6 +852,7 @@ async function sharedScopeWallets(owner, payer, shared) {
   console.log(`create the wallet ${created.wallet} in the shared scope ${created.scope}: ${await land(created.messageBytes, payer)}`);
   await fund(created.systemWallet, WALLET_FUNDS);
   await listed(owner, created, [shared.scope]);
+  await relayedCancelRefused({ wallet: created });
 
   await useOwnScope(owner, payer, created, shared);
   await joinSharedScope(owner, payer, created, shared);

@@ -20,7 +20,7 @@ pub struct TextMlDsa44;
 
 impl TextScheme for TextMlDsa44 {
     const KEY_LEN: usize = VerifyingKey::<false>::BYTE_LEN;
-    const SIGNATURE: SignatureLocation = SignatureLocation::Buffer(Signature::BYTE_LEN);
+    const SIGNATURE: SignatureLocation = SignatureLocation::InlineOrBuffer(Signature::BYTE_LEN);
 
     fn expand(key: &[u8], added: &[u8]) -> ProgramResult {
         let key = VerifyingKey::<false>::ref_from_bytes(key).map_err(|_| ProgramError::InvalidAccountData)?;

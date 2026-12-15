@@ -413,9 +413,10 @@ export interface SubmittedText {
   signature: string | null;
   /// Set when the caller sends it: the compiled message to sign.
   messageBytes: string | null;
-  /// An ML-DSA-44 owner's messages that fill the signature buffer. They land before `messageBytes`.
+  /// The messages that fill an ML-DSA-44 owner's signature buffer, when the text does not hold the
+  /// signature inline. They land before `messageBytes`.
   signatureBufferMessages: string[];
-  /// An ML-DSA-44 owner's message that closes the buffer. It lands after `messageBytes`.
+  /// The message that closes the signature buffer. It lands after `messageBytes`.
   closeMessageBytes: string | null;
   /// The keys of new accounts that sign a relayed message beside Kora. The page checks them.
   coSigners: string[];

@@ -42,9 +42,18 @@ impl GuardAccounts {
     }
 }
 
+/// Where `Verify` holds the owner's signature. A signature buffer holds an ML-DSA-44 signature only
+/// when the transaction cannot hold its 2,420 bytes. An Ed25519 signature is always inline.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SignatureSlot {
+    Inline,
+    Buffer,
+}
+
 pub struct VectorTerms<'a> {
     pub core: Address,
     pub wallet: VectorWallet<'a>,
+    pub signature: SignatureSlot,
     pub cluster: Cluster,
     pub issued_at: u64,
     pub now: u64,
@@ -57,6 +66,7 @@ pub struct VectorTerms<'a> {
 pub struct VectorCancel<'a> {
     pub core: Address,
     pub wallet: VectorWallet<'a>,
+    pub signature: SignatureSlot,
     pub cluster: Cluster,
     pub lane: Option<VectorLane>,
     pub fee_payer: Address,
@@ -74,6 +84,7 @@ pub struct VectorCall {
     /// The accounts that the intent creates with keys that the caller generated. Each key signs the
     /// transaction beside the fee payer.
     pub new_signers: Vec<Address>,
+    pub signature: SignatureSlot,
 }
 
 /// Why a plan has no Vector call. The variants other than `Invalid` name what the call cannot place.
@@ -310,6 +321,7 @@ impl VectorCall {
             nonce: terms.wallet.nonce,
             lane: None,
             new_signers,
+            signature: terms.signature,
         })
     }
 
@@ -319,10 +331,7 @@ impl VectorCall {
         let wallet = cancel.wallet.addresses;
         let lane = cancel.lane.map(|lane| lane.address);
         let nonce = cancel.wallet.effective_nonce(cancel.lane.as_ref());
-        let buffer = match cancel.wallet.key.len() {
-            32 => None,
-            _ => Some(signature_buffer(&cancel.wallet.verifier, &cancel.fee_payer)?),
-        };
+        let buffer = buffer_account(&cancel.wallet, cancel.signature, &cancel.fee_payer)?;
         let accounts =
             [wallet.vector, MESSAGE_PLACEHOLDER, SYSVAR, lane.unwrap_or(wallet.vector)].into_iter().chain(buffer);
         let verify = Instruction {
@@ -345,11 +354,12 @@ impl VectorCall {
             nonce,
             lane,
             new_signers: Vec::new(),
+            signature: cancel.signature,
         })
     }
 
     /// The transaction of an owner who signed the raw text.
-    pub fn signed_transaction(&self, signature: &[u8; 64]) -> Result<Transaction, String> {
+    pub fn signed_transaction(&self, signature: &[u8]) -> Result<Transaction, String> {
         self.signed_text(Vec::new())?.transaction(signature)
     }
 }
@@ -399,6 +409,15 @@ fn signing_new_accounts(
     }
 }
 
+/// The signature buffer that `Verify` names after its nonce slot, if `slot` is one.
+fn buffer_account(wallet: &VectorWallet<'_>, slot: SignatureSlot, writer: &Address) -> Result<Option<Address>, String> {
+    match (slot, wallet.key.len()) {
+        (SignatureSlot::Inline, _) => Ok(None),
+        (SignatureSlot::Buffer, 32) => Err("an Ed25519 signature is always inline".to_owned()),
+        (SignatureSlot::Buffer, _) => signature_buffer(&wallet.verifier, writer).map(Some),
+    }
+}
+
 /// The signature buffer of a verifier that reads its signature from an account. The fee payer writes it.
 pub fn signature_buffer(verifier: &Address, writer: &Address) -> Result<Address, String> {
     find_program_address(&[b"signature", &writer.0], verifier).map_err(crate::text)
@@ -420,10 +439,7 @@ fn verify(
         wallet.vector,
     ];
     let guard = terms.guard.into_iter().flat_map(|guard| guard.metas(wallet.system));
-    let buffer = match terms.wallet.key.len() {
-        32 => None,
-        _ => Some(signature_buffer(&terms.wallet.verifier, &writer)?),
-    };
+    let buffer = buffer_account(&terms.wallet, terms.signature, &writer)?;
     let fixed = fixed.into_iter().chain(buffer);
     let accounts = fixed.chain([terms.wallet.scope_address()?]).map(read).chain(guard).chain(check).collect();
     let data = [&[0][..], &terms.issued_at.to_le_bytes(), &[0, 0], invocation].concat();

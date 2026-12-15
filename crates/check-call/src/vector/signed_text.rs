@@ -20,7 +20,7 @@ use intents_planner::Transaction;
 use intents_spec::Address;
 use serde_json::{json, Value};
 
-use super::VectorCall;
+use super::{SignatureSlot, VectorCall};
 
 /// The `u16` envelope length in the data of `Verify`, after the tag and `issued_at`.
 pub(crate) const ENVELOPE_LENGTH: Range<usize> = 9..11;
@@ -83,8 +83,9 @@ impl SignedText<'_> {
         &self.message
     }
 
-    /// The call's transaction with the envelope and the owner's Ed25519 `signature` in its `Verify`.
-    pub fn transaction(&self, signature: &[u8; 64]) -> Result<Transaction, String> {
+    /// The call's transaction with the envelope and the owner's `signature` in its `Verify`. A call
+    /// whose signature buffer holds the signature keeps it out of `Verify`.
+    pub fn transaction(&self, signature: &[u8]) -> Result<Transaction, String> {
         let mut transaction = self.call.transaction.clone();
         let verify = transaction.instructions.first_mut().ok_or("missing Vector Verify")?;
         let length = u16::try_from(self.envelope.len()).map_err(crate::text)?;
@@ -94,7 +95,9 @@ impl SignedText<'_> {
 
         let envelope = length.to_le_bytes().into_iter().chain(self.envelope.iter().copied());
         verify.data.splice(ENVELOPE_LENGTH, envelope);
-        verify.data.extend_from_slice(signature);
+        if self.call.signature == SignatureSlot::Inline {
+            verify.data.extend_from_slice(signature);
+        }
 
         Ok(transaction)
     }

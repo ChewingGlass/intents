@@ -283,7 +283,10 @@ address. Mixed spans fail. All steps of one atomic flow use the same signing mod
 
 `Verify` starts with `0`, then `issued_at` as a little-endian `u64`, the envelope length as a
 little-endian `u16`, the envelope, and the compact invocation. Ed25519 appends its 64-byte
-signature. ML-DSA-44 places a signature buffer after the nonce account slot.
+signature. ML-DSA-44 appends its 2,420-byte signature when the transaction fits in 4,096 bytes.
+Otherwise it places a signature buffer after the nonce account slot. The verifier reads a buffer only
+when the account in that slot is one: the verifier owns it, and it holds 2,420 bytes. Either
+location holds a signature of the identity's key over the same text.
 
 The first invocation in a flow has prefix `0xff`, the step count, and the first check's account
 count. The counts are `u8`. Each later `BeginFlowStep` holds its own compact invocation.
@@ -306,7 +309,7 @@ additional fee or finalizer bytes.
 
 The fixed verifier accounts are the Vector account, the message address, the instructions
 sysvar, the verifier pause account, the registry program, and the nonce account. The main nonce
-uses the Vector account in the nonce slot. The ML-DSA-44 signature buffer follows that slot.
+uses the Vector account in the nonce slot. An ML-DSA-44 signature buffer, if any, follows that slot.
 Every intent adds its scope next, before the registry check accounts. A later
 `BeginFlowStep` takes the same scope after its nonce slot. Opcodes `0x85` through `0x87` manage the signature buffer.
 
@@ -332,8 +335,8 @@ Every intent adds its scope next, before the registry check accounts. A later
    advance invalidates outstanding lane signatures.
 
 A cancel has an empty compact invocation and an `issued_at` of zero. Its accounts are the Vector
-account, the message address, the instructions sysvar and the nonce account. The ML-DSA-44
-signature buffer follows the nonce slot. A cancel takes no pause account, registry program or
+account, the message address, the instructions sysvar and the nonce account. An ML-DSA-44
+signature buffer, if any, follows the nonce slot. A cancel takes no pause account, registry program or
 scope. The verifier requires `Advance` immediately after `Verify`. It refuses any other `Advance`
 and any `Passthrough` that names the wallet, with `CancelNotAlone`. It then checks the owner's
 signature over the cancel text. A failed check is `CancelSignature`. A nonzero `issued_at` or an
@@ -761,17 +764,26 @@ pub struct ScopeLimit {
 - The create, discover, prepare and submit routes take an optional `scheme`, `"ed25519"` (default)
   or `"mlDsa44"`. An ML-DSA-44 owner is the base64 public key of 1,312 bytes. Create returns
   `messages`: the key write as a v1 message (1,577 bytes), then two expand messages (261 bytes
-  each), which land in order. Submit returns `signatureBufferMessages` (one v1 message of 2,654
-  bytes that opens the buffer and writes the 2,420-byte signature), `messageBytes` (the Verify, 888
-  bytes) and `closeMessageBytes` (195 bytes). A send is three transactions. The relay and `setup`
-  take Ed25519 owners only. `e2e/vector.mjs` runs both schemes on a surfnet. The create needs about
+  each), which land in order. `prepare` builds the call with the signature inline. It measures the
+  signed transaction with the 2,420 signature bytes. When it fits in 4,096 bytes, `submit` answers
+  the Verify with the signature in it, and a send is one transaction. A relayed send of this kind
+  is 3,324 bytes and uses 364,105 CU. When it does not fit, `prepare` builds the call with a
+  signature buffer, and `submit` also answers `signatureBufferMessages` (one v1 message that opens
+  the buffer and writes the signature) and `closeMessageBytes`. That send is three transactions
+  that the fee payer sends. The relay refuses a text that needs the buffer, and the client sends it
+  again without `relay`. The relay co-signs a new key for Ed25519 owners only, and `setup` takes
+  Ed25519 owners only. `e2e/vector.mjs` runs both schemes on a surfnet. The create needs about
   0.16 SOL of rent.
-- `POST /v1/vector-wallets/cancel` takes `{wallet, lane, payer}` for both schemes. It returns the
-  cancel text and a preview that `submit` finishes as it finishes an intent. The payer signs and
-  pays, because the relay takes its fee only from a transfer inside a `Passthrough`. Without
-  `lane` the cancel moves the main nonce. The wallet's account menu has "Cancel unsent texts".
-  The wallet renders the cancel text from the nonce that its own RPC reads and refuses another
-  text. The wallet port keeps this feature.
+- `POST /v1/vector-wallets/cancel` takes `{wallet, lane, payer, relay}` for both schemes. It returns
+  the cancel text and a preview that `submit` finishes as it finishes an intent. Without `relay`,
+  the payer signs and pays. With `relay`, the request names no payer. The text has a `Relay:` line,
+  the vault pays the fee inside the signed text, and Kora sends the cancel. The service refuses a
+  relayed cancel when the scope is shared, not editable or guarded, or when the verifier is paused.
+  The refusal says to send an unpaid cancel, which has no such condition. Without `lane` the cancel
+  moves the main nonce. The wallet's account menu has "Cancel unsent texts". The wallet
+  renders the cancel text from the nonce that its own RPC reads. It reads the transaction with
+  `reviewVectorCancel` and refuses a payment other than the relay fee that the text states. It sends
+  an unpaid cancel when the service refuses the relay. The wallet port keeps this feature.
 - A wallet checks that a new key signs a test message before it builds a `Migrate`. `Migrate` does
   not require a signature from the new key.
 - `e2e/vector.mjs` runs a Migrate on a surfnet. A new key signs a test message, and the script

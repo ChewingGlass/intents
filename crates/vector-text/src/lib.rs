@@ -53,7 +53,7 @@ pub fn process_instruction<S: TextScheme>(
         ([0, args @ ..], accounts) => verify::verify::<S>(&deployment, accounts, args),
         ([0x80..=0x84, ..], accounts) => pause::process(program, accounts, data),
         ([0x85..=0x87, ..], accounts) => match S::SIGNATURE {
-            SignatureLocation::Buffer(size) => signature_buffer::process(program, size, accounts, data),
+            SignatureLocation::InlineOrBuffer(size) => signature_buffer::process(program, size, accounts, data),
             SignatureLocation::Inline(_) => Err(ProgramError::InvalidInstructionData),
         },
         ([BEGIN_FLOW_STEP, args @ ..], accounts) => flow::begin::<S>(&deployment, accounts, args),

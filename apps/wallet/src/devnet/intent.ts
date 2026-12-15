@@ -2,7 +2,8 @@
 // verifies, and the page shows it before the owner's wallet signs it. A relayed text runs through
 // Kora. A text that creates an account whose own key must sign, such as a coin's mint, also runs
 // through Kora. The service answers the message, and each new key signs it after the page approves it.
-// The owner's wallet pays only for a `Migrate` and for the cancel of a text.
+// The owner's wallet pays only for a `Migrate`. An ML-DSA-44 owner's page payer pays when the
+// transaction does not hold the owner's signature inline.
 
 import { base58, fromBase64, toBase64 } from "@intents/client/encoding";
 import type { KeptOutput } from "@intents/client/service";
@@ -12,7 +13,7 @@ import type { NewKey } from "@intents/command/fill/service";
 import type { ReviewedVectorText, VectorApproval, VectorServiceChoices } from "@intents/verifier";
 import { VerifyError } from "@intents/verifier";
 import { CLUSTER } from "@/devnet/config";
-import { fail, sendingMessage } from "@/devnet/errors";
+import { DevnetError, type DevnetFailure, fail, sendingMessage } from "@/devnet/errors";
 import { type OwnerTextSignature, signOwnerText } from "@/devnet/owner";
 import { landAsPayer, type Payer, routeOf } from "@/devnet/payer";
 import { confirm, sendTransaction } from "@/devnet/rpc";
@@ -79,6 +80,9 @@ async function reviewed(
   }
 }
 
+/// The phrase that the service's refusal of a relay ends with.
+export const WITHOUT_RELAY_HINT = "send it without the relay";
+
 /// The Vector account signs a `Migrate`, so the system wallet cannot pay its rent. The relayer never
 /// pays rent, so the owner's wallet pays for a `Migrate`.
 const MIGRATE_INTERFACE = "chewing.glass/vector.migrate@";
@@ -111,14 +115,40 @@ export async function planIntents(
   if (migrates && newKeys.length > 0)
     fail({ kind: "wallet", reason: "A Migrate cannot create an account with a new key." });
 
-  const relay = postQuantum === undefined && !migrates;
-  const request = {
-    wallet: session.wallet,
-    owner: routeOf(session.owner, postQuantum).owner,
-    feePayer: postQuantum?.payer.address,
-    intents,
-    relay,
-  };
+  const prepared = (relay: boolean) =>
+    plannedWith(
+      {
+        wallet: session.wallet,
+        owner: routeOf(session.owner, postQuantum).owner,
+        feePayer: postQuantum?.payer.address,
+        intents,
+        relay,
+      },
+      intent
+    );
+  if (migrates) return prepared(false);
+
+  return postQuantum === undefined ? prepared(true) : relayedOrBuffered(prepared);
+}
+
+/// The service relays an ML-DSA-44 text that holds the owner's signature inline. A larger text
+/// refuses the relay, and the page then plans it for the payer, which writes a signature buffer.
+async function relayedOrBuffered(prepared: (relay: boolean) => Promise<Planned>): Promise<Planned> {
+  try {
+    return await prepared(true);
+  } catch (error) {
+    if (error instanceof DevnetError && refusesRelay(error.failure)) return prepared(false);
+
+    throw error;
+  }
+}
+
+/// Whether the service refused the relay because the owner's signature does not fit inline.
+const refusesRelay = (failure: DevnetFailure): boolean =>
+  failure.kind === "service" && failure.message.includes(WITHOUT_RELAY_HINT);
+
+async function plannedWith(request: PrepareRequest, intent: IntentRequest): Promise<Planned> {
+  const { relay } = request;
   const preview = await prepareText(request);
   const body = prepareBody(request);
   const review = await reviewed(request, body, preview);
@@ -209,7 +239,8 @@ const sameAddresses = (found: readonly string[], expected: readonly string[]): b
   found.length === expected.length && expected.every((address) => found.includes(address));
 
 /// Lands a submitted text that the relay does not send. The owner's wallet pays, or the payer of an
-/// ML-DSA-44 owner. Answers the signatures with the Verify last.
+/// ML-DSA-44 owner, which first writes the signature buffer when the text does not hold the signature
+/// inline. Answers the signatures with the Verify last.
 export async function landUnrelayed(session: Session, submitted: SubmittedText): Promise<string[]> {
   if (submitted.messageBytes === null)
     return fail({ kind: "wallet", reason: "The service returned no transaction to sign." });

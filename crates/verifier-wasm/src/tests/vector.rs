@@ -1,6 +1,6 @@
 use base64::Engine as _;
 use intents_bunker_text::MessageAge;
-use intents_check_call::vector::{VectorCall, VectorPrograms, VectorTerms, VectorWallet};
+use intents_check_call::vector::{SignatureSlot, VectorCall, VectorPrograms, VectorTerms, VectorWallet};
 use intents_compiler::Catalog;
 use intents_planner::{json::from_base58, AccountMeta, Digests, Plan, PlannedIntent};
 use intents_registry_client::{
@@ -17,6 +17,7 @@ use super::*;
 use crate::{request_documents::VersionAddresses, signing_review::signing_review_json};
 
 const OWNER_KEY: [u8; 32] = [13; 32];
+const ML_DSA_44_KEY: [u8; 1_312] = [15; 1_312];
 const RECIPIENT: Address = Address([14; 32]);
 const ORGANIZATION: &str = "chewing.glass";
 const CLUSTER: Cluster = Cluster::Localnet;
@@ -78,17 +79,21 @@ fn bumped(seeds: &[&[u8]], program: &Address) -> (Address, u8) {
 
 /// A Vector account that holds an Ed25519 key, with its main nonce.
 fn wallet_account(programs: VectorPrograms) -> (Address, Account) {
+    wallet_account_of(programs, programs.ed25519, &OWNER_KEY)
+}
+
+fn wallet_account_of(programs: VectorPrograms, verifier: Address, key: &[u8]) -> (Address, Account) {
     let seed = [21; 32];
     let (vector, bump) = bumped(&[b"vector", &seed], &programs.core);
     let (_, system_bump) = bumped(&[&vector.0], &programs.core);
     let tail = VectorIdentityTail { scope: VectorScope::Own, index: 0 }.bytes();
-    let stored_len = u16::try_from(OWNER_KEY.len().checked_add(tail.len()).unwrap()).unwrap().to_le_bytes();
-    let mut header = [[33; 32], seed, programs.ed25519.0].concat();
+    let stored_len = u16::try_from(key.len().checked_add(tail.len()).unwrap()).unwrap().to_le_bytes();
+    let mut header = [[33; 32], seed, verifier.0].concat();
     header.extend_from_slice(&[0; 8]);
     header.extend_from_slice(&[bump, system_bump, stored_len[0], stored_len[1]]);
     header.resize(VECTOR_KEY_OFFSET, 0);
 
-    (vector, account(programs.core, [header, OWNER_KEY.to_vec(), tail.to_vec()].concat()))
+    (vector, account(programs.core, [header, key.to_vec(), tail.to_vec()].concat()))
 }
 
 fn catalog() -> Catalog {
@@ -194,7 +199,24 @@ impl Fixture {
     /// [`Self::with_steps`] that pays `relay` lamports to the fee payer after its last step.
     fn with_relay(steps: usize, relay: Option<NonZeroU64>) -> Self {
         let programs = VectorPrograms::for_cluster(CLUSTER);
-        let (vector, wallet_account) = wallet_account(programs);
+
+        Self::build(steps, relay, wallet_account(programs), SignatureSlot::Inline)
+    }
+
+    /// A call of an ML-DSA-44 owner whose signature is in `slot`.
+    fn mldsa44(slot: SignatureSlot) -> Self {
+        let programs = VectorPrograms::for_cluster(CLUSTER);
+
+        Self::build(1, None, wallet_account_of(programs, programs.mldsa44, &ML_DSA_44_KEY), slot)
+    }
+
+    fn build(
+        steps: usize,
+        relay: Option<NonZeroU64>,
+        (vector, wallet_account): (Address, Account),
+        slot: SignatureSlot,
+    ) -> Self {
+        let programs = VectorPrograms::for_cluster(CLUSTER);
         let wallet = VectorWallet::read(programs, vector, wallet_account.owner, &wallet_account.data).unwrap();
         let system = wallet.addresses.system;
         let request_intent = requested(system);
@@ -211,6 +233,7 @@ impl Fixture {
         );
         let plan = plan(&compiled.bytes, versions, system, &text);
         let terms = VectorTerms {
+            signature: slot,
             core: programs.core,
             wallet,
             cluster: CLUSTER,
@@ -235,7 +258,10 @@ impl Fixture {
             "kind": "vector",
             "cluster": CLUSTER.name(),
             "wallet": base58(&vector),
-            "signer": base58(&Address(OWNER_KEY)),
+            "signer": match wallet.key.len() {
+                32 => base58(&Address(OWNER_KEY)),
+                _ => base64::engine::general_purpose::STANDARD.encode(ML_DSA_44_KEY),
+            },
             "relay": relay.is_some(),
             "plan": { "payers": { "fee": base58(&FEE_PAYER) }, "intents": vec![request_intent; steps] },
             "text": call.text,
@@ -380,4 +406,28 @@ fn a_submitted_transaction_has_the_commitment_of_its_review() {
 
     submitted.instructions.push(Instruction { program: Address([9; 32]), accounts: Vec::new(), data: vec![] });
     assert_ne!(relay(&submitted)["commitment"], reviewed["reviewed"]["commitment"]);
+}
+
+/// An ML-DSA-44 owner's signature is inline in `Verify`, or in the signature buffer of the fee payer.
+/// The review reads both, and the commitment of the unsigned form names the buffer only when it is used.
+#[test]
+fn an_mldsa44_text_reviews_with_its_signature_inline_or_in_the_buffer() {
+    for slot in [SignatureSlot::Inline, SignatureSlot::Buffer] {
+        let fixture = Fixture::mldsa44(slot);
+        let reviewed = fixture.review(&fixture.request);
+
+        assert!(reviewed["error"].is_null(), "{slot:?}: {reviewed}");
+        assert!(reviewed["reviewed"]["commitment"].is_string(), "{slot:?}: {reviewed}");
+    }
+}
+
+#[test]
+fn an_mldsa44_text_refuses_the_buffer_of_another_writer() {
+    let mut fixture = Fixture::mldsa44(SignatureSlot::Buffer);
+    fixture.call.transaction.instructions[0].accounts[6].address = Address([99; 32]);
+    fixture.message =
+        WireMessage::compile(&fixture.call.transaction, Hash::default(), MessageVersion::V1, &[]).unwrap();
+    let reviewed = fixture.review(&fixture.request);
+
+    assert!(reviewed["error"]["message"].as_str().unwrap().contains("signature buffer"), "{reviewed}");
 }

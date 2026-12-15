@@ -1,6 +1,6 @@
 use intents_check_call::relay_payer::{vector_fee, RELAY_BUDGET};
 use intents_check_call::vector::{
-    bind_message, derive_wallet, GuardAccounts, VectorCall, VectorPrograms, VectorTerms, VectorWallet,
+    bind_message, derive_wallet, GuardAccounts, SignatureSlot, VectorCall, VectorPrograms, VectorTerms, VectorWallet,
 };
 use intents_message::{MessageVersion, WireMessage};
 use intents_planner::Transaction;
@@ -11,7 +11,12 @@ use intents_vector_text::Cluster;
 use super::*;
 
 pub(super) fn programs(setup: &Setup) -> VectorPrograms {
-    VectorPrograms { ed25519: spec_address(&setup.verifier), ..VectorPrograms::for_cluster(Cluster::Localnet) }
+    let local = VectorPrograms::for_cluster(Cluster::Localnet);
+
+    match setup.verifier == MLDSA44_VERIFIER {
+        true => VectorPrograms { mldsa44: spec_address(&setup.verifier), ..local },
+        false => VectorPrograms { ed25519: spec_address(&setup.verifier), ..local },
+    }
 }
 
 /// The relay transaction that the service submits for `plan`, which pays `fee` to the payer, as
@@ -42,6 +47,7 @@ pub(super) fn relay_call(setup: &Setup, plans: &[Plan], fee: Option<NonZeroU64>)
     let terms = VectorTerms {
         core: programs.core,
         wallet,
+        signature: SignatureSlot::Inline,
         cluster: Cluster::Localnet,
         issued_at: NOW,
         now: NOW,
@@ -64,15 +70,26 @@ pub(super) fn relay_transaction(
     priority_fee_lamports: u64,
     edit: impl FnOnce(&mut Transaction),
 ) -> Result<Transaction, Failure> {
-    let programs = programs(setup);
-    let signature: [u8; 64] = setup.owner.sign_message(call.text.as_bytes()).into();
-    let mut transaction = call.signed_transaction(&signature).map_err(failure)?;
+    let signature = setup.owner.sign_message(call.text.as_bytes());
+
+    signed_relay(setup, call, signature.as_ref(), priority_fee_lamports, edit)
+}
+
+/// [`relay_transaction`] with the owner's `signature`, of any scheme.
+pub(super) fn signed_relay(
+    setup: &Setup,
+    call: &VectorCall,
+    signature: &[u8],
+    priority_fee_lamports: u64,
+    edit: impl FnOnce(&mut Transaction),
+) -> Result<Transaction, Failure> {
+    let mut transaction = call.signed_transaction(signature).map_err(failure)?;
     transaction.budget = RELAY_BUDGET;
     transaction.priority_fee_lamports = priority_fee_lamports;
     edit(&mut transaction);
 
     let decoded = as_relayed(setup, &transaction)?;
-    bind_message(&mut transaction, &decoded, &programs.ed25519, &call.nonce).map_err(failure)?;
+    bind_message(&mut transaction, &decoded, &spec_address(&setup.verifier), &call.nonce).map_err(failure)?;
 
     as_relayed(setup, &transaction)
 }

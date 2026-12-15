@@ -216,6 +216,7 @@ pub(crate) async fn prepare(service: &Service, request: Prepare) -> Result<Value
     let terms = VectorTerms {
         core: programs.core,
         wallet,
+        signature: scheme.signature_slot(),
         cluster: service.cluster,
         issued_at: now.saturating_sub(CLOCK_SKEW_SECONDS),
         now,

@@ -66,6 +66,7 @@ fn a_verifier_of_another_kind_is_refused() {
 
     let failed = send(&mut setup.svm, &transaction, &[&setup.payer]).unwrap_err();
 
-    assert_eq!(failed.error, verify_error(ProgramError::IncorrectProgramId), "{failed}");
+    // The ML-DSA-44 verifier reads a 2,420-byte inline signature, and the data is shorter.
+    assert_eq!(failed.error, verify_error(ProgramError::InvalidInstructionData), "{failed}");
     assert_eq!(lamports(&setup.svm, &source), 3 * SOL);
 }

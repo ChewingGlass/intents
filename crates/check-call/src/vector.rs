@@ -9,7 +9,8 @@ pub use intents_bunker_text::{MessageAge, RelayFee, CLOCK_SKEW_SECONDS};
 pub use approved::{ApprovalError, ReviewedVector, SignedVector, MESSAGE_PLACEHOLDER};
 pub(crate) use call::TRANSFER;
 pub use call::{
-    flow_text, signature_buffer, step_text_hash, GuardAccounts, VectorCall, VectorCallError, VectorCancel, VectorTerms,
+    flow_text, signature_buffer, step_text_hash, GuardAccounts, SignatureSlot, VectorCall, VectorCallError,
+    VectorCancel, VectorTerms,
 };
 pub use message::bind_message;
 pub use signed_text::{signed_form_json, SignedText, SignedTextError};

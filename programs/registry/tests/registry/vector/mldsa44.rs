@@ -233,21 +233,79 @@ fn a_signature_buffer_that_the_verifier_does_not_own_fails() {
     let mut account = ready.setup.svm.get_account(&ready.buffer).unwrap();
     account.owner = Address::default();
     ready.setup.svm.set_account(ready.buffer, account).unwrap();
-    ready.assert_refused(&transaction, ProgramError::InvalidAccountData);
+    // The account is no buffer, so the verifier reads the signature inline, and the data holds none.
+    ready.assert_refused(&transaction, ProgramError::InvalidInstructionData);
+}
+
+impl Ready {
+    /// The statement with `sign_with`'s signature inline in `Verify`, and no buffer.
+    fn inline(&mut self, sign_with: impl FnOnce(&PrivateKey, &str) -> Vec<u8>) -> Vec<Instruction> {
+        let statement = self.statement();
+        let signature = sign_with(&self.owner, &statement.text);
+
+        statement.instructions(&signature, None).unwrap()
+    }
 }
 
 #[test]
-fn no_buffer_or_an_inline_signature_fails() {
+fn an_inline_signature_lands_without_a_buffer_and_cannot_replay() {
+    let mut ready = Ready::new();
+    let transaction = ready.inline(sign);
+    ready.assert_lands(&transaction);
+    assert_eq!(lamports(&ready.setup.svm, &ready.source), 2 * SOL);
+
+    let failed = ready.send(&transaction).unwrap_err();
+    assert_eq!(failed.error, verify_error(VectorTextError::WrongSignature), "{failed}");
+}
+
+/// An inline signature of another key, of another text, or a corrupt one fails, as a buffered one does.
+#[test]
+fn an_inline_signature_of_another_key_or_text_fails() {
+    let mut ready = Ready::new();
+    let (_, stranger) = key(9);
+    let other_key = ready.inline(|_, text| sign(&stranger, text));
+    ready.assert_refused(&other_key, VectorTextError::WrongSignature);
+
+    let other_text = ready.inline(|owner, text| sign(owner, &format!("{text} ")));
+    ready.assert_refused(&other_text, VectorTextError::WrongSignature);
+
+    let zeros = ready.inline(|_, _| vec![0; SIGNATURE_LEN]);
+    ready.assert_refused(&zeros, VectorTextError::WrongSignature);
+}
+
+/// With the buffer named, the inline bytes join the invocation, which then fails to decode.
+#[test]
+fn a_buffer_and_an_inline_signature_together_fail() {
     let mut ready = Ready::new();
     let statement = ready.statement();
     let signature = sign(&ready.owner, &statement.text);
-    let without_buffer = statement.instructions(&signature, None).unwrap();
-    ready.assert_refused(&without_buffer, ProgramError::InvalidAccountData);
-
-    let statement = ready.statement();
     write_signature(&mut ready.setup, ready.buffer, &signature).unwrap();
     let with_both = statement.instructions(&signature, Some(ready.buffer)).unwrap();
     ready.assert_refused(&with_both, ProgramError::InvalidInstructionData);
+}
+
+/// The relay transaction that the service builds for an ML-DSA-44 owner: the signature inline, Kora
+/// as the fee payer, and the vault paying the relay fee.
+#[test]
+fn a_relayed_inline_signature_lands_within_the_relay_bounds() {
+    use intents_check_call::relay_payer::{vector_fee, RELAY_COMPUTE_UNIT_LIMIT};
+    use intents_message::{MessageVersion, WireMessage};
+
+    let mut ready = Ready::new();
+    let fee = core::num::NonZeroU64::new(1_000);
+    let call = super::host::relay_call(&ready.setup, core::slice::from_ref(&ready.plan), fee).unwrap();
+    let signature = sign(&ready.owner, &call.text);
+    let relayed = super::host::signed_relay(&ready.setup, &call, &signature, 0, |_| {}).unwrap();
+    let programs = super::host::programs(&ready.setup);
+    let payer = crate::intents::spec_address(&ready.setup.payer.pubkey());
+    assert_eq!(vector_fee(&relayed, programs, &payer), Ok(1_000));
+
+    let message = WireMessage::compile(&relayed, ready.setup.svm.latest_blockhash(), MessageVersion::V1, &[]).unwrap();
+    message.check_size().unwrap();
+    let landed = super::host::send_decoded(&mut ready.setup, &relayed).unwrap();
+    assert!(landed.compute_units_consumed < u64::from(RELAY_COMPUTE_UNIT_LIMIT));
+    assert_eq!(lamports(&ready.setup.svm, &ready.source), 2 * SOL - 1_000);
+    println!("relayed ML-DSA-44 send: {} CU, {} bytes", landed.compute_units_consumed, message.signed_len());
 }
 
 #[test]
@@ -401,7 +459,7 @@ fn the_writer_closes_its_buffer_for_its_rent_and_a_closed_buffer_verifies_nothin
     ready.send(&[close]).unwrap();
     assert_eq!(lamports(&ready.setup.svm, &ready.buffer), 0);
     assert!(lamports(&ready.setup.svm, &ready.setup.payer.pubkey()) > before + rent - 100_000);
-    ready.assert_refused(&transaction, ProgramError::InvalidAccountData);
+    ready.assert_refused(&transaction, ProgramError::InvalidInstructionData);
 
     open_buffer(&mut ready.setup).unwrap();
     let transaction = ready.signed(sign);

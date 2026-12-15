@@ -194,7 +194,11 @@ export async function signText(connected: Connected, text: PreparedText): Promis
     signature,
     ...(envelope === null ? {} : { envelope }),
   });
-  if (submitted.coSigners.length > 0 || submitted.signatureBufferMessages !== undefined) {
+  if (
+    submitted.messageBytes === undefined ||
+    (submitted.coSigners ?? []).length > 0 ||
+    submitted.signatureBufferMessages !== undefined
+  ) {
     throw new Error("The playground sends only a text that the owner pays for alone.");
   }
 

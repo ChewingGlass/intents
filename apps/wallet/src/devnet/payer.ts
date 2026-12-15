@@ -1,5 +1,5 @@
-// The fee payer of an ML-DSA-44 owner. The text verifier of that scheme supports no relay, and
-// the owner's key cannot sign a transaction, so a separate Ed25519 key signs and pays each message
+// The fee payer of an ML-DSA-44 owner for a text that does not hold the owner's signature inline.
+// The owner's key cannot sign a transaction, so a separate Ed25519 key signs and pays each message
 // that the service returns. The page keeps the key in IndexedDB, and the key cannot be exported.
 
 import { base58, fromBase64 } from "@intents/client/encoding";
