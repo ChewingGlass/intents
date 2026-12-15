@@ -123,3 +123,17 @@ export interface VectorRelay {
 }
 
 export type VectorRelayStep = { fetch: string[] } | { relay: VectorRelay };
+
+/// How the owner's wallet signed a Vector text: the raw text, or the text in a Solana off-chain
+/// message. Keys and the application domain are base58.
+export type SignedForm =
+  | { kind: "text" }
+  | { kind: "offchainV0"; applicationDomain: string; format: 0 | 1 | 2; signers: string[] }
+  | { kind: "offchainV1"; signers: string[] };
+
+/// The form of the bytes that the owner's wallet signed. `hardwareReadable` is `false` for a text
+/// that a hardware wallet shows only as its hash.
+export interface SignedVectorText {
+  signedForm: SignedForm;
+  hardwareReadable: boolean;
+}

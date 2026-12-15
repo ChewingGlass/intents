@@ -1,6 +1,7 @@
 // `@intents/verifier` in the browser. The page derives addresses and reads registry documents
 // with the module's code, so a service cannot have the wallet show another account as the owner's.
 
+import { vectorEnvelope, type WalletSignature } from "@intents/client/owner-signature";
 import type {
   ApprovedRelayTransaction,
   IntentAmountsRequest,
@@ -49,6 +50,16 @@ export async function reviewVectorText(
   request: VectorTextReviewRequest
 ): Promise<ReviewedVectorText> {
   return (await verifier()).reviewVectorText(request, SIGNING_RPC);
+}
+
+/// The base64 envelope of the off-chain message that the Ed25519 `owner`'s wallet signed around
+/// `text`, or `undefined` for the raw text. Other bytes throw a `VerifyError` named `signedMessage`.
+export async function vectorEnvelopeOf(
+  owner: string,
+  text: string,
+  signed: WalletSignature
+): Promise<string | undefined> {
+  return vectorEnvelope(await verifier(), owner, text, signed);
 }
 
 /// The submitted `message`, approved only when it is the reviewed transaction with the owner's

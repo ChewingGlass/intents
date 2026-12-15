@@ -6,6 +6,7 @@ import { fromBase58, toBase64 } from "@intents/client/encoding";
 import { z } from "zod";
 
 import { dataView, hash, utf8 } from "@/devnet/bytes";
+import type { OwnerTextSignature } from "@/devnet/owner";
 import { REGISTRY } from "@/devnet/registry-labels";
 import { serviceCall } from "@/devnet/service-call";
 import { servicePost } from "@/devnet/service-http";
@@ -399,10 +400,16 @@ export interface SubmittedText {
   closeMessageBytes: string | null;
 }
 
-export async function submitText(preview: string, signature: Uint8Array): Promise<SubmittedText> {
-  const sent = await serviceCall(() =>
-    servicePost("/v1/vector-wallets/submit", { preview, signature: toBase64(signature) }, Submitted)
-  );
+export async function submitText(
+  preview: string,
+  { signature, envelope }: OwnerTextSignature
+): Promise<SubmittedText> {
+  const body = {
+    preview,
+    signature: toBase64(signature),
+    ...(envelope === undefined ? {} : { envelope }),
+  };
+  const sent = await serviceCall(() => servicePost("/v1/vector-wallets/submit", body, Submitted));
 
   return {
     signature: sent.signature ?? null,

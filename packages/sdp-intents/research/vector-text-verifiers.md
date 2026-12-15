@@ -685,6 +685,10 @@ pub struct ScopeLimit {
 - `crates/planner`, `crates/service`, `crates/check-call`: build the Vector transaction, and check
   the Kora relay (`relay_payer`) for the new shape. The relay admits a flow that pays the fee once, in
   its last step.
+- Envelopes: an Ed25519 owner's wallet can sign the text inside a Solana off-chain message v0 or v1.
+  `@intents/verifier`'s `vectorSignedMessage` reads the signed bytes back to the message header.
+  The submit carries that header as `envelope`, and `VectorCall::signed_text` checks it against the
+  text and the owner. The service and the ML-DSA-44 verifier refuse an envelope of an ML-DSA-44 owner.
 - `apps/wallet`, `apps/intents-playground`, the bunker routes of `crates/service`: Vector accounts
   and scopes. The wallet and playground can open another index for the same key and scope and
   assign each wallet a label. The wallet renders each limit from the interface's input names

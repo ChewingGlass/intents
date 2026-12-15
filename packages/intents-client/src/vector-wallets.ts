@@ -9,6 +9,7 @@ import {
 } from "#/browser-wallet";
 
 import { fromBase64, toBase64 } from "#/encoding";
+import { vectorEnvelope } from "#/owner-signature";
 import { post } from "#/service";
 
 /// The verifier and the signer's own RPC that review each text before the owner signs it.
@@ -281,15 +282,16 @@ class VectorPageController {
 
   private async submit(): Promise<void> {
     const preview = this.preview;
-    if (preview === null) return;
-    const requested = new TextEncoder().encode(preview.text);
-    const signature = await signMessage(this.owner(), requested);
-    if (
-      signature.signedMessage.length !== requested.length ||
-      !signature.signedMessage.every((byte, position) => byte === requested[position])
-    ) {
-      throw new Error("The wallet signed a different message format.");
-    }
+    const review = this.page.review;
+    if (preview === null || review === undefined) return;
+    const owner = this.owner();
+    const signature = await signMessage(owner, new TextEncoder().encode(preview.text));
+    const envelope = vectorEnvelope(
+      review.verifier,
+      owner.account.address,
+      preview.text,
+      signature
+    );
 
     const result = await post<{ messageBytes: string }>(
       this.page.service,
@@ -297,6 +299,7 @@ class VectorPageController {
       {
         preview: preview.preview,
         signature: toBase64(signature.signature),
+        ...(envelope === undefined ? {} : { envelope }),
       }
     );
     this.status.textContent = `Confirmed ${await this.send(result.messageBytes)}`;

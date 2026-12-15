@@ -61,6 +61,10 @@ pub(crate) struct Prepare {
 pub(crate) struct Submit {
     preview: String,
     signature: String,
+    /// The base64 header of the off-chain message that the owner's wallet signed around the text.
+    /// Without it, the owner signed the raw text.
+    #[serde(default)]
+    envelope: Option<String>,
 }
 
 pub(crate) async fn create(service: &Service, request: Create) -> Result<Value, ServiceError> {
@@ -284,10 +288,12 @@ pub(crate) async fn submit(service: &Service, request: Submit) -> Result<Value, 
     let programs = VectorPrograms::for_cluster(service.cluster);
     let scheme =
         Scheme::of_verifier(&programs, &pending.verifier).ok_or_else(|| refused("unsupported Vector verifier"))?;
-    let signature = base64::engine::general_purpose::STANDARD
-        .decode(request.signature)
-        .map_err(|error| refused(error.to_string()))?;
-    check_signature(scheme, &pending, &signature)?;
+    let decode =
+        |text: &str| base64::engine::general_purpose::STANDARD.decode(text).map_err(|error| refused(error.to_string()));
+    let signature = decode(&request.signature)?;
+    let envelope = request.envelope.as_deref().map(decode).transpose()?.unwrap_or_default();
+    let signed = pending.call.signed_text(envelope).map_err(refused)?;
+    check_signature(scheme, &pending, signed.message(), &signature)?;
 
     let accounts = wallet_and_lane(service, pending.vector, pending.call.lane).await?;
     let [Some(account), lane_account @ ..] = accounts.as_slice() else {
@@ -303,7 +309,7 @@ pub(crate) async fn submit(service: &Service, request: Submit) -> Result<Value, 
     }
 
     let mut transaction = match <[u8; 64]>::try_from(signature.as_slice()) {
-        Ok(inline) if scheme == Scheme::Ed25519 => pending.call.signed_transaction(&inline).map_err(refused)?,
+        Ok(inline) if scheme == Scheme::Ed25519 => signed.transaction(&inline).map_err(refused)?,
         _ => pending.call.transaction.clone(),
     };
     transaction.budget = match pending.relay {
@@ -362,13 +368,14 @@ fn with_field(mut answer: Value, name: &str, value: Value) -> Value {
     answer
 }
 
-/// Checks the signature over the previewed text before the service builds a transaction for it.
-fn check_signature(scheme: Scheme, pending: &Pending, signature: &[u8]) -> Result<(), ServiceError> {
+/// Checks the signature over the previewed text, raw or in its envelope, before the service builds a
+/// transaction for it.
+fn check_signature(scheme: Scheme, pending: &Pending, message: &[u8], signature: &[u8]) -> Result<(), ServiceError> {
     let valid = match scheme {
         Scheme::Ed25519 => <[u8; 64]>::try_from(signature)
             .map_err(|_| refused("an Ed25519 signature has 64 bytes"))
-            .map(|bytes| Signature::from(bytes).verify(&pending.call.key, pending.call.text.as_bytes()))?,
-        Scheme::MlDsa44 => verify_public_key(&pending.call.key, pending.call.text.as_bytes(), signature).is_ok(),
+            .map(|bytes| Signature::from(bytes).verify(&pending.call.key, message))?,
+        Scheme::MlDsa44 => verify_public_key(&pending.call.key, message, signature).is_ok(),
     };
 
     valid.then_some(()).ok_or_else(|| refused("the signature does not match the Vector preview"))

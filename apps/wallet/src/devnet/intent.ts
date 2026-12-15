@@ -12,7 +12,7 @@ import type { ReviewedVectorText, VectorApproval, VectorServiceChoices } from "@
 import { VerifyError } from "@intents/verifier";
 import { CLUSTER } from "@/devnet/config";
 import { fail, sendingMessage } from "@/devnet/errors";
-import { signOwnerText } from "@/devnet/owner";
+import { type OwnerTextSignature, signOwnerText } from "@/devnet/owner";
 import { landAsPayer, type Payer, routeOf } from "@/devnet/payer";
 import { confirm, sendTransaction } from "@/devnet/rpc";
 import type { Session } from "@/devnet/session";
@@ -150,7 +150,7 @@ export interface Ran {
 }
 
 /// The owner's wallet signs the text that the page showed.
-export function signPlanned(planned: Planned, session: Session): Promise<Uint8Array> {
+export function signPlanned(planned: Planned, session: Session): Promise<OwnerTextSignature> {
   return signOwnerText(session.owner, planned.text.text);
 }
 
@@ -158,12 +158,12 @@ export function signPlanned(planned: Planned, session: Session): Promise<Uint8Ar
 export async function run(
   planned: Planned,
   session: Session,
-  signature: Uint8Array,
+  signed: OwnerTextSignature,
   newKeys: readonly NewKey[]
 ): Promise<Ran> {
-  const submitted = await submitText(planned.preview.preview, signature);
+  const submitted = await submitText(planned.preview.preview, signed);
   const answer = { ...submitted };
-  const textSignature = toBase64(signature);
+  const textSignature = toBase64(signed.signature);
 
   if (planned.relay) {
     if (submitted.signature === null)
@@ -174,7 +174,7 @@ export async function run(
     return { signatures: [submitted.signature], textSignature, answer };
   }
 
-  const approval = { commitment: planned.commitment, signature: base58(signature) };
+  const approval = { commitment: planned.commitment, signature: base58(signed.signature) };
   const coSigning = newKeys.length === 0 ? null : { newKeys, approval };
 
   return { signatures: await landUnrelayed(session, submitted, coSigning), textSignature, answer };

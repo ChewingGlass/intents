@@ -3,8 +3,58 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 import { Verifier, VerifyError } from "#/index";
-import { parseLanded, parseOwnerMessages, parseRpcResponse, parseStep } from "#/responses";
+import {
+  parseLanded,
+  parseOwnerMessages,
+  parseRpcResponse,
+  parseSignedVectorText,
+  parseStep,
+} from "#/responses";
 import { getMultipleAccounts } from "#/rpc";
+
+test("the module reads the raw text and an off-chain message of it, and refuses other bytes", async () => {
+  const verifier = await Verifier.load(
+    await readFile(new URL("../wasm/verifier.wasm", import.meta.url))
+  );
+  const owner = "11111111111111111111111111111112";
+  const key = [0, ...new Array<number>(30).fill(0), 1];
+  const text = "send 1 SOL";
+  const encoded = new TextEncoder().encode(text);
+  const wire = [1, 1, ...key];
+  const enveloped = Uint8Array.from([
+    0xff,
+    ...new TextEncoder().encode("solana offchain"),
+    ...wire,
+    ...encoded,
+  ]);
+
+  assert.deepEqual(verifier.vectorSignedMessage(owner, text, encoded), {
+    signedForm: { kind: "text" },
+    hardwareReadable: true,
+  });
+  assert.deepEqual(verifier.vectorSignedMessage(owner, text, enveloped).signedForm, {
+    kind: "offchainV1",
+    signers: [owner],
+  });
+  assert.throws(
+    () => verifier.vectorSignedMessage(owner, "send 2 SOL", enveloped),
+    (error: unknown) => error instanceof VerifyError && error.code === "signedMessage"
+  );
+});
+
+test("a signed form answer parses only with a known form", () => {
+  assert.deepEqual(
+    parseSignedVectorText({
+      signedForm: { kind: "offchainV1", signers: ["a"] },
+      hardwareReadable: false,
+    }),
+    { signedForm: { kind: "offchainV1", signers: ["a"] }, hardwareReadable: false }
+  );
+  assert.throws(
+    () => parseSignedVectorText({ signedForm: { kind: "offchainV2" }, hardwareReadable: true }),
+    (error: unknown) => error instanceof VerifyError && error.code === "badOutput"
+  );
+});
 
 test("the rebuilt module preserves its exports and the public verifier API", async () => {
   const bytes = await readFile(new URL("../wasm/verifier.wasm", import.meta.url));
@@ -19,6 +69,7 @@ test("the rebuilt module preserves its exports and the public verifier API", asy
     "program_address",
     "registry_interface",
     "intent_amounts",
+    "vector_signed_message",
     "output",
   ];
   assert.ok(required.every((name) => exports.includes(name)));

@@ -4,13 +4,16 @@
 //! renders from the same transaction.
 //!
 //! The form leaves out what `submit` sets after the review: the blockhash, the ComputeBudget
-//! instructions, the message account of `Verify` and the owner's signature. The message account is
-//! a hash of the transaction, and `Verify` fails when it is wrong.
+//! instructions, the message account of `Verify`, the envelope and the owner's signature. The message
+//! account is a hash of the transaction, and `Verify` fails when it is wrong. The envelope changes
+//! only the bytes that the signature covers, so a wrong envelope makes `Verify` fail.
 
 use core::fmt;
 
 use intents_planner::{Budget, Transaction};
 use intents_spec::Address;
+
+use super::signed_text::ENVELOPE_LENGTH;
 
 /// The message account of `Verify` before `bind_message` sets it.
 pub const MESSAGE_PLACEHOLDER: Address = Address([255; 32]);
@@ -22,6 +25,7 @@ pub enum ApprovalError {
     NoVerify,
     NoMessageAccount,
     NoSignature,
+    NoEnvelope,
     /// A co-signed transaction pays no priority fee, because the form leaves out the budget.
     PriorityFee,
 }
@@ -32,6 +36,7 @@ impl fmt::Display for ApprovalError {
             Self::NoVerify => "the transaction has no Vector Verify",
             Self::NoMessageAccount => "the Vector Verify has no message account",
             Self::NoSignature => "the Vector Verify holds no Ed25519 signature",
+            Self::NoEnvelope => "the Vector Verify holds no whole envelope",
             Self::PriorityFee => "a co-signed Vector transaction pays no priority fee",
         };
 
@@ -64,11 +69,12 @@ impl ReviewedVector {
     }
 }
 
-/// A submitted Vector transaction: its reviewed form and the owner's Ed25519 signature, which
-/// `Verify` holds at the end of its data.
+/// A submitted Vector transaction: its reviewed form, the envelope of the text, and the owner's
+/// Ed25519 signature, which `Verify` holds at the end of its data.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SignedVector {
     pub reviewed: ReviewedVector,
+    pub envelope: Vec<u8>,
     pub signature: [u8; 64],
 }
 
@@ -82,8 +88,13 @@ impl SignedVector {
         let verify = unsigned.instructions.iter_mut().find(|ix| !ix.is_budget()).ok_or(ApprovalError::NoVerify)?;
         let start = verify.data.len().checked_sub(ED25519_SIGNATURE).ok_or(ApprovalError::NoSignature)?;
         let signature = verify.data.split_off(start).try_into().map_err(|_| ApprovalError::NoSignature)?;
+        let length = verify.data.get(ENVELOPE_LENGTH).and_then(|length| <[u8; 2]>::try_from(length).ok());
+        let length = usize::from(u16::from_le_bytes(length.ok_or(ApprovalError::NoEnvelope)?));
+        let end = ENVELOPE_LENGTH.end.checked_add(length).filter(|end| *end <= verify.data.len());
+        let held = ENVELOPE_LENGTH.start..end.ok_or(ApprovalError::NoEnvelope)?;
+        let envelope = verify.data.splice(held, [0, 0]).skip(ENVELOPE_LENGTH.len()).collect();
 
-        Ok(Self { reviewed: ReviewedVector::of_unsigned(&unsigned)?, signature })
+        Ok(Self { reviewed: ReviewedVector::of_unsigned(&unsigned)?, envelope, signature })
     }
 }
 
@@ -103,7 +114,7 @@ mod tests {
     }
 
     fn unsigned() -> Transaction {
-        let mut verify = instruction(9, vec![0, 1, 2]);
+        let mut verify = instruction(9, [&[0; 11][..], &[1, 2]].concat());
         verify.accounts[MESSAGE_ACCOUNT].address = MESSAGE_PLACEHOLDER;
 
         Transaction {
@@ -130,6 +141,22 @@ mod tests {
 
         assert_eq!(signed.reviewed, ReviewedVector::of_unsigned(&unsigned()).unwrap());
         assert_eq!(signed.signature, SIGNATURE);
+        assert!(signed.envelope.is_empty());
+    }
+
+    /// The envelope leaves the form, so an enveloped submit has the form that the owner reviewed.
+    #[test]
+    fn an_enveloped_submit_has_the_reviewed_form_and_its_envelope() {
+        let mut enveloped = submitted();
+        enveloped.instructions[0].data.splice(9..11, [3, 0, 1, 5, 6]);
+        let signed = SignedVector::split(&enveloped).unwrap();
+
+        assert_eq!(signed.reviewed, ReviewedVector::of_unsigned(&unsigned()).unwrap());
+        assert_eq!((signed.envelope, signed.signature), (vec![1, 5, 6], SIGNATURE));
+
+        let mut truncated = submitted();
+        truncated.instructions[0].data.splice(9..11, [9, 0]);
+        assert_eq!(SignedVector::split(&truncated), Err(ApprovalError::NoEnvelope));
     }
 
     /// A changed instruction, fee payer or account changes the form. A priority fee is refused.

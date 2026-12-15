@@ -187,15 +187,15 @@ mod tests {
         Address(keypair.pubkey().to_bytes())
     }
 
-    /// A Vector-shaped transaction: a Verify with `signature` after its data, whose message account
-    /// is `message`, then a passthrough that `mint` signs.
+    /// A Vector-shaped transaction: a Verify with an empty envelope and `signature` after its data,
+    /// whose message account is `message`, then a passthrough that `mint` signs.
     fn launch(fee_payer: &Keypair, mint: &Keypair, message: Address, signature: &[u8]) -> Transaction {
         let meta = |address, role| intents_planner::AccountMeta { address, role };
         let readonly = |address| meta(address, intents_spec::AccountRole::Readonly);
         let verify = Instruction {
             program: PROGRAM,
             accounts: vec![readonly(Address([2; 32])), readonly(message)],
-            data: [&[0][..], signature].concat(),
+            data: [&[0; 11][..], &[3], signature].concat(),
         };
         let passthrough = Instruction {
             program: Address([8; 32]),

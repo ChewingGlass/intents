@@ -6,7 +6,7 @@
 // a shared scope for its own scope and joins one again with a Migrate, and a Migrate rotates a key.
 // An ML-DSA-44 owner creates a wallet with its own scope. The owner signs the text of a SOL transfer
 // from each wallet. The transfer lands once with an external fee payer, and once through Kora when the
-// service runs a relay. Each owner then cancels its unsent texts, and a text that the Ed25519 owner
+// service runs a relay. The Ed25519 owner also signs one transfer inside a Solana off-chain message. Each owner then cancels its unsent texts, and a text that the Ed25519 owner
 // signed before fails.
 //
 // On a surfnet (`e2e/run-all.sh vector.mjs`, or after `e2e/vector-programs.mjs`) the script starts
@@ -28,6 +28,8 @@ import { parseArgs } from "node:util";
 import { keypairFile, meta, newSigner, send } from "../devnet/transactions.mjs";
 // biome-ignore lint/style/noRestrictedImports: The intents scripts have no package, so Node loads the generated keys by path.
 import { GeneratedKey } from "../packages/intents-client/src/new-keys.ts";
+// biome-ignore lint/style/noRestrictedImports: The intents scripts have no package, so Node loads the helper by path.
+import { signedFormWire, vectorEnvelope } from "../packages/intents-client/src/owner-signature.ts";
 // biome-ignore lint/style/noRestrictedImports: The intents scripts have no package, so Node loads the helper by path.
 import { ownScopeEditPlan } from "../packages/intents-client/src/own-scope.ts";
 // biome-ignore lint/style/noRestrictedImports: The intents scripts have no package, so Node loads the key source by path.
@@ -201,9 +203,9 @@ async function landSubmitted(submitted, payer) {
   return landed;
 }
 
-/// The owner signs the text of a transfer from `wallet`. An external fee payer sends it, or Kora
-/// does with `relay`. It answers the signature.
-async function transfer({ owner, payer, wallet, relay }) {
+/// The owner signs the text of a transfer from `wallet`, raw or with `enveloped` inside an off-chain
+/// message. An external fee payer sends it, or Kora does with `relay`. It answers the signature.
+async function transfer({ owner, payer, wallet, relay, enveloped = false }) {
   const to = (await textSigner()).address;
   const plan = {
     spec: "sdp-intents@2",
@@ -229,12 +231,13 @@ async function transfer({ owner, payer, wallet, relay }) {
   );
   console.log(prepared.text);
 
-  const signature = Buffer.from(await owner.sign(new TextEncoder().encode(prepared.text))).toString(
-    "base64"
-  );
+  const signed = enveloped
+    ? await offchainSigned(owner, prepared.text)
+    : { signature: await owner.sign(new TextEncoder().encode(prepared.text)), envelope: undefined };
   const submitted = await call(SERVICE, "/v1/vector-wallets/submit", {
     preview: prepared.preview,
-    signature,
+    signature: Buffer.from(signed.signature).toString("base64"),
+    ...(signed.envelope === undefined ? {} : { envelope: signed.envelope }),
   });
   const landed = relay
     ? await confirmed(submitted.signature)
@@ -246,6 +249,32 @@ async function transfer({ owner, payer, wallet, relay }) {
   );
 
   return landed;
+}
+
+/// The owner signs `text` inside a Solana off-chain message v0, as a Ledger signs it. The verifier
+/// reads the signed bytes back to the envelope that the submit carries.
+async function offchainSigned(owner, text) {
+  const content = new TextEncoder().encode(text);
+  const form = { kind: "offchainV0", applicationDomain: SYSTEM, format: 1, signers: [owner.address] };
+  const length = Buffer.alloc(2);
+  length.writeUInt16LE(content.length);
+  const signedMessage = Uint8Array.from([
+    ...Buffer.from("\xffsolana offchain", "latin1"),
+    ...signedFormWire(form),
+    ...length,
+    ...content,
+  ]);
+  const signature = await owner.sign(signedMessage);
+  const verifier = await Verifier.load(
+    readFileSync(new URL("../packages/intents-verifier/wasm/verifier.wasm", import.meta.url))
+  );
+  const envelope = vectorEnvelope(verifier, owner.address, text, { signature, signedMessage });
+  expect(
+    envelope === Buffer.from(signedFormWire(form)).toString("base64"),
+    "the verifier reads the off-chain message back to its envelope"
+  );
+
+  return { signature, envelope };
 }
 
 const SOL_LINE = (name, text) => text.match(new RegExp(`^${name}: (?:up to )?(\\d+\\.\\d+) SOL`, "m"));
@@ -463,6 +492,9 @@ async function openWallet(owner, payer) {
     `send with the external fee payer: ${await transfer({ owner, payer, wallet: created, relay: false })}`
   );
   console.log(`send through Kora: ${await transfer({ owner, payer, wallet: created, relay: true })}`);
+  console.log(
+    `send signed through an off-chain message: ${await transfer({ owner, payer, wallet: created, relay: false, enveloped: true })}`
+  );
   console.log(`label through Kora: ${await relayedLabel({ owner, wallet: created })}`);
 
   const unsent = await unsentTransfer(owner, payer, created);

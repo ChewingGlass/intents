@@ -73,8 +73,8 @@ export async function cancelUnsentTexts(session: Session): Promise<string> {
   if (prepared.text !== text)
     return fail({ kind: "wallet", reason: "The service returned another cancel text." });
 
-  const signature = await signOwnerText(session.owner, text);
-  const landed = await landUnrelayed(session, await submitText(prepared.preview, signature));
+  const signed = await signOwnerText(session.owner, text);
+  const landed = await landUnrelayed(session, await submitText(prepared.preview, signed));
 
   return landed.at(-1) ?? fail({ kind: "wallet", reason: "The cancel did not land." });
 }

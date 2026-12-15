@@ -24,6 +24,7 @@ use crate::token::{associated_token_account, set_mint, set_token_account, token_
 mod administration;
 mod book_change;
 mod cancel;
+mod envelope;
 pub(crate) mod guard;
 mod host;
 pub(crate) mod mldsa44;

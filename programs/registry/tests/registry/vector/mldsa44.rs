@@ -312,17 +312,21 @@ fn an_expand_with_the_padding_changed_or_on_another_account_fails() {
     assert!(ready.send(&[expand]).is_err());
 }
 
+/// The verifier refuses any envelope, a well-formed off-chain message header among them.
 #[test]
 fn an_envelope_fails() {
-    let mut ready = Ready::new();
-    let mut transaction = ready.signed(sign);
-    let verify = &mut transaction[verify_position()];
-    assert_eq!(verify.data.get(1..9), Some(&NOW.to_le_bytes()[..]));
-    assert_eq!(verify.data.get(9..11), Some(&[0, 0][..]));
-    let envelope = [1u8, 2, 3];
-    let enveloped = [&verify.data[..9], &[3, 0], &envelope[..], &verify.data[11..]].concat();
-    verify.data = enveloped;
-    ready.assert_refused(&transaction, ProgramError::InvalidInstructionData);
+    let well_formed = intents_bunker_text::offchain::v1_wire(&[[1; 32]]);
+
+    for envelope in [vec![1u8, 2, 3], well_formed] {
+        let mut ready = Ready::new();
+        let mut transaction = ready.signed(sign);
+        let verify = &mut transaction[verify_position()];
+        assert_eq!(verify.data.get(1..9), Some(&NOW.to_le_bytes()[..]));
+        assert_eq!(verify.data.get(9..11), Some(&[0, 0][..]));
+        let length = u16::try_from(envelope.len()).unwrap().to_le_bytes();
+        verify.data = [&verify.data[..9], &length, &envelope, &verify.data[11..]].concat();
+        ready.assert_refused(&transaction, ProgramError::InvalidInstructionData);
+    }
 }
 
 #[test]

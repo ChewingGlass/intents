@@ -66,7 +66,7 @@ beforeEach(() => {
   calls.findWallets.mockResolvedValue([]);
   calls.accountToStart.mockReturnValue(null);
   calls.planIntents.mockResolvedValue({ planned: true });
-  calls.signPlanned.mockResolvedValue(new Uint8Array([1]));
+  calls.signPlanned.mockResolvedValue({ signature: new Uint8Array([1]), envelope: undefined });
   calls.run.mockResolvedValue({ signatures: ["sig"] });
 });
 

@@ -348,12 +348,9 @@ impl VectorCall {
         })
     }
 
+    /// The transaction of an owner who signed the raw text.
     pub fn signed_transaction(&self, signature: &[u8; 64]) -> Result<Transaction, String> {
-        let mut transaction = self.transaction.clone();
-        let verify = transaction.instructions.first_mut().ok_or("missing Vector Verify")?;
-        verify.data.extend_from_slice(signature);
-
-        Ok(transaction)
+        self.signed_text(Vec::new())?.transaction(signature)
     }
 }
 

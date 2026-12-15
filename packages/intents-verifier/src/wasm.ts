@@ -12,6 +12,7 @@ interface Exports {
   ownerMessages: (() => number) | null;
   programAddress(): number;
   vectorRelay(): number;
+  vectorSignedMessage(): number;
   output(): number;
 }
 
@@ -37,6 +38,7 @@ function exportsOf(instance: WebAssembly.Instance): Exports {
     owner_messages,
     program_address,
     vector_relay,
+    vector_signed_message,
     output,
   } = instance.exports;
 
@@ -50,6 +52,7 @@ function exportsOf(instance: WebAssembly.Instance): Exports {
     typeof intent_amounts !== "function" ||
     typeof program_address !== "function" ||
     typeof vector_relay !== "function" ||
+    typeof vector_signed_message !== "function" ||
     typeof output !== "function"
   ) {
     throw new VerifyError("noModule", "the module is not the SDP verifier");
@@ -66,6 +69,7 @@ function exportsOf(instance: WebAssembly.Instance): Exports {
     ownerMessages: typeof owner_messages === "function" ? () => Number(owner_messages()) : null,
     programAddress: () => Number(program_address()),
     vectorRelay: () => Number(vector_relay()),
+    vectorSignedMessage: () => Number(vector_signed_message()),
     output: () => Number(output()),
   };
 }
@@ -78,7 +82,8 @@ type Entry =
   | "intentAmounts"
   | "ownerMessages"
   | "programAddress"
-  | "vectorRelay";
+  | "vectorRelay"
+  | "vectorSignedMessage";
 
 export class WasmModule {
   readonly #exports: Exports;

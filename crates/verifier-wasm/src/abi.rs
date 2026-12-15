@@ -7,6 +7,7 @@ use crate::owner_messages::owner_messages_json_answer;
 use crate::registry_interface::registry_interface_json;
 use crate::relay::vector_relay_json_answer;
 use crate::signing_review::signing_review_json;
+use crate::vector_signed_message::vector_signed_message_json;
 use crate::verification::step_json;
 /// The input that JavaScript writes and the output that it reads. Both live in the module's memory,
 /// so JavaScript reads them through a pointer.
@@ -87,6 +88,15 @@ pub extern "C" fn intent_amounts() -> usize {
 #[no_mangle]
 pub extern "C" fn vector_relay() -> usize {
     let answer = vector_relay_json_answer(&INPUT.lock().unwrap_or_else(PoisonError::into_inner)).to_string();
+    write_output(answer)
+}
+
+/// The form of the bytes that a Vector owner's wallet signed for a text, and returns the length of its
+/// JSON. The input of this call is JSON, not the layout above.
+#[allow(unsafe_code, reason = "a WebAssembly export needs `#[no_mangle]`")]
+#[no_mangle]
+pub extern "C" fn vector_signed_message() -> usize {
+    let answer = vector_signed_message_json(&INPUT.lock().unwrap_or_else(PoisonError::into_inner)).to_string();
     write_output(answer)
 }
 

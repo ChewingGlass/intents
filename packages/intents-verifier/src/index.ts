@@ -13,6 +13,8 @@ export type {
   ReviewedFlowStep,
   ReviewedVectorText,
   ShieldedStatement,
+  SignedForm,
+  SignedVectorText,
   VectorApproval,
   VectorServiceChoices,
   VerifiedIntent,

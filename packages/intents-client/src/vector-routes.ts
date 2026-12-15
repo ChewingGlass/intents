@@ -105,10 +105,15 @@ export interface PreparedVectorCancel {
   lane: string | null;
 }
 
-/** The signature is base64: 64 bytes for Ed25519, 2,420 bytes for ML-DSA-44. */
+/**
+ * The signature is base64: 64 bytes for Ed25519, 2,420 bytes for ML-DSA-44. `envelope` is the base64
+ * header of the off-chain message that an Ed25519 owner's wallet signed around the text, as
+ * `vectorEnvelope` builds it. Without it, the owner signed the raw text.
+ */
 export interface SubmitVectorIntentRequest {
   preview: string;
   signature: string;
+  envelope?: string;
 }
 
 export interface SubmittedVectorIntent {

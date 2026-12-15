@@ -8,6 +8,7 @@ import {
   parseOwnerMessages,
   parseProgramAddress,
   parseRegistryInterface,
+  parseSignedVectorText,
   parseStep,
 } from "#/responses";
 import { getMultipleAccounts } from "#/rpc";
@@ -19,6 +20,7 @@ import type {
   LandedIntentOutputs,
   OwnerMessages,
   ReviewedVectorText,
+  SignedVectorText,
   VectorApproval,
   VerifiedTransaction,
   VerifyStep,
@@ -77,6 +79,16 @@ export class Verifier {
   /// requires the service's text byte for byte. A wallet signs only `text` of the answer.
   reviewVectorText(request: VectorTextReviewRequest, rpc: SigningRpc): Promise<ReviewedVectorText> {
     return reviewVectorText(this.#module, request, rpc);
+  }
+
+  /// The form of `signedMessage`, the bytes that the Ed25519 `owner`'s wallet signed for `text`: the
+  /// text, or an off-chain message of the text that names the owner. Any other bytes throw
+  /// `signedMessage`, whose message names what the wallet signed.
+  vectorSignedMessage(owner: string, text: string, signedMessage: Uint8Array): SignedVectorText {
+    const signed = btoa(String.fromCharCode(...signedMessage));
+    const input = new TextEncoder().encode(JSON.stringify({ owner, text, signedMessage: signed }));
+
+    return parseSignedVectorText(this.#module.call(input, "vectorSignedMessage"));
   }
 
   /// Refuses a submitted Vector transaction unless it is the reviewed one with the owner's

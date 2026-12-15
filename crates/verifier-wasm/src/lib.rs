@@ -41,11 +41,13 @@ mod signing_review;
 #[cfg(test)]
 mod tests;
 mod vector_review;
+mod vector_signed_message;
 mod vector_transaction;
 mod verification;
 
 pub use abi::{
-    input, intent_amounts, landed, output, owner_messages, registry_interface, signing_review, vector_relay, verify,
+    input, intent_amounts, landed, output, owner_messages, registry_interface, signing_review, vector_relay,
+    vector_signed_message, verify,
 };
 pub use input::{Input, InputError};
 pub use verification::{step, Step, StepError};

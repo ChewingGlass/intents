@@ -1,11 +1,14 @@
 // The owner's wallet as the page uses it. It signs the text of a Vector account, and it may sign one
-// transaction that moves its own SOL. The Vector verifier checks the signature over the raw text, so
-// a wallet that signs other bytes, such as a Ledger's off-chain message, is refused here.
+// transaction that moves its own SOL. The Ed25519 verifier checks the signature over the raw text or
+// over a Solana off-chain message of it, as a Ledger signs it. The ML-DSA-44 verifier takes only the
+// raw text.
 
 import type { WalletSignature } from "@intents/client/owner-signature";
 import { OWNER_ML_DSA_44 } from "@intents/owner-keys/signers/ml-dsa-44";
+import { VerifyError } from "@intents/verifier";
 
 import { utf8 } from "@/devnet/bytes";
+import { vectorEnvelopeOf } from "@/devnet/verifier";
 
 /// The owner's key scheme. Each scheme has its own text verifier program.
 export const OWNER_ED25519 = 0;
@@ -37,15 +40,35 @@ export interface OwnerSigner {
   signOwnTransaction: ((transaction: Uint8Array) => Promise<Uint8Array>) | null;
 }
 
-/// The owner's signature of `text`, which must cover exactly the bytes of `text`.
-export async function signOwnerText(owner: OwnerSigner, text: string): Promise<Uint8Array> {
-  const { signature, signedMessage } = await owner.sign(text);
+/// The owner's signature of a text, and the base64 envelope of the off-chain message that the wallet
+/// signed around it. The envelope is `undefined` when the wallet signed the raw text.
+export interface OwnerTextSignature {
+  signature: Uint8Array;
+  envelope: string | undefined;
+}
+
+/// The owner's signature of `text`. The wallet signed the raw text, or an Ed25519 wallet signed an
+/// off-chain message of the text that names the owner. The page refuses any other bytes.
+export async function signOwnerText(owner: OwnerSigner, text: string): Promise<OwnerTextSignature> {
+  const signed = await owner.sign(text);
   const expected = utf8(text);
   const same =
-    signedMessage.length === expected.length &&
-    signedMessage.every((byte, index) => byte === expected[index]);
-  if (!same)
-    throw new Error(`${owner.wallet.name} signed bytes other than the text, so the page stops.`);
+    signed.signedMessage.length === expected.length &&
+    signed.signedMessage.every((byte, index) => byte === expected[index]);
+  if (same) return { signature: signed.signature, envelope: undefined };
 
-  return signature;
+  const refused = `${owner.wallet.name} signed bytes other than the text, so the page stops.`;
+  if (owner.kind !== OWNER_ED25519) throw new Error(refused);
+
+  try {
+    return {
+      signature: signed.signature,
+      envelope: await vectorEnvelopeOf(owner.address, text, signed),
+    };
+  } catch (error) {
+    if (error instanceof VerifyError && error.code === "signedMessage")
+      throw new Error(`${owner.wallet.name} signed ${error.message}, so the page stops.`);
+
+    throw error;
+  }
 }
