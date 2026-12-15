@@ -20,6 +20,8 @@ pub enum VectorTextError {
     CancelNotAlone,
     /// The owner's signature does not cover the cancel text at the nonce that the cancel moves.
     CancelSignature,
+    /// A relayed cancel of a wallet whose scope is shared, not editable, or guarded.
+    CancelRelayScope,
 }
 
 impl VectorTextError {
@@ -33,6 +35,7 @@ impl VectorTextError {
             Self::CancelArguments => 8,
             Self::CancelNotAlone => 9,
             Self::CancelSignature => 10,
+            Self::CancelRelayScope => 11,
         }
     }
 }
@@ -58,6 +61,7 @@ mod tests {
             (VectorTextError::CancelArguments, 8),
             (VectorTextError::CancelNotAlone, 9),
             (VectorTextError::CancelSignature, 10),
+            (VectorTextError::CancelRelayScope, 11),
         ];
 
         assert!(codes.iter().all(|(error, code)| error.code() == *code));

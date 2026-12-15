@@ -184,17 +184,12 @@ impl VectorLayout<'_> {
             return Err("the Verify names another wallet, verifier, registry or nonce".to_owned());
         }
 
-        let buffer = match wallet.key.len() {
-            32 => None,
-            _ => Some(signature_buffer(&wallet.verifier, fee_payer)?),
-        };
         let guard = self
             .guard
             .into_iter()
             .flat_map(|guard| [guard.program, guard.config, guard.counter, wallet.addresses.system]);
-        let fixed: Vec<Address> = buffer.into_iter().chain([self.scope]).chain(guard).collect();
-        let check_accounts =
-            rest.strip_prefix(fixed.as_slice()).ok_or("the Verify names another signature buffer, scope or guard")?;
+        let after_signature: Vec<Address> = [self.scope].into_iter().chain(guard).collect();
+        let check_accounts = signature_location(wallet, fee_payer, rest, &after_signature)?;
 
         let (&[tag], data) = verify.data.split_first_chunk::<1>().ok_or("the Verify has no data")?;
         let (issued_at, data) = data.split_first_chunk::<8>().ok_or("the Verify has no issue time")?;
@@ -302,6 +297,26 @@ fn relay_payment(
         }
         _ => Err("the relay payment is not one System transfer from the wallet to the fee payer".to_owned()),
     }
+}
+
+/// The check accounts after the fixed ones. An ML-DSA-44 `Verify` holds its signature inline, or names
+/// the signature buffer of the fee payer before the scope. A buffer of another writer is refused.
+fn signature_location<'a>(
+    wallet: &VectorWallet<'_>,
+    fee_payer: &Address,
+    rest: &'a [Address],
+    after_signature: &[Address],
+) -> Result<&'a [Address], String> {
+    let buffered = match wallet.key.len() {
+        32 => None,
+        _ => Some(signature_buffer(&wallet.verifier, fee_payer)?),
+    };
+    let with_buffer = buffered.and_then(|buffer| rest.strip_prefix(&[buffer][..]));
+
+    with_buffer
+        .or(Some(rest))
+        .and_then(|accounts| accounts.strip_prefix(after_signature))
+        .ok_or_else(|| "the Verify names another signature buffer, scope or guard".to_owned())
 }
 
 fn sysvar() -> Result<Address, String> {

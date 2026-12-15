@@ -225,14 +225,19 @@ impl WireMessage {
         }
     }
 
+    /// The most bytes that a signed transaction of this version holds.
+    pub fn size_limit(&self) -> usize {
+        match self.version() {
+            MessageVersion::V1 => v1::MAX_TRANSACTION_SIZE,
+            MessageVersion::Legacy | MessageVersion::V0 => PACKET_SIZE,
+        }
+    }
+
     /// Fails with `DoesNotFit` when the signed transaction is over its version's limit: 4,096 bytes
     /// for v1, and one packet for legacy and v0.
     pub fn check_size(&self) -> Result<(), MessageError> {
         let size = self.signed_len();
-        let max = match self.version() {
-            MessageVersion::V1 => v1::MAX_TRANSACTION_SIZE,
-            MessageVersion::Legacy | MessageVersion::V0 => PACKET_SIZE,
-        };
+        let max = self.size_limit();
 
         if size > max {
             return Err(PlanError::DoesNotFit { limit: Limit::Bytes, used: size, max }.into());

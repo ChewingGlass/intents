@@ -20,7 +20,8 @@
     "./own-scope": "./src/own-scope.ts",
     "./open-bunker": "./src/open-bunker.ts",
     "./vector-create-review": "./src/vector-create-review.ts",
-    "./v1-message": "./src/v1-message.ts"
+    "./v1-message": "./src/v1-message.ts",
+    "./vector-cancel-review": "./src/vector-cancel-review.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

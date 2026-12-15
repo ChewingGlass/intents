@@ -5,6 +5,7 @@ mod execution;
 mod relay;
 mod scheme;
 mod setup;
+mod slot;
 mod state;
 
 pub(crate) use cancel::{cancel, Cancel};

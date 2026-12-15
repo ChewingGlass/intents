@@ -9,8 +9,8 @@ use solana_signature::Signature;
 use intents_chain::Freshness;
 use intents_check_call::relay_payer::RELAY_BUDGET;
 use intents_check_call::vector::{
-    bind_message, derive_wallet, initialize_steps, GuardAccounts, MessageAge, VectorPrograms, VectorTerms,
-    VectorWallet, CLOCK_SKEW_SECONDS,
+    bind_message, derive_wallet, initialize_steps, GuardAccounts, MessageAge, SignatureSlot, VectorCall,
+    VectorPrograms, VectorTerms, VectorWallet, CLOCK_SKEW_SECONDS,
 };
 use intents_client::json::{base58, base64, from_base58};
 use intents_client::message::{MessageVersion, WireMessage};
@@ -30,6 +30,7 @@ use super::buffer::SignatureBuffer;
 use super::cancel::{read_lane, wallet_and_lane};
 use super::refused;
 use super::scheme::Scheme;
+use super::slot::slot_of;
 use super::state::{MigrationTarget, Pending};
 
 const MIGRATE_INTERFACE: &str = "chewing.glass/vector.migrate";
@@ -183,10 +184,6 @@ pub(crate) async fn prepare(service: &Service, request: Prepare) -> Result<Value
     let wallet = VectorWallet::read(programs, vector, account.owner, &account.data).map_err(refused)?;
     let scheme =
         Scheme::of_verifier(&programs, &wallet.verifier).ok_or_else(|| refused("unsupported Vector verifier"))?;
-    if scheme == Scheme::MlDsa44 && request.relay {
-        return Err(refused("the Vector relay takes Ed25519 owners, because it cannot write a signature buffer"));
-    }
-
     let scope = scope_address(&wallet.tail.scope, &wallet.addresses.system)?;
     let settings = scope_policy(service, scope, ScopeKind::of(&wallet.tail.scope), wallet.addresses.system).await?;
     let migration = migration_target(&request.plan)?;
@@ -213,10 +210,15 @@ pub(crate) async fn prepare(service: &Service, request: Prepare) -> Result<Value
         require_rent_funds(service, &system, cap, relay).await?;
     }
 
-    let terms = VectorTerms {
+    let tables = request.lookup_tables.iter().map(|text| address(text)).collect::<Result<Vec<_>, _>>()?;
+    if request.relay && !tables.is_empty() {
+        return Err(refused("the Vector relay takes a transaction without address lookup tables"));
+    }
+
+    let mut terms = VectorTerms {
         core: programs.core,
         wallet,
-        signature: scheme.signature_slot(),
+        signature: SignatureSlot::Inline,
         cluster: service.cluster,
         issued_at: now.saturating_sub(CLOCK_SKEW_SECONDS),
         now,
@@ -224,12 +226,26 @@ pub(crate) async fn prepare(service: &Service, request: Prepare) -> Result<Value
         relay,
         guard: settings.guard,
     };
-    let call = intents_check_call::vector::VectorCall::from_plans(&plans, &terms).map_err(refused)?;
-    let preview = base58(&intents_client::fresh_address());
-    let tables = request.lookup_tables.iter().map(|text| address(text)).collect::<Result<Vec<_>, _>>()?;
-    if request.relay && !tables.is_empty() {
-        return Err(refused("the Vector relay takes a transaction without address lookup tables"));
+    let mut call = VectorCall::from_plans(&plans, &terms).map_err(refused)?;
+    if scheme == Scheme::MlDsa44 {
+        let sized = submitted_transaction(&call.transaction, request.relay, &setup.instructions);
+        if slot_of(&sized, !tables.is_empty())? == SignatureSlot::Buffer {
+            if request.relay {
+                return Err(refused(
+                    "the transaction does not hold the ML-DSA-44 signature, and the relay cannot write a signature buffer; send it without the relay",
+                ));
+            }
+
+            terms.signature = SignatureSlot::Buffer;
+            call = VectorCall::from_plans(&plans, &terms).map_err(refused)?;
+        }
     }
+
+    if request.relay && scheme == Scheme::MlDsa44 && !call.new_signers.is_empty() {
+        return Err(refused("the relay co-signs new keys for Ed25519 owners only"));
+    }
+
+    let preview = base58(&intents_client::fresh_address());
 
     // The unsigned transaction that a wallet reviews the text against. A zero blockhash cannot land.
     let unsigned =
@@ -319,15 +335,8 @@ pub(crate) async fn submit(service: &Service, request: Submit) -> Result<Value, 
         return Err(refused("the Vector wallet changed after this preview"));
     }
 
-    let mut transaction = match <[u8; 64]>::try_from(signature.as_slice()) {
-        Ok(inline) if scheme == Scheme::Ed25519 => signed.transaction(&inline).map_err(refused)?,
-        _ => pending.call.transaction.clone(),
-    };
-    transaction.budget = match pending.relay {
-        true => RELAY_BUDGET,
-        false => Budget::MAXIMUM,
-    };
-    transaction.instructions.splice(0..0, pending.preamble.iter().cloned());
+    let mut transaction =
+        submitted_transaction(&signed.transaction(&signature).map_err(refused)?, pending.relay, &pending.preamble);
     let tables = lookup_tables(&service.chain, &pending.tables).await?;
     let recent = match pending.relay {
         true => service.chain.latest_finalized_blockhash().await?,
@@ -361,7 +370,7 @@ pub(crate) async fn submit(service: &Service, request: Submit) -> Result<Value, 
         "lastValidBlockHeight": recent.last_valid_block_height,
         "coSigners": co_signers,
     });
-    if scheme == Scheme::Ed25519 {
+    if pending.call.signature == SignatureSlot::Inline {
         return Ok(answer);
     }
 
@@ -369,6 +378,19 @@ pub(crate) async fn submit(service: &Service, request: Submit) -> Result<Value, 
     let answer = with_field(answer, "signatureBufferMessages", json!(buffer.fill));
 
     Ok(with_field(answer, "closeMessageBytes", json!(buffer.close)))
+}
+
+/// The transaction that `submit` lands: the signed call with the relay's or the direct budget and the
+/// permissionless preamble in front.
+fn submitted_transaction(signed: &Transaction, relay: bool, preamble: &[Instruction]) -> Transaction {
+    let mut transaction = signed.clone();
+    transaction.budget = match relay {
+        true => RELAY_BUDGET,
+        false => Budget::MAXIMUM,
+    };
+    transaction.instructions.splice(0..0, preamble.iter().cloned());
+
+    transaction
 }
 
 fn with_field(mut answer: Value, name: &str, value: Value) -> Value {
@@ -482,18 +504,14 @@ fn configure(
 
     if relay {
         refuse_priority_fee(options)?;
-        let relay = service.relay.as_ref().ok_or_else(|| refused("no local Kora is configured"))?;
-        let fee = relay.fee();
-        let payer = base58(&relay.payer());
-        if fee.mint != Address::default()
-            || fee.recipient != relay.payer()
-            || payers.fee.as_ref().is_some_and(|requested| requested != &payer)
-        {
+        let quote = relay_quote(service)?;
+        let payer = base58(&quote.payer);
+        if payers.fee.as_ref().is_some_and(|requested| requested != &payer) {
             return Err(refused("a Vector relay quotes SOL to its own fee payer"));
         }
 
         payers.fee = Some(payer);
-        return Ok(Some(fee.amount));
+        return Ok(Some(quote.amount));
     }
 
     if payers.fee.is_none() {
@@ -503,15 +521,32 @@ fn configure(
     Ok(None)
 }
 
+/// The relay's fee in SOL and the fee payer that receives it.
+pub(super) struct RelayQuote {
+    pub(super) amount: NonZeroU64,
+    pub(super) payer: Address,
+}
+
+/// The configured quote. A Vector relay takes SOL, paid to its own fee payer.
+pub(super) fn relay_quote(service: &Service) -> Result<RelayQuote, ServiceError> {
+    let relay = service.relay.as_ref().ok_or_else(|| refused("no local Kora is configured"))?;
+    let fee = relay.fee();
+    if fee.mint != Address::default() || fee.recipient != relay.payer() {
+        return Err(refused("a Vector relay quotes SOL to its own fee payer"));
+    }
+
+    Ok(RelayQuote { amount: fee.amount, payer: relay.payer() })
+}
+
 /// The system wallet pays the rent and the relay fee, and keeps the rent-exempt minimum of an empty
 /// account. A wallet with less fails on chain, so the owner learns it before signing.
-async fn require_rent_funds(
+pub(super) async fn require_rent_funds(
     service: &Service,
     system: &Address,
     rent_cap: u64,
     relay: Option<NonZeroU64>,
 ) -> Result<(), ServiceError> {
-    if rent_cap == 0 {
+    if rent_cap == 0 && relay.is_none() {
         return Ok(());
     }
 
@@ -593,7 +628,7 @@ async fn scope_policy(
 }
 
 /// The registry account of a scope, or the reason it is not one.
-async fn scope_account(
+pub(super) async fn scope_account(
     service: &Service,
     address: &Address,
     kind: ScopeKind,

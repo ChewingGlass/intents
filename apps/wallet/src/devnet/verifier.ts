@@ -3,6 +3,11 @@
 
 import { vectorEnvelope, type WalletSignature } from "@intents/client/owner-signature";
 import {
+  type ReviewedCancel,
+  reviewVectorCancel as reviewCancel,
+  type VectorCancelRequest,
+} from "@intents/client/vector-cancel-review";
+import {
   DEVNET_VECTOR_PROGRAMS,
   type ReviewedVectorCreate,
   reviewVectorCreate as reviewCreate,
@@ -45,6 +50,13 @@ export async function reviewVectorCreate(
   request: Omit<VectorCreateRequest, "programs">
 ): Promise<ReviewedVectorCreate> {
   return reviewCreate(await verifier(), { ...request, programs: DEVNET_VECTOR_PROGRAMS });
+}
+
+/// The service's cancel transaction, read in the page. A refusal throws a `VectorCancelRefused`.
+export async function reviewVectorCancel(
+  request: Omit<VectorCancelRequest, "programs">
+): Promise<ReviewedCancel> {
+  return reviewCancel(await verifier(), { ...request, programs: DEVNET_VECTOR_PROGRAMS });
 }
 
 export async function readRegistryInterfaces(

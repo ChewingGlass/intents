@@ -85,19 +85,34 @@ mod tests {
         assert!(matches!(request, Ok(Request::Intent(args)) if args.issued_at == 5 && args.invocation == [3]));
     }
 
-    /// `apps/wallet/src/devnet/cancel.test.ts` pins the same two texts.
+    /// `apps/wallet/src/devnet/cancel.test.ts` pins the same texts.
     #[test]
     fn the_cancel_text_names_the_lane_and_has_no_window() {
         let lane = intents_spec::Address([1; 32]);
         let suffix = "\nNetwork: Devnet\nNonce: 8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR";
 
         assert_eq!(
-            vector_cancel_message(Cluster::Devnet, None, &[2; 32]),
+            vector_cancel_message(Cluster::Devnet, None, &[2; 32], None),
             alloc::format!("cancel every unsent text{suffix}")
         );
         assert_eq!(
-            vector_cancel_message(Cluster::Devnet, Some(&lane), &[2; 32]),
+            vector_cancel_message(Cluster::Devnet, Some(&lane), &[2; 32], None),
             alloc::format!("cancel every unsent text in lane 4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi{suffix}")
+        );
+    }
+
+    #[test]
+    fn a_relayed_cancel_text_has_the_relay_line_before_the_network() {
+        let recipient = intents_spec::Address([1; 32]);
+        let fee = intents_bunker_text::RelayFee {
+            mint: intents_spec::Address::default(),
+            amount: core::num::NonZeroU64::MIN.saturating_add(4_999),
+            recipient,
+        };
+
+        assert_eq!(
+            vector_cancel_message(Cluster::Devnet, None, &[2; 32], Some(&fee)),
+            "cancel every unsent text\nRelay: 0.000005 SOL to 4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi\nNetwork: Devnet\nNonce: 8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR"
         );
     }
 }

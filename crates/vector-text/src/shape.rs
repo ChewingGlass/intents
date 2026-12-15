@@ -49,17 +49,21 @@ impl<'a> Shape<'a> {
     }
 }
 
-/// A cancel is this `Verify` and its `Advance`. No `Passthrough` names the wallet, so nothing runs as it.
-pub fn check_cancel<T: Deref<Target = [u8]>>(
-    sysvar: &Instructions<T>,
+/// A cancel is this `Verify` and its `Advance`. A relayed cancel adds the `Passthrough` right after
+/// them, which this answers for the caller to check. No other `Passthrough` names the wallet.
+pub fn check_cancel<'a, T: Deref<Target = [u8]>>(
+    sysvar: &'a Instructions<T>,
     deployment: &Deployment<'_>,
     vector: &Address,
     nonce_or_vector: &Address,
-) -> ProgramResult {
-    check_verify_and_advance(sysvar, deployment, vector, nonce_or_vector)?;
+) -> Result<Option<Shape<'a>>, ProgramError> {
+    let has_lane = check_verify_and_advance(sysvar, deployment, vector, nonce_or_vector)?;
+    let paid = Shape::at(sysvar, deployment.vector, vector, has_lane, 2).ok();
 
-    check_other_vector_instructions(sysvar, deployment.vector, vector, 0)
-        .map_err(|_| VectorTextError::CancelNotAlone.into())
+    check_other_vector_instructions(sysvar, deployment.vector, vector, u8::from(paid.is_some()))
+        .map_err(|_| ProgramError::from(VectorTextError::CancelNotAlone))?;
+
+    Ok(paid)
 }
 
 /// Answers whether the `Advance` moves a lane rather than the main nonce.

@@ -185,7 +185,8 @@ pub fn check_relay_budget(transaction: &Transaction) -> Result<(), &'static str>
 }
 
 /// Returns the SOL fee of a Vector relay transaction with no payer access inside its spans.
-/// A flow pays the fee once, in the `Passthrough` of its last step. `transaction` is a decoded
+/// A flow pays the fee once, in the `Passthrough` of its last step. A cancel's `Passthrough` holds
+/// only the payment, and the verifier admits that shape only for a cancel. `transaction` is a decoded
 /// message, so its budget holds what its ComputeBudget instructions or its v1 header request.
 pub fn vector_fee(
     transaction: &Transaction,
@@ -227,6 +228,10 @@ pub fn vector_fee(
     let wallet = intents_registry_client::find_program_address(&[&vector.0], &programs.core)
         .map_err(|_| "invalid Vector system wallet")?;
     let span = SpanOf { vector, wallet, payer };
+    if staged.is_empty() && first.data.get(..4) == Some(&CANCEL_PASSTHROUGH[..]) {
+        return span.cancel_fee(first);
+    }
+
     let (last, unpaid) = steps.split_last().map_or((*first, Vec::new()), |(last, rest)| {
         (*last, core::iter::once(*first).chain(rest.iter().copied()).collect())
     });
@@ -245,7 +250,30 @@ struct SpanOf<'a> {
     payer: &'a Address,
 }
 
+/// A `Passthrough` that signs as the system wallet and makes one call.
+const CANCEL_PASSTHROUGH: [u8; 4] = [1, 1, 1, 1];
+
 impl SpanOf<'_> {
+    /// Reads the `Passthrough` of a relayed cancel: one payment and nothing else.
+    fn cancel_fee(&self, passthrough: &Instruction) -> Result<u64, &'static str> {
+        let bytes = passthrough.data.get(CANCEL_PASSTHROUGH.len()..).ok_or("wrong Vector relay cancel")?;
+        let [_, signer, accounts @ ..] = passthrough.accounts.as_slice() else {
+            return Err("missing Passthrough signer");
+        };
+        if signer.address != self.vector {
+            return Err("the Vector signer changed");
+        }
+
+        let mut cursor = intents_spec::cursor::ByteCursor::new(bytes, "truncated Passthrough");
+        let mut accounts = accounts;
+        let fee = next_vector_call(&mut cursor, &mut accounts)?;
+        if !cursor.rest().is_empty() || !accounts.is_empty() {
+            return Err("wrong Vector relay cancel");
+        }
+
+        self.fee_amount(&fee)
+    }
+
     /// Reads one `Passthrough`: its span, its `end_intent` and, when `pays_fee`, the payment that
     /// follows. Returns the payment's amount.
     fn check(&self, passthrough: &Instruction, pays_fee: bool) -> Result<Option<u64>, &'static str> {
@@ -398,6 +426,30 @@ mod tests {
 
         transaction.budget = Budget { compute_unit_limit: 1, heap_size: 0, ..RELAY_BUDGET };
         assert_eq!(fee_of(&transaction), Ok(5_000));
+    }
+
+    /// A relayed cancel pays the fee alone, for either verifier. A second call or another payment is
+    /// refused.
+    #[test]
+    fn a_relayed_cancel_pays_only_its_fee() {
+        let wallet = relay().wallet().unwrap();
+        let fee = crate::relay_fixture::transfer(wallet, PAYER, 5_000);
+        assert_eq!(fee_of(&relay().cancel().unwrap()), Ok(5_000));
+        assert_eq!(
+            fee_of(&relay().cancel_with(relay().programs.mldsa44, std::slice::from_ref(&fee)).unwrap()),
+            Ok(5_000)
+        );
+
+        let extra = crate::relay_fixture::transfer(wallet, Address([5; 32]), 1);
+        let refused = fee_of(&relay().cancel_with(relay().programs.ed25519, &[fee, extra]).unwrap());
+        assert!(refused.is_err());
+
+        let elsewhere = crate::relay_fixture::transfer(wallet, Address([5; 32]), 5_000);
+        let refused = fee_of(&relay().cancel_with(relay().programs.ed25519, std::slice::from_ref(&elsewhere)).unwrap());
+        assert_eq!(refused, Err("wrong Vector relay payment"));
+
+        let other_verifier = relay().cancel_with(Address([6; 32]), &[elsewhere]).unwrap();
+        assert_eq!(fee_of(&other_verifier), Err("wrong Vector relay programs"));
     }
 
     #[test]

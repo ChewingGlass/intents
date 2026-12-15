@@ -14,9 +14,9 @@ import {
   type VectorCreateRequest,
 } from "#/vector-create-review";
 import hosted from "./fixtures/hosted-creates.json";
+import { account, PAYER, v1Message } from "./test-messages";
 
 const PROGRAMS = DEVNET_VECTOR_PROGRAMS;
-const PAYER = base58(new Uint8Array(32).fill(9));
 const ED25519_KEY = base58(new Uint8Array(32).fill(7));
 const ML_DSA_KEY = toBase64(Uint8Array.from({ length: 1312 }, (_, at) => (at * 7 + 3) & 255));
 const SHARED_SCOPE = base58(new Uint8Array(32).fill(5));
@@ -29,78 +29,6 @@ beforeAll(async () => {
   verifier = await Verifier.load(
     readFileSync(new URL("../../intents-verifier/wasm/verifier.wasm", import.meta.url))
   );
-});
-
-type Account = { address: string; signer: boolean; writable: boolean };
-
-/// A v1 message of `instructions` that `payer` signs, as the service compiles it.
-function v1Message(
-  instructions: readonly DecodedInstruction[],
-  { computeUnitLimit = 1_400_000, priorityFee = 0n, extraSigner = false } = {}
-): string {
-  const roles = new Map<string, Account>([
-    [PAYER, { address: PAYER, signer: true, writable: true }],
-  ]);
-  const programs = instructions.map((instruction) => ({
-    address: instruction.program,
-    signer: false,
-    writable: false,
-  }));
-  for (const account of [...instructions.flatMap((i) => i.accounts), ...programs]) {
-    const known = roles.get(account.address);
-    roles.set(account.address, {
-      address: account.address,
-      signer: (known?.signer ?? false) || account.signer,
-      writable: (known?.writable ?? false) || account.writable,
-    });
-  }
-
-  if (extraSigner)
-    roles.set(SHARED_SCOPE, { address: SHARED_SCOPE, signer: true, writable: false });
-  const rank = (a: Account) => (a.signer ? 0 : 2) + (a.writable ? 0 : 1);
-  const accounts = [...roles.values()].sort((a, b) =>
-    a.address === PAYER ? -1 : b.address === PAYER ? 1 : rank(a) - rank(b)
-  );
-  const signers = accounts.filter((a) => a.signer);
-  const index = (address: string) => accounts.findIndex((a) => a.address === address);
-  const u32 = (value: number) => [
-    value & 255,
-    (value >> 8) & 255,
-    (value >> 16) & 255,
-    value >>> 24,
-  ];
-  const u64 = (value: bigint) =>
-    Array.from({ length: 8 }, (_, at) => Number((value >> BigInt(8 * at)) & 255n));
-  const bytes = [
-    0x81,
-    signers.length,
-    signers.filter((a) => !a.writable).length,
-    accounts.filter((a) => !a.signer && !a.writable).length,
-    ...u32(0b11111),
-    ...new Array(32).fill(1),
-    instructions.length,
-    accounts.length,
-    ...accounts.flatMap((a) => [...fromBase58(a.address)]),
-    ...u64(priorityFee),
-    ...u32(computeUnitLimit),
-    ...u32(64 * 1024 * 1024),
-    ...u32(256 * 1024),
-    ...instructions.flatMap((i) => [
-      index(i.program),
-      i.accounts.length,
-      i.data.length & 255,
-      i.data.length >> 8,
-    ]),
-    ...instructions.flatMap((i) => [...i.accounts.map((a) => index(a.address)), ...i.data]),
-  ];
-
-  return toBase64(Uint8Array.from(bytes));
-}
-
-const account = (address: string, signer: boolean, writable: boolean): Account => ({
-  address,
-  signer,
-  writable,
 });
 
 /// The addresses that a test derives with the verifier module, without the review.

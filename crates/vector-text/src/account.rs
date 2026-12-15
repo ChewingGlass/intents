@@ -62,6 +62,10 @@ impl<'a> Wallet<'a> {
         Ok(Address::new_from_array(scope.0))
     }
 
+    pub fn has_own_scope(&self) -> bool {
+        matches!(self.scope, VectorScope::Own)
+    }
+
     pub fn effective_nonce(&self, lane: Option<&AccountView>) -> Result<[u8; 32], ProgramError> {
         let main = self.main_nonce;
         let Some(lane) = lane else { return Ok(main) };

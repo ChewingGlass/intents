@@ -56,6 +56,24 @@ impl RelayFixture {
     }
 }
 
+impl RelayFixture {
+    /// A relayed cancel: its `Verify`, its `Advance`, and a `Passthrough` of `calls`.
+    pub fn cancel_with(&self, verifier: Address, calls: &[Instruction]) -> Result<Transaction, &'static str> {
+        let instructions = vec![
+            Instruction { program: verifier, accounts: vec![readonly(VECTOR)], data: vec![0] },
+            Instruction { program: self.programs.core, accounts: vec![writable(VECTOR)], data: vec![0] },
+            passthrough(self.programs.core, calls)?,
+        ];
+
+        Ok(Transaction { fee_payer: self.payer, instructions, budget: RELAY_BUDGET, priority_fee_lamports: 0 })
+    }
+
+    /// A relayed cancel that pays the fee and does nothing else.
+    pub fn cancel(&self) -> Result<Transaction, &'static str> {
+        self.cancel_with(self.programs.ed25519, &[transfer(self.wallet()?, self.payer, self.amount)])
+    }
+}
+
 pub fn transfer(from: Address, to: Address, lamports: u64) -> Instruction {
     Instruction {
         program: SYSTEM_PROGRAM,

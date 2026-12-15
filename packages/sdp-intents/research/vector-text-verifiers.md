@@ -272,8 +272,9 @@ Vector caps each Passthrough call at 64 accounts. The planner caps the whole tra
 into its next nonce. The verifier checks the signature over the rendered text for that nonce.
 `Advance` sets `valid_until` to `u64::MAX`. The registry enforces the text's UTC window.
 
-A cancel is `[compute budget] [verifier.Verify] [vector.Advance]`, with no `Passthrough` and no
-registry call. Its `Advance` moves the main nonce or one lane's nonce account.
+A cancel is `[compute budget] [verifier.Verify] [vector.Advance]`, with no registry call. Its
+`Advance` moves the main nonce or one lane's nonce account. A relayed cancel adds one `Passthrough`
+that holds only the System transfer of the relay fee from the system PDA to the fee payer.
 
 Each `Passthrough` has one signing address. A span of ordinary intent instructions uses the
 system PDA. A span of `Migrate`, `Withdraw`, `Close`, or `CloseNonce` calls uses the Vector
@@ -336,11 +337,18 @@ Every intent adds its scope next, before the registry check accounts. A later
 
 A cancel has an empty compact invocation and an `issued_at` of zero. Its accounts are the Vector
 account, the message address, the instructions sysvar and the nonce account. An ML-DSA-44
-signature buffer, if any, follows the nonce slot. A cancel takes no pause account, registry program or
-scope. The verifier requires `Advance` immediately after `Verify`. It refuses any other `Advance`
-and any `Passthrough` that names the wallet, with `CancelNotAlone`. It then checks the owner's
-signature over the cancel text. A failed check is `CancelSignature`. A nonzero `issued_at` or an
-extra account is `CancelArguments`.
+signature buffer, if any, follows the nonce slot. An unpaid cancel takes no pause account, registry
+program or scope. The verifier requires `Advance` immediately after `Verify`. It refuses any other
+`Advance` and any `Passthrough` that names the wallet, with `CancelNotAlone`. It then checks the
+owner's signature over the cancel text. A failed check is `CancelSignature`. A nonzero `issued_at`
+or an extra account is `CancelArguments`.
+
+A relayed cancel puts a `Passthrough` of the wallet immediately after `Advance`. It signs as the
+system PDA and makes one call: a System transfer from the system PDA to a writable signer of the
+transaction. Any other call is `CancelNotAlone`. The pause account and the scope follow the
+signature inputs. The verifier refuses the cancel while paused, and refuses a scope that is shared,
+not `editable`, or guarded with `CancelRelayScope`. The `Relay:` line of the cancel text names the
+transfer's amount and recipient.
 
 The invocation's built count fixes the boundary inside each `Passthrough`.
 The verifier requires `end_intent` at that boundary. One SOL transfer may follow it, in a single
@@ -381,7 +389,8 @@ advance of the main nonce invalidates the signed text.
 [Advance](https://github.com/blueshift-gg/vector/blob/4a6177ecf1fe335c7172674c7c448b2b55312e51/programs/vector/src/instructions/advance.rs))
 
 A cancel text is one line, then `Network:` and `Nonce:`. The line is `cancel every unsent text`,
-or `cancel every unsent text in lane <nonce account>`. The nonce is the main nonce or the
+or `cancel every unsent text in lane <nonce account>`. A relayed cancel puts the Bunker
+`Relay: <amount> SOL to <address>` line before `Network:`, as an intent does. The nonce is the main nonce or the
 effective lane nonce. A cancel text has no `Valid:` line, and every intent text has one, so no
 intent text equals a cancel text. An intent text on a cancel fails, and a cancel text on an intent
 fails. A cancel of the main nonce changes every lane's effective nonce, so it stops every unsent
@@ -469,7 +478,7 @@ after a rule changes or entries move.
 **Own scope.** An `Own` identity reads the registry PDA `["scope", system wallet]`. The system
 wallet is the wallet's system PDA, which signs ordinary spans. The verifier derives it only when a
 span needs the scope. This costs about 3,100 CU for Ed25519 sends and about 5,000 CU for ML-DSA-44.
-A cancel does not derive it. The verifier refuses a span when the account does not exist. A missing
+An unpaid cancel does not derive it. The verifier refuses a span when the account does not exist. A missing
 scope is never open and never holds the defaults.
 
 The registry rule `create_own_scope` takes no arguments. Its accounts are the payer, the owner, the
@@ -522,8 +531,15 @@ change names every rule and limit, and shows an amount limit in its mint's decim
 checks a scope when an intent runs, so a narrowed scope refuses an unsent text that it no longer
 permits.
 
-A cancel does not read the scope. It runs nothing as the wallet, so the scope has nothing to
+An unpaid cancel does not read the scope. It runs nothing as the wallet, so the scope has nothing to
 check. An owner under a frozen scope with no entries can still cancel its unsent texts.
+
+A relayed cancel pays the relay fee from the vault, outside any registry check, so no guard counts
+it. The verifier accepts it only under an editable own scope with no guard. The owner's key is the
+authority of that scope, and an intent under it can pay any relay fee, so the fee gives the key
+little that it does not have. The verifier does not read the entries. An editable own scope whose
+entries permit no intent still lets a relayed cancel pay a fee. A shared,
+`narrowOnly`, `frozen` or guarded scope refuses a relayed cancel, and the owner sends an unpaid cancel.
 
 **Rules.** Three rules of 4.7.2: `org:`, `interface:` and `impl:`. The `wrapper:` rule is deleted.
 The entry key is the SHA-256 of the rule, as 4.7.2 defines it, and the check reads the ids only from
@@ -602,9 +618,11 @@ pub struct ScopeLimit {
   at once.
 - An intent `Verify` refuses while paused. The verifier's accounts then cannot act, change their
   scope or migrate.
-- A cancel does not read the pause. It runs no `Passthrough` and moves no funds, and an owner must
-  be able to stop signed texts during an incident. The verifier still checks the owner's signature
-  over the cancel text and requires the cancel shape.
+- An unpaid cancel does not read the pause. It runs no `Passthrough` and moves no funds, and an
+  owner must be able to stop signed texts during an incident. The verifier still checks the owner's
+  signature over the cancel text and requires the cancel shape.
+- A relayed cancel moves the relay fee, so it refuses while paused. The owner then sends an unpaid
+  cancel.
 - Vector calls `Expand` with the vector account alone, so `Expand` cannot read the pause.
   `Initialize` and `Migrate` into a paused verifier succeed. The account cannot act until the pause
   ends.

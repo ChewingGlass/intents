@@ -4,7 +4,7 @@ use sha2::{Digest, Sha256};
 
 use solana_address::Address as SolanaAddress;
 
-use intents_bunker_text::{MessageAge, MessageWindow};
+use intents_bunker_text::{MessageAge, MessageWindow, RelayFee};
 use intents_planner::{AccountMeta, Budget, Instruction, Plan, PlannedIntent, Transaction};
 use intents_registry_client::find_program_address;
 use intents_render::AtomicFlowText;
@@ -62,7 +62,8 @@ pub struct VectorTerms<'a> {
     pub guard: Option<GuardAccounts>,
 }
 
-/// A cancel moves the main nonce, which stops every unsent text, or one lane's nonce.
+/// A cancel moves the main nonce, which stops every unsent text, or one lane's nonce. A relayed
+/// cancel pays `relay` from the system wallet to the fee payer.
 pub struct VectorCancel<'a> {
     pub core: Address,
     pub wallet: VectorWallet<'a>,
@@ -70,6 +71,7 @@ pub struct VectorCancel<'a> {
     pub cluster: Cluster,
     pub lane: Option<VectorLane>,
     pub fee_payer: Address,
+    pub relay: Option<NonZeroU64>,
 }
 
 #[derive(Clone, Debug)]
@@ -325,31 +327,50 @@ impl VectorCall {
         })
     }
 
-    /// A `Verify` of the cancel text and an `Advance`, with no `Passthrough`. The verifier refuses
-    /// anything else that runs as the wallet, so the signed text can only move this nonce.
+    /// A `Verify` of the cancel text and an `Advance`. A relayed cancel adds a `Passthrough` that only
+    /// pays the relay fee. The verifier refuses anything else that runs as the wallet, so the signed
+    /// text can only move this nonce and pay that fee.
     pub fn cancel(cancel: &VectorCancel<'_>) -> Result<Self, String> {
         let wallet = cancel.wallet.addresses;
         let lane = cancel.lane.map(|lane| lane.address);
         let nonce = cancel.wallet.effective_nonce(cancel.lane.as_ref());
         let buffer = buffer_account(&cancel.wallet, cancel.signature, &cancel.fee_payer)?;
-        let accounts =
-            [wallet.vector, MESSAGE_PLACEHOLDER, SYSVAR, lane.unwrap_or(wallet.vector)].into_iter().chain(buffer);
+        let relayed = match cancel.relay {
+            Some(_) => vec![pause_address(&cancel.wallet.verifier)?, cancel.wallet.scope_address()?],
+            None => Vec::new(),
+        };
+        let accounts = [wallet.vector, MESSAGE_PLACEHOLDER, SYSVAR, lane.unwrap_or(wallet.vector)]
+            .into_iter()
+            .chain(buffer)
+            .chain(relayed);
         let verify = Instruction {
             program: cancel.wallet.verifier,
             accounts: accounts.map(read).collect(),
             data: [&[0][..], &0u64.to_le_bytes(), &[0, 0]].concat(),
         };
-        let instructions = vec![verify, advance(cancel.core, wallet.vector, lane)];
+        let payment = cancel
+            .relay
+            .map(|amount| {
+                passthrough(
+                    cancel.core,
+                    wallet.vector,
+                    wallet.system,
+                    &[payment(wallet.system, cancel.fee_payer, amount)],
+                )
+            })
+            .transpose()?;
+        let instructions = [verify, advance(cancel.core, wallet.vector, lane)].into_iter().chain(payment).collect();
         let transaction = Transaction {
             fee_payer: cancel.fee_payer,
             instructions,
             budget: Budget::MAXIMUM,
             priority_fee_lamports: 0,
         };
+        let fee = cancel.relay.map(|amount| RelayFee { mint: Address::default(), amount, recipient: cancel.fee_payer });
 
         Ok(Self {
             transaction,
-            text: vector_cancel_message(cancel.cluster, lane.as_ref(), &nonce),
+            text: vector_cancel_message(cancel.cluster, lane.as_ref(), &nonce, fee.as_ref()),
             key: cancel.wallet.key.to_vec(),
             nonce,
             lane,

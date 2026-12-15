@@ -18,13 +18,20 @@ pub fn vector_message_suffix(cluster: Cluster, effective_nonce: &[u8; 32]) -> St
     format!("\nNetwork: {}\nNonce: {}", cluster.network(), base58(&Address(*effective_nonce)))
 }
 
-/// The text that moves one nonce and runs nothing. A cancel has no `Valid:` line, so no intent text equals it.
-pub fn vector_cancel_message(cluster: Cluster, lane: Option<&Address>, effective_nonce: &[u8; 32]) -> String {
+/// The text that moves one nonce and runs nothing as the wallet. A cancel has no `Valid:` line, so no
+/// intent text equals it. A relayed cancel puts its `Relay:` line before `Network:`, as an intent does.
+pub fn vector_cancel_message(
+    cluster: Cluster,
+    lane: Option<&Address>,
+    effective_nonce: &[u8; 32],
+    relay: Option<&RelayFee>,
+) -> String {
+    let relay = relay.map_or_else(String::new, |fee| format!("\n{}", fee.line()));
     let suffix = vector_message_suffix(cluster, effective_nonce);
 
     match lane {
-        Some(lane) => format!("cancel every unsent text in lane {}{suffix}", base58(lane)),
-        None => format!("cancel every unsent text{suffix}"),
+        Some(lane) => format!("cancel every unsent text in lane {}{relay}{suffix}", base58(lane)),
+        None => format!("cancel every unsent text{relay}{suffix}"),
     }
 }
 
@@ -73,6 +80,16 @@ mod tests {
 
         assert_eq!(plain, format!("part\n\n{fee}{suffix}\nValid: window"));
         assert_eq!(rented, format!("part\n\nRent: up to 0.1 SOL from Bob\n{fee}{suffix}\nValid: window"));
+    }
+
+    #[test]
+    fn a_relayed_cancel_puts_its_relay_line_before_the_network() {
+        let amount = NonZeroU64::new(1_000).unwrap();
+        let fee = RelayFee { mint: Address::default(), amount, recipient: Address([3; 32]) };
+        let suffix = vector_message_suffix(Cluster::Localnet, &[7; 32]);
+        let cancel = vector_cancel_message(Cluster::Localnet, None, &[7; 32], Some(&fee));
+
+        assert_eq!(cancel, format!("cancel every unsent text\n{}{suffix}", fee.line()));
     }
 
     #[test]

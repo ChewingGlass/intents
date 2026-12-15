@@ -1,7 +1,7 @@
 use base64::Engine as _;
 use serde::{Deserialize, Serialize};
 
-use intents_check_call::vector::{SignatureSlot, VectorPrograms};
+use intents_check_call::vector::VectorPrograms;
 use intents_client::json::{base58, from_base58};
 use intents_spec::Address;
 
@@ -43,14 +43,6 @@ impl Scheme {
                 .ok()
                 .filter(|key| key.len() == ML_DSA_44_KEY_LEN)
                 .ok_or_else(|| refused("an ML-DSA-44 owner is a base64 public key of 1,312 bytes")),
-        }
-    }
-
-    /// Where `Verify` holds the owner's signature before the service measures the transaction.
-    pub(super) fn signature_slot(self) -> SignatureSlot {
-        match self {
-            Self::Ed25519 => SignatureSlot::Inline,
-            Self::MlDsa44 => SignatureSlot::Buffer,
         }
     }
 
