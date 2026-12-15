@@ -94,3 +94,22 @@ async fn wallets_and_the_relay_cache_blockhashes_at_their_own_commitment() {
     assert_eq!(rpc.latest_finalized_blockhash().await.unwrap(), relay);
     assert_eq!(rpc.calls().get_latest_blockhash, 2);
 }
+
+/// Kora did not find the cached `finalized` blockhash, so the relay reads a new one.
+#[tokio::test]
+async fn a_refreshed_finalized_blockhash_reads_the_rpc_again() {
+    let rpc = CachedRpc::with_client(
+        RpcClient::new_sender(RecentBlockhashes, RpcClientConfig::default()),
+        "ws://unused",
+        DEFAULT_MAX_AGE,
+        SimulateIn::Rpc,
+    );
+
+    let cached = rpc.latest_finalized_blockhash().await.unwrap();
+    let refreshed = rpc.refreshed_finalized_blockhash().await.unwrap();
+
+    assert_eq!(refreshed, cached);
+    assert_eq!(rpc.calls().get_latest_blockhash, 2);
+    assert_eq!(rpc.latest_finalized_blockhash().await.unwrap(), refreshed);
+    assert_eq!(rpc.calls().get_latest_blockhash, 2);
+}

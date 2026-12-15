@@ -95,6 +95,13 @@ impl CachedRpc {
         self.blockhash(&self.inner.finalized_blockhash, CommitmentConfig::finalized()).await
     }
 
+    /// A `finalized` blockhash read again, in place of a cached one that Kora did not find.
+    pub async fn refreshed_finalized_blockhash(&self) -> Result<RecentBlockhash, ChainError> {
+        self.inner.finalized_blockhash.lock().await.take();
+
+        self.latest_finalized_blockhash().await
+    }
+
     async fn blockhash(
         &self,
         cache: &tokio::sync::Mutex<Option<CachedBlockhash>>,

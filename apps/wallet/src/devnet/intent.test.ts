@@ -1,6 +1,7 @@
 import { VerifyError } from "@intents/verifier";
 import { describe, expect, it, vi } from "vitest";
 
+import { DevnetError } from "@/devnet/errors";
 import type { Session } from "@/devnet/session";
 import type { VectorWallet } from "@/devnet/vector";
 
@@ -177,6 +178,41 @@ describe("a request with a new key", () => {
       run(planned, owner, { signature: new Uint8Array(64), envelope: undefined }, [])
     ).rejects.toThrow("relay down");
     expect(landed).toHaveBeenLastCalledWith(expect.anything(), ["close"]);
+  });
+
+  it("submits the signed text again once when Kora does not know the blockhash", async () => {
+    review.mockResolvedValue(REVIEWED);
+    const answer = (messageBytes: string) => ({
+      signature: null,
+      messageBytes,
+      signatureBufferMessages: [],
+      closeMessageBytes: null,
+      coSigners: ["mint"],
+    });
+    submit.mockReset();
+    submit.mockResolvedValueOnce(answer("bQ==")).mockResolvedValueOnce(answer("bg=="));
+    approve.mockResolvedValue({ coSigners: ["mint"], commitment: "c", feePayer: "kora" });
+    const unknown = {
+      kind: "service",
+      code: "kora",
+      message: "Transaction simulation failed: BlockhashNotFound",
+      findings: [],
+      logs: [],
+      refusal: null,
+    } as const;
+    relayed.mockReset();
+    relayed.mockRejectedValueOnce(new DevnetError(unknown)).mockResolvedValueOnce("landed");
+    const key = newKey("mint");
+    const { plan, run } = await import("@/devnet/intent");
+    const planned = await plan(intent, session, [key]);
+    const signed = { signature: new Uint8Array(64), envelope: undefined };
+
+    const ran = await run(planned, session, signed, [key]);
+
+    expect(ran.signatures).toEqual(["landed"]);
+    expect(submit).toHaveBeenCalledTimes(2);
+    expect(submit).toHaveBeenLastCalledWith("p", signed);
+    expect(relayed).toHaveBeenLastCalledWith("bg==", expect.any(Array), undefined);
   });
 
   it("refuses a service that names a signer beyond the new keys", async () => {

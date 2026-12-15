@@ -6,6 +6,8 @@ import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync } fr
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 
+// biome-ignore lint/style/noRestrictedImports: The intents scripts have no package, so Node loads the layout by path.
+import { signerAddresses, withBlockhash } from "../packages/intents-client/src/transaction-layout.ts";
 import { PROFILING, currentFlow, markCheck, timed, timedSync } from "./profile.mjs";
 
 const CLI = new URL("../target/debug/intents", import.meta.url).pathname;
@@ -158,17 +160,58 @@ export function intentsOf(plan) {
 export const LOCAL_WALLET = "http://127.0.0.1:8794";
 
 /// Signs the legacy or v1 message of `messageBytes`, in base64, as its only signer, sends it and
-/// answers its signature. `signer` is the message's fee payer. A v1 message starts with 0x81 and
-/// its signatures follow it.
+/// answers its signature. `signer` is the message's fee payer.
 export async function sendMessage(rpc, messageBytes, signer) {
   const message = Buffer.from(messageBytes, "base64");
-  const v1 = message[0] === 0x81;
-  if (!v1 && message[0] !== 1) throw new Error("the message needs a signer besides its payer");
+  if (message[0] !== V1_PREFIX && message[0] !== 1) throw new Error("the message needs a signer besides its payer");
 
-  const signature = await signer.sign(message);
-  const transaction = v1 ? Buffer.concat([message, signature]) : Buffer.concat([Buffer.from([1]), signature, message]);
+  return sendSigned(rpc, message, [signer]);
+}
 
-  return rpc("sendTransaction", [transaction.toString("base64"), { encoding: "base64", preflightCommitment: "confirmed" }]);
+const V1_PREFIX = 0x81;
+
+/// Each signer that the header of a legacy, v0 or v1 message lists signs it, and the transaction is
+/// sent. A node that does not know the blockhash refuses it. The message then takes a `confirmed`
+/// blockhash of the same node and is signed and sent again, once. A lone signer signs for the only
+/// key, so it needs no address.
+export async function sendSigned(rpc, message, signers) {
+  const send = async (bytes) =>
+    rpc("sendTransaction", [
+      (await signedTransaction(bytes, signers)).toString("base64"),
+      { encoding: "base64", preflightCommitment: "confirmed" },
+    ]);
+
+  try {
+    return await send(message);
+  } catch (error) {
+    if (!isBlockhashNotFound(error)) throw error;
+
+    const { value } = await rpc("getLatestBlockhash", [{ commitment: "confirmed" }]);
+    console.log("  the node did not know the blockhash, so the message takes a new one");
+
+    return send(Buffer.from(withBlockhash(message, fromBase58(value.blockhash))));
+  }
+}
+
+export const isBlockhashNotFound = (error) => /blockhash ?not ?found/i.test(String(error?.message ?? error));
+
+/// A v1 transaction writes its signatures after the message, and a legacy or v0 one before it.
+async function signedTransaction(message, signers) {
+  const keys = signerAddresses(message);
+  const signerOf = (address) =>
+    signers.length === 1 && keys.length === 1 ? signers[0] : signers.find((candidate) => candidate.address === address);
+  const signatures = await Promise.all(
+    keys.map(async (address) => {
+      const signer = signerOf(address);
+      if (signer === undefined) throw new Error(`the message needs a signature of ${address}`);
+
+      return Buffer.from(await signer.sign(message));
+    })
+  );
+
+  return message[0] === V1_PREFIX
+    ? Buffer.concat([message, ...signatures])
+    : Buffer.concat([Buffer.from([keys.length]), ...signatures, message]);
 }
 
 /// Creates a Vector wallet of `owner`, with its own scope, at `index`. `payer` pays and signs the creation. It

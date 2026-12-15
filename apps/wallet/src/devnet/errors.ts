@@ -27,6 +27,8 @@ export type DevnetFailure =
   | { kind: "bookChanged" }
   /** The preview's validity window ended. `signed` is true when the owner had already signed. */
   | { kind: "previewExpired"; signed: boolean }
+  /** The sending node does not know the blockhash of a transaction that the owner signed. */
+  | { kind: "blockhashNotFound" }
   | { kind: "notOnDevnet"; reason: string };
 
 /// The service refuses a submit whose preview left its cache with this message.
@@ -38,14 +40,30 @@ export const PREVIEW_EXPIRED_COPY = {
     "This preview expired while you were signing, so Bunker did not use that signature. Refresh to get a new one.",
 };
 
-/// Whether `error` says that a preview's validity window ended, before or after the owner signed.
+/// An RPC node or Kora refuses a transaction with this message when it does not know the blockhash.
+export const UNKNOWN_BLOCKHASH = /blockhash ?not ?found/i;
+
+/// Whether `error` says that the owner must refresh the preview and sign again: the validity window
+/// ended, or the node did not know the blockhash of a transaction that the owner signed.
 export function isPreviewExpired(error: unknown): boolean {
   if (!(error instanceof DevnetError)) return false;
 
   const { failure } = error;
   return (
     failure.kind === "previewExpired" ||
+    failure.kind === "blockhashNotFound" ||
     (failure.kind === "service" && SERVICE_EXPIRED.test(failure.message))
+  );
+}
+
+/// Whether `error` says that a node or Kora did not know a transaction's blockhash.
+export function isBlockhashNotFound(error: unknown): boolean {
+  if (!(error instanceof DevnetError)) return false;
+
+  const { failure } = error;
+  return (
+    failure.kind === "blockhashNotFound" ||
+    (failure.kind === "service" && UNKNOWN_BLOCKHASH.test(failure.message))
   );
 }
 
@@ -67,6 +85,8 @@ export function describe(failure: DevnetFailure): string {
       return [failure.message, ...failure.findings, ...failure.logs].join("\n");
     case "previewExpired":
       return failure.signed ? PREVIEW_EXPIRED_COPY.signed : PREVIEW_EXPIRED_COPY.unsigned;
+    case "blockhashNotFound":
+      return "Devnet did not know the transaction's recent blockhash, so it did not run. Refresh to get a new one, then sign again.";
     case "unregisteredOwnerKey":
       return `${failure.wallet} has no registered key on devnet. Restore it from its 24 words to open its wallet.`;
     case "staleNonce":
@@ -128,6 +148,7 @@ export async function sendingMessage<T>(
       case "transaction":
       case "service":
       case "staleNonce":
+      case "blockhashNotFound":
         throw new DevnetError(error.failure, transactionMessage);
       case "rateLimited":
       case "wallet":

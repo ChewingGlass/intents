@@ -6,14 +6,14 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use solana_signature::Signature;
 
-use intents_chain::Freshness;
+use intents_chain::{Freshness, RecentBlockhash};
 use intents_check_call::relay_payer::RELAY_BUDGET;
 use intents_check_call::vector::{
     bind_message, derive_wallet, initialize_steps, GuardAccounts, MessageAge, SignatureSlot, VectorCall,
     VectorPrograms, VectorTerms, VectorWallet, CLOCK_SKEW_SECONDS,
 };
 use intents_client::json::{base58, base64, from_base58};
-use intents_client::message::{MessageVersion, WireMessage};
+use intents_client::message::{LookupTable, MessageVersion, WireMessage};
 use intents_engine::Rent;
 use intents_owner_schemes::ml_dsa_44::verify_public_key;
 use intents_planner::{with_decimals, Budget, Instruction, Transaction};
@@ -339,7 +339,7 @@ pub(crate) async fn submit(service: &Service, request: Submit) -> Result<Value, 
         return Err(refused("the Vector wallet changed after this preview"));
     }
 
-    let mut transaction =
+    let transaction =
         submitted_transaction(&signed.transaction(&signature).map_err(refused)?, pending.relay, &pending.preamble);
     let tables = lookup_tables(&service.chain, &pending.tables).await?;
     let recent = match pending.relay {
@@ -351,11 +351,8 @@ pub(crate) async fn submit(service: &Service, request: Submit) -> Result<Value, 
         true => MessageVersion::V1,
         false => MessageVersion::V0,
     };
-    let provisional = WireMessage::compile(&transaction, recent.blockhash, version, &tables)?;
-    bind_message(&mut transaction, &provisional.decode(&tables)?, &pending.verifier, &pending.call.nonce)
-        .map_err(refused)?;
-    let message = WireMessage::compile(&transaction, recent.blockhash, version, &tables)?;
-    message.check_size()?;
+    let submitted = SubmittedMessage { transaction, tables: &tables, version, pending: &pending };
+    let message = submitted.compile(recent)?;
 
     if let Some(target) = pending.migration {
         service.vector_wallets.claim_migration(target, pending.vector)?;
@@ -364,7 +361,7 @@ pub(crate) async fn submit(service: &Service, request: Submit) -> Result<Value, 
     // A new key or a signature buffer needs the page's steps first, so that relay goes to
     // `POST /v1/vector-wallets/relay`.
     if pending.relay && pending.call.new_signers.is_empty() && pending.call.signature == SignatureSlot::Inline {
-        let signature = crate::kora::submit_vector(service, &message, programs, &[], None).await?;
+        let signature = submitted.relay(service, &message, programs).await?;
 
         return Ok(json!({ "signature": signature }));
     }
@@ -387,6 +384,47 @@ pub(crate) async fn submit(service: &Service, request: Submit) -> Result<Value, 
         true => with_field(answer, "signatureWriter", json!(base58(&writer))),
         false => answer,
     })
+}
+
+/// The transaction that `submit` lands, before it has a blockhash.
+struct SubmittedMessage<'a> {
+    transaction: Transaction,
+    tables: &'a [LookupTable],
+    version: MessageVersion,
+    pending: &'a Pending,
+}
+
+impl SubmittedMessage<'_> {
+    /// The message at `recent`, with the Verify bound to the compiled account flags.
+    fn compile(&self, recent: RecentBlockhash) -> Result<WireMessage, ServiceError> {
+        let mut transaction = self.transaction.clone();
+        let provisional = WireMessage::compile(&transaction, recent.blockhash, self.version, self.tables)?;
+        let compiled = provisional.decode(self.tables)?;
+        bind_message(&mut transaction, &compiled, &self.pending.verifier, &self.pending.call.nonce).map_err(refused)?;
+        let message = WireMessage::compile(&transaction, recent.blockhash, self.version, self.tables)?;
+        message.check_size()?;
+
+        Ok(message)
+    }
+
+    /// Kora sends `message`. When Kora does not find its blockhash, the message takes a new
+    /// `finalized` blockhash and Kora gets it once more. The owner signed the text, which holds no
+    /// blockhash, so the owner's signature stays valid.
+    async fn relay(
+        &self,
+        service: &Service,
+        message: &WireMessage,
+        programs: VectorPrograms,
+    ) -> Result<String, ServiceError> {
+        match crate::kora::submit_vector(service, message, programs, &[], None).await {
+            Err(error) if crate::kora::names_unknown_blockhash(&error) => {
+                let message = self.compile(service.chain.refreshed_finalized_blockhash().await?)?;
+
+                crate::kora::submit_vector(service, &message, programs, &[], None).await
+            }
+            sent => sent,
+        }
+    }
 }
 
 /// The writer of a signature buffer. A relay needs the page's own writer, and Kora never writes it.

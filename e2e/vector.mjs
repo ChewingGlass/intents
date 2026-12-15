@@ -64,6 +64,7 @@ import {
   publishDefinitions,
   REGISTRY,
   rpcClient,
+  sendSigned,
   SYSTEM,
   textSigner,
 } from "./surfnet.mjs";
@@ -175,25 +176,15 @@ async function confirmed(signature) {
 }
 
 /// Signs the legacy or v1 message that the service built as its only signer, sends it, and waits.
-/// A v1 message starts with 0x81 and its signatures follow it.
 async function land(messageBytes, signer) {
   const message = Buffer.from(messageBytes, "base64");
   const v1 = message[0] === 0x81;
   if (!v1 && message[0] !== 1) throw new Error("the message needs a signer besides its payer");
 
-  const signature = Buffer.from(await signer.sign(message));
-  const transaction = v1
-    ? Buffer.concat([message, signature])
-    : Buffer.concat([Buffer.from([1]), signature, message]);
-  const id = await rpc("sendTransaction", [
-    transaction.toString("base64"),
-    { encoding: "base64", preflightCommitment: "confirmed" },
-  ]).catch((error) => {
+  const id = await sendSigned(rpc, message, [signer]).catch((error) => {
     throw new Error(redact(error.message));
   });
-  console.log(
-    `  ${v1 ? "v1" : "legacy"} message ${message.length} bytes, transaction ${transaction.length} bytes`
-  );
+  console.log(`  ${v1 ? "v1" : "legacy"} message ${message.length} bytes`);
 
   return confirmed(id);
 }
@@ -1159,31 +1150,9 @@ async function scopedWallet(owner, payer) {
   return setup;
 }
 
-/// Signs a legacy or v1 message with each signer that its header lists, sends it, and waits. A v1
-/// message keeps its keys after 42 bytes, and its signatures follow it.
+/// Signs a legacy or v1 message with each signer that its header lists, sends it, and waits.
 async function landSigned(message, signers) {
-  const v1 = message[0] === 0x81;
-  const count = message[v1 ? 1 : 0];
-  const keysAt = v1 ? 42 : 4;
-  const key = (index) => message.subarray(keysAt + 32 * index, keysAt + 32 * (index + 1));
-  const keys = Array.from({ length: count }, (_, index) => base58(key(index)));
-  const signatures = await Promise.all(
-    keys.map(async (address) => {
-      const signer = signers.find((candidate) => candidate.address === address);
-      if (signer === undefined) throw new Error(`the message needs a signature of ${address}`);
-
-      return Buffer.from(await signer.sign(message));
-    })
-  );
-  const transaction = v1
-    ? Buffer.concat([message, ...signatures])
-    : Buffer.concat([Buffer.from([count]), ...signatures, message]);
-  const id = await rpc("sendTransaction", [
-    transaction.toString("base64"),
-    { encoding: "base64", preflightCommitment: "confirmed" },
-  ]);
-
-  return confirmed(id);
+  return confirmed(await sendSigned(rpc, message, signers));
 }
 
 /// The owner signs the text of a Token-2022 mint with metadata whose key the script generated. The

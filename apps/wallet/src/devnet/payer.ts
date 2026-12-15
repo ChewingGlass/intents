@@ -2,13 +2,17 @@
 // The owner's key cannot sign a transaction, so a separate Ed25519 key signs and pays each message
 // that the service returns. The page keeps the key in IndexedDB, and the key cannot be exported.
 
-import { base58, fromBase64 } from "@intents/client/encoding";
-import { transactionLayout } from "@intents/client/transaction-layout";
+import { base58, fromBase58, fromBase64 } from "@intents/client/encoding";
+import {
+  signerAddresses,
+  transactionLayout,
+  withBlockhash,
+} from "@intents/client/transaction-layout";
 
-import { fail, sendingMessage } from "@/devnet/errors";
+import { fail, isBlockhashNotFound, sendingMessage } from "@/devnet/errors";
 import { keepKeyPair } from "@/devnet/kept-keys";
 import type { OwnerSigner } from "@/devnet/owner";
-import { confirm, lamports, sendTransaction } from "@/devnet/rpc";
+import { confirm, lamports, latestBlockhash, sendTransaction } from "@/devnet/rpc";
 import type { OwnerRoute } from "@/devnet/vector";
 
 const PAYER_KEY = "post-quantum-payer";
@@ -72,15 +76,32 @@ export async function landAsPayer(payer: Payer, messages: readonly string[]): Pr
   const signatures: string[] = [];
 
   for (const encoded of messages) {
-    const message = fromBase64(encoded);
-    const sent = await sendingMessage(encoded, async () => {
-      const id = await sendTransaction(payerTransaction(message, await payer.sign(message)));
-      await confirm(id);
-
-      return id;
-    });
+    const sent = await sendingMessage(encoded, () => landOneAsPayer(payer, fromBase64(encoded)));
     signatures.push(sent);
   }
 
   return signatures;
+}
+
+/// The payer signs `message` and sends it. When the node does not know the blockhash, the message
+/// takes a new `confirmed` blockhash of the same node, and the payer signs it once more. Only a
+/// message that the payer alone signs takes a new blockhash, because the payer cannot sign for
+/// another key.
+async function landOneAsPayer(payer: Payer, message: Uint8Array): Promise<string> {
+  const send = async (bytes: Uint8Array) => {
+    const id = await sendTransaction(payerTransaction(bytes, await payer.sign(bytes)));
+    await confirm(id);
+
+    return id;
+  };
+
+  try {
+    return await send(message);
+  } catch (error) {
+    const signers = signerAddresses(message);
+    const payerAlone = signers.length === 1 && signers[0] === payer.address;
+    if (!isBlockhashNotFound(error) || !payerAlone) throw error;
+
+    return send(withBlockhash(message, fromBase58(await latestBlockhash())));
+  }
 }

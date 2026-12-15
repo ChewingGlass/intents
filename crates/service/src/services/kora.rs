@@ -245,6 +245,13 @@ fn failed(message: impl ToString) -> ServiceError {
     ServiceError::refused("kora", message.to_string())
 }
 
+/// Whether Kora refused a transaction because its node does not know the blockhash.
+pub(crate) fn names_unknown_blockhash(error: &ServiceError) -> bool {
+    let message = error.message.to_ascii_lowercase();
+
+    message.contains("blockhashnotfound") || message.contains("blockhash not found")
+}
+
 /// Kora pays for a Vector relay that its signers beside Kora signed in `co_signatures`. An ML-DSA-44
 /// `Verify` that reads a signature buffer needs `signature_writer`, the key that wrote the buffer.
 pub(crate) async fn submit_vector(
@@ -364,6 +371,16 @@ mod tests {
 
     fn message(transaction: &Transaction) -> WireMessage {
         WireMessage::compile(transaction, Default::default(), MessageVersion::V1, &[]).unwrap()
+    }
+
+    #[test]
+    fn an_unknown_blockhash_is_told_apart_from_other_refusals() {
+        let simulation =
+            failed(json!({ "code": -32603, "message": "Transaction simulation failed: BlockhashNotFound" }));
+
+        assert!(names_unknown_blockhash(&simulation));
+        assert!(names_unknown_blockhash(&failed("RPC error: Blockhash not found")));
+        assert!(!names_unknown_blockhash(&failed("insufficient funds for fee")));
     }
 
     /// The refusal of the gateway, or `None` when it admits `message` at the quote `fee`.

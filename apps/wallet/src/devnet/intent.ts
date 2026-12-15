@@ -14,7 +14,13 @@ import type { ReviewedVectorText, VectorApproval, VectorServiceChoices } from "@
 import { VerifyError } from "@intents/verifier";
 import { chainOrWallNowMs, syncChainClock } from "@/devnet/chain-clock";
 import { CLUSTER } from "@/devnet/config";
-import { DevnetError, type DevnetFailure, fail, sendingMessage } from "@/devnet/errors";
+import {
+  DevnetError,
+  type DevnetFailure,
+  fail,
+  isBlockhashNotFound,
+  sendingMessage,
+} from "@/devnet/errors";
 import { type OwnerTextSignature, signOwnerText } from "@/devnet/owner";
 import { landAsPayer, type Payer, routeOf } from "@/devnet/payer";
 import { confirm, sendTransaction } from "@/devnet/rpc";
@@ -217,13 +223,30 @@ export async function run(
       commitment: planned.commitment,
       signature: base58(signed.signature),
     };
-    const signature = await landRelayed(submitted, newKeys, approval, session.postQuantum?.payer);
+    const payer = session.postQuantum?.payer;
+    const signature = await landRelayed(submitted, newKeys, approval, payer).catch(
+      async (error: unknown) => {
+        if (!resubmits(error, submitted)) throw error;
+
+        const resubmitted = await submitText(planned.preview.preview, signed);
+        return landRelayed(resubmitted, newKeys, approval, payer);
+      }
+    );
 
     return { signatures: [signature], textSignature, answer };
   }
 
   return { signatures: await landUnrelayed(session, submitted), textSignature, answer };
 }
+
+/// Whether the page submits the signed text again after Kora did not know the blockhash. The service
+/// then builds the message at a new blockhash. The owner signed the text, which holds no blockhash,
+/// so the owner does not sign again. A relay that wrote a signature buffer does not submit again,
+/// because its buffer messages already ran.
+const resubmits = (error: unknown, submitted: SubmittedText): boolean =>
+  isBlockhashNotFound(error) &&
+  submitted.messageBytes !== null &&
+  submitted.signatureBufferMessages.length === 0;
 
 /// Answers the signature of a relayed transaction. Kora sends it at once when no new key signs.
 /// Otherwise the new keys sign the message that the service returned, and Kora then sends it. An

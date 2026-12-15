@@ -5,7 +5,7 @@ import { toBase64 } from "@intents/client/encoding";
 import { z } from "zod";
 
 import { RPC_URL } from "@/devnet/config";
-import { fail } from "@/devnet/errors";
+import { DevnetError, fail, UNKNOWN_BLOCKHASH } from "@/devnet/errors";
 
 const RETRIES = 6;
 const BACKOFF_MS = 400;
@@ -131,12 +131,24 @@ export async function currentEpoch(): Promise<bigint> {
   return BigInt(epoch);
 }
 
-export function sendTransaction(wire: Uint8Array): Promise<string> {
-  return rpc(
-    "sendTransaction",
-    [toBase64(wire), { encoding: "base64", preflightCommitment: "confirmed" }],
-    z.string()
-  );
+/// Sends a signed transaction. A node that does not know its blockhash fails with
+/// `blockhashNotFound`, so a caller can give the message a new blockhash.
+export async function sendTransaction(wire: Uint8Array): Promise<string> {
+  try {
+    return await rpc(
+      "sendTransaction",
+      [toBase64(wire), { encoding: "base64", preflightCommitment: "confirmed" }],
+      z.string()
+    );
+  } catch (error) {
+    const unknownBlockhash =
+      error instanceof DevnetError &&
+      error.failure.kind === "rpc" &&
+      UNKNOWN_BLOCKHASH.test(error.failure.reason);
+    if (unknownBlockhash) return fail({ kind: "blockhashNotFound" });
+
+    throw error;
+  }
 }
 
 const Status = z.object({
