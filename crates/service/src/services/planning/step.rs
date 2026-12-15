@@ -133,13 +133,19 @@ pub async fn check_request(service: &Service, request: &ApiPlanRequest) -> Resul
     let compiled = catalog.compile_plan(&text).map_err(|report| ServiceError::compile(&report, &text))?;
     let payers = Payers { fee: &compiled.payers.fee, rent: &compiled.payers.rent };
 
-    compiled.intents.iter().try_for_each(|intent| {
-        intents_engine::Recipe::parse(&intent.interface.bytes, &intent.implementation.bytes, &intent.bytes, payers)
-            .map(|_| ())
-            .map_err(|error| {
-                ServiceError::refused("doesNotApply", format!("the implementation refuses the intent: {error}"))
-            })
-    })
+    for intent in &compiled.intents {
+        let recipe =
+            intents_engine::Recipe::parse(&intent.interface.bytes, &intent.implementation.bytes, &intent.bytes, payers)
+                .map_err(|error| {
+                    ServiceError::refused("doesNotApply", format!("the implementation refuses the intent: {error}"))
+                })?;
+
+        if let Some(refusal) = crate::destinations::refusal(&service.chain, &recipe).await? {
+            return Err(ServiceError::refused("destinationCannotSpend", refusal.message));
+        }
+    }
+
+    Ok(())
 }
 
 /// The flow that a step's plan request is a step of: the flow's own request, at its pinned

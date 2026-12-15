@@ -275,7 +275,7 @@ async fn fit(
 
     for _ in 0..MAX_RESOLVE_ROUNDS {
         let missing: Vec<Address> = match recipe.resolve(&accounts) {
-            Ok(Resolution::Complete) => return Fit::Applies(converted.get("inputs").cloned().unwrap_or(Value::Null)),
+            Ok(Resolution::Complete) => return spendable(chain, &recipe, request, &converted).await,
             Ok(Resolution::Missing(missing)) => missing.addresses().copied().collect(),
             Err(error) => return failed(interface, implementation, reference, error),
         };
@@ -287,6 +287,20 @@ async fn fit(
     }
 
     Fit::Unknown(format!("the recipe needs more than {MAX_RESOLVE_ROUNDS} reads"))
+}
+
+/// The inputs of an implementation that applies, unless an intent pays a destination that cannot
+/// spend, which fails as a check on the input that names it.
+async fn spendable(chain: &CachedRpc, recipe: &Recipe<'_>, request: &Request, converted: &Value) -> Fit {
+    match crate::destinations::refusal(chain, recipe).await {
+        Ok(None) => Fit::Applies(converted.get("inputs").cloned().unwrap_or(Value::Null)),
+        Ok(Some(refusal)) => Fit::DoesNotApply(Unmet {
+            reason: refusal.message.clone(),
+            input: crate::destinations::input_named(&request.inputs, &refusal.address),
+            message: Some(refusal.message),
+        }),
+        Err(error) => Fit::Unknown(error.message),
+    }
 }
 
 /// A failed `applies` check as its sentence, with the implementation's message for it, or a

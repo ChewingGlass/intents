@@ -2,6 +2,7 @@
 
 pub(crate) mod amounts;
 pub(crate) mod describe;
+pub(crate) mod destinations;
 pub mod history;
 pub(crate) mod implementations;
 pub(crate) mod intent_checks;

@@ -34,28 +34,37 @@ describe("problems", () => {
     expect(problems("issue 1 glas to vault 0")).toEqual({});
   });
 
-  it("names a followed multisig's vault, and refuses its account, outside its labels", () => {
+  it("leaves a multisig account out of destinations, shows every other label, and refuses the account", () => {
     const account = "Stake11111111111111111111111111111111111111";
     const vault = "Vote111111111111111111111111111111111111111";
     const context = testContext({
-      book: [{ name: "ops", address: account, kind: "multisig" }],
+      book: [
+        { name: "ops", address: account, kind: "multisig" },
+        { name: "ops treasury", address: vault, kind: "vault" },
+      ],
       multisigs: [
         { name: "ops", address: account, vault, threshold: 1, holdings: [], proposals: [] },
       ],
     });
     const problems = (text: string) => checked(parse(wordsOf(text), context), context).problems;
-    const offered = (text: string) =>
-      hintAt(text, text.length, context).items.find((item) => item.label === "ops")?.detail;
+    const items = (text: string) => hintAt(text, text.length, context).items;
 
-    expect(problems("send 1 sol to ops")).toEqual({});
-    expect(offered("send 1 sol to ")).toBe(short(vault));
-    expect(offered("exact payment of 1 sol to ")).toBe(short(vault));
-    expect(offered("create multisig of ")).toBe(short(vault));
+    for (const text of ["send 1 sol to ", "exact payment of 1 sol to "]) {
+      expect(items(text).find((item) => item.label === "ops treasury")?.detail).toBe(short(vault));
+      expect(
+        items(text).filter((item) => item.label === "ops" || item.detail === short(account))
+      ).toEqual([]);
+      expect(items(text).filter((item) => item.detail === short(vault))).toHaveLength(1);
+    }
+
+    expect(problems("send 1 sol to ops treasury")).toEqual({});
+    expect(problems(`send 1 sol to ${vault}`)).toEqual({});
     expect(problems(`send 1 sol to ${account}`)).toEqual({
-      to: `${account} is the account of the multisig ops, not its vault. Type ops for its vault`,
+      to: `${account} is a multisig account, which cannot receive funds. Its vault is ${vault}.`,
     });
 
-    expect(offered("forget ")).toBe(short(account));
+    expect(items("create multisig of ").find((item) => item.label === "ops")).toBeUndefined();
+    expect(items("forget ").find((item) => item.label === "ops")?.detail).toBe(short(account));
     expect(problems(`forget ${account}`)).toEqual({});
   });
 

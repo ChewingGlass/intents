@@ -190,3 +190,26 @@ test("erasing a value that Tab wrote leaves the bar working, and typing it again
   expect(await wallet.signedText()).toContain(rent);
   expect(wallet.errors).toEqual([]);
 });
+
+test("a send offers every label except those of multisig accounts, which the contacts flag", async ({
+  wallet,
+}) => {
+  const { page } = wallet;
+  await wallet.open("#contacts");
+  const contacts = page.getByRole("list", { name: "Contacts" }).getByRole("listitem");
+  await expect(contacts.first()).toBeVisible();
+
+  const names = async (items: ReturnType<typeof contacts.filter>) =>
+    (await items.locator("[data-list-title]").allTextContents()).map((text) => text.trim());
+  const multisigs = contacts.filter({ hasText: "Multisig account: cannot receive funds." });
+  await expect(contacts.filter({ hasText: RECIPIENT })).toHaveCount(1);
+  const flagged = await names(multisigs);
+
+  await wallet.open("#wallet");
+  await wallet.type("send 0.001 sol to ");
+  const options = page.getByRole("option");
+  await expect(options.filter({ hasText: RECIPIENT }).first()).toBeVisible();
+  for (const name of flagged) {
+    await expect(options.filter({ hasText: name.replace(/Multisig$/, "").trim() })).toHaveCount(0);
+  }
+});

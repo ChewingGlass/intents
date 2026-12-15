@@ -17,9 +17,9 @@ import {
   choicesFor,
   knownMints,
   namesAddress,
+  refusesMultisigAccount,
   resolvedValue,
   type SlotContext,
-  takesMultisigVault,
 } from "./choices";
 import type { CommandContext } from "./context";
 import { lookupFor, lookupReads, unboundLookupInputs } from "./lookups";
@@ -142,14 +142,17 @@ function stringProblem(step: SlotStep, typed: string, slot: SlotContext): string
   return typed.length > METADATA_URI_LENGTH ? `at most ${METADATA_URI_LENGTH} characters` : null;
 }
 
-/// The account of a followed multisig, in a slot that takes its vault.
+/// A multisig's account in a slot that receives funds. It names the vault when the wallet read it.
 function multisigAccountProblem(typed: string, address: string, slot: SlotContext): string | null {
-  const followed = slot.context.wallet.book.find(
+  const { wallet } = slot.context;
+  const labelled = wallet.book.find(
     (entry) => entry.kind === SCOPE_LABEL_KIND && entry.address === address
   );
-  return followed === undefined
-    ? null
-    : `${typed} is the account of the multisig ${followed.name}, not its vault. Type ${followed.name} for its vault`;
+  const followed = wallet.multisigs.find((multisig) => multisig.address === address);
+  if (labelled === undefined && followed === undefined) return null;
+
+  const vault = followed === undefined ? "" : ` Its vault is ${followed.vault}.`;
+  return `${typed} is a multisig account, which cannot receive funds.${vault}`.trim();
 }
 
 function addressValueProblem(
@@ -164,7 +167,7 @@ function addressValueProblem(
   if (receivesAt(slot.action, step.key) && address === slot.acting.address)
     return `${typed} is this vault, which sends it`;
 
-  return takesMultisigVault(slot.action, step)
+  return refusesMultisigAccount(slot.action, step)
     ? multisigAccountProblem(typed, address, slot)
     : null;
 }

@@ -62,7 +62,11 @@ export function ContactsPage(props: Props) {
                   {entry.name}
                   <Badge size="sm">{KIND_NAMES[entry.kind] ?? entry.kind}</Badge>
                 </List.Title>
-                <MultisigVault address={entry.address} wallet={props.wallet} />
+                <MultisigAccountFlag
+                  address={entry.address}
+                  kind={entry.kind}
+                  wallet={props.wallet}
+                />
               </List.Content>
               <List.End>
                 <Address value={entry.address} />
@@ -75,14 +79,20 @@ export function ContactsPage(props: Props) {
   );
 }
 
-/// A followed multisig's vault, which holds its funds. The label names the multisig's account.
-function MultisigVault(props: { address: string; wallet: WalletState }) {
-  const multisig = props.wallet.multisigs.find((followed) => followed.address === props.address);
-  if (multisig === undefined) return null;
+/// A label of a multisig's account is flagged, because the account cannot receive funds. The
+/// multisig's vault, when read, is named as information. The label stays as it is.
+export function MultisigAccountFlag(props: { address: string; kind: string; wallet: WalletState }) {
+  if (props.kind !== "multisig") return null;
 
+  const multisig = props.wallet.multisigs.find((followed) => followed.address === props.address);
   return (
     <List.Description className="flex flex-wrap items-center gap-2xs">
-      Vault <Address value={multisig.vault} />
+      Multisig account: cannot receive funds.
+      {multisig === undefined ? null : (
+        <>
+          Its vault is <Address value={multisig.vault} />
+        </>
+      )}
     </List.Description>
   );
 }
