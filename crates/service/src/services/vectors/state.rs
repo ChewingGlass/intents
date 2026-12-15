@@ -25,6 +25,10 @@ struct Claim {
 
 const CLAIM_LIFETIME: Duration = Duration::from_secs(3_600);
 
+/// How long `submit` finds a preview. It is longer than the default lifetime of a text, so the
+/// owner can sign at any time in the window.
+const PREVIEW_LIFETIME: Duration = Duration::from_secs(180);
+
 const MAX_KEYS: usize = 1_024;
 const MAX_WALLETS_PER_KEY: usize = 16;
 
@@ -51,7 +55,7 @@ pub(super) struct Pending {
 impl VectorStore {
     pub(super) fn save(&self, key: String, pending: Pending) -> Result<(), ServiceError> {
         let mut held = self.pending.lock().map_err(|_| refused("the Vector preview cache is unavailable"))?;
-        held.retain(|_, entry| entry.saved.elapsed() < Duration::from_secs(60));
+        held.retain(|_, entry| entry.saved.elapsed() < PREVIEW_LIFETIME);
         if held.len() >= 256 && !held.contains_key(&key) {
             return Err(refused("too many pending Vector previews"));
         }
@@ -66,7 +70,7 @@ impl VectorStore {
             .lock()
             .map_err(|_| refused("the Vector preview cache is unavailable"))?
             .get(key)
-            .filter(|entry| entry.saved.elapsed() < Duration::from_secs(60))
+            .filter(|entry| entry.saved.elapsed() < PREVIEW_LIFETIME)
             .cloned()
             .ok_or_else(|| refused("the Vector preview expired"))
     }

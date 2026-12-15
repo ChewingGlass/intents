@@ -435,6 +435,7 @@ content a plan.
    Template text and input values cannot contain line breaks. Only the canonical renderer adds them.
 2. Each `begin_intent` still enforces its transaction expiry.
    The planner reads Clock and adds `validForSeconds`, which defaults to 60.
+   A Bunker text defaults to 120, within its scope's window.
    Ordinary transaction messages omit a separate text authorization window.
    Bunker messages name their window, `Valid: <date> <from> to <to> UTC`, because the owner signs
    reusable text.

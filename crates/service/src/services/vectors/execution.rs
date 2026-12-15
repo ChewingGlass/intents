@@ -35,6 +35,10 @@ use super::state::{MigrationTarget, Pending};
 
 const MIGRATE_INTERFACE: &str = "chewing.glass/vector.migrate";
 
+/// The default time from the Clock to a text's end. The owner reads the text and approves it in a
+/// wallet within this time.
+const DEFAULT_LIFETIME_SECONDS: u64 = 120;
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct Create {
@@ -491,6 +495,16 @@ enum RentPayer {
     FeePayer,
 }
 
+/// The longest lifetime that a text can have, because its start is `CLOCK_SKEW_SECONDS` before the
+/// Clock.
+fn available_lifetime(maximum: MessageAge) -> u64 {
+    u64::from(maximum.seconds()).saturating_sub(CLOCK_SKEW_SECONDS)
+}
+
+fn default_lifetime(maximum: MessageAge) -> u64 {
+    available_lifetime(maximum).min(DEFAULT_LIFETIME_SECONDS)
+}
+
 fn configure(
     service: &Service,
     request: &mut PlanRequest,
@@ -504,8 +518,8 @@ fn configure(
     let book = intents_registry_client::labels_address(&wallet, "").map_err(|error| refused(error.to_string()))?;
     request.labels = Some(base58(&book));
     let options = request.options.get_or_insert_default();
-    let available = u64::from(maximum.seconds()).saturating_sub(CLOCK_SKEW_SECONDS);
-    let lifetime = options.valid_for_seconds.get_or_insert(JsonInteger::Number(available.min(60)));
+    let available = available_lifetime(maximum);
+    let lifetime = options.valid_for_seconds.get_or_insert(JsonInteger::Number(default_lifetime(maximum)));
     if lifetime.number()? > available {
         return Err(refused("validForSeconds exceeds the wallet's signed window"));
     }
@@ -821,6 +835,14 @@ mod tests {
         let both = MigrationSetup { instructions: Vec::new(), own_scope: true, guard_counter: true };
 
         assert_eq!(both.descriptions().len(), 2);
+    }
+
+    #[test]
+    fn the_default_lifetime_is_two_minutes_within_the_scope_window() {
+        let shortest = MessageAge::try_from(intents_bunker_text::SHORTEST_MAXIMUM_SECONDS).ok();
+
+        assert_eq!(default_lifetime(MessageAge::DEFAULT), 120);
+        assert_eq!(shortest.map(default_lifetime), Some(90));
     }
 
     #[test]
