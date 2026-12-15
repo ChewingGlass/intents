@@ -107,25 +107,25 @@ jobs:
           INTENTS_TEST_VERIFIERS: "1"
         run: >-
           cargo clippy --locked --workspace --all-targets --all-features
-          --exclude text-ed25519 --exclude text-mldsa44
+          --exclude text-ed25519 --exclude text-mldsa44 --exclude scope-guard
           -- -D warnings
 
-      - name: Clippy on devnet text crates
+      - name: Clippy on devnet cluster crates
         working-directory: programs
         env:
           INTENTS_TEST_VERIFIERS: "1"
         run: >-
-          cargo clippy --locked --all-targets -p text-ed25519 -p text-mldsa44
-          --features text-ed25519/devnet,text-mldsa44/devnet
+          cargo clippy --locked --all-targets -p text-ed25519 -p text-mldsa44 -p scope-guard
+          --features text-ed25519/devnet,text-mldsa44/devnet,scope-guard/devnet
           -- -D warnings
 
-      - name: Clippy on mainnet text crates
+      - name: Clippy on mainnet cluster crates
         working-directory: programs
         env:
           INTENTS_TEST_VERIFIERS: "1"
         run: >-
-          cargo clippy --locked --all-targets -p text-ed25519 -p text-mldsa44
-          --features text-ed25519/mainnet,text-mldsa44/mainnet
+          cargo clippy --locked --all-targets -p text-ed25519 -p text-mldsa44 -p scope-guard
+          --features text-ed25519/mainnet,text-mldsa44/mainnet,scope-guard/mainnet
           -- -D warnings
 
       - name: Clippy on testnet
