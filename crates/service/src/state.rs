@@ -27,3 +27,12 @@ pub struct Service {
     /// The cluster that the Vector and ring program texts name, as their builds name it.
     pub cluster: Cluster,
 }
+
+impl Service {
+    /// A funded account that pays the fee of a simulation whose payer may hold no SOL, such as a
+    /// Squads vault. A simulation checks no signature, but the runtime still charges its fee payer.
+    /// The relay's fee payer must hold SOL to send any relayed transaction.
+    pub(crate) fn simulation_fee_payer(&self) -> Option<intents_spec::Address> {
+        self.relay.as_ref().map(kora::KoraRelay::payer)
+    }
+}

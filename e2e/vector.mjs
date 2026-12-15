@@ -12,7 +12,8 @@
 // Token-2022 token with a generated key through Kora, inline and, with a long URI, through a buffer
 // that the page's own payer writes. Each owner then cancels its unsent texts, once
 // through Kora with the relay fee paid from the vault and once with an external fee payer. A text
-// that the owner signed before a cancel fails.
+// that the owner signed before a cancel fails. A wallet's system wallet is the member of a multisig
+// that proposes a Token-2022 send from a vault with no SOL, and a SOL send that it executes.
 //
 // On a surfnet (`e2e/run-all.sh vector.mjs`, or after `e2e/vector-programs.mjs`) the script starts
 // the service and Kora. E2E_KORA must name Kora, or the script fails:
@@ -24,7 +25,7 @@
 //
 //   node e2e/vector.mjs --funder <keypair> --service <url> [--doppler]
 
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { createHash, createPublicKey, randomBytes, verify } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
@@ -92,6 +93,9 @@ const GUARD_CAP_LAMPORTS = "5000000";
 const SCOPE_RENT_CAP = "4000000";
 const SCOPE_DEFAULT_RULES = ["org:solana.org", "org:chewing.glass"];
 const TOKEN_2022 = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
+const MULTISIG_CREATOR_FUNDS = 100_000_000;
+const MEMBER_FUNDS = 30_000_000;
+const VAULT_FUNDS = 5_000_000;
 
 const children = [];
 process.on("exit", () => {
@@ -1240,7 +1244,104 @@ async function createWithNewKey(owner, payer) {
   expect((await landedVersion(landed)) === 1, "the mint lands as v1");
   console.log(`the v1 message holds ${message.length} bytes`);
 
-  return landed;
+  return { landed, wallet: created, mint: mint.address };
+}
+
+/// The multisig's last transaction index, after its discriminator, create key, config authority,
+/// threshold, and time lock.
+async function lastIndex(multisig) {
+  const account = await rpc("getAccountInfo", [multisig, { encoding: "base64", commitment: "confirmed" }]);
+
+  return Buffer.from(account.value.data[0], "base64").readBigUInt64LE(8 + 32 + 32 + 2 + 4);
+}
+
+/// A multisig of a new keypair and the wallet's system wallet, with a threshold of 1. The CLI reads
+/// the RPC from its environment, so its arguments never hold the RPC's key. The keypair pays the
+/// CLI's builder simulations, whose 10,240-byte scratch account needs about 0.072 SOL of rent.
+async function createMultisig(wallet) {
+  const folder = `${process.env.E2E_OUT ?? new URL("../target/vector-e2e", import.meta.url).pathname}/wallets/`;
+  mkdirSync(folder, { recursive: true });
+  const creator = keypair(folder, `multisig-creator-${Date.now()}`);
+  await confirmedFunding(creator.address, MULTISIG_CREATOR_FUNDS);
+
+  const cli = new URL("../target/debug/intents", import.meta.url).pathname;
+  const created = execFileSync(cli, ["multisig-create", "--keypair", creator.path, "--member", wallet.systemWallet], {
+    cwd: new URL("..", import.meta.url).pathname,
+    encoding: "utf8",
+    env: { ...process.env, RPC_URL: RPC },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  const multisig = created.match(/multisig (\S+)/)?.[1];
+  const vault = created.match(/vault (\S+)/)?.[1];
+  if (multisig === undefined || vault === undefined) throw new Error("multisig-create named no multisig");
+  await confirmed(created.match(/signature (\S+)/)?.[1] ?? "");
+
+  return { multisig, vault };
+}
+
+/// Funds `address` and waits until the funding confirms.
+async function confirmedFunding(address, lamports) {
+  const sent = await fund(address, lamports);
+  if (DEVNET) await confirmed(sent);
+  else await pause(600);
+}
+
+/// A vote on the stored transaction of `voter`, which the service reads from its check.
+const vote = (verb, voter) => ({
+  interface: `chewing.glass/multisig.${verb}@^2`,
+  implementation: `chewing.glass/squads.v4.${verb}@^2`,
+  inputs: voter,
+});
+
+/// The wallet's system wallet, a member, proposes `transaction` from the vault and approves it. The
+/// proposal states the rent that `POST /v1/proposals/rent` measures, as the wallet page does. That
+/// measure simulates the transaction from the vault, which may hold no SOL. Answers the voter.
+async function proposeAndApprove({ owner, payer, wallet, multisig, transaction }) {
+  const rentCap = (await call(SERVICE, "/v1/proposals/rent", { multisig, transaction })).rentCap;
+  const index = ((await lastIndex(multisig)) + 1n).toString();
+  const voter = { member: wallet.systemWallet, multisig, transactionIndex: index };
+  const proposal = {
+    interface: "chewing.glass/multisig.propose@^1",
+    implementation: "chewing.glass/squads.v4.propose@^1",
+    inputs: { ...voter, transaction, ...(rentCap === "0" ? {} : { rentCap }) },
+  };
+
+  console.log(`  propose tx ${index}: ${await runIntent({ owner, payer, wallet, intent: proposal })}`);
+  console.log(`  approve tx ${index}: ${await runIntent({ owner, payer, wallet, intent: vote("approve", voter) })}`);
+
+  return voter;
+}
+
+/// Sends from a multisig's vault. A Token-2022 send is proposed and approved while the vault holds
+/// no SOL. Its execution fails onchain with `WrongInstructionsHash`, so the case stops at the
+/// approval. A SOL send then runs to its execution.
+/// The wallet's system wallet is the member that proposes, approves and executes each send.
+async function multisigSends({ owner, payer, wallet, mint }) {
+  await confirmedFunding(wallet.systemWallet, MEMBER_FUNDS);
+  const { multisig, vault } = await createMultisig(wallet);
+  console.log(`multisig ${multisig}, its vault ${vault}, the member ${wallet.systemWallet}`);
+
+  const token = (from, to, amount) => ({
+    interface: "chewing.glass/token.transfer@^1",
+    implementation: "chewing.glass/token2022.transfer@^1",
+    inputs: { from, to, mint, amount: String(amount) },
+  });
+  console.log(`fund the vault with the token: ${await runIntent({ owner, payer, wallet, intent: token(wallet.systemWallet, vault, 100) })}`);
+  expect((await balance(vault)) === 0n, "the vault holds no SOL");
+
+  const tokenVoter = await proposeAndApprove({ owner, payer, wallet, multisig, transaction: token(vault, wallet.systemWallet, 10) });
+  console.log(`multisig Token-2022 proposal ${tokenVoter.transactionIndex} approved`);
+
+  // The stored check lends its guard account's rent from the vault and returns it after the run.
+  const fundVault = transferIntent(wallet.systemWallet, vault);
+  fundVault.inputs.amount = String(VAULT_FUNDS);
+  console.log(`fund the vault with SOL: ${await runIntent({ owner, payer, wallet, intent: fundVault })}`);
+
+  const to = (await textSigner()).address;
+  const solVoter = await proposeAndApprove({ owner, payer, wallet, multisig, transaction: transferIntent(vault, to) });
+  const solSend = await runIntent({ owner, payer, wallet, intent: vote("execute", solVoter) });
+  console.log(`multisig SOL send: ${solSend}`);
+  expect((await balance(to)) === BigInt(SENT_LAMPORTS), `the recipient holds ${SENT_LAMPORTS} lamports`);
 }
 
 if (!DEVNET) await startSurfnetStack();
@@ -1252,7 +1353,9 @@ console.log(`owner ${owner.address}\npayer ${payer.address}`);
 
 try {
   await openWallet(owner, payer);
-  console.log(`create a mint with a generated key: ${await createWithNewKey(owner, payer)}`);
+  const minted = await createWithNewKey(owner, payer);
+  console.log(`create a mint with a generated key: ${minted.landed}`);
+  await multisigSends({ owner, payer, ...minted });
   await widenWallet(owner, payer);
   await customEntriesWallet(owner, payer);
   await relayedCustomEntriesWallet(owner, payer);

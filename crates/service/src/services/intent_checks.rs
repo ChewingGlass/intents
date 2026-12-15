@@ -79,7 +79,8 @@ async fn builds(
     let compiled = compiled.first().ok_or_else(|| ServiceError::refused("intent", "the intent does not compile"))?;
     let stated = compiled.as_witness();
 
-    let funder = funder.unwrap_or(Funder::Account(claim.rent_payer));
+    let funded = service.simulation_fee_payer().unwrap_or(claim.rent_payer);
+    let funder = funder.unwrap_or(Funder::Account(funded));
     let mut check = StatedCheck::new(&stated, claim.instructions_hash, funder, fresh_address())?;
     let mut accounts = AccountMap::default();
 

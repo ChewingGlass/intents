@@ -8,6 +8,7 @@ use serde_json::{json, Value};
 
 use base64::Engine;
 use intents_chain::ChainError;
+use intents_client::json::base58;
 use intents_client::{ClientError, MessageError};
 use intents_compiler::diagnostic::Report;
 use intents_planner::{PlanError, Simulation, VerifyError};
@@ -53,7 +54,15 @@ impl ServiceError {
     /// ran, so a person can simulate it again, such as in the Explorer's inspector.
     pub(crate) fn simulated(error: PlanError, simulation: &Simulation) -> Self {
         let failed = matches!(error, PlanError::Simulation { .. });
+        let unfunded = matches!(&error, PlanError::Simulation { error, .. } if is_fee_payer_error(error));
         let mut refusal = Self::from(error);
+        if unfunded {
+            refusal.message = format!(
+                "The simulation's fee payer {} holds no SOL, so the simulation did not run.",
+                base58(&simulation.transaction.fee_payer)
+            );
+        }
+
         let message = intents_client::rpc::simulation_transaction(simulation)
             .map(|transaction| base64::engine::general_purpose::STANDARD.encode(transaction.message.serialize()));
 
@@ -93,6 +102,21 @@ impl From<ChainError> for ServiceError {
     }
 }
 
+/// The runtime refuses a fee payer that has no account or too few lamports before any instruction
+/// runs. LiteSVM and the RPC both give the error's `Debug` form.
+fn is_fee_payer_error(error: &str) -> bool {
+    ["AccountNotFound", "InvalidAccountForFee", "InsufficientFundsForFee"].iter().any(|name| error.contains(name))
+}
+
+/// The System program's log of a transfer from an account with too few lamports, such as a Squads
+/// vault that holds no SOL for the rent that a stored check lends from it.
+fn lamport_shortfall(logs: &[String]) -> Option<String> {
+    let line = logs.iter().find_map(|line| line.strip_prefix("Transfer: insufficient lamports "))?;
+    let (held, needed) = line.split_once(", need ")?;
+
+    Some(format!("The System program refused a transfer: the paying account holds {held} lamports and needs {needed}."))
+}
+
 /// The code of a plan over a transaction's or a message's limit. A flow then packs fewer steps.
 pub const DOES_NOT_FIT: &str = "doesNotFit";
 
@@ -109,7 +133,8 @@ impl From<PlanError> for ServiceError {
                         format!("The token program refused the plan: {} ({}).", refused.message, refused.name)
                     })
                 };
-                let message = registry.or_else(token).unwrap_or_else(|| error.to_string());
+                let message =
+                    registry.or_else(token).or_else(|| lamport_shortfall(logs)).unwrap_or_else(|| error.to_string());
 
                 Self { details: json!({ "logs": logs }), ..Self::refused("plan", message) }
             }
@@ -263,6 +288,35 @@ mod tests {
         assert_eq!(base64::engine::general_purpose::STANDARD.decode(message).unwrap(), ran);
         assert_eq!(refusal.details.get("logs"), Some(&json!(["log"])));
         assert_eq!(refusal.code, "plan");
+    }
+
+    /// The message names the fee payer, and the details keep the logs and the message that ran.
+    #[test]
+    fn an_unfunded_fee_payer_names_the_payer() {
+        let simulation = transfer_simulation();
+        let failed = PlanError::Simulation { error: "InvalidAccountForFee".to_owned(), logs: Vec::new() };
+
+        let refusal = ServiceError::simulated(failed, &simulation);
+
+        let payer = base58(&simulation.transaction.fee_payer);
+        assert_eq!(
+            refusal.message,
+            format!("The simulation's fee payer {payer} holds no SOL, so the simulation did not run.")
+        );
+        assert!(refusal.details.get("message").is_some_and(Value::is_string));
+    }
+
+    #[test]
+    fn a_lamport_shortfall_names_both_amounts() {
+        let logs = vec!["Transfer: insufficient lamports 0, need 4069080".to_owned()];
+        let failed = PlanError::Simulation { error: "InstructionError(1, Custom(1))".to_owned(), logs };
+
+        let refusal = ServiceError::from(failed);
+
+        assert_eq!(
+            refusal.message,
+            "The System program refused a transfer: the paying account holds 0 lamports and needs 4069080."
+        );
     }
 
     #[test]

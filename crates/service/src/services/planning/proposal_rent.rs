@@ -3,6 +3,9 @@
 //! intent that creates an account could never execute. `POST /v1/proposals/rent` answers the rent
 //! that the stated intent spends when the vault runs it, as the planner measures it. The caller
 //! writes it into its own request, so the text that a member signs states it.
+//!
+//! The vault pays the rent. A vault can hold tokens and no SOL, so the relay's fee payer pays the
+//! simulation's fee when the service runs a relay.
 
 use intents_client::json::{base58, from_base58};
 use intents_planner::Transaction;
@@ -23,7 +26,8 @@ pub async fn proposal_rent(service: &Service, request: &ProposalRentRequest) -> 
     let vault = intents_squads::vault_address(&multisig).map_err(refused)?;
     let stated = request.transaction.clone();
 
-    let payers = Payers { fee: Some(base58(&vault)), rent: Some(base58(&vault)), extra: Map::new() };
+    let fee_payer = service.simulation_fee_payer().unwrap_or(vault);
+    let payers = Payers { fee: Some(base58(&fee_payer)), rent: Some(base58(&vault)), extra: Map::new() };
     let request = PlanRequest { payers: Some(payers), intents: vec![stated], ..PlanRequest::default() };
 
     match planned(service, &request, None, None).await? {
