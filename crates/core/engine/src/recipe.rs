@@ -318,8 +318,8 @@ impl<'a> Recipe<'a> {
         let bound = self.address_context();
         let returned = Context { outputs: Outputs::Returned(outputs), ..bound };
 
-        for index in (0u8..).take(self.documents.interface.outputs()?.len()) {
-            let value = returned.returned_output(index).map_err(|_| EngineError::WrongOutput { output: index })?;
+        for (value, index) in returned.returned_outputs()?.zip(0u8..) {
+            let value = value.map_err(|_| EngineError::WrongOutput { output: index })?;
 
             match bound.output_address(index) {
                 Ok(address) if address.0.as_slice() != value.bytes => {

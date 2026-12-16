@@ -6,6 +6,7 @@ use alloc::vec::Vec;
 
 use intents_engine::{Chain, Recipe};
 use intents_spec::mint::{mint_decimals, MintAccount, NATIVE_MINT};
+use intents_spec::wire::OutputV1;
 use intents_spec::{Address, AmountUnit, BaseType, SpecError, ValueRef, ValueSource, ValueType};
 
 use crate::RenderError;
@@ -99,24 +100,27 @@ impl<'r, C: Chain> Values<'r, '_, C> {
     pub fn output(&self, index: u8) -> Result<Typed<'r>, RenderError> {
         let mut reader = Reader(self.outputs);
         let mut intents = self.intents.iter();
-        let mut found = None;
+        let outputs = self.recipe.interface().outputs()?;
+        let earlier = outputs.get(..usize::from(index)).ok_or(SpecError::BadIndex)?;
+        let output = outputs.get(usize::from(index)).ok_or(SpecError::BadIndex)?;
 
-        for (output, position) in self.recipe.interface().outputs()?.iter().zip(0u8..) {
-            let base = output.value_type()?.base;
-            let value = match (reader.read(output.value_type()?, output.optional())?, base) {
-                (_, BaseType::Intent) => Value::Text(intents.next().ok_or(RenderError::NoWitness)?),
-                (value, _) => value,
-            };
+        for output in earlier {
+            let value_type = output.value_type()?;
+            reader.read(value_type, output.optional())?;
 
-            if position == index {
-                found = Some(Typed { value, base, decimals: None });
+            if value_type.base == BaseType::Intent {
+                intents.next().ok_or(RenderError::NoWitness)?;
             }
         }
 
-        let mut typed = found.ok_or(RenderError::Spec(SpecError::BadIndex))?;
-        typed.decimals = self.unit_decimals(self.recipe.interface().output_amount_mint(index)?)?;
+        let value_type = output.value_type()?;
+        let value = match (reader.read(value_type, output.optional())?, value_type.base) {
+            (_, BaseType::Intent) => Value::Text(intents.next().ok_or(RenderError::NoWitness)?),
+            (value, _) => value,
+        };
+        let decimals = self.unit_decimals(output.amount_mint()?)?;
 
-        Ok(typed)
+        Ok(Typed { value, base: value_type.base, decimals })
     }
 
     pub fn address(&self, value: ValueRef, table: Table) -> Result<Address, RenderError> {
@@ -219,10 +223,7 @@ impl<'r, C: Chain> Values<'r, '_, C> {
     pub fn amount_mints(&self) -> Result<Vec<Address>, RenderError> {
         let interface = self.recipe.interface();
         let input_mints = interface.inputs()?.iter().filter_map(|input| input.amount_mint().ok());
-        let output_mints = (0u8..)
-            .take(interface.outputs()?.len())
-            .map(|output| interface.output_amount_mint(output))
-            .collect::<Result<Vec<_>, _>>()?;
+        let output_mints = interface.outputs()?.iter().map(OutputV1::amount_mint).collect::<Result<Vec<_>, _>>()?;
 
         input_mints
             .chain(output_mints)

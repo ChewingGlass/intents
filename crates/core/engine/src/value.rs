@@ -1,6 +1,6 @@
 //! Reads the value that a `ValueRef` names, as an address or as bytes in an encoding.
 
-use intents_spec::wire::SegmentV1;
+use intents_spec::wire::{OutputV1, SegmentV1};
 use intents_spec::{Address, BaseType, Encoding, Segment, ValueRef, ValueSource, ValueType};
 
 use crate::borsh::{output_len, LENGTH_PREFIX};
@@ -77,6 +77,34 @@ pub(crate) enum Outputs<'r> {
     Returned(&'r [u8]),
 }
 
+/// The outputs that a builder returned in borsh, split by the interface's outputs. A bad output
+/// ends the walk.
+pub(crate) struct ReturnedOutputs<'r> {
+    outputs: core::slice::Iter<'r, OutputV1>,
+    rest: &'r [u8],
+}
+
+impl<'r> Iterator for ReturnedOutputs<'r> {
+    type Item = Result<TypedBytes<'r>, EngineError>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let output = self.outputs.next()?;
+        let split = output_len(output, self.rest).and_then(|len| self.rest.split_at_checked(len));
+        let typed = output.value_type().map_err(EngineError::from).and_then(|value_type| {
+            let (bytes, after) = split.ok_or(EngineError::BadCondition)?;
+            self.rest = after;
+
+            Ok(TypedBytes { value_type, bytes })
+        });
+
+        if typed.is_err() {
+            self.outputs = [].iter();
+        }
+
+        Some(typed)
+    }
+}
+
 /// A value with its declared type.
 pub(crate) struct TypedBytes<'b> {
     pub(crate) value_type: ValueType,
@@ -147,23 +175,16 @@ impl<'r, C: Chain> Context<'r, C> {
 
     /// Output `index` of the outputs that a builder returned, after the outputs before it.
     pub(crate) fn returned_output(&self, index: u8) -> Result<TypedBytes<'r>, EngineError> {
-        let Outputs::Returned(mut rest) = self.outputs else {
+        self.returned_outputs()?.nth(usize::from(index)).ok_or(EngineError::BadCondition)?
+    }
+
+    /// Each output that a builder returned, in interface order. One walk reads them all.
+    pub(crate) fn returned_outputs(&self) -> Result<ReturnedOutputs<'r>, EngineError> {
+        let Outputs::Returned(rest) = self.outputs else {
             return Err(EngineError::BadCondition);
         };
 
-        for (output, position) in self.documents.interface.outputs()?.iter().zip(0u8..) {
-            let value_type = output.value_type()?;
-            let len = output_len(output, rest).ok_or(EngineError::BadCondition)?;
-            let (bytes, after) = rest.split_at_checked(len).ok_or(EngineError::BadCondition)?;
-
-            if position == index {
-                return Ok(TypedBytes { value_type, bytes });
-            }
-
-            rest = after;
-        }
-
-        Err(EngineError::BadCondition)
+        Ok(ReturnedOutputs { outputs: self.documents.interface.outputs()?.iter(), rest })
     }
 
     /// A static recipe binds each output to the address of an account.

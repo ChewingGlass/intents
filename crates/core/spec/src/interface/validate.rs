@@ -6,7 +6,7 @@ use super::view::{AmountUnit, Interface};
 use super::wire::{Display, InputV1, OutputV1};
 use crate::counts::Counts;
 use crate::post_condition::check_post_condition;
-use crate::{BaseType, PostConditionV1, SpecError, Stater, ValueRef, ValueSource, ValueType};
+use crate::{BaseType, Placeholder, PostConditionV1, SpecError, Stater, ValueRef, ValueSource, ValueType};
 
 impl<'a> Interface<'a> {
     /// Reads an interface with the checks of `publish`, which skip what the client hints hold. A
@@ -95,14 +95,23 @@ impl<'a> Interface<'a> {
     /// A client can offer every input: the display names it, the client fills it, or it is an
     /// option.
     fn check_display_coverage(&self) -> Result<(), SpecError> {
-        let display = self.display()?;
-        let sources = self.input_sources()?;
-        let has_source = |index: u8| sources.iter().any(|entry| u8::from(entry.input) == index);
-        let shown =
-            |index: u8| display.placeholders().any(|placeholder| placeholder == Ok(crate::Placeholder::Input(index)));
+        let bit = |index: u8| 1u64.checked_shl(u32::from(index)).unwrap_or(0);
+        let shown = self.display()?.placeholders().fold(0, |shown, placeholder| match placeholder {
+            Ok(Placeholder::Input(index)) => shown | bit(index),
+            Ok(
+                Placeholder::ImplementationInput(_)
+                | Placeholder::Output(_)
+                | Placeholder::Payer(_)
+                | Placeholder::Account(_)
+                | Placeholder::Landed(_)
+                | Placeholder::Event(_),
+            )
+            | Err(_) => shown,
+        });
+        let sourced = self.input_sources()?.iter().fold(0, |sourced, entry| sourced | bit(entry.input.into()));
 
         self.inputs()?.iter().zip(0u8..).try_for_each(|(input, index)| {
-            let covered = input.signer() || input.optional() || shown(index) || has_source(index);
+            let covered = input.signer() || input.optional() || (shown | sourced) & bit(index) != 0;
 
             match covered {
                 true => Ok(()),

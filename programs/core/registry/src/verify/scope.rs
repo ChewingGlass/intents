@@ -29,38 +29,64 @@ pub fn check(scope: Option<&Scope<'_>>, recipe: &Recipe<'_>) -> Result<()> {
     Err(RegistryError::OutOfScope.into())
 }
 
+/// Each input name is hashed once, and each limit is checked against the input that it names. A
+/// limit that names no input fails the entry.
 fn matches(entry: &ScopeEntry, recipe: &Recipe<'_>, private: u64) -> Result<bool> {
     let limits = entry.limits().map_err(|_| RegistryError::InvalidScope)?;
     if limits.is_empty() {
         return Ok(true);
     }
 
-    for limit in limits {
-        let Ok(found) = find_input(recipe.interface(), &limit.input) else { return Ok(false) };
-        let Some(bit) = 1u64.checked_shl(u32::from(found.index)) else { return Ok(false) };
-        if private & bit != 0 {
-            return Ok(false);
+    let interface = recipe.interface();
+    let Ok(inputs) = interface.inputs() else { return Ok(false) };
+    let mut limits_found: usize = 0;
+
+    for (index, input) in (0u8..).zip(inputs) {
+        let Ok(name) = interface.text(input.name) else { return Ok(false) };
+        let key = anchor_lang::sha256(name);
+
+        for limit in limits.iter().filter(|limit| limit.input == key) {
+            limits_found = limits_found.saturating_add(1);
+
+            if !holds_limit(recipe, FoundInput { index, input }, limit, limits, private)? {
+                return Ok(false);
+            }
         }
 
-        let held = recipe.intent().input(found.index).map_err(|_| RegistryError::InvalidScopeLimit)?;
-        let Some(held) = found.input.present(held) else { return Ok(false) };
-        let kind = found.input.value_type().map_err(|_| RegistryError::InvalidScopeLimit)?;
-        if u8::from(kind) != limit.value_type {
-            return Ok(false);
-        }
-
-        let actual = canonical_value(kind, held)?;
-        let op = limit.op().map_err(|_| RegistryError::InvalidScopeLimit)?;
-        if op != ScopeOp::Equal && require_mint_limit(recipe.interface(), found.input, limits).is_err() {
-            return Ok(false);
-        }
-
-        if !holds(op, compare(kind, &actual, &limit.value)?) {
-            return Ok(false);
+        if limits_found == limits.len() {
+            return Ok(true);
         }
     }
 
-    Ok(true)
+    Ok(false)
+}
+
+fn holds_limit(
+    recipe: &Recipe<'_>,
+    found: FoundInput<'_>,
+    limit: &ScopeLimit,
+    limits: &[ScopeLimit],
+    private: u64,
+) -> Result<bool> {
+    let Some(bit) = 1u64.checked_shl(u32::from(found.index)) else { return Ok(false) };
+    if private & bit != 0 {
+        return Ok(false);
+    }
+
+    let held = recipe.intent().input(found.index).map_err(|_| RegistryError::InvalidScopeLimit)?;
+    let Some(held) = found.input.present(held) else { return Ok(false) };
+    let kind = found.input.value_type().map_err(|_| RegistryError::InvalidScopeLimit)?;
+    if u8::from(kind) != limit.value_type {
+        return Ok(false);
+    }
+
+    let actual = canonical_value(kind, held)?;
+    let op = limit.op().map_err(|_| RegistryError::InvalidScopeLimit)?;
+    if op != ScopeOp::Equal && require_mint_limit(recipe.interface(), found.input, limits).is_err() {
+        return Ok(false);
+    }
+
+    Ok(holds(op, compare(kind, &actual, &limit.value)?))
 }
 
 pub fn validate_limits(interface: &Interface<'_>, limits: &[ScopeLimit]) -> Result<()> {
