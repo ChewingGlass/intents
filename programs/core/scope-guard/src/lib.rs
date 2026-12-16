@@ -1,5 +1,7 @@
 //! The scope guard: delay, cooldown and spending limits for registry scopes. The registry calls
 //! `GuardBefore` and `GuardAfter` around each span of a scope that names this program as its guard.
+//! The guard limits only the value that it can measure. An account of a kind that it does not know
+//! passes, and its value is not counted.
 
 use anchor_lang::prelude::*;
 use anchor_lang::{AccountCursor, TryAccounts};

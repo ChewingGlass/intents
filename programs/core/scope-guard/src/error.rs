@@ -10,8 +10,6 @@ pub enum GuardError {
     Cooldown,
     /// The losses pass the limit of a mint, the mint has no rule, or the counter has no free debt slot.
     SpendLimit,
-    /// A tracked account is of a kind that the guard cannot read the wallet's value in.
-    Unmeasured,
 }
 
 impl GuardError {
@@ -20,7 +18,6 @@ impl GuardError {
             Self::Delay => 1,
             Self::Cooldown => 2,
             Self::SpendLimit => 3,
-            Self::Unmeasured => 4,
         }
     }
 }
@@ -37,12 +34,7 @@ mod tests {
 
     #[test]
     fn each_error_keeps_its_code() {
-        let codes = [
-            (GuardError::Delay, 1),
-            (GuardError::Cooldown, 2),
-            (GuardError::SpendLimit, 3),
-            (GuardError::Unmeasured, 4),
-        ];
+        let codes = [(GuardError::Delay, 1), (GuardError::Cooldown, 2), (GuardError::SpendLimit, 3)];
 
         assert!(codes.iter().all(|(error, code)| error.code() == *code));
     }

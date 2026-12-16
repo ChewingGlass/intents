@@ -6,9 +6,12 @@ use anchor_v2_testing::litesvm::types::TransactionMetadata;
 use intents_builder::BuildError;
 use intents_spec::scope::Scope;
 use intents_spec::vector_identity::VectorScope;
+use intents_spec::wire::PodU32;
+use intents_spec::Intent;
 use intents_vector_text::VectorTextError;
 use registry::instruction as ix;
 use registry::{NarrowScopeArgs, RegistryError, ScopeEntryArgs};
+use scope_guard::state::TimingRule;
 use scope_guard::GuardError;
 
 use crate::intents::{spec_address, Published, VerifyAccounts};
@@ -342,16 +345,36 @@ fn an_ml_dsa_44_member_pays_the_relay_fee_that_it_signed() {
     assert_eq!(before - lamports(&member.squads.svm, &voter), fee.get());
 }
 
-/// A Squads account is of a kind that the scope guard cannot read the wallet's value in.
 #[test]
-fn a_guard_refuses_a_vector_member_that_writes_squads_accounts() {
+fn a_guarded_vector_member_runs_the_same_flow() {
     let mut member = Member::new(Scoping::Guarded).unwrap();
-    member.propose(NEXT_INDEX).unwrap();
     member.with_wallet(|wallet| wallet.guarded()?.set_rules(&[cap(Address::default(), SOL)], &[])).unwrap();
 
-    let refused = member.vote(Vote::Approve, NEXT_INDEX).unwrap_err();
-    assert!(refused.is(GuardError::Unmeasured), "{refused}");
-    assert_eq!(proposal_status(&member.squads, NEXT_INDEX), Some(ACTIVE));
+    member.propose(NEXT_INDEX).unwrap();
+    member.vote(Vote::Approve, NEXT_INDEX).unwrap();
+    member.vote(Vote::Execute, NEXT_INDEX).unwrap();
+    assert_eq!(member.transferred(), SOL);
+}
+
+#[test]
+fn a_guard_cooldown_spaces_the_votes_of_a_vector_member() {
+    let mut member = Member::new(Scoping::Guarded).unwrap();
+    member.propose(NEXT_INDEX).unwrap();
+    let plan = member.vote_plan(Vote::Approve, NEXT_INDEX).unwrap();
+    let planned = plan.intents.first().unwrap();
+    let interface = scope_guard::interface_key(Intent::parse(&planned.intent).unwrap().interface());
+    let cooldown = TimingRule { interface, delay: PodU32::new(0), cooldown: PodU32::new(12) };
+    member.with_wallet(|wallet| wallet.guarded()?.set_rules(&[cap(Address::default(), SOL)], &[cooldown])).unwrap();
+    member.propose(SECOND_INDEX).unwrap();
+
+    member.vote(Vote::Approve, NEXT_INDEX).unwrap();
+    let refused = member.vote(Vote::Approve, SECOND_INDEX).unwrap_err();
+    assert!(refused.is(GuardError::Cooldown), "{refused}");
+    assert_eq!(proposal_status(&member.squads, SECOND_INDEX), Some(ACTIVE));
+
+    member.advance_seconds(12);
+    member.vote(Vote::Approve, SECOND_INDEX).unwrap();
+    assert_eq!(proposal_status(&member.squads, SECOND_INDEX), Some(APPROVED));
 }
 
 #[test]

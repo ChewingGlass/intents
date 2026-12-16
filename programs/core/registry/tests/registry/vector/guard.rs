@@ -217,8 +217,10 @@ fn a_declared_outflow_after_the_last_flow_step_counts_against_the_breaker() {
     guarded.send_sol_flow(&[500_000_000, 500_000_000], None).unwrap();
 }
 
+/// The guard limits only what it measures. The wallet's outflow counts, and the account of an unknown
+/// kind that receives it counts nothing.
 #[test]
-fn a_span_that_writes_an_account_of_an_unknown_kind_is_refused() {
+fn a_span_that_writes_an_account_of_an_unknown_kind_passes_uncounted() {
     let mut guarded = Guarded::new(definitions::SYSTEM_TRANSFER).unwrap();
     guarded.set_rules(&[cap(Address::default(), SOL)], &[]).unwrap();
     let recipient = guarded.setup.recipient;
@@ -231,9 +233,10 @@ fn a_span_that_writes_an_account_of_an_unknown_kind_is_refused() {
     };
     guarded.setup.svm.set_account(recipient, pool).unwrap();
 
-    let error = guarded.send_sol(1_000, None).unwrap_err();
-    assert!(error.is(scope_guard::GuardError::Unmeasured), "{error}");
-    assert_eq!(lamports(&guarded.setup.svm, &recipient), SOL);
+    guarded.send_sol(600_000_000, None).unwrap();
+    assert_eq!(lamports(&guarded.setup.svm, &recipient), SOL + 600_000_000);
+    let error = guarded.send_sol(600_000_000, None).unwrap_err();
+    assert!(error.is(scope_guard::GuardError::SpendLimit), "{error}");
 }
 
 #[test]

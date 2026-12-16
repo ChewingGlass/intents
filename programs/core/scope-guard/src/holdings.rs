@@ -2,14 +2,13 @@ use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
 use bytemuck::Zeroable;
-use intents_guards::{known_native_kind, sol_controllers, GuardedAccount};
+use intents_guards::{sol_controllers, GuardedAccount};
 use intents_spec::token::{DelegationState, TokenAccount, TokenProgram, TOKEN_2022_PROGRAM, WRAPPED_SOL};
 use intents_spec::wire::PodU64;
-use intents_spec::{Address as SpecAddress, REGISTRY_PROGRAM};
+use intents_spec::Address as SpecAddress;
 
 use crate::authenticate::{system_wallet, VECTOR};
 use crate::code::{CloseAuthority, CloseAuthorityCode, TokenKind, TokenKindCode};
-use crate::error::GuardError;
 use crate::state::{address, Holding};
 
 pub const SOL: SpecAddress = SpecAddress([0; 32]);
@@ -43,9 +42,9 @@ impl HoldingReader {
         }
 
         let Some(token) = TokenAccount::parse(&owner, &data) else {
-            // A Token-2022 mint or multisig holds value that the guard cannot measure.
+            // A Token-2022 mint or multisig can hold the wallet's tokens, so the guard refuses it. An
+            // account of a kind that the guard does not know counts only the lamports above.
             require!(owner != TOKEN_2022_PROGRAM, ProgramError::InvalidAccountData);
-            require!(measurable(&account), GuardError::Unmeasured);
 
             return Ok(holding);
         };
@@ -79,14 +78,6 @@ impl HoldingReader {
 
         Ok(holding)
     }
-}
-
-/// Whether the guard can read the wallet's value in `account`. An account of a kind that the guard
-/// does not know can hold the wallet's value, so the guard refuses the span. Reading it as zero lets
-/// the span take that value with no loss counted. The registry's and the guard's own accounts hold
-/// none of the wallet's value.
-fn measurable(account: &GuardedAccount<'_>) -> bool {
-    account.owner == REGISTRY_PROGRAM || account.owner.0 == crate::ID.to_bytes() || known_native_kind(account)
 }
 
 /// The lamports of `wallet`'s own Vector account, which `Withdraw` and `Close` can take. `Close` takes
@@ -270,26 +261,6 @@ mod tests {
         let mut losses = Losses::new(0);
         losses.track(&before, &withdrawn).unwrap();
         assert_eq!(debit(&losses, SOL), Ok(40));
-    }
-
-    fn account<'a>(owner: SpecAddress, data: &'a [u8]) -> GuardedAccount<'a> {
-        GuardedAccount { address: SpecAddress([7; 32]), owner, lamports: 1_000_000, data }
-    }
-
-    #[test]
-    fn an_account_of_an_unknown_kind_is_not_measurable() {
-        let pool = SpecAddress([9; 32]);
-        assert!(!measurable(&account(pool, &[1, 2, 3])));
-        assert!(!measurable(&account(SOL, &[0; 12])));
-        assert!(!measurable(&account(intents_spec::token::TOKEN_PROGRAM, &[0; 355])));
-    }
-
-    #[test]
-    fn a_known_kind_and_the_registrys_own_accounts_are_measurable() {
-        assert!(measurable(&account(SOL, &[])));
-        assert!(measurable(&account(REGISTRY_PROGRAM, &[1, 2, 3])));
-        assert!(measurable(&account(SpecAddress(crate::ID.to_bytes()), &[1, 2, 3])));
-        assert!(measurable(&GuardedAccount { lamports: 0, ..account(SpecAddress([9; 32]), &[1]) }));
     }
 
     #[test]
