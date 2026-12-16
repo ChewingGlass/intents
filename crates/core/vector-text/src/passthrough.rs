@@ -1,10 +1,7 @@
-use pinocchio::error::ProgramError;
-use vector_signer::VectorInstruction;
+use solana_program_error::ProgramError;
 
-#[allow(clippy::as_conversions, reason = "Vector defines a repr(u8) wire discriminator")]
-pub const ADVANCE: u8 = VectorInstruction::Advance as u8;
-#[allow(clippy::as_conversions, reason = "Vector defines a repr(u8) wire discriminator")]
-pub const PASSTHROUGH: u8 = VectorInstruction::Passthrough as u8;
+pub use crate::vector::{ADVANCE, PASSTHROUGH};
+
 pub const MAX_INNER_ACCOUNTS: u8 = 64;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

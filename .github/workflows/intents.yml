@@ -152,6 +152,10 @@ jobs:
         working-directory: programs
         run: cargo kani -p intents-vector-text -Z stubbing
 
+      - name: Ed25519 owner signature proofs
+        working-directory: programs
+        run: cargo kani -p text-ed25519 -Z stubbing
+
   typescript:
     name: Intents TypeScript
     runs-on: ubuntu-latest

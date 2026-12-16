@@ -8,12 +8,14 @@
     reason = "the helpers panic like the tests that call them"
 )]
 
+use intents_check_call::vector::verifier_paused;
 use intents_vector_text::VectorTextError;
 
 use super::*;
 
 const UNAUTHORIZED: &str = "MissingRequiredSignature";
-const ALREADY_CREATED: &str = "AccountAlreadyInitialized";
+/// The System program refuses to allocate the pause again: `SystemError::AccountAlreadyInUse`.
+const ALREADY_CREATED: &str = "Custom(0)";
 
 struct Paused {
     setup: Setup,
@@ -79,10 +81,12 @@ fn paused_setup() -> Result<Paused, Failure> {
     Ok(Paused { setup, transaction })
 }
 
+/// The verifier refuses the text, and the service reads the pause as the verifier does.
 fn is_paused(setup: &mut Setup, transaction: &[Instruction]) -> bool {
     let failed = send(&mut setup.svm, transaction, &[&setup.payer]).unwrap_err();
+    let pause = setup.svm.get_account(&setup.pause).unwrap();
 
-    failed.error == verify_error(VectorTextError::Paused)
+    failed.error == verify_error(VectorTextError::Paused) && verifier_paused(&pause.data) == Some(true)
 }
 
 #[test]
@@ -125,6 +129,7 @@ fn a_pause_holds_until_the_pause_authority_ends_it() {
     assert_eq!(lamports(&setup.svm, &source), 3 * SOL);
 
     send(&mut setup.svm, &[set_paused(setup.pause, false, &setup.payer)], &[&setup.payer]).unwrap();
+    assert_eq!(verifier_paused(&setup.svm.get_account(&setup.pause).unwrap().data), Some(false));
     send(&mut setup.svm, &transaction, &[&setup.payer]).unwrap();
     assert_eq!(lamports(&setup.svm, &source), 2 * SOL);
 }

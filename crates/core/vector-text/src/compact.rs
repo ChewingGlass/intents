@@ -1,44 +1,50 @@
-use alloc::vec::Vec;
-use intents_compact_invocation::{document_id, Invocation, PassedSpan, VersionIds, VERSION_DOCUMENT_OFFSET};
-use intents_inner_intent::{discriminator, REGISTRY};
-use intents_spec::{Address, AddressSource, Implementation, RecipeKind};
-use pinocchio::{account::Ref, error::ProgramError, AccountView, Address as Key};
+//! The compact invocation of `Verify` and `BeginFlowStep`, expanded to the data of the registry's
+//! `begin_inner_intent`.
 
+use alloc::vec::Vec;
+
+use intents_compact_invocation::{document_id, Invocation, PassedSpan, VersionIds, VERSION_DOCUMENT_OFFSET};
+use intents_spec::{Address as SpecAddress, AddressSource, Implementation, RecipeKind};
+use solana_address::Address;
+use solana_program_error::ProgramError;
+
+use crate::accounts::PassedAccount;
 use crate::passthrough::SigningMode;
 
-pub fn decode(bytes: &[u8], accounts: &[AccountView]) -> Result<Invocation, ProgramError> {
-    let addresses = accounts.iter().map(|view| Address(view.address().to_bytes())).collect::<Vec<_>>();
+/// The documents of the interface and implementation versions that the invocation names.
+pub struct Documents<'a> {
+    pub interface: &'a [u8],
+    pub implementation: &'a [u8],
+}
+
+pub fn decode(bytes: &[u8], accounts: &[PassedAccount]) -> Result<Invocation, ProgramError> {
+    let addresses = accounts.iter().map(|account| SpecAddress(account.address.to_bytes())).collect::<Vec<_>>();
 
     Invocation::decode(bytes, &addresses).map_err(|_| ProgramError::InvalidInstructionData)
 }
 
 pub fn expand(
     invocation: &PassedSpan<'_>,
-    accounts: &[AccountView],
+    documents: &Documents<'_>,
     span: &[u8],
     mode: SigningMode,
-    vector_program: &Key,
+    vector_program: &Address,
 ) -> Result<Vec<u8>, ProgramError> {
-    let [_, _, _, _, interface, implementation, ..] = accounts else {
-        return Err(ProgramError::NotEnoughAccountKeys);
-    };
-    let interface = document(interface, b"account:InterfaceV1")?;
-    let implementation = document(implementation, b"account:ImplementationV1")?;
     if mode == SigningMode::Vector {
-        require_static_vector_programs(&implementation, vector_program)?;
+        require_static_vector_programs(documents.implementation, vector_program)?;
     }
 
     let ids = VersionIds {
-        interface: document_id(&interface).map_err(|_| ProgramError::InvalidAccountData)?,
-        implementation: document_id(&implementation).map_err(|_| ProgramError::InvalidAccountData)?,
+        interface: document_id(documents.interface).map_err(|_| ProgramError::InvalidAccountData)?,
+        implementation: document_id(documents.implementation).map_err(|_| ProgramError::InvalidAccountData)?,
     };
 
     invocation
-        .expand(ids, &discriminator(b"global:begin_inner_intent"), span)
+        .expand(ids, &anchor_discriminator(b"global:begin_inner_intent"), span)
         .map_err(|_| ProgramError::InvalidInstructionData)
 }
 
-fn require_static_vector_programs(document: &[u8], vector: &Key) -> Result<(), ProgramError> {
+fn require_static_vector_programs(document: &[u8], vector: &Address) -> Result<(), ProgramError> {
     let bad = |_| ProgramError::InvalidAccountData;
     let implementation = Implementation::parse_published(document).map_err(bad)?;
     if implementation.recipe().map_err(bad)? != RecipeKind::Static {
@@ -60,18 +66,20 @@ fn require_static_vector_programs(document: &[u8], vector: &Key) -> Result<(), P
     Ok(())
 }
 
-fn document<'a>(view: &'a AccountView, kind: &[u8]) -> Result<Ref<'a, [u8]>, ProgramError> {
-    if !view.owned_by(&REGISTRY) {
-        return Err(ProgramError::InvalidAccountOwner);
-    }
-
-    let bytes = view.try_borrow()?;
-    let discriminator = discriminator(kind);
-
-    if !bytes.starts_with(&discriminator) {
+/// The document in the data of a registry version account of `kind`, such as
+/// `account:InterfaceV1`. The caller checks that the registry owns the account.
+pub fn version_document<'a>(data: &'a [u8], kind: &[u8]) -> Result<&'a [u8], ProgramError> {
+    if !data.starts_with(&anchor_discriminator(kind)) {
         return Err(ProgramError::InvalidAccountData);
     }
 
-    Ref::try_map(bytes, |bytes| bytes.get(VERSION_DOCUMENT_OFFSET..).ok_or(()))
-        .map_err(|_| ProgramError::InvalidAccountData)
+    data.get(VERSION_DOCUMENT_OFFSET..).ok_or(ProgramError::InvalidAccountData)
+}
+
+/// The first 8 bytes of the SHA-256 of `name`, as Anchor names an instruction or an account.
+fn anchor_discriminator(name: &[u8]) -> [u8; 8] {
+    let digest = solana_sha256_hasher::hash(name).to_bytes();
+    let [discriminator, ..] = digest.as_chunks::<8>().0 else { return [0; 8] };
+
+    *discriminator
 }

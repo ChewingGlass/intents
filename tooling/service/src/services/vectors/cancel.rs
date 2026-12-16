@@ -12,7 +12,7 @@ use serde_json::{json, Value};
 use intents_chain::Freshness;
 use intents_check_call::relay_payer::RELAY_BUDGET;
 use intents_check_call::vector::{
-    pause_address, SignatureSlot, VectorCall, VectorCancel, VectorLane, VectorPrograms, VectorWallet,
+    pause_address, verifier_paused, SignatureSlot, VectorCall, VectorCancel, VectorLane, VectorPrograms, VectorWallet,
 };
 use intents_client::json::{base58, base64};
 use intents_client::message::{MessageVersion, WireMessage};
@@ -171,7 +171,7 @@ async fn relayed_cancel(
     }
 
     let pause = account(service, &pause_address(&wallet.verifier).map_err(refused)?).await?;
-    if pause.data.get(1) != Some(&0) {
+    if verifier_paused(&pause.data) != Some(false) {
         return Err(unpaid("the verifier is paused"));
     }
 

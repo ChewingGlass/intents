@@ -1,12 +1,16 @@
+//! The relay fee: one System transfer from the system wallet to the fee payer, after `end_intent`.
+
 use core::num::NonZeroU64;
 
-use pinocchio::{error::ProgramError, Address};
+use solana_address::Address;
+use solana_program_error::ProgramError;
 
 use crate::passthrough::Call;
-use crate::shape::{account, Shape};
+use crate::shape::Shape;
 
 pub const SYSTEM_TRANSFER: [u8; 4] = [2, 0, 0, 0];
 
+/// The amount of the transfer `transfer`, whose program is the account at `at` of the `Passthrough`.
 pub fn read(
     shape: &Shape<'_>,
     transfer: Call<'_>,
@@ -14,17 +18,17 @@ pub fn read(
     wallet: &Address,
     payer: &Address,
 ) -> Result<NonZeroU64, ProgramError> {
-    if transfer.accounts != 2 || shape.operation.num_account_metas() != at.saturating_add(3) {
+    if transfer.accounts != 2 || shape.operation.account_count() != at.saturating_add(3) {
         return Err(ProgramError::InvalidInstructionData);
     }
 
-    let program = account(&shape.operation, at)?;
-    let source = shape.operation.get_instruction_account_at(at.saturating_add(1))?;
-    let destination = shape.operation.get_instruction_account_at(at.saturating_add(2))?;
+    let program = shape.operation.key(at)?;
+    let source = shape.operation.meta(at.saturating_add(1))?;
+    let destination = shape.operation.meta(at.saturating_add(2))?;
     if *program != Address::default()
-        || &source.key != wallet
+        || source.key != wallet
         || !source.is_writable()
-        || &destination.key != payer
+        || destination.key != payer
         || !destination.is_signer()
         || !destination.is_writable()
     {

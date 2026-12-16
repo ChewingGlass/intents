@@ -1,6 +1,6 @@
 //! Kani harnesses of the owner's Ed25519 check, which ends the path from the registry's text to a
 //! Vector advance. The harnesses stub the Ed25519 scheme with a model. CI runs them with
-//! `cargo kani -p intents-vector-text -Z stubbing` from `programs`.
+//! `cargo kani -p text-ed25519 -Z stubbing` from `programs`.
 //!
 //! The harnesses fix every length, because CBMC unrolls a loop over a symbolic length to the whole
 //! unwind bound. They cover the raw text only, as the bunker harnesses did.
@@ -9,7 +9,7 @@ use core::sync::atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering};
 
 use intents_owner_schemes::{Ed25519, OwnerScheme, SchemeError};
 
-use super::{TextEd25519, TextScheme};
+use super::verify;
 
 const MESSAGE_MAX: usize = 8;
 
@@ -27,7 +27,7 @@ fn signature_accepts_only_the_raw_text() {
     let part: [u8; 2] = kani::any();
     let suffix: [u8; 1] = kani::any();
 
-    let accepted = TextEd25519::verify(&OWNER, &[], &[], &[&part, &suffix], &[0; Ed25519::SIGNATURE_LEN]).is_ok();
+    let accepted = verify(&OWNER, &[], &[], &[&part, &suffix], &[0; Ed25519::SIGNATURE_LEN]).is_ok();
 
     let recorded = VERIFIED.each_ref().map(|cell| cell.load(Ordering::Relaxed));
     let is_expected = recorded.get(..VERIFIED_LEN.load(Ordering::Relaxed)).and_then(|rest| rest.strip_prefix(&part))
@@ -55,7 +55,7 @@ fn the_owner_witness_needs_an_accepted_signature() {
     let (key, _) = key.split_at(key_len);
     let (added, _) = added.split_at(added_len);
 
-    let approved = TextEd25519::verify(key, added, &[], &[&part], &[0; Ed25519::SIGNATURE_LEN]).is_ok();
+    let approved = verify(key, added, &[], &[&part], &[0; Ed25519::SIGNATURE_LEN]).is_ok();
 
     kani::cover!(approved, "the owner's signature is approved");
     assert!(!approved || ACCEPTED.load(Ordering::Relaxed));

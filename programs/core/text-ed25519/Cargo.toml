@@ -10,14 +10,30 @@ rust-version.workspace = true
 [lib]
 crate-type = ["cdylib", "lib"]
 
+# `no-entrypoint` is always on: `entrypoint.rs` exports the entrypoint, because Vector's `Expand` has
+# no instruction data and so no Anchor discriminator.
 [features]
+default = ["no-entrypoint", "no-log-ix-name"]
+no-entrypoint = []
+cpi = ["no-entrypoint"]
+idl-build = []
+no-log-ix-name = []
 devnet = []
 mainnet = []
 
 [dependencies]
-pinocchio = { workspace = true, features = ["alloc"] }
+anchor-lang.workspace = true
+pinocchio.workspace = true
+intents-bunker-text = { path = "../../../crates/core/bunker-text" }
+intents-inner-intent = { path = "../../../crates/core/inner-intent" }
+intents-owner-schemes = { path = "../../../crates/core/owner-schemes" }
+intents-spec.workspace = true
 intents-vector-text = { path = "../../../crates/core/vector-text" }
-solana-address = { version = "=2.7.0", features = ["decode"] }
+solana-instruction.workspace = true
+
+[dev-dependencies]
+vector-interface = { git = "https://github.com/blueshift-gg/vector", rev = "4a6177ecf1fe335c7172674c7c448b2b55312e51", default-features = false }
+vector-signer = { git = "https://github.com/blueshift-gg/vector", rev = "4a6177ecf1fe335c7172674c7c448b2b55312e51", default-features = false }
 
 [lints]
 workspace = true

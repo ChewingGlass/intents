@@ -40,7 +40,9 @@ impl SignatureBuffer {
                 let offset =
                     u16::try_from(index.saturating_mul(WRITE_LEN)).map_err(|error| refused(error.to_string()))?;
 
-                Ok(self.call([&[WRITE][..], &offset.to_le_bytes(), part].concat()))
+                let len = u32::try_from(part.len()).map_err(|error| refused(error.to_string()))?;
+
+                Ok(self.call([&[WRITE][..], &offset.to_le_bytes(), &len.to_le_bytes(), part].concat()))
             })
             .collect()
     }

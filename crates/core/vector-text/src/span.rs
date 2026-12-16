@@ -1,21 +1,23 @@
+//! The span that a `Passthrough` runs as the wallet, rebuilt as the indexed instructions of the
+//! registry's check.
+
 use alloc::vec::Vec;
 use core::num::NonZeroU64;
 use core::ops::Range;
 
-use intents_inner_intent::{FreshAccount, REGISTRY};
 use intents_spec::labels::{LABELS_SEED, OWN_BOOK_NAME_HASH};
 use intents_spec::{AccountRole, END_INTENT};
-use pinocchio::sysvars::instructions::IntrospectedInstruction;
-use pinocchio::{error::ProgramError, AccountView, Address, ProgramResult};
+use solana_address::Address;
+use solana_program_error::ProgramError;
 
+use crate::accounts::{PassedAccount, ScopeRoles};
 use crate::error::VectorTextError;
-use crate::{
-    account::{ScopeAccount, Wallet},
-    passthrough::{Call, Passthrough, SigningMode},
-    relay,
-    shape::{account, Shape},
-};
-use vector_signer::VectorInstruction;
+use crate::passthrough::{Call, Passthrough, SigningMode};
+use crate::shape::Shape;
+use crate::transaction::Instruction;
+use crate::vector::is_wallet_instruction;
+use crate::wallet::Wallet;
+use crate::{relay, REGISTRY};
 
 const FIRST_CALL: usize = 2;
 
@@ -37,14 +39,13 @@ pub struct Terms<'a> {
 pub fn build(
     shape: &Shape<'_>,
     passthrough: Passthrough<'_>,
-    accounts: &[AccountView],
-    wallet: &Wallet<'_>,
+    accounts: &[PassedAccount],
+    wallet: &Wallet,
     terms: Terms<'_>,
 ) -> Result<CheckedSpan, ProgramError> {
-    let mode = if shape.operation.get_instruction_account_at(FIRST_CALL)?.key == *shape.operation.get_program_id() {
-        SigningMode::Vector
-    } else {
-        SigningMode::System
+    let mode = match shape.operation.key(FIRST_CALL)? == shape.operation.program_id() {
+        true => SigningMode::Vector,
+        false => SigningMode::System,
     };
 
     if mode != passthrough.mode {
@@ -86,7 +87,7 @@ pub fn build(
     let at = end.accounts.end;
     let extra = passthrough.call_count().checked_sub(terms.count).ok_or(ProgramError::InvalidInstructionData)?;
     let fee = match extra {
-        1 if at == shape.operation.num_account_metas() => None,
+        1 if at == shape.operation.account_count() => None,
         2 if terms.allow_relay && mode == SigningMode::System => {
             let transfer = calls.next().ok_or(ProgramError::InvalidInstructionData)??;
 
@@ -98,13 +99,14 @@ pub fn build(
     Ok(CheckedSpan { instructions: indexed, mode, fee, end })
 }
 
+/// The registry's `end_intent` call that ends the span, and the range of its accounts.
 pub struct EndCall {
     accounts: Range<usize>,
 }
 
 impl EndCall {
-    fn read(operation: &IntrospectedInstruction<'_>, call: Call<'_>, at: usize) -> Result<Self, ProgramError> {
-        if call.data != END_INTENT || account(operation, at)? != &REGISTRY {
+    fn read(operation: &Instruction<'_>, call: Call<'_>, at: usize) -> Result<Self, ProgramError> {
+        if call.data != END_INTENT || operation.key(at)? != &REGISTRY {
             return Err(ProgramError::InvalidInstructionData);
         }
 
@@ -114,18 +116,20 @@ impl EndCall {
         Ok(Self { accounts: start..end })
     }
 
-    pub fn check_accounts(
+    /// Refuses an `end_intent` that does not list the fee payer, the scratch account and each guarded
+    /// account as writable, and then the guard's accounts.
+    pub fn check_accounts<'g>(
         &self,
-        operation: &IntrospectedInstruction<'_>,
-        fixed: [&AccountView; 2],
-        guarded: &[AccountView],
-        scope: ScopeAccount<'_>,
-    ) -> ProgramResult {
+        operation: &Instruction<'_>,
+        fixed: [&'g Address; 2],
+        guarded: impl Iterator<Item = &'g Address> + Clone,
+        scope: &ScopeRoles,
+    ) -> Result<(), ProgramError> {
         let [payer, _] = fixed;
-        let guarded = guarded.iter().filter(|view| view.address() != payer.address());
+        let guarded = guarded.filter(|address| *address != payer);
         let assertions = fixed.into_iter().chain(guarded);
         let assertion_count = assertions.clone().count();
-        let guard = scope.guard.into_iter().flatten().chain(scope.scope.filter(|_| scope.guard.is_some()));
+        let guard = scope.guard.iter().flatten().chain(scope.scope.iter().filter(|_| scope.guard.is_some()));
         let guard_header_count = guard.clone().count();
         if (scope.guard.is_none() && self.accounts.len() != assertion_count)
             || self.accounts.len() < assertion_count.saturating_add(guard_header_count)
@@ -133,15 +137,15 @@ impl EndCall {
             return Err(ProgramError::InvalidInstructionData);
         }
 
-        for (index, view) in self.accounts.clone().zip(assertions) {
-            let meta = operation.get_instruction_account_at(index)?;
-            if &meta.key != view.address() || !meta.is_writable() {
+        for (index, address) in self.accounts.clone().zip(assertions) {
+            let meta = operation.meta(index)?;
+            if meta.key != address || !meta.is_writable() {
                 return Err(ProgramError::InvalidInstructionData);
             }
         }
 
-        for (index, view) in self.accounts.clone().skip(assertion_count).zip(guard) {
-            if account(operation, index)? != view.address() {
+        for (index, address) in self.accounts.clone().skip(assertion_count).zip(guard) {
+            if operation.key(index)? != address {
                 return Err(ProgramError::InvalidInstructionData);
             }
         }
@@ -150,9 +154,9 @@ impl EndCall {
     }
 }
 
-struct Span<'a, 's, 'w> {
-    operation: &'s IntrospectedInstruction<'a>,
-    accounts: &'s [AccountView],
+struct Span<'s, 'w> {
+    operation: &'s Instruction<'s>,
+    accounts: &'s [PassedAccount],
     authority: &'w Address,
     mode: SigningMode,
     lane_book: Option<Address>,
@@ -160,7 +164,7 @@ struct Span<'a, 's, 'w> {
     signer_named: bool,
 }
 
-impl Span<'_, '_, '_> {
+impl Span<'_, '_> {
     fn write_call(
         &mut self,
         call: Call<'_>,
@@ -168,14 +172,14 @@ impl Span<'_, '_, '_> {
         writes: &mut Writes<'_>,
         indexed: &mut Vec<u8>,
     ) -> Result<usize, ProgramError> {
-        let program = self.operation.get_instruction_account_at(at)?.key;
-        let is_vector = &program == self.operation.get_program_id();
-        if is_vector != (self.mode == SigningMode::Vector) || (is_vector && !wallet_instruction(call.data)) {
+        let program = self.operation.key(at)?;
+        let is_vector = program == self.operation.program_id();
+        if is_vector != (self.mode == SigningMode::Vector) || (is_vector && !is_wallet_instruction(call.data)) {
             return Err(ProgramError::InvalidInstructionData);
         }
 
-        let program = self.resolve(&program)?;
-        if !program.view.executable() {
+        let program = self.resolve(program)?;
+        if !program.account.executable {
             return Err(ProgramError::IncorrectProgramId);
         }
 
@@ -186,25 +190,21 @@ impl Span<'_, '_, '_> {
         at = at.checked_add(1).ok_or(ProgramError::ArithmeticOverflow)?;
 
         for _ in 0..count {
-            let actual = self.operation.get_instruction_account_at(at)?;
-            let signs = &actual.key == self.authority;
+            let actual = self.operation.meta(at)?;
+            let signs = actual.key == self.authority;
             self.signer_named |= signs;
-            let account = self.resolve(&actual.key)?;
+            let account = self.resolve(actual.key)?;
             let writable = writes.read()?;
 
-            if actual.is_signer()
-                && !signs
-                && &actual.key != self.rent_payer
-                && FreshAccount::of(account.view).is_none()
-            {
+            if actual.is_signer() && !signs && actual.key != self.rent_payer && !account.account.new_signer {
                 return Err(VectorTextError::SignerNotNew.into());
             }
 
-            if (writable && !actual.is_writable()) || (account.view.is_writable() != actual.is_writable()) {
+            if (writable && !actual.is_writable()) || (account.account.writable != actual.is_writable()) {
                 return Err(VectorTextError::WrongWritable.into());
             }
 
-            if actual.is_writable() && self.lane_book.as_ref() == Some(&actual.key) {
+            if actual.is_writable() && self.lane_book.as_ref() == Some(actual.key) {
                 return Err(VectorTextError::LaneWritesOwnBook.into());
             }
 
@@ -219,35 +219,24 @@ impl Span<'_, '_, '_> {
     }
 
     fn resolve(&self, address: &Address) -> Result<Resolved<'_>, ProgramError> {
-        let (index, view) = self
+        let (index, account) = self
             .accounts
             .iter()
             .enumerate()
-            .find(|(_, view)| view.address() == address)
+            .find(|(_, account)| &account.address == address)
             .ok_or(ProgramError::NotEnoughAccountKeys)?;
         let index = u8::try_from(index).map_err(|_| ProgramError::InvalidInstructionData)?;
 
-        Ok(Resolved { index, view })
+        Ok(Resolved { index, account })
     }
-}
-
-#[allow(clippy::as_conversions, reason = "Vector defines a repr(u8) wire discriminator")]
-fn wallet_instruction(data: &[u8]) -> bool {
-    let Some(tag) = data.first() else { return false };
-    [
-        VectorInstruction::Migrate as u8,
-        VectorInstruction::Withdraw as u8,
-        VectorInstruction::Close as u8,
-        VectorInstruction::CloseNonce as u8,
-    ]
-    .contains(tag)
 }
 
 struct Resolved<'a> {
     index: u8,
-    view: &'a AccountView,
+    account: &'a PassedAccount,
 }
 
+/// The writable bit of each span account, in order, eight to a byte from the lowest bit.
 struct Writes<'a> {
     remaining: &'a [u8],
     byte: u8,
@@ -274,7 +263,7 @@ impl<'a> Writes<'a> {
         Ok(writable)
     }
 
-    fn finish(self) -> ProgramResult {
+    fn finish(self) -> Result<(), ProgramError> {
         if !self.remaining.is_empty() || self.byte != 0 {
             return Err(ProgramError::InvalidInstructionData);
         }
@@ -288,7 +277,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn writable_bits_require_a_complete_bitmap_with_zero_padding() -> ProgramResult {
+    fn writable_bits_require_a_complete_bitmap_with_zero_padding() -> Result<(), ProgramError> {
         let mut writes = Writes::new(&[5]);
         assert!(writes.read()?);
         assert!(!writes.read()?);

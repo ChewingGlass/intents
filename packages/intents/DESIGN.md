@@ -1112,8 +1112,8 @@ devnet records are in [Text verifiers on Vector](research/vector-text-verifiers.
 | Component | Owner | Does |
 | :-- | :-- | :-- |
 | Vector | Blueshift | The account, its main nonce and nonce accounts, `Migrate`, `Passthrough` |
-| `text-ed25519`, `text-mldsa44` | Intents | One verifier for each signature scheme: `Verify`, `BeginFlowStep`, the pause. `text-mldsa44` also holds `Expand` and the signature buffer. |
-| `intents-vector-text` | Intents | All Vector logic. Each verifier compiles it in, with one `OwnerScheme`. |
+| `text-ed25519`, `text-mldsa44` | Intents | One Anchor v2 program for each signature scheme: `Verify`, `BeginFlowStep`, `Expand` and the pause. Each reads its accounts, calls the registry and checks its scheme's signature. `text-mldsa44` also holds the signature buffer. |
+| `intents-vector-text` | Intents | The parsing and the text that both verifiers share: the transaction shape, the spans, the compact invocation and the Vector text. It reads bytes and calls no program. |
 | Registry | Intents | Checks a span against its intent, renders the text, holds the scopes and calls a scope's guard (4.7.2) |
 | `scope-guard` | Intents | Delay, cooldown and circuit breaker of a scope (4.7.5) |
 
@@ -1797,7 +1797,7 @@ text that the registry rendered.
 
 | Property | How it is proven |
 | :-- | :-- |
-| The signature covers exactly the rendered part and the suffix | Kani: `signature_accepts_only_the_raw_text` (`crates/core/vector-text/src/verify/proofs.rs`) |
+| The signature covers exactly the rendered part and the suffix | Kani: `signature_accepts_only_the_raw_text` (`programs/core/text-ed25519/src/scheme/proofs.rs`) |
 | The owner witness exists only after the scheme accepted the signature | Kani: `the_owner_witness_needs_an_accepted_signature` |
 | The `Passthrough` reader stays in bounds for any input | Kani: `call_reader_stays_in_bounds` (`crates/core/vector-text/src/passthrough/proofs.rs`) |
 | Vector's program ID, the `Advance` and `Passthrough` discriminators, and the `VectorAccount` and `NonceAccount` offsets | Pinning tests against `vector.so` at the pinned Vector commit |

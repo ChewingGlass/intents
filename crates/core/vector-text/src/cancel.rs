@@ -9,97 +9,52 @@
 //! key and refuses a relayed cancel. The owner then sends an unpaid cancel.
 
 use intents_bunker_text::RelayFee;
-use intents_inner_intent::REGISTRY;
 use intents_spec::scope::{Scope, ScopeLock};
 use intents_spec::Address as SpecAddress;
-use pinocchio::error::ProgramError;
-use pinocchio::sysvars::instructions::Instructions;
-use pinocchio::{AccountView, ProgramResult};
+use solana_program_error::ProgramError;
 
-use crate::account::{verifier_account, Identity, Wallet};
-use crate::args::CancelArgs;
 use crate::error::VectorTextError;
-use crate::passthrough::{Passthrough, SigningMode};
-use crate::shape::{account, Shape};
-use crate::verify::{HeldSignature, OwnerSignature, SignatureInputs, TextScheme};
-use crate::{pause, relay, shape, text, Deployment};
+use crate::passthrough::{Call, Passthrough, SigningMode};
+use crate::relay;
+use crate::shape::Shape;
+use crate::wallet::Wallet;
 
-/// The account after the nonce slot of a cancel.
-pub const BUFFER_SLOT: usize = 4;
 /// The fee transfer's program, source and recipient follow the sysvar and the wallet.
 const FEE_PROGRAM_AT: usize = 2;
 const FEE_RECIPIENT_AT: usize = 4;
 
-pub fn verify<S: TextScheme>(
-    deployment: &Deployment<'_>,
-    accounts: &[AccountView],
-    args: CancelArgs<'_>,
-    held: HeldSignature,
-) -> ProgramResult {
-    let [vector, _message, sysvar, nonce_or_vector, remaining @ ..] = accounts else {
-        return Err(ProgramError::NotEnoughAccountKeys);
-    };
-    let inputs = SignatureInputs::read(held, remaining)?;
-    let instructions = Instructions::try_from(sysvar)?;
-    let paid = shape::check_cancel(&instructions, deployment, vector.address(), nonce_or_vector.address())?;
-
-    let data = verifier_account(vector, deployment)?;
-    let wallet = Wallet::parse(vector, &data, deployment, S::KEY_LEN)?;
-    let relay = match paid {
-        Some(shape) => Some(relay_fee(deployment, &wallet, &shape, inputs.remaining)?),
-        None if inputs.remaining.is_empty() => None,
-        None => return Err(VectorTextError::CancelArguments.into()),
-    };
-
-    let lane = (nonce_or_vector.address() != vector.address()).then_some(nonce_or_vector);
-    let nonce = wallet.effective_nonce(lane)?;
-    let lane_address = lane.map(|view| SpecAddress(view.address().to_bytes()));
-    let cancel = text::vector_cancel_message(deployment.cluster, lane_address.as_ref(), &nonce, relay.as_ref());
-
-    let signature = OwnerSignature { envelope: args.envelope, inline: args.signature, buffer: inputs.buffer };
-    let identity = Identity::read(&data, S::KEY_LEN)?;
-    signature
-        .check_identity::<S>(deployment, &identity, &[cancel.as_bytes()])
-        .map_err(|_| VectorTextError::CancelSignature.into())
+/// The one System transfer of the `Passthrough` after the `Advance` of a relayed cancel.
+pub struct CancelTransfer<'a> {
+    transfer: Call<'a>,
 }
 
-/// The fee that the `Passthrough` after `Advance` pays. It holds one System transfer from the vault
-/// to a signer of the transaction, and nothing else.
-fn relay_fee(
-    deployment: &Deployment<'_>,
-    wallet: &Wallet<'_>,
-    shape: &Shape<'_>,
-    accounts: &[AccountView],
-) -> Result<RelayFee, ProgramError> {
-    let passthrough = Passthrough::try_from(shape.operation.get_instruction_data())?;
-    let mut calls = passthrough.calls();
-    let (Some(transfer), None, SigningMode::System) = (calls.next().transpose()?, calls.next(), passthrough.mode)
-    else {
-        return Err(VectorTextError::CancelNotAlone.into());
-    };
+impl<'a> CancelTransfer<'a> {
+    pub fn read(shape: &Shape<'a>) -> Result<Self, ProgramError> {
+        let passthrough = Passthrough::try_from(shape.operation.data())?;
+        let mut calls = passthrough.calls();
+        let (Some(transfer), None, SigningMode::System) = (calls.next().transpose()?, calls.next(), passthrough.mode)
+        else {
+            return Err(VectorTextError::CancelNotAlone.into());
+        };
 
-    let [pause_account, scope] = accounts else {
-        return Err(VectorTextError::CancelArguments.into());
-    };
-    pause::require_running(deployment.verifier, pause_account)?;
-    require_editable_own_scope(wallet, scope)?;
-
-    let recipient = account(&shape.operation, FEE_RECIPIENT_AT)?;
-    let amount = relay::read(shape, transfer, FEE_PROGRAM_AT, wallet.system(), recipient)?;
-
-    Ok(RelayFee { mint: SpecAddress::default(), amount, recipient: SpecAddress(recipient.to_bytes()) })
-}
-
-fn require_editable_own_scope(wallet: &Wallet<'_>, view: &AccountView) -> ProgramResult {
-    let refused = || ProgramError::from(VectorTextError::CancelRelayScope);
-    if !wallet.has_own_scope() || view.address() != &wallet.scope()? || !view.owned_by(&REGISTRY) {
-        return Err(refused());
+        Ok(Self { transfer })
     }
 
-    let data = view.try_borrow()?;
-    let scope = Scope::parse(&data).map_err(|_| ProgramError::InvalidAccountData)?;
+    /// The fee, which goes from the system wallet to a signer of the transaction.
+    pub fn fee(self, shape: &Shape<'_>, wallet: &Wallet) -> Result<RelayFee, ProgramError> {
+        let recipient = shape.operation.key(FEE_RECIPIENT_AT)?;
+        let amount = relay::read(shape, self.transfer, FEE_PROGRAM_AT, wallet.system(), recipient)?;
+
+        Ok(RelayFee { mint: SpecAddress::default(), amount, recipient: SpecAddress(recipient.to_bytes()) })
+    }
+}
+
+/// Refuses the scope of a relayed cancel unless it is editable and has no guard. The caller checks
+/// that the account is the wallet's own scope.
+pub fn require_editable_unguarded_scope(data: &[u8]) -> Result<(), ProgramError> {
+    let scope = Scope::parse(data).map_err(|_| ProgramError::InvalidAccountData)?;
     let unguarded = scope.header.guard().map_err(|_| ProgramError::InvalidAccountData)?.is_none();
     let editable = matches!(scope.header.lock(), Ok(ScopeLock::Editable));
 
-    (unguarded && editable).then_some(()).ok_or_else(refused)
+    (unguarded && editable).then_some(()).ok_or_else(|| VectorTextError::CancelRelayScope.into())
 }

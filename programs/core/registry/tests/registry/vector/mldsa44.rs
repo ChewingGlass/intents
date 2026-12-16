@@ -398,7 +398,7 @@ fn another_writer_cannot_write_to_or_close_the_buffer() {
     let stranger = funded_stranger(&mut ready);
     let owner_writer = ready.setup.payer.pubkey();
     let before = ready.setup.svm.get_account(&ready.buffer).unwrap();
-    let write = [&[0x86][..], &0u16.to_le_bytes(), &[1, 2, 3]].concat();
+    let write = [&[0x86][..], &0u16.to_le_bytes(), &3u32.to_le_bytes(), &[1, 2, 3]].concat();
 
     buffer_call(&mut ready, &stranger, &stranger.pubkey(), write.clone()).unwrap_err();
     buffer_call(&mut ready, &stranger, &stranger.pubkey(), vec![0x87]).unwrap_err();
@@ -439,7 +439,9 @@ fn a_write_out_of_range_fails_and_a_write_to_the_end_lands() {
     let mut ready = Ready::new();
     let payer = ready.setup.payer.insecure_clone();
     let writer = payer.pubkey();
-    let write = |start: u16, len: usize| [&[0x86][..], &start.to_le_bytes(), &vec![9; len]].concat();
+    let write = |start: u16, len: usize| {
+        [&[0x86][..], &start.to_le_bytes(), &u32::try_from(len).unwrap().to_le_bytes(), &vec![9; len]].concat()
+    };
     let before = ready.setup.svm.get_account(&ready.buffer).unwrap();
 
     for (start, len) in [(2_400, 21), (2_420, 1), (u16::MAX, 1), (0, SIGNATURE_LEN + 1)] {

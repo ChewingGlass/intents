@@ -1,4 +1,4 @@
-use pinocchio::error::ProgramError;
+use solana_program_error::ProgramError;
 
 use crate::error::VectorTextError;
 
@@ -44,6 +44,31 @@ impl<'a> VerifyArgs<'a> {
         }
 
         Ok(Request::Cancel(CancelArgs { envelope: self.envelope, signature: self.signature }))
+    }
+}
+
+/// The data of `BeginFlowStep` after its tag. `Verify` reads the same data of each later step.
+pub struct StepArgs<'a> {
+    pub issued_at: u64,
+    text_hash: &'a [u8; 32],
+    pub invocation: &'a [u8],
+}
+
+impl<'a> StepArgs<'a> {
+    pub fn read(data: &'a [u8]) -> Result<Self, ProgramError> {
+        let (issued_at, rest) = data.split_first_chunk().ok_or(ProgramError::InvalidInstructionData)?;
+        let (text_hash, invocation) = rest.split_first_chunk().ok_or(ProgramError::InvalidInstructionData)?;
+
+        Ok(Self { issued_at: u64::from_le_bytes(*issued_at), text_hash, invocation })
+    }
+
+    /// Refuses a step whose text differs from the one that the owner signed in the flow.
+    pub fn check_text(&self, text: &[u8]) -> Result<(), ProgramError> {
+        if solana_sha256_hasher::hash(text).as_ref() != self.text_hash {
+            return Err(ProgramError::InvalidInstructionData);
+        }
+
+        Ok(())
     }
 }
 

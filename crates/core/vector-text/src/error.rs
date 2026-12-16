@@ -1,4 +1,4 @@
-use pinocchio::error::ProgramError;
+use solana_program_error::ProgramError;
 
 /// The verifier's own failures. Each one is a `ProgramError::Custom` code. Tests pin each code,
 /// because clients read them.

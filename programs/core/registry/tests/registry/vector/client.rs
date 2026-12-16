@@ -1,15 +1,19 @@
-use alloc::{format, string::String, vec::Vec};
+//! The client of a Vector span and flow that the tests build: the checked span, the flow's staged
+//! steps and the relay payment.
+
 use core::num::NonZeroU64;
 
+use anchor_lang::Address;
 use intents_inner_intent::REGISTRY;
 use intents_render::AtomicFlowText;
 use intents_spec::Address as SpecAddress;
-use pinocchio::sysvars::instructions::INSTRUCTIONS_ID;
-use solana_address::Address;
 use solana_instruction::{AccountMeta, Instruction};
 use vector_signer::{Approval, Options};
 
-use crate::{passthrough::PASSTHROUGH, BEGIN_FLOW_STEP, FLOW_INVOCATION, VECTOR_ID};
+use intents_vector_text::flow::{BEGIN_FLOW_STEP, FLOW_INVOCATION};
+use intents_vector_text::passthrough::PASSTHROUGH;
+use intents_vector_text::transaction::INSTRUCTIONS_SYSVAR;
+use intents_vector_text::{SYSTEM_TRANSFER, VECTOR_ID};
 
 /// One checked plan and the canonical registry text with its validity window.
 pub struct CheckedSpan {
@@ -35,8 +39,8 @@ impl CheckedSpan {
 
         Ok(Instruction {
             program_id: Address::default(),
-            accounts: alloc::vec![AccountMeta::new(system, true), AccountMeta::new(payer, false)],
-            data: [&crate::relay::SYSTEM_TRANSFER[..], &amount.get().to_le_bytes()].concat(),
+            accounts: vec![AccountMeta::new(system, true), AccountMeta::new(payer, false)],
+            data: [&SYSTEM_TRANSFER[..], &amount.get().to_le_bytes()].concat(),
         })
     }
 
@@ -123,7 +127,7 @@ fn stage(
 ) -> Result<[Instruction; 2], String> {
     let vector = approval.signer.address();
     let nonce = approval.nonce_account.map_or(vector, |(address, _)| address);
-    let accounts = [vector, INSTRUCTIONS_ID, REGISTRY, nonce, *scope]
+    let accounts = [vector, INSTRUCTIONS_SYSVAR, REGISTRY, nonce, *scope]
         .map(|key| AccountMeta::new_readonly(key, false))
         .into_iter()
         .chain(span.check_accounts.iter().cloned())

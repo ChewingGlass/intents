@@ -17,6 +17,6 @@ pub use call::{
 pub use message::bind_message;
 pub use signed_text::{signed_form_json, SignedText, SignedTextError};
 pub use wallet::{
-    derive_wallet, initialize, initialize_steps, pause_address, VectorAddresses, VectorLane, VectorPrograms,
-    VectorWallet, MAINNET_VECTOR,
+    derive_wallet, initialize, initialize_steps, pause_address, verifier_paused, VectorAddresses, VectorLane,
+    VectorPrograms, VectorWallet, MAINNET_VECTOR,
 };

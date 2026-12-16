@@ -230,8 +230,8 @@ assets. It uses the system PDA as the vault.
 | :-- | :-- | :-- |
 | Vector | Blueshift | Vector accounts, nonces and nonce accounts, `Migrate`, `Passthrough` |
 | registry | existing | Checks a span against its intent and renders the text (`begin_inner_intent`). Checks the guards (`end_intent`). Holds scopes and checks an intent against the scope that its caller passes. |
-| `crates/core/vector-text` | new | All Vector-specific logic. Each verifier compiles it in. |
-| `programs/core/text-ed25519`, `programs/core/text-mldsa44` | new | Entrypoint, pause, one `OwnerScheme` |
+| `crates/core/vector-text` | new | The parsing and the text that both verifiers share. It reads bytes and calls no program. |
+| `programs/core/text-ed25519`, `programs/core/text-mldsa44` | new | Anchor v2 programs: the accounts, the registry call, the pause and one scheme's signature check |
 | `crates/core/owner-schemes` | existing | Signature checks over text in parts |
 
 The registry holds no Vector-specific code.

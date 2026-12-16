@@ -70,6 +70,19 @@ pub fn pause_address(verifier: &Address) -> Result<Address, String> {
     find_program_address(&[b"pause"], verifier).map_err(crate::text)
 }
 
+/// The pause is the verifier's Anchor account `PauseV1`: an 8-byte discriminator, the version, then the
+/// `paused` byte.
+const PAUSED_OFFSET: usize = 9;
+
+/// Whether the pause account `data` of a verifier holds a set pause, or `None` for another account.
+pub fn verifier_paused(data: &[u8]) -> Option<bool> {
+    match data.get(PAUSED_OFFSET) {
+        Some(0) => Some(false),
+        Some(1) => Some(true),
+        _ => None,
+    }
+}
+
 pub fn initialize(
     programs: VectorPrograms,
     verifier: Address,

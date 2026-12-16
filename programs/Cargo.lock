@@ -1985,22 +1985,16 @@ dependencies = [
 name = "intents-vector-text"
 version = "0.1.0"
 dependencies = [
+ "bytemuck",
  "intents-bunker-text",
  "intents-compact-invocation",
- "intents-inner-intent",
- "intents-owner-schemes",
  "intents-render",
  "intents-spec",
  "intents-vector-message",
- "pinocchio",
- "pinocchio-system",
  "proptest",
  "solana-address 2.7.0",
- "solana-instruction 4.0.0",
- "solana-ml-dsa 0.2.0",
+ "solana-program-error",
  "solana-sha256-hasher 3.1.0",
- "vector-interface",
- "vector-signer",
 ]
 
 [[package]]
@@ -3035,6 +3029,8 @@ dependencies = [
  "squads-builder",
  "squads-builder-layout",
  "test-builder",
+ "text-ed25519",
+ "text-mldsa44",
  "vector-signer",
 ]
 
@@ -5344,17 +5340,31 @@ dependencies = [
 name = "text-ed25519"
 version = "0.1.0"
 dependencies = [
+ "anchor-lang",
+ "intents-bunker-text",
+ "intents-inner-intent",
+ "intents-owner-schemes",
+ "intents-spec",
  "intents-vector-text",
  "pinocchio",
- "solana-address 2.7.0",
+ "solana-instruction 4.0.0",
+ "vector-interface",
+ "vector-signer",
 ]
 
 [[package]]
 name = "text-mldsa44"
 version = "0.1.0"
 dependencies = [
+ "anchor-lang",
+ "intents-inner-intent",
+ "intents-owner-schemes",
+ "intents-spec",
  "intents-vector-text",
  "pinocchio",
+ "solana-instruction 4.0.0",
+ "solana-ml-dsa 0.2.0",
+ "vector-interface",
 ]
 
 [[package]]

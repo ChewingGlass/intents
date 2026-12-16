@@ -11,11 +11,12 @@ use intents_program_testing::{budget_instructions, definitions, fixture_program,
 use intents_spec::loader::LOADER;
 use intents_spec::vector_identity::{VectorIdentityTail, VectorScope, VECTOR_KEY_OFFSET, VECTOR_VERIFIER_OFFSET};
 use intents_vector_message::vector_rent_block;
-use intents_vector_text::client::{CheckedSpan, Flow};
 use intents_vector_text::passthrough::{ADVANCE, PASSTHROUGH};
 use intents_vector_text::{vector_message_suffix, vector_relay_message, Cluster, VectorTextError, VECTOR_ID};
 use pinocchio::error::ProgramError;
 use vector_signer::{NonceAccount, Options, Prepared, VectorAccount, VectorSigner};
+
+use client::{CheckedSpan, Flow};
 
 use crate::intents::{publish_intent, spec_address, Published};
 use crate::svm::{failure, lamports, send, send_failure, svm, Failure, SOL};
@@ -24,6 +25,7 @@ use crate::token::{associated_token_account, set_mint, set_token_account, token_
 mod administration;
 mod book_change;
 mod cancel;
+pub(crate) mod client;
 mod envelope;
 pub(crate) mod guard;
 mod host;
@@ -40,8 +42,8 @@ mod scope_changes;
 mod signature;
 mod text_length;
 
-const VERIFIER: Address = Address::new_from_array([0x83; 32]);
-pub(crate) const MLDSA44_VERIFIER: Address = Address::new_from_array([0x84; 32]);
+const VERIFIER: Address = text_ed25519::ID;
+pub(crate) const MLDSA44_VERIFIER: Address = text_mldsa44::ID;
 const SYSVAR: Address = pinocchio::sysvars::instructions::INSTRUCTIONS_ID;
 const NOW: u64 = 1_798_000_000;
 const BUDGET: intents_planner::Budget = intents_planner::Budget::MAXIMUM;
@@ -319,7 +321,7 @@ impl Setup {
         self.pause = initialize_pause(&mut self.svm, &self.payer, &verifier)?;
         self.verifier = verifier;
         let identity = identity(key, VectorScope::Own, 0);
-        let prepared_len = 20_544usize.saturating_add(intents_vector_text::PREPARED_KEY_PADDING.len());
+        let prepared_len = 20_544usize.saturating_add(text_mldsa44::PREPARED_KEY_PADDING.len());
         let identity_len =
             identity.len().checked_add(prepared_len).ok_or_else(|| failure("identity overflow".into()))?;
         self.wallet = VectorSigner::new(verifier, &identity, |_| Ok(Vec::new())).with_identity_len(identity_len);
@@ -800,7 +802,8 @@ pub(crate) fn open_buffer(setup: &mut Setup) -> Result<Address, Failure> {
 
 pub(crate) fn write_signature(setup: &mut Setup, buffer: Address, signature: &[u8]) -> Result<(), Failure> {
     for (offset, piece) in (0u16..).step_by(800).zip(signature.chunks(800)) {
-        let data = [&[0x86][..], &offset.to_le_bytes(), piece].concat();
+        let len = u32::try_from(piece.len()).map_err(|error| failure(error.to_string()))?;
+        let data = [&[0x86][..], &offset.to_le_bytes(), &len.to_le_bytes(), piece].concat();
         let write = buffer_instruction(setup, buffer, data);
         send(&mut setup.svm, &[write], &[&setup.payer])?;
     }
