@@ -142,11 +142,12 @@ pub fn decode_event<'i, 'd>(
 impl<'d> DecodedEvent<'_, 'd> {
     /// The field that `name` names. Only a scalar of fixed size has a value here.
     pub fn field(&self, name: &[u8]) -> Result<EventField<'d>, EngineError> {
-        let (position, field) = self.layout.field(self.event.fields, name)?;
-        let earlier = self.layout.fields(self.event.fields)?.get(..position).ok_or(SpecError::OutOfBounds)?;
-        let rest =
-            earlier.iter().try_fold(self.body, |rest, earlier| Layout(self.layout).skip(earlier.field_type, rest))?;
-        let base = self.layout.event_type(field.field_type)?;
+        let located = self.layout.located_field(self.event.fields, name)?;
+        let rest = located
+            .preceding
+            .iter()
+            .try_fold(self.body, |rest, earlier| Layout(self.layout).skip(earlier.field_type, rest))?;
+        let base = self.layout.event_type(located.field.field_type)?;
         let len = fixed_len(base).ok_or(EngineError::EventLayout)?;
 
         Ok(EventField { base, bytes: rest.get(..len).ok_or(EngineError::EventLayout)? })

@@ -46,7 +46,7 @@ pub use landed::{
     EventFieldV1, EventFilterV1, EventType, EventTypeV1, EventV1, LandedSource, LandedV1, OutcomeV1, PATH_SEPARATOR,
 };
 #[cfg(not(target_os = "solana"))]
-pub use landed::EventLayout;
+pub use landed::{EventLayout, LocatedField};
 pub use names::{NameAddress, NameV1};
 pub use read_bindings::ReadBindingV1;
 pub use segment::Segment;

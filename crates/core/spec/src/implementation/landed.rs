@@ -30,6 +30,14 @@ pub struct EventLayout<'a> {
     fields: &'a [EventFieldV1],
 }
 
+/// An event field, and the fields that the event holds before it.
+#[cfg(not(target_os = "solana"))]
+#[derive(Clone, Copy)]
+pub struct LocatedField<'a> {
+    pub preceding: &'a [EventFieldV1],
+    pub field: &'a EventFieldV1,
+}
+
 /// An Anchor event: `discriminator` then the fields in borsh. `program` is an address or an input,
 /// and only an event that this program printed or emitted counts.
 #[repr(C)]
@@ -178,17 +186,20 @@ impl<'a> EventLayout<'a> {
         self.implementation.text(field.name)
     }
 
-    /// The field that `name` names among `fields`, and its position among them.
-    pub fn field(&self, fields: Range<EventFields>, name: &[u8]) -> Result<(usize, &'a EventFieldV1), SpecError> {
+    /// The field that `name` names among `fields`, and the fields before it.
+    pub fn located_field(&self, fields: Range<EventFields>, name: &[u8]) -> Result<LocatedField<'a>, SpecError> {
         let fields = self.fields(fields)?;
-        let mut named = fields.iter().enumerate().filter(|(_, field)| self.field_name(field).ok() == Some(name));
+        let position = fields.iter().position(|field| self.field_name(field).ok() == Some(name));
+        let (preceding, rest) =
+            fields.split_at_checked(position.ok_or(SpecError::BadIndex)?).ok_or(SpecError::BadIndex)?;
+        let field = rest.first().ok_or(SpecError::BadIndex)?;
 
-        named.next().ok_or(SpecError::BadIndex)
+        Ok(LocatedField { preceding, field })
     }
 
     /// The type of the field that `name` names among `fields`.
     pub fn field_type(&self, fields: Range<EventFields>, name: &[u8]) -> Result<BaseType, SpecError> {
-        self.event_type(self.field(fields, name)?.1.field_type)
+        self.event_type(self.located_field(fields, name)?.field.field_type)
     }
 }
 

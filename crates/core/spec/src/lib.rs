@@ -99,7 +99,7 @@ pub use implementation::{
     RECOVERY_BIT,
 };
 #[cfg(not(target_os = "solana"))]
-pub use implementation::{BinaryNode, BinaryOp, EventLayout};
+pub use implementation::{BinaryNode, BinaryOp, EventLayout, LocatedField};
 pub use input_schema::{InputField, InputSchema};
 pub use intent::{Intent, IntentOptions};
 pub use intents_spec_derive::{document, Entry};
