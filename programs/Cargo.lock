@@ -5308,12 +5308,9 @@ name = "text-ed25519"
 version = "0.1.0"
 dependencies = [
  "anchor-lang",
- "intents-inner-intent",
  "intents-owner-schemes",
- "intents-spec",
  "intents-vector-text",
- "pinocchio",
- "solana-instruction 4.0.0",
+ "text-verifier",
  "vector-interface",
  "vector-signer",
 ]
@@ -5323,14 +5320,25 @@ name = "text-mldsa44"
 version = "0.1.0"
 dependencies = [
  "anchor-lang",
- "intents-inner-intent",
  "intents-owner-schemes",
  "intents-spec",
  "intents-vector-text",
  "pinocchio",
- "solana-instruction 4.0.0",
  "solana-ml-dsa 0.2.0",
+ "text-verifier",
  "vector-interface",
+]
+
+[[package]]
+name = "text-verifier"
+version = "0.1.0"
+dependencies = [
+ "anchor-lang",
+ "intents-inner-intent",
+ "intents-spec",
+ "intents-vector-text",
+ "pinocchio",
+ "solana-instruction 4.0.0",
 ]
 
 [[package]]

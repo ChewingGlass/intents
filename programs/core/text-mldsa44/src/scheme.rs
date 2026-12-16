@@ -10,7 +10,7 @@ use intents_vector_text::VectorTextError;
 use pinocchio::cpi::{set_return_data, MAX_RETURN_DATA};
 use solana_ml_dsa::ml_dsa_44::{PreparedPoly, PreparedVerifyingKey, Signature, VerifyingKey};
 
-use crate::verifier::SignatureScheme;
+use text_verifier::SignatureScheme;
 
 type PreparedKey = PreparedVerifyingKey<false>;
 const POLY_BYTES: usize = core::mem::size_of::<PreparedPoly>();

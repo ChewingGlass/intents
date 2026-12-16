@@ -1,0 +1,22 @@
+[package]
+name = "text-verifier"
+description = "Handlers, accounts and state that the Vector text verifiers share"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[features]
+idl-build = []
+
+[dependencies]
+anchor-lang.workspace = true
+pinocchio.workspace = true
+intents-inner-intent = { path = "../../../crates/core/inner-intent" }
+intents-spec.workspace = true
+intents-vector-text = { path = "../../../crates/core/vector-text" }
+solana-instruction.workspace = true
+
+[lints]
+workspace = true

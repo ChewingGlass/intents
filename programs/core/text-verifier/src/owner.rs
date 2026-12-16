@@ -5,7 +5,7 @@ use anchor_lang::prelude::*;
 use intents_vector_text::signature::HeldSignature;
 use intents_vector_text::wallet::Identity;
 
-use crate::verifier::{deployment, SignatureScheme};
+use crate::{SignatureScheme, VerifierProgram};
 
 pub struct OwnerSignature<'a> {
     pub envelope: &'a [u8],
@@ -23,23 +23,23 @@ pub struct SignatureBuffer<'a> {
 impl OwnerSignature<'_> {
     /// Reads the key from `vector` again, because the intent path calls the registry after it reads
     /// the wallet, and a CPI refuses a writable account that is borrowed.
-    pub fn check<S: SignatureScheme>(&self, vector: &AccountView, parts: &[&[u8]]) -> Result<()> {
+    pub fn check<P: VerifierProgram>(&self, vector: &AccountView, parts: &[&[u8]]) -> Result<()> {
         let data = vector.try_borrow()?;
 
-        self.check_identity::<S>(&Identity::of_verifier(&data, &deployment(), S::KEY_LEN)?, parts)
+        self.check_identity::<P>(&Identity::of_verifier(&data, &P::DEPLOYMENT, P::Scheme::KEY_LEN)?, parts)
     }
 
-    pub fn check_identity<S: SignatureScheme>(&self, identity: &Identity<'_>, parts: &[&[u8]]) -> Result<()> {
+    pub fn check_identity<P: VerifierProgram>(&self, identity: &Identity<'_>, parts: &[&[u8]]) -> Result<()> {
         let Some(buffer) = self.buffer else {
-            return S::verify(identity.key, identity.added, self.envelope, parts, self.signature);
+            return P::Scheme::verify(identity.key, identity.added, self.envelope, parts, self.signature);
         };
 
         require!(
-            buffer.view.owned_by(&crate::ID) && buffer.view.data_len() == buffer.len,
+            buffer.view.owned_by(&P::ID) && buffer.view.data_len() == buffer.len,
             ProgramError::InvalidAccountData
         );
 
-        S::verify(identity.key, identity.added, self.envelope, parts, &buffer.view.try_borrow()?)
+        P::Scheme::verify(identity.key, identity.added, self.envelope, parts, &buffer.view.try_borrow()?)
     }
 }
 

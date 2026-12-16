@@ -8,7 +8,7 @@ use intents_owner_schemes::{Ed25519, OwnerScheme};
 use intents_vector_text::signature::SignatureLocation;
 use intents_vector_text::VectorTextError;
 
-use crate::verifier::SignatureScheme;
+use text_verifier::SignatureScheme;
 
 pub struct Ed25519Text;
 

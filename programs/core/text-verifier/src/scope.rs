@@ -39,6 +39,7 @@ impl<'a> ScopeAccounts<'a> {
         Ok(Self { scope, guard: Some(guard), remaining })
     }
 
+    #[inline]
     pub fn roles(&self) -> ScopeRoles {
         ScopeRoles {
             scope: Some(*self.scope.address()),
@@ -46,6 +47,7 @@ impl<'a> ScopeAccounts<'a> {
         }
     }
 
+    #[inline]
     pub fn check(&self, vector: &'a AccountView, sysvar: &'a AccountView) -> Option<ScopedCheck<'a>> {
         let guard = self.guard.map(|accounts| GuardCheck { accounts, vector, sysvar });
 

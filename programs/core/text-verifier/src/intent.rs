@@ -9,22 +9,21 @@ use intents_vector_text::signature::HeldSignature;
 use intents_vector_text::text::SignedText;
 use intents_vector_text::transaction::Transaction;
 use intents_vector_text::wallet::Wallet;
-use intents_vector_text::{VectorTextError, REGISTRY};
+use intents_vector_text::REGISTRY;
 
-use crate::verifier::flow::{FirstSpan, FlowContext};
-use crate::verifier::instructions::Verify;
-use crate::verifier::owner::{OwnerSignature, SignatureInputs};
-use crate::verifier::scope::ScopeAccounts;
-use crate::verifier::state::{PauseV1, PAUSE_SEED};
-use crate::verifier::{deployment, span, SignatureScheme, CLUSTER, VECTOR_PROGRAM};
+use crate::flow::{FirstSpan, FlowContext};
+use crate::instructions::VerifyAccounts;
+use crate::owner::{OwnerSignature, SignatureInputs};
+use crate::scope::ScopeAccounts;
+use crate::state::AfterPause;
+use crate::{span, SignatureScheme, VerifierProgram, NO_PROGRAM};
 
-/// The accounts of an intent after those of `Verify`. The scope's accounts and the first span's
-/// accounts follow.
+/// The accounts of an intent after those of `Verify` and the pause. The scope's accounts and the
+/// first span's accounts follow.
 #[derive(Accounts)]
+#[accounts_program_id(NO_PROGRAM)]
 #[allow(dead_code, reason = "only the constraints read these accounts")]
 pub struct IntentAccounts {
-    #[account(seeds = [PAUSE_SEED], bump, constraint = pause.running()? @ VectorTextError::Paused)]
-    pub pause: Account<PauseV1>,
     #[account(
         address = REGISTRY @ ProgramError::IncorrectProgramId,
         constraint = registry.executable() @ ProgramError::IncorrectProgramId
@@ -34,30 +33,29 @@ pub struct IntentAccounts {
     pub nonce_or_vector: UncheckedAccount,
 }
 
-pub fn verify<S: SignatureScheme>(
-    verify: &Verify,
+pub fn verify<P: VerifierProgram>(
+    verify: &VerifyAccounts<'_>,
     remaining: &[AccountView],
     transaction: &Transaction<'_>,
     args: VerifyArgs<'_>,
     held: HeldSignature,
 ) -> Result<()> {
-    let (accounts, _, ()) = IntentAccounts::try_accounts(&crate::ID, remaining, &[])?;
-    let remaining = remaining.get(IntentAccounts::HEADER_SIZE..).ok_or(ProgramError::NotEnoughAccountKeys)?;
+    let AfterPause { accounts, remaining } = AfterPause::<IntentAccounts>::read::<P>(remaining)?;
     let inputs = SignatureInputs::read(held, remaining)?;
-    let deployment = deployment();
-    let vector = verify.vector.account();
+    let deployment = P::DEPLOYMENT;
+    let vector = verify.vector;
     let nonce_or_vector = accounts.nonce_or_vector.account();
 
-    let wallet = Wallet::read(vector.address(), &vector.try_borrow()?, &deployment, S::KEY_LEN)?;
+    let wallet = Wallet::read(vector.address(), &vector.try_borrow()?, &deployment, P::Scheme::KEY_LEN)?;
     let scope = ScopeAccounts::read(&wallet.scope()?, inputs.remaining)?;
     let steps = Steps::read(args.invocation, scope.remaining.len())?;
     let first = scope.remaining.get(..steps.first_len).ok_or(ProgramError::NotEnoughAccountKeys)?;
     let shape = Shape::check(transaction, &deployment, vector.address(), nonce_or_vector.address(), steps.count)?;
-    let nonce = effective_nonce(&wallet, shape.has_lane.then_some(nonce_or_vector))?;
+    let nonce = effective_nonce::<P>(&wallet, shape.has_lane.then_some(nonce_or_vector))?;
 
     let operation = span::check_operation(&shape, &wallet, steps.invocation, first, steps.count == 1)?;
-    let sysvar = verify.instructions.account();
-    let begun = span::inner_intent(&operation, first, &wallet, &shape, &scope)?.begin_for_passed_span(
+    let sysvar = verify.instructions;
+    let begun = span::inner_intent::<P>(&operation, first, &wallet, &shape, &scope)?.begin_for_passed_span(
         args.issued_at,
         scope.check(vector, sysvar),
         operation.declared_outflow(),
@@ -74,19 +72,19 @@ pub fn verify<S: SignatureScheme>(
     };
 
     let first = FirstSpan { text: begun.text()?, mode: operation.mode, issued_at: args.issued_at };
-    let span = flow.text(&steps, first)?;
+    let span = flow.text::<P>(&steps, first)?;
 
     let relay = operation.relay.as_ref().or(span.relay.as_ref());
-    let text = SignedText::new(span.rendered.as_ref(), relay, CLUSTER, &nonce)?;
+    let text = SignedText::new(span.rendered.as_ref(), relay, P::CLUSTER, &nonce)?;
     let signature = OwnerSignature { envelope: args.envelope, signature: args.signature, buffer: inputs.buffer };
 
-    signature.check::<S>(vector, &text.parts())
+    signature.check::<P>(vector, &text.parts())
 }
 
 /// The nonce that the text signs: the main nonce, or the hash of the lane's nonce with it.
-pub fn effective_nonce(wallet: &Wallet, lane: Option<&AccountView>) -> Result<[u8; 32]> {
+pub fn effective_nonce<P: VerifierProgram>(wallet: &Wallet, lane: Option<&AccountView>) -> Result<[u8; 32]> {
     let Some(lane) = lane else { return Ok(wallet.main_nonce()) };
-    require!(lane.owned_by(&VECTOR_PROGRAM), ProgramError::InvalidAccountOwner);
+    require!(lane.owned_by(&P::VECTOR_PROGRAM), ProgramError::InvalidAccountOwner);
 
     wallet.lane_nonce(lane.address(), &lane.try_borrow()?)
 }

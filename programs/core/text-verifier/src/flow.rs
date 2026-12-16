@@ -13,8 +13,8 @@ use intents_vector_text::wallet::Wallet;
 use intents_vector_text::Deployment;
 use pinocchio::account::Ref;
 
-use crate::verifier::scope::ScopeAccounts;
-use crate::verifier::span;
+use crate::scope::ScopeAccounts;
+use crate::{span, VerifierProgram};
 
 /// What the first span gives a flow: its text, as the registry wrote it, and its terms.
 pub struct FirstSpan<'a> {
@@ -55,7 +55,7 @@ pub struct FlowContext<'a> {
 
 impl FlowContext<'_> {
     #[inline(never)]
-    pub fn text<'t>(&self, steps: &Steps<'_>, first: FirstSpan<'t>) -> Result<SpanText<'t>> {
+    pub fn text<'t, P: VerifierProgram>(&self, steps: &Steps<'_>, first: FirstSpan<'t>) -> Result<SpanText<'t>> {
         if steps.count == 1 {
             return Ok(SpanText { rendered: Rendered::Single(first.text), relay: None });
         }
@@ -76,14 +76,15 @@ impl FlowContext<'_> {
 
         let mut relay = None;
         for step in 1..steps.count {
-            relay = self.append_step(&context, FlowStep::read(&context, steps.count, step)?, &policy, &mut flow)?;
+            relay =
+                self.append_step::<P>(&context, FlowStep::read(&context, steps.count, step)?, &policy, &mut flow)?;
         }
 
         Ok(SpanText { rendered: Rendered::Flow(flow.finish()), relay })
     }
 
     /// Only the last step can pay the relay fee, so the last call decides the flow's relay.
-    fn append_step(
+    fn append_step<P: VerifierProgram>(
         &self,
         context: &StepContext<'_>,
         step: FlowStep<'_>,
@@ -105,7 +106,7 @@ impl FlowContext<'_> {
         let operation = span::check_operation(&step.shape, context.wallet, step.args.invocation, &accounts, step.last)?;
         step.check_policy(&operation, policy)?;
 
-        let text = span::inner_intent(&operation, &accounts, context.wallet, &step.shape, self.scope)?
+        let text = span::inner_intent::<P>(&operation, &accounts, context.wallet, &step.shape, self.scope)?
             .preview_passed_span(policy.issued_at, self.scope.check(self.vector, self.sysvar))?;
         step.args.check_text(&text)?;
         flow.push(&text)?;

@@ -10,7 +10,7 @@ use core::sync::atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering};
 use intents_owner_schemes::{Ed25519, OwnerScheme, SchemeError};
 
 use super::Ed25519Text;
-use crate::verifier::SignatureScheme;
+use text_verifier::SignatureScheme;
 
 const MESSAGE_MAX: usize = 8;
 

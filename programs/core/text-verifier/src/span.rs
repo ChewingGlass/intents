@@ -13,7 +13,8 @@ use intents_vector_text::vector::VectorHeader;
 use intents_vector_text::wallet::Wallet;
 use intents_vector_text::{VectorTextError, REGISTRY};
 
-use crate::verifier::scope::ScopeAccounts;
+use crate::scope::ScopeAccounts;
+use crate::VerifierProgram;
 
 /// The accounts of `begin_inner_intent` that hold the interface and implementation versions.
 const INTERFACE_VERSION: usize = 4;
@@ -56,14 +57,14 @@ fn require_unmigrated(wallet: &Wallet, accounts: &[AccountView]) -> Result<()> {
 }
 
 /// The intent that the system wallet runs, once `end_intent` is checked to list what it guards.
-pub fn inner_intent<'a>(
+pub fn inner_intent<'a, P: VerifierProgram>(
     operation: &'a Operation,
     accounts: &'a [AccountView],
     wallet: &Wallet,
     shape: &Shape<'_>,
     scope: &ScopeAccounts<'_>,
 ) -> Result<InnerIntent<'a>> {
-    let pda = Pda::new(*wallet.system(), &crate::verifier::VECTOR_PROGRAM);
+    let pda = Pda::new(*wallet.system(), &P::VECTOR_PROGRAM);
     let intent =
         InnerIntent::as_pda(accounts, &operation.check, pda, SignedTextPolicy::PdaBook, RentPolicy::SignedByOwner)?;
     let guarded = intent.guarded_accounts()?.iter().map(AccountView::address);
