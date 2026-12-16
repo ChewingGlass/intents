@@ -216,12 +216,23 @@ pub fn scope_set_lock(ctx: &mut Context<ChangeScope>, lock: u8) -> Result<()> {
     edit.save(&ctx.accounts.scope, &ctx.accounts.authority)
 }
 
-pub fn scope_set_authority(ctx: &mut Context<ChangeScope>, authority: Address) -> Result<()> {
+/// A new authority could cancel the owner's pending changes, so the handover waits like a loosening.
+pub fn scope_set_authority(ctx: &mut Context<LoosenScope>, authority: Address) -> Result<()> {
     require!(authority != Address::default(), RegistryError::WrongAuthority);
     let mut edit = ScopeEdit::load(&ctx.accounts.scope)?;
-    edit.header.authority = spec_address(&authority);
+    let delay = match edit.lock()? {
+        ScopeLock::Editable => edit.header.loosen_delay_hours.get(),
+        ScopeLock::NarrowOnly | ScopeLock::Frozen => 0,
+    };
+    let gate = ctx.accounts.gate(delay, &Loosening::Authority(&authority), ctx.bumps.pending)?;
+    if gate == Gate::Wait {
+        return Ok(());
+    }
 
-    edit.save(&ctx.accounts.scope, &ctx.accounts.authority)
+    edit.header.authority = spec_address(&authority);
+    edit.save(&ctx.accounts.scope, &ctx.accounts.authority)?;
+
+    ctx.accounts.finish(gate)
 }
 
 pub(crate) struct ScopeEdit {

@@ -1,5 +1,5 @@
 //! A loosening of an editable scope: wider entries, a longer maximum message age, a guard that is
-//! removed or replaced, or a shorter loosening delay. While the scope's delay is nonzero, the first
+//! removed or replaced, a shorter loosening delay, or a new authority. While the scope's delay is nonzero, the first
 //! run of a loosening records it as pending, and only a second run of the same change at or after
 //! the delay applies it. The scope authority cancels a pending change. A tightening applies at once.
 //! The pending account exists while the scope has a delay, so a loosening moves no lamports. A
@@ -46,6 +46,7 @@ pub enum Loosening<'a> {
     MaximumAge(u32),
     Guard(Option<&'a ScopeGuardArgs>),
     Delay(u16),
+    Authority(&'a Address),
 }
 
 impl Loosening<'_> {
@@ -57,6 +58,7 @@ impl Loosening<'_> {
             Self::Guard(Some(guard)) => [&[3][..], guard.program.as_ref(), guard.config.as_ref()].concat(),
             Self::Guard(None) => [&[3][..], &zero, &zero].concat(),
             Self::Delay(hours) => [&[4][..], &hours.to_le_bytes()].concat(),
+            Self::Authority(authority) => [&[5][..], authority.as_ref()].concat(),
         };
 
         anchor_lang::sha256(&bytes)

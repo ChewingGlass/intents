@@ -126,7 +126,7 @@ impl ScopeSetup {
             finish.extend([guard_registration(self.payer, self.scope, self.wallet, guard), self.attach(config)?]);
         }
 
-        finish.push(self.authority());
+        finish.push(self.authority()?);
         finish.push(open);
         stages.push(finish);
 
@@ -146,27 +146,24 @@ impl ScopeSetup {
         }
     }
 
-    /// `scope_set_guard` names the scope's pending loosening, which it reads when it removes a guard.
     fn attach(&self, config: Address) -> Result<Instruction, ServiceError> {
-        let pending = find_program_address(&[SCOPE_CHANGE_SEED, &self.scope.0], &REGISTRY_PROGRAM)
-            .map_err(|error| refused(error.to_string()))?;
-        let mut instruction =
-            self.change([&instruction_discriminator("scope_set_guard")[..], &[1], &GUARD.0, &config.0].concat());
-        instruction.accounts.push(write(pending));
-
-        Ok(instruction)
+        self.change([&instruction_discriminator("scope_set_guard")[..], &[1], &GUARD.0, &config.0].concat())
     }
 
-    fn authority(&self) -> Instruction {
+    fn authority(&self) -> Result<Instruction, ServiceError> {
         self.change([&instruction_discriminator("scope_set_authority")[..], &self.wallet.0].concat())
     }
 
-    fn change(&self, data: Vec<u8>) -> Instruction {
-        Instruction {
+    /// A scope change that can loosen the scope. It names the scope's pending loosening.
+    fn change(&self, data: Vec<u8>) -> Result<Instruction, ServiceError> {
+        let pending = find_program_address(&[SCOPE_CHANGE_SEED, &self.scope.0], &REGISTRY_PROGRAM)
+            .map_err(|error| refused(error.to_string()))?;
+
+        Ok(Instruction {
             program: REGISTRY_PROGRAM,
-            accounts: vec![write(self.scope), payer(self.payer), read(Address::default())],
+            accounts: vec![write(self.scope), payer(self.payer), read(Address::default()), write(pending)],
             data,
-        }
+        })
     }
 }
 

@@ -84,6 +84,7 @@ fn loosens(data: &[u8]) -> bool {
         ix::ScopeSetMaximumAge::DISCRIMINATOR,
         ix::ScopeSetGuard::DISCRIMINATOR,
         ix::ScopeSetLoosenDelay::DISCRIMINATOR,
+        ix::ScopeSetAuthority::DISCRIMINATOR,
     ]
     .iter()
     .any(|discriminator| data.starts_with(discriminator))

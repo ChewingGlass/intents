@@ -76,7 +76,7 @@ pub mod registry {
         instructions::scope_set_lock(ctx, lock)
     }
 
-    pub fn scope_set_authority(ctx: &mut Context<ChangeScope>, authority: Address) -> Result<()> {
+    pub fn scope_set_authority(ctx: &mut Context<LoosenScope>, authority: Address) -> Result<()> {
         instructions::scope_set_authority(ctx, authority)
     }
 

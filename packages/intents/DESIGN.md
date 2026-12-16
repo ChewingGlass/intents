@@ -1741,7 +1741,7 @@ unsent texts.
 **Loosening delay.** The scope header holds a loosening delay in hours, which only the scope's
 authority sets with `scope.setLoosenDelay`. A longer delay applies at once. While the delay is above
 zero, a loosening of an editable scope waits: a widening, a longer maximum message age, a cleared or
-replaced guard, and a shorter delay. The first run of the change records its digest and ready time
+replaced guard, a shorter delay, and a new authority, which could cancel the owner's pending changes. The first run of the change records its digest and ready time
 in the scope's pending account, `["scope_change", scope]`. A second run of the same change at or
 after the ready time applies it, and an earlier run refuses. `scope.cancelChange` clears the pending
 change, and a different loosening replaces it. A tightening applies at once. The authority pays the

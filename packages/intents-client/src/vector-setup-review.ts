@@ -3,7 +3,6 @@
 
 import { fromBase58 } from "#/encoding";
 import { concat } from "#/transaction-layout";
-import type { DecodedAccount } from "#/v1-message";
 import {
   type AddressDeriver,
   deriveVectorWallet,
@@ -81,6 +80,7 @@ export async function reviewScopeSetup(
   );
   const guard = guardOf(deriver, request, scope, guardProgram);
   const registry = programs.registry;
+  const change = { registry, payer, scope, pending: scopeChange(deriver, registry, scope) };
   const create = await scopeCreate(registry, payer, scope, request);
   const initialize = vectorInstruction(programs, owner.verifier, payer, wallet, [
     INITIALIZE,
@@ -97,22 +97,13 @@ export async function reviewScopeSetup(
             payer,
             systemWallet
           ),
-          await registryChange(
-            registry,
-            "scope_set_guard",
-            payer,
-            scope,
-            [
-              GUARD_SET_FLAG,
-              ...fromBase58(guard.target.program),
-              ...fromBase58(guard.target.config),
-            ],
-            [writable(scopeChange(deriver, registry, scope))]
-          ),
+          await registryChange(change, "scope_set_guard", [
+            GUARD_SET_FLAG,
+            ...fromBase58(guard.target.program),
+            ...fromBase58(guard.target.config),
+          ]),
         ]),
-    await registryChange(registry, "scope_set_authority", payer, scope, [
-      ...fromBase58(systemWallet),
-    ]),
+    await registryChange(change, "scope_set_authority", [...fromBase58(systemWallet)]),
     initialize,
   ];
   const expected = [
@@ -222,19 +213,23 @@ function guardConfiguration(payer: string, scope: string, guard: ScopeGuard): Ex
   };
 }
 
-/// A registry scope change. A change that can loosen the scope also names its pending account.
+/// The accounts of a registry scope change that can loosen the scope.
+interface ScopeChangeAccounts {
+  registry: string;
+  payer: string;
+  scope: string;
+  pending: string;
+}
+
 async function registryChange(
-  registry: string,
+  { registry, payer, scope, pending }: ScopeChangeAccounts,
   name: string,
-  payer: string,
-  scope: string,
-  argument: number[],
-  pending: readonly DecodedAccount[] = []
+  argument: number[]
 ): Promise<ExpectedInstruction> {
   return {
     name: `registry ${name}`,
     program: registry,
-    accounts: [writable(scope), signerWritable(payer), readonly(SYSTEM_PROGRAM), ...pending],
+    accounts: [writable(scope), signerWritable(payer), readonly(SYSTEM_PROGRAM), writable(pending)],
     data: concat([await discriminator(name), Uint8Array.from(argument)]),
   };
 }

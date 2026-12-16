@@ -1,6 +1,6 @@
-//! The loosening delay of a scope. A tightening applies at once. A loosening of an editable scope
-//! with a delay applies only when the same change runs again after the delay, and the scope
-//! authority can cancel it before then.
+//! The loosening delay of a scope. A tightening applies at once. A loosening or a new authority of an
+//! editable scope with a delay applies only when the same change runs again after the delay, and
+//! the scope authority can cancel it before then.
 
 use intents_spec::scope::{Scope, ScopeHeader};
 use registry::instruction as ix;
@@ -123,6 +123,18 @@ fn the_authority_cancels_a_pending_loosening() {
     delayed.change(ix::ScopeSetMaximumAge { seconds: 600 }).unwrap();
     assert_eq!(delayed.header().unwrap().maximum_age.get(), 300);
     assert!(delayed.pending());
+}
+
+#[test]
+fn a_new_authority_waits_for_the_delay() {
+    let mut delayed = Delayed::new().unwrap();
+    let next = Address::new_unique();
+    delayed.change(ix::ScopeSetAuthority { authority: next }).unwrap();
+    assert_eq!(delayed.header().unwrap().authority.0, delayed.scope.admin.pubkey().to_bytes());
+
+    delayed.advance(DELAY_SECONDS);
+    delayed.change(ix::ScopeSetAuthority { authority: next }).unwrap();
+    assert_eq!(delayed.header().unwrap().authority.0, next.to_bytes());
 }
 
 #[test]

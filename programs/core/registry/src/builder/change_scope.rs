@@ -130,7 +130,7 @@ pub fn set_authority(build: &mut Build<'_>, authority: &Address, change: &ScopeA
     build.output_bytes(base58(&stored.header.authority).as_bytes())?;
     let data = crate::instruction::ScopeSetAuthority { authority: change.new_authority }.data();
 
-    push_change(build, authority, &change.scope, &[], &data)
+    push_loosening(build, authority, &change.scope, &[], &data)
 }
 
 fn push_change(
