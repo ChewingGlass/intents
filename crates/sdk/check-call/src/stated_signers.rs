@@ -19,7 +19,7 @@ use intents_planner::json::base58;
 const STAND_IN: Address = Address([0; 32]);
 
 /// Sets the stated signers of each intent of `request`, a plan request in JSON with amounts in base
-/// units. A stated flow keeps its inputs, because its steps bind their own.
+/// units.
 pub fn set_stated_signers(catalog: &Catalog, request: &mut Value) -> Result<(), String> {
     let intents = request.get_mut("intents").and_then(Value::as_array_mut).map(Vec::as_mut_slice).unwrap_or_default();
 
@@ -73,7 +73,7 @@ fn stated_input(interface: &[u8]) -> Result<Option<String>, String> {
     stated.map(|input| Ok(String::from_utf8_lossy(interface.text(input.name).map_err(text)?).into_owned())).transpose()
 }
 
-/// The signer inputs of a stated intent that is no flow, in the interface's order.
+/// The signer inputs of a stated intent, in the interface's order.
 struct StatedDocuments {
     inputs: Vec<SignerInput>,
 }

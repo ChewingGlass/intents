@@ -41,7 +41,7 @@ export function StepRows({ step, recipe }: { step: SignStep; recipe: Recipe | nu
   const checks = step.message.match(/(not checked onchain|checked onchain: [a-z ]+)/g);
   const instructions =
     step.instructions === undefined
-      ? recipe === "shielded" || recipe === "flow"
+      ? recipe === "shielded"
         ? "proved by the spender"
         : "signed by the provider"
       : String(step.instructions.length);

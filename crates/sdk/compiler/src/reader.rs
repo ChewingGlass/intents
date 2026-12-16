@@ -129,7 +129,7 @@ impl<'v> Object<'v> {
     }
 
     /// The first key outside `except`, for objects that name their kind by a key beside other keys,
-    /// such as an outcome's `{ "event": …, "message": …, "outputs": … }`.
+    /// such as a landed binding's `{ "event": …, "field": … }`.
     pub fn only_key_outside(&self, except: &[&str]) -> Option<&'v str> {
         self.map.keys().map(String::as_str).find(|key| !IGNORED_KEYS.contains(key) && !except.contains(key))
     }

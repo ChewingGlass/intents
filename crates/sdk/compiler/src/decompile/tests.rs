@@ -119,17 +119,13 @@ fn compile_tree() -> Tree {
         })
         .collect();
 
-    // An implementation binds the implementations of its reads, and a flow names other
-    // implementations, so each compiles after them.
-    let (flows, others): (Vec<SourceFile>, Vec<SourceFile>) =
-        files("implementations").into_iter().partition(|file| file.text.contains(r#""kind": "flow""#));
-    let (served_reads, writes): (Vec<SourceFile>, Vec<SourceFile>) = others
+    // An implementation binds the implementations of its reads, so each compiles after them.
+    let (served_reads, writes): (Vec<SourceFile>, Vec<SourceFile>) = files("implementations")
         .into_iter()
         .partition(|file| read_ids.iter().any(|id| file.text.contains(&format!(r#""implements": {id}"#))));
     let implementations = served_reads
         .into_iter()
         .chain(writes)
-        .chain(flows)
         .map(|SourceFile { path, text }| {
             let compiled = catalog.compile_implementation(&text).unwrap();
 
@@ -364,7 +360,7 @@ fn element_counts(pointer: &str, value: &Value, counts: &mut Vec<(String, usize)
 }
 
 /// Each element of a source file is one element of the document, or the compile fails. A compile
-/// that dropped an instruction, an account, a step, or an outcome would show as a shorter array.
+/// that dropped an instruction or an account would show as a shorter array.
 #[test]
 fn decompile_keeps_the_count_of_every_element() {
     let tree = compile_tree();

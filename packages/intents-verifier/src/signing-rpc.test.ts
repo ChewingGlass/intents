@@ -148,11 +148,7 @@ test("both remote transaction signing APIs refuse one provider on an unknown clu
 
   await assert.rejects(verifier.verifyMessage(message, "transfer", PRIMARY), hasCode("rpcSources"));
   await assert.rejects(
-    verifier.reviewTransaction(
-      message,
-      { kind: "registry", request: {}, flow: { kind: "complete" } },
-      PRIMARY
-    ),
+    verifier.reviewTransaction(message, { kind: "registry", request: {} }, PRIMARY),
     hasCode("rpcSources")
   );
 });

@@ -2,17 +2,12 @@ import { encodeInput } from "#/codec";
 import { VerifyError } from "#/error";
 import { parseSigningReview } from "#/responses";
 import { SigningAccounts, type SigningRpc } from "#/signing-rpc";
-import type { Account, ReviewedFlowStep, ReviewedSigning, VerifiedTransaction } from "#/types";
+import type { Account, ReviewedSigning, VerifiedTransaction } from "#/types";
 import type { WasmModule } from "#/wasm";
-
-export type FlowCursor =
-  | { kind: "forward" | "recovery"; next: number; key: string | null }
-  | { kind: "complete" };
 
 export interface SigningReviewRequest {
   kind: "registry";
   request: object;
-  flow: FlowCursor;
 }
 
 const MAX_ROUNDS = 12;
@@ -23,7 +18,6 @@ export class ReviewedTransaction {
   readonly verified: VerifiedTransaction | null;
   readonly known: readonly string[];
   readonly book: string | null;
-  readonly flow: Readonly<ReviewedFlowStep> | null;
 
   private constructor(message: Uint8Array, reviewed: ReviewedSigning) {
     this.#message = message;
@@ -31,7 +25,6 @@ export class ReviewedTransaction {
     this.verified = reviewed.verified;
     this.known = Object.freeze([...reviewed.known]);
     this.book = reviewed.book;
-    this.flow = reviewed.flow === null ? null : Object.freeze({ ...reviewed.flow });
     Object.freeze(this);
   }
 

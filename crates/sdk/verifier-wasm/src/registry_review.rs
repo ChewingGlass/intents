@@ -18,10 +18,6 @@ use crate::Input;
 const RENT_PAYER: usize = 2;
 
 pub(crate) fn review(input: &Input, decoded: &Decoded, request: &Value) -> Result<Review, String> {
-    if request.pointer("/flow/kind").and_then(Value::as_str) == Some("complete") {
-        return Err("the requested operation already completed".to_owned());
-    }
-
     let plan = request.get("request").ok_or("the signing review needs the local request")?;
     if plan.get("wallet").is_some() || plan.get("execution").is_some() {
         return Err("the local request requires a relay transaction".to_owned());

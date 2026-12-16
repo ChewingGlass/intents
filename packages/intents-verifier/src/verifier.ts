@@ -50,8 +50,8 @@ export class Verifier {
   /// allow-verbose: a public API whose body delegates to the module.
   /// One step with no IO: the accounts to fetch next, or what `message` proves. `accounts` holds
   /// every account that the earlier steps asked for. `intents` are the whole intents that the
-  /// caller knows, such as its plan's `intents` and `flowIntent`: a private intent and a flow's
-  /// intent go onchain with inputs blanked, so each renders from the one of them that blanks to it.
+  /// caller knows, such as its plan's `intents`: a private intent goes onchain with inputs blanked,
+  /// so it renders from the whole intent that blanks to it.
   /// `book` is the signer's book of labels, as the plan request names it in `labels`. A signer uses
   /// `verifyMessage` to check the sources of the accounts.
   step(

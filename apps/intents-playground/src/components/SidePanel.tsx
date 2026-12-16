@@ -126,7 +126,7 @@ function WriteTab(props: Props) {
 
 /// Switches that attack a plan. Each one ends in a refusal that the run shows.
 function Attacks(props: Props) {
-  const attackable = props.recipe !== "shielded" && props.recipe !== "flow";
+  const attackable = props.recipe !== "shielded";
 
   if (!attackable && props.recipe !== "remote") return null;
 

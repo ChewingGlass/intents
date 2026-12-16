@@ -151,9 +151,7 @@ export async function bookOf(service, owner, count) {
 
 /// The whole intents of a planned step, which a private intent's message renders from.
 export function intentsOf(plan) {
-  const intents = (plan.intents ?? []).map((planned) => planned.intent);
-
-  return plan.flowIntent ? [...intents, plan.flowIntent] : intents;
+  return (plan.intents ?? []).map((planned) => planned.intent);
 }
 
 /// The local wallet of the playground's stack, which holds the fee payers.

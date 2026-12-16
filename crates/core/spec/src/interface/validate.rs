@@ -104,9 +104,7 @@ impl<'a> Interface<'a> {
                 Placeholder::ImplementationInput(_)
                 | Placeholder::Output(_)
                 | Placeholder::Payer(_)
-                | Placeholder::Account(_)
-                | Placeholder::Landed(_)
-                | Placeholder::Event(_),
+                | Placeholder::Account(_),
             )
             | Err(_) => shown,
         });

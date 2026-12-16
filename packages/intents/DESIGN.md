@@ -26,8 +26,8 @@ Intents fix a set of security and convenience problems, in the platform and acro
    follows `next`, for one transaction, several, or a privacy ring (4.19).
 
 **How it works.** An interface declares an operation. An implementation says how one protocol does
-it, with one recipe. An intent names both, with inputs. `prepare` returns a flow of steps, each one
-transaction whose message the signer verifies from the transaction and the registry.
+it, with one recipe. An intent names both, with inputs. `prepare` returns transactions whose
+messages the signer verifies from the transaction and the registry.
 
 ## 2. Problem
 
@@ -50,7 +50,7 @@ transaction whose message the signer verifies from the transaction and the regis
 | R6 | A remote endpoint returns instructions, or a transaction that the provider signed. | 4.16 |
 | R7 | Every plan meets the postconditions and payer rules, which the chain asserts. | 4.5 |
 | R8 | A plan reads every value-bearing account live, with the fewest RPC calls. | 4.4 |
-| R9 | A wallet program can run static and program recipes, and static flows. | 4.7 |
+| R9 | A wallet program can run static and program recipes. | 4.7 |
 | R10 | Each document has one canonical zero-copy binary form, within fixed limits. | 4.9 |
 | R11 | The spec has one version, and a reader refuses any other. A later version adds a gate only when a deployed reader must read the new document. Published documents and messages stay valid within the version. | 4.8 |
 | R12 | A registry program holds the documents, their versions, and approvals. | 4.10 |
@@ -58,7 +58,7 @@ transaction whose message the signer verifies from the transaction and the regis
 | R14 | `prepare` returns `{ progress, next }`, with a v1 transaction or the instructions alone. | 4.1, 4.19 |
 | R15 | The definitions live in this repository as JSON. A CLI lints and applies them. | 4.13 |
 | R16 | A playground explores the registry and plans intents. | 4.14 |
-| R17 | The owner can find and recover each stopping point of a flow. The last `progress` continues it. | 4.19 |
+| R17 | The last `progress` continues a request. A request with several intents is several independent intents. | 4.19 |
 
 ## 4. Design
 
@@ -102,8 +102,7 @@ the service writes the intent, so a waiver in it would let the service choose to
    no blockhash. The caller compiles a legacy, v0, or v1 transaction, keeps each segment whole and
    in order, keeps the payers, and sets the compute budget. `prepare` refuses `instructions` for a
    provider's signed transaction (4.16).
-4. `landing` (`auto`, `bundle`, or `inOrder`) says how steps signed together reach the chain
-   (4.19). `tipLamports` caps a Jito bundle's tip. Without it, `prepare` never bundles.
+4. `landing` is `inOrder`: the caller sends each transaction after the one before it lands (4.19).
 
 **Interface.**
 
@@ -194,8 +193,8 @@ The compiler and the CLI's lint enforce four rules on the signed text. Lint fail
    transaction does. A fully checked text states no guarantees, so a postcondition that names an
    input does not show it. A signer, an input that `applies` pins or requires absent, and an input
    that states `"affects": false` are exempt. The key that signs is the signer input, or the outer
-   program fixes it, such as a bunker's vault or a multisig's vault 0. A flow's steps each sign their own message, and a read signs
-   nothing, so neither needs it. `"affects": false` marks an input that changes no value, such as
+   program fixes it, such as a bunker's vault or a multisig's vault 0. A read signs nothing, so it
+   does not need it. `"affects": false` marks an input that changes no value, such as
    `multisig.propose`'s `lookupTables`. It is input flag `4`, and a minor version can add it. The
    compiler checks this rule (`intents_spec::values::message_coverage`). `publish` checks it again
    against the interface version that the implementation's range starts at, so an approval policy
@@ -339,7 +338,7 @@ once when it lands, keeps the result in `progress`, and returns it as `landed`.
   "rpcCalls": { "getMultipleAccounts": 1, "simulateTransaction": 0, "getLatestBlockhash": 1 } }
 ```
 
-`steps` gives each step's state: `done`, `current`, `pending`, or `stopped`. A `sign` whose `then`
+`steps` gives the request's one step and its state: `done`, `current`, or `pending`. A `sign` whose `then`
 is `done` ends the request once its transactions land. `rpcCalls` counts the RPC requests of this
 call.
 
@@ -427,11 +426,8 @@ content a plan.
 
    A nested intent, such as a multisig's stored transaction, is a block under the outer outcome,
    two spaces in. It holds its own implementation line, outcome, and `Checked:` line, with no blank
-   line, and no field of the transaction that the signer sends. A nested flow holds each step's
-   block under its own. Two implementations can render one outcome, so the id line tells them apart.
+   line, and no field of the transaction that the signer sends. Two implementations can render one outcome, so the id line tells them apart.
 
-   A flow adds its `Step:`, `Steps:`, or `Recovery after step:` position after the intent blocks.
-   The `Flow:` field names its implementation. The outcome, approval count, and recovery instructions follow on separate lines.
    Template text and input values cannot contain line breaks. Only the canonical renderer adds them.
 2. Each `begin_intent` still enforces its transaction expiry.
    The planner reads Clock and adds `validForSeconds`, which defaults to 60.
@@ -442,8 +438,7 @@ content a plan.
    text omits it. The registry still refuses a text before its start.
    A fully checked intent states no `Checked:` line. A weaker check, such as guarantees only or a
    remote builder, states one. A nested intent always states one, because its instructions run in a
-   later transaction, and only a stored check runs its checks there. A nested flow states its line
-   once, and a step states its own only when its checks differ. `Checked: none` says that nothing
+   later transaction, and only a stored check runs its checks there. `Checked: none` says that nothing
    checks them. The signer is an address like any other: the text prints its
    address, or the label of its own book when the book has one.
 3. An id, `organization/name@version`, names one document (4.10, rule 6), so the message holds no
@@ -468,7 +463,6 @@ content a plan.
 | `static` | Accounts and instructions as data | A program with no builder, for an operation unlikely to change |
 | `remote` | An HTTP endpoint (4.16) | Offchain search, such as a swap route, or a provider that must sign |
 | `shielded` | The statement of a spend in a named privacy protocol (4.17) | A private transfer |
-| `flow` | Steps, each an intent of another interface (4.19) | An operation of more than one transaction |
 | `read` | Each output computed from the bytes of accounts (4.20) | A point read, such as a token balance |
 
 The intents builders and static implementations stand in until a protocol ships its own builder,
@@ -627,7 +621,6 @@ call is a new instruction, such as `build_deposit_v2`.
 | Program | Code, with its upgrade authority |
 | Remote | An operator (4.16) |
 | Shielded | The spender's client, which builds and proves the spend, within the pool and the assertions (4.17) |
-| Flow | Each step as its own recipe. A program or remote flow also trusts its builder or endpoint to pick useful steps (4.19). |
 | Read | As its kind (4.20) |
 
 The postconditions and the payer rules (4.5) bound the instructions of every recipe. Outputs and
@@ -646,8 +639,7 @@ caller to answer. The client answers over RPC. The service answers from an accou
 simulates in LiteSVM over it, or with `simulateTransaction` under `--simulate-on-rpc`. LiteSVM runs
 every feature, so a feature that the cluster has not activated can change a result.
 
-**Plans.** The planner plans one step of a flow at a time (4.19), and each intent of a step in
-order, as one segment. Each simulation runs the earlier segments first. A segment simulates with a
+**Plans.** The planner plans each intent of a request in order, as one segment. Each simulation runs the earlier segments first. A segment simulates with a
 placeholder rent cap, and the planner then writes the measured cap, the only byte that differs from
 the landed transaction. The last simulation sets the budget.
 
@@ -671,7 +663,7 @@ stores a failure, and it dates each account from when its read was sent.
    the clock, which the service does not follow.
 3. Each further `read` address level, and each builder round, adds one call.
 
-| Flow | `getMultipleAccounts` | Simulations |
+| Operation | `getMultipleAccounts` | Simulations |
 | :-- | :-- | :-- |
 | SPL Token transfer | 1 | 1 |
 | USDC and SOL transfers in one plan | 2 | 2 |
@@ -908,8 +900,6 @@ balance that no input states.
    no data) as a zero balance, for every token guard. A closed account meets an outflow bound when
    ending at zero does, and never meets an inflow above zero. Its authority guards do not apply,
    because the account has no fields left.
-6. A flow cannot promise `closes`, because a flow that stops after a step has not closed the
-   account. A step's `closes` counts as an outflow with no bound.
 
 A `read` segment, such as the balance at byte 64 that `token.close` burns, is read again by
 `begin_intent` when the transaction runs. A balance that changed after the plan builds other bytes,
@@ -1007,19 +997,16 @@ Each intent is one segment:
 
 - Accounts, readonly but the scratch account: the instructions sysvar, the payers, both indexes,
   both version accounts, the fee payer's scratch account, the System program, the implementation's accounts, a
-  builder's extra accounts, and the guarded accounts. A flow step adds the flow's implementation
-  version as the last account.
+  builder's extra accounts, and the guarded accounts.
 - Data: the intent, the builder's roles, the outputs, the implementation's bumps, and the builder's
   bumps, each a borsh `Vec<u8>`. Then the layout: the rent cap, the counts of guarded accounts and
-  built instructions, whether `end_intent` follows them as a borsh `bool`, and the expiry. Then a flow step's context, as a
-  borsh `Vec<u8>`: its position and the flow's intent, with each input that the step does not
-  show blanked (4.19).
+  built instructions, whether `end_intent` follows them as a borsh `bool`, and the expiry.
 
-`begin_intent` refuses an output or a count that differs from what it derives, any call after the
-expiry, and a step that is not its flow's. It checks:
+`begin_intent` refuses an output or a count that differs from what it derives, and any call after
+the expiry. It checks:
 
 1. The registry owns both indexes and both version accounts, and they name the intent's documents.
-   The version is approved, and so is a flow step's flow. The `applies` hints hold.
+   The version is approved. The `applies` hints hold.
 2. Each account of the implementation resolves to the account at its place.
 3. Static recipe: it builds the instructions once and compares each with its place in the span,
    byte for byte.
@@ -1035,13 +1022,6 @@ expiry, and a step that is not its flow's. It checks:
    and no postcondition of the intent bounds it. A raised write makes the account guarded (rule 1
    of the assertions).
 8. Each intent output's witness builds the instructions that the output hashes (4.7).
-9. A step of a flow: the step's intent holds no flow field. `begin_intent`'s data carries the flow
-   context: the step's position, with bit `0x80` set for the recovery after that step, then the
-   flow's intent. The flow's implementation version is the last account. With
-   `check_step_binding` in `spec`, it checks that the flow's intent names that implementation, that
-   the flow names this step's interface and implementation at that position, and that each step
-   input equals what the flow binds from its own inputs, payers, or literals. The signer's
-   verifier runs the same check.
 
 A span that runs past the transaction fails, and so does a span that holds a registry instruction
 that checks intents (4.10). A state change between `prepare` and landing fails the transaction.
@@ -1058,7 +1038,7 @@ values before the span. In LiteSVM, an SPL Token transfer to a receiver without 
 compute units and 1,017 bytes in all: `begin_intent` 37,000 to 39,200, the scratch account's
 creation included, and `end_intent` 1,863. The range comes from the address searches of new keys.
 
-**Signer.** A signer renders the message, the flow part included, from the transaction and the
+**Signer.** A signer renders the message from the transaction and the
 registry, never from the service. The planner's `verify_transaction` does it with no IO,
 `Client::verify_message` over RPC for any transaction version, and `@intents/verifier` in
 WebAssembly against the signer's own RPC. A legacy or v0 fee is the unit price times the limit,
@@ -1070,20 +1050,16 @@ rounded up. Each instruction outside every span shows as unverified.
    service for the instructions. Without `assertions`, the postconditions hold only in the
    simulation.
 2. Outputs trust the builder.
-3. A step of a program or remote flow proves its own intent. Its flow part proves only which flow
-   picked it (4.19).
 
 ### 4.7 Onchain execution
 
-A multisig wallet with a PDA vault can run static and program recipes, and static flows. Its signers
+A multisig wallet with a PDA vault can run static and program recipes. Its signers
 approve the message once, in place of a transaction. `execute` verifies the supplied instructions,
 signs with the vault, and checks the postconditions. A compromised intents service can then propose,
 and cannot move more than the postconditions allow. clear-msig
 (`github.com/ChewingGlass/clear-msig`) is prior art.
 
-For a static flow, the wallet stores the approved outer intent, and anyone calls `execute_step` to
-run the next step (4.19) with no further approval. A remote recipe and a program or remote flow
-have no onchain form. A builder upgrade between approval and
+A remote recipe has no onchain form. A builder upgrade between approval and
 execution changes what runs, within the postconditions. The wallet must not enable CPI Guard,
 because a PDA signs only by CPI.
 
@@ -1381,28 +1357,13 @@ refuses a call back into the registry from the multisig's builder. `begin_intent
 the inner implementation is approved. The message shows the inner implementation's message with the
 build's outputs, such as an upgrade's executable hash.
 
-A stated intent can be a static flow whose steps fit one transaction, such as
-`bpf.program.release`. The build holds each step's intent and build. When the flow binds every input
-of a step to its own inputs or literals, the build holds only the step's exact versions, and the
-builder, the registry, and the planner derive the intent with one function (`DerivedStepIntent`).
-A build names each address of its instructions by one byte, an index into the step builder's call,
-the stated payer, and the step implementation's addresses, which the registry expands before it
-compares the hash. The multisig's builder checks that each step is the flow's step with the inputs
-that the flow binds and the flow's options.
-`begin_intent` checks that the flow's and each step's implementations are approved. The message
-nests the flow's block, then each step's under it. The flow's block states the checks of a step that
-rebuilds its instructions. A step states its own `Checked:` line only when its checks differ, such as
-a step with a remote builder:
+`bpf.program.release` is one program recipe: its builder emits the loader upgrade and the program
+metadata `SetData`, so one stated intent and one check cover both:
 
 ```
 propose tx 2 of <multisig> as <bunker system wallet>
-  chewing.glass/bpf.program.release@2.0.0
-  release
-  Checked: guarantees, instructions
-    chewing.glass/bpf.program.upgrade@2.0.0
-    upgrade program <program> to executable with SHA-256 <hash> from buffer <buffer>; its upgrade authority's verify record names <repository> at commit <commit>
-    chewing.glass/pmp.program.setIdl@1.0.5
-    set IDL of program <program> to json/utf8/uncompressed bytes with SHA-256 <hash> from buffer <buffer> as <vault>
+  chewing.glass/bpf.program.release@2.1.0
+  upgrade program <program> to executable with SHA-256 <hash> from buffer <buffer>; its upgrade authority's verify record names <repository> at commit <commit>; set its IDL to json/utf8/uncompressed bytes with SHA-256 <hash> from buffer <idl buffer>
 ```
 
 An approval or an execution names a stored transaction. Its `intent` output binds that
@@ -1410,9 +1371,7 @@ transaction's instructions in message form, where each account takes the union o
 what checks them when they run (`intents_engine::intent_output`):
 
 - nothing: `SHA-256(0 ‖ form)`;
-- one intent: `SHA-256(1 ‖ len ‖ intent ‖ form)`;
-- a flow: `SHA-256(2 ‖ steps ‖ form)`, where `steps` chains the flow's intent and each step as the
-  flow's build holds it.
+- one intent: `SHA-256(1 ‖ len ‖ intent ‖ form)`.
 
 `form` is the SHA-256 of the message form. The stored checks, the `verify_intent_v1` instructions of
 4.7.1, are not in the form, because the bound intents stand for them. The witness's `Checked:` line
@@ -1421,9 +1380,8 @@ witness's own checks when the output binds the witness, and `none` when it binds
 The transaction carries a witness: the intent that builds those instructions, and its accounts.
 `begin_intent` and `begin_inner_intent` build the witness as `begin_inner_intent` builds any intent,
 and accept it only when the output binds its instructions and either nothing or the witness itself.
-A stated flow's witness holds each step as a part, and the parts' instructions and steps together
-must give the output. So a witness that builds the stored instructions but is not what the stored
-checks verify does not match, and the vote never renders an intent that the execution does not
+So a witness that builds the stored instructions but is not what the stored checks verify does not
+match, and the vote never renders an intent that the execution does not
 check. The message renders the outcome where the message names the output.
 
 For a transaction that an intent proposed, the service takes the witness from the read that the
@@ -1459,7 +1417,7 @@ registry.
 
 1. A stored transaction holds a check before each intent's instructions (4.7.1). A nested message
    states its implementation, its outcome, and what checks it when it runs.
-2. A witness or a stated intent has a static or a program recipe, or is a static flow of them. It
+2. A witness or a stated intent has a static or a program recipe. It
    holds no intent, and its builder names no signer. A stated intent's message names no account
    and no payer.
 3. A stored transaction that loads keys from lookup tables takes a `MoreAccounts` round for the
@@ -1469,8 +1427,8 @@ registry.
    proposer's tables (4.7.1). The builder refuses a proposal that does not fit one Squads
    transaction. Batches wait for a design of approvals across transactions.
 4. An approval with its witness is about 1,560 bytes, so it needs a v1 transaction.
-5. A proposal of `bpf.program.release` is 3,915 bytes, 3,432 when its stored message loads keys
-   from a table, and a Vector propose of a stored transfer is 2,189. Each fits a v1 transaction's 4,096 bytes. The
+5. A proposal of `bpf.program.release` is 3,280 bytes, 3,143 under a Vector account, and its
+   execution uses 389,256 compute units. A Vector propose of a stored transfer is 2,189 bytes. Each fits a v1 transaction's 4,096 bytes. The
    tests refuse to send a larger transaction, because LiteSVM runs one of any size.
 
 **Program administration.** `program.upgrade` runs the upgradeable loader's `Upgrade` from a buffer
@@ -1520,10 +1478,7 @@ registry.end_intent            when the intent keeps its assertions
    write. The propose builder guards an account that one segment writes in every segment that
    names it.
 5. Finds the intent that the check verifies with `BoundIntent::of` (`squads-builder-layout`), from
-   this check and the first one. A message without a flow holds one check, whose intent is whole.
-   When the first check holds a witness, each check holds a step of that flow. The check then
-   requires the flow's account to be the version account that the flow intent's implementation id
-   derives, and that implementation to be a flow, so a witness alone never makes a check a step.
+   this check. A stored message holds exactly one check, whose intent is whole.
 6. Calls `registry.begin_inner_intent` with the segment's instructions as data, as a Vector verifier does,
    and the output policy that allows unchecked outputs. The registry writes the guards and the
    intent's part of the text to the binding signer as its scratch account, which the vault funds.
@@ -1541,20 +1496,15 @@ form of
 `intents_spec::invocation`, which references the check's accounts (`StoredCheck`,
 `squads-builder-layout`). That library, which `squads-builder` owns, also writes Squads' compact
 message. `ResolvedKeys` (`intents-message`) owns the two orders of a message's loaded keys. Each check holds the proposer's expiry, which it passes to `begin_inner_intent`.
-A stated flow verifies each step as its own
-segment. The first check holds the flow's intent, each check holds its step as the flow's build
-holds it, and the check derives the step's intent from the flow's implementation version. A vote
-binds the flow's intent and each step as the checks hold them, and checks the steps' binding to the
-flow through its witness.
 
 **Approval.** A vote checks the coverage of rule 3. Its optional `expiresAt` and `rentCap` outputs
 state the bounds of the stored checks: the earliest expiry, and the vault's loss in lamports beyond
 each intent when every segment is guarded. The text prints each in an optional segment, as
 `, expiry <unix time>` and `, rent cap <lamports> lamports`. The vote's `transaction` output binds the segments' instructions and the intent that each
-check verifies, from `BoundIntents` (4.7). Each account takes its role in the message, so a write
+check verifies, from `BoundIntent` (4.7). Each account takes its role in the message, so a write
 that the message raises shows, except the vault's: a check raises the vault to a writable signer to
 fund the scratch account, so the vault takes the roles that the checks state. The vote's witness is the
-one check's intent, or the flow that the checks hold. `multisig.approve` and `multisig.execute`
+one check's intent. `multisig.approve` and `multisig.execute`
 name it as the `intent` output of the `multisig.storedIntent` read (4.21), which
 `squads.v4.storedIntent` serves, so the service fills it and a caller names none. A transaction without checks, such as one from the Squads app, needs the
 caller's witness, and its block states `Checked: none`.
@@ -1702,7 +1652,7 @@ SHA-256, so a stale edit cannot select another entry.
 2. An ordered limit on an amount requires an `==` limit on its mint in the same entry.
 3. A limit fails when the input has no value at the check, such as a private input or an input that
    a step output fills.
-4. Limits apply to every intent in the tree: flow steps, stated intents and witnessed intents.
+4. Limits apply to every intent in the tree: stated intents and witnessed intents.
 5. Limits hold for one intent at a time. Spending over time belongs to the guard (4.7.5).
 
 **Check.** An intent passes an entry when it matches the rule and every limit holds. It passes the
@@ -1715,7 +1665,7 @@ unsent text that it does not permit.
 **Nesting.** A Squads vote binds the stored intents that its witness names. So a scope of
 `{multisig.approve@^2, token.transfer@^1}` lets the vault approve only proposals whose stored intents
 are transfers. A Squads configuration change is an interface of its own, such as
-`multisig.proposeAddMember`. A flow passes only when the flow and each step pass.
+`multisig.proposeAddMember`.
 
 **Rejection.** `multisig.reject` (`squads.v4.reject`) has no intent output, so its check reads no
 stored intent. A vault whose scope holds `multisig.reject@^1` can reject any proposal, also one that
@@ -1904,7 +1854,7 @@ range, which resolves against the head (4.10). `prepare` pins the exact version.
 
 | Change | Interface | Implementation |
 | :-- | :-- | :-- |
-| Major | An input or output removed or retyped, or a postcondition loosened | A new builder, call, or endpoint, a changed static instruction or flow step, or a loosened postcondition |
+| Major | An input or output removed or retyped, or a postcondition loosened | A new builder, call, or endpoint, a changed static instruction, or a loosened postcondition |
 | Minor | An optional input added, a postcondition tightened, or input sources, witness sources, intent checks, label kinds, or `"affects": false` added or changed | A postcondition tightened, an optional input handled, or a funder slot, an account kind, or stated signers added |
 | Patch | Display wording | Message wording, or a read binding added or changed |
 
@@ -1950,7 +1900,7 @@ The registry and onchain readers use only the binary form.
    client-hint table as opaque bytes: the table lies inside the document, and its count is within
    its limit. The client hints are the input sources and reads, the witness sources, the intent
    checks, the keywords, the rank rule, the suggestions and input kinds, the landed outputs, the
-   events and outcomes, the compute nodes, the read bindings, and the `applies` messages. No program
+   events, the compute nodes, the read bindings, and the `applies` messages. No program
    reads one. A document whose hints fail `parse` still publishes, and every client refuses it.
 5. `parse` checks that each name is an id part. `publish` also checks that the name hashes to the
    id's `name_hash`, through `NameHasher`, so a message names the document that the seeds name.
@@ -2019,9 +1969,6 @@ pub struct ImplementationDocV1 {
     pub event_fields: TableRefV1,
     pub event_types: TableRefV1,
     pub landed: TableRefV1,
-    pub event_filters: TableRefV1,
-    pub outcomes: TableRefV1,
-    pub outcome_outputs: TableRefV1,
     pub compute_nodes: TableRefV1,
     pub computed_outputs: TableRefV1,
     pub read_bindings: TableRefV1,
@@ -2033,9 +1980,6 @@ pub struct ImplementationDocV1 {
     pub own_input_kinds: TableRefV1,
     pub own_input_sources: TableRefV1,
     pub read_inputs: TableRefV1,
-    pub steps: TableRefV1,
-    pub step_inputs: TableRefV1,
-    pub flow_max_tier: u8,
     pub shielded: ShieldedV1,
     pub pool: PoolRefV1,
 }
@@ -2066,11 +2010,6 @@ pub struct ImplementationDocV1 {
 #[repr(C)] pub struct EventFieldV1 { pub name: PoolRefV1, pub field_type: u8 }
 #[repr(C)] pub struct EventTypeV1 { pub kind: u8, pub payload: [u8; 3] }
 #[repr(C)] pub struct LandedV1 { pub output: u8, pub kind: u8, pub payload: [u8; 6] }
-#[repr(C)] pub struct EventFilterV1 { pub path: PoolRefV1, pub value: ValueRefV1 }
-#[repr(C)] pub struct OutcomeV1 { pub name: PoolRefV1, pub event: u8, pub filters: RangeV1, pub message: PoolRefV1, pub outputs: RangeV1 }
-#[repr(C)] pub struct StepV1 { pub name: PoolRefV1, pub interface: DocumentRefV1, pub implementation: DocumentRefV1, pub inputs: RangeV1,
-                               pub recover: DocumentRefV1, pub recover_implementation: DocumentRefV1, pub recover_inputs: RangeV1 }
-#[repr(C)] pub struct StepInputV1 { pub name: PoolRefV1, pub value: ValueRefV1 }
 #[repr(C)] pub struct FunderSlotV1 { pub program: ValueRefV1, pub account: u8, pub data_prefix: PoolRefV1, pub prefund_lamports: PodU64 }
 #[repr(C)] pub struct AccountKindV1 { pub name: PoolRefV1, pub owner: ValueRefV1, pub discriminator: PoolRefV1, pub data_len: PodU16, pub authorities: RangeV1 }
 #[repr(C)] pub struct AuthorityV1 { pub offset: PodU16, pub tag: PoolRefV1 }
@@ -2080,9 +2019,9 @@ pub struct ImplementationDocV1 {
 
 `IntentDocV1` holds both ids at exact versions, the option flags, and each input in borsh: the
 interface's inputs, then the implementation's. Every part of a recipe is a plain field of the fixed
-part. A table that the recipe does not use is empty, and the flow's tier and the shielded part are
-zero unless the recipe is theirs, so a document has one encoding. `const` assertions pin the size of
-each fixed part, 169 bytes for an interface and 373 for an implementation, and its offsets.
+part. A table that the recipe does not use is empty, and the shielded part is zero unless the
+recipe is shielded, so a document has one encoding. `const` assertions pin the size of each fixed
+part, 169 bytes for an interface and 361 for an implementation, and its offsets.
 
 - `output_amount_mints` holds one `ValueRefV1` for each output: the mint of its `amount` display,
   or source `0`. An `amount` display can name its mint as an address of the addresses table.
@@ -2096,9 +2035,7 @@ each fixed part, 169 bytes for an interface and 373 for an implementation, and i
 - `applies_messages` holds no entry, or one `PoolRefV1` for each `applies` hint. A bound hint holds
   its `u64` bound in `discriminator`, and an extension hint a Token-2022 extension type as a `u16`.
 - The account flag `4` marks the stated payer (4.7). The names table holds `NameV1` entries (4.5).
-- The event, field, type, landed, filter, outcome, and outcome output tables hold the landed
-  bindings and a flow's outcomes (4.1, 4.19). An outcome output is a `LandedV1` of the outcome's
-  event. The event filters and the outcome tables are empty unless the recipe is a flow.
+- The event, field, type, and landed tables hold the landed bindings (4.1).
 - `computed_outputs` holds one compute node index for each output of the interface, and is empty
   unless the recipe is a read (4.20).
 - A `ReadBindingV1` names a read of the interface, the lowest version of the implementation that
@@ -2120,7 +2057,7 @@ each fixed part, 169 bytes for an interface and 373 for an implementation, and i
 | Check | `1` outflow, `2` inflow, `3` `noOtherOutflows`, `4` `invokesOnly`, `5` `delegates`, `6` `noDelegate`, `7` `closes` |
 | Event type | `1` scalar: a value type in the first payload byte, and zero bytes after it |
 | Landed binding | `1` sum (event, fields joined by `+`), `2` increase, `3` decrease (owner, mint) |
-| Recipe | `1` static, `2` program, `3` remote instructions, `4` remote transaction, `5` shielded, `6` flow, `7` read, `8` remote outputs |
+| Recipe | `1` static, `2` program, `3` remote instructions, `4` remote transaction, `5` shielded, `6` reserved, `7` read, `8` remote outputs |
 | Interface flag | `1` read |
 | Input flag | `1` signer, `2` optional, `4` no effect, `8` rank higher, `16` rank lower |
 | Input source | `1` from, `2` default, `3` new |
@@ -2144,8 +2081,7 @@ count or offset does not fit its field, so no element of the JSON is dropped wit
 | Addresses, accounts, seeds, instructions, segments | 32, 32, 32, 12, 48 |
 | Instruction accounts, names | 128, 32 |
 | `read` address depth, builder rounds | 4, 4 |
-| Flow steps, step inputs | 8, 128 |
-| Events, event fields, event types, event filters, outcomes, outcome outputs | 8, 64, 64, 16, 4, 32 |
+| Events, event fields, event types | 8, 64, 64 |
 | Circuit sources | 8 |
 
 ### 4.10 Registry
@@ -2205,10 +2141,8 @@ pub struct VersionIndexV1 {
    a listing revives no earlier approval. An unlisting reads the implementation index only as a key
    in the list, so it works on an index that no longer parses.
 4. With `approve_new_versions`, `publish` approves a new version of an approved implementation,
-   unless the version's trust tier (4.16) is worse than the highest approved version's. A flow's
-   tier is the worst tier of its steps, which other documents hold, so the flow only states it.
-   The policy never approves a flow version, and the approve authority approves each one. The
-   service refuses a later step version above the stated tier. An approve authority that turns on
+   unless the version's trust tier (4.16) is worse than the highest approved version's. Every
+   recipe kind fixes its tier. An approve authority that turns on
    `approve_new_versions` trusts the implementation's publisher to ship later versions with no new
    review. This is an accepted authority.
 5. A range resolves to the highest version that is not above the head. A version above the head is
@@ -2241,7 +2175,7 @@ pub struct VersionIndexV1 {
 | `remove` | Update authority | Removes a version that is not the head |
 | `update_approvals` | Interface's approve authority | Moves the approve authority, or sets the approval policy |
 | `approve`, `unapprove` | Interface's approve authority | Approves a version, lists the implementation, or takes it off the list |
-| `begin_intent` | None | Checks the instructions after it in the transaction, and its flow step, and writes the guards to the fee payer's scratch account (4.6) |
+| `begin_intent` | None | Checks the instructions after it in the transaction, and writes the guards to the fee payer's scratch account (4.6) |
 | `begin_inner_intent` | None | Checks an intent against instructions passed as data, and writes its guards and its part of the text to the scratch account. A program calls it by CPI (4.7) |
 | `end_intent` | None | Evaluates the guards after the span or the caller runs, and closes the scratch account to its payer (4.5) |
 | `set_definition_paused` | Definition pause authority | Pauses or unpauses one interface or implementation |
@@ -2258,8 +2192,8 @@ fast, such as a malicious builder. It is separate from each interface's approve 
    Both changes preserve every definition pause. A pause has no expiry.
    `set_config` only changes the registry admin and organization gating.
 3. `check_indexes` refuses a paused interface or implementation with `DefinitionPaused`. Every intent
-   that a check uses passes its two indexes there: its own, a flow's and each step's, each stated
-   intent's and each witness's. A Squads stored check passes the same indexes when Squads executes,
+   that a check uses passes its two indexes there: its own, each stated intent's and each
+   witness's. A Squads stored check passes the same indexes when Squads executes,
    so a pause after a proposal stops its execution. The check fails closed: an index that does not
    parse refuses.
 4. The registry builder builds `registry.setDefinitionPaused` for the pause authority.
@@ -2396,13 +2330,13 @@ follows the repository.
 | `intents set-organizations-gated on\|off`, `set-registry-admin <key>` `[--multisig <multisig>]` | Changes the config as the admin, or proposes `registry.setOrganizationsGated` or `registry.setAdmin` to the admin vault's multisig |
 | `intents prepare <request> --rpc <url>` | Plans a one-step request over RPC, with no service |
 | `intents verify <plan>`, `send <plan>` | Renders the plan's message as the signer does, and lists unverified instructions. `send` signs and sends a plan that verifies, compiled as `--version legacy\|0\|1` and `--lookup-table` say. |
-| `intents start <request>`, `continue <progress>`, `recover <owner>` (design only) | Runs the loop with no service, and lists an owner's stopping points (4.19) |
+| `intents start <request>`, `continue <progress>` (design only) | Runs the loop with no service (4.19) |
 
 An action of the CLI names an interface, such as `multisig.propose`, and the one implementation that
 the tree's index approves. Each input that the interface fills from a read takes the read's output,
 so the CLI names no protocol. A GitHub workflow will run `lint` and `plan` on each pull request, and
 `apply --multisig` on merge. `just e2e` publishes the definitions to a surfpool mainnet fork, then
-plans, verifies, and sends every flow of 4.14 with both the service and the CLI.
+plans, verifies, and sends every scenario of 4.14 with both the service and the CLI.
 
 ### 4.14 Prototype
 
@@ -2419,7 +2353,7 @@ and `programs/`, with its own `Cargo.lock`, so Anchor v2 never unifies with the 
 | `chain`, `service` | The account cache, its subscriptions, LiteSVM, and RPC counters, and the JSON API over them |
 | `cli`, `registry-client` | The CLI, and the registry's instructions and views without Anchor |
 
-**Flows.** Each lands in the e2e with every onchain check that its tier allows.
+**Scenarios.** Each lands in the e2e with every onchain check that its tier allows.
 
 | Interface | Implementations | Recipe |
 | :-- | :-- | :-- |
@@ -2429,7 +2363,6 @@ and `programs/`, with its own `Cargo.lock`, so Anchor v2 never unifies with the 
 | `vault.deposit`, `vault.withdraw`, `vault.requestWithdrawal`, `vault.cancelRequest` | `hastra-*` | static |
 | `vault.requestDeposit` | `testProvider.vault.requestDeposit`, as legacy, v0 with a lookup table, and v1 | remote, tier 3 |
 | `token.transfer`, `private.shield`, `private.unshield` | `privacyRings.token.transfer`, `privacyRings.private.shield`, `privacyRings.private.unshield` | shielded, tier 2 |
-| `token.transfer` | `privacyRings.token.transfer.shieldFirst`: shield, then transfer privately | flow |
 | `token.balance`, `vault.position`, `vault.list` | `splToken.balance`, `token2022.balance`, `kamino.vault.position`, `kamino.lend.vault.position`, `kamino.vault.list` | read: static, builder, remote (4.20) |
 | `stake.liquid.value`, `stake.list`, `multisig.state`, `multisig.proposals` | `marinade.liquid.value`, `splStakePool.liquid.value`, `stakeProgram.list`, `squads.v4.state`, `squads.v4.proposals` | read: static, builder (4.20) |
 
@@ -2454,8 +2387,7 @@ Registry-defined inputs remain JSON. Metrics include deserialization failures an
 | `GET /v1/{interfaces\|implementations\|circuits}/{organization}/{name}/versions/{version}` | | One version, with its document |
 | `GET /v1/interfaces/{organization}/{name}/implementations` | | The interface's implementations, each with its approval |
 | `POST /v1/interfaces/{organization}/{name}/versions/{version}/matches` | `{ inputs, payers, all }` | Each implementation, with its status and deprecation, and for one that applies the inputs with each amount in base units |
-| `POST /v1/intents`, `POST /v1/intents/continue` | A plan request, or `{ progress, signatures?, built?, stop? }` | `{ progress, steps, next, pendingUntil }` and the RPC calls (4.19). The first answer adds `warnings`. |
-| `POST /v1/intents/recover` | `{ owner }` | The owner's stopping points (4.19). Not built. |
+| `POST /v1/intents`, `POST /v1/intents/continue` | A plan request, or `{ progress, signatures?, built? }` | `{ progress, steps, next, pendingUntil }` and the RPC calls (4.19). The first answer adds `warnings`. |
 | `POST /v1/verify` | A message or a transaction of any version, and the plan's message | What the transaction proves |
 | `POST /v1/read` | `{ interface, implementation, inputs, allowUnapproved?, funder? }` | A read's outputs, rendered and in borsh, and the RPC calls (4.20) |
 | `POST /v1/reads` | `{ reads: [{ interface, implementation?, inputs, allowUnapproved? }], funder? }`, at most 100 reads | Each read's answer as `POST /v1/read` gives it, or `{ error }`, in order, and the RPC calls of the batch (4.20) |
@@ -2484,7 +2416,6 @@ The UX lint refuses an implementation of a request whose message does not say `l
 | `vault.requestDeposit` | WisdomTree subscription, Plume mint |
 | `vault.requestWithdrawal` | Hastra par redemption, WisdomTree and Plume redemptions |
 | `vault.cancelRequest` | Hastra `cancel_redeem`, Plume cancellation |
-| `vault.redeem` | Hastra par redemption, as a flow that ends in an outcome (4.19) |
 
 1. A request bounds only what leaves the owner, and never promises an inflow that settles later. Its
    message says who settles, by when, and how to cancel.
@@ -2493,8 +2424,8 @@ The UX lint refuses an implementation of a request whose message does not say `l
    that no delegate remains. `end_intent` checks both.
 3. An implementation pins where the money goes, such as WisdomTree's standing wallet for each fund
    and currency. A new wallet is a new version, which the approve authority approves.
-4. A `flow` implementation can end in named outcomes, such as Hastra's `fulfilled` and
-   `cancelled` (4.19). A flow that joins a request and its claim step is not built (10).
+4. A claim that waits for the settlement is a separate intent. The wallet offers
+   `vault.cancelRequest` while a request is open (4.19).
 
 Hastra's implementations are static, at tier 1. Its operator pays a redemption with no deadline, and
 the owner can cancel until then. A par redemption is one plan of two intents: an unstake from PRIME
@@ -2845,192 +2776,47 @@ build of the repository compiles them.
 | Recurring payments | `subscription.authorize` and `subscription.collect`, through a builder that resolves the transfer-hook accounts. A cron prepares each collection. | A `delegates` postcondition with no limit, for an approval of `u64::MAX`, which the message calls "unlimited" |
 | Compliance | None. Screening is off-chain, and a policy can refuse a `prepare`. | Nothing |
 | Issuance | `token.create`, `mint`, `burn`, `freeze`, `pause`, `seize`, `setAuthority`, and list changes, through a Token-2022 builder, with the new mint as a `builder` signer | Postconditions on mint supply, authority changes, freeze, and pause |
-| Earn | The vault interfaces of 4.14 | A Veda implementation. A split swap is a flow (4.19). |
-| DvP | A static flow of `dvp.create`, `fund`, and `settle`, with `cancel` and `reclaim` as `recover` intents. Settlement asserts both parties' balances. | Step inputs from an earlier step's output, and a `settle` that anyone submits |
+| Earn | The vault interfaces of 4.14 | A Veda implementation. A split swap is several independent intents (4.19). |
+| DvP | `dvp.create`, `fund`, and `settle` as independent intents, with `cancel` and `reclaim` as ordinary intents. Settlement asserts both parties' balances. | A `settle` that anyone submits |
 | Private Channels | Intents on L1 and on the channel chain, a cluster with its own genesis hash. The operator's release is async settlement. | The registry on the channel chain, and RPC that sends the gateway's token |
 | Helius Rings | `shielded` implementations, and the intents ring program (4.17) | The private intents of section 10 |
 
 Token-2022 confidential transfers fit as Rings do: the client checks the encrypted amounts before
-it signs. Their proofs usually take several transactions, so each transfer is a flow.
+it signs. Their proofs usually take several transactions, which is not designed.
 
 The model also lacks a registry and authenticated RPC on each other cluster. Schedules and
 policies stay outside the model, and call `prepare`.
 
-### 4.19 Flows
+### 4.19 Progress
 
-Section 10 lists what of this section is built. The rest is design.
+The protocol has no flow recipe. Recipe code `6` is reserved, and a reader refuses it. An
+operation of several transactions is several independent intents, and the wallet orders them. A
+private send from public funds is `private.shield`, then `privacyRings.token.transfer` after the
+note lands (4.17). A Hastra redemption is `vault.requestWithdrawal`, and `vault.cancelRequest`
+while the request is open. Each intent is fully verified as its own transaction. A stop between
+them leaves the funds in the owner's own accounts or notes.
 
-A plan proves one atomic transaction. For an operation of several, such as a shield and then a
-private transfer, a request and its claim, or a split swap, `prepare` returns a **flow**: ordered
-steps under one message. The planner plans each step as an ordinary intent, with its own message,
-checks, and tier. `begin_intent` refuses a `flow` recipe and checks each step's own intent.
-`privacyRings.token.transfer.shieldFirst` is a flow of two steps:
+A Vector flow is a different thing. It is several intents of one request that one text signs, and
+each `BeginFlowStep` checks its intent against the signed preview (4.7).
 
-```json
-"recipe": {
-  "kind": "flow",
-  "steps": [
-    { "name": "shield",
-      "intent": { "interface": "chewing.glass/private.shield@^2",
-                  "implementation": "chewing.glass/privacyRings.private.shield@^2.1.1",
-                  "inputs": { "owner": "{inputs.from}", "mint": "{inputs.mint}", "amount": "{inputs.amount}" } },
-      "recover": { "interface": "chewing.glass/private.unshield@^2",
-                   "implementation": "chewing.glass/privacyRings.private.unshield@^2.1.1",
-                   "inputs": { "owner": "{inputs.from}", "to": "{inputs.from}", "mint": "{inputs.mint}", "amount": "{inputs.amount}" } } },
-    { "name": "transfer",
-      "intent": { "interface": "chewing.glass/token.transfer@^1",
-                  "implementation": "chewing.glass/privacyRings.token.transfer@^1.1.2",
-                  "inputs": { "from": "{inputs.from}", "to": "{inputs.to}", "mint": "{inputs.mint}", "amount": "{inputs.amount}" } } }
-  ]
-}
-```
+A request has one step, named `1`. The service runs it with the loop of 4.1: the caller keeps
+`progress` and follows `next` until `done`.
 
-| Step field | Meaning |
-| :-- | :-- |
-| `intent` | The interface, the pinned implementation (4.1), and the inputs |
-| `recover` | The intent that returns the owner's funds when the flow stops after this step |
+**In flight.** `progress` keeps each planned transaction until it lands or expires, and
+`continue` returns that same transaction in the meantime. So a step lands at most once, whoever
+signs or sends it. After it expires, the step plans again only when the cluster's record shows
+that its signature did not land. With no signature, `continue` refuses with `signatureNeeded`.
+A plan of instructions alone needs the signature of the transaction that the caller compiled.
 
-A step input names a flow input, a payer, or a literal. A step is done when its planned transaction
-lands.
+**Pinned versions.** The request pins every implementation version when it first plans. An
+unapproved or removed version stops the request.
 
-**Outcomes.** A flow can name terminal outcomes, and only an outcome holds an event condition. The
-flow's `events` state each layout (4.1). After the last step lands, the first outcome whose event
-a later transaction emitted ends the flow, and `done` names it with its outputs. While none holds,
-the flow waits on all of them.
+**Packing.** The planner packs a request's intents into as few transactions as fit, in order, with
+each segment whole. Each segment has its own `begin_intent`. `land` is `inOrder`: the caller sends
+each transaction after the one before it lands.
 
-```json
-"outcomes": {
-  "fulfilled": {
-    "event": { "name": "RedeemCompleted", "where": { "user": "{inputs.owner}", "vault": "{inputs.asset}" } },
-    "message": "Hastra paid {landed.assetsPaid} of {inputs.asset} to {inputs.owner}",
-    "outputs": { "assetsPaid": { "event": "RedeemCompleted", "field": "amount" } }
-  },
-  "cancelled": {
-    "event": { "name": "RedemptionCancelled", "where": { "user": "{inputs.owner}", "vault": "{inputs.asset}" } },
-    "message": "{inputs.owner} cancelled the request for {event.amount} of wYLDS"
-  }
-}
-```
-
-An outcome holds its event, the event's filters, a message, and its outputs. Its `where` filters at
-least one address field. Its message can name `{event.<field>}` and `{landed.<name>}`. Each output
-gives a landed output of the interface as a landed binding of the outcome's own event (4.1), so it
-sums the field over every event that matches.
-
-The service reads the history of a filtered address with `getSignaturesForAddress`, newest first,
-back to the last landed step's signature or slot, and reads each candidate with `getTransaction`.
-The slot is the cluster's status of the step's signature, never one that `progress` claims.
-`progress` keeps the newest signature that a search read, so the next search stops there. One
-search reads at most 2 pages and 20 candidates (4.4). A history that ends before the bound, a search
-that reaches its limit, or a transaction that the RPC does not hold yet, leaves the search
-incomplete: the flow waits, and its `wait` says `"history": "incomplete"`. The service refuses an
-outcome's transaction whose logs are truncated, because an event that it holds can be missing.
-
-`hastra.wylds.vault.redeem` implements `vault.redeem` with one step,
-`hastra.wylds.vault.requestWithdrawal`, and these two outcomes. It cannot implement
-`vault.requestWithdrawal`: that interface's delegation names its own outputs, and no flow binds a
-step's outputs to the flow's yet.
-
-**Position.** The planner scans the steps from the last to the first, and the last step whose
-planned transaction landed is the position. The next step then plans. The flow is done when its
-last step lands, or, when it names outcomes, when an outcome holds.
-
-**Not built: a request, then a claim.** A deposit by request needs a claim step that waits until the
-vault fulfils the request, and that names the request account of the first step. The language has
-no `ready` wait, no condition on account data or a balance, and no `{steps.<name>.outputs.*}`
-value (10). A design of such a flow:
-
-```json
-{ "kind": "implementation", "id": "acme.xyz/acme-vault-deposit",
-  "implements": "chewing.glass/vault.deposit@^1",
-  "message": "deposit {inputs.amount} of {inputs.asset} into Acme by request, then claim the shares",
-  "recipe": { "kind": "flow", "steps": [
-    { "name": "request",
-      "intent": { "interface": "chewing.glass/vault.requestDeposit@^1",
-                  "inputs": { "owner": "{inputs.owner}", "vault": "{inputs.vault}", "asset": "{inputs.asset}", "amount": "{inputs.amount}" } },
-      "recover": { "interface": "chewing.glass/vault.cancelRequest@^1", "inputs": { "owner": "{inputs.owner}", "vault": "{inputs.vault}" } } },
-    { "name": "claim",
-      "intent": { "interface": "chewing.glass/vault.claimDeposit@^1",
-                  "inputs": { "owner": "{inputs.owner}", "request": "{steps.request.outputs.request}", "minShares": "{inputs.minShares}" } },
-      "ready": { "account": "{steps.request.outputs.request}", "data": { "offset": "72", "type": "u8", "equals": "2" },
-                 "message": "the vault fulfils request {steps.request.outputs.request}" } } ] } }
-```
-
-| Flow | The next step comes from |
-| :-- | :-- |
-| Static | The list of steps |
-| Program | A builder that the planner simulates against chain state. It returns the next intent, or done. |
-| Remote | An endpoint that returns the next intent, or done |
-
-A static flow has the limits of a static recipe, and keeps tier 1's proofs: each step's
-`begin_intent` proves the step and its place in the flow (4.6), and a wallet can run the flow
-onchain after one approval (4.7). A builder or an endpoint only picks the next step, which must
-name `recover`.
-
-**A step shows only its own inputs.** Each step's `begin_intent` carries the flow's intent with
-every input blanked, except the inputs that the step binds to its own public inputs. So a value is
-not onchain before the step that uses it, and a value that the steps keep private is never onchain.
-A blanked input must be of fixed size or absent, so the planner refuses a step when a flow input
-that the step does not show is present and of variable size.
-
-**Stopping.** `continue` with `stop: true` returns a `wait` until no planned step after the landed
-ones can still land, so a step and its recovery never both land. The service then plans the
-recovery that the last landed step names, as a `sign` with `then: "done"`, or a `build`. Its
-`begin_intent` marks the flow context as a recovery, which `begin_intent` and the verifier check
-against the step's `recover`. A step that names no recovery leaves the funds where it put them.
-`privacyRings.token.transfer.shieldFirst` recovers its shield with an unshield to the sender.
-
-**Guarantees.** A flow's guarantees, the interface's and its own, must follow from its steps'
-guarantees, which each step's transaction enforces. So they hold at every stopping point. The
-compiler refuses a flow whose steps do not imply them, and the service checks again on the exact
-versions that a request pins. `check_flow_guarantees` in `spec` checks the binary documents:
-
-1. An outflow bound holds when the steps' bounds on the same account and mint add up to at most
-   the flow's. A bound that names a flow input takes one step's whole bound, and the others must
-   be zero. A step with no bound on the mint contributes zero only when it states
-   `noOtherOutflows` for the account.
-2. `noOtherOutflows` and `noDelegate` hold when every step states them. `noOtherOutflows` also
-   needs each step's other outflows to fall under one of the flow's.
-3. A recovery counts as a step, because it can run after any step. Each one pins its
-   implementation, and its tier counts in the flow's worst tier.
-4. A flow cannot state an inflow, because it can stop before it receives it.
-
-**Rules.**
-
-1. **Recoverable and discoverable.** At each stopping point, the owner holds the funds, or a
-   `recover` intent that only the owner signs returns them. The owner finds each stopping point
-   from its keys and the chain alone. The planner refuses a flow whose simulated state breaks this
-   rule.
-2. **In flight.** `progress` keeps each planned transaction until it lands or expires, and
-   `continue` returns that same transaction in the meantime. So a step lands at most once, whoever
-   signs or sends it. After it expires, the step plans again only when the cluster's record shows
-   that its signature did not land. With no signature, `continue` refuses with `signatureNeeded`.
-   A plan of instructions alone needs the signature of the transaction that the caller compiled.
-3. **Pinned versions.** The flow pins every implementation version when its first step plans.
-   An unapproved or removed version stops the flow, and `recover` still works.
-
-**Message.** Each step's message starts with the flow part of 4.1, note 1. A program or remote flow
-will name its builder or endpoint instead, because its steps are not known at the start.
-
-**Packing and landing.** The planner packs a request's intents into as few transactions as fit, in
-order, with each segment whole. A step joins the steps before it when its bytes do not depend on
-their results, or when they land as a bundle. The service packs consecutive steps of a static flow
-while each later step has a static or a program recipe. Each segment's `begin_intent` carries its
-own step's position. The message starts `steps <i>-<j> of <n>`, with an outcome for each step.
-`progress` records one transaction under each packed step.
-
-| `land` | The steps reach the chain | The planner |
-| :-- | :-- | :-- |
-| `inOrder` | The caller sends each step after the step before it lands | Plans each step on the state that the earlier steps predict. A step whose state changed fails onchain, and the loop plans it again. |
-| `bundle` | The caller sends one Jito bundle: at most 5 transactions, all or none, in order, with nothing between them | Simulates the steps in sequence, and adds the tip to the last transaction, within `tipLamports` |
-
-With `landing: auto`, the planner bundles when the steps depend on each other's state and the
-request sets `tipLamports`. Each transaction in a bundle is valid alone, so every stopping point
-inside a bundle passes rule 1. A batch shares one blockhash, so it expires as one. A wallet of 4.7
-needs no bundle.
-
-**`progress`.** A JSON record of what the chain cannot show about the flow. Each answer replaces it
-whole, and the caller never edits it. Its fields are public.
+**`progress`.** A JSON record of what the chain cannot show about the request. Each answer replaces
+it whole, and the caller never edits it. Its fields are public.
 
 ```json
 {
@@ -3038,16 +2824,10 @@ whole, and the caller never edits it. Its fields are public.
   "request": { "spec": "intents@1", "kind": "plan", "payers": { "…": "…" }, "intents": [{ "…": "…" }] },
   "pins": {
     "request": [{ "interface": "chewing.glass/token.transfer@1.1.0",
-                  "implementation": "chewing.glass/privacyRings.token.transfer.shieldFirst@2.0.3" }],
-    "steps": [
-      { "intent": { "interface": "chewing.glass/private.shield@2.0.0", "implementation": "chewing.glass/privacyRings.private.shield@2.1.1" },
-        "recovery": { "interface": "chewing.glass/private.unshield@2.0.0", "implementation": "chewing.glass/privacyRings.private.unshield@2.1.1" } },
-      { "intent": { "interface": "chewing.glass/token.transfer@1.1.0", "implementation": "chewing.glass/privacyRings.token.transfer@1.1.2" },
-        "recovery": null }
-    ]
+                  "implementation": "chewing.glass/privacyRings.token.transfer@1.1.2" }]
   },
   "steps": {
-    "shield": { "attempt": { "state": "transaction", "value": {
+    "1": { "attempt": { "state": "transaction", "value": {
       "step": { "…": "the sign step, as next returned it" }, "expires": { "blockHeight": 289104452 }, "signatures": ["5Kd…"] } } }
   },
   "execution": { "type": "wallet" }
@@ -3056,43 +2836,31 @@ whole, and the caller never edits it. Its fields are public.
 
 | Part | Holds | For |
 | :-- | :-- | :-- |
-| `request` | The plan request | What the flow does |
-| `pins` | The exact versions of the request's documents, and of each step and its recovery | Rule 3 |
-| `steps.*.attempt` | `empty`, `awaitingText` (a bunker text that waits for its owner's signature), or `transaction`: the step's sign step, its expiry, and the signatures that the caller sent, until it lands or expires | Rule 2 |
+| `request` | The plan request | What the request does |
+| `pins` | The exact versions of the request's documents | Pinned versions |
+| `steps.*.attempt` | `empty`, `awaitingText` (a bunker text that waits for its owner's signature), or `transaction`: the step's sign step, its expiry, and the signatures that the caller sent, until it lands or expires | In flight |
 | `wallet`, `execution` | The wallet that the request names, and whether the caller or a relay sends | The service resolves the signer from the chain again on each call |
-| `searched`, `outcome` | For each outcome, the newest signature that a search read, and the outcome that ended the flow | Outcomes |
-| `stopping`, `stopped` | That the caller stopped the flow, and how many steps had landed then. A recovery records under `<step>.recover`. | Stopping |
 
-It holds no position, key, secret, or note plaintext, and no one signs it. A changed value can stall
-or repeat the caller's own flow, and every step still plans from the chain and passes the signer's
+It holds no key, secret, or note plaintext, and no one signs it. A changed value can stall or
+repeat the caller's own request, and every step still plans from the chain and passes the signer's
 verifier.
 
-**API.** The service keeps no flow state. Each `next`:
+**API.** The service keeps no request state. Each `next`:
 
 ```json
-{ "kind": "build", "step": "transfer", "spend": { "protocol": "privacy-rings", "circuit": { "…": "…" }, "spender": "…", "notes": [{ "owner": "…", "asset": "…", "amount": "250000000", "data": "" }], "deposits": [], "withdrawals": [], "pool": "…", "feePayer": "…", "rentPayer": "…" } }
+{ "kind": "build", "step": "1", "spend": { "protocol": "privacy-rings", "circuit": { "…": "…" }, "spender": "…", "notes": [{ "owner": "…", "asset": "…", "amount": "250000000", "data": "" }], "deposits": [], "withdrawals": [], "pool": "…", "feePayer": "…", "rentPayer": "…" } }
 { "kind": "sign", "land": "inOrder", "steps": [{ "signs": "transaction", "message": "…", "transaction": { "…": "…" } }] }
-{ "kind": "send", "land": "inOrder", "transactions": ["<base64 wire transaction>"] }
-{ "kind": "wait", "step": "request",
-  "until": { "outcomes": { "fulfilled": { "event": { "name": "RedeemCompleted", "where": { "user": "7xK…", "vault": "EPjF…" } }, "message": "…" },
-                           "cancelled": { "…": "…" } } },
-  "message": "the flow waits until one outcome holds: `fulfilled` or `cancelled`", "checkAfter": "2026-11-14T20:00:00Z" }
-{ "kind": "done", "outcome": null, "outputs": {}, "message": "every step landed" }
-{ "kind": "done", "outcome": "fulfilled", "outputs": { "assetsPaid": { "amount": "20000000", "decimals": 6, "uiAmountString": "20", "mint": "EPjF…" } },
-  "message": "Hastra paid 20 of EPjF… to 7xK…", "signature": "…", "slot": "…" }
+{ "kind": "wait", "step": "1", "until": { "landed": ["5Kd…"], "expires": { "blockHeight": "289104452" } }, "message": "…", "checkAfter": "2026-11-14T20:00:00Z" }
+{ "kind": "done", "message": "every step landed" }
 ```
 
-A `wait`'s `until` holds each outcome's event condition with the values bound, which a caller can
-watch itself, or `landed` with the signatures of a step in flight. A `done` always holds `outcome`
-and `outputs`, which are `null` and `{}` for a request that names no outcome. `pendingUntil` is the
-latest block height at which a planned step can land.
+A `wait`'s `until` holds the signatures of the step in flight. `pendingUntil` is the latest block
+height at which a planned step can land.
 
-**Continuity.** The last `progress` alone continues the flow. Without it, the caller loses no funds,
-and can recover but not continue. `POST /v1/intents/recover`, not built, will find each stopping
-point, and the viewing key finds the owner's notes (4.17). The caller waits until `pendingUntil`
-before it starts the same operation again, so that an old planned transaction cannot land beside a
-new one. The Rust client will run the loop with no service, and `@intents/client` keeps `progress` in a
-store that the caller chooses.
+**Continuity.** The last `progress` alone continues the request. Without it, the caller loses no
+funds. The caller waits until `pendingUntil` before it starts the same operation again, so that an
+old planned transaction cannot land beside a new one. `@intents/client` keeps `progress` in a store
+that the caller chooses.
 
 ### 4.20 Reads
 
@@ -3186,7 +2954,7 @@ so a wrong read can make a plan fail, and cannot make it move more. `prepare`, `
 `begin_inner_intent` refuse a read interface. For the approval rule of 4.10, a static or program read is
 tier 1, and an endpoint is tier 3.
 
-Landed outputs and event conditions (4.1, 4.19) are advisory in the same way. They read the RPC's
+Landed outputs (4.1) are advisory in the same way. They read the RPC's
 transaction history, which is offchain, so they prove nothing onchain, and each step's
 postconditions still bound what it moves.
 
@@ -3391,7 +3159,7 @@ flowchart TB
   REM -->|result| SVC
   SRPC --> SVC
   REG -->|documents, simulated builders| SVC
-  SVC -->|"flow: the next step's transaction and message"| VER
+  SVC -->|"sign: the transaction and its message"| VER
   SVC -->|"build: a shielded statement, through the caller"| WAL
   WAL -->|"built spend, through the caller"| SVC
   WAL -.->|"a spend's private inputs, to prove it"| PRV
@@ -3417,12 +3185,10 @@ denial of service.
 | Builder or target program upgrade | The builder cannot plan or run | A pinned builder slot mismatch stops execution before the builder runs. An unpinned builder or another target can change behavior within the postconditions. | Pause or unapprove the old implementation. Publish a new version and explicitly approve its reviewed deployment. |
 | Registry program | No plans | A `begin_intent` or `end_intent` bug can pass a transaction that breaks a guarantee | An audit, and a multisig upgrade authority |
 | Registry admin | No new organizations | A stolen admin can create organizations for free names, or open creation, and cannot change an existing one | A multisig admin, or a program upgrade |
-| Flow builder or endpoint (4.19) | The flow stops at a stopping point | It can pick steps that waste time. Each step still verifies. | `POST /v1/intents/recover` |
-| Jito block engine (4.19) | A bundle does not land, expires, and plans again | It can land part of a bundle. Each stopping point is recoverable. | `landing: inOrder` |
 | The caller's wallet or custody (4.17) | No shielded step plans | It can build another statement. The pool limit and the assertions bound it, and its signer refuses a statement that the intent does not require. | Another wallet of the owner |
 | The prover, the host's or the service's (4.17) | No spend is proved | A false proof fails the host's check against the pool's verifying key. The service's prover sees the spend. | The other prover |
 | Privacy Rings: the pool, its circuits, and its proving keys (4.17) | No shielded step lands | A changed key set fails the circuit pin. A forged setup can mint, which is trust in Helius's setup and upgrade authority. | None. Public intents still run. |
-| The caller's `progress` value | The caller cannot continue | A changed value stalls or repeats the caller's flow | `POST /v1/intents/recover`, after `pendingUntil` |
+| The caller's `progress` value | The caller cannot continue | A changed value stalls or repeats the caller's request | A new request, after `pendingUntil` |
 | The signer's RPC | The signer cannot verify, so it does not sign | A non-Bunker verifier compares cluster and verification account data from two providers. A mismatch stops signing. Two providers that agree on false data can change the text. | Restore service from independent providers that agree on the chain and verification accounts. |
 
 **Where trust remains.** The intent service alone reaches none of these.
@@ -3471,7 +3237,7 @@ A multisig proposal reads quotes for the transaction that its vault will execute
 For a decimal minimum whose mint is an output, the wallet resolves the pinned recipe through its configured RPC.
 The wallet refuses to prepare the proposal if the registry documents or mint cannot be read and validated.
 An RPC that lies about the reserve or mint can change the conversion. The signed proposal commits to the resulting base units.
-The flow service requires matching transaction history before it marks a submitted attempt complete.
+The service requires matching transaction history before it marks a submitted attempt complete.
 An expired attempt with unknown history remains unresolved. The caller must retain its progress and transaction signature.
 A caller can still change its own progress. Onchain checks and local signing review constrain the resulting transactions.
 
@@ -3571,9 +3337,10 @@ cannot name an account that Squads does not sign for, because the builder requir
 signer and the registry checks the build. A defect in the role marking fails at the CPI as a
 privilege escalation. It cannot grant a signature, because only a key holder or Squads' seeds sign.
 
-**Flows.** A flow adds no trust to a step. It adds two risks: a stop between steps can leave funds
-with the intents ring program, and a step planned twice can land twice. 4.19 rules 1 and 2 control
-them.
+**Several intents.** The protocol has no flow recipe, so no intermediate state exists under one
+approval. A wallet that orders independent intents leaves the funds in the owner's own accounts or
+notes when it stops between them. The in-flight rule of 4.19 stops a planned transaction from
+landing twice.
 
 **Message age.** The scope stores the maximum message age, and only its authority changes it. Clock
 is the time authority. An unavailable or invalid Clock stops execution. The signed start and
@@ -3617,7 +3384,7 @@ _SDLC §13 · §15_
 | Definitions, builder source, fixtures | Public | Repository |
 | Bunker label books, including names paired with counterparty addresses | Public | Registry accounts and transaction history onchain |
 | Playground inputs, local test keypairs | Internal, with no value on any cluster | Developer machine, process memory |
-| The `progress` value of a private flow (4.19) | Internal: it names the amounts and the vault that the ring hides | The caller's store |
+| The `progress` value of a private request (4.19) | Internal: it names the amounts and the vault that the ring hides | The caller's store |
 | The witness of a spend that the service proves (4.17) | Restricted: it holds the spent notes and the owner's nullifier secret | Service memory for one request. Never logged or stored. |
 
 Encryption at rest (§13), hardware-backed access (§13), rotation (§6.4), a credential inventory
@@ -3745,11 +3512,11 @@ Production is a separate project with its own design document.
 
 | Built | Measured |
 | :-- | :-- |
-| The registry, the service, the CLI, the playground, and the builders of 4.14 | Every flow of 4.14 lands on a mainnet fork |
+| The registry, the service, the CLI, the playground, and the builders of 4.14 | Every scenario of 4.14 lands on a mainnet fork |
 | `begin_intent` with static, program, and remote recipes | About 32,600 compute units for an SPL transfer (4.6) |
 | The warm cache and the first-fetch prefetch | One `getMultipleAccounts` for a cold SPL transfer |
 | Every transaction version | v0 with lookup tables and v1 land through the CLI, and legacy through the provider. A guarded SPL transfer is 1,018 bytes as v1. |
-| Flows: static flows, the loop, `progress`, the in-flight rule, the worst step tier, the guarantee check, step binding, the flow part of the message, and stopping with a recovery | `privacyRings.token.transfer.shieldFirst` runs to done in the e2e and the playground |
+| The loop, `progress`, and the in-flight rule (4.19) | A shield, then a private transfer, run to done in the e2e and the playground |
 | The shielded statement, circuit documents, and proofs | Shield, transfer, and unshield of SOL and USDC land with both onchain checks on |
 | The implementation-first message, its expiry, decimal amounts, and deprecation | `begin_intent` refuses an expired intent |
 | The intents ring program with share notes and a float, `begin_inner_intent`, `end_intent`, and projected state | Private Kamino and Jupiter Lend positions enter and exit on a mainnet fork (4.17). The float refuses a lower balance, a new buffer token account above its bound, a closed one, and a new delegate (`experiments/private-bunker/programs/private-earn/src/buffer.rs`). |
@@ -3764,20 +3531,20 @@ Production is a separate project with its own design document.
 | Every registry authority as an intent (4.10) | On devnet the two-member "team.test" multisig moved the registry admin from its vault back to the deploy key with `set-registry-admin --multisig`, and moved the update authority of `team.test/note.balance` with `apply --multisig`. LiteSVM: `configuration.rs` creates an organization, gates, moves the admin, and changes a labels list. `squads/administration.rs` moves the admin through Squads. |
 | The registry's administration as intents (4.10) | Each change lands in LiteSVM and on a mainnet fork, and on devnet through a multisig proposal. A buffer that changes after the plan fails (`programs/core/registry/tests/registry/administration.rs`). |
 | Reads (4.20) | On a mainnet fork, `token.balance` takes 2 RPC calls, and `kamino.vault.position` 6. On devnet the wallet reads its token names, positions, stake accounts, and multisigs only through `POST /v1/reads`. A cold load of the test vault sends 2 to 4 batches, which take 5 to 9 `getMultipleAccounts` in all. |
-| Packing a static flow's steps, `bpf.program.release` | One transaction upgrades a program and sets its IDL, with a `begin_intent` for each step (`e2e/squads.mjs`) |
-| A stated flow and a witnessed flow in Squads v4, and `begin_inner_intent` | A keypair member proposes, approves, and executes `bpf.program.release` in LiteSVM, and the Squads suite runs a Vector member five frames deep (4.7.1) |
-| Registry scopes, own scopes and the scope guard (4.7.2, 4.7.5) | In LiteSVM, a scoped wallet sends, proposes and approves only in-scope intents. An out-of-scope send, stored intent or flow step fails with `OutOfScope`, a raw proposal with `UncheckedOutput`, a transfer over its limit fails, and every forbidden change fails with `ScopeLocked` (`vector/scope.rs`, `vector/own_scope.rs`, `squads/scope.rs`). The guard refuses a transfer over the breaker, a run before its delay and a run inside its cooldown (`vector/guard`). On devnet a wallet widens its own scope and adds and removes entries in one text. |
+| `bpf.program.release` as one program recipe | One transaction upgrades a program and sets its IDL, with one `begin_intent` (`e2e/squads.mjs`, `upgrade.rs`) |
+| A stated release and its witness in Squads v4, and `begin_inner_intent` | A keypair member proposes, approves, and executes `bpf.program.release` in LiteSVM, and the Squads suite runs a Vector member five frames deep (4.7.1) |
+| Registry scopes, own scopes and the scope guard (4.7.2, 4.7.5) | In LiteSVM, a scoped wallet sends, proposes and approves only in-scope intents. An out-of-scope send or stored intent fails with `OutOfScope`, a raw proposal with `UncheckedOutput`, a transfer over its limit fails, and every forbidden change fails with `ScopeLocked` (`vector/scope.rs`, `vector/own_scope.rs`, `squads/scope.rs`). The guard refuses a transfer over the breaker, a run before its delay and a run inside its cooldown (`vector/guard`). On devnet a wallet widens its own scope and adds and removes entries in one text. |
 | A bunker's private spends | On a mainnet fork, an owner registers, shields USDC, pays another owner, and enters Kamino. A proof of other text, or a text that names another amount, fails (`experiments/private-bunker/spike/tests/bunker.rs`). In LiteSVM, a replayed registration, a private text with a book, and the buffer or the vault as a payer fail (`experiments/private-bunker/programs/private-earn/tests`). |
 | New accounts that sign (4.5, 4.7.1) | In LiteSVM, a Vector wallet creates an account with a key that its caller generated, and a member proposes, approves, and executes one at ephemeral signer 1. A new account that existed, and an address other than the ephemeral signer, fail (`squads/new_account.rs`). |
 | Labels (4.5): books, lists, `labels.add`, hints, and suggestions | In LiteSVM, a transfer prints a label that `labels.add` set, and a bunker's Squads vote reads its stored transaction in the vault's labels and lands. Another book, or a label changed after signing, fails (`programs/core/registry/tests/registry/labels.rs`, `squads/labels.rs`). |
-| Landed outputs and event layouts, and named outcomes with their event conditions (4.1, 4.19) | In LiteSVM with mainnet kvault, a Kamino deposit's outputs equal its balance changes, and a withdrawal across two reserves sums two events. On a mainnet fork, `hastra.wylds.vault.redeem` ends `fulfilled` with `assetsPaid` when RedeemCompleted lands, and `cancelled` on RedemptionCancelled. |
+| Landed outputs and event layouts (4.1) | In LiteSVM with mainnet kvault, a Kamino deposit's outputs equal its balance changes, and a withdrawal across two reserves sums two events. |
 
 The prototype also serves `POST /v1/prepare`, which returns the plan of a one-step request without
 `progress`. The service runs the loop. The Rust client does not run it.
 
 Not built:
 
-1. The multisig wallet and the static flows of 4.7, and a ceremony for the bunker's circuits (4.17).
+1. The multisig wallet of 4.7, and a ceremony for the bunker's circuits (4.17).
    Of multisig members: spending limits, batches, and decimal amounts in a nested intent.
 2. A real Plume implementation, which needs a wallet that Plume approves, and WisdomTree implementations.
 3. Parity fixtures from the intents builders, golden fixtures, and a compatibility corpus in CI.
@@ -3791,21 +3558,13 @@ Not built:
    - the anonymous rail, and the browser verifier's check of a shielded statement.
    - a check at `publish` that a recipe's circuit exists.
 6. The postconditions and clusters that the other platform modules need (4.18).
-7. Of flows (4.19):
-   - program and remote flows.
-   - `POST /v1/intents/recover`, which finds an owner's stopping points with no `progress`.
-   - step inputs from earlier steps' outputs, a step's `ready` wait, and the `data` and `balance`
-     conditions, which a request and its claim need.
-   - an event in the same transaction as the landed step that bounds its search. The search reads
-     only later transactions.
-   - the recoverable check, Jito bundles, and `execute_step`.
-8. A limit on the spends that the local wallet records and never signs. It is a development wallet,
+7. A limit on the spends that the local wallet records and never signs. It is a development wallet,
    and it keeps them in memory until it restarts.
-9. Of the service's bounds (4.4):
+8. Of the service's bounds (4.4):
    - an integrity check on `progress`. The service reads each step's slot from the cluster, but a
-     caller can claim another successful signature as its step. That changes only its own flow.
+     caller can claim another successful signature as its step. That changes only its own request.
    - a limit for each caller. The bounds hold for each request and for the service as a whole.
-10. Of the guarantees:
+9. Of the guarantees:
     - a check at `publish` that a remote recipe's endpoint is https at a host name. The service's
       transport checks it at each call.
     - one evaluator of the postconditions. `begin_intent`, `begin_inner_intent`, and `end_intent`

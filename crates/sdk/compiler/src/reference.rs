@@ -15,9 +15,9 @@ pub enum Scope {
     Payers,
     Accounts,
     Builder,
-    /// A field of the event that an outcome matched, by its name, such as `{event.amount}`.
+    /// A field of an event, such as `{event.amount}`, which no document text can name.
     Event,
-    /// A landed output of the interface, which only an outcome's message can name.
+    /// A landed output of the interface, which no document text can name.
     Landed,
 }
 

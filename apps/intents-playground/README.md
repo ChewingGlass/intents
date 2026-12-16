@@ -97,9 +97,8 @@ nothing on a real cluster.
   full, and `@intents/verifier` checks it in
   the browser as soon as it arrives. The verifier reads the registry from the surfnet's RPC
   through the dev server's `/rpc`, never from the service. `Sign and send` stays off until the
-  verifier proves the step's message. A landed step shows each balance that it changed. A flow
-  adds a wallet `build` for each private spend and a `continue` call after each step, and shows
-  its steps as a bar. "Run every call" makes every call without a click. A run lives in memory: a
+  verifier proves the step's message. A landed step shows each balance that it changed. A private
+  spend adds a wallet `build` and a `continue` call. "Run every call" makes every call without a click. A run lives in memory: a
   change to the request starts a new run, and the Interface and Implementation tabs keep it.
 - Browser wallet: the header's wallet menu lists each Wallet Standard wallet that registers, and a
   test key. The wallet signs transactions from its own account, and the surfnet funds that account

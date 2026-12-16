@@ -101,18 +101,6 @@ impl Progress {
         Ok(())
     }
 
-    /// How many steps after `names[current]` its planned transaction packs.
-    pub fn packed_after(&self, names: &[String], current: usize) -> usize {
-        let planned = |name: &String| self.steps.get(name.as_str()).and_then(StepRecord::planned);
-        let Some(first) = names.get(current).and_then(planned) else { return 0 };
-
-        names
-            .iter()
-            .skip(current.saturating_add(1))
-            .take_while(|name| planned(name).is_some_and(|other| other.step == first.step))
-            .count()
-    }
-
     /// Forgets the step's planned transaction, for each step that it packs.
     pub fn clear_planned(&mut self, name: &str) {
         let Some(step) = self.steps.get(name).and_then(StepRecord::planned).map(|planned| planned.step.clone()) else {

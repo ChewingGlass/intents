@@ -35,7 +35,7 @@ impl Slot {
     /// whether the implementation requires an input present, so that it never prints `none`.
     pub fn of(
         schema: &InputSchema<'_>,
-        placeholder: Placeholder<'_>,
+        placeholder: Placeholder,
         present: impl Fn(ValueRef) -> bool,
     ) -> Result<Self, SpecError> {
         let input_slot = |value: ValueRef| -> Result<(ValueType, bool), SpecError> {
@@ -55,7 +55,6 @@ impl Slot {
             Placeholder::Payer(_) | Placeholder::Account(_) => {
                 return Ok(Self::Value(ValueSlot { address: true, ..ValueSlot::default() }));
             }
-            Placeholder::Landed(_) | Placeholder::Event(_) => return Err(SpecError::BadCode),
         };
         let value = |address| Self::Value(ValueSlot { list: value_type.array, address, optional });
 
@@ -128,10 +127,7 @@ pub fn check_message(interface: Interface<'_>, implementation: Implementation<'_
 
 /// Checks that each value of `template` ends where the walk can see it end. `slot` says how each
 /// placeholder prints.
-pub fn check(
-    template: Template<'_>,
-    slot: impl Fn(Placeholder<'_>) -> Result<Slot, SpecError>,
-) -> Result<(), Ambiguity> {
+pub fn check(template: Template<'_>, slot: impl Fn(Placeholder) -> Result<Slot, SpecError>) -> Result<(), Ambiguity> {
     let parts = template.parts();
     let mut segment = Segment::Outside;
 
@@ -177,7 +173,7 @@ pub fn check(
 fn check_value_boundary(
     template: Template<'_>,
     position: usize,
-    slot: &impl Fn(Placeholder<'_>) -> Result<Slot, SpecError>,
+    slot: &impl Fn(Placeholder) -> Result<Slot, SpecError>,
     value: ValueSlot,
 ) -> Result<(), Ambiguity> {
     after(template, position, slot, &mut |next| {
@@ -230,7 +226,7 @@ fn after_segment(start: &str, next: Next<'_>) -> Result<(), Ambiguity> {
 fn after(
     template: Template<'_>,
     position: usize,
-    slot: &impl Fn(Placeholder<'_>) -> Result<Slot, SpecError>,
+    slot: &impl Fn(Placeholder) -> Result<Slot, SpecError>,
     visit: &mut impl FnMut(Next<'_>) -> Result<(), Ambiguity>,
 ) -> Result<(), Ambiguity> {
     let next = position.saturating_add(1);
@@ -285,9 +281,7 @@ mod tests {
             Placeholder::ImplementationInput(_)
             | Placeholder::Output(_)
             | Placeholder::Payer(_)
-            | Placeholder::Account(_)
-            | Placeholder::Landed(_)
-            | Placeholder::Event(_) => Err(SpecError::BadIndex),
+            | Placeholder::Account(_) => Err(SpecError::BadIndex),
         })
     }
 

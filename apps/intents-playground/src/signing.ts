@@ -5,7 +5,7 @@ import {
 } from "@intents/client/browser-wallet";
 import { base58, fromBase58, fromBase64, toBase64 } from "@intents/client/encoding";
 import type { SignStep } from "@intents/client/service";
-import type { FlowCursor, ReviewedFlowStep, ReviewedTransaction } from "@intents/verifier";
+import type { ReviewedTransaction } from "@intents/verifier";
 import { api } from "@/api";
 import { pageRpc } from "@/rpc";
 import { reviewTransaction, type Verified } from "@/verifier";
@@ -20,15 +20,15 @@ export interface SigningReview {
 export async function reviewStep(
   step: SignStep,
   request: object,
-  flow: FlowCursor
+  alreadySigned: boolean
 ): Promise<SigningReview> {
-  if (flow.kind === "complete") throw new Error("This request already has a signed operation.");
+  if (alreadySigned) throw new Error("This request already has a signed operation.");
 
   const transaction = step.transaction;
   if (transaction === undefined) throw new Error("The step holds no transaction.");
 
   const message = fromBase64(transaction.messageBytes);
-  const reviewed = await reviewTransaction(message, { kind: "registry", request, flow });
+  const reviewed = await reviewTransaction(message, { kind: "registry", request });
   const verified = reviewed.verified;
   if (verified === null) throw new Error("The transaction has no registry review.");
 
@@ -41,13 +41,13 @@ export async function reviewStep(
 export async function signAndSendStep(
   step: SignStep,
   request: object,
-  flow: FlowCursor
-): Promise<{ signature: string; flow: Readonly<ReviewedFlowStep> | null }> {
+  alreadySigned: boolean
+): Promise<{ signature: string }> {
   const transaction = step.transaction;
   if (transaction === undefined) throw new Error("The step holds no transaction.");
 
   const presigned = transaction.presigned.map((entry) => ({ ...entry }));
-  const review = await reviewStep(step, request, flow);
+  const review = await reviewStep(step, request, alreadySigned);
 
   if (!review.verified.matches) throw new Error("The transaction proves another plan message.");
 
@@ -57,9 +57,7 @@ export async function signAndSendStep(
     ? await api.send(review.transaction, presigned)
     : await signAndSend(review.transaction, presigned);
 
-  if (review.transaction.flow !== null) await confirmFlowStep(sent.signature);
-
-  return { ...sent, flow: review.transaction.flow };
+  return sent;
 }
 
 async function signAndSend(
@@ -105,28 +103,6 @@ async function checkNetworkFee(message: Uint8Array): Promise<void> {
   if (fee > MAX_NETWORK_FEE_LAMPORTS) {
     throw new Error(`The network fee of ${fee} lamports exceeds the playground's limit.`);
   }
-}
-
-async function confirmFlowStep(signature: string): Promise<void> {
-  for (let attempt = 0; attempt < 40; attempt++) {
-    const response = await pageRpc("getSignatureStatuses", [
-      [signature],
-      { searchTransactionHistory: true },
-    ]);
-    const result = record(response) ? response.result : null;
-    const values = record(result) ? result.value : null;
-    const status: unknown = Array.isArray(values) ? values[0] : null;
-    if (record(status)) {
-      if (status.err !== null) throw new Error("The flow transaction failed.");
-      if (status.confirmationStatus === "confirmed" || status.confirmationStatus === "finalized") {
-        return;
-      }
-    }
-
-    await new Promise((resolve) => setTimeout(resolve, 400));
-  }
-
-  throw new Error("The RPC did not confirm the flow transaction.");
 }
 
 async function sendRaw(transaction: Uint8Array): Promise<string> {

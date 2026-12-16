@@ -129,40 +129,11 @@ fn reads_typed_continuations_and_refuses_malformed_answers() {
 }
 
 #[test]
-fn lists_each_steps_state_and_says_when_the_last_step_ends_the_request() {
-    let names = ["shield".to_owned(), "transfer".to_owned()];
-    let at = |current| StepList { names: &names, current, through: current };
-    let first = at(0);
-    let last = at(1);
+fn lists_the_steps_state_and_says_that_its_transaction_ends_the_request() {
+    let names = [ONLY_STEP.to_owned()];
+    let current = StepList::new(&names, 0);
 
-    assert_eq!(
-        first.json(),
-        json!([{ "name": "shield", "state": "current" }, { "name": "transfer", "state": "pending" }])
-    );
-    assert_eq!(first.then(), "continue");
-    assert_eq!(last.then(), "done");
-    assert_eq!(at(2).json()[1]["state"], "done");
-}
-
-/// One transaction packs both steps, so both are current, and the request ends when it lands.
-#[test]
-fn a_transaction_that_packs_the_last_step_ends_the_request() {
-    let names = ["upgrade".to_owned(), "idl".to_owned()];
-    let planned = PlannedStep { step: json!({ "name": "upgrade" }), expires: None, signatures: Vec::new() };
-    let mut progress =
-        Progress { v: VERSION, request: PlanRequest::default(), pins: Default::default(), steps: BTreeMap::new() };
-    names.iter().for_each(|name| progress.step(name).attempt = Attempt::Transaction(planned.clone()));
-    let packed = StepList::new(&progress, &names, 0);
-
-    assert_eq!(
-        packed.json(),
-        json!([{ "name": "upgrade", "state": "current" }, { "name": "idl", "state": "current" }])
-    );
-    assert_eq!(packed.then(), "done");
-
-    record_signatures(&mut progress, &names, vec!["signature".to_owned()]);
-    assert!(progress.steps.values().all(|record| record.planned().unwrap().signatures == ["signature"]));
-
-    progress.clear_planned("upgrade");
-    assert!(progress.steps.values().all(|record| record.planned().is_none()));
+    assert_eq!(current.json(), json!([{ "name": ONLY_STEP, "state": "current" }]));
+    assert_eq!(current.then(), "done");
+    assert_eq!(StepList::new(&names, 1).json()[0]["state"], "done");
 }

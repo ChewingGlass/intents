@@ -38,9 +38,9 @@ pub enum ReadError {
 /// placeholder prints, as `intents_spec::template::unambiguous::check` reads it.
 pub fn read_template<'t>(
     template: Template<'t>,
-    slot: impl Fn(Placeholder<'_>) -> Result<Slot, SpecError>,
+    slot: impl Fn(Placeholder) -> Result<Slot, SpecError>,
     text: &str,
-) -> Result<Vec<(Placeholder<'t>, Printed)>, ReadError> {
+) -> Result<Vec<(Placeholder, Printed)>, ReadError> {
     let parts: Vec<TemplatePart<'t>> = template.parts().collect::<Result<_, _>>().map_err(ReadError::Template)?;
     let mismatch = |rest: &str| ReadError::Mismatch(text.len().saturating_sub(rest.len()));
     let mut read = Vec::new();
@@ -202,7 +202,7 @@ mod tests {
     #[test]
     fn a_template_reads_back_each_value() {
         let template = Template::parse(b"send {i0} to {i1}[; memo {i2}]", TemplateScope::VALUES).unwrap();
-        let slot = |_: Placeholder<'_>| Ok(Slot::Value(ValueSlot::default()));
+        let slot = |_: Placeholder| Ok(Slot::Value(ValueSlot::default()));
         let read = read_template(template, slot, r#"send 1.5 to "bob; memo hi""#).unwrap();
 
         assert_eq!(

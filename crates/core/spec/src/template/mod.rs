@@ -17,7 +17,7 @@ pub mod unambiguous;
 use core::fmt;
 
 use crate::template::text::signable_literal;
-use crate::wire::{Accounts, ImplementationInputs, Inputs, LandedOutputs, Outputs};
+use crate::wire::{Accounts, ImplementationInputs, Inputs, Outputs};
 use crate::{Index, SpecError, ValueRef};
 
 /// The placeholders that a template's place can name, beside inputs and outputs.
@@ -25,26 +25,19 @@ use crate::{Index, SpecError, ValueRef};
 pub struct TemplateScope {
     accounts: bool,
     payers: bool,
-    event: bool,
-    landed: bool,
 }
 
 impl TemplateScope {
     /// An interface's display, and an implementation's message and name labels.
-    pub const VALUES: Self = Self { accounts: false, payers: false, event: false, landed: false };
-    /// A flow outcome's message, which can name the payers, its event's fields, and its landed
-    /// outputs.
-    pub const OUTCOME: Self = Self { payers: true, event: true, landed: true, ..Self::VALUES };
+    pub const VALUES: Self = Self { accounts: false, payers: false };
     #[cfg(not(target_os = "solana"))]
-    const ANY: Self = Self { accounts: true, payers: true, event: true, landed: true };
+    const ANY: Self = Self { accounts: true, payers: true };
 
-    fn allows(self, placeholder: Placeholder<'_>) -> bool {
+    fn allows(self, placeholder: Placeholder) -> bool {
         match placeholder {
             Placeholder::Input(_) | Placeholder::ImplementationInput(_) | Placeholder::Output(_) => true,
             Placeholder::Payer(_) => self.payers,
             Placeholder::Account(_) => self.accounts,
-            Placeholder::Landed(_) => self.landed,
-            Placeholder::Event(_) => self.event,
         }
     }
 }
@@ -58,17 +51,14 @@ pub enum PayerRole {
 }
 
 /// A reference in a template: `{i3}` is input 3, `{x0}` the implementation's own input 0 (spec
-/// 1.14), `{o0}` output 0, `{p0}` the fee payer, `{p1}` the rent payer, `{a2}` account 2, `{l1}`
-/// landed output 1, and `{e.amounts.shares}` a field of a condition's event.
+/// 1.14), `{o0}` output 0, `{p0}` the fee payer, `{p1}` the rent payer, and `{a2}` account 2.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Placeholder<'t> {
+pub enum Placeholder {
     Input(Index<Inputs>),
     ImplementationInput(Index<ImplementationInputs>),
     Output(Index<Outputs>),
     Payer(PayerRole),
     Account(Index<Accounts>),
-    Landed(Index<LandedOutputs>),
-    Event(&'t str),
 }
 
 /// A piece of a template, in order. `Brace` is an escaped `{`, `}`, `[`, or `]`.
@@ -76,7 +66,7 @@ pub enum Placeholder<'t> {
 pub enum TemplatePart<'t> {
     Literal(&'t str),
     Brace(char),
-    Placeholder(Placeholder<'t>),
+    Placeholder(Placeholder),
     OptionalStart,
     OptionalEnd,
 }
@@ -126,14 +116,11 @@ impl<'t> Template<'t> {
 
     /// Walks the template and checks each input, output, and account index against `counts`.
     pub(crate) fn check(&self, counts: crate::values::counts::Counts) -> Result<(), SpecError> {
-        self.placeholders().try_for_each(|placeholder| match placeholder?.value() {
-            Some(value) => counts.check_value(value),
-            None => Ok(()),
-        })
+        self.placeholders().try_for_each(|placeholder| counts.check_value(placeholder?.value()))
     }
 
     /// Each placeholder of the template, in order.
-    pub fn placeholders(&self) -> impl Iterator<Item = Result<Placeholder<'t>, SpecError>> + 't {
+    pub fn placeholders(&self) -> impl Iterator<Item = Result<Placeholder, SpecError>> + 't {
         self.parts().filter_map(|part| match part {
             Ok(TemplatePart::Placeholder(placeholder)) => Some(Ok(placeholder)),
             Ok(
@@ -247,13 +234,9 @@ fn literal(text: &[u8]) -> Result<(TemplatePart<'_>, &[u8]), SpecError> {
     Ok((TemplatePart::Literal(run), rest))
 }
 
-impl<'t> Placeholder<'t> {
-    /// The text between the braces, such as `i3` or `e.amounts.shares`.
-    pub fn parse(inside: &'t [u8]) -> Result<Self, SpecError> {
-        if let Some(path) = inside.strip_prefix(b"e.") {
-            return event_path(path).map(Self::Event);
-        }
-
+impl Placeholder {
+    /// The text between the braces, such as `i3`.
+    pub fn parse(inside: &[u8]) -> Result<Self, SpecError> {
         let (letter, digits) = inside.split_first().ok_or(SpecError::BadText)?;
         let index = decimal(digits)?;
 
@@ -263,20 +246,18 @@ impl<'t> Placeholder<'t> {
             b'o' => Ok(Self::Output(Index::new(index))),
             b'p' => PayerRole::from_index(index).map(Self::Payer),
             b'a' => Ok(Self::Account(Index::new(index))),
-            b'l' => Ok(Self::Landed(Index::new(index))),
             _ => Err(SpecError::BadText),
         }
     }
 
-    /// The value that the placeholder names, or `None` for a landed output or an event field.
-    pub fn value(&self) -> Option<ValueRef> {
+    /// The value that the placeholder names.
+    pub fn value(&self) -> ValueRef {
         match *self {
-            Self::Input(input) => Some(ValueRef::Input(input)),
-            Self::ImplementationInput(input) => Some(ValueRef::ImplementationInput(input)),
-            Self::Output(output) => Some(ValueRef::Output(output)),
-            Self::Payer(role) => Some(ValueRef::Payer(role)),
-            Self::Account(account) => Some(ValueRef::Account(account)),
-            Self::Landed(_) | Self::Event(_) => None,
+            Self::Input(input) => ValueRef::Input(input),
+            Self::ImplementationInput(input) => ValueRef::ImplementationInput(input),
+            Self::Output(output) => ValueRef::Output(output),
+            Self::Payer(role) => ValueRef::Payer(role),
+            Self::Account(account) => ValueRef::Account(account),
         }
     }
 }
@@ -301,7 +282,7 @@ impl PayerRole {
 /// A value that a template can name. Every other source has no text of its own, so a template
 /// refuses it.
 #[cfg(not(target_os = "solana"))]
-impl TryFrom<ValueRef> for Placeholder<'static> {
+impl TryFrom<ValueRef> for Placeholder {
     type Error = SpecError;
 
     fn try_from(value: ValueRef) -> Result<Self, Self::Error> {
@@ -325,7 +306,7 @@ impl TryFrom<ValueRef> for Placeholder<'static> {
 }
 
 #[cfg(not(target_os = "solana"))]
-impl fmt::Display for Placeholder<'_> {
+impl fmt::Display for Placeholder {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Input(index) => write!(f, "{{i{}}}", u8::from(*index)),
@@ -333,8 +314,6 @@ impl fmt::Display for Placeholder<'_> {
             Self::Output(index) => write!(f, "{{o{}}}", u8::from(*index)),
             Self::Payer(role) => write!(f, "{{p{}}}", role.index()),
             Self::Account(index) => write!(f, "{{a{}}}", u8::from(*index)),
-            Self::Landed(index) => write!(f, "{{l{}}}", u8::from(*index)),
-            Self::Event(path) => write!(f, "{{e.{path}}}"),
         }
     }
 }
@@ -356,18 +335,6 @@ fn decimal(digits: &[u8]) -> Result<u8, SpecError> {
     });
 
     value.and_then(|value| u8::try_from(value).ok()).ok_or(SpecError::BadText)
-}
-
-/// A path of field names joined by `.`, such as `amounts.shares`.
-fn event_path(path: &[u8]) -> Result<&str, SpecError> {
-    let names_fit = path
-        .split(|byte| *byte == b'.')
-        .all(|name| !name.is_empty() && name.iter().all(|byte| byte.is_ascii_alphanumeric() || *byte == b'_'));
-
-    match names_fit {
-        true => core::str::from_utf8(path).map_err(|_| SpecError::BadText),
-        false => Err(SpecError::BadText),
-    }
 }
 
 #[cfg(test)]
@@ -437,8 +404,8 @@ mod tests {
     fn a_place_names_only_its_placeholders() {
         assert_eq!(parts(b"to {a3}", TemplateScope::VALUES), Err(SpecError::BadText));
         assert_eq!(parts(b"by {p0}", TemplateScope::VALUES), Err(SpecError::BadText));
-        assert!(parts(b"by {p1} {e.amounts.shares} {l2}", TemplateScope::OUTCOME).is_ok());
-        assert_eq!(parts(b"{l2}", TemplateScope::VALUES), Err(SpecError::BadText));
+        assert!(parts(b"by {p1} to {a3}", TemplateScope::ANY).is_ok());
+        assert_eq!(parts(b"{l2}", TemplateScope::ANY), Err(SpecError::BadText));
     }
 
     #[test]
@@ -476,8 +443,6 @@ mod tests {
             Placeholder::Payer(PayerRole::Fee),
             Placeholder::Payer(PayerRole::Rent),
             Placeholder::Account(Index::new(17)),
-            Placeholder::Landed(Index::new(3)),
-            Placeholder::Event("amounts.shares"),
         ];
 
         for placeholder in placeholders {
@@ -508,14 +473,14 @@ mod tests {
         proptest! {
             #[test]
             fn arbitrary_bytes_never_panic(bytes in proptest::collection::vec(any::<u8>(), 0..64)) {
-                let _ = Template::parse(&bytes, TemplateScope::OUTCOME);
+                let _ = Template::parse(&bytes, TemplateScope::ANY);
             }
 
             #[test]
             fn a_template_that_parses_writes_back_to_its_bytes(
-                text in "([a-z ]{0,6}(\\{[ioalx][1-9]?[0-9]\\}|\\{p[01]\\}|\\{e\\.[a-z]{1,3}\\}|\\{\\{|\\}\\}|\\[\\[|\\]\\]|\\[ ?\\{i[0-9]\\} ?\\])?){0,6}"
+                text in "([a-z ]{0,6}(\\{[ioax][1-9]?[0-9]\\}|\\{p[01]\\}|\\{\\{|\\}\\}|\\[\\[|\\]\\]|\\[ ?\\{i[0-9]\\} ?\\])?){0,6}"
             ) {
-                let parsed = parts(text.as_bytes(), TemplateScope::OUTCOME);
+                let parsed = parts(text.as_bytes(), TemplateScope::ANY);
                 prop_assume!(parsed.is_ok());
 
                 prop_assert_eq!(rejoin(&parsed.unwrap()), text);
@@ -523,7 +488,7 @@ mod tests {
 
             #[test]
             fn a_parsed_template_renders_only_signable_text(bytes in proptest::collection::vec(any::<u8>(), 0..64)) {
-                if let Ok(parsed) = parts(&bytes, TemplateScope::OUTCOME) {
+                if let Ok(parsed) = parts(&bytes, TemplateScope::ANY) {
                     let joined = rejoin(&parsed);
 
                     prop_assert!(crate::template::text::signable_value(joined.as_bytes()));

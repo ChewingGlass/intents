@@ -10,17 +10,15 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 const CHECK_AFTER: Duration = Duration::from_secs(2);
 
 impl<'n> StepList<'n> {
-    pub(super) fn new(progress: &Progress, names: &'n [String], current: usize) -> Self {
-        let through = current.saturating_add(progress.packed_after(names, current));
-
-        Self { names, current, through }
+    pub(super) fn new(names: &'n [String], current: usize) -> Self {
+        Self { names, current }
     }
 
     /// Each step's name and state.
     pub(super) fn json(&self) -> Value {
         let state = |position: usize| match position {
             _ if position < self.current => "done",
-            _ if position <= self.through => "current",
+            _ if position == self.current => "current",
             _ => "pending",
         };
 
@@ -33,7 +31,7 @@ impl<'n> StepList<'n> {
 
     /// After the last step lands, the request is done, so the caller need not call `continue`.
     pub(super) fn then(&self) -> &'static str {
-        match self.through.saturating_add(1) >= self.names.len() {
+        match self.current.saturating_add(1) >= self.names.len() {
             true => "done",
             false => "continue",
         }
@@ -46,7 +44,7 @@ pub(super) fn build(name: &str, spend: &ShieldedCall) -> Value {
 }
 
 /// A plan as a step of a `sign`: its own fields, without the plan's envelope, which `progress`
-/// already holds. The fields that a caller reads come first. A plan of several steps lists them.
+/// already holds. The fields that a caller reads come first.
 pub(super) fn sign_step(plan: Value, names: &[String]) -> Value {
     let Value::Object(mut fields) = plan else {
         return plan;
@@ -59,10 +57,9 @@ pub(super) fn sign_step(plan: Value, names: &[String]) -> Value {
     let read_first: Vec<(String, Value)> =
         ["message", "transaction"].iter().filter_map(|key| fields.shift_remove_entry(*key)).collect();
     let name = names.first().cloned().unwrap_or_default();
-    let packed = (names.len() > 1).then(|| ("steps".to_owned(), json!(names)));
     let named = [("name".to_owned(), Value::from(name)), ("signs".to_owned(), Value::from("transaction"))];
 
-    Value::Object(named.into_iter().chain(packed).chain(read_first).chain(fields).collect())
+    Value::Object(named.into_iter().chain(read_first).chain(fields).collect())
 }
 
 pub(super) fn sign(step: Value) -> Value {
@@ -81,7 +78,7 @@ pub(super) fn landing_wait(name: &str, planned: &PlannedStep, expires: Expiry) -
 
 /// The `done` of a request whose steps all landed.
 pub(super) fn done() -> Value {
-    json!({ "kind": "done", "outcome": null, "outputs": {}, "message": "every step landed" })
+    json!({ "kind": "done", "message": "every step landed" })
 }
 
 /// A `sign` says whether the caller calls `continue` after its transactions land. `next` comes first

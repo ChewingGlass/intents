@@ -5,7 +5,6 @@ use intents_spec::{BaseType, Index, PayerRole, ValueRef, ValueType};
 
 use crate::diagnostic::{Code, Diagnostic};
 use crate::encoding::Shape;
-use crate::event_layout::EventLayout;
 use crate::reader::{list, Sink};
 use crate::reference::{IntentPart, Reference, Scope};
 use crate::suggest::closest;
@@ -48,16 +47,13 @@ pub struct Allowed {
 /// The names that a reference at one place can see. `accounts` holds only the accounts that the
 /// place can name, such as the accounts before the one being read. `failed` holds names whose own
 /// definition already has a finding. A reference to one of them resolves to nothing, with no
-/// second finding. Only an outcome's message sees its `event` and the landed outputs that the
-/// outcome gives.
+/// second finding.
 #[derive(Clone, Copy)]
 pub struct Names<'s> {
     pub schema: &'s Schema,
     pub accounts: &'s [String],
     pub allowed: Allowed,
     pub failed: &'s [String],
-    pub event: Option<&'s EventLayout>,
-    pub landed: &'s [String],
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -68,48 +64,7 @@ pub struct Resolved {
 
 impl<'s> Names<'s> {
     pub fn new(schema: &'s Schema, accounts: &'s [String], allowed: Allowed) -> Self {
-        Self { schema, accounts, allowed, failed: &[], event: None, landed: &[] }
-    }
-
-    /// `{l<index>}` for a landed output that this place may name, as a compiled template writes it.
-    pub fn landed_placeholder(&self, name: &str, pointer: &str, sink: &mut Sink) -> Option<String> {
-        let index = self.schema.landed.iter().position(|field| field.name == name);
-
-        match index {
-            Some(index) if self.landed.iter().any(|known| known == name) => {
-                let index = crate::limits::fit_u8(index, pointer, "landed outputs", sink)?;
-
-                Some(intents_spec::Placeholder::Landed(intents_spec::Index::new(index)).to_string())
-            }
-            Some(_) => {
-                sink.push(
-                    Diagnostic::new(
-                        Code::ReferenceNotAllowed,
-                        pointer,
-                        format!("this outcome gives no value for the landed output `{name}`"),
-                    )
-                    .help("name it in the outcome's `outputs`"),
-                );
-                None
-            }
-            None => {
-                sink.push(self.unknown(Reference { scope: Scope::Landed, name, part: None }, pointer));
-                None
-            }
-        }
-    }
-
-    /// `{e.<field>}` for a field of the event that this place matched.
-    pub fn event_placeholder(&self, field: &str, pointer: &str, sink: &mut Sink) -> Option<String> {
-        let event = self.event?;
-
-        match event.field_type(field) {
-            Ok(_) => Some(intents_spec::Placeholder::Event(field).to_string()),
-            Err(reason) => {
-                sink.push(Diagnostic::new(Code::UnknownReference, pointer, reason));
-                None
-            }
-        }
+        Self { schema, accounts, allowed, failed: &[] }
     }
 
     pub fn resolve(&self, reference: Reference<'_>, pointer: &str, sink: &mut Sink) -> Option<Resolved> {
@@ -183,18 +138,17 @@ impl<'s> Names<'s> {
         found
     }
 
-    /// A landed output and an event field are known only after a transaction lands, so a
-    /// postcondition, an `applies` hint, or a plan's message cannot name them.
+    /// A landed output and an event field are known only after a transaction lands, so no
+    /// document text can name them.
     fn refuse_after_landing(&self, reference: Reference<'_>, pointer: &str, sink: &mut Sink) -> Option<Resolved> {
         let message = match reference.scope {
             Scope::Landed => format!(
-                "`{{landed.{}}}` is known only after the transaction lands, and nothing checks it. Only an outcome's message can name it",
+                "`{{landed.{}}}` is known only after the transaction lands, and nothing checks it",
                 reference.name
             ),
-            Scope::Inputs | Scope::Outputs | Scope::Payers | Scope::Accounts | Scope::Builder | Scope::Event => format!(
-                "`{{event.{}}}` is known only after an event lands. Only an outcome's message can name it",
-                reference.name
-            ),
+            Scope::Inputs | Scope::Outputs | Scope::Payers | Scope::Accounts | Scope::Builder | Scope::Event => {
+                format!("`{{event.{}}}` is known only after an event lands", reference.name)
+            }
         };
         sink.push(Diagnostic::new(Code::ReferenceNotAllowed, pointer, message));
 
@@ -255,7 +209,7 @@ impl<'s> Names<'s> {
                 pointer,
                 format!("`{}` is a landed output, which is known only after the transaction lands", reference.name),
             )
-            .help("a postcondition and a plan's message name only what the plan knows. Only an outcome's message can name a landed output");
+            .help("a postcondition and a plan's message name only what the plan knows");
         }
 
         let diagnostic = Diagnostic::new(

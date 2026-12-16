@@ -206,16 +206,14 @@ pub fn compile_tree(tree: &Tree) -> CompiledTree<'_> {
         reports.push(with_position_findings(definition, report, &versions));
     }
 
-    // An implementation binds the implementations of its interface's reads, and a flow names other
-    // implementations, so each compiles after them.
-    let (flows, others): (Vec<&Definition>, Vec<&Definition>) =
-        tree.of_kind(Kind::Implementation).partition(|definition| is_flow(&definition.text));
+    // An implementation binds the implementations of its interface's reads, so each compiles after
+    // them.
     let (served_reads, writes): (Vec<&Definition>, Vec<&Definition>) =
-        others.into_iter().partition(|definition| serves_read(&definition.text, &read_ids));
+        tree.of_kind(Kind::Implementation).partition(|definition| serves_read(&definition.text, &read_ids));
 
     let mut compiled = Vec::new();
 
-    for definition in served_reads.into_iter().chain(writes).chain(flows) {
+    for definition in served_reads.into_iter().chain(writes) {
         let report = catalog.compile_implementation(&definition.text).err().unwrap_or_default();
         if report.is_empty() {
             compiled.push(definition);
@@ -262,12 +260,6 @@ pub(crate) fn serves_read(text: &str, read_ids: &[String]) -> bool {
     let id = implements.split('@').next().unwrap_or_default();
 
     read_ids.iter().any(|read| read == id)
-}
-
-fn is_flow(text: &str) -> bool {
-    serde_json::from_str::<serde_json::Value>(text)
-        .ok()
-        .is_some_and(|value| value.pointer("/recipe/kind").and_then(serde_json::Value::as_str) == Some("flow"))
 }
 
 fn with_position_findings<'d>(

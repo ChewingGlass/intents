@@ -2,7 +2,6 @@
 // answer asks for next. A run lives only in memory, so a new request or a reload starts a new run.
 
 import type { Answer, ContinueBody, SignStep } from "@intents/client/service";
-import type { FlowCursor, ReviewedFlowStep } from "@intents/verifier";
 import type { Prover } from "@/api";
 import type { BalanceChange } from "@/landed";
 
@@ -22,7 +21,6 @@ export type Outcome<T> =
 export interface Landed {
   signature: string;
   changes: BalanceChange[];
-  flow: Readonly<ReviewedFlowStep> | null;
 }
 
 /// One HTTP call: to the intents service, or to the caller's own wallet.
@@ -41,7 +39,7 @@ export type Call =
 /// itself, which the playground does not do.
 export type Action =
   | { kind: "start" }
-  | { kind: "continue"; body: ContinueBody; checkAfter: string | null; flow: boolean }
+  | { kind: "continue"; body: ContinueBody; checkAfter: string | null }
   | { kind: "build"; step: string; spend: Record<string, unknown> }
   | { kind: "send"; step: SignStep }
   | { kind: "compile"; step: SignStep };
@@ -56,25 +54,9 @@ export function latestAnswer(calls: Call[]): { answer: Answer; after: Call[] } |
     : null;
 }
 
-export function flowCursor(calls: readonly Call[]): FlowCursor {
-  const prior = [...calls].reverse().find((call) => call.kind === "send" && call.outcome.ok);
-  const sent = prior?.kind === "send" && prior.outcome.ok ? prior.outcome.value : null;
-  if (sent !== null && (sent.flow === null || sent.flow.recovery)) return { kind: "complete" };
-
-  const recovery = calls.some(
-    (call) =>
-      call.kind === "service" &&
-      call.route === "continue" &&
-      "stop" in call.body &&
-      call.body.stop === true
-  );
-  const flow = sent?.flow ?? null;
-
-  return {
-    kind: recovery ? "recovery" : "forward",
-    next: flow === null ? 0 : flow.start + flow.count,
-    key: flow?.key ?? null,
-  };
+/// Whether the caller already sent the request's transaction.
+export function signed(calls: readonly Call[]): boolean {
+  return calls.some((call) => call.kind === "send" && call.outcome.ok);
 }
 
 /// What the latest answer asks for. `null` when the request is done or a call failed.
@@ -91,7 +73,6 @@ export function nextAction(calls: Call[]): Action | null {
 
   const { answer, after } = latest;
   const { next } = answer;
-  const flow = answer.steps.length > 1;
 
   switch (next.kind) {
     case "done":
@@ -101,7 +82,6 @@ export function nextAction(calls: Call[]): Action | null {
         kind: "continue",
         body: continueBody(answer, {}),
         checkAfter: next.checkAfter,
-        flow,
       };
     case "build": {
       const built = after.find((call) => call.kind === "build");
@@ -111,7 +91,6 @@ export function nextAction(calls: Call[]): Action | null {
             kind: "continue",
             body: continueBody(answer, { built: built.outcome.value }),
             checkAfter: null,
-            flow,
           }
         : { kind: "build", step: next.step, spend: next.spend };
     }
@@ -131,7 +110,6 @@ export function nextAction(calls: Call[]): Action | null {
             kind: "continue",
             body: continueBody(answer, { signatures }),
             checkAfter: null,
-            flow,
           };
     }
   }

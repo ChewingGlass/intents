@@ -155,7 +155,7 @@ const build = (spend, prover = "wallet") => wallet("/shielded/build", { spend, p
 
 /// Runs the loop of `DESIGN.md`, 4.1 from the first answer until done: signs each step with the
 /// service's wallets, and waits out each `wait`. Returns the last answer and what each turn asked.
-async function runFlow(first, resumed) {
+async function runToDone(first, resumed) {
   let answer = resumed ?? first;
   const kinds = resumed === undefined ? [] : [`build ${first.next.step}`];
 
@@ -187,7 +187,7 @@ async function signAndContinue(answer) {
   return service("/v1/intents/continue", { progress: answer.progress, signatures });
 }
 
-/// Waits a moment, then asks the service again. A caller that waits for an outcome asks up to
+/// Waits a moment, then asks the service again. A caller that waits for a landing asks up to
 /// `WAIT_TURNS` times.
 async function waitAndContinue(answer) {
   await pause(WAIT_MS);
@@ -809,7 +809,7 @@ const FLOWS = {
     );
     expect(unasserted?.includes("needs `assertions`") === true, "a shielded spend with begin_intent needs the assertions");
 
-    const transferred = await runFlow(signing);
+    const transferred = await runToDone(signing);
     expect(transferred.answer.next.kind === "done", `the transfer is done: ${transferred.answer.next.message}`);
     expect(await ringBalanceReaches(payer.address, 250_000_000), "the payer holds 0.25 SOL privately");
     expect(await ringBalanceReaches(sender.address, 750_000_000), "the sender keeps 0.75 SOL privately");
@@ -853,7 +853,7 @@ const FLOWS = {
         inputs: { owner: payer.address, mint: SYSTEM, amount: "500000000" },
       },
     ]);
-    const shieldDone = await runFlow(await service("/v1/intents", shield));
+    const shieldDone = await runToDone(await service("/v1/intents", shield));
     expect(shieldDone.answer.next.kind === "done", `the shield is done: ${shieldDone.answer.next.message}`);
     expect(await ringBalanceReaches(payer.address, 750_000_000), "the payer holds 0.75 SOL privately");
 
@@ -864,7 +864,7 @@ const FLOWS = {
         inputs: { from: payer.address, to: sender.address, mint: SYSTEM, amount: "500000000" },
       },
     ]);
-    const sent = await runFlow(await service("/v1/intents", send));
+    const sent = await runToDone(await service("/v1/intents", send));
     expect(sent.answer.next.kind === "done", `the private send is done: ${sent.answer.next.message}`);
     expect(await ringBalanceReaches(sender.address, 1_250_000_000), "the sender holds 1.25 SOL privately");
     expect(await ringBalanceReaches(payer.address, 250_000_000), "the payer keeps 0.25 SOL privately");
@@ -885,7 +885,7 @@ const FLOWS = {
     );
 
     const before = (await rpc("getBalance", [authority.address])).value;
-    const unshielded = await runFlow(unshieldStarted);
+    const unshielded = await runToDone(unshieldStarted);
     expect(unshielded.answer.next.kind === "done", `the unshield is done: ${unshielded.answer.next.message}`);
     expect((await rpc("getBalance", [authority.address])).value - before === 250_000_000, "the recipient receives 0.25 SOL");
     expect(await ringBalanceReaches(sender.address, 1_000_000_000), "the sender keeps 1 SOL privately");
@@ -903,13 +903,13 @@ const FLOWS = {
       },
     ]);
 
-    const shieldUsdc = await runFlow(
+    const shieldUsdc = await runToDone(
       await service("/v1/intents", usdcIntent("private.shield", "privacyRings.private.shield", { owner: sender.address, mint: USDC, amount: "10000000" })),
     );
     expect(shieldUsdc.answer.next.kind === "done", `the USDC shield is done: ${shieldUsdc.answer.next.message}`);
     expect(await ringTokensReach(sender.address, USDC, "10000000"), "the sender holds 10 USDC privately");
 
-    const sendUsdc = await runFlow(
+    const sendUsdc = await runToDone(
       await service("/v1/intents", usdcIntent("token.transfer", "privacyRings.token.transfer", { from: sender.address, to: payer.address, mint: USDC, amount: "4000000" })),
     );
     expect(sendUsdc.answer.next.kind === "done", `the private USDC transfer is done: ${sendUsdc.answer.next.message}`);
@@ -917,7 +917,7 @@ const FLOWS = {
     expect(await ringTokensReach(sender.address, USDC, "6000000"), "the sender keeps 6 USDC privately");
 
     const authorityUsdc = await tokenAmount(rpc, authority.address, USDC);
-    const unshieldUsdc = await runFlow(
+    const unshieldUsdc = await runToDone(
       await service("/v1/intents", usdcIntent("private.unshield", "privacyRings.private.unshield", { owner: sender.address, to: authority.address, mint: USDC, amount: "3000000" })),
     );
     expect(unshieldUsdc.answer.next.kind === "done", `the USDC unshield is done: ${unshieldUsdc.answer.next.message}`);
@@ -941,7 +941,7 @@ const FLOWS = {
       freshSigning.next.then === "done" && freshSigning.steps.length === 1,
       "a one-step request's sign says the request is done once it lands",
     );
-    const freshDone = await runFlow(freshSigning);
+    const freshDone = await runToDone(freshSigning);
     expect(freshDone.answer.next.kind === "done", `the unshield is done: ${freshDone.answer.next.message}`);
     expect((await tokenAmount(rpc, fresh.address, USDC)) === 1_000_000n, "the new token account holds 1 USDC");
     expect(await ringTokensReach(sender.address, USDC, "2000000"), "the sender keeps 2 USDC privately");

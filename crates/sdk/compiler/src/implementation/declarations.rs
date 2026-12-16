@@ -41,7 +41,7 @@ impl Build<'_, '_> {
         !(self.funder_slots.is_empty() && self.account_kinds.is_empty())
     }
 
-    /// A flow, a read, and remote outputs build no instructions, so they declare nothing.
+    /// A read and remote outputs build no instructions, so they declare nothing.
     pub(super) fn check_declarations_build(&mut self, recipe: Option<&super::recipe::Recipe>, pointer: &str) {
         let builds_nothing = recipe.is_some_and(|recipe| !recipe.kind.builds_instructions());
 

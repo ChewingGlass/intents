@@ -7,7 +7,6 @@ export type Recipe =
   | "remote"
   | "remote transaction"
   | "shielded"
-  | "flow"
   | "read"
   | "remote outputs";
 
@@ -154,7 +153,7 @@ export interface ImplementationDefinition {
   /// The checks that must all hold for the implementation to apply to an intent's inputs.
   applies?: AppliesCheck[];
   recipe: {
-    kind: "static" | "program" | "remote" | "shielded" | "flow" | "read";
+    kind: "static" | "program" | "remote" | "shielded" | "read";
     returns?: "instructions" | "transaction" | "outputs";
   };
   /// The read implementation that serves each read of the interface, by the read's name, such as
@@ -343,9 +342,6 @@ export interface Plan {
     /// transaction's first check.
     foundWitnesses?: FoundWitness[];
   }[];
-  /// The flow's whole intent, base64, when the plan is a step of a flow. `begin_intent` holds it
-  /// with the inputs that the step does not show blanked.
-  flowIntent: string | null;
   request: unknown;
   signers: { address: string; role: string }[];
   priorityFeeLamports: string;
@@ -363,10 +359,8 @@ export interface Plan {
 }
 
 /// Every whole intent that a plan holds, base64, which a verifier and a wallet render from.
-export function knownIntents(plan: Pick<Plan, "intents" | "flowIntent">): string[] {
-  const intents = plan.intents.map((planned) => planned.intent);
-
-  return plan.flowIntent === null ? intents : [...intents, plan.flowIntent];
+export function knownIntents(plan: Pick<Plan, "intents">): string[] {
+  return plan.intents.map((planned) => planned.intent);
 }
 
 /// One step of a `sign`: a plan, named, with what its signer signs.
@@ -403,13 +397,6 @@ export type Next =
   | {
       kind: "done";
       message: string;
-      /// The flow's outcome, such as `fulfilled`, or `null` when the request names no outcome.
-      outcome: string | null;
-      /// The outcome's landed outputs, by name. An amount is a `ReadAmount`.
-      outputs: Record<string, unknown>;
-      /// The transaction that emitted the outcome's event, and its slot.
-      signature?: string;
-      slot?: string;
     };
 
 /// Every call of the loop answers the same shape. The caller keeps `progress` and sends it back
@@ -417,8 +404,8 @@ export type Next =
 export interface Answer {
   transactions: { step: string; signature: string }[];
   progress: Record<string, unknown>;
-  /// Each step of the request, for a wizard. A request that is not a flow has one step.
-  steps: { name: string; state: "done" | "current" | "pending" | "stopped" }[];
+  /// The one step of the request, for a wizard.
+  steps: { name: string; state: "done" | "current" | "pending" }[];
   /// The first answer warns of each deprecated document that the request pins.
   warnings?: string[];
   next: Next;
@@ -500,8 +487,6 @@ export interface ContinueBody {
   signatures?: string[];
   /// The spend that the caller's wallet built for the last `build`.
   built?: Record<string, unknown>;
-  /// Stops the flow. The service then plans the recovery of the last step that landed.
-  stop?: boolean;
 }
 
 export class ServiceError extends Error {

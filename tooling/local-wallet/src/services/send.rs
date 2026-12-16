@@ -25,8 +25,8 @@ impl Wallet {
     /// A body of `{ "message": base64, "presigned"?: [...], "unverified"?: [positions],
     /// "intents"?: [base64] }`: checks the transaction, signs with each key that the message requires,
     /// and sends. `unverified` lists the instructions that the caller accepts with no proof, which
-    /// must be exactly the ones that no segment proves. `intents` are the plan's whole intents and its
-    /// `flowIntent`, which a private intent's message and a flow's part render from.
+    /// must be exactly the ones that no segment proves. `intents` are the plan's whole intents, which
+    /// a private intent's message renders from.
     pub fn send(&self, body: &Value) -> Result<Value, WalletError> {
         self.send_request(crate::requests::parse(body)?)
     }

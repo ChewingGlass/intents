@@ -80,7 +80,7 @@ impl<C: Chain> Values<'_, '_, C> {
         Ok(rendered.out)
     }
 
-    fn typed(&self, placeholder: Placeholder<'_>) -> Result<Typed<'_>, RenderError> {
+    fn typed(&self, placeholder: Placeholder) -> Result<Typed<'_>, RenderError> {
         match placeholder {
             Placeholder::Input(index) => self.input(index),
             Placeholder::ImplementationInput(index) => self.implementation_input(index),
@@ -88,7 +88,6 @@ impl<C: Chain> Values<'_, '_, C> {
             Placeholder::Payer(PayerRole::Fee) => Ok(address(*self.recipe.payers().fee)),
             Placeholder::Payer(PayerRole::Rent) => Ok(address(*self.recipe.payers().rent)),
             Placeholder::Account(index) => Ok(address(*self.recipe.address(index).ok_or(RenderError::Unresolved)?)),
-            Placeholder::Landed(_) | Placeholder::Event(_) => Err(RenderError::BadTemplate),
         }
     }
 

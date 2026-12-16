@@ -2,7 +2,6 @@ import { VerifyError } from "#/error";
 import type {
   LandedIntentOutputs,
   Range,
-  ReviewedFlowStep,
   ShieldedStatement,
   SignedForm,
   SignedVectorText,
@@ -137,17 +136,6 @@ export function parseStep(value: unknown): VerifyStep {
   throw new VerifyError("badOutput", "the verifier returned an invalid verification step");
 }
 
-function flowStep(value: unknown): value is ReviewedFlowStep {
-  return (
-    record(value) &&
-    position(value.start) &&
-    position(value.count) &&
-    value.count > 0 &&
-    typeof value.recovery === "boolean" &&
-    typeof value.key === "string"
-  );
-}
-
 export function parseSigningReview(value: unknown): SigningReviewStep {
   const response = answer(value);
   if (strings(response.fetch)) return { fetch: response.fetch };
@@ -159,8 +147,7 @@ export function parseSigningReview(value: unknown): SigningReviewStep {
     result.signers.length > 0 &&
     (result.verified === undefined || verified(result.verified)) &&
     (result.known === undefined || strings(result.known)) &&
-    (result.book === undefined || result.book === null || typeof result.book === "string") &&
-    (result.flow === undefined || result.flow === null || flowStep(result.flow))
+    (result.book === undefined || result.book === null || typeof result.book === "string")
   ) {
     return {
       reviewed: {
@@ -168,7 +155,6 @@ export function parseSigningReview(value: unknown): SigningReviewStep {
         verified: result.verified ?? null,
         known: result.known ?? [],
         book: result.book ?? null,
-        flow: result.flow ?? null,
       },
     };
   }

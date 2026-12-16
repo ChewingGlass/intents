@@ -166,14 +166,8 @@ impl<'d> Names<'d> {
         })
     }
 
-    /// `{e.<path>}` is a field of a condition's event, and `{l3}` is landed output 3.
-    fn placeholder(&self, placeholder: Placeholder<'_>) -> Result<String, DecompileError> {
-        match (placeholder, placeholder.value()) {
-            (Placeholder::Event(path), _) => Ok(format!("{{event.{path}}}")),
-            (Placeholder::Landed(index), _) => scoped("landed", &self.landed, u8::from(index)),
-            (_, Some(value)) => self.reference(value),
-            (_, None) => Err(DecompileError::Spec(SpecError::BadIndex)),
-        }
+    fn placeholder(&self, placeholder: Placeholder) -> Result<String, DecompileError> {
+        self.reference(placeholder.value())
     }
 }
 
@@ -209,7 +203,7 @@ mod tests {
 
     impl Names<'_> {
         fn text(&self, bytes: &[u8]) -> Result<String, DecompileError> {
-            self.template(Template::parse(bytes, TemplateScope::OUTCOME).map_err(|_| DecompileError::BadTemplate)?)
+            self.template(Template::parse(bytes, TemplateScope::VALUES).map_err(|_| DecompileError::BadTemplate)?)
         }
     }
 
@@ -229,10 +223,8 @@ mod tests {
         let names = names(&["vault"]);
 
         assert_eq!(names.text(b"{{x}} {i0}").unwrap(), "{{x}} {inputs.amount}");
-        assert_eq!(names.text(b"{p1}").unwrap(), "{payers.rent}");
         assert_eq!(names.text(b"in {x0}").unwrap(), "in {inputs.pool}");
         assert_eq!(names.text(b"[[x]][; memo {i0}]").unwrap(), "[[x]][; memo {inputs.amount}]");
-        assert_eq!(names.text(b"{e.amounts.shares} {l0}").unwrap(), "{event.amounts.shares} {landed.paid}");
     }
 
     #[test]

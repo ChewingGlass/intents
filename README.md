@@ -49,7 +49,7 @@ node devnet/start.mjs --doppler
 | Package | Source boundaries |
 | :-- | :-- |
 | `compiler` | Interface reading and writing use separate modules. Implementation assembly and validation share a `Build` context. |
-| `planner` | Segment construction, simulation, and result checks are separate. Verification separates decoding, flows, messages, and transactions. |
+| `planner` | Segment construction, simulation, and result checks are separate. Verification separates decoding, messages, and transactions. |
 | `message` | Wire messages, lookup tables, budgets, conversions, signed transactions, and landed keys are separate. |
 | `client` | RPC orchestration, prepared plans, errors, signing, remote calls, and verification are separate. |
 | `chain` | RPC operations and follower operations are separate. Only the follower can subscribe, pin, or list accounts. |

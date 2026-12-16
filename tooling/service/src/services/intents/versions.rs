@@ -30,7 +30,7 @@ pub(super) struct Pinned {
 }
 
 pub(super) fn missing_pin() -> ServiceError {
-    ServiceError::refused("flow", "an intent has no exact interface and implementation pair")
+    ServiceError::refused("versionPin", "an intent has no exact interface and implementation pair")
 }
 
 pub(super) fn check_exact(requested: &str, exact: &str) -> Result<IdRange, ServiceError> {

@@ -3,9 +3,6 @@
 //! argument, so the call is that instruction's data and accounts, with the segment's instructions
 //! passed as data (`intents_spec::builder::IndexedInstructions`). `intents_spec::invocation::verify_args`
 //! reads the arguments.
-//!
-//! `begin_inner_intent` takes no flow context, so a step of a flow has no call. [`CheckablePlan`]
-//! refuses one before any text reaches a signer, because the registry would refuse the call after.
 
 use intents_guards::{guarded_addresses, Meta};
 use intents_planner::{
@@ -22,7 +19,7 @@ use crate::text;
 const BEGIN_FIXED_ACCOUNTS: usize = 9;
 const BEGIN_SCRATCH: usize = 7;
 
-/// A plan of one intent that is not a step of a flow, with its `begin_intent` and arguments.
+/// A plan of one intent, with its `begin_intent` and arguments.
 pub struct CheckablePlan<'p> {
     plan: &'p Plan,
     intent: &'p intents_planner::PlannedIntent,

@@ -42,12 +42,10 @@ struct Built {
     answer: RemoteAnswer,
 }
 
-/// The names of the request's steps, the position of the first step that is not done, and the last
-/// step that its transaction packs.
+/// The names of the request's steps, and the position of the first step that is not done.
 struct StepList<'n> {
     names: &'n [String],
     current: usize,
-    through: usize,
 }
 
 struct Outcomes(BTreeMap<String, MatchedTransaction>);

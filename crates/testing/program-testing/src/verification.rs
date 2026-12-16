@@ -6,7 +6,7 @@ use intents_planner::{
 
 use crate::fetch;
 /// Verifies `transaction` as a signer does, answering each fetch from `svm`. The signer knows no
-/// private intent and no flow's intent.
+/// private intent.
 pub fn verify(svm: &LiteSVM, transaction: &Transaction) -> Result<VerifiedTransaction, VerifyError> {
     verify_known(svm, transaction, &[])
 }

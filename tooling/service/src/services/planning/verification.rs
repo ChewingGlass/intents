@@ -90,8 +90,7 @@ pub(crate) async fn lookup_tables(chain: &CachedRpc, addresses: &[Address]) -> R
         .collect::<Result<Vec<_>, _>>()?)
 }
 
-/// `known` are the caller's whole intents, which a private intent's message and a flow's part
-/// render from.
+/// `known` are the caller's whole intents, which a private intent's message renders from.
 async fn verified(
     chain: &CachedRpc,
     transaction: &intents_planner::Transaction,

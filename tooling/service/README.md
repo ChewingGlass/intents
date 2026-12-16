@@ -11,7 +11,7 @@ src/
   requests/       Serde request contracts
   http/           JSON extraction, response serialization, limits, metrics, and RPC budgets
   services/       Registry, Vector wallet, planning, and intent operations
-    intents/      Progress, execution, outcomes, versions, and flow bindings
+    intents/      Progress, execution, transaction outcomes, and versions
     planning/     Plan construction, inputs, execution, references, and verification
 ```
 

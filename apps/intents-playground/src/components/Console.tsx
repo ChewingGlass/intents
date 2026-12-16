@@ -1,9 +1,7 @@
 // The Try it console: each HTTP call of a request as a numbered card, with its code and its answer.
-// A request of one transaction is two calls: `POST /v1/intents`, then the wallet's `POST /send`. A
-// flow adds a `continue` call after each step.
+// A request of one transaction is two calls: `POST /v1/intents`, then the wallet's `POST /send`.
 
 import { type Answer, type Recipe, ServiceError, type SignStep } from "@intents/client/service";
-import type { FlowCursor } from "@intents/verifier";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { api, type Prover, type Wallet } from "@/api";
 import { Snippets } from "@/components/Code";
@@ -20,11 +18,11 @@ import {
   type Action,
   type Call,
   type CallError,
-  flowCursor,
   type Landed,
   latestAnswer,
   nextAction,
   type Outcome,
+  signed,
 } from "@/run";
 import { reviewStep, type SigningReview, signAndSendStep } from "@/signing";
 import {
@@ -53,11 +51,6 @@ type Check =
   | { state: "checking" }
   | { state: "done"; review: SigningReview }
   | { state: "failed"; message: string };
-
-/// The caller can stop a flow during a continuation.
-interface Choice {
-  stop?: boolean;
-}
 
 export function Console(props: Props) {
   const run = useRun(props);
@@ -162,17 +155,17 @@ function useRun(props: Props) {
   // A step to sign is verified as soon as it arrives, so its card shows the result.
   useEffect(() => {
     if (pending !== null && pendingKey !== null && checks[pendingKey] === undefined) {
-      verify(pending, props.request, flowCursor(made.current)).catch(() => undefined);
+      verify(pending, props.request, signed(made.current)).catch(() => undefined);
     }
   });
 
-  const perform = async (next: Action, choice: Choice): Promise<Call> => {
+  const perform = async (next: Action): Promise<Call> => {
     setBusy(true);
     try {
-      const call = await callFor(next, choice, {
+      const call = await callFor(next, {
         ...props,
         prover,
-        flow: flowCursor(made.current),
+        signed: signed(made.current),
       });
       made.current = [...made.current, call];
       if (mounted.current) setCalls(made.current);
@@ -193,7 +186,7 @@ function useRun(props: Props) {
         await sleepUntil(next.checkAfter);
       }
 
-      await perform(next, {});
+      await perform(next);
     }
   };
 
@@ -219,7 +212,7 @@ function useRun(props: Props) {
 function useChecks() {
   const [checks, setChecks] = useState<Record<string, Check>>({});
 
-  const verify = async (step: SignStep, request: object, flow: FlowCursor) => {
+  const verify = async (step: SignStep, request: object, alreadySigned: boolean) => {
     const transaction = step.transaction;
 
     if (transaction === undefined) throw new Error("the step holds no transaction");
@@ -227,7 +220,7 @@ function useChecks() {
     const key = transaction.messageBytes;
     setChecks((all) => ({ ...all, [key]: { state: "checking" } }));
     try {
-      const review = await reviewStep(step, request, flow);
+      const review = await reviewStep(step, request, alreadySigned);
       setChecks((all) => ({ ...all, [key]: { state: "done", review } }));
     } catch (error) {
       setChecks((all) => ({ ...all, [key]: { state: "failed", message: errorMessage(error) } }));
@@ -240,10 +233,10 @@ function useChecks() {
 
 interface CallContext extends Props {
   prover: Prover;
-  flow: FlowCursor;
+  signed: boolean;
 }
 
-async function callFor(action: Action, choice: Choice, context: CallContext): Promise<Call> {
+async function callFor(action: Action, context: CallContext): Promise<Call> {
   switch (action.kind) {
     case "start": {
       const outcome = await timed(() => api.start(context.request, context.tamper));
@@ -251,8 +244,7 @@ async function callFor(action: Action, choice: Choice, context: CallContext): Pr
       return { kind: "service", route: "start", body: context.request, outcome };
     }
     case "continue": {
-      const body = choice.stop === true ? { ...action.body, stop: true } : action.body;
-
+      const { body } = action;
       const outcome = await timed(() => api.resume(body));
       if (outcome.ok) {
         for (const transaction of outcome.value.transactions) context.onSent(transaction.signature);
@@ -268,14 +260,10 @@ async function callFor(action: Action, choice: Choice, context: CallContext): Pr
     }
     case "send": {
       const outcome = await timed(async () => {
-        const { signature, flow } = await signAndSendStep(
-          action.step,
-          context.request,
-          context.flow
-        );
+        const { signature } = await signAndSendStep(action.step, context.request, context.signed);
         context.onSent(signature);
 
-        return { signature, flow, changes: await balanceChanges(signature) } satisfies Landed;
+        return { signature, changes: await balanceChanges(signature) } satisfies Landed;
       });
 
       return { kind: "send", step: action.step, outcome };
@@ -408,8 +396,8 @@ function checkOf(run: Run, step: SignStep): Check | undefined {
 
 function ActionCard(props: { number: number; action: Action; run: Run; props: Props }) {
   const { number, action, run } = props;
-  const perform = (choice: Choice) => () => {
-    run.perform(action, choice).catch(() => undefined);
+  const perform = () => {
+    run.perform(action).catch(() => undefined);
   };
 
   switch (action.kind) {
@@ -420,14 +408,14 @@ function ActionCard(props: { number: number; action: Action; run: Run; props: Pr
           <RunButton
             label={run.busy ? "Sending…" : "Send request"}
             disabled={run.busy || !props.props.ready}
-            onClick={perform({})}
+            onClick={perform}
           />
         </Card>
       );
     case "continue":
-      return <ContinueCard {...props} action={action} onRun={(stop) => perform({ stop })()} />;
+      return <ContinueCard {...props} action={action} onRun={perform} />;
     case "build":
-      return <BuildCard number={number} action={action} run={run} onRun={perform({})} />;
+      return <BuildCard number={number} action={action} run={run} onRun={perform} />;
     case "send":
       return <SendCard number={number} step={action.step} run={run} props={props.props} />;
     case "compile":
@@ -453,7 +441,7 @@ function SendCard(props: { number: number; step: SignStep; run: Run; props: Prop
         label={run.busy ? "Signing…" : "Sign and send"}
         disabled={run.busy || !proves}
         onClick={() => {
-          run.perform({ kind: "send", step }, {}).catch(() => undefined);
+          run.perform({ kind: "send", step }).catch(() => undefined);
         }}
       />
     </Card>
@@ -464,12 +452,11 @@ function ContinueCard(props: {
   number: number;
   action: Extract<Action, { kind: "continue" }>;
   run: Run;
-  onRun: (stop: boolean) => void;
+  onRun: () => void;
 }) {
   const { action, run } = props;
   const latest = latestAnswer(run.calls);
   const next = latest?.answer.next;
-  const stopped = latest?.answer.steps.some((step) => step.state === "stopped") ?? false;
 
   return (
     <Card number={props.number} title="POST /v1/intents/continue" host="intents service">
@@ -481,22 +468,7 @@ function ContinueCard(props: {
       )}
       <Snippets snippets={{ curl: continueSnippet(action.body) }} />
       <div className="call-run">
-        {action.flow && !stopped && (
-          <button
-            type="button"
-            className="btn btn-sec"
-            disabled={run.busy}
-            onClick={() => props.onRun(true)}
-          >
-            Stop and recover
-          </button>
-        )}
-        <button
-          type="button"
-          className="btn btn-pri"
-          disabled={run.busy}
-          onClick={() => props.onRun(false)}
-        >
+        <button type="button" className="btn btn-pri" disabled={run.busy} onClick={props.onRun}>
           {run.busy ? "Sending…" : "Continue"}
         </button>
       </div>
@@ -759,9 +731,9 @@ export function ErrorView({ error }: { error: CallError }) {
   );
 }
 
-/// Once the last step lands, every step that did not stop is done.
+/// Once the last step lands, every step is done.
 function allDone(steps: Answer["steps"]): Answer["steps"] {
-  return steps.map((step) => (step.state === "stopped" ? step : { ...step, state: "done" }));
+  return steps.map((step) => ({ ...step, state: "done" }));
 }
 
 /// The request's steps as a wizard: done, current, and pending.

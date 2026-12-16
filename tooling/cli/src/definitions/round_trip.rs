@@ -220,7 +220,7 @@ fn read_back<C: Chain>(values: &Values<'_, '_, C>, book: &Book) -> Result<(), St
     let template = values.recipe.implementation().message().map_err(|error| error.to_string())?;
     let text = values.render(template, Column::Message).map_err(|error| format!("{error:?}"))?;
     let schema = values.recipe.schema();
-    let slot = |placeholder: Placeholder<'_>| Slot::of(&schema, placeholder, |_| false);
+    let slot = |placeholder: Placeholder| Slot::of(&schema, placeholder, |_| false);
     let read =
         read_template(template, slot, &text).map_err(|error| format!("`{text}` does not read back: {error:?}"))?;
 
@@ -229,7 +229,7 @@ fn read_back<C: Chain>(values: &Values<'_, '_, C>, book: &Book) -> Result<(), St
             Placeholder::Input(index) => values.input(index),
             Placeholder::ImplementationInput(index) => values.implementation_input(index),
             Placeholder::Output(index) => values.output(index),
-            Placeholder::Payer(_) | Placeholder::Account(_) | Placeholder::Landed(_) | Placeholder::Event(_) => {
+            Placeholder::Payer(_) | Placeholder::Account(_) => {
                 return Ok(());
             }
         }

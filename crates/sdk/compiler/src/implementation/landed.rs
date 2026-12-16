@@ -120,7 +120,7 @@ impl Build<'_, '_> {
         object.finish(self.sink);
     }
 
-    /// The binding of the landed output `name`, which an outcome's outputs also read.
+    /// The binding of the landed output `name`.
     pub(super) fn read_landed_binding(&mut self, name: &str, node: &Node<'_>) -> Option<LandedV1> {
         let output = self.schema.landed.iter().position(|field| field.name == name);
 

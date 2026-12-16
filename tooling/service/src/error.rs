@@ -117,7 +117,7 @@ fn lamport_shortfall(logs: &[String]) -> Option<String> {
     Some(format!("The System program refused a transfer: the paying account holds {held} lamports and needs {needed}."))
 }
 
-/// The code of a plan over a transaction's or a message's limit. A flow then packs fewer steps.
+/// The code of a plan over a transaction's or a message's limit.
 pub const DOES_NOT_FIT: &str = "doesNotFit";
 
 /// A failed simulation also gives the program logs, which name the instruction and the reason. A

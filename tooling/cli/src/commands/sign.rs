@@ -109,8 +109,7 @@ struct PlanFile {
     compiled: Vec<u8>,
     presigned: Vec<ProviderSignature>,
     request: Option<Value>,
-    /// The plan's whole intents and its flow's, which a private intent's message and a flow's
-    /// part render from.
+    /// The plan's whole intents, which a private intent's message renders from.
     intents: Vec<Vec<u8>>,
 }
 

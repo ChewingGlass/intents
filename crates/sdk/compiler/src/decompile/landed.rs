@@ -74,7 +74,7 @@ impl Document<'_, '_> {
         Ok((!bindings.is_empty()).then_some(Value::Object(bindings)))
     }
 
-    /// `{ "<landed output>": <binding> }`, of a landed table or of an outcome's outputs.
+    /// `{ "<landed output>": <binding> }`, of a landed table.
     pub(super) fn bindings(&self, bindings: &[LandedV1]) -> Result<Map<String, Value>, DecompileError> {
         bindings
             .iter()

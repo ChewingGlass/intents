@@ -14,15 +14,15 @@ pub(super) async fn advance(service: &Service, mut progress: Progress, call: Adv
     landed::record(service, &mut progress, &outcomes, &names).await?;
     let landed = outcomes.of(ONLY_STEP) == Some(true);
     let current = usize::from(landed);
-    let list = |progress: &Progress| StepList::new(progress, &names, current);
+    let list = StepList::new(&names, current);
 
     if landed {
-        return answer(&progress, &list(&progress), done());
+        return answer(&progress, &list, done());
     }
 
     match in_flight(service, &progress, ONLY_STEP, &outcomes).await? {
-        Flight::Pending(step) => return answer(&progress, &list(&progress), sign(step)),
-        Flight::Landing(until) | Flight::Unknown(until) => return answer(&progress, &list(&progress), until),
+        Flight::Pending(step) => return answer(&progress, &list, sign(step)),
+        Flight::Landing(until) | Flight::Unknown(until) => return answer(&progress, &list, until),
         Flight::Gone => progress.clear_planned(ONLY_STEP),
         Flight::Idle => {}
     }
@@ -30,5 +30,5 @@ pub(super) async fn advance(service: &Service, mut progress: Progress, call: Adv
     let target = plan_target(&progress, &names)?;
     let next = plan_intent(service, &mut progress, target, call.built, call.tamper).await?;
 
-    answer(&progress, &list(&progress), next)
+    answer(&progress, &list, next)
 }

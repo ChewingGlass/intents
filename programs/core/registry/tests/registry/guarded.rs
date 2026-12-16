@@ -167,8 +167,8 @@ fn refuses_a_bump_that_is_not_canonical() {
     set_token_account(&mut setup.svm, &source, &mint, &setup.from.pubkey(), 500_000_000).unwrap();
     let plan = plan(&setup, "splToken.transfer", &mint, 100_000_000, &setup.from.pubkey()).unwrap();
     let verify_position = plan.intents[0].verify.unwrap();
-    // The layout is 19 bytes, and the empty flow context and the empty witnesses 4 each. Before them are the
-    // empty builder bumps, 4 bytes, then the two bumps.
+    // The layout is 19 bytes, and the empty witnesses 4. Before them are the empty builder bumps, 4
+    // bytes, then the two bumps.
     let first_bump = plan.transaction.instructions[verify_position].data.len() - 4 - 19 - 4 - 2;
 
     for offset in [0, 1] {
