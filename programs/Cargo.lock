@@ -1949,6 +1949,16 @@ name = "intents-spec"
 version = "0.1.0"
 dependencies = [
  "bytemuck",
+ "intents-spec-derive",
+]
+
+[[package]]
+name = "intents-spec-derive"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]

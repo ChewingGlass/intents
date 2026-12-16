@@ -9,9 +9,7 @@ mod write;
 
 pub(crate) use read::read_label_kind;
 
-use intents_spec::wire::{
-    DocumentIdV1, InputKindV1, InputV1, IntentCheckV1, InterfaceSuggestionsV1, PostConditionV1, SemverV1, ValueRefV1,
-};
+use intents_spec::wire::{DocumentIdV1, InputKindV1, InputV1, IntentCheckV1, PostConditionV1, SemverV1, ValueRefV1};
 
 use intents_spec::{BaseType, ValueType};
 
@@ -105,9 +103,11 @@ struct Suggestion {
     name: String,
 }
 
+/// The input kinds and the labels list, with their texts in the pool.
 struct SuggestionTables {
     kinds: Vec<InputKindV1>,
-    suggestions: InterfaceSuggestionsV1,
+    owner: intents_spec::Address,
+    name: intents_spec::Text,
 }
 
 struct Document<'d> {

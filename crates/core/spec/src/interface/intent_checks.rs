@@ -5,7 +5,8 @@
 
 use bytemuck::{Pod, Zeroable};
 
-use crate::layout::{Index, Outputs};
+use super::table::Outputs;
+use crate::layout::Index;
 
 #[cfg(not(target_os = "solana"))]
 use super::view::Interface;
@@ -29,10 +30,6 @@ const _: () = assert!(core::mem::align_of::<IntentCheckV1>() == 1);
 
 #[cfg(not(target_os = "solana"))]
 impl<'a> Interface<'a> {
-    pub fn intent_checks(&self) -> Result<&'a [IntentCheckV1], SpecError> {
-        self.table(self.fixed().intent_checks)
-    }
-
     /// The check of output `output`, or `None` when the interface states none.
     pub fn intent_check(&self, output: u8) -> Result<Option<&'a IntentCheckV1>, SpecError> {
         Ok(self.intent_checks()?.iter().find(|check| u8::from(check.output) == output))

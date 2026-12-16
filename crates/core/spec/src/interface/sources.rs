@@ -4,10 +4,11 @@
 
 use bytemuck::{Pod, Zeroable};
 
+use super::table::ReadInputs;
 use super::view::Interface;
 #[cfg(not(target_os = "solana"))]
 use super::wire::InputV1;
-use crate::layout::{Index, Inputs, Range, ReadInputs};
+use crate::layout::{Index, Inputs, Range};
 use crate::wire::DocumentRefV1;
 #[cfg(not(target_os = "solana"))]
 use crate::{
@@ -17,9 +18,9 @@ use crate::{
     payload::require_zero,
     refs::InputTable,
     repeat::repeated_after,
-    Place, ValueRef, ValueSource, ValueType,
+    Place, SpecError, ValueRef, ValueSource, ValueType,
 };
-use crate::{SpecError, Text, ValueRefV1};
+use crate::{Text, ValueRefV1};
 
 /// A read interface that the client runs before it plans, by name. `interface` names the lowest
 /// version that it accepts, as `implements` does.
@@ -119,21 +120,6 @@ impl InputSourceV1 {
 }
 
 impl<'a> Interface<'a> {
-    #[cfg(not(target_os = "solana"))]
-    pub fn reads(&self) -> Result<&'a [InterfaceReadV1], SpecError> {
-        self.table(self.fixed().reads)
-    }
-
-    /// The bound inputs of read `read`.
-    #[cfg(not(target_os = "solana"))]
-    pub fn read_inputs(&self, read: &InterfaceReadV1) -> Result<&'a [ReadInputV1], SpecError> {
-        self.resolve(read.inputs)
-    }
-
-    pub fn input_sources(&self) -> Result<&'a [InputSourceV1], SpecError> {
-        self.table(self.fixed().input_sources)
-    }
-
     /// The source of input `input`, or `None` when the person states it.
     #[cfg(not(target_os = "solana"))]
     pub fn input_source(&self, input: u8) -> Result<Option<InputSource>, SpecError> {

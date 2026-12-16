@@ -34,6 +34,9 @@
 #![cfg_attr(not(test), no_std)]
 #![deny(clippy::integer_division, clippy::print_stdout, clippy::print_stderr)]
 
+#[cfg(not(target_os = "solana"))]
+extern crate alloc;
+
 mod account;
 mod address;
 pub mod builder;
@@ -99,6 +102,7 @@ pub use implementation::{
 pub use implementation::{BinaryOp, ComputeNode, ComputeOp, EventLayout, EventTypeKind, LandedKind, LandedSource};
 pub use input_schema::{InputField, InputSchema};
 pub use intent::{Intent, IntentOptions};
+pub use intents_spec_derive::Document;
 #[cfg(not(target_os = "solana"))]
 pub use interface::{
     bound_rank, check_keywords, display_verb, rank_faults, InputSource, InputSourceKind, KeywordError, RankFault,
@@ -127,9 +131,11 @@ pub mod wire {
     pub use crate::implementation::{ComputeNodeV1, NameV1, ReadBindingV1};
     pub use crate::implementation::{EventFieldV1, EventFilterV1, EventTypeV1, EventV1, LandedV1, OutcomeV1};
     pub use crate::intent::IntentDocV1;
+    #[cfg(not(target_os = "solana"))]
+    pub use crate::interface::InterfaceBuilder;
     pub use crate::interface::{
-        InputKindV1, InputSourceV1, InputV1, InterfaceDocV1, InterfaceReadV1, InterfaceSuggestionsV1, LandedOutputV1,
-        OutputV1, ReadInputV1, INTERFACE_READ, OUTPUT_KIND, OUTPUT_OPTIONAL,
+        InputKindV1, InputSourceV1, InputV1, InterfaceDoc, InterfaceDocV1, InterfaceReadV1, LandedOutputV1, OutputV1,
+        ReadInputV1, INTERFACE_READ, OUTPUT_KIND, OUTPUT_OPTIONAL,
     };
     pub use crate::interface::{IntentCheckV1, WitnessSourceV1};
     pub use crate::layout::{Index, Range, Table, Text};

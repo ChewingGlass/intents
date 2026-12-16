@@ -28,6 +28,8 @@ pub enum SpecError {
     NameMismatch,
     /// A structure costs more to read than its limit, such as an event layout over its node budget.
     TooLarge,
+    /// A table or the pool is not where the canonical layout puts it, or a reserved byte is not zero.
+    NotCanonical,
 }
 
 #[cfg(not(target_os = "solana"))]
@@ -46,6 +48,7 @@ impl fmt::Display for SpecError {
             Self::BadText => "signed text is not printable ASCII, or a template is malformed",
             Self::NameMismatch => "the document's name does not match its id",
             Self::TooLarge => "a structure is over its limit",
+            Self::NotCanonical => "a table, the pool or a reserved byte is not where the layout puts it",
         };
 
         f.write_str(text)

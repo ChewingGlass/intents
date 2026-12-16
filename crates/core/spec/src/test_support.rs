@@ -1,5 +1,6 @@
-//! Writes documents for tests. The compiler crate is the real writer. The spec crate cannot depend
-//! on it, so these fixtures lay out the same bytes by hand.
+//! Writes documents for tests. An interface goes through its derived builder. The compiler crate is
+//! the real writer of the other kinds. The spec crate cannot depend on it, so these fixtures lay out
+//! the same bytes by hand.
 
 use bytemuck::{bytes_of, cast_slice, Pod};
 
@@ -7,7 +8,7 @@ use crate::layout::{Index, Range};
 use crate::wire::{EventFieldV1, EventTypeV1, EventV1, InputKindV1, InputSourceV1, ReadBindingV1, ReadInputV1};
 use crate::{
     AccountSourceKind, AccountV1, Address, AppliesV1, CheckKind, DocumentHeaderV1, DocumentKind, Encoding,
-    ImplementationDocV1, InputV1, InstructionV1, IntentDocV1, InterfaceDocV1, LiteralV1, OutputBindingV1, OutputV1,
+    ImplementationDocV1, InputV1, InstructionV1, IntentDocV1, InterfaceBuilder, LiteralV1, OutputBindingV1, OutputV1,
     PodU16, PoolRefV1, PostConditionV1, RecipeKind, SegmentSourceKind, SegmentV1, Table, Text, ValueRefV1,
 };
 
@@ -209,25 +210,30 @@ impl InterfaceFixture {
     }
 
     pub(crate) fn build(&self) -> Vec<u8> {
-        let mut writer = Writer::new(core::mem::size_of::<InterfaceDocV1>());
-
-        let fixed = InterfaceDocV1 {
+        let builder = InterfaceBuilder {
             id: crate::wire::DocumentIdV1 { version: self.version, ..crate::wire::DocumentIdV1::default() },
             name: self.name,
             display: self.display,
-            inputs: writer.table(&self.inputs),
-            outputs: writer.table(&self.outputs),
-            post_conditions: writer.table(&self.post_conditions),
-            addresses: writer.table::<Address>(&[]),
-            literals: writer.table::<LiteralV1>(&[]),
-            input_sources: writer.table(&self.input_sources),
-            keywords: writer.table(&self.keywords),
-            pool: writer.pool(&self.pool),
-            ..InterfaceDocV1::default()
+            flags: 0,
+            inputs: &self.inputs,
+            outputs: &self.outputs,
+            post_conditions: &self.post_conditions,
+            addresses: &[],
+            literals: &[],
+            input_sources: &self.input_sources,
+            suggestions_owner: Address::default(),
+            suggestions_name: Text::default(),
+            input_kinds: &[],
+            landed_outputs: &[],
+            reads: &[],
+            read_inputs: &[],
+            keywords: &self.keywords,
+            witness_sources: &[],
+            intent_checks: &[],
+            pool: &self.pool.bytes,
         };
-        let header = writer.header(DocumentKind::Interface);
 
-        writer.finish(&InterfaceDocV1 { header, ..fixed })
+        builder.build().unwrap()
     }
 }
 

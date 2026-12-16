@@ -9,7 +9,7 @@ use intents_spec::{Circuit, Implementation, Interface};
 use crate::error::RegistryError;
 
 pub fn check_interface(interface: &Interface<'_>) -> Result<()> {
-    within(intents_spec::limits::check_interface(interface))
+    within(interface.check_limits())
 }
 
 pub fn check_implementation(implementation: &Implementation<'_>) -> Result<()> {

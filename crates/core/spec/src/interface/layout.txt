@@ -1,0 +1,22 @@
+   0   8 header: value
+   8  70 id: value
+  78   4 name: text, max 256 bytes
+  82   4 display: text, max 256 bytes
+  86   1 flags: value
+  87   3 inputs: table of InputV1 (8 bytes), max 32
+  90   3 outputs: table of OutputV1 (7 bytes), max 32
+  93   3 post_conditions: table of PostConditionV1 (9 bytes), max 16
+  96   3 addresses: table of Address (32 bytes), max 32
+  99   3 literals: table of LiteralV1 (5 bytes), max 32
+ 102   3 input_sources: table of InputSourceV1 (8 bytes), max 32
+ 105  32 suggestions_owner: value, hint
+ 137   4 suggestions_name: text, max 256 bytes, hint
+ 141   3 input_kinds: table of InputKindV1 (5 bytes), max 32, hint
+ 144   3 landed_outputs: table of LandedOutputV1 (7 bytes), max 32, hint
+ 147   3 reads: table of InterfaceReadV1 (80 bytes), max 8, hint
+ 150   3 read_inputs: table of ReadInputV1 (6 bytes), max 32, owned by InterfaceReadV1::inputs, hint
+ 153   3 keywords: table of Text (4 bytes), max 8, hint
+ 156   3 witness_sources: table of WitnessSourceV1 (6 bytes), max 32, hint
+ 159   3 intent_checks: table of IntentCheckV1 (3 bytes), max 32, hint
+ 162   4 pool: value
+ 166   8 reserved: value

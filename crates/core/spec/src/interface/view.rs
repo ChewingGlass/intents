@@ -1,10 +1,8 @@
-use super::wire::{InputKindV1, InputV1, InterfaceDocV1, InterfaceSuggestionsV1, LandedOutputV1, OutputV1};
-use crate::document::{DocumentView, FixedPart, NamedPart, RecipePart};
+use super::wire::{InputV1, OutputV1};
+use super::InterfaceDocV1;
+use crate::document::{DocumentView, NamedPart, RecipePart};
 use crate::template::{Template, TemplateScope};
-use crate::{
-    Address, BaseType, DocumentIdV1, DocumentKind, LiteralV1, PoolRefV1, PostConditionV1, SpecError, Table, Text,
-    ValueRef, ValueRefV1, ValueSource,
-};
+use crate::{Address, BaseType, DocumentIdV1, LiteralV1, SpecError, Table, Text, ValueRef, ValueSource};
 
 /// What places the decimal point of an `amount` display: the decimals of a `mint` value, or a `u8`
 /// value that holds them. A mint that the intent creates has no decimals to read yet.
@@ -18,14 +16,6 @@ pub enum AmountUnit {
 /// An interface document that `parse` validated, borrowed from its bytes.
 pub type Interface<'a> = DocumentView<'a, InterfaceDocV1>;
 
-impl FixedPart for InterfaceDocV1 {
-    const KIND: DocumentKind = DocumentKind::Interface;
-
-    fn pool(&self) -> PoolRefV1 {
-        self.pool
-    }
-}
-
 #[cfg(not(target_os = "solana"))]
 impl crate::document::CheckedPart for InterfaceDocV1 {
     fn validate(document: &Interface<'_>) -> Result<(), SpecError> {
@@ -35,38 +25,29 @@ impl crate::document::CheckedPart for InterfaceDocV1 {
 
 impl NamedPart for InterfaceDocV1 {
     fn id(&self) -> &DocumentIdV1 {
-        &self.id
+        &self.body.id
     }
 
     fn name(&self) -> Text {
-        self.name
+        self.body.name
     }
 }
 
 impl RecipePart for InterfaceDocV1 {
-    fn post_conditions(&self) -> Table<PostConditionV1> {
-        self.post_conditions
-    }
-
-    fn addresses(&self) -> Table<Address> {
-        self.addresses
-    }
-
     fn literals(&self) -> Table<LiteralV1> {
-        self.literals
+        self.body.literals
     }
 }
 
 impl<'a> Interface<'a> {
-    /// The labels list that suggests values for the inputs. Its owner is zero when the interface
-    /// names none.
-    pub fn suggestions(&self) -> &'a InterfaceSuggestionsV1 {
-        &self.fixed().suggestions
+    /// The organization that owns the labels list that suggests input values, or zero.
+    pub fn suggestions_owner(&self) -> &'a Address {
+        &self.fixed().body.suggestions_owner
     }
 
-    /// The kind of the suggestions for each input that names one.
-    pub fn input_kinds(&self) -> Result<&'a [InputKindV1], SpecError> {
-        self.table(self.fixed().suggestions.input_kinds)
+    /// The name of the labels list.
+    pub fn suggestions_name(&self) -> Result<&'a [u8], SpecError> {
+        self.text(self.fixed().body.suggestions_name)
     }
 
     /// The kind of the suggestions for input `input`, such as `mint`.
@@ -83,16 +64,9 @@ impl<'a> Interface<'a> {
         self.input_kind(output | super::wire::OUTPUT_KIND)
     }
 
-    /// The values that the intent reports after it lands.
-    pub fn landed_outputs(&self) -> Result<&'a [LandedOutputV1], SpecError> {
-        self.table(self.fixed().landed_outputs)
-    }
-
     /// The mint of output `index`'s `amount` display, or source `None` when it has none.
     pub fn output_amount_mint(&self, index: u8) -> Result<ValueRef, SpecError> {
-        let mints: &[ValueRefV1] = self.table(self.fixed().output_amount_mints)?;
-
-        ValueRef::try_from(*mints.get(usize::from(index)).ok_or(SpecError::BadIndex)?)
+        self.outputs()?.get(usize::from(index)).ok_or(SpecError::BadIndex)?.amount_mint()
     }
 
     /// The unit of an `amount` display, by the type of the input or output that it names. A display
@@ -127,20 +101,12 @@ impl<'a> Interface<'a> {
 
     /// The template for people, such as `Send {i3} {i2} to {i1}`.
     pub fn display(&self) -> Result<Template<'a>, SpecError> {
-        Ok(Template::unchecked(self.text(self.fixed().display)?, TemplateScope::VALUES))
+        Ok(Template::unchecked(self.text(self.fixed().body.display)?, TemplateScope::VALUES))
     }
 
     /// Whether the interface reads chain state and builds no instructions.
     pub fn is_read(&self) -> bool {
-        self.fixed().flags & super::wire::INTERFACE_READ != 0
-    }
-
-    pub fn inputs(&self) -> Result<&'a [InputV1], SpecError> {
-        self.table(self.fixed().inputs)
-    }
-
-    pub fn outputs(&self) -> Result<&'a [OutputV1], SpecError> {
-        self.table(self.fixed().outputs)
+        self.fixed().body.flags & super::wire::INTERFACE_READ != 0
     }
 }
 

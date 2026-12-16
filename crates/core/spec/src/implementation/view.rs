@@ -33,14 +33,6 @@ impl NamedPart for ImplementationDocV1 {
 }
 
 impl RecipePart for ImplementationDocV1 {
-    fn post_conditions(&self) -> Table<PostConditionV1> {
-        self.post_conditions
-    }
-
-    fn addresses(&self) -> Table<Address> {
-        self.addresses
-    }
-
     fn literals(&self) -> Table<LiteralV1> {
         self.literals
     }
@@ -67,6 +59,21 @@ impl<'a> Implementation<'a> {
     /// Empty unless the recipe is remote. A signer reads it, so it is a signable literal.
     pub fn url(&self) -> Result<&'a [u8], SpecError> {
         self.text(self.fixed().url)
+    }
+
+    #[inline]
+    pub fn post_conditions(&self) -> Result<&'a [PostConditionV1], SpecError> {
+        self.table(self.fixed().post_conditions)
+    }
+
+    #[inline]
+    pub fn addresses(&self) -> Result<&'a [Address], SpecError> {
+        self.table(self.fixed().addresses)
+    }
+
+    #[inline]
+    pub fn literals(&self) -> Result<&'a [LiteralV1], SpecError> {
+        self.table(self.fixed().literals)
     }
 
     pub fn applies(&self) -> Result<&'a [AppliesV1], SpecError> {

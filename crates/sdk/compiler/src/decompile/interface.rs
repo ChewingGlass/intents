@@ -24,13 +24,12 @@ pub fn decompile_interface(bytes: &[u8], organizations: &Organizations) -> Resul
             input_entry(input, name, Described { kind: interface.input_kind(index)?, unit, source }, &names)
         })
         .collect::<Result<_, _>>()?;
-    let suggestions = Some(interface.suggestions())
-        .filter(|suggestions| suggestions.owner != intents_spec::Address::default())
-        .map(|suggestions| {
-            let owner =
-                organizations.get(&suggestions.owner).ok_or(DecompileError::UnknownPublisher(suggestions.owner))?;
+    let suggestions = Some(*interface.suggestions_owner())
+        .filter(|owner| *owner != intents_spec::Address::default())
+        .map(|owner| {
+            let owner = organizations.get(&owner).ok_or(DecompileError::UnknownPublisher(owner))?;
 
-            Ok::<_, DecompileError>(Value::from(format!("{owner}/{}", super::utf8(interface.text(suggestions.name)?)?)))
+            Ok::<_, DecompileError>(Value::from(format!("{owner}/{}", super::utf8(interface.suggestions_name()?)?)))
         })
         .transpose()?;
 
@@ -66,7 +65,7 @@ pub fn decompile_interface(bytes: &[u8], organizations: &Organizations) -> Resul
 
     let reads = super::sources::reads(&interface, &names, organizations)?;
     let keywords: Vec<Value> = interface
-        .keywords()?
+        .keyword_texts()?
         .map(|keyword| Ok::<_, DecompileError>(Value::from(super::utf8(keyword?)?)))
         .collect::<Result<_, _>>()?;
 

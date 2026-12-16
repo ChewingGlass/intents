@@ -64,7 +64,7 @@ pub fn check_minor_successor(earlier: &Interface<'_>, later: &Interface<'_>) -> 
         return Err(CompatError::NotSuccessor);
     }
 
-    if earlier.fixed().flags != later.fixed().flags {
+    if earlier.fixed().body.flags != later.fixed().body.flags {
         return Err(CompatError::Flags);
     }
 
@@ -76,8 +76,7 @@ pub fn check_minor_successor(earlier: &Interface<'_>, later: &Interface<'_>) -> 
 
     let (earlier_outputs, later_outputs) = (earlier.outputs()?, later.outputs()?);
     let same_outputs = earlier_outputs.len() == later_outputs.len()
-        && pair.prefix(earlier_outputs, later_outputs, Pair::same_output)?
-        && pair.same_output_mints(earlier_outputs.len())?;
+        && pair.prefix(earlier_outputs, later_outputs, Pair::same_output)?;
     check(same_outputs, CompatError::Outputs)?;
 
     let landed = pair.prefix(earlier.landed_outputs()?, later.landed_outputs()?, Pair::same_landed)?;
@@ -139,16 +138,9 @@ impl Pair<'_, '_> {
     }
 
     fn same_output(self, first: &OutputV1, second: &OutputV1) -> Result<bool, SpecError> {
-        Ok(self.same_text(first.name, second.name)? && first.value_type == second.value_type)
-    }
-
-    fn same_output_mints(self, outputs: usize) -> Result<bool, SpecError> {
-        (0..outputs).try_fold(true, |holds, index| {
-            let index = u8::try_from(index).map_err(|_| SpecError::BadIndex)?;
-            let (first, second) = (self.earlier.output_amount_mint(index)?, self.later.output_amount_mint(index)?);
-
-            Ok(holds && self.same_value(first.into(), second.into())?)
-        })
+        Ok(self.same_text(first.name, second.name)?
+            && first.value_type == second.value_type
+            && self.same_value(first.amount_mint, second.amount_mint)?)
     }
 
     fn same_landed(self, first: &LandedOutputV1, second: &LandedOutputV1) -> Result<bool, SpecError> {

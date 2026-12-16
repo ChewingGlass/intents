@@ -2,7 +2,7 @@
 //! them, and no check reads them. A client's command line lists them.
 
 use super::view::Interface;
-use crate::{SpecError, Text};
+use crate::SpecError;
 
 pub const MAX_KEYWORD_LEN: usize = 24;
 
@@ -65,18 +65,16 @@ pub fn check_keywords<'k>(
 
 impl<'a> Interface<'a> {
     /// Each keyword's text.
-    pub fn keywords(&self) -> Result<impl Iterator<Item = Result<&'a [u8], SpecError>> + Clone + '_, SpecError> {
-        let entries: &'a [Text] = self.table(self.fixed().keywords)?;
-
-        Ok(entries.iter().map(|entry| self.text(*entry)))
+    pub fn keyword_texts(&self) -> Result<impl Iterator<Item = Result<&'a [u8], SpecError>> + Clone + '_, SpecError> {
+        Ok(self.keywords()?.iter().map(|entry| self.text(*entry)))
     }
 
     pub(super) fn check_keywords(&self) -> Result<(), SpecError> {
-        let keywords = self.keywords()?;
+        let keywords = self.keyword_texts()?;
         keywords.clone().try_for_each(|keyword| keyword.map(|_| ()))?;
         let texts = keywords.map(|keyword| keyword.unwrap_or_default());
 
-        check_keywords(texts, self.text(self.fixed().display)?).map_err(|_| SpecError::BadText)
+        check_keywords(texts, self.display()?.as_bytes()).map_err(|_| SpecError::BadText)
     }
 }
 

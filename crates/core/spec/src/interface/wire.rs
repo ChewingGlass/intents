@@ -1,14 +1,8 @@
-//! The interface document as it is stored, and the decoders of its entries.
+//! The entries of an interface's tables, and their decoders.
 
 use bytemuck::{Pod, Zeroable};
 
-use super::intent_checks::IntentCheckV1;
-use super::sources::{InputSourceV1, InterfaceReadV1, ReadInputV1};
-use super::witnesses::WitnessSourceV1;
-use crate::{
-    Address, DocumentHeaderV1, DocumentIdV1, LiteralV1, PoolRefV1, PostConditionV1, SpecError, Table, Text, ValueRef,
-    ValueRefV1, ValueType,
-};
+use crate::{SpecError, Text, ValueRef, ValueRefV1, ValueType};
 
 pub(crate) const INPUT_SIGNER: u8 = 1;
 pub(crate) const INPUT_OPTIONAL: u8 = 2;
@@ -28,41 +22,6 @@ pub enum Rank {
     Higher,
     Lower,
 }
-
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
-pub struct InterfaceDocV1 {
-    pub header: DocumentHeaderV1,
-    pub id: DocumentIdV1,
-    pub name: Text,
-    pub display: Text,
-    pub inputs: Table<InputV1>,
-    pub outputs: Table<OutputV1>,
-    pub post_conditions: Table<PostConditionV1>,
-    pub addresses: Table<Address>,
-    pub literals: Table<LiteralV1>,
-    /// One `ValueRefV1` for each output, in order: the mint of its `amount` display, or source
-    /// `None`.
-    pub output_amount_mints: Table<ValueRefV1>,
-    pub landed_outputs: Table<LandedOutputV1>,
-    pub suggestions: InterfaceSuggestionsV1,
-    pub reads: Table<InterfaceReadV1>,
-    pub read_inputs: Table<ReadInputV1>,
-    pub input_sources: Table<InputSourceV1>,
-    pub keywords: Table<Text>,
-    pub witness_sources: Table<WitnessSourceV1>,
-    pub intent_checks: Table<IntentCheckV1>,
-    pub pool: PoolRefV1,
-    /// [`INTERFACE_READ`], or zero.
-    pub flags: u8,
-}
-
-const _: () = assert!(core::mem::size_of::<InterfaceDocV1>() == 169);
-const _: () = assert!(core::mem::align_of::<InterfaceDocV1>() == 1);
-const _: () = assert!(core::mem::offset_of!(InterfaceDocV1, output_amount_mints) == 101);
-const _: () = assert!(core::mem::offset_of!(InterfaceDocV1, suggestions) == 107);
-const _: () = assert!(core::mem::offset_of!(InterfaceDocV1, reads) == 146);
-const _: () = assert!(core::mem::offset_of!(InterfaceDocV1, pool) == 164);
 
 /// The interface reads chain state and builds no instructions (`DESIGN.md`, 4.20).
 pub const INTERFACE_READ: u8 = 1;
@@ -93,6 +52,8 @@ pub struct InputV1 {
 pub struct OutputV1 {
     pub name: Text,
     pub value_type: u8,
+    /// The mint for an `amount` display, or source `None`.
+    pub amount_mint: ValueRefV1,
 }
 
 impl InputV1 {
@@ -163,10 +124,10 @@ impl InputV1 {
 
 impl OutputV1 {
     #[cfg(not(target_os = "solana"))]
-    pub fn new(name: Text, value_type: ValueType, optional: bool) -> Self {
+    pub fn new(name: Text, value_type: ValueType, optional: bool, amount_mint: ValueRefV1) -> Self {
         let flag = if optional { OUTPUT_OPTIONAL } else { 0 };
 
-        Self { name, value_type: u8::from(value_type) | flag }
+        Self { name, value_type: u8::from(value_type) | flag, amount_mint }
     }
 
     pub fn value_type(&self) -> Result<ValueType, SpecError> {
@@ -178,22 +139,14 @@ impl OutputV1 {
     pub fn optional(&self) -> bool {
         self.value_type & OUTPUT_OPTIONAL != 0
     }
+
+    pub fn amount_mint(&self) -> Result<ValueRef, SpecError> {
+        ValueRef::try_from(self.amount_mint)
+    }
 }
 
 /// Marks an output's value type as optional.
 pub const OUTPUT_OPTIONAL: u8 = 0x40;
-
-/// The labels list that suggests values for the inputs, and the kind of entry that each input takes. A UI lists them. No message prints them, because the
-/// list's owner can change them (`DESIGN.md`, 4.5).
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
-pub struct InterfaceSuggestionsV1 {
-    /// The organization that owns the list, or zero when the interface names none.
-    pub owner: crate::Address,
-    /// The list's name. Its SHA-256 is a seed of the list's address.
-    pub name: Text,
-    pub input_kinds: Table<InputKindV1>,
-}
 
 /// The kind of the suggestions for one input, such as `kamino.vault`, or the kind of one output.
 #[repr(C)]
@@ -225,9 +178,8 @@ mod tests {
     #[test]
     fn layouts_are_pinned() {
         assert_eq!(size_of::<InputV1>(), 8);
-        assert_eq!(size_of::<OutputV1>(), 5);
+        assert_eq!(size_of::<OutputV1>(), 7);
         assert_eq!(size_of::<LandedOutputV1>(), 7);
-        assert_eq!(size_of::<InterfaceSuggestionsV1>(), 39);
         assert_eq!(size_of::<InputKindV1>(), 5);
     }
 

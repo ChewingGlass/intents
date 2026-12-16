@@ -2828,9 +2828,19 @@ name = "intents-spec"
 version = "0.1.0"
 dependencies = [
  "bytemuck",
+ "intents-spec-derive",
  "proptest",
  "sha2 0.11.1",
  "solana-address 2.7.0",
+]
+
+[[package]]
+name = "intents-spec-derive"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]

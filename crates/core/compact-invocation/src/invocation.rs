@@ -15,7 +15,7 @@ const _: () = {
     assert!(core::mem::size_of::<DocumentIdV1>() == ID_LEN);
     assert!(DocumentHeaderV1::LEN == 8);
     assert!(core::mem::offset_of!(IntentDocV1, flags) == INTENT_PREFIX_LEN);
-    assert!(core::mem::offset_of!(InterfaceDocV1, id) == DocumentHeaderV1::LEN);
+    assert!(core::mem::offset_of!(InterfaceDocV1, body.id) == DocumentHeaderV1::LEN);
     assert!(core::mem::offset_of!(ImplementationDocV1, id) == DocumentHeaderV1::LEN);
 };
 

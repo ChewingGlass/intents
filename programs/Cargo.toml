@@ -81,6 +81,9 @@ overflow-checks = true
 [profile.release.package.intents-render]
 overflow-checks = true
 
+[profile.release.package.intents-spec-derive]
+overflow-checks = true
+
 [profile.release.package.intents-spec]
 overflow-checks = true
 

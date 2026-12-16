@@ -208,7 +208,7 @@ fn keywords_are_lowercase_words_other_than_the_verb() {
     let keywords = |words: &str| edit(TOKEN_TRANSFER, r#"["pay", "transfer"]"#, words);
     let compiled = publishers().compile_interface(TOKEN_TRANSFER).unwrap().bytes.clone();
     let interface = Interface::parse(&compiled).unwrap();
-    let words: Vec<&[u8]> = interface.keywords().unwrap().map(Result::unwrap).collect();
+    let words: Vec<&[u8]> = interface.keyword_texts().unwrap().map(Result::unwrap).collect();
     assert_eq!(words, [&b"pay"[..], b"transfer"]);
 
     for refused in

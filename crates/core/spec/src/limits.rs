@@ -1,12 +1,12 @@
 //! The limits of `DESIGN.md` 4.9. The compiler and the registry's `publish` both check them here,
 //! so the two cannot disagree. A document that needs more uses a builder.
 //!
-//! Each check destructures every fixed part with no `..`, so a table that a later version adds does
-//! not compile until it has a limit.
+//! A derived kind checks its limits with the `check_limits` that its declaration generates. Each
+//! other check destructures every fixed part with no `..`, so a table that a later version adds
+//! does not compile until it has a limit.
 
-use crate::interface::InterfaceSuggestionsV1;
-use crate::wire::{CircuitDocV1, ImplementationDocV1, InterfaceDocV1};
-use crate::{Circuit, Implementation, Interface, PoolRefV1, SpecError, Text};
+use crate::wire::{CircuitDocV1, ImplementationDocV1};
+use crate::{Circuit, Implementation, PoolRefV1, SpecError, Text};
 
 pub const DOCUMENT_BYTES: usize = 10_000;
 pub const POOL_BYTES: usize = 4_096;
@@ -65,26 +65,26 @@ impl From<SpecError> for LimitError {
 }
 
 /// A table's entries, a pool range's bytes, or a template's bytes, and its limit.
-struct Bound {
+pub(crate) struct Bound {
     what: &'static str,
     count: usize,
     limit: usize,
 }
 
 impl Bound {
-    fn table(what: &'static str, count: u8, limit: usize) -> Self {
+    pub(crate) fn table(what: &'static str, count: u8, limit: usize) -> Self {
         Self { what, count: usize::from(count), limit }
     }
 
-    fn bytes(what: &'static str, text: &Text, limit: usize) -> Self {
+    pub(crate) fn text(what: &'static str, text: &Text, limit: usize) -> Self {
         Self { what, count: usize::from(text.len()), limit }
     }
 
-    fn pool(pool: &PoolRefV1) -> Self {
+    pub(crate) fn pool(pool: &PoolRefV1) -> Self {
         Self { what: "bytes in the pool", count: usize::from(pool.len.get()), limit: POOL_BYTES }
     }
 
-    fn check(self) -> Result<(), LimitError> {
+    pub(crate) fn check(self) -> Result<(), LimitError> {
         match self.count <= self.limit {
             true => Ok(()),
             false => Err(LimitError::Exceeded(Exceeded { what: self.what, count: self.count, limit: self.limit })),
@@ -92,54 +92,8 @@ impl Bound {
     }
 }
 
-fn check_all(bounds: impl IntoIterator<Item = Bound>) -> Result<(), LimitError> {
+pub(crate) fn check_all(bounds: impl IntoIterator<Item = Bound>) -> Result<(), LimitError> {
     bounds.into_iter().try_for_each(Bound::check)
-}
-
-pub fn check_interface(interface: &Interface<'_>) -> Result<(), LimitError> {
-    let InterfaceDocV1 {
-        header: _,
-        id: _,
-        name,
-        display,
-        inputs,
-        outputs,
-        post_conditions,
-        addresses,
-        literals,
-        output_amount_mints,
-        landed_outputs,
-        suggestions: InterfaceSuggestionsV1 { owner: _, name: suggestions_name, input_kinds },
-        reads,
-        read_inputs,
-        input_sources,
-        keywords,
-        witness_sources,
-        intent_checks,
-        pool,
-        flags: _,
-    } = interface.fixed();
-
-    check_all([
-        Bound::bytes("bytes of the name", name, TEMPLATE_BYTES),
-        Bound::bytes("bytes of the display", display, TEMPLATE_BYTES),
-        Bound::table("inputs", inputs.count(), INPUTS),
-        Bound::table("outputs", outputs.count(), OUTPUTS),
-        Bound::table("post conditions", post_conditions.count(), POST_CONDITIONS),
-        Bound::table("addresses", addresses.count(), ADDRESSES),
-        Bound::table("literals", literals.count(), LITERALS),
-        Bound::table("output displays", output_amount_mints.count(), OUTPUTS),
-        Bound::table("landed outputs", landed_outputs.count(), OUTPUTS),
-        Bound::bytes("bytes of the suggestions' name", suggestions_name, TEMPLATE_BYTES),
-        Bound::table("input kinds", input_kinds.count(), INPUTS),
-        Bound::table("reads", reads.count(), READS),
-        Bound::table("read inputs", read_inputs.count(), READ_INPUTS),
-        Bound::table("input sources", input_sources.count(), INPUTS),
-        Bound::table("keywords", keywords.count(), KEYWORDS),
-        Bound::table("witness sources", witness_sources.count(), OUTPUTS),
-        Bound::table("intent checks", intent_checks.count(), OUTPUTS),
-        Bound::pool(pool),
-    ])
 }
 
 pub fn check_implementation(implementation: &Implementation<'_>) -> Result<(), LimitError> {
@@ -190,9 +144,9 @@ pub fn check_implementation(implementation: &Implementation<'_>) -> Result<(), L
     } = implementation.fixed();
 
     check_all([
-        Bound::bytes("bytes of the name", name, TEMPLATE_BYTES),
-        Bound::bytes("bytes of the message", message, TEMPLATE_BYTES),
-        Bound::bytes("bytes of the URL", url, TEMPLATE_BYTES),
+        Bound::text("bytes of the name", name, TEMPLATE_BYTES),
+        Bound::text("bytes of the message", message, TEMPLATE_BYTES),
+        Bound::text("bytes of the URL", url, TEMPLATE_BYTES),
         Bound::table("applies checks", applies.count(), APPLIES),
         Bound::table("applies messages", applies_messages.count(), APPLIES),
         Bound::table("post conditions", post_conditions.count(), POST_CONDITIONS),
@@ -236,7 +190,7 @@ pub fn check_implementation(implementation: &Implementation<'_>) -> Result<(), L
     implementation
         .names()?
         .iter()
-        .try_for_each(|name| Bound::bytes("bytes of a name's label", &name.label, TEMPLATE_BYTES).check())
+        .try_for_each(|name| Bound::text("bytes of a name's label", &name.label, TEMPLATE_BYTES).check())
 }
 
 /// The limits of what the client-hint tables hold. `publish` bounds only their counts.
@@ -245,7 +199,7 @@ pub fn check_implementation_hints(implementation: &Implementation<'_>) -> Result
     implementation
         .outcomes()?
         .iter()
-        .try_for_each(|outcome| Bound::bytes("bytes of an outcome's message", &outcome.message, TEMPLATE_BYTES).check())
+        .try_for_each(|outcome| Bound::text("bytes of an outcome's message", &outcome.message, TEMPLATE_BYTES).check())
 }
 
 pub fn check_circuit(circuit: &Circuit<'_>) -> Result<(), LimitError> {
@@ -262,7 +216,7 @@ pub fn check_circuit(circuit: &Circuit<'_>) -> Result<(), LimitError> {
     } = circuit.fixed();
 
     check_all([
-        Bound::bytes("bytes of the name", name, TEMPLATE_BYTES),
+        Bound::text("bytes of the name", name, TEMPLATE_BYTES),
         Bound::table("sources", sources.count(), SOURCES),
         Bound::pool(pool),
     ])

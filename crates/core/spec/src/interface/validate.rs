@@ -1,17 +1,15 @@
-//! The checks that `publish` runs. The client-hint tables are opaque bytes here: each lies inside
-//! the document, and `limits` bounds its count. `hints.rs` checks what they hold, off chain.
+//! The checks that `publish` runs. The client-hint tables are opaque bytes here: the layout check
+//! puts each inside the document, and `check_limits` bounds its count. `hints.rs` checks what they
+//! hold, off chain.
 
-use super::intent_checks::IntentCheckV1;
-use super::sources::{InterfaceReadV1, ReadInputV1};
 use super::view::{AmountUnit, Interface};
 use super::wire::{
-    InputKindV1, InputV1, LandedOutputV1, OutputV1, INPUT_NO_EFFECT, INPUT_OPTIONAL, INPUT_RANK_HIGHER,
-    INPUT_RANK_LOWER, INPUT_SIGNER, INTERFACE_READ,
+    InputV1, OutputV1, INPUT_NO_EFFECT, INPUT_OPTIONAL, INPUT_RANK_HIGHER, INPUT_RANK_LOWER, INPUT_SIGNER,
+    INTERFACE_READ,
 };
-use super::witnesses::WitnessSourceV1;
 use crate::counts::Counts;
 use crate::post_condition::check_post_condition;
-use crate::{BaseType, PostConditionV1, SpecError, Stater, Text, ValueRef, ValueSource, ValueType};
+use crate::{BaseType, PostConditionV1, SpecError, Stater, ValueRef, ValueSource, ValueType};
 
 impl<'a> Interface<'a> {
     /// Reads an interface with the checks of `publish`, which skip what the client hints hold. A
@@ -36,6 +34,7 @@ impl<'a> Interface<'a> {
     }
 
     pub(super) fn validate_without_hints(&self) -> Result<(), SpecError> {
+        self.check_layout()?;
         crate::name::check_id_part(self.name()?)?;
 
         let inputs = self.inputs()?;
@@ -57,7 +56,6 @@ impl<'a> Interface<'a> {
         self.check_read()?;
         self.check_output_displays(counts)?;
         self.check_display_coverage()?;
-        self.check_hint_tables()?;
         self.literals()?.iter().try_for_each(|literal| {
             if matches!(ValueType::try_from(literal.value_type)?.base, BaseType::Intent | BaseType::StatedIntent) {
                 return Err(SpecError::BadCode);
@@ -70,7 +68,7 @@ impl<'a> Interface<'a> {
     /// A read moves nothing and no one signs it, so it has no postcondition and no signer. Its
     /// outputs are what it reads, so it has at least one, and no intent output.
     fn check_read(&self) -> Result<(), SpecError> {
-        let flags = self.fixed().flags;
+        let flags = self.fixed().body.flags;
 
         if flags & !INTERFACE_READ != 0 {
             return Err(SpecError::BadCode);
@@ -95,17 +93,10 @@ impl<'a> Interface<'a> {
         Ok(())
     }
 
-    /// The table names one display for each output.
     fn check_output_displays(&self, counts: Counts) -> Result<(), SpecError> {
-        let outputs = self.outputs()?;
-
-        if usize::from(self.fixed().output_amount_mints.count()) != outputs.len() {
-            return Err(SpecError::BadCode);
-        }
-
-        outputs.iter().zip(0u8..).try_for_each(|(output, index)| {
-            self.check_amount_mint(counts, output.value_type()?, self.output_amount_mint(index)?)
-        })
+        self.outputs()?
+            .iter()
+            .try_for_each(|output| self.check_amount_mint(counts, output.value_type()?, output.amount_mint()?))
     }
 
     /// A client can offer every input: the display names it, the client fills it, or it is an
@@ -197,22 +188,6 @@ impl<'a> Interface<'a> {
         }
     }
 
-    /// Each client-hint table lies inside the document.
-    fn check_hint_tables(&self) -> Result<(), SpecError> {
-        let fixed = self.fixed();
-
-        self.text(fixed.suggestions.name)?;
-        self.table::<InputKindV1>(fixed.suggestions.input_kinds)?;
-        self.table::<LandedOutputV1>(fixed.landed_outputs)?;
-        self.table::<InterfaceReadV1>(fixed.reads)?;
-        self.table::<ReadInputV1>(fixed.read_inputs)?;
-        self.table::<Text>(fixed.keywords)?;
-        self.table::<WitnessSourceV1>(fixed.witness_sources)?;
-        self.table::<IntentCheckV1>(fixed.intent_checks)?;
-
-        Ok(())
-    }
-
     /// An intent output is one intent, never a list of them. A read's `intent` output holds a stated
     /// intent's document, such as the intent that a multisig's transaction stores.
     fn check_output(&self, output: &OutputV1) -> Result<(), SpecError> {
@@ -270,6 +245,7 @@ impl<'a> Interface<'a> {
 
 #[cfg(test)]
 mod tests {
+    use crate::limits::{Exceeded, LimitError};
     use crate::test_support::InterfaceFixture;
     use crate::wire::{InputSourceV1, InterfaceDocV1};
     use crate::{CheckKind, Interface, SpecError, ValueRefV1};
@@ -300,15 +276,60 @@ mod tests {
         assert_eq!(publish(&fixture), Err(SpecError::BadCode));
     }
 
+    /// The bytes of the token transfer fixture, with `change` applied to its fixed part.
+    fn changed(change: impl FnOnce(&mut InterfaceDocV1)) -> Vec<u8> {
+        let mut bytes = InterfaceFixture::token_transfer().build();
+        change(bytemuck::from_bytes_mut(&mut bytes[..size_of::<InterfaceDocV1>()]));
+
+        bytes
+    }
+
     /// A hint table is opaque at `publish`, but it must lie inside the document.
     #[test]
     fn publish_refuses_a_hint_table_outside_the_document() {
-        let mut bytes = InterfaceFixture::token_transfer().build();
-        let end = u16::try_from(bytes.len()).unwrap();
-        let fixed: &mut InterfaceDocV1 = bytemuck::from_bytes_mut(&mut bytes[..size_of::<InterfaceDocV1>()]);
-        fixed.witness_sources = crate::Table::new(end, 1);
+        let end = u16::try_from(InterfaceFixture::token_transfer().build().len()).unwrap();
+        let bytes = changed(|fixed| fixed.body.witness_sources = crate::Table::new(end, 1));
 
-        assert_eq!(Interface::parse_without_hints(&bytes).err(), Some(SpecError::OutOfBounds));
+        assert_eq!(Interface::parse_without_hints(&bytes).err(), Some(SpecError::NotCanonical));
+    }
+
+    /// Two tables that hold the same bytes pass the bounds checks, so only the layout check
+    /// refuses them.
+    #[test]
+    fn publish_refuses_a_table_that_aliases_another() {
+        let bytes = changed(|fixed| fixed.body.outputs = crate::Table::new(fixed.body.inputs.offset(), 1));
+
+        assert_eq!(Interface::parse_without_hints(&bytes).err(), Some(SpecError::NotCanonical));
+    }
+
+    #[test]
+    fn publish_refuses_a_reserved_byte_that_is_not_zero() {
+        let bytes = changed(|fixed| fixed.reserved[7] = 1);
+
+        assert_eq!(Interface::parse_without_hints(&bytes).err(), Some(SpecError::NotCanonical));
+        assert!(Interface::parse_published(&bytes).is_ok());
+    }
+
+    #[test]
+    fn publish_refuses_a_pool_that_does_not_end_the_document() {
+        let mut bytes = changed(|fixed| fixed.header.body_len = crate::PodU16::new(fixed.header.body_len.get() + 1));
+        bytes.push(0);
+
+        assert_eq!(Interface::parse_without_hints(&bytes).err(), Some(SpecError::NotCanonical));
+    }
+
+    /// The derived limit check names the table by its field.
+    #[test]
+    fn check_limits_refuses_a_table_over_its_limit() {
+        let mut fixture = InterfaceFixture::token_transfer();
+        assert_eq!(Interface::parse(&fixture.build()).unwrap().check_limits(), Ok(()));
+
+        fixture.keywords = vec![crate::Text::default(); crate::limits::KEYWORDS + 1];
+        let bytes = fixture.build();
+        let exceeded =
+            Exceeded { what: "keywords", count: crate::limits::KEYWORDS + 1, limit: crate::limits::KEYWORDS };
+
+        assert_eq!(Interface::parse_published(&bytes).unwrap().check_limits(), Err(LimitError::Exceeded(exceeded)));
     }
 
     #[test]

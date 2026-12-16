@@ -9,6 +9,7 @@ rust-version.workspace = true
 
 [dependencies]
 bytemuck.workspace = true
+intents-spec-derive = { path = "../spec-derive" }
 
 [dev-dependencies]
 proptest.workspace = true

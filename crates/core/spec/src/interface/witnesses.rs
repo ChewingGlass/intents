@@ -5,9 +5,10 @@
 
 use bytemuck::{Pod, Zeroable};
 
+use super::table::{Outputs, Reads};
 #[cfg(not(target_os = "solana"))]
 use super::view::Interface;
-use crate::layout::{Index, Outputs, Reads};
+use crate::layout::Index;
 use crate::Text;
 #[cfg(not(target_os = "solana"))]
 use crate::{repeat::repeated_after, BaseType, SpecError, ValueType};
@@ -28,10 +29,6 @@ const _: () = assert!(core::mem::align_of::<WitnessSourceV1>() == 1);
 
 #[cfg(not(target_os = "solana"))]
 impl<'a> Interface<'a> {
-    pub fn witness_sources(&self) -> Result<&'a [WitnessSourceV1], SpecError> {
-        self.table(self.fixed().witness_sources)
-    }
-
     /// The source of the witness of output `output`, or `None` when the caller states it.
     pub fn witness_source(&self, output: u8) -> Result<Option<&'a WitnessSourceV1>, SpecError> {
         Ok(self.witness_sources()?.iter().find(|source| u8::from(source.output) == output))

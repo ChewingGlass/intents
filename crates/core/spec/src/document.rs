@@ -1,10 +1,10 @@
 use bytemuck::{Pod, Zeroable};
 
 use crate::code::wire_code;
-use crate::layout::{Index, Range, Table, TableOf, Text};
+use crate::layout::{Range, Table, TableOf, Text};
 use crate::name::{DocumentName, NameHasher};
 use crate::region::Region;
-use crate::{Address, LiteralV1, PodU16, PoolRefV1, PostConditionV1, SpecError};
+use crate::{Address, LiteralV1, PodU16, PoolRefV1, SpecError};
 
 pub const MAGIC: [u8; 4] = *b"INTN";
 /// The one version of the spec. A reader refuses any other, because a field that it does not know
@@ -93,12 +93,8 @@ pub trait NamedPart: FixedPart {
 }
 
 /// The fixed part of an interface or an implementation: a document that the registry publishes,
-/// and that states postconditions with its own addresses and literals.
+/// and that states postconditions with its own literals.
 pub trait RecipePart: NamedPart {
-    fn post_conditions(&self) -> Table<PostConditionV1>;
-
-    fn addresses(&self) -> Table<Address>;
-
     fn literals(&self) -> Table<LiteralV1>;
 }
 
@@ -140,6 +136,11 @@ impl<'a, T: FixedPart> DocumentView<'a, T> {
         self.fixed
     }
 
+    /// The length of the whole document, header included.
+    pub(crate) fn len(&self) -> usize {
+        self.bytes.len()
+    }
+
     /// Bytes of the pool, such as a name, a template, or a literal.
     pub fn text(&self, text: Text) -> Result<&'a [u8], SpecError> {
         Region::new(self.bytes).pool(self.fixed.pool())?.get(text)
@@ -157,7 +158,8 @@ impl<'a, T: FixedPart> DocumentView<'a, T> {
     }
 
     /// The entry at `index` in the table that its marker names.
-    pub(crate) fn entry<M: TableOf<T>>(&self, index: Index<M>) -> Result<&'a M::Entry, SpecError> {
+    #[cfg(not(target_os = "solana"))]
+    pub(crate) fn entry<M: TableOf<T>>(&self, index: crate::Index<M>) -> Result<&'a M::Entry, SpecError> {
         self.table(M::table(self.fixed))?.get(usize::from(index)).ok_or(SpecError::BadIndex)
     }
 }
@@ -194,18 +196,6 @@ impl<'a, T: RecipePart> DocumentView<'a, T> {
         Self::read(bytes)
     }
 
-    pub fn post_conditions(&self) -> Result<&'a [PostConditionV1], SpecError> {
-        self.table(self.fixed.post_conditions())
-    }
-
-    pub fn addresses(&self) -> Result<&'a [Address], SpecError> {
-        self.table(self.fixed.addresses())
-    }
-
-    pub fn literals(&self) -> Result<&'a [LiteralV1], SpecError> {
-        self.table(self.fixed.literals())
-    }
-
     /// The bytes of literal `index`.
     pub fn literal(&self, index: u8) -> Result<&'a [u8], SpecError> {
         self.text(self.literal_entry(index)?.bytes)
@@ -219,7 +209,7 @@ impl<'a, T: RecipePart> DocumentView<'a, T> {
     }
 
     fn literal_entry(&self, index: u8) -> Result<&'a LiteralV1, SpecError> {
-        self.literals()?.get(usize::from(index)).ok_or(SpecError::BadIndex)
+        self.table(self.fixed.literals())?.get(usize::from(index)).ok_or(SpecError::BadIndex)
     }
 }
 

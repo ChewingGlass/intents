@@ -11,9 +11,7 @@ use intents_spec::layout::Addresses;
 use intents_spec::wire::{DocumentHeaderV1, DocumentKind, PodU16, PoolRefV1};
 use intents_spec::{Address, Range, Table, Text};
 
-/// A field that a value did not fit, such as `a table's count`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Overflow(pub &'static str);
+pub use intents_spec::layout::Overflow;
 
 /// The first overflow, which [`Writer::finish`] reports.
 #[derive(Clone, Copy, Debug, Default)]
@@ -55,6 +53,11 @@ impl Pool {
     pub fn len(&self) -> usize {
         self.bytes.len()
     }
+
+    /// The pool's bytes, or the first offset or length that did not fit.
+    pub fn bytes(&self) -> Result<&[u8], Overflow> {
+        self.overflowed.0.map_or(Ok(&self.bytes), Err)
+    }
 }
 
 /// The addresses table. An address that is already in the table keeps its index.
@@ -85,6 +88,11 @@ impl AddressTable {
 
     pub fn as_slice(&self) -> &[Address] {
         &self.addresses
+    }
+
+    /// The table, or the first index that did not fit.
+    pub fn entries(&self) -> Result<&[Address], Overflow> {
+        self.overflowed.0.map_or(Ok(&self.addresses), Err)
     }
 }
 

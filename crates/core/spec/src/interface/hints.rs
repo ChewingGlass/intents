@@ -88,7 +88,7 @@ impl Interface<'_> {
 
     /// Each input and each output names one kind at most, as a kind of a labels list spells it.
     fn check_input_kinds(&self, counts: Counts) -> Result<(), SpecError> {
-        core::str::from_utf8(self.text(self.suggestions().name)?).map_err(|_| SpecError::BadCode)?;
+        core::str::from_utf8(self.suggestions_name()?).map_err(|_| SpecError::BadCode)?;
 
         let inputs = counts.inputs.unwrap_or_default();
         let outputs = counts.outputs.unwrap_or_default();

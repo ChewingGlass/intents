@@ -1,0 +1,20 @@
+[package]
+name = "intents-spec-derive"
+description = "The Document derive of intents-spec: a document's stored layout from one declaration"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[lib]
+proc-macro = true
+
+# The derive runs at compile time only, so no program links these.
+[dependencies]
+proc-macro2 = "=1.0.107"
+quote = "=1.0.47"
+syn = "=2.0.119"
+
+[lints]
+workspace = true

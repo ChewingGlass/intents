@@ -1,0 +1,68 @@
+//! Kani harnesses: for symbolic bytes, a table read, the derived accessors of an interface and
+//! `parse_published` never panic, and each returns only a slice inside the bytes. The derived code
+//! of every kind is the same bounds-checked slice code, so these harnesses cover its shape.
+
+use bytemuck::Pod;
+
+use super::{Table, Text};
+use crate::region::Region;
+use crate::wire::{InterfaceDocV1, InterfaceReadV1};
+use crate::Interface;
+
+/// The bytes that `found` holds lie inside `bytes`.
+fn assert_inside<T: Pod>(found: &[T], bytes: &[u8]) {
+    let (found, bytes) = (bytemuck::cast_slice::<T, u8>(found).as_ptr_range(), bytes.as_ptr_range());
+
+    assert!(bytes.start <= found.start && found.end <= bytes.end);
+}
+
+fn check<T: Pod>(read: Result<&[T], crate::SpecError>, bytes: &[u8]) {
+    if let Ok(found) = read {
+        assert_inside(found, bytes);
+    }
+}
+
+#[kani::proof]
+fn a_table_read_stays_inside_the_bytes() {
+    let bytes: [u8; 64] = kani::any();
+    let len: usize = kani::any();
+    kani::assume(len <= bytes.len());
+    let region = bytes.get(..len).unwrap_or_default();
+    let table = Table::<[u8; 3]>::new(kani::any(), kani::any());
+
+    check(Region::new(region).table(table), region);
+}
+
+const INTERFACE_LEN: usize = core::mem::size_of::<InterfaceDocV1>() + 16;
+
+#[kani::proof]
+#[kani::unwind(20)]
+fn the_interface_accessors_stay_inside_the_bytes() {
+    let bytes: [u8; INTERFACE_LEN] = kani::any();
+    let Ok(interface) = Interface::parse_published(&bytes) else { return };
+    let read: InterfaceReadV1 = bytemuck::cast(kani::any::<[u8; 80]>());
+
+    check(interface.inputs(), &bytes);
+    check(interface.outputs(), &bytes);
+    check(interface.post_conditions(), &bytes);
+    check(interface.addresses(), &bytes);
+    check(interface.literals(), &bytes);
+    check(interface.input_sources(), &bytes);
+    check(interface.input_kinds(), &bytes);
+    check(interface.landed_outputs(), &bytes);
+    check(interface.reads(), &bytes);
+    check(interface.read_inputs(&read), &bytes);
+    check(interface.keywords(), &bytes);
+    check(interface.witness_sources(), &bytes);
+    check(interface.intent_checks(), &bytes);
+    check(interface.text(Text::from_bytes(kani::any())), &bytes);
+}
+
+#[kani::proof]
+#[kani::unwind(20)]
+fn the_interface_layout_check_never_panics() {
+    let bytes: [u8; INTERFACE_LEN] = kani::any();
+    let Ok(interface) = Interface::parse_published(&bytes) else { return };
+
+    let _ = interface.check_layout();
+}
