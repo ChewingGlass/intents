@@ -280,7 +280,7 @@ impl RequestIntent<'_> {
 
         Implementation::parse(&compiled.bytes)
             .and_then(|implementation| implementation.output_bindings())
-            .is_ok_and(|bindings| bindings.iter().any(|binding| binding.output == output))
+            .is_ok_and(|bindings| bindings.iter().any(|binding| u8::from(binding.output) == output))
     }
 }
 

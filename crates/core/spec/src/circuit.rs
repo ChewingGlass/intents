@@ -6,9 +6,11 @@ use bytemuck::{Pod, Zeroable};
 
 use crate::code::wire_code;
 use crate::document::{CheckedPart, DocumentView, FixedPart, NamedPart};
+use crate::layout::Checked;
 use crate::{DocumentHeaderV1, DocumentIdV1, DocumentKind, PoolRefV1, ShieldedProtocol, SpecError, Table, Text};
 
 wire_code! {
+    #[derive(bytemuck::CheckedBitPattern, bytemuck::NoUninit)]
     pub enum ProofSystem {
         Groth16Bn254 = 1,
     }
@@ -20,8 +22,8 @@ pub struct CircuitDocV1 {
     pub header: DocumentHeaderV1,
     pub id: DocumentIdV1,
     pub name: Text,
-    pub protocol: u8,
-    pub proof_system: u8,
+    pub protocol: Checked<ShieldedProtocol, 1>,
+    pub proof_system: Checked<ProofSystem, 1>,
     /// The SHA-256 of the proving key set: each key's name, a zero byte, and the key's SHA-256,
     /// sorted by name.
     pub proving_keys: [u8; 32],
@@ -65,11 +67,11 @@ impl NamedPart for CircuitDocV1 {
 
 impl<'a> Circuit<'a> {
     pub fn protocol(&self) -> Result<ShieldedProtocol, SpecError> {
-        ShieldedProtocol::try_from(self.fixed().protocol)
+        self.fixed().protocol.get()
     }
 
     pub fn proof_system(&self) -> Result<ProofSystem, SpecError> {
-        ProofSystem::try_from(self.fixed().proof_system)
+        self.fixed().proof_system.get()
     }
 
     pub fn proving_keys(&self) -> &'a [u8; 32] {
@@ -100,8 +102,8 @@ mod tests {
         let fixed = CircuitDocV1 {
             header: DocumentHeaderV1::new(DocumentKind::Circuit, total).unwrap(),
             name: Text::new(0, u16::try_from(name.len()).unwrap()),
-            protocol: 1,
-            proof_system,
+            protocol: Checked::new(ShieldedProtocol::PrivacyRings),
+            proof_system: Checked::from_bytes([proof_system]),
             sources: Table::new(u16::try_from(fixed_len).unwrap(), 0),
             pool: PoolRefV1 { offset: len(fixed_len), len: len(name.len()) },
             ..Default::default()

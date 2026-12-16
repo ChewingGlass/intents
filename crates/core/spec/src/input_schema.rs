@@ -93,9 +93,13 @@ impl<'a> InputSchema<'a> {
 
     /// An implementation input does not take the name of an interface input (rule 1).
     pub fn check_names(&self) -> Result<(), SpecError> {
+        let implementation_pool = self.implementation.pool()?;
+        let interface_pool = self.interface.pool()?;
+        let interface_inputs = self.interface.inputs()?;
+
         self.implementation.implementation_inputs()?.iter().try_for_each(|input| {
-            let name = self.implementation.text(input.name)?;
-            let taken = self.interface.inputs()?.iter().any(|other| self.interface.text(other.name) == Ok(name));
+            let name = implementation_pool.text(input.name)?;
+            let taken = interface_inputs.iter().any(|other| interface_pool.text(other.name) == Ok(name));
 
             match taken {
                 true => Err(SpecError::NameMismatch),

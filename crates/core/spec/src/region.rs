@@ -56,15 +56,16 @@ impl<'a> Region<'a> {
     }
 }
 
-/// The byte pool of one document. Entries name ranges of it with a `Text`.
+/// The byte pool of one document. Entries name ranges of it with a `Text`. A reader that reads
+/// texts in a loop binds the pool once, so the pool bounds are checked once.
 #[derive(Clone, Copy)]
-pub(crate) struct Pool<'a> {
+pub struct Pool<'a> {
     bytes: &'a [u8],
 }
 
 impl<'a> Pool<'a> {
     #[inline]
-    pub(crate) fn get(self, text: Text) -> Result<&'a [u8], SpecError> {
+    pub fn text(self, text: Text) -> Result<&'a [u8], SpecError> {
         bounded_slice(self.bytes, usize::from(text.offset()), usize::from(text.len()))
     }
 }
@@ -128,7 +129,7 @@ mod tests {
         let region = Region::new(&[9, 9, 5, 6, 7]);
         let pool = region.pool(PoolRefV1 { offset: PodU16::new(2), len: PodU16::new(3) }).unwrap();
 
-        assert_eq!(pool.get(Text::new(1, 2)), Ok(&[6u8, 7][..]));
-        assert!(pool.get(Text::new(2, 2)).is_err());
+        assert_eq!(pool.text(Text::new(1, 2)), Ok(&[6u8, 7][..]));
+        assert!(pool.text(Text::new(2, 2)).is_err());
     }
 }

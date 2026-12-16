@@ -18,7 +18,9 @@ impl CheckedPart for IntentDocV1 {
     fn validate(intent: &Intent<'_>) -> Result<(), SpecError> {
         IntentOptions::from_flags(intent.fixed().flags)?;
 
-        intent.inputs()?.iter().try_for_each(|input| intent.text(*input).map(|_| ()))
+        let pool = intent.pool()?;
+
+        intent.inputs()?.iter().try_for_each(|input| pool.text(*input).map(|_| ()))
     }
 }
 

@@ -11,9 +11,11 @@ use super::segment::Segment;
 use super::view::Implementation;
 use super::wire::{RecipeKind, SegmentV1};
 use crate::code::wire_code;
+use crate::layout::Checked;
 use crate::{SpecError, ValueRef};
 
 wire_code! {
+    #[derive(bytemuck::CheckedBitPattern, bytemuck::NoUninit)]
     pub enum ShieldedProtocol {
         /// Solana Privacy Rings, by Helius.
         PrivacyRings = 1,
@@ -23,7 +25,7 @@ wire_code! {
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
 pub struct ShieldedV1 {
-    pub protocol: u8,
+    pub protocol: Checked<ShieldedProtocol, 1>,
     pub deposits: u8,
     pub withdrawals: u8,
     /// The circuit document that the spender proves with, at its exact version.
@@ -49,7 +51,7 @@ impl Implementation<'_> {
     }
 
     pub fn shielded_protocol(&self) -> Result<Option<ShieldedProtocol>, SpecError> {
-        self.shielded()?.map(|doc| ShieldedProtocol::try_from(doc.protocol)).transpose()
+        self.shielded()?.map(|doc| doc.protocol.get()).transpose()
     }
 
     /// What the instruction at `index` states, or `None` past the last one.

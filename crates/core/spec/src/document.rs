@@ -3,7 +3,7 @@ use bytemuck::{Pod, Zeroable};
 use crate::code::wire_code;
 use crate::layout::{Checked, Range, Table, TableOf, Text};
 use crate::name::{DocumentName, NameHasher};
-use crate::region::Region;
+use crate::region::{Pool, Region};
 use crate::{Address, LiteralV1, PodU16, PoolRefV1, SpecError};
 
 pub const MAGIC: [u8; 4] = *b"INTN";
@@ -145,7 +145,12 @@ impl<'a, T: FixedPart> DocumentView<'a, T> {
     /// Bytes of the pool, such as a name, a template, or a literal.
     #[inline]
     pub fn text(&self, text: Text) -> Result<&'a [u8], SpecError> {
-        Region::new(self.bytes).pool(self.fixed.pool())?.get(text)
+        self.pool()?.text(text)
+    }
+
+    #[inline]
+    pub fn pool(&self) -> Result<Pool<'a>, SpecError> {
+        Region::new(self.bytes).pool(self.fixed.pool())
     }
 
     #[inline]

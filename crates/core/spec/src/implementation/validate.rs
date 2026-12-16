@@ -47,13 +47,14 @@ impl<'a> Implementation<'a> {
         self.validate_recipe_parts()?;
 
         let counts = self.counts()?;
+        let pool = self.pool()?;
 
         self.message()?.check(counts)?;
         self.check_url()?;
-        self.accounts()?
-            .iter()
-            .enumerate()
-            .try_for_each(|(position, account)| self.check_account(counts, position, account))?;
+        self.accounts()?.iter().enumerate().try_for_each(|(position, account)| {
+            pool.text(account.name)?;
+            self.check_account(counts, position, account)
+        })?;
         self.check_stated_payer()?;
         let call = Counts { bumps: self.recipe()? == RecipeKind::Program, ..counts };
         self.instructions()?.iter().try_for_each(|instruction| self.check_instruction(call, instruction))?;
@@ -64,7 +65,7 @@ impl<'a> Implementation<'a> {
             .try_for_each(|condition| self.check_post_condition(counts, condition))?;
 
         self.output_bindings()?.iter().try_for_each(|binding| check_index(binding.account, counts.accounts))?;
-        self.implementation_literals()?.iter().try_for_each(|literal| self.text(literal.bytes).map(|_| ()))?;
+        self.implementation_literals()?.iter().try_for_each(|literal| pool.text(literal.bytes).map(|_| ()))?;
         self.validate_declarations(counts)?;
         self.validate_stated_signers(counts)?;
         self.validate_implementation_inputs()?;
@@ -198,7 +199,6 @@ impl<'a> Implementation<'a> {
     /// An account can name only accounts before it, so resolving the table in order never loops.
     fn check_account(&self, counts: Counts, position: usize, account: &AccountV1) -> Result<(), SpecError> {
         account.flags.known()?;
-        self.text(account.name)?;
 
         let earlier = Counts { accounts: position, ..counts };
 

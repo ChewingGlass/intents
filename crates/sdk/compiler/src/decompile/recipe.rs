@@ -109,7 +109,7 @@ impl Document<'_, '_> {
                 .collect()
         };
 
-        let protocol = match ShieldedProtocol::try_from(doc.protocol)? {
+        let protocol = match doc.protocol.get()? {
             ShieldedProtocol::PrivacyRings => "privacy-rings",
         };
 
@@ -200,7 +200,7 @@ impl Document<'_, '_> {
         let bindings: Map<String, Value> = entries
             .iter()
             .map(|binding| {
-                let output = self.names.output(binding.output)?.to_owned();
+                let output = self.names.output(u8::from(binding.output))?.to_owned();
 
                 Ok((output, Value::from(self.names.account(binding.account)?)))
             })

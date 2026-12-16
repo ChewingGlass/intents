@@ -183,7 +183,8 @@ impl<'r, C: Chain> Context<'r, C> {
 
     /// A static recipe binds each output to the address of an account.
     pub(crate) fn output_address(&self, output: u8) -> Result<&'r Address, EngineError> {
-        let binding = self.documents.implementation.output_bindings()?.iter().find(|binding| binding.output == output);
+        let binding =
+            self.documents.implementation.output_bindings()?.iter().find(|binding| u8::from(binding.output) == output);
         let account = binding.ok_or(EngineError::UnboundOutput { output })?.account.into();
 
         self.addresses.get(account).ok_or(EngineError::Unresolved { account })

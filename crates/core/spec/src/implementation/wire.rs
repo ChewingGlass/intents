@@ -6,7 +6,7 @@ use bytemuck::{Pod, Zeroable};
 use super::account::AddressSource;
 use super::segment::Segment;
 use crate::code::wire_code;
-use crate::layout::{wire_flags, Accounts, Checked, Index, InstructionAccounts, Range, Segments};
+use crate::layout::{wire_flags, Accounts, Checked, Index, InstructionAccounts, Outputs, Range, Segments};
 use crate::{Text, ValueRef};
 
 wire_code! {
@@ -177,8 +177,7 @@ pub struct InstructionV1 {
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Entry)]
 pub struct OutputBindingV1 {
-    /// An output of the interface.
-    pub output: u8,
+    pub output: Index<Outputs>,
     pub account: Index<Accounts>,
 }
 

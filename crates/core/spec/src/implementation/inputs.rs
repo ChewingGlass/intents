@@ -13,6 +13,7 @@ use bytemuck::{Pod, Zeroable};
 use super::view::Implementation;
 use super::wire::RecipeKind;
 use crate::layout::{ImplementationInputs, Index, ReadBindings};
+use crate::region::Pool;
 #[cfg(not(target_os = "solana"))]
 use crate::{
     counts::{check_index, Counts},
@@ -72,7 +73,12 @@ impl<'a> Implementation<'a> {
             return Err(SpecError::BadRecipe);
         }
 
-        inputs.iter().enumerate().try_for_each(|(position, input)| self.check_implementation_input(position, input))?;
+        let pool = self.pool()?;
+
+        inputs
+            .iter()
+            .enumerate()
+            .try_for_each(|(position, input)| check_implementation_input(pool, inputs, position, input))?;
         self.check_message_prints_inputs(inputs.len())
     }
 
@@ -87,36 +93,25 @@ impl<'a> Implementation<'a> {
         self.validate_read_inputs(counts)
     }
 
-    /// An implementation input is optional, is not a signer, and has no amount display. Its name is
-    /// an id part that no earlier implementation input takes.
-    fn check_implementation_input(&self, position: usize, input: &InputV1) -> Result<(), SpecError> {
-        let name = crate::name::check_id_part(self.text(input.name)?)?;
-        let inputs = self.implementation_inputs()?;
-        let repeated = inputs.iter().take(position).any(|other| self.text(other.name) == Ok(name.as_bytes()));
-        let value_type = input.value_type()?;
-        let intent = matches!(value_type.base, BaseType::Intent | BaseType::StatedIntent);
-
-        if repeated || input.flags != InputFlags::OPTIONAL || intent || !input.amount_mint()?.is_none() {
-            return Err(SpecError::BadCode);
-        }
-
-        Ok(())
-    }
-
     /// Rule 3 of implementation inputs: the message prints every implementation input, so the registry refuses
     /// at `publish` an implementation that hides one.
     fn check_message_prints_inputs(&self, count: usize) -> Result<(), SpecError> {
-        let message = self.message()?;
+        if count == 0 {
+            return Ok(());
+        }
 
-        (0..count).try_for_each(|position| {
-            let input = u8::try_from(position).map_err(|_| SpecError::OutOfBounds)?;
-            let printed = message.placeholders().any(|found| found == Ok(Placeholder::ImplementationInput(input)));
+        let printed = self.message()?.placeholders().fold(0u64, |printed, found| {
+            let Ok(Placeholder::ImplementationInput(input)) = found else { return printed };
 
-            match printed {
-                true => Ok(()),
-                false => Err(SpecError::BadIndex),
-            }
-        })
+            printed | 1u64.checked_shl(u32::from(input)).unwrap_or(0)
+        });
+        let count = u32::try_from(count).map_err(|_| SpecError::OutOfBounds)?;
+        let all = 1u64.checked_shl(count).map_or(u64::MAX, |bit| bit.saturating_sub(1));
+
+        match printed & all == all {
+            true => Ok(()),
+            false => Err(SpecError::BadIndex),
+        }
     }
 
     /// Each source is a `from` of a read that the implementation binds, and names an output by an
@@ -140,6 +135,26 @@ impl<'a> Implementation<'a> {
             }
         })
     }
+}
+
+/// An implementation input is optional, is not a signer, and has no amount display. Its name is
+/// an id part that no earlier implementation input takes.
+fn check_implementation_input(
+    pool: Pool<'_>,
+    inputs: &[InputV1],
+    position: usize,
+    input: &InputV1,
+) -> Result<(), SpecError> {
+    let name = crate::name::check_id_part(pool.text(input.name)?)?;
+    let repeated = inputs.iter().take(position).any(|other| pool.text(other.name) == Ok(name.as_bytes()));
+    let value_type = input.value_type()?;
+    let intent = matches!(value_type.base, BaseType::Intent | BaseType::StatedIntent);
+
+    if repeated || input.flags != InputFlags::OPTIONAL || intent || !input.amount_mint()?.is_none() {
+        return Err(SpecError::BadCode);
+    }
+
+    Ok(())
 }
 
 #[cfg(test)]

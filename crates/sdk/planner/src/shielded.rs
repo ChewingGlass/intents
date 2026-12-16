@@ -122,7 +122,7 @@ pub(crate) fn call<C: Chain>(
         .collect::<Result<Vec<_>, _>>()?;
     let pool = instructions.first().map(|entry| entry.program).ok_or(PlanError::ShieldedNote)?;
 
-    let protocol = ShieldedProtocol::try_from(doc.protocol)?;
+    let protocol = doc.protocol.get()?;
     let mut spend = ShieldedSpend {
         protocol,
         circuit: circuit(recipe, chain, protocol)?,

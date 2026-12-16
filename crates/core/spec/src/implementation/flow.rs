@@ -6,7 +6,7 @@ use bytemuck::{Pod, Zeroable};
 
 use super::view::Implementation;
 use crate::counts::check_index;
-use crate::layout::{ImplementationLiterals, Index, Range, StepInputs};
+use crate::layout::{ImplementationLiterals, Index, Inputs, Range, StepInputs};
 use crate::{DocumentIdV1, PayerRole, SpecError, Text, ValueRef};
 
 /// An interface or an implementation that a step names. `name` holds its name, such as
@@ -95,7 +95,7 @@ impl<'a> Implementation<'a> {
         value: StepValue,
     ) -> Result<Option<&'a [u8]>, SpecError> {
         Ok(match value {
-            StepValue::Input(index) => Some(flow_intent.input(index)?),
+            StepValue::Input(index) => Some(flow_intent.input(u8::from(index))?),
             StepValue::Literal(index) => Some(self.literal(index)?),
             StepValue::None => Some(&[0]),
             StepValue::FeePayer | StepValue::RentPayer => None,
@@ -174,7 +174,7 @@ impl<'a> Implementation<'a> {
 /// The value that a flow binds to a step input: a flow input, a payer, a literal, or no value.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum StepValue {
-    Input(u8),
+    Input(Index<Inputs>),
     FeePayer,
     RentPayer,
     Literal(Index<ImplementationLiterals>),
@@ -187,7 +187,7 @@ impl TryFrom<ValueRef> for StepValue {
     fn try_from(value: ValueRef) -> Result<Self, SpecError> {
         match value {
             ValueRef::None(_) => Ok(Self::None),
-            ValueRef::Input(input) => Ok(Self::Input(input.into())),
+            ValueRef::Input(input) => Ok(Self::Input(input)),
             ValueRef::Payer(PayerRole::Fee) => Ok(Self::FeePayer),
             ValueRef::Payer(PayerRole::Rent) => Ok(Self::RentPayer),
             ValueRef::ImplementationLiteral(literal) => Ok(Self::Literal(literal)),

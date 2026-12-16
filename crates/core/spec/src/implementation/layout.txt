@@ -33,7 +33,7 @@
  217   3 segments: table of SegmentV1 (8 bytes), max 48, owned by InstructionV1::segments
            0   8 segment: Checked<Segment, 8>
  220   3 output_bindings: table of OutputBindingV1 (2 bytes), max 32
-           0   1 output: u8
+           0   1 output: Index<Outputs>
            1   1 account: Index<Accounts>
  223   3 implementation_literals: table of LiteralV1 (6 bytes), max 32
            0   2 value_type: Checked<ValueType, 2>

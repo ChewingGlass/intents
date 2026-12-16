@@ -413,7 +413,7 @@ impl Build<'_, '_> {
                 }
 
                 Some(OutputBindingV1 {
-                    output: crate::limits::fit_u8(output_index?, &pointer, "outputs", self.sink)?,
+                    output: Index::new(crate::limits::fit_u8(output_index?, &pointer, "outputs", self.sink)?),
                     account: Index::new(crate::limits::fit_u8(account_index?, &pointer, "accounts", self.sink)?),
                 })
             })
