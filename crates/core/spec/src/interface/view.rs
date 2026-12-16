@@ -142,7 +142,9 @@ mod tests {
     #[test]
     fn parse_refuses_an_interface_that_fails_its_checks() {
         let mut fixture = InterfaceFixture::token_transfer();
-        fixture.post_conditions.push(crate::PostConditionV1 { check: 0xff, ..Default::default() });
+        fixture
+            .post_conditions
+            .push(crate::PostConditionV1 { condition: crate::layout::Checked::from_bytes([0xff; 9]) });
         let bytes = fixture.build();
 
         assert!(Interface::parse_published(&bytes).is_ok());

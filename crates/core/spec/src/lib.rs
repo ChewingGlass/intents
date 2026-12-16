@@ -140,7 +140,7 @@ pub mod wire {
     pub use crate::layout::{Index, Range, Table, Text};
     pub use crate::literal::LiteralV1;
     pub use crate::pod::{PodBool, PodU16, PodU32, PodU64};
-    pub use crate::post_condition::PostConditionV1;
+    pub use crate::post_condition::{PostCondition, PostConditionV1};
     pub use crate::refs::PoolRefV1;
 }
 

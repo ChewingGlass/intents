@@ -2,6 +2,7 @@
 //! the real writer of the other kinds. The spec crate cannot depend on it, so these fixtures lay out
 //! the same bytes by hand.
 
+use crate::Check;
 use bytemuck::{bytes_of, cast_slice, Pod};
 
 use crate::layout::{Index, Range};
@@ -9,9 +10,9 @@ use crate::wire::{
     EventFieldV1, EventTypeV1, EventV1, ImplementationInputKindV1, ReadBindingV1, ReadInputV1, SourcedInputV1,
 };
 use crate::{
-    AccountSourceKind, AccountV1, Address, AppliesV1, CheckKind, DocumentHeaderV1, DocumentKind, Encoding,
-    ImplementationDocV1, InputV1, InstructionV1, IntentDocV1, LiteralV1, OutputBindingV1, OutputV1, PodU16, PoolRefV1,
-    PostConditionV1, RecipeKind, SegmentSourceKind, SegmentV1, Table, Text, ValueRef,
+    AccountSourceKind, AccountV1, Address, AppliesV1, DocumentHeaderV1, DocumentKind, Encoding, ImplementationDocV1,
+    InputV1, InstructionV1, IntentDocV1, LiteralV1, OutputBindingV1, OutputV1, PodU16, PoolRefV1, PostConditionV1,
+    RecipeKind, SegmentSourceKind, SegmentV1, Table, Text, ValueRef,
 };
 
 const WRITABLE: u8 = 1;
@@ -176,20 +177,12 @@ impl InterfaceFixture {
             input(pool.text(b"memo"), crate::BaseType::String, 2, none),
         ];
         let post_conditions = vec![
-            PostConditionV1 {
-                check: CheckKind::Outflow.into(),
-                args: [
-                    ValueRef::Input(Index::new(0)).into(),
-                    ValueRef::Input(Index::new(2)).into(),
-                    ValueRef::Input(Index::new(3)).into(),
-                ],
-                programs: Range::default(),
-            },
-            PostConditionV1 {
-                check: CheckKind::NoOtherOutflows.into(),
-                args: [ValueRef::Input(Index::new(0)).into(), none.into(), none.into()],
-                programs: Range::default(),
-            },
+            PostConditionV1::new(Check::Outflow {
+                from: ValueRef::Input(Index::new(0)),
+                mint: ValueRef::Input(Index::new(2)),
+                max: ValueRef::Input(Index::new(3)),
+            }),
+            PostConditionV1::new(Check::NoOtherOutflows { from: ValueRef::Input(Index::new(0)) }),
         ];
 
         let version = crate::wire::SemverV1 { major: PodU16::new(1), ..crate::wire::SemverV1::default() };

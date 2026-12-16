@@ -185,8 +185,10 @@ impl Build<'_, '_> {
             && recipe.is_some_and(|recipe| {
                 matches!(recipe.kind, RecipeKind::Remote | RecipeKind::RemoteTransaction | RecipeKind::Shielded)
             });
-        let invokes_only =
-            self.post_conditions.iter().any(|condition| condition.check == u8::from(CheckKind::InvokesOnly));
+        let invokes_only = self
+            .post_conditions
+            .iter()
+            .any(|condition| condition.decode().is_ok_and(|check| check.kind() == CheckKind::InvokesOnly));
 
         if unbuilt && !invokes_only {
             self.sink.push(

@@ -73,7 +73,7 @@ pub fn bound_rank(conditions: &[PostConditionV1], position: u8) -> Option<Rank> 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::CheckKind;
+    use crate::Check;
 
     const U64: ValueType = ValueType { base: BaseType::U64, array: false };
 
@@ -107,17 +107,17 @@ mod tests {
 
     #[test]
     fn an_inflow_min_ranks_higher_and_an_outflow_max_lower() {
-        let input = |index| ValueRef::Input(Index::new(index)).into();
-        let condition = |check: CheckKind, amount| PostConditionV1 {
-            check: check.into(),
-            args: [input(0), input(1), input(amount)],
-            ..PostConditionV1::default()
+        let input = |index| ValueRef::Input(Index::new(index));
+        let outflow = |max| PostConditionV1::new(Check::Outflow { from: input(0), mint: input(1), max: input(max) });
+        let inflow = |min| PostConditionV1::new(Check::Inflow { to: input(0), mint: input(1), min: input(min) });
+        let delegates = |max| {
+            PostConditionV1::new(Check::Delegates { from: input(0), mint: input(1), to: input(2), max: input(max) })
         };
-        let conditions = [condition(CheckKind::Outflow, 3), condition(CheckKind::Inflow, 4)];
+        let conditions = [outflow(3), inflow(4)];
 
         assert_eq!(bound_rank(&conditions, 3), Some(Rank::Lower));
         assert_eq!(bound_rank(&conditions, 4), Some(Rank::Higher));
         assert_eq!(bound_rank(&conditions, 0), None);
-        assert_eq!(bound_rank(&[condition(CheckKind::Delegates, 3)], 3), None);
+        assert_eq!(bound_rank(&[delegates(3)], 3), None);
     }
 }

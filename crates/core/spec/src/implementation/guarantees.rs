@@ -34,7 +34,7 @@ impl<'a> FlowDocuments<'a> {
             None => own.get(condition.saturating_sub(interface.len())).ok_or(SpecError::BadIndex)?,
         };
 
-        CheckKind::try_from(check.check)
+        Ok(check.decode()?.kind())
     }
 }
 
@@ -78,8 +78,9 @@ pub fn check_flow_guarantees(flow: FlowDocuments<'_>, steps: &[StepDocuments<'_>
     steps.iter().try_for_each(|step| Conditions::of_step(flow, *step).read_all())?;
 
     // A flow that stops after a step has not closed the account, so it cannot promise a close.
-    let closes =
-        |checks: &[PostConditionV1]| checks.iter().position(|check| check.check == u8::from(CheckKind::Closes));
+    let closes = |checks: &[PostConditionV1]| {
+        checks.iter().position(|check| check.decode().is_ok_and(|check| check.kind() == CheckKind::Closes))
+    };
     let interface_checks = flow.interface.post_conditions().map_err(GuaranteeError::Spec)?;
     let flow_checks = flow.flow.post_conditions().map_err(GuaranteeError::Spec)?;
 
@@ -251,23 +252,23 @@ impl<'a> Conditions<'a> {
     }
 
     fn condition(&self, doc: Doc<'a>, check: &PostConditionV1) -> Result<Condition<'a>, SpecError> {
-        let kind = CheckKind::try_from(check.check)?;
-        let symbol = |value: crate::layout::Checked<ValueRef, 2>| self.symbol(doc, value.get()?);
-        let [first, second, third] = check.args.map(symbol);
-        let delegate = if kind == CheckKind::Delegates { self.symbol(doc, check.delegate()?)? } else { Symbol::Opaque };
+        let check = check.decode()?;
+        let symbol = |value: Option<ValueRef>| value.map_or(Ok(Symbol::Opaque), |value| self.symbol(doc, value));
+        let mut addresses = check.addresses();
+        let [first, second, delegate] = [addresses.next(), addresses.next(), addresses.next()].map(symbol);
 
         // A `Closes` is an outflow with no bound.
-        Ok(match kind {
-            CheckKind::Closes => {
-                Condition { kind: CheckKind::Outflow, args: [first?, second?, Symbol::Opaque, delegate] }
-            }
-            CheckKind::Outflow
+        let kind = match check.kind() {
+            CheckKind::Closes => CheckKind::Outflow,
+            kind @ (CheckKind::Outflow
             | CheckKind::Inflow
             | CheckKind::NoOtherOutflows
             | CheckKind::InvokesOnly
             | CheckKind::Delegates
-            | CheckKind::NoDelegate => Condition { kind, args: [first?, second?, third?, delegate] },
-        })
+            | CheckKind::NoDelegate) => kind,
+        };
+
+        Ok(Condition { kind, args: [first?, second?, symbol(check.amount())?, delegate?] })
     }
 
     fn checked(&self) -> impl Iterator<Item = Result<Condition<'a>, SpecError>> + Clone + 'a {

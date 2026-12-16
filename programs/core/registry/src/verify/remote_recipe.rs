@@ -6,7 +6,6 @@
 
 use anchor_lang::prelude::*;
 use intents_engine::Recipe;
-use intents_spec::CheckKind;
 
 use crate::error::RegistryError;
 use crate::verify::refused;
@@ -33,10 +32,11 @@ pub fn check_programs(recipe: &Recipe<'_>, span: &[SpanInstruction<'_>]) -> Resu
         .post_conditions()
         .map_err(spec)?
         .iter()
-        .filter(|condition| condition.check == u8::from(CheckKind::InvokesOnly))
-        .map(|condition| {
-            let first = usize::from(condition.programs.first());
-            let end = first.checked_add(usize::from(condition.programs.count())).ok_or(RegistryError::BadDocument)?;
+        .filter_map(|condition| condition.decode().map(|check| check.invokes_only()).transpose())
+        .map(|programs| {
+            let programs = programs.map_err(spec)?;
+            let first = usize::from(programs.first());
+            let end = first.checked_add(usize::from(programs.count())).ok_or(RegistryError::BadDocument)?;
 
             addresses.get(first..end).ok_or_else(|| RegistryError::BadDocument.into())
         })

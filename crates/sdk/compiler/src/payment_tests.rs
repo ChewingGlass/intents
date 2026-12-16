@@ -1,3 +1,4 @@
+use intents_spec::Check;
 use intents_spec::{
     AddressSource, CheckKind, Encoding, Implementation, Index, Interface, Segment, ShieldedEntry, ValueRef,
 };
@@ -60,11 +61,9 @@ fn public_payments_bind_the_same_asset_to_debit_and_receipt() {
         let conditions = interface.post_conditions().unwrap();
         let [debit, other_outflows, credit] = conditions else { panic!("three payment conditions") };
 
-        assert_eq!(CheckKind::try_from(debit.check), Ok(CheckKind::Outflow));
-        assert_eq!(debit.args.map(|arg| arg.get()), [Ok(FROM), Ok(MINT), Ok(AMOUNT)]);
-        assert_eq!(CheckKind::try_from(other_outflows.check), Ok(CheckKind::NoOtherOutflows));
-        assert_eq!(CheckKind::try_from(credit.check), Ok(CheckKind::Inflow));
-        assert_eq!(credit.args.map(|arg| arg.get()), [Ok(TO), Ok(MINT), Ok(minimum)]);
+        assert_eq!(debit.decode(), Ok(Check::Outflow { from: FROM, mint: MINT, max: AMOUNT }));
+        assert_eq!(other_outflows.decode().map(|check| check.kind()), Ok(CheckKind::NoOtherOutflows));
+        assert_eq!(credit.decode(), Ok(Check::Inflow { to: TO, mint: MINT, min: minimum }));
     }
 }
 
@@ -74,13 +73,8 @@ fn the_full_balance_payment_requires_closure_and_recipient_credit() {
     let compiled = catalog.compile_interface(ALL).unwrap();
     let interface = Interface::parse(&compiled.bytes).unwrap();
     let [close, _, receipt] = interface.post_conditions().unwrap() else { panic!("three payment conditions") };
-    let [from, mint, _] = close.args.map(|arg| arg.get());
-
-    assert_eq!(CheckKind::try_from(close.check), Ok(CheckKind::Closes));
-    assert_eq!(from, Ok(FROM));
-    assert_eq!(mint, Ok(MINT));
-    assert_eq!(CheckKind::try_from(receipt.check), Ok(CheckKind::Inflow));
-    assert_eq!(receipt.args.map(|arg| arg.get()), [Ok(TO), Ok(MINT), Ok(FULL_BALANCE_MINIMUM)]);
+    assert_eq!(close.decode(), Ok(Check::Closes { from: FROM, mint: MINT }));
+    assert_eq!(receipt.decode(), Ok(Check::Inflow { to: TO, mint: MINT, min: FULL_BALANCE_MINIMUM }));
 }
 
 #[test]

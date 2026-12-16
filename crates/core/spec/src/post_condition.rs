@@ -1,8 +1,8 @@
-use bytemuck::{Pod, Zeroable};
+use bytemuck::{CheckedBitPattern, NoUninit, Pod, Zeroable};
 
 use crate::code::wire_code;
 use crate::counts::Counts;
-use crate::layout::{Addresses, Checked, Range};
+use crate::layout::{Addresses, Checked, Range, Zero, Zero2, Zero4, Zero6};
 use crate::{SpecError, ValueRef};
 
 wire_code! {
@@ -165,6 +165,21 @@ impl<A: Copy, N: Copy> Check<A, N> {
         }
     }
 
+    /// Every address that the check names, in the order that it states them.
+    pub fn addresses(&self) -> impl Iterator<Item = A> {
+        let addresses = match *self {
+            Self::Outflow { from, mint, .. } | Self::NoDelegate { from, mint } | Self::Closes { from, mint } => {
+                [Some(from), Some(mint), None]
+            }
+            Self::Inflow { to, mint, .. } => [Some(to), Some(mint), None],
+            Self::NoOtherOutflows { from } => [Some(from), None, None],
+            Self::InvokesOnly { .. } => [None, None, None],
+            Self::Delegates { from, mint, to, .. } => [Some(from), Some(mint), Some(to)],
+        };
+
+        addresses.into_iter().flatten()
+    }
+
     /// An outflow's or a delegation's `max`, or an inflow's `min`.
     pub fn amount(&self) -> Option<N> {
         match *self {
@@ -204,89 +219,80 @@ impl CheckKind {
 }
 
 /// The rules that a postcondition of either document holds: each value names an entry of `counts`,
-/// `stater` may state the check, only the amount names a literal, and only `InvokesOnly` and
-/// `Delegates` use `programs`. It returns the literal that the amount names, which the document
-/// then reads as an amount.
+/// `stater` may state the check, and only the amount names a literal. It returns the literal that
+/// the amount names, which the document then reads as an amount.
 pub(crate) fn check_post_condition(
     counts: Counts,
-    condition: &PostConditionV1,
+    check: &Check<ValueRef, ValueRef>,
     stater: Stater,
 ) -> Result<Option<u8>, SpecError> {
-    condition.args.iter().try_for_each(|arg| counts.check_value(arg.get()?))?;
-    let check = condition.decode()?;
-
     if !check.kind().stated_by(stater) {
         return Err(SpecError::BadCode);
     }
 
-    let literal = literal_amount_index(&check, condition)?;
+    check.addresses().chain(check.amount()).try_for_each(|value| counts.check_value(value))?;
 
-    match check {
-        Check::InvokesOnly { programs } => {
-            programs.within(counts.addresses)?;
-        }
-        Check::Delegates { to, .. } => counts.check_value(to)?,
-        Check::Outflow { .. }
-        | Check::Inflow { .. }
-        | Check::NoOtherOutflows { .. }
-        | Check::NoDelegate { .. }
-        | Check::Closes { .. } => {
-            if condition.programs.count() != 0 {
-                return Err(SpecError::BadCode);
-            }
-        }
+    if let Check::InvokesOnly { programs } = check {
+        programs.within(counts.addresses)?;
     }
 
-    Ok(literal)
-}
-
-/// The literal that the check's amount names, if it names one. Only the amount can be a literal.
-fn literal_amount_index(
-    check: &Check<ValueRef, ValueRef>,
-    condition: &PostConditionV1,
-) -> Result<Option<u8>, SpecError> {
-    let is_literal = |arg: &Checked<ValueRef, 2>| matches!(arg.get(), Ok(ValueRef::Literal(_)));
-    let literals = condition.args.iter().filter(|arg| is_literal(arg)).count();
-    let amount = check.amount().as_ref().and_then(ValueRef::literal).map(u8::from);
-
-    match (literals, amount) {
-        (0, _) => Ok(None),
-        (1, Some(amount)) => Ok(Some(amount)),
-        (_, _) => Err(SpecError::BadCode),
+    if check.addresses().any(|value| value.literal().is_some()) {
+        return Err(SpecError::BadCode);
     }
+
+    Ok(check.amount().as_ref().and_then(ValueRef::literal).map(u8::from))
 }
 
-/// `args` are `from`, `mint`, and `max` for an outflow, `to`, `mint`, and `min` for an inflow,
-/// `from`, `mint`, and `max` for a delegation, and the account first for the other checks. An
-/// unused argument has source `None`.
+/// A postcondition as it is stored. A new check is a new variant. A `Delegates` keeps its `to`
+/// last, after the three values that the other checks also hold.
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, CheckedBitPattern, NoUninit)]
+pub enum PostCondition {
+    Outflow { from: ValueRef, mint: ValueRef, max: ValueRef, zero: Zero2 } = 1,
+    Inflow { to: ValueRef, mint: ValueRef, min: ValueRef, zero: Zero2 } = 2,
+    NoOtherOutflows { from: ValueRef, zero: Zero6 } = 3,
+    InvokesOnly { zero: Zero6, programs: Range<Addresses> } = 4,
+    Delegates { from: ValueRef, mint: ValueRef, max: ValueRef, to: ValueRef } = 5,
+    NoDelegate { from: ValueRef, mint: ValueRef, zero: Zero4 } = 6,
+    Closes { from: ValueRef, mint: ValueRef, zero: Zero4 } = 7,
+}
+
+const _: () = assert!(core::mem::size_of::<PostCondition>() == 9);
+
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
 pub struct PostConditionV1 {
-    pub check: u8,
-    pub args: [Checked<ValueRef, 2>; 3],
-    /// The programs of an `InvokesOnly`. A `Delegates` holds its delegate here, as
-    /// the two bytes of a `ValueRef`, because it needs a fourth value.
-    pub programs: Range<Addresses>,
+    pub condition: Checked<PostCondition, 9>,
 }
 
 impl PostConditionV1 {
-    /// The delegate of a `Delegates` check.
-    pub fn delegate(&self) -> Result<ValueRef, SpecError> {
-        ValueRef::from_bytes([self.programs.first(), self.programs.count()])
+    pub fn new(check: Check<ValueRef, ValueRef>) -> Self {
+        const Z2: Zero2 = Zero2(Zero::Zero, Zero::Zero);
+        const Z4: Zero4 = Zero4(Zero::Zero, Zero::Zero, Zero::Zero, Zero::Zero);
+        const Z6: Zero6 = Zero6(Zero::Zero, Zero::Zero, Zero::Zero, Zero::Zero, Zero::Zero, Zero::Zero);
+
+        let condition = match check {
+            Check::Outflow { from, mint, max } => PostCondition::Outflow { from, mint, max, zero: Z2 },
+            Check::Inflow { to, mint, min } => PostCondition::Inflow { to, mint, min, zero: Z2 },
+            Check::NoOtherOutflows { from } => PostCondition::NoOtherOutflows { from, zero: Z6 },
+            Check::InvokesOnly { programs } => PostCondition::InvokesOnly { zero: Z6, programs },
+            Check::Delegates { from, mint, to, max } => PostCondition::Delegates { from, mint, max, to },
+            Check::NoDelegate { from, mint } => PostCondition::NoDelegate { from, mint, zero: Z4 },
+            Check::Closes { from, mint } => PostCondition::Closes { from, mint, zero: Z4 },
+        };
+
+        Self { condition: Checked::new(condition) }
     }
 
-    /// The check with the values that it uses. It reads no unused argument.
     pub fn decode(&self) -> Result<Check<ValueRef, ValueRef>, SpecError> {
-        let [first, second, third] = self.args.map(|arg| arg.get());
-
-        Ok(match CheckKind::try_from(self.check)? {
-            CheckKind::Outflow => Check::Outflow { from: first?, mint: second?, max: third? },
-            CheckKind::Inflow => Check::Inflow { to: first?, mint: second?, min: third? },
-            CheckKind::NoOtherOutflows => Check::NoOtherOutflows { from: first? },
-            CheckKind::InvokesOnly => Check::InvokesOnly { programs: self.programs },
-            CheckKind::Delegates => Check::Delegates { from: first?, mint: second?, to: self.delegate()?, max: third? },
-            CheckKind::NoDelegate => Check::NoDelegate { from: first?, mint: second? },
-            CheckKind::Closes => Check::Closes { from: first?, mint: second? },
+        Ok(match self.condition.get()? {
+            PostCondition::Outflow { from, mint, max, .. } => Check::Outflow { from, mint, max },
+            PostCondition::Inflow { to, mint, min, .. } => Check::Inflow { to, mint, min },
+            PostCondition::NoOtherOutflows { from, .. } => Check::NoOtherOutflows { from },
+            PostCondition::InvokesOnly { programs, .. } => Check::InvokesOnly { programs },
+            PostCondition::Delegates { from, mint, max, to } => Check::Delegates { from, mint, to, max },
+            PostCondition::NoDelegate { from, mint, .. } => Check::NoDelegate { from, mint },
+            PostCondition::Closes { from, mint, .. } => Check::Closes { from, mint },
         })
     }
 }
@@ -302,16 +308,47 @@ mod tests {
 
     #[test]
     fn only_an_amount_names_a_literal() {
-        let literal = ValueRef::Literal(crate::Index::new(4)).into();
-        let input = ValueRef::Input(crate::Index::new(0)).into();
-        let condition =
-            |check: CheckKind, args| PostConditionV1 { check: check.into(), args, ..PostConditionV1::default() };
-        let index = |condition: PostConditionV1| literal_amount_index(&condition.decode()?, &condition);
+        let literal = ValueRef::Literal(crate::Index::new(4));
+        let input = ValueRef::Input(crate::Index::new(0));
+        let counts = Counts {
+            inputs: Some(1),
+            implementation_inputs: 0,
+            outputs: Some(0),
+            accounts: 0,
+            addresses: 0,
+            literals: 5,
+            bumps: false,
+        };
+        let index = |check| check_post_condition(counts, &check, Stater::Interface);
 
-        assert_eq!(index(condition(CheckKind::Outflow, [input, input, literal])), Ok(Some(4)));
-        assert_eq!(index(condition(CheckKind::Outflow, [input, input, input])), Ok(None));
-        assert_eq!(index(condition(CheckKind::Outflow, [literal, input, input])), Err(SpecError::BadCode));
-        assert_eq!(index(condition(CheckKind::Closes, [input, input, literal])), Err(SpecError::BadCode));
+        assert_eq!(index(Check::Outflow { from: input, mint: input, max: literal }), Ok(Some(4)));
+        assert_eq!(index(Check::Outflow { from: input, mint: input, max: input }), Ok(None));
+        assert_eq!(index(Check::Outflow { from: literal, mint: input, max: input }), Err(SpecError::BadCode));
+        assert_eq!(index(Check::Closes { from: input, mint: literal }), Err(SpecError::BadCode));
+    }
+
+    #[test]
+    fn each_check_round_trips_its_stored_bytes() {
+        let value = |index| ValueRef::Input(crate::Index::new(index));
+        let checks = [
+            Check::Outflow { from: value(0), mint: value(1), max: value(2) },
+            Check::Inflow { to: value(0), mint: value(1), min: value(2) },
+            Check::NoOtherOutflows { from: value(0) },
+            Check::InvokesOnly { programs: Range::new(1, 2) },
+            Check::Delegates { from: value(0), mint: value(1), to: value(3), max: value(2) },
+            Check::NoDelegate { from: value(0), mint: value(1) },
+            Check::Closes { from: value(0), mint: value(1) },
+        ];
+
+        for check in checks {
+            let stored = PostConditionV1::new(check);
+
+            assert_eq!(stored.decode(), Ok(check));
+            assert_eq!(bytemuck::bytes_of(&stored)[0], u8::from(check.kind()));
+        }
+
+        let delegates = PostConditionV1::new(checks[4]);
+        assert_eq!(bytemuck::bytes_of(&delegates), [5, 1, 0, 1, 1, 1, 2, 1, 3]);
     }
 
     #[test]

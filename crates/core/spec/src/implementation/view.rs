@@ -160,7 +160,7 @@ mod tests {
     #[test]
     fn parse_refuses_an_implementation_that_fails_its_checks() {
         let mut fixture = Fixture::system_transfer();
-        fixture.post_conditions.push(PostConditionV1 { check: 0xff, ..Default::default() });
+        fixture.post_conditions.push(PostConditionV1 { condition: crate::layout::Checked::from_bytes([0xff; 9]) });
         let bytes = fixture.build();
 
         assert!(Implementation::parse_published(&bytes).is_ok());

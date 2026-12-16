@@ -177,10 +177,9 @@ fn reads_private(check: &PostConditionV1, private: u64) -> bool {
         return false;
     }
 
-    let delegate = check.delegate();
-    let mut values = check.args.iter().map(|arg| arg.get()).chain([delegate]);
+    let Ok(check) = check.decode() else { return false };
 
-    values.any(|value| value.is_ok_and(|value| crate::private::is_private(value, private)))
+    check.addresses().chain(check.amount()).any(|value| crate::private::is_private(value, private))
 }
 
 #[cfg(test)]

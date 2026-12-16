@@ -3,14 +3,14 @@
 
 use intents_spec::layout::Addresses;
 use intents_spec::wire::PostConditionV1;
-use intents_spec::{CheckKind, Range, SpecError, ValueRef};
+use intents_spec::{Range, SpecError, ValueRef};
 use serde_json::{Map, Value};
 
 use super::json::object;
 use super::names::Names;
 use super::DecompileError;
 use crate::encoding::base58;
-use crate::post_condition::{Check, Slot, CHECKS};
+use crate::post_condition::{check_values, Check, CHECKS};
 
 /// `amounts` holds each literal of the document as an amount, or `None` for a literal of another type.
 pub(super) fn post_condition(
@@ -18,35 +18,28 @@ pub(super) fn post_condition(
     names: &Names<'_>,
     amounts: &[Option<u128>],
 ) -> Result<Value, DecompileError> {
-    let kind = CheckKind::try_from(condition.check)?;
-    let form = CHECKS.iter().find(|form| form.kind == kind).ok_or(SpecError::BadCode)?;
+    let check = condition.decode()?;
+    let form = CHECKS.iter().find(|form| form.kind == check.kind()).ok_or(SpecError::BadCode)?;
 
-    let body = match condition.decode()?.invokes_only() {
+    let body = match check.invokes_only() {
         Some(programs) => program_list(programs, names)?,
-        None => arguments(condition, form, names, amounts)?,
+        None => arguments(&check, form, names, amounts)?,
     };
 
     Ok(object([(form.key, body)]))
 }
 
 fn arguments(
-    condition: &PostConditionV1,
+    check: &intents_spec::Check<ValueRef, ValueRef>,
     form: &Check,
     names: &Names<'_>,
     amounts: &[Option<u128>],
 ) -> Result<Value, DecompileError> {
-    let argument = |slot: Slot| -> Result<ValueRef, DecompileError> {
-        match slot {
-            Slot::Arg(index) => Ok(condition.args.get(index).ok_or(SpecError::BadIndex)?.get()?),
-            Slot::Delegate => Ok(condition.delegate()?),
-        }
-    };
-
     let entries: Map<String, Value> = form
         .args
         .iter()
-        .map(|arg| {
-            let value = argument(arg.slot)?;
+        .zip(check_values(check))
+        .map(|(arg, value)| {
             let value = match value {
                 ValueRef::Literal(literal) => {
                     let amount = amounts.get(usize::from(literal)).copied().flatten();

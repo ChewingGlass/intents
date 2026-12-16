@@ -265,7 +265,7 @@ impl<'a> Implementation<'a> {
     }
 
     fn check_post_condition(&self, counts: Counts, condition: &PostConditionV1) -> Result<(), SpecError> {
-        if let Some(literal) = check_post_condition(counts, condition, Stater::Implementation)? {
+        if let Some(literal) = check_post_condition(counts, &condition.decode()?, Stater::Implementation)? {
             self.literal_amount(literal)?;
         }
 
@@ -311,10 +311,12 @@ fn check_input(counts: Counts, value: ValueRef) -> Result<(), SpecError> {
 
 #[cfg(test)]
 mod tests {
+    use crate::layout::Checked;
     use crate::test_support::Fixture;
+    use crate::Check;
     use crate::{
-        AccountSourceKind, CheckKind, Implementation, ImplementationDocV1, Index, InstructionV1, PostConditionV1,
-        Range, RecipeKind, SpecError, ValueRef,
+        AccountSourceKind, Implementation, ImplementationDocV1, Index, InstructionV1, PostConditionV1, Range,
+        RecipeKind, SpecError, ValueRef,
     };
 
     /// A hint table is opaque at `publish`, but it must lie inside the document.
@@ -331,17 +333,12 @@ mod tests {
     #[test]
     fn refuses_a_program_range_on_a_check_that_names_no_programs() {
         let mut fixture = Fixture::system_transfer();
-        let input = ValueRef::Input(Index::new(0)).into();
-        let none = ValueRef::NONE.into();
-        let condition = PostConditionV1 {
-            check: CheckKind::NoOtherOutflows.into(),
-            args: [input, none, none],
-            programs: Range::default(),
-        };
+        let condition = PostConditionV1::new(Check::NoOtherOutflows { from: ValueRef::Input(Index::new(0)) });
         fixture.post_conditions = vec![condition];
         assert!(Implementation::parse(&fixture.build()).is_ok());
 
-        fixture.post_conditions = vec![PostConditionV1 { programs: Range::new(0, 1), ..condition }];
+        let programs = Checked::from_bytes([3, 1, 0, 0, 0, 0, 0, 0, 1]);
+        fixture.post_conditions = vec![PostConditionV1 { condition: programs }];
         assert_eq!(Implementation::parse(&fixture.build()).err(), Some(SpecError::BadCode));
     }
 

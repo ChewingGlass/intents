@@ -285,7 +285,7 @@ fn an_amount_can_be_a_literal() {
     let zero = edit(TOKEN_TRANSFER, r#""max": "{inputs.amount}""#, r#""max": "0""#);
     let compiled = compile_interface(&zero, &publishers()).unwrap();
     let interface = Interface::parse(&compiled.bytes).unwrap();
-    let max = interface.post_conditions().unwrap()[0].args[2].get().unwrap().literal().unwrap();
+    let max = interface.post_conditions().unwrap()[0].decode().unwrap().amount().unwrap().literal().unwrap();
 
     assert_eq!(interface.literal_amount(max.into()), Ok(0));
 
@@ -403,7 +403,7 @@ fn a_postcondition_names_a_mint_by_address() {
     let sol = edit(TOKEN_TRANSFER, reference, r#""mint": "11111111111111111111111111111111", "max""#);
     let compiled = compile_interface(&sol, &publishers()).unwrap();
     let interface = Interface::parse(&compiled.bytes).unwrap();
-    let mint = interface.post_conditions().unwrap().first().unwrap().args[1].get().unwrap();
+    let mint = interface.post_conditions().unwrap().first().unwrap().decode().unwrap().addresses().nth(1).unwrap();
     let intents_spec::ValueRef::Address(mint) = mint else { panic!("an address") };
     assert_eq!(interface.addresses().unwrap().get(usize::from(mint)), Some(&intents_spec::Address([0; 32])));
 

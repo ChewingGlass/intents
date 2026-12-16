@@ -251,9 +251,10 @@ impl<'a> Interface<'a> {
     }
 
     fn check_post_condition(&self, counts: Counts, condition: &PostConditionV1) -> Result<(), SpecError> {
-        condition.args.iter().try_for_each(|arg| self.check_not_optional_output(arg.get()?))?;
+        let check = condition.decode()?;
+        check.addresses().chain(check.amount()).try_for_each(|value| self.check_not_optional_output(value))?;
 
-        if let Some(literal) = check_post_condition(counts, condition, Stater::Interface)? {
+        if let Some(literal) = check_post_condition(counts, &check, Stater::Interface)? {
             self.literal_amount(literal)?;
         }
 
@@ -266,8 +267,11 @@ mod tests {
     use crate::limits::{Exceeded, LimitError};
     use crate::test_support::InterfaceFixture;
     use crate::wire::InputFlags;
+    use crate::wire::PostConditionV1;
     use crate::wire::{InterfaceDoc, SourcedInputV1};
-    use crate::{CheckKind, Index, Interface, SpecError, ValueRef};
+    use crate::Check;
+    use crate::Range;
+    use crate::{Index, Interface, SpecError, ValueRef};
 
     fn publish(fixture: &InterfaceFixture) -> Result<(), SpecError> {
         Interface::parse_without_hints(&fixture.build()).map(|_| ())
@@ -372,7 +376,8 @@ mod tests {
     #[test]
     fn refuses_invokes_only_in_an_interface() {
         let mut fixture = InterfaceFixture::token_transfer();
-        fixture.post_conditions.first_mut().unwrap().check = CheckKind::InvokesOnly.into();
+        *fixture.post_conditions.first_mut().unwrap() =
+            PostConditionV1::new(Check::InvokesOnly { programs: Range::new(0, 0) });
 
         assert_eq!(Interface::parse(&fixture.build()).err(), Some(SpecError::BadCode));
     }
@@ -380,7 +385,8 @@ mod tests {
     #[test]
     fn refuses_a_condition_on_an_input_that_does_not_exist() {
         let mut fixture = InterfaceFixture::token_transfer();
-        fixture.post_conditions.first_mut().unwrap().args[0] = ValueRef::Input(Index::new(9)).into();
+        let from = ValueRef::Input(Index::new(9));
+        *fixture.post_conditions.first_mut().unwrap() = PostConditionV1::new(Check::NoOtherOutflows { from });
 
         assert_eq!(Interface::parse(&fixture.build()).err(), Some(SpecError::BadIndex));
     }

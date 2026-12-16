@@ -14,6 +14,9 @@ use crate::reference::{parse_value, ValueText};
 use crate::scope::Names;
 use crate::writer::{AddressTable, Pool};
 
+/// A check as the spec decodes it. `Check` in this module is the JSON form of a check.
+type SpecCheck = intents_spec::Check<ValueRef, ValueRef>;
+
 const U128: ValueType = ValueType { base: BaseType::U128, array: false };
 
 /// The kind of value that an argument must name.
@@ -24,22 +27,13 @@ enum Want {
     Amount,
 }
 
-/// Where a check stores an argument: one of `args`, or the delegate that `delegates` keeps in
-/// `programs` (`PostConditionV1::delegate`).
-#[derive(Clone, Copy)]
-pub(crate) enum Slot {
-    Arg(usize),
-    Delegate,
-}
-
 pub(crate) struct CheckArg {
     pub(crate) key: &'static str,
     want: Want,
-    pub(crate) slot: Slot,
 }
 
-const fn arg(key: &'static str, want: Want, index: usize) -> CheckArg {
-    CheckArg { key, want, slot: Slot::Arg(index) }
+const fn arg(key: &'static str, want: Want) -> CheckArg {
+    CheckArg { key, want }
 }
 
 pub(crate) struct Check {
@@ -48,42 +42,66 @@ pub(crate) struct Check {
     pub(crate) args: &'static [CheckArg],
 }
 
-/// The keys of each check, in the order that the definitions write them. The decompiler writes the
-/// same keys.
+/// The keys of each check, in the order that the definitions write them and that [`check_values`]
+/// lists the values. The decompiler writes the same keys.
 pub(crate) const CHECKS: [Check; 7] = [
     Check {
         key: "outflow",
         kind: CheckKind::Outflow,
-        args: &[arg("from", Want::Address, 0), arg("mint", Want::Mint, 1), arg("max", Want::Amount, 2)],
+        args: &[arg("from", Want::Address), arg("mint", Want::Mint), arg("max", Want::Amount)],
     },
     Check {
         key: "inflow",
         kind: CheckKind::Inflow,
-        args: &[arg("to", Want::Address, 0), arg("mint", Want::Mint, 1), arg("min", Want::Amount, 2)],
+        args: &[arg("to", Want::Address), arg("mint", Want::Mint), arg("min", Want::Amount)],
     },
-    Check { key: "noOtherOutflows", kind: CheckKind::NoOtherOutflows, args: &[arg("from", Want::Address, 0)] },
+    Check { key: "noOtherOutflows", kind: CheckKind::NoOtherOutflows, args: &[arg("from", Want::Address)] },
     Check { key: "invokesOnly", kind: CheckKind::InvokesOnly, args: &[] },
     Check {
         key: "delegates",
         kind: CheckKind::Delegates,
         args: &[
-            arg("from", Want::Address, 0),
-            arg("mint", Want::Mint, 1),
-            CheckArg { key: "to", want: Want::Address, slot: Slot::Delegate },
-            arg("max", Want::Amount, 2),
+            arg("from", Want::Address),
+            arg("mint", Want::Mint),
+            arg("to", Want::Address),
+            arg("max", Want::Amount),
         ],
     },
     Check {
         key: "noDelegate",
         kind: CheckKind::NoDelegate,
-        args: &[arg("from", Want::Address, 0), arg("mint", Want::Mint, 1)],
+        args: &[arg("from", Want::Address), arg("mint", Want::Mint)],
     },
-    Check {
-        key: "closes",
-        kind: CheckKind::Closes,
-        args: &[arg("from", Want::Address, 0), arg("mint", Want::Mint, 1)],
-    },
+    Check { key: "closes", kind: CheckKind::Closes, args: &[arg("from", Want::Address), arg("mint", Want::Mint)] },
 ];
+
+/// The values of `check`, in the order of its keys in [`CHECKS`].
+pub(crate) fn check_values(check: &SpecCheck) -> Vec<ValueRef> {
+    match *check {
+        SpecCheck::Outflow { from, mint, max } => vec![from, mint, max],
+        SpecCheck::Inflow { to, mint, min } => vec![to, mint, min],
+        SpecCheck::NoOtherOutflows { from } => vec![from],
+        SpecCheck::InvokesOnly { .. } => Vec::new(),
+        SpecCheck::Delegates { from, mint, to, max } => vec![from, mint, to, max],
+        SpecCheck::NoDelegate { from, mint } | SpecCheck::Closes { from, mint } => vec![from, mint],
+    }
+}
+
+/// The check of `kind` with `values` in the order of its keys in [`CHECKS`], or `None` when the
+/// count of values is not the count of keys.
+fn check_of(kind: CheckKind, values: &[ValueRef]) -> Option<SpecCheck> {
+    match (kind, values) {
+        (CheckKind::Outflow, [from, mint, max]) => Some(SpecCheck::Outflow { from: *from, mint: *mint, max: *max }),
+        (CheckKind::Inflow, [to, mint, min]) => Some(SpecCheck::Inflow { to: *to, mint: *mint, min: *min }),
+        (CheckKind::NoOtherOutflows, [from]) => Some(SpecCheck::NoOtherOutflows { from: *from }),
+        (CheckKind::Delegates, [from, mint, to, max]) => {
+            Some(SpecCheck::Delegates { from: *from, mint: *mint, to: *to, max: *max })
+        }
+        (CheckKind::NoDelegate, [from, mint]) => Some(SpecCheck::NoDelegate { from: *from, mint: *mint }),
+        (CheckKind::Closes, [from, mint]) => Some(SpecCheck::Closes { from: *from, mint: *mint }),
+        _ => None,
+    }
+}
 
 /// Where a literal amount goes: the document's literals table and its pool. An amount is a `u128`
 /// literal, as an expression's integer is.
@@ -115,27 +133,19 @@ pub fn read_post_condition(
         return None;
     }
 
-    let mut condition = PostConditionV1 { check: check.kind.into(), ..PostConditionV1::default() };
+    let spec_check = match check.kind {
+        CheckKind::InvokesOnly => SpecCheck::InvokesOnly { programs: read_programs(&body, addresses, sink)? },
+        kind @ (CheckKind::Outflow
+        | CheckKind::Inflow
+        | CheckKind::NoOtherOutflows
+        | CheckKind::Delegates
+        | CheckKind::NoDelegate
+        | CheckKind::Closes) => {
+            check_of(kind, &read_args(&body, check, ArgScope { names, addresses, literals }, sink)?)?
+        }
+    };
 
-    if check.kind == CheckKind::InvokesOnly {
-        condition.programs = read_programs(&body, addresses, sink)?;
-    } else {
-        let args = read_args(&body, check, ArgScope { names, addresses, literals }, sink)?;
-
-        check.args.iter().zip(args).for_each(|(arg, value)| match arg.slot {
-            Slot::Arg(index) => {
-                if let Some(held) = condition.args.get_mut(index) {
-                    *held = value.into();
-                }
-            }
-            Slot::Delegate => {
-                let [first, count] = intents_spec::layout::Checked::<ValueRef, 2>::new(value).to_bytes();
-                condition.programs = Range::new(first, count);
-            }
-        });
-    }
-
-    Some(condition)
+    Some(PostConditionV1::new(spec_check))
 }
 
 fn find_check(object: &Object<'_>, sink: &mut Sink) -> Option<&'static Check> {

@@ -11,7 +11,7 @@
 
 use super::view::Interface;
 use super::wire::{InputFlags, InputV1, LandedOutputV1, OutputV1};
-use crate::{PostConditionV1, SpecError, ValueRef};
+use crate::{Check, PostConditionV1, SpecError, ValueRef};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CompatError {
@@ -151,11 +151,17 @@ impl Pair<'_, '_> {
     }
 
     fn same_post_condition(self, first: &PostConditionV1, second: &PostConditionV1) -> Result<bool, SpecError> {
-        let args = first.args.iter().zip(&second.args).try_fold(true, |holds, (first, second)| {
-            Ok::<_, SpecError>(holds && self.same_value(first.get()?, second.get()?)?)
-        })?;
+        let (first, second) = (first.decode()?, second.decode()?);
 
-        Ok(first.check == second.check && first.programs == second.programs && args)
+        if let (Check::InvokesOnly { programs: first }, Check::InvokesOnly { programs: second }) = (first, second) {
+            return Ok(first == second);
+        }
+
+        let mut values = first.addresses().zip(second.addresses()).chain(first.amount().zip(second.amount()));
+
+        values.try_fold(first.kind() == second.kind(), |holds, (first, second)| {
+            Ok(holds && self.same_value(first, second)?)
+        })
     }
 
     /// An address or a literal compares by what it holds, and any other value by its index.
