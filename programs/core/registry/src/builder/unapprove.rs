@@ -21,7 +21,7 @@ pub fn unapprove(
     change: &ApprovalChangeV1<'_>,
 ) -> core::result::Result<(), Stop> {
     let implementation_id = DocumentId::parse(change.implementation)?;
-    let Some(approval) = Approval::find(build, change.interface, &implementation_id)? else { return Ok(()) };
+    let approval = Approval::find(build, change.interface, &implementation_id)?;
 
     let implementation = approval.implementation.index()?;
 

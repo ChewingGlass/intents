@@ -9,6 +9,7 @@ use solana_instruction::syscalls::get_stack_height;
 
 use crate::layout::{self, Section};
 use crate::meta::RENT_PAYER;
+use crate::refusal::Stop;
 use crate::{BuildError, Meta};
 
 /// The stack height of a top-level instruction. A builder runs there only in a simulation.
@@ -141,33 +142,34 @@ impl<'a> Build<'a> {
     }
 
     /// The accounts at `addresses`, in order, when the caller passed them after the ones that earlier
-    /// calls returned. `None` means that the caller did not pass them: the handler then returns
-    /// `finish()`, which asks for them with `MoreAccounts`. In hashed mode that is an error.
-    pub fn require_accounts(&mut self, addresses: &[Address]) -> Result<Option<&'a [AccountView]>, BuildError> {
+    /// calls returned. When the caller did not pass them, the build records the request and stops
+    /// with `Stop::Pending`, and `refusal::finish` asks for them with `MoreAccounts`. In hashed mode
+    /// that is an error.
+    pub fn require_accounts<R>(&mut self, addresses: &[Address]) -> Result<&'a [AccountView], Stop<R>> {
         let rest = self.extra_accounts.get(self.returned..).unwrap_or_default();
 
         if addresses.is_empty() {
-            return Ok(Some(&[]));
+            return Ok(&[]);
         }
 
         if rest.is_empty() {
             if matches!(self.mode, Mode::Hashed { .. }) {
-                return Err(BuildError::MissingAccounts);
+                return Err(BuildError::MissingAccounts.into());
             }
 
             self.requested.extend_from_slice(addresses);
-            return Ok(None);
+            return Err(Stop::Pending);
         }
 
         let given = rest.get(..addresses.len()).ok_or(BuildError::WrongAccounts)?;
 
         if given.iter().zip(addresses).any(|(account, address)| account.address() != address) {
-            return Err(BuildError::WrongAccounts);
+            return Err(BuildError::WrongAccounts.into());
         }
 
         self.returned = self.returned.saturating_add(addresses.len());
 
-        Ok(Some(given))
+        Ok(given)
     }
 
     pub fn instruction(&mut self, program: &Address, accounts: &[Meta], data: &[u8]) -> Result<(), BuildError> {

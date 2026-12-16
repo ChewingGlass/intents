@@ -48,9 +48,7 @@ fn build_deposit(
         return Err(refusal.into());
     }
 
-    let Some(reserves) = build.require_accounts(&vault::reserve_addresses(&state))? else {
-        return Ok(());
-    };
+    let reserves = build.require_accounts(&vault::reserve_addresses(&state))?;
 
     if let Some(refusal) = capacity(&state, &Holdings::read(&state, reserves)?, amount, min_shares)? {
         return Err(refusal.into());

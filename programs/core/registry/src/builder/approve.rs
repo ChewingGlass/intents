@@ -23,7 +23,7 @@ pub fn approve(
     change: &ApprovalChangeV1<'_>,
 ) -> core::result::Result<(), Stop> {
     let (implementation_id, version) = DocumentId::versioned(change.implementation)?;
-    let Some(approval) = Approval::find(build, change.interface, &implementation_id)? else { return Ok(()) };
+    let approval = Approval::find(build, change.interface, &implementation_id)?;
 
     let implementation = approval.implementation.index()?;
     let listed = approval.listed()?;
@@ -55,12 +55,11 @@ pub(crate) struct Approval<'a> {
 }
 
 impl<'a> Approval<'a> {
-    /// `None` when the round asks for the accounts.
     pub fn find(
         build: &mut Build<'a>,
         interface: &[u8],
         implementation: &DocumentId<'_>,
-    ) -> core::result::Result<Option<Self>, Stop> {
+    ) -> core::result::Result<Self, Stop> {
         let interface_id = DocumentId::unversioned(interface)?;
         let organization = organization_address(build, interface_id.organization)?;
         let interface_index = index_address(build, DocumentKind::Interface, &organization, &interface_id.name_hash())?;
@@ -72,14 +71,12 @@ impl<'a> Approval<'a> {
             &implementation.name_hash(),
         )?;
 
-        let Some(views) = build.require_accounts(&[interface_index, implementation_index])? else {
-            return Ok(None);
-        };
+        let views = build.require_accounts(&[interface_index, implementation_index])?;
         let [interface, implementation] = views else { return Err(Refusal::NoDocument.into()) };
         let interface = IndexAccount::read(interface).ok_or(Refusal::NoDocument)?;
         let implementation = IndexAccount::read(implementation).ok_or(Refusal::NoDocument)?;
 
-        Ok(Some(Self { organization, interface, implementation }))
+        Ok(Self { organization, interface, implementation })
     }
 
     /// The interface lists the implementation.

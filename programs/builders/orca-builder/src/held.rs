@@ -41,8 +41,7 @@ pub struct Held<'a> {
     pub arrays: [Address; 2],
 }
 
-/// The held position, or `None` while the build asks for the round's accounts.
-pub fn held_position<'a>(build: &mut Build<'a>, accounts: &HeldAccounts<'_>) -> Result<Option<Held<'a>>, Stop> {
+pub fn held_position<'a>(build: &mut Build<'a>, accounts: &HeldAccounts<'_>) -> Result<Held<'a>, Stop> {
     let owner = *accounts.owner.address();
     let position = *position_of(accounts.position_account, accounts.position.address())?;
     let position_program = position_token_program(accounts.position)?;
@@ -52,9 +51,7 @@ pub fn held_position<'a>(build: &mut Build<'a>, accounts: &HeldAccounts<'_>) -> 
         build.associated_token_address(&owner, accounts.position.address(), &position_program)?;
 
     let wanted = [position.whirlpool(), position_token_account, a.owner_account, b.owner_account];
-    let Some(read_accounts) = build.require_accounts(&wanted)? else {
-        return Ok(None);
-    };
+    let read_accounts = build.require_accounts(&wanted)?;
     let [pool_view, position_token, account_a, account_b] = read_accounts else {
         return Err(BuildError::WrongAccounts.into());
     };
@@ -66,7 +63,7 @@ pub fn held_position<'a>(build: &mut Build<'a>, accounts: &HeldAccounts<'_>) -> 
     let [lower, upper] = range_array_starts(position.range(), pool.tick_spacing())?;
     let arrays = [tick_array_address(build, &pool_address, lower)?, tick_array_address(build, &pool_address, upper)?];
 
-    Ok(Some(Held {
+    Ok(Held {
         owner,
         position,
         position_address: *accounts.position_account.address(),
@@ -79,7 +76,7 @@ pub fn held_position<'a>(build: &mut Build<'a>, accounts: &HeldAccounts<'_>) -> 
         account_a,
         account_b,
         arrays,
-    }))
+    })
 }
 
 impl Held<'_> {

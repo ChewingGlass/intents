@@ -74,7 +74,7 @@ fn read_proposals(
         .collect::<core::result::Result<Vec<_>, Refusal>>()?
         .concat();
 
-    let Some(accounts) = build.require_accounts(&addresses)? else { return Ok(()) };
+    let accounts = build.require_accounts(&addresses)?;
 
     let stale_index = settings.stale_transaction_index;
     let open = indexes

@@ -50,12 +50,8 @@ fn build_collect(
     accounts: &HeldAccounts<'_>,
     owner_lamports: u64,
 ) -> core::result::Result<(), Stop> {
-    let Some(held) = held_position(build, accounts)? else {
-        return Ok(());
-    };
-    let Some(claims) = reward_claims(build, &held)? else {
-        return Ok(());
-    };
+    let held = held_position(build, accounts)?;
+    let claims = reward_claims(build, &held)?;
 
     open_receiving_side(build, &held.a, &held.owner, held.account_a, owner_lamports)?;
     open_receiving_side(build, &held.b, &held.owner, held.account_b, owner_lamports)?;

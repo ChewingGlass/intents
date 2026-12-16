@@ -74,15 +74,14 @@ enum LimitUnit<'i> {
     DecimalsInput(&'i [u8]),
 }
 
-/// `None` when the round asks for accounts.
-pub fn compile(build: &mut Build<'_>, texts: &[String]) -> core::result::Result<Option<CompiledEntries>, Stop> {
+pub fn compile(build: &mut Build<'_>, texts: &[String]) -> core::result::Result<CompiledEntries, Stop> {
     let entries: Vec<EntryText<'_>> =
         texts.iter().map(|text| parse_entry(text)).collect::<core::result::Result<_, _>>()?;
-    let Some(limited) = locate(build, &entries)? else { return Ok(None) };
+    let limited = locate(build, &entries)?;
 
     let versions: Vec<Address> =
         limited.iter().map(|limited| interface_version(build, limited)).collect::<core::result::Result<_, Stop>>()?;
-    let Some(version_views) = build.require_accounts(&versions)? else { return Ok(None) };
+    let version_views = build.require_accounts(&versions)?;
 
     let documents: Vec<Ref<'_, [u8]>> = version_views
         .iter()
@@ -103,14 +102,14 @@ pub fn compile(build: &mut Build<'_>, texts: &[String]) -> core::result::Result<
         .collect::<core::result::Result<_, _>>()?;
 
     let mints = amount_mints(&entries, &limited, &typed)?;
-    let Some(mint_views) = build.require_accounts(&mints)? else { return Ok(None) };
+    let mint_views = build.require_accounts(&mints)?;
 
     let decimals = MintDecimals { mints: &mints, views: mint_views };
     let compiled = finish(&entries, &limited, &typed, &versions, &decimals)?;
     let canonical = compiled.printed.len() == texts.len() && compiled.printed.iter().zip(texts).all(|(a, b)| a == b);
 
     match canonical {
-        true => Ok(Some(compiled.entries)),
+        true => Ok(compiled.entries),
         false => Err(Refusal::BadScopeLimit.into()),
     }
 }
@@ -156,17 +155,14 @@ fn parse_limit(text: &str) -> core::result::Result<LimitText<'_>, Refusal> {
 
 /// Finds the interface index of each entry with limits. An `impl:` rule takes a second round,
 /// because its version account names the interface.
-fn locate<'a>(
-    build: &mut Build<'a>,
-    entries: &[EntryText<'_>],
-) -> core::result::Result<Option<Vec<LimitedEntry<'a>>>, Stop> {
+fn locate<'a>(build: &mut Build<'a>, entries: &[EntryText<'_>]) -> core::result::Result<Vec<LimitedEntry<'a>>, Stop> {
     let positions: Vec<usize> =
         (0..entries.len()).filter(|at| entries.get(*at).is_some_and(|e| !e.limits.is_empty())).collect();
     let first: Vec<Address> = positions
         .iter()
         .map(|at| first_account(build, entries.get(*at).map(|entry| &entry.rule)))
         .collect::<core::result::Result<_, Stop>>()?;
-    let Some(first_views) = build.require_accounts(&first)? else { return Ok(None) };
+    let first_views = build.require_accounts(&first)?;
 
     let mut implementations = Vec::new();
     let mut implemented = Vec::new();
@@ -177,7 +173,7 @@ fn locate<'a>(
         implementations.push(Implemented { version: *view.address(), lowest: implements_version(&implements) });
     }
 
-    let Some(implemented_views) = build.require_accounts(&implemented)? else { return Ok(None) };
+    let implemented_views = build.require_accounts(&implemented)?;
 
     let mut implemented = implementations.into_iter().zip(implemented_views);
     let limited = positions
@@ -199,7 +195,7 @@ fn locate<'a>(
         })
         .collect::<core::result::Result<_, Refusal>>()?;
 
-    Ok(Some(limited))
+    Ok(limited)
 }
 
 struct Implemented {

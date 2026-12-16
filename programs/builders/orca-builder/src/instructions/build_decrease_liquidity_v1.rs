@@ -63,9 +63,7 @@ fn build_decrease(
     accounts: &HeldAccounts<'_>,
     request: &DecreaseRequest,
 ) -> core::result::Result<(), Stop> {
-    let Some(held) = held_position(build, accounts)? else {
-        return Ok(());
-    };
+    let held = held_position(build, accounts)?;
 
     let liquidity = liquidity_share(held.position.liquidity(), request.share_bps)?;
 

@@ -30,12 +30,8 @@ pub(crate) fn handler(ctx: &mut Context<QuoteCollectFeesV1>, args: QuoteCollectF
 
 /// The outputs are the fees of A and B, then both mints.
 fn quote(build: &mut Build<'_>, accounts: &QuoteCollectFeesV1) -> core::result::Result<(), Stop> {
-    let Some(observed) = observe(build, accounts.position.account(), accounts.position_account.account())? else {
-        return Ok(());
-    };
-    let Some(ticked) = tick(build, &observed)? else {
-        return Ok(());
-    };
+    let observed = observe(build, accounts.position.account(), accounts.position_account.account())?;
+    let ticked = tick(build, &observed)?;
 
     let [token_a, token_b] = observed.tokens();
 

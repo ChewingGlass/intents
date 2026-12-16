@@ -76,12 +76,6 @@ enum Resolution {
     NeedsData(Vec<usize>),
 }
 
-/// How far one builder round gets through the metas.
-enum Progress {
-    Resolved,
-    AskedForAccounts,
-}
-
 struct Resolver<'p, 'v> {
     program: &'p Address,
     instruction_data: Vec<u8>,
@@ -100,18 +94,16 @@ pub struct HookTransfer<'v> {
 }
 
 /// The accounts that `transferChecked` adds after its own for the hook: the extra accounts, the
-/// hook program, and the meta list. `None` means that the builder asked for accounts.
+/// hook program, and the meta list.
 pub fn hook_accounts<'a: 'v, 'v>(
     build: &mut Build<'a>,
     transfer: &HookTransfer<'v>,
     program: &Address,
-) -> Result<Option<Vec<Meta>>, Stop> {
+) -> Result<Vec<Meta>, Stop> {
     let seeds: [&[u8]; 2] = [EXTRA_ACCOUNT_METAS_SEED, transfer.mint.address().as_ref()];
     let meta_list_address = build.program_address(&seeds, program)?;
 
-    let Some(given) = build.require_accounts(&[meta_list_address])? else {
-        return Ok(None);
-    };
+    let given = build.require_accounts(&[meta_list_address])?;
 
     let meta_list = given.first().ok_or(BuildError::WrongAccounts)?;
 
@@ -135,24 +127,16 @@ pub fn hook_accounts<'a: 'v, 'v>(
         accounts: base.into_iter().map(|(address, bytes)| ExecuteAccount { address, writable: false, bytes }).collect(),
     };
 
-    if let Progress::AskedForAccounts = resolver.resolve_all(build, metas)? {
-        return Ok(None);
-    }
+    resolver.resolve_all(build, metas)?;
 
     let extras = resolver.accounts.get(EXECUTE_BASE_ACCOUNTS..).unwrap_or_default();
     let hook_accounts = [Meta::readonly(program), Meta::readonly(&meta_list_address)];
 
-    Ok(Some(
-        extras
-            .iter()
-            .map(|account| Meta::new(&account.address, false, account.writable))
-            .chain(hook_accounts)
-            .collect(),
-    ))
+    Ok(extras.iter().map(|account| Meta::new(&account.address, false, account.writable)).chain(hook_accounts).collect())
 }
 
 impl<'v> Resolver<'_, 'v> {
-    fn resolve_all<'a: 'v>(&mut self, build: &mut Build<'a>, metas: &[ExtraAccountMetaV1]) -> Result<Progress, Stop> {
+    fn resolve_all<'a: 'v>(&mut self, build: &mut Build<'a>, metas: &[ExtraAccountMetaV1]) -> Result<(), Stop> {
         let mut unresolved = metas.iter().peekable();
 
         while let Some(meta) = unresolved.peek() {
@@ -168,16 +152,14 @@ impl<'v> Resolver<'_, 'v> {
                         .map(|account| account.address)
                         .collect();
 
-                    let Some(views) = build.require_accounts(&addresses)? else {
-                        return Ok(Progress::AskedForAccounts);
-                    };
+                    let views = build.require_accounts(&addresses)?;
 
                     indexes.iter().zip(views).for_each(|(index, view)| self.attach(*index, view));
                 }
             }
         }
 
-        Ok(Progress::Resolved)
+        Ok(())
     }
 
     fn resolve(&self, meta: &ExtraAccountMetaV1, build: &mut Build<'_>) -> Result<Resolution, Stop> {

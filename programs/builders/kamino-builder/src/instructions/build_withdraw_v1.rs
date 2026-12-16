@@ -53,9 +53,7 @@ fn build_withdrawal(
         return Err(refusal.into());
     }
 
-    let Some(reserves) = build.require_accounts(&vault::reserve_addresses(&state))? else {
-        return Ok(());
-    };
+    let reserves = build.require_accounts(&vault::reserve_addresses(&state))?;
 
     let holdings = Holdings::read(&state, reserves)?;
     let withdrawable = withdrawable(&state, reserves)?;

@@ -46,9 +46,7 @@ fn read_position(
     let shares =
         associated_token_amount(owner_share_account, &address(&state.shares_mint), &TOKEN)?.unwrap_or_default().raw();
 
-    let Some(reserves) = build.require_accounts(&vault::reserve_addresses(&state))? else {
-        return Ok(());
-    };
+    let reserves = build.require_accounts(&vault::reserve_addresses(&state))?;
 
     let holdings = Holdings::read(&state, reserves)?;
     let assets = holdings.tokens_for(shares).and_then(|tokens| u64::try_from(tokens).ok());

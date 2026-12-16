@@ -20,7 +20,7 @@ pub fn set_paused(
 ) -> core::result::Result<(), Stop> {
     let id = DocumentId::unversioned(change.document)?;
     let config = build.program_address(&[CONFIG_SEED], &REGISTRY)?;
-    let Some(located) = Located::find(build, &id)? else { return Ok(()) };
+    let located = Located::find(build, &id)?;
 
     build.output_bytes(kind_text(located.kind).as_bytes())?;
     let accounts =

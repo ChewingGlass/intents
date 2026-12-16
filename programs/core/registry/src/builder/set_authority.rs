@@ -40,7 +40,7 @@ fn set_organization_authority(
     let name = organization_name(change.document)?;
     let new_authority = change.new_authority.ok_or(Refusal::NoNewAuthority)?;
     let address = organization_address(build, name.as_bytes())?;
-    let Some(views) = build.require_accounts(&[address])? else { return Ok(()) };
+    let views = build.require_accounts(&[address])?;
 
     let organization = Organization::read(views.first().ok_or(Refusal::NoOrganization)?)?;
 
@@ -60,7 +60,7 @@ fn set_index_authority(
     role: IndexRole,
 ) -> core::result::Result<(), Stop> {
     let id = DocumentId::unversioned(change.document)?;
-    let Some(located) = Located::find(build, &id)? else { return Ok(()) };
+    let located = Located::find(build, &id)?;
 
     let header = located.index.index()?.header;
     let stored = match role {

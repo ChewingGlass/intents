@@ -138,16 +138,14 @@ pub struct Located<'a> {
 }
 
 impl<'a> Located<'a> {
-    /// `None` when the round asks for the accounts. An organization can hold an interface and an
-    /// implementation of one name, and the id cannot say which, so that name is refused.
-    pub fn find(build: &mut Build<'a>, id: &DocumentId<'_>) -> Result<Option<Self>, Stop> {
+    /// An organization can hold an interface and an implementation of one name, and the id cannot
+    /// say which, so that name is refused.
+    pub fn find(build: &mut Build<'a>, id: &DocumentId<'_>) -> Result<Self, Stop> {
         let organization = organization_address(build, id.organization)?;
         let name_hash = id.name_hash();
         let [interface, implementation, circuit] =
             KINDS.map(|kind| index_address(build, kind, &organization, &name_hash));
-        let Some(views) = build.require_accounts(&[organization, interface?, implementation?, circuit?])? else {
-            return Ok(None);
-        };
+        let views = build.require_accounts(&[organization, interface?, implementation?, circuit?])?;
         let [organization, indexes @ ..] = views else { return Err(Refusal::NoOrganization.into()) };
         let mut found = KINDS
             .into_iter()
@@ -155,9 +153,7 @@ impl<'a> Located<'a> {
             .filter_map(|(kind, view)| IndexAccount::read(view).map(|index| (kind, index)));
 
         match (found.next(), found.next()) {
-            (Some((kind, index)), None) => {
-                Ok(Some(Self { kind, organization: Organization::read(organization)?, index }))
-            }
+            (Some((kind, index)), None) => Ok(Self { kind, organization: Organization::read(organization)?, index }),
             (None, _) => Err(Refusal::NoDocument.into()),
             (Some(_), Some(_)) => Err(Refusal::AmbiguousName.into()),
         }

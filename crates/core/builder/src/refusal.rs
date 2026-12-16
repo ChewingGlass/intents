@@ -17,6 +17,9 @@ pub trait Refusal: Copy {
 /// Why a build stops before it returns instructions.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Stop<R> {
+    /// The build asked for accounts that the caller did not pass. `finish` asks for them with
+    /// `MoreAccounts`.
+    Pending,
     Refused(R),
     Failed(ProgramError),
 }
@@ -24,7 +27,7 @@ pub enum Stop<R> {
 /// Ends `build` with what it built, or with the refusal that stopped it.
 pub fn finish<R: Refusal>(built: Result<(), Stop<R>>, build: Build<'_>) -> Result<(), ProgramError> {
     match built {
-        Ok(()) => Ok(build.finish()?),
+        Ok(()) | Err(Stop::Pending) => Ok(build.finish()?),
         Err(Stop::Refused(refusal)) => Ok(build.refuse(refusal.code(), refusal.message())?),
         Err(Stop::Failed(error)) => Err(error),
     }
@@ -34,6 +37,7 @@ impl<R> Stop<R> {
     /// The same stop, with the refusal of a library module as the refusal of the builder.
     pub fn widen<S: From<R>>(self) -> Stop<S> {
         match self {
+            Self::Pending => Stop::Pending,
             Self::Refused(refusal) => Stop::Refused(refusal.into()),
             Self::Failed(error) => Stop::Failed(error),
         }

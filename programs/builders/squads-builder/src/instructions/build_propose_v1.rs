@@ -105,7 +105,7 @@ impl Proposed<'_> {
         let vault = intents_spec::Address(vault.to_bytes());
         let expires_at = self.expires_at()?;
 
-        let Some(mut stated) = self.stated_segments(build, &vault)? else { return Ok(()) };
+        let mut stated = self.stated_segments(build, &vault)?;
         guard_raised_writes(&mut stated.segments, &vault);
         let table_accounts = self.table_accounts()?;
         let tables = table_accounts
@@ -172,14 +172,13 @@ impl Proposed<'_> {
         }
     }
 
-    /// The stated intent's segments, or `None` once the build asked for the accounts of another
-    /// round. The accounts of earlier rounds precede the last account, which is scratch or the rent
-    /// payer.
+    /// The stated intent's segments. The accounts of earlier rounds precede the last account, which
+    /// is scratch or the rent payer.
     fn stated_segments(
         &self,
         build: &mut Build<'_>,
         vault: &intents_spec::Address,
-    ) -> core::result::Result<Option<StatedSegments>, Stop> {
+    ) -> core::result::Result<StatedSegments, Stop> {
         let accounts = self.accounts;
         let earlier = self.remaining.split_last().map_or(&[][..], |(_, earlier)| earlier);
         let earlier_addresses: Vec<Address> = earlier.iter().map(|view| *view.address()).collect();
@@ -218,20 +217,16 @@ impl Proposed<'_> {
                 let unread = unread.map(|address| Address::new_from_array(address.0));
                 let missing: Vec<Address> = missing_tables.copied().chain(unread).collect();
 
-                if !missing.is_empty() {
-                    build.require_accounts(&missing)?;
+                build.require_accounts(&missing)?;
 
-                    return Ok(None);
-                }
-
-                Ok(Some(StatedSegments { segments, new_accounts }))
+                Ok(StatedSegments { segments, new_accounts })
             }
             Resolved::MoreAccounts(addresses) => {
                 let addresses = addresses.iter().map(|address| Address::new_from_array(address.0));
                 let addresses: Vec<Address> = addresses.chain(missing_tables.copied()).collect();
                 build.require_accounts(&addresses)?;
 
-                Ok(None)
+                Err(Stop::Pending)
             }
         }
     }

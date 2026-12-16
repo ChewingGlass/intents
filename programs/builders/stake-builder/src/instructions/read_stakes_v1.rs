@@ -56,7 +56,7 @@ fn read_stakes(build: &mut Build<'_>, owner: &Address) -> core::result::Result<(
         .map(|seed| stake_account_at(owner, seed).address())
         .collect::<core::result::Result<Vec<_>, _>>()?;
 
-    let Some(accounts) = build.require_accounts(&addresses)? else { return Ok(()) };
+    let accounts = build.require_accounts(&addresses)?;
 
     let epoch = Clock::get()?.epoch;
     let delegated = accounts

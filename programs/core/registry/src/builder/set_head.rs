@@ -18,7 +18,7 @@ pub fn set_head(
     change: &VersionChangeV1<'_>,
 ) -> core::result::Result<(), Stop> {
     let (id, version) = DocumentId::versioned(change.document)?;
-    let Some(located) = Located::find(build, &id)? else { return Ok(()) };
+    let located = Located::find(build, &id)?;
 
     let index = located.index.index()?;
     let previous = match index.header.has_head.get() {

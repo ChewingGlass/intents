@@ -50,9 +50,7 @@ fn quote(
         return Err(Refusal::SlippageOutOfRange.into());
     }
 
-    let Some(observed) = observe(build, accounts.position.account(), accounts.position_account.account())? else {
-        return Ok(());
-    };
+    let observed = observe(build, accounts.position.account(), accounts.position_account.account())?;
 
     let liquidity = liquidity_share(observed.position.liquidity(), share_bps)?;
 

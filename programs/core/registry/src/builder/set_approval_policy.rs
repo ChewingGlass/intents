@@ -21,7 +21,7 @@ pub fn set_policy(
     let id = DocumentId::unversioned(change.interface)?;
     let organization = organization_address(build, id.organization)?;
     let interface = index_address(build, DocumentKind::Interface, &organization, &id.name_hash())?;
-    let Some(views) = build.require_accounts(&[interface])? else { return Ok(()) };
+    let views = build.require_accounts(&[interface])?;
 
     let index = views.first().and_then(IndexAccount::read).ok_or(Refusal::NoDocument)?;
     let header = index.index()?.header;

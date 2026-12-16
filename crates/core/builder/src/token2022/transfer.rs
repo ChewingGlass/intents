@@ -51,10 +51,7 @@ pub fn transfer_checked<'a: 'v, 'v>(
                 amount,
             };
 
-            match hook_accounts(build, &hook_transfer, program)? {
-                Some(metas) => metas,
-                None => return Ok(()),
-            }
+            hook_accounts(build, &hook_transfer, program)?
         }
         None => Vec::new(),
     };

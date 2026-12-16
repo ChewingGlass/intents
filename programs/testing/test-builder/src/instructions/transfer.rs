@@ -1,5 +1,7 @@
 use anchor_lang::prelude::*;
 use intents_builder::account::is_uninitialized;
+use intents_builder::refusal::common::Common;
+use intents_builder::refusal::{finish, Stop};
 use intents_builder::{Build, BuildError, CreateAccountWithSeed, Meta};
 
 use crate::EXTRA_ACCOUNT;
@@ -23,40 +25,47 @@ pub struct BuildTransferV1Args<'a> {
 pub(crate) fn build_transfer(ctx: &mut Context<BuildTransferV1>, args: BuildTransferV1Args<'_>) -> Result<()> {
     let remaining = ctx.remaining_accounts();
     let mut build = Build::new(ctx.program_id, <BuildTransferV1 as TryAccounts>::HEADER_SIZE, &remaining, args.bumps)?;
+    let built = transfer(&mut build, &ctx.accounts, args.amount);
 
-    if args.amount == 0 {
-        return Ok(build.refuse("zeroAmount", "the amount is zero")?);
+    finish(built, build)
+}
+
+fn transfer(build: &mut Build<'_>, accounts: &BuildTransferV1, amount: u64) -> core::result::Result<(), Stop<Common>> {
+    if amount == 0 {
+        return Err(Common::ZeroAmount.into());
     }
 
-    let Some(_extra) = build.require_accounts(&[EXTRA_ACCOUNT])? else {
-        return Ok(build.finish()?);
-    };
+    build.require_accounts(&[EXTRA_ACCOUNT])?;
 
-    let accounts = [Meta::writable_signer(ctx.accounts.from.address()), Meta::writable(ctx.accounts.to.address())];
-    build.instruction(&System::id(), &accounts, &transfer_data(args.amount))?;
+    let metas = [Meta::writable_signer(accounts.from.address()), Meta::writable(accounts.to.address())];
 
-    Ok(build.finish()?)
+    Ok(build.instruction(&System::id(), &metas, &transfer_data(amount))?)
 }
 
 pub(crate) fn build_paid_transfer(ctx: &mut Context<BuildTransferV1>, args: BuildTransferV1Args<'_>) -> Result<()> {
     let remaining = ctx.remaining_accounts();
     let mut build = Build::new(ctx.program_id, <BuildTransferV1 as TryAccounts>::HEADER_SIZE, &remaining, args.bumps)?;
-    let to = ctx.accounts.to.address();
-    let from = ctx.accounts.from.address();
-    let paid = CreateAccountWithSeed { base: from, seed: PAID_SEED, space: 0, owner: &crate::ID };
+    let built = paid_transfer(&mut build, &ctx.accounts, args.amount);
 
-    let Some(views) = build.require_accounts(&[paid.address()?])? else {
-        return Ok(build.finish()?);
-    };
+    finish(built, build)
+}
+
+fn paid_transfer(
+    build: &mut Build<'_>,
+    accounts: &BuildTransferV1,
+    amount: u64,
+) -> core::result::Result<(), Stop<Common>> {
+    let from = accounts.from.address();
+    let paid = CreateAccountWithSeed { base: from, seed: PAID_SEED, space: 0, owner: &crate::ID };
+    let views = build.require_accounts(&[paid.address()?])?;
 
     if is_uninitialized(views.first().ok_or(BuildError::WrongAccounts)?) {
         build.create_account_with_seed_funded_by_payer(&paid)?;
     }
 
-    let accounts = [Meta::writable_signer(ctx.accounts.from.address()), Meta::writable(to)];
-    build.instruction(&System::id(), &accounts, &transfer_data(args.amount))?;
+    let metas = [Meta::writable_signer(from), Meta::writable(accounts.to.address())];
 
-    Ok(build.finish()?)
+    Ok(build.instruction(&System::id(), &metas, &transfer_data(amount))?)
 }
 
 pub(crate) fn transfer_data(lamports: u64) -> Vec<u8> {

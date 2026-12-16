@@ -58,14 +58,12 @@ fn owed_rewards(held: &Held<'_>) -> Result<Vec<OwedReward>, Stop> {
         .collect())
 }
 
-/// The rewards to pay, or `None` while the build asks for the mints or the owner's accounts.
-pub fn reward_claims<'a>(build: &mut Build<'a>, held: &Held<'_>) -> Result<Option<Vec<RewardClaim<'a>>>, Stop> {
+/// The rewards to pay. The build asks for the mints, then for the owner's accounts.
+pub fn reward_claims<'a>(build: &mut Build<'a>, held: &Held<'_>) -> Result<Vec<RewardClaim<'a>>, Stop> {
     let rewards = owed_rewards(held)?;
     let mints: Vec<Address> = rewards.iter().map(|reward| reward.mint).collect();
 
-    let Some(mint_views) = build.require_accounts(&mints)? else {
-        return Ok(None);
-    };
+    let mint_views = build.require_accounts(&mints)?;
 
     let programs = mint_views
         .iter()
@@ -78,24 +76,20 @@ pub fn reward_claims<'a>(build: &mut Build<'a>, held: &Held<'_>) -> Result<Optio
         .map(|(reward, program)| build.associated_token_address(&held.owner, &reward.mint, program))
         .collect::<Result<Vec<Address>, BuildError>>()?;
 
-    let Some(account_views) = build.require_accounts(&owner_accounts)? else {
-        return Ok(None);
-    };
+    let account_views = build.require_accounts(&owner_accounts)?;
 
     let claims = rewards.into_iter().zip(programs).zip(owner_accounts).zip(account_views);
 
-    Ok(Some(
-        claims
-            .map(|(((reward, token_program), owner_account), account)| RewardClaim {
-                index: reward.index,
-                mint: reward.mint,
-                vault: reward.vault,
-                token_program,
-                owner_account,
-                account,
-            })
-            .collect(),
-    ))
+    Ok(claims
+        .map(|(((reward, token_program), owner_account), account)| RewardClaim {
+            index: reward.index,
+            mint: reward.mint,
+            vault: reward.vault,
+            token_program,
+            owner_account,
+            account,
+        })
+        .collect())
 }
 
 /// Creates the owner's account of the reward when it is missing, then `collect_reward_v2`.

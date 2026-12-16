@@ -4,8 +4,9 @@
 //! operation, the same way for both modes:
 //!
 //! ```
-//! use pinocchio::{account::AccountView, address::Address};
-//! use intents_builder::{Build, BuildError, Meta};
+//! use pinocchio::{account::AccountView, address::Address, error::ProgramError};
+//! use intents_builder::refusal::{common::Common, finish, Stop};
+//! use intents_builder::{Build, Meta};
 //!
 //! /// `accounts` are the accounts after the implementation's: in Anchor v2, `ctx.remaining_accounts()`.
 //! /// `bumps` is the argument that the implementation passes as `{builder.bumps}`.
@@ -16,19 +17,22 @@
 //!     owner: &Address,
 //!     mint: &Address,
 //!     token_program: &Address,
-//! ) -> Result<(), BuildError> {
+//! ) -> Result<(), ProgramError> {
 //!     let mut build = Build::new(program_id, 5, accounts, bumps)?;
-//!     let owner_account = build.associated_token_address(owner, mint, token_program)?;
+//!     let built = transfer(&mut build, owner, mint, token_program);
 //!
-//!     let hook_addresses: [Address; 1] = [Address::new_from_array([7; 32])];
-//!     let Some(hook_accounts) = build.require_accounts(&hook_addresses)? else {
-//!         return build.finish();
-//!     };
+//!     finish(built, build)
+//! }
+//!
+//! fn transfer(build: &mut Build<'_>, owner: &Address, mint: &Address, token_program: &Address) -> Result<(), Stop<Common>> {
+//!     let owner_account = build.associated_token_address(owner, mint, token_program)?;
+//!     let hook_accounts = build.require_accounts(&[Address::new_from_array([7; 32])])?;
 //!
 //!     build.create_associated_token_account_idempotent_at(&owner_account, owner, mint, token_program)?;
 //!     let metas = [Meta::writable(&owner_account), Meta::writable(hook_accounts[0].address())];
 //!     build.instruction(token_program, &metas, &[12])?;
-//!     build.finish()
+//!
+//!     Ok(())
 //! }
 //! ```
 //!
@@ -38,8 +42,9 @@
 //!   in return data: the SHA-256 of the instruction section with the rent payer's address, then the
 //!   outputs.
 //! - `require_accounts` returns accounts that the static language cannot derive. In staged mode an
-//!   account that the caller did not pass ends the round with `MoreAccounts`, and the service calls
-//!   again with it. In hashed mode it is an error, because `begin_intent` passes the last round's.
+//!   account that the caller did not pass stops the build with `Stop::Pending`. `refusal::finish`
+//!   then ends the round with `MoreAccounts`, and the service calls again with it. In hashed mode
+//!   it is an error, because `begin_intent` passes the last round's.
 //! - A builder never names the fee payer. It names the rent payer only where the payer funds a new
 //!   account: through a funded-create helper such as [`Build::create_account_funded_by_payer`], or
 //!   with [`Meta::rent_payer`] in a slot that the implementation declares in `funderSlots`.

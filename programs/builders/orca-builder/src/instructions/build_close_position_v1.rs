@@ -44,9 +44,7 @@ fn build_close(build: &mut Build<'_>, accounts: &BuildClosePositionV1) -> core::
     let token_program = position_token_program(accounts.position.account())?;
     let position_token_account = build.associated_token_address(owner, position, &token_program)?;
 
-    let Some(read_accounts) = build.require_accounts(&[position_token_account])? else {
-        return Ok(());
-    };
+    let read_accounts = build.require_accounts(&[position_token_account])?;
     let [position_token] = read_accounts else {
         return Err(BuildError::WrongAccounts.into());
     };

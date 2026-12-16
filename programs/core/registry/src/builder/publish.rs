@@ -32,14 +32,14 @@ use crate::builder::text::{id_text, kind_text, version_text};
 /// `publish` checks the authority, that the version is new, and that an interface version keeps
 /// the layout of the versions beside it.
 pub fn publish(build: &mut Build<'_>, authority: &Address, change: &PublicationV1) -> core::result::Result<(), Stop> {
-    let Some(views) = build.require_accounts(&[change.buffer])? else { return Ok(()) };
+    let views = build.require_accounts(&[change.buffer])?;
     let buffer_view = views.first().ok_or(Refusal::NotABuffer)?;
     let buffer_data = owned_data(buffer_view, BufferV1::DISCRIMINATOR).map_err(|_| Refusal::NotABuffer)?;
     let writer = buffer::fixed(&buffer_data).map_err(|_| Refusal::NotABuffer)?.authority;
     let bytes = buffer_data.get(buffer::FIXED_LEN..).ok_or(Refusal::NotABuffer)?;
     let document = Document::parse(bytes)?;
 
-    let Some(target) = Target::find(build, &document)? else { return Ok(()) };
+    let target = Target::find(build, &document)?;
     let neighbours = target.neighbour_versions(build, &document)?;
 
     let document_hash = anchor_lang::sha256(bytes);
@@ -136,8 +136,7 @@ struct Target<'a> {
 }
 
 impl<'a> Target<'a> {
-    /// `None` when the round asks for the accounts.
-    fn find(build: &mut Build<'a>, document: &Document<'_>) -> core::result::Result<Option<Self>, Stop> {
+    fn find(build: &mut Build<'a>, document: &Document<'_>) -> core::result::Result<Self, Stop> {
         let publisher = document.publisher();
         let name_hash = document.id.name_hash;
         let document_index = index_address(build, document.kind, &publisher, &name_hash)?;
@@ -160,7 +159,7 @@ impl<'a> Target<'a> {
             wanted.extend((organization != publisher).then_some(organization));
         }
 
-        let Some(views) = build.require_accounts(&wanted)? else { return Ok(None) };
+        let views = build.require_accounts(&wanted)?;
         let [organization, index, rest @ ..] = views else { return Err(Refusal::NoOrganization.into()) };
         let interface = match (document.implements, rest) {
             (Some((implements, _)), [interface_index, version]) => {
@@ -172,13 +171,13 @@ impl<'a> Target<'a> {
             _ => None,
         };
 
-        Ok(Some(Self {
+        Ok(Self {
             organization: Organization::read(organization)?,
             index_address: document_index,
             index: IndexAccount::read(index),
             version_address: document_version,
             interface,
-        }))
+        })
     }
 
     /// For an interface, the version accounts of the live versions beside the new one in its major.

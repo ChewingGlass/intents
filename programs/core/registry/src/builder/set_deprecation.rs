@@ -20,7 +20,7 @@ pub fn set_deprecation(
     change: &DeprecationChangeV1<'_>,
 ) -> core::result::Result<(), Stop> {
     let id = DocumentId::unversioned(change.document)?;
-    let Some(located) = Located::find(build, &id)? else { return Ok(()) };
+    let located = Located::find(build, &id)?;
 
     let replacement = change
         .replacement

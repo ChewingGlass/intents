@@ -57,7 +57,7 @@ fn read_stored_intent(
     let transaction = SpecAddress(accounts.transaction.address().to_bytes());
     let binding = stored.binding_signer(&transaction).ok();
     let vault = stored.vault()?;
-    let Some(message) = loaded(build, StoredMessage::read(stored.message)?)? else { return Ok(()) };
+    let message = loaded(build, StoredMessage::read(stored.message)?)?;
     let instructions = message.instructions()?;
 
     let Coverage::Checked(segments) = coverage(&instructions, binding.as_ref())? else {

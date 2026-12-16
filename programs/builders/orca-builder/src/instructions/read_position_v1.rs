@@ -34,12 +34,8 @@ pub(crate) fn handler(ctx: &mut Context<ReadPositionV1>, args: ReadPositionV1Arg
 /// The outputs, in the interface's order: the amounts and the prices of the range as `u64`, whether
 /// the price is in the range, both mints, the position mint, the pool, the liquidity, and the fees.
 fn read_position(build: &mut Build<'_>, accounts: &ReadPositionV1) -> core::result::Result<(), Stop> {
-    let Some(observed) = observe(build, accounts.position.account(), accounts.position_account.account())? else {
-        return Ok(());
-    };
-    let Some(ticked) = tick(build, &observed)? else {
-        return Ok(());
-    };
+    let observed = observe(build, accounts.position.account(), accounts.position_account.account())?;
+    let ticked = tick(build, &observed)?;
 
     let range = observed.position.range();
     let amounts = amounts_for_liquidity(observed.price(), range, observed.position.liquidity())

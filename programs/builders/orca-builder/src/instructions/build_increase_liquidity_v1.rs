@@ -81,9 +81,7 @@ fn build_increase(
         return Err(Refusal::ZeroAmount.into());
     }
 
-    let Some(held) = held_position(build, accounts)? else {
-        return Ok(());
-    };
+    let held = held_position(build, accounts)?;
 
     check_holds(&held.a, held.account_a, &held.owner, request.owner_lamports, request.max.a)?;
     check_holds(&held.b, held.account_b, &held.owner, request.owner_lamports, request.max.b)?;

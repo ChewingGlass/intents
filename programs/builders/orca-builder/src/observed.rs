@@ -34,24 +34,22 @@ impl Observed {
     }
 }
 
-/// The position and its pool, or `None` while the build asks for the pool.
+/// The position and its pool.
 pub fn observe(
     build: &mut Build<'_>,
     position: &AccountView,
     position_account: &AccountView,
-) -> Result<Option<Observed>, Stop> {
+) -> Result<Observed, Stop> {
     let state = *position_of(position_account, position.address())?;
 
-    let Some(read_accounts) = build.require_accounts(&[state.whirlpool()])? else {
-        return Ok(None);
-    };
+    let read_accounts = build.require_accounts(&[state.whirlpool()])?;
     let [pool_view] = read_accounts else {
         return Err(BuildError::WrongAccounts.into());
     };
 
     let pool = *read::<WhirlpoolHeadV1>(pool_view).ok_or(Refusal::NotAWhirlpool)?;
 
-    Ok(Some(Observed { position: state, pool }))
+    Ok(Observed { position: state, pool })
 }
 
 /// What the tick arrays and mint A add to an observed position.
@@ -60,17 +58,15 @@ pub struct Ticked {
     pub decimals_a: u8,
 }
 
-/// The fees that the position owes now, and the decimals of mint A, or `None` while the build asks
-/// for the tick arrays of the range and mint A.
-pub fn tick(build: &mut Build<'_>, observed: &Observed) -> Result<Option<Ticked>, Stop> {
+/// The fees that the position owes now, and the decimals of mint A. The build asks for the tick
+/// arrays of the range and mint A.
+pub fn tick(build: &mut Build<'_>, observed: &Observed) -> Result<Ticked, Stop> {
     let pool_address = observed.position.whirlpool();
     let spacing = observed.pool.tick_spacing();
     let [lower, upper] = range_array_starts(observed.position.range(), spacing)?;
     let arrays = [tick_array_address(build, &pool_address, lower)?, tick_array_address(build, &pool_address, upper)?];
 
-    let Some(read_accounts) = build.require_accounts(&[arrays[0], arrays[1], observed.pool.mint_a()])? else {
-        return Ok(None);
-    };
+    let read_accounts = build.require_accounts(&[arrays[0], arrays[1], observed.pool.mint_a()])?;
     let [lower_array, upper_array, mint_a] = read_accounts else {
         return Err(BuildError::WrongAccounts.into());
     };
@@ -86,11 +82,11 @@ pub fn tick(build: &mut Build<'_>, observed: &Observed) -> Result<Option<Ticked>
         growth(upper_array, range.upper)?,
     );
 
-    Ok(Some(Ticked {
+    Ok(Ticked {
         fees: fees.ok_or(pinocchio::error::ProgramError::ArithmeticOverflow)?,
         decimals_a: decimals(mint_a, &observed.pool.mint_a())
             .ok_or(pinocchio::error::ProgramError::InvalidAccountData)?,
-    }))
+    })
 }
 
 fn decimals(mint: &AccountView, address: &Address) -> Option<u8> {

@@ -108,9 +108,7 @@ fn build_open(
     let arrays =
         [tick_array_address(build, pool_address, lower_start)?, tick_array_address(build, pool_address, upper_start)?];
 
-    let Some(read_accounts) = build.require_accounts(&[a.owner_account, b.owner_account, arrays[0], arrays[1]])? else {
-        return Ok(());
-    };
+    let read_accounts = build.require_accounts(&[a.owner_account, b.owner_account, arrays[0], arrays[1]])?;
     let [account_a, account_b, lower_array, upper_array] = read_accounts else {
         return Err(BuildError::WrongAccounts.into());
     };

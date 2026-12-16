@@ -68,9 +68,7 @@ fn build_delegate(
         return Err(Refusal::NotAVoteAccount.into());
     }
 
-    let Some(seed) = free_seed(build, owner)? else {
-        return Ok(());
-    };
+    let seed = free_seed(build, owner)?;
 
     let stake = build.allocate_with_seed_funded_by_payer(&stake_account_at(owner, &seed))?;
     let initialize = [Meta::writable(&stake), Meta::readonly(&RENT_SYSVAR)];
@@ -85,10 +83,10 @@ fn build_delegate(
     Ok(())
 }
 
-/// The first seed whose address holds no account, or `None` while the builder asks for the
-/// addresses of the next round. An address that someone sent lamports to is still free: the build
+/// The first seed whose address holds no account. The build asks for the addresses of each round
+/// in turn. An address that someone sent lamports to is still free: the build
 /// allocates it, so a transfer can neither block staking nor change the seed of a plan in flight.
-fn free_seed(build: &mut Build<'_>, owner: &Address) -> core::result::Result<Option<String>, Stop> {
+fn free_seed(build: &mut Build<'_>, owner: &Address) -> core::result::Result<String, Stop> {
     for round in SEED_ROUNDS {
         let seeds: Vec<String> = round.map(seed).collect();
         let addresses = seeds
@@ -96,12 +94,10 @@ fn free_seed(build: &mut Build<'_>, owner: &Address) -> core::result::Result<Opt
             .map(|seed| stake_account_at(owner, seed).address())
             .collect::<core::result::Result<Vec<_>, _>>()?;
 
-        let Some(accounts) = build.require_accounts(&addresses)? else {
-            return Ok(None);
-        };
+        let accounts = build.require_accounts(&addresses)?;
 
-        if let Some(free) = accounts.iter().position(is_uninitialized) {
-            return Ok(seeds.into_iter().nth(free));
+        if let Some((free, _)) = seeds.into_iter().zip(accounts).find(|(_, account)| is_uninitialized(account)) {
+            return Ok(free);
         }
     }
 

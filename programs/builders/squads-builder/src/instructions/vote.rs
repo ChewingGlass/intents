@@ -103,7 +103,7 @@ impl Vote {
                 let transaction = SpecAddress(accounts.transaction.address().to_bytes());
                 let binding = stored.binding_signer(&transaction).ok();
                 let vault = stored.vault()?;
-                let Some(message) = loaded(build, StoredMessage::read(stored.message)?)? else { return Ok(()) };
+                let message = loaded(build, StoredMessage::read(stored.message)?)?;
                 let instructions = message.instructions()?;
 
                 match coverage(&instructions, binding.as_ref())? {
@@ -308,22 +308,15 @@ fn unexpired(checks: &[StoredCheck<'_>]) -> core::result::Result<checks_output::
     }
 }
 
-/// The stored message with the keys that its tables load, or `None` once the build asked for the
-/// tables.
+/// The stored message with the keys that its tables load.
 pub(crate) fn loaded<'d>(
     build: &mut Build<'_>,
     message: StoredMessage<'d>,
-) -> core::result::Result<Option<LoadedMessage<'d>>, Stop> {
+) -> core::result::Result<LoadedMessage<'d>, Stop> {
     let tables = message.lookup_tables();
+    let views = build.require_accounts(&tables)?;
 
-    if tables.is_empty() {
-        return Ok(Some(message.load(&[])?));
-    }
-
-    match build.require_accounts(&tables)? {
-        Some(views) => Ok(Some(message.load(views)?)),
-        None => Ok(None),
-    }
+    Ok(message.load(views)?)
 }
 
 /// The data of the multisig, the proposal, and the stored transaction, borrowed for one build.
