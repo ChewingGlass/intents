@@ -198,6 +198,25 @@ fn a_declared_outflow_after_the_last_flow_step_counts_against_the_breaker() {
 }
 
 #[test]
+fn a_span_that_writes_an_account_of_an_unknown_kind_is_refused() {
+    let mut guarded = Guarded::new(definitions::SYSTEM_TRANSFER).unwrap();
+    guarded.set_rules(&[cap(Address::default(), SOL)], &[]).unwrap();
+    let recipient = guarded.setup.recipient;
+    let pool = solana_account::Account {
+        lamports: SOL,
+        data: vec![1, 2, 3],
+        owner: Address::new_from_array([0x55; 32]),
+        executable: false,
+        rent_epoch: 0,
+    };
+    guarded.setup.svm.set_account(recipient, pool).unwrap();
+
+    let error = guarded.send_sol(1_000, None).unwrap_err();
+    assert!(error.is(scope_guard::GuardError::Unmeasured), "{error}");
+    assert_eq!(lamports(&guarded.setup.svm, &recipient), SOL);
+}
+
+#[test]
 fn an_interface_cannot_run_again_inside_its_cooldown() {
     let mut guarded = Guarded::new(definitions::SYSTEM_TRANSFER).unwrap();
     let system = guarded.setup.wallet.system_address();

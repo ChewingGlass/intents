@@ -49,7 +49,7 @@ use intents_spec::{AccountRole, Address};
 
 #[cfg(not(target_os = "solana"))]
 pub use controlled::declared_authorities_hold;
-pub use controlled::sol_controllers;
+pub use controlled::{known_native_kind, sol_controllers};
 pub use guard::Guard;
 pub use guards::GuardedAccount;
 pub use lamports::sol_held;

@@ -85,6 +85,12 @@ pub fn sol_controllers(account: &GuardedAccount<'_>, kinds: &[DeclaredKind<'_>])
     withdrawers(AccountState::of(account, declared), account, kinds)
 }
 
+/// Whether `account` is of a native kind that the code knows. An account of another kind can hold
+/// value that no native guard measures.
+pub fn known_native_kind(account: &GuardedAccount<'_>) -> bool {
+    AccountState::of(account, false) != AccountState::Unknown
+}
+
 /// Each set key of each declared kind that `account` matches.
 fn declared_keys(account: &GuardedAccount<'_>, kinds: &[DeclaredKind<'_>]) -> Result<Vec<Address>, GuardError> {
     let matching = kinds.iter().filter(|kind| kind.matches(&account.owner, account.data));

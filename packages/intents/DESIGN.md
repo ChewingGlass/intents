@@ -1838,7 +1838,10 @@ guard interface.
 The breaker measures native SOL, SPL Token and Token-2022 holdings, from the 165-byte base layout.
 It counts the Vector account's lamports, rent reserve included, because `Close` takes them. Value
 that moves between two accounts of the wallet is no loss. The guard refuses a writable Token-2022
-account that is not a token account.
+account that is not a token account. It also refuses a writable account of a kind that it does not
+know, such as an account of a DeFi or Squads program, because the wallet can hold value there that
+the breaker does not see. The registry's and the guard's own accounts are exempt. A guarded scope
+must admit only interfaces whose accounts the guard can measure.
 
 The config is at `["guard", scope]`, and the counter at `["breaker", scope, account]`. Only the scope's
 authority changes the config, under the scope's lock. A sponsor creates the counter before a wallet
