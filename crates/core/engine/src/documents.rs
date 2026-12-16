@@ -1,7 +1,6 @@
 use intents_spec::wire::{AppliesV1, InputV1, SegmentV1};
 use intents_spec::{
-    AddressSource, AppliesKind, Implementation, InputRef, InputSchema, Intent, Interface, RecipeKind, Segment,
-    ValueRef, ValueType,
+    AddressSource, AppliesKind, Implementation, InputRef, InputSchema, Intent, Interface, RecipeKind, Segment, ValueRef,
 };
 
 use crate::borsh::{is_value, unsigned};
@@ -18,12 +17,11 @@ pub enum Checked {
     Unbounded,
 }
 
-/// An input's declaration, its type decoded once, and the borsh bytes that the intent holds for
-/// it. `position` is its place in the intent.
+/// An input's declaration and the borsh bytes that the intent holds for it. `position` is its
+/// place in the intent.
 #[derive(Clone, Copy)]
 pub(crate) struct HeldInput<'a> {
     pub(crate) declaration: &'a InputV1,
-    pub(crate) value_type: ValueType,
     pub(crate) bytes: &'a [u8],
     pub(crate) position: u8,
 }
@@ -94,9 +92,7 @@ impl<'a> Documents<'a> {
             .map_err(|_| EngineError::BadInput { input: value.input_ref().map_or(0, InputRef::index) })?;
         let bytes = self.intent.input(field.position)?;
 
-        let value_type = field.declaration.value_type()?;
-
-        Ok(HeldInput { declaration: field.declaration, value_type, bytes, position: field.position })
+        Ok(HeldInput { declaration: field.declaration, bytes, position: field.position })
     }
 
     /// The accounts of the implementation that are program addresses, PDAs and ATAs, in implementation order.
@@ -175,7 +171,7 @@ impl<'a> Documents<'a> {
             let input = self.input(value)?;
             let optional = input.declaration.optional();
 
-            if !is_value(input.value_type, optional, input.bytes) {
+            if !is_value(input.declaration.value_type()?, optional, input.bytes) {
                 return Err(EngineError::BadInput { input: input.position });
             }
 
@@ -192,7 +188,7 @@ impl<'a> Documents<'a> {
         let expected = || self.implementation.addresses().map(|addresses| addresses.get(usize::from(applies.owner)));
         let integer = || -> Result<Option<u128>, EngineError> {
             let input = self.input(value)?;
-            let value_type = input.value_type;
+            let value_type = input.declaration.value_type()?;
 
             Ok(input.present().filter(|_| !value_type.array).and_then(|bytes| unsigned(value_type.base, bytes)))
         };

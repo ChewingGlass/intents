@@ -138,7 +138,7 @@ impl<C: Chain> Context<'_, C> {
                 let input = self.documents.input(value).map_err(|_| EngineError::BadCondition)?;
                 let bytes = input.present().ok_or(EngineError::BadCondition)?;
 
-                TypedBytes { value_type: input.value_type, bytes }
+                TypedBytes { value_type: input.declaration.value_type()?, bytes }
             }
             ValueRef::Output(output) => self.returned_output(output.into())?,
             ValueRef::Literal(literal) => {

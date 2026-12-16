@@ -130,10 +130,12 @@ impl<T> Table<T> {
         Self { raw: TableRefV1 { offset: PodU16::new(offset), count }, entry: PhantomData }
     }
 
+    #[inline]
     pub fn offset(&self) -> u16 {
         self.raw.offset.get()
     }
 
+    #[inline]
     pub fn count(&self) -> u8 {
         self.raw.count
     }
@@ -155,10 +157,12 @@ impl<M> Range<M> {
         Ok(Self::new(narrow(first)?, narrow(count)?))
     }
 
+    #[inline]
     pub fn first(&self) -> u8 {
         self.raw.first
     }
 
+    #[inline]
     pub fn count(&self) -> u8 {
         self.raw.count
     }
@@ -202,10 +206,12 @@ impl Text {
     }
 
     /// The offset from the start of the pool.
+    #[inline]
     pub fn offset(&self) -> u16 {
         self.raw.offset.get()
     }
 
+    #[inline]
     pub fn len(&self) -> u16 {
         self.raw.len.get()
     }

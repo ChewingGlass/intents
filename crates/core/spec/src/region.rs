@@ -8,22 +8,31 @@ use crate::layout::Entry;
 use crate::layout::{Table, Text};
 use crate::{PoolRefV1, SpecError};
 
+/// `len` bytes of `bytes` from `offset`, or `OutOfBounds`.
+#[inline]
+pub(crate) fn bounded_slice(bytes: &[u8], offset: usize, len: usize) -> Result<&[u8], SpecError> {
+    let end = offset.checked_add(len).ok_or(SpecError::OutOfBounds)?;
+
+    bytes.get(offset..end).ok_or(SpecError::OutOfBounds)
+}
+
 #[derive(Clone, Copy)]
 pub(crate) struct Region<'a> {
     bytes: &'a [u8],
 }
 
 impl<'a> Region<'a> {
+    #[inline]
     pub(crate) fn new(bytes: &'a [u8]) -> Self {
         Self { bytes }
     }
 
+    #[inline]
     pub(crate) fn slice(self, offset: usize, len: usize) -> Result<&'a [u8], SpecError> {
-        let end = offset.checked_add(len).ok_or(SpecError::OutOfBounds)?;
-
-        self.bytes.get(offset..end).ok_or(SpecError::OutOfBounds)
+        bounded_slice(self.bytes, offset, len)
     }
 
+    #[inline]
     pub(crate) fn fixed<T: Pod>(self, offset: usize) -> Result<&'a T, SpecError> {
         let bytes = self.slice(offset, core::mem::size_of::<T>()).map_err(|_| SpecError::Truncated)?;
 
@@ -31,6 +40,7 @@ impl<'a> Region<'a> {
     }
 
     /// The entries of `table`, read as the entry type chooses.
+    #[inline]
     pub(crate) fn table<T: Entry>(self, table: Table<T>) -> Result<&'a [T], SpecError> {
         let len = core::mem::size_of::<T>().checked_mul(usize::from(table.count())).ok_or(SpecError::OutOfBounds)?;
         let bytes = self.slice(usize::from(table.offset()), len)?;
@@ -38,6 +48,7 @@ impl<'a> Region<'a> {
         T::entries(bytes)
     }
 
+    #[inline]
     pub(crate) fn pool(self, pool: PoolRefV1) -> Result<Pool<'a>, SpecError> {
         let bytes = self.slice(usize::from(pool.offset.get()), usize::from(pool.len.get()))?;
 
@@ -52,8 +63,9 @@ pub(crate) struct Pool<'a> {
 }
 
 impl<'a> Pool<'a> {
+    #[inline]
     pub(crate) fn get(self, text: Text) -> Result<&'a [u8], SpecError> {
-        Region::new(self.bytes).slice(usize::from(text.offset()), usize::from(text.len()))
+        bounded_slice(self.bytes, usize::from(text.offset()), usize::from(text.len()))
     }
 }
 

@@ -143,15 +143,18 @@ impl<'a, T: FixedPart> DocumentView<'a, T> {
     }
 
     /// Bytes of the pool, such as a name, a template, or a literal.
+    #[inline]
     pub fn text(&self, text: Text) -> Result<&'a [u8], SpecError> {
         Region::new(self.bytes).pool(self.fixed.pool())?.get(text)
     }
 
+    #[inline]
     pub(crate) fn table<U: crate::layout::Entry>(&self, table: Table<U>) -> Result<&'a [U], SpecError> {
         Region::new(self.bytes).table(table)
     }
 
     /// The entries of `range` in the table that its marker names.
+    #[inline]
     pub fn resolve<M: TableOf<T>>(&self, range: Range<M>) -> Result<&'a [M::Entry], SpecError> {
         let entries = self.table(M::table(self.fixed))?;
 
@@ -159,6 +162,7 @@ impl<'a, T: FixedPart> DocumentView<'a, T> {
     }
 
     /// The entry at `index` in the table that its marker names.
+    #[inline]
     pub fn entry<M: TableOf<T>>(&self, index: crate::Index<M>) -> Result<&'a M::Entry, SpecError> {
         self.table(M::table(self.fixed))?.get(usize::from(index)).ok_or(SpecError::BadIndex)
     }
@@ -197,11 +201,13 @@ impl<'a, T: RecipePart> DocumentView<'a, T> {
     }
 
     /// The bytes of literal `index`.
+    #[inline]
     pub fn literal(&self, index: crate::Index<T::Literals>) -> Result<&'a [u8], SpecError> {
         self.text(self.entry(index)?.bytes)
     }
 
     /// Literal `index` as an amount, such as a postcondition's bound.
+    #[inline]
     pub fn literal_amount(&self, index: crate::Index<T::Literals>) -> Result<u128, SpecError> {
         let literal = self.entry(index)?;
 
