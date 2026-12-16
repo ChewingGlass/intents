@@ -3,8 +3,6 @@ mod history;
 mod intents;
 mod labels;
 mod planning;
-#[cfg(feature = "private-bunker")]
-mod private_bunker;
 mod registry;
 mod vectors;
 
@@ -19,8 +17,6 @@ pub(crate) fn routes() -> Vec<Endpoint> {
         .chain(vectors::routes())
         .chain(labels::routes())
         .chain(endpoints::routes());
-    #[cfg(feature = "private-bunker")]
-    let routes = routes.chain(private_bunker::routes());
 
     routes.collect()
 }

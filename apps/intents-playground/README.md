@@ -116,10 +116,6 @@ nothing on a real cluster.
   before the wallet signs it. In this mode the sidebar lists the wallet's label book and each
   organization list, an address field offers "Add label", and the menu sets the wallet's message
   lifetime and allows chewing.glass intents. Each change is one signed text.
-- Private bunker: `e2e/bunker-private.mjs` drives the service's private routes
-  (`/v1/bunker/private/*`) as a page would. The prover of `prover.worker.ts` proves a spend in a
-  worker with xark-wasm (`just build-prover`). The dev server serves the page cross-origin
-  isolated, so the worker proves on every core.
 - Deprecation: a deprecated interface or implementation shows a badge in the tree and on its
   candidate, with its replacement and end of life, and the first answer lists the warnings.
 - Interface: the selected interface, its authorities and versions, and its document as the registry holds it.

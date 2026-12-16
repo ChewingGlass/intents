@@ -33,11 +33,6 @@ build-programs:
 idl:
     cd programs && cargo run -q -p intents-idl
 
-# The bunker circuits' prover as WebAssembly, in `apps/intents-playground/public/prover`. Needs the
-# `wasm-bindgen` CLI at the version that `crates/prover-wasm` pins.
-build-prover:
-    node apps/intents-playground/build-prover.mjs
-
 # The verifier as WebAssembly, in `packages/intents-verifier/wasm`. The playground and the e2e
 # verify with it.
 build-verifier:
@@ -101,10 +96,8 @@ spike-private-earn: build-programs
 
 # A surfnet for `apps/intents-playground`: place the programs, fund the playground wallets, publish
 # the definitions, then serve the API with those wallets. It runs in the foreground.
-playground rpc="http://127.0.0.1:8899" kora="": build-programs build-private-earn idl build-verifier build-prover fetch-zolana
-    cargo build -q -p intents-cli -p intents-test-provider -p intents-local-wallet
-    cargo build -q -p intents-service --features private-bunker
-    cargo build -q -p intents-private-earn-spike --features private-earn --bin bunker-setup
+playground rpc="http://127.0.0.1:8899" kora="": build-programs idl build-verifier fetch-zolana
+    cargo build -q -p intents-cli -p intents-service -p intents-test-provider -p intents-local-wallet
     node programs/tools/deploy-surfnet.mjs {{rpc}}
     node e2e/playground.mjs {{rpc}}
     bash -c 'trap "kill 0" EXIT; node programs/tools/zolana-services.mjs {{rpc}} & node adapters/jupiter.mjs & ./target/debug/intents-test-provider {{rpc}} & sleep 3 && ./target/debug/intents-local-wallet --rpc {{rpc}} --wallets target/playground/wallets --ring-indexer http://127.0.0.1:8784 --ring-asset EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v & node programs/tools/playground-service.mjs {{rpc}} {{kora}}'

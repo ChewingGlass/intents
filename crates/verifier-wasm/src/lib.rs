@@ -31,7 +31,6 @@ mod amounts;
 mod flow_review;
 mod input;
 mod landed;
-mod owner_messages;
 mod registry_interface;
 mod registry_review;
 mod relay;
@@ -46,8 +45,8 @@ mod vector_transaction;
 mod verification;
 
 pub use abi::{
-    input, intent_amounts, landed, output, owner_messages, registry_interface, signing_review, vector_relay,
-    vector_signed_message, verify,
+    input, intent_amounts, landed, output, registry_interface, signing_review, vector_relay, vector_signed_message,
+    verify,
 };
 pub use input::{Input, InputError};
 pub use verification::{step, Step, StepError};

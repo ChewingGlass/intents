@@ -21,11 +21,6 @@
 # E2E_UPSTREAM, else from MAINNET_RPC_URL with RPC_KEY, else it uses the public mainnet RPC. Only
 # the proxy gets these variables, in its environment.
 #
-# `bunker-private.mjs` runs against the playground's stack, as after `just playground`: the script's
-# run funds the playground wallets, publishes the definitions, and starts the test provider, the
-# local wallet, and the service. It also needs the WebAssembly prover (`just build-prover`) and
-# Zolana.
-#
 # `vector.mjs` and `squads.mjs` place the Vector core (only when the fork has none at its mainnet
 # address), both text verifiers with their pause accounts, and the scope guard, with
 # `vector-programs.mjs`. `vector.mjs` starts its own service with Kora and fails when Kora is missing. `--build`
@@ -46,7 +41,6 @@ LOGS=${E2E_LOGS:-$ROOT/target/e2e-logs}
 SLOT_TIME=${E2E_SLOT_TIME:-200}
 CACHE=${E2E_CACHE:-$ROOT/target/e2e-cache}
 RPC=http://127.0.0.1:8899
-SERVICE=http://127.0.0.1:8787
 OWN_KORA=$ROOT/target/kora-bin/kora
 
 # The release that `solana-release` names, never `active_release`, as `programs/build-sbf.sh` uses.
@@ -73,31 +67,6 @@ KORA=${E2E_KORA:-$(default_kora)}
 
 healthy() {
   curl -s -m 2 "$RPC" -H 'content-type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"getHealth"}' | grep -q ok
-}
-
-answers() {
-  curl -s -m 2 -o /dev/null "$1"
-}
-
-# The playground's stack in the background, which `bunker-private.mjs` runs against. It returns once the
-# service and the local wallet answer.
-playground() {
-  local script=$1 logs=$2
-  node "$ROOT/e2e/playground.mjs" "$RPC" > "$logs/playground.log" 2>&1 \
-    || { echo "$script: the playground setup failed"; tail -n 5 "$logs/playground.log"; return 1; }
-
-  (cd "$ROOT" && exec node programs/tools/zolana-services.mjs "$RPC" > "$logs/zolana.log" 2>&1) &
-  (cd "$ROOT" && exec node adapters/jupiter.mjs > "$logs/jupiter.log" 2>&1) &
-  (cd "$ROOT" && exec ./target/debug/intents-test-provider "$RPC" > "$logs/test-provider.log" 2>&1) &
-  (cd "$ROOT" && exec ./target/debug/intents-local-wallet --rpc "$RPC" --wallets target/playground/wallets \
-    --ring-indexer http://127.0.0.1:8784 --ring-asset EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v \
-    > "$logs/local-wallet.log" 2>&1) &
-  (cd "$ROOT" && exec node programs/tools/playground-service.mjs "$RPC" "$KORA" > "$logs/service.log" 2>&1) &
-
-  for _ in $(seq 1 600); do answers "$SERVICE/v1/registry" && answers http://127.0.0.1:8794/wallets && return 0; sleep 0.1; done
-  echo "$script: the playground did not start"
-  tail -n 5 "$logs/service.log" "$logs/local-wallet.log"
-  return 1
 }
 
 # Starts the datasource proxy and the surfnet, places the programs, and runs the script. It runs as
@@ -131,10 +100,6 @@ inside() {
     node "$ROOT/programs/tools/deploy-surfnet.mjs" "$RPC" > "$logs/deploy.log" 2>&1 && break
     [[ $attempt == 3 ]] && { echo "$script: the deploy failed"; tail -n 5 "$logs/deploy.log"; return 1; }
   done
-
-  if [[ $script == bunker* ]]; then
-    playground "$script" "$logs" || return 1
-  fi
 
   if [[ $script == vector* || $script == squads* ]]; then
     node "$ROOT/e2e/vector-programs.mjs" "$RPC" > "$logs/vector-programs.log" 2>&1 \
@@ -177,19 +142,13 @@ if wants_doppler "$@" && [[ ${INTENTS_DOPPLER_WRAPPED-} != 1 ]]; then
   INTENTS_DOPPLER_WRAPPED=1 exec "${doppler[@]}" "$SELF" "$@"
 fi
 
-# The playground's service takes the Privacy Rings flags, so the service builds with
-# `private-bunker`. The playground's setup runs `bunker-setup` and places the ring program.
 build() {
   (cd "$ROOT" && programs/build-sbf.sh)
   (cd "$ROOT/programs" && cargo run -q -p intents-idl)
   node "$ROOT/packages/intents-verifier/build-wasm.mjs"
   node "$ROOT/programs/tools/build-kora.mjs"
   node "$ROOT/programs/tools/fetch-zolana.mjs"
-  (cd "$ROOT" && cargo build -q -p intents-cli -p intents-test-provider -p intents-local-wallet)
-  (cd "$ROOT" && cargo build -q -p intents-service --features private-bunker)
-  (cd "$ROOT" && cargo build -q -p intents-private-earn-spike --features private-earn --bin bunker-setup)
-  (cd "$ROOT" && INTENTS_TEST_VERIFIERS=1 programs/build-sbf.sh --manifest-path private-earn/Cargo.toml \
-    --features test-private --sbf-out-dir target/local-test -- --locked)
+  (cd "$ROOT" && cargo build -q -p intents-cli -p intents-service -p intents-test-provider -p intents-local-wallet)
 }
 
 scripts=()

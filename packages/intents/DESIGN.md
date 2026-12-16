@@ -814,13 +814,6 @@ signer input other than the PDA is a new account:
    never reaches the intent, and only the PDA or a new account pays the span's rent. `begin_inner_intent`
    also refuses a builder's signer that is a payer, and lets a payer that is no signer input sit
    only in a funder slot that funds only rent (F33), as `begin_intent` does.
-6. A relayer reads a relay with `Relay::parse`, which refuses the fee payer as a signer or a
-   writable account outside the places where the relay program takes a payer: an `open` payer, a
-   paid execute's payee, each check's fee payer, a ring `register` payer, and the ring's payer of
-   each private spend (`PAYER_SLOTS` in `intents_check_call::relay_payer`). The Kora gateway,
-   the local wallet and the verifier module all read relays so, and a test of the ring program
-   fails when a program's `Accounts` struct takes a payer that the table does not name. The ring
-   program passes an outer signature only to the ring's payer.
 
 A malicious service can name another address as a new account. The owner's text shows the address,
 and the client's key cannot sign for it. A key that the client generated signs only a transaction
@@ -2799,11 +2792,9 @@ shield links the two. A transfer shows its recipient, as every default-ring outp
 learns which owner tags a wallet asks for, and which notes it is about to spend.
 
 **The prototype.** It runs the Privacy Rings release `cli-v0.10.0` on the surfnet, with the programs
-that `programs/tools/zolana-artifacts.json` pins, and the `spr-*` 0.10.0 crates. The service's
-`/v1/bunker/private/*` builds a bunker's spends for the playground, which proves in a browser worker
-with xark-wasm. The spike builds only with the service's `private-bunker` feature and the
-`private-earn` feature of `intents-private-earn-spike`, so the default build and the workspace's
-tests compile none of it.
+that `programs/tools/zolana-artifacts.json` pins, and the `spr-*` 0.10.0 crates. The spike builds
+only with the `private-earn` feature of `intents-private-earn-spike`, so the default build and the
+workspace's tests compile none of it.
 
 1. The `shielded` recipe (kind 5) stores its notes, deposits, and withdrawals as pool
    instructions, in that order, so a static recipe's account sources and segments apply to them.

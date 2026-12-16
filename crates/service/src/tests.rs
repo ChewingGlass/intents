@@ -40,8 +40,6 @@ pub(crate) fn service_with_max_age(mocks: MocksMap, max_age: Duration) -> Arc<Se
         allow_tamper: false,
         metrics: Metrics::default(),
         prover: None,
-        #[cfg(feature = "private-bunker")]
-        private_bunker: None,
         relay: None,
         history: crate::LandedHistory::default(),
         vector_wallets: Default::default(),
@@ -103,16 +101,6 @@ async fn the_list_routes_make_no_program_account_call() {
     assert!(metrics.contains("route=\"registry\",outcome=\"ok\""));
 
     assert_eq!(service.chain.calls().get_program_accounts, 0);
-}
-
-/// The circuit route serves nothing without `--ring-indexer`.
-#[cfg(feature = "private-bunker")]
-#[tokio::test]
-async fn the_circuit_route_needs_the_private_bunker() {
-    let (status, body) = get_json(&service(), "/v1/bunker/private/circuits/bunker-register/pk.bin").await;
-
-    assert_eq!(status, StatusCode::NOT_FOUND);
-    assert_eq!(body["error"]["code"], "private_bunker");
 }
 
 /// Past its concurrency, the router answers `503` at once and does not queue the request.

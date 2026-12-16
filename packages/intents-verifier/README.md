@@ -45,9 +45,6 @@ In Node, pass the bytes of `verifier.wasm` to `Verifier.load`, because `fetch` d
 The verifier takes a message of any version: legacy, v0, or v1. A provider's signed transaction has
 no `begin_intent`, so the verifier proves none of its instructions.
 
-`Verifier.ownerMessages(owner, text?)` builds the bytes that a private bunker's owner signs. A module
-built without that call refuses it with `noModule`.
-
 ## Build
 
 The module is not committed. Build it from the Rust crate, with the toolchain that

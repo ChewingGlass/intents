@@ -8,7 +8,6 @@ export type {
   Account,
   LandedIntentInput,
   LandedIntentOutputs,
-  OwnerMessages,
   Range,
   ReviewedFlowStep,
   ReviewedVectorText,

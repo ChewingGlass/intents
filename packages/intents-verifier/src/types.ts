@@ -43,13 +43,6 @@ export interface Account {
 
 export type VerifyStep = { fetch: string[] } | { verified: VerifiedTransaction };
 
-/// The bytes that a private bunker's owner signs: the derivation message, and a spend's text padded
-/// to its circuit's size, both in base64.
-export interface OwnerMessages {
-  derivation: string;
-  spend?: string;
-}
-
 /// One intent of a landed plan: its interface and implementation documents at the versions that the
 /// intent names, the intent, the plan's outputs, all in base64, and the positions of its
 /// instructions.

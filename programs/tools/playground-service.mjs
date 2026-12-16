@@ -132,8 +132,6 @@ async function run() {
     "local",
     "--prover",
     "http://127.0.0.1:3001",
-    "--ring-indexer",
-    "http://127.0.0.1:8784",
   ];
 
   // The cluster name that the verifiers' texts carry, such as `localnet` for the Vector verifiers.

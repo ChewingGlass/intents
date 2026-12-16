@@ -8,8 +8,6 @@ interface Exports {
   signingReview(): number;
   registryInterface(): number;
   intentAmounts(): number;
-  /// The private bunker's derivation messages. A module built without them has none.
-  ownerMessages: (() => number) | null;
   programAddress(): number;
   vectorRelay(): number;
   vectorSignedMessage(): number;
@@ -35,7 +33,6 @@ function exportsOf(instance: WebAssembly.Instance): Exports {
     signing_review,
     registry_interface,
     intent_amounts,
-    owner_messages,
     program_address,
     vector_relay,
     vector_signed_message,
@@ -66,7 +63,6 @@ function exportsOf(instance: WebAssembly.Instance): Exports {
     signingReview: () => Number(signing_review()),
     registryInterface: () => Number(registry_interface()),
     intentAmounts: () => Number(intent_amounts()),
-    ownerMessages: typeof owner_messages === "function" ? () => Number(owner_messages()) : null,
     programAddress: () => Number(program_address()),
     vectorRelay: () => Number(vector_relay()),
     vectorSignedMessage: () => Number(vector_signed_message()),
@@ -80,7 +76,6 @@ type Entry =
   | "signingReview"
   | "registryInterface"
   | "intentAmounts"
-  | "ownerMessages"
   | "programAddress"
   | "vectorRelay"
   | "vectorSignedMessage";
@@ -102,8 +97,6 @@ export class WasmModule {
 
   call(input: Uint8Array, entry: Entry): unknown {
     const run = this.#exports[entry];
-    if (run === null) throw new VerifyError("noModule", `the verifier module has no ${entry} call`);
-
     const inputAt = this.#exports.input(input.length) >>> 0;
     // An input allocation can replace the memory buffer.
     new Uint8Array(this.#exports.memory.buffer, inputAt, input.length).set(input);

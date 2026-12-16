@@ -13,7 +13,6 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 base64.workspace = true
 bs58.workspace = true
-intents-bunker-proof = { path = "../bunker-proof" }
 intents-bunker-text.workspace = true
 intents-vector-message.workspace = true
 intents-compact-invocation = { path = "../compact-invocation" }

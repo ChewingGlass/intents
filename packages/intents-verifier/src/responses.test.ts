@@ -3,13 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 import { Verifier, VerifyError } from "#/index";
-import {
-  parseLanded,
-  parseOwnerMessages,
-  parseRpcResponse,
-  parseSignedVectorText,
-  parseStep,
-} from "#/responses";
+import { parseLanded, parseRpcResponse, parseSignedVectorText, parseStep } from "#/responses";
 import { getMultipleAccounts } from "#/rpc";
 
 test("the module reads the raw text and an off-chain message of it, and refuses other bytes", async () => {
@@ -97,7 +91,6 @@ test("typed responses accept valid values and preserve verifier errors", () => {
   assert.deepEqual(parseLanded({ intents: [{ outputs: { amount: "1" }, absent: {} }] }), [
     { outputs: { amount: "1" }, absent: {} },
   ]);
-  assert.deepEqual(parseOwnerMessages({ derivation: "bytes" }), { derivation: "bytes" });
   assert.throws(
     () => parseStep({ error: { code: "doesNotVerify", message: "refused" } }),
     (error: unknown) => error instanceof VerifyError && error.code === "doesNotVerify"
@@ -109,7 +102,6 @@ test("typed responses accept valid values and preserve verifier errors", () => {
     VerifyError
   );
   assert.throws(() => parseLanded({ intents: [{ outputs: [], absent: {} }] }), VerifyError);
-  assert.throws(() => parseOwnerMessages({ derivation: "bytes", spend: false }), VerifyError);
 });
 
 test("RPC parsing refuses malformed account data", () => {

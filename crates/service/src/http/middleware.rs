@@ -18,7 +18,7 @@ pub(crate) struct ErrorCode(pub &'static str);
 pub(crate) struct Endpoint {
     path: &'static str,
     method: MethodRouter<Arc<Service>>,
-    policy: Option<Policy>,
+    policy: Policy,
 }
 
 #[derive(Clone, Copy)]
@@ -52,27 +52,18 @@ impl Endpoint {
         Self::new(path, method, Policy { name, budget: RpcBudget::calls(200) })
     }
 
-    #[cfg(any(test, feature = "private-bunker"))]
+    #[cfg(test)]
     pub fn local(path: &'static str, name: &'static str, method: MethodRouter<Arc<Service>>) -> Self {
         Self::new(path, method, Policy { name, budget: RpcBudget::calls(0) })
     }
 
-    #[cfg(feature = "private-bunker")]
-    pub fn file(path: &'static str, method: MethodRouter<Arc<Service>>) -> Self {
-        Self { path, method, policy: None }
-    }
-
     fn new(path: &'static str, method: MethodRouter<Arc<Service>>, policy: Policy) -> Self {
-        Self { path, method, policy: Some(policy) }
+        Self { path, method, policy }
     }
 
     pub fn install(self, router: Router<Arc<Service>>, service: &Arc<Service>) -> Router<Arc<Service>> {
-        let method = match self.policy {
-            Some(policy) => self
-                .method
-                .layer(middleware::from_fn_with_state(Observation { service: Arc::clone(service), policy }, observe)),
-            None => self.method,
-        };
+        let observation = Observation { service: Arc::clone(service), policy: self.policy };
+        let method = self.method.layer(middleware::from_fn_with_state(observation, observe));
 
         router.route(self.path, method)
     }

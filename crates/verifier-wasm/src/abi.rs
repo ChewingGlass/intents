@@ -3,7 +3,6 @@ use std::sync::{Mutex, PoisonError};
 use crate::address::program_address_json_answer;
 use crate::amounts::intent_amounts_json;
 use crate::landed::landed_json_answer;
-use crate::owner_messages::owner_messages_json_answer;
 use crate::registry_interface::registry_interface_json;
 use crate::relay::vector_relay_json_answer;
 use crate::signing_review::signing_review_json;
@@ -40,15 +39,6 @@ pub extern "C" fn verify() -> usize {
 #[no_mangle]
 pub extern "C" fn landed() -> usize {
     let answer = landed_json_answer(&INPUT.lock().unwrap_or_else(PoisonError::into_inner)).to_string();
-    write_output(answer)
-}
-
-/// The bytes that a private bunker's owner signs, and returns the length of their JSON. The input of this
-/// call is JSON, not the layout above.
-#[allow(unsafe_code, reason = "a WebAssembly export needs `#[no_mangle]`")]
-#[no_mangle]
-pub extern "C" fn owner_messages() -> usize {
-    let answer = owner_messages_json_answer(&INPUT.lock().unwrap_or_else(PoisonError::into_inner)).to_string();
     write_output(answer)
 }
 

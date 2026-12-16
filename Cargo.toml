@@ -95,15 +95,6 @@ overflow-checks = true
 [profile.release.package."*"]
 overflow-checks = false
 
-[profile.release.package.bunker-register-verifier]
-overflow-checks = true
-
-[profile.release.package.bunker-spend-large-verifier]
-overflow-checks = true
-
-[profile.release.package.bunker-spend-small-verifier]
-overflow-checks = true
-
 [profile.release.package.intents-bunker-proof]
 overflow-checks = true
 

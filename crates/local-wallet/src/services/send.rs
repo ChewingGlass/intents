@@ -2,18 +2,14 @@
 //! every instruction must sit in a segment that the verifier proves, unless the caller lists it as
 //! one that it accepts unverified, as an intent with its onchain checks off needs. Such an
 //! instruction can use a wallet key only through the development route. The wallet signs only
-//! with the keys that the message requires. A relayed
-//! transaction ([`Relay`]) takes no such list: the wallet reads its shape itself and signs it with
-//! the fee payer's key alone. A co-signer's signature comes only from the caller's `presigned`,
-//! even when the wallet holds that key. Such a relay must be a ring shield that only its depositor
-//! co-signs. Each spend from the Privacy Rings pool must sit in a shielded segment, and be exactly an instruction that the
-//! wallet built from the statement that the segment's intent requires. The notes are hidden
-//! onchain, so the key holder is the one party that can check them.
+//! with the keys that the message requires. Each spend from the Privacy Rings pool must sit in a
+//! shielded segment, and be exactly an instruction that the wallet built from the statement that
+//! the segment's intent requires. The notes are hidden onchain, so the key holder is the one party
+//! that can check them.
 
 use serde_json::{json, Value};
 
 use intents_client::message::WireMessage;
-use intents_client::relay::{runs_only_shield, Relay};
 use std::collections::HashMap;
 
 use intents_planner::{Instruction, ShieldedSpend, VerifiedTransaction};
@@ -89,34 +85,14 @@ impl Wallet {
         let inspection = self.client.inspect_signing_transaction(wire, &known, book)?;
         let transaction = inspection.transaction();
         let fee = FeeDebit::from_message(wire, transaction)?;
-        let relay = Relay::parse(transaction).map_err(|error| WalletError::refused("relay", error.to_string()))?;
-
-        if relay.as_ref().is_some_and(|relay| !relay.co_signers().is_empty()) {
-            runs_only_shield(transaction).map_err(|error| WalletError::refused("coSigners", error.to_string()))?;
-        }
-
-        if relay.is_some() && !accepted.is_empty() {
-            return Err(WalletError::refused(
-                "unverified",
-                "a relayed transaction takes no list of instructions to accept unverified",
-            ));
-        }
-
         let verified = inspection.verified();
-        let accepted = match relay {
-            Some(_) => verified.unverified.as_slice(),
-            None => accepted,
-        };
 
         let built = self.built.lock().map_err(|_| WalletError::failed("wallet", "the record of spends is poisoned"))?;
         let pool = Address(pool_program().to_bytes());
         let spent =
             review(&Review { verified, instructions: &transaction.instructions, pool, accepted, built: &built })?;
 
-        // A relay's program checks its instructions onchain, and `Relay::parse` places its fee
-        // payer, the one key that signs it.
-        let caller_accepted = if relay.is_some() { &[][..] } else { accepted };
-        let unverified_signers = caller_accepted
+        let unverified_signers = accepted
             .iter()
             .filter_map(|position| transaction.instructions.get(*position))
             .flat_map(|instruction| &instruction.accounts)
@@ -124,9 +100,9 @@ impl Wallet {
             .map(|meta| meta.address)
             .collect();
 
-        let checked = !verified.intents.is_empty() || relay.is_some();
+        let checked = !verified.intents.is_empty();
 
-        Ok(Approved { spent, relay, required: wire.signers(), unverified_signers, checked, fee })
+        Ok(Approved { spent, required: wire.signers(), unverified_signers, checked, fee })
     }
 
     fn forget(&self, spent: &[Vec<u8>]) -> Result<(), WalletError> {
@@ -141,12 +117,11 @@ impl Wallet {
 }
 
 /// What the review allows. `spent` holds the fingerprints of the spends that the transaction signs,
-/// which the wallet forgets once it sends, so that it signs each spend once. A relay signs with its
-/// fee payer's key alone, and any other transaction with the keys of the message's header alone.
+/// which the wallet forgets once it sends, so that it signs each spend once. The wallet signs with
+/// the keys of the message's header alone.
 /// `unverified_signers` are the signers that the instructions with no proof name.
 struct Approved {
     spent: Vec<Vec<u8>>,
-    relay: Option<Relay>,
     required: Vec<Address>,
     unverified_signers: Vec<Address>,
     checked: bool,
@@ -168,8 +143,7 @@ struct Signing {
     overridden: bool,
 }
 
-/// A relay signs with its fee payer's key alone, and any other transaction with the held keys of the
-/// message's header. An instruction that no segment proves names no held key as a signer, unless
+/// The wallet signs with the held keys of the message's header. An instruction that no segment proves names no held key as a signer, unless
 /// the development route allows it.
 fn signing(
     approved: &Approved,
@@ -185,13 +159,7 @@ fn signing(
         ));
     }
 
-    let keys = match &approved.relay {
-        Some(relay) if holds(relay.fee_payer()) => vec![*relay.fee_payer()],
-        Some(_) => {
-            return Err(WalletError::refused("unknownFeePayer", "the wallet holds no key of the relay's fee payer"))
-        }
-        None => approved.required.iter().filter(|address| holds(address)).copied().collect(),
-    };
+    let keys = approved.required.iter().filter(|address| holds(address)).copied().collect();
 
     Ok(Signing { keys, overridden })
 }
@@ -266,7 +234,6 @@ mod signing_tests {
     fn approved(unverified_signers: Vec<Address>) -> Approved {
         Approved {
             spent: Vec::new(),
-            relay: None,
             required: vec![HELD, OTHER],
             unverified_signers,
             checked: true,

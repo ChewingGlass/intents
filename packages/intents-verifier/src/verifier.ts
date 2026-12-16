@@ -5,7 +5,6 @@ import { ApprovedRelayTransaction } from "#/relay";
 import {
   parseIntentAmounts,
   parseLanded,
-  parseOwnerMessages,
   parseProgramAddress,
   parseRegistryInterface,
   parseSignedVectorText,
@@ -18,7 +17,6 @@ import type {
   Account,
   LandedIntentInput,
   LandedIntentOutputs,
-  OwnerMessages,
   ReviewedVectorText,
   SignedVectorText,
   VectorApproval,
@@ -176,16 +174,6 @@ export class Verifier {
         )
       );
     });
-  }
-
-  /// The bytes that `owner` signs, built here rather than read from a service, so a wallet signs
-  /// only bytes that the page knows: the derivation message, and the padded `text` of a spend.
-  ownerMessages(owner: string, text?: string): OwnerMessages {
-    const input = new TextEncoder().encode(
-      JSON.stringify(text === undefined ? { owner } : { owner, text })
-    );
-
-    return parseOwnerMessages(this.#module.call(input, "ownerMessages"));
   }
 
   /// Refuses `message` unless it proves `expected`, the message that the plan shows, with every

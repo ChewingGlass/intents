@@ -12,8 +12,6 @@ use clap::{CommandFactory, FromArgMatches, Parser};
 
 use intents_chain::{CacheLimits, CachedRpc, ChainConfig, SimulateIn};
 use intents_client::remote::{EndpointPolicy, RemoteTransport};
-#[cfg(feature = "private-bunker")]
-use intents_service::private_bunker::PrivateBunker;
 use intents_service::{router, Metrics, RegistryListing, Service};
 use intents_spec::cluster::Cluster;
 
@@ -75,17 +73,7 @@ struct Args {
     #[arg(long)]
     prover: Option<String>,
 
-    /// A Privacy Rings indexer. With it and `--prover`, the service builds a bunker owner's private
-    /// spends (`/v1/bunker/private/*`).
-    #[arg(long)]
-    ring_indexer: Option<String>,
-
-    /// The pool tree that new notes go into. The default is the tree of the Privacy Rings localnet
-    /// snapshot.
-    #[arg(long, default_value = "777pvSGe5LaBd9nCczvE2FXEauiwtfGJ5XRpjKyniGor")]
-    ring_tree: String,
-
-    /// The cluster that the Vector and ring program texts name, as their builds name it.
+    /// The cluster that the Vector texts name, as their builds name it.
     #[arg(long, default_value = "mainnet", value_parser = cluster_flag)]
     cluster: Cluster,
 
@@ -125,34 +113,6 @@ fn endpoint_policy(text: &str) -> Result<EndpointPolicy, String> {
     }
 }
 
-/// A build without the `private-bunker` feature refuses `--ring-indexer`, so a playground that runs
-/// such a build stops at start, not at its first private spend.
-#[cfg(not(feature = "private-bunker"))]
-fn refuse_private_bunker(args: &Args) -> Result<(), String> {
-    match args.ring_indexer {
-        Some(_) => Err("`--ring-indexer` needs the service built with `--features private-bunker`".to_owned()),
-        None => Ok(()),
-    }
-}
-
-#[cfg(feature = "private-bunker")]
-fn private_bunker(args: &Args) -> Result<Option<PrivateBunker>, String> {
-    let (Some(indexer), Some(prover)) = (&args.ring_indexer, &args.prover) else { return Ok(None) };
-    if !args.listen.ip().is_loopback() {
-        return Err("the private Bunker test routes require a loopback listener".to_owned());
-    }
-
-    let tree = args.ring_tree.parse().map_err(|_| format!("`{}` is not an address", args.ring_tree))?;
-
-    Ok(Some(PrivateBunker::new(
-        args.rpc.clone(),
-        indexer.clone(),
-        prover.clone(),
-        tree,
-        args.cluster.name().to_owned(),
-    )))
-}
-
 #[tokio::main]
 async fn main() -> ExitCode {
     let args = match arguments() {
@@ -190,9 +150,6 @@ async fn relay(args: &Args) -> Result<Option<intents_service::kora::KoraRelay>, 
 }
 
 async fn run(args: Args) -> Result<(), String> {
-    #[cfg(not(feature = "private-bunker"))]
-    refuse_private_bunker(&args)?;
-
     let ws = args.ws.clone().map_or_else(|| websocket_url(&args.rpc), Ok)?;
     let simulate_in = if args.simulate_on_rpc { SimulateIn::Rpc } else { SimulateIn::Process };
     let config =
@@ -205,8 +162,6 @@ async fn run(args: Args) -> Result<(), String> {
         allow_tamper: args.allow_tamper,
         metrics: Metrics::default(),
         prover: args.prover.as_deref().map(intents_service::prover::Prover::new).transpose()?,
-        #[cfg(feature = "private-bunker")]
-        private_bunker: private_bunker(&args)?,
         relay,
         history: intents_service::LandedHistory::default(),
         vector_wallets: Default::default(),

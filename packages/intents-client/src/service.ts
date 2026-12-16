@@ -533,61 +533,6 @@ export interface LabelList {
   entries: LabelEntry[];
 }
 
-/// `coSigners` are the keys beside the fee payer that the message needs, such as a shield's
-/// depositor. Each signs the message, and the fee payer's wallet takes the signatures as
-/// `presigned`.
-export interface BunkerTransaction {
-  transaction: NonNullable<Plan["transaction"]>;
-  instructions: number;
-  coSigners: string[];
-}
-
-/// A bunker owner's private side (`/v1/bunker/private`): the derivation message that the owner's
-/// wallet signs once, and the shared PDA that owns every bunker owner's notes.
-export interface PrivateBunker {
-  owner: string;
-  /// Base64.
-  derivationMessage: string;
-  sharedOwner: string;
-  users: string;
-}
-
-export interface PrivateNotes {
-  registered: boolean;
-  leaf: string;
-  notes: { mint: string; amount: string }[];
-}
-
-/// A private call before its proof: the proof goes at `proofOffset` of the instruction's data.
-export interface PrivateCall {
-  instruction: unknown;
-  proofOffset: number;
-}
-
-/// What the page proves in its worker: a circuit, and its inputs as xark's JSON.
-export interface PrivateProving {
-  circuit: string;
-  inputs: Record<string, unknown>;
-  call: PrivateCall;
-}
-
-export interface PrivateRegistration extends PrivateProving {
-  leaf: string;
-}
-
-/// A spend before the owner signs: the text that the wallet shows, and `message`, the padded
-/// bytes that it signs, in base64.
-export interface PrivatePrepared extends PrivateProving {
-  text: string;
-  message: string;
-}
-
-/// A shield deposits from `depositor`, which co-signs it and must not be the fee payer: a relayer's
-/// key pays only the fee.
-export type PrivateAction =
-  | { kind: "shield"; mint: string; amount: string; depositor: string }
-  | { kind: "transfer"; mint: string; amount: string; recipient: string };
-
 /// A call to the service at `base`, such as `/api` behind a dev server or the service's own URL.
 export async function call<T>(base: string, path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${base}${path}`, init);
@@ -734,26 +679,6 @@ function labelRoutes({ get }: ServiceTransport) {
   };
 }
 
-function privateBunkerRoutes({ get, send }: ServiceTransport) {
-  return {
-    privateBunker: (owner: string) => get<PrivateBunker>(`/v1/bunker/private/${owner}`),
-    privateNotes: (owner: string, derivation: string) =>
-      send<PrivateNotes>("/v1/bunker/private/notes", { owner, derivation }),
-    /// `feePayer` pays the rent of the registration's record, which makes a proof register once.
-    privateRegister: (owner: string, derivation: string, feePayer: string) =>
-      send<PrivateRegistration>("/v1/bunker/private/register", { owner, derivation, feePayer }),
-    privatePrepare: (body: {
-      owner: string;
-      derivation: string;
-      feePayer: string;
-      action: PrivateAction;
-    }) => send<PrivatePrepared>("/v1/bunker/private/prepare", body),
-    /// `proof` is the 256-byte proof, in base64.
-    privateTransaction: (body: { call: PrivateCall; proof: string; feePayer: string }) =>
-      send<BunkerTransaction>("/v1/bunker/private/transaction", body),
-  };
-}
-
 /// The service's routes at `base`.
 export function serviceClient(base: string) {
   const transport: ServiceTransport = {
@@ -765,7 +690,6 @@ export function serviceClient(base: string) {
     ...registryRoutes(transport),
     ...intentRoutes(transport),
     ...labelRoutes(transport),
-    ...privateBunkerRoutes(transport),
   };
 }
 

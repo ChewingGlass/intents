@@ -1,7 +1,6 @@
 import { VerifyError } from "#/error";
 import type {
   LandedIntentOutputs,
-  OwnerMessages,
   Range,
   ReviewedFlowStep,
   ShieldedStatement,
@@ -275,18 +274,6 @@ export function parseRegistryInterface(value: unknown): Record<string, unknown> 
   if (record(response.interface)) return response.interface;
 
   throw new VerifyError("badOutput", "the verifier returned no interface document");
-}
-
-export function parseOwnerMessages(value: unknown): OwnerMessages {
-  const response = answer(value);
-
-  if (typeof response.derivation === "string") {
-    if (response.spend === undefined) return { derivation: response.derivation };
-    if (typeof response.spend === "string")
-      return { derivation: response.derivation, spend: response.spend };
-  }
-
-  throw new VerifyError("badOutput", "the verifier returned invalid owner messages");
 }
 
 function validLamports(value: unknown): value is number | bigint {

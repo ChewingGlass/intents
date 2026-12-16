@@ -26,7 +26,6 @@
 //! | `GET /v1/wallets/{vault}/history?before=&limit=` | | The vault's landed transactions, newest first, each intent with the text that its owner signed |
 //! | `POST /v1/endpoints/orca/whirlpools/route` | A remote read's request with `inputs: { sell, buy, amount }` | The Whirlpool that pays the most for the amount, as `orca.whirlpools.swap.route` reads it |
 //! | `POST /v1/endpoints/orca/whirlpools/quote` | A remote read's request with `inputs: { sell, buy, amount, pool, slippageBps }` | The minimum that the pool pays for the amount, as `orca.whirlpools.swap.quote` reads it |
-//! | `/v1/bunker/private/*` | A bunker owner's private spends, with the `private-bunker` feature | See `private_bunker` |
 //!
 //! The service holds no signing key. A relayed Vector transaction asks the configured Kora relay to sign it.
 //! A shielded step answers `build`, and the caller's wallet builds the spend. With `--allow-tamper`, `start`, `continue`, and
@@ -65,8 +64,6 @@ type Shared = axum::extract::State<Arc<Service>>;
 #[cfg(test)]
 use http::with_limits;
 
-#[cfg(feature = "private-bunker")]
-pub use services::private_bunker;
 use services::{
     amounts, describe, destinations, implementations, intent_checks, intents, labels, landed, nested, orca_route,
     planning, read, read_batch, registry, resources, shielded, stated_intents, witnesses,

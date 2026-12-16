@@ -10,9 +10,6 @@ pub struct Service {
     pub metrics: Metrics,
     /// The prover that `/v1/intents/prover` forwards to, when the service runs one.
     pub prover: Option<prover::Prover>,
-    /// A bunker owner's private spends, when the service reads a Privacy Rings indexer.
-    #[cfg(feature = "private-bunker")]
-    pub private_bunker: Option<crate::private_bunker::PrivateBunker>,
     /// The optional local Kora proof of concept. This service never holds its fee-payer key.
     pub relay: Option<kora::KoraRelay>,
     /// The wallets' rendered history entries, which never change.
@@ -24,7 +21,7 @@ pub struct Service {
     pub orca_pools: OrcaPools,
     /// Every remote recipe's call goes through it.
     pub remote: RemoteTransport,
-    /// The cluster that the Vector and ring program texts name, as their builds name it.
+    /// The cluster that the Vector texts name, as their builds name it.
     pub cluster: Cluster,
 }
 
