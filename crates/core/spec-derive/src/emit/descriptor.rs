@@ -18,13 +18,20 @@ pub fn descriptor(document: &Document) -> TokenStream {
                 let entry = &table.entry;
                 let entry_name = quote!(#entry).to_string();
                 let max = &table.max;
-                let owned_by = match &table.owned_by {
-                    Some(owner) => {
+                let owners: Vec<String> = table
+                    .owners
+                    .iter()
+                    .map(|owner| {
                         let (parent, parent_field) = (&owner.parent, &owner.field);
-                        let text = format!("{}::{}", quote!(#parent), parent_field).replace(' ', "");
+                        format!("{}::{}", quote!(#parent), parent_field).replace(' ', "")
+                    })
+                    .collect();
+                let owned_by = match owners.is_empty() {
+                    true => quote! { None },
+                    false => {
+                        let text = owners.join(", ");
                         quote! { Some(#text) }
                     }
-                    None => quote! { None },
                 };
 
                 quote! {

@@ -1,6 +1,6 @@
 [package]
 name = "intents-spec-derive"
-description = "The Document derive of intents-spec: a document's stored layout from one declaration"
+description = "The document attribute of intents-spec: a document's stored layout from one declaration"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

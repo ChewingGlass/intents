@@ -102,7 +102,7 @@ pub use implementation::{
 pub use implementation::{BinaryOp, ComputeNode, ComputeOp, EventLayout, EventTypeKind, LandedKind, LandedSource};
 pub use input_schema::{InputField, InputSchema};
 pub use intent::{Intent, IntentOptions};
-pub use intents_spec_derive::Document;
+pub use intents_spec_derive::document;
 #[cfg(not(target_os = "solana"))]
 pub use interface::{
     bound_rank, check_keywords, display_verb, rank_faults, InputSource, InputSourceKind, KeywordError, RankFault,

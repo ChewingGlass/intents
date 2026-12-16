@@ -1,5 +1,6 @@
-//! The markers of the tables that a `Range` or an `Index` points into, and the table that each
-//! marker names in each kind.
+//! The table markers. A `Range` or an `Index` names the table that it points into by one. A derived
+//! kind finds the marker of each table by the table's name, so the markers live here, where an
+//! entry type that two kinds share can name one, such as `PostConditionV1` naming `Addresses`.
 
 use super::refs::{Table, TableOf};
 use crate::wire::{
@@ -8,42 +9,49 @@ use crate::wire::{
 };
 use crate::Address;
 
-macro_rules! tables {
-    ($($(#[$doc:meta])* $marker:ident { $($fixed:ty => $field:ident: $entry:ty),+ $(,)? })*) => {
+macro_rules! markers {
+    ($($marker:ident),* $(,)?) => {
         $(
-            $(#[$doc])*
             #[repr(C)]
             #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, bytemuck::Pod, bytemuck::Zeroable)]
             pub struct $marker;
-
-            $(
-                impl TableOf<$fixed> for $marker {
-                    type Entry = $entry;
-
-                    fn table(fixed: &$fixed) -> Table<$entry> {
-                        fixed.$field
-                    }
-                }
-            )+
         )*
     };
 }
 
-tables! {
-    /// The addresses of an interface or an implementation. The interface's `TableOf` is derived.
-    Addresses { ImplementationDocV1 => addresses: Address }
-    /// The interface's inputs, or the implementation's own inputs. The interface's `TableOf` is
-    /// derived.
-    Inputs { ImplementationDocV1 => own_inputs: InputV1 }
-    ReadInputs { ImplementationDocV1 => read_inputs: ReadInputV1 }
-    Accounts { ImplementationDocV1 => accounts: AccountV1 }
-    InstructionAccounts { ImplementationDocV1 => instruction_accounts: u8 }
-    Segments { ImplementationDocV1 => segments: SegmentV1 }
-    Seeds { ImplementationDocV1 => seeds: SegmentV1 }
-    Authorities { ImplementationDocV1 => authorities: AuthorityV1 }
-    StepInputs { ImplementationDocV1 => step_inputs: StepInputV1 }
-    Events { ImplementationDocV1 => events: EventV1 }
-    EventFields { ImplementationDocV1 => event_fields: EventFieldV1 }
-    EventFilters { ImplementationDocV1 => event_filters: EventFilterV1 }
-    OutcomeOutputs { ImplementationDocV1 => outcome_outputs: LandedV1 }
+markers! {
+    Accounts, Addresses, Authorities, EventFields, EventFilters, Events, InputKinds, InputSources, Inputs,
+    InstructionAccounts, IntentChecks, Keywords, LandedOutputs, Literals, OutcomeOutputs, Outputs, PostConditions,
+    ReadInputs, Reads, Seeds, Segments, StepInputs, WitnessSources,
+}
+
+/// The tables of the implementation, which is not derived yet.
+macro_rules! implementation_tables {
+    ($($marker:ident => $field:ident: $entry:ty),* $(,)?) => {
+        $(
+            impl TableOf<ImplementationDocV1> for $marker {
+                type Entry = $entry;
+
+                fn table(fixed: &ImplementationDocV1) -> Table<$entry> {
+                    fixed.$field
+                }
+            }
+        )*
+    };
+}
+
+implementation_tables! {
+    Addresses => addresses: Address,
+    Inputs => own_inputs: InputV1,
+    ReadInputs => read_inputs: ReadInputV1,
+    Accounts => accounts: AccountV1,
+    InstructionAccounts => instruction_accounts: u8,
+    Segments => segments: SegmentV1,
+    Seeds => seeds: SegmentV1,
+    Authorities => authorities: AuthorityV1,
+    StepInputs => step_inputs: StepInputV1,
+    Events => events: EventV1,
+    EventFields => event_fields: EventFieldV1,
+    EventFilters => event_filters: EventFilterV1,
+    OutcomeOutputs => outcome_outputs: LandedV1,
 }

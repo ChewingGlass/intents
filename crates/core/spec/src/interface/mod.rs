@@ -1,6 +1,6 @@
 //! The interface: inputs, outputs, a display, and post conditions.
 //!
-//! [`InterfaceDoc`] is the spec of the stored form. `#[derive(Document)]` lays out the fixed part
+//! [`InterfaceDoc`] is the spec of the stored form. `#[document]` lays out the fixed part
 //! from it, with the tables after it in field order and the pool last, and generates one accessor
 //! for each table. A client hint is opaque at `publish`, which checks only that it lies inside the
 //! document. `hints.rs` checks what the hints hold, off chain.
@@ -19,13 +19,10 @@ mod view;
 mod wire;
 mod witnesses;
 
-use bytemuck::{Pod, Zeroable};
-
-use crate::layout::{Addresses, Inputs};
 use crate::limits::{
     ADDRESSES, INPUTS, KEYWORDS, LITERALS, OUTPUTS, POST_CONDITIONS, READS, READ_INPUTS, TEMPLATE_BYTES,
 };
-use crate::{Address, Document, DocumentIdV1, LiteralV1, PostConditionV1, Table, Text};
+use crate::{document, Address, DocumentIdV1, LiteralV1, PostConditionV1, Table, Text};
 
 pub use compat::{check_minor_successor, CompatError};
 pub use intent_checks::IntentCheckV1;
@@ -42,47 +39,42 @@ pub use wire::{InputKindV1, InputV1, LandedOutputV1, OutputV1, Rank, INTERFACE_R
 pub use witnesses::WitnessSourceV1;
 
 /// An interface: the inputs, the outputs, the display, and the postconditions of an intent.
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Document)]
-#[document(kind = Interface, fixed = InterfaceDocV1, builder = InterfaceBuilder)]
+#[document(kind = Interface)]
 pub struct InterfaceDoc {
     pub id: DocumentIdV1,
     #[text(max = TEMPLATE_BYTES)]
     pub name: Text,
-    /// The template for people, such as `Send {i3} {i2} to {i1}`.
+    /// A template, such as `Send {i3} {i2} to {i1}`.
     #[text(max = TEMPLATE_BYTES)]
     pub display: Text,
     /// [`INTERFACE_READ`], or zero.
     pub flags: u8,
-    #[table(max = INPUTS, marker = Inputs)]
+    #[table(max = INPUTS)]
     pub inputs: Table<InputV1>,
     #[table(max = OUTPUTS)]
     pub outputs: Table<OutputV1>,
     #[table(max = POST_CONDITIONS)]
     pub post_conditions: Table<PostConditionV1>,
-    #[table(max = ADDRESSES, marker = Addresses)]
+    #[table(max = ADDRESSES)]
     pub addresses: Table<Address>,
     #[table(max = LITERALS)]
     pub literals: Table<LiteralV1>,
-    /// Where a client takes an input's value from. `publish` reads only which inputs have one.
+    /// `publish` reads only which inputs have a source.
     #[table(max = INPUTS)]
     pub input_sources: Table<InputSourceV1>,
 
-    /// The organization that owns the labels list that suggests input values, or zero.
+    /// The owner of the labels list that suggests input values, or zero for none.
     #[hint]
     pub suggestions_owner: Address,
-    /// The name of the labels list. Its SHA-256 is a seed of the list's address.
+    /// Its SHA-256 is a seed of the labels list's address.
     #[text(max = TEMPLATE_BYTES, hint)]
     pub suggestions_name: Text,
-    /// The kind of the suggestions for each input or output that names one.
     #[table(max = INPUTS, hint)]
     pub input_kinds: Table<InputKindV1>,
-    /// The values that the intent reports after it lands.
     #[table(max = OUTPUTS, hint)]
     pub landed_outputs: Table<LandedOutputV1>,
     #[table(max = READS, hint)]
     pub reads: Table<InterfaceReadV1>,
-    /// The bound inputs of a read.
     #[table(max = READ_INPUTS, hint, owned_by = InterfaceReadV1::inputs)]
     pub read_inputs: Table<ReadInputV1>,
     #[table(max = KEYWORDS, hint)]

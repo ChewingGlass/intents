@@ -1,4 +1,4 @@
-//! The layout descriptor that `#[derive(Document)]` emits as `LAYOUT`, and its text form, which the
+//! The layout descriptor that `#[document]` emits as `LAYOUT`, and its text form, which the
 //! layout snapshot test compares.
 
 /// One field of a fixed part.

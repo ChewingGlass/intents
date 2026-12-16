@@ -5,8 +5,7 @@
 
 use bytemuck::{Pod, Zeroable};
 
-use super::table::Outputs;
-use crate::layout::Index;
+use crate::layout::{Index, Outputs};
 
 #[cfg(not(target_os = "solana"))]
 use super::view::Interface;

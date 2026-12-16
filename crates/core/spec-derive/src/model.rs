@@ -1,10 +1,12 @@
-//! The declaration that the derive reads: the document's names and each field with its attributes.
+//! The declaration that `#[document]` reads: the document's names and each field with its attributes.
 
-use proc_macro2::Span;
+use proc_macro2::{Span, TokenStream};
+use quote::format_ident;
 use syn::spanned::Spanned;
-use syn::{Attribute, Data, DeriveInput, Expr, Fields, GenericArgument, Ident, Path, PathArguments, Type};
+use syn::{Attribute, DeriveInput, Expr, Fields, GenericArgument, Ident, Path, PathArguments, Type};
 
-/// `#[document(kind = .., fixed = .., builder = ..)]` and the fields of the declaration.
+/// `#[document(kind = ..)]` and the fields of the declaration. The fixed part is `<Kind>DocV1`,
+/// and the builder is `<Kind>Builder`.
 pub struct Document {
     pub body: Ident,
     pub kind: Ident,
@@ -33,10 +35,8 @@ pub enum FieldKind {
 pub struct Table {
     pub entry: Type,
     pub max: Expr,
-    /// `marker = ..`: a marker that another kind shares. Without it, the derive declares one.
-    pub shared_marker: Option<Path>,
-    /// `owned_by = Parent::field`: each parent entry names a run of this table.
-    pub owned_by: Option<Owner>,
+    /// Each parent field that names a run of this table, with the accessor that returns the run.
+    pub owners: Vec<Owner>,
 }
 
 /// A field that holds a table, with the table's attributes.
@@ -45,9 +45,11 @@ pub struct TableField<'d> {
     pub table: &'d Table,
 }
 
+/// `Parent::field`, or `Parent::field = accessor`.
 pub struct Owner {
     pub parent: Path,
     pub field: Ident,
+    pub accessor: Option<Ident>,
 }
 
 /// The attribute values of one field, before the field's type decides its kind.
@@ -55,26 +57,31 @@ pub struct Owner {
 struct FieldAttributes {
     max: Option<Expr>,
     hint: bool,
-    shared_marker: Option<Path>,
-    owned_by: Option<Owner>,
+    owners: Vec<Owner>,
     /// `text` or `table`, whichever the field carries.
     form: Option<Ident>,
 }
 
 impl Document {
-    pub fn parse(input: &DeriveInput) -> syn::Result<Self> {
-        let Data::Struct(data) = &input.data else {
-            return Err(syn::Error::new(input.span(), "a document is a struct"));
+    pub fn parse(arguments: TokenStream, item: &DeriveInput) -> syn::Result<Self> {
+        let syn::Data::Struct(data) = &item.data else {
+            return Err(syn::Error::new(item.span(), "a document is a struct"));
         };
 
         let Fields::Named(named) = &data.fields else {
-            return Err(syn::Error::new(input.span(), "a document has named fields"));
+            return Err(syn::Error::new(item.span(), "a document has named fields"));
         };
 
-        let names = DocumentNames::parse(&input.attrs, input.span())?;
+        let kind = parse_kind(arguments)?;
         let fields = named.named.iter().map(Field::parse).collect::<syn::Result<Vec<_>>>()?;
 
-        Ok(Self { body: input.ident.clone(), kind: names.kind, fixed: names.fixed, builder: names.builder, fields })
+        Ok(Self {
+            body: item.ident.clone(),
+            fixed: format_ident!("{kind}DocV1"),
+            builder: format_ident!("{kind}Builder"),
+            kind,
+            fields,
+        })
     }
 
     pub fn tables(&self) -> impl Iterator<Item = TableField<'_>> {
@@ -89,40 +96,24 @@ impl Document {
     }
 }
 
-struct DocumentNames {
-    kind: Ident,
-    fixed: Ident,
-    builder: Ident,
+/// `kind = Interface`.
+fn parse_kind(arguments: TokenStream) -> syn::Result<Ident> {
+    let mut kind = None;
+    let parser = syn::meta::parser(|meta| match meta.path.is_ident("kind") {
+        true => {
+            kind = Some(meta.value()?.parse::<Ident>()?);
+            Ok(())
+        }
+        false => Err(meta.error("expected `kind = ..`")),
+    });
+    syn::parse::Parser::parse2(parser, arguments)?;
+
+    kind.ok_or_else(|| syn::Error::new(Span::call_site(), "`#[document(kind = ..)]` is missing"))
 }
 
-impl DocumentNames {
-    fn parse(attributes: &[Attribute], span: Span) -> syn::Result<Self> {
-        let mut kind = None;
-        let mut fixed = None;
-        let mut builder = None;
-
-        for attribute in attributes.iter().filter(|attribute| attribute.path().is_ident("document")) {
-            attribute.parse_nested_meta(|meta| {
-                let slot = match meta.path.get_ident().map(Ident::to_string).as_deref() {
-                    Some("kind") => &mut kind,
-                    Some("fixed") => &mut fixed,
-                    Some("builder") => &mut builder,
-                    _ => return Err(meta.error("expected `kind`, `fixed` or `builder`")),
-                };
-                *slot = Some(meta.value()?.parse::<Ident>()?);
-
-                Ok(())
-            })?;
-        }
-
-        let missing = |name: &str| syn::Error::new(span, format!("`#[document({name} = ..)]` is missing"));
-
-        Ok(Self {
-            kind: kind.ok_or_else(|| missing("kind"))?,
-            fixed: fixed.ok_or_else(|| missing("fixed"))?,
-            builder: builder.ok_or_else(|| missing("builder"))?,
-        })
-    }
+/// The attributes that only the declaration reads, which the emitted struct drops.
+pub fn is_declaration_attribute(attribute: &Attribute) -> bool {
+    ["text", "table", "hint"].iter().any(|name| attribute.path().is_ident(name))
 }
 
 impl Field {
@@ -159,9 +150,16 @@ impl FieldAttributes {
         match meta.path.get_ident().map(Ident::to_string).as_deref() {
             Some("max") => self.max = Some(meta.value()?.parse()?),
             Some("hint") => self.hint = true,
-            Some("marker") => self.shared_marker = Some(meta.value()?.parse()?),
-            Some("owned_by") => self.owned_by = Some(Owner::parse(meta.value()?.parse()?)?),
-            _ => return Err(meta.error("expected `max`, `hint`, `marker` or `owned_by`")),
+            Some("owned_by") if meta.input.peek(syn::Token![=]) => {
+                self.owners.push(Owner::parse(meta.value()?.parse()?, None)?);
+            }
+            Some("owned_by") => meta.parse_nested_meta(|owner| {
+                let accessor = owner.input.peek(syn::Token![=]).then(|| owner.value()?.parse()).transpose()?;
+                self.owners.push(Owner::parse(owner.path.clone(), accessor)?);
+
+                Ok(())
+            })?,
+            _ => return Err(meta.error("expected `max`, `hint` or `owned_by`")),
         }
 
         Ok(())
@@ -178,8 +176,7 @@ impl FieldAttributes {
             (Some("table"), Some("Table")) => Ok(FieldKind::Table(Box::new(Table {
                 entry: entry_type(ty)?,
                 max: max(self.max)?,
-                shared_marker: self.shared_marker,
-                owned_by: self.owned_by,
+                owners: self.owners,
             }))),
             _ => Err(syn::Error::new(ty.span(), "`#[text]` goes on a `Text`, and `#[table]` on a `Table<Entry>`")),
         }
@@ -187,14 +184,14 @@ impl FieldAttributes {
 }
 
 impl Owner {
-    fn parse(path: Path) -> syn::Result<Self> {
+    fn parse(path: Path, accessor: Option<Ident>) -> syn::Result<Self> {
         let field = path.segments.last().map(|segment| segment.ident.clone());
         let parent_len = path.segments.len().checked_sub(1).filter(|len| *len > 0);
 
         match (field, parent_len) {
             (Some(field), Some(len)) => {
                 let segments = path.segments.into_iter().take(len).collect();
-                Ok(Self { parent: Path { leading_colon: path.leading_colon, segments }, field })
+                Ok(Self { parent: Path { leading_colon: path.leading_colon, segments }, field, accessor })
             }
             _ => Err(syn::Error::new(path.span(), "`owned_by` names `Parent::field`")),
         }

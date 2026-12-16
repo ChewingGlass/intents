@@ -4,11 +4,10 @@
 
 use bytemuck::{Pod, Zeroable};
 
-use super::table::ReadInputs;
 use super::view::Interface;
 #[cfg(not(target_os = "solana"))]
 use super::wire::InputV1;
-use crate::layout::{Index, Inputs, Range};
+use crate::layout::{Index, Inputs, Range, ReadInputs};
 use crate::wire::DocumentRefV1;
 #[cfg(not(target_os = "solana"))]
 use crate::{

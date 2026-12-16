@@ -1,12 +1,15 @@
-//! `#[derive(Document)]`: a document kind's stored layout from one declaration.
+//! `#[document(kind = ..)]`: a document kind's stored layout from one declaration.
 //!
 //! The declaration is the body of the fixed part. Each field is a value, a `Text` with
 //! `#[text(max = ..)]`, or a `Table<Entry>` with `#[table(max = ..)]`. `hint` marks a client hint,
-//! `owned_by = Parent::field` marks a child table, and `marker = ..` names a marker that another
-//! kind shares. The derive emits the fixed part, its layout asserts, the table markers, the table
-//! accessors, the layout and limit checks, the offchain builder and a layout descriptor.
+//! and `owned_by` names the parent fields whose ranges point into a child table. The attribute
+//! emits the body as a `repr(C)` Pod struct, the fixed part `<Kind>DocV1`, its layout asserts, the
+//! table accessors, the layout and limit checks, the offchain builder `<Kind>Builder`, and a layout
+//! descriptor.
 //!
-//! The generated code names items of `intents-spec` by `crate::`, so only that crate can use it.
+//! A table's marker is `crate::layout::<Table>`, by the table's name, so a kind that holds a table
+//! of the same name shares the marker. The generated code names items of `intents-spec` by
+//! `crate::`, so only that crate can use it.
 
 mod emit;
 mod model;
@@ -14,12 +17,12 @@ mod model;
 use proc_macro::TokenStream;
 use syn::{parse_macro_input, DeriveInput};
 
-#[proc_macro_derive(Document, attributes(document, text, table, hint))]
-pub fn derive_document(input: TokenStream) -> TokenStream {
-    let input = parse_macro_input!(input as DeriveInput);
+#[proc_macro_attribute]
+pub fn document(arguments: TokenStream, item: TokenStream) -> TokenStream {
+    let item = parse_macro_input!(item as DeriveInput);
 
-    match model::Document::parse(&input) {
-        Ok(document) => emit::document(&document).into(),
+    match model::Document::parse(arguments.into(), &item) {
+        Ok(document) => emit::document(&document, item).into(),
         Err(error) => error.to_compile_error().into(),
     }
 }

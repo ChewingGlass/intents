@@ -1,4 +1,4 @@
-//! The code that the derive emits, one file for each part.
+//! The code that `#[document]` emits, one file for each part.
 
 mod accessors;
 mod builder;
@@ -10,10 +10,11 @@ mod markers;
 use proc_macro2::{Ident, TokenStream};
 use quote::{format_ident, quote};
 
-use crate::model::{Document, Field, Table};
+use crate::model::{is_declaration_attribute, Document};
 
-pub fn document(document: &Document) -> TokenStream {
+pub fn document(document: &Document, item: syn::DeriveInput) -> TokenStream {
     let parts = [
+        body(item),
         fixed::fixed_part(document),
         markers::markers(document),
         accessors::accessors(document),
@@ -25,15 +26,25 @@ pub fn document(document: &Document) -> TokenStream {
     quote! { #(#parts)* }
 }
 
-/// The marker of a table: the shared one that it names, or the one in the derived `table` module.
-fn marker(field: &Field, table: &Table) -> TokenStream {
-    match &table.shared_marker {
-        Some(path) => quote! { #path },
-        None => {
-            let marker = marker_name(&field.ident);
-            quote! { table::#marker }
-        }
+/// The declared struct as the `repr(C)` Pod body of the fixed part, without the attributes that
+/// only the declaration reads.
+fn body(mut item: syn::DeriveInput) -> TokenStream {
+    if let syn::Data::Struct(data) = &mut item.data {
+        data.fields.iter_mut().for_each(|field| field.attrs.retain(|attribute| !is_declaration_attribute(attribute)));
     }
+
+    quote! {
+        #[repr(C)]
+        #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, bytemuck::Pod, bytemuck::Zeroable)]
+        #item
+    }
+}
+
+/// The marker of a table, `crate::layout::ReadInputs` for the table `read_inputs`.
+fn marker(table: &Ident) -> TokenStream {
+    let marker = marker_name(table);
+
+    quote! { crate::layout::#marker }
 }
 
 /// `ReadInputs` for the field `read_inputs`.
