@@ -16,11 +16,11 @@ use intents_spec::{AmountUnit, BaseType, Implementation, Interface, ValueRef, Va
 
 use anchor_lang::prelude::*;
 use intents_builder::Build;
-use intents_bunker_text::ScopeRule;
 use intents_render::{base58, with_decimals};
 use intents_spec::mint::{mint_decimals, MintAccount, NATIVE_MINT};
 use intents_spec::scope::{ScopeOp, MAX_LIMITS};
 use intents_spec::wire::{DocumentKind, InputV1};
+use intents_vector_text::ScopeRule;
 use pinocchio::account::{AccountView, Ref};
 
 use crate::builder::accounts::{index_address, organization_address, version_address, IndexAccount};

@@ -30,8 +30,7 @@ pinocchio-system = "=0.6.1"
 # Reads a Base58 address in a scope limit that a builder prints.
 five8 = "=1.0.0"
 intents-builder = { path = "../../../crates/core/builder" }
-intents-bunker-text = { path = "../../../crates/core/bunker-text" }
-intents-vector-message = { path = "../../../crates/core/vector-message" }
+intents-vector-text = { path = "../../../crates/core/vector-text" }
 intents-engine = { path = "../../../crates/core/engine" }
 intents-render = { path = "../../../crates/core/render" }
 intents-guards = { path = "../../../crates/core/guards" }
@@ -62,7 +61,7 @@ solana-sha256-hasher.workspace = true
 squads-builder = { path = "../../builders/squads-builder", features = ["no-entrypoint"] }
 squads-builder-layout = { path = "../../builders/squads-builder/layout" }
 test-builder = { path = "../../testing/test-builder", features = ["no-entrypoint"] }
-intents-vector-text = { path = "../../../crates/core/vector-text" }
+intents-bunker-text = { path = "../../../crates/core/bunker-text" }
 text-ed25519 = { path = "../text-ed25519" }
 text-mldsa44 = { path = "../text-mldsa44" }
 vector-signer = { git = "https://github.com/blueshift-gg/vector", rev = "4a6177ecf1fe335c7172674c7c448b2b55312e51", features = ["client"] }

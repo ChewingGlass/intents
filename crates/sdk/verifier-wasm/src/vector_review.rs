@@ -7,7 +7,6 @@
 //! inside the wallet's lifetime and the relay fee. The text shows both, and the answer lists them.
 
 use base64::Engine as _;
-use intents_bunker_text::{MessageAge, MessageWindow};
 use intents_check_call::vector::{flow_text, step_text_hash, GuardAccounts, VectorPrograms, VectorWallet};
 use intents_compact_invocation::{document_id, VersionIds};
 use intents_compiler::Catalog;
@@ -19,7 +18,7 @@ use intents_planner::{
 use intents_registry_client::{instruction_discriminator, labels_address};
 use intents_spec::cluster::Cluster;
 use intents_spec::{scope::Scope, Address, Intent, Interface, REGISTRY_PROGRAM};
-use intents_vector_message::{vector_message_suffix, vector_relay_message, vector_rent_block};
+use intents_vector_text::{vector_message_suffix, vector_relay_message, vector_rent_block, MessageAge, MessageWindow};
 use serde_json::{json, Value};
 
 use crate::amounts::{base_unit_request, AmountReview};

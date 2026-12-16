@@ -4,7 +4,7 @@ mod message;
 mod signed_text;
 mod wallet;
 
-pub use intents_bunker_text::{MessageAge, RelayFee, CLOCK_SKEW_SECONDS};
+pub use intents_vector_text::{MessageAge, RelayFee, CLOCK_SKEW_SECONDS};
 
 pub use approved::{
     ApprovalError, HeldSignature, ReviewedVector, SignedVector, SlotAccount, MESSAGE_PLACEHOLDER, ML_DSA_44_SIGNATURE,

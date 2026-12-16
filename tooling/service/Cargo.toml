@@ -25,6 +25,7 @@ futures-util = "=0.3.34"
 orca_whirlpools_core = { version = "=2.1.1", default-features = false, features = ["swap"] }
 reqwest = { version = "=0.12.28", default-features = false, features = ["json", "rustls-tls"] }
 intents-bunker-text.workspace = true
+intents-vector-text.workspace = true
 intents-chain = { path = "../chain" }
 intents-client.workspace = true
 intents-check-call = { path = "../../crates/sdk/check-call" }

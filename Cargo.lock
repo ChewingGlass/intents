@@ -2529,10 +2529,7 @@ name = "intents-bunker-text"
 version = "0.1.0"
 dependencies = [
  "bytemuck",
- "intents-render",
- "intents-spec",
  "proptest",
- "solana-sha256-hasher",
 ]
 
 [[package]]
@@ -2575,7 +2572,7 @@ dependencies = [
  "intents-registry-client",
  "intents-render",
  "intents-spec",
- "intents-vector-message",
+ "intents-vector-text",
  "serde_json",
  "sha2 0.11.1",
  "solana-address 2.7.0",
@@ -2734,7 +2731,6 @@ dependencies = [
  "base64 0.23.1",
  "bs58",
  "bytemuck",
- "intents-bunker-text",
  "intents-compiler",
  "intents-engine",
  "intents-guards",
@@ -2742,6 +2738,7 @@ dependencies = [
  "intents-registry-client",
  "intents-render",
  "intents-spec",
+ "intents-vector-text",
  "serde_json",
  "sha2 0.11.1",
 ]
@@ -2804,6 +2801,7 @@ dependencies = [
  "intents-registry-client",
  "intents-spec",
  "intents-squads",
+ "intents-vector-text",
  "orca_whirlpools_core",
  "reqwest",
  "serde",
@@ -2874,12 +2872,17 @@ dependencies = [
 ]
 
 [[package]]
-name = "intents-vector-message"
+name = "intents-vector-text"
 version = "0.1.0"
 dependencies = [
- "intents-bunker-text",
+ "bytemuck",
+ "intents-compact-invocation",
  "intents-render",
  "intents-spec",
+ "proptest",
+ "solana-address 2.7.0",
+ "solana-program-error",
+ "solana-sha256-hasher",
 ]
 
 [[package]]
@@ -2897,7 +2900,7 @@ dependencies = [
  "intents-planner",
  "intents-registry-client",
  "intents-spec",
- "intents-vector-message",
+ "intents-vector-text",
  "serde_json",
  "solana-hash",
 ]

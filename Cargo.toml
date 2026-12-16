@@ -12,7 +12,7 @@ members = [
     "crates/core/render",
     "crates/core/spec",
     "crates/core/spec-derive",
-    "crates/core/vector-message",
+    "crates/core/vector-text",
     "crates/sdk/check-call",
     "crates/sdk/client",
     "crates/sdk/compiler",
@@ -32,7 +32,6 @@ members = [
 exclude = [
     "crates/core/builder",
     "crates/core/inner-intent",
-    "crates/core/vector-text",
     "crates/testing/program-testing",
     "experiments",
     "programs",
@@ -64,7 +63,7 @@ intents-registry-client = { path = "crates/sdk/registry-client" }
 intents-squads = { path = "crates/builders/squads" }
 intents-render = { path = "crates/core/render" }
 intents-bunker-text = { path = "crates/core/bunker-text" }
-intents-vector-message = { path = "crates/core/vector-message" }
+intents-vector-text = { path = "crates/core/vector-text" }
 intents-owner-schemes = { path = "crates/core/owner-schemes" }
 intents-spec = { path = "crates/core/spec" }
 serde_json = { version = "=1.0.154", features = ["preserve_order"] }

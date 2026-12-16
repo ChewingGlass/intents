@@ -4,15 +4,16 @@ use anchor_lang::solana_program::instruction::{AccountMeta, Instruction};
 use anchor_lang::Address;
 use anchor_v2_testing::litesvm::{types::TransactionMetadata, LiteSVM};
 use anchor_v2_testing::{Keypair, Signer};
-use intents_bunker_text::{MessageAge, MessageWindow};
 use intents_check_call::check_call::{CheckCall, PdaSpan};
 use intents_planner::Plan;
 use intents_program_testing::{budget_instructions, definitions, fixture_program, prepare};
 use intents_spec::loader::LOADER;
 use intents_spec::vector_identity::{VectorIdentityTail, VectorScope, VECTOR_KEY_OFFSET, VECTOR_VERIFIER_OFFSET};
-use intents_vector_message::vector_rent_block;
 use intents_vector_text::passthrough::{ADVANCE, PASSTHROUGH};
-use intents_vector_text::{vector_message_suffix, vector_relay_message, Cluster, VectorTextError, VECTOR_ID};
+use intents_vector_text::{
+    vector_message_suffix, vector_relay_message, vector_rent_block, Cluster, MessageAge, MessageWindow,
+    VectorTextError, VECTOR_ID,
+};
 use pinocchio::error::ProgramError;
 use vector_signer::{NonceAccount, Options, Prepared, VectorAccount, VectorSigner};
 

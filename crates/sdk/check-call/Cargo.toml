@@ -15,7 +15,7 @@ intents-guards.workspace = true
 serde_json.workspace = true
 intents-registry-client.workspace = true
 intents-bunker-text.workspace = true
-intents-vector-message.workspace = true
+intents-vector-text.workspace = true
 intents-compact-invocation = { path = "../../core/compact-invocation" }
 intents-render.workspace = true
 sha2.workspace = true

@@ -2,11 +2,11 @@ use core::cmp::Ordering;
 use intents_spec::{BaseType, Interface, ValueRef, ValueType};
 
 use anchor_lang::prelude::*;
-use intents_bunker_text::candidate_keys;
 use intents_engine::Recipe;
 use intents_spec::cursor::ByteCursor;
 use intents_spec::scope::{Scope, ScopeEntry, ScopeLimit, ScopeOp};
 use intents_spec::wire::InputV1;
+use intents_vector_text::candidate_keys;
 
 use crate::error::RegistryError;
 

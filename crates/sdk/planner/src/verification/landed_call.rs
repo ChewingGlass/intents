@@ -444,7 +444,7 @@ fn render_call<C: Chain>(
     let signers: Vec<Address> =
         call.accounts.iter().map(|meta| meta.address).chain(call.labeling_accounts.iter().copied()).collect();
     let column = match (presentation, &call.authorization, era) {
-        (Presentation::History(_), Some(auth), _) if intents_bunker_text::has_execution_commitment(auth.suffix) => {
+        (Presentation::History(_), Some(auth), _) if intents_vector_text::has_execution_commitment(auth.suffix) => {
             Column::BareMessage
         }
         (Presentation::History(_), Some(_), TextEra::Legacy) => Column::LegacyMessage,

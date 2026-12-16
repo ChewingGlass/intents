@@ -149,8 +149,7 @@ jobs:
         run: cargo kani -p registry -Z stubbing
 
       - name: Vector text proofs
-        working-directory: programs
-        run: cargo kani -p intents-vector-text -Z stubbing
+        run: cargo kani -p intents-vector-text
 
       - name: Ed25519 owner signature proofs
         working-directory: programs

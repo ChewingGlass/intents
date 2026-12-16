@@ -1689,7 +1689,7 @@ after it applies the definitions.
 
 The key is the SHA-256 of `intents-bunker/scope/v1`, the kind byte, the organization's registry
 account, the SHA-256 of the name, and the version rule as little-endian `u16`s
-(`crates/core/bunker-text/src/scope.rs`). An organization rule stops after the account. The check reads
+(`crates/core/vector-text/src/scope.rs`). An organization rule stops after the account. The check reads
 the ids only from registry version accounts. Entries sort by key and then by their limits, so one
 rule can have several entries. Each entry is 400 bytes. An edit names the whole entry by its
 SHA-256, so a stale edit cannot select another entry.

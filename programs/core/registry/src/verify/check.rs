@@ -18,7 +18,6 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
-use intents_bunker_text::{MessageAge, MessageWindow};
 use intents_engine::{Chain, Payers, Recipe};
 use intents_guards::{guarded_addresses, Meta};
 use intents_inner_intent::FreshAccount;
@@ -27,7 +26,7 @@ use intents_spec::builder::{IndexedInstruction, IndexedInstructions};
 use intents_spec::labels::{repeats_a_label, Labels, LABELS_SEED, OWN_BOOK_NAME_HASH};
 use intents_spec::scope::{Scope, GUARD_SCRATCH, SCOPE_DISCRIMINATOR};
 use intents_spec::{account_fixed, AccountRole, Address as SpecAddress};
-use intents_vector_message::vector_rent_block;
+use intents_vector_text::{vector_rent_block, MessageAge, MessageWindow};
 
 use crate::error::RegistryError;
 use crate::instructions::{BeginInnerIntent, BeginInnerIntentArgs};

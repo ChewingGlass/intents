@@ -877,7 +877,7 @@ mod tests {
 
     #[test]
     fn the_default_lifetime_is_two_minutes_within_the_scope_window() {
-        let shortest = MessageAge::try_from(intents_bunker_text::SHORTEST_MAXIMUM_SECONDS).ok();
+        let shortest = MessageAge::try_from(intents_vector_text::SHORTEST_MAXIMUM_SECONDS).ok();
 
         assert_eq!(default_lifetime(MessageAge::DEFAULT), 120);
         assert_eq!(shortest.map(default_lifetime), Some(90));

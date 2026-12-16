@@ -105,7 +105,7 @@ fn a_vector_member_refuses_an_expired_message() {
     let mut member = proposing_member(VOTE).unwrap();
     let plan = member.vote_plan(Vote::Approve, NEXT_INDEX).unwrap();
     let instructions = member.signed(&plan).unwrap();
-    member.advance_seconds(i64::from(intents_bunker_text::MessageAge::DEFAULT.seconds()));
+    member.advance_seconds(i64::from(intents_vector_text::MessageAge::DEFAULT.seconds()));
 
     let failed = member.send(&instructions).unwrap_err();
     assert_eq!(failed.error, verify_error(RegistryError::IntentExpired), "{failed}");

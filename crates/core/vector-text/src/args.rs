@@ -129,7 +129,7 @@ mod tests {
     #[test]
     fn a_relayed_cancel_text_has_the_relay_line_before_the_network() {
         let recipient = intents_spec::Address([1; 32]);
-        let fee = intents_bunker_text::RelayFee {
+        let fee = crate::RelayFee {
             mint: intents_spec::Address::default(),
             amount: core::num::NonZeroU64::MIN.saturating_add(4_999),
             recipient,

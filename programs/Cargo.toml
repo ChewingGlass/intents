@@ -7,7 +7,6 @@ resolver = "2"
 members = [
     "../crates/core/builder",
     "../crates/core/inner-intent",
-    "../crates/core/vector-text",
     "../crates/testing/program-testing",
     "builders/*",
     "builders/squads-builder/layout",
@@ -43,9 +42,6 @@ overflow-checks = true
 overflow-checks = false
 
 [profile.release.package.intents-bunker-text]
-overflow-checks = true
-
-[profile.release.package.intents-vector-message]
 overflow-checks = true
 
 [profile.release.package.intents-compact-invocation]
@@ -88,6 +84,9 @@ overflow-checks = true
 overflow-checks = true
 
 [profile.release.package.intents-squads]
+overflow-checks = true
+
+[profile.release.package.intents-vector-text]
 overflow-checks = true
 
 [workspace.lints.rust]

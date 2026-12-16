@@ -12,9 +12,9 @@ use anchor_lang::InstructionData;
 use bytemuck::bytes_of;
 use intents_builder::programs::SYSTEM;
 use intents_builder::Build;
-use intents_bunker_text::ScopeRule;
 use intents_render::base58;
 use intents_spec::scope::{Scope, ScopeEntry, ScopeHeader, ScopeLock, SCOPE_DISCRIMINATOR, SCOPE_SEED};
+use intents_vector_text::ScopeRule;
 
 use crate::builder::accounts::{push_instruction_with, REGISTRY};
 use crate::builder::refusal::{Refusal, Stop};

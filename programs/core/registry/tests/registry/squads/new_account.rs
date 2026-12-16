@@ -4,7 +4,6 @@
 
 use anchor_lang::solana_program::instruction::Instruction as SolanaInstruction;
 use anchor_v2_testing::{Keypair, Signer};
-use intents_bunker_text::MessageAge;
 use intents_check_call::vector::{
     bind_message, HeldSignature, ReviewedVector, SignatureSlot, SignedVector, SlotAccount, VectorCall, VectorCallError,
     VectorPrograms, VectorTerms, VectorWallet,
@@ -14,6 +13,7 @@ use intents_planner::Transaction;
 use intents_program_testing::send_v1_transaction;
 use intents_squads::{ephemeral_signer_address, transaction_address, ALL_PERMISSIONS};
 use intents_vector_text::Cluster;
+use intents_vector_text::MessageAge;
 
 use super::*;
 use crate::svm::{send, send_plan};

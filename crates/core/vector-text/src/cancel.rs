@@ -8,7 +8,6 @@
 //! that scope's authority, and an intent under it can pay any relay fee. Any other scope limits the
 //! key and refuses a relayed cancel. The owner then sends an unpaid cancel.
 
-use intents_bunker_text::RelayFee;
 use intents_spec::scope::{Scope, ScopeLock};
 use intents_spec::Address as SpecAddress;
 use solana_program_error::ProgramError;
@@ -17,6 +16,7 @@ use crate::error::VectorTextError;
 use crate::passthrough::{Call, Passthrough, SigningMode};
 use crate::relay;
 use crate::shape::Shape;
+use crate::text::RelayFee;
 use crate::wallet::Wallet;
 
 /// The fee transfer's program, source and recipient follow the sysvar and the wallet.

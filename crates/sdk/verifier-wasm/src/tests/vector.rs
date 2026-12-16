@@ -1,5 +1,4 @@
 use base64::Engine as _;
-use intents_bunker_text::MessageAge;
 use intents_check_call::vector::{
     signature_buffer, SignatureSlot, VectorCall, VectorPrograms, VectorTerms, VectorWallet, ML_DSA_44_SIGNATURE,
 };
@@ -12,6 +11,7 @@ use intents_registry_client::{
 use intents_spec::cluster::Cluster;
 use intents_spec::vector_identity::{VectorIdentityTail, VectorScope, VECTOR_KEY_OFFSET};
 use intents_spec::{AccountRole, Intent};
+use intents_vector_text::MessageAge;
 use serde_json::Value;
 use std::num::NonZeroU64;
 

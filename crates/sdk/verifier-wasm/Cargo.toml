@@ -14,7 +14,7 @@ crate-type = ["cdylib", "rlib"]
 base64.workspace = true
 bs58.workspace = true
 intents-bunker-text.workspace = true
-intents-vector-message.workspace = true
+intents-vector-text.workspace = true
 intents-compact-invocation = { path = "../../core/compact-invocation" }
 intents-check-call.workspace = true
 intents-compiler.workspace = true
