@@ -3,7 +3,7 @@
 use serde_json::{Map, Value};
 
 use intents_spec::layout::Outputs;
-use intents_spec::{Index, InputSource, Interface, SpecError, ValueRef, ValueSource, ValueType};
+use intents_spec::{Index, InputSource, Interface, SpecError, ValueRef, ValueSource};
 
 use super::intent::input_value;
 use super::json::{object, utf8};
@@ -118,7 +118,7 @@ fn bound_value(interface: &Interface<'_>, value: ValueRef, names: &Names<'_>) ->
         ValueSource::Literal => {
             let literal = interface.literals()?.get(usize::from(value.index)).ok_or(SpecError::BadIndex)?;
 
-            input_value(interface.text(literal.bytes)?, ValueType::try_from(literal.value_type)?, false)
+            input_value(interface.text(literal.bytes)?, literal.value_type()?, false)
         }
         ValueSource::None
         | ValueSource::Input

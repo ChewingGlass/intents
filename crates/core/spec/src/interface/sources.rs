@@ -176,9 +176,7 @@ impl<'a> Interface<'a> {
     fn value_type_of(&self, value: ValueRef) -> Result<ValueType, SpecError> {
         match value.source {
             ValueSource::Input => self.inputs()?.get(usize::from(value.index)).map(InputV1::value_type),
-            ValueSource::Literal => {
-                self.literals()?.get(usize::from(value.index)).map(|literal| ValueType::try_from(literal.value_type))
-            }
+            ValueSource::Literal => self.literals()?.get(usize::from(value.index)).map(|literal| literal.value_type()),
             ValueSource::None
             | ValueSource::Output
             | ValueSource::Payer

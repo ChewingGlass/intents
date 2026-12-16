@@ -1,7 +1,7 @@
 //! An implementation's own inputs and the inputs of its read bindings, as JSON writes
 //! them.
 
-use intents_spec::{Implementation, InputSource, ValueSource, ValueType};
+use intents_spec::{Implementation, InputSource, ValueSource};
 use serde_json::{Map, Value};
 
 use super::implementation::caret;
@@ -88,5 +88,5 @@ fn bound_value(
 
     let literal = view.literals()?.get(usize::from(value.index)).ok_or(intents_spec::SpecError::BadIndex)?;
 
-    super::intent::input_value(view.text(literal.bytes)?, ValueType::try_from(literal.value_type)?, false)
+    super::intent::input_value(view.text(literal.bytes)?, literal.value_type()?, false)
 }

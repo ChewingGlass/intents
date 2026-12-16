@@ -34,6 +34,12 @@ impl<E: CheckedBitPattern + NoUninit, const N: usize> Checked<E, N> {
     }
 }
 
+impl<E: CheckedBitPattern + NoUninit, const N: usize> From<E> for Checked<E, N> {
+    fn from(value: E) -> Self {
+        Self::new(value)
+    }
+}
+
 impl<E, const N: usize> Clone for Checked<E, N> {
     fn clone(&self) -> Self {
         *self
@@ -50,9 +56,10 @@ impl<E, const N: usize> PartialEq for Checked<E, N> {
 
 impl<E, const N: usize> Eq for Checked<E, N> {}
 
-impl<E: CheckedBitPattern + NoUninit + Default, const N: usize> Default for Checked<E, N> {
+/// Zero bytes, as a zero raw code was before. They need not be an `E`, so `get` can refuse them.
+impl<E, const N: usize> Default for Checked<E, N> {
     fn default() -> Self {
-        Self::new(E::default())
+        Self::zeroed()
     }
 }
 

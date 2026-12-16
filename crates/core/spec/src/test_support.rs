@@ -167,11 +167,11 @@ impl InterfaceFixture {
         let display = pool.text(b"Send {i3} {i2} to {i1}");
         let none = ValueRefV1::default();
         let inputs = vec![
-            input(pool.text(b"from"), 12, 1, none),
-            input(pool.text(b"to"), 12, 0, none),
-            input(pool.text(b"mint"), 13, 0, none),
-            input(pool.text(b"amount"), 4, 0, ValueRefV1 { source: INPUT, index: 2 }),
-            input(pool.text(b"memo"), 14, 2, none),
+            input(pool.text(b"from"), crate::BaseType::Address, 1, none),
+            input(pool.text(b"to"), crate::BaseType::Address, 0, none),
+            input(pool.text(b"mint"), crate::BaseType::Mint, 0, none),
+            input(pool.text(b"amount"), crate::BaseType::U64, 0, ValueRefV1 { source: INPUT, index: 2 }),
+            input(pool.text(b"memo"), crate::BaseType::String, 2, none),
         ];
         let post_conditions = vec![
             PostConditionV1 {
@@ -317,7 +317,7 @@ fn segment(source: SegmentSourceKind, encoding: u8, payload: [u8; 6]) -> Segment
     SegmentV1 { source: source.into(), encoding, payload }
 }
 
-fn input(name: Text, value_type: u8, flags: u8, amount_mint: ValueRefV1) -> InputV1 {
+fn input(name: Text, base: crate::BaseType, flags: u8, amount_mint: ValueRefV1) -> InputV1 {
     let display = match amount_mint.source {
         0 => crate::Display::PLAIN,
         _ => crate::Display::Amount { mint: amount_mint },
@@ -325,7 +325,7 @@ fn input(name: Text, value_type: u8, flags: u8, amount_mint: ValueRefV1) -> Inpu
 
     InputV1 {
         name,
-        value_type,
+        value_type: crate::layout::Checked::new(crate::ValueType { base, array: false }),
         flags: crate::InputFlags::from_bits(flags),
         display: crate::layout::Checked::new(display),
     }

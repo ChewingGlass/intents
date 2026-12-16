@@ -1,5 +1,6 @@
 use bytemuck::{Pod, Zeroable};
 
+use crate::layout::Checked;
 use crate::{SpecError, Text, ValueType};
 
 /// A literal value that a `ValueRefV1` with source `Literal` names. `bytes` hold the value in
@@ -7,13 +8,19 @@ use crate::{SpecError, Text, ValueType};
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
 pub struct LiteralV1 {
-    pub value_type: u8,
+    pub value_type: Checked<ValueType, 2>,
     pub bytes: Text,
+}
+
+impl LiteralV1 {
+    pub fn value_type(&self) -> Result<ValueType, SpecError> {
+        self.value_type.get()
+    }
 }
 
 /// The amount that `literal` states in `bytes`: an unsigned integer, little-endian.
 pub(crate) fn literal_amount(literal: &LiteralV1, bytes: &[u8]) -> Result<u128, SpecError> {
-    let value_type = ValueType::try_from(literal.value_type)?;
+    let value_type = literal.value_type()?;
     let unsigned = value_type.base.is_unsigned() && !value_type.array;
     let len = value_type.base.integer_len().filter(|len| unsigned && *len == bytes.len()).ok_or(SpecError::BadCode)?;
     let mut wide = [0u8; 16];
@@ -28,13 +35,13 @@ mod tests {
 
     #[test]
     fn layout_is_pinned() {
-        assert_eq!(core::mem::size_of::<LiteralV1>(), 5);
+        assert_eq!(core::mem::size_of::<LiteralV1>(), 6);
     }
 
     #[test]
     fn an_amount_is_an_unsigned_integer_of_its_width() {
         let of = |base: crate::BaseType| LiteralV1 {
-            value_type: ValueType { base, array: false }.into(),
+            value_type: Checked::new(ValueType { base, array: false }),
             ..LiteralV1::default()
         };
 

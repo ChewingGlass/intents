@@ -54,7 +54,7 @@ impl<'a> Interface<'a> {
         self.check_output_displays(counts)?;
         self.check_display_coverage()?;
         self.literals()?.iter().try_for_each(|literal| {
-            if matches!(ValueType::try_from(literal.value_type)?.base, BaseType::Intent | BaseType::StatedIntent) {
+            if matches!(literal.value_type()?.base, BaseType::Intent | BaseType::StatedIntent) {
                 return Err(SpecError::BadCode);
             }
 

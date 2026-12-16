@@ -1,7 +1,10 @@
+use bytemuck::{CheckedBitPattern, NoUninit};
+
 use crate::code::wire_code;
 use crate::{Encoding, SpecError};
 
 wire_code! {
+    #[derive(CheckedBitPattern, NoUninit)]
     pub enum BaseType {
         U8 = 1,
         U16 = 2,
@@ -30,7 +33,8 @@ wire_code! {
     }
 }
 
-const ARRAY_FLAG: u8 = 0x80;
+/// The bit that marks an array in the one-byte code of a scope limit or a compute node.
+const ARRAY_CODE: u8 = 0x80;
 
 impl BaseType {
     pub fn is_unsigned(self) -> bool {
@@ -123,17 +127,22 @@ impl ValueType {
 }
 
 /// The type of an input, an output, or a literal. Version 1 has scalar types and arrays of them.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+/// An entry stores it as `Checked<ValueType, 2>`.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, CheckedBitPattern, NoUninit)]
 pub struct ValueType {
     pub base: BaseType,
     pub array: bool,
 }
 
+const _: () = assert!(core::mem::size_of::<ValueType>() == 2);
+
+/// The one-byte code that a scope limit and a compute node store.
 impl TryFrom<u8> for ValueType {
     type Error = SpecError;
 
     fn try_from(code: u8) -> Result<Self, Self::Error> {
-        Ok(Self { base: BaseType::try_from(code & !ARRAY_FLAG)?, array: code & ARRAY_FLAG != 0 })
+        Ok(Self { base: BaseType::try_from(code & !ARRAY_CODE)?, array: code & ARRAY_CODE != 0 })
     }
 }
 
@@ -142,7 +151,7 @@ impl From<ValueType> for u8 {
         let base = u8::from(value_type.base);
 
         if value_type.array {
-            base | ARRAY_FLAG
+            base | ARRAY_CODE
         } else {
             base
         }
@@ -160,5 +169,15 @@ mod tests {
         assert_eq!(u8::from(array), 0x84);
         assert_eq!(ValueType::try_from(0x84), Ok(array));
         assert_eq!(ValueType::try_from(0x92), Err(SpecError::BadCode));
+    }
+
+    #[test]
+    fn the_stored_form_is_the_base_then_the_array_byte() {
+        let array = ValueType { base: BaseType::U64, array: true };
+
+        assert_eq!(bytemuck::bytes_of(&array), [4, 1]);
+        assert_eq!(bytemuck::checked::try_from_bytes::<ValueType>(&[4, 1]), Ok(&array));
+        assert!(bytemuck::checked::try_from_bytes::<ValueType>(&[4, 2]).is_err());
+        assert!(bytemuck::checked::try_from_bytes::<ValueType>(&[0, 0]).is_err());
     }
 }

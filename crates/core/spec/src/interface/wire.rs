@@ -91,7 +91,7 @@ pub enum Rank {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
 pub struct LandedOutputV1 {
     pub name: Text,
-    pub value_type: u8,
+    pub value_type: Checked<ValueType, 2>,
     pub display: Checked<Display, 3>,
 }
 
@@ -99,7 +99,7 @@ pub struct LandedOutputV1 {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
 pub struct InputV1 {
     pub name: Text,
-    pub value_type: u8,
+    pub value_type: Checked<ValueType, 2>,
     pub flags: InputFlags,
     pub display: Checked<Display, 3>,
 }
@@ -108,7 +108,7 @@ pub struct InputV1 {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
 pub struct OutputV1 {
     pub name: Text,
-    pub value_type: u8,
+    pub value_type: Checked<ValueType, 2>,
     pub flags: OutputFlags,
     pub display: Checked<Display, 3>,
 }
@@ -118,7 +118,7 @@ impl InputV1 {
     pub fn new(name: Text, value_type: ValueType, signer: bool, optional: bool, display: Display) -> Self {
         let flags = InputFlags::empty().with(InputFlags::SIGNER, signer).with(InputFlags::OPTIONAL, optional);
 
-        Self { name, value_type: value_type.into(), flags, display: Checked::new(display) }
+        Self { name, value_type: Checked::new(value_type), flags, display: Checked::new(display) }
     }
 
     /// The input with [`InputFlags::NO_EFFECT`] set.
@@ -171,7 +171,7 @@ impl InputV1 {
     }
 
     pub fn value_type(&self) -> Result<ValueType, SpecError> {
-        ValueType::try_from(self.value_type)
+        self.value_type.get()
     }
 
     /// The unit of an amount display, or source `None` for a plain one.
@@ -185,11 +185,11 @@ impl OutputV1 {
     pub fn new(name: Text, value_type: ValueType, optional: bool, display: Display) -> Self {
         let flags = OutputFlags::empty().with(OutputFlags::OPTIONAL, optional);
 
-        Self { name, value_type: value_type.into(), flags, display: Checked::new(display) }
+        Self { name, value_type: Checked::new(value_type), flags, display: Checked::new(display) }
     }
 
     pub fn value_type(&self) -> Result<ValueType, SpecError> {
-        ValueType::try_from(self.value_type)
+        self.value_type.get()
     }
 
     pub fn optional(&self) -> bool {
@@ -216,7 +216,7 @@ pub const OUTPUT_KIND: u8 = 0x80;
 
 impl LandedOutputV1 {
     pub fn value_type(&self) -> Result<ValueType, SpecError> {
-        ValueType::try_from(self.value_type)
+        self.value_type.get()
     }
 
     /// The unit of an amount display, or source `None` for a plain one.
@@ -232,9 +232,9 @@ mod tests {
 
     #[test]
     fn layouts_are_pinned() {
-        assert_eq!(size_of::<InputV1>(), 9);
-        assert_eq!(size_of::<OutputV1>(), 9);
-        assert_eq!(size_of::<LandedOutputV1>(), 8);
+        assert_eq!(size_of::<InputV1>(), 10);
+        assert_eq!(size_of::<OutputV1>(), 10);
+        assert_eq!(size_of::<LandedOutputV1>(), 9);
         assert_eq!(size_of::<InputKindV1>(), 5);
     }
 

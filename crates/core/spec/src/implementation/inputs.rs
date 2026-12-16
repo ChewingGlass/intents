@@ -162,7 +162,7 @@ mod tests {
             }],
             inputs: vec![InputV1 {
                 name: pool,
-                value_type: ADDRESS,
+                value_type: crate::layout::Checked::new(ValueType::try_from(ADDRESS).unwrap()),
                 flags: InputFlags::OPTIONAL,
                 ..InputV1::default()
             }],
@@ -341,7 +341,7 @@ mod tests {
                 .map(|(name, value_type)| {
                     let name = fixture.text(name.as_bytes());
 
-                    InputV1 { name, value_type: *value_type, flags: InputFlags::OPTIONAL, ..InputV1::default() }
+                    InputV1 { name, value_type: crate::layout::Checked::new(ValueType::try_from(*value_type).unwrap()), flags: InputFlags::OPTIONAL, ..InputV1::default() }
                 })
                 .collect();
 
@@ -351,7 +351,7 @@ mod tests {
                 .implementation_inputs()
                 .unwrap()
                 .iter()
-                .map(|input| (String::from_utf8(implementation.text(input.name).unwrap().to_vec()).unwrap(), input.value_type))
+                .map(|input| (String::from_utf8(implementation.text(input.name).unwrap().to_vec()).unwrap(), u8::from(input.value_type().unwrap())))
                 .collect();
 
             prop_assert_eq!(read, written);

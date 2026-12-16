@@ -97,7 +97,7 @@ impl<'r, C: Chain> Context<'r, C> {
                 let literals = self.documents.implementation.literals()?;
                 let literal = literals.get(usize::from(value.index)).ok_or(SpecError::BadIndex)?;
 
-                scalar(ValueType::try_from(literal.value_type)?, self.documents.implementation.text(literal.bytes)?)
+                scalar(literal.value_type()?, self.documents.implementation.text(literal.bytes)?)
             }
             ValueSource::Address | ValueSource::Account => self.address(value).map(|address| Computed::Key(*address)),
             ValueSource::None

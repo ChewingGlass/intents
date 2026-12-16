@@ -3,7 +3,7 @@
 /// Defines a `#[repr(u8)]` enum and its conversion from a wire byte. An unknown byte is
 /// `SpecError::BadCode`.
 macro_rules! wire_code {
-    ($(#[$meta:meta])* pub enum $name:ident { $($(#[$variant_meta:meta])* $variant:ident = $value:literal,)+ }) => {
+    ($(#[$meta:meta])* pub enum $name:ident { $($(#[$variant_meta:meta])* $variant:ident = $value:tt,)+ }) => {
         $(#[$meta])*
         #[repr(u8)]
         #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
