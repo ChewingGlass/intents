@@ -12,13 +12,10 @@ use bytemuck::{Pod, Zeroable};
 use super::flow::DocumentRefV1;
 #[cfg(not(target_os = "solana"))]
 use super::{view::Implementation, wire::RecipeKind};
-use crate::layout::{Range, ReadInputs};
+use crate::layout::{ImplementationReadInputs, Range};
 use crate::Text;
 #[cfg(not(target_os = "solana"))]
-use crate::{
-    counts::Counts, input_checks::check_read_inputs, refs::InputTable, repeat::repeated_after, wire::ReadInputV1,
-    SpecError,
-};
+use crate::{counts::Counts, input_checks::check_read_inputs, refs::InputTable, repeat::repeated_after, SpecError};
 
 /// `read` names a read of the interface. `implementation` names the lowest version that it accepts,
 /// as `implements` does.
@@ -28,7 +25,7 @@ pub struct ReadBindingV1 {
     pub read: Text,
     pub implementation: DocumentRefV1,
     /// The read implementation's own inputs that the binding binds.
-    pub inputs: Range<ReadInputs>,
+    pub inputs: Range<ImplementationReadInputs>,
 }
 
 const _: () = assert!(core::mem::size_of::<ReadBindingV1>() == 80);
@@ -38,18 +35,6 @@ const _: () = assert!(core::mem::align_of::<ReadBindingV1>() == 1);
 
 #[cfg(not(target_os = "solana"))]
 impl<'a> Implementation<'a> {
-    pub fn read_bindings(&self) -> Result<&'a [ReadBindingV1], SpecError> {
-        self.table(self.fixed().read_bindings)
-    }
-
-    /// The inputs that `binding` binds, each to an input of the interface or of this implementation,
-    /// or to a literal.
-    pub fn read_inputs(&self, binding: &ReadBindingV1) -> Result<&'a [ReadInputV1], SpecError> {
-        let all: &[ReadInputV1] = self.table(self.fixed().read_inputs)?;
-
-        all.get(binding.inputs.within(all.len())?).ok_or(SpecError::BadIndex)
-    }
-
     /// The implementation bound to the read `name`, or none when the client picks it by `applies`.
     pub fn read_binding(&self, name: &[u8]) -> Result<Option<&'a ReadBindingV1>, SpecError> {
         Ok(self.read_bindings()?.iter().find(|binding| self.text(binding.read) == Ok(name)))

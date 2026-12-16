@@ -27,9 +27,9 @@ pub fn check_outputs(recipe: &Recipe<'_>, outputs: &[u8]) -> Result<()> {
 pub fn check_programs(recipe: &Recipe<'_>, span: &[SpanInstruction<'_>]) -> Result<()> {
     let implementation = recipe.implementation();
     let spec = |error: intents_spec::SpecError| refused(error.into());
-    let addresses = implementation.addresses().map_err(spec)?;
+    let addresses = implementation.implementation_addresses().map_err(spec)?;
     let lists = implementation
-        .post_conditions()
+        .implementation_post_conditions()
         .map_err(spec)?
         .iter()
         .filter_map(|condition| condition.decode().map(|check| check.invokes_only()).transpose())

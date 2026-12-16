@@ -12,12 +12,12 @@ use bytemuck::{Pod, Zeroable};
 
 use super::view::Implementation;
 use super::wire::RecipeKind;
-use crate::layout::{ImplementationInputs, Index};
+use crate::layout::{ImplementationInputs, Index, ReadBindings};
 #[cfg(not(target_os = "solana"))]
 use crate::{
     counts::{check_index, Counts},
-    input_checks::{check_implementation_input_kinds, check_one_source_each},
-    InputSource, SourcedInputV1,
+    input_checks::check_implementation_input_kinds,
+    repeat::repeated_after,
 };
 use crate::{BaseType, InputFlags, InputV1, Placeholder, SpecError, Text};
 
@@ -29,42 +29,36 @@ pub struct ImplementationInputKindV1 {
     pub kind: Text,
 }
 
+/// The output of a read binding that a client fills implementation input `input` from. A person
+/// can state another value.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Entry)]
+pub struct ImplementationSourcedInputV1 {
+    pub input: Index<ImplementationInputs>,
+    pub read: Index<ReadBindings>,
+    pub output: Text,
+}
+
 const _: () = assert!(core::mem::size_of::<ImplementationInputKindV1>() == 5);
 const _: () = assert!(core::mem::align_of::<ImplementationInputKindV1>() == 1);
 
 impl<'a> Implementation<'a> {
-    /// The inputs that the implementation declares, in order. An intent holds them after the
-    /// interface's inputs.
-    pub fn implementation_inputs(&self) -> Result<&'a [InputV1], SpecError> {
-        self.table(self.fixed().own_inputs)
-    }
-
-    #[cfg(not(target_os = "solana"))]
-    pub fn implementation_input_kinds(&self) -> Result<&'a [ImplementationInputKindV1], SpecError> {
-        self.table(self.fixed().own_input_kinds)
-    }
-
     /// The label kind of implementation input `input`, such as `pool`.
     #[cfg(not(target_os = "solana"))]
-    pub fn implementation_input_kind(&self, input: u8) -> Result<Option<&'a str>, SpecError> {
+    pub fn implementation_input_kind(&self, input: Index<ImplementationInputs>) -> Result<Option<&'a str>, SpecError> {
         let kinds = self.implementation_input_kinds()?;
-        let Some(entry) = kinds.iter().find(|entry| u8::from(entry.input) == input) else { return Ok(None) };
+        let Some(entry) = kinds.iter().find(|entry| entry.input == input) else { return Ok(None) };
 
         core::str::from_utf8(self.text(entry.kind)?).map(Some).map_err(|_| SpecError::BadCode)
     }
 
+    /// The source of implementation input `input`, or `None` when only a person states it.
     #[cfg(not(target_os = "solana"))]
-    pub fn implementation_input_sources(&self) -> Result<&'a [SourcedInputV1], SpecError> {
-        self.table(self.fixed().own_input_sources)
-    }
-
-    /// The source of implementation input `input`, or `None` when only a person states it. A
-    /// `From` source's `read` indexes [`Self::read_bindings`].
-    #[cfg(not(target_os = "solana"))]
-    pub fn implementation_input_source(&self, input: u8) -> Result<Option<InputSource>, SpecError> {
-        let sources = self.implementation_input_sources()?;
-
-        sources.iter().find(|entry| u8::from(entry.input) == input).map(|entry| entry.source.get()).transpose()
+    pub fn implementation_input_source(
+        &self,
+        input: Index<ImplementationInputs>,
+    ) -> Result<Option<&'a ImplementationSourcedInputV1>, SpecError> {
+        Ok(self.implementation_input_sources()?.iter().find(|entry| entry.input == input))
     }
 
     /// The rules of implementation inputs that a document can show alone. A name that the interface also
@@ -130,16 +124,17 @@ impl<'a> Implementation<'a> {
     #[cfg(not(target_os = "solana"))]
     fn check_implementation_input_sources(&self, count: usize) -> Result<(), SpecError> {
         let sources = self.implementation_input_sources()?;
-        let bindings = self.read_bindings()?.len();
-        check_one_source_each(sources)?;
+        let repeated = (0..sources.len()).any(|position| repeated_after(sources, position, |entry| entry.input));
+
+        if repeated {
+            return Err(SpecError::BadIndex);
+        }
 
         sources.iter().try_for_each(|entry| {
             check_index(entry.input, count)?;
+            self.entry(entry.read)?;
 
-            let InputSource::From { read, output, .. } = entry.source.get()? else { return Err(SpecError::BadCode) };
-            check_index(read, bindings)?;
-
-            match crate::is_id_part(self.text(output)?) {
+            match crate::is_id_part(self.text(entry.output)?) {
                 true => Ok(()),
                 false => Err(SpecError::BadIndex),
             }
@@ -181,7 +176,7 @@ mod tests {
                 ..InputV1::default()
             }],
             kinds: vec![ImplementationInputKindV1 { input: Index::new(0), kind }],
-            sources: vec![SourcedInputV1::new(0, InputSource::read(crate::Index::new(0), pool))],
+            sources: vec![ImplementationSourcedInputV1 { input: Index::new(0), read: Index::new(0), output: pool }],
             read_inputs: vec![ReadInputV1 { name: sell, value: ValueRef::Input(Index::new(0)).into() }],
         };
 
@@ -205,9 +200,9 @@ mod tests {
         let pool = implementation.implementation_inputs().unwrap().first().copied().unwrap();
         assert_eq!(implementation.text(pool.name).unwrap(), b"pool");
         assert_eq!(pool.value_type(), ValueType::try_from(ADDRESS));
-        assert_eq!(implementation.implementation_input_kind(0), Ok(Some("pool")));
+        assert_eq!(implementation.implementation_input_kind(Index::new(0)), Ok(Some("pool")));
         assert!(
-            matches!(implementation.implementation_input_source(0), Ok(Some(InputSource::From { read, .. })) if u8::from(read) == 0)
+            matches!(implementation.implementation_input_source(Index::new(0)), Ok(Some(source)) if u8::from(source.read) == 0)
         );
 
         let binding = implementation.read_bindings().unwrap().first().copied().unwrap();
@@ -274,15 +269,9 @@ mod tests {
     fn refuses_a_source_that_is_not_a_bound_read() {
         let mut fixture = with_pool();
         let output = fixture.own_inputs.inputs.first().unwrap().name;
-        fixture.own_inputs.sources = vec![SourcedInputV1::new(0, InputSource::read(crate::Index::new(1), output))];
+        fixture.own_inputs.sources =
+            vec![ImplementationSourcedInputV1 { input: Index::new(0), read: Index::new(1), output }];
         assert_eq!(parse(&fixture), Err(SpecError::BadIndex));
-
-        let literal = ValueRef::Input(Index::new(1));
-        fixture.own_inputs.sources = vec![SourcedInputV1::new(0, InputSource::default_value(literal))];
-        assert_eq!(parse(&fixture), Err(SpecError::BadCode));
-
-        fixture.own_inputs.sources = vec![SourcedInputV1::new(0, InputSource::NEW)];
-        assert_eq!(parse(&fixture), Err(SpecError::BadCode));
     }
 
     #[test]

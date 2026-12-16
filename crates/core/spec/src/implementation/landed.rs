@@ -223,38 +223,12 @@ impl<'a> EventLayout<'a> {
 
 #[cfg(not(target_os = "solana"))]
 impl<'a> Implementation<'a> {
-    pub fn events(&self) -> Result<&'a [EventV1], SpecError> {
-        self.table(self.fixed().events)
-    }
-
     pub fn event_layout(&self) -> Result<EventLayout<'a>, SpecError> {
         Ok(EventLayout {
             implementation: *self,
             types: self.table(self.fixed().event_types)?,
             fields: self.table(self.fixed().event_fields)?,
         })
-    }
-
-    /// One binding for each landed output that the implementation reports.
-    pub fn landed(&self) -> Result<&'a [LandedV1], SpecError> {
-        self.table(self.fixed().landed)
-    }
-
-    pub fn event_filters(&self, filters: Range<EventFilters>) -> Result<&'a [EventFilterV1], SpecError> {
-        let table: &'a [EventFilterV1] = self.table(self.fixed().event_filters)?;
-
-        table.get(filters.within(table.len())?).ok_or(SpecError::OutOfBounds)
-    }
-
-    pub fn outcomes(&self) -> Result<&'a [OutcomeV1], SpecError> {
-        self.table(self.fixed().outcomes)
-    }
-
-    /// The landed outputs that the outcome gives, from its event.
-    pub fn outcome_outputs(&self, outcome: &OutcomeV1) -> Result<&'a [LandedV1], SpecError> {
-        let table: &'a [LandedV1] = self.table(self.fixed().outcome_outputs)?;
-
-        table.get(outcome.outputs.within(table.len())?).ok_or(SpecError::OutOfBounds)
     }
 
     /// The message of an outcome, which can name the payers, its event's fields, and its landed
@@ -350,7 +324,7 @@ impl<'a> Implementation<'a> {
         self.outcome_message(outcome)?.parts().try_for_each(|part| part.map(|_| ()))?;
 
         let fields = self.entry(outcome.event)?.fields;
-        let addresses = self.event_filters(outcome.filters)?.iter().try_fold(0usize, |addresses, filter| {
+        let addresses = self.event_filters(outcome)?.iter().try_fold(0usize, |addresses, filter| {
             super::flow::check_step_value(filter.value.get()?, literals)?;
             let base = self.event_field_type(fields, self.text(filter.path)?)?;
 

@@ -161,7 +161,7 @@ impl<'r, C: Chain> Context<'r, C> {
     }
 
     pub(crate) fn static_address(&self, index: u8) -> Result<&'r Address, EngineError> {
-        let addresses = self.documents.implementation.addresses()?;
+        let addresses = self.documents.implementation.implementation_addresses()?;
 
         addresses.get(usize::from(index)).ok_or(BAD_INDEX)
     }

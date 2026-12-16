@@ -53,7 +53,7 @@ impl Document<'_, '_> {
             AddressSource::Pda { program, seeds } => {
                 let seeds: Vec<Value> = self
                     .view
-                    .seeds(seeds)?
+                    .seeds_in(seeds)?
                     .iter()
                     .map(|seed| self.segment(seed, LiteralPlace::Seed))
                     .collect::<Result<_, _>>()?;

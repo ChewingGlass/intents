@@ -45,10 +45,6 @@ impl NameV1 {
 }
 
 impl<'a> Implementation<'a> {
-    pub fn names(&self) -> Result<&'a [NameV1], SpecError> {
-        self.table(self.fixed().names)
-    }
-
     /// The label of a name, rendered with the intent's inputs and outputs.
     pub fn name_label(&self, name: &NameV1) -> Result<crate::template::Template<'a>, SpecError> {
         let label = self.text(name.label)?;

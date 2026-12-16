@@ -94,7 +94,7 @@ impl StatedBuilds<'_, '_> {
         let call = recipe.builder_call(self.chain, &extra_accounts).map_err(refused)?;
         let called = call.accounts().map(|account| account.map(|account| *account.address));
         let called = called.collect::<core::result::Result<Vec<_>, _>>().map_err(refused)?;
-        let addresses = recipe.implementation().addresses().map_err(|error| refused(error.into()))?;
+        let addresses = recipe.implementation().implementation_addresses().map_err(|error| refused(error.into()))?;
         let references: Vec<intents_spec::Address> =
             called.into_iter().chain([payer]).chain(addresses.iter().copied()).collect();
         let section = expand_section(build.section, &references).map_err(|_| RegistryError::WrongStatedBuild)?;

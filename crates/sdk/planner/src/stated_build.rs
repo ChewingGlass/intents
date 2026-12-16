@@ -274,7 +274,7 @@ fn references<'a>(
     Ok(called
         .into_iter()
         .chain([PAYER_RENT_PLACEHOLDER])
-        .chain(recipe.implementation().addresses()?.iter().copied())
+        .chain(recipe.implementation().implementation_addresses()?.iter().copied())
         .collect())
 }
 

@@ -69,7 +69,7 @@ pub fn applies_text(view: &Implementation<'_>, applies: &AppliesV1, names: &Name
     let value = applies.value.get()?;
     let subject = names.reference(value);
     let address = |index: u8| {
-        view.addresses()
+        view.implementation_addresses()
             .map(|addresses| addresses.get(usize::from(index)).map_or_else(|| "an unknown address".to_owned(), base58))
     };
 

@@ -27,7 +27,7 @@ impl Document<'_, '_> {
         let name = utf8(self.view.text(outcome.name)?)?.to_owned();
         let filters: Map<String, Value> = self
             .view
-            .event_filters(outcome.filters)?
+            .event_filters(outcome)?
             .iter()
             .map(|filter| {
                 let path = utf8(self.view.text(filter.path)?)?.to_owned();

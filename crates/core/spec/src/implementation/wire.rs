@@ -3,18 +3,12 @@
 use crate::Entry;
 use bytemuck::{Pod, Zeroable};
 
-use super::shielded::ShieldedV1;
-use super::stated_signers::StatedSignersV1;
 use crate::code::wire_code;
 use crate::layout::{Accounts, Index, InstructionAccounts, Range, Segments};
-use crate::wire::{
-    AccountKindV1, AuthorityV1, ComputeNodeV1, EventFieldV1, EventFilterV1, EventTypeV1, EventV1, FunderSlotV1,
-    ImplementationInputKindV1, InputV1, LandedV1, LiteralV1, NameV1, OutcomeV1, PostConditionV1, ReadBindingV1,
-    ReadInputV1, SourcedInputV1, StepInputV1, StepV1,
-};
-use crate::{Address, DocumentHeaderV1, DocumentIdV1, PoolRefV1, Table, Text, ValueRef};
+use crate::{Text, ValueRef};
 
 wire_code! {
+    #[derive(bytemuck::CheckedBitPattern, bytemuck::NoUninit)]
     pub enum RecipeKind {
         Static = 1,
         Program = 2,
@@ -59,16 +53,6 @@ impl RecipeKind {
         }
     }
 }
-
-const _: () = assert!(core::mem::size_of::<ImplementationDocV1>() == 373);
-const _: () = assert!(core::mem::align_of::<ImplementationDocV1>() == 1);
-const _: () = assert!(core::mem::offset_of!(ImplementationDocV1, implements) == 78);
-const _: () = assert!(core::mem::offset_of!(ImplementationDocV1, applies) == 193);
-const _: () = assert!(core::mem::offset_of!(ImplementationDocV1, stated_signers) == 268);
-const _: () = assert!(core::mem::offset_of!(ImplementationDocV1, own_inputs) == 273);
-const _: () = assert!(core::mem::offset_of!(ImplementationDocV1, flow_max_tier) == 291);
-const _: () = assert!(core::mem::offset_of!(ImplementationDocV1, shielded) == 292);
-const _: () = assert!(core::mem::offset_of!(ImplementationDocV1, pool) == 369);
 
 /// The worst trust tier.
 pub const MAX_TIER: u8 = 3;
@@ -145,64 +129,6 @@ pub(crate) const ACCOUNT_SIGNER: u8 = 2;
 pub(crate) const ACCOUNT_STATED_PAYER: u8 = 4;
 pub(crate) const MAX_ACCOUNT_BYTES: u8 = 32;
 pub(crate) const MAX_DISCRIMINATOR: u8 = 8;
-
-/// The fixed part. A table of a part that the recipe does not use is empty, and the flow's tier
-/// and the shielded part are zero unless the recipe is theirs.
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
-pub struct ImplementationDocV1 {
-    pub header: DocumentHeaderV1,
-    pub id: DocumentIdV1,
-    /// The interface and the lowest version of it that this implementation implements.
-    pub implements: DocumentIdV1,
-    /// The genesis hash of the cluster whose programs the implementation names.
-    pub cluster: Address,
-    pub recipe_kind: u8,
-    pub name: Text,
-    pub message: Text,
-    pub url: Text,
-    pub applies: Table<AppliesV1>,
-    /// The message that a client shows when an `applies` check fails, one for each check.
-    pub applies_messages: Table<Text>,
-    pub post_conditions: Table<PostConditionV1>,
-    pub addresses: Table<Address>,
-    pub accounts: Table<AccountV1>,
-    pub seeds: Table<SegmentV1>,
-    pub instructions: Table<InstructionV1>,
-    pub instruction_accounts: Table<u8>,
-    pub segments: Table<SegmentV1>,
-    pub output_bindings: Table<OutputBindingV1>,
-    pub literals: Table<LiteralV1>,
-    pub names: Table<NameV1>,
-    pub events: Table<EventV1>,
-    pub event_fields: Table<EventFieldV1>,
-    pub event_types: Table<EventTypeV1>,
-    pub landed: Table<LandedV1>,
-    pub event_filters: Table<EventFilterV1>,
-    pub outcomes: Table<OutcomeV1>,
-    pub outcome_outputs: Table<LandedV1>,
-    pub compute_nodes: Table<ComputeNodeV1>,
-    /// One node index, a `u8`, for each output of the interface, in order. Empty unless the recipe
-    /// is a read.
-    pub computed_outputs: Table<u8>,
-    pub read_bindings: Table<ReadBindingV1>,
-    pub funder_slots: Table<FunderSlotV1>,
-    pub account_kinds: Table<AccountKindV1>,
-    pub authorities: Table<AuthorityV1>,
-    pub stated_signers: StatedSignersV1,
-    pub own_inputs: Table<InputV1>,
-    pub own_input_kinds: Table<ImplementationInputKindV1>,
-    pub own_input_sources: Table<SourcedInputV1>,
-    /// The inputs of every read binding, as each binding's range names them.
-    pub read_inputs: Table<ReadInputV1>,
-    pub steps: Table<StepV1>,
-    pub step_inputs: Table<StepInputV1>,
-    /// The worst tier of a flow's step implementations. The service refuses a step above it, so a
-    /// new step version cannot raise the tier that the interface approved.
-    pub flow_max_tier: u8,
-    pub shielded: ShieldedV1,
-    pub pool: PoolRefV1,
-}
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Entry)]

@@ -1,7 +1,5 @@
 use alloc::vec::Vec;
-use intents_spec::wire::{
-    DocumentHeaderV1, DocumentIdV1, DocumentKind, ImplementationDocV1, IntentDocV1, InterfaceDoc,
-};
+use intents_spec::wire::{DocumentHeaderV1, DocumentIdV1, DocumentKind, ImplementationDoc, IntentDocV1, InterfaceDoc};
 use intents_spec::{Address, Intent, SpecError};
 
 use crate::accounts::encode;
@@ -16,7 +14,7 @@ const _: () = {
     assert!(DocumentHeaderV1::LEN == 8);
     assert!(core::mem::offset_of!(IntentDocV1, flags) == INTENT_PREFIX_LEN);
     assert!(core::mem::offset_of!(InterfaceDoc, id) == DocumentHeaderV1::LEN);
-    assert!(core::mem::offset_of!(ImplementationDocV1, id) == DocumentHeaderV1::LEN);
+    assert!(core::mem::offset_of!(ImplementationDoc, id) == DocumentHeaderV1::LEN);
 };
 
 /// The id of an interface or an implementation document, which follows its header.

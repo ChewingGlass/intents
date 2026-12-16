@@ -185,7 +185,9 @@ impl<'a> Documents<'a> {
 
     fn check_applies(&self, applies: &AppliesV1, index: u8) -> Result<(), EngineError> {
         let value = applies.value.get()?;
-        let expected = || self.implementation.addresses().map(|addresses| addresses.get(usize::from(applies.owner)));
+        let expected = || {
+            self.implementation.implementation_addresses().map(|addresses| addresses.get(usize::from(applies.owner)))
+        };
         let integer = || -> Result<Option<u128>, EngineError> {
             let input = self.input(value)?;
             let value_type = input.declaration.value_type()?;
@@ -241,7 +243,7 @@ impl<'a> Documents<'a> {
                 AddressSource::Value(value) => used.add(value),
                 AddressSource::Pda { program, seeds } => {
                     used.add(program);
-                    self.implementation.seeds(seeds)?.iter().try_for_each(|seed| used.add_segment(seed))?;
+                    self.implementation.seeds_in(seeds)?.iter().try_for_each(|seed| used.add_segment(seed))?;
                 }
                 AddressSource::Ata { owner, mint, token_program } => {
                     [owner, mint, token_program].into_iter().for_each(|value| used.add(value))

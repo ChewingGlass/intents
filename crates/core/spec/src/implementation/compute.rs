@@ -12,6 +12,7 @@ use bytemuck::{Pod, Zeroable};
 use super::view::Implementation;
 #[cfg(not(target_os = "solana"))]
 use super::wire::RecipeKind;
+#[cfg(not(target_os = "solana"))]
 use crate::SpecError;
 #[cfg(not(target_os = "solana"))]
 use crate::{
@@ -197,16 +198,6 @@ impl ComputeNode {
 }
 
 impl<'a> Implementation<'a> {
-    #[cfg(not(target_os = "solana"))]
-    pub fn compute_nodes(&self) -> Result<&'a [ComputeNodeV1], SpecError> {
-        self.table(self.fixed().compute_nodes)
-    }
-
-    /// The node of each computed output, in order.
-    pub fn computed_outputs(&self) -> Result<&'a [u8], SpecError> {
-        self.table(self.fixed().computed_outputs)
-    }
-
     /// Only a read computes, and a read computes each output. Each node names earlier nodes and
     /// entries that exist, and a field has a fixed size.
     #[cfg(not(target_os = "solana"))]

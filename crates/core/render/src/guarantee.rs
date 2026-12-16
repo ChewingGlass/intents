@@ -67,7 +67,7 @@ impl<C: Chain> Values<'_, '_, C> {
 
     fn stated(&self) -> Result<Vec<&PostConditionV1>, RenderError> {
         let interface = self.recipe.interface().post_conditions()?;
-        let implementation = self.recipe.implementation().post_conditions()?;
+        let implementation = self.recipe.implementation().implementation_post_conditions()?;
 
         Ok(interface.iter().chain(implementation).collect())
     }
@@ -228,7 +228,7 @@ impl<C: Chain> Values<'_, '_, C> {
     /// Other programs, such as the registry, also run at the top level of the transaction, so the
     /// sentence names the intent's instructions.
     fn invokes_only(&self, programs: Range<ImplementationAddresses>) -> Result<String, RenderError> {
-        let addresses = self.recipe.implementation().addresses()?;
+        let addresses = self.recipe.implementation().implementation_addresses()?;
         let start = usize::from(programs.first());
         let end = start.saturating_add(usize::from(programs.count()));
         let programs = addresses.get(start..end).ok_or(SpecError::BadIndex)?;

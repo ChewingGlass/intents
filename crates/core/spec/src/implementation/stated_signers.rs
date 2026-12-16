@@ -66,6 +66,6 @@ impl<'a> Implementation<'a> {
             return Err(SpecError::BadRecipe);
         }
 
-        self.seeds(signers.seeds)?.iter().try_for_each(|seed| self.check_segment(counts, seed))
+        self.seeds_in(signers.seeds)?.iter().try_for_each(|seed| self.check_segment(counts, seed))
     }
 }

@@ -355,7 +355,7 @@ fn a_flow_takes_the_worst_tier_of_its_steps() {
     assert_eq!(implementation.declared_flow_tier().unwrap().map(|tier| tier.claimed()), Some(2));
 
     let mut untiered = flow.bytes.clone();
-    untiered[core::mem::offset_of!(intents_spec::wire::ImplementationDocV1, flow_max_tier)] = 0;
+    untiered[core::mem::offset_of!(intents_spec::wire::ImplementationDoc, flow_max_tier)] = 0;
 
     assert!(intents_spec::Implementation::parse(&untiered).is_err());
 }

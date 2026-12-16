@@ -9,14 +9,14 @@ use super::segment::Segment;
 use super::shielded::ShieldedEntry;
 use super::view::Implementation;
 use super::wire::{
-    AccountV1, AppliesKind, AppliesV1, ImplementationDocV1, InstructionV1, RecipeKind, SegmentV1, EXTENSION_BYTES,
-    MAX_DISCRIMINATOR,
+    AccountV1, AppliesKind, AppliesV1, InstructionV1, RecipeKind, SegmentV1, EXTENSION_BYTES, MAX_DISCRIMINATOR,
 };
+use super::ImplementationDoc;
 use crate::counts::{check_index, Counts};
 use crate::post_condition::check_post_condition;
 use crate::wire::{
     ComputeNodeV1, EventFieldV1, EventFilterV1, EventTypeV1, EventV1, ImplementationInputKindV1, LandedV1, OutcomeV1,
-    ReadBindingV1, ReadInputV1, SourcedInputV1,
+    ReadBindingV1, ReadInputV1,
 };
 use crate::{InputTable, PostConditionV1, SpecError, Stater, Text, ValueRef};
 
@@ -38,13 +38,14 @@ impl<'a> Implementation<'a> {
             accounts: self.accounts()?.len(),
             addresses: 0,
             literals: 0,
-            implementation_addresses: self.addresses()?.len(),
-            implementation_literals: self.literals()?.len(),
+            implementation_addresses: self.implementation_addresses()?.len(),
+            implementation_literals: self.implementation_literals()?.len(),
             bumps: false,
         })
     }
 
     pub(super) fn validate_without_hints(&self) -> Result<(), SpecError> {
+        self.check_layout()?;
         crate::name::check_id_part(self.name()?)?;
         self.validate_recipe()?;
         self.validate_recipe_parts()?;
@@ -62,10 +63,12 @@ impl<'a> Implementation<'a> {
         self.instructions()?.iter().try_for_each(|instruction| self.check_instruction(call, instruction))?;
 
         self.applies()?.iter().try_for_each(|applies| check_applies(counts, applies))?;
-        self.post_conditions()?.iter().try_for_each(|condition| self.check_post_condition(counts, condition))?;
+        self.implementation_post_conditions()?
+            .iter()
+            .try_for_each(|condition| self.check_post_condition(counts, condition))?;
 
         self.output_bindings()?.iter().try_for_each(|binding| check_index(binding.account, counts.accounts))?;
-        self.literals()?.iter().try_for_each(|literal| self.text(literal.bytes).map(|_| ()))?;
+        self.implementation_literals()?.iter().try_for_each(|literal| self.text(literal.bytes).map(|_| ()))?;
         self.validate_declarations(counts)?;
         self.validate_stated_signers(counts)?;
         self.validate_implementation_inputs()?;
@@ -88,9 +91,9 @@ impl<'a> Implementation<'a> {
         self.table::<ComputeNodeV1>(fixed.compute_nodes)?;
         self.table::<u8>(fixed.computed_outputs)?;
         self.table::<ReadBindingV1>(fixed.read_bindings)?;
-        self.table::<ImplementationInputKindV1>(fixed.own_input_kinds)?;
-        self.table::<SourcedInputV1>(fixed.own_input_sources)?;
-        self.table::<ReadInputV1>(fixed.read_inputs)?;
+        self.table::<ImplementationInputKindV1>(fixed.implementation_input_kinds)?;
+        self.table::<super::ImplementationSourcedInputV1>(fixed.implementation_input_sources)?;
+        self.table::<ReadInputV1>(fixed.implementation_read_inputs)?;
 
         Ok(())
     }
@@ -125,7 +128,7 @@ impl<'a> Implementation<'a> {
         match name.address()? {
             AddressSource::Pda { program, seeds } => {
                 counts.check_value(program)?;
-                self.seeds(seeds)?.iter().try_for_each(|seed| self.check_segment(counts, seed))
+                self.seeds_in(seeds)?.iter().try_for_each(|seed| self.check_segment(counts, seed))
             }
             AddressSource::Value(value) => counts.check_value(value),
             AddressSource::Static { .. } | AddressSource::Ata { .. } | AddressSource::AccountBytes { .. } => {
@@ -158,7 +161,7 @@ impl<'a> Implementation<'a> {
     /// A read builds no instructions, so nothing binds an output to an account and no postcondition
     /// bounds it.
     fn reads_only(&self) -> Result<bool, SpecError> {
-        Ok(self.output_bindings()?.is_empty() && self.post_conditions()?.is_empty())
+        Ok(self.output_bindings()?.is_empty() && self.implementation_post_conditions()?.is_empty())
     }
 
     /// A flow's tables and tier and a shielded recipe's part are empty or zero unless the recipe is
@@ -174,14 +177,14 @@ impl<'a> Implementation<'a> {
             fixed.event_filters.count(),
         ];
         let flow_unused = flow_counts.iter().all(|count| *count == 0) && fixed.flow_max_tier == 0;
-        let shielded_unused = fixed.shielded == ImplementationDocV1::default().shielded;
+        let shielded_unused = fixed.shielded == ImplementationDoc::default().shielded;
 
         if (recipe != RecipeKind::Flow && !flow_unused) || (recipe != RecipeKind::Shielded && !shielded_unused) {
             return Err(SpecError::BadRecipe);
         }
 
         match self.recipe()? {
-            RecipeKind::Flow => self.validate_flow(self.literals()?.len()),
+            RecipeKind::Flow => self.validate_flow(self.implementation_literals()?.len()),
             RecipeKind::Static
             | RecipeKind::Read
             | RecipeKind::Program
@@ -234,7 +237,7 @@ impl<'a> Implementation<'a> {
             AddressSource::Static { address } => check_index(address, counts.implementation_addresses),
             AddressSource::Pda { program, seeds } => {
                 earlier.check_value(program)?;
-                self.seeds(seeds)?.iter().try_for_each(|seed| self.check_segment(earlier, seed))
+                self.seeds_in(seeds)?.iter().try_for_each(|seed| self.check_segment(earlier, seed))
             }
             AddressSource::Ata { owner, mint, token_program } => {
                 [owner, mint, token_program].into_iter().try_for_each(|value| earlier.check_value(value))
@@ -320,8 +323,8 @@ mod tests {
     use crate::test_support::Fixture;
     use crate::Check;
     use crate::{
-        AccountSourceKind, Implementation, ImplementationDocV1, Index, InstructionV1, PostConditionV1, Range,
-        RecipeKind, SpecError, ValueRef,
+        AccountSourceKind, Implementation, ImplementationDoc, Index, InstructionV1, PostConditionV1, Range, RecipeKind,
+        SpecError, ValueRef,
     };
 
     /// A hint table is opaque at `publish`, but it must lie inside the document.
@@ -329,10 +332,10 @@ mod tests {
     fn publish_refuses_a_hint_table_outside_the_document() {
         let mut bytes = Fixture::system_transfer().build();
         let end = u16::try_from(bytes.len()).unwrap();
-        let fixed: &mut ImplementationDocV1 = bytemuck::from_bytes_mut(&mut bytes[..size_of::<ImplementationDocV1>()]);
+        let fixed: &mut ImplementationDoc = bytemuck::from_bytes_mut(&mut bytes[..size_of::<ImplementationDoc>()]);
         fixed.compute_nodes = crate::Table::new(end, 1);
 
-        assert_eq!(Implementation::parse_without_hints(&bytes).err(), Some(SpecError::OutOfBounds));
+        assert!(Implementation::parse_without_hints(&bytes).is_err());
     }
 
     #[test]

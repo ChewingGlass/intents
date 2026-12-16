@@ -1,7 +1,7 @@
 //! An implementation's own inputs and the inputs of its read bindings, as JSON writes
 //! them.
 
-use intents_spec::{Implementation, InputSource};
+use intents_spec::Implementation;
 use serde_json::{Map, Value};
 
 use super::implementation::caret;
@@ -11,8 +11,8 @@ use super::{document_name, DecompileError, Organizations};
 
 /// `"inputs": [{ "name": "pool", "type": "address", "optional": true, "from": "{reads.route.outputs.pool}" }]`.
 pub(super) fn own_inputs(view: &Implementation<'_>, names: &Names<'_>) -> Result<Vec<Value>, DecompileError> {
-    let read_name = |read: u8| -> Result<&str, DecompileError> {
-        let binding = view.read_bindings()?.get(usize::from(read)).ok_or(intents_spec::SpecError::BadIndex)?;
+    let read_name = |read: intents_spec::Index<intents_spec::layout::ReadBindings>| -> Result<&str, DecompileError> {
+        let binding = view.entry(read)?;
 
         utf8(view.text(binding.read)?)
     };
@@ -22,15 +22,13 @@ pub(super) fn own_inputs(view: &Implementation<'_>, names: &Names<'_>) -> Result
         .zip(&names.implementation_inputs)
         .zip(0u8..)
         .map(|((input, name), index)| {
+            let index = intents_spec::Index::new(index);
             let from = match view.implementation_input_source(index)? {
-                Some(InputSource::From { read, output, .. }) => Some(Value::from(format!(
+                Some(source) => Some(Value::from(format!(
                     "{{reads.{}.outputs.{}}}",
-                    read_name(read.into())?,
-                    utf8(view.text(output)?)?
+                    read_name(source.read)?,
+                    utf8(view.text(source.output)?)?
                 ))),
-                Some(InputSource::Default { .. } | InputSource::New(_)) => {
-                    return Err(DecompileError::Unrepresentable("an implementation input with a default or `new`"))
-                }
                 None => None,
             };
 

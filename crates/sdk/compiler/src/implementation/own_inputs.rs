@@ -2,8 +2,9 @@
 //! such as the pool of an Orca swap. Each one is optional, and the message prints it. A client fills
 //! it `from` a read that the implementation binds, and a person can state another value.
 
-use intents_spec::wire::{ImplementationInputKindV1, Index, InputV1, SourcedInputV1};
-use intents_spec::{InputSource, Placeholder, Template, TemplateScope, ValueType};
+use intents_spec::layout::ReadBindings;
+use intents_spec::wire::{ImplementationInputKindV1, ImplementationSourcedInputV1, Index, InputV1, Text};
+use intents_spec::{Placeholder, Template, TemplateScope, ValueType};
 
 use super::Build;
 use crate::diagnostic::{Code, Diagnostic};
@@ -102,21 +103,21 @@ impl Build<'_, '_> {
 
             let source = draft.from.as_ref().and_then(|from| self.own_input_source(from, draft.field.shape.value_type));
 
-            if let Some(source) = source {
-                self.own_input_sources.push(SourcedInputV1::new(index, source));
+            if let Some((read, output)) = source {
+                self.own_input_sources.push(ImplementationSourcedInputV1 { input: Index::new(index), read, output });
             }
         }
     }
 
     /// `{reads.route.outputs.pool}`: an output of a read of the interface that the implementation
     /// binds, of the input's type.
-    fn own_input_source(&mut self, node: &Node<'_>, value_type: ValueType) -> Option<InputSource> {
+    fn own_input_source(&mut self, node: &Node<'_>, value_type: ValueType) -> Option<(Index<ReadBindings>, Text)> {
         let reads: Vec<NamedRead<'_>> =
             self.bound_reads.iter().map(|read| NamedRead { name: &read.name, outputs: &read.outputs }).collect();
         let found = read_output_reference(node, value_type, &reads, self.sink)?;
         let read = self.fit(found.read, "read bindings")?;
 
-        Some(InputSource::read(intents_spec::Index::new(read), self.pool.add(found.output.as_bytes())))
+        Some((Index::new(read), self.pool.add(found.output.as_bytes())))
     }
 
     /// The message prints every implementation input, so the signed text names each value. The
@@ -149,7 +150,7 @@ impl Build<'_, '_> {
 
 #[cfg(test)]
 mod tests {
-    use intents_spec::{Implementation, InputSource, Intent};
+    use intents_spec::{Implementation, Intent};
 
     use crate::diagnostic::Code;
     use crate::test_support::{catalog, edit, SOLANA_ORG};
@@ -200,9 +201,9 @@ mod tests {
             b"transfer {i3} SOL from {i0} to {i1} through pool {x0}"
         );
         assert_eq!(implementation.implementation_inputs().unwrap().len(), 1);
-        assert_eq!(implementation.implementation_input_kind(0), Ok(Some("pool")));
+        assert_eq!(implementation.implementation_input_kind(intents_spec::Index::new(0)), Ok(Some("pool")));
         assert!(
-            matches!(implementation.implementation_input_source(0), Ok(Some(InputSource::From { read, .. })) if u8::from(read) == 0)
+            matches!(implementation.implementation_input_source(intents_spec::Index::new(0)), Ok(Some(source)) if u8::from(source.read) == 0)
         );
     }
 

@@ -1,0 +1,132 @@
+   0   8 header: value
+   8  70 id: value
+  78  70 implements: value
+ 148  32 cluster: value
+ 180   1 recipe_kind: value
+ 181   4 name: text, max 256 bytes
+ 185   4 message: text, max 256 bytes
+ 189   4 url: text, max 256 bytes
+ 193   3 applies: table of AppliesV1 (13 bytes), max 4
+           0   1 kind: u8
+           1   2 value: crate::layout::Checked<ValueRef, 2>
+           3   1 owner: u8
+           4   1 discriminator_len: u8
+           5   8 discriminator: [u8; 8]
+ 196   3 applies_messages: table of Text (4 bytes), max 4, hint
+           0   4 raw: PoolRefV1
+ 199   3 implementation_post_conditions: table of PostConditionV1 (9 bytes), max 16
+           0   9 condition: Checked<PostCondition, 9>
+ 202   3 implementation_addresses: table of Address (32 bytes), max 32
+           0  32 0: [u8; 32]
+ 205   3 accounts: table of AccountV1 (12 bytes), max 32
+           0   4 name: Text
+           4   1 flags: u8
+           5   1 source: u8
+           6   6 payload: [u8; 6]
+ 208   3 seeds: table of SegmentV1 (8 bytes), max 32
+           0   1 source: u8
+           1   1 encoding: u8
+           2   6 payload: [u8; 6]
+ 211   3 instructions: table of InstructionV1 (5 bytes), max 12
+           0   1 program: Index<Accounts>
+           1   2 accounts: Range<InstructionAccounts>
+           3   2 segments: Range<Segments>
+ 214   3 instruction_accounts: table of u8 (1 bytes), max 128, owned by InstructionV1::accounts
+           0   1 0: u8
+ 217   3 segments: table of SegmentV1 (8 bytes), max 48, owned by InstructionV1::segments
+           0   1 source: u8
+           1   1 encoding: u8
+           2   6 payload: [u8; 6]
+ 220   3 output_bindings: table of OutputBindingV1 (2 bytes), max 32
+           0   1 output: u8
+           1   1 account: Index<Accounts>
+ 223   3 implementation_literals: table of LiteralV1 (6 bytes), max 32
+           0   2 value_type: Checked<ValueType, 2>
+           2   4 bytes: Text
+ 226   3 names: table of NameV1 (11 bytes), max 32
+           0   4 label: Text
+           4   1 source: u8
+           5   6 payload: [u8; 6]
+ 229   3 events: table of EventV1 (16 bytes), max 8, hint
+           0   4 name: Text
+           4   2 program: crate::layout::Checked<ValueRef, 2>
+           6   8 discriminator: [u8; 8]
+          14   2 fields: Range<EventFields>
+ 232   3 event_fields: table of EventFieldV1 (5 bytes), max 64, owned by EventV1::fields, hint
+           0   4 name: Text
+           4   1 field_type: u8
+ 235   3 event_types: table of EventTypeV1 (4 bytes), max 64, hint
+           0   1 kind: u8
+           1   3 payload: [u8; 3]
+ 238   3 landed: table of LandedV1 (8 bytes), max 32, hint
+           0   1 output: u8
+           1   1 kind: u8
+           2   6 payload: [u8; 6]
+ 241   3 event_filters: table of EventFilterV1 (6 bytes), max 16, owned by OutcomeV1::filters, hint
+           0   4 path: Text
+           4   2 value: crate::layout::Checked<ValueRef, 2>
+ 244   3 outcomes: table of OutcomeV1 (13 bytes), max 4, hint
+           0   4 name: Text
+           4   1 event: Index<Events>
+           5   2 filters: Range<EventFilters>
+           7   4 message: Text
+          11   2 outputs: Range<OutcomeOutputs>
+ 247   3 outcome_outputs: table of LandedV1 (8 bytes), max 32, owned by OutcomeV1::outputs, hint
+           0   1 output: u8
+           1   1 kind: u8
+           2   6 payload: [u8; 6]
+ 250   3 compute_nodes: table of ComputeNodeV1 (8 bytes), max 64, hint
+           0   1 op: u8
+           1   1 value_type: u8
+           2   6 payload: [u8; 6]
+ 253   3 computed_outputs: table of u8 (1 bytes), max 32
+           0   1 0: u8
+ 256   3 read_bindings: table of ReadBindingV1 (80 bytes), max 8, hint
+           0   4 read: Text
+           4  74 implementation: DocumentRefV1
+          78   2 inputs: Range<ImplementationReadInputs>
+ 259   3 funder_slots: table of FunderSlotV1 (15 bytes), max 8
+           0   2 program: crate::layout::Checked<ValueRef, 2>
+           2   1 account: u8
+           3   4 data_prefix: Text
+           7   8 prefund_lamports: PodU64
+ 262   3 account_kinds: table of AccountKindV1 (14 bytes), max 4
+           0   4 name: Text
+           4   2 owner: crate::layout::Checked<ValueRef, 2>
+           6   4 discriminator: Text
+          10   2 data_len: PodU16
+          12   2 authorities: Range<Authorities>
+ 265   3 authorities: table of AuthorityV1 (6 bytes), max 8, owned by AccountKindV1::authorities
+           0   2 offset: PodU16
+           2   4 tag: Text
+ 268   5 stated_signers: value
+ 273   3 implementation_inputs: table of InputV1 (10 bytes), max 8
+           0   4 name: Text
+           4   2 value_type: Checked<ValueType, 2>
+           6   1 flags: InputFlags
+           7   3 display: Checked<Display, 3>
+ 276   3 implementation_input_kinds: table of ImplementationInputKindV1 (5 bytes), max 8, hint
+           0   1 input: Index<ImplementationInputs>
+           1   4 kind: Text
+ 279   3 implementation_input_sources: table of ImplementationSourcedInputV1 (6 bytes), max 8, hint
+           0   1 input: Index<ImplementationInputs>
+           1   1 read: Index<ReadBindings>
+           2   4 output: Text
+ 282   3 implementation_read_inputs: table of ReadInputV1 (6 bytes), max 32, owned by ReadBindingV1::inputs, hint
+           0   4 name: Text
+           4   2 value: Checked<ValueRef, 2>
+ 285   3 steps: table of StepV1 (304 bytes), max 8
+           0   4 name: Text
+           4  74 interface: DocumentRefV1
+          78  74 implementation: DocumentRefV1
+         152   2 inputs: Range<StepInputs>
+         154  74 recover: DocumentRefV1
+         228  74 recover_implementation: DocumentRefV1
+         302   2 recover_inputs: Range<StepInputs>
+ 288   3 step_inputs: table of StepInputV1 (6 bytes), max 128, owned by StepV1::inputs, StepV1::recover_inputs
+           0   4 name: Text
+           4   2 value: crate::layout::Checked<ValueRef, 2>
+ 291   1 flow_max_tier: value
+ 292  77 shielded: value
+ 369   4 pool: value
+ 373   8 reserved: value

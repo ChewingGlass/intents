@@ -288,7 +288,7 @@ impl<'v, 'a> Verification<'v, 'a> {
 
     fn conditions(&self) -> Result<Vec<&PostConditionV1>, PlanError> {
         let interface = self.values.recipe.interface().post_conditions()?.iter();
-        let implementation = self.values.recipe.implementation().post_conditions()?.iter();
+        let implementation = self.values.recipe.implementation().implementation_post_conditions()?.iter();
 
         Ok(interface.chain(implementation).collect())
     }
@@ -381,7 +381,7 @@ impl<'v, 'a> Verification<'v, 'a> {
     }
 
     fn invokes_only(&self, programs: Range<ImplementationAddresses>) -> Result<bool, PlanError> {
-        let addresses = self.values.recipe.implementation().addresses()?;
+        let addresses = self.values.recipe.implementation().implementation_addresses()?;
         let start = usize::from(programs.first());
         let allowed =
             addresses.get(start..start.saturating_add(usize::from(programs.count()))).ok_or(SpecError::BadIndex)?;

@@ -5,7 +5,7 @@
 //! other check destructures every fixed part with no `..`, so a table that a later version adds
 //! does not compile until it has a limit.
 
-use crate::wire::{CircuitDocV1, ImplementationDocV1};
+use crate::wire::CircuitDocV1;
 use crate::{Circuit, Implementation, PoolRefV1, SpecError, Text};
 
 pub const DOCUMENT_BYTES: usize = 10_000;
@@ -97,95 +97,7 @@ pub(crate) fn check_all(bounds: impl IntoIterator<Item = Bound>) -> Result<(), L
 }
 
 pub fn check_implementation(implementation: &Implementation<'_>) -> Result<(), LimitError> {
-    let ImplementationDocV1 {
-        header: _,
-        id: _,
-        implements: _,
-        cluster: _,
-        recipe_kind: _,
-        name,
-        message,
-        url,
-        applies,
-        applies_messages,
-        post_conditions,
-        addresses,
-        accounts,
-        seeds,
-        instructions,
-        instruction_accounts,
-        segments,
-        output_bindings,
-        literals,
-        names,
-        events,
-        event_fields,
-        event_types,
-        landed,
-        event_filters,
-        outcomes,
-        outcome_outputs,
-        compute_nodes,
-        computed_outputs,
-        read_bindings,
-        funder_slots,
-        account_kinds,
-        authorities,
-        stated_signers: _,
-        own_inputs,
-        own_input_kinds,
-        own_input_sources,
-        read_inputs,
-        steps,
-        step_inputs,
-        flow_max_tier: _,
-        shielded: _,
-        pool,
-    } = implementation.fixed();
-
-    check_all([
-        Bound::text("bytes of the name", name, TEMPLATE_BYTES),
-        Bound::text("bytes of the message", message, TEMPLATE_BYTES),
-        Bound::text("bytes of the URL", url, TEMPLATE_BYTES),
-        Bound::table("applies checks", applies.count(), APPLIES),
-        Bound::table("applies messages", applies_messages.count(), APPLIES),
-        Bound::table("post conditions", post_conditions.count(), POST_CONDITIONS),
-        Bound::table("addresses", addresses.count(), ADDRESSES),
-        Bound::table("accounts", accounts.count(), ACCOUNTS),
-        Bound::table("seeds", seeds.count(), SEEDS),
-        Bound::table("instructions", instructions.count(), INSTRUCTIONS),
-        Bound::table("instruction accounts", instruction_accounts.count(), INSTRUCTION_ACCOUNTS),
-        Bound::table("segments", segments.count(), SEGMENTS),
-        Bound::table("output bindings", output_bindings.count(), OUTPUTS),
-        Bound::table("literals", literals.count(), LITERALS),
-        Bound::table("names", names.count(), NAMES),
-        Bound::pool(pool),
-    ])?;
-
-    check_all([
-        Bound::table("events", events.count(), EVENTS),
-        Bound::table("event fields", event_fields.count(), EVENT_FIELDS),
-        Bound::table("event types", event_types.count(), EVENT_TYPES),
-        Bound::table("landed outputs", landed.count(), OUTPUTS),
-        Bound::table("event filters", event_filters.count(), EVENT_FILTERS),
-        Bound::table("outcomes", outcomes.count(), OUTCOMES),
-        Bound::table("outcome outputs", outcome_outputs.count(), OUTCOME_OUTPUTS),
-        Bound::table("compute nodes", compute_nodes.count(), COMPUTE_NODES),
-        Bound::table("computed outputs", computed_outputs.count(), OUTPUTS),
-        Bound::table("read bindings", read_bindings.count(), READS),
-        Bound::table("funder slots", funder_slots.count(), FUNDER_SLOTS),
-        Bound::table("account kinds", account_kinds.count(), ACCOUNT_KINDS),
-        Bound::table("authorities", authorities.count(), AUTHORITIES),
-    ])?;
-
-    check_all([
-        Bound::table("implementation inputs", own_inputs.count(), IMPLEMENTATION_INPUTS),
-        Bound::table("implementation input kinds", own_input_kinds.count(), IMPLEMENTATION_INPUTS),
-        Bound::table("implementation input sources", own_input_sources.count(), IMPLEMENTATION_INPUTS),
-        Bound::table("read inputs", read_inputs.count(), READ_INPUTS),
-        Bound::table("steps", steps.count(), STEPS),
-        Bound::table("step inputs", step_inputs.count(), STEP_INPUTS),
-    ])?;
+    implementation.check_limits()?;
 
     implementation
         .names()?
@@ -193,8 +105,6 @@ pub fn check_implementation(implementation: &Implementation<'_>) -> Result<(), L
         .try_for_each(|name| Bound::text("bytes of a name's label", &name.label, TEMPLATE_BYTES).check())
 }
 
-/// The limits of what the client-hint tables hold. `publish` bounds only their counts.
-#[cfg(not(target_os = "solana"))]
 pub fn check_implementation_hints(implementation: &Implementation<'_>) -> Result<(), LimitError> {
     implementation
         .outcomes()?

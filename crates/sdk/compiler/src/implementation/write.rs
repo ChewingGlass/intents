@@ -1,17 +1,29 @@
-use intents_spec::wire::{DocumentIdV1, DocumentKind, ImplementationDocV1, LiteralV1};
+use intents_spec::layout::Builder;
+use intents_spec::wire::{DocumentIdV1, ImplementationDoc};
 
 use intents_spec::{
     check_flow_guarantees, FlowDocuments, GuaranteeError, Implementation, Interface, RecipeKind, SpecError,
-    StepDocuments,
+    StepDocuments, Text,
 };
 
 use super::recipe::Recipe;
 use super::Build;
 use crate::diagnostic::{Code, Diagnostic};
 use crate::envelope::Envelope;
+use crate::event_layout::EventTables;
 use crate::limits;
 use crate::resolve::InterfaceMatch;
-use crate::writer::Writer;
+use crate::writer::Overflow;
+
+/// The fixed part's values that are not tables.
+struct Header {
+    id: DocumentIdV1,
+    implements: DocumentIdV1,
+    cluster: intents_spec::Address,
+    name: Text,
+    message: Text,
+    url: Text,
+}
 
 impl Build<'_, '_> {
     pub(super) fn write(
@@ -25,37 +37,19 @@ impl Build<'_, '_> {
         let name = self.pool.add(envelope.id.name.as_bytes());
         let message = self.pool.add(message);
         let url = self.pool.add(&recipe.url);
+        let events = self.event_tables();
         limits::check(self.sink, "", "bytes in the pool", self.pool.len(), limits::POOL_BYTES);
 
         let interface = implements.interface.document_id;
-        let mut writer = Writer::new::<ImplementationDocV1>();
-        let fixed = ImplementationDocV1 {
+        let header = Header {
             id: envelope.document_id,
             implements: DocumentIdV1 { version: implements.lowest, ..interface },
             cluster,
-            recipe_kind: recipe.kind.into(),
             name,
             message,
             url,
-            applies: writer.table(&self.applies),
-            post_conditions: writer.table(&self.post_conditions),
-            addresses: writer.addresses(&self.addresses),
-            accounts: writer.table(&self.accounts),
-            seeds: writer.table(&self.seeds),
-            instructions: writer.table(&self.instructions),
-            instruction_accounts: writer.table(&self.instruction_accounts),
-            segments: writer.table(&self.segments),
-            output_bindings: writer.table(&self.output_bindings),
-            literals: writer.table::<LiteralV1>(&self.literals),
-            names: writer.table(&self.names),
-            ..ImplementationDocV1::default()
         };
-        let fixed = self.write_parts(&mut writer, &recipe, fixed);
-
-        limits::check(self.sink, "", "bytes in the pool", self.pool.len(), limits::POOL_BYTES);
-        let fixed = ImplementationDocV1 { pool: writer.pool(&self.pool), ..fixed };
-        let header = writer.header(DocumentKind::Implementation);
-        let bytes = crate::limits::written(writer.finish(&ImplementationDocV1 { header, ..fixed }), self.sink)?;
+        let bytes = crate::limits::written(self.build(&header, &recipe, &events), self.sink)?;
         limits::check(self.sink, "", "bytes in the document", bytes.len(), limits::DOCUMENT_BYTES);
 
         self.check_document(&bytes, recipe.kind, implements);
@@ -63,30 +57,53 @@ impl Build<'_, '_> {
         self.sink.is_empty().then_some(bytes)
     }
 
-    /// The tables after the build's: what the implementation reports, reads, declares, and the parts
-    /// of a flow and a shielded spend.
-    fn write_parts(&mut self, writer: &mut Writer, recipe: &Recipe, fixed: ImplementationDocV1) -> ImplementationDocV1 {
-        let landed = self.write_landed(writer, fixed);
-
-        ImplementationDocV1 {
-            applies_messages: writer.table(self.applies_messages()),
-            compute_nodes: writer.table(&self.compute_nodes),
-            computed_outputs: writer.table(&self.computed_outputs),
-            read_bindings: writer.table(&self.read_bindings),
-            funder_slots: writer.table(&self.funder_slots),
-            account_kinds: writer.table(&self.account_kinds),
-            authorities: writer.table(&self.authorities),
+    fn build(&self, header: &Header, recipe: &Recipe, events: &EventTables) -> Result<Vec<u8>, Overflow> {
+        let builder = Builder::<ImplementationDoc> {
+            id: header.id,
+            implements: header.implements,
+            cluster: header.cluster,
+            recipe_kind: recipe.kind.into(),
+            name: header.name,
+            message: header.message,
+            url: header.url,
+            applies: &self.applies,
+            applies_messages: self.applies_messages(),
+            implementation_post_conditions: &self.post_conditions,
+            implementation_addresses: self.addresses.entries()?,
+            accounts: &self.accounts,
+            seeds: &self.seeds,
+            instructions: &self.instructions,
+            instruction_accounts: &self.instruction_accounts,
+            segments: &self.segments,
+            output_bindings: &self.output_bindings,
+            implementation_literals: &self.literals,
+            names: &self.names,
+            events: &events.events,
+            event_fields: &events.fields,
+            event_types: &events.types,
+            landed: &self.landed,
+            event_filters: &self.event_filters,
+            outcomes: &self.outcomes,
+            outcome_outputs: &self.outcome_outputs,
+            compute_nodes: &self.compute_nodes,
+            computed_outputs: &self.computed_outputs,
+            read_bindings: &self.read_bindings,
+            funder_slots: &self.funder_slots,
+            account_kinds: &self.account_kinds,
+            authorities: &self.authorities,
             stated_signers: self.stated_signers.unwrap_or_default(),
-            own_inputs: writer.table(&self.own_inputs),
-            own_input_kinds: writer.table(&self.own_input_kinds),
-            own_input_sources: writer.table(&self.own_input_sources),
-            read_inputs: writer.table(&self.read_inputs),
-            steps: writer.table(&self.steps),
-            step_inputs: writer.table(&self.step_inputs),
+            implementation_inputs: &self.own_inputs,
+            implementation_input_kinds: &self.own_input_kinds,
+            implementation_input_sources: &self.own_input_sources,
+            implementation_read_inputs: &self.read_inputs,
+            steps: &self.steps,
+            step_inputs: &self.step_inputs,
             flow_max_tier: self.flow_tier,
             shielded: recipe.shielded.unwrap_or_default(),
-            ..landed
-        }
+            pool: self.pool.bytes()?,
+        };
+
+        builder.build()
     }
 
     fn check_document(&mut self, bytes: &[u8], kind: RecipeKind, implements: &InterfaceMatch<'_>) {
@@ -108,9 +125,9 @@ impl Build<'_, '_> {
         }
     }
 
-    /// The landed tables: the event layouts, the bindings, and a flow's filters and outcomes.
-    fn write_landed(&mut self, writer: &mut Writer, fixed: ImplementationDocV1) -> ImplementationDocV1 {
-        let mut tables = crate::event_layout::EventTables::default();
+    /// The event layouts, with their names in the pool.
+    fn event_tables(&mut self) -> EventTables {
+        let mut tables = EventTables::default();
 
         for event in &self.events {
             if tables.add(event, &mut self.pool).is_none() {
@@ -125,16 +142,7 @@ impl Build<'_, '_> {
         limits::check(self.sink, "/events", "event fields", tables.fields.len(), limits::EVENT_FIELDS);
         limits::check(self.sink, "/events", "event types", tables.types.len(), limits::EVENT_TYPES);
 
-        ImplementationDocV1 {
-            events: writer.table(&tables.events),
-            event_fields: writer.table(&tables.fields),
-            event_types: writer.table(&tables.types),
-            landed: writer.table(&self.landed),
-            event_filters: writer.table(&self.event_filters),
-            outcomes: writer.table(&self.outcomes),
-            outcome_outputs: writer.table(&self.outcome_outputs),
-            ..fixed
-        }
+        tables
     }
 
     /// A flow's guarantees must follow from its steps', at the versions that the catalog holds.

@@ -32,7 +32,7 @@ fn names_a_literal_bound(view: &Implementation<'_>) -> Result<bool, SpecError> {
             .is_ok_and(|check| check.amount().is_some_and(|amount| amount.implementation_literal().is_some()))
     };
 
-    Ok(view.post_conditions()?.iter().any(names_literal))
+    Ok(view.implementation_post_conditions()?.iter().any(names_literal))
 }
 
 pub fn decompile_implementation(
@@ -44,7 +44,7 @@ pub fn decompile_implementation(
     let interface = Interface::parse(interface)?;
     let implements = implements(&view, &interface, organizations)?;
 
-    if !view.literals()?.is_empty()
+    if !view.implementation_literals()?.is_empty()
         && view.computed_outputs()?.is_empty()
         && view.read_bindings()?.iter().all(|binding| binding.inputs.count() == 0)
         && !names_a_literal_bound(&view)?
@@ -52,7 +52,8 @@ pub fn decompile_implementation(
         return Err(DecompileError::Unrepresentable("a literals table"));
     }
 
-    let names = Names::new(&interface, account_names(&view)?, view.addresses()?)?.with_implementation(&view)?;
+    let names =
+        Names::new(&interface, account_names(&view)?, view.implementation_addresses()?)?.with_implementation(&view)?;
     let document = Document { view, names: &names, organizations };
     let labels: Vec<Value> = view
         .names()?
@@ -80,11 +81,11 @@ pub fn decompile_implementation(
         .collect::<Result<_, _>>()?;
 
     let amounts: Vec<Option<u128>> = (0u8..)
-        .zip(view.literals()?)
+        .zip(view.implementation_literals()?)
         .map(|(index, _)| view.literal_amount(intents_spec::Index::new(index)).ok())
         .collect();
     let post_conditions: Vec<Value> = view
-        .post_conditions()?
+        .implementation_post_conditions()?
         .iter()
         .map(|condition| post_condition(condition, &names, &amounts))
         .collect::<Result<_, _>>()?;

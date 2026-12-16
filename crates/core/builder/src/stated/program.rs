@@ -27,7 +27,7 @@ pub fn instructions(
     called: &[Address],
     payer: &Address,
 ) -> Result<Vec<BuiltInstruction>, Stop> {
-    let addresses = recipe.implementation().addresses().map_err(|_| Refusal::BadIntent)?;
+    let addresses = recipe.implementation().implementation_addresses().map_err(|_| Refusal::BadIntent)?;
     let references: Vec<Address> = called.iter().chain([payer]).chain(addresses.iter()).copied().collect();
     let section = expand_section(build.section, &references).map_err(|_| Refusal::BadBuild)?;
 

@@ -21,7 +21,7 @@ impl<'a> Recipe<'a> {
         outputs: &'r [u8],
     ) -> Result<impl Iterator<Item = Result<Condition, EngineError>> + 'r, EngineError> {
         let interface = self.interface().post_conditions()?.iter();
-        let implementation = self.implementation().post_conditions()?.iter();
+        let implementation = self.implementation().implementation_post_conditions()?.iter();
         let context = self.condition_context(outputs);
 
         Ok(interface.chain(implementation).map(move |check| context.condition(check)))
@@ -36,7 +36,7 @@ impl<'a> Recipe<'a> {
     ) -> Result<impl Iterator<Item = Result<Condition, EngineError>> + 'r, EngineError> {
         let private = self.private_inputs()?;
         let interface = self.interface().post_conditions()?.iter();
-        let implementation = self.implementation().post_conditions()?.iter();
+        let implementation = self.implementation().implementation_post_conditions()?.iter();
         let context = self.condition_context(outputs);
 
         Ok(interface
@@ -215,7 +215,7 @@ mod tests {
             TOKEN_TRANSFER.replace(r#""mint": "{inputs.mint}", "max""#, &format!(r#""mint": "{wrapped_sol}", "max""#));
         let compiled = Compiled::compile_with_interface(&interface, SYSTEM_TRANSFER, INTENT_SYSTEM_TRANSFER);
         let recipe = compiled.recipe().unwrap();
-        let implementation_first = recipe.implementation().addresses().unwrap()[0];
+        let implementation_first = recipe.implementation().implementation_addresses().unwrap()[0];
 
         let conditions: Vec<_> = recipe.conditions(&[]).unwrap().collect::<Result<_, _>>().unwrap();
 

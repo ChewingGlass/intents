@@ -82,7 +82,7 @@ pub async fn warm(follower: &Follower, chain: &CachedRpc, listing: &RegistryList
             *approved_entry && choice.index_address().is_ok_and(|address| approved.contains(&address))
         })
         .filter_map(|((choice, _), account)| choice.document(account).ok())
-        .filter_map(|bytes| Implementation::parse(&bytes).ok()?.addresses().ok().map(<[_]>::to_vec))
+        .filter_map(|bytes| Implementation::parse(&bytes).ok()?.implementation_addresses().ok().map(<[_]>::to_vec))
         .collect::<Vec<_>>();
 
     let mut followed: Vec<Address> = organizations

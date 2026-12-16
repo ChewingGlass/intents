@@ -743,7 +743,7 @@ fn the_approval_policy_never_approves_a_flow_on_its_stated_tier() {
     let same_tier = flow_document(&organization, "1.0.1", false).unwrap();
     organization.publish(&mut svm, "flow-transfer", &same_tier, Some(interface_index)).unwrap();
     let remote_step = flow_document(&organization, "1.0.2", true).unwrap();
-    let tier_offset = core::mem::offset_of!(intents_spec::wire::ImplementationDocV1, flow_max_tier);
+    let tier_offset = core::mem::offset_of!(intents_spec::wire::ImplementationDoc, flow_max_tier);
     let mut understated = remote_step.clone();
     understated[tier_offset] = 1;
     assert_eq!(

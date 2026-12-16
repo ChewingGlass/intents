@@ -28,7 +28,7 @@ impl<'a> FlowDocuments<'a> {
     /// `GuaranteeError` counts them.
     pub fn guarantee_check(&self, condition: usize) -> Result<CheckKind, SpecError> {
         let interface = self.interface.post_conditions()?;
-        let own = self.flow.post_conditions()?;
+        let own = self.flow.implementation_post_conditions()?;
         let check = match interface.get(condition) {
             Some(check) => check,
             None => own.get(condition.saturating_sub(interface.len())).ok_or(SpecError::BadIndex)?,
@@ -82,7 +82,7 @@ pub fn check_flow_guarantees(flow: FlowDocuments<'_>, steps: &[StepDocuments<'_>
         checks.iter().position(|check| check.decode().is_ok_and(|check| check.kind() == CheckKind::Closes))
     };
     let interface_checks = flow.interface.post_conditions().map_err(GuaranteeError::Spec)?;
-    let flow_checks = flow.flow.post_conditions().map_err(GuaranteeError::Spec)?;
+    let flow_checks = flow.flow.implementation_post_conditions().map_err(GuaranteeError::Spec)?;
 
     if let Some(condition) = closes(interface_checks)
         .or_else(|| closes(flow_checks).map(|index| index.saturating_add(interface_checks.len())))
@@ -175,7 +175,7 @@ impl<'a> Doc<'a> {
     fn post_conditions(&self) -> Result<&'a [PostConditionV1], SpecError> {
         match self {
             Doc::Interface(doc) => doc.post_conditions(),
-            Doc::Implementation(doc) => doc.post_conditions(),
+            Doc::Implementation(doc) => doc.implementation_post_conditions(),
         }
     }
 

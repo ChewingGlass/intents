@@ -1,28 +1,21 @@
-use super::wire::{AccountV1, AppliesV1, ImplementationDocV1, InstructionV1, OutputBindingV1, RecipeKind, SegmentV1};
-use crate::document::{DocumentView, FixedPart, NamedPart, RecipePart};
+use super::wire::{AccountV1, RecipeKind, SegmentV1};
+use super::ImplementationDoc;
+use crate::document::{DocumentView, NamedPart, RecipePart};
 use crate::layout::{Range, Seeds};
 use crate::template::{Template, TemplateScope};
-use crate::{Address, DocumentIdV1, DocumentKind, LiteralV1, PoolRefV1, PostConditionV1, SpecError, Text};
+use crate::{DocumentIdV1, SpecError, Text};
 
 /// An implementation document that `parse` validated, borrowed from its bytes.
-pub type Implementation<'a> = DocumentView<'a, ImplementationDocV1>;
-
-impl FixedPart for ImplementationDocV1 {
-    const KIND: DocumentKind = DocumentKind::Implementation;
-
-    fn pool(&self) -> PoolRefV1 {
-        self.pool
-    }
-}
+pub type Implementation<'a> = DocumentView<'a, ImplementationDoc>;
 
 #[cfg(not(target_os = "solana"))]
-impl crate::document::CheckedPart for ImplementationDocV1 {
+impl crate::document::CheckedPart for ImplementationDoc {
     fn validate(document: &Implementation<'_>) -> Result<(), SpecError> {
         document.validate()
     }
 }
 
-impl NamedPart for ImplementationDocV1 {
+impl NamedPart for ImplementationDoc {
     fn id(&self) -> &DocumentIdV1 {
         &self.id
     }
@@ -32,7 +25,7 @@ impl NamedPart for ImplementationDocV1 {
     }
 }
 
-impl RecipePart for ImplementationDocV1 {
+impl RecipePart for ImplementationDoc {
     type Literals = crate::layout::ImplementationLiterals;
 }
 
@@ -47,7 +40,7 @@ impl<'a> Implementation<'a> {
     }
 
     pub fn recipe(&self) -> Result<RecipeKind, SpecError> {
-        RecipeKind::try_from(self.fixed().recipe_kind)
+        self.fixed().recipe_kind.get()
     }
 
     pub fn message(&self) -> Result<Template<'a>, SpecError> {
@@ -59,33 +52,6 @@ impl<'a> Implementation<'a> {
         self.text(self.fixed().url)
     }
 
-    #[inline]
-    pub fn post_conditions(&self) -> Result<&'a [PostConditionV1], SpecError> {
-        self.table(self.fixed().post_conditions)
-    }
-
-    #[inline]
-    pub fn addresses(&self) -> Result<&'a [Address], SpecError> {
-        self.table(self.fixed().addresses)
-    }
-
-    #[inline]
-    pub fn literals(&self) -> Result<&'a [LiteralV1], SpecError> {
-        self.table(self.fixed().literals)
-    }
-
-    pub fn applies(&self) -> Result<&'a [AppliesV1], SpecError> {
-        self.table(self.fixed().applies)
-    }
-
-    pub fn accounts(&self) -> Result<&'a [AccountV1], SpecError> {
-        self.table(self.fixed().accounts)
-    }
-
-    pub fn instructions(&self) -> Result<&'a [InstructionV1], SpecError> {
-        self.table(self.fixed().instructions)
-    }
-
     /// The index of the account that pays for the stated intent, if an account does.
     pub fn stated_payer(&self) -> Result<Option<u8>, SpecError> {
         let position = self.accounts()?.iter().position(AccountV1::stated_payer);
@@ -93,22 +59,8 @@ impl<'a> Implementation<'a> {
         position.map(|position| u8::try_from(position).map_err(|_| SpecError::OutOfBounds)).transpose()
     }
 
-    pub fn output_bindings(&self) -> Result<&'a [OutputBindingV1], SpecError> {
-        self.table(self.fixed().output_bindings)
-    }
-
-    /// One account index for each account of the instruction, in order.
-    pub fn instruction_accounts(&self, instruction: &InstructionV1) -> Result<&'a [u8], SpecError> {
-        self.resolve(instruction.accounts)
-    }
-
-    /// The segments of the instruction data, in order.
-    pub fn instruction_segments(&self, instruction: &InstructionV1) -> Result<&'a [SegmentV1], SpecError> {
-        self.resolve(instruction.segments)
-    }
-
     /// The seeds of a PDA, from the range in its `AddressSource::Pda`.
-    pub fn seeds(&self, seeds: Range<Seeds>) -> Result<&'a [SegmentV1], SpecError> {
+    pub fn seeds_in(&self, seeds: Range<Seeds>) -> Result<&'a [SegmentV1], SpecError> {
         self.resolve(seeds)
     }
 }

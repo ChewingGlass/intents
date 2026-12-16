@@ -73,18 +73,6 @@ impl<'a> Implementation<'a> {
         Ok(flow.then_some(DeclaredFlowTier(self.fixed().flow_max_tier)))
     }
 
-    pub fn steps(&self) -> Result<&'a [StepV1], SpecError> {
-        self.table(self.fixed().steps)
-    }
-
-    pub fn step_inputs(&self, step: &StepV1) -> Result<&'a [StepInputV1], SpecError> {
-        self.step_values(step.inputs)
-    }
-
-    pub fn recover_inputs(&self, step: &StepV1) -> Result<&'a [StepInputV1], SpecError> {
-        self.step_values(step.recover_inputs)
-    }
-
     pub fn step(&self, position: u8) -> Result<&'a StepV1, SpecError> {
         self.steps()?.get(usize::from(position)).ok_or(SpecError::BadIndex)
     }
@@ -146,12 +134,6 @@ impl<'a> Implementation<'a> {
         }
 
         self.bound_name::<H>()
-    }
-
-    fn step_values(&self, range: Range<StepInputs>) -> Result<&'a [StepInputV1], SpecError> {
-        let values: &[StepInputV1] = self.table(self.fixed().step_inputs)?;
-
-        values.get(range.within(values.len())?).ok_or(SpecError::OutOfBounds)
     }
 
     /// Each step names an interface and a value for each of its inputs.

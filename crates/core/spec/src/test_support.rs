@@ -10,7 +10,7 @@ use crate::wire::{
     EventFieldV1, EventTypeV1, EventV1, ImplementationInputKindV1, ReadBindingV1, ReadInputV1, SourcedInputV1,
 };
 use crate::{
-    AccountSourceKind, AccountV1, Address, AppliesV1, DocumentHeaderV1, DocumentKind, Encoding, ImplementationDocV1,
+    AccountSourceKind, AccountV1, Address, AppliesV1, DocumentHeaderV1, DocumentKind, Encoding, ImplementationDoc,
     InputV1, InstructionV1, IntentDocV1, LiteralV1, OutputBindingV1, OutputV1, PodU16, PoolRefV1, PostConditionV1,
     RecipeKind, SegmentSourceKind, SegmentV1, Table, Text, ValueRef,
 };
@@ -62,7 +62,7 @@ pub(crate) struct OwnInputs {
     pub(crate) read_bindings: Vec<ReadBindingV1>,
     pub(crate) inputs: Vec<InputV1>,
     pub(crate) kinds: Vec<ImplementationInputKindV1>,
-    pub(crate) sources: Vec<SourcedInputV1>,
+    pub(crate) sources: Vec<crate::wire::ImplementationSourcedInputV1>,
     pub(crate) read_inputs: Vec<ReadInputV1>,
 }
 
@@ -115,37 +115,52 @@ impl Fixture {
     }
 
     pub(crate) fn build(&self) -> Vec<u8> {
-        let mut writer = Writer::new(core::mem::size_of::<ImplementationDocV1>());
-
-        let fixed = ImplementationDocV1 {
+        let builder = crate::layout::Builder::<ImplementationDoc> {
+            id: crate::DocumentIdV1::default(),
+            implements: crate::DocumentIdV1::default(),
+            cluster: Address::default(),
             recipe_kind: self.recipe.into(),
             name: self.name,
             message: self.message,
             url: self.url,
-            applies: writer.table(&self.applies),
-            post_conditions: writer.table(&self.post_conditions),
-            addresses: writer.table(&self.addresses),
-            accounts: writer.table(&self.accounts),
-            seeds: writer.table(&self.seeds),
-            instructions: writer.table(&self.instructions),
-            instruction_accounts: writer.table(&self.instruction_accounts),
-            segments: writer.table(&self.segments),
-            output_bindings: writer.table(&self.output_bindings),
-            literals: writer.table(&self.literals),
-            events: writer.table(&self.events),
-            event_fields: writer.table(&self.event_fields),
-            event_types: writer.table(&self.event_types),
-            read_bindings: writer.table(&self.own_inputs.read_bindings),
-            own_inputs: writer.table(&self.own_inputs.inputs),
-            own_input_kinds: writer.table(&self.own_inputs.kinds),
-            own_input_sources: writer.table(&self.own_inputs.sources),
-            read_inputs: writer.table(&self.own_inputs.read_inputs),
-            ..ImplementationDocV1::default()
+            applies: &self.applies,
+            applies_messages: &[],
+            implementation_post_conditions: &self.post_conditions,
+            implementation_addresses: &self.addresses,
+            accounts: &self.accounts,
+            seeds: &self.seeds,
+            instructions: &self.instructions,
+            instruction_accounts: &self.instruction_accounts,
+            segments: &self.segments,
+            output_bindings: &self.output_bindings,
+            implementation_literals: &self.literals,
+            names: &[],
+            events: &self.events,
+            event_fields: &self.event_fields,
+            event_types: &self.event_types,
+            landed: &[],
+            event_filters: &[],
+            outcomes: &[],
+            outcome_outputs: &[],
+            compute_nodes: &[],
+            computed_outputs: &[],
+            read_bindings: &self.own_inputs.read_bindings,
+            funder_slots: &[],
+            account_kinds: &[],
+            authorities: &[],
+            stated_signers: crate::wire::StatedSignersV1::default(),
+            implementation_inputs: &self.own_inputs.inputs,
+            implementation_input_kinds: &self.own_inputs.kinds,
+            implementation_input_sources: &self.own_inputs.sources,
+            implementation_read_inputs: &self.own_inputs.read_inputs,
+            steps: &[],
+            step_inputs: &[],
+            flow_max_tier: 0,
+            shielded: crate::wire::ShieldedV1::default(),
+            pool: &self.pool.bytes,
         };
-        let fixed = ImplementationDocV1 { pool: writer.pool(&self.pool), ..fixed };
-        let header = writer.header(DocumentKind::Implementation);
 
-        writer.finish(&ImplementationDocV1 { header, ..fixed })
+        builder.build().unwrap()
     }
 }
 

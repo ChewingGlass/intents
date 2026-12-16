@@ -17,7 +17,7 @@ impl Implementation<'_> {
 
     fn check_client_hints(&self) -> Result<(), SpecError> {
         let counts = self.counts()?;
-        let literals = self.literals()?.len();
+        let literals = self.implementation_literals()?.len();
 
         self.validate_applies_messages()?;
         self.validate_landed()?;

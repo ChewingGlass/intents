@@ -277,7 +277,7 @@ impl<C: Chain> Context<'_, C> {
     pub(crate) fn name_address(&self, name: &NameV1) -> Result<Address, EngineError> {
         match name.address()? {
             AddressSource::Pda { program, seeds } => {
-                let seeds = self.documents.implementation.seeds(seeds)?;
+                let seeds = self.documents.implementation.seeds_in(seeds)?;
                 let mut parts = [Bytes::EMPTY; MAX_SEEDS];
                 let parts = parts.get_mut(..seeds.len()).ok_or(EngineError::BadName)?;
 
@@ -298,7 +298,7 @@ impl<C: Chain> Context<'_, C> {
     /// seeds and the byte `first + position`.
     #[cfg(not(target_os = "solana"))]
     pub(crate) fn stated_signer(&self, signers: StatedSigners, position: u8) -> Result<Address, EngineError> {
-        let seeds = self.documents.implementation.seeds(signers.seeds)?;
+        let seeds = self.documents.implementation.seeds_in(signers.seeds)?;
         let index = [signers.first.checked_add(position).ok_or(EngineError::BadStatedSigner)?];
         let mut parts = [Bytes::EMPTY; MAX_SEEDS];
         let count = seeds.len().checked_add(1).ok_or(EngineError::BadStatedSigner)?;
@@ -319,7 +319,7 @@ impl<C: Chain> Context<'_, C> {
 
     fn pda(&self, program: &Address, seeds: Range<Seeds>, account: u8) -> Result<Derived, EngineError> {
         let bad_seeds = EngineError::BadSeeds { account };
-        let seeds = self.documents.implementation.seeds(seeds)?;
+        let seeds = self.documents.implementation.seeds_in(seeds)?;
         let mut parts = [Bytes::EMPTY; MAX_SEEDS];
         let parts = parts.get_mut(..seeds.len()).ok_or(bad_seeds)?;
 

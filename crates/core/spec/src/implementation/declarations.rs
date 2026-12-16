@@ -72,20 +72,6 @@ const _: () = assert!(core::mem::offset_of!(AuthorityV1, tag) == 2);
 const _: () = assert!(core::mem::align_of::<AccountKindV1>() == 1);
 
 impl<'a> Implementation<'a> {
-    pub fn funder_slots(&self) -> Result<&'a [FunderSlotV1], SpecError> {
-        self.table(self.fixed().funder_slots)
-    }
-
-    pub fn account_kinds(&self) -> Result<&'a [AccountKindV1], SpecError> {
-        self.table(self.fixed().account_kinds)
-    }
-
-    pub fn kind_authorities(&self, kind: &AccountKindV1) -> Result<&'a [AuthorityV1], SpecError> {
-        let authorities: &'a [AuthorityV1] = self.table(self.fixed().authorities)?;
-
-        authorities.get(kind.authorities.within(authorities.len())?).ok_or(SpecError::OutOfBounds)
-    }
-
     /// A slot's program and a kind's owner are an address or an account. A prefix and a discriminator
     /// hold at most 8 bytes. A kind has a name that a signer reads and at least one authority, and
     /// each key fits after its tag in a `u16` offset. A flow, a read, and remote outputs build no

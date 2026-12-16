@@ -14,10 +14,6 @@ const _: () = assert!(core::mem::size_of::<Text>() == 4);
 
 #[cfg(not(target_os = "solana"))]
 impl<'a> Implementation<'a> {
-    fn applies_messages(&self) -> Result<&'a [Text], SpecError> {
-        self.table(self.fixed().applies_messages)
-    }
-
     /// The message of `applies` check `index`, or none when it states none.
     pub fn applies_message(&self, index: u8) -> Result<Option<&'a [u8]>, SpecError> {
         match self.applies_messages()?.get(usize::from(index)) {

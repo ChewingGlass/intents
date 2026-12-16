@@ -119,13 +119,6 @@ impl Writer {
         table
     }
 
-    /// The addresses table, and any index of it that did not fit.
-    pub fn addresses(&mut self, addresses: &AddressTable) -> Table<Address> {
-        self.overflowed.0 = self.overflowed.0.or(addresses.overflowed.0);
-
-        self.table(&addresses.addresses)
-    }
-
     /// The pool, and any offset into it that did not fit.
     pub fn pool(&mut self, pool: &Pool) -> PoolRefV1 {
         self.overflowed.0 = self.overflowed.0.or(pool.overflowed.0);
@@ -180,13 +173,6 @@ mod tests {
     fn a_count_that_does_not_fit_fails_the_document() {
         let mut writer = Writer::new::<[u8; 4]>();
         writer.table(&[0u8; 256]);
-
-        assert_eq!(writer.finish(&[0u8; 4]), Err(Overflow("a table's count")));
-
-        let mut addresses = AddressTable::default();
-        (0..=255u8).for_each(|byte| assert_eq!(addresses.index(Address([byte; 32])), byte));
-        let mut writer = Writer::new::<[u8; 4]>();
-        writer.addresses(&addresses);
 
         assert_eq!(writer.finish(&[0u8; 4]), Err(Overflow("a table's count")));
     }
