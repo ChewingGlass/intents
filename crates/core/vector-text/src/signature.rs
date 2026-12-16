@@ -1,9 +1,7 @@
 //! Where a `Verify` holds the owner's signature. A scheme with a long signature also takes a
 //! signature buffer: a PDA of the verifier that holds the signature for a transaction that cannot.
 
-use solana_program_error::ProgramError;
-
-use crate::args::VerifyArgs;
+use crate::args::VerifyData;
 
 pub const SIGNATURE_BUFFER_SEED: &[u8] = b"signature";
 
@@ -36,14 +34,14 @@ pub struct BufferSlot {
 impl SignatureLocation {
     /// The slot that the caller reads to place the signature. Either place carries a signature of the
     /// same key over the same text, so the choice selects no other check.
-    pub fn buffer_slot(&self, data: &[u8]) -> Result<Option<BufferSlot>, ProgramError> {
-        let Self::InlineOrBuffer(size) = *self else { return Ok(None) };
-        let index = match VerifyArgs::read(data, 0)?.invocation.is_empty() {
+    pub fn buffer_slot(&self, data: &VerifyData<'_>) -> Option<BufferSlot> {
+        let Self::InlineOrBuffer(size) = *self else { return None };
+        let index = match data.ends_at_envelope() {
             true => CANCEL_BUFFER_SLOT,
             false => INTENT_BUFFER_SLOT,
         };
 
-        Ok(Some(BufferSlot { index, size }))
+        Some(BufferSlot { index, size })
     }
 
     /// The place of the signature, when the slot does or does not hold a buffer of the verifier.

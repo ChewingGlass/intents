@@ -41,7 +41,7 @@ pub fn begin_flow_step<P: VerifierProgram, A: BeginFlowStepAccountsStruct>(ctx: 
     let operation = span::check_operation(&shape, &wallet, args.invocation, scope.remaining, last_step)?;
     let intent = span::inner_intent::<P>(&operation, scope.remaining, &wallet, &shape, &scope)?;
     let begun = intent.begin_for_passed_span(
-        args.issued_at,
+        args.issued_at(),
         scope.check(accounts.vector, accounts.instructions),
         operation.declared_outflow(),
     )?;

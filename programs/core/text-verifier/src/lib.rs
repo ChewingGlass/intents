@@ -6,6 +6,7 @@
 //! the pause or names the cluster's Vector program.
 
 use anchor_lang::prelude::*;
+use intents_vector_text::args::Envelope;
 use intents_vector_text::signature::SignatureLocation;
 use intents_vector_text::{Cluster, Deployment};
 
@@ -45,7 +46,7 @@ pub trait SignatureScheme {
     fn expand(key: &[u8], added: &[u8]) -> Result<()>;
 
     /// Refuses a signature that the key did not make over `parts`.
-    fn verify(key: &[u8], added: &[u8], envelope: &[u8], parts: &[&[u8]], signature: &[u8]) -> Result<()>;
+    fn verify(key: &[u8], added: &[u8], envelope: Envelope<'_>, parts: &[&[u8]], signature: &[u8]) -> Result<()>;
 }
 
 /// The program id of the accounts structs of this crate. Anchor reads it only for a PDA or an

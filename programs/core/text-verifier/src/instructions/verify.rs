@@ -1,5 +1,5 @@
 use anchor_lang::prelude::*;
-use intents_vector_text::args::{Request, VerifyArgs};
+use intents_vector_text::args::{Request, VerifyData};
 use intents_vector_text::signature::HeldSignature;
 use intents_vector_text::transaction::Transaction;
 
@@ -31,9 +31,10 @@ pub fn verify<P: VerifierProgram, A: VerifyAccountsStruct>(ctx: &mut Context<A>)
     let sysvar = accounts.instructions.try_borrow()?;
     let transaction = Transaction::read(&sysvar)?;
     let data = own_data(&transaction, &P::ID, 0)?;
-    let held = held_signature::<P>(data, &remaining)?;
+    let data = VerifyData::read(data)?;
+    let held = held_signature::<P>(&data, &remaining);
 
-    match VerifyArgs::read(data, held.inline_len())?.request()? {
+    match data.args(held.inline_len())?.request()? {
         Request::Intent(args) => intent::verify::<P>(&accounts, &remaining, &transaction, args, held),
         Request::Cancel(args) => cancel::verify::<P>(&accounts, &remaining, &transaction, args, held),
     }
@@ -41,11 +42,14 @@ pub fn verify<P: VerifierProgram, A: VerifyAccountsStruct>(ctx: &mut Context<A>)
 
 /// The request names a signature buffer when it passes an account of this verifier of the
 /// signature's length in the buffer slot.
-fn held_signature<P: VerifierProgram>(data: &[u8], remaining: &[AccountView]) -> Result<HeldSignature> {
+fn held_signature<P: VerifierProgram>(data: &VerifyData<'_>, remaining: &[AccountView]) -> HeldSignature {
     let signature = P::Scheme::SIGNATURE;
-    let Some(slot) = signature.buffer_slot(data)? else { return Ok(signature.held(false)) };
-    let index = slot.index.checked_sub(VERIFY_ACCOUNTS_LEN).ok_or(ProgramError::InvalidArgument)?;
-    let buffered = remaining.get(index).is_some_and(|view| view.owned_by(&P::ID) && view.data_len() == slot.size);
+    let Some(slot) = signature.buffer_slot(data) else { return signature.held(false) };
+    let buffered = slot
+        .index
+        .checked_sub(VERIFY_ACCOUNTS_LEN)
+        .and_then(|index| remaining.get(index))
+        .is_some_and(|view| view.owned_by(&P::ID) && view.data_len() == slot.size);
 
-    Ok(signature.held(buffered))
+    signature.held(buffered)
 }

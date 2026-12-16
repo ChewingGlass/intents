@@ -2,13 +2,14 @@
 //! signature ends the data of `Verify`, or a signature buffer holds it.
 
 use anchor_lang::prelude::*;
+use intents_vector_text::args::Envelope;
 use intents_vector_text::signature::HeldSignature;
 use intents_vector_text::wallet::Identity;
 
 use crate::{SignatureScheme, VerifierProgram};
 
 pub struct OwnerSignature<'a> {
-    pub envelope: &'a [u8],
+    pub envelope: Envelope<'a>,
     pub signature: &'a [u8],
     pub buffer: Option<SignatureBuffer<'a>>,
 }

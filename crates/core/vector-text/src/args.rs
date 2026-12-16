@@ -1,16 +1,78 @@
+//! The data of `Verify` and `BeginFlowStep` after the tag. Vector fixes the shape of `Verify`: the
+//! tag 0 starts it and the owner's signature ends it. So a fixed head and the slices after it
+//! describe the data, not a borsh struct.
+
+use bytemuck::{Pod, Zeroable};
+use intents_spec::wire::{PodU16, PodU64};
 use solana_program_error::ProgramError;
 
 use crate::error::VectorTextError;
 
+/// The fixed fields that start the data of `Verify`. The envelope follows, then the invocation and
+/// the signature.
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+pub struct VerifyHeadV1 {
+    pub issued_at: PodU64,
+    pub envelope_len: PodU16,
+}
+
+/// The fixed fields that start the data of `BeginFlowStep`. The invocation follows.
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+pub struct StepHeadV1 {
+    pub issued_at: PodU64,
+    pub text_hash: TextHash,
+}
+
+const _: () = {
+    assert!(size_of::<VerifyHeadV1>() == 10);
+    assert!(core::mem::offset_of!(VerifyHeadV1, envelope_len) == 8);
+    assert!(size_of::<StepHeadV1>() == 40);
+    assert!(core::mem::offset_of!(StepHeadV1, text_hash) == 8);
+};
+
+/// The SHA-256 of the text of a flow step.
+#[repr(transparent)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Pod, Zeroable)]
+pub struct TextHash([u8; 32]);
+
+impl TextHash {
+    pub fn of(text: &[u8]) -> Self {
+        Self(solana_sha256_hasher::hash(text).to_bytes())
+    }
+}
+
+/// The form of the message that the owner signs around the text, such as a Solana off-chain
+/// message. Each signature scheme reads its own form.
+#[derive(Clone, Copy)]
+pub struct Envelope<'a>(&'a [u8]);
+
+impl<'a> Envelope<'a> {
+    /// The text alone, with no message around it.
+    pub const NONE: Envelope<'static> = Envelope(&[]);
+
+    pub fn bytes(self) -> &'a [u8] {
+        self.0
+    }
+}
+
+/// The data of `Verify` before the signature is split from the invocation.
+pub struct VerifyData<'a> {
+    head: &'a VerifyHeadV1,
+    envelope: Envelope<'a>,
+    after_envelope: &'a [u8],
+}
+
 pub struct VerifyArgs<'a> {
     pub issued_at: u64,
-    pub envelope: &'a [u8],
+    pub envelope: Envelope<'a>,
     pub invocation: &'a [u8],
     pub signature: &'a [u8],
 }
 
 pub struct CancelArgs<'a> {
-    pub envelope: &'a [u8],
+    pub envelope: Envelope<'a>,
     pub signature: &'a [u8],
 }
 
@@ -19,20 +81,48 @@ pub enum Request<'a> {
     Cancel(CancelArgs<'a>),
 }
 
-impl<'a> VerifyArgs<'a> {
-    pub fn read(data: &'a [u8], signature_len: usize) -> Result<Self, ProgramError> {
-        let (issued_at, rest) = data.split_first_chunk::<8>().ok_or(ProgramError::InvalidInstructionData)?;
-        let (envelope_len, rest) = rest.split_first_chunk::<2>().ok_or(ProgramError::InvalidInstructionData)?;
-        let (envelope, rest) = rest
-            .split_at_checked(usize::from(u16::from_le_bytes(*envelope_len)))
-            .ok_or(ProgramError::InvalidInstructionData)?;
-        let invocation_len = rest.len().checked_sub(signature_len).ok_or(ProgramError::InvalidInstructionData)?;
-        let (invocation, signature) =
-            rest.split_at_checked(invocation_len).ok_or(ProgramError::InvalidInstructionData)?;
+/// A fixed head at the start of some data, and the bytes after it.
+struct Headed<'a, T> {
+    head: &'a T,
+    rest: &'a [u8],
+}
 
-        Ok(Self { issued_at: u64::from_le_bytes(*issued_at), envelope, invocation, signature })
+impl<'a, T: Pod> Headed<'a, T> {
+    fn read(data: &'a [u8]) -> Result<Self, ProgramError> {
+        let (head, rest) = data.split_at_checked(size_of::<T>()).ok_or(ProgramError::InvalidInstructionData)?;
+        let head = bytemuck::try_from_bytes(head).map_err(|_| ProgramError::InvalidInstructionData)?;
+
+        Ok(Self { head, rest })
+    }
+}
+
+impl<'a> VerifyData<'a> {
+    pub fn read(data: &'a [u8]) -> Result<Self, ProgramError> {
+        let Headed { head, rest } = Headed::<VerifyHeadV1>::read(data)?;
+        let (envelope, after_envelope) =
+            rest.split_at_checked(usize::from(head.envelope_len.get())).ok_or(ProgramError::InvalidInstructionData)?;
+
+        Ok(Self { head, envelope: Envelope(envelope), after_envelope })
     }
 
+    /// Whether nothing follows the envelope. Only a cancel whose signature a buffer holds has this
+    /// shape.
+    pub fn ends_at_envelope(&self) -> bool {
+        self.after_envelope.is_empty()
+    }
+
+    /// The arguments, with the signature of `signature_len` bytes at the end of the data.
+    pub fn args(self, signature_len: usize) -> Result<VerifyArgs<'a>, ProgramError> {
+        let invocation_len =
+            self.after_envelope.len().checked_sub(signature_len).ok_or(ProgramError::InvalidInstructionData)?;
+        let (invocation, signature) =
+            self.after_envelope.split_at_checked(invocation_len).ok_or(ProgramError::InvalidInstructionData)?;
+
+        Ok(VerifyArgs { issued_at: self.head.issued_at.get(), envelope: self.envelope, invocation, signature })
+    }
+}
+
+impl<'a> VerifyArgs<'a> {
     /// Every intent has a nonempty compact invocation, so an empty one marks a cancel.
     pub fn request(self) -> Result<Request<'a>, ProgramError> {
         if !self.invocation.is_empty() {
@@ -49,22 +139,24 @@ impl<'a> VerifyArgs<'a> {
 
 /// The data of `BeginFlowStep` after its tag. `Verify` reads the same data of each later step.
 pub struct StepArgs<'a> {
-    pub issued_at: u64,
-    text_hash: &'a [u8; 32],
+    head: &'a StepHeadV1,
     pub invocation: &'a [u8],
 }
 
 impl<'a> StepArgs<'a> {
     pub fn read(data: &'a [u8]) -> Result<Self, ProgramError> {
-        let (issued_at, rest) = data.split_first_chunk().ok_or(ProgramError::InvalidInstructionData)?;
-        let (text_hash, invocation) = rest.split_first_chunk().ok_or(ProgramError::InvalidInstructionData)?;
+        let Headed { head, rest } = Headed::<StepHeadV1>::read(data)?;
 
-        Ok(Self { issued_at: u64::from_le_bytes(*issued_at), text_hash, invocation })
+        Ok(Self { head, invocation: rest })
+    }
+
+    pub fn issued_at(&self) -> u64 {
+        self.head.issued_at.get()
     }
 
     /// Refuses a step whose text differs from the one that the owner signed in the flow.
     pub fn check_text(&self, text: &[u8]) -> Result<(), ProgramError> {
-        if solana_sha256_hasher::hash(text).as_ref() != self.text_hash {
+        if TextHash::of(text) != self.head.text_hash {
             return Err(ProgramError::InvalidInstructionData);
         }
 
@@ -84,20 +176,34 @@ mod tests {
         [&issued_at.to_le_bytes()[..], &[1, 0, 7], invocation, &[9; 4]].concat()
     }
 
+    fn read(data: &[u8]) -> Result<Request<'_>, ProgramError> {
+        VerifyData::read(data)?.args(4)?.request()
+    }
+
+    #[test]
+    fn a_step_reads_its_window_and_checks_its_text() {
+        let data = [&7u64.to_le_bytes()[..], &TextHash::of(b"text").0, &[3]].concat();
+        let step = StepArgs::read(&data).unwrap();
+
+        assert_eq!((step.issued_at(), step.invocation), (7, &[3][..]));
+        assert_eq!(step.check_text(b"text"), Ok(()));
+        assert_eq!(step.check_text(b"other"), Err(ProgramError::InvalidInstructionData));
+    }
+
     #[test]
     fn an_empty_invocation_is_a_cancel() {
         let data = data(0, &[]);
-        let Ok(Request::Cancel(cancel)) = VerifyArgs::read(&data, 4).and_then(VerifyArgs::request) else {
+        let Ok(Request::Cancel(cancel)) = read(&data) else {
             panic!("expected a cancel");
         };
 
-        assert_eq!((cancel.envelope, cancel.signature), (&[7][..], &[9; 4][..]));
+        assert_eq!((cancel.envelope.bytes(), cancel.signature), (&[7][..], &[9; 4][..]));
     }
 
     #[test]
     fn a_cancel_refuses_a_window() {
         let data = data(1, &[]);
-        let request = VerifyArgs::read(&data, 4).and_then(VerifyArgs::request);
+        let request = read(&data);
 
         assert!(matches!(request, Err(error) if error == VectorTextError::CancelArguments.into()));
     }
@@ -105,7 +211,7 @@ mod tests {
     #[test]
     fn an_invocation_is_an_intent() {
         let data = data(5, &[3]);
-        let request = VerifyArgs::read(&data, 4).and_then(VerifyArgs::request);
+        let request = read(&data);
 
         assert!(matches!(request, Ok(Request::Intent(args)) if args.issued_at == 5 && args.invocation == [3]));
     }

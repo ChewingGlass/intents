@@ -116,7 +116,7 @@ impl<'a> FlowStep<'a> {
 
     /// Refuses a step whose span signs in another mode or names another window than the first.
     pub fn check_policy(&self, operation: &Operation, policy: &FlowPolicy) -> Result<(), ProgramError> {
-        if operation.mode != policy.mode || self.args.issued_at != policy.issued_at {
+        if operation.mode != policy.mode || self.args.issued_at() != policy.issued_at {
             return Err(ProgramError::InvalidArgument);
         }
 

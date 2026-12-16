@@ -4,6 +4,7 @@
 use anchor_lang::prelude::*;
 use intents_owner_schemes::ml_dsa_44::message_mu;
 use intents_spec::registry::vector_identity::VECTOR_IDENTITY_TAIL_LEN;
+use intents_vector_text::args::Envelope;
 use intents_vector_text::signature::SignatureLocation;
 use intents_vector_text::vector::IDENTITY_OFFSET;
 use intents_vector_text::VectorTextError;
@@ -61,8 +62,8 @@ impl SignatureScheme for MlDsa44Text {
 
     /// Refuses a signature that the prepared key did not make over `parts`. An ML-DSA-44 owner has no
     /// envelope.
-    fn verify(_key: &[u8], added: &[u8], envelope: &[u8], parts: &[&[u8]], signature: &[u8]) -> Result<()> {
-        require!(envelope.is_empty(), ProgramError::InvalidInstructionData);
+    fn verify(_key: &[u8], added: &[u8], envelope: Envelope<'_>, parts: &[&[u8]], signature: &[u8]) -> Result<()> {
+        require!(envelope.bytes().is_empty(), ProgramError::InvalidInstructionData);
 
         let added = added.strip_prefix(&PREPARED_KEY_PADDING).ok_or(ProgramError::InvalidAccountData)?;
         let prepared = PreparedKey::ref_from_bytes(added).map_err(|_| ProgramError::InvalidAccountData)?;
