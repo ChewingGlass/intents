@@ -14,7 +14,7 @@ Nonce: 3-8xYz...
 Valid: until 12:05:00 UTC
 
 Note: the renderer prints an absent optional input as "none" in a message
-(crates/render/src/template.rs:92), so the clause reads "only none until none". That is legible
+(crates/core/render/src/template.rs:92), so the clause reads "only none until none". That is legible
 but poor. Either add a template form that drops a clause when its input is absent, or use two
 implementations, one with `"applies": [{ "value": "{inputs.filler}", "present": false }]` and
 one with `present: true`, each with its own message.

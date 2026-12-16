@@ -1,20 +1,18 @@
 # The onchain programs, and the crates in `../crates` that they and their tests share. This workspace
 # has its own Cargo.lock, so the Anchor v2 dependencies never unify with those of the service. Every
-# `*-builder` folder is a member, so a new protocol's builder needs no line here.
+# folder in `core`, `builders` and `testing` is a member, so a new protocol's builder needs no line
+# here.
 [workspace]
 resolver = "2"
 members = [
-    "../crates/builder",
-    "../crates/inner-intent",
-    "../crates/program-testing",
-    "../crates/vector-text",
-    "*-builder",
-    "registry",
-    "scope-guard",
-    "squads-builder/layout",
-    "test-transfer-hook",
-    "text-ed25519",
-    "text-mldsa44",
+    "../crates/core/builder",
+    "../crates/core/inner-intent",
+    "../crates/core/vector-text",
+    "../crates/testing/program-testing",
+    "builders/*",
+    "builders/squads-builder/layout",
+    "core/*",
+    "testing/*",
     "tools/idl",
 ]
 
@@ -30,7 +28,7 @@ anchor-lang = { git = "https://github.com/otter-sec/anchor", rev = "7d28d8b5fde8
 anchor-v2-testing = { git = "https://github.com/otter-sec/anchor", rev = "7d28d8b5fde8d46b204ebf161c9db3956801146a" }
 bytemuck = { version = "=1.25.2", features = ["derive", "min_const_generics"] }
 pinocchio = { version = "=0.11.1", default-features = false, features = ["copy", "cpi"] }
-intents-spec = { path = "../crates/spec" }
+intents-spec = { path = "../crates/core/spec" }
 solana-instruction = { version = "=4.0.0", default-features = false, features = ["syscalls"] }
 solana-sha256-hasher = { version = "=3.1.0", features = ["sha2"] }
 

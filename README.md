@@ -9,13 +9,23 @@ tools. The protocol design is in [DESIGN.md](packages/intents/DESIGN.md).
 
 | Path | What it holds |
 | :-- | :-- |
-| `crates/` | The Rust workspace: the spec, the planner, the service, and the CLI |
-| `programs/` | The programs, in their own Cargo workspace |
+| `crates/core/` | The onchain libraries that the core programs link: the spec, the engine, the guards, the renderer, and the Vector text |
+| `crates/sdk/` | The offchain libraries: the compiler, the planner, the client, and the verifier |
+| `crates/builders/`, `crates/testing/` | The offchain code of one protocol, and the test harnesses |
+| `tooling/` | The service, the CLI, the chain cache, and the playground's local wallet |
+| `programs/core/` | The registry, the scope guard, and the Vector text verifiers |
+| `programs/builders/`, `programs/testing/` | The builder program of each protocol, and the test programs |
 | `definitions/` | The interfaces and implementations that the registry publishes |
 | `apps/intents-playground/` | A local explorer for the registry |
 | `packages/intents-verifier/` | The transaction verifier for TypeScript, built from the Rust verifier |
 | `packages/intents/DESIGN.md` | The design |
 | `experiments/` | Code outside the protocol, in workspaces of its own (see its README) |
+
+`programs/` is a Cargo workspace of its own. It also holds `crates/core/builder`,
+`crates/core/inner-intent`, `crates/core/vector-text`, and `crates/testing/program-testing`. The
+root Cargo workspace holds the other crates and `tooling/`. The audit scope is
+`programs/core/`, `crates/core/`, and the verifier: `crates/sdk/verifier-wasm` and the code that
+it links.
 
 The sections below show how to build and test. `devnet/README.md` shows the devnet deployment.
 
@@ -51,7 +61,7 @@ node devnet/start.mjs --doppler
 | `verifier-wasm` | `abi.rs` owns exported functions and memory. `verification.rs` runs verification steps. |
 | `program-testing` | Documents, preparation, fixtures, simulation, verification, sending, and landed outputs are separate. |
 | `bunker-text` | The message age, the scope rules and the relay fee share canonical rendering. View size assertions cover both pointer widths. |
-| `service` | See the [service source guide](crates/service/README.md). |
+| `service` | See the [service source guide](tooling/service/README.md). |
 
 The other packages already separate their subjects or contain one small subject:
 `builder`, `compact-invocation`, `check-call`, `engine`, `guards`, `inner-intent`,

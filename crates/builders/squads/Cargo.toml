@@ -1,0 +1,21 @@
+[package]
+name = "intents-squads"
+description = "The Squads v4 instructions that tests and the CLI send: a multisig, a vault transaction and its proposal, a vote, and an execution"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+intents-message.workspace = true
+intents-planner.workspace = true
+intents-registry-client.workspace = true
+intents-spec.workspace = true
+squads-builder-layout = { path = "../../../programs/builders/squads-builder/layout" }
+
+[dev-dependencies]
+bs58.workspace = true
+
+[lints]
+workspace = true

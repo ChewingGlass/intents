@@ -4,7 +4,7 @@ Verifies an intents transaction for its signer, before it signs. It renders the 
 that the transaction proves, and refuses it unless that is the message that the plan shows and
 every instruction is in a `begin_intent` segment.
 
-The package runs the Rust verifier of `crates/verifier-wasm` as WebAssembly. Registry signing
+The package runs the Rust verifier of `crates/sdk/verifier-wasm` as WebAssembly. Registry signing
 review reads the registry and the other verification accounts from two independently operated RPC
 providers configured by the signer. Each provider must report the same cluster. The verifier
 refuses signing if either provider fails or if the providers return different account owners,

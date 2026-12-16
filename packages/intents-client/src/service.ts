@@ -1,4 +1,4 @@
-// The intents service's routes and types, as `crates/service/src/lib.rs` lists them. Every
+// The intents service's routes and types, as `tooling/service/src/lib.rs` lists them. Every
 // document comes from the service, which reads it from the registry.
 
 export type Recipe =

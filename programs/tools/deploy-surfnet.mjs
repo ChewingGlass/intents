@@ -28,10 +28,15 @@ const rpc = rpcClient(RPC);
 const ID_PATTERN =
   /declare_id!\("([1-9A-HJ-NP-Za-km-z]+)"\)|pub const ID: Address = Address::from_str_const\("([1-9A-HJ-NP-Za-km-z]+)"\)/;
 
-const programs = readdirSync(new URL("..", import.meta.url), { withFileTypes: true })
-  .filter((entry) => entry.isDirectory() && existsSync(new URL(`../${entry.name}/src/lib.rs`, import.meta.url)))
-  .map((entry) => {
-    const source = readFileSync(new URL(`../${entry.name}/src/lib.rs`, import.meta.url), "utf8");
+const programs = ["core", "builders", "testing"]
+  .flatMap((group) =>
+    readdirSync(new URL(`../${group}`, import.meta.url), { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => ({ entry, lib: new URL(`../${group}/${entry.name}/src/lib.rs`, import.meta.url) }))
+  )
+  .filter(({ lib }) => existsSync(lib))
+  .map(({ entry, lib }) => {
+    const source = readFileSync(lib, "utf8");
     const address = source.match(ID_PATTERN)?.slice(1).find(Boolean);
 
     return { name: entry.name.replaceAll("-", "_"), address };

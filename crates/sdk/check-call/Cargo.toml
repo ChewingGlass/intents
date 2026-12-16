@@ -1,0 +1,30 @@
+[package]
+name = "intents-check-call"
+description = "A plan as the call of a program that runs its intent by CPI: the registry's check, and a Vector relay"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+intents-planner.workspace = true
+intents-compiler.workspace = true
+intents-engine.workspace = true
+intents-guards.workspace = true
+serde_json.workspace = true
+intents-registry-client.workspace = true
+intents-bunker-text.workspace = true
+intents-vector-message.workspace = true
+intents-compact-invocation = { path = "../../core/compact-invocation" }
+intents-render.workspace = true
+sha2.workspace = true
+intents-spec.workspace = true
+solana-address = { workspace = true, features = ["curve25519", "decode"] }
+
+[features]
+# The relay fixture that the unit tests of the relay's readers build on.
+test-support = []
+
+[lints]
+workspace = true

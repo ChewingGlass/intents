@@ -5,7 +5,7 @@ provider behind it, and an intent is the request. It reads the registry on a loc
 `intents-service`. `packages/intents/DESIGN.md`, section 4.14, describes it. A devnet build
 runs at `registry.chewing.glass`, as "Hosted on devnet" below says.
 
-The backend's [source guide](../../crates/service/README.md) describes its controllers, request contracts, and service operations.
+The backend's [source guide](../../tooling/service/README.md) describes its controllers, request contracts, and service operations.
 
 ## Run it
 

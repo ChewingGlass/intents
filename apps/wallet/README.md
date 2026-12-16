@@ -83,7 +83,7 @@ saves a screenshot under `test-results/smoke`.
 
 ## Hosting
 
-The service runs on Cloud Run (`crates/service/cloud-run.yaml`). The wallet runs on
+The service runs on Cloud Run (`tooling/service/cloud-run.yaml`). The wallet runs on
 Cloudflare Pages at `bunker.chewing.glass`, and `scripts/host.mjs` deploys both. See
 `devnet/README.md`, "Hosted wallet". In Pages, `functions/api/[[path]].ts` forwards `/api/*`
 to the service, so the page calls only its own origin. The `Bunker wallet deploy` workflow builds

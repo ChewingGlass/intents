@@ -1,0 +1,66 @@
+[package]
+name = "intents-verifier-wasm"
+description = "The intents transaction verifier as a WebAssembly module, for `@intents/verifier`"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+base64.workspace = true
+bs58.workspace = true
+intents-bunker-text.workspace = true
+intents-vector-message.workspace = true
+intents-compact-invocation = { path = "../../core/compact-invocation" }
+intents-check-call.workspace = true
+intents-compiler.workspace = true
+intents-registry-client.workspace = true
+intents-engine.workspace = true
+intents-message.workspace = true
+intents-planner.workspace = true
+intents-spec.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+solana-hash = "=4.6.0"
+
+# The workspace lints, except that `unsafe_code` is `deny`, not `forbid`. A WebAssembly export needs
+# `#[no_mangle]`, which the lint counts as unsafe, so each export allows it.
+# `scripts/lint-exceptions.sh` fails when this table differs from the workspace table in any other way.
+[lints.rust]
+unused_imports = "deny"
+dead_code = "warn"
+unused_variables = "warn"
+deprecated = "warn"
+unsafe_code = "deny"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+unreachable = "deny"
+todo = "deny"
+unimplemented = "deny"
+exit = "deny"
+indexing_slicing = "deny"
+string_slice = "deny"
+get_unwrap = "deny"
+arithmetic_side_effects = "deny"
+as_conversions = "deny"
+lossy_float_literal = "deny"
+float_cmp = "deny"
+wildcard_enum_match_arm = "deny"
+match_wildcard_for_single_variants = "deny"
+rest_pat_in_fully_bound_structs = "deny"
+fallible_impl_from = "deny"
+mem_forget = "deny"
+undocumented_unsafe_blocks = "deny"
+infinite_loop = "deny"
+dbg_macro = "deny"
+use_debug = "deny"
+allow_attributes_without_reason = "deny"

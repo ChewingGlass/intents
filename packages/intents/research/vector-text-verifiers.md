@@ -230,9 +230,9 @@ assets. It uses the system PDA as the vault.
 | :-- | :-- | :-- |
 | Vector | Blueshift | Vector accounts, nonces and nonce accounts, `Migrate`, `Passthrough` |
 | registry | existing | Checks a span against its intent and renders the text (`begin_inner_intent`). Checks the guards (`end_intent`). Holds scopes and checks an intent against the scope that its caller passes. |
-| `crates/vector-text` | new | All Vector-specific logic. Each verifier compiles it in. |
-| `programs/text-ed25519`, `programs/text-mldsa44` | new | Entrypoint, pause, one `OwnerScheme` |
-| `crates/owner-schemes` | existing | Signature checks over text in parts |
+| `crates/core/vector-text` | new | All Vector-specific logic. Each verifier compiles it in. |
+| `programs/core/text-ed25519`, `programs/core/text-mldsa44` | new | Entrypoint, pause, one `OwnerScheme` |
+| `crates/core/owner-schemes` | existing | Signature checks over text in parts |
 
 The registry holds no Vector-specific code.
 
@@ -708,14 +708,14 @@ pub struct ScopeLimit {
 - The text review of the wallet reads accounts from two independent RPC providers on mainnet. Devnet
   uses one provider, the same RPC that reads the chain. The verifier checks that it reports the
   devnet genesis hash.
-- `crates/planner`, `crates/service`, `crates/check-call`: build the Vector transaction, and check
+- `crates/sdk/planner`, `tooling/service`, `crates/sdk/check-call`: build the Vector transaction, and check
   the Kora relay (`relay_payer`) for the new shape. The relay admits a flow that pays the fee once, in
   its last step.
 - Envelopes: an Ed25519 owner's wallet can sign the text inside a Solana off-chain message v0 or v1.
   `@intents/verifier`'s `vectorSignedMessage` reads the signed bytes back to the message header.
   The submit carries that header as `envelope`, and `VectorCall::signed_text` checks it against the
   text and the owner. The service and the ML-DSA-44 verifier refuse an envelope of an ML-DSA-44 owner.
-- `apps/wallet`, `apps/intents-playground`, the bunker routes of `crates/service`: Vector accounts
+- `apps/wallet`, `apps/intents-playground`, the bunker routes of `tooling/service`: Vector accounts
   and scopes. The wallet and playground can open another index for the same key and scope and
   assign each wallet a label. The wallet renders each limit from the interface's input names
   and types.
@@ -822,7 +822,7 @@ pub struct ScopeLimit {
   message account and owner signature. `approveVectorRelay` takes the cluster and the wallet that
   the page reviewed, and builds an `ApprovedRelayTransaction` only for a submitted transaction with
   the same commitment and the owner's signature. A generated key signs only that transaction, and
-  only for one commitment. `sign_new_accounts` in `crates/client` makes the same check. A co-signed
+  only for one commitment. `sign_new_accounts` in `crates/sdk/client` makes the same check. A co-signed
   transaction pays no priority fee.
 - `HeldSignature::locate` finds the owner's signature as the verifier does. The wallet's identity on
   chain gives the scheme, never the request. An Ed25519 signature is the last 64 bytes of the
@@ -858,11 +858,11 @@ pub struct ScopeLimit {
 | :-- | :-- | :-- |
 | 0. Measure | Transaction sizes, CU, and the 64-account limit for the largest Squads `execute` and Kamino entry. | The measurements are in this file. |
 | 1. Verifier | `vector-text`, `text-ed25519` and pause, in LiteSVM against `vector.so` | SOL and USDC transfers and an atomic relay payment land from text. Wrong signer modes, mixed spans, extra passthroughs and replays fail. |
-| 2. Registry | Scopes with limits, locks and the guard interface, `Valid:` and `Rent:`, Vector definitions, no `label_bunker_vault` | Vector ports of the Bunker scope cases in `programs/registry/tests/registry/squads/scope.rs` pass. A transfer over its limit, of another mint, or with an input that has no value fails. Two members that name one scope are bound by it, and neither can widen it. |
+| 2. Registry | Scopes with limits, locks and the guard interface, `Valid:` and `Rent:`, Vector definitions, no `label_bunker_vault` | Vector ports of the Bunker scope cases in `programs/core/registry/tests/registry/squads/scope.rs` pass. A transfer over its limit, of another mint, or with an input that has no value fails. Two members that name one scope are bound by it, and neither can widen it. |
 | 3. Guard | The guard program: config, counters, delay with `guard.schedule`, cooldown, circuit breaker | A transfer over the breaker fails, and the same transfer after the window decays lands. A run before its delay or inside its cooldown fails. A loss through an intermediate account, an approved delegate, a moved owner or close authority, or an `Assign` counts. A guarded USDC transfer's transaction size and CU are in this file. |
 | 4. Offchain | Service, planner, Kora, wallet, playground | The e2e passes on surfnet, and the devnet wallet sends from a Vector account |
 | 5. ML-DSA-44 | `text-mldsa44`, its `Expand`, a signature buffer | A port of `programs/bunker/tests/ml_dsa_44.rs` passes |
-| 6. Squads | Squads tests with a Vector member, guarded and not | `programs/registry/tests/registry/squads` passes with a Vector member |
+| 6. Squads | Squads tests with a Vector member, guarded and not | `programs/core/registry/tests/registry/squads` passes with a Vector member |
 | 7. Delete the bunker | Remove the bunker program, `compact-invocation`, `definitions/bunker`, the bunker routes, and the bunker parts of `inner-intent` and `bunker-text`. Close the devnet program. | No code names the bunker |
 | 8. Review | Threat model, security review, audit of the verifiers, `vector-text`, the scope code and the guard | Sign-off |
 

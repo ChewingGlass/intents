@@ -6,7 +6,7 @@
 //           and the secrets. The runtime account has no project role and reads only its secrets.
 // images    builds the service and Kora images at HEAD and pushes them to Artifact Registry
 // secrets   copies the RPC and the relay keys from Doppler to Secret Manager, when they changed
-// service   deploys `crates/service/cloud-run.yaml` with the pushed digests to Cloud Run
+// service   deploys `tooling/service/cloud-run.yaml` with the pushed digests to Cloud Run
 // wallet    builds the wallet and deploys it with its `/api` function to Cloudflare Pages
 // registry  builds the playground for devnet and deploys it with its functions to Cloudflare Pages
 // check     calls the service and both origins, and fails when one does not answer

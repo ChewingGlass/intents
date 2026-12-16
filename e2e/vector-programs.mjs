@@ -69,7 +69,7 @@ export async function placeVectorPrograms(rpc, authority) {
   if (core?.executable) {
     console.log(`the fork holds the Vector core at ${VECTOR_CORE}`);
   } else {
-    const fixture = new URL("../programs/text-ed25519/fixtures/vector.so", import.meta.url);
+    const fixture = new URL("../programs/core/text-ed25519/fixtures/vector.so", import.meta.url);
     await place(rpc, VECTOR_CORE, fixture, "the Vector core");
   }
 

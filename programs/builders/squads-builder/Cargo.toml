@@ -1,0 +1,42 @@
+[package]
+name = "squads-builder"
+description = "The builder of chewing.glass/squads.v4.approve: a Squads v4 vote, with the stored transaction it approves as an intent output"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[features]
+default = ["no-log-ix-name"]
+no-entrypoint = []
+cpi = ["no-entrypoint"]
+idl-build = []
+no-log-ix-name = []
+
+[dependencies]
+anchor-lang.workspace = true
+bytemuck.workspace = true
+pinocchio.workspace = true
+intents-builder = { path = "../../../crates/core/builder", features = ["stated-intent"] }
+intents-engine = { path = "../../../crates/core/engine" }
+intents-guards = { path = "../../../crates/core/guards" }
+intents-message = { path = "../../../crates/sdk/message", default-features = false }
+intents-render = { path = "../../../crates/core/render" }
+intents-spec.workspace = true
+solana-sha256-hasher.workspace = true
+squads-builder-layout = { path = "layout" }
+
+[dev-dependencies]
+anchor-v2-testing.workspace = true
+intents-planner = { path = "../../../crates/sdk/planner" }
+intents-program-testing = { path = "../../../crates/testing/program-testing" }
+intents-squads = { path = "../../../crates/builders/squads" }
+solana-account = "=4.7.0"
+solana-address = { version = "=2.7.0", features = ["curve25519", "decode"] }
+
+[lints]
+workspace = true

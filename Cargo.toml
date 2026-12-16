@@ -1,34 +1,41 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/spec",
-    "crates/compiler",
-    "crates/engine",
-    "crates/guards",
-    "crates/planner",
-    "crates/render",
-    "crates/bunker-text",
-    "crates/vector-message",
-    "crates/owner-schemes",
-    "crates/compact-invocation",
-    "crates/orca-ticks",
-    "crates/message",
-    "crates/verifier-wasm",
-    "crates/registry-client",
-    "crates/client",
-    "crates/check-call",
-    "crates/chain",
-    "crates/service",
-    "crates/test-provider",
-    "crates/cli",
-    "crates/squads",
-    "crates/privacy-rings",
-    "crates/local-wallet",
+    "crates/builders/orca-ticks",
+    "crates/builders/privacy-rings",
+    "crates/builders/squads",
+    "crates/core/bunker-text",
+    "crates/core/compact-invocation",
+    "crates/core/engine",
+    "crates/core/guards",
+    "crates/core/owner-schemes",
+    "crates/core/render",
+    "crates/core/spec",
+    "crates/core/vector-message",
+    "crates/sdk/check-call",
+    "crates/sdk/client",
+    "crates/sdk/compiler",
+    "crates/sdk/message",
+    "crates/sdk/planner",
+    "crates/sdk/registry-client",
+    "crates/sdk/verifier-wasm",
+    "crates/testing/test-provider",
+    "tooling/chain",
+    "tooling/cli",
+    "tooling/local-wallet",
+    "tooling/service",
 ]
-# `crates/builder` and `crates/program-testing` belong to the programs workspace, because they
-# depend on pinocchio and LiteSVM.
+# `crates/core/builder` and `crates/testing/program-testing` belong to the programs workspace,
+# because they depend on pinocchio and LiteSVM.
 # `experiments` holds its own workspaces.
-exclude = ["crates/builder", "crates/inner-intent", "crates/program-testing", "crates/vector-text", "experiments", "programs"]
+exclude = [
+    "crates/core/builder",
+    "crates/core/inner-intent",
+    "crates/core/vector-text",
+    "crates/testing/program-testing",
+    "experiments",
+    "programs",
+]
 
 [workspace.package]
 version = "0.1.0"
@@ -44,21 +51,21 @@ clap = { version = "=4.6.7", features = ["derive", "env"] }
 # Property tests of the parsers and the compiler. Tests only.
 proptest = "=1.7.0"
 bytemuck = { version = "=1.25.2", features = ["derive", "min_const_generics"] }
-intents-compiler = { path = "crates/compiler" }
-intents-client = { path = "crates/client" }
-intents-engine = { path = "crates/engine" }
-intents-guards = { path = "crates/guards" }
-intents-message = { path = "crates/message" }
-intents-check-call = { path = "crates/check-call" }
-intents-planner = { path = "crates/planner" }
-intents-privacy-rings = { path = "crates/privacy-rings" }
-intents-registry-client = { path = "crates/registry-client" }
-intents-squads = { path = "crates/squads" }
-intents-render = { path = "crates/render" }
-intents-bunker-text = { path = "crates/bunker-text" }
-intents-vector-message = { path = "crates/vector-message" }
-intents-owner-schemes = { path = "crates/owner-schemes" }
-intents-spec = { path = "crates/spec" }
+intents-compiler = { path = "crates/sdk/compiler" }
+intents-client = { path = "crates/sdk/client" }
+intents-engine = { path = "crates/core/engine" }
+intents-guards = { path = "crates/core/guards" }
+intents-message = { path = "crates/sdk/message" }
+intents-check-call = { path = "crates/sdk/check-call" }
+intents-planner = { path = "crates/sdk/planner" }
+intents-privacy-rings = { path = "crates/builders/privacy-rings" }
+intents-registry-client = { path = "crates/sdk/registry-client" }
+intents-squads = { path = "crates/builders/squads" }
+intents-render = { path = "crates/core/render" }
+intents-bunker-text = { path = "crates/core/bunker-text" }
+intents-vector-message = { path = "crates/core/vector-message" }
+intents-owner-schemes = { path = "crates/core/owner-schemes" }
+intents-spec = { path = "crates/core/spec" }
 serde_json = { version = "=1.0.154", features = ["preserve_order"] }
 sha2 = "=0.11.1"
 # A range, not an exact pin: the engine is built by this workspace and by `programs/`. LiteSVM
@@ -67,7 +74,7 @@ solana-address = { version = ">=2.7.0, <2.10.0", default-features = false }
 
 # An overflow in this repository's code that the lints do not see panics and does not wrap.
 # Dependencies build without the checks. `"*"` also matches the path crates outside the members, so
-# each one turns the checks on again by name. `crates/program-testing/tests/release_profiles.rs`
+# each one turns the checks on again by name. `crates/testing/program-testing/tests/release_profiles.rs`
 # fails when a path crate has no entry.
 [profile.release]
 overflow-checks = true

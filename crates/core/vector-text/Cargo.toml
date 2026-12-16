@@ -1,0 +1,35 @@
+[package]
+name = "intents-vector-text"
+workspace = "../../../programs"
+description = "Text authorization for Vector accounts"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+pinocchio = { workspace = true, features = ["alloc"] }
+pinocchio-system = "=0.6.1"
+intents-bunker-text = { path = "../bunker-text" }
+intents-vector-message = { path = "../vector-message" }
+intents-compact-invocation = { path = "../compact-invocation" }
+intents-inner-intent = { path = "../inner-intent" }
+intents-owner-schemes = { path = "../owner-schemes" }
+intents-render = { path = "../render" }
+intents-spec.workspace = true
+solana-address = { version = "=2.7.0", features = ["curve25519", "decode"] }
+solana-instruction.workspace = true
+solana-ml-dsa = { git = "https://github.com/blueshift-gg/solana-ml-dsa", rev = "5a9aec2807e35b76722894cb6c93c11a219c6d3a" }
+solana-sha256-hasher.workspace = true
+vector-interface = { git = "https://github.com/blueshift-gg/vector", rev = "4a6177ecf1fe335c7172674c7c448b2b55312e51", default-features = false }
+vector-signer = { git = "https://github.com/blueshift-gg/vector", rev = "4a6177ecf1fe335c7172674c7c448b2b55312e51", default-features = false }
+
+[target.'cfg(not(target_os = "solana"))'.dependencies]
+vector-signer = { git = "https://github.com/blueshift-gg/vector", rev = "4a6177ecf1fe335c7172674c7c448b2b55312e51", default-features = false, features = ["client"] }
+
+[dev-dependencies]
+proptest = "=1.7.0"
+
+[lints]
+workspace = true

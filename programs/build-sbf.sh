@@ -14,7 +14,7 @@ if [[ "${1-}" == --manifest-path ]]; then
   manifests=("${2:?Expected a manifest path}")
   shift 2
 else
-  manifests=(*/Cargo.toml)
+  manifests=(core/*/Cargo.toml builders/*/Cargo.toml testing/*/Cargo.toml)
 fi
 
 for manifest in "${manifests[@]}"; do

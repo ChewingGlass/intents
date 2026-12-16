@@ -1,5 +1,5 @@
 // The relay's fee and the validity window of a Vector text, read from the lines that the text
-// format writes (`crates/bunker-text`). The page shows them beside the text, which states them.
+// format writes (`crates/core/bunker-text`). The page shows them beside the text, which states them.
 
 const RELAY = /^Relay: (.+) to \S+$/m;
 const RENT = /^Rent: up to (\d+(?:\.\d+)? SOL) from .+$/m;

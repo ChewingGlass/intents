@@ -5,12 +5,12 @@ The full report is the agent's handback. These notes hold the sources and the fa
 ## Sources read
 
 - `~/source/intents/packages/intents/DESIGN.md` (2,721 lines, all of it).
-- Registry: `programs/registry/src/verify/{mod,check,remote_recipe}.rs`,
+- Registry: `programs/core/registry/src/verify/{mod,check,remote_recipe}.rs`,
   `instructions/check_intent_after.rs`.
 - Bunker: `programs/bunker/src/{lib,execution}.rs`, `instructions/*.rs`;
-  `crates/bunker-text/src/{nonce,policy}.rs`; `crates/inner-intent/src/intent.rs`.
+  `crates/core/bunker-text/src/{nonce,policy}.rs`; `crates/core/inner-intent/src/intent.rs`.
 - Lighthouse crate: `crates/lighthouse/src/{guards,evaluate,controlled}.rs`.
-- Engine: `crates/engine/src/conditions.rs`.
+- Engine: `crates/core/engine/src/conditions.rs`.
 - Definitions: `token.swap`, `vault.deposit`, `vault.withdraw`, `stake.liquid`, `token.transfer`,
   `vault.requestWithdrawal`, `multisig.propose`, `splToken.balance`, `orca.whirlpools.swap`.
 - Perps research drafts: `../perps/drafts/interfaces/perp/*.json` (`readBound`), `../perps/phoenix-notes.md`.

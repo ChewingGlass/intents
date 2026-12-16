@@ -15,13 +15,13 @@ rust-version = "1.95"
 
 [workspace.dependencies]
 bs58 = "=0.5.1"
-intents-client = { path = "../../crates/client" }
-intents-compiler = { path = "../../crates/compiler" }
-intents-planner = { path = "../../crates/planner" }
-intents-privacy-rings = { path = "../../crates/privacy-rings" }
+intents-client = { path = "../../crates/sdk/client" }
+intents-compiler = { path = "../../crates/sdk/compiler" }
+intents-planner = { path = "../../crates/sdk/planner" }
+intents-privacy-rings = { path = "../../crates/builders/privacy-rings" }
 intents-private-text = { path = "private-text" }
-intents-registry-client = { path = "../../crates/registry-client" }
-intents-spec = { path = "../../crates/spec" }
+intents-registry-client = { path = "../../crates/sdk/registry-client" }
+intents-spec = { path = "../../crates/core/spec" }
 serde_json = { version = "=1.0.154", features = ["preserve_order"] }
 sha2 = "=0.11.1"
 solana-address = { version = ">=2.7.0, <2.10.0", default-features = false }

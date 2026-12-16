@@ -13,7 +13,7 @@ const CONTAINER = process.env.HOST_CONTAINER ?? "podman";
 /// The image name and the Dockerfile of each image, relative to the repository root, its build
 /// context.
 const IMAGES = {
-  service: { name: "intents-service", dockerfile: "crates/service/Dockerfile" },
+  service: { name: "intents-service", dockerfile: "tooling/service/Dockerfile" },
   kora: { name: "intents-kora", dockerfile: "devnet/kora.Dockerfile" },
 };
 

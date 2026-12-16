@@ -1,0 +1,67 @@
+[package]
+name = "intents-service"
+description = "The intents planner behind an HTTP API, over a cached view of the chain"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "intents-service"
+path = "src/main.rs"
+
+# `axum` serves the HTTP API, over the `hyper`, `tower`, and `tokio` versions that the Solana RPC
+# client already uses. `tower`'s limit, load-shed, and timeout layers bound every API request. The
+# other Solana crates are the types that the clients take and return.
+[dependencies]
+axum = { version = "=0.8.9", default-features = false, features = ["http1", "json", "tokio"] }
+base64.workspace = true
+bs58.workspace = true
+clap.workspace = true
+futures-util = "=0.3.34"
+# Orca's own swap math, which the route endpoint runs over each pool's tick arrays. Without the
+# `floats` feature it has no float code.
+orca_whirlpools_core = { version = "=2.1.1", default-features = false, features = ["swap"] }
+reqwest = { version = "=0.12.28", default-features = false, features = ["json", "rustls-tls"] }
+intents-bunker-text.workspace = true
+intents-chain = { path = "../chain" }
+intents-client.workspace = true
+intents-check-call = { path = "../../crates/sdk/check-call" }
+intents-compiler.workspace = true
+intents-engine.workspace = true
+# The tick arrays that `orca-builder` names, which the route prices a pool over.
+intents-orca-ticks = { path = "../../crates/builders/orca-ticks" }
+# Verifies the owner's signature of a legacy authorization in the wallet's history.
+intents-owner-schemes.workspace = true
+intents-planner.workspace = true
+intents-registry-client.workspace = true
+intents-spec.workspace = true
+intents-squads.workspace = true
+serde = { version = "=1.0.229", features = ["derive"] }
+serde_json.workspace = true
+sha2.workspace = true
+solana-address.workspace = true
+solana-instruction = "=3.5.1"
+solana-signature = { version = "=3.5.2", features = ["verify"] }
+solana-transaction = "=4.3.0"
+wincode = "=0.6.3"
+tokio = { version = "=1.54.1", features = ["fs", "io-util", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+tower = { version = "=0.5.3", features = ["limit", "load-shed", "timeout", "util"] }
+
+# `syn` reads the registry's error enum, from which `build.rs` generates the error table. The
+# workspace already locks this version.
+[build-dependencies]
+syn = { version = "=2.0.119", default-features = false, features = ["full", "parsing"] }
+
+[dev-dependencies]
+intents-check-call = { path = "../../crates/sdk/check-call", features = ["test-support"] }
+solana-rpc-client = "=4.3.2"
+solana-rpc-client-api = "=4.3.2"
+# The error enums of the token programs, which pin the codes of `token_errors.rs`. The RPC client
+# already locks these versions.
+spl-token-2022-interface = "=3.1.2"
+spl-token-interface = "=3.0.0"
+
+[lints]
+workspace = true

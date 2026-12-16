@@ -1,6 +1,6 @@
-# The service's image builds from the files that git tracks. `crates/squads` depends on
-# `programs/squads-builder/layout`, which inherits from the programs workspace, so the programs'
-# sources stay in. The images use no TypeScript and no experiment.
+# The service's image builds from the files that git tracks. `crates/builders/squads` depends on
+# `programs/builders/squads-builder/layout`, which inherits from the programs workspace, so the
+# programs' sources stay in. The images use no TypeScript and no experiment.
 .git
 **/target
 **/node_modules
@@ -9,5 +9,5 @@ packages
 adapters
 e2e
 experiments
-/crates/*/fixtures/*.so
-/programs/*/fixtures
+/crates/*/*/fixtures/*.so
+/programs/*/*/fixtures

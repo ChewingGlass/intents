@@ -24,7 +24,7 @@ A "no" to any question is a result. Record why, and stop.
 ## Step 1: read the source
 
 Read before writing any code, and write down the answers in this file under "Findings". The Privacy
-Rings source is the fork at `~/source/zolana`, at the commit that `crates/privacy-rings`
+Rings source is the fork at `~/source/zolana`, at the commit that `crates/builders/privacy-rings`
 pins (`e97a1393`, Zolana `v0.6.0-alpha` with three dependency bumps).
 
 | Question | Where to look |
@@ -40,7 +40,7 @@ pins (`e97a1393`, Zolana `v0.6.0-alpha` with three dependency bumps).
 
 One program and one test. No intents definitions, wallet driver, service, or playground changes.
 
-**Program** `experiments/private-bunker/programs/private-earn` (Anchor v2, like `programs/registry`):
+**Program** `experiments/private-bunker/programs/private-earn` (Anchor v2, like `programs/core/registry`):
 
 - `deposit { spend, kamino accounts }`: calls the pool's `ring_transact` with the owner's spend,
   which withdraws USDC to the program's token account. Then deposits that USDC into Kamino as the
@@ -55,7 +55,7 @@ One program and one test. No intents definitions, wallet driver, service, or pla
 **Test** on the surfnet that `just e2e` starts, with Privacy Rings and Kamino as the e2e places
 them:
 
-1. Shield USDC for an owner, with the existing driver in `crates/privacy-rings`.
+1. Shield USDC for an owner, with the existing driver in `crates/builders/privacy-rings`.
 2. Deposit privately. Assert that the receipt holds the shares and that the owner's notes dropped by
    the amount.
 3. Withdraw privately. Assert that the owner holds a new note of at least the amount, less Kamino's

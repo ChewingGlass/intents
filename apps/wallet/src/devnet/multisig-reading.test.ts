@@ -8,7 +8,7 @@ import { serviceCall } from "@/devnet/service-call";
 
 // The devnet multisig "Ops" after the post-quantum upgrade. Squads stored its transaction 3 before
 // the upgrade, and the builder refuses to read it. The Squads builder pins these bytes in
-// `programs/squads-builder/src/segments.rs`.
+// `programs/builders/squads-builder/src/segments.rs`.
 
 // biome-ignore lint/security/noSecrets: a public devnet address.
 const OPS = "FCr6FRnrhVRFoz35b8P4MUcry1mwBcJXHMMu5YgpEshD";

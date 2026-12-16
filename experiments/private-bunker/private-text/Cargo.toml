@@ -8,11 +8,11 @@ publish.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-intents-render = { path = "../../../crates/render" }
-intents-spec = { path = "../../../crates/spec" }
+intents-render = { path = "../../../crates/core/render" }
+intents-spec = { path = "../../../crates/core/spec" }
 
 [dev-dependencies]
-intents-bunker-text = { path = "../../../crates/bunker-text" }
+intents-bunker-text = { path = "../../../crates/core/bunker-text" }
 
 # `solana-sha256-hasher` hashes with the syscall in a program, and with `sha2` elsewhere.
 [target.'cfg(target_os = "solana")'.dependencies]

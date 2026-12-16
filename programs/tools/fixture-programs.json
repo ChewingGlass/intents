@@ -1,63 +1,63 @@
 [
   {
     "program": "vectorcLBXJ2TuoKuUygkEi6FWqvBnbHDEDWoYamfjV",
-    "file": "text-ed25519/fixtures/vector.so",
+    "file": "core/text-ed25519/fixtures/vector.so",
     "sha256": "ef7c223d6383a84cc076dceb8529709c42e57ede38ef5290f2ebe17dbb51dd23",
     "url": "https://raw.githubusercontent.com/blueshift-gg/vector/4a6177ecf1fe335c7172674c7c448b2b55312e51/crates/testing/vector.so"
   },
   {
     "program": "jup3YeL8QhtSx1e253b2FDvsMNC87fDrgQZivbrndc9",
-    "file": "jupiter-lend-builder/fixtures/jupiter_lend_lending.so",
+    "file": "builders/jupiter-lend-builder/fixtures/jupiter_lend_lending.so",
     "sha256": "043ec5c874ddfbe0a9338620a788de96523c0c0b16df619710c53f66f0d4b473"
   },
   {
     "program": "jupeiUmn818Jg1ekPURTpr4mFo29p46vygyykFJ3wZC",
-    "file": "jupiter-lend-builder/fixtures/jupiter_lend_liquidity.so",
+    "file": "builders/jupiter-lend-builder/fixtures/jupiter_lend_liquidity.so",
     "sha256": "afc2ffb48042500766b47dada39603d2aeb36caab3751ad37b4ffafcd437883b"
   },
   {
     "program": "KvauGMspG5k6rtzrqqn7WNn3oZdyKqLKwK2XWQ8FLjd",
-    "file": "kamino-builder/fixtures/kvault.so",
+    "file": "builders/kamino-builder/fixtures/kvault.so",
     "sha256": "69fa9d01aa8f133460d32a5f1c0570ac40caa0ffe11d819224e97048f2cc246c"
   },
   {
     "program": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-    "file": "kamino-builder/fixtures/klend.so",
+    "file": "builders/kamino-builder/fixtures/klend.so",
     "sha256": "13013bdc567acb9bb464750702ee0ad7c3e263fd63854e2991077fdf793764ee"
   },
   {
     "program": "oreV3EG1i9BEgiAJ8b177Z2S2rMarzak4NMv1kULvWv",
-    "file": "ore-builder/fixtures/ore.so",
+    "file": "builders/ore-builder/fixtures/ore.so",
     "sha256": "e00873dc091c37d0260a13c6c029fbfb079a829b2cbf429230841a2ee148af34"
   },
   {
     "program": "stakecNP3FpiExZPCgZfqRgumVzi6dNqnfrjwXyTgeH",
-    "file": "ore-builder/fixtures/stake.so",
+    "file": "builders/ore-builder/fixtures/stake.so",
     "sha256": "af2c6da100c39c283054e413dbd191d94132d3364829a661164158f32f3c0485"
   },
   {
     "program": "Stake11111111111111111111111111111111111111",
-    "file": "stake-builder/fixtures/stake.so",
+    "file": "builders/stake-builder/fixtures/stake.so",
     "sha256": "3d2d39c596ce8be2d47816b4ee5db9fc759d80fde54b08c930ad0b6daed64c2c"
   },
   {
     "program": "SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy",
-    "file": "stake-builder/fixtures/stake_pool.so",
+    "file": "builders/stake-builder/fixtures/stake_pool.so",
     "sha256": "40ff077967f1616ea2e14088dbb13c918a93f185ea1a60f87b8025f198f844c7"
   },
   {
     "program": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
-    "file": "orca-builder/fixtures/whirlpool.so",
+    "file": "builders/orca-builder/fixtures/whirlpool.so",
     "sha256": "94da79f11a6c57646c7483cbee37dbb135d91dbe4c2a6200e3ef24f4ca776273"
   },
   {
     "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-    "file": "../crates/program-testing/fixtures/squads_v4.so",
+    "file": "../crates/testing/program-testing/fixtures/squads_v4.so",
     "sha256": "ae9587376b1d5febf83f558b87ed876cdd4bdcc9ad877f257992287fb09d0b11"
   },
   {
     "program": "ProgM6JCCvbYkfKqJYHePx4xxSUSqJp7rh8Lyv7nk7S",
-    "file": "../crates/program-testing/fixtures/program_metadata.so",
+    "file": "../crates/testing/program-testing/fixtures/program_metadata.so",
     "sha256": "30113924c78ebf7f64b4430cf16f3c0c5d80567dc5e45f4e73ca051727ca3f74"
   }
 ]

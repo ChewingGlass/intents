@@ -8,7 +8,7 @@
 # The image holds no key. `INTENTS_KORA_PRIVATE_KEY`, `KORA_API_KEY` and `RPC_URL` come from the
 # environment.
 
-# The digests are the ones that `crates/service/Dockerfile` pins.
+# The digests are the ones that `tooling/service/Dockerfile` pins.
 FROM rust:1.99.1-slim-bookworm@sha256:f2c004e3d2d8b547e8cf7ffbc29205385f4e71d23e53e4e383065db5e9f822cd AS builder
 WORKDIR /kora
 

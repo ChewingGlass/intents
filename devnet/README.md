@@ -141,7 +141,7 @@ KORA_DIR=<folder with fee-payer.json> node devnet/start.mjs --doppler
 The container reads the RPC from `INTENTS_RPC`:
 
 ```sh
-podman build -f crates/service/Dockerfile -t intents-service .
+podman build -f tooling/service/Dockerfile -t intents-service .
 podman run --rm -p 127.0.0.1:8080:8080 -e INTENTS_RPC=https://api.devnet.solana.com intents-service
 ```
 
@@ -149,7 +149,7 @@ podman run --rm -p 127.0.0.1:8080:8080 -e INTENTS_RPC=https://api.devnet.solana.
 
 `scripts/host.mjs` deploys the wallet to `bunker.chewing.glass` and the registry explorer to
 `registry.chewing.glass`. The service and a Kora container run in one Cloud Run instance
-(`crates/service/cloud-run.yaml`), and both pages run on Cloudflare Pages. Each run first refuses a GCP project or billing account that an organization
+(`tooling/service/cloud-run.yaml`), and both pages run on Cloudflare Pages. Each run first refuses a GCP project or billing account that an organization
 holds. The script header lists the phases and the variables that name other targets.
 
 ```sh

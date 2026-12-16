@@ -22,7 +22,7 @@ section() {
   awk -v header="$2" '$0 == header { inside = 1; next } /^\[/ { inside = 0 } inside && NF && !/^#/' "$1"
 }
 
-verifier=crates/verifier-wasm/Cargo.toml
+verifier=crates/sdk/verifier-wasm/Cargo.toml
 drift=$(
   diff <(section Cargo.toml '[workspace.lints.rust]' | grep -vE '^(unsafe_code|unexpected_cfgs) ') \
     <(section "$verifier" '[lints.rust]' | grep -v '^unsafe_code ') || true

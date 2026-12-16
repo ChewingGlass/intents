@@ -194,7 +194,7 @@ const organizationFiles = ORGANIZATIONS.flatMap((organization) => {
 });
 
 /// The UX baseline's entries of the documents that the tree keeps. `lint` refuses an entry of a
-/// document that the tree does not hold (`crates/cli/src/definitions/ux_baseline.rs`).
+/// document that the tree does not hold (`tooling/cli/src/definitions/ux_baseline.rs`).
 const UX_BASELINE = join(DEFINITIONS, "ux-baseline.json");
 const keptKeys = new Set([...keptInterfaces, ...keptImplementations].map(({ json }) => `${json.id}@${json.version}`));
 const uxBaseline = statSync(UX_BASELINE, { throwIfNoEntry: false })
