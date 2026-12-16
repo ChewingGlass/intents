@@ -11,7 +11,7 @@ import { z } from "zod";
 
 import { CLUSTER } from "@/devnet/config";
 import { DevnetError, type DevnetFailure, fail } from "@/devnet/errors";
-import { landUnrelayed } from "@/devnet/intent";
+import { landUnrelayed, MAX_RELAY_LAMPORTS } from "@/devnet/intent";
 import { signOwnerText } from "@/devnet/owner";
 import { routeOf } from "@/devnet/payer";
 import { accountInfo, confirm } from "@/devnet/rpc";
@@ -129,6 +129,12 @@ async function cancelWith(session: Session, relay: boolean): Promise<string> {
   const reviewed = await reviewedCancel(session, prepared.message, wallet);
   if (relay !== (reviewed.relay !== null) || (!relay && reviewed.feePayer !== payer))
     return fail({ kind: "wallet", reason: "The service returned a cancel with another payer." });
+
+  if (reviewed.relay !== null && reviewed.relay.lamports > MAX_RELAY_LAMPORTS)
+    return fail({
+      kind: "wallet",
+      reason: `The relay fee is above the page's limit of ${MAX_RELAY_LAMPORTS} lamports.`,
+    });
 
   const text = cancelText(CLUSTER, await mainNonce(wallet.address), null, reviewed.relay);
   if (prepared.text !== text)

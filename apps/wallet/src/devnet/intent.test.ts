@@ -92,6 +92,35 @@ describe("plan", () => {
   });
 });
 
+describe("the relay fee", () => {
+  const reviewedWith = (relayLamports: string | null) => ({
+    text: "the text",
+    display: "d",
+    guarantees: [],
+    systemWallet: "vault",
+    feePayer: "kora",
+    commitment: "c",
+    serviceChosen: { issuedAt: 1, expiresAt: 2, relayLamports },
+  });
+
+  it("is accepted up to the page's limit", async () => {
+    const { MAX_RELAY_LAMPORTS, plan } = await import("@/devnet/intent");
+    review.mockResolvedValue(reviewedWith(String(MAX_RELAY_LAMPORTS)));
+
+    expect((await plan(intent, session, [])).serviceChosen.relayLamports).toBe("100000");
+  });
+
+  it("is refused above the page's limit, and when it is no decimal amount", async () => {
+    const { plan } = await import("@/devnet/intent");
+    review.mockResolvedValue(reviewedWith("100001"));
+
+    await expect(plan(intent, session, [])).rejects.toThrow(/above the page's limit/);
+    review.mockResolvedValue(reviewedWith("1e9"));
+
+    await expect(plan(intent, session, [])).rejects.toThrow(/above the page's limit/);
+  });
+});
+
 const REVIEWED = {
   text: "the text",
   display: "d",

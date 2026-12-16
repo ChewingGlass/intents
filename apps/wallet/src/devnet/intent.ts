@@ -62,7 +62,8 @@ export interface Planned {
   };
   /// The intent as the page sent it, with its implementation resolved.
   intent: IntentRequest;
-  /// The validity window and the relay fee, which the service chose and the review bounded.
+  /// The validity window and the relay fee, which the service chose. The review bounds the window by
+  /// the wallet's lifetime, and the page refuses a fee above `MAX_RELAY_LAMPORTS`.
   serviceChosen: VectorServiceChoices;
   /// The reviewed form of the prepared transaction, which a new key's transaction must have.
   commitment: string;
@@ -93,6 +94,12 @@ async function reviewed(
     if (result.systemWallet !== request.wallet.vault)
       return fail({ kind: "wallet", reason: "The text names another vault than this wallet's." });
 
+    if (!withinRelayCeiling(result.serviceChosen.relayLamports))
+      return fail({
+        kind: "wallet",
+        reason: `The relay fee is above the page's limit of ${MAX_RELAY_LAMPORTS} lamports.`,
+      });
+
     return result;
   } catch (error) {
     if (error instanceof VerifyError)
@@ -101,6 +108,14 @@ async function reviewed(
     throw error;
   }
 }
+
+/// The highest relay fee that the page accepts. It is 20 times the 5,000 lamports that the devnet
+/// relay charges, which leaves room for a change of that fee.
+export const MAX_RELAY_LAMPORTS = 100_000n;
+
+/// Whether a relay fee in decimal lamports, or no fee, is at most `MAX_RELAY_LAMPORTS`.
+export const withinRelayCeiling = (lamports: string | null): boolean =>
+  lamports === null || (/^\d+$/.test(lamports) && BigInt(lamports) <= MAX_RELAY_LAMPORTS);
 
 /// The phrase that the service's refusal of a relay ends with.
 export const WITHOUT_RELAY_HINT = "send it without the relay";
