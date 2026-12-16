@@ -2,7 +2,8 @@
 //! and writes each input in borsh, in interface order. An intent is the operation only. The plan
 //! that holds it names the payers, the cluster, and the priority fee (`plan.rs`).
 
-use intents_spec::wire::{DocumentKind, IntentDocV1, Text};
+use intents_spec::layout::Builder;
+use intents_spec::wire::{DocumentIdV1, IntentDoc, IntentFlags, Text};
 use intents_spec::{BaseType, Intent, IntentOptions};
 use serde_json::Value;
 
@@ -17,7 +18,7 @@ use crate::limits;
 use crate::reader::{Node, Object, Sink};
 use crate::resolve::{read_implementation, read_interface, InterfaceMatch};
 use crate::scope::Field;
-use crate::writer::{Pool, Writer};
+use crate::writer::Pool;
 
 /// An intent in binary form, with the documents of the catalog that it names.
 #[derive(Clone, Debug)]
@@ -70,11 +71,10 @@ pub(crate) fn read_intent<'c>(
 
     let interface = interface?.interface;
     let implementation = implementation?;
-    let fixed = IntentDocV1 {
+    let fixed = IntentFixed {
         interface: interface.document_id,
         implementation: implementation.document_id,
         flags: options?.to_flags(),
-        ..IntentDocV1::default()
     };
 
     let bytes = sink.is_empty().then(|| write(fixed, &inputs?, sink)).flatten()?;
@@ -244,16 +244,24 @@ fn read_options(node: &Node<'_>, sink: &mut Sink) -> Option<IntentOptions> {
     Some(IntentOptions { assertions: assertions?, verify_intent: verify_intent? })
 }
 
-fn write(fixed: IntentDocV1, inputs: &[Vec<u8>], sink: &mut Sink) -> Option<Vec<u8>> {
+/// The values of the intent's fixed part that the JSON states.
+struct IntentFixed {
+    interface: DocumentIdV1,
+    implementation: DocumentIdV1,
+    flags: IntentFlags,
+}
+
+fn write(fixed: IntentFixed, inputs: &[Vec<u8>], sink: &mut Sink) -> Option<Vec<u8>> {
     let mut pool = Pool::default();
-    let ranges: Vec<Text> = inputs.iter().map(|input| pool.add(input)).collect();
+    let intent_inputs: Vec<Text> = inputs.iter().map(|input| pool.add(input)).collect();
     limits::check(sink, "/inputs", "bytes of inputs", pool.len(), limits::POOL_BYTES);
 
-    let mut writer = Writer::new::<IntentDocV1>();
+    let built = pool.bytes().and_then(|pool| {
+        let IntentFixed { interface, implementation, flags } = fixed;
 
-    let fixed = IntentDocV1 { inputs: writer.table(&ranges), pool: writer.pool(&pool), ..fixed };
-    let header = writer.header(DocumentKind::Intent);
-    let bytes = limits::written(writer.finish(&IntentDocV1 { header, ..fixed }), sink)?;
+        Builder::<IntentDoc> { interface, implementation, flags, intent_inputs: &intent_inputs, pool }.build()
+    });
+    let bytes = limits::written(built, sink)?;
 
     if let Err(error) = Intent::parse(&bytes) {
         sink.push(Diagnostic::new(Code::Internal, "", format!("the compiled intent does not parse: {error}")));
@@ -272,7 +280,7 @@ mod tests {
         let bytes = compile_intent(INTENT_SPL_TRANSFER, &full_catalog()).unwrap().bytes;
         let intent = Intent::parse(&bytes).unwrap();
 
-        assert_eq!(intent.inputs().unwrap().len(), 5);
+        assert_eq!(intent.intent_inputs().unwrap().len(), 5);
         assert_eq!(intent.input(intents_spec::Index::new(3)).unwrap(), 100_000_000u64.to_le_bytes());
         assert_eq!(intent.input(intents_spec::Index::new(4)).unwrap(), [0]);
         assert_eq!(intent.implementation().version.major.get(), 1);

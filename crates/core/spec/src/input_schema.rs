@@ -37,7 +37,7 @@ impl<'a> InputSchema<'a> {
 
     /// The intent holds one value for each input.
     pub fn check_intent(&self, intent: &Intent<'_>) -> Result<(), SpecError> {
-        if intent.inputs()?.len() != self.len()? {
+        if intent.intent_inputs()?.len() != self.len()? {
             return Err(SpecError::LengthMismatch);
         }
 

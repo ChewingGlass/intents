@@ -438,7 +438,7 @@ mod tests {
             Payers { fee: &Address([1; 32]), rent: &Address([1; 32]) },
         );
 
-        assert_eq!(Intent::parse(&short.intent).unwrap().inputs().unwrap().len(), 5);
+        assert_eq!(Intent::parse(&short.intent).unwrap().intent_inputs().unwrap().len(), 5);
         assert_eq!(bound.err(), Some(EngineError::WrongDocument));
     }
 

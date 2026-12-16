@@ -66,7 +66,7 @@ pub fn check_step_binding(binding: &StepBinding<'_>, step: &Intent<'_>) -> Resul
         return Err(BindingError::NotTheStep);
     }
 
-    if step.inputs()?.len() != inputs.len() {
+    if step.intent_inputs()?.len() != inputs.len() {
         return Err(BindingError::NotTheStep);
     }
 

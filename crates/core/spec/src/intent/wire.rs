@@ -1,26 +1,16 @@
-//! The intent document as it is stored. `begin_intent` takes these bytes as its instruction data.
+//! The intent's options and the flags that store them.
 
-use bytemuck::{Pod, Zeroable};
+use crate::layout::wire_flags;
+use crate::SpecError;
 
-use crate::{DocumentHeaderV1, DocumentIdV1, PoolRefV1, SpecError, Table, Text};
-
-/// Bit 0 once let an intent name an unapproved implementation. `from_flags` refuses it, so no
-/// intent can waive the approval that `begin_intent` checks.
-const NO_ASSERTIONS: u8 = 2;
-const NO_VERIFY_INTENT: u8 = 4;
-
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
-pub struct IntentDocV1 {
-    pub header: DocumentHeaderV1,
-    /// Exact versions. The service pins the ranges of the JSON intent at `prepare`.
-    pub interface: DocumentIdV1,
-    pub implementation: DocumentIdV1,
-    pub flags: u8,
-    /// One `Text` for each input of the interface, in interface order. Each range holds the
-    /// input in borsh, so an optional input starts with its tag.
-    pub inputs: Table<Text>,
-    pub pool: PoolRefV1,
+wire_flags! {
+    /// The opt-outs of the intent checks. Bit 0 once let an intent name an unapproved
+    /// implementation. No flag names it, so no intent can waive the approval that `begin_intent`
+    /// checks.
+    pub struct IntentFlags {
+        NO_ASSERTIONS = 2,
+        NO_VERIFY_INTENT = 4,
+    }
 }
 
 /// The intent options. The checks default to on, so the flags store the opt-outs and a zero byte is
@@ -39,20 +29,17 @@ impl Default for IntentOptions {
 }
 
 impl IntentOptions {
-    pub fn to_flags(self) -> u8 {
-        let flag = |set: bool, bit: u8| if set { bit } else { 0 };
-
-        flag(!self.assertions, NO_ASSERTIONS) | flag(!self.verify_intent, NO_VERIFY_INTENT)
+    pub fn to_flags(self) -> IntentFlags {
+        IntentFlags::empty()
+            .with(IntentFlags::NO_ASSERTIONS, !self.assertions)
+            .with(IntentFlags::NO_VERIFY_INTENT, !self.verify_intent)
     }
 
-    pub fn from_flags(flags: u8) -> Result<Self, SpecError> {
-        if flags & !(NO_ASSERTIONS | NO_VERIFY_INTENT) != 0 {
-            return Err(SpecError::BadCode);
-        }
+    pub fn from_flags(flags: IntentFlags) -> Result<Self, SpecError> {
+        let flags = flags.known()?;
+        let verify_intent = !flags.contains(IntentFlags::NO_VERIFY_INTENT);
 
-        let verify_intent = flags & NO_VERIFY_INTENT == 0;
-
-        Ok(Self { assertions: verify_intent && flags & NO_ASSERTIONS == 0, verify_intent })
+        Ok(Self { assertions: verify_intent && !flags.contains(IntentFlags::NO_ASSERTIONS), verify_intent })
     }
 }
 
@@ -61,24 +48,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn layout_is_pinned() {
-        assert_eq!(core::mem::size_of::<IntentDocV1>(), 156);
-    }
-
-    #[test]
     fn the_default_options_are_a_zero_byte() {
-        assert_eq!(IntentOptions::default().to_flags(), 0);
-        assert_eq!(IntentOptions::from_flags(0), Ok(IntentOptions::default()));
+        assert_eq!(IntentOptions::default().to_flags(), IntentFlags::empty());
+        assert_eq!(IntentOptions::from_flags(IntentFlags::empty()), Ok(IntentOptions::default()));
 
         let options = IntentOptions { assertions: false, verify_intent: false };
         assert_eq!(IntentOptions::from_flags(options.to_flags()), Ok(options));
-        assert_eq!(IntentOptions::from_flags(8), Err(SpecError::BadCode));
+        assert_eq!(IntentOptions::from_flags(IntentFlags::from_bits(8)), Err(SpecError::BadCode));
     }
 
     /// The guards need `verify_intent`, so turning it off turns them off too.
     #[test]
     fn no_verify_intent_means_no_assertions() {
-        let unverified = IntentOptions::from_flags(NO_VERIFY_INTENT).unwrap();
+        let unverified = IntentOptions::from_flags(IntentFlags::NO_VERIFY_INTENT).unwrap();
 
         assert_eq!(unverified, IntentOptions { assertions: false, verify_intent: false });
     }
@@ -86,6 +68,6 @@ mod tests {
     /// The bit that once waived approval is refused, so no intent can turn the check off (F44).
     #[test]
     fn no_flag_waives_approval() {
-        assert_eq!(IntentOptions::from_flags(1), Err(SpecError::BadCode));
+        assert_eq!(IntentOptions::from_flags(IntentFlags::from_bits(1)), Err(SpecError::BadCode));
     }
 }

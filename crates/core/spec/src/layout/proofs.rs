@@ -1,5 +1,5 @@
-//! Kani harnesses: for symbolic bytes, a table read, the derived accessors of an interface and of
-//! an implementation, and `parse_published` never panic, and each returns only a slice inside the
+//! Kani harnesses: for symbolic bytes, a table read, the derived accessors of each kind, and
+//! `parse_published` never panic, and each returns only a slice inside the
 //! bytes. The derived code of every kind is the same bounds-checked slice code, so these harnesses
 //! cover its shape. Each stored enum reads each value from one encoding only.
 
@@ -8,12 +8,12 @@ use bytemuck::{CheckedBitPattern, NoUninit};
 use super::{Checked, Table, Text};
 use crate::region::Region;
 use crate::wire::{Display, InputOrOutput, IntentCheckV1, InterfaceDoc, InterfaceReadV1, PostCondition};
-use crate::wire::{ImplementationDoc, InstructionV1, StepV1};
+use crate::wire::{ImplementationDoc, InstructionV1, IntentDoc, StepV1};
 use crate::ShieldedProtocol;
 use crate::{
     AddressSource, Applies, ComputeNode, Encoding, EventType, LandedSource, NameAddress, ProofSystem, Segment,
 };
-use crate::{Implementation, InputSource, Interface, RecipeKind, ValueRef, ValueType};
+use crate::{Implementation, InputSource, Intent, Interface, RecipeKind, ValueRef, ValueType};
 
 /// A read of `N` symbolic bytes as an `E` never panics, and a value that it reads writes back the
 /// same bytes, so one value has one encoding.
@@ -140,4 +140,26 @@ fn the_implementation_layout_check_never_panics() {
     let Ok(implementation) = Implementation::parse_published(&bytes) else { return };
 
     let _ = implementation.check_layout();
+}
+
+const INTENT_LEN: usize = core::mem::size_of::<IntentDoc>() + 16;
+
+#[kani::proof]
+#[kani::unwind(64)]
+fn the_intent_accessors_stay_inside_the_bytes() {
+    let bytes: [u8; INTENT_LEN] = kani::any();
+    let Ok(intent) = Intent::read(&bytes) else { return };
+
+    check(intent.intent_inputs(), &bytes);
+    check(intent.input(super::Index::new(kani::any())), &bytes);
+    check(intent.text(Text::from_bytes(kani::any())), &bytes);
+}
+
+#[kani::proof]
+#[kani::unwind(64)]
+fn the_intent_layout_check_never_panics() {
+    let bytes: [u8; INTENT_LEN] = kani::any();
+    let Ok(intent) = Intent::read(&bytes) else { return };
+
+    let _ = intent.check_layout();
 }

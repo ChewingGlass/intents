@@ -260,7 +260,7 @@ mod tests {
         let bytes = catalog.compile_intent(&fixture("intent")).unwrap().bytes;
         let intent = Intent::parse(&bytes).unwrap();
 
-        assert_eq!(intent.inputs().unwrap().len(), 6);
+        assert_eq!(intent.intent_inputs().unwrap().len(), 6);
         assert_eq!(intent.input(intents_spec::Index::new(5)).unwrap().first(), Some(&1));
 
         let documents = crate::IntentDocumentBytes { interface: &interface, implementation: &implementation };

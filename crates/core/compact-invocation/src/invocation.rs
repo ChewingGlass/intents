@@ -1,5 +1,5 @@
 use alloc::vec::Vec;
-use intents_spec::wire::{DocumentHeaderV1, DocumentIdV1, DocumentKind, ImplementationDoc, IntentDocV1, InterfaceDoc};
+use intents_spec::wire::{DocumentHeaderV1, DocumentIdV1, DocumentKind, ImplementationDoc, IntentDoc, InterfaceDoc};
 use intents_spec::{Address, Intent, SpecError};
 
 use crate::accounts::encode;
@@ -12,7 +12,7 @@ const INTENT_PREFIX_LEN: usize = 148;
 const _: () = {
     assert!(core::mem::size_of::<DocumentIdV1>() == ID_LEN);
     assert!(DocumentHeaderV1::LEN == 8);
-    assert!(core::mem::offset_of!(IntentDocV1, flags) == INTENT_PREFIX_LEN);
+    assert!(core::mem::offset_of!(IntentDoc, flags) == INTENT_PREFIX_LEN);
     assert!(core::mem::offset_of!(InterfaceDoc, id) == DocumentHeaderV1::LEN);
     assert!(core::mem::offset_of!(ImplementationDoc, id) == DocumentHeaderV1::LEN);
 };

@@ -1,18 +1,15 @@
-//! Writes documents for tests. An interface goes through its derived builder. The compiler crate is
-//! the real writer of the other kinds. The spec crate cannot depend on it, so these fixtures lay out
-//! the same bytes by hand.
+//! Writes documents for tests through the derived builders. The compiler crate is the real writer.
+//! The spec crate cannot depend on it, so these fixtures state the values by hand.
 
 use crate::Check;
-use bytemuck::{bytes_of, cast_slice, Pod};
 
 use crate::layout::{Index, Range};
 use crate::wire::{
     EventFieldV1, EventTypeV1, EventV1, ImplementationInputKindV1, ReadBindingV1, ReadInputV1, SourcedInputV1,
 };
 use crate::{
-    AccountV1, Address, AddressSource, AppliesV1, DocumentHeaderV1, DocumentKind, Encoding, ImplementationDoc, InputV1,
-    InstructionV1, IntentDocV1, LiteralV1, OutputBindingV1, OutputV1, PodU16, PoolRefV1, PostConditionV1, RecipeKind,
-    Segment, SegmentV1, Table, Text, ValueRef,
+    AccountV1, Address, AddressSource, AppliesV1, Encoding, ImplementationDoc, InputV1, InstructionV1, LiteralV1,
+    OutputBindingV1, OutputV1, PodU16, PostConditionV1, RecipeKind, Segment, SegmentV1, Text, ValueRef,
 };
 
 /// A byte pool that fixtures add text to.
@@ -244,8 +241,8 @@ impl InterfaceFixture {
 }
 
 pub(crate) struct IntentFixture {
-    pub(crate) inputs: Vec<Text>,
-    pub(crate) flags: u8,
+    pub(crate) intent_inputs: Vec<Text>,
+    pub(crate) flags: crate::IntentFlags,
     pool: Pool,
 }
 
@@ -253,7 +250,7 @@ impl IntentFixture {
     /// 100,000,000 base units from `from` to `to`, with no memo.
     pub(crate) fn token_transfer() -> Self {
         let mut pool = Pool::default();
-        let inputs = vec![
+        let intent_inputs = vec![
             pool.text(&[1; 32]),
             pool.text(&[2; 32]),
             pool.text(&[3; 32]),
@@ -261,57 +258,19 @@ impl IntentFixture {
             pool.text(&[0]),
         ];
 
-        Self { inputs, flags: 0, pool }
+        Self { intent_inputs, flags: crate::IntentFlags::empty(), pool }
     }
 
     pub(crate) fn build(&self) -> Vec<u8> {
-        let mut writer = Writer::new(core::mem::size_of::<IntentDocV1>());
-
-        let fixed = IntentDocV1 {
+        let builder = crate::layout::Builder::<crate::IntentDoc> {
+            interface: crate::DocumentIdV1::default(),
+            implementation: crate::DocumentIdV1::default(),
             flags: self.flags,
-            inputs: writer.table(&self.inputs),
-            pool: writer.pool(&self.pool),
-            ..IntentDocV1::default()
+            intent_inputs: &self.intent_inputs,
+            pool: &self.pool.bytes,
         };
-        let header = writer.header(DocumentKind::Intent);
 
-        writer.finish(&IntentDocV1 { header, ..fixed })
-    }
-}
-
-/// Lays out a fixed part, then each table in the order that the fixture adds it, then the pool.
-struct Writer {
-    bytes: Vec<u8>,
-    fixed_len: usize,
-}
-
-impl Writer {
-    fn new(fixed_len: usize) -> Self {
-        Self { bytes: vec![0; fixed_len], fixed_len }
-    }
-
-    fn table<T: bytemuck::NoUninit>(&mut self, entries: &[T]) -> Table<T> {
-        let table = Table::new(narrow(self.bytes.len()), u8::try_from(entries.len()).unwrap());
-        self.bytes.extend_from_slice(cast_slice(entries));
-
-        table
-    }
-
-    fn pool(&mut self, pool: &Pool) -> PoolRefV1 {
-        let range = PoolRefV1 { offset: pod_len(self.bytes.len()), len: pod_len(pool.bytes.len()) };
-        self.bytes.extend_from_slice(&pool.bytes);
-
-        range
-    }
-
-    fn header(&self, kind: DocumentKind) -> DocumentHeaderV1 {
-        DocumentHeaderV1::new(kind, self.bytes.len()).unwrap()
-    }
-
-    fn finish<T: Pod>(mut self, fixed: &T) -> Vec<u8> {
-        self.bytes[..self.fixed_len].copy_from_slice(bytes_of(fixed));
-
-        self.bytes
+        builder.build().unwrap()
     }
 }
 
@@ -331,10 +290,6 @@ fn input(name: Text, base: crate::BaseType, flags: u8, amount_mint: ValueRef) ->
         flags: crate::InputFlags::from_bits(flags),
         display: crate::layout::Checked::new(display),
     }
-}
-
-fn pod_len(len: usize) -> PodU16 {
-    PodU16::new(narrow(len))
 }
 
 fn narrow(len: usize) -> u16 {

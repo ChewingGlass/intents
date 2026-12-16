@@ -12,7 +12,6 @@ mod refs;
 #[allow(unsafe_code, reason = "the audited Pod impls of `Table<T>` and `Checked<E, N>`")]
 mod table_pod;
 mod tables;
-#[cfg(not(target_os = "solana"))]
 mod writer;
 mod zero;
 
@@ -25,10 +24,6 @@ pub use entry::{Entry, EntryField};
 pub(crate) use flags::wire_flags;
 pub use refs::{Index, Range, Reserved, Table, TableOf, Text};
 pub use tables::*;
-#[cfg(not(target_os = "solana"))]
-pub use writer::Overflow;
-#[cfg(not(target_os = "solana"))]
 pub(crate) use writer::Writer;
-#[cfg(not(target_os = "solana"))]
-pub use writer::{Buildable, Builder};
+pub use writer::{Buildable, Builder, Overflow};
 pub use zero::{Zero, Zero1, Zero10, Zero2, Zero3, Zero4, Zero5, Zero6, Zero7, Zero9};

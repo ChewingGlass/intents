@@ -1,5 +1,6 @@
-//! The offchain builder. It has one field for each declared field, so a writer that leaves one out
-//! does not compile. It lays out the tables in declaration order and the pool after them.
+//! The builder. It has one field for each declared field, so a writer that leaves one out does not
+//! compile. It lays out the tables in declaration order and the pool after them. `write_head`
+//! writes in place, so a program can build a document without an allocation.
 
 use proc_macro2::TokenStream;
 use quote::quote;
@@ -29,32 +30,50 @@ pub fn builder(document: &Document) -> TokenStream {
         }
     });
 
+    let entry_lens = document.tables().map(|table_field| {
+        let (ident, entry) = (&table_field.field.ident, &table_field.table.entry);
+        quote! { .saturating_add(core::mem::size_of_val::<[#entry]>(self.#ident)) }
+    });
+
     let doc = format!("`layout::Builder<{fixed}>`: each declared field but the frame. Each `Text` names `pool`.");
 
     quote! {
         #[doc = #doc]
-        #[cfg(not(target_os = "solana"))]
         pub struct #builder<'b> {
             #(#fields)*
             pub pool: &'b [u8],
         }
 
-        #[cfg(not(target_os = "solana"))]
         impl #builder<'_> {
-            /// The document's bytes, or the first value that does not fit its field.
-            pub fn build(&self) -> Result<alloc::vec::Vec<u8>, crate::layout::Overflow> {
-                let mut writer = crate::layout::Writer::new::<#fixed>();
+            /// The length of the fixed part and the tables, where the pool starts.
+            pub fn head_len(&self) -> usize {
+                core::mem::size_of::<#fixed>() #(#entry_lens)*
+            }
+
+            /// Writes the fixed part and the tables into `head`, which holds [`Self::head_len`]
+            /// bytes. The pool follows `head` in the document, and no allocation occurs.
+            pub fn write_head(&self, head: &mut [u8]) -> Result<(), crate::layout::Overflow> {
+                let mut writer = crate::layout::Writer::new::<#fixed>(head);
                 let header = crate::DocumentHeaderV1::default();
                 let pool = crate::PoolRefV1::default();
                 let fixed = #fixed { header, pool, reserved: crate::layout::Reserved::ZERO, #(#fills)* };
-                let pool = writer.pool(self.pool)?;
-                let header = writer.header(crate::DocumentKind::#kind)?;
+                let pool = writer.pool(self.pool.len())?;
+                let header = writer.header(crate::DocumentKind::#kind, self.pool.len())?;
 
-                Ok(writer.finish(&#fixed { header, pool, ..fixed }))
+                writer.finish(&#fixed { header, pool, ..fixed })
+            }
+
+            /// The document's bytes, or the first value that does not fit its field.
+            #[cfg(not(target_os = "solana"))]
+            pub fn build(&self) -> Result<alloc::vec::Vec<u8>, crate::layout::Overflow> {
+                let mut bytes = alloc::vec![0; self.head_len()];
+                self.write_head(&mut bytes)?;
+                bytes.extend_from_slice(self.pool);
+
+                Ok(bytes)
             }
         }
 
-        #[cfg(not(target_os = "solana"))]
         impl crate::layout::Buildable for #fixed {
             type Builder<'b> = #builder<'b>;
         }

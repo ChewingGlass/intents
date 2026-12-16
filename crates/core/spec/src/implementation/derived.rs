@@ -8,11 +8,12 @@ use bytemuck::bytes_of;
 
 use super::flow::StepValue;
 use super::view::Implementation;
-use crate::wire::PodU16;
-use crate::wire::{DocumentHeaderV1, DocumentIdV1, DocumentKind, IntentDocV1, SemverV1};
-use crate::{Intent, PoolRefV1, SpecError, Table, Text, ValueRef};
+use crate::layout::Builder;
+use crate::limits::INTENT_INPUTS;
+use crate::wire::{DocumentIdV1, IntentDoc, SemverV1};
+use crate::{Intent, SpecError, Text, ValueRef};
 
-const FIXED_LEN: usize = core::mem::size_of::<IntentDocV1>();
+const FIXED_LEN: usize = core::mem::size_of::<IntentDoc>();
 const POOL_REF_LEN: usize = core::mem::size_of::<Text>();
 
 /// The exact versions of a step's interface and implementation.
@@ -65,49 +66,39 @@ impl DerivedStepIntent<'_> {
         Ok(FIXED_LEN.saturating_add(count.saturating_mul(POOL_REF_LEN)).saturating_add(pool))
     }
 
-    /// Writes the intent into `out`, which must hold exactly [`Self::byte_len`] bytes.
+    /// Writes the intent into `out`, which must hold exactly [`Self::byte_len`] bytes. The pool
+    /// goes in place first, and then the generated writer writes the fixed part and the table.
     pub fn write(&self, out: &mut [u8]) -> Result<(), SpecError> {
-        let count = self.inputs().count();
-        let table_len = count.checked_mul(POOL_REF_LEN).ok_or(SpecError::OutOfBounds)?;
-        let pool_start = FIXED_LEN.checked_add(table_len).ok_or(SpecError::OutOfBounds)?;
-        let (fixed, rest) = out.split_at_mut_checked(FIXED_LEN).ok_or(SpecError::Truncated)?;
-        let (table, pool) = rest.split_at_mut_checked(table_len).ok_or(SpecError::Truncated)?;
+        let count = self.flow.inputs_of_step(self.step, false)?.len();
+        let mut texts = [Text::default(); INTENT_INPUTS];
+        let texts = texts.get_mut(..count).ok_or(SpecError::TooLarge)?;
+        let pool_start = FIXED_LEN.checked_add(core::mem::size_of_val(texts)).ok_or(SpecError::OutOfBounds)?;
+        let (head, pool) = out.split_at_mut_checked(pool_start).ok_or(SpecError::Truncated)?;
 
-        let mut at = 0usize;
-        for (input, entry) in self.inputs().zip(table.as_chunks_mut::<POOL_REF_LEN>().0) {
+        let pool_len = self.inputs().zip(texts.iter_mut()).try_fold(0usize, |at, (input, text)| {
             let input = input?;
             let end = at.checked_add(input.len()).ok_or(SpecError::OutOfBounds)?;
             pool.get_mut(at..end).ok_or(SpecError::Truncated)?.copy_from_slice(input);
-            entry.copy_from_slice(bytes_of(&Text::new(narrow(at)?, narrow(input.len())?)));
-            at = end;
-        }
+            *text = Text::new(narrow(at)?, narrow(input.len())?);
 
-        if at != pool.len() {
+            Ok::<_, SpecError>(end)
+        })?;
+
+        if pool_len != pool.len() {
             return Err(SpecError::LengthMismatch);
         }
 
-        fixed.copy_from_slice(bytes_of(&self.fixed(count, pool_start, out_len(pool_start, at)?)?));
-
-        Ok(())
-    }
-
-    fn fixed(&self, count: usize, pool_start: usize, total: usize) -> Result<IntentDocV1, SpecError> {
-        let flow = self.flow;
-        let named = flow.step(self.step)?;
+        let named = self.flow.step(self.step)?;
         let pinned = |id: &DocumentIdV1, version: SemverV1| DocumentIdV1 { version, ..*id };
-        let header = DocumentHeaderV1::new(DocumentKind::Intent, total)?;
-
-        Ok(IntentDocV1 {
-            header,
+        let builder = Builder::<IntentDoc> {
             interface: pinned(&named.interface.id, self.versions.interface),
             implementation: pinned(&named.implementation.id, self.versions.implementation),
             flags: self.flow_intent.options()?.to_flags(),
-            inputs: Table::new(narrow(FIXED_LEN)?, u8::try_from(count).map_err(|_| SpecError::OutOfBounds)?),
-            pool: PoolRefV1 {
-                offset: pod16(pool_start)?,
-                len: pod16(total.checked_sub(pool_start).ok_or(SpecError::OutOfBounds)?)?,
-            },
-        })
+            intent_inputs: texts,
+            pool,
+        };
+
+        builder.write_head(head).map_err(|_| SpecError::OutOfBounds)
     }
 
     /// The value of each step input, in the step's order.
@@ -128,14 +119,6 @@ impl DerivedStepIntent<'_> {
 
         self.flow.step_value_bytes(&self.flow_intent, value)?.ok_or(SpecError::BadRecipe)
     }
-}
-
-fn out_len(pool_start: usize, pool_len: usize) -> Result<usize, SpecError> {
-    pool_start.checked_add(pool_len).ok_or(SpecError::OutOfBounds)
-}
-
-fn pod16(value: usize) -> Result<PodU16, SpecError> {
-    narrow(value).map(PodU16::new)
 }
 
 fn narrow(value: usize) -> Result<u16, SpecError> {

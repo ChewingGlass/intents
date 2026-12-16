@@ -126,7 +126,7 @@ impl<'a, T: CheckedPart> DocumentView<'a, T> {
 
 impl<'a, T: FixedPart> DocumentView<'a, T> {
     /// Checks the header and reads the fixed part.
-    fn read(bytes: &'a [u8]) -> Result<Self, SpecError> {
+    pub(crate) fn read(bytes: &'a [u8]) -> Result<Self, SpecError> {
         let header: &DocumentHeaderV1 = Region::new(bytes).fixed(0)?;
         header.check(T::KIND, bytes.len())?;
 

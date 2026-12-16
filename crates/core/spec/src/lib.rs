@@ -134,7 +134,7 @@ pub mod wire {
         ReadBindingV1,
     };
     pub use crate::implementation::{EventFieldV1, EventFilterV1, EventTypeV1, EventV1, LandedV1, OutcomeV1};
-    pub use crate::intent::IntentDocV1;
+    pub use crate::intent::{IntentDoc, IntentFlags};
     pub use crate::interface::{Display, InputFlags, InterfaceFlags, OutputFlags};
     pub use crate::interface::{
         InputKindV1, InputOrOutput, InputV1, InterfaceDoc, InterfaceReadV1, LandedOutputV1, OutputV1, ReadInputV1,
