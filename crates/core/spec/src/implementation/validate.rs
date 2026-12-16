@@ -18,7 +18,7 @@ use crate::wire::{
     ComputeNodeV1, EventFieldV1, EventFilterV1, EventTypeV1, EventV1, InputKindV1, InputSourceV1, LandedV1, OutcomeV1,
     ReadBindingV1, ReadInputV1,
 };
-use crate::{InputTable, PoolRefV1, PostConditionV1, SpecError, Stater, TableRefV1, ValueRef};
+use crate::{InputTable, PostConditionV1, SpecError, Stater, Text, ValueRef};
 
 impl<'a> Implementation<'a> {
     /// Reads an implementation with the checks of `publish`, which skip what the client hints hold.
@@ -75,7 +75,7 @@ impl<'a> Implementation<'a> {
     fn check_hint_tables(&self) -> Result<(), SpecError> {
         let fixed = self.fixed();
 
-        self.table::<PoolRefV1>(fixed.applies_messages)?;
+        self.table::<Text>(fixed.applies_messages)?;
         self.table::<EventV1>(fixed.events)?;
         self.table::<EventFieldV1>(fixed.event_fields)?;
         self.table::<EventTypeV1>(fixed.event_types)?;
@@ -164,9 +164,14 @@ impl<'a> Implementation<'a> {
     fn validate_recipe_parts(&self) -> Result<(), SpecError> {
         let fixed = self.fixed();
         let recipe = self.recipe()?;
-        let empty = |tables: &[TableRefV1]| tables.iter().all(|table| table.count == 0);
-        let flow_tables = [fixed.steps, fixed.step_inputs, fixed.outcomes, fixed.outcome_outputs, fixed.event_filters];
-        let flow_unused = empty(&flow_tables) && fixed.flow_max_tier == 0;
+        let flow_counts = [
+            fixed.steps.count(),
+            fixed.step_inputs.count(),
+            fixed.outcomes.count(),
+            fixed.outcome_outputs.count(),
+            fixed.event_filters.count(),
+        ];
+        let flow_unused = flow_counts.iter().all(|count| *count == 0) && fixed.flow_max_tier == 0;
         let shielded_unused = fixed.shielded == ImplementationDocV1::default().shielded;
 
         if (recipe != RecipeKind::Flow && !flow_unused) || (recipe != RecipeKind::Shielded && !shielded_unused) {
@@ -200,7 +205,7 @@ impl<'a> Implementation<'a> {
         let instructions = self.instructions()?;
         let pool = instructions.first().map(|instruction| instruction.program);
         let entries_fit = instructions.iter().enumerate().try_fold(true, |fit, (index, instruction)| {
-            let segments = instruction.segments.count;
+            let segments = instruction.segments.count();
             let segments_fit = match self.shielded_entry(index)? {
                 Some(ShieldedEntry::Note) => segments >= 2,
                 Some(ShieldedEntry::Deposit | ShieldedEntry::Withdrawal) => segments == 2,
@@ -208,7 +213,7 @@ impl<'a> Implementation<'a> {
             };
 
             Ok::<_, SpecError>(
-                fit && Some(instruction.program) == pool && instruction.accounts.count == 1 && segments_fit,
+                fit && Some(instruction.program) == pool && instruction.accounts.count() == 1 && segments_fit,
             )
         })?;
 
@@ -308,7 +313,7 @@ fn check_input(counts: Counts, value: ValueRef) -> Result<(), SpecError> {
 mod tests {
     use crate::test_support::Fixture;
     use crate::{
-        AccountSourceKind, CheckKind, Implementation, ImplementationDocV1, InstructionV1, PostConditionV1, RangeV1,
+        AccountSourceKind, CheckKind, Implementation, ImplementationDocV1, InstructionV1, PostConditionV1, Range,
         RecipeKind, SpecError, ValueRefV1,
     };
 
@@ -318,8 +323,7 @@ mod tests {
         let mut bytes = Fixture::system_transfer().build();
         let end = u16::try_from(bytes.len()).unwrap();
         let fixed: &mut ImplementationDocV1 = bytemuck::from_bytes_mut(&mut bytes[..size_of::<ImplementationDocV1>()]);
-        fixed.compute_nodes.offset = crate::PodU16::new(end);
-        fixed.compute_nodes.count = 1;
+        fixed.compute_nodes = crate::Table::new(end, 1);
 
         assert_eq!(Implementation::parse_without_hints(&bytes).err(), Some(SpecError::OutOfBounds));
     }
@@ -332,12 +336,12 @@ mod tests {
         let condition = PostConditionV1 {
             check: CheckKind::NoOtherOutflows.into(),
             args: [input, none, none],
-            programs: RangeV1::default(),
+            programs: Range::default(),
         };
         fixture.post_conditions = vec![condition];
         assert!(Implementation::parse(&fixture.build()).is_ok());
 
-        fixture.post_conditions = vec![PostConditionV1 { programs: RangeV1 { first: 0, count: 1 }, ..condition }];
+        fixture.post_conditions = vec![PostConditionV1 { programs: Range::new(0, 1), ..condition }];
         assert_eq!(Implementation::parse(&fixture.build()).err(), Some(SpecError::BadCode));
     }
 
@@ -363,11 +367,8 @@ mod tests {
     fn refuses_a_program_recipe_with_two_instructions() {
         let mut fixture = Fixture::system_transfer();
         fixture.recipe = RecipeKind::Program;
-        let instruction = InstructionV1 {
-            program: 2,
-            accounts: RangeV1 { first: 0, count: 2 },
-            segments: RangeV1 { first: 0, count: 2 },
-        };
+        let instruction =
+            InstructionV1 { program: crate::Index::new(2), accounts: Range::new(0, 2), segments: Range::new(0, 2) };
         fixture.instructions = vec![instruction, instruction];
 
         assert_eq!(Implementation::parse(&fixture.build()).err(), Some(SpecError::BadRecipe));

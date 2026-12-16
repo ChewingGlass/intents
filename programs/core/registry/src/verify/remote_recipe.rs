@@ -35,8 +35,8 @@ pub fn check_programs(recipe: &Recipe<'_>, span: &[SpanInstruction<'_>]) -> Resu
         .iter()
         .filter(|condition| condition.check == u8::from(CheckKind::InvokesOnly))
         .map(|condition| {
-            let first = usize::from(condition.programs.first);
-            let end = first.checked_add(usize::from(condition.programs.count)).ok_or(RegistryError::BadDocument)?;
+            let first = usize::from(condition.programs.first());
+            let end = first.checked_add(usize::from(condition.programs.count())).ok_or(RegistryError::BadDocument)?;
 
             addresses.get(first..end).ok_or_else(|| RegistryError::BadDocument.into())
         })

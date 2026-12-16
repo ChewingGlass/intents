@@ -43,8 +43,8 @@ impl Counts {
     }
 }
 
-pub(crate) fn check_index(index: u8, len: usize) -> Result<(), SpecError> {
-    if usize::from(index) >= len {
+pub(crate) fn check_index(index: impl Into<u8>, len: usize) -> Result<(), SpecError> {
+    if usize::from(index.into()) >= len {
         return Err(SpecError::BadIndex);
     }
 

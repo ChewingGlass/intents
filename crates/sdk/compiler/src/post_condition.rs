@@ -3,7 +3,9 @@
 //! The renderer words each guarantee from its check. A `mint` can be an address, such as SOL's, in
 //! place of a reference, and an amount can be a decimal, such as `"max": "0"`.
 
-use intents_spec::wire::{LiteralV1, PostConditionV1, RangeV1, ValueRefV1};
+use intents_spec::layout::Addresses;
+use intents_spec::wire::{LiteralV1, PostConditionV1, ValueRefV1};
+use intents_spec::Range;
 use intents_spec::{Address, BaseType, CheckKind, Stater, ValueSource, ValueType};
 
 use crate::diagnostic::{Code, Diagnostic};
@@ -127,7 +129,7 @@ pub fn read_post_condition(
                     *held = value;
                 }
             }
-            Slot::Delegate => condition.programs = RangeV1 { first: value.source, count: value.index },
+            Slot::Delegate => condition.programs = Range::new(value.source, value.index),
         });
     }
 
@@ -245,7 +247,7 @@ fn literal_amount(node: &Node<'_>, text: &str, literals: &mut Literals<'_>, sink
     Some(ValueRefV1 { source: ValueSource::Literal.into(), index })
 }
 
-fn read_programs(body: &Node<'_>, addresses: &mut AddressTable, sink: &mut Sink) -> Option<RangeV1> {
+fn read_programs(body: &Node<'_>, addresses: &mut AddressTable, sink: &mut Sink) -> Option<Range<Addresses>> {
     let programs = body.array(sink)?;
     let parsed: Vec<Option<Address>> = programs
         .iter()

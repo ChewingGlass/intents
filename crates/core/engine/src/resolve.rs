@@ -1,9 +1,11 @@
 //! Derives the address of each account of a recipe. One pass derives every account that the chain's
 //! data allows, and names the accounts whose data the next pass needs.
 
-use intents_spec::wire::{AccountV1, NameV1, RangeV1};
+use intents_spec::layout::Seeds;
+use intents_spec::wire::{AccountV1, NameV1};
 #[cfg(not(target_os = "solana"))]
 use intents_spec::ComputeNode;
+use intents_spec::Range;
 #[cfg(not(target_os = "solana"))]
 use intents_spec::StatedSigners;
 use intents_spec::{Address, AddressSource, Segment, SpecError};
@@ -315,7 +317,7 @@ impl<C: Chain> Context<'_, C> {
         pda::find(parts, program).map(|found| found.address).ok_or(EngineError::BadStatedSigner)
     }
 
-    fn pda(&self, program: &Address, seeds: RangeV1, account: u8) -> Result<Derived, EngineError> {
+    fn pda(&self, program: &Address, seeds: Range<Seeds>, account: u8) -> Result<Derived, EngineError> {
         let bad_seeds = EngineError::BadSeeds { account };
         let seeds = self.documents.implementation.seeds(seeds)?;
         let mut parts = [Bytes::EMPTY; MAX_SEEDS];

@@ -5,7 +5,7 @@
 //! `transferFeeConfig`. Each takes an optional `message` that a client shows when the check fails.
 //! An owner hint names an input or an account of the recipe, such as a PDA of the input.
 
-use intents_spec::wire::{AppliesV1, PoolRefV1, ValueRefV1};
+use intents_spec::wire::{AppliesV1, Text, ValueRefV1};
 use intents_spec::{AppliesKind, ValueRef, ValueSource};
 
 use super::Build;
@@ -28,7 +28,7 @@ pub(super) struct AccountHint {
 /// A check and its message, or the default for none.
 struct Hint {
     applies: AppliesV1,
-    message: PoolRefV1,
+    message: Text,
 }
 
 impl Build<'_, '_> {
@@ -44,12 +44,12 @@ impl Build<'_, '_> {
             }
         }
 
-        if self.applies_messages.iter().all(|message| *message == PoolRefV1::default()) {
+        if self.applies_messages.iter().all(|message| *message == Text::default()) {
             self.applies_messages.clear();
         }
     }
 
-    pub(super) fn applies_messages(&self) -> &[PoolRefV1] {
+    pub(super) fn applies_messages(&self) -> &[Text] {
         &self.applies_messages
     }
 
@@ -86,7 +86,7 @@ impl Build<'_, '_> {
     }
 
     /// A message is plain text that a person reads, with no placeholder.
-    fn read_message(&mut self, node: &Node<'_>) -> Option<PoolRefV1> {
+    fn read_message(&mut self, node: &Node<'_>) -> Option<Text> {
         let text = node.str(self.sink)?;
 
         if text.is_empty() || !intents_spec::text::signable_literal(text.as_bytes()) {

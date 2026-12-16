@@ -1,7 +1,9 @@
 //! Post conditions, which interfaces and implementations write the same way. An amount that names a
 //! literal is the literal's decimal.
 
-use intents_spec::wire::{PostConditionV1, RangeV1, ValueRefV1};
+use intents_spec::layout::Addresses;
+use intents_spec::wire::{PostConditionV1, ValueRefV1};
+use intents_spec::Range;
 use intents_spec::{CheckKind, SpecError, ValueRef, ValueSource};
 use serde_json::{Map, Value};
 
@@ -72,9 +74,9 @@ fn arguments(
     Ok(Value::Object(entries))
 }
 
-fn program_list(programs: RangeV1, names: &Names<'_>) -> Result<Value, DecompileError> {
-    let first = usize::from(programs.first);
-    let end = first.saturating_add(usize::from(programs.count));
+fn program_list(programs: Range<Addresses>, names: &Names<'_>) -> Result<Value, DecompileError> {
+    let first = usize::from(programs.first());
+    let end = first.saturating_add(usize::from(programs.count()));
     let programs = names.addresses.get(first..end).ok_or(SpecError::OutOfBounds)?;
 
     Ok(Value::Array(programs.iter().map(|program| Value::from(base58(program))).collect()))

@@ -12,7 +12,8 @@ use bytemuck::{Pod, Zeroable};
 
 use super::view::Implementation;
 use crate::counts::Counts;
-use crate::{Place, PodU16, PodU64, PoolRefV1, RangeV1, SpecError, ValueRef, ValueRefV1};
+use crate::layout::{Authorities, Range};
+use crate::{Place, PodU16, PodU64, SpecError, Text, ValueRef, ValueRefV1};
 
 /// The most bytes of a data prefix and of a discriminator.
 pub const MAX_MATCH_BYTES: usize = 8;
@@ -30,21 +31,21 @@ pub const KEY_BYTES: u16 = 32;
 pub struct FunderSlotV1 {
     pub program: ValueRefV1,
     pub account: u8,
-    pub data_prefix: PoolRefV1,
+    pub data_prefix: Text,
     pub prefund_lamports: PodU64,
 }
 
 /// The accounts that `owner` owns whose data starts with `discriminator`, and is `data_len` bytes
-/// long when `data_len` is not zero. `authorities` is a range of the authorities table. `name` is
-/// what a guarantee calls the kind, such as `Kamino obligation`.
+/// long when `data_len` is not zero. `name` is what a guarantee calls the kind, such as `Kamino
+/// obligation`.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
 pub struct AccountKindV1 {
-    pub name: PoolRefV1,
+    pub name: Text,
     pub owner: ValueRefV1,
-    pub discriminator: PoolRefV1,
+    pub discriminator: Text,
     pub data_len: PodU16,
-    pub authorities: RangeV1,
+    pub authorities: Range<Authorities>,
 }
 
 /// A 32-byte key at `offset`. A `tag` that is not empty sits just before the key, and the key is
@@ -53,7 +54,7 @@ pub struct AccountKindV1 {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
 pub struct AuthorityV1 {
     pub offset: PodU16,
-    pub tag: PoolRefV1,
+    pub tag: Text,
 }
 
 const _: () = assert!(core::mem::size_of::<FunderSlotV1>() == 15);

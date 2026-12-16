@@ -3,25 +3,25 @@ use bytemuck::{Pod, Zeroable};
 use crate::code::wire_code;
 use crate::{PodU16, SpecError};
 
-/// A byte range of the pool, from the start of the pool.
+/// A byte range of a document, such as its pool. An entry names bytes of the pool with a `Text`.
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Pod, Zeroable)]
 pub struct PoolRefV1 {
     pub offset: PodU16,
     pub len: PodU16,
 }
 
-/// A table of `count` fixed-size entries, from the start of the document.
+/// The bytes of a `Table`.
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Pod, Zeroable)]
 pub struct TableRefV1 {
     pub offset: PodU16,
     pub count: u8,
 }
 
-/// A run of `count` entries of another table, starting at `first`.
+/// The bytes of a `Range`.
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Pod, Zeroable)]
 pub struct RangeV1 {
     pub first: u8,
     pub count: u8,
@@ -159,29 +159,6 @@ impl ValueRef {
     }
 }
 
-impl RangeV1 {
-    /// The entries `first..end` of a table, when both fit a `u8`.
-    #[cfg(not(target_os = "solana"))]
-    pub fn try_new(first: usize, end: usize) -> Result<Self, SpecError> {
-        let count = end.checked_sub(first).ok_or(SpecError::OutOfBounds)?;
-        let narrow = |value: usize| u8::try_from(value).map_err(|_| SpecError::OutOfBounds);
-
-        Ok(Self { first: narrow(first)?, count: narrow(count)? })
-    }
-
-    /// The range as indexes of a table with `len` entries.
-    pub(crate) fn within(self, len: usize) -> Result<core::ops::Range<usize>, SpecError> {
-        let start = usize::from(self.first);
-        let end = start.checked_add(usize::from(self.count)).ok_or(SpecError::OutOfBounds)?;
-
-        if end > len {
-            return Err(SpecError::OutOfBounds);
-        }
-
-        Ok(start..end)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -214,20 +191,5 @@ mod tests {
         .map(u8::from);
 
         assert_eq!(codes, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
-    }
-
-    #[test]
-    fn a_range_fits_its_two_bytes_or_fails() {
-        assert_eq!(RangeV1::try_new(3, 5), Ok(RangeV1 { first: 3, count: 2 }));
-        assert_eq!(RangeV1::try_new(255, 256), Ok(RangeV1 { first: 255, count: 1 }));
-        assert_eq!(RangeV1::try_new(256, 257), Err(SpecError::OutOfBounds));
-        assert_eq!(RangeV1::try_new(0, 256), Err(SpecError::OutOfBounds));
-        assert_eq!(RangeV1::try_new(5, 3), Err(SpecError::OutOfBounds));
-    }
-
-    #[test]
-    fn range_stays_inside_its_table() {
-        assert_eq!(RangeV1 { first: 1, count: 2 }.within(3), Ok(1..3));
-        assert_eq!(RangeV1 { first: 2, count: 2 }.within(3), Err(SpecError::OutOfBounds));
     }
 }

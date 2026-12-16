@@ -2,7 +2,7 @@
 //! and writes each input in borsh, in interface order. An intent is the operation only. The plan
 //! that holds it names the payers, the cluster, and the priority fee (`plan.rs`).
 
-use intents_spec::wire::{DocumentKind, IntentDocV1, PoolRefV1};
+use intents_spec::wire::{DocumentKind, IntentDocV1, Text};
 use intents_spec::{BaseType, Intent, IntentOptions};
 use serde_json::Value;
 
@@ -246,7 +246,7 @@ fn read_options(node: &Node<'_>, sink: &mut Sink) -> Option<IntentOptions> {
 
 fn write(fixed: IntentDocV1, inputs: &[Vec<u8>], sink: &mut Sink) -> Option<Vec<u8>> {
     let mut pool = Pool::default();
-    let ranges: Vec<PoolRefV1> = inputs.iter().map(|input| pool.add(input)).collect();
+    let ranges: Vec<Text> = inputs.iter().map(|input| pool.add(input)).collect();
     limits::check(sink, "/inputs", "bytes of inputs", pool.len(), limits::POOL_BYTES);
 
     let mut writer = Writer::new::<IntentDocV1>();

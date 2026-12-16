@@ -117,7 +117,7 @@ pub(crate) fn builder_program(recipe: &Recipe<'_>) -> Option<Address> {
     let call = implementation.instructions().ok()?.first()?;
 
     (implementation.recipe().ok()? == intents_spec::RecipeKind::Program)
-        .then(|| recipe.address(call.program).copied())
+        .then(|| recipe.address(call.program.into()).copied())
         .flatten()
 }
 

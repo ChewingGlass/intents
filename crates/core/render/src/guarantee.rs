@@ -12,8 +12,10 @@ use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
 use intents_engine::Chain;
+use intents_spec::layout::Addresses;
 use intents_spec::mint::{NATIVE_MINT, NATIVE_MINT_DECIMALS};
-use intents_spec::wire::{PostConditionV1, RangeV1};
+use intents_spec::wire::PostConditionV1;
+use intents_spec::Range;
 use intents_spec::{Address, Check, RecipeKind, SpecError, REGISTRY_PROGRAM};
 
 use crate::template::{base58, with_decimals};
@@ -238,10 +240,10 @@ impl<C: Chain> Values<'_, '_, C> {
 
     /// Other programs, such as the registry, also run at the top level of the transaction, so the
     /// sentence names the intent's instructions.
-    fn invokes_only(&self, programs: RangeV1) -> Result<String, RenderError> {
+    fn invokes_only(&self, programs: Range<Addresses>) -> Result<String, RenderError> {
         let addresses = self.recipe.implementation().addresses()?;
-        let start = usize::from(programs.first);
-        let end = start.saturating_add(usize::from(programs.count));
+        let start = usize::from(programs.first());
+        let end = start.saturating_add(usize::from(programs.count()));
         let programs = addresses.get(start..end).ok_or(SpecError::BadIndex)?;
         let names: Vec<String> = programs.iter().map(|program| self.program_name(program)).collect();
 

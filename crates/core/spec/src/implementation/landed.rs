@@ -9,12 +9,12 @@ use bytemuck::{Pod, Zeroable};
 
 #[cfg(not(target_os = "solana"))]
 use super::view::Implementation;
+use crate::layout::{EventFields, EventFilters, Events, Index, OutcomeOutputs, Range};
 #[cfg(not(target_os = "solana"))]
 use crate::{
-    code::wire_code, counts::check_index, payload::require_zero, BaseType, Place, PodU16, SpecError, ValueRef,
-    ValueSource,
+    code::wire_code, counts::check_index, payload::require_zero, BaseType, Place, SpecError, ValueRef, ValueSource,
 };
-use crate::{PoolRefV1, RangeV1, ValueRefV1};
+use crate::{Text, ValueRefV1};
 
 /// Joins the fields of a binding whose values add up, such as `available+disinvested`.
 pub const PATH_SEPARATOR: u8 = b'+';
@@ -33,17 +33,16 @@ pub struct EventLayout<'a> {
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
 pub struct EventV1 {
-    pub name: PoolRefV1,
+    pub name: Text,
     pub program: ValueRefV1,
     pub discriminator: [u8; 8],
-    /// A range of the event fields table.
-    pub fields: RangeV1,
+    pub fields: Range<EventFields>,
 }
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
 pub struct EventFieldV1 {
-    pub name: PoolRefV1,
+    pub name: Text,
     /// An index of the event types table.
     pub field_type: u8,
 }
@@ -70,7 +69,7 @@ pub struct LandedV1 {
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
 pub struct EventFilterV1 {
-    pub path: PoolRefV1,
+    pub path: Text,
     pub value: ValueRefV1,
 }
 
@@ -79,13 +78,13 @@ pub struct EventFilterV1 {
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
 pub struct OutcomeV1 {
-    pub name: PoolRefV1,
-    pub event: u8,
-    /// A range of the event filters table. At least one filter names an address field.
-    pub filters: RangeV1,
-    pub message: PoolRefV1,
-    /// A range of the outcome outputs table, whose bindings read the outcome's event.
-    pub outputs: RangeV1,
+    pub name: Text,
+    pub event: Index<Events>,
+    /// At least one filter names an address field.
+    pub filters: Range<EventFilters>,
+    pub message: Text,
+    /// The bindings that read the outcome's event.
+    pub outputs: Range<OutcomeOutputs>,
 }
 
 #[cfg(not(target_os = "solana"))]
@@ -112,7 +111,7 @@ wire_code! {
 #[cfg(not(target_os = "solana"))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LandedSource {
-    Sum { event: u8, path: PoolRefV1 },
+    Sum { event: u8, path: Text },
     Increase { owner: ValueRef, mint: ValueRef },
     Decrease { owner: ValueRef, mint: ValueRef },
 }
@@ -156,8 +155,8 @@ fn scalar(base: BaseType) -> Result<BaseType, SpecError> {
 #[cfg(not(target_os = "solana"))]
 impl LandedV1 {
     pub fn new(output: u8, source: LandedSource) -> Self {
-        let event_payload = |event: u8, path: PoolRefV1| {
-            let (PodU16([offset_low, offset_high]), PodU16([len_low, len_high])) = (path.offset, path.len);
+        let event_payload = |event: u8, path: Text| {
+            let [offset_low, offset_high, len_low, len_high] = path.to_bytes();
 
             [event, offset_low, offset_high, len_low, len_high, 0]
         };
@@ -177,7 +176,7 @@ impl LandedV1 {
 
     pub fn source(&self) -> Result<LandedSource, SpecError> {
         let [first, second, third, fourth, fifth, sixth] = self.payload;
-        let path = PoolRefV1 { offset: PodU16([second, third]), len: PodU16([fourth, fifth]) };
+        let path = Text::from_bytes([second, third, fourth, fifth]);
         let owner = ValueRef::from_bytes([first, second]);
         let mint = ValueRef::from_bytes([third, fourth]);
 
@@ -201,7 +200,7 @@ impl<'a> EventLayout<'a> {
         self.types.get(usize::from(index)).ok_or(SpecError::BadIndex)?.decode()
     }
 
-    pub fn fields(&self, fields: RangeV1) -> Result<&'a [EventFieldV1], SpecError> {
+    pub fn fields(&self, fields: Range<EventFields>) -> Result<&'a [EventFieldV1], SpecError> {
         self.fields.get(fields.within(self.fields.len())?).ok_or(SpecError::OutOfBounds)
     }
 
@@ -210,7 +209,7 @@ impl<'a> EventLayout<'a> {
     }
 
     /// The field that `name` names among `fields`, and its position among them.
-    pub fn field(&self, fields: RangeV1, name: &[u8]) -> Result<(usize, &'a EventFieldV1), SpecError> {
+    pub fn field(&self, fields: Range<EventFields>, name: &[u8]) -> Result<(usize, &'a EventFieldV1), SpecError> {
         let fields = self.fields(fields)?;
         let mut named = fields.iter().enumerate().filter(|(_, field)| self.field_name(field).ok() == Some(name));
 
@@ -218,7 +217,7 @@ impl<'a> EventLayout<'a> {
     }
 
     /// The type of the field that `name` names among `fields`.
-    pub fn field_type(&self, fields: RangeV1, name: &[u8]) -> Result<BaseType, SpecError> {
+    pub fn field_type(&self, fields: Range<EventFields>, name: &[u8]) -> Result<BaseType, SpecError> {
         self.event_type(self.field(fields, name)?.1.field_type)
     }
 }
@@ -242,7 +241,7 @@ impl<'a> Implementation<'a> {
         self.table(self.fixed().landed)
     }
 
-    pub fn event_filters(&self, filters: RangeV1) -> Result<&'a [EventFilterV1], SpecError> {
+    pub fn event_filters(&self, filters: Range<EventFilters>) -> Result<&'a [EventFilterV1], SpecError> {
         let table: &'a [EventFilterV1] = self.table(self.fixed().event_filters)?;
 
         table.get(filters.within(table.len())?).ok_or(SpecError::OutOfBounds)
@@ -268,7 +267,7 @@ impl<'a> Implementation<'a> {
     }
 
     /// The type of the field that `name` names among `fields`.
-    pub fn event_field_type(&self, fields: RangeV1, name: &[u8]) -> Result<BaseType, SpecError> {
+    pub fn event_field_type(&self, fields: Range<EventFields>, name: &[u8]) -> Result<BaseType, SpecError> {
         self.event_layout()?.field_type(fields, name)
     }
 
@@ -339,7 +338,7 @@ impl<'a> Implementation<'a> {
         self.text(outcome.name)?;
         self.outcome_message(outcome)?.parts().try_for_each(|part| part.map(|_| ()))?;
 
-        let fields = self.events()?.get(usize::from(outcome.event)).ok_or(SpecError::BadIndex)?.fields;
+        let fields = self.entry(outcome.event)?.fields;
         let addresses = self.event_filters(outcome.filters)?.iter().try_fold(0usize, |addresses, filter| {
             super::flow::check_step_value(ValueRef::try_from(filter.value)?, literals)?;
             let base = self.event_field_type(fields, self.text(filter.path)?)?;
@@ -353,7 +352,7 @@ impl<'a> Implementation<'a> {
         }
 
         outputs.iter().try_for_each(|binding| match binding.source()? {
-            LandedSource::Sum { event, .. } if event == outcome.event => self.check_landed(binding),
+            LandedSource::Sum { event, .. } if event == u8::from(outcome.event) => self.check_landed(binding),
             LandedSource::Sum { .. } | LandedSource::Increase { .. } | LandedSource::Decrease { .. } => {
                 Err(SpecError::BadRecipe)
             }
@@ -397,7 +396,7 @@ mod tests {
 
     #[test]
     fn a_landed_source_decodes_back() {
-        let path = PoolRefV1 { offset: PodU16::new(513), len: PodU16::new(14) };
+        let path = Text::new(513, 14);
         let owner = ValueRef { source: ValueSource::Input, index: 0 };
         let mint = ValueRef { source: ValueSource::Output, index: 1 };
         let sources = [

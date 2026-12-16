@@ -156,10 +156,11 @@ fn stated_outputs<'o>(interface: &Interface<'_>, values: &[&'o [u8]]) -> Result<
 
         let claim = match interface.intent_check(index)? {
             Some(check) => {
-                let hash = value(check.builds)?.get(LENGTH_PREFIX..).and_then(|bytes| <[u8; 32]>::try_from(bytes).ok());
-                let rent_payer = <[u8; 32]>::try_from(value(check.rent_payer)?).ok();
+                let hash =
+                    value(check.builds.into())?.get(LENGTH_PREFIX..).and_then(|bytes| <[u8; 32]>::try_from(bytes).ok());
+                let rent_payer = <[u8; 32]>::try_from(value(check.rent_payer.into())?).ok();
                 let (Some(instructions_hash), Some(rent_payer)) = (hash, rent_payer) else {
-                    return Err(PlanError::ReadOutput(check.builds));
+                    return Err(PlanError::ReadOutput(check.builds.into()));
                 };
 
                 Some(Claim { instructions_hash, rent_payer: Address(rent_payer) })

@@ -230,7 +230,7 @@ const CREATE_ROLES: [AccountRole; 6] = [
 pub(crate) fn pool(recipe: &Recipe<'_>) -> Result<Address, PlanError> {
     let first = recipe.implementation().instructions()?.first().ok_or(PlanError::ShieldedNote)?;
 
-    recipe.address(first.program).copied().ok_or(PlanError::Unresolved)
+    recipe.address(first.program.into()).copied().ok_or(PlanError::Unresolved)
 }
 
 /// One entry of the statement, as the engine resolved it.

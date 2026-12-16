@@ -10,13 +10,13 @@ use bytemuck::{Pod, Zeroable};
 use super::account::AddressSource;
 use super::view::Implementation;
 use super::wire::AccountV1;
-use crate::{PoolRefV1, SpecError};
+use crate::{SpecError, Text};
 
 /// `source` and `payload` hold the address as an account's do (`AccountV1`).
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
 pub struct NameV1 {
-    pub label: PoolRefV1,
+    pub label: Text,
     pub source: u8,
     pub payload: [u8; 6],
 }
@@ -24,15 +24,15 @@ pub struct NameV1 {
 impl NameV1 {
     /// Encodes a name. `address` decodes back to the same source.
     #[cfg(not(target_os = "solana"))]
-    pub fn new(label: PoolRefV1, address: AddressSource) -> Self {
-        let account = AccountV1::new(PoolRefV1::default(), false, false, address);
+    pub fn new(label: Text, address: AddressSource) -> Self {
+        let account = AccountV1::new(Text::default(), false, false, address);
 
         Self { label, source: account.source, payload: account.payload }
     }
 
     /// A value or a program address. Any other source is refused.
     pub fn address(&self) -> Result<AddressSource, SpecError> {
-        let account = AccountV1 { name: PoolRefV1::default(), flags: 0, source: self.source, payload: self.payload };
+        let account = AccountV1 { name: Text::default(), flags: 0, source: self.source, payload: self.payload };
 
         match account.address()? {
             source @ (AddressSource::Value(_) | AddressSource::Pda { .. }) => Ok(source),
@@ -59,15 +59,15 @@ impl<'a> Implementation<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{RangeV1, ValueRef, ValueSource};
+    use crate::{Range, ValueRef, ValueSource};
 
     #[test]
     fn a_name_is_a_value_or_a_program_address() {
-        let label = PoolRefV1::default();
+        let label = Text::default();
         let account = AddressSource::Value(ValueRef { source: ValueSource::Account, index: 2 });
         let pda = AddressSource::Pda {
             program: ValueRef { source: ValueSource::Address, index: 0 },
-            seeds: RangeV1 { first: 1, count: 4 },
+            seeds: Range::new(1, 4),
         };
 
         assert_eq!(NameV1::new(label, account).address(), Ok(account));

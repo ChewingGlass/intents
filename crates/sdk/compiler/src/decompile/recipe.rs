@@ -202,7 +202,7 @@ impl Document<'_, '_> {
             .map(|binding| {
                 let output = self.names.output(binding.output)?.to_owned();
 
-                Ok((output, Value::from(self.names.account(binding.account)?)))
+                Ok((output, Value::from(self.names.account(binding.account.into())?)))
             })
             .collect::<Result<_, DecompileError>>()?;
 

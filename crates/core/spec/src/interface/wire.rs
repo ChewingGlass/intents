@@ -2,7 +2,13 @@
 
 use bytemuck::{Pod, Zeroable};
 
-use crate::{DocumentHeaderV1, DocumentIdV1, PoolRefV1, SpecError, TableRefV1, ValueRef, ValueRefV1, ValueType};
+use super::intent_checks::IntentCheckV1;
+use super::sources::{InputSourceV1, InterfaceReadV1, ReadInputV1};
+use super::witnesses::WitnessSourceV1;
+use crate::{
+    Address, DocumentHeaderV1, DocumentIdV1, LiteralV1, PoolRefV1, PostConditionV1, SpecError, Table, Text, ValueRef,
+    ValueRefV1, ValueType,
+};
 
 pub(crate) const INPUT_SIGNER: u8 = 1;
 pub(crate) const INPUT_OPTIONAL: u8 = 2;
@@ -28,25 +34,24 @@ pub enum Rank {
 pub struct InterfaceDocV1 {
     pub header: DocumentHeaderV1,
     pub id: DocumentIdV1,
-    pub name: PoolRefV1,
-    pub display: PoolRefV1,
-    pub inputs: TableRefV1,
-    pub outputs: TableRefV1,
-    pub post_conditions: TableRefV1,
-    pub addresses: TableRefV1,
-    pub literals: TableRefV1,
+    pub name: Text,
+    pub display: Text,
+    pub inputs: Table<InputV1>,
+    pub outputs: Table<OutputV1>,
+    pub post_conditions: Table<PostConditionV1>,
+    pub addresses: Table<Address>,
+    pub literals: Table<LiteralV1>,
     /// One `ValueRefV1` for each output, in order: the mint of its `amount` display, or source
     /// `None`.
-    pub output_amount_mints: TableRefV1,
-    pub landed_outputs: TableRefV1,
+    pub output_amount_mints: Table<ValueRefV1>,
+    pub landed_outputs: Table<LandedOutputV1>,
     pub suggestions: InterfaceSuggestionsV1,
-    pub reads: TableRefV1,
-    pub read_inputs: TableRefV1,
-    pub input_sources: TableRefV1,
-    /// One `PoolRefV1` for each keyword.
-    pub keywords: TableRefV1,
-    pub witness_sources: TableRefV1,
-    pub intent_checks: TableRefV1,
+    pub reads: Table<InterfaceReadV1>,
+    pub read_inputs: Table<ReadInputV1>,
+    pub input_sources: Table<InputSourceV1>,
+    pub keywords: Table<Text>,
+    pub witness_sources: Table<WitnessSourceV1>,
+    pub intent_checks: Table<IntentCheckV1>,
     pub pool: PoolRefV1,
     /// [`INTERFACE_READ`], or zero.
     pub flags: u8,
@@ -67,7 +72,7 @@ pub const INTERFACE_READ: u8 = 1;
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
 pub struct LandedOutputV1 {
-    pub name: PoolRefV1,
+    pub name: Text,
     pub value_type: u8,
     /// The mint for an `amount` display, or source `None`.
     pub amount_mint: ValueRefV1,
@@ -76,7 +81,7 @@ pub struct LandedOutputV1 {
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
 pub struct InputV1 {
-    pub name: PoolRefV1,
+    pub name: Text,
     pub value_type: u8,
     pub flags: u8,
     /// The mint for an `amount` display, or source `None`.
@@ -86,13 +91,13 @@ pub struct InputV1 {
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
 pub struct OutputV1 {
-    pub name: PoolRefV1,
+    pub name: Text,
     pub value_type: u8,
 }
 
 impl InputV1 {
     #[cfg(not(target_os = "solana"))]
-    pub fn new(name: PoolRefV1, value_type: ValueType, signer: bool, optional: bool, amount_mint: ValueRefV1) -> Self {
+    pub fn new(name: Text, value_type: ValueType, signer: bool, optional: bool, amount_mint: ValueRefV1) -> Self {
         let flags = if signer { INPUT_SIGNER } else { 0 } | if optional { INPUT_OPTIONAL } else { 0 };
 
         Self { name, value_type: value_type.into(), flags, amount_mint }
@@ -158,7 +163,7 @@ impl InputV1 {
 
 impl OutputV1 {
     #[cfg(not(target_os = "solana"))]
-    pub fn new(name: PoolRefV1, value_type: ValueType, optional: bool) -> Self {
+    pub fn new(name: Text, value_type: ValueType, optional: bool) -> Self {
         let flag = if optional { OUTPUT_OPTIONAL } else { 0 };
 
         Self { name, value_type: u8::from(value_type) | flag }
@@ -186,8 +191,8 @@ pub struct InterfaceSuggestionsV1 {
     /// The organization that owns the list, or zero when the interface names none.
     pub owner: crate::Address,
     /// The list's name. Its SHA-256 is a seed of the list's address.
-    pub name: PoolRefV1,
-    pub input_kinds: TableRefV1,
+    pub name: Text,
+    pub input_kinds: Table<InputKindV1>,
 }
 
 /// The kind of the suggestions for one input, such as `kamino.vault`, or the kind of one output.
@@ -196,7 +201,7 @@ pub struct InterfaceSuggestionsV1 {
 pub struct InputKindV1 {
     /// The input, or the output with [`OUTPUT_KIND`] set.
     pub input: u8,
-    pub kind: PoolRefV1,
+    pub kind: Text,
 }
 
 /// Marks an `InputKindV1` that names an output, such as a multisig that the intent creates.

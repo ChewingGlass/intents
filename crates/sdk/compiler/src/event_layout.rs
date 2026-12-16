@@ -4,8 +4,10 @@
 
 use sha2::{Digest, Sha256};
 
-use intents_spec::wire::{EventFieldV1, EventTypeV1, EventV1, RangeV1, ValueRefV1};
+use intents_spec::layout::EventFields;
+use intents_spec::wire::{EventFieldV1, EventTypeV1, EventV1, ValueRefV1};
 use intents_spec::BaseType;
+use intents_spec::Range;
 
 use crate::diagnostic::{Code, Diagnostic};
 use crate::reader::{list, Node, Sink};
@@ -131,7 +133,7 @@ impl EventTables {
         Some(())
     }
 
-    fn add_fields(&mut self, fields: &[EventField], pool: &mut Pool) -> Option<RangeV1> {
+    fn add_fields(&mut self, fields: &[EventField], pool: &mut Pool) -> Option<Range<EventFields>> {
         let types: Vec<u8> = fields.iter().map(|field| self.add_type(field.base)).collect::<Option<_>>()?;
         let first = u8::try_from(self.fields.len()).ok()?;
 
@@ -142,7 +144,7 @@ impl EventTables {
                 .map(|(field, field_type)| EventFieldV1 { name: pool.add(field.name.as_bytes()), field_type }),
         );
 
-        Some(RangeV1 { first, count: u8::try_from(fields.len()).ok()? })
+        Some(Range::new(first, u8::try_from(fields.len()).ok()?))
     }
 
     /// The index of `base`, which an equal type already in the table shares.

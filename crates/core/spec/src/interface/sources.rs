@@ -7,6 +7,7 @@ use bytemuck::{Pod, Zeroable};
 use super::view::Interface;
 #[cfg(not(target_os = "solana"))]
 use super::wire::InputV1;
+use crate::layout::{Index, Inputs, Range, ReadInputs};
 use crate::wire::DocumentRefV1;
 #[cfg(not(target_os = "solana"))]
 use crate::{
@@ -18,31 +19,30 @@ use crate::{
     repeat::repeated_after,
     Place, ValueRef, ValueSource, ValueType,
 };
-use crate::{PoolRefV1, RangeV1, SpecError, ValueRefV1};
+use crate::{SpecError, Text, ValueRefV1};
 
 /// A read interface that the client runs before it plans, by name. `interface` names the lowest
 /// version that it accepts, as `implements` does.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
 pub struct InterfaceReadV1 {
-    pub name: PoolRefV1,
+    pub name: Text,
     pub interface: DocumentRefV1,
-    /// A range of the read inputs.
-    pub inputs: RangeV1,
+    pub inputs: Range<ReadInputs>,
 }
 
 /// An input of the read interface, by name, bound to an input of this interface or a literal.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
 pub struct ReadInputV1 {
-    pub name: PoolRefV1,
+    pub name: Text,
     pub value: ValueRefV1,
 }
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
 pub struct InputSourceV1 {
-    pub input: u8,
+    pub input: Index<Inputs>,
     pub kind: u8,
     pub payload: [u8; 6],
 }
@@ -71,7 +71,7 @@ wire_code! {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InputSource {
     /// The client fills the input from output `output` of read `read`, and never asks the person.
-    From { read: u8, output: PoolRefV1 },
+    From { read: u8, output: Text },
     /// The client fills the input with this value and offers it as an option the person can change.
     Default(ValueRef),
     /// The client makes a fresh key for the input, which signs.
@@ -83,8 +83,7 @@ impl InputSourceV1 {
     pub fn new(input: u8, source: InputSource) -> Self {
         let (kind, payload) = match source {
             InputSource::From { read, output } => {
-                let [offset_low, offset_high] = output.offset.get().to_le_bytes();
-                let [len_low, len_high] = output.len.get().to_le_bytes();
+                let [offset_low, offset_high, len_low, len_high] = output.to_bytes();
 
                 (InputSourceKind::From, [read, offset_low, offset_high, len_low, len_high, 0])
             }
@@ -96,17 +95,14 @@ impl InputSourceV1 {
             InputSource::New => (InputSourceKind::New, [0; 6]),
         };
 
-        Self { input, kind: kind.into(), payload }
+        Self { input: Index::new(input), kind: kind.into(), payload }
     }
 
     pub fn source(&self) -> Result<InputSource, SpecError> {
         let [first, second, third, fourth, fifth, sixth] = self.payload;
         let unused = match InputSourceKind::try_from(self.kind)? {
             InputSourceKind::From => {
-                let output = PoolRefV1 {
-                    offset: crate::PodU16::new(u16::from_le_bytes([second, third])),
-                    len: crate::PodU16::new(u16::from_le_bytes([fourth, fifth])),
-                };
+                let output = Text::from_bytes([second, third, fourth, fifth]);
 
                 return require_zero(&[sixth]).map(|()| InputSource::From { read: first, output });
             }
@@ -131,9 +127,7 @@ impl<'a> Interface<'a> {
     /// The bound inputs of read `read`.
     #[cfg(not(target_os = "solana"))]
     pub fn read_inputs(&self, read: &InterfaceReadV1) -> Result<&'a [ReadInputV1], SpecError> {
-        let all: &[ReadInputV1] = self.table(self.fixed().read_inputs)?;
-
-        all.get(read.inputs.within(all.len())?).ok_or(SpecError::BadIndex)
+        self.resolve(read.inputs)
     }
 
     pub fn input_sources(&self) -> Result<&'a [InputSourceV1], SpecError> {
@@ -143,7 +137,7 @@ impl<'a> Interface<'a> {
     /// The source of input `input`, or `None` when the person states it.
     #[cfg(not(target_os = "solana"))]
     pub fn input_source(&self, input: u8) -> Result<Option<InputSource>, SpecError> {
-        self.input_sources()?.iter().find(|entry| entry.input == input).map(InputSourceV1::source).transpose()
+        self.input_sources()?.iter().find(|entry| u8::from(entry.input) == input).map(InputSourceV1::source).transpose()
     }
 
     /// Each reference resolves, each name is text, and each value fits the input it fills. A read
@@ -193,9 +187,7 @@ impl<'a> Interface<'a> {
     /// with a key that it holds.
     #[cfg(not(target_os = "solana"))]
     fn check_input_source(&self, counts: Counts, entry: &InputSourceV1) -> Result<(), SpecError> {
-        let inputs = self.inputs()?;
-        check_index(entry.input, inputs.len())?;
-        let input = inputs.get(usize::from(entry.input)).ok_or(SpecError::BadIndex)?;
+        let input = self.entry(entry.input)?;
         let value_type = input.value_type()?;
 
         let fits = match entry.source()? {
@@ -210,7 +202,7 @@ impl<'a> Interface<'a> {
                 self.check_bound_value(counts, value)?;
 
                 !input.signer()
-                    && value != (ValueRef { source: ValueSource::Input, index: entry.input })
+                    && value != (ValueRef { source: ValueSource::Input, index: entry.input.into() })
                     && self.value_type_of(value)? == value_type
             }
         };
@@ -255,7 +247,7 @@ mod tests {
 
     #[test]
     fn each_source_round_trips() {
-        let output = PoolRefV1 { offset: crate::PodU16::new(300), len: crate::PodU16::new(6) };
+        let output = Text::new(300, 6);
         let sources = [
             InputSource::From { read: 1, output },
             InputSource::Default(ValueRef { source: ValueSource::Literal, index: 2 }),
@@ -269,7 +261,8 @@ mod tests {
 
     #[test]
     fn refuses_a_stray_payload_byte() {
-        let entry = InputSourceV1 { input: 0, kind: InputSourceKind::New.into(), payload: [0, 0, 0, 0, 0, 1] };
+        let entry =
+            InputSourceV1 { input: Index::new(0), kind: InputSourceKind::New.into(), payload: [0, 0, 0, 0, 0, 1] };
 
         assert_eq!(entry.source(), Err(SpecError::BadCode));
     }

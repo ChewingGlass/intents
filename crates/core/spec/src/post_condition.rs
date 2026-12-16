@@ -2,7 +2,8 @@ use bytemuck::{Pod, Zeroable};
 
 use crate::code::wire_code;
 use crate::counts::Counts;
-use crate::{RangeV1, SpecError, ValueRef, ValueRefV1, ValueSource};
+use crate::layout::{Addresses, Range};
+use crate::{SpecError, ValueRef, ValueRefV1, ValueSource};
 
 wire_code! {
     pub enum CheckKind {
@@ -42,7 +43,7 @@ pub enum Check<A, N> {
     /// Every top-level instruction invokes a program of `programs`, a range of the implementation's
     /// addresses table. No account state shows it.
     InvokesOnly {
-        programs: RangeV1,
+        programs: Range<Addresses>,
     },
     /// After the span, each of `from`'s token accounts of `mint` names `to` as its delegate, for at
     /// most `max`. It is the one authority change that rule 3 then allows on those accounts.
@@ -126,7 +127,7 @@ impl<A: Copy, N: Copy> Check<A, N> {
         Some(from)
     }
 
-    pub fn invokes_only(&self) -> Option<RangeV1> {
+    pub fn invokes_only(&self) -> Option<Range<Addresses>> {
         let Self::InvokesOnly { programs } = *self else { return None };
 
         Some(programs)
@@ -230,7 +231,7 @@ pub(crate) fn check_post_condition(
         | Check::NoOtherOutflows { .. }
         | Check::NoDelegate { .. }
         | Check::Closes { .. } => {
-            if condition.programs.count != 0 {
+            if condition.programs.count() != 0 {
                 return Err(SpecError::BadCode);
             }
         }
@@ -262,15 +263,15 @@ fn literal_amount_index(
 pub struct PostConditionV1 {
     pub check: u8,
     pub args: [ValueRefV1; 3],
-    /// A range of the addresses table, for `InvokesOnly`. A `Delegates` holds its delegate here, as
+    /// The programs of an `InvokesOnly`. A `Delegates` holds its delegate here, as
     /// a `ValueRefV1` of the same two bytes, because it needs a fourth value.
-    pub programs: RangeV1,
+    pub programs: Range<Addresses>,
 }
 
 impl PostConditionV1 {
     /// The delegate of a `Delegates` check.
     pub fn delegate(&self) -> ValueRefV1 {
-        ValueRefV1 { source: self.programs.first, index: self.programs.count }
+        ValueRefV1 { source: self.programs.first(), index: self.programs.count() }
     }
 
     /// The check with the values that it uses. It reads no unused argument.

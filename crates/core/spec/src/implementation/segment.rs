@@ -1,12 +1,12 @@
 use super::wire::{Encoding, SegmentSourceKind, SegmentV1, MAX_ACCOUNT_BYTES};
 use crate::payload::require_zero;
-use crate::{PodU16, PoolRefV1, SpecError, ValueRef};
+use crate::{SpecError, Text, ValueRef};
 
 /// One part of an instruction's data or of a PDA's seeds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Segment {
     /// Bytes that the compiler encoded, read with `Implementation::text`.
-    Literal(PoolRefV1),
+    Literal(Text),
     Reference {
         value: ValueRef,
         encoding: Encoding,
@@ -26,8 +26,7 @@ impl SegmentV1 {
     pub fn new(segment: Segment) -> Self {
         let (source, encoding, payload) = match segment {
             Segment::Literal(range) => {
-                let [a, b] = range.offset.0;
-                let [c, d] = range.len.0;
+                let [a, b, c, d] = range.to_bytes();
                 (SegmentSourceKind::Literal, 0, [a, b, c, d, 0, 0])
             }
             Segment::Reference { value, encoding } => {
@@ -57,7 +56,7 @@ impl SegmentV1 {
             SegmentSourceKind::Literal => {
                 require_zero(&[e, f])?;
 
-                Ok(Segment::Literal(PoolRefV1 { offset: PodU16([a, b]), len: PodU16([c, d]) }))
+                Ok(Segment::Literal(Text::from_bytes([a, b, c, d])))
             }
             SegmentSourceKind::Reference => {
                 require_zero(&[c, d, e, f])?;
@@ -93,7 +92,7 @@ mod tests {
     fn decodes_a_literal_as_a_pool_range() {
         let wire = segment(SegmentSourceKind::Literal, 0, [1, 0, 4, 0, 0, 0]);
 
-        assert_eq!(wire.decode(), Ok(Segment::Literal(PoolRefV1 { offset: PodU16::new(1), len: PodU16::new(4) })));
+        assert_eq!(wire.decode(), Ok(Segment::Literal(Text::new(1, 4))));
     }
 
     #[test]
@@ -121,7 +120,7 @@ mod tests {
     #[test]
     fn encoding_then_decoding_gives_the_same_segment() {
         let segments = [
-            Segment::Literal(PoolRefV1 { offset: PodU16::new(9), len: PodU16::new(4) }),
+            Segment::Literal(Text::new(9, 4)),
             Segment::Reference {
                 value: ValueRef { source: ValueSource::Payer, index: 1 },
                 encoding: Encoding::Address,

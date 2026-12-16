@@ -11,7 +11,7 @@ use super::wire::{
 use super::witnesses::WitnessSourceV1;
 use crate::counts::Counts;
 use crate::post_condition::check_post_condition;
-use crate::{BaseType, PoolRefV1, PostConditionV1, SpecError, Stater, ValueRef, ValueSource, ValueType};
+use crate::{BaseType, PostConditionV1, SpecError, Stater, Text, ValueRef, ValueSource, ValueType};
 
 impl<'a> Interface<'a> {
     /// Reads an interface with the checks of `publish`, which skip what the client hints hold. A
@@ -99,7 +99,7 @@ impl<'a> Interface<'a> {
     fn check_output_displays(&self, counts: Counts) -> Result<(), SpecError> {
         let outputs = self.outputs()?;
 
-        if usize::from(self.fixed().output_amount_mints.count) != outputs.len() {
+        if usize::from(self.fixed().output_amount_mints.count()) != outputs.len() {
             return Err(SpecError::BadCode);
         }
 
@@ -113,7 +113,7 @@ impl<'a> Interface<'a> {
     fn check_display_coverage(&self) -> Result<(), SpecError> {
         let display = self.display()?;
         let sources = self.input_sources()?;
-        let has_source = |index: u8| sources.iter().any(|entry| entry.input == index);
+        let has_source = |index: u8| sources.iter().any(|entry| u8::from(entry.input) == index);
         let shown =
             |index: u8| display.placeholders().any(|placeholder| placeholder == Ok(crate::Placeholder::Input(index)));
 
@@ -206,7 +206,7 @@ impl<'a> Interface<'a> {
         self.table::<LandedOutputV1>(fixed.landed_outputs)?;
         self.table::<InterfaceReadV1>(fixed.reads)?;
         self.table::<ReadInputV1>(fixed.read_inputs)?;
-        self.table::<PoolRefV1>(fixed.keywords)?;
+        self.table::<Text>(fixed.keywords)?;
         self.table::<WitnessSourceV1>(fixed.witness_sources)?;
         self.table::<IntentCheckV1>(fixed.intent_checks)?;
 
@@ -286,7 +286,7 @@ mod tests {
         fixture.display = fixture.text(b"Send {i3} {i2}");
         assert_eq!(publish(&fixture), Err(SpecError::BadIndex));
 
-        fixture.input_sources = vec![InputSourceV1 { input: 1, kind: 9, payload: [0; 6] }];
+        fixture.input_sources = vec![InputSourceV1 { input: crate::Index::new(1), kind: 9, payload: [0; 6] }];
         assert_eq!(publish(&fixture), Ok(()));
         assert_eq!(Interface::parse(&fixture.build()).err(), Some(SpecError::BadCode));
     }
@@ -306,8 +306,7 @@ mod tests {
         let mut bytes = InterfaceFixture::token_transfer().build();
         let end = u16::try_from(bytes.len()).unwrap();
         let fixed: &mut InterfaceDocV1 = bytemuck::from_bytes_mut(&mut bytes[..size_of::<InterfaceDocV1>()]);
-        fixed.witness_sources.offset = crate::PodU16::new(end);
-        fixed.witness_sources.count = 1;
+        fixed.witness_sources = crate::Table::new(end, 1);
 
         assert_eq!(Interface::parse_without_hints(&bytes).err(), Some(SpecError::OutOfBounds));
     }

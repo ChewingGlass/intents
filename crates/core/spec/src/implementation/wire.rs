@@ -5,7 +5,13 @@ use bytemuck::{Pod, Zeroable};
 use super::shielded::ShieldedV1;
 use super::stated_signers::StatedSignersV1;
 use crate::code::wire_code;
-use crate::{Address, DocumentHeaderV1, DocumentIdV1, PoolRefV1, RangeV1, TableRefV1, ValueRefV1};
+use crate::layout::{Accounts, Index, InstructionAccounts, Range, Segments};
+use crate::wire::{
+    AccountKindV1, AuthorityV1, ComputeNodeV1, EventFieldV1, EventFilterV1, EventTypeV1, EventV1, FunderSlotV1,
+    InputKindV1, InputSourceV1, InputV1, LandedV1, LiteralV1, NameV1, OutcomeV1, PostConditionV1, ReadBindingV1,
+    ReadInputV1, StepInputV1, StepV1,
+};
+use crate::{Address, DocumentHeaderV1, DocumentIdV1, PoolRefV1, Table, Text, ValueRefV1};
 
 wire_code! {
     pub enum RecipeKind {
@@ -151,45 +157,45 @@ pub struct ImplementationDocV1 {
     /// The genesis hash of the cluster whose programs the implementation names.
     pub cluster: Address,
     pub recipe_kind: u8,
-    pub name: PoolRefV1,
-    pub message: PoolRefV1,
-    pub url: PoolRefV1,
-    pub applies: TableRefV1,
-    /// One `PoolRefV1` for each `applies` check: the message that a client shows when it fails.
-    pub applies_messages: TableRefV1,
-    pub post_conditions: TableRefV1,
-    pub addresses: TableRefV1,
-    pub accounts: TableRefV1,
-    pub seeds: TableRefV1,
-    pub instructions: TableRefV1,
-    pub instruction_accounts: TableRefV1,
-    pub segments: TableRefV1,
-    pub output_bindings: TableRefV1,
-    pub literals: TableRefV1,
-    pub names: TableRefV1,
-    pub events: TableRefV1,
-    pub event_fields: TableRefV1,
-    pub event_types: TableRefV1,
-    pub landed: TableRefV1,
-    pub event_filters: TableRefV1,
-    pub outcomes: TableRefV1,
-    pub outcome_outputs: TableRefV1,
-    pub compute_nodes: TableRefV1,
+    pub name: Text,
+    pub message: Text,
+    pub url: Text,
+    pub applies: Table<AppliesV1>,
+    /// The message that a client shows when an `applies` check fails, one for each check.
+    pub applies_messages: Table<Text>,
+    pub post_conditions: Table<PostConditionV1>,
+    pub addresses: Table<Address>,
+    pub accounts: Table<AccountV1>,
+    pub seeds: Table<SegmentV1>,
+    pub instructions: Table<InstructionV1>,
+    pub instruction_accounts: Table<u8>,
+    pub segments: Table<SegmentV1>,
+    pub output_bindings: Table<OutputBindingV1>,
+    pub literals: Table<LiteralV1>,
+    pub names: Table<NameV1>,
+    pub events: Table<EventV1>,
+    pub event_fields: Table<EventFieldV1>,
+    pub event_types: Table<EventTypeV1>,
+    pub landed: Table<LandedV1>,
+    pub event_filters: Table<EventFilterV1>,
+    pub outcomes: Table<OutcomeV1>,
+    pub outcome_outputs: Table<LandedV1>,
+    pub compute_nodes: Table<ComputeNodeV1>,
     /// One node index, a `u8`, for each output of the interface, in order. Empty unless the recipe
     /// is a read.
-    pub computed_outputs: TableRefV1,
-    pub read_bindings: TableRefV1,
-    pub funder_slots: TableRefV1,
-    pub account_kinds: TableRefV1,
-    pub authorities: TableRefV1,
+    pub computed_outputs: Table<u8>,
+    pub read_bindings: Table<ReadBindingV1>,
+    pub funder_slots: Table<FunderSlotV1>,
+    pub account_kinds: Table<AccountKindV1>,
+    pub authorities: Table<AuthorityV1>,
     pub stated_signers: StatedSignersV1,
-    pub own_inputs: TableRefV1,
-    pub own_input_kinds: TableRefV1,
-    pub own_input_sources: TableRefV1,
+    pub own_inputs: Table<InputV1>,
+    pub own_input_kinds: Table<InputKindV1>,
+    pub own_input_sources: Table<InputSourceV1>,
     /// The inputs of every read binding, as each binding's range names them.
-    pub read_inputs: TableRefV1,
-    pub steps: TableRefV1,
-    pub step_inputs: TableRefV1,
+    pub read_inputs: Table<ReadInputV1>,
+    pub steps: Table<StepV1>,
+    pub step_inputs: Table<StepInputV1>,
     /// The worst tier of a flow's step implementations. The service refuses a step above it, so a
     /// new step version cannot raise the tier that the interface approved.
     pub flow_max_tier: u8,
@@ -232,7 +238,7 @@ pub const EXTENSION_BYTES: u8 = 2;
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
 pub struct AccountV1 {
-    pub name: PoolRefV1,
+    pub name: Text,
     pub flags: u8,
     pub source: u8,
     pub payload: [u8; 6],
@@ -251,18 +257,17 @@ pub struct SegmentV1 {
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
 pub struct InstructionV1 {
-    /// An account index.
-    pub program: u8,
-    /// A range of the instruction accounts table.
-    pub accounts: RangeV1,
-    pub segments: RangeV1,
+    pub program: Index<Accounts>,
+    pub accounts: Range<InstructionAccounts>,
+    pub segments: Range<Segments>,
 }
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
 pub struct OutputBindingV1 {
+    /// An output of the interface.
     pub output: u8,
-    pub account: u8,
+    pub account: Index<Accounts>,
 }
 
 #[cfg(test)]

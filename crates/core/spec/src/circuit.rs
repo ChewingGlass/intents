@@ -6,7 +6,7 @@ use bytemuck::{Pod, Zeroable};
 
 use crate::code::wire_code;
 use crate::document::{CheckedPart, DocumentView, FixedPart, NamedPart};
-use crate::{DocumentHeaderV1, DocumentIdV1, DocumentKind, PoolRefV1, ShieldedProtocol, SpecError, TableRefV1};
+use crate::{DocumentHeaderV1, DocumentIdV1, DocumentKind, PoolRefV1, ShieldedProtocol, SpecError, Table, Text};
 
 wire_code! {
     pub enum ProofSystem {
@@ -19,7 +19,7 @@ wire_code! {
 pub struct CircuitDocV1 {
     pub header: DocumentHeaderV1,
     pub id: DocumentIdV1,
-    pub name: PoolRefV1,
+    pub name: Text,
     pub protocol: u8,
     pub proof_system: u8,
     /// The SHA-256 of the proving key set: each key's name, a zero byte, and the key's SHA-256,
@@ -28,7 +28,7 @@ pub struct CircuitDocV1 {
     /// The SHA-256 of the WebAssembly prover, or zeros while the protocol has none.
     pub module: [u8; 32],
     /// URLs that serve the keys and the module, as pool ranges.
-    pub sources: TableRefV1,
+    pub sources: Table<Text>,
     pub pool: PoolRefV1,
 }
 
@@ -58,7 +58,7 @@ impl NamedPart for CircuitDocV1 {
         &self.id
     }
 
-    fn name(&self) -> PoolRefV1 {
+    fn name(&self) -> Text {
         self.name
     }
 }
@@ -81,7 +81,7 @@ impl<'a> Circuit<'a> {
         (self.fixed().module != [0; 32]).then_some(&self.fixed().module)
     }
 
-    pub fn sources(&self) -> Result<&'a [PoolRefV1], SpecError> {
+    pub fn sources(&self) -> Result<&'a [Text], SpecError> {
         self.table(self.fixed().sources)
     }
 }
@@ -99,10 +99,10 @@ mod tests {
         let len = |value: usize| crate::PodU16::new(u16::try_from(value).unwrap());
         let fixed = CircuitDocV1 {
             header: DocumentHeaderV1::new(DocumentKind::Circuit, total).unwrap(),
-            name: PoolRefV1 { offset: len(0), len: len(name.len()) },
+            name: Text::new(0, u16::try_from(name.len()).unwrap()),
             protocol: 1,
             proof_system,
-            sources: TableRefV1 { offset: len(fixed_len), count: 0 },
+            sources: Table::new(u16::try_from(fixed_len).unwrap(), 0),
             pool: PoolRefV1 { offset: len(fixed_len), len: len(name.len()) },
             ..Default::default()
         };

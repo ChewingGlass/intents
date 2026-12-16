@@ -5,19 +5,21 @@
 
 use bytemuck::{Pod, Zeroable};
 
+use crate::layout::{Index, Outputs};
+
 #[cfg(not(target_os = "solana"))]
 use super::view::Interface;
 #[cfg(not(target_os = "solana"))]
-use crate::{counts::check_index, repeat::repeated_after, BaseType, SpecError, ValueType};
+use crate::{repeat::repeated_after, BaseType, SpecError, ValueType};
 
 /// Output `output` builds the instructions whose hash output `builds` holds, when output
 /// `rent_payer` pays its rent. Each is an index into the interface's outputs.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
 pub struct IntentCheckV1 {
-    pub output: u8,
-    pub builds: u8,
-    pub rent_payer: u8,
+    pub output: Index<Outputs>,
+    pub builds: Index<Outputs>,
+    pub rent_payer: Index<Outputs>,
 }
 
 const _: () = assert!(core::mem::size_of::<IntentCheckV1>() == 3);
@@ -33,18 +35,14 @@ impl<'a> Interface<'a> {
 
     /// The check of output `output`, or `None` when the interface states none.
     pub fn intent_check(&self, output: u8) -> Result<Option<&'a IntentCheckV1>, SpecError> {
-        Ok(self.intent_checks()?.iter().find(|check| check.output == output))
+        Ok(self.intent_checks()?.iter().find(|check| u8::from(check.output) == output))
     }
 
     /// Only a read states checks. Each names a stated intent output once, a `bytes` output, and an
     /// address output.
     pub(super) fn check_intent_checks(&self) -> Result<(), SpecError> {
         let checks = self.intent_checks()?;
-        let outputs = self.outputs()?;
-        let type_of = |index: u8| {
-            check_index(index, outputs.len())?;
-            outputs.get(usize::from(index)).ok_or(SpecError::BadIndex)?.value_type()
-        };
+        let type_of = |index: Index<Outputs>| self.entry(index)?.value_type();
         let scalar = |base| ValueType { base, array: false };
 
         if !checks.is_empty() && !self.is_read() {

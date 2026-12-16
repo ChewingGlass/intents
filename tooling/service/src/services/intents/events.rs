@@ -496,7 +496,7 @@ mod tests {
         let [assets_paid] = view.outcome_outputs(fulfilled).unwrap() else { panic!("one output") };
         let discriminator = view.events().unwrap()[usize::from(fulfilled.event)].discriminator;
         let matched = MatchedEvent {
-            index: fulfilled.event,
+            index: fulfilled.event.into(),
             events: vec![redeem_completed(discriminator, 20_000_000), redeem_completed(discriminator, 5)],
             signature: String::new(),
             slot: 0,

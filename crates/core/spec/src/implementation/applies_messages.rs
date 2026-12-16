@@ -6,22 +6,22 @@
 
 #[cfg(not(target_os = "solana"))]
 use super::view::Implementation;
-use crate::PoolRefV1;
 #[cfg(not(target_os = "solana"))]
 use crate::SpecError;
+use crate::Text;
 
-const _: () = assert!(core::mem::size_of::<PoolRefV1>() == 4);
+const _: () = assert!(core::mem::size_of::<Text>() == 4);
 
 #[cfg(not(target_os = "solana"))]
 impl<'a> Implementation<'a> {
-    fn applies_messages(&self) -> Result<&'a [PoolRefV1], SpecError> {
+    fn applies_messages(&self) -> Result<&'a [Text], SpecError> {
         self.table(self.fixed().applies_messages)
     }
 
     /// The message of `applies` check `index`, or none when it states none.
     pub fn applies_message(&self, index: u8) -> Result<Option<&'a [u8]>, SpecError> {
         match self.applies_messages()?.get(usize::from(index)) {
-            Some(message) if message.len.get() > 0 => self.text(*message).map(Some),
+            Some(message) if !message.is_empty() => self.text(*message).map(Some),
             Some(_) | None => Ok(None),
         }
     }

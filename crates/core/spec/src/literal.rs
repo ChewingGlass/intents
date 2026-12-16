@@ -1,6 +1,6 @@
 use bytemuck::{Pod, Zeroable};
 
-use crate::{PoolRefV1, SpecError, ValueType};
+use crate::{SpecError, Text, ValueType};
 
 /// A literal value that a `ValueRefV1` with source `Literal` names. `bytes` hold the value in
 /// `borsh`.
@@ -8,7 +8,7 @@ use crate::{PoolRefV1, SpecError, ValueType};
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
 pub struct LiteralV1 {
     pub value_type: u8,
-    pub bytes: PoolRefV1,
+    pub bytes: Text,
 }
 
 /// The amount that `literal` states in `bytes`: an unsigned integer, little-endian.

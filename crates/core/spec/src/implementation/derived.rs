@@ -11,10 +11,10 @@ use super::view::Implementation;
 use crate::wire::PodU16;
 use crate::wire::{DocumentHeaderV1, DocumentIdV1, DocumentKind, IntentDocV1, SemverV1};
 use crate::Intent;
-use crate::{PoolRefV1, SpecError, TableRefV1, ValueRef};
+use crate::{PoolRefV1, SpecError, Table, Text, ValueRef};
 
 const FIXED_LEN: usize = core::mem::size_of::<IntentDocV1>();
-const POOL_REF_LEN: usize = core::mem::size_of::<PoolRefV1>();
+const POOL_REF_LEN: usize = core::mem::size_of::<Text>();
 
 /// The exact versions of a step's interface and implementation.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -79,7 +79,7 @@ impl DerivedStepIntent<'_> {
             let input = input?;
             let end = at.checked_add(input.len()).ok_or(SpecError::OutOfBounds)?;
             pool.get_mut(at..end).ok_or(SpecError::Truncated)?.copy_from_slice(input);
-            entry.copy_from_slice(bytes_of(&PoolRefV1 { offset: pod16(at)?, len: pod16(input.len())? }));
+            entry.copy_from_slice(bytes_of(&Text::new(narrow(at)?, narrow(input.len())?)));
             at = end;
         }
 
@@ -103,10 +103,7 @@ impl DerivedStepIntent<'_> {
             interface: pinned(&named.interface.id, self.versions.interface),
             implementation: pinned(&named.implementation.id, self.versions.implementation),
             flags: self.flow_intent.options()?.to_flags(),
-            inputs: TableRefV1 {
-                offset: pod16(FIXED_LEN)?,
-                count: u8::try_from(count).map_err(|_| SpecError::OutOfBounds)?,
-            },
+            inputs: Table::new(narrow(FIXED_LEN)?, u8::try_from(count).map_err(|_| SpecError::OutOfBounds)?),
             pool: PoolRefV1 {
                 offset: pod16(pool_start)?,
                 len: pod16(total.checked_sub(pool_start).ok_or(SpecError::OutOfBounds)?)?,
@@ -139,5 +136,9 @@ fn out_len(pool_start: usize, pool_len: usize) -> Result<usize, SpecError> {
 }
 
 fn pod16(value: usize) -> Result<PodU16, SpecError> {
-    u16::try_from(value).map(PodU16::new).map_err(|_| SpecError::OutOfBounds)
+    narrow(value).map(PodU16::new)
+}
+
+fn narrow(value: usize) -> Result<u16, SpecError> {
+    u16::try_from(value).map_err(|_| SpecError::OutOfBounds)
 }

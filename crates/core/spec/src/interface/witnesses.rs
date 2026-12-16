@@ -7,18 +7,19 @@ use bytemuck::{Pod, Zeroable};
 
 #[cfg(not(target_os = "solana"))]
 use super::view::Interface;
-use crate::PoolRefV1;
+use crate::layout::{Index, Outputs, Reads};
+use crate::Text;
 #[cfg(not(target_os = "solana"))]
-use crate::{counts::check_index, repeat::repeated_after, BaseType, SpecError, ValueType};
+use crate::{repeat::repeated_after, BaseType, SpecError, ValueType};
 
 /// The witness of output `output` is output `intent` of read `read`, by the name of one of the read
 /// interface's outputs.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
 pub struct WitnessSourceV1 {
-    pub output: u8,
-    pub read: u8,
-    pub intent: PoolRefV1,
+    pub output: Index<Outputs>,
+    pub read: Index<Reads>,
+    pub intent: Text,
 }
 
 const _: () = assert!(core::mem::size_of::<WitnessSourceV1>() == 6);
@@ -33,21 +34,18 @@ impl<'a> Interface<'a> {
 
     /// The source of the witness of output `output`, or `None` when the caller states it.
     pub fn witness_source(&self, output: u8) -> Result<Option<&'a WitnessSourceV1>, SpecError> {
-        Ok(self.witness_sources()?.iter().find(|source| source.output == output))
+        Ok(self.witness_sources()?.iter().find(|source| u8::from(source.output) == output))
     }
 
     /// Each source names an intent output once, and a read of this interface by index. The name is
     /// a name, and the compiler checks the read interface's outputs in its catalog.
     pub(super) fn check_witness_sources(&self) -> Result<(), SpecError> {
         let sources = self.witness_sources()?;
-        let outputs = self.outputs()?;
-        let reads = self.reads()?.len();
 
         sources.iter().enumerate().try_for_each(|(position, source)| {
             let repeated = repeated_after(sources, position, |source| source.output);
-            check_index(source.output, outputs.len())?;
-            check_index(source.read, reads)?;
-            let output = outputs.get(usize::from(source.output)).ok_or(SpecError::BadIndex)?;
+            let output = self.entry(source.output)?;
+            self.entry(source.read)?;
             let name = self.text(source.intent)?;
 
             let fits = !repeated

@@ -7,8 +7,9 @@
 
 use bytemuck::{bytes_of, cast_slice, Pod};
 
-use intents_spec::wire::{DocumentHeaderV1, DocumentKind, PodU16, PoolRefV1, RangeV1, TableRefV1};
-use intents_spec::Address;
+use intents_spec::layout::Addresses;
+use intents_spec::wire::{DocumentHeaderV1, DocumentKind, PodU16, PoolRefV1};
+use intents_spec::{Address, Range, Table, Text};
 
 /// A field that a value did not fit, such as `a table's count`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -26,11 +27,11 @@ impl Overflowed {
         })
     }
 
-    fn u16(&mut self, value: usize, field: &'static str) -> PodU16 {
-        PodU16::new(u16::try_from(value).unwrap_or_else(|_| {
+    fn u16(&mut self, value: usize, field: &'static str) -> u16 {
+        u16::try_from(value).unwrap_or_else(|_| {
             self.0 = self.0.or(Some(Overflow(field)));
             0
-        }))
+        })
     }
 }
 
@@ -41,14 +42,14 @@ pub struct Pool {
 }
 
 impl Pool {
-    pub fn add(&mut self, bytes: &[u8]) -> PoolRefV1 {
-        let range = PoolRefV1 {
-            offset: self.overflowed.u16(self.bytes.len(), "a pool offset"),
-            len: self.overflowed.u16(bytes.len(), "a pool length"),
-        };
+    pub fn add(&mut self, bytes: &[u8]) -> Text {
+        let text = Text::new(
+            self.overflowed.u16(self.bytes.len(), "a pool offset"),
+            self.overflowed.u16(bytes.len(), "a pool length"),
+        );
         self.bytes.extend_from_slice(bytes);
 
-        range
+        text
     }
 
     pub fn len(&self) -> usize {
@@ -75,11 +76,11 @@ impl AddressTable {
 
     /// Appends `addresses` as one run, even when some are already in the table, and returns the run.
     /// `invokesOnly` names its programs as a range, so its addresses must be consecutive.
-    pub fn push_run(&mut self, addresses: &[Address]) -> RangeV1 {
+    pub fn push_run(&mut self, addresses: &[Address]) -> Range<Addresses> {
         let first = self.overflowed.u8(self.addresses.len(), "an address index");
         self.addresses.extend_from_slice(addresses);
 
-        RangeV1 { first, count: self.overflowed.u8(addresses.len(), "a run of addresses") }
+        Range::new(first, self.overflowed.u8(addresses.len(), "a run of addresses"))
     }
 
     pub fn as_slice(&self) -> &[Address] {
@@ -100,18 +101,18 @@ impl Writer {
         Self { bytes: vec![0; fixed_len], fixed_len, overflowed: Overflowed::default() }
     }
 
-    pub fn table<T: Pod>(&mut self, entries: &[T]) -> TableRefV1 {
-        let table = TableRefV1 {
-            offset: self.overflowed.u16(self.bytes.len(), "a table offset"),
-            count: self.overflowed.u8(entries.len(), "a table's count"),
-        };
+    pub fn table<T: Pod>(&mut self, entries: &[T]) -> Table<T> {
+        let table = Table::new(
+            self.overflowed.u16(self.bytes.len(), "a table offset"),
+            self.overflowed.u8(entries.len(), "a table's count"),
+        );
         self.bytes.extend_from_slice(cast_slice(entries));
 
         table
     }
 
     /// The addresses table, and any index of it that did not fit.
-    pub fn addresses(&mut self, addresses: &AddressTable) -> TableRefV1 {
+    pub fn addresses(&mut self, addresses: &AddressTable) -> Table<Address> {
         self.overflowed.0 = self.overflowed.0.or(addresses.overflowed.0);
 
         self.table(&addresses.addresses)
@@ -121,8 +122,8 @@ impl Writer {
     pub fn pool(&mut self, pool: &Pool) -> PoolRefV1 {
         self.overflowed.0 = self.overflowed.0.or(pool.overflowed.0);
         let range = PoolRefV1 {
-            offset: self.overflowed.u16(self.bytes.len(), "the pool's offset"),
-            len: self.overflowed.u16(pool.bytes.len(), "the pool's length"),
+            offset: PodU16::new(self.overflowed.u16(self.bytes.len(), "the pool's offset")),
+            len: PodU16::new(self.overflowed.u16(pool.bytes.len(), "the pool's length")),
         };
         self.bytes.extend_from_slice(&pool.bytes);
 

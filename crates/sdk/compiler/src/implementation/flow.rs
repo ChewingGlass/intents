@@ -188,7 +188,11 @@ impl<'c> Build<'c, '_> {
     }
 
     /// One value for each input of the step's interface, in its order.
-    fn read_step_inputs(&mut self, node: &Node<'_>, fields: &[Field]) -> Option<intents_spec::wire::RangeV1> {
+    fn read_step_inputs(
+        &mut self,
+        node: &Node<'_>,
+        fields: &[Field],
+    ) -> Option<intents_spec::Range<intents_spec::layout::StepInputs>> {
         let mut object = node.object(self.sink)?;
         let values: Vec<Option<StepInputV1>> = fields
             .iter()
@@ -285,5 +289,5 @@ pub(super) struct StepCompiled<'c> {
 struct StepIntent {
     interface: DocumentRefV1,
     implementation: DocumentRefV1,
-    inputs: intents_spec::wire::RangeV1,
+    inputs: intents_spec::Range<intents_spec::layout::StepInputs>,
 }

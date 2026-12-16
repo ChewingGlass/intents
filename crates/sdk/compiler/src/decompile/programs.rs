@@ -92,7 +92,7 @@ impl Document<'_, '_> {
             && !account.writable()
             && !account.signer()
             && self.view.text(account.name)? == name.as_bytes()
-            && usize::from(account.name.offset.get()) >= pool_end)
+            && usize::from(account.name.offset()) >= pool_end)
     }
 
     /// The highest account index that the instruction names in its accounts or its data.
@@ -120,7 +120,7 @@ impl Document<'_, '_> {
             .iter()
             .filter_map(|segment| match segment.decode() {
                 Ok(Segment::Literal(bytes)) => {
-                    Some(usize::from(bytes.offset.get()).saturating_add(usize::from(bytes.len.get())))
+                    Some(usize::from(bytes.offset()).saturating_add(usize::from(bytes.len())))
                 }
                 _ => None,
             })

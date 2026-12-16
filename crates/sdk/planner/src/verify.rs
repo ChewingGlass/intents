@@ -3,7 +3,9 @@
 //! same account after it.
 
 use intents_engine::{NoAccounts, Recipe};
-use intents_spec::wire::{PostConditionV1, RangeV1};
+use intents_spec::layout::Addresses;
+use intents_spec::wire::PostConditionV1;
+use intents_spec::Range;
 use intents_spec::{Address, Check, Holding, RecipeKind, SpecError};
 
 use crate::remote::signer_inputs;
@@ -387,11 +389,11 @@ impl<'v, 'a> Verification<'v, 'a> {
         !closing.is_empty() && closing.iter().all(|snapshot| closed(&snapshot.after)) && gain >= wanted
     }
 
-    fn invokes_only(&self, programs: RangeV1) -> Result<bool, PlanError> {
+    fn invokes_only(&self, programs: Range<Addresses>) -> Result<bool, PlanError> {
         let addresses = self.values.recipe.implementation().addresses()?;
-        let start = usize::from(programs.first);
+        let start = usize::from(programs.first());
         let allowed =
-            addresses.get(start..start.saturating_add(usize::from(programs.count))).ok_or(SpecError::BadIndex)?;
+            addresses.get(start..start.saturating_add(usize::from(programs.count()))).ok_or(SpecError::BadIndex)?;
 
         Ok(self.instructions.iter().all(|instruction| allowed.contains(&instruction.program)))
     }

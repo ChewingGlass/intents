@@ -3,7 +3,7 @@
 //! landed output of the interface from an event of the intent's own transaction, or from the change
 //! of a token balance in it.
 
-use intents_spec::wire::{LandedV1, PoolRefV1, ValueRefV1};
+use intents_spec::wire::{LandedV1, Text, ValueRefV1};
 use intents_spec::{AddressSource, BaseType, LandedSource, Place, ValueRef, ValueSource, ValueType};
 
 use super::accounts::Table;
@@ -198,7 +198,7 @@ impl Build<'_, '_> {
 
     /// One field, or several, joined by `+` in the pool. The fields add up, so each is an unsigned
     /// integer, and so is the output.
-    fn read_paths(&mut self, node: &Node<'_>, event: u8, output: &Field) -> Option<PoolRefV1> {
+    fn read_paths(&mut self, node: &Node<'_>, event: u8, output: &Field) -> Option<Text> {
         let paths: Vec<(String, String)> = match node.value.as_array() {
             Some(_) => node
                 .array(self.sink)?

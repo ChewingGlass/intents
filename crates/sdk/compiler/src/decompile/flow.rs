@@ -35,7 +35,8 @@ impl Document<'_, '_> {
                 Ok((path, Value::from(self.names.reference(ValueRef::try_from(filter.value)?)?)))
             })
             .collect::<Result<_, DecompileError>>()?;
-        let event = object([("name", Value::from(self.event_name(outcome.event)?)), ("where", Value::Object(filters))]);
+        let event =
+            object([("name", Value::from(self.event_name(outcome.event.into())?)), ("where", Value::Object(filters))]);
         let message = self.view.outcome_message(outcome)?;
         let message = (!message.is_empty()).then(|| self.names.template(message)).transpose()?;
         let outputs = self.bindings(self.view.outcome_outputs(outcome)?)?;

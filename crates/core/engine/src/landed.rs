@@ -295,7 +295,11 @@ fn fixed_len(base: BaseType) -> Option<usize> {
 struct Layout<'i>(EventLayout<'i>);
 
 impl Layout<'_> {
-    fn skip_fields<'d>(&self, fields: intents_spec::wire::RangeV1, bytes: &'d [u8]) -> Result<&'d [u8], EngineError> {
+    fn skip_fields<'d>(
+        &self,
+        fields: intents_spec::Range<intents_spec::layout::EventFields>,
+        bytes: &'d [u8],
+    ) -> Result<&'d [u8], EngineError> {
         self.0.fields(fields)?.iter().try_fold(bytes, |rest, field| self.skip(field.field_type, rest))
     }
 

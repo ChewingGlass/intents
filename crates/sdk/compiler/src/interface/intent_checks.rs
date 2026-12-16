@@ -3,7 +3,7 @@
 //! that pays the intent's rent: `"builds": "{outputs.instructions}", "rentPayer": "{outputs.vault}"`.
 
 use intents_spec::wire::IntentCheckV1;
-use intents_spec::{BaseType, ValueType};
+use intents_spec::{BaseType, Index, ValueType};
 
 use crate::diagnostic::{Code, Diagnostic};
 use crate::reader::{Node, Sink};
@@ -56,7 +56,11 @@ impl Build {
                 let builds = self.output_reference(&check.builds, scalar(BaseType::Bytes), &fields);
                 let rent_payer = self.output_reference(&check.rent_payer, scalar(BaseType::Address), &fields);
 
-                Some(IntentCheckV1 { output, builds: builds?, rent_payer: rent_payer? })
+                Some(IntentCheckV1 {
+                    output: Index::new(output),
+                    builds: Index::new(builds?),
+                    rent_payer: Index::new(rent_payer?),
+                })
             })
             .collect()
     }

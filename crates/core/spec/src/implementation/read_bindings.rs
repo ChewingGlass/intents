@@ -11,22 +11,23 @@ use bytemuck::{Pod, Zeroable};
 use super::flow::DocumentRefV1;
 #[cfg(not(target_os = "solana"))]
 use super::{view::Implementation, wire::RecipeKind};
+use crate::layout::{Range, ReadInputs};
+use crate::Text;
 #[cfg(not(target_os = "solana"))]
 use crate::{
     counts::Counts, input_checks::check_read_inputs, refs::InputTable, repeat::repeated_after, wire::ReadInputV1,
     SpecError,
 };
-use crate::{PoolRefV1, RangeV1};
 
 /// `read` names a read of the interface. `implementation` names the lowest version that it accepts,
 /// as `implements` does.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
 pub struct ReadBindingV1 {
-    pub read: PoolRefV1,
+    pub read: Text,
     pub implementation: DocumentRefV1,
-    /// A range of the read inputs: the read implementation's own inputs that the binding binds.
-    pub inputs: RangeV1,
+    /// The read implementation's own inputs that the binding binds.
+    pub inputs: Range<ReadInputs>,
 }
 
 const _: () = assert!(core::mem::size_of::<ReadBindingV1>() == 80);

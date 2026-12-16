@@ -1,5 +1,5 @@
 use intents_spec::wire::{
-    DocumentKind, InputKindV1, InterfaceDocV1, InterfaceSuggestionsV1, LandedOutputV1, LiteralV1, OutputV1, PoolRefV1,
+    DocumentKind, InputKindV1, InterfaceDocV1, InterfaceSuggestionsV1, LandedOutputV1, LiteralV1, OutputV1, Text,
 };
 
 use intents_spec::{Address, Interface};
@@ -36,8 +36,7 @@ impl Build {
         limits::check(&mut self.sink, "", "bytes in the pool", self.pool.len(), limits::POOL_BYTES);
 
         let SuggestionTables { kinds, suggestions } = self.suggestion_tables(&document);
-        let keywords: Vec<PoolRefV1> =
-            document.keywords.iter().map(|keyword| self.pool.add(keyword.as_bytes())).collect();
+        let keywords: Vec<Text> = document.keywords.iter().map(|keyword| self.pool.add(keyword.as_bytes())).collect();
         limits::check(&mut self.sink, "", "bytes in the pool", self.pool.len(), limits::POOL_BYTES);
 
         let mut writer = Writer::new::<InterfaceDocV1>();

@@ -27,8 +27,8 @@ pub use write::guarantee_text;
 
 use intents_spec::wire::{
     AccountKindV1, AccountV1, AppliesV1, AuthorityV1, ComputeNodeV1, DocumentIdV1, EventFilterV1, FunderSlotV1,
-    InstructionV1, LandedV1, LiteralV1, NameV1, OutcomeV1, OutputBindingV1, PoolRefV1, PostConditionV1, ReadBindingV1,
-    SegmentV1, SemverV1, StatedSignersV1, StepInputV1, StepV1,
+    InstructionV1, LandedV1, LiteralV1, NameV1, OutcomeV1, OutputBindingV1, PostConditionV1, ReadBindingV1, SegmentV1,
+    SemverV1, StatedSignersV1, StepInputV1, StepV1, Text,
 };
 use intents_spec::wire::{InputKindV1, InputSourceV1, InputV1, ReadInputV1};
 use intents_spec::SpecError;
@@ -84,7 +84,7 @@ struct Build<'c, 's> {
     instruction_accounts: Vec<u8>,
     applies: Vec<AppliesV1>,
     /// The message of each `applies` check, or the default for none.
-    applies_messages: Vec<PoolRefV1>,
+    applies_messages: Vec<Text>,
     /// The owner hints that name an account, which resolve once the recipe declares its accounts.
     account_hints: Vec<AccountHint>,
     post_conditions: Vec<PostConditionV1>,
@@ -172,8 +172,8 @@ impl<'c, 's> Build<'c, 's> {
     }
 
     /// The entries `first..end` of a table, or a finding.
-    fn range(&mut self, first: usize, end: usize, what: &str) -> Option<intents_spec::wire::RangeV1> {
-        match intents_spec::wire::RangeV1::try_new(first, end) {
+    fn range<M>(&mut self, first: usize, end: usize, what: &str) -> Option<intents_spec::Range<M>> {
+        match intents_spec::Range::try_new(first, end) {
             Ok(range) => Some(range),
             Err(_) => {
                 limits::check(self.sink, "", what, end, usize::from(u8::MAX));

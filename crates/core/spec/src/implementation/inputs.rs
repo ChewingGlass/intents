@@ -50,7 +50,7 @@ impl<'a> Implementation<'a> {
     pub fn implementation_input_source(&self, input: u8) -> Result<Option<InputSource>, SpecError> {
         let sources = self.implementation_input_sources()?;
 
-        sources.iter().find(|entry| entry.input == input).map(InputSourceV1::source).transpose()
+        sources.iter().find(|entry| u8::from(entry.input) == input).map(InputSourceV1::source).transpose()
     }
 
     /// The rules of implementation inputs that a document can show alone. A name that the interface also
@@ -138,7 +138,7 @@ mod tests {
     use super::*;
     use crate::test_support::{Fixture, OwnInputs};
     use crate::wire::{DocumentRefV1, ReadBindingV1, ReadInputV1};
-    use crate::{RangeV1, ValueRef, ValueRefV1, ValueType};
+    use crate::{Range, ValueRef, ValueRefV1, ValueType};
     use proptest::prelude::*;
 
     const ADDRESS: u8 = 12;
@@ -158,7 +158,7 @@ mod tests {
             read_bindings: vec![ReadBindingV1 {
                 read: route,
                 implementation: DocumentRefV1 { name: route_name, ..DocumentRefV1::default() },
-                inputs: RangeV1 { first: 0, count: 1 },
+                inputs: Range::new(0, 1),
             }],
             inputs: vec![InputV1 { name: pool, value_type: ADDRESS, flags: INPUT_OPTIONAL, ..InputV1::default() }],
             kinds: vec![InputKindV1 { input: 0, kind }],
@@ -282,7 +282,7 @@ mod tests {
 
         let entry = fixture.own_inputs.read_inputs.first_mut().unwrap();
         entry.value = ValueRefV1 { source: ValueSource::Input.into(), index: 0 };
-        fixture.own_inputs.read_bindings.first_mut().unwrap().inputs = RangeV1 { first: 0, count: 2 };
+        fixture.own_inputs.read_bindings.first_mut().unwrap().inputs = Range::new(0, 2);
         assert_eq!(parse(&fixture), Err(SpecError::OutOfBounds));
     }
 

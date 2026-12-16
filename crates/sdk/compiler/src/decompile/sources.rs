@@ -2,7 +2,8 @@
 
 use serde_json::{Map, Value};
 
-use intents_spec::{InputSource, Interface, SpecError, ValueRef, ValueSource, ValueType};
+use intents_spec::layout::Outputs;
+use intents_spec::{Index, InputSource, Interface, SpecError, ValueRef, ValueSource, ValueType};
 
 use super::intent::input_value;
 use super::json::{object, utf8};
@@ -98,7 +99,7 @@ pub(super) fn witness_source(
 pub(super) fn intent_check(interface: &Interface<'_>, output: u8) -> Result<Option<OutputReferences>, DecompileError> {
     let Some(check) = interface.intent_check(output)? else { return Ok(None) };
     let outputs = interface.outputs()?;
-    let reference = |index: u8| {
+    let reference = |index: Index<Outputs>| {
         let output = outputs.get(usize::from(index)).ok_or(SpecError::BadIndex)?;
 
         Ok::<_, DecompileError>(format!("{{outputs.{}}}", utf8(interface.text(output.name)?)?))

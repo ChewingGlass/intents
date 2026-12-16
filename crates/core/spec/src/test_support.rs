@@ -3,11 +3,12 @@
 
 use bytemuck::{bytes_of, cast_slice, Pod};
 
+use crate::layout::{Index, Range};
 use crate::wire::{EventFieldV1, EventTypeV1, EventV1, InputKindV1, InputSourceV1, ReadBindingV1, ReadInputV1};
 use crate::{
     AccountSourceKind, AccountV1, Address, AppliesV1, CheckKind, DocumentHeaderV1, DocumentKind, Encoding,
     ImplementationDocV1, InputV1, InstructionV1, IntentDocV1, InterfaceDocV1, LiteralV1, OutputBindingV1, OutputV1,
-    PodU16, PoolRefV1, PostConditionV1, RangeV1, RecipeKind, SegmentSourceKind, SegmentV1, TableRefV1, ValueRefV1,
+    PodU16, PoolRefV1, PostConditionV1, RecipeKind, SegmentSourceKind, SegmentV1, Table, Text, ValueRefV1,
 };
 
 const WRITABLE: u8 = 1;
@@ -21,8 +22,8 @@ pub(crate) struct Pool {
 }
 
 impl Pool {
-    pub(crate) fn text(&mut self, bytes: &[u8]) -> PoolRefV1 {
-        let reference = PoolRefV1 { offset: pod_len(self.bytes.len()), len: pod_len(bytes.len()) };
+    pub(crate) fn text(&mut self, bytes: &[u8]) -> Text {
+        let reference = Text::new(narrow(self.bytes.len()), narrow(bytes.len()));
         self.bytes.extend_from_slice(bytes);
 
         reference
@@ -31,9 +32,9 @@ impl Pool {
 
 pub(crate) struct Fixture {
     pub(crate) recipe: RecipeKind,
-    pub(crate) name: PoolRefV1,
-    pub(crate) message: PoolRefV1,
-    pub(crate) url: PoolRefV1,
+    pub(crate) name: Text,
+    pub(crate) message: Text,
+    pub(crate) url: Text,
     pub(crate) applies: Vec<AppliesV1>,
     pub(crate) post_conditions: Vec<PostConditionV1>,
     pub(crate) addresses: Vec<Address>,
@@ -82,16 +83,16 @@ impl Fixture {
             recipe: RecipeKind::Static,
             name,
             message,
-            url: PoolRefV1::default(),
+            url: Text::default(),
             applies: Vec::new(),
             post_conditions: Vec::new(),
             addresses: vec![Address::default()],
             accounts,
             seeds: Vec::new(),
             instructions: vec![InstructionV1 {
-                program: 2,
-                accounts: RangeV1 { first: 0, count: 2 },
-                segments: RangeV1 { first: 0, count: 2 },
+                program: Index::new(2),
+                accounts: Range::new(0, 2),
+                segments: Range::new(0, 2),
             }],
             instruction_accounts: vec![0, 1],
             segments,
@@ -105,7 +106,7 @@ impl Fixture {
         }
     }
 
-    pub(crate) fn text(&mut self, bytes: &[u8]) -> PoolRefV1 {
+    pub(crate) fn text(&mut self, bytes: &[u8]) -> Text {
         self.pool.text(bytes)
     }
 
@@ -149,10 +150,10 @@ pub(crate) struct InterfaceFixture {
     pub(crate) outputs: Vec<OutputV1>,
     pub(crate) post_conditions: Vec<PostConditionV1>,
     pub(crate) input_sources: Vec<InputSourceV1>,
-    pub(crate) keywords: Vec<PoolRefV1>,
+    pub(crate) keywords: Vec<Text>,
     pub(crate) version: crate::wire::SemverV1,
-    name: PoolRefV1,
-    pub(crate) display: PoolRefV1,
+    name: Text,
+    pub(crate) display: Text,
     pool: Pool,
 }
 
@@ -179,12 +180,12 @@ impl InterfaceFixture {
                     ValueRefV1 { source: INPUT, index: 2 },
                     ValueRefV1 { source: INPUT, index: 3 },
                 ],
-                programs: RangeV1::default(),
+                programs: Range::default(),
             },
             PostConditionV1 {
                 check: CheckKind::NoOtherOutflows.into(),
                 args: [ValueRefV1 { source: INPUT, index: 0 }, none, none],
-                programs: RangeV1::default(),
+                programs: Range::default(),
             },
         ];
 
@@ -203,7 +204,7 @@ impl InterfaceFixture {
         }
     }
 
-    pub(crate) fn text(&mut self, bytes: &[u8]) -> PoolRefV1 {
+    pub(crate) fn text(&mut self, bytes: &[u8]) -> Text {
         self.pool.text(bytes)
     }
 
@@ -231,7 +232,7 @@ impl InterfaceFixture {
 }
 
 pub(crate) struct IntentFixture {
-    pub(crate) inputs: Vec<PoolRefV1>,
+    pub(crate) inputs: Vec<Text>,
     pub(crate) flags: u8,
     pool: Pool,
 }
@@ -277,8 +278,8 @@ impl Writer {
         Self { bytes: vec![0; fixed_len], fixed_len }
     }
 
-    fn table<T: Pod>(&mut self, entries: &[T]) -> TableRefV1 {
-        let table = TableRefV1 { offset: pod_len(self.bytes.len()), count: u8::try_from(entries.len()).unwrap() };
+    fn table<T: Pod>(&mut self, entries: &[T]) -> Table<T> {
+        let table = Table::new(narrow(self.bytes.len()), u8::try_from(entries.len()).unwrap());
         self.bytes.extend_from_slice(cast_slice(entries));
 
         table
@@ -302,7 +303,7 @@ impl Writer {
     }
 }
 
-fn account(name: PoolRefV1, flags: u8, source: AccountSourceKind, payload: [u8; 6]) -> AccountV1 {
+fn account(name: Text, flags: u8, source: AccountSourceKind, payload: [u8; 6]) -> AccountV1 {
     AccountV1 { name, flags, source: source.into(), payload }
 }
 
@@ -310,17 +311,20 @@ fn segment(source: SegmentSourceKind, encoding: u8, payload: [u8; 6]) -> Segment
     SegmentV1 { source: source.into(), encoding, payload }
 }
 
-fn input(name: PoolRefV1, value_type: u8, flags: u8, amount_mint: ValueRefV1) -> InputV1 {
+fn input(name: Text, value_type: u8, flags: u8, amount_mint: ValueRefV1) -> InputV1 {
     InputV1 { name, value_type, flags, amount_mint }
 }
 
-fn pool_payload(range: PoolRefV1) -> [u8; 6] {
-    let [a, b] = range.offset.0;
-    let [c, d] = range.len.0;
+fn pool_payload(text: Text) -> [u8; 6] {
+    let [a, b, c, d] = text.to_bytes();
 
     [a, b, c, d, 0, 0]
 }
 
 fn pod_len(len: usize) -> PodU16 {
-    PodU16::new(u16::try_from(len).unwrap())
+    PodU16::new(narrow(len))
+}
+
+fn narrow(len: usize) -> u16 {
+    u16::try_from(len).unwrap()
 }

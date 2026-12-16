@@ -3,7 +3,8 @@
 
 use bytemuck::Pod;
 
-use crate::{PoolRefV1, SpecError, TableRefV1};
+use crate::layout::{Table, Text};
+use crate::{PoolRefV1, SpecError};
 
 #[derive(Clone, Copy)]
 pub(crate) struct Region<'a> {
@@ -27,9 +28,9 @@ impl<'a> Region<'a> {
         bytemuck::try_from_bytes(bytes).map_err(|_| SpecError::Truncated)
     }
 
-    pub(crate) fn table<T: Pod>(self, table: TableRefV1) -> Result<&'a [T], SpecError> {
-        let len = core::mem::size_of::<T>().checked_mul(usize::from(table.count)).ok_or(SpecError::OutOfBounds)?;
-        let bytes = self.slice(usize::from(table.offset.get()), len)?;
+    pub(crate) fn table<T: Pod>(self, table: Table<T>) -> Result<&'a [T], SpecError> {
+        let len = core::mem::size_of::<T>().checked_mul(usize::from(table.count())).ok_or(SpecError::OutOfBounds)?;
+        let bytes = self.slice(usize::from(table.offset()), len)?;
 
         bytemuck::try_cast_slice(bytes).map_err(|_| SpecError::OutOfBounds)
     }
@@ -41,15 +42,15 @@ impl<'a> Region<'a> {
     }
 }
 
-/// The byte pool of one document. Entries name ranges of it with a `PoolRefV1`.
+/// The byte pool of one document. Entries name ranges of it with a `Text`.
 #[derive(Clone, Copy)]
 pub(crate) struct Pool<'a> {
     bytes: &'a [u8],
 }
 
 impl<'a> Pool<'a> {
-    pub(crate) fn get(self, range: PoolRefV1) -> Result<&'a [u8], SpecError> {
-        Region::new(self.bytes).slice(usize::from(range.offset.get()), usize::from(range.len.get()))
+    pub(crate) fn get(self, text: Text) -> Result<&'a [u8], SpecError> {
+        Region::new(self.bytes).slice(usize::from(text.offset()), usize::from(text.len()))
     }
 }
 
@@ -103,10 +104,8 @@ mod tests {
     #[test]
     fn table_reads_only_inside_the_bytes() {
         let region = Region::new(&[1, 2, 3, 4]);
-        let table = TableRefV1 { offset: PodU16::new(1), count: 3 };
-
-        assert_eq!(region.table::<u8>(table), Ok(&[2u8, 3, 4][..]));
-        assert_eq!(region.table::<u8>(TableRefV1 { count: 4, ..table }), Err(SpecError::OutOfBounds));
+        assert_eq!(region.table(Table::<u8>::new(1, 3)), Ok(&[2u8, 3, 4][..]));
+        assert_eq!(region.table(Table::<u8>::new(1, 4)), Err(SpecError::OutOfBounds));
     }
 
     #[test]
@@ -114,7 +113,7 @@ mod tests {
         let region = Region::new(&[9, 9, 5, 6, 7]);
         let pool = region.pool(PoolRefV1 { offset: PodU16::new(2), len: PodU16::new(3) }).unwrap();
 
-        assert_eq!(pool.get(PoolRefV1 { offset: PodU16::new(1), len: PodU16::new(2) }), Ok(&[6u8, 7][..]));
-        assert!(pool.get(PoolRefV1 { offset: PodU16::new(2), len: PodU16::new(2) }).is_err());
+        assert_eq!(pool.get(Text::new(1, 2)), Ok(&[6u8, 7][..]));
+        assert!(pool.get(Text::new(2, 2)).is_err());
     }
 }

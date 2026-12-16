@@ -5,7 +5,7 @@
 use intents_spec::wire::{
     DocumentIdV1, DocumentRefV1, InputSourceV1, InterfaceReadV1, LiteralV1, ReadInputV1, WitnessSourceV1,
 };
-use intents_spec::{BaseType, InputSource, InputTable, Interface, ValueRef, ValueSource, ValueType};
+use intents_spec::{BaseType, Index, InputSource, InputTable, Interface, ValueRef, ValueSource, ValueType};
 
 use crate::catalog::Catalog;
 use crate::diagnostic::{Code, Diagnostic};
@@ -28,7 +28,7 @@ pub(super) enum SourceDraft<'v> {
 /// An output of a read, by the read's index and the output's name.
 struct ReadOutput {
     read: u8,
-    output: intents_spec::wire::PoolRefV1,
+    output: intents_spec::wire::Text,
     position_in_read: usize,
 }
 
@@ -143,7 +143,7 @@ impl Build {
             return None;
         }
 
-        Some(WitnessSourceV1 { output, read: intent.read, intent: intent.output })
+        Some(WitnessSourceV1 { output: Index::new(output), read: Index::new(intent.read), intent: intent.output })
     }
 
     fn reads<'c>(
@@ -310,8 +310,8 @@ impl Build {
         crate::limits::fit_u8(value, pointer, "entries", &mut self.sink)
     }
 
-    fn range(&mut self, first: usize, end: usize, pointer: &str) -> Option<intents_spec::wire::RangeV1> {
-        match intents_spec::wire::RangeV1::try_new(first, end) {
+    fn range<M>(&mut self, first: usize, end: usize, pointer: &str) -> Option<intents_spec::Range<M>> {
+        match intents_spec::Range::try_new(first, end) {
             Ok(range) => Some(range),
             Err(_) => {
                 crate::limits::check(&mut self.sink, pointer, "read inputs", end, usize::from(u8::MAX));

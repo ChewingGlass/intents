@@ -1,6 +1,6 @@
 use super::wire::{IntentDocV1, IntentOptions};
 use crate::document::{CheckedPart, DocumentView, FixedPart};
-use crate::{DocumentIdV1, DocumentKind, PoolRefV1, SpecError};
+use crate::{DocumentIdV1, DocumentKind, PoolRefV1, SpecError, Text};
 
 /// An intent document that `parse` validated, borrowed from its bytes. `parse` checks only the
 /// layout. The input values are checked against the interface by the code that binds the two.
@@ -35,7 +35,7 @@ impl<'a> Intent<'a> {
         IntentOptions::from_flags(self.fixed().flags)
     }
 
-    pub fn inputs(&self) -> Result<&'a [PoolRefV1], SpecError> {
+    pub fn inputs(&self) -> Result<&'a [Text], SpecError> {
         self.table(self.fixed().inputs)
     }
 
@@ -51,9 +51,9 @@ impl<'a> Intent<'a> {
     pub fn input_range(&self, index: u8) -> Result<core::ops::Range<usize>, SpecError> {
         let range = self.inputs()?.get(usize::from(index)).ok_or(SpecError::BadIndex)?;
         let start = usize::from(self.fixed().pool.offset.get())
-            .checked_add(usize::from(range.offset.get()))
+            .checked_add(usize::from(range.offset()))
             .ok_or(SpecError::OutOfBounds)?;
-        let end = start.checked_add(usize::from(range.len.get())).ok_or(SpecError::OutOfBounds)?;
+        let end = start.checked_add(usize::from(range.len())).ok_or(SpecError::OutOfBounds)?;
 
         Ok(start..end)
     }
@@ -78,7 +78,8 @@ mod tests {
     #[test]
     fn refuses_an_input_outside_the_pool() {
         let mut fixture = IntentFixture::token_transfer();
-        fixture.inputs.last_mut().unwrap().len = 50.into();
+        let last = fixture.inputs.last_mut().unwrap();
+        *last = crate::Text::new(last.offset(), 50);
 
         assert_eq!(Intent::parse(&fixture.build()).err(), Some(SpecError::OutOfBounds));
     }

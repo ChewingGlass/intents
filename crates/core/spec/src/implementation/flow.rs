@@ -5,9 +5,10 @@ use bytemuck::{Pod, Zeroable};
 
 use super::view::Implementation;
 use crate::counts::check_index;
+use crate::layout::{Range, StepInputs};
 #[cfg(not(target_os = "solana"))]
 use crate::InputTable;
-use crate::{DocumentIdV1, PoolRefV1, RangeV1, SpecError, ValueRef, ValueRefV1, ValueSource};
+use crate::{DocumentIdV1, SpecError, Text, ValueRef, ValueRefV1, ValueSource};
 
 /// An interface or an implementation that a step names. `name` holds its name, such as
 /// `private.shield`, because the id holds only its hash. An empty name names no document.
@@ -15,7 +16,7 @@ use crate::{DocumentIdV1, PoolRefV1, RangeV1, SpecError, ValueRef, ValueRefV1, V
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
 pub struct DocumentRefV1 {
     pub id: DocumentIdV1,
-    pub name: PoolRefV1,
+    pub name: Text,
 }
 
 /// An input of a step's interface, by name, and its value. A step lists its interface's inputs in
@@ -23,7 +24,7 @@ pub struct DocumentRefV1 {
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
 pub struct StepInputV1 {
-    pub name: PoolRefV1,
+    pub name: Text,
     pub value: ValueRefV1,
 }
 
@@ -31,20 +32,20 @@ pub struct StepInputV1 {
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
 pub struct StepV1 {
-    pub name: PoolRefV1,
+    pub name: Text,
     pub interface: DocumentRefV1,
     pub implementation: DocumentRefV1,
-    pub inputs: RangeV1,
+    pub inputs: Range<StepInputs>,
     /// Empty when the step leaves nothing to recover.
     pub recover: DocumentRefV1,
     /// The implementation that recovers, pinned as a step's is. Empty exactly when `recover` is.
     pub recover_implementation: DocumentRefV1,
-    pub recover_inputs: RangeV1,
+    pub recover_inputs: Range<StepInputs>,
 }
 
 impl DocumentRefV1 {
     pub fn is_empty(&self) -> bool {
-        self.name.len.get() == 0
+        self.name.is_empty()
     }
 }
 
@@ -150,7 +151,7 @@ impl<'a> Implementation<'a> {
         self.bound_name::<H>()
     }
 
-    fn step_values(&self, range: RangeV1) -> Result<&'a [StepInputV1], SpecError> {
+    fn step_values(&self, range: Range<StepInputs>) -> Result<&'a [StepInputV1], SpecError> {
         let values: &[StepInputV1] = self.table(self.fixed().step_inputs)?;
 
         values.get(range.within(values.len())?).ok_or(SpecError::OutOfBounds)
@@ -174,7 +175,7 @@ impl<'a> Implementation<'a> {
 
         if step.interface.is_empty()
             || step.implementation.is_empty()
-            || (step.recover.is_empty() && step.recover_inputs.count > 0)
+            || (step.recover.is_empty() && step.recover_inputs.count() > 0)
             || step.recover.is_empty() != step.recover_implementation.is_empty()
         {
             return Err(SpecError::BadRecipe);

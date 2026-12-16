@@ -3,8 +3,10 @@
 //! emitted, and reports the outcome's landed outputs. An outcome output is a landed binding, which
 //! reads the outcome's own event.
 
-use intents_spec::wire::{EventFilterV1, OutcomeV1, RangeV1};
+use intents_spec::layout::EventFilters;
+use intents_spec::wire::{EventFilterV1, OutcomeV1};
 use intents_spec::{BaseType, LandedSource};
+use intents_spec::{Index, Range};
 
 use super::Build;
 use crate::diagnostic::{Code, Diagnostic};
@@ -15,7 +17,7 @@ use crate::template::compile_template;
 /// The event of an outcome, and the range of its filters.
 struct OutcomeEvent {
     event: u8,
-    filters: RangeV1,
+    filters: Range<EventFilters>,
 }
 
 impl Build<'_, '_> {
@@ -65,7 +67,7 @@ impl Build<'_, '_> {
 
         Some(OutcomeV1 {
             name: self.pool.add(name.as_bytes()),
-            event,
+            event: Index::new(event),
             filters,
             message: self.pool.add(&message.unwrap_or_default()),
             outputs: self.range(first, self.outcome_outputs.len(), "outcome outputs")?,

@@ -6,7 +6,7 @@
 
 use crate::interface::InterfaceSuggestionsV1;
 use crate::wire::{CircuitDocV1, ImplementationDocV1, InterfaceDocV1};
-use crate::{Circuit, Implementation, Interface, PoolRefV1, SpecError, TableRefV1};
+use crate::{Circuit, Implementation, Interface, PoolRefV1, SpecError, Text};
 
 pub const DOCUMENT_BYTES: usize = 10_000;
 pub const POOL_BYTES: usize = 4_096;
@@ -72,12 +72,16 @@ struct Bound {
 }
 
 impl Bound {
-    fn table(what: &'static str, table: TableRefV1, limit: usize) -> Self {
-        Self { what, count: usize::from(table.count), limit }
+    fn table(what: &'static str, count: u8, limit: usize) -> Self {
+        Self { what, count: usize::from(count), limit }
     }
 
-    fn bytes(what: &'static str, range: PoolRefV1, limit: usize) -> Self {
-        Self { what, count: usize::from(range.len.get()), limit }
+    fn bytes(what: &'static str, text: &Text, limit: usize) -> Self {
+        Self { what, count: usize::from(text.len()), limit }
+    }
+
+    fn pool(pool: &PoolRefV1) -> Self {
+        Self { what: "bytes in the pool", count: usize::from(pool.len.get()), limit: POOL_BYTES }
     }
 
     fn check(self) -> Result<(), LimitError> {
@@ -114,27 +118,27 @@ pub fn check_interface(interface: &Interface<'_>) -> Result<(), LimitError> {
         intent_checks,
         pool,
         flags: _,
-    } = *interface.fixed();
+    } = interface.fixed();
 
     check_all([
         Bound::bytes("bytes of the name", name, TEMPLATE_BYTES),
         Bound::bytes("bytes of the display", display, TEMPLATE_BYTES),
-        Bound::table("inputs", inputs, INPUTS),
-        Bound::table("outputs", outputs, OUTPUTS),
-        Bound::table("post conditions", post_conditions, POST_CONDITIONS),
-        Bound::table("addresses", addresses, ADDRESSES),
-        Bound::table("literals", literals, LITERALS),
-        Bound::table("output displays", output_amount_mints, OUTPUTS),
-        Bound::table("landed outputs", landed_outputs, OUTPUTS),
+        Bound::table("inputs", inputs.count(), INPUTS),
+        Bound::table("outputs", outputs.count(), OUTPUTS),
+        Bound::table("post conditions", post_conditions.count(), POST_CONDITIONS),
+        Bound::table("addresses", addresses.count(), ADDRESSES),
+        Bound::table("literals", literals.count(), LITERALS),
+        Bound::table("output displays", output_amount_mints.count(), OUTPUTS),
+        Bound::table("landed outputs", landed_outputs.count(), OUTPUTS),
         Bound::bytes("bytes of the suggestions' name", suggestions_name, TEMPLATE_BYTES),
-        Bound::table("input kinds", input_kinds, INPUTS),
-        Bound::table("reads", reads, READS),
-        Bound::table("read inputs", read_inputs, READ_INPUTS),
-        Bound::table("input sources", input_sources, INPUTS),
-        Bound::table("keywords", keywords, KEYWORDS),
-        Bound::table("witness sources", witness_sources, OUTPUTS),
-        Bound::table("intent checks", intent_checks, OUTPUTS),
-        Bound::bytes("bytes in the pool", pool, POOL_BYTES),
+        Bound::table("input kinds", input_kinds.count(), INPUTS),
+        Bound::table("reads", reads.count(), READS),
+        Bound::table("read inputs", read_inputs.count(), READ_INPUTS),
+        Bound::table("input sources", input_sources.count(), INPUTS),
+        Bound::table("keywords", keywords.count(), KEYWORDS),
+        Bound::table("witness sources", witness_sources.count(), OUTPUTS),
+        Bound::table("intent checks", intent_checks.count(), OUTPUTS),
+        Bound::pool(pool),
     ])
 }
 
@@ -183,56 +187,56 @@ pub fn check_implementation(implementation: &Implementation<'_>) -> Result<(), L
         flow_max_tier: _,
         shielded: _,
         pool,
-    } = *implementation.fixed();
+    } = implementation.fixed();
 
     check_all([
         Bound::bytes("bytes of the name", name, TEMPLATE_BYTES),
         Bound::bytes("bytes of the message", message, TEMPLATE_BYTES),
         Bound::bytes("bytes of the URL", url, TEMPLATE_BYTES),
-        Bound::table("applies checks", applies, APPLIES),
-        Bound::table("applies messages", applies_messages, APPLIES),
-        Bound::table("post conditions", post_conditions, POST_CONDITIONS),
-        Bound::table("addresses", addresses, ADDRESSES),
-        Bound::table("accounts", accounts, ACCOUNTS),
-        Bound::table("seeds", seeds, SEEDS),
-        Bound::table("instructions", instructions, INSTRUCTIONS),
-        Bound::table("instruction accounts", instruction_accounts, INSTRUCTION_ACCOUNTS),
-        Bound::table("segments", segments, SEGMENTS),
-        Bound::table("output bindings", output_bindings, OUTPUTS),
-        Bound::table("literals", literals, LITERALS),
-        Bound::table("names", names, NAMES),
-        Bound::bytes("bytes in the pool", pool, POOL_BYTES),
+        Bound::table("applies checks", applies.count(), APPLIES),
+        Bound::table("applies messages", applies_messages.count(), APPLIES),
+        Bound::table("post conditions", post_conditions.count(), POST_CONDITIONS),
+        Bound::table("addresses", addresses.count(), ADDRESSES),
+        Bound::table("accounts", accounts.count(), ACCOUNTS),
+        Bound::table("seeds", seeds.count(), SEEDS),
+        Bound::table("instructions", instructions.count(), INSTRUCTIONS),
+        Bound::table("instruction accounts", instruction_accounts.count(), INSTRUCTION_ACCOUNTS),
+        Bound::table("segments", segments.count(), SEGMENTS),
+        Bound::table("output bindings", output_bindings.count(), OUTPUTS),
+        Bound::table("literals", literals.count(), LITERALS),
+        Bound::table("names", names.count(), NAMES),
+        Bound::pool(pool),
     ])?;
 
     check_all([
-        Bound::table("events", events, EVENTS),
-        Bound::table("event fields", event_fields, EVENT_FIELDS),
-        Bound::table("event types", event_types, EVENT_TYPES),
-        Bound::table("landed outputs", landed, OUTPUTS),
-        Bound::table("event filters", event_filters, EVENT_FILTERS),
-        Bound::table("outcomes", outcomes, OUTCOMES),
-        Bound::table("outcome outputs", outcome_outputs, OUTCOME_OUTPUTS),
-        Bound::table("compute nodes", compute_nodes, COMPUTE_NODES),
-        Bound::table("computed outputs", computed_outputs, OUTPUTS),
-        Bound::table("read bindings", read_bindings, READS),
-        Bound::table("funder slots", funder_slots, FUNDER_SLOTS),
-        Bound::table("account kinds", account_kinds, ACCOUNT_KINDS),
-        Bound::table("authorities", authorities, AUTHORITIES),
+        Bound::table("events", events.count(), EVENTS),
+        Bound::table("event fields", event_fields.count(), EVENT_FIELDS),
+        Bound::table("event types", event_types.count(), EVENT_TYPES),
+        Bound::table("landed outputs", landed.count(), OUTPUTS),
+        Bound::table("event filters", event_filters.count(), EVENT_FILTERS),
+        Bound::table("outcomes", outcomes.count(), OUTCOMES),
+        Bound::table("outcome outputs", outcome_outputs.count(), OUTCOME_OUTPUTS),
+        Bound::table("compute nodes", compute_nodes.count(), COMPUTE_NODES),
+        Bound::table("computed outputs", computed_outputs.count(), OUTPUTS),
+        Bound::table("read bindings", read_bindings.count(), READS),
+        Bound::table("funder slots", funder_slots.count(), FUNDER_SLOTS),
+        Bound::table("account kinds", account_kinds.count(), ACCOUNT_KINDS),
+        Bound::table("authorities", authorities.count(), AUTHORITIES),
     ])?;
 
     check_all([
-        Bound::table("implementation inputs", own_inputs, IMPLEMENTATION_INPUTS),
-        Bound::table("implementation input kinds", own_input_kinds, IMPLEMENTATION_INPUTS),
-        Bound::table("implementation input sources", own_input_sources, IMPLEMENTATION_INPUTS),
-        Bound::table("read inputs", read_inputs, READ_INPUTS),
-        Bound::table("steps", steps, STEPS),
-        Bound::table("step inputs", step_inputs, STEP_INPUTS),
+        Bound::table("implementation inputs", own_inputs.count(), IMPLEMENTATION_INPUTS),
+        Bound::table("implementation input kinds", own_input_kinds.count(), IMPLEMENTATION_INPUTS),
+        Bound::table("implementation input sources", own_input_sources.count(), IMPLEMENTATION_INPUTS),
+        Bound::table("read inputs", read_inputs.count(), READ_INPUTS),
+        Bound::table("steps", steps.count(), STEPS),
+        Bound::table("step inputs", step_inputs.count(), STEP_INPUTS),
     ])?;
 
     implementation
         .names()?
         .iter()
-        .try_for_each(|name| Bound::bytes("bytes of a name's label", name.label, TEMPLATE_BYTES).check())
+        .try_for_each(|name| Bound::bytes("bytes of a name's label", &name.label, TEMPLATE_BYTES).check())
 }
 
 /// The limits of what the client-hint tables hold. `publish` bounds only their counts.
@@ -241,7 +245,7 @@ pub fn check_implementation_hints(implementation: &Implementation<'_>) -> Result
     implementation
         .outcomes()?
         .iter()
-        .try_for_each(|outcome| Bound::bytes("bytes of an outcome's message", outcome.message, TEMPLATE_BYTES).check())
+        .try_for_each(|outcome| Bound::bytes("bytes of an outcome's message", &outcome.message, TEMPLATE_BYTES).check())
 }
 
 pub fn check_circuit(circuit: &Circuit<'_>) -> Result<(), LimitError> {
@@ -255,12 +259,12 @@ pub fn check_circuit(circuit: &Circuit<'_>) -> Result<(), LimitError> {
         module: _,
         sources,
         pool,
-    } = *circuit.fixed();
+    } = circuit.fixed();
 
     check_all([
         Bound::bytes("bytes of the name", name, TEMPLATE_BYTES),
-        Bound::table("sources", sources, SOURCES),
-        Bound::bytes("bytes in the pool", pool, POOL_BYTES),
+        Bound::table("sources", sources.count(), SOURCES),
+        Bound::pool(pool),
     ])
 }
 

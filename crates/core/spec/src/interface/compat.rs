@@ -118,7 +118,7 @@ impl Pair<'_, '_> {
         earlier.iter().zip(later).try_fold(true, |holds, (first, second)| Ok(holds && same(self, first, second)?))
     }
 
-    fn same_text(self, first: crate::PoolRefV1, second: crate::PoolRefV1) -> Result<bool, SpecError> {
+    fn same_text(self, first: crate::Text, second: crate::Text) -> Result<bool, SpecError> {
         Ok(self.earlier.text(first)? == self.later.text(second)?)
     }
 

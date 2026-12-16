@@ -87,7 +87,7 @@ pub(crate) fn build<'r, C: Chain>(
     extra_accounts: &'r [Address],
 ) -> Result<BuiltInstruction<'r, C>, EngineError> {
     let implementation = context.documents.implementation;
-    let program = instruction.program;
+    let program = u8::from(instruction.program);
 
     Ok(BuiltInstruction {
         program: context.addresses.get(program).ok_or(EngineError::Unresolved { account: program })?,

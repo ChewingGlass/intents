@@ -52,6 +52,7 @@ mod input_schema;
 mod intent;
 mod interface;
 pub mod labels;
+pub mod layout;
 pub mod limits;
 mod literal;
 pub mod loader;
@@ -104,6 +105,7 @@ pub use interface::{
     RankFinding, RankedInput, MAX_KEYWORD_LEN,
 };
 pub use interface::{check_minor_successor, AmountUnit, CompatError, Interface, Rank};
+pub use layout::{Index, Range, Table, TableOf, Text};
 pub use name::{DocumentName, NameHasher};
 pub use post_condition::{Allowance, Check, CheckKind, DelegateRule, Holding, Movement, Stater};
 pub use refs::{InputTable, Place, ValueRef, ValueSource};
@@ -130,13 +132,15 @@ pub mod wire {
         OutputV1, ReadInputV1, INTERFACE_READ, OUTPUT_KIND, OUTPUT_OPTIONAL,
     };
     pub use crate::interface::{IntentCheckV1, WitnessSourceV1};
+    pub use crate::layout::{Index, Range, Table, Text};
     pub use crate::literal::LiteralV1;
     pub use crate::pod::{PodBool, PodU16, PodU32, PodU64};
     pub use crate::post_condition::PostConditionV1;
-    pub use crate::refs::{PoolRefV1, RangeV1, TableRefV1, ValueRefV1};
+    pub use crate::refs::{PoolRefV1, ValueRefV1};
 }
 
 // The modules of this crate name the wire types from the root.
 #[cfg(test)]
 pub(crate) use implementation::{AccountSourceKind, SegmentSourceKind};
+pub(crate) use refs::{RangeV1, TableRefV1};
 pub(crate) use wire::*;

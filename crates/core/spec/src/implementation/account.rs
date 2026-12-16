@@ -1,8 +1,9 @@
 use super::wire::{AccountSourceKind, AccountV1, ACCOUNT_SIGNER, ACCOUNT_STATED_PAYER, ACCOUNT_WRITABLE};
+use crate::layout::{Range, Seeds};
 use crate::payload::require_zero;
 #[cfg(not(target_os = "solana"))]
-use crate::PoolRefV1;
-use crate::{RangeV1, SpecError, ValueRef};
+use crate::Text;
+use crate::{SpecError, ValueRef};
 
 /// Where an account's address comes from. Indexes name entries of the implementation's tables.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -13,7 +14,7 @@ pub enum AddressSource {
     },
     Pda {
         program: ValueRef,
-        seeds: RangeV1,
+        seeds: Range<Seeds>,
     },
     Ata {
         owner: ValueRef,
@@ -31,7 +32,7 @@ pub enum AddressSource {
 impl AccountV1 {
     /// Encodes an account. `address` decodes back to the same `AddressSource`.
     #[cfg(not(target_os = "solana"))]
-    pub fn new(name: PoolRefV1, writable: bool, signer: bool, address: AddressSource) -> Self {
+    pub fn new(name: Text, writable: bool, signer: bool, address: AddressSource) -> Self {
         let flags = if writable { ACCOUNT_WRITABLE } else { 0 } | if signer { ACCOUNT_SIGNER } else { 0 };
         let (source, payload) = match address {
             AddressSource::Value(value) => {
@@ -41,7 +42,7 @@ impl AccountV1 {
             AddressSource::Static { address } => (AccountSourceKind::Static, [address, 0, 0, 0, 0, 0]),
             AddressSource::Pda { program, seeds } => {
                 let [a, b] = program.to_bytes();
-                (AccountSourceKind::Pda, [a, b, seeds.first, seeds.count, 0, 0])
+                (AccountSourceKind::Pda, [a, b, seeds.first(), seeds.count(), 0, 0])
             }
             AddressSource::Ata { owner, mint, token_program } => {
                 let [a, b] = owner.to_bytes();
@@ -92,7 +93,7 @@ impl AccountV1 {
             AccountSourceKind::Pda => {
                 require_zero(&[e, f])?;
 
-                Ok(AddressSource::Pda { program: ValueRef::from_bytes([a, b])?, seeds: RangeV1 { first: c, count: d } })
+                Ok(AddressSource::Pda { program: ValueRef::from_bytes([a, b])?, seeds: Range::new(c, d) })
             }
             AccountSourceKind::Ata => Ok(AddressSource::Ata {
                 owner: ValueRef::from_bytes([a, b])?,
@@ -122,7 +123,7 @@ mod tests {
     use crate::ValueSource;
 
     fn decode(source: AccountSourceKind, payload: [u8; 6]) -> Result<AddressSource, SpecError> {
-        AccountV1 { name: PoolRefV1::default(), flags: 0, source: source.into(), payload }.address()
+        AccountV1 { name: Text::default(), flags: 0, source: source.into(), payload }.address()
     }
 
     fn input(index: u8) -> ValueRef {
@@ -160,13 +161,13 @@ mod tests {
         let sources = [
             AddressSource::Value(input(4)),
             AddressSource::Static { address: 7 },
-            AddressSource::Pda { program: input(1), seeds: RangeV1 { first: 2, count: 3 } },
+            AddressSource::Pda { program: input(1), seeds: Range::new(2, 3) },
             AddressSource::Ata { owner: input(0), mint: input(2), token_program: input(5) },
             AddressSource::AccountBytes { account: 1, owner: 0, offset: 300 },
         ];
 
         sources.into_iter().for_each(|source| {
-            let account = AccountV1::new(PoolRefV1::default(), true, false, source);
+            let account = AccountV1::new(Text::default(), true, false, source);
 
             assert_eq!(account.address(), Ok(source));
             assert!(account.writable() && !account.signer());

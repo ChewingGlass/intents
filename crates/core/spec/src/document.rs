@@ -1,9 +1,10 @@
 use bytemuck::{Pod, Zeroable};
 
 use crate::code::wire_code;
+use crate::layout::{Index, Range, Table, TableOf, Text};
 use crate::name::{DocumentName, NameHasher};
 use crate::region::Region;
-use crate::{Address, LiteralV1, PodU16, PoolRefV1, PostConditionV1, RangeV1, SpecError, TableRefV1};
+use crate::{Address, LiteralV1, PodU16, PoolRefV1, PostConditionV1, SpecError};
 
 pub const MAGIC: [u8; 4] = *b"INTN";
 /// The one version of the spec. A reader refuses any other, because a field that it does not know
@@ -88,23 +89,23 @@ pub trait CheckedPart: FixedPart {
 pub trait NamedPart: FixedPart {
     fn id(&self) -> &DocumentIdV1;
 
-    fn name(&self) -> PoolRefV1;
+    fn name(&self) -> Text;
 }
 
 /// The fixed part of an interface or an implementation: a document that the registry publishes,
 /// and that states postconditions with its own addresses and literals.
 pub trait RecipePart: NamedPart {
-    fn post_conditions(&self) -> TableRefV1;
+    fn post_conditions(&self) -> Table<PostConditionV1>;
 
-    fn addresses(&self) -> TableRefV1;
+    fn addresses(&self) -> Table<Address>;
 
-    fn literals(&self) -> TableRefV1;
+    fn literals(&self) -> Table<LiteralV1>;
 }
 
 /// A document view whose pool holds the bytes that its tables name.
 #[cfg(not(target_os = "solana"))]
 pub(crate) trait Texts<'a> {
-    fn text(&self, range: PoolRefV1) -> Result<&'a [u8], SpecError>;
+    fn text(&self, text: Text) -> Result<&'a [u8], SpecError>;
 }
 
 /// A document borrowed from its bytes. It keeps the whole document and its fixed part, so that it
@@ -140,26 +141,31 @@ impl<'a, T: FixedPart> DocumentView<'a, T> {
     }
 
     /// Bytes of the pool, such as a name, a template, or a literal.
-    pub fn text(&self, range: PoolRefV1) -> Result<&'a [u8], SpecError> {
-        Region::new(self.bytes).pool(self.fixed.pool())?.get(range)
+    pub fn text(&self, text: Text) -> Result<&'a [u8], SpecError> {
+        Region::new(self.bytes).pool(self.fixed.pool())?.get(text)
     }
 
-    pub(crate) fn table<U: Pod>(&self, table: TableRefV1) -> Result<&'a [U], SpecError> {
+    pub(crate) fn table<U: Pod>(&self, table: Table<U>) -> Result<&'a [U], SpecError> {
         Region::new(self.bytes).table(table)
     }
 
-    /// The entries of `range` in `table`.
-    pub(crate) fn range<U: Pod>(&self, table: TableRefV1, range: RangeV1) -> Result<&'a [U], SpecError> {
-        let entries: &'a [U] = self.table(table)?;
+    /// The entries of `range` in the table that its marker names.
+    pub(crate) fn resolve<M: TableOf<T>>(&self, range: Range<M>) -> Result<&'a [M::Entry], SpecError> {
+        let entries = self.table(M::table(self.fixed))?;
 
         entries.get(range.within(entries.len())?).ok_or(SpecError::OutOfBounds)
+    }
+
+    /// The entry at `index` in the table that its marker names.
+    pub(crate) fn entry<M: TableOf<T>>(&self, index: Index<M>) -> Result<&'a M::Entry, SpecError> {
+        self.table(M::table(self.fixed))?.get(usize::from(index)).ok_or(SpecError::BadIndex)
     }
 }
 
 #[cfg(not(target_os = "solana"))]
 impl<'a, T: FixedPart> Texts<'a> for DocumentView<'a, T> {
-    fn text(&self, range: PoolRefV1) -> Result<&'a [u8], SpecError> {
-        DocumentView::text(self, range)
+    fn text(&self, text: Text) -> Result<&'a [u8], SpecError> {
+        DocumentView::text(self, text)
     }
 }
 

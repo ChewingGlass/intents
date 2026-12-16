@@ -149,7 +149,7 @@ impl Build<'_, '_> {
         let data_len = data_len.unwrap_or(Some(0));
         let authorities = self.range(first, self.authorities.len(), "authorities");
 
-        if authorities.is_some_and(|range| range.count == 0) {
+        if authorities.is_some_and(|range| range.count() == 0) {
             self.sink.push(
                 Diagnostic::new(
                     Code::MissingKey,

@@ -2,7 +2,8 @@ use super::wire::{InputKindV1, InputV1, InterfaceDocV1, InterfaceSuggestionsV1, 
 use crate::document::{DocumentView, FixedPart, NamedPart, RecipePart};
 use crate::template::{Template, TemplateScope};
 use crate::{
-    BaseType, DocumentIdV1, DocumentKind, PoolRefV1, SpecError, TableRefV1, ValueRef, ValueRefV1, ValueSource,
+    Address, BaseType, DocumentIdV1, DocumentKind, LiteralV1, PoolRefV1, PostConditionV1, SpecError, Table, Text,
+    ValueRef, ValueRefV1, ValueSource,
 };
 
 /// What places the decimal point of an `amount` display: the decimals of a `mint` value, or a `u8`
@@ -37,21 +38,21 @@ impl NamedPart for InterfaceDocV1 {
         &self.id
     }
 
-    fn name(&self) -> PoolRefV1 {
+    fn name(&self) -> Text {
         self.name
     }
 }
 
 impl RecipePart for InterfaceDocV1 {
-    fn post_conditions(&self) -> TableRefV1 {
+    fn post_conditions(&self) -> Table<PostConditionV1> {
         self.post_conditions
     }
 
-    fn addresses(&self) -> TableRefV1 {
+    fn addresses(&self) -> Table<Address> {
         self.addresses
     }
 
-    fn literals(&self) -> TableRefV1 {
+    fn literals(&self) -> Table<LiteralV1> {
         self.literals
     }
 }

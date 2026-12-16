@@ -1,6 +1,8 @@
 //! An implementation's event layouts and landed bindings, as `implementation/landed.rs` reads them.
 
-use intents_spec::wire::{EventFieldV1, EventV1, LandedV1, RangeV1};
+use intents_spec::layout::EventFields;
+use intents_spec::wire::{EventFieldV1, EventV1, LandedV1};
+use intents_spec::Range;
 use intents_spec::{EventLayout, LandedSource, ValueRef, ValueSource, PATH_SEPARATOR};
 use serde_json::{Map, Value};
 
@@ -48,7 +50,7 @@ impl Document<'_, '_> {
     }
 
     /// `[["name", <type>], …]`.
-    fn fields(&self, layout: &EventLayout<'_>, fields: RangeV1) -> Result<Value, DecompileError> {
+    fn fields(&self, layout: &EventLayout<'_>, fields: Range<EventFields>) -> Result<Value, DecompileError> {
         let fields: Vec<Value> = layout
             .fields(fields)?
             .iter()
@@ -107,7 +109,7 @@ impl Document<'_, '_> {
     }
 
     /// `{ "event": …, "field": … }`. Fields that add up are a list.
-    fn event_binding(&self, event: u8, path: intents_spec::wire::PoolRefV1) -> Result<Value, DecompileError> {
+    fn event_binding(&self, event: u8, path: intents_spec::wire::Text) -> Result<Value, DecompileError> {
         let text = utf8(self.view.text(path)?)?;
         let paths: Vec<&str> = text.split(char::from(PATH_SEPARATOR)).collect();
         let field = match paths.as_slice() {

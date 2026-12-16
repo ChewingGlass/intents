@@ -10,14 +10,15 @@ use bytemuck::{Pod, Zeroable};
 
 use super::view::Implementation;
 use crate::counts::Counts;
-use crate::{RangeV1, SpecError, ValueRef, ValueRefV1, ValueSource};
+use crate::layout::{Range, Seeds};
+use crate::{SpecError, ValueRef, ValueRefV1, ValueSource};
 
 /// `program` is none when the implementation declares no stated signers.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
 pub struct StatedSignersV1 {
     pub program: ValueRefV1,
-    pub seeds: RangeV1,
+    pub seeds: Range<Seeds>,
     pub first: u8,
 }
 
@@ -30,7 +31,7 @@ const _: () = assert!(core::mem::align_of::<StatedSignersV1>() == 1);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StatedSigners {
     pub program: ValueRef,
-    pub seeds: RangeV1,
+    pub seeds: Range<Seeds>,
     pub first: u8,
 }
 

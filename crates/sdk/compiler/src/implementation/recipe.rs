@@ -1,8 +1,10 @@
 //! The recipe: a static list of instructions, a builder call, a remote endpoint, a shielded spend, or a
 //! flow of steps.
 
-use intents_spec::wire::{AccountV1, DocumentRefV1, InstructionV1, OutputBindingV1, RangeV1, SegmentV1, ShieldedV1};
+use intents_spec::layout::Segments;
+use intents_spec::wire::{AccountV1, DocumentRefV1, InstructionV1, OutputBindingV1, SegmentV1, ShieldedV1};
 use intents_spec::{AddressSource, BaseType, RecipeKind, ShieldedProtocol, ValueType};
+use intents_spec::{Index, Range};
 
 use super::accounts::Table;
 use super::Build;
@@ -246,7 +248,7 @@ impl Build<'_, '_> {
         let accounts = self.range(first_account, self.instruction_accounts.len(), "instruction accounts");
 
         if let (Some(accounts), Some(segments)) = (accounts, self.push_segments(segments)) {
-            self.instructions.push(InstructionV1 { program: pool, accounts, segments });
+            self.instructions.push(InstructionV1 { program: Index::new(pool), accounts, segments });
         }
     }
 
@@ -275,7 +277,7 @@ impl Build<'_, '_> {
 
         let program = self.program_account(program?, "program")?;
         let instruction = InstructionV1 {
-            program,
+            program: Index::new(program),
             accounts: self.range(first_account, self.instruction_accounts.len(), "instruction accounts")?,
             segments: self.push_segments(segments)?,
         };
@@ -316,7 +318,7 @@ impl Build<'_, '_> {
         let accounts = self.range(first_account, self.instruction_accounts.len(), "instruction accounts");
 
         if let (Some(accounts), Some(segments)) = (accounts, self.push_segments(segments)) {
-            self.instructions.push(InstructionV1 { program, accounts, segments });
+            self.instructions.push(InstructionV1 { program: Index::new(program), accounts, segments });
         }
     }
 
@@ -354,7 +356,7 @@ impl Build<'_, '_> {
         self.fit(index, "accounts")
     }
 
-    fn push_segments(&mut self, segments: Vec<SegmentV1>) -> Option<RangeV1> {
+    fn push_segments(&mut self, segments: Vec<SegmentV1>) -> Option<Range<Segments>> {
         let first = self.segments.len();
         self.segments.extend(segments);
 
@@ -412,7 +414,7 @@ impl Build<'_, '_> {
 
                 Some(OutputBindingV1 {
                     output: crate::limits::fit_u8(output_index?, &pointer, "outputs", self.sink)?,
-                    account: crate::limits::fit_u8(account_index?, &pointer, "accounts", self.sink)?,
+                    account: Index::new(crate::limits::fit_u8(account_index?, &pointer, "accounts", self.sink)?),
                 })
             })
             .collect();

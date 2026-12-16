@@ -2,7 +2,7 @@
 //! them, and no check reads them. A client's command line lists them.
 
 use super::view::Interface;
-use crate::{PoolRefV1, SpecError};
+use crate::{SpecError, Text};
 
 pub const MAX_KEYWORD_LEN: usize = 24;
 
@@ -66,7 +66,7 @@ pub fn check_keywords<'k>(
 impl<'a> Interface<'a> {
     /// Each keyword's text.
     pub fn keywords(&self) -> Result<impl Iterator<Item = Result<&'a [u8], SpecError>> + Clone + '_, SpecError> {
-        let entries: &'a [PoolRefV1] = self.table(self.fixed().keywords)?;
+        let entries: &'a [Text] = self.table(self.fixed().keywords)?;
 
         Ok(entries.iter().map(|entry| self.text(*entry)))
     }

@@ -2,7 +2,7 @@
 
 use bytemuck::{Pod, Zeroable};
 
-use crate::{DocumentHeaderV1, DocumentIdV1, PoolRefV1, SpecError, TableRefV1};
+use crate::{DocumentHeaderV1, DocumentIdV1, PoolRefV1, SpecError, Table, Text};
 
 /// Bit 0 once let an intent name an unapproved implementation. `from_flags` refuses it, so no
 /// intent can waive the approval that `begin_intent` checks.
@@ -17,9 +17,9 @@ pub struct IntentDocV1 {
     pub interface: DocumentIdV1,
     pub implementation: DocumentIdV1,
     pub flags: u8,
-    /// One `PoolRefV1` for each input of the interface, in interface order. Each range holds the
+    /// One `Text` for each input of the interface, in interface order. Each range holds the
     /// input in borsh, so an optional input starts with its tag.
-    pub inputs: TableRefV1,
+    pub inputs: Table<Text>,
     pub pool: PoolRefV1,
 }
 

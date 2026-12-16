@@ -239,7 +239,7 @@ fn a_reads_intent_output_states_what_it_builds() {
     let interface = Interface::parse(&compiled.bytes).unwrap();
     let check = interface.intent_check(0).unwrap().unwrap();
 
-    assert_eq!((check.output, check.builds, check.rent_payer), (0, 2, 1));
+    assert_eq!([check.output, check.builds, check.rent_payer].map(u8::from), [0, 2, 1]);
 }
 
 #[test]

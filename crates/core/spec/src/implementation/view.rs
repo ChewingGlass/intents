@@ -1,7 +1,8 @@
 use super::wire::{AccountV1, AppliesV1, ImplementationDocV1, InstructionV1, OutputBindingV1, RecipeKind, SegmentV1};
 use crate::document::{DocumentView, FixedPart, NamedPart, RecipePart};
+use crate::layout::{Range, Seeds};
 use crate::template::{Template, TemplateScope};
-use crate::{DocumentIdV1, DocumentKind, PoolRefV1, RangeV1, SpecError, TableRefV1};
+use crate::{Address, DocumentIdV1, DocumentKind, LiteralV1, PoolRefV1, PostConditionV1, SpecError, Table, Text};
 
 /// An implementation document that `parse` validated, borrowed from its bytes.
 pub type Implementation<'a> = DocumentView<'a, ImplementationDocV1>;
@@ -26,21 +27,21 @@ impl NamedPart for ImplementationDocV1 {
         &self.id
     }
 
-    fn name(&self) -> PoolRefV1 {
+    fn name(&self) -> Text {
         self.name
     }
 }
 
 impl RecipePart for ImplementationDocV1 {
-    fn post_conditions(&self) -> TableRefV1 {
+    fn post_conditions(&self) -> Table<PostConditionV1> {
         self.post_conditions
     }
 
-    fn addresses(&self) -> TableRefV1 {
+    fn addresses(&self) -> Table<Address> {
         self.addresses
     }
 
-    fn literals(&self) -> TableRefV1 {
+    fn literals(&self) -> Table<LiteralV1> {
         self.literals
     }
 }
@@ -93,17 +94,17 @@ impl<'a> Implementation<'a> {
 
     /// One account index for each account of the instruction, in order.
     pub fn instruction_accounts(&self, instruction: &InstructionV1) -> Result<&'a [u8], SpecError> {
-        self.range(self.fixed().instruction_accounts, instruction.accounts)
+        self.resolve(instruction.accounts)
     }
 
     /// The segments of the instruction data, in order.
     pub fn instruction_segments(&self, instruction: &InstructionV1) -> Result<&'a [SegmentV1], SpecError> {
-        self.range(self.fixed().segments, instruction.segments)
+        self.resolve(instruction.segments)
     }
 
     /// The seeds of a PDA, from the range in its `AddressSource::Pda`.
-    pub fn seeds(&self, seeds: RangeV1) -> Result<&'a [SegmentV1], SpecError> {
-        self.range(self.fixed().seeds, seeds)
+    pub fn seeds(&self, seeds: Range<Seeds>) -> Result<&'a [SegmentV1], SpecError> {
+        self.resolve(seeds)
     }
 }
 
@@ -132,7 +133,7 @@ mod tests {
             panic!("the first segment is the discriminator literal");
         };
 
-        assert_eq!(instruction.program, 2);
+        assert_eq!(u8::from(instruction.program), 2);
         assert_eq!(implementation.instruction_accounts(instruction).unwrap(), &[0, 1]);
         assert_eq!(implementation.text(discriminator).unwrap(), &[2, 0, 0, 0]);
         assert_eq!(
