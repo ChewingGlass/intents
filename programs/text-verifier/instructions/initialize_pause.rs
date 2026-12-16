@@ -1,7 +1,7 @@
 use anchor_lang::prelude::*;
 use intents_spec::loader::{program_data_authority, LOADER};
 
-use crate::state::{require_key, PauseV1, PAUSE_SEED};
+use crate::verifier::state::{require_key, PauseV1, PAUSE_SEED};
 
 const LOADER_ID: Address = Address::new_from_array(LOADER.0);
 

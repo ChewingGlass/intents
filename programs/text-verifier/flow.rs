@@ -13,8 +13,8 @@ use intents_vector_text::wallet::Wallet;
 use intents_vector_text::Deployment;
 use pinocchio::account::Ref;
 
-use crate::scope::ScopeAccounts;
-use crate::span;
+use crate::verifier::scope::ScopeAccounts;
+use crate::verifier::span;
 
 /// What the first span gives a flow: its text, as the registry wrote it, and its terms.
 pub struct FirstSpan<'a> {

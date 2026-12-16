@@ -7,8 +7,8 @@ use intents_vector_text::wallet::Wallet;
 use intents_vector_text::REGISTRY;
 
 use super::own_data;
-use crate::scope::ScopeAccounts;
-use crate::{deployment, scheme, span, VECTOR_PROGRAM};
+use crate::verifier::scope::ScopeAccounts;
+use crate::verifier::{deployment, span, SignatureScheme, VECTOR_PROGRAM};
 
 /// Checks a later step of a flow against the current state, right before its `Passthrough`. The
 /// `Verify` of the flow checked the hash of this step's text with the owner's signature. The span's
@@ -27,7 +27,7 @@ pub struct BeginFlowStep {
     pub nonce_or_vector: UncheckedAccount,
 }
 
-pub fn begin_flow_step(ctx: &mut Context<BeginFlowStep>) -> Result<()> {
+pub fn begin_flow_step<S: SignatureScheme>(ctx: &mut Context<BeginFlowStep>) -> Result<()> {
     let remaining = ctx.remaining_accounts();
     let accounts = &ctx.accounts;
     let deployment = deployment();
@@ -36,8 +36,8 @@ pub fn begin_flow_step(ctx: &mut Context<BeginFlowStep>) -> Result<()> {
     let args = StepArgs::read(own_data(&transaction, BEGIN_FLOW_STEP)?)?;
     let vector = accounts.vector.address();
     let has_lane = vector != accounts.nonce_or_vector.address();
-    let shape = Shape::at(&transaction, &crate::VECTOR_PROGRAM, vector, has_lane, 1)?;
-    let wallet = Wallet::read(vector, &accounts.vector.try_borrow()?, &deployment, scheme::KEY_LEN)?;
+    let shape = Shape::at(&transaction, &crate::verifier::VECTOR_PROGRAM, vector, has_lane, 1)?;
+    let wallet = Wallet::read(vector, &accounts.vector.try_borrow()?, &deployment, S::KEY_LEN)?;
     let scope = ScopeAccounts::read(&wallet.scope()?, &remaining)?;
     let last_step = is_last_step(&transaction, &crate::ID)?;
     let operation = span::check_operation(&shape, &wallet, args.invocation, scope.remaining, last_step)?;

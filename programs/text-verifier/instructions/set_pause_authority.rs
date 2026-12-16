@@ -1,6 +1,6 @@
 use anchor_lang::prelude::*;
 
-use crate::state::{PauseV1, PAUSE_SEED};
+use crate::verifier::state::{PauseV1, PAUSE_SEED};
 
 /// The admin names the pause authority.
 #[derive(Accounts)]

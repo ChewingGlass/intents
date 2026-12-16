@@ -1,6 +1,6 @@
 use anchor_lang::prelude::*;
 
-use crate::state::{PauseV1, PAUSE_SEED};
+use crate::verifier::state::{PauseV1, PAUSE_SEED};
 
 /// The upgrade authority names the admin, which recovers a lost admin key.
 #[derive(Accounts)]

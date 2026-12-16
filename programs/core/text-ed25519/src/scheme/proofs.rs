@@ -9,7 +9,8 @@ use core::sync::atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering};
 
 use intents_owner_schemes::{Ed25519, OwnerScheme, SchemeError};
 
-use super::verify;
+use super::Ed25519Text;
+use crate::verifier::SignatureScheme;
 
 const MESSAGE_MAX: usize = 8;
 
@@ -27,7 +28,7 @@ fn signature_accepts_only_the_raw_text() {
     let part: [u8; 2] = kani::any();
     let suffix: [u8; 1] = kani::any();
 
-    let accepted = verify(&OWNER, &[], &[], &[&part, &suffix], &[0; Ed25519::SIGNATURE_LEN]).is_ok();
+    let accepted = Ed25519Text::verify(&OWNER, &[], &[], &[&part, &suffix], &[0; Ed25519::SIGNATURE_LEN]).is_ok();
 
     let recorded = VERIFIED.each_ref().map(|cell| cell.load(Ordering::Relaxed));
     let is_expected = recorded.get(..VERIFIED_LEN.load(Ordering::Relaxed)).and_then(|rest| rest.strip_prefix(&part))
@@ -55,7 +56,7 @@ fn the_owner_witness_needs_an_accepted_signature() {
     let (key, _) = key.split_at(key_len);
     let (added, _) = added.split_at(added_len);
 
-    let approved = verify(key, added, &[], &[&part], &[0; Ed25519::SIGNATURE_LEN]).is_ok();
+    let approved = Ed25519Text::verify(key, added, &[], &[&part], &[0; Ed25519::SIGNATURE_LEN]).is_ok();
 
     kani::cover!(approved, "the owner's signature is approved");
     assert!(!approved || ACCEPTED.load(Ordering::Relaxed));

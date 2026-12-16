@@ -34,7 +34,7 @@ pub unsafe extern "C" fn entrypoint(input: *mut u8, instruction_data: *const u8)
     // SAFETY: the region holds one account, and the cursor writes its view to `lookup`.
     let vector = unsafe { AccountCursor::new(input, lookup.as_mut_ptr().cast()).next() };
 
-    match crate::instructions::expand(&vector) {
+    match crate::verifier::instructions::expand::<crate::Scheme>(&vector) {
         Ok(()) => 0,
         Err(error) => u64::from(error),
     }

@@ -12,7 +12,7 @@ use intents_vector_text::shape::Shape;
 use intents_vector_text::wallet::Wallet;
 use intents_vector_text::REGISTRY;
 
-use crate::scope::ScopeAccounts;
+use crate::verifier::scope::ScopeAccounts;
 
 /// The accounts of `begin_inner_intent` that hold the interface and implementation versions.
 const INTERFACE_VERSION: usize = 4;
@@ -47,7 +47,7 @@ pub fn inner_intent<'a>(
     shape: &Shape<'_>,
     scope: &ScopeAccounts<'_>,
 ) -> Result<InnerIntent<'a>> {
-    let pda = Pda::new(*wallet.system(), &crate::VECTOR_PROGRAM);
+    let pda = Pda::new(*wallet.system(), &crate::verifier::VECTOR_PROGRAM);
     let intent =
         InnerIntent::as_pda(accounts, &operation.check, pda, SignedTextPolicy::PdaBook, RentPolicy::SignedByOwner)?;
     let guarded = intent.guarded_accounts()?.iter().map(AccountView::address);

@@ -10,11 +10,11 @@ use intents_vector_text::transaction::Transaction;
 use intents_vector_text::wallet::{Identity, Wallet};
 use intents_vector_text::{vector_cancel_message, RelayFee, VectorTextError, REGISTRY};
 
-use crate::instructions::Verify;
-use crate::intent::effective_nonce;
-use crate::owner::{OwnerSignature, SignatureInputs};
-use crate::state::{PauseV1, PAUSE_SEED};
-use crate::{deployment, scheme, CLUSTER};
+use crate::verifier::instructions::Verify;
+use crate::verifier::intent::effective_nonce;
+use crate::verifier::owner::{OwnerSignature, SignatureInputs};
+use crate::verifier::state::{PauseV1, PAUSE_SEED};
+use crate::verifier::{deployment, SignatureScheme, CLUSTER};
 
 /// The accounts of a cancel after those of `Verify`. A relayed cancel adds `RelayAccounts`.
 #[derive(Accounts)]
@@ -34,7 +34,7 @@ pub struct RelayAccounts {
     pub scope: UncheckedAccount,
 }
 
-pub fn verify(
+pub fn verify<S: SignatureScheme>(
     verify: &Verify,
     remaining: &[AccountView],
     transaction: &Transaction<'_>,
@@ -50,7 +50,7 @@ pub fn verify(
     let paid = Shape::check_cancel(transaction, &deployment, vector.address(), nonce_or_vector.address())?;
 
     let data = vector.try_borrow()?;
-    let wallet = Wallet::read(vector.address(), &data, &deployment, scheme::KEY_LEN)?;
+    let wallet = Wallet::read(vector.address(), &data, &deployment, S::KEY_LEN)?;
     let relay = match paid {
         Some(shape) => Some(relay_fee(&wallet, &shape, inputs.remaining)?),
         None if inputs.remaining.is_empty() => None,
@@ -63,8 +63,8 @@ pub fn verify(
     let cancel = vector_cancel_message(CLUSTER, lane_address.as_ref(), &nonce, relay.as_ref());
 
     let signature = OwnerSignature { envelope: args.envelope, signature: args.signature, buffer: inputs.buffer };
-    let identity = Identity::read(&data, scheme::KEY_LEN)?;
-    signature.check_identity(&identity, &[cancel.as_bytes()]).map_err(|_| VectorTextError::CancelSignature.into())
+    let identity = Identity::read(&data, S::KEY_LEN)?;
+    signature.check_identity::<S>(&identity, &[cancel.as_bytes()]).map_err(|_| VectorTextError::CancelSignature.into())
 }
 
 /// The fee that the `Passthrough` after `Advance` pays. It holds one System transfer from the vault
