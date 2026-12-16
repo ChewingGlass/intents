@@ -1854,7 +1854,9 @@ It counts the Vector account's lamports, rent reserve included, because `Close` 
 that moves between two accounts of the wallet is no loss. The guard refuses a writable Token-2022
 account that is not a token account. The guard limits only the value that it can measure. A writable account
 of a kind that it does not know, such as a DeFi or Squads account, passes, and its value is not
-counted.
+counted. The wallet warns when a guarded scope admits an intent that writes such
+an account. It reads the programs of each admitted implementation from its `invokesOnly` and its
+declared account kinds, and an implementation that states no `invokesOnly` counts as unguarded.
 
 The config is at `["guard", scope]`, and the counter at `["breaker", scope, account]`. Only the scope's
 authority changes the config, under the scope's lock. A sponsor creates the counter before a wallet

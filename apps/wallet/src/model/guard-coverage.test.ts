@@ -1,0 +1,122 @@
+import type { ImplementationDefinition, ListedImplementation } from "@intents/client/service";
+import { describe, expect, it } from "vitest";
+
+import {
+  admittedBy,
+  measuredPrograms,
+  unguardedIntents,
+  unguardedWarning,
+  writtenPrograms,
+} from "@/model/guard-coverage";
+
+// biome-ignore lint/security/noSecrets: a public program id.
+const SQUADS = "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf";
+const SYSTEM = "11111111111111111111111111111111";
+// biome-ignore lint/security/noSecrets: a public program id.
+const TOKEN = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+// biome-ignore lint/security/noSecrets: a public program id.
+const REGISTRY = "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky";
+const MEASURED = measuredPrograms([REGISTRY]);
+
+function listed(id: string, overrides: Partial<ListedImplementation> = {}): ListedImplementation {
+  return {
+    id,
+    organization: id.split("/")[0] ?? "",
+    name: id.split("/")[1] ?? "",
+    address: SYSTEM,
+    head: "1.0.0",
+    updateAuthority: SYSTEM,
+    versions: [{ version: "1.0.0", publishSlot: "1", approved: true, removed: false, tier: 0 }],
+    shown: "1.0.0",
+    deprecation: null,
+    paused: false,
+    interface: "chewing.glass/token.transfer",
+    approved: true,
+    ...overrides,
+  };
+}
+
+function document(
+  id: string,
+  invoked: string[] | null,
+  owners: string[] = []
+): ImplementationDefinition {
+  return {
+    id,
+    version: "1.0.0",
+    cluster: SYSTEM,
+    implements: "chewing.glass/token.transfer@^1",
+    recipe: { kind: "static" },
+    message: "",
+    postConditions: invoked === null ? [] : [{ invokesOnly: invoked }],
+    accountKinds: owners.map((owner) => ({ name: "kind", owner, authorities: [] })),
+  };
+}
+
+describe("admittedBy", () => {
+  const implementations = [
+    listed("chewing.glass/system.token.transfer"),
+    listed("chewing.glass/squads.v4.approve", { interface: "chewing.glass/multisig.approve" }),
+    listed("ore.com/ore.mine", { interface: "ore.com/mine" }),
+    listed("chewing.glass/paused", { paused: true }),
+    listed("chewing.glass/unapproved", { approved: false }),
+  ];
+  const ids = (rule: string) => admittedBy(rule, implementations).map((entry) => entry.id);
+
+  it("admits the live implementations of an organization", () => {
+    expect(ids("org:chewing.glass")).toEqual([
+      "chewing.glass/system.token.transfer",
+      "chewing.glass/squads.v4.approve",
+    ]);
+  });
+
+  it("admits the implementations of an interface, whatever limits follow", () => {
+    expect(ids("interface:chewing.glass/multisig.approve@^1 where amount <= 1")).toEqual([
+      "chewing.glass/squads.v4.approve",
+    ]);
+  });
+
+  it("admits one implementation version, and nothing for an unknown kind", () => {
+    expect(ids("impl:ore.com/ore.mine@1.0.0")).toEqual(["ore.com/ore.mine"]);
+    expect(ids("impl:ore.com/ore.mine@2.0.0")).toEqual([]);
+    expect(ids("wrapper:ore.com/ore.mine")).toEqual([]);
+  });
+});
+
+describe("unguardedIntents", () => {
+  it("leaves out an intent whose programs the guard measures", () => {
+    expect(unguardedIntents([document("a/transfer", [SYSTEM, TOKEN, REGISTRY])], MEASURED)).toEqual(
+      []
+    );
+  });
+
+  it("names the programs of declared kinds and invoked programs that the guard does not measure", () => {
+    const squads = document("chewing.glass/squads.v4.approve", [SQUADS], [SQUADS]);
+
+    expect(writtenPrograms(squads)).toEqual([SQUADS]);
+    expect(unguardedIntents([squads], MEASURED)).toEqual([
+      { implementation: "chewing.glass/squads.v4.approve", programs: [SQUADS] },
+    ]);
+  });
+
+  it("counts an intent that states no invokesOnly as unguarded", () => {
+    const silent = document("a/remote", null);
+
+    expect(writtenPrograms(silent)).toBeNull();
+    expect(unguardedIntents([silent], MEASURED)).toEqual([
+      { implementation: "a/remote", programs: [] },
+    ]);
+  });
+});
+
+describe("unguardedWarning", () => {
+  it("is null when the guard limits every intent", () => {
+    expect(unguardedWarning([])).toBeNull();
+  });
+
+  it("names the first intents and counts the rest", () => {
+    const intents = ["a", "b", "c"].map((implementation) => ({ implementation, programs: [] }));
+
+    expect(unguardedWarning(intents, 2)).toMatch(/does not limit a, b, and 1 more\./);
+  });
+});

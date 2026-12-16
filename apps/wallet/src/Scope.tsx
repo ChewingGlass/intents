@@ -12,6 +12,7 @@ import { RadioGroup } from "@solana/ui/radio-group";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { isPreviewExpired } from "@/devnet/errors";
+import { unguardedIntentsOf } from "@/devnet/guard-coverage";
 import {
   SCOPE_LOCK_LABEL,
   type ScopeLock,
@@ -32,6 +33,7 @@ import {
 import { limitTexts } from "@/devnet/scope-limits";
 import { openScopedWallet, type Session } from "@/devnet/session";
 import { useSession } from "@/devnet/session-context";
+import { unguardedWarning } from "@/model/guard-coverage";
 import { lamportsOf } from "@/model/sol-amount";
 import { canSign, changedLines } from "@/model/validity";
 import { type Landed, landedOnDevnet } from "./data";
@@ -133,8 +135,21 @@ function CurrentScope(props: { scope: ScopeView }) {
           <Address value={scope.guard.config} />.
         </Card.Description>
       )}
+      {scope.guard !== null && <GuardCoverage rules={scope.rules.map(({ rule }) => rule)} />}
     </Card.Root>
   );
+}
+
+/// Warns that the guard does not limit the intents of `rules` that write accounts it cannot measure.
+function GuardCoverage(props: { rules: readonly string[] }) {
+  const read = useQuery({
+    queryKey: ["guard-coverage", props.rules],
+    queryFn: () => unguardedIntentsOf(props.rules),
+    retry: false,
+  });
+  const warning = read.data === undefined ? null : unguardedWarning(read.data);
+
+  return warning === null ? null : <Warning>{warning}</Warning>;
 }
 
 function Warning(props: { children: ReactNode }) {
@@ -546,6 +561,7 @@ function NewScopedWallet(props: { onOpened: (session: Session) => void }) {
               : ""}
         </Field.Description>
       </Field.Root>
+      {guardLamports !== null && <GuardCoverage rules={rulesOf(rules)} />}
       {opening.isError && (
         <TransactionFailure error={opening.error} lead="The scope was not created: " />
       )}
