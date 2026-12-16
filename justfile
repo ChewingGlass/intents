@@ -73,27 +73,6 @@ e2e-squads rpc="http://127.0.0.1:8899": build-programs
     node e2e/vector-programs.mjs {{rpc}}
     node e2e/squads.mjs {{rpc}}
 
-# The ring program for local tests, in `programs/target/local-test`.
-build-private-earn:
-    INTENTS_TEST_VERIFIERS=1 programs/build-sbf.sh --manifest-path private-earn/Cargo.toml --features test-private --sbf-out-dir target/local-test -- --locked
-
-# The bunker circuits' builds and proving keys, under each circuit's `target/xark`. The setup is
-# seeded, so the keys match the committed verifiers (`circuits/*/verifier`). Anyone can forge a
-# proof under them, so they are for tests only. Needs the `xark` CLI (`cargo install xark-cli
-# --version =0.4.0`).
-bunker-keys:
-    for circuit in bunker-register bunker-spend-small bunker-spend-large; do (cd circuits/$circuit && xark build && xark setup --deterministic-rng 4242); done
-
-# A bunker owner's private spends (`crates/private-earn-spike/tests/bunker.rs`) against the surfnet
-# that `spike-private-earn` needs.
-spike-bunker: build-programs build-private-earn
-    cargo test -p intents-private-earn-spike --features private-earn --test bunker -- --ignored --nocapture
-
-# The private Earn spike (`packages/intents/specs/private-earn-spike.md`) against a running
-# surfnet with Privacy Rings, Photon, and the prover (`just surfnet`, `deploy-surfnet.mjs`, `just zolana`).
-spike-private-earn: build-programs
-    cargo test -p intents-private-earn-spike --features private-earn --test surfnet -- --ignored --nocapture --test-threads 1
-
 # A surfnet for `apps/intents-playground`: place the programs, fund the playground wallets, publish
 # the definitions, then serve the API with those wallets. It runs in the foreground.
 playground rpc="http://127.0.0.1:8899" kora="": build-programs idl build-verifier fetch-zolana

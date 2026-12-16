@@ -1,0 +1,83 @@
+# The offchain crates of the private bunker experiment. This workspace has its own Cargo.lock, so the
+# repository's workspaces never build it. Its crates depend on the core crates by path.
+[workspace]
+resolver = "2"
+members = ["private-text", "spike"]
+# Each circuit is its own workspace, and `programs` holds the onchain crates.
+exclude = ["circuits", "programs"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+rust-version = "1.95"
+
+[workspace.dependencies]
+bs58 = "=0.5.1"
+intents-client = { path = "../../crates/client" }
+intents-compiler = { path = "../../crates/compiler" }
+intents-planner = { path = "../../crates/planner" }
+intents-privacy-rings = { path = "../../crates/privacy-rings" }
+intents-private-text = { path = "private-text" }
+intents-registry-client = { path = "../../crates/registry-client" }
+intents-spec = { path = "../../crates/spec" }
+serde_json = { version = "=1.0.154", features = ["preserve_order"] }
+sha2 = "=0.11.1"
+solana-address = { version = ">=2.7.0, <2.10.0", default-features = false }
+
+# The bunker's Groth16 prover runs in the spike's tests. Unoptimized, one proof takes minutes
+# instead of seconds.
+[profile.dev.package]
+ark-bn254 = { opt-level = 3 }
+ark-ec = { opt-level = 3 }
+ark-ff = { opt-level = 3 }
+ark-poly = { opt-level = 3 }
+ark-serialize = { opt-level = 3 }
+num-bigint = { opt-level = 3 }
+xark = { opt-level = 3 }
+xark-bignum = { opt-level = 3 }
+xark-bits = { opt-level = 3 }
+xark-curve = { opt-level = 3 }
+xark-ed25519 = { opt-level = 3 }
+xark-groth16 = { opt-level = 3 }
+xark-ir = { opt-level = 3 }
+xark-prover = { opt-level = 3 }
+
+[workspace.lints.rust]
+unused_imports = "deny"
+dead_code = "warn"
+unused_variables = "warn"
+deprecated = "warn"
+unsafe_code = "forbid"
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("solana"))', 'cfg(kani)'] }
+
+# Each crate whose code runs onchain also denies `integer_division`, `print_stdout` and `print_stderr`
+# at its root. Cargo cannot set a lint for part of a workspace. The tools and the service print by
+# design, and their code divides by constants.
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+unreachable = "deny"
+todo = "deny"
+unimplemented = "deny"
+exit = "deny"
+indexing_slicing = "deny"
+string_slice = "deny"
+get_unwrap = "deny"
+arithmetic_side_effects = "deny"
+as_conversions = "deny"
+lossy_float_literal = "deny"
+float_cmp = "deny"
+wildcard_enum_match_arm = "deny"
+match_wildcard_for_single_variants = "deny"
+rest_pat_in_fully_bound_structs = "deny"
+fallible_impl_from = "deny"
+mem_forget = "deny"
+undocumented_unsafe_blocks = "deny"
+infinite_loop = "deny"
+dbg_macro = "deny"
+use_debug = "deny"
+allow_attributes_without_reason = "deny"

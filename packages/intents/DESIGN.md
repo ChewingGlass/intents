@@ -2697,7 +2697,7 @@ fungible token, such as a lending obligation, a position NFT, or a stake account
 A request interface cannot refill the float in the same call.
 
 A private deposit and its withdrawal on a mainnet fork, with every check on
-(`packages/intents/specs/private-earn-spike.md`):
+(`experiments/private-bunker/private-earn-spike.md`):
 
 | Call | Size as v0 with a lookup table | Compute units |
 | :-- | :-- | :-- |
@@ -2792,9 +2792,9 @@ shield links the two. A transfer shows its recipient, as every default-ring outp
 learns which owner tags a wallet asks for, and which notes it is about to spend.
 
 **The prototype.** It runs the Privacy Rings release `cli-v0.10.0` on the surfnet, with the programs
-that `programs/tools/zolana-artifacts.json` pins, and the `spr-*` 0.10.0 crates. The spike builds
-only with the `private-earn` feature of `intents-private-earn-spike`, so the default build and the
-workspace's tests compile none of it.
+that `programs/tools/zolana-artifacts.json` pins, and the `spr-*` 0.10.0 crates. The ring program,
+the circuits and the spike are in `experiments/private-bunker`, in workspaces of their own, so no
+build of the repository compiles them.
 
 1. The `shielded` recipe (kind 5) stores its notes, deposits, and withdrawals as pool
    instructions, in that order, so a static recipe's account sources and segments apply to them.
@@ -3734,7 +3734,7 @@ Production is a separate project with its own design document.
 | Flows: static flows, the loop, `progress`, the in-flight rule, the worst step tier, the guarantee check, step binding, the flow part of the message, and stopping with a recovery | `privacyRings.token.transfer.shieldFirst` runs to done in the e2e and the playground |
 | The shielded statement, circuit documents, and proofs | Shield, transfer, and unshield of SOL and USDC land with both onchain checks on |
 | The implementation-first message, its expiry, decimal amounts, and deprecation | `begin_intent` refuses an expired intent |
-| The intents ring program with share notes and a float, `begin_inner_intent`, `end_intent`, and projected state | Private Kamino and Jupiter Lend positions enter and exit on a mainnet fork (4.17). The float refuses a lower balance, a new buffer token account above its bound, a closed one, and a new delegate (`programs/private-earn/src/buffer.rs`). |
+| The intents ring program with share notes and a float, `begin_inner_intent`, `end_intent`, and projected state | Private Kamino and Jupiter Lend positions enter and exit on a mainnet fork (4.17). The float refuses a lower balance, a new buffer token account above its bound, a closed one, and a new delegate (`experiments/private-bunker/programs/private-earn/src/buffer.rs`). |
 | The Vector Bunker (4.7): both text verifiers, `begin_inner_intent`, relay fees, flows, cancels and the pause | In LiteSVM, SOL and USDC sends land from a text signature for Ed25519 and ML-DSA-44. Other text, a replay, another key, a mixed span, an extra `Passthrough` and a changed fee fail (`programs/registry/tests/registry/vector`). On devnet, `e2e/vector.mjs` sends through an external payer, through Kora, from a guarded scope and from an ML-DSA-44 wallet, and cancels unsent texts. |
 | Opening, discovery, page-side reviews and co-signed relays (4.7) | `e2e/vector.mjs` opens a bunker with `bunker.open`, migrates it to a new key, and mints a Token-2022 token with a generated key through `/v1/vector-wallets/relay`, inline and through the signature buffer. The hosted run asserts that the service's create and setup pass the page's review. |
 | Squads v4 propose, approve, and execute, for a keypair member and a Vector member | Each lands in LiteSVM with the mainnet Squads v4 program, for a Vector member guarded and unguarded. A witness, a stated intent, a stored transaction, or a bunker text that differs fails (`programs/registry/tests/registry/squads`). |
@@ -3749,7 +3749,7 @@ Production is a separate project with its own design document.
 | Packing a static flow's steps, `bpf.program.release` | One transaction upgrades a program and sets its IDL, with a `begin_intent` for each step (`e2e/squads.mjs`) |
 | A stated flow and a witnessed flow in Squads v4, and `begin_inner_intent` | A keypair member proposes, approves, and executes `bpf.program.release` in LiteSVM, and the Squads suite runs a Vector member five frames deep (4.7.1) |
 | Registry scopes, own scopes and the scope guard (4.7.2, 4.7.5) | In LiteSVM, a scoped wallet sends, proposes and approves only in-scope intents. An out-of-scope send, stored intent or flow step fails with `OutOfScope`, a raw proposal with `UncheckedOutput`, a transfer over its limit fails, and every forbidden change fails with `ScopeLocked` (`vector/scope.rs`, `vector/own_scope.rs`, `squads/scope.rs`). The guard refuses a transfer over the breaker, a run before its delay and a run inside its cooldown (`vector/guard`). On devnet a wallet widens its own scope and adds and removes entries in one text. |
-| A bunker's private spends, with the playground's browser prover | On a mainnet fork, an owner registers, shields USDC, pays another owner, and enters Kamino. A proof of other text, or a text that names another amount, fails (`tests/bunker.rs`). In LiteSVM, a replayed registration, a private text with a book, and the buffer or the vault as a payer fail (`programs/private-earn/tests`, `programs/bunker/tests`). |
+| A bunker's private spends | On a mainnet fork, an owner registers, shields USDC, pays another owner, and enters Kamino. A proof of other text, or a text that names another amount, fails (`experiments/private-bunker/spike/tests/bunker.rs`). In LiteSVM, a replayed registration, a private text with a book, and the buffer or the vault as a payer fail (`experiments/private-bunker/programs/private-earn/tests`). |
 | New accounts that sign (4.5, 4.7.1) | In LiteSVM, a Vector wallet creates an account with a key that its caller generated, and a member proposes, approves, and executes one at ephemeral signer 1. A new account that existed, and an address other than the ephemeral signer, fail (`squads/new_account.rs`). |
 | Labels (4.5): books, lists, `labels.add`, hints, and suggestions | In LiteSVM, a transfer prints a label that `labels.add` set, and a bunker's Squads vote reads its stored transaction in the vault's labels and lands. Another book, or a label changed after signing, fails (`programs/registry/tests/registry/labels.rs`, `squads/labels.rs`). |
 | Landed outputs and event layouts, and named outcomes with their event conditions (4.1, 4.19) | In LiteSVM with mainnet kvault, a Kamino deposit's outputs equal its balance changes, and a withdrawal across two reserves sums two events. On a mainnet fork, `hastra.wylds.vault.redeem` ends `fulfilled` with `assetsPaid` when RedeemCompleted lands, and `cancelled` on RedemptionCancelled. |

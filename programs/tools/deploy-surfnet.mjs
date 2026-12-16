@@ -39,9 +39,7 @@ const programs = readdirSync(new URL("..", import.meta.url), { withFileTypes: tr
   .filter(({ address }) => address);
 
 for (const { name, address } of programs) {
-  // The local test build of private-earn takes precedence on this surfnet.
-  const privateBuild = new URL(`../target/local-test/${name}.so`, import.meta.url);
-  const path = existsSync(privateBuild) ? privateBuild : new URL(`../target/deploy/${name}.so`, import.meta.url);
+  const path = new URL(`../target/deploy/${name}.so`, import.meta.url);
 
   if (!existsSync(path)) throw new Error(`${name}.so is not built. Run \`just build-programs\`.`);
 

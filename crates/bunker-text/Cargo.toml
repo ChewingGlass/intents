@@ -1,6 +1,6 @@
 [package]
 name = "intents-bunker-text"
-description = "The text that an owner signs beyond the intent's part: the private bunker's suffixes and the scope rules"
+description = "The text that an owner signs beyond the intent's part: the scope rules, the message age and the relay fee"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

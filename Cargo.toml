@@ -14,7 +14,6 @@ members = [
     "crates/orca-ticks",
     "crates/message",
     "crates/verifier-wasm",
-    "crates/prover-wasm",
     "crates/registry-client",
     "crates/client",
     "crates/check-call",
@@ -25,12 +24,11 @@ members = [
     "crates/squads",
     "crates/privacy-rings",
     "crates/local-wallet",
-    "crates/private-earn-spike",
 ]
 # `crates/builder` and `crates/program-testing` belong to the programs workspace, because they
 # depend on pinocchio and LiteSVM.
-# `circuits` holds the bunker's circuits, each its own workspace, which `xark` builds for wasm32.
-exclude = ["circuits", "crates/builder", "crates/bunker-proof", "crates/inner-intent", "crates/program-testing", "crates/vector-text", "programs"]
+# `experiments` holds its own workspaces.
+exclude = ["crates/builder", "crates/inner-intent", "crates/program-testing", "crates/vector-text", "experiments", "programs"]
 
 [workspace.package]
 version = "0.1.0"
@@ -67,24 +65,6 @@ sha2 = "=0.11.1"
 # pins `~2.7`, so both lockfiles hold 2.7 today, and each pins the exact version.
 solana-address = { version = ">=2.7.0, <2.10.0", default-features = false }
 
-# The bunker's Groth16 prover runs in tests and in the local wallet. Unoptimized, one proof takes
-# minutes instead of seconds.
-[profile.dev.package]
-ark-bn254 = { opt-level = 3 }
-ark-ec = { opt-level = 3 }
-ark-ff = { opt-level = 3 }
-ark-poly = { opt-level = 3 }
-ark-serialize = { opt-level = 3 }
-num-bigint = { opt-level = 3 }
-xark = { opt-level = 3 }
-xark-bignum = { opt-level = 3 }
-xark-bits = { opt-level = 3 }
-xark-curve = { opt-level = 3 }
-xark-ed25519 = { opt-level = 3 }
-xark-groth16 = { opt-level = 3 }
-xark-ir = { opt-level = 3 }
-xark-prover = { opt-level = 3 }
-
 # An overflow in this repository's code that the lints do not see panics and does not wrap.
 # Dependencies build without the checks. `"*"` also matches the path crates outside the members, so
 # each one turns the checks on again by name. `crates/program-testing/tests/release_profiles.rs`
@@ -94,9 +74,6 @@ overflow-checks = true
 
 [profile.release.package."*"]
 overflow-checks = false
-
-[profile.release.package.intents-bunker-proof]
-overflow-checks = true
 
 [profile.release.package.squads-builder-layout]
 overflow-checks = true

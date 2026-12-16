@@ -15,6 +15,7 @@ tools. The protocol design is in [DESIGN.md](packages/intents/DESIGN.md).
 | `apps/intents-playground/` | A local explorer for the registry |
 | `packages/intents-verifier/` | The transaction verifier for TypeScript, built from the Rust verifier |
 | `packages/intents/DESIGN.md` | The design |
+| `experiments/` | Code outside the protocol, in workspaces of its own (see its README) |
 
 The sections below show how to build and test. `devnet/README.md` shows the devnet deployment.
 
@@ -49,12 +50,12 @@ node devnet/start.mjs --doppler
 | `test-provider` | Controllers extract typed deposits and formats. The provider builds and signs transactions. |
 | `verifier-wasm` | `abi.rs` owns exported functions and memory. `verification.rs` runs verification steps. |
 | `program-testing` | Documents, preparation, fixtures, simulation, verification, sending, and landed outputs are separate. |
-| `bunker-text` | Public lifetime policy and private ring text share canonical rendering. View size assertions cover both pointer widths. |
+| `bunker-text` | The message age, the scope rules and the relay fee share canonical rendering. View size assertions cover both pointer widths. |
 | `service` | See the [service source guide](crates/service/README.md). |
 
 The other packages already separate their subjects or contain one small subject:
-`builder`, `bunker-proof`, `compact-invocation`, `check-call`, `engine`, `guards`, `inner-intent`,
-`private-earn-spike`, `prover-wasm`, `registry-client`, `render`, `spec`, and `vector-message`.
+`builder`, `compact-invocation`, `check-call`, `engine`, `guards`, `inner-intent`,
+`registry-client`, `render`, `spec`, and `vector-message`.
 The binary readers retain their existing views and allocation rules.
 
 The [TypeScript verifier](packages/intents-verifier/README.md) separates public types, verification,

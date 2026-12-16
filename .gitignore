@@ -6,6 +6,7 @@ dist/
 test-results/
 /target
 /programs/target
+/experiments/**/target
 # The mainnet programs that the tests run. `node programs/tools/fetch-programs.mjs` fetches them.
 /programs/*/fixtures/*.so
 /crates/*/fixtures/*.so

@@ -1,0 +1,25 @@
+[package]
+name = "intents-private-text"
+description = "The text that a private bunker's owner signs: the private suffixes, and the shield, transfer and call texts of the ring program"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+intents-render = { path = "../../../crates/render" }
+intents-spec = { path = "../../../crates/spec" }
+
+[dev-dependencies]
+intents-bunker-text = { path = "../../../crates/bunker-text" }
+
+# `solana-sha256-hasher` hashes with the syscall in a program, and with `sha2` elsewhere.
+[target.'cfg(target_os = "solana")'.dependencies]
+solana-sha256-hasher = "=3.1.0"
+
+[target.'cfg(not(target_os = "solana"))'.dependencies]
+solana-sha256-hasher = { version = "=3.1.0", features = ["sha2"] }
+
+[lints]
+workspace = true

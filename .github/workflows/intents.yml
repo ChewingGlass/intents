@@ -86,11 +86,6 @@ jobs:
       - name: Build the programs
         run: programs/build-sbf.sh -- --locked
 
-      - name: Build the private instructions for tests
-        env:
-          INTENTS_TEST_VERIFIERS: "1"
-        run: programs/build-sbf.sh --manifest-path private-earn/Cargo.toml --features test-private --sbf-out-dir target/local-test -- --locked
-
       - name: Fetch the mainnet programs
         run: node programs/tools/fetch-programs.mjs
 
@@ -98,13 +93,8 @@ jobs:
         working-directory: programs
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
 
-      - name: Private test verifier build gate
-        run: scripts/check-test-verifier-gate.sh
-
       - name: Clippy with every feature
         working-directory: programs
-        env:
-          INTENTS_TEST_VERIFIERS: "1"
         run: >-
           cargo clippy --locked --workspace --all-targets --all-features
           --exclude text-ed25519 --exclude text-mldsa44 --exclude scope-guard
@@ -112,8 +102,6 @@ jobs:
 
       - name: Clippy on devnet cluster crates
         working-directory: programs
-        env:
-          INTENTS_TEST_VERIFIERS: "1"
         run: >-
           cargo clippy --locked --all-targets -p text-ed25519 -p text-mldsa44 -p scope-guard
           --features text-ed25519/devnet,text-mldsa44/devnet,scope-guard/devnet
@@ -121,8 +109,6 @@ jobs:
 
       - name: Clippy on mainnet cluster crates
         working-directory: programs
-        env:
-          INTENTS_TEST_VERIFIERS: "1"
         run: >-
           cargo clippy --locked --all-targets -p text-ed25519 -p text-mldsa44 -p scope-guard
           --features text-ed25519/mainnet,text-mldsa44/mainnet,scope-guard/mainnet
@@ -130,22 +116,13 @@ jobs:
 
       - name: Clippy on testnet
         working-directory: programs
-        env:
-          INTENTS_TEST_VERIFIERS: "1"
         run: >-
-          cargo clippy --locked --all-targets -p registry -p private-earn
-          --features registry/testnet,private-earn/testnet,private-earn/test-private
+          cargo clippy --locked --all-targets -p registry --features registry/testnet
           -- -D warnings
 
       - name: Tests
         working-directory: programs
         run: cargo test --locked --workspace
-
-      - name: Tests of the private instructions
-        working-directory: programs
-        env:
-          INTENTS_TEST_VERIFIERS: "1"
-        run: cargo test --locked -p private-earn --features test-private
 
   # The proofs back the registry's verify code, the Vector passthrough and the owner's signature check.
   # A release requires this job.
@@ -174,36 +151,6 @@ jobs:
       - name: Vector text proofs
         working-directory: programs
         run: cargo kani -p intents-vector-text -Z stubbing
-
-  circuits:
-    name: Circuit ${{ matrix.circuit }}
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        circuit: [bunker-register, bunker-spend-small, bunker-spend-large]
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Install the toolchain of rust-toolchain.toml
-        run: rustup show active-toolchain || rustup toolchain install
-
-      - name: Install Xark
-        run: cargo install --locked xark-cli --version '=0.4.0'
-
-      - name: Circuit tests
-        env:
-          CIRCUIT: ${{ matrix.circuit }}
-        run: cargo test --locked --manifest-path "circuits/$CIRCUIT/Cargo.toml"
-
-      - name: Rebuild the test verifier
-        env:
-          CIRCUIT: ${{ matrix.circuit }}
-        run: scripts/check-test-verifier.sh "$CIRCUIT"
-
-      - name: Check that the builds preserve the circuit lockfiles
-        run: git diff --exit-code -- 'circuits/**/Cargo.lock'
 
   typescript:
     name: Intents TypeScript

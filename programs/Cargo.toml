@@ -5,12 +5,10 @@
 resolver = "2"
 members = [
     "../crates/builder",
-    "../crates/bunker-proof",
     "../crates/inner-intent",
     "../crates/program-testing",
     "../crates/vector-text",
     "*-builder",
-    "private-earn",
     "registry",
     "scope-guard",
     "squads-builder/layout",
@@ -45,15 +43,6 @@ overflow-checks = true
 
 [profile.release.package."*"]
 overflow-checks = false
-
-[profile.release.package.bunker-register-verifier]
-overflow-checks = true
-
-[profile.release.package.bunker-spend-large-verifier]
-overflow-checks = true
-
-[profile.release.package.bunker-spend-small-verifier]
-overflow-checks = true
 
 [profile.release.package.intents-bunker-text]
 overflow-checks = true

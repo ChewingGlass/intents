@@ -1,0 +1,49 @@
+# The private bunker experiment. Each recipe runs in this folder. The repository's `just` recipes
+# never build it.
+
+default:
+    @just --list
+
+# The ring program, in `programs/target/deploy`.
+build:
+    ../../programs/build-sbf.sh --manifest-path ../experiments/private-bunker/programs/private-earn/Cargo.toml -- --locked
+
+# The ring program with the private instructions and the seeded test verifiers, in
+# `programs/target/local-test`.
+build-test:
+    INTENTS_TEST_VERIFIERS=1 ../../programs/build-sbf.sh --manifest-path ../experiments/private-bunker/programs/private-earn/Cargo.toml --features test-private --sbf-out-dir ../experiments/private-bunker/programs/target/local-test -- --locked
+
+# Format, Clippy and the tests of both workspaces of the experiment. The program tests load both
+# builds of the ring program.
+check: build build-test
+    cargo fmt --all -- --check
+    cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+    cargo test --locked --workspace --all-features
+    cd programs && cargo fmt --all -- --check
+    cd programs && INTENTS_TEST_VERIFIERS=1 cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+    cd programs && cargo test --locked --workspace
+    cd programs && INTENTS_TEST_VERIFIERS=1 cargo test --locked -p private-earn --features test-private
+    scripts/check-test-verifier-gate.sh
+
+# The tests of each circuit, and a rebuild of its committed test verifier. Needs the `xark` CLI
+# (`cargo install --locked xark-cli --version =0.4.0`).
+circuits:
+    for circuit in bunker-register bunker-spend-small bunker-spend-large; do cargo test --locked --manifest-path circuits/$circuit/Cargo.toml && scripts/check-test-verifier.sh $circuit; done
+
+# The bunker circuits' builds and proving keys, under each circuit's `target/xark`. The setup is
+# seeded, so the keys match the committed verifiers (`circuits/*/verifier`). Anyone can forge a
+# proof under them, so they are for tests only.
+keys:
+    for circuit in bunker-register bunker-spend-small bunker-spend-large; do (cd circuits/$circuit && xark build && xark setup --deterministic-rng 4242); done
+
+# A bunker owner's private spends (`spike/tests/bunker.rs`) against the surfnet that
+# `spike-private-earn` needs.
+spike-bunker: build-test
+    cd ../.. && just build-programs
+    cargo test -p intents-private-earn-spike --features private-earn --test bunker -- --ignored --nocapture
+
+# The private Earn spike (`private-earn-spike.md`) against a running surfnet with Privacy Rings,
+# Photon, and the prover (`just surfnet`, `deploy-surfnet.mjs`, `just zolana` in the repository).
+spike-private-earn: build
+    cd ../.. && just build-programs
+    cargo test -p intents-private-earn-spike --features private-earn --test surfnet -- --ignored --nocapture --test-threads 1

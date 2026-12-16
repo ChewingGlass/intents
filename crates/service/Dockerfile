@@ -14,7 +14,6 @@ ENV RUSTUP_TOOLCHAIN=1.99.1
 
 COPY Cargo.toml Cargo.lock rust-toolchain.toml clippy.toml rustfmt.toml ./
 COPY crates ./crates
-COPY circuits ./circuits
 COPY definitions ./definitions
 COPY fixtures ./fixtures
 COPY programs ./programs

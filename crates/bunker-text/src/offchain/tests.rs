@@ -5,7 +5,6 @@ use alloc::vec::Vec;
 use proptest::prelude::*;
 
 use super::*;
-use crate::{derivation_message, DERIVATION_DOMAIN, DERIVATION_PAYLOAD};
 
 const OWNER: [u8; 32] = [7; 32];
 const OTHER: [u8; 32] = [9; 32];
@@ -37,15 +36,6 @@ fn a_v1_message_has_the_spec_layout() {
     let expected = [&b"\xffsolana offchain"[..], &[1], &[2], &OWNER, &OTHER, TEXT.as_bytes()].concat();
 
     assert_eq!(signed(&wire, TEXT), expected);
-}
-
-/// The private bunker's key derivation signs the same v0 layout.
-#[test]
-fn the_derivation_message_is_a_v0_message() {
-    let payload = core::str::from_utf8(DERIVATION_PAYLOAD).unwrap();
-    let wire = v0_wire(&DERIVATION_DOMAIN, MessageFormat::RestrictedAscii, &[OWNER]);
-
-    assert_eq!(signed(&wire, payload), derivation_message(&intents_spec::Address(OWNER)));
 }
 
 #[test]
