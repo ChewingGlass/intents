@@ -12,17 +12,22 @@ use crate::state::CONFIG_SEED;
 pub struct InitializeConfig {
     #[account(mut)]
     pub payer: Signer,
-    pub upgrade_authority: Signer,
-    #[account(
-        address = program_data_address() @ RegistryError::NotUpgradeAuthority,
-        owner = LOADER @ RegistryError::NotUpgradeAuthority,
-        constraint = stored_upgrade_authority(&program_data)? == *upgrade_authority.address()
-            @ RegistryError::NotUpgradeAuthority
-    )]
-    pub program_data: UncheckedAccount,
+    pub upgrade: Nested<UpgradeAuthority>,
     #[account(init, payer = payer, seeds = [CONFIG_SEED], bump)]
     pub config: Account<RegistryConfigV1>,
     pub system_program: Program<System>,
+}
+
+/// The signer is the upgrade authority that the registry's program data account stores.
+#[derive(Accounts)]
+pub struct UpgradeAuthority {
+    #[account(address = stored_upgrade_authority(&program_data)? @ RegistryError::NotUpgradeAuthority)]
+    pub authority: Signer,
+    #[account(
+        address = program_data_address() @ RegistryError::NotUpgradeAuthority,
+        owner = LOADER @ RegistryError::NotUpgradeAuthority
+    )]
+    pub program_data: UncheckedAccount,
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
@@ -42,11 +47,11 @@ pub fn initialize_config(ctx: &mut Context<InitializeConfig>, args: InitializeCo
     Ok(())
 }
 
-pub(super) fn program_data_address() -> Address {
+fn program_data_address() -> Address {
     anchor_lang::find_program_address(&[crate::ID.as_ref()], &LOADER).0
 }
 
-pub(super) fn stored_upgrade_authority(program_data: &UncheckedAccount) -> Result<Address> {
+fn stored_upgrade_authority(program_data: &UncheckedAccount) -> Result<Address> {
     let data = program_data.try_borrow()?;
     let authority = program_data_authority(&data).ok_or(RegistryError::NotUpgradeAuthority)?;
 

@@ -4,6 +4,8 @@ use anchor_lang::solana_program::instruction::Instruction;
 use anchor_lang::{Address, Id, InstructionData, ToAccountMetas};
 use intents_spec::wire::{DocumentIdV1, DocumentKind, SemverV1};
 use registry::{accounts, instruction};
+// Anchor puts no nested accounts struct in `accounts`. It keeps the client struct in this module.
+use registry::__client_accounts_upgradeauthority as upgrade_authority_accounts;
 use registry::{
     ApprovalUpdate, ConfigChange, CreateOrganizationArgs, IndexUpdate, InitializeConfigArgs, SetDeprecationArgs,
     VersionArgs, WriteBufferArgs,
@@ -88,8 +90,10 @@ pub fn initialize_config(
         instruction::InitializeConfig { args }.data(),
         accounts::InitializeConfig {
             payer: *payer,
-            upgrade_authority: *upgrade_authority,
-            program_data: program_data_address(),
+            upgrade: upgrade_authority_accounts::UpgradeAuthority {
+                authority: *upgrade_authority,
+                program_data: program_data_address(),
+            },
             config: config_address(),
             system_program: system_program(),
         },
@@ -130,8 +134,10 @@ pub fn set_definition_pause_admin(upgrade_authority: &Address, pause_admin: &Add
         instruction::SetDefinitionPauseAdmin { pause_admin: *pause_admin }.data(),
         accounts::SetDefinitionPauseAdmin {
             config: config_address(),
-            upgrade_authority: *upgrade_authority,
-            program_data: program_data_address(),
+            upgrade: upgrade_authority_accounts::UpgradeAuthority {
+                authority: *upgrade_authority,
+                program_data: program_data_address(),
+            },
         },
     )
 }
