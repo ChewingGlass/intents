@@ -9,9 +9,11 @@ import {
 } from "@intents/client/vector-cancel-review";
 import {
   type CreateOwner,
+  type CreateScope,
   DEVNET_VECTOR_PROGRAMS,
   type DerivedVectorWallet,
   deriveVectorWallet as deriveWallet,
+  type ExpectedInstruction,
   type ReviewedVectorCreate,
   reviewVectorCreate as reviewCreate,
   type ScopeName,
@@ -23,6 +25,12 @@ import {
   SCOPE_GUARD_PROGRAM,
   type ScopeSetupRequest,
 } from "@intents/client/vector-setup-review";
+import {
+  signatureBufferOf as bufferOf,
+  reviewSignatureBuffer as reviewBuffer,
+  type SignatureBufferRequest,
+} from "@intents/client/vector-signature-buffer-review";
+import { migrationSetups as setupsOf } from "@intents/client/vector-submit-review";
 import type {
   ApprovedRelayTransaction,
   IntentAmountsRequest,
@@ -88,6 +96,31 @@ export async function reviewScopeSetup(
     programs: DEVNET_VECTOR_PROGRAMS,
     guardProgram: SCOPE_GUARD_PROGRAM,
   });
+}
+
+/// The page payer's signature buffer fill and close, reviewed in the page against the messages that
+/// write the owner's signature. A refusal throws a `SignatureBufferRefused`.
+export async function reviewSignatureBuffer(
+  request: Omit<SignatureBufferRequest, "verifier">
+): Promise<string> {
+  return reviewBuffer(await verifier(), {
+    ...request,
+    verifier: DEVNET_VECTOR_PROGRAMS.mlDsa44Verifier,
+  });
+}
+
+/// The ML-DSA-44 signature buffer of `writer`, derived in the page.
+export async function signatureBufferOf(writer: string): Promise<string> {
+  return bufferOf(await verifier(), DEVNET_VECTOR_PROGRAMS.mlDsa44Verifier, writer);
+}
+
+/// The setups that a `Migrate` to `target` can run before its `Verify`, built in the page.
+export async function migrationSetups(
+  target: CreateScope,
+  payer: string,
+  systemWallet: string
+): Promise<ExpectedInstruction[][]> {
+  return setupsOf(await verifier(), DEVNET_VECTOR_PROGRAMS, target, payer, systemWallet);
 }
 
 export async function readRegistryInterfaces(

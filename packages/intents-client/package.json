@@ -23,7 +23,9 @@
     "./vector-create-review": "./src/vector-create-review.ts",
     "./v1-message": "./src/v1-message.ts",
     "./vector-cancel-review": "./src/vector-cancel-review.ts",
-    "./vector-setup-review": "./src/vector-setup-review.ts"
+    "./vector-setup-review": "./src/vector-setup-review.ts",
+    "./vector-signature-buffer-review": "./src/vector-signature-buffer-review.ts",
+    "./vector-submit-review": "./src/vector-submit-review.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

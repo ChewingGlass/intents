@@ -73,9 +73,12 @@ export interface ReviewedVectorCreate {
 export type AddressDeriver = Pick<Verifier, "programAddress">;
 
 export class VectorCreateRefused extends Error {
+  readonly reason: string;
+
   constructor(reason: string) {
     super(`The service's create transaction is refused: ${reason}`);
     this.name = "VectorCreateRefused";
+    this.reason = reason;
   }
 }
 
@@ -272,7 +275,7 @@ export function vectorInstruction(
   };
 }
 
-async function createOwnScope(
+export async function createOwnScope(
   registry: string,
   payer: string,
   systemWallet: string,
@@ -446,7 +449,7 @@ function reviewRoles(
 }
 
 /// The service sets the compute limit, the loaded data limit and the heap, and no priority fee.
-function reviewBudget({ config }: DecodedV1Message, label: string): void {
+export function reviewBudget({ config }: DecodedV1Message, label: string): void {
   const within = (value: number | null, maximum: number) => value === null || value <= maximum;
   if (
     (config.priorityFee ?? 0n) !== 0n ||
@@ -459,7 +462,7 @@ function reviewBudget({ config }: DecodedV1Message, label: string): void {
 }
 
 /// The roles are compared per message, by `reviewRoles`, so an instruction compares by address.
-function sameInstruction(found: DecodedInstruction, expected: DecodedInstruction): boolean {
+export function sameInstruction(found: DecodedInstruction, expected: DecodedInstruction): boolean {
   return (
     found.program === expected.program &&
     equal(found.data, expected.data) &&

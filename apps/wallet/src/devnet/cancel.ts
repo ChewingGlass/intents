@@ -138,7 +138,11 @@ async function cancelWith(session: Session, relay: boolean): Promise<string> {
   const submitted = await submitText(prepared.preview, signed);
   if (relay) return landedByRelay(submitted.signature);
 
-  const landed = await landUnrelayed(session, submitted);
+  const landed = await landUnrelayed(session, submitted, {
+    prepared: prepared.message,
+    signed,
+    setups: [[]],
+  });
 
   return landed.at(-1) ?? fail({ kind: "wallet", reason: "The cancel did not land." });
 }

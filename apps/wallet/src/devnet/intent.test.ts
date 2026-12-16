@@ -1,3 +1,5 @@
+import { SignatureBufferRefused } from "@intents/client/vector-signature-buffer-review";
+import { VectorSubmitRefused } from "@intents/client/vector-submit-review";
 import { VerifyError } from "@intents/verifier";
 import { describe, expect, it, vi } from "vitest";
 
@@ -33,17 +35,27 @@ const landed = vi.fn();
 vi.mock("@/devnet/payer", async (original) => ({
   ...(await original<typeof import("@/devnet/payer")>()),
   landAsPayer: async (...input: unknown[]) => {
-    landed(...input);
+    const signatures: unknown = landed(...input);
 
-    return ["landed"];
+    return Array.isArray(signatures) ? signatures : ["landed"];
   },
 }));
 
 const review = vi.fn();
 const approve = vi.fn();
+const reviewBuffer = vi.fn();
 vi.mock("@/devnet/verifier", () => ({
   reviewVectorText: (...input: unknown[]) => review(...input),
   approveVectorRelay: (...input: unknown[]) => approve(...input),
+  reviewSignatureBuffer: (...input: unknown[]) => reviewBuffer(...input),
+  signatureBufferOf: async () => "buffer",
+  migrationSetups: async () => [[]],
+}));
+
+const submitReview = vi.fn();
+vi.mock("@intents/client/vector-submit-review", async (original) => ({
+  ...(await original<typeof import("@intents/client/vector-submit-review")>()),
+  reviewVectorSubmit: (...input: unknown[]) => submitReview(...input),
 }));
 
 const wallet: VectorWallet = {
@@ -283,6 +295,132 @@ describe("a request with a new key", () => {
       run(planned, session, { signature: new Uint8Array(64), envelope: undefined }, [key])
     ).rejects.toBeDefined();
     expect(key.sign).not.toHaveBeenCalled();
+    expect(relayed).not.toHaveBeenCalled();
+  });
+});
+
+describe("a request that the relay does not send", () => {
+  const migrate = { ...intent, interface: "chewing.glass/vector.migrate@^2" };
+  const signed = { signature: new Uint8Array(64).fill(4), envelope: undefined };
+  const direct = {
+    ...session,
+    owner: { address: "owner", wallet: { name: "Wallet" }, signOwnTransaction: null },
+  } as unknown as Session;
+  const answer = (fill: string[], close: string | null) => ({
+    signature: null,
+    messageBytes: "dg==",
+    signatureBufferMessages: fill,
+    closeMessageBytes: close,
+    coSigners: [],
+  });
+
+  it("reviews the transaction against the prepared message before the owner's wallet signs", async () => {
+    review.mockResolvedValue(REVIEWED);
+    submit.mockReset();
+    submit.mockResolvedValue(answer([], null));
+    submitReview.mockReset();
+    const { plan, run } = await import("@/devnet/intent");
+    const planned = await plan(migrate, direct, []);
+
+    await expect(run(planned, direct, signed, [])).rejects.toThrow(/signs no transactions/);
+    expect(submitReview).toHaveBeenCalledWith({
+      prepared: PREVIEW.message,
+      submitted: "dg==",
+      signature: signed.signature,
+      envelope: new Uint8Array(),
+      signatureBuffer: null,
+      setups: [[]],
+    });
+  });
+
+  it("refuses a transaction that the review refuses, and the owner's wallet signs nothing", async () => {
+    review.mockResolvedValue(REVIEWED);
+    submit.mockResolvedValue(answer([], null));
+    submitReview.mockImplementation(() => {
+      throw new VectorSubmitRefused("instruction 4 is not the reviewed one");
+    });
+    const { plan, run } = await import("@/devnet/intent");
+    const planned = await plan(migrate, direct, []);
+
+    await expect(run(planned, direct, signed, [])).rejects.toThrow(/refused the transaction/);
+  });
+
+  it("lands an ML-DSA-44 owner's buffer, Verify and close once the page reviews them", async () => {
+    review.mockResolvedValue(REVIEWED);
+    submit.mockResolvedValue(answer(["fill"], "close"));
+    submitReview.mockReset();
+    reviewBuffer.mockReset();
+    landed.mockReset();
+    const order: string[] = [];
+    landed.mockImplementation((_payer, messages: string[]) => {
+      order.push(...messages);
+
+      return messages.map((message) => `landed ${message}`);
+    });
+    const owner = {
+      ...session,
+      postQuantum: { payer: { address: "payer" } },
+    } as unknown as Session;
+    const { plan, run } = await import("@/devnet/intent");
+    const planned = await plan(migrate, owner, []);
+
+    const ran = await run(planned, owner, signed, []);
+
+    expect(order).toEqual(["fill", "dg==", "close"]);
+    expect(ran.signatures).toEqual(["landed fill", "landed close", "landed dg=="]);
+    expect(submitReview).toHaveBeenCalledWith(
+      expect.objectContaining({ signatureBuffer: "buffer" })
+    );
+    expect(reviewBuffer).toHaveBeenCalledWith({
+      writer: "payer",
+      signature: signed.signature,
+      fill: ["fill"],
+      close: "close",
+    });
+  });
+
+  it("lands nothing when the page refuses the signature buffer", async () => {
+    review.mockResolvedValue(REVIEWED);
+    submit.mockResolvedValue(answer(["fill"], "close"));
+    submitReview.mockReset();
+    reviewBuffer.mockRejectedValue(new SignatureBufferRefused("the close is not the expected one"));
+    landed.mockReset();
+    const owner = {
+      ...session,
+      postQuantum: { payer: { address: "payer" } },
+    } as unknown as Session;
+    const { plan, run } = await import("@/devnet/intent");
+    const planned = await plan(migrate, owner, []);
+
+    await expect(run(planned, owner, signed, [])).rejects.toThrow(/refused the transaction/);
+    expect(landed).not.toHaveBeenCalled();
+  });
+});
+
+describe("a relayed request with a signature buffer", () => {
+  it("lands nothing and relays nothing when the page refuses the buffer", async () => {
+    review.mockResolvedValue(REVIEWED);
+    submit.mockResolvedValue({
+      signature: null,
+      messageBytes: "bQ==",
+      signatureBufferMessages: ["fill"],
+      closeMessageBytes: "close",
+      coSigners: [],
+    });
+    reviewBuffer.mockRejectedValue(new SignatureBufferRefused("message 1 holds 5 instructions"));
+    landed.mockReset();
+    relayed.mockReset();
+    const owner = {
+      ...session,
+      postQuantum: { payer: { address: "payer" } },
+    } as unknown as Session;
+    const { plan, run } = await import("@/devnet/intent");
+    const planned = await plan(intent, owner, []);
+
+    await expect(
+      run(planned, owner, { signature: new Uint8Array(64), envelope: undefined }, [])
+    ).rejects.toThrow(/refused the transaction/);
+    expect(landed).not.toHaveBeenCalled();
     expect(relayed).not.toHaveBeenCalled();
   });
 });
