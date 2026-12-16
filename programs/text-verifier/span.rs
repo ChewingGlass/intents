@@ -9,8 +9,9 @@ use intents_vector_text::accounts::PassedAccount;
 use intents_vector_text::compact::{version_document, Documents};
 use intents_vector_text::operation::{Operation, SpanRequest};
 use intents_vector_text::shape::Shape;
+use intents_vector_text::vector::VectorHeader;
 use intents_vector_text::wallet::Wallet;
-use intents_vector_text::REGISTRY;
+use intents_vector_text::{VectorTextError, REGISTRY};
 
 use crate::verifier::scope::ScopeAccounts;
 
@@ -35,8 +36,23 @@ pub fn check_operation(
     };
 
     let request = SpanRequest { invocation, accounts: &passed, documents, allow_relay };
+    let operation = Operation::check(shape, wallet, request)?;
 
-    Operation::check(shape, wallet, request)
+    if operation.closes_vector {
+        require_unmigrated(wallet, accounts)?;
+    }
+
+    Ok(operation)
+}
+
+/// Refuses a `Close` of a Vector account that `Migrate` moved. Vector lets the first key create
+/// the address again, and with it the system wallet and all that it holds or controls.
+fn require_unmigrated(wallet: &Wallet, accounts: &[AccountView]) -> Result<()> {
+    let vector =
+        accounts.iter().find(|view| view.address() == wallet.address()).ok_or(ProgramError::NotEnoughAccountKeys)?;
+    require!(!VectorHeader::is_migrated(&vector.try_borrow()?)?, VectorTextError::MigratedClose);
+
+    Ok(())
 }
 
 /// The intent that the system wallet runs, once `end_intent` is checked to list what it guards.

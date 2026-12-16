@@ -22,6 +22,9 @@ pub enum VectorTextError {
     CancelSignature,
     /// A relayed cancel of a wallet whose scope is shared, not editable, or guarded.
     CancelRelayScope,
+    /// A span closes a Vector account that `Migrate` moved. The first key could create its address
+    /// again and control its system wallet.
+    MigratedClose,
 }
 
 impl VectorTextError {
@@ -36,6 +39,7 @@ impl VectorTextError {
             Self::CancelNotAlone => 9,
             Self::CancelSignature => 10,
             Self::CancelRelayScope => 11,
+            Self::MigratedClose => 12,
         }
     }
 }
@@ -62,6 +66,7 @@ mod tests {
             (VectorTextError::CancelNotAlone, 9),
             (VectorTextError::CancelSignature, 10),
             (VectorTextError::CancelRelayScope, 11),
+            (VectorTextError::MigratedClose, 12),
         ];
 
         assert!(codes.iter().all(|(error, code)| error.code() == *code));

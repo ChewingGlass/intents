@@ -50,6 +50,15 @@ impl VectorHeader {
         bytemuck::try_from_bytes(header).map_err(|_| ProgramError::InvalidAccountData)
     }
 
+    /// Whether `Migrate` moved the account to another key or verifier. Its address commits to the first
+    /// key, so anyone who holds that key can create the address again after a `Close`.
+    pub fn is_migrated(data: &[u8]) -> Result<bool, ProgramError> {
+        let header = Self::read(data)?;
+        let identity = IdentityBytes::read(data).ok_or(ProgramError::InvalidAccountData)?;
+
+        Ok(solana_sha256_hasher::hashv(&[header.verifier.as_ref(), identity.key]).to_bytes() != header.seed)
+    }
+
     /// The header of an account that `Initialize` completed.
     pub fn read_initialized(data: &[u8]) -> Result<&Self, ProgramError> {
         let header = Self::read(data)?;
@@ -93,6 +102,11 @@ impl NonceAccount {
     pub fn read(data: &[u8]) -> Result<&Self, ProgramError> {
         bytemuck::try_from_bytes(data).map_err(|_| ProgramError::InvalidAccountData)
     }
+}
+
+/// Whether `data` is Vector's `Close` of the signing account.
+pub fn is_close(data: &[u8]) -> bool {
+    data == [CLOSE]
 }
 
 /// Whether `data` starts an instruction that a span may sign as the Vector address.

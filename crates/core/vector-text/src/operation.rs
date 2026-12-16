@@ -33,6 +33,8 @@ pub struct SpanRequest<'a> {
 pub struct Operation {
     pub check: Vec<u8>,
     pub mode: SigningMode,
+    /// The span runs Vector's `Close` of the wallet's Vector account.
+    pub closes_vector: bool,
     pub relay: Option<Relay>,
     end: EndCall,
     payer: Address,
@@ -76,7 +78,15 @@ impl Operation {
         let check = compact::expand(&passed, &request.documents, &span.instructions, span.mode, program)?;
         let relay = span.fee.map(|amount| Relay { amount, recipient: SpecAddress(payer.address.to_bytes()) });
 
-        Ok(Self { check, mode: span.mode, relay, end: span.end, payer: payer.address, scratch: scratch.address })
+        Ok(Self {
+            check,
+            mode: span.mode,
+            closes_vector: span.closes_vector,
+            relay,
+            end: span.end,
+            payer: payer.address,
+            scratch: scratch.address,
+        })
     }
 
     /// The relay fee that the guard counts as an outflow of the span.

@@ -15,7 +15,7 @@ use crate::error::VectorTextError;
 use crate::passthrough::{Call, Passthrough, SigningMode};
 use crate::shape::Shape;
 use crate::transaction::Instruction;
-use crate::vector::is_wallet_instruction;
+use crate::vector::{is_close, is_wallet_instruction};
 use crate::wallet::Wallet;
 use crate::{relay, REGISTRY};
 
@@ -24,6 +24,7 @@ const FIRST_CALL: usize = 2;
 pub struct CheckedSpan {
     pub instructions: Vec<u8>,
     pub mode: SigningMode,
+    pub closes_vector: bool,
     pub fee: Option<NonZeroU64>,
     pub end: EndCall,
 }
@@ -67,6 +68,7 @@ pub fn build(
         lane_book,
         rent_payer: terms.rent_payer,
         signer_named: false,
+        closes_vector: false,
     };
     let mut at = FIRST_CALL;
     let mut writes = Writes::new(terms.writes);
@@ -96,7 +98,7 @@ pub fn build(
         _ => return Err(ProgramError::InvalidInstructionData),
     };
 
-    Ok(CheckedSpan { instructions: indexed, mode, fee, end })
+    Ok(CheckedSpan { instructions: indexed, mode, fee, end, closes_vector: span.closes_vector })
 }
 
 /// The registry's `end_intent` call that ends the span, and the range of its accounts.
@@ -162,6 +164,7 @@ struct Span<'s, 'w> {
     lane_book: Option<Address>,
     rent_payer: &'s Address,
     signer_named: bool,
+    closes_vector: bool,
 }
 
 impl Span<'_, '_> {
@@ -178,6 +181,7 @@ impl Span<'_, '_> {
             return Err(ProgramError::InvalidInstructionData);
         }
 
+        self.closes_vector |= is_vector && is_close(call.data);
         let program = self.resolve(program)?;
         if !program.account.executable {
             return Err(ProgramError::IncorrectProgramId);

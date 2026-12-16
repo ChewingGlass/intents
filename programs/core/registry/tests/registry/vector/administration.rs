@@ -37,6 +37,39 @@ fn close_sends_the_vector_accounts_lamports_to_the_signed_recipient() {
     assert_eq!(lamports(&setup.svm, &receiver), SOL + balance);
 }
 
+/// `Migrate` keeps the address, which commits to the first key. Whoever holds that key could create
+/// the address again after a `Close`, so the verifier refuses the `Close`.
+#[test]
+fn close_of_a_migrated_vector_account_is_refused() {
+    let mut setup = Setup::for_definition(CLOSE, CLOSE_RECIPE).unwrap();
+    let vector = setup.wallet.address();
+    migrate_in_place(&mut setup, Keypair::new()).unwrap();
+
+    let receiver = setup.recipient;
+    let plan = plan(&mut setup, "close", &format!(r#"{{"vector":"{vector}","receiver":"{receiver}"}}"#)).unwrap();
+    let balance = lamports(&setup.svm, &vector);
+    let transaction = setup.signed(&plan, None).unwrap();
+
+    let error = send(&mut setup.svm, &transaction, &[&setup.payer]).unwrap_err();
+    assert!(error.is(VectorTextError::MigratedClose), "{error}");
+    assert_eq!(lamports(&setup.svm, &vector), balance);
+}
+
+/// Writes the identity of `owner` over the stored one, as `Migrate` does, and keeps the seed.
+fn migrate_in_place(setup: &mut Setup, owner: Keypair) -> Result<(), Failure> {
+    let vector = setup.wallet.address();
+    let mut account = setup.svm.get_account(&vector).ok_or_else(|| failure("missing Vector account".into()))?;
+    let identity = identity(owner.pubkey().as_ref(), VectorScope::Own, 0);
+    let Some(stored) = account.data.get_mut(VECTOR_KEY_OFFSET..).and_then(|rest| rest.get_mut(..identity.len())) else {
+        return Err(failure("the Vector account holds no identity".into()));
+    };
+    stored.copy_from_slice(&identity);
+    setup.svm.set_account(vector, account).map_err(|error| failure(format!("{error:?}")))?;
+    setup.owner = owner;
+
+    Ok(())
+}
+
 #[test]
 fn close_nonce_sends_the_lane_accounts_lamports_to_the_signed_recipient() {
     let mut setup = Setup::for_definition(CLOSE_NONCE, CLOSE_NONCE_RECIPE).unwrap();
