@@ -1,9 +1,8 @@
 use anchor_lang::prelude::*;
-use intents_spec::wire::DocumentKind;
 
 use super::VersionArgs;
 use crate::error::RegistryError;
-use crate::state::index::{self, Index, IndexAccount};
+use crate::state::index::{self, ImplementationIndex, InterfaceIndex};
 use crate::state::organization::OrganizationV1;
 
 /// The rent of a removed list entry goes to `recipient`. An unlisting reads the implementation
@@ -18,8 +17,8 @@ pub struct Unapprove {
     pub authority: Signer,
     #[account(address = interface_index.header()?.organization @ RegistryError::WrongAccount)]
     pub organization: Account<OrganizationV1>,
-    #[account(mut, constraint = interface_index.kind()? == DocumentKind::Interface @ RegistryError::WrongIndexKind)]
-    pub interface_index: IndexAccount,
+    #[account(mut)]
+    pub interface_index: InterfaceIndex,
     #[account(mut)]
     pub implementation_index: UncheckedAccount,
     #[account(mut)]
@@ -34,10 +33,8 @@ impl Unapprove {
             return Ok(());
         }
 
-        let data = index::load(self.implementation_index.account())?;
-        let implementation = Index::parse(&data)?;
-        implementation.require_kind(DocumentKind::Implementation)?;
-        require!(implementation.header.interface == *self.interface_index.address(), RegistryError::WrongAccount);
+        let implementation = ImplementationIndex::load(*self.implementation_index.account())?;
+        require!(implementation.header()?.interface == *self.interface_index.address(), RegistryError::WrongAccount);
 
         Ok(())
     }

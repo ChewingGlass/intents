@@ -1,12 +1,11 @@
 use anchor_lang::prelude::*;
 use intents_spec::builder_pin::{BuilderPin, BuilderPinV1};
-use intents_spec::wire::DocumentKind;
 use intents_spec::{AddressSource, Implementation, RecipeKind};
 
 use crate::error::RegistryError;
 use crate::instructions::VersionArgs;
 use crate::state::builder_deployment::check_deployment;
-use crate::state::index::{self, Index, IndexAccount};
+use crate::state::index::{self, ImplementationIndex, Index, InterfaceIndex};
 use crate::state::organization::OrganizationV1;
 use crate::state::version::ImplementationVersion;
 use crate::state::{spec_address, stored_version};
@@ -22,15 +21,13 @@ pub struct SetBuilderPin {
     pub authority: Signer,
     #[account(address = interface_index.header()?.organization @ RegistryError::WrongAccount)]
     pub organization: Account<OrganizationV1>,
-    #[account(constraint = interface_index.kind()? == DocumentKind::Interface @ RegistryError::WrongIndexKind)]
-    pub interface_index: IndexAccount,
+    pub interface_index: InterfaceIndex,
     #[account(
         mut,
-        constraint = implementation_index.kind()? == DocumentKind::Implementation @ RegistryError::WrongIndexKind,
         constraint = implementation_index.header()?.interface == *interface_index.address()
             @ RegistryError::WrongAccount
     )]
-    pub implementation_index: IndexAccount,
+    pub implementation_index: ImplementationIndex,
     pub implementation_version: ImplementationVersion,
     pub builder: UncheckedAccount,
     pub program_data: UncheckedAccount,

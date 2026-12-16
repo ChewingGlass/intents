@@ -2,11 +2,10 @@
 //! and the version's entry is approved. Only the interface's approve authority changes either.
 
 use anchor_lang::prelude::*;
-use intents_spec::wire::DocumentKind;
 
 use super::VersionArgs;
 use crate::error::RegistryError;
-use crate::state::index::{self, Index, IndexAccount};
+use crate::state::index::{self, ImplementationIndex, Index, InterfaceIndex};
 use crate::state::organization::OrganizationV1;
 
 /// `organization` is the interface's, which resolves an approve authority of `Address::default()`.
@@ -21,15 +20,14 @@ pub struct Approve {
     pub authority: Signer,
     #[account(address = interface_index.header()?.organization @ RegistryError::WrongAccount)]
     pub organization: Account<OrganizationV1>,
-    #[account(mut, constraint = interface_index.kind()? == DocumentKind::Interface @ RegistryError::WrongIndexKind)]
-    pub interface_index: IndexAccount,
+    #[account(mut)]
+    pub interface_index: InterfaceIndex,
     #[account(
         mut,
-        constraint = implementation_index.kind()? == DocumentKind::Implementation @ RegistryError::WrongIndexKind,
         constraint = implementation_index.header()?.interface == *interface_index.address()
             @ RegistryError::WrongAccount
     )]
-    pub implementation_index: IndexAccount,
+    pub implementation_index: ImplementationIndex,
     pub system_program: Program<System>,
 }
 

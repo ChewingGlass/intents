@@ -1,9 +1,9 @@
 //! The registry part of `begin_intent`: the indexes name the documents, neither is paused, and the
 //! implementation version is approved. No intent can waive the approval. [`check_passed_indexes`]
 //! also checks the kinds of the indexes and the interface of the implementation index, which the
-//! begin calls' account constraints check too. Every intent that a check uses passes its two
-//! indexes here: its own, a flow's and each step's, each stated
-//! intent's and each witness's. So one paused flag stops each of them.
+//! begin calls' account types and constraints check too. Every intent that a check uses passes its
+//! two indexes here: its own, a flow's and each step's, each stated intent's and each witness's. So
+//! one paused flag stops each of them.
 //!
 //! The engine's `bind` checks that the documents are the ones that the intent names. A version
 //! account that the registry owns holds the document of the id in it, because `publish` creates
@@ -17,7 +17,7 @@ use intents_spec::wire::{DocumentIdV1, DocumentKind};
 use pinocchio::account::Ref;
 
 use crate::error::RegistryError;
-use crate::state::index::{Index, IndexAccount};
+use crate::state::index::{ImplementationIndex, Index, InterfaceIndex};
 use crate::state::{compare_versions, spec_address, stored_version, version};
 use crate::verify::refused;
 
@@ -97,8 +97,8 @@ impl<'d> DocumentIds<'d> {
 }
 
 fn check_indexes(
-    interface_index: &IndexAccount,
-    implementation_index: &IndexAccount,
+    interface_index: &InterfaceIndex,
+    implementation_index: &ImplementationIndex,
     ids: DocumentIds<'_>,
 ) -> Result<Option<BuilderPin>> {
     let interface_data = interface_index.data()?;
@@ -133,14 +133,8 @@ pub fn check_passed_indexes(
     implementation_index: &AccountView,
     ids: DocumentIds<'_>,
 ) -> Result<Option<BuilderPin>> {
-    let interface_index = IndexAccount::load(*interface_index)?;
-    let implementation_index = IndexAccount::load(*implementation_index)?;
-
-    require!(
-        interface_index.kind()? == DocumentKind::Interface
-            && implementation_index.kind()? == DocumentKind::Implementation,
-        RegistryError::WrongIndexKind
-    );
+    let interface_index = InterfaceIndex::load(*interface_index)?;
+    let implementation_index = ImplementationIndex::load(*implementation_index)?;
     require!(implementation_index.header()?.interface == *interface_index.address(), RegistryError::WrongAccount);
 
     check_indexes(&interface_index, &implementation_index, ids)

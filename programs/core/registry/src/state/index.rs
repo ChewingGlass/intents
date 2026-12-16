@@ -201,8 +201,41 @@ impl Layout for VersionIndexV1 {
 }
 
 pub type IndexAccount = Validated<VersionIndexV1>;
+pub type InterfaceIndex = Validated<InterfaceIndexV1>;
+pub type ImplementationIndex = Validated<ImplementationIndexV1>;
 
-impl Validated<VersionIndexV1> {
+/// A `VersionIndexV1` that loads only when its kind is `DocumentKind::Interface`.
+pub struct InterfaceIndexV1;
+
+/// A `VersionIndexV1` that loads only when its kind is `DocumentKind::Implementation`.
+pub struct ImplementationIndexV1;
+
+/// The layouts that a version index loads as. Each one reads the same bytes.
+pub trait IndexLayout: Layout {}
+
+impl IndexLayout for VersionIndexV1 {}
+
+macro_rules! index_of_kind {
+    ($($layout:ty => $kind:expr),*) => {$(
+        impl Discriminator for $layout {
+            const DISCRIMINATOR: &'static [u8] = VersionIndexV1::DISCRIMINATOR;
+        }
+
+        impl Layout for $layout {
+            fn check(data: &[u8]) -> Result<()> {
+                require!(Index::parse(data)?.kind()? == $kind, RegistryError::WrongIndexKind);
+
+                Ok(())
+            }
+        }
+
+        impl IndexLayout for $layout {}
+    )*};
+}
+
+index_of_kind!(InterfaceIndexV1 => DocumentKind::Interface, ImplementationIndexV1 => DocumentKind::Implementation);
+
+impl<T: IndexLayout> Validated<T> {
     /// The fixed part, for one read.
     pub fn header(&self) -> Result<Ref<'_, VersionIndexV1>> {
         Ref::try_map(self.data()?, |data| account_fixed(data).ok_or(())).map_err(|_| RegistryError::WrongAccount.into())

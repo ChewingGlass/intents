@@ -1,9 +1,8 @@
 use anchor_lang::prelude::*;
 use intents_spec::scratch::INTENT_SCRATCH_SEED;
-use intents_spec::wire::DocumentKind;
 
 use crate::error::RegistryError;
-use crate::state::index::IndexAccount;
+use crate::state::index::{ImplementationIndex, InterfaceIndex};
 use crate::state::version::{ImplementationVersion, InterfaceVersion};
 use crate::verify::{self, SegmentLayout};
 
@@ -16,14 +15,12 @@ pub struct BeginIntent {
     #[account(constraint = fee_payer.is_signer() && fee_payer.is_writable() @ RegistryError::FeePayerNotSigner)]
     pub fee_payer: UncheckedAccount,
     pub rent_payer: UncheckedAccount,
-    #[account(constraint = interface_index.kind()? == DocumentKind::Interface @ RegistryError::WrongIndexKind)]
-    pub interface_index: IndexAccount,
+    pub interface_index: InterfaceIndex,
     #[account(
-        constraint = implementation_index.kind()? == DocumentKind::Implementation @ RegistryError::WrongIndexKind,
         constraint = implementation_index.header()?.interface == *interface_index.address()
             @ RegistryError::WrongAccount
     )]
-    pub implementation_index: IndexAccount,
+    pub implementation_index: ImplementationIndex,
     pub interface_version: InterfaceVersion,
     pub implementation_version: ImplementationVersion,
     /// The fee payer's intent scratch account (`state::scratch`), which `begin_intent` creates when

@@ -1,8 +1,7 @@
 use anchor_lang::prelude::*;
-use intents_spec::wire::DocumentKind;
 
 use crate::error::RegistryError;
-use crate::state::index::{self, IndexAccount};
+use crate::state::index::{self, InterfaceIndex};
 use crate::state::organization::OrganizationV1;
 use crate::state::wire::PodBool;
 
@@ -17,8 +16,8 @@ pub struct UpdateApprovals {
     pub authority: Signer,
     #[account(address = index.header()?.organization @ RegistryError::WrongAccount)]
     pub organization: Account<OrganizationV1>,
-    #[account(mut, constraint = index.kind()? == DocumentKind::Interface @ RegistryError::WrongIndexKind)]
-    pub index: IndexAccount,
+    #[account(mut)]
+    pub index: InterfaceIndex,
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
