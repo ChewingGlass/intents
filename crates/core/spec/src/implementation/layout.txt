@@ -9,7 +9,7 @@
  193   3 applies_checks: table of AppliesV1 (13 bytes), max 4
            0  13 applies: Checked<Applies, 13>
  196   3 applies_messages: table of Text (4 bytes), max 4, hint
-           0   4 raw: PoolRefV1
+           0   4 raw: TextRefV1
  199   3 implementation_post_conditions: table of PostConditionV1 (9 bytes), max 16
            0   9 condition: Checked<PostCondition, 9>
  202   3 implementation_addresses: table of Address (32 bytes), max 32
@@ -113,5 +113,4 @@
            4   2 value: crate::layout::Checked<ValueRef, 2>
  291   1 flow_max_tier: value
  292  77 shielded: value
- 369   4 pool: value
- 373   8 reserved: value
+ 369   8 reserved: value

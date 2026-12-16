@@ -61,7 +61,7 @@ use crate::limits::{
     EVENT_TYPES, FUNDER_SLOTS, IMPLEMENTATION_INPUTS, INSTRUCTIONS, INSTRUCTION_ACCOUNTS, LITERALS, NAMES, OUTCOMES,
     OUTCOME_OUTPUTS, OUTPUTS, POST_CONDITIONS, READS, READ_INPUTS, SEEDS, SEGMENTS, STEPS, STEP_INPUTS, TEMPLATE_BYTES,
 };
-use crate::{document, Address, DocumentHeaderV1, DocumentIdV1, InputV1, LiteralV1, PoolRefV1, PostConditionV1};
+use crate::{document, Address, DocumentHeaderV1, DocumentIdV1, InputV1, LiteralV1, PostConditionV1};
 use crate::{ReadInputV1, Table, Text};
 pub use inputs::ImplementationSourcedInputV1;
 
@@ -157,7 +157,6 @@ pub struct ImplementationDoc {
     /// new step version cannot raise the tier that the interface approved.
     pub flow_max_tier: u8,
     pub shielded: ShieldedV1,
-    pub pool: PoolRefV1,
     pub reserved: Reserved<8>,
 }
 

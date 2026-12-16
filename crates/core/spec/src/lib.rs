@@ -145,7 +145,7 @@ pub mod wire {
     pub use crate::literal::LiteralV1;
     pub use crate::pod::{PodBool, PodU16, PodU32, PodU64};
     pub use crate::post_condition::{PostCondition, PostConditionV1};
-    pub use crate::refs::PoolRefV1;
+    pub use crate::refs::TextRefV1;
 }
 
 // The modules of this crate name the wire types from the root.

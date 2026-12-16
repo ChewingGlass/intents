@@ -4,7 +4,7 @@
 use bytemuck::{bytes_of, cast_slice, NoUninit, Pod};
 
 use super::refs::Table;
-use crate::{DocumentHeaderV1, DocumentKind, PodU16, PoolRefV1};
+use crate::{DocumentHeaderV1, DocumentKind};
 
 /// A fixed part that `#[document]` derives a builder for.
 pub trait Buildable {
@@ -12,7 +12,7 @@ pub trait Buildable {
 }
 
 /// The builder of the fixed part `D`, which `#[document]` generates: one field for each declared
-/// field of `D` but the header, the pool reference and the reserved bytes, and the pool's bytes.
+/// field of `D` but the header and the reserved bytes, and the pool's bytes.
 /// Build a document with `Builder::<D> { .. }.build()`.
 pub type Builder<'b, D> = <D as Buildable>::Builder<'b>;
 
@@ -42,13 +42,6 @@ impl<'h> Writer<'h> {
         self.end = end;
 
         Ok(Table::new(offset, count))
-    }
-
-    pub(crate) fn pool(&self, pool_len: usize) -> Result<PoolRefV1, Overflow> {
-        let offset = u16::try_from(self.end).map_err(|_| Overflow("the pool's offset"))?;
-        let len = u16::try_from(pool_len).map_err(|_| Overflow("the pool's length"))?;
-
-        Ok(PoolRefV1 { offset: PodU16::new(offset), len: PodU16::new(len) })
     }
 
     pub(crate) fn header(&self, kind: DocumentKind, pool_len: usize) -> Result<DocumentHeaderV1, Overflow> {

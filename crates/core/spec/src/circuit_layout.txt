@@ -6,6 +6,5 @@
   84  32 proving_keys: value
  116  32 module: value
  148   3 sources: table of Text (4 bytes), max 8
-           0   4 raw: PoolRefV1
- 151   4 pool: value
- 155   8 reserved: value
+           0   4 raw: TextRefV1
+ 151   8 reserved: value

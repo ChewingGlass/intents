@@ -7,7 +7,7 @@ mod wire;
 
 use crate::layout::Reserved;
 use crate::limits::INTENT_INPUTS;
-use crate::{document, DocumentHeaderV1, DocumentIdV1, PoolRefV1, Table, Text};
+use crate::{document, DocumentHeaderV1, DocumentIdV1, Table, Text};
 
 pub use view::Intent;
 pub use wire::{IntentFlags, IntentOptions};
@@ -25,7 +25,6 @@ pub struct IntentDoc {
     /// the input in borsh, so an optional input starts with its tag.
     #[table(max = INTENT_INPUTS)]
     pub intent_inputs: Table<Text>,
-    pub pool: PoolRefV1,
     pub reserved: Reserved<8>,
 }
 

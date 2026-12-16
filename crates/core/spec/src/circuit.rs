@@ -6,7 +6,7 @@ use crate::code::wire_code;
 use crate::document::{CheckedPart, DocumentView, NamedPart};
 use crate::layout::{Checked, Reserved};
 use crate::limits::{SOURCES, TEMPLATE_BYTES};
-use crate::{document, DocumentHeaderV1, DocumentIdV1, PoolRefV1, ShieldedProtocol, SpecError, Table, Text};
+use crate::{document, DocumentHeaderV1, DocumentIdV1, ShieldedProtocol, SpecError, Table, Text};
 
 wire_code! {
     #[derive(bytemuck::CheckedBitPattern, bytemuck::NoUninit)]
@@ -33,7 +33,6 @@ pub struct CircuitDoc {
     /// URLs that serve the keys and the module, as pool ranges.
     #[table(max = SOURCES)]
     pub sources: Table<Text>,
-    pub pool: PoolRefV1,
     pub reserved: Reserved<8>,
 }
 

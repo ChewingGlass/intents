@@ -43,7 +43,7 @@ pub fn checks(document: &Document) -> TokenStream {
                 let fixed = self.fixed();
                 #(#bounds.check()?;)*
 
-                crate::limits::Bound::pool(&fixed.pool).check()
+                crate::limits::Bound::pool(self.pool()?.len()).check()
             }
         }
     }

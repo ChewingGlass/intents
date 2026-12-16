@@ -40,7 +40,7 @@
            0   4 name: Text
            4   2 value: Checked<ValueRef, 2>
  153   3 keywords: table of Text (4 bytes), max 8, hint
-           0   4 raw: PoolRefV1
+           0   4 raw: TextRefV1
  156   3 witness_sources: table of WitnessSourceV1 (6 bytes), max 32, hint
            0   1 output: Index<Outputs>
            1   1 read: Index<Reads>
@@ -49,5 +49,4 @@
            0   1 output: Index<Outputs>
            1   1 builds: Index<Outputs>
            2   1 rent_payer: Index<Outputs>
- 162   4 pool: value
- 166   8 reserved: value
+ 162   8 reserved: value

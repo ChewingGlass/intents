@@ -11,7 +11,7 @@ const DISCRIMINATOR: [u8; 8] = [4; 8];
 
 fn check(input: &[u8], rest: &[u8]) -> Vec<u8> {
     let length = u16::try_from(input.len()).unwrap().to_le_bytes();
-    let tail = [&[0, 164, 0, 1, 168, 0][..], &length, &[0; 8], &[0, 0], &length, input].concat();
+    let tail = [&[0, 160, 0, 1][..], &[0; 8], &[0, 0], &length, input].concat();
     let intent_len = 148usize.checked_add(tail.len()).unwrap();
     let [a, b] = u16::try_from(intent_len.checked_sub(8).unwrap()).unwrap().to_le_bytes();
     let header = [b'I', b'N', b'T', b'N', 1, 3, a, b];

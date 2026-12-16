@@ -6,7 +6,7 @@ use bytemuck::Pod;
 use crate::layout::Entry;
 
 use crate::layout::{Table, Text};
-use crate::{PoolRefV1, SpecError};
+use crate::SpecError;
 
 /// `len` bytes of `bytes` from `offset`, or `OutOfBounds`.
 #[inline]
@@ -48,9 +48,10 @@ impl<'a> Region<'a> {
         T::entries(bytes)
     }
 
+    /// The bytes from `start` to the end, which a document's pool fills.
     #[inline]
-    pub(crate) fn pool(self, pool: PoolRefV1) -> Result<Pool<'a>, SpecError> {
-        let bytes = self.slice(usize::from(pool.offset.get()), usize::from(pool.len.get()))?;
+    pub(crate) fn pool(self, start: usize) -> Result<Pool<'a>, SpecError> {
+        let bytes = self.bytes.get(start..).ok_or(SpecError::OutOfBounds)?;
 
         Ok(Pool { bytes })
     }
@@ -67,6 +68,10 @@ impl<'a> Pool<'a> {
     #[inline]
     pub fn text(self, text: Text) -> Result<&'a [u8], SpecError> {
         bounded_slice(self.bytes, usize::from(text.offset()), usize::from(text.len()))
+    }
+
+    pub(crate) fn len(self) -> usize {
+        self.bytes.len()
     }
 }
 
@@ -115,7 +120,6 @@ impl<'a> Cursor<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::PodU16;
 
     #[test]
     fn table_reads_only_inside_the_bytes() {
@@ -127,7 +131,7 @@ mod tests {
     #[test]
     fn pool_ranges_start_at_the_pool() {
         let region = Region::new(&[9, 9, 5, 6, 7]);
-        let pool = region.pool(PoolRefV1 { offset: PodU16::new(2), len: PodU16::new(3) }).unwrap();
+        let pool = region.pool(2).unwrap();
 
         assert_eq!(pool.text(Text::new(1, 2)), Ok(&[6u8, 7][..]));
         assert!(pool.text(Text::new(2, 2)).is_err());

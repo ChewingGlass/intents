@@ -3,8 +3,8 @@ use bytemuck::{Pod, Zeroable};
 use crate::code::wire_code;
 use crate::layout::{Checked, Range, Table, TableOf, Text};
 use crate::name::{DocumentName, NameHasher};
-use crate::region::{Pool, Region};
-use crate::{Address, LiteralV1, PodU16, PoolRefV1, SpecError};
+use crate::region::{bounded_slice, Pool, Region};
+use crate::{Address, LiteralV1, PodU16, SpecError};
 
 pub const MAGIC: [u8; 4] = *b"INTN";
 /// The one version of the spec. A reader refuses any other, because a field that it does not know
@@ -71,11 +71,13 @@ impl DocumentHeaderV1 {
     }
 }
 
-/// The fixed part of one document kind. It starts with the header and names the byte pool.
+/// The fixed part of one document kind. It starts with the header. The byte pool follows the last
+/// table and ends the document.
 pub trait FixedPart: Pod {
     const KIND: DocumentKind;
 
-    fn pool(&self) -> PoolRefV1;
+    /// Where the pool starts: the end of the last table, or the end of the fixed part.
+    fn pool_start(&self) -> usize;
 }
 
 /// The fixed part of a kind that [`DocumentView::parse`] reads. An interface and an implementation
@@ -142,15 +144,18 @@ impl<'a, T: FixedPart> DocumentView<'a, T> {
         self.bytes.len()
     }
 
-    /// Bytes of the pool, such as a name, a template, or a literal.
+    /// Bytes of the pool, such as a name, a template, or a literal. The pool fills the document
+    /// from `pool_start`, so the text is the bytes at its offset from there.
     #[inline]
     pub fn text(&self, text: Text) -> Result<&'a [u8], SpecError> {
-        self.pool()?.text(text)
+        let offset = self.fixed.pool_start().checked_add(usize::from(text.offset())).ok_or(SpecError::OutOfBounds)?;
+
+        bounded_slice(self.bytes, offset, usize::from(text.len()))
     }
 
     #[inline]
     pub fn pool(&self) -> Result<Pool<'a>, SpecError> {
-        Region::new(self.bytes).pool(self.fixed.pool())
+        Region::new(self.bytes).pool(self.fixed.pool_start())
     }
 
     #[inline]

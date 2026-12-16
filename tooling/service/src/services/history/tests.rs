@@ -41,7 +41,7 @@ const VECTOR_EXECUTE: &str = include_str!("fixtures/vector-execute.json");
 const VECTOR_EXECUTE_ACCOUNTS: &str = include_str!("fixtures/vector-execute-accounts.json");
 /// The wallet that executed, and the multisig's vault and the recipient that its book labels.
 const VOTER: &str = "EsPz4ktR67U5Qp8d1RzYPbrGyHCAzMAgosnMu4pdJCsC";
-const MULTISIG_VAULT: &str = "3a2HpJ3Qxde5tj7QHBaAWgBWbGURhS1RcFWhTmBDt5Kr";
+const MULTISIG_VAULT: &str = "J1MLqZzxoRf598QPHSr16JbEa7kf1KRi3xxGaqPTXa4E";
 const RECIPIENT: &str = "1117mWrzzrZr312ebPDHu8tbfMwFNvCvMbr6WepCNG";
 /// The address that the registry's tests load the text verifier at.
 const FIXTURE_VERIFIER: Address = Address([0x83; 32]);

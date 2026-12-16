@@ -341,10 +341,10 @@ mod tests {
         assert!(Interface::parse_published(&bytes).is_ok());
     }
 
+    /// The pool fills the document after the last table, so a text past its end is refused.
     #[test]
-    fn publish_refuses_a_pool_that_does_not_end_the_document() {
-        let mut bytes = changed(|fixed| fixed.header.body_len = crate::PodU16::new(fixed.header.body_len.get() + 1));
-        bytes.push(0);
+    fn publish_refuses_a_text_past_the_end_of_the_pool() {
+        let bytes = changed(|fixed| fixed.display = crate::Text::new(u16::MAX, 1));
 
         assert_eq!(Interface::parse_without_hints(&bytes).err(), Some(SpecError::NotCanonical));
     }

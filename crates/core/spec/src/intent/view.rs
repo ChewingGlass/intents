@@ -43,7 +43,7 @@ impl<'a> Intent<'a> {
     #[cfg(not(target_os = "solana"))]
     pub fn input_range(&self, index: Index<IntentInputs>) -> Result<core::ops::Range<usize>, SpecError> {
         let range = self.intent_inputs()?.get(usize::from(index)).ok_or(SpecError::BadIndex)?;
-        let start = usize::from(self.fixed().pool.offset.get())
+        let start = crate::document::FixedPart::pool_start(self.fixed())
             .checked_add(usize::from(range.offset()))
             .ok_or(SpecError::OutOfBounds)?;
         let end = start.checked_add(usize::from(range.len())).ok_or(SpecError::OutOfBounds)?;

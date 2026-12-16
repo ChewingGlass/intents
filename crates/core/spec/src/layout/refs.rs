@@ -7,7 +7,7 @@ use core::marker::PhantomData;
 
 use bytemuck::{Pod, Zeroable};
 
-use crate::{PodU16, PoolRefV1, RangeV1, SpecError, TableRefV1};
+use crate::{PodU16, RangeV1, SpecError, TableRefV1, TextRefV1};
 
 /// The table that marker `Self` names in the fixed part `Fixed`. A marker can name a table in
 /// several kinds, such as the addresses of an interface and of an implementation.
@@ -47,7 +47,7 @@ pub struct Index<M> {
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Pod, Zeroable, Entry)]
 pub struct Text {
-    raw: PoolRefV1,
+    raw: TextRefV1,
 }
 
 /// `N` bytes that the parser requires to be zero, so that a later version can give them a meaning.
@@ -139,6 +139,14 @@ impl<T> Table<T> {
     pub fn count(&self) -> u8 {
         self.raw.count
     }
+
+    /// Where the table's entries end.
+    #[inline]
+    pub fn end(&self) -> usize {
+        let len = usize::from(self.count()).saturating_mul(core::mem::size_of::<T>());
+
+        usize::from(self.offset()).saturating_add(len)
+    }
 }
 
 impl<M> Range<M> {
@@ -227,7 +235,7 @@ impl<M> core::fmt::Display for Index<M> {
 
 impl Text {
     pub const fn new(offset: u16, len: u16) -> Self {
-        Self { raw: PoolRefV1 { offset: PodU16::new(offset), len: PodU16::new(len) } }
+        Self { raw: TextRefV1 { offset: PodU16::new(offset), len: PodU16::new(len) } }
     }
 
     /// The offset from the start of the pool.
@@ -247,13 +255,13 @@ impl Text {
 
     /// The little-endian offset, then the little-endian length, as a payload holds them.
     pub fn to_bytes(self) -> [u8; 4] {
-        let PoolRefV1 { offset: PodU16([a, b]), len: PodU16([c, d]) } = self.raw;
+        let TextRefV1 { offset: PodU16([a, b]), len: PodU16([c, d]) } = self.raw;
 
         [a, b, c, d]
     }
 
     pub fn from_bytes([a, b, c, d]: [u8; 4]) -> Self {
-        Self { raw: PoolRefV1 { offset: PodU16([a, b]), len: PodU16([c, d]) } }
+        Self { raw: TextRefV1 { offset: PodU16([a, b]), len: PodU16([c, d]) } }
     }
 }
 

@@ -1,5 +1,5 @@
 //! The fixed part's asserts: its fields lie in declaration order with no padding, and each table's
-//! limit fits a `u8` count. And its `FixedPart` impl, which names the kind and the pool.
+//! limit fits a `u8` count. And its `FixedPart` impl, which names the kind and where the pool starts.
 
 use proc_macro2::TokenStream;
 use quote::quote;
@@ -8,6 +8,13 @@ use crate::model::{Document, TableField};
 
 pub fn fixed_part(document: &Document) -> TokenStream {
     let Document { fixed, kind, .. } = document;
+    let pool_start = match document.tables().last() {
+        Some(TableField { field, .. }) => {
+            let ident = &field.ident;
+            quote! { self.#ident.end() }
+        }
+        None => quote! { core::mem::size_of::<Self>() },
+    };
     let field_asserts = field_offsets(document);
     let max_asserts = document.tables().map(|TableField { field, table }| {
         let max = &table.max;
@@ -24,8 +31,8 @@ pub fn fixed_part(document: &Document) -> TokenStream {
         impl crate::document::FixedPart for #fixed {
             const KIND: crate::DocumentKind = crate::DocumentKind::#kind;
 
-            fn pool(&self) -> crate::PoolRefV1 {
-                self.pool
+            fn pool_start(&self) -> usize {
+                #pool_start
             }
         }
     }

@@ -4,7 +4,7 @@
 //! Each kind checks its limits with the `check_limits` that its declaration generates, so a table
 //! that a later version adds does not compile until it has a limit.
 
-use crate::{Implementation, PoolRefV1, SpecError, Text};
+use crate::{Implementation, SpecError, Text};
 
 pub const DOCUMENT_BYTES: usize = 10_000;
 pub const POOL_BYTES: usize = 4_096;
@@ -79,8 +79,8 @@ impl Bound {
         Self { what, count: usize::from(text.len()), limit }
     }
 
-    pub(crate) fn pool(pool: &PoolRefV1) -> Self {
-        Self { what: "bytes in the pool", count: usize::from(pool.len.get()), limit: POOL_BYTES }
+    pub(crate) fn pool(pool_len: usize) -> Self {
+        Self { what: "bytes in the pool", count: pool_len, limit: POOL_BYTES }
     }
 
     pub(crate) fn check(self) -> Result<(), LimitError> {

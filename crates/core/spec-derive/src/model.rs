@@ -15,7 +15,7 @@ pub struct Document {
 }
 
 /// The fields that every fixed part holds, by name and type. The writer fills them.
-const FRAME: [(&str, &str); 3] = [("header", "DocumentHeaderV1"), ("pool", "PoolRefV1"), ("reserved", "Reserved")];
+const FRAME: [(&str, &str); 2] = [("header", "DocumentHeaderV1"), ("reserved", "Reserved")];
 
 pub struct Field {
     pub ident: Ident,
@@ -119,26 +119,25 @@ pub fn is_declaration_attribute(attribute: &Attribute) -> bool {
     ["text", "table", "hint"].iter().any(|name| attribute.path().is_ident(name))
 }
 
-/// The header comes first, the reserved bytes come last, and the pool reference is declared.
+/// The header comes first, and the reserved bytes come last.
 fn check_frame(fields: &[Field], item: &DeriveInput) -> syn::Result<()> {
     let typed =
         |field: &Field, name: &str, ty: &str| field.ident == name && type_name(&field.ty).as_deref() == Some(ty);
-    let [(header, header_ty), (pool, pool_ty), (reserved, reserved_ty)] = FRAME;
+    let [(header, header_ty), (reserved, reserved_ty)] = FRAME;
     let well_formed = fields.first().is_some_and(|field| typed(field, header, header_ty))
-        && fields.iter().any(|field| typed(field, pool, pool_ty))
         && fields.last().is_some_and(|field| typed(field, reserved, reserved_ty));
 
     match well_formed {
         true => Ok(()),
         false => Err(syn::Error::new(
             item.span(),
-            "a document starts with `header: DocumentHeaderV1`, holds `pool: PoolRefV1`, and ends with `reserved: Reserved<8>`",
+            "a document starts with `header: DocumentHeaderV1` and ends with `reserved: Reserved<8>`",
         )),
     }
 }
 
 impl Field {
-    /// The header, the pool reference or the reserved bytes.
+    /// The header or the reserved bytes.
     pub fn is_frame(&self) -> bool {
         FRAME.iter().any(|(name, _)| self.ident == name)
     }

@@ -7,10 +7,10 @@ use crate::layout::{
 use crate::template::PayerRole;
 use crate::PodU16;
 
-/// A byte range of a document, such as its pool. An entry names bytes of the pool with a `Text`.
+/// The bytes of a `Text`: a range of the document's pool.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Pod, Zeroable)]
-pub struct PoolRefV1 {
+pub struct TextRefV1 {
     pub offset: PodU16,
     pub len: PodU16,
 }

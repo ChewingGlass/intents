@@ -55,12 +55,10 @@ pub fn builder(document: &Document) -> TokenStream {
             pub fn write_head(&self, head: &mut [u8]) -> Result<(), crate::layout::Overflow> {
                 let mut writer = crate::layout::Writer::new::<#fixed>(head);
                 let header = crate::DocumentHeaderV1::default();
-                let pool = crate::PoolRefV1::default();
-                let fixed = #fixed { header, pool, reserved: crate::layout::Reserved::ZERO, #(#fills)* };
-                let pool = writer.pool(self.pool.len())?;
+                let fixed = #fixed { header, reserved: crate::layout::Reserved::ZERO, #(#fills)* };
                 let header = writer.header(crate::DocumentKind::#kind, self.pool.len())?;
 
-                writer.finish(&#fixed { header, pool, ..fixed })
+                writer.finish(&#fixed { header, ..fixed })
             }
 
             /// The document's bytes, or the first value that does not fit its field.

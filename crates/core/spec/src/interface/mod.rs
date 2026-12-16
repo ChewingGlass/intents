@@ -23,7 +23,7 @@ use crate::layout::Reserved;
 use crate::limits::{
     ADDRESSES, INPUTS, KEYWORDS, LITERALS, OUTPUTS, POST_CONDITIONS, READS, READ_INPUTS, TEMPLATE_BYTES,
 };
-use crate::{document, Address, DocumentHeaderV1, DocumentIdV1, LiteralV1, PoolRefV1, PostConditionV1, Table, Text};
+use crate::{document, Address, DocumentHeaderV1, DocumentIdV1, LiteralV1, PostConditionV1, Table, Text};
 
 pub use compat::{check_minor_successor, CompatError};
 pub use intent_checks::IntentCheckV1;
@@ -86,7 +86,6 @@ pub struct InterfaceDoc {
     pub witness_sources: Table<WitnessSourceV1>,
     #[table(max = OUTPUTS, hint)]
     pub intent_checks: Table<IntentCheckV1>,
-    pub pool: PoolRefV1,
     pub reserved: Reserved<8>,
 }
 
