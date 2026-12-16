@@ -39,6 +39,6 @@ pub use names::{Name, NameSource};
 #[cfg(not(target_os = "solana"))]
 pub use stated::stated_intent_display;
 pub use stated::{stated_intent_message, stated_intent_message_in, StatedIntent};
-pub use template::{base58, printed_text, quoted, with_decimals, Column};
+pub use template::{base58, decimal_digits, printed_text, quoted, with_decimals, Column};
 pub use time::utc_time;
 pub use values::{intent_outputs, Reader, Typed, Value, Values};

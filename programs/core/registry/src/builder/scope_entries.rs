@@ -16,7 +16,7 @@ use intents_spec::{AmountUnit, BaseType, Implementation, Interface, ValueRef, Va
 
 use anchor_lang::prelude::*;
 use intents_builder::Build;
-use intents_render::{base58, with_decimals};
+use intents_render::{base58, decimal_digits, with_decimals};
 use intents_spec::registry::scope::{ScopeOp, MAX_LIMITS};
 use intents_spec::values::mint::{mint_decimals, MintAccount, NATIVE_MINT};
 use intents_spec::wire::DocumentKind;
@@ -509,29 +509,11 @@ struct ParsedUnsigned {
     text: String,
 }
 
-/// A decimal with at most `places` digits after the point, in the form that `write_decimal`
+/// A decimal with at most `places` digits after the point, in the form that `with_decimals`
 /// prints, which fits in `width` bytes. `places` is zero for an integer.
 fn parse_unsigned(text: &str, places: u8, width: usize) -> core::result::Result<ParsedUnsigned, Refusal> {
-    let (whole, fraction) = match text.split_once('.') {
-        Some((whole, fraction)) => (whole, Some(fraction)),
-        None => (text, None),
-    };
-    let digits = |part: &str| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit());
-    let whole_canonical = digits(whole) && (whole == "0" || !whole.starts_with('0'));
-    let fraction_canonical = fraction
-        .is_none_or(|fraction| digits(fraction) && fraction.len() <= usize::from(places) && !fraction.ends_with('0'));
-    if !whole_canonical || !fraction_canonical {
-        return Err(Refusal::BadScopeLimit);
-    }
-
-    let fraction = fraction.unwrap_or_default();
-    let zeros = usize::from(places).checked_sub(fraction.len()).ok_or(Refusal::BadScopeLimit)?;
-    let value = whole
-        .bytes()
-        .chain(fraction.bytes())
-        .chain(core::iter::repeat_n(b'0', zeros))
-        .try_fold(0u128, |value, byte| value.checked_mul(10)?.checked_add(u128::from(byte.checked_sub(b'0')?)))
-        .ok_or(Refusal::BadScopeLimit)?;
+    let digits = decimal_digits(text, Some(places)).ok_or(Refusal::BadScopeLimit)?;
+    let value: u128 = digits.parse().map_err(|_| Refusal::BadScopeLimit)?;
     let bytes = value.to_le_bytes();
     if bytes.get(width..).is_some_and(|high| high.iter().any(|byte| *byte != 0)) {
         return Err(Refusal::BadScopeLimit);
@@ -599,4 +581,36 @@ fn parse_hex(text: &str) -> core::result::Result<Vec<u8>, Refusal> {
         })
         .collect::<Option<Vec<u8>>>()
         .ok_or(Refusal::BadScopeLimit)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The forms that a scope limit accepts are the ones that `with_decimals` prints.
+    #[test]
+    fn an_unsigned_limit_takes_only_the_printed_form() {
+        let parsed = |text: &str, places: u8| parse_unsigned(text, places, 16).map(|parsed| parsed.digits).ok();
+
+        assert_eq!(parsed("0", 0), Some(0));
+        assert_eq!(parsed("10", 0), Some(10));
+        assert_eq!(parsed("1.5", 6), Some(1_500_000));
+        assert_eq!(parsed("0.000001", 6), Some(1));
+        assert_eq!(parsed("12.34", 2), Some(1234));
+
+        for refused in ["", "01", "00", "1.", ".5", "1.50", "1.0", "0.0", "+1", "-1", " 1", "1e3", "1_000", "١"] {
+            assert_eq!(parsed(refused, 6), None, "{refused}");
+        }
+
+        assert_eq!(parsed("1.5", 0), None);
+        assert_eq!(parsed("0.0000001", 6), None);
+    }
+
+    #[test]
+    fn an_unsigned_limit_fits_its_width() {
+        assert!(parse_unsigned("255", 0, 1).is_ok());
+        assert!(parse_unsigned("256", 0, 1).is_err());
+        assert!(parse_unsigned(&u128::MAX.to_string(), 0, 16).is_ok());
+        assert!(parse_unsigned("340282366920938463463374607431768211456", 0, 16).is_err());
+    }
 }

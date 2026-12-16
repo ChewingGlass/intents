@@ -302,6 +302,17 @@ fn shortened(text: &str) -> String {
     format!("{head}…{tail}")
 }
 
+/// The digits in base units that [`with_decimals`] printed as `token`, or `None` for a token that it
+/// never prints. So `1.5` with 6 decimals is `1500000`.
+pub fn decimal_digits(token: &str, decimals: Option<u8>) -> Option<String> {
+    let decimals = usize::from(decimals.unwrap_or(0));
+    let mut out = alloc::vec![0; token.len().saturating_add(decimals).saturating_add(1)];
+    let len = crate::printed::read_decimal(token.as_bytes(), decimals, &mut out)?;
+    out.truncate(len);
+
+    String::from_utf8(out).ok()
+}
+
 /// `100000000` with 6 decimals is `100`, and `1500000` is `1.5`.
 pub fn with_decimals(digits: String, decimals: Option<u8>) -> String {
     let Some(decimals) = decimals.map(usize::from).filter(|decimals| *decimals > 0) else {

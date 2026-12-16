@@ -155,16 +155,7 @@ pub fn read_printed(text: &str) -> Option<(PrintedText, &str)> {
     Some((printed, text.get(read.consumed..)?))
 }
 
-/// The digits in base units that [`crate::with_decimals`] printed as `token`, or `None` for a token
-/// that it never prints. So `1.5` with 6 decimals is `1500000`.
-pub fn decimal_digits(token: &str, decimals: Option<u8>) -> Option<String> {
-    let decimals = usize::from(decimals.unwrap_or(0));
-    let mut out = alloc::vec![0; token.len().saturating_add(decimals).saturating_add(1)];
-    let len = crate::printed::read_decimal(token.as_bytes(), decimals, &mut out)?;
-    out.truncate(len);
-
-    String::from_utf8(out).ok()
-}
+pub use crate::template::decimal_digits;
 
 #[cfg(test)]
 mod tests {

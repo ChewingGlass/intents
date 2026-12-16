@@ -34,7 +34,6 @@ pub fn write_decimal(digits: &[u8], decimals: usize, out: &mut [u8]) -> Option<u
 
 /// Writes the base-unit digits that [`write_decimal`] printed as `text`. `None` for a text that it
 /// never prints, such as `1.50`, `01` or `1.`.
-#[cfg(any(kani, not(target_os = "solana")))]
 pub fn read_decimal(text: &[u8], decimals: usize, out: &mut [u8]) -> Option<usize> {
     let (whole, fraction) = match text.iter().position(|byte| *byte == b'.') {
         Some(dot) => (text.get(..dot)?, Some(text.get(dot.checked_add(1)?..)?)),
