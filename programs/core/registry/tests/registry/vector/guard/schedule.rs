@@ -26,7 +26,7 @@ fn delayed_send_digest(guarded: &mut Guarded, delay: u32) -> Result<Address, Fai
 
 fn cancel(guarded: &mut Guarded, signer: &Keypair, digest: Address) -> Result<TransactionMetadata, Failure> {
     let wallet = guarded.setup.wallet.system_address();
-    let counter = counter_address(&guarded.scope.key, &wallet).0;
+    let counter = counter_address(&guarded.scope.key, &wallet);
     let instruction = guard_ix(
         [
             AccountMeta::new(signer.pubkey(), true),

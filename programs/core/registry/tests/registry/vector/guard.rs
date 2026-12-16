@@ -9,6 +9,7 @@ use super::host::{relay_call, relay_transaction, send_decoded};
 use super::scope::{entry, install, Scopes};
 use super::*;
 
+mod compute;
 mod schedule;
 mod token2022;
 
@@ -87,9 +88,9 @@ impl Guarded {
         self.config.mints.iter_mut().zip(rules).for_each(|(at, rule)| *at = *rule);
         self.config.timings.iter_mut().zip(timings).for_each(|(at, timing)| *at = *timing);
 
-        let config = config_address(&self.scope.key).0;
+        let config = config_address(&self.scope.key);
         let wallet = self.setup.wallet.system_address();
-        let counter = counter_address(&self.scope.key, &wallet).0;
+        let counter = counter_address(&self.scope.key, &wallet);
         let admin = self.scope.admin.pubkey();
         let scopes = self.scope.key;
         let configure = guard_ix(
