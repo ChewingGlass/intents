@@ -39,11 +39,13 @@ fn report_written(path: &Path) {
     println!("wrote {}", path.display());
 }
 
+/// Each program sits in a group folder of the workspace, such as `core/registry`.
 fn anchor_programs(workspace: &Path) -> Result<Vec<PathBuf>> {
-    let entries = fs::read_dir(workspace)?.collect::<std::io::Result<Vec<_>>>()?;
-    let mut programs: Vec<PathBuf> = entries
+    let groups = subdirectories(workspace)?;
+    let members = groups.iter().map(|group| subdirectories(group)).collect::<Result<Vec<_>>>()?;
+    let mut programs: Vec<PathBuf> = members
         .into_iter()
-        .map(|entry| entry.path())
+        .flatten()
         .filter(|directory| {
             fs::read_to_string(directory.join("Cargo.toml")).is_ok_and(|manifest| is_anchor_program(&manifest))
         })
@@ -51,6 +53,12 @@ fn anchor_programs(workspace: &Path) -> Result<Vec<PathBuf>> {
 
     programs.sort();
     Ok(programs)
+}
+
+fn subdirectories(directory: &Path) -> Result<Vec<PathBuf>> {
+    let entries = fs::read_dir(directory)?.collect::<std::io::Result<Vec<_>>>()?;
+
+    Ok(entries.into_iter().map(|entry| entry.path()).filter(|path| path.is_dir()).collect())
 }
 
 fn is_anchor_program(manifest: &str) -> bool {
