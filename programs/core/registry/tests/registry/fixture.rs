@@ -7,10 +7,16 @@ use intents_spec::wire::{DocumentKind, SemverV1};
 use intents_spec::{Implementation, Interface};
 
 use crate::client::{self, Approval, Publication};
-use crate::svm::{failure, funded, registry_admin, send, Failure, SOL};
+use crate::svm::{failure, funded, registry_admin, send, units_consumed, Failure, SOL};
 
 /// A transaction holds at most 1,232 bytes, so a buffer takes a document in parts.
 const BUFFER_PART: usize = 800;
+
+/// The version account that `publish` wrote, and the compute units that it used.
+pub struct MeasuredPublish {
+    pub version: Address,
+    pub units: u64,
+}
 
 /// A compiled document and the name that its index takes.
 pub struct Named<'d> {
@@ -57,6 +63,18 @@ impl Organization {
         document: &[u8],
         interface_index: Option<Address>,
     ) -> Result<Address, Failure> {
+        self.publish_measured(svm, authority, name, document, interface_index).map(|published| published.version)
+    }
+
+    /// Publishes as [`Self::publish_as`] does, and also returns the compute units of `publish`.
+    pub fn publish_measured(
+        &self,
+        svm: &mut LiteSVM,
+        authority: &Keypair,
+        name: &str,
+        document: &[u8],
+        interface_index: Option<Address>,
+    ) -> Result<MeasuredPublish, Failure> {
         let target = DocumentTarget::of(document)?;
         let buffer = write_buffer(svm, authority, document)?;
         let index = self.index(target.kind, name);
@@ -94,9 +112,11 @@ impl Organization {
             lower_version: neighbours.0,
             higher_version: neighbours.1,
         };
-        send(svm, &[client::publish(&publication, anchor_lang::sha256(document))], &[authority])?;
+        let sent = send(svm, &[client::publish(&publication, anchor_lang::sha256(document))], &[authority])?;
+        let units = units_consumed(&sent.logs, &registry::ID)
+            .ok_or_else(|| failure("the logs hold no compute units of the registry".to_owned()))?;
 
-        Ok(publication.version)
+        Ok(MeasuredPublish { version: publication.version, units })
     }
 
     /// Publishes an interface version and makes it the head. `begin_intent` takes only the interface

@@ -13,6 +13,7 @@ mod labels;
 mod orca;
 mod payment;
 mod plans;
+mod publish;
 mod registry_client;
 mod remote_authority;
 mod scratch;
