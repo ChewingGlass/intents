@@ -5,8 +5,9 @@
 //! A binding can be an object, `{ "implementation", "inputs" }`, that binds inputs of
 //! the read implementation.
 
+use intents_spec::layout::ImplementationAddresses;
 use intents_spec::wire::{AppliesV1, DocumentIdV1, DocumentRefV1, InterfaceReadV1, ReadBindingV1};
-use intents_spec::{AppliesKind, Implementation, InputTable, Interface};
+use intents_spec::{Applies, AppliesKind, Implementation, Index, InputTable, Interface};
 
 use super::own_inputs::BoundRead;
 use super::{Build, CompiledImplementation};
@@ -226,7 +227,7 @@ fn separated(first: &CompiledImplementation, second: &CompiledImplementation) ->
 
 /// An `applies` hint with its address resolved.
 struct Hint {
-    value: intents_spec::layout::Checked<intents_spec::ValueRef, 2>,
+    value: intents_spec::ValueRef,
     kind: AppliesKind,
     address: Option<intents_spec::Address>,
     discriminator: Vec<u8>,
@@ -235,14 +236,27 @@ struct Hint {
 
 impl Hint {
     fn of(applies: &AppliesV1, addresses: &[intents_spec::Address]) -> Option<Self> {
-        let length = usize::from(applies.discriminator_len);
+        let applies = applies.applies().ok()?;
+        let address = |index: Index<ImplementationAddresses>| addresses.get(usize::from(index)).copied();
+        let hint = Self {
+            value: applies.subject(),
+            kind: applies.kind(),
+            address: None,
+            discriminator: Vec::new(),
+            extension: 0,
+        };
 
-        Some(Self {
-            value: applies.value,
-            kind: AppliesKind::try_from(applies.kind).ok()?,
-            address: addresses.get(usize::from(applies.owner)).copied(),
-            discriminator: applies.discriminator.get(..length)?.to_vec(),
-            extension: applies.extension(),
+        Some(match applies {
+            Applies::Owner { owner, discriminator, .. } => {
+                Self { address: address(owner), discriminator: discriminator.prefix().ok()?.to_vec(), ..hint }
+            }
+            Applies::HasExtension { owner, extension, .. } | Applies::LacksExtension { owner, extension, .. } => {
+                Self { address: address(owner), extension: extension.get(), ..hint }
+            }
+            Applies::InputEquals { address: equals, .. } | Applies::InputNotEquals { address: equals, .. } => {
+                Self { address: address(equals), ..hint }
+            }
+            Applies::InputPresent { .. } | Applies::InputAbsent { .. } | Applies::InputAtLeast { .. } => hint,
         })
     }
 

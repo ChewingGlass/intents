@@ -92,10 +92,11 @@ pub use error::SpecError;
 #[cfg(not(target_os = "solana"))]
 pub use implementation::{check_flow_guarantees, FlowDocuments, GuaranteeError, StepDocuments};
 pub use implementation::{
-    check_step_binding, key_fits_after_tag, kind_name_fits, AddressSource, AppliesKind, BindingError, ComputeNode,
-    DeclaredFlowTier, DerivedStepIntent, Encoding, EventType, Implementation, LandedSource, NameAddress, RecipeKind,
-    Segment, ShieldedEntry, ShieldedProtocol, StatedSigners, StepBinding, StepVersions, EXTENSION_BYTES, KEY_BYTES,
-    MAX_KIND_NAME_BYTES, MAX_MATCH_BYTES, MAX_TAG_BYTES, PATH_SEPARATOR, RECOVERY_BIT,
+    check_step_binding, key_fits_after_tag, kind_name_fits, AddressSource, Applies, AppliesKind, BindingError,
+    CheckedInputs, ComputeNode, DeclaredFlowTier, DerivedStepIntent, Encoding, EventType, Implementation, LandedSource,
+    NameAddress, RecipeKind, Segment, ShieldedEntry, ShieldedProtocol, StatedSigners, StepBinding, StepVersions,
+    KEY_BYTES, MAX_DISCRIMINATOR_BYTES, MAX_KIND_NAME_BYTES, MAX_MATCH_BYTES, MAX_TAG_BYTES, PATH_SEPARATOR,
+    RECOVERY_BIT,
 };
 #[cfg(not(target_os = "solana"))]
 pub use implementation::{BinaryNode, BinaryOp, EventLayout};
@@ -124,8 +125,8 @@ pub mod wire {
     pub use crate::circuit::CircuitDocV1;
     pub use crate::document::{DocumentHeaderV1, DocumentIdV1, DocumentKind, SemverV1, MAGIC, SPEC_VERSION};
     pub use crate::implementation::{
-        AccountFlags, AccountV1, AppliesV1, DocumentRefV1, InstructionV1, OutputBindingV1, SegmentV1, ShieldedV1,
-        StepInputV1, StepV1,
+        AccountFlags, AccountV1, AppliesV1, Discriminator, DocumentRefV1, InstructionV1, OutputBindingV1, SegmentV1,
+        ShieldedV1, StepInputV1, StepV1,
     };
     pub use crate::implementation::{AccountKindV1, AuthorityV1, FunderSlotV1, StatedSignersV1};
     pub use crate::implementation::{

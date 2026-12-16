@@ -10,7 +10,9 @@ use crate::region::Region;
 use crate::wire::{Display, InputOrOutput, IntentCheckV1, InterfaceDoc, InterfaceReadV1, PostCondition};
 use crate::wire::{ImplementationDoc, InstructionV1, StepV1};
 use crate::ShieldedProtocol;
-use crate::{AddressSource, ComputeNode, Encoding, EventType, LandedSource, NameAddress, ProofSystem, Segment};
+use crate::{
+    AddressSource, Applies, ComputeNode, Encoding, EventType, LandedSource, NameAddress, ProofSystem, Segment,
+};
 use crate::{Implementation, InputSource, Interface, RecipeKind, ValueRef, ValueType};
 
 /// A read of `N` symbolic bytes as an `E` never panics, and a value that it reads writes back the
@@ -34,6 +36,8 @@ fn each_stored_enum_has_one_encoding() {
     check_one_encoding::<RecipeKind, 1>();
     check_one_encoding::<Encoding, 1>();
     check_one_encoding::<AddressSource, 7>();
+    check_one_encoding::<Applies, 13>();
+    check_one_encoding::<crate::InputRef, 2>();
     check_one_encoding::<NameAddress, 5>();
     check_one_encoding::<Segment, 8>();
     check_one_encoding::<ComputeNode, 9>();

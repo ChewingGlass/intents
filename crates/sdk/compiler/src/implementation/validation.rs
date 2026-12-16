@@ -2,8 +2,8 @@ use intents_spec::message_coverage::unprinted_inputs;
 use intents_spec::unambiguous::{self, Ambiguity};
 use intents_spec::wire::{AccountV1, PostConditionV1};
 use intents_spec::{
-    AppliesKind, CheckKind, Implementation, Index, Interface, Placeholder, RecipeKind, Stater, Template, TemplateScope,
-    ValueRef,
+    Applies, CheckKind, Implementation, Index, InputRef, Interface, Placeholder, RecipeKind, Stater, Template,
+    TemplateScope, ValueRef,
 };
 
 use crate::diagnostic::{Code, Diagnostic};
@@ -109,8 +109,9 @@ impl Build<'_, '_> {
             .unwrap_or_default();
         let pinned = |index: u8| {
             self.applies.iter().any(|applies| {
-                applies.kind == u8::from(AppliesKind::InputEquals)
-                    && applies.value.get() == Ok(ValueRef::Input(Index::new(index)))
+                let pinned_input = InputRef::Interface(Index::new(index));
+
+                matches!(applies.applies(), Ok(Applies::InputEquals { input, .. }) if input == pinned_input)
             })
         };
 

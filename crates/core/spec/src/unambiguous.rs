@@ -8,8 +8,8 @@
 
 use crate::text::is_token_byte;
 use crate::{
-    AppliesKind, BaseType, Implementation, Index, InputSchema, Interface, Placeholder, SpecError, Template,
-    TemplatePart, ValueRef, ValueType,
+    AppliesKind, BaseType, CheckedInputs, Implementation, Index, InputSchema, Interface, Placeholder, SpecError,
+    Template, TemplatePart, ValueRef, ValueType,
 };
 
 /// How a placeholder's value prints in a message.
@@ -120,9 +120,8 @@ pub fn check_message(interface: Interface<'_>, implementation: Implementation<'_
     let template = implementation.message().map_err(Ambiguity::Template)?;
     let applies = implementation.applies().map_err(Ambiguity::Template)?;
     let schema = InputSchema::new(interface, implementation);
-    let present = |input: ValueRef| {
-        applies.iter().any(|check| check.kind == u8::from(AppliesKind::InputPresent) && check.value.get() == Ok(input))
-    };
+    let required = CheckedInputs::of(applies, &[AppliesKind::InputPresent]);
+    let present = |value: ValueRef| value.input_ref().is_some_and(|input| required.contains(input));
 
     check(template, |placeholder| Slot::of(&schema, placeholder, present))
 }

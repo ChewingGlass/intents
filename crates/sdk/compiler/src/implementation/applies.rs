@@ -5,9 +5,9 @@
 //! `transferFeeConfig`. Each takes an optional `message` that a client shows when the check fails.
 //! An owner hint names an input or an account of the recipe, such as a PDA of the input.
 
-use intents_spec::wire::{AppliesV1, Text};
-
-use intents_spec::{AppliesKind, Index, ValueRef};
+use intents_spec::layout::ImplementationAddresses;
+use intents_spec::wire::{AppliesV1, Discriminator, Text};
+use intents_spec::{Applies, Index, InputRef, ValueRef, MAX_DISCRIMINATOR_BYTES};
 
 use super::Build;
 use crate::diagnostic::{Code, Diagnostic};
@@ -16,8 +16,6 @@ use crate::envelope::reported;
 use crate::reader::{Node, Object};
 use crate::reference::{parse_value, Scope, ValueText};
 use crate::scope::{Allowed, Names};
-
-const DISCRIMINATOR_BYTES: usize = 8;
 
 /// An owner hint at `index` of the `applies` table that names the account `reference`.
 pub(super) struct AccountHint {
@@ -63,11 +61,11 @@ impl Build<'_, '_> {
         } else if object.field("present").is_some() {
             self.read_present_hint(&mut object)
         } else if object.field("equals").is_some() {
-            self.read_equals_hint(&mut object, "equals", AppliesKind::InputEquals)
+            self.read_equals_hint(&mut object, "equals", Applies::input_equals)
         } else if object.field("notEquals").is_some() {
-            self.read_equals_hint(&mut object, "notEquals", AppliesKind::InputNotEquals)
+            self.read_equals_hint(&mut object, "notEquals", Applies::input_not_equals)
         } else if object.field("atLeast").is_some() {
-            self.read_bound_hint(&mut object, "atLeast", AppliesKind::InputAtLeast)
+            self.read_bound_hint(&mut object, "atLeast")
         } else {
             self.sink.push(
                 Diagnostic::new(
@@ -83,7 +81,7 @@ impl Build<'_, '_> {
         };
         object.finish(self.sink);
 
-        Some(Hint { applies: applies?, message: message.unwrap_or_default() })
+        Some(Hint { applies: AppliesV1::new(applies?), message: message.unwrap_or_default() })
     }
 
     /// A message is plain text that a person reads, with no placeholder.
@@ -112,8 +110,12 @@ impl Build<'_, '_> {
                 Names::new(self.schema, &self.account_names, Allowed { payers: false, accounts: true, builder: false });
             let value = names.resolve(reference, &hint.pointer, self.sink).map(|resolved| resolved.value);
 
-            if let (Some(value), Some(applies)) = (value, self.applies.get_mut(hint.index)) {
-                applies.value = value.into();
+            let stored = self.applies.get_mut(hint.index);
+
+            if let (Some(value), Some(stored)) = (value, stored) {
+                if let Ok(check) = stored.applies() {
+                    *stored = AppliesV1::new(with_account(check, value));
+                }
             }
         }
     }
@@ -133,21 +135,21 @@ impl Build<'_, '_> {
 
                 Some(ValueRef::Account(Index::new(0)))
             }
-            ValueText::Reference(_) | ValueText::Literal(_) => self.read_input(node),
+            ValueText::Reference(_) | ValueText::Literal(_) => self.read_input(node).map(ValueRef::from),
         }
     }
 
-    fn read_owner_hint(&mut self, object: &mut Object<'_>) -> Option<AppliesV1> {
+    fn read_owner_hint(&mut self, object: &mut Object<'_>) -> Option<Applies> {
         let value = object.required("account", self.sink).and_then(|account| self.read_owner_subject(&account));
         let owner = object.required("owner", self.sink).and_then(|owner| self.read_literal_address(&owner));
 
         let has = object.field("extension");
         let lacks = object.field("withoutExtension");
 
-        let (kind, extension) = match (has, lacks) {
-            (None, None) => return self.read_discriminator_hint(object, value?, u8::from(owner?)),
-            (Some(node), None) => (AppliesKind::HasExtension, node),
-            (None, Some(node)) => (AppliesKind::LacksExtension, node),
+        let (kind, extension): (ExtensionCheck, _) = match (has, lacks) {
+            (None, None) => return self.read_discriminator_hint(object, value?, owner?),
+            (Some(node), None) => (Applies::has_extension, node),
+            (None, Some(node)) => (Applies::lacks_extension, node),
             (Some(_), Some(node)) => {
                 self.sink.push(Diagnostic::new(
                     Code::InvalidValue,
@@ -168,16 +170,8 @@ impl Build<'_, '_> {
         }
 
         let extension = self.read_extension(&extension)?;
-        let mut bytes = [0; DISCRIMINATOR_BYTES];
-        bytes.iter_mut().zip(extension.to_le_bytes()).for_each(|(slot, byte)| *slot = byte);
 
-        Some(AppliesV1 {
-            kind: kind.into(),
-            value: value?.into(),
-            owner: u8::from(owner?),
-            discriminator_len: intents_spec::EXTENSION_BYTES,
-            discriminator: bytes,
-        })
+        Some(kind(value?, owner?, extension))
     }
 
     /// A Token-2022 extension by its camelCase name, such as `transferFeeConfig`.
@@ -195,43 +189,40 @@ impl Build<'_, '_> {
         found.map(|(_, extension)| *extension)
     }
 
-    fn read_discriminator_hint(&mut self, object: &mut Object<'_>, value: ValueRef, owner: u8) -> Option<AppliesV1> {
+    fn read_discriminator_hint(
+        &mut self,
+        object: &mut Object<'_>,
+        value: ValueRef,
+        owner: Index<ImplementationAddresses>,
+    ) -> Option<Applies> {
         let discriminator = match object.field("discriminator") {
-            Some(node) => Some(self.read_discriminator(&node)?),
-            None => Some(Vec::new()),
+            Some(node) => self.read_discriminator(&node)?,
+            None => Discriminator::default(),
         };
 
-        let discriminator = discriminator?;
-        let mut bytes = [0; DISCRIMINATOR_BYTES];
-        bytes.iter_mut().zip(&discriminator).for_each(|(slot, byte)| *slot = *byte);
-
-        Some(AppliesV1 {
-            kind: AppliesKind::Owner.into(),
-            value: value.into(),
-            owner,
-            discriminator_len: self.fit(discriminator.len(), "bytes of a discriminator")?,
-            discriminator: bytes,
-        })
+        Some(Applies::Owner { value, owner, discriminator })
     }
 
-    fn read_present_hint(&mut self, object: &mut Object<'_>) -> Option<AppliesV1> {
-        let value = object.required("value", self.sink).and_then(|value| self.read_input(&value));
+    fn read_present_hint(&mut self, object: &mut Object<'_>) -> Option<Applies> {
+        let input = object.required("value", self.sink).and_then(|value| self.read_input(&value));
         let present = object.required("present", self.sink).and_then(|present| present.bool(self.sink));
-        let kind = if present? { AppliesKind::InputPresent } else { AppliesKind::InputAbsent };
 
-        Some(AppliesV1 { kind: kind.into(), value: value?.into(), ..AppliesV1::default() })
+        match present? {
+            true => Some(Applies::input_present(input?)),
+            false => Some(Applies::input_absent(input?)),
+        }
     }
 
-    fn read_equals_hint(&mut self, object: &mut Object<'_>, key: &str, kind: AppliesKind) -> Option<AppliesV1> {
-        let value = object.required("value", self.sink).and_then(|value| self.read_input(&value));
+    fn read_equals_hint(&mut self, object: &mut Object<'_>, key: &str, kind: EqualsCheck) -> Option<Applies> {
+        let input = object.required("value", self.sink).and_then(|value| self.read_input(&value));
         let equals = object.required(key, self.sink).and_then(|equals| self.read_literal_address(&equals));
 
-        Some(AppliesV1 { kind: kind.into(), value: value?.into(), owner: u8::from(equals?), ..AppliesV1::default() })
+        Some(kind(input?, equals?))
     }
 
     /// The bound is a decimal `u64` in base units, as a string, and the input an unsigned integer.
-    fn read_bound_hint(&mut self, object: &mut Object<'_>, key: &str, kind: AppliesKind) -> Option<AppliesV1> {
-        let value = object.required("value", self.sink).and_then(|value| self.read_input(&value));
+    fn read_bound_hint(&mut self, object: &mut Object<'_>, key: &str) -> Option<Applies> {
+        let input = object.required("value", self.sink).and_then(|value| self.read_input(&value));
         let bound = object.required(key, self.sink).and_then(|bound| {
             let parsed = bound.str(self.sink)?.parse::<u64>();
 
@@ -245,17 +236,11 @@ impl Build<'_, '_> {
                 .ok()
         });
 
-        Some(AppliesV1 {
-            kind: kind.into(),
-            value: value?.into(),
-            discriminator_len: u8::try_from(DISCRIMINATOR_BYTES).ok()?,
-            discriminator: bound?.to_le_bytes(),
-            ..AppliesV1::default()
-        })
+        Some(Applies::input_at_least(input?, bound?))
     }
 
     /// A hint runs before the recipe, so it can name only inputs.
-    fn read_input(&mut self, node: &Node<'_>) -> Option<ValueRef> {
+    fn read_input(&mut self, node: &Node<'_>) -> Option<InputRef> {
         let text = node.str(self.sink)?;
 
         let reference = match reported(parse_value(text), node, self.sink)? {
@@ -271,22 +256,40 @@ impl Build<'_, '_> {
 
         let names = Names::new(self.schema, &[], Allowed { payers: false, accounts: false, builder: false });
 
-        names.resolve(reference, &node.pointer, self.sink).map(|resolved| resolved.value)
+        names.resolve(reference, &node.pointer, self.sink).and_then(|resolved| resolved.value.input_ref())
     }
 
-    fn read_discriminator(&mut self, node: &Node<'_>) -> Option<Vec<u8>> {
+    fn read_discriminator(&mut self, node: &Node<'_>) -> Option<Discriminator> {
         let text = node.str(self.sink)?;
         let bytes = reported(literal_bytes(EncodingName::Hex, text), node, self.sink)?;
 
-        if bytes.len() > DISCRIMINATOR_BYTES {
+        let discriminator = Discriminator::new(&bytes);
+
+        if discriminator.is_none() {
             self.sink.push(Diagnostic::new(
                 Code::InvalidValue,
                 &node.pointer,
-                format!("{} bytes, and a discriminator is at most 8", bytes.len()),
+                format!("{} bytes, and a discriminator is at most {MAX_DISCRIMINATOR_BYTES}", bytes.len()),
             ));
-            return None;
         }
 
-        Some(bytes)
+        discriminator
+    }
+}
+
+type EqualsCheck = fn(InputRef, Index<ImplementationAddresses>) -> Applies;
+type ExtensionCheck = fn(ValueRef, Index<ImplementationAddresses>, u16) -> Applies;
+
+/// The check with `account` in place of the stand-in account of an owner or an extension check.
+fn with_account(applies: Applies, account: ValueRef) -> Applies {
+    match applies {
+        Applies::Owner { owner, discriminator, .. } => Applies::Owner { value: account, owner, discriminator },
+        Applies::HasExtension { owner, extension, .. } => Applies::has_extension(account, owner, extension.get()),
+        Applies::LacksExtension { owner, extension, .. } => Applies::lacks_extension(account, owner, extension.get()),
+        Applies::InputPresent { .. }
+        | Applies::InputAbsent { .. }
+        | Applies::InputEquals { .. }
+        | Applies::InputNotEquals { .. }
+        | Applies::InputAtLeast { .. } => applies,
     }
 }

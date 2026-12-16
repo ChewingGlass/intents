@@ -1,6 +1,5 @@
 use intents_spec::wire::{AppliesV1, SemverV1};
-use intents_spec::Index;
-use intents_spec::{AppliesKind, Implementation, Interface, SpecError};
+use intents_spec::{Applies, Implementation, Interface, SpecError};
 use serde_json::Value;
 
 use super::json::{hex, non_empty, object, sparse_object, utf8};
@@ -153,28 +152,33 @@ fn extension_hint(account: Value, owner: Value, key: &str, extension: u16) -> Re
 }
 
 fn applies_hint(applies: &AppliesV1, message: Option<&str>, names: &Names<'_>) -> Result<Value, DecompileError> {
-    let value = Value::from(names.reference(applies.value.get()?)?);
-    let address = || names.address(Index::new(applies.owner)).map(Value::from);
-    let bound = || Value::from(applies.bound().to_string());
+    let applies = applies.applies()?;
+    let value = Value::from(names.reference(applies.subject())?);
+    let address = |index| names.address(index).map(Value::from);
 
-    let hint = match AppliesKind::try_from(applies.kind)? {
-        AppliesKind::Owner => {
-            let length = usize::from(applies.discriminator_len);
-            let discriminator = applies.discriminator.get(..length).ok_or(SpecError::BadCode)?;
+    let hint = match applies {
+        Applies::Owner { owner, discriminator, .. } => {
+            let discriminator = discriminator.prefix()?;
 
             sparse_object([
                 ("account", Some(value)),
-                ("owner", Some(Value::from(names.address(Index::new(applies.owner))?))),
+                ("owner", Some(address(owner)?)),
                 ("discriminator", (!discriminator.is_empty()).then(|| Value::from(hex(discriminator)))),
             ])
         }
-        AppliesKind::InputPresent => object([("value", value), ("present", Value::Bool(true))]),
-        AppliesKind::InputAbsent => object([("value", value), ("present", Value::Bool(false))]),
-        AppliesKind::InputEquals => object([("value", value), ("equals", address()?)]),
-        AppliesKind::InputNotEquals => object([("value", value), ("notEquals", address()?)]),
-        AppliesKind::InputAtLeast => object([("value", value), ("atLeast", bound())]),
-        AppliesKind::HasExtension => extension_hint(value, address()?, "extension", applies.extension())?,
-        AppliesKind::LacksExtension => extension_hint(value, address()?, "withoutExtension", applies.extension())?,
+        Applies::InputPresent { .. } => object([("value", value), ("present", Value::Bool(true))]),
+        Applies::InputAbsent { .. } => object([("value", value), ("present", Value::Bool(false))]),
+        Applies::InputEquals { address: equals, .. } => object([("value", value), ("equals", address(equals)?)]),
+        Applies::InputNotEquals { address: equals, .. } => object([("value", value), ("notEquals", address(equals)?)]),
+        Applies::InputAtLeast { bound, .. } => {
+            object([("value", value), ("atLeast", Value::from(bound.get().to_string()))])
+        }
+        Applies::HasExtension { owner, extension, .. } => {
+            extension_hint(value, address(owner)?, "extension", extension.get())?
+        }
+        Applies::LacksExtension { owner, extension, .. } => {
+            extension_hint(value, address(owner)?, "withoutExtension", extension.get())?
+        }
     };
 
     Ok(match (hint, message) {

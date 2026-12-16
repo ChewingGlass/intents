@@ -7,7 +7,7 @@ use super::account::AddressSource;
 use super::segment::Segment;
 use crate::code::wire_code;
 use crate::layout::{wire_flags, Accounts, Checked, Index, InstructionAccounts, Outputs, Range, Segments};
-use crate::{Text, ValueRef};
+use crate::Text;
 
 wire_code! {
     #[derive(bytemuck::CheckedBitPattern, bytemuck::NoUninit)]
@@ -79,35 +79,6 @@ wire_code! {
     }
 }
 
-wire_code! {
-    pub enum AppliesKind {
-        Owner = 1,
-        InputPresent = 2,
-        InputAbsent = 3,
-        InputEquals = 4,
-        /// `owner` names the address that the input is not.
-        InputNotEquals = 5,
-        /// The unsigned input is at least the bound, in base units.
-        InputAtLeast = 6,
-        /// The account is owned by `owner` and holds, or does not hold,
-        /// the Token-2022 extension that `AppliesV1::extension` names.
-        HasExtension = 7,
-        LacksExtension = 8,
-    }
-}
-
-impl AppliesKind {
-    /// Whether the kind compares an input with the `u64` bound that `AppliesV1::bound` holds.
-    pub fn is_bound(self) -> bool {
-        matches!(self, Self::InputAtLeast)
-    }
-
-    /// Whether the kind reads a Token-2022 extension type from `AppliesV1::extension`.
-    pub fn is_extension(self) -> bool {
-        matches!(self, Self::HasExtension | Self::LacksExtension)
-    }
-}
-
 wire_flags! {
     pub struct AccountFlags {
         WRITABLE = 1,
@@ -118,38 +89,6 @@ wire_flags! {
 }
 
 pub(crate) const MAX_ACCOUNT_BYTES: u8 = 32;
-pub(crate) const MAX_DISCRIMINATOR: u8 = 8;
-
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Entry)]
-pub struct AppliesV1 {
-    pub kind: u8,
-    pub value: crate::layout::Checked<ValueRef, 2>,
-    /// An address index: the owner for an owner check, and the address of `InputEquals` and
-    /// `InputNotEquals`.
-    pub owner: u8,
-    pub discriminator_len: u8,
-    /// An owner check's discriminator, a bound check's bound as a little-endian `u64`, or an
-    /// extension check's type as a little-endian `u16`.
-    pub discriminator: [u8; 8],
-}
-
-impl AppliesV1 {
-    /// The bound of `InputAtLeast`.
-    pub fn bound(&self) -> u64 {
-        u64::from_le_bytes(self.discriminator)
-    }
-
-    /// The extension type of `HasExtension` and `LacksExtension`, as Token-2022 numbers it.
-    pub fn extension(&self) -> u16 {
-        let [low, high, ..] = self.discriminator;
-
-        u16::from_le_bytes([low, high])
-    }
-}
-
-/// The bytes of an extension check's type, as `AppliesV1::discriminator_len` counts them.
-pub const EXTENSION_BYTES: u8 = 2;
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Entry)]
@@ -188,27 +127,9 @@ mod tests {
 
     #[test]
     fn entry_layouts_are_pinned() {
-        assert_eq!(size_of::<AppliesV1>(), 13);
         assert_eq!(size_of::<AccountV1>(), 12);
         assert_eq!(size_of::<SegmentV1>(), 8);
         assert_eq!(size_of::<InstructionV1>(), 5);
         assert_eq!(size_of::<OutputBindingV1>(), 2);
-    }
-
-    #[test]
-    fn applies_codes_are_pinned() {
-        let codes = [
-            AppliesKind::Owner,
-            AppliesKind::InputPresent,
-            AppliesKind::InputAbsent,
-            AppliesKind::InputEquals,
-            AppliesKind::InputNotEquals,
-            AppliesKind::InputAtLeast,
-            AppliesKind::HasExtension,
-            AppliesKind::LacksExtension,
-        ]
-        .map(u8::from);
-
-        assert_eq!(codes, [1, 2, 3, 4, 5, 6, 7, 8]);
     }
 }

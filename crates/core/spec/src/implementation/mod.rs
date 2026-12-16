@@ -3,6 +3,7 @@
 //! generates one accessor for each table. `wire` and the files beside it hold the entry types.
 
 mod account;
+mod applies;
 mod applies_messages;
 mod binding;
 mod compute;
@@ -27,6 +28,7 @@ mod view;
 mod wire;
 
 pub use account::AddressSource;
+pub use applies::{Applies, AppliesKind, AppliesV1, CheckedInputs, Discriminator, MAX_DISCRIMINATOR_BYTES};
 pub use binding::{check_step_binding, BindingError, StepBinding, RECOVERY_BIT};
 #[cfg(not(target_os = "solana"))]
 pub use compute::{BinaryNode, BinaryOp};
@@ -51,10 +53,7 @@ pub use segment::Segment;
 pub use shielded::{ShieldedEntry, ShieldedProtocol, ShieldedV1};
 pub use stated_signers::{StatedSigners, StatedSignersV1};
 pub use view::Implementation;
-pub use wire::{
-    AccountFlags, AccountV1, AppliesKind, AppliesV1, Encoding, InstructionV1, OutputBindingV1, RecipeKind, SegmentV1,
-    EXTENSION_BYTES,
-};
+pub use wire::{AccountFlags, AccountV1, Encoding, InstructionV1, OutputBindingV1, RecipeKind, SegmentV1};
 
 use crate::layout::{Accounts, Checked, ComputeNodes, Index, Reserved};
 use crate::limits::{

@@ -4,17 +4,16 @@
 //! checks what they hold, off chain.
 
 use super::account::AddressSource;
+use super::applies::{Applies, AppliesV1};
 use super::names::{NameAddress, NameV1};
 use super::segment::Segment;
 use super::shielded::ShieldedEntry;
 use super::view::Implementation;
-use super::wire::{
-    AccountV1, AppliesKind, AppliesV1, InstructionV1, RecipeKind, SegmentV1, EXTENSION_BYTES, MAX_DISCRIMINATOR,
-};
+use super::wire::{AccountV1, InstructionV1, RecipeKind, SegmentV1};
 use super::ImplementationDoc;
 use crate::counts::{check_index, Counts};
 use crate::post_condition::check_post_condition;
-use crate::{InputTable, PostConditionV1, SpecError, Stater, ValueRef};
+use crate::{InputRef, PostConditionV1, SpecError, Stater, ValueRef};
 
 impl<'a> Implementation<'a> {
     /// Reads an implementation with the checks of `publish`, which skip what the client hints hold.
@@ -251,39 +250,32 @@ impl<'a> Implementation<'a> {
     }
 }
 
-/// A bound check holds its whole bound. An extension check holds its 2-byte type.
 fn check_applies(counts: Counts, applies: &AppliesV1) -> Result<(), SpecError> {
-    let value = applies.value.get()?;
-    let kind = AppliesKind::try_from(applies.kind)?;
-
-    if applies.discriminator_len > MAX_DISCRIMINATOR {
-        return Err(SpecError::BadCode);
-    }
-
-    if kind.is_extension() && applies.discriminator_len != EXTENSION_BYTES {
-        return Err(SpecError::BadCode);
-    }
-
-    match kind {
-        AppliesKind::Owner | AppliesKind::HasExtension | AppliesKind::LacksExtension => {
+    match applies.applies()? {
+        Applies::Owner { value, owner, discriminator } => {
+            discriminator.prefix()?;
             counts.check_value(value)?;
-            check_index(applies.owner, counts.implementation_addresses)
+            check_index(owner, counts.implementation_addresses)
         }
-        AppliesKind::InputEquals | AppliesKind::InputNotEquals => {
-            check_input(counts, value)?;
-            check_index(applies.owner, counts.implementation_addresses)
+        Applies::HasExtension { value, owner, .. } | Applies::LacksExtension { value, owner, .. } => {
+            counts.check_value(value)?;
+            check_index(owner, counts.implementation_addresses)
         }
-        AppliesKind::InputAtLeast if applies.discriminator_len != MAX_DISCRIMINATOR => Err(SpecError::BadCode),
-        AppliesKind::InputPresent | AppliesKind::InputAbsent | AppliesKind::InputAtLeast => check_input(counts, value),
+        Applies::InputEquals { input, address, .. } | Applies::InputNotEquals { input, address, .. } => {
+            check_input(counts, input)?;
+            check_index(address, counts.implementation_addresses)
+        }
+        Applies::InputPresent { input, .. }
+        | Applies::InputAbsent { input, .. }
+        | Applies::InputAtLeast { input, .. } => check_input(counts, input),
     }
 }
 
-/// An input hint reads an input of the interface or of the implementation.
-fn check_input(counts: Counts, value: ValueRef) -> Result<(), SpecError> {
-    match value.input_table() {
-        Some(InputTable::Interface) => Ok(()),
-        Some(InputTable::Implementation) => counts.check_value(value),
-        None => Err(SpecError::BadIndex),
+/// The interface checks its own inputs, so only an input of the implementation needs its count.
+fn check_input(counts: Counts, input: InputRef) -> Result<(), SpecError> {
+    match input {
+        InputRef::Interface(_) => Ok(()),
+        InputRef::Implementation(_) => counts.check_value(input.into()),
     }
 }
 

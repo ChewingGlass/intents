@@ -7,11 +7,7 @@
  185   4 message: text, max 256 bytes
  189   4 url: text, max 256 bytes
  193   3 applies: table of AppliesV1 (13 bytes), max 4
-           0   1 kind: u8
-           1   2 value: crate::layout::Checked<ValueRef, 2>
-           3   1 owner: u8
-           4   1 discriminator_len: u8
-           5   8 discriminator: [u8; 8]
+           0  13 applies: Checked<Applies, 13>
  196   3 applies_messages: table of Text (4 bytes), max 4, hint
            0   4 raw: PoolRefV1
  199   3 implementation_post_conditions: table of PostConditionV1 (9 bytes), max 16

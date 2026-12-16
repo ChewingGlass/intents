@@ -2,8 +2,10 @@
 //! names, and its data starts with the discriminator, or holds or lacks a Token-2022 extension. A
 //! hint selects the implementation, and an intent that breaks it is refused before any simulation.
 
-use intents_spec::wire::AppliesV1;
-use intents_spec::{Address, AppliesKind};
+use intents_spec::layout::ImplementationAddresses;
+use intents_spec::token::holds_extension;
+use intents_spec::wire::Discriminator;
+use intents_spec::{Address, Applies, Index, ValueRef};
 
 use crate::documents::Documents;
 use crate::resolve::Addresses;
@@ -44,16 +46,16 @@ impl Documents<'_> {
         let mut missing = HintAccounts::default();
 
         for (applies, index) in self.implementation.applies()?.iter().zip(0u8..) {
-            let Some(check) = AccountCheck::of(AppliesKind::try_from(applies.kind)?) else { continue };
+            let Some(check) = AccountCheck::of(applies.applies()?) else { continue };
 
-            let address = match context.address(applies.value.get()?) {
+            let address = match context.address(check.account) {
                 Ok(address) => address,
                 Err(EngineError::Unresolved { .. }) => continue,
                 Err(error) => return Err(error),
             };
 
             match chain.account(address) {
-                Some(account) if check.holds(&context, applies, account.owner, account.data)? => {}
+                Some(account) if check.holds(&context, account.owner, account.data)? => {}
                 Some(_) => return Err(EngineError::AppliesFailed { applies: index }),
                 None => missing.push(address),
             }
@@ -63,49 +65,53 @@ impl Documents<'_> {
     }
 }
 
-/// What an account hint checks in the account's data.
+/// An account hint: the account that `owner` must own, and what its data must show.
 #[derive(Clone, Copy)]
-enum AccountCheck {
-    Discriminator,
-    HasExtension,
-    LacksExtension,
+struct AccountCheck {
+    account: ValueRef,
+    owner: Index<ImplementationAddresses>,
+    data: DataCheck,
+}
+
+#[derive(Clone, Copy)]
+enum DataCheck {
+    Discriminator(Discriminator),
+    HasExtension(u16),
+    LacksExtension(u16),
 }
 
 impl AccountCheck {
-    fn of(kind: AppliesKind) -> Option<Self> {
-        match kind {
-            AppliesKind::Owner => Some(Self::Discriminator),
-            AppliesKind::HasExtension => Some(Self::HasExtension),
-            AppliesKind::LacksExtension => Some(Self::LacksExtension),
-            AppliesKind::InputPresent
-            | AppliesKind::InputAbsent
-            | AppliesKind::InputEquals
-            | AppliesKind::InputNotEquals
-            | AppliesKind::InputAtLeast => None,
+    fn of(applies: Applies) -> Option<Self> {
+        let check = |account, owner, data| Some(Self { account, owner, data });
+
+        match applies {
+            Applies::Owner { value, owner, discriminator } => {
+                check(value, owner, DataCheck::Discriminator(discriminator))
+            }
+            Applies::HasExtension { value, owner, extension, .. } => {
+                check(value, owner, DataCheck::HasExtension(extension.get()))
+            }
+            Applies::LacksExtension { value, owner, extension, .. } => {
+                check(value, owner, DataCheck::LacksExtension(extension.get()))
+            }
+            Applies::InputPresent { .. }
+            | Applies::InputAbsent { .. }
+            | Applies::InputEquals { .. }
+            | Applies::InputNotEquals { .. }
+            | Applies::InputAtLeast { .. } => None,
         }
     }
 
     /// A Token-2022 account that does not parse holds no extension and lacks none.
-    fn holds<C: Chain>(
-        self,
-        context: &Context<'_, C>,
-        applies: &AppliesV1,
-        owner: &Address,
-        data: &[u8],
-    ) -> Result<bool, EngineError> {
-        if owner != context.static_address(intents_spec::Index::new(applies.owner))? {
+    fn holds<C: Chain>(self, context: &Context<'_, C>, owner: &Address, data: &[u8]) -> Result<bool, EngineError> {
+        if owner != context.static_address(self.owner)? {
             return Ok(false);
         }
 
-        let extension = || intents_spec::token::holds_extension(owner, data, applies.extension());
-
-        Ok(match self {
-            Self::Discriminator => {
-                let length = usize::from(applies.discriminator_len);
-                data.starts_with(applies.discriminator.get(..length).unwrap_or_default())
-            }
-            Self::HasExtension => extension() == Some(true),
-            Self::LacksExtension => extension() == Some(false),
+        Ok(match self.data {
+            DataCheck::Discriminator(discriminator) => data.starts_with(discriminator.prefix()?),
+            DataCheck::HasExtension(extension) => holds_extension(owner, data, extension) == Some(true),
+            DataCheck::LacksExtension(extension) => holds_extension(owner, data, extension) == Some(false),
         })
     }
 }

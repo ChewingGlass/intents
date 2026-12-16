@@ -4,7 +4,7 @@
 //! implementation with any.
 
 use crate::wire::AppliesV1;
-use crate::{AppliesKind, Index, Interface, Placeholder, RecipeKind, SpecError, Template, ValueRef};
+use crate::{AppliesKind, CheckedInputs, Index, InputRef, Interface, Placeholder, RecipeKind, SpecError, Template};
 
 /// The positions of the inputs of `interface` that `message` does not print. An input is exempt
 /// when it changes no value (`"affects": false`), when it is a signer, or when one of `applies`
@@ -21,14 +21,8 @@ pub fn unprinted_inputs<'a>(
     };
 
     let printed = move |index: u8| message.placeholders().any(|found| found == Ok(Placeholder::Input(index)));
-    let pinned = move |index: u8| {
-        applies.iter().any(|check| {
-            let fixes =
-                check.kind == u8::from(AppliesKind::InputEquals) || check.kind == u8::from(AppliesKind::InputAbsent);
-
-            fixes && check.value.get() == Ok(ValueRef::Input(Index::new(index)))
-        })
-    };
+    let fixed = CheckedInputs::of(applies, &[AppliesKind::InputEquals, AppliesKind::InputAbsent]);
+    let pinned = move |index: u8| fixed.contains(InputRef::Interface(Index::new(index)));
 
     let unprinted = inputs
         .iter()

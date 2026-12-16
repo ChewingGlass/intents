@@ -148,10 +148,23 @@ impl ValueRef {
 }
 
 /// An input that a value names: an input of the interface, or one that the implementation declares.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Its codes are those of `ValueRef`, so its two stored bytes are the `ValueRef` of the input.
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, CheckedBitPattern, NoUninit)]
 pub enum InputRef {
-    Interface(Index<Inputs>),
-    Implementation(Index<ImplementationInputs>),
+    Interface(Index<Inputs>) = 1,
+    Implementation(Index<ImplementationInputs>) = 11,
+}
+
+const _: () = assert!(core::mem::size_of::<InputRef>() == 2);
+
+impl From<InputRef> for ValueRef {
+    fn from(input: InputRef) -> Self {
+        match input {
+            InputRef::Interface(input) => Self::Input(input),
+            InputRef::Implementation(input) => Self::ImplementationInput(input),
+        }
+    }
 }
 
 impl InputRef {
@@ -249,5 +262,17 @@ mod tests {
         .map(|value| Checked::<ValueRef, 2>::new(value).to_bytes());
 
         assert_eq!(codes, core::array::from_fn(|code| [u8::try_from(code).unwrap(), 0]));
+    }
+
+    #[test]
+    fn an_input_ref_stores_the_bytes_of_its_value_ref() {
+        let inputs = [InputRef::Interface(Index::new(3)), InputRef::Implementation(Index::new(5))];
+
+        inputs.into_iter().for_each(|input| {
+            let stored = Checked::<InputRef, 2>::new(input).to_bytes();
+
+            assert_eq!(stored, Checked::<ValueRef, 2>::new(input.into()).to_bytes());
+            assert_eq!(ValueRef::from(input).input_ref(), Some(input));
+        });
     }
 }

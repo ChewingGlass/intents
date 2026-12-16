@@ -446,7 +446,7 @@ fn an_owner_hint_names_an_account_of_the_recipe() {
         account.address().is_ok_and(|address| matches!(address, intents_spec::AddressSource::Ata { .. }))
     });
 
-    assert_eq!(hint.value.get().unwrap().account().map(usize::from), source);
+    assert_eq!(hint.applies().unwrap().subject().account().map(usize::from), source);
     assert!(named("{accounts.nothing}").is_err());
 }
 
@@ -459,12 +459,13 @@ fn an_owner_hint_names_a_token_2022_extension() {
     let compiled = compile_implementation(TOKEN_2022_TRANSFER, &catalog()).unwrap();
     let implementation = Implementation::parse(&compiled.bytes).unwrap();
     let [check] = implementation.applies().unwrap() else { panic!("one hint") };
-    assert_eq!(intents_spec::AppliesKind::try_from(check.kind), Ok(intents_spec::AppliesKind::LacksExtension));
-    assert_eq!(check.extension(), 1);
+    let check = check.applies().unwrap();
+    assert_eq!(check.kind(), intents_spec::AppliesKind::LacksExtension);
+    assert!(matches!(check, intents_spec::Applies::LacksExtension { extension, .. } if extension.get() == 1));
 
     let has = compile_implementation(&with(r#""extension": "transferFeeConfig""#), &catalog()).unwrap();
     let [check] = Implementation::parse(&has.bytes).unwrap().applies().unwrap() else { panic!("one hint") };
-    assert_eq!(intents_spec::AppliesKind::try_from(check.kind), Ok(intents_spec::AppliesKind::HasExtension));
+    assert_eq!(check.applies().map(|check| check.kind()), Ok(intents_spec::AppliesKind::HasExtension));
 
     for text in [
         r#""extension": "transferFees""#,

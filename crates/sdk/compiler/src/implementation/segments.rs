@@ -103,7 +103,7 @@ impl Build<'_, '_> {
     /// implementation runs, so an encoding of its type fits it.
     fn present_shape(&self, value: intents_spec::ValueRef, shape: Shape) -> Shape {
         let required = self.applies.iter().any(|applies| {
-            applies.kind == u8::from(intents_spec::AppliesKind::InputPresent) && applies.value == value.into()
+            matches!(applies.applies(), Ok(intents_spec::Applies::InputPresent { input, .. }) if value == input.into())
         });
 
         let input = value.input_table().is_some();

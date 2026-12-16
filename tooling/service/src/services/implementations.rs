@@ -314,12 +314,12 @@ fn failed(interface: &Document, implementation: &Document, reference: &str, erro
     let documents = Interface::parse(&interface.bytes).ok().zip(Implementation::parse(&implementation.bytes).ok());
     let unmet = documents.and_then(|(interface, implementation)| {
         let names = Names::of_interface(&interface).ok()?.with_accounts(&implementation).ok()?;
-        let check = implementation.applies().ok()?.get(usize::from(applies))?;
-        let sentence = applies_text(&implementation, check, &names).ok()?;
-        let value = check.value.get().ok()?;
+        let stored = implementation.applies().ok()?.get(usize::from(applies))?;
+        let sentence = applies_text(&implementation, stored, &names).ok()?;
+        let check = stored.applies().ok()?;
         let schema = intents_spec::InputSchema::new(interface, implementation);
-        let input = schema.field(value).ok().map(|field| String::from_utf8_lossy(field.name).into_owned());
-        let kind = intents_spec::AppliesKind::try_from(check.kind).ok()?;
+        let input = schema.field(check.subject()).ok().map(|field| String::from_utf8_lossy(field.name).into_owned());
+        let kind = check.kind();
         let stated =
             implementation.applies_message(applies).ok()?.map(|text| String::from_utf8_lossy(text).into_owned());
         let message = stated.or_else(|| Some(unmet_text(kind, input.as_deref()?, short_name(reference))));

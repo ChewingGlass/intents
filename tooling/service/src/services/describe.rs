@@ -2,8 +2,11 @@
 //! `applies` check, and the recipe kind.
 
 use intents_client::json::base58;
+use intents_spec::layout::ImplementationAddresses;
 use intents_spec::wire::AppliesV1;
-use intents_spec::{AppliesKind, Implementation, Interface, PayerRole, RecipeKind, SpecError, ValueRef};
+use intents_spec::{
+    Applies, AppliesKind, Implementation, Index, Interface, PayerRole, RecipeKind, SpecError, ValueRef,
+};
 
 /// The names that a template's positions stand for.
 #[derive(Clone, Debug, Default)]
@@ -66,28 +69,28 @@ impl Names {
 
 /// One `applies` check as a sentence, such as `{inputs.mint} is owned by Tokenkeg…`.
 pub fn applies_text(view: &Implementation<'_>, applies: &AppliesV1, names: &Names) -> Result<String, SpecError> {
-    let value = applies.value.get()?;
-    let subject = names.reference(value);
-    let address = |index: u8| {
+    let applies = applies.applies()?;
+    let subject = names.reference(applies.subject());
+    let address = |index: Index<ImplementationAddresses>| {
         view.implementation_addresses()
             .map(|addresses| addresses.get(usize::from(index)).map_or_else(|| "an unknown address".to_owned(), base58))
     };
 
-    Ok(match AppliesKind::try_from(applies.kind)? {
-        AppliesKind::Owner if applies.discriminator_len > 0 => {
-            format!("{subject} is owned by {} and has its discriminator", address(applies.owner)?)
+    Ok(match applies {
+        Applies::Owner { owner, discriminator, .. } if discriminator.len > 0 => {
+            format!("{subject} is owned by {} and has its discriminator", address(owner)?)
         }
-        AppliesKind::Owner => format!("{subject} is owned by {}", address(applies.owner)?),
-        AppliesKind::InputPresent => format!("{subject} is present"),
-        AppliesKind::InputAbsent => format!("{subject} is absent"),
-        AppliesKind::InputEquals => format!("{subject} is {}", address(applies.owner)?),
-        AppliesKind::InputNotEquals => format!("{subject} is not {}", address(applies.owner)?),
-        AppliesKind::InputAtLeast => format!("{subject} is at least {} base units", applies.bound()),
-        AppliesKind::HasExtension => {
-            format!("{subject} is owned by {} and holds {}", address(applies.owner)?, extension(applies))
+        Applies::Owner { owner, .. } => format!("{subject} is owned by {}", address(owner)?),
+        Applies::InputPresent { .. } => format!("{subject} is present"),
+        Applies::InputAbsent { .. } => format!("{subject} is absent"),
+        Applies::InputEquals { address: equals, .. } => format!("{subject} is {}", address(equals)?),
+        Applies::InputNotEquals { address: equals, .. } => format!("{subject} is not {}", address(equals)?),
+        Applies::InputAtLeast { bound, .. } => format!("{subject} is at least {} base units", bound.get()),
+        Applies::HasExtension { owner, extension, .. } => {
+            format!("{subject} is owned by {} and holds {}", address(owner)?, extension_name(extension.get()))
         }
-        AppliesKind::LacksExtension => {
-            format!("{subject} is owned by {} and does not hold {}", address(applies.owner)?, extension(applies))
+        Applies::LacksExtension { owner, extension, .. } => {
+            format!("{subject} is owned by {} and does not hold {}", address(owner)?, extension_name(extension.get()))
         }
     })
 }
@@ -142,8 +145,7 @@ pub fn short_name(reference: &str) -> &str {
 
 /// The extension's name, such as `transferFeeConfig`, or its number for one that the spec does not
 /// name.
-fn extension(applies: &AppliesV1) -> String {
-    let extension = applies.extension();
+fn extension_name(extension: u16) -> String {
     let name = intents_spec::token::EXTENSION_TYPES.iter().find(|(_, known)| *known == extension);
 
     name.map_or_else(|| format!("extension {extension}"), |(name, _)| format!("the extension {name}"))

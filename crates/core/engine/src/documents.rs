@@ -1,6 +1,8 @@
-use intents_spec::wire::{AppliesV1, InputV1, SegmentV1};
+use intents_spec::layout::ImplementationAddresses;
+use intents_spec::wire::{InputV1, SegmentV1};
 use intents_spec::{
-    AddressSource, AppliesKind, Implementation, InputRef, InputSchema, Intent, Interface, RecipeKind, Segment, ValueRef,
+    AddressSource, Applies, Implementation, Index, InputRef, InputSchema, Intent, Interface, RecipeKind, Segment,
+    ValueRef,
 };
 
 use crate::borsh::{is_value, unsigned};
@@ -67,15 +69,18 @@ impl<'a> Documents<'a> {
             Checked::Public => implementation.private_inputs()?,
             Checked::All | Checked::Unbounded => 0,
         };
-        let bounded = |applies: &AppliesV1| AppliesKind::try_from(applies.kind).is_ok_and(AppliesKind::is_bound);
-        documents
-            .implementation
-            .applies()?
-            .iter()
-            .zip(0u8..)
-            .filter(|(applies, _)| !reads_private(applies, private))
-            .filter(|(applies, _)| checked != Checked::Unbounded || !bounded(applies))
-            .try_for_each(|(applies, index)| documents.check_applies(applies, index))?;
+        let skips = |applies: Applies| {
+            reads_private(applies, private)
+                || (checked == Checked::Unbounded && matches!(applies, Applies::InputAtLeast { .. }))
+        };
+        documents.implementation.applies()?.iter().zip(0u8..).try_for_each(|(stored, index)| {
+            let applies = stored.applies()?;
+
+            match skips(applies) {
+                true => Ok(()),
+                false => documents.check_applies(applies, index),
+            }
+        })?;
 
         Ok(documents)
     }
@@ -183,38 +188,39 @@ impl<'a> Documents<'a> {
         })
     }
 
-    fn check_applies(&self, applies: &AppliesV1, index: u8) -> Result<(), EngineError> {
-        let value = applies.value.get()?;
-        let expected = || {
-            self.implementation.implementation_addresses().map(|addresses| addresses.get(usize::from(applies.owner)))
+    fn check_applies(&self, applies: Applies, index: u8) -> Result<(), EngineError> {
+        let address = |address: Index<ImplementationAddresses>| {
+            self.implementation.implementation_addresses().map(|addresses| addresses.get(usize::from(address)))
         };
-        let integer = || -> Result<Option<u128>, EngineError> {
-            let input = self.input(value)?;
+        let integer = |input: InputRef| -> Result<Option<u128>, EngineError> {
+            let input = self.input(input.into())?;
             let value_type = input.declaration.value_type()?;
 
             Ok(input.present().filter(|_| !value_type.array).and_then(|bytes| unsigned(value_type.base, bytes)))
         };
 
-        let holds = match AppliesKind::try_from(applies.kind)? {
+        let holds = match applies {
             // An account hint needs account data, so `Recipe::resolve` checks it.
-            AppliesKind::Owner | AppliesKind::HasExtension | AppliesKind::LacksExtension => true,
-            AppliesKind::InputPresent => self.input(value)?.present().is_some(),
-            AppliesKind::InputAbsent => {
-                let input = self.input(value)?;
+            Applies::Owner { .. } | Applies::HasExtension { .. } | Applies::LacksExtension { .. } => true,
+            Applies::InputPresent { input, .. } => self.input(input.into())?.present().is_some(),
+            Applies::InputAbsent { input, .. } => {
+                let input = self.input(input.into())?;
 
                 input.declaration.optional() && input.bytes == [0]
             }
-            AppliesKind::InputEquals => {
-                let present = self.input(value)?.present();
+            Applies::InputEquals { input, address: expected, .. } => {
+                let present = self.input(input.into())?.present();
 
-                expected()?.is_some_and(|expected| present == Some(&expected.0[..]))
+                address(expected)?.is_some_and(|expected| present == Some(&expected.0[..]))
             }
-            AppliesKind::InputNotEquals => {
-                let present = self.input(value)?.present();
+            Applies::InputNotEquals { input, address: expected, .. } => {
+                let present = self.input(input.into())?.present();
 
-                expected()?.is_some_and(|expected| present != Some(&expected.0[..]))
+                address(expected)?.is_some_and(|expected| present != Some(&expected.0[..]))
             }
-            AppliesKind::InputAtLeast => integer()?.is_some_and(|value| value >= u128::from(applies.bound())),
+            Applies::InputAtLeast { input, bound, .. } => {
+                integer(input)?.is_some_and(|value| value >= u128::from(bound.get()))
+            }
         };
 
         if !holds {
@@ -313,8 +319,8 @@ impl InputSet {
 }
 
 /// Whether the hint reads an input that `private` marks.
-fn reads_private(applies: &AppliesV1, private: u64) -> bool {
-    private != 0 && applies.value.get().is_ok_and(|value| crate::private::is_private(value, private))
+fn reads_private(applies: Applies, private: u64) -> bool {
+    private != 0 && crate::private::is_private(applies.subject(), private)
 }
 
 #[cfg(test)]
