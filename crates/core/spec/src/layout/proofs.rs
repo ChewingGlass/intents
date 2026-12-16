@@ -1,13 +1,34 @@
 //! Kani harnesses: for symbolic bytes, a table read, the derived accessors of an interface and
 //! `parse_published` never panic, and each returns only a slice inside the bytes. The derived code
-//! of every kind is the same bounds-checked slice code, so these harnesses cover its shape.
+//! of every kind is the same bounds-checked slice code, so these harnesses cover its shape. Each
+//! stored enum reads each value from one encoding only.
 
-use bytemuck::NoUninit;
+use bytemuck::{CheckedBitPattern, NoUninit};
 
-use super::{Table, Text};
+use super::{Checked, Table, Text};
 use crate::region::Region;
-use crate::wire::{InterfaceDoc, InterfaceReadV1};
-use crate::Interface;
+use crate::wire::{Display, InputOrOutput, InterfaceDoc, InterfaceReadV1, PostCondition};
+use crate::{InputSource, Interface, ValueRef, ValueType};
+
+/// A read of `N` symbolic bytes as an `E` never panics, and a value that it reads writes back the
+/// same bytes, so one value has one encoding.
+fn check_one_encoding<E: CheckedBitPattern + NoUninit + PartialEq, const N: usize>() {
+    let bytes: [u8; N] = kani::any();
+
+    if let Ok(value) = Checked::<E, N>::from_bytes(bytes).get() {
+        assert!(Checked::<E, N>::new(value).to_bytes() == bytes);
+    }
+}
+
+#[kani::proof]
+fn each_stored_enum_has_one_encoding() {
+    check_one_encoding::<ValueType, 2>();
+    check_one_encoding::<ValueRef, 2>();
+    check_one_encoding::<Display, 3>();
+    check_one_encoding::<InputSource, 7>();
+    check_one_encoding::<InputOrOutput, 2>();
+    check_one_encoding::<PostCondition, 9>();
+}
 
 /// The bytes that `found` holds lie inside `bytes`.
 fn assert_inside<T: NoUninit>(found: &[T], bytes: &[u8]) {
