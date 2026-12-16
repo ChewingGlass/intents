@@ -494,7 +494,7 @@ const FLOWS = {
     );
     const fitting = candidates.implementations.filter((candidate) => candidate.status === "applies").map((candidate) => candidate.id);
     expect(
-      fitting.sort().join() === "chewing.glass/privacyRings.token.transfer,chewing.glass/privacyRings.token.transfer.shieldFirst,chewing.glass/splToken.transfer",
+      fitting.sort().join() === "chewing.glass/privacyRings.token.transfer,chewing.glass/splToken.transfer",
       `implementationsFor lists the public and the private transfers of USDC, for the caller to pin one (${fitting.join()})`,
     );
   },
@@ -973,51 +973,27 @@ const FLOWS = {
     );
     expect(unknownKeys?.includes("does not hold") === true, "the wallet refuses to build with an unknown key set");
 
-    log("a flow of two steps: shield public SOL, then send it privately");
+    log("a shield of public SOL, then a private send of it, as two intents");
+    const shield = plan(payer, [
+      {
+        interface: "chewing.glass/private.shield@^2",
+        implementation: "chewing.glass/privacyRings.private.shield@^2",
+        inputs: { owner: payer.address, mint: SYSTEM, amount: "500000000" },
+      },
+    ]);
+    const shieldDone = await runFlow(await service("/v1/intents", shield));
+    expect(shieldDone.answer.next.kind === "done", `the shield is done: ${shieldDone.answer.next.message}`);
+    expect(await ringBalanceReaches(payer.address, 750_000_000), "the payer holds 0.75 SOL privately");
+
     const send = plan(payer, [
       {
         interface: "chewing.glass/token.transfer@^1",
-        implementation: "chewing.glass/privacyRings.token.transfer.shieldFirst@^2",
+        implementation: "chewing.glass/privacyRings.token.transfer@^1",
         inputs: { from: payer.address, to: sender.address, mint: SYSTEM, amount: "500000000" },
       },
     ]);
-    const withMemo = structuredClone(send);
-    withMemo.intents[0].inputs.memo = "invoice 7";
-    const memoRefused = await service("/v1/intents", withMemo).then(
-      () => undefined,
-      (error) => error.message,
-    );
-    expect(memoRefused?.includes("refuses the intent"), `a flow refuses a memo that no step carries: ${memoRefused}`);
-    const started = await service("/v1/intents", send);
-    const shieldBuilt = await build(started.next.spend);
-    const shieldSigning = await service("/v1/intents/continue", { progress: started.progress, built: shieldBuilt });
-    expect(
-      started.steps.map((step) => `${step.name}:${step.state}`).join(" ") === "shield:current transfer:pending",
-      "the answer lists the flow's steps and which one is current",
-    );
-    expect(shieldSigning.next.then === "continue", "the shield's sign says the caller continues after it lands");
-    const shieldMessage = shieldSigning.next.steps[0].message;
-    const namesItsPlace =
-      shieldMessage.includes("Step: 1 of 2") &&
-      /Flow: chewing\.glass\/privacyRings\.token\.transfer\.shieldFirst@\S+\nprivately send /.test(shieldMessage) &&
-      shieldMessage.includes("Approvals: 2\nIf it stops after step 1: recover with chewing.glass/privacyRings.private.unshield@^2\n\nFee: ");
-    expect(namesItsPlace, `the shield's message names its place in the flow${namesItsPlace ? "" : `:\n${shieldMessage}`}`);
-    expect(
-      await typescriptProves(shieldSigning.next.steps[0].transaction.messageBytes, shieldSigning.next.steps[0]),
-      "the verifier proves the step's place in the flow",
-    );
-    const again = await service("/v1/intents/continue", { progress: shieldSigning.progress });
-    expect(
-      again.next.steps?.[0].transaction.messageBytes === shieldSigning.next.steps?.[0].transaction.messageBytes,
-      "continue without a signature returns the same transaction",
-    );
-
-    const { answer, kinds } = await runFlow(started, shieldSigning);
-    expect(
-      kinds.join(", ") === "build shield, sign shield, build transfer, sign transfer",
-      `the flow asks the wallet to build and sign the shield, then the transfer (${kinds.join(", ")})`,
-    );
-    expect(answer.next.kind === "done", `the flow is done: ${answer.next.message}`);
+    const sent = await runFlow(await service("/v1/intents", send));
+    expect(sent.answer.next.kind === "done", `the private send is done: ${sent.answer.next.message}`);
     expect(await ringBalanceReaches(sender.address, 1_250_000_000), "the sender holds 1.25 SOL privately");
     expect(await ringBalanceReaches(payer.address, 250_000_000), "the payer keeps 0.25 SOL privately");
 
@@ -1041,60 +1017,6 @@ const FLOWS = {
     expect(unshielded.answer.next.kind === "done", `the unshield is done: ${unshielded.answer.next.message}`);
     expect((await rpc("getBalance", [authority.address])).value - before === 250_000_000, "the recipient receives 0.25 SOL");
     expect(await ringBalanceReaches(sender.address, 1_000_000_000), "the sender keeps 1 SOL privately");
-
-    log("a flow stopped after its first step: its recovery unshields what the shield moved");
-    const stopRequest = plan(payer, [
-      {
-        interface: "chewing.glass/token.transfer@^1",
-        implementation: "chewing.glass/privacyRings.token.transfer.shieldFirst@^2",
-        inputs: { from: sender.address, to: payer.address, mint: SYSTEM, amount: "100000000" },
-      },
-    ]);
-    const stopStarted = await service("/v1/intents", stopRequest);
-    const stopShieldSigning = await service(
-      "/v1/intents/continue", { progress: stopStarted.progress, built: await build(stopStarted.next.spend) },
-    );
-    expect(
-      stopShieldSigning.next.steps[0].message.includes("\nIf it stops after step 1: recover with chewing.glass/privacyRings.private.unshield@^2"),
-      "the shield's message names its recovery",
-    );
-    const shieldStep = stopShieldSigning.next.steps[0];
-    const shieldSent = await wallet("/send", { message: shieldStep.transaction.messageBytes, intents: intentsOf(shieldStep) });
-    expect(await ringBalanceReaches(sender.address, 1_100_000_000), "the shield lands");
-
-    let stopAnswer = await service(
-      "/v1/intents/continue", { progress: stopShieldSigning.progress, signatures: [shieldSent.signature], stop: true },
-    );
-    for (let turn = 0; turn < WAIT_TURNS && stopAnswer.next.kind === "wait"; turn += 1) {
-      stopAnswer = await waitAndContinue(stopAnswer);
-    }
-    expect(
-      stopAnswer.next.kind === "build" && stopAnswer.next.step === "shield.recover",
-      `stopping asks the wallet to build the shield's recovery (${stopAnswer.next.kind})`,
-    );
-    expect(
-      stopAnswer.steps.map((step) => `${step.name}:${step.state}`).join(" ") === "shield:done transfer:stopped",
-      "the answer shows the shield done and the transfer stopped",
-    );
-
-    const recoverySigning = await service(
-      "/v1/intents/continue", { progress: stopAnswer.progress, built: await build(stopAnswer.next.spend) },
-    );
-    const recovery = recoverySigning.next.steps[0];
-    const recoveryPlaced =
-      recovery.message.includes("\nunshield 0.1 of ") && recovery.message.includes("\nRecovery after step: 1 of 2\n");
-    expect(
-      recoveryPlaced && recoverySigning.next.then === "done",
-      `the recovery's message names its place in the flow${recoveryPlaced ? "" : `:\n${recovery.message}`}`,
-    );
-    expect(await typescriptProves(recovery.transaction.messageBytes, recovery), "the verifier proves the recovery's place in the flow");
-
-    const stoppedFlow = await runFlow(recoverySigning);
-    expect(
-      stoppedFlow.answer.next.kind === "done" && stoppedFlow.answer.next.message.includes("its recovery landed"),
-      `the stopped flow is done: ${stoppedFlow.answer.next.message}`,
-    );
-    expect(await ringBalanceReaches(sender.address, 1_000_000_000), "the sender holds 1 SOL privately again");
   },
   async ringUsdc({ sender, receiver, payer, authority }) {
     log("an SPL token through the ring: shield, send privately, and unshield USDC");

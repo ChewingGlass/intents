@@ -87,8 +87,7 @@ nothing on a real cluster.
   balances in the default ring, and a button that shields 1 SOL. `private.shield`, the
   `privacyRings.token.transfer` implementation of `token.transfer`, and `private.unshield` move SOL and
   SPL tokens into, inside, and out of the ring. Each implementation states its spend: the notes it
-  creates, and what it deposits and withdraws. `privacyRings.token.transfer.shieldFirst` is a flow: it
-  shields public funds, then transfers them. The tree lists the circuit that each spend proves
+  creates, and what it deposits and withdraws. The tree lists the circuit that each spend proves
   with.
 - Try it: each HTTP call of the request as a numbered card, with its code in curl, TypeScript, and
   Rust, and its answer. A transfer is two calls: `POST /v1/intents` to the service, then `POST
