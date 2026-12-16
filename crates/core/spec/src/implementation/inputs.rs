@@ -49,7 +49,7 @@ impl<'a> Implementation<'a> {
     pub fn implementation_input_source(&self, input: u8) -> Result<Option<InputSource>, SpecError> {
         let sources = self.implementation_input_sources()?;
 
-        Ok(sources.iter().find(|entry| u8::from(entry.input) == input).map(|entry| entry.source))
+        sources.iter().find(|entry| u8::from(entry.input) == input).map(|entry| entry.source.get()).transpose()
     }
 
     /// The rules of implementation inputs that a document can show alone. A name that the interface also
@@ -122,7 +122,7 @@ impl<'a> Implementation<'a> {
         sources.iter().try_for_each(|entry| {
             check_index(entry.input, count)?;
 
-            let InputSource::From { read, output, .. } = entry.source else { return Err(SpecError::BadCode) };
+            let InputSource::From { read, output, .. } = entry.source.get()? else { return Err(SpecError::BadCode) };
             check_index(read, bindings)?;
 
             match crate::is_id_part(self.text(output)?) {
@@ -233,8 +233,9 @@ mod tests {
     #[test]
     fn refuses_an_own_input_with_an_amount_display() {
         let mut fixture = with_pool();
-        fixture.own_inputs.inputs.first_mut().unwrap().display =
-            crate::Display::Amount { mint: crate::ValueRefV1 { source: crate::ValueSource::Input.into(), index: 2 } };
+        fixture.own_inputs.inputs.first_mut().unwrap().display = crate::layout::Checked::new(crate::Display::Amount {
+            mint: crate::ValueRefV1 { source: crate::ValueSource::Input.into(), index: 2 },
+        });
 
         assert_eq!(parse(&fixture), Err(SpecError::BadCode));
     }

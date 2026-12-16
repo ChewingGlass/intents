@@ -85,7 +85,7 @@ impl Build {
             .map(|(output, mint)| LandedOutputV1 {
                 name: self.pool.add(output.name.as_bytes()),
                 value_type: output.shape.value_type.into(),
-                display: *mint,
+                display: intents_spec::layout::Checked::new(*mint),
             })
             .collect();
         let suggestions = self.suggestion_tables(document);

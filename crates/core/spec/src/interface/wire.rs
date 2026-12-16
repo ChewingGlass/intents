@@ -2,7 +2,7 @@
 
 use bytemuck::{CheckedBitPattern, NoUninit, Pod, Zeroable};
 
-use crate::layout::{checked_entry, wire_flags, Zero, Zero2};
+use crate::layout::{wire_flags, Checked, Zero, Zero2};
 use crate::{SpecError, Text, ValueRef, ValueRefV1, ValueSource, ValueType};
 
 wire_flags! {
@@ -88,29 +88,29 @@ pub enum Rank {
 /// A value that the intent reports after its transaction lands, such as the shares that a deposit
 /// minted. It is an accounting value: no check bounds it, so no postcondition or plan message names it.
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, CheckedBitPattern, NoUninit)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
 pub struct LandedOutputV1 {
     pub name: Text,
     pub value_type: u8,
-    pub display: Display,
+    pub display: Checked<Display, 3>,
 }
 
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, CheckedBitPattern, NoUninit)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
 pub struct InputV1 {
     pub name: Text,
     pub value_type: u8,
     pub flags: InputFlags,
-    pub display: Display,
+    pub display: Checked<Display, 3>,
 }
 
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, CheckedBitPattern, NoUninit)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
 pub struct OutputV1 {
     pub name: Text,
     pub value_type: u8,
     pub flags: OutputFlags,
-    pub display: Display,
+    pub display: Checked<Display, 3>,
 }
 
 impl InputV1 {
@@ -118,7 +118,7 @@ impl InputV1 {
     pub fn new(name: Text, value_type: ValueType, signer: bool, optional: bool, display: Display) -> Self {
         let flags = InputFlags::empty().with(InputFlags::SIGNER, signer).with(InputFlags::OPTIONAL, optional);
 
-        Self { name, value_type: value_type.into(), flags, display }
+        Self { name, value_type: value_type.into(), flags, display: Checked::new(display) }
     }
 
     /// The input with [`InputFlags::NO_EFFECT`] set.
@@ -176,7 +176,7 @@ impl InputV1 {
 
     /// The unit of an amount display, or source `None` for a plain one.
     pub fn amount_mint(&self) -> Result<ValueRef, SpecError> {
-        self.display.amount_mint()
+        self.display.get()?.amount_mint()
     }
 }
 
@@ -185,7 +185,7 @@ impl OutputV1 {
     pub fn new(name: Text, value_type: ValueType, optional: bool, display: Display) -> Self {
         let flags = OutputFlags::empty().with(OutputFlags::OPTIONAL, optional);
 
-        Self { name, value_type: value_type.into(), flags, display }
+        Self { name, value_type: value_type.into(), flags, display: Checked::new(display) }
     }
 
     pub fn value_type(&self) -> Result<ValueType, SpecError> {
@@ -198,11 +198,9 @@ impl OutputV1 {
 
     /// The unit of an amount display, or source `None` for a plain one.
     pub fn amount_mint(&self) -> Result<ValueRef, SpecError> {
-        self.display.amount_mint()
+        self.display.get()?.amount_mint()
     }
 }
-
-checked_entry!(InputV1, OutputV1, LandedOutputV1);
 
 /// The kind of the suggestions for one input, such as `kamino.vault`, or the kind of one output.
 #[repr(C)]
@@ -223,7 +221,7 @@ impl LandedOutputV1 {
 
     /// The unit of an amount display, or source `None` for a plain one.
     pub fn amount_mint(&self) -> Result<ValueRef, SpecError> {
-        self.display.amount_mint()
+        self.display.get()?.amount_mint()
     }
 }
 

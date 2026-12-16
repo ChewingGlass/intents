@@ -323,7 +323,12 @@ fn input(name: Text, value_type: u8, flags: u8, amount_mint: ValueRefV1) -> Inpu
         _ => crate::Display::Amount { mint: amount_mint },
     };
 
-    InputV1 { name, value_type, flags: crate::InputFlags::from_bits(flags), display }
+    InputV1 {
+        name,
+        value_type,
+        flags: crate::InputFlags::from_bits(flags),
+        display: crate::layout::Checked::new(display),
+    }
 }
 
 fn pool_payload(text: Text) -> [u8; 6] {

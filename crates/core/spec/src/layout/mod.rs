@@ -2,13 +2,14 @@
 //! markers, the canonical layout check, the layout descriptor and the builder's writer.
 
 mod canonical;
+mod checked;
 mod descriptor;
 mod entry;
 mod flags;
 #[cfg(kani)]
 mod proofs;
 mod refs;
-#[allow(unsafe_code, reason = "the one audited Pod impl of `Table<T>`")]
+#[allow(unsafe_code, reason = "the audited Pod impls of `Table<T>` and `Checked<E, N>`")]
 mod table_pod;
 mod tables;
 #[cfg(not(target_os = "solana"))]
@@ -16,10 +17,10 @@ mod writer;
 mod zero;
 
 pub(crate) use canonical::follow;
+pub use checked::Checked;
 #[cfg(not(target_os = "solana"))]
 pub use descriptor::describe;
 pub use descriptor::{FieldLayout, Form};
-pub(crate) use entry::checked_entry;
 pub use entry::Entry;
 pub(crate) use flags::wire_flags;
 pub use refs::{Index, Range, Reserved, Table, TableOf, Text};

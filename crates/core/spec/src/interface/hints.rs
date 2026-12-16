@@ -49,11 +49,11 @@ impl Interface<'_> {
             return Err(SpecError::BadCode);
         }
 
-        if matches!(output.display, super::wire::Display::AmountDecimals { .. }) {
+        if matches!(output.display.get()?, super::wire::Display::AmountDecimals { .. }) {
             return Err(SpecError::BadIndex);
         }
 
-        self.check_display(counts, value_type, output.display)
+        self.check_display(counts, value_type, output.display.get()?)
     }
 
     /// The ranked inputs keep the rank rule (`super::rank`). The first pass decodes each ranked

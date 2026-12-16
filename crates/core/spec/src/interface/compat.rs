@@ -254,8 +254,9 @@ mod tests {
         let mut inserted = InterfaceFixture::token_transfer();
         let note = input(&mut inserted, b"note", true);
         inserted.inputs.insert(0, note);
-        inserted.inputs[4].display =
-            crate::Display::Amount { mint: crate::ValueRefV1 { source: crate::ValueSource::Input.into(), index: 3 } };
+        inserted.inputs[4].display = crate::layout::Checked::new(crate::Display::Amount {
+            mint: crate::ValueRefV1 { source: crate::ValueSource::Input.into(), index: 3 },
+        });
         inserted.display = inserted.text(b"Send {i4} {i3} to {i2}");
         assert_eq!(follows(&earlier, &at_minor(inserted, 1)), Err(CompatError::Inputs));
 

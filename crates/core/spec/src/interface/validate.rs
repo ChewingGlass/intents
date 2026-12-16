@@ -87,7 +87,9 @@ impl<'a> Interface<'a> {
     }
 
     fn check_output_displays(&self, counts: Counts) -> Result<(), SpecError> {
-        self.outputs()?.iter().try_for_each(|output| self.check_display(counts, output.value_type()?, output.display))
+        self.outputs()?
+            .iter()
+            .try_for_each(|output| self.check_display(counts, output.value_type()?, output.display.get()?))
     }
 
     /// A client can offer every input: the display names it, the client fills it, or it is an
@@ -123,7 +125,7 @@ impl<'a> Interface<'a> {
             return Err(SpecError::BadCode);
         }
 
-        self.check_display(counts, value_type, input.display)
+        self.check_display(counts, value_type, input.display.get()?)
     }
 
     /// The variant of an amount display agrees with the type of the value that it names.
@@ -343,8 +345,9 @@ mod tests {
     #[test]
     fn refuses_an_amount_display_whose_mint_is_not_a_mint() {
         let mut fixture = InterfaceFixture::token_transfer();
-        fixture.inputs[3].display =
-            crate::Display::Amount { mint: crate::ValueRefV1 { source: crate::ValueSource::Input.into(), index: 1 } };
+        fixture.inputs[3].display = crate::layout::Checked::new(crate::Display::Amount {
+            mint: crate::ValueRefV1 { source: crate::ValueSource::Input.into(), index: 1 },
+        });
 
         assert_eq!(Interface::parse(&fixture.build()).err(), Some(SpecError::BadIndex));
     }

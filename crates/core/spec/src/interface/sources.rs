@@ -7,7 +7,7 @@ use bytemuck::{CheckedBitPattern, NoUninit, Pod, Zeroable};
 use super::view::Interface;
 #[cfg(not(target_os = "solana"))]
 use super::wire::InputV1;
-use crate::layout::{checked_entry, Zero, Zero1, Zero4, Zero6};
+use crate::layout::{Checked, Zero, Zero1, Zero4, Zero6};
 use crate::layout::{Index, Inputs, Range, ReadInputs, Reads};
 use crate::wire::DocumentRefV1;
 #[cfg(not(target_os = "solana"))]
@@ -40,10 +40,10 @@ pub struct ReadInputV1 {
 
 /// The source of input `input`.
 #[repr(C)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, CheckedBitPattern, NoUninit)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Pod, Zeroable)]
 pub struct SourcedInputV1 {
     pub input: Index<Inputs>,
-    pub source: InputSource,
+    pub source: Checked<InputSource, 7>,
 }
 
 /// Where a client takes an input's value from.
@@ -59,8 +59,6 @@ pub enum InputSource {
 }
 
 const _: () = assert!(core::mem::size_of::<InputSource>() == 7);
-
-checked_entry!(SourcedInputV1);
 
 impl InputSource {
     pub const NEW: Self = Self::New(Zero6(Zero::Zero, Zero::Zero, Zero::Zero, Zero::Zero, Zero::Zero, Zero::Zero));
@@ -84,7 +82,7 @@ const _: () = assert!(core::mem::align_of::<SourcedInputV1>() == 1);
 
 impl SourcedInputV1 {
     pub fn new(input: u8, source: InputSource) -> Self {
-        Self { input: Index::new(input), source }
+        Self { input: Index::new(input), source: Checked::new(source) }
     }
 }
 
@@ -92,7 +90,11 @@ impl<'a> Interface<'a> {
     /// The source of input `input`, or `None` when the person states it.
     #[cfg(not(target_os = "solana"))]
     pub fn input_source(&self, input: u8) -> Result<Option<InputSource>, SpecError> {
-        Ok(self.input_sources()?.iter().find(|entry| u8::from(entry.input) == input).map(|entry| entry.source))
+        self.input_sources()?
+            .iter()
+            .find(|entry| u8::from(entry.input) == input)
+            .map(|entry| entry.source.get())
+            .transpose()
     }
 
     /// Each reference resolves, each name is text, and each value fits the input it fills. A read
@@ -145,7 +147,7 @@ impl<'a> Interface<'a> {
         let input = self.entry(entry.input)?;
         let value_type = input.value_type()?;
 
-        let fits = match entry.source {
+        let fits = match entry.source.get()? {
             InputSource::New(_) => input.signer() && is_key(value_type),
             InputSource::From { read, output, .. } => {
                 self.entry(read)?;
