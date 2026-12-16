@@ -7,7 +7,7 @@ use bytemuck::{CheckedBitPattern, NoUninit};
 
 use super::{Checked, Table, Text};
 use crate::region::Region;
-use crate::wire::{Display, InputOrOutput, InterfaceDoc, InterfaceReadV1, PostCondition};
+use crate::wire::{Display, InputOrOutput, IntentCheckV1, InterfaceDoc, InterfaceReadV1, PostCondition};
 use crate::{InputSource, Interface, ValueRef, ValueType};
 
 /// A read of `N` symbolic bytes as an `E` never panics, and a value that it reads writes back the
@@ -49,7 +49,7 @@ fn a_table_read_stays_inside_the_bytes() {
     let len: usize = kani::any();
     kani::assume(len <= bytes.len());
     let region = bytes.get(..len).unwrap_or_default();
-    let table = Table::<[u8; 3]>::new(kani::any(), kani::any());
+    let table = Table::<IntentCheckV1>::new(kani::any(), kani::any());
 
     check(Region::new(region).table(table), region);
 }
