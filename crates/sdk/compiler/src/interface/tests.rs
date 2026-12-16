@@ -100,10 +100,7 @@ fn compiles_reads_and_input_sources() {
     assert_eq!(interface.read_inputs(read).unwrap().len(), 2);
     assert!(matches!(
         interface.input_source(4),
-        Ok(Some(intents_spec::InputSource::Default(intents_spec::ValueRef {
-            source: intents_spec::ValueSource::Literal,
-            ..
-        })))
+        Ok(Some(intents_spec::InputSource::Default { value: intents_spec::wire::ValueRefV1 { source: 6, .. }, .. }))
     ));
     assert_eq!(interface.input_source(0), Ok(None));
 }

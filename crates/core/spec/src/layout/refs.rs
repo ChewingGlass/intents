@@ -11,17 +11,19 @@ use crate::{PodU16, PoolRefV1, RangeV1, SpecError, TableRefV1};
 /// The table that marker `Self` names in the fixed part `Fixed`. A marker can name a table in
 /// several kinds, such as the addresses of an interface and of an implementation.
 pub trait TableOf<Fixed> {
-    type Entry: Pod;
+    type Entry: bytemuck::CheckedBitPattern;
 
     fn table(fixed: &Fixed) -> Table<Self::Entry>;
 }
 
-/// A table of `count` entries of `T`, from the start of the document.
+/// A table of `count` entries of `T`, from the start of the document. `T` can be an entry that only
+/// some bit patterns are, so `Table` is Pod by the audited impl in `table_pod.rs`, not by a derive.
 #[repr(transparent)]
-#[derive(Pod, Zeroable)]
+#[derive(Zeroable)]
+#[zeroable(bound = "")]
 pub struct Table<T> {
-    raw: TableRefV1,
-    entry: PhantomData<T>,
+    pub(super) raw: TableRefV1,
+    pub(super) entry: PhantomData<T>,
 }
 
 /// A run of entries of the table that marker `M` names.

@@ -102,13 +102,13 @@ pub use implementation::{
 pub use implementation::{BinaryOp, ComputeNode, ComputeOp, EventLayout, EventTypeKind, LandedKind, LandedSource};
 pub use input_schema::{InputField, InputSchema};
 pub use intent::{Intent, IntentOptions};
-pub use intents_spec_derive::{document, wire_enum};
+pub use intents_spec_derive::document;
 #[cfg(not(target_os = "solana"))]
 pub use interface::{
-    bound_rank, check_keywords, display_verb, rank_faults, InputSource, KeywordError, RankFault, RankFinding,
-    RankedInput, MAX_KEYWORD_LEN,
+    bound_rank, check_keywords, display_verb, rank_faults, KeywordError, RankFault, RankFinding, RankedInput,
+    MAX_KEYWORD_LEN,
 };
-pub use interface::{check_minor_successor, AmountUnit, CompatError, Interface, Rank};
+pub use interface::{check_minor_successor, AmountUnit, CompatError, InputSource, Interface, Rank};
 pub use layout::{Index, Range, Table, TableOf, Text};
 pub use name::{DocumentName, NameHasher};
 pub use post_condition::{Allowance, Check, CheckKind, DelegateRule, Holding, Movement, Stater};
@@ -131,10 +131,10 @@ pub mod wire {
     pub use crate::implementation::{ComputeNodeV1, NameV1, ReadBindingV1};
     pub use crate::implementation::{EventFieldV1, EventFilterV1, EventTypeV1, EventV1, LandedV1, OutcomeV1};
     pub use crate::intent::IntentDocV1;
-    pub use crate::interface::{Display, DisplayV1, InputFlags, InterfaceFlags, OutputFlags};
+    pub use crate::interface::{Display, InputFlags, InterfaceFlags, OutputFlags};
     pub use crate::interface::{
-        InputKindV1, InputSourceV1, InputV1, InterfaceDoc, InterfaceReadV1, LandedOutputV1, OutputV1, ReadInputV1,
-        SourcedInputV1, OUTPUT_KIND,
+        InputKindV1, InputV1, InterfaceDoc, InterfaceReadV1, LandedOutputV1, OutputV1, ReadInputV1, SourcedInputV1,
+        OUTPUT_KIND,
     };
     pub use crate::interface::{IntentCheckV1, WitnessSourceV1};
     pub use crate::layout::{Index, Range, Table, Text};

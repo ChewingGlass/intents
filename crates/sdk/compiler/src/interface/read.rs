@@ -181,16 +181,16 @@ impl Build {
         outputs
     }
 
-    /// The mint of each draft's `amount` display, or the default for none.
-    pub(super) fn amount_mints(&mut self, drafts: &[OutputDraft<'_>], names: &Names<'_>) -> Vec<ValueRefV1> {
+    /// Each draft's display: an amount display, or a plain one.
+    pub(super) fn amount_mints(&mut self, drafts: &[OutputDraft<'_>], names: &Names<'_>) -> Vec<Display> {
         drafts
             .iter()
             .map(|draft| {
-                let Some(display) = &draft.display else { return ValueRefV1::default() };
+                let Some(display) = &draft.display else { return Display::PLAIN };
                 let value_type = draft.field.shape.value_type;
                 let resolved = self.resolve_amount_mint(value_type, &display.name_pointer, &display.unit, names);
 
-                resolved.unwrap_or_default()
+                resolved.unwrap_or(Display::PLAIN)
             })
             .collect()
     }
@@ -315,7 +315,7 @@ impl Build {
             draft.field.shape.value_type,
             draft.signer,
             draft.field.shape.optional,
-            stated_display(amount_mint.unwrap_or_default()),
+            amount_mint.unwrap_or(Display::PLAIN),
         );
         let input = match draft.no_effect {
             true => input.without_effect(),
@@ -536,7 +536,7 @@ impl Build {
         name_pointer: &str,
         unit: &UnitNode<'_>,
         names: &Names<'_>,
-    ) -> Option<ValueRefV1> {
+    ) -> Option<Display> {
         let node = &unit.node;
         let resolved = match parse_value(node.str(&mut self.sink)?) {
             Ok(ValueText::Reference(reference)) => names.resolve(reference, &node.pointer, &mut self.sink)?,
@@ -583,14 +583,11 @@ impl Build {
             return None;
         }
 
-        Some(resolved.value)
+        Some(match unit.kind {
+            UnitKind::Mint => Display::Amount { mint: resolved.value },
+            UnitKind::Decimals => Display::AmountDecimals { decimals: resolved.value },
+        })
     }
 }
 
 const MINT: Shape = Shape { value_type: ValueType { base: BaseType::Mint, array: false }, optional: false };
-
-/// The display of a unit that the compile resolved. The compile makes each unit from a `ValueRef`,
-/// so the conversion does not fail.
-pub(super) fn stated_display(unit: ValueRefV1) -> Display {
-    Display::try_from(unit).unwrap_or(Display::Plain)
-}

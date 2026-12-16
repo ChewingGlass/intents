@@ -49,7 +49,7 @@ impl<'a> Implementation<'a> {
     pub fn implementation_input_source(&self, input: u8) -> Result<Option<InputSource>, SpecError> {
         let sources = self.implementation_input_sources()?;
 
-        sources.iter().find(|entry| u8::from(entry.input) == input).map(SourcedInputV1::source).transpose()
+        Ok(sources.iter().find(|entry| u8::from(entry.input) == input).map(|entry| entry.source))
     }
 
     /// The rules of implementation inputs that a document can show alone. A name that the interface also
@@ -122,7 +122,7 @@ impl<'a> Implementation<'a> {
         sources.iter().try_for_each(|entry| {
             check_index(entry.input, count)?;
 
-            let InputSource::From { read, output } = entry.source()? else { return Err(SpecError::BadCode) };
+            let InputSource::From { read, output, .. } = entry.source else { return Err(SpecError::BadCode) };
             check_index(read, bindings)?;
 
             match crate::is_id_part(self.text(output)?) {
@@ -167,7 +167,7 @@ mod tests {
                 ..InputV1::default()
             }],
             kinds: vec![InputKindV1 { input: 0, kind }],
-            sources: vec![SourcedInputV1::new(0, InputSource::From { read: crate::Index::new(0), output: pool })],
+            sources: vec![SourcedInputV1::new(0, InputSource::read(crate::Index::new(0), pool))],
             read_inputs: vec![ReadInputV1 {
                 name: sell,
                 value: ValueRefV1 { source: ValueSource::Input.into(), index: 0 },
@@ -234,7 +234,7 @@ mod tests {
     fn refuses_an_own_input_with_an_amount_display() {
         let mut fixture = with_pool();
         fixture.own_inputs.inputs.first_mut().unwrap().display =
-            crate::Display::Amount { unit: crate::ValueRef { source: crate::ValueSource::Input, index: 2 } }.into();
+            crate::Display::Amount { mint: crate::ValueRefV1 { source: crate::ValueSource::Input.into(), index: 2 } };
 
         assert_eq!(parse(&fixture), Err(SpecError::BadCode));
     }
@@ -266,15 +266,14 @@ mod tests {
     fn refuses_a_source_that_is_not_a_bound_read() {
         let mut fixture = with_pool();
         let output = fixture.own_inputs.inputs.first().unwrap().name;
-        fixture.own_inputs.sources =
-            vec![SourcedInputV1::new(0, InputSource::From { read: crate::Index::new(1), output })];
+        fixture.own_inputs.sources = vec![SourcedInputV1::new(0, InputSource::read(crate::Index::new(1), output))];
         assert_eq!(parse(&fixture), Err(SpecError::BadIndex));
 
         let literal = ValueRef { source: ValueSource::Input, index: 1 };
-        fixture.own_inputs.sources = vec![SourcedInputV1::new(0, InputSource::Default(literal))];
+        fixture.own_inputs.sources = vec![SourcedInputV1::new(0, InputSource::default_value(literal))];
         assert_eq!(parse(&fixture), Err(SpecError::BadCode));
 
-        fixture.own_inputs.sources = vec![SourcedInputV1::new(0, InputSource::New)];
+        fixture.own_inputs.sources = vec![SourcedInputV1::new(0, InputSource::NEW)];
         assert_eq!(parse(&fixture), Err(SpecError::BadCode));
     }
 

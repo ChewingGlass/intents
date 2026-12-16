@@ -75,7 +75,7 @@ impl Build {
             .map(|(output, mint)| {
                 let name = self.pool.add(output.name.as_bytes());
 
-                OutputV1::new(name, output.shape.value_type, output.shape.optional, super::read::stated_display(*mint))
+                OutputV1::new(name, output.shape.value_type, output.shape.optional, *mint)
             })
             .collect();
         let landed: Vec<LandedOutputV1> = document
@@ -85,7 +85,7 @@ impl Build {
             .map(|(output, mint)| LandedOutputV1 {
                 name: self.pool.add(output.name.as_bytes()),
                 value_type: output.shape.value_type.into(),
-                display: super::read::stated_display(*mint).into(),
+                display: *mint,
             })
             .collect();
         let suggestions = self.suggestion_tables(document);

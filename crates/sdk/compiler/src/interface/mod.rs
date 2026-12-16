@@ -9,7 +9,7 @@ mod write;
 
 pub(crate) use read::read_label_kind;
 
-use intents_spec::wire::{DocumentIdV1, InputKindV1, InputV1, IntentCheckV1, PostConditionV1, SemverV1, ValueRefV1};
+use intents_spec::wire::{DocumentIdV1, InputKindV1, InputV1, IntentCheckV1, PostConditionV1, SemverV1};
 
 use intents_spec::{BaseType, ValueType};
 
@@ -114,9 +114,9 @@ struct Document<'d> {
     inputs: &'d [InputV1],
     outputs: &'d [Field],
     /// The mint of each output's `amount` display, or the default for none.
-    output_mints: &'d [ValueRefV1],
+    output_mints: &'d [intents_spec::wire::Display],
     landed: &'d [Field],
-    landed_mints: &'d [ValueRefV1],
+    landed_mints: &'d [intents_spec::wire::Display],
     post_conditions: &'d [PostConditionV1],
     flags: intents_spec::wire::InterfaceFlags,
     /// The owner and the name of the labels list that suggests input values.

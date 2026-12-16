@@ -255,7 +255,7 @@ impl Build {
         }
 
         match source {
-            SourceDraft::New(_) => Some(InputSource::New),
+            SourceDraft::New(_) => Some(InputSource::NEW),
             SourceDraft::From(node) => self.read_output_source(node, value_type, reads),
             SourceDraft::Default(node) => {
                 let value = self.binder(names, &mut tables.literals).bound_value(node, value_type)?;
@@ -270,7 +270,7 @@ impl Build {
                     return None;
                 }
 
-                Some(InputSource::Default(value))
+                Some(InputSource::default_value(value))
             }
         }
     }
@@ -284,7 +284,7 @@ impl Build {
     ) -> Option<InputSource> {
         let found = self.read_output_reference(node, value_type, reads)?;
 
-        Some(InputSource::From { read: intents_spec::Index::new(found.read), output: found.output })
+        Some(InputSource::read(intents_spec::Index::new(found.read), found.output))
     }
 
     /// `{reads.quote.outputs.minOut}`: an output of a read, of type `value_type`.

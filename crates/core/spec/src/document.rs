@@ -1,4 +1,4 @@
-use bytemuck::{Pod, Zeroable};
+use bytemuck::{CheckedBitPattern, Pod, Zeroable};
 
 use crate::code::wire_code;
 use crate::layout::{Range, Table, TableOf, Text};
@@ -146,7 +146,7 @@ impl<'a, T: FixedPart> DocumentView<'a, T> {
         Region::new(self.bytes).pool(self.fixed.pool())?.get(text)
     }
 
-    pub(crate) fn table<U: Pod>(&self, table: Table<U>) -> Result<&'a [U], SpecError> {
+    pub(crate) fn table<U: CheckedBitPattern>(&self, table: Table<U>) -> Result<&'a [U], SpecError> {
         Region::new(self.bytes).table(table)
     }
 

@@ -3,7 +3,7 @@
 //! hold, off chain.
 
 use super::view::{AmountUnit, Interface};
-use super::wire::{InputV1, OutputV1};
+use super::wire::{Display, InputV1, OutputV1};
 use crate::counts::Counts;
 use crate::post_condition::check_post_condition;
 use crate::{BaseType, PostConditionV1, SpecError, Stater, ValueRef, ValueSource, ValueType};
@@ -87,9 +87,7 @@ impl<'a> Interface<'a> {
     }
 
     fn check_output_displays(&self, counts: Counts) -> Result<(), SpecError> {
-        self.outputs()?
-            .iter()
-            .try_for_each(|output| self.check_amount_mint(counts, output.value_type()?, output.amount_mint()?))
+        self.outputs()?.iter().try_for_each(|output| self.check_display(counts, output.value_type()?, output.display))
     }
 
     /// A client can offer every input: the display names it, the client fills it, or it is an
@@ -118,7 +116,6 @@ impl<'a> Interface<'a> {
         self.text(input.name)?;
         input.rank()?;
         let value_type = input.value_type()?;
-        let amount_mint = input.amount_mint()?;
 
         let stated_intent = value_type.base == BaseType::StatedIntent;
 
@@ -126,15 +123,18 @@ impl<'a> Interface<'a> {
             return Err(SpecError::BadCode);
         }
 
-        self.check_amount_mint(counts, value_type, amount_mint)
+        self.check_display(counts, value_type, input.display)
     }
 
-    pub(super) fn check_amount_mint(
+    /// The variant of an amount display agrees with the type of the value that it names.
+    pub(super) fn check_display(
         &self,
         counts: Counts,
         value_type: ValueType,
-        amount_mint: ValueRef,
+        display: Display,
     ) -> Result<(), SpecError> {
+        let amount_mint = display.amount_mint()?;
+
         if amount_mint.source == ValueSource::None {
             return Ok(());
         }
@@ -142,8 +142,18 @@ impl<'a> Interface<'a> {
         counts.check_value(amount_mint)?;
         self.check_not_optional_output(amount_mint.into())?;
 
+        let unit = self.amount_unit(amount_mint)?;
+        let agrees = matches!(
+            (display, unit),
+            (Display::Amount { .. }, AmountUnit::Mint(_)) | (Display::AmountDecimals { .. }, AmountUnit::Decimals(_))
+        );
+
+        if !agrees {
+            return Err(SpecError::BadIndex);
+        }
+
         // A decimals value with a display of its own could name the first value back.
-        if let AmountUnit::Decimals(value) = self.amount_unit(amount_mint)? {
+        if let AmountUnit::Decimals(value) = unit {
             if self.display_of(value)?.source != ValueSource::None {
                 return Err(SpecError::BadIndex);
             }
@@ -251,8 +261,7 @@ mod tests {
         fixture.display = fixture.text(b"Send {i3} {i2}");
         assert_eq!(publish(&fixture), Err(SpecError::BadIndex));
 
-        fixture.input_sources =
-            vec![SourcedInputV1 { input: crate::Index::new(1), source: bytemuck::cast([9u8, 0, 0, 0, 0, 0, 0]) }];
+        fixture.input_sources = vec![SourcedInputV1::new(1, crate::InputSource::NEW)];
         assert_eq!(publish(&fixture), Ok(()));
         assert_eq!(Interface::parse(&fixture.build()).err(), Some(SpecError::BadCode));
     }
@@ -335,7 +344,7 @@ mod tests {
     fn refuses_an_amount_display_whose_mint_is_not_a_mint() {
         let mut fixture = InterfaceFixture::token_transfer();
         fixture.inputs[3].display =
-            crate::Display::Amount { unit: crate::ValueRef { source: crate::ValueSource::Input, index: 1 } }.into();
+            crate::Display::Amount { mint: crate::ValueRefV1 { source: crate::ValueSource::Input.into(), index: 1 } };
 
         assert_eq!(Interface::parse(&fixture.build()).err(), Some(SpecError::BadIndex));
     }

@@ -13,7 +13,6 @@
 
 mod emit;
 mod model;
-mod wire_enum;
 
 use proc_macro::TokenStream;
 use syn::{parse_macro_input, DeriveInput};
@@ -26,12 +25,4 @@ pub fn document(arguments: TokenStream, item: TokenStream) -> TokenStream {
         Ok(document) => emit::document(&document, item).into(),
         Err(error) => error.to_compile_error().into(),
     }
-}
-
-/// `#[wire_enum(payload = N)]` on an enum whose variants state their kind codes. See `wire_enum.rs`.
-#[proc_macro_attribute]
-pub fn wire_enum(arguments: TokenStream, item: TokenStream) -> TokenStream {
-    let item = parse_macro_input!(item as DeriveInput);
-
-    wire_enum::wire_enum(arguments.into(), item).unwrap_or_else(|error| error.to_compile_error()).into()
 }

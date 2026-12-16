@@ -92,7 +92,7 @@ impl Build<'_, '_> {
                 draft.field.shape.value_type,
                 false,
                 true,
-                intents_spec::wire::Display::Plain,
+                intents_spec::wire::Display::PLAIN,
             ));
 
             if let Some(kind) = &draft.label_kind {
@@ -116,7 +116,7 @@ impl Build<'_, '_> {
         let found = read_output_reference(node, value_type, &reads, self.sink)?;
         let read = self.fit(found.read, "read bindings")?;
 
-        Some(InputSource::From { read: intents_spec::Index::new(read), output: self.pool.add(found.output.as_bytes()) })
+        Some(InputSource::read(intents_spec::Index::new(read), self.pool.add(found.output.as_bytes())))
     }
 
     /// The message prints every implementation input, so the signed text names each value. The

@@ -91,7 +91,7 @@ unused_imports = "deny"
 dead_code = "warn"
 unused_variables = "warn"
 deprecated = "warn"
-unsafe_code = "forbid"
+unsafe_code = "deny"
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("solana"))', 'cfg(kani)'] }
 
 # Each crate whose code runs onchain also denies `integer_division`, `print_stdout` and `print_stderr`

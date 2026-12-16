@@ -7,10 +7,12 @@ mod flags;
 #[cfg(kani)]
 mod proofs;
 mod refs;
+#[allow(unsafe_code, reason = "the one audited Pod impl of `Table<T>`")]
+mod table_pod;
 mod tables;
-mod tagged;
 #[cfg(not(target_os = "solana"))]
 mod writer;
+mod zero;
 
 pub(crate) use canonical::follow;
 #[cfg(not(target_os = "solana"))]
@@ -19,10 +21,10 @@ pub use descriptor::{FieldLayout, Form};
 pub(crate) use flags::wire_flags;
 pub use refs::{Index, Range, Reserved, Table, TableOf, Text};
 pub use tables::*;
-pub use tagged::{PayloadReader, PayloadWriter, WirePart};
 #[cfg(not(target_os = "solana"))]
 pub use writer::Overflow;
 #[cfg(not(target_os = "solana"))]
 pub(crate) use writer::Writer;
 #[cfg(not(target_os = "solana"))]
 pub use writer::{Buildable, Builder};
+pub use zero::{Zero, Zero1, Zero2, Zero4, Zero6};

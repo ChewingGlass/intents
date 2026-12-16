@@ -224,7 +224,7 @@ mod tests {
         let name = fixture.text(name);
         let value_type = ValueType::try_from(14).unwrap();
 
-        InputV1::new(name, value_type, false, optional, crate::Display::Plain)
+        InputV1::new(name, value_type, false, optional, crate::Display::PLAIN)
     }
 
     #[test]
@@ -255,7 +255,7 @@ mod tests {
         let note = input(&mut inserted, b"note", true);
         inserted.inputs.insert(0, note);
         inserted.inputs[4].display =
-            crate::Display::Amount { unit: crate::ValueRef { source: ValueSource::Input, index: 3 } }.into();
+            crate::Display::Amount { mint: crate::ValueRefV1 { source: crate::ValueSource::Input.into(), index: 3 } };
         inserted.display = inserted.text(b"Send {i4} {i3} to {i2}");
         assert_eq!(follows(&earlier, &at_minor(inserted, 1)), Err(CompatError::Inputs));
 

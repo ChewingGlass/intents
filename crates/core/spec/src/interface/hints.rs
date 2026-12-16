@@ -4,7 +4,7 @@
 //! A document whose hints fail them still publishes, and no client can use it.
 
 use super::rank::{bound_rank, rank_faults, RankedInput};
-use super::view::{AmountUnit, Interface};
+use super::view::Interface;
 use super::wire::{InputV1, LandedOutputV1};
 use crate::counts::Counts;
 use crate::SpecError;
@@ -49,13 +49,11 @@ impl Interface<'_> {
             return Err(SpecError::BadCode);
         }
 
-        let amount_mint = output.amount_mint()?;
-
-        if matches!(self.amount_unit(amount_mint), Ok(AmountUnit::Decimals(_))) {
+        if matches!(output.display, super::wire::Display::AmountDecimals { .. }) {
             return Err(SpecError::BadIndex);
         }
 
-        self.check_amount_mint(counts, value_type, amount_mint)
+        self.check_display(counts, value_type, output.display)
     }
 
     /// The ranked inputs keep the rank rule (`super::rank`). The first pass decodes each ranked

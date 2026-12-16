@@ -3,7 +3,7 @@
 
 use alloc::vec::Vec;
 
-use bytemuck::{bytes_of, cast_slice, Pod};
+use bytemuck::{bytes_of, cast_slice, NoUninit, Pod};
 
 use super::refs::Table;
 use crate::{DocumentHeaderV1, DocumentKind, PodU16, PoolRefV1};
@@ -36,7 +36,7 @@ impl Writer {
 
     /// Appends `entries`. `table` names the table, such as `the inputs table`, for a count that does
     /// not fit.
-    pub(crate) fn table<T: Pod>(&mut self, entries: &[T], table: &'static str) -> Result<Table<T>, Overflow> {
+    pub(crate) fn table<T: NoUninit>(&mut self, entries: &[T], table: &'static str) -> Result<Table<T>, Overflow> {
         let offset = u16::try_from(self.bytes.len()).map_err(|_| Overflow("a table offset"))?;
         let count = u8::try_from(entries.len()).map_err(|_| Overflow(table))?;
         self.bytes.extend_from_slice(cast_slice(entries));

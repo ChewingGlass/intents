@@ -109,7 +109,7 @@ impl Writer {
         Self { bytes: vec![0; fixed_len], fixed_len, overflowed: Overflowed::default() }
     }
 
-    pub fn table<T: Pod>(&mut self, entries: &[T]) -> Table<T> {
+    pub fn table<T: bytemuck::NoUninit>(&mut self, entries: &[T]) -> Table<T> {
         let table = Table::new(
             self.overflowed.u16(self.bytes.len(), "a table offset"),
             self.overflowed.u8(entries.len(), "a table's count"),

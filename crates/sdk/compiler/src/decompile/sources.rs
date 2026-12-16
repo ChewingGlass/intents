@@ -63,9 +63,9 @@ pub(super) fn input_source(
     let Some(source) = interface.input_source(input)? else { return Ok(None) };
 
     Ok(Some(match source {
-        InputSource::New => ("new", Value::Bool(true)),
-        InputSource::Default(value) => ("default", bound_value(interface, value, names)?),
-        InputSource::From { read, output } => {
+        InputSource::New(_) => ("new", Value::Bool(true)),
+        InputSource::Default { value, .. } => ("default", bound_value(interface, ValueRef::try_from(value)?, names)?),
+        InputSource::From { read, output, .. } => {
             let read = interface.reads()?.get(usize::from(read)).ok_or(SpecError::BadIndex)?;
             let read_name = utf8(interface.text(read.name)?)?;
             let output = utf8(interface.text(output)?)?;

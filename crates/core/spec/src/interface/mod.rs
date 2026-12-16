@@ -31,13 +31,10 @@ pub use intent_checks::IntentCheckV1;
 pub use keywords::{check_keywords, display_verb, KeywordError, MAX_KEYWORD_LEN};
 #[cfg(not(target_os = "solana"))]
 pub use rank::{bound_rank, rank_faults, RankFault, RankFinding, RankedInput};
-#[cfg(not(target_os = "solana"))]
-pub use sources::InputSource;
-pub use sources::{InputSourceV1, InterfaceReadV1, ReadInputV1, SourcedInputV1};
+pub use sources::{InputSource, InterfaceReadV1, ReadInputV1, SourcedInputV1};
 pub use view::{AmountUnit, Interface};
 pub use wire::{
-    Display, DisplayV1, InputFlags, InputKindV1, InputV1, InterfaceFlags, LandedOutputV1, OutputFlags, OutputV1, Rank,
-    OUTPUT_KIND,
+    Display, InputFlags, InputKindV1, InputV1, InterfaceFlags, LandedOutputV1, OutputFlags, OutputV1, Rank, OUTPUT_KIND,
 };
 pub use witnesses::WitnessSourceV1;
 

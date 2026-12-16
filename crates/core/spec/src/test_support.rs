@@ -284,7 +284,7 @@ impl Writer {
         Self { bytes: vec![0; fixed_len], fixed_len }
     }
 
-    fn table<T: Pod>(&mut self, entries: &[T]) -> Table<T> {
+    fn table<T: bytemuck::NoUninit>(&mut self, entries: &[T]) -> Table<T> {
         let table = Table::new(narrow(self.bytes.len()), u8::try_from(entries.len()).unwrap());
         self.bytes.extend_from_slice(cast_slice(entries));
 
@@ -318,9 +318,12 @@ fn segment(source: SegmentSourceKind, encoding: u8, payload: [u8; 6]) -> Segment
 }
 
 fn input(name: Text, value_type: u8, flags: u8, amount_mint: ValueRefV1) -> InputV1 {
-    let display = crate::ValueRef::try_from(amount_mint).map(crate::Display::amount_in).unwrap();
+    let display = match amount_mint.source {
+        0 => crate::Display::PLAIN,
+        _ => crate::Display::Amount { mint: amount_mint },
+    };
 
-    InputV1 { name, value_type, flags: crate::InputFlags::from_bits(flags), display: display.into() }
+    InputV1 { name, value_type, flags: crate::InputFlags::from_bits(flags), display }
 }
 
 fn pool_payload(text: Text) -> [u8; 6] {
