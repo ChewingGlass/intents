@@ -7,8 +7,8 @@ use bytemuck::{CheckedBitPattern, NoUninit, Pod, Zeroable};
 use super::view::Interface;
 #[cfg(not(target_os = "solana"))]
 use super::wire::InputV1;
+use crate::layout::{checked_entry, Zero, Zero1, Zero4, Zero6};
 use crate::layout::{Index, Inputs, Range, ReadInputs, Reads};
-use crate::layout::{Zero, Zero1, Zero4, Zero6};
 use crate::wire::DocumentRefV1;
 #[cfg(not(target_os = "solana"))]
 use crate::{
@@ -59,6 +59,8 @@ pub enum InputSource {
 }
 
 const _: () = assert!(core::mem::size_of::<InputSource>() == 7);
+
+checked_entry!(SourcedInputV1);
 
 impl InputSource {
     pub const NEW: Self = Self::New(Zero6(Zero::Zero, Zero::Zero, Zero::Zero, Zero::Zero, Zero::Zero, Zero::Zero));

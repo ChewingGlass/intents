@@ -36,7 +36,7 @@ fn a_table_read_stays_inside_the_bytes() {
 const INTERFACE_LEN: usize = core::mem::size_of::<InterfaceDoc>() + 16;
 
 #[kani::proof]
-#[kani::unwind(20)]
+#[kani::unwind(64)]
 fn the_interface_accessors_stay_inside_the_bytes() {
     let bytes: [u8; INTERFACE_LEN] = kani::any();
     let Ok(interface) = Interface::parse_published(&bytes) else { return };
@@ -59,7 +59,7 @@ fn the_interface_accessors_stay_inside_the_bytes() {
 }
 
 #[kani::proof]
-#[kani::unwind(20)]
+#[kani::unwind(64)]
 fn the_interface_layout_check_never_panics() {
     let bytes: [u8; INTERFACE_LEN] = kani::any();
     let Ok(interface) = Interface::parse_published(&bytes) else { return };

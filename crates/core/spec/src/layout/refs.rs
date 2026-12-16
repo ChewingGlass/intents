@@ -11,7 +11,7 @@ use crate::{PodU16, PoolRefV1, RangeV1, SpecError, TableRefV1};
 /// The table that marker `Self` names in the fixed part `Fixed`. A marker can name a table in
 /// several kinds, such as the addresses of an interface and of an implementation.
 pub trait TableOf<Fixed> {
-    type Entry: bytemuck::CheckedBitPattern;
+    type Entry: super::Entry;
 
     fn table(fixed: &Fixed) -> Table<Self::Entry>;
 }

@@ -3,6 +3,7 @@
 
 mod canonical;
 mod descriptor;
+mod entry;
 mod flags;
 #[cfg(kani)]
 mod proofs;
@@ -18,6 +19,8 @@ pub(crate) use canonical::follow;
 #[cfg(not(target_os = "solana"))]
 pub use descriptor::describe;
 pub use descriptor::{FieldLayout, Form};
+pub(crate) use entry::checked_entry;
+pub use entry::Entry;
 pub(crate) use flags::wire_flags;
 pub use refs::{Index, Range, Reserved, Table, TableOf, Text};
 pub use tables::*;

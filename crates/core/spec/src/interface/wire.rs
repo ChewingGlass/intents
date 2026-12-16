@@ -2,7 +2,7 @@
 
 use bytemuck::{CheckedBitPattern, NoUninit, Pod, Zeroable};
 
-use crate::layout::{wire_flags, Zero, Zero2};
+use crate::layout::{checked_entry, wire_flags, Zero, Zero2};
 use crate::{SpecError, Text, ValueRef, ValueRefV1, ValueSource, ValueType};
 
 wire_flags! {
@@ -201,6 +201,8 @@ impl OutputV1 {
         self.display.amount_mint()
     }
 }
+
+checked_entry!(InputV1, OutputV1, LandedOutputV1);
 
 /// The kind of the suggestions for one input, such as `kamino.vault`, or the kind of one output.
 #[repr(C)]

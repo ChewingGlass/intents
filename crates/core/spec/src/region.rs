@@ -1,7 +1,9 @@
 //! Bounds-checked reads of a document's bytes. Every read returns a reference into the bytes, and
 //! fails with `SpecError` instead of panicking.
 
-use bytemuck::{CheckedBitPattern, Pod};
+use bytemuck::Pod;
+
+use crate::layout::Entry;
 
 use crate::layout::{Table, Text};
 use crate::{PoolRefV1, SpecError};
@@ -28,15 +30,12 @@ impl<'a> Region<'a> {
         bytemuck::try_from_bytes(bytes).map_err(|_| SpecError::Truncated)
     }
 
-    /// The entries of `table`, each checked to be a valid `T` once, here.
-    pub(crate) fn table<T: CheckedBitPattern>(self, table: Table<T>) -> Result<&'a [T], SpecError> {
+    /// The entries of `table`, read as the entry type chooses.
+    pub(crate) fn table<T: Entry>(self, table: Table<T>) -> Result<&'a [T], SpecError> {
         let len = core::mem::size_of::<T>().checked_mul(usize::from(table.count())).ok_or(SpecError::OutOfBounds)?;
         let bytes = self.slice(usize::from(table.offset()), len)?;
 
-        bytemuck::checked::try_cast_slice(bytes).map_err(|error| match error {
-            bytemuck::checked::CheckedCastError::InvalidBitPattern => SpecError::BadCode,
-            bytemuck::checked::CheckedCastError::PodCastError(_) => SpecError::OutOfBounds,
-        })
+        T::entries(bytes)
     }
 
     pub(crate) fn pool(self, pool: PoolRefV1) -> Result<Pool<'a>, SpecError> {
