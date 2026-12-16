@@ -73,18 +73,14 @@ fn set_index_authority(
     build.output_bytes(authority_text(&stored, &located.organization)?.as_bytes())?;
     build.output_bytes(authority_text(&new_authority, &located.organization)?.as_bytes())?;
 
-    let organization = *located.organization.address();
-    let index = *located.index.address();
-
     match role {
         IndexRole::Update => {
-            let accounts =
-                crate::accounts::UpdateIndex { authority: *authority, organization, index, replacement: None };
+            let accounts = located.update_index(authority, None);
             let update = IndexUpdate::SetUpdateAuthority(new_authority);
             push_instruction(build, &accounts, &crate::instruction::UpdateIndex { update }.data())
         }
         IndexRole::Approve => {
-            let accounts = crate::accounts::UpdateApprovals { authority: *authority, organization, index };
+            let accounts = located.index.update_approvals(authority, located.organization.address());
             let update = ApprovalUpdate::SetApproveAuthority(new_authority);
             push_instruction(build, &accounts, &crate::instruction::UpdateApprovals { update }.data())
         }

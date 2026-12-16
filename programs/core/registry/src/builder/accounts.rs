@@ -128,6 +128,11 @@ impl<'a> IndexAccount<'a> {
     pub fn index(&self) -> Result<Index<'_>, Stop> {
         Index::parse(&self.data).map_err(|_| Refusal::NoDocument.into())
     }
+
+    /// The accounts of `update_approvals` on this index of `organization`.
+    pub fn update_approvals(&self, authority: &Address, organization: &Address) -> crate::accounts::UpdateApprovals {
+        crate::accounts::UpdateApprovals { authority: *authority, organization: *organization, index: *self.address() }
+    }
 }
 
 /// The one index that an organization holds under a name, whatever its kind.
@@ -156,6 +161,16 @@ impl<'a> Located<'a> {
             (Some((kind, index)), None) => Ok(Self { kind, organization: Organization::read(organization)?, index }),
             (None, _) => Err(Refusal::NoDocument.into()),
             (Some(_), Some(_)) => Err(Refusal::AmbiguousName.into()),
+        }
+    }
+
+    /// The accounts of `update_index` on the located index.
+    pub fn update_index(&self, authority: &Address, replacement: Option<Address>) -> crate::accounts::UpdateIndex {
+        crate::accounts::UpdateIndex {
+            authority: *authority,
+            organization: *self.organization.address(),
+            index: *self.index.address(),
+            replacement,
         }
     }
 }

@@ -35,12 +35,7 @@ pub fn set_deprecation(
         build.output_bytes(end_of_life.as_deref().unwrap_or("none").as_bytes())?;
     }
 
-    let accounts = crate::accounts::UpdateIndex {
-        authority: *authority,
-        organization: *located.organization.address(),
-        index: *located.index.address(),
-        replacement,
-    };
+    let accounts = located.update_index(authority, replacement);
     let deprecation =
         SetDeprecationArgs { deprecated: change.deprecated, end_of_life: change.end_of_life.unwrap_or(0) };
 

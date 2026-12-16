@@ -28,7 +28,7 @@ pub fn set_policy(
 
     build.output_bytes(policy_text(change.approve_new_versions).as_bytes())?;
     build.output_bytes(policy_text(header.approve_new_versions.get()).as_bytes())?;
-    let accounts = crate::accounts::UpdateApprovals { authority: *authority, organization, index: *index.address() };
+    let accounts = index.update_approvals(authority, &organization);
     let update = ApprovalUpdate::SetApprovalPolicy(change.approve_new_versions);
 
     push_instruction(build, &accounts, &crate::instruction::UpdateApprovals { update }.data())

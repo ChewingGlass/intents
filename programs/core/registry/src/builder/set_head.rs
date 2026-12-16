@@ -28,12 +28,8 @@ pub fn set_head(
 
     build.output_bytes(kind_text(located.kind).as_bytes())?;
     build.output_bytes(previous.as_bytes())?;
-    let accounts = crate::accounts::UpdateIndex {
-        authority: *authority,
-        organization: *located.organization.address(),
-        index: *located.index.address(),
-        replacement: None,
-    };
+
+    let accounts = located.update_index(authority, None);
     let update = IndexUpdate::SetHead(version_args(&version));
 
     push_instruction(build, &accounts, &crate::instruction::UpdateIndex { update }.data())
