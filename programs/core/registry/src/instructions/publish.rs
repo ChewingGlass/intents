@@ -5,7 +5,7 @@ use intents_spec::{check_minor_successor, unambiguous, Circuit, Implementation, 
 
 use crate::error::RegistryError;
 use crate::state::buffer::{BufferAccount, MAX_DOCUMENT_LEN};
-use crate::state::index::{self, Index, IndexAccount, VersionEntryV1, VersionIndexV1};
+use crate::state::index::{self, Index, InterfaceIndex, VersionEntryV1, VersionIndexV1};
 use crate::state::organization::OrganizationV1;
 use crate::state::version::{self, version_id, InterfaceV1};
 use crate::state::wire::{PodBool, PodU64, SemverV1};
@@ -32,7 +32,7 @@ pub struct Publish {
     pub buffer_writer: UncheckedAccount,
     #[account(mut)]
     pub version: UncheckedAccount,
-    pub interface_index: Option<IndexAccount>,
+    pub interface_index: Option<InterfaceIndex>,
     pub interface_version: Option<UncheckedAccount>,
     pub system_program: Program<System>,
     /// For an interface, the version accounts of its live versions on each side of the new one in
@@ -307,7 +307,6 @@ impl Publish {
         let data = interface_index.data()?;
         let interface = Index::parse(&data)?;
         let implements = implementation.implements();
-        interface.require_kind(DocumentKind::Interface)?;
 
         require!(
             spec_address(&interface.header.organization) == implements.publisher

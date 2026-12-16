@@ -107,12 +107,6 @@ impl<'a> Index<'a> {
         DocumentKind::try_from(self.header.kind).map_err(|_| RegistryError::WrongAccount.into())
     }
 
-    pub fn require_kind(&self, kind: DocumentKind) -> Result<()> {
-        require!(self.kind()? == kind, RegistryError::WrongIndexKind);
-
-        Ok(())
-    }
-
     /// The position of `version`, or the position where it belongs.
     pub fn find(&self, version: &SemverV1) -> core::result::Result<usize, usize> {
         self.versions.binary_search_by(|entry| compare_versions(&entry.version, version))
