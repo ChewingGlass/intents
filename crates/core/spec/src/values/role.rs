@@ -2,6 +2,7 @@ use crate::wire::code::wire_code;
 
 wire_code! {
     /// The numeric `AccountRole` of an account in an instruction.
+    #[derive(bytemuck::CheckedBitPattern, bytemuck::NoUninit)]
     pub enum AccountRole {
         Readonly = 0,
         Writable = 1,

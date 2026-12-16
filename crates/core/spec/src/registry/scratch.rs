@@ -12,7 +12,7 @@
 use bytemuck::{Pod, Zeroable};
 
 use crate::wire::pod::{PodU32, PodU64};
-use crate::wire::region::Region;
+use crate::wire::region::Cursor;
 use crate::wire::Reserved;
 use crate::{Address, SpecError};
 
@@ -85,12 +85,12 @@ pub struct IntentScratch<'a> {
 impl<'a> IntentScratch<'a> {
     /// The data must be exactly the fixed part, the guards and the text.
     pub fn parse(data: &'a [u8]) -> Result<Self, SpecError> {
-        let region = Region::new(data);
-        if region.slice(0, 8)? != INTENT_SCRATCH_DISCRIMINATOR {
+        let mut cursor = Cursor::new(data);
+        if *cursor.fixed::<[u8; 8]>().map_err(|_| SpecError::OutOfBounds)? != INTENT_SCRATCH_DISCRIMINATOR {
             return Err(SpecError::WrongKind);
         }
 
-        let header: &IntentScratchHeaderV1 = region.fixed(8)?;
+        let header: &IntentScratchHeaderV1 = cursor.fixed()?;
         if header.version != INTENT_SCRATCH_VERSION {
             return Err(SpecError::UnsupportedVersion);
         }
@@ -104,14 +104,8 @@ impl<'a> IntentScratch<'a> {
         }
 
         let guards_len = usize::try_from(header.guards_len.get()).map_err(|_| SpecError::OutOfBounds)?;
-        let text_len = usize::try_from(header.text_len.get()).map_err(|_| SpecError::OutOfBounds)?;
-        let text_at = INTENT_SCRATCH_HEADER_LEN.checked_add(guards_len).ok_or(SpecError::OutOfBounds)?;
 
-        Ok(Self {
-            header,
-            guards: region.slice(INTENT_SCRATCH_HEADER_LEN, guards_len)?,
-            text: region.slice(text_at, text_len)?,
-        })
+        Ok(Self { header, guards: cursor.take(guards_len)?, text: cursor.rest() })
     }
 }
 

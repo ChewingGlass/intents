@@ -140,7 +140,6 @@ pub fn staged_build(
             StagedResult::Ready(ready) => {
                 return ready
                     .instructions()
-                    .map_err(debug)?
                     .map(|instruction| {
                         let instruction = instruction.map_err(debug)?;
                         let accounts = instruction

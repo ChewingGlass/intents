@@ -95,9 +95,9 @@ impl StatedBuildPlanner {
         let answer = BuilderAnswer::read(builder, result)?;
 
         match answer.result()? {
-            BuilderResult::Ready(ready) if ready.signers()?.is_empty() => {
-                let section = compact_section(ready.instruction_section()?, &unit.references)?;
-                unit.build = Some(build_bytes(&section, ready.bumps()?, &unit.extra_accounts, ready.outputs()?)?);
+            BuilderResult::Ready(ready) if ready.signers().is_empty() => {
+                let section = compact_section(ready.instruction_section(), &unit.references)?;
+                unit.build = Some(build_bytes(&section, ready.bumps(), &unit.extra_accounts, ready.outputs())?);
                 self.builder_simulations = 0;
 
                 Ok(())

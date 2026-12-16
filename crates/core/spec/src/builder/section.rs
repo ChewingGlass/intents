@@ -42,7 +42,7 @@ mod tests {
     #[test]
     fn writes_the_header_each_account_and_the_data() {
         let mut bytes = Vec::new();
-        let meta = AccountMetaV1 { address: Address([2; 32]), role: 1 };
+        let meta = AccountMetaV1 { address: Address([2; 32]), role: crate::AccountRole::Writable.into() };
         let accounts = [Ok::<_, ()>(meta)].into_iter();
 
         write_instruction(&mut |piece| bytes.extend_from_slice(piece), Address([1; 32]), accounts, &[7, 8], || ())

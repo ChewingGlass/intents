@@ -9,7 +9,7 @@
 use bytemuck::{Pod, Zeroable};
 
 use crate::wire::region::Cursor;
-use crate::wire::PodU16;
+use crate::wire::{Checked, PodU16};
 use crate::{AccountRole, SpecError};
 
 #[repr(C)]
@@ -24,12 +24,12 @@ pub struct IndexedHeaderV1 {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
 pub struct IndexedMetaV1 {
     pub account: u8,
-    pub role: u8,
+    pub role: Checked<AccountRole, 1>,
 }
 
 impl IndexedMetaV1 {
     pub fn role(&self) -> Result<AccountRole, SpecError> {
-        AccountRole::try_from(self.role)
+        self.role.get()
     }
 }
 
@@ -92,15 +92,19 @@ impl<'a> Iterator for IndexedInstructions<'a> {
     }
 }
 
+const _: () = {
+    use core::mem::{align_of, offset_of, size_of};
+
+    assert!(size_of::<IndexedHeaderV1>() == 4 && align_of::<IndexedHeaderV1>() == 1);
+    assert!(offset_of!(IndexedHeaderV1, num_accounts) == 1);
+    assert!(offset_of!(IndexedHeaderV1, data_len) == 2);
+    assert!(size_of::<IndexedMetaV1>() == 2 && align_of::<IndexedMetaV1>() == 1);
+    assert!(offset_of!(IndexedMetaV1, role) == 1);
+};
+
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn layout_is_pinned() {
-        assert_eq!(core::mem::size_of::<IndexedHeaderV1>(), 4);
-        assert_eq!(core::mem::size_of::<IndexedMetaV1>(), 2);
-    }
 
     #[test]
     fn parses_instructions_and_refuses_extra_bytes() {
@@ -109,7 +113,7 @@ mod tests {
 
         assert_eq!(instructions.len(), 1);
         assert_eq!(instructions[0].program, 7);
-        assert_eq!(instructions[0].accounts[1], IndexedMetaV1 { account: 1, role: 3 });
+        assert_eq!(instructions[0].accounts[1], IndexedMetaV1 { account: 1, role: AccountRole::WritableSigner.into() });
         assert_eq!(instructions[0].data, [0xaa, 0xbb]);
         assert_eq!(IndexedInstructions::parse(&[&bytes[..], &[0]].concat()).err(), Some(SpecError::LengthMismatch));
     }

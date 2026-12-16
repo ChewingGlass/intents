@@ -152,8 +152,8 @@ impl<'a> Reader<'a> {
         let answer = BuilderAnswer::read(builder, result)?;
 
         self.state = match answer.result()? {
-            BuilderResult::Ready(ready) if ready.instruction_section()?.is_empty() && ready.signers()?.is_empty() => {
-                ReadState::Read(ready.outputs()?.to_vec())
+            BuilderResult::Ready(ready) if ready.instruction_section().is_empty() && ready.signers().is_empty() => {
+                ReadState::Read(ready.outputs().to_vec())
             }
             BuilderResult::Ready(_) => return Err(PlanError::ReadBuilt),
             BuilderResult::MoreAccounts(addresses) => {

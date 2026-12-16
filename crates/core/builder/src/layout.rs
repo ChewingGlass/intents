@@ -4,7 +4,8 @@ use alloc::vec::Vec;
 
 use bytemuck::bytes_of;
 use intents_spec::builder::{
-    write_instruction, AccountMetaV1, HashedReadyV1, ReadyHeaderV1, ResultKind, ResultPointerV1, MAX_HASHED_TAIL,
+    write_instruction, AccountMetaV1, HashedReadyV1, MoreAccountsHeaderV1, ReadyHeaderV1, RefusedHeaderV1, ResultKind,
+    ResultPointerV1, MAX_HASHED_TAIL,
 };
 use intents_spec::wire::{PodU16, PodU32};
 use intents_spec::AccountRole;
@@ -91,18 +92,22 @@ pub(crate) fn ready(section: &Section, outputs: &[u8], bumps: &[u8]) -> Result<V
 }
 
 pub(crate) fn more_accounts(addresses: &[Address]) -> Result<Vec<u8>, BuildError> {
-    let count = u8::try_from(addresses.len()).map_err(|_| BuildError::TooLarge)?;
+    let header =
+        MoreAccountsHeaderV1 { num_addresses: u8::try_from(addresses.len()).map_err(|_| BuildError::TooLarge)? };
     let mut bytes = Vec::with_capacity(addresses.len().saturating_mul(32).saturating_add(1));
-    bytes.push(count);
+    bytes.extend_from_slice(bytes_of(&header));
     addresses.iter().for_each(|address| bytes.extend_from_slice(address.as_ref()));
 
     Ok(bytes)
 }
 
 pub(crate) fn refused(code: &str, message: &str) -> Result<Vec<u8>, BuildError> {
-    let code_len = u8::try_from(code.len()).map_err(|_| BuildError::TooLarge)?;
+    let header = RefusedHeaderV1 {
+        code_len: u8::try_from(code.len()).map_err(|_| BuildError::TooLarge)?,
+        message_len: length(message.len())?,
+    };
 
-    Ok([&[code_len][..], &length(message.len())?.0, code.as_bytes(), message.as_bytes()].concat())
+    Ok([bytes_of(&header), code.as_bytes(), message.as_bytes()].concat())
 }
 
 /// `HashedReadyV1`, then the outputs. The hash covers the instruction section with the rent payer's
@@ -168,7 +173,7 @@ mod tests {
 
         let ready_bytes = ready(&section, &[], &[]).unwrap();
         let ready = Ready::parse(&ready_bytes).unwrap();
-        let instruction = ready.instructions().unwrap().next().unwrap().unwrap();
+        let instruction = ready.instructions().next().unwrap().unwrap();
         let addresses: std::vec::Vec<[u8; 32]> = instruction.accounts.iter().map(|meta| meta.address.0).collect();
 
         assert_eq!(addresses, [[2; 32], [9; 32], [9; 32]]);
@@ -189,7 +194,7 @@ mod tests {
     fn roles(section: &Section) -> std::vec::Vec<AccountRole> {
         let bytes = ready(section, &[], &[]).unwrap();
         let ready = Ready::parse(&bytes).unwrap();
-        let instructions = ready.instructions().unwrap().map(Result::unwrap);
+        let instructions = ready.instructions().map(Result::unwrap);
 
         instructions.flat_map(|instruction| instruction.accounts.iter().map(|meta| meta.role().unwrap())).collect()
     }
@@ -233,10 +238,10 @@ mod tests {
     fn a_ready_result_parses_with_the_spec_view() {
         let bytes = ready(&transfer_section(), &[7; 32], &[255, 253]).unwrap();
         let ready = Ready::parse(&bytes).unwrap();
-        let instruction = ready.instructions().unwrap().next().unwrap().unwrap();
+        let instruction = ready.instructions().next().unwrap().unwrap();
 
-        assert_eq!(ready.outputs().unwrap(), [7; 32]);
-        assert_eq!(ready.bumps().unwrap(), [255, 253]);
+        assert_eq!(ready.outputs(), [7; 32]);
+        assert_eq!(ready.bumps(), [255, 253]);
         assert_eq!(instruction.program.0, [1; 32]);
         assert_eq!(instruction.accounts[1].address.0, RENT_PAYER.to_bytes());
         assert_eq!(instruction.accounts[1].role(), Ok(AccountRole::WritableSigner));
@@ -271,7 +276,7 @@ mod tests {
 
         let hashed = HashedReady::parse(&hashed_bytes).unwrap();
         let ready = Ready::parse(&ready_bytes).unwrap();
-        let expected = solana_sha256_hasher::hashv(&[ready.instruction_section().unwrap()]).to_bytes();
+        let expected = solana_sha256_hasher::hashv(&[ready.instruction_section()]).to_bytes();
 
         assert_eq!(hashed.fixed.instructions_hash, expected);
         assert!(super::hashed(&section, &[0; 989]).is_err());

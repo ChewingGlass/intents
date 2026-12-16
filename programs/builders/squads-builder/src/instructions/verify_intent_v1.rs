@@ -180,7 +180,7 @@ impl Segment<'_, '_> {
 
             for key in &instruction.accounts {
                 let role = roles.next().ok_or(VerifyError::BadData)?;
-                let meta = IndexedMetaV1 { account: index(&key.address)?, role: u8::from(*role) };
+                let meta = IndexedMetaV1 { account: index(&key.address)?, role: (*role).into() };
                 bytes.extend_from_slice(bytemuck::bytes_of(&meta));
             }
 

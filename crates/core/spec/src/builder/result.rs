@@ -3,10 +3,8 @@
 
 use super::stored::{AccountMetaV1, HashedReadyV1, InstructionHeaderV1, ResultKind};
 #[cfg(not(target_os = "solana"))]
-use super::stored::{ReadyHeaderV1, ResultPointerV1};
+use super::stored::{MoreAccountsHeaderV1, ReadyHeaderV1, RefusedHeaderV1, ResultPointerV1};
 use crate::wire::region::Cursor;
-#[cfg(not(target_os = "solana"))]
-use crate::wire::PodU16;
 use crate::{AccountRole, Address, SpecError};
 
 /// The result of a builder at stack height 1, which the service's simulation reads from scratch.
@@ -31,7 +29,7 @@ impl<'a> StagedResult<'a> {
         let end = offset.checked_add(len).ok_or(SpecError::OutOfBounds)?;
         let bytes = scratch.get(offset..end).ok_or(SpecError::OutOfBounds)?;
 
-        match ResultKind::try_from(pointer.kind)? {
+        match pointer.kind.get()? {
             ResultKind::Ready => Ready::parse(bytes).map(Self::Ready),
             ResultKind::MoreAccounts => more_accounts(bytes).map(Self::MoreAccounts),
             ResultKind::Refused => Refused::parse(bytes).map(Self::Refused),
@@ -43,8 +41,8 @@ impl<'a> StagedResult<'a> {
 #[cfg(not(target_os = "solana"))]
 fn more_accounts(bytes: &[u8]) -> Result<&[Address], SpecError> {
     let mut cursor = Cursor::new(bytes);
-    let [count] = *cursor.fixed::<[u8; 1]>()?;
-    let addresses = cursor.entries(usize::from(count))?;
+    let header: &MoreAccountsHeaderV1 = cursor.fixed()?;
+    let addresses = cursor.entries(usize::from(header.num_addresses))?;
     cursor.finish()?;
 
     Ok(addresses)
@@ -61,10 +59,9 @@ pub struct Refused<'a> {
 impl<'a> Refused<'a> {
     pub fn parse(bytes: &'a [u8]) -> Result<Self, SpecError> {
         let mut cursor = Cursor::new(bytes);
-        let [code_len] = *cursor.fixed::<[u8; 1]>()?;
-        let message_len = cursor.fixed::<PodU16>()?.get();
-        let code = cursor.take(usize::from(code_len))?;
-        let message = cursor.take(usize::from(message_len))?;
+        let header: &RefusedHeaderV1 = cursor.fixed()?;
+        let code = cursor.take(usize::from(header.code_len))?;
+        let message = cursor.take(usize::from(header.message_len.get()))?;
         cursor.finish()?;
 
         Ok(Self { code, message })
@@ -75,57 +72,55 @@ impl<'a> Refused<'a> {
 #[cfg(not(target_os = "solana"))]
 #[derive(Clone, Copy)]
 pub struct Ready<'a> {
-    header: &'a ReadyHeaderV1,
-    rest: &'a [u8],
+    num_instructions: u8,
+    outputs: &'a [u8],
+    signers: &'a [Address],
+    bumps: &'a [u8],
+    instruction_section: &'a [u8],
 }
 
 #[cfg(not(target_os = "solana"))]
 impl<'a> Ready<'a> {
     pub fn parse(bytes: &'a [u8]) -> Result<Self, SpecError> {
         let mut cursor = Cursor::new(bytes);
-        let ready = Self { header: cursor.fixed()?, rest: cursor.rest() };
+        let header: &ReadyHeaderV1 = cursor.fixed()?;
+        let ready = Self {
+            num_instructions: header.num_instructions,
+            outputs: cursor.take(usize::from(header.outputs_len.get()))?,
+            signers: cursor.entries(usize::from(header.num_signers))?,
+            bumps: cursor.take(usize::from(header.num_bumps))?,
+            instruction_section: cursor.rest(),
+        };
 
         ready
-            .instructions()?
+            .instructions()
             .try_for_each(|instruction| instruction.and_then(|instruction| instruction.check_roles()))?;
-        ready.instructions()?.end()?;
+        ready.instructions().end()?;
 
         Ok(ready)
     }
 
     /// The interface's outputs, in order, in borsh.
-    pub fn outputs(&self) -> Result<&'a [u8], SpecError> {
-        Cursor::new(self.rest).take(usize::from(self.header.outputs_len.get()))
+    pub fn outputs(&self) -> &'a [u8] {
+        self.outputs
     }
 
-    pub fn signers(&self) -> Result<&'a [Address], SpecError> {
-        let mut cursor = Cursor::new(self.rest);
-        cursor.take(usize::from(self.header.outputs_len.get()))?;
-
-        cursor.entries(usize::from(self.header.num_signers))
+    pub fn signers(&self) -> &'a [Address] {
+        self.signers
     }
 
     /// The canonical bump of each program address that the builder derived, in order.
-    pub fn bumps(&self) -> Result<&'a [u8], SpecError> {
-        let mut cursor = Cursor::new(self.rest);
-        cursor.take(usize::from(self.header.outputs_len.get()))?;
-        cursor.entries::<Address>(usize::from(self.header.num_signers))?;
-
-        cursor.take(usize::from(self.header.num_bumps))
+    pub fn bumps(&self) -> &'a [u8] {
+        self.bumps
     }
 
     /// The bytes that `HashedReadyV1::instructions_hash` covers.
-    pub fn instruction_section(&self) -> Result<&'a [u8], SpecError> {
-        let mut cursor = Cursor::new(self.rest);
-        cursor.take(usize::from(self.header.outputs_len.get()))?;
-        cursor.entries::<Address>(usize::from(self.header.num_signers))?;
-        cursor.take(usize::from(self.header.num_bumps))?;
-
-        Ok(cursor.rest())
+    pub fn instruction_section(&self) -> &'a [u8] {
+        self.instruction_section
     }
 
-    pub fn instructions(&self) -> Result<ReadyInstructions<'a>, SpecError> {
-        Ok(ReadyInstructions::new(self.instruction_section()?, self.header.num_instructions))
+    pub fn instructions(&self) -> ReadyInstructions<'a> {
+        ReadyInstructions::new(self.instruction_section, self.num_instructions)
     }
 }
 
@@ -145,7 +140,7 @@ impl ReadyInstruction<'_> {
 
 impl AccountMetaV1 {
     pub fn role(&self) -> Result<AccountRole, SpecError> {
-        AccountRole::try_from(self.role)
+        self.role.get()
     }
 }
 
@@ -221,7 +216,7 @@ impl<'a> HashedReady<'a> {
         let mut cursor = Cursor::new(return_data);
         let fixed: &HashedReadyV1 = cursor.fixed()?;
 
-        if ResultKind::try_from(fixed.kind)? != ResultKind::HashedReady {
+        if fixed.kind.get()? != ResultKind::HashedReady {
             return Err(SpecError::WrongKind);
         }
 
@@ -238,7 +233,7 @@ mod tests {
     use bytemuck::bytes_of;
 
     use super::*;
-    use crate::wire::PodU32;
+    use crate::wire::{Checked, PodU16, PodU32};
 
     fn instruction(program: u8, accounts: &[(u8, u8)], data: &[u8]) -> Vec<u8> {
         let header = InstructionHeaderV1 {
@@ -248,7 +243,7 @@ mod tests {
         };
 
         let metas = accounts.iter().flat_map(|(address, role)| {
-            bytes_of(&AccountMetaV1 { address: Address([*address; 32]), role: *role }).to_vec()
+            bytes_of(&AccountMetaV1 { address: Address([*address; 32]), role: Checked::from_bytes([*role]) }).to_vec()
         });
 
         bytes_of(&header).iter().copied().chain(metas).chain(data.iter().copied()).collect()
@@ -266,16 +261,16 @@ mod tests {
         let bytes = ready(&section, 2);
         let ready = Ready::parse(&bytes).unwrap();
 
-        assert_eq!(ready.outputs().unwrap(), [7, 7]);
-        assert_eq!(ready.signers().unwrap(), [Address([5; 32])]);
-        assert_eq!(ready.bumps().unwrap(), [254]);
-        assert_eq!(ready.instruction_section().unwrap(), section.as_slice());
+        assert_eq!(ready.outputs(), [7, 7]);
+        assert_eq!(ready.signers(), [Address([5; 32])]);
+        assert_eq!(ready.bumps(), [254]);
+        assert_eq!(ready.instruction_section(), section.as_slice());
 
-        let first = ready.instructions().unwrap().next().unwrap().unwrap();
+        let first = ready.instructions().next().unwrap().unwrap();
         assert_eq!(first.program, &Address([1; 32]));
         assert_eq!(first.accounts[1].role(), Ok(AccountRole::ReadonlySigner));
         assert_eq!(first.data, [12, 0]);
-        assert_eq!(ready.instructions().unwrap().count(), 2);
+        assert_eq!(ready.instructions().count(), 2);
 
         let truncated = &section[..section.len() - 1];
         assert_eq!(ReadyInstructions::until_end(&section).filter(Result::is_ok).count(), 2);
@@ -297,7 +292,8 @@ mod tests {
 
     #[test]
     fn a_staged_result_follows_its_pointer_into_scratch() {
-        let refused = [&[6u8][..], &PodU16::new(12).0, b"paused", b"vault paused"].concat();
+        let header = RefusedHeaderV1 { code_len: 6, message_len: PodU16::new(12) };
+        let refused = [bytes_of(&header), b"paused", b"vault paused"].concat();
         let scratch = [&[0u8; 4][..], &refused].concat();
         let pointer = ResultPointerV1 {
             kind: ResultKind::Refused.into(),

@@ -179,19 +179,19 @@ impl Built {
     /// A builder's result. Each output that the implementation binds must be the address of its
     /// account.
     pub(crate) fn from_ready(recipe: &Recipe<'_>, ready: &Ready<'_>) -> Result<Self, PlanError> {
-        recipe.check_bound_outputs(ready.outputs()?)?;
+        recipe.check_bound_outputs(ready.outputs())?;
 
         let payers = recipe.payers();
         let instructions = ready
-            .instructions()?
+            .instructions()
             .map(|instruction| instruction.and_then(|instruction| Instruction::ready(&instruction, payers)))
             .collect::<Result<Vec<_>, _>>()?;
 
         Ok(Self {
             instructions,
-            signers: ready.signers()?.to_vec(),
-            outputs: ready.outputs()?.to_vec(),
-            builder_bumps: ready.bumps()?.to_vec(),
+            signers: ready.signers().to_vec(),
+            outputs: ready.outputs().to_vec(),
+            builder_bumps: ready.bumps().to_vec(),
             frozen: None,
             witnesses: Vec::new(),
         })
