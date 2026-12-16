@@ -9,14 +9,13 @@
 
 use super::view::Implementation;
 use super::wire::RecipeKind;
-use crate::interface::INPUT_OPTIONAL;
 #[cfg(not(target_os = "solana"))]
 use crate::{
     counts::{check_index, Counts},
     input_checks::{check_input_kinds, check_one_source_each},
     InputKindV1, InputSource, SourcedInputV1,
 };
-use crate::{BaseType, InputV1, Placeholder, SpecError, ValueSource};
+use crate::{BaseType, InputFlags, InputV1, Placeholder, SpecError, ValueSource};
 
 impl<'a> Implementation<'a> {
     /// The inputs that the implementation declares, in order. An intent holds them after the
@@ -88,7 +87,8 @@ impl<'a> Implementation<'a> {
         let value_type = input.value_type()?;
         let intent = matches!(value_type.base, BaseType::Intent | BaseType::StatedIntent);
 
-        if repeated || input.flags != INPUT_OPTIONAL || intent || input.amount_mint()?.source != ValueSource::None {
+        if repeated || input.flags != InputFlags::OPTIONAL || intent || input.amount_mint()?.source != ValueSource::None
+        {
             return Err(SpecError::BadCode);
         }
 
@@ -160,7 +160,12 @@ mod tests {
                 implementation: DocumentRefV1 { name: route_name, ..DocumentRefV1::default() },
                 inputs: Range::new(0, 1),
             }],
-            inputs: vec![InputV1 { name: pool, value_type: ADDRESS, flags: INPUT_OPTIONAL, ..InputV1::default() }],
+            inputs: vec![InputV1 {
+                name: pool,
+                value_type: ADDRESS,
+                flags: InputFlags::OPTIONAL,
+                ..InputV1::default()
+            }],
             kinds: vec![InputKindV1 { input: 0, kind }],
             sources: vec![SourcedInputV1::new(0, InputSource::From { read: crate::Index::new(0), output: pool })],
             read_inputs: vec![ReadInputV1 {
@@ -216,9 +221,9 @@ mod tests {
 
     #[test]
     fn refuses_an_own_input_that_is_required_or_signs() {
-        for flags in [0, INPUT_OPTIONAL | 1, INPUT_OPTIONAL | 4, INPUT_OPTIONAL | 8] {
+        for flags in [0, 2 | 1, 2 | 4, 2 | 8] {
             let mut fixture = with_pool();
-            fixture.own_inputs.inputs.first_mut().unwrap().flags = flags;
+            fixture.own_inputs.inputs.first_mut().unwrap().flags = InputFlags::from_bits(flags);
 
             assert_eq!(publish(&fixture), Err(SpecError::BadCode), "flags {flags}");
             assert_eq!(parse(&fixture), Err(SpecError::BadCode), "flags {flags}");
@@ -228,7 +233,8 @@ mod tests {
     #[test]
     fn refuses_an_own_input_with_an_amount_display() {
         let mut fixture = with_pool();
-        fixture.own_inputs.inputs.first_mut().unwrap().amount_mint = ValueRefV1 { source: 1, index: 2 };
+        fixture.own_inputs.inputs.first_mut().unwrap().display =
+            crate::Display::Amount { unit: crate::ValueRef { source: crate::ValueSource::Input, index: 2 } }.into();
 
         assert_eq!(parse(&fixture), Err(SpecError::BadCode));
     }
@@ -335,7 +341,7 @@ mod tests {
                 .map(|(name, value_type)| {
                     let name = fixture.text(name.as_bytes());
 
-                    InputV1 { name, value_type: *value_type, flags: INPUT_OPTIONAL, ..InputV1::default() }
+                    InputV1 { name, value_type: *value_type, flags: InputFlags::OPTIONAL, ..InputV1::default() }
                 })
                 .collect();
 

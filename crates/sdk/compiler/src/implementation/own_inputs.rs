@@ -2,7 +2,7 @@
 //! such as the pool of an Orca swap. Each one is optional, and the message prints it. A client fills
 //! it `from` a read that the implementation binds, and a person can state another value.
 
-use intents_spec::wire::{InputKindV1, InputV1, SourcedInputV1, ValueRefV1};
+use intents_spec::wire::{InputKindV1, InputV1, SourcedInputV1};
 use intents_spec::{InputSource, Placeholder, Template, TemplateScope, ValueType};
 
 use super::Build;
@@ -87,7 +87,13 @@ impl Build<'_, '_> {
     pub(super) fn write_own_inputs(&mut self, drafts: &[OwnInputDraft<'_>]) {
         for (draft, index) in drafts.iter().zip(0u8..) {
             let name = self.pool.add(draft.field.name.as_bytes());
-            self.own_inputs.push(InputV1::new(name, draft.field.shape.value_type, false, true, ValueRefV1::default()));
+            self.own_inputs.push(InputV1::new(
+                name,
+                draft.field.shape.value_type,
+                false,
+                true,
+                intents_spec::wire::Display::Plain,
+            ));
 
             if let Some(kind) = &draft.label_kind {
                 let kind = self.pool.add(kind.as_bytes());

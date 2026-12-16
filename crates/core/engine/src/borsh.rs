@@ -110,7 +110,9 @@ mod tests {
 
     #[test]
     fn an_optional_output_starts_with_its_tag() {
-        let output = |optional| OutputV1::new(Default::default(), of(BaseType::U64), optional, Default::default());
+        let output = |optional| {
+            OutputV1::new(Default::default(), of(BaseType::U64), optional, intents_spec::wire::Display::Plain)
+        };
 
         assert_eq!(output_len(&output(true), &[0, 9]), Some(1));
         assert_eq!(output_len(&output(true), &[1, 0, 0, 0, 0, 0, 0, 0, 0, 9]), Some(9));

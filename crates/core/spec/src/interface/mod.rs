@@ -34,8 +34,10 @@ pub use rank::{bound_rank, rank_faults, RankFault, RankFinding, RankedInput};
 pub use sources::InputSource;
 pub use sources::{InputSourceV1, InterfaceReadV1, ReadInputV1, SourcedInputV1};
 pub use view::{AmountUnit, Interface};
-pub(crate) use wire::INPUT_OPTIONAL;
-pub use wire::{InputKindV1, InputV1, LandedOutputV1, OutputV1, Rank, INTERFACE_READ, OUTPUT_KIND, OUTPUT_OPTIONAL};
+pub use wire::{
+    Display, DisplayV1, InputFlags, InputKindV1, InputV1, InterfaceFlags, LandedOutputV1, OutputFlags, OutputV1, Rank,
+    OUTPUT_KIND,
+};
 pub use witnesses::WitnessSourceV1;
 
 /// An interface: the inputs, the outputs, the display, and the postconditions of an intent.
@@ -47,8 +49,7 @@ pub struct InterfaceDoc {
     /// A template, such as `Send {i3} {i2} to {i1}`.
     #[text(max = TEMPLATE_BYTES)]
     pub display: Text,
-    /// [`INTERFACE_READ`], or zero.
-    pub flags: u8,
+    pub flags: InterfaceFlags,
     #[table(max = INPUTS)]
     pub inputs: Table<InputV1>,
     #[table(max = OUTPUTS)]

@@ -214,7 +214,7 @@ impl InterfaceFixture {
             id: crate::wire::DocumentIdV1 { version: self.version, ..crate::wire::DocumentIdV1::default() },
             name: self.name,
             display: self.display,
-            flags: 0,
+            flags: crate::InterfaceFlags::empty(),
             inputs: &self.inputs,
             outputs: &self.outputs,
             post_conditions: &self.post_conditions,
@@ -318,7 +318,9 @@ fn segment(source: SegmentSourceKind, encoding: u8, payload: [u8; 6]) -> Segment
 }
 
 fn input(name: Text, value_type: u8, flags: u8, amount_mint: ValueRefV1) -> InputV1 {
-    InputV1 { name, value_type, flags, amount_mint }
+    let display = crate::ValueRef::try_from(amount_mint).map(crate::Display::amount_in).unwrap();
+
+    InputV1 { name, value_type, flags: crate::InputFlags::from_bits(flags), display: display.into() }
 }
 
 fn pool_payload(text: Text) -> [u8; 6] {

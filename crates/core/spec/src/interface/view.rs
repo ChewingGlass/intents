@@ -106,7 +106,7 @@ impl<'a> Interface<'a> {
 
     /// Whether the interface reads chain state and builds no instructions.
     pub fn is_read(&self) -> bool {
-        self.fixed().body.flags & super::wire::INTERFACE_READ != 0
+        self.fixed().body.flags.contains(super::wire::InterfaceFlags::READ)
     }
 }
 

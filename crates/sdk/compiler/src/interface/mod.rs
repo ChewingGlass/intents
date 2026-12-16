@@ -118,7 +118,7 @@ struct Document<'d> {
     landed: &'d [Field],
     landed_mints: &'d [ValueRefV1],
     post_conditions: &'d [PostConditionV1],
-    flags: u8,
+    flags: intents_spec::wire::InterfaceFlags,
     /// The owner and the name of the labels list that suggests input values.
     suggestions: Option<&'d Suggestion>,
     /// The kind of each input that names one, by the input's index, then of each output that names

@@ -2,17 +2,77 @@
 
 use bytemuck::{Pod, Zeroable};
 
-use crate::{SpecError, Text, ValueRef, ValueRefV1, ValueType};
+use crate::layout::wire_flags;
+use crate::{wire_enum, SpecError, Text, ValueRef, ValueSource, ValueType};
 
-pub(crate) const INPUT_SIGNER: u8 = 1;
-pub(crate) const INPUT_OPTIONAL: u8 = 2;
-/// The input changes no value that the transaction moves or sets, such as a lookup table
-/// that only shortens it, so an implementation's message need not print it.
-pub(crate) const INPUT_NO_EFFECT: u8 = 4;
-/// A client ranks routes by the input's quoted value, a higher value first.
-pub(crate) const INPUT_RANK_HIGHER: u8 = 8;
-/// A client ranks routes by the input's quoted value, a lower value first.
-pub(crate) const INPUT_RANK_LOWER: u8 = 16;
+wire_flags! {
+    pub struct InputFlags {
+        SIGNER = 1,
+        OPTIONAL = 2,
+        /// The input changes no value that the transaction moves or sets, such as a lookup table
+        /// that only shortens it, so an implementation's message need not print it.
+        NO_EFFECT = 4,
+        /// A client ranks routes by the input's quoted value, a higher value first.
+        RANK_HIGHER = 8,
+        /// A client ranks routes by the input's quoted value, a lower value first.
+        RANK_LOWER = 16,
+    }
+}
+
+wire_flags! {
+    pub struct OutputFlags {
+        /// The output can be absent. Its borsh value then starts with an option tag, as an optional
+        /// input's does.
+        OPTIONAL = 1,
+    }
+}
+
+wire_flags! {
+    pub struct InterfaceFlags {
+        /// The interface reads chain state and builds no instructions (`DESIGN.md`, 4.20).
+        READ = 1,
+    }
+}
+
+/// How a client shows a value. A new kind of display is a new variant.
+#[wire_enum(payload = 2)]
+pub enum Display {
+    Plain = 0,
+    /// An amount whose decimal point the mint places, or a `u8` value that holds the decimals.
+    Amount {
+        unit: ValueRef,
+    } = 1,
+}
+
+impl Display {
+    /// An amount display in units of `unit`, or a plain one when `unit` is `None`.
+    pub fn amount_in(unit: ValueRef) -> Self {
+        match unit.source == ValueSource::None {
+            true => Self::Plain,
+            false => Self::Amount { unit },
+        }
+    }
+}
+
+/// An amount display in units of the value that `unit` names, or a plain one for source `None`.
+impl TryFrom<crate::ValueRefV1> for Display {
+    type Error = SpecError;
+
+    fn try_from(unit: crate::ValueRefV1) -> Result<Self, SpecError> {
+        ValueRef::try_from(unit).map(Self::amount_in)
+    }
+}
+
+impl DisplayV1 {
+    /// The unit of an amount display, or source `None` for a plain one.
+    pub fn amount_unit(&self) -> Result<ValueRef, SpecError> {
+        match self.decode()? {
+            Display::Plain => Ok(ValueRef { source: ValueSource::None, index: 0 }),
+            Display::Amount { unit } if unit.source == ValueSource::None => Err(SpecError::BadCode),
+            Display::Amount { unit } => Ok(unit),
+        }
+    }
+}
 
 /// The order in which a client ranks the routes of an intent by the value that each route's quote
 /// gives a ranked input. An inflow minimum ranks higher first, and a cost ranks lower
@@ -23,9 +83,6 @@ pub enum Rank {
     Lower,
 }
 
-/// The interface reads chain state and builds no instructions (`DESIGN.md`, 4.20).
-pub const INTERFACE_READ: u8 = 1;
-
 /// A value that the intent reports after its transaction lands, such as the shares that a deposit
 /// minted. It is an accounting value: no check bounds it, so no postcondition or plan message names it.
 #[repr(C)]
@@ -33,8 +90,7 @@ pub const INTERFACE_READ: u8 = 1;
 pub struct LandedOutputV1 {
     pub name: Text,
     pub value_type: u8,
-    /// The mint for an `amount` display, or source `None`.
-    pub amount_mint: ValueRefV1,
+    pub display: DisplayV1,
 }
 
 #[repr(C)]
@@ -42,9 +98,8 @@ pub struct LandedOutputV1 {
 pub struct InputV1 {
     pub name: Text,
     pub value_type: u8,
-    pub flags: u8,
-    /// The mint for an `amount` display, or source `None`.
-    pub amount_mint: ValueRefV1,
+    pub flags: InputFlags,
+    pub display: DisplayV1,
 }
 
 #[repr(C)]
@@ -52,30 +107,30 @@ pub struct InputV1 {
 pub struct OutputV1 {
     pub name: Text,
     pub value_type: u8,
-    /// The mint for an `amount` display, or source `None`.
-    pub amount_mint: ValueRefV1,
+    pub flags: OutputFlags,
+    pub display: DisplayV1,
 }
 
 impl InputV1 {
     #[cfg(not(target_os = "solana"))]
-    pub fn new(name: Text, value_type: ValueType, signer: bool, optional: bool, amount_mint: ValueRefV1) -> Self {
-        let flags = if signer { INPUT_SIGNER } else { 0 } | if optional { INPUT_OPTIONAL } else { 0 };
+    pub fn new(name: Text, value_type: ValueType, signer: bool, optional: bool, display: Display) -> Self {
+        let flags = InputFlags::empty().with(InputFlags::SIGNER, signer).with(InputFlags::OPTIONAL, optional);
 
-        Self { name, value_type: value_type.into(), flags, amount_mint }
+        Self { name, value_type: value_type.into(), flags, display: display.into() }
     }
 
-    /// The input with [`INPUT_NO_EFFECT`] set.
+    /// The input with [`InputFlags::NO_EFFECT`] set.
     #[cfg(not(target_os = "solana"))]
     pub fn without_effect(self) -> Self {
-        Self { flags: self.flags | INPUT_NO_EFFECT, ..self }
+        Self { flags: self.flags | InputFlags::NO_EFFECT, ..self }
     }
 
     /// The input with its rank flag set.
     #[cfg(not(target_os = "solana"))]
     pub fn ranked(self, rank: Rank) -> Self {
         let flag = match rank {
-            Rank::Higher => INPUT_RANK_HIGHER,
-            Rank::Lower => INPUT_RANK_LOWER,
+            Rank::Higher => InputFlags::RANK_HIGHER,
+            Rank::Lower => InputFlags::RANK_LOWER,
         };
 
         Self { flags: self.flags | flag, ..self }
@@ -83,7 +138,7 @@ impl InputV1 {
 
     /// The rank that the input states, or `None`. Both flags at once is `BadCode`.
     pub fn rank(&self) -> Result<Option<Rank>, SpecError> {
-        match (self.flags & INPUT_RANK_HIGHER != 0, self.flags & INPUT_RANK_LOWER != 0) {
+        match (self.flags.contains(InputFlags::RANK_HIGHER), self.flags.contains(InputFlags::RANK_LOWER)) {
             (false, false) => Ok(None),
             (true, false) => Ok(Some(Rank::Higher)),
             (false, true) => Ok(Some(Rank::Lower)),
@@ -92,17 +147,17 @@ impl InputV1 {
     }
 
     pub fn signer(&self) -> bool {
-        self.flags & INPUT_SIGNER != 0
+        self.flags.contains(InputFlags::SIGNER)
     }
 
     /// Whether the input can change what the transaction does. Every input can, unless it states
     /// `"affects": false`.
     pub fn affects(&self) -> bool {
-        self.flags & INPUT_NO_EFFECT == 0
+        !self.flags.contains(InputFlags::NO_EFFECT)
     }
 
     pub fn optional(&self) -> bool {
-        self.flags & INPUT_OPTIONAL != 0
+        self.flags.contains(InputFlags::OPTIONAL)
     }
 
     /// The borsh value `held` without its option tag, or `None` when an optional input is absent.
@@ -117,36 +172,33 @@ impl InputV1 {
         ValueType::try_from(self.value_type)
     }
 
+    /// The unit of an amount display, or source `None` for a plain one.
     pub fn amount_mint(&self) -> Result<ValueRef, SpecError> {
-        ValueRef::try_from(self.amount_mint)
+        self.display.amount_unit()
     }
 }
 
 impl OutputV1 {
     #[cfg(not(target_os = "solana"))]
-    pub fn new(name: Text, value_type: ValueType, optional: bool, amount_mint: ValueRefV1) -> Self {
-        let flag = if optional { OUTPUT_OPTIONAL } else { 0 };
+    pub fn new(name: Text, value_type: ValueType, optional: bool, display: Display) -> Self {
+        let flags = OutputFlags::empty().with(OutputFlags::OPTIONAL, optional);
 
-        Self { name, value_type: u8::from(value_type) | flag, amount_mint }
+        Self { name, value_type: value_type.into(), flags, display: display.into() }
     }
 
     pub fn value_type(&self) -> Result<ValueType, SpecError> {
-        ValueType::try_from(self.value_type & !OUTPUT_OPTIONAL)
+        ValueType::try_from(self.value_type)
     }
 
-    /// Whether the output can be absent. Its borsh value then starts with an option tag, as an
-    /// optional input's does.
     pub fn optional(&self) -> bool {
-        self.value_type & OUTPUT_OPTIONAL != 0
+        self.flags.contains(OutputFlags::OPTIONAL)
     }
 
+    /// The unit of an amount display, or source `None` for a plain one.
     pub fn amount_mint(&self) -> Result<ValueRef, SpecError> {
-        ValueRef::try_from(self.amount_mint)
+        self.display.amount_unit()
     }
 }
-
-/// Marks an output's value type as optional.
-pub const OUTPUT_OPTIONAL: u8 = 0x40;
 
 /// The kind of the suggestions for one input, such as `kamino.vault`, or the kind of one output.
 #[repr(C)]
@@ -165,8 +217,9 @@ impl LandedOutputV1 {
         ValueType::try_from(self.value_type)
     }
 
+    /// The unit of an amount display, or source `None` for a plain one.
     pub fn amount_mint(&self) -> Result<ValueRef, SpecError> {
-        ValueRef::try_from(self.amount_mint)
+        self.display.amount_unit()
     }
 }
 
@@ -177,15 +230,15 @@ mod tests {
 
     #[test]
     fn layouts_are_pinned() {
-        assert_eq!(size_of::<InputV1>(), 8);
-        assert_eq!(size_of::<OutputV1>(), 7);
-        assert_eq!(size_of::<LandedOutputV1>(), 7);
+        assert_eq!(size_of::<InputV1>(), 9);
+        assert_eq!(size_of::<OutputV1>(), 9);
+        assert_eq!(size_of::<LandedOutputV1>(), 8);
         assert_eq!(size_of::<InputKindV1>(), 5);
     }
 
     #[test]
     fn the_rank_flags_are_pinned() {
-        assert_eq!([INPUT_RANK_HIGHER, INPUT_RANK_LOWER], [8, 16]);
+        assert_eq!([InputFlags::RANK_HIGHER, InputFlags::RANK_LOWER].map(InputFlags::bits), [8, 16]);
     }
 
     mod properties {
@@ -195,7 +248,7 @@ mod tests {
         proptest! {
             #[test]
             fn arbitrary_flags_never_panic(flags in any::<u8>()) {
-                let input = InputV1 { flags, ..InputV1::default() };
+                let input = InputV1 { flags: InputFlags::from_bits(flags), ..InputV1::default() };
 
                 let _ = input.rank();
             }
@@ -203,10 +256,10 @@ mod tests {
             #[test]
             fn a_rank_round_trips(higher in any::<bool>(), flags in 0u8..8) {
                 let rank = if higher { Rank::Higher } else { Rank::Lower };
-                let input = InputV1 { flags, ..InputV1::default() }.ranked(rank);
+                let input = InputV1 { flags: InputFlags::from_bits(flags), ..InputV1::default() }.ranked(rank);
 
                 prop_assert_eq!(input.rank(), Ok(Some(rank)));
-                prop_assert_eq!(input.flags & 7, flags);
+                prop_assert_eq!(input.flags.bits() & 7, flags);
             }
         }
     }

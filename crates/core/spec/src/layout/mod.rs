@@ -3,6 +3,7 @@
 
 mod canonical;
 mod descriptor;
+mod flags;
 #[cfg(kani)]
 mod proofs;
 mod refs;
@@ -15,6 +16,7 @@ pub(crate) use canonical::follow;
 #[cfg(not(target_os = "solana"))]
 pub use descriptor::describe;
 pub use descriptor::{FieldLayout, Form};
+pub(crate) use flags::wire_flags;
 pub use refs::{Index, Range, Table, TableOf, Text};
 pub use tables::*;
 pub use tagged::{PayloadReader, PayloadWriter, WirePart};

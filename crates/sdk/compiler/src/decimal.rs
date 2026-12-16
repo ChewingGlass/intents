@@ -215,7 +215,7 @@ impl RequestIntent<'_> {
                 continue;
             };
             let input_pointer = format!("{}/inputs/{name}", self.pointer);
-            let reference = ValueRef::try_from(input.amount_mint).ok();
+            let reference = input.amount_mint().ok();
             let decimals_input = |index: u8| {
                 let is_u8 = inputs.get(usize::from(index))?.value_type().ok()?.base == BaseType::U8;
                 let value = values?.get(*names.get(usize::from(index))?)?;

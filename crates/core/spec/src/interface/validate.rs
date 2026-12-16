@@ -3,10 +3,7 @@
 //! hold, off chain.
 
 use super::view::{AmountUnit, Interface};
-use super::wire::{
-    InputV1, OutputV1, INPUT_NO_EFFECT, INPUT_OPTIONAL, INPUT_RANK_HIGHER, INPUT_RANK_LOWER, INPUT_SIGNER,
-    INTERFACE_READ,
-};
+use super::wire::{InputV1, OutputV1};
 use crate::counts::Counts;
 use crate::post_condition::check_post_condition;
 use crate::{BaseType, PostConditionV1, SpecError, Stater, ValueRef, ValueSource, ValueType};
@@ -68,11 +65,7 @@ impl<'a> Interface<'a> {
     /// A read moves nothing and no one signs it, so it has no postcondition and no signer. Its
     /// outputs are what it reads, so it has at least one, and no intent output.
     fn check_read(&self) -> Result<(), SpecError> {
-        let flags = self.fixed().body.flags;
-
-        if flags & !INTERFACE_READ != 0 {
-            return Err(SpecError::BadCode);
-        }
+        self.fixed().body.flags.known()?;
 
         if !self.is_read() {
             return Ok(());
@@ -121,12 +114,7 @@ impl<'a> Interface<'a> {
     /// An `amount` display names a mint for an integer, or a `u8` that holds its decimals, so the
     /// display can place the decimal point.
     fn check_input(&self, counts: Counts, input: &InputV1) -> Result<(), SpecError> {
-        let known = INPUT_SIGNER | INPUT_OPTIONAL | INPUT_NO_EFFECT | INPUT_RANK_HIGHER | INPUT_RANK_LOWER;
-
-        if input.flags & !known != 0 {
-            return Err(SpecError::BadCode);
-        }
-
+        input.flags.known()?;
         self.text(input.name)?;
         input.rank()?;
         let value_type = input.value_type()?;
@@ -247,6 +235,7 @@ impl<'a> Interface<'a> {
 mod tests {
     use crate::limits::{Exceeded, LimitError};
     use crate::test_support::InterfaceFixture;
+    use crate::wire::InputFlags;
     use crate::wire::{InterfaceDocV1, SourcedInputV1};
     use crate::{CheckKind, Interface, SpecError, ValueRefV1};
 
@@ -272,7 +261,7 @@ mod tests {
     #[test]
     fn publish_refuses_an_input_that_ranks_both_ways() {
         let mut fixture = InterfaceFixture::token_transfer();
-        fixture.inputs[3].flags |= 8 | 16;
+        fixture.inputs[3].flags = fixture.inputs[3].flags | InputFlags::RANK_HIGHER | InputFlags::RANK_LOWER;
 
         assert_eq!(publish(&fixture), Err(SpecError::BadCode));
     }
@@ -345,7 +334,8 @@ mod tests {
     #[test]
     fn refuses_an_amount_display_whose_mint_is_not_a_mint() {
         let mut fixture = InterfaceFixture::token_transfer();
-        fixture.inputs[3].amount_mint = ValueRefV1 { source: 1, index: 1 };
+        fixture.inputs[3].display =
+            crate::Display::Amount { unit: crate::ValueRef { source: crate::ValueSource::Input, index: 1 } }.into();
 
         assert_eq!(Interface::parse(&fixture.build()).err(), Some(SpecError::BadIndex));
     }

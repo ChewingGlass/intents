@@ -10,7 +10,7 @@
 //! on each side of the new one, and the compiler runs it against the catalog.
 
 use super::view::Interface;
-use super::wire::{InputV1, LandedOutputV1, OutputV1, INPUT_NO_EFFECT, INPUT_RANK_HIGHER, INPUT_RANK_LOWER};
+use super::wire::{InputFlags, InputV1, LandedOutputV1, OutputV1};
 use crate::{PostConditionV1, SpecError, ValueRef, ValueRefV1, ValueSource};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -124,7 +124,8 @@ impl Pair<'_, '_> {
     /// A minor version can add a rank, but it cannot change or drop one, because a client that
     /// ranked by it would then pick other routes.
     fn same_input(self, first: &InputV1, second: &InputV1) -> Result<bool, SpecError> {
-        let fixed_flags = |input: &InputV1| input.flags & !(INPUT_NO_EFFECT | INPUT_RANK_HIGHER | INPUT_RANK_LOWER);
+        let changeable = InputFlags::NO_EFFECT | InputFlags::RANK_HIGHER | InputFlags::RANK_LOWER;
+        let fixed_flags = |input: &InputV1| input.flags.bits() & !changeable.bits();
         let rank_kept = match first.rank()? {
             None => true,
             Some(rank) => second.rank()? == Some(rank),
@@ -134,19 +135,19 @@ impl Pair<'_, '_> {
             && first.value_type == second.value_type
             && fixed_flags(first) == fixed_flags(second)
             && rank_kept
-            && self.same_value(first.amount_mint, second.amount_mint)?)
+            && self.same_display(first.amount_mint()?, second.amount_mint()?)?)
     }
 
     fn same_output(self, first: &OutputV1, second: &OutputV1) -> Result<bool, SpecError> {
         Ok(self.same_text(first.name, second.name)?
             && first.value_type == second.value_type
-            && self.same_value(first.amount_mint, second.amount_mint)?)
+            && self.same_display(first.amount_mint()?, second.amount_mint()?)?)
     }
 
     fn same_landed(self, first: &LandedOutputV1, second: &LandedOutputV1) -> Result<bool, SpecError> {
         Ok(self.same_text(first.name, second.name)?
             && first.value_type == second.value_type
-            && self.same_value(first.amount_mint, second.amount_mint)?)
+            && self.same_display(first.amount_mint()?, second.amount_mint()?)?)
     }
 
     fn same_post_condition(self, first: &PostConditionV1, second: &PostConditionV1) -> Result<bool, SpecError> {
@@ -156,6 +157,10 @@ impl Pair<'_, '_> {
             })?;
 
         Ok(first.check == second.check && first.programs == second.programs && args)
+    }
+
+    fn same_display(self, first: ValueRef, second: ValueRef) -> Result<bool, SpecError> {
+        self.same_value(first.into(), second.into())
     }
 
     /// An address or a literal compares by what it holds, and any other value by its index.
@@ -219,7 +224,7 @@ mod tests {
         let name = fixture.text(name);
         let value_type = ValueType::try_from(14).unwrap();
 
-        InputV1::new(name, value_type, false, optional, ValueRefV1::default())
+        InputV1::new(name, value_type, false, optional, crate::Display::Plain)
     }
 
     #[test]
@@ -249,7 +254,8 @@ mod tests {
         let mut inserted = InterfaceFixture::token_transfer();
         let note = input(&mut inserted, b"note", true);
         inserted.inputs.insert(0, note);
-        inserted.inputs[4].amount_mint = ValueRefV1 { source: ValueSource::Input.into(), index: 3 };
+        inserted.inputs[4].display =
+            crate::Display::Amount { unit: crate::ValueRef { source: ValueSource::Input, index: 3 } }.into();
         inserted.display = inserted.text(b"Send {i4} {i3} to {i2}");
         assert_eq!(follows(&earlier, &at_minor(inserted, 1)), Err(CompatError::Inputs));
 

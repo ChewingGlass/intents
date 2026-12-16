@@ -1,4 +1,4 @@
-use intents_spec::wire::{InputV1, LiteralV1, PostConditionV1, ValueRefV1, INTERFACE_READ, OUTPUT_KIND};
+use intents_spec::wire::{Display, InputV1, InterfaceFlags, LiteralV1, PostConditionV1, ValueRefV1, OUTPUT_KIND};
 use intents_spec::{
     bound_rank, rank_faults, Address, BaseType, Rank, RankFault, RankFinding, RankedInput, Stater, ValueSource,
     ValueType,
@@ -76,7 +76,7 @@ impl Build {
         self.check_landed_units(&landed_drafts);
         let post_conditions = self.post_conditions(&mut object, &names, &mut sources.literals);
         let keywords = self.keywords(&mut object, display.as_deref());
-        let flags = if read { INTERFACE_READ } else { 0 };
+        let flags = InterfaceFlags::empty().with(InterfaceFlags::READ, read);
 
         let pointer = object.pointer().to_owned();
 
@@ -315,7 +315,7 @@ impl Build {
             draft.field.shape.value_type,
             draft.signer,
             draft.field.shape.optional,
-            amount_mint.unwrap_or_default(),
+            stated_display(amount_mint.unwrap_or_default()),
         );
         let input = match draft.no_effect {
             true => input.without_effect(),
@@ -588,3 +588,9 @@ impl Build {
 }
 
 const MINT: Shape = Shape { value_type: ValueType { base: BaseType::Mint, array: false }, optional: false };
+
+/// The display of a unit that the compile resolved. The compile makes each unit from a `ValueRef`,
+/// so the conversion does not fail.
+pub(super) fn stated_display(unit: ValueRefV1) -> Display {
+    Display::try_from(unit).unwrap_or(Display::Plain)
+}
