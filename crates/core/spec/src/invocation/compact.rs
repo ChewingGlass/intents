@@ -3,6 +3,9 @@
 //! existing registry check ABI.
 
 use alloc::vec::Vec;
+use core::mem::{offset_of, size_of};
+
+use bytemuck::bytes_of;
 
 use super::account_refs::{encode, expand_references};
 use super::passed_span::PassedSpan;
@@ -12,24 +15,34 @@ use crate::{Address, ImplementationDoc, Intent, IntentDoc, InterfaceDoc, SpecErr
 pub(crate) const MAX_EXPANDED_CHECK: usize = 8192;
 
 pub const VERSION_DOCUMENT_OFFSET: usize = 22;
-const ID_LEN: usize = 70;
-const INTENT_PREFIX_LEN: usize = 148;
+
+/// A compact invocation keeps the intent from `flags` to its end. The header and the two IDs come
+/// before `flags`, and expansion writes them again.
+const AFTER_IDS: usize = offset_of!(IntentDoc, flags);
+const ID_OFFSET: usize = offset_of!(InterfaceDoc, id);
+
 const _: () = {
-    assert!(core::mem::size_of::<DocumentIdV1>() == ID_LEN);
-    assert!(DocumentHeaderV1::LEN == 8);
-    assert!(core::mem::offset_of!(IntentDoc, flags) == INTENT_PREFIX_LEN);
-    assert!(core::mem::offset_of!(InterfaceDoc, id) == DocumentHeaderV1::LEN);
-    assert!(core::mem::offset_of!(ImplementationDoc, id) == DocumentHeaderV1::LEN);
+    assert!(offset_of!(IntentDoc, interface) == DocumentHeaderV1::LEN);
+    assert!(follows(offset_of!(IntentDoc, interface), offset_of!(IntentDoc, implementation)));
+    assert!(follows(offset_of!(IntentDoc, implementation), AFTER_IDS));
+    assert!(offset_of!(ImplementationDoc, id) == ID_OFFSET);
 };
 
-/// The id of an interface or an implementation document, which follows its header.
-pub fn document_id(document: &[u8]) -> Result<&[u8; ID_LEN], SpecError> {
-    document.get(DocumentHeaderV1::LEN..).and_then(|bytes| bytes.first_chunk()).ok_or(SpecError::Truncated)
+/// Whether the field at `next` starts where a `DocumentIdV1` at `id` ends.
+const fn follows(id: usize, next: usize) -> bool {
+    matches!(id.checked_add(size_of::<DocumentIdV1>()), Some(end) if end == next)
+}
+
+/// The id of an interface or an implementation document.
+pub fn document_id(document: &[u8]) -> Result<&DocumentIdV1, SpecError> {
+    let id = document.get(ID_OFFSET..).and_then(|bytes| bytes.get(..size_of::<DocumentIdV1>()));
+
+    id.and_then(|id| bytemuck::try_from_bytes(id).ok()).ok_or(SpecError::Truncated)
 }
 
 pub struct VersionIds<'a> {
-    pub interface: &'a [u8; ID_LEN],
-    pub implementation: &'a [u8; ID_LEN],
+    pub interface: &'a DocumentIdV1,
+    pub implementation: &'a DocumentIdV1,
 }
 
 pub(crate) struct CheckParts<'a> {
@@ -53,31 +66,29 @@ impl<'a> CheckParts<'a> {
 }
 
 pub(crate) fn compact_parts(intent: &[u8], args: &[&[u8]], accounts: &[Address]) -> Result<Vec<u8>, SpecError> {
-    Intent::parse(intent)?;
-    let tail = intent.get(INTENT_PREFIX_LEN..).ok_or(SpecError::Truncated)?;
-
-    if intent.get(..DocumentHeaderV1::LEN) != Some(header(intent.len())?.as_slice()) {
+    if Intent::parse(intent)?.fixed().header != DocumentHeaderV1::new(DocumentKind::Intent, intent.len())? {
         return Err(SpecError::UnsupportedVersion);
     }
 
-    let tail_len = u16::try_from(tail.len()).map_err(|_| SpecError::TooLarge)?.to_le_bytes();
-    let compact = join(&[&tail_len, tail], args)?;
+    let after_ids = intent.get(AFTER_IDS..).ok_or(SpecError::Truncated)?;
+    let after_ids_len = u16::try_from(after_ids.len()).map_err(|_| SpecError::TooLarge)?.to_le_bytes();
+    let compact = join(&[&after_ids_len, after_ids], args)?;
 
     encode(&compact, accounts)
 }
 
 pub struct Invocation {
     bytes: Vec<u8>,
-    tail_len: usize,
+    after_ids_len: usize,
 }
 
 impl Invocation {
     pub fn decode(bytes: &[u8], accounts: &[Address]) -> Result<Self, SpecError> {
         let bytes = expand_references(bytes, accounts)?;
         let [a, b] = *bytes.first_chunk::<2>().ok_or(SpecError::Truncated)?;
-        let tail_len = usize::from(u16::from_le_bytes([a, b]));
-        let decoded = Self { bytes, tail_len };
-        decoded.tail()?;
+        let after_ids_len = usize::from(u16::from_le_bytes([a, b]));
+        let decoded = Self { bytes, after_ids_len };
+        decoded.intent_after_ids()?;
 
         Ok(decoded)
     }
@@ -92,21 +103,24 @@ impl Invocation {
         discriminator: &[u8; 8],
         args: &[&[u8]],
     ) -> Result<Vec<u8>, SpecError> {
-        let tail = self.tail()?;
-        let intent_len = INTENT_PREFIX_LEN.checked_add(tail.len()).ok_or(SpecError::TooLarge)?;
+        let after_ids = self.intent_after_ids()?;
+        let intent_len = AFTER_IDS.checked_add(after_ids.len()).ok_or(SpecError::TooLarge)?;
         let length = u32::try_from(intent_len).map_err(|_| SpecError::TooLarge)?.to_le_bytes();
+        let header = DocumentHeaderV1::new(DocumentKind::Intent, intent_len)?;
+        let interface = bytes_of(ids.interface);
+        let implementation = bytes_of(ids.implementation);
 
-        join(&[discriminator.as_slice(), &length, &header(intent_len)?, ids.interface, ids.implementation, tail], args)
+        join(&[discriminator.as_slice(), &length, bytes_of(&header), interface, implementation, after_ids], args)
     }
 
-    fn tail(&self) -> Result<&[u8], SpecError> {
-        let end = self.tail_len.checked_add(2).ok_or(SpecError::TooLarge)?;
+    fn intent_after_ids(&self) -> Result<&[u8], SpecError> {
+        let end = self.after_ids_len.checked_add(2).ok_or(SpecError::TooLarge)?;
 
         self.bytes.get(2..end).ok_or(SpecError::Truncated)
     }
 
     fn args(&self) -> Result<&[u8], SpecError> {
-        let start = self.tail_len.checked_add(2).ok_or(SpecError::TooLarge)?;
+        let start = self.after_ids_len.checked_add(2).ok_or(SpecError::TooLarge)?;
 
         self.bytes.get(start..).ok_or(SpecError::Truncated)
     }
@@ -126,13 +140,4 @@ fn join(prefix: &[&[u8]], args: &[&[u8]]) -> Result<Vec<u8>, SpecError> {
     }
 
     Ok(bytes)
-}
-
-fn header(intent_len: usize) -> Result<[u8; DocumentHeaderV1::LEN], SpecError> {
-    let DocumentHeaderV1 { magic: [m0, m1, m2, m3], version, kind, body_len } =
-        DocumentHeaderV1::new(DocumentKind::Intent, intent_len)?;
-    let [low, high] = body_len.get().to_le_bytes();
-    let [kind] = kind.to_bytes();
-
-    Ok([m0, m1, m2, m3, version, kind, low, high])
 }

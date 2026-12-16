@@ -1,9 +1,11 @@
 use alloc::format;
 use alloc::vec::Vec;
+use bytemuck::from_bytes;
+use core::mem::offset_of;
 use proptest::prelude::*;
 
 use super::{compact_passed_span, Invocation, VersionIds};
-use crate::{Address, SpecError};
+use crate::{Address, IntentDoc, SpecError};
 
 const INTERFACE: [u8; 70] = [11; 70];
 const IMPLEMENTATION: [u8; 70] = [12; 70];
@@ -12,7 +14,7 @@ const DISCRIMINATOR: [u8; 8] = [4; 8];
 fn check(input: &[u8], rest: &[u8]) -> Vec<u8> {
     let length = u16::try_from(input.len()).unwrap().to_le_bytes();
     let tail = [&[0, 160, 0, 1][..], &[0; 8], &[0, 0], &length, input].concat();
-    let intent_len = 148usize.checked_add(tail.len()).unwrap();
+    let intent_len = offset_of!(IntentDoc, flags).checked_add(tail.len()).unwrap();
     let [a, b] = u16::try_from(intent_len.checked_sub(8).unwrap()).unwrap().to_le_bytes();
     let header = [b'I', b'N', b'T', b'N', 1, 3, a, b];
     let intent = [&header[..], &INTERFACE, &IMPLEMENTATION, &tail].concat();
@@ -32,7 +34,7 @@ fn spanned(input: &[u8], instructions: &[u8]) -> Vec<u8> {
 fn expanded(original: &[u8], accounts: &[Address], instructions: &[u8]) -> Vec<u8> {
     let encoded = compact_passed_span(original, accounts).unwrap();
     let invocation = Invocation::decode(&encoded, accounts).unwrap();
-    let ids = VersionIds { interface: &INTERFACE, implementation: &IMPLEMENTATION };
+    let ids = VersionIds { interface: from_bytes(&INTERFACE), implementation: from_bytes(&IMPLEMENTATION) };
 
     invocation.passed_span().unwrap().expand(ids, &DISCRIMINATOR, instructions).unwrap()
 }
@@ -76,7 +78,7 @@ fn a_passed_span_replaces_its_calls_with_writable_bits() {
     let encoded = compact_passed_span(&original, &accounts).unwrap();
     let invocation = Invocation::decode(&encoded, &accounts).unwrap();
     let span = invocation.passed_span().unwrap();
-    let ids = VersionIds { interface: &INTERFACE, implementation: &IMPLEMENTATION };
+    let ids = VersionIds { interface: from_bytes(&INTERFACE), implementation: from_bytes(&IMPLEMENTATION) };
 
     assert_eq!(span.writes(), &[0b0001_0101, 1]);
     assert!(!encoded.windows(2).any(|bytes| bytes == [0x7d, 0xaa]));
@@ -95,7 +97,7 @@ proptest! {
     #[test]
     fn arbitrary_invocations_never_panic(bytes in prop::collection::vec(any::<u8>(), 0..4096)) {
         if let Ok(invocation) = Invocation::decode(&bytes, &[Address([0; 32])]) {
-            let ids = VersionIds { interface: &INTERFACE, implementation: &IMPLEMENTATION };
+            let ids = VersionIds { interface: from_bytes(&INTERFACE), implementation: from_bytes(&IMPLEMENTATION) };
             let _ = invocation.passed_span().map(|span| span.expand(ids, &DISCRIMINATOR, &[]));
         }
     }
