@@ -37,7 +37,6 @@ intents-guards = { path = "../../../crates/core/guards" }
 intents-inner-intent = { path = "../../../crates/core/inner-intent" }
 intents-spec.workspace = true
 solana-instruction.workspace = true
-intents-compact-invocation = { path = "../../../crates/core/compact-invocation" }
 
 [dev-dependencies]
 solana-clock = { version = "=4.0.0", features = ["wincode"] }

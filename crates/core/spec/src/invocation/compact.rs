@@ -1,11 +1,15 @@
-use alloc::vec::Vec;
-use intents_spec::wire::{DocumentHeaderV1, DocumentIdV1, DocumentKind};
-use intents_spec::{Address, Intent, SpecError};
-use intents_spec::{ImplementationDoc, IntentDoc, InterfaceDoc};
+//! A compact invocation omits the portable intent header and document IDs. The version accounts
+//! supply the IDs. Account references replace matching 32-byte values. Expansion constructs the
+//! existing registry check ABI.
 
-use crate::accounts::encode;
-use crate::passed_span::PassedSpan;
-use crate::{WireResult, MAX_EXPANDED_CHECK};
+use alloc::vec::Vec;
+
+use super::account_refs::{encode, expand_references};
+use super::passed_span::PassedSpan;
+use crate::wire::{DocumentHeaderV1, DocumentIdV1, DocumentKind};
+use crate::{Address, ImplementationDoc, Intent, IntentDoc, InterfaceDoc, SpecError};
+
+pub(crate) const MAX_EXPANDED_CHECK: usize = 8192;
 
 pub const VERSION_DOCUMENT_OFFSET: usize = 22;
 const ID_LEN: usize = 70;
@@ -19,7 +23,7 @@ const _: () = {
 };
 
 /// The id of an interface or an implementation document, which follows its header.
-pub fn document_id(document: &[u8]) -> WireResult<&[u8; ID_LEN]> {
+pub fn document_id(document: &[u8]) -> Result<&[u8; ID_LEN], SpecError> {
     document.get(DocumentHeaderV1::LEN..).and_then(|bytes| bytes.first_chunk()).ok_or(SpecError::Truncated)
 }
 
@@ -34,7 +38,7 @@ pub(crate) struct CheckParts<'a> {
 }
 
 impl<'a> CheckParts<'a> {
-    pub(crate) fn read(check: &'a [u8]) -> WireResult<Self> {
+    pub(crate) fn read(check: &'a [u8]) -> Result<Self, SpecError> {
         if check.len() > MAX_EXPANDED_CHECK {
             return Err(SpecError::TooLarge);
         }
@@ -48,7 +52,7 @@ impl<'a> CheckParts<'a> {
     }
 }
 
-pub(crate) fn compact_parts(intent: &[u8], args: &[&[u8]], accounts: &[Address]) -> WireResult<Vec<u8>> {
+pub(crate) fn compact_parts(intent: &[u8], args: &[&[u8]], accounts: &[Address]) -> Result<Vec<u8>, SpecError> {
     Intent::parse(intent)?;
     let tail = intent.get(INTENT_PREFIX_LEN..).ok_or(SpecError::Truncated)?;
 
@@ -68,8 +72,8 @@ pub struct Invocation {
 }
 
 impl Invocation {
-    pub fn decode(bytes: &[u8], accounts: &[Address]) -> WireResult<Self> {
-        let bytes = crate::expand_references(bytes, accounts)?;
+    pub fn decode(bytes: &[u8], accounts: &[Address]) -> Result<Self, SpecError> {
+        let bytes = expand_references(bytes, accounts)?;
         let [a, b] = *bytes.first_chunk::<2>().ok_or(SpecError::Truncated)?;
         let tail_len = usize::from(u16::from_le_bytes([a, b]));
         let decoded = Self { bytes, tail_len };
@@ -78,7 +82,7 @@ impl Invocation {
         Ok(decoded)
     }
 
-    pub fn passed_span(&self) -> WireResult<PassedSpan<'_>> {
+    pub fn passed_span(&self) -> Result<PassedSpan<'_>, SpecError> {
         PassedSpan::new(self, self.args()?)
     }
 
@@ -87,7 +91,7 @@ impl Invocation {
         ids: VersionIds<'_>,
         discriminator: &[u8; 8],
         args: &[&[u8]],
-    ) -> WireResult<Vec<u8>> {
+    ) -> Result<Vec<u8>, SpecError> {
         let tail = self.tail()?;
         let intent_len = INTENT_PREFIX_LEN.checked_add(tail.len()).ok_or(SpecError::TooLarge)?;
         let length = u32::try_from(intent_len).map_err(|_| SpecError::TooLarge)?.to_le_bytes();
@@ -95,20 +99,20 @@ impl Invocation {
         join(&[discriminator.as_slice(), &length, &header(intent_len)?, ids.interface, ids.implementation, tail], args)
     }
 
-    fn tail(&self) -> WireResult<&[u8]> {
+    fn tail(&self) -> Result<&[u8], SpecError> {
         let end = self.tail_len.checked_add(2).ok_or(SpecError::TooLarge)?;
 
         self.bytes.get(2..end).ok_or(SpecError::Truncated)
     }
 
-    fn args(&self) -> WireResult<&[u8]> {
+    fn args(&self) -> Result<&[u8], SpecError> {
         let start = self.tail_len.checked_add(2).ok_or(SpecError::TooLarge)?;
 
         self.bytes.get(start..).ok_or(SpecError::Truncated)
     }
 }
 
-fn join(prefix: &[&[u8]], args: &[&[u8]]) -> WireResult<Vec<u8>> {
+fn join(prefix: &[&[u8]], args: &[&[u8]]) -> Result<Vec<u8>, SpecError> {
     let parts = prefix.iter().chain(args);
     let len = parts.clone().try_fold(0usize, |len, bytes| len.checked_add(bytes.len()).ok_or(SpecError::TooLarge))?;
 
@@ -124,7 +128,7 @@ fn join(prefix: &[&[u8]], args: &[&[u8]]) -> WireResult<Vec<u8>> {
     Ok(bytes)
 }
 
-fn header(intent_len: usize) -> WireResult<[u8; DocumentHeaderV1::LEN]> {
+fn header(intent_len: usize) -> Result<[u8; DocumentHeaderV1::LEN], SpecError> {
     let DocumentHeaderV1 { magic: [m0, m1, m2, m3], version, kind, body_len } =
         DocumentHeaderV1::new(DocumentKind::Intent, intent_len)?;
     let [low, high] = body_len.get().to_le_bytes();

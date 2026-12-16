@@ -8,7 +8,6 @@
 
 use base64::Engine as _;
 use intents_check_call::vector::{flow_text, step_text_hash, GuardAccounts, VectorPrograms, VectorWallet};
-use intents_compact_invocation::{document_id, VersionIds};
 use intents_compiler::Catalog;
 use intents_engine::{Payers, Recipe};
 use intents_planner::{
@@ -17,6 +16,7 @@ use intents_planner::{
 };
 use intents_registry_client::{instruction_discriminator, labels_address};
 use intents_spec::chain::cluster::Cluster;
+use intents_spec::invocation::{document_id, VersionIds};
 use intents_spec::{registry::scope::Scope, Address, Intent, Interface, REGISTRY_PROGRAM};
 use intents_vector_text::{vector_message_suffix, vector_relay_message, vector_rent_block, MessageAge, MessageWindow};
 use serde_json::{json, Value};

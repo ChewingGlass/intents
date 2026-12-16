@@ -5,8 +5,8 @@
 use std::num::NonZeroU64;
 
 use intents_check_call::vector::{pause_address, signature_buffer, GuardAccounts, VectorWallet};
-use intents_compact_invocation::Invocation;
 use intents_planner::{json::from_base58, AccountMeta, Instruction, Transaction};
+use intents_spec::invocation::Invocation;
 use intents_spec::registry::vector_flow::{BEGIN_FLOW_STEP, FLOW_INVOCATION};
 use intents_spec::{AccountRole, Address, END_INTENT, REGISTRY_PROGRAM};
 

@@ -1775,7 +1775,6 @@ dependencies = [
 name = "intents-check-call"
 version = "0.1.0"
 dependencies = [
- "intents-compact-invocation",
  "intents-compiler",
  "intents-engine",
  "intents-guards",
@@ -1788,13 +1787,6 @@ dependencies = [
  "serde_json",
  "sha2 0.11.1",
  "solana-address 2.7.0",
-]
-
-[[package]]
-name = "intents-compact-invocation"
-version = "0.1.0"
-dependencies = [
- "intents-spec",
 ]
 
 [[package]]
@@ -1968,7 +1960,6 @@ name = "intents-vector-text"
 version = "0.1.0"
 dependencies = [
  "bytemuck",
- "intents-compact-invocation",
  "intents-render",
  "intents-spec",
  "solana-address 2.7.0",
@@ -2980,7 +2971,6 @@ dependencies = [
  "five8 1.0.0",
  "intents-builder",
  "intents-check-call",
- "intents-compact-invocation",
  "intents-compiler",
  "intents-engine",
  "intents-guards",
@@ -5208,7 +5198,6 @@ dependencies = [
 name = "squads-builder-layout"
 version = "0.1.0"
 dependencies = [
- "intents-compact-invocation",
  "intents-engine",
  "intents-message",
  "intents-spec",

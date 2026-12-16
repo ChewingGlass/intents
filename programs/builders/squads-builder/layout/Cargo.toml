@@ -8,7 +8,6 @@ publish.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-intents-compact-invocation = { path = "../../../../crates/core/compact-invocation" }
 intents-engine = { path = "../../../../crates/core/engine" }
 intents-message = { path = "../../../../crates/sdk/message", default-features = false }
 intents-spec = { path = "../../../../crates/core/spec" }

@@ -5,7 +5,7 @@
 //! The data is the discriminator, then one borsh `Vec<u8>`, the instruction's one argument. The
 //! argument is `at`, then `built` in the low 6 bits of one byte with the flags in the top 2, so a
 //! reader finds every segment of a message without reading the rest, then the body with each 32-byte value that is one of the check's accounts
-//! replaced by a reference to it (`intents_compact_invocation::reference_accounts`). The body is
+//! replaced by a reference to it (`intents_spec::invocation::reference_accounts`). The body is
 //! `tables`, `chain_len`, and `guarded`, one byte each, `expires_at`, a `u64`, and `rent_cap`, a
 //! `u64` that only a check with [`RENT_CAP`] holds. Then come the span's roles, the intent, the
 //! outputs, the bumps, the builder's bumps, and the witness, each a `u16` length and its bytes.
@@ -13,7 +13,7 @@
 
 use alloc::vec::Vec;
 
-use intents_compact_invocation::{expand_references, reference_accounts};
+use intents_spec::invocation::{expand_references, reference_accounts};
 use intents_spec::Address;
 
 /// The Anchor discriminator of `verify_intent_v1`.

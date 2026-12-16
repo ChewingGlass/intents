@@ -1,9 +1,28 @@
+//! Account references: each 32-byte value that is one of the accounts becomes a reference to it.
+
 use alloc::vec::Vec;
-use intents_spec::{Address, SpecError};
 
-use crate::{WireResult, FORMAT_VERSION, MAX_EXPANDED_CHECK};
+use super::compact::MAX_EXPANDED_CHECK;
+use crate::{Address, SpecError};
 
-pub(crate) fn encode(bytes: &[u8], accounts: &[Address]) -> WireResult<Vec<u8>> {
+const FORMAT_VERSION: u8 = 1;
+
+/// Replaces each 32-byte value of `bytes` that is one of `accounts` with a reference to it. A
+/// Squads stored check uses the same form (`intents_engine::StoredCheck`).
+pub fn reference_accounts(bytes: &[u8], accounts: &[Address]) -> Result<Vec<u8>, SpecError> {
+    encode(bytes, accounts)
+}
+
+/// The bytes that [`reference_accounts`] encoded against `accounts`.
+pub fn expand_references(encoded: &[u8], accounts: &[Address]) -> Result<Vec<u8>, SpecError> {
+    Chunks::parse(encoded, accounts)?.try_fold(Vec::new(), |mut bytes, chunk| {
+        bytes.extend_from_slice(chunk?);
+
+        Ok(bytes)
+    })
+}
+
+pub(crate) fn encode(bytes: &[u8], accounts: &[Address]) -> Result<Vec<u8>, SpecError> {
     let length = u16::try_from(bytes.len()).map_err(|_| SpecError::TooLarge)?;
     let mut encoded = [alloc::vec![FORMAT_VERSION], length.to_le_bytes().to_vec()].concat();
     let mut at = 0usize;
@@ -35,7 +54,7 @@ fn account_at(bytes: &[u8], at: usize, accounts: &[Address]) -> Option<usize> {
     accounts.iter().position(|account| &account.0 == key)
 }
 
-fn write_reference(encoded: &mut Vec<u8>, index: usize) -> WireResult<()> {
+fn write_reference(encoded: &mut Vec<u8>, index: usize) -> Result<(), SpecError> {
     let index = u8::try_from(index).map_err(|_| SpecError::BadIndex)?;
     if index < 127 {
         encoded.push(index.checked_add(128).ok_or(SpecError::BadIndex)?);
@@ -53,7 +72,7 @@ pub(crate) struct Chunks<'a> {
 }
 
 impl<'a> Chunks<'a> {
-    pub(crate) fn parse(bytes: &'a [u8], accounts: &'a [Address]) -> WireResult<Self> {
+    pub(crate) fn parse(bytes: &'a [u8], accounts: &'a [Address]) -> Result<Self, SpecError> {
         let (&[version, a, b], bytes) = bytes.split_first_chunk::<3>().ok_or(SpecError::Truncated)?;
         if version != FORMAT_VERSION {
             return Err(SpecError::UnsupportedVersion);
@@ -67,7 +86,7 @@ impl<'a> Chunks<'a> {
         Ok(Self { bytes, accounts, left })
     }
 
-    fn chunk(&mut self) -> WireResult<&'a [u8]> {
+    fn chunk(&mut self) -> Result<&'a [u8], SpecError> {
         let (&tag, rest) = self.bytes.split_first().ok_or(SpecError::Truncated)?;
         self.bytes = rest;
         let chunk = match tag {
@@ -93,7 +112,7 @@ impl<'a> Chunks<'a> {
 }
 
 impl<'a> Iterator for Chunks<'a> {
-    type Item = WireResult<&'a [u8]>;
+    type Item = Result<&'a [u8], SpecError>;
 
     fn next(&mut self) -> Option<Self::Item> {
         if self.bytes.is_empty() && self.left == 0 {

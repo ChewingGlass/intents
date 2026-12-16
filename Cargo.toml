@@ -4,7 +4,6 @@ members = [
     "crates/builders/orca-ticks",
     "crates/builders/privacy-rings",
     "crates/builders/squads",
-    "crates/core/compact-invocation",
     "crates/core/engine",
     "crates/core/guards",
     "crates/core/owner-schemes",

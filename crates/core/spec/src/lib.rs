@@ -40,7 +40,6 @@
 #![cfg_attr(not(test), no_std)]
 #![deny(clippy::integer_division, clippy::print_stdout, clippy::print_stderr)]
 
-#[cfg(not(target_os = "solana"))]
 extern crate alloc;
 
 mod circuit;

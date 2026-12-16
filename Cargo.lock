@@ -2555,7 +2555,6 @@ dependencies = [
 name = "intents-check-call"
 version = "0.1.0"
 dependencies = [
- "intents-compact-invocation",
  "intents-compiler",
  "intents-engine",
  "intents-guards",
@@ -2619,14 +2618,6 @@ dependencies = [
  "solana-transaction",
  "tokio",
  "wincode",
-]
-
-[[package]]
-name = "intents-compact-invocation"
-version = "0.1.0"
-dependencies = [
- "intents-spec",
- "proptest",
 ]
 
 [[package]]
@@ -2868,7 +2859,6 @@ name = "intents-vector-text"
 version = "0.1.0"
 dependencies = [
  "bytemuck",
- "intents-compact-invocation",
  "intents-render",
  "intents-spec",
  "proptest",
@@ -2884,7 +2874,6 @@ dependencies = [
  "base64 0.23.1",
  "bs58",
  "intents-check-call",
- "intents-compact-invocation",
  "intents-compiler",
  "intents-engine",
  "intents-message",
@@ -6757,7 +6746,6 @@ dependencies = [
 name = "squads-builder-layout"
 version = "0.1.0"
 dependencies = [
- "intents-compact-invocation",
  "intents-engine",
  "intents-message",
  "intents-spec",

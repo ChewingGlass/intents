@@ -64,7 +64,7 @@ node devnet/start.mjs --doppler
 | `service` | See the [service source guide](tooling/service/README.md). |
 
 The other packages already separate their subjects or contain one small subject:
-`builder`, `compact-invocation`, `check-call`, `engine`, `guards`, `inner-intent`,
+`builder`, `check-call`, `engine`, `guards`, `inner-intent`,
 `registry-client`, `render`, and `spec`.
 The binary readers retain their existing views and allocation rules.
 

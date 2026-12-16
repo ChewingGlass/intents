@@ -1538,7 +1538,7 @@ builder is `squads-builder` reenters it, so the propose builder refuses it (`ree
 **Wire.** The check's argument is its position, then its segment's length in the low 6 bits of a
 byte whose top 2 bits are its flags (asserted, and whether it holds a rent cap), then a body in the
 form of
-`intents-compact-invocation`, which references the check's accounts (`StoredCheck`,
+`intents_spec::invocation`, which references the check's accounts (`StoredCheck`,
 `squads-builder-layout`). That library, which `squads-builder` owns, also writes Squads' compact
 message. `ResolvedKeys` (`intents-message`) owns the two orders of a message's loaded keys. Each check holds the proposer's expiry, which it passes to `begin_inner_intent`.
 A stated flow verifies each step as its own
@@ -3714,7 +3714,7 @@ Production is a separate project with its own design document.
 1. Critical tier (§2), internal security review, and external audit (§3.4.3) of the service, the
    registry with `begin_intent`, the text verifiers, the scope guard, and every builder. The
    verifiers' audit covers the crates that they run: `intents-vector-text`,
-   `intents-inner-intent`, `intents-compact-invocation`, `intents-render`,
+   `intents-inner-intent`, `intents-spec`, `intents-render`,
    and `intents-owner-schemes` with the signature verifiers that it pins (`brine-ed25519`,
    `solana-ml-dsa`, `fips204`). The audit covers the commit of the verified build
    that deploys.

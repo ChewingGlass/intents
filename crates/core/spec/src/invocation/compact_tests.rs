@@ -1,9 +1,9 @@
 use alloc::format;
 use alloc::vec::Vec;
-use intents_spec::{Address, SpecError};
 use proptest::prelude::*;
 
-use crate::{compact_passed_span, Invocation, VersionIds};
+use super::{compact_passed_span, Invocation, VersionIds};
+use crate::{Address, SpecError};
 
 const INTERFACE: [u8; 70] = [11; 70];
 const IMPLEMENTATION: [u8; 70] = [12; 70];

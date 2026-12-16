@@ -96,7 +96,7 @@ impl CheckCall {
     pub fn compact_passed_span(&self) -> Result<Vec<u8>, String> {
         let accounts = self.accounts.iter().map(|meta| meta.address).collect::<Vec<_>>();
 
-        intents_compact_invocation::compact_passed_span(&self.data, &accounts).map_err(text)
+        intents_spec::invocation::compact_passed_span(&self.data, &accounts).map_err(text)
     }
 
     /// `pda` is the signer input that the calling program signs for by seeds. Every other signer

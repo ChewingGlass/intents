@@ -3,7 +3,7 @@
 
 use alloc::vec::Vec;
 
-use intents_compact_invocation::{document_id, Invocation, PassedSpan, VersionIds, VERSION_DOCUMENT_OFFSET};
+use intents_spec::invocation::{document_id, Invocation, PassedSpan, VersionIds, VERSION_DOCUMENT_OFFSET};
 use intents_spec::{Address as SpecAddress, AddressSource, Implementation, RecipeKind};
 use solana_address::Address;
 use solana_program_error::ProgramError;

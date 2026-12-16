@@ -1,14 +1,13 @@
 use alloc::vec::Vec;
-use intents_spec::builder::IndexedInstructions;
-use intents_spec::invocation::cursor::ByteCursor;
-use intents_spec::invocation::verify_args::{SegmentLayoutView, SEGMENT_LAYOUT_LEN};
-use intents_spec::{Address, SpecError};
 
-use crate::invocation::{compact_parts, CheckParts};
-use crate::{Invocation, VersionIds, WireResult};
+use super::compact::{compact_parts, CheckParts, Invocation, VersionIds};
+use super::cursor::ByteCursor;
+use super::verify_args::{SegmentLayoutView, SEGMENT_LAYOUT_LEN};
+use crate::builder::IndexedInstructions;
+use crate::{Address, SpecError};
 
 /// Replaces the instruction vector with one writable bit per inner account in call order.
-pub fn compact_passed_span(check: &[u8], accounts: &[Address]) -> WireResult<Vec<u8>> {
+pub fn compact_passed_span(check: &[u8], accounts: &[Address]) -> Result<Vec<u8>, SpecError> {
     let parts = CheckParts::read(check)?;
     let field = SpanField::read(parts.args)?;
     let writes = writable_bitmap(IndexedInstructions::parse(field.span)?)?;
@@ -23,7 +22,7 @@ pub struct PassedSpan<'a> {
 }
 
 impl<'a> PassedSpan<'a> {
-    pub(crate) fn new(invocation: &'a Invocation, args: &'a [u8]) -> WireResult<Self> {
+    pub(crate) fn new(invocation: &'a Invocation, args: &'a [u8]) -> Result<Self, SpecError> {
         Ok(Self { invocation, field: SpanField::read(args)? })
     }
 
@@ -35,7 +34,12 @@ impl<'a> PassedSpan<'a> {
         self.field.layout.built()
     }
 
-    pub fn expand(&self, ids: VersionIds<'_>, discriminator: &[u8; 8], instructions: &[u8]) -> WireResult<Vec<u8>> {
+    pub fn expand(
+        &self,
+        ids: VersionIds<'_>,
+        discriminator: &[u8; 8],
+        instructions: &[u8],
+    ) -> Result<Vec<u8>, SpecError> {
         let len = u32::try_from(instructions.len()).map_err(|_| SpecError::TooLarge)?.to_le_bytes();
 
         self.invocation.expand_with(ids, discriminator, &[self.field.before, &len, instructions, self.field.after])
@@ -50,7 +54,7 @@ struct SpanField<'a> {
 }
 
 impl<'a> SpanField<'a> {
-    fn read(args: &'a [u8]) -> WireResult<Self> {
+    fn read(args: &'a [u8]) -> Result<Self, SpecError> {
         let mut reader = ByteCursor::new(args, SpecError::Truncated);
         for _ in 0..3 {
             reader.u32_vec()?;
@@ -67,7 +71,7 @@ impl<'a> SpanField<'a> {
     }
 }
 
-fn writable_bitmap(instructions: IndexedInstructions<'_>) -> WireResult<Vec<u8>> {
+fn writable_bitmap(instructions: IndexedInstructions<'_>) -> Result<Vec<u8>, SpecError> {
     let mut bytes = Vec::new();
     let mut mask = 1u8;
 
