@@ -147,6 +147,17 @@ pub struct ScopeAuthorityChangeV1 {
     pub new_authority: Address,
 }
 
+#[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
+pub struct ScopeDelayChangeV1 {
+    pub scope: Address,
+    pub hours: u16,
+}
+
+#[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
+pub struct ScopeChangeCancelV1 {
+    pub scope: Address,
+}
+
 /// One administration change. Its borsh tag is the byte after the discriminator, and each
 /// implementation document states it as a literal, so a new variant goes at the end.
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
@@ -170,6 +181,8 @@ pub enum AdminChangeV1<'a> {
     SetScopeMaximumAge(ScopeAgeChangeV1),
     SetScopeGuard(ScopeGuardChangeV1),
     SetScopeAuthority(ScopeAuthorityChangeV1),
+    SetScopeLoosenDelay(ScopeDelayChangeV1),
+    CancelScopeChange(ScopeChangeCancelV1),
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
@@ -214,6 +227,10 @@ pub fn build_admin_v1(ctx: &mut Context<BuildAdminV1>, args: BuildAdminV1Args<'_
         }
         AdminChangeV1::SetScopeGuard(change) => builder::change_scope::set_guard(&mut build, authority, change),
         AdminChangeV1::SetScopeAuthority(change) => builder::change_scope::set_authority(&mut build, authority, change),
+        AdminChangeV1::SetScopeLoosenDelay(change) => {
+            builder::change_scope::set_loosen_delay(&mut build, authority, change)
+        }
+        AdminChangeV1::CancelScopeChange(change) => builder::change_scope::cancel_change(&mut build, authority, change),
     };
 
     finish(built, build)

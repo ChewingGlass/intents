@@ -20,9 +20,11 @@ use crate::builder::accounts::{push_instruction_with, REGISTRY};
 use crate::builder::refusal::{Refusal, Stop};
 use crate::builder::scope_entries::{compile, CompiledEntries};
 use crate::state::owned_data;
+use crate::state::scope_change::SCOPE_CHANGE_SEED;
 use crate::{
-    CreateScopeArgs, NarrowScopeArgs, ScopeAgeChangeV1, ScopeAuthorityChangeV1, ScopeCreationV1, ScopeGuardArgs,
-    ScopeGuardChangeV1, ScopeLockChangeV1, ScopeNarrowingV1, ScopeReplacement, ScopeWideningV1,
+    CreateScopeArgs, NarrowScopeArgs, ScopeAgeChangeV1, ScopeAuthorityChangeV1, ScopeChangeCancelV1, ScopeCreationV1,
+    ScopeDelayChangeV1, ScopeGuardArgs, ScopeGuardChangeV1, ScopeLockChangeV1, ScopeNarrowingV1, ScopeReplacement,
+    ScopeWideningV1,
 };
 
 type Built = core::result::Result<(), Stop>;
@@ -50,7 +52,7 @@ pub fn widen(build: &mut Build<'_>, authority: &Address, change: &ScopeWideningV
 
     let data = crate::instruction::ScopeWiden { args: entries.args }.data();
 
-    push_change(build, authority, &change.scope, &entries.version_accounts, &data)
+    push_loosening(build, authority, &change.scope, &entries.version_accounts, &data)
 }
 
 pub fn narrow(build: &mut Build<'_>, authority: &Address, change: &ScopeNarrowingV1) -> Built {
@@ -88,7 +90,7 @@ pub fn set_maximum_age(build: &mut Build<'_>, authority: &Address, change: &Scop
     build.output_bytes(format!("{}", stored.header.maximum_age.get()).as_bytes())?;
     let data = crate::instruction::ScopeSetMaximumAge { seconds: change.seconds }.data();
 
-    push_change(build, authority, &change.scope, &[], &data)
+    push_loosening(build, authority, &change.scope, &[], &data)
 }
 
 pub fn set_guard(build: &mut Build<'_>, authority: &Address, change: &ScopeGuardChangeV1) -> Built {
@@ -103,7 +105,23 @@ pub fn set_guard(build: &mut Build<'_>, authority: &Address, change: &ScopeGuard
 
     build.output_bytes(previous.unwrap_or("none".into()).as_bytes())?;
 
-    push_change(build, authority, &change.scope, &[], &crate::instruction::ScopeSetGuard { guard }.data())
+    push_loosening(build, authority, &change.scope, &[], &crate::instruction::ScopeSetGuard { guard }.data())
+}
+
+pub fn set_loosen_delay(build: &mut Build<'_>, authority: &Address, change: &ScopeDelayChangeV1) -> Built {
+    let Some(stored) = StoredScope::read(build, &change.scope)? else { return Ok(()) };
+
+    build.output_bytes(format!("{}", stored.header.loosen_delay_hours.get()).as_bytes())?;
+    let data = crate::instruction::ScopeSetLoosenDelay { hours: change.hours }.data();
+
+    push_loosening(build, authority, &change.scope, &[], &data)
+}
+
+pub fn cancel_change(build: &mut Build<'_>, authority: &Address, change: &ScopeChangeCancelV1) -> Built {
+    let pending = build.program_address(&[SCOPE_CHANGE_SEED, change.scope.as_ref()], &REGISTRY)?;
+    let accounts = crate::accounts::CancelScopeChange { scope: change.scope, authority: *authority, pending };
+
+    push_instruction_with(build, &accounts, &[], &crate::instruction::ScopeCancelChange {}.data())
 }
 
 pub fn set_authority(build: &mut Build<'_>, authority: &Address, change: &ScopeAuthorityChangeV1) -> Built {
@@ -123,6 +141,21 @@ fn push_change(
     data: &[u8],
 ) -> Built {
     let accounts = crate::accounts::ChangeScope { scope: *scope, authority: *authority, system_program: SYSTEM };
+
+    push_instruction_with(build, &accounts, versions, data)
+}
+
+/// A change that waits for the scope's loosening delay when it loosens the scope.
+fn push_loosening(
+    build: &mut Build<'_>,
+    authority: &Address,
+    scope: &Address,
+    versions: &[Address],
+    data: &[u8],
+) -> Built {
+    let pending = build.program_address(&[SCOPE_CHANGE_SEED, scope.as_ref()], &REGISTRY)?;
+    let accounts =
+        crate::accounts::LoosenScope { scope: *scope, authority: *authority, system_program: SYSTEM, pending };
 
     push_instruction_with(build, &accounts, versions, data)
 }

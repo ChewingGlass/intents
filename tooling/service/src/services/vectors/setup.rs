@@ -9,7 +9,7 @@ use intents_client::json::{base58, base64};
 use intents_client::message::{MessageVersion, WireMessage};
 use intents_planner::{AccountMeta, Budget, Instruction, Transaction};
 use intents_registry_client::{find_program_address, instruction_discriminator};
-use intents_spec::scope::{GUARD_CONFIG_SEED, GUARD_COUNTER_SEED, SCOPE_SEED};
+use intents_spec::scope::{GUARD_CONFIG_SEED, GUARD_COUNTER_SEED, SCOPE_CHANGE_SEED, SCOPE_SEED};
 use intents_spec::vector_identity::{VectorIdentityTail, VectorScope};
 use intents_spec::{AccountRole, Address, REGISTRY_PROGRAM};
 
@@ -123,7 +123,7 @@ impl ScopeSetup {
                 .map_err(|error| refused(error.to_string()))?;
             stages.push(vec![self.configure(config, limit)]);
             let guard = GuardAccounts { program: GUARD, config, counter };
-            finish.extend([guard_registration(self.payer, self.scope, self.wallet, guard), self.attach(config)]);
+            finish.extend([guard_registration(self.payer, self.scope, self.wallet, guard), self.attach(config)?]);
         }
 
         finish.push(self.authority());
@@ -146,8 +146,15 @@ impl ScopeSetup {
         }
     }
 
-    fn attach(&self, config: Address) -> Instruction {
-        self.change([&instruction_discriminator("scope_set_guard")[..], &[1], &GUARD.0, &config.0].concat())
+    /// `scope_set_guard` names the scope's pending loosening, which it reads when it removes a guard.
+    fn attach(&self, config: Address) -> Result<Instruction, ServiceError> {
+        let pending = find_program_address(&[SCOPE_CHANGE_SEED, &self.scope.0], &REGISTRY_PROGRAM)
+            .map_err(|error| refused(error.to_string()))?;
+        let mut instruction =
+            self.change([&instruction_discriminator("scope_set_guard")[..], &[1], &GUARD.0, &config.0].concat());
+        instruction.accounts.push(write(pending));
+
+        Ok(instruction)
     }
 
     fn authority(&self) -> Instruction {

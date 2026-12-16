@@ -1,0 +1,46 @@
+{
+  "spec": "intents@1",
+  "kind": "interface",
+  "id": "chewing.glass/scope.cancelChange",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "chewing.glass/intents.scope.cancelChange": [
+        "1.0.0"
+      ]
+    }
+  },
+  "inputs": [
+    {
+      "name": "authority",
+      "type": "address",
+      "signer": true
+    },
+    {
+      "name": "scope",
+      "type": "address"
+    }
+  ],
+  "outputs": [],
+  "display": "Cancel the pending loosening of scope {inputs.scope}",
+  "keywords": [
+    "timelock",
+    "cancel"
+  ],
+  "postConditions": [
+    {
+      "noOtherOutflows": {
+        "from": "{inputs.authority}"
+      }
+    }
+  ],
+  "examples": [
+    {
+      "inputs": {
+        "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"
+      },
+      "sentence": "Cancel the pending loosening of scope 9WzD…AWWM"
+    }
+  ]
+}

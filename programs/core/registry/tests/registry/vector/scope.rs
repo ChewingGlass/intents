@@ -1,8 +1,9 @@
-use anchor_lang::InstructionData;
+use anchor_lang::{Discriminator, InstructionData};
 use intents_program_testing::definitions;
 use intents_spec::scope::{Scope, ScopeLock, ScopeOp, SCOPE_SEED};
 use intents_spec::BaseType;
 use registry::instruction as ix;
+use registry::state::scope_change::SCOPE_CHANGE_SEED;
 use registry::{CreateScopeArgs, NarrowScopeArgs, RegistryError, ScopeEntryArgs, ScopeLimitArgs, ScopeReplacement};
 
 use super::*;
@@ -48,26 +49,44 @@ impl Scopes {
         send(&mut setup.svm, &[instruction], &[&self.admin])
     }
 
+    /// Sends `change` as `signer`. A change that can loosen the scope also names the pending account.
     pub(crate) fn change(
         &self,
         setup: &mut Setup,
         change: impl InstructionData,
         signer: &Keypair,
     ) -> Result<TransactionMetadata, Failure> {
-        let instruction = Instruction {
-            program_id: registry::ID,
-            accounts: vec![
-                AccountMeta::new(self.key, false),
-                AccountMeta::new(signer.pubkey(), true),
-                AccountMeta::new_readonly(Address::default(), false),
-                AccountMeta::new_readonly(setup.published.accounts.interface_version, false),
-                AccountMeta::new_readonly(setup.published.accounts.implementation_version, false),
-            ],
-            data: change.data(),
-        };
+        let data = change.data();
+        let pending = loosens(&data).then(|| AccountMeta::new(self.pending(), false));
+        let versions = [setup.published.accounts.interface_version, setup.published.accounts.implementation_version];
+        let accounts = [
+            AccountMeta::new(self.key, false),
+            AccountMeta::new(signer.pubkey(), true),
+            AccountMeta::new_readonly(Address::default(), false),
+        ]
+        .into_iter()
+        .chain(pending)
+        .chain(versions.map(|version| AccountMeta::new_readonly(version, false)))
+        .collect();
+        let instruction = Instruction { program_id: registry::ID, accounts, data };
 
         send(&mut setup.svm, &[instruction], &[signer])
     }
+
+    pub(crate) fn pending(&self) -> Address {
+        Address::find_program_address(&[SCOPE_CHANGE_SEED, self.key.as_ref()], &registry::ID).0
+    }
+}
+
+fn loosens(data: &[u8]) -> bool {
+    [
+        ix::ScopeWiden::DISCRIMINATOR,
+        ix::ScopeSetMaximumAge::DISCRIMINATOR,
+        ix::ScopeSetGuard::DISCRIMINATOR,
+        ix::ScopeSetLoosenDelay::DISCRIMINATOR,
+    ]
+    .iter()
+    .any(|discriminator| data.starts_with(discriminator))
 }
 
 pub(crate) fn install(setup: &mut Setup, owner: Keypair, scope: Address) -> Result<(), Failure> {

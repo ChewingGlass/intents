@@ -7,6 +7,8 @@ use crate::region::Region;
 use crate::{Address, SpecError, ValueType};
 
 pub const SCOPE_SEED: &[u8] = b"scope";
+/// The seed of the registry account that holds a scope's pending loosening, after the scope address.
+pub const SCOPE_CHANGE_SEED: &[u8] = b"scope_change";
 
 /// The seeds of a wallet's own scope, before the bump. The indexed scope has three seeds, so the two forms never
 /// share an address.
@@ -140,7 +142,8 @@ impl<'a> GuardedScratch<'a> {
 pub struct ScopeHeader {
     pub version: u8,
     pub lock: u8,
-    pub reserved: [u8; 2],
+    /// The hours that a loosening of an editable scope waits before it applies. Zero applies it at once.
+    pub loosen_delay_hours: PodU16,
     pub creator: Address,
     pub index: PodU16,
     pub authority: Address,
@@ -225,7 +228,7 @@ const _: () = {
     assert!(core::mem::align_of::<ScopeHeader>() == 1);
     assert!(core::mem::offset_of!(ScopeHeader, version) == 0);
     assert!(core::mem::offset_of!(ScopeHeader, lock) == 1);
-    assert!(core::mem::offset_of!(ScopeHeader, reserved) == 2);
+    assert!(core::mem::offset_of!(ScopeHeader, loosen_delay_hours) == 2);
     assert!(core::mem::offset_of!(ScopeHeader, creator) == 4);
     assert!(core::mem::offset_of!(ScopeHeader, index) == 36);
     assert!(core::mem::offset_of!(ScopeHeader, authority) == 38);
@@ -309,7 +312,7 @@ impl<'a> Scope<'a> {
         }
 
         let header: &ScopeHeader = region.fixed(8)?;
-        if header.version != SCOPE_VERSION || header.reserved != [0; 2] {
+        if header.version != SCOPE_VERSION {
             return Err(SpecError::UnsupportedVersion);
         }
 
@@ -390,9 +393,15 @@ mod tests {
         }
 
         #[test]
-        fn a_scope_round_trips(index in any::<u16>(), authority in any::<[u8; 32]>(), age in 120u32..=2_592_000) {
+        fn a_scope_round_trips(
+            index in any::<u16>(),
+            authority in any::<[u8; 32]>(),
+            age in 120u32..=2_592_000,
+            delay in any::<u16>(),
+        ) {
             let header = ScopeHeader {
                 version: SCOPE_VERSION,
+                loosen_delay_hours: PodU16::new(delay),
                 index: PodU16::new(index),
                 authority: Address(authority),
                 maximum_age: PodU32::new(age),

@@ -27,13 +27,18 @@ impl Configure {
 #[access_control(next.validate(), ctx.accounts.require_scope(next))]
 pub fn configure(ctx: &mut Context<Configure>, next: &ConfigV1) -> Result<()> {
     let header = ctx.accounts.scope.header()?;
-    let lock = header.lock().map_err(|_| ProgramError::InvalidAccountData)?;
+    let guard = header.guard().map_err(|_| ProgramError::InvalidAccountData)?;
+    let config = &mut ctx.accounts.config;
+    let in_force = guard.is_some_and(|target| target.config == address(config.account()));
+    let lock = effective_lock(
+        header.lock().map_err(|_| ProgramError::InvalidAccountData)?,
+        header.loosen_delay_hours.get(),
+        in_force,
+    );
     require!(lock != ScopeLock::Frozen, ProgramError::Immutable);
 
     // `init_if_needed` leaves a new config zeroed, and a stored config always has a version.
-    let config = &mut ctx.accounts.config;
     if config.version == 0 {
-        let guard = header.guard().map_err(|_| ProgramError::InvalidAccountData)?;
         require!(may_create_config(lock, guard, &address(config.account())), ProgramError::Immutable);
     } else {
         require!(lock == ScopeLock::Editable || next.no_wider_than(config)?, ProgramError::Immutable);
@@ -42,6 +47,16 @@ pub fn configure(ctx: &mut Context<Configure>, next: &ConfigV1) -> Result<()> {
     **config = *next;
 
     Ok(())
+}
+
+/// An editable scope with a loosening delay only narrows the config that its guard names. A wider
+/// config waits for the delay in the registry: the authority removes the guard, changes the config,
+/// and adds the guard again, which is a tightening.
+fn effective_lock(lock: ScopeLock, loosen_delay_hours: u16, in_force: bool) -> ScopeLock {
+    match (lock, loosen_delay_hours > 0 && in_force) {
+        (ScopeLock::Editable, true) => ScopeLock::NarrowOnly,
+        (lock, _) => lock,
+    }
 }
 
 /// A scope that names this config as its guard refuses every span while the config is missing. Under
@@ -70,6 +85,14 @@ mod tests {
         assert!(may_create_config(ScopeLock::NarrowOnly, None, &CONFIG));
         assert!(may_create_config(ScopeLock::NarrowOnly, guard(SpecAddress([6; 32])), &CONFIG));
         assert!(!may_create_config(ScopeLock::NarrowOnly, guard(CONFIG), &CONFIG));
+    }
+
+    #[test]
+    fn a_loosening_delay_narrows_only_the_config_in_force() {
+        assert_eq!(effective_lock(ScopeLock::Editable, 24, true), ScopeLock::NarrowOnly);
+        assert_eq!(effective_lock(ScopeLock::Editable, 24, false), ScopeLock::Editable);
+        assert_eq!(effective_lock(ScopeLock::Editable, 0, true), ScopeLock::Editable);
+        assert_eq!(effective_lock(ScopeLock::Frozen, 24, true), ScopeLock::Frozen);
     }
 
     #[test]

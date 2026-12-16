@@ -261,3 +261,38 @@ fn set_authority_hands_the_scope_to_the_new_authority() {
     assert!(text.contains(&format!("to {next} as {vault}, in place of {vault}")), "{text}");
     assert_eq!(changes.stored(&scope).unwrap().header.authority.0, next.to_bytes());
 }
+
+#[test]
+fn set_loosen_delay_lengthens_at_once_and_a_shorter_delay_waits() {
+    let mut changes = ScopeChanges::new(scope_definitions!("setLoosenDelay")).unwrap();
+    let scope = changes.payer_scope(vec![]).unwrap();
+    let vault = changes.vault();
+    let delay = |hours: u16| format!(r#"{{"authority":"{vault}","scope":"{scope}","hours":"{hours}"}}"#);
+    let text = changes.run("setLoosenDelay", &delay(24)).unwrap();
+
+    assert!(text.contains("to 24 hours") && text.contains("in place of 0 hours"), "{text}");
+    assert_eq!(changes.stored(&scope).unwrap().header.loosen_delay_hours.get(), 24);
+    changes.run("setLoosenDelay", &delay(1)).unwrap();
+    assert_eq!(changes.stored(&scope).unwrap().header.loosen_delay_hours.get(), 24);
+    let early = changes.run("setLoosenDelay", &delay(1)).unwrap_err();
+    assert!(early.is(registry::RegistryError::ScopeChangeNotReady), "{early}");
+}
+
+#[test]
+fn cancel_change_clears_the_pending_loosening() {
+    let mut changes = ScopeChanges::new(scope_definitions!("cancelChange")).unwrap();
+    let scope = changes.payer_scope(vec![]).unwrap();
+    let vault = changes.vault();
+    let pending =
+        Address::find_program_address(&[intents_spec::scope::SCOPE_CHANGE_SEED, scope.as_ref()], &registry::ID).0;
+    let discriminator = <registry::state::scope_change::ScopeChangeV1 as anchor_lang::Discriminator>::DISCRIMINATOR;
+    let waiting = [discriminator, &[1], &[0; 7], &[9; 32], &[0; 8]].concat();
+    let account =
+        solana_account::Account { lamports: SOL, data: waiting, owner: registry::ID, executable: false, rent_epoch: 0 };
+    changes.setup.svm.set_account(pending, account).unwrap();
+
+    let text = changes.run("cancelChange", &format!(r#"{{"authority":"{vault}","scope":"{scope}"}}"#)).unwrap();
+    assert!(text.contains(&format!("cancel the pending loosening of scope {scope}")), "{text}");
+    let data = changes.setup.svm.get_account(&pending).unwrap().data;
+    assert_eq!(data.get(16..48), Some(&[0; 32][..]));
+}

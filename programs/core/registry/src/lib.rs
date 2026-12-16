@@ -56,7 +56,7 @@ pub mod registry {
         instructions::scope_create(ctx, args)
     }
 
-    pub fn scope_widen(ctx: &mut Context<ChangeScope>, args: Vec<ScopeEntryArgs>) -> Result<()> {
+    pub fn scope_widen(ctx: &mut Context<LoosenScope>, args: Vec<ScopeEntryArgs>) -> Result<()> {
         instructions::scope_widen(ctx, args)
     }
 
@@ -64,11 +64,11 @@ pub mod registry {
         instructions::scope_narrow(ctx, args)
     }
 
-    pub fn scope_set_maximum_age(ctx: &mut Context<ChangeScope>, seconds: u32) -> Result<()> {
+    pub fn scope_set_maximum_age(ctx: &mut Context<LoosenScope>, seconds: u32) -> Result<()> {
         instructions::scope_set_maximum_age(ctx, seconds)
     }
 
-    pub fn scope_set_guard(ctx: &mut Context<ChangeScope>, guard: Option<ScopeGuardArgs>) -> Result<()> {
+    pub fn scope_set_guard(ctx: &mut Context<LoosenScope>, guard: Option<ScopeGuardArgs>) -> Result<()> {
         instructions::scope_set_guard(ctx, guard)
     }
 
@@ -78,6 +78,14 @@ pub mod registry {
 
     pub fn scope_set_authority(ctx: &mut Context<ChangeScope>, authority: Address) -> Result<()> {
         instructions::scope_set_authority(ctx, authority)
+    }
+
+    pub fn scope_set_loosen_delay(ctx: &mut Context<LoosenScope>, hours: u16) -> Result<()> {
+        instructions::scope_set_loosen_delay(ctx, hours)
+    }
+
+    pub fn scope_cancel_change(ctx: &mut Context<CancelScopeChange>) -> Result<()> {
+        instructions::scope_cancel_change(ctx)
     }
 
     pub fn set_scope_defaults(ctx: &mut Context<SetScopeDefaults>, args: SetScopeDefaultsArgs) -> Result<()> {

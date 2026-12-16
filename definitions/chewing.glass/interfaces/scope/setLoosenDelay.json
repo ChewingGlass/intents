@@ -1,0 +1,68 @@
+{
+  "spec": "intents@1",
+  "kind": "interface",
+  "id": "chewing.glass/scope.setLoosenDelay",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "chewing.glass/intents.scope.setLoosenDelay": [
+        "1.0.0"
+      ]
+    }
+  },
+  "inputs": [
+    {
+      "name": "authority",
+      "type": "address",
+      "signer": true
+    },
+    {
+      "name": "scope",
+      "type": "address"
+    },
+    {
+      "name": "hours",
+      "type": "u16"
+    },
+    {
+      "name": "maxRent",
+      "type": "u64",
+      "display": {
+        "amount": {
+          "mint": "11111111111111111111111111111111"
+        }
+      },
+      "default": "2000000"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "previous",
+      "type": "string"
+    }
+  ],
+  "display": "Set the loosening delay of scope {inputs.scope} to {inputs.hours} hours",
+  "keywords": [
+    "timelock",
+    "delay"
+  ],
+  "postConditions": [
+    {
+      "outflow": {
+        "from": "{inputs.authority}",
+        "mint": "11111111111111111111111111111111",
+        "max": "{inputs.maxRent}"
+      }
+    }
+  ],
+  "examples": [
+    {
+      "inputs": {
+        "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+        "hours": "24"
+      },
+      "sentence": "Set the loosening delay of scope 9WzD…AWWM to 24 hours"
+    }
+  ]
+}

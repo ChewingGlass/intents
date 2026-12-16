@@ -1,0 +1,146 @@
+//! The loosening delay of a scope. A tightening applies at once. A loosening of an editable scope
+//! with a delay applies only when the same change runs again after the delay, and the scope
+//! authority can cancel it before then.
+
+use intents_spec::scope::{Scope, ScopeHeader};
+use registry::instruction as ix;
+use registry::RegistryError;
+
+use super::scope::{capped, entry, Scopes};
+use super::*;
+
+const DELAY_HOURS: u16 = 24;
+const DELAY_SECONDS: i64 = 24 * 3_600;
+
+struct Delayed {
+    setup: Setup,
+    scope: Scopes,
+}
+
+impl Delayed {
+    fn new() -> Result<Self, Failure> {
+        let mut setup = Setup::new(definitions::SYSTEM_TRANSFER)?;
+        let scope = Scopes::new();
+        scope.create(&mut setup, vec![capped(SOL)], 300)?;
+        let mut delayed = Self { setup, scope };
+        delayed.change(ix::ScopeSetLoosenDelay { hours: DELAY_HOURS })?;
+
+        Ok(delayed)
+    }
+
+    fn change(&mut self, change: impl anchor_lang::InstructionData) -> Result<TransactionMetadata, Failure> {
+        self.scope.change(&mut self.setup, change, &self.scope.admin)
+    }
+
+    fn cancel(&mut self) -> Result<TransactionMetadata, Failure> {
+        let instruction = Instruction {
+            program_id: registry::ID,
+            accounts: vec![
+                AccountMeta::new_readonly(self.scope.key, false),
+                AccountMeta::new(self.scope.admin.pubkey(), true),
+                AccountMeta::new(self.scope.pending(), false),
+            ],
+            data: anchor_lang::InstructionData::data(&ix::ScopeCancelChange {}),
+        };
+
+        send(&mut self.setup.svm, &[instruction], &[&self.scope.admin])
+    }
+
+    fn header(&self) -> Result<ScopeHeader, Failure> {
+        let data = self.setup.svm.get_account(&self.scope.key).ok_or_else(|| failure("missing scope".into()))?.data;
+
+        Ok(*Scope::parse(&data).map_err(|error| failure(format!("{error:?}")))?.header)
+    }
+
+    fn entries(&self) -> Result<usize, Failure> {
+        let data = self.setup.svm.get_account(&self.scope.key).ok_or_else(|| failure("missing scope".into()))?.data;
+
+        Ok(Scope::parse(&data).map_err(|error| failure(format!("{error:?}")))?.entries.len())
+    }
+
+    /// Whether a change waits. The pending account holds the zero digest when none does.
+    fn pending(&self) -> bool {
+        let digest = self
+            .setup
+            .svm
+            .get_account(&self.scope.pending())
+            .and_then(|account| account.data.get(16..48).map(<[u8]>::to_vec));
+
+        digest.is_some_and(|digest| digest != [0; 32])
+    }
+
+    fn advance(&mut self, seconds: i64) {
+        let mut clock = self.setup.svm.get_sysvar::<solana_clock::Clock>();
+        clock.unix_timestamp = clock.unix_timestamp.saturating_add(seconds);
+        self.setup.svm.set_sysvar(&clock);
+    }
+}
+
+fn widen() -> ix::ScopeWiden {
+    ix::ScopeWiden { args: vec![entry("org:chewing.glass", vec![])] }
+}
+
+#[test]
+fn a_tightening_applies_at_once_under_a_delay() {
+    let mut delayed = Delayed::new().unwrap();
+    assert_eq!(delayed.header().unwrap().loosen_delay_hours.get(), DELAY_HOURS);
+
+    delayed.change(ix::ScopeSetMaximumAge { seconds: 120 }).unwrap();
+    delayed.change(ix::ScopeSetLoosenDelay { hours: 2 * DELAY_HOURS }).unwrap();
+    let header = delayed.header().unwrap();
+    assert_eq!(header.maximum_age.get(), 120);
+    assert_eq!(header.loosen_delay_hours.get(), 2 * DELAY_HOURS);
+    assert!(!delayed.pending());
+}
+
+#[test]
+fn a_widening_applies_only_when_it_runs_again_after_the_delay() {
+    let mut delayed = Delayed::new().unwrap();
+    delayed.change(widen()).unwrap();
+    assert_eq!(delayed.entries().unwrap(), 1);
+    assert!(delayed.pending());
+
+    delayed.advance(DELAY_SECONDS - 1);
+    let early = delayed.change(widen()).unwrap_err();
+    assert!(early.is(RegistryError::ScopeChangeNotReady), "{early}");
+    assert_eq!(delayed.entries().unwrap(), 1);
+
+    delayed.advance(1);
+    delayed.change(widen()).unwrap();
+    assert_eq!(delayed.entries().unwrap(), 2);
+    assert!(!delayed.pending());
+}
+
+#[test]
+fn the_authority_cancels_a_pending_loosening() {
+    let mut delayed = Delayed::new().unwrap();
+    delayed.change(ix::ScopeSetMaximumAge { seconds: 600 }).unwrap();
+    assert!(delayed.pending());
+
+    delayed.cancel().unwrap();
+    assert!(!delayed.pending());
+    delayed.advance(DELAY_SECONDS);
+    delayed.change(ix::ScopeSetMaximumAge { seconds: 600 }).unwrap();
+    assert_eq!(delayed.header().unwrap().maximum_age.get(), 300);
+    assert!(delayed.pending());
+}
+
+#[test]
+fn a_shorter_delay_and_a_removed_guard_wait_for_the_delay() {
+    let mut delayed = Delayed::new().unwrap();
+    let guard = registry::ScopeGuardArgs { program: scope_guard::ID, config: Address::new_unique() };
+    delayed.change(ix::ScopeSetGuard { guard: Some(guard) }).unwrap();
+    assert!(delayed.header().unwrap().guard_program != Default::default());
+
+    delayed.change(ix::ScopeSetGuard { guard: None }).unwrap();
+    assert!(delayed.header().unwrap().guard_program != Default::default());
+    delayed.change(ix::ScopeSetLoosenDelay { hours: 0 }).unwrap();
+    assert_eq!(delayed.header().unwrap().loosen_delay_hours.get(), DELAY_HOURS);
+
+    delayed.advance(DELAY_SECONDS);
+    delayed.change(ix::ScopeSetLoosenDelay { hours: 0 }).unwrap();
+    assert_eq!(delayed.header().unwrap().loosen_delay_hours.get(), 0);
+    assert!(delayed.setup.svm.get_account(&delayed.scope.pending()).is_none_or(|account| account.lamports == 0));
+    delayed.change(ix::ScopeSetGuard { guard: None }).unwrap();
+    assert_eq!(delayed.header().unwrap().guard_program, Default::default());
+}

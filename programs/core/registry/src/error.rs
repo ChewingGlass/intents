@@ -165,4 +165,6 @@ pub enum RegistryError {
     InvalidScopeLimit,
     #[msg("The scope guard is unavailable")]
     ScopeGuardUnavailable,
+    #[msg("The scope's loosening delay has not passed")]
+    ScopeChangeNotReady,
 }

@@ -1738,6 +1738,17 @@ kind, and a cancellation that the proposal account has no room for.
 A cancel does not read the entries. An owner under a frozen scope with no entries can cancel its
 unsent texts.
 
+**Loosening delay.** The scope header holds a loosening delay in hours, which only the scope's
+authority sets with `scope.setLoosenDelay`. A longer delay applies at once. While the delay is above
+zero, a loosening of an editable scope waits: a widening, a longer maximum message age, a cleared or
+replaced guard, and a shorter delay. The first run of the change records its digest and ready time
+in the scope's pending account, `["scope_change", scope]`. A second run of the same change at or
+after the ready time applies it, and an earlier run refuses. `scope.cancelChange` clears the pending
+change, and a different loosening replaces it. A tightening applies at once. The authority pays the
+pending account's rent when it sets a delay, so a loosening moves no lamports. The scope guard
+narrows only the config that a delayed scope's guard names. A wider config waits for a cleared
+guard. A new scope has no delay.
+
 **Threat model.** This is a Critical change under SDLC §2. The full table and the tests are in the
 [plan](research/vector-text-verifiers.md#threats-specific-to-scopes).
 
@@ -1752,6 +1763,7 @@ unsent texts.
 | The registry admin changes the scope defaults | A change applies only to scopes created later. Each wallet can narrow its scope. |
 | A limit on an amount ignores the mint | An ordered amount limit requires an `==` limit on its mint |
 | A guarded account drops its guard | `narrowOnly` and `frozen` refuse a cleared or replaced guard |
+| One owner text loosens an editable scope | A loosening waits for the scope's delay, and the authority can cancel it |
 
 #### 4.7.3 Bunker admin intents
 
@@ -1767,6 +1779,8 @@ Every change to a bunker is an intent that the owner signs and that the current 
 | `scope.setGuard` | `chewing.glass/intents.scope.setGuard` | The authority | Sets or clears the guard |
 | `scope.setLock` | `chewing.glass/intents.scope.setLock` | The authority | Moves the lock to a stricter value |
 | `scope.setAuthority` | `chewing.glass/intents.scope.setAuthority` | The authority | The authority |
+| `scope.setLoosenDelay` | `chewing.glass/intents.scope.setLoosenDelay` | The authority | The loosening delay |
+| `scope.cancelChange` | `chewing.glass/intents.scope.cancelChange` | The authority | Clears the pending loosening |
 | `guard.schedule` | `chewing.glass/intents.guard.schedule` | System wallet | Starts the delay of an intent digest (4.7.5) |
 | `vector.migrate` | `vector.account.migrate`, `vector.account.migrateOwn` | Vector account | A new key, scope, index or verifier. `migrateOwn` applies when `scope` is absent. |
 | `vector.close`, `vector.closeNonce` | `vector.account.close`, `vector.account.closeNonce` | Vector account | Closes the account or a nonce account |

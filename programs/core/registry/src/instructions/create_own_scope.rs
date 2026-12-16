@@ -40,7 +40,7 @@ pub fn create_own_scope(ctx: &mut Context<CreateOwnScope>) -> Result<()> {
     let header = ScopeHeader {
         version: SCOPE_VERSION,
         lock: u8::from(ScopeLock::Editable),
-        reserved: [0; 2],
+        loosen_delay_hours: PodU16::new(0),
         creator: owner,
         index: PodU16::new(0),
         authority: owner,

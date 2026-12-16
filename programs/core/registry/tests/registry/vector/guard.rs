@@ -83,29 +83,15 @@ impl Guarded {
     }
 
     pub(crate) fn set_rules(&mut self, rules: &[MintRule], timings: &[TimingRule]) -> Result<(), Failure> {
-        self.config.mint_count = u8::try_from(rules.len()).map_err(|error| failure(error.to_string()))?;
-        self.config.timing_count = u8::try_from(timings.len()).map_err(|error| failure(error.to_string()))?;
-        self.config.mints.iter_mut().zip(rules).for_each(|(at, rule)| *at = *rule);
-        self.config.timings.iter_mut().zip(timings).for_each(|(at, timing)| *at = *timing);
+        self.configure(rules, timings)?;
 
         let config = config_address(&self.scope.key);
         let wallet = self.setup.wallet.system_address();
         let counter = counter_address(&self.scope.key, &wallet);
-        let admin = self.scope.admin.pubkey();
-        let scopes = self.scope.key;
-        let configure = guard_ix(
-            [
-                AccountMeta::new(admin, true),
-                AccountMeta::new_readonly(scopes, false),
-                AccountMeta::new(config, false),
-                AccountMeta::new_readonly(Address::default(), false),
-            ],
-            &[scope_guard::CONFIGURE.as_slice(), bytes_of(&self.config)].concat(),
-        );
         let register = guard_ix(
             [
-                AccountMeta::new(admin, true),
-                AccountMeta::new_readonly(scopes, false),
+                AccountMeta::new(self.scope.admin.pubkey(), true),
+                AccountMeta::new_readonly(self.scope.key, false),
                 AccountMeta::new_readonly(config, false),
                 AccountMeta::new_readonly(wallet, false),
                 AccountMeta::new(counter, false),
@@ -113,13 +99,35 @@ impl Guarded {
             ],
             scope_guard::REGISTER,
         );
-        send(&mut self.setup.svm, &[configure, register], &[&self.scope.admin])?;
+        send(&mut self.setup.svm, &[register], &[&self.scope.admin])?;
 
         let guard = Some(registry::ScopeGuardArgs { program: scope_guard::ID, config });
         self.scope.change(&mut self.setup, ix::ScopeSetGuard { guard }, &self.scope.admin)?;
         self.setup.guard = Some([scope_guard::ID, config, counter, wallet]);
 
         Ok(())
+    }
+
+    /// Creates or replaces the guard's config of the scope.
+    fn configure(&mut self, rules: &[MintRule], timings: &[TimingRule]) -> Result<TransactionMetadata, Failure> {
+        self.config.mint_count = u8::try_from(rules.len()).map_err(|error| failure(error.to_string()))?;
+        self.config.timing_count = u8::try_from(timings.len()).map_err(|error| failure(error.to_string()))?;
+        self.config.mints = [MintRule::zeroed(); scope_guard::state::MAX_MINTS];
+        self.config.timings = [TimingRule::zeroed(); scope_guard::state::MAX_TIMINGS];
+        self.config.mints.iter_mut().zip(rules).for_each(|(at, rule)| *at = *rule);
+        self.config.timings.iter_mut().zip(timings).for_each(|(at, timing)| *at = *timing);
+
+        let configure = guard_ix(
+            [
+                AccountMeta::new(self.scope.admin.pubkey(), true),
+                AccountMeta::new_readonly(self.scope.key, false),
+                AccountMeta::new(config_address(&self.scope.key), false),
+                AccountMeta::new_readonly(Address::default(), false),
+            ],
+            &[scope_guard::CONFIGURE.as_slice(), bytes_of(&self.config)].concat(),
+        );
+
+        send(&mut self.setup.svm, &[configure], &[&self.scope.admin])
     }
 
     fn send_sol(&mut self, lamports: u64, fee: Option<NonZeroU64>) -> Result<TransactionMetadata, Failure> {
@@ -175,6 +183,18 @@ fn the_breaker_refuses_a_second_send_until_the_window_decays() {
     assert!(error.is(scope_guard::GuardError::SpendLimit), "{error}");
     guarded.advance_seconds(20);
     guarded.send_sol(800_000_000, None).unwrap();
+}
+
+#[test]
+fn a_loosening_delay_lets_the_guard_config_only_narrow() {
+    let mut guarded = Guarded::new(definitions::SYSTEM_TRANSFER).unwrap();
+    guarded.set_rules(&[cap(Address::default(), SOL)], &[]).unwrap();
+    let delay = ix::ScopeSetLoosenDelay { hours: 24 };
+    guarded.scope.change(&mut guarded.setup, delay, &guarded.scope.admin).unwrap();
+
+    let wider = guarded.configure(&[cap(Address::default(), 2 * SOL)], &[]).unwrap_err();
+    assert!(wider.error.contains("Immutable"), "{wider}");
+    guarded.configure(&[cap(Address::default(), 500_000_000)], &[]).unwrap();
 }
 
 #[test]

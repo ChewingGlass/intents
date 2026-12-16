@@ -11,6 +11,7 @@ pub mod index;
 pub mod labels;
 pub mod organization;
 pub mod scope;
+pub mod scope_change;
 pub mod scratch;
 pub mod validated;
 pub mod version;

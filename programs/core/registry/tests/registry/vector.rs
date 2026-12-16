@@ -40,6 +40,7 @@ mod relay_outflow;
 mod rent;
 pub(crate) mod scope;
 mod scope_changes;
+mod scope_delay;
 mod signature;
 mod text_length;
 
