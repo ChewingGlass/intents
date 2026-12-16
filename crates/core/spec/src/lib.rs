@@ -122,7 +122,7 @@ pub use value_type::{BaseType, ValueType};
 /// The stored layout of each document: the fixed parts, the entry types, and the integers they
 /// hold. A view returns these entries in place. A writer, such as the compiler, lays them out.
 pub mod wire {
-    pub use crate::circuit::CircuitDocV1;
+    pub use crate::circuit::CircuitDoc;
     pub use crate::document::{DocumentHeaderV1, DocumentIdV1, DocumentKind, SemverV1, MAGIC, SPEC_VERSION};
     pub use crate::implementation::{
         AccountFlags, AccountV1, AppliesV1, Discriminator, DocumentRefV1, InstructionV1, OutputBindingV1, SegmentV1,

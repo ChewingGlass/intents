@@ -1,19 +1,16 @@
-//! Lays out a document: the fixed part, then each table in the order that the caller adds it, then
-//! the pool.
+//! The pool and the address table that a compile fills before the derived builder lays out the
+//! document.
 //!
-//! An offset, a count, or an index that does not fit its field marks the writer as overflowed, and
-//! [`Writer::finish`] then returns [`Overflow`] in place of the bytes. A value that does not fit
-//! therefore never reaches a document, whichever limit the compiler forgets to check.
-
-use bytemuck::{bytes_of, cast_slice, Pod};
+//! An offset or an index that does not fit its field marks the pool or the table as overflowed,
+//! and it then returns [`Overflow`] in place of its entries. A value that does not fit therefore
+//! never reaches a document, whichever limit the compiler forgets to check.
 
 use intents_spec::layout::ImplementationAddresses;
-use intents_spec::wire::{DocumentHeaderV1, DocumentKind, PodU16, PoolRefV1};
-use intents_spec::{Address, Range, Table, Text};
+use intents_spec::{Address, Range, Text};
 
 pub use intents_spec::layout::Overflow;
 
-/// The first overflow, which [`Writer::finish`] reports.
+/// The first overflow.
 #[derive(Clone, Copy, Debug, Default)]
 struct Overflowed(Option<Overflow>);
 
@@ -96,66 +93,6 @@ impl AddressTable {
     }
 }
 
-pub struct Writer {
-    bytes: Vec<u8>,
-    fixed_len: usize,
-    overflowed: Overflowed,
-}
-
-impl Writer {
-    pub fn new<Fixed: Pod>() -> Self {
-        let fixed_len = core::mem::size_of::<Fixed>();
-
-        Self { bytes: vec![0; fixed_len], fixed_len, overflowed: Overflowed::default() }
-    }
-
-    pub fn table<T: bytemuck::NoUninit>(&mut self, entries: &[T]) -> Table<T> {
-        let table = Table::new(
-            self.overflowed.u16(self.bytes.len(), "a table offset"),
-            self.overflowed.u8(entries.len(), "a table's count"),
-        );
-        self.bytes.extend_from_slice(cast_slice(entries));
-
-        table
-    }
-
-    /// The pool, and any offset into it that did not fit.
-    pub fn pool(&mut self, pool: &Pool) -> PoolRefV1 {
-        self.overflowed.0 = self.overflowed.0.or(pool.overflowed.0);
-        let range = PoolRefV1 {
-            offset: PodU16::new(self.overflowed.u16(self.bytes.len(), "the pool's offset")),
-            len: PodU16::new(self.overflowed.u16(pool.bytes.len(), "the pool's length")),
-        };
-        self.bytes.extend_from_slice(&pool.bytes);
-
-        range
-    }
-
-    pub fn header(&mut self, kind: DocumentKind) -> DocumentHeaderV1 {
-        let header = DocumentHeaderV1::new(kind, self.bytes.len());
-        let fallback = DocumentHeaderV1 { kind: kind.into(), ..DocumentHeaderV1::default() };
-
-        header.unwrap_or_else(|_| {
-            self.overflowed.0 = self.overflowed.0.or(Some(Overflow("the body's length")));
-            fallback
-        })
-    }
-
-    /// Writes the fixed part over the zeros at the start, and returns the document, or the first
-    /// field that a value did not fit.
-    pub fn finish<Fixed: Pod>(mut self, fixed: &Fixed) -> Result<Vec<u8>, Overflow> {
-        if let Some(overflow) = self.overflowed.0 {
-            return Err(overflow);
-        }
-
-        if let Some(start) = self.bytes.get_mut(..self.fixed_len) {
-            start.copy_from_slice(bytes_of(fixed));
-        }
-
-        Ok(self.bytes)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -167,13 +104,5 @@ mod tests {
         assert_eq!(table.index(Address([1; 32])), 0);
         assert_eq!(table.index(Address([2; 32])), 1);
         assert_eq!(table.index(Address([1; 32])), 0);
-    }
-
-    #[test]
-    fn a_count_that_does_not_fit_fails_the_document() {
-        let mut writer = Writer::new::<[u8; 4]>();
-        writer.table(&[0u8; 256]);
-
-        assert_eq!(writer.finish(&[0u8; 4]), Err(Overflow("a table's count")));
     }
 }

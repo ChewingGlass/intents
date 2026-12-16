@@ -32,7 +32,8 @@ pub struct IntentDoc {
 #[cfg(test)]
 mod tests {
     use super::IntentDoc;
-    use crate::layout::describe;
+    use crate::layout::{describe, Builder, Overflow};
+    use crate::{DocumentIdV1, IntentFlags, Text};
 
     const SNAPSHOT: &str = include_str!("layout.txt");
     const SNAPSHOT_PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/src/intent/layout.txt");
@@ -43,6 +44,19 @@ mod tests {
         let layout = describe(IntentDoc::LAYOUT);
 
         assert_eq!(layout, SNAPSHOT, "after a deliberate change, run `cargo test -p intents-spec -- --ignored bless`");
+    }
+
+    #[test]
+    fn a_count_that_does_not_fit_fails_the_build() {
+        let builder = Builder::<IntentDoc> {
+            interface: DocumentIdV1::default(),
+            implementation: DocumentIdV1::default(),
+            flags: IntentFlags::empty(),
+            intent_inputs: &[Text::default(); 256],
+            pool: &[],
+        };
+
+        assert_eq!(builder.build(), Err(Overflow("the count of the intent inputs table")));
     }
 
     #[test]

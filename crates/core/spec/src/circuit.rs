@@ -2,12 +2,11 @@
 //! the proving keys and the prover module by hash, and lists where to fetch them. The bytes stay off
 //! chain, because a wrong key only makes a proof that fails.
 
-use bytemuck::{Pod, Zeroable};
-
 use crate::code::wire_code;
-use crate::document::{CheckedPart, DocumentView, FixedPart, NamedPart};
-use crate::layout::Checked;
-use crate::{DocumentHeaderV1, DocumentIdV1, DocumentKind, PoolRefV1, ShieldedProtocol, SpecError, Table, Text};
+use crate::document::{CheckedPart, DocumentView, NamedPart};
+use crate::layout::{Checked, Reserved};
+use crate::limits::{SOURCES, TEMPLATE_BYTES};
+use crate::{document, DocumentHeaderV1, DocumentIdV1, PoolRefV1, ShieldedProtocol, SpecError, Table, Text};
 
 wire_code! {
     #[derive(bytemuck::CheckedBitPattern, bytemuck::NoUninit)]
@@ -16,11 +15,13 @@ wire_code! {
     }
 }
 
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
-pub struct CircuitDocV1 {
+/// A circuit. This struct is the fixed part as it is stored. `circuit_layout.txt` beside it lists
+/// each field's offset and size, and a test keeps the two equal.
+#[document(kind = Circuit)]
+pub struct CircuitDoc {
     pub header: DocumentHeaderV1,
     pub id: DocumentIdV1,
+    #[text(max = TEMPLATE_BYTES)]
     pub name: Text,
     pub protocol: Checked<ShieldedProtocol, 1>,
     pub proof_system: Checked<ProofSystem, 1>,
@@ -30,23 +31,18 @@ pub struct CircuitDocV1 {
     /// The SHA-256 of the WebAssembly prover, or zeros while the protocol has none.
     pub module: [u8; 32],
     /// URLs that serve the keys and the module, as pool ranges.
+    #[table(max = SOURCES)]
     pub sources: Table<Text>,
     pub pool: PoolRefV1,
+    pub reserved: Reserved<8>,
 }
 
 /// A circuit document that `parse` validated, borrowed from its bytes.
-pub type Circuit<'a> = DocumentView<'a, CircuitDocV1>;
+pub type Circuit<'a> = DocumentView<'a, CircuitDoc>;
 
-impl FixedPart for CircuitDocV1 {
-    const KIND: DocumentKind = DocumentKind::Circuit;
-
-    fn pool(&self) -> PoolRefV1 {
-        self.pool
-    }
-}
-
-impl CheckedPart for CircuitDocV1 {
+impl CheckedPart for CircuitDoc {
     fn validate(circuit: &Circuit<'_>) -> Result<(), SpecError> {
+        circuit.check_layout()?;
         crate::name::check_id_part(circuit.name()?)?;
         circuit.protocol()?;
         circuit.proof_system()?;
@@ -55,7 +51,7 @@ impl CheckedPart for CircuitDocV1 {
     }
 }
 
-impl NamedPart for CircuitDocV1 {
+impl NamedPart for CircuitDoc {
     fn id(&self) -> &DocumentIdV1 {
         &self.id
     }
@@ -82,10 +78,6 @@ impl<'a> Circuit<'a> {
     pub fn module(&self) -> Option<&'a [u8; 32]> {
         (self.fixed().module != [0; 32]).then_some(&self.fixed().module)
     }
-
-    pub fn sources(&self) -> Result<&'a [Text], SpecError> {
-        self.table(self.fixed().sources)
-    }
 }
 
 #[cfg(test)]
@@ -93,23 +85,25 @@ mod tests {
     extern crate std;
 
     use super::*;
+    use crate::layout::{describe, Builder};
+
+    const SNAPSHOT: &str = include_str!("circuit_layout.txt");
+    const SNAPSHOT_PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/src/circuit_layout.txt");
 
     /// A circuit with `proof_system`, named `name`, and no sources.
     fn circuit(name: &[u8], proof_system: u8) -> std::vec::Vec<u8> {
-        let fixed_len = core::mem::size_of::<CircuitDocV1>();
-        let total = fixed_len.checked_add(name.len()).unwrap();
-        let len = |value: usize| crate::PodU16::new(u16::try_from(value).unwrap());
-        let fixed = CircuitDocV1 {
-            header: DocumentHeaderV1::new(DocumentKind::Circuit, total).unwrap(),
+        let builder = Builder::<CircuitDoc> {
+            id: DocumentIdV1::default(),
             name: Text::new(0, u16::try_from(name.len()).unwrap()),
             protocol: Checked::new(ShieldedProtocol::PrivacyRings),
             proof_system: Checked::from_bytes([proof_system]),
-            sources: Table::new(u16::try_from(fixed_len).unwrap(), 0),
-            pool: PoolRefV1 { offset: len(fixed_len), len: len(name.len()) },
-            ..Default::default()
+            proving_keys: [0; 32],
+            module: [0; 32],
+            sources: &[],
+            pool: name,
         };
 
-        [bytemuck::bytes_of(&fixed), name].concat()
+        builder.build().unwrap()
     }
 
     /// `parse` runs the circuit's own checks.
@@ -122,8 +116,17 @@ mod tests {
         assert!(circuit_of(b"Not An Id", 1).is_err());
     }
 
+    /// A change to the layout changes which circuits parse, so the snapshot pins it.
     #[test]
-    fn layout_is_pinned() {
-        assert_eq!(core::mem::size_of::<CircuitDocV1>(), 8 + 70 + 4 + 2 + 64 + 3 + 4);
+    fn the_layout_matches_its_snapshot() {
+        let layout = describe(CircuitDoc::LAYOUT);
+
+        assert_eq!(layout, SNAPSHOT, "after a deliberate change, run `cargo test -p intents-spec -- --ignored bless`");
+    }
+
+    #[test]
+    #[ignore = "writes the layout snapshot"]
+    fn bless_the_layout_snapshot() {
+        std::fs::write(SNAPSHOT_PATH, describe(CircuitDoc::LAYOUT)).unwrap();
     }
 }

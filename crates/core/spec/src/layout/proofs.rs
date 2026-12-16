@@ -7,13 +7,13 @@ use bytemuck::{CheckedBitPattern, NoUninit};
 
 use super::{Checked, Table, Text};
 use crate::region::Region;
+use crate::wire::{CircuitDoc, ImplementationDoc, InstructionV1, IntentDoc, StepV1};
 use crate::wire::{Display, InputOrOutput, IntentCheckV1, InterfaceDoc, InterfaceReadV1, PostCondition};
-use crate::wire::{ImplementationDoc, InstructionV1, IntentDoc, StepV1};
 use crate::ShieldedProtocol;
 use crate::{
     AddressSource, Applies, ComputeNode, Encoding, EventType, LandedSource, NameAddress, ProofSystem, Segment,
 };
-use crate::{Implementation, InputSource, Intent, Interface, RecipeKind, ValueRef, ValueType};
+use crate::{Circuit, Implementation, InputSource, Intent, Interface, RecipeKind, ValueRef, ValueType};
 
 /// A read of `N` symbolic bytes as an `E` never panics, and a value that it reads writes back the
 /// same bytes, so one value has one encoding.
@@ -162,4 +162,26 @@ fn the_intent_layout_check_never_panics() {
     let Ok(intent) = Intent::read(&bytes) else { return };
 
     let _ = intent.check_layout();
+}
+
+const CIRCUIT_LEN: usize = core::mem::size_of::<CircuitDoc>() + 16;
+
+#[kani::proof]
+#[kani::unwind(64)]
+fn the_circuit_accessors_stay_inside_the_bytes() {
+    let bytes: [u8; CIRCUIT_LEN] = kani::any();
+    let Ok(circuit) = Circuit::read(&bytes) else { return };
+
+    check(circuit.sources(), &bytes);
+    check(circuit.name(), &bytes);
+    check(circuit.text(Text::from_bytes(kani::any())), &bytes);
+}
+
+#[kani::proof]
+#[kani::unwind(64)]
+fn the_circuit_layout_check_never_panics() {
+    let bytes: [u8; CIRCUIT_LEN] = kani::any();
+    let Ok(circuit) = Circuit::read(&bytes) else { return };
+
+    let _ = circuit.check_layout();
 }

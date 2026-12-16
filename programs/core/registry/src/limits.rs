@@ -17,7 +17,7 @@ pub fn check_implementation(implementation: &Implementation<'_>) -> Result<()> {
 }
 
 pub fn check_circuit(circuit: &Circuit<'_>) -> Result<()> {
-    within(intents_spec::limits::check_circuit(circuit))
+    within(circuit.check_limits())
 }
 
 fn within(checked: core::result::Result<(), LimitError>) -> Result<()> {

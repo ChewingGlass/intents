@@ -1,12 +1,10 @@
 //! The limits of `DESIGN.md` 4.9. The compiler and the registry's `publish` both check them here,
 //! so the two cannot disagree. A document that needs more uses a builder.
 //!
-//! A derived kind checks its limits with the `check_limits` that its declaration generates. Each
-//! other check destructures every fixed part with no `..`, so a table that a later version adds
-//! does not compile until it has a limit.
+//! Each kind checks its limits with the `check_limits` that its declaration generates, so a table
+//! that a later version adds does not compile until it has a limit.
 
-use crate::wire::CircuitDocV1;
-use crate::{Circuit, Implementation, PoolRefV1, SpecError, Text};
+use crate::{Implementation, PoolRefV1, SpecError, Text};
 
 pub const DOCUMENT_BYTES: usize = 10_000;
 pub const POOL_BYTES: usize = 4_096;
@@ -93,10 +91,6 @@ impl Bound {
     }
 }
 
-pub(crate) fn check_all(bounds: impl IntoIterator<Item = Bound>) -> Result<(), LimitError> {
-    bounds.into_iter().try_for_each(Bound::check)
-}
-
 pub fn check_implementation(implementation: &Implementation<'_>) -> Result<(), LimitError> {
     implementation.check_limits()?;
 
@@ -111,26 +105,6 @@ pub fn check_implementation_hints(implementation: &Implementation<'_>) -> Result
         .outcomes()?
         .iter()
         .try_for_each(|outcome| Bound::text("bytes of an outcome's message", &outcome.message, TEMPLATE_BYTES).check())
-}
-
-pub fn check_circuit(circuit: &Circuit<'_>) -> Result<(), LimitError> {
-    let CircuitDocV1 {
-        header: _,
-        id: _,
-        name,
-        protocol: _,
-        proof_system: _,
-        proving_keys: _,
-        module: _,
-        sources,
-        pool,
-    } = circuit.fixed();
-
-    check_all([
-        Bound::text("bytes of the name", name, TEMPLATE_BYTES),
-        Bound::table("sources", sources.count(), SOURCES),
-        Bound::pool(pool),
-    ])
 }
 
 #[cfg(test)]

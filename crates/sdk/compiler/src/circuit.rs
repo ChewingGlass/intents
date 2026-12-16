@@ -1,7 +1,8 @@
 //! The circuit document (`DESIGN.md`, 4.17): `{ "protocol", "proofSystem", "provingKeys", "module",
 //! "sources" }`. A shielded recipe names one at its exact version.
 
-use intents_spec::wire::{CircuitDocV1, DocumentIdV1, DocumentKind, SemverV1};
+use intents_spec::layout::Builder;
+use intents_spec::wire::{CircuitDoc, DocumentIdV1, SemverV1};
 use intents_spec::{Circuit, ProofSystem, ShieldedProtocol};
 use serde_json::Value;
 
@@ -11,7 +12,7 @@ use crate::envelope::{parse_json, read_envelope, root};
 use crate::id::Id;
 use crate::limits;
 use crate::reader::{list, Node, Object, Sink};
-use crate::writer::{Pool, Writer};
+use crate::writer::Pool;
 
 /// The protocols and proof systems that a circuit can name, by their JSON names.
 pub(crate) const PROTOCOLS: [(&str, ShieldedProtocol); 1] = [("privacy-rings", ShieldedProtocol::PrivacyRings)];
@@ -52,23 +53,28 @@ fn read_circuit(value: &Value, catalog: &Catalog, sink: &mut Sink) -> Option<Com
     let source_refs: Vec<_> = sources?.iter().map(|source| pool.add(source.as_bytes())).collect();
     limits::check(sink, "", "bytes in the pool", pool.len(), limits::POOL_BYTES);
 
-    let mut writer = Writer::new::<CircuitDocV1>();
-    let fixed = CircuitDocV1 {
-        id: envelope.document_id,
-        name,
-        protocol: protocol?.into(),
-        proof_system: proof_system?.into(),
-        proving_keys: proving_keys?,
-        module: module.unwrap_or(Some([0; 32]))?,
-        sources: writer.table(&source_refs),
-        pool: writer.pool(&pool),
-        ..CircuitDocV1::default()
-    };
-    let header = writer.header(DocumentKind::Circuit);
-    let bytes = limits::written(writer.finish(&CircuitDocV1 { header, ..fixed }), sink)?;
+    let protocol = protocol?;
+    let proof_system = proof_system?;
+    let proving_keys = proving_keys?;
+    let module = module.unwrap_or(Some([0; 32]))?;
+    let built = pool.bytes().and_then(|pool| {
+        let builder = Builder::<CircuitDoc> {
+            id: envelope.document_id,
+            name,
+            protocol: protocol.into(),
+            proof_system: proof_system.into(),
+            proving_keys,
+            module,
+            sources: &source_refs,
+            pool,
+        };
+
+        builder.build()
+    });
+    let bytes = limits::written(built, sink)?;
 
     match Circuit::parse(&bytes) {
-        Ok(circuit) => limits::check_spec(intents_spec::limits::check_circuit(&circuit), sink),
+        Ok(circuit) => limits::check_spec(circuit.check_limits(), sink),
         Err(error) => {
             sink.push(Diagnostic::new(Code::Internal, "", format!("the compiled circuit does not parse: {error}")))
         }
@@ -78,7 +84,7 @@ fn read_circuit(value: &Value, catalog: &Catalog, sink: &mut Sink) -> Option<Com
         id: envelope.id,
         version: envelope.version,
         document_id: envelope.document_id,
-        protocol: protocol?,
+        protocol,
         bytes,
     })
 }

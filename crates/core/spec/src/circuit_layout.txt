@@ -1,0 +1,11 @@
+   0   8 header: value
+   8  70 id: value
+  78   4 name: text, max 256 bytes
+  82   1 protocol: value
+  83   1 proof_system: value
+  84  32 proving_keys: value
+ 116  32 module: value
+ 148   3 sources: table of Text (4 bytes), max 8
+           0   4 raw: PoolRefV1
+ 151   4 pool: value
+ 155   8 reserved: value
