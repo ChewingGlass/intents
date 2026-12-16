@@ -10,10 +10,7 @@ use crate::state::organization::OrganizationV1;
 /// implementation whose index no longer parses.
 #[derive(Accounts)]
 pub struct Unapprove {
-    #[account(
-        constraint = organization.authorizes(&interface_index.header()?.approve_authority, authority.address())
-            @ RegistryError::WrongAuthority
-    )]
+    #[account(address = interface_index.approve_authority(&organization)? @ RegistryError::WrongAuthority)]
     pub authority: Signer,
     #[account(address = interface_index.header()?.organization @ RegistryError::WrongAccount)]
     pub organization: Account<OrganizationV1>,

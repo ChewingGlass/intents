@@ -16,10 +16,7 @@ use crate::state::{close, spec_address, stored_version, version};
 // warning.
 #[instruction(_args: VersionArgs)]
 pub struct Remove {
-    #[account(
-        constraint = organization.authorizes(&index.header()?.update_authority, authority.address())
-            @ RegistryError::WrongAuthority
-    )]
+    #[account(address = index.update_authority(&organization)? @ RegistryError::WrongAuthority)]
     pub authority: Signer,
     #[account(address = index.header()?.organization @ RegistryError::WrongAccount)]
     pub organization: Account<OrganizationV1>,

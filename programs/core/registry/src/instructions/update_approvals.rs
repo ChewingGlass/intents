@@ -9,10 +9,7 @@ use crate::state::wire::PodBool;
 /// which resolves an authority of `Address::default()`.
 #[derive(Accounts)]
 pub struct UpdateApprovals {
-    #[account(
-        constraint = organization.authorizes(&index.header()?.approve_authority, authority.address())
-            @ RegistryError::WrongAuthority
-    )]
+    #[account(address = index.approve_authority(&organization)? @ RegistryError::WrongAuthority)]
     pub authority: Signer,
     #[account(address = index.header()?.organization @ RegistryError::WrongAccount)]
     pub organization: Account<OrganizationV1>,

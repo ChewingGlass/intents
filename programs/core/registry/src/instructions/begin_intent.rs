@@ -15,11 +15,8 @@ pub struct BeginIntent {
     #[account(constraint = fee_payer.is_signer() && fee_payer.is_writable() @ RegistryError::FeePayerNotSigner)]
     pub fee_payer: UncheckedAccount,
     pub rent_payer: UncheckedAccount,
+    #[account(address = implementation_index.header()?.interface @ RegistryError::WrongAccount)]
     pub interface_index: InterfaceIndex,
-    #[account(
-        constraint = implementation_index.header()?.interface == *interface_index.address()
-            @ RegistryError::WrongAccount
-    )]
     pub implementation_index: ImplementationIndex,
     pub interface_version: InterfaceVersion,
     pub implementation_version: ImplementationVersion,

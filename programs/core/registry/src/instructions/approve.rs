@@ -13,20 +13,13 @@ use crate::state::organization::OrganizationV1;
 pub struct Approve {
     #[account(mut)]
     pub payer: Signer,
-    #[account(
-        constraint = organization.authorizes(&interface_index.header()?.approve_authority, authority.address())
-            @ RegistryError::WrongAuthority
-    )]
+    #[account(address = interface_index.approve_authority(&organization)? @ RegistryError::WrongAuthority)]
     pub authority: Signer,
     #[account(address = interface_index.header()?.organization @ RegistryError::WrongAccount)]
     pub organization: Account<OrganizationV1>,
-    #[account(mut)]
+    #[account(mut, address = implementation_index.header()?.interface @ RegistryError::WrongAccount)]
     pub interface_index: InterfaceIndex,
-    #[account(
-        mut,
-        constraint = implementation_index.header()?.interface == *interface_index.address()
-            @ RegistryError::WrongAccount
-    )]
+    #[account(mut)]
     pub implementation_index: ImplementationIndex,
     pub system_program: Program<System>,
 }

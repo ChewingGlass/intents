@@ -13,6 +13,7 @@ use intents_spec::wire::DocumentKind;
 use pinocchio::account::{Ref, RefMut};
 
 use crate::error::RegistryError;
+use crate::state::organization::OrganizationV1;
 use crate::state::validated::{Layout, Validated};
 use crate::state::wire::{PodBool, PodU32, PodU64, SemverV1};
 use crate::state::{compare_versions, owned_data, owned_fixed_mut};
@@ -243,6 +244,16 @@ impl<T: IndexLayout> Validated<T> {
 
     pub fn kind(&self) -> Result<DocumentKind> {
         DocumentKind::try_from(self.header()?.kind).map_err(|_| RegistryError::WrongAccount.into())
+    }
+
+    /// `organization` must be the index's own. It resolves a stored `Address::default()`.
+    pub fn update_authority(&self, organization: &OrganizationV1) -> Result<Address> {
+        Ok(*organization.resolve(&self.header()?.update_authority))
+    }
+
+    /// `organization` must be the index's own. It resolves a stored `Address::default()`.
+    pub fn approve_authority(&self, organization: &OrganizationV1) -> Result<Address> {
+        Ok(*organization.resolve(&self.header()?.approve_authority))
     }
 }
 
