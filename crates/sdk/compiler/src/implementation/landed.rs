@@ -79,8 +79,8 @@ impl Build<'_, '_> {
 
                 match (value, account) {
                     (value, _) if Place::EventProgram.allows(value) => Some(value),
-                    (ValueRef::Account(_), Some(AddressSource::Static { address })) => {
-                        Some(ValueRef::ImplementationAddress(Index::new(address)))
+                    (ValueRef::Account(_), Some(AddressSource::Static { address, .. })) => {
+                        Some(ValueRef::ImplementationAddress(address))
                     }
                     _ => {
                         self.sink.push(
@@ -141,7 +141,7 @@ impl Build<'_, '_> {
             return None;
         };
 
-        self.read_binding(node, field.clone()).map(|source| LandedV1::new(output, source))
+        self.read_binding(node, field.clone()).map(|source| LandedV1::new(Index::new(output), source))
     }
 
     fn read_binding(&mut self, node: &Node<'_>, output: Field) -> Option<LandedSource> {
@@ -172,7 +172,7 @@ impl Build<'_, '_> {
             return None;
         };
 
-        Some(LandedSource::Sum { event, path: self.read_paths(&field, event, output)? })
+        Some(LandedSource::Sum { event: Index::new(event), path: self.read_paths(&field, event, output)? })
     }
 
     pub(super) fn read_event_name(&mut self, node: &Node<'_>) -> Option<u8> {
@@ -272,8 +272,8 @@ impl Build<'_, '_> {
         let (owner, mint) = (owner?, mint?);
 
         Some(match decrease.unwrap_or(false) {
-            true => LandedSource::Decrease { owner, mint },
-            false => LandedSource::Increase { owner, mint },
+            true => LandedSource::decrease(owner, mint),
+            false => LandedSource::increase(owner, mint),
         })
     }
 
@@ -403,7 +403,7 @@ mod tests {
         let [shares, assets] = implementation.landed().unwrap() else { panic!("two bindings") };
 
         assert_eq!(interface.landed_outputs().unwrap().len(), 2);
-        assert!(matches!(shares.source(), Ok(LandedSource::Sum { event: 0, .. })));
+        assert!(matches!(shares.source(), Ok(LandedSource::Sum { event, .. }) if event == intents_spec::Index::new(0)));
         let Ok(LandedSource::Sum { path, .. }) = assets.source() else { panic!("a sum binding") };
         assert_eq!(implementation.text(path).unwrap(), b"tokenToDeposit+crankFundsToDeposit");
     }

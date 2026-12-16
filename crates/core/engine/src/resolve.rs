@@ -8,7 +8,7 @@ use intents_spec::ComputeNode;
 use intents_spec::Range;
 #[cfg(not(target_os = "solana"))]
 use intents_spec::StatedSigners;
-use intents_spec::{Address, AddressSource, Segment, SpecError};
+use intents_spec::{Address, AddressSource, NameAddress, Segment, SpecError};
 
 use crate::documents::Documents;
 use crate::pda::{self, ASSOCIATED_TOKEN_PROGRAM, MAX_SEEDS};
@@ -219,6 +219,7 @@ impl Documents<'_> {
                 let Segment::AccountBytes { account, .. } = segment.decode()? else {
                     continue;
                 };
+                let account = u8::from(account);
 
                 if addresses.get(account).is_some_and(|address| chain.account(address).is_none()) {
                     missing.insert_address(account, addresses);
@@ -231,11 +232,15 @@ impl Documents<'_> {
         for node in self.implementation.compute_nodes()? {
             let account = match node.node()? {
                 ComputeNode::Field { account, .. }
-                | ComputeNode::Exists(account)
-                | ComputeNode::Rent { sysvar: account, .. } => account,
-                ComputeNode::Value(_)
-                | ComputeNode::Len(_)
-                | ComputeNode::Binary { .. }
+                | ComputeNode::Exists { account, .. }
+                | ComputeNode::Rent { sysvar: account, .. } => u8::from(account),
+                ComputeNode::Value { .. }
+                | ComputeNode::Len { .. }
+                | ComputeNode::Add { .. }
+                | ComputeNode::Sub { .. }
+                | ComputeNode::Equals { .. }
+                | ComputeNode::And { .. }
+                | ComputeNode::Or { .. }
                 | ComputeNode::MulDiv { .. }
                 | ComputeNode::Select { .. }
                 | ComputeNode::Ensure { .. } => continue,
@@ -253,9 +258,9 @@ impl Documents<'_> {
 impl<C: Chain> Context<'_, C> {
     fn derive(&self, account: &AccountV1, index: u8) -> Result<Derived, EngineError> {
         match account.address()? {
-            AddressSource::Value(value) => self.address(value).copied().map(Derived::plain),
-            AddressSource::Static { address } => self.static_address(address).copied().map(Derived::plain),
-            AddressSource::Pda { program, seeds } => self.pda(self.address(program)?, seeds, index),
+            AddressSource::Value { value, .. } => self.address(value).copied().map(Derived::plain),
+            AddressSource::Static { address, .. } => self.static_address(address).copied().map(Derived::plain),
+            AddressSource::Pda { program, seeds, .. } => self.pda(self.address(program)?, seeds, index),
             AddressSource::Ata { owner, mint, token_program } => {
                 let [owner, mint, token_program] =
                     [owner, mint, token_program].map(|value| self.address(value)).map(|address| address.copied());
@@ -263,11 +268,12 @@ impl<C: Chain> Context<'_, C> {
 
                 self.program_address(&pda::ata_seeds(&owner, &mint, &token_program), &ASSOCIATED_TOKEN_PROGRAM, index)
             }
-            AddressSource::AccountBytes { account, owner, offset } => {
+            AddressSource::AccountBytes { account, owner, offset, .. } => {
                 let data = self.account_data(account, owner)?;
-                let bytes = data.get(usize::from(offset)..).and_then(<[u8]>::first_chunk::<32>);
+                let bytes = data.get(usize::from(offset.get())..).and_then(<[u8]>::first_chunk::<32>);
+                let short = EngineError::ShortData { account: u8::from(account) };
 
-                bytes.map(|bytes| Derived::plain(Address(*bytes))).ok_or(EngineError::ShortData { account })
+                bytes.map(|bytes| Derived::plain(Address(*bytes))).ok_or(short)
             }
         }
     }
@@ -276,7 +282,7 @@ impl<C: Chain> Context<'_, C> {
     /// plan states the bump of a name.
     pub(crate) fn name_address(&self, name: &NameV1) -> Result<Address, EngineError> {
         match name.address()? {
-            AddressSource::Pda { program, seeds } => {
+            NameAddress::Pda { program, seeds } => {
                 let seeds = self.documents.implementation.seeds_in(seeds)?;
                 let mut parts = [Bytes::EMPTY; MAX_SEEDS];
                 let parts = parts.get_mut(..seeds.len()).ok_or(EngineError::BadName)?;
@@ -287,10 +293,7 @@ impl<C: Chain> Context<'_, C> {
 
                 pda::find(parts, self.address(program)?).map(|found| found.address).ok_or(EngineError::BadName)
             }
-            AddressSource::Value(value) => self.address(value).copied(),
-            AddressSource::Static { .. } | AddressSource::Ata { .. } | AddressSource::AccountBytes { .. } => {
-                Err(EngineError::BadName)
-            }
+            NameAddress::Value { value, .. } => self.address(value).copied(),
         }
     }
 

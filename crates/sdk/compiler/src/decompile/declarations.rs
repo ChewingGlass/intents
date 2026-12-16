@@ -24,7 +24,7 @@ impl Document<'_, '_> {
 
     pub(super) fn stated_signers(&self) -> Result<Option<Value>, DecompileError> {
         let Some(signers) = self.view.stated_signers()? else { return Ok(None) };
-        let pda = self.address_source(AddressSource::Pda { program: signers.program, seeds: signers.seeds })?;
+        let pda = self.address_source(AddressSource::pda(signers.program, signers.seeds))?;
         let pda = pda.get("pda").cloned().unwrap_or(Value::Null);
 
         Ok(Some(object([("pda", pda), ("first", Value::from(signers.first.to_string()))])))

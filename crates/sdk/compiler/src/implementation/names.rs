@@ -3,7 +3,7 @@
 //! The address is a value or a program address, as an account's is, and the label names only inputs.
 
 use intents_spec::wire::NameV1;
-use intents_spec::AddressSource;
+use intents_spec::NameAddress;
 
 use super::accounts::Table;
 use super::Build;
@@ -36,14 +36,14 @@ impl Build<'_, '_> {
         });
         object.finish(self.sink);
 
-        match (address, address_node) {
-            (Some(address @ (AddressSource::Value(_) | AddressSource::Pda { .. })), _) => {
+        match (address.map(NameAddress::try_from), address_node) {
+            (Some(Ok(address)), _) => {
                 if let Some(label) = label {
                     let label = self.pool.add(&label);
                     self.names.push(NameV1::new(label, address));
                 }
             }
-            (Some(_), Some(node)) => self.sink.push(
+            (Some(Err(_)), Some(node)) => self.sink.push(
                 Diagnostic::new(Code::InvalidValue, &node.pointer, "a name's address is derived")
                     .help("name an account, such as `{accounts.vault}`, or a `pda`"),
             ),

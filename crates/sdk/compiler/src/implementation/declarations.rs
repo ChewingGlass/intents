@@ -83,7 +83,7 @@ impl Build<'_, '_> {
             return;
         }
 
-        let Some(AddressSource::Pda { program, seeds }) = source else { return };
+        let Some(AddressSource::Pda { program, seeds, .. }) = source else { return };
 
         if !Place::Program.allows(program) {
             let pointer = pda.map_or_else(|| node.pointer.clone(), |pda| pda.pointer);

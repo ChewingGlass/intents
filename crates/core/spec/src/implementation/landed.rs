@@ -6,14 +6,17 @@
 //! binding names a field by its name.
 
 use crate::Entry;
-use bytemuck::{Pod, Zeroable};
+use bytemuck::{CheckedBitPattern, NoUninit, Pod, Zeroable};
 
 #[cfg(not(target_os = "solana"))]
 use super::view::Implementation;
-use crate::layout::{EventFields, EventFilters, Events, Index, OutcomeOutputs, Range};
+use crate::layout::{
+    Checked, EventFields, EventFilters, EventTypes, Events, Index, LandedOutputs, OutcomeOutputs, Range,
+};
+use crate::layout::{Zero, Zero1};
 #[cfg(not(target_os = "solana"))]
-use crate::{code::wire_code, counts::check_index, payload::require_zero, BaseType, Place, SpecError};
-use crate::{Text, ValueRef};
+use crate::{counts::check_index, Place, SpecError};
+use crate::{BaseType, Text, ValueRef};
 
 /// Joins the fields of a binding whose values add up, such as `available+disinvested`.
 pub const PATH_SEPARATOR: u8 = b'+';
@@ -42,26 +45,45 @@ pub struct EventV1 {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Entry)]
 pub struct EventFieldV1 {
     pub name: Text,
-    /// An index of the event types table.
-    pub field_type: u8,
+    pub field_type: Index<EventTypes>,
 }
 
-/// `payload[0]` is the field's `BaseType`. The other bytes are zero.
+/// The type of an event field. A new kind of type is a new variant.
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, CheckedBitPattern, NoUninit)]
+pub enum EventType {
+    /// An integer, a bool, an address, a string, or bytes.
+    Scalar(BaseType) = 1,
+}
+
+const _: () = assert!(core::mem::size_of::<EventType>() == 2);
+
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Entry)]
 pub struct EventTypeV1 {
-    pub kind: u8,
-    pub payload: [u8; 3],
+    pub event_type: Checked<EventType, 2>,
 }
 
-/// A landed output of the interface, by index, and where its value comes from. `payload` holds the
-/// source's data, laid out as `LandedSource` reads it.
+/// Where the value of a landed output comes from. A new source is a new variant.
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, CheckedBitPattern, NoUninit)]
+pub enum LandedSource {
+    /// The fields that `path` joins with `+`, added up over every event that matches.
+    Sum { event: Index<Events>, path: Text } = 1,
+    /// How much a token balance grew, from the transaction's balances before and after.
+    Increase { owner: ValueRef, mint: ValueRef, zero: Zero1 } = 2,
+    /// How much a token balance shrank.
+    Decrease { owner: ValueRef, mint: ValueRef, zero: Zero1 } = 3,
+}
+
+const _: () = assert!(core::mem::size_of::<LandedSource>() == 6);
+
+/// A landed output of the interface, and where its value comes from.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Entry)]
 pub struct LandedV1 {
-    pub output: u8,
-    pub kind: u8,
-    pub payload: [u8; 6],
+    pub output: Index<LandedOutputs>,
+    pub source: Checked<LandedSource, 6>,
 }
 
 /// An outcome matches an event whose field at `path` holds `value`.
@@ -86,45 +108,25 @@ pub struct OutcomeV1 {
     pub outputs: Range<OutcomeOutputs>,
 }
 
-#[cfg(not(target_os = "solana"))]
-wire_code! {
-    pub enum EventTypeKind {
-        /// An integer, a bool, an address, a string, or bytes.
-        Scalar = 1,
+impl LandedSource {
+    pub const fn increase(owner: ValueRef, mint: ValueRef) -> Self {
+        Self::Increase { owner, mint, zero: Zero1(Zero::Zero) }
     }
-}
 
-#[cfg(not(target_os = "solana"))]
-wire_code! {
-    pub enum LandedKind {
-        /// The fields that `path` joins with `+`, added up over every event that matches.
-        Sum = 1,
-        /// How much a token balance grew, from the transaction's balances before and after.
-        Increase = 2,
-        /// How much a token balance shrank.
-        Decrease = 3,
+    pub const fn decrease(owner: ValueRef, mint: ValueRef) -> Self {
+        Self::Decrease { owner, mint, zero: Zero1(Zero::Zero) }
     }
-}
-
-/// A decoded `LandedV1` payload.
-#[cfg(not(target_os = "solana"))]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum LandedSource {
-    Sum { event: u8, path: Text },
-    Increase { owner: ValueRef, mint: ValueRef },
-    Decrease { owner: ValueRef, mint: ValueRef },
 }
 
 #[cfg(not(target_os = "solana"))]
 impl EventTypeV1 {
     pub fn new(base: BaseType) -> Self {
-        Self { kind: EventTypeKind::Scalar.into(), payload: [base.into(), 0, 0] }
+        Self { event_type: Checked::new(EventType::Scalar(base)) }
     }
 
     pub fn decode(&self) -> Result<BaseType, SpecError> {
-        match (EventTypeKind::try_from(self.kind)?, self.payload) {
-            (EventTypeKind::Scalar, [base, 0, 0]) => scalar(BaseType::try_from(base)?),
-            (EventTypeKind::Scalar, _) => Err(SpecError::BadCode),
+        match self.event_type.get()? {
+            EventType::Scalar(base) => scalar(base),
         }
     }
 }
@@ -153,49 +155,18 @@ fn scalar(base: BaseType) -> Result<BaseType, SpecError> {
 
 #[cfg(not(target_os = "solana"))]
 impl LandedV1 {
-    pub fn new(output: u8, source: LandedSource) -> Self {
-        let event_payload = |event: u8, path: Text| {
-            let [offset_low, offset_high, len_low, len_high] = path.to_bytes();
-
-            [event, offset_low, offset_high, len_low, len_high, 0]
-        };
-        let balance_payload = |owner: ValueRef, mint: ValueRef| {
-            let ([owner_source, owner_index], [mint_source, mint_index]) = (owner.to_bytes(), mint.to_bytes());
-
-            [owner_source, owner_index, mint_source, mint_index, 0, 0]
-        };
-        let (kind, payload) = match source {
-            LandedSource::Sum { event, path } => (LandedKind::Sum, event_payload(event, path)),
-            LandedSource::Increase { owner, mint } => (LandedKind::Increase, balance_payload(owner, mint)),
-            LandedSource::Decrease { owner, mint } => (LandedKind::Decrease, balance_payload(owner, mint)),
-        };
-
-        Self { output, kind: kind.into(), payload }
+    pub fn new(output: Index<LandedOutputs>, source: LandedSource) -> Self {
+        Self { output, source: Checked::new(source) }
     }
 
     pub fn source(&self) -> Result<LandedSource, SpecError> {
-        let [first, second, third, fourth, fifth, sixth] = self.payload;
-        let path = Text::from_bytes([second, third, fourth, fifth]);
-        let owner = ValueRef::from_bytes([first, second]);
-        let mint = ValueRef::from_bytes([third, fourth]);
-
-        match LandedKind::try_from(self.kind)? {
-            LandedKind::Sum => require_zero(&[sixth]).map(|()| LandedSource::Sum { event: first, path }),
-            LandedKind::Increase => {
-                require_zero(&[fifth, sixth])?;
-                Ok(LandedSource::Increase { owner: owner?, mint: mint? })
-            }
-            LandedKind::Decrease => {
-                require_zero(&[fifth, sixth])?;
-                Ok(LandedSource::Decrease { owner: owner?, mint: mint? })
-            }
-        }
+        self.source.get()
     }
 }
 
 #[cfg(not(target_os = "solana"))]
 impl<'a> EventLayout<'a> {
-    pub fn event_type(&self, index: u8) -> Result<BaseType, SpecError> {
+    pub fn event_type(&self, index: Index<EventTypes>) -> Result<BaseType, SpecError> {
         self.types.get(usize::from(index)).ok_or(SpecError::BadIndex)?.decode()
     }
 
@@ -273,11 +244,11 @@ impl<'a> Implementation<'a> {
 
     fn check_landed(&self, binding: &LandedV1) -> Result<(), SpecError> {
         let events = self.events()?;
-        let event = |index: u8| events.get(usize::from(index)).ok_or(SpecError::BadIndex);
+        let event = |index: Index<Events>| events.get(usize::from(index)).ok_or(SpecError::BadIndex);
 
         match binding.source()? {
             LandedSource::Sum { event: index, path } => self.check_paths(event(index)?, self.text(path)?),
-            LandedSource::Increase { owner, mint } | LandedSource::Decrease { owner, mint } => {
+            LandedSource::Increase { owner, mint, .. } | LandedSource::Decrease { owner, mint, .. } => {
                 [owner, mint].into_iter().try_for_each(|value| self.check_landed_value(Place::Balance, value))
             }
         }
@@ -337,7 +308,7 @@ impl<'a> Implementation<'a> {
         }
 
         outputs.iter().try_for_each(|binding| match binding.source()? {
-            LandedSource::Sum { event, .. } if event == u8::from(outcome.event) => self.check_landed(binding),
+            LandedSource::Sum { event, .. } if event == outcome.event => self.check_landed(binding),
             LandedSource::Sum { .. } | LandedSource::Increase { .. } | LandedSource::Decrease { .. } => {
                 Err(SpecError::BadRecipe)
             }
@@ -363,8 +334,8 @@ mod tests {
     fn layouts_are_pinned() {
         assert_eq!(size_of::<EventV1>(), 16);
         assert_eq!(size_of::<EventFieldV1>(), 5);
-        assert_eq!(size_of::<EventTypeV1>(), 4);
-        assert_eq!(size_of::<LandedV1>(), 8);
+        assert_eq!(size_of::<EventTypeV1>(), 2);
+        assert_eq!(size_of::<LandedV1>(), 7);
         assert_eq!(size_of::<EventFilterV1>(), 6);
         assert_eq!(size_of::<OutcomeV1>(), 13);
     }
@@ -373,10 +344,7 @@ mod tests {
     fn an_event_type_decodes_back() {
         assert_eq!(EventTypeV1::new(BaseType::U64).decode(), Ok(BaseType::U64));
         assert_eq!(EventTypeV1::new(BaseType::Mint).decode(), Err(SpecError::BadCode));
-        assert_eq!(
-            EventTypeV1 { payload: [BaseType::U64.into(), 1, 0], ..EventTypeV1::new(BaseType::U64) }.decode(),
-            Err(SpecError::BadCode)
-        );
+        assert_eq!(EventTypeV1 { event_type: Checked::from_bytes([2, 4]) }.decode(), Err(SpecError::BadCode));
     }
 
     #[test]
@@ -385,19 +353,11 @@ mod tests {
         let owner = ValueRef::Input(Index::new(0));
         let mint = ValueRef::Output(Index::new(1));
         let sources = [
-            LandedSource::Sum { event: 0, path },
-            LandedSource::Increase { owner, mint },
-            LandedSource::Decrease { owner, mint },
+            LandedSource::Sum { event: Index::new(0), path },
+            LandedSource::increase(owner, mint),
+            LandedSource::decrease(owner, mint),
         ];
 
-        sources.into_iter().for_each(|source| assert_eq!(LandedV1::new(3, source).source(), Ok(source)));
-    }
-
-    #[test]
-    fn landed_and_event_type_codes_are_pinned() {
-        let landed = [LandedKind::Sum, LandedKind::Increase, LandedKind::Decrease].map(u8::from);
-
-        assert_eq!(landed, [1, 2, 3]);
-        assert_eq!(u8::from(EventTypeKind::Scalar), 1);
+        sources.into_iter().for_each(|source| assert_eq!(LandedV1::new(Index::new(3), source).source(), Ok(source)));
     }
 }

@@ -240,8 +240,8 @@ impl<'a> Documents<'a> {
 
         for account in self.implementation.accounts()? {
             match account.address()? {
-                AddressSource::Value(value) => used.add(value),
-                AddressSource::Pda { program, seeds } => {
+                AddressSource::Value { value, .. } => used.add(value),
+                AddressSource::Pda { program, seeds, .. } => {
                     used.add(program);
                     self.implementation.seeds_in(seeds)?.iter().try_for_each(|seed| used.add_segment(seed))?;
                 }
@@ -262,7 +262,7 @@ impl<'a> Documents<'a> {
         // Only a read recipe computes, and no program runs one, so a program never reads a node.
         #[cfg(not(target_os = "solana"))]
         for node in self.implementation.compute_nodes()? {
-            if let intents_spec::ComputeNode::Value(value) = node.node()? {
+            if let intents_spec::ComputeNode::Value { value, .. } = node.node()? {
                 used.add(value);
             }
         }

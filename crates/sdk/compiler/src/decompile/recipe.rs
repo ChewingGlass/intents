@@ -184,8 +184,8 @@ impl Document<'_, '_> {
         let account = self.view.accounts()?.get(usize::from(instruction.program)).ok_or(SpecError::BadIndex)?;
 
         match account.address()? {
-            AddressSource::Static { address } => self.names.address(address),
-            AddressSource::Value(_)
+            AddressSource::Static { address, .. } => self.names.address(address),
+            AddressSource::Value { .. }
             | AddressSource::Pda { .. }
             | AddressSource::Ata { .. }
             | AddressSource::AccountBytes { .. } => {
@@ -202,7 +202,7 @@ impl Document<'_, '_> {
             .map(|binding| {
                 let output = self.names.output(binding.output)?.to_owned();
 
-                Ok((output, Value::from(self.names.account(binding.account.into())?)))
+                Ok((output, Value::from(self.names.account(binding.account)?)))
             })
             .collect::<Result<_, DecompileError>>()?;
 

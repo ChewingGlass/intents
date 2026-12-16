@@ -3,8 +3,10 @@
 use crate::Entry;
 use bytemuck::{Pod, Zeroable};
 
+use super::account::AddressSource;
+use super::segment::Segment;
 use crate::code::wire_code;
-use crate::layout::{Accounts, Index, InstructionAccounts, Range, Segments};
+use crate::layout::{wire_flags, Accounts, Checked, Index, InstructionAccounts, Range, Segments};
 use crate::{Text, ValueRef};
 
 wire_code! {
@@ -58,24 +60,7 @@ impl RecipeKind {
 pub const MAX_TIER: u8 = 3;
 
 wire_code! {
-    pub enum AccountSourceKind {
-        Value = 1,
-        Static = 2,
-        Pda = 3,
-        Ata = 4,
-        AccountBytes = 5,
-    }
-}
-
-wire_code! {
-    pub enum SegmentSourceKind {
-        Literal = 1,
-        Reference = 2,
-        AccountBytes = 3,
-    }
-}
-
-wire_code! {
+    #[derive(bytemuck::CheckedBitPattern, bytemuck::NoUninit)]
     pub enum Encoding {
         U8 = 1,
         U16Le = 2,
@@ -123,10 +108,15 @@ impl AppliesKind {
     }
 }
 
-pub(crate) const ACCOUNT_WRITABLE: u8 = 1;
-pub(crate) const ACCOUNT_SIGNER: u8 = 2;
-/// The account that pays for the stated intent, which a program recipe's builder states.
-pub(crate) const ACCOUNT_STATED_PAYER: u8 = 4;
+wire_flags! {
+    pub struct AccountFlags {
+        WRITABLE = 1,
+        SIGNER = 2,
+        /// The account that pays for the stated intent, which a program recipe's builder states.
+        STATED_PAYER = 4,
+    }
+}
+
 pub(crate) const MAX_ACCOUNT_BYTES: u8 = 32;
 pub(crate) const MAX_DISCRIMINATOR: u8 = 8;
 
@@ -161,24 +151,19 @@ impl AppliesV1 {
 /// The bytes of an extension check's type, as `AppliesV1::discriminator_len` counts them.
 pub const EXTENSION_BYTES: u8 = 2;
 
-/// `payload` holds the source data, laid out as `AddressSource` reads it.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Entry)]
 pub struct AccountV1 {
     pub name: Text,
-    pub flags: u8,
-    pub source: u8,
-    pub payload: [u8; 6],
+    pub flags: AccountFlags,
+    pub address: Checked<AddressSource, 7>,
 }
 
-/// One entry of the segments table or the seeds table. `payload` holds the source data, laid out
-/// as `Segment` reads it.
+/// One entry of the segments table or the seeds table.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Entry)]
 pub struct SegmentV1 {
-    pub source: u8,
-    pub encoding: u8,
-    pub payload: [u8; 6],
+    pub segment: Checked<Segment, 8>,
 }
 
 #[repr(C)]

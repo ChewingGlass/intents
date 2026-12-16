@@ -90,7 +90,7 @@ impl Build<'_, '_> {
             .iter()
             .filter(|account| reaches_value(account))
             .filter_map(|account| match account.address() {
-                Ok(intents_spec::AddressSource::Value(ValueRef::Input(input))) => Some(input.into()),
+                Ok(intents_spec::AddressSource::Value { value: ValueRef::Input(input), .. }) => Some(input.into()),
                 _ => None,
             })
             .collect();

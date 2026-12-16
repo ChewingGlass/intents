@@ -10,14 +10,10 @@ use crate::wire::{
     EventFieldV1, EventTypeV1, EventV1, ImplementationInputKindV1, ReadBindingV1, ReadInputV1, SourcedInputV1,
 };
 use crate::{
-    AccountSourceKind, AccountV1, Address, AppliesV1, DocumentHeaderV1, DocumentKind, Encoding, ImplementationDoc,
-    InputV1, InstructionV1, IntentDocV1, LiteralV1, OutputBindingV1, OutputV1, PodU16, PoolRefV1, PostConditionV1,
-    RecipeKind, SegmentSourceKind, SegmentV1, Table, Text, ValueRef,
+    AccountV1, Address, AddressSource, AppliesV1, DocumentHeaderV1, DocumentKind, Encoding, ImplementationDoc, InputV1,
+    InstructionV1, IntentDocV1, LiteralV1, OutputBindingV1, OutputV1, PodU16, PoolRefV1, PostConditionV1, RecipeKind,
+    Segment, SegmentV1, Table, Text, ValueRef,
 };
-
-const WRITABLE: u8 = 1;
-const SIGNER: u8 = 2;
-const INPUT: u8 = 1;
 
 /// A byte pool that fixtures add text to.
 #[derive(Default)]
@@ -45,7 +41,7 @@ pub(crate) struct Fixture {
     pub(crate) accounts: Vec<AccountV1>,
     pub(crate) seeds: Vec<SegmentV1>,
     pub(crate) instructions: Vec<InstructionV1>,
-    pub(crate) instruction_accounts: Vec<u8>,
+    pub(crate) instruction_accounts: Vec<Index<crate::layout::Accounts>>,
     pub(crate) segments: Vec<SegmentV1>,
     pub(crate) output_bindings: Vec<OutputBindingV1>,
     pub(crate) literals: Vec<LiteralV1>,
@@ -73,14 +69,14 @@ impl Fixture {
         let name = pool.text(b"system.token.transfer");
         let message = pool.text(b"transfer {i3} lamports from {i0} to {i1}");
         let accounts = vec![
-            account(pool.text(b"from"), WRITABLE | SIGNER, AccountSourceKind::Value, [INPUT, 0, 0, 0, 0, 0]),
-            account(pool.text(b"to"), WRITABLE, AccountSourceKind::Value, [INPUT, 1, 0, 0, 0, 0]),
-            account(pool.text(b"systemProgram"), 0, AccountSourceKind::Static, [0; 6]),
+            AccountV1::new(pool.text(b"from"), true, true, AddressSource::value(input_ref(0))),
+            AccountV1::new(pool.text(b"to"), true, false, AddressSource::value(input_ref(1))),
+            AccountV1::new(pool.text(b"systemProgram"), false, false, AddressSource::static_address(Index::new(0))),
         ];
         let discriminator = pool.text(&[2, 0, 0, 0]);
         let segments = vec![
-            segment(SegmentSourceKind::Literal, 0, pool_payload(discriminator)),
-            segment(SegmentSourceKind::Reference, Encoding::U64Le.into(), [INPUT, 3, 0, 0, 0, 0]),
+            SegmentV1::new(Segment::literal(discriminator)),
+            SegmentV1::new(Segment::reference(input_ref(3), Encoding::U64Le)),
         ];
 
         Self {
@@ -98,7 +94,7 @@ impl Fixture {
                 accounts: Range::new(0, 2),
                 segments: Range::new(0, 2),
             }],
-            instruction_accounts: vec![0, 1],
+            instruction_accounts: vec![Index::new(0), Index::new(1)],
             segments,
             output_bindings: Vec::new(),
             literals: Vec::new(),
@@ -319,12 +315,8 @@ impl Writer {
     }
 }
 
-fn account(name: Text, flags: u8, source: AccountSourceKind, payload: [u8; 6]) -> AccountV1 {
-    AccountV1 { name, flags, source: source.into(), payload }
-}
-
-fn segment(source: SegmentSourceKind, encoding: u8, payload: [u8; 6]) -> SegmentV1 {
-    SegmentV1 { source: source.into(), encoding, payload }
+fn input_ref(index: u8) -> ValueRef {
+    ValueRef::Input(Index::new(index))
 }
 
 fn input(name: Text, base: crate::BaseType, flags: u8, amount_mint: ValueRef) -> InputV1 {
@@ -339,12 +331,6 @@ fn input(name: Text, base: crate::BaseType, flags: u8, amount_mint: ValueRef) ->
         flags: crate::InputFlags::from_bits(flags),
         display: crate::layout::Checked::new(display),
     }
-}
-
-fn pool_payload(text: Text) -> [u8; 6] {
-    let [a, b, c, d] = text.to_bytes();
-
-    [a, b, c, d, 0, 0]
 }
 
 fn pod_len(len: usize) -> PodU16 {

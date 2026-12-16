@@ -1,7 +1,8 @@
 //! Reads the value that a `ValueRef` names, as an address or as bytes in an encoding.
 
+use intents_spec::layout::{Accounts, ImplementationAddresses};
 use intents_spec::wire::{OutputV1, SegmentV1};
-use intents_spec::{Address, BaseType, Encoding, PayerRole, Segment, ValueRef, ValueType};
+use intents_spec::{Address, BaseType, Encoding, Index, PayerRole, Segment, ValueRef, ValueType};
 
 use crate::borsh::{output_len, LENGTH_PREFIX};
 use crate::documents::Documents;
@@ -160,7 +161,7 @@ impl<'r, C: Chain> Context<'r, C> {
         stated.ok_or(EngineError::BadInput { input })
     }
 
-    pub(crate) fn static_address(&self, index: u8) -> Result<&'r Address, EngineError> {
+    pub(crate) fn static_address(&self, index: Index<ImplementationAddresses>) -> Result<&'r Address, EngineError> {
         let addresses = self.documents.implementation.implementation_addresses()?;
 
         addresses.get(usize::from(index)).ok_or(BAD_INDEX)
@@ -190,31 +191,37 @@ impl<'r, C: Chain> Context<'r, C> {
 
     pub(crate) fn segment(&self, segment: &SegmentV1) -> Result<Bytes<'r>, EngineError> {
         match segment.decode()? {
-            Segment::Literal(range) => Ok(Bytes::borrowed(self.documents.implementation.text(range)?)),
-            Segment::Reference { value, encoding } => self.encoded(value, encoding),
-            Segment::AccountBytes { account, owner, offset, length } => {
+            Segment::Literal { bytes: range, .. } => Ok(Bytes::borrowed(self.documents.implementation.text(range)?)),
+            Segment::Reference { value, encoding, .. } => self.encoded(value, encoding),
+            Segment::AccountBytes { account, owner, offset, length, .. } => {
                 let data = self.account_data(account, owner)?;
-                let start = usize::from(offset);
-                let end = start.checked_add(usize::from(length)).ok_or(EngineError::ShortData { account })?;
+                let short = EngineError::ShortData { account: u8::from(account) };
+                let start = usize::from(offset.get());
+                let end = start.checked_add(usize::from(length)).ok_or(short)?;
 
-                data.get(start..end).map(Bytes::borrowed).ok_or(EngineError::ShortData { account })
+                data.get(start..end).map(Bytes::borrowed).ok_or(short)
             }
         }
     }
 
     /// The data of an account that the implementation reads, once the owner is the program it names.
-    pub(crate) fn account_data(&self, account: u8, owner: u8) -> Result<&'r [u8], EngineError> {
+    pub(crate) fn account_data(
+        &self,
+        account: Index<Accounts>,
+        owner: Index<ImplementationAddresses>,
+    ) -> Result<&'r [u8], EngineError> {
         let found = self.held_account(account)?;
 
         if found.owner != self.static_address(owner)? {
-            return Err(EngineError::WrongOwner { account });
+            return Err(EngineError::WrongOwner { account: u8::from(account) });
         }
 
         Ok(found.data)
     }
 
     /// Account `account` as the chain holds it, which is the default account when it does not exist.
-    pub(crate) fn held_account(&self, account: u8) -> Result<AccountData<'r>, EngineError> {
+    pub(crate) fn held_account(&self, account: Index<Accounts>) -> Result<AccountData<'r>, EngineError> {
+        let account = u8::from(account);
         let address = self.addresses.get(account).ok_or(EngineError::Unresolved { account })?;
 
         self.chain.account(address).ok_or(EngineError::MissingData { account })

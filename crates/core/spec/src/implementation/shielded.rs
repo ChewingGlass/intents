@@ -93,9 +93,9 @@ impl Implementation<'_> {
 
         for account in self.accounts()? {
             public |= match account.address()? {
-                AddressSource::Value(value) => bit(value)?,
+                AddressSource::Value { value, .. } => bit(value)?,
                 AddressSource::Static { .. } | AddressSource::AccountBytes { .. } => 0,
-                AddressSource::Pda { program, seeds } => bit(program)? | inputs_of(self.seeds_in(seeds)?)?,
+                AddressSource::Pda { program, seeds, .. } => bit(program)? | inputs_of(self.seeds_in(seeds)?)?,
                 AddressSource::Ata { owner, mint, token_program } => bit(owner)? | bit(mint)? | bit(token_program)?,
             };
         }
@@ -109,7 +109,7 @@ fn inputs_of(segments: &[SegmentV1]) -> Result<u64, SpecError> {
         Ok(read
             | match segment.decode()? {
                 Segment::Reference { value, .. } => bit(value)?,
-                Segment::Literal(_) | Segment::AccountBytes { .. } => 0,
+                Segment::Literal { .. } | Segment::AccountBytes { .. } => 0,
             })
     })
 }

@@ -1,4 +1,5 @@
 use intents_spec::wire::{AppliesV1, SemverV1};
+use intents_spec::Index;
 use intents_spec::{AppliesKind, Implementation, Interface, SpecError};
 use serde_json::Value;
 
@@ -60,7 +61,7 @@ pub fn decompile_implementation(
         .iter()
         .map(|name| {
             Ok(object([
-                ("address", document.address_source(name.address()?)?),
+                ("address", document.address_source(name.address()?.into())?),
                 ("label", Value::from(names.template(view.name_label(name)?)?)),
             ]))
         })
@@ -153,7 +154,7 @@ fn extension_hint(account: Value, owner: Value, key: &str, extension: u16) -> Re
 
 fn applies_hint(applies: &AppliesV1, message: Option<&str>, names: &Names<'_>) -> Result<Value, DecompileError> {
     let value = Value::from(names.reference(applies.value.get()?)?);
-    let address = || names.address(applies.owner).map(Value::from);
+    let address = || names.address(Index::new(applies.owner)).map(Value::from);
     let bound = || Value::from(applies.bound().to_string());
 
     let hint = match AppliesKind::try_from(applies.kind)? {
@@ -163,7 +164,7 @@ fn applies_hint(applies: &AppliesV1, message: Option<&str>, names: &Names<'_>) -
 
             sparse_object([
                 ("account", Some(value)),
-                ("owner", Some(Value::from(names.address(applies.owner)?))),
+                ("owner", Some(Value::from(names.address(Index::new(applies.owner))?))),
                 ("discriminator", (!discriminator.is_empty()).then(|| Value::from(hex(discriminator)))),
             ])
         }

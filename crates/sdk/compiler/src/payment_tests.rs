@@ -88,7 +88,7 @@ fn the_private_payment_note_uses_the_recipient_mint_and_amount_inputs() {
 
     let owner = implementation.accounts().unwrap().get(usize::from(*holder)).unwrap();
     assert_eq!(implementation.shielded_entry(0), Ok(Some(ShieldedEntry::Note)));
-    assert_eq!(owner.address(), Ok(AddressSource::Value(TO)));
-    assert_eq!(mint.decode(), Ok(Segment::Reference { value: MINT, encoding: Encoding::Address }));
-    assert_eq!(amount.decode(), Ok(Segment::Reference { value: AMOUNT, encoding: Encoding::U64Le }));
+    assert_eq!(owner.address(), Ok(AddressSource::value(TO)));
+    assert_eq!(mint.decode(), Ok(Segment::reference(MINT, Encoding::Address)));
+    assert_eq!(amount.decode(), Ok(Segment::reference(AMOUNT, Encoding::U64Le)));
 }

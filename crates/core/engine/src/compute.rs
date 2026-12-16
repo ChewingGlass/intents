@@ -5,9 +5,10 @@
 //!
 //! Offchain only: the table of values exceeds the SBF stack frame, and no program reads a quote.
 
+use intents_spec::layout::{Accounts, ComputeNodes, ImplementationAddresses};
 use intents_spec::limits::COMPUTE_NODES;
 use intents_spec::wire::ComputeNodeV1;
-use intents_spec::{Address, BaseType, BinaryOp, ComputeNode, SpecError, ValueRef, ValueType};
+use intents_spec::{Address, BaseType, BinaryNode, BinaryOp, ComputeNode, Index, SpecError, ValueRef, ValueType};
 
 use crate::borsh::LENGTH_PREFIX;
 use crate::rent::{rent_exempt_minimum, RENT_SYSVAR};
@@ -56,33 +57,45 @@ impl<'r, C: Chain> Context<'r, C> {
         entry: &ComputeNodeV1,
         values: &[Result<Computed, EngineError>],
     ) -> Result<Computed, EngineError> {
-        let earlier = |index: u8| *values.get(usize::from(index)).unwrap_or(&Err(EngineError::Compute));
-        let integer = |index: u8| earlier(index)?.integer();
+        let earlier =
+            |index: Index<ComputeNodes>| *values.get(usize::from(index)).unwrap_or(&Err(EngineError::Compute));
+        let integer = |index: Index<ComputeNodes>| earlier(index)?.integer();
+        let node = entry.node()?;
 
-        match entry.node()? {
-            ComputeNode::Value(value) => self.computed_value(value),
-            ComputeNode::Field { account, owner, offset, value_type } => self.field(account, owner, offset, value_type),
-            ComputeNode::Exists(account) => {
+        if let Some(BinaryNode { op, left, right }) = node.as_binary() {
+            return match op {
+                BinaryOp::Equals => Ok(Computed::Integer(u128::from(earlier(left)? == earlier(right)?))),
+                BinaryOp::Add | BinaryOp::Sub | BinaryOp::And | BinaryOp::Or => {
+                    binary(op, integer(left)?, integer(right)?).map(Computed::Integer)
+                }
+            };
+        }
+
+        match node {
+            ComputeNode::Value { value, .. } => self.computed_value(value),
+            ComputeNode::Field { account, owner, offset, value_type } => {
+                self.field(account, owner, offset.get(), value_type)
+            }
+            ComputeNode::Exists { account, .. } => {
                 self.held_account(account).map(|found| Computed::Integer(u128::from(found.lamports != 0)))
             }
-            ComputeNode::Len(value) => self.length(value),
-            ComputeNode::Rent { bytes, sysvar } => self.rent(integer(bytes)?, sysvar).map(Computed::Integer),
-            ComputeNode::Binary { op: BinaryOp::Equals, left, right } => {
-                Ok(Computed::Integer(u128::from(earlier(left)? == earlier(right)?)))
-            }
-            ComputeNode::Binary { op, left, right } => {
-                binary(op, integer(left)?, integer(right)?).map(Computed::Integer)
-            }
-            ComputeNode::MulDiv { a, b, divisor } => {
+            ComputeNode::Len { value, .. } => self.length(value),
+            ComputeNode::Rent { bytes, sysvar, .. } => self.rent(integer(bytes)?, sysvar).map(Computed::Integer),
+            ComputeNode::MulDiv { a, b, divisor, .. } => {
                 mul_div(integer(a)?, integer(b)?, integer(divisor)?).map(Computed::Integer)
             }
-            ComputeNode::Select { condition, then, otherwise } => {
+            ComputeNode::Select { condition, then, otherwise, .. } => {
                 earlier(if integer(condition)? != 0 { then } else { otherwise })
             }
-            ComputeNode::Ensure { condition, value } => match integer(condition)? {
-                0 => Err(EngineError::EnsureFailed { condition }),
+            ComputeNode::Ensure { condition, value, .. } => match integer(condition)? {
+                0 => Err(EngineError::EnsureFailed { condition: u8::from(condition) }),
                 _ => earlier(value),
             },
+            ComputeNode::Add { .. }
+            | ComputeNode::Sub { .. }
+            | ComputeNode::Equals { .. }
+            | ComputeNode::And { .. }
+            | ComputeNode::Or { .. } => Err(EngineError::Compute),
         }
     }
 
@@ -112,12 +125,18 @@ impl<'r, C: Chain> Context<'r, C> {
         }
     }
 
-    fn field(&self, account: u8, owner: u8, offset: u32, value_type: ValueType) -> Result<Computed, EngineError> {
+    fn field(
+        &self,
+        account: Index<Accounts>,
+        owner: Index<ImplementationAddresses>,
+        offset: u32,
+        value_type: ValueType,
+    ) -> Result<Computed, EngineError> {
         if self.held_account(account)?.lamports == 0 {
-            return Err(EngineError::AbsentAccount { account });
+            return Err(EngineError::AbsentAccount { account: u8::from(account) });
         }
 
-        let short = EngineError::ShortData { account };
+        let short = EngineError::ShortData { account: u8::from(account) };
         let len = value_type.fixed_len().ok_or(EngineError::Compute)?;
         let start = usize::try_from(offset).map_err(|_| short)?;
         let end = start.checked_add(len).ok_or(short)?;
@@ -127,9 +146,11 @@ impl<'r, C: Chain> Context<'r, C> {
     }
 
     /// The length of a string or bytes input, which borsh prefixes with a `u32`.
-    fn length(&self, value: u8) -> Result<Computed, EngineError> {
+    fn length(&self, value: Index<ComputeNodes>) -> Result<Computed, EngineError> {
         let nodes = self.documents.implementation.compute_nodes()?;
-        let ComputeNode::Value(reference) = nodes.get(usize::from(value)).ok_or(SpecError::BadIndex)?.node()? else {
+        let ComputeNode::Value { value: reference, .. } =
+            nodes.get(usize::from(value)).ok_or(SpecError::BadIndex)?.node()?
+        else {
             return Err(EngineError::Compute);
         };
 
@@ -150,8 +171,9 @@ impl<'r, C: Chain> Context<'r, C> {
         Ok(Computed::Integer(u128::try_from(len).map_err(|_| EngineError::Compute)?))
     }
 
-    fn rent(&self, bytes: u128, sysvar: u8) -> Result<u128, EngineError> {
-        let address = self.addresses.get(sysvar).ok_or(EngineError::Unresolved { account: sysvar })?;
+    fn rent(&self, bytes: u128, sysvar: Index<Accounts>) -> Result<u128, EngineError> {
+        let index = u8::from(sysvar);
+        let address = self.addresses.get(index).ok_or(EngineError::Unresolved { account: index })?;
         let account = self.held_account(sysvar)?;
 
         if *address != RENT_SYSVAR {

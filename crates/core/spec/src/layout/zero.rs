@@ -21,8 +21,20 @@ pub struct Zero2(pub Zero, pub Zero);
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, CheckedBitPattern, NoUninit)]
+pub struct Zero3(pub Zero, pub Zero, pub Zero);
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, CheckedBitPattern, NoUninit)]
 pub struct Zero4(pub Zero, pub Zero, pub Zero, pub Zero);
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, CheckedBitPattern, NoUninit)]
+pub struct Zero5(pub Zero, pub Zero, pub Zero, pub Zero, pub Zero);
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, CheckedBitPattern, NoUninit)]
 pub struct Zero6(pub Zero, pub Zero, pub Zero, pub Zero, pub Zero, pub Zero);
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, CheckedBitPattern, NoUninit)]
+pub struct Zero7(pub Zero, pub Zero, pub Zero, pub Zero, pub Zero, pub Zero, pub Zero);

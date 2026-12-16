@@ -9,6 +9,7 @@ use super::{Checked, Table, Text};
 use crate::region::Region;
 use crate::wire::{Display, InputOrOutput, IntentCheckV1, InterfaceDoc, InterfaceReadV1, PostCondition};
 use crate::wire::{ImplementationDoc, InstructionV1, StepV1};
+use crate::{AddressSource, ComputeNode, Encoding, EventType, LandedSource, NameAddress, Segment};
 use crate::{Implementation, InputSource, Interface, RecipeKind, ValueRef, ValueType};
 
 /// A read of `N` symbolic bytes as an `E` never panics, and a value that it reads writes back the
@@ -30,6 +31,13 @@ fn each_stored_enum_has_one_encoding() {
     check_one_encoding::<InputOrOutput, 2>();
     check_one_encoding::<PostCondition, 9>();
     check_one_encoding::<RecipeKind, 1>();
+    check_one_encoding::<Encoding, 1>();
+    check_one_encoding::<AddressSource, 7>();
+    check_one_encoding::<NameAddress, 5>();
+    check_one_encoding::<Segment, 8>();
+    check_one_encoding::<ComputeNode, 9>();
+    check_one_encoding::<EventType, 2>();
+    check_one_encoding::<LandedSource, 6>();
 }
 
 /// The bytes that `found` holds lie inside `bytes`.

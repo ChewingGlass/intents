@@ -189,7 +189,7 @@ mod tests {
         let mut fixture = Fixture::system_transfer();
         assert_eq!(check_implementation(&Implementation::parse(&fixture.build()).unwrap()), Ok(()));
 
-        fixture.instruction_accounts = vec![0; INSTRUCTION_ACCOUNTS + 1];
+        fixture.instruction_accounts = vec![crate::Index::new(0); INSTRUCTION_ACCOUNTS + 1];
         let bytes = fixture.build();
         let error = check_implementation(&Implementation::parse(&bytes).unwrap());
 

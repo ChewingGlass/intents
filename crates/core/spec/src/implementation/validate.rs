@@ -4,7 +4,7 @@
 //! checks what they hold, off chain.
 
 use super::account::AddressSource;
-use super::names::NameV1;
+use super::names::{NameAddress, NameV1};
 use super::segment::Segment;
 use super::shielded::ShieldedEntry;
 use super::view::Implementation;
@@ -14,11 +14,7 @@ use super::wire::{
 use super::ImplementationDoc;
 use crate::counts::{check_index, Counts};
 use crate::post_condition::check_post_condition;
-use crate::wire::{
-    ComputeNodeV1, EventFieldV1, EventFilterV1, EventTypeV1, EventV1, ImplementationInputKindV1, LandedV1, OutcomeV1,
-    ReadBindingV1, ReadInputV1,
-};
-use crate::{InputTable, PostConditionV1, SpecError, Stater, Text, ValueRef};
+use crate::{InputTable, PostConditionV1, SpecError, Stater, ValueRef};
 
 impl<'a> Implementation<'a> {
     /// Reads an implementation with the checks of `publish`, which skip what the client hints hold.
@@ -72,30 +68,7 @@ impl<'a> Implementation<'a> {
         self.validate_declarations(counts)?;
         self.validate_stated_signers(counts)?;
         self.validate_implementation_inputs()?;
-        self.names()?.iter().try_for_each(|name| self.check_name(counts, name))?;
-        self.check_hint_tables()
-    }
-
-    /// Each client-hint table lies inside the document.
-    fn check_hint_tables(&self) -> Result<(), SpecError> {
-        let fixed = self.fixed();
-
-        self.table::<Text>(fixed.applies_messages)?;
-        self.table::<EventV1>(fixed.events)?;
-        self.table::<EventFieldV1>(fixed.event_fields)?;
-        self.table::<EventTypeV1>(fixed.event_types)?;
-        self.table::<LandedV1>(fixed.landed)?;
-        self.table::<EventFilterV1>(fixed.event_filters)?;
-        self.table::<OutcomeV1>(fixed.outcomes)?;
-        self.table::<LandedV1>(fixed.outcome_outputs)?;
-        self.table::<ComputeNodeV1>(fixed.compute_nodes)?;
-        self.table::<u8>(fixed.computed_outputs)?;
-        self.table::<ReadBindingV1>(fixed.read_bindings)?;
-        self.table::<ImplementationInputKindV1>(fixed.implementation_input_kinds)?;
-        self.table::<super::ImplementationSourcedInputV1>(fixed.implementation_input_sources)?;
-        self.table::<ReadInputV1>(fixed.implementation_read_inputs)?;
-
-        Ok(())
+        self.names()?.iter().try_for_each(|name| self.check_name(counts, name))
     }
 
     /// One account at most pays for the stated intent. It is an account of a builder's
@@ -126,14 +99,11 @@ impl<'a> Implementation<'a> {
         self.name_label(name)?.check(counts)?;
 
         match name.address()? {
-            AddressSource::Pda { program, seeds } => {
+            NameAddress::Pda { program, seeds } => {
                 counts.check_value(program)?;
                 self.seeds_in(seeds)?.iter().try_for_each(|seed| self.check_segment(counts, seed))
             }
-            AddressSource::Value(value) => counts.check_value(value),
-            AddressSource::Static { .. } | AddressSource::Ata { .. } | AddressSource::AccountBytes { .. } => {
-                Err(SpecError::BadCode)
-            }
+            NameAddress::Value { value, .. } => counts.check_value(value),
         }
     }
 
@@ -227,15 +197,15 @@ impl<'a> Implementation<'a> {
 
     /// An account can name only accounts before it, so resolving the table in order never loops.
     fn check_account(&self, counts: Counts, position: usize, account: &AccountV1) -> Result<(), SpecError> {
-        account.check_flags()?;
+        account.flags.known()?;
         self.text(account.name)?;
 
         let earlier = Counts { accounts: position, ..counts };
 
         match account.address()? {
-            AddressSource::Value(value) => earlier.check_value(value),
-            AddressSource::Static { address } => check_index(address, counts.implementation_addresses),
-            AddressSource::Pda { program, seeds } => {
+            AddressSource::Value { value, .. } => earlier.check_value(value),
+            AddressSource::Static { address, .. } => check_index(address, counts.implementation_addresses),
+            AddressSource::Pda { program, seeds, .. } => {
                 earlier.check_value(program)?;
                 self.seeds_in(seeds)?.iter().try_for_each(|seed| self.check_segment(earlier, seed))
             }
@@ -260,7 +230,7 @@ impl<'a> Implementation<'a> {
 
     pub(super) fn check_segment(&self, counts: Counts, segment: &SegmentV1) -> Result<(), SpecError> {
         match segment.decode()? {
-            Segment::Literal(bytes) => self.text(bytes).map(|_| ()),
+            Segment::Literal { bytes, .. } => self.text(bytes).map(|_| ()),
             Segment::Reference { value, .. } => counts.check_value(value),
             Segment::AccountBytes { account, owner, .. } => {
                 check_index(account, counts.accounts)?;
@@ -323,7 +293,7 @@ mod tests {
     use crate::test_support::Fixture;
     use crate::Check;
     use crate::{
-        AccountSourceKind, Implementation, ImplementationDoc, Index, InstructionV1, PostConditionV1, Range, RecipeKind,
+        AddressSource, Implementation, ImplementationDoc, Index, InstructionV1, PostConditionV1, Range, RecipeKind,
         SpecError, ValueRef,
     };
 
@@ -353,7 +323,7 @@ mod tests {
     #[test]
     fn refuses_an_instruction_account_outside_the_table() {
         let mut fixture = Fixture::system_transfer();
-        fixture.instruction_accounts = vec![0, 5];
+        fixture.instruction_accounts = vec![Index::new(0), Index::new(5)];
 
         assert_eq!(Implementation::parse(&fixture.build()).err(), Some(SpecError::BadIndex));
     }
@@ -362,8 +332,7 @@ mod tests {
     fn refuses_an_account_bytes_address_that_reads_a_later_account() {
         let mut fixture = Fixture::system_transfer();
         let first = fixture.accounts.first_mut().unwrap();
-        first.source = AccountSourceKind::AccountBytes.into();
-        first.payload = [1, 0, 8, 0, 0, 0];
+        first.address = Checked::new(AddressSource::account_bytes(Index::new(1), Index::new(0), 8));
 
         assert_eq!(Implementation::parse(&fixture.build()).err(), Some(SpecError::BadIndex));
     }
@@ -390,7 +359,7 @@ mod tests {
     #[test]
     fn refuses_an_unknown_account_source() {
         let mut fixture = Fixture::system_transfer();
-        fixture.accounts.first_mut().unwrap().source = 9;
+        fixture.accounts.first_mut().unwrap().address = Checked::from_bytes([9, 0, 0, 0, 0, 0, 0]);
 
         assert_eq!(Implementation::parse(&fixture.build()).err(), Some(SpecError::BadCode));
     }

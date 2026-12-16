@@ -1,5 +1,6 @@
 //! The account table, and the address sources that its entries use.
 
+use intents_spec::layout::{Accounts, ImplementationAddresses};
 use intents_spec::wire::AccountV1;
 use intents_spec::{AddressSource, BaseType, Index, ValueRef};
 
@@ -117,7 +118,7 @@ impl Build<'_, '_> {
 
         if !node.is_object() {
             return match self.read_value(node, visible, table)? {
-                ValueRef::ImplementationAddress(address) => Some(AddressSource::Static { address: address.into() }),
+                ValueRef::ImplementationAddress(address) => Some(AddressSource::static_address(address)),
                 value @ (ValueRef::None(_)
                 | ValueRef::Address(_)
                 | ValueRef::Input(_)
@@ -130,7 +131,7 @@ impl Build<'_, '_> {
                 | ValueRef::IntentInterface(_)
                 | ValueRef::IntentImplementation(_)
                 | ValueRef::ImplementationInput(_)
-                | ValueRef::StatedBuild(_)) => Some(AddressSource::Value(value)),
+                | ValueRef::StatedBuild(_)) => Some(AddressSource::value(value)),
             };
         }
 
@@ -174,7 +175,7 @@ impl Build<'_, '_> {
 
         let range = self.range(first, self.seeds.len(), "seeds")?;
 
-        Some(AddressSource::Pda { program: program?, seeds: range })
+        Some(AddressSource::pda(program?, range))
     }
 
     fn read_ata(&mut self, node: &Node<'_>, visible: usize, table: Table) -> Option<AddressSource> {
@@ -197,7 +198,7 @@ impl Build<'_, '_> {
         let offset = object.required("offset", self.sink).and_then(|offset| read_integer(&offset, self.sink));
         object.finish(self.sink);
 
-        Some(AddressSource::AccountBytes { account: account?, owner: owner?, offset: offset? })
+        Some(AddressSource::account_bytes(account?, owner?, offset?))
     }
 
     /// A reference to an address, or a literal address, which goes in the addresses table.
@@ -252,7 +253,7 @@ impl Build<'_, '_> {
         Some(resolved.value)
     }
 
-    pub(super) fn read_account_index(&mut self, node: &Node<'_>, visible: usize) -> Option<u8> {
+    pub(super) fn read_account_index(&mut self, node: &Node<'_>, visible: usize) -> Option<Index<Accounts>> {
         let text = node.str(self.sink)?;
 
         let reference = match reported(parse_value(text), node, self.sink)? {
@@ -272,14 +273,14 @@ impl Build<'_, '_> {
             Allowed { payers: false, accounts: true, builder: false },
         );
 
-        names.resolve(reference, &node.pointer, self.sink).and_then(|resolved| resolved.value.account()).map(u8::from)
+        names.resolve(reference, &node.pointer, self.sink).and_then(|resolved| resolved.value.account())
     }
 
-    pub(super) fn read_literal_address(&mut self, node: &Node<'_>) -> Option<u8> {
+    pub(super) fn read_literal_address(&mut self, node: &Node<'_>) -> Option<Index<ImplementationAddresses>> {
         let text = node.str(self.sink)?;
         let bytes = reported(address(text), node, self.sink)?;
 
-        Some(self.addresses.index(bytes.into()))
+        Some(Index::new(self.addresses.index(bytes.into())))
     }
 }
 

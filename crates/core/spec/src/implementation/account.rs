@@ -1,169 +1,113 @@
-use super::wire::{AccountSourceKind, AccountV1, ACCOUNT_SIGNER, ACCOUNT_STATED_PAYER, ACCOUNT_WRITABLE};
-use crate::layout::{Range, Seeds};
-use crate::payload::require_zero;
-#[cfg(not(target_os = "solana"))]
-use crate::Text;
-use crate::{SpecError, ValueRef};
+use bytemuck::{CheckedBitPattern, NoUninit};
 
-/// Where an account's address comes from. Indexes name entries of the implementation's tables.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+use super::wire::{AccountFlags, AccountV1};
+use crate::layout::{Accounts, Checked, ImplementationAddresses, Index, Range, Seeds, Zero2, Zero4, Zero5};
+use crate::{PodU16, SpecError, Text, ValueRef};
+
+/// Where an account's address comes from, as an account stores it. A new source is a new variant.
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, CheckedBitPattern, NoUninit)]
 pub enum AddressSource {
-    Value(ValueRef),
+    Value {
+        value: ValueRef,
+        zero: Zero4,
+    } = 1,
     Static {
-        address: u8,
-    },
+        address: Index<ImplementationAddresses>,
+        zero: Zero5,
+    } = 2,
     Pda {
         program: ValueRef,
         seeds: Range<Seeds>,
-    },
+        zero: Zero2,
+    } = 3,
     Ata {
         owner: ValueRef,
         mint: ValueRef,
         token_program: ValueRef,
-    },
+    } = 4,
     /// The 32 bytes at `offset` in an earlier account, which `owner` must own.
     AccountBytes {
-        account: u8,
-        owner: u8,
-        offset: u16,
-    },
+        account: Index<Accounts>,
+        owner: Index<ImplementationAddresses>,
+        offset: PodU16,
+        zero: Zero2,
+    } = 5,
+}
+
+const _: () = assert!(core::mem::size_of::<AddressSource>() == 7);
+
+impl AddressSource {
+    pub fn value(value: ValueRef) -> Self {
+        Self::Value { value, zero: Zero4::default() }
+    }
+
+    pub fn static_address(address: Index<ImplementationAddresses>) -> Self {
+        Self::Static { address, zero: Zero5::default() }
+    }
+
+    pub fn pda(program: ValueRef, seeds: Range<Seeds>) -> Self {
+        Self::Pda { program, seeds, zero: Zero2::default() }
+    }
+
+    pub fn account_bytes(account: Index<Accounts>, owner: Index<ImplementationAddresses>, offset: u16) -> Self {
+        Self::AccountBytes { account, owner, offset: PodU16::new(offset), zero: Zero2::default() }
+    }
 }
 
 impl AccountV1 {
-    /// Encodes an account. `address` decodes back to the same `AddressSource`.
-    #[cfg(not(target_os = "solana"))]
     pub fn new(name: Text, writable: bool, signer: bool, address: AddressSource) -> Self {
-        let flags = if writable { ACCOUNT_WRITABLE } else { 0 } | if signer { ACCOUNT_SIGNER } else { 0 };
-        let (source, payload) = match address {
-            AddressSource::Value(value) => {
-                let [a, b] = value.to_bytes();
-                (AccountSourceKind::Value, [a, b, 0, 0, 0, 0])
-            }
-            AddressSource::Static { address } => (AccountSourceKind::Static, [address, 0, 0, 0, 0, 0]),
-            AddressSource::Pda { program, seeds } => {
-                let [a, b] = program.to_bytes();
-                (AccountSourceKind::Pda, [a, b, seeds.first(), seeds.count(), 0, 0])
-            }
-            AddressSource::Ata { owner, mint, token_program } => {
-                let [a, b] = owner.to_bytes();
-                let [c, d] = mint.to_bytes();
-                let [e, f] = token_program.to_bytes();
-                (AccountSourceKind::Ata, [a, b, c, d, e, f])
-            }
-            AddressSource::AccountBytes { account, owner, offset } => {
-                let [c, d] = offset.to_le_bytes();
-                (AccountSourceKind::AccountBytes, [account, owner, c, d, 0, 0])
-            }
-        };
+        let flags = AccountFlags::empty().with(AccountFlags::WRITABLE, writable).with(AccountFlags::SIGNER, signer);
 
-        Self { name, flags, source: source.into(), payload }
+        Self { name, flags, address: Checked::new(address) }
     }
 
     pub fn writable(&self) -> bool {
-        self.flags & ACCOUNT_WRITABLE != 0
+        self.flags.contains(AccountFlags::WRITABLE)
     }
 
     pub fn signer(&self) -> bool {
-        self.flags & ACCOUNT_SIGNER != 0
+        self.flags.contains(AccountFlags::SIGNER)
     }
 
     pub fn stated_payer(&self) -> bool {
-        self.flags & ACCOUNT_STATED_PAYER != 0
+        self.flags.contains(AccountFlags::STATED_PAYER)
     }
 
-    #[cfg(not(target_os = "solana"))]
     pub fn with_stated_payer(self) -> Self {
-        Self { flags: self.flags | ACCOUNT_STATED_PAYER, ..self }
+        Self { flags: self.flags | AccountFlags::STATED_PAYER, ..self }
     }
 
     pub fn address(&self) -> Result<AddressSource, SpecError> {
-        let [a, b, c, d, e, f] = self.payload;
-
-        match AccountSourceKind::try_from(self.source)? {
-            AccountSourceKind::Value => {
-                require_zero(&[c, d, e, f])?;
-
-                Ok(AddressSource::Value(ValueRef::from_bytes([a, b])?))
-            }
-            AccountSourceKind::Static => {
-                require_zero(&[b, c, d, e, f])?;
-
-                Ok(AddressSource::Static { address: a })
-            }
-            AccountSourceKind::Pda => {
-                require_zero(&[e, f])?;
-
-                Ok(AddressSource::Pda { program: ValueRef::from_bytes([a, b])?, seeds: Range::new(c, d) })
-            }
-            AccountSourceKind::Ata => Ok(AddressSource::Ata {
-                owner: ValueRef::from_bytes([a, b])?,
-                mint: ValueRef::from_bytes([c, d])?,
-                token_program: ValueRef::from_bytes([e, f])?,
-            }),
-            AccountSourceKind::AccountBytes => {
-                require_zero(&[e, f])?;
-
-                Ok(AddressSource::AccountBytes { account: a, owner: b, offset: u16::from_le_bytes([c, d]) })
-            }
-        }
-    }
-
-    pub(crate) fn check_flags(&self) -> Result<(), SpecError> {
-        if self.flags & !(ACCOUNT_WRITABLE | ACCOUNT_SIGNER | ACCOUNT_STATED_PAYER) != 0 {
-            return Err(SpecError::BadCode);
-        }
-
-        Ok(())
+        self.address.get()
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Index;
-
-    fn decode(source: AccountSourceKind, payload: [u8; 6]) -> Result<AddressSource, SpecError> {
-        AccountV1 { name: Text::default(), flags: 0, source: source.into(), payload }.address()
-    }
 
     fn input(index: u8) -> ValueRef {
         ValueRef::Input(Index::new(index))
     }
 
     #[test]
-    fn decodes_each_source() {
-        assert_eq!(decode(AccountSourceKind::Value, [1, 3, 0, 0, 0, 0]), Ok(AddressSource::Value(input(3))));
-        assert_eq!(decode(AccountSourceKind::Static, [2, 0, 0, 0, 0, 0]), Ok(AddressSource::Static { address: 2 }));
-        assert_eq!(
-            decode(AccountSourceKind::Ata, [1, 0, 1, 2, 12, 1]),
-            Ok(AddressSource::Ata {
-                owner: input(0),
-                mint: input(2),
-                token_program: ValueRef::ImplementationAddress(Index::new(1))
-            })
-        );
-        assert_eq!(
-            decode(AccountSourceKind::AccountBytes, [1, 0, 8, 0, 0, 0]),
-            Ok(AddressSource::AccountBytes { account: 1, owner: 0, offset: 8 })
-        );
-    }
+    fn refuses_unknown_sources_and_stray_padding_bytes() {
+        let unknown = Checked::<AddressSource, 7>::from_bytes([9, 0, 0, 0, 0, 0, 0]);
+        let stray = Checked::<AddressSource, 7>::from_bytes([2, 2, 0, 0, 0, 0, 7]);
 
-    #[test]
-    fn refuses_unknown_sources_and_stray_payload_bytes() {
-        let unknown = AccountV1 { source: 9, ..AccountV1::default() };
-
-        assert_eq!(unknown.address(), Err(SpecError::BadCode));
-        assert_eq!(decode(AccountSourceKind::Static, [2, 0, 0, 0, 0, 7]), Err(SpecError::BadCode));
+        assert_eq!(unknown.get(), Err(SpecError::BadCode));
+        assert_eq!(stray.get(), Err(SpecError::BadCode));
     }
 
     #[test]
     fn encoding_then_decoding_gives_the_same_source() {
         let sources = [
-            AddressSource::Value(input(4)),
-            AddressSource::Static { address: 7 },
-            AddressSource::Pda { program: input(1), seeds: Range::new(2, 3) },
+            AddressSource::value(input(4)),
+            AddressSource::static_address(Index::new(7)),
+            AddressSource::pda(input(1), Range::new(2, 3)),
             AddressSource::Ata { owner: input(0), mint: input(2), token_program: input(5) },
-            AddressSource::AccountBytes { account: 1, owner: 0, offset: 300 },
+            AddressSource::account_bytes(Index::new(1), Index::new(0), 300),
         ];
 
         sources.into_iter().for_each(|source| {
@@ -172,10 +116,5 @@ mod tests {
             assert_eq!(account.address(), Ok(source));
             assert!(account.writable() && !account.signer());
         });
-    }
-
-    #[test]
-    fn decoded_source_fits_in_a_register_pair() {
-        assert!(core::mem::size_of::<AddressSource>() <= 8);
     }
 }

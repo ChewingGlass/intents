@@ -1,6 +1,7 @@
 //! A static read (`DESIGN.md`, 4.20): each output of a read interface is a computed expression.
 
-use intents_spec::RecipeKind;
+use intents_spec::layout::ComputeNodes;
+use intents_spec::{Index, RecipeKind};
 
 use super::accounts::Table;
 use super::recipe::Recipe;
@@ -23,7 +24,7 @@ impl Build<'_, '_> {
         outputs.finish(self.sink);
         let nodes = nodes.into_iter().collect::<Option<Vec<_>>>()?;
 
-        let computed: Vec<Option<u8>> = nodes.iter().map(|node| self.read_expression(node)).collect();
+        let computed: Vec<Option<Index<ComputeNodes>>> = nodes.iter().map(|node| self.read_expression(node)).collect();
         self.computed_outputs = computed.into_iter().collect::<Option<Vec<_>>>()?;
         self.check_computed_types();
 
@@ -68,16 +69,14 @@ mod tests {
         assert!(interface.is_read());
         assert_eq!(interface.output_amount_mint(intents_spec::Index::new(0)), Ok(ValueRef::Input(Index::new(1))));
         assert_eq!(implementation.recipe(), Ok(RecipeKind::Read));
-        assert_eq!(implementation.computed_outputs().unwrap(), [3]);
-        assert!(matches!(
-            nodes.as_slice(),
-            [
-                ComputeNode::Exists(0),
-                ComputeNode::Field { account: 0, offset: 64, .. },
-                ComputeNode::Value(ValueRef::ImplementationLiteral(_)),
-                ComputeNode::Select { condition: 0, then: 1, otherwise: 2 }
-            ]
-        ));
+        assert_eq!(implementation.computed_outputs().unwrap(), [Index::new(3)]);
+        assert_eq!(nodes[0], ComputeNode::exists(Index::new(0)));
+        assert!(
+            matches!(nodes[1], ComputeNode::Field { account, offset, .. } if account == Index::new(0) && offset.get() == 64)
+        );
+        assert!(matches!(nodes[2], ComputeNode::Value { value: ValueRef::ImplementationLiteral(_), .. }));
+        assert_eq!(nodes[3], ComputeNode::select(Index::new(0), Index::new(1), Index::new(2)));
+        assert_eq!(nodes.len(), 4);
     }
 
     #[test]
@@ -106,7 +105,7 @@ mod tests {
 
 #[cfg(test)]
 mod computed_tests {
-    use intents_spec::{BinaryOp, ComputeNode, Implementation, ValueRef};
+    use intents_spec::{BinaryNode, BinaryOp, ComputeNode, Implementation, Index, ValueRef};
 
     use crate::diagnostic::Code;
     use crate::test_support::{edit, publishers};
@@ -124,15 +123,13 @@ mod computed_tests {
         let nodes: Vec<ComputeNode> =
             implementation.compute_nodes().unwrap().iter().map(|node| node.node().unwrap()).collect();
 
-        assert_eq!(implementation.computed_outputs().unwrap(), [2]);
-        assert!(matches!(
-            nodes.as_slice(),
-            [
-                ComputeNode::Field { offset: 78, .. },
-                ComputeNode::Value(_),
-                ComputeNode::Binary { op: BinaryOp::Add, left: 0, right: 1 }
-            ]
-        ));
+        let add = BinaryNode { op: BinaryOp::Add, left: Index::new(0), right: Index::new(1) };
+
+        assert_eq!(implementation.computed_outputs().unwrap(), [Index::new(2)]);
+        assert!(matches!(nodes[0], ComputeNode::Field { offset, .. } if offset.get() == 78));
+        assert!(matches!(nodes[1], ComputeNode::Value { .. }));
+        assert_eq!(nodes[2], ComputeNode::binary(add));
+        assert_eq!(nodes.len(), 3);
     }
 
     #[test]
@@ -163,8 +160,10 @@ mod computed_tests {
         let compiled = catalog.compile_implementation(&compared_with(literal))?;
         let implementation = Implementation::parse(&compiled.bytes).unwrap();
         let nodes = implementation.compute_nodes().unwrap();
-        let ComputeNode::Binary { right, .. } = nodes.last().unwrap().node().unwrap() else { panic!("an equals") };
-        let ComputeNode::Value(value) = nodes[usize::from(right)].node().unwrap() else { panic!("a value") };
+        let Some(BinaryNode { right, .. }) = nodes.last().unwrap().node().unwrap().as_binary() else {
+            panic!("an equals")
+        };
+        let ComputeNode::Value { value, .. } = nodes[usize::from(right)].node().unwrap() else { panic!("a value") };
 
         Ok(value)
     }

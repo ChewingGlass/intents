@@ -93,7 +93,7 @@ impl AccountCheck {
         owner: &Address,
         data: &[u8],
     ) -> Result<bool, EngineError> {
-        if owner != context.static_address(applies.owner)? {
+        if owner != context.static_address(intents_spec::Index::new(applies.owner))? {
             return Ok(false);
         }
 

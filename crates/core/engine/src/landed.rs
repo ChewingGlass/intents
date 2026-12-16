@@ -168,20 +168,22 @@ impl<'a> Recipe<'a> {
     pub fn landed_output(&self, outputs: &[u8], landing: &Landing<'_, '_>, index: u8) -> Result<Landed, EngineError> {
         let output = self.interface().landed_outputs()?.get(usize::from(index)).ok_or(SpecError::BadIndex)?;
         let value_type = output.value_type()?;
-        let binding = self.implementation().landed()?.iter().find(|binding| binding.output == index);
+        let binding = self.implementation().landed()?.iter().find(|binding| u8::from(binding.output) == index);
         let Some(binding) = binding else { return Ok(Landed::Absent(Absence::Unbound)) };
         let width = || value_type.base.integer_len().ok_or(EngineError::BadCondition);
 
         match binding.source()? {
-            LandedSource::Sum { event, path } => match self.sum(landing, event, self.implementation().text(path)?)? {
-                EventSum::NoEvent => Ok(Landed::Absent(Absence::NoEvent)),
-                EventSum::Truncated => Ok(Landed::Absent(Absence::Truncated)),
-                EventSum::Total(total) => Ok(Landed::Value(Scalar::integer(total, width()?)?)),
-            },
-            LandedSource::Increase { owner, mint } => {
+            LandedSource::Sum { event, path } => {
+                match self.sum(landing, u8::from(event), self.implementation().text(path)?)? {
+                    EventSum::NoEvent => Ok(Landed::Absent(Absence::NoEvent)),
+                    EventSum::Truncated => Ok(Landed::Absent(Absence::Truncated)),
+                    EventSum::Total(total) => Ok(Landed::Value(Scalar::integer(total, width()?)?)),
+                }
+            }
+            LandedSource::Increase { owner, mint, .. } => {
                 self.balance_change(outputs, landing, [owner, mint], width()?, true)
             }
-            LandedSource::Decrease { owner, mint } => {
+            LandedSource::Decrease { owner, mint, .. } => {
                 self.balance_change(outputs, landing, [owner, mint], width()?, false)
             }
         }
@@ -304,7 +306,11 @@ impl Layout<'_> {
     }
 
     /// The bytes after one value of type `index`.
-    fn skip<'d>(&self, index: u8, bytes: &'d [u8]) -> Result<&'d [u8], EngineError> {
+    fn skip<'d>(
+        &self,
+        index: intents_spec::Index<intents_spec::layout::EventTypes>,
+        bytes: &'d [u8],
+    ) -> Result<&'d [u8], EngineError> {
         match self.0.event_type(index)? {
             BaseType::Bool => match bytes.split_first() {
                 Some((0 | 1, rest)) => Ok(rest),

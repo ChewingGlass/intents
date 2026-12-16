@@ -1,4 +1,4 @@
-use intents_spec::{AddressSource, Encoding, Implementation, Index, RecipeKind, Segment, ValueRef};
+use intents_spec::{AddressSource, Encoding, Implementation, Index, NameAddress, RecipeKind, Segment, ValueRef};
 
 use super::compile_implementation;
 use crate::diagnostic::Code;
@@ -19,7 +19,7 @@ fn a_name_is_a_derived_address_with_a_label_of_inputs() {
     let [name] = implementation.names().unwrap() else { panic!("one name") };
 
     assert_eq!(implementation.text(name.label).unwrap(), b"the recipient {i1}");
-    assert_eq!(name.address(), Ok(AddressSource::Value(ValueRef::Account(Index::new(1)))));
+    assert_eq!(name.address(), Ok(NameAddress::value(ValueRef::Account(Index::new(1)))));
 
     let literal = named(r#"[{ "address": "11111111111111111111111111111111", "label": "system" }]"#);
     assert!(literal.unwrap_err().codes().contains(&Code::InvalidValue));
@@ -89,7 +89,7 @@ fn compiles_the_system_transfer() {
     assert_eq!(implementation.recipe(), Ok(RecipeKind::Static));
     assert_eq!(implementation.applies().unwrap().len(), 2);
     assert_eq!(implementation.accounts().unwrap().len(), 3);
-    assert_eq!(implementation.instruction_accounts(instruction).unwrap(), &[0, 1]);
+    assert_eq!(implementation.instruction_accounts(instruction).unwrap(), &[Index::new(0), Index::new(1)]);
     assert_eq!(implementation.message().unwrap().as_bytes(), b"transfer {i3} SOL from {i0} to {i1}");
 }
 
@@ -144,7 +144,7 @@ fn compiles_the_spl_token_transfer() {
 
     assert_eq!(instructions.len(), 2);
     assert!(matches!(implementation.accounts().unwrap().get(6).unwrap().address(), Ok(AddressSource::Ata { .. })));
-    assert_eq!(transfer_data[2].decode(), Ok(Segment::AccountBytes { account: 3, owner: 0, offset: 44, length: 1 }));
+    assert_eq!(transfer_data[2].decode(), Ok(Segment::account_bytes(Index::new(3), Index::new(0), 44, 1)));
 }
 
 #[test]
@@ -154,7 +154,10 @@ fn compiles_the_token_2022_builder_call() {
     let call = implementation.instructions().unwrap().first().unwrap();
 
     assert_eq!(implementation.recipe(), Ok(RecipeKind::Program));
-    assert_eq!(implementation.instruction_accounts(call).unwrap(), &[0, 1, 2, 3, 4]);
+    assert_eq!(
+        implementation.instruction_accounts(call).unwrap(),
+        &[Index::new(0), Index::new(1), Index::new(2), Index::new(3), Index::new(4)]
+    );
     assert_eq!(implementation.instruction_segments(call).unwrap().len(), 4);
     assert_eq!(implementation.implementation_post_conditions().unwrap().len(), 2);
 }
@@ -172,7 +175,7 @@ fn only_a_builder_call_names_the_bumps() {
         r#"{ "value": "{inputs.amount}", "encoding": "u64le" }, { "value": "{builder.bumps}", "encoding": "borsh" }"#,
     );
 
-    assert_eq!(last, Segment::Reference { value: ValueRef::BUMPS, encoding: Encoding::Borsh });
+    assert_eq!(last, Segment::reference(ValueRef::BUMPS, Encoding::Borsh));
 
     assert_eq!(compile_implementation(&static_bumps, &catalog()).unwrap_err().codes(), [Code::ReferenceNotAllowed]);
 }

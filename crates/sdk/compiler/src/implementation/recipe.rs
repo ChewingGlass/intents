@@ -1,7 +1,7 @@
 //! The recipe: a static list of instructions, a builder call, a remote endpoint, a shielded spend, or a
 //! flow of steps.
 
-use intents_spec::layout::Segments;
+use intents_spec::layout::{Accounts, ImplementationAddresses, Segments};
 use intents_spec::wire::{AccountV1, DocumentRefV1, InstructionV1, OutputBindingV1, SegmentV1, ShieldedV1};
 use intents_spec::{AddressSource, BaseType, RecipeKind, ShieldedProtocol, ValueType};
 use intents_spec::{Index, Range};
@@ -151,7 +151,7 @@ impl Build<'_, '_> {
     }
 
     /// The entries of one list, each stored as an instruction of the pool. Returns how many it read.
-    fn read_shielded_list(&mut self, object: &mut Object<'_>, list: ShieldedList, pool: u8) -> usize {
+    fn read_shielded_list(&mut self, object: &mut Object<'_>, list: ShieldedList, pool: Index<Accounts>) -> usize {
         let entries = object.field(list.key).and_then(|entries| entries.array(self.sink)).unwrap_or_default();
         entries.iter().for_each(|entry| self.read_shielded_entry(entry, list, pool));
 
@@ -206,7 +206,7 @@ impl Build<'_, '_> {
     /// `{ "owner": "recipient", "asset": { … }, "amount": { … }, "data": [ … ] }` for a note, and the
     /// same with `from` or `to` and no data for a deposit or a withdrawal. The asset is an `address`
     /// segment and the amount a `u64le` segment.
-    fn read_shielded_entry(&mut self, node: &Node<'_>, list: ShieldedList, pool: u8) {
+    fn read_shielded_entry(&mut self, node: &Node<'_>, list: ShieldedList, pool: Index<Accounts>) {
         let Some(mut object) = node.object(self.sink) else {
             return;
         };
@@ -220,7 +220,7 @@ impl Build<'_, '_> {
         };
         object.finish(self.sink);
 
-        if list.key == ShieldedList::DEPOSITS.key && account.is_some_and(|account| account != 0) {
+        if list.key == ShieldedList::DEPOSITS.key && account.is_some_and(|account| u8::from(account) != 0) {
             self.sink.push(
                 Diagnostic::new(
                     Code::InvalidValue,
@@ -248,7 +248,7 @@ impl Build<'_, '_> {
         let accounts = self.range(first_account, self.instruction_accounts.len(), "instruction accounts");
 
         if let (Some(accounts), Some(segments)) = (accounts, self.push_segments(segments)) {
-            self.instructions.push(InstructionV1 { program: Index::new(pool), accounts, segments });
+            self.instructions.push(InstructionV1 { program: pool, accounts, segments });
         }
     }
 
@@ -272,12 +272,13 @@ impl Build<'_, '_> {
             data?.iter().filter_map(|segment| self.read_segment(segment, account_count, true)).collect();
 
         let first_account = self.instruction_accounts.len();
-        let indexes: Vec<u8> = (0..account_count).map(|index| self.fit(index, "accounts")).collect::<Option<_>>()?;
+        let indexes: Vec<Index<Accounts>> =
+            (0..account_count).map(|index| self.fit(index, "accounts").map(Index::new)).collect::<Option<_>>()?;
         self.instruction_accounts.extend(indexes);
 
         let program = self.program_account(program?, "program")?;
         let instruction = InstructionV1 {
-            program: Index::new(program),
+            program,
             accounts: self.range(first_account, self.instruction_accounts.len(), "instruction accounts")?,
             segments: self.push_segments(segments)?,
         };
@@ -300,7 +301,7 @@ impl Build<'_, '_> {
         let data = object.required("data", self.sink).and_then(|data| data.array(self.sink));
         object.finish(self.sink);
 
-        let indexes: Vec<Option<u8>> =
+        let indexes: Vec<Option<Index<Accounts>>> =
             accounts.unwrap_or_default().iter().map(|account| self.account_by_name(account)).collect();
         let all_accounts = self.accounts.len();
         let segments: Vec<SegmentV1> = data
@@ -309,7 +310,7 @@ impl Build<'_, '_> {
             .filter_map(|segment| self.read_segment(segment, all_accounts, false))
             .collect();
 
-        let (Some(program), Some(indexes)) = (program, indexes.into_iter().collect::<Option<Vec<u8>>>()) else {
+        let (Some(program), Some(indexes)) = (program, indexes.into_iter().collect::<Option<Vec<_>>>()) else {
             return;
         };
 
@@ -318,11 +319,11 @@ impl Build<'_, '_> {
         let accounts = self.range(first_account, self.instruction_accounts.len(), "instruction accounts");
 
         if let (Some(accounts), Some(segments)) = (accounts, self.push_segments(segments)) {
-            self.instructions.push(InstructionV1 { program: Index::new(program), accounts, segments });
+            self.instructions.push(InstructionV1 { program, accounts, segments });
         }
     }
 
-    fn account_by_name(&mut self, node: &Node<'_>) -> Option<u8> {
+    fn account_by_name(&mut self, node: &Node<'_>) -> Option<Index<Accounts>> {
         let name = node.str(self.sink)?;
         let index = self.account_names.iter().position(|known| known == name);
 
@@ -337,23 +338,22 @@ impl Build<'_, '_> {
             self.sink.push(diagnostic.help(help));
         }
 
-        self.fit(index?, "accounts")
+        self.fit(index?, "accounts").map(Index::new)
     }
 
     /// The account of a program. A static account with the same address is used when there is one.
-    fn program_account(&mut self, address: u8, name: &str) -> Option<u8> {
-        let existing =
-            self.accounts.iter().position(|account| account.address() == Ok(AddressSource::Static { address }));
+    fn program_account(&mut self, address: Index<ImplementationAddresses>, name: &str) -> Option<Index<Accounts>> {
+        let source = AddressSource::static_address(address);
+        let existing = self.accounts.iter().position(|account| account.address() == Ok(source));
 
         let index = existing.unwrap_or_else(|| {
-            let account =
-                AccountV1::new(self.pool.add(name.as_bytes()), false, false, AddressSource::Static { address });
+            let account = AccountV1::new(self.pool.add(name.as_bytes()), false, false, source);
             self.push_account(name.to_owned(), account);
 
             self.accounts.len().saturating_sub(1)
         });
 
-        self.fit(index, "accounts")
+        self.fit(index, "accounts").map(Index::new)
     }
 
     fn push_segments(&mut self, segments: Vec<SegmentV1>) -> Option<Range<Segments>> {

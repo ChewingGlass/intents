@@ -1,11 +1,11 @@
 use bytemuck::{CheckedBitPattern, NoUninit, Pod, Zeroable};
 
 use crate::layout::{
-    Accounts, Addresses, Checked, ImplementationAddresses, ImplementationInputs, ImplementationLiterals, Index, Inputs,
+    Accounts, Addresses, ImplementationAddresses, ImplementationInputs, ImplementationLiterals, Index, Inputs,
     Literals, Outputs, Zero, Zero1,
 };
 use crate::template::PayerRole;
-use crate::{PodU16, SpecError};
+use crate::PodU16;
 
 /// A byte range of a document, such as its pool. An entry names bytes of the pool with a `Text`.
 #[repr(C)]
@@ -145,16 +145,6 @@ impl ValueRef {
             | Self::StatedBuild(_) => None,
         }
     }
-
-    /// The two stored bytes, as a payload of an implementation entry holds them.
-    #[cfg(not(target_os = "solana"))]
-    pub(crate) fn to_bytes(self) -> [u8; 2] {
-        Checked::<Self, 2>::new(self).to_bytes()
-    }
-
-    pub(crate) fn from_bytes(bytes: [u8; 2]) -> Result<Self, SpecError> {
-        Checked::<Self, 2>::from_bytes(bytes).get()
-    }
 }
 
 /// An input that a value names: an input of the interface, or one that the implementation declares.
@@ -224,16 +214,18 @@ impl Place {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::layout::Checked;
+    use crate::SpecError;
 
     #[test]
     fn value_ref_decodes_its_source() {
-        let value = ValueRef::from_bytes([3, 1]).unwrap();
+        let read = |bytes| Checked::<ValueRef, 2>::from_bytes(bytes).get();
 
-        assert_eq!(value, ValueRef::Payer(PayerRole::Rent));
-        assert_eq!(ValueRef::from_bytes([11, 0]), Ok(ValueRef::ImplementationInput(Index::new(0))));
-        assert_eq!(ValueRef::from_bytes([14, 0]), Err(SpecError::BadCode));
-        assert_eq!(ValueRef::from_bytes([3, 2]), Err(SpecError::BadCode));
-        assert_eq!(ValueRef::from_bytes([0, 1]), Err(SpecError::BadCode));
+        assert_eq!(read([3, 1]), Ok(ValueRef::Payer(PayerRole::Rent)));
+        assert_eq!(read([11, 0]), Ok(ValueRef::ImplementationInput(Index::new(0))));
+        assert_eq!(read([14, 0]), Err(SpecError::BadCode));
+        assert_eq!(read([3, 2]), Err(SpecError::BadCode));
+        assert_eq!(read([0, 1]), Err(SpecError::BadCode));
     }
 
     #[test]
@@ -254,7 +246,7 @@ mod tests {
             ValueRef::ImplementationAddress(Index::new(0)),
             ValueRef::ImplementationLiteral(Index::new(0)),
         ]
-        .map(|value| value.to_bytes());
+        .map(|value| Checked::<ValueRef, 2>::new(value).to_bytes());
 
         assert_eq!(codes, core::array::from_fn(|code| [u8::try_from(code).unwrap(), 0]));
     }

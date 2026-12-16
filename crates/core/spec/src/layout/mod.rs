@@ -31,4 +31,4 @@ pub use writer::Overflow;
 pub(crate) use writer::Writer;
 #[cfg(not(target_os = "solana"))]
 pub use writer::{Buildable, Builder};
-pub use zero::{Zero, Zero1, Zero2, Zero4, Zero6};
+pub use zero::{Zero, Zero1, Zero2, Zero3, Zero4, Zero5, Zero6, Zero7};

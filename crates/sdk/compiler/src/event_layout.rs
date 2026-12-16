@@ -133,7 +133,10 @@ impl EventTables {
     }
 
     fn add_fields(&mut self, fields: &[EventField], pool: &mut Pool) -> Option<Range<EventFields>> {
-        let types: Vec<u8> = fields.iter().map(|field| self.add_type(field.base)).collect::<Option<_>>()?;
+        let types: Vec<intents_spec::Index<intents_spec::layout::EventTypes>> = fields
+            .iter()
+            .map(|field| self.add_type(field.base).map(intents_spec::Index::new))
+            .collect::<Option<_>>()?;
         let first = u8::try_from(self.fields.len()).ok()?;
 
         self.fields.extend(

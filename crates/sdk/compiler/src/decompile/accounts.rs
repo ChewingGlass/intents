@@ -48,9 +48,9 @@ impl Document<'_, '_> {
         let names = self.names;
 
         let address = match source {
-            AddressSource::Value(value) => Value::from(names.value(value)?),
-            AddressSource::Static { address } => Value::from(names.address(address)?),
-            AddressSource::Pda { program, seeds } => {
+            AddressSource::Value { value, .. } => Value::from(names.value(value)?),
+            AddressSource::Static { address, .. } => Value::from(names.address(address)?),
+            AddressSource::Pda { program, seeds, .. } => {
                 let seeds: Vec<Value> = self
                     .view
                     .seeds_in(seeds)?
@@ -71,12 +71,12 @@ impl Document<'_, '_> {
                     ("tokenProgram", Value::from(names.value(token_program)?)),
                 ]),
             )]),
-            AddressSource::AccountBytes { account, owner, offset } => object([(
+            AddressSource::AccountBytes { account, owner, offset, .. } => object([(
                 "read",
                 object([
                     ("account", Value::from(names.account_reference(account)?)),
                     ("owner", Value::from(names.address(owner)?)),
-                    ("offset", Value::from(offset.to_string())),
+                    ("offset", Value::from(offset.get().to_string())),
                 ]),
             )]),
         };
@@ -90,7 +90,7 @@ impl Document<'_, '_> {
         let names = self.names;
 
         let segment = match segment.decode()? {
-            Segment::Literal(bytes) => {
+            Segment::Literal { bytes, .. } => {
                 let bytes = self.view.text(bytes)?;
 
                 match names.named_address(bytes).filter(|_| place == LiteralPlace::Seed) {
@@ -98,16 +98,16 @@ impl Document<'_, '_> {
                     None => literal(bytes, place),
                 }
             }
-            Segment::Reference { value, encoding } => object([
+            Segment::Reference { value, encoding, .. } => object([
                 ("value", Value::from(names.reference(value)?)),
                 ("encoding", Value::from(encoding_name(encoding)?)),
             ]),
-            Segment::AccountBytes { account, owner, offset, length } => object([(
+            Segment::AccountBytes { account, owner, offset, length, .. } => object([(
                 "read",
                 object([
                     ("account", Value::from(names.account_reference(account)?)),
                     ("owner", Value::from(names.address(owner)?)),
-                    ("offset", Value::from(offset.to_string())),
+                    ("offset", Value::from(offset.get().to_string())),
                     ("length", Value::from(length.to_string())),
                 ]),
             )]),

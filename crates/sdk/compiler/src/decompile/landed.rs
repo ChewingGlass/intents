@@ -23,7 +23,7 @@ impl Document<'_, '_> {
         let name = utf8(self.view.text(event.name)?)?.to_owned();
         let program = event.program.get()?;
         let program = match program {
-            ValueRef::ImplementationAddress(address) => self.names.address(u8::from(address))?,
+            ValueRef::ImplementationAddress(address) => self.names.address(address)?,
             ValueRef::None(_)
             | ValueRef::Address(_)
             | ValueRef::Input(_)
@@ -104,13 +104,17 @@ impl Document<'_, '_> {
 
         match source {
             LandedSource::Sum { event, path } => self.event_binding(event, path),
-            LandedSource::Increase { owner, mint } => delta(owner, mint, None),
-            LandedSource::Decrease { owner, mint } => delta(owner, mint, Some("decrease")),
+            LandedSource::Increase { owner, mint, .. } => delta(owner, mint, None),
+            LandedSource::Decrease { owner, mint, .. } => delta(owner, mint, Some("decrease")),
         }
     }
 
     /// `{ "event": …, "field": … }`. Fields that add up are a list.
-    fn event_binding(&self, event: u8, path: intents_spec::wire::Text) -> Result<Value, DecompileError> {
+    fn event_binding(
+        &self,
+        event: intents_spec::Index<intents_spec::layout::Events>,
+        path: intents_spec::wire::Text,
+    ) -> Result<Value, DecompileError> {
         let text = utf8(self.view.text(path)?)?;
         let paths: Vec<&str> = text.split(char::from(PATH_SEPARATOR)).collect();
         let field = match paths.as_slice() {
@@ -121,7 +125,10 @@ impl Document<'_, '_> {
         Ok(object([("event", Value::from(self.event_name(event)?)), ("field", field)]))
     }
 
-    pub(super) fn event_name(&self, event: u8) -> Result<&str, DecompileError> {
+    pub(super) fn event_name(
+        &self,
+        event: intents_spec::Index<intents_spec::layout::Events>,
+    ) -> Result<&str, DecompileError> {
         let event = self
             .view
             .events()?

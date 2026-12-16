@@ -4,6 +4,7 @@
 
 use bytemuck::Pod;
 
+use super::Index;
 use crate::SpecError;
 
 pub trait Entry: Pod {
@@ -21,6 +22,11 @@ pub struct EntryField {
     pub offset: usize,
     pub size: usize,
     pub ty: &'static str,
+}
+
+/// A one-byte entry that names an entry of the table that marker `M` names.
+impl<M: Pod> Entry for Index<M> {
+    const FIELDS: &'static [EntryField] = &[EntryField { name: "0", offset: 0, size: 1, ty: "Index" }];
 }
 
 /// A one-byte entry that is its own value.

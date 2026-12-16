@@ -6,41 +6,67 @@
 //! so a label comes from the approved document and never from the caller.
 
 use crate::Entry;
-use bytemuck::{Pod, Zeroable};
+use bytemuck::{CheckedBitPattern, NoUninit, Pod, Zeroable};
 
 use super::account::AddressSource;
 use super::view::Implementation;
-use super::wire::AccountV1;
-use crate::{SpecError, Text};
+use crate::layout::{Checked, Range, Seeds, Zero2};
+use crate::{SpecError, Text, ValueRef};
 
-/// `source` and `payload` hold the address as an account's do (`AccountV1`).
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Entry)]
-pub struct NameV1 {
-    pub label: Text,
-    pub source: u8,
-    pub payload: [u8; 6],
+/// The address of a name, as a name stores it.
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, CheckedBitPattern, NoUninit)]
+pub enum NameAddress {
+    Value { value: ValueRef, zero: Zero2 } = 1,
+    Pda { program: ValueRef, seeds: Range<Seeds> } = 2,
 }
 
-impl NameV1 {
-    /// Encodes a name. `address` decodes back to the same source.
-    #[cfg(not(target_os = "solana"))]
-    pub fn new(label: Text, address: AddressSource) -> Self {
-        let account = AccountV1::new(Text::default(), false, false, address);
+const _: () = assert!(core::mem::size_of::<NameAddress>() == 5);
 
-        Self { label, source: account.source, payload: account.payload }
+impl NameAddress {
+    pub fn value(value: ValueRef) -> Self {
+        Self::Value { value, zero: Zero2::default() }
     }
+}
 
-    /// A value or a program address. Any other source is refused.
-    pub fn address(&self) -> Result<AddressSource, SpecError> {
-        let account = AccountV1 { name: Text::default(), flags: 0, source: self.source, payload: self.payload };
+/// An account address of a value or a program address. Any other source is refused.
+impl TryFrom<AddressSource> for NameAddress {
+    type Error = SpecError;
 
-        match account.address()? {
-            source @ (AddressSource::Value(_) | AddressSource::Pda { .. }) => Ok(source),
+    fn try_from(source: AddressSource) -> Result<Self, SpecError> {
+        match source {
+            AddressSource::Value { value, .. } => Ok(Self::value(value)),
+            AddressSource::Pda { program, seeds, .. } => Ok(Self::Pda { program, seeds }),
             AddressSource::Static { .. } | AddressSource::Ata { .. } | AddressSource::AccountBytes { .. } => {
                 Err(SpecError::BadCode)
             }
         }
+    }
+}
+
+impl From<NameAddress> for AddressSource {
+    fn from(address: NameAddress) -> Self {
+        match address {
+            NameAddress::Value { value, .. } => Self::value(value),
+            NameAddress::Pda { program, seeds } => Self::pda(program, seeds),
+        }
+    }
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Entry)]
+pub struct NameV1 {
+    pub label: Text,
+    pub address: Checked<NameAddress, 5>,
+}
+
+impl NameV1 {
+    pub fn new(label: Text, address: NameAddress) -> Self {
+        Self { label, address: Checked::new(address) }
+    }
+
+    pub fn address(&self) -> Result<NameAddress, SpecError> {
+        self.address.get()
     }
 }
 
@@ -56,18 +82,16 @@ impl<'a> Implementation<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Index, Range, ValueRef};
+    use crate::Index;
 
     #[test]
     fn a_name_is_a_value_or_a_program_address() {
-        let label = Text::default();
-        let account = AddressSource::Value(ValueRef::Account(Index::new(2)));
-        let pda =
-            AddressSource::Pda { program: ValueRef::ImplementationAddress(Index::new(0)), seeds: Range::new(1, 4) };
+        let account = AddressSource::value(ValueRef::Account(Index::new(2)));
+        let pda = AddressSource::pda(ValueRef::ImplementationAddress(Index::new(0)), Range::new(1, 4));
 
-        assert_eq!(NameV1::new(label, account).address(), Ok(account));
-        assert_eq!(NameV1::new(label, pda).address(), Ok(pda));
-        assert_eq!(NameV1::new(label, AddressSource::Static { address: 0 }).address(), Err(SpecError::BadCode));
-        assert_eq!(core::mem::size_of::<NameV1>(), 11);
+        assert_eq!(NameAddress::try_from(account).map(AddressSource::from), Ok(account));
+        assert_eq!(NameAddress::try_from(pda).map(AddressSource::from), Ok(pda));
+        assert_eq!(NameAddress::try_from(AddressSource::static_address(Index::new(0))), Err(SpecError::BadCode));
+        assert_eq!(core::mem::size_of::<NameV1>(), 9);
     }
 }

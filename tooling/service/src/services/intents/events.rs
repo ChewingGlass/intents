@@ -303,7 +303,10 @@ fn found_outcome(
         .iter()
         .map(|binding| {
             let output = landed.get(usize::from(binding.output)).ok_or_else(|| {
-                ServiceError::refused("flow", format!("the interface has no landed output {}", binding.output))
+                ServiceError::refused(
+                    "flow",
+                    format!("the interface has no landed output {}", u8::from(binding.output)),
+                )
             })?;
             let value = event.output(&view, binding.source().map_err(ServiceError::bad_document)?)?;
 

@@ -25,13 +25,14 @@ pub(crate) use compile::compile_implementation;
 
 pub use write::guarantee_text;
 
+use intents_spec::layout::{Accounts, ComputeNodes};
 use intents_spec::wire::{
     AccountKindV1, AccountV1, AppliesV1, AuthorityV1, ComputeNodeV1, DocumentIdV1, EventFilterV1, FunderSlotV1,
     InstructionV1, LandedV1, LiteralV1, NameV1, OutcomeV1, OutputBindingV1, PostConditionV1, ReadBindingV1, SegmentV1,
     SemverV1, StatedSignersV1, StepInputV1, StepV1, Text,
 };
 use intents_spec::wire::{ImplementationInputKindV1, ImplementationSourcedInputV1, InputV1, ReadInputV1};
-use intents_spec::SpecError;
+use intents_spec::{Index, SpecError};
 
 use crate::catalog::Catalog;
 use crate::event_layout::EventLayout;
@@ -81,7 +82,7 @@ struct Build<'c, 's> {
     seeds: Vec<SegmentV1>,
     segments: Vec<SegmentV1>,
     instructions: Vec<InstructionV1>,
-    instruction_accounts: Vec<u8>,
+    instruction_accounts: Vec<Index<Accounts>>,
     applies: Vec<AppliesV1>,
     /// The message of each `applies` check, or the default for none.
     applies_messages: Vec<Text>,
@@ -93,7 +94,7 @@ struct Build<'c, 's> {
     read_bindings: Vec<ReadBindingV1>,
     compute_nodes: Vec<ComputeNodeV1>,
     /// The node of each computed output, in order.
-    computed_outputs: Vec<u8>,
+    computed_outputs: Vec<Index<ComputeNodes>>,
     literals: Vec<LiteralV1>,
     /// The value of each `u128` literal, which a compute node reuses, by the literal's index.
     literal_values: Vec<Option<u128>>,

@@ -2,7 +2,9 @@
 //! When no earlier account holds that address as a static address, the compiler appends a readonly
 //! account for it, so the JSON states only the accounts before the added ones.
 
+use intents_spec::layout::{Accounts, ImplementationAddresses};
 use intents_spec::wire::{AccountV1, InstructionV1};
+use intents_spec::Index;
 use intents_spec::{AddressSource, Segment, ValueRef};
 
 use super::implementation::Document;
@@ -74,7 +76,7 @@ impl Document<'_, '_> {
     fn is_added_program(
         &self,
         account: Option<&AccountV1>,
-        address: u8,
+        address: Index<ImplementationAddresses>,
         naming: ProgramName,
         pool_end: usize,
     ) -> Result<bool, DecompileError> {
@@ -96,14 +98,14 @@ impl Document<'_, '_> {
     }
 
     /// The highest account index that the instruction names in its accounts or its data.
-    fn last_account(&self, instruction: &InstructionV1) -> Result<Option<u8>, DecompileError> {
+    fn last_account(&self, instruction: &InstructionV1) -> Result<Option<Index<Accounts>>, DecompileError> {
         let listed = self.view.instruction_accounts(instruction)?.iter().copied().max();
         let in_data = self
             .view
             .instruction_segments(instruction)?
             .iter()
             .filter_map(|segment| match segment.decode() {
-                Ok(Segment::Reference { value: ValueRef::Account(account), .. }) => Some(account.into()),
+                Ok(Segment::Reference { value: ValueRef::Account(account), .. }) => Some(account),
                 Ok(Segment::AccountBytes { account, .. }) => Some(account),
                 _ => None,
             })
@@ -119,7 +121,7 @@ impl Document<'_, '_> {
             .instruction_segments(instruction)?
             .iter()
             .filter_map(|segment| match segment.decode() {
-                Ok(Segment::Literal(bytes)) => {
+                Ok(Segment::Literal { bytes, .. }) => {
                     Some(usize::from(bytes.offset()).saturating_add(usize::from(bytes.len())))
                 }
                 _ => None,
@@ -130,9 +132,9 @@ impl Document<'_, '_> {
     }
 }
 
-fn static_address(account: &AccountV1) -> Option<u8> {
+fn static_address(account: &AccountV1) -> Option<Index<ImplementationAddresses>> {
     match account.address() {
-        Ok(AddressSource::Static { address }) => Some(address),
+        Ok(AddressSource::Static { address, .. }) => Some(address),
         _ => None,
     }
 }

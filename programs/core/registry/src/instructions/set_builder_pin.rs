@@ -71,7 +71,7 @@ fn check_statically_named_program(implementation: Implementation<'_>, program: &
         .and_then(|account| account.address().ok())
         .ok_or(RegistryError::BadDocument)?;
 
-    if let AddressSource::Static { address } = source {
+    if let AddressSource::Static { address, .. } = source {
         let expected =
             implementation.implementation_addresses().ok().and_then(|addresses| addresses.get(usize::from(address)));
         require!(expected == Some(&spec_address(program)), RegistryError::BuilderDeployment);

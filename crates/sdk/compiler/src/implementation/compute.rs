@@ -24,7 +24,8 @@
 
 use intents_spec::wire::{ComputeNodeV1, LiteralV1};
 
-use intents_spec::{BaseType, BinaryOp, ComputeNode, Index, ValueRef, ValueType};
+use intents_spec::layout::ComputeNodes;
+use intents_spec::{BaseType, BinaryNode, BinaryOp, ComputeNode, Index, ValueRef, ValueType};
 
 use super::accounts::read_integer;
 use super::Build;
@@ -66,7 +67,7 @@ fn expression_literal(text: &str, pointer: &str) -> Result<ExpressionLiteral, Di
 
 impl Build<'_, '_> {
     /// The node of one computed output.
-    pub(super) fn read_expression(&mut self, node: &Node<'_>) -> Option<u8> {
+    pub(super) fn read_expression(&mut self, node: &Node<'_>) -> Option<Index<ComputeNodes>> {
         if let Some(text) = node.value.as_str() {
             return self.expression_value(node, text);
         }
@@ -87,14 +88,14 @@ impl Build<'_, '_> {
         self.expression(key, &operand, &node.pointer)
     }
 
-    fn expression(&mut self, key: &str, operand: &Node<'_>, pointer: &str) -> Option<u8> {
+    fn expression(&mut self, key: &str, operand: &Node<'_>, pointer: &str) -> Option<Index<ComputeNodes>> {
         if let Some((_, base)) = crate::value_type::field_types().find(|(name, _)| *name == key) {
             return self.field(operand, ValueType { base, array: false });
         }
 
         let binary = |op| {
-            move |operands: &[u8]| match operands {
-                [left, right] => Some(ComputeNode::Binary { op, left: *left, right: *right }),
+            move |operands: &[Index<ComputeNodes>]| match operands {
+                [left, right] => Some(ComputeNode::binary(BinaryNode { op, left: *left, right: *right })),
                 _ => None,
             }
         };
@@ -102,11 +103,11 @@ impl Build<'_, '_> {
         match key {
             "exists" => {
                 let account = self.read_account_index(operand, self.accounts.len())?;
-                self.node(ComputeNode::Exists(account), pointer)
+                self.node(ComputeNode::exists(account), pointer)
             }
             "len" => {
                 let value = self.read_expression(operand)?;
-                self.node(ComputeNode::Len(value), pointer)
+                self.node(ComputeNode::len(value), pointer)
             }
             "rent" => self.rent(operand, pointer),
             "add" => self.chain(operand, BinaryOp::Add, pointer),
@@ -118,7 +119,7 @@ impl Build<'_, '_> {
                 operand,
                 3,
                 |operands| match operands {
-                    [a, b, divisor] => Some(ComputeNode::MulDiv { a: *a, b: *b, divisor: *divisor }),
+                    [a, b, divisor] => Some(ComputeNode::mul_div(*a, *b, *divisor)),
                     _ => None,
                 },
                 pointer,
@@ -127,9 +128,7 @@ impl Build<'_, '_> {
                 operand,
                 3,
                 |operands| match operands {
-                    [condition, then, otherwise] => {
-                        Some(ComputeNode::Select { condition: *condition, then: *then, otherwise: *otherwise })
-                    }
+                    [condition, then, otherwise] => Some(ComputeNode::select(*condition, *then, *otherwise)),
                     _ => None,
                 },
                 pointer,
@@ -138,7 +137,7 @@ impl Build<'_, '_> {
                 operand,
                 2,
                 |operands| match operands {
-                    [condition, value] => Some(ComputeNode::Ensure { condition: *condition, value: *value }),
+                    [condition, value] => Some(ComputeNode::ensure(*condition, *value)),
                     _ => None,
                 },
                 pointer,
@@ -160,9 +159,9 @@ impl Build<'_, '_> {
         &mut self,
         operand: &Node<'_>,
         count: usize,
-        make: impl Fn(&[u8]) -> Option<ComputeNode>,
+        make: impl Fn(&[Index<ComputeNodes>]) -> Option<ComputeNode>,
         pointer: &str,
-    ) -> Option<u8> {
+    ) -> Option<Index<ComputeNodes>> {
         let operands = self.operands(operand)?;
         let Some(node) = make(&operands) else {
             self.sink.push(Diagnostic::new(
@@ -177,7 +176,7 @@ impl Build<'_, '_> {
     }
 
     /// A sum, an `and` or an `or` of two or more operands, left to right.
-    fn chain(&mut self, operand: &Node<'_>, op: BinaryOp, pointer: &str) -> Option<u8> {
+    fn chain(&mut self, operand: &Node<'_>, op: BinaryOp, pointer: &str) -> Option<Index<ComputeNodes>> {
         let operands = self.operands(operand)?;
         let [first, rest @ ..] = operands.as_slice() else { return None };
 
@@ -186,18 +185,20 @@ impl Build<'_, '_> {
             return None;
         }
 
-        rest.iter().try_fold(*first, |left, right| self.node(ComputeNode::Binary { op, left, right: *right }, pointer))
+        rest.iter().try_fold(*first, |left, right| {
+            self.node(ComputeNode::binary(BinaryNode { op, left, right: *right }), pointer)
+        })
     }
 
-    fn operands(&mut self, operand: &Node<'_>) -> Option<Vec<u8>> {
+    fn operands(&mut self, operand: &Node<'_>) -> Option<Vec<Index<ComputeNodes>>> {
         let items = operand.array(self.sink)?;
-        let compiled: Vec<Option<u8>> = items.iter().map(|item| self.read_expression(item)).collect();
+        let compiled: Vec<Option<Index<ComputeNodes>>> = items.iter().map(|item| self.read_expression(item)).collect();
 
         compiled.into_iter().collect()
     }
 
     /// `{ "account": "{accounts.pool}", "owner": "…", "offset": "65" }`.
-    fn field(&mut self, operand: &Node<'_>, value_type: ValueType) -> Option<u8> {
+    fn field(&mut self, operand: &Node<'_>, value_type: ValueType) -> Option<Index<ComputeNodes>> {
         let mut object = operand.object(self.sink)?;
         let visible = self.accounts.len();
         let account = object.required("account", self.sink).and_then(|node| self.read_account_index(&node, visible));
@@ -205,23 +206,23 @@ impl Build<'_, '_> {
         let offset = object.required("offset", self.sink).and_then(|node| read_integer::<u32>(&node, self.sink));
         object.finish(self.sink);
 
-        let node = ComputeNode::Field { account: account?, owner: owner?, offset: offset?, value_type };
+        let node = ComputeNode::field(account?, owner?, offset?, value_type);
         self.node(node, &operand.pointer)
     }
 
     /// `{ "bytes": e, "sysvar": "{accounts.rent}" }`.
-    fn rent(&mut self, operand: &Node<'_>, pointer: &str) -> Option<u8> {
+    fn rent(&mut self, operand: &Node<'_>, pointer: &str) -> Option<Index<ComputeNodes>> {
         let mut object = operand.object(self.sink)?;
         let visible = self.accounts.len();
         let bytes = object.required("bytes", self.sink).and_then(|node| self.read_expression(&node));
         let sysvar = object.required("sysvar", self.sink).and_then(|node| self.read_account_index(&node, visible));
         object.finish(self.sink);
 
-        self.node(ComputeNode::Rent { bytes: bytes?, sysvar: sysvar? }, pointer)
+        self.node(ComputeNode::rent(bytes?, sysvar?), pointer)
     }
 
     /// An input or an account by reference, an integer literal, or a literal address.
-    fn expression_value(&mut self, node: &Node<'_>, text: &str) -> Option<u8> {
+    fn expression_value(&mut self, node: &Node<'_>, text: &str) -> Option<Index<ComputeNodes>> {
         let value = match parse_value(text) {
             Ok(ValueText::Reference(reference)) => {
                 let names = Names::new(
@@ -253,11 +254,11 @@ impl Build<'_, '_> {
             return None;
         }
 
-        self.node(ComputeNode::Value(value), &node.pointer)
+        self.node(ComputeNode::value(value), &node.pointer)
     }
 
     /// A decimal integer, as a `u128` literal. An equal literal keeps its index.
-    fn integer_literal(&mut self, node: &Node<'_>, text: &str) -> Option<u8> {
+    fn integer_literal(&mut self, node: &Node<'_>, text: &str) -> Option<Index<ComputeNodes>> {
         let Ok(value) = text.parse::<u128>() else {
             self.sink.push(Diagnostic::new(Code::InvalidValue, &node.pointer, format!("`{text}` is not a u128")));
             return None;
@@ -275,11 +276,11 @@ impl Build<'_, '_> {
         };
         let index = self.fit(index, "literals")?;
 
-        self.node(ComputeNode::Value(ValueRef::ImplementationLiteral(Index::new(index))), &node.pointer)
+        self.node(ComputeNode::value(ValueRef::ImplementationLiteral(Index::new(index))), &node.pointer)
     }
 
     /// The node's index. A node that equals an earlier one reuses its index.
-    fn node(&mut self, node: ComputeNode, pointer: &str) -> Option<u8> {
+    fn node(&mut self, node: ComputeNode, pointer: &str) -> Option<Index<ComputeNodes>> {
         let entry = ComputeNodeV1::new(node);
         let index = match self.compute_nodes.iter().position(|held| *held == entry) {
             Some(index) => index,
@@ -289,7 +290,7 @@ impl Build<'_, '_> {
             }
         };
 
-        let fitted = self.fit(index, "compute nodes");
+        let fitted = self.fit(index, "compute nodes").map(Index::new);
 
         if fitted.is_none() {
             self.sink.push(Diagnostic::new(Code::LimitExceeded, pointer, "the expressions hold more than 255 nodes"));

@@ -145,7 +145,7 @@ impl Build<'_, '_> {
         let lacks = object.field("withoutExtension");
 
         let (kind, extension) = match (has, lacks) {
-            (None, None) => return self.read_discriminator_hint(object, value?, owner?),
+            (None, None) => return self.read_discriminator_hint(object, value?, u8::from(owner?)),
             (Some(node), None) => (AppliesKind::HasExtension, node),
             (None, Some(node)) => (AppliesKind::LacksExtension, node),
             (Some(_), Some(node)) => {
@@ -174,7 +174,7 @@ impl Build<'_, '_> {
         Some(AppliesV1 {
             kind: kind.into(),
             value: value?.into(),
-            owner: owner?,
+            owner: u8::from(owner?),
             discriminator_len: intents_spec::EXTENSION_BYTES,
             discriminator: bytes,
         })
@@ -226,7 +226,7 @@ impl Build<'_, '_> {
         let value = object.required("value", self.sink).and_then(|value| self.read_input(&value));
         let equals = object.required(key, self.sink).and_then(|equals| self.read_literal_address(&equals));
 
-        Some(AppliesV1 { kind: kind.into(), value: value?.into(), owner: equals?, ..AppliesV1::default() })
+        Some(AppliesV1 { kind: kind.into(), value: value?.into(), owner: u8::from(equals?), ..AppliesV1::default() })
     }
 
     /// The bound is a decimal `u64` in base units, as a string, and the input an unsigned integer.

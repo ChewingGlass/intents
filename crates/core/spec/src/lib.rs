@@ -62,7 +62,6 @@ pub mod loader;
 pub mod message_coverage;
 pub mod mint;
 mod name;
-mod payload;
 mod pod;
 mod post_condition;
 mod refs;
@@ -93,13 +92,13 @@ pub use error::SpecError;
 #[cfg(not(target_os = "solana"))]
 pub use implementation::{check_flow_guarantees, FlowDocuments, GuaranteeError, StepDocuments};
 pub use implementation::{
-    check_step_binding, key_fits_after_tag, kind_name_fits, AddressSource, AppliesKind, BindingError, DeclaredFlowTier,
-    DerivedStepIntent, Encoding, Implementation, RecipeKind, Segment, ShieldedEntry, ShieldedProtocol, StatedSigners,
-    StepBinding, StepVersions, EXTENSION_BYTES, KEY_BYTES, MAX_KIND_NAME_BYTES, MAX_MATCH_BYTES, MAX_TAG_BYTES,
-    PATH_SEPARATOR, RECOVERY_BIT,
+    check_step_binding, key_fits_after_tag, kind_name_fits, AddressSource, AppliesKind, BindingError, ComputeNode,
+    DeclaredFlowTier, DerivedStepIntent, Encoding, EventType, Implementation, LandedSource, NameAddress, RecipeKind,
+    Segment, ShieldedEntry, ShieldedProtocol, StatedSigners, StepBinding, StepVersions, EXTENSION_BYTES, KEY_BYTES,
+    MAX_KIND_NAME_BYTES, MAX_MATCH_BYTES, MAX_TAG_BYTES, PATH_SEPARATOR, RECOVERY_BIT,
 };
 #[cfg(not(target_os = "solana"))]
-pub use implementation::{BinaryOp, ComputeNode, ComputeOp, EventLayout, EventTypeKind, LandedKind, LandedSource};
+pub use implementation::{BinaryNode, BinaryOp, EventLayout};
 pub use input_schema::{InputField, InputSchema};
 pub use intent::{Intent, IntentOptions};
 pub use intents_spec_derive::{document, Entry};
@@ -123,10 +122,11 @@ pub use value_type::{BaseType, ValueType};
 pub mod wire {
     pub use crate::circuit::CircuitDocV1;
     pub use crate::document::{DocumentHeaderV1, DocumentIdV1, DocumentKind, SemverV1, MAGIC, SPEC_VERSION};
-    pub use crate::implementation::{AccountKindV1, AuthorityV1, FunderSlotV1, StatedSignersV1};
     pub use crate::implementation::{
-        AccountV1, AppliesV1, DocumentRefV1, InstructionV1, OutputBindingV1, SegmentV1, ShieldedV1, StepInputV1, StepV1,
+        AccountFlags, AccountV1, AppliesV1, DocumentRefV1, InstructionV1, OutputBindingV1, SegmentV1, ShieldedV1,
+        StepInputV1, StepV1,
     };
+    pub use crate::implementation::{AccountKindV1, AuthorityV1, FunderSlotV1, StatedSignersV1};
     pub use crate::implementation::{
         ComputeNodeV1, ImplementationDoc, ImplementationInputKindV1, ImplementationSourcedInputV1, NameV1,
         ReadBindingV1,
@@ -147,7 +147,5 @@ pub mod wire {
 }
 
 // The modules of this crate name the wire types from the root.
-#[cfg(test)]
-pub(crate) use implementation::{AccountSourceKind, SegmentSourceKind};
 pub(crate) use refs::{RangeV1, TableRefV1};
 pub(crate) use wire::*;

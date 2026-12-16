@@ -28,9 +28,9 @@ mod wire;
 
 pub use account::AddressSource;
 pub use binding::{check_step_binding, BindingError, StepBinding, RECOVERY_BIT};
-pub use compute::ComputeNodeV1;
 #[cfg(not(target_os = "solana"))]
-pub use compute::{BinaryOp, ComputeNode, ComputeOp};
+pub use compute::{BinaryNode, BinaryOp};
+pub use compute::{ComputeNode, ComputeNodeV1};
 pub use declarations::{
     key_fits_after_tag, kind_name_fits, AccountKindV1, AuthorityV1, FunderSlotV1, KEY_BYTES, MAX_KIND_NAME_BYTES,
     MAX_MATCH_BYTES, MAX_TAG_BYTES,
@@ -40,20 +40,23 @@ pub use flow::{DeclaredFlowTier, DocumentRefV1, StepInputV1, StepV1};
 #[cfg(not(target_os = "solana"))]
 pub use guarantees::{check_flow_guarantees, FlowDocuments, GuaranteeError, StepDocuments};
 pub use inputs::ImplementationInputKindV1;
-pub use landed::{EventFieldV1, EventFilterV1, EventTypeV1, EventV1, LandedV1, OutcomeV1, PATH_SEPARATOR};
 #[cfg(not(target_os = "solana"))]
-pub use landed::{EventLayout, EventTypeKind, LandedKind, LandedSource};
-pub use names::NameV1;
+pub use landed::EventLayout;
+pub use landed::{
+    EventFieldV1, EventFilterV1, EventType, EventTypeV1, EventV1, LandedSource, LandedV1, OutcomeV1, PATH_SEPARATOR,
+};
+pub use names::{NameAddress, NameV1};
 pub use read_bindings::ReadBindingV1;
 pub use segment::Segment;
 pub use shielded::{ShieldedEntry, ShieldedProtocol, ShieldedV1};
 pub use stated_signers::{StatedSigners, StatedSignersV1};
 pub use view::Implementation;
 pub use wire::{
-    AccountV1, AppliesKind, AppliesV1, Encoding, InstructionV1, OutputBindingV1, RecipeKind, SegmentV1, EXTENSION_BYTES,
+    AccountFlags, AccountV1, AppliesKind, AppliesV1, Encoding, InstructionV1, OutputBindingV1, RecipeKind, SegmentV1,
+    EXTENSION_BYTES,
 };
 
-use crate::layout::{Checked, Reserved};
+use crate::layout::{Accounts, Checked, ComputeNodes, Index, Reserved};
 use crate::limits::{
     ACCOUNTS, ACCOUNT_KINDS, ADDRESSES, APPLIES, AUTHORITIES, COMPUTE_NODES, EVENTS, EVENT_FIELDS, EVENT_FILTERS,
     EVENT_TYPES, FUNDER_SLOTS, IMPLEMENTATION_INPUTS, INSTRUCTIONS, INSTRUCTION_ACCOUNTS, LITERALS, NAMES, OUTCOMES,
@@ -62,8 +65,6 @@ use crate::limits::{
 use crate::{document, Address, DocumentHeaderV1, DocumentIdV1, InputV1, LiteralV1, PoolRefV1, PostConditionV1};
 use crate::{ReadInputV1, Table, Text};
 pub use inputs::ImplementationSourcedInputV1;
-#[cfg(test)]
-pub(crate) use wire::{AccountSourceKind, SegmentSourceKind};
 
 /// An implementation: how a recipe builds the intent of an interface, and what it checks. This
 /// struct is the fixed part as it is stored. `layout.txt` beside it lists each field's offset and
@@ -103,7 +104,7 @@ pub struct ImplementationDoc {
     #[table(max = INSTRUCTIONS)]
     pub instructions: Table<InstructionV1>,
     #[table(max = INSTRUCTION_ACCOUNTS, owned_by = InstructionV1::accounts)]
-    pub instruction_accounts: Table<u8>,
+    pub instruction_accounts: Table<Index<Accounts>>,
     #[table(max = SEGMENTS, owned_by(InstructionV1::segments = instruction_segments))]
     pub segments: Table<SegmentV1>,
     #[table(max = OUTPUTS)]
@@ -130,7 +131,7 @@ pub struct ImplementationDoc {
     pub compute_nodes: Table<ComputeNodeV1>,
     /// One node index for each output of the interface, in order. Empty unless the recipe is a read.
     #[table(max = OUTPUTS)]
-    pub computed_outputs: Table<u8>,
+    pub computed_outputs: Table<Index<ComputeNodes>>,
     #[table(max = READS, hint)]
     pub read_bindings: Table<ReadBindingV1>,
     #[table(max = FUNDER_SLOTS)]

@@ -82,21 +82,18 @@ mod tests {
 
         let from = implementation.accounts().unwrap().first().unwrap();
         assert!(from.writable() && from.signer());
-        assert_eq!(from.address(), Ok(AddressSource::Value(ValueRef::Input(Index::new(0)))));
+        assert_eq!(from.address(), Ok(AddressSource::value(ValueRef::Input(Index::new(0)))));
 
         let instruction = implementation.instructions().unwrap().first().unwrap();
         let segments = implementation.instruction_segments(instruction).unwrap();
-        let Ok(Segment::Literal(discriminator)) = segments.first().unwrap().decode() else {
+        let Ok(Segment::Literal { bytes: discriminator, .. }) = segments.first().unwrap().decode() else {
             panic!("the first segment is the discriminator literal");
         };
 
         assert_eq!(u8::from(instruction.program), 2);
-        assert_eq!(implementation.instruction_accounts(instruction).unwrap(), &[0, 1]);
+        assert_eq!(implementation.instruction_accounts(instruction).unwrap(), &[Index::new(0), Index::new(1)]);
         assert_eq!(implementation.text(discriminator).unwrap(), &[2, 0, 0, 0]);
-        assert_eq!(
-            segments[1].decode(),
-            Ok(Segment::Reference { value: ValueRef::Input(Index::new(3)), encoding: Encoding::U64Le })
-        );
+        assert_eq!(segments[1].decode(), Ok(Segment::reference(ValueRef::Input(Index::new(3)), Encoding::U64Le)));
     }
 
     #[test]

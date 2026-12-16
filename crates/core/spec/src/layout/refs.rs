@@ -188,6 +188,18 @@ impl<M> Index<M> {
     }
 }
 
+impl<M> PartialOrd for Index<M> {
+    fn partial_cmp(&self, other: &Self) -> Option<core::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl<M> Ord for Index<M> {
+    fn cmp(&self, other: &Self) -> core::cmp::Ordering {
+        self.raw.cmp(&other.raw)
+    }
+}
+
 impl<M> From<Index<M>> for u8 {
     fn from(index: Index<M>) -> Self {
         index.raw

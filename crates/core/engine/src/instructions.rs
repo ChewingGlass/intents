@@ -1,8 +1,9 @@
 //! Yields the built instructions of a resolved recipe, one at a time. Nothing is copied out of the
 //! documents or the chain, except an integer that an encoding widens.
 
+use intents_spec::layout::Accounts;
 use intents_spec::wire::{InstructionV1, SegmentV1};
-use intents_spec::{AccountRole, Address};
+use intents_spec::{AccountRole, Address, Index};
 
 use crate::value::{Bytes, Context};
 use crate::{Chain, EngineError};
@@ -15,7 +16,7 @@ pub struct BuiltAccount<'r> {
 
 pub struct BuiltInstruction<'r, C> {
     pub program: &'r Address,
-    account_indexes: &'r [u8],
+    account_indexes: &'r [Index<Accounts>],
     /// The accounts that a builder asked for in earlier rounds, after the implementation's accounts.
     extra_accounts: &'r [Address],
     segments: &'r [SegmentV1],
@@ -31,9 +32,10 @@ impl<'r, C: Chain> BuiltInstruction<'r, C> {
         self.account_indexes
             .iter()
             .map(move |index| {
-                let account = context.documents.implementation.accounts()?.get(usize::from(*index));
-                let account = account.ok_or(EngineError::Unresolved { account: *index })?;
-                let address = context.addresses.get(*index).ok_or(EngineError::Unresolved { account: *index })?;
+                let index = u8::from(*index);
+                let account = context.documents.implementation.accounts()?.get(usize::from(index));
+                let account = account.ok_or(EngineError::Unresolved { account: index })?;
+                let address = context.addresses.get(index).ok_or(EngineError::Unresolved { account: index })?;
 
                 Ok(BuiltAccount { address, role: AccountRole::new(account.writable(), account.signer()) })
             })

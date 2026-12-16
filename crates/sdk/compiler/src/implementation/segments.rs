@@ -36,7 +36,7 @@ impl Build<'_, '_> {
             ValueText::Literal(literal) => {
                 let bytes = reported(literal_bytes(encoding.name, &literal), &value, self.sink)?;
 
-                Some(SegmentV1::new(Segment::Literal(self.pool.add(&bytes))))
+                Some(SegmentV1::new(Segment::literal(self.pool.add(&bytes))))
             }
             ValueText::Reference(reference) => {
                 let names = Names::new(
@@ -47,7 +47,7 @@ impl Build<'_, '_> {
                 let resolved = names.resolve(reference, &value.pointer, self.sink)?;
                 let wire = self.check_fit(&encoding, self.present_shape(resolved.value, resolved.shape), text)?;
 
-                Some(SegmentV1::new(Segment::Reference { value: resolved.value, encoding: wire }))
+                Some(SegmentV1::new(Segment::reference(resolved.value, wire)))
             }
         }
     }
@@ -77,12 +77,7 @@ impl Build<'_, '_> {
             }
         }
 
-        Some(SegmentV1::new(Segment::AccountBytes {
-            account: account?,
-            owner: owner?,
-            offset: offset?,
-            length: length?,
-        }))
+        Some(SegmentV1::new(Segment::account_bytes(account?, owner?, offset?, length?)))
     }
 
     fn read_encoding(&mut self, node: &Node<'_>) -> Option<NamedEncoding> {

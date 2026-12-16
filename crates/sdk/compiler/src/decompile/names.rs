@@ -1,7 +1,9 @@
 //! Names in place of positions: a `ValueRef` becomes `{inputs.amount}`, and a compiled template
 //! becomes the template that JSON writes.
 
+use intents_spec::layout::{Accounts, ImplementationAddresses};
 use intents_spec::wire::InputV1;
+use intents_spec::Index;
 use intents_spec::{Address, Implementation, Interface, Placeholder, SpecError, Template, TemplatePart, ValueRef};
 
 use super::json::utf8;
@@ -84,8 +86,8 @@ impl<'d> Names<'d> {
     /// that the names were read from.
     pub(super) fn value(&self, value: ValueRef) -> Result<String, DecompileError> {
         match value {
-            ValueRef::Address(address) => self.address(u8::from(address)),
-            ValueRef::ImplementationAddress(address) => self.address(u8::from(address)),
+            ValueRef::Address(address) => self.address(Index::new(u8::from(address))),
+            ValueRef::ImplementationAddress(address) => self.address(address),
             ValueRef::None(_)
             | ValueRef::Input(_)
             | ValueRef::Output(_)
@@ -101,7 +103,7 @@ impl<'d> Names<'d> {
         }
     }
 
-    pub(super) fn address(&self, index: u8) -> Result<String, DecompileError> {
+    pub(super) fn address(&self, index: Index<ImplementationAddresses>) -> Result<String, DecompileError> {
         self.addresses.get(usize::from(index)).map(base58).ok_or(DecompileError::Spec(SpecError::BadIndex))
     }
 
@@ -111,13 +113,13 @@ impl<'d> Names<'d> {
     }
 
     /// An account's name, as an instruction's account list or an output binding writes it.
-    pub(super) fn account(&self, index: u8) -> Result<&str, DecompileError> {
-        unique_name(&self.accounts, index)
+    pub(super) fn account(&self, index: Index<Accounts>) -> Result<&str, DecompileError> {
+        unique_name(&self.accounts, u8::from(index))
     }
 
     /// `{accounts.vault}`.
-    pub(super) fn account_reference(&self, index: u8) -> Result<String, DecompileError> {
-        scoped("accounts", &self.accounts, index)
+    pub(super) fn account_reference(&self, index: Index<Accounts>) -> Result<String, DecompileError> {
+        scoped("accounts", &self.accounts, u8::from(index))
     }
 
     pub(super) fn output(&self, index: u8) -> Result<&str, DecompileError> {
@@ -224,10 +226,10 @@ mod tests {
     fn refuses_a_reference_that_resolves_to_an_earlier_entry() {
         let names = names(&["vault", "vault", "my-vault", ""]);
 
-        assert_eq!(names.account_reference(0), Ok("{accounts.vault}".to_owned()));
-        assert!(matches!(names.account_reference(1), Err(DecompileError::Unrepresentable(_))));
-        assert!(matches!(names.account_reference(2), Err(DecompileError::Unrepresentable(_))));
-        assert!(matches!(names.account_reference(3), Err(DecompileError::Unrepresentable(_))));
-        assert_eq!(names.account(2), Ok("my-vault"));
+        assert_eq!(names.account_reference(Index::new(0)), Ok("{accounts.vault}".to_owned()));
+        assert!(matches!(names.account_reference(Index::new(1)), Err(DecompileError::Unrepresentable(_))));
+        assert!(matches!(names.account_reference(Index::new(2)), Err(DecompileError::Unrepresentable(_))));
+        assert!(matches!(names.account_reference(Index::new(3)), Err(DecompileError::Unrepresentable(_))));
+        assert_eq!(names.account(Index::new(2)), Ok("my-vault"));
     }
 }

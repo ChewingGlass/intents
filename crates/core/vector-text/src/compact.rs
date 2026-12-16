@@ -49,7 +49,7 @@ fn require_static_vector_programs(document: &[u8], vector: &Key) -> Result<(), P
     let addresses = implementation.implementation_addresses().map_err(bad)?;
     for instruction in implementation.instructions().map_err(bad)? {
         let account = accounts.get(usize::from(instruction.program)).ok_or(ProgramError::InvalidAccountData)?;
-        let AddressSource::Static { address } = account.address().map_err(bad)? else {
+        let AddressSource::Static { address, .. } = account.address().map_err(bad)? else {
             return Err(ProgramError::InvalidInstructionData);
         };
         if addresses.get(usize::from(address)).is_none_or(|address| &address.0 != vector.as_array()) {
