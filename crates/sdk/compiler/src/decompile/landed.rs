@@ -23,13 +23,15 @@ impl Document<'_, '_> {
         let name = utf8(self.view.text(event.name)?)?.to_owned();
         let program = event.program.get()?;
         let program = match program {
-            ValueRef::Address(address) => self.names.address(u8::from(address))?,
+            ValueRef::ImplementationAddress(address) => self.names.address(u8::from(address))?,
             ValueRef::None(_)
+            | ValueRef::Address(_)
             | ValueRef::Input(_)
             | ValueRef::Output(_)
             | ValueRef::Payer(_)
             | ValueRef::Account(_)
             | ValueRef::Literal(_)
+            | ValueRef::ImplementationLiteral(_)
             | ValueRef::Bumps(_)
             | ValueRef::IntentInterface(_)
             | ValueRef::IntentImplementation(_)

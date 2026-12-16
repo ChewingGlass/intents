@@ -26,6 +26,8 @@ impl<'a> Interface<'a> {
             accounts: 0,
             addresses: self.addresses()?.len(),
             literals: self.literals()?.len(),
+            implementation_addresses: 0,
+            implementation_literals: 0,
             bumps: false,
         })
     }
@@ -186,7 +188,9 @@ impl<'a> Interface<'a> {
             | ValueRef::Payer(_)
             | ValueRef::Account(_)
             | ValueRef::Address(_)
+            | ValueRef::ImplementationAddress(_)
             | ValueRef::Literal(_)
+            | ValueRef::ImplementationLiteral(_)
             | ValueRef::Bumps(_)
             | ValueRef::IntentInterface(_)
             | ValueRef::IntentImplementation(_)
@@ -222,7 +226,9 @@ impl<'a> Interface<'a> {
             | ValueRef::Payer(_)
             | ValueRef::Account(_)
             | ValueRef::Address(_)
+            | ValueRef::ImplementationAddress(_)
             | ValueRef::Literal(_)
+            | ValueRef::ImplementationLiteral(_)
             | ValueRef::Bumps(_)
             | ValueRef::IntentInterface(_)
             | ValueRef::IntentImplementation(_)
@@ -254,7 +260,9 @@ impl<'a> Interface<'a> {
         let check = condition.decode()?;
         check.addresses().chain(check.amount()).try_for_each(|value| self.check_not_optional_output(value))?;
 
-        if let Some(literal) = check_post_condition(counts, &check, Stater::Interface)? {
+        check_post_condition(counts, &check, Stater::Interface)?;
+
+        if let Some(ValueRef::Literal(literal)) = check.amount() {
             self.literal_amount(literal)?;
         }
 

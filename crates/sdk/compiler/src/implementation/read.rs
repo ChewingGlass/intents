@@ -74,7 +74,7 @@ mod tests {
             [
                 ComputeNode::Exists(0),
                 ComputeNode::Field { account: 0, offset: 64, .. },
-                ComputeNode::Value(ValueRef::Literal(_)),
+                ComputeNode::Value(ValueRef::ImplementationLiteral(_)),
                 ComputeNode::Select { condition: 0, then: 1, otherwise: 2 }
             ]
         ));
@@ -174,15 +174,15 @@ mod computed_tests {
         let system_program = compared_literal("11111111111111111111111111111111").unwrap();
         let wrapped_sol = compared_literal("So11111111111111111111111111111111111111112").unwrap();
 
-        assert!(matches!(system_program, ValueRef::Address(_)));
-        assert!(matches!(wrapped_sol, ValueRef::Address(_)));
+        assert!(matches!(system_program, ValueRef::ImplementationAddress(_)));
+        assert!(matches!(wrapped_sol, ValueRef::ImplementationAddress(_)));
     }
 
     #[test]
     fn an_integer_of_at_most_31_digits_is_an_integer() {
         let value = compared_literal("9999999999999999999999999999999").unwrap();
 
-        assert!(value.literal().is_some());
+        assert!(value.implementation_literal().is_some());
     }
 
     #[test]

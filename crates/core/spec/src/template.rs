@@ -309,7 +309,9 @@ impl TryFrom<ValueRef> for Placeholder<'static> {
             ValueRef::Account(account) => Ok(Self::Account(account.into())),
             ValueRef::None(_)
             | ValueRef::Address(_)
+            | ValueRef::ImplementationAddress(_)
             | ValueRef::Literal(_)
+            | ValueRef::ImplementationLiteral(_)
             | ValueRef::Bumps(_)
             | ValueRef::IntentInterface(_)
             | ValueRef::IntentImplementation(_)

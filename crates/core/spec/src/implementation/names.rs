@@ -65,7 +65,8 @@ mod tests {
     fn a_name_is_a_value_or_a_program_address() {
         let label = Text::default();
         let account = AddressSource::Value(ValueRef::Account(Index::new(2)));
-        let pda = AddressSource::Pda { program: ValueRef::Address(Index::new(0)), seeds: Range::new(1, 4) };
+        let pda =
+            AddressSource::Pda { program: ValueRef::ImplementationAddress(Index::new(0)), seeds: Range::new(1, 4) };
 
         assert_eq!(NameV1::new(label, account).address(), Ok(account));
         assert_eq!(NameV1::new(label, pda).address(), Ok(pda));

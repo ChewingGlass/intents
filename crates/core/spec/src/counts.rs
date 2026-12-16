@@ -12,8 +12,11 @@ pub(crate) struct Counts {
     pub(crate) implementation_inputs: usize,
     pub(crate) outputs: Option<usize>,
     pub(crate) accounts: usize,
+    /// The interface's addresses. An implementation names only its own.
     pub(crate) addresses: usize,
     pub(crate) literals: usize,
+    pub(crate) implementation_addresses: usize,
+    pub(crate) implementation_literals: usize,
     /// Whether the place can name the builder's bumps: only a program recipe's builder call can.
     pub(crate) bumps: bool,
 }
@@ -33,6 +36,8 @@ impl Counts {
             ValueRef::Account(account) => below(account.into(), self.accounts),
             ValueRef::Address(address) => below(address.into(), self.addresses),
             ValueRef::Literal(literal) => below(literal.into(), self.literals),
+            ValueRef::ImplementationAddress(address) => below(address.into(), self.implementation_addresses),
+            ValueRef::ImplementationLiteral(literal) => below(literal.into(), self.implementation_literals),
             ValueRef::Bumps(_) | ValueRef::StatedBuild(_) => self.bumps,
         };
 
@@ -65,6 +70,8 @@ mod tests {
             accounts: 1,
             addresses: 0,
             literals: 0,
+            implementation_addresses: 0,
+            implementation_literals: 0,
             bumps: false,
         }
     }

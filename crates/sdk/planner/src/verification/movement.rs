@@ -1,5 +1,5 @@
 use intents_engine::Chain;
-use intents_render::{base58, RenderError, Table, Values};
+use intents_render::{base58, RenderError, Values};
 use intents_spec::{Address, Interface, SpecError, ValueRef};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -35,18 +35,18 @@ pub(super) fn movements<C: Chain>(
                 (None, None) => return Ok(None),
             };
 
-            if values.address(movement.owner, Table::Interface)? != actor {
+            if values.address(movement.owner)? != actor {
                 return Ok(None);
             }
 
-            let amount = values.bound(movement.amount, Table::Interface)?;
+            let amount = values.bound(movement.amount)?;
 
             // A literal bound of zero states that nothing moves, such as `"max": "0"`.
             if amount == 0 && movement.amount.literal().is_some() {
                 return Ok(None);
             }
 
-            let mint = values.address(movement.mint, Table::Interface)?;
+            let mint = values.address(movement.mint)?;
 
             Ok(Some(ReviewedMovement {
                 direction,
@@ -71,7 +71,9 @@ fn reference(interface: &Interface<'_>, reference: ValueRef, mint: &Address) -> 
         | ValueRef::Payer(_)
         | ValueRef::Account(_)
         | ValueRef::Address(_)
+        | ValueRef::ImplementationAddress(_)
         | ValueRef::Literal(_)
+        | ValueRef::ImplementationLiteral(_)
         | ValueRef::Bumps(_)
         | ValueRef::IntentInterface(_)
         | ValueRef::IntentImplementation(_)

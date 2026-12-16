@@ -34,7 +34,7 @@ fn check_read_input(counts: Counts, name: &[u8], value: ValueRef, allowed: &[Inp
 
     let fits = match value.input_table() {
         Some(table) => allowed.contains(&table),
-        None => value.literal().is_some(),
+        None => value.is_literal(),
     };
 
     match fits {

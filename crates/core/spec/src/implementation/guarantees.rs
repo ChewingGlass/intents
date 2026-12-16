@@ -12,7 +12,7 @@
 
 use crate::interface::Interface;
 use crate::wire::{PostConditionV1, StepInputV1};
-use crate::{Address, CheckKind, SpecError, ValueRef};
+use crate::{CheckKind, SpecError, ValueRef};
 
 use super::view::Implementation;
 
@@ -179,38 +179,39 @@ impl<'a> Doc<'a> {
         }
     }
 
-    fn literal(&self, index: u8) -> Result<&'a [u8], SpecError> {
-        match self {
-            Doc::Interface(doc) => doc.literal(index),
-            Doc::Implementation(doc) => doc.literal(index),
-        }
-    }
-
-    fn address(&self, index: u8) -> Result<&'a Address, SpecError> {
-        let addresses = match self {
-            Doc::Interface(doc) => doc.addresses()?,
-            Doc::Implementation(doc) => doc.addresses()?,
-        };
-
-        addresses.get(usize::from(index)).ok_or(SpecError::BadIndex)
+    /// The bytes of a literal or an address that the document holds. A reference to a table of
+    /// the other document fails.
+    fn fixed_bytes(&self, value: ValueRef) -> Result<Option<&'a [u8]>, SpecError> {
+        Ok(Some(match (self, value) {
+            (Doc::Interface(doc), ValueRef::Literal(literal)) => doc.literal(literal)?,
+            (Doc::Interface(doc), ValueRef::Address(address)) => &doc.entry(address)?.0,
+            (Doc::Implementation(doc), ValueRef::ImplementationLiteral(literal)) => doc.literal(literal)?,
+            (Doc::Implementation(doc), ValueRef::ImplementationAddress(address)) => &doc.entry(address)?.0,
+            (Doc::Interface(_), ValueRef::ImplementationLiteral(_) | ValueRef::ImplementationAddress(_))
+            | (Doc::Implementation(_), ValueRef::Literal(_) | ValueRef::Address(_)) => return Err(SpecError::BadIndex),
+            (
+                _,
+                ValueRef::None(_)
+                | ValueRef::Input(_)
+                | ValueRef::Output(_)
+                | ValueRef::Payer(_)
+                | ValueRef::Account(_)
+                | ValueRef::Bumps(_)
+                | ValueRef::IntentInterface(_)
+                | ValueRef::IntentImplementation(_)
+                | ValueRef::ImplementationInput(_)
+                | ValueRef::StatedBuild(_),
+            ) => return Ok(None),
+        }))
     }
 
     /// A value that is the same in every plan: a payer, a literal, or an address.
     fn fixed(&self, value: ValueRef) -> Result<Symbol<'a>, SpecError> {
-        Ok(match value {
-            ValueRef::Payer(role) => Symbol::Payer(role.index()),
-            ValueRef::Literal(literal) => Symbol::Bytes(self.literal(literal.into())?),
-            ValueRef::Address(address) => Symbol::Bytes(&self.address(address.into())?.0),
-            ValueRef::None(_)
-            | ValueRef::Input(_)
-            | ValueRef::Output(_)
-            | ValueRef::Account(_)
-            | ValueRef::Bumps(_)
-            | ValueRef::IntentInterface(_)
-            | ValueRef::IntentImplementation(_)
-            | ValueRef::ImplementationInput(_)
-            | ValueRef::StatedBuild(_) => Symbol::Opaque,
-        })
+        if let ValueRef::Payer(role) = value {
+            return Ok(Symbol::Payer(role.index()));
+        }
+
+        Ok(self.fixed_bytes(value)?.map_or(Symbol::Opaque, Symbol::Bytes))
     }
 }
 

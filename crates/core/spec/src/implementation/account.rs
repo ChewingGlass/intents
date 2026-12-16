@@ -135,8 +135,12 @@ mod tests {
         assert_eq!(decode(AccountSourceKind::Value, [1, 3, 0, 0, 0, 0]), Ok(AddressSource::Value(input(3))));
         assert_eq!(decode(AccountSourceKind::Static, [2, 0, 0, 0, 0, 0]), Ok(AddressSource::Static { address: 2 }));
         assert_eq!(
-            decode(AccountSourceKind::Ata, [1, 0, 1, 2, 5, 1]),
-            Ok(AddressSource::Ata { owner: input(0), mint: input(2), token_program: ValueRef::Address(Index::new(1)) })
+            decode(AccountSourceKind::Ata, [1, 0, 1, 2, 12, 1]),
+            Ok(AddressSource::Ata {
+                owner: input(0),
+                mint: input(2),
+                token_program: ValueRef::ImplementationAddress(Index::new(1))
+            })
         );
         assert_eq!(
             decode(AccountSourceKind::AccountBytes, [1, 0, 8, 0, 0, 0]),

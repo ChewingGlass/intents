@@ -224,7 +224,7 @@ impl Build {
             names,
             allowed: &[InputTable::Interface],
             pool: &mut self.pool,
-            literals: LiteralSink { table: literals, values: None },
+            literals: LiteralSink { stater: intents_spec::Stater::Interface, table: literals, values: None },
             sink: &mut self.sink,
         }
     }

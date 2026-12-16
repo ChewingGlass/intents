@@ -12,14 +12,14 @@ use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
 use intents_engine::Chain;
-use intents_spec::layout::Addresses;
+use intents_spec::layout::ImplementationAddresses;
 use intents_spec::mint::{NATIVE_MINT, NATIVE_MINT_DECIMALS};
 use intents_spec::wire::PostConditionV1;
 use intents_spec::Range;
 use intents_spec::{Address, Check, RecipeKind, SpecError, REGISTRY_PROGRAM};
 
 use crate::template::{base58, with_decimals};
-use crate::values::{Table, Values};
+use crate::values::Values;
 use crate::RenderError;
 
 /// The programs that an `invokesOnly` sentence names by name. Any other program prints as its
@@ -40,13 +40,6 @@ const CALLS_ONLY: &str = "The intent's top-level instructions call only";
 
 pub const REMOTE_BUILD: &str =
     "A remote service built this transaction, and nothing checks the accounts of kinds that the registry does not know";
-
-/// A postcondition and the document whose tables its values index.
-#[derive(Clone, Copy)]
-struct Stated<'d> {
-    check: &'d PostConditionV1,
-    table: Table,
-}
 
 /// What a recipe that an endpoint builds leaves unchecked. Every other recipe adds nothing.
 fn remote_build(recipe: RecipeKind) -> Option<&'static str> {
@@ -69,28 +62,23 @@ impl<C: Chain> Values<'_, '_, C> {
         let stated = self.stated()?;
         let build = remote_build(self.recipe.implementation().recipe()?).map(ToString::to_string);
 
-        stated.iter().map(|condition| self.guarantee(*condition, &stated)).chain(build.map(Ok)).collect()
+        stated.iter().map(|condition| self.guarantee(condition, &stated)).chain(build.map(Ok)).collect()
     }
 
-    fn stated(&self) -> Result<Vec<Stated<'_>>, RenderError> {
+    fn stated(&self) -> Result<Vec<&PostConditionV1>, RenderError> {
         let interface = self.recipe.interface().post_conditions()?;
         let implementation = self.recipe.implementation().post_conditions()?;
-        let of = |table| move |check| Stated { check, table };
 
-        Ok(interface
-            .iter()
-            .map(of(Table::Interface))
-            .chain(implementation.iter().map(of(Table::Implementation)))
-            .collect())
+        Ok(interface.iter().chain(implementation).collect())
     }
 
-    fn guarantee(&self, condition: Stated<'_>, all: &[Stated<'_>]) -> Result<String, RenderError> {
-        let address = |value| self.address(value, condition.table);
-        let bound = |value| self.bound(value, condition.table);
+    fn guarantee(&self, condition: &PostConditionV1, all: &[&PostConditionV1]) -> Result<String, RenderError> {
+        let address = |value| self.address(value);
+        let bound = |value| self.bound(value);
         let name = |value| address(value).map(|address| self.name(&address));
         let mint_name = |value| address(value).map(|mint| self.mint_name(&mint));
 
-        Ok(match condition.check.decode()? {
+        Ok(match condition.decode()? {
             Check::Outflow { from, mint, max } => self.outflow(address(from)?, address(mint)?, bound(max)?)?,
             Check::Inflow { to, mint, min } => {
                 let (to, mint) = (address(to)?, address(mint)?);
@@ -128,15 +116,14 @@ impl<C: Chain> Values<'_, '_, C> {
     /// "Other" when an outflow above zero or a close of the same sender moves something. The guards
     /// count the SOL of each account that the sender can withdraw or close as the sender's. The
     /// sender's token accounts keep their authorities by rule 3 (`DESIGN.md`, 4.5) only when it signs.
-    fn no_other_outflows(&self, from: &Address, all: &[Stated<'_>]) -> Result<String, RenderError> {
+    fn no_other_outflows(&self, from: &Address, all: &[&PostConditionV1]) -> Result<String, RenderError> {
         let moves = all.iter().try_fold(false, |moves, condition| {
-            let check = condition.check.decode()?;
+            let check = condition.decode()?;
             let sender = check.outflow().map(|outflow| outflow.owner).or(check.closes().map(|closed| closed.owner));
 
             match sender {
-                Some(sender) if !moves && self.address(sender, condition.table)? == *from => {
-                    let bounded =
-                        check.outflow().map(|outflow| self.bound(outflow.amount, condition.table)).transpose()?;
+                Some(sender) if !moves && self.address(sender)? == *from => {
+                    let bounded = check.outflow().map(|outflow| self.bound(outflow.amount)).transpose()?;
 
                     Ok::<_, RenderError>(bounded != Some(0))
                 }
@@ -171,10 +158,10 @@ impl<C: Chain> Values<'_, '_, C> {
     }
 
     /// A `delegates` or `noDelegate` of the owner sets the delegate, so the sentence leaves it out.
-    fn token_authorities(&self, owner: &Address, all: &[Stated<'_>]) -> Result<&'static str, RenderError> {
+    fn token_authorities(&self, owner: &Address, all: &[&PostConditionV1]) -> Result<&'static str, RenderError> {
         let delegated = all.iter().try_fold(false, |delegated, condition| {
-            let owns = match condition.check.decode()?.delegate_rule() {
-                Some(rule) if !delegated => self.address(rule.holding.owner, condition.table)? == *owner,
+            let owns = match condition.decode()?.delegate_rule() {
+                Some(rule) if !delegated => self.address(rule.holding.owner)? == *owner,
                 Some(_) | None => false,
             };
 
@@ -240,7 +227,7 @@ impl<C: Chain> Values<'_, '_, C> {
 
     /// Other programs, such as the registry, also run at the top level of the transaction, so the
     /// sentence names the intent's instructions.
-    fn invokes_only(&self, programs: Range<Addresses>) -> Result<String, RenderError> {
+    fn invokes_only(&self, programs: Range<ImplementationAddresses>) -> Result<String, RenderError> {
         let addresses = self.recipe.implementation().addresses()?;
         let start = usize::from(programs.first());
         let end = start.saturating_add(usize::from(programs.count()));

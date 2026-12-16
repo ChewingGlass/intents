@@ -70,22 +70,29 @@ impl<'d> Names<'d> {
                 .ok_or(DecompileError::Spec(SpecError::BadIndex)),
             ValueRef::Bumps(_) => Ok("{builder.bumps}".to_owned()),
             ValueRef::StatedBuild(_) => Ok("{builder.intent}".to_owned()),
-            ValueRef::Address(_) | ValueRef::Literal(_) | ValueRef::None(_) => {
+            ValueRef::Address(_)
+            | ValueRef::Literal(_)
+            | ValueRef::ImplementationAddress(_)
+            | ValueRef::ImplementationLiteral(_)
+            | ValueRef::None(_) => {
                 Err(DecompileError::Unrepresentable("an address, a literal, or nothing where a reference must be"))
             }
         }
     }
 
-    /// A reference, or the base58 text of an address from the addresses table.
+    /// A reference, or the base58 text of an address from the addresses table of the document
+    /// that the names were read from.
     pub(super) fn value(&self, value: ValueRef) -> Result<String, DecompileError> {
         match value {
             ValueRef::Address(address) => self.address(u8::from(address)),
+            ValueRef::ImplementationAddress(address) => self.address(u8::from(address)),
             ValueRef::None(_)
             | ValueRef::Input(_)
             | ValueRef::Output(_)
             | ValueRef::Payer(_)
             | ValueRef::Account(_)
             | ValueRef::Literal(_)
+            | ValueRef::ImplementationLiteral(_)
             | ValueRef::Bumps(_)
             | ValueRef::IntentInterface(_)
             | ValueRef::IntentImplementation(_)

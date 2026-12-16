@@ -70,7 +70,7 @@ impl<'d> Defaults<'d> {
 
         match value {
             ValueRef::Literal(literal) => {
-                let literal = self.interface.literals().ok()?.get(usize::from(literal))?;
+                let literal = self.interface.entry(literal).ok()?;
                 self.interface.text(literal.bytes).ok().map(<[u8]>::to_vec)
             }
             ValueRef::Input(input) => self.payload(u8::from(input), depth),
@@ -79,6 +79,8 @@ impl<'d> Defaults<'d> {
             | ValueRef::Payer(_)
             | ValueRef::Account(_)
             | ValueRef::Address(_)
+            | ValueRef::ImplementationAddress(_)
+            | ValueRef::ImplementationLiteral(_)
             | ValueRef::Bumps(_)
             | ValueRef::IntentInterface(_)
             | ValueRef::IntentImplementation(_)

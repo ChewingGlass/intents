@@ -144,7 +144,11 @@ impl<'c> Build<'c, '_> {
             names,
             allowed: &[InputTable::Interface, InputTable::Implementation],
             pool: &mut self.pool,
-            literals: LiteralSink { table: &mut self.literals, values: Some(&mut self.literal_values) },
+            literals: LiteralSink {
+                stater: intents_spec::Stater::Implementation,
+                table: &mut self.literals,
+                values: Some(&mut self.literal_values),
+            },
             sink: &mut *self.sink,
         }
     }

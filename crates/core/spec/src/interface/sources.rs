@@ -177,6 +177,8 @@ impl<'a> Interface<'a> {
             | ValueRef::Payer(_)
             | ValueRef::Account(_)
             | ValueRef::Address(_)
+            | ValueRef::ImplementationAddress(_)
+            | ValueRef::ImplementationLiteral(_)
             | ValueRef::Bumps(_)
             | ValueRef::IntentInterface(_)
             | ValueRef::IntentImplementation(_)

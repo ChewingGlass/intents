@@ -44,4 +44,4 @@ pub use stated::{
 };
 pub use template::{base58, printed_text, quoted, with_decimals, Column};
 pub use time::utc_time;
-pub use values::{intent_outputs, Reader, Table, Typed, Value, Values, UNBOUND};
+pub use values::{intent_outputs, Reader, Typed, Value, Values, UNBOUND};

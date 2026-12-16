@@ -2,7 +2,7 @@
 //! them: `{ "amount": "{inputs.amount}", "slippageBps": "50" }`.
 
 use intents_spec::wire::{LiteralV1, ReadInputV1};
-use intents_spec::{Index, InputTable, ValueRef, ValueType};
+use intents_spec::{InputTable, Stater, ValueRef, ValueType};
 
 use crate::diagnostic::{Code, Diagnostic};
 use crate::reader::{Node, Sink};
@@ -14,6 +14,7 @@ use crate::writer::Pool;
 /// The literals table that a bound literal joins. An implementation also keeps the value of each
 /// literal, which a compute node reuses, so it passes `values`.
 pub(crate) struct LiteralSink<'t> {
+    pub(crate) stater: Stater,
     pub(crate) table: &'t mut Vec<LiteralV1>,
     pub(crate) values: Option<&'t mut Vec<Option<u128>>>,
 }
@@ -92,6 +93,6 @@ impl Binder<'_> {
             values.push(None);
         }
 
-        Some(ValueRef::Literal(Index::new(index)))
+        Some(crate::post_condition::literal_value(self.literals.stater, index))
     }
 }

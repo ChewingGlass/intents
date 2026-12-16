@@ -96,7 +96,7 @@ pub trait NamedPart: FixedPart {
 /// The fixed part of an interface or an implementation: a document that the registry publishes,
 /// and that states postconditions with its own literals.
 pub trait RecipePart: NamedPart {
-    fn literals(&self) -> Table<LiteralV1>;
+    type Literals: TableOf<Self, Entry = LiteralV1>;
 }
 
 /// A document view whose pool holds the bytes that its tables name.
@@ -152,14 +152,14 @@ impl<'a, T: FixedPart> DocumentView<'a, T> {
     }
 
     /// The entries of `range` in the table that its marker names.
-    pub(crate) fn resolve<M: TableOf<T>>(&self, range: Range<M>) -> Result<&'a [M::Entry], SpecError> {
+    pub fn resolve<M: TableOf<T>>(&self, range: Range<M>) -> Result<&'a [M::Entry], SpecError> {
         let entries = self.table(M::table(self.fixed))?;
 
         entries.get(range.within(entries.len())?).ok_or(SpecError::OutOfBounds)
     }
 
     /// The entry at `index` in the table that its marker names.
-    pub(crate) fn entry<M: TableOf<T>>(&self, index: crate::Index<M>) -> Result<&'a M::Entry, SpecError> {
+    pub fn entry<M: TableOf<T>>(&self, index: crate::Index<M>) -> Result<&'a M::Entry, SpecError> {
         self.table(M::table(self.fixed))?.get(usize::from(index)).ok_or(SpecError::BadIndex)
     }
 }
@@ -197,19 +197,15 @@ impl<'a, T: RecipePart> DocumentView<'a, T> {
     }
 
     /// The bytes of literal `index`.
-    pub fn literal(&self, index: u8) -> Result<&'a [u8], SpecError> {
-        self.text(self.literal_entry(index)?.bytes)
+    pub fn literal(&self, index: crate::Index<T::Literals>) -> Result<&'a [u8], SpecError> {
+        self.text(self.entry(index)?.bytes)
     }
 
     /// Literal `index` as an amount, such as a postcondition's bound.
-    pub fn literal_amount(&self, index: u8) -> Result<u128, SpecError> {
-        let literal = self.literal_entry(index)?;
+    pub fn literal_amount(&self, index: crate::Index<T::Literals>) -> Result<u128, SpecError> {
+        let literal = self.entry(index)?;
 
         crate::literal::literal_amount(literal, self.text(literal.bytes)?)
-    }
-
-    fn literal_entry(&self, index: u8) -> Result<&'a LiteralV1, SpecError> {
-        self.table(self.fixed.literals())?.get(usize::from(index)).ok_or(SpecError::BadIndex)
     }
 }
 

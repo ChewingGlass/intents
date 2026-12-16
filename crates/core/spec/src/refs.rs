@@ -1,7 +1,8 @@
 use bytemuck::{CheckedBitPattern, NoUninit, Pod, Zeroable};
 
 use crate::layout::{
-    Accounts, Addresses, Checked, ImplementationInputs, Index, Inputs, Literals, Outputs, Zero, Zero1,
+    Accounts, Addresses, Checked, ImplementationAddresses, ImplementationInputs, ImplementationLiterals, Index, Inputs,
+    Literals, Outputs, Zero, Zero1,
 };
 use crate::template::PayerRole;
 use crate::{PodU16, SpecError};
@@ -31,9 +32,10 @@ pub struct RangeV1 {
 }
 
 /// A value that an entry names. Each variant holds an index into the table that it names, so a
-/// reader cannot read one table through the index of another. An `Address` or a `Literal` names
-/// the table of the document that holds the reference. An entry stores it as
-/// `Checked<ValueRef, 2>`, and a new source is a new variant.
+/// reader cannot read one table through the index of another. A table of the implementation has
+/// its own variant, such as `ImplementationAddress`, because an index of the interface's table
+/// must not read the implementation's. An entry stores it as `Checked<ValueRef, 2>`, and a new
+/// source is a new variant.
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, CheckedBitPattern, NoUninit)]
 pub enum ValueRef {
@@ -47,15 +49,17 @@ pub enum ValueRef {
     /// The canonical bumps that a builder derives its program addresses with, in borsh. Only a
     /// program recipe's builder call names it.
     Bumps(Zero1) = 7,
-    /// The version account of the interface of the stated intent at this input.
+    /// The version account of the interface of the stated intent at this input of the interface.
     IntentInterface(Index<Inputs>) = 8,
-    /// The version account of the implementation of the stated intent at this input.
+    /// The version account of the implementation of the stated intent at this input of the interface.
     IntentImplementation(Index<Inputs>) = 9,
     /// The stated intent's build, in borsh, which only a program recipe's builder call names
     /// (`{builder.intent}`). The planner builds it, and the builder checks it.
     StatedBuild(Zero1) = 10,
     /// An input that the implementation declares. The intent holds it after the interface's inputs.
     ImplementationInput(Index<ImplementationInputs>) = 11,
+    ImplementationAddress(Index<ImplementationAddresses>) = 12,
+    ImplementationLiteral(Index<ImplementationLiterals>) = 13,
 }
 
 const _: () = assert!(core::mem::size_of::<ValueRef>() == 2);
@@ -100,6 +104,17 @@ impl ValueRef {
         Some(account)
     }
 
+    /// Whether the value names a literal of either document.
+    pub fn is_literal(&self) -> bool {
+        matches!(self, Self::Literal(_) | Self::ImplementationLiteral(_))
+    }
+
+    pub fn implementation_literal(&self) -> Option<Index<ImplementationLiterals>> {
+        let Self::ImplementationLiteral(literal) = *self else { return None };
+
+        Some(literal)
+    }
+
     pub fn literal(&self) -> Option<Index<Literals>> {
         let Self::Literal(literal) = *self else { return None };
 
@@ -121,7 +136,9 @@ impl ValueRef {
             | Self::Payer(_)
             | Self::Account(_)
             | Self::Address(_)
+            | Self::ImplementationAddress(_)
             | Self::Literal(_)
+            | Self::ImplementationLiteral(_)
             | Self::Bumps(_)
             | Self::IntentInterface(_)
             | Self::IntentImplementation(_)
@@ -188,10 +205,12 @@ impl Place {
             ValueRef::ImplementationInput(_) => self == Self::ComputeValue,
             ValueRef::Output(_) => self == Self::Balance,
             ValueRef::Account(_) => matches!(self, Self::ComputeValue | Self::Program),
-            ValueRef::Address(_) => {
+            ValueRef::Address(_) | ValueRef::ImplementationAddress(_) => {
                 matches!(self, Self::ComputeValue | Self::Program | Self::EventProgram | Self::Balance)
             }
-            ValueRef::Literal(_) => matches!(self, Self::InputBound | Self::ComputeValue),
+            ValueRef::Literal(_) | ValueRef::ImplementationLiteral(_) => {
+                matches!(self, Self::InputBound | Self::ComputeValue)
+            }
             ValueRef::None(_)
             | ValueRef::Payer(_)
             | ValueRef::Bumps(_)
@@ -212,7 +231,7 @@ mod tests {
 
         assert_eq!(value, ValueRef::Payer(PayerRole::Rent));
         assert_eq!(ValueRef::from_bytes([11, 0]), Ok(ValueRef::ImplementationInput(Index::new(0))));
-        assert_eq!(ValueRef::from_bytes([12, 0]), Err(SpecError::BadCode));
+        assert_eq!(ValueRef::from_bytes([14, 0]), Err(SpecError::BadCode));
         assert_eq!(ValueRef::from_bytes([3, 2]), Err(SpecError::BadCode));
         assert_eq!(ValueRef::from_bytes([0, 1]), Err(SpecError::BadCode));
     }
@@ -232,6 +251,8 @@ mod tests {
             ValueRef::IntentImplementation(Index::new(0)),
             ValueRef::STATED_BUILD,
             ValueRef::ImplementationInput(Index::new(0)),
+            ValueRef::ImplementationAddress(Index::new(0)),
+            ValueRef::ImplementationLiteral(Index::new(0)),
         ]
         .map(|value| value.to_bytes());
 

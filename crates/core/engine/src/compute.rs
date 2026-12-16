@@ -93,14 +93,16 @@ impl<'r, C: Chain> Context<'r, C> {
 
                 scalar(input.declaration.value_type()?, input.present().ok_or(EngineError::Compute)?)
             }
-            ValueRef::Literal(literal) => {
-                let literals = self.documents.implementation.literals()?;
-                let literal = literals.get(usize::from(literal)).ok_or(SpecError::BadIndex)?;
+            ValueRef::ImplementationLiteral(literal) => {
+                let literal = self.documents.implementation.entry(literal)?;
 
                 scalar(literal.value_type()?, self.documents.implementation.text(literal.bytes)?)
             }
-            ValueRef::Address(_) | ValueRef::Account(_) => self.address(value).map(|address| Computed::Key(*address)),
+            ValueRef::Address(_) | ValueRef::ImplementationAddress(_) | ValueRef::Account(_) => {
+                self.address(value).map(|address| Computed::Key(*address))
+            }
             ValueRef::None(_)
+            | ValueRef::Literal(_)
             | ValueRef::Output(_)
             | ValueRef::Payer(_)
             | ValueRef::Bumps(_)

@@ -2,7 +2,7 @@ use super::wire::{AccountV1, AppliesV1, ImplementationDocV1, InstructionV1, Outp
 use crate::document::{DocumentView, FixedPart, NamedPart, RecipePart};
 use crate::layout::{Range, Seeds};
 use crate::template::{Template, TemplateScope};
-use crate::{Address, DocumentIdV1, DocumentKind, LiteralV1, PoolRefV1, PostConditionV1, SpecError, Table, Text};
+use crate::{Address, DocumentIdV1, DocumentKind, LiteralV1, PoolRefV1, PostConditionV1, SpecError, Text};
 
 /// An implementation document that `parse` validated, borrowed from its bytes.
 pub type Implementation<'a> = DocumentView<'a, ImplementationDocV1>;
@@ -33,9 +33,7 @@ impl NamedPart for ImplementationDocV1 {
 }
 
 impl RecipePart for ImplementationDocV1 {
-    fn literals(&self) -> Table<LiteralV1> {
-        self.literals
-    }
+    type Literals = crate::layout::ImplementationLiterals;
 }
 
 impl<'a> Implementation<'a> {

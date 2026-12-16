@@ -43,9 +43,11 @@ impl Document<'_, '_> {
 
         Ok(match entry {
             ComputeNode::Value(value) => match value {
-                ValueRef::Literal(literal) => self.integer_literal(u8::from(literal))?,
-                ValueRef::Address(address) => Value::from(self.names.address(u8::from(address))?),
+                ValueRef::ImplementationLiteral(literal) => self.integer_literal(literal)?,
+                ValueRef::ImplementationAddress(address) => Value::from(self.names.address(u8::from(address))?),
                 ValueRef::None(_)
+                | ValueRef::Literal(_)
+                | ValueRef::Address(_)
                 | ValueRef::Input(_)
                 | ValueRef::Output(_)
                 | ValueRef::Payer(_)
@@ -116,8 +118,11 @@ impl Document<'_, '_> {
         Ok(operands)
     }
 
-    fn integer_literal(&self, index: u8) -> Result<Value, DecompileError> {
-        let literal = self.view.literals()?.get(usize::from(index)).ok_or(SpecError::BadIndex)?;
+    fn integer_literal(
+        &self,
+        index: intents_spec::Index<intents_spec::layout::ImplementationLiterals>,
+    ) -> Result<Value, DecompileError> {
+        let literal = self.view.entry(index)?;
         let bytes: [u8; 16] = self.view.text(literal.bytes)?.try_into().map_err(|_| SpecError::BadCode)?;
 
         let text = u128::from_le_bytes(bytes).to_string();

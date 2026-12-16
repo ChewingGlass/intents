@@ -3,7 +3,7 @@
 //! same account after it.
 
 use intents_engine::{NoAccounts, Recipe};
-use intents_spec::layout::Addresses;
+use intents_spec::layout::ImplementationAddresses;
 use intents_spec::wire::PostConditionV1;
 use intents_spec::Range;
 use intents_spec::{Address, Check, Holding, RecipeKind, SpecError};
@@ -16,7 +16,7 @@ use intents_engine::{DeclaredKind, Rent};
 use intents_guards::{
     declared_authorities_hold, sol_controllers, sol_held, span_signers, Guard, GuardError, GuardedAccount, Meta,
 };
-use intents_render::{Table, Values};
+use intents_render::Values;
 
 /// The rent-exempt minimum of `len` bytes at the cluster's rent. A length past `u64` is no account.
 fn exempt_minimum(rent: &Rent, len: usize) -> u64 {
@@ -107,12 +107,6 @@ struct PayerFunding<'v> {
     funding: Vec<&'v Instruction>,
     prefunding: Vec<&'v Instruction>,
     prefund_lamports: u64,
-}
-
-/// One postcondition, with the document whose addresses and text it names.
-struct Condition<'r> {
-    check: &'r PostConditionV1,
-    table: Table,
 }
 
 impl<'v, 'a> Verification<'v, 'a> {
@@ -292,21 +286,18 @@ impl<'v, 'a> Verification<'v, 'a> {
         })
     }
 
-    fn conditions(&self) -> Result<Vec<Condition<'_>>, PlanError> {
+    fn conditions(&self) -> Result<Vec<&PostConditionV1>, PlanError> {
         let interface = self.values.recipe.interface().post_conditions()?.iter();
         let implementation = self.values.recipe.implementation().post_conditions()?.iter();
 
-        Ok(interface
-            .map(|check| Condition { check, table: Table::Interface })
-            .chain(implementation.map(|check| Condition { check, table: Table::Implementation }))
-            .collect())
+        Ok(interface.chain(implementation).collect())
     }
 
-    fn holds(&self, condition: &Condition<'_>, all: &[Condition<'_>]) -> Result<bool, PlanError> {
-        let address = |value| self.values.address(value, condition.table);
-        let bound = |value| self.values.bound(value, condition.table);
+    fn holds(&self, condition: &&PostConditionV1, all: &[&PostConditionV1]) -> Result<bool, PlanError> {
+        let address = |value| self.values.address(value);
+        let bound = |value| self.values.bound(value);
 
-        match condition.check.decode()? {
+        match condition.decode()? {
             Check::Outflow { from, mint, max } => Ok(self.outflow(&address(from)?, &address(mint)?)? <= bound(max)?),
             Check::Inflow { to, mint, min } => Ok(self.inflow(&address(to)?, &address(mint)?) >= bound(min)?),
             Check::NoOtherOutflows { from } => self.no_other_outflows(&address(from)?, all),
@@ -339,23 +330,23 @@ impl<'v, 'a> Verification<'v, 'a> {
     }
 
     /// No balance of `from` goes down, except as an outflow postcondition or a payer role allows.
-    fn no_other_outflows(&self, from: &Address, all: &[Condition<'_>]) -> Result<bool, PlanError> {
+    fn no_other_outflows(&self, from: &Address, all: &[&PostConditionV1]) -> Result<bool, PlanError> {
         let mut allowed_mints = Vec::new();
         let mut sol_allowed = u128::from(self.payer_allowance(from));
 
         for condition in all {
-            let check = condition.check.decode()?;
+            let check = condition.decode()?;
             let unbounded = check.outflow().map(|outflow| Holding { owner: outflow.owner, mint: outflow.mint });
             let Some(holding) = unbounded.or(check.closes()) else { continue };
 
-            if self.values.address(holding.owner, condition.table)? != *from {
+            if self.values.address(holding.owner)? != *from {
                 continue;
             }
 
-            let mint = self.values.address(holding.mint, condition.table)?;
+            let mint = self.values.address(holding.mint)?;
 
             if let Some(outflow) = check.outflow().filter(|_| mint == Address::default()) {
-                sol_allowed = sol_allowed.saturating_add(self.values.bound(outflow.amount, condition.table)?);
+                sol_allowed = sol_allowed.saturating_add(self.values.bound(outflow.amount)?);
             }
 
             allowed_mints.push(mint);
@@ -389,7 +380,7 @@ impl<'v, 'a> Verification<'v, 'a> {
         !closing.is_empty() && closing.iter().all(|snapshot| closed(&snapshot.after)) && gain >= wanted
     }
 
-    fn invokes_only(&self, programs: Range<Addresses>) -> Result<bool, PlanError> {
+    fn invokes_only(&self, programs: Range<ImplementationAddresses>) -> Result<bool, PlanError> {
         let addresses = self.values.recipe.implementation().addresses()?;
         let start = usize::from(programs.first());
         let allowed =
@@ -405,15 +396,13 @@ impl<'v, 'a> Verification<'v, 'a> {
         let bounds = conditions
             .iter()
             .map(|condition| {
-                let Some(outflow) = condition.check.decode()?.outflow() else { return Ok(None) };
-                let names_sol = self.values.address(outflow.owner, condition.table)? == *from
-                    && self.values.address(outflow.mint, condition.table)? == Address::default();
+                let Some(outflow) = condition.decode()?.outflow() else { return Ok(None) };
+                let names_sol = self.values.address(outflow.owner)? == *from
+                    && self.values.address(outflow.mint)? == Address::default();
 
                 match names_sol {
                     false => Ok(None),
-                    true => {
-                        Ok(Some(u64::try_from(self.values.bound(outflow.amount, condition.table)?).unwrap_or(u64::MAX)))
-                    }
+                    true => Ok(Some(u64::try_from(self.values.bound(outflow.amount)?).unwrap_or(u64::MAX))),
                 }
             })
             .collect::<Result<Vec<Option<u64>>, PlanError>>()?;

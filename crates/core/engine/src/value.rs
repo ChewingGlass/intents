@@ -55,17 +55,6 @@ pub(crate) struct Context<'r, C> {
     pub(crate) chain: &'r C,
     pub(crate) stated_build: &'r [u8],
     pub(crate) outputs: Outputs<'r>,
-    /// The document whose address table an `Address` value indexes. A postcondition reads the
-    /// table of the document that states it, so an implementation cannot change what an
-    /// interface postcondition names.
-    pub(crate) table: Table,
-}
-
-/// The document whose address table a value with source `Address` indexes.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Table {
-    Interface,
-    Implementation,
 }
 
 /// Where a value with source `Output` comes from.
@@ -122,7 +111,7 @@ impl<C> Copy for Context<'_, C> {}
 impl<'r, C: Chain> Context<'r, C> {
     /// A context that reads the implementation's table and the bound outputs.
     pub(crate) fn new(documents: Documents<'r>, addresses: &'r Addresses, chain: &'r C) -> Self {
-        Self { documents, addresses, chain, stated_build: &[], outputs: Outputs::Bound, table: Table::Implementation }
+        Self { documents, addresses, chain, stated_build: &[], outputs: Outputs::Bound }
     }
 
     pub(crate) fn address(&self, value: ValueRef) -> Result<&'r Address, EngineError> {
@@ -136,10 +125,8 @@ impl<'r, C: Chain> Context<'r, C> {
 
                 self.addresses.get(account).ok_or(EngineError::Unresolved { account })
             }
-            ValueRef::Address(address) => match self.table {
-                Table::Interface => self.documents.interface.addresses()?.get(usize::from(address)).ok_or(BAD_INDEX),
-                Table::Implementation => self.static_address(address.into()),
-            },
+            ValueRef::Address(address) => Ok(self.documents.interface.entry(address)?),
+            ValueRef::ImplementationAddress(address) => Ok(self.documents.implementation.entry(address)?),
             ValueRef::Output(output) => match self.outputs {
                 Outputs::Bound => self.output_address(output.into()),
                 Outputs::Returned(_) => bytemuck::try_from_bytes(self.returned_output(output.into())?.bytes)
@@ -149,9 +136,11 @@ impl<'r, C: Chain> Context<'r, C> {
             ValueRef::IntentImplementation(input) => {
                 self.stated_intent(input.into()).map(|stated| &stated.implementation)
             }
-            ValueRef::None(_) | ValueRef::Literal(_) | ValueRef::Bumps(_) | ValueRef::StatedBuild(_) => {
-                Err(EngineError::BadEncoding)
-            }
+            ValueRef::None(_)
+            | ValueRef::Literal(_)
+            | ValueRef::ImplementationLiteral(_)
+            | ValueRef::Bumps(_)
+            | ValueRef::StatedBuild(_) => Err(EngineError::BadEncoding),
         }
     }
 
@@ -237,6 +226,7 @@ impl<'r, C: Chain> Context<'r, C> {
             ValueRef::Payer(_)
             | ValueRef::Account(_)
             | ValueRef::Address(_)
+            | ValueRef::ImplementationAddress(_)
             | ValueRef::Output(_)
             | ValueRef::IntentInterface(_)
             | ValueRef::IntentImplementation(_) => {
@@ -248,9 +238,11 @@ impl<'r, C: Chain> Context<'r, C> {
             }
             ValueRef::Bumps(_) if encoding == Encoding::Borsh => Ok(Bytes::borrowed(self.addresses.builder_bumps())),
             ValueRef::StatedBuild(_) if encoding == Encoding::Borsh => Ok(Bytes::borrowed(self.stated_build)),
-            ValueRef::None(_) | ValueRef::Literal(_) | ValueRef::Bumps(_) | ValueRef::StatedBuild(_) => {
-                Err(EngineError::BadEncoding)
-            }
+            ValueRef::None(_)
+            | ValueRef::Literal(_)
+            | ValueRef::ImplementationLiteral(_)
+            | ValueRef::Bumps(_)
+            | ValueRef::StatedBuild(_) => Err(EngineError::BadEncoding),
         }
     }
 

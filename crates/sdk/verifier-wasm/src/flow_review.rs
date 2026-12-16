@@ -202,16 +202,13 @@ fn restore_step(binding: &StepBinding<'_>, held: &Intent<'_>, bytes: &[u8], priv
             ValueRef::Input(input) => binding.flow_intent.input(u8::from(input)).map_err(error)?,
             ValueRef::Payer(PayerRole::Fee) => &binding.fee_payer.0,
             ValueRef::Payer(PayerRole::Rent) => &binding.rent_payer.0,
-            ValueRef::Literal(literal) => {
-                let literal =
-                    flow.literals().map_err(error)?.get(usize::from(literal)).ok_or("a flow literal is missing")?;
-
-                flow.text(literal.bytes).map_err(error)?
-            }
+            ValueRef::ImplementationLiteral(literal) => flow.literal(literal).map_err(error)?,
             ValueRef::None(_) => &[0],
             ValueRef::Output(_)
+            | ValueRef::Literal(_)
             | ValueRef::Account(_)
             | ValueRef::Address(_)
+            | ValueRef::ImplementationAddress(_)
             | ValueRef::Bumps(_)
             | ValueRef::IntentInterface(_)
             | ValueRef::IntentImplementation(_)

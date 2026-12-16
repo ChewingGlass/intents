@@ -116,7 +116,7 @@ pub(super) fn intent_check(interface: &Interface<'_>, output: u8) -> Result<Opti
 fn bound_value(interface: &Interface<'_>, value: ValueRef, names: &Names<'_>) -> Result<Value, DecompileError> {
     match value {
         ValueRef::Literal(literal) => {
-            let literal = interface.literals()?.get(usize::from(literal)).ok_or(SpecError::BadIndex)?;
+            let literal = interface.entry(literal)?;
 
             input_value(interface.text(literal.bytes)?, literal.value_type()?, false)
         }
@@ -126,6 +126,8 @@ fn bound_value(interface: &Interface<'_>, value: ValueRef, names: &Names<'_>) ->
         | ValueRef::Payer(_)
         | ValueRef::Account(_)
         | ValueRef::Address(_)
+        | ValueRef::ImplementationAddress(_)
+        | ValueRef::ImplementationLiteral(_)
         | ValueRef::Bumps(_)
         | ValueRef::IntentInterface(_)
         | ValueRef::IntentImplementation(_)

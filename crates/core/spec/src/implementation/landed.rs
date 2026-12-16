@@ -325,13 +325,15 @@ impl<'a> Implementation<'a> {
         }
 
         match value {
-            ValueRef::Address(address) => self.entry(address).map(|_| ()),
+            ValueRef::ImplementationAddress(address) => self.entry(address).map(|_| ()),
+            ValueRef::Address(_) => Err(SpecError::BadIndex),
             ValueRef::None(_)
             | ValueRef::Input(_)
             | ValueRef::Output(_)
             | ValueRef::Payer(_)
             | ValueRef::Account(_)
             | ValueRef::Literal(_)
+            | ValueRef::ImplementationLiteral(_)
             | ValueRef::Bumps(_)
             | ValueRef::IntentInterface(_)
             | ValueRef::IntentImplementation(_)

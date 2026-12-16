@@ -3,7 +3,7 @@
 //! The renderer words each guarantee from its check. A `mint` can be an address, such as SOL's, in
 //! place of a reference, and an amount can be a decimal, such as `"max": "0"`.
 
-use intents_spec::layout::Addresses;
+use intents_spec::layout::ImplementationAddresses;
 use intents_spec::wire::{LiteralV1, PostConditionV1};
 use intents_spec::{Address, BaseType, CheckKind, Index, Range, Stater, ValueRef, ValueType};
 
@@ -141,7 +141,7 @@ pub fn read_post_condition(
         | CheckKind::Delegates
         | CheckKind::NoDelegate
         | CheckKind::Closes) => {
-            check_of(kind, &read_args(&body, check, ArgScope { names, addresses, literals }, sink)?)?
+            check_of(kind, &read_args(&body, check, ArgScope { names, stater, addresses, literals }, sink)?)?
         }
     };
 
@@ -166,6 +166,7 @@ fn find_check(object: &Object<'_>, sink: &mut Sink) -> Option<&'static Check> {
 /// its literals for a literal amount.
 struct ArgScope<'s, 'n> {
     names: &'s Names<'n>,
+    stater: Stater,
     addresses: &'s mut AddressTable,
     literals: Literals<'s>,
 }
@@ -187,9 +188,9 @@ fn read_arg(node: &Node<'_>, want: Want, scope: &mut ArgScope<'_, '_>, sink: &mu
 
     let reference = match (parse_value(text), want) {
         (Ok(ValueText::Reference(reference)), _) => reference,
-        (Ok(ValueText::Literal(literal)), Want::Mint) => return literal_mint(node, &literal, scope.addresses, sink),
+        (Ok(ValueText::Literal(literal)), Want::Mint) => return literal_mint(node, &literal, scope, sink),
         (Ok(ValueText::Literal(literal)), Want::Amount) => {
-            return literal_amount(node, &literal, &mut scope.literals, sink);
+            return literal_amount(node, &literal, scope, sink);
         }
         (Ok(ValueText::Literal(_)), Want::Address) => {
             sink.push(
@@ -236,14 +237,31 @@ fn read_arg(node: &Node<'_>, want: Want, scope: &mut ArgScope<'_, '_>, sink: &mu
 }
 
 /// A mint that the check names by its address, such as SOL's `11111111111111111111111111111111`.
-fn literal_mint(node: &Node<'_>, text: &str, addresses: &mut AddressTable, sink: &mut Sink) -> Option<ValueRef> {
+fn literal_mint(node: &Node<'_>, text: &str, scope: &mut ArgScope<'_, '_>, sink: &mut Sink) -> Option<ValueRef> {
     let mint = address(text).map_err(|reason| sink.push(Diagnostic::new(Code::InvalidValue, &node.pointer, reason)));
 
-    Some(ValueRef::Address(Index::new(addresses.index(Address::from(mint.ok()?)))))
+    Some(address_value(scope.stater, scope.addresses.index(Address::from(mint.ok()?))))
+}
+
+/// Entry `index` of the addresses table of the document that `stater` names.
+pub(crate) fn address_value(stater: Stater, index: u8) -> ValueRef {
+    match stater {
+        Stater::Interface => ValueRef::Address(Index::new(index)),
+        Stater::Implementation => ValueRef::ImplementationAddress(Index::new(index)),
+    }
+}
+
+/// Entry `index` of the literals table of the document that `stater` names.
+pub(crate) fn literal_value(stater: Stater, index: u8) -> ValueRef {
+    match stater {
+        Stater::Interface => ValueRef::Literal(Index::new(index)),
+        Stater::Implementation => ValueRef::ImplementationLiteral(Index::new(index)),
+    }
 }
 
 /// An amount that the check states as a decimal, such as the `"0"` of an outflow that sends nothing.
-fn literal_amount(node: &Node<'_>, text: &str, literals: &mut Literals<'_>, sink: &mut Sink) -> Option<ValueRef> {
+fn literal_amount(node: &Node<'_>, text: &str, scope: &mut ArgScope<'_, '_>, sink: &mut Sink) -> Option<ValueRef> {
+    let literals = &mut scope.literals;
     let Ok(amount) = text.parse::<u128>() else {
         sink.push(
             Diagnostic::new(Code::InvalidValue, &node.pointer, format!("`{text}` is not an unsigned amount"))
@@ -256,10 +274,14 @@ fn literal_amount(node: &Node<'_>, text: &str, literals: &mut Literals<'_>, sink
     let index = crate::limits::fit_u8(literals.literals.len(), &node.pointer, "literals", sink)?;
     literals.literals.push(LiteralV1 { value_type: U128.into(), bytes: literals.pool.add(&amount.to_le_bytes()) });
 
-    Some(ValueRef::Literal(Index::new(index)))
+    Some(literal_value(scope.stater, index))
 }
 
-fn read_programs(body: &Node<'_>, addresses: &mut AddressTable, sink: &mut Sink) -> Option<Range<Addresses>> {
+fn read_programs(
+    body: &Node<'_>,
+    addresses: &mut AddressTable,
+    sink: &mut Sink,
+) -> Option<Range<ImplementationAddresses>> {
     let programs = body.array(sink)?;
     let parsed: Vec<Option<Address>> = programs
         .iter()

@@ -5,7 +5,7 @@ use bytemuck::{Pod, Zeroable};
 
 use super::view::Implementation;
 use crate::counts::check_index;
-use crate::layout::{Range, StepInputs};
+use crate::layout::{ImplementationLiterals, Index, Range, StepInputs};
 use crate::{DocumentIdV1, PayerRole, SpecError, Text, ValueRef};
 
 /// An interface or an implementation that a step names. `name` holds its name, such as
@@ -194,7 +194,7 @@ pub(crate) enum StepValue {
     Input(u8),
     FeePayer,
     RentPayer,
-    Literal(u8),
+    Literal(Index<ImplementationLiterals>),
     None,
 }
 
@@ -207,10 +207,12 @@ impl TryFrom<ValueRef> for StepValue {
             ValueRef::Input(input) => Ok(Self::Input(input.into())),
             ValueRef::Payer(PayerRole::Fee) => Ok(Self::FeePayer),
             ValueRef::Payer(PayerRole::Rent) => Ok(Self::RentPayer),
-            ValueRef::Literal(literal) => Ok(Self::Literal(literal.into())),
+            ValueRef::ImplementationLiteral(literal) => Ok(Self::Literal(literal)),
             ValueRef::Output(_)
+            | ValueRef::Literal(_)
             | ValueRef::Account(_)
             | ValueRef::Address(_)
+            | ValueRef::ImplementationAddress(_)
             | ValueRef::Bumps(_)
             | ValueRef::IntentInterface(_)
             | ValueRef::IntentImplementation(_)

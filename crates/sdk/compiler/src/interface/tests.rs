@@ -287,7 +287,7 @@ fn an_amount_can_be_a_literal() {
     let interface = Interface::parse(&compiled.bytes).unwrap();
     let max = interface.post_conditions().unwrap()[0].decode().unwrap().amount().unwrap().literal().unwrap();
 
-    assert_eq!(interface.literal_amount(max.into()), Ok(0));
+    assert_eq!(interface.literal_amount(max), Ok(0));
 
     let refused = [
         (r#""max": "{inputs.amount}""#, r#""max": "zero""#),

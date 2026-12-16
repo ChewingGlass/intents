@@ -2,7 +2,7 @@ use bytemuck::{CheckedBitPattern, NoUninit, Pod, Zeroable};
 
 use crate::code::wire_code;
 use crate::counts::Counts;
-use crate::layout::{Addresses, Checked, Range, Zero, Zero2, Zero4, Zero6};
+use crate::layout::{Checked, ImplementationAddresses, Range, Zero, Zero2, Zero4, Zero6};
 use crate::{SpecError, ValueRef};
 
 wire_code! {
@@ -43,7 +43,7 @@ pub enum Check<A, N> {
     /// Every top-level instruction invokes a program of `programs`, a range of the implementation's
     /// addresses table. No account state shows it.
     InvokesOnly {
-        programs: Range<Addresses>,
+        programs: Range<ImplementationAddresses>,
     },
     /// After the span, each of `from`'s token accounts of `mint` names `to` as its delegate, for at
     /// most `max`. It is the one authority change that rule 3 then allows on those accounts.
@@ -127,7 +127,7 @@ impl<A: Copy, N: Copy> Check<A, N> {
         Some(from)
     }
 
-    pub fn invokes_only(&self) -> Option<Range<Addresses>> {
+    pub fn invokes_only(&self) -> Option<Range<ImplementationAddresses>> {
         let Self::InvokesOnly { programs } = *self else { return None };
 
         Some(programs)
@@ -219,13 +219,12 @@ impl CheckKind {
 }
 
 /// The rules that a postcondition of either document holds: each value names an entry of `counts`,
-/// `stater` may state the check, and only the amount names a literal. It returns the literal that
-/// the amount names, which the document then reads as an amount.
+/// `stater` may state the check, and only the amount names a literal.
 pub(crate) fn check_post_condition(
     counts: Counts,
     check: &Check<ValueRef, ValueRef>,
     stater: Stater,
-) -> Result<Option<u8>, SpecError> {
+) -> Result<(), SpecError> {
     if !check.kind().stated_by(stater) {
         return Err(SpecError::BadCode);
     }
@@ -233,14 +232,14 @@ pub(crate) fn check_post_condition(
     check.addresses().chain(check.amount()).try_for_each(|value| counts.check_value(value))?;
 
     if let Check::InvokesOnly { programs } = check {
-        programs.within(counts.addresses)?;
+        programs.within(counts.implementation_addresses)?;
     }
 
-    if check.addresses().any(|value| value.literal().is_some()) {
+    if check.addresses().any(|value| value.is_literal()) {
         return Err(SpecError::BadCode);
     }
 
-    Ok(check.amount().as_ref().and_then(ValueRef::literal).map(u8::from))
+    Ok(())
 }
 
 /// A postcondition as it is stored. A new check is a new variant. A `Delegates` keeps its `to`
@@ -251,7 +250,7 @@ pub enum PostCondition {
     Outflow { from: ValueRef, mint: ValueRef, max: ValueRef, zero: Zero2 } = 1,
     Inflow { to: ValueRef, mint: ValueRef, min: ValueRef, zero: Zero2 } = 2,
     NoOtherOutflows { from: ValueRef, zero: Zero6 } = 3,
-    InvokesOnly { zero: Zero6, programs: Range<Addresses> } = 4,
+    InvokesOnly { zero: Zero6, programs: Range<ImplementationAddresses> } = 4,
     Delegates { from: ValueRef, mint: ValueRef, max: ValueRef, to: ValueRef } = 5,
     NoDelegate { from: ValueRef, mint: ValueRef, zero: Zero4 } = 6,
     Closes { from: ValueRef, mint: ValueRef, zero: Zero4 } = 7,
@@ -317,12 +316,14 @@ mod tests {
             accounts: 0,
             addresses: 0,
             literals: 5,
+            implementation_addresses: 0,
+            implementation_literals: 0,
             bumps: false,
         };
         let index = |check| check_post_condition(counts, &check, Stater::Interface);
 
-        assert_eq!(index(Check::Outflow { from: input, mint: input, max: literal }), Ok(Some(4)));
-        assert_eq!(index(Check::Outflow { from: input, mint: input, max: input }), Ok(None));
+        assert_eq!(index(Check::Outflow { from: input, mint: input, max: literal }), Ok(()));
+        assert_eq!(index(Check::Outflow { from: input, mint: input, max: input }), Ok(()));
         assert_eq!(index(Check::Outflow { from: literal, mint: input, max: input }), Err(SpecError::BadCode));
         assert_eq!(index(Check::Closes { from: input, mint: literal }), Err(SpecError::BadCode));
     }

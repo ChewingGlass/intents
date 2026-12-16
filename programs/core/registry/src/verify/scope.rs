@@ -129,6 +129,8 @@ fn require_mint_limit(interface: &Interface<'_>, input: &InputV1, limits: &[Scop
         | ValueRef::Payer(_)
         | ValueRef::Account(_)
         | ValueRef::Literal(_)
+        | ValueRef::ImplementationAddress(_)
+        | ValueRef::ImplementationLiteral(_)
         | ValueRef::Bumps(_)
         | ValueRef::IntentInterface(_)
         | ValueRef::IntentImplementation(_)

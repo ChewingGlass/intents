@@ -53,7 +53,9 @@ impl Names {
             ValueRef::Payer(PayerRole::Rent) => "{payers.rent}".to_owned(),
             ValueRef::Account(account) => named(&self.accounts, "accounts", account.into()),
             ValueRef::Address(address) => format!("{{addresses.{}}}", u8::from(address)),
+            ValueRef::ImplementationAddress(address) => format!("{{addresses.{}}}", u8::from(address)),
             ValueRef::Literal(literal) => format!("{{literals.{}}}", u8::from(literal)),
+            ValueRef::ImplementationLiteral(literal) => format!("{{literals.{}}}", u8::from(literal)),
             ValueRef::IntentInterface(input) | ValueRef::IntentImplementation(input) => {
                 format!("{{value {}}}", u8::from(input))
             }

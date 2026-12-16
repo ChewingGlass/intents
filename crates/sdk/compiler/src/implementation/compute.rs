@@ -235,7 +235,7 @@ impl Build<'_, '_> {
             Ok(ValueText::Literal(_)) => match expression_literal(text, &node.pointer) {
                 Ok(ExpressionLiteral::Integer) => return self.integer_literal(node, text),
                 Ok(ExpressionLiteral::Address(bytes)) => {
-                    ValueRef::Address(Index::new(self.addresses.index(bytes.into())))
+                    ValueRef::ImplementationAddress(Index::new(self.addresses.index(bytes.into())))
                 }
                 Err(diagnostic) => {
                     self.sink.push(diagnostic);
@@ -275,7 +275,7 @@ impl Build<'_, '_> {
         };
         let index = self.fit(index, "literals")?;
 
-        self.node(ComputeNode::Value(ValueRef::Literal(Index::new(index))), &node.pointer)
+        self.node(ComputeNode::Value(ValueRef::ImplementationLiteral(Index::new(index))), &node.pointer)
     }
 
     /// The node's index. A node that equals an earlier one reuses its index.

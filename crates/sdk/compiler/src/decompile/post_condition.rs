@@ -1,7 +1,7 @@
 //! Post conditions, which interfaces and implementations write the same way. An amount that names a
 //! literal is the literal's decimal.
 
-use intents_spec::layout::Addresses;
+use intents_spec::layout::ImplementationAddresses;
 use intents_spec::wire::PostConditionV1;
 use intents_spec::{Range, SpecError, ValueRef};
 use serde_json::{Map, Value};
@@ -41,17 +41,15 @@ fn arguments(
         .zip(check_values(check))
         .map(|(arg, value)| {
             let value = match value {
-                ValueRef::Literal(literal) => {
-                    let amount = amounts.get(usize::from(literal)).copied().flatten();
-
-                    amount.ok_or(SpecError::BadCode)?.to_string()
-                }
+                ValueRef::Literal(literal) => amount(amounts, literal.into())?,
+                ValueRef::ImplementationLiteral(literal) => amount(amounts, literal.into())?,
                 ValueRef::None(_)
                 | ValueRef::Input(_)
                 | ValueRef::Output(_)
                 | ValueRef::Payer(_)
                 | ValueRef::Account(_)
                 | ValueRef::Address(_)
+                | ValueRef::ImplementationAddress(_)
                 | ValueRef::Bumps(_)
                 | ValueRef::IntentInterface(_)
                 | ValueRef::IntentImplementation(_)
@@ -66,10 +64,14 @@ fn arguments(
     Ok(Value::Object(entries))
 }
 
-fn program_list(programs: Range<Addresses>, names: &Names<'_>) -> Result<Value, DecompileError> {
+fn program_list(programs: Range<ImplementationAddresses>, names: &Names<'_>) -> Result<Value, DecompileError> {
     let first = usize::from(programs.first());
     let end = first.saturating_add(usize::from(programs.count()));
     let programs = names.addresses.get(first..end).ok_or(SpecError::OutOfBounds)?;
 
     Ok(Value::Array(programs.iter().map(|program| Value::from(base58(program))).collect()))
+}
+
+fn amount(amounts: &[Option<u128>], literal: usize) -> Result<String, SpecError> {
+    Ok(amounts.get(literal).copied().flatten().ok_or(SpecError::BadCode)?.to_string())
 }

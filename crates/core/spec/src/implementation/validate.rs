@@ -36,8 +36,10 @@ impl<'a> Implementation<'a> {
             implementation_inputs: self.implementation_inputs()?.len(),
             outputs: None,
             accounts: self.accounts()?.len(),
-            addresses: self.addresses()?.len(),
-            literals: self.literals()?.len(),
+            addresses: 0,
+            literals: 0,
+            implementation_addresses: self.addresses()?.len(),
+            implementation_literals: self.literals()?.len(),
             bumps: false,
         })
     }
@@ -229,7 +231,7 @@ impl<'a> Implementation<'a> {
 
         match account.address()? {
             AddressSource::Value(value) => earlier.check_value(value),
-            AddressSource::Static { address } => check_index(address, counts.addresses),
+            AddressSource::Static { address } => check_index(address, counts.implementation_addresses),
             AddressSource::Pda { program, seeds } => {
                 earlier.check_value(program)?;
                 self.seeds(seeds)?.iter().try_for_each(|seed| self.check_segment(earlier, seed))
@@ -239,7 +241,7 @@ impl<'a> Implementation<'a> {
             }
             AddressSource::AccountBytes { account, owner, .. } => {
                 check_index(account, position)?;
-                check_index(owner, counts.addresses)
+                check_index(owner, counts.implementation_addresses)
             }
         }
     }
@@ -259,13 +261,16 @@ impl<'a> Implementation<'a> {
             Segment::Reference { value, .. } => counts.check_value(value),
             Segment::AccountBytes { account, owner, .. } => {
                 check_index(account, counts.accounts)?;
-                check_index(owner, counts.addresses)
+                check_index(owner, counts.implementation_addresses)
             }
         }
     }
 
     fn check_post_condition(&self, counts: Counts, condition: &PostConditionV1) -> Result<(), SpecError> {
-        if let Some(literal) = check_post_condition(counts, &condition.decode()?, Stater::Implementation)? {
+        let check = condition.decode()?;
+        check_post_condition(counts, &check, Stater::Implementation)?;
+
+        if let Some(ValueRef::ImplementationLiteral(literal)) = check.amount() {
             self.literal_amount(literal)?;
         }
 
@@ -289,11 +294,11 @@ fn check_applies(counts: Counts, applies: &AppliesV1) -> Result<(), SpecError> {
     match kind {
         AppliesKind::Owner | AppliesKind::HasExtension | AppliesKind::LacksExtension => {
             counts.check_value(value)?;
-            check_index(applies.owner, counts.addresses)
+            check_index(applies.owner, counts.implementation_addresses)
         }
         AppliesKind::InputEquals | AppliesKind::InputNotEquals => {
             check_input(counts, value)?;
-            check_index(applies.owner, counts.addresses)
+            check_index(applies.owner, counts.implementation_addresses)
         }
         AppliesKind::InputAtLeast if applies.discriminator_len != MAX_DISCRIMINATOR => Err(SpecError::BadCode),
         AppliesKind::InputPresent | AppliesKind::InputAbsent | AppliesKind::InputAtLeast => check_input(counts, value),

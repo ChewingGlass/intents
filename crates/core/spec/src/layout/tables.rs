@@ -1,10 +1,10 @@
 //! The table markers. A `Range` or an `Index` names the table that it points into by one. A derived
 //! kind finds the marker of each table by the table's name, so the markers live here, where an
-//! entry type that two kinds share can name one, such as `PostConditionV1` naming `Addresses`.
+//! entry type that two kinds share can name one, such as `PostConditionV1` naming `ImplementationAddresses`.
 
 use super::refs::{Table, TableOf};
 use crate::wire::{
-    AccountV1, AuthorityV1, EventFieldV1, EventFilterV1, EventV1, ImplementationDocV1, InputV1, LandedV1,
+    AccountV1, AuthorityV1, EventFieldV1, EventFilterV1, EventV1, ImplementationDocV1, InputV1, LandedV1, LiteralV1,
     ReadBindingV1, ReadInputV1, SegmentV1, StepInputV1,
 };
 use crate::Address;
@@ -20,7 +20,7 @@ macro_rules! markers {
 }
 
 markers! {
-    Accounts, Addresses, Authorities, EventFields, EventFilters, Events, ImplementationInputs, InputKinds, InputSources, Inputs,
+    Accounts, Addresses, Authorities, EventFields, EventFilters, Events, ImplementationAddresses, ImplementationInputs, ImplementationLiterals, InputKinds, InputSources, Inputs,
     InstructionAccounts, IntentChecks, Keywords, LandedOutputs, Literals, OutcomeOutputs, Outputs, PostConditions,
     ReadInputs, Reads, Seeds, Segments, StepInputs, WitnessSources,
 }
@@ -41,7 +41,8 @@ macro_rules! implementation_tables {
 }
 
 implementation_tables! {
-    Addresses => addresses: Address,
+    ImplementationAddresses => addresses: Address,
+    ImplementationLiterals => literals: LiteralV1,
     ImplementationInputs => own_inputs: InputV1,
     ReadInputs => read_inputs: ReadInputV1,
     Reads => read_bindings: ReadBindingV1,

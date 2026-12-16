@@ -240,7 +240,7 @@ fn check_node(counts: Counts, position: usize, node: &ComputeNode) -> Result<(),
         },
         ComputeNode::Field { account, owner, value_type, .. } => {
             check_index(account, counts.accounts)?;
-            check_index(owner, counts.addresses)?;
+            check_index(owner, counts.implementation_addresses)?;
 
             match value_type.is_unsigned_or_key() {
                 true => Ok(()),
@@ -266,7 +266,7 @@ mod tests {
     #[test]
     fn each_node_round_trips() {
         let nodes = [
-            ComputeNode::Value(ValueRef::Literal(Index::new(3))),
+            ComputeNode::Value(ValueRef::ImplementationLiteral(Index::new(3))),
             ComputeNode::Field {
                 account: 1,
                 owner: 2,
@@ -298,6 +298,8 @@ mod tests {
             accounts: 1,
             addresses: 1,
             literals: 0,
+            implementation_addresses: 0,
+            implementation_literals: 0,
             bumps: false,
         };
         let node = ComputeNode::Binary { op: BinaryOp::Add, left: 0, right: 2 };

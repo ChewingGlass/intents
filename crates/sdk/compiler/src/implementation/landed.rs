@@ -80,7 +80,7 @@ impl Build<'_, '_> {
                 match (value, account) {
                     (value, _) if Place::EventProgram.allows(value) => Some(value),
                     (ValueRef::Account(_), Some(AddressSource::Static { address })) => {
-                        Some(ValueRef::Address(Index::new(address)))
+                        Some(ValueRef::ImplementationAddress(Index::new(address)))
                     }
                     _ => {
                         self.sink.push(
@@ -286,7 +286,7 @@ impl Build<'_, '_> {
         if !reference {
             let bytes = reported(address(text), node, self.sink)?;
 
-            return Some(ValueRef::Address(Index::new(self.addresses.index(bytes.into()))));
+            return Some(ValueRef::ImplementationAddress(Index::new(self.addresses.index(bytes.into()))));
         }
 
         let value = self.read_value(node, 0, Table::Static)?;
@@ -299,7 +299,9 @@ impl Build<'_, '_> {
             | ValueRef::Payer(_)
             | ValueRef::Account(_)
             | ValueRef::Address(_)
+            | ValueRef::ImplementationAddress(_)
             | ValueRef::Literal(_)
+            | ValueRef::ImplementationLiteral(_)
             | ValueRef::Bumps(_)
             | ValueRef::IntentInterface(_)
             | ValueRef::IntentImplementation(_)

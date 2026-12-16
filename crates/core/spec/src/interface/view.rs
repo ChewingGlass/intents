@@ -5,7 +5,7 @@ use crate::document::{DocumentView, NamedPart, RecipePart};
 use crate::template::{Template, TemplateScope};
 #[cfg(not(target_os = "solana"))]
 use crate::Index;
-use crate::{Address, BaseType, DocumentIdV1, LiteralV1, SpecError, Table, Text, ValueRef};
+use crate::{Address, BaseType, DocumentIdV1, SpecError, Text, ValueRef};
 
 /// What places the decimal point of an `amount` display: the decimals of a `mint` value, or a `u8`
 /// value that holds them. A mint that the intent creates has no decimals to read yet.
@@ -37,9 +37,7 @@ impl NamedPart for InterfaceDoc {
 }
 
 impl RecipePart for InterfaceDoc {
-    fn literals(&self) -> Table<LiteralV1> {
-        self.literals
-    }
+    type Literals = crate::layout::Literals;
 }
 
 impl<'a> Interface<'a> {
@@ -92,6 +90,8 @@ impl<'a> Interface<'a> {
             ValueRef::Payer(_)
             | ValueRef::Account(_)
             | ValueRef::Literal(_)
+            | ValueRef::ImplementationAddress(_)
+            | ValueRef::ImplementationLiteral(_)
             | ValueRef::Bumps(_)
             | ValueRef::IntentInterface(_)
             | ValueRef::IntentImplementation(_)

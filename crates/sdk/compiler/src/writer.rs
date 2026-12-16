@@ -7,7 +7,7 @@
 
 use bytemuck::{bytes_of, cast_slice, Pod};
 
-use intents_spec::layout::Addresses;
+use intents_spec::layout::ImplementationAddresses;
 use intents_spec::wire::{DocumentHeaderV1, DocumentKind, PodU16, PoolRefV1};
 use intents_spec::{Address, Range, Table, Text};
 
@@ -79,7 +79,7 @@ impl AddressTable {
 
     /// Appends `addresses` as one run, even when some are already in the table, and returns the run.
     /// `invokesOnly` names its programs as a range, so its addresses must be consecutive.
-    pub fn push_run(&mut self, addresses: &[Address]) -> Range<Addresses> {
+    pub fn push_run(&mut self, addresses: &[Address]) -> Range<ImplementationAddresses> {
         let first = self.overflowed.u8(self.addresses.len(), "an address index");
         self.addresses.extend_from_slice(addresses);
 

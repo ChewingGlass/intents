@@ -82,8 +82,8 @@ fn bound_value(
     value: intents_spec::ValueRef,
     names: &Names<'_>,
 ) -> Result<Value, DecompileError> {
-    let Some(literal) = value.literal() else { return Ok(Value::from(names.reference(value)?)) };
-    let literal = view.literals()?.get(usize::from(literal)).ok_or(intents_spec::SpecError::BadIndex)?;
+    let Some(literal) = value.implementation_literal() else { return Ok(Value::from(names.reference(value)?)) };
+    let literal = view.entry(literal)?;
 
     super::intent::input_value(view.text(literal.bytes)?, literal.value_type()?, false)
 }

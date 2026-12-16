@@ -117,13 +117,15 @@ impl Build<'_, '_> {
 
         if !node.is_object() {
             return match self.read_value(node, visible, table)? {
-                ValueRef::Address(address) => Some(AddressSource::Static { address: address.into() }),
+                ValueRef::ImplementationAddress(address) => Some(AddressSource::Static { address: address.into() }),
                 value @ (ValueRef::None(_)
+                | ValueRef::Address(_)
                 | ValueRef::Input(_)
                 | ValueRef::Output(_)
                 | ValueRef::Payer(_)
                 | ValueRef::Account(_)
                 | ValueRef::Literal(_)
+                | ValueRef::ImplementationLiteral(_)
                 | ValueRef::Bumps(_)
                 | ValueRef::IntentInterface(_)
                 | ValueRef::IntentImplementation(_)
@@ -206,7 +208,7 @@ impl Build<'_, '_> {
             ValueText::Literal(literal) => {
                 let bytes = reported(address(&literal), node, self.sink)?;
 
-                Some(ValueRef::Address(Index::new(self.addresses.index(bytes.into()))))
+                Some(ValueRef::ImplementationAddress(Index::new(self.addresses.index(bytes.into()))))
             }
             ValueText::Reference(reference) => self.resolve_address(reference, node, visible, table),
         }

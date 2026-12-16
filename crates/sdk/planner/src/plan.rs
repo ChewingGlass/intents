@@ -4,7 +4,7 @@ use intents_spec::{Address, Index, ValueRef};
 use intents_engine::{Chain, Recipe};
 use intents_spec::builder::Ready;
 
-use intents_render::{base58, network_name, sol, Column, MessagePart, Table, Values};
+use intents_render::{base58, network_name, sol, Column, MessagePart, Values};
 
 use crate::flow_step::FlowPart;
 use crate::{FrozenTransaction, Instruction, PlanError, RequiredSignature, SignerRole, Transaction};
@@ -287,8 +287,7 @@ pub(crate) fn signatures<C: Chain>(
         .into_iter()
         .map(|address| {
             let input = (0u8..).zip(inputs).find(|(index, input)| {
-                input.signer()
-                    && values.address(ValueRef::Input(Index::new(*index)), Table::Interface).ok() == Some(address)
+                input.signer() && values.address(ValueRef::Input(Index::new(*index))).ok() == Some(address)
             });
 
             let role = match input {

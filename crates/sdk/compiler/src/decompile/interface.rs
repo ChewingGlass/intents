@@ -55,8 +55,10 @@ pub fn decompile_interface(bytes: &[u8], organizations: &Organizations) -> Resul
         .map(|(output, name)| landed_entry(output, name, interface.amount_unit(output.amount_mint()?)?, &names))
         .collect::<Result<_, _>>()?;
 
-    let amounts: Vec<Option<u128>> =
-        (0u8..).zip(interface.literals()?).map(|(index, _)| interface.literal_amount(index).ok()).collect();
+    let amounts: Vec<Option<u128>> = (0u8..)
+        .zip(interface.literals()?)
+        .map(|(index, _)| interface.literal_amount(intents_spec::Index::new(index)).ok())
+        .collect();
     let post_conditions: Vec<Value> = interface
         .post_conditions()?
         .iter()

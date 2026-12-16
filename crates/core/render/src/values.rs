@@ -11,13 +11,6 @@ use intents_spec::{Address, AmountUnit, BaseType, Index, PayerRole, SpecError, V
 
 use crate::RenderError;
 
-/// The document whose address table a `ValueRef` with source `Address` indexes.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Table {
-    Interface,
-    Implementation,
-}
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Value<'v> {
     Absent,
@@ -123,7 +116,7 @@ impl<'r, C: Chain> Values<'r, '_, C> {
         Ok(Typed { value, base: value_type.base, decimals })
     }
 
-    pub fn address(&self, value: ValueRef, table: Table) -> Result<Address, RenderError> {
+    pub fn address(&self, value: ValueRef) -> Result<Address, RenderError> {
         let typed = match value {
             ValueRef::Input(_) | ValueRef::ImplementationInput(_) => self.input_value(value)?,
             ValueRef::Output(output) => self.output(output.into())?.value,
@@ -132,14 +125,19 @@ impl<'r, C: Chain> Values<'r, '_, C> {
             ValueRef::Account(account) => {
                 Value::Address(*self.recipe.address(account.into()).ok_or(RenderError::Unresolved)?)
             }
-            ValueRef::Address(address) => Value::Address(self.static_address(address.into(), table)?),
+            ValueRef::Address(address) => Value::Address(*self.recipe.interface().entry(address)?),
+            ValueRef::ImplementationAddress(address) => Value::Address(*self.recipe.implementation().entry(address)?),
             ValueRef::IntentInterface(_) => {
                 Value::Address(self.recipe.stated_intent()?.ok_or(RenderError::NoWitness)?.versions.interface)
             }
             ValueRef::IntentImplementation(_) => {
                 Value::Address(self.recipe.stated_intent()?.ok_or(RenderError::NoWitness)?.versions.implementation)
             }
-            ValueRef::None(_) | ValueRef::Literal(_) | ValueRef::Bumps(_) | ValueRef::StatedBuild(_) => Value::Absent,
+            ValueRef::None(_)
+            | ValueRef::Literal(_)
+            | ValueRef::ImplementationLiteral(_)
+            | ValueRef::Bumps(_)
+            | ValueRef::StatedBuild(_) => Value::Absent,
         };
 
         match typed {
@@ -157,15 +155,22 @@ impl<'r, C: Chain> Values<'r, '_, C> {
 
     /// A postcondition's amount: an unsigned integer, or a literal of the document that states it.
     #[cfg(not(target_os = "solana"))]
-    pub fn bound(&self, value: ValueRef, table: Table) -> Result<u128, RenderError> {
-        match (value, table) {
-            (ValueRef::Literal(literal), Table::Interface) => {
-                Ok(self.recipe.interface().literal_amount(literal.into())?)
-            }
-            (ValueRef::Literal(literal), Table::Implementation) => {
-                Ok(self.recipe.implementation().literal_amount(literal.into())?)
-            }
-            (value, _) => self.integer(value),
+    pub fn bound(&self, value: ValueRef) -> Result<u128, RenderError> {
+        match value {
+            ValueRef::Literal(literal) => Ok(self.recipe.interface().literal_amount(literal)?),
+            ValueRef::ImplementationLiteral(literal) => Ok(self.recipe.implementation().literal_amount(literal)?),
+            ValueRef::None(_)
+            | ValueRef::Input(_)
+            | ValueRef::Output(_)
+            | ValueRef::Payer(_)
+            | ValueRef::Account(_)
+            | ValueRef::Address(_)
+            | ValueRef::ImplementationAddress(_)
+            | ValueRef::Bumps(_)
+            | ValueRef::IntentInterface(_)
+            | ValueRef::IntentImplementation(_)
+            | ValueRef::ImplementationInput(_)
+            | ValueRef::StatedBuild(_) => self.integer(value),
         }
     }
 
@@ -177,7 +182,9 @@ impl<'r, C: Chain> Values<'r, '_, C> {
             | ValueRef::Payer(_)
             | ValueRef::Account(_)
             | ValueRef::Address(_)
+            | ValueRef::ImplementationAddress(_)
             | ValueRef::Literal(_)
+            | ValueRef::ImplementationLiteral(_)
             | ValueRef::Bumps(_)
             | ValueRef::IntentInterface(_)
             | ValueRef::IntentImplementation(_)
@@ -211,7 +218,7 @@ impl<'r, C: Chain> Values<'r, '_, C> {
                 Ok(AmountUnit::None | AmountUnit::Decimals(_)) => None,
                 Err(error) => Some(Err(error)),
             })
-            .map(|mint| self.address(mint?, Table::Interface))
+            .map(|mint| self.address(mint?))
             .filter(|address| address.as_ref().map_or(true, |address| *address != NATIVE_MINT))
             .collect()
     }
@@ -222,7 +229,7 @@ impl<'r, C: Chain> Values<'r, '_, C> {
         let interface = self.recipe.interface();
 
         match interface.amount_unit(interface.output_amount_mint(output)?)? {
-            AmountUnit::Mint(mint) => self.address(mint, Table::Interface).map(Some),
+            AmountUnit::Mint(mint) => self.address(mint).map(Some),
             AmountUnit::None | AmountUnit::Decimals(_) => Ok(None),
         }
     }
@@ -241,7 +248,7 @@ impl<'r, C: Chain> Values<'r, '_, C> {
             })
             .filter(|mint| mint.input().is_some());
 
-        mints.map(|mint| self.address(mint, Table::Interface)).collect()
+        mints.map(|mint| self.address(mint)).collect()
     }
 
     /// The organization that publishes the implementation.
@@ -268,7 +275,7 @@ impl<'r, C: Chain> Values<'r, '_, C> {
     fn unit_decimals(&self, display: ValueRef) -> Result<Option<u8>, RenderError> {
         match self.recipe.interface().amount_unit(display)? {
             AmountUnit::None => Ok(None),
-            AmountUnit::Mint(mint) => Ok(Some(self.decimals(&self.address(mint, Table::Interface)?)?)),
+            AmountUnit::Mint(mint) => Ok(Some(self.decimals(&self.address(mint)?)?)),
             AmountUnit::Decimals(value) => {
                 Ok(Some(u8::try_from(self.integer(value)?).map_err(|_| RenderError::Spec(SpecError::BadCode))?))
             }
@@ -281,15 +288,6 @@ impl<'r, C: Chain> Values<'r, '_, C> {
         let input = schema.field(value)?.declaration;
 
         Reader(schema.value(self.recipe.intent(), value)?).read(input.value_type()?, input.optional())
-    }
-
-    fn static_address(&self, index: u8, table: Table) -> Result<Address, RenderError> {
-        let addresses = match table {
-            Table::Interface => self.recipe.interface().addresses()?,
-            Table::Implementation => self.recipe.implementation().addresses()?,
-        };
-
-        addresses.get(usize::from(index)).copied().ok_or(RenderError::Spec(SpecError::BadIndex))
     }
 }
 

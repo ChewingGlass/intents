@@ -56,7 +56,7 @@ impl<'a> Implementation<'a> {
     pub(super) fn validate_stated_signers(&self, counts: Counts) -> Result<(), SpecError> {
         let Some(signers) = self.stated_signers()? else { return Ok(()) };
 
-        if !matches!(signers.program, ValueRef::Address(_) | ValueRef::Account(_)) {
+        if !matches!(signers.program, ValueRef::ImplementationAddress(_) | ValueRef::Account(_)) {
             return Err(SpecError::BadIndex);
         }
 

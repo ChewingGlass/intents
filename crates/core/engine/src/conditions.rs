@@ -7,7 +7,7 @@ use intents_spec::wire::PostConditionV1;
 use intents_spec::{Address, Check, ValueRef};
 
 use crate::borsh::unsigned;
-use crate::value::{Context, Outputs, Table, TypedBytes};
+use crate::value::{Context, Outputs, TypedBytes};
 use crate::{Chain, EngineError, NoAccounts, Recipe};
 
 /// A postcondition with its values resolved.
@@ -20,12 +20,11 @@ impl<'a> Recipe<'a> {
         &'r self,
         outputs: &'r [u8],
     ) -> Result<impl Iterator<Item = Result<Condition, EngineError>> + 'r, EngineError> {
-        let interface = self.interface().post_conditions()?.iter().map(|check| (check, Table::Interface));
-        let implementation =
-            self.implementation().post_conditions()?.iter().map(|check| (check, Table::Implementation));
+        let interface = self.interface().post_conditions()?.iter();
+        let implementation = self.implementation().post_conditions()?.iter();
         let context = self.condition_context(outputs);
 
-        Ok(interface.chain(implementation).map(move |(check, table)| Context { table, ..context }.condition(check)))
+        Ok(interface.chain(implementation).map(move |check| context.condition(check)))
     }
 
     /// The conditions that a check onchain enforces: each one that reads no private input, because
@@ -36,15 +35,14 @@ impl<'a> Recipe<'a> {
         outputs: &'r [u8],
     ) -> Result<impl Iterator<Item = Result<Condition, EngineError>> + 'r, EngineError> {
         let private = self.private_inputs()?;
-        let interface = self.interface().post_conditions()?.iter().map(|check| (check, Table::Interface));
-        let implementation =
-            self.implementation().post_conditions()?.iter().map(|check| (check, Table::Implementation));
+        let interface = self.interface().post_conditions()?.iter();
+        let implementation = self.implementation().post_conditions()?.iter();
         let context = self.condition_context(outputs);
 
         Ok(interface
             .chain(implementation)
-            .filter(move |(check, _)| !reads_private(check, private))
-            .map(move |(check, table)| Context { table, ..context }.condition(check)))
+            .filter(move |check| !reads_private(check, private))
+            .map(move |check| context.condition(check)))
     }
 
     /// A context that reads `outputs`, the interface's outputs as a builder returned them.
@@ -121,9 +119,11 @@ impl<C: Chain> Context<'_, C> {
             | ValueRef::Output(_)
             | ValueRef::Payer(_)
             | ValueRef::Account(_)
-            | ValueRef::Address(_) => self.address(value).copied(),
+            | ValueRef::Address(_)
+            | ValueRef::ImplementationAddress(_) => self.address(value).copied(),
             ValueRef::None(_)
             | ValueRef::Literal(_)
+            | ValueRef::ImplementationLiteral(_)
             | ValueRef::Bumps(_)
             | ValueRef::IntentInterface(_)
             | ValueRef::IntentImplementation(_)
@@ -142,17 +142,16 @@ impl<C: Chain> Context<'_, C> {
             }
             ValueRef::Output(output) => self.returned_output(output.into())?,
             ValueRef::Literal(literal) => {
-                let amount = match self.table {
-                    Table::Interface => self.documents.interface.literal_amount(literal.into()),
-                    Table::Implementation => self.documents.implementation.literal_amount(literal.into()),
-                };
-
-                return amount.map_err(|_| EngineError::BadCondition);
+                return self.documents.interface.literal_amount(literal).map_err(|_| EngineError::BadCondition);
+            }
+            ValueRef::ImplementationLiteral(literal) => {
+                return self.documents.implementation.literal_amount(literal).map_err(|_| EngineError::BadCondition);
             }
             ValueRef::None(_)
             | ValueRef::Payer(_)
             | ValueRef::Account(_)
             | ValueRef::Address(_)
+            | ValueRef::ImplementationAddress(_)
             | ValueRef::Bumps(_)
             | ValueRef::IntentInterface(_)
             | ValueRef::IntentImplementation(_)

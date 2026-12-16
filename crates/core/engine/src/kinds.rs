@@ -84,7 +84,7 @@ impl<'a> Recipe<'a> {
                 discriminator: implementation.text(kind.discriminator)?,
                 data_len: kind.data_len.get(),
                 authorities: implementation.kind_authorities(kind)?,
-                literal_owner: matches!(kind.owner.get()?, ValueRef::Address(_)),
+                literal_owner: matches!(kind.owner.get()?, ValueRef::ImplementationAddress(_)),
                 implementation,
             })
         })
