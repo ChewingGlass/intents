@@ -15,9 +15,11 @@ use crate::state::{owned_data, spec_address};
 pub struct CreateOwnScope {
     #[account(mut)]
     pub payer: Signer,
+    /// Address only. It seeds the scope.
     pub owner: UncheckedAccount,
     #[account(seeds = [SCOPE_DEFAULTS_SEED], bump)]
     pub defaults: ScopeDefaultsAccount,
+    /// Created here when it is missing. Its size follows the defaults.
     #[account(mut, seeds = [SCOPE_SEED, owner.address().as_ref()], bump)]
     pub scope: UncheckedAccount,
     pub system_program: Program<System>,

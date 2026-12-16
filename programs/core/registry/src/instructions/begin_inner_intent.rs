@@ -11,6 +11,7 @@ use crate::verify::{self, SegmentLayout, UncheckedOutputs};
 pub struct BeginInnerIntent {
     #[account(mut)]
     pub fee_payer: Signer,
+    /// Address only. The intent names it as the rent payer.
     pub rent_payer: UncheckedAccount,
     #[account(address = implementation_index.header()?.interface @ RegistryError::WrongAccount)]
     pub interface_index: InterfaceIndex,

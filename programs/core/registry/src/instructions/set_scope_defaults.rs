@@ -21,6 +21,7 @@ pub struct SetScopeDefaults {
     pub config: Account<RegistryConfigV1>,
     #[account(mut, address = config.admin @ RegistryError::WrongAuthority)]
     pub admin: Signer,
+    /// Created or resized here.
     #[account(mut, seeds = [SCOPE_DEFAULTS_SEED], bump)]
     pub defaults: UncheckedAccount,
     pub system_program: Program<System>,

@@ -20,6 +20,7 @@ use crate::verify::scope;
 pub struct CreateScope {
     #[account(mut)]
     pub creator: Signer,
+    /// Created here. Its size follows the entries.
     #[account(mut, seeds = [SCOPE_SEED, creator.address().as_ref(), &_args.index.to_le_bytes()], bump)]
     pub scope: UncheckedAccount,
     pub system_program: Program<System>,

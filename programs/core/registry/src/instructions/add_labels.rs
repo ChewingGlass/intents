@@ -15,6 +15,7 @@ pub struct AddLabels {
     pub payer: Signer,
     #[account(constraint = labels::authorizes(&owner, authority.address())? @ RegistryError::WrongAuthority)]
     pub authority: Signer,
+    /// The authority itself or an organization, so no one account type fits.
     pub owner: UncheckedAccount,
     /// Created here when it is missing, because a list grows past any size that `init` fixes.
     #[account(mut, seeds = [LABELS_SEED, owner.address().as_ref(), _args.name_hash.as_ref()], bump)]

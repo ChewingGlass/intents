@@ -10,6 +10,7 @@ use crate::state::organization::OrganizationV1;
 use crate::state::version::ImplementationVersion;
 use crate::state::{spec_address, stored_version};
 
+/// `check_pin` checks `builder` and `program_data` against the deployment that the pin names.
 #[derive(Accounts)]
 pub struct SetBuilderPin {
     #[account(mut)]

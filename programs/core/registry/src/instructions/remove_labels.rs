@@ -14,7 +14,9 @@ pub struct RemoveLabels {
     pub recipient: UncheckedAccount,
     #[account(constraint = labels::authorizes(&owner, authority.address())? @ RegistryError::WrongAuthority)]
     pub authority: Signer,
+    /// The authority itself or an organization, so no one account type fits.
     pub owner: UncheckedAccount,
+    /// Its size follows the entries, so no fixed-size account type fits.
     #[account(mut, seeds = [LABELS_SEED, owner.address().as_ref(), _args.name_hash.as_ref()], bump)]
     pub labels: UncheckedAccount,
 }

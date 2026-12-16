@@ -12,6 +12,7 @@ pub struct BeginIntent {
     pub instructions: Sysvar<SysvarInstructions>,
     #[account(mut)]
     pub fee_payer: Signer,
+    /// Address only. The intent names it as the rent payer.
     pub rent_payer: UncheckedAccount,
     #[account(address = implementation_index.header()?.interface @ RegistryError::WrongAccount)]
     pub interface_index: InterfaceIndex,
