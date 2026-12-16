@@ -19,14 +19,6 @@ pub struct InputField<'a> {
     pub position: Index<IntentInputs>,
 }
 
-impl<'a> InputField<'a> {
-    fn at(declaration: &'a InputV1, name: &'a [u8], position: usize) -> Result<Self, SpecError> {
-        let position = Index::new(u8::try_from(position).map_err(|_| SpecError::OutOfBounds)?);
-
-        Ok(Self { declaration, name, position })
-    }
-}
-
 impl<'a> InputSchema<'a> {
     pub fn new(interface: Interface<'a>, implementation: Implementation<'a>) -> Self {
         Self { interface, implementation }
@@ -58,14 +50,15 @@ impl<'a> InputSchema<'a> {
             ValueRef::Input(input) => {
                 let declaration = self.interface.entry(input)?;
 
-                InputField::at(declaration, self.interface.text(declaration.name)?, usize::from(input))
+                Ok(InputField { declaration, name: self.interface.text(declaration.name)?, position: input.into() })
             }
             ValueRef::ImplementationInput(input) => {
                 let declaration = self.implementation.entry(input)?;
                 let interface_inputs = self.interface.inputs()?.len();
                 let position = interface_inputs.checked_add(usize::from(input)).ok_or(SpecError::OutOfBounds)?;
+                let position = Index::new(u8::try_from(position).map_err(|_| SpecError::OutOfBounds)?);
 
-                InputField::at(declaration, self.implementation.text(declaration.name)?, position)
+                Ok(InputField { declaration, name: self.implementation.text(declaration.name)?, position })
             }
             ValueRef::None(_)
             | ValueRef::Output(_)
