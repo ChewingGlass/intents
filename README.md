@@ -61,7 +61,6 @@ node devnet/start.mjs --doppler
 | `verifier-wasm` | `abi.rs` owns exported functions and memory. `verification.rs` runs verification steps. |
 | `program-testing` | Documents, preparation, fixtures, simulation, verification, sending, and landed outputs are separate. |
 | `vector-text` | The transaction shape, the spans, the Vector accounts, the message age, the scope rules and the Vector text are separate. The verifiers read bytes through it and call no program from it. |
-| `bunker-text` | The Solana off-chain message envelope. View size assertions cover both pointer widths. |
 | `service` | See the [service source guide](tooling/service/README.md). |
 
 The other packages already separate their subjects or contain one small subject:

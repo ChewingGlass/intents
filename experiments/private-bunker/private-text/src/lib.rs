@@ -172,7 +172,7 @@ mod private_transfer_tests {
 
 #[cfg(test)]
 mod derivation_tests {
-    use intents_bunker_text::offchain::{v0_wire, MessageFormat, SignedForm};
+    use intents_owner_schemes::offchain::{v0_wire, MessageFormat, SignedForm};
 
     use super::*;
 

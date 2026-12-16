@@ -7,8 +7,8 @@
 //! `{ "error": { code, message } }`, whose message names what the wallet signed.
 
 use base64::Engine as _;
-use intents_bunker_text::offchain::{hardware_wallet_shows, SignedForm};
 use intents_check_call::vector::signed_form_json;
+use intents_owner_schemes::offchain::{hardware_wallet_shows, SignedForm};
 use intents_planner::json::from_base58;
 use serde_json::{json, Value};
 
@@ -34,7 +34,7 @@ fn read(input: &[u8]) -> Result<Value, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use intents_bunker_text::offchain::{v0_wire, v1_wire, MessageFormat};
+    use intents_owner_schemes::offchain::{v0_wire, v1_wire, MessageFormat};
     use intents_planner::json::base58;
     use intents_spec::Address;
 

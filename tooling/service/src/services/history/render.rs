@@ -4,9 +4,9 @@
 
 use serde_json::{json, Value};
 
-use intents_bunker_text::offchain::SignedForm;
 use intents_chain::{CachedRpc, Freshness};
 use intents_compiler::{decompile_intent, IntentDocumentBytes, Organizations};
+use intents_owner_schemes::offchain::SignedForm;
 use intents_owner_schemes::Ed25519;
 use intents_planner::{
     render_landed_call, render_legacy_landed_call, AccountMap, CallAuthorization, LandedCall, LandedCallStep, Name,

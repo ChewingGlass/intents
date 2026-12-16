@@ -1,4 +1,4 @@
-use intents_bunker_text::offchain::{v0_wire, v1_wire, MessageFormat, SIGNING_DOMAIN};
+use intents_owner_schemes::offchain::{v0_wire, v1_wire, MessageFormat, SIGNING_DOMAIN};
 use intents_planner::{Budget, Instruction};
 
 use super::*;

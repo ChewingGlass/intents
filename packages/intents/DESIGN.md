@@ -3696,7 +3696,7 @@ Production is a separate project with its own design document.
 1. Critical tier (§2), internal security review, and external audit (§3.4.3) of the service, the
    registry with `begin_intent`, the text verifiers, the scope guard, and every builder. The
    verifiers' audit covers the crates that they run: `intents-vector-text`,
-   `intents-inner-intent`, `intents-compact-invocation`, `intents-bunker-text`, `intents-render`,
+   `intents-inner-intent`, `intents-compact-invocation`, `intents-render`,
    and `intents-owner-schemes` with the signature verifiers that it pins (`brine-ed25519`,
    `solana-ml-dsa`, `fips204`). The audit covers the commit of the verified build
    that deploys.

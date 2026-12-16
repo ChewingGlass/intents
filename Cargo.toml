@@ -4,7 +4,6 @@ members = [
     "crates/builders/orca-ticks",
     "crates/builders/privacy-rings",
     "crates/builders/squads",
-    "crates/core/bunker-text",
     "crates/core/compact-invocation",
     "crates/core/engine",
     "crates/core/guards",
@@ -62,7 +61,6 @@ intents-privacy-rings = { path = "crates/builders/privacy-rings" }
 intents-registry-client = { path = "crates/sdk/registry-client" }
 intents-squads = { path = "crates/builders/squads" }
 intents-render = { path = "crates/core/render" }
-intents-bunker-text = { path = "crates/core/bunker-text" }
 intents-vector-text = { path = "crates/core/vector-text" }
 intents-owner-schemes = { path = "crates/core/owner-schemes" }
 intents-spec = { path = "crates/core/spec" }

@@ -24,7 +24,6 @@ mainnet = []
 [dependencies]
 anchor-lang.workspace = true
 pinocchio.workspace = true
-intents-bunker-text = { path = "../../../crates/core/bunker-text" }
 intents-inner-intent = { path = "../../../crates/core/inner-intent" }
 intents-owner-schemes = { path = "../../../crates/core/owner-schemes" }
 intents-spec.workspace = true

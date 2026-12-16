@@ -14,7 +14,7 @@
 use core::fmt;
 use core::ops::Range;
 
-use intents_bunker_text::offchain::{EnvelopeError, SignedForm};
+use intents_owner_schemes::offchain::{EnvelopeError, SignedForm};
 use intents_planner::json::base58;
 use intents_planner::Transaction;
 use intents_spec::Address;

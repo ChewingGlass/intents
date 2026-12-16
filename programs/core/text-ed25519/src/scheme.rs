@@ -3,7 +3,7 @@
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
-use intents_bunker_text::offchain::SignedForm;
+use intents_owner_schemes::offchain::SignedForm;
 use intents_owner_schemes::{Ed25519, OwnerScheme};
 use intents_vector_text::signature::SignatureLocation;
 use intents_vector_text::VectorTextError;

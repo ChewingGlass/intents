@@ -13,6 +13,7 @@ extern crate alloc;
 
 pub mod ed25519;
 pub mod ml_dsa_44;
+pub mod offchain;
 
 pub use ed25519::Ed25519;
 pub use ml_dsa_44::MlDsa44;

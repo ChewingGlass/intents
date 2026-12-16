@@ -1772,21 +1772,14 @@ dependencies = [
 ]
 
 [[package]]
-name = "intents-bunker-text"
-version = "0.1.0"
-dependencies = [
- "bytemuck",
-]
-
-[[package]]
 name = "intents-check-call"
 version = "0.1.0"
 dependencies = [
- "intents-bunker-text",
  "intents-compact-invocation",
  "intents-compiler",
  "intents-engine",
  "intents-guards",
+ "intents-owner-schemes",
  "intents-planner",
  "intents-registry-client",
  "intents-render",
@@ -1878,6 +1871,7 @@ name = "intents-owner-schemes"
 version = "0.1.0"
 dependencies = [
  "brine-ed25519",
+ "bytemuck",
  "solana-address 2.7.0",
  "solana-ml-dsa 0.1.0",
  "solana-shake",
@@ -2985,7 +2979,6 @@ dependencies = [
  "fips204",
  "five8 1.0.0",
  "intents-builder",
- "intents-bunker-text",
  "intents-check-call",
  "intents-compact-invocation",
  "intents-compiler",
@@ -2993,6 +2986,7 @@ dependencies = [
  "intents-guards",
  "intents-inner-intent",
  "intents-message",
+ "intents-owner-schemes",
  "intents-planner",
  "intents-program-testing",
  "intents-registry-client",
@@ -5325,7 +5319,6 @@ name = "text-ed25519"
 version = "0.1.0"
 dependencies = [
  "anchor-lang",
- "intents-bunker-text",
  "intents-inner-intent",
  "intents-owner-schemes",
  "intents-spec",

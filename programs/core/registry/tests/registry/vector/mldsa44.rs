@@ -378,7 +378,7 @@ fn an_expand_with_the_padding_changed_or_on_another_account_fails() {
 /// The verifier refuses any envelope, a well-formed off-chain message header among them.
 #[test]
 fn an_envelope_fails() {
-    let well_formed = intents_bunker_text::offchain::v1_wire(&[[1; 32]]);
+    let well_formed = intents_owner_schemes::offchain::v1_wire(&[[1; 32]]);
 
     for envelope in [vec![1u8, 2, 3], well_formed] {
         let mut ready = Ready::new();

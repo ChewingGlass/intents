@@ -61,7 +61,7 @@ solana-sha256-hasher.workspace = true
 squads-builder = { path = "../../builders/squads-builder", features = ["no-entrypoint"] }
 squads-builder-layout = { path = "../../builders/squads-builder/layout" }
 test-builder = { path = "../../testing/test-builder", features = ["no-entrypoint"] }
-intents-bunker-text = { path = "../../../crates/core/bunker-text" }
+intents-owner-schemes = { path = "../../../crates/core/owner-schemes" }
 text-ed25519 = { path = "../text-ed25519" }
 text-mldsa44 = { path = "../text-mldsa44" }
 vector-signer = { git = "https://github.com/blueshift-gg/vector", rev = "4a6177ecf1fe335c7172674c7c448b2b55312e51", features = ["client"] }

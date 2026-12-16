@@ -2581,16 +2581,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "intents-bunker-text"
-version = "0.1.0"
-dependencies = [
- "bytemuck",
- "intents-render",
- "intents-spec",
- "solana-sha256-hasher 3.1.0",
-]
-
-[[package]]
 name = "intents-chain"
 version = "0.1.0"
 dependencies = [
@@ -2620,16 +2610,16 @@ dependencies = [
 name = "intents-check-call"
 version = "0.1.0"
 dependencies = [
- "intents-bunker-text",
  "intents-compact-invocation",
  "intents-compiler",
  "intents-engine",
  "intents-guards",
+ "intents-owner-schemes",
  "intents-planner",
  "intents-registry-client",
  "intents-render",
  "intents-spec",
- "intents-vector-message",
+ "intents-vector-text",
  "serde_json",
  "sha2 0.11.1",
  "solana-address 2.7.0",
@@ -2724,6 +2714,7 @@ name = "intents-owner-schemes"
 version = "0.1.0"
 dependencies = [
  "brine-ed25519",
+ "bytemuck",
  "solana-address 2.7.0",
  "solana-ml-dsa",
  "solana-shake",
@@ -2735,7 +2726,6 @@ version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
  "bs58",
- "intents-bunker-text",
  "intents-compiler",
  "intents-engine",
  "intents-guards",
@@ -2743,6 +2733,7 @@ dependencies = [
  "intents-registry-client",
  "intents-render",
  "intents-spec",
+ "intents-vector-text",
  "serde_json",
  "sha2 0.11.1",
 ]
@@ -2812,7 +2803,7 @@ dependencies = [
 name = "intents-private-text"
 version = "0.1.0"
 dependencies = [
- "intents-bunker-text",
+ "intents-owner-schemes",
  "intents-render",
  "intents-spec",
  "solana-sha256-hasher 3.1.0",
@@ -2845,12 +2836,16 @@ dependencies = [
 ]
 
 [[package]]
-name = "intents-vector-message"
+name = "intents-vector-text"
 version = "0.1.0"
 dependencies = [
- "intents-bunker-text",
+ "bytemuck",
+ "intents-compact-invocation",
  "intents-render",
  "intents-spec",
+ "solana-address 2.7.0",
+ "solana-program-error",
+ "solana-sha256-hasher 3.1.0",
 ]
 
 [[package]]

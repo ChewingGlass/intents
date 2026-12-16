@@ -16,8 +16,11 @@ brine-ed25519 = { version = "=0.10.0", default-features = false, features = ["fa
 solana-ml-dsa = "=0.1.0"
 solana-shake = "=0.1.1"
 solana-address.workspace = true
+# Reads the off-chain message header in place.
+bytemuck.workspace = true
 
 [dev-dependencies]
+proptest.workspace = true
 bytemuck.workspace = true
 # Signs as an ML-DSA-44 owner, with FIPS 204 and an empty context. Tests only.
 fips204 = "=0.4.6"

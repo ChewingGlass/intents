@@ -3,8 +3,8 @@
 //! the text that it renders.
 #![allow(clippy::unwrap_used, reason = "the helpers panic like the tests that call them")]
 
-use intents_bunker_text::offchain::{v0_wire, v1_wire, EnvelopeError, MessageFormat, SignedForm};
 use intents_check_call::vector::{bind_message, SignedTextError, VectorCall};
+use intents_owner_schemes::offchain::{v0_wire, v1_wire, EnvelopeError, MessageFormat, SignedForm};
 use intents_planner::{Budget, Transaction};
 
 use super::host::{as_relayed, programs, relay_call, send_decoded};

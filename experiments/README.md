@@ -59,7 +59,7 @@ These are stale or broken:
 
 ### Dependencies
 
-- The core crates and the SDK by path: `spec`, `engine`, `render`, `inner-intent`, `bunker-text`,
+- The core crates and the SDK by path: `spec`, `engine`, `render`, `inner-intent`, `owner-schemes`,
   `client`, `compiler`, `planner`, `registry-client`, `privacy-rings`, and the tooling crate `chain`.
 - `programs/build-sbf.sh` builds the ring program. The spike's surfnet tests load the registry's
   build from `programs/target/deploy`.
