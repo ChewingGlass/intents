@@ -1,6 +1,7 @@
 use anchor_lang::prelude::*;
 use intents_spec::labels::LABELS_SEED;
 
+use crate::error::RegistryError;
 use crate::state::labels;
 
 #[derive(Accounts)]
@@ -11,6 +12,7 @@ pub struct RemoveLabels {
     /// Receives the rent of the entries that the list drops.
     #[account(mut)]
     pub recipient: UncheckedAccount,
+    #[account(constraint = labels::authorizes(&owner, authority.address())? @ RegistryError::WrongAuthority)]
     pub authority: Signer,
     pub owner: UncheckedAccount,
     #[account(mut, seeds = [LABELS_SEED, owner.address().as_ref(), _args.name_hash.as_ref()], bump)]
@@ -25,7 +27,6 @@ pub struct RemoveLabelsArgs {
 
 pub fn remove_labels(ctx: &mut Context<RemoveLabels>, args: RemoveLabelsArgs) -> Result<()> {
     let accounts = &mut ctx.accounts;
-    labels::authorize(&accounts.owner, accounts.authority.address())?;
 
     let mut view = *accounts.labels.as_ref();
 

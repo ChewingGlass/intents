@@ -21,17 +21,15 @@ use crate::state::{owned_data, owned_fixed_mut, write_fixed};
 
 /// Whether `authority` may change the lists of `owner`: the owner itself, or the authority of the
 /// organization that `owner` is.
-pub fn authorize(owner: &AccountView, authority: &Address) -> Result<()> {
+pub fn authorizes(owner: &AccountView, authority: &Address) -> Result<bool> {
     if owner.address() == authority {
-        return Ok(());
+        return Ok(true);
     }
 
     let data = owned_data(owner, OrganizationV1::DISCRIMINATOR)?;
     let organization: &OrganizationV1 = account_fixed(&data).ok_or(RegistryError::WrongAccount)?;
 
-    require!(organization.authority == *authority, RegistryError::WrongAuthority);
-
-    Ok(())
+    Ok(organization.authority == *authority)
 }
 
 /// Writes the fixed part of a list that `init_if_needed` just created, which holds only zeros.

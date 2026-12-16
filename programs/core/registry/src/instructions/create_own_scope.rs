@@ -1,12 +1,12 @@
 use anchor_lang::prelude::*;
 use intents_spec::scope::{
-    Scope, ScopeDefaults, ScopeHeader, ScopeLock, SCOPE_DEFAULTS_DISCRIMINATOR, SCOPE_DEFAULTS_SEED,
-    SCOPE_DISCRIMINATOR, SCOPE_SEED, SCOPE_VERSION,
+    Scope, ScopeDefaults, ScopeHeader, ScopeLock, SCOPE_DEFAULTS_SEED, SCOPE_DISCRIMINATOR, SCOPE_SEED, SCOPE_VERSION,
 };
 use intents_spec::wire::PodU16;
 
 use crate::error::RegistryError;
 use crate::instructions::change_scope::{scope_len, write_scope};
+use crate::state::scope::ScopeDefaultsAccount;
 use crate::state::{owned_data, spec_address};
 
 /// The scope of a wallet that signs through `owner`. The caller picks no entry, lock or authority, so
@@ -17,7 +17,7 @@ pub struct CreateOwnScope {
     pub payer: Signer,
     pub owner: UncheckedAccount,
     #[account(seeds = [SCOPE_DEFAULTS_SEED], bump)]
-    pub defaults: UncheckedAccount,
+    pub defaults: ScopeDefaultsAccount,
     #[account(mut, seeds = [SCOPE_SEED, owner.address().as_ref()], bump)]
     pub scope: UncheckedAccount,
     pub system_program: Program<System>,
@@ -32,7 +32,7 @@ pub fn create_own_scope(ctx: &mut Context<CreateOwnScope>) -> Result<()> {
         return Ok(());
     }
 
-    let data = owned_data(ctx.accounts.defaults.account(), &SCOPE_DEFAULTS_DISCRIMINATOR)?;
+    let data = ctx.accounts.defaults.data()?;
     let defaults = ScopeDefaults::parse(&data).map_err(|_| RegistryError::InvalidScope)?;
     let owner = spec_address(ctx.accounts.owner.address());
     let header = ScopeHeader {

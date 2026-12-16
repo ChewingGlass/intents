@@ -11,7 +11,8 @@ use intents_spec::wire::{DocumentKind, PodU16, PodU32};
 use intents_spec::{Implementation, Interface};
 
 use crate::error::RegistryError;
-use crate::state::{owned_data, spec_address, version, ORGANIZATION_SEED};
+use crate::state::scope::ScopeAccount;
+use crate::state::{spec_address, version, ORGANIZATION_SEED};
 use crate::verify::scope;
 
 #[derive(Accounts)]
@@ -26,9 +27,9 @@ pub struct CreateScope {
 
 #[derive(Accounts)]
 pub struct ChangeScope {
-    #[account(mut, constraint = scope_authority(&scope)? == *authority.address() @ RegistryError::WrongAuthority)]
-    pub scope: UncheckedAccount,
     #[account(mut)]
+    pub scope: ScopeAccount,
+    #[account(mut, address = scope.authority()? @ RegistryError::WrongAuthority)]
     pub authority: Signer,
     pub system_program: Program<System>,
 }
@@ -189,13 +190,6 @@ pub fn scope_set_authority(ctx: &mut Context<ChangeScope>, authority: Address) -
     edit.save(&ctx.accounts)
 }
 
-fn scope_authority(account: &UncheckedAccount) -> Result<Address> {
-    let data = owned_data(account.account(), &SCOPE_DISCRIMINATOR)?;
-    let scope = Scope::parse(&data).map_err(|_| RegistryError::InvalidScope)?;
-
-    Ok(Address::new_from_array(scope.header.authority.0))
-}
-
 struct ScopeEdit {
     header: ScopeHeader,
     entries: Vec<ScopeEntry>,
@@ -203,7 +197,7 @@ struct ScopeEdit {
 
 impl ScopeEdit {
     fn load(accounts: &ChangeScope) -> Result<Self> {
-        let data = owned_data(accounts.scope.account(), &SCOPE_DISCRIMINATOR)?;
+        let data = accounts.scope.data()?;
         let scope = Scope::parse(&data).map_err(|_| RegistryError::InvalidScope)?;
 
         Ok(Self { header: *scope.header, entries: scope.entries.to_vec() })

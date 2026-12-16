@@ -13,6 +13,7 @@ use crate::state::labels;
 pub struct AddLabels {
     #[account(mut)]
     pub payer: Signer,
+    #[account(constraint = labels::authorizes(&owner, authority.address())? @ RegistryError::WrongAuthority)]
     pub authority: Signer,
     pub owner: UncheckedAccount,
     /// Created here when it is missing, because a list grows past any size that `init` fixes.
@@ -33,7 +34,6 @@ pub struct ChangeLabelsArgs {
 
 pub fn add_labels(ctx: &mut Context<AddLabels>, args: ChangeLabelsArgs) -> Result<()> {
     let accounts = &ctx.accounts;
-    labels::authorize(&accounts.owner, accounts.authority.address())?;
     require!(
         args.addresses.len() == args.labels.len() && args.addresses.len() == args.kinds.len(),
         RegistryError::UnevenLabels
