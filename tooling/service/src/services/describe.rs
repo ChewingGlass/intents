@@ -2,8 +2,8 @@
 //! `applies` check, and the recipe kind.
 
 use intents_client::json::base58;
-use intents_spec::layout::ImplementationAddresses;
-use intents_spec::wire::AppliesV1;
+use intents_spec::wire::ImplementationAddresses;
+use intents_spec::AppliesV1;
 use intents_spec::{
     Applies, AppliesKind, Implementation, Index, Interface, PayerRole, RecipeKind, SpecError, ValueRef,
 };

@@ -1,6 +1,6 @@
 //! The intent's options and the flags that store them.
 
-use crate::layout::wire_flags;
+use crate::wire::wire_flags;
 use crate::SpecError;
 
 wire_flags! {

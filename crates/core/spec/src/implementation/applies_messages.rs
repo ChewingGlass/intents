@@ -7,7 +7,7 @@
 #[cfg(not(target_os = "solana"))]
 use super::view::Implementation;
 #[cfg(not(target_os = "solana"))]
-use crate::layout::{AppliesChecks, Index};
+use crate::wire::{AppliesChecks, Index};
 #[cfg(not(target_os = "solana"))]
 use crate::SpecError;
 use crate::Text;

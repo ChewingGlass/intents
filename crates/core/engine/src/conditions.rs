@@ -3,8 +3,8 @@
 //! authority of a signer input's accounts changes. The planner checks them in simulation, and the
 //! registry's guards check them onchain, so both read them from here.
 
-use intents_spec::layout::Inputs;
-use intents_spec::wire::PostConditionV1;
+use intents_spec::wire::Inputs;
+use intents_spec::PostConditionV1;
 use intents_spec::{Address, Check, Index, ValueRef};
 
 use crate::borsh::unsigned;
@@ -66,7 +66,7 @@ impl<'a> Recipe<'a> {
     ) -> Result<impl Iterator<Item = Result<PresentSigner, EngineError>> + '_, EngineError> {
         let inputs = self.interface().inputs()?;
         let signers = inputs.iter().zip(0u8..).filter(|(input, _)| input.signer());
-        let present = move |(input, index): (&intents_spec::wire::InputV1, u8)| {
+        let present = move |(input, index): (&intents_spec::InputV1, u8)| {
             let bytes = self.intent().input(Index::<Inputs>::new(index).into())?;
             let address = match (input.optional(), bytes.split_first()) {
                 (false, _) => to_address(bytes).map(Some),

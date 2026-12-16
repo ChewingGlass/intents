@@ -5,9 +5,9 @@
 //!
 //! Offchain only: the table of values exceeds the SBF stack frame, and no program reads a quote.
 
-use intents_spec::layout::{Accounts, ComputeNodes, ImplementationAddresses};
 use intents_spec::limits::COMPUTE_NODES;
-use intents_spec::wire::ComputeNodeV1;
+use intents_spec::wire::{Accounts, ComputeNodes, ImplementationAddresses};
+use intents_spec::ComputeNodeV1;
 use intents_spec::{Address, BaseType, BinaryNode, BinaryOp, ComputeNode, Index, SpecError, ValueRef, ValueType};
 
 use crate::borsh::LENGTH_PREFIX;

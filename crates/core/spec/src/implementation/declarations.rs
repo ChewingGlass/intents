@@ -13,8 +13,8 @@ use bytemuck::{Pod, Zeroable};
 
 use super::view::Implementation;
 use crate::counts::Counts;
-use crate::layout::{Authorities, Range};
-use crate::{Place, PodU16, PodU64, SpecError, Text, ValueRef};
+use crate::wire::{Authorities, Checked, PodU16, PodU64, Range};
+use crate::{Place, SpecError, Text, ValueRef};
 
 /// The most bytes of a data prefix and of a discriminator.
 pub const MAX_MATCH_BYTES: usize = 8;
@@ -30,7 +30,7 @@ pub const KEY_BYTES: u16 = 32;
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Entry)]
 pub struct FunderSlotV1 {
-    pub program: crate::layout::Checked<ValueRef, 2>,
+    pub program: Checked<ValueRef, 2>,
     pub account: u8,
     pub data_prefix: Text,
     pub prefund_lamports: PodU64,
@@ -43,7 +43,7 @@ pub struct FunderSlotV1 {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Entry)]
 pub struct AccountKindV1 {
     pub name: Text,
-    pub owner: crate::layout::Checked<ValueRef, 2>,
+    pub owner: Checked<ValueRef, 2>,
     pub discriminator: Text,
     pub data_len: PodU16,
     pub authorities: Range<Authorities>,
@@ -128,7 +128,7 @@ pub fn key_fits_after_tag(offset: u16, tag_len: usize) -> bool {
     u16::try_from(tag_len).is_ok_and(|tag_len| offset >= tag_len) && offset.checked_add(KEY_BYTES).is_some()
 }
 
-fn check_program(counts: Counts, program: crate::layout::Checked<ValueRef, 2>) -> Result<(), SpecError> {
+fn check_program(counts: Counts, program: Checked<ValueRef, 2>) -> Result<(), SpecError> {
     let program = program.get()?;
 
     if !Place::Program.allows(program) {

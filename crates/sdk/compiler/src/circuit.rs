@@ -1,8 +1,9 @@
 //! The circuit document (`DESIGN.md`, 4.17): `{ "protocol", "proofSystem", "provingKeys", "module",
 //! "sources" }`. A shielded recipe names one at its exact version.
 
-use intents_spec::layout::Builder;
-use intents_spec::wire::{CircuitDoc, DocumentIdV1, SemverV1};
+use intents_spec::wire::Builder;
+use intents_spec::wire::{DocumentIdV1, SemverV1};
+use intents_spec::CircuitDoc;
 use intents_spec::{Circuit, ProofSystem, ShieldedProtocol};
 use serde_json::Value;
 

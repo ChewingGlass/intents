@@ -1,7 +1,7 @@
 //! Checks that bytes hold one borsh value of a value type. `Recipe::bind` checks every input once,
 //! so a later read of an input never reaches past it.
 
-use intents_spec::wire::OutputV1;
+use intents_spec::OutputV1;
 use intents_spec::{BaseType, ValueType};
 
 /// The `u32` length before a borsh string, byte vector, or vector.
@@ -110,9 +110,8 @@ mod tests {
 
     #[test]
     fn an_optional_output_starts_with_its_tag() {
-        let output = |optional| {
-            OutputV1::new(Default::default(), of(BaseType::U64), optional, intents_spec::wire::Display::PLAIN)
-        };
+        let output =
+            |optional| OutputV1::new(Default::default(), of(BaseType::U64), optional, intents_spec::Display::PLAIN);
 
         assert_eq!(output_len(&output(true), &[0, 9]), Some(1));
         assert_eq!(output_len(&output(true), &[1, 0, 0, 0, 0, 0, 0, 0, 0, 9]), Some(9));

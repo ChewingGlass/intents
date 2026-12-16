@@ -7,13 +7,12 @@ use bytemuck::{CheckedBitPattern, NoUninit};
 
 use super::{Checked, Table, Text};
 use crate::region::Region;
-use crate::wire::{CircuitDoc, ImplementationDoc, InstructionV1, IntentDoc, StepV1};
-use crate::wire::{Display, InputOrOutput, IntentCheckV1, InterfaceDoc, InterfaceReadV1, PostCondition};
-use crate::ShieldedProtocol;
 use crate::{
-    AddressSource, Applies, ComputeNode, Encoding, EventType, LandedSource, NameAddress, ProofSystem, Segment,
+    AddressSource, Applies, Circuit, CircuitDoc, ComputeNode, Display, Encoding, EventType, Implementation,
+    ImplementationDoc, InputOrOutput, InputSource, InstructionV1, Intent, IntentCheckV1, IntentDoc, Interface,
+    InterfaceDoc, InterfaceReadV1, LandedSource, NameAddress, PostCondition, ProofSystem, RecipeKind, Segment,
+    ShieldedProtocol, StepV1, ValueRef, ValueType,
 };
-use crate::{Circuit, Implementation, InputSource, Intent, Interface, RecipeKind, ValueRef, ValueType};
 
 /// A read of `N` symbolic bytes as an `E` never panics, and a value that it reads writes back the
 /// same bytes, so one value has one encoding.

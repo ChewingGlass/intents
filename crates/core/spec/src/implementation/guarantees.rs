@@ -11,8 +11,7 @@
 //! the flow's, and a step's outflow counts against a flow check when its values may be.
 
 use crate::interface::Interface;
-use crate::wire::{PostConditionV1, StepInputV1};
-use crate::{CheckKind, SpecError, ValueRef};
+use crate::{CheckKind, PostConditionV1, SpecError, StepInputV1, ValueRef};
 
 use super::view::Implementation;
 

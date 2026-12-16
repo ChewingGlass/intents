@@ -2,8 +2,9 @@
 //! such as the pool of an Orca swap. Each one is optional, and the message prints it. A client fills
 //! it `from` a read that the implementation binds, and a person can state another value.
 
-use intents_spec::layout::ReadBindings;
-use intents_spec::wire::{ImplementationInputKindV1, ImplementationSourcedInputV1, Index, InputV1, Text};
+use intents_spec::wire::ReadBindings;
+use intents_spec::wire::{Index, Text};
+use intents_spec::{ImplementationInputKindV1, ImplementationSourcedInputV1, InputV1};
 use intents_spec::{Placeholder, Template, TemplateScope, ValueType};
 
 use super::Build;
@@ -93,7 +94,7 @@ impl Build<'_, '_> {
                 draft.field.shape.value_type,
                 false,
                 true,
-                intents_spec::wire::Display::PLAIN,
+                intents_spec::Display::PLAIN,
             ));
 
             if let Some(kind) = &draft.label_kind {

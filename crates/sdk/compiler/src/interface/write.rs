@@ -1,6 +1,6 @@
-use intents_spec::layout::Builder;
-use intents_spec::wire::{InputKindV1, InterfaceDoc, LandedOutputV1, OutputV1};
+use intents_spec::wire::Builder;
 use intents_spec::{Address, Interface, Text};
+use intents_spec::{InputKindV1, InterfaceDoc, LandedOutputV1, OutputV1};
 
 use crate::diagnostic::{Code, Diagnostic};
 use crate::envelope::Envelope;
@@ -85,7 +85,7 @@ impl Build {
             .map(|(output, mint)| LandedOutputV1 {
                 name: self.pool.add(output.name.as_bytes()),
                 value_type: output.shape.value_type.into(),
-                display: intents_spec::layout::Checked::new(*mint),
+                display: intents_spec::wire::Checked::new(*mint),
             })
             .collect();
         let suggestions = self.suggestion_tables(document);

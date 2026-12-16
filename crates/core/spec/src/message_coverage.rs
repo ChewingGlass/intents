@@ -3,8 +3,9 @@
 //! not show it. The compiler reports each input that this rule finds, and `publish` refuses an
 //! implementation with any.
 
-use crate::wire::AppliesV1;
-use crate::{AppliesKind, CheckedInputs, Index, InputRef, Interface, Placeholder, RecipeKind, SpecError, Template};
+use crate::{
+    AppliesKind, AppliesV1, CheckedInputs, Index, InputRef, Interface, Placeholder, RecipeKind, SpecError, Template,
+};
 
 /// The positions of the inputs of `interface` that `message` does not print. An input is exempt
 /// when it changes no value (`"affects": false`), when it is a signer, or when one of `applies`

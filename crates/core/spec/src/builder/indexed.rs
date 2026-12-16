@@ -9,7 +9,8 @@
 use bytemuck::{Pod, Zeroable};
 
 use crate::region::Cursor;
-use crate::{AccountRole, PodU16, SpecError};
+use crate::wire::PodU16;
+use crate::{AccountRole, SpecError};
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]

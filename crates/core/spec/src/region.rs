@@ -3,9 +3,9 @@
 
 use bytemuck::Pod;
 
-use crate::layout::Entry;
+use crate::wire::Entry;
 
-use crate::layout::{Table, Text};
+use crate::wire::{Table, Text};
 use crate::SpecError;
 
 /// `len` bytes of `bytes` from `offset`, or `OutOfBounds`.

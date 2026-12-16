@@ -188,8 +188,8 @@ impl Pair<'_, '_> {
 mod tests {
     use super::*;
     use crate::test_support::InterfaceFixture;
-    use crate::wire::InputV1;
-    use crate::{PodU16, ValueType};
+    use crate::wire::PodU16;
+    use crate::{InputV1, ValueType};
 
     fn at_minor(mut fixture: InterfaceFixture, minor: u16) -> Vec<u8> {
         fixture.version.minor = PodU16::new(minor);
@@ -236,7 +236,7 @@ mod tests {
         let note = input(&mut inserted, b"note", true);
         inserted.inputs.insert(0, note);
         inserted.inputs[4].display =
-            crate::layout::Checked::new(crate::Display::Amount { mint: ValueRef::Input(crate::Index::new(3)) });
+            crate::wire::Checked::new(crate::Display::Amount { mint: ValueRef::Input(crate::Index::new(3)) });
         inserted.display = inserted.text(b"Send {i4} {i3} to {i2}");
         assert_eq!(follows(&earlier, &at_minor(inserted, 1)), Err(CompatError::Inputs));
 

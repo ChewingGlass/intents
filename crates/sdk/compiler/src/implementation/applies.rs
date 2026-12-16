@@ -5,9 +5,10 @@
 //! `transferFeeConfig`. Each takes an optional `message` that a client shows when the check fails.
 //! An owner hint names an input or an account of the recipe, such as a PDA of the input.
 
-use intents_spec::layout::ImplementationAddresses;
-use intents_spec::wire::{AppliesV1, Discriminator, Text};
+use intents_spec::wire::ImplementationAddresses;
+use intents_spec::wire::Text;
 use intents_spec::{Applies, Index, InputRef, ValueRef, MAX_DISCRIMINATOR_BYTES};
+use intents_spec::{AppliesV1, Discriminator};
 
 use super::Build;
 use crate::diagnostic::{Code, Diagnostic};

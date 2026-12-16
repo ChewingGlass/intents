@@ -9,7 +9,7 @@ use crate::{Account, AccountMap, PlanError};
 /// The recipe of one intent, resolved until the account of `output` has an address.
 pub struct BoundOutputSearch<'d> {
     recipe: Recipe<'d>,
-    output: intents_spec::Index<intents_spec::layout::Outputs>,
+    output: intents_spec::Index<intents_spec::wire::Outputs>,
     accounts: AccountMap,
 }
 

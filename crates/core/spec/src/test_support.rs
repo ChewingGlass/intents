@@ -3,13 +3,11 @@
 
 use crate::Check;
 
-use crate::layout::{Index, Range};
-use crate::wire::{
-    EventFieldV1, EventTypeV1, EventV1, ImplementationInputKindV1, ReadBindingV1, ReadInputV1, SourcedInputV1,
-};
+use crate::wire::{Index, PodU16, Range};
 use crate::{
-    AccountV1, Address, AddressSource, AppliesV1, Encoding, ImplementationDoc, InputV1, InstructionV1, LiteralV1,
-    OutputBindingV1, OutputV1, PodU16, PostConditionV1, RecipeKind, Segment, SegmentV1, Text, ValueRef,
+    AccountV1, Address, AddressSource, AppliesV1, Encoding, EventFieldV1, EventTypeV1, EventV1, ImplementationDoc,
+    ImplementationInputKindV1, InputV1, InstructionV1, LiteralV1, OutputBindingV1, OutputV1, PostConditionV1,
+    ReadBindingV1, ReadInputV1, RecipeKind, Segment, SegmentV1, SourcedInputV1, Text, ValueRef,
 };
 
 /// A byte pool that fixtures add text to.
@@ -38,7 +36,7 @@ pub(crate) struct Fixture {
     pub(crate) accounts: Vec<AccountV1>,
     pub(crate) seeds: Vec<SegmentV1>,
     pub(crate) instructions: Vec<InstructionV1>,
-    pub(crate) instruction_accounts: Vec<Index<crate::layout::Accounts>>,
+    pub(crate) instruction_accounts: Vec<Index<crate::wire::Accounts>>,
     pub(crate) segments: Vec<SegmentV1>,
     pub(crate) output_bindings: Vec<OutputBindingV1>,
     pub(crate) literals: Vec<LiteralV1>,
@@ -55,7 +53,7 @@ pub(crate) struct OwnInputs {
     pub(crate) read_bindings: Vec<ReadBindingV1>,
     pub(crate) inputs: Vec<InputV1>,
     pub(crate) kinds: Vec<ImplementationInputKindV1>,
-    pub(crate) sources: Vec<crate::wire::ImplementationSourcedInputV1>,
+    pub(crate) sources: Vec<crate::ImplementationSourcedInputV1>,
     pub(crate) read_inputs: Vec<ReadInputV1>,
 }
 
@@ -108,9 +106,9 @@ impl Fixture {
     }
 
     pub(crate) fn build(&self) -> Vec<u8> {
-        let builder = crate::layout::Builder::<ImplementationDoc> {
-            id: crate::DocumentIdV1::default(),
-            implements: crate::DocumentIdV1::default(),
+        let builder = crate::wire::Builder::<ImplementationDoc> {
+            id: crate::wire::DocumentIdV1::default(),
+            implements: crate::wire::DocumentIdV1::default(),
             cluster: Address::default(),
             recipe_kind: self.recipe.into(),
             name: self.name,
@@ -141,7 +139,7 @@ impl Fixture {
             funder_slots: &[],
             account_kinds: &[],
             authorities: &[],
-            stated_signers: crate::wire::StatedSignersV1::default(),
+            stated_signers: crate::StatedSignersV1::default(),
             implementation_inputs: &self.own_inputs.inputs,
             implementation_input_kinds: &self.own_inputs.kinds,
             implementation_input_sources: &self.own_inputs.sources,
@@ -149,7 +147,7 @@ impl Fixture {
             steps: &[],
             step_inputs: &[],
             flow_max_tier: 0,
-            shielded: crate::wire::ShieldedV1::default(),
+            shielded: crate::ShieldedV1::default(),
             pool: &self.pool.bytes,
         };
 
@@ -213,7 +211,7 @@ impl InterfaceFixture {
     }
 
     pub(crate) fn build(&self) -> Vec<u8> {
-        let builder = crate::layout::Builder::<crate::InterfaceDoc> {
+        let builder = crate::wire::Builder::<crate::InterfaceDoc> {
             id: crate::wire::DocumentIdV1 { version: self.version, ..crate::wire::DocumentIdV1::default() },
             name: self.name,
             display: self.display,
@@ -262,9 +260,9 @@ impl IntentFixture {
     }
 
     pub(crate) fn build(&self) -> Vec<u8> {
-        let builder = crate::layout::Builder::<crate::IntentDoc> {
-            interface: crate::DocumentIdV1::default(),
-            implementation: crate::DocumentIdV1::default(),
+        let builder = crate::wire::Builder::<crate::IntentDoc> {
+            interface: crate::wire::DocumentIdV1::default(),
+            implementation: crate::wire::DocumentIdV1::default(),
             flags: self.flags,
             intent_inputs: &self.intent_inputs,
             pool: &self.pool.bytes,
@@ -286,9 +284,9 @@ fn input(name: Text, base: crate::BaseType, flags: u8, amount_mint: ValueRef) ->
 
     InputV1 {
         name,
-        value_type: crate::layout::Checked::new(crate::ValueType { base, array: false }),
+        value_type: crate::wire::Checked::new(crate::ValueType { base, array: false }),
         flags: crate::InputFlags::from_bits(flags),
-        display: crate::layout::Checked::new(display),
+        display: crate::wire::Checked::new(display),
     }
 }
 

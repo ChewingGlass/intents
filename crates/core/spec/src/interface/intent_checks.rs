@@ -6,7 +6,7 @@
 use crate::Entry;
 use bytemuck::{Pod, Zeroable};
 
-use crate::layout::{Index, Outputs};
+use crate::wire::{Index, Outputs};
 
 #[cfg(not(target_os = "solana"))]
 use super::view::Interface;

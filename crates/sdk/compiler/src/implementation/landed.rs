@@ -3,7 +3,8 @@
 //! landed output of the interface from an event of the intent's own transaction, or from the change
 //! of a token balance in it.
 
-use intents_spec::wire::{LandedV1, Text};
+use intents_spec::wire::Text;
+use intents_spec::LandedV1;
 
 use intents_spec::{AddressSource, BaseType, Index, LandedSource, Place, ValueRef, ValueType};
 

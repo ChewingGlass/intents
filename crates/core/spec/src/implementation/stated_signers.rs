@@ -10,14 +10,14 @@ use bytemuck::{Pod, Zeroable};
 
 use super::view::Implementation;
 use crate::counts::Counts;
-use crate::layout::{Range, Seeds};
+use crate::wire::{Checked, Range, Seeds};
 use crate::{SpecError, ValueRef};
 
 /// `program` is none when the implementation declares no stated signers.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
 pub struct StatedSignersV1 {
-    pub program: crate::layout::Checked<ValueRef, 2>,
+    pub program: Checked<ValueRef, 2>,
     pub seeds: Range<Seeds>,
     pub first: u8,
 }

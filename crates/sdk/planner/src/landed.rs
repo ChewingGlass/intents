@@ -261,7 +261,7 @@ fn recipe<'a>(intent: &LandedIntent<'a>) -> Result<Recipe<'a>, PlanError> {
     )?)
 }
 
-fn input_address(recipe: &Recipe<'_>, input: intents_spec::Index<intents_spec::layout::Inputs>) -> Option<Address> {
+fn input_address(recipe: &Recipe<'_>, input: intents_spec::Index<intents_spec::wire::Inputs>) -> Option<Address> {
     let bytes = recipe.intent().input(input.into()).ok()?;
     let bytes = match bytes.len() {
         33 => bytes.get(1..)?,

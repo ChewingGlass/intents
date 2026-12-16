@@ -55,14 +55,13 @@ pub use stated_signers::{StatedSigners, StatedSignersV1};
 pub use view::Implementation;
 pub use wire::{AccountFlags, AccountV1, Encoding, InstructionV1, OutputBindingV1, RecipeKind, SegmentV1};
 
-use crate::layout::{Accounts, Checked, ComputeNodes, Index, Reserved};
 use crate::limits::{
     ACCOUNTS, ACCOUNT_KINDS, ADDRESSES, APPLIES, AUTHORITIES, COMPUTE_NODES, EVENTS, EVENT_FIELDS, EVENT_FILTERS,
     EVENT_TYPES, FUNDER_SLOTS, IMPLEMENTATION_INPUTS, INSTRUCTIONS, INSTRUCTION_ACCOUNTS, LITERALS, NAMES, OUTCOMES,
     OUTCOME_OUTPUTS, OUTPUTS, POST_CONDITIONS, READS, READ_INPUTS, SEEDS, SEGMENTS, STEPS, STEP_INPUTS, TEMPLATE_BYTES,
 };
-use crate::{document, Address, DocumentHeaderV1, DocumentIdV1, InputV1, LiteralV1, PostConditionV1};
-use crate::{ReadInputV1, Table, Text};
+use crate::wire::{Accounts, Checked, ComputeNodes, DocumentHeaderV1, DocumentIdV1, Index, Reserved};
+use crate::{document, Address, InputV1, LiteralV1, PostConditionV1, ReadInputV1, Table, Text};
 pub use inputs::ImplementationSourcedInputV1;
 
 /// An implementation: how a recipe builds the intent of an interface, and what it checks. This
@@ -163,7 +162,7 @@ pub struct ImplementationDoc {
 #[cfg(test)]
 mod tests {
     use super::ImplementationDoc;
-    use crate::layout::describe;
+    use crate::wire::describe;
 
     const SNAPSHOT: &str = include_str!("layout.txt");
     const SNAPSHOT_PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/src/implementation/layout.txt");

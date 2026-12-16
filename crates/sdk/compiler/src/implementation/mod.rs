@@ -25,13 +25,14 @@ pub(crate) use compile::compile_implementation;
 
 pub use write::guarantee_text;
 
-use intents_spec::layout::{Accounts, ComputeNodes};
-use intents_spec::wire::{
-    AccountKindV1, AccountV1, AppliesV1, AuthorityV1, ComputeNodeV1, DocumentIdV1, EventFilterV1, FunderSlotV1,
-    InstructionV1, LandedV1, LiteralV1, NameV1, OutcomeV1, OutputBindingV1, PostConditionV1, ReadBindingV1, SegmentV1,
-    SemverV1, StatedSignersV1, StepInputV1, StepV1, Text,
+use intents_spec::wire::{Accounts, ComputeNodes};
+use intents_spec::wire::{DocumentIdV1, SemverV1, Text};
+use intents_spec::{
+    AccountKindV1, AccountV1, AppliesV1, AuthorityV1, ComputeNodeV1, EventFilterV1, FunderSlotV1, InstructionV1,
+    LandedV1, LiteralV1, NameV1, OutcomeV1, OutputBindingV1, PostConditionV1, ReadBindingV1, SegmentV1,
+    StatedSignersV1, StepInputV1, StepV1,
 };
-use intents_spec::wire::{ImplementationInputKindV1, ImplementationSourcedInputV1, InputV1, ReadInputV1};
+use intents_spec::{ImplementationInputKindV1, ImplementationSourcedInputV1, InputV1, ReadInputV1};
 use intents_spec::{Index, SpecError};
 
 use crate::catalog::Catalog;

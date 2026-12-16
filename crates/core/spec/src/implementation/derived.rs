@@ -8,10 +8,9 @@ use bytemuck::bytes_of;
 
 use super::flow::StepValue;
 use super::view::Implementation;
-use crate::layout::Builder;
 use crate::limits::INTENT_INPUTS;
-use crate::wire::{DocumentIdV1, IntentDoc, SemverV1};
-use crate::{Intent, SpecError, Text, ValueRef};
+use crate::wire::{Builder, DocumentIdV1, SemverV1};
+use crate::{Intent, IntentDoc, SpecError, Text, ValueRef};
 
 const FIXED_LEN: usize = core::mem::size_of::<IntentDoc>();
 const POOL_REF_LEN: usize = core::mem::size_of::<Text>();

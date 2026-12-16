@@ -11,7 +11,7 @@ use super::segment::Segment;
 use super::view::Implementation;
 use super::wire::{RecipeKind, SegmentV1};
 use crate::code::wire_code;
-use crate::layout::Checked;
+use crate::wire::Checked;
 use crate::{SpecError, ValueRef};
 
 wire_code! {

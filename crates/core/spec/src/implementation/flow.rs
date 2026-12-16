@@ -6,8 +6,8 @@ use bytemuck::{Pod, Zeroable};
 
 use super::view::Implementation;
 use crate::counts::check_index;
-use crate::layout::{ImplementationLiterals, Index, Inputs, Range, StepInputs};
-use crate::{DocumentIdV1, PayerRole, SpecError, Text, ValueRef};
+use crate::wire::{Checked, DocumentIdV1, ImplementationLiterals, Index, Inputs, Range, StepInputs};
+use crate::{PayerRole, SpecError, Text, ValueRef};
 
 /// An interface or an implementation that a step names. `name` holds its name, such as
 /// `private.shield`, because the id holds only its hash. An empty name names no document.
@@ -24,7 +24,7 @@ pub struct DocumentRefV1 {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Entry)]
 pub struct StepInputV1 {
     pub name: Text,
-    pub value: crate::layout::Checked<ValueRef, 2>,
+    pub value: Checked<ValueRef, 2>,
 }
 
 /// The version of each id is the lowest that the step accepts, as for `implements`.

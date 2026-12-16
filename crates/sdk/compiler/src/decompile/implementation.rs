@@ -1,4 +1,5 @@
-use intents_spec::wire::{AppliesV1, SemverV1};
+use intents_spec::wire::SemverV1;
+use intents_spec::AppliesV1;
 use intents_spec::{Applies, Implementation, Interface, SpecError};
 use serde_json::Value;
 
@@ -26,7 +27,7 @@ pub(super) fn account_names(view: &Implementation<'_>) -> Result<Vec<String>, De
 
 /// Whether a postcondition's amount is a literal, such as the `"0"` of an outflow that sends nothing.
 fn names_a_literal_bound(view: &Implementation<'_>) -> Result<bool, SpecError> {
-    let names_literal = |condition: &intents_spec::wire::PostConditionV1| {
+    let names_literal = |condition: &intents_spec::PostConditionV1| {
         condition
             .decode()
             .is_ok_and(|check| check.amount().is_some_and(|amount| amount.implementation_literal().is_some()))

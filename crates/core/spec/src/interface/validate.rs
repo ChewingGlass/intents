@@ -274,12 +274,9 @@ impl<'a> Interface<'a> {
 mod tests {
     use crate::limits::{Exceeded, LimitError};
     use crate::test_support::InterfaceFixture;
-    use crate::wire::InputFlags;
-    use crate::wire::PostConditionV1;
-    use crate::wire::{InterfaceDoc, SourcedInputV1};
-    use crate::Check;
-    use crate::Range;
-    use crate::{Index, Interface, SpecError, ValueRef};
+    use crate::{
+        Check, Index, InputFlags, Interface, InterfaceDoc, PostConditionV1, Range, SourcedInputV1, SpecError, ValueRef,
+    };
 
     fn publish(fixture: &InterfaceFixture) -> Result<(), SpecError> {
         Interface::parse_without_hints(&fixture.build()).map(|_| ())
@@ -376,7 +373,7 @@ mod tests {
     fn refuses_an_amount_display_whose_mint_is_not_a_mint() {
         let mut fixture = InterfaceFixture::token_transfer();
         fixture.inputs[3].display =
-            crate::layout::Checked::new(crate::Display::Amount { mint: ValueRef::Input(Index::new(1)) });
+            crate::wire::Checked::new(crate::Display::Amount { mint: ValueRef::Input(Index::new(1)) });
 
         assert_eq!(Interface::parse(&fixture.build()).err(), Some(SpecError::BadIndex));
     }

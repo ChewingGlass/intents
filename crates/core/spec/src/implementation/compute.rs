@@ -12,14 +12,15 @@ use bytemuck::{CheckedBitPattern, NoUninit, Pod, Zeroable};
 use super::view::Implementation;
 #[cfg(not(target_os = "solana"))]
 use super::wire::RecipeKind;
-use crate::layout::{Accounts, Checked, ComputeNodes, ImplementationAddresses, Index, Zero5, Zero6, Zero7};
+use crate::wire::PodU32;
+use crate::wire::{Accounts, Checked, ComputeNodes, ImplementationAddresses, Index, Zero5, Zero6, Zero7};
 #[cfg(not(target_os = "solana"))]
 use crate::{
     code::wire_code,
     counts::{check_index, Counts},
     Place, SpecError,
 };
-use crate::{PodU32, ValueRef, ValueType};
+use crate::{ValueRef, ValueType};
 
 /// A node of a read's expression, as a node stores it. Each `Index<ComputeNodes>` names an earlier
 /// node. `Sub` fails rather than wrap. `Equals`, `And` and `Or` are `1` or `0`, and `And` and `Or`

@@ -1,9 +1,9 @@
-use intents_spec::layout::{AppliesChecks, ImplementationAddresses, IntentInputs};
-use intents_spec::wire::{InputV1, SegmentV1};
+use intents_spec::wire::{AppliesChecks, ImplementationAddresses, IntentInputs};
 use intents_spec::{
     AddressSource, Applies, Implementation, Index, InputRef, InputSchema, Intent, Interface, RecipeKind, Segment,
     ValueRef,
 };
+use intents_spec::{InputV1, SegmentV1};
 
 use crate::borsh::{is_value, unsigned};
 use crate::hints::AccountChecks;

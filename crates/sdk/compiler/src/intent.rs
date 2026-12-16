@@ -2,9 +2,10 @@
 //! and writes each input in borsh, in interface order. An intent is the operation only. The plan
 //! that holds it names the payers, the cluster, and the priority fee (`plan.rs`).
 
-use intents_spec::layout::Builder;
-use intents_spec::wire::{DocumentIdV1, IntentDoc, IntentFlags, Text};
+use intents_spec::wire::Builder;
+use intents_spec::wire::{DocumentIdV1, Text};
 use intents_spec::{BaseType, Intent, IntentOptions};
+use intents_spec::{IntentDoc, IntentFlags};
 use serde_json::Value;
 
 use crate::borsh::encode;

@@ -3,9 +3,9 @@
 //! The renderer words each guarantee from its check. A `mint` can be an address, such as SOL's, in
 //! place of a reference, and an amount can be a decimal, such as `"max": "0"`.
 
-use intents_spec::layout::ImplementationAddresses;
-use intents_spec::wire::{LiteralV1, PostConditionV1};
+use intents_spec::wire::ImplementationAddresses;
 use intents_spec::{Address, BaseType, CheckKind, Index, Range, Stater, ValueRef, ValueType};
+use intents_spec::{LiteralV1, PostConditionV1};
 
 use crate::diagnostic::{Code, Diagnostic};
 use crate::encoding::address;

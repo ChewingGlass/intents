@@ -6,9 +6,9 @@ use crate::Entry;
 use bytemuck::{CheckedBitPattern, NoUninit, Pod, Zeroable};
 
 use super::view::Interface;
-use crate::layout::{Checked, Zero, Zero1, Zero4, Zero6};
-use crate::layout::{Index, Inputs, Range, ReadInputs, Reads};
-use crate::wire::DocumentRefV1;
+use crate::wire::{Checked, Zero, Zero1, Zero4, Zero6};
+use crate::wire::{Index, Inputs, Range, ReadInputs, Reads};
+use crate::DocumentRefV1;
 #[cfg(not(target_os = "solana"))]
 use crate::{
     counts::Counts,

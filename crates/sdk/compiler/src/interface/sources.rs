@@ -2,10 +2,9 @@
 //! plans, and for each input a read's output, a default, or a fresh key. An intent
 //! output takes its witness from a read's `intent` output, whose intent check names the rent payer.
 
-use intents_spec::wire::{
-    DocumentIdV1, DocumentRefV1, InterfaceReadV1, LiteralV1, ReadInputV1, SourcedInputV1, WitnessSourceV1,
-};
+use intents_spec::wire::DocumentIdV1;
 use intents_spec::{BaseType, Index, InputSource, InputTable, Interface, ValueRef, ValueType};
+use intents_spec::{DocumentRefV1, InterfaceReadV1, LiteralV1, ReadInputV1, SourcedInputV1, WitnessSourceV1};
 
 use crate::catalog::Catalog;
 use crate::diagnostic::{Code, Diagnostic};

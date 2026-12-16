@@ -6,8 +6,8 @@
 //! implementation's layouts and computes each value. A landed output is an accounting value that no
 //! check bounds, so a missing event leaves it absent, never zero.
 
-use intents_spec::layout::LandedOutputs;
-use intents_spec::wire::EventV1;
+use intents_spec::wire::LandedOutputs;
+use intents_spec::EventV1;
 use intents_spec::{
     Address, BaseType, EventLayout, Implementation, Index, LandedSource, Place, SpecError, ValueRef, ValueType,
 };
@@ -306,7 +306,7 @@ struct Layout<'i>(EventLayout<'i>);
 impl Layout<'_> {
     fn skip_fields<'d>(
         &self,
-        fields: intents_spec::Range<intents_spec::layout::EventFields>,
+        fields: intents_spec::Range<intents_spec::wire::EventFields>,
         bytes: &'d [u8],
     ) -> Result<&'d [u8], EngineError> {
         self.0.fields(fields)?.iter().try_fold(bytes, |rest, field| self.skip(field.field_type, rest))
@@ -315,7 +315,7 @@ impl Layout<'_> {
     /// The bytes after one value of type `index`.
     fn skip<'d>(
         &self,
-        index: intents_spec::Index<intents_spec::layout::EventTypes>,
+        index: intents_spec::Index<intents_spec::wire::EventTypes>,
         bytes: &'d [u8],
     ) -> Result<&'d [u8], EngineError> {
         match self.0.event_type(index)? {

@@ -3,7 +3,8 @@
 use bytemuck::{Pod, Zeroable};
 
 use crate::code::wire_code;
-use crate::{Address, PodU16, PodU32};
+use crate::wire::{PodU16, PodU32};
+use crate::Address;
 
 /// The rent payer in a built instruction. No instruction names the fee payer, because the runtime
 /// charges the fee.

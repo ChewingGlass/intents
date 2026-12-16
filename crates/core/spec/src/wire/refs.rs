@@ -7,7 +7,8 @@ use core::marker::PhantomData;
 
 use bytemuck::{Pod, Zeroable};
 
-use crate::{PodU16, RangeV1, SpecError, TableRefV1, TextRefV1};
+use crate::wire::{PodU16, TextRefV1};
+use crate::{RangeV1, SpecError, TableRefV1};
 
 /// The table that marker `Self` names in the fixed part `Fixed`. A marker can name a table in
 /// several kinds, such as the addresses of an interface and of an implementation.

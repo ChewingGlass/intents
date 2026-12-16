@@ -10,7 +10,7 @@ use bytemuck::{CheckedBitPattern, NoUninit, Pod, Zeroable};
 
 use super::account::AddressSource;
 use super::view::Implementation;
-use crate::layout::{Checked, Range, Seeds, Zero2};
+use crate::wire::{Checked, Range, Seeds, Zero2};
 use crate::{SpecError, Text, ValueRef};
 
 /// The address of a name, as a name stores it.

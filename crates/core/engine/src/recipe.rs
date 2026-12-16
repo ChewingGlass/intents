@@ -2,7 +2,7 @@
 //! holds every account that the recipe reads, and `instructions` builds.
 
 use intents_spec::builder::PAYER_RENT_PLACEHOLDER;
-use intents_spec::layout::{Accounts, Outputs as OutputTable};
+use intents_spec::wire::{Accounts, Outputs as OutputTable};
 use intents_spec::{Address, Implementation, Index, InputSchema, Intent, Interface, RecipeKind};
 
 use crate::documents::{BoundDocuments, Checked, Documents};
@@ -284,9 +284,9 @@ impl<'a> Recipe<'a> {
         self.addresses.get(account)
     }
 
-    /// The address of a name of the implementation (`intents_spec::wire::NameV1`), once `resolve`
+    /// The address of a name of the implementation (`intents_spec::NameV1`), once `resolve`
     /// completes.
-    pub fn name_address(&self, name: &intents_spec::wire::NameV1) -> Result<Address, EngineError> {
+    pub fn name_address(&self, name: &intents_spec::NameV1) -> Result<Address, EngineError> {
         if !self.complete {
             return Err(EngineError::NotResolved);
         }
@@ -295,7 +295,7 @@ impl<'a> Recipe<'a> {
     }
 
     /// The account that pays for the stated intent, which the implementation names
-    /// (`intents_spec::wire::AccountV1::stated_payer`), or `None` when no account does.
+    /// (`intents_spec::AccountV1::stated_payer`), or `None` when no account does.
     pub fn stated_payer(&self) -> Result<Option<&Address>, EngineError> {
         let Some(account) = self.documents.implementation.stated_payer()? else { return Ok(None) };
 

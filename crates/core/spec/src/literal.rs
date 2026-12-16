@@ -1,7 +1,7 @@
 use crate::Entry;
 use bytemuck::{Pod, Zeroable};
 
-use crate::layout::Checked;
+use crate::wire::Checked;
 use crate::{SpecError, Text, ValueType};
 
 /// A literal value that a `ValueRef::Literal` names. `bytes` hold the value in

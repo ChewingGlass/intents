@@ -12,8 +12,8 @@ pub fn descriptor(document: &Document) -> TokenStream {
         let (ident, ty, hint) = (&field.ident, &field.ty, field.hint);
         let name = ident.to_string();
         let form = match &field.kind {
-            FieldKind::Value => quote! { crate::layout::Form::Value },
-            FieldKind::Text { max } => quote! { crate::layout::Form::Text { max: #max } },
+            FieldKind::Value => quote! { crate::wire::Form::Value },
+            FieldKind::Text { max } => quote! { crate::wire::Form::Text { max: #max } },
             FieldKind::Table(table) => {
                 let entry = &table.entry;
                 let entry_name = quote!(#entry).to_string();
@@ -35,10 +35,10 @@ pub fn descriptor(document: &Document) -> TokenStream {
                 };
 
                 quote! {
-                    crate::layout::Form::Table {
+                    crate::wire::Form::Table {
                         entry: #entry_name,
                         entry_size: core::mem::size_of::<#entry>(),
-                        entry_fields: <#entry as crate::layout::Entry>::FIELDS,
+                        entry_fields: <#entry as crate::wire::Entry>::FIELDS,
                         max: #max,
                         owned_by: #owned_by,
                     }
@@ -47,7 +47,7 @@ pub fn descriptor(document: &Document) -> TokenStream {
         };
 
         quote! {
-            crate::layout::FieldLayout {
+            crate::wire::FieldLayout {
                 name: #name,
                 offset: core::mem::offset_of!(#fixed, #ident),
                 size: core::mem::size_of::<#ty>(),
@@ -60,7 +60,7 @@ pub fn descriptor(document: &Document) -> TokenStream {
     quote! {
         impl #fixed {
             /// The stored layout of the fixed part, one entry for each field, in order.
-            pub const LAYOUT: &'static [crate::layout::FieldLayout] = &[
+            pub const LAYOUT: &'static [crate::wire::FieldLayout] = &[
                 #(#fields)*
             ];
         }

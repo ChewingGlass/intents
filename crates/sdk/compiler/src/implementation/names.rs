@@ -2,8 +2,8 @@
 //! in place of the address (`DESIGN.md`, 4.5). A name is `{ "address": <address>, "label": <template> }`.
 //! The address is a value or a program address, as an account's is, and the label names only inputs.
 
-use intents_spec::wire::NameV1;
 use intents_spec::NameAddress;
+use intents_spec::NameV1;
 
 use super::accounts::Table;
 use super::Build;

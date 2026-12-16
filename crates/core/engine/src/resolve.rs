@@ -1,13 +1,13 @@
 //! Derives the address of each account of a recipe. One pass derives every account that the chain's
 //! data allows, and names the accounts whose data the next pass needs.
 
-use intents_spec::layout::{Accounts, Seeds};
-use intents_spec::wire::{AccountV1, NameV1};
+use intents_spec::wire::{Accounts, Seeds};
 #[cfg(not(target_os = "solana"))]
 use intents_spec::ComputeNode;
 use intents_spec::Range;
 #[cfg(not(target_os = "solana"))]
 use intents_spec::StatedSigners;
+use intents_spec::{AccountV1, NameV1};
 use intents_spec::{Address, AddressSource, Index, NameAddress, Segment, SpecError};
 
 use crate::documents::Documents;

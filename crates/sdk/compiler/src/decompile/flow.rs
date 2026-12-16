@@ -1,7 +1,7 @@
 //! A flow recipe's steps and outcomes, as `implementation/flow.rs` reads them.
 
-use intents_spec::wire::{DocumentRefV1, OutcomeV1, StepInputV1, StepV1};
 use intents_spec::ValueRef;
+use intents_spec::{DocumentRefV1, OutcomeV1, StepInputV1, StepV1};
 use serde_json::{Map, Value};
 
 use super::implementation::{caret, Document};

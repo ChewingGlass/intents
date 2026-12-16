@@ -12,7 +12,7 @@ use bytemuck::{Pod, Zeroable};
 use super::flow::DocumentRefV1;
 #[cfg(not(target_os = "solana"))]
 use super::{view::Implementation, wire::RecipeKind};
-use crate::layout::{ImplementationReadInputs, Range};
+use crate::wire::{ImplementationReadInputs, Range};
 use crate::Text;
 #[cfg(not(target_os = "solana"))]
 use crate::{counts::Counts, input_checks::check_read_inputs, refs::InputTable, repeat::repeated_after, SpecError};

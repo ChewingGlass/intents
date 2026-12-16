@@ -10,10 +10,10 @@ use bytemuck::{CheckedBitPattern, NoUninit, Pod, Zeroable};
 
 #[cfg(not(target_os = "solana"))]
 use super::view::Implementation;
-use crate::layout::{
+use crate::wire::{
     Checked, EventFields, EventFilters, EventTypes, Events, Index, LandedOutputs, OutcomeOutputs, Range,
 };
-use crate::layout::{Zero, Zero1};
+use crate::wire::{Zero, Zero1};
 #[cfg(not(target_os = "solana"))]
 use crate::{counts::check_index, Place, SpecError};
 use crate::{BaseType, Text, ValueRef};
@@ -44,7 +44,7 @@ pub struct LocatedField<'a> {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Entry)]
 pub struct EventV1 {
     pub name: Text,
-    pub program: crate::layout::Checked<ValueRef, 2>,
+    pub program: Checked<ValueRef, 2>,
     pub discriminator: [u8; 8],
     pub fields: Range<EventFields>,
 }
@@ -99,7 +99,7 @@ pub struct LandedV1 {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Entry)]
 pub struct EventFilterV1 {
     pub path: Text,
-    pub value: crate::layout::Checked<ValueRef, 2>,
+    pub value: Checked<ValueRef, 2>,
 }
 
 /// A terminal outcome of a flow, such as `fulfilled`. An event that a transaction after the flow's

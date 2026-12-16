@@ -2,8 +2,8 @@
 //! implementation at its position, and each step input is the value that the flow binds to it. The
 //! signer's verifier and `begin_intent` both check it.
 
-use crate::wire::{DocumentIdV1, StepInputV1};
-use crate::{Address, Index, Intent, RecipeKind, SpecError};
+use crate::wire::DocumentIdV1;
+use crate::{Address, Index, Intent, RecipeKind, SpecError, StepInputV1};
 
 use super::flow::StepValue;
 use super::view::Implementation;

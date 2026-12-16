@@ -2,9 +2,9 @@
 //! When no earlier account holds that address as a static address, the compiler appends a readonly
 //! account for it, so the JSON states only the accounts before the added ones.
 
-use intents_spec::layout::{Accounts, ImplementationAddresses};
-use intents_spec::wire::{AccountV1, InstructionV1};
+use intents_spec::wire::{Accounts, ImplementationAddresses};
 use intents_spec::Index;
+use intents_spec::{AccountV1, InstructionV1};
 use intents_spec::{AddressSource, Segment, ValueRef};
 
 use super::implementation::Document;

@@ -28,12 +28,12 @@ pub fn checks(document: &Document) -> TokenStream {
 
     quote! {
         impl<'a> crate::document::DocumentView<'a, #fixed> {
-            /// Checks the canonical layout of `layout::canonical`, so that one document has one
+            /// Checks the canonical layout of `wire::canonical`, so that one document has one
             /// encoding.
             pub(crate) fn check_layout(&self) -> Result<(), crate::SpecError> {
                 let fixed = self.fixed();
                 let end = core::mem::size_of::<#fixed>();
-                #(let end = crate::layout::follow(end, fixed.#tables)?;)*
+                #(let end = crate::wire::follow(end, fixed.#tables)?;)*
 
                 self.check_canonical_end(end, &[#(fixed.#texts),*], &fixed.reserved)
             }

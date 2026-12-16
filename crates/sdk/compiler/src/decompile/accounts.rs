@@ -1,6 +1,6 @@
 //! The account table, the address sources of its entries, and the segments of data and seeds.
 
-use intents_spec::wire::{AccountV1, SegmentV1};
+use intents_spec::{AccountV1, SegmentV1};
 use intents_spec::{AddressSource, Segment, SpecError};
 use serde_json::Value;
 

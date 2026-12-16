@@ -1,5 +1,5 @@
-use intents_spec::wire::{InputV1, LandedOutputV1, OutputV1};
 use intents_spec::{AmountUnit, Interface, Rank};
+use intents_spec::{InputV1, LandedOutputV1, OutputV1};
 use serde_json::Value;
 
 use super::json::{flag, object, sparse_object, value_type};

@@ -4,9 +4,9 @@
 
 use sha2::{Digest, Sha256};
 
-use intents_spec::layout::EventFields;
-use intents_spec::wire::{EventFieldV1, EventTypeV1, EventV1};
+use intents_spec::wire::EventFields;
 use intents_spec::{BaseType, Range, ValueRef};
+use intents_spec::{EventFieldV1, EventTypeV1, EventV1};
 
 use crate::diagnostic::{Code, Diagnostic};
 use crate::reader::{list, Node, Sink};
@@ -133,7 +133,7 @@ impl EventTables {
     }
 
     fn add_fields(&mut self, fields: &[EventField], pool: &mut Pool) -> Option<Range<EventFields>> {
-        let types: Vec<intents_spec::Index<intents_spec::layout::EventTypes>> = fields
+        let types: Vec<intents_spec::Index<intents_spec::wire::EventTypes>> = fields
             .iter()
             .map(|field| self.add_type(field.base).map(intents_spec::Index::new))
             .collect::<Option<_>>()?;

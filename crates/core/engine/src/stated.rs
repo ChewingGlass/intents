@@ -3,8 +3,8 @@
 //! interface and the implementation that the document names are values that a recipe can pass to
 //! its builder (`{inputs.<name>.interface}` and `{inputs.<name>.implementation}`).
 
-use intents_spec::layout::Inputs;
 use intents_spec::registry::INDEX_SEED;
+use intents_spec::wire::Inputs;
 use intents_spec::wire::{DocumentIdV1, DocumentKind};
 use intents_spec::{version_seeds, Address, BaseType, Index, Intent, REGISTRY_PROGRAM};
 

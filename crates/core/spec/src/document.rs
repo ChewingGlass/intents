@@ -1,10 +1,10 @@
 use bytemuck::{Pod, Zeroable};
 
 use crate::code::wire_code;
-use crate::layout::{Checked, Range, Table, TableOf, Text};
 use crate::name::{DocumentName, NameHasher};
 use crate::region::{bounded_slice, Pool, Region};
-use crate::{Address, LiteralV1, PodU16, SpecError};
+use crate::wire::{Checked, PodU16, Range, Table, TableOf, Text};
+use crate::{Address, LiteralV1, SpecError};
 
 pub const MAGIC: [u8; 4] = *b"INTN";
 /// The one version of the spec. A reader refuses any other, because a field that it does not know
@@ -159,7 +159,7 @@ impl<'a, T: FixedPart> DocumentView<'a, T> {
     }
 
     #[inline]
-    pub(crate) fn table<U: crate::layout::Entry>(&self, table: Table<U>) -> Result<&'a [U], SpecError> {
+    pub(crate) fn table<U: crate::wire::Entry>(&self, table: Table<U>) -> Result<&'a [U], SpecError> {
         Region::new(self.bytes).table(table)
     }
 

@@ -39,7 +39,7 @@
            4   5 address: Checked<NameAddress, 5>
  229   3 events: table of EventV1 (16 bytes), max 8, hint
            0   4 name: Text
-           4   2 program: crate::layout::Checked<ValueRef, 2>
+           4   2 program: Checked<ValueRef, 2>
            6   8 discriminator: [u8; 8]
           14   2 fields: Range<EventFields>
  232   3 event_fields: table of EventFieldV1 (5 bytes), max 64, owned by EventV1::fields, hint
@@ -52,7 +52,7 @@
            1   6 source: Checked<LandedSource, 6>
  241   3 event_filters: table of EventFilterV1 (6 bytes), max 16, owned by OutcomeV1::filters, hint
            0   4 path: Text
-           4   2 value: crate::layout::Checked<ValueRef, 2>
+           4   2 value: Checked<ValueRef, 2>
  244   3 outcomes: table of OutcomeV1 (13 bytes), max 4, hint
            0   4 name: Text
            4   1 event: Index<Events>
@@ -71,13 +71,13 @@
            4  74 implementation: DocumentRefV1
           78   2 inputs: Range<ImplementationReadInputs>
  259   3 funder_slots: table of FunderSlotV1 (15 bytes), max 8
-           0   2 program: crate::layout::Checked<ValueRef, 2>
+           0   2 program: Checked<ValueRef, 2>
            2   1 account: u8
            3   4 data_prefix: Text
            7   8 prefund_lamports: PodU64
  262   3 account_kinds: table of AccountKindV1 (14 bytes), max 4
            0   4 name: Text
-           4   2 owner: crate::layout::Checked<ValueRef, 2>
+           4   2 owner: Checked<ValueRef, 2>
            6   4 discriminator: Text
           10   2 data_len: PodU16
           12   2 authorities: Range<Authorities>
@@ -110,7 +110,7 @@
          302   2 recover_inputs: Range<StepInputs>
  288   3 step_inputs: table of StepInputV1 (6 bytes), max 128, owned by StepV1::inputs, StepV1::recover_inputs
            0   4 name: Text
-           4   2 value: crate::layout::Checked<ValueRef, 2>
+           4   2 value: Checked<ValueRef, 2>
  291   1 flow_max_tier: value
  292  77 shielded: value
  369   8 reserved: value

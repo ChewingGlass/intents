@@ -1,8 +1,8 @@
 use bytemuck::{CheckedBitPattern, NoUninit};
 
 use super::wire::{AccountFlags, AccountV1};
-use crate::layout::{Accounts, Checked, ImplementationAddresses, Index, Range, Seeds, Zero2, Zero4, Zero5};
-use crate::{PodU16, SpecError, Text, ValueRef};
+use crate::wire::{Accounts, Checked, ImplementationAddresses, Index, PodU16, Range, Seeds, Zero2, Zero4, Zero5};
+use crate::{SpecError, Text, ValueRef};
 
 /// Where an account's address comes from, as an account stores it. A new source is a new variant.
 #[repr(u8)]

@@ -1,9 +1,9 @@
 //! Names in place of positions: a `ValueRef` becomes `{inputs.amount}`, and a compiled template
 //! becomes the template that JSON writes.
 
-use intents_spec::layout::{Accounts, Addresses, ImplementationAddresses};
-use intents_spec::wire::InputV1;
+use intents_spec::wire::{Accounts, Addresses, ImplementationAddresses};
 use intents_spec::Index;
+use intents_spec::InputV1;
 use intents_spec::{Address, Implementation, Interface, Placeholder, SpecError, Template, TemplatePart, ValueRef};
 
 use super::json::utf8;

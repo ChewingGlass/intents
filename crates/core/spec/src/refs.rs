@@ -1,11 +1,10 @@
 use bytemuck::{CheckedBitPattern, NoUninit, Pod, Zeroable};
 
-use crate::layout::{
-    Accounts, Addresses, ImplementationAddresses, ImplementationInputs, ImplementationLiterals, Index, Inputs,
-    Literals, Outputs, Zero, Zero1,
-};
 use crate::template::PayerRole;
-use crate::PodU16;
+use crate::wire::{
+    Accounts, Addresses, ImplementationAddresses, ImplementationInputs, ImplementationLiterals, Index, Inputs,
+    Literals, Outputs, PodU16, Zero, Zero1,
+};
 
 /// The bytes of a `Text`: a range of the document's pool.
 #[repr(C)]
@@ -219,7 +218,7 @@ impl Place {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::layout::Checked;
+    use crate::wire::Checked;
     use crate::SpecError;
 
     #[test]

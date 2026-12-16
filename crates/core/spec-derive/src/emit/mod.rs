@@ -40,11 +40,11 @@ fn body(mut item: syn::DeriveInput) -> TokenStream {
     }
 }
 
-/// The marker of a table, `crate::layout::ReadInputs` for the table `read_inputs`.
+/// The marker of a table, `crate::wire::ReadInputs` for the table `read_inputs`.
 fn marker(table: &Ident) -> TokenStream {
     let marker = marker_name(table);
 
-    quote! { crate::layout::#marker }
+    quote! { crate::wire::#marker }
 }
 
 /// `ReadInputs` for the field `read_inputs`.

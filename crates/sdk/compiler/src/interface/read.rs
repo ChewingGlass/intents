@@ -1,7 +1,7 @@
-use intents_spec::wire::{Display, InputOrOutput, InputV1, InterfaceFlags, LiteralV1, PostConditionV1};
 use intents_spec::{
     bound_rank, rank_faults, Address, BaseType, Rank, RankFault, RankFinding, RankedInput, Stater, ValueType,
 };
+use intents_spec::{Display, InputOrOutput, InputV1, InterfaceFlags, LiteralV1, PostConditionV1};
 use intents_spec::{Index, Placeholder, ValueRef};
 use serde_json::Value;
 

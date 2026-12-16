@@ -12,9 +12,9 @@ use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
 use intents_engine::Chain;
-use intents_spec::layout::ImplementationAddresses;
 use intents_spec::mint::{NATIVE_MINT, NATIVE_MINT_DECIMALS};
-use intents_spec::wire::PostConditionV1;
+use intents_spec::wire::ImplementationAddresses;
+use intents_spec::PostConditionV1;
 use intents_spec::Range;
 use intents_spec::{Address, Check, RecipeKind, SpecError, REGISTRY_PROGRAM};
 

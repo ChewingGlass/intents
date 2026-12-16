@@ -1,9 +1,9 @@
 use super::wire::{AccountV1, RecipeKind, SegmentV1};
 use super::ImplementationDoc;
 use crate::document::{DocumentView, NamedPart, RecipePart};
-use crate::layout::{Accounts, Index, Range, Seeds};
 use crate::template::{Template, TemplateScope};
-use crate::{DocumentIdV1, SpecError, Text};
+use crate::wire::{Accounts, DocumentIdV1, Index, Range, Seeds};
+use crate::{SpecError, Text};
 
 /// An implementation document that `parse` validated, borrowed from its bytes.
 pub type Implementation<'a> = DocumentView<'a, ImplementationDoc>;
@@ -26,7 +26,7 @@ impl NamedPart for ImplementationDoc {
 }
 
 impl RecipePart for ImplementationDoc {
-    type Literals = crate::layout::ImplementationLiterals;
+    type Literals = crate::wire::ImplementationLiterals;
 }
 
 impl<'a> Implementation<'a> {
@@ -107,7 +107,7 @@ mod tests {
     #[test]
     fn parse_refuses_an_implementation_that_fails_its_checks() {
         let mut fixture = Fixture::system_transfer();
-        fixture.post_conditions.push(PostConditionV1 { condition: crate::layout::Checked::from_bytes([0xff; 9]) });
+        fixture.post_conditions.push(PostConditionV1 { condition: crate::wire::Checked::from_bytes([0xff; 9]) });
         let bytes = fixture.build();
 
         assert!(Implementation::parse_published(&bytes).is_ok());

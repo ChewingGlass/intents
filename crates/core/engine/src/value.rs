@@ -1,8 +1,8 @@
 //! Reads the value that a `ValueRef` names, as an address or as bytes in an encoding.
 
-use intents_spec::layout::{Accounts, ImplementationAddresses, Inputs, Outputs as OutputTable};
-use intents_spec::wire::{OutputV1, SegmentV1};
+use intents_spec::wire::{Accounts, ImplementationAddresses, Inputs, Outputs as OutputTable};
 use intents_spec::{Address, BaseType, Encoding, Index, PayerRole, Segment, ValueRef, ValueType};
+use intents_spec::{OutputV1, SegmentV1};
 
 use crate::borsh::{output_len, LENGTH_PREFIX};
 use crate::documents::Documents;

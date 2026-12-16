@@ -6,7 +6,7 @@ use syn::spanned::Spanned;
 use syn::{Attribute, DeriveInput, Expr, Fields, GenericArgument, Ident, Path, PathArguments, Type};
 
 /// `#[document(kind = ..)]` and the fields of the declaration, which is the fixed part. The
-/// builder struct is `<Fixed>Builder`, which code names as `layout::Builder<Fixed>`.
+/// builder struct is `<Fixed>Builder`, which code names as `wire::Builder<Fixed>`.
 pub struct Document {
     pub kind: Ident,
     pub fixed: Ident,

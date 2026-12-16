@@ -35,7 +35,7 @@ pub fn builder(document: &Document) -> TokenStream {
         quote! { .saturating_add(core::mem::size_of_val::<[#entry]>(self.#ident)) }
     });
 
-    let doc = format!("`layout::Builder<{fixed}>`: each declared field but the frame. Each `Text` names `pool`.");
+    let doc = format!("`wire::Builder<{fixed}>`: each declared field but the frame. Each `Text` names `pool`.");
 
     quote! {
         #[doc = #doc]
@@ -52,18 +52,18 @@ pub fn builder(document: &Document) -> TokenStream {
 
             /// Writes the fixed part and the tables into `head`, which holds [`Self::head_len`]
             /// bytes. The pool follows `head` in the document, and no allocation occurs.
-            pub fn write_head(&self, head: &mut [u8]) -> Result<(), crate::layout::Overflow> {
-                let mut writer = crate::layout::Writer::new::<#fixed>(head);
-                let header = crate::DocumentHeaderV1::default();
-                let fixed = #fixed { header, reserved: crate::layout::Reserved::ZERO, #(#fills)* };
-                let header = writer.header(crate::DocumentKind::#kind, self.pool.len())?;
+            pub fn write_head(&self, head: &mut [u8]) -> Result<(), crate::wire::Overflow> {
+                let mut writer = crate::wire::Writer::new::<#fixed>(head);
+                let header = crate::wire::DocumentHeaderV1::default();
+                let fixed = #fixed { header, reserved: crate::wire::Reserved::ZERO, #(#fills)* };
+                let header = writer.header(crate::wire::DocumentKind::#kind, self.pool.len())?;
 
                 writer.finish(&#fixed { header, ..fixed })
             }
 
             /// The document's bytes, or the first value that does not fit its field.
             #[cfg(not(target_os = "solana"))]
-            pub fn build(&self) -> Result<alloc::vec::Vec<u8>, crate::layout::Overflow> {
+            pub fn build(&self) -> Result<alloc::vec::Vec<u8>, crate::wire::Overflow> {
                 let mut bytes = alloc::vec![0; self.head_len()];
                 self.write_head(&mut bytes)?;
                 bytes.extend_from_slice(self.pool);
@@ -72,7 +72,7 @@ pub fn builder(document: &Document) -> TokenStream {
             }
         }
 
-        impl crate::layout::Buildable for #fixed {
+        impl crate::wire::Buildable for #fixed {
             type Builder<'b> = #builder<'b>;
         }
     }

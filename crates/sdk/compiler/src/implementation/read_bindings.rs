@@ -5,9 +5,10 @@
 //! A binding can be an object, `{ "implementation", "inputs" }`, that binds inputs of
 //! the read implementation.
 
-use intents_spec::layout::ImplementationAddresses;
-use intents_spec::wire::{AppliesV1, DocumentIdV1, DocumentRefV1, InterfaceReadV1, ReadBindingV1};
+use intents_spec::wire::DocumentIdV1;
+use intents_spec::wire::ImplementationAddresses;
 use intents_spec::{Applies, AppliesKind, Implementation, Index, InputTable, Interface};
+use intents_spec::{AppliesV1, DocumentRefV1, InterfaceReadV1, ReadBindingV1};
 
 use super::own_inputs::BoundRead;
 use super::{Build, CompiledImplementation};

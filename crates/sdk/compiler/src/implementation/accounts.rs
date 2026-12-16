@@ -1,7 +1,7 @@
 //! The account table, and the address sources that its entries use.
 
-use intents_spec::layout::{Accounts, ImplementationAddresses};
-use intents_spec::wire::AccountV1;
+use intents_spec::wire::{Accounts, ImplementationAddresses};
+use intents_spec::AccountV1;
 use intents_spec::{AddressSource, BaseType, Index, ValueRef};
 
 use super::Build;

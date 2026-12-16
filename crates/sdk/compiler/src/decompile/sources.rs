@@ -2,7 +2,7 @@
 
 use serde_json::{Map, Value};
 
-use intents_spec::layout::Outputs;
+use intents_spec::wire::Outputs;
 use intents_spec::{Index, InputSource, Interface, SpecError, ValueRef};
 
 use super::intent::input_value;

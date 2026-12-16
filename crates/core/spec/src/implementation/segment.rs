@@ -1,8 +1,8 @@
 use bytemuck::{CheckedBitPattern, NoUninit};
 
 use super::wire::{Encoding, SegmentV1, MAX_ACCOUNT_BYTES};
-use crate::layout::{Accounts, Checked, ImplementationAddresses, Index, Zero2, Zero3, Zero4};
-use crate::{PodU16, SpecError, Text, ValueRef};
+use crate::wire::{Accounts, Checked, ImplementationAddresses, Index, PodU16, Zero2, Zero3, Zero4};
+use crate::{SpecError, Text, ValueRef};
 
 /// One part of an instruction's data or of a PDA's seeds, as a segment stores it.
 #[repr(u8)]

@@ -2,7 +2,7 @@
 //! `bytes` output of the same read that holds the hash of the instructions, and an address output
 //! that pays the intent's rent: `"builds": "{outputs.instructions}", "rentPayer": "{outputs.vault}"`.
 
-use intents_spec::wire::IntentCheckV1;
+use intents_spec::IntentCheckV1;
 use intents_spec::{BaseType, Index, ValueType};
 
 use crate::diagnostic::{Code, Diagnostic};

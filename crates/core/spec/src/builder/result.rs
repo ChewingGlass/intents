@@ -6,7 +6,7 @@ use super::wire::{AccountMetaV1, HashedReadyV1, InstructionHeaderV1, ResultKind}
 use super::wire::{ReadyHeaderV1, ResultPointerV1};
 use crate::region::Cursor;
 #[cfg(not(target_os = "solana"))]
-use crate::PodU16;
+use crate::wire::PodU16;
 use crate::{AccountRole, Address, SpecError};
 
 /// The result of a builder at stack height 1, which the service's simulation reads from scratch.
@@ -238,7 +238,7 @@ mod tests {
     use bytemuck::bytes_of;
 
     use super::*;
-    use crate::PodU32;
+    use crate::wire::PodU32;
 
     fn instruction(program: u8, accounts: &[(u8, u8)], data: &[u8]) -> Vec<u8> {
         let header = InstructionHeaderV1 {

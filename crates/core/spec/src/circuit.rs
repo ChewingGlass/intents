@@ -4,9 +4,9 @@
 
 use crate::code::wire_code;
 use crate::document::{CheckedPart, DocumentView, NamedPart};
-use crate::layout::{Checked, Reserved};
 use crate::limits::{SOURCES, TEMPLATE_BYTES};
-use crate::{document, DocumentHeaderV1, DocumentIdV1, ShieldedProtocol, SpecError, Table, Text};
+use crate::wire::{Checked, DocumentHeaderV1, DocumentIdV1, Reserved};
+use crate::{document, ShieldedProtocol, SpecError, Table, Text};
 
 wire_code! {
     #[derive(bytemuck::CheckedBitPattern, bytemuck::NoUninit)]
@@ -84,7 +84,7 @@ mod tests {
     extern crate std;
 
     use super::*;
-    use crate::layout::{describe, Builder};
+    use crate::wire::{describe, Builder};
 
     const SNAPSHOT: &str = include_str!("circuit_layout.txt");
     const SNAPSHOT_PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/src/circuit_layout.txt");

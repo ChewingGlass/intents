@@ -1,6 +1,6 @@
 //! Data segments and seeds: `{ "value": "…", "encoding": "…" }` or `{ "read": { … } }`.
 
-use intents_spec::wire::SegmentV1;
+use intents_spec::SegmentV1;
 use intents_spec::{BaseType, Encoding, Segment};
 
 use super::accounts::read_integer;

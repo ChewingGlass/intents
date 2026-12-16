@@ -7,7 +7,7 @@
 //! table accessors, the layout and limit checks, the offchain builder `<Kind>Builder`, and a layout
 //! descriptor.
 //!
-//! A table's marker is `crate::layout::<Table>`, by the table's name, so a kind that holds a table
+//! A table's marker is `crate::wire::<Table>`, by the table's name, so a kind that holds a table
 //! of the same name shares the marker. The generated code names items of `intents-spec` by
 //! `crate::`, so only that crate can use it.
 

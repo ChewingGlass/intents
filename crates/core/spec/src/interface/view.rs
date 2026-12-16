@@ -2,11 +2,12 @@
 use super::wire::InputOrOutput;
 use super::InterfaceDoc;
 use crate::document::{DocumentView, NamedPart, RecipePart};
-#[cfg(not(target_os = "solana"))]
-use crate::layout::Inputs;
-use crate::layout::{Index, Outputs};
 use crate::template::{Template, TemplateScope};
-use crate::{Address, BaseType, DocumentIdV1, SpecError, Text, ValueRef};
+use crate::wire::DocumentIdV1;
+#[cfg(not(target_os = "solana"))]
+use crate::wire::Inputs;
+use crate::wire::{Index, Outputs};
+use crate::{Address, BaseType, SpecError, Text, ValueRef};
 
 /// What places the decimal point of an `amount` display: the decimals of a `mint` value, or a `u8`
 /// value that holds them. A mint that the intent creates has no decimals to read yet.
@@ -38,7 +39,7 @@ impl NamedPart for InterfaceDoc {
 }
 
 impl RecipePart for InterfaceDoc {
-    type Literals = crate::layout::Literals;
+    type Literals = crate::wire::Literals;
 }
 
 impl<'a> Interface<'a> {
@@ -143,9 +144,7 @@ mod tests {
     #[test]
     fn parse_refuses_an_interface_that_fails_its_checks() {
         let mut fixture = InterfaceFixture::token_transfer();
-        fixture
-            .post_conditions
-            .push(crate::PostConditionV1 { condition: crate::layout::Checked::from_bytes([0xff; 9]) });
+        fixture.post_conditions.push(crate::PostConditionV1 { condition: crate::wire::Checked::from_bytes([0xff; 9]) });
         let bytes = fixture.build();
 
         assert!(Interface::parse_published(&bytes).is_ok());

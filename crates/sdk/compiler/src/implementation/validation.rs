@@ -1,6 +1,6 @@
 use intents_spec::message_coverage::unprinted_inputs;
 use intents_spec::unambiguous::{self, Ambiguity};
-use intents_spec::wire::{AccountV1, PostConditionV1};
+use intents_spec::{AccountV1, PostConditionV1};
 use intents_spec::{
     Applies, CheckKind, Implementation, Index, InputRef, Interface, Placeholder, RecipeKind, Stater, Template,
     TemplateScope, ValueRef,

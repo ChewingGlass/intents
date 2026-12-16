@@ -5,8 +5,7 @@ use crate::counts::Counts;
 use crate::document::Texts;
 use crate::refs::InputTable;
 use crate::repeat::repeated_after;
-use crate::wire::{ImplementationInputKindV1, InputKindV1, InputOrOutput, ReadInputV1, SourcedInputV1};
-use crate::{SpecError, ValueRef};
+use crate::{ImplementationInputKindV1, InputKindV1, InputOrOutput, ReadInputV1, SourcedInputV1, SpecError, ValueRef};
 
 /// Each input of a read is named once by an id part, and each value is a literal or an input of
 /// one of `allowed`.

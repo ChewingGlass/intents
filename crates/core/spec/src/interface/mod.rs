@@ -19,11 +19,11 @@ mod view;
 mod wire;
 mod witnesses;
 
-use crate::layout::Reserved;
 use crate::limits::{
     ADDRESSES, INPUTS, KEYWORDS, LITERALS, OUTPUTS, POST_CONDITIONS, READS, READ_INPUTS, TEMPLATE_BYTES,
 };
-use crate::{document, Address, DocumentHeaderV1, DocumentIdV1, LiteralV1, PostConditionV1, Table, Text};
+use crate::wire::{DocumentHeaderV1, DocumentIdV1, Reserved};
+use crate::{document, Address, LiteralV1, PostConditionV1, Table, Text};
 
 pub use compat::{check_minor_successor, CompatError};
 pub use intent_checks::IntentCheckV1;
@@ -92,7 +92,7 @@ pub struct InterfaceDoc {
 #[cfg(test)]
 mod tests {
     use super::InterfaceDoc;
-    use crate::layout::describe;
+    use crate::wire::describe;
 
     const SNAPSHOT: &str = include_str!("layout.txt");
     const SNAPSHOT_PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/src/interface/layout.txt");

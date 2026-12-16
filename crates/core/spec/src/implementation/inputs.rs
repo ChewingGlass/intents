@@ -12,8 +12,8 @@ use bytemuck::{Pod, Zeroable};
 
 use super::view::Implementation;
 use super::wire::RecipeKind;
-use crate::layout::{ImplementationInputs, Index, ReadBindings};
 use crate::region::Pool;
+use crate::wire::{ImplementationInputs, Index, ReadBindings};
 #[cfg(not(target_os = "solana"))]
 use crate::{
     counts::{check_index, Counts},
@@ -161,8 +161,7 @@ fn check_implementation_input(
 mod tests {
     use super::*;
     use crate::test_support::{Fixture, OwnInputs};
-    use crate::wire::{DocumentRefV1, ReadBindingV1, ReadInputV1};
-    use crate::{Index, Range, ValueRef, ValueType};
+    use crate::{DocumentRefV1, Index, Range, ReadBindingV1, ReadInputV1, ValueRef, ValueType};
     use proptest::prelude::*;
 
     const ADDRESS: u8 = 12;
@@ -186,7 +185,7 @@ mod tests {
             }],
             inputs: vec![InputV1 {
                 name: pool,
-                value_type: crate::layout::Checked::new(ValueType::try_from(ADDRESS).unwrap()),
+                value_type: crate::wire::Checked::new(ValueType::try_from(ADDRESS).unwrap()),
                 flags: InputFlags::OPTIONAL,
                 ..InputV1::default()
             }],
@@ -252,7 +251,7 @@ mod tests {
     fn refuses_an_own_input_with_an_amount_display() {
         let mut fixture = with_pool();
         fixture.own_inputs.inputs.first_mut().unwrap().display =
-            crate::layout::Checked::new(crate::Display::Amount { mint: ValueRef::Input(Index::new(2)) });
+            crate::wire::Checked::new(crate::Display::Amount { mint: ValueRef::Input(Index::new(2)) });
 
         assert_eq!(parse(&fixture), Err(SpecError::BadCode));
     }
@@ -352,7 +351,7 @@ mod tests {
                 .map(|(name, value_type)| {
                     let name = fixture.text(name.as_bytes());
 
-                    InputV1 { name, value_type: crate::layout::Checked::new(ValueType::try_from(*value_type).unwrap()), flags: InputFlags::OPTIONAL, ..InputV1::default() }
+                    InputV1 { name, value_type: crate::wire::Checked::new(ValueType::try_from(*value_type).unwrap()), flags: InputFlags::OPTIONAL, ..InputV1::default() }
                 })
                 .collect();
 

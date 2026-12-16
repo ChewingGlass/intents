@@ -1,9 +1,9 @@
 //! Yields the built instructions of a resolved recipe, one at a time. Nothing is copied out of the
 //! documents or the chain, except an integer that an encoding widens.
 
-use intents_spec::layout::Accounts;
-use intents_spec::wire::{InstructionV1, SegmentV1};
+use intents_spec::wire::Accounts;
 use intents_spec::{AccountRole, Address, Index};
+use intents_spec::{InstructionV1, SegmentV1};
 
 use crate::value::{Bytes, Context};
 use crate::{Chain, EngineError};

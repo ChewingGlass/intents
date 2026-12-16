@@ -5,7 +5,7 @@ use anchor_lang::prelude::*;
 use intents_engine::Recipe;
 use intents_spec::cursor::ByteCursor;
 use intents_spec::scope::{Scope, ScopeEntry, ScopeLimit, ScopeOp};
-use intents_spec::wire::InputV1;
+use intents_spec::InputV1;
 use intents_vector_text::candidate_keys;
 
 use crate::error::RegistryError;
@@ -73,7 +73,7 @@ fn holds_limit(
         return Ok(false);
     }
 
-    let input = intents_spec::Index::<intents_spec::layout::Inputs>::new(found.index);
+    let input = intents_spec::Index::<intents_spec::wire::Inputs>::new(found.index);
     let held = recipe.intent().input(input.into()).map_err(|_| RegistryError::InvalidScopeLimit)?;
     let Some(held) = found.input.present(held) else { return Ok(false) };
     let kind = found.input.value_type().map_err(|_| RegistryError::InvalidScopeLimit)?;

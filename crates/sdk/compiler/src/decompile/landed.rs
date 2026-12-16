@@ -1,7 +1,7 @@
 //! An implementation's event layouts and landed bindings, as `implementation/landed.rs` reads them.
 
-use intents_spec::layout::EventFields;
-use intents_spec::wire::{EventFieldV1, EventV1, LandedV1};
+use intents_spec::wire::EventFields;
+use intents_spec::{EventFieldV1, EventV1, LandedV1};
 use intents_spec::{EventLayout, LandedSource, Range, ValueRef, PATH_SEPARATOR};
 use serde_json::{Map, Value};
 
@@ -112,7 +112,7 @@ impl Document<'_, '_> {
     /// `{ "event": …, "field": … }`. Fields that add up are a list.
     fn event_binding(
         &self,
-        event: intents_spec::Index<intents_spec::layout::Events>,
+        event: intents_spec::Index<intents_spec::wire::Events>,
         path: intents_spec::wire::Text,
     ) -> Result<Value, DecompileError> {
         let text = utf8(self.view.text(path)?)?;
@@ -127,7 +127,7 @@ impl Document<'_, '_> {
 
     pub(super) fn event_name(
         &self,
-        event: intents_spec::Index<intents_spec::layout::Events>,
+        event: intents_spec::Index<intents_spec::wire::Events>,
     ) -> Result<&str, DecompileError> {
         let event = self
             .view

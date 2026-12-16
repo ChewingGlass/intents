@@ -1,7 +1,7 @@
 //! A flow recipe (`DESIGN.md`, 4.19): steps that each name an interface, and the outcomes that end
 //! the flow (`outcomes.rs`). A step input is a reference to the flow's own inputs or payers.
 
-use intents_spec::wire::{DocumentRefV1, StepInputV1, StepV1};
+use intents_spec::{DocumentRefV1, StepInputV1, StepV1};
 
 use intents_spec::{RecipeKind, ValueRef};
 
@@ -193,7 +193,7 @@ impl<'c> Build<'c, '_> {
         &mut self,
         node: &Node<'_>,
         fields: &[Field],
-    ) -> Option<intents_spec::Range<intents_spec::layout::StepInputs>> {
+    ) -> Option<intents_spec::Range<intents_spec::wire::StepInputs>> {
         let mut object = node.object(self.sink)?;
         let values: Vec<Option<StepInputV1>> = fields
             .iter()
@@ -290,5 +290,5 @@ pub(super) struct StepCompiled<'c> {
 struct StepIntent {
     interface: DocumentRefV1,
     implementation: DocumentRefV1,
-    inputs: intents_spec::Range<intents_spec::layout::StepInputs>,
+    inputs: intents_spec::Range<intents_spec::wire::StepInputs>,
 }

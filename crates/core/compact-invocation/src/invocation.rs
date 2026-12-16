@@ -1,6 +1,7 @@
 use alloc::vec::Vec;
-use intents_spec::wire::{DocumentHeaderV1, DocumentIdV1, DocumentKind, ImplementationDoc, IntentDoc, InterfaceDoc};
+use intents_spec::wire::{DocumentHeaderV1, DocumentIdV1, DocumentKind};
 use intents_spec::{Address, Intent, SpecError};
+use intents_spec::{ImplementationDoc, IntentDoc, InterfaceDoc};
 
 use crate::accounts::encode;
 use crate::passed_span::PassedSpan;

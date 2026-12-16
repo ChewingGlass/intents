@@ -11,7 +11,7 @@ use super::{document_name, DecompileError, Organizations};
 
 /// `"inputs": [{ "name": "pool", "type": "address", "optional": true, "from": "{reads.route.outputs.pool}" }]`.
 pub(super) fn own_inputs(view: &Implementation<'_>, names: &Names<'_>) -> Result<Vec<Value>, DecompileError> {
-    let read_name = |read: intents_spec::Index<intents_spec::layout::ReadBindings>| -> Result<&str, DecompileError> {
+    let read_name = |read: intents_spec::Index<intents_spec::wire::ReadBindings>| -> Result<&str, DecompileError> {
         let binding = view.entry(read)?;
 
         utf8(view.text(binding.read)?)

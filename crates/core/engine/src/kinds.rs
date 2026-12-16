@@ -1,7 +1,7 @@
 //! The funder slots and the account kinds that an implementation declares, with each
 //! program resolved. A program that names an account needs [`Recipe::resolve`] first.
 
-use intents_spec::wire::{AccountKindV1, AuthorityV1, FunderSlotV1};
+use intents_spec::{AccountKindV1, AuthorityV1, FunderSlotV1};
 use intents_spec::{Address, Implementation, ValueRef, KEY_BYTES};
 
 use crate::payers::FunderSlot;
@@ -90,7 +90,7 @@ impl<'a> Recipe<'a> {
         })
     }
 
-    fn declared_program(&self, program: intents_spec::layout::Checked<ValueRef, 2>) -> Result<Address, EngineError> {
+    fn declared_program(&self, program: intents_spec::wire::Checked<ValueRef, 2>) -> Result<Address, EngineError> {
         Ok(*self.address_context().address(program.get()?)?)
     }
 }

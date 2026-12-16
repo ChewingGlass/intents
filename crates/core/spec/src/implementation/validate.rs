@@ -281,12 +281,11 @@ fn check_input(counts: Counts, input: InputRef) -> Result<(), SpecError> {
 
 #[cfg(test)]
 mod tests {
-    use crate::layout::Checked;
     use crate::test_support::Fixture;
-    use crate::Check;
+    use crate::wire::Checked;
     use crate::{
-        AddressSource, Implementation, ImplementationDoc, Index, InstructionV1, PostConditionV1, Range, RecipeKind,
-        SpecError, ValueRef,
+        AddressSource, Check, Implementation, ImplementationDoc, Index, InstructionV1, PostConditionV1, Range,
+        RecipeKind, SpecError, ValueRef,
     };
 
     /// A hint table is opaque at `publish`, but it must lie inside the document.

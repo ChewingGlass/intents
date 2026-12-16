@@ -4,7 +4,8 @@
 use bytemuck::bytes_of;
 
 use super::wire::{AccountMetaV1, InstructionHeaderV1};
-use crate::{Address, PodU16};
+use crate::wire::PodU16;
+use crate::Address;
 
 /// Writes one instruction to `write`: its header, each account, then its data. It fails with
 /// `too_large` when the instruction names more than 255 accounts or holds more than 65,535 bytes.

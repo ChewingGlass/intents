@@ -1,8 +1,8 @@
 //! The recipe: a static list of instructions, a builder call, a remote endpoint, a shielded spend, or a
 //! flow of steps.
 
-use intents_spec::layout::{Accounts, ImplementationAddresses, Segments};
-use intents_spec::wire::{AccountV1, DocumentRefV1, InstructionV1, OutputBindingV1, SegmentV1, ShieldedV1};
+use intents_spec::wire::{Accounts, ImplementationAddresses, Segments};
+use intents_spec::{AccountV1, DocumentRefV1, InstructionV1, OutputBindingV1, SegmentV1, ShieldedV1};
 use intents_spec::{AddressSource, BaseType, RecipeKind, ShieldedProtocol, ValueType};
 use intents_spec::{Index, Range};
 

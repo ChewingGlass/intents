@@ -30,7 +30,7 @@ pub fn entry(item: &DeriveInput) -> syn::Result<TokenStream> {
         let type_name = quote!(#field_ty).to_string().replace(' ', "").replace(',', ", ").replace(';', "; ");
 
         quote! {
-            crate::layout::EntryField {
+            crate::wire::EntryField {
                 name: #name,
                 offset: core::mem::offset_of!(#ty, #member),
                 size: core::mem::size_of::<#field_ty>(),
@@ -41,8 +41,8 @@ pub fn entry(item: &DeriveInput) -> syn::Result<TokenStream> {
     let sizes = members.iter().map(|(_, field_ty)| quote! { core::mem::size_of::<#field_ty>() });
 
     Ok(quote! {
-        impl crate::layout::Entry for #ty {
-            const FIELDS: &'static [crate::layout::EntryField] = &[#(#fields)*];
+        impl crate::wire::Entry for #ty {
+            const FIELDS: &'static [crate::wire::EntryField] = &[#(#fields)*];
         }
 
         const _: () = assert!(0 #(+ #sizes)* == core::mem::size_of::<#ty>(), "the fields do not cover the entry");

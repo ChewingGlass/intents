@@ -1,6 +1,6 @@
 //! A static read (`DESIGN.md`, 4.20): each output of a read interface is a computed expression.
 
-use intents_spec::layout::ComputeNodes;
+use intents_spec::wire::ComputeNodes;
 use intents_spec::{Index, RecipeKind};
 
 use super::accounts::Table;

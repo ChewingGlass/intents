@@ -1,8 +1,8 @@
 use super::wire::IntentOptions;
 use super::IntentDoc;
 use crate::document::{CheckedPart, DocumentView};
-use crate::layout::IntentInputs;
-use crate::{DocumentIdV1, Index, SpecError};
+use crate::wire::{DocumentIdV1, IntentInputs};
+use crate::{Index, SpecError};
 
 /// An intent document that `parse` validated, borrowed from its bytes. `parse` checks only the
 /// layout. The input values are checked against the interface by the code that binds the two.

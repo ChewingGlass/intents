@@ -3,7 +3,7 @@
 use crate::Entry;
 use bytemuck::{CheckedBitPattern, NoUninit, Pod, Zeroable};
 
-use crate::layout::{wire_flags, Checked, Index, Inputs, Outputs, Zero, Zero2};
+use crate::wire::{wire_flags, Checked, Index, Inputs, Outputs, Zero, Zero2};
 use crate::{SpecError, Text, ValueRef, ValueType};
 
 wire_flags! {

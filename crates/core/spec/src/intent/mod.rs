@@ -5,9 +5,9 @@
 mod view;
 mod wire;
 
-use crate::layout::Reserved;
 use crate::limits::INTENT_INPUTS;
-use crate::{document, DocumentHeaderV1, DocumentIdV1, Table, Text};
+use crate::wire::{DocumentHeaderV1, DocumentIdV1, Reserved};
+use crate::{document, Table, Text};
 
 pub use view::Intent;
 pub use wire::{IntentFlags, IntentOptions};
@@ -31,8 +31,8 @@ pub struct IntentDoc {
 #[cfg(test)]
 mod tests {
     use super::IntentDoc;
-    use crate::layout::{describe, Builder, Overflow};
-    use crate::{DocumentIdV1, IntentFlags, Text};
+    use crate::wire::{describe, Builder, DocumentIdV1, Overflow};
+    use crate::{IntentFlags, Text};
 
     const SNAPSHOT: &str = include_str!("layout.txt");
     const SNAPSHOT_PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/src/intent/layout.txt");

@@ -102,7 +102,7 @@ pub(crate) fn nested_request<'a>(
     let name = std::str::from_utf8(interface.text(input.name).map_err(error)?).map_err(error)?;
     let expected =
         expected.get("inputs").and_then(|inputs| inputs.get(name)).ok_or("the request has no stated intent")?;
-    let bytes = intent.input(intents_spec::Index::<intents_spec::layout::Inputs>::new(index).into()).map_err(error)?;
+    let bytes = intent.input(intents_spec::Index::<intents_spec::wire::Inputs>::new(index).into()).map_err(error)?;
     let (length, document) = bytes.split_first_chunk::<4>().ok_or("the stated intent has no length")?;
     if usize::try_from(u32::from_le_bytes(*length)).ok() != Some(document.len()) {
         return Err("the stated intent length is invalid".to_owned());

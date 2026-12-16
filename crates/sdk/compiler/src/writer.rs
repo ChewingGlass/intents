@@ -5,10 +5,10 @@
 //! and it then returns [`Overflow`] in place of its entries. A value that does not fit therefore
 //! never reaches a document, whichever limit the compiler forgets to check.
 
-use intents_spec::layout::ImplementationAddresses;
+use intents_spec::wire::ImplementationAddresses;
 use intents_spec::{Address, Range, Text};
 
-pub use intents_spec::layout::Overflow;
+pub use intents_spec::wire::Overflow;
 
 /// The first overflow.
 #[derive(Clone, Copy, Debug, Default)]

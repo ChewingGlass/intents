@@ -8,7 +8,7 @@ use bytemuck::{Pod, Zeroable};
 
 #[cfg(not(target_os = "solana"))]
 use super::view::Interface;
-use crate::layout::{Index, Outputs, Reads};
+use crate::wire::{Index, Outputs, Reads};
 use crate::Text;
 #[cfg(not(target_os = "solana"))]
 use crate::{repeat::repeated_after, BaseType, SpecError, ValueType};

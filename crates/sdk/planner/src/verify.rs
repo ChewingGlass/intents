@@ -3,8 +3,8 @@
 //! same account after it.
 
 use intents_engine::{NoAccounts, Recipe};
-use intents_spec::layout::ImplementationAddresses;
-use intents_spec::wire::PostConditionV1;
+use intents_spec::wire::ImplementationAddresses;
+use intents_spec::PostConditionV1;
 use intents_spec::Range;
 use intents_spec::{Address, Check, Holding, RecipeKind, SpecError};
 

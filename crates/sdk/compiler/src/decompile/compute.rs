@@ -1,7 +1,7 @@
 //! A static read's computed outputs as the expressions that JSON writes (`DESIGN.md`, 4.20). A node
 //! that several nodes share is written at each place, and the compiler shares it again.
 
-use intents_spec::layout::ComputeNodes;
+use intents_spec::wire::ComputeNodes;
 use intents_spec::Index;
 use intents_spec::{BaseType, BinaryNode, BinaryOp, ComputeNode, Implementation, Interface, SpecError, ValueRef};
 use serde_json::Value;
@@ -139,7 +139,7 @@ impl Document<'_, '_> {
 
     fn integer_literal(
         &self,
-        index: intents_spec::Index<intents_spec::layout::ImplementationLiterals>,
+        index: intents_spec::Index<intents_spec::wire::ImplementationLiterals>,
     ) -> Result<Value, DecompileError> {
         let literal = self.view.entry(index)?;
         let bytes: [u8; 16] = self.view.text(literal.bytes)?.try_into().map_err(|_| SpecError::BadCode)?;

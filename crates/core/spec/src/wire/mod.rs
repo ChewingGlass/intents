@@ -1,5 +1,6 @@
-//! The runtime of `#[document]`: the typed references of a stored layout, the table
-//! markers, the canonical layout check, the layout descriptor and the builder's writer.
+//! What every stored layout shares: the document header, the alignment-1 integers, and the runtime
+//! of `#[document]`. That runtime holds the typed references of a stored layout, the table markers,
+//! the canonical layout check, the layout descriptor and the builder's writer.
 
 mod canonical;
 mod checked;
@@ -15,6 +16,9 @@ mod tables;
 mod writer;
 mod zero;
 
+pub use crate::document::{DocumentHeaderV1, DocumentIdV1, DocumentKind, SemverV1, MAGIC, SPEC_VERSION};
+pub use crate::pod::{PodBool, PodU16, PodU32, PodU64};
+pub use crate::refs::TextRefV1;
 pub(crate) use canonical::follow;
 pub use checked::Checked;
 #[cfg(not(target_os = "solana"))]

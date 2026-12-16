@@ -1,5 +1,6 @@
-use intents_spec::layout::Builder;
-use intents_spec::wire::{DocumentIdV1, ImplementationDoc};
+use intents_spec::wire::Builder;
+use intents_spec::wire::DocumentIdV1;
+use intents_spec::ImplementationDoc;
 
 use intents_spec::{
     check_flow_guarantees, FlowDocuments, GuaranteeError, Implementation, Interface, RecipeKind, SpecError,

@@ -1,7 +1,7 @@
 #[cfg(not(target_os = "solana"))]
 use core::fmt;
 
-use intents_spec::layout::{Accounts, AppliesChecks, ComputeNodes, Inputs, IntentInputs, Outputs};
+use intents_spec::wire::{Accounts, AppliesChecks, ComputeNodes, Inputs, IntentInputs, Outputs};
 use intents_spec::{Index, RecipeKind, SpecError};
 
 /// Why the engine refuses an intent. An index names an entry of the implementation or the interface.

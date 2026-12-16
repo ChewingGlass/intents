@@ -4,7 +4,7 @@
 use bytemuck::{bytes_of, cast_slice, NoUninit, Pod};
 
 use super::refs::Table;
-use crate::{DocumentHeaderV1, DocumentKind};
+use crate::wire::{DocumentHeaderV1, DocumentKind};
 
 /// A fixed part that `#[document]` derives a builder for.
 pub trait Buildable {

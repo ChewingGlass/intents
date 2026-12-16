@@ -24,7 +24,8 @@
 //! }
 //! ```
 //!
-//! [`wire`] holds the stored layouts, which a writer such as `intents-compiler` lays out.
+//! Each document kind declares its stored layout in its module. [`wire`] holds what the layouts
+//! share: the header, the typed references, the alignment-1 integers and the builder runtime.
 //! [`builder`] holds what a builder program returns. The design is in
 //! `packages/intents/DESIGN.md`, sections 4.2 and 4.9.
 //!
@@ -55,7 +56,6 @@ mod input_schema;
 mod intent;
 mod interface;
 pub mod labels;
-pub mod layout;
 pub mod limits;
 mod literal;
 pub mod loader;
@@ -81,6 +81,7 @@ pub mod vector_flow;
 pub mod vector_identity;
 pub mod verify_args;
 pub mod whirlpool;
+pub mod wire;
 
 #[cfg(test)]
 mod test_support;
@@ -109,45 +110,30 @@ pub use interface::{
     MAX_KEYWORD_LEN,
 };
 pub use interface::{check_minor_successor, AmountUnit, CompatError, InputSource, Interface, Rank};
-pub use layout::{Index, Range, Table, TableOf, Text};
 pub use name::{DocumentName, NameHasher};
-pub use post_condition::{Allowance, Check, CheckKind, DelegateRule, Holding, Movement, Stater};
+pub use post_condition::{
+    Allowance, Check, CheckKind, DelegateRule, Holding, Movement, PostCondition, PostConditionV1, Stater,
+};
 pub use refs::{InputRef, InputTable, Place, ValueRef};
 pub use region::Pool;
 pub use registry::{is_id_part, version_seeds, END_INTENT, REGISTRY_PROGRAM, VERSION_HEADER_LEN};
 pub use role::AccountRole;
 pub use template::{PayerRole, Placeholder, Template, TemplatePart, TemplateScope};
 pub use value_type::{BaseType, ValueType};
+pub use wire::{Index, Range, Table, TableOf, Text};
 
-/// The stored layout of each document: the fixed parts, the entry types, and the integers they
-/// hold. A view returns these entries in place. A writer, such as the compiler, lays them out.
-pub mod wire {
-    pub use crate::circuit::CircuitDoc;
-    pub use crate::document::{DocumentHeaderV1, DocumentIdV1, DocumentKind, SemverV1, MAGIC, SPEC_VERSION};
-    pub use crate::implementation::{
-        AccountFlags, AccountV1, AppliesV1, Discriminator, DocumentRefV1, InstructionV1, OutputBindingV1, SegmentV1,
-        ShieldedV1, StepInputV1, StepV1,
-    };
-    pub use crate::implementation::{AccountKindV1, AuthorityV1, FunderSlotV1, StatedSignersV1};
-    pub use crate::implementation::{
-        ComputeNodeV1, ImplementationDoc, ImplementationInputKindV1, ImplementationSourcedInputV1, NameV1,
-        ReadBindingV1,
-    };
-    pub use crate::implementation::{EventFieldV1, EventFilterV1, EventTypeV1, EventV1, LandedV1, OutcomeV1};
-    pub use crate::intent::{IntentDoc, IntentFlags};
-    pub use crate::interface::{Display, InputFlags, InterfaceFlags, OutputFlags};
-    pub use crate::interface::{
-        InputKindV1, InputOrOutput, InputV1, InterfaceDoc, InterfaceReadV1, LandedOutputV1, OutputV1, ReadInputV1,
-        SourcedInputV1,
-    };
-    pub use crate::interface::{IntentCheckV1, WitnessSourceV1};
-    pub use crate::layout::{Index, Range, Table, Text};
-    pub use crate::literal::LiteralV1;
-    pub use crate::pod::{PodBool, PodU16, PodU32, PodU64};
-    pub use crate::post_condition::{PostCondition, PostConditionV1};
-    pub use crate::refs::TextRefV1;
-}
+pub use circuit::CircuitDoc;
+pub use implementation::{
+    AccountFlags, AccountKindV1, AccountV1, AppliesV1, AuthorityV1, ComputeNodeV1, Discriminator, DocumentRefV1,
+    EventFieldV1, EventFilterV1, EventTypeV1, EventV1, FunderSlotV1, ImplementationDoc, ImplementationInputKindV1,
+    ImplementationSourcedInputV1, InstructionV1, LandedV1, NameV1, OutcomeV1, OutputBindingV1, ReadBindingV1,
+    SegmentV1, ShieldedV1, StatedSignersV1, StepInputV1, StepV1,
+};
+pub use intent::{IntentDoc, IntentFlags};
+pub use interface::{
+    Display, InputFlags, InputKindV1, InputOrOutput, InputV1, IntentCheckV1, InterfaceDoc, InterfaceFlags,
+    InterfaceReadV1, LandedOutputV1, OutputFlags, OutputV1, ReadInputV1, SourcedInputV1, WitnessSourceV1,
+};
+pub use literal::LiteralV1;
 
-// The modules of this crate name the wire types from the root.
 pub(crate) use refs::{RangeV1, TableRefV1};
-pub(crate) use wire::*;

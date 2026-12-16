@@ -1,4 +1,4 @@
-//! The `TableOf` impl that finds each table by its marker. `crate::layout` declares the markers,
+//! The `TableOf` impl that finds each table by its marker. `crate::wire` declares the markers,
 //! because an entry type that two kinds share names its table by one marker.
 
 use proc_macro2::TokenStream;

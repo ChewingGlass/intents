@@ -2,8 +2,8 @@
 
 use bytemuck::{CheckedBitPattern, NoUninit, Pod, Zeroable};
 
-use crate::layout::{Checked, ImplementationAddresses, Index, Zero10, Zero2, Zero7, Zero9};
-use crate::{Entry, InputRef, PodU16, PodU64, SpecError, ValueRef};
+use crate::wire::{Checked, ImplementationAddresses, Index, PodU16, PodU64, Zero10, Zero2, Zero7, Zero9};
+use crate::{Entry, InputRef, SpecError, ValueRef};
 
 /// The most bytes of an owner check's discriminator.
 pub const MAX_DISCRIMINATOR_BYTES: usize = 8;

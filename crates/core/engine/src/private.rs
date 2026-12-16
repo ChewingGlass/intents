@@ -6,7 +6,7 @@
 
 use intents_spec::ValueRef;
 #[cfg(not(target_os = "solana"))]
-use intents_spec::{layout::Inputs, BaseType, Implementation, Index, Intent, Interface};
+use intents_spec::{wire::Inputs, BaseType, Implementation, Index, Intent, Interface};
 
 use crate::{EngineError, Recipe};
 
