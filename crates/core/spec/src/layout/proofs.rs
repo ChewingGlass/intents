@@ -2,7 +2,7 @@
 //! `parse_published` never panic, and each returns only a slice inside the bytes. The derived code
 //! of every kind is the same bounds-checked slice code, so these harnesses cover its shape.
 
-use bytemuck::Pod;
+use bytemuck::NoUninit;
 
 use super::{Table, Text};
 use crate::region::Region;
@@ -10,13 +10,13 @@ use crate::wire::{InterfaceDoc, InterfaceReadV1};
 use crate::Interface;
 
 /// The bytes that `found` holds lie inside `bytes`.
-fn assert_inside<T: Pod>(found: &[T], bytes: &[u8]) {
+fn assert_inside<T: NoUninit>(found: &[T], bytes: &[u8]) {
     let (found, bytes) = (bytemuck::cast_slice::<T, u8>(found).as_ptr_range(), bytes.as_ptr_range());
 
     assert!(bytes.start <= found.start && found.end <= bytes.end);
 }
 
-fn check<T: Pod>(read: Result<&[T], crate::SpecError>, bytes: &[u8]) {
+fn check<T: NoUninit>(read: Result<&[T], crate::SpecError>, bytes: &[u8]) {
     if let Ok(found) = read {
         assert_inside(found, bytes);
     }
