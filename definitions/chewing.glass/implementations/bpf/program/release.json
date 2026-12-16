@@ -2,37 +2,118 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/bpf.program.release",
-  "version": "2.0.1",
+  "version": "2.1.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/program.release@^2",
-  "message": "release",
+  "implements": "chewing.glass/program.release@^2.1",
+  "applies": [
+    {
+      "account": "{inputs.program}",
+      "owner": "BPFLoaderUpgradeab1e11111111111111111111111",
+      "message": "the program is not an upgradeable program"
+    },
+    {
+      "account": "{inputs.idlBuffer}",
+      "owner": "ProgM6JCCvbYkfKqJYHePx4xxSUSqJp7rh8Lyv7nk7S",
+      "message": "the IDL buffer is not a Program Metadata buffer"
+    }
+  ],
+  "message": "upgrade program {inputs.program} to executable with SHA-256 {outputs.executableHash} from buffer {inputs.buffer}; its upgrade authority's verify record names {outputs.repository} at commit {outputs.commit}; set its IDL to {outputs.format} bytes with SHA-256 {outputs.idlHash} from buffer {inputs.idlBuffer}",
   "recipe": {
-    "kind": "flow",
-    "steps": [
+    "kind": "program",
+    "program": "ProgsxUXqXPTULNTyRnRyNd9fiPGER3BsLjPH9MN1mc",
+    "accounts": [
       {
-        "name": "upgrade",
-        "intent": {
-          "interface": "chewing.glass/program.upgrade@^2",
-          "implementation": "chewing.glass/bpf.program.upgrade@^2.0.1",
-          "inputs": {
-            "authority": "{inputs.authority}",
-            "program": "{inputs.program}",
-            "buffer": "{inputs.buffer}"
+        "name": "authority",
+        "address": "{inputs.authority}"
+      },
+      {
+        "name": "program",
+        "address": "{inputs.program}"
+      },
+      {
+        "name": "buffer",
+        "address": "{inputs.buffer}"
+      },
+      {
+        "name": "spill",
+        "address": "{inputs.authority}"
+      },
+      {
+        "name": "programData",
+        "address": {
+          "pda": {
+            "program": "BPFLoaderUpgradeab1e11111111111111111111111",
+            "seeds": [
+              {
+                "value": "{inputs.program}",
+                "encoding": "address"
+              }
+            ]
           }
         }
       },
       {
-        "name": "idl",
-        "intent": {
-          "interface": "chewing.glass/program.setIdl@^1",
-          "implementation": "chewing.glass/pmp.program.setIdl@^1.0.6",
-          "inputs": {
-            "authority": "{inputs.authority}",
-            "program": "{inputs.program}",
-            "buffer": "{inputs.idlBuffer}"
+        "name": "verifyRecord",
+        "address": {
+          "pda": {
+            "program": "verifycLy8mB96wd9wqq3WDXQwM4oU6r42Th37Db9fC",
+            "seeds": [
+              {
+                "value": "otter_verify",
+                "encoding": "utf8"
+              },
+              {
+                "value": "{inputs.authority}",
+                "encoding": "address"
+              },
+              {
+                "value": "{inputs.program}",
+                "encoding": "address"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "name": "idlBuffer",
+        "address": "{inputs.idlBuffer}"
+      },
+      {
+        "name": "metadata",
+        "address": {
+          "pda": {
+            "program": "ProgM6JCCvbYkfKqJYHePx4xxSUSqJp7rh8Lyv7nk7S",
+            "seeds": [
+              {
+                "value": "{inputs.program}",
+                "encoding": "address"
+              },
+              {
+                "value": "69646c00000000000000000000000000",
+                "encoding": "hex"
+              }
+            ]
           }
         }
       }
+    ],
+    "data": [
+      {
+        "value": "3697ace5fc3833b3",
+        "encoding": "hex"
+      },
+      {
+        "value": "{builder.bumps}",
+        "encoding": "borsh"
+      }
     ]
-  }
+  },
+  "postConditions": [
+    {
+      "invokesOnly": [
+        "BPFLoaderUpgradeab1e11111111111111111111111",
+        "ProgM6JCCvbYkfKqJYHePx4xxSUSqJp7rh8Lyv7nk7S"
+      ]
+    }
+  ]
 }

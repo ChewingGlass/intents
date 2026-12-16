@@ -2,11 +2,11 @@
   "spec": "intents@1",
   "kind": "interface",
   "id": "chewing.glass/program.release",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/bpf.program.release": ["2.0.1"]
+      "chewing.glass/bpf.program.release": ["2.1.0"]
     }
   },
   "inputs": [
@@ -15,7 +15,13 @@
     { "name": "buffer", "type": "address" },
     { "name": "idlBuffer", "type": "address" }
   ],
-  "outputs": [],
+  "outputs": [
+    { "name": "executableHash", "type": "bytes" },
+    { "name": "repository", "type": "string" },
+    { "name": "commit", "type": "string" },
+    { "name": "idlHash", "type": "bytes" },
+    { "name": "format", "type": "string" }
+  ],
   "display": "Release {inputs.program} from {inputs.buffer} with IDL in {inputs.idlBuffer}",
   "postConditions": [
     { "noOtherOutflows": { "from": "{inputs.authority}" } }

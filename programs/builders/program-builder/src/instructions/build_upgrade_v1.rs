@@ -39,10 +39,33 @@ pub(crate) fn handler(ctx: &mut Context<BuildUpgradeV1>, bumps: &[u8]) -> Result
     let remaining = ctx.remaining_accounts();
     let mut build = Build::new(ctx.program_id, <BuildUpgradeV1 as TryAccounts>::HEADER_SIZE, &remaining, bumps)?;
 
-    finish(upgrade(&mut build, &ctx.accounts), build)
+    finish(upgrade(&mut build, &UpgradeAccounts::from(&ctx.accounts)), build)
 }
 
-fn upgrade(build: &mut Build<'_>, accounts: &BuildUpgradeV1) -> core::result::Result<(), Stop> {
+/// The accounts that an upgrade reads, which `build_release_v1` takes too.
+pub(crate) struct UpgradeAccounts<'a> {
+    pub authority: &'a UncheckedAccount,
+    pub program: &'a UncheckedAccount,
+    pub buffer: &'a UncheckedAccount,
+    pub spill: &'a UncheckedAccount,
+    pub program_data: &'a UncheckedAccount,
+    pub verify_record: &'a UncheckedAccount,
+}
+
+impl<'a> From<&'a BuildUpgradeV1> for UpgradeAccounts<'a> {
+    fn from(accounts: &'a BuildUpgradeV1) -> Self {
+        Self {
+            authority: &accounts.authority,
+            program: &accounts.program,
+            buffer: &accounts.buffer,
+            spill: &accounts.spill,
+            program_data: &accounts.program_data,
+            verify_record: &accounts.verify_record,
+        }
+    }
+}
+
+pub(crate) fn upgrade(build: &mut Build<'_>, accounts: &UpgradeAccounts<'_>) -> core::result::Result<(), Stop> {
     let authority = accounts.authority.address();
 
     if accounts.spill.address() != authority {
@@ -50,7 +73,7 @@ fn upgrade(build: &mut Build<'_>, accounts: &BuildUpgradeV1) -> core::result::Re
     }
 
     let [program, buffer, program_data] =
-        [&accounts.program, &accounts.buffer, &accounts.program_data].map(|account| account.account());
+        [accounts.program, accounts.buffer, accounts.program_data].map(|account| account.account());
 
     if [program, buffer, program_data].iter().any(|account| !account.owned_by(&LOADER)) {
         return Err(Refusal::NotUpgradeable.into());

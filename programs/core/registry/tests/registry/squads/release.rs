@@ -1,8 +1,6 @@
-//! A proposal of a stated flow: `chewing.glass/bpf.program.release` upgrades a program whose upgrade
-//! authority is the multisig's vault, and sets its IDL, in one stored transaction. The proposal's
-//! message names the flow and each step's hash. A vote and the execution take the flow as their
-//! witness, with each step as a part of the stored transaction.
-//!
+//! A proposal of `chewing.glass/bpf.program.release`, which upgrades a program whose upgrade
+//! authority is the multisig's vault and sets its IDL, in one stored transaction. A vote and the
+//! execution take the release as their witness.
 
 use anchor_v2_testing::Signer;
 use intents_planner::{Plan, Witness};
@@ -12,14 +10,11 @@ use intents_squads::{EXECUTE, INITIATE, VOTE};
 use super::*;
 use crate::intents::intent_text;
 use crate::svm::send_plan;
-use crate::upgrade::{
-    compiled, publish_program_documents, Release, RELEASE, RELEASE_IMPLEMENTATION, UPGRADE, UPGRADE_IMPLEMENTATION,
-};
+use crate::upgrade::{compiled, publish_program_documents, Release, RELEASE, RELEASE_IMPLEMENTATION};
 
-/// The release flow's intent, and its steps' intents, with the vault as the authority.
+/// The release's intent, with the vault as the authority.
 pub(super) struct ReleaseIntents {
-    flow: Documents,
-    steps: Vec<Vec<u8>>,
+    intent: Documents,
     release: Release,
 }
 
@@ -30,26 +25,11 @@ pub(super) fn release_setup(setup: &mut Setup) -> Result<ReleaseIntents, Failure
     setup.svm.warp_to_slot(100);
     let vault = setup.vault;
     let catalog = compiled(&setup.organization)?;
-    let flow = catalog
+    let intent = catalog
         .compile_intent(&intent_text(RELEASE, RELEASE_IMPLEMENTATION, &release.release_inputs(&vault)))
         .map_err(report)?;
-    let upgrade =
-        format!(r#"{{ "authority": "{vault}", "program": "{}", "buffer": "{}" }}"#, release.program, release.buffer);
-    let set_idl = format!(
-        r#"{{ "authority": "{vault}", "program": "{}", "buffer": "{}" }}"#,
-        release.program, release.idl_buffer
-    );
-    let steps = [(UPGRADE, UPGRADE_IMPLEMENTATION, upgrade), ("program.setIdl", "pmp.program.setIdl", set_idl)]
-        .iter()
-        .map(|(interface, implementation, inputs)| {
-            catalog
-                .compile_intent(&intent_text(interface, implementation, inputs))
-                .map(|compiled| compiled.bytes)
-                .map_err(report)
-        })
-        .collect::<Result<_, _>>()?;
 
-    Ok(ReleaseIntents { flow: Documents::from_compiled(flow, &vault), steps, release })
+    Ok(ReleaseIntents { intent: Documents::from_compiled(intent, &vault), release })
 }
 
 /// The proposal of the release at the next index by `setup.voter`.
@@ -66,7 +46,7 @@ pub(super) fn propose_release_with(
     let inputs = intents.release.release_inputs(&setup.vault);
     let transaction = stated_text(RELEASE, RELEASE_IMPLEMENTATION, &inputs);
 
-    propose(setup, compiled(&setup.organization)?, &transaction, fee_payer, &intents.steps, options)
+    propose(setup, compiled(&setup.organization)?, &transaction, fee_payer, &[], options)
 }
 
 /// The proposal of the release at the next index, whose registry rent `fee_payer` pays. A Vector
@@ -89,28 +69,19 @@ pub(super) fn vote_on_release(
 ) -> Result<Plan, Failure> {
     let documents = vote_documents(setup, vote, NEXT_INDEX, fee_payer)?;
     let witness = Witness {
-        interface: &intents.flow.interface,
-        implementation: &intents.flow.implementation,
-        intent: &intents.flow.intent,
+        interface: &intents.intent.interface,
+        implementation: &intents.intent.implementation,
+        intent: &intents.intent.intent,
         rent_payer: spec_address(&setup.vault),
-        steps: &intents.steps,
+        steps: &[],
     };
 
     prepare_for_voter(setup, &documents, &[witness], &[])
 }
 
-/// The flow's nested block with the checks that its steps share, then each step's under it with its
-/// hash.
-fn release_text(setup: &Setup, intents: &ReleaseIntents) -> String {
-    let release = &intents.release;
-    let vault = setup.vault_label();
-
-    format!(
-        "\n  chewing.glass/bpf.program.release@2.0.1\n  release\n  {CHECKED}\n    chewing.glass/bpf.program.upgrade@2.0.1\n    \
-         {}\n    chewing.glass/pmp.program.setIdl@1.0.6\n    {}\n",
-        release.upgrade_text(),
-        release.idl_text(&vault)
-    )
+/// The release's nested block, with both hashes in its message.
+fn release_text(_setup: &Setup, intents: &ReleaseIntents) -> String {
+    format!("\n  chewing.glass/bpf.program.release@2.1.0\n  {}\n", intents.release.release_text())
 }
 
 #[test]
@@ -123,7 +94,7 @@ fn a_member_proposes_approves_and_executes_a_release() {
     assert!(plan.message.contains(&proposed), "{}", plan.message);
     assert!(plan.message.contains(&release_text(&setup, &intents)), "{}", plan.message);
     send_plan(&mut setup.svm, &plan, &[&member]).unwrap();
-    assert_eq!(super::checked::stored_intent(&setup, NEXT_INDEX).unwrap(), intents.flow.intent);
+    assert_eq!(super::checked::stored_intent(&setup, NEXT_INDEX).unwrap(), intents.intent.intent);
 
     let approve = vote_on_release(&setup, &intents, Vote::Approve, &member.pubkey()).unwrap();
     assert!(approve.message.contains(&release_text(&setup, &intents)), "{}", approve.message);
@@ -135,8 +106,8 @@ fn a_member_proposes_approves_and_executes_a_release() {
     assert!(intents.release.landed(&setup.svm));
 }
 
-/// The owner reads the flow and both hashes in the text that they sign. Under the Vector account,
-/// the registry calls the Squads builder and the release's two builders.
+/// The owner reads both hashes in the text that they sign. Under the Vector account,
+/// the registry calls the Squads builder and the release's builder.
 #[test]
 fn a_vector_member_proposes_a_release_that_its_owner_read() {
     let mut member = Member::with_permissions(Scoping::Open, INITIATE).unwrap();
@@ -152,8 +123,8 @@ fn a_vector_member_proposes_a_release_that_its_owner_read() {
     assert_eq!(proposal_status(&member.squads, NEXT_INDEX), Some(ACTIVE));
 }
 
-/// The owner reads the release in the approval and in the execution too. The witness holds each
-/// step as its versions, so a vote with the verify record's text fits a v1 transaction.
+/// The owner reads the release in the approval and in the execution too. A vote with the verify
+/// record's text fits a v1 transaction.
 #[test]
 fn a_vector_member_approves_and_executes_a_release_that_its_owner_read() {
     let mut member = Member::with_permissions(Scoping::Open, INITIATE | VOTE | EXECUTE).unwrap();
@@ -184,15 +155,10 @@ fn a_vector_member_approves_and_executes_a_release_that_its_owner_read() {
 const RELEASE_TEXT_BUDGET: usize = 1_185;
 
 /// Each send refuses a transaction over the 4,096 bytes of a v1 transaction. These budgets keep a
-/// margin under that limit. The stored transaction holds a check before each step, with the flow's
-/// intent and each step's outputs. The plain proposal also holds the propose intent's
-/// `begin_intent` and its `end_intent`. The Vector account's compact invocation references its accounts. A
-/// table holds each key of the stored message in one byte.
-/// The plain proposal also holds the payer's lamport guard, so its margin is smaller. The stored
-/// message holds the System program and an `end_intent` after each step. The `end_intent`
-/// after the IDL step also reads the accounts that the upgrade step writes, because Squads runs
-/// that step with them writable too.
-const PLAIN_PROPOSAL_BUDGET: usize = 4_055;
+/// margin under that limit. The stored transaction holds the release's check, its intent and its
+/// outputs. The plain proposal also holds the propose intent's `begin_intent`, its `end_intent` and
+/// the payer's lamport guard. The Vector account's compact invocation references its accounts.
+const PLAIN_PROPOSAL_BUDGET: usize = 3_400;
 const VECTOR_PROPOSAL_BUDGET: usize = 4_000;
 /// A plain proposal whose stored message loads every key that it can from one table.
 const TABLE_PROPOSAL_BUDGET: usize = 3_600;
@@ -223,7 +189,7 @@ fn a_release_proposal_fits_a_v1_transaction_with_a_margin() {
     assert!(table_size <= TABLE_PROPOSAL_BUDGET, "{table_size}");
 }
 
-/// The sizes of the two-step release proposal, plain and under a Vector account, and the compute of
+/// The sizes of the release proposal, plain and under a Vector account, and the compute of
 /// its plain proposal and execution. Run with `--ignored --nocapture`.
 #[test]
 #[ignore]

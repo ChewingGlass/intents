@@ -1,5 +1,6 @@
-//! The builder of `chewing.glass/bpf.program.upgrade` (`instructions/build_upgrade_v1.rs`) and
-//! `chewing.glass/pmp.program.setIdl` (`instructions/build_set_idl_v1.rs`).
+//! The builder of `chewing.glass/bpf.program.upgrade` (`instructions/build_upgrade_v1.rs`),
+//! `chewing.glass/pmp.program.setIdl` (`instructions/build_set_idl_v1.rs`), and
+//! `chewing.glass/bpf.program.release`, which does both (`instructions/build_release_v1.rs`).
 
 use anchor_lang::prelude::*;
 
@@ -23,5 +24,9 @@ pub mod program_builder {
 
     pub fn build_set_idl_v1(ctx: &mut Context<BuildSetIdlV1>, bumps: &[u8]) -> Result<()> {
         instructions::build_set_idl_v1::handler(ctx, bumps)
+    }
+
+    pub fn build_release_v1(ctx: &mut Context<BuildReleaseV1>, bumps: &[u8]) -> Result<()> {
+        instructions::build_release_v1::handler(ctx, bumps)
     }
 }

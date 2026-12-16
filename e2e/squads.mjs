@@ -3,9 +3,9 @@
 // from the multisig's vault, and the treasury pays. The proposal states the transfer as an intent.
 // The vote and the execution send no witness: the service reads it from the stored transaction's
 // check. The wallet's system address is the member. Then the wallet proposes, approves, and
-// executes a release of a program whose upgrade authority is the vault: a static flow that upgrades
+// executes a release of a program whose upgrade authority is the vault: one intent that upgrades
 // the program and sets its IDL. At the same time, a keypair authority releases a program through
-// `POST /v1/intents`, which packs both steps into one transaction. Run it with
+// `POST /v1/intents` in one transaction. Run it with
 // `e2e/run-all.sh squads.mjs`, or on a surfnet with the programs placed:
 //
 //   just surfnet
@@ -272,14 +272,14 @@ async function proposals() {
   );
   log(`  text: ${proposedRelease.text}`);
   expect(proposedRelease.text.includes("\n  chewing.glass/bpf.program.release@"), "the text names the release's implementation");
-  expect(proposedRelease.text.includes(`\n    chewing.glass/bpf.program.upgrade@`) && proposedRelease.text.includes(`\n    upgrade program ${throughVault.program}`), "the text shows the release's steps under it");
+  expect(proposedRelease.text.includes(`\n  upgrade program ${throughVault.program}`), "the text shows the release under it");
   expect(proposedRelease.text.includes("; its upgrade authority's verify record names "), "the text names the verify record of the program's upgrade authority");
   expect(proposedRelease.text.length <= 1212, `the text fits a Ledger's 1,212 bytes: ${proposedRelease.text.length}`);
 
   log("the wallet approves and executes the release");
   const approvedRelease = await send(plan(vote("approve", releaseVoter)));
   log(`  text: ${approvedRelease.text}`);
-  expect(approvedRelease.text.includes(`\n    set IDL of program ${throughVault.program}`), "the approval shows both steps");
+  expect(approvedRelease.text.includes("; set its IDL to "), "the approval shows the upgrade and the IDL set");
   await send(plan(vote("execute", releaseVoter)));
   expect(await released(throughVault), "the vault's program runs the new build, with the new IDL");
 }
@@ -290,7 +290,6 @@ async function directRelease() {
   const direct = await placeRelease(treasury.address);
   let answer = await call(SERVICE, "/v1/intents", plan(releaseIntent(direct, treasury.address)));
   expect(answer.next.kind === "sign" && answer.next.steps.length === 1, "one transaction holds the release");
-  expect(JSON.stringify(answer.next.steps[0].steps) === '["upgrade","idl"]', "the transaction packs both steps");
   log(`  message: ${answer.next.steps[0].message}`);
 
   for (let turn = 0; turn < 10 && answer.next.kind !== "done"; turn += 1) {

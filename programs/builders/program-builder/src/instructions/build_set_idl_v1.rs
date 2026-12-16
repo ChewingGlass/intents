@@ -46,12 +46,33 @@ pub(crate) fn handler(ctx: &mut Context<BuildSetIdlV1>, bumps: &[u8]) -> Result<
     let remaining = ctx.remaining_accounts();
     let mut build = Build::new(ctx.program_id, <BuildSetIdlV1 as TryAccounts>::HEADER_SIZE, &remaining, bumps)?;
 
-    finish(set_idl(&mut build, &ctx.accounts), build)
+    finish(set_idl(&mut build, &SetIdlAccounts::from(&ctx.accounts)), build)
+}
+
+/// The accounts that an IDL set reads, which `build_release_v1` takes too.
+pub(crate) struct SetIdlAccounts<'a> {
+    pub authority: &'a UncheckedAccount,
+    pub program: &'a UncheckedAccount,
+    pub buffer: &'a UncheckedAccount,
+    pub metadata: &'a UncheckedAccount,
+    pub program_data: &'a UncheckedAccount,
+}
+
+impl<'a> From<&'a BuildSetIdlV1> for SetIdlAccounts<'a> {
+    fn from(accounts: &'a BuildSetIdlV1) -> Self {
+        Self {
+            authority: &accounts.authority,
+            program: &accounts.program,
+            buffer: &accounts.buffer,
+            metadata: &accounts.metadata,
+            program_data: &accounts.program_data,
+        }
+    }
 }
 
 /// The authority is the metadata account's own, or the program's upgrade authority for a canonical
 /// account, as the program metadata program decides.
-fn set_idl(build: &mut Build<'_>, accounts: &BuildSetIdlV1) -> core::result::Result<(), Stop> {
+pub(crate) fn set_idl(build: &mut Build<'_>, accounts: &SetIdlAccounts<'_>) -> core::result::Result<(), Stop> {
     if !accounts.metadata.owned_by(&PROGRAM_METADATA) || !accounts.buffer.owned_by(&PROGRAM_METADATA) {
         return Err(Refusal::NotMetadata.into());
     }
@@ -98,7 +119,7 @@ fn set_idl(build: &mut Build<'_>, accounts: &BuildSetIdlV1) -> core::result::Res
     Ok(build.instruction(&PROGRAM_METADATA, &metas, &data)?)
 }
 
-fn upgrades(accounts: &BuildSetIdlV1) -> core::result::Result<bool, Stop> {
+fn upgrades(accounts: &SetIdlAccounts<'_>) -> core::result::Result<bool, Stop> {
     let data = accounts.program_data.try_borrow()?;
 
     Ok(program_data_authority(&data) == Some(accounts.authority.address().as_array()))

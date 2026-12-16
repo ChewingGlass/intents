@@ -59,8 +59,7 @@ struct Setup {
     release: Release,
 }
 
-/// Each interface with its implementation. The release flow comes last, because its steps name
-/// the others.
+/// Each interface with its implementation.
 const DOCUMENTS: [(&str, &str); 3] = [
     ("program.upgrade", "bpf.program.upgrade"),
     ("program.setIdl", "pmp.program.setIdl"),
@@ -204,6 +203,16 @@ impl Release {
         )
     }
 
+    /// The message of `bpf.program.release`, which names both hashes.
+    pub(crate) fn release_text(&self) -> String {
+        format!(
+            "{}; set its IDL to json/utf8/uncompressed bytes with SHA-256 {} from buffer {}",
+            self.upgrade_text(),
+            hex_hash(NEW_IDL),
+            self.idl_buffer
+        )
+    }
+
     /// The inputs of `program.release`.
     pub(crate) fn release_inputs(&self, authority: &Address) -> String {
         format!(
@@ -317,35 +326,17 @@ fn the_authority_upgrades_a_program_to_the_executable_that_the_message_names() {
     assert_eq!(&data[PROGRAM_DATA_HEADER..PROGRAM_DATA_HEADER + NEW_EXECUTABLE.len()], NEW_EXECUTABLE);
 }
 
-/// The release flow's two steps fit one transaction, so one plan holds both, each with its own
-/// `begin_intent`, and the message names both hashes.
+/// One builder emits the upgrade and the IDL set, so one `begin_intent` covers both, and the
+/// message names both hashes.
 #[test]
-fn one_transaction_runs_both_steps_of_a_release() {
+fn one_intent_upgrades_a_program_and_sets_its_idl() {
     let mut setup = setup().unwrap();
     let inputs = setup.release.release_inputs(&setup.authority.pubkey());
     let release = intent_documents(&setup, RELEASE, RELEASE_IMPLEMENTATION, &inputs).unwrap();
-    let steps = [upgrade_documents(&setup).unwrap(), idl_documents(&setup, &setup.release.idl_buffer).unwrap()];
-    let flow = intents_planner::FlowStep {
-        interface: &release.interface,
-        implementation: &release.implementation,
-        intent: &release.intent,
-        step: 0,
-        recovery: false,
-    };
 
-    let plan = intents_program_testing::prepare_flow_steps(&setup.svm, &[&steps[0], &steps[1]], flow).unwrap();
-    assert!(plan.message.contains(&setup.release.upgrade_text()), "{}", plan.message);
-    assert!(plan.message.contains(&setup.release.idl_text(&setup.authority.pubkey().to_string())), "{}", plan.message);
-    assert!(
-        plan.message.contains("Steps: 1-2 of 2\nFlow: chewing.glass/bpf.program.release@2.0.1\nrelease\nApprovals: "),
-        "{}",
-        plan.message
-    );
-    assert_eq!(plan.intents.iter().filter(|intent| intent.verify.is_some()).count(), 2);
-
-    let known = [release.intent.as_slice()];
-    let verified = intents_program_testing::verify_known(&setup.svm, &plan.transaction, &known).unwrap();
-    assert_eq!(verified.message, plan.message);
+    let plan = prepare(&setup.svm, &release).unwrap();
+    assert!(plan.message.contains(&setup.release.release_text()), "{}", plan.message);
+    assert_eq!(plan.intents.iter().filter(|intent| intent.verify.is_some()).count(), 1);
 
     send_plan(&mut setup.svm, &plan, &[&setup.authority]).unwrap();
     assert!(setup.release.landed(&setup.svm));

@@ -329,14 +329,12 @@ fn a_scoped_member_cancels_an_approved_proposal() {
 }
 
 const RELEASE: &str = "interface:chewing.glass/program.release@^2";
-const UPGRADE: &str = "interface:chewing.glass/program.upgrade@^2";
-const SET_IDL: &str = "interface:chewing.glass/program.setIdl@^1";
 
-/// A stated flow and a witnessed flow are in scope only when the flow and each step are. A scope
-/// without the IDL step refuses the proposal and the vote.
+/// A release is in scope only when the scope names `program.release`. A scope without it refuses
+/// the proposal and the vote.
 #[test]
-fn a_flow_with_one_out_of_scope_step_is_refused() {
-    let mut member = scoped(INITIATE | VOTE | EXECUTE, &[PROPOSE, APPROVE, RELEASE, UPGRADE]).unwrap();
+fn a_release_out_of_scope_is_refused() {
+    let mut member = scoped(INITIATE | VOTE | EXECUTE, &[PROPOSE, APPROVE]).unwrap();
     let fee_payer = member.payer().pubkey();
     let intents = release_setup(&mut member.squads).unwrap();
 
@@ -344,11 +342,11 @@ fn a_flow_with_one_out_of_scope_step_is_refused() {
     let failed = member.land(&plan).unwrap_err();
     assert!(failed.is(RegistryError::OutOfScope), "{failed}");
 
-    member.widen_scope(vec![entry(SET_IDL, vec![])]).unwrap();
+    member.widen_scope(vec![entry(RELEASE, vec![])]).unwrap();
     member.land(&plan).unwrap();
     assert_eq!(proposal_status(&member.squads, NEXT_INDEX), Some(ACTIVE));
 
-    member.narrow_scope(&[SET_IDL]).unwrap();
+    member.narrow_scope(&[RELEASE]).unwrap();
     let vote = vote_on_release(&member.squads, &intents, Vote::Approve, &fee_payer).unwrap();
     let failed = member.land(&vote).unwrap_err();
     assert!(failed.is(RegistryError::OutOfScope), "{failed}");
