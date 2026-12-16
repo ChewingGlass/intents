@@ -1,5 +1,5 @@
 use super::wire::{InputV1, OutputV1};
-use super::InterfaceDocV1;
+use super::InterfaceDoc;
 use crate::document::{DocumentView, NamedPart, RecipePart};
 use crate::template::{Template, TemplateScope};
 use crate::{Address, BaseType, DocumentIdV1, LiteralV1, SpecError, Table, Text, ValueRef, ValueSource};
@@ -14,40 +14,40 @@ pub enum AmountUnit {
 }
 
 /// An interface document that `parse` validated, borrowed from its bytes.
-pub type Interface<'a> = DocumentView<'a, InterfaceDocV1>;
+pub type Interface<'a> = DocumentView<'a, InterfaceDoc>;
 
 #[cfg(not(target_os = "solana"))]
-impl crate::document::CheckedPart for InterfaceDocV1 {
+impl crate::document::CheckedPart for InterfaceDoc {
     fn validate(document: &Interface<'_>) -> Result<(), SpecError> {
         document.validate()
     }
 }
 
-impl NamedPart for InterfaceDocV1 {
+impl NamedPart for InterfaceDoc {
     fn id(&self) -> &DocumentIdV1 {
-        &self.body.id
+        &self.id
     }
 
     fn name(&self) -> Text {
-        self.body.name
+        self.name
     }
 }
 
-impl RecipePart for InterfaceDocV1 {
+impl RecipePart for InterfaceDoc {
     fn literals(&self) -> Table<LiteralV1> {
-        self.body.literals
+        self.literals
     }
 }
 
 impl<'a> Interface<'a> {
     /// The organization that owns the labels list that suggests input values, or zero.
     pub fn suggestions_owner(&self) -> &'a Address {
-        &self.fixed().body.suggestions_owner
+        &self.fixed().suggestions_owner
     }
 
     /// The name of the labels list.
     pub fn suggestions_name(&self) -> Result<&'a [u8], SpecError> {
-        self.text(self.fixed().body.suggestions_name)
+        self.text(self.fixed().suggestions_name)
     }
 
     /// The kind of the suggestions for input `input`, such as `mint`.
@@ -101,12 +101,12 @@ impl<'a> Interface<'a> {
 
     /// The template for people, such as `Send {i3} {i2} to {i1}`.
     pub fn display(&self) -> Result<Template<'a>, SpecError> {
-        Ok(Template::unchecked(self.text(self.fixed().body.display)?, TemplateScope::VALUES))
+        Ok(Template::unchecked(self.text(self.fixed().display)?, TemplateScope::VALUES))
     }
 
     /// Whether the interface reads chain state and builds no instructions.
     pub fn is_read(&self) -> bool {
-        self.fixed().body.flags.contains(super::wire::InterfaceFlags::READ)
+        self.fixed().flags.contains(super::wire::InterfaceFlags::READ)
     }
 }
 

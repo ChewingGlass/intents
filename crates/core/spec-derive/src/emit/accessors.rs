@@ -29,7 +29,7 @@ fn whole_table(field: &Field, table: &Table) -> TokenStream {
         #(#docs)*
         #[inline]
         pub fn #ident(&self) -> Result<&'a [#entry], crate::SpecError> {
-            self.table(self.fixed().body.#ident)
+            self.table(self.fixed().#ident)
         }
     }
 }

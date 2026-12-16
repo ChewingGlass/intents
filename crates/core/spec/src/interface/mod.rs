@@ -19,10 +19,11 @@ mod view;
 mod wire;
 mod witnesses;
 
+use crate::layout::Reserved;
 use crate::limits::{
     ADDRESSES, INPUTS, KEYWORDS, LITERALS, OUTPUTS, POST_CONDITIONS, READS, READ_INPUTS, TEMPLATE_BYTES,
 };
-use crate::{document, Address, DocumentIdV1, LiteralV1, PostConditionV1, Table, Text};
+use crate::{document, Address, DocumentHeaderV1, DocumentIdV1, LiteralV1, PoolRefV1, PostConditionV1, Table, Text};
 
 pub use compat::{check_minor_successor, CompatError};
 pub use intent_checks::IntentCheckV1;
@@ -40,9 +41,12 @@ pub use wire::{
 };
 pub use witnesses::WitnessSourceV1;
 
-/// An interface: the inputs, the outputs, the display, and the postconditions of an intent.
+/// An interface: the inputs, the outputs, the display, and the postconditions of an intent. This
+/// struct is the fixed part as it is stored. `layout.txt` beside it lists each field's offset and
+/// size, and a test keeps the two equal.
 #[document(kind = Interface)]
 pub struct InterfaceDoc {
+    pub header: DocumentHeaderV1,
     pub id: DocumentIdV1,
     #[text(max = TEMPLATE_BYTES)]
     pub name: Text,
@@ -84,12 +88,14 @@ pub struct InterfaceDoc {
     pub witness_sources: Table<WitnessSourceV1>,
     #[table(max = OUTPUTS, hint)]
     pub intent_checks: Table<IntentCheckV1>,
+    pub pool: PoolRefV1,
+    pub reserved: Reserved<8>,
 }
 
 #[cfg(test)]
 mod tests {
+    use super::InterfaceDoc;
     use crate::layout::describe;
-    use crate::wire::InterfaceDocV1;
 
     const SNAPSHOT: &str = include_str!("layout.txt");
     const SNAPSHOT_PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/src/interface/layout.txt");
@@ -97,7 +103,7 @@ mod tests {
     /// A change to the layout changes which documents parse, so the snapshot pins it.
     #[test]
     fn the_layout_matches_its_snapshot() {
-        let layout = describe(InterfaceDocV1::LAYOUT);
+        let layout = describe(InterfaceDoc::LAYOUT);
 
         assert_eq!(layout, SNAPSHOT, "after a deliberate change, run `cargo test -p intents-spec -- --ignored bless`");
     }
@@ -105,6 +111,6 @@ mod tests {
     #[test]
     #[ignore = "writes the layout snapshot"]
     fn bless_the_layout_snapshot() {
-        std::fs::write(SNAPSHOT_PATH, describe(InterfaceDocV1::LAYOUT)).unwrap();
+        std::fs::write(SNAPSHOT_PATH, describe(InterfaceDoc::LAYOUT)).unwrap();
     }
 }

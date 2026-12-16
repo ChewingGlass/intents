@@ -47,6 +47,25 @@ pub struct Text {
     raw: PoolRefV1,
 }
 
+/// `N` bytes that the parser requires to be zero, so that a later version can give them a meaning.
+#[repr(transparent)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Pod, Zeroable)]
+pub struct Reserved<const N: usize>([u8; N]);
+
+impl<const N: usize> Reserved<N> {
+    pub const ZERO: Self = Self([0; N]);
+
+    pub fn is_zero(&self) -> bool {
+        self.0.iter().all(|byte| *byte == 0)
+    }
+}
+
+impl<const N: usize> Default for Reserved<N> {
+    fn default() -> Self {
+        Self::ZERO
+    }
+}
+
 const _: () = assert!(core::mem::size_of::<Table<u8>>() == 3);
 const _: () = assert!(core::mem::size_of::<Range<u8>>() == 2);
 const _: () = assert!(core::mem::size_of::<Index<u8>>() == 1);

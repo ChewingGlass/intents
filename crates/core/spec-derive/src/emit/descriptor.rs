@@ -48,7 +48,7 @@ pub fn descriptor(document: &Document) -> TokenStream {
         quote! {
             crate::layout::FieldLayout {
                 name: #name,
-                offset: core::mem::offset_of!(#fixed, body.#ident),
+                offset: core::mem::offset_of!(#fixed, #ident),
                 size: core::mem::size_of::<#ty>(),
                 form: #form,
                 hint: #hint,
@@ -60,14 +60,7 @@ pub fn descriptor(document: &Document) -> TokenStream {
         impl #fixed {
             /// The stored layout of the fixed part, one entry for each field, in order.
             pub const LAYOUT: &'static [crate::layout::FieldLayout] = &[
-                crate::layout::FieldLayout::value("header", 0, crate::DocumentHeaderV1::LEN),
                 #(#fields)*
-                crate::layout::FieldLayout::value(
-                    "pool",
-                    core::mem::offset_of!(#fixed, pool),
-                    core::mem::size_of::<crate::PoolRefV1>(),
-                ),
-                crate::layout::FieldLayout::value("reserved", core::mem::offset_of!(#fixed, reserved), 8),
             ];
         }
     }

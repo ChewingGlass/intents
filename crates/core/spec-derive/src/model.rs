@@ -5,15 +5,17 @@ use quote::format_ident;
 use syn::spanned::Spanned;
 use syn::{Attribute, DeriveInput, Expr, Fields, GenericArgument, Ident, Path, PathArguments, Type};
 
-/// `#[document(kind = ..)]` and the fields of the declaration. The fixed part is `<Kind>DocV1`,
-/// and the builder is `<Kind>Builder`.
+/// `#[document(kind = ..)]` and the fields of the declaration, which is the fixed part. The
+/// builder struct is `<Fixed>Builder`, which code names as `layout::Builder<Fixed>`.
 pub struct Document {
-    pub body: Ident,
     pub kind: Ident,
     pub fixed: Ident,
     pub builder: Ident,
     pub fields: Vec<Field>,
 }
+
+/// The fields that every fixed part holds, by name and type. The writer fills them.
+const FRAME: [(&str, &str); 3] = [("header", "DocumentHeaderV1"), ("pool", "PoolRefV1"), ("reserved", "Reserved")];
 
 pub struct Field {
     pub ident: Ident,
@@ -75,13 +77,14 @@ impl Document {
         let kind = parse_kind(arguments)?;
         let fields = named.named.iter().map(Field::parse).collect::<syn::Result<Vec<_>>>()?;
 
-        Ok(Self {
-            body: item.ident.clone(),
-            fixed: format_ident!("{kind}DocV1"),
-            builder: format_ident!("{kind}Builder"),
-            kind,
-            fields,
-        })
+        check_frame(&fields, item)?;
+
+        Ok(Self { fixed: item.ident.clone(), builder: format_ident!("{}Builder", item.ident), kind, fields })
+    }
+
+    /// The declared fields that a writer fills from the document's values, not the frame.
+    pub fn declared(&self) -> impl Iterator<Item = &Field> {
+        self.fields.iter().filter(|field| !field.is_frame())
     }
 
     pub fn tables(&self) -> impl Iterator<Item = TableField<'_>> {
@@ -116,7 +119,30 @@ pub fn is_declaration_attribute(attribute: &Attribute) -> bool {
     ["text", "table", "hint"].iter().any(|name| attribute.path().is_ident(name))
 }
 
+/// The header comes first, the reserved bytes come last, and the pool reference is declared.
+fn check_frame(fields: &[Field], item: &DeriveInput) -> syn::Result<()> {
+    let typed =
+        |field: &Field, name: &str, ty: &str| field.ident == name && type_name(&field.ty).as_deref() == Some(ty);
+    let [(header, header_ty), (pool, pool_ty), (reserved, reserved_ty)] = FRAME;
+    let well_formed = fields.first().is_some_and(|field| typed(field, header, header_ty))
+        && fields.iter().any(|field| typed(field, pool, pool_ty))
+        && fields.last().is_some_and(|field| typed(field, reserved, reserved_ty));
+
+    match well_formed {
+        true => Ok(()),
+        false => Err(syn::Error::new(
+            item.span(),
+            "a document starts with `header: DocumentHeaderV1`, holds `pool: PoolRefV1`, and ends with `reserved: Reserved<8>`",
+        )),
+    }
+}
+
 impl Field {
+    /// The header, the pool reference or the reserved bytes.
+    pub fn is_frame(&self) -> bool {
+        FRAME.iter().any(|(name, _)| self.ident == name)
+    }
+
     fn parse(field: &syn::Field) -> syn::Result<Self> {
         let ident = field.ident.clone().ok_or_else(|| syn::Error::new(field.span(), "a field has a name"))?;
         let docs = field.attrs.iter().filter(|attribute| attribute.path().is_ident("doc")).cloned().collect();

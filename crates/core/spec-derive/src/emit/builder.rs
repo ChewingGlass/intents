@@ -7,8 +7,8 @@ use quote::quote;
 use crate::model::{Document, FieldKind};
 
 pub fn builder(document: &Document) -> TokenStream {
-    let Document { body, kind, fixed, builder, .. } = document;
-    let fields = document.fields.iter().map(|field| {
+    let Document { kind, fixed, builder, .. } = document;
+    let fields = document.declared().map(|field| {
         let (ident, ty, docs) = (&field.ident, &field.ty, &field.docs);
 
         match &field.kind {
@@ -19,7 +19,7 @@ pub fn builder(document: &Document) -> TokenStream {
             FieldKind::Value | FieldKind::Text { .. } => quote! { #(#docs)* pub #ident: #ty, },
         }
     });
-    let fills = document.fields.iter().map(|field| {
+    let fills = document.declared().map(|field| {
         let ident = &field.ident;
         let label = format!("the count of the {} table", super::label(ident));
 
@@ -29,7 +29,7 @@ pub fn builder(document: &Document) -> TokenStream {
         }
     });
 
-    let doc = format!("Writes a document whose fixed part is [`{fixed}`]. Each `Text` names bytes of `pool`.");
+    let doc = format!("`layout::Builder<{fixed}>`: each declared field but the frame. Each `Text` names `pool`.");
 
     quote! {
         #[doc = #doc]
@@ -44,12 +44,19 @@ pub fn builder(document: &Document) -> TokenStream {
             /// The document's bytes, or the first value that does not fit its field.
             pub fn build(&self) -> Result<alloc::vec::Vec<u8>, crate::layout::Overflow> {
                 let mut writer = crate::layout::Writer::new::<#fixed>();
-                let body = #body { #(#fills)* };
+                let header = crate::DocumentHeaderV1::default();
+                let pool = crate::PoolRefV1::default();
+                let fixed = #fixed { header, pool, reserved: crate::layout::Reserved::ZERO, #(#fills)* };
                 let pool = writer.pool(self.pool)?;
                 let header = writer.header(crate::DocumentKind::#kind)?;
 
-                Ok(writer.finish(&#fixed { header, body, pool, reserved: [0; 8] }))
+                Ok(writer.finish(&#fixed { header, pool, ..fixed }))
             }
+        }
+
+        #[cfg(not(target_os = "solana"))]
+        impl crate::layout::Buildable for #fixed {
+            type Builder<'b> = #builder<'b>;
         }
     }
 }

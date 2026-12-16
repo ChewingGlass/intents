@@ -6,7 +6,7 @@ use bytemuck::Pod;
 
 use super::{Table, Text};
 use crate::region::Region;
-use crate::wire::{InterfaceDocV1, InterfaceReadV1};
+use crate::wire::{InterfaceDoc, InterfaceReadV1};
 use crate::Interface;
 
 /// The bytes that `found` holds lie inside `bytes`.
@@ -33,7 +33,7 @@ fn a_table_read_stays_inside_the_bytes() {
     check(Region::new(region).table(table), region);
 }
 
-const INTERFACE_LEN: usize = core::mem::size_of::<InterfaceDocV1>() + 16;
+const INTERFACE_LEN: usize = core::mem::size_of::<InterfaceDoc>() + 16;
 
 #[kani::proof]
 #[kani::unwind(20)]

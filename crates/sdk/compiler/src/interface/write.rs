@@ -1,4 +1,5 @@
-use intents_spec::wire::{InputKindV1, InterfaceBuilder, LandedOutputV1, OutputV1};
+use intents_spec::layout::Builder;
+use intents_spec::wire::{InputKindV1, InterfaceDoc, LandedOutputV1, OutputV1};
 use intents_spec::{Address, Interface, Text};
 
 use crate::diagnostic::{Code, Diagnostic};
@@ -38,7 +39,7 @@ impl Build {
     }
 
     fn build(&self, envelope: &Envelope, document: &Document<'_>, pooled: &PooledEntries) -> Result<Vec<u8>, Overflow> {
-        let builder = InterfaceBuilder {
+        let builder = Builder::<InterfaceDoc> {
             id: envelope.document_id,
             name: pooled.name,
             display: pooled.display,

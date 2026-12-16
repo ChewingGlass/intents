@@ -17,11 +17,11 @@ pub fn checks(document: &Document) -> TokenStream {
             FieldKind::Value => None,
             FieldKind::Text { max } => {
                 let label = format!("bytes of the {}", label(ident));
-                Some(quote! { crate::limits::Bound::text(#label, &fixed.body.#ident, #max) })
+                Some(quote! { crate::limits::Bound::text(#label, &fixed.#ident, #max) })
             }
             FieldKind::Table(table) => {
                 let (label, max) = (label(ident), &table.max);
-                Some(quote! { crate::limits::Bound::table(#label, fixed.body.#ident.count(), #max) })
+                Some(quote! { crate::limits::Bound::table(#label, fixed.#ident.count(), #max) })
             }
         }
     });
@@ -33,9 +33,9 @@ pub fn checks(document: &Document) -> TokenStream {
             pub(crate) fn check_layout(&self) -> Result<(), crate::SpecError> {
                 let fixed = self.fixed();
                 let end = core::mem::size_of::<#fixed>();
-                #(let end = crate::layout::follow(end, fixed.body.#tables)?;)*
+                #(let end = crate::layout::follow(end, fixed.#tables)?;)*
 
-                self.check_canonical_end(end, &[#(fixed.body.#texts),*], &fixed.reserved)
+                self.check_canonical_end(end, &[#(fixed.#texts),*], &fixed.reserved)
             }
 
             /// Checks each table and text against its limit (`DESIGN.md`, 4.9).

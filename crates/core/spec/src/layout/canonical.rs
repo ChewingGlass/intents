@@ -4,7 +4,7 @@
 //! document, and one document has one encoding. `parse_published` skips this check, because
 //! `publish` ran it once.
 
-use super::refs::{Table, Text};
+use super::refs::{Reserved, Table, Text};
 use crate::document::{DocumentView, FixedPart};
 use crate::SpecError;
 
@@ -27,7 +27,7 @@ impl<T: FixedPart> DocumentView<'_, T> {
         &self,
         tables_end: usize,
         texts: &[Text],
-        reserved: &[u8; 8],
+        reserved: &Reserved<8>,
     ) -> Result<(), SpecError> {
         let pool = self.fixed().pool();
         let pool_len = u32::from(pool.len.get());
@@ -36,7 +36,7 @@ impl<T: FixedPart> DocumentView<'_, T> {
             u32::from(text.offset()).checked_add(u32::from(text.len())).is_some_and(|end| end <= pool_len)
         };
 
-        let canonical = u64::from_le_bytes(*reserved) == 0
+        let canonical = reserved.is_zero()
             && usize::from(pool.offset.get()) == tables_end
             && pool_end == Some(self.len())
             && texts.iter().all(text_fits);

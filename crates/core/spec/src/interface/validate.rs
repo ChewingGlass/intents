@@ -65,7 +65,7 @@ impl<'a> Interface<'a> {
     /// A read moves nothing and no one signs it, so it has no postcondition and no signer. Its
     /// outputs are what it reads, so it has at least one, and no intent output.
     fn check_read(&self) -> Result<(), SpecError> {
-        self.fixed().body.flags.known()?;
+        self.fixed().flags.known()?;
 
         if !self.is_read() {
             return Ok(());
@@ -236,7 +236,7 @@ mod tests {
     use crate::limits::{Exceeded, LimitError};
     use crate::test_support::InterfaceFixture;
     use crate::wire::InputFlags;
-    use crate::wire::{InterfaceDocV1, SourcedInputV1};
+    use crate::wire::{InterfaceDoc, SourcedInputV1};
     use crate::{CheckKind, Interface, SpecError, ValueRefV1};
 
     fn publish(fixture: &InterfaceFixture) -> Result<(), SpecError> {
@@ -267,9 +267,9 @@ mod tests {
     }
 
     /// The bytes of the token transfer fixture, with `change` applied to its fixed part.
-    fn changed(change: impl FnOnce(&mut InterfaceDocV1)) -> Vec<u8> {
+    fn changed(change: impl FnOnce(&mut InterfaceDoc)) -> Vec<u8> {
         let mut bytes = InterfaceFixture::token_transfer().build();
-        change(bytemuck::from_bytes_mut(&mut bytes[..size_of::<InterfaceDocV1>()]));
+        change(bytemuck::from_bytes_mut(&mut bytes[..size_of::<InterfaceDoc>()]));
 
         bytes
     }
@@ -278,7 +278,7 @@ mod tests {
     #[test]
     fn publish_refuses_a_hint_table_outside_the_document() {
         let end = u16::try_from(InterfaceFixture::token_transfer().build().len()).unwrap();
-        let bytes = changed(|fixed| fixed.body.witness_sources = crate::Table::new(end, 1));
+        let bytes = changed(|fixed| fixed.witness_sources = crate::Table::new(end, 1));
 
         assert_eq!(Interface::parse_without_hints(&bytes).err(), Some(SpecError::NotCanonical));
     }
@@ -287,14 +287,14 @@ mod tests {
     /// refuses them.
     #[test]
     fn publish_refuses_a_table_that_aliases_another() {
-        let bytes = changed(|fixed| fixed.body.outputs = crate::Table::new(fixed.body.inputs.offset(), 1));
+        let bytes = changed(|fixed| fixed.outputs = crate::Table::new(fixed.inputs.offset(), 1));
 
         assert_eq!(Interface::parse_without_hints(&bytes).err(), Some(SpecError::NotCanonical));
     }
 
     #[test]
     fn publish_refuses_a_reserved_byte_that_is_not_zero() {
-        let bytes = changed(|fixed| fixed.reserved[7] = 1);
+        let bytes = changed(|fixed| fixed.reserved = bytemuck::cast([0u8, 0, 0, 0, 0, 0, 0, 1]));
 
         assert_eq!(Interface::parse_without_hints(&bytes).err(), Some(SpecError::NotCanonical));
         assert!(Interface::parse_published(&bytes).is_ok());

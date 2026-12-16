@@ -8,8 +8,8 @@ use crate::layout::{Index, Range};
 use crate::wire::{EventFieldV1, EventTypeV1, EventV1, InputKindV1, ReadBindingV1, ReadInputV1, SourcedInputV1};
 use crate::{
     AccountSourceKind, AccountV1, Address, AppliesV1, CheckKind, DocumentHeaderV1, DocumentKind, Encoding,
-    ImplementationDocV1, InputV1, InstructionV1, IntentDocV1, InterfaceBuilder, LiteralV1, OutputBindingV1, OutputV1,
-    PodU16, PoolRefV1, PostConditionV1, RecipeKind, SegmentSourceKind, SegmentV1, Table, Text, ValueRefV1,
+    ImplementationDocV1, InputV1, InstructionV1, IntentDocV1, LiteralV1, OutputBindingV1, OutputV1, PodU16, PoolRefV1,
+    PostConditionV1, RecipeKind, SegmentSourceKind, SegmentV1, Table, Text, ValueRefV1,
 };
 
 const WRITABLE: u8 = 1;
@@ -210,7 +210,7 @@ impl InterfaceFixture {
     }
 
     pub(crate) fn build(&self) -> Vec<u8> {
-        let builder = InterfaceBuilder {
+        let builder = crate::layout::Builder::<crate::InterfaceDoc> {
             id: crate::wire::DocumentIdV1 { version: self.version, ..crate::wire::DocumentIdV1::default() },
             name: self.name,
             display: self.display,

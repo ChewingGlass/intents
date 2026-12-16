@@ -131,12 +131,10 @@ pub mod wire {
     pub use crate::implementation::{ComputeNodeV1, NameV1, ReadBindingV1};
     pub use crate::implementation::{EventFieldV1, EventFilterV1, EventTypeV1, EventV1, LandedV1, OutcomeV1};
     pub use crate::intent::IntentDocV1;
-    #[cfg(not(target_os = "solana"))]
-    pub use crate::interface::InterfaceBuilder;
     pub use crate::interface::{Display, DisplayV1, InputFlags, InterfaceFlags, OutputFlags};
     pub use crate::interface::{
-        InputKindV1, InputSourceV1, InputV1, InterfaceDoc, InterfaceDocV1, InterfaceReadV1, LandedOutputV1, OutputV1,
-        ReadInputV1, SourcedInputV1, OUTPUT_KIND,
+        InputKindV1, InputSourceV1, InputV1, InterfaceDoc, InterfaceReadV1, LandedOutputV1, OutputV1, ReadInputV1,
+        SourcedInputV1, OUTPUT_KIND,
     };
     pub use crate::interface::{IntentCheckV1, WitnessSourceV1};
     pub use crate::layout::{Index, Range, Table, Text};

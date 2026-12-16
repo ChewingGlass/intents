@@ -26,8 +26,8 @@ pub fn document(document: &Document, item: syn::DeriveInput) -> TokenStream {
     quote! { #(#parts)* }
 }
 
-/// The declared struct as the `repr(C)` Pod body of the fixed part, without the attributes that
-/// only the declaration reads.
+/// The declared struct as the `repr(C)` Pod fixed part, without the attributes that only the
+/// declaration reads.
 fn body(mut item: syn::DeriveInput) -> TokenStream {
     if let syn::Data::Struct(data) = &mut item.data {
         data.fields.iter_mut().for_each(|field| field.attrs.retain(|attribute| !is_declaration_attribute(attribute)));

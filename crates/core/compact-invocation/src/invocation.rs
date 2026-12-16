@@ -1,6 +1,6 @@
 use alloc::vec::Vec;
 use intents_spec::wire::{
-    DocumentHeaderV1, DocumentIdV1, DocumentKind, ImplementationDocV1, IntentDocV1, InterfaceDocV1,
+    DocumentHeaderV1, DocumentIdV1, DocumentKind, ImplementationDocV1, IntentDocV1, InterfaceDoc,
 };
 use intents_spec::{Address, Intent, SpecError};
 
@@ -15,7 +15,7 @@ const _: () = {
     assert!(core::mem::size_of::<DocumentIdV1>() == ID_LEN);
     assert!(DocumentHeaderV1::LEN == 8);
     assert!(core::mem::offset_of!(IntentDocV1, flags) == INTENT_PREFIX_LEN);
-    assert!(core::mem::offset_of!(InterfaceDocV1, body.id) == DocumentHeaderV1::LEN);
+    assert!(core::mem::offset_of!(InterfaceDoc, id) == DocumentHeaderV1::LEN);
     assert!(core::mem::offset_of!(ImplementationDocV1, id) == DocumentHeaderV1::LEN);
 };
 

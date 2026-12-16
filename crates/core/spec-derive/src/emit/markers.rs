@@ -18,7 +18,7 @@ pub fn markers(document: &Document) -> TokenStream {
                 type Entry = #entry;
 
                 fn table(fixed: &#fixed) -> crate::Table<#entry> {
-                    fixed.body.#ident
+                    fixed.#ident
                 }
             }
         }

@@ -8,6 +8,16 @@ use bytemuck::{bytes_of, cast_slice, Pod};
 use super::refs::Table;
 use crate::{DocumentHeaderV1, DocumentKind, PodU16, PoolRefV1};
 
+/// A fixed part that `#[document]` derives a builder for.
+pub trait Buildable {
+    type Builder<'b>;
+}
+
+/// The builder of the fixed part `D`, which `#[document]` generates: one field for each declared
+/// field of `D` but the header, the pool reference and the reserved bytes, and the pool's bytes.
+/// Build a document with `Builder::<D> { .. }.build()`.
+pub type Builder<'b, D> = <D as Buildable>::Builder<'b>;
+
 /// A field that a value did not fit, such as `a table's count`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Overflow(pub &'static str);

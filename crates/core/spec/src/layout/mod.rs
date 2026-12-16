@@ -17,10 +17,12 @@ pub(crate) use canonical::follow;
 pub use descriptor::describe;
 pub use descriptor::{FieldLayout, Form};
 pub(crate) use flags::wire_flags;
-pub use refs::{Index, Range, Table, TableOf, Text};
+pub use refs::{Index, Range, Reserved, Table, TableOf, Text};
 pub use tables::*;
 pub use tagged::{PayloadReader, PayloadWriter, WirePart};
 #[cfg(not(target_os = "solana"))]
 pub use writer::Overflow;
 #[cfg(not(target_os = "solana"))]
 pub(crate) use writer::Writer;
+#[cfg(not(target_os = "solana"))]
+pub use writer::{Buildable, Builder};

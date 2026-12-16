@@ -64,7 +64,7 @@ pub fn check_minor_successor(earlier: &Interface<'_>, later: &Interface<'_>) -> 
         return Err(CompatError::NotSuccessor);
     }
 
-    if earlier.fixed().body.flags != later.fixed().body.flags {
+    if earlier.fixed().flags != later.fixed().flags {
         return Err(CompatError::Flags);
     }
 
