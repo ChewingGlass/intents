@@ -45,6 +45,8 @@ pub(crate) const MLDSA44_VERIFIER: Address = Address::new_from_array([0x84; 32])
 const SYSVAR: Address = pinocchio::sysvars::instructions::INSTRUCTIONS_ID;
 const NOW: u64 = 1_798_000_000;
 const BUDGET: intents_planner::Budget = intents_planner::Budget::MAXIMUM;
+const TEST_BUILDER_NAMED_TWICE_TRANSFER: &str =
+    include_str!("../../../test-builder/fixtures/test-builder-named-twice-transfer.json");
 
 pub(crate) struct Setup {
     pub(crate) svm: LiteSVM,
@@ -527,6 +529,22 @@ fn sends_sol_and_refuses_a_replay() {
     let failed = send(&mut setup.svm, &transaction, &[&setup.payer]).unwrap_err();
     assert_eq!(failed.error, verify_error(VectorTextError::WrongSignature), "{failed}");
     assert_eq!(lamports(&setup.svm, &source), 2 * SOL);
+}
+
+/// The builder names the wallet without the signer role in one instruction, and at a second entry
+/// of the transfer that it signs. The passthrough signs each entry of the wallet, so the registry
+/// accepts the build only when the builder states the signer role at each entry.
+#[test]
+fn a_built_span_signs_each_entry_of_the_wallet() {
+    let mut setup = Setup::new(TEST_BUILDER_NAMED_TWICE_TRANSFER).unwrap();
+    let source = setup.wallet.system_address();
+    setup.svm.airdrop(&source, 3 * SOL).unwrap();
+    let plan = setup.plan("test-builder-named-twice-transfer", source, Address::default(), SOL).unwrap();
+    let transaction = setup.signed(&plan, None).unwrap();
+
+    send(&mut setup.svm, &transaction, &[&setup.payer]).unwrap();
+    assert_eq!(lamports(&setup.svm, &source), 2 * SOL);
+    assert_eq!(lamports(&setup.svm, &setup.recipient), 2 * SOL);
 }
 
 #[test]

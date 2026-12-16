@@ -47,6 +47,9 @@
 //!   registry and the planner refuse one outside a declared slot. The library writes the rent
 //!   payer's address in hashed mode, so a builder can also name that address as an input, such as
 //!   an owner who pays the rent.
+//! - A transaction gives each key one signer role, and a Vector passthrough signs each entry of its
+//!   authority. So the section gives the signer role to each entry of an address that signs at one
+//!   entry of the build, in any instruction.
 //! - [`account::slot`] and [`token::token_slot`] tell an account that a program has not created yet
 //!   from one that it has, by the owner and the data. An address that holds only lamports is not
 //!   created yet, because a create allocates and assigns over the lamports.

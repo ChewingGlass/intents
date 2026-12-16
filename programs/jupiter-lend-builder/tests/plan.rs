@@ -17,6 +17,7 @@ const READONLY: u8 = 0;
 /// The rent-exempt minimum of an account with no data.
 const PREFUNDED_LAMPORTS: u64 = 890_880;
 const WRITABLE: u8 = 1;
+const READONLY_SIGNER: u8 = 2;
 const WRITABLE_SIGNER: u8 = 3;
 
 /// The market accounts of `getDepositContext` and `getWithdrawContext` in `@jup-ag/lend` 0.4.0.
@@ -140,10 +141,11 @@ fn the_deposit_is_the_instruction_of_the_sdk() {
 
     let create = built(&measured.plan).first().unwrap();
     let rent_payer = setup.wallets.fee_payer.pubkey().to_string();
+    // The owner signs the deposit, so it signs at each entry of the build.
     let expected_create = named(&[
         (&rent_payer, WRITABLE_SIGNER),
         (&owner_shares, WRITABLE),
-        (&owner, READONLY),
+        (&owner, READONLY_SIGNER),
         (&jlusdt, READONLY),
         (SYSTEM_PROGRAM, READONLY),
         (TOKEN_PROGRAM, READONLY),

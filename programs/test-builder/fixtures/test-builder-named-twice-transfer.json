@@ -1,0 +1,23 @@
+{
+  "spec": "intents@1",
+  "kind": "implementation",
+  "id": "chewing.glass/test-builder-named-twice-transfer",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "chewing.glass/token.transfer@^1.1",
+  "applies": [{ "value": "{inputs.mint}", "equals": "11111111111111111111111111111111" }, { "value": "{inputs.memo}", "present": false }],
+  "message": "transfer {inputs.amount} SOL from {inputs.from} to {inputs.to}, and name {inputs.from} where it does not sign",
+  "recipe": {
+    "kind": "program",
+    "program": "4nYmBfPS3y66obVLJzRpXZvnj7TjsrLykNj5CWGu4MyS",
+    "accounts": [
+      { "name": "from", "address": "{inputs.from}" },
+      { "name": "to", "address": "{inputs.to}" }
+    ],
+    "data": [
+      { "value": "a4d197167bb0276f", "encoding": "hex" },
+      { "value": "{inputs.amount}", "encoding": "u64le" },
+      { "value": "{builder.bumps}", "encoding": "borsh" }
+    ]
+  }
+}

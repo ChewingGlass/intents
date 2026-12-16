@@ -27,4 +27,16 @@ pub mod test_builder {
     pub fn build_paid_transfer_v1(ctx: &mut Context<BuildTransferV1>, args: BuildTransferV1Args<'_>) -> Result<()> {
         instructions::transfer::build_paid_transfer(ctx, args)
     }
+
+    /// A transfer that also names `from` where it does not sign.
+    pub fn build_named_twice_transfer_v1(
+        ctx: &mut Context<BuildTransferV1>,
+        args: BuildTransferV1Args<'_>,
+    ) -> Result<()> {
+        instructions::named_twice::build_named_twice_transfer(ctx, args)
+    }
+
+    pub fn note_v1(_ctx: &mut Context<NoteV1>) -> Result<()> {
+        Ok(())
+    }
 }

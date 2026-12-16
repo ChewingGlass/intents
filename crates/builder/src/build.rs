@@ -74,6 +74,11 @@ impl<'a> Build<'a> {
             (Mode::Hashed { rent_payer: *rent_payer.address() }, extra_accounts)
         };
 
+        let rent_payer = match mode {
+            Mode::Staged { .. } => RENT_PAYER,
+            Mode::Hashed { rent_payer } => rent_payer,
+        };
+
         let bumps = match mode {
             Mode::Staged { .. } if !bumps.is_empty() => return Err(BuildError::WrongBumps),
             Mode::Staged { .. } => StatedBytes::Found(Vec::new()),
@@ -85,7 +90,7 @@ impl<'a> Build<'a> {
             extra_accounts,
             returned: 0,
             requested: Vec::new(),
-            section: Section::default(),
+            section: Section::new(rent_payer),
             outputs: Vec::new(),
             bumps,
         })
@@ -170,12 +175,7 @@ impl<'a> Build<'a> {
             return Err(BuildError::AfterRequest);
         }
 
-        let rent_payer = match &self.mode {
-            Mode::Staged { .. } => RENT_PAYER,
-            Mode::Hashed { rent_payer } => *rent_payer,
-        };
-
-        self.section.push(program, accounts, data, &rent_payer)
+        self.section.push(program, accounts, data)
     }
 
     /// Adds to the interface's outputs, which the builder writes in order, in borsh.

@@ -59,6 +59,6 @@ pub(crate) fn build_paid_transfer(ctx: &mut Context<BuildTransferV1>, args: Buil
     Ok(build.finish()?)
 }
 
-fn transfer_data(lamports: u64) -> Vec<u8> {
+pub(crate) fn transfer_data(lamports: u64) -> Vec<u8> {
     [&SYSTEM_TRANSFER.to_le_bytes()[..], &lamports.to_le_bytes()].concat()
 }
