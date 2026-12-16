@@ -14,8 +14,16 @@ pub struct FieldLayout {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Form {
     Value,
-    Text { max: usize },
-    Table { entry: &'static str, entry_size: usize, max: usize, owned_by: Option<&'static str> },
+    Text {
+        max: usize,
+    },
+    Table {
+        entry: &'static str,
+        entry_size: usize,
+        entry_fields: &'static [super::EntryField],
+        max: usize,
+        owned_by: Option<&'static str>,
+    },
 }
 
 impl FieldLayout {
@@ -24,27 +32,38 @@ impl FieldLayout {
     }
 }
 
-/// One line for each field: its offset, size, name and form.
+/// One line for each field: its offset, size, name and form. Each entry field of a table
+/// follows the table, indented, with its offset in the entry.
 #[cfg(not(target_os = "solana"))]
 pub fn describe(layout: &[FieldLayout]) -> alloc::string::String {
     use alloc::format;
+    use alloc::string::String;
 
     layout
         .iter()
         .map(|field| {
             let form = match field.form {
-                Form::Value => alloc::string::String::from("value"),
+                Form::Value => String::from("value"),
                 Form::Text { max } => format!("text, max {max} bytes"),
-                Form::Table { entry, entry_size, max, owned_by: None } => {
+                Form::Table { entry, entry_size, max, owned_by: None, .. } => {
                     format!("table of {entry} ({entry_size} bytes), max {max}")
                 }
-                Form::Table { entry, entry_size, max, owned_by: Some(owner) } => {
+                Form::Table { entry, entry_size, max, owned_by: Some(owner), .. } => {
                     format!("table of {entry} ({entry_size} bytes), max {max}, owned by {owner}")
                 }
             };
             let hint = if field.hint { ", hint" } else { "" };
+            let entry_fields: String = match field.form {
+                Form::Table { entry_fields, .. } => entry_fields
+                    .iter()
+                    .map(|entry| {
+                        format!("         {:>3} {:>3} {}: {}\n", entry.offset, entry.size, entry.name, entry.ty)
+                    })
+                    .collect(),
+                Form::Value | Form::Text { .. } => String::new(),
+            };
 
-            format!("{:>4} {:>3} {}: {form}{hint}\n", field.offset, field.size, field.name)
+            format!("{:>4} {:>3} {}: {form}{hint}\n{entry_fields}", field.offset, field.size, field.name)
         })
         .collect()
 }

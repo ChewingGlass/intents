@@ -5,6 +5,7 @@
 //! An event layout is a borsh layout of scalar fields, each of a type in the event types table. A
 //! binding names a field by its name.
 
+use crate::Entry;
 use bytemuck::{Pod, Zeroable};
 
 #[cfg(not(target_os = "solana"))]
@@ -29,7 +30,7 @@ pub struct EventLayout<'a> {
 /// An Anchor event: `discriminator` then the fields in borsh. `program` is an address or an input,
 /// and only an event that this program printed or emitted counts.
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Entry)]
 pub struct EventV1 {
     pub name: Text,
     pub program: crate::layout::Checked<ValueRef, 2>,
@@ -38,7 +39,7 @@ pub struct EventV1 {
 }
 
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Entry)]
 pub struct EventFieldV1 {
     pub name: Text,
     /// An index of the event types table.
@@ -47,7 +48,7 @@ pub struct EventFieldV1 {
 
 /// `payload[0]` is the field's `BaseType`. The other bytes are zero.
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Entry)]
 pub struct EventTypeV1 {
     pub kind: u8,
     pub payload: [u8; 3],
@@ -56,7 +57,7 @@ pub struct EventTypeV1 {
 /// A landed output of the interface, by index, and where its value comes from. `payload` holds the
 /// source's data, laid out as `LandedSource` reads it.
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Entry)]
 pub struct LandedV1 {
     pub output: u8,
     pub kind: u8,
@@ -65,7 +66,7 @@ pub struct LandedV1 {
 
 /// An outcome matches an event whose field at `path` holds `value`.
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Entry)]
 pub struct EventFilterV1 {
     pub path: Text,
     pub value: crate::layout::Checked<ValueRef, 2>,
@@ -74,7 +75,7 @@ pub struct EventFilterV1 {
 /// A terminal outcome of a flow, such as `fulfilled`. An event that a transaction after the flow's
 /// last landed step emitted, and whose fields match `filters`, ends the flow with this outcome.
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Entry)]
 pub struct OutcomeV1 {
     pub name: Text,
     pub event: Index<Events>,

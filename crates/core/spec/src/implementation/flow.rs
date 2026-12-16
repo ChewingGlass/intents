@@ -1,6 +1,7 @@
 //! A flow recipe (`DESIGN.md`, 4.19): steps that each name an interface, and the outcomes that
 //! end the flow.
 
+use crate::Entry;
 use bytemuck::{Pod, Zeroable};
 
 use super::view::Implementation;
@@ -20,7 +21,7 @@ pub struct DocumentRefV1 {
 /// An input of a step's interface, by name, and its value. A step lists its interface's inputs in
 /// order.
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Entry)]
 pub struct StepInputV1 {
     pub name: Text,
     pub value: crate::layout::Checked<ValueRef, 2>,
@@ -28,7 +29,7 @@ pub struct StepInputV1 {
 
 /// The version of each id is the lowest that the step accepts, as for `implements`.
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Entry)]
 pub struct StepV1 {
     pub name: Text,
     pub interface: DocumentRefV1,

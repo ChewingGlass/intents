@@ -12,6 +12,7 @@
 //! `crate::`, so only that crate can use it.
 
 mod emit;
+mod entry;
 mod model;
 
 use proc_macro::TokenStream;
@@ -25,4 +26,11 @@ pub fn document(arguments: TokenStream, item: TokenStream) -> TokenStream {
         Ok(document) => emit::document(&document, item).into(),
         Err(error) => error.to_compile_error().into(),
     }
+}
+
+#[proc_macro_derive(Entry)]
+pub fn derive_entry(item: TokenStream) -> TokenStream {
+    let item = parse_macro_input!(item as DeriveInput);
+
+    entry::entry(&item).unwrap_or_else(syn::Error::into_compile_error).into()
 }

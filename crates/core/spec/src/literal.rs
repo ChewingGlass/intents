@@ -1,3 +1,4 @@
+use crate::Entry;
 use bytemuck::{Pod, Zeroable};
 
 use crate::layout::Checked;
@@ -6,7 +7,7 @@ use crate::{SpecError, Text, ValueType};
 /// A literal value that a `ValueRef::Literal` names. `bytes` hold the value in
 /// `borsh`.
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Entry)]
 pub struct LiteralV1 {
     pub value_type: Checked<ValueType, 2>,
     pub bytes: Text,

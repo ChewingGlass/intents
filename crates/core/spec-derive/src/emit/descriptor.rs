@@ -38,6 +38,7 @@ pub fn descriptor(document: &Document) -> TokenStream {
                     crate::layout::Form::Table {
                         entry: #entry_name,
                         entry_size: core::mem::size_of::<#entry>(),
+                        entry_fields: <#entry as crate::layout::Entry>::FIELDS,
                         max: #max,
                         owned_by: #owned_by,
                     }

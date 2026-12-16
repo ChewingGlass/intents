@@ -2,6 +2,7 @@
 //! default that the person can change, or a fresh key. No one signs them and no check reads them,
 //! because the postconditions bound every value whatever its source.
 
+use crate::Entry;
 use bytemuck::{CheckedBitPattern, NoUninit, Pod, Zeroable};
 
 use super::view::Interface;
@@ -21,7 +22,7 @@ use crate::{Text, ValueRef};
 /// A read interface that the client runs before it plans, by name. `interface` names the lowest
 /// version that it accepts, as `implements` does.
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Entry)]
 pub struct InterfaceReadV1 {
     pub name: Text,
     pub interface: DocumentRefV1,
@@ -30,7 +31,7 @@ pub struct InterfaceReadV1 {
 
 /// An input of the read interface, by name, bound to an input of this interface or a literal.
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Entry)]
 pub struct ReadInputV1 {
     pub name: Text,
     pub value: Checked<ValueRef, 2>,
@@ -38,7 +39,7 @@ pub struct ReadInputV1 {
 
 /// The source of input `input`.
 #[repr(C)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Pod, Zeroable, Entry)]
 pub struct SourcedInputV1 {
     pub input: Index<Inputs>,
     pub source: Checked<InputSource, 7>,

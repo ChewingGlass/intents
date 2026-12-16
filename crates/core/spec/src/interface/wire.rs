@@ -1,5 +1,6 @@
 //! The entries of an interface's tables, and their decoders.
 
+use crate::Entry;
 use bytemuck::{CheckedBitPattern, NoUninit, Pod, Zeroable};
 
 use crate::layout::{wire_flags, Checked, Index, Inputs, Outputs, Zero, Zero2};
@@ -84,7 +85,7 @@ pub enum Rank {
 /// A value that the intent reports after its transaction lands, such as the shares that a deposit
 /// minted. It is an accounting value: no check bounds it, so no postcondition or plan message names it.
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Entry)]
 pub struct LandedOutputV1 {
     pub name: Text,
     pub value_type: Checked<ValueType, 2>,
@@ -92,7 +93,7 @@ pub struct LandedOutputV1 {
 }
 
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Entry)]
 pub struct InputV1 {
     pub name: Text,
     pub value_type: Checked<ValueType, 2>,
@@ -101,7 +102,7 @@ pub struct InputV1 {
 }
 
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Entry)]
 pub struct OutputV1 {
     pub name: Text,
     pub value_type: Checked<ValueType, 2>,
@@ -201,7 +202,7 @@ impl OutputV1 {
 /// The kind of the suggestions for one input, such as `kamino.vault`, or the kind of one output,
 /// such as a multisig that the intent creates.
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Entry)]
 pub struct InputKindV1 {
     pub of: Checked<InputOrOutput, 2>,
     pub kind: Text,

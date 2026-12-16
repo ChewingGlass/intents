@@ -2,6 +2,7 @@
 //! index names the table that it points into by a marker type, so a reader cannot read another
 //! table through it. Two tables can hold the same entry type, such as the seeds and the segments.
 
+use crate::Entry;
 use core::marker::PhantomData;
 
 use bytemuck::{Pod, Zeroable};
@@ -44,7 +45,7 @@ pub struct Index<M> {
 
 /// Bytes of the document's pool, such as a name, a template or a literal.
 #[repr(transparent)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Pod, Zeroable, Entry)]
 pub struct Text {
     raw: PoolRefV1,
 }

@@ -3,6 +3,7 @@
 //! that pays the intent's rent. A reader builds the stated intent with that payer and compares the
 //! hash. No check reads the declaration, because a vote builds its witness again.
 
+use crate::Entry;
 use bytemuck::{Pod, Zeroable};
 
 use crate::layout::{Index, Outputs};
@@ -15,7 +16,7 @@ use crate::{repeat::repeated_after, BaseType, SpecError, ValueType};
 /// Output `output` builds the instructions whose hash output `builds` holds, when output
 /// `rent_payer` pays its rent. Each is an index into the interface's outputs.
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Entry)]
 pub struct IntentCheckV1 {
     pub output: Index<Outputs>,
     pub builds: Index<Outputs>,

@@ -1,5 +1,6 @@
 //! The implementation document as it is stored: the fixed part, the entry types, and their codes.
 
+use crate::Entry;
 use bytemuck::{Pod, Zeroable};
 
 use super::shielded::ShieldedV1;
@@ -204,7 +205,7 @@ pub struct ImplementationDocV1 {
 }
 
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Entry)]
 pub struct AppliesV1 {
     pub kind: u8,
     pub value: crate::layout::Checked<ValueRef, 2>,
@@ -236,7 +237,7 @@ pub const EXTENSION_BYTES: u8 = 2;
 
 /// `payload` holds the source data, laid out as `AddressSource` reads it.
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Entry)]
 pub struct AccountV1 {
     pub name: Text,
     pub flags: u8,
@@ -247,7 +248,7 @@ pub struct AccountV1 {
 /// One entry of the segments table or the seeds table. `payload` holds the source data, laid out
 /// as `Segment` reads it.
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Entry)]
 pub struct SegmentV1 {
     pub source: u8,
     pub encoding: u8,
@@ -255,7 +256,7 @@ pub struct SegmentV1 {
 }
 
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Entry)]
 pub struct InstructionV1 {
     pub program: Index<Accounts>,
     pub accounts: Range<InstructionAccounts>,
@@ -263,7 +264,7 @@ pub struct InstructionV1 {
 }
 
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Entry)]
 pub struct OutputBindingV1 {
     /// An output of the interface.
     pub output: u8,

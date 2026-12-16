@@ -3,6 +3,7 @@
 //! signs them, and no check reads them, because `begin_intent` builds the witness and compares it
 //! with the output.
 
+use crate::Entry;
 use bytemuck::{Pod, Zeroable};
 
 #[cfg(not(target_os = "solana"))]
@@ -15,7 +16,7 @@ use crate::{repeat::repeated_after, BaseType, SpecError, ValueType};
 /// The witness of output `output` is output `intent` of read `read`, by the name of one of the read
 /// interface's outputs.
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Entry)]
 pub struct WitnessSourceV1 {
     pub output: Index<Outputs>,
     pub read: Index<Reads>,

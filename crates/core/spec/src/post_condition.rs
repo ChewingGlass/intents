@@ -1,3 +1,4 @@
+use crate::Entry;
 use bytemuck::{CheckedBitPattern, NoUninit, Pod, Zeroable};
 
 use crate::code::wire_code;
@@ -259,7 +260,7 @@ pub enum PostCondition {
 const _: () = assert!(core::mem::size_of::<PostCondition>() == 9);
 
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Entry)]
 pub struct PostConditionV1 {
     pub condition: Checked<PostCondition, 9>,
 }

@@ -6,6 +6,7 @@
 //! A node names only nodes before it, so one pass in order evaluates every node. `And`, `Or` and
 //! `Ensure` let a read refuse inputs that it cannot price.
 
+use crate::Entry;
 use bytemuck::{Pod, Zeroable};
 
 use super::view::Implementation;
@@ -21,7 +22,7 @@ use crate::{
 };
 
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Entry)]
 pub struct ComputeNodeV1 {
     pub op: u8,
     /// The type of a field. Zero for every other node.

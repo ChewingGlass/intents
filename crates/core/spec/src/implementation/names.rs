@@ -5,6 +5,7 @@
 //! template that names only inputs. A program that renders the message derives each address itself,
 //! so a label comes from the approved document and never from the caller.
 
+use crate::Entry;
 use bytemuck::{Pod, Zeroable};
 
 use super::account::AddressSource;
@@ -14,7 +15,7 @@ use crate::{SpecError, Text};
 
 /// `source` and `payload` hold the address as an account's do (`AccountV1`).
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Entry)]
 pub struct NameV1 {
     pub label: Text,
     pub source: u8,

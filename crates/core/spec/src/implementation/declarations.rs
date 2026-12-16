@@ -8,6 +8,7 @@
 //! The registry and the planner read both from the approved implementation that they verify. The
 //! rent cap still bounds what a payer spends in any slot.
 
+use crate::Entry;
 use bytemuck::{Pod, Zeroable};
 
 use super::view::Implementation;
@@ -27,7 +28,7 @@ pub const KEY_BYTES: u16 = 32;
 /// `data_prefix`. `program` is an address or an account. The accounts that the instruction funds
 /// may hold at most `prefund_lamports` together above their rent-exempt minimums.
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Entry)]
 pub struct FunderSlotV1 {
     pub program: crate::layout::Checked<ValueRef, 2>,
     pub account: u8,
@@ -39,7 +40,7 @@ pub struct FunderSlotV1 {
 /// long when `data_len` is not zero. `name` is what a guarantee calls the kind, such as `Kamino
 /// obligation`.
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Entry)]
 pub struct AccountKindV1 {
     pub name: Text,
     pub owner: crate::layout::Checked<ValueRef, 2>,
@@ -51,7 +52,7 @@ pub struct AccountKindV1 {
 /// A 32-byte key at `offset`. A `tag` that is not empty sits just before the key, and the key is
 /// set only when the tag is there, as with a `COption`.
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Entry)]
 pub struct AuthorityV1 {
     pub offset: PodU16,
     pub tag: Text,

@@ -6,6 +6,7 @@
 //! Nobody signs a binding, and no check reads it. The postconditions bound every value that a read
 //! fills.
 
+use crate::Entry;
 use bytemuck::{Pod, Zeroable};
 
 use super::flow::DocumentRefV1;
@@ -22,7 +23,7 @@ use crate::{
 /// `read` names a read of the interface. `implementation` names the lowest version that it accepts,
 /// as `implements` does.
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Entry)]
 pub struct ReadBindingV1 {
     pub read: Text,
     pub implementation: DocumentRefV1,

@@ -7,6 +7,7 @@
 //! `ValueRef::ImplementationInput` names one by its place in the implementation's table, so a
 //! later interface minor that adds an input moves no implementation input.
 
+use crate::Entry;
 use bytemuck::{Pod, Zeroable};
 
 use super::view::Implementation;
@@ -22,7 +23,7 @@ use crate::{BaseType, InputFlags, InputV1, Placeholder, SpecError, Text};
 
 /// The kind of the suggestions for implementation input `input`, such as `pool`.
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Entry)]
 pub struct ImplementationInputKindV1 {
     pub input: Index<ImplementationInputs>,
     pub kind: Text,
