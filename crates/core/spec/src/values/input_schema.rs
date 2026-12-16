@@ -19,6 +19,14 @@ pub struct InputField<'a> {
     pub position: Index<IntentInputs>,
 }
 
+impl<'a> InputField<'a> {
+    fn at(declaration: &'a InputV1, name: &'a [u8], position: usize) -> Result<Self, SpecError> {
+        let position = Index::new(u8::try_from(position).map_err(|_| SpecError::OutOfBounds)?);
+
+        Ok(Self { declaration, name, position })
+    }
+}
+
 impl<'a> InputSchema<'a> {
     pub fn new(interface: Interface<'a>, implementation: Implementation<'a>) -> Self {
         Self { interface, implementation }
@@ -46,18 +54,18 @@ impl<'a> InputSchema<'a> {
 
     /// The input that `value` names. Any source other than an input is `BadIndex`.
     pub fn field(&self, value: ValueRef) -> Result<InputField<'a>, SpecError> {
-        let (declaration, name, position) = match value {
+        match value {
             ValueRef::Input(input) => {
                 let declaration = self.interface.entry(input)?;
 
-                (declaration, self.interface.text(declaration.name)?, usize::from(input))
+                InputField::at(declaration, self.interface.text(declaration.name)?, usize::from(input))
             }
             ValueRef::ImplementationInput(input) => {
                 let declaration = self.implementation.entry(input)?;
                 let interface_inputs = self.interface.inputs()?.len();
                 let position = interface_inputs.checked_add(usize::from(input)).ok_or(SpecError::OutOfBounds)?;
 
-                (declaration, self.implementation.text(declaration.name)?, position)
+                InputField::at(declaration, self.implementation.text(declaration.name)?, position)
             }
             ValueRef::None(_)
             | ValueRef::Output(_)
@@ -70,11 +78,8 @@ impl<'a> InputSchema<'a> {
             | ValueRef::Bumps(_)
             | ValueRef::IntentInterface(_)
             | ValueRef::IntentImplementation(_)
-            | ValueRef::StatedBuild(_) => return Err(SpecError::BadIndex),
-        };
-        let position = Index::new(u8::try_from(position).map_err(|_| SpecError::OutOfBounds)?);
-
-        Ok(InputField { declaration, name, position })
+            | ValueRef::StatedBuild(_) => Err(SpecError::BadIndex),
+        }
     }
 
     /// The borsh bytes that `intent` holds for the input that `value` names.

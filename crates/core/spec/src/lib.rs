@@ -66,11 +66,11 @@ pub use error::SpecError;
 #[cfg(not(target_os = "solana"))]
 pub use implementation::{check_flow_guarantees, FlowDocuments, GuaranteeError, StepDocuments};
 pub use implementation::{
-    check_step_binding, key_fits_after_tag, kind_name_fits, AddressSource, Applies, AppliesKind, BindingError,
-    CheckedInputs, ComputeNode, DeclaredFlowTier, DerivedStepIntent, Encoding, EventType, Implementation, LandedSource,
-    NameAddress, RecipeKind, Segment, ShieldedEntry, ShieldedProtocol, StatedSigners, StepBinding, StepVersions,
-    KEY_BYTES, MAX_DISCRIMINATOR_BYTES, MAX_KIND_NAME_BYTES, MAX_MATCH_BYTES, MAX_TAG_BYTES, PATH_SEPARATOR,
-    RECOVERY_BIT,
+    check_step_binding, key_fits_after_tag, kind_name_fits, AccountPosition, AddressSource, Applies, AppliesKind,
+    BindingError, CheckedInputs, ComputeNode, DeclaredFlowTier, DerivedStepIntent, Encoding, EventType, Implementation,
+    LandedSource, NameAddress, RecipeKind, Segment, ShieldedEntry, ShieldedProtocol, StatedSigners, StepBinding,
+    StepVersions, KEY_BYTES, MAX_DISCRIMINATOR_BYTES, MAX_KIND_NAME_BYTES, MAX_MATCH_BYTES, MAX_TAG_BYTES,
+    PATH_SEPARATOR, RECOVERY_BIT,
 };
 #[cfg(not(target_os = "solana"))]
 pub use implementation::{BinaryNode, BinaryOp, EventLayout, LocatedField};

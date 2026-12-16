@@ -79,7 +79,7 @@ impl<'s> Names<'s> {
             Some(index) if self.landed.iter().any(|known| known == name) => {
                 let index = crate::limits::fit_u8(index, pointer, "landed outputs", sink)?;
 
-                Some(intents_spec::Placeholder::Landed(index).to_string())
+                Some(intents_spec::Placeholder::Landed(intents_spec::Index::new(index)).to_string())
             }
             Some(_) => {
                 sink.push(

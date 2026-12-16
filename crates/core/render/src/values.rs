@@ -6,7 +6,7 @@ use alloc::vec::Vec;
 
 use intents_engine::{Chain, Recipe};
 use intents_spec::values::mint::{mint_decimals, MintAccount, NATIVE_MINT};
-use intents_spec::wire::Inputs;
+use intents_spec::wire::{ImplementationInputs, Inputs, Outputs};
 use intents_spec::OutputV1;
 use intents_spec::{Address, AmountUnit, BaseType, Index, PayerRole, SpecError, ValueRef, ValueType};
 
@@ -62,19 +62,19 @@ impl<'r, 'a, C> Values<'r, 'a, C> {
 
 impl<'r, C: Chain> Values<'r, '_, C> {
     /// An input of the implementation. It has no amount display.
-    pub fn implementation_input(&self, index: u8) -> Result<Typed<'r>, RenderError> {
-        let value = ValueRef::ImplementationInput(Index::new(index));
+    pub fn implementation_input(&self, index: Index<ImplementationInputs>) -> Result<Typed<'r>, RenderError> {
+        let value = ValueRef::ImplementationInput(index);
         let value_type = self.recipe.schema().field(value)?.declaration.value_type()?;
 
         Ok(Typed { value: self.input_value(value)?, base: value_type.base, decimals: None })
     }
 
-    pub fn input(&self, index: u8) -> Result<Typed<'r>, RenderError> {
+    pub fn input(&self, index: Index<Inputs>) -> Result<Typed<'r>, RenderError> {
         let inputs = self.recipe.interface().inputs()?;
         let input = inputs.get(usize::from(index)).ok_or(SpecError::BadIndex)?;
         let value_type = input.value_type()?;
 
-        if self.unbound.checked_shr(u32::from(index)).is_some_and(|bits| bits & 1 == 1) {
+        if self.unbound.checked_shr(u32::from(u8::from(index))).is_some_and(|bits| bits & 1 == 1) {
             return Ok(Typed { value: Value::Unbound, base: BaseType::String, decimals: None });
         }
 
@@ -84,15 +84,14 @@ impl<'r, C: Chain> Values<'r, '_, C> {
             return Ok(Typed { value: Value::Text(message), base: BaseType::StatedIntent, decimals: None });
         }
 
-        let value = Reader(self.recipe.intent().input(Index::<Inputs>::new(index).into())?)
-            .read(value_type, input.optional())?;
+        let value = Reader(self.recipe.intent().input(index.into())?).read(value_type, input.optional())?;
         let decimals = self.unit_decimals(input.amount_mint()?)?;
 
         Ok(Typed { value, base: value_type.base, decimals })
     }
 
     /// An intent output reads as its witness's message.
-    pub fn output(&self, index: u8) -> Result<Typed<'r>, RenderError> {
+    pub fn output(&self, index: Index<Outputs>) -> Result<Typed<'r>, RenderError> {
         let mut reader = Reader(self.outputs);
         let mut intents = self.intents.iter();
         let outputs = self.recipe.interface().outputs()?;
@@ -121,7 +120,7 @@ impl<'r, C: Chain> Values<'r, '_, C> {
     pub fn address(&self, value: ValueRef) -> Result<Address, RenderError> {
         let typed = match value {
             ValueRef::Input(_) | ValueRef::ImplementationInput(_) => self.input_value(value)?,
-            ValueRef::Output(output) => self.output(output.into())?.value,
+            ValueRef::Output(output) => self.output(output)?.value,
             ValueRef::Payer(PayerRole::Fee) => Value::Address(*self.recipe.payers().fee),
             ValueRef::Payer(PayerRole::Rent) => Value::Address(*self.recipe.payers().rent),
             ValueRef::Account(account) => Value::Address(*self.recipe.address(account).ok_or(RenderError::Unresolved)?),
@@ -177,7 +176,7 @@ impl<'r, C: Chain> Values<'r, '_, C> {
     pub fn integer(&self, value: ValueRef) -> Result<u128, RenderError> {
         let typed = match value {
             ValueRef::Input(_) | ValueRef::ImplementationInput(_) => self.input_value(value)?,
-            ValueRef::Output(output) => self.output(output.into())?.value,
+            ValueRef::Output(output) => self.output(output)?.value,
             ValueRef::None(_)
             | ValueRef::Payer(_)
             | ValueRef::Account(_)

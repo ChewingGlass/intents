@@ -327,7 +327,7 @@ impl Part<'_> {
             let binding = intents_spec::StepBinding {
                 flow: step_of.flow,
                 flow_intent: step_of.flow_intent,
-                step: step_of.step,
+                step: intents_spec::Index::new(step_of.step),
                 recovery: false,
                 fee_payer: &payer,
                 rent_payer: &payer,

@@ -297,11 +297,11 @@ impl<C: Chain> Context<'_, C> {
     }
 
     /// The address of the stated intent's signer at `position`: the program address of the declared
-    /// seeds and the byte `first + position`.
+    /// seeds and the byte `first_signer_seed + position`.
     #[cfg(not(target_os = "solana"))]
     pub(crate) fn stated_signer(&self, signers: StatedSigners, position: u8) -> Result<Address, EngineError> {
         let seeds = self.documents.implementation.seeds_in(signers.seeds)?;
-        let index = [signers.first.checked_add(position).ok_or(EngineError::BadStatedSigner)?];
+        let index = [signers.first_signer_seed.checked_add(position).ok_or(EngineError::BadStatedSigner)?];
         let mut parts = [Bytes::EMPTY; MAX_SEEDS];
         let count = seeds.len().checked_add(1).ok_or(EngineError::BadStatedSigner)?;
         let parts = parts.get_mut(..count).ok_or(EngineError::BadStatedSigner)?;

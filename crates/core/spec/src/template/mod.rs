@@ -17,6 +17,7 @@ pub mod unambiguous;
 use core::fmt;
 
 use crate::template::text::signable_literal;
+use crate::wire::{Accounts, ImplementationInputs, Inputs, LandedOutputs, Outputs};
 use crate::{Index, SpecError, ValueRef};
 
 /// The placeholders that a template's place can name, beside inputs and outputs.
@@ -61,12 +62,12 @@ pub enum PayerRole {
 /// landed output 1, and `{e.amounts.shares}` a field of a condition's event.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Placeholder<'t> {
-    Input(u8),
-    ImplementationInput(u8),
-    Output(u8),
+    Input(Index<Inputs>),
+    ImplementationInput(Index<ImplementationInputs>),
+    Output(Index<Outputs>),
     Payer(PayerRole),
-    Account(u8),
-    Landed(u8),
+    Account(Index<Accounts>),
+    Landed(Index<LandedOutputs>),
     Event(&'t str),
 }
 
@@ -257,12 +258,12 @@ impl<'t> Placeholder<'t> {
         let index = decimal(digits)?;
 
         match letter {
-            b'i' => Ok(Self::Input(index)),
-            b'x' => Ok(Self::ImplementationInput(index)),
-            b'o' => Ok(Self::Output(index)),
+            b'i' => Ok(Self::Input(Index::new(index))),
+            b'x' => Ok(Self::ImplementationInput(Index::new(index))),
+            b'o' => Ok(Self::Output(Index::new(index))),
             b'p' => PayerRole::from_index(index).map(Self::Payer),
-            b'a' => Ok(Self::Account(index)),
-            b'l' => Ok(Self::Landed(index)),
+            b'a' => Ok(Self::Account(Index::new(index))),
+            b'l' => Ok(Self::Landed(Index::new(index))),
             _ => Err(SpecError::BadText),
         }
     }
@@ -270,11 +271,11 @@ impl<'t> Placeholder<'t> {
     /// The value that the placeholder names, or `None` for a landed output or an event field.
     pub fn value(&self) -> Option<ValueRef> {
         match *self {
-            Self::Input(input) => Some(ValueRef::Input(Index::new(input))),
-            Self::ImplementationInput(input) => Some(ValueRef::ImplementationInput(Index::new(input))),
-            Self::Output(output) => Some(ValueRef::Output(Index::new(output))),
+            Self::Input(input) => Some(ValueRef::Input(input)),
+            Self::ImplementationInput(input) => Some(ValueRef::ImplementationInput(input)),
+            Self::Output(output) => Some(ValueRef::Output(output)),
             Self::Payer(role) => Some(ValueRef::Payer(role)),
-            Self::Account(account) => Some(ValueRef::Account(Index::new(account))),
+            Self::Account(account) => Some(ValueRef::Account(account)),
             Self::Landed(_) | Self::Event(_) => None,
         }
     }
@@ -305,11 +306,11 @@ impl TryFrom<ValueRef> for Placeholder<'static> {
 
     fn try_from(value: ValueRef) -> Result<Self, Self::Error> {
         match value {
-            ValueRef::Input(input) => Ok(Self::Input(input.into())),
-            ValueRef::ImplementationInput(input) => Ok(Self::ImplementationInput(input.into())),
-            ValueRef::Output(output) => Ok(Self::Output(output.into())),
+            ValueRef::Input(input) => Ok(Self::Input(input)),
+            ValueRef::ImplementationInput(input) => Ok(Self::ImplementationInput(input)),
+            ValueRef::Output(output) => Ok(Self::Output(output)),
             ValueRef::Payer(role) => Ok(Self::Payer(role)),
-            ValueRef::Account(account) => Ok(Self::Account(account.into())),
+            ValueRef::Account(account) => Ok(Self::Account(account)),
             ValueRef::None(_)
             | ValueRef::Address(_)
             | ValueRef::ImplementationAddress(_)
@@ -327,12 +328,12 @@ impl TryFrom<ValueRef> for Placeholder<'static> {
 impl fmt::Display for Placeholder<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Input(index) => write!(f, "{{i{index}}}"),
-            Self::ImplementationInput(index) => write!(f, "{{x{index}}}"),
-            Self::Output(index) => write!(f, "{{o{index}}}"),
+            Self::Input(index) => write!(f, "{{i{}}}", u8::from(*index)),
+            Self::ImplementationInput(index) => write!(f, "{{x{}}}", u8::from(*index)),
+            Self::Output(index) => write!(f, "{{o{}}}", u8::from(*index)),
             Self::Payer(role) => write!(f, "{{p{}}}", role.index()),
-            Self::Account(index) => write!(f, "{{a{index}}}"),
-            Self::Landed(index) => write!(f, "{{l{index}}}"),
+            Self::Account(index) => write!(f, "{{a{}}}", u8::from(*index)),
+            Self::Landed(index) => write!(f, "{{l{}}}", u8::from(*index)),
             Self::Event(path) => write!(f, "{{e.{path}}}"),
         }
     }
@@ -389,13 +390,13 @@ mod tests {
             parts,
             [
                 TemplatePart::Literal("Send "),
-                TemplatePart::Placeholder(Placeholder::Input(3)),
+                TemplatePart::Placeholder(Placeholder::Input(Index::new(3))),
                 TemplatePart::Literal(" "),
                 TemplatePart::Brace('{'),
                 TemplatePart::Literal("to"),
                 TemplatePart::Brace('}'),
                 TemplatePart::Literal(" "),
-                TemplatePart::Placeholder(Placeholder::Output(0)),
+                TemplatePart::Placeholder(Placeholder::Output(Index::new(0))),
             ]
         );
     }
@@ -410,7 +411,7 @@ mod tests {
                 TemplatePart::Literal("memo"),
                 TemplatePart::OptionalStart,
                 TemplatePart::Literal("; memo "),
-                TemplatePart::Placeholder(Placeholder::Input(4)),
+                TemplatePart::Placeholder(Placeholder::Input(Index::new(4))),
                 TemplatePart::OptionalEnd,
                 TemplatePart::Literal(" "),
                 TemplatePart::Brace('['),
@@ -453,9 +454,9 @@ mod tests {
             assert!(Placeholder::parse(inside).is_err(), "{inside:?}");
         }
 
-        assert_eq!(Placeholder::parse(b"i255"), Ok(Placeholder::Input(255)));
+        assert_eq!(Placeholder::parse(b"i255"), Ok(Placeholder::Input(Index::new(255))));
         assert_eq!(Placeholder::parse(b"p1"), Ok(Placeholder::Payer(PayerRole::Rent)));
-        assert_eq!(Placeholder::parse(b"x1"), Ok(Placeholder::ImplementationInput(1)));
+        assert_eq!(Placeholder::parse(b"x1"), Ok(Placeholder::ImplementationInput(Index::new(1))));
     }
 
     #[test]
@@ -464,18 +465,18 @@ mod tests {
         let input = ValueRef::Input(Index::new(3));
 
         assert_eq!(Placeholder::try_from(interface), Err(SpecError::BadText));
-        assert_eq!(Placeholder::try_from(input), Ok(Placeholder::Input(3)));
+        assert_eq!(Placeholder::try_from(input), Ok(Placeholder::Input(Index::new(3))));
     }
 
     #[test]
     fn a_placeholder_parses_back_from_its_text() {
         let placeholders = [
-            Placeholder::Input(0),
-            Placeholder::Output(255),
+            Placeholder::Input(Index::new(0)),
+            Placeholder::Output(Index::new(255)),
             Placeholder::Payer(PayerRole::Fee),
             Placeholder::Payer(PayerRole::Rent),
-            Placeholder::Account(17),
-            Placeholder::Landed(3),
+            Placeholder::Account(Index::new(17)),
+            Placeholder::Landed(Index::new(3)),
             Placeholder::Event("amounts.shares"),
         ];
 

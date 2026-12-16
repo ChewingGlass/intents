@@ -27,7 +27,7 @@ impl Document<'_, '_> {
         let pda = self.address_source(AddressSource::pda(signers.program, signers.seeds))?;
         let pda = pda.get("pda").cloned().unwrap_or(Value::Null);
 
-        Ok(Some(object([("pda", pda), ("first", Value::from(signers.first.to_string()))])))
+        Ok(Some(object([("pda", pda), ("first", Value::from(signers.first_signer_seed.to_string()))])))
     }
 
     fn funder_slot(&self, slot: &FunderSlotV1) -> Result<Value, DecompileError> {
@@ -36,7 +36,7 @@ impl Document<'_, '_> {
         Ok(sparse_object([
             ("program", Some(Value::from(self.names.value(slot.program.get()?)?))),
             ("dataPrefix", (!data_prefix.is_empty()).then(|| Value::from(hex(data_prefix)))),
-            ("account", Some(Value::from(slot.account.to_string()))),
+            ("account", Some(Value::from(u8::from(slot.account).to_string()))),
             ("prefund", prefund(slot.prefund_lamports.get())),
         ]))
     }

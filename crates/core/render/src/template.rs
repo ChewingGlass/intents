@@ -11,7 +11,7 @@ use intents_engine::Chain;
 use intents_spec::template::text::signable_value;
 use intents_spec::template::PayerRole;
 use intents_spec::values::mint::NATIVE_MINT;
-use intents_spec::{Address, BaseType, Index, Placeholder, Template, TemplatePart};
+use intents_spec::{Address, BaseType, Placeholder, Template, TemplatePart};
 
 use crate::values::{Typed, Value, Values};
 use crate::RenderError;
@@ -87,9 +87,7 @@ impl<C: Chain> Values<'_, '_, C> {
             Placeholder::Output(index) => self.output(index),
             Placeholder::Payer(PayerRole::Fee) => Ok(address(*self.recipe.payers().fee)),
             Placeholder::Payer(PayerRole::Rent) => Ok(address(*self.recipe.payers().rent)),
-            Placeholder::Account(index) => {
-                Ok(address(*self.recipe.address(Index::new(index)).ok_or(RenderError::Unresolved)?))
-            }
+            Placeholder::Account(index) => Ok(address(*self.recipe.address(index).ok_or(RenderError::Unresolved)?)),
             Placeholder::Landed(_) | Placeholder::Event(_) => Err(RenderError::BadTemplate),
         }
     }

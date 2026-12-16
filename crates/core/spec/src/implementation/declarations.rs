@@ -24,6 +24,30 @@ pub const MAX_TAG_BYTES: usize = 4;
 pub const MAX_KIND_NAME_BYTES: usize = 32;
 pub const KEY_BYTES: u16 = 32;
 
+/// The place of an account in the account list of one instruction, from zero. It names no table
+/// of the document, because the instruction is any call of the slot's program.
+#[repr(transparent)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Pod, Zeroable)]
+pub struct AccountPosition(u8);
+
+impl AccountPosition {
+    pub const fn new(position: u8) -> Self {
+        Self(position)
+    }
+}
+
+impl From<AccountPosition> for u8 {
+    fn from(position: AccountPosition) -> Self {
+        position.0
+    }
+}
+
+impl From<AccountPosition> for usize {
+    fn from(position: AccountPosition) -> Self {
+        usize::from(position.0)
+    }
+}
+
 /// A payer may stand at account `account` of an instruction of `program` whose data starts with
 /// `data_prefix`. `program` is an address or an account. The accounts that the instruction funds
 /// may hold at most `prefund_lamports` together above their rent-exempt minimums.
@@ -31,7 +55,7 @@ pub const KEY_BYTES: u16 = 32;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Entry)]
 pub struct FunderSlotV1 {
     pub program: Checked<ValueRef, 2>,
-    pub account: u8,
+    pub account: AccountPosition,
     pub data_prefix: Text,
     pub prefund_lamports: PodU64,
 }

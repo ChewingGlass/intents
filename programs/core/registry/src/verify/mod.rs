@@ -277,7 +277,7 @@ fn check_flow(
     let binding = intents_spec::StepBinding {
         flow,
         flow_intent,
-        step: position & !intents_spec::RECOVERY_BIT,
+        step: intents_spec::Index::new(position & !intents_spec::RECOVERY_BIT),
         recovery: position & intents_spec::RECOVERY_BIT != 0,
         fee_payer: payers.fee,
         rent_payer: payers.rent,

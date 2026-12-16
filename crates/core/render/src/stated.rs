@@ -142,7 +142,7 @@ pub fn stated_step_intent<'s>(
     let derived = DerivedStepIntent {
         flow: Implementation::parse_published(flow)?,
         flow_intent: Intent::parse(flow_intent)?,
-        step: position,
+        step: intents_spec::Index::new(position),
         versions,
     };
     let mut bytes = vec![0; derived.byte_len()?];

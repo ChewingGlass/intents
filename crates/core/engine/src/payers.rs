@@ -6,7 +6,7 @@
 
 #[cfg(not(target_os = "solana"))]
 use intents_spec::builder::PAYER_RENT_PLACEHOLDER;
-use intents_spec::Address;
+use intents_spec::{AccountPosition, Address};
 
 use crate::ASSOCIATED_TOKEN_PROGRAM;
 
@@ -87,7 +87,7 @@ fn skip_seed(bytes: &[u8]) -> Option<&[u8]> {
 pub struct FunderSlot<'d> {
     pub program: Address,
     pub data_prefix: &'d [u8],
-    pub account: u8,
+    pub account: AccountPosition,
     pub prefund_lamports: u64,
 }
 
@@ -145,7 +145,12 @@ mod tests {
     fn a_funder_slot_needs_its_program_its_data_and_its_index() {
         let program = Address([6; 32]);
         let create = [0x30, 0xfa, 0x4e, 0xa8, 0xd0, 0xe2, 0xda, 0xd3, 7];
-        let declared = [FunderSlot { program, data_prefix: &create[..8], account: 3, prefund_lamports: 500 }];
+        let declared = [FunderSlot {
+            program,
+            data_prefix: &create[..8],
+            account: AccountPosition::new(3),
+            prefund_lamports: 500,
+        }];
 
         assert!(is_funder_slot(&[], &SYSTEM_PROGRAM, &[0, 0, 0, 0, 9], 0));
         assert!(is_funder_slot(&[], &SYSTEM_PROGRAM, &[2, 0, 0, 0, 9], 0));

@@ -123,7 +123,7 @@ impl<'a> FlowStep<'a> {
         let binding = StepBinding {
             flow: Implementation::parse(self.implementation)?,
             flow_intent: Intent::parse(self.intent)?,
-            step: self.step,
+            step: intents_spec::Index::new(self.step),
             recovery: self.recovery,
             fee_payer: payers.fee,
             rent_payer: payers.rent,
@@ -152,7 +152,14 @@ impl<'a> FlowStep<'a> {
         let shown = (0u8..).zip(step_private).try_fold(0u64, |shown, (offset, private)| {
             let position = self.step.checked_add(offset).ok_or(PlanError::NotTheFlowStep(self.step))?;
 
-            Ok::<u64, PlanError>(shown | recipe.implementation().shown_flow_inputs(position, self.recovery, *private)?)
+            Ok::<u64, PlanError>(
+                shown
+                    | recipe.implementation().shown_flow_inputs(
+                        intents_spec::Index::new(position),
+                        self.recovery,
+                        *private,
+                    )?,
+            )
         })?;
         let values = Values { unbound: !shown, ..Values::new(&recipe, chain) };
         let recover_publishers = recipe

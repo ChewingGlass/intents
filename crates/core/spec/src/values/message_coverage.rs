@@ -21,7 +21,8 @@ pub fn unprinted_inputs<'a>(
         false => interface.inputs()?,
     };
 
-    let printed = move |index: u8| message.placeholders().any(|found| found == Ok(Placeholder::Input(index)));
+    let printed =
+        move |index: u8| message.placeholders().any(|found| found == Ok(Placeholder::Input(Index::new(index))));
     let fixed = CheckedInputs::of(applies, &[AppliesKind::InputEquals, AppliesKind::InputAbsent]);
     let pinned = move |index: u8| fixed.contains(InputRef::Interface(Index::new(index)));
 

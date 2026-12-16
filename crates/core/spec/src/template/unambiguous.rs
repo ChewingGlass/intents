@@ -8,8 +8,8 @@
 
 use crate::template::text::is_token_byte;
 use crate::{
-    AppliesKind, BaseType, CheckedInputs, Implementation, Index, InputSchema, Interface, Placeholder, SpecError,
-    Template, TemplatePart, ValueRef, ValueType,
+    AppliesKind, BaseType, CheckedInputs, Implementation, InputSchema, Interface, Placeholder, SpecError, Template,
+    TemplatePart, ValueRef, ValueType,
 };
 
 /// How a placeholder's value prints in a message.
@@ -44,8 +44,8 @@ impl Slot {
             Ok((input.value_type()?, input.optional() && !present(value)))
         };
         let (value_type, optional) = match placeholder {
-            Placeholder::Input(index) => input_slot(ValueRef::Input(Index::new(index)))?,
-            Placeholder::ImplementationInput(index) => input_slot(ValueRef::ImplementationInput(Index::new(index)))?,
+            Placeholder::Input(index) => input_slot(ValueRef::Input(index))?,
+            Placeholder::ImplementationInput(index) => input_slot(ValueRef::ImplementationInput(index))?,
             Placeholder::Output(index) => {
                 let outputs = schema.interface.outputs()?;
                 let output = outputs.get(usize::from(index)).copied().ok_or(SpecError::BadIndex)?;

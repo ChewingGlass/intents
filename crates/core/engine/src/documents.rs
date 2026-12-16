@@ -469,7 +469,7 @@ mod tests {
         let binding = StepBinding {
             flow: Implementation::parse(&flow).unwrap(),
             flow_intent: Intent::parse(&flow_intent).unwrap(),
-            step: 0,
+            step: intents_spec::Index::new(0),
             recovery: false,
             fee_payer: &payer,
             rent_payer: &payer,

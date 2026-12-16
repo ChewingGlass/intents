@@ -100,7 +100,7 @@ impl Build<'_, '_> {
         let printed: Vec<u8> = Template::parse(message, TemplateScope::VALUES)
             .map(|template| {
                 let placeholders = template.placeholders().filter_map(|placeholder| match placeholder {
-                    Ok(Placeholder::Input(index)) => Some(index),
+                    Ok(Placeholder::Input(index)) => Some(u8::from(index)),
                     _ => None,
                 });
 

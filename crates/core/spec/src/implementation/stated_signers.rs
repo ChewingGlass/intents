@@ -19,12 +19,12 @@ use crate::{SpecError, ValueRef};
 pub struct StatedSignersV1 {
     pub program: Checked<ValueRef, 2>,
     pub seeds: Range<Seeds>,
-    pub first: u8,
+    pub first_signer_seed: u8,
 }
 
 const _: () = assert!(core::mem::size_of::<StatedSignersV1>() == 5);
 const _: () = assert!(core::mem::offset_of!(StatedSignersV1, seeds) == 2);
-const _: () = assert!(core::mem::offset_of!(StatedSignersV1, first) == 4);
+const _: () = assert!(core::mem::offset_of!(StatedSignersV1, first_signer_seed) == 4);
 const _: () = assert!(core::mem::align_of::<StatedSignersV1>() == 1);
 
 /// A decoded [`StatedSignersV1`].
@@ -32,7 +32,7 @@ const _: () = assert!(core::mem::align_of::<StatedSignersV1>() == 1);
 pub struct StatedSigners {
     pub program: ValueRef,
     pub seeds: Range<Seeds>,
-    pub first: u8,
+    pub first_signer_seed: u8,
 }
 
 impl<'a> Implementation<'a> {
@@ -48,7 +48,7 @@ impl<'a> Implementation<'a> {
             };
         }
 
-        Ok(Some(StatedSigners { program, seeds: doc.seeds, first: doc.first }))
+        Ok(Some(StatedSigners { program, seeds: doc.seeds, first_signer_seed: doc.first_signer_seed }))
     }
 
     /// The program is an address or an account, each seed is a seed of an account, and an account

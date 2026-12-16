@@ -103,7 +103,7 @@ impl<'a> Implementation<'a> {
         let printed = self.message()?.placeholders().fold(0u64, |printed, found| {
             let Ok(Placeholder::ImplementationInput(input)) = found else { return printed };
 
-            printed | 1u64.checked_shl(u32::from(input)).unwrap_or(0)
+            printed | 1u64.checked_shl(u32::from(u8::from(input))).unwrap_or(0)
         });
         let count = u32::try_from(count).map_err(|_| SpecError::OutOfBounds)?;
         let all = 1u64.checked_shl(count).map_or(u64::MAX, |bit| bit.saturating_sub(1));

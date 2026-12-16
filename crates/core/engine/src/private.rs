@@ -42,7 +42,11 @@ pub fn blank_flow_intent(
     recovery: bool,
     step_private: u64,
 ) -> Result<(), EngineError> {
-    blank_inputs(flow_intent, flow_interface, !flow.shown_flow_inputs(position, recovery, step_private)?)
+    blank_inputs(
+        flow_intent,
+        flow_interface,
+        !flow.shown_flow_inputs(intents_spec::Index::new(position), recovery, step_private)?,
+    )
 }
 
 /// Blanks each input in `hidden` in place: every byte becomes 0, except the tag of an optional

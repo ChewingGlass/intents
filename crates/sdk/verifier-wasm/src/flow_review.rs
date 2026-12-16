@@ -165,7 +165,7 @@ fn bind_step(
     let binding = StepBinding {
         flow: requested.implementation,
         flow_intent: requested.outer,
-        step: step.position,
+        step: intents_spec::Index::new(step.position),
         recovery: step.recovery,
         fee_payer: payers.fee,
         rent_payer: payers.rent,

@@ -57,7 +57,10 @@ impl<'d> Defaults<'d> {
 
     fn signer_reads(&self, index: u8) -> bool {
         self.interface.is_read()
-            || self.message.placeholders().any(|placeholder| placeholder == Ok(Placeholder::Input(index)))
+            || self
+                .message
+                .placeholders()
+                .any(|placeholder| placeholder == Ok(Placeholder::Input(intents_spec::Index::new(index))))
     }
 
     /// `depth` bounds a chain of defaults that name other defaults, so a cycle ends.

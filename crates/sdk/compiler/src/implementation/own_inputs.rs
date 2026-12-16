@@ -125,8 +125,9 @@ impl Build<'_, '_> {
     /// spec refuses an implementation that hides one, and this finding says which.
     pub(super) fn check_own_inputs_printed(&mut self, message: &[u8], pointer: &str) {
         let Ok(template) = Template::parse(message, TemplateScope::VALUES) else { return };
-        let printed =
-            |index: u8| template.placeholders().any(|found| found == Ok(Placeholder::ImplementationInput(index)));
+        let printed = |index: u8| {
+            template.placeholders().any(|found| found == Ok(Placeholder::ImplementationInput(Index::new(index))))
+        };
         let unprinted: Vec<String> = self
             .schema
             .own_inputs

@@ -170,7 +170,7 @@ impl<'d> Names<'d> {
     fn placeholder(&self, placeholder: Placeholder<'_>) -> Result<String, DecompileError> {
         match (placeholder, placeholder.value()) {
             (Placeholder::Event(path), _) => Ok(format!("{{event.{path}}}")),
-            (Placeholder::Landed(index), _) => scoped("landed", &self.landed, index),
+            (Placeholder::Landed(index), _) => scoped("landed", &self.landed, u8::from(index)),
             (_, Some(value)) => self.reference(value),
             (_, None) => Err(DecompileError::Spec(SpecError::BadIndex)),
         }

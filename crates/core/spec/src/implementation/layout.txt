@@ -72,7 +72,7 @@
           78   2 inputs: Range<ImplementationReadInputs>
  259   3 funder_slots: table of FunderSlotV1 (15 bytes), max 8
            0   2 program: Checked<ValueRef, 2>
-           2   1 account: u8
+           2   1 account: AccountPosition
            3   4 data_prefix: Text
            7   8 prefund_lamports: PodU64
  262   3 account_kinds: table of AccountKindV1 (14 bytes), max 4

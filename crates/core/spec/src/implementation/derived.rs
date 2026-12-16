@@ -9,7 +9,7 @@ use bytemuck::{Pod, Zeroable};
 use super::flow::StepValue;
 use super::view::Implementation;
 use crate::limits::INTENT_INPUTS;
-use crate::wire::{Builder, DocumentIdV1, SemverV1};
+use crate::wire::{Builder, DocumentIdV1, Index, SemverV1, Steps};
 use crate::{Intent, IntentDoc, SpecError, Text, ValueRef};
 
 const FIXED_LEN: usize = core::mem::size_of::<IntentDoc>();
@@ -48,8 +48,7 @@ impl StepVersions {
 pub struct DerivedStepIntent<'a> {
     pub flow: Implementation<'a>,
     pub flow_intent: Intent<'a>,
-    /// The step's position, from zero.
-    pub step: u8,
+    pub step: Index<Steps>,
     pub versions: StepVersions,
 }
 

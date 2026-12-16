@@ -364,7 +364,7 @@ mod tests {
             let derived = intents_spec::DerivedStepIntent {
                 flow: intents_spec::Implementation::parse(&flow.implementation.bytes).unwrap(),
                 flow_intent: Intent::parse(&flow.bytes).unwrap(),
-                step: position,
+                step: intents_spec::Index::new(position),
                 versions: intents_spec::StepVersions {
                     interface: parsed.interface().version,
                     implementation: parsed.implementation().version,

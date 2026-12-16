@@ -2,7 +2,7 @@
 //! implementation at its position, and each step input is the value that the flow binds to it. The
 //! signer's verifier and `begin_intent` both check it.
 
-use crate::wire::DocumentIdV1;
+use crate::wire::{DocumentIdV1, Steps};
 use crate::{Address, Index, Intent, RecipeKind, SpecError, StepInputV1};
 
 use super::flow::StepValue;
@@ -18,8 +18,7 @@ pub struct StepBinding<'a> {
     pub flow: Implementation<'a>,
     /// The flow's own intent.
     pub flow_intent: Intent<'a>,
-    /// The step's position, from zero.
-    pub step: u8,
+    pub step: Index<Steps>,
     /// The plan is the recovery that the step names, not the step.
     pub recovery: bool,
     pub fee_payer: &'a Address,

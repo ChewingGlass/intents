@@ -99,7 +99,7 @@ impl<'a> Interface<'a> {
     fn check_display_coverage(&self) -> Result<(), SpecError> {
         let bit = |index: u8| 1u64.checked_shl(u32::from(index)).unwrap_or(0);
         let shown = self.display()?.placeholders().fold(0, |shown, placeholder| match placeholder {
-            Ok(Placeholder::Input(index)) => shown | bit(index),
+            Ok(Placeholder::Input(index)) => shown | bit(u8::from(index)),
             Ok(
                 Placeholder::ImplementationInput(_)
                 | Placeholder::Output(_)

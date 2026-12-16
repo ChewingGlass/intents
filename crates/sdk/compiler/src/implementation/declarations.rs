@@ -13,7 +13,7 @@ use intents_spec::{
     key_fits_after_tag, kind_name_fits, AddressSource, BaseType, Interface, Place, ValueRef, MAX_KIND_NAME_BYTES,
     MAX_MATCH_BYTES, MAX_TAG_BYTES,
 };
-use intents_spec::{AccountKindV1, AccountV1, AuthorityV1, FunderSlotV1, StatedSignersV1};
+use intents_spec::{AccountKindV1, AccountPosition, AccountV1, AuthorityV1, FunderSlotV1, StatedSignersV1};
 
 use super::accounts::{read_integer, Table};
 use super::Build;
@@ -93,7 +93,7 @@ impl Build<'_, '_> {
         }
 
         if let Some(first) = first {
-            self.stated_signers = Some(StatedSignersV1 { program: program.into(), seeds, first });
+            self.stated_signers = Some(StatedSignersV1 { program: program.into(), seeds, first_signer_seed: first });
         }
     }
 
@@ -102,7 +102,9 @@ impl Build<'_, '_> {
 
         let program = object.required("program", self.sink).and_then(|program| self.read_declared_program(&program));
         let data_prefix = object.field("dataPrefix").map(|prefix| self.read_match_bytes(&prefix, MAX_MATCH_BYTES));
-        let account = object.required("account", self.sink).and_then(|account| read_integer(&account, self.sink));
+        let account = object
+            .required("account", self.sink)
+            .and_then(|account| read_integer::<u8>(&account, self.sink).map(AccountPosition::new));
         let prefund = object.field("prefund").map(|prefund| self.read_prefund(&prefund));
         object.finish(self.sink);
 

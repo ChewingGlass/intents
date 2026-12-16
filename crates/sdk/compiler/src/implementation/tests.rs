@@ -373,7 +373,7 @@ fn compiles_a_funder_slot_and_an_account_kind() {
     let [authority] = implementation.kind_authorities(kind).unwrap() else { panic!("one authority") };
 
     assert_eq!(implementation.text(slot.data_prefix).unwrap(), [2, 0, 0, 0]);
-    assert_eq!(slot.account, 1);
+    assert_eq!(slot.account, intents_spec::AccountPosition::new(1));
     assert!(slot.program.get().unwrap().account().is_some());
     assert_eq!(implementation.text(kind.name).unwrap(), b"test vault");
     assert_eq!((kind.data_len.get(), authority.offset.get()), (41, 9));

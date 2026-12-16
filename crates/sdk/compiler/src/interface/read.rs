@@ -355,7 +355,8 @@ impl Build {
         };
 
         for (draft, index) in drafts.iter().zip(0u8..) {
-            let shown = template.placeholders().any(|placeholder| placeholder == Ok(Placeholder::Input(index)));
+            let shown =
+                template.placeholders().any(|placeholder| placeholder == Ok(Placeholder::Input(Index::new(index))));
 
             if shown || draft.signer || draft.field.shape.optional || draft.source.is_some() {
                 continue;

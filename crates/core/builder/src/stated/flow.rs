@@ -47,7 +47,7 @@ pub fn build_flow(
         let binding = StepBinding {
             flow,
             flow_intent,
-            step: position,
+            step: intents_spec::Index::new(position),
             recovery: false,
             fee_payer: payer,
             rent_payer: payer,

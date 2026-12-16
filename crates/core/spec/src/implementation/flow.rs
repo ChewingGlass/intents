@@ -6,7 +6,7 @@ use bytemuck::{Pod, Zeroable};
 
 use super::view::Implementation;
 use crate::values::counts::check_index;
-use crate::wire::{Checked, DocumentIdV1, ImplementationLiterals, Index, Inputs, Range, StepInputs};
+use crate::wire::{Checked, DocumentIdV1, ImplementationLiterals, Index, Inputs, Range, StepInputs, Steps};
 use crate::{PayerRole, SpecError, Text, ValueRef};
 
 /// An interface or an implementation that a step names. `name` holds its name, such as
@@ -73,12 +73,12 @@ impl<'a> Implementation<'a> {
         Ok(flow.then_some(DeclaredFlowTier(self.fixed().flow_max_tier)))
     }
 
-    pub fn step(&self, position: u8) -> Result<&'a StepV1, SpecError> {
+    pub fn step(&self, position: Index<Steps>) -> Result<&'a StepV1, SpecError> {
         self.steps()?.get(usize::from(position)).ok_or(SpecError::BadIndex)
     }
 
     /// The inputs of the step at `position`, or of the recovery after it.
-    pub fn inputs_of_step(&self, position: u8, recovery: bool) -> Result<&'a [StepInputV1], SpecError> {
+    pub fn inputs_of_step(&self, position: Index<Steps>, recovery: bool) -> Result<&'a [StepInputV1], SpecError> {
         let step = self.step(position)?;
 
         match recovery {
@@ -106,7 +106,12 @@ impl<'a> Implementation<'a> {
     /// to an input of its own outside `step_private`. The flow's intent goes onchain at each step
     /// with every other input blanked, so no step shows a flow input that its own transaction hides.
     #[cfg(not(target_os = "solana"))]
-    pub fn shown_flow_inputs(&self, position: u8, recovery: bool, step_private: u64) -> Result<u64, SpecError> {
+    pub fn shown_flow_inputs(
+        &self,
+        position: Index<Steps>,
+        recovery: bool,
+        step_private: u64,
+    ) -> Result<u64, SpecError> {
         let inputs = self.inputs_of_step(position, recovery)?;
 
         inputs.iter().zip(0u8..).try_fold(0u64, |shown, (input, index)| {

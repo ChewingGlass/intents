@@ -254,7 +254,7 @@ pub(crate) fn derived_step_versions(
     let derived = DerivedStepIntent {
         flow: Implementation::parse(flow_implementation)?,
         flow_intent: Intent::parse(flow_intent)?,
-        step: position,
+        step: intents_spec::Index::new(position),
         versions,
     };
     let mut bytes = vec![0; derived.byte_len().unwrap_or(0)];

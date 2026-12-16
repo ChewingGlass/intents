@@ -34,8 +34,8 @@ pub use binding::{check_step_binding, BindingError, StepBinding, RECOVERY_BIT};
 pub use compute::{BinaryNode, BinaryOp};
 pub use compute::{ComputeNode, ComputeNodeV1};
 pub use declarations::{
-    key_fits_after_tag, kind_name_fits, AccountKindV1, AuthorityV1, FunderSlotV1, KEY_BYTES, MAX_KIND_NAME_BYTES,
-    MAX_MATCH_BYTES, MAX_TAG_BYTES,
+    key_fits_after_tag, kind_name_fits, AccountKindV1, AccountPosition, AuthorityV1, FunderSlotV1, KEY_BYTES,
+    MAX_KIND_NAME_BYTES, MAX_MATCH_BYTES, MAX_TAG_BYTES,
 };
 pub use derived::{DerivedStepIntent, StepVersions};
 pub use entries::{AccountFlags, AccountV1, Encoding, InstructionV1, OutputBindingV1, RecipeKind, SegmentV1};
