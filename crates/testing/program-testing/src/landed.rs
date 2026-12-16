@@ -8,7 +8,7 @@ use intents_spec::Address;
 use crate::convert::instructions;
 
 /// The plan's landed transaction as RPC's `getTransaction` shows it: the logs and the inner
-/// instructions that LiteSVM recorded, over the keys of the message that [`send`] signed. LiteSVM
+/// instructions that LiteSVM recorded, over the keys of the message that [`send`](crate::send) signed. LiteSVM
 /// records no token balances, so the transaction holds none.
 pub fn landed(plan: &Plan, metadata: &TransactionMetadata) -> Result<intents_planner::LandedTransaction, String> {
     let message = Message::new(&instructions(&plan.transaction), Some(&solana_address(plan.transaction.fee_payer)));

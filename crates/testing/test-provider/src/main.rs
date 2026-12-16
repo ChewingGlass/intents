@@ -3,7 +3,9 @@
 //! transaction: it creates a new order account, which it signs for, and moves the owner's asset to
 //! its receiving wallet. The signer adds the owner's and the payers' signatures.
 //!
-//!   intents-test-provider [rpc]      listens on 127.0.0.1:8792
+//! ```text
+//! intents-test-provider [rpc]      listens on 127.0.0.1:8792
+//! ```
 //!
 //! `POST /format` with `{ "version": "legacy" | "0" | "1", "lookupTable": address | null }` sets the
 //! version of the next transactions. A v0 transaction names the accounts of the table through it.

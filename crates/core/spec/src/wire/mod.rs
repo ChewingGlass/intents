@@ -24,7 +24,10 @@ mod tables;
 mod writer;
 mod zero;
 
-pub use document::{DocumentHeaderV1, DocumentIdV1, DocumentKind, SemverV1, MAGIC, SPEC_VERSION};
+pub use document::{
+    CheckedPart, DocumentHeaderV1, DocumentIdV1, DocumentKind, DocumentView, FixedPart, NamedPart, RecipePart,
+    SemverV1, MAGIC, SPEC_VERSION,
+};
 pub use pod::{PodBool, PodU16, PodU32, PodU64};
 
 pub(crate) use canonical::follow;

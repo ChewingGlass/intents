@@ -9,8 +9,8 @@
 //! transaction with no registry call is `other`.
 //!
 //! A page costs one `getSignaturesForAddress`, one `getTransaction` for each signature that the
-//! service has not read, at most [`READS_AT_ONCE`] at a time, and at most
-//! [`render::MAX_RENDER_ROUNDS`] reads of accounts through the cache. A landed transaction never
+//! service has not read, at most `READS_AT_ONCE` at a time, and at most
+//! `render::MAX_RENDER_ROUNDS` reads of accounts through the cache. A landed transaction never
 //! changes, so the service keeps each entry that rendered whole, and reads it once.
 
 mod landed;
