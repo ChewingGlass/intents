@@ -173,7 +173,7 @@ fn bound_outputs(recipe: &Recipe<'_>, answered_outputs: &[RemoteOutput]) -> Resu
             let name = interface.text(output.name)?;
             let answered = answered_outputs.iter().find(|answered| answered.name.as_bytes() == name);
 
-            match (recipe.output_address(index), answered) {
+            match (recipe.output_address(intents_spec::Index::new(index)), answered) {
                 (Ok(bound), Some(answered)) if *bound != answered.address => Err(PlanError::RemoteOutput(index)),
                 (Ok(bound), _) => Ok(bound.0),
                 (Err(EngineError::UnboundOutput { .. }), Some(answered)) => Ok(answered.address.0),
@@ -266,7 +266,7 @@ pub(crate) fn implementation_signers(recipe: &Recipe<'_>) -> Result<Vec<Address>
     Ok((0u8..)
         .zip(accounts)
         .filter(|(_, account)| account.signer())
-        .filter_map(|(index, _)| recipe.address(index).copied())
+        .filter_map(|(index, _)| recipe.address(intents_spec::Index::new(index)).copied())
         .collect())
 }
 

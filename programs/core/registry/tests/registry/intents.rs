@@ -235,6 +235,7 @@ fn implementation_accounts(svm: &LiteSVM, documents: &Documents) -> Result<Imple
 
     let addresses = (0u8..)
         .take(count)
+        .map(intents_spec::Index::new)
         .map(|account| recipe.address(account).map(|address| Address::new_from_array(address.0)))
         .collect::<Option<Vec<_>>>()
         .ok_or_else(|| failure("an account is not resolved".into()))?;

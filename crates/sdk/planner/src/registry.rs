@@ -85,7 +85,7 @@ impl BeginIntent<'_> {
         let table_len = recipe.implementation().accounts()?.len();
         let table = (0u8..)
             .take(table_len)
-            .map(|account| recipe.address(account).copied().ok_or(PlanError::Unresolved))
+            .map(|account| recipe.address(intents_spec::Index::new(account)).copied().ok_or(PlanError::Unresolved))
             .collect::<Result<Vec<_>, _>>()?;
 
         let flow_accounts = match self.flow.split_first() {

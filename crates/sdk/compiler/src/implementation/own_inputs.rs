@@ -261,7 +261,7 @@ mod tests {
         let intent = Intent::parse(&bytes).unwrap();
 
         assert_eq!(intent.inputs().unwrap().len(), 6);
-        assert_eq!(intent.input(5).unwrap().first(), Some(&1));
+        assert_eq!(intent.input(intents_spec::Index::new(5)).unwrap().first(), Some(&1));
 
         let documents = crate::IntentDocumentBytes { interface: &interface, implementation: &implementation };
         let json = crate::decompile_intent(&bytes, documents, &organizations()).unwrap();
@@ -269,7 +269,7 @@ mod tests {
 
         let absent = edit(&fixture("intent"), ",\n    \"pool\": \"75cFnbvdn4ZXf5SoY4JMrY2PvWgb1FrxqGLw8NtaHwpE\"", "");
         let bytes = catalog.compile_intent(&absent).unwrap().bytes;
-        assert_eq!(Intent::parse(&bytes).unwrap().input(5).unwrap(), [0]);
+        assert_eq!(Intent::parse(&bytes).unwrap().input(intents_spec::Index::new(5)).unwrap(), [0]);
     }
 
     /// A flow binds only the step interface's inputs, so it cannot pin a step implementation that

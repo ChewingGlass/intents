@@ -24,6 +24,7 @@ pub fn outputs(recipe: &Recipe<'_>) -> Result<Vec<u8>> {
 
     (0u8..)
         .take(count)
+        .map(intents_spec::Index::new)
         .map(|output| recipe.output_address(output).map(|address| address.0).map_err(refused))
         .collect::<Result<Vec<_>>>()
         .map(|addresses| addresses.concat())

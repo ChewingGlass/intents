@@ -162,11 +162,17 @@ fn a_mint_with_a_transfer_fee_config_takes_the_implementation_that_prints_the_fe
         message(TRANSFER, "null", &chain_with_mint(mint(&[])), &names).unwrap(),
         format!("transfer 100 BNKR from {FROM} to {TO}")
     );
-    assert_eq!(message(TRANSFER, "null", &fee, &names), Err(EngineError::AppliesFailed { applies: 0 }));
+    assert_eq!(
+        message(TRANSFER, "null", &fee, &names),
+        Err(EngineError::AppliesFailed { applies: intents_spec::Index::new(0) })
+    );
 
     assert_eq!(
         message(WITH_FEE, "null", &fee, &names).unwrap(),
         format!("transfer 100 BNKR from {FROM} to {TO}, less transfer fee that mint withholds")
     );
-    assert_eq!(message(WITH_FEE, "null", &plain, &names), Err(EngineError::AppliesFailed { applies: 0 }));
+    assert_eq!(
+        message(WITH_FEE, "null", &plain, &names),
+        Err(EngineError::AppliesFailed { applies: intents_spec::Index::new(0) })
+    );
 }

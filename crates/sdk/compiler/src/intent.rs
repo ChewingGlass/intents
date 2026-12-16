@@ -273,8 +273,8 @@ mod tests {
         let intent = Intent::parse(&bytes).unwrap();
 
         assert_eq!(intent.inputs().unwrap().len(), 5);
-        assert_eq!(intent.input(3).unwrap(), 100_000_000u64.to_le_bytes());
-        assert_eq!(intent.input(4).unwrap(), [0]);
+        assert_eq!(intent.input(intents_spec::Index::new(3)).unwrap(), 100_000_000u64.to_le_bytes());
+        assert_eq!(intent.input(intents_spec::Index::new(4)).unwrap(), [0]);
         assert_eq!(intent.implementation().version.major.get(), 1);
     }
 
@@ -292,7 +292,10 @@ mod tests {
         let text = edit(INTENT_SPL_TRANSFER, r#""memo": null"#, r#""memo": "hi""#);
         let bytes = compile_intent(&text, &full_catalog()).unwrap().bytes;
 
-        assert_eq!(Intent::parse(&bytes).unwrap().input(4).unwrap(), [1, 2, 0, 0, 0, b'h', b'i']);
+        assert_eq!(
+            Intent::parse(&bytes).unwrap().input(intents_spec::Index::new(4)).unwrap(),
+            [1, 2, 0, 0, 0, b'h', b'i']
+        );
     }
 
     /// A stated flow carries a step's versions in place of its intent, and the registry derives the

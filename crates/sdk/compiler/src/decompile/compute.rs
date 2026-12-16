@@ -18,7 +18,11 @@ const MAX_DEPTH: usize = 64;
 
 /// Computed node `node` of an implementation as the JSON that compiles to it, such as the condition
 /// of an `ensure` that failed.
-pub fn decompile_expression(implementation: &[u8], interface: &[u8], node: u8) -> Result<Value, DecompileError> {
+pub fn decompile_expression(
+    implementation: &[u8],
+    interface: &[u8],
+    node: Index<ComputeNodes>,
+) -> Result<Value, DecompileError> {
     let view = Implementation::parse(implementation)?;
     let interface = Interface::parse(interface)?;
     let names =
@@ -26,7 +30,7 @@ pub fn decompile_expression(implementation: &[u8], interface: &[u8], node: u8) -
             .with_implementation(&view)?;
     let organizations = Organizations::new();
 
-    Document { view, names: &names, organizations: &organizations }.expression(Index::new(node))
+    Document { view, names: &names, organizations: &organizations }.expression(node)
 }
 
 impl Document<'_, '_> {

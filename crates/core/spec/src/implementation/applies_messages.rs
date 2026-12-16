@@ -7,6 +7,8 @@
 #[cfg(not(target_os = "solana"))]
 use super::view::Implementation;
 #[cfg(not(target_os = "solana"))]
+use crate::layout::{Applies as AppliesTable, Index};
+#[cfg(not(target_os = "solana"))]
 use crate::SpecError;
 use crate::Text;
 
@@ -15,7 +17,7 @@ const _: () = assert!(core::mem::size_of::<Text>() == 4);
 #[cfg(not(target_os = "solana"))]
 impl<'a> Implementation<'a> {
     /// The message of `applies` check `index`, or none when it states none.
-    pub fn applies_message(&self, index: u8) -> Result<Option<&'a [u8]>, SpecError> {
+    pub fn applies_message(&self, index: Index<AppliesTable>) -> Result<Option<&'a [u8]>, SpecError> {
         match self.applies_messages()?.get(usize::from(index)) {
             Some(message) if !message.is_empty() => self.text(*message).map(Some),
             Some(_) | None => Ok(None),

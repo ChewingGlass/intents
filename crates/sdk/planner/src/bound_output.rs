@@ -9,7 +9,7 @@ use crate::{Account, AccountMap, PlanError};
 /// The recipe of one intent, resolved until the account of `output` has an address.
 pub struct BoundOutputSearch<'d> {
     recipe: Recipe<'d>,
-    output: u8,
+    output: intents_spec::Index<intents_spec::layout::Outputs>,
     accounts: AccountMap,
 }
 
@@ -27,7 +27,7 @@ impl<'d> BoundOutputSearch<'d> {
         let [interface, implementation, intent] = documents;
         let recipe = Recipe::parse_unbounded(interface, implementation, intent, payers)?;
 
-        Ok(Self { recipe, output, accounts: AccountMap::default() })
+        Ok(Self { recipe, output: intents_spec::Index::new(output), accounts: AccountMap::default() })
     }
 
     /// The output's address as soon as its account resolves, which can be before the whole recipe
@@ -132,7 +132,13 @@ mod tests {
         }
 
         assert_eq!(recipe.check_bound_outputs(&account(SHARE_MINT).0), Ok(()));
-        assert_eq!(recipe.check_bound_outputs(&[9; 32]), Err(EngineError::WrongOutput { output: 0 }));
-        assert_eq!(recipe.check_bound_outputs(&[]), Err(EngineError::WrongOutput { output: 0 }));
+        assert_eq!(
+            recipe.check_bound_outputs(&[9; 32]),
+            Err(EngineError::WrongOutput { output: intents_spec::Index::new(0) })
+        );
+        assert_eq!(
+            recipe.check_bound_outputs(&[]),
+            Err(EngineError::WrongOutput { output: intents_spec::Index::new(0) })
+        );
     }
 }

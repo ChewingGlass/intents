@@ -1,4 +1,4 @@
-use intents_spec::layout::ImplementationAddresses;
+use intents_spec::layout::{Applies as AppliesTable, ImplementationAddresses, IntentInputs};
 use intents_spec::wire::{InputV1, SegmentV1};
 use intents_spec::{
     AddressSource, Applies, Implementation, Index, InputRef, InputSchema, Intent, Interface, RecipeKind, Segment,
@@ -25,7 +25,7 @@ pub enum Checked {
 pub(crate) struct HeldInput<'a> {
     pub(crate) declaration: &'a InputV1,
     pub(crate) bytes: &'a [u8],
-    pub(crate) position: u8,
+    pub(crate) position: Index<IntentInputs>,
 }
 
 impl<'a> HeldInput<'a> {
@@ -73,7 +73,7 @@ impl<'a> Documents<'a> {
             reads_private(applies, private)
                 || (checked == Checked::Unbounded && matches!(applies, Applies::InputAtLeast { .. }))
         };
-        documents.implementation.applies()?.iter().zip(0u8..).try_for_each(|(stored, index)| {
+        documents.implementation.applies()?.iter().zip((0u8..).map(Index::new)).try_for_each(|(stored, index)| {
             let applies = stored.applies()?;
 
             match skips(applies) {
@@ -91,10 +91,7 @@ impl<'a> Documents<'a> {
 
     /// The input of the interface or of the implementation that `value` names.
     pub(crate) fn input(&self, value: ValueRef) -> Result<HeldInput<'a>, EngineError> {
-        let field = self
-            .schema()
-            .field(value)
-            .map_err(|_| EngineError::BadInput { input: value.input_ref().map_or(0, InputRef::index) })?;
+        let field = self.schema().field(value)?;
         let bytes = self.intent.input(field.position)?;
 
         Ok(HeldInput { declaration: field.declaration, bytes, position: field.position })
@@ -104,13 +101,16 @@ impl<'a> Documents<'a> {
     pub(crate) fn program_addresses(&self) -> Result<crate::resolve::AccountSet, EngineError> {
         let accounts = self.implementation.accounts()?;
 
-        accounts.iter().zip(0u8..).try_fold(crate::resolve::AccountSet::default(), |mut set, (account, index)| {
-            if matches!(account.address()?, AddressSource::Pda { .. } | AddressSource::Ata { .. }) {
-                set.insert(index);
-            }
+        accounts.iter().zip((0u8..).map(Index::new)).try_fold(
+            crate::resolve::AccountSet::default(),
+            |mut set, (account, index)| {
+                if matches!(account.address()?, AddressSource::Pda { .. } | AddressSource::Ata { .. }) {
+                    set.insert(index);
+                }
 
-            Ok(set)
-        })
+                Ok(set)
+            },
+        )
     }
 
     fn check_implements(&self) -> Result<(), EngineError> {
@@ -188,7 +188,7 @@ impl<'a> Documents<'a> {
         })
     }
 
-    fn check_applies(&self, applies: Applies, index: u8) -> Result<(), EngineError> {
+    fn check_applies(&self, applies: Applies, index: Index<AppliesTable>) -> Result<(), EngineError> {
         let address = |address: Index<ImplementationAddresses>| {
             self.implementation.implementation_addresses().map(|addresses| addresses.get(usize::from(address)))
         };
@@ -349,7 +349,7 @@ mod tests {
 
         assert_eq!(
             Compiled::compile(SPL_TOKEN_TRANSFER, &intent).recipe().err(),
-            Some(EngineError::UnusedInput { input: 4 })
+            Some(EngineError::UnusedInput { input: intents_spec::Index::new(4) })
         );
     }
 
@@ -366,7 +366,7 @@ mod tests {
 
         assert_eq!(
             Compiled::compile(SYSTEM_TRANSFER, &intent).recipe().err(),
-            Some(EngineError::AppliesFailed { applies: 0 })
+            Some(EngineError::AppliesFailed { applies: intents_spec::Index::new(0) })
         );
     }
 
@@ -407,7 +407,10 @@ mod tests {
     fn refuses_an_absent_own_input_that_the_recipe_requires() {
         let intent = edit(&own_input_fixture("intent"), &format!(",\n    \"pool\": \"{POOL}\""), "");
 
-        assert_eq!(Compiled::with_own_input(&intent).recipe().err(), Some(EngineError::AppliesFailed { applies: 2 }));
+        assert_eq!(
+            Compiled::with_own_input(&intent).recipe().err(),
+            Some(EngineError::AppliesFailed { applies: intents_spec::Index::new(2) })
+        );
     }
 
     /// An intent compiled against a version without the pool holds one value too few.

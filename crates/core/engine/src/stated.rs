@@ -3,9 +3,10 @@
 //! interface and the implementation that the document names are values that a recipe can pass to
 //! its builder (`{inputs.<name>.interface}` and `{inputs.<name>.implementation}`).
 
+use intents_spec::layout::Inputs;
 use intents_spec::registry::INDEX_SEED;
 use intents_spec::wire::{DocumentIdV1, DocumentKind};
-use intents_spec::{version_seeds, Address, BaseType, Intent, REGISTRY_PROGRAM};
+use intents_spec::{version_seeds, Address, BaseType, Index, Intent, REGISTRY_PROGRAM};
 
 use crate::borsh::LENGTH_PREFIX;
 use crate::documents::Documents;
@@ -15,7 +16,7 @@ use crate::EngineError;
 /// The input that holds the stated intent, and the version accounts that its document names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StatedVersions {
-    pub input: u8,
+    pub input: Index<Inputs>,
     pub interface: Address,
     pub implementation: Address,
 }
@@ -25,11 +26,13 @@ pub(crate) fn stated_versions(documents: &Documents<'_>) -> Result<Option<Stated
     let inputs = documents.interface.inputs()?;
     let position =
         inputs.iter().position(|input| input.value_type().is_ok_and(|kind| kind.base == BaseType::StatedIntent));
-    let Some(input) = position.and_then(|position| u8::try_from(position).ok()) else { return Ok(None) };
+    let Some(input) = position.and_then(|position| u8::try_from(position).ok()).map(Index::<Inputs>::new) else {
+        return Ok(None);
+    };
 
-    let intent = Intent::parse(stated_document(documents, input)?).map_err(|_| EngineError::BadInput { input })?;
-    let version =
-        |kind: DocumentKind, id: &DocumentIdV1| version_address(kind, id).ok_or(EngineError::BadInput { input });
+    let bad_input = EngineError::BadInput { input: input.into() };
+    let intent = Intent::parse(stated_document(documents, input)?).map_err(|_| bad_input)?;
+    let version = |kind: DocumentKind, id: &DocumentIdV1| version_address(kind, id).ok_or(bad_input);
 
     Ok(Some(StatedVersions {
         input,
@@ -51,6 +54,6 @@ pub fn index_address(kind: DocumentKind, id: &DocumentIdV1) -> Option<Address> {
 }
 
 /// The document of the stated intent at `input`, without its length.
-pub(crate) fn stated_document<'a>(documents: &Documents<'a>, input: u8) -> Result<&'a [u8], EngineError> {
-    documents.intent.input(input)?.get(LENGTH_PREFIX..).ok_or(EngineError::BadInput { input })
+pub(crate) fn stated_document<'a>(documents: &Documents<'a>, input: Index<Inputs>) -> Result<&'a [u8], EngineError> {
+    documents.intent.input(input.into())?.get(LENGTH_PREFIX..).ok_or(EngineError::BadInput { input: input.into() })
 }

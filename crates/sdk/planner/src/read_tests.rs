@@ -194,7 +194,10 @@ fn a_field_of_a_missing_account_fails_the_read_without_a_select() {
 
     let read = fetch_until_done(&mut reader, &mut chain(), &held);
 
-    assert_eq!(read.unwrap_err(), PlanError::Engine(intents_engine::EngineError::AbsentAccount { account: 0 }));
+    assert_eq!(
+        read.unwrap_err(),
+        PlanError::Engine(intents_engine::EngineError::AbsentAccount { account: intents_spec::Index::new(0) })
+    );
 }
 
 #[test]

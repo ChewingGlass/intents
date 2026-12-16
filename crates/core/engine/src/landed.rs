@@ -6,9 +6,10 @@
 //! implementation's layouts and computes each value. A landed output is an accounting value that no
 //! check bounds, so a missing event leaves it absent, never zero.
 
+use intents_spec::layout::LandedOutputs;
 use intents_spec::wire::EventV1;
 use intents_spec::{
-    Address, BaseType, EventLayout, Implementation, LandedSource, Place, SpecError, ValueRef, ValueType,
+    Address, BaseType, EventLayout, Implementation, Index, LandedSource, Place, SpecError, ValueRef, ValueType,
 };
 
 use crate::borsh::{unsigned, LENGTH_PREFIX};
@@ -165,10 +166,15 @@ impl<'d> DecodedEvent<'_, 'd> {
 impl<'a> Recipe<'a> {
     /// Landed output `index` of the interface. `outputs` holds the plan's outputs in borsh, which a
     /// balance can name.
-    pub fn landed_output(&self, outputs: &[u8], landing: &Landing<'_, '_>, index: u8) -> Result<Landed, EngineError> {
+    pub fn landed_output(
+        &self,
+        outputs: &[u8],
+        landing: &Landing<'_, '_>,
+        index: Index<LandedOutputs>,
+    ) -> Result<Landed, EngineError> {
         let output = self.interface().landed_outputs()?.get(usize::from(index)).ok_or(SpecError::BadIndex)?;
         let value_type = output.value_type()?;
-        let binding = self.implementation().landed()?.iter().find(|binding| u8::from(binding.output) == index);
+        let binding = self.implementation().landed()?.iter().find(|binding| binding.output == index);
         let Some(binding) = binding else { return Ok(Landed::Absent(Absence::Unbound)) };
         let width = || value_type.base.integer_len().ok_or(EngineError::BadCondition);
 
@@ -433,8 +439,11 @@ mod tests {
             Emitted { program: address(KVAULT), data: &second, from_log: false },
         ];
 
-        assert_eq!(u64_value(recipe.landed_output(&[], &landing(&events), 0).unwrap()), 100);
-        assert_eq!(u64_value(recipe.landed_output(&[], &landing(&events), 1).unwrap()), 40 + 22 + 41);
+        assert_eq!(u64_value(recipe.landed_output(&[], &landing(&events), intents_spec::Index::new(0)).unwrap()), 100);
+        assert_eq!(
+            u64_value(recipe.landed_output(&[], &landing(&events), intents_spec::Index::new(1)).unwrap()),
+            40 + 22 + 41
+        );
     }
 
     #[test]
@@ -444,7 +453,10 @@ mod tests {
         let data = withdraw_event(60, 40, 7, 22);
         let events = [Emitted { program: address(SHARE_MINT), data: &data, from_log: true }];
 
-        assert_eq!(recipe.landed_output(&[], &landing(&events), 0), Ok(Landed::Absent(Absence::NoEvent)));
+        assert_eq!(
+            recipe.landed_output(&[], &landing(&events), intents_spec::Index::new(0)),
+            Ok(Landed::Absent(Absence::NoEvent))
+        );
     }
 
     #[test]
@@ -457,7 +469,10 @@ mod tests {
         for data in [data, short] {
             let events = [Emitted { program: address(KVAULT), data: &data, from_log: false }];
 
-            assert_eq!(recipe.landed_output(&[], &landing(&events), 0), Err(EngineError::EventLayout));
+            assert_eq!(
+                recipe.landed_output(&[], &landing(&events), intents_spec::Index::new(0)),
+                Err(EngineError::EventLayout)
+            );
         }
     }
 
@@ -470,9 +485,18 @@ mod tests {
         let from_cpi = [Emitted { program: address(KVAULT), data: &data, from_log: false }];
         let truncated = |events| Landing { logs_truncated: true, ..landing(events) };
 
-        assert_eq!(recipe.landed_output(&[], &truncated(&from_log), 0), Ok(Landed::Absent(Absence::Truncated)));
-        assert_eq!(recipe.landed_output(&[], &truncated(&[]), 0), Ok(Landed::Absent(Absence::Truncated)));
-        assert_eq!(u64_value(recipe.landed_output(&[], &truncated(&from_cpi), 0).unwrap()), 60);
+        assert_eq!(
+            recipe.landed_output(&[], &truncated(&from_log), intents_spec::Index::new(0)),
+            Ok(Landed::Absent(Absence::Truncated))
+        );
+        assert_eq!(
+            recipe.landed_output(&[], &truncated(&[]), intents_spec::Index::new(0)),
+            Ok(Landed::Absent(Absence::Truncated))
+        );
+        assert_eq!(
+            u64_value(recipe.landed_output(&[], &truncated(&from_cpi), intents_spec::Index::new(0)).unwrap()),
+            60
+        );
     }
 
     /// Every binding of events, against the same four landings. A log-line event under truncated
@@ -500,7 +524,8 @@ mod tests {
             let mut documents = documents();
             documents.implementation = catalog.compile_implementation(&text).unwrap().bytes.clone();
             let recipe = documents.recipe();
-            let output = |landing: &Landing<'_, '_>| recipe.landed_output(&[], landing, 0).unwrap();
+            let output =
+                |landing: &Landing<'_, '_>| recipe.landed_output(&[], landing, intents_spec::Index::new(0)).unwrap();
 
             assert!(matches!(output(&landing(&from_log)), Landed::Value(_)), "{binding}");
             assert!(matches!(output(&truncated(&from_cpi)), Landed::Value(_)), "{binding}");
@@ -562,7 +587,7 @@ mod tests {
         let landed = |balances: &[TokenBalance], shared| {
             let landing = Landing { events: &[], balances, logs_truncated: false, shared };
 
-            recipe.landed_output(&outputs, &landing, 0).unwrap()
+            recipe.landed_output(&outputs, &landing, intents_spec::Index::new(0)).unwrap()
         };
 
         assert_eq!(u64_value(landed(&[balance(100, 40), balance(0, 0)], false)), 60);

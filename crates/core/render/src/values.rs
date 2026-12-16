@@ -5,6 +5,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use intents_engine::{Chain, Recipe};
+use intents_spec::layout::Inputs;
 use intents_spec::mint::{mint_decimals, MintAccount, NATIVE_MINT};
 use intents_spec::wire::OutputV1;
 use intents_spec::{Address, AmountUnit, BaseType, Index, PayerRole, SpecError, ValueRef, ValueType};
@@ -83,7 +84,8 @@ impl<'r, C: Chain> Values<'r, '_, C> {
             return Ok(Typed { value: Value::Text(message), base: BaseType::StatedIntent, decimals: None });
         }
 
-        let value = Reader(self.recipe.intent().input(index)?).read(value_type, input.optional())?;
+        let value = Reader(self.recipe.intent().input(Index::<Inputs>::new(index).into())?)
+            .read(value_type, input.optional())?;
         let decimals = self.unit_decimals(input.amount_mint()?)?;
 
         Ok(Typed { value, base: value_type.base, decimals })
@@ -122,9 +124,7 @@ impl<'r, C: Chain> Values<'r, '_, C> {
             ValueRef::Output(output) => self.output(output.into())?.value,
             ValueRef::Payer(PayerRole::Fee) => Value::Address(*self.recipe.payers().fee),
             ValueRef::Payer(PayerRole::Rent) => Value::Address(*self.recipe.payers().rent),
-            ValueRef::Account(account) => {
-                Value::Address(*self.recipe.address(account.into()).ok_or(RenderError::Unresolved)?)
-            }
+            ValueRef::Account(account) => Value::Address(*self.recipe.address(account).ok_or(RenderError::Unresolved)?),
             ValueRef::Address(address) => Value::Address(*self.recipe.interface().entry(address)?),
             ValueRef::ImplementationAddress(address) => Value::Address(*self.recipe.implementation().entry(address)?),
             ValueRef::IntentInterface(_) => {

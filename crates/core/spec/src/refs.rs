@@ -174,14 +174,6 @@ impl InputRef {
             Self::Implementation(_) => InputTable::Implementation,
         }
     }
-
-    /// The index of the input in its own table.
-    pub fn index(self) -> u8 {
-        match self {
-            Self::Interface(input) => input.into(),
-            Self::Implementation(input) => input.into(),
-        }
-    }
 }
 
 /// A place in a document that names a value, which allows only some sources.

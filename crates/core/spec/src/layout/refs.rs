@@ -212,6 +212,19 @@ impl<M> From<Index<M>> for usize {
     }
 }
 
+/// An intent holds the interface's inputs first, so an input of the interface is at its own index.
+impl From<Index<super::Inputs>> for Index<super::IntentInputs> {
+    fn from(input: Index<super::Inputs>) -> Self {
+        Self::new(input.raw)
+    }
+}
+
+impl<M> core::fmt::Display for Index<M> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        self.raw.fmt(f)
+    }
+}
+
 impl Text {
     pub const fn new(offset: u16, len: u16) -> Self {
         Self { raw: PoolRefV1 { offset: PodU16::new(offset), len: PodU16::new(len) } }

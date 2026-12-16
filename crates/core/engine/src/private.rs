@@ -6,7 +6,7 @@
 
 use intents_spec::ValueRef;
 #[cfg(not(target_os = "solana"))]
-use intents_spec::{BaseType, Implementation, Index, Intent, Interface};
+use intents_spec::{layout::Inputs, BaseType, Implementation, Index, Intent, Interface};
 
 use crate::{EngineError, Recipe};
 
@@ -51,11 +51,11 @@ pub fn blank_flow_intent(
 #[cfg(not(target_os = "solana"))]
 fn blank_inputs(intent: &mut [u8], interface: &Interface<'_>, hidden: u64) -> Result<(), EngineError> {
     let inputs = interface.inputs()?;
-    let hidden_input = |index: u8| is_private(ValueRef::Input(Index::new(index)), hidden);
+    let hidden_input = |index: Index<Inputs>| is_private(ValueRef::Input(index), hidden);
 
-    for (input, index) in inputs.iter().zip(0u8..).filter(|(_, index)| hidden_input(*index)) {
-        let range = Intent::parse(intent)?.input_range(index)?;
-        let value = intent.get_mut(range).ok_or(EngineError::BadInput { input: index })?;
+    for (input, index) in inputs.iter().zip((0u8..).map(Index::new)).filter(|(_, index)| hidden_input(*index)) {
+        let range = Intent::parse(intent)?.input_range(index.into())?;
+        let value = intent.get_mut(range).ok_or(EngineError::BadInput { input: index.into() })?;
         let absent = input.optional() && *value == [0];
 
         let value_type = input.value_type()?;
@@ -111,10 +111,10 @@ mod tests {
         blank_private_inputs(&mut blanked, &interface, &implementation).unwrap();
 
         let (whole, blanked) = (Intent::parse(&whole).unwrap(), Intent::parse(&blanked).unwrap());
-        assert_eq!(blanked.input(0), whole.input(0));
-        assert_eq!(blanked.input(1), whole.input(1));
-        assert_eq!(blanked.input(2).unwrap(), [0; 32]);
-        assert_eq!(blanked.input(3).unwrap(), [0; 8]);
-        assert_eq!(blanked.input(4), whole.input(4));
+        assert_eq!(blanked.input(intents_spec::Index::new(0)), whole.input(intents_spec::Index::new(0)));
+        assert_eq!(blanked.input(intents_spec::Index::new(1)), whole.input(intents_spec::Index::new(1)));
+        assert_eq!(blanked.input(intents_spec::Index::new(2)).unwrap(), [0; 32]);
+        assert_eq!(blanked.input(intents_spec::Index::new(3)).unwrap(), [0; 8]);
+        assert_eq!(blanked.input(intents_spec::Index::new(4)), whole.input(intents_spec::Index::new(4)));
     }
 }

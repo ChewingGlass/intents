@@ -1,7 +1,7 @@
 use super::wire::{AccountV1, RecipeKind, SegmentV1};
 use super::ImplementationDoc;
 use crate::document::{DocumentView, NamedPart, RecipePart};
-use crate::layout::{Range, Seeds};
+use crate::layout::{Accounts, Index, Range, Seeds};
 use crate::template::{Template, TemplateScope};
 use crate::{DocumentIdV1, SpecError, Text};
 
@@ -53,10 +53,10 @@ impl<'a> Implementation<'a> {
     }
 
     /// The index of the account that pays for the stated intent, if an account does.
-    pub fn stated_payer(&self) -> Result<Option<u8>, SpecError> {
+    pub fn stated_payer(&self) -> Result<Option<Index<Accounts>>, SpecError> {
         let position = self.accounts()?.iter().position(AccountV1::stated_payer);
 
-        position.map(|position| u8::try_from(position).map_err(|_| SpecError::OutOfBounds)).transpose()
+        position.map(|position| u8::try_from(position).map(Index::new).map_err(|_| SpecError::OutOfBounds)).transpose()
     }
 
     /// The seeds of a PDA, from the range in its `AddressSource::Pda`.

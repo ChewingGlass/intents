@@ -196,10 +196,10 @@ fn restore_step(binding: &StepBinding<'_>, held: &Intent<'_>, bytes: &[u8], priv
             continue;
         }
 
-        let range = held.input_range(index).map_err(error)?;
+        let range = held.input_range(intents_spec::Index::new(index)).map_err(error)?;
         let value = argument.value.get().map_err(error)?;
         let given = match value {
-            ValueRef::Input(input) => binding.flow_intent.input(u8::from(input)).map_err(error)?,
+            ValueRef::Input(input) => binding.flow_intent.input(input.into()).map_err(error)?,
             ValueRef::Payer(PayerRole::Fee) => &binding.fee_payer.0,
             ValueRef::Payer(PayerRole::Rent) => &binding.rent_payer.0,
             ValueRef::ImplementationLiteral(literal) => flow.literal(literal).map_err(error)?,

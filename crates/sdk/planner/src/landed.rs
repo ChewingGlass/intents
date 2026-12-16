@@ -138,7 +138,7 @@ pub fn landed_outputs(intent: &LandedIntent<'_>, landed: &LandedTransaction) -> 
     interface
         .landed_outputs()?
         .iter()
-        .zip(0u8..)
+        .zip((0u8..).map(intents_spec::Index::new))
         .map(|(output, index)| {
             let name = String::from_utf8_lossy(interface.text(output.name)?).into_owned();
 
@@ -163,7 +163,7 @@ pub fn landed_mints(intent: &LandedIntent<'_>) -> Result<Vec<LandedMint>, PlanEr
             // A landed output's mint is an input or an output of the interface. No other source names
             // an address that the signer's documents bind.
             let address = match mint {
-                ValueRef::Input(input) => input_address(&recipe, u8::from(input)),
+                ValueRef::Input(input) => input_address(&recipe, input),
                 ValueRef::Output(output) => output_address(interface, &outputs, u8::from(output)),
                 ValueRef::None(_)
                 | ValueRef::Payer(_)
@@ -261,8 +261,8 @@ fn recipe<'a>(intent: &LandedIntent<'a>) -> Result<Recipe<'a>, PlanError> {
     )?)
 }
 
-fn input_address(recipe: &Recipe<'_>, index: u8) -> Option<Address> {
-    let bytes = recipe.intent().input(index).ok()?;
+fn input_address(recipe: &Recipe<'_>, input: intents_spec::Index<intents_spec::layout::Inputs>) -> Option<Address> {
+    let bytes = recipe.intent().input(input.into()).ok()?;
     let bytes = match bytes.len() {
         33 => bytes.get(1..)?,
         _ => bytes,

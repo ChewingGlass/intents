@@ -3,8 +3,9 @@
 //! authority of a signer input's accounts changes. The planner checks them in simulation, and the
 //! registry's guards check them onchain, so both read them from here.
 
+use intents_spec::layout::Inputs;
 use intents_spec::wire::PostConditionV1;
-use intents_spec::{Address, Check, ValueRef};
+use intents_spec::{Address, Check, Index, ValueRef};
 
 use crate::borsh::unsigned;
 use crate::value::{Context, Outputs, TypedBytes};
@@ -66,7 +67,7 @@ impl<'a> Recipe<'a> {
         let inputs = self.interface().inputs()?;
         let signers = inputs.iter().zip(0u8..).filter(|(input, _)| input.signer());
         let present = move |(input, index): (&intents_spec::wire::InputV1, u8)| {
-            let bytes = self.intent().input(index)?;
+            let bytes = self.intent().input(Index::<Inputs>::new(index).into())?;
             let address = match (input.optional(), bytes.split_first()) {
                 (false, _) => to_address(bytes).map(Some),
                 (true, Some((0, []))) => Ok(None),
@@ -140,7 +141,7 @@ impl<C: Chain> Context<'_, C> {
 
                 TypedBytes { value_type: input.declaration.value_type()?, bytes }
             }
-            ValueRef::Output(output) => self.returned_output(output.into())?,
+            ValueRef::Output(output) => self.returned_output(output)?,
             ValueRef::Literal(literal) => {
                 return self.documents.interface.literal_amount(literal).map_err(|_| EngineError::BadCondition);
             }

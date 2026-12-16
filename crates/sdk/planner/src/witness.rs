@@ -413,7 +413,7 @@ impl Encoded {
             let table_len = recipe.implementation().accounts()?.len();
             let table = (0u8..)
                 .take(table_len)
-                .map(|account| recipe.address(account).copied().ok_or(PlanError::Unresolved))
+                .map(|account| recipe.address(intents_spec::Index::new(account)).copied().ok_or(PlanError::Unresolved))
                 .collect::<Result<Vec<_>, _>>()?;
             let chain: Vec<Address> = table.into_iter().chain(part.extra_accounts.iter().copied()).collect();
             let byte = |position: usize| u8::try_from(position).map_err(|_| too_many(position));

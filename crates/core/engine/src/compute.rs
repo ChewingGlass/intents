@@ -88,7 +88,7 @@ impl<'r, C: Chain> Context<'r, C> {
                 earlier(if integer(condition)? != 0 { then } else { otherwise })
             }
             ComputeNode::Ensure { condition, value, .. } => match integer(condition)? {
-                0 => Err(EngineError::EnsureFailed { condition: u8::from(condition) }),
+                0 => Err(EngineError::EnsureFailed { condition }),
                 _ => earlier(value),
             },
             ComputeNode::Add { .. }
@@ -133,10 +133,10 @@ impl<'r, C: Chain> Context<'r, C> {
         value_type: ValueType,
     ) -> Result<Computed, EngineError> {
         if self.held_account(account)?.lamports == 0 {
-            return Err(EngineError::AbsentAccount { account: u8::from(account) });
+            return Err(EngineError::AbsentAccount { account });
         }
 
-        let short = EngineError::ShortData { account: u8::from(account) };
+        let short = EngineError::ShortData { account };
         let len = value_type.fixed_len().ok_or(EngineError::Compute)?;
         let start = usize::try_from(offset).map_err(|_| short)?;
         let end = start.checked_add(len).ok_or(short)?;
@@ -172,8 +172,7 @@ impl<'r, C: Chain> Context<'r, C> {
     }
 
     fn rent(&self, bytes: u128, sysvar: Index<Accounts>) -> Result<u128, EngineError> {
-        let index = u8::from(sysvar);
-        let address = self.addresses.get(index).ok_or(EngineError::Unresolved { account: index })?;
+        let address = self.addresses.get(sysvar).ok_or(EngineError::Unresolved { account: sysvar })?;
         let account = self.held_account(sysvar)?;
 
         if *address != RENT_SYSVAR {

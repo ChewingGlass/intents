@@ -303,6 +303,7 @@ fn resolve(recipe: &mut Recipe<'_>, chain: &PassedAccounts<'_>) -> Result<()> {
     require!(passed == table_len || (program_recipe && passed > table_len), RegistryError::WrongRecipeAccount);
 
     let matches = (0u8..)
+        .map(intents_spec::Index::new)
         .zip(chain.views.iter().take(table_len))
         .all(|(account, view)| recipe.address(account).is_some_and(|address| view.address().as_ref() == address.0));
 

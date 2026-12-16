@@ -367,7 +367,7 @@ mod tests {
         let carried = |data: Vec<u8>| -> Vec<Vec<u8>> {
             let intent = Intent::parse(&data[1..]).unwrap();
 
-            (0..5).map(|input| intent.input(input).unwrap().to_vec()).collect()
+            (0..5).map(|input| intent.input(intents_spec::Index::new(input)).unwrap().to_vec()).collect()
         };
 
         let whole = carried([&[0][..], &flow_intent].concat());

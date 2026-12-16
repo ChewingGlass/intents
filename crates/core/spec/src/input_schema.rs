@@ -2,6 +2,7 @@
 //! intent holds `n + m` values in that order, where `n` is the count of the pinned interface
 //! version. This type owns the map from a `ValueRef` to a place in the intent.
 
+use crate::layout::IntentInputs;
 use crate::{Implementation, Index, InputV1, Intent, Interface, SpecError, ValueRef};
 
 #[derive(Clone, Copy)]
@@ -15,7 +16,7 @@ pub struct InputSchema<'a> {
 pub struct InputField<'a> {
     pub declaration: &'a InputV1,
     pub name: &'a [u8],
-    pub position: u8,
+    pub position: Index<IntentInputs>,
 }
 
 impl<'a> InputSchema<'a> {
@@ -71,7 +72,7 @@ impl<'a> InputSchema<'a> {
             | ValueRef::IntentImplementation(_)
             | ValueRef::StatedBuild(_) => return Err(SpecError::BadIndex),
         };
-        let position = u8::try_from(position).map_err(|_| SpecError::OutOfBounds)?;
+        let position = Index::new(u8::try_from(position).map_err(|_| SpecError::OutOfBounds)?);
 
         Ok(InputField { declaration, name, position })
     }

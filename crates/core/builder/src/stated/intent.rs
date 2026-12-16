@@ -235,6 +235,7 @@ fn static_outputs(recipe: &Recipe<'_>) -> Result<Vec<u8>, Refusal> {
 
     (0u8..)
         .take(count)
+        .map(intents_spec::Index::new)
         .map(|output| recipe.output_address(output).map(|address| address.0).map_err(|_| Refusal::BadIntent))
         .collect::<Result<Vec<_>, _>>()
         .map(|addresses| addresses.concat())

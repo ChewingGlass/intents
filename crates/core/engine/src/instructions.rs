@@ -31,8 +31,7 @@ impl<'r, C: Chain> BuiltInstruction<'r, C> {
 
         self.account_indexes
             .iter()
-            .map(move |index| {
-                let index = u8::from(*index);
+            .map(move |&index| {
                 let account = context.documents.implementation.accounts()?.get(usize::from(index));
                 let account = account.ok_or(EngineError::Unresolved { account: index })?;
                 let address = context.addresses.get(index).ok_or(EngineError::Unresolved { account: index })?;
@@ -89,7 +88,7 @@ pub(crate) fn build<'r, C: Chain>(
     extra_accounts: &'r [Address],
 ) -> Result<BuiltInstruction<'r, C>, EngineError> {
     let implementation = context.documents.implementation;
-    let program = u8::from(instruction.program);
+    let program = instruction.program;
 
     Ok(BuiltInstruction {
         program: context.addresses.get(program).ok_or(EngineError::Unresolved { account: program })?,

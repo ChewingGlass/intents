@@ -95,7 +95,7 @@ impl<'a> Implementation<'a> {
         value: StepValue,
     ) -> Result<Option<&'a [u8]>, SpecError> {
         Ok(match value {
-            StepValue::Input(index) => Some(flow_intent.input(u8::from(index))?),
+            StepValue::Input(index) => Some(flow_intent.input(index.into())?),
             StepValue::Literal(index) => Some(self.literal(index)?),
             StepValue::None => Some(&[0]),
             StepValue::FeePayer | StepValue::RentPayer => None,

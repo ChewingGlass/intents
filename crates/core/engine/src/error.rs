@@ -1,7 +1,8 @@
 #[cfg(not(target_os = "solana"))]
 use core::fmt;
 
-use intents_spec::{RecipeKind, SpecError};
+use intents_spec::layout::{Accounts, Applies, ComputeNodes, Inputs, IntentInputs, Outputs};
+use intents_spec::{Index, RecipeKind, SpecError};
 
 /// Why the engine refuses an intent. An index names an entry of the implementation or the interface.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -13,15 +14,15 @@ pub enum EngineError {
     WrongInterface,
     /// The intent does not hold a value of the input's type.
     BadInput {
-        input: u8,
+        input: Index<IntentInputs>,
     },
     /// An input check of `applies` does not hold.
     AppliesFailed {
-        applies: u8,
+        applies: Index<Applies>,
     },
     /// An optional input is present, and the recipe does not read it.
     UnusedInput {
-        input: u8,
+        input: Index<IntentInputs>,
     },
     /// The call needs another recipe kind, such as `builder_call` on a static recipe. A remote
     /// recipe has no instructions that the engine can build.
@@ -32,27 +33,27 @@ pub enum EngineError {
     TooManyAccounts,
     /// A private input is not a value of a fixed size, so blanking it would leave its length.
     PrivateInput {
-        input: u8,
+        input: Index<Inputs>,
     },
     /// A builder asked for a payer as an account. A builder names the rent payer only with the
     /// placeholder.
     PayerAccount,
     /// The account's owner is not the program that the implementation names.
     WrongOwner {
-        account: u8,
+        account: Index<Accounts>,
     },
     /// The account's data ends before the bytes that the implementation reads.
     ShortData {
-        account: u8,
+        account: Index<Accounts>,
     },
     /// The caller does not hold the data of an account that the implementation reads. `resolve` returns
     /// these accounts, so this error means that the caller did not supply them.
     MissingData {
-        account: u8,
+        account: Index<Accounts>,
     },
     /// A PDA has more than 16 seeds or a seed over 32 bytes, or no bump gives an address.
     BadSeeds {
-        account: u8,
+        account: Index<Accounts>,
     },
     /// A name's address does not derive: its seeds break a limit, or read an account.
     BadName,
@@ -66,15 +67,15 @@ pub enum EngineError {
     NotResolved,
     /// The address of the account is not resolved yet.
     Unresolved {
-        account: u8,
+        account: Index<Accounts>,
     },
     /// The output has no account that the implementation binds it to.
     UnboundOutput {
-        output: u8,
+        output: Index<Outputs>,
     },
     /// A builder returned another address for an output that the implementation binds.
     WrongOutput {
-        output: u8,
+        output: Index<Outputs>,
     },
     /// The value has no form in the encoding, such as an optional input outside `borsh`.
     BadEncoding,
@@ -86,7 +87,7 @@ pub enum EngineError {
     ReadRecipe,
     /// A computed field reads an account that does not exist.
     AbsentAccount {
-        account: u8,
+        account: Index<Accounts>,
     },
     /// An event's discriminator matches a layout, and its body does not fit that layout whole.
     EventLayout,
@@ -97,7 +98,7 @@ pub enum EngineError {
     Compute,
     /// An `ensure` node's condition, the computed node `condition`, is zero.
     EnsureFailed {
-        condition: u8,
+        condition: Index<ComputeNodes>,
     },
 }
 

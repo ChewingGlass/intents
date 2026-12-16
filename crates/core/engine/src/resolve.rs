@@ -1,14 +1,14 @@
 //! Derives the address of each account of a recipe. One pass derives every account that the chain's
 //! data allows, and names the accounts whose data the next pass needs.
 
-use intents_spec::layout::Seeds;
+use intents_spec::layout::{Accounts, Seeds};
 use intents_spec::wire::{AccountV1, NameV1};
 #[cfg(not(target_os = "solana"))]
 use intents_spec::ComputeNode;
 use intents_spec::Range;
 #[cfg(not(target_os = "solana"))]
 use intents_spec::StatedSigners;
-use intents_spec::{Address, AddressSource, NameAddress, Segment, SpecError};
+use intents_spec::{Address, AddressSource, Index, NameAddress, Segment, SpecError};
 
 use crate::documents::Documents;
 use crate::pda::{self, ASSOCIATED_TOKEN_PROGRAM, MAX_SEEDS};
@@ -51,7 +51,7 @@ impl Default for Addresses {
 }
 
 impl Addresses {
-    pub(crate) fn get(&self, account: u8) -> Option<&Address> {
+    pub(crate) fn get(&self, account: Index<Accounts>) -> Option<&Address> {
         self.resolved.contains(account).then(|| self.slots.get(usize::from(account))).flatten()
     }
 
@@ -59,7 +59,7 @@ impl Addresses {
         self.resolved.iter().filter_map(|account| self.get(account))
     }
 
-    fn set(&mut self, account: u8, derived: Derived) {
+    fn set(&mut self, account: Index<Accounts>, derived: Derived) {
         if let (Some(slot), Some(bump)) =
             (self.slots.get_mut(usize::from(account)), self.bumps.get_mut(usize::from(account)))
         {
@@ -71,18 +71,18 @@ impl Addresses {
 
     /// Sets an address and keeps the account's bump, which `state_bump` stated.
     #[cfg(not(target_os = "solana"))]
-    pub(crate) fn set_address(&mut self, account: u8, address: Address) {
+    pub(crate) fn set_address(&mut self, account: Index<Accounts>, address: Address) {
         if let Some(slot) = self.slots.get_mut(usize::from(account)) {
             *slot = address;
             self.resolved.insert(account);
         }
     }
 
-    pub(crate) fn bump(&self, account: u8) -> Option<u8> {
+    pub(crate) fn bump(&self, account: Index<Accounts>) -> Option<u8> {
         self.bumps.get(usize::from(account)).copied()
     }
 
-    pub(crate) fn stated_bump(&self, account: u8) -> Option<u8> {
+    pub(crate) fn stated_bump(&self, account: Index<Accounts>) -> Option<u8> {
         self.stated.contains(account).then(|| self.bump(account)).flatten()
     }
 
@@ -101,7 +101,7 @@ impl Addresses {
         self.builder_bumps.get(..self.builder_bumps_len).unwrap_or_default()
     }
 
-    pub(crate) fn state_bump(&mut self, account: u8, bump: u8) {
+    pub(crate) fn state_bump(&mut self, account: Index<Accounts>, bump: u8) {
         if let Some(slot) = self.bumps.get_mut(usize::from(account)) {
             *slot = bump;
             self.stated.insert(account);
@@ -127,7 +127,7 @@ impl Derived {
 pub(crate) struct AccountSet(u32);
 
 impl AccountSet {
-    pub(crate) fn contains(self, account: u8) -> bool {
+    pub(crate) fn contains(self, account: Index<Accounts>) -> bool {
         self.0 & bit(account) != 0
     }
 
@@ -135,21 +135,21 @@ impl AccountSet {
         self.0 == 0
     }
 
-    pub(crate) fn iter(self) -> impl Iterator<Item = u8> {
-        (0u8..32).filter(move |account| self.contains(*account))
+    pub(crate) fn iter(self) -> impl Iterator<Item = Index<Accounts>> {
+        (0u8..32).map(Index::new).filter(move |account| self.contains(*account))
     }
 
     pub(crate) fn len(self) -> usize {
         self.iter().count()
     }
 
-    pub(crate) fn insert(&mut self, account: u8) {
+    pub(crate) fn insert(&mut self, account: Index<Accounts>) {
         self.0 |= bit(account);
     }
 
     /// Adds an account unless the set holds another account at the same address, so that a fetch
     /// asks for each address once.
-    fn insert_address(&mut self, account: u8, addresses: &Addresses) {
+    fn insert_address(&mut self, account: Index<Accounts>, addresses: &Addresses) {
         let address = addresses.get(account);
         let known = self.iter().any(|other| addresses.get(other) == address);
 
@@ -159,8 +159,8 @@ impl AccountSet {
     }
 }
 
-fn bit(account: u8) -> u32 {
-    1u32.checked_shl(u32::from(account)).unwrap_or(0)
+fn bit(account: Index<Accounts>) -> u32 {
+    1u32.checked_shl(u32::from(u8::from(account))).unwrap_or(0)
 }
 
 impl Documents<'_> {
@@ -180,7 +180,7 @@ impl Documents<'_> {
 
         let mut missing = AccountSet::default();
 
-        for (account, index) in accounts.iter().zip(0u8..) {
+        for (account, index) in accounts.iter().zip((0u8..).map(Index::new)) {
             if addresses.get(index).is_some() {
                 continue;
             }
@@ -202,10 +202,10 @@ impl Documents<'_> {
 
     /// The first account that is not resolved. Every wait ends at the data of a resolved account,
     /// so once nothing is missing, every account is resolved.
-    pub(crate) fn first_unresolved(&self, addresses: &Addresses) -> Result<Option<u8>, EngineError> {
+    pub(crate) fn first_unresolved(&self, addresses: &Addresses) -> Result<Option<Index<Accounts>>, EngineError> {
         let count = self.implementation.accounts()?.len();
 
-        Ok((0u8..).take(count).find(|account| addresses.get(*account).is_none()))
+        Ok((0u8..).take(count).map(Index::new).find(|account| addresses.get(*account).is_none()))
     }
 
     fn add_unread_accounts<C: Chain>(
@@ -219,7 +219,6 @@ impl Documents<'_> {
                 let Segment::AccountBytes { account, .. } = segment.decode()? else {
                     continue;
                 };
-                let account = u8::from(account);
 
                 if addresses.get(account).is_some_and(|address| chain.account(address).is_none()) {
                     missing.insert_address(account, addresses);
@@ -233,7 +232,7 @@ impl Documents<'_> {
             let account = match node.node()? {
                 ComputeNode::Field { account, .. }
                 | ComputeNode::Exists { account, .. }
-                | ComputeNode::Rent { sysvar: account, .. } => u8::from(account),
+                | ComputeNode::Rent { sysvar: account, .. } => account,
                 ComputeNode::Value { .. }
                 | ComputeNode::Len { .. }
                 | ComputeNode::Add { .. }
@@ -256,7 +255,7 @@ impl Documents<'_> {
 }
 
 impl<C: Chain> Context<'_, C> {
-    fn derive(&self, account: &AccountV1, index: u8) -> Result<Derived, EngineError> {
+    fn derive(&self, account: &AccountV1, index: Index<Accounts>) -> Result<Derived, EngineError> {
         match account.address()? {
             AddressSource::Value { value, .. } => self.address(value).copied().map(Derived::plain),
             AddressSource::Static { address, .. } => self.static_address(address).copied().map(Derived::plain),
@@ -271,7 +270,7 @@ impl<C: Chain> Context<'_, C> {
             AddressSource::AccountBytes { account, owner, offset, .. } => {
                 let data = self.account_data(account, owner)?;
                 let bytes = data.get(usize::from(offset.get())..).and_then(<[u8]>::first_chunk::<32>);
-                let short = EngineError::ShortData { account: u8::from(account) };
+                let short = EngineError::ShortData { account };
 
                 bytes.map(|bytes| Derived::plain(Address(*bytes))).ok_or(short)
             }
@@ -320,7 +319,7 @@ impl<C: Chain> Context<'_, C> {
         pda::find(parts, program).map(|found| found.address).ok_or(EngineError::BadStatedSigner)
     }
 
-    fn pda(&self, program: &Address, seeds: Range<Seeds>, account: u8) -> Result<Derived, EngineError> {
+    fn pda(&self, program: &Address, seeds: Range<Seeds>, account: Index<Accounts>) -> Result<Derived, EngineError> {
         let bad_seeds = EngineError::BadSeeds { account };
         let seeds = self.documents.implementation.seeds_in(seeds)?;
         let mut parts = [Bytes::EMPTY; MAX_SEEDS];
@@ -334,7 +333,12 @@ impl<C: Chain> Context<'_, C> {
     }
 
     /// One hash with the bump that the caller stated, or else a search for the canonical bump.
-    fn program_address(&self, seeds: &[Bytes<'_>], program: &Address, account: u8) -> Result<Derived, EngineError> {
+    fn program_address(
+        &self,
+        seeds: &[Bytes<'_>],
+        program: &Address,
+        account: Index<Accounts>,
+    ) -> Result<Derived, EngineError> {
         let bad_seeds = EngineError::BadSeeds { account };
 
         match self.addresses.stated_bump(account) {
@@ -407,7 +411,10 @@ mod tests {
         let mut first = documents.recipe().unwrap();
 
         assert_eq!(missing_of(first.resolve(&MapChain::default()).unwrap()), [address(VAULT)]);
-        assert!(first.address(0).is_some() && first.address(2).is_none());
+        assert!(
+            first.address(intents_spec::Index::new(0)).is_some()
+                && first.address(intents_spec::Index::new(2)).is_none()
+        );
 
         let resolved = resolve_with_fetches(documents.recipe().unwrap(), &mut MapChain::default(), &source);
         let seeds = [&b"receipt"[..], &address(FROM).0, &100_000_000u64.to_le_bytes()];
@@ -415,9 +422,9 @@ mod tests {
         let (receipt, _) = solana_address::Address::find_program_address(&seeds, &program);
 
         assert_eq!(resolved.fetches, 1);
-        assert_eq!(resolved.recipe.address(2), Some(&authority));
-        assert_eq!(resolved.recipe.address(3), Some(&find_ata(TO, USDC, TOKEN_PROGRAM)));
-        assert_eq!(resolved.recipe.address(4), Some(&Address(receipt.to_bytes())));
+        assert_eq!(resolved.recipe.address(intents_spec::Index::new(2)), Some(&authority));
+        assert_eq!(resolved.recipe.address(intents_spec::Index::new(3)), Some(&find_ata(TO, USDC, TOKEN_PROGRAM)));
+        assert_eq!(resolved.recipe.address(intents_spec::Index::new(4)), Some(&Address(receipt.to_bytes())));
     }
 
     #[test]
@@ -449,7 +456,9 @@ mod tests {
         let mut chain = MapChain::default();
         chain.insert(address(VAULT), address(TOKEN_PROGRAM), vault_data(&address(TO)));
 
-        assert!(recipe.resolve(&chain).is_err_and(|error| error == EngineError::WrongOwner { account: 1 }));
+        assert!(recipe
+            .resolve(&chain)
+            .is_err_and(|error| error == EngineError::WrongOwner { account: intents_spec::Index::new(1) }));
     }
 
     #[test]

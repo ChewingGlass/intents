@@ -116,7 +116,7 @@ fn carries_tag(field: &Field) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use intents_spec::{Address, Intent};
+    use intents_spec::{Address, Index, Intent};
 
     use crate::diagnostic::Code;
     use crate::intent::compile_intent;
@@ -197,7 +197,7 @@ mod tests {
     fn level(inputs: &str, catalog: &Catalog) -> Vec<u8> {
         let bytes = compile_intent(&send(inputs), catalog).unwrap().bytes;
 
-        Intent::parse(&bytes).unwrap().input(LEVEL).unwrap().to_vec()
+        Intent::parse(&bytes).unwrap().input(Index::new(LEVEL)).unwrap().to_vec()
     }
 
     #[test]
@@ -258,7 +258,7 @@ mod tests {
         let backup = |inputs: &str| {
             let bytes = compile_intent(&send(inputs), &catalog).unwrap().bytes;
 
-            Intent::parse(&bytes).unwrap().input(2).unwrap().to_vec()
+            Intent::parse(&bytes).unwrap().input(Index::new(2)).unwrap().to_vec()
         };
         let recipient = bs58::decode(RECIPIENT).into_vec().unwrap();
 

@@ -1,6 +1,7 @@
 use super::wire::{IntentDocV1, IntentOptions};
 use crate::document::{CheckedPart, DocumentView, FixedPart};
-use crate::{DocumentIdV1, DocumentKind, PoolRefV1, SpecError, Text};
+use crate::layout::IntentInputs;
+use crate::{DocumentIdV1, DocumentKind, Index, PoolRefV1, SpecError, Text};
 
 /// An intent document that `parse` validated, borrowed from its bytes. `parse` checks only the
 /// layout. The input values are checked against the interface by the code that binds the two.
@@ -42,7 +43,7 @@ impl<'a> Intent<'a> {
     }
 
     /// The borsh bytes of input `index`.
-    pub fn input(&self, index: u8) -> Result<&'a [u8], SpecError> {
+    pub fn input(&self, index: Index<IntentInputs>) -> Result<&'a [u8], SpecError> {
         let range = self.inputs()?.get(usize::from(index)).ok_or(SpecError::BadIndex)?;
 
         self.text(*range)
@@ -50,7 +51,7 @@ impl<'a> Intent<'a> {
 
     /// Where input `index` sits in the intent's bytes, for a caller that blanks it in place.
     #[cfg(not(target_os = "solana"))]
-    pub fn input_range(&self, index: u8) -> Result<core::ops::Range<usize>, SpecError> {
+    pub fn input_range(&self, index: Index<IntentInputs>) -> Result<core::ops::Range<usize>, SpecError> {
         let range = self.inputs()?.get(usize::from(index)).ok_or(SpecError::BadIndex)?;
         let start = usize::from(self.fixed().pool.offset.get())
             .checked_add(usize::from(range.offset()))
@@ -72,8 +73,8 @@ mod tests {
         let intent = Intent::parse(&bytes).unwrap();
 
         assert_eq!(intent.inputs().unwrap().len(), 5);
-        assert_eq!(intent.input(3).unwrap(), 100_000_000u64.to_le_bytes());
-        assert_eq!(intent.input(4).unwrap(), [0]);
+        assert_eq!(intent.input(Index::new(3)).unwrap(), 100_000_000u64.to_le_bytes());
+        assert_eq!(intent.input(Index::new(4)).unwrap(), [0]);
         assert_eq!(intent.options(), Ok(IntentOptions::default()));
     }
 

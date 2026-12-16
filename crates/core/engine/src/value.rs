@@ -1,6 +1,6 @@
 //! Reads the value that a `ValueRef` names, as an address or as bytes in an encoding.
 
-use intents_spec::layout::{Accounts, ImplementationAddresses};
+use intents_spec::layout::{Accounts, ImplementationAddresses, Inputs, Outputs as OutputTable};
 use intents_spec::wire::{OutputV1, SegmentV1};
 use intents_spec::{Address, BaseType, Encoding, Index, PayerRole, Segment, ValueRef, ValueType};
 
@@ -117,26 +117,20 @@ impl<'r, C: Chain> Context<'r, C> {
 
     pub(crate) fn address(&self, value: ValueRef) -> Result<&'r Address, EngineError> {
         match value {
-            ValueRef::Input(input) => self.input_address(value, input.into()),
-            ValueRef::ImplementationInput(input) => self.input_address(value, input.into()),
+            ValueRef::Input(_) | ValueRef::ImplementationInput(_) => self.input_address(value),
             ValueRef::Payer(PayerRole::Fee) => Ok(self.documents.payers.fee),
             ValueRef::Payer(PayerRole::Rent) => Ok(self.documents.payers.rent),
-            ValueRef::Account(account) => {
-                let account = u8::from(account);
-
-                self.addresses.get(account).ok_or(EngineError::Unresolved { account })
-            }
+            ValueRef::Account(account) => self.addresses.get(account).ok_or(EngineError::Unresolved { account }),
             ValueRef::Address(address) => Ok(self.documents.interface.entry(address)?),
             ValueRef::ImplementationAddress(address) => Ok(self.documents.implementation.entry(address)?),
             ValueRef::Output(output) => match self.outputs {
-                Outputs::Bound => self.output_address(output.into()),
-                Outputs::Returned(_) => bytemuck::try_from_bytes(self.returned_output(output.into())?.bytes)
-                    .map_err(|_| EngineError::BadCondition),
+                Outputs::Bound => self.output_address(output),
+                Outputs::Returned(_) => {
+                    bytemuck::try_from_bytes(self.returned_output(output)?.bytes).map_err(|_| EngineError::BadCondition)
+                }
             },
-            ValueRef::IntentInterface(input) => self.stated_intent(input.into()).map(|stated| &stated.interface),
-            ValueRef::IntentImplementation(input) => {
-                self.stated_intent(input.into()).map(|stated| &stated.implementation)
-            }
+            ValueRef::IntentInterface(input) => self.stated_intent(input).map(|stated| &stated.interface),
+            ValueRef::IntentImplementation(input) => self.stated_intent(input).map(|stated| &stated.implementation),
             ValueRef::None(_)
             | ValueRef::Literal(_)
             | ValueRef::ImplementationLiteral(_)
@@ -145,20 +139,24 @@ impl<'r, C: Chain> Context<'r, C> {
         }
     }
 
-    /// The address that input `value` holds. `input` is its index, which an error reports.
-    fn input_address(&self, value: ValueRef, input: u8) -> Result<&'r Address, EngineError> {
+    /// The address that input `value` holds.
+    fn input_address(&self, value: ValueRef) -> Result<&'r Address, EngineError> {
         let Repr::Borrowed(bytes) = self.input(value, Encoding::Address)?.0 else {
             return Err(EngineError::BadEncoding);
         };
 
-        bytemuck::try_from_bytes(bytes).map_err(|_| EngineError::BadInput { input })
+        bytemuck::try_from_bytes(bytes).or_else(|_| {
+            let held = self.documents.input(value)?;
+
+            Err(EngineError::BadInput { input: held.position })
+        })
     }
 
     /// The versions of the stated intent at input `input`.
-    fn stated_intent(&self, input: u8) -> Result<&'r crate::stated::StatedVersions, EngineError> {
+    fn stated_intent(&self, input: Index<Inputs>) -> Result<&'r crate::stated::StatedVersions, EngineError> {
         let stated = self.addresses.stated_intent.as_ref().filter(|stated| stated.input == input);
 
-        stated.ok_or(EngineError::BadInput { input })
+        stated.ok_or(EngineError::BadInput { input: input.into() })
     }
 
     pub(crate) fn static_address(&self, index: Index<ImplementationAddresses>) -> Result<&'r Address, EngineError> {
@@ -168,7 +166,7 @@ impl<'r, C: Chain> Context<'r, C> {
     }
 
     /// Output `index` of the outputs that a builder returned, after the outputs before it.
-    pub(crate) fn returned_output(&self, index: u8) -> Result<TypedBytes<'r>, EngineError> {
+    pub(crate) fn returned_output(&self, index: Index<OutputTable>) -> Result<TypedBytes<'r>, EngineError> {
         self.returned_outputs()?.nth(usize::from(index)).ok_or(EngineError::BadCondition)?
     }
 
@@ -182,10 +180,9 @@ impl<'r, C: Chain> Context<'r, C> {
     }
 
     /// A static recipe binds each output to the address of an account.
-    pub(crate) fn output_address(&self, output: u8) -> Result<&'r Address, EngineError> {
-        let binding =
-            self.documents.implementation.output_bindings()?.iter().find(|binding| u8::from(binding.output) == output);
-        let account = binding.ok_or(EngineError::UnboundOutput { output })?.account.into();
+    pub(crate) fn output_address(&self, output: Index<OutputTable>) -> Result<&'r Address, EngineError> {
+        let binding = self.documents.implementation.output_bindings()?.iter().find(|binding| binding.output == output);
+        let account = binding.ok_or(EngineError::UnboundOutput { output })?.account;
 
         self.addresses.get(account).ok_or(EngineError::Unresolved { account })
     }
@@ -196,7 +193,7 @@ impl<'r, C: Chain> Context<'r, C> {
             Segment::Reference { value, encoding, .. } => self.encoded(value, encoding),
             Segment::AccountBytes { account, owner, offset, length, .. } => {
                 let data = self.account_data(account, owner)?;
-                let short = EngineError::ShortData { account: u8::from(account) };
+                let short = EngineError::ShortData { account };
                 let start = usize::from(offset.get());
                 let end = start.checked_add(usize::from(length)).ok_or(short)?;
 
@@ -214,7 +211,7 @@ impl<'r, C: Chain> Context<'r, C> {
         let found = self.held_account(account)?;
 
         if found.owner != self.static_address(owner)? {
-            return Err(EngineError::WrongOwner { account: u8::from(account) });
+            return Err(EngineError::WrongOwner { account });
         }
 
         Ok(found.data)
@@ -222,7 +219,6 @@ impl<'r, C: Chain> Context<'r, C> {
 
     /// Account `account` as the chain holds it, which is the default account when it does not exist.
     pub(crate) fn held_account(&self, account: Index<Accounts>) -> Result<AccountData<'r>, EngineError> {
-        let account = u8::from(account);
         let address = self.addresses.get(account).ok_or(EngineError::Unresolved { account })?;
 
         self.chain.account(address).ok_or(EngineError::MissingData { account })

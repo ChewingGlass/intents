@@ -117,7 +117,7 @@ pub(crate) fn builder_program(recipe: &Recipe<'_>) -> Option<Address> {
     let call = implementation.instructions().ok()?.first()?;
 
     (implementation.recipe().ok()? == intents_spec::RecipeKind::Program)
-        .then(|| recipe.address(call.program.into()).copied())
+        .then(|| recipe.address(call.program).copied())
         .flatten()
 }
 
@@ -182,7 +182,7 @@ impl Built {
             .collect::<Result<Vec<_>, _>>()?;
         let outputs = (0u8..)
             .take(recipe.interface().outputs()?.len())
-            .map(|output| recipe.output_address(output).map(|address| address.0))
+            .map(|output| recipe.output_address(intents_spec::Index::new(output)).map(|address| address.0))
             .collect::<Result<Vec<_>, _>>()?;
 
         Ok(Self {

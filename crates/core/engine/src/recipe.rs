@@ -2,7 +2,8 @@
 //! holds every account that the recipe reads, and `instructions` builds.
 
 use intents_spec::builder::PAYER_RENT_PLACEHOLDER;
-use intents_spec::{Address, Implementation, InputSchema, Intent, Interface, RecipeKind};
+use intents_spec::layout::{Accounts, Outputs as OutputTable};
+use intents_spec::{Address, Implementation, Index, InputSchema, Intent, Interface, RecipeKind};
 
 use crate::documents::{Checked, Documents};
 use crate::hints::HintAccounts;
@@ -231,7 +232,10 @@ impl<'a> Recipe<'a> {
         let table = landed.get(..table_len).ok_or(EngineError::ShortLandedAccounts)?;
         self.state_bumps(bumps)?;
 
-        table.iter().zip(0u8..).for_each(|(address, account)| self.addresses.set_address(account, *address));
+        table
+            .iter()
+            .zip((0u8..).map(Index::new))
+            .for_each(|(address, account)| self.addresses.set_address(account, *address));
 
         Ok(())
     }
@@ -253,7 +257,7 @@ impl<'a> Recipe<'a> {
         let context = self.address_context();
         let accounts = self.documents.implementation.accounts().unwrap_or_default();
 
-        accounts.iter().zip(0u8..).filter_map(move |(account, index)| {
+        accounts.iter().zip((0u8..).map(Index::new)).filter_map(move |(account, index)| {
             let intents_spec::AddressSource::Ata { owner, mint, token_program } = account.address().ok()? else {
                 return None;
             };
@@ -274,7 +278,7 @@ impl<'a> Recipe<'a> {
 
     /// The address of account `account` of the implementation. A program compares it with the account that
     /// its instruction holds at that place.
-    pub fn address(&self, account: u8) -> Option<&Address> {
+    pub fn address(&self, account: Index<Accounts>) -> Option<&Address> {
         self.addresses.get(account)
     }
 
@@ -308,7 +312,7 @@ impl<'a> Recipe<'a> {
 
     /// The address that the implementation binds to output `output`. A static recipe binds every
     /// output. A builder or an endpoint returns each output that is not bound.
-    pub fn output_address(&self, output: u8) -> Result<&Address, EngineError> {
+    pub fn output_address(&self, output: Index<OutputTable>) -> Result<&Address, EngineError> {
         self.address_context().output_address(output)
     }
 
@@ -318,7 +322,7 @@ impl<'a> Recipe<'a> {
         let bound = self.address_context();
         let returned = Context { outputs: Outputs::Returned(outputs), ..bound };
 
-        for (value, index) in returned.returned_outputs()?.zip(0u8..) {
+        for (value, index) in returned.returned_outputs()?.zip((0u8..).map(Index::new)) {
             let value = value.map_err(|_| EngineError::WrongOutput { output: index })?;
 
             match bound.output_address(index) {

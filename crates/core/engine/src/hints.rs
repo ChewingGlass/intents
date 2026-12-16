@@ -45,7 +45,7 @@ impl Documents<'_> {
         let context = Context::new(*self, addresses, chain);
         let mut missing = HintAccounts::default();
 
-        for (applies, index) in self.implementation.applies()?.iter().zip(0u8..) {
+        for (applies, index) in self.implementation.applies()?.iter().zip((0u8..).map(Index::new)) {
             let Some(check) = AccountCheck::of(applies.applies()?) else { continue };
 
             let address = match context.address(check.account) {
@@ -168,7 +168,9 @@ mod tests {
         let mut chain = MapChain::default();
         chain.insert(address(USDC), address(TOKEN_2022_PROGRAM), mint_data(6));
 
-        assert!(recipe.resolve(&chain).is_err_and(|error| error == EngineError::AppliesFailed { applies: 0 }));
+        assert!(recipe
+            .resolve(&chain)
+            .is_err_and(|error| error == EngineError::AppliesFailed { applies: intents_spec::Index::new(0) }));
     }
 
     #[test]
@@ -188,6 +190,6 @@ mod tests {
 
         chain.insert(address(USDC), address(TOKEN_PROGRAM), mint_data(6));
         let failed = documents.recipe().unwrap().resolve(&chain).err();
-        assert_eq!(failed, Some(EngineError::AppliesFailed { applies: 0 }));
+        assert_eq!(failed, Some(EngineError::AppliesFailed { applies: intents_spec::Index::new(0) }));
     }
 }

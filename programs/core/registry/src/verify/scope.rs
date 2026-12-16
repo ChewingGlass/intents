@@ -73,7 +73,8 @@ fn holds_limit(
         return Ok(false);
     }
 
-    let held = recipe.intent().input(found.index).map_err(|_| RegistryError::InvalidScopeLimit)?;
+    let input = intents_spec::Index::<intents_spec::layout::Inputs>::new(found.index);
+    let held = recipe.intent().input(input.into()).map_err(|_| RegistryError::InvalidScopeLimit)?;
     let Some(held) = found.input.present(held) else { return Ok(false) };
     let kind = found.input.value_type().map_err(|_| RegistryError::InvalidScopeLimit)?;
     if u8::from(kind) != limit.value_type {

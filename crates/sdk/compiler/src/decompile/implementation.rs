@@ -73,7 +73,7 @@ pub fn decompile_implementation(
     let applies: Vec<Value> = view
         .applies()?
         .iter()
-        .zip(0u8..)
+        .zip((0u8..).map(intents_spec::Index::new))
         .map(|(applies, index)| {
             let message = view.applies_message(index)?.map(utf8).transpose()?;
 

@@ -3,7 +3,7 @@
 //! signer's verifier and `begin_intent` both check it.
 
 use crate::wire::{DocumentIdV1, StepInputV1};
-use crate::{Address, Intent, RecipeKind, SpecError};
+use crate::{Address, Index, Intent, RecipeKind, SpecError};
 
 use super::flow::StepValue;
 use super::view::Implementation;
@@ -73,7 +73,7 @@ pub fn check_step_binding(binding: &StepBinding<'_>, step: &Intent<'_>) -> Resul
     let blanked = |index: u8| binding.blanked.checked_shr(u32::from(index)).is_some_and(|bits| bits & 1 == 1);
 
     inputs.iter().zip(0u8..).filter(|(_, index)| !blanked(*index)).try_for_each(|(input, index)| {
-        match binds(binding, input, step.input(index)?)? {
+        match binds(binding, input, step.input(Index::new(index))?)? {
             true => Ok(()),
             false => Err(BindingError::NotTheStep),
         }
