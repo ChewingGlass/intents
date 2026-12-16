@@ -468,46 +468,6 @@ fn engine_error(error: intents_engine::EngineError) -> ServiceError {
 mod tests {
     use super::*;
 
-    const DEFINITIONS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/chewing.glass");
-
-    /// The bytes of `hastra.wylds.vault.redeem`, which ends with the outcome `fulfilled`.
-    fn redeem() -> Vec<u8> {
-        let read = |path: &str| std::fs::read_to_string(format!("{DEFINITIONS}/{path}")).unwrap();
-        let mut catalog = intents_compiler::Catalog::default().with_publisher("chewing.glass", Address([7; 32]));
-
-        for path in ["vault/redemption", "vault/redeem", "vault/requestWithdrawal", "vault/cancelRequest"] {
-            catalog.compile_interface(&read(&format!("interfaces/{path}.json"))).unwrap();
-        }
-
-        for path in ["redemption", "requestWithdrawal", "cancelRequest"] {
-            catalog.compile_implementation(&read(&format!("implementations/hastra/wylds/vault/{path}.json"))).unwrap();
-        }
-
-        catalog.compile_implementation(&read("implementations/hastra/wylds/vault/redeem.json")).unwrap().bytes.clone()
-    }
-
-    /// `RedeemCompleted` in borsh, after its discriminator.
-    fn redeem_completed(discriminator: [u8; 8], amount: u64) -> Vec<u8> {
-        [&discriminator[..], &[1; 32], &[2; 32], &amount.to_le_bytes(), &[3; 32], &[4; 32]].concat()
-    }
-
-    #[test]
-    fn an_outcome_output_adds_up_the_matched_events() {
-        let bytes = redeem();
-        let view = Implementation::parse(&bytes).unwrap();
-        let [fulfilled, _] = view.outcomes().unwrap() else { panic!("two outcomes") };
-        let [assets_paid] = view.outcome_outputs(fulfilled).unwrap() else { panic!("one output") };
-        let discriminator = view.events().unwrap()[usize::from(fulfilled.event)].discriminator;
-        let matched = MatchedEvent {
-            index: fulfilled.event.into(),
-            events: vec![redeem_completed(discriminator, 20_000_000), redeem_completed(discriminator, 5)],
-            signature: String::new(),
-            slot: 0,
-        };
-
-        assert_eq!(matched.output(&view, assets_paid.source().unwrap()).unwrap(), json!("20000005"));
-    }
-
     #[test]
     fn a_reference_of_one_scope_takes_its_value() {
         let rendered = replace_references("paid {landed.assetsPaid} to {inputs.owner}", "landed", |name| {

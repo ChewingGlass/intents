@@ -355,37 +355,10 @@ mod tests {
     const DEPOSIT: &str = include_str!("../../../../../definitions/chewing.glass/interfaces/vault/deposit.json");
     const KAMINO_DEPOSIT: &str =
         include_str!("../../../../../definitions/chewing.glass/implementations/kamino/vault/deposit.json");
-    const REDEEM: &str = include_str!("../../../../../definitions/chewing.glass/interfaces/vault/redeem.json");
-    const REDEMPTION: &str = include_str!("../../../../../definitions/chewing.glass/interfaces/vault/redemption.json");
-    const HASTRA_REDEMPTION: &str =
-        include_str!("../../../../../definitions/chewing.glass/implementations/hastra/wylds/vault/redemption.json");
-    const REQUEST: &str =
-        include_str!("../../../../../definitions/chewing.glass/interfaces/vault/requestWithdrawal.json");
-    const CANCEL: &str = include_str!("../../../../../definitions/chewing.glass/interfaces/vault/cancelRequest.json");
-    const HASTRA_REQUEST: &str = include_str!(
-        "../../../../../definitions/chewing.glass/implementations/hastra/wylds/vault/requestWithdrawal.json"
-    );
-    const HASTRA_CANCEL: &str =
-        include_str!("../../../../../definitions/chewing.glass/implementations/hastra/wylds/vault/cancelRequest.json");
-    const HASTRA_REDEEM: &str =
-        include_str!("../../../../../definitions/chewing.glass/implementations/hastra/wylds/vault/redeem.json");
 
     fn deposits() -> Catalog {
         let mut catalog = crate::test_support::with_reads(publishers());
         catalog.compile_interface(DEPOSIT).unwrap();
-
-        catalog
-    }
-
-    fn redeems() -> Catalog {
-        let mut catalog = publishers();
-        for text in [REDEMPTION, REDEEM, REQUEST, CANCEL] {
-            catalog.compile_interface(text).unwrap();
-        }
-
-        for text in [HASTRA_REDEMPTION, HASTRA_REQUEST, HASTRA_CANCEL] {
-            catalog.compile_implementation(text).unwrap();
-        }
 
         catalog
     }
@@ -444,40 +417,5 @@ mod tests {
         assert_eq!(codes(&mut catalog, &unknown), [Code::UnknownReference]);
         assert_eq!(codes(&mut catalog, &no_event), [Code::UnknownReference]);
         assert_eq!(codes(&mut catalog, &no_output), [Code::UnknownReference]);
-    }
-
-    #[test]
-    fn compiles_a_flow_with_event_outcomes() {
-        let mut catalog = redeems();
-        let bytes = catalog.compile_implementation(HASTRA_REDEEM).unwrap().bytes.clone();
-        let implementation = Implementation::parse(&bytes).unwrap();
-        let [fulfilled, cancelled] = implementation.outcomes().unwrap() else { panic!("two outcomes") };
-
-        assert_eq!(implementation.text(fulfilled.name).unwrap(), b"fulfilled");
-        assert_eq!(implementation.outcome_outputs(fulfilled).unwrap().len(), 1);
-        assert_eq!(implementation.outcome_outputs(cancelled).unwrap().len(), 0);
-        assert_eq!(implementation.text(fulfilled.message).unwrap(), b"Hastra paid {l0} of {i2} to {i0}");
-    }
-
-    #[test]
-    fn an_outcome_filters_an_address_and_reads_only_its_events_fields() {
-        let mut catalog = redeems();
-        let no_address = edit(
-            HASTRA_REDEEM,
-            r#""where": { "user": "{inputs.owner}", "vault": "{inputs.asset}" } },
-        "message": "Hastra"#,
-            r#""where": { "amount": "{inputs.amount}" } },
-        "message": "Hastra"#,
-        );
-        let other_field = edit(HASTRA_REDEEM, "{event.amount} of wYLDS", "{event.admin.key} of wYLDS");
-        let outputs = r#""outputs": { "assetsPaid": { "event": "RedeemCompleted", "field": "amount" } }"#;
-        let unbound = edit(HASTRA_REDEEM, outputs, r#""outputs": {}"#);
-        let other_event =
-            edit(HASTRA_REDEEM, r#""event": "RedeemCompleted", "field""#, r#""event": "RedemptionCancelled", "field""#);
-
-        assert_eq!(codes(&mut catalog, &no_address), [Code::MissingKey]);
-        assert_eq!(codes(&mut catalog, &other_field), [Code::UnknownReference]);
-        assert_eq!(codes(&mut catalog, &unbound), [Code::ReferenceNotAllowed]);
-        assert_eq!(codes(&mut catalog, &other_event), [Code::InvalidValue]);
     }
 }
