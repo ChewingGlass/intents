@@ -129,6 +129,7 @@ fn header(intent_len: usize) -> WireResult<[u8; DocumentHeaderV1::LEN]> {
     let DocumentHeaderV1 { magic: [m0, m1, m2, m3], version, kind, body_len } =
         DocumentHeaderV1::new(DocumentKind::Intent, intent_len)?;
     let [low, high] = body_len.get().to_le_bytes();
+    let [kind] = kind.to_bytes();
 
     Ok([m0, m1, m2, m3, version, kind, low, high])
 }

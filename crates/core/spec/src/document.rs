@@ -1,7 +1,7 @@
 use bytemuck::{Pod, Zeroable};
 
 use crate::code::wire_code;
-use crate::layout::{Range, Table, TableOf, Text};
+use crate::layout::{Checked, Range, Table, TableOf, Text};
 use crate::name::{DocumentName, NameHasher};
 use crate::region::Region;
 use crate::{Address, LiteralV1, PodU16, PoolRefV1, SpecError};
@@ -12,6 +12,7 @@ pub const MAGIC: [u8; 4] = *b"INTN";
 pub const SPEC_VERSION: u8 = 1;
 
 wire_code! {
+    #[derive(bytemuck::CheckedBitPattern, bytemuck::NoUninit)]
     pub enum DocumentKind {
         Interface = 1,
         Implementation = 2,
@@ -26,7 +27,7 @@ wire_code! {
 pub struct DocumentHeaderV1 {
     pub magic: [u8; 4],
     pub version: u8,
-    pub kind: u8,
+    pub kind: Checked<DocumentKind, 1>,
     /// The bytes after the header.
     pub body_len: PodU16,
 }
@@ -58,7 +59,7 @@ impl DocumentHeaderV1 {
             return Err(SpecError::UnsupportedVersion);
         }
 
-        if DocumentKind::try_from(self.kind)? != kind {
+        if self.kind.get()? != kind {
             return Err(SpecError::WrongKind);
         }
 
