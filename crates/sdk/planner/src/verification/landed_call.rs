@@ -14,6 +14,7 @@ use intents_engine::{Chain, Payers, Recipe, Resolution};
 use intents_owner_schemes::{Ed25519, OwnerScheme, OwnerSignature};
 use intents_registry_client::instruction_discriminator;
 use intents_render::{Column, Name, Values};
+use intents_spec::scope::Scope;
 use intents_spec::verify_args::{VerifyArgsView, INNER_SIGNED_TEXT_POLICY, SEGMENT_LAYOUT_LEN};
 use intents_spec::wire::DocumentKind;
 use intents_spec::{AccountRole, Address, Intent};
@@ -42,6 +43,9 @@ pub struct LandedCall<'d> {
     nested: &'d [u8],
     book: Option<Address>,
     hints: Option<Vec<u16>>,
+    /// The scope that a text verifier names. Its account ends the call's accounts, after the
+    /// scope guard's accounts when the scope names a guard.
+    scope: Option<Address>,
     /// The instructions sysvar, then the accounts of a check, as `begin_intent` orders them.
     accounts: Vec<AccountMeta>,
     /// The accounts of the call whose labels this call takes ([`LandedCall::with_labels_of`]). One
@@ -206,6 +210,7 @@ impl<'d> LandedCall<'d> {
             nested: arguments.nested,
             book: None,
             hints: None,
+            scope: None,
             accounts,
             labeling_accounts: Vec::new(),
             authorization: None,
@@ -230,12 +235,13 @@ impl<'d> LandedCall<'d> {
             [1] => CheckLabels::read(reader.bytes().ok_or_else(bad)?).ok_or_else(bad)?,
             _ => return Err(bad()),
         };
+        let mut scope = None;
         let authorization = match kind {
             CallKind::Authorize => Some(authorization(core::mem::take(&mut reader.0)).ok_or_else(bad)?),
             CallKind::Check => {
                 match *reader.array::<1>().ok_or_else(bad)? {
                     [policy] if policy <= 1 => {}
-                    [INNER_SIGNED_TEXT_POLICY] => signed_text_tail(&mut reader).ok_or_else(bad)?,
+                    [INNER_SIGNED_TEXT_POLICY] => scope = signed_text_tail(&mut reader).ok_or_else(bad)?,
                     _ => return Err(bad()),
                 }
 
@@ -258,6 +264,7 @@ impl<'d> LandedCall<'d> {
             nested,
             book: labels.book,
             hints: labels.hints,
+            scope,
             accounts,
             labeling_accounts: Vec::new(),
             authorization,
@@ -266,15 +273,44 @@ impl<'d> LandedCall<'d> {
 }
 
 /// What a text verifier adds after the signed-text policy: the label owner, the time that the text
-/// was issued at, an optional scope key, and an optional declared outflow.
-fn signed_text_tail(reader: &mut Reader<'_>) -> Option<()> {
+/// was issued at, an optional scope key, and an optional declared outflow. Returns the scope key.
+fn signed_text_tail(reader: &mut Reader<'_>) -> Option<Option<Address>> {
     reader.take(32 + 8)?;
-    let [scope] = *reader.array::<1>().filter(|[tag]| *tag <= 1)?;
-    reader.take(usize::from(scope) * 32)?;
+    let scope = match *reader.array::<1>()? {
+        [0] => None,
+        [1] => Some(Address(*reader.array::<32>()?)),
+        _ => return None,
+    };
     let [outflow] = *reader.array::<1>().filter(|[tag]| *tag <= 1)?;
     reader.take(usize::from(outflow) * 8)?;
 
-    Some(())
+    Some(scope)
+}
+
+/// The accounts that a scope adds after the witnesses' accounts: the guard's six, then the scope.
+const GUARD_ACCOUNTS: usize = 6;
+
+/// A call's accounts without the ones that its scope adds, or the scope account that the call
+/// still needs to tell how many those are.
+enum CheckedAccounts {
+    Ready(Vec<AccountMeta>),
+    Missing(Address),
+}
+
+fn without_scope_accounts<C: Chain>(call: &LandedCall<'_>, chain: &C) -> Result<CheckedAccounts, VerifyError> {
+    let bad = || VerifyError::BadBeginIntent(0);
+    let Some(scope) = call.scope else { return Ok(CheckedAccounts::Ready(call.accounts.clone())) };
+    let Some(account) = chain.account(&scope) else { return Ok(CheckedAccounts::Missing(scope)) };
+
+    if *account.owner != REGISTRY_PROGRAM || call.accounts.last().map(|meta| meta.address) != Some(scope) {
+        return Err(bad());
+    }
+
+    let guard = Scope::parse(account.data).and_then(|parsed| parsed.header.guard()).map_err(|_| bad())?;
+    let added = if guard.is_some() { GUARD_ACCOUNTS.saturating_add(1) } else { 1 };
+    let kept = call.accounts.len().checked_sub(added).ok_or_else(bad)?;
+
+    call.accounts.get(..kept).map(|kept| CheckedAccounts::Ready(kept.to_vec())).ok_or_else(bad)
 }
 
 /// A check's accounts as `begin_intent` orders them: the instructions sysvar, then `accounts`.
@@ -383,7 +419,11 @@ fn render_call<C: Chain>(
     era: TextEra,
     recipe_accounts: RecipeAccounts,
 ) -> Result<LandedCallStep, VerifyError> {
-    let instruction = Instruction { program: REGISTRY_PROGRAM, accounts: call.accounts.clone(), data: Vec::new() };
+    let accounts = match without_scope_accounts(call, chain)? {
+        CheckedAccounts::Ready(accounts) => accounts,
+        CheckedAccounts::Missing(scope) => return Ok(LandedCallStep::Fetch(vec![scope])),
+    };
+    let instruction = Instruction { program: REGISTRY_PROGRAM, accounts, data: Vec::new() };
     let verify = DecodedVerify {
         position: 0,
         instruction: &instruction,
