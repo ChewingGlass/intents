@@ -9,7 +9,7 @@
 //! account's address with the amounts at zero, and the planner refuses a build that returns
 //! another address for the output.
 
-pub use intents_spec::mint::{mint_decimals, MintAccount};
+pub use intents_spec::values::mint::{mint_decimals, MintAccount};
 use intents_spec::{Address, BaseType, Implementation, Interface, ValueRef};
 use serde_json::Value;
 

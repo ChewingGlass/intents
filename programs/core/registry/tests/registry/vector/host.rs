@@ -5,7 +5,7 @@ use intents_check_call::vector::{
 use intents_message::{MessageVersion, WireMessage};
 use intents_planner::Transaction;
 use intents_program_testing::send_v1_transaction;
-use intents_spec::vector_identity::VectorIdentityTail;
+use intents_spec::registry::vector_identity::VectorIdentityTail;
 use intents_vector_text::Cluster;
 
 use super::*;

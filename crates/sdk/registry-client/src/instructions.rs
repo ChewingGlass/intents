@@ -244,7 +244,7 @@ impl Approval {
         payer: &Address,
         version: &SemverV1,
         implementation_version: &Address,
-        pin: intents_spec::builder_pin::BuilderPin,
+        pin: intents_spec::builder::pin::BuilderPin,
     ) -> Result<RegistryInstruction, crate::RegistryError> {
         let program_data = crate::builder_program_data_address(&pin.program)?;
         let accounts = vec![

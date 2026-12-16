@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 use intents_chain::Freshness;
 use intents_check_call::vector::{derive_wallet, VectorPrograms, VectorWallet};
 use intents_client::json::{base58, from_base58};
-use intents_spec::vector_identity::{VectorIdentityTail, VectorScope};
+use intents_spec::registry::vector_identity::{VectorIdentityTail, VectorScope};
 use intents_spec::Address;
 
 use crate::{Service, ServiceError};

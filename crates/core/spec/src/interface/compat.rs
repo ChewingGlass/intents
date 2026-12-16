@@ -9,8 +9,8 @@
 //! The registry runs [`check_minor_successor`] when it publishes an interface, against the versions
 //! on each side of the new one, and the compiler runs it against the catalog.
 
+use super::entries::{InputFlags, InputV1, LandedOutputV1, OutputV1};
 use super::view::Interface;
-use super::wire::{InputFlags, InputV1, LandedOutputV1, OutputV1};
 use crate::{Check, PostConditionV1, SpecError, ValueRef};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

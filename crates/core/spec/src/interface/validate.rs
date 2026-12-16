@@ -2,10 +2,10 @@
 //! puts each inside the document, and `check_limits` bounds its count. `hints.rs` checks what they
 //! hold, off chain.
 
+use super::entries::{Display, InputV1, OutputV1};
 use super::view::{AmountUnit, Interface};
-use super::wire::{Display, InputV1, OutputV1};
-use crate::counts::Counts;
-use crate::post_condition::check_post_condition;
+use crate::values::counts::Counts;
+use crate::values::post_condition::check_post_condition;
 use crate::{BaseType, Placeholder, PostConditionV1, SpecError, Stater, ValueRef, ValueType};
 
 impl<'a> Interface<'a> {
@@ -34,7 +34,7 @@ impl<'a> Interface<'a> {
 
     pub(super) fn validate_without_hints(&self) -> Result<(), SpecError> {
         self.check_layout()?;
-        crate::name::check_id_part(self.name()?)?;
+        crate::wire::name::check_id_part(self.name()?)?;
 
         let inputs = self.inputs()?;
         let outputs = self.outputs()?;

@@ -5,7 +5,7 @@ use core::num::NonZeroU16;
 
 use intents_orca_ticks::Direction;
 use intents_planner::Account;
-use intents_spec::whirlpool::WHIRLPOOL_PROGRAM;
+use intents_spec::chain::whirlpool::WHIRLPOOL_PROGRAM;
 use intents_spec::Address;
 use orca_whirlpools_core::{
     AdaptiveFeeConstantsFacade, AdaptiveFeeVariablesFacade, OracleFacade, TickArrayFacade, TickFacade, WhirlpoolFacade,

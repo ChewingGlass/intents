@@ -1,5 +1,5 @@
 //! `LabelsV1`: a list of addresses with a label and a kind each, in the layout of
-//! `intents_spec::labels`. A user's book holds the labels that a signed message may print. An
+//! `intents_spec::registry::labels`. A user's book holds the labels that a signed message may print. An
 //! organization's lists only suggest values to UIs.
 //!
 //! Entries are not sorted: a reader finds an entry by the index that a hint gives. Adding a kind
@@ -7,7 +7,7 @@
 
 use anchor_lang::prelude::*;
 use bytemuck::bytes_of;
-use intents_spec::labels::{
+use intents_spec::registry::labels::{
     label_taken, KindV1, LabelV1, Labels, LabelsHeaderV1, ENTRY_LEN, HEADER_LEN, KIND_LEN, LABELS_DISCRIMINATOR,
     MAX_KINDS,
 };

@@ -10,15 +10,15 @@
 use crate::Entry;
 use bytemuck::{Pod, Zeroable};
 
+use super::entries::RecipeKind;
 use super::view::Implementation;
-use super::wire::RecipeKind;
-use crate::region::Pool;
+use crate::wire::region::Pool;
 use crate::wire::{ImplementationInputs, Index, ReadBindings};
 #[cfg(not(target_os = "solana"))]
 use crate::{
-    counts::{check_index, Counts},
-    input_checks::check_implementation_input_kinds,
-    repeat::repeated_after,
+    values::counts::{check_index, Counts},
+    values::input_checks::check_implementation_input_kinds,
+    wire::repeat::repeated_after,
 };
 use crate::{BaseType, InputFlags, InputV1, Placeholder, SpecError, Text};
 
@@ -145,7 +145,7 @@ fn check_implementation_input(
     position: usize,
     input: &InputV1,
 ) -> Result<(), SpecError> {
-    let name = crate::name::check_id_part(pool.text(input.name)?)?;
+    let name = crate::wire::name::check_id_part(pool.text(input.name)?)?;
     let repeated = inputs.iter().take(position).any(|other| pool.text(other.name) == Ok(name.as_bytes()));
     let value_type = input.value_type()?;
     let intent = matches!(value_type.base, BaseType::Intent | BaseType::StatedIntent);

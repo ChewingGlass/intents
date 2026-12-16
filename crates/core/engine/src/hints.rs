@@ -2,7 +2,7 @@
 //! names, and its data starts with the discriminator, or holds or lacks a Token-2022 extension. A
 //! hint selects the implementation, and an intent that breaks it is refused before any simulation.
 
-use intents_spec::token::holds_extension;
+use intents_spec::chain::token::holds_extension;
 use intents_spec::wire::{AppliesChecks, ImplementationAddresses};
 use intents_spec::Discriminator;
 use intents_spec::{Address, Applies, Index, ValueRef};

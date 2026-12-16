@@ -4,8 +4,8 @@
 use anchor_lang::solana_program::instruction::Instruction;
 use anchor_v2_testing::litesvm::types::TransactionMetadata;
 use intents_builder::BuildError;
-use intents_spec::scope::Scope;
-use intents_spec::vector_identity::VectorScope;
+use intents_spec::registry::scope::Scope;
+use intents_spec::registry::vector_identity::VectorScope;
 use intents_spec::wire::PodU32;
 use intents_spec::Intent;
 use intents_vector_text::VectorTextError;

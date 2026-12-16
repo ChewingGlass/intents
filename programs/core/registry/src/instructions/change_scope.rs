@@ -2,7 +2,7 @@ use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
 use bytemuck::{bytes_of, cast_slice, Zeroable};
-use intents_spec::scope::{
+use intents_spec::registry::scope::{
     Scope, ScopeEntry, ScopeHeader, ScopeLimit, ScopeLock, MAX_LIMITS, SCOPE_DISCRIMINATOR, SCOPE_ENTRY_LEN,
     SCOPE_HEADER_LEN, SCOPE_SEED, SCOPE_VERSION,
 };

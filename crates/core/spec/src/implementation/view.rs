@@ -1,7 +1,7 @@
-use super::wire::{AccountV1, RecipeKind, SegmentV1};
+use super::entries::{AccountV1, RecipeKind, SegmentV1};
 use super::ImplementationDoc;
-use crate::document::{DocumentView, NamedPart, RecipePart};
 use crate::template::{Template, TemplateScope};
+use crate::wire::document::{DocumentView, NamedPart, RecipePart};
 use crate::wire::{Accounts, DocumentIdV1, Index, Range, Seeds};
 use crate::{SpecError, Text};
 
@@ -9,7 +9,7 @@ use crate::{SpecError, Text};
 pub type Implementation<'a> = DocumentView<'a, ImplementationDoc>;
 
 #[cfg(not(target_os = "solana"))]
-impl crate::document::CheckedPart for ImplementationDoc {
+impl crate::wire::document::CheckedPart for ImplementationDoc {
     fn validate(document: &Implementation<'_>) -> Result<(), SpecError> {
         document.validate()
     }

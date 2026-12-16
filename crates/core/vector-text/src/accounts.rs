@@ -1,8 +1,8 @@
 //! The accounts of a request, as the program reads them. The program checks each account's owner
 //! and data. This crate reads only the facts below.
 
-pub use intents_spec::scope::GuardTarget;
-use intents_spec::scope::Scope;
+pub use intents_spec::registry::scope::GuardTarget;
+use intents_spec::registry::scope::Scope;
 use solana_address::Address;
 use solana_program_error::ProgramError;
 

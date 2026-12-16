@@ -22,7 +22,7 @@ use anchor_lang::{wincode, BORSH_CONFIG};
 use intents_engine::{intent_output, message_form, CheckedBy, Payers, Recipe};
 use intents_render::{intent_outputs, Column, MessagePart, Name, NestedChecks, Values};
 use intents_spec::builder::IndexedInstructions;
-use intents_spec::verify_args::BuilderPinAccounts;
+use intents_spec::invocation::verify_args::BuilderPinAccounts;
 
 use crate::error::RegistryError;
 use crate::state::spec_address;
@@ -34,7 +34,7 @@ use crate::verify::span::{self, SpanCheck, SpanInstruction, SpanKind};
 use crate::verify::stated::{Stated, StatedText};
 use crate::verify::witness_flow::StepArgsV1;
 use crate::verify::{refused, resolve};
-use intents_spec::scope::Scope;
+use intents_spec::registry::scope::Scope;
 
 /// `nested` of the begin calls.
 #[derive(AnchorDeserialize)]
@@ -379,7 +379,7 @@ mod tests {
 
     #[test]
     fn signed_text_policy_has_the_inner_intent_discriminator() {
-        use intents_spec::verify_args::{INNER_PREVIEW_SIGNED_TEXT_POLICY, INNER_SIGNED_TEXT_POLICY};
+        use intents_spec::invocation::verify_args::{INNER_PREVIEW_SIGNED_TEXT_POLICY, INNER_SIGNED_TEXT_POLICY};
 
         let label_owner = Address::new_from_array([9; 32]);
         let issued_at = 7u64;

@@ -24,10 +24,15 @@
 //! }
 //! ```
 //!
-//! Each document kind declares its stored layout in its module. [`wire`] holds what the layouts
-//! share: the header, the typed references, the alignment-1 integers and the builder runtime.
-//! [`builder`] holds what a builder program returns. The design is in
-//! `packages/intents/DESIGN.md`, sections 4.2 and 4.9.
+//! Start reading at a document kind. `interface/mod.rs`, `implementation/mod.rs`, `intent/mod.rs`
+//! and `circuit/mod.rs` each hold the declaration of their kind's stored layout. The submodules of a
+//! kind hold its entries and their checks.
+//!
+//! The other modules serve the kinds. [`values`] holds what an entry names, [`template`] the message
+//! grammar, and [`wire`] what all stored layouts share. [`builder`] holds what a builder program
+//! returns, [`invocation`] the arguments of a verifier, [`registry`] the registry's other accounts,
+//! and [`chain`] the accounts of other programs. The design is in `packages/intents/DESIGN.md`,
+//! sections 4.2 and 4.9.
 //!
 //! An item that no program calls builds only off chain, under `cfg(not(target_os = "solana"))`.
 //! A program that calls one does not compile.
@@ -38,56 +43,25 @@
 #[cfg(not(target_os = "solana"))]
 extern crate alloc;
 
-mod account;
-mod address;
-pub mod builder;
-pub mod builder_pin;
 mod circuit;
-pub mod cluster;
-mod code;
-mod counts;
-pub mod cursor;
-mod document;
-mod error;
 mod implementation;
-#[cfg(not(target_os = "solana"))]
-mod input_checks;
-mod input_schema;
 mod intent;
 mod interface;
-pub mod labels;
+
+pub mod builder;
+pub mod chain;
+mod error;
+pub mod invocation;
 pub mod limits;
-mod literal;
-pub mod loader;
-pub mod message_coverage;
-pub mod mint;
-mod name;
-mod pod;
-mod post_condition;
-mod refs;
-mod region;
 pub mod registry;
-#[cfg(not(target_os = "solana"))]
-mod repeat;
-mod role;
-pub mod scope;
-pub mod scratch;
 pub mod template;
-pub mod text;
-pub mod token;
-pub mod unambiguous;
-mod value_type;
-pub mod vector_flow;
-pub mod vector_identity;
-pub mod verify_args;
-pub mod whirlpool;
+pub mod values;
 pub mod wire;
 
 #[cfg(test)]
 mod test_support;
 
-pub use account::{account_fixed, account_fixed_mut};
-pub use address::Address;
+pub use chain::account::{account_fixed, account_fixed_mut};
 pub use circuit::{Circuit, ProofSystem};
 pub use error::SpecError;
 #[cfg(not(target_os = "solana"))]
@@ -101,7 +75,6 @@ pub use implementation::{
 };
 #[cfg(not(target_os = "solana"))]
 pub use implementation::{BinaryNode, BinaryOp, EventLayout, LocatedField};
-pub use input_schema::{InputField, InputSchema};
 pub use intent::{Intent, IntentOptions};
 pub use intents_spec_derive::{document, Entry};
 #[cfg(not(target_os = "solana"))]
@@ -110,16 +83,18 @@ pub use interface::{
     MAX_KEYWORD_LEN,
 };
 pub use interface::{check_minor_successor, AmountUnit, CompatError, InputSource, Interface, Rank};
-pub use name::{DocumentName, NameHasher};
-pub use post_condition::{
+pub use registry::{is_id_part, version_seeds, END_INTENT, REGISTRY_PROGRAM, VERSION_HEADER_LEN};
+pub use template::{PayerRole, Placeholder, Template, TemplatePart, TemplateScope};
+pub use values::input_schema::{InputField, InputSchema};
+pub use values::post_condition::{
     Allowance, Check, CheckKind, DelegateRule, Holding, Movement, PostCondition, PostConditionV1, Stater,
 };
-pub use refs::{InputRef, InputTable, Place, ValueRef};
-pub use region::Pool;
-pub use registry::{is_id_part, version_seeds, END_INTENT, REGISTRY_PROGRAM, VERSION_HEADER_LEN};
-pub use role::AccountRole;
-pub use template::{PayerRole, Placeholder, Template, TemplatePart, TemplateScope};
-pub use value_type::{BaseType, ValueType};
+pub use values::refs::{InputRef, InputTable, Place, ValueRef};
+pub use values::role::AccountRole;
+pub use values::value_type::{BaseType, ValueType};
+pub use wire::address::Address;
+pub use wire::name::{DocumentName, NameHasher};
+pub use wire::region::Pool;
 pub use wire::{Index, Range, Table, TableOf, Text};
 
 pub use circuit::CircuitDoc;
@@ -134,6 +109,4 @@ pub use interface::{
     Display, InputFlags, InputKindV1, InputOrOutput, InputV1, IntentCheckV1, InterfaceDoc, InterfaceFlags,
     InterfaceReadV1, LandedOutputV1, OutputFlags, OutputV1, ReadInputV1, SourcedInputV1, WitnessSourceV1,
 };
-pub use literal::LiteralV1;
-
-pub(crate) use refs::{RangeV1, TableRefV1};
+pub use values::literal::LiteralV1;

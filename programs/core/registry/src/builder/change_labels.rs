@@ -9,7 +9,7 @@
 use anchor_lang::prelude::*;
 use anchor_lang::InstructionData;
 use intents_builder::{Build, RENT_PAYER};
-use intents_spec::labels::LABELS_SEED;
+use intents_spec::registry::labels::LABELS_SEED;
 
 use crate::builder::accounts::{organization_address, push_instruction, REGISTRY};
 use crate::builder::refusal::Stop;

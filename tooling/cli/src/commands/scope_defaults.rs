@@ -7,8 +7,8 @@ use std::path::PathBuf;
 use intents_client::json::base58;
 use intents_client::{Client, Signer as _};
 use intents_registry_client::{self as registry};
-use intents_spec::cluster::Cluster;
-use intents_spec::scope::ScopeDefaults;
+use intents_spec::chain::cluster::Cluster;
+use intents_spec::registry::scope::ScopeDefaults;
 use intents_spec::Address;
 
 use crate::args::{keypair, rpc_url};
@@ -86,7 +86,9 @@ fn matches_cluster(data: &[u8], cluster: Cluster) -> Result<bool, String> {
 #[cfg(test)]
 mod tests {
     use bytemuck::{bytes_of, Zeroable};
-    use intents_spec::scope::{ScopeDefaultsHeader, ScopeEntry, SCOPE_DEFAULTS_DISCRIMINATOR, SCOPE_DEFAULTS_VERSION};
+    use intents_spec::registry::scope::{
+        ScopeDefaultsHeader, ScopeEntry, SCOPE_DEFAULTS_DISCRIMINATOR, SCOPE_DEFAULTS_VERSION,
+    };
     use intents_spec::wire::{PodU16, PodU32};
 
     use super::*;

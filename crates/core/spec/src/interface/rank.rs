@@ -3,7 +3,7 @@
 //! agrees with the postcondition that it bounds: an inflow's `min` ranks higher, and an outflow's
 //! `max` ranks lower. The spec and the compiler both check it with [`rank_faults`].
 
-use super::wire::Rank;
+use super::entries::Rank;
 use crate::{BaseType, Index, Movement, PostConditionV1, ValueRef, ValueType};
 
 /// An input that states a rank, as the rule reads it.

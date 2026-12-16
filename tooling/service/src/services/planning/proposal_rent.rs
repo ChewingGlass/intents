@@ -10,7 +10,7 @@
 use intents_client::json::{base58, from_base58};
 use intents_planner::Transaction;
 use intents_registry_client::instruction_discriminator;
-use intents_spec::verify_args::VerifyArgsView;
+use intents_spec::invocation::verify_args::VerifyArgsView;
 use intents_spec::REGISTRY_PROGRAM;
 use serde_json::{json, Map, Value};
 

@@ -1,7 +1,7 @@
 use base64::Engine as _;
 use intents_engine::{blank_flow_intent, blank_private_inputs, Payers};
 use intents_planner::{witnessed_requests, Instruction};
-use intents_spec::verify_args::VerifyArgsView;
+use intents_spec::invocation::verify_args::VerifyArgsView;
 use intents_spec::{
     check_step_binding, Address, Implementation, Intent, Interface, PayerRole, StepBinding, ValueRef, RECOVERY_BIT,
 };

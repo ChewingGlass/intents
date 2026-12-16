@@ -9,8 +9,8 @@
 
 use bytemuck::{Pod, Zeroable};
 
-use crate::pod::PodU32;
-use crate::region::Region;
+use crate::wire::pod::PodU32;
+use crate::wire::region::Region;
 use crate::{Address, SpecError};
 
 pub const LABELS_SEED: &[u8] = b"labels";
@@ -225,7 +225,7 @@ pub fn repeats_a_label<'n>(names: impl IntoIterator<Item = (Address, &'n str)> +
 /// implementation's, has none, so it can never be an own label ([`is_own_label`]).
 pub fn check_label_for_address(address: &Address, label: &str, book_owner: Option<&Address>) -> Result<(), LabelError> {
     check_label(label)?;
-    if label.eq_ignore_ascii_case("SOL") && *address != crate::mint::NATIVE_MINT {
+    if label.eq_ignore_ascii_case("SOL") && *address != crate::values::mint::NATIVE_MINT {
         return Err(LabelError::ReservedLabel);
     }
 
@@ -245,7 +245,7 @@ pub fn check_label(label: &str) -> Result<(), LabelError> {
         return Err(LabelError::ReservedLabel);
     }
 
-    let printable = crate::text::signable_literal(label.as_bytes());
+    let printable = crate::template::text::signable_literal(label.as_bytes());
     let trimmed = !label.starts_with(' ') && !label.ends_with(' ');
 
     match printable && trimmed {
@@ -335,7 +335,7 @@ mod tests {
         assert_eq!(check_label("Your Vault"), Err(LabelError::ReservedLabel));
         assert_eq!(check_label("None"), Err(LabelError::ReservedLabel));
         assert_eq!(check_label_for_address(&Address([2; 32]), "SOL", None), Err(LabelError::ReservedLabel));
-        assert_eq!(check_label_for_address(&crate::mint::NATIVE_MINT, "SOL", None), Ok(()));
+        assert_eq!(check_label_for_address(&crate::values::mint::NATIVE_MINT, "SOL", None), Ok(()));
         assert_eq!(check_kind("kamino.vault"), Ok(()));
         assert_eq!(check_kind("Mint"), Err(LabelError::KindText));
     }

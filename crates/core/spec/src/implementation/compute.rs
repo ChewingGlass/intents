@@ -9,15 +9,15 @@
 use crate::Entry;
 use bytemuck::{CheckedBitPattern, NoUninit, Pod, Zeroable};
 
-use super::view::Implementation;
 #[cfg(not(target_os = "solana"))]
-use super::wire::RecipeKind;
+use super::entries::RecipeKind;
+use super::view::Implementation;
 use crate::wire::PodU32;
 use crate::wire::{Accounts, Checked, ComputeNodes, ImplementationAddresses, Index, Zero5, Zero6, Zero7};
 #[cfg(not(target_os = "solana"))]
 use crate::{
-    code::wire_code,
-    counts::{check_index, Counts},
+    values::counts::{check_index, Counts},
+    wire::code::wire_code,
     Place, SpecError,
 };
 use crate::{ValueRef, ValueType};

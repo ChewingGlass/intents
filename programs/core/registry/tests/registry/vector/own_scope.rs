@@ -3,7 +3,7 @@
 #![allow(clippy::unwrap_used, clippy::get_unwrap, reason = "the helpers panic like the tests that call them")]
 
 use anchor_lang::InstructionData;
-use intents_spec::scope::{
+use intents_spec::registry::scope::{
     Scope, ScopeDefaults, ScopeLock, SCOPE_DEFAULTS_DISCRIMINATOR, SCOPE_DEFAULTS_SEED, SCOPE_SEED,
 };
 use registry::instruction as ix;

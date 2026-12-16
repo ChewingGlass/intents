@@ -78,8 +78,12 @@ impl<C: Chain> Values<'_, '_, C> {
         self.names.iter().find(|name| {
             name.address == *address
                 && (column == Column::LegacyMessage
-                    || intents_spec::labels::check_label_for_address(address, &name.label, name.source.book_owner())
-                        .is_ok())
+                    || intents_spec::registry::labels::check_label_for_address(
+                        address,
+                        &name.label,
+                        name.source.book_owner(),
+                    )
+                    .is_ok())
         })
     }
 }

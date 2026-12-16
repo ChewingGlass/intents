@@ -7,8 +7,32 @@ use core::marker::PhantomData;
 
 use bytemuck::{Pod, Zeroable};
 
-use crate::wire::{PodU16, TextRefV1};
-use crate::{RangeV1, SpecError, TableRefV1};
+use crate::wire::PodU16;
+use crate::SpecError;
+
+/// The bytes of a `Text`: a range of the document's pool.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Pod, Zeroable)]
+pub struct TextRefV1 {
+    pub offset: PodU16,
+    pub len: PodU16,
+}
+
+/// The bytes of a `Table`.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Pod, Zeroable)]
+pub struct TableRefV1 {
+    pub offset: PodU16,
+    pub count: u8,
+}
+
+/// The bytes of a `Range`.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Pod, Zeroable)]
+pub struct RangeV1 {
+    pub first: u8,
+    pub count: u8,
+}
 
 /// The table that marker `Self` names in the fixed part `Fixed`. A marker can name a table in
 /// several kinds, such as the addresses of an interface and of an implementation.

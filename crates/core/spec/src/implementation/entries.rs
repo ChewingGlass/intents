@@ -5,7 +5,7 @@ use bytemuck::{Pod, Zeroable};
 
 use super::account::AddressSource;
 use super::segment::Segment;
-use crate::code::wire_code;
+use crate::wire::code::wire_code;
 use crate::wire::{wire_flags, Accounts, Checked, Index, InstructionAccounts, Outputs, Range, Segments};
 use crate::Text;
 

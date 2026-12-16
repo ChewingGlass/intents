@@ -11,10 +11,10 @@ use crate::wire::{Index, Inputs, Range, ReadInputs, Reads};
 use crate::DocumentRefV1;
 #[cfg(not(target_os = "solana"))]
 use crate::{
-    counts::Counts,
-    input_checks::{check_one_source_each, check_read_inputs},
-    refs::InputTable,
-    repeat::repeated_after,
+    values::counts::Counts,
+    values::input_checks::{check_one_source_each, check_read_inputs},
+    values::refs::InputTable,
+    wire::repeat::repeated_after,
     Place, SpecError, ValueType,
 };
 use crate::{Text, ValueRef};
@@ -115,11 +115,11 @@ impl<'a> Interface<'a> {
         let name = self.text(read.name)?;
         let repeated = repeated_after(reads, position, |read| self.text(read.name));
 
-        if repeated || crate::name::check_id_part(name).is_err() || read.interface.is_empty() {
+        if repeated || crate::wire::name::check_id_part(name).is_err() || read.interface.is_empty() {
             return Err(SpecError::BadIndex);
         }
 
-        crate::name::check_id_part(self.text(read.interface.name)?)?;
+        crate::wire::name::check_id_part(self.text(read.interface.name)?)?;
 
         check_read_inputs(self, counts, self.read_inputs(read)?, &[InputTable::Interface])
     }

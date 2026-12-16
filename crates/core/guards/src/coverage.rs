@@ -5,7 +5,7 @@
 
 use intents_engine::token::{Extensions, TOKEN_2022_PROGRAM, TOKEN_ACCOUNT_LEN};
 use intents_engine::DeclaredKind;
-use intents_spec::labels::{Labels, LabelsHeaderV1, LABELS_DISCRIMINATOR};
+use intents_spec::registry::labels::{Labels, LabelsHeaderV1, LABELS_DISCRIMINATOR};
 use intents_spec::{Address, RecipeKind, REGISTRY_PROGRAM};
 
 use crate::guards::GuardedAccount;

@@ -11,7 +11,7 @@
 use intents_check_call::relay_payer::vector_fee;
 use intents_registry_client::{self as registry_client, instruction_discriminator};
 use intents_render::sol;
-use intents_spec::verify_args::VerifyArgsView;
+use intents_spec::invocation::verify_args::VerifyArgsView;
 
 use super::host::{programs, relayed, send_decoded};
 use super::*;

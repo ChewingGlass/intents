@@ -228,7 +228,7 @@ pub struct WitnessedRequest<'a> {
 /// Reads the intent and payer that each output witness names.
 pub fn witnessed_requests(instruction: &crate::Instruction) -> Result<Vec<WitnessedRequest<'_>>, VerifyError> {
     let bad = || VerifyError::BadBeginIntent(0);
-    let args = intents_spec::verify_args::VerifyArgsView::parse(&instruction.data).map_err(|_| bad())?;
+    let args = intents_spec::invocation::verify_args::VerifyArgsView::parse(&instruction.data).map_err(|_| bad())?;
     let nested = decode_witnesses(args.nested).ok_or_else(bad)?;
     let mut accounts = witness_accounts(&instruction.accounts, &nested).ok_or_else(bad)?;
 

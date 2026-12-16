@@ -3,7 +3,7 @@
 
 use bytemuck::{Pod, Zeroable};
 
-use intents_spec::builder_pin::{BuilderPin, BuilderPinV1};
+use intents_spec::builder::pin::{BuilderPin, BuilderPinV1};
 use intents_spec::wire::{DocumentKind, PodBool, PodU32, PodU64, SemverV1};
 use intents_spec::Address;
 

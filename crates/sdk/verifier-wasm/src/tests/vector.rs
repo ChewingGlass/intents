@@ -8,8 +8,8 @@ use intents_registry_client::{
     instruction_discriminator, name_hash, organization_address, scratch_address, IMPLEMENTATION_DISCRIMINATOR,
     INTERFACE_DISCRIMINATOR, ORGANIZATION_DISCRIMINATOR, REGISTRY_PROGRAM, VERSION_DOCUMENT_OFFSET,
 };
-use intents_spec::cluster::Cluster;
-use intents_spec::vector_identity::{VectorIdentityTail, VectorScope, VECTOR_KEY_OFFSET};
+use intents_spec::chain::cluster::Cluster;
+use intents_spec::registry::vector_identity::{VectorIdentityTail, VectorScope, VECTOR_KEY_OFFSET};
 use intents_spec::{AccountRole, Intent};
 use intents_vector_text::MessageAge;
 use serde_json::Value;
@@ -60,7 +60,7 @@ fn organization() -> Account {
 /// The own scope of `system`, without entries, as the registry stores it.
 fn own_scope(system: &Address) -> (Address, Option<Account>) {
     let mut data = vec![0; 148];
-    data[..8].copy_from_slice(&intents_spec::scope::SCOPE_DISCRIMINATOR);
+    data[..8].copy_from_slice(&intents_spec::registry::scope::SCOPE_DISCRIMINATOR);
     data[8] = 1;
     data[9] = 2;
     data[78..82].copy_from_slice(&300u32.to_le_bytes());
@@ -254,7 +254,7 @@ impl Fixture {
             (versions.interface, Some(version(INTERFACE_DISCRIMINATOR, &compiled.interface.bytes))),
             (versions.implementation, Some(version(IMPLEMENTATION_DISCRIMINATOR, &compiled.implementation.bytes))),
             (organization_address(ORGANIZATION).unwrap(), Some(organization())),
-            (intents_spec::mint::NATIVE_MINT, None),
+            (intents_spec::values::mint::NATIVE_MINT, None),
         ];
         let request = json!({
             "kind": "vector",

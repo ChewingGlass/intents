@@ -6,7 +6,7 @@
 use bytemuck::{CheckedBitPattern, NoUninit};
 
 use super::{Checked, Table, Text};
-use crate::region::Region;
+use crate::wire::region::Region;
 use crate::{
     AddressSource, Applies, Circuit, CircuitDoc, ComputeNode, Display, Encoding, EventType, Implementation,
     ImplementationDoc, InputOrOutput, InputSource, InstructionV1, Intent, IntentCheckV1, IntentDoc, Interface,

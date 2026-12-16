@@ -1,6 +1,6 @@
 //! The Vector account of a verifier: its identity, its addresses, its scope and its nonces.
 
-use intents_spec::vector_identity::{VectorIdentityTail, VectorScope};
+use intents_spec::registry::vector_identity::{VectorIdentityTail, VectorScope};
 use intents_spec::Address as SpecAddress;
 use solana_address::Address;
 use solana_program_error::ProgramError;

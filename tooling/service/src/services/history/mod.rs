@@ -31,7 +31,7 @@ use intents_client::json::from_base58;
 use intents_planner::{LandedCall, Name};
 use intents_registry_client::find_program_address;
 
-use intents_spec::vector_flow::BEGIN_FLOW_STEP;
+use intents_spec::registry::vector_flow::BEGIN_FLOW_STEP;
 use intents_spec::Address;
 
 use crate::{Service, ServiceError};

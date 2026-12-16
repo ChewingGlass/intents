@@ -17,8 +17,8 @@ use intents_check_call::vector::{
 use intents_client::json::{base58, base64};
 use intents_client::message::{MessageVersion, WireMessage};
 use intents_planner::Account;
-use intents_spec::scope::{Scope, ScopeLock};
-use intents_spec::vector_identity::VectorScope;
+use intents_spec::registry::scope::{Scope, ScopeLock};
+use intents_spec::registry::vector_identity::VectorScope;
 use intents_spec::Address;
 
 use crate::{Service, ServiceError};

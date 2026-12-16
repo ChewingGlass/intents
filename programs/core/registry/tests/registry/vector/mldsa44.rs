@@ -15,7 +15,7 @@ use fips204::ml_dsa_44::{self, PrivateKey};
 use fips204::traits::{KeyGen, SerDes, Signer as MlSigner};
 use intents_planner::Plan;
 use intents_program_testing::definitions;
-use intents_spec::vector_identity::VectorScope;
+use intents_spec::registry::vector_identity::VectorScope;
 use intents_vector_text::VectorTextError;
 use pinocchio::error::ProgramError;
 use vector_signer::{VectorAccount, VectorSigner};

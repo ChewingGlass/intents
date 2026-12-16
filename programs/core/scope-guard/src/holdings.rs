@@ -3,7 +3,7 @@ use alloc::vec::Vec;
 use anchor_lang::prelude::*;
 use bytemuck::Zeroable;
 use intents_guards::{sol_controllers, GuardedAccount};
-use intents_spec::token::{DelegationState, TokenAccount, TokenProgram, TOKEN_2022_PROGRAM, WRAPPED_SOL};
+use intents_spec::chain::token::{DelegationState, TokenAccount, TokenProgram, TOKEN_2022_PROGRAM, WRAPPED_SOL};
 use intents_spec::wire::PodU64;
 use intents_spec::Address as SpecAddress;
 

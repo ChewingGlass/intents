@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use intents_planner::Account;
-use intents_spec::cluster::MAINNET;
+use intents_spec::chain::cluster::MAINNET;
 use intents_spec::Address;
 use reqwest::Url;
 use solana_commitment_config::CommitmentConfig;

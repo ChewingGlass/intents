@@ -1,5 +1,5 @@
 use intents_engine::{blank_private_inputs, Chain};
-use intents_spec::verify_args::VerifyArgsView;
+use intents_spec::invocation::verify_args::VerifyArgsView;
 use intents_spec::wire::DocumentKind;
 use intents_spec::{Address, Implementation, Intent, Interface};
 

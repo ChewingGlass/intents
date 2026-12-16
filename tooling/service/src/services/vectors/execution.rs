@@ -18,8 +18,8 @@ use intents_engine::Rent;
 use intents_owner_schemes::ml_dsa_44::verify_public_key;
 use intents_planner::{with_decimals, Budget, Instruction, Transaction};
 use intents_registry_client::find_program_address;
-use intents_spec::scope::Scope;
-use intents_spec::vector_identity::{VectorIdentityTail, VectorScope};
+use intents_spec::registry::scope::Scope;
+use intents_spec::registry::vector_identity::{VectorIdentityTail, VectorScope};
 use intents_spec::{Address, REGISTRY_PROGRAM};
 
 use crate::planning::{lookup_tables, planned_until, rent_cap, Planned, Planning};
@@ -552,7 +552,7 @@ fn configure(
     rent: RentPayer,
 ) -> Result<Option<NonZeroU64>, ServiceError> {
     request.cluster =
-        intents_spec::cluster::genesis_hash(service.cluster.name()).map(|_| service.cluster.name().to_owned());
+        intents_spec::chain::cluster::genesis_hash(service.cluster.name()).map(|_| service.cluster.name().to_owned());
     let book = intents_registry_client::labels_address(&wallet, "").map_err(|error| refused(error.to_string()))?;
     request.labels = Some(base58(&book));
     let options = request.options.get_or_insert_default();

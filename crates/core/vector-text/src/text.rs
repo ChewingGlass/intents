@@ -7,7 +7,7 @@ use alloc::string::{String, ToString};
 use core::num::NonZeroU64;
 
 use intents_render::{base58, printed_text, rent_line, with_decimals};
-use intents_spec::cluster::Cluster;
+use intents_spec::chain::cluster::Cluster;
 use intents_spec::Address;
 use solana_program_error::ProgramError;
 

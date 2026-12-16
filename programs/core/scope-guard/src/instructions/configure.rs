@@ -1,5 +1,5 @@
 use anchor_lang::prelude::*;
-use intents_spec::scope::{GuardTarget, ScopeLock, GUARD_CONFIG_SEED};
+use intents_spec::registry::scope::{GuardTarget, ScopeLock, GUARD_CONFIG_SEED};
 use intents_spec::Address as SpecAddress;
 
 use crate::state::{address, ConfigV1, RegistryScope};

@@ -2,8 +2,8 @@ use alloc::vec::Vec;
 use core::num::NonZeroU64;
 
 use intents_spec::builder::{IndexedInstruction, IndexedInstructions, IndexedMetaV1};
-use intents_spec::scratch::IntentScratch;
-use intents_spec::verify_args::{INNER_FIXED_ACCOUNTS, INNER_SIGNED_TEXT_POLICY};
+use intents_spec::invocation::verify_args::{INNER_FIXED_ACCOUNTS, INNER_SIGNED_TEXT_POLICY};
+use intents_spec::registry::scratch::IntentScratch;
 use intents_spec::END_INTENT;
 use pinocchio::account::Ref;
 use pinocchio::cpi::{invoke_signed_with_slice, Seed, Signer};
@@ -143,7 +143,12 @@ impl<'a> InnerIntent<'a> {
     }
 
     pub fn preview_passed_span(&self, issued_at: u64, scope: Option<ScopedCheck<'_>>) -> Result<Vec<u8>, ProgramError> {
-        self.call_signed_text(issued_at, intents_spec::verify_args::INNER_PREVIEW_SIGNED_TEXT_POLICY, scope, None)?;
+        self.call_signed_text(
+            issued_at,
+            intents_spec::invocation::verify_args::INNER_PREVIEW_SIGNED_TEXT_POLICY,
+            scope,
+            None,
+        )?;
         let data = pinocchio::cpi::get_return_data().ok_or(ProgramError::InvalidInstructionData)?;
 
         if data.program_id() != &REGISTRY {

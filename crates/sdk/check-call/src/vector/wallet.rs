@@ -3,8 +3,8 @@ use solana_address::Address as SolanaAddress;
 
 use intents_planner::{AccountMeta, Instruction};
 use intents_registry_client::find_program_address;
-use intents_spec::cluster::Cluster;
-use intents_spec::vector_identity::{VectorIdentityTail, VECTOR_IDENTITY_TAIL_LEN, VECTOR_KEY_OFFSET};
+use intents_spec::chain::cluster::Cluster;
+use intents_spec::registry::vector_identity::{VectorIdentityTail, VECTOR_IDENTITY_TAIL_LEN, VECTOR_KEY_OFFSET};
 use intents_spec::REGISTRY_PROGRAM;
 use intents_spec::{AccountRole, Address};
 
@@ -248,7 +248,7 @@ fn pda(seeds: &[&[u8]], core: &Address) -> Result<Address, String> {
 
 #[cfg(test)]
 mod tests {
-    use intents_spec::vector_identity::VectorScope;
+    use intents_spec::registry::vector_identity::VectorScope;
 
     use super::*;
 

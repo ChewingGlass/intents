@@ -5,14 +5,14 @@
 
 use super::account::AddressSource;
 use super::applies::{Applies, AppliesV1};
+use super::entries::{AccountV1, InstructionV1, RecipeKind, SegmentV1};
 use super::names::{NameAddress, NameV1};
 use super::segment::Segment;
 use super::shielded::ShieldedEntry;
 use super::view::Implementation;
-use super::wire::{AccountV1, InstructionV1, RecipeKind, SegmentV1};
 use super::ImplementationDoc;
-use crate::counts::{check_index, Counts};
-use crate::post_condition::check_post_condition;
+use crate::values::counts::{check_index, Counts};
+use crate::values::post_condition::check_post_condition;
 use crate::{InputRef, PostConditionV1, SpecError, Stater, ValueRef};
 
 impl<'a> Implementation<'a> {
@@ -41,7 +41,7 @@ impl<'a> Implementation<'a> {
 
     pub(super) fn validate_without_hints(&self) -> Result<(), SpecError> {
         self.check_layout()?;
-        crate::name::check_id_part(self.name()?)?;
+        crate::wire::name::check_id_part(self.name()?)?;
         self.validate_recipe()?;
         self.validate_recipe_parts()?;
 
@@ -89,7 +89,7 @@ impl<'a> Implementation<'a> {
 
     /// A signer reads the URL of a remote recipe, so it is a signable literal.
     fn check_url(&self) -> Result<(), SpecError> {
-        match crate::text::signable_literal(self.url()?) {
+        match crate::template::text::signable_literal(self.url()?) {
             true => Ok(()),
             false => Err(SpecError::BadText),
         }

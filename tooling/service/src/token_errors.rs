@@ -3,7 +3,7 @@
 //! Token program's. A test pins the table against the error enums of both programs.
 
 use intents_client::json::base58;
-use intents_spec::token::{TOKEN_2022_PROGRAM, TOKEN_PROGRAM};
+use intents_spec::chain::token::{TOKEN_2022_PROGRAM, TOKEN_PROGRAM};
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct TokenErrorText {

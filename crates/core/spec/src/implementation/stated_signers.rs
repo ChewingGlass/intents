@@ -9,7 +9,7 @@
 use bytemuck::{Pod, Zeroable};
 
 use super::view::Implementation;
-use crate::counts::Counts;
+use crate::values::counts::Counts;
 use crate::wire::{Checked, Range, Seeds};
 use crate::{SpecError, ValueRef};
 

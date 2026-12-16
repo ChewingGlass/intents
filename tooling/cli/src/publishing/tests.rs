@@ -114,7 +114,7 @@ fn apply_list(held: &[LabelEntry], changes: &ListChanges) -> Result<Vec<LabelEnt
     for entry in &changes.added {
         let holders = list.iter().map(|held| (held.address, held.label.as_str()));
 
-        if intents_spec::labels::label_taken(holders, &entry.address, &entry.label) {
+        if intents_spec::registry::labels::label_taken(holders, &entry.address, &entry.label) {
             return Err(format!("`{}` is taken", entry.label));
         }
 

@@ -17,8 +17,8 @@ use intents_spec::{AmountUnit, BaseType, Implementation, Interface, ValueRef, Va
 use anchor_lang::prelude::*;
 use intents_builder::Build;
 use intents_render::{base58, with_decimals};
-use intents_spec::mint::{mint_decimals, MintAccount, NATIVE_MINT};
-use intents_spec::scope::{ScopeOp, MAX_LIMITS};
+use intents_spec::registry::scope::{ScopeOp, MAX_LIMITS};
+use intents_spec::values::mint::{mint_decimals, MintAccount, NATIVE_MINT};
 use intents_spec::wire::DocumentKind;
 use intents_spec::InputV1;
 use intents_vector_text::ScopeRule;

@@ -7,9 +7,9 @@ use solana_address::Address as SolanaAddress;
 use intents_planner::{AccountMeta, Budget, Instruction, Plan, PlannedIntent, Transaction};
 use intents_registry_client::find_program_address;
 use intents_render::AtomicFlowText;
-use intents_spec::cluster::Cluster;
-use intents_spec::scope::{GuardTarget, GUARD_COUNTER_SEED};
-use intents_spec::vector_flow::{BEGIN_FLOW_STEP, FLOW_INVOCATION};
+use intents_spec::chain::cluster::Cluster;
+use intents_spec::registry::scope::{GuardTarget, GUARD_COUNTER_SEED};
+use intents_spec::registry::vector_flow::{BEGIN_FLOW_STEP, FLOW_INVOCATION};
 use intents_spec::{AccountRole, Address, END_INTENT, REGISTRY_PROGRAM};
 use intents_vector_text::{
     vector_cancel_message, vector_message_suffix, vector_relay_message, vector_rent_block, MessageAge, MessageWindow,

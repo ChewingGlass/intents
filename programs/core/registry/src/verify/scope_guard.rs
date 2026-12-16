@@ -3,7 +3,9 @@ use alloc::{boxed::Box, vec::Vec};
 use anchor_lang::prelude::*;
 use intents_engine::Recipe;
 use intents_guards::{guarded_addresses, Meta};
-use intents_spec::scope::{GuardIntentV1, GuardReceiptV1, GuardTarget, GUARD_AFTER, GUARD_BEFORE, SCOPE_VERSION};
+use intents_spec::registry::scope::{
+    GuardIntentV1, GuardReceiptV1, GuardTarget, GUARD_AFTER, GUARD_BEFORE, SCOPE_VERSION,
+};
 use intents_spec::wire::PodU64;
 use intents_spec::Address as SpecAddress;
 use pinocchio::cpi::invoke_signed_with_slice;

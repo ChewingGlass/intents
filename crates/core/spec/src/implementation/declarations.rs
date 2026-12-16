@@ -12,7 +12,7 @@ use crate::Entry;
 use bytemuck::{Pod, Zeroable};
 
 use super::view::Implementation;
-use crate::counts::Counts;
+use crate::values::counts::Counts;
 use crate::wire::{Authorities, Checked, PodU16, PodU64, Range};
 use crate::{Place, SpecError, Text, ValueRef};
 
@@ -120,7 +120,7 @@ impl<'a> Implementation<'a> {
 
 /// A signer reads a kind's name in a guarantee, so it is a short literal.
 pub fn kind_name_fits(name: &[u8]) -> bool {
-    !name.is_empty() && name.len() <= MAX_KIND_NAME_BYTES && crate::text::signable_literal(name)
+    !name.is_empty() && name.len() <= MAX_KIND_NAME_BYTES && crate::template::text::signable_literal(name)
 }
 
 /// The tag ends at or before the key's offset, and the key's 32 bytes end before byte 65,536.

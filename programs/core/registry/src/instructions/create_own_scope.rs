@@ -1,5 +1,5 @@
 use anchor_lang::prelude::*;
-use intents_spec::scope::{
+use intents_spec::registry::scope::{
     Scope, ScopeDefaults, ScopeHeader, ScopeLock, SCOPE_DEFAULTS_SEED, SCOPE_DISCRIMINATOR, SCOPE_SEED, SCOPE_VERSION,
 };
 use intents_spec::wire::PodU16;

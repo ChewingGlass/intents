@@ -1,5 +1,5 @@
 use anchor_lang::prelude::*;
-use intents_spec::scratch::INTENT_SCRATCH_SEED;
+use intents_spec::registry::scratch::INTENT_SCRATCH_SEED;
 
 use crate::error::RegistryError;
 use crate::state::index::{ImplementationIndex, InterfaceIndex};

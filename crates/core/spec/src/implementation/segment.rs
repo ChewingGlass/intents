@@ -1,6 +1,6 @@
 use bytemuck::{CheckedBitPattern, NoUninit};
 
-use super::wire::{Encoding, SegmentV1, MAX_ACCOUNT_BYTES};
+use super::entries::{Encoding, SegmentV1, MAX_ACCOUNT_BYTES};
 use crate::wire::{Accounts, Checked, ImplementationAddresses, Index, PodU16, Zero2, Zero3, Zero4};
 use crate::{SpecError, Text, ValueRef};
 

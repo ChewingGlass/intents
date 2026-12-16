@@ -1,5 +1,5 @@
 use anchor_lang::prelude::*;
-use intents_spec::builder_pin::{BuilderPin, BuilderPinV1};
+use intents_spec::builder::pin::{BuilderPin, BuilderPinV1};
 use intents_spec::{AddressSource, Implementation, RecipeKind};
 
 use crate::error::RegistryError;

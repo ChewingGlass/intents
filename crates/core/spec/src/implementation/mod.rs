@@ -9,6 +9,7 @@ mod binding;
 mod compute;
 mod declarations;
 mod derived;
+mod entries;
 mod flow;
 /// Offchain only: the compiler and the service prove a flow's guarantees. Its frame exceeds the SBF
 /// stack limit.
@@ -25,7 +26,6 @@ mod shielded;
 mod stated_signers;
 mod validate;
 mod view;
-mod wire;
 
 pub use account::AddressSource;
 pub use applies::{Applies, AppliesKind, AppliesV1, CheckedInputs, Discriminator, MAX_DISCRIMINATOR_BYTES};
@@ -38,6 +38,7 @@ pub use declarations::{
     MAX_MATCH_BYTES, MAX_TAG_BYTES,
 };
 pub use derived::{DerivedStepIntent, StepVersions};
+pub use entries::{AccountFlags, AccountV1, Encoding, InstructionV1, OutputBindingV1, RecipeKind, SegmentV1};
 pub use flow::{DeclaredFlowTier, DocumentRefV1, StepInputV1, StepV1};
 #[cfg(not(target_os = "solana"))]
 pub use guarantees::{check_flow_guarantees, FlowDocuments, GuaranteeError, StepDocuments};
@@ -53,7 +54,6 @@ pub use segment::Segment;
 pub use shielded::{ShieldedEntry, ShieldedProtocol, ShieldedV1};
 pub use stated_signers::{StatedSigners, StatedSignersV1};
 pub use view::Implementation;
-pub use wire::{AccountFlags, AccountV1, Encoding, InstructionV1, OutputBindingV1, RecipeKind, SegmentV1};
 
 use crate::limits::{
     ACCOUNTS, ACCOUNT_KINDS, ADDRESSES, APPLIES, AUTHORITIES, COMPUTE_NODES, EVENTS, EVENT_FIELDS, EVENT_FILTERS,

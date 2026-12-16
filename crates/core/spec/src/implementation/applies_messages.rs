@@ -33,7 +33,7 @@ impl<'a> Implementation<'a> {
             return Err(SpecError::BadIndex);
         }
 
-        messages.iter().try_for_each(|message| match crate::text::signable_literal(self.text(*message)?) {
+        messages.iter().try_for_each(|message| match crate::template::text::signable_literal(self.text(*message)?) {
             true => Ok(()),
             false => Err(SpecError::BadText),
         })

@@ -11,10 +11,10 @@ use intents_engine::{AccountData, Chain, Payers, Recipe};
 use intents_planner::json::from_base58;
 use intents_render::parse::{decimal_digits, read_template, Printed};
 use intents_render::{base58, Column, Name, NameSource, Value, Values};
-use intents_spec::labels::check_label_for_address;
-use intents_spec::mint::{DECIMALS_OFFSET, MINT_LEN, NATIVE_MINT};
-use intents_spec::token::TOKEN_PROGRAM;
-use intents_spec::unambiguous::Slot;
+use intents_spec::chain::token::TOKEN_PROGRAM;
+use intents_spec::registry::labels::check_label_for_address;
+use intents_spec::template::unambiguous::Slot;
+use intents_spec::values::mint::{DECIMALS_OFFSET, MINT_LEN, NATIVE_MINT};
 use intents_spec::{Address, BaseType, Interface, Placeholder, RecipeKind, ValueType};
 
 /// How many sample intents each implementation renders.

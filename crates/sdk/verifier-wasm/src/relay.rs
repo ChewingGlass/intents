@@ -12,7 +12,7 @@ use intents_check_call::vector::{
 };
 use intents_message::{MessageVersion, WireMessage};
 use intents_planner::{json::base58, Transaction};
-use intents_spec::cluster::Cluster;
+use intents_spec::chain::cluster::Cluster;
 use serde_json::{json, Value};
 
 use crate::review::{address, text};

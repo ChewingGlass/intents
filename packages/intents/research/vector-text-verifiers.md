@@ -779,7 +779,7 @@ pub struct ScopeLimit {
   the largest loaded accounts data limit, and the gateway refuses any other value.
 - The wallet builds its own transfers as v1 messages with `@solana/kit`. It reads the signers of a
   service message of any version from `@intents/client/transaction-layout`.
-- The verifier flow tags `BEGIN_FLOW_STEP` and `FLOW_INVOCATION` are in `intents_spec::vector_flow`.
+- The verifier flow tags `BEGIN_FLOW_STEP` and `FLOW_INVOCATION` are in `intents_spec::registry::vector_flow`.
   `vector-text`, the service history and the WebAssembly verifier use them from there.
 - The create, discover, prepare and submit routes take an optional `scheme`, `"ed25519"` (default)
   or `"mlDsa44"`. An ML-DSA-44 owner is the base64 public key of 1,312 bytes. Create returns

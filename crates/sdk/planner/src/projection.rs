@@ -9,7 +9,7 @@
 
 use intents_engine::token::{is_token_account, AMOUNT, MINT, OWNER, TOKEN_ACCOUNT_LEN, TOKEN_PROGRAM};
 use intents_engine::{associated_token_account, rent_exempt_minimum, Chain, RENT_SYSVAR};
-use intents_spec::token::is_mint;
+use intents_spec::chain::token::is_mint;
 use intents_spec::Address;
 
 use crate::{Account, PlanError, ShieldedLeg};
@@ -183,7 +183,7 @@ mod tests {
     use std::collections::HashMap;
 
     use intents_engine::AccountData;
-    use intents_spec::token::MINT_LEN;
+    use intents_spec::chain::token::MINT_LEN;
 
     use super::*;
 

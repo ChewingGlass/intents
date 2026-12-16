@@ -2,7 +2,7 @@
 //! runs as the wallet.
 #![allow(clippy::unwrap_used, reason = "the helpers panic like the tests that call them")]
 
-use intents_spec::scope::ScopeLock;
+use intents_spec::registry::scope::ScopeLock;
 use intents_vector_text::{vector_cancel_message, Cluster, VectorTextError};
 use registry::instruction as ix;
 use registry::RegistryError;

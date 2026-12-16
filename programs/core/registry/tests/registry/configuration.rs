@@ -9,7 +9,7 @@ use anchor_v2_testing::{Keypair, Signer};
 use intents_planner::Plan;
 use intents_program_testing::prepare;
 use intents_registry_client::{ConfigView, OrganizationView};
-use intents_spec::labels::Labels;
+use intents_spec::registry::labels::Labels;
 
 use crate::administration::administration_documents;
 use crate::client;

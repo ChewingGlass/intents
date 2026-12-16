@@ -27,7 +27,7 @@ use serde_json::{json, Value};
 
 use intents_chain::{BytesAt, CachedRpc, Freshness};
 use intents_planner::json::{base58, from_base58};
-use intents_spec::whirlpool::WHIRLPOOL_PROGRAM;
+use intents_spec::chain::whirlpool::WHIRLPOOL_PROGRAM;
 use intents_spec::Address;
 
 use crate::requests::endpoints::OrcaRouteInputs;

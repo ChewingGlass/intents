@@ -16,8 +16,8 @@ use intents_planner::{
     render_review_call, AccountMap, LandedCall, LandedCallStep, Transaction,
 };
 use intents_registry_client::{instruction_discriminator, labels_address};
-use intents_spec::cluster::Cluster;
-use intents_spec::{scope::Scope, Address, Intent, Interface, REGISTRY_PROGRAM};
+use intents_spec::chain::cluster::Cluster;
+use intents_spec::{registry::scope::Scope, Address, Intent, Interface, REGISTRY_PROGRAM};
 use intents_vector_text::{vector_message_suffix, vector_relay_message, vector_rent_block, MessageAge, MessageWindow};
 use serde_json::{json, Value};
 

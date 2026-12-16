@@ -8,7 +8,7 @@
 //! that scope's authority, and an intent under it can pay any relay fee. Any other scope limits the
 //! key and refuses a relayed cancel. The owner then sends an unpaid cancel.
 
-use intents_spec::scope::{Scope, ScopeLock};
+use intents_spec::registry::scope::{Scope, ScopeLock};
 use intents_spec::Address as SpecAddress;
 use solana_program_error::ProgramError;
 

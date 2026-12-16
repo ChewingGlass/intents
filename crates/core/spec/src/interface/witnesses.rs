@@ -11,7 +11,7 @@ use super::view::Interface;
 use crate::wire::{Index, Outputs, Reads};
 use crate::Text;
 #[cfg(not(target_os = "solana"))]
-use crate::{repeat::repeated_after, BaseType, SpecError, ValueType};
+use crate::{wire::repeat::repeated_after, BaseType, SpecError, ValueType};
 
 /// The witness of output `output` is output `intent` of read `read`, by the name of one of the read
 /// interface's outputs.

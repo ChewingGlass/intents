@@ -2,7 +2,7 @@
 
 use anchor_lang::prelude::*;
 
-pub use intents_spec::scope::SCOPE_CHANGE_SEED;
+pub use intents_spec::registry::scope::SCOPE_CHANGE_SEED;
 const VERSION: u8 = 1;
 
 /// `digest` names the change. A second run of the same change at or after `ready_at` applies it. A

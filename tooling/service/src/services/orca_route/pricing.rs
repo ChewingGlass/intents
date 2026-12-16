@@ -7,7 +7,7 @@ use std::num::NonZeroU64;
 use intents_engine::find_program_address;
 use intents_orca_ticks::{array_start, tick_array_window, Direction, TickArrayWindow};
 use intents_planner::Account;
-use intents_spec::whirlpool::WHIRLPOOL_PROGRAM;
+use intents_spec::chain::whirlpool::WHIRLPOOL_PROGRAM;
 use intents_spec::Address;
 use orca_whirlpools_core::{swap_quote_by_input_token, TickArrayFacade, TickArrays};
 

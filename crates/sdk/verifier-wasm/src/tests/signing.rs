@@ -129,7 +129,7 @@ fn registry_fixture(intent: &Value) -> RegistryFixture {
         (versions.interface, Some(version(INTERFACE_DISCRIMINATOR, &compiled.interface.bytes))),
         (versions.implementation, Some(version(IMPLEMENTATION_DISCRIMINATOR, &compiled.implementation.bytes))),
         (publisher, Some(organization())),
-        (intents_spec::mint::NATIVE_MINT, None),
+        (intents_spec::values::mint::NATIVE_MINT, None),
     ];
 
     RegistryFixture { message, accounts }

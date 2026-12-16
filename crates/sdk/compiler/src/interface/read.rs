@@ -437,7 +437,7 @@ fn rank_diagnostic(draft: &InputDraft<'_>, fault: RankFault) -> Diagnostic {
 
 pub(crate) fn read_label_kind(kind: &Node<'_>, sink: &mut Sink) -> Option<String> {
     let text = kind.str(sink)?;
-    let checked = intents_spec::labels::check_kind(text).map(|()| text.to_owned());
+    let checked = intents_spec::registry::labels::check_kind(text).map(|()| text.to_owned());
 
     checked.map_err(|error| sink.push(Diagnostic::new(Code::InvalidValue, &kind.pointer, error.to_string()))).ok()
 }

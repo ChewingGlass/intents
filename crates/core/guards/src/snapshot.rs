@@ -556,7 +556,7 @@ mod tests {
     use super::*;
 
     fn account(lamports: u64, data: &[u8]) -> GuardedAccount<'_> {
-        GuardedAccount { address: Address([1; 32]), owner: intents_spec::token::TOKEN_PROGRAM, lamports, data }
+        GuardedAccount { address: Address([1; 32]), owner: intents_spec::chain::token::TOKEN_PROGRAM, lamports, data }
     }
 
     /// A token account that holds 500.

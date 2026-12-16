@@ -1,4 +1,4 @@
-use crate::code::wire_code;
+use crate::wire::code::wire_code;
 
 wire_code! {
     /// The numeric `AccountRole` of an account in an instruction.

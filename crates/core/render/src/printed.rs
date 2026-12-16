@@ -3,7 +3,7 @@
 //! printed form reads back. They allocate nothing, so Kani reasons about them directly.
 
 #[cfg(any(kani, not(target_os = "solana")))]
-use intents_spec::text::is_token_byte;
+use intents_spec::template::text::is_token_byte;
 
 /// Writes each byte of `bytes` into `out` from the start, and returns how many it wrote. `None`
 /// when `out` is too short.

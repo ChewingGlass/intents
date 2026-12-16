@@ -7,7 +7,7 @@
 //! ```
 
 use intents_render::AtomicFlowText;
-pub use intents_spec::vector_flow::{BEGIN_FLOW_STEP, FLOW_INVOCATION};
+pub use intents_spec::registry::vector_flow::{BEGIN_FLOW_STEP, FLOW_INVOCATION};
 use intents_spec::Address as SpecAddress;
 use solana_address::Address;
 use solana_program_error::ProgramError;

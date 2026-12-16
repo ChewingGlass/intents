@@ -11,7 +11,7 @@ use anchor_v2_testing::{Keypair, Signer};
 use intents_check_call::check_call::{CheckCall, UncheckedOutputs};
 use intents_planner::{AccountMeta, Instruction, Plan, VerifyError};
 use intents_program_testing::{definitions, prepare, prepare_intents, send_instructions, verify, Documents};
-use intents_spec::scratch::{IntentScratchHeaderV1, INTENT_SCRATCH_DISCRIMINATOR};
+use intents_spec::registry::scratch::{IntentScratchHeaderV1, INTENT_SCRATCH_DISCRIMINATOR};
 use intents_spec::AccountRole;
 
 use crate::intents::{publish_transfer, spec_address, system_transfer, Published};

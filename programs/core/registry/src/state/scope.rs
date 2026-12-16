@@ -1,8 +1,8 @@
-//! A wallet's scope and the scope defaults, in the layouts of `intents_spec::scope`. Their size
+//! A wallet's scope and the scope defaults, in the layouts of `intents_spec::registry::scope`. Their size
 //! follows the entries, so `Validated` loads them.
 
 use anchor_lang::prelude::*;
-use intents_spec::scope::{Scope, ScopeDefaults, SCOPE_DEFAULTS_DISCRIMINATOR, SCOPE_DISCRIMINATOR};
+use intents_spec::registry::scope::{Scope, ScopeDefaults, SCOPE_DEFAULTS_DISCRIMINATOR, SCOPE_DISCRIMINATOR};
 
 use crate::error::RegistryError;
 use crate::state::validated::{Layout, Validated};

@@ -1,10 +1,10 @@
 //! The input checks that an interface and an implementation share: the inputs that a read binds,
 //! the label kind of each input, and one source for each input.
 
-use crate::counts::Counts;
-use crate::document::Texts;
-use crate::refs::InputTable;
-use crate::repeat::repeated_after;
+use crate::values::counts::Counts;
+use crate::values::refs::InputTable;
+use crate::wire::document::Texts;
+use crate::wire::repeat::repeated_after;
 use crate::{ImplementationInputKindV1, InputKindV1, InputOrOutput, ReadInputV1, SourcedInputV1, SpecError, ValueRef};
 
 /// Each input of a read is named once by an id part, and each value is a literal or an input of
@@ -28,7 +28,7 @@ pub(crate) fn check_read_inputs<'a>(
 }
 
 fn check_read_input(counts: Counts, name: &[u8], value: ValueRef, allowed: &[InputTable]) -> Result<(), SpecError> {
-    crate::name::check_id_part(name)?;
+    crate::wire::name::check_id_part(name)?;
     counts.check_value(value)?;
 
     let fits = match value.input_table() {
@@ -78,7 +78,7 @@ pub(crate) fn check_implementation_input_kinds<'a>(
 fn check_kind<'a>(document: &impl Texts<'a>, kind: crate::Text, fits: bool) -> Result<(), SpecError> {
     let text = core::str::from_utf8(document.text(kind)?).map_err(|_| SpecError::BadCode)?;
 
-    match fits && crate::labels::check_kind(text).is_ok() {
+    match fits && crate::registry::labels::check_kind(text).is_ok() {
         true => Ok(()),
         false => Err(SpecError::BadIndex),
     }

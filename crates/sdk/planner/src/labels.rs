@@ -5,7 +5,7 @@
 
 use intents_engine::Chain;
 use intents_render::{printed_text, Name, NameSource};
-use intents_spec::labels::{repeats_a_label, Labels};
+use intents_spec::registry::labels::{repeats_a_label, Labels};
 use intents_spec::Address;
 
 use crate::PlanError;

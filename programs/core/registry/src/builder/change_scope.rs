@@ -13,7 +13,7 @@ use bytemuck::bytes_of;
 use intents_builder::programs::SYSTEM;
 use intents_builder::Build;
 use intents_render::base58;
-use intents_spec::scope::{Scope, ScopeEntry, ScopeHeader, ScopeLock, SCOPE_DISCRIMINATOR, SCOPE_SEED};
+use intents_spec::registry::scope::{Scope, ScopeEntry, ScopeHeader, ScopeLock, SCOPE_DISCRIMINATOR, SCOPE_SEED};
 use intents_vector_text::ScopeRule;
 
 use crate::builder::accounts::{push_instruction_with, REGISTRY};

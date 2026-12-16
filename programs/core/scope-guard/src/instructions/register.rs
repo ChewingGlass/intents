@@ -1,5 +1,5 @@
 use anchor_lang::prelude::*;
-use intents_spec::scope::GUARD_COUNTER_SEED;
+use intents_spec::registry::scope::GUARD_COUNTER_SEED;
 
 use crate::state::{address, ConfigV1, CounterV1, RegistryScope, VERSION};
 

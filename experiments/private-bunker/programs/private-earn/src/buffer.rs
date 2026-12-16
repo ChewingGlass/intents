@@ -16,7 +16,7 @@ use intents_engine::token::{
 #[cfg(feature = "test-private")]
 use intents_private_text::FLOAT_RETAINED_DECIMAL_PLACES;
 #[cfg(feature = "test-private")]
-use intents_spec::mint::{mint_decimals, MintAccount};
+use intents_spec::values::mint::{mint_decimals, MintAccount};
 use intents_spec::Address as SpecAddress;
 
 use crate::error::PrivateEarnError;
@@ -280,7 +280,7 @@ pub(crate) fn decimals(mint: &AccountView) -> Option<u8> {
 #[cfg(test)]
 mod tests {
     use anchor_lang::testing::AccountBuffer;
-    use intents_spec::token::{AMOUNT, MINT, OWNER, TOKEN_2022_PROGRAM, TOKEN_PROGRAM};
+    use intents_spec::chain::token::{AMOUNT, MINT, OWNER, TOKEN_2022_PROGRAM, TOKEN_PROGRAM};
 
     use super::*;
 

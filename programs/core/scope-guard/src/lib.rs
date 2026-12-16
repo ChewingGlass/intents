@@ -5,8 +5,8 @@
 
 use anchor_lang::prelude::*;
 use anchor_lang::{AccountCursor, TryAccounts};
-use intents_spec::cluster::Cluster;
-use intents_spec::scope::{GUARD_AFTER, GUARD_BEFORE};
+use intents_spec::chain::cluster::Cluster;
+use intents_spec::registry::scope::{GUARD_AFTER, GUARD_BEFORE};
 
 mod authenticate;
 mod breaker;

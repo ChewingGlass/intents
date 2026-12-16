@@ -1,7 +1,7 @@
 //! The guard's accounts, and the registry scope that it reads.
 
 use anchor_lang::prelude::*;
-use intents_spec::scope::{GUARD_CONFIG_SEED, GUARD_COUNTER_SEED};
+use intents_spec::registry::scope::{GUARD_CONFIG_SEED, GUARD_COUNTER_SEED};
 use intents_spec::Address as SpecAddress;
 
 mod config;

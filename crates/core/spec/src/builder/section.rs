@@ -3,7 +3,7 @@
 
 use bytemuck::bytes_of;
 
-use super::wire::{AccountMetaV1, InstructionHeaderV1};
+use super::stored::{AccountMetaV1, InstructionHeaderV1};
 use crate::wire::PodU16;
 use crate::Address;
 

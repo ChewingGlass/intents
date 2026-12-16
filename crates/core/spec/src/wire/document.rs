@@ -1,8 +1,8 @@
 use bytemuck::{Pod, Zeroable};
 
-use crate::code::wire_code;
-use crate::name::{DocumentName, NameHasher};
-use crate::region::{bounded_slice, Pool, Region};
+use crate::wire::code::wire_code;
+use crate::wire::name::{DocumentName, NameHasher};
+use crate::wire::region::{bounded_slice, Pool, Region};
 use crate::wire::{Checked, PodU16, Range, Table, TableOf, Text};
 use crate::{Address, LiteralV1, SpecError};
 
@@ -221,7 +221,7 @@ impl<'a, T: RecipePart> DocumentView<'a, T> {
     pub fn literal_amount(&self, index: crate::Index<T::Literals>) -> Result<u128, SpecError> {
         let literal = self.entry(index)?;
 
-        crate::literal::literal_amount(literal, self.text(literal.bytes)?)
+        crate::values::literal::literal_amount(literal, self.text(literal.bytes)?)
     }
 }
 

@@ -27,7 +27,7 @@ pub fn checks(document: &Document) -> TokenStream {
     });
 
     quote! {
-        impl<'a> crate::document::DocumentView<'a, #fixed> {
+        impl<'a> crate::wire::document::DocumentView<'a, #fixed> {
             /// Checks the canonical layout of `wire::canonical`, so that one document has one
             /// encoding.
             pub(crate) fn check_layout(&self) -> Result<(), crate::SpecError> {

@@ -6,7 +6,7 @@ use anchor_v2_testing::Signer;
 use intents_inner_intent::InnerError;
 use intents_planner::{IntentDocuments, Plan, PlanRequest};
 use intents_registry_client as registry_client;
-use intents_spec::labels::{KindV1, LabelV1, LabelsHeaderV1, LABELS_DISCRIMINATOR};
+use intents_spec::registry::labels::{KindV1, LabelV1, LabelsHeaderV1, LABELS_DISCRIMINATOR};
 use intents_spec::wire::PodU32;
 use intents_squads::{INITIATE, VOTE};
 use intents_vector_text::VectorTextError;
@@ -203,7 +203,7 @@ fn the_owner_labels_a_vault_vault_0() {
     member.land(&plan).unwrap();
     let book = registry_client::labels_address(&spec_address(&vault), "").unwrap();
     let data = member.squads.svm.get_account(&solana(&book)).unwrap().data;
-    let labels = intents_spec::labels::Labels::parse(&data).unwrap();
+    let labels = intents_spec::registry::labels::Labels::parse(&data).unwrap();
     let entry = labels.find(&spec_address(&vault)).map(|(_, entry)| entry.label());
     assert_eq!(entry, Some(Ok("Vault 0")));
 }

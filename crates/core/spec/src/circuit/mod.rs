@@ -2,9 +2,9 @@
 //! the proving keys and the prover module by hash, and lists where to fetch them. The bytes stay off
 //! chain, because a wrong key only makes a proof that fails.
 
-use crate::code::wire_code;
-use crate::document::{CheckedPart, DocumentView, NamedPart};
 use crate::limits::{SOURCES, TEMPLATE_BYTES};
+use crate::wire::code::wire_code;
+use crate::wire::document::{CheckedPart, DocumentView, NamedPart};
 use crate::wire::{Checked, DocumentHeaderV1, DocumentIdV1, Reserved};
 use crate::{document, ShieldedProtocol, SpecError, Table, Text};
 
@@ -15,7 +15,7 @@ wire_code! {
     }
 }
 
-/// A circuit. This struct is the fixed part as it is stored. `circuit_layout.txt` beside it lists
+/// A circuit. This struct is the fixed part as it is stored. `layout.txt` beside it lists
 /// each field's offset and size, and a test keeps the two equal.
 #[document(kind = Circuit)]
 pub struct CircuitDoc {
@@ -42,7 +42,7 @@ pub type Circuit<'a> = DocumentView<'a, CircuitDoc>;
 impl CheckedPart for CircuitDoc {
     fn validate(circuit: &Circuit<'_>) -> Result<(), SpecError> {
         circuit.check_layout()?;
-        crate::name::check_id_part(circuit.name()?)?;
+        crate::wire::name::check_id_part(circuit.name()?)?;
         circuit.protocol()?;
         circuit.proof_system()?;
 
@@ -86,8 +86,8 @@ mod tests {
     use super::*;
     use crate::wire::{describe, Builder};
 
-    const SNAPSHOT: &str = include_str!("circuit_layout.txt");
-    const SNAPSHOT_PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/src/circuit_layout.txt");
+    const SNAPSHOT: &str = include_str!("layout.txt");
+    const SNAPSHOT_PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/src/circuit/layout.txt");
 
     /// A circuit with `proof_system`, named `name`, and no sources.
     fn circuit(name: &[u8], proof_system: u8) -> std::vec::Vec<u8> {

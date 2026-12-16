@@ -1,7 +1,7 @@
 use anchor_lang::prelude::*;
-use intents_spec::message_coverage::unprinted_inputs;
+use intents_spec::values::message_coverage::unprinted_inputs;
 use intents_spec::wire::{DocumentHeaderV1, DocumentIdV1, DocumentKind};
-use intents_spec::{check_minor_successor, unambiguous, Circuit, Implementation, Interface};
+use intents_spec::{check_minor_successor, template::unambiguous, Circuit, Implementation, Interface};
 
 use crate::error::RegistryError;
 use crate::state::buffer::{BufferAccount, MAX_DOCUMENT_LEN};

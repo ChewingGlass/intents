@@ -7,7 +7,7 @@ use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
 use intents_engine::Chain;
-use intents_spec::mint::NATIVE_MINT_DECIMALS;
+use intents_spec::values::mint::NATIVE_MINT_DECIMALS;
 use intents_spec::{Address, Implementation, IntentOptions, RecipeKind};
 
 use crate::template::{with_decimals, Column};

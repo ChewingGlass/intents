@@ -2,7 +2,7 @@
 //! registry's tests read. A relayer's key pays only the fee, never inside an intent's span.
 
 use intents_planner::{Budget, Instruction, Transaction};
-use intents_spec::vector_flow::BEGIN_FLOW_STEP;
+use intents_spec::registry::vector_flow::BEGIN_FLOW_STEP;
 use intents_spec::Address;
 
 const SYSTEM_PROGRAM: Address = Address([0; 32]);
@@ -127,7 +127,7 @@ impl SpanOf<'_> {
             return Err("the Vector signer changed");
         }
 
-        let mut cursor = intents_spec::cursor::ByteCursor::new(bytes, "truncated Passthrough");
+        let mut cursor = intents_spec::invocation::cursor::ByteCursor::new(bytes, "truncated Passthrough");
         let mut accounts = accounts;
         let fee = next_vector_call(&mut cursor, &mut accounts)?;
         if !cursor.rest().is_empty() || !accounts.is_empty() {
@@ -153,7 +153,7 @@ impl SpanOf<'_> {
             .checked_sub(if pays_fee { 2 } else { 1 })
             .filter(|count| *count > 0)
             .ok_or("missing Vector relay tail")?;
-        let mut cursor = intents_spec::cursor::ByteCursor::new(bytes, "truncated Passthrough");
+        let mut cursor = intents_spec::invocation::cursor::ByteCursor::new(bytes, "truncated Passthrough");
         let mut accounts = accounts;
         for _ in 0..tail {
             let call = next_vector_call(&mut cursor, &mut accounts)?;
@@ -202,7 +202,7 @@ struct VectorRelayCall<'a> {
 }
 
 fn next_vector_call<'a>(
-    cursor: &mut intents_spec::cursor::ByteCursor<'a, &'static str>,
+    cursor: &mut intents_spec::invocation::cursor::ByteCursor<'a, &'static str>,
     remaining: &mut &'a [intents_planner::AccountMeta],
 ) -> Result<VectorRelayCall<'a>, &'static str> {
     let count = usize::from(cursor.byte()?);

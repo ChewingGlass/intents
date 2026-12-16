@@ -12,7 +12,7 @@ use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
 use intents_engine::Chain;
-use intents_spec::mint::{NATIVE_MINT, NATIVE_MINT_DECIMALS};
+use intents_spec::values::mint::{NATIVE_MINT, NATIVE_MINT_DECIMALS};
 use intents_spec::wire::ImplementationAddresses;
 use intents_spec::PostConditionV1;
 use intents_spec::Range;

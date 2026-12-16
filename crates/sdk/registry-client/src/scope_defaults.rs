@@ -1,6 +1,6 @@
 //! The scope defaults that the registry admin writes, and the own scope that anyone creates from them.
 
-use intents_spec::scope::{own_scope_seeds, SCOPE_DEFAULTS_SEED};
+use intents_spec::registry::scope::{own_scope_seeds, SCOPE_DEFAULTS_SEED};
 use intents_spec::Address;
 
 use crate::instructions::{instruction, readonly, writable, writable_signer, SYSTEM_PROGRAM};

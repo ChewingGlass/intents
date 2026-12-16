@@ -1,6 +1,6 @@
 use core::ops::Range;
 
-use intents_spec::verify_args::{SegmentLayoutView, SEGMENT_LAYOUT_LEN};
+use intents_spec::invocation::verify_args::{SegmentLayoutView, SEGMENT_LAYOUT_LEN};
 
 use crate::InnerError;
 

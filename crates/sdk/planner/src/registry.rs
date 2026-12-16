@@ -175,7 +175,7 @@ fn with_program_data(nested: Vec<u8>, count: usize) -> Result<Vec<u8>, PlanError
         used: count,
         max: usize::from(u8::MAX),
     })?;
-    let marker = intents_spec::verify_args::BUILDER_PIN_ACCOUNTS;
+    let marker = intents_spec::invocation::verify_args::BUILDER_PIN_ACCOUNTS;
 
     Ok([marker.as_slice(), &[count], &nested].concat())
 }

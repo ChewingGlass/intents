@@ -197,11 +197,11 @@ The compiler and the CLI's lint enforce four rules on the signed text. Lint fail
    program fixes it, such as a bunker's vault or a multisig's vault 0. A flow's steps each sign their own message, and a read signs
    nothing, so neither needs it. `"affects": false` marks an input that changes no value, such as
    `multisig.propose`'s `lookupTables`. It is input flag `4`, and a minor version can add it. The
-   compiler checks this rule (`intents_spec::message_coverage`). `publish` checks it again
+   compiler checks this rule (`intents_spec::values::message_coverage`). `publish` checks it again
    against the interface version that the implementation's range starts at, so an approval policy
    never approves a version that breaks it.
 3. **Unambiguous message** (`ambiguousTemplate`). Each value ends where a reader can see it end
-   (`intents_spec::unambiguous`). The text after a value starts with a space or punctuation,
+   (`intents_spec::template::unambiguous`). The text after a value starts with a space or punctuation,
    never with a letter, a digit, `.`, `_`, `/`, `@` or `-`. No value follows another, except a
    nested block. A comma never follows a list, and ` (` never follows an address. Each `[...]`
    segment starts with words that the text after it does not start with. An optional list needs

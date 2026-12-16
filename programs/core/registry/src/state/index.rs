@@ -8,7 +8,7 @@
 use anchor_lang::prelude::*;
 use bytemuck::{bytes_of, Pod, Zeroable};
 use intents_spec::account_fixed;
-use intents_spec::builder_pin::{BuilderPin, BuilderPinV1};
+use intents_spec::builder::pin::{BuilderPin, BuilderPinV1};
 use intents_spec::wire::DocumentKind;
 use pinocchio::account::{Ref, RefMut};
 

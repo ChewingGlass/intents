@@ -3,10 +3,11 @@
 
 mod compact;
 mod indexed;
+pub mod pin;
 mod result;
 mod section;
 mod stated;
-mod wire;
+mod stored;
 
 pub use indexed::{IndexedHeaderV1, IndexedInstruction, IndexedInstructions, IndexedMetaV1};
 
@@ -16,7 +17,7 @@ pub use result::{HashedReady, ReadyInstruction, ReadyInstructions};
 pub use result::{Ready, Refused, StagedResult};
 pub use section::write_instruction;
 pub use stated::{StatedBuild, StatedStep, StatedSteps, StepIntent, CARRIED, DERIVED};
-pub use wire::{
+pub use stored::{
     AccountMetaV1, HashedReadyV1, InstructionHeaderV1, ReadyHeaderV1, ResultKind, ResultPointerV1, MAX_HASHED_TAIL,
     PAYER_RENT_PLACEHOLDER,
 };

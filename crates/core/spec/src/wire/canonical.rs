@@ -5,7 +5,7 @@
 //! `publish` ran it once.
 
 use super::refs::{Reserved, Table, Text};
-use crate::document::{DocumentView, FixedPart};
+use crate::wire::document::{DocumentView, FixedPart};
 use crate::SpecError;
 
 /// The end of `table`, when it starts at `end`, where the table before it ends.

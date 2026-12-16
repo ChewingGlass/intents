@@ -12,7 +12,7 @@
 use anchor_lang::prelude::*;
 use anchor_lang::AnchorAccount;
 use intents_engine::{Payers, Recipe};
-use intents_spec::builder_pin::BuilderPin;
+use intents_spec::builder::pin::BuilderPin;
 use intents_spec::wire::{DocumentIdV1, DocumentKind};
 use pinocchio::account::Ref;
 

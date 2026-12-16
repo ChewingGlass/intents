@@ -2,7 +2,7 @@
 //! that measures a transaction's size and compute units.
 
 use crate::text;
-use intents_spec::token::{is_token_account, AMOUNT};
+use intents_spec::chain::token::{is_token_account, AMOUNT};
 use intents_spec::Address as SpecAddress;
 use serde_json::{json, Value};
 use solana_address::Address;

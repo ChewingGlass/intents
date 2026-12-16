@@ -9,9 +9,9 @@ use intents_check_call::check_call::CheckCall;
 use intents_planner::Plan;
 use intents_program_testing::prepare;
 use intents_registry_client::{self as registry_client, IndexView};
-use intents_spec::builder_pin::BuilderPin;
-use intents_spec::loader::program_data_slot;
-use intents_spec::verify_args::VerifyArgsView;
+use intents_spec::builder::pin::BuilderPin;
+use intents_spec::chain::loader::program_data_slot;
+use intents_spec::invocation::verify_args::VerifyArgsView;
 use intents_spec::wire::{PodU16, SemverV1};
 use registry::RegistryError;
 

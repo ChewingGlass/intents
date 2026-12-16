@@ -6,11 +6,11 @@
 use bytemuck::{Pod, Zeroable};
 
 use super::account::AddressSource;
+use super::entries::{RecipeKind, SegmentV1};
 use super::flow::DocumentRefV1;
 use super::segment::Segment;
 use super::view::Implementation;
-use super::wire::{RecipeKind, SegmentV1};
-use crate::code::wire_code;
+use crate::wire::code::wire_code;
 use crate::wire::Checked;
 use crate::{SpecError, ValueRef};
 

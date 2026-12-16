@@ -1,7 +1,7 @@
 //! The bounds of the service's state and work against a mock RPC: what a stream of requests from
 //! one caller can make the service hold, call, or run at once.
 
-use intents_spec::cluster::Cluster;
+use intents_spec::chain::cluster::Cluster;
 use std::sync::Arc;
 use std::time::Duration;
 

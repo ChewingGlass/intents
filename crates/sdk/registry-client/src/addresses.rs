@@ -3,8 +3,8 @@
 
 use sha2::{Digest as _, Sha256};
 
+use intents_spec::registry::scratch::INTENT_SCRATCH_SEED;
 use intents_spec::registry::{BUFFER_SEED, CONFIG_SEED, INDEX_SEED, ORGANIZATION_SEED};
-use intents_spec::scratch::INTENT_SCRATCH_SEED;
 use intents_spec::wire::{DocumentIdV1, DocumentKind, SemverV1};
 use intents_spec::Address;
 

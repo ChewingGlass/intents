@@ -3,8 +3,8 @@
 //! `u16` length, and the value. Both numbers are little-endian.
 
 use intents_engine::token::AMOUNT;
-use intents_spec::mint::DECIMALS_OFFSET;
-use intents_spec::token::{ACCOUNT_TYPE_ACCOUNT, ACCOUNT_TYPE_MINT, MINT_LEN, TOKEN_ACCOUNT_LEN};
+use intents_spec::chain::token::{ACCOUNT_TYPE_ACCOUNT, ACCOUNT_TYPE_MINT, MINT_LEN, TOKEN_ACCOUNT_LEN};
+use intents_spec::values::mint::DECIMALS_OFFSET;
 use pinocchio::address::Address;
 
 const ACCOUNT_TYPE_OFFSET: usize = TOKEN_ACCOUNT_LEN;

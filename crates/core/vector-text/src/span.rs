@@ -5,7 +5,7 @@ use alloc::vec::Vec;
 use core::num::NonZeroU64;
 use core::ops::Range;
 
-use intents_spec::labels::{LABELS_SEED, OWN_BOOK_NAME_HASH};
+use intents_spec::registry::labels::{LABELS_SEED, OWN_BOOK_NAME_HASH};
 use intents_spec::{AccountRole, END_INTENT};
 use solana_address::Address;
 use solana_program_error::ProgramError;

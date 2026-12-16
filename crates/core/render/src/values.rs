@@ -5,7 +5,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use intents_engine::{Chain, Recipe};
-use intents_spec::mint::{mint_decimals, MintAccount, NATIVE_MINT};
+use intents_spec::values::mint::{mint_decimals, MintAccount, NATIVE_MINT};
 use intents_spec::wire::Inputs;
 use intents_spec::OutputV1;
 use intents_spec::{Address, AmountUnit, BaseType, Index, PayerRole, SpecError, ValueRef, ValueType};

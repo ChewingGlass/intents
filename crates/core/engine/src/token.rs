@@ -1,6 +1,6 @@
 //! The SPL Token programs and the layout of a token account, which spec holds.
 
-pub use intents_spec::token::*;
+pub use intents_spec::chain::token::*;
 #[cfg(test)]
 mod tests {
     use super::*;

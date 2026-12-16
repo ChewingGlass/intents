@@ -28,7 +28,7 @@ pub fn fixed_part(document: &Document) -> TokenStream {
         #(#field_asserts)*
         #(#max_asserts)*
 
-        impl crate::document::FixedPart for #fixed {
+        impl crate::wire::document::FixedPart for #fixed {
             const KIND: crate::wire::DocumentKind = crate::wire::DocumentKind::#kind;
 
             fn pool_start(&self) -> usize {

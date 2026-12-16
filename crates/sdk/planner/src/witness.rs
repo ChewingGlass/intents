@@ -734,7 +734,7 @@ fn take_vec<'d>(rest: &mut &'d [u8]) -> Option<&'d [u8]> {
 
 #[cfg(test)]
 mod tests {
-    use intents_spec::verify_args::{VerifyArgsView, DISCRIMINATOR_LEN, SEGMENT_LAYOUT_LEN};
+    use intents_spec::invocation::verify_args::{VerifyArgsView, DISCRIMINATOR_LEN, SEGMENT_LAYOUT_LEN};
 
     use super::*;
 

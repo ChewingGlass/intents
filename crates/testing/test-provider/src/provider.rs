@@ -8,7 +8,7 @@ use solana_signer::Signer as _;
 use intents_client::message::{LookupTable, MessageVersion, WireMessage};
 use intents_client::{json, rpc};
 use intents_planner::{Account, AccountMeta, Budget, Instruction, Transaction};
-use intents_spec::mint::{mint_decimals, MintAccount};
+use intents_spec::values::mint::{mint_decimals, MintAccount};
 use intents_spec::{AccountRole, Address};
 
 use crate::requests::{DepositRequest, Format};

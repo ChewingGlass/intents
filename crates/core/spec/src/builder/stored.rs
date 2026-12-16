@@ -2,7 +2,7 @@
 
 use bytemuck::{Pod, Zeroable};
 
-use crate::code::wire_code;
+use crate::wire::code::wire_code;
 use crate::wire::{PodU16, PodU32};
 use crate::Address;
 

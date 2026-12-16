@@ -1,7 +1,7 @@
 use crate::{kora, listing::RegistryListing, prover, LandedHistory, Metrics, OrcaPools};
 use intents_chain::CachedRpc;
 use intents_client::remote::RemoteTransport;
-use intents_spec::cluster::Cluster;
+use intents_spec::chain::cluster::Cluster;
 
 pub struct Service {
     pub chain: CachedRpc,

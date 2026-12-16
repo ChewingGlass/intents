@@ -1,6 +1,6 @@
 use anchor_lang::prelude::*;
-use intents_spec::scope::GuardReceiptV1;
-use intents_spec::vector_identity::{VectorIdentityTail, VECTOR_IDENTITY_TAIL_LEN};
+use intents_spec::registry::scope::GuardReceiptV1;
+use intents_spec::registry::vector_identity::{VectorIdentityTail, VECTOR_IDENTITY_TAIL_LEN};
 use intents_spec::{Address as SpecAddress, REGISTRY_PROGRAM};
 use pinocchio::sysvars::instructions::Instructions;
 use vector_signer::VectorAccount;

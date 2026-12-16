@@ -1,7 +1,7 @@
 //! A plan's one intent as the registry's `begin_inner_intent` call, for a program that runs the
 //! intent's instructions by CPI (`DESIGN.md`, 4.7). The plan's `begin_intent` already holds every
 //! argument, so the call is that instruction's data and accounts, with the segment's instructions
-//! passed as data (`intents_spec::builder::IndexedInstructions`). `intents_spec::verify_args`
+//! passed as data (`intents_spec::builder::IndexedInstructions`). `intents_spec::invocation::verify_args`
 //! reads the arguments.
 //!
 //! `begin_inner_intent` takes no flow context, so a step of a flow has no call. [`CheckablePlan`]
@@ -12,7 +12,7 @@ use intents_planner::{
     AccountMeta, IndexedInstructionsWriter, Instruction, Plan, PlannedLabels, SignerInput, SignerRole,
 };
 use intents_registry_client::{borsh_bytes, instruction_discriminator};
-use intents_spec::verify_args::VerifyArgsView;
+use intents_spec::invocation::verify_args::VerifyArgsView;
 use intents_spec::{AccountRole, Address, END_INTENT, REGISTRY_PROGRAM};
 
 use crate::text;

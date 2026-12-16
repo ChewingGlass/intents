@@ -7,7 +7,7 @@ use alloc::vec::Vec;
 use anchor_lang::prelude::*;
 use intents_engine::Recipe;
 use intents_guards::{span_signers, Guard, GuardedAccount, Meta, SnapshotView};
-use intents_spec::scope::GuardedScratch;
+use intents_spec::registry::scope::GuardedScratch;
 use pinocchio::account::Ref;
 
 use crate::error::RegistryError;

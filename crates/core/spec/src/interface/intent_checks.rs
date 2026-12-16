@@ -11,7 +11,7 @@ use crate::wire::{Index, Outputs};
 #[cfg(not(target_os = "solana"))]
 use super::view::Interface;
 #[cfg(not(target_os = "solana"))]
-use crate::{repeat::repeated_after, BaseType, SpecError, ValueType};
+use crate::{wire::repeat::repeated_after, BaseType, SpecError, ValueType};
 
 /// Output `output` builds the instructions whose hash output `builds` holds, when output
 /// `rent_payer` pays its rent. Each is an index into the interface's outputs.

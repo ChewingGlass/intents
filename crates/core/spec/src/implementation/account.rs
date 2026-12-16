@@ -1,6 +1,6 @@
 use bytemuck::{CheckedBitPattern, NoUninit};
 
-use super::wire::{AccountFlags, AccountV1};
+use super::entries::{AccountFlags, AccountV1};
 use crate::wire::{Accounts, Checked, ImplementationAddresses, Index, PodU16, Range, Seeds, Zero2, Zero4, Zero5};
 use crate::{SpecError, Text, ValueRef};
 

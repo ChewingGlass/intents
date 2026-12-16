@@ -1,6 +1,6 @@
 use bytemuck::{CheckedBitPattern, NoUninit};
 
-use crate::code::wire_code;
+use crate::wire::code::wire_code;
 use crate::{Encoding, SpecError};
 
 wire_code! {

@@ -1,9 +1,9 @@
 use bytemuck::{Pod, Zeroable};
 
-use crate::code::wire_code;
-use crate::document::DocumentIdV1;
-use crate::pod::{PodU16, PodU32, PodU64};
-use crate::region::Region;
+use crate::wire::code::wire_code;
+use crate::wire::document::DocumentIdV1;
+use crate::wire::pod::{PodU16, PodU32, PodU64};
+use crate::wire::region::Region;
 use crate::{Address, SpecError, ValueType};
 
 pub const SCOPE_SEED: &[u8] = b"scope";

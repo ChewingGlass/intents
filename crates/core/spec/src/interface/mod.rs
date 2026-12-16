@@ -6,6 +6,7 @@
 //! document. `hints.rs` checks what the hints hold, off chain.
 
 mod compat;
+mod entries;
 #[cfg(not(target_os = "solana"))]
 mod hints;
 mod intent_checks;
@@ -16,7 +17,6 @@ mod rank;
 mod sources;
 mod validate;
 mod view;
-mod wire;
 mod witnesses;
 
 use crate::limits::{
@@ -26,6 +26,10 @@ use crate::wire::{DocumentHeaderV1, DocumentIdV1, Reserved};
 use crate::{document, Address, LiteralV1, PostConditionV1, Table, Text};
 
 pub use compat::{check_minor_successor, CompatError};
+pub use entries::{
+    Display, InputFlags, InputKindV1, InputOrOutput, InputV1, InterfaceFlags, LandedOutputV1, OutputFlags, OutputV1,
+    Rank,
+};
 pub use intent_checks::IntentCheckV1;
 #[cfg(not(target_os = "solana"))]
 pub use keywords::{check_keywords, display_verb, KeywordError, MAX_KEYWORD_LEN};
@@ -33,10 +37,6 @@ pub use keywords::{check_keywords, display_verb, KeywordError, MAX_KEYWORD_LEN};
 pub use rank::{bound_rank, rank_faults, RankFault, RankFinding, RankedInput};
 pub use sources::{InputSource, InterfaceReadV1, ReadInputV1, SourcedInputV1};
 pub use view::{AmountUnit, Interface};
-pub use wire::{
-    Display, InputFlags, InputKindV1, InputOrOutput, InputV1, InterfaceFlags, LandedOutputV1, OutputFlags, OutputV1,
-    Rank,
-};
 pub use witnesses::WitnessSourceV1;
 
 /// An interface: the inputs, the outputs, the display, and the postconditions of an intent. This

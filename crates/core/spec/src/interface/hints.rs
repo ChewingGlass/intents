@@ -3,10 +3,10 @@
 //! `publish` skips these checks, and every offchain reader runs them through [`Interface::parse`].
 //! A document whose hints fail them still publishes, and no client can use it.
 
+use super::entries::{InputV1, LandedOutputV1};
 use super::rank::{bound_rank, rank_faults, RankedInput};
 use super::view::Interface;
-use super::wire::{InputV1, LandedOutputV1};
-use crate::counts::Counts;
+use crate::values::counts::Counts;
 use crate::SpecError;
 
 impl Interface<'_> {
@@ -49,7 +49,7 @@ impl Interface<'_> {
             return Err(SpecError::BadCode);
         }
 
-        if matches!(output.display.get()?, super::wire::Display::AmountDecimals { .. }) {
+        if matches!(output.display.get()?, super::entries::Display::AmountDecimals { .. }) {
             return Err(SpecError::BadIndex);
         }
 
@@ -94,6 +94,6 @@ impl Interface<'_> {
         let inputs = counts.inputs.unwrap_or_default();
         let outputs = counts.outputs.unwrap_or_default();
 
-        crate::input_checks::check_input_kinds(self, self.input_kinds()?, inputs, outputs)
+        crate::values::input_checks::check_input_kinds(self, self.input_kinds()?, inputs, outputs)
     }
 }

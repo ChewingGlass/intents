@@ -1,7 +1,7 @@
 use alloc::vec::Vec;
 use intents_spec::builder::IndexedInstructions;
-use intents_spec::cursor::ByteCursor;
-use intents_spec::verify_args::{SegmentLayoutView, SEGMENT_LAYOUT_LEN};
+use intents_spec::invocation::cursor::ByteCursor;
+use intents_spec::invocation::verify_args::{SegmentLayoutView, SEGMENT_LAYOUT_LEN};
 use intents_spec::{Address, SpecError};
 
 use crate::invocation::{compact_parts, CheckParts};

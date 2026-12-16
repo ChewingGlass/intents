@@ -11,8 +11,8 @@
 
 use bytemuck::{Pod, Zeroable};
 
-use crate::pod::{PodU32, PodU64};
-use crate::region::Region;
+use crate::wire::pod::{PodU32, PodU64};
+use crate::wire::region::Region;
 use crate::{Address, SpecError};
 
 /// The seed of the fee payer's scratch account, before the payer's address.

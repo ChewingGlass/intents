@@ -3,7 +3,7 @@
 //! created.
 
 use anchor_lang::InstructionData;
-use intents_spec::scope::{Scope, ScopeLock, SCOPE_SEED};
+use intents_spec::registry::scope::{Scope, ScopeLock, SCOPE_SEED};
 use registry::instruction as ix;
 use registry::{CreateScopeArgs, ScopeEntryArgs};
 
@@ -112,7 +112,7 @@ impl ScopeChanges {
 }
 
 struct StoredScope {
-    header: intents_spec::scope::ScopeHeader,
+    header: intents_spec::registry::scope::ScopeHeader,
     rules: Vec<String>,
     limit_values: Vec<[u8; 32]>,
 }
@@ -283,8 +283,11 @@ fn cancel_change_clears_the_pending_loosening() {
     let mut changes = ScopeChanges::new(scope_definitions!("cancelChange")).unwrap();
     let scope = changes.payer_scope(vec![]).unwrap();
     let vault = changes.vault();
-    let pending =
-        Address::find_program_address(&[intents_spec::scope::SCOPE_CHANGE_SEED, scope.as_ref()], &registry::ID).0;
+    let pending = Address::find_program_address(
+        &[intents_spec::registry::scope::SCOPE_CHANGE_SEED, scope.as_ref()],
+        &registry::ID,
+    )
+    .0;
     let discriminator = <registry::state::scope_change::ScopeChangeV1 as anchor_lang::Discriminator>::DISCRIMINATOR;
     let waiting = [discriminator, &[1], &[0; 7], &[9; 32], &[0; 8]].concat();
     let account =

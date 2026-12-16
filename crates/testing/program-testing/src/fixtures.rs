@@ -75,13 +75,13 @@ pub fn spl_token_account(
 }
 
 pub const WRAPPED_SOL: solana_address::Address =
-    solana_address::Address::new_from_array(intents_spec::token::WRAPPED_SOL.0);
+    solana_address::Address::new_from_array(intents_spec::chain::token::WRAPPED_SOL.0);
 
 /// An SPL Token account of wrapped SOL for `owner` that holds `amount`. A native account holds its
 /// amount as lamports above its rent, and states the rent in `is_native`. The rent is the
 /// rent-exempt minimum of `svm`, because `SyncNative` reads it from the rent sysvar.
 pub fn wrapped_sol_account(svm: &LiteSVM, owner: &solana_address::Address, amount: u64) -> solana_account::Account {
-    let rent = svm.minimum_balance_for_rent_exemption(intents_spec::token::TOKEN_ACCOUNT_LEN);
+    let rent = svm.minimum_balance_for_rent_exemption(intents_spec::chain::token::TOKEN_ACCOUNT_LEN);
     let mut account = spl_token_account(&WRAPPED_SOL, owner, amount);
     let is_native = [&1u32.to_le_bytes()[..], &rent.to_le_bytes()].concat();
     account.data.splice(109..121, is_native);

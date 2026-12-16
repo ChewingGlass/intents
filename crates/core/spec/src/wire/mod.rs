@@ -2,23 +2,31 @@
 //! of `#[document]`. That runtime holds the typed references of a stored layout, the table markers,
 //! the canonical layout check, the layout descriptor and the builder's writer.
 
+pub(crate) mod address;
 mod canonical;
 mod checked;
+pub(crate) mod code;
 mod descriptor;
+pub(crate) mod document;
 mod entry;
 mod flags;
+pub(crate) mod name;
+pub(crate) mod pod;
 #[cfg(kani)]
 mod proofs;
-mod refs;
+pub(crate) mod refs;
+pub(crate) mod region;
+#[cfg(not(target_os = "solana"))]
+pub(crate) mod repeat;
 #[allow(unsafe_code, reason = "the audited Pod impls of `Table<T>` and `Checked<E, N>`")]
 mod table_pod;
 mod tables;
 mod writer;
 mod zero;
 
-pub use crate::document::{DocumentHeaderV1, DocumentIdV1, DocumentKind, SemverV1, MAGIC, SPEC_VERSION};
-pub use crate::pod::{PodBool, PodU16, PodU32, PodU64};
-pub use crate::refs::TextRefV1;
+pub use document::{DocumentHeaderV1, DocumentIdV1, DocumentKind, SemverV1, MAGIC, SPEC_VERSION};
+pub use pod::{PodBool, PodU16, PodU32, PodU64};
+
 pub(crate) use canonical::follow;
 pub use checked::Checked;
 #[cfg(not(target_os = "solana"))]
@@ -26,7 +34,7 @@ pub use descriptor::describe;
 pub use descriptor::{FieldLayout, Form};
 pub use entry::{Entry, EntryField};
 pub(crate) use flags::wire_flags;
-pub use refs::{Index, Range, Reserved, Table, TableOf, Text};
+pub use refs::{Index, Range, RangeV1, Reserved, Table, TableOf, TableRefV1, Text, TextRefV1};
 pub use tables::*;
 pub(crate) use writer::Writer;
 pub use writer::{Buildable, Builder, Overflow};

@@ -13,7 +13,7 @@ use clap::{CommandFactory, FromArgMatches, Parser};
 use intents_chain::{CacheLimits, CachedRpc, ChainConfig, SimulateIn};
 use intents_client::remote::{EndpointPolicy, RemoteTransport};
 use intents_service::{router, Metrics, RegistryListing, Service};
-use intents_spec::cluster::Cluster;
+use intents_spec::chain::cluster::Cluster;
 
 #[derive(Parser)]
 #[command(name = "intents-service", about = "The intents planner behind an HTTP API")]

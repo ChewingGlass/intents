@@ -1,5 +1,5 @@
 use anchor_lang::prelude::*;
-use intents_spec::labels::{HEADER_LEN, LABELS_SEED};
+use intents_spec::registry::labels::{HEADER_LEN, LABELS_SEED};
 
 use crate::error::RegistryError;
 use crate::state::labels;

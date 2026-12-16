@@ -146,7 +146,7 @@ pub fn short_name(reference: &str) -> &str {
 /// The extension's name, such as `transferFeeConfig`, or its number for one that the spec does not
 /// name.
 fn extension_name(extension: u16) -> String {
-    let name = intents_spec::token::EXTENSION_TYPES.iter().find(|(_, known)| *known == extension);
+    let name = intents_spec::chain::token::EXTENSION_TYPES.iter().find(|(_, known)| *known == extension);
 
     name.map_or_else(|| format!("extension {extension}"), |(name, _)| format!("the extension {name}"))
 }

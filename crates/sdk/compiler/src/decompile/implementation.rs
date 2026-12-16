@@ -144,7 +144,7 @@ pub(super) fn caret(lowest: SemverV1) -> String {
 }
 
 fn extension_hint(account: Value, owner: Value, key: &str, extension: u16) -> Result<Value, DecompileError> {
-    let name = intents_spec::token::EXTENSION_TYPES
+    let name = intents_spec::chain::token::EXTENSION_TYPES
         .iter()
         .find(|(_, known)| *known == extension)
         .map(|(name, _)| *name)

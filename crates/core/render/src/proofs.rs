@@ -4,7 +4,7 @@
 //!
 //! Run them with `cargo kani -p intents-render`.
 
-use intents_spec::text::{is_plain_token, is_token_byte};
+use intents_spec::template::text::{is_plain_token, is_token_byte};
 
 use crate::printed::{read_decimal, read_printed, write_decimal, write_quoted, ReadText};
 

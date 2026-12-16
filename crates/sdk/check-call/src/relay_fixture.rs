@@ -2,7 +2,7 @@
 //! relay payment, in the shape that [`crate::relay_payer::vector_fee`] admits.
 
 use intents_planner::{AccountMeta, Instruction, Transaction};
-use intents_spec::cluster::Cluster;
+use intents_spec::chain::cluster::Cluster;
 use intents_spec::{AccountRole, Address, END_INTENT, REGISTRY_PROGRAM};
 
 use crate::relay_payer::RELAY_BUDGET;

@@ -5,7 +5,7 @@ use crate::Entry;
 use bytemuck::{Pod, Zeroable};
 
 use super::view::Implementation;
-use crate::counts::check_index;
+use crate::values::counts::check_index;
 use crate::wire::{Checked, DocumentIdV1, ImplementationLiterals, Index, Inputs, Range, StepInputs};
 use crate::{PayerRole, SpecError, Text, ValueRef};
 
@@ -68,7 +68,7 @@ impl<'a> Implementation<'a> {
 
     /// The tier that a flow's author states, or `None` for another recipe.
     pub fn declared_flow_tier(&self) -> Result<Option<DeclaredFlowTier>, SpecError> {
-        let flow = self.recipe()? == super::wire::RecipeKind::Flow;
+        let flow = self.recipe()? == super::entries::RecipeKind::Flow;
 
         Ok(flow.then_some(DeclaredFlowTier(self.fixed().flow_max_tier)))
     }
@@ -122,13 +122,15 @@ impl<'a> Implementation<'a> {
 
     /// Binds the implementation's name and the name of each document that a step names to their
     /// hashes, and returns the implementation's name.
-    pub fn bind_names<H: crate::name::NameHasher>(&self) -> Result<crate::name::DocumentName<'a>, SpecError> {
+    pub fn bind_names<H: crate::wire::name::NameHasher>(
+        &self,
+    ) -> Result<crate::wire::name::DocumentName<'a>, SpecError> {
         for step in self.steps()? {
             for document in [step.interface, step.implementation, step.recover, step.recover_implementation] {
                 let name = self.text(document.name)?;
 
                 if !name.is_empty() {
-                    crate::name::DocumentName::bind::<H>(name, &document.id)?;
+                    crate::wire::name::DocumentName::bind::<H>(name, &document.id)?;
                 }
             }
         }
@@ -142,7 +144,7 @@ impl<'a> Implementation<'a> {
 
         let declared = self.declared_flow_tier()?.ok_or(SpecError::BadRecipe)?;
 
-        if steps.is_empty() || !(1..=super::wire::MAX_TIER).contains(&declared.claimed()) {
+        if steps.is_empty() || !(1..=super::entries::MAX_TIER).contains(&declared.claimed()) {
             return Err(SpecError::BadRecipe);
         }
 
@@ -217,7 +219,7 @@ pub(super) fn check_step_value(value: ValueRef, literals: usize) -> Result<(), S
 fn check_reference_name(name: &[u8]) -> Result<(), SpecError> {
     match name.is_empty() {
         true => Ok(()),
-        false => crate::name::check_id_part(name).map(|_| ()),
+        false => crate::wire::name::check_id_part(name).map(|_| ()),
     }
 }
 

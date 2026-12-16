@@ -7,7 +7,7 @@
 
 use anchor_lang::prelude::*;
 use bytemuck::cast_slice;
-use intents_spec::scope::{ScopeEntry, ScopeLock};
+use intents_spec::registry::scope::{ScopeEntry, ScopeLock};
 use intents_spec::wire::PodU16;
 
 use crate::error::RegistryError;

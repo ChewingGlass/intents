@@ -3,8 +3,8 @@
 
 use intents_engine::{EngineError, Payers, Recipe, Resolution};
 use intents_render::{Column, Name, NameSource, Values};
-use intents_spec::labels::{KindV1, LabelV1, LabelsHeaderV1, LABELS_DISCRIMINATOR};
-use intents_spec::token::{ACCOUNT_TYPE_MINT, TOKEN_2022_PROGRAM, TOKEN_ACCOUNT_LEN};
+use intents_spec::chain::token::{ACCOUNT_TYPE_MINT, TOKEN_2022_PROGRAM, TOKEN_ACCOUNT_LEN};
+use intents_spec::registry::labels::{KindV1, LabelV1, LabelsHeaderV1, LABELS_DISCRIMINATOR};
 use intents_spec::wire::PodU32;
 use intents_spec::Address;
 

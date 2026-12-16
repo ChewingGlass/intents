@@ -13,8 +13,8 @@ use alloc::vec::Vec;
 use anchor_lang::prelude::*;
 use intents_builder::stated::expand_section;
 use intents_engine::{Payers, Recipe, Resolution};
+use intents_spec::builder::pin::BuilderPin;
 use intents_spec::builder::StatedBuild;
-use intents_spec::builder_pin::BuilderPin;
 use intents_spec::RecipeKind;
 
 use crate::error::RegistryError;

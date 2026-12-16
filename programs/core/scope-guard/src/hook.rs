@@ -7,8 +7,8 @@ use alloc::vec::Vec;
 use anchor_lang::prelude::*;
 use anchor_lang::TryAccounts;
 use bytemuck::Zeroable;
-use intents_spec::scope::{GuardReceiptV1, GuardedScratch};
-use intents_spec::scratch::IntentScratch;
+use intents_spec::registry::scope::{GuardReceiptV1, GuardedScratch};
+use intents_spec::registry::scratch::IntentScratch;
 
 use crate::holdings::HoldingReader;
 use crate::state::{address, Holding, MAX_TRACKED};

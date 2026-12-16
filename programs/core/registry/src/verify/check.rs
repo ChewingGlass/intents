@@ -23,8 +23,8 @@ use intents_guards::{guarded_addresses, Meta};
 use intents_inner_intent::FreshAccount;
 use intents_render::{printable, Name, NameSource, Publisher, RenderError, Values};
 use intents_spec::builder::{IndexedInstruction, IndexedInstructions};
-use intents_spec::labels::{repeats_a_label, Labels, LABELS_SEED, OWN_BOOK_NAME_HASH};
-use intents_spec::scope::{Scope, GUARD_SCRATCH, SCOPE_DISCRIMINATOR};
+use intents_spec::registry::labels::{repeats_a_label, Labels, LABELS_SEED, OWN_BOOK_NAME_HASH};
+use intents_spec::registry::scope::{Scope, GUARD_SCRATCH, SCOPE_DISCRIMINATOR};
 use intents_spec::{account_fixed, AccountRole, Address as SpecAddress};
 use intents_vector_text::{vector_rent_block, MessageAge, MessageWindow};
 

@@ -190,7 +190,7 @@ mod tests {
 
     /// Where the `Verify` of an Ed25519 owner's `transaction` holds the signature.
     fn held(transaction: &WireMessage) -> HeldSignature {
-        use intents_spec::vector_identity::{VectorIdentityTail, VectorScope};
+        use intents_spec::registry::vector_identity::{VectorIdentityTail, VectorScope};
         let wallet = intents_check_call::vector::VectorWallet {
             addresses: intents_check_call::vector::VectorAddresses { vector: VECTOR, system: Address([5; 32]) },
             verifier: PROGRAM,

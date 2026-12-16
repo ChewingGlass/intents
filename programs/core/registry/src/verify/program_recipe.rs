@@ -14,8 +14,8 @@ use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
 use intents_engine::Recipe;
+use intents_spec::builder::pin::BuilderPin;
 use intents_spec::builder::HashedReady;
-use intents_spec::builder_pin::BuilderPin;
 use pinocchio::cpi::{get_return_data, invoke_with_slice};
 use pinocchio::instruction::{InstructionAccount, InstructionView};
 

@@ -1,10 +1,10 @@
 //! Views of the builder results. Each `parse` checks the whole layout once, so a result that parses
 //! has no byte that its fields do not account for.
 
-use super::wire::{AccountMetaV1, HashedReadyV1, InstructionHeaderV1, ResultKind};
+use super::stored::{AccountMetaV1, HashedReadyV1, InstructionHeaderV1, ResultKind};
 #[cfg(not(target_os = "solana"))]
-use super::wire::{ReadyHeaderV1, ResultPointerV1};
-use crate::region::Cursor;
+use super::stored::{ReadyHeaderV1, ResultPointerV1};
+use crate::wire::region::Cursor;
 #[cfg(not(target_os = "solana"))]
 use crate::wire::PodU16;
 use crate::{AccountRole, Address, SpecError};

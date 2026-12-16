@@ -1,6 +1,6 @@
 use intents_registry_client::{self as registry, LabelEntry};
 
-use intents_spec::labels::Labels;
+use intents_spec::registry::labels::Labels;
 use intents_spec::Address;
 
 use crate::labels::LabelsList;

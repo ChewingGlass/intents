@@ -6,7 +6,7 @@ use intents_planner::{
     witnessed_requests, Instruction, REGISTRY_PROGRAM,
 };
 use intents_registry_client::instruction_discriminator;
-use intents_spec::{verify_args::VerifyArgsView, Address, Implementation, Intent, Interface, RecipeKind};
+use intents_spec::{invocation::verify_args::VerifyArgsView, Address, Implementation, Intent, Interface, RecipeKind};
 use serde_json::{json, Value};
 
 use crate::amounts::{base_unit_request, AmountReview};

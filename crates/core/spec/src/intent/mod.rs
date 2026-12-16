@@ -2,15 +2,15 @@
 //! of the interface and of the implementation. [`IntentDoc`] is the spec of the stored form.
 //! `begin_intent` takes these bytes as its instruction data.
 
+mod options;
 mod view;
-mod wire;
 
 use crate::limits::INTENT_INPUTS;
 use crate::wire::{DocumentHeaderV1, DocumentIdV1, Reserved};
 use crate::{document, Table, Text};
 
+pub use options::{IntentFlags, IntentOptions};
 pub use view::Intent;
-pub use wire::{IntentFlags, IntentOptions};
 
 /// An intent. This struct is the fixed part as it is stored. `layout.txt` beside it lists each
 /// field's offset and size, and a test keeps the two equal.

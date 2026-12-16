@@ -1,8 +1,8 @@
 use crate::Entry;
 use bytemuck::{CheckedBitPattern, NoUninit, Pod, Zeroable};
 
-use crate::code::wire_code;
-use crate::counts::Counts;
+use crate::values::counts::Counts;
+use crate::wire::code::wire_code;
 use crate::wire::{Checked, ImplementationAddresses, Range, Zero, Zero2, Zero4, Zero6};
 use crate::{SpecError, ValueRef};
 

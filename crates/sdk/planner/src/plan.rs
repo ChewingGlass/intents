@@ -150,7 +150,8 @@ pub(crate) fn plan_message(header: &MessageHeader<'_>, parts: &[MessagePart]) ->
     let cluster = header.cluster.map_or_else(
         || "Unknown".to_owned(),
         |cluster| {
-            intents_spec::cluster::name(cluster).map_or_else(|| base58(cluster), |name| network_name(name).to_owned())
+            intents_spec::chain::cluster::name(cluster)
+                .map_or_else(|| base58(cluster), |name| network_name(name).to_owned())
         },
     );
     let fee = sol(header.fee_lamports);

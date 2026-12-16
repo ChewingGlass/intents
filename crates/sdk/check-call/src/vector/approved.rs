@@ -186,7 +186,7 @@ impl SignedVector {
 #[cfg(test)]
 mod tests {
     use intents_planner::{AccountMeta, Instruction};
-    use intents_spec::vector_identity::{VectorIdentityTail, VectorScope};
+    use intents_spec::registry::vector_identity::{VectorIdentityTail, VectorScope};
     use intents_spec::AccountRole;
 
     use super::super::VectorAddresses;

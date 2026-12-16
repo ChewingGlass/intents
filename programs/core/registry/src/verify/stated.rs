@@ -16,8 +16,8 @@ use alloc::vec::Vec;
 use anchor_lang::prelude::*;
 use intents_engine::{Payers, Recipe};
 use intents_render::{stated_step_intent, Name, StatedIntent};
+use intents_spec::builder::pin::BuilderPin;
 use intents_spec::builder::{StatedBuild, StatedStep, StatedSteps};
-use intents_spec::builder_pin::BuilderPin;
 use intents_spec::wire::DocumentKind;
 use intents_spec::{Address as SpecAddress, Intent, RecipeKind};
 use pinocchio::account::Ref;
@@ -38,7 +38,7 @@ pub struct Stated<'a> {
     /// The build as a borsh `Vec<u8>`.
     pub build: &'a [u8],
     pub program_data: &'a [AccountView],
-    pub scope: Option<&'a intents_spec::scope::Scope<'a>>,
+    pub scope: Option<&'a intents_spec::registry::scope::Scope<'a>>,
 }
 
 /// Whether a begin call renders the stated intent's text. `begin_inner_intent` renders it, and the

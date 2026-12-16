@@ -4,7 +4,7 @@
 //! check the intent and its text before it holds the seeds that sign. The seeds come with
 //! [`crate::BegunIntent::steps`].
 
-use intents_spec::labels::{LABELS_SEED, OWN_BOOK_NAME_HASH};
+use intents_spec::registry::labels::{LABELS_SEED, OWN_BOOK_NAME_HASH};
 use pinocchio::Address;
 
 use crate::{InnerError, REGISTRY};

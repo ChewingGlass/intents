@@ -7,7 +7,7 @@ use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Signer};
 use intents_registry_client as registry_client;
 use intents_registry_client::{LabelEntry, RegistryInstruction};
-use intents_spec::labels::Labels;
+use intents_spec::registry::labels::Labels;
 use registry::RegistryError;
 
 use intents_planner::PlanRequest;

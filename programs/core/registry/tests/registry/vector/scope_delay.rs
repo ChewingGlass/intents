@@ -2,7 +2,7 @@
 //! editable scope with a delay applies only when the same change runs again after the delay, and
 //! the scope authority can cancel it before then.
 
-use intents_spec::scope::{Scope, ScopeHeader};
+use intents_spec::registry::scope::{Scope, ScopeHeader};
 use registry::instruction as ix;
 use registry::RegistryError;
 

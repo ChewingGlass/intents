@@ -1,6 +1,6 @@
 use anchor_lang::prelude::*;
-use intents_spec::builder_pin::BuilderPin;
-use intents_spec::loader::{program_data_address, program_data_slot, LOADER};
+use intents_spec::builder::pin::BuilderPin;
+use intents_spec::chain::loader::{program_data_address, program_data_slot, LOADER};
 
 use crate::error::RegistryError;
 use crate::state::spec_address;

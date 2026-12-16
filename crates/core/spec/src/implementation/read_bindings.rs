@@ -11,11 +11,14 @@ use bytemuck::{Pod, Zeroable};
 
 use super::flow::DocumentRefV1;
 #[cfg(not(target_os = "solana"))]
-use super::{view::Implementation, wire::RecipeKind};
+use super::{entries::RecipeKind, view::Implementation};
 use crate::wire::{ImplementationReadInputs, Range};
 use crate::Text;
 #[cfg(not(target_os = "solana"))]
-use crate::{counts::Counts, input_checks::check_read_inputs, refs::InputTable, repeat::repeated_after, SpecError};
+use crate::{
+    values::counts::Counts, values::input_checks::check_read_inputs, values::refs::InputTable,
+    wire::repeat::repeated_after, SpecError,
+};
 
 /// `read` names a read of the interface. `implementation` names the lowest version that it accepts,
 /// as `implements` does.
@@ -58,8 +61,8 @@ impl<'a> Implementation<'a> {
                 return Err(SpecError::BadIndex);
             }
 
-            crate::name::check_id_part(read)?;
-            crate::name::check_id_part(self.text(binding.implementation.name)?).map(|_| ())
+            crate::wire::name::check_id_part(read)?;
+            crate::wire::name::check_id_part(self.text(binding.implementation.name)?).map(|_| ())
         })
     }
 

@@ -2,7 +2,7 @@
 //! input 3, and literal braces stay escaped. `intents_spec::template` owns the placeholder
 //! grammar, so the compiler writes each placeholder through it.
 
-use intents_spec::text::signable_value;
+use intents_spec::template::text::signable_value;
 use intents_spec::Placeholder;
 
 use crate::diagnostic::{Code, Diagnostic};

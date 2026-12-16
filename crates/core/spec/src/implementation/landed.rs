@@ -15,7 +15,7 @@ use crate::wire::{
 };
 use crate::wire::{Zero, Zero1};
 #[cfg(not(target_os = "solana"))]
-use crate::{counts::check_index, Place, SpecError};
+use crate::{values::counts::check_index, Place, SpecError};
 use crate::{BaseType, Text, ValueRef};
 
 /// Joins the fields of a binding whose values add up, such as `available+disinvested`.

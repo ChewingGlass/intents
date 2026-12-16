@@ -6,14 +6,17 @@
 //! names is absent. A segment holds at least one placeholder and no other segment. `[[` and `]]`
 //! are literal brackets.
 //!
-//! A walk refuses literal text that [`crate::text::signable_literal`] refuses, and a placeholder
+//! A walk refuses literal text that [`crate::template::text::signable_literal`] refuses, and a placeholder
 //! that the template's place cannot name. So a template that a document holds reaches signed text
 //! only through the checks, even in a document that `parse_published` read.
+
+pub mod text;
+pub mod unambiguous;
 
 #[cfg(not(target_os = "solana"))]
 use core::fmt;
 
-use crate::text::signable_literal;
+use crate::template::text::signable_literal;
 use crate::{Index, SpecError, ValueRef};
 
 /// The placeholders that a template's place can name, beside inputs and outputs.
@@ -121,7 +124,7 @@ impl<'t> Template<'t> {
     }
 
     /// Walks the template and checks each input, output, and account index against `counts`.
-    pub(crate) fn check(&self, counts: crate::counts::Counts) -> Result<(), SpecError> {
+    pub(crate) fn check(&self, counts: crate::values::counts::Counts) -> Result<(), SpecError> {
         self.placeholders().try_for_each(|placeholder| match placeholder?.value() {
             Some(value) => counts.check_value(value),
             None => Ok(()),
@@ -522,7 +525,7 @@ mod tests {
                 if let Ok(parsed) = parts(&bytes, TemplateScope::OUTCOME) {
                     let joined = rejoin(&parsed);
 
-                    prop_assert!(crate::text::signable_value(joined.as_bytes()));
+                    prop_assert!(crate::template::text::signable_value(joined.as_bytes()));
                     prop_assert!(!joined.contains('|'));
                 }
             }

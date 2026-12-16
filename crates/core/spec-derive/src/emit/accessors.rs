@@ -16,7 +16,7 @@ pub fn accessors(document: &Document) -> TokenStream {
     });
 
     quote! {
-        impl<'a> crate::document::DocumentView<'a, #fixed> {
+        impl<'a> crate::wire::document::DocumentView<'a, #fixed> {
             #(#accessors)*
         }
     }

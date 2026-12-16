@@ -14,8 +14,8 @@ use intents_engine::{Chain, Payers, Recipe, Resolution};
 use intents_owner_schemes::{Ed25519, OwnerScheme, OwnerSignature};
 use intents_registry_client::instruction_discriminator;
 use intents_render::{Column, Name, Values};
-use intents_spec::scope::Scope;
-use intents_spec::verify_args::{VerifyArgsView, INNER_SIGNED_TEXT_POLICY, SEGMENT_LAYOUT_LEN};
+use intents_spec::invocation::verify_args::{VerifyArgsView, INNER_SIGNED_TEXT_POLICY, SEGMENT_LAYOUT_LEN};
+use intents_spec::registry::scope::Scope;
 use intents_spec::wire::DocumentKind;
 use intents_spec::{AccountRole, Address, Intent};
 
@@ -191,7 +191,7 @@ impl<'d> LandedCall<'d> {
     /// The label that a hinted entry of the call's book in `chain` gives `address`.
     pub fn hinted_label<C: Chain>(&self, chain: &C, address: &Address) -> Option<String> {
         let book = chain.account(&self.book?).filter(|account| *account.owner == REGISTRY_PROGRAM)?;
-        let labels = intents_spec::labels::Labels::parse(book.data).ok()?;
+        let labels = intents_spec::registry::labels::Labels::parse(book.data).ok()?;
         let entry = self.hints.as_ref()?.iter().find_map(|hint| labels.hinted(*hint, address))?;
 
         entry.label().ok().map(ToOwned::to_owned)

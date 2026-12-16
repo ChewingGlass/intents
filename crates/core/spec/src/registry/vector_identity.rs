@@ -1,4 +1,4 @@
-use crate::scope::own_scope_seeds;
+use crate::registry::scope::own_scope_seeds;
 use crate::{Address, SpecError};
 
 pub const VECTOR_IDENTITY_TAIL_LEN: usize = 35;

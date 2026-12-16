@@ -8,7 +8,7 @@
 
 use bytemuck::{Pod, Zeroable};
 
-use crate::region::Cursor;
+use crate::wire::region::Cursor;
 use crate::wire::PodU16;
 use crate::{AccountRole, SpecError};
 

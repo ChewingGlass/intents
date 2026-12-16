@@ -1,8 +1,8 @@
 #[cfg(not(target_os = "solana"))]
-use super::wire::InputOrOutput;
+use super::entries::InputOrOutput;
 use super::InterfaceDoc;
-use crate::document::{DocumentView, NamedPart, RecipePart};
 use crate::template::{Template, TemplateScope};
+use crate::wire::document::{DocumentView, NamedPart, RecipePart};
 use crate::wire::DocumentIdV1;
 #[cfg(not(target_os = "solana"))]
 use crate::wire::Inputs;
@@ -22,7 +22,7 @@ pub enum AmountUnit {
 pub type Interface<'a> = DocumentView<'a, InterfaceDoc>;
 
 #[cfg(not(target_os = "solana"))]
-impl crate::document::CheckedPart for InterfaceDoc {
+impl crate::wire::document::CheckedPart for InterfaceDoc {
     fn validate(document: &Interface<'_>) -> Result<(), SpecError> {
         document.validate()
     }
@@ -115,7 +115,7 @@ impl<'a> Interface<'a> {
 
     /// Whether the interface reads chain state and builds no instructions.
     pub fn is_read(&self) -> bool {
-        self.fixed().flags.contains(super::wire::InterfaceFlags::READ)
+        self.fixed().flags.contains(super::entries::InterfaceFlags::READ)
     }
 }
 

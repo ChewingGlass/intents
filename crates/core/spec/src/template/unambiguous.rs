@@ -6,7 +6,7 @@
 //! values and optional segments, and `publish` checks them again. A nested block starts on a new
 //! line and ends the template.
 
-use crate::text::is_token_byte;
+use crate::template::text::is_token_byte;
 use crate::{
     AppliesKind, BaseType, CheckedInputs, Implementation, Index, InputSchema, Interface, Placeholder, SpecError,
     Template, TemplatePart, ValueRef, ValueType,

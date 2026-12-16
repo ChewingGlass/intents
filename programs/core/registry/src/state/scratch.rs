@@ -1,4 +1,4 @@
-//! The intent scratch account of one payer, in the layout of `intents_spec::scratch`. A begin
+//! The intent scratch account of one payer, in the layout of `intents_spec::registry::scratch`. A begin
 //! call creates it at the PDA of `"intent_scratch"` and the payer, or at a new account that signs.
 //! It refuses a scratch account that a begin call of the same slot wrote, so its bytes always come
 //! from a begin call of this transaction. `end_intent` evaluates the guards and closes it to the
@@ -11,7 +11,9 @@
 
 use anchor_lang::prelude::*;
 use intents_inner_intent::FreshAccount;
-use intents_spec::scratch::{IntentScratch, IntentScratchHeaderV1, INTENT_SCRATCH_HEADER_LEN, INTENT_SCRATCH_SEED};
+use intents_spec::registry::scratch::{
+    IntentScratch, IntentScratchHeaderV1, INTENT_SCRATCH_HEADER_LEN, INTENT_SCRATCH_SEED,
+};
 use intents_spec::Address as SpecAddress;
 use pinocchio::account::Ref;
 
@@ -215,7 +217,7 @@ mod tests {
 
     #[test]
     fn the_layout_is_the_spec_layout() {
-        assert_eq!(IntentScratchV1::DISCRIMINATOR, intents_spec::scratch::INTENT_SCRATCH_DISCRIMINATOR);
+        assert_eq!(IntentScratchV1::DISCRIMINATOR, intents_spec::registry::scratch::INTENT_SCRATCH_DISCRIMINATOR);
         assert_eq!(8 + core::mem::size_of::<IntentScratchV1>(), INTENT_SCRATCH_HEADER_LEN);
     }
 }

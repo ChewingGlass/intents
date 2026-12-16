@@ -41,7 +41,7 @@ use solana_address::Address;
 pub use error::VectorTextError;
 #[cfg(not(target_os = "solana"))]
 pub use execution::has_execution_commitment;
-pub use intents_spec::cluster::Cluster;
+pub use intents_spec::chain::cluster::Cluster;
 #[cfg(not(target_os = "solana"))]
 pub use policy::CLOCK_SKEW_SECONDS;
 pub use policy::{MessageAge, MessageWindow, LONGEST_MAXIMUM_SECONDS, SHORTEST_MAXIMUM_SECONDS};

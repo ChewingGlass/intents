@@ -11,7 +11,7 @@ use intents_private_earn_spike::inner::{self, Legs, Planned};
 use intents_private_earn_spike::program::{self, PROGRAM, REGISTRY};
 use intents_private_earn_spike::surfnet::Sent;
 use intents_private_earn_spike::Rpc;
-use intents_spec::mint::{mint_decimals, MintAccount};
+use intents_spec::values::mint::{mint_decimals, MintAccount};
 use intents_spec::Address as SpecAddress;
 use solana_address::Address;
 use solana_keypair::Keypair;

@@ -1,11 +1,11 @@
 //! Reads a rendered template back into what each placeholder printed. A template that passes
-//! `intents_spec::unambiguous::check` reads back in one way, so the definitions lint renders
+//! `intents_spec::template::unambiguous::check` reads back in one way, so the definitions lint renders
 //! sample intents, reads each text back, and compares the values (`DESIGN.md`, 4.1, rule 3).
 
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use intents_spec::unambiguous::{Slot, ValueSlot};
+use intents_spec::template::unambiguous::{Slot, ValueSlot};
 use intents_spec::{Placeholder, SpecError, Template, TemplatePart};
 
 use crate::UNBOUND;
@@ -38,7 +38,7 @@ pub enum ReadError {
 }
 
 /// Each placeholder of `template` with what it printed in `text`, in order. `slot` says how each
-/// placeholder prints, as `intents_spec::unambiguous::check` reads it.
+/// placeholder prints, as `intents_spec::template::unambiguous::check` reads it.
 pub fn read_template<'t>(
     template: Template<'t>,
     slot: impl Fn(Placeholder<'_>) -> Result<Slot, SpecError>,

@@ -1,34 +1,10 @@
-use bytemuck::{CheckedBitPattern, NoUninit, Pod, Zeroable};
+use bytemuck::{CheckedBitPattern, NoUninit};
 
 use crate::template::PayerRole;
 use crate::wire::{
     Accounts, Addresses, ImplementationAddresses, ImplementationInputs, ImplementationLiterals, Index, Inputs,
-    Literals, Outputs, PodU16, Zero, Zero1,
+    Literals, Outputs, Zero, Zero1,
 };
-
-/// The bytes of a `Text`: a range of the document's pool.
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Pod, Zeroable)]
-pub struct TextRefV1 {
-    pub offset: PodU16,
-    pub len: PodU16,
-}
-
-/// The bytes of a `Table`.
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Pod, Zeroable)]
-pub struct TableRefV1 {
-    pub offset: PodU16,
-    pub count: u8,
-}
-
-/// The bytes of a `Range`.
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Pod, Zeroable)]
-pub struct RangeV1 {
-    pub first: u8,
-    pub count: u8,
-}
 
 /// A value that an entry names. Each variant holds an index into the table that it names, so a
 /// reader cannot read one table through the index of another. A table of the implementation has

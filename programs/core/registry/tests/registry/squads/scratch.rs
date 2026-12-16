@@ -5,7 +5,7 @@
 
 use anchor_lang::solana_program::instruction::Instruction;
 use anchor_v2_testing::{Keypair, Signer};
-use intents_spec::scratch::{IntentScratchHeaderV1, INTENT_SCRATCH_DISCRIMINATOR};
+use intents_spec::registry::scratch::{IntentScratchHeaderV1, INTENT_SCRATCH_DISCRIMINATOR};
 use intents_squads::{INITIATE, VOTE};
 use registry::RegistryError;
 use solana_account::Account;

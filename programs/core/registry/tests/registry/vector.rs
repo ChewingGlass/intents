@@ -7,8 +7,10 @@ use anchor_v2_testing::{Keypair, Signer};
 use intents_check_call::check_call::{CheckCall, PdaSpan};
 use intents_planner::Plan;
 use intents_program_testing::{budget_instructions, definitions, fixture_program, prepare};
-use intents_spec::loader::LOADER;
-use intents_spec::vector_identity::{VectorIdentityTail, VectorScope, VECTOR_KEY_OFFSET, VECTOR_VERIFIER_OFFSET};
+use intents_spec::chain::loader::LOADER;
+use intents_spec::registry::vector_identity::{
+    VectorIdentityTail, VectorScope, VECTOR_KEY_OFFSET, VECTOR_VERIFIER_OFFSET,
+};
 use intents_vector_text::passthrough::{ADVANCE, PASSTHROUGH};
 use intents_vector_text::{
     vector_message_suffix, vector_relay_message, vector_rent_block, Cluster, MessageAge, MessageWindow,
