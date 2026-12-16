@@ -2,9 +2,7 @@
 //! becomes the template that JSON writes.
 
 use intents_spec::wire::InputV1;
-use intents_spec::{
-    Address, Implementation, Interface, Placeholder, SpecError, Template, TemplatePart, ValueRef, ValueSource,
-};
+use intents_spec::{Address, Implementation, Interface, Placeholder, SpecError, Template, TemplatePart, ValueRef};
 
 use super::json::utf8;
 use super::DecompileError;
@@ -53,28 +51,26 @@ impl<'d> Names<'d> {
 
     /// A reference such as `{inputs.amount}`. An address or a literal has no reference.
     pub(super) fn reference(&self, value: ValueRef) -> Result<String, DecompileError> {
-        let index = value.index;
+        let part = |input: u8, part: &str| {
+            let name = scoped("inputs", &self.inputs, input)?;
 
-        match value.source {
-            ValueSource::Input => scoped("inputs", &self.inputs, index),
-            ValueSource::ImplementationInput => scoped("inputs", &self.implementation_inputs, index),
-            ValueSource::IntentInterface | ValueSource::IntentImplementation => {
-                let part = if value.source == ValueSource::IntentInterface { "interface" } else { "implementation" };
-                let name = scoped("inputs", &self.inputs, index)?;
+            Ok(format!("{}.{part}}}", name.trim_end_matches('}')))
+        };
 
-                Ok(format!("{}.{part}}}", name.trim_end_matches('}')))
-            }
-            ValueSource::Output => scoped("outputs", &self.outputs, index),
-            ValueSource::Account => scoped("accounts", &self.accounts, index),
-            ValueSource::Payer => PAYERS
-                .get(usize::from(index))
+        match value {
+            ValueRef::Input(input) => scoped("inputs", &self.inputs, input.into()),
+            ValueRef::ImplementationInput(input) => scoped("inputs", &self.implementation_inputs, input.into()),
+            ValueRef::IntentInterface(input) => part(input.into(), "interface"),
+            ValueRef::IntentImplementation(input) => part(input.into(), "implementation"),
+            ValueRef::Output(output) => scoped("outputs", &self.outputs, output.into()),
+            ValueRef::Account(account) => scoped("accounts", &self.accounts, account.into()),
+            ValueRef::Payer(role) => PAYERS
+                .get(usize::from(role.index()))
                 .map(|payer| format!("{{payers.{payer}}}"))
                 .ok_or(DecompileError::Spec(SpecError::BadIndex)),
-            ValueSource::Bumps if index == 0 => Ok("{builder.bumps}".to_owned()),
-            ValueSource::StatedBuild if index == 0 => Ok("{builder.intent}".to_owned()),
-            ValueSource::StatedBuild => Err(DecompileError::Spec(SpecError::BadIndex)),
-            ValueSource::Bumps => Err(DecompileError::Spec(SpecError::BadIndex)),
-            ValueSource::Address | ValueSource::Literal | ValueSource::None => {
+            ValueRef::Bumps(_) => Ok("{builder.bumps}".to_owned()),
+            ValueRef::StatedBuild(_) => Ok("{builder.intent}".to_owned()),
+            ValueRef::Address(_) | ValueRef::Literal(_) | ValueRef::None(_) => {
                 Err(DecompileError::Unrepresentable("an address, a literal, or nothing where a reference must be"))
             }
         }
@@ -82,19 +78,19 @@ impl<'d> Names<'d> {
 
     /// A reference, or the base58 text of an address from the addresses table.
     pub(super) fn value(&self, value: ValueRef) -> Result<String, DecompileError> {
-        match value.source {
-            ValueSource::Address => self.address(value.index),
-            ValueSource::None
-            | ValueSource::Input
-            | ValueSource::Output
-            | ValueSource::Payer
-            | ValueSource::Account
-            | ValueSource::Literal
-            | ValueSource::Bumps
-            | ValueSource::IntentInterface
-            | ValueSource::IntentImplementation
-            | ValueSource::ImplementationInput
-            | ValueSource::StatedBuild => self.reference(value),
+        match value {
+            ValueRef::Address(address) => self.address(u8::from(address)),
+            ValueRef::None(_)
+            | ValueRef::Input(_)
+            | ValueRef::Output(_)
+            | ValueRef::Payer(_)
+            | ValueRef::Account(_)
+            | ValueRef::Literal(_)
+            | ValueRef::Bumps(_)
+            | ValueRef::IntentInterface(_)
+            | ValueRef::IntentImplementation(_)
+            | ValueRef::ImplementationInput(_)
+            | ValueRef::StatedBuild(_) => self.reference(value),
         }
     }
 
@@ -139,16 +135,11 @@ impl<'d> Names<'d> {
 
     /// `{e.<path>}` is a field of a condition's event, and `{l3}` is landed output 3.
     fn placeholder(&self, placeholder: Placeholder<'_>) -> Result<String, DecompileError> {
-        let value = |source, index| self.reference(ValueRef { source, index });
-
-        match placeholder {
-            Placeholder::Event(path) => Ok(format!("{{event.{path}}}")),
-            Placeholder::Landed(index) => scoped("landed", &self.landed, index),
-            Placeholder::Input(index) => value(ValueSource::Input, index),
-            Placeholder::ImplementationInput(index) => value(ValueSource::ImplementationInput, index),
-            Placeholder::Output(index) => value(ValueSource::Output, index),
-            Placeholder::Payer(role) => value(ValueSource::Payer, role.index()),
-            Placeholder::Account(index) => value(ValueSource::Account, index),
+        match (placeholder, placeholder.value()) {
+            (Placeholder::Event(path), _) => Ok(format!("{{event.{path}}}")),
+            (Placeholder::Landed(index), _) => scoped("landed", &self.landed, index),
+            (_, Some(value)) => self.reference(value),
+            (_, None) => Err(DecompileError::Spec(SpecError::BadIndex)),
         }
     }
 }

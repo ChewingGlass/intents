@@ -1,4 +1,5 @@
 use core::cmp::Ordering;
+use intents_spec::{BaseType, Interface, ValueRef, ValueType};
 
 use anchor_lang::prelude::*;
 use intents_bunker_text::candidate_keys;
@@ -6,7 +7,6 @@ use intents_engine::Recipe;
 use intents_spec::cursor::ByteCursor;
 use intents_spec::scope::{Scope, ScopeEntry, ScopeLimit, ScopeOp};
 use intents_spec::wire::InputV1;
-use intents_spec::{BaseType, Interface, ValueSource, ValueType};
 
 use crate::error::RegistryError;
 
@@ -111,11 +111,11 @@ pub fn validate_limits(interface: &Interface<'_>, limits: &[ScopeLimit]) -> Resu
 
 fn require_mint_limit(interface: &Interface<'_>, input: &InputV1, limits: &[ScopeLimit]) -> Result<()> {
     let mint = input.amount_mint().map_err(|_| RegistryError::InvalidScopeLimit)?;
-    match mint.source {
-        ValueSource::None | ValueSource::Address => Ok(()),
-        ValueSource::Input => {
+    match mint {
+        ValueRef::None(_) | ValueRef::Address(_) => Ok(()),
+        ValueRef::Input(input) => {
             let inputs = interface.inputs().map_err(|_| RegistryError::InvalidScopeLimit)?;
-            let mint = inputs.get(usize::from(mint.index)).ok_or(RegistryError::InvalidScopeLimit)?;
+            let mint = inputs.get(usize::from(input)).ok_or(RegistryError::InvalidScopeLimit)?;
             let name = interface.text(mint.name).map_err(|_| RegistryError::InvalidScopeLimit)?;
             let key = anchor_lang::sha256(name);
             require!(
@@ -125,15 +125,15 @@ fn require_mint_limit(interface: &Interface<'_>, input: &InputV1, limits: &[Scop
 
             Ok(())
         }
-        ValueSource::Output
-        | ValueSource::Payer
-        | ValueSource::Account
-        | ValueSource::Literal
-        | ValueSource::Bumps
-        | ValueSource::IntentInterface
-        | ValueSource::IntentImplementation
-        | ValueSource::StatedBuild
-        | ValueSource::ImplementationInput => Err(RegistryError::InvalidScopeLimit.into()),
+        ValueRef::Output(_)
+        | ValueRef::Payer(_)
+        | ValueRef::Account(_)
+        | ValueRef::Literal(_)
+        | ValueRef::Bumps(_)
+        | ValueRef::IntentInterface(_)
+        | ValueRef::IntentImplementation(_)
+        | ValueRef::StatedBuild(_)
+        | ValueRef::ImplementationInput(_) => Err(RegistryError::InvalidScopeLimit.into()),
     }
 }
 

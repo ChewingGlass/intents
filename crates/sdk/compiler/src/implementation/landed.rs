@@ -3,8 +3,9 @@
 //! landed output of the interface from an event of the intent's own transaction, or from the change
 //! of a token balance in it.
 
-use intents_spec::wire::{LandedV1, Text, ValueRefV1};
-use intents_spec::{AddressSource, BaseType, LandedSource, Place, ValueRef, ValueSource, ValueType};
+use intents_spec::wire::{LandedV1, Text};
+
+use intents_spec::{AddressSource, BaseType, Index, LandedSource, Place, ValueRef, ValueType};
 
 use super::accounts::Table;
 use super::Build;
@@ -55,7 +56,7 @@ impl Build<'_, '_> {
 
         let layout = EventLayout {
             name: name.to_owned(),
-            program: ValueRefV1::default(),
+            program: ValueRef::default(),
             discriminator: discriminator(name),
             fields: fields?,
         };
@@ -72,15 +73,14 @@ impl Build<'_, '_> {
             let value = serde_json::Value::from(program.text.as_str());
             let node = Node { value: &value, pointer: program.pointer.clone() };
             let resolved = self.read_value(&node, self.accounts.len(), Table::Static).and_then(|value| {
-                let account = (value.source == ValueSource::Account)
-                    .then(|| self.accounts.get(usize::from(value.index)))
-                    .flatten()
-                    .and_then(|account| account.address().ok());
+                let account =
+                    if let ValueRef::Account(account) = value { self.accounts.get(usize::from(account)) } else { None };
+                let account = account.and_then(|account| account.address().ok());
 
-                match (value.source, account) {
-                    (source, _) if Place::EventProgram.allows(source) => Some(value),
-                    (ValueSource::Account, Some(AddressSource::Static { address })) => {
-                        Some(ValueRef { source: ValueSource::Address, index: address })
+                match (value, account) {
+                    (value, _) if Place::EventProgram.allows(value) => Some(value),
+                    (ValueRef::Account(_), Some(AddressSource::Static { address })) => {
+                        Some(ValueRef::Address(Index::new(address)))
                     }
                     _ => {
                         self.sink.push(
@@ -97,7 +97,7 @@ impl Build<'_, '_> {
             });
 
             if let (Some(resolved), Some(event)) = (resolved, self.events.get_mut(index)) {
-                event.program = resolved.into();
+                event.program = resolved;
             }
         }
     }
@@ -286,25 +286,25 @@ impl Build<'_, '_> {
         if !reference {
             let bytes = reported(address(text), node, self.sink)?;
 
-            return Some(ValueRef { source: ValueSource::Address, index: self.addresses.index(bytes.into()) });
+            return Some(ValueRef::Address(Index::new(self.addresses.index(bytes.into()))));
         }
 
         let value = self.read_value(node, 0, Table::Static)?;
-        let base = match value.source {
-            ValueSource::Input => self.schema.inputs.get(usize::from(value.index)).map(|field| field.shape.value_type),
-            ValueSource::Output => {
-                self.schema.outputs.get(usize::from(value.index)).map(|field| field.shape.value_type)
+        let base = match value {
+            ValueRef::Input(input) => self.schema.inputs.get(usize::from(input)).map(|field| field.shape.value_type),
+            ValueRef::Output(output) => {
+                self.schema.outputs.get(usize::from(output)).map(|field| field.shape.value_type)
             }
-            ValueSource::None
-            | ValueSource::Payer
-            | ValueSource::Account
-            | ValueSource::Address
-            | ValueSource::Literal
-            | ValueSource::Bumps
-            | ValueSource::IntentInterface
-            | ValueSource::IntentImplementation
-            | ValueSource::ImplementationInput
-            | ValueSource::StatedBuild => None,
+            ValueRef::None(_)
+            | ValueRef::Payer(_)
+            | ValueRef::Account(_)
+            | ValueRef::Address(_)
+            | ValueRef::Literal(_)
+            | ValueRef::Bumps(_)
+            | ValueRef::IntentInterface(_)
+            | ValueRef::IntentImplementation(_)
+            | ValueRef::ImplementationInput(_)
+            | ValueRef::StatedBuild(_) => None,
         };
 
         match base {

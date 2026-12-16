@@ -1,7 +1,6 @@
 use intents_spec::wire::{AppliesV1, InputV1, SegmentV1};
 use intents_spec::{
-    AddressSource, AppliesKind, Implementation, InputSchema, InputTable, Intent, Interface, RecipeKind, Segment,
-    ValueRef,
+    AddressSource, AppliesKind, Implementation, InputRef, InputSchema, Intent, Interface, RecipeKind, Segment, ValueRef,
 };
 
 use crate::borsh::{is_value, unsigned};
@@ -87,7 +86,10 @@ impl<'a> Documents<'a> {
 
     /// The input of the interface or of the implementation that `value` names.
     pub(crate) fn input(&self, value: ValueRef) -> Result<HeldInput<'a>, EngineError> {
-        let field = self.schema().field(value).map_err(|_| EngineError::BadInput { input: value.index })?;
+        let field = self
+            .schema()
+            .field(value)
+            .map_err(|_| EngineError::BadInput { input: value.input_ref().map_or(0, InputRef::index) })?;
         let bytes = self.intent.input(field.position)?;
 
         Ok(HeldInput { declaration: field.declaration, bytes, position: field.position })
@@ -182,7 +184,7 @@ impl<'a> Documents<'a> {
     }
 
     fn check_applies(&self, applies: &AppliesV1, index: u8) -> Result<(), EngineError> {
-        let value = ValueRef::try_from(applies.value)?;
+        let value = applies.value.get()?;
         let expected = || self.implementation.addresses().map(|addresses| addresses.get(usize::from(applies.owner)));
         let integer = || -> Result<Option<u128>, EngineError> {
             let input = self.input(value)?;
@@ -284,11 +286,9 @@ impl InputSet {
     }
 
     fn add(&mut self, value: ValueRef) {
-        let bit = Self::bit(value.index);
-
-        match value.source.input_table() {
-            Some(InputTable::Interface) => self.interface |= bit,
-            Some(InputTable::Implementation) => self.implementation |= bit,
+        match value.input_ref() {
+            Some(InputRef::Interface(input)) => self.interface |= Self::bit(input.into()),
+            Some(InputRef::Implementation(input)) => self.implementation |= Self::bit(input.into()),
             None => {}
         }
     }
@@ -302,19 +302,17 @@ impl InputSet {
     }
 
     fn contains(self, value: ValueRef) -> bool {
-        let bits = match value.source.input_table() {
-            Some(InputTable::Interface) => self.interface,
-            Some(InputTable::Implementation) => self.implementation,
-            None => 0,
-        };
-
-        bits & Self::bit(value.index) != 0
+        match value.input_ref() {
+            Some(InputRef::Interface(input)) => self.interface & Self::bit(input.into()) != 0,
+            Some(InputRef::Implementation(input)) => self.implementation & Self::bit(input.into()) != 0,
+            None => false,
+        }
     }
 }
 
 /// Whether the hint reads an input that `private` marks.
 fn reads_private(applies: &AppliesV1, private: u64) -> bool {
-    ValueRef::try_from(applies.value).is_ok_and(|value| crate::private::is_private(value, private))
+    private != 0 && applies.value.get().is_ok_and(|value| crate::private::is_private(value, private))
 }
 
 #[cfg(test)]

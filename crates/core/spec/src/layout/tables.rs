@@ -20,7 +20,7 @@ macro_rules! markers {
 }
 
 markers! {
-    Accounts, Addresses, Authorities, EventFields, EventFilters, Events, InputKinds, InputSources, Inputs,
+    Accounts, Addresses, Authorities, EventFields, EventFilters, Events, ImplementationInputs, InputKinds, InputSources, Inputs,
     InstructionAccounts, IntentChecks, Keywords, LandedOutputs, Literals, OutcomeOutputs, Outputs, PostConditions,
     ReadInputs, Reads, Seeds, Segments, StepInputs, WitnessSources,
 }
@@ -42,7 +42,7 @@ macro_rules! implementation_tables {
 
 implementation_tables! {
     Addresses => addresses: Address,
-    Inputs => own_inputs: InputV1,
+    ImplementationInputs => own_inputs: InputV1,
     ReadInputs => read_inputs: ReadInputV1,
     Reads => read_bindings: ReadBindingV1,
     Accounts => accounts: AccountV1,

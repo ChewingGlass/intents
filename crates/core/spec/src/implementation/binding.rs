@@ -3,7 +3,7 @@
 //! signer's verifier and `begin_intent` both check it.
 
 use crate::wire::{DocumentIdV1, StepInputV1};
-use crate::{Address, Intent, RecipeKind, SpecError, ValueRef};
+use crate::{Address, Intent, RecipeKind, SpecError};
 
 use super::flow::StepValue;
 use super::view::Implementation;
@@ -84,7 +84,7 @@ pub fn check_step_binding(binding: &StepBinding<'_>, step: &Intent<'_>) -> Resul
 /// value that only a plan knows, such as an earlier step's output, cannot be checked, so it never
 /// binds.
 fn binds(binding: &StepBinding<'_>, input: &StepInputV1, held: &[u8]) -> Result<bool, SpecError> {
-    let Ok(value) = StepValue::try_from(ValueRef::try_from(input.value)?) else {
+    let Ok(value) = StepValue::try_from(input.value.get()?) else {
         return Ok(false);
     };
 

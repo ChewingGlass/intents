@@ -275,7 +275,7 @@ impl<'a> Implementation<'a> {
 
 /// A bound check holds its whole bound. An extension check holds its 2-byte type.
 fn check_applies(counts: Counts, applies: &AppliesV1) -> Result<(), SpecError> {
-    let value = ValueRef::try_from(applies.value)?;
+    let value = applies.value.get()?;
     let kind = AppliesKind::try_from(applies.kind)?;
 
     if applies.discriminator_len > MAX_DISCRIMINATOR {
@@ -302,7 +302,7 @@ fn check_applies(counts: Counts, applies: &AppliesV1) -> Result<(), SpecError> {
 
 /// An input hint reads an input of the interface or of the implementation.
 fn check_input(counts: Counts, value: ValueRef) -> Result<(), SpecError> {
-    match value.source.input_table() {
+    match value.input_table() {
         Some(InputTable::Interface) => Ok(()),
         Some(InputTable::Implementation) => counts.check_value(value),
         None => Err(SpecError::BadIndex),
@@ -313,8 +313,8 @@ fn check_input(counts: Counts, value: ValueRef) -> Result<(), SpecError> {
 mod tests {
     use crate::test_support::Fixture;
     use crate::{
-        AccountSourceKind, CheckKind, Implementation, ImplementationDocV1, InstructionV1, PostConditionV1, Range,
-        RecipeKind, SpecError, ValueRefV1,
+        AccountSourceKind, CheckKind, Implementation, ImplementationDocV1, Index, InstructionV1, PostConditionV1,
+        Range, RecipeKind, SpecError, ValueRef,
     };
 
     /// A hint table is opaque at `publish`, but it must lie inside the document.
@@ -331,8 +331,8 @@ mod tests {
     #[test]
     fn refuses_a_program_range_on_a_check_that_names_no_programs() {
         let mut fixture = Fixture::system_transfer();
-        let input = ValueRefV1 { source: 1, index: 0 };
-        let none = ValueRefV1 { source: 0, index: 0 };
+        let input = ValueRef::Input(Index::new(0)).into();
+        let none = ValueRef::NONE.into();
         let condition = PostConditionV1 {
             check: CheckKind::NoOtherOutflows.into(),
             args: [input, none, none],

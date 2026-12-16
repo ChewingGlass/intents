@@ -1,8 +1,9 @@
 //! A flow recipe (`DESIGN.md`, 4.19): steps that each name an interface, and the outcomes that end
 //! the flow (`outcomes.rs`). A step input is a reference to the flow's own inputs or payers.
 
-use intents_spec::wire::{DocumentRefV1, StepInputV1, StepV1, ValueRefV1};
-use intents_spec::RecipeKind;
+use intents_spec::wire::{DocumentRefV1, StepInputV1, StepV1};
+
+use intents_spec::{RecipeKind, ValueRef};
 
 use super::recipe::Recipe;
 use super::Build;
@@ -199,7 +200,7 @@ impl<'c> Build<'c, '_> {
             .map(|field| {
                 let value = match object.field(&field.name) {
                     Some(value) => self.read_step_value(&value, field)?,
-                    None if field.shape.optional => ValueRefV1::default(),
+                    None if field.shape.optional => ValueRef::default(),
                     None => {
                         self.sink.push(Diagnostic::new(
                             Code::MissingKey,
@@ -211,7 +212,7 @@ impl<'c> Build<'c, '_> {
                     }
                 };
 
-                Some(StepInputV1 { name: self.pool.add(field.name.as_bytes()), value })
+                Some(StepInputV1 { name: self.pool.add(field.name.as_bytes()), value: value.into() })
             })
             .collect();
         object.finish(self.sink);
@@ -224,7 +225,7 @@ impl<'c> Build<'c, '_> {
     }
 
     /// A step input names one of the flow's inputs or payers, of the same type as the step's input.
-    fn read_step_value(&mut self, node: &Node<'_>, field: &Field) -> Option<ValueRefV1> {
+    fn read_step_value(&mut self, node: &Node<'_>, field: &Field) -> Option<ValueRef> {
         let text = node.str(self.sink)?;
 
         let resolved = self.resolve_flow_reference(node, text)?;

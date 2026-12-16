@@ -6,9 +6,7 @@ use bytemuck::{Pod, Zeroable};
 use super::view::Implementation;
 use crate::counts::check_index;
 use crate::layout::{Range, StepInputs};
-#[cfg(not(target_os = "solana"))]
-use crate::InputTable;
-use crate::{DocumentIdV1, SpecError, Text, ValueRef, ValueRefV1, ValueSource};
+use crate::{DocumentIdV1, PayerRole, SpecError, Text, ValueRef};
 
 /// An interface or an implementation that a step names. `name` holds its name, such as
 /// `private.shield`, because the id holds only its hash. An empty name names no document.
@@ -25,7 +23,7 @@ pub struct DocumentRefV1 {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
 pub struct StepInputV1 {
     pub name: Text,
-    pub value: ValueRefV1,
+    pub value: crate::layout::Checked<ValueRef, 2>,
 }
 
 /// The version of each id is the lowest that the step accepts, as for `implements`.
@@ -124,13 +122,11 @@ impl<'a> Implementation<'a> {
 
         inputs.iter().zip(0u8..).try_fold(0u64, |shown, (input, index)| {
             let private = step_private.checked_shr(u32::from(index)).is_some_and(|bits| bits & 1 == 1);
-            let value = ValueRef::try_from(input.value)?;
-
-            Ok(match (value.source.input_table(), private) {
-                (Some(InputTable::Interface), false) => {
-                    shown | 1u64.checked_shl(u32::from(value.index)).ok_or(SpecError::BadIndex)?
+            Ok(match (input.value.get()?.input(), private) {
+                (Some(input), false) => {
+                    shown | 1u64.checked_shl(u32::from(u8::from(input))).ok_or(SpecError::BadIndex)?
                 }
-                (Some(InputTable::Interface), true) | (Some(InputTable::Implementation) | None, _) => shown,
+                (Some(_), true) | (None, _) => shown,
             })
         })
     }
@@ -187,7 +183,7 @@ impl<'a> Implementation<'a> {
 
         self.step_inputs(step)?.iter().chain(self.recover_inputs(step)?).try_for_each(|input| {
             self.text(input.name)?;
-            check_step_value(ValueRef::try_from(input.value)?, literals)
+            check_step_value(input.value.get()?, literals)
         })
     }
 }
@@ -206,25 +202,20 @@ impl TryFrom<ValueRef> for StepValue {
     type Error = SpecError;
 
     fn try_from(value: ValueRef) -> Result<Self, SpecError> {
-        match (value.source, value.index) {
-            (ValueSource::None, 0) => Ok(Self::None),
-            (ValueSource::Input, index) => Ok(Self::Input(index)),
-            (ValueSource::Payer, 0) => Ok(Self::FeePayer),
-            (ValueSource::Payer, 1) => Ok(Self::RentPayer),
-            (ValueSource::Literal, index) => Ok(Self::Literal(index)),
-            (
-                ValueSource::None
-                | ValueSource::Payer
-                | ValueSource::Output
-                | ValueSource::Account
-                | ValueSource::Address
-                | ValueSource::Bumps
-                | ValueSource::IntentInterface
-                | ValueSource::IntentImplementation
-                | ValueSource::ImplementationInput
-                | ValueSource::StatedBuild,
-                _,
-            ) => Err(SpecError::BadIndex),
+        match value {
+            ValueRef::None(_) => Ok(Self::None),
+            ValueRef::Input(input) => Ok(Self::Input(input.into())),
+            ValueRef::Payer(PayerRole::Fee) => Ok(Self::FeePayer),
+            ValueRef::Payer(PayerRole::Rent) => Ok(Self::RentPayer),
+            ValueRef::Literal(literal) => Ok(Self::Literal(literal.into())),
+            ValueRef::Output(_)
+            | ValueRef::Account(_)
+            | ValueRef::Address(_)
+            | ValueRef::Bumps(_)
+            | ValueRef::IntentInterface(_)
+            | ValueRef::IntentImplementation(_)
+            | ValueRef::ImplementationInput(_)
+            | ValueRef::StatedBuild(_) => Err(SpecError::BadIndex),
         }
     }
 }

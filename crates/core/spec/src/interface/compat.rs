@@ -11,7 +11,7 @@
 
 use super::view::Interface;
 use super::wire::{InputFlags, InputV1, LandedOutputV1, OutputV1};
-use crate::{PostConditionV1, SpecError, ValueRef, ValueRefV1, ValueSource};
+use crate::{PostConditionV1, SpecError, ValueRef};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CompatError {
@@ -135,70 +135,45 @@ impl Pair<'_, '_> {
             && first.value_type == second.value_type
             && fixed_flags(first) == fixed_flags(second)
             && rank_kept
-            && self.same_display(first.amount_mint()?, second.amount_mint()?)?)
+            && self.same_value(first.amount_mint()?, second.amount_mint()?)?)
     }
 
     fn same_output(self, first: &OutputV1, second: &OutputV1) -> Result<bool, SpecError> {
         Ok(self.same_text(first.name, second.name)?
             && first.value_type == second.value_type
-            && self.same_display(first.amount_mint()?, second.amount_mint()?)?)
+            && self.same_value(first.amount_mint()?, second.amount_mint()?)?)
     }
 
     fn same_landed(self, first: &LandedOutputV1, second: &LandedOutputV1) -> Result<bool, SpecError> {
         Ok(self.same_text(first.name, second.name)?
             && first.value_type == second.value_type
-            && self.same_display(first.amount_mint()?, second.amount_mint()?)?)
+            && self.same_value(first.amount_mint()?, second.amount_mint()?)?)
     }
 
     fn same_post_condition(self, first: &PostConditionV1, second: &PostConditionV1) -> Result<bool, SpecError> {
-        let args =
-            first.args.iter().zip(&second.args).try_fold(true, |holds, (first, second)| {
-                Ok::<_, SpecError>(holds && self.same_value(*first, *second)?)
-            })?;
+        let args = first.args.iter().zip(&second.args).try_fold(true, |holds, (first, second)| {
+            Ok::<_, SpecError>(holds && self.same_value(first.get()?, second.get()?)?)
+        })?;
 
         Ok(first.check == second.check && first.programs == second.programs && args)
     }
 
-    fn same_display(self, first: ValueRef, second: ValueRef) -> Result<bool, SpecError> {
-        self.same_value(first.into(), second.into())
-    }
-
     /// An address or a literal compares by what it holds, and any other value by its index.
-    fn same_value(self, first: ValueRefV1, second: ValueRefV1) -> Result<bool, SpecError> {
-        let (first, second) = (ValueRef::try_from(first)?, ValueRef::try_from(second)?);
+    fn same_value(self, first: ValueRef, second: ValueRef) -> Result<bool, SpecError> {
+        match (first, second) {
+            (ValueRef::Address(first), ValueRef::Address(second)) => {
+                let earlier = self.earlier.entry(first).ok();
 
-        if first.source != second.source {
-            return Ok(false);
-        }
-
-        match first.source {
-            ValueSource::Address => {
-                let (earlier, later) = (self.earlier.addresses()?, self.later.addresses()?);
-                let lookup = |table: &[crate::Address], index: u8| table.get(usize::from(index)).copied();
-
-                Ok(lookup(earlier, first.index).is_some()
-                    && lookup(earlier, first.index) == lookup(later, second.index))
+                Ok(earlier.is_some() && earlier == self.later.entry(second).ok())
             }
-            ValueSource::Literal => {
-                let (earlier, later) = (self.earlier.literals()?, self.later.literals()?);
-                let (Some(first), Some(second)) =
-                    (earlier.get(usize::from(first.index)), later.get(usize::from(second.index)))
-                else {
+            (ValueRef::Literal(first), ValueRef::Literal(second)) => {
+                let (Ok(first), Ok(second)) = (self.earlier.entry(first), self.later.entry(second)) else {
                     return Ok(false);
                 };
 
                 Ok(first.value_type == second.value_type && self.same_text(first.bytes, second.bytes)?)
             }
-            ValueSource::None
-            | ValueSource::Input
-            | ValueSource::Output
-            | ValueSource::Payer
-            | ValueSource::Account
-            | ValueSource::Bumps
-            | ValueSource::IntentInterface
-            | ValueSource::IntentImplementation
-            | ValueSource::ImplementationInput
-            | ValueSource::StatedBuild => Ok(first.index == second.index),
+            (first, second) => Ok(first == second),
         }
     }
 }
@@ -254,9 +229,8 @@ mod tests {
         let mut inserted = InterfaceFixture::token_transfer();
         let note = input(&mut inserted, b"note", true);
         inserted.inputs.insert(0, note);
-        inserted.inputs[4].display = crate::layout::Checked::new(crate::Display::Amount {
-            mint: crate::ValueRefV1 { source: crate::ValueSource::Input.into(), index: 3 },
-        });
+        inserted.inputs[4].display =
+            crate::layout::Checked::new(crate::Display::Amount { mint: ValueRef::Input(crate::Index::new(3)) });
         inserted.display = inserted.text(b"Send {i4} {i3} to {i2}");
         assert_eq!(follows(&earlier, &at_minor(inserted, 1)), Err(CompatError::Inputs));
 

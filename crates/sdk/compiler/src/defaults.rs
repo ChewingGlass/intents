@@ -3,7 +3,7 @@
 //! prints the input, or the interface is a read, which no one signs. An input that states `null`
 //! is absent, and takes no default.
 
-use intents_spec::{BaseType, Implementation, InputSource, Interface, Placeholder, Template, ValueSource};
+use intents_spec::{BaseType, Implementation, InputSource, Interface, Placeholder, Template, ValueRef};
 
 use crate::scope::Field;
 
@@ -63,28 +63,27 @@ impl<'d> Defaults<'d> {
     fn default_payload(&self, index: u8, depth: usize) -> Option<Vec<u8>> {
         let depth = depth.checked_sub(1)?;
         let Ok(Some(InputSource::Default { value, .. })) = self.interface.input_source(index) else { return None };
-        let value = intents_spec::ValueRef::try_from(value).ok()?;
 
         if !self.signer_reads(index) {
             return None;
         }
 
-        match value.source {
-            ValueSource::Literal => {
-                let literal = self.interface.literals().ok()?.get(usize::from(value.index))?;
+        match value {
+            ValueRef::Literal(literal) => {
+                let literal = self.interface.literals().ok()?.get(usize::from(literal))?;
                 self.interface.text(literal.bytes).ok().map(<[u8]>::to_vec)
             }
-            ValueSource::Input => self.payload(value.index, depth),
-            ValueSource::None
-            | ValueSource::Output
-            | ValueSource::Payer
-            | ValueSource::Account
-            | ValueSource::Address
-            | ValueSource::Bumps
-            | ValueSource::IntentInterface
-            | ValueSource::IntentImplementation
-            | ValueSource::ImplementationInput
-            | ValueSource::StatedBuild => None,
+            ValueRef::Input(input) => self.payload(u8::from(input), depth),
+            ValueRef::None(_)
+            | ValueRef::Output(_)
+            | ValueRef::Payer(_)
+            | ValueRef::Account(_)
+            | ValueRef::Address(_)
+            | ValueRef::Bumps(_)
+            | ValueRef::IntentInterface(_)
+            | ValueRef::IntentImplementation(_)
+            | ValueRef::ImplementationInput(_)
+            | ValueRef::StatedBuild(_) => None,
         }
     }
 

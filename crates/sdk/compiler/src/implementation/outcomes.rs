@@ -5,8 +5,7 @@
 
 use intents_spec::layout::EventFilters;
 use intents_spec::wire::{EventFilterV1, OutcomeV1};
-use intents_spec::{BaseType, LandedSource};
-use intents_spec::{Index, Range};
+use intents_spec::{BaseType, Index, LandedSource, Range};
 
 use super::Build;
 use crate::diagnostic::{Code, Diagnostic};
@@ -184,6 +183,6 @@ impl Build<'_, '_> {
             return None;
         }
 
-        Some((EventFilterV1 { path: self.pool.add(path.as_bytes()), value: resolved.value }, base))
+        Some((EventFilterV1 { path: self.pool.add(path.as_bytes()), value: resolved.value.into() }, base))
     }
 }

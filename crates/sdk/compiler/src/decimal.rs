@@ -10,7 +10,7 @@
 //! another address for the output.
 
 pub use intents_spec::mint::{mint_decimals, MintAccount};
-use intents_spec::{Address, BaseType, Implementation, Interface, ValueRef, ValueSource};
+use intents_spec::{Address, BaseType, Implementation, Interface, ValueRef};
 use serde_json::Value;
 
 use crate::diagnostic::{Code, Diagnostic, Report};
@@ -216,6 +216,8 @@ impl RequestIntent<'_> {
             };
             let input_pointer = format!("{}/inputs/{name}", self.pointer);
             let reference = input.amount_mint().ok();
+            let input_index = reference.and_then(|reference| reference.input()).map(u8::from);
+            let output_index = reference.and_then(|reference| reference.output()).map(u8::from);
             let decimals_input = |index: u8| {
                 let is_u8 = inputs.get(usize::from(index))?.value_type().ok()?.base == BaseType::U8;
                 let value = values?.get(*names.get(usize::from(index))?)?;
@@ -224,20 +226,18 @@ impl RequestIntent<'_> {
                 is_u8.then(|| u8::try_from(stated).ok()).flatten()
             };
             let mint = match reference {
-                Some(ValueRef { source: ValueSource::Input, index }) if decimals_input(index).is_some() => {
-                    decimals_input(index).map(AmountMint::Decimals)
+                Some(ValueRef::Input(_)) if input_index.and_then(decimals_input).is_some() => {
+                    input_index.and_then(decimals_input).map(AmountMint::Decimals)
                 }
-                Some(ValueRef { source: ValueSource::Input, index }) => names
-                    .get(usize::from(index))
+                Some(ValueRef::Input(input)) => names
+                    .get(usize::from(input))
                     .and_then(|mint_name| values?.get(*mint_name)?.as_str())
                     .and_then(|text| address(text).ok())
                     .map(|mint| AmountMint::Input(Address(mint))),
-                Some(ValueRef { source: ValueSource::Output, index }) => self
-                    .binds(catalog, index)
-                    .then_some(AmountMint::Bound(BoundOutput { intent: self.index, output: index })),
-                Some(ValueRef { source: ValueSource::Address, index }) => {
-                    addresses.get(usize::from(index)).copied().map(AmountMint::Input)
-                }
+                Some(ValueRef::Output(output)) => self
+                    .binds(catalog, output.into())
+                    .then_some(AmountMint::Bound(BoundOutput { intent: self.index, output: output.into() })),
+                Some(ValueRef::Address(address)) => addresses.get(usize::from(address)).copied().map(AmountMint::Input),
                 _ => None,
             };
 
@@ -246,12 +246,7 @@ impl RequestIntent<'_> {
                     found.amounts.push(DecimalAmount { pointer: input_pointer, mint, text: text.to_owned() })
                 }
                 (None, _) => {
-                    let output = match reference {
-                        Some(ValueRef { source: ValueSource::Output, index }) => {
-                            compiled.schema.outputs.get(usize::from(index))
-                        }
-                        _ => None,
-                    };
+                    let output = output_index.and_then(|output| compiled.schema.outputs.get(usize::from(output)));
                     let message = match output {
                         Some(output) => format!(
                             "`{name}` is an amount of output `{}`, which the implementation does not bind to an account, so it takes base units",

@@ -46,7 +46,7 @@ impl Build<'_, '_> {
 
 #[cfg(test)]
 mod tests {
-    use intents_spec::{ComputeNode, Implementation, Interface, RecipeKind, ValueRef, ValueSource};
+    use intents_spec::{ComputeNode, Implementation, Index, Interface, RecipeKind, ValueRef};
 
     use crate::diagnostic::Code;
     use crate::test_support::{edit, publishers, TOKEN_TRANSFER};
@@ -66,7 +66,7 @@ mod tests {
         let interface = Interface::parse(&interface).unwrap();
 
         assert!(interface.is_read());
-        assert_eq!(interface.output_amount_mint(0), Ok(ValueRef { source: ValueSource::Input, index: 1 }));
+        assert_eq!(interface.output_amount_mint(0), Ok(ValueRef::Input(Index::new(1))));
         assert_eq!(implementation.recipe(), Ok(RecipeKind::Read));
         assert_eq!(implementation.computed_outputs().unwrap(), [3]);
         assert!(matches!(
@@ -74,7 +74,7 @@ mod tests {
             [
                 ComputeNode::Exists(0),
                 ComputeNode::Field { account: 0, offset: 64, .. },
-                ComputeNode::Value(ValueRef { source: ValueSource::Literal, .. }),
+                ComputeNode::Value(ValueRef::Literal(_)),
                 ComputeNode::Select { condition: 0, then: 1, otherwise: 2 }
             ]
         ));
@@ -106,7 +106,7 @@ mod tests {
 
 #[cfg(test)]
 mod computed_tests {
-    use intents_spec::{BinaryOp, ComputeNode, Implementation, ValueRef, ValueSource};
+    use intents_spec::{BinaryOp, ComputeNode, Implementation, ValueRef};
 
     use crate::diagnostic::Code;
     use crate::test_support::{edit, publishers};
@@ -174,15 +174,15 @@ mod computed_tests {
         let system_program = compared_literal("11111111111111111111111111111111").unwrap();
         let wrapped_sol = compared_literal("So11111111111111111111111111111111111111112").unwrap();
 
-        assert_eq!(system_program.source, ValueSource::Address);
-        assert_eq!(wrapped_sol.source, ValueSource::Address);
+        assert!(matches!(system_program, ValueRef::Address(_)));
+        assert!(matches!(wrapped_sol, ValueRef::Address(_)));
     }
 
     #[test]
     fn an_integer_of_at_most_31_digits_is_an_integer() {
         let value = compared_literal("9999999999999999999999999999999").unwrap();
 
-        assert_eq!(value.source, ValueSource::Literal);
+        assert!(value.literal().is_some());
     }
 
     #[test]

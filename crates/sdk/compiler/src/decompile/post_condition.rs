@@ -2,9 +2,8 @@
 //! literal is the literal's decimal.
 
 use intents_spec::layout::Addresses;
-use intents_spec::wire::{PostConditionV1, ValueRefV1};
-use intents_spec::Range;
-use intents_spec::{CheckKind, SpecError, ValueRef, ValueSource};
+use intents_spec::wire::PostConditionV1;
+use intents_spec::{CheckKind, Range, SpecError, ValueRef};
 use serde_json::{Map, Value};
 
 use super::json::object;
@@ -36,10 +35,10 @@ fn arguments(
     names: &Names<'_>,
     amounts: &[Option<u128>],
 ) -> Result<Value, DecompileError> {
-    let argument = |slot: Slot| -> Result<ValueRefV1, DecompileError> {
+    let argument = |slot: Slot| -> Result<ValueRef, DecompileError> {
         match slot {
-            Slot::Arg(index) => condition.args.get(index).copied().ok_or(DecompileError::Spec(SpecError::BadIndex)),
-            Slot::Delegate => Ok(condition.delegate()),
+            Slot::Arg(index) => Ok(condition.args.get(index).ok_or(SpecError::BadIndex)?.get()?),
+            Slot::Delegate => Ok(condition.delegate()?),
         }
     };
 
@@ -47,24 +46,24 @@ fn arguments(
         .args
         .iter()
         .map(|arg| {
-            let value = ValueRef::try_from(argument(arg.slot)?)?;
-            let value = match value.source {
-                ValueSource::Literal => {
-                    let amount = amounts.get(usize::from(value.index)).copied().flatten();
+            let value = argument(arg.slot)?;
+            let value = match value {
+                ValueRef::Literal(literal) => {
+                    let amount = amounts.get(usize::from(literal)).copied().flatten();
 
                     amount.ok_or(SpecError::BadCode)?.to_string()
                 }
-                ValueSource::None
-                | ValueSource::Input
-                | ValueSource::Output
-                | ValueSource::Payer
-                | ValueSource::Account
-                | ValueSource::Address
-                | ValueSource::Bumps
-                | ValueSource::IntentInterface
-                | ValueSource::IntentImplementation
-                | ValueSource::ImplementationInput
-                | ValueSource::StatedBuild => names.value(value)?,
+                ValueRef::None(_)
+                | ValueRef::Input(_)
+                | ValueRef::Output(_)
+                | ValueRef::Payer(_)
+                | ValueRef::Account(_)
+                | ValueRef::Address(_)
+                | ValueRef::Bumps(_)
+                | ValueRef::IntentInterface(_)
+                | ValueRef::IntentImplementation(_)
+                | ValueRef::ImplementationInput(_)
+                | ValueRef::StatedBuild(_) => names.value(value)?,
             };
 
             Ok((arg.key.to_owned(), Value::from(value)))

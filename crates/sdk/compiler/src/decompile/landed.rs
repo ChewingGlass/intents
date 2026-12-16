@@ -2,8 +2,7 @@
 
 use intents_spec::layout::EventFields;
 use intents_spec::wire::{EventFieldV1, EventV1, LandedV1};
-use intents_spec::Range;
-use intents_spec::{EventLayout, LandedSource, ValueRef, ValueSource, PATH_SEPARATOR};
+use intents_spec::{EventLayout, LandedSource, Range, ValueRef, PATH_SEPARATOR};
 use serde_json::{Map, Value};
 
 use super::implementation::Document;
@@ -22,20 +21,20 @@ impl Document<'_, '_> {
 
     fn event(&self, event: &EventV1) -> Result<(String, Value), DecompileError> {
         let name = utf8(self.view.text(event.name)?)?.to_owned();
-        let program = ValueRef::try_from(event.program)?;
-        let program = match program.source {
-            ValueSource::Address => self.names.address(program.index)?,
-            ValueSource::None
-            | ValueSource::Input
-            | ValueSource::Output
-            | ValueSource::Payer
-            | ValueSource::Account
-            | ValueSource::Literal
-            | ValueSource::Bumps
-            | ValueSource::IntentInterface
-            | ValueSource::IntentImplementation
-            | ValueSource::ImplementationInput
-            | ValueSource::StatedBuild => self.names.reference(program)?,
+        let program = event.program.get()?;
+        let program = match program {
+            ValueRef::Address(address) => self.names.address(u8::from(address))?,
+            ValueRef::None(_)
+            | ValueRef::Input(_)
+            | ValueRef::Output(_)
+            | ValueRef::Payer(_)
+            | ValueRef::Account(_)
+            | ValueRef::Literal(_)
+            | ValueRef::Bumps(_)
+            | ValueRef::IntentInterface(_)
+            | ValueRef::IntentImplementation(_)
+            | ValueRef::ImplementationInput(_)
+            | ValueRef::StatedBuild(_) => self.names.reference(program)?,
         };
         if event.discriminator != discriminator(&name) {
             return Err(DecompileError::Unrepresentable("an event whose discriminator is not Anchor's"));

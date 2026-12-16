@@ -7,7 +7,7 @@ use alloc::vec::Vec;
 use intents_engine::{Chain, Recipe};
 use intents_spec::mint::{mint_decimals, MintAccount, NATIVE_MINT};
 use intents_spec::wire::OutputV1;
-use intents_spec::{Address, AmountUnit, BaseType, SpecError, ValueRef, ValueSource, ValueType};
+use intents_spec::{Address, AmountUnit, BaseType, Index, PayerRole, SpecError, ValueRef, ValueType};
 
 use crate::RenderError;
 
@@ -69,7 +69,7 @@ impl<'r, 'a, C> Values<'r, 'a, C> {
 impl<'r, C: Chain> Values<'r, '_, C> {
     /// An input of the implementation. It has no amount display.
     pub fn implementation_input(&self, index: u8) -> Result<Typed<'r>, RenderError> {
-        let value = ValueRef { source: ValueSource::ImplementationInput, index };
+        let value = ValueRef::ImplementationInput(Index::new(index));
         let value_type = self.recipe.schema().field(value)?.declaration.value_type()?;
 
         Ok(Typed { value: self.input_value(value)?, base: value_type.base, decimals: None })
@@ -124,33 +124,22 @@ impl<'r, C: Chain> Values<'r, '_, C> {
     }
 
     pub fn address(&self, value: ValueRef, table: Table) -> Result<Address, RenderError> {
-        let index = value.index;
-        let typed = match value.source {
-            ValueSource::Input | ValueSource::ImplementationInput => self.input_value(value)?,
-            ValueSource::Output => self.output(index)?.value,
-            ValueSource::Payer if index == 0 => Value::Address(*self.recipe.payers().fee),
-            ValueSource::Payer => Value::Address(*self.recipe.payers().rent),
-            ValueSource::Account => Value::Address(*self.recipe.address(index).ok_or(RenderError::Unresolved)?),
-            ValueSource::Address => Value::Address(self.static_address(index, table)?),
-            ValueSource::IntentInterface | ValueSource::IntentImplementation => {
-                let stated = self.recipe.stated_intent()?.ok_or(RenderError::NoWitness)?;
-
-                Value::Address(match value.source {
-                    ValueSource::IntentInterface => stated.versions.interface,
-                    ValueSource::IntentImplementation => stated.versions.implementation,
-                    ValueSource::None
-                    | ValueSource::Input
-                    | ValueSource::Output
-                    | ValueSource::Payer
-                    | ValueSource::Account
-                    | ValueSource::Address
-                    | ValueSource::Literal
-                    | ValueSource::Bumps
-                    | ValueSource::ImplementationInput
-                    | ValueSource::StatedBuild => return Err(RenderError::Spec(SpecError::BadCode)),
-                })
+        let typed = match value {
+            ValueRef::Input(_) | ValueRef::ImplementationInput(_) => self.input_value(value)?,
+            ValueRef::Output(output) => self.output(output.into())?.value,
+            ValueRef::Payer(PayerRole::Fee) => Value::Address(*self.recipe.payers().fee),
+            ValueRef::Payer(PayerRole::Rent) => Value::Address(*self.recipe.payers().rent),
+            ValueRef::Account(account) => {
+                Value::Address(*self.recipe.address(account.into()).ok_or(RenderError::Unresolved)?)
             }
-            ValueSource::None | ValueSource::Literal | ValueSource::Bumps | ValueSource::StatedBuild => Value::Absent,
+            ValueRef::Address(address) => Value::Address(self.static_address(address.into(), table)?),
+            ValueRef::IntentInterface(_) => {
+                Value::Address(self.recipe.stated_intent()?.ok_or(RenderError::NoWitness)?.versions.interface)
+            }
+            ValueRef::IntentImplementation(_) => {
+                Value::Address(self.recipe.stated_intent()?.ok_or(RenderError::NoWitness)?.versions.implementation)
+            }
+            ValueRef::None(_) | ValueRef::Literal(_) | ValueRef::Bumps(_) | ValueRef::StatedBuild(_) => Value::Absent,
         };
 
         match typed {
@@ -169,40 +158,30 @@ impl<'r, C: Chain> Values<'r, '_, C> {
     /// A postcondition's amount: an unsigned integer, or a literal of the document that states it.
     #[cfg(not(target_os = "solana"))]
     pub fn bound(&self, value: ValueRef, table: Table) -> Result<u128, RenderError> {
-        let literal = match table {
-            Table::Interface => self.recipe.interface().literal_amount(value.index),
-            Table::Implementation => self.recipe.implementation().literal_amount(value.index),
-        };
-
-        match value.source {
-            ValueSource::Literal => Ok(literal?),
-            ValueSource::None
-            | ValueSource::Input
-            | ValueSource::Output
-            | ValueSource::Payer
-            | ValueSource::Account
-            | ValueSource::Address
-            | ValueSource::Bumps
-            | ValueSource::IntentInterface
-            | ValueSource::IntentImplementation
-            | ValueSource::ImplementationInput
-            | ValueSource::StatedBuild => self.integer(value),
+        match (value, table) {
+            (ValueRef::Literal(literal), Table::Interface) => {
+                Ok(self.recipe.interface().literal_amount(literal.into())?)
+            }
+            (ValueRef::Literal(literal), Table::Implementation) => {
+                Ok(self.recipe.implementation().literal_amount(literal.into())?)
+            }
+            (value, _) => self.integer(value),
         }
     }
 
     pub fn integer(&self, value: ValueRef) -> Result<u128, RenderError> {
-        let typed = match value.source {
-            ValueSource::Input | ValueSource::ImplementationInput => self.input_value(value)?,
-            ValueSource::Output => self.output(value.index)?.value,
-            ValueSource::None
-            | ValueSource::Payer
-            | ValueSource::Account
-            | ValueSource::Address
-            | ValueSource::Literal
-            | ValueSource::Bumps
-            | ValueSource::IntentInterface
-            | ValueSource::IntentImplementation
-            | ValueSource::StatedBuild => Value::Absent,
+        let typed = match value {
+            ValueRef::Input(_) | ValueRef::ImplementationInput(_) => self.input_value(value)?,
+            ValueRef::Output(output) => self.output(output.into())?.value,
+            ValueRef::None(_)
+            | ValueRef::Payer(_)
+            | ValueRef::Account(_)
+            | ValueRef::Address(_)
+            | ValueRef::Literal(_)
+            | ValueRef::Bumps(_)
+            | ValueRef::IntentInterface(_)
+            | ValueRef::IntentImplementation(_)
+            | ValueRef::StatedBuild(_) => Value::Absent,
         };
 
         match typed {
@@ -260,7 +239,7 @@ impl<'r, C: Chain> Values<'r, '_, C> {
                 Ok(AmountUnit::Mint(mint)) => Some(mint),
                 Ok(AmountUnit::None | AmountUnit::Decimals(_)) | Err(_) => None,
             })
-            .filter(|mint| mint.source == ValueSource::Input);
+            .filter(|mint| mint.input().is_some());
 
         mints.map(|mint| self.address(mint, Table::Interface)).collect()
     }

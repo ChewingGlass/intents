@@ -4,7 +4,7 @@
 //! `max` ranks lower. The spec and the compiler both check it with [`rank_faults`].
 
 use super::wire::Rank;
-use crate::{BaseType, Movement, PostConditionV1, ValueRef, ValueSource, ValueType};
+use crate::{BaseType, Index, Movement, PostConditionV1, ValueRef, ValueType};
 
 /// An input that states a rank, as the rule reads it.
 #[derive(Clone, Copy, Debug)]
@@ -55,7 +55,7 @@ pub fn rank_faults<I: IntoIterator<Item = RankedInput>>(ranked: I) -> impl Itera
 /// The rank that the bound of input `position` in `conditions` gives: higher for an inflow's
 /// `min`, lower for an outflow's `max`.
 pub fn bound_rank(conditions: &[PostConditionV1], position: u8) -> Option<Rank> {
-    let input = ValueRef { source: ValueSource::Input, index: position };
+    let input = ValueRef::Input(Index::new(position));
 
     conditions.iter().find_map(|condition| {
         let check = condition.decode().ok()?;
@@ -73,7 +73,7 @@ pub fn bound_rank(conditions: &[PostConditionV1], position: u8) -> Option<Rank> 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{CheckKind, ValueRefV1};
+    use crate::CheckKind;
 
     const U64: ValueType = ValueType { base: BaseType::U64, array: false };
 
@@ -107,7 +107,7 @@ mod tests {
 
     #[test]
     fn an_inflow_min_ranks_higher_and_an_outflow_max_lower() {
-        let input = |index| ValueRefV1 { source: ValueSource::Input.into(), index };
+        let input = |index| ValueRef::Input(Index::new(index)).into();
         let condition = |check: CheckKind, amount| PostConditionV1 {
             check: check.into(),
             args: [input(0), input(1), input(amount)],

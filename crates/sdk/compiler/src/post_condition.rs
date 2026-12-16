@@ -4,9 +4,8 @@
 //! place of a reference, and an amount can be a decimal, such as `"max": "0"`.
 
 use intents_spec::layout::Addresses;
-use intents_spec::wire::{LiteralV1, PostConditionV1, ValueRefV1};
-use intents_spec::Range;
-use intents_spec::{Address, BaseType, CheckKind, Stater, ValueSource, ValueType};
+use intents_spec::wire::{LiteralV1, PostConditionV1};
+use intents_spec::{Address, BaseType, CheckKind, Index, Range, Stater, ValueRef, ValueType};
 
 use crate::diagnostic::{Code, Diagnostic};
 use crate::encoding::address;
@@ -126,10 +125,13 @@ pub fn read_post_condition(
         check.args.iter().zip(args).for_each(|(arg, value)| match arg.slot {
             Slot::Arg(index) => {
                 if let Some(held) = condition.args.get_mut(index) {
-                    *held = value;
+                    *held = value.into();
                 }
             }
-            Slot::Delegate => condition.programs = Range::new(value.source, value.index),
+            Slot::Delegate => {
+                let [first, count] = intents_spec::layout::Checked::<ValueRef, 2>::new(value).to_bytes();
+                condition.programs = Range::new(first, count);
+            }
         });
     }
 
@@ -158,9 +160,9 @@ struct ArgScope<'s, 'n> {
     literals: Literals<'s>,
 }
 
-fn read_args(body: &Node<'_>, check: &Check, mut scope: ArgScope<'_, '_>, sink: &mut Sink) -> Option<Vec<ValueRefV1>> {
+fn read_args(body: &Node<'_>, check: &Check, mut scope: ArgScope<'_, '_>, sink: &mut Sink) -> Option<Vec<ValueRef>> {
     let mut object = body.object(sink)?;
-    let resolved: Vec<Option<ValueRefV1>> = check
+    let resolved: Vec<Option<ValueRef>> = check
         .args
         .iter()
         .map(|arg| object.required(arg.key, sink).and_then(|node| read_arg(&node, arg.want, &mut scope, sink)))
@@ -170,7 +172,7 @@ fn read_args(body: &Node<'_>, check: &Check, mut scope: ArgScope<'_, '_>, sink: 
     resolved.into_iter().collect()
 }
 
-fn read_arg(node: &Node<'_>, want: Want, scope: &mut ArgScope<'_, '_>, sink: &mut Sink) -> Option<ValueRefV1> {
+fn read_arg(node: &Node<'_>, want: Want, scope: &mut ArgScope<'_, '_>, sink: &mut Sink) -> Option<ValueRef> {
     let text = node.str(sink)?;
 
     let reference = match (parse_value(text), want) {
@@ -224,14 +226,14 @@ fn read_arg(node: &Node<'_>, want: Want, scope: &mut ArgScope<'_, '_>, sink: &mu
 }
 
 /// A mint that the check names by its address, such as SOL's `11111111111111111111111111111111`.
-fn literal_mint(node: &Node<'_>, text: &str, addresses: &mut AddressTable, sink: &mut Sink) -> Option<ValueRefV1> {
+fn literal_mint(node: &Node<'_>, text: &str, addresses: &mut AddressTable, sink: &mut Sink) -> Option<ValueRef> {
     let mint = address(text).map_err(|reason| sink.push(Diagnostic::new(Code::InvalidValue, &node.pointer, reason)));
 
-    Some(ValueRefV1 { source: ValueSource::Address.into(), index: addresses.index(Address::from(mint.ok()?)) })
+    Some(ValueRef::Address(Index::new(addresses.index(Address::from(mint.ok()?)))))
 }
 
 /// An amount that the check states as a decimal, such as the `"0"` of an outflow that sends nothing.
-fn literal_amount(node: &Node<'_>, text: &str, literals: &mut Literals<'_>, sink: &mut Sink) -> Option<ValueRefV1> {
+fn literal_amount(node: &Node<'_>, text: &str, literals: &mut Literals<'_>, sink: &mut Sink) -> Option<ValueRef> {
     let Ok(amount) = text.parse::<u128>() else {
         sink.push(
             Diagnostic::new(Code::InvalidValue, &node.pointer, format!("`{text}` is not an unsigned amount"))
@@ -244,7 +246,7 @@ fn literal_amount(node: &Node<'_>, text: &str, literals: &mut Literals<'_>, sink
     let index = crate::limits::fit_u8(literals.literals.len(), &node.pointer, "literals", sink)?;
     literals.literals.push(LiteralV1 { value_type: U128.into(), bytes: literals.pool.add(&amount.to_le_bytes()) });
 
-    Some(ValueRefV1 { source: ValueSource::Literal.into(), index })
+    Some(ValueRef::Literal(Index::new(index)))
 }
 
 fn read_programs(body: &Node<'_>, addresses: &mut AddressTable, sink: &mut Sink) -> Option<Range<Addresses>> {

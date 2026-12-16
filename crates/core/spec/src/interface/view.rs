@@ -1,8 +1,7 @@
-use super::wire::{InputV1, OutputV1};
 use super::InterfaceDoc;
 use crate::document::{DocumentView, NamedPart, RecipePart};
 use crate::template::{Template, TemplateScope};
-use crate::{Address, BaseType, DocumentIdV1, LiteralV1, SpecError, Table, Text, ValueRef, ValueSource};
+use crate::{Address, BaseType, DocumentIdV1, LiteralV1, SpecError, Table, Text, ValueRef};
 
 /// What places the decimal point of an `amount` display: the decimals of a `mint` value, or a `u8`
 /// value that holds them. A mint that the intent creates has no decimals to read yet.
@@ -64,7 +63,7 @@ impl<'a> Interface<'a> {
         self.input_kind(output | super::wire::OUTPUT_KIND)
     }
 
-    /// The mint of output `index`'s `amount` display, or source `None` when it has none.
+    /// The mint of output `index`'s `amount` display, or `ValueRef::None` when it has none.
     pub fn output_amount_mint(&self, index: u8) -> Result<ValueRef, SpecError> {
         self.outputs()?.get(usize::from(index)).ok_or(SpecError::BadIndex)?.amount_mint()
     }
@@ -72,25 +71,24 @@ impl<'a> Interface<'a> {
     /// The unit of an `amount` display, by the type of the input or output that it names. A display
     /// can name a mint by its address, such as SOL's.
     pub fn amount_unit(&self, display: ValueRef) -> Result<AmountUnit, SpecError> {
-        let named_type = match display.source {
-            ValueSource::None => return Ok(AmountUnit::None),
-            ValueSource::Address => {
-                self.addresses()?.get(usize::from(display.index)).ok_or(SpecError::BadIndex)?;
+        let named_type = match display {
+            ValueRef::None(_) => return Ok(AmountUnit::None),
+            ValueRef::Address(address) => {
+                self.entry(address)?;
 
                 return Ok(AmountUnit::Mint(display));
             }
-            ValueSource::Input => self.inputs()?.get(usize::from(display.index)).map(InputV1::value_type),
-            ValueSource::Output => self.outputs()?.get(usize::from(display.index)).map(OutputV1::value_type),
-            ValueSource::Payer
-            | ValueSource::Account
-            | ValueSource::Literal
-            | ValueSource::Bumps
-            | ValueSource::IntentInterface
-            | ValueSource::IntentImplementation
-            | ValueSource::ImplementationInput
-            | ValueSource::StatedBuild => None,
-        }
-        .ok_or(SpecError::BadIndex)??;
+            ValueRef::Input(input) => self.entry(input)?.value_type()?,
+            ValueRef::Output(output) => self.entry(output)?.value_type()?,
+            ValueRef::Payer(_)
+            | ValueRef::Account(_)
+            | ValueRef::Literal(_)
+            | ValueRef::Bumps(_)
+            | ValueRef::IntentInterface(_)
+            | ValueRef::IntentImplementation(_)
+            | ValueRef::ImplementationInput(_)
+            | ValueRef::StatedBuild(_) => return Err(SpecError::BadIndex),
+        };
 
         match (named_type.base, named_type.array) {
             (BaseType::Mint, false) => Ok(AmountUnit::Mint(display)),
@@ -114,7 +112,7 @@ impl<'a> Interface<'a> {
 mod tests {
     use super::*;
     use crate::test_support::InterfaceFixture;
-    use crate::{BaseType, ValueRef, ValueSource};
+    use crate::{BaseType, Index, ValueRef};
 
     #[test]
     fn reads_the_token_transfer_interface() {
@@ -127,7 +125,7 @@ mod tests {
         let amount = interface.inputs().unwrap().get(3).unwrap();
         assert_eq!(interface.text(amount.name).unwrap(), b"amount");
         assert_eq!(amount.value_type().unwrap().base, BaseType::U64);
-        assert_eq!(amount.amount_mint(), Ok(ValueRef { source: ValueSource::Input, index: 2 }));
+        assert_eq!(amount.amount_mint(), Ok(ValueRef::Input(Index::new(2))));
         assert!(interface.inputs().unwrap().get(4).unwrap().optional());
     }
 

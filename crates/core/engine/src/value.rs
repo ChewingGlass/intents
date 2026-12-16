@@ -1,7 +1,7 @@
 //! Reads the value that a `ValueRef` names, as an address or as bytes in an encoding.
 
 use intents_spec::wire::{OutputV1, SegmentV1};
-use intents_spec::{Address, BaseType, Encoding, Segment, ValueRef, ValueSource, ValueType};
+use intents_spec::{Address, BaseType, Encoding, PayerRole, Segment, ValueRef, ValueType};
 
 use crate::borsh::{output_len, LENGTH_PREFIX};
 use crate::documents::Documents;
@@ -126,38 +126,42 @@ impl<'r, C: Chain> Context<'r, C> {
     }
 
     pub(crate) fn address(&self, value: ValueRef) -> Result<&'r Address, EngineError> {
-        let index = value.index;
+        match value {
+            ValueRef::Input(input) => self.input_address(value, input.into()),
+            ValueRef::ImplementationInput(input) => self.input_address(value, input.into()),
+            ValueRef::Payer(PayerRole::Fee) => Ok(self.documents.payers.fee),
+            ValueRef::Payer(PayerRole::Rent) => Ok(self.documents.payers.rent),
+            ValueRef::Account(account) => {
+                let account = u8::from(account);
 
-        match value.source {
-            ValueSource::Input | ValueSource::ImplementationInput => {
-                let bytes = self.input(value, Encoding::Address)?.0;
-                let Repr::Borrowed(bytes) = bytes else {
-                    return Err(EngineError::BadEncoding);
-                };
-
-                bytemuck::try_from_bytes(bytes).map_err(|_| EngineError::BadInput { input: index })
+                self.addresses.get(account).ok_or(EngineError::Unresolved { account })
             }
-            ValueSource::Payer if index == 0 => Ok(self.documents.payers.fee),
-            ValueSource::Payer if index == 1 => Ok(self.documents.payers.rent),
-            ValueSource::Account => self.addresses.get(index).ok_or(EngineError::Unresolved { account: index }),
-            ValueSource::Address => match self.table {
-                Table::Interface => self.documents.interface.addresses()?.get(usize::from(index)).ok_or(BAD_INDEX),
-                Table::Implementation => self.static_address(index),
+            ValueRef::Address(address) => match self.table {
+                Table::Interface => self.documents.interface.addresses()?.get(usize::from(address)).ok_or(BAD_INDEX),
+                Table::Implementation => self.static_address(address.into()),
             },
-            ValueSource::Output => match self.outputs {
-                Outputs::Bound => self.output_address(index),
-                Outputs::Returned(_) => {
-                    bytemuck::try_from_bytes(self.returned_output(index)?.bytes).map_err(|_| EngineError::BadCondition)
-                }
+            ValueRef::Output(output) => match self.outputs {
+                Outputs::Bound => self.output_address(output.into()),
+                Outputs::Returned(_) => bytemuck::try_from_bytes(self.returned_output(output.into())?.bytes)
+                    .map_err(|_| EngineError::BadCondition),
             },
-            ValueSource::IntentInterface => self.stated_intent(index).map(|stated| &stated.interface),
-            ValueSource::IntentImplementation => self.stated_intent(index).map(|stated| &stated.implementation),
-            ValueSource::None
-            | ValueSource::Payer
-            | ValueSource::Literal
-            | ValueSource::Bumps
-            | ValueSource::StatedBuild => Err(EngineError::BadEncoding),
+            ValueRef::IntentInterface(input) => self.stated_intent(input.into()).map(|stated| &stated.interface),
+            ValueRef::IntentImplementation(input) => {
+                self.stated_intent(input.into()).map(|stated| &stated.implementation)
+            }
+            ValueRef::None(_) | ValueRef::Literal(_) | ValueRef::Bumps(_) | ValueRef::StatedBuild(_) => {
+                Err(EngineError::BadEncoding)
+            }
         }
+    }
+
+    /// The address that input `value` holds. `input` is its index, which an error reports.
+    fn input_address(&self, value: ValueRef, input: u8) -> Result<&'r Address, EngineError> {
+        let Repr::Borrowed(bytes) = self.input(value, Encoding::Address)?.0 else {
+            return Err(EngineError::BadEncoding);
+        };
+
+        bytemuck::try_from_bytes(bytes).map_err(|_| EngineError::BadInput { input })
     }
 
     /// The versions of the stated intent at input `input`.
@@ -228,23 +232,23 @@ impl<'r, C: Chain> Context<'r, C> {
     }
 
     fn encoded(&self, value: ValueRef, encoding: Encoding) -> Result<Bytes<'r>, EngineError> {
-        match value.source {
-            ValueSource::Input | ValueSource::ImplementationInput => self.input(value, encoding),
-            ValueSource::Payer
-            | ValueSource::Account
-            | ValueSource::Address
-            | ValueSource::Output
-            | ValueSource::IntentInterface
-            | ValueSource::IntentImplementation => {
+        match value {
+            ValueRef::Input(_) | ValueRef::ImplementationInput(_) => self.input(value, encoding),
+            ValueRef::Payer(_)
+            | ValueRef::Account(_)
+            | ValueRef::Address(_)
+            | ValueRef::Output(_)
+            | ValueRef::IntentInterface(_)
+            | ValueRef::IntentImplementation(_) => {
                 if !matches!(encoding, Encoding::Address | Encoding::Borsh) {
                     return Err(EngineError::BadEncoding);
                 }
 
                 self.address(value).map(|address| Bytes::borrowed(&address.0))
             }
-            ValueSource::Bumps if encoding == Encoding::Borsh => Ok(Bytes::borrowed(self.addresses.builder_bumps())),
-            ValueSource::StatedBuild if encoding == Encoding::Borsh => Ok(Bytes::borrowed(self.stated_build)),
-            ValueSource::None | ValueSource::Literal | ValueSource::Bumps | ValueSource::StatedBuild => {
+            ValueRef::Bumps(_) if encoding == Encoding::Borsh => Ok(Bytes::borrowed(self.addresses.builder_bumps())),
+            ValueRef::StatedBuild(_) if encoding == Encoding::Borsh => Ok(Bytes::borrowed(self.stated_build)),
+            ValueRef::None(_) | ValueRef::Literal(_) | ValueRef::Bumps(_) | ValueRef::StatedBuild(_) => {
                 Err(EngineError::BadEncoding)
             }
         }

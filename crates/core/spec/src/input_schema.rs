@@ -2,7 +2,7 @@
 //! intent holds `n + m` values in that order, where `n` is the count of the pinned interface
 //! version. This type owns the map from a `ValueRef` to a place in the intent.
 
-use crate::{Implementation, InputTable, InputV1, Intent, Interface, SpecError, ValueRef, ValueSource};
+use crate::{Implementation, Index, InputV1, Intent, Interface, SpecError, ValueRef};
 
 #[derive(Clone, Copy)]
 pub struct InputSchema<'a> {
@@ -45,22 +45,29 @@ impl<'a> InputSchema<'a> {
 
     /// The input that `value` names. Any source other than an input is `BadIndex`.
     pub fn field(&self, value: ValueRef) -> Result<InputField<'a>, SpecError> {
-        let index = usize::from(value.index);
-        let interface_inputs = self.interface.inputs()?;
+        let (declaration, name, position) = match value {
+            ValueRef::Input(input) => {
+                let declaration = self.interface.entry(input)?;
 
-        let (declaration, name, position) = match value.source.input_table() {
-            Some(InputTable::Interface) => {
-                let declaration = interface_inputs.get(index).ok_or(SpecError::BadIndex)?;
-
-                (declaration, self.interface.text(declaration.name)?, index)
+                (declaration, self.interface.text(declaration.name)?, usize::from(input))
             }
-            Some(InputTable::Implementation) => {
-                let declaration = self.implementation.implementation_inputs()?.get(index).ok_or(SpecError::BadIndex)?;
-                let position = interface_inputs.len().checked_add(index).ok_or(SpecError::OutOfBounds)?;
+            ValueRef::ImplementationInput(input) => {
+                let declaration = self.implementation.entry(input)?;
+                let interface_inputs = self.interface.inputs()?.len();
+                let position = interface_inputs.checked_add(usize::from(input)).ok_or(SpecError::OutOfBounds)?;
 
                 (declaration, self.implementation.text(declaration.name)?, position)
             }
-            None => return Err(SpecError::BadIndex),
+            ValueRef::None(_)
+            | ValueRef::Output(_)
+            | ValueRef::Payer(_)
+            | ValueRef::Account(_)
+            | ValueRef::Address(_)
+            | ValueRef::Literal(_)
+            | ValueRef::Bumps(_)
+            | ValueRef::IntentInterface(_)
+            | ValueRef::IntentImplementation(_)
+            | ValueRef::StatedBuild(_) => return Err(SpecError::BadIndex),
         };
         let position = u8::try_from(position).map_err(|_| SpecError::OutOfBounds)?;
 
@@ -76,9 +83,8 @@ impl<'a> InputSchema<'a> {
     pub fn references(&self) -> Result<impl Iterator<Item = ValueRef> + 'a, SpecError> {
         let interface = self.interface.inputs()?.len();
         let implementation = self.implementation.implementation_inputs()?.len();
-        let reference = |source| move |index| ValueRef { source, index };
-        let interface = (0u8..).take(interface).map(reference(ValueSource::Input));
-        let implementation = (0u8..).take(implementation).map(reference(ValueSource::ImplementationInput));
+        let interface = (0u8..).take(interface).map(|input| ValueRef::Input(Index::new(input)));
+        let implementation = (0u8..).take(implementation).map(|input| ValueRef::ImplementationInput(Index::new(input)));
 
         Ok(interface.chain(implementation))
     }

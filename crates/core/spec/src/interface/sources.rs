@@ -5,8 +5,6 @@
 use bytemuck::{CheckedBitPattern, NoUninit, Pod, Zeroable};
 
 use super::view::Interface;
-#[cfg(not(target_os = "solana"))]
-use super::wire::InputV1;
 use crate::layout::{Checked, Zero, Zero1, Zero4, Zero6};
 use crate::layout::{Index, Inputs, Range, ReadInputs, Reads};
 use crate::wire::DocumentRefV1;
@@ -16,9 +14,9 @@ use crate::{
     input_checks::{check_one_source_each, check_read_inputs},
     refs::InputTable,
     repeat::repeated_after,
-    Place, SpecError, ValueSource, ValueType,
+    Place, SpecError, ValueType,
 };
-use crate::{Text, ValueRef, ValueRefV1};
+use crate::{Text, ValueRef};
 
 /// A read interface that the client runs before it plans, by name. `interface` names the lowest
 /// version that it accepts, as `implements` does.
@@ -35,7 +33,7 @@ pub struct InterfaceReadV1 {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
 pub struct ReadInputV1 {
     pub name: Text,
-    pub value: ValueRefV1,
+    pub value: Checked<ValueRef, 2>,
 }
 
 /// The source of input `input`.
@@ -53,7 +51,7 @@ pub enum InputSource {
     /// The client fills the input from output `output` of read `read`, and never asks the person.
     From { read: Index<Reads>, output: Text, zero: Zero1 } = 1,
     /// The client fills the input with this value and offers it as an option the person can change.
-    Default { value: ValueRefV1, zero: Zero4 } = 2,
+    Default { value: ValueRef, zero: Zero4 } = 2,
     /// The client makes a fresh key for the input, which signs.
     New(Zero6) = 3,
 }
@@ -68,7 +66,7 @@ impl InputSource {
     }
 
     pub fn default_value(value: ValueRef) -> Self {
-        Self::Default { value: value.into(), zero: Zero4(Zero::Zero, Zero::Zero, Zero::Zero, Zero::Zero) }
+        Self::Default { value, zero: Zero4(Zero::Zero, Zero::Zero, Zero::Zero, Zero::Zero) }
     }
 }
 
@@ -134,7 +132,7 @@ impl<'a> Interface<'a> {
     fn check_bound_value(&self, counts: Counts, value: ValueRef) -> Result<(), SpecError> {
         counts.check_value(value)?;
 
-        match Place::InputBound.allows(value.source) {
+        match Place::InputBound.allows(value) {
             true => Ok(()),
             false => Err(SpecError::BadIndex),
         }
@@ -156,12 +154,9 @@ impl<'a> Interface<'a> {
                 !input.signer() && !self.is_read() && crate::is_id_part(name)
             }
             InputSource::Default { value, .. } => {
-                let value = ValueRef::try_from(value)?;
                 self.check_bound_value(counts, value)?;
 
-                !input.signer()
-                    && value != (ValueRef { source: ValueSource::Input, index: entry.input.into() })
-                    && self.value_type_of(value)? == value_type
+                !input.signer() && value != ValueRef::Input(entry.input) && self.value_type_of(value)? == value_type
             }
         };
 
@@ -174,21 +169,20 @@ impl<'a> Interface<'a> {
     /// The type of an input or a literal.
     #[cfg(not(target_os = "solana"))]
     fn value_type_of(&self, value: ValueRef) -> Result<ValueType, SpecError> {
-        match value.source {
-            ValueSource::Input => self.inputs()?.get(usize::from(value.index)).map(InputV1::value_type),
-            ValueSource::Literal => self.literals()?.get(usize::from(value.index)).map(|literal| literal.value_type()),
-            ValueSource::None
-            | ValueSource::Output
-            | ValueSource::Payer
-            | ValueSource::Account
-            | ValueSource::Address
-            | ValueSource::Bumps
-            | ValueSource::IntentInterface
-            | ValueSource::IntentImplementation
-            | ValueSource::ImplementationInput
-            | ValueSource::StatedBuild => None,
+        match value {
+            ValueRef::Input(input) => self.entry(input)?.value_type(),
+            ValueRef::Literal(literal) => self.entry(literal)?.value_type(),
+            ValueRef::None(_)
+            | ValueRef::Output(_)
+            | ValueRef::Payer(_)
+            | ValueRef::Account(_)
+            | ValueRef::Address(_)
+            | ValueRef::Bumps(_)
+            | ValueRef::IntentInterface(_)
+            | ValueRef::IntentImplementation(_)
+            | ValueRef::ImplementationInput(_)
+            | ValueRef::StatedBuild(_) => Err(SpecError::BadIndex),
         }
-        .ok_or(SpecError::BadIndex)?
     }
 }
 
@@ -206,7 +200,7 @@ mod tests {
         let output = Text::new(300, 6);
         let sources = [
             InputSource::read(Index::new(1), output),
-            InputSource::default_value(ValueRef { source: ValueSource::Literal, index: 2 }),
+            InputSource::default_value(ValueRef::Literal(Index::new(2))),
             InputSource::NEW,
         ];
 

@@ -1,6 +1,9 @@
-use bytemuck::{Pod, Zeroable};
+use bytemuck::{CheckedBitPattern, NoUninit, Pod, Zeroable};
 
-use crate::code::wire_code;
+use crate::layout::{
+    Accounts, Addresses, Checked, ImplementationInputs, Index, Inputs, Literals, Outputs, Zero, Zero1,
+};
+use crate::template::PayerRole;
 use crate::{PodU16, SpecError};
 
 /// A byte range of a document, such as its pool. An entry names bytes of the pool with a `Text`.
@@ -27,36 +30,39 @@ pub struct RangeV1 {
     pub count: u8,
 }
 
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
-pub struct ValueRefV1 {
-    pub source: u8,
-    pub index: u8,
+/// A value that an entry names. Each variant holds an index into the table that it names, so a
+/// reader cannot read one table through the index of another. An `Address` or a `Literal` names
+/// the table of the document that holds the reference. An entry stores it as
+/// `Checked<ValueRef, 2>`, and a new source is a new variant.
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, CheckedBitPattern, NoUninit)]
+pub enum ValueRef {
+    None(Zero1) = 0,
+    Input(Index<Inputs>) = 1,
+    Output(Index<Outputs>) = 2,
+    Payer(PayerRole) = 3,
+    Account(Index<Accounts>) = 4,
+    Address(Index<Addresses>) = 5,
+    Literal(Index<Literals>) = 6,
+    /// The canonical bumps that a builder derives its program addresses with, in borsh. Only a
+    /// program recipe's builder call names it.
+    Bumps(Zero1) = 7,
+    /// The version account of the interface of the stated intent at this input.
+    IntentInterface(Index<Inputs>) = 8,
+    /// The version account of the implementation of the stated intent at this input.
+    IntentImplementation(Index<Inputs>) = 9,
+    /// The stated intent's build, in borsh, which only a program recipe's builder call names
+    /// (`{builder.intent}`). The planner builds it, and the builder checks it.
+    StatedBuild(Zero1) = 10,
+    /// An input that the implementation declares. The intent holds it after the interface's inputs.
+    ImplementationInput(Index<ImplementationInputs>) = 11,
 }
 
-wire_code! {
-    pub enum ValueSource {
-        None = 0,
-        Input = 1,
-        Output = 2,
-        /// Index `0` is the fee payer and `1` is the rent payer.
-        Payer = 3,
-        Account = 4,
-        Address = 5,
-        Literal = 6,
-        /// The canonical bumps that a builder derives its program addresses with, in borsh. Only
-        /// a program recipe's builder call names it, at index `0`.
-        Bumps = 7,
-        /// The version account of the interface of the stated intent at input `index`.
-        IntentInterface = 8,
-        /// The version account of the implementation of the stated intent at input `index`.
-        IntentImplementation = 9,
-        /// The stated intent's build, in borsh, which only a program recipe's builder call names,
-        /// at index `0` (`{builder.intent}`). The planner builds it, and the builder checks it.
-        StatedBuild = 10,
-        /// An input that the implementation declares, by its place in the
-        /// implementation's input table. The intent holds it after the interface's inputs.
-        ImplementationInput = 11,
+const _: () = assert!(core::mem::size_of::<ValueRef>() == 2);
+
+impl Default for ValueRef {
+    fn default() -> Self {
+        Self::NONE
     }
 }
 
@@ -67,22 +73,93 @@ pub enum InputTable {
     Implementation,
 }
 
-impl ValueSource {
-    /// The input table that a value of this source names, or `None` when it names no input.
-    pub fn input_table(self) -> Option<InputTable> {
+impl ValueRef {
+    pub const NONE: Self = Self::None(Zero1(Zero::Zero));
+    pub const BUMPS: Self = Self::Bumps(Zero1(Zero::Zero));
+    pub const STATED_BUILD: Self = Self::StatedBuild(Zero1(Zero::Zero));
+
+    pub fn is_none(&self) -> bool {
+        matches!(self, Self::None(_))
+    }
+
+    pub fn input(&self) -> Option<Index<Inputs>> {
+        let Self::Input(input) = *self else { return None };
+
+        Some(input)
+    }
+
+    pub fn output(&self) -> Option<Index<Outputs>> {
+        let Self::Output(output) = *self else { return None };
+
+        Some(output)
+    }
+
+    pub fn account(&self) -> Option<Index<Accounts>> {
+        let Self::Account(account) = *self else { return None };
+
+        Some(account)
+    }
+
+    pub fn literal(&self) -> Option<Index<Literals>> {
+        let Self::Literal(literal) = *self else { return None };
+
+        Some(literal)
+    }
+
+    /// The input table that the value names, or `None` when it names no input.
+    pub fn input_table(&self) -> Option<InputTable> {
+        self.input_ref().map(InputRef::table)
+    }
+
+    /// The input that the value names, or `None` when it names no input.
+    pub fn input_ref(&self) -> Option<InputRef> {
+        match *self {
+            Self::Input(input) => Some(InputRef::Interface(input)),
+            Self::ImplementationInput(input) => Some(InputRef::Implementation(input)),
+            Self::None(_)
+            | Self::Output(_)
+            | Self::Payer(_)
+            | Self::Account(_)
+            | Self::Address(_)
+            | Self::Literal(_)
+            | Self::Bumps(_)
+            | Self::IntentInterface(_)
+            | Self::IntentImplementation(_)
+            | Self::StatedBuild(_) => None,
+        }
+    }
+
+    /// The two stored bytes, as a payload of an implementation entry holds them.
+    #[cfg(not(target_os = "solana"))]
+    pub(crate) fn to_bytes(self) -> [u8; 2] {
+        Checked::<Self, 2>::new(self).to_bytes()
+    }
+
+    pub(crate) fn from_bytes(bytes: [u8; 2]) -> Result<Self, SpecError> {
+        Checked::<Self, 2>::from_bytes(bytes).get()
+    }
+}
+
+/// An input that a value names: an input of the interface, or one that the implementation declares.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InputRef {
+    Interface(Index<Inputs>),
+    Implementation(Index<ImplementationInputs>),
+}
+
+impl InputRef {
+    pub fn table(self) -> InputTable {
         match self {
-            Self::Input => Some(InputTable::Interface),
-            Self::ImplementationInput => Some(InputTable::Implementation),
-            Self::None
-            | Self::Output
-            | Self::Payer
-            | Self::Account
-            | Self::Address
-            | Self::Literal
-            | Self::Bumps
-            | Self::IntentInterface
-            | Self::IntentImplementation
-            | Self::StatedBuild => None,
+            Self::Interface(_) => InputTable::Interface,
+            Self::Implementation(_) => InputTable::Implementation,
+        }
+    }
+
+    /// The index of the input in its own table.
+    pub fn index(self) -> u8 {
+        match self {
+            Self::Interface(input) => input.into(),
+            Self::Implementation(input) => input.into(),
         }
     }
 }
@@ -103,59 +180,25 @@ pub enum Place {
 
 impl Place {
     /// The one table of the sources that each place allows, so a new source breaks only this match.
-    pub fn allows(self, source: ValueSource) -> bool {
-        match source {
-            ValueSource::Input => {
+    pub fn allows(self, value: ValueRef) -> bool {
+        match value {
+            ValueRef::Input(_) => {
                 matches!(self, Self::InputBound | Self::ComputeValue | Self::EventProgram | Self::Balance)
             }
-            ValueSource::ImplementationInput => self == Self::ComputeValue,
-            ValueSource::Output => self == Self::Balance,
-            ValueSource::Account => matches!(self, Self::ComputeValue | Self::Program),
-            ValueSource::Address => {
+            ValueRef::ImplementationInput(_) => self == Self::ComputeValue,
+            ValueRef::Output(_) => self == Self::Balance,
+            ValueRef::Account(_) => matches!(self, Self::ComputeValue | Self::Program),
+            ValueRef::Address(_) => {
                 matches!(self, Self::ComputeValue | Self::Program | Self::EventProgram | Self::Balance)
             }
-            ValueSource::Literal => matches!(self, Self::InputBound | Self::ComputeValue),
-            ValueSource::None
-            | ValueSource::Payer
-            | ValueSource::Bumps
-            | ValueSource::IntentInterface
-            | ValueSource::IntentImplementation
-            | ValueSource::StatedBuild => false,
+            ValueRef::Literal(_) => matches!(self, Self::InputBound | Self::ComputeValue),
+            ValueRef::None(_)
+            | ValueRef::Payer(_)
+            | ValueRef::Bumps(_)
+            | ValueRef::IntentInterface(_)
+            | ValueRef::IntentImplementation(_)
+            | ValueRef::StatedBuild(_) => false,
         }
-    }
-}
-
-/// A decoded `ValueRefV1`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ValueRef {
-    pub source: ValueSource,
-    pub index: u8,
-}
-
-impl TryFrom<ValueRefV1> for ValueRef {
-    type Error = SpecError;
-
-    fn try_from(wire: ValueRefV1) -> Result<Self, Self::Error> {
-        Ok(Self { source: ValueSource::try_from(wire.source)?, index: wire.index })
-    }
-}
-
-impl From<ValueRef> for ValueRefV1 {
-    fn from(value: ValueRef) -> Self {
-        Self { source: value.source.into(), index: value.index }
-    }
-}
-
-impl ValueRef {
-    #[cfg(not(target_os = "solana"))]
-    pub(crate) fn to_bytes(self) -> [u8; 2] {
-        [self.source.into(), self.index]
-    }
-
-    pub(crate) fn from_bytes(bytes: [u8; 2]) -> Result<Self, SpecError> {
-        let [source, index] = bytes;
-
-        Self::try_from(ValueRefV1 { source, index })
     }
 }
 
@@ -167,29 +210,31 @@ mod tests {
     fn value_ref_decodes_its_source() {
         let value = ValueRef::from_bytes([3, 1]).unwrap();
 
-        assert_eq!(value, ValueRef { source: ValueSource::Payer, index: 1 });
-        assert_eq!(ValueRef::from_bytes([11, 0]), Ok(ValueRef { source: ValueSource::ImplementationInput, index: 0 }));
+        assert_eq!(value, ValueRef::Payer(PayerRole::Rent));
+        assert_eq!(ValueRef::from_bytes([11, 0]), Ok(ValueRef::ImplementationInput(Index::new(0))));
         assert_eq!(ValueRef::from_bytes([12, 0]), Err(SpecError::BadCode));
+        assert_eq!(ValueRef::from_bytes([3, 2]), Err(SpecError::BadCode));
+        assert_eq!(ValueRef::from_bytes([0, 1]), Err(SpecError::BadCode));
     }
 
     #[test]
-    fn value_source_codes_are_pinned() {
+    fn value_ref_codes_are_pinned() {
         let codes = [
-            ValueSource::None,
-            ValueSource::Input,
-            ValueSource::Output,
-            ValueSource::Payer,
-            ValueSource::Account,
-            ValueSource::Address,
-            ValueSource::Literal,
-            ValueSource::Bumps,
-            ValueSource::IntentInterface,
-            ValueSource::IntentImplementation,
-            ValueSource::StatedBuild,
-            ValueSource::ImplementationInput,
+            ValueRef::NONE,
+            ValueRef::Input(Index::new(0)),
+            ValueRef::Output(Index::new(0)),
+            ValueRef::Payer(PayerRole::Fee),
+            ValueRef::Account(Index::new(0)),
+            ValueRef::Address(Index::new(0)),
+            ValueRef::Literal(Index::new(0)),
+            ValueRef::BUMPS,
+            ValueRef::IntentInterface(Index::new(0)),
+            ValueRef::IntentImplementation(Index::new(0)),
+            ValueRef::STATED_BUILD,
+            ValueRef::ImplementationInput(Index::new(0)),
         ]
-        .map(u8::from);
+        .map(|value| value.to_bytes());
 
-        assert_eq!(codes, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+        assert_eq!(codes, core::array::from_fn(|code| [u8::try_from(code).unwrap(), 0]));
     }
 }

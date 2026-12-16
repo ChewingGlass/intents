@@ -9,7 +9,7 @@ use crate::wire::{EventFieldV1, EventTypeV1, EventV1, InputKindV1, ReadBindingV1
 use crate::{
     AccountSourceKind, AccountV1, Address, AppliesV1, CheckKind, DocumentHeaderV1, DocumentKind, Encoding,
     ImplementationDocV1, InputV1, InstructionV1, IntentDocV1, LiteralV1, OutputBindingV1, OutputV1, PodU16, PoolRefV1,
-    PostConditionV1, RecipeKind, SegmentSourceKind, SegmentV1, Table, Text, ValueRefV1,
+    PostConditionV1, RecipeKind, SegmentSourceKind, SegmentV1, Table, Text, ValueRef,
 };
 
 const WRITABLE: u8 = 1;
@@ -165,27 +165,27 @@ impl InterfaceFixture {
         let mut pool = Pool::default();
         let name = pool.text(b"token.transfer");
         let display = pool.text(b"Send {i3} {i2} to {i1}");
-        let none = ValueRefV1::default();
+        let none = ValueRef::NONE;
         let inputs = vec![
             input(pool.text(b"from"), crate::BaseType::Address, 1, none),
             input(pool.text(b"to"), crate::BaseType::Address, 0, none),
             input(pool.text(b"mint"), crate::BaseType::Mint, 0, none),
-            input(pool.text(b"amount"), crate::BaseType::U64, 0, ValueRefV1 { source: INPUT, index: 2 }),
+            input(pool.text(b"amount"), crate::BaseType::U64, 0, ValueRef::Input(Index::new(2))),
             input(pool.text(b"memo"), crate::BaseType::String, 2, none),
         ];
         let post_conditions = vec![
             PostConditionV1 {
                 check: CheckKind::Outflow.into(),
                 args: [
-                    ValueRefV1 { source: INPUT, index: 0 },
-                    ValueRefV1 { source: INPUT, index: 2 },
-                    ValueRefV1 { source: INPUT, index: 3 },
+                    ValueRef::Input(Index::new(0)).into(),
+                    ValueRef::Input(Index::new(2)).into(),
+                    ValueRef::Input(Index::new(3)).into(),
                 ],
                 programs: Range::default(),
             },
             PostConditionV1 {
                 check: CheckKind::NoOtherOutflows.into(),
-                args: [ValueRefV1 { source: INPUT, index: 0 }, none, none],
+                args: [ValueRef::Input(Index::new(0)).into(), none.into(), none.into()],
                 programs: Range::default(),
             },
         ];
@@ -317,10 +317,10 @@ fn segment(source: SegmentSourceKind, encoding: u8, payload: [u8; 6]) -> Segment
     SegmentV1 { source: source.into(), encoding, payload }
 }
 
-fn input(name: Text, base: crate::BaseType, flags: u8, amount_mint: ValueRefV1) -> InputV1 {
-    let display = match amount_mint.source {
-        0 => crate::Display::PLAIN,
-        _ => crate::Display::Amount { mint: amount_mint },
+fn input(name: Text, base: crate::BaseType, flags: u8, amount_mint: ValueRef) -> InputV1 {
+    let display = match amount_mint.is_none() {
+        true => crate::Display::PLAIN,
+        false => crate::Display::Amount { mint: amount_mint },
     };
 
     InputV1 {

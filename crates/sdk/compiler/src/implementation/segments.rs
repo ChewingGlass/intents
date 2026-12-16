@@ -1,7 +1,7 @@
 //! Data segments and seeds: `{ "value": "…", "encoding": "…" }` or `{ "read": { … } }`.
 
 use intents_spec::wire::SegmentV1;
-use intents_spec::{BaseType, Encoding, Segment, ValueRef};
+use intents_spec::{BaseType, Encoding, Segment};
 
 use super::accounts::read_integer;
 use super::Build;
@@ -47,10 +47,7 @@ impl Build<'_, '_> {
                 let resolved = names.resolve(reference, &value.pointer, self.sink)?;
                 let wire = self.check_fit(&encoding, self.present_shape(resolved.value, resolved.shape), text)?;
 
-                Some(SegmentV1::new(Segment::Reference {
-                    value: ValueRef::try_from(resolved.value).ok()?,
-                    encoding: wire,
-                }))
+                Some(SegmentV1::new(Segment::Reference { value: resolved.value, encoding: wire }))
             }
         }
     }
@@ -109,16 +106,12 @@ impl Build<'_, '_> {
 
     /// An optional input that an `applies` hint requires present holds a value whenever the
     /// implementation runs, so an encoding of its type fits it.
-    fn present_shape(&self, value: intents_spec::wire::ValueRefV1, shape: Shape) -> Shape {
-        let required = self
-            .applies
-            .iter()
-            .any(|applies| applies.kind == u8::from(intents_spec::AppliesKind::InputPresent) && applies.value == value);
+    fn present_shape(&self, value: intents_spec::ValueRef, shape: Shape) -> Shape {
+        let required = self.applies.iter().any(|applies| {
+            applies.kind == u8::from(intents_spec::AppliesKind::InputPresent) && applies.value == value.into()
+        });
 
-        let input = intents_spec::ValueSource::try_from(value.source)
-            .ok()
-            .and_then(intents_spec::ValueSource::input_table)
-            .is_some();
+        let input = value.input_table().is_some();
 
         match input && required {
             true => Shape { optional: false, ..shape },

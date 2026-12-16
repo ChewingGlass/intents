@@ -1,8 +1,8 @@
 //! The inputs that a read binds, as an interface's read and an implementation's read binding state
 //! them: `{ "amount": "{inputs.amount}", "slippageBps": "50" }`.
 
-use intents_spec::wire::{LiteralV1, ReadInputV1, ValueRefV1};
-use intents_spec::{InputTable, ValueSource, ValueType};
+use intents_spec::wire::{LiteralV1, ReadInputV1};
+use intents_spec::{Index, InputTable, ValueRef, ValueType};
 
 use crate::diagnostic::{Code, Diagnostic};
 use crate::reader::{Node, Sink};
@@ -46,13 +46,13 @@ impl Binder<'_> {
 
                 let value = self.bound_value(&entry, field.shape.value_type)?;
 
-                Some(ReadInputV1 { name: self.pool.add(key.as_bytes()), value })
+                Some(ReadInputV1 { name: self.pool.add(key.as_bytes()), value: value.into() })
             })
             .collect()
     }
 
     /// An input of an `allowed` table of type `value_type`, or a literal of that type.
-    pub(crate) fn bound_value(&mut self, node: &Node<'_>, value_type: ValueType) -> Option<ValueRefV1> {
+    pub(crate) fn bound_value(&mut self, node: &Node<'_>, value_type: ValueType) -> Option<ValueRef> {
         let text = match node.value.as_str() {
             Some(text) => parse_value(text),
             None => Ok(ValueText::Literal(String::new())),
@@ -61,7 +61,7 @@ impl Binder<'_> {
         match text {
             Ok(ValueText::Reference(reference)) => {
                 let resolved = self.names.resolve(reference, &node.pointer, self.sink)?;
-                let table = ValueSource::try_from(resolved.value.source).ok().and_then(ValueSource::input_table);
+                let table = resolved.value.input_table();
                 let allowed = table.is_some_and(|table| self.allowed.contains(&table));
 
                 if !allowed || resolved.shape.value_type != value_type {
@@ -83,7 +83,7 @@ impl Binder<'_> {
         }
     }
 
-    fn literal(&mut self, node: &Node<'_>, value_type: ValueType) -> Option<ValueRefV1> {
+    fn literal(&mut self, node: &Node<'_>, value_type: ValueType) -> Option<ValueRef> {
         let bytes = crate::borsh::encode(node, value_type, self.sink)?;
         let index = crate::limits::fit_u8(self.literals.table.len(), &node.pointer, "literals", self.sink)?;
         self.literals.table.push(LiteralV1 { value_type: value_type.into(), bytes: self.pool.add(&bytes) });
@@ -92,6 +92,6 @@ impl Binder<'_> {
             values.push(None);
         }
 
-        Some(ValueRefV1 { source: ValueSource::Literal.into(), index })
+        Some(ValueRef::Literal(Index::new(index)))
     }
 }

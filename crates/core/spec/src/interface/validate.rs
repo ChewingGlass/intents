@@ -6,7 +6,7 @@ use super::view::{AmountUnit, Interface};
 use super::wire::{Display, InputV1, OutputV1};
 use crate::counts::Counts;
 use crate::post_condition::check_post_condition;
-use crate::{BaseType, Placeholder, PostConditionV1, SpecError, Stater, ValueRef, ValueSource, ValueType};
+use crate::{BaseType, Placeholder, PostConditionV1, SpecError, Stater, ValueRef, ValueType};
 
 impl<'a> Interface<'a> {
     /// Reads an interface with the checks of `publish`, which skip what the client hints hold. A
@@ -146,12 +146,12 @@ impl<'a> Interface<'a> {
     ) -> Result<(), SpecError> {
         let amount_mint = display.amount_mint()?;
 
-        if amount_mint.source == ValueSource::None {
+        if amount_mint.is_none() {
             return Ok(());
         }
 
         counts.check_value(amount_mint)?;
-        self.check_not_optional_output(amount_mint.into())?;
+        self.check_not_optional_output(amount_mint)?;
 
         let unit = self.amount_unit(amount_mint)?;
         let agrees = matches!(
@@ -165,7 +165,7 @@ impl<'a> Interface<'a> {
 
         // A decimals value with a display of its own could name the first value back.
         if let AmountUnit::Decimals(value) = unit {
-            if self.display_of(value)?.source != ValueSource::None {
+            if !self.display_of(value)?.is_none() {
                 return Err(SpecError::BadIndex);
             }
         }
@@ -179,21 +179,19 @@ impl<'a> Interface<'a> {
 
     /// The `amount` display of the input or output that `value` names.
     fn display_of(&self, value: ValueRef) -> Result<ValueRef, SpecError> {
-        match value.source {
-            ValueSource::Input => {
-                self.inputs()?.get(usize::from(value.index)).ok_or(SpecError::BadIndex)?.amount_mint()
-            }
-            ValueSource::Output => self.output_amount_mint(value.index),
-            ValueSource::None
-            | ValueSource::Payer
-            | ValueSource::Account
-            | ValueSource::Address
-            | ValueSource::Literal
-            | ValueSource::Bumps
-            | ValueSource::IntentInterface
-            | ValueSource::IntentImplementation
-            | ValueSource::ImplementationInput
-            | ValueSource::StatedBuild => Err(SpecError::BadIndex),
+        match value {
+            ValueRef::Input(input) => self.entry(input)?.amount_mint(),
+            ValueRef::Output(output) => self.entry(output)?.amount_mint(),
+            ValueRef::None(_)
+            | ValueRef::Payer(_)
+            | ValueRef::Account(_)
+            | ValueRef::Address(_)
+            | ValueRef::Literal(_)
+            | ValueRef::Bumps(_)
+            | ValueRef::IntentInterface(_)
+            | ValueRef::IntentImplementation(_)
+            | ValueRef::ImplementationInput(_)
+            | ValueRef::StatedBuild(_) => Err(SpecError::BadIndex),
         }
     }
 
@@ -216,10 +214,21 @@ impl<'a> Interface<'a> {
     }
 
     /// An optional output can be absent, so no check or display can take its value.
-    fn check_not_optional_output(&self, value: crate::ValueRefV1) -> Result<(), SpecError> {
-        let Ok(value) = ValueRef::try_from(value) else { return Ok(()) };
-        let output = (value.source == ValueSource::Output).then(|| self.outputs()).transpose()?;
-        let optional = output.and_then(|outputs| outputs.get(usize::from(value.index))).is_some_and(OutputV1::optional);
+    fn check_not_optional_output(&self, value: ValueRef) -> Result<(), SpecError> {
+        let optional = match value {
+            ValueRef::Output(output) => self.outputs()?.get(usize::from(output)).is_some_and(OutputV1::optional),
+            ValueRef::None(_)
+            | ValueRef::Input(_)
+            | ValueRef::Payer(_)
+            | ValueRef::Account(_)
+            | ValueRef::Address(_)
+            | ValueRef::Literal(_)
+            | ValueRef::Bumps(_)
+            | ValueRef::IntentInterface(_)
+            | ValueRef::IntentImplementation(_)
+            | ValueRef::ImplementationInput(_)
+            | ValueRef::StatedBuild(_) => false,
+        };
 
         match optional {
             true => Err(SpecError::BadCode),
@@ -242,7 +251,7 @@ impl<'a> Interface<'a> {
     }
 
     fn check_post_condition(&self, counts: Counts, condition: &PostConditionV1) -> Result<(), SpecError> {
-        condition.args.iter().try_for_each(|arg| self.check_not_optional_output(*arg))?;
+        condition.args.iter().try_for_each(|arg| self.check_not_optional_output(arg.get()?))?;
 
         if let Some(literal) = check_post_condition(counts, condition, Stater::Interface)? {
             self.literal_amount(literal)?;
@@ -258,7 +267,7 @@ mod tests {
     use crate::test_support::InterfaceFixture;
     use crate::wire::InputFlags;
     use crate::wire::{InterfaceDoc, SourcedInputV1};
-    use crate::{CheckKind, Interface, SpecError, ValueRefV1};
+    use crate::{CheckKind, Index, Interface, SpecError, ValueRef};
 
     fn publish(fixture: &InterfaceFixture) -> Result<(), SpecError> {
         Interface::parse_without_hints(&fixture.build()).map(|_| ())
@@ -354,9 +363,8 @@ mod tests {
     #[test]
     fn refuses_an_amount_display_whose_mint_is_not_a_mint() {
         let mut fixture = InterfaceFixture::token_transfer();
-        fixture.inputs[3].display = crate::layout::Checked::new(crate::Display::Amount {
-            mint: crate::ValueRefV1 { source: crate::ValueSource::Input.into(), index: 1 },
-        });
+        fixture.inputs[3].display =
+            crate::layout::Checked::new(crate::Display::Amount { mint: ValueRef::Input(Index::new(1)) });
 
         assert_eq!(Interface::parse(&fixture.build()).err(), Some(SpecError::BadIndex));
     }
@@ -372,7 +380,7 @@ mod tests {
     #[test]
     fn refuses_a_condition_on_an_input_that_does_not_exist() {
         let mut fixture = InterfaceFixture::token_transfer();
-        fixture.post_conditions.first_mut().unwrap().args[0] = ValueRefV1 { source: 1, index: 9 };
+        fixture.post_conditions.first_mut().unwrap().args[0] = ValueRef::Input(Index::new(9)).into();
 
         assert_eq!(Interface::parse(&fixture.build()).err(), Some(SpecError::BadIndex));
     }

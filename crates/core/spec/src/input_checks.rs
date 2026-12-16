@@ -6,7 +6,7 @@ use crate::document::Texts;
 use crate::refs::InputTable;
 use crate::repeat::repeated_after;
 use crate::wire::{InputKindV1, ReadInputV1, SourcedInputV1, OUTPUT_KIND};
-use crate::{SpecError, ValueRef, ValueSource};
+use crate::{SpecError, ValueRef};
 
 /// Each input of a read is named once by an id part, and each value is a literal or an input of
 /// one of `allowed`.
@@ -24,7 +24,7 @@ pub(crate) fn check_read_inputs<'a>(
             return Err(SpecError::BadIndex);
         }
 
-        check_read_input(counts, name, ValueRef::try_from(input.value)?, allowed)
+        check_read_input(counts, name, input.value.get()?, allowed)
     })
 }
 
@@ -32,9 +32,9 @@ fn check_read_input(counts: Counts, name: &[u8], value: ValueRef, allowed: &[Inp
     crate::name::check_id_part(name)?;
     counts.check_value(value)?;
 
-    let fits = match value.source.input_table() {
+    let fits = match value.input_table() {
         Some(table) => allowed.contains(&table),
-        None => value.source == ValueSource::Literal,
+        None => value.literal().is_some(),
     };
 
     match fits {

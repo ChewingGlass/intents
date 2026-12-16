@@ -4,14 +4,14 @@
 //! guarantee or a hint that reads one. The spender's wallet checks them against the spend it
 //! builds.
 
+use intents_spec::ValueRef;
 #[cfg(not(target_os = "solana"))]
-use intents_spec::{BaseType, Implementation, Intent, Interface};
-use intents_spec::{ValueRef, ValueSource};
+use intents_spec::{BaseType, Implementation, Index, Intent, Interface};
 
 use crate::{EngineError, Recipe};
 
 pub(crate) fn is_private(value: ValueRef, private: u64) -> bool {
-    value.source == ValueSource::Input && private.checked_shr(u32::from(value.index)).is_some_and(|bits| bits & 1 == 1)
+    value.input().is_some_and(|input| private.checked_shr(u32::from(u8::from(input))).is_some_and(|bits| bits & 1 == 1))
 }
 
 impl Recipe<'_> {
@@ -51,7 +51,7 @@ pub fn blank_flow_intent(
 #[cfg(not(target_os = "solana"))]
 fn blank_inputs(intent: &mut [u8], interface: &Interface<'_>, hidden: u64) -> Result<(), EngineError> {
     let inputs = interface.inputs()?;
-    let hidden_input = |index: u8| is_private(ValueRef { source: ValueSource::Input, index }, hidden);
+    let hidden_input = |index: u8| is_private(ValueRef::Input(Index::new(index)), hidden);
 
     for (input, index) in inputs.iter().zip(0u8..).filter(|(_, index)| hidden_input(*index)) {
         let range = Intent::parse(intent)?.input_range(index)?;

@@ -8,8 +8,8 @@
 
 use crate::text::is_token_byte;
 use crate::{
-    AppliesKind, BaseType, Implementation, InputSchema, Interface, Placeholder, SpecError, Template, TemplatePart,
-    ValueRef, ValueSource, ValueType,
+    AppliesKind, BaseType, Implementation, Index, InputSchema, Interface, Placeholder, SpecError, Template,
+    TemplatePart, ValueRef, ValueType,
 };
 
 /// How a placeholder's value prints in a message.
@@ -44,10 +44,8 @@ impl Slot {
             Ok((input.value_type()?, input.optional() && !present(value)))
         };
         let (value_type, optional) = match placeholder {
-            Placeholder::Input(index) => input_slot(ValueRef { source: ValueSource::Input, index })?,
-            Placeholder::ImplementationInput(index) => {
-                input_slot(ValueRef { source: ValueSource::ImplementationInput, index })?
-            }
+            Placeholder::Input(index) => input_slot(ValueRef::Input(Index::new(index)))?,
+            Placeholder::ImplementationInput(index) => input_slot(ValueRef::ImplementationInput(Index::new(index)))?,
             Placeholder::Output(index) => {
                 let outputs = schema.interface.outputs()?;
                 let output = outputs.get(usize::from(index)).copied().ok_or(SpecError::BadIndex)?;
@@ -123,9 +121,7 @@ pub fn check_message(interface: Interface<'_>, implementation: Implementation<'_
     let applies = implementation.applies().map_err(Ambiguity::Template)?;
     let schema = InputSchema::new(interface, implementation);
     let present = |input: ValueRef| {
-        applies.iter().any(|check| {
-            check.kind == u8::from(AppliesKind::InputPresent) && ValueRef::try_from(check.value) == Ok(input)
-        })
+        applies.iter().any(|check| check.kind == u8::from(AppliesKind::InputPresent) && check.value.get() == Ok(input))
     };
 
     check(template, |placeholder| Slot::of(&schema, placeholder, present))

@@ -232,7 +232,7 @@ impl<'a> Recipe<'a> {
 
     fn event_program(&self, event: u8) -> Result<Address, EngineError> {
         let layout = self.implementation().events()?.get(usize::from(event)).ok_or(SpecError::BadIndex)?;
-        self.condition_context(&[]).condition_address(ValueRef::try_from(layout.program)?)
+        self.condition_context(&[]).condition_address(layout.program.get()?)
     }
 
     fn balance_change(
@@ -280,7 +280,7 @@ enum EventSum {
 
 /// An input, an output, or an address of the implementation.
 fn balance_address(context: &Context<'_, NoAccounts>, value: ValueRef) -> Result<Address, EngineError> {
-    match Place::Balance.allows(value.source) {
+    match Place::Balance.allows(value) {
         true => context.condition_address(value),
         false => Err(EngineError::BadCondition),
     }

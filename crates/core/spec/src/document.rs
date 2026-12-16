@@ -158,7 +158,6 @@ impl<'a, T: FixedPart> DocumentView<'a, T> {
     }
 
     /// The entry at `index` in the table that its marker names.
-    #[cfg(not(target_os = "solana"))]
     pub(crate) fn entry<M: TableOf<T>>(&self, index: crate::Index<M>) -> Result<&'a M::Entry, SpecError> {
         self.table(M::table(self.fixed))?.get(usize::from(index)).ok_or(SpecError::BadIndex)
     }

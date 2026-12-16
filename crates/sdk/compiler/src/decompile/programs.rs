@@ -3,7 +3,7 @@
 //! account for it, so the JSON states only the accounts before the added ones.
 
 use intents_spec::wire::{AccountV1, InstructionV1};
-use intents_spec::{AddressSource, Segment, ValueSource};
+use intents_spec::{AddressSource, Segment, ValueRef};
 
 use super::implementation::Document;
 use super::DecompileError;
@@ -103,7 +103,7 @@ impl Document<'_, '_> {
             .instruction_segments(instruction)?
             .iter()
             .filter_map(|segment| match segment.decode() {
-                Ok(Segment::Reference { value, .. }) if value.source == ValueSource::Account => Some(value.index),
+                Ok(Segment::Reference { value: ValueRef::Account(account), .. }) => Some(account.into()),
                 Ok(Segment::AccountBytes { account, .. }) => Some(account),
                 _ => None,
             })

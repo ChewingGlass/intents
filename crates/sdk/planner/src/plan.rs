@@ -1,8 +1,8 @@
 use core::ops::Range;
+use intents_spec::{Address, Index, ValueRef};
 
 use intents_engine::{Chain, Recipe};
 use intents_spec::builder::Ready;
-use intents_spec::{Address, ValueRef, ValueSource};
 
 use intents_render::{base58, network_name, sol, Column, MessagePart, Table, Values};
 
@@ -288,8 +288,7 @@ pub(crate) fn signatures<C: Chain>(
         .map(|address| {
             let input = (0u8..).zip(inputs).find(|(index, input)| {
                 input.signer()
-                    && values.address(ValueRef { source: ValueSource::Input, index: *index }, Table::Interface).ok()
-                        == Some(address)
+                    && values.address(ValueRef::Input(Index::new(*index)), Table::Interface).ok() == Some(address)
             });
 
             let role = match input {

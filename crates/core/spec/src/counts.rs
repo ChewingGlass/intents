@@ -1,6 +1,6 @@
 //! Checks that a `ValueRef` names an entry that exists.
 
-use crate::{SpecError, ValueRef, ValueSource};
+use crate::{SpecError, ValueRef};
 
 /// The table lengths that bound a `ValueRef`. An interface has no accounts. An implementation does
 /// not hold its interface, so its input and output counts are `None` and its inputs and outputs
@@ -20,19 +20,20 @@ pub(crate) struct Counts {
 
 impl Counts {
     pub(crate) fn check_value(self, value: ValueRef) -> Result<(), SpecError> {
-        let index = usize::from(value.index);
-        let below = |count: Option<usize>| count.is_none_or(|count| index < count);
+        let below = |index: u8, count: usize| usize::from(index) < count;
+        let below_known = |index: u8, count: Option<usize>| count.is_none_or(|count| below(index, count));
 
-        let exists = match value.source {
-            ValueSource::None => index == 0,
-            ValueSource::Input | ValueSource::IntentInterface | ValueSource::IntentImplementation => below(self.inputs),
-            ValueSource::ImplementationInput => index < self.implementation_inputs,
-            ValueSource::Output => below(self.outputs),
-            ValueSource::Payer => index <= 1,
-            ValueSource::Account => index < self.accounts,
-            ValueSource::Address => index < self.addresses,
-            ValueSource::Literal => index < self.literals,
-            ValueSource::Bumps | ValueSource::StatedBuild => self.bumps && index == 0,
+        let exists = match value {
+            ValueRef::None(_) | ValueRef::Payer(_) => true,
+            ValueRef::Input(input) | ValueRef::IntentInterface(input) | ValueRef::IntentImplementation(input) => {
+                below_known(input.into(), self.inputs)
+            }
+            ValueRef::ImplementationInput(input) => below(input.into(), self.implementation_inputs),
+            ValueRef::Output(output) => below_known(output.into(), self.outputs),
+            ValueRef::Account(account) => below(account.into(), self.accounts),
+            ValueRef::Address(address) => below(address.into(), self.addresses),
+            ValueRef::Literal(literal) => below(literal.into(), self.literals),
+            ValueRef::Bumps(_) | ValueRef::StatedBuild(_) => self.bumps,
         };
 
         if !exists {
@@ -54,6 +55,7 @@ pub(crate) fn check_index(index: impl Into<u8>, len: usize) -> Result<(), SpecEr
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Index;
 
     fn counts() -> Counts {
         Counts {
@@ -69,14 +71,12 @@ mod tests {
 
     #[test]
     fn checks_each_source_against_its_table() {
-        let value = |source, index| ValueRef { source, index };
-
-        assert_eq!(counts().check_value(value(ValueSource::Input, 1)), Ok(()));
-        assert_eq!(counts().check_value(value(ValueSource::Input, 2)), Err(SpecError::BadIndex));
-        assert_eq!(counts().check_value(value(ValueSource::Output, 9)), Ok(()));
-        assert_eq!(counts().check_value(value(ValueSource::Payer, 2)), Err(SpecError::BadIndex));
-        assert_eq!(counts().check_value(value(ValueSource::Address, 0)), Err(SpecError::BadIndex));
-        assert_eq!(counts().check_value(value(ValueSource::ImplementationInput, 0)), Ok(()));
-        assert_eq!(counts().check_value(value(ValueSource::ImplementationInput, 1)), Err(SpecError::BadIndex));
+        assert_eq!(counts().check_value(ValueRef::Input(Index::new(1))), Ok(()));
+        assert_eq!(counts().check_value(ValueRef::Input(Index::new(2))), Err(SpecError::BadIndex));
+        assert_eq!(counts().check_value(ValueRef::Output(Index::new(9))), Ok(()));
+        assert_eq!(counts().check_value(ValueRef::Address(Index::new(0))), Err(SpecError::BadIndex));
+        assert_eq!(counts().check_value(ValueRef::ImplementationInput(Index::new(0))), Ok(()));
+        assert_eq!(counts().check_value(ValueRef::ImplementationInput(Index::new(1))), Err(SpecError::BadIndex));
+        assert_eq!(counts().check_value(ValueRef::BUMPS), Err(SpecError::BadIndex));
     }
 }

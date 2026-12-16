@@ -119,7 +119,7 @@ impl<'a> Implementation<'a> {
 mod tests {
     use super::*;
     use crate::test_support::Fixture;
-    use crate::{AddressSource, Encoding, PostConditionV1, Segment, ValueRef, ValueSource};
+    use crate::{AddressSource, Encoding, Index, PostConditionV1, Segment, ValueRef};
 
     #[test]
     fn reads_a_static_system_transfer() {
@@ -132,7 +132,7 @@ mod tests {
 
         let from = implementation.accounts().unwrap().first().unwrap();
         assert!(from.writable() && from.signer());
-        assert_eq!(from.address(), Ok(AddressSource::Value(ValueRef { source: ValueSource::Input, index: 0 })));
+        assert_eq!(from.address(), Ok(AddressSource::Value(ValueRef::Input(Index::new(0)))));
 
         let instruction = implementation.instructions().unwrap().first().unwrap();
         let segments = implementation.instruction_segments(instruction).unwrap();
@@ -145,10 +145,7 @@ mod tests {
         assert_eq!(implementation.text(discriminator).unwrap(), &[2, 0, 0, 0]);
         assert_eq!(
             segments[1].decode(),
-            Ok(Segment::Reference {
-                value: ValueRef { source: ValueSource::Input, index: 3 },
-                encoding: Encoding::U64Le
-            })
+            Ok(Segment::Reference { value: ValueRef::Input(Index::new(3)), encoding: Encoding::U64Le })
         );
     }
 

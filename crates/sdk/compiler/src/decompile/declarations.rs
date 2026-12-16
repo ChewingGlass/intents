@@ -2,7 +2,7 @@
 //! and its stated signers, as `statedSigners`.
 
 use intents_spec::wire::{AccountKindV1, FunderSlotV1};
-use intents_spec::{AddressSource, ValueRef};
+use intents_spec::AddressSource;
 use serde_json::Value;
 
 use super::implementation::Document;
@@ -34,7 +34,7 @@ impl Document<'_, '_> {
         let data_prefix = self.view.text(slot.data_prefix)?;
 
         Ok(sparse_object([
-            ("program", Some(Value::from(self.names.value(ValueRef::try_from(slot.program)?)?))),
+            ("program", Some(Value::from(self.names.value(slot.program.get()?)?))),
             ("dataPrefix", (!data_prefix.is_empty()).then(|| Value::from(hex(data_prefix)))),
             ("account", Some(Value::from(slot.account.to_string()))),
             ("prefund", prefund(slot.prefund_lamports.get())),
@@ -55,7 +55,7 @@ impl Document<'_, '_> {
 
         Ok(sparse_object([
             ("name", Some(Value::from(utf8(self.view.text(kind.name)?)?))),
-            ("owner", Some(Value::from(self.names.value(ValueRef::try_from(kind.owner)?)?))),
+            ("owner", Some(Value::from(self.names.value(kind.owner.get()?)?))),
             ("discriminator", (!discriminator.is_empty()).then(|| Value::from(hex(discriminator)))),
             ("dataLength", (data_len != 0).then(|| Value::from(data_len.to_string()))),
             ("authorities", Some(Value::Array(authorities.collect::<Result<_, DecompileError>>()?))),

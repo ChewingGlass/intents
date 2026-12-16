@@ -5,7 +5,7 @@
 use intents_spec::wire::{
     DocumentIdV1, DocumentRefV1, InterfaceReadV1, LiteralV1, ReadInputV1, SourcedInputV1, WitnessSourceV1,
 };
-use intents_spec::{BaseType, Index, InputSource, InputTable, Interface, ValueRef, ValueSource, ValueType};
+use intents_spec::{BaseType, Index, InputSource, InputTable, Interface, ValueRef, ValueType};
 
 use crate::catalog::Catalog;
 use crate::diagnostic::{Code, Diagnostic};
@@ -259,9 +259,8 @@ impl Build {
             SourceDraft::From(node) => self.read_output_source(node, value_type, reads),
             SourceDraft::Default(node) => {
                 let value = self.binder(names, &mut tables.literals).bound_value(node, value_type)?;
-                let value = ValueRef::try_from(value).ok()?;
 
-                if value == (ValueRef { source: ValueSource::Input, index }) {
+                if value == (ValueRef::Input(Index::new(index))) {
                     self.sink.push(Diagnostic::new(
                         Code::InvalidValue,
                         &node.pointer,

@@ -26,6 +26,15 @@ impl<E: CheckedBitPattern + NoUninit, const N: usize> Checked<E, N> {
         Self { bytes, kind: PhantomData }
     }
 
+    /// The stored bytes, which need not be an `E`.
+    pub fn from_bytes(bytes: [u8; N]) -> Self {
+        Self { bytes, kind: PhantomData }
+    }
+
+    pub fn to_bytes(&self) -> [u8; N] {
+        self.bytes
+    }
+
     /// The value, or `BadCode` when the bytes are not an `E`.
     pub fn get(&self) -> Result<E, SpecError> {
         let () = Self::SIZE_FITS;

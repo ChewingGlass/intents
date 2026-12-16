@@ -10,8 +10,7 @@ use super::flow::StepValue;
 use super::view::Implementation;
 use crate::wire::PodU16;
 use crate::wire::{DocumentHeaderV1, DocumentIdV1, DocumentKind, IntentDocV1, SemverV1};
-use crate::Intent;
-use crate::{PoolRefV1, SpecError, Table, Text, ValueRef};
+use crate::{Intent, PoolRefV1, SpecError, Table, Text, ValueRef};
 
 const FIXED_LEN: usize = core::mem::size_of::<IntentDocV1>();
 const POOL_REF_LEN: usize = core::mem::size_of::<Text>();
@@ -120,7 +119,7 @@ impl DerivedStepIntent<'_> {
             Err(error) => (&[][..], Some(Err(error))),
         };
 
-        failed.into_iter().chain(inputs.iter().map(move |input| self.bound(ValueRef::try_from(input.value)?)))
+        failed.into_iter().chain(inputs.iter().map(move |input| self.bound(input.value.get()?)))
     }
 
     /// A payer, or any value that only a plan knows, does not derive.

@@ -5,9 +5,8 @@
 use sha2::{Digest, Sha256};
 
 use intents_spec::layout::EventFields;
-use intents_spec::wire::{EventFieldV1, EventTypeV1, EventV1, ValueRefV1};
-use intents_spec::BaseType;
-use intents_spec::Range;
+use intents_spec::wire::{EventFieldV1, EventTypeV1, EventV1};
+use intents_spec::{BaseType, Range, ValueRef};
 
 use crate::diagnostic::{Code, Diagnostic};
 use crate::reader::{list, Node, Sink};
@@ -18,7 +17,7 @@ use crate::writer::Pool;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EventLayout {
     pub name: String,
-    pub program: ValueRefV1,
+    pub program: ValueRef,
     pub discriminator: [u8; 8],
     pub fields: Vec<EventField>,
 }
@@ -125,7 +124,7 @@ impl EventTables {
 
         self.events.push(EventV1 {
             name: pool.add(event.name.as_bytes()),
-            program: event.program,
+            program: event.program.into(),
             discriminator: event.discriminator,
             fields,
         });
@@ -171,7 +170,7 @@ mod tests {
 
         EventLayout {
             name: "Paid".to_owned(),
-            program: ValueRefV1::default(),
+            program: ValueRef::default(),
             discriminator: discriminator("Paid"),
             fields,
         }

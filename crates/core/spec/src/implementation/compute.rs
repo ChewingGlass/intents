@@ -17,7 +17,7 @@ use crate::{
     code::wire_code,
     counts::{check_index, Counts},
     payload::require_zero,
-    Place, ValueRef, ValueRefV1, ValueType,
+    Place, ValueRef, ValueType,
 };
 
 #[repr(C)]
@@ -126,7 +126,7 @@ impl ComputeNodeV1 {
     pub fn new(node: ComputeNode) -> Self {
         let (op, value_type, payload) = match node {
             ComputeNode::Value(value) => {
-                let ValueRefV1 { source, index } = value.into();
+                let [source, index] = value.to_bytes();
 
                 (ComputeOp::Value.code(), 0, [source, index, 0, 0, 0, 0])
             }
@@ -153,7 +153,7 @@ impl ComputeNodeV1 {
         let [first, second, third, fourth, fifth, sixth] = self.payload;
         let op = ComputeOp::try_from(self.op)?;
         let (node, used) = match op {
-            ComputeOp::Value => (ComputeNode::Value(ValueRefV1 { source: first, index: second }.try_into()?), 2),
+            ComputeOp::Value => (ComputeNode::Value(ValueRef::from_bytes([first, second])?), 2),
             ComputeOp::Field => {
                 let offset = u32::from_le_bytes([third, fourth, fifth, sixth]);
                 let value_type = ValueType::try_from(self.value_type)?;
@@ -234,7 +234,7 @@ fn check_node(counts: Counts, position: usize, node: &ComputeNode) -> Result<(),
     children.iter().take(count).try_for_each(|child| check_index(*child, position))?;
 
     match *node {
-        ComputeNode::Value(value) => match Place::ComputeValue.allows(value.source) {
+        ComputeNode::Value(value) => match Place::ComputeValue.allows(value) {
             true => counts.check_value(value),
             false => Err(SpecError::BadIndex),
         },
@@ -261,12 +261,12 @@ fn check_node(counts: Counts, position: usize, node: &ComputeNode) -> Result<(),
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{BaseType, ValueSource};
+    use crate::{BaseType, Index};
 
     #[test]
     fn each_node_round_trips() {
         let nodes = [
-            ComputeNode::Value(ValueRef { source: ValueSource::Literal, index: 3 }),
+            ComputeNode::Value(ValueRef::Literal(Index::new(3))),
             ComputeNode::Field {
                 account: 1,
                 owner: 2,

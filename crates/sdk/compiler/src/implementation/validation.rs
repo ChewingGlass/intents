@@ -2,8 +2,8 @@ use intents_spec::message_coverage::unprinted_inputs;
 use intents_spec::unambiguous::{self, Ambiguity};
 use intents_spec::wire::{AccountV1, PostConditionV1};
 use intents_spec::{
-    AppliesKind, CheckKind, Implementation, Interface, Placeholder, RecipeKind, Stater, Template, TemplateScope,
-    ValueRef, ValueSource,
+    AppliesKind, CheckKind, Implementation, Index, Interface, Placeholder, RecipeKind, Stater, Template, TemplateScope,
+    ValueRef,
 };
 
 use crate::diagnostic::{Code, Diagnostic};
@@ -17,7 +17,7 @@ use super::{recipe, Build};
 fn post_condition_subject(condition: &PostConditionV1) -> Option<u8> {
     let subject = condition.decode().ok()?.sender_or_receiver()?;
 
-    (subject.source == ValueSource::Input).then_some(subject.index)
+    subject.input().map(u8::from)
 }
 
 impl Build<'_, '_> {
@@ -90,9 +90,7 @@ impl Build<'_, '_> {
             .iter()
             .filter(|account| reaches_value(account))
             .filter_map(|account| match account.address() {
-                Ok(intents_spec::AddressSource::Value(value)) if value.source == ValueSource::Input => {
-                    Some(value.index)
-                }
+                Ok(intents_spec::AddressSource::Value(ValueRef::Input(input))) => Some(input.into()),
                 _ => None,
             })
             .collect();
@@ -112,7 +110,7 @@ impl Build<'_, '_> {
         let pinned = |index: u8| {
             self.applies.iter().any(|applies| {
                 applies.kind == u8::from(AppliesKind::InputEquals)
-                    && ValueRef::try_from(applies.value) == Ok(ValueRef { source: ValueSource::Input, index })
+                    && applies.value.get() == Ok(ValueRef::Input(Index::new(index)))
             })
         };
 

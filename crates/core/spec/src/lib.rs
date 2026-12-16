@@ -112,10 +112,10 @@ pub use interface::{check_minor_successor, AmountUnit, CompatError, InputSource,
 pub use layout::{Index, Range, Table, TableOf, Text};
 pub use name::{DocumentName, NameHasher};
 pub use post_condition::{Allowance, Check, CheckKind, DelegateRule, Holding, Movement, Stater};
-pub use refs::{InputTable, Place, ValueRef, ValueSource};
+pub use refs::{InputRef, InputTable, Place, ValueRef};
 pub use registry::{is_id_part, version_seeds, END_INTENT, REGISTRY_PROGRAM, VERSION_HEADER_LEN};
 pub use role::AccountRole;
-pub use template::{Placeholder, Template, TemplatePart, TemplateScope};
+pub use template::{PayerRole, Placeholder, Template, TemplatePart, TemplateScope};
 pub use value_type::{BaseType, ValueType};
 
 /// The stored layout of each document: the fixed parts, the entry types, and the integers they
@@ -141,7 +141,7 @@ pub mod wire {
     pub use crate::literal::LiteralV1;
     pub use crate::pod::{PodBool, PodU16, PodU32, PodU64};
     pub use crate::post_condition::PostConditionV1;
-    pub use crate::refs::{PoolRefV1, ValueRefV1};
+    pub use crate::refs::PoolRefV1;
 }
 
 // The modules of this crate name the wire types from the root.

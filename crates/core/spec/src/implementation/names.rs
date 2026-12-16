@@ -59,16 +59,13 @@ impl<'a> Implementation<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Range, ValueRef, ValueSource};
+    use crate::{Index, Range, ValueRef};
 
     #[test]
     fn a_name_is_a_value_or_a_program_address() {
         let label = Text::default();
-        let account = AddressSource::Value(ValueRef { source: ValueSource::Account, index: 2 });
-        let pda = AddressSource::Pda {
-            program: ValueRef { source: ValueSource::Address, index: 0 },
-            seeds: Range::new(1, 4),
-        };
+        let account = AddressSource::Value(ValueRef::Account(Index::new(2)));
+        let pda = AddressSource::Pda { program: ValueRef::Address(Index::new(0)), seeds: Range::new(1, 4) };
 
         assert_eq!(NameV1::new(label, account).address(), Ok(account));
         assert_eq!(NameV1::new(label, pda).address(), Ok(pda));

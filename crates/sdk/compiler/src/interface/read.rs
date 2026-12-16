@@ -1,8 +1,8 @@
-use intents_spec::wire::{Display, InputV1, InterfaceFlags, LiteralV1, PostConditionV1, ValueRefV1, OUTPUT_KIND};
+use intents_spec::wire::{Display, InputV1, InterfaceFlags, LiteralV1, PostConditionV1, OUTPUT_KIND};
 use intents_spec::{
-    bound_rank, rank_faults, Address, BaseType, Rank, RankFault, RankFinding, RankedInput, Stater, ValueSource,
-    ValueType,
+    bound_rank, rank_faults, Address, BaseType, Rank, RankFault, RankFinding, RankedInput, Stater, ValueType,
 };
+use intents_spec::{Index, Placeholder, ValueRef};
 use serde_json::Value;
 
 use crate::catalog::Catalog;
@@ -17,7 +17,6 @@ use crate::reference::{parse_value, ValueText};
 use crate::scope::{Allowed, Field, Names, Resolved, Schema};
 use crate::template::compile_template;
 use crate::value_type::read_value_type;
-use intents_spec::Placeholder;
 
 use super::{
     check_unique, AmountDisplay, Build, CompiledInterface, Document, InputDraft, OutputDraft, Suggestion, UnitKind,
@@ -544,7 +543,7 @@ impl Build {
                 let mint = reported(crate::encoding::address(&text), node, &mut self.sink)?;
                 let index = self.addresses.index(Address(mint));
 
-                Resolved { value: ValueRefV1 { source: ValueSource::Address.into(), index }, shape: MINT }
+                Resolved { value: ValueRef::Address(Index::new(index)), shape: MINT }
             }
             Ok(ValueText::Literal(_)) => {
                 self.sink.push(

@@ -11,13 +11,13 @@ use bytemuck::{Pod, Zeroable};
 use super::view::Implementation;
 use crate::counts::Counts;
 use crate::layout::{Range, Seeds};
-use crate::{SpecError, ValueRef, ValueRefV1, ValueSource};
+use crate::{SpecError, ValueRef};
 
 /// `program` is none when the implementation declares no stated signers.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
 pub struct StatedSignersV1 {
-    pub program: ValueRefV1,
+    pub program: crate::layout::Checked<ValueRef, 2>,
     pub seeds: Range<Seeds>,
     pub first: u8,
 }
@@ -39,9 +39,9 @@ impl<'a> Implementation<'a> {
     /// The stated signers, or `None` when the implementation declares none.
     pub fn stated_signers(&self) -> Result<Option<StatedSigners>, SpecError> {
         let doc = &self.fixed().stated_signers;
-        let program = ValueRef::try_from(doc.program)?;
+        let program = doc.program.get()?;
 
-        if program.source == ValueSource::None {
+        if program.is_none() {
             return match *doc == StatedSignersV1::default() {
                 true => Ok(None),
                 false => Err(SpecError::BadCode),
@@ -56,7 +56,7 @@ impl<'a> Implementation<'a> {
     pub(super) fn validate_stated_signers(&self, counts: Counts) -> Result<(), SpecError> {
         let Some(signers) = self.stated_signers()? else { return Ok(()) };
 
-        if !matches!(signers.program.source, ValueSource::Address | ValueSource::Account) {
+        if !matches!(signers.program, ValueRef::Address(_) | ValueRef::Account(_)) {
             return Err(SpecError::BadIndex);
         }
 

@@ -8,9 +8,7 @@
 //! of the stated intent other than the stated payer is the program address of the seeds and one more
 //! byte, `first` plus the input's place among those inputs.
 
-use intents_spec::wire::{
-    AccountKindV1, AccountV1, AuthorityV1, FunderSlotV1, PodU16, PodU64, StatedSignersV1, ValueRefV1,
-};
+use intents_spec::wire::{AccountKindV1, AccountV1, AuthorityV1, FunderSlotV1, PodU16, PodU64, StatedSignersV1};
 use intents_spec::{
     key_fits_after_tag, kind_name_fits, AddressSource, BaseType, Interface, Place, ValueRef, MAX_KIND_NAME_BYTES,
     MAX_MATCH_BYTES, MAX_TAG_BYTES,
@@ -87,14 +85,14 @@ impl Build<'_, '_> {
 
         let Some(AddressSource::Pda { program, seeds }) = source else { return };
 
-        if !Place::Program.allows(program.source) {
+        if !Place::Program.allows(program) {
             let pointer = pda.map_or_else(|| node.pointer.clone(), |pda| pda.pointer);
             self.sink.push(Diagnostic::new(Code::InvalidValue, &pointer, "a program is an address or an account"));
             return;
         }
 
         if let Some(first) = first {
-            self.stated_signers = Some(StatedSignersV1 { program: ValueRefV1::from(program), seeds, first });
+            self.stated_signers = Some(StatedSignersV1 { program: program.into(), seeds, first });
         }
     }
 
@@ -117,7 +115,7 @@ impl Build<'_, '_> {
         {
             let data_prefix = self.pool.add(&data_prefix);
             let prefund_lamports = PodU64::new(prefund_lamports);
-            self.funder_slots.push(FunderSlotV1 { program, account, data_prefix, prefund_lamports });
+            self.funder_slots.push(FunderSlotV1 { program: program.into(), account, data_prefix, prefund_lamports });
         }
     }
 
@@ -166,7 +164,7 @@ impl Build<'_, '_> {
             let name = self.pool.add(name.as_bytes());
             let discriminator = self.pool.add(&discriminator);
             let data_len = PodU16::new(data_len);
-            self.account_kinds.push(AccountKindV1 { name, owner, discriminator, data_len, authorities });
+            self.account_kinds.push(AccountKindV1 { name, owner: owner.into(), discriminator, data_len, authorities });
         }
     }
 
@@ -192,10 +190,10 @@ impl Build<'_, '_> {
     }
 
     /// An address, or an account of the implementation.
-    fn read_declared_program(&mut self, node: &Node<'_>) -> Option<ValueRefV1> {
+    fn read_declared_program(&mut self, node: &Node<'_>) -> Option<ValueRef> {
         let value = self.read_value(node, self.accounts.len(), Table::Static)?;
 
-        if !Place::Program.allows(value.source) {
+        if !Place::Program.allows(value) {
             self.sink.push(
                 Diagnostic::new(Code::InvalidValue, &node.pointer, "a program is an address or an account")
                     .help("write the program's address, or name an account, such as `{accounts.program}`"),
@@ -203,7 +201,7 @@ impl Build<'_, '_> {
             return None;
         }
 
-        Some(ValueRefV1::from(ValueRef { source: value.source, index: value.index }))
+        Some(value)
     }
 
     fn read_match_bytes(&mut self, node: &Node<'_>, max: usize) -> Option<Vec<u8>> {

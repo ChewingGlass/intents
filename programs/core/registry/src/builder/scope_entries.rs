@@ -12,6 +12,7 @@
 use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
+use intents_spec::{AmountUnit, BaseType, Implementation, Interface, ValueRef, ValueType};
 
 use anchor_lang::prelude::*;
 use intents_builder::Build;
@@ -20,7 +21,6 @@ use intents_render::{base58, with_decimals};
 use intents_spec::mint::{mint_decimals, MintAccount, NATIVE_MINT};
 use intents_spec::scope::{ScopeOp, MAX_LIMITS};
 use intents_spec::wire::{DocumentKind, InputV1};
-use intents_spec::{AmountUnit, BaseType, Implementation, Interface, ValueSource, ValueType};
 use pinocchio::account::{AccountView, Ref};
 
 use crate::builder::accounts::{index_address, organization_address, version_address, IndexAccount};
@@ -272,15 +272,15 @@ fn type_limits<'i>(
                 let input = inputs.get(usize::from(index)).ok_or(Refusal::BadScopeLimit)?;
                 interface.text(input.name).map_err(|_| Refusal::BadScopeLimit)
             };
-            let unit = match (unit, mint.source) {
+            let unit = match (unit, mint) {
                 (AmountUnit::None, _) => LimitUnit::Plain,
-                (AmountUnit::Mint(_), ValueSource::Address) => {
+                (AmountUnit::Mint(_), ValueRef::Address(address)) => {
                     let addresses = interface.addresses().map_err(|_| Refusal::BadScopeLimit)?;
-                    let address = addresses.get(usize::from(mint.index)).ok_or(Refusal::BadScopeLimit)?;
+                    let address = addresses.get(usize::from(address)).ok_or(Refusal::BadScopeLimit)?;
                     LimitUnit::FixedMint(Address::new_from_array(address.0))
                 }
-                (AmountUnit::Mint(_), ValueSource::Input) => LimitUnit::MintInput(named(mint.index)?),
-                (AmountUnit::Decimals(_), ValueSource::Input) => LimitUnit::DecimalsInput(named(mint.index)?),
+                (AmountUnit::Mint(_), ValueRef::Input(input)) => LimitUnit::MintInput(named(input.into())?),
+                (AmountUnit::Decimals(_), ValueRef::Input(input)) => LimitUnit::DecimalsInput(named(input.into())?),
                 _ => return Err(Refusal::BadScopeLimit),
             };
 

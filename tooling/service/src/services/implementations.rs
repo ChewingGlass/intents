@@ -316,7 +316,7 @@ fn failed(interface: &Document, implementation: &Document, reference: &str, erro
         let names = Names::of_interface(&interface).ok()?.with_accounts(&implementation).ok()?;
         let check = implementation.applies().ok()?.get(usize::from(applies))?;
         let sentence = applies_text(&implementation, check, &names).ok()?;
-        let value = intents_spec::ValueRef::try_from(check.value).ok()?;
+        let value = check.value.get().ok()?;
         let schema = intents_spec::InputSchema::new(interface, implementation);
         let input = schema.field(value).ok().map(|field| String::from_utf8_lossy(field.name).into_owned());
         let kind = intents_spec::AppliesKind::try_from(check.kind).ok()?;

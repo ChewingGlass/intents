@@ -11,7 +11,7 @@ use crate::wire::{
     InputKindV1, InputV1, LandedV1, LiteralV1, NameV1, OutcomeV1, PostConditionV1, ReadBindingV1, ReadInputV1,
     SourcedInputV1, StepInputV1, StepV1,
 };
-use crate::{Address, DocumentHeaderV1, DocumentIdV1, PoolRefV1, Table, Text, ValueRefV1};
+use crate::{Address, DocumentHeaderV1, DocumentIdV1, PoolRefV1, Table, Text, ValueRef};
 
 wire_code! {
     pub enum RecipeKind {
@@ -207,7 +207,7 @@ pub struct ImplementationDocV1 {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
 pub struct AppliesV1 {
     pub kind: u8,
-    pub value: ValueRefV1,
+    pub value: crate::layout::Checked<ValueRef, 2>,
     /// An address index: the owner for an owner check, and the address of `InputEquals` and
     /// `InputNotEquals`.
     pub owner: u8,

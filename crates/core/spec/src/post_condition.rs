@@ -2,8 +2,8 @@ use bytemuck::{Pod, Zeroable};
 
 use crate::code::wire_code;
 use crate::counts::Counts;
-use crate::layout::{Addresses, Range};
-use crate::{SpecError, ValueRef, ValueRefV1, ValueSource};
+use crate::layout::{Addresses, Checked, Range};
+use crate::{SpecError, ValueRef};
 
 wire_code! {
     pub enum CheckKind {
@@ -212,7 +212,7 @@ pub(crate) fn check_post_condition(
     condition: &PostConditionV1,
     stater: Stater,
 ) -> Result<Option<u8>, SpecError> {
-    condition.args.iter().try_for_each(|arg| counts.check_value(ValueRef::try_from(*arg)?))?;
+    condition.args.iter().try_for_each(|arg| counts.check_value(arg.get()?))?;
     let check = condition.decode()?;
 
     if !check.kind().stated_by(stater) {
@@ -245,12 +245,13 @@ fn literal_amount_index(
     check: &Check<ValueRef, ValueRef>,
     condition: &PostConditionV1,
 ) -> Result<Option<u8>, SpecError> {
-    let literals = condition.args.iter().filter(|arg| arg.source == u8::from(ValueSource::Literal)).count();
-    let amount = check.amount().filter(|amount| amount.source == ValueSource::Literal);
+    let is_literal = |arg: &Checked<ValueRef, 2>| matches!(arg.get(), Ok(ValueRef::Literal(_)));
+    let literals = condition.args.iter().filter(|arg| is_literal(arg)).count();
+    let amount = check.amount().as_ref().and_then(ValueRef::literal).map(u8::from);
 
     match (literals, amount) {
         (0, _) => Ok(None),
-        (1, Some(amount)) => Ok(Some(amount.index)),
+        (1, Some(amount)) => Ok(Some(amount)),
         (_, _) => Err(SpecError::BadCode),
     }
 }
@@ -262,30 +263,28 @@ fn literal_amount_index(
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
 pub struct PostConditionV1 {
     pub check: u8,
-    pub args: [ValueRefV1; 3],
+    pub args: [Checked<ValueRef, 2>; 3],
     /// The programs of an `InvokesOnly`. A `Delegates` holds its delegate here, as
-    /// a `ValueRefV1` of the same two bytes, because it needs a fourth value.
+    /// the two bytes of a `ValueRef`, because it needs a fourth value.
     pub programs: Range<Addresses>,
 }
 
 impl PostConditionV1 {
     /// The delegate of a `Delegates` check.
-    pub fn delegate(&self) -> ValueRefV1 {
-        ValueRefV1 { source: self.programs.first(), index: self.programs.count() }
+    pub fn delegate(&self) -> Result<ValueRef, SpecError> {
+        ValueRef::from_bytes([self.programs.first(), self.programs.count()])
     }
 
     /// The check with the values that it uses. It reads no unused argument.
     pub fn decode(&self) -> Result<Check<ValueRef, ValueRef>, SpecError> {
-        let [first, second, third] = self.args.map(ValueRef::try_from);
+        let [first, second, third] = self.args.map(|arg| arg.get());
 
         Ok(match CheckKind::try_from(self.check)? {
             CheckKind::Outflow => Check::Outflow { from: first?, mint: second?, max: third? },
             CheckKind::Inflow => Check::Inflow { to: first?, mint: second?, min: third? },
             CheckKind::NoOtherOutflows => Check::NoOtherOutflows { from: first? },
             CheckKind::InvokesOnly => Check::InvokesOnly { programs: self.programs },
-            CheckKind::Delegates => {
-                Check::Delegates { from: first?, mint: second?, to: ValueRef::try_from(self.delegate())?, max: third? }
-            }
+            CheckKind::Delegates => Check::Delegates { from: first?, mint: second?, to: self.delegate()?, max: third? },
             CheckKind::NoDelegate => Check::NoDelegate { from: first?, mint: second? },
             CheckKind::Closes => Check::Closes { from: first?, mint: second? },
         })
@@ -303,8 +302,8 @@ mod tests {
 
     #[test]
     fn only_an_amount_names_a_literal() {
-        let literal = ValueRefV1 { source: ValueSource::Literal.into(), index: 4 };
-        let input = ValueRefV1 { source: ValueSource::Input.into(), index: 0 };
+        let literal = ValueRef::Literal(crate::Index::new(4)).into();
+        let input = ValueRef::Input(crate::Index::new(0)).into();
         let condition =
             |check: CheckKind, args| PostConditionV1 { check: check.into(), args, ..PostConditionV1::default() };
         let index = |condition: PostConditionV1| literal_amount_index(&condition.decode()?, &condition);

@@ -3,7 +3,7 @@
 
 use intents_client::json::base58;
 use intents_spec::wire::AppliesV1;
-use intents_spec::{AppliesKind, Implementation, Interface, RecipeKind, SpecError, ValueRef, ValueSource};
+use intents_spec::{AppliesKind, Implementation, Interface, PayerRole, RecipeKind, SpecError, ValueRef};
 
 /// The names that a template's positions stand for.
 #[derive(Clone, Debug, Default)]
@@ -38,35 +38,34 @@ impl Names {
     }
 
     /// A reference as the JSON form writes it, such as `{inputs.mint}`.
-    fn reference(&self, source: ValueSource, index: u8) -> String {
-        let named = |names: &[String], scope: &str| {
+    fn reference(&self, value: ValueRef) -> String {
+        let named = |names: &[String], scope: &str, index: u8| {
             names
                 .get(usize::from(index))
                 .map_or_else(|| format!("{{{scope}.{index}}}"), |name| format!("{{{scope}.{name}}}"))
         };
 
-        match source {
-            ValueSource::Input => named(&self.inputs, "inputs"),
-            ValueSource::ImplementationInput => named(&self.implementation_inputs, "inputs"),
-            ValueSource::Output => named(&self.outputs, "outputs"),
-            ValueSource::Payer if index == 0 => "{payers.fee}".to_owned(),
-            ValueSource::Payer => "{payers.rent}".to_owned(),
-            ValueSource::Account => named(&self.accounts, "accounts"),
-            ValueSource::Address => format!("{{addresses.{index}}}"),
-            ValueSource::Literal => format!("{{literals.{index}}}"),
-            ValueSource::None
-            | ValueSource::Bumps
-            | ValueSource::IntentInterface
-            | ValueSource::IntentImplementation
-            | ValueSource::StatedBuild => format!("{{value {index}}}"),
+        match value {
+            ValueRef::Input(input) => named(&self.inputs, "inputs", input.into()),
+            ValueRef::ImplementationInput(input) => named(&self.implementation_inputs, "inputs", input.into()),
+            ValueRef::Output(output) => named(&self.outputs, "outputs", output.into()),
+            ValueRef::Payer(PayerRole::Fee) => "{payers.fee}".to_owned(),
+            ValueRef::Payer(PayerRole::Rent) => "{payers.rent}".to_owned(),
+            ValueRef::Account(account) => named(&self.accounts, "accounts", account.into()),
+            ValueRef::Address(address) => format!("{{addresses.{}}}", u8::from(address)),
+            ValueRef::Literal(literal) => format!("{{literals.{}}}", u8::from(literal)),
+            ValueRef::IntentInterface(input) | ValueRef::IntentImplementation(input) => {
+                format!("{{value {}}}", u8::from(input))
+            }
+            ValueRef::None(_) | ValueRef::Bumps(_) | ValueRef::StatedBuild(_) => "{value 0}".to_owned(),
         }
     }
 }
 
 /// One `applies` check as a sentence, such as `{inputs.mint} is owned by Tokenkeg…`.
 pub fn applies_text(view: &Implementation<'_>, applies: &AppliesV1, names: &Names) -> Result<String, SpecError> {
-    let value = ValueRef::try_from(applies.value)?;
-    let subject = names.reference(value.source, value.index);
+    let value = applies.value.get()?;
+    let subject = names.reference(value);
     let address = |index: u8| {
         view.addresses()
             .map(|addresses| addresses.get(usize::from(index)).map_or_else(|| "an unknown address".to_owned(), base58))

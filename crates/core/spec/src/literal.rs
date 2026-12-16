@@ -3,7 +3,7 @@ use bytemuck::{Pod, Zeroable};
 use crate::layout::Checked;
 use crate::{SpecError, Text, ValueType};
 
-/// A literal value that a `ValueRefV1` with source `Literal` names. `bytes` hold the value in
+/// A literal value that a `ValueRef::Literal` names. `bytes` hold the value in
 /// `borsh`.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]

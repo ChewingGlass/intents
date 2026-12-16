@@ -3,7 +3,7 @@
 use bytemuck::{CheckedBitPattern, NoUninit, Pod, Zeroable};
 
 use crate::layout::{wire_flags, Checked, Zero, Zero2};
-use crate::{SpecError, Text, ValueRef, ValueRefV1, ValueSource, ValueType};
+use crate::{SpecError, Text, ValueRef, ValueType};
 
 wire_flags! {
     pub struct InputFlags {
@@ -41,11 +41,11 @@ pub enum Display {
     Plain(Zero2) = 0,
     /// An amount whose decimal point the decimals of mint `mint` place.
     Amount {
-        mint: ValueRefV1,
+        mint: ValueRef,
     } = 1,
     /// An amount whose decimal point the `u8` value `decimals` places.
     AmountDecimals {
-        decimals: ValueRefV1,
+        decimals: ValueRef,
     } = 2,
 }
 
@@ -60,18 +60,14 @@ impl Default for Display {
 impl Display {
     pub const PLAIN: Self = Self::Plain(Zero2(Zero::Zero, Zero::Zero));
 
-    /// The value that places the decimal point, or source `None` for a plain display.
+    /// The value that places the decimal point, or `ValueRef::None` for a plain display.
     pub fn amount_mint(&self) -> Result<ValueRef, SpecError> {
         match *self {
-            Self::Plain(_) => Ok(ValueRef { source: ValueSource::None, index: 0 }),
-            Self::Amount { mint: unit } | Self::AmountDecimals { decimals: unit } => {
-                let unit = ValueRef::try_from(unit)?;
-
-                match unit.source == ValueSource::None {
-                    true => Err(SpecError::BadCode),
-                    false => Ok(unit),
-                }
-            }
+            Self::Plain(_) => Ok(ValueRef::NONE),
+            Self::Amount { mint: unit } | Self::AmountDecimals { decimals: unit } => match unit.is_none() {
+                true => Err(SpecError::BadCode),
+                false => Ok(unit),
+            },
         }
     }
 }
@@ -174,7 +170,7 @@ impl InputV1 {
         self.value_type.get()
     }
 
-    /// The unit of an amount display, or source `None` for a plain one.
+    /// The unit of an amount display, or `ValueRef::None` for a plain one.
     pub fn amount_mint(&self) -> Result<ValueRef, SpecError> {
         self.display.get()?.amount_mint()
     }
@@ -196,7 +192,7 @@ impl OutputV1 {
         self.flags.contains(OutputFlags::OPTIONAL)
     }
 
-    /// The unit of an amount display, or source `None` for a plain one.
+    /// The unit of an amount display, or `ValueRef::None` for a plain one.
     pub fn amount_mint(&self) -> Result<ValueRef, SpecError> {
         self.display.get()?.amount_mint()
     }
@@ -219,7 +215,7 @@ impl LandedOutputV1 {
         self.value_type.get()
     }
 
-    /// The unit of an amount display, or source `None` for a plain one.
+    /// The unit of an amount display, or `ValueRef::None` for a plain one.
     pub fn amount_mint(&self) -> Result<ValueRef, SpecError> {
         self.display.get()?.amount_mint()
     }

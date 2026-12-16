@@ -222,7 +222,7 @@ fn separated(first: &CompiledImplementation, second: &CompiledImplementation) ->
 
 /// An `applies` hint with its address resolved.
 struct Hint {
-    value: (u8, u8),
+    value: intents_spec::layout::Checked<intents_spec::ValueRef, 2>,
     kind: AppliesKind,
     address: Option<intents_spec::Address>,
     discriminator: Vec<u8>,
@@ -234,7 +234,7 @@ impl Hint {
         let length = usize::from(applies.discriminator_len);
 
         Some(Self {
-            value: (applies.value.source, applies.value.index),
+            value: applies.value,
             kind: AppliesKind::try_from(applies.kind).ok()?,
             address: addresses.get(usize::from(applies.owner)).copied(),
             discriminator: applies.discriminator.get(..length)?.to_vec(),

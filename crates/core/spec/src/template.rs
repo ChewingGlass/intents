@@ -14,7 +14,7 @@
 use core::fmt;
 
 use crate::text::signable_literal;
-use crate::{SpecError, ValueRef, ValueSource};
+use crate::{Index, SpecError, ValueRef};
 
 /// The placeholders that a template's place can name, beside inputs and outputs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -45,10 +45,12 @@ impl TemplateScope {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// The payer that a `{p0}` or `{p1}` placeholder and a `ValueRef::Payer` name.
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, bytemuck::CheckedBitPattern, bytemuck::NoUninit)]
 pub enum PayerRole {
-    Fee,
-    Rent,
+    Fee = 0,
+    Rent = 1,
 }
 
 /// A reference in a template: `{i3}` is input 3, `{x0}` the implementation's own input 0 (spec
@@ -120,16 +122,9 @@ impl<'t> Template<'t> {
 
     /// Walks the template and checks each input, output, and account index against `counts`.
     pub(crate) fn check(&self, counts: crate::counts::Counts) -> Result<(), SpecError> {
-        self.placeholders().try_for_each(|placeholder| {
-            let value = |source, index| counts.check_value(ValueRef { source, index });
-
-            match placeholder? {
-                Placeholder::Input(index) => value(ValueSource::Input, index),
-                Placeholder::ImplementationInput(index) => value(ValueSource::ImplementationInput, index),
-                Placeholder::Output(index) => value(ValueSource::Output, index),
-                Placeholder::Account(index) => value(ValueSource::Account, index),
-                Placeholder::Payer(_) | Placeholder::Landed(_) | Placeholder::Event(_) => Ok(()),
-            }
+        self.placeholders().try_for_each(|placeholder| match placeholder?.value() {
+            Some(value) => counts.check_value(value),
+            None => Ok(()),
         })
     }
 
@@ -268,6 +263,18 @@ impl<'t> Placeholder<'t> {
             _ => Err(SpecError::BadText),
         }
     }
+
+    /// The value that the placeholder names, or `None` for a landed output or an event field.
+    pub fn value(&self) -> Option<ValueRef> {
+        match *self {
+            Self::Input(input) => Some(ValueRef::Input(Index::new(input))),
+            Self::ImplementationInput(input) => Some(ValueRef::ImplementationInput(Index::new(input))),
+            Self::Output(output) => Some(ValueRef::Output(Index::new(output))),
+            Self::Payer(role) => Some(ValueRef::Payer(role)),
+            Self::Account(account) => Some(ValueRef::Account(Index::new(account))),
+            Self::Landed(_) | Self::Event(_) => None,
+        }
+    }
 }
 
 impl PayerRole {
@@ -294,19 +301,19 @@ impl TryFrom<ValueRef> for Placeholder<'static> {
     type Error = SpecError;
 
     fn try_from(value: ValueRef) -> Result<Self, Self::Error> {
-        match value.source {
-            ValueSource::Input => Ok(Self::Input(value.index)),
-            ValueSource::ImplementationInput => Ok(Self::ImplementationInput(value.index)),
-            ValueSource::Output => Ok(Self::Output(value.index)),
-            ValueSource::Payer => PayerRole::from_index(value.index).map(Self::Payer),
-            ValueSource::Account => Ok(Self::Account(value.index)),
-            ValueSource::None
-            | ValueSource::Address
-            | ValueSource::Literal
-            | ValueSource::Bumps
-            | ValueSource::IntentInterface
-            | ValueSource::IntentImplementation
-            | ValueSource::StatedBuild => Err(SpecError::BadText),
+        match value {
+            ValueRef::Input(input) => Ok(Self::Input(input.into())),
+            ValueRef::ImplementationInput(input) => Ok(Self::ImplementationInput(input.into())),
+            ValueRef::Output(output) => Ok(Self::Output(output.into())),
+            ValueRef::Payer(role) => Ok(Self::Payer(role)),
+            ValueRef::Account(account) => Ok(Self::Account(account.into())),
+            ValueRef::None(_)
+            | ValueRef::Address(_)
+            | ValueRef::Literal(_)
+            | ValueRef::Bumps(_)
+            | ValueRef::IntentInterface(_)
+            | ValueRef::IntentImplementation(_)
+            | ValueRef::StatedBuild(_) => Err(SpecError::BadText),
         }
     }
 }
@@ -448,8 +455,8 @@ mod tests {
 
     #[test]
     fn a_value_without_text_has_no_placeholder() {
-        let interface = ValueRef { source: ValueSource::IntentInterface, index: 3 };
-        let input = ValueRef { source: ValueSource::Input, index: 3 };
+        let interface = ValueRef::IntentInterface(Index::new(3));
+        let input = ValueRef::Input(Index::new(3));
 
         assert_eq!(Placeholder::try_from(interface), Err(SpecError::BadText));
         assert_eq!(Placeholder::try_from(input), Ok(Placeholder::Input(3)));

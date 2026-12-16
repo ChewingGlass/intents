@@ -3,7 +3,7 @@
 use serde_json::{Map, Value};
 
 use intents_spec::layout::Outputs;
-use intents_spec::{Index, InputSource, Interface, SpecError, ValueRef, ValueSource};
+use intents_spec::{Index, InputSource, Interface, SpecError, ValueRef};
 
 use super::intent::input_value;
 use super::json::{object, utf8};
@@ -29,7 +29,7 @@ pub(super) fn reads(
             .read_inputs(read)?
             .iter()
             .map(|input| {
-                let value = bound_value(interface, input.value.try_into()?, names)?;
+                let value = bound_value(interface, input.value.get()?, names)?;
 
                 Ok((utf8(interface.text(input.name)?)?.to_owned(), value))
             })
@@ -64,7 +64,7 @@ pub(super) fn input_source(
 
     Ok(Some(match source {
         InputSource::New(_) => ("new", Value::Bool(true)),
-        InputSource::Default { value, .. } => ("default", bound_value(interface, ValueRef::try_from(value)?, names)?),
+        InputSource::Default { value, .. } => ("default", bound_value(interface, value, names)?),
         InputSource::From { read, output, .. } => {
             let read = interface.reads()?.get(usize::from(read)).ok_or(SpecError::BadIndex)?;
             let read_name = utf8(interface.text(read.name)?)?;
@@ -114,22 +114,22 @@ pub(super) fn intent_check(interface: &Interface<'_>, output: u8) -> Result<Opti
 
 /// An input's reference, or a literal as JSON writes it.
 fn bound_value(interface: &Interface<'_>, value: ValueRef, names: &Names<'_>) -> Result<Value, DecompileError> {
-    match value.source {
-        ValueSource::Literal => {
-            let literal = interface.literals()?.get(usize::from(value.index)).ok_or(SpecError::BadIndex)?;
+    match value {
+        ValueRef::Literal(literal) => {
+            let literal = interface.literals()?.get(usize::from(literal)).ok_or(SpecError::BadIndex)?;
 
             input_value(interface.text(literal.bytes)?, literal.value_type()?, false)
         }
-        ValueSource::None
-        | ValueSource::Input
-        | ValueSource::Output
-        | ValueSource::Payer
-        | ValueSource::Account
-        | ValueSource::Address
-        | ValueSource::Bumps
-        | ValueSource::IntentInterface
-        | ValueSource::IntentImplementation
-        | ValueSource::ImplementationInput
-        | ValueSource::StatedBuild => names.reference(value).map(Value::from),
+        ValueRef::None(_)
+        | ValueRef::Input(_)
+        | ValueRef::Output(_)
+        | ValueRef::Payer(_)
+        | ValueRef::Account(_)
+        | ValueRef::Address(_)
+        | ValueRef::Bumps(_)
+        | ValueRef::IntentInterface(_)
+        | ValueRef::IntentImplementation(_)
+        | ValueRef::ImplementationInput(_)
+        | ValueRef::StatedBuild(_) => names.reference(value).map(Value::from),
     }
 }

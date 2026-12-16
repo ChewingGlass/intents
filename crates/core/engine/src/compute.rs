@@ -7,7 +7,7 @@
 
 use intents_spec::limits::COMPUTE_NODES;
 use intents_spec::wire::ComputeNodeV1;
-use intents_spec::{Address, BaseType, BinaryOp, ComputeNode, SpecError, ValueRef, ValueSource, ValueType};
+use intents_spec::{Address, BaseType, BinaryOp, ComputeNode, SpecError, ValueRef, ValueType};
 
 use crate::borsh::LENGTH_PREFIX;
 use crate::rent::{rent_exempt_minimum, RENT_SYSVAR};
@@ -87,26 +87,26 @@ impl<'r, C: Chain> Context<'r, C> {
     }
 
     fn computed_value(&self, value: ValueRef) -> Result<Computed, EngineError> {
-        match value.source {
-            ValueSource::Input | ValueSource::ImplementationInput => {
+        match value {
+            ValueRef::Input(_) | ValueRef::ImplementationInput(_) => {
                 let input = self.documents.input(value)?;
 
                 scalar(input.declaration.value_type()?, input.present().ok_or(EngineError::Compute)?)
             }
-            ValueSource::Literal => {
+            ValueRef::Literal(literal) => {
                 let literals = self.documents.implementation.literals()?;
-                let literal = literals.get(usize::from(value.index)).ok_or(SpecError::BadIndex)?;
+                let literal = literals.get(usize::from(literal)).ok_or(SpecError::BadIndex)?;
 
                 scalar(literal.value_type()?, self.documents.implementation.text(literal.bytes)?)
             }
-            ValueSource::Address | ValueSource::Account => self.address(value).map(|address| Computed::Key(*address)),
-            ValueSource::None
-            | ValueSource::Output
-            | ValueSource::Payer
-            | ValueSource::Bumps
-            | ValueSource::IntentInterface
-            | ValueSource::IntentImplementation
-            | ValueSource::StatedBuild => Err(EngineError::Compute),
+            ValueRef::Address(_) | ValueRef::Account(_) => self.address(value).map(|address| Computed::Key(*address)),
+            ValueRef::None(_)
+            | ValueRef::Output(_)
+            | ValueRef::Payer(_)
+            | ValueRef::Bumps(_)
+            | ValueRef::IntentInterface(_)
+            | ValueRef::IntentImplementation(_)
+            | ValueRef::StatedBuild(_) => Err(EngineError::Compute),
         }
     }
 
@@ -131,7 +131,7 @@ impl<'r, C: Chain> Context<'r, C> {
             return Err(EngineError::Compute);
         };
 
-        if reference.source.input_table().is_none() {
+        if reference.input_table().is_none() {
             return Err(EngineError::Compute);
         }
 

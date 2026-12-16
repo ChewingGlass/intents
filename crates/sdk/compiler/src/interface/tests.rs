@@ -100,7 +100,7 @@ fn compiles_reads_and_input_sources() {
     assert_eq!(interface.read_inputs(read).unwrap().len(), 2);
     assert!(matches!(
         interface.input_source(4),
-        Ok(Some(intents_spec::InputSource::Default { value: intents_spec::wire::ValueRefV1 { source: 6, .. }, .. }))
+        Ok(Some(intents_spec::InputSource::Default { value: intents_spec::ValueRef::Literal(_), .. }))
     ));
     assert_eq!(interface.input_source(0), Ok(None));
 }
@@ -285,10 +285,9 @@ fn an_amount_can_be_a_literal() {
     let zero = edit(TOKEN_TRANSFER, r#""max": "{inputs.amount}""#, r#""max": "0""#);
     let compiled = compile_interface(&zero, &publishers()).unwrap();
     let interface = Interface::parse(&compiled.bytes).unwrap();
-    let max = interface.post_conditions().unwrap()[0].args[2];
+    let max = interface.post_conditions().unwrap()[0].args[2].get().unwrap().literal().unwrap();
 
-    assert_eq!(max.source, u8::from(intents_spec::ValueSource::Literal));
-    assert_eq!(interface.literal_amount(max.index), Ok(0));
+    assert_eq!(interface.literal_amount(max.into()), Ok(0));
 
     let refused = [
         (r#""max": "{inputs.amount}""#, r#""max": "zero""#),
@@ -382,7 +381,7 @@ fn an_amount_display_names_a_mint_by_address() {
     let interface = Interface::parse(&compiled.bytes).unwrap();
     let amount = interface.inputs().unwrap().get(3).copied().unwrap();
     let mint = amount.amount_mint().unwrap();
-    assert_eq!(mint.source, intents_spec::ValueSource::Address);
+    assert!(matches!(mint, intents_spec::ValueRef::Address(_)));
     assert_eq!(interface.amount_unit(mint), Ok(intents_spec::AmountUnit::Mint(mint)));
 
     let decompiled = crate::decompile_interface(
@@ -404,9 +403,9 @@ fn a_postcondition_names_a_mint_by_address() {
     let sol = edit(TOKEN_TRANSFER, reference, r#""mint": "11111111111111111111111111111111", "max""#);
     let compiled = compile_interface(&sol, &publishers()).unwrap();
     let interface = Interface::parse(&compiled.bytes).unwrap();
-    let mint = interface.post_conditions().unwrap().first().unwrap().args[1];
-    assert_eq!(mint.source, u8::from(intents_spec::ValueSource::Address));
-    assert_eq!(interface.addresses().unwrap().get(usize::from(mint.index)), Some(&intents_spec::Address([0; 32])));
+    let mint = interface.post_conditions().unwrap().first().unwrap().args[1].get().unwrap();
+    let intents_spec::ValueRef::Address(mint) = mint else { panic!("an address") };
+    assert_eq!(interface.addresses().unwrap().get(usize::from(mint)), Some(&intents_spec::Address([0; 32])));
 
     let organizations = crate::Organizations::from([(SOLANA_ORG, "chewing.glass".to_owned())]);
     let text = serde_json::to_string(&crate::decompile_interface(&compiled.bytes, &organizations).unwrap()).unwrap();

@@ -1,7 +1,7 @@
 //! The account table, and the address sources that its entries use.
 
 use intents_spec::wire::AccountV1;
-use intents_spec::{AddressSource, BaseType, ValueRef, ValueSource};
+use intents_spec::{AddressSource, BaseType, Index, ValueRef};
 
 use super::Build;
 use crate::diagnostic::{Code, Diagnostic};
@@ -117,8 +117,18 @@ impl Build<'_, '_> {
 
         if !node.is_object() {
             return match self.read_value(node, visible, table)? {
-                ValueRef { source: ValueSource::Address, index } => Some(AddressSource::Static { address: index }),
-                value => Some(AddressSource::Value(value)),
+                ValueRef::Address(address) => Some(AddressSource::Static { address: address.into() }),
+                value @ (ValueRef::None(_)
+                | ValueRef::Input(_)
+                | ValueRef::Output(_)
+                | ValueRef::Payer(_)
+                | ValueRef::Account(_)
+                | ValueRef::Literal(_)
+                | ValueRef::Bumps(_)
+                | ValueRef::IntentInterface(_)
+                | ValueRef::IntentImplementation(_)
+                | ValueRef::ImplementationInput(_)
+                | ValueRef::StatedBuild(_)) => Some(AddressSource::Value(value)),
             };
         }
 
@@ -196,7 +206,7 @@ impl Build<'_, '_> {
             ValueText::Literal(literal) => {
                 let bytes = reported(address(&literal), node, self.sink)?;
 
-                Some(ValueRef { source: ValueSource::Address, index: self.addresses.index(bytes.into()) })
+                Some(ValueRef::Address(Index::new(self.addresses.index(bytes.into()))))
             }
             ValueText::Reference(reference) => self.resolve_address(reference, node, visible, table),
         }
@@ -237,7 +247,7 @@ impl Build<'_, '_> {
             return None;
         }
 
-        ValueRef::try_from(resolved.value).ok()
+        Some(resolved.value)
     }
 
     pub(super) fn read_account_index(&mut self, node: &Node<'_>, visible: usize) -> Option<u8> {
@@ -260,7 +270,7 @@ impl Build<'_, '_> {
             Allowed { payers: false, accounts: true, builder: false },
         );
 
-        names.resolve(reference, &node.pointer, self.sink).map(|resolved| resolved.value.index)
+        names.resolve(reference, &node.pointer, self.sink).and_then(|resolved| resolved.value.account()).map(u8::from)
     }
 
     pub(super) fn read_literal_address(&mut self, node: &Node<'_>) -> Option<u8> {

@@ -1,8 +1,7 @@
-//! Resolves a reference such as `{inputs.amount}` to the `ValueRefV1` that the binary form holds,
+//! Resolves a reference such as `{inputs.amount}` to the `ValueRef` that the binary form holds,
 //! with the type of the value it names.
 
-use intents_spec::wire::ValueRefV1;
-use intents_spec::{BaseType, ValueSource, ValueType};
+use intents_spec::{BaseType, Index, PayerRole, ValueRef, ValueType};
 
 use crate::diagnostic::{Code, Diagnostic};
 use crate::encoding::Shape;
@@ -63,7 +62,7 @@ pub struct Names<'s> {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Resolved {
-    pub value: ValueRefV1,
+    pub value: ValueRef,
     pub shape: Shape,
 }
 
@@ -149,17 +148,31 @@ impl<'s> Names<'s> {
         }
 
         let found = match reference.scope {
-            Scope::Inputs => find(&self.schema.inputs, reference.name, ValueSource::Input)
-                .or_else(|| find(&self.schema.own_inputs, reference.name, ValueSource::ImplementationInput)),
-            Scope::Outputs => find(&self.schema.outputs, reference.name, ValueSource::Output),
-            Scope::Payers => position(PAYERS.iter().copied(), reference.name, ValueSource::Payer, ADDRESS),
+            Scope::Inputs => find(&self.schema.inputs, reference.name, |input| ValueRef::Input(Index::new(input)))
+                .or_else(|| {
+                    find(&self.schema.own_inputs, reference.name, |input| {
+                        ValueRef::ImplementationInput(Index::new(input))
+                    })
+                }),
+            Scope::Outputs => find(&self.schema.outputs, reference.name, |output| ValueRef::Output(Index::new(output))),
+            Scope::Payers => {
+                let role =
+                    PAYERS.iter().position(|known| *known == reference.name).and_then(|index| u8::try_from(index).ok());
+                let role = role.and_then(|index| PayerRole::from_index(index).ok());
+
+                role.map(|role| Resolved { value: ValueRef::Payer(role), shape: ADDRESS })
+            }
             Scope::Accounts => {
-                position(self.accounts.iter().map(String::as_str), reference.name, ValueSource::Account, ADDRESS)
+                let account = self.accounts.iter().position(|known| *known == reference.name);
+                let account = account.and_then(|index| u8::try_from(index).ok());
+
+                account.map(|account| Resolved { value: ValueRef::Account(Index::new(account)), shape: ADDRESS })
             }
             Scope::Builder if reference.name == "intent" => {
-                Some(Resolved { value: ValueRefV1 { source: ValueSource::StatedBuild.into(), index: 0 }, shape: BYTES })
+                Some(Resolved { value: ValueRef::STATED_BUILD, shape: BYTES })
             }
-            Scope::Builder => position(BUILDER.iter().copied(), reference.name, ValueSource::Bumps, BYTES),
+            Scope::Builder if reference.name == "bumps" => Some(Resolved { value: ValueRef::BUMPS, shape: BYTES }),
+            Scope::Builder => None,
             Scope::Event | Scope::Landed => None,
         };
 
@@ -197,8 +210,8 @@ impl<'s> Names<'s> {
         sink: &mut Sink,
     ) -> Option<Resolved> {
         let source = match part {
-            IntentPart::Interface => ValueSource::IntentInterface,
-            IntentPart::Implementation => ValueSource::IntentImplementation,
+            IntentPart::Interface => ValueRef::IntentInterface,
+            IntentPart::Implementation => ValueRef::IntentImplementation,
         };
         let stated = |field: &&Field| field.shape.value_type.base == BaseType::StatedIntent;
         let found = (reference.scope == Scope::Inputs)
@@ -208,7 +221,7 @@ impl<'s> Names<'s> {
             .and_then(|index| u8::try_from(index).ok());
 
         match found {
-            Some(index) => Some(Resolved { value: ValueRefV1 { source: source.into(), index }, shape: ADDRESS }),
+            Some(index) => Some(Resolved { value: source(Index::new(index)), shape: ADDRESS }),
             None => {
                 let message = format!(
                     "`{}` is not an intent input, so it has no `interface` or `implementation`",
@@ -263,22 +276,11 @@ impl<'s> Names<'s> {
     }
 }
 
-fn find(fields: &[Field], name: &str, source: ValueSource) -> Option<Resolved> {
+fn find(fields: &[Field], name: &str, value: impl Fn(u8) -> ValueRef) -> Option<Resolved> {
     let index = fields.iter().position(|field| field.name == name)?;
     let shape = fields.get(index)?.shape;
 
-    Some(Resolved { value: ValueRefV1 { source: source.into(), index: u8::try_from(index).ok()? }, shape })
-}
-
-fn position<'n>(
-    mut names: impl Iterator<Item = &'n str>,
-    name: &str,
-    source: ValueSource,
-    shape: Shape,
-) -> Option<Resolved> {
-    let index = names.position(|known| known == name)?;
-
-    Some(Resolved { value: ValueRefV1 { source: source.into(), index: u8::try_from(index).ok()? }, shape })
+    Some(Resolved { value: value(u8::try_from(index).ok()?), shape })
 }
 
 #[cfg(test)]
@@ -311,11 +313,11 @@ mod tests {
         let rent =
             names.resolve(Reference { scope: Scope::Payers, name: "rent", part: None }, "/x", &mut sink).unwrap();
 
-        assert_eq!(amount.value, ValueRefV1 { source: 1, index: 1 });
+        assert_eq!(amount.value, ValueRef::Input(Index::new(1)));
         let pool =
             names.resolve(Reference { scope: Scope::Inputs, name: "pool", part: None }, "/x", &mut sink).unwrap();
-        assert_eq!(pool.value, ValueRefV1 { source: ValueSource::ImplementationInput.into(), index: 0 });
-        assert_eq!(rent.value, ValueRefV1 { source: 3, index: 1 });
+        assert_eq!(pool.value, ValueRef::ImplementationInput(Index::new(0)));
+        assert_eq!(rent.value, ValueRef::Payer(PayerRole::Rent));
         assert!(sink.is_empty());
     }
 

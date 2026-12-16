@@ -3,7 +3,7 @@ use intents_engine::{blank_flow_intent, blank_private_inputs, Payers};
 use intents_planner::{witnessed_requests, Instruction};
 use intents_spec::verify_args::VerifyArgsView;
 use intents_spec::{
-    check_step_binding, Address, Implementation, Intent, Interface, StepBinding, ValueRef, ValueSource, RECOVERY_BIT,
+    check_step_binding, Address, Implementation, Intent, Interface, PayerRole, StepBinding, ValueRef, RECOVERY_BIT,
 };
 use serde_json::{json, Value};
 
@@ -197,26 +197,26 @@ fn restore_step(binding: &StepBinding<'_>, held: &Intent<'_>, bytes: &[u8], priv
         }
 
         let range = held.input_range(index).map_err(error)?;
-        let value = ValueRef::try_from(argument.value).map_err(error)?;
-        let given = match value.source {
-            ValueSource::Input => binding.flow_intent.input(value.index).map_err(error)?,
-            ValueSource::Payer if value.index == 0 => &binding.fee_payer.0,
-            ValueSource::Payer => &binding.rent_payer.0,
-            ValueSource::Literal => {
+        let value = argument.value.get().map_err(error)?;
+        let given = match value {
+            ValueRef::Input(input) => binding.flow_intent.input(u8::from(input)).map_err(error)?,
+            ValueRef::Payer(PayerRole::Fee) => &binding.fee_payer.0,
+            ValueRef::Payer(PayerRole::Rent) => &binding.rent_payer.0,
+            ValueRef::Literal(literal) => {
                 let literal =
-                    flow.literals().map_err(error)?.get(usize::from(value.index)).ok_or("a flow literal is missing")?;
+                    flow.literals().map_err(error)?.get(usize::from(literal)).ok_or("a flow literal is missing")?;
 
                 flow.text(literal.bytes).map_err(error)?
             }
-            ValueSource::None => &[0],
-            ValueSource::Output
-            | ValueSource::Account
-            | ValueSource::Address
-            | ValueSource::Bumps
-            | ValueSource::IntentInterface
-            | ValueSource::IntentImplementation
-            | ValueSource::ImplementationInput
-            | ValueSource::StatedBuild => return Err("a dynamic private flow value has no local binding".to_owned()),
+            ValueRef::None(_) => &[0],
+            ValueRef::Output(_)
+            | ValueRef::Account(_)
+            | ValueRef::Address(_)
+            | ValueRef::Bumps(_)
+            | ValueRef::IntentInterface(_)
+            | ValueRef::IntentImplementation(_)
+            | ValueRef::ImplementationInput(_)
+            | ValueRef::StatedBuild(_) => return Err("a dynamic private flow value has no local binding".to_owned()),
         };
 
         let field =

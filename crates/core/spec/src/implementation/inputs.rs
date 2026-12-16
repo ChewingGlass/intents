@@ -4,7 +4,7 @@
 //! An implementation input is optional, and the implementation's message prints it, so the signed
 //! text names each value. A client fills it from a read of the interface that the implementation
 //! binds, and a person can state another value. An intent holds the implementation's inputs after the interface's.
-//! `ValueSource::ImplementationInput` names one by its place in the implementation's table, so a
+//! `ValueRef::ImplementationInput` names one by its place in the implementation's table, so a
 //! later interface minor that adds an input moves no implementation input.
 
 use super::view::Implementation;
@@ -15,7 +15,7 @@ use crate::{
     input_checks::{check_input_kinds, check_one_source_each},
     InputKindV1, InputSource, SourcedInputV1,
 };
-use crate::{BaseType, InputFlags, InputV1, Placeholder, SpecError, ValueSource};
+use crate::{BaseType, InputFlags, InputV1, Placeholder, SpecError};
 
 impl<'a> Implementation<'a> {
     /// The inputs that the implementation declares, in order. An intent holds them after the
@@ -87,8 +87,7 @@ impl<'a> Implementation<'a> {
         let value_type = input.value_type()?;
         let intent = matches!(value_type.base, BaseType::Intent | BaseType::StatedIntent);
 
-        if repeated || input.flags != InputFlags::OPTIONAL || intent || input.amount_mint()?.source != ValueSource::None
-        {
+        if repeated || input.flags != InputFlags::OPTIONAL || intent || !input.amount_mint()?.is_none() {
             return Err(SpecError::BadCode);
         }
 
@@ -138,7 +137,7 @@ mod tests {
     use super::*;
     use crate::test_support::{Fixture, OwnInputs};
     use crate::wire::{DocumentRefV1, ReadBindingV1, ReadInputV1};
-    use crate::{Range, ValueRef, ValueRefV1, ValueType};
+    use crate::{Index, Range, ValueRef, ValueType};
     use proptest::prelude::*;
 
     const ADDRESS: u8 = 12;
@@ -168,10 +167,7 @@ mod tests {
             }],
             kinds: vec![InputKindV1 { input: 0, kind }],
             sources: vec![SourcedInputV1::new(0, InputSource::read(crate::Index::new(0), pool))],
-            read_inputs: vec![ReadInputV1 {
-                name: sell,
-                value: ValueRefV1 { source: ValueSource::Input.into(), index: 0 },
-            }],
+            read_inputs: vec![ReadInputV1 { name: sell, value: ValueRef::Input(Index::new(0)).into() }],
         };
 
         fixture
@@ -202,10 +198,7 @@ mod tests {
         let binding = implementation.read_bindings().unwrap().first().copied().unwrap();
         let bound = implementation.read_inputs(&binding).unwrap();
         assert_eq!(bound.len(), 1);
-        assert_eq!(
-            ValueRef::try_from(bound.first().unwrap().value),
-            Ok(ValueRef { source: ValueSource::Input, index: 0 })
-        );
+        assert_eq!((bound.first().unwrap().value).get(), Ok(ValueRef::Input(Index::new(0))));
     }
 
     /// An own input that the message does not print would let the signed text hide a value that
@@ -233,9 +226,8 @@ mod tests {
     #[test]
     fn refuses_an_own_input_with_an_amount_display() {
         let mut fixture = with_pool();
-        fixture.own_inputs.inputs.first_mut().unwrap().display = crate::layout::Checked::new(crate::Display::Amount {
-            mint: crate::ValueRefV1 { source: crate::ValueSource::Input.into(), index: 2 },
-        });
+        fixture.own_inputs.inputs.first_mut().unwrap().display =
+            crate::layout::Checked::new(crate::Display::Amount { mint: ValueRef::Input(Index::new(2)) });
 
         assert_eq!(parse(&fixture), Err(SpecError::BadCode));
     }
@@ -270,7 +262,7 @@ mod tests {
         fixture.own_inputs.sources = vec![SourcedInputV1::new(0, InputSource::read(crate::Index::new(1), output))];
         assert_eq!(parse(&fixture), Err(SpecError::BadIndex));
 
-        let literal = ValueRef { source: ValueSource::Input, index: 1 };
+        let literal = ValueRef::Input(Index::new(1));
         fixture.own_inputs.sources = vec![SourcedInputV1::new(0, InputSource::default_value(literal))];
         assert_eq!(parse(&fixture), Err(SpecError::BadCode));
 
@@ -282,15 +274,15 @@ mod tests {
     fn a_bound_input_is_an_input_or_a_literal() {
         let mut fixture = with_pool();
         let entry = fixture.own_inputs.read_inputs.first_mut().unwrap();
-        entry.value = ValueRefV1 { source: ValueSource::ImplementationInput.into(), index: 0 };
+        entry.value = ValueRef::ImplementationInput(Index::new(0)).into();
         assert_eq!(parse(&fixture), Ok(()));
 
         let entry = fixture.own_inputs.read_inputs.first_mut().unwrap();
-        entry.value = ValueRefV1 { source: ValueSource::Account.into(), index: 0 };
+        entry.value = ValueRef::Account(Index::new(0)).into();
         assert_eq!(parse(&fixture), Err(SpecError::BadIndex));
 
         let entry = fixture.own_inputs.read_inputs.first_mut().unwrap();
-        entry.value = ValueRefV1 { source: ValueSource::Input.into(), index: 0 };
+        entry.value = ValueRef::Input(Index::new(0)).into();
         fixture.own_inputs.read_bindings.first_mut().unwrap().inputs = Range::new(0, 2);
         assert_eq!(parse(&fixture), Err(SpecError::OutOfBounds));
     }

@@ -1,5 +1,5 @@
 use intents_spec::{
-    AddressSource, CheckKind, Encoding, Implementation, Interface, Segment, ShieldedEntry, ValueRef, ValueSource,
+    AddressSource, CheckKind, Encoding, Implementation, Index, Interface, Segment, ShieldedEntry, ValueRef,
 };
 
 use crate::test_support::full_catalog;
@@ -28,7 +28,7 @@ const MIN_RECEIVED: ValueRef = input(4);
 const FULL_BALANCE_MINIMUM: ValueRef = input(3);
 
 const fn input(index: u8) -> ValueRef {
-    ValueRef { source: ValueSource::Input, index }
+    ValueRef::Input(Index::new(index))
 }
 
 fn payment_catalog() -> Catalog {
@@ -61,10 +61,10 @@ fn public_payments_bind_the_same_asset_to_debit_and_receipt() {
         let [debit, other_outflows, credit] = conditions else { panic!("three payment conditions") };
 
         assert_eq!(CheckKind::try_from(debit.check), Ok(CheckKind::Outflow));
-        assert_eq!(debit.args.map(ValueRef::try_from), [Ok(FROM), Ok(MINT), Ok(AMOUNT)]);
+        assert_eq!(debit.args.map(|arg| arg.get()), [Ok(FROM), Ok(MINT), Ok(AMOUNT)]);
         assert_eq!(CheckKind::try_from(other_outflows.check), Ok(CheckKind::NoOtherOutflows));
         assert_eq!(CheckKind::try_from(credit.check), Ok(CheckKind::Inflow));
-        assert_eq!(credit.args.map(ValueRef::try_from), [Ok(TO), Ok(MINT), Ok(minimum)]);
+        assert_eq!(credit.args.map(|arg| arg.get()), [Ok(TO), Ok(MINT), Ok(minimum)]);
     }
 }
 
@@ -74,13 +74,13 @@ fn the_full_balance_payment_requires_closure_and_recipient_credit() {
     let compiled = catalog.compile_interface(ALL).unwrap();
     let interface = Interface::parse(&compiled.bytes).unwrap();
     let [close, _, receipt] = interface.post_conditions().unwrap() else { panic!("three payment conditions") };
-    let [from, mint, _] = close.args.map(ValueRef::try_from);
+    let [from, mint, _] = close.args.map(|arg| arg.get());
 
     assert_eq!(CheckKind::try_from(close.check), Ok(CheckKind::Closes));
     assert_eq!(from, Ok(FROM));
     assert_eq!(mint, Ok(MINT));
     assert_eq!(CheckKind::try_from(receipt.check), Ok(CheckKind::Inflow));
-    assert_eq!(receipt.args.map(ValueRef::try_from), [Ok(TO), Ok(MINT), Ok(FULL_BALANCE_MINIMUM)]);
+    assert_eq!(receipt.args.map(|arg| arg.get()), [Ok(TO), Ok(MINT), Ok(FULL_BALANCE_MINIMUM)]);
 }
 
 #[test]

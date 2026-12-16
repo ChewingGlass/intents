@@ -4,7 +4,7 @@
 //! registry's guards check them onchain, so both read them from here.
 
 use intents_spec::wire::PostConditionV1;
-use intents_spec::{Address, Check, ValueRef, ValueSource};
+use intents_spec::{Address, Check, ValueRef};
 
 use crate::borsh::unsigned;
 use crate::value::{Context, Outputs, Table, TypedBytes};
@@ -115,48 +115,48 @@ impl<C: Chain> Context<'_, C> {
     /// A postcondition names an address by an input, an output, a payer, an account, or an entry of
     /// the address table of the document that states it.
     pub(crate) fn condition_address(&self, value: ValueRef) -> Result<Address, EngineError> {
-        match value.source {
-            ValueSource::Input
-            | ValueSource::ImplementationInput
-            | ValueSource::Output
-            | ValueSource::Payer
-            | ValueSource::Account
-            | ValueSource::Address => self.address(value).copied(),
-            ValueSource::None
-            | ValueSource::Literal
-            | ValueSource::Bumps
-            | ValueSource::IntentInterface
-            | ValueSource::IntentImplementation
-            | ValueSource::StatedBuild => Err(EngineError::BadCondition),
+        match value {
+            ValueRef::Input(_)
+            | ValueRef::ImplementationInput(_)
+            | ValueRef::Output(_)
+            | ValueRef::Payer(_)
+            | ValueRef::Account(_)
+            | ValueRef::Address(_) => self.address(value).copied(),
+            ValueRef::None(_)
+            | ValueRef::Literal(_)
+            | ValueRef::Bumps(_)
+            | ValueRef::IntentInterface(_)
+            | ValueRef::IntentImplementation(_)
+            | ValueRef::StatedBuild(_) => Err(EngineError::BadCondition),
         }
     }
 
     /// An unsigned integer input, output, or literal of the document that states the check.
     fn bound(&self, value: ValueRef) -> Result<u128, EngineError> {
-        let typed = match value.source {
-            ValueSource::Input | ValueSource::ImplementationInput => {
+        let typed = match value {
+            ValueRef::Input(_) | ValueRef::ImplementationInput(_) => {
                 let input = self.documents.input(value).map_err(|_| EngineError::BadCondition)?;
                 let bytes = input.present().ok_or(EngineError::BadCondition)?;
 
                 TypedBytes { value_type: input.declaration.value_type()?, bytes }
             }
-            ValueSource::Output => self.returned_output(value.index)?,
-            ValueSource::Literal => {
+            ValueRef::Output(output) => self.returned_output(output.into())?,
+            ValueRef::Literal(literal) => {
                 let amount = match self.table {
-                    Table::Interface => self.documents.interface.literal_amount(value.index),
-                    Table::Implementation => self.documents.implementation.literal_amount(value.index),
+                    Table::Interface => self.documents.interface.literal_amount(literal.into()),
+                    Table::Implementation => self.documents.implementation.literal_amount(literal.into()),
                 };
 
                 return amount.map_err(|_| EngineError::BadCondition);
             }
-            ValueSource::None
-            | ValueSource::Payer
-            | ValueSource::Account
-            | ValueSource::Address
-            | ValueSource::Bumps
-            | ValueSource::IntentInterface
-            | ValueSource::IntentImplementation
-            | ValueSource::StatedBuild => return Err(EngineError::BadCondition),
+            ValueRef::None(_)
+            | ValueRef::Payer(_)
+            | ValueRef::Account(_)
+            | ValueRef::Address(_)
+            | ValueRef::Bumps(_)
+            | ValueRef::IntentInterface(_)
+            | ValueRef::IntentImplementation(_)
+            | ValueRef::StatedBuild(_) => return Err(EngineError::BadCondition),
         };
 
         if typed.value_type.array {
@@ -173,8 +173,12 @@ fn to_address(bytes: &[u8]) -> Result<Address, EngineError> {
 
 /// Whether a postcondition reads an input that `private` marks.
 fn reads_private(check: &PostConditionV1, private: u64) -> bool {
-    let delegate = ValueRef::try_from(check.delegate());
-    let mut values = check.args.iter().map(|arg| ValueRef::try_from(*arg)).chain([delegate]);
+    if private == 0 {
+        return false;
+    }
+
+    let delegate = check.delegate();
+    let mut values = check.args.iter().map(|arg| arg.get()).chain([delegate]);
 
     values.any(|value| value.is_ok_and(|value| crate::private::is_private(value, private)))
 }

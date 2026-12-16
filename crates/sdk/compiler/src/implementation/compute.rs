@@ -22,8 +22,9 @@
 //! A literal of 32 to 44 characters is an address, also when every character is a digit, such as
 //! the System program. A shorter literal is a decimal integer.
 
-use intents_spec::wire::{ComputeNodeV1, LiteralV1, ValueRefV1};
-use intents_spec::{BaseType, BinaryOp, ComputeNode, ValueRef, ValueSource, ValueType};
+use intents_spec::wire::{ComputeNodeV1, LiteralV1};
+
+use intents_spec::{BaseType, BinaryOp, ComputeNode, Index, ValueRef, ValueType};
 
 use super::accounts::read_integer;
 use super::Build;
@@ -234,7 +235,7 @@ impl Build<'_, '_> {
             Ok(ValueText::Literal(_)) => match expression_literal(text, &node.pointer) {
                 Ok(ExpressionLiteral::Integer) => return self.integer_literal(node, text),
                 Ok(ExpressionLiteral::Address(bytes)) => {
-                    ValueRefV1 { source: ValueSource::Address.into(), index: self.addresses.index(bytes.into()) }
+                    ValueRef::Address(Index::new(self.addresses.index(bytes.into())))
                 }
                 Err(diagnostic) => {
                     self.sink.push(diagnostic);
@@ -247,9 +248,7 @@ impl Build<'_, '_> {
             }
         };
 
-        let value = ValueRef::try_from(value).ok()?;
-
-        if value.source == ValueSource::Output {
+        if value.output().is_some() {
             self.sink.push(Diagnostic::new(Code::ReferenceNotAllowed, &node.pointer, "an expression reads no output"));
             return None;
         }
@@ -276,7 +275,7 @@ impl Build<'_, '_> {
         };
         let index = self.fit(index, "literals")?;
 
-        self.node(ComputeNode::Value(ValueRef { source: ValueSource::Literal, index }), &node.pointer)
+        self.node(ComputeNode::Value(ValueRef::Literal(Index::new(index))), &node.pointer)
     }
 
     /// The node's index. A node that equals an earlier one reuses its index.

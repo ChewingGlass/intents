@@ -1,4 +1,4 @@
-use intents_spec::{AddressSource, Encoding, Implementation, RecipeKind, Segment, ValueRef, ValueSource};
+use intents_spec::{AddressSource, Encoding, Implementation, Index, RecipeKind, Segment, ValueRef};
 
 use super::compile_implementation;
 use crate::diagnostic::Code;
@@ -19,7 +19,7 @@ fn a_name_is_a_derived_address_with_a_label_of_inputs() {
     let [name] = implementation.names().unwrap() else { panic!("one name") };
 
     assert_eq!(implementation.text(name.label).unwrap(), b"the recipient {i1}");
-    assert_eq!(name.address(), Ok(AddressSource::Value(ValueRef { source: ValueSource::Account, index: 1 })));
+    assert_eq!(name.address(), Ok(AddressSource::Value(ValueRef::Account(Index::new(1)))));
 
     let literal = named(r#"[{ "address": "11111111111111111111111111111111", "label": "system" }]"#);
     assert!(literal.unwrap_err().codes().contains(&Code::InvalidValue));
@@ -172,10 +172,7 @@ fn only_a_builder_call_names_the_bumps() {
         r#"{ "value": "{inputs.amount}", "encoding": "u64le" }, { "value": "{builder.bumps}", "encoding": "borsh" }"#,
     );
 
-    assert_eq!(
-        last,
-        Segment::Reference { value: ValueRef { source: ValueSource::Bumps, index: 0 }, encoding: Encoding::Borsh }
-    );
+    assert_eq!(last, Segment::Reference { value: ValueRef::BUMPS, encoding: Encoding::Borsh });
 
     assert_eq!(compile_implementation(&static_bumps, &catalog()).unwrap_err().codes(), [Code::ReferenceNotAllowed]);
 }
@@ -374,7 +371,7 @@ fn compiles_a_funder_slot_and_an_account_kind() {
 
     assert_eq!(implementation.text(slot.data_prefix).unwrap(), [2, 0, 0, 0]);
     assert_eq!(slot.account, 1);
-    assert_eq!(ValueRef::try_from(slot.program).unwrap().source, ValueSource::Account);
+    assert!(slot.program.get().unwrap().account().is_some());
     assert_eq!(implementation.text(kind.name).unwrap(), b"test vault");
     assert_eq!((kind.data_len.get(), authority.offset.get()), (41, 9));
     assert_eq!(implementation.text(authority.tag).unwrap(), [1]);
@@ -446,8 +443,7 @@ fn an_owner_hint_names_an_account_of_the_recipe() {
         account.address().is_ok_and(|address| matches!(address, intents_spec::AddressSource::Ata { .. }))
     });
 
-    assert_eq!(ValueRef::try_from(hint.value).unwrap().source, ValueSource::Account);
-    assert_eq!(Some(usize::from(ValueRef::try_from(hint.value).unwrap().index)), source);
+    assert_eq!(hint.value.get().unwrap().account().map(usize::from), source);
     assert!(named("{accounts.nothing}").is_err());
 }
 

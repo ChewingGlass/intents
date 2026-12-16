@@ -1,9 +1,8 @@
 //! A static read's computed outputs as the expressions that JSON writes (`DESIGN.md`, 4.20). A node
 //! that several nodes share is written at each place, and the compiler shares it again.
 
+use intents_spec::{BaseType, BinaryOp, ComputeNode, Implementation, Interface, SpecError, ValueRef};
 use serde_json::Value;
-
-use intents_spec::{BaseType, BinaryOp, ComputeNode, Implementation, Interface, SpecError, ValueSource};
 
 use super::implementation::{account_names, Document};
 use super::json::object;
@@ -43,19 +42,19 @@ impl Document<'_, '_> {
         };
 
         Ok(match entry {
-            ComputeNode::Value(value) => match value.source {
-                ValueSource::Literal => self.integer_literal(value.index)?,
-                ValueSource::Address => Value::from(self.names.address(value.index)?),
-                ValueSource::None
-                | ValueSource::Input
-                | ValueSource::Output
-                | ValueSource::Payer
-                | ValueSource::Account
-                | ValueSource::Bumps
-                | ValueSource::IntentInterface
-                | ValueSource::IntentImplementation
-                | ValueSource::ImplementationInput
-                | ValueSource::StatedBuild => Value::from(self.names.reference(value)?),
+            ComputeNode::Value(value) => match value {
+                ValueRef::Literal(literal) => self.integer_literal(u8::from(literal))?,
+                ValueRef::Address(address) => Value::from(self.names.address(u8::from(address))?),
+                ValueRef::None(_)
+                | ValueRef::Input(_)
+                | ValueRef::Output(_)
+                | ValueRef::Payer(_)
+                | ValueRef::Account(_)
+                | ValueRef::Bumps(_)
+                | ValueRef::IntentInterface(_)
+                | ValueRef::IntentImplementation(_)
+                | ValueRef::ImplementationInput(_)
+                | ValueRef::StatedBuild(_) => Value::from(self.names.reference(value)?),
             },
             ComputeNode::Field { account, owner, offset, value_type } => object([(
                 field_key(value_type.base)?,

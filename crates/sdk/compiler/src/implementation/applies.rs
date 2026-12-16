@@ -5,8 +5,9 @@
 //! `transferFeeConfig`. Each takes an optional `message` that a client shows when the check fails.
 //! An owner hint names an input or an account of the recipe, such as a PDA of the input.
 
-use intents_spec::wire::{AppliesV1, Text, ValueRefV1};
-use intents_spec::{AppliesKind, ValueRef, ValueSource};
+use intents_spec::wire::{AppliesV1, Text};
+
+use intents_spec::{AppliesKind, Index, ValueRef};
 
 use super::Build;
 use crate::diagnostic::{Code, Diagnostic};
@@ -112,13 +113,13 @@ impl Build<'_, '_> {
             let value = names.resolve(reference, &hint.pointer, self.sink).map(|resolved| resolved.value);
 
             if let (Some(value), Some(applies)) = (value, self.applies.get_mut(hint.index)) {
-                applies.value = value;
+                applies.value = value.into();
             }
         }
     }
 
     /// An input, or an account that [`Self::resolve_account_hints`] resolves later.
-    fn read_owner_subject(&mut self, node: &Node<'_>) -> Option<ValueRefV1> {
+    fn read_owner_subject(&mut self, node: &Node<'_>) -> Option<ValueRef> {
         let text = node.str(self.sink)?;
 
         match reported(parse_value(text), node, self.sink)? {
@@ -130,7 +131,7 @@ impl Build<'_, '_> {
                     pointer: node.pointer.clone(),
                 });
 
-                Some(ValueRefV1::from(ValueRef { source: ValueSource::Account, index: 0 }))
+                Some(ValueRef::Account(Index::new(0)))
             }
             ValueText::Reference(_) | ValueText::Literal(_) => self.read_input(node),
         }
@@ -172,7 +173,7 @@ impl Build<'_, '_> {
 
         Some(AppliesV1 {
             kind: kind.into(),
-            value: value?,
+            value: value?.into(),
             owner: owner?,
             discriminator_len: intents_spec::EXTENSION_BYTES,
             discriminator: bytes,
@@ -194,7 +195,7 @@ impl Build<'_, '_> {
         found.map(|(_, extension)| *extension)
     }
 
-    fn read_discriminator_hint(&mut self, object: &mut Object<'_>, value: ValueRefV1, owner: u8) -> Option<AppliesV1> {
+    fn read_discriminator_hint(&mut self, object: &mut Object<'_>, value: ValueRef, owner: u8) -> Option<AppliesV1> {
         let discriminator = match object.field("discriminator") {
             Some(node) => Some(self.read_discriminator(&node)?),
             None => Some(Vec::new()),
@@ -206,7 +207,7 @@ impl Build<'_, '_> {
 
         Some(AppliesV1 {
             kind: AppliesKind::Owner.into(),
-            value,
+            value: value.into(),
             owner,
             discriminator_len: self.fit(discriminator.len(), "bytes of a discriminator")?,
             discriminator: bytes,
@@ -218,14 +219,14 @@ impl Build<'_, '_> {
         let present = object.required("present", self.sink).and_then(|present| present.bool(self.sink));
         let kind = if present? { AppliesKind::InputPresent } else { AppliesKind::InputAbsent };
 
-        Some(AppliesV1 { kind: kind.into(), value: value?, ..AppliesV1::default() })
+        Some(AppliesV1 { kind: kind.into(), value: value?.into(), ..AppliesV1::default() })
     }
 
     fn read_equals_hint(&mut self, object: &mut Object<'_>, key: &str, kind: AppliesKind) -> Option<AppliesV1> {
         let value = object.required("value", self.sink).and_then(|value| self.read_input(&value));
         let equals = object.required(key, self.sink).and_then(|equals| self.read_literal_address(&equals));
 
-        Some(AppliesV1 { kind: kind.into(), value: value?, owner: equals?, ..AppliesV1::default() })
+        Some(AppliesV1 { kind: kind.into(), value: value?.into(), owner: equals?, ..AppliesV1::default() })
     }
 
     /// The bound is a decimal `u64` in base units, as a string, and the input an unsigned integer.
@@ -246,7 +247,7 @@ impl Build<'_, '_> {
 
         Some(AppliesV1 {
             kind: kind.into(),
-            value: value?,
+            value: value?.into(),
             discriminator_len: u8::try_from(DISCRIMINATOR_BYTES).ok()?,
             discriminator: bound?.to_le_bytes(),
             ..AppliesV1::default()
@@ -254,7 +255,7 @@ impl Build<'_, '_> {
     }
 
     /// A hint runs before the recipe, so it can name only inputs.
-    fn read_input(&mut self, node: &Node<'_>) -> Option<ValueRefV1> {
+    fn read_input(&mut self, node: &Node<'_>) -> Option<ValueRef> {
         let text = node.str(self.sink)?;
 
         let reference = match reported(parse_value(text), node, self.sink)? {

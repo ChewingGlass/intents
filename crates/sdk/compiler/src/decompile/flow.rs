@@ -1,7 +1,7 @@
 //! A flow recipe's steps and outcomes, as `implementation/flow.rs` reads them.
 
 use intents_spec::wire::{DocumentRefV1, OutcomeV1, StepInputV1, StepV1};
-use intents_spec::{ValueRef, ValueSource};
+use intents_spec::ValueRef;
 use serde_json::{Map, Value};
 
 use super::implementation::{caret, Document};
@@ -32,7 +32,7 @@ impl Document<'_, '_> {
             .map(|filter| {
                 let path = utf8(self.view.text(filter.path)?)?.to_owned();
 
-                Ok((path, Value::from(self.names.reference(ValueRef::try_from(filter.value)?)?)))
+                Ok((path, Value::from(self.names.reference(filter.value.get()?)?)))
             })
             .collect::<Result<_, DecompileError>>()?;
         let event =
@@ -72,11 +72,11 @@ impl Document<'_, '_> {
     ) -> Result<Value, DecompileError> {
         let values: Map<String, Value> = inputs
             .iter()
-            .filter(|input| input.value.source != u8::from(ValueSource::None))
+            .filter(|input| input.value != ValueRef::NONE.into())
             .map(|input| {
                 let name = utf8(self.view.text(input.name)?)?.to_owned();
 
-                Ok((name, Value::from(self.names.reference(ValueRef::try_from(input.value)?)?)))
+                Ok((name, Value::from(self.names.reference(input.value.get()?)?)))
             })
             .collect::<Result<_, DecompileError>>()?;
         let pinned = (!implementation.is_empty()).then(|| self.range(implementation)).transpose()?;

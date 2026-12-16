@@ -120,14 +120,14 @@ impl AccountV1 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ValueSource;
+    use crate::Index;
 
     fn decode(source: AccountSourceKind, payload: [u8; 6]) -> Result<AddressSource, SpecError> {
         AccountV1 { name: Text::default(), flags: 0, source: source.into(), payload }.address()
     }
 
     fn input(index: u8) -> ValueRef {
-        ValueRef { source: ValueSource::Input, index }
+        ValueRef::Input(Index::new(index))
     }
 
     #[test]
@@ -136,11 +136,7 @@ mod tests {
         assert_eq!(decode(AccountSourceKind::Static, [2, 0, 0, 0, 0, 0]), Ok(AddressSource::Static { address: 2 }));
         assert_eq!(
             decode(AccountSourceKind::Ata, [1, 0, 1, 2, 5, 1]),
-            Ok(AddressSource::Ata {
-                owner: input(0),
-                mint: input(2),
-                token_program: ValueRef { source: ValueSource::Address, index: 1 }
-            })
+            Ok(AddressSource::Ata { owner: input(0), mint: input(2), token_program: ValueRef::Address(Index::new(1)) })
         );
         assert_eq!(
             decode(AccountSourceKind::AccountBytes, [1, 0, 8, 0, 0, 0]),

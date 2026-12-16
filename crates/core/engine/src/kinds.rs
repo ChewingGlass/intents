@@ -84,13 +84,13 @@ impl<'a> Recipe<'a> {
                 discriminator: implementation.text(kind.discriminator)?,
                 data_len: kind.data_len.get(),
                 authorities: implementation.kind_authorities(kind)?,
-                literal_owner: ValueRef::try_from(kind.owner)?.source == intents_spec::ValueSource::Address,
+                literal_owner: matches!(kind.owner.get()?, ValueRef::Address(_)),
                 implementation,
             })
         })
     }
 
-    fn declared_program(&self, program: intents_spec::wire::ValueRefV1) -> Result<Address, EngineError> {
-        Ok(*self.address_context().address(ValueRef::try_from(program)?)?)
+    fn declared_program(&self, program: intents_spec::layout::Checked<ValueRef, 2>) -> Result<Address, EngineError> {
+        Ok(*self.address_context().address(program.get()?)?)
     }
 }

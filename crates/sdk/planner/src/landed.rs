@@ -8,12 +8,12 @@
 //! instructions.
 
 use core::ops::Range;
+use intents_spec::{Address, Interface, ValueRef};
 
 use base64::Engine as _;
 use serde_json::{json, Map, Value};
 
 use intents_engine::{find_program_address, Absence, Emitted, Landed, Landing, Payers, Recipe, TokenBalance};
-use intents_spec::{Address, Interface, ValueSource};
 
 use crate::json::{base58, from_base58, hex};
 use crate::PlanError;
@@ -158,23 +158,23 @@ pub fn landed_mints(intent: &LandedIntent<'_>) -> Result<Vec<LandedMint>, PlanEr
         .iter()
         .zip(0u8..)
         .filter_map(|(output, index)| Some((output.amount_mint().ok()?, index)))
-        .filter(|(mint, _)| mint.source != ValueSource::None)
+        .filter(|(mint, _)| !mint.is_none())
         .map(|(mint, index)| {
             // A landed output's mint is an input or an output of the interface. No other source names
             // an address that the signer's documents bind.
-            let address = match mint.source {
-                ValueSource::Input => input_address(&recipe, mint.index),
-                ValueSource::Output => output_address(interface, &outputs, mint.index),
-                ValueSource::None
-                | ValueSource::Payer
-                | ValueSource::Account
-                | ValueSource::Address
-                | ValueSource::Literal
-                | ValueSource::Bumps
-                | ValueSource::IntentInterface
-                | ValueSource::IntentImplementation
-                | ValueSource::ImplementationInput
-                | ValueSource::StatedBuild => None,
+            let address = match mint {
+                ValueRef::Input(input) => input_address(&recipe, u8::from(input)),
+                ValueRef::Output(output) => output_address(interface, &outputs, u8::from(output)),
+                ValueRef::None(_)
+                | ValueRef::Payer(_)
+                | ValueRef::Account(_)
+                | ValueRef::Address(_)
+                | ValueRef::Literal(_)
+                | ValueRef::Bumps(_)
+                | ValueRef::IntentInterface(_)
+                | ValueRef::IntentImplementation(_)
+                | ValueRef::ImplementationInput(_)
+                | ValueRef::StatedBuild(_) => None,
             };
 
             Ok(LandedMint { output: index, mint: address.ok_or(PlanError::ReadOutput(index))? })

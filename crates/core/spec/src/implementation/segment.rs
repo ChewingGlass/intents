@@ -82,7 +82,7 @@ impl SegmentV1 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ValueSource;
+    use crate::{Index, PayerRole};
 
     fn segment(source: SegmentSourceKind, encoding: u8, payload: [u8; 6]) -> SegmentV1 {
         SegmentV1 { source: source.into(), encoding, payload }
@@ -101,10 +101,7 @@ mod tests {
 
         assert_eq!(
             wire.decode(),
-            Ok(Segment::Reference {
-                value: ValueRef { source: ValueSource::Input, index: 3 },
-                encoding: Encoding::U64Le
-            })
+            Ok(Segment::Reference { value: ValueRef::Input(Index::new(3)), encoding: Encoding::U64Le })
         );
     }
 
@@ -121,10 +118,7 @@ mod tests {
     fn encoding_then_decoding_gives_the_same_segment() {
         let segments = [
             Segment::Literal(Text::new(9, 4)),
-            Segment::Reference {
-                value: ValueRef { source: ValueSource::Payer, index: 1 },
-                encoding: Encoding::Address,
-            },
+            Segment::Reference { value: ValueRef::Payer(PayerRole::Rent), encoding: Encoding::Address },
             Segment::AccountBytes { account: 3, owner: 1, offset: 44, length: 1 },
         ];
 

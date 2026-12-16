@@ -11,10 +11,8 @@ use bytemuck::{Pod, Zeroable};
 use super::view::Implementation;
 use crate::layout::{EventFields, EventFilters, Events, Index, OutcomeOutputs, Range};
 #[cfg(not(target_os = "solana"))]
-use crate::{
-    code::wire_code, counts::check_index, payload::require_zero, BaseType, Place, SpecError, ValueRef, ValueSource,
-};
-use crate::{Text, ValueRefV1};
+use crate::{code::wire_code, counts::check_index, payload::require_zero, BaseType, Place, SpecError};
+use crate::{Text, ValueRef};
 
 /// Joins the fields of a binding whose values add up, such as `available+disinvested`.
 pub const PATH_SEPARATOR: u8 = b'+';
@@ -34,7 +32,7 @@ pub struct EventLayout<'a> {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
 pub struct EventV1 {
     pub name: Text,
-    pub program: ValueRefV1,
+    pub program: crate::layout::Checked<ValueRef, 2>,
     pub discriminator: [u8; 8],
     pub fields: Range<EventFields>,
 }
@@ -70,7 +68,7 @@ pub struct LandedV1 {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
 pub struct EventFilterV1 {
     pub path: Text,
-    pub value: ValueRefV1,
+    pub value: crate::layout::Checked<ValueRef, 2>,
 }
 
 /// A terminal outcome of a flow, such as `fulfilled`. An event that a transaction after the flow's
@@ -295,7 +293,7 @@ impl<'a> Implementation<'a> {
         self.text(event.name)?;
         layout.fields(event.fields)?.iter().try_for_each(|field| check_index(field.field_type, layout.types.len()))?;
 
-        self.check_landed_value(Place::EventProgram, ValueRef::try_from(event.program)?)
+        self.check_landed_value(Place::EventProgram, event.program.get()?)
     }
 
     fn check_landed(&self, binding: &LandedV1) -> Result<(), SpecError> {
@@ -322,13 +320,23 @@ impl<'a> Implementation<'a> {
 
     /// A value that `place` allows. An address names an entry of the implementation's table.
     fn check_landed_value(&self, place: Place, value: ValueRef) -> Result<(), SpecError> {
-        if !place.allows(value.source) {
+        if !place.allows(value) {
             return Err(SpecError::BadIndex);
         }
 
-        match value.source == ValueSource::Address {
-            true => check_index(value.index, self.addresses()?.len()),
-            false => Ok(()),
+        match value {
+            ValueRef::Address(address) => self.entry(address).map(|_| ()),
+            ValueRef::None(_)
+            | ValueRef::Input(_)
+            | ValueRef::Output(_)
+            | ValueRef::Payer(_)
+            | ValueRef::Account(_)
+            | ValueRef::Literal(_)
+            | ValueRef::Bumps(_)
+            | ValueRef::IntentInterface(_)
+            | ValueRef::IntentImplementation(_)
+            | ValueRef::ImplementationInput(_)
+            | ValueRef::StatedBuild(_) => Ok(()),
         }
     }
 
@@ -340,7 +348,7 @@ impl<'a> Implementation<'a> {
 
         let fields = self.entry(outcome.event)?.fields;
         let addresses = self.event_filters(outcome.filters)?.iter().try_fold(0usize, |addresses, filter| {
-            super::flow::check_step_value(ValueRef::try_from(filter.value)?, literals)?;
+            super::flow::check_step_value(filter.value.get()?, literals)?;
             let base = self.event_field_type(fields, self.text(filter.path)?)?;
 
             Ok::<_, SpecError>(addresses.saturating_add(usize::from(base == BaseType::Address)))
@@ -397,8 +405,8 @@ mod tests {
     #[test]
     fn a_landed_source_decodes_back() {
         let path = Text::new(513, 14);
-        let owner = ValueRef { source: ValueSource::Input, index: 0 };
-        let mint = ValueRef { source: ValueSource::Output, index: 1 };
+        let owner = ValueRef::Input(Index::new(0));
+        let mint = ValueRef::Output(Index::new(1));
         let sources = [
             LandedSource::Sum { event: 0, path },
             LandedSource::Increase { owner, mint },

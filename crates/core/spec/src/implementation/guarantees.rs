@@ -12,7 +12,7 @@
 
 use crate::interface::Interface;
 use crate::wire::{PostConditionV1, StepInputV1};
-use crate::{Address, CheckKind, SpecError, ValueRef, ValueSource};
+use crate::{Address, CheckKind, SpecError, ValueRef};
 
 use super::view::Implementation;
 
@@ -196,19 +196,19 @@ impl<'a> Doc<'a> {
 
     /// A value that is the same in every plan: a payer, a literal, or an address.
     fn fixed(&self, value: ValueRef) -> Result<Symbol<'a>, SpecError> {
-        Ok(match value.source {
-            ValueSource::Payer => Symbol::Payer(value.index),
-            ValueSource::Literal => Symbol::Bytes(self.literal(value.index)?),
-            ValueSource::Address => Symbol::Bytes(&self.address(value.index)?.0),
-            ValueSource::None
-            | ValueSource::Input
-            | ValueSource::Output
-            | ValueSource::Account
-            | ValueSource::Bumps
-            | ValueSource::IntentInterface
-            | ValueSource::IntentImplementation
-            | ValueSource::ImplementationInput
-            | ValueSource::StatedBuild => Symbol::Opaque,
+        Ok(match value {
+            ValueRef::Payer(role) => Symbol::Payer(role.index()),
+            ValueRef::Literal(literal) => Symbol::Bytes(self.literal(literal.into())?),
+            ValueRef::Address(address) => Symbol::Bytes(&self.address(address.into())?.0),
+            ValueRef::None(_)
+            | ValueRef::Input(_)
+            | ValueRef::Output(_)
+            | ValueRef::Account(_)
+            | ValueRef::Bumps(_)
+            | ValueRef::IntentInterface(_)
+            | ValueRef::IntentImplementation(_)
+            | ValueRef::ImplementationInput(_)
+            | ValueRef::StatedBuild(_) => Symbol::Opaque,
         })
     }
 }
@@ -238,23 +238,23 @@ impl<'a> Conditions<'a> {
     }
 
     fn symbol(&self, doc: Doc<'a>, value: ValueRef) -> Result<Symbol<'a>, SpecError> {
-        match (value.source, self.step) {
-            (ValueSource::None, _) => Ok(Symbol::Opaque),
-            (ValueSource::Input, None) => Ok(Symbol::FlowInput(value.index)),
-            (ValueSource::Input, Some(step)) => {
-                let bound = step.inputs.get(usize::from(value.index)).ok_or(SpecError::BadIndex)?;
+        match (value, self.step) {
+            (ValueRef::None(_), _) => Ok(Symbol::Opaque),
+            (ValueRef::Input(input), None) => Ok(Symbol::FlowInput(input.into())),
+            (ValueRef::Input(input), Some(step)) => {
+                let bound = step.inputs.get(usize::from(input)).ok_or(SpecError::BadIndex)?;
 
-                Self::of_flow(self.flow).symbol(Doc::Implementation(self.flow.flow), ValueRef::try_from(bound.value)?)
+                Self::of_flow(self.flow).symbol(Doc::Implementation(self.flow.flow), bound.value.get()?)
             }
-            _ => doc.fixed(value),
+            (value, _) => doc.fixed(value),
         }
     }
 
     fn condition(&self, doc: Doc<'a>, check: &PostConditionV1) -> Result<Condition<'a>, SpecError> {
         let kind = CheckKind::try_from(check.check)?;
-        let symbol = |value| self.symbol(doc, ValueRef::try_from(value)?);
+        let symbol = |value: crate::layout::Checked<ValueRef, 2>| self.symbol(doc, value.get()?);
         let [first, second, third] = check.args.map(symbol);
-        let delegate = if kind == CheckKind::Delegates { symbol(check.delegate())? } else { Symbol::Opaque };
+        let delegate = if kind == CheckKind::Delegates { self.symbol(doc, check.delegate()?)? } else { Symbol::Opaque };
 
         // A `Closes` is an outflow with no bound.
         Ok(match kind {

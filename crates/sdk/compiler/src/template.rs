@@ -43,7 +43,7 @@ pub fn compile_template(node: &Node<'_>, names: &Names<'_>, sink: &mut Sink) -> 
             TemplatePart::Reference(reference) => {
                 let resolved = names.resolve(*reference, &node.pointer, sink)?;
 
-                match intents_spec::ValueRef::try_from(resolved.value).and_then(Placeholder::try_from) {
+                match Placeholder::try_from(resolved.value) {
                     Ok(placeholder) => Some(placeholder.to_string()),
                     Err(_) => {
                         sink.push(

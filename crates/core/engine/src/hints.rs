@@ -3,7 +3,7 @@
 //! hint selects the implementation, and an intent that breaks it is refused before any simulation.
 
 use intents_spec::wire::AppliesV1;
-use intents_spec::{Address, AppliesKind, ValueRef};
+use intents_spec::{Address, AppliesKind};
 
 use crate::documents::Documents;
 use crate::resolve::Addresses;
@@ -46,7 +46,7 @@ impl Documents<'_> {
         for (applies, index) in self.implementation.applies()?.iter().zip(0u8..) {
             let Some(check) = AccountCheck::of(AppliesKind::try_from(applies.kind)?) else { continue };
 
-            let address = match context.address(ValueRef::try_from(applies.value)?) {
+            let address = match context.address(applies.value.get()?) {
                 Ok(address) => address,
                 Err(EngineError::Unresolved { .. }) => continue,
                 Err(error) => return Err(error),
