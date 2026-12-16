@@ -1,7 +1,7 @@
 use anchor_lang::prelude::*;
 
 use crate::error::RegistryError;
-use crate::intent_args::{EncodedNestedIntents, LabelHints};
+use crate::intent_args::{AccountCount, EncodedNestedIntents, LabelHints};
 use crate::state::index::{ImplementationIndex, InterfaceIndex};
 use crate::state::version::{ImplementationVersion, InterfaceVersion};
 use crate::verify::{self, SegmentLayout, UncheckedOutputs};
@@ -34,12 +34,12 @@ pub struct BeginInnerIntentArgs<'a> {
     pub builder_bumps: &'a [u8],
     pub layout: SegmentLayout,
     /// The implementation's table and a builder's last round, which start the remaining accounts.
-    pub chain_len: u8,
+    pub chain_len: AccountCount,
     /// `intents_spec::builder::IndexedInstructions`, which the calling program runs.
     pub instructions: &'a [u8],
     pub nested: EncodedNestedIntents<'a>,
     /// The program data accounts that end the accounts, which approve the builder's pin.
-    pub builder_program_data: u8,
+    pub builder_program_data: AccountCount,
     /// `None` costs one byte when a text prints no label, and a v1 transaction has few bytes to
     /// spare.
     pub labels: Option<LabelHints<'a>>,

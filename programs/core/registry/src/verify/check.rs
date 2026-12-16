@@ -481,9 +481,8 @@ impl CheckPayers {
 
 fn parts<'v>(passed: &'v [AccountView], args: &BeginInnerIntentArgs<'v>) -> Result<Parts<'v>> {
     let layout = &args.layout;
-    let chain_len = usize::from(args.chain_len);
-    let guarded_end =
-        chain_len.checked_add(usize::from(layout.guarded_accounts)).ok_or(ProgramError::ArithmeticOverflow)?;
+    let chain_len = args.chain_len.count();
+    let guarded_end = chain_len.checked_add(layout.guarded_accounts.count()).ok_or(ProgramError::ArithmeticOverflow)?;
     let built = IndexedInstructions::parse(args.instructions)
         .map_err(|_| RegistryError::WrongInstruction)?
         .collect::<core::result::Result<Vec<_>, _>>()
@@ -494,7 +493,7 @@ fn parts<'v>(passed: &'v [AccountView], args: &BeginInnerIntentArgs<'v>) -> Resu
     span::refuse_intent_checks(&span)?;
 
     Ok(Parts {
-        chain: passed.get(..chain_len).ok_or(RegistryError::WrongRecipeAccount)?,
+        chain: args.chain_len.first(passed).ok_or(RegistryError::WrongRecipeAccount)?,
         guarded: passed.get(chain_len..guarded_end).ok_or(RegistryError::WrongGuardedAccounts)?,
         built,
         span,

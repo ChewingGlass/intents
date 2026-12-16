@@ -2,7 +2,7 @@ use anchor_lang::prelude::*;
 use intents_spec::registry::scratch::INTENT_SCRATCH_SEED;
 
 use crate::error::RegistryError;
-use crate::intent_args::{BuilderRole, EncodedNestedIntents};
+use crate::intent_args::{AccountCount, BuilderRole, EncodedNestedIntents};
 use crate::state::index::{ImplementationIndex, InterfaceIndex};
 use crate::state::version::{ImplementationVersion, InterfaceVersion};
 use crate::verify::{self, SegmentLayout};
@@ -45,7 +45,7 @@ pub struct BeginIntentArgs<'a> {
     pub layout: SegmentLayout,
     pub nested: EncodedNestedIntents<'a>,
     /// The program data accounts that end the accounts, which approve the builder's pin.
-    pub builder_program_data: u8,
+    pub builder_program_data: AccountCount,
 }
 
 pub fn begin_intent(ctx: &mut Context<BeginIntent>, args: BeginIntentArgs<'_>) -> Result<()> {

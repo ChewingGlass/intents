@@ -28,16 +28,56 @@ impl BuilderRole {
     }
 }
 
+/// A number of passed accounts that form one run, such as the accounts of a witness.
+#[repr(transparent)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, AnchorSerialize, AnchorDeserialize, IdlType)]
+pub struct AccountCount {
+    count: u8,
+}
+
+impl AccountCount {
+    pub const fn new(count: u8) -> Self {
+        Self { count }
+    }
+
+    pub fn count(self) -> usize {
+        usize::from(self.count)
+    }
+
+    /// The run at the start of `accounts`, or `None` when `accounts` is shorter.
+    pub fn first<T>(self, accounts: &[T]) -> Option<&[T]> {
+        accounts.get(..self.count())
+    }
+}
+
+/// The position of one account in a run of passed accounts.
+#[repr(transparent)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, AnchorSerialize, AnchorDeserialize, IdlType)]
+pub struct AccountSlot {
+    position: u8,
+}
+
+impl AccountSlot {
+    pub const fn new(position: u8) -> Self {
+        Self { position }
+    }
+
+    /// The account at this position of `accounts`, or `None` when `accounts` is shorter.
+    pub fn of<T>(self, accounts: &[T]) -> Option<&T> {
+        accounts.get(usize::from(self.position))
+    }
+}
+
 /// The witness of one intent output: the intent that builds the instructions that the output
 /// binds. Its accounts are the two indexes, the two versions, the implementation's table and a
 /// builder's last round, then any other account that its instructions or its message name.
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
 pub struct WitnessArgsV1<'a> {
-    pub accounts_len: u8,
+    pub accounts_len: AccountCount,
     /// The implementation's table and a builder's last round, after the versions.
-    pub chain_len: u8,
+    pub chain_len: AccountCount,
     /// The rent payer's position in the accounts after the versions.
-    pub rent_payer: u8,
+    pub rent_payer: AccountSlot,
     /// The intent in its compact binary form.
     pub intent: &'a [u8],
     /// Each output in borsh, in interface order.
@@ -105,4 +145,6 @@ impl<'a> EncodedNestedIntents<'a> {
 const _: () = {
     assert!(size_of::<BuilderRole>() == 1);
     assert!(size_of::<LabelEntryIndex>() == 2);
+    assert!(size_of::<AccountCount>() == 1);
+    assert!(size_of::<AccountSlot>() == 1);
 };

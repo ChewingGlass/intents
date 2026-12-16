@@ -133,7 +133,7 @@ impl Published {
             builder_bumps: &[],
             layout,
             nested: registry::intent_args::EncodedNestedIntents::NONE,
-            builder_program_data: 0,
+            builder_program_data: registry::intent_args::AccountCount::new(0),
         };
         let data = anchor_lang::InstructionData::data(&registry::instruction::BeginIntent { args });
 
@@ -158,7 +158,13 @@ pub fn unguarded(svm: &LiteSVM, built: u8, rent_cap: u64) -> SegmentLayout {
     let now = data.get(32..40).and_then(|timestamp| timestamp.try_into().ok()).map_or(0, i64::from_le_bytes);
     let expires_at = u64::try_from(now).unwrap_or(0).saturating_add(intents_compiler::DEFAULT_VALID_FOR_SECONDS);
 
-    SegmentLayout { rent_cap, guarded_accounts: 0, built, asserted: false, expires_at }
+    SegmentLayout {
+        rent_cap,
+        guarded_accounts: registry::intent_args::AccountCount::new(0),
+        built,
+        asserted: false,
+        expires_at,
+    }
 }
 
 /// The number of instructions of a plan with no onchain checks, which holds only the built ones.

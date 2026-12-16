@@ -22,7 +22,7 @@ use intents_render::{intent_outputs, Column, MessagePart, Name, NestedChecks, Va
 use intents_spec::builder::IndexedInstructions;
 
 use crate::error::RegistryError;
-use crate::intent_args::{EncodedNestedIntents, StatedArgsV1, WitnessArgsV1};
+use crate::intent_args::{AccountCount, EncodedNestedIntents, StatedArgsV1, WitnessArgsV1};
 use crate::state::spec_address;
 use crate::verify::chain::PassedAccounts;
 use crate::verify::check::{not_rendered, publisher};
@@ -70,17 +70,17 @@ impl<'a> Witnesses<'a> {
     pub fn split(
         passed: &'a [AccountView],
         nested: EncodedNestedIntents<'a>,
-        builder_program_data: u8,
+        builder_program_data: AccountCount,
         scope: Option<&'a Scope<'a>>,
     ) -> Result<Self> {
         let nested = nested.decode().map_err(|_| RegistryError::WrongWitness)?;
-        let ordinary =
-            passed.len().checked_sub(usize::from(builder_program_data)).ok_or(RegistryError::WrongWitness)?;
+        let ordinary = passed.len().checked_sub(builder_program_data.count()).ok_or(RegistryError::WrongWitness)?;
         let (passed, program_data) = passed.split_at(ordinary);
         let stated_build = stated_build(nested.stated)?;
-        let nested_accounts = nested.witnesses.iter().try_fold(stated_indexes(nested.stated), |total, witness| {
-            total.checked_add(usize::from(witness.accounts_len))
-        });
+        let nested_accounts = nested
+            .witnesses
+            .iter()
+            .try_fold(stated_indexes(nested.stated), |total, witness| total.checked_add(witness.accounts_len.count()));
         let own_len =
             nested_accounts.and_then(|total| passed.len().checked_sub(total)).ok_or(RegistryError::WrongWitness)?;
         let (own, mut rest) = passed.split_at(own_len);
@@ -88,7 +88,7 @@ impl<'a> Witnesses<'a> {
             .witnesses
             .into_iter()
             .map(|args| {
-                let (accounts, tail) = rest.split_at(usize::from(args.accounts_len));
+                let (accounts, tail) = rest.split_at(args.accounts_len.count());
                 rest = tail;
 
                 Witness { args, accounts }
@@ -186,7 +186,7 @@ impl Witness<'_> {
         else {
             return Err(RegistryError::WrongWitness.into());
         };
-        let rent_payer = rest.get(usize::from(args.rent_payer)).ok_or(RegistryError::WrongWitness)?;
+        let rent_payer = args.rent_payer.of(rest).ok_or(RegistryError::WrongWitness)?;
         let built = IndexedInstructions::parse(args.instructions)
             .map_err(|_| RegistryError::WrongWitness)?
             .collect::<core::result::Result<Vec<_>, _>>()
@@ -197,7 +197,7 @@ impl Witness<'_> {
             bumps: args.bumps,
             builder_bumps: args.builder_bumps,
             fixed: [interface_index, implementation_index, interface_version, implementation_version],
-            chain: rest.get(..usize::from(args.chain_len)).ok_or(RegistryError::WrongWitness)?,
+            chain: args.chain_len.first(rest).ok_or(RegistryError::WrongWitness)?,
         };
 
         let span = span::from_indexed(&built, rest)?;

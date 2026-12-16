@@ -44,6 +44,7 @@ use intents_spec::{Address as SpecAddress, Intent, IntentOptions, RecipeKind};
 
 use crate::error::RegistryError;
 use crate::instructions::{BeginIntent, BeginIntentArgs};
+use crate::intent_args::AccountCount;
 use crate::state::scratch::{NewScratch, PdaScratch, ScratchContents};
 use crate::state::spec_address;
 use chain::PassedAccounts;
@@ -65,7 +66,7 @@ pub struct SegmentLayout {
     /// The most that the rent payer spends on new accounts in the segment.
     pub rent_cap: u64,
     /// The guarded accounts, which end the accounts of the instruction.
-    pub guarded_accounts: u8,
+    pub guarded_accounts: AccountCount,
     /// The instructions after the begin call that it checks.
     pub built: u8,
     /// Whether the begin call writes guards that `end_intent` evaluates. It must be the intent's
@@ -107,7 +108,7 @@ pub fn begin_intent(
 
     let layout = args.layout;
     let implementation_len =
-        passed.len().checked_sub(usize::from(layout.guarded_accounts)).ok_or(RegistryError::WrongGuardedAccounts)?;
+        passed.len().checked_sub(layout.guarded_accounts.count()).ok_or(RegistryError::WrongGuardedAccounts)?;
     let (implementation, guarded) = passed.split_at(implementation_len);
     let chain = PassedAccounts::borrow(implementation)?;
     resolve(&mut recipe, &chain)?;
