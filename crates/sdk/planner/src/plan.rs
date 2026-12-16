@@ -86,7 +86,7 @@ pub(crate) fn kept_outputs(interface: &intents_spec::Interface<'_>, outputs: &[u
         .iter()
         .zip(0u8..)
         .filter_map(|(output, index)| {
-            let kind = interface.output_kind(index).ok()??;
+            let kind = interface.output_kind(intents_spec::Index::new(index)).ok()??;
             let name = String::from_utf8_lossy(interface.text(output.name).ok()?).into_owned();
             let value = values.get(&name)?.as_str()?.to_owned();
 

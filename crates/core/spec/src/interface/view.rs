@@ -2,9 +2,10 @@
 use super::wire::InputOrOutput;
 use super::InterfaceDoc;
 use crate::document::{DocumentView, NamedPart, RecipePart};
-use crate::template::{Template, TemplateScope};
 #[cfg(not(target_os = "solana"))]
-use crate::Index;
+use crate::layout::Inputs;
+use crate::layout::{Index, Outputs};
+use crate::template::{Template, TemplateScope};
 use crate::{Address, BaseType, DocumentIdV1, SpecError, Text, ValueRef};
 
 /// What places the decimal point of an `amount` display: the decimals of a `mint` value, or a `u8`
@@ -53,14 +54,14 @@ impl<'a> Interface<'a> {
 
     /// The kind of the suggestions for input `input`, such as `mint`.
     #[cfg(not(target_os = "solana"))]
-    pub fn input_kind(&self, input: u8) -> Result<Option<&'a str>, SpecError> {
-        self.kind_of(InputOrOutput::Input(Index::new(input)))
+    pub fn input_kind(&self, input: Index<Inputs>) -> Result<Option<&'a str>, SpecError> {
+        self.kind_of(InputOrOutput::Input(input))
     }
 
     /// The label kind of output `output`, such as `multisig`.
     #[cfg(not(target_os = "solana"))]
-    pub fn output_kind(&self, output: u8) -> Result<Option<&'a str>, SpecError> {
-        self.kind_of(InputOrOutput::Output(Index::new(output)))
+    pub fn output_kind(&self, output: Index<Outputs>) -> Result<Option<&'a str>, SpecError> {
+        self.kind_of(InputOrOutput::Output(output))
     }
 
     #[cfg(not(target_os = "solana"))]
@@ -71,8 +72,8 @@ impl<'a> Interface<'a> {
     }
 
     /// The mint of output `index`'s `amount` display, or `ValueRef::None` when it has none.
-    pub fn output_amount_mint(&self, index: u8) -> Result<ValueRef, SpecError> {
-        self.outputs()?.get(usize::from(index)).ok_or(SpecError::BadIndex)?.amount_mint()
+    pub fn output_amount_mint(&self, index: Index<Outputs>) -> Result<ValueRef, SpecError> {
+        self.entry(index)?.amount_mint()
     }
 
     /// The unit of an `amount` display, by the type of the input or output that it names. A display

@@ -228,7 +228,7 @@ impl<'r, C: Chain> Values<'r, '_, C> {
     pub fn output_amount_mint(&self, output: u8) -> Result<Option<Address>, RenderError> {
         let interface = self.recipe.interface();
 
-        match interface.amount_unit(interface.output_amount_mint(output)?)? {
+        match interface.amount_unit(interface.output_amount_mint(intents_spec::Index::new(output))?)? {
             AmountUnit::Mint(mint) => self.address(mint).map(Some),
             AmountUnit::None | AmountUnit::Decimals(_) => Ok(None),
         }

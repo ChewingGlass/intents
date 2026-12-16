@@ -178,7 +178,9 @@ fn checked_rent_payer(interface: &Interface<'_>, intent: &str) -> Result<Option<
     let outputs = interface.outputs()?;
     let names = outputs.iter().map(|output| interface.text(output.name)).collect::<Result<Vec<_>, _>>()?;
     let Some(index) = names.iter().position(|name| *name == intent.as_bytes()) else { return Ok(None) };
-    let Some(check) = interface.intent_check(u8::try_from(index).map_err(|_| SpecError::BadIndex)?)? else {
+    let Some(check) =
+        interface.intent_check(intents_spec::Index::new(u8::try_from(index).map_err(|_| SpecError::BadIndex)?))?
+    else {
         return Ok(None);
     };
     let payer = names.get(usize::from(check.rent_payer)).ok_or(SpecError::BadIndex)?;

@@ -51,7 +51,8 @@ impl<'d> Defaults<'d> {
 
     /// The input has a default, but the signer does not read the input, so the intent states it.
     pub(crate) fn has_unprinted_default(&self, index: u8) -> bool {
-        matches!(self.interface.input_source(index), Ok(Some(InputSource::Default { .. }))) && !self.signer_reads(index)
+        matches!(self.interface.input_source(intents_spec::Index::new(index)), Ok(Some(InputSource::Default { .. })))
+            && !self.signer_reads(index)
     }
 
     fn signer_reads(&self, index: u8) -> bool {
@@ -62,7 +63,10 @@ impl<'d> Defaults<'d> {
     /// `depth` bounds a chain of defaults that name other defaults, so a cycle ends.
     fn default_payload(&self, index: u8, depth: usize) -> Option<Vec<u8>> {
         let depth = depth.checked_sub(1)?;
-        let Ok(Some(InputSource::Default { value, .. })) = self.interface.input_source(index) else { return None };
+        let Ok(Some(InputSource::Default { value, .. })) = self.interface.input_source(intents_spec::Index::new(index))
+        else {
+            return None;
+        };
 
         if !self.signer_reads(index) {
             return None;

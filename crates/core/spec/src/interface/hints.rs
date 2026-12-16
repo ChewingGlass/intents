@@ -79,7 +79,10 @@ impl Interface<'_> {
             position,
             rank,
             value_type: input.value_type()?,
-            filled_by_read: matches!(self.input_source(position)?, Some(super::InputSource::From { .. })),
+            filled_by_read: matches!(
+                self.input_source(crate::Index::new(position))?,
+                Some(super::InputSource::From { .. })
+            ),
             bound_rank: bound_rank(self.post_conditions()?, position),
         }))
     }

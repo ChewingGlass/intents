@@ -60,7 +60,7 @@ pub(super) fn input_source(
     input: u8,
     names: &Names<'_>,
 ) -> Result<Option<(&'static str, Value)>, DecompileError> {
-    let Some(source) = interface.input_source(input)? else { return Ok(None) };
+    let Some(source) = interface.input_source(intents_spec::Index::new(input))? else { return Ok(None) };
 
     Ok(Some(match source {
         InputSource::New(_) => ("new", Value::Bool(true)),
@@ -88,7 +88,7 @@ pub(super) fn witness_source(
     interface: &Interface<'_>,
     output: u8,
 ) -> Result<Option<OutputReferences>, DecompileError> {
-    let Some(source) = interface.witness_source(output)? else { return Ok(None) };
+    let Some(source) = interface.witness_source(intents_spec::Index::new(output))? else { return Ok(None) };
     let read = interface.reads()?.get(usize::from(source.read)).ok_or(SpecError::BadIndex)?;
     let read_name = utf8(interface.text(read.name)?)?;
     let intent = format!("{{reads.{read_name}.outputs.{}}}", utf8(interface.text(source.intent)?)?);
@@ -97,7 +97,7 @@ pub(super) fn witness_source(
 }
 
 pub(super) fn intent_check(interface: &Interface<'_>, output: u8) -> Result<Option<OutputReferences>, DecompileError> {
-    let Some(check) = interface.intent_check(output)? else { return Ok(None) };
+    let Some(check) = interface.intent_check(intents_spec::Index::new(output))? else { return Ok(None) };
     let outputs = interface.outputs()?;
     let reference = |index: Index<Outputs>| {
         let output = outputs.get(usize::from(index)).ok_or(SpecError::BadIndex)?;

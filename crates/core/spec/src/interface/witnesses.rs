@@ -30,8 +30,8 @@ const _: () = assert!(core::mem::align_of::<WitnessSourceV1>() == 1);
 #[cfg(not(target_os = "solana"))]
 impl<'a> Interface<'a> {
     /// The source of the witness of output `output`, or `None` when the caller states it.
-    pub fn witness_source(&self, output: u8) -> Result<Option<&'a WitnessSourceV1>, SpecError> {
-        Ok(self.witness_sources()?.iter().find(|source| u8::from(source.output) == output))
+    pub fn witness_source(&self, output: Index<Outputs>) -> Result<Option<&'a WitnessSourceV1>, SpecError> {
+        Ok(self.witness_sources()?.iter().find(|source| source.output == output))
     }
 
     /// Each source names an intent output once, and a read of this interface by index. The name is

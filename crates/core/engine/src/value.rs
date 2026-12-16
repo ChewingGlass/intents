@@ -252,7 +252,7 @@ impl<'r, C: Chain> Context<'r, C> {
     /// encoding states an `applies` hint that it is present.
     fn input(&self, value: ValueRef, encoding: Encoding) -> Result<Bytes<'r>, EngineError> {
         let held = self.documents.input(value)?;
-        let value_type = held.declaration.value_type()?;
+        let value_type = held.value_type;
 
         if encoding == Encoding::Borsh {
             return Ok(Bytes::borrowed(held.bytes));

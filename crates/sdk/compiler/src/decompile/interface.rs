@@ -21,7 +21,12 @@ pub fn decompile_interface(bytes: &[u8], organizations: &Organizations) -> Resul
             let unit = interface.amount_unit(input.amount_mint()?)?;
             let source = super::sources::input_source(&interface, index, &names)?;
 
-            input_entry(input, name, Described { kind: interface.input_kind(index)?, unit, source }, &names)
+            input_entry(
+                input,
+                name,
+                Described { kind: interface.input_kind(intents_spec::Index::new(index))?, unit, source },
+                &names,
+            )
         })
         .collect::<Result<_, _>>()?;
     let suggestions = Some(*interface.suggestions_owner())
@@ -39,8 +44,9 @@ pub fn decompile_interface(bytes: &[u8], organizations: &Organizations) -> Resul
         .zip(&names.outputs)
         .zip(0u8..)
         .map(|((output, name), index)| {
-            let unit = interface.amount_unit(interface.output_amount_mint(index)?)?;
-            let described = Described { kind: interface.output_kind(index)?, unit, source: None };
+            let unit = interface.amount_unit(interface.output_amount_mint(intents_spec::Index::new(index))?)?;
+            let described =
+                Described { kind: interface.output_kind(intents_spec::Index::new(index))?, unit, source: None };
             let witness = super::sources::witness_source(&interface, index)?;
             let references =
                 witness.map_or_else(|| super::sources::intent_check(&interface, index), |found| Ok(Some(found)))?;

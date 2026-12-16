@@ -131,9 +131,9 @@ impl Build {
         let stated = ValueType { base: BaseType::StatedIntent, array: false };
         let intent = self.read_output_reference(from, stated, reads)?;
         let read = reads.get(usize::from(intent.read))?.interface;
-        let checked = Interface::parse(&read.bytes)
-            .ok()
-            .and_then(|view| view.intent_check(u8::try_from(intent.position_in_read).ok()?).ok().flatten());
+        let checked = Interface::parse(&read.bytes).ok().and_then(|view| {
+            view.intent_check(intents_spec::Index::new(u8::try_from(intent.position_in_read).ok()?)).ok().flatten()
+        });
 
         if checked.is_none() {
             self.sink.push(

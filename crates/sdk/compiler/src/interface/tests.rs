@@ -99,10 +99,10 @@ fn compiles_reads_and_input_sources() {
     assert_eq!(interface.text(read.interface.name).unwrap(), b"token.transfer.quote");
     assert_eq!(interface.read_inputs(read).unwrap().len(), 2);
     assert!(matches!(
-        interface.input_source(4),
+        interface.input_source(intents_spec::Index::new(4)),
         Ok(Some(intents_spec::InputSource::Default { value: intents_spec::ValueRef::Literal(_), .. }))
     ));
-    assert_eq!(interface.input_source(0), Ok(None));
+    assert_eq!(interface.input_source(intents_spec::Index::new(0)), Ok(None));
 }
 
 #[test]
@@ -111,7 +111,7 @@ fn a_read_input_default_compiles_in_the_read_interface() {
     let interface = Interface::parse(&compiled).unwrap();
 
     assert!(interface.is_read());
-    assert!(interface.input_source(2).unwrap().is_some());
+    assert!(interface.input_source(intents_spec::Index::new(2)).unwrap().is_some());
 }
 
 #[test]
@@ -234,7 +234,7 @@ const STORED_INTENT: &str = r#"{
 fn a_reads_intent_output_states_what_it_builds() {
     let compiled = compile_interface(STORED_INTENT, &publishers()).unwrap();
     let interface = Interface::parse(&compiled.bytes).unwrap();
-    let check = interface.intent_check(0).unwrap().unwrap();
+    let check = interface.intent_check(intents_spec::Index::new(0)).unwrap().unwrap();
 
     assert_eq!([check.output, check.builds, check.rent_payer].map(u8::from), [0, 2, 1]);
 }

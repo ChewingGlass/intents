@@ -88,12 +88,8 @@ impl SourcedInputV1 {
 impl<'a> Interface<'a> {
     /// The source of input `input`, or `None` when the person states it.
     #[cfg(not(target_os = "solana"))]
-    pub fn input_source(&self, input: u8) -> Result<Option<InputSource>, SpecError> {
-        self.input_sources()?
-            .iter()
-            .find(|entry| u8::from(entry.input) == input)
-            .map(|entry| entry.source.get())
-            .transpose()
+    pub fn input_source(&self, input: Index<Inputs>) -> Result<Option<InputSource>, SpecError> {
+        self.input_sources()?.iter().find(|entry| entry.input == input).map(|entry| entry.source.get()).transpose()
     }
 
     /// Each reference resolves, each name is text, and each value fits the input it fills. A read

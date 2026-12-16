@@ -31,8 +31,8 @@ const _: () = assert!(core::mem::align_of::<IntentCheckV1>() == 1);
 #[cfg(not(target_os = "solana"))]
 impl<'a> Interface<'a> {
     /// The check of output `output`, or `None` when the interface states none.
-    pub fn intent_check(&self, output: u8) -> Result<Option<&'a IntentCheckV1>, SpecError> {
-        Ok(self.intent_checks()?.iter().find(|check| u8::from(check.output) == output))
+    pub fn intent_check(&self, output: Index<Outputs>) -> Result<Option<&'a IntentCheckV1>, SpecError> {
+        Ok(self.intent_checks()?.iter().find(|check| check.output == output))
     }
 
     /// Only a read states checks. Each names a stated intent output once, a `bytes` output, and an

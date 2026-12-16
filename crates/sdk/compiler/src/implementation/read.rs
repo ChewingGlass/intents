@@ -66,7 +66,7 @@ mod tests {
         let interface = Interface::parse(&interface).unwrap();
 
         assert!(interface.is_read());
-        assert_eq!(interface.output_amount_mint(0), Ok(ValueRef::Input(Index::new(1))));
+        assert_eq!(interface.output_amount_mint(intents_spec::Index::new(0)), Ok(ValueRef::Input(Index::new(1))));
         assert_eq!(implementation.recipe(), Ok(RecipeKind::Read));
         assert_eq!(implementation.computed_outputs().unwrap(), [3]);
         assert!(matches!(

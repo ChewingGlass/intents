@@ -91,7 +91,7 @@ impl<'r, C: Chain> Context<'r, C> {
             ValueRef::Input(_) | ValueRef::ImplementationInput(_) => {
                 let input = self.documents.input(value)?;
 
-                scalar(input.declaration.value_type()?, input.present().ok_or(EngineError::Compute)?)
+                scalar(input.value_type, input.present().ok_or(EngineError::Compute)?)
             }
             ValueRef::ImplementationLiteral(literal) => {
                 let literal = self.documents.implementation.entry(literal)?;
@@ -138,7 +138,7 @@ impl<'r, C: Chain> Context<'r, C> {
         }
 
         let input = self.documents.input(reference)?;
-        let value_type = input.declaration.value_type()?;
+        let value_type = input.value_type;
 
         if value_type.array || !matches!(value_type.base, BaseType::String | BaseType::Bytes) {
             return Err(EngineError::Compute);

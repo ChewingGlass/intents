@@ -154,7 +154,7 @@ fn stated_outputs<'o>(interface: &Interface<'_>, values: &[&'o [u8]]) -> Result<
             continue;
         }
 
-        let claim = match interface.intent_check(index)? {
+        let claim = match interface.intent_check(intents_spec::Index::new(index))? {
             Some(check) => {
                 let hash =
                     value(check.builds.into())?.get(LENGTH_PREFIX..).and_then(|bytes| <[u8; 32]>::try_from(bytes).ok());
