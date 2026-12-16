@@ -121,9 +121,8 @@ struct Document<'d> {
     flags: intents_spec::wire::InterfaceFlags,
     /// The owner and the name of the labels list that suggests input values.
     suggestions: Option<&'d Suggestion>,
-    /// The kind of each input that names one, by the input's index, then of each output that names
-    /// one, by its index with `OUTPUT_KIND` set.
-    input_kinds: &'d [(u8, String)],
+    /// The kind of each input that names one, then of each output that names one.
+    input_kinds: &'d [(intents_spec::wire::InputOrOutput, String)],
     sources: &'d sources::SourceTables,
     intent_checks: &'d [IntentCheckV1],
     keywords: &'d [String],

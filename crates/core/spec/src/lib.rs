@@ -128,13 +128,13 @@ pub mod wire {
         AccountV1, AppliesV1, DocumentRefV1, ImplementationDocV1, InstructionV1, OutputBindingV1, SegmentV1,
         ShieldedV1, StepInputV1, StepV1,
     };
-    pub use crate::implementation::{ComputeNodeV1, NameV1, ReadBindingV1};
+    pub use crate::implementation::{ComputeNodeV1, ImplementationInputKindV1, NameV1, ReadBindingV1};
     pub use crate::implementation::{EventFieldV1, EventFilterV1, EventTypeV1, EventV1, LandedV1, OutcomeV1};
     pub use crate::intent::IntentDocV1;
     pub use crate::interface::{Display, InputFlags, InterfaceFlags, OutputFlags};
     pub use crate::interface::{
-        InputKindV1, InputV1, InterfaceDoc, InterfaceReadV1, LandedOutputV1, OutputV1, ReadInputV1, SourcedInputV1,
-        OUTPUT_KIND,
+        InputKindV1, InputOrOutput, InputV1, InterfaceDoc, InterfaceReadV1, LandedOutputV1, OutputV1, ReadInputV1,
+        SourcedInputV1,
     };
     pub use crate::interface::{IntentCheckV1, WitnessSourceV1};
     pub use crate::layout::{Index, Range, Table, Text};

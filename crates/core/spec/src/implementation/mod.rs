@@ -38,6 +38,7 @@ pub use derived::{DerivedStepIntent, StepVersions};
 pub use flow::{DeclaredFlowTier, DocumentRefV1, StepInputV1, StepV1};
 #[cfg(not(target_os = "solana"))]
 pub use guarantees::{check_flow_guarantees, FlowDocuments, GuaranteeError, StepDocuments};
+pub use inputs::ImplementationInputKindV1;
 pub use landed::{EventFieldV1, EventFilterV1, EventTypeV1, EventV1, LandedV1, OutcomeV1, PATH_SEPARATOR};
 #[cfg(not(target_os = "solana"))]
 pub use landed::{EventLayout, EventTypeKind, LandedKind, LandedSource};

@@ -2,7 +2,7 @@
 
 use bytemuck::{CheckedBitPattern, NoUninit, Pod, Zeroable};
 
-use crate::layout::{wire_flags, Checked, Zero, Zero2};
+use crate::layout::{wire_flags, Checked, Index, Inputs, Outputs, Zero, Zero2};
 use crate::{SpecError, Text, ValueRef, ValueType};
 
 wire_flags! {
@@ -198,17 +198,24 @@ impl OutputV1 {
     }
 }
 
-/// The kind of the suggestions for one input, such as `kamino.vault`, or the kind of one output.
+/// The kind of the suggestions for one input, such as `kamino.vault`, or the kind of one output,
+/// such as a multisig that the intent creates.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
 pub struct InputKindV1 {
-    /// The input, or the output with [`OUTPUT_KIND`] set.
-    pub input: u8,
+    pub of: Checked<InputOrOutput, 2>,
     pub kind: Text,
 }
 
-/// Marks an `InputKindV1` that names an output, such as a multisig that the intent creates.
-pub const OUTPUT_KIND: u8 = 0x80;
+/// An input or an output of the interface.
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, CheckedBitPattern, NoUninit)]
+pub enum InputOrOutput {
+    Input(Index<Inputs>) = 0,
+    Output(Index<Outputs>) = 1,
+}
+
+const _: () = assert!(core::mem::size_of::<InputOrOutput>() == 2);
 
 impl LandedOutputV1 {
     pub fn value_type(&self) -> Result<ValueType, SpecError> {
@@ -231,7 +238,7 @@ mod tests {
         assert_eq!(size_of::<InputV1>(), 10);
         assert_eq!(size_of::<OutputV1>(), 10);
         assert_eq!(size_of::<LandedOutputV1>(), 9);
-        assert_eq!(size_of::<InputKindV1>(), 5);
+        assert_eq!(size_of::<InputKindV1>(), 6);
     }
 
     #[test]

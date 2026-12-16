@@ -99,7 +99,7 @@ impl Build {
         let kinds: Vec<InputKindV1> = document
             .input_kinds
             .iter()
-            .map(|(input, kind)| InputKindV1 { input: *input, kind: self.pool.add(kind.as_bytes()) })
+            .map(|(of, kind)| InputKindV1 { of: (*of).into(), kind: self.pool.add(kind.as_bytes()) })
             .collect();
         let (owner, name) = match document.suggestions {
             Some(suggestion) => (Address(suggestion.owner), self.pool.add(suggestion.name.as_bytes())),

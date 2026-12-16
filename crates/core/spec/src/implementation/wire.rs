@@ -8,8 +8,8 @@ use crate::code::wire_code;
 use crate::layout::{Accounts, Index, InstructionAccounts, Range, Segments};
 use crate::wire::{
     AccountKindV1, AuthorityV1, ComputeNodeV1, EventFieldV1, EventFilterV1, EventTypeV1, EventV1, FunderSlotV1,
-    InputKindV1, InputV1, LandedV1, LiteralV1, NameV1, OutcomeV1, PostConditionV1, ReadBindingV1, ReadInputV1,
-    SourcedInputV1, StepInputV1, StepV1,
+    ImplementationInputKindV1, InputV1, LandedV1, LiteralV1, NameV1, OutcomeV1, PostConditionV1, ReadBindingV1,
+    ReadInputV1, SourcedInputV1, StepInputV1, StepV1,
 };
 use crate::{Address, DocumentHeaderV1, DocumentIdV1, PoolRefV1, Table, Text, ValueRef};
 
@@ -190,7 +190,7 @@ pub struct ImplementationDocV1 {
     pub authorities: Table<AuthorityV1>,
     pub stated_signers: StatedSignersV1,
     pub own_inputs: Table<InputV1>,
-    pub own_input_kinds: Table<InputKindV1>,
+    pub own_input_kinds: Table<ImplementationInputKindV1>,
     pub own_input_sources: Table<SourcedInputV1>,
     /// The inputs of every read binding, as each binding's range names them.
     pub read_inputs: Table<ReadInputV1>,

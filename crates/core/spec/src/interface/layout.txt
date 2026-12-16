@@ -11,7 +11,7 @@
  102   3 input_sources: table of SourcedInputV1 (8 bytes), max 32
  105  32 suggestions_owner: value, hint
  137   4 suggestions_name: text, max 256 bytes, hint
- 141   3 input_kinds: table of InputKindV1 (5 bytes), max 32, hint
+ 141   3 input_kinds: table of InputKindV1 (6 bytes), max 32, hint
  144   3 landed_outputs: table of LandedOutputV1 (9 bytes), max 32, hint
  147   3 reads: table of InterfaceReadV1 (80 bytes), max 8, hint
  150   3 read_inputs: table of ReadInputV1 (6 bytes), max 32, owned by InterfaceReadV1::inputs, hint

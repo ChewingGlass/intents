@@ -7,15 +7,29 @@
 //! `ValueRef::ImplementationInput` names one by its place in the implementation's table, so a
 //! later interface minor that adds an input moves no implementation input.
 
+use bytemuck::{Pod, Zeroable};
+
 use super::view::Implementation;
 use super::wire::RecipeKind;
+use crate::layout::{ImplementationInputs, Index};
 #[cfg(not(target_os = "solana"))]
 use crate::{
     counts::{check_index, Counts},
-    input_checks::{check_input_kinds, check_one_source_each},
-    InputKindV1, InputSource, SourcedInputV1,
+    input_checks::{check_implementation_input_kinds, check_one_source_each},
+    InputSource, SourcedInputV1,
 };
-use crate::{BaseType, InputFlags, InputV1, Placeholder, SpecError};
+use crate::{BaseType, InputFlags, InputV1, Placeholder, SpecError, Text};
+
+/// The kind of the suggestions for implementation input `input`, such as `pool`.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
+pub struct ImplementationInputKindV1 {
+    pub input: Index<ImplementationInputs>,
+    pub kind: Text,
+}
+
+const _: () = assert!(core::mem::size_of::<ImplementationInputKindV1>() == 5);
+const _: () = assert!(core::mem::align_of::<ImplementationInputKindV1>() == 1);
 
 impl<'a> Implementation<'a> {
     /// The inputs that the implementation declares, in order. An intent holds them after the
@@ -25,7 +39,7 @@ impl<'a> Implementation<'a> {
     }
 
     #[cfg(not(target_os = "solana"))]
-    pub fn implementation_input_kinds(&self) -> Result<&'a [InputKindV1], SpecError> {
+    pub fn implementation_input_kinds(&self) -> Result<&'a [ImplementationInputKindV1], SpecError> {
         self.table(self.fixed().own_input_kinds)
     }
 
@@ -33,7 +47,7 @@ impl<'a> Implementation<'a> {
     #[cfg(not(target_os = "solana"))]
     pub fn implementation_input_kind(&self, input: u8) -> Result<Option<&'a str>, SpecError> {
         let kinds = self.implementation_input_kinds()?;
-        let Some(entry) = kinds.iter().find(|entry| entry.input == input) else { return Ok(None) };
+        let Some(entry) = kinds.iter().find(|entry| u8::from(entry.input) == input) else { return Ok(None) };
 
         core::str::from_utf8(self.text(entry.kind)?).map(Some).map_err(|_| SpecError::BadCode)
     }
@@ -73,7 +87,7 @@ impl<'a> Implementation<'a> {
     pub(super) fn check_implementation_input_hints(&self, counts: Counts) -> Result<(), SpecError> {
         let inputs = self.implementation_inputs()?.len();
 
-        check_input_kinds(self, self.implementation_input_kinds()?, inputs, 0)?;
+        check_implementation_input_kinds(self, self.implementation_input_kinds()?, inputs)?;
         self.check_implementation_input_sources(inputs)?;
         self.validate_read_inputs(counts)
     }
@@ -165,7 +179,7 @@ mod tests {
                 flags: InputFlags::OPTIONAL,
                 ..InputV1::default()
             }],
-            kinds: vec![InputKindV1 { input: 0, kind }],
+            kinds: vec![ImplementationInputKindV1 { input: Index::new(0), kind }],
             sources: vec![SourcedInputV1::new(0, InputSource::read(crate::Index::new(0), pool))],
             read_inputs: vec![ReadInputV1 { name: sell, value: ValueRef::Input(Index::new(0)).into() }],
         };
@@ -249,7 +263,7 @@ mod tests {
     fn publish_accepts_a_bad_own_input_hint_that_every_reader_refuses() {
         let mut fixture = with_pool();
         let kind = fixture.text(b"Not A Kind");
-        fixture.own_inputs.kinds = vec![InputKindV1 { input: 0, kind }];
+        fixture.own_inputs.kinds = vec![ImplementationInputKindV1 { input: Index::new(0), kind }];
 
         assert_eq!(publish(&fixture), Ok(()));
         assert_eq!(parse(&fixture), Err(SpecError::BadIndex));

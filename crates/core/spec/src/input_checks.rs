@@ -5,7 +5,7 @@ use crate::counts::Counts;
 use crate::document::Texts;
 use crate::refs::InputTable;
 use crate::repeat::repeated_after;
-use crate::wire::{InputKindV1, ReadInputV1, SourcedInputV1, OUTPUT_KIND};
+use crate::wire::{ImplementationInputKindV1, InputKindV1, InputOrOutput, ReadInputV1, SourcedInputV1};
 use crate::{SpecError, ValueRef};
 
 /// Each input of a read is named once by an id part, and each value is a literal or an input of
@@ -51,20 +51,38 @@ pub(crate) fn check_input_kinds<'a>(
     inputs: usize,
     outputs: usize,
 ) -> Result<(), SpecError> {
-    let exists = |entry: u8| match entry & OUTPUT_KIND {
-        0 => usize::from(entry) < inputs,
-        _ => usize::from(entry & !OUTPUT_KIND) < outputs,
-    };
+    kinds.iter().enumerate().try_for_each(|(position, entry)| {
+        let exists = match entry.of.get()? {
+            InputOrOutput::Input(input) => usize::from(input) < inputs,
+            InputOrOutput::Output(output) => usize::from(output) < outputs,
+        };
+        let repeated = repeated_after(kinds, position, |entry| entry.of);
 
+        check_kind(document, entry.kind, exists && !repeated)
+    })
+}
+
+/// Each of the `inputs` implementation inputs names one kind at most.
+pub(crate) fn check_implementation_input_kinds<'a>(
+    document: &impl Texts<'a>,
+    kinds: &[ImplementationInputKindV1],
+    inputs: usize,
+) -> Result<(), SpecError> {
     kinds.iter().enumerate().try_for_each(|(position, entry)| {
         let repeated = repeated_after(kinds, position, |entry| entry.input);
-        let text = core::str::from_utf8(document.text(entry.kind)?).map_err(|_| SpecError::BadCode)?;
 
-        match exists(entry.input) && !repeated && crate::labels::check_kind(text).is_ok() {
-            true => Ok(()),
-            false => Err(SpecError::BadIndex),
-        }
+        check_kind(document, entry.kind, usize::from(entry.input) < inputs && !repeated)
     })
+}
+
+/// The kind is spelled as a kind of a labels list, and `fits` holds.
+fn check_kind<'a>(document: &impl Texts<'a>, kind: crate::Text, fits: bool) -> Result<(), SpecError> {
+    let text = core::str::from_utf8(document.text(kind)?).map_err(|_| SpecError::BadCode)?;
+
+    match fits && crate::labels::check_kind(text).is_ok() {
+        true => Ok(()),
+        false => Err(SpecError::BadIndex),
+    }
 }
 
 /// An input has one source at most.

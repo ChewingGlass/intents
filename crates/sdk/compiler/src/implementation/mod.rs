@@ -30,7 +30,7 @@ use intents_spec::wire::{
     InstructionV1, LandedV1, LiteralV1, NameV1, OutcomeV1, OutputBindingV1, PostConditionV1, ReadBindingV1, SegmentV1,
     SemverV1, StatedSignersV1, StepInputV1, StepV1, Text,
 };
-use intents_spec::wire::{InputKindV1, InputV1, ReadInputV1, SourcedInputV1};
+use intents_spec::wire::{ImplementationInputKindV1, InputV1, ReadInputV1, SourcedInputV1};
 use intents_spec::SpecError;
 
 use crate::catalog::Catalog;
@@ -112,7 +112,7 @@ struct Build<'c, 's> {
     authorities: Vec<AuthorityV1>,
     stated_signers: Option<StatedSignersV1>,
     own_inputs: Vec<InputV1>,
-    own_input_kinds: Vec<InputKindV1>,
+    own_input_kinds: Vec<ImplementationInputKindV1>,
     own_input_sources: Vec<SourcedInputV1>,
     read_inputs: Vec<ReadInputV1>,
     /// The outputs of each read binding's read interface, in the order of `read_bindings`.

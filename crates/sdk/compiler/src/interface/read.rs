@@ -1,4 +1,4 @@
-use intents_spec::wire::{Display, InputV1, InterfaceFlags, LiteralV1, PostConditionV1, OUTPUT_KIND};
+use intents_spec::wire::{Display, InputOrOutput, InputV1, InterfaceFlags, LiteralV1, PostConditionV1};
 use intents_spec::{
     bound_rank, rank_faults, Address, BaseType, Rank, RankFault, RankFinding, RankedInput, Stater, ValueType,
 };
@@ -23,16 +23,16 @@ use super::{
     UnitNode, PLACEHOLDER,
 };
 
-fn label_kinds(drafts: &[InputDraft<'_>], output_drafts: &[OutputDraft<'_>]) -> Vec<(u8, String)> {
+fn label_kinds(drafts: &[InputDraft<'_>], output_drafts: &[OutputDraft<'_>]) -> Vec<(InputOrOutput, String)> {
     let output_kinds = output_drafts
         .iter()
         .zip(0u8..)
-        .filter_map(|(draft, index)| Some((index | OUTPUT_KIND, draft.label_kind.clone()?)));
+        .filter_map(|(draft, index)| Some((InputOrOutput::Output(Index::new(index)), draft.label_kind.clone()?)));
 
     drafts
         .iter()
         .zip(0u8..)
-        .filter_map(|(draft, index)| Some((index, draft.label_kind.clone()?)))
+        .filter_map(|(draft, index)| Some((InputOrOutput::Input(Index::new(index)), draft.label_kind.clone()?)))
         .chain(output_kinds)
         .collect()
 }

@@ -34,7 +34,8 @@ pub use rank::{bound_rank, rank_faults, RankFault, RankFinding, RankedInput};
 pub use sources::{InputSource, InterfaceReadV1, ReadInputV1, SourcedInputV1};
 pub use view::{AmountUnit, Interface};
 pub use wire::{
-    Display, InputFlags, InputKindV1, InputV1, InterfaceFlags, LandedOutputV1, OutputFlags, OutputV1, Rank, OUTPUT_KIND,
+    Display, InputFlags, InputKindV1, InputOrOutput, InputV1, InterfaceFlags, LandedOutputV1, OutputFlags, OutputV1,
+    Rank,
 };
 pub use witnesses::WitnessSourceV1;
 
