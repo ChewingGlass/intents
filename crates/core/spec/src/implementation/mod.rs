@@ -42,11 +42,11 @@ pub use flow::{DeclaredFlowTier, DocumentRefV1, StepInputV1, StepV1};
 #[cfg(not(target_os = "solana"))]
 pub use guarantees::{check_flow_guarantees, FlowDocuments, GuaranteeError, StepDocuments};
 pub use inputs::ImplementationInputKindV1;
-#[cfg(not(target_os = "solana"))]
-pub use landed::EventLayout;
 pub use landed::{
     EventFieldV1, EventFilterV1, EventType, EventTypeV1, EventV1, LandedSource, LandedV1, OutcomeV1, PATH_SEPARATOR,
 };
+#[cfg(not(target_os = "solana"))]
+pub use landed::EventLayout;
 pub use names::{NameAddress, NameV1};
 pub use read_bindings::ReadBindingV1;
 pub use segment::Segment;
@@ -87,8 +87,8 @@ pub struct ImplementationDoc {
     #[text(max = TEMPLATE_BYTES)]
     pub url: Text,
     #[table(max = APPLIES)]
-    pub applies: Table<AppliesV1>,
-    /// The message that a client shows when an `applies` check fails, one for each check.
+    pub applies_checks: Table<AppliesV1>,
+    /// The message that a client shows when an `applies_checks` check fails, one for each check.
     #[table(max = APPLIES, hint)]
     pub applies_messages: Table<Text>,
     #[table(max = POST_CONDITIONS)]

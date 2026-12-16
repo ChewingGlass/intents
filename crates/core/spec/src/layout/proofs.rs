@@ -115,7 +115,7 @@ fn the_implementation_accessors_stay_inside_the_bytes() {
     let instruction: InstructionV1 = bytemuck::cast(kani::any::<[u8; 5]>());
     let step: StepV1 = bytemuck::cast(kani::any::<[u8; core::mem::size_of::<StepV1>()]>());
 
-    check(implementation.applies(), &bytes);
+    check(implementation.applies_checks(), &bytes);
     check(implementation.implementation_post_conditions(), &bytes);
     check(implementation.implementation_addresses(), &bytes);
     check(implementation.accounts(), &bytes);

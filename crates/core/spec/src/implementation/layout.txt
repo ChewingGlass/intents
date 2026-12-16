@@ -6,7 +6,7 @@
  181   4 name: text, max 256 bytes
  185   4 message: text, max 256 bytes
  189   4 url: text, max 256 bytes
- 193   3 applies: table of AppliesV1 (13 bytes), max 4
+ 193   3 applies_checks: table of AppliesV1 (13 bytes), max 4
            0  13 applies: Checked<Applies, 13>
  196   3 applies_messages: table of Text (4 bytes), max 4, hint
            0   4 raw: PoolRefV1

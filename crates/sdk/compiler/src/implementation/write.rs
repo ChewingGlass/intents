@@ -66,7 +66,7 @@ impl Build<'_, '_> {
             name: header.name,
             message: header.message,
             url: header.url,
-            applies: &self.applies,
+            applies_checks: &self.applies,
             applies_messages: self.applies_messages(),
             implementation_post_conditions: &self.post_conditions,
             implementation_addresses: self.addresses.entries()?,

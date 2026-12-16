@@ -1,7 +1,7 @@
 #[cfg(not(target_os = "solana"))]
 use core::fmt;
 
-use intents_spec::layout::{Accounts, Applies, ComputeNodes, Inputs, IntentInputs, Outputs};
+use intents_spec::layout::{Accounts, AppliesChecks, ComputeNodes, Inputs, IntentInputs, Outputs};
 use intents_spec::{Index, RecipeKind, SpecError};
 
 /// Why the engine refuses an intent. An index names an entry of the implementation or the interface.
@@ -18,7 +18,7 @@ pub enum EngineError {
     },
     /// An input check of `applies` does not hold.
     AppliesFailed {
-        applies: Index<Applies>,
+        applies: Index<AppliesChecks>,
     },
     /// An optional input is present, and the recipe does not read it.
     UnusedInput {

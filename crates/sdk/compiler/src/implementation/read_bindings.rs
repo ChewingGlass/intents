@@ -218,7 +218,7 @@ fn separated(first: &CompiledImplementation, second: &CompiledImplementation) ->
     };
     let hints = |view: &Implementation<'_>| -> Vec<Hint> {
         let addresses = view.implementation_addresses().unwrap_or_default();
-        view.applies().unwrap_or_default().iter().filter_map(|applies| Hint::of(applies, addresses)).collect()
+        view.applies_checks().unwrap_or_default().iter().filter_map(|applies| Hint::of(applies, addresses)).collect()
     };
     let second_hints = hints(&second);
 

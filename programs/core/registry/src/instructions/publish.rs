@@ -287,7 +287,7 @@ impl Publish {
             &interface,
             implementation.recipe().map_err(bad)?,
             implementation.message().map_err(bad)?,
-            implementation.applies().map_err(bad)?,
+            implementation.applies_checks().map_err(bad)?,
         )
         .map_err(bad)?;
         require!(unprinted.next().is_none(), RegistryError::UnprintedInput);

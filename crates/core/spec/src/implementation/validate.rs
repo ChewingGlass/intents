@@ -58,7 +58,7 @@ impl<'a> Implementation<'a> {
         let call = Counts { bumps: self.recipe()? == RecipeKind::Program, ..counts };
         self.instructions()?.iter().try_for_each(|instruction| self.check_instruction(call, instruction))?;
 
-        self.applies()?.iter().try_for_each(|applies| check_applies(counts, applies))?;
+        self.applies_checks()?.iter().try_for_each(|applies| check_applies(counts, applies))?;
         self.implementation_post_conditions()?
             .iter()
             .try_for_each(|condition| self.check_post_condition(counts, condition))?;

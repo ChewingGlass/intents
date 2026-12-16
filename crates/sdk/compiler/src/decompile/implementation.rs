@@ -71,7 +71,7 @@ pub fn decompile_implementation(
     let own_inputs = super::own_inputs::own_inputs(&view, &names)?;
 
     let applies: Vec<Value> = view
-        .applies()?
+        .applies_checks()?
         .iter()
         .zip((0u8..).map(intents_spec::Index::new))
         .map(|(applies, index)| {

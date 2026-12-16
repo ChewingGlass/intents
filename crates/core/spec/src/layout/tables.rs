@@ -13,7 +13,7 @@ macro_rules! markers {
 }
 
 markers! {
-    AccountKinds, Accounts, Addresses, Applies, AppliesMessages, Authorities, ComputeNodes, ComputedOutputs,
+    AccountKinds, Accounts, Addresses, AppliesChecks, AppliesMessages, Authorities, ComputeNodes, ComputedOutputs,
     EventFields, EventFilters, EventTypes, Events, FunderSlots, ImplementationAddresses, ImplementationInputKinds,
     ImplementationInputSources, ImplementationInputs, ImplementationLiterals, ImplementationPostConditions,
     ImplementationReadInputs, InputKinds, InputSources, Inputs, InstructionAccounts, Instructions, IntentChecks,

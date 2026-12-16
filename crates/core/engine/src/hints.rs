@@ -2,7 +2,7 @@
 //! names, and its data starts with the discriminator, or holds or lacks a Token-2022 extension. A
 //! hint selects the implementation, and an intent that breaks it is refused before any simulation.
 
-use intents_spec::layout::ImplementationAddresses;
+use intents_spec::layout::{AppliesChecks, ImplementationAddresses};
 use intents_spec::token::holds_extension;
 use intents_spec::wire::Discriminator;
 use intents_spec::{Address, Applies, Index, ValueRef};
@@ -13,6 +13,30 @@ use crate::value::Context;
 use crate::{Chain, EngineError};
 
 const MAX_HINTS: usize = intents_spec::limits::APPLIES;
+
+const _: () = assert!(MAX_HINTS <= 8, "an `AccountChecks` holds one bit for each check in a u8");
+
+/// The indexes of the account checks of `applies_checks`, which `Documents::bind` records so that
+/// `check_hints` decodes no input check.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct AccountChecks(u8);
+
+impl AccountChecks {
+    pub(crate) fn record(&mut self, applies: Applies, index: Index<AppliesChecks>) {
+        if AccountCheck::of(applies).is_some() {
+            self.0 |= 1u8.checked_shl(u32::from(u8::from(index))).unwrap_or(0);
+        }
+    }
+
+    fn iter(self) -> impl Iterator<Item = Index<AppliesChecks>> {
+        let bits_from = move |index: &u8| self.0.checked_shr(u32::from(*index)).unwrap_or(0);
+
+        (0u8..8)
+            .take_while(move |index| bits_from(index) != 0)
+            .filter(move |index| bits_from(index) & 1 == 1)
+            .map(Index::new)
+    }
+}
 
 /// The hint accounts whose data the chain does not hold yet.
 #[derive(Default)]
@@ -41,12 +65,22 @@ impl HintAccounts {
 impl Documents<'_> {
     /// Checks each owner hint whose account the chain holds, and returns the hint accounts that it
     /// does not hold. A hint on an account that is not resolved yet waits for a later pass.
-    pub(crate) fn check_hints<C: Chain>(&self, addresses: &Addresses, chain: &C) -> Result<HintAccounts, EngineError> {
+    pub(crate) fn check_hints<C: Chain>(
+        &self,
+        account_checks: AccountChecks,
+        addresses: &Addresses,
+        chain: &C,
+    ) -> Result<HintAccounts, EngineError> {
         let context = Context::new(*self, addresses, chain);
         let mut missing = HintAccounts::default();
 
-        for (applies, index) in self.implementation.applies()?.iter().zip((0u8..).map(Index::new)) {
-            let Some(check) = AccountCheck::of(applies.applies()?) else { continue };
+        for index in account_checks.iter() {
+            let stored = self
+                .implementation
+                .applies_checks()?
+                .get(usize::from(index))
+                .ok_or(EngineError::AppliesFailed { applies: index })?;
+            let Some(check) = AccountCheck::of(stored.applies()?) else { continue };
 
             let address = match context.address(check.account) {
                 Ok(address) => address,

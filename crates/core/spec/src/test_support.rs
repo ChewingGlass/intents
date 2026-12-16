@@ -119,7 +119,7 @@ impl Fixture {
             name: self.name,
             message: self.message,
             url: self.url,
-            applies: &self.applies,
+            applies_checks: &self.applies,
             applies_messages: &[],
             implementation_post_conditions: &self.post_conditions,
             implementation_addresses: &self.addresses,

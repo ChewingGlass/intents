@@ -1,4 +1,4 @@
-use intents_spec::layout::{Applies as AppliesTable, ImplementationAddresses, IntentInputs};
+use intents_spec::layout::{AppliesChecks, ImplementationAddresses, IntentInputs};
 use intents_spec::wire::{InputV1, SegmentV1};
 use intents_spec::{
     AddressSource, Applies, Implementation, Index, InputRef, InputSchema, Intent, Interface, RecipeKind, Segment,
@@ -6,6 +6,7 @@ use intents_spec::{
 };
 
 use crate::borsh::{is_value, unsigned};
+use crate::hints::AccountChecks;
 use crate::{EngineError, Payers};
 
 /// Which input checks of `applies` a bind runs.
@@ -44,6 +45,13 @@ pub(crate) struct Documents<'a> {
     pub(crate) payers: Payers<'a>,
 }
 
+/// The documents after `Documents::bind`, and the indexes of the account checks that
+/// `Documents::check_hints` runs once account data arrives.
+pub(crate) struct BoundDocuments<'a> {
+    pub(crate) documents: Documents<'a>,
+    pub(crate) account_checks: AccountChecks,
+}
+
 impl<'a> Documents<'a> {
     /// The checks of `Recipe::bind`.
     /// `blanked` is the registry's: the intent's private inputs are blanked, so no `applies` hint
@@ -54,7 +62,7 @@ impl<'a> Documents<'a> {
         intent: Intent<'a>,
         payers: Payers<'a>,
         checked: Checked,
-    ) -> Result<Self, EngineError> {
+    ) -> Result<BoundDocuments<'a>, EngineError> {
         let documents = Self { interface, implementation, intent, payers };
 
         if intent.interface() != interface.id() || intent.implementation() != implementation.id() {
@@ -73,16 +81,18 @@ impl<'a> Documents<'a> {
             reads_private(applies, private)
                 || (checked == Checked::Unbounded && matches!(applies, Applies::InputAtLeast { .. }))
         };
-        documents.implementation.applies()?.iter().zip((0u8..).map(Index::new)).try_for_each(|(stored, index)| {
+        let mut account_checks = AccountChecks::default();
+
+        for (stored, index) in implementation.applies_checks()?.iter().zip((0u8..).map(Index::new)) {
             let applies = stored.applies()?;
+            account_checks.record(applies, index);
 
-            match skips(applies) {
-                true => Ok(()),
-                false => documents.check_applies(applies, index),
+            if !skips(applies) {
+                documents.check_applies(applies, index)?;
             }
-        })?;
+        }
 
-        Ok(documents)
+        Ok(BoundDocuments { documents, account_checks })
     }
 
     pub(crate) fn schema(&self) -> InputSchema<'a> {
@@ -188,7 +198,7 @@ impl<'a> Documents<'a> {
         })
     }
 
-    fn check_applies(&self, applies: Applies, index: Index<AppliesTable>) -> Result<(), EngineError> {
+    fn check_applies(&self, applies: Applies, index: Index<AppliesChecks>) -> Result<(), EngineError> {
         let address = |address: Index<ImplementationAddresses>| {
             self.implementation.implementation_addresses().map(|addresses| addresses.get(usize::from(address)))
         };

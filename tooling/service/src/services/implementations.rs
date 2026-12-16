@@ -314,7 +314,7 @@ fn failed(interface: &Document, implementation: &Document, reference: &str, erro
     let documents = Interface::parse(&interface.bytes).ok().zip(Implementation::parse(&implementation.bytes).ok());
     let unmet = documents.and_then(|(interface, implementation)| {
         let names = Names::of_interface(&interface).ok()?.with_accounts(&implementation).ok()?;
-        let stored = implementation.applies().ok()?.get(usize::from(applies))?;
+        let stored = implementation.applies_checks().ok()?.get(usize::from(applies))?;
         let sentence = applies_text(&implementation, stored, &names).ok()?;
         let check = stored.applies().ok()?;
         let schema = intents_spec::InputSchema::new(interface, implementation);

@@ -5,8 +5,8 @@ use intents_spec::builder::PAYER_RENT_PLACEHOLDER;
 use intents_spec::layout::{Accounts, Outputs as OutputTable};
 use intents_spec::{Address, Implementation, Index, InputSchema, Intent, Interface, RecipeKind};
 
-use crate::documents::{Checked, Documents};
-use crate::hints::HintAccounts;
+use crate::documents::{BoundDocuments, Checked, Documents};
+use crate::hints::{AccountChecks, HintAccounts};
 use crate::instructions::build;
 use crate::resolve::{AccountSet, Addresses};
 use crate::value::{Context, Outputs};
@@ -50,6 +50,7 @@ pub struct Recipe<'a> {
     documents: Documents<'a>,
     addresses: Addresses,
     missing_hints: HintAccounts,
+    account_checks: AccountChecks,
     complete: bool,
 }
 
@@ -101,11 +102,12 @@ impl<'a> Recipe<'a> {
         payers: Payers<'a>,
         checked: Checked,
     ) -> Result<Self, EngineError> {
-        let documents = Documents::bind(interface, implementation, intent, payers, checked)?;
+        let BoundDocuments { documents, account_checks } =
+            Documents::bind(interface, implementation, intent, payers, checked)?;
         let mut addresses = Addresses::default();
         addresses.stated_intent = crate::stated::stated_versions(&documents)?;
 
-        Ok(Self { documents, addresses, missing_hints: HintAccounts::default(), complete: false })
+        Ok(Self { documents, addresses, missing_hints: HintAccounts::default(), account_checks, complete: false })
     }
 
     /// The intent that the signer states as an input, and the version accounts that it names.
@@ -181,7 +183,7 @@ impl<'a> Recipe<'a> {
     /// one call completes or fails.
     pub fn resolve<C: Chain>(&mut self, chain: &C) -> Result<Resolution<'_>, EngineError> {
         let accounts = self.documents.derive_addresses(&mut self.addresses, chain)?;
-        self.missing_hints = self.documents.check_hints(&self.addresses, chain)?;
+        self.missing_hints = self.documents.check_hints(self.account_checks, &self.addresses, chain)?;
 
         if !accounts.is_empty() || !self.missing_hints.as_slice().is_empty() {
             return Ok(Resolution::Missing(Missing {

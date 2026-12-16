@@ -118,7 +118,7 @@ enum Segment {
 /// input that an `applies` check requires present never prints `none`.
 pub fn check_message(interface: Interface<'_>, implementation: Implementation<'_>) -> Result<(), Ambiguity> {
     let template = implementation.message().map_err(Ambiguity::Template)?;
-    let applies = implementation.applies().map_err(Ambiguity::Template)?;
+    let applies = implementation.applies_checks().map_err(Ambiguity::Template)?;
     let schema = InputSchema::new(interface, implementation);
     let required = CheckedInputs::of(applies, &[AppliesKind::InputPresent]);
     let present = |value: ValueRef| value.input_ref().is_some_and(|input| required.contains(input));

@@ -87,7 +87,7 @@ fn compiles_the_system_transfer() {
     let instruction = implementation.instructions().unwrap().first().unwrap();
 
     assert_eq!(implementation.recipe(), Ok(RecipeKind::Static));
-    assert_eq!(implementation.applies().unwrap().len(), 2);
+    assert_eq!(implementation.applies_checks().unwrap().len(), 2);
     assert_eq!(implementation.accounts().unwrap().len(), 3);
     assert_eq!(implementation.instruction_accounts(instruction).unwrap(), &[Index::new(0), Index::new(1)]);
     assert_eq!(implementation.message().unwrap().as_bytes(), b"transfer {i3} SOL from {i0} to {i1}");
@@ -441,7 +441,7 @@ fn an_owner_hint_names_an_account_of_the_recipe() {
 
     let compiled = named("{accounts.source}").unwrap();
     let implementation = Implementation::parse(&compiled.bytes).unwrap();
-    let [hint, _] = implementation.applies().unwrap() else { panic!("two hints") };
+    let [hint, _] = implementation.applies_checks().unwrap() else { panic!("two hints") };
     let source = implementation.accounts().unwrap().iter().position(|account| {
         account.address().is_ok_and(|address| matches!(address, intents_spec::AddressSource::Ata { .. }))
     });
@@ -458,13 +458,13 @@ fn an_owner_hint_names_a_token_2022_extension() {
 
     let compiled = compile_implementation(TOKEN_2022_TRANSFER, &catalog()).unwrap();
     let implementation = Implementation::parse(&compiled.bytes).unwrap();
-    let [check] = implementation.applies().unwrap() else { panic!("one hint") };
+    let [check] = implementation.applies_checks().unwrap() else { panic!("one hint") };
     let check = check.applies().unwrap();
     assert_eq!(check.kind(), intents_spec::AppliesKind::LacksExtension);
     assert!(matches!(check, intents_spec::Applies::LacksExtension { extension, .. } if extension.get() == 1));
 
     let has = compile_implementation(&with(r#""extension": "transferFeeConfig""#), &catalog()).unwrap();
-    let [check] = Implementation::parse(&has.bytes).unwrap().applies().unwrap() else { panic!("one hint") };
+    let [check] = Implementation::parse(&has.bytes).unwrap().applies_checks().unwrap() else { panic!("one hint") };
     assert_eq!(check.applies().map(|check| check.kind()), Ok(intents_spec::AppliesKind::HasExtension));
 
     for text in [
