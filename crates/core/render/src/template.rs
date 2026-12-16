@@ -114,7 +114,6 @@ fn nested_block(typed: &Typed<'_>, column: Column) -> Option<String> {
     match &typed.value {
         Value::Text(text) if nested && message => Some(format!("\n{}", crate::intent::indented(text))),
         Value::Absent
-        | Value::Unbound
         | Value::Unsigned(_)
         | Value::Signed(_)
         | Value::Bool(_)
@@ -208,7 +207,6 @@ fn render_value(
     let rendered = match value {
         Value::Absent if column != Column::Display => "none".to_owned(),
         Value::Absent => String::new(),
-        Value::Unbound => crate::UNBOUND.to_owned(),
         Value::Unsigned(integer) => with_decimals(integer.to_string(), decimals),
         Value::Signed(integer) if *integer < 0 => {
             format!("-{}", with_decimals(integer.unsigned_abs().to_string(), decimals))
@@ -411,8 +409,6 @@ mod tests {
         assert_eq!(message(r#"a "b" \ c"#), r#""a \"b\" \\ c""#);
         assert_eq!(message("none"), r#""none""#);
         assert_eq!(message(""), r#""""#);
-        assert_eq!(message(crate::UNBOUND), r#""(set by a later step)""#);
-        assert_eq!(render_value(&Value::Unbound, BaseType::String, None, Column::Message).unwrap(), crate::UNBOUND);
     }
 
     #[test]

@@ -14,7 +14,6 @@ pub(crate) enum PinAccounts {
 
 pub(crate) fn for_segment<C: Chain>(
     recipe: &Recipe<'_>,
-    stated_steps: &[Vec<u8>],
     witnesses: &[PlannedWitness],
     chain: &C,
 ) -> Result<PinAccounts, PlanError> {
@@ -26,7 +25,6 @@ pub(crate) fn for_segment<C: Chain>(
     let stated = recipe.stated_intent()?.map(|stated| stated.document);
     let stated = stated
         .into_iter()
-        .chain(stated_steps.iter().map(Vec::as_slice))
         .map(|intent| {
             let intent = Intent::parse(intent)?;
             let version = version_address(DocumentKind::Implementation, intent.implementation())?;

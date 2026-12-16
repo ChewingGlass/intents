@@ -75,7 +75,7 @@ pub use decompile::{
 };
 pub use encoding::Shape;
 pub use id::{parse_version, Id, IdRange};
-pub use implementation::{guarantee_text, CompiledImplementation};
+pub use implementation::CompiledImplementation;
 pub use intent::CompiledIntent;
 pub use interface::CompiledInterface;
 pub use plan::{CompiledPlan, PlanOutput, PlanPayers, DEFAULT_VALID_FOR_SECONDS};

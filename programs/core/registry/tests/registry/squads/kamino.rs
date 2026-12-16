@@ -174,7 +174,7 @@ fn lend_vote(setup: &Setup, lend: &Lend, step: Move, vote: Vote, member: &Keypai
     let documents = vote_documents(setup, vote, NEXT_INDEX, &member.pubkey())?;
     let witness = lend.documents(setup, step, &setup.vault, AMOUNT)?;
 
-    prepare_for_voter(setup, &documents, &[witness.as_witness(spec_address(&setup.vault))], &[])
+    prepare_for_voter(setup, &documents, &[witness.as_witness(spec_address(&setup.vault))])
 }
 
 /// The member proposes `step` of [`AMOUNT`], another wallet deposits, and slots pass. The member
@@ -188,7 +188,7 @@ fn propose_then_execute(
 ) -> Result<(), Failure> {
     let transaction = lend.stated(step, &setup.vault, AMOUNT);
     let options = ProposalOptions { rent_cap, ..ProposalOptions::default() };
-    let plan = propose(setup, lend.catalog(setup, step)?, &transaction, &member.pubkey(), &[], &options)?;
+    let plan = propose(setup, lend.catalog(setup, step)?, &transaction, &member.pubkey(), &options)?;
     send_plan(&mut setup.svm, &plan, &[member])?;
 
     deposit_elsewhere(setup, lend, 500 * UNIT)?;

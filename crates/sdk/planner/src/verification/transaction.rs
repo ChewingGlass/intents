@@ -6,8 +6,7 @@ use crate::shielded::{self};
 use crate::{PlanError, Transaction};
 use intents_render::MessagePart;
 
-use super::decode::{account, decode_all, full_intent, WholeIntent};
-use super::flow::{resolve_flow, FlowResolved};
+use super::decode::{account, decode_all, full_intent};
 use super::message::{part, Labeled};
 use super::{DecodedVerify, Part, Rendered, VerifiedIntent, VerifiedTransaction, VerifyError, VerifyStep, RENT_PAYER};
 /// Verifies `transaction` against `chain`, which holds the accounts that earlier steps asked for.
@@ -52,7 +51,7 @@ struct TransactionReview<'t> {
 
 pub(super) struct ResolvedVerify<'v, 't> {
     pub(super) verify: &'v DecodedVerify<'t>,
-    pub(super) intent: Option<WholeIntent>,
+    pub(super) intent: Option<Vec<u8>>,
 }
 
 struct CheckedPart<'v, 't, P> {
@@ -97,7 +96,7 @@ impl<'t> TransactionReview<'t> {
         let parts = resolved
             .iter()
             .map(|ResolvedVerify { verify, intent }| {
-                let whole = intent.as_ref().map(|whole| whole.bytes.as_slice());
+                let whole = intent.as_deref();
 
                 part(
                     verify,
@@ -110,19 +109,12 @@ impl<'t> TransactionReview<'t> {
             })
             .collect::<Result<Vec<_>, _>>()?;
 
-        let flow = resolve_flow(&resolved, payers, chain, known)?;
-        let flow_missing = match &flow {
-            FlowResolved::Missing(addresses) => addresses.as_slice(),
-            FlowResolved::None | FlowResolved::Part(_) => &[],
-        };
-
         let missing: Vec<Address> = parts
             .iter()
             .filter_map(|part| match &part.part {
                 Part::Missing(addresses) => Some(addresses.as_slice()),
                 Part::Rendered(_) => None,
             })
-            .chain([flow_missing])
             .flatten()
             .fold(Vec::new(), |mut missing, address| {
                 if !missing.contains(address) {
@@ -144,13 +136,12 @@ impl<'t> TransactionReview<'t> {
             })
             .collect::<Result<Vec<_>, _>>()?;
 
-        self.finish(rendered, flow, fee_lamports)
+        self.finish(rendered, fee_lamports)
     }
 
     fn finish(
         &self,
         rendered: Vec<CheckedPart<'_, 't, Rendered>>,
-        flow: FlowResolved,
         fee_lamports: u64,
     ) -> Result<VerifyStep, VerifyError> {
         let cluster = rendered.first().map(|record| record.part.cluster);
@@ -173,11 +164,7 @@ impl<'t> TransactionReview<'t> {
         })?;
 
         let parts: Vec<MessagePart> = rendered.iter().map(|record| record.part.part.clone()).collect();
-        let header = MessageHeader {
-            cluster: cluster.as_ref(),
-            fee_lamports,
-            flow: if let FlowResolved::Part(part) = &flow { Some(part) } else { None },
-        };
+        let header = MessageHeader { cluster: cluster.as_ref(), fee_lamports };
 
         let in_segment = |position: &usize| self.verifies.iter().any(|verify| verify.segment.contains(position));
         let unverified = (0..self.transaction.instructions.len())

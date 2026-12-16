@@ -6,10 +6,8 @@ mod cluster;
 mod compile;
 mod compute;
 mod declarations;
-mod flow;
 mod landed;
 mod names;
-mod outcomes;
 mod own_inputs;
 mod read;
 mod read_bindings;
@@ -23,14 +21,11 @@ mod write;
 pub(crate) use cluster::{cluster_text, read_cluster};
 pub(crate) use compile::compile_implementation;
 
-pub use write::guarantee_text;
-
 use intents_spec::wire::{Accounts, ComputeNodes};
 use intents_spec::wire::{DocumentIdV1, SemverV1, Text};
 use intents_spec::{
-    AccountKindV1, AccountV1, AppliesV1, AuthorityV1, ComputeNodeV1, EventFilterV1, FunderSlotV1, InstructionV1,
-    LandedV1, LiteralV1, NameV1, OutcomeV1, OutputBindingV1, PostConditionV1, ReadBindingV1, SegmentV1,
-    StatedSignersV1, StepInputV1, StepV1,
+    AccountKindV1, AccountV1, AppliesV1, AuthorityV1, ComputeNodeV1, FunderSlotV1, InstructionV1, LandedV1, LiteralV1,
+    NameV1, OutputBindingV1, PostConditionV1, ReadBindingV1, SegmentV1, StatedSignersV1,
 };
 use intents_spec::{ImplementationInputKindV1, ImplementationSourcedInputV1, InputV1, ReadInputV1};
 use intents_spec::{Index, SpecError};
@@ -99,16 +94,9 @@ struct Build<'c, 's> {
     literals: Vec<LiteralV1>,
     /// The value of each `u128` literal, which a compute node reuses, by the literal's index.
     literal_values: Vec<Option<u128>>,
-    steps: Vec<StepV1>,
-    step_inputs: Vec<StepInputV1>,
-    flow_tier: u8,
-    step_documents: Vec<flow::StepCompiled<'c>>,
     events: Vec<EventLayout>,
     event_programs: Vec<landed::PendingProgram>,
     landed: Vec<LandedV1>,
-    event_filters: Vec<EventFilterV1>,
-    outcomes: Vec<OutcomeV1>,
-    outcome_outputs: Vec<LandedV1>,
     funder_slots: Vec<FunderSlotV1>,
     account_kinds: Vec<AccountKindV1>,
     authorities: Vec<AuthorityV1>,
@@ -146,16 +134,9 @@ impl<'c, 's> Build<'c, 's> {
             computed_outputs: Vec::new(),
             literals: Vec::new(),
             literal_values: Vec::new(),
-            steps: Vec::new(),
-            step_inputs: Vec::new(),
-            flow_tier: 0,
-            step_documents: Vec::new(),
             events: Vec::new(),
             event_programs: Vec::new(),
             landed: Vec::new(),
-            event_filters: Vec::new(),
-            outcomes: Vec::new(),
-            outcome_outputs: Vec::new(),
             funder_slots: Vec::new(),
             account_kinds: Vec::new(),
             authorities: Vec::new(),

@@ -1,7 +1,7 @@
 use super::execution::{plan, Answered};
-use super::inputs::{flow_step, Evidence, PlannerInputs};
+use super::inputs::{Evidence, PlannerInputs};
 use super::references::references;
-use crate::registry::{catalog, IntentReference, Registry};
+use crate::registry::{catalog, Registry};
 use crate::requests::plan::PlanRequest as ApiPlanRequest;
 use crate::{Service, ServiceError};
 use intents_client::{instructions_only, json as plan_json, prepared};
@@ -13,7 +13,7 @@ use serde_json::Value;
 /// With `tamper`, the transaction differs from the plan, as `tamper` says. A request for the
 /// instructions alone reads no blockhash.
 pub async fn prepare(service: &Service, request: &ApiPlanRequest, tamper: bool) -> Result<Value, ServiceError> {
-    match (StepContext { service, tamper }).prepare(StepInput { request, flow: None, built: None }).await? {
+    match (StepContext { service, tamper }).prepare(StepInput { request, built: None }).await? {
         Prepared::Step(step) => Ok(step.json),
         Prepared::Build(_) => Err(needs_build()),
     }
@@ -31,7 +31,7 @@ pub(crate) struct PreparedStep {
     pub facts: StepFacts,
 }
 
-/// What a step's plan fixes, which a flow keeps in `progress` (`DESIGN.md`, 4.19).
+/// What a step's plan fixes, which `progress` keeps.
 #[derive(Default)]
 pub(crate) struct StepFacts {
     /// The last block height at which the step's transaction can land. A plan of instructions alone
@@ -48,15 +48,14 @@ pub(crate) struct StepContext<'s> {
 
 pub(crate) struct StepInput<'r> {
     pub request: &'r ApiPlanRequest,
-    pub flow: Option<FlowRequest<'r>>,
     pub built: Option<RemoteAnswer>,
 }
 
 impl StepContext<'_> {
     pub(crate) async fn prepare(&self, input: StepInput<'_>) -> Result<Prepared, ServiceError> {
-        let StepInput { request, flow, built } = input;
+        let StepInput { request, built } = input;
         let service = self.service;
-        let Planned { mut plan, output, found_witnesses } = match planned(service, request, flow, built).await? {
+        let Planned { mut plan, output, found_witnesses } = match planned(service, request, built).await? {
             Planning::Planned(planned) => *planned,
             Planning::Build(call) => return Ok(Prepared::Build(call)),
         };
@@ -117,8 +116,7 @@ pub(super) fn needs_build() -> ServiceError {
 }
 
 /// Checks the request itself: its inputs compile, and each implementation's `applies` checks that
-/// need no account hold. A flow plans only its steps, so without this check a flow would drop an
-/// input that no step names, such as a memo.
+/// need no account hold.
 pub async fn check_request(service: &Service, request: &ApiPlanRequest) -> Result<(), ServiceError> {
     let request = request.value()?;
     let references = references(&request)?;
@@ -126,7 +124,7 @@ pub async fn check_request(service: &Service, request: &ApiPlanRequest) -> Resul
     let catalog = catalog(documents.iter().flat_map(|intent| [&intent.interface, &intent.implementation]))?;
     let mut request = request.clone();
     let witnesses = crate::nested::take_witnesses(&mut request);
-    witnesses.iter().try_for_each(|witnesses| crate::nested::compile_witnesses(&catalog, witnesses, &[]).map(drop))?;
+    witnesses.iter().try_for_each(|witnesses| crate::nested::compile_witnesses(&catalog, witnesses).map(drop))?;
     let mut request = crate::amounts::in_base_units(&service.chain, &catalog, &request, None).await?;
     set_stated_signers(&catalog, &mut request)?;
     let text = request.to_string();
@@ -148,25 +146,14 @@ pub async fn check_request(service: &Service, request: &ApiPlanRequest) -> Resul
     Ok(())
 }
 
-/// The flow that a step's plan request is a step of: the flow's own request, at its pinned
-/// versions, and the step's position.
-#[derive(Clone, Copy)]
-pub(crate) struct FlowRequest<'r> {
-    pub(crate) request: &'r ApiPlanRequest,
-    pub(crate) step: u8,
-    /// The plan is the recovery that the step names.
-    pub(crate) recovery: bool,
-}
-
 /// Plans `text` with the registry's documents. A remote call or a shielded spend takes `answer`
-/// when it is set. A flow's step names its flow, so that its `begin_intent` carries it.
+/// when it is set.
 pub(super) async fn planned(
     service: &Service,
     request: &ApiPlanRequest,
-    flow: Option<FlowRequest<'_>>,
     answer: Option<RemoteAnswer>,
 ) -> Result<Planning, ServiceError> {
-    planned_until(service, request, flow, answer, None).await
+    planned_until(service, request, answer, None).await
 }
 
 /// As [`planned`]. A set `expires_at` is the Clock time after which the plan cannot land, so that
@@ -174,7 +161,6 @@ pub(super) async fn planned(
 pub(crate) async fn planned_until(
     service: &Service,
     request: &ApiPlanRequest,
-    flow: Option<FlowRequest<'_>>,
     answer: Option<RemoteAnswer>,
     expires_at: Option<u64>,
 ) -> Result<Planning, ServiceError> {
@@ -182,45 +168,18 @@ pub(crate) async fn planned_until(
     let mut request = request.value()?;
     let found_witnesses = crate::witnesses::add_witnesses(service, &mut request).await?;
     let registry = Registry { chain: &service.chain };
-    let nested_steps = crate::nested::NestedSteps::read(&service.chain, &request).await?;
-    let all_references: Vec<IntentReference> =
-        references(&request)?.into_iter().chain(nested_steps.references()?).collect();
-    let documents = registry.intent_documents(&all_references).await?;
+    let documents = registry.intent_documents(&references(&request)?).await?;
     let witnesses = crate::nested::take_witnesses(&mut request);
-    let flow_documents = match flow {
-        Some(flow) => registry.intent_documents(&references(&flow.request.value()?)?).await?,
-        None => Vec::new(),
-    };
-
-    let catalog = catalog(
-        documents.iter().chain(&flow_documents).flat_map(|intent| [&intent.interface, &intent.implementation]),
-    )?;
+    let catalog = catalog(documents.iter().flat_map(|intent| [&intent.interface, &intent.implementation]))?;
     let mut request = crate::amounts::in_base_units(&service.chain, &catalog, &request, None).await?;
     set_stated_signers(&catalog, &mut request)?;
     let text = request.to_string();
     let compiled = catalog.compile_plan(&text).map_err(|report| ServiceError::compile(&report, &text))?;
-    let flow_text = match flow {
-        Some(flow) => Some(
-            crate::amounts::in_base_units(&service.chain, &catalog, &flow.request.value()?, None).await?.to_string(),
-        ),
-        None => None,
-    };
-    let flow_compiled = flow_text
-        .as_deref()
-        .map(|text| catalog.compile_plan(text).map_err(|report| ServiceError::compile(&report, text)))
-        .transpose()?;
-    let flow = flow_step(flow, flow_compiled.as_ref(), &flow_documents)?;
-    let evidence = Evidence::compile(&catalog, &witnesses, &nested_steps)?;
+    let evidence = Evidence::compile(&catalog, &witnesses)?;
     let witnesses = evidence.witnesses();
     let display_names = crate::labels::display_names(service, &display_lists).await?;
-    let inputs = PlannerInputs {
-        compiled: &compiled,
-        witnesses: &witnesses,
-        stated: &evidence.stated,
-        flow,
-        display_names: &display_names,
-        expires_at,
-    };
+    let inputs =
+        PlannerInputs { compiled: &compiled, witnesses: &witnesses, display_names: &display_names, expires_at };
     let plan_request = inputs.request();
 
     Ok(match plan(service, &plan_request, answer).await? {

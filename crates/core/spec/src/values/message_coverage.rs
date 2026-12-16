@@ -3,20 +3,17 @@
 //! not show it. The compiler reports each input that this rule finds, and `publish` refuses an
 //! implementation with any.
 
-use crate::{
-    AppliesKind, AppliesV1, CheckedInputs, Index, InputRef, Interface, Placeholder, RecipeKind, SpecError, Template,
-};
+use crate::{AppliesKind, AppliesV1, CheckedInputs, Index, InputRef, Interface, Placeholder, SpecError, Template};
 
 /// The positions of the inputs of `interface` that `message` does not print. An input is exempt
 /// when it changes no value (`"affects": false`), when it is a signer, or when one of `applies`
-/// fixes it. A read and a flow sign no transaction of their own, so every input of theirs is exempt.
+/// fixes it. A read signs no transaction of its own, so every input of it is exempt.
 pub fn unprinted_inputs<'a>(
     interface: &Interface<'a>,
-    recipe: RecipeKind,
     message: Template<'a>,
     applies: &'a [AppliesV1],
 ) -> Result<impl Iterator<Item = u8> + 'a, SpecError> {
-    let inputs = match interface.is_read() || recipe == RecipeKind::Flow {
+    let inputs = match interface.is_read() {
         true => &[][..],
         false => interface.inputs()?,
     };

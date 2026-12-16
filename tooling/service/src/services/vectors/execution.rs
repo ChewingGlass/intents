@@ -304,7 +304,7 @@ async fn planned_steps(service: &Service, plan: &PlanRequest, now: u64) -> Resul
     let mut steps = Vec::new();
     for intent in &plan.intents {
         let step = PlanRequest { intents: vec![intent.clone()], ..plan.clone() };
-        let Planning::Planned(planned) = planned_until(service, &step, None, None, expires_at).await? else {
+        let Planning::Planned(planned) = planned_until(service, &step, None, expires_at).await? else {
             return Err(refused("a wallet preview needs a checked plan"));
         };
 

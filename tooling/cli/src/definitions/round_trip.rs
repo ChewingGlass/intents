@@ -118,7 +118,6 @@ impl Sample<'_> {
             intents: &intents,
             stated_intent: Some(NESTED),
             names: &names,
-            unbound: 0,
         };
 
         read_back(&values, &book)
@@ -260,7 +259,7 @@ enum Read {
 
 fn owned(value: &Value<'_>) -> Read {
     match value {
-        Value::Absent | Value::Unbound => Read::Absent,
+        Value::Absent => Read::Absent,
         Value::Unsigned(integer) => Read::Unsigned(*integer),
         Value::Signed(integer) => Read::Signed(*integer),
         Value::Bool(flag) => Read::Bool(*flag),
@@ -283,7 +282,6 @@ fn decode(printed: &Printed, base: BaseType, decimals: Option<u8>, book: &Book) 
             items.iter().map(|item| decode(item, base, decimals, book)).collect::<Option<_>>().map(Read::List)
         }
         Printed::Block(text) => Some(Read::Text(text.clone())),
-        Printed::Unbound => None,
         Printed::Named { address, .. } => from_base58(address).map(Read::Address),
         Printed::Quoted(text) => decode_quoted(text, base, book),
         Printed::Token(token) => decode_token(token, base, decimals, book),

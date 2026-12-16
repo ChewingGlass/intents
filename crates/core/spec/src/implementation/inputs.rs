@@ -69,7 +69,7 @@ impl<'a> Implementation<'a> {
     pub(super) fn validate_implementation_inputs(&self) -> Result<(), SpecError> {
         let inputs = self.implementation_inputs()?;
 
-        if !inputs.is_empty() && matches!(self.recipe()?, RecipeKind::Flow | RecipeKind::Shielded) {
+        if !inputs.is_empty() && self.recipe()? == RecipeKind::Shielded {
             return Err(SpecError::BadRecipe);
         }
 

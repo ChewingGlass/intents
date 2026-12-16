@@ -149,7 +149,6 @@ impl From<PlanError> for ServiceError {
             | PlanError::Spec(_)
             | PlanError::NoBuilderResult
             | PlanError::BadClock
-            | PlanError::NotTheFlowStep(_)
             | PlanError::NoScratch
             | PlanError::TooManyRounds
             | PlanError::RemoteRecipe
@@ -159,7 +158,6 @@ impl From<PlanError> for ServiceError {
             | PlanError::ShieldedSpend
             | PlanError::ShieldedCircuit
             | PlanError::ShieldedNotAlone
-            | PlanError::FlowRecipe
             | PlanError::NoWitness
             | PlanError::WitnessDiffers
             | PlanError::WitnessRecipe

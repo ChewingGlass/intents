@@ -1,6 +1,5 @@
-//! What an implementation reports after its transaction lands (`DESIGN.md`, 4.1 and 4.19): the
-//! layouts of the events that its programs emit, a binding for each landed output of the interface,
-//! and a flow's named outcomes.
+//! What an implementation reports after its transaction lands (`DESIGN.md`, 4.1): the layouts of
+//! the events that its programs emit, and a binding for each landed output of the interface.
 //!
 //! An event layout is a borsh layout of scalar fields, each of a type in the event types table. A
 //! binding names a field by its name.
@@ -10,9 +9,7 @@ use bytemuck::{CheckedBitPattern, NoUninit, Pod, Zeroable};
 
 #[cfg(not(target_os = "solana"))]
 use super::view::Implementation;
-use crate::wire::{
-    Checked, EventFields, EventFilters, EventTypes, Events, Index, LandedOutputs, OutcomeOutputs, Range,
-};
+use crate::wire::{Checked, EventFields, EventTypes, Events, Index, LandedOutputs, Range};
 use crate::wire::{Zero, Zero1};
 #[cfg(not(target_os = "solana"))]
 use crate::{values::counts::check_index, Place, SpecError};
@@ -92,28 +89,6 @@ const _: () = assert!(core::mem::size_of::<LandedSource>() == 6);
 pub struct LandedV1 {
     pub output: Index<LandedOutputs>,
     pub source: Checked<LandedSource, 6>,
-}
-
-/// An outcome matches an event whose field at `path` holds `value`.
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Entry)]
-pub struct EventFilterV1 {
-    pub path: Text,
-    pub value: Checked<ValueRef, 2>,
-}
-
-/// A terminal outcome of a flow, such as `fulfilled`. An event that a transaction after the flow's
-/// last landed step emitted, and whose fields match `filters`, ends the flow with this outcome.
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Entry)]
-pub struct OutcomeV1 {
-    pub name: Text,
-    pub event: Index<Events>,
-    /// At least one filter names an address field.
-    pub filters: Range<EventFilters>,
-    pub message: Text,
-    /// The bindings that read the outcome's event.
-    pub outputs: Range<OutcomeOutputs>,
 }
 
 impl LandedSource {
@@ -213,14 +188,6 @@ impl<'a> Implementation<'a> {
         })
     }
 
-    /// The message of an outcome, which can name the payers, its event's fields, and its landed
-    /// outputs.
-    pub fn outcome_message(&self, outcome: &OutcomeV1) -> Result<crate::template::Template<'a>, SpecError> {
-        let message = self.text(outcome.message)?;
-
-        Ok(crate::template::Template::unchecked(message, crate::template::TemplateScope::OUTCOME))
-    }
-
     /// The type of the field that `name` names among `fields`.
     pub fn event_field_type(&self, fields: Range<EventFields>, name: &[u8]) -> Result<BaseType, SpecError> {
         self.event_layout()?.field_type(fields, name)
@@ -298,33 +265,6 @@ impl<'a> Implementation<'a> {
             | ValueRef::StatedBuild(_) => Ok(()),
         }
     }
-
-    /// An outcome names an event that exists, filters at least one address field of it with a flow
-    /// value, and binds each landed output at most once, from its own event.
-    pub(super) fn check_outcome(&self, outcome: &OutcomeV1, literals: usize) -> Result<(), SpecError> {
-        self.text(outcome.name)?;
-        self.outcome_message(outcome)?.parts().try_for_each(|part| part.map(|_| ()))?;
-
-        let fields = self.entry(outcome.event)?.fields;
-        let addresses = self.event_filters(outcome)?.iter().try_fold(0usize, |addresses, filter| {
-            super::flow::check_step_value(filter.value.get()?, literals)?;
-            let base = self.event_field_type(fields, self.text(filter.path)?)?;
-
-            Ok::<_, SpecError>(addresses.saturating_add(usize::from(base == BaseType::Address)))
-        })?;
-        let outputs = self.outcome_outputs(outcome)?;
-
-        if addresses == 0 || repeats_output(outputs) {
-            return Err(SpecError::BadRecipe);
-        }
-
-        outputs.iter().try_for_each(|binding| match binding.source()? {
-            LandedSource::Sum { event, .. } if event == outcome.event => self.check_landed(binding),
-            LandedSource::Sum { .. } | LandedSource::Increase { .. } | LandedSource::Decrease { .. } => {
-                Err(SpecError::BadRecipe)
-            }
-        })
-    }
 }
 
 /// Whether two bindings give the same landed output.
@@ -347,8 +287,6 @@ mod tests {
         assert_eq!(size_of::<EventFieldV1>(), 5);
         assert_eq!(size_of::<EventTypeV1>(), 2);
         assert_eq!(size_of::<LandedV1>(), 7);
-        assert_eq!(size_of::<EventFilterV1>(), 6);
-        assert_eq!(size_of::<OutcomeV1>(), 13);
     }
 
     #[test]

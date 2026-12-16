@@ -3,18 +3,14 @@
 //! its build, which the recipe's builder checks against the stated intent's own builder
 //! (`intents_spec::builder::StatedBuild`).
 
-use alloc::borrow::Cow;
 use alloc::string::String;
-use alloc::vec;
-use alloc::vec::Vec;
 
 use intents_engine::{Chain, Recipe};
-use intents_spec::builder::StepIntent;
-use intents_spec::{Address, DerivedStepIntent, Implementation, Intent};
+use intents_spec::Address;
 
-use crate::{Column, MessagePart, Name, NestedChecks, Publisher, RenderError, Values};
+use crate::{Column, Name, NestedChecks, Publisher, RenderError, Values};
 
-/// A stated intent, or a step of a stated flow: its documents, its intent, and its build's outputs.
+/// A stated intent: its documents, its intent, and its build's outputs.
 #[derive(Clone, Copy)]
 pub struct StatedIntent<'a> {
     pub interface: &'a [u8],
@@ -42,16 +38,6 @@ pub fn stated_intent_message_in<C: Chain>(
     publishers: &[Publisher],
     column: Column,
 ) -> Result<String, RenderError> {
-    Ok(stated_intent_part(stated, chain, names, publishers, column)?.nested_text())
-}
-
-fn stated_intent_part<C: Chain>(
-    stated: &StatedIntent<'_>,
-    chain: &C,
-    names: &[Name],
-    publishers: &[Publisher],
-    column: Column,
-) -> Result<MessagePart, RenderError> {
     let nobody = Address::default();
     let payers = intents_engine::Payers { fee: &nobody, rent: &nobody };
     let recipe = Recipe::parse_published(stated.interface, stated.implementation, stated.intent, payers)?;
@@ -62,11 +48,10 @@ fn stated_intent_part<C: Chain>(
 
     let values = Values { outputs: stated.outputs, names, ..Values::new(&recipe, chain) };
 
-    values.nested_part(publishers, column, NestedChecks::Own)
+    Ok(values.nested_part(publishers, column, NestedChecks::Own)?.nested_text())
 }
 
-/// The stated intent's interface display, for a title that people read. A flow's display names
-/// the flow alone.
+/// The stated intent's interface display, for a title that people read.
 #[cfg(not(target_os = "solana"))]
 pub fn stated_intent_display<C: Chain>(
     stated: &StatedIntent<'_>,
@@ -79,74 +64,4 @@ pub fn stated_intent_display<C: Chain>(
     let values = Values { outputs: stated.outputs, names, ..Values::new(&recipe, chain) };
 
     values.render(recipe.interface().display()?, Column::Display)
-}
-
-/// The flow's nested text, with each step's under it, as [`crate::flow_text`] writes them. One
-/// transaction holds every step.
-pub fn stated_flow_message<C: Chain>(
-    flow: &StatedIntent<'_>,
-    steps: &[StatedIntent<'_>],
-    chain: &C,
-    names: &[Name],
-    publishers: &[Publisher],
-) -> Result<String, RenderError> {
-    stated_flow_message_in(flow, steps, chain, names, publishers, Column::Message)
-}
-
-pub fn stated_flow_message_in<C: Chain>(
-    flow: &StatedIntent<'_>,
-    steps: &[StatedIntent<'_>],
-    chain: &C,
-    names: &[Name],
-    publishers: &[Publisher],
-    column: Column,
-) -> Result<String, RenderError> {
-    let flow = flow_part(flow, chain, names, publishers, column)?;
-    let steps = steps
-        .iter()
-        .map(|step| stated_intent_part(step, chain, names, publishers, column))
-        .collect::<Result<Vec<_>, _>>()?;
-
-    Ok(crate::flow_text(&flow, &steps))
-}
-
-/// A recipe fills most of a 4 KB onchain stack frame, so each function that holds one holds nothing
-/// else that is large.
-fn flow_part<C: Chain>(
-    flow: &StatedIntent<'_>,
-    chain: &C,
-    names: &[Name],
-    publishers: &[Publisher],
-    column: Column,
-) -> Result<MessagePart, RenderError> {
-    let nobody = Address::default();
-    let payers = intents_engine::Payers { fee: &nobody, rent: &nobody };
-    let recipe = Recipe::parse_published(flow.interface, flow.implementation, flow.intent, payers)?;
-    let values = Values { names, ..Values::new(&recipe, chain) };
-
-    values.nested_part(publishers, column, NestedChecks::Own)
-}
-
-/// The intent of the step at `position` of a stated flow, which the flow's build holds whole or
-/// derives (`intents_spec::DerivedStepIntent`). `flow` is the flow's implementation document.
-pub fn stated_step_intent<'s>(
-    flow: &[u8],
-    flow_intent: &[u8],
-    position: u8,
-    step: StepIntent<'s>,
-) -> Result<Cow<'s, [u8]>, RenderError> {
-    let versions = match step {
-        StepIntent::Carried(intent) => return Ok(Cow::Borrowed(intent)),
-        StepIntent::Derived(versions) => versions,
-    };
-    let derived = DerivedStepIntent {
-        flow: Implementation::parse_published(flow)?,
-        flow_intent: Intent::parse(flow_intent)?,
-        step: intents_spec::Index::new(position),
-        versions,
-    };
-    let mut bytes = vec![0; derived.byte_len()?];
-    derived.write(&mut bytes)?;
-
-    Ok(Cow::Owned(bytes))
 }

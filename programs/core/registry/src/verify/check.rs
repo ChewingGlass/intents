@@ -194,7 +194,6 @@ fn render_part(
         intents: &intents,
         stated_intent: stated_intent.as_deref(),
         names: &labeled,
-        unbound: 0,
     };
     let part = values.message(&organization).map_err(not_rendered)?;
 

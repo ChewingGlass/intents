@@ -50,67 +50,43 @@
  238   3 landed: table of LandedV1 (7 bytes), max 32, hint
            0   1 output: Index<LandedOutputs>
            1   6 source: Checked<LandedSource, 6>
- 241   3 event_filters: table of EventFilterV1 (6 bytes), max 16, owned by OutcomeV1::filters, hint
-           0   4 path: Text
-           4   2 value: Checked<ValueRef, 2>
- 244   3 outcomes: table of OutcomeV1 (13 bytes), max 4, hint
-           0   4 name: Text
-           4   1 event: Index<Events>
-           5   2 filters: Range<EventFilters>
-           7   4 message: Text
-          11   2 outputs: Range<OutcomeOutputs>
- 247   3 outcome_outputs: table of LandedV1 (7 bytes), max 32, owned by OutcomeV1::outputs, hint
-           0   1 output: Index<LandedOutputs>
-           1   6 source: Checked<LandedSource, 6>
- 250   3 compute_nodes: table of ComputeNodeV1 (9 bytes), max 64, hint
+ 241   3 compute_nodes: table of ComputeNodeV1 (9 bytes), max 64, hint
            0   9 node: Checked<ComputeNode, 9>
- 253   3 computed_outputs: table of Index < ComputeNodes > (1 bytes), max 32
+ 244   3 computed_outputs: table of Index < ComputeNodes > (1 bytes), max 32
            0   1 0: Index
- 256   3 read_bindings: table of ReadBindingV1 (80 bytes), max 8, hint
+ 247   3 read_bindings: table of ReadBindingV1 (80 bytes), max 8, hint
            0   4 read: Text
            4  74 implementation: DocumentRefV1
           78   2 inputs: Range<ImplementationReadInputs>
- 259   3 funder_slots: table of FunderSlotV1 (15 bytes), max 8
+ 250   3 funder_slots: table of FunderSlotV1 (15 bytes), max 8
            0   2 program: Checked<ValueRef, 2>
            2   1 account: AccountPosition
            3   4 data_prefix: Text
            7   8 prefund_lamports: PodU64
- 262   3 account_kinds: table of AccountKindV1 (14 bytes), max 4
+ 253   3 account_kinds: table of AccountKindV1 (14 bytes), max 4
            0   4 name: Text
            4   2 owner: Checked<ValueRef, 2>
            6   4 discriminator: Text
           10   2 data_len: PodU16
           12   2 authorities: Range<Authorities>
- 265   3 authorities: table of AuthorityV1 (6 bytes), max 8, owned by AccountKindV1::authorities
+ 256   3 authorities: table of AuthorityV1 (6 bytes), max 8, owned by AccountKindV1::authorities
            0   2 offset: PodU16
            2   4 tag: Text
- 268   5 stated_signers: value
- 273   3 implementation_inputs: table of InputV1 (10 bytes), max 8
+ 259   5 stated_signers: value
+ 264   3 implementation_inputs: table of InputV1 (10 bytes), max 8
            0   4 name: Text
            4   2 value_type: Checked<ValueType, 2>
            6   1 flags: InputFlags
            7   3 display: Checked<Display, 3>
- 276   3 implementation_input_kinds: table of ImplementationInputKindV1 (5 bytes), max 8, hint
+ 267   3 implementation_input_kinds: table of ImplementationInputKindV1 (5 bytes), max 8, hint
            0   1 input: Index<ImplementationInputs>
            1   4 kind: Text
- 279   3 implementation_input_sources: table of ImplementationSourcedInputV1 (6 bytes), max 8, hint
+ 270   3 implementation_input_sources: table of ImplementationSourcedInputV1 (6 bytes), max 8, hint
            0   1 input: Index<ImplementationInputs>
            1   1 read: Index<ReadBindings>
            2   4 output: Text
- 282   3 implementation_read_inputs: table of ReadInputV1 (6 bytes), max 32, owned by ReadBindingV1::inputs, hint
+ 273   3 implementation_read_inputs: table of ReadInputV1 (6 bytes), max 32, owned by ReadBindingV1::inputs, hint
            0   4 name: Text
            4   2 value: Checked<ValueRef, 2>
- 285   3 steps: table of StepV1 (304 bytes), max 8
-           0   4 name: Text
-           4  74 interface: DocumentRefV1
-          78  74 implementation: DocumentRefV1
-         152   2 inputs: Range<StepInputs>
-         154  74 recover: DocumentRefV1
-         228  74 recover_implementation: DocumentRefV1
-         302   2 recover_inputs: Range<StepInputs>
- 288   3 step_inputs: table of StepInputV1 (6 bytes), max 128, owned by StepV1::inputs, StepV1::recover_inputs
-           0   4 name: Text
-           4   2 value: Checked<ValueRef, 2>
- 291   1 flow_max_tier: value
- 292  77 shielded: value
- 369   8 reserved: value
+ 276  77 shielded: value
+ 353   8 reserved: value

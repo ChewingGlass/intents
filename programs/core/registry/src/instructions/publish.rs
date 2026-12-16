@@ -98,15 +98,6 @@ pub fn publish(ctx: &mut Context<Publish>, document_hash: [u8; 32]) -> Result<()
     index::insert_version(&mut index_view, accounts.payer.account(), entry)
 }
 
-/// The tier that a flow states. A flow's real tier is the worst tier of its step implementations,
-/// which other documents hold, so the registry stores the claim and the policy never approves a flow
-/// on it: the approve authority approves each flow version.
-fn declared_flow_tier(implementation: &Implementation<'_>) -> Result<u8> {
-    let declared = implementation.declared_flow_tier().map_err(|_| RegistryError::BadDocument)?;
-
-    Ok(declared.ok_or(RegistryError::BadDocument)?.claimed())
-}
-
 /// The data of the version account of `id`, which must be the account at `passed`.
 fn version_account<'a>(
     kind: DocumentKind,
@@ -159,17 +150,13 @@ impl Publish {
                 let implementation =
                     Implementation::parse_without_hints(document).map_err(|_| RegistryError::BadDocument)?;
                 crate::limits::check_implementation(&implementation)?;
-                implementation.bind_names::<ProgramHasher>().map_err(|_| RegistryError::WrongNameHash)?;
+                implementation.bound_name::<ProgramHasher>().map_err(|_| RegistryError::WrongNameHash)?;
                 require!(*implementation.cluster() == crate::CLUSTER, RegistryError::WrongCluster);
                 let target = self.target(kind, implementation.id())?;
                 self.check_implements(&implementation)?;
                 self.check_message(&implementation)?;
-                let fixed_tier = implementation.fixed_tier().map_err(|_| RegistryError::BadDocument)?;
-                let approved = self.policy_approves(fixed_tier)?;
-                let tier = match fixed_tier {
-                    Some(tier) => tier,
-                    None => declared_flow_tier(&implementation)?,
-                };
+                let tier = implementation.tier().map_err(|_| RegistryError::BadDocument)?;
+                let approved = self.policy_approves(tier)?;
 
                 Ok(Published::new(target, implementation.id(), approved, tier))
             }
@@ -285,7 +272,6 @@ impl Publish {
         let bad = |_| RegistryError::BadDocument;
         let mut unprinted = unprinted_inputs(
             &interface,
-            implementation.recipe().map_err(bad)?,
             implementation.message().map_err(bad)?,
             implementation.applies_checks().map_err(bad)?,
         )
@@ -321,7 +307,7 @@ impl Publish {
         Ok(())
     }
 
-    fn policy_approves(&self, tier: Option<u8>) -> Result<bool> {
+    fn policy_approves(&self, tier: u8) -> Result<bool> {
         let interface_index = self.interface_index.as_ref().ok_or(RegistryError::WrongAccount)?;
         let interface = interface_index.data()?;
         let Some(implementation) = self.existing_index()? else { return Ok(false) };

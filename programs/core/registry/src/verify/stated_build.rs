@@ -65,7 +65,6 @@ impl StatedBuilds<'_, '_> {
             RecipeKind::Remote
             | RecipeKind::RemoteTransaction
             | RecipeKind::Shielded
-            | RecipeKind::Flow
             | RecipeKind::Read
             | RecipeKind::RemoteOutputs => Err(RegistryError::WrongRecipeKind.into()),
         }

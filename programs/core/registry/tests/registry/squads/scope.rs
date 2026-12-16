@@ -51,7 +51,7 @@ fn send_plan_of(setup: &Setup, fee_payer: &Address, transfer: Transfer, to: &Add
     let documents =
         compile(&setup.organization, definitions::TOKEN_TRANSFER, transfer.implementation(), &intent, fee_payer)?;
 
-    prepare_for_voter(setup, &documents, &[], &[])
+    prepare_for_voter(setup, &documents, &[])
 }
 
 /// The owner's signed send of 1 SOL to a new account, and that account's balance after.
@@ -256,7 +256,7 @@ fn unwitnessed_vote_plan(setup: &Setup, verb: &str, index: u64, fee_payer: &Addr
     let implementation = read(&format!("implementations/squads.v4.{verb}"))?;
     let documents = compile(&setup.organization, &interface, &implementation, &intent, fee_payer)?;
 
-    prepare_for_voter(setup, &documents, &[], &[])
+    prepare_for_voter(setup, &documents, &[])
 }
 
 /// Whether the proposal at `index` lists the voter among its rejections or approvals.

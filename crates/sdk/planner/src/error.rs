@@ -30,8 +30,6 @@ pub enum PlanError {
     NoBuilderResult,
     /// The Clock sysvar holds no Unix time, or the validity window passes the last one.
     BadClock,
-    /// The plan is not the flow's step at this position, with the inputs that the flow binds.
-    NotTheFlowStep(u8),
     /// The result holds no scratch account, so the staged result cannot be read.
     NoScratch,
     /// The builder asked for accounts in more than 4 rounds.
@@ -54,8 +52,6 @@ pub enum PlanError {
     ShieldedCircuit,
     /// A plan holds a shielded intent and another remote or shielded intent.
     ShieldedNotAlone,
-    /// A flow recipe plans through its steps (`DESIGN.md`, 4.19), never as one intent.
-    FlowRecipe,
     /// An intent output needs the intent that the recipe's accounts hold, as a witness.
     NoWitness,
     /// The witness of an intent output builds other instructions than the accounts hold.
@@ -176,7 +172,6 @@ impl From<RenderError> for PlanError {
             RenderError::UnsafeText => Self::UnsafeText,
             RenderError::Unresolved => Self::Unresolved,
             RenderError::NotAMint(address) => Self::NotAMint(address),
-            RenderError::FlowRecipe => Self::FlowRecipe,
             RenderError::NoWitness => Self::NoWitness,
             RenderError::Engine(error) => Self::Engine(error),
         }
@@ -203,7 +198,6 @@ impl fmt::Display for PlanError {
             Self::Spec(error) => write!(f, "the builder result does not parse: {error}"),
             Self::Refused { code, message } => write!(f, "the builder refused: {code}: {message}"),
             Self::Simulation { error, .. } => write!(f, "the simulation failed: {error}"),
-            Self::NotTheFlowStep(step) => write!(f, "the plan is not step {} of its flow, with the inputs that the flow binds", u16::from(*step) + 1),
             Self::BadClock => f.write_str("the Clock sysvar holds no Unix time, or the validity window passes the last one"),
             Self::NoBuilderResult => f.write_str("the builder returned no result"),
             Self::NoScratch => f.write_str("the simulation returned no scratch account"),
@@ -231,7 +225,6 @@ impl fmt::Display for PlanError {
             Self::ShieldedCircuit => {
                 f.write_str("the recipe's circuit is not a published circuit of its protocol in the registry")
             }
-            Self::FlowRecipe => f.write_str("a flow recipe plans one step at a time, through `POST /v1/intents`"),
             Self::NoWitness => f.write_str("an intent output needs the intent that the accounts hold, as a witness"),
             Self::WitnessRecipe => f.write_str("a witness needs a static or program recipe whose builder names no signer"),
             Self::NestedIntent => f.write_str("a witness holds an intent output of its own"),

@@ -40,10 +40,6 @@ pub struct BeginIntentArgs<'a> {
     /// builder as `{builder.bumps}`. The builder refuses any bump that is not canonical.
     pub builder_bumps: &'a [u8],
     pub layout: SegmentLayout,
-    /// A flow step's position, then the flow's intent, or empty. When it is set, the flow's
-    /// implementation version is the last account, and `begin_intent` checks that the segment is
-    /// that step of that flow.
-    pub flow: &'a [u8],
     /// The witness of each intent output (`verify::nested`).
     pub nested: &'a [u8],
 }

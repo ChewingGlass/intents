@@ -689,74 +689,14 @@ fn the_approval_policy_keeps_a_version_at_its_tier() {
     assert_eq!(tiers, [1, 1, 2]);
 }
 
-/// `token.transfer` as a flow of one step that pins `system.token.transfer`, which the catalog defines as
-/// the static builder or as `remote_text`'s endpoint.
-pub fn flow_document(organization: &Organization, version: &str, remote_step: bool) -> Result<Vec<u8>, Failure> {
-    Ok(flow_catalog(organization, version, remote_step)?.1)
-}
-
-/// The catalog that holds the flow, with the flow's bytes.
-pub fn flow_catalog(
-    organization: &Organization,
-    version: &str,
-    remote_step: bool,
-) -> Result<(intents_compiler::Catalog, Vec<u8>), Failure> {
-    let text = format!(
-        r#"{{
-  "spec": "intents@1", "kind": "implementation", "id": "chewing.glass/flow-transfer", "version": "{version}",
-  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d", "implements": "chewing.glass/token.transfer@^1",
-  "message": "transfer {{inputs.amount}} of {{inputs.mint}} in one step",
-  "recipe": {{ "kind": "flow", "steps": [{{ "name": "pay", "intent": {{
-    "interface": "chewing.glass/token.transfer@^1", "implementation": "chewing.glass/system.token.transfer@^1",
-    "inputs": {{ "from": "{{inputs.from}}", "to": "{{inputs.to}}", "mint": "{{inputs.mint}}", "amount": "{{inputs.amount}}" }}
-  }} }}] }}
-}}"#
-    );
+/// `token.transfer` as an endpoint's instructions under another name, the replacement of a
+/// deprecated implementation.
+fn replacement_document(organization: &Organization) -> Result<Vec<u8>, Failure> {
     let mut catalog = catalog(organization);
     catalog.compile_interface(definitions::TOKEN_TRANSFER).map_err(report)?;
-    let step = if remote_step { remote_text("1.0.0") } else { first_interface(definitions::SYSTEM_TRANSFER) };
-    catalog.compile_implementation(&step).map_err(report)?;
+    let text = remote_text("1.0.0").replace("chewing.glass/system.token.transfer", "chewing.glass/remote-transfer");
 
-    let bytes = catalog.compile_implementation(&text).map_err(report)?.bytes.clone();
-
-    Ok((catalog, bytes))
-}
-
-/// A flow's tier is the worst tier of its step implementations, which other documents hold, and the
-/// flow only states it. So the policy never approves a flow version: the approve authority approves
-/// each one. Before, a flow that stated tier 1 over an endpoint step was approved.
-#[test]
-fn the_approval_policy_never_approves_a_flow_on_its_stated_tier() {
-    let Implemented { mut svm, organization, interface_index, .. } = implemented().unwrap();
-    let flow_index = organization.index(DocumentKind::Implementation, "flow-transfer");
-    let change = IndexChange {
-        authority: organization.authority.pubkey(),
-        organization: organization.address,
-        index: interface_index,
-    };
-    send(&mut svm, &[change.set_approval_policy(true)], &[&organization.authority]).unwrap();
-
-    let first = flow_document(&organization, "1.0.0", false).unwrap();
-    organization.publish(&mut svm, "flow-transfer", &first, Some(interface_index)).unwrap();
-    organization.approve(&mut svm, &organization.approval(&interface_index, &flow_index), &version(1, 0, 0)).unwrap();
-
-    let same_tier = flow_document(&organization, "1.0.1", false).unwrap();
-    organization.publish(&mut svm, "flow-transfer", &same_tier, Some(interface_index)).unwrap();
-    let remote_step = flow_document(&organization, "1.0.2", true).unwrap();
-    let tier_offset = core::mem::offset_of!(intents_spec::ImplementationDoc, flow_max_tier);
-    let mut understated = remote_step.clone();
-    understated[tier_offset] = 1;
-    assert_eq!(
-        intents_spec::Implementation::parse(&understated).unwrap().declared_flow_tier().unwrap().unwrap().claimed(),
-        1
-    );
-    organization.publish(&mut svm, "flow-transfer", &understated, Some(interface_index)).unwrap();
-
-    let data = index_data(&svm, &flow_index).unwrap();
-    let entries = Index::parse(&data).unwrap().versions;
-    let approved: Vec<bool> = entries.iter().map(|entry| entry.approved.get()).collect();
-
-    assert_eq!(approved, [true, false, false]);
+    Ok(catalog.compile_implementation(&text).map_err(report)?.bytes.clone())
 }
 
 /// The update authority deprecates an implementation in favor of another of the same interface, and
@@ -765,9 +705,9 @@ fn the_approval_policy_never_approves_a_flow_on_its_stated_tier() {
 #[test]
 fn the_update_authority_deprecates_an_implementation_for_a_replacement() {
     let Implemented { mut svm, organization, interface_index, implementation_index } = implemented().unwrap();
-    let flow = flow_document(&organization, "1.0.0", false).unwrap();
-    organization.publish(&mut svm, "flow-transfer", &flow, Some(interface_index)).unwrap();
-    let replacement = organization.index(DocumentKind::Implementation, "flow-transfer");
+    let other = replacement_document(&organization).unwrap();
+    organization.publish(&mut svm, "remote-transfer", &other, Some(interface_index)).unwrap();
+    let replacement = organization.index(DocumentKind::Implementation, "remote-transfer");
     let change = IndexChange {
         authority: organization.authority.pubkey(),
         organization: organization.address,

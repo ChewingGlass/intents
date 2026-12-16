@@ -11,7 +11,7 @@ use serde_json::{json, Map, Value};
 
 use intents_compiler::{Catalog, IdRange};
 use intents_engine::{NoAccounts, Payers, Recipe};
-use intents_spec::{Address, BaseType, Implementation, Interface, RecipeKind};
+use intents_spec::{Address, BaseType, Implementation, Interface};
 
 use intents_planner::json::base58;
 
@@ -86,12 +86,6 @@ struct SignerInput {
 impl StatedDocuments {
     fn of(catalog: &Catalog, stated: &Value) -> Result<Option<Self>, String> {
         let Some(documents) = Documents::of(catalog, stated) else { return Ok(None) };
-        let recipe = Implementation::parse(documents.implementation).and_then(|parsed| parsed.recipe());
-
-        if recipe.map_err(text)? == RecipeKind::Flow {
-            return Ok(None);
-        }
-
         let interface = Interface::parse(documents.interface).map_err(text)?;
         let inputs = interface.inputs().map_err(text)?;
         let signers = inputs.iter().filter(|input| input.signer()).map(|input| {

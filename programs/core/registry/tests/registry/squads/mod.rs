@@ -90,15 +90,14 @@ impl Setup {
     }
 }
 
-/// Plans `documents` for the voter, with each witness and the steps of a stated flow.
+/// Plans `documents` for the voter, with each witness.
 fn prepare_for_voter(
     setup: &Setup,
     documents: &Documents,
     witnesses: &[intents_planner::Witness<'_>],
-    stated_steps: &[Vec<u8>],
 ) -> Result<Plan, Failure> {
     let request = intents_planner::PlanRequest {
-        intents: vec![intents_planner::IntentDocuments { witnesses, stated_steps, ..documents.as_intent() }],
+        intents: vec![intents_planner::IntentDocuments { witnesses, ..documents.as_intent() }],
         ..documents.request()
     };
 
@@ -361,7 +360,7 @@ fn propose_transfer(
     catalog.compile_interface(definitions::TOKEN_TRANSFER).map_err(report)?;
     catalog.compile_implementation(transfer.implementation()).map_err(report)?;
 
-    propose(setup, catalog, &transaction, fee_payer, &[], options)
+    propose(setup, catalog, &transaction, fee_payer, options)
 }
 
 /// A stated intent of `chewing.glass/{interface}` by `chewing.glass/{implementation}`, with the JSON
@@ -383,7 +382,6 @@ fn propose(
     mut catalog: Catalog,
     transaction: &str,
     fee_payer: &Address,
-    stated_steps: &[Vec<u8>],
     options: &ProposalOptions,
 ) -> Result<Plan, Failure> {
     let rent_payer = options.registry_rent_payer.unwrap_or(setup.voter);
@@ -409,7 +407,7 @@ fn propose(
     let documents = Documents::from_compiled(catalog.compile_intent(&intent).map_err(report)?, fee_payer)
         .with_rent_payer(&rent_payer);
 
-    prepare_for_voter(setup, &documents, &[], stated_steps)
+    prepare_for_voter(setup, &documents, &[])
 }
 
 /// `vote` by `setup.voter` on the transaction at `index`. `fee_payer` pays the fee and the rent.
@@ -446,7 +444,7 @@ fn vote_plan_of(
     let documents = vote_documents(setup, vote, index, fee_payer)?;
     let witness = witness_documents(setup, transfer, SOL)?;
 
-    prepare_for_voter(setup, &documents, &[witness.as_witness(spec_address(&setup.vault))], &[])
+    prepare_for_voter(setup, &documents, &[witness.as_witness(spec_address(&setup.vault))])
 }
 
 /// The proposer approves the proposal itself, which meets the threshold of 1.

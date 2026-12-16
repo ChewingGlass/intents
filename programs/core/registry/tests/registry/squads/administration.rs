@@ -52,14 +52,14 @@ fn propose_approval(setup: &Setup, fee_payer: &Address) -> Result<Plan, Failure>
     catalog.compile_interface(&read("interfaces/registry/approve")?).map_err(report)?;
     catalog.compile_implementation(&read("implementations/intents/registry/approve")?).map_err(report)?;
 
-    propose(setup, catalog, &transaction, fee_payer, &[], &ProposalOptions::default())
+    propose(setup, catalog, &transaction, fee_payer, &ProposalOptions::default())
 }
 
 fn vote_on_approval(setup: &Setup, vote: Vote, fee_payer: &Address) -> Result<Plan, Failure> {
     let documents = vote_documents(setup, vote, NEXT_INDEX, fee_payer)?;
     let witness = administration_documents(&setup.organization, OPERATIONS[0], &approval_inputs(setup), &setup.vault)?;
 
-    prepare_for_voter(setup, &documents, &[witness.as_witness(spec_address(&setup.vault))], &[])
+    prepare_for_voter(setup, &documents, &[witness.as_witness(spec_address(&setup.vault))])
 }
 
 fn approves_next_version(setup: &Setup) -> bool {
@@ -121,7 +121,7 @@ fn a_member_moves_the_registry_admin_that_the_vault_holds() {
 
     let inputs = format!(r#"{{ "admin": "{}", "newAdmin": "{}" }}"#, setup.vault, admin.pubkey());
     let transaction = stated_text(operation.0, operation.1, &inputs);
-    let plan = propose(&setup, catalog, &transaction, &member.pubkey(), &[], &ProposalOptions::default()).unwrap();
+    let plan = propose(&setup, catalog, &transaction, &member.pubkey(), &ProposalOptions::default()).unwrap();
     assert!(
         plan.message.contains(&format!("move the registry admin from {} to {}", setup.vault_label(), admin.pubkey())),
         "{}",
@@ -132,8 +132,7 @@ fn a_member_moves_the_registry_admin_that_the_vault_holds() {
     let witness = administration_documents(&setup.organization, operation, &inputs, &setup.vault).unwrap();
     for vote in [Vote::Approve, Vote::Execute] {
         let documents = vote_documents(&setup, vote, NEXT_INDEX, &member.pubkey()).unwrap();
-        let plan =
-            prepare_for_voter(&setup, &documents, &[witness.as_witness(spec_address(&setup.vault))], &[]).unwrap();
+        let plan = prepare_for_voter(&setup, &documents, &[witness.as_witness(spec_address(&setup.vault))]).unwrap();
         send_plan(&mut setup.svm, &plan, &[&member]).unwrap();
     }
 

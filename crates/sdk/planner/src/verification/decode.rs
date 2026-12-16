@@ -73,7 +73,6 @@ fn decode<'t>(
         bumps: args.bumps,
         rent_cap: args.layout.rent_cap_lamports(),
         expires_at: args.layout.expires_at(),
-        flow: args.flow,
         nested: args.nested,
         segment: position..end,
         built: built_start..built_end,
@@ -106,19 +105,13 @@ fn is_end_intent(instruction: &Instruction) -> bool {
     instruction.program == REGISTRY_PROGRAM && instruction.data == intents_spec::END_INTENT
 }
 
-/// An intent with no input blanked, and which of its inputs its implementation keeps private.
-pub(super) struct WholeIntent {
-    pub(super) bytes: Vec<u8>,
-    pub(super) private_inputs: u64,
-}
-
 /// The whole intent that a `begin_intent` holds: its bytes, or for a private intent the one of
 /// `known` whose private inputs blank to them. `None` until the version accounts are loaded.
 pub(super) fn full_intent<C: Chain>(
     verify: &DecodedVerify<'_>,
     chain: &C,
     known: &[&[u8]],
-) -> Result<Option<WholeIntent>, VerifyError> {
+) -> Result<Option<Vec<u8>>, VerifyError> {
     let bad = || VerifyError::BadBeginIntent(verify.position);
     let intent = Intent::parse(verify.intent).map_err(|_| bad())?;
     let interface_version = account(verify, INTERFACE_VERSION)?;
@@ -139,7 +132,7 @@ pub(super) fn full_intent<C: Chain>(
     let private_inputs = implementation.private_inputs().map_err(PlanError::from)?;
 
     if private_inputs == 0 {
-        return Ok(Some(WholeIntent { bytes: verify.intent.to_vec(), private_inputs }));
+        return Ok(Some(verify.intent.to_vec()));
     }
 
     let blanks_to_onchain = |whole: &[u8]| {
@@ -150,7 +143,7 @@ pub(super) fn full_intent<C: Chain>(
     known
         .iter()
         .find(|whole| blanks_to_onchain(whole))
-        .map(|whole| Some(WholeIntent { bytes: whole.to_vec(), private_inputs }))
+        .map(|whole| Some(whole.to_vec()))
         .ok_or(VerifyError::PrivateIntentUnknown(verify.position))
 }
 

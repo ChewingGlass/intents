@@ -11,8 +11,6 @@
 #[cfg(feature = "stated-intent")]
 mod chain;
 #[cfg(feature = "stated-intent")]
-mod flow;
-#[cfg(feature = "stated-intent")]
 mod intent;
 #[cfg(feature = "stated-intent")]
 mod program;

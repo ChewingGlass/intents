@@ -6,7 +6,6 @@ use intents_engine::{Chain, Payers, RENT_SYSVAR};
 use intents_spec::Address;
 
 use crate::accounts::Overlay;
-use crate::flow_step::{FlowPart, FlowRender, FlowStep};
 use intents_render::MessagePart;
 
 use crate::plan::{plan_message, MessageHeader, PlannedIntent};
@@ -26,9 +25,6 @@ pub struct PlanRequest<'a> {
     /// The Clock time after which the transaction cannot land. When it is set, it replaces the
     /// clock plus `valid_for_seconds`, so the steps of one signed text share one expiry.
     pub expires_at: Option<u64>,
-    /// The flow that this plan's intents are consecutive steps of, from `flow.step`. A recovery is
-    /// the plan's only intent.
-    pub flow: Option<FlowStep<'a>>,
     /// The signer's book (`labels::book_labels`), whose labels each intent's message prints.
     pub labels: Option<Address>,
     /// Labels that only the display prints, such as the entries of the organization lists that the
@@ -74,10 +70,6 @@ pub struct Planner<'a> {
     fixed_expires_at: Option<u64>,
     /// The Unix time after which no `begin_intent` of the plan runs, once the clock is read.
     expires_at: Option<u64>,
-    flow: Option<FlowStep<'a>>,
-    flow_part: Option<FlowPart>,
-    /// The private inputs of each step of the plan, which decide the flow inputs that it binds.
-    step_private: Vec<u64>,
 
     intents: Vec<PlannedIntent>,
     messages: Vec<MessagePart>,
@@ -120,7 +112,7 @@ impl<'a> Planner<'a> {
     /// A fresh random address keeps others from creating an account there first.
     ///
     pub fn new(request: &PlanRequest<'a>, scratch: Address) -> Result<Self, PlanError> {
-        let mut segments = request
+        let segments = request
             .intents
             .iter()
             .map(|documents| {
@@ -144,22 +136,6 @@ impl<'a> Planner<'a> {
             return Err(PlanError::ShieldedNotAlone);
         }
 
-        let step_private = request
-            .intents
-            .iter()
-            .map(|step| Ok(intents_spec::Implementation::parse(step.implementation)?.private_inputs()?))
-            .collect::<Result<Vec<u64>, PlanError>>()?;
-
-        if let Some(flow) = request.flow {
-            for (((segment, step), private), offset) in
-                segments.iter_mut().zip(&request.intents).zip(&step_private).zip(0u8..)
-            {
-                let position = flow.at(offset)?;
-                position.check_binding(&intents_spec::Intent::parse(step.intent)?, request.payers)?;
-                segment.flow = position.data(*private)?;
-            }
-        }
-
         Ok(Self {
             payers: request.payers,
             cluster,
@@ -167,9 +143,6 @@ impl<'a> Planner<'a> {
             valid_for_seconds: request.valid_for_seconds,
             expires_at: None,
             fixed_expires_at: request.expires_at,
-            flow: request.flow,
-            flow_part: None,
-            step_private,
             segments,
             intents: Vec::new(),
             messages: Vec::new(),
@@ -281,13 +254,6 @@ impl<'a> Planner<'a> {
             self.segments.iter_mut().for_each(|segment| segment.expires_at = expires_at);
         }
 
-        if let (Some(flow), None) = (self.flow, &self.flow_part) {
-            match flow.render(self.payers, chain, &self.step_private)? {
-                FlowRender::Missing(addresses) => return Ok(Step::Fetch(addresses)),
-                FlowRender::Rendered(part) => self.flow_part = Some(part),
-            }
-        }
-
         if let Some(projection) = self.projection.as_mut() {
             match projection.resolve(chain)? {
                 Projected::Missing(addresses) => return Ok(Step::Fetch(addresses)),
@@ -333,8 +299,8 @@ impl<'a> Planner<'a> {
     /// `address` and, when nothing comes before the first segment, the accounts that its recipe
     /// fetches first.
     fn with_first_accounts<C: Chain>(&mut self, chain: &C, sysvars: &[Address]) -> Result<Vec<Address>, PlanError> {
-        let first = match (self.flow, &self.projection, self.segments.first_mut()) {
-            (None, None, Some(segment)) => segment.accounts_to_fetch(chain)?.addresses,
+        let first = match (&self.projection, self.segments.first_mut()) {
+            (None, Some(segment)) => segment.accounts_to_fetch(chain)?.addresses,
             _ => Vec::new(),
         };
 
@@ -410,11 +376,7 @@ impl<'a> Planner<'a> {
         };
 
         let messages = core::mem::take(&mut self.messages);
-        let header = MessageHeader {
-            cluster: Some(&self.cluster),
-            fee_lamports: transaction.fee(),
-            flow: self.flow_part.as_ref(),
-        };
+        let header = MessageHeader { cluster: Some(&self.cluster), fee_lamports: transaction.fee() };
         let message = plan_message(&header, &messages);
 
         if message.len() > MAX_MESSAGE_LEN {
@@ -429,7 +391,6 @@ impl<'a> Planner<'a> {
             units_consumed: last.units_consumed,
             units_by_instruction: last.units_by_instruction,
             frozen,
-            flow_intent: self.flow.map(|flow| flow.intent.to_vec()),
         })
     }
 }

@@ -1,8 +1,8 @@
 use anchor_v2_testing::litesvm::LiteSVM;
 
 use intents_planner::{
-    AccountMap, FlowStep, Instruction, IntentDocuments, Plan, PlanError, PlanRequest, Planner, RemoteAnswer,
-    SimulationResult, Step, Witness,
+    AccountMap, Instruction, IntentDocuments, Plan, PlanError, PlanRequest, Planner, RemoteAnswer, SimulationResult,
+    Step, Witness,
 };
 
 use crate::{fetch, simulate, Documents, SCRATCH};
@@ -10,14 +10,6 @@ use crate::{fetch, simulate, Documents, SCRATCH};
 pub fn prepare_witnessed(svm: &LiteSVM, documents: &Documents, witnesses: &[Witness<'_>]) -> Result<Plan, PlanError> {
     let request =
         PlanRequest { intents: vec![IntentDocuments { witnesses, ..documents.as_intent() }], ..documents.request() };
-
-    prepare_request(svm, &request, Vec::new())
-}
-
-/// [`prepare`] for an intent that states a flow, with the flow's step intents in order.
-pub fn prepare_stated(svm: &LiteSVM, documents: &Documents, stated_steps: &[Vec<u8>]) -> Result<Plan, PlanError> {
-    let request =
-        PlanRequest { intents: vec![IntentDocuments { stated_steps, ..documents.as_intent() }], ..documents.request() };
 
     prepare_request(svm, &request, Vec::new())
 }
@@ -46,19 +38,6 @@ pub fn prepare_answering(svm: &LiteSVM, intents: &[&Documents], answers: Vec<Rem
         PlanRequest { intents: intents.iter().map(|documents| documents.as_intent()).collect(), ..first.request() };
 
     prepare_request(svm, &request, answers)
-}
-
-/// [`prepare`] for a step of `flow`.
-pub fn prepare_flow_step(svm: &LiteSVM, step: &Documents, flow: FlowStep<'_>) -> Result<Plan, PlanError> {
-    prepare_flow_steps(svm, &[step], flow)
-}
-
-/// [`prepare`] for consecutive steps of `flow` in one transaction, from `flow.step`.
-pub fn prepare_flow_steps(svm: &LiteSVM, steps: &[&Documents], flow: FlowStep<'_>) -> Result<Plan, PlanError> {
-    let first = steps.first().ok_or(PlanError::NoIntents)?;
-    let intents = steps.iter().map(|documents| documents.as_intent()).collect();
-
-    prepare_request(svm, &PlanRequest { intents, flow: Some(flow), ..first.request() }, Vec::new())
 }
 
 /// Runs the planner for `request`. Each call to an endpoint takes the next of `answers`.

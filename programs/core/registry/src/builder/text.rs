@@ -54,9 +54,7 @@ pub fn later_versions_text(approve_new_versions: bool) -> &'static str {
 /// An interface's approval policy.
 pub fn policy_text(approve_new_versions: bool) -> &'static str {
     match approve_new_versions {
-        true => {
-            "approve later versions at the same or a better tier. Exclude flows and implementations with a builder pin"
-        }
+        true => "approve later versions at the same or a better tier. Exclude implementations with a builder pin",
         false => "approve each version by hand",
     }
 }

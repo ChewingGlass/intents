@@ -30,7 +30,7 @@ pub async fn proposal_rent(service: &Service, request: &ProposalRentRequest) -> 
     let payers = Payers { fee: Some(base58(&fee_payer)), rent: Some(base58(&vault)), extra: Map::new() };
     let request = PlanRequest { payers: Some(payers), intents: vec![stated], ..PlanRequest::default() };
 
-    match planned(service, &request, None, None).await? {
+    match planned(service, &request, None).await? {
         Planning::Planned(planned) => Ok(json!({ "rentCap": rent_cap(&planned.plan.transaction)?.to_string() })),
         Planning::Build(_) => Err(refused("the stated intent waits for a build, so its rent is unknown")),
     }
@@ -64,8 +64,7 @@ mod tests {
     fn begin_intent(rent_cap: u64) -> Instruction {
         let empty = 0u32.to_le_bytes();
         let layout = [&rent_cap.to_le_bytes()[..], &[0; 11]].concat();
-        let data =
-            [&instruction_discriminator("begin_intent")[..], &empty.repeat(5), &layout, &empty.repeat(2)].concat();
+        let data = [&instruction_discriminator("begin_intent")[..], &empty.repeat(5), &layout, &empty].concat();
 
         Instruction { program: REGISTRY_PROGRAM, accounts: Vec::new(), data }
     }

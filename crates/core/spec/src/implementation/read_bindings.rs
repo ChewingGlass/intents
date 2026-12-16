@@ -9,7 +9,7 @@
 use crate::Entry;
 use bytemuck::{Pod, Zeroable};
 
-use super::flow::DocumentRefV1;
+use super::document_ref::DocumentRefV1;
 #[cfg(not(target_os = "solana"))]
 use super::{entries::RecipeKind, view::Implementation};
 use crate::wire::{ImplementationReadInputs, Range};

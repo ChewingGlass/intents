@@ -1,17 +1,12 @@
 //! Intent execution, chain outcomes, and client-held progress.
-mod conditions;
 mod entry;
-mod events;
 mod execution;
-mod flow;
-mod guarantees;
 mod landed;
 mod outcomes;
 mod planning;
 pub(crate) mod progress;
 pub(super) mod receipt;
 mod response;
-mod stop;
 #[cfg(test)]
 mod tests;
 mod versions;
@@ -24,22 +19,21 @@ use std::collections::BTreeMap;
 
 pub(crate) use entry::{resume, start};
 use execution::advance;
-use outcomes::{in_flight, position, record_signatures};
+use outcomes::{in_flight, record_signatures};
 use planning::{plan_intent, plan_target};
 #[cfg(test)]
 use response::iso_time;
 use response::{answer, build, check_after, done, landing_wait, sign, sign_step};
-#[cfg(test)]
-use versions::check_step_tiers;
-use versions::{deprecation_warnings, pins, steps};
+use versions::{deprecation_warnings, pins};
 
-/// What one call adds to the flow.
+/// The name of the one step of a request.
+pub const ONLY_STEP: &str = "1";
+
+/// What one call adds to the request.
 struct Advance {
     signatures: Vec<String>,
     built: Option<Built>,
     tamper: bool,
-    /// The caller stops the flow, and the service plans the recovery of the last step that landed.
-    stop: bool,
 }
 
 /// A shielded spend that the caller's wallet built: its pool instructions, which the planner checks
@@ -54,8 +48,6 @@ struct StepList<'n> {
     names: &'n [String],
     current: usize,
     through: usize,
-    /// The caller stopped the flow, so no step at or after `current` runs.
-    stopped: bool,
 }
 
 struct Outcomes(BTreeMap<String, MatchedTransaction>);
@@ -78,13 +70,9 @@ enum Flight {
     Gone,
 }
 
-/// What one plan of a request is: its plan request, and for a flow, the flow's own request and
-/// the plan's place in it. `names` are the steps that the plan packs, from `position`.
+/// What one plan of a request is: its plan request, and the steps that the plan packs.
 struct PlanTarget<'n> {
     request: PlanRequest,
-    outer: Option<PlanRequest>,
-    position: u8,
-    recovery: bool,
     names: &'n [String],
 }
 
@@ -94,11 +82,9 @@ enum IndexKind {
     Implementation,
 }
 
-/// An exact version, such as `chewing.glass/privacyRings.private.shield@1.0.0`, its index entry's tier, and
-/// the index's deprecation.
+/// An exact version, such as `chewing.glass/privacyRings.private.shield@1.0.0`, and the index's
+/// deprecation.
 struct Pin {
-    kind: IndexKind,
     id: String,
-    tier: u8,
     deprecation: Option<intents_registry_client::Deprecation>,
 }

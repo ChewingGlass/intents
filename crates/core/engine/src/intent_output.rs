@@ -9,12 +9,9 @@
 //! value starts with its own tag byte, so values of two kinds never share a preimage:
 //!
 //! - nothing checks: `SHA-256(0 ‖ form_hash)`;
-//! - one intent checks: `SHA-256(1 ‖ len ‖ intent ‖ form_hash)`;
-//! - a flow checks, one step at each check: `SHA-256(2 ‖ steps ‖ form_hash)`, where `steps` starts
-//!   as `SHA-256(3 ‖ len ‖ flow intent)` and each step makes it `SHA-256(4 ‖ steps ‖ len ‖ step)`.
+//! - one intent checks: `SHA-256(1 ‖ len ‖ intent ‖ form_hash)`.
 //!
-//! Each `len` is a `u32` in little-endian order. A step is as the flow's build holds it
-//! (`intents_spec::builder::StepIntent::read_tagged`).
+//! `len` is a `u32` in little-endian order.
 
 use solana_sha256_hasher::hashv;
 
@@ -22,9 +19,6 @@ use crate::EngineError;
 
 const NOTHING: u8 = 0;
 const INTENT: u8 = 1;
-const FLOW: u8 = 2;
-const FLOW_INTENT: u8 = 3;
-const FLOW_STEP: u8 = 4;
 
 /// What checks a stored transaction's instructions when it runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -33,8 +27,6 @@ pub enum CheckedBy<'a> {
     Nothing,
     /// One intent, which one check verifies.
     Intent(&'a [u8]),
-    /// A flow's intent, and each step as the flow's build holds it, one check for each step.
-    Flow { intent: &'a [u8], steps: &'a [&'a [u8]] },
 }
 
 /// The intent output of instructions whose message form hashes to `form_hash`, which `checked_by`
@@ -45,14 +37,6 @@ pub fn intent_output(form_hash: &[u8; 32], checked_by: &CheckedBy<'_>) -> Result
     let output = match *checked_by {
         CheckedBy::Nothing => hashv(&[&[NOTHING], form_hash]),
         CheckedBy::Intent(intent) => hashv(&[&[INTENT], &len(intent)?, intent, form_hash]),
-        CheckedBy::Flow { intent, steps } => {
-            let first = hashv(&[&[FLOW_INTENT], &len(intent)?, intent]).to_bytes();
-            let steps = steps.iter().try_fold(first, |digest, step| {
-                Ok::<_, EngineError>(hashv(&[&[FLOW_STEP], &digest, &len(step)?, step]).to_bytes())
-            })?;
-
-            hashv(&[&[FLOW], &steps, form_hash])
-        }
     };
 
     Ok(output.to_bytes())
@@ -66,16 +50,8 @@ mod tests {
 
     #[test]
     fn each_kind_and_each_intent_gives_another_output() {
-        let outputs = [
-            CheckedBy::Nothing,
-            CheckedBy::Intent(&[1, 2]),
-            CheckedBy::Intent(&[1, 3]),
-            CheckedBy::Flow { intent: &[1, 2], steps: &[] },
-            CheckedBy::Flow { intent: &[1, 2], steps: &[&[5]] },
-            CheckedBy::Flow { intent: &[1, 2], steps: &[&[5], &[]] },
-            CheckedBy::Flow { intent: &[1], steps: &[&[2, 5]] },
-        ]
-        .map(|checked_by| intent_output(&FORM, &checked_by).unwrap());
+        let outputs = [CheckedBy::Nothing, CheckedBy::Intent(&[1, 2]), CheckedBy::Intent(&[1, 3])]
+            .map(|checked_by| intent_output(&FORM, &checked_by).unwrap());
 
         for (at, output) in outputs.iter().enumerate() {
             assert!(outputs.iter().skip(at + 1).all(|other| other != output));

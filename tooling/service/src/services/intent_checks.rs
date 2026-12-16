@@ -71,11 +71,10 @@ async fn builds(
     witness.insert("rentPayer".to_owned(), Value::from(base58(&claim.rent_payer)));
     let witness = Value::Object(witness);
 
-    let steps = crate::nested::step_intents(&service.chain, &witness).await?;
-    let references = core::iter::once(&witness).chain(&steps).map(reference).collect::<Result<Vec<_>, _>>()?;
+    let references = [reference(&witness)?];
     let documents = Registry { chain: &service.chain }.intent_documents(&references).await?;
     let catalog = catalog(documents.iter().flat_map(|intent| [&intent.interface, &intent.implementation]))?;
-    let compiled = crate::nested::compile_witnesses(&catalog, core::slice::from_ref(&witness), &[steps])?;
+    let compiled = crate::nested::compile_witnesses(&catalog, core::slice::from_ref(&witness))?;
     let compiled = compiled.first().ok_or_else(|| ServiceError::refused("intent", "the intent does not compile"))?;
     let stated = compiled.as_witness();
 

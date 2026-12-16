@@ -41,7 +41,6 @@ mod accounts;
 mod bound_output;
 mod builder_pins;
 mod error;
-mod flow_step;
 mod input_accounts;
 mod instruction;
 pub mod json;
@@ -82,7 +81,6 @@ mod test_support;
 pub use accounts::{Account, AccountMap};
 pub use bound_output::{BoundOutputSearch, BoundOutputStep};
 pub use error::{Limit, PlanError};
-pub use flow_step::FlowStep;
 pub use instruction::{AccountMeta, Instruction};
 pub use labels::PlannedLabels;
 pub use landed::{
@@ -125,8 +123,6 @@ pub struct IntentDocuments<'a> {
     pub intent: &'a [u8],
     /// The intent that each intent output's accounts hold, in the order of the outputs.
     pub witnesses: &'a [Witness<'a>],
-    /// When the intent states a flow, the flow's step intents, in order.
-    pub stated_steps: &'a [Vec<u8>],
 }
 
 /// An intent that a recipe's accounts hold, such as a multisig's stored transaction, and the
@@ -137,6 +133,4 @@ pub struct Witness<'a> {
     pub implementation: &'a [u8],
     pub intent: &'a [u8],
     pub rent_payer: intents_spec::Address,
-    /// When the witness is a flow, the flow's step intents, in order.
-    pub steps: &'a [Vec<u8>],
 }

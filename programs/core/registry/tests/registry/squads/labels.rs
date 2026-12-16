@@ -193,7 +193,7 @@ fn the_owner_labels_a_vault_vault_0() {
         let documents =
             compile(&setup.organization, &interface, &implementation, &intent, &fee_payer)?.with_rent_payer(&fee_payer);
 
-        prepare_for_voter(setup, &documents, &[], &[])
+        prepare_for_voter(setup, &documents, &[])
     };
 
     let refused = plan_add(&member.squads, &Address::new_unique()).unwrap_err();

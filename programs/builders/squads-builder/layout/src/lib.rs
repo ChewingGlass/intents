@@ -12,7 +12,7 @@ mod bound;
 mod check;
 mod compact;
 
-pub use bound::{BoundIntent, BoundIntents};
+pub use bound::BoundIntent;
 pub use check::{
     BadStoredCheck, ExpandedCheck, StoredCheck, StoredSegment, ASSERTED, NO_EXPIRY, RENT_CAP, VERIFY_STORED_INTENT,
 };

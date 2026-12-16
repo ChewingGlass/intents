@@ -2,13 +2,11 @@
 //! (`intents_spec::builder::StatedBuild`). A builder under CPI returns only a hash, so the planner
 //! simulates the stated intent's builder at the top level, over its `MoreAccounts` rounds, and passes
 //! its result. The recipe's builder checks it against the stated intent's builder by CPI
-//! (`intents_builder::stated`). A static recipe's build holds only its outputs. A stated flow's build
-//! holds each step's intent and build, in order. A step whose inputs the flow binds holds its
-//! versions in place of its intent (`intents_spec::DerivedStepIntent`).
+//! (`intents_builder::stated`). A static recipe's build holds only its outputs.
 
 use intents_engine::{Chain, Payers, Recipe, Resolution};
-use intents_spec::builder::{CARRIED, DERIVED, INLINE, PAYER_RENT_PLACEHOLDER};
-use intents_spec::{Address, DerivedStepIntent, Implementation, Intent, RecipeKind, StepVersions};
+use intents_spec::builder::{INLINE, PAYER_RENT_PLACEHOLDER};
+use intents_spec::{Address, Intent, RecipeKind};
 
 use crate::plan::Built;
 use crate::registry::{intent_versions, read_version};
@@ -24,17 +22,12 @@ pub(crate) enum StatedBuildStep {
 }
 
 pub(crate) struct StatedBuildPlanner {
-    /// The stated intent itself, and for a flow, each step after it.
-    units: Vec<Unit>,
-    /// The stated intent is a flow, whose build lists its steps.
-    flow: Option<bool>,
-    /// The unit that builds now.
-    current: usize,
+    unit: Unit,
     builder_simulations: usize,
     awaiting: Option<Address>,
 }
 
-/// One intent that the build holds, and what its build found so far.
+/// The stated intent, and what its build found so far.
 struct Unit {
     intent: Vec<u8>,
     versions: [Address; 2],
@@ -60,18 +53,11 @@ impl Unit {
 }
 
 impl StatedBuildPlanner {
-    /// `None` when the recipe states no intent. `steps` are the step intents of a stated flow.
-    pub(crate) fn new(recipe: &Recipe<'_>, steps: &[Vec<u8>]) -> Result<Option<Self>, PlanError> {
+    /// `None` when the recipe states no intent.
+    pub(crate) fn new(recipe: &Recipe<'_>) -> Result<Option<Self>, PlanError> {
         let Some(stated) = recipe.stated_intent()? else { return Ok(None) };
-        let units = core::iter::once(stated.document).chain(steps.iter().map(Vec::as_slice)).map(Unit::new);
 
-        Ok(Some(Self {
-            units: units.collect::<Result<_, _>>()?,
-            flow: None,
-            current: 0,
-            builder_simulations: 0,
-            awaiting: None,
-        }))
+        Ok(Some(Self { unit: Unit::new(stated.document)?, builder_simulations: 0, awaiting: None }))
     }
 
     pub(crate) fn next<C: Chain>(
@@ -84,45 +70,27 @@ impl StatedBuildPlanner {
             return Err(PlanError::OutOfOrder);
         }
 
-        let missing: Vec<Address> = self
-            .units
-            .iter()
-            .filter(|unit| unit.documents.is_none())
-            .flat_map(|unit| unit.versions)
-            .filter(|address| earlier.chain.account(address).is_none())
-            .collect();
+        if self.unit.documents.is_none() {
+            let missing: Vec<Address> =
+                self.unit.versions.into_iter().filter(|address| earlier.chain.account(address).is_none()).collect();
 
-        if !missing.is_empty() {
-            return Ok(StatedBuildStep::Fetch(missing));
-        }
-
-        for unit in self.units.iter_mut().filter(|unit| unit.documents.is_none()) {
-            unit.documents = Some(documents_in(earlier.chain, &unit.versions)?);
-        }
-
-        let flow = self.flow()?;
-
-        if !flow && self.units.len() > 1 {
-            return Err(PlanError::StatedRecipe);
-        }
-
-        // A flow builds its steps, and the flow's own intent holds no build.
-        let built_from = usize::from(flow);
-
-        match self.units.iter().skip(built_from).position(|unit| unit.build.is_none()) {
-            Some(pending) => {
-                self.current = pending.saturating_add(built_from);
-
-                self.build_unit(earlier, funder, scratch)
+            if !missing.is_empty() {
+                return Ok(StatedBuildStep::Fetch(missing));
             }
-            None => self.finished(flow).map(StatedBuildStep::Built),
+
+            self.unit.documents = Some(documents_in(earlier.chain, &self.unit.versions)?);
+        }
+
+        match &self.unit.build {
+            None => self.build_unit(earlier, funder, scratch),
+            Some(build) => listed(build, 1).map(StatedBuildStep::Built),
         }
     }
 
     /// Takes the builder's result. `next` then returns the build, or the next simulation.
     pub(crate) fn simulated(&mut self, result: SimulationResult) -> Result<(), PlanError> {
         let builder = self.awaiting.take().ok_or(PlanError::OutOfOrder)?;
-        let unit = self.units.get_mut(self.current).ok_or(PlanError::OutOfOrder)?;
+        let unit = &mut self.unit;
 
         let answer = BuilderAnswer::read(builder, result)?;
 
@@ -143,20 +111,6 @@ impl StatedBuildPlanner {
         }
     }
 
-    /// Whether the stated intent is a flow, read once from its implementation.
-    fn flow(&mut self) -> Result<bool, PlanError> {
-        if let Some(flow) = self.flow {
-            return Ok(flow);
-        }
-
-        let unit = self.units.first().ok_or(PlanError::OutOfOrder)?;
-        let [_, implementation] = unit.documents.as_ref().ok_or(PlanError::OutOfOrder)?;
-        let flow = intents_spec::Implementation::parse(implementation)?.recipe()? == RecipeKind::Flow;
-        self.flow = Some(flow);
-
-        Ok(flow)
-    }
-
     /// A static recipe builds here. A program recipe's builder runs in a simulation.
     fn build_unit<C: Chain>(
         &mut self,
@@ -164,7 +118,7 @@ impl StatedBuildPlanner {
         funder: Address,
         scratch: Address,
     ) -> Result<StatedBuildStep, PlanError> {
-        let unit = self.units.get_mut(self.current).ok_or(PlanError::OutOfOrder)?;
+        let unit = &mut self.unit;
         let [interface, implementation] = unit.documents.as_ref().ok_or(PlanError::OutOfOrder)?;
         let nobody = Address::default();
         let mut recipe =
@@ -197,69 +151,10 @@ impl StatedBuildPlanner {
             RecipeKind::Remote
             | RecipeKind::RemoteTransaction
             | RecipeKind::Shielded
-            | RecipeKind::Flow
             | RecipeKind::Read
             | RecipeKind::RemoteOutputs => Err(PlanError::StatedRecipe),
         }
     }
-
-    /// The stated intent's build, or a flow's count of steps and each step's intent and build.
-    fn finished(&self, flow: bool) -> Result<Vec<u8>, PlanError> {
-        let bytes = match flow {
-            false => self.units.first().and_then(|unit| unit.build.clone()).ok_or(PlanError::OutOfOrder)?,
-            true => {
-                let steps = self.units.get(1..).unwrap_or_default();
-                let count = u32::try_from(steps.len()).map_err(|_| PlanError::too_long(steps.len()))?;
-                let listed = steps
-                    .iter()
-                    .zip(0u8..)
-                    .map(|(step, position)| {
-                        Ok([self.step_intent(step, position)?, step.build.clone().ok_or(PlanError::OutOfOrder)?]
-                            .concat())
-                    })
-                    .collect::<Result<Vec<_>, PlanError>>()?;
-
-                [count.to_le_bytes().to_vec(), listed.concat()].concat()
-            }
-        };
-
-        listed(&bytes, 1)
-    }
-}
-
-impl StatedBuildPlanner {
-    /// The step's versions when its intent derives from the flow, or else its whole intent.
-    fn step_intent(&self, step: &Unit, position: u8) -> Result<Vec<u8>, PlanError> {
-        let flow = self.units.first().ok_or(PlanError::OutOfOrder)?;
-        let [_, flow_implementation] = flow.documents.as_ref().ok_or(PlanError::OutOfOrder)?;
-
-        match derived_step_versions(flow_implementation, &flow.intent, position, &step.intent)? {
-            Some(versions) => Ok([&[DERIVED][..], &versions.to_bytes()].concat()),
-            None => Ok([vec![CARRIED], listed(&step.intent, 1)?].concat()),
-        }
-    }
-}
-
-/// The step's exact versions when the flow binds every input of the step, so that its intent
-/// derives from the flow (`intents_spec::DerivedStepIntent`). `None` when it does not.
-pub(crate) fn derived_step_versions(
-    flow_implementation: &[u8],
-    flow_intent: &[u8],
-    position: u8,
-    step_intent: &[u8],
-) -> Result<Option<StepVersions>, PlanError> {
-    let intent = Intent::parse(step_intent)?;
-    let versions =
-        StepVersions { interface: intent.interface().version, implementation: intent.implementation().version };
-    let derived = DerivedStepIntent {
-        flow: Implementation::parse(flow_implementation)?,
-        flow_intent: Intent::parse(flow_intent)?,
-        step: intents_spec::Index::new(position),
-        versions,
-    };
-    let mut bytes = vec![0; derived.byte_len().unwrap_or(0)];
-
-    Ok((derived.write(&mut bytes).is_ok() && bytes == step_intent).then_some(versions))
 }
 
 /// The builder call's accounts, the rent payer as the placeholder, then the implementation's

@@ -180,7 +180,7 @@ impl SpanCheck<'_, '_> {
                 SpanKind::TopLevel { builder_roles, assertions } => self.check_remote(span, builder_roles, assertions),
                 SpanKind::Inner | SpanKind::Witness => Err(RegistryError::WrongRecipeKind.into()),
             },
-            RecipeKind::RemoteTransaction | RecipeKind::Flow | RecipeKind::Read | RecipeKind::RemoteOutputs => {
+            RecipeKind::RemoteTransaction | RecipeKind::Read | RecipeKind::RemoteOutputs => {
                 Err(RegistryError::WrongRecipeKind.into())
             }
         }

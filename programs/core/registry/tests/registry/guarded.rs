@@ -169,7 +169,7 @@ fn refuses_a_bump_that_is_not_canonical() {
     let verify_position = plan.intents[0].verify.unwrap();
     // The layout is 19 bytes, and the empty flow context and the empty witnesses 4 each. Before them are the
     // empty builder bumps, 4 bytes, then the two bumps.
-    let first_bump = plan.transaction.instructions[verify_position].data.len() - 4 - 4 - 19 - 4 - 2;
+    let first_bump = plan.transaction.instructions[verify_position].data.len() - 4 - 19 - 4 - 2;
 
     for offset in [0, 1] {
         for change in [1u8, 255] {
@@ -209,7 +209,7 @@ fn a_builder_refuses_a_bump_that_it_does_not_use() {
     let mut extra = plan.clone();
     let data = &mut extra.transaction.instructions[verify_position].data;
     // The empty builder bumps, a 4-byte length, come before the layout, the empty flow context, and the empty witnesses.
-    let builder_bumps = data.len() - 4 - 4 - 19 - 4;
+    let builder_bumps = data.len() - 4 - 19 - 4;
     let layout = data.split_off(builder_bumps + 4);
     data.truncate(builder_bumps);
     data.extend([&1u32.to_le_bytes()[..], &[255], &layout].concat());

@@ -167,13 +167,11 @@ impl<'d> LandedCall<'d> {
         Self { hints: self.hints.as_ref().map(|_| Vec::new()), ..self.clone() }
     }
 
-    /// Whether a witness of the call holds `intent`, as its own intent or as a step of its flow.
+    /// Whether a witness of the call holds `intent`.
     pub fn witnesses_intent(&self, intent: &[u8]) -> bool {
         let witnesses = decode_witnesses(self.nested).map(|nested| nested.witnesses).unwrap_or_default();
 
-        witnesses
-            .iter()
-            .any(|witness| witness.intent == intent || witness.steps.iter().any(|step| step.intent == intent))
+        witnesses.iter().any(|witness| witness.intent == intent)
     }
 
     /// The call with the book and the hints of `parent`, whose witness holds the call's intent. The
@@ -432,7 +430,6 @@ fn render_call<C: Chain>(
         bumps: call.bumps,
         rent_cap: call.rent_cap,
         expires_at: call.expires_at,
-        flow: &[],
         nested: call.nested,
         segment: 0..1,
         built: 1..1,
@@ -452,7 +449,7 @@ fn render_call<C: Chain>(
     };
     let labeled = Labeled { book: call.book.as_ref(), signers: &signers, hints: call.hints.as_deref(), column };
     let whole = full_intent(&verify, chain, &[])?;
-    let whole = whole.as_ref().map(|whole| whole.bytes.as_slice());
+    let whole = whole.as_deref();
 
     match (part(&verify, whole, payers, chain, labeled)?, whole) {
         (Part::Missing(addresses), _) => Ok(LandedCallStep::Fetch(addresses)),

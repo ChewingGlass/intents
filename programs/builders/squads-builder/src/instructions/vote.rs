@@ -12,7 +12,7 @@ use intents_builder::programs::SYSTEM;
 use intents_builder::{Build, Meta};
 use intents_spec::Address as SpecAddress;
 use pinocchio::account::Ref;
-use squads_builder_layout::{BoundIntents, StoredCheck, NO_EXPIRY};
+use squads_builder_layout::{BoundIntent, StoredCheck, NO_EXPIRY};
 
 use crate::checks_output;
 use crate::config::{ConfigTransaction, MembersChange};
@@ -115,7 +115,7 @@ impl Vote {
                         let read = ReadChecks::read(&instructions, &segments)?;
                         let checks = read.checks()?;
                         let stored = unexpired(&checks)?;
-                        let bound = BoundIntents::of(&checks).map_err(|_| Refusal::BadCheck)?;
+                        let bound = BoundIntent::of(&checks).map_err(|_| Refusal::BadCheck)?;
                         build.output(&message.checked_output(&read.stated(&checks)?, &vault, &bound.checked_by())?);
                         build.output(&stored.vote_outputs());
                     }

@@ -1,12 +1,10 @@
 use super::{
-    check_after,
-    flow::Steps,
-    landing_wait,
+    check_after, landing_wait,
     progress::{Progress, StepRecord},
     receipt, Flight, MatchedTransaction, Outcomes,
 };
 use crate::{Service, ServiceError};
-use intents_chain::Confirmed;
+
 use serde_json::json;
 use std::collections::BTreeMap;
 
@@ -30,11 +28,6 @@ pub(super) fn record_signatures(progress: &mut Progress, names: &[String], signa
         .filter_map(StepRecord::planned_mut)
         .filter(|planned| planned.step == step)
         .for_each(|planned| planned.signatures = signatures.clone());
-}
-
-/// The last step whose planned transaction landed, scanning from the end.
-pub(super) fn position(steps: &Steps, outcomes: &Outcomes) -> Option<usize> {
-    steps.names().iter().rposition(|name| outcomes.of(name) == Some(true))
 }
 
 /// Confirmed transactions that match their planned operations.
@@ -100,16 +93,6 @@ impl Outcomes {
     /// Whether the step's transaction landed, failed, or is unknown to the cluster.
     pub(super) fn of(&self, name: &str) -> Option<bool> {
         self.matched(name).map(|receipt| receipt.status.succeeded())
-    }
-
-    /// The newest step whose transaction landed and succeeded, which an event condition searches
-    /// after.
-    pub(super) fn latest(&self) -> Option<&Confirmed> {
-        self.0
-            .values()
-            .map(|receipt| &receipt.status)
-            .filter(|status| status.succeeded())
-            .max_by_key(|status| status.slot())
     }
 }
 

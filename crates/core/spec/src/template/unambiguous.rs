@@ -1,6 +1,6 @@
 //! Why a message template names one value at each placeholder (`DESIGN.md`, 4.5, "Rendering").
 //!
-//! A message prints each value as a plain token, in quotes, as `none`, as `(set by a later step)`,
+//! A message prints each value as a plain token, in quotes, as `none`,
 //! or as a nested block on its own lines. A token holds only [`is_token_byte`] bytes, so a value
 //! ends at the first byte that a token cannot hold. The compiler checks the boundaries of
 //! values and optional segments, and `publish` checks them again. A nested block starts on a new

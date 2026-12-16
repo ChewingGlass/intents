@@ -46,7 +46,7 @@ pub(super) fn propose_release_with(
     let inputs = intents.release.release_inputs(&setup.vault);
     let transaction = stated_text(RELEASE, RELEASE_IMPLEMENTATION, &inputs);
 
-    propose(setup, compiled(&setup.organization)?, &transaction, fee_payer, &[], options)
+    propose(setup, compiled(&setup.organization)?, &transaction, fee_payer, options)
 }
 
 /// The proposal of the release at the next index, whose registry rent `fee_payer` pays. A Vector
@@ -73,10 +73,9 @@ pub(super) fn vote_on_release(
         implementation: &intents.intent.implementation,
         intent: &intents.intent.intent,
         rent_payer: spec_address(&setup.vault),
-        steps: &[],
     };
 
-    prepare_for_voter(setup, &documents, &[witness], &[])
+    prepare_for_voter(setup, &documents, &[witness])
 }
 
 /// The release's nested block, with both hashes in its message.

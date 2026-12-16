@@ -65,9 +65,7 @@ impl<'a> SegmentPlanner<'a> {
             before,
             rent_cap,
             expires_at: self.expires_at,
-            flow: &self.flow,
             stated_build: self.stated_build.as_deref(),
-            stated_steps: self.stated_steps,
             written_later: &self.written_later,
             program_data,
         };

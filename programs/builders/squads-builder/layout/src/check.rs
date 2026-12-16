@@ -8,7 +8,7 @@
 //! replaced by a reference to it (`intents_spec::invocation::reference_accounts`). The body is
 //! `tables`, `chain_len`, and `guarded`, one byte each, `expires_at`, a `u64`, and `rent_cap`, a
 //! `u64` that only a check with [`RENT_CAP`] holds. Then come the span's roles, the intent, the
-//! outputs, the bumps, the builder's bumps, and the witness, each a `u16` length and its bytes.
+//! outputs, the bumps and the builder's bumps, each a `u16` length and its bytes.
 //! Squads' compact message bounds an instruction's data by a `u16`.
 
 use alloc::vec::Vec;
@@ -53,13 +53,10 @@ pub struct StoredCheck<'a> {
     pub rent_cap: u64,
     /// The builder's role of each account of the segment, in order.
     pub roles: &'a [u8],
-    /// The segment's intent, or a stated flow's step as the flow's build holds it.
     pub intent: &'a [u8],
     pub outputs: &'a [u8],
     pub bumps: &'a [u8],
     pub builder_bumps: &'a [u8],
-    /// A stated flow's intent, in its first segment, or empty (`BoundIntent`).
-    pub witness: &'a [u8],
 }
 
 /// The position and the length of a stored check's segment, and whether `end_intent` follows
@@ -140,7 +137,6 @@ impl ExpandedCheck {
             outputs: reader.vec()?,
             bumps: reader.vec()?,
             builder_bumps: reader.vec()?,
-            witness: reader.vec()?,
         };
 
         match reader.0.is_empty() {
@@ -159,7 +155,7 @@ impl<'a> StoredCheck<'a> {
         };
         let fixed =
             [&[self.tables, self.chain_len, self.guarded][..], &self.expires_at.to_le_bytes(), &rent_cap].concat();
-        let lists = [self.roles, self.intent, self.outputs, self.bumps, self.builder_bumps, self.witness];
+        let lists = [self.roles, self.intent, self.outputs, self.bumps, self.builder_bumps];
         let body = lists.iter().try_fold(fixed, |mut body, list| {
             let len = u16::try_from(list.len()).map_err(|_| BadStoredCheck)?;
             body.extend_from_slice(&len.to_le_bytes());
@@ -221,7 +217,6 @@ mod tests {
             outputs: &ACCOUNT.0,
             bumps: &[254],
             builder_bumps: &[],
-            witness: &[8; 2],
         }
     }
 

@@ -218,7 +218,7 @@ impl TokenSend {
         catalog.compile_implementation(self.implementation).map_err(report)?;
         let rent_cap = Some(setup.svm.minimum_balance_for_rent_exemption(ATA_LEN));
 
-        propose(setup, catalog, &transaction, fee_payer, &[], &ProposalOptions { rent_cap, ..options })
+        propose(setup, catalog, &transaction, fee_payer, &ProposalOptions { rent_cap, ..options })
     }
 
     /// The plan of `vote` on the proposal, with the send as its witness.
@@ -228,7 +228,7 @@ impl TokenSend {
         let witness =
             compile(&setup.organization, definitions::TOKEN_TRANSFER, self.implementation, &intent, &setup.vault)?;
 
-        prepare_for_voter(setup, &documents, &[witness.as_witness(spec_address(&setup.vault))], &[])
+        prepare_for_voter(setup, &documents, &[witness.as_witness(spec_address(&setup.vault))])
     }
 }
 

@@ -63,14 +63,11 @@ mod test_support;
 pub use chain::account::{account_fixed, account_fixed_mut};
 pub use circuit::{Circuit, ProofSystem};
 pub use error::SpecError;
-#[cfg(not(target_os = "solana"))]
-pub use implementation::{check_flow_guarantees, FlowDocuments, GuaranteeError, StepDocuments};
 pub use implementation::{
-    check_step_binding, key_fits_after_tag, kind_name_fits, AccountPosition, AddressSource, Applies, AppliesKind,
-    BindingError, CheckedInputs, ComputeNode, DeclaredFlowTier, DerivedStepIntent, Encoding, EventType, Implementation,
-    LandedSource, NameAddress, RecipeKind, Segment, ShieldedEntry, ShieldedProtocol, StatedSigners, StepBinding,
-    StepVersions, KEY_BYTES, MAX_DISCRIMINATOR_BYTES, MAX_KIND_NAME_BYTES, MAX_MATCH_BYTES, MAX_TAG_BYTES,
-    PATH_SEPARATOR, RECOVERY_BIT,
+    key_fits_after_tag, kind_name_fits, AccountPosition, AddressSource, Applies, AppliesKind, CheckedInputs,
+    ComputeNode, Encoding, EventType, Implementation, LandedSource, NameAddress, RecipeKind, Segment, ShieldedEntry,
+    ShieldedProtocol, StatedSigners, KEY_BYTES, MAX_DISCRIMINATOR_BYTES, MAX_KIND_NAME_BYTES, MAX_MATCH_BYTES,
+    MAX_TAG_BYTES, PATH_SEPARATOR,
 };
 #[cfg(not(target_os = "solana"))]
 pub use implementation::{BinaryNode, BinaryOp, EventLayout, LocatedField};
@@ -99,9 +96,9 @@ pub use wire::{Index, Range, Table, TableOf, Text};
 pub use circuit::CircuitDoc;
 pub use implementation::{
     AccountFlags, AccountKindV1, AccountV1, AppliesV1, AuthorityV1, ComputeNodeV1, Discriminator, DocumentRefV1,
-    EventFieldV1, EventFilterV1, EventTypeV1, EventV1, FunderSlotV1, ImplementationDoc, ImplementationInputKindV1,
-    ImplementationSourcedInputV1, InstructionV1, LandedV1, NameV1, OutcomeV1, OutputBindingV1, ReadBindingV1,
-    SegmentV1, ShieldedV1, StatedSignersV1, StepInputV1, StepV1,
+    EventFieldV1, EventTypeV1, EventV1, FunderSlotV1, ImplementationDoc, ImplementationInputKindV1,
+    ImplementationSourcedInputV1, InstructionV1, LandedV1, NameV1, OutputBindingV1, ReadBindingV1, SegmentV1,
+    ShieldedV1, StatedSignersV1,
 };
 pub use intent::{IntentDoc, IntentFlags};
 pub use interface::{

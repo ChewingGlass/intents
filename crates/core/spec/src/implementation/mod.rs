@@ -5,16 +5,10 @@
 mod account;
 mod applies;
 mod applies_messages;
-mod binding;
 mod compute;
 mod declarations;
-mod derived;
+mod document_ref;
 mod entries;
-mod flow;
-/// Offchain only: the compiler and the service prove a flow's guarantees. Its frame exceeds the SBF
-/// stack limit.
-#[cfg(not(target_os = "solana"))]
-mod guarantees;
 #[cfg(not(target_os = "solana"))]
 mod hints;
 mod inputs;
@@ -29,7 +23,6 @@ mod view;
 
 pub use account::AddressSource;
 pub use applies::{Applies, AppliesKind, AppliesV1, CheckedInputs, Discriminator, MAX_DISCRIMINATOR_BYTES};
-pub use binding::{check_step_binding, BindingError, StepBinding, RECOVERY_BIT};
 #[cfg(not(target_os = "solana"))]
 pub use compute::{BinaryNode, BinaryOp};
 pub use compute::{ComputeNode, ComputeNodeV1};
@@ -37,15 +30,10 @@ pub use declarations::{
     key_fits_after_tag, kind_name_fits, AccountKindV1, AccountPosition, AuthorityV1, FunderSlotV1, KEY_BYTES,
     MAX_KIND_NAME_BYTES, MAX_MATCH_BYTES, MAX_TAG_BYTES,
 };
-pub use derived::{DerivedStepIntent, StepVersions};
+pub use document_ref::DocumentRefV1;
 pub use entries::{AccountFlags, AccountV1, Encoding, InstructionV1, OutputBindingV1, RecipeKind, SegmentV1};
-pub use flow::{DeclaredFlowTier, DocumentRefV1, StepInputV1, StepV1};
-#[cfg(not(target_os = "solana"))]
-pub use guarantees::{check_flow_guarantees, FlowDocuments, GuaranteeError, StepDocuments};
 pub use inputs::ImplementationInputKindV1;
-pub use landed::{
-    EventFieldV1, EventFilterV1, EventType, EventTypeV1, EventV1, LandedSource, LandedV1, OutcomeV1, PATH_SEPARATOR,
-};
+pub use landed::{EventFieldV1, EventType, EventTypeV1, EventV1, LandedSource, LandedV1, PATH_SEPARATOR};
 #[cfg(not(target_os = "solana"))]
 pub use landed::{EventLayout, LocatedField};
 pub use names::{NameAddress, NameV1};
@@ -56,9 +44,9 @@ pub use stated_signers::{StatedSigners, StatedSignersV1};
 pub use view::Implementation;
 
 use crate::limits::{
-    ACCOUNTS, ACCOUNT_KINDS, ADDRESSES, APPLIES, AUTHORITIES, COMPUTE_NODES, EVENTS, EVENT_FIELDS, EVENT_FILTERS,
-    EVENT_TYPES, FUNDER_SLOTS, IMPLEMENTATION_INPUTS, INSTRUCTIONS, INSTRUCTION_ACCOUNTS, LITERALS, NAMES, OUTCOMES,
-    OUTCOME_OUTPUTS, OUTPUTS, POST_CONDITIONS, READS, READ_INPUTS, SEEDS, SEGMENTS, STEPS, STEP_INPUTS, TEMPLATE_BYTES,
+    ACCOUNTS, ACCOUNT_KINDS, ADDRESSES, APPLIES, AUTHORITIES, COMPUTE_NODES, EVENTS, EVENT_FIELDS, EVENT_TYPES,
+    FUNDER_SLOTS, IMPLEMENTATION_INPUTS, INSTRUCTIONS, INSTRUCTION_ACCOUNTS, LITERALS, NAMES, OUTPUTS, POST_CONDITIONS,
+    READS, READ_INPUTS, SEEDS, SEGMENTS, TEMPLATE_BYTES,
 };
 use crate::wire::{Accounts, Checked, ComputeNodes, DocumentHeaderV1, DocumentIdV1, Index, Reserved};
 use crate::{document, Address, InputV1, LiteralV1, PostConditionV1, ReadInputV1, Table, Text};
@@ -119,12 +107,6 @@ pub struct ImplementationDoc {
     pub event_types: Table<EventTypeV1>,
     #[table(max = OUTPUTS, hint)]
     pub landed: Table<LandedV1>,
-    #[table(max = EVENT_FILTERS, hint, owned_by = OutcomeV1::filters)]
-    pub event_filters: Table<EventFilterV1>,
-    #[table(max = OUTCOMES, hint)]
-    pub outcomes: Table<OutcomeV1>,
-    #[table(max = OUTCOME_OUTPUTS, hint, owned_by = OutcomeV1::outputs)]
-    pub outcome_outputs: Table<LandedV1>,
     #[table(max = COMPUTE_NODES, hint)]
     pub compute_nodes: Table<ComputeNodeV1>,
     /// One node index for each output of the interface, in order. Empty unless the recipe is a read.
@@ -148,13 +130,6 @@ pub struct ImplementationDoc {
     pub implementation_input_sources: Table<ImplementationSourcedInputV1>,
     #[table(max = READ_INPUTS, hint, owned_by(ReadBindingV1::inputs = read_inputs))]
     pub implementation_read_inputs: Table<ReadInputV1>,
-    #[table(max = STEPS)]
-    pub steps: Table<StepV1>,
-    #[table(max = STEP_INPUTS, owned_by(StepV1::inputs = step_inputs, StepV1::recover_inputs = recover_inputs))]
-    pub step_inputs: Table<StepInputV1>,
-    /// The worst tier of a flow's step implementations. The service refuses a step above it, so a
-    /// new step version cannot raise the tier that the interface approved.
-    pub flow_max_tier: u8,
     pub shielded: ShieldedV1,
     pub reserved: Reserved<8>,
 }

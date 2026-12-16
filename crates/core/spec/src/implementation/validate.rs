@@ -117,7 +117,6 @@ impl<'a> Implementation<'a> {
             RecipeKind::Remote | RecipeKind::RemoteTransaction => instruction_count == 0 && has_url,
             RecipeKind::RemoteOutputs => instruction_count == 0 && has_url && self.reads_only()?,
             RecipeKind::Shielded => instruction_count > 0 && !has_url && self.shielded_outputs_fit()?,
-            RecipeKind::Flow => instruction_count == 0 && !has_url && self.accounts()?.is_empty(),
             RecipeKind::Read => instruction_count == 0 && !has_url && self.reads_only()?,
         };
 
@@ -134,27 +133,17 @@ impl<'a> Implementation<'a> {
         Ok(self.output_bindings()?.is_empty() && self.implementation_post_conditions()?.is_empty())
     }
 
-    /// A flow's tables and tier and a shielded recipe's part are empty or zero unless the recipe is
-    /// theirs, so a document has one encoding.
+    /// A shielded recipe's part is empty unless the recipe is shielded, so a document has one
+    /// encoding.
     fn validate_recipe_parts(&self) -> Result<(), SpecError> {
-        let fixed = self.fixed();
         let recipe = self.recipe()?;
-        let flow_counts = [
-            fixed.steps.count(),
-            fixed.step_inputs.count(),
-            fixed.outcomes.count(),
-            fixed.outcome_outputs.count(),
-            fixed.event_filters.count(),
-        ];
-        let flow_unused = flow_counts.iter().all(|count| *count == 0) && fixed.flow_max_tier == 0;
-        let shielded_unused = fixed.shielded == ImplementationDoc::default().shielded;
+        let shielded_unused = self.fixed().shielded == ImplementationDoc::default().shielded;
 
-        if (recipe != RecipeKind::Flow && !flow_unused) || (recipe != RecipeKind::Shielded && !shielded_unused) {
+        if recipe != RecipeKind::Shielded && !shielded_unused {
             return Err(SpecError::BadRecipe);
         }
 
-        match self.recipe()? {
-            RecipeKind::Flow => self.validate_flow(self.implementation_literals()?.len()),
+        match recipe {
             RecipeKind::Static
             | RecipeKind::Read
             | RecipeKind::Program

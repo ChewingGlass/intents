@@ -132,7 +132,6 @@ impl Published {
             bumps: &bumps,
             builder_bumps: &[],
             layout,
-            flow: &[],
             nested: &[],
         };
         let data = anchor_lang::InstructionData::data(&registry::instruction::BeginIntent { args });

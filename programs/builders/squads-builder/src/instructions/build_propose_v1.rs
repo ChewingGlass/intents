@@ -11,7 +11,7 @@ use pinocchio::account::Ref;
 use squads_builder_layout::{LookupTable, NO_EXPIRY};
 
 use crate::checks_output;
-use crate::compile::{compile, guard_raised_writes, StoredAccounts, StoredFlow, StoredProposal};
+use crate::compile::{compile, guard_raised_writes, StoredAccounts, StoredProposal};
 use crate::message::active_table_addresses;
 use crate::refusal::{finish, Refusal, Stop};
 use crate::squads::{
@@ -57,11 +57,9 @@ pub(crate) fn handler(ctx: &mut Context<BuildProposeV1>, args: BuildProposeV1Arg
     finish(proposal.build(&mut build), build)
 }
 
-/// The segments of the stated intent, whether it is a flow, whose intent the first check holds, and
-/// the new accounts that its signer inputs name, once each.
+/// The segments of the stated intent, and the new accounts that its signer inputs name, once each.
 struct StatedSegments {
     segments: Vec<CheckedSegment>,
-    flow: bool,
     new_accounts: Vec<intents_spec::Address>,
 }
 
@@ -125,10 +123,6 @@ impl Proposed<'_> {
             .and_then(|count| count.checked_add(1))
             .ok_or(Refusal::TooLarge)?;
         ephemeral_new_accounts(build, transaction, &stated.new_accounts)?;
-        let flow = StoredFlow {
-            intent: self.args.intent,
-            implementation: intents_spec::Address(accounts.implementation.address().to_bytes()),
-        };
         let proposal = StoredProposal {
             accounts: StoredAccounts {
                 transaction: intents_spec::Address(transaction.to_bytes()),
@@ -136,7 +130,6 @@ impl Proposed<'_> {
                 vault,
                 new_accounts: stated.new_accounts,
             },
-            flow: stated.flow.then_some(flow),
             expires_at,
             rent_cap: self.args.rent_cap.unwrap_or_default(),
             tables: &tables,
@@ -212,10 +205,6 @@ impl Proposed<'_> {
         let address = |account: &UncheckedAccount| intents_spec::Address(account.address().to_bytes());
         let versions =
             Versions { documents, addresses: [address(&accounts.interface), address(&accounts.implementation)] };
-        let flow = intents_spec::Implementation::parse_published(documents[1])
-            .and_then(|implementation| implementation.recipe())
-            .is_ok_and(|kind| kind == intents_spec::RecipeKind::Flow);
-
         let tables = self.table_addresses();
         let missing_tables =
             tables.iter().filter(|table| chain.view(&intents_spec::Address(table.to_bytes())).is_none());
@@ -235,7 +224,7 @@ impl Proposed<'_> {
                     return Ok(None);
                 }
 
-                Ok(Some(StatedSegments { segments, flow, new_accounts }))
+                Ok(Some(StatedSegments { segments, new_accounts }))
             }
             Resolved::MoreAccounts(addresses) => {
                 let addresses = addresses.iter().map(|address| Address::new_from_array(address.0));

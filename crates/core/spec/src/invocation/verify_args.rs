@@ -4,8 +4,7 @@
 //! step with the layout.
 //!
 //! The data is Anchor's 8-byte discriminator, then in borsh: `intent`, `builder_roles`, `outputs`,
-//! `bumps`, `builder_bumps` as `Vec<u8>`, the 19-byte segment layout, then `flow` and `nested` as
-//! `Vec<u8>`.
+//! `bumps`, `builder_bumps` as `Vec<u8>`, the 19-byte segment layout, then `nested` as `Vec<u8>`.
 
 #[cfg(not(target_os = "solana"))]
 use crate::SpecError;
@@ -53,8 +52,6 @@ pub struct VerifyArgsView<'a> {
     pub bumps: &'a [u8],
     pub builder_bumps: &'a [u8],
     pub layout: SegmentLayoutView<'a>,
-    /// A flow step's position, then the flow's intent, or empty.
-    pub flow: &'a [u8],
     /// The witness of each intent output, whose accounts end the instruction's accounts.
     pub nested: &'a [u8],
 }
@@ -78,7 +75,6 @@ impl<'a> VerifyArgsView<'a> {
         let builder_bumps = vec_bytes(&mut rest)?;
         let (layout, tail) = rest.split_first_chunk::<SEGMENT_LAYOUT_LEN>().ok_or(SpecError::Truncated)?;
         rest = tail;
-        let flow = vec_bytes(&mut rest)?;
         let nested = vec_bytes(&mut rest)?;
 
         if !rest.is_empty() {
@@ -87,18 +83,12 @@ impl<'a> VerifyArgsView<'a> {
 
         let layout = SegmentLayoutView::from_bytes(layout);
 
-        Ok(Self { intent, builder_roles, outputs, bumps, builder_bumps, layout, flow, nested })
-    }
-
-    /// Whether the intent is a step of a flow, whose context `begin_intent` reads from accounts
-    /// after the guarded ones.
-    pub fn is_flow_step(&self) -> bool {
-        !self.flow.is_empty()
+        Ok(Self { intent, builder_roles, outputs, bumps, builder_bumps, layout, nested })
     }
 
     /// How many accounts the witnesses of the intent outputs take at the end of the instruction's
     /// accounts. `nested` is the registry's `NestedArgsV1` in borsh: each witness's header starts
-    /// with its account count, and two indexes for each stated intent come last.
+    /// with its account count, and the stated intent's two indexes come last.
     pub fn witness_accounts(&self) -> Result<usize, SpecError> {
         let BuilderPinAccounts { count, nested } = BuilderPinAccounts::parse(self.nested).ok_or(SpecError::BadCode)?;
 
@@ -111,26 +101,17 @@ impl<'a> VerifyArgsView<'a> {
             let (&[accounts, _, _], tail) = rest.split_first_chunk::<3>().ok_or(SpecError::Truncated)?;
             rest = tail;
             (0..5).try_for_each(|_| vec_bytes(&mut rest).map(drop))?;
-            (0..vec_len(&mut rest)?).try_for_each(|_| skip_step(&mut rest))?;
 
             total.checked_add(usize::from(accounts)).ok_or(SpecError::OutOfBounds)
         })?;
         let stated = match rest {
             [0] => 0,
-            [1, stated_intents, build @ ..] if build.len() >= 4 => usize::from(*stated_intents).saturating_mul(2),
+            [1, build @ ..] if build.len() >= 4 => 2,
             _ => return Err(SpecError::BadCode),
         };
 
         witnesses.checked_add(stated).and_then(|total| total.checked_add(count)).ok_or(SpecError::OutOfBounds)
     }
-}
-
-/// One step of a witnessed flow: four header bytes and four `Vec<u8>`.
-#[cfg(not(target_os = "solana"))]
-fn skip_step(rest: &mut &[u8]) -> Result<(), SpecError> {
-    *rest = rest.get(4..).ok_or(SpecError::Truncated)?;
-
-    (0..4).try_for_each(|_| vec_bytes(rest).map(drop))
 }
 
 impl<'a> SegmentLayoutView<'a> {
@@ -235,11 +216,10 @@ mod tests {
         [&u32::try_from(bytes.len()).unwrap().to_le_bytes()[..], bytes].concat()
     }
 
-    fn data(parts: [&[u8]; 7], layout: [u8; SEGMENT_LAYOUT_LEN]) -> Vec<u8> {
-        let [intent, roles, outputs, bumps, builder_bumps, flow, nested] = parts.map(borsh);
+    fn data(parts: [&[u8]; 6], layout: [u8; SEGMENT_LAYOUT_LEN]) -> Vec<u8> {
+        let [intent, roles, outputs, bumps, builder_bumps, nested] = parts.map(borsh);
 
-        [&[0u8; DISCRIMINATOR_LEN][..], &intent, &roles, &outputs, &bumps, &builder_bumps, &layout, &flow, &nested]
-            .concat()
+        [&[0u8; DISCRIMINATOR_LEN][..], &intent, &roles, &outputs, &bumps, &builder_bumps, &layout, &nested].concat()
     }
 
     #[test]
@@ -248,7 +228,7 @@ mod tests {
         layout[..8].copy_from_slice(&2_039_280u64.to_le_bytes());
         layout[GUARDED_AT..=ASSERTED_AT].copy_from_slice(&[3, 4, 1]);
         layout[11..].copy_from_slice(&77u64.to_le_bytes());
-        let bytes = data([b"intent", b"", b"out", b"b", b"bb", b"", &[0, 0, 0, 0, 0]], layout);
+        let bytes = data([b"intent", b"", b"out", b"b", b"bb", &[0, 0, 0, 0, 0]], layout);
         let args = VerifyArgsView::parse(&bytes).unwrap();
 
         assert_eq!(
@@ -262,11 +242,8 @@ mod tests {
         assert_eq!(SegmentLayoutView { bytes: &other }.asserted(), None);
         assert_eq!(args.layout.expires_at(), 77);
         assert_eq!(args.layout.rent_cap_lamports(), 2_039_280);
-        assert!(!args.is_flow_step());
         assert_eq!(args.witness_accounts(), Ok(0));
 
-        let flow_step = data([b"", b"", b"", b"", b"", &[1, 9], &[]], layout);
-        assert!(VerifyArgsView::parse(&flow_step).unwrap().is_flow_step());
         assert_eq!(VerifyArgsView::parse(&[bytes.as_slice(), &[0]].concat()), Err(SpecError::LengthMismatch));
     }
 
@@ -280,16 +257,15 @@ mod tests {
 
         #[test]
         fn written_arguments_read_back(
-            parts in proptest::array::uniform7(proptest::collection::vec(any::<u8>(), 0..24)),
+            parts in proptest::array::uniform6(proptest::collection::vec(any::<u8>(), 0..24)),
             layout in proptest::array::uniform19(any::<u8>()),
         ) {
-            let [intent, roles, outputs, bumps, builder_bumps, flow, nested] = &parts;
-            let bytes = data([intent, roles, outputs, bumps, builder_bumps, flow, nested], layout);
+            let [intent, roles, outputs, bumps, builder_bumps, nested] = &parts;
+            let bytes = data([intent, roles, outputs, bumps, builder_bumps, nested], layout);
             let args = VerifyArgsView::parse(&bytes).unwrap();
 
             prop_assert_eq!(args.intent, intent.as_slice());
             prop_assert_eq!(args.builder_roles, roles.as_slice());
-            prop_assert_eq!(args.flow, flow.as_slice());
             prop_assert_eq!(args.nested, nested.as_slice());
             prop_assert_eq!(*args.layout.as_bytes(), layout);
         }

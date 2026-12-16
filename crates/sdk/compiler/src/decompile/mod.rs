@@ -23,7 +23,6 @@ mod circuit;
 mod compute;
 mod declarations;
 mod error;
-mod flow;
 mod implementation;
 mod intent;
 mod interface;

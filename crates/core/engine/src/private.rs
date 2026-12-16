@@ -31,24 +31,6 @@ pub fn blank_private_inputs(
     blank_inputs(intent, interface, implementation.private_inputs()?)
 }
 
-/// Blanks each input of a flow's intent that the step at `position` does not show
-/// ([`Implementation::shown_flow_inputs`]). `step_private` holds the step's own private inputs.
-#[cfg(not(target_os = "solana"))]
-pub fn blank_flow_intent(
-    flow_intent: &mut [u8],
-    flow_interface: &Interface<'_>,
-    flow: &Implementation<'_>,
-    position: u8,
-    recovery: bool,
-    step_private: u64,
-) -> Result<(), EngineError> {
-    blank_inputs(
-        flow_intent,
-        flow_interface,
-        !flow.shown_flow_inputs(intents_spec::Index::new(position), recovery, step_private)?,
-    )
-}
-
 /// Blanks each input in `hidden` in place: every byte becomes 0, except the tag of an optional
 /// input, so the document keeps its layout and still binds. A hidden input must be a fixed-size
 /// value or absent, because a length would stay onchain.

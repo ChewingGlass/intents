@@ -1,40 +1,41 @@
 use super::{
     build,
-    flow::{Bindings, StepIntent, Steps},
     progress::{Attempt, Expiry, PlannedStep, Progress},
-    sign, sign_step, Built, PlanTarget,
+    sign, sign_step,
+    versions::{check_exact, missing_pin},
+    Built, PlanTarget,
 };
 use crate::{
     planning::{Prepared, StepContext, StepInput},
+    requests::plan::PlanRequest,
     Service, ServiceError,
 };
 use serde_json::Value;
 
-/// The steps from `position` that `names` name, as one plan request.
-pub(super) fn plan_target<'n>(
-    steps: &Steps,
-    progress: &Progress,
-    position: usize,
-    names: &'n [String],
-) -> Result<PlanTarget<'n>, ServiceError> {
-    let position_byte =
-        u8::try_from(position).map_err(|_| ServiceError::refused("flow", "a flow holds at most 127 steps"))?;
-    let bindings = Bindings { progress };
-    let (request, outer) = match steps {
-        Steps::Single => (bindings.pinned_request()?, None),
-        Steps::Flow(flow) => {
-            let packed: Vec<&StepIntent> =
-                flow.steps.iter().skip(position).take(names.len()).map(|step| &step.intent).collect();
-
-            (bindings.steps_request(position, &packed, false)?, Some(bindings.pinned_request()?))
-        }
-    };
-
-    Ok(PlanTarget { request, outer, position: position_byte, recovery: false, names })
+/// The request as one plan request, with each intent at the exact versions that `progress` pins.
+pub(super) fn plan_target<'n>(progress: &Progress, names: &'n [String]) -> Result<PlanTarget<'n>, ServiceError> {
+    Ok(PlanTarget { request: pinned_request(progress)?, names })
 }
 
-/// The `sign` of a step or a recovery, or the `build` that the caller's wallet answers before it
-/// can plan.
+fn pinned_request(progress: &Progress) -> Result<PlanRequest, ServiceError> {
+    let mut request = progress.request.clone();
+    let pins = &progress.pins.request;
+
+    if request.intents.len() != pins.len() {
+        return Err(missing_pin());
+    }
+
+    for (intent, pair) in request.intents.iter_mut().zip(pins) {
+        check_exact(&intent.interface, &pair.interface)?;
+        check_exact(intent.implementation.as_deref().ok_or_else(missing_pin)?, &pair.implementation)?;
+        intent.interface = pair.interface.clone();
+        intent.implementation = Some(pair.implementation.clone());
+    }
+
+    Ok(request)
+}
+
+/// The `sign` of the request, or the `build` that the caller's wallet answers before it can plan.
 pub(super) async fn plan_intent(
     service: &Service,
     progress: &mut Progress,
@@ -42,12 +43,11 @@ pub(super) async fn plan_intent(
     built: Option<Built>,
     tamper: bool,
 ) -> Result<Value, ServiceError> {
-    let PlanTarget { request, outer, position, recovery, names } = target;
+    let PlanTarget { request, names } = target;
     let name = names.first().map(String::as_str).unwrap_or_default();
-    let flow = outer.as_ref().map(|request| crate::planning::FlowRequest { request, step: position, recovery });
     let built = built.map(|Built { answer }| answer);
     let context = StepContext { service, tamper };
-    let prepared = match context.prepare(StepInput { request: &request, flow, built }).await? {
+    let prepared = match context.prepare(StepInput { request: &request, built }).await? {
         Prepared::Step(prepared) => prepared,
         Prepared::Build(spend) => return Ok(build(name, &spend)),
     };

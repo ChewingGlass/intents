@@ -149,21 +149,14 @@ impl<'a> Index<'a> {
     /// implementation at `implementation_index` when the policy is on, the list holds the
     /// implementation, and the new version has no worse tier than the highest approved live version.
     /// An implementation with a builder pin needs explicit approval for each new version.
-    /// A flow's tier depends on other documents, so a flow has no `tier` and the policy never
-    /// approves it.
-    pub fn policy_approves(
-        &self,
-        implementation_index: &Address,
-        implementation: &Index<'_>,
-        tier: Option<u8>,
-    ) -> bool {
+    pub fn policy_approves(&self, implementation_index: &Address, implementation: &Index<'_>, tier: u8) -> bool {
         let highest_approved =
             implementation.versions.iter().rev().find(|entry| entry.approved.get() && !entry.removed.get());
 
         self.header.approve_new_versions.get()
             && self.approves(implementation_index)
             && implementation.pins.is_empty()
-            && tier.zip(highest_approved).is_some_and(|(tier, entry)| tier <= entry.tier)
+            && highest_approved.is_some_and(|entry| tier <= entry.tier)
     }
 
     /// The live versions next to `version` in its major: the highest one below it and the lowest
@@ -518,14 +511,13 @@ mod tests {
         let removed_at_2 = index_bytes(&[tiered(0, true, false, 1), tiered(1, true, true, 2)], &[]);
         let unapproved = index_bytes(&[tiered(0, false, false, 1)], &[]);
         let cases = [
-            (true, &[listed][..], &approved_at_1, Some(1), true),
-            (true, &[listed], &approved_at_1, Some(0), true),
-            (false, &[listed], &approved_at_1, Some(1), false),
-            (true, &[], &approved_at_1, Some(1), false),
-            (true, &[listed], &approved_at_1, Some(2), false),
-            (true, &[listed], &approved_at_1, None, false),
-            (true, &[listed], &unapproved, Some(1), false),
-            (true, &[listed], &removed_at_2, Some(2), false),
+            (true, &[listed][..], &approved_at_1, 1, true),
+            (true, &[listed], &approved_at_1, 0, true),
+            (false, &[listed], &approved_at_1, 1, false),
+            (true, &[], &approved_at_1, 1, false),
+            (true, &[listed], &approved_at_1, 2, false),
+            (true, &[listed], &unapproved, 1, false),
+            (true, &[listed], &removed_at_2, 2, false),
         ];
 
         for (policy, list, implementation, tier, expected) in cases {
@@ -533,7 +525,7 @@ mod tests {
             let interface = Index::parse(&interface).unwrap();
             let implementation = Index::parse(implementation).unwrap();
 
-            assert_eq!(interface.policy_approves(&listed, &implementation, tier), expected, "{policy} {tier:?}");
+            assert_eq!(interface.policy_approves(&listed, &implementation, tier), expected, "{policy} {tier}");
         }
     }
 
@@ -553,7 +545,7 @@ mod tests {
         let interface = interface_bytes(true, &[listed]);
         let interface = Index::parse(&interface).unwrap();
         assert_eq!(implementation.builder_pin(&version.version), Some(pin));
-        assert!(!interface.policy_approves(&listed, &implementation, Some(1)));
+        assert!(!interface.policy_approves(&listed, &implementation, 1));
     }
 
     #[test]

@@ -77,8 +77,6 @@ pub(crate) struct SegmentPlanner<'a> {
     recipe: Recipe<'a>,
     intent: &'a [u8],
     witnesses: &'a [Witness<'a>],
-    /// The step intents of a stated flow, in order.
-    stated_steps: &'a [Vec<u8>],
     digests: Digests,
     priority_fee_lamports: u64,
     /// The account that pays a builder simulation's fee and scratch rent.
@@ -88,8 +86,6 @@ pub(crate) struct SegmentPlanner<'a> {
     /// The Unix time after which `begin_intent` refuses to run. The planner sets it before the
     /// segment plans.
     pub(crate) expires_at: u64,
-    /// The flow context that `begin_intent` carries, or nothing when the plan is no flow step.
-    pub(crate) flow: Vec<u8>,
     scratch: Address,
     /// The signer's book, whose labels the message prints.
     labels: Option<Address>,

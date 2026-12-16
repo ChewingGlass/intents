@@ -33,15 +33,12 @@ pub use flow::AtomicFlowText;
 #[cfg(not(target_os = "solana"))]
 pub use guarantee::REMOTE_BUILD;
 #[cfg(not(target_os = "solana"))]
-pub use intent::{checks_text, flow_steps_text, PayerNames};
-pub use intent::{flow_text, network_name, printable, rent_line, sol, MessagePart, NestedChecks, Publisher};
+pub use intent::{checks_text, PayerNames};
+pub use intent::{network_name, printable, rent_line, sol, MessagePart, NestedChecks, Publisher};
 pub use names::{Name, NameSource};
 #[cfg(not(target_os = "solana"))]
 pub use stated::stated_intent_display;
-pub use stated::{
-    stated_flow_message, stated_flow_message_in, stated_intent_message, stated_intent_message_in, stated_step_intent,
-    StatedIntent,
-};
+pub use stated::{stated_intent_message, stated_intent_message_in, StatedIntent};
 pub use template::{base58, printed_text, quoted, with_decimals, Column};
 pub use time::utc_time;
-pub use values::{intent_outputs, Reader, Typed, Value, Values, UNBOUND};
+pub use values::{intent_outputs, Reader, Typed, Value, Values};

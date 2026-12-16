@@ -35,11 +35,8 @@ pub(crate) struct OnchainInputs<'o, 'a> {
     pub(crate) before: &'o [Account],
     pub(crate) rent_cap: u64,
     pub(crate) expires_at: u64,
-    pub(crate) flow: &'o [u8],
     /// The stated intent's build, which `begin_intent` passes to the builder.
     pub(crate) stated_build: Option<&'o [u8]>,
-    /// The step intents of a stated flow, whose approval `begin_intent` checks.
-    pub(crate) stated_steps: &'o [Vec<u8>],
     /// The accounts that a later segment writes.
     pub(crate) written_later: &'o [Address],
     pub(crate) program_data: &'o [Address],
@@ -77,11 +74,9 @@ impl OnchainInputs<'_, '_> {
     fn verify_instruction(&self, guarded: &[Address], counts: SegmentCounts) -> Result<Instruction, PlanError> {
         let builder_roles = match self.recipe.implementation().recipe()? {
             RecipeKind::Program | RecipeKind::Remote | RecipeKind::Shielded => self.built.roles(),
-            RecipeKind::Static
-            | RecipeKind::RemoteTransaction
-            | RecipeKind::Flow
-            | RecipeKind::Read
-            | RecipeKind::RemoteOutputs => Vec::new(),
+            RecipeKind::Static | RecipeKind::RemoteTransaction | RecipeKind::Read | RecipeKind::RemoteOutputs => {
+                Vec::new()
+            }
         };
         let bumps = self.recipe.bumps()?;
         let mut onchain_intent = self.intent.to_vec();
@@ -95,13 +90,11 @@ impl OnchainInputs<'_, '_> {
             builder_bumps: &self.built.builder_bumps,
             rent_cap: self.rent_cap,
             expires_at: self.expires_at,
-            flow: self.flow,
             guarded,
             written_later: self.written_later,
             counts,
             witnesses: &self.built.witnesses,
             stated_build: self.stated_build.unwrap_or_default(),
-            stated_steps: self.stated_steps,
             program_data: self.program_data,
         };
 

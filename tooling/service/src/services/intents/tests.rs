@@ -1,8 +1,4 @@
-use super::{
-    flow::{Steps, ONLY_STEP},
-    progress::*,
-    *,
-};
+use super::{progress::*, *};
 use crate::requests::{intents::ContinueRequest, plan::PlanRequest};
 use serde_json::{json, Value};
 use std::time::{Duration, UNIX_EPOCH};
@@ -57,7 +53,7 @@ fn attempted(signature: &str, message: &str) -> Progress {
     Progress::read(Some(&json!({
         "v": VERSION,
         "request": PlanRequest::default(),
-        "pins": { "request": [], "steps": [] },
+        "pins": { "request": [] },
         "steps": { "request": {
             "attempt": { "state": "transaction", "value": {
                 "step": { "transaction": { "messageBytes": message } },
@@ -71,14 +67,13 @@ fn attempted(signature: &str, message: &str) -> Progress {
 }
 
 #[tokio::test]
-async fn the_newest_landed_step_uses_the_confirmed_transaction_slot() {
+async fn a_step_lands_with_its_confirmed_transaction() {
     let TestReceipt { signature, message, wire } = receipt_wire();
     let service = crate::tests::service_with(receipt_mocks(Some(&wire)));
     let progress = attempted(&signature, &message);
     let outcomes = Outcomes::read(&service, &progress).await.unwrap();
 
     assert_eq!(outcomes.of("request"), Some(true));
-    assert_eq!(outcomes.latest().map(Confirmed::slot), Some(500));
 }
 
 #[tokio::test]
@@ -103,48 +98,15 @@ async fn an_expired_attempt_with_missing_history_does_not_replan() {
 }
 
 #[test]
-fn each_occurrence_has_its_own_exact_versions() {
-    use super::flow::{Bindings, StepIntent};
-
-    let intent: StepIntent = serde_json::from_value(json!({
-        "interface": "o/transfer@^1",
-        "implementation": "o/payment@^1",
-        "inputs": {},
-    }))
-    .unwrap();
-    let versions = |version| IntentVersions {
-        interface: format!("o/transfer@{version}"),
-        implementation: format!("o/payment@{version}"),
-    };
-    let mut progress = attempted("", "");
-    progress.pins.steps = vec![
-        StepVersions { intent: versions("1.0.0"), recovery: Some(versions("1.0.1")) },
-        StepVersions { intent: versions("1.2.0"), recovery: None },
-    ];
-    let bindings = Bindings { progress: &progress };
-    let planned = bindings.steps_request(0, &[&intent, &intent], false).unwrap();
-    let recovery = bindings.steps_request(0, &[&intent], true).unwrap();
-
-    assert_eq!(planned.intents[0].implementation.as_deref(), Some("o/payment@1.0.0"));
-    assert_eq!(planned.intents[1].implementation.as_deref(), Some("o/payment@1.2.0"));
-    assert_eq!(recovery.intents[0].implementation.as_deref(), Some("o/payment@1.0.1"));
-}
-
-#[test]
 fn writes_a_utc_time() {
     assert_eq!(iso_time(UNIX_EPOCH + Duration::from_secs(1_794_686_400)), "2026-11-14T20:00:00Z");
-}
-
-#[test]
-fn the_only_step_of_a_request_is_named() {
-    assert_eq!(Steps::Single.names(), vec![ONLY_STEP]);
 }
 
 #[test]
 fn reads_typed_continuations_and_refuses_malformed_answers() {
     let body = |signatures: Value| {
         json!({ "progress": {
-            "v": VERSION, "request": PlanRequest::default(), "pins": { "request": [], "steps": [] } }, "signatures": signatures })
+            "v": VERSION, "request": PlanRequest::default(), "pins": { "request": [] } }, "signatures": signatures })
     };
 
     let read = |value| serde_json::from_value::<ContinueRequest>(value);
@@ -169,7 +131,7 @@ fn reads_typed_continuations_and_refuses_malformed_answers() {
 #[test]
 fn lists_each_steps_state_and_says_when_the_last_step_ends_the_request() {
     let names = ["shield".to_owned(), "transfer".to_owned()];
-    let at = |current| StepList { names: &names, current, through: current, stopped: false };
+    let at = |current| StepList { names: &names, current, through: current };
     let first = at(0);
     let last = at(1);
 
@@ -180,13 +142,6 @@ fn lists_each_steps_state_and_says_when_the_last_step_ends_the_request() {
     assert_eq!(first.then(), "continue");
     assert_eq!(last.then(), "done");
     assert_eq!(at(2).json()[1]["state"], "done");
-
-    let stopped = StepList::stopped(&names, 1);
-    assert_eq!(
-        stopped.json(),
-        json!([{ "name": "shield", "state": "done" }, { "name": "transfer", "state": "stopped" }])
-    );
-    assert_eq!(stopped.then(), "done");
 }
 
 /// One transaction packs both steps, so both are current, and the request ends when it lands.
@@ -194,16 +149,8 @@ fn lists_each_steps_state_and_says_when_the_last_step_ends_the_request() {
 fn a_transaction_that_packs_the_last_step_ends_the_request() {
     let names = ["upgrade".to_owned(), "idl".to_owned()];
     let planned = PlannedStep { step: json!({ "name": "upgrade" }), expires: None, signatures: Vec::new() };
-    let mut progress = Progress {
-        v: VERSION,
-        request: PlanRequest::default(),
-        pins: Default::default(),
-        steps: BTreeMap::new(),
-        stopping: false,
-        stopped: None,
-        searched: BTreeMap::new(),
-        outcome: None,
-    };
+    let mut progress =
+        Progress { v: VERSION, request: PlanRequest::default(), pins: Default::default(), steps: BTreeMap::new() };
     names.iter().for_each(|name| progress.step(name).attempt = Attempt::Transaction(planned.clone()));
     let packed = StepList::new(&progress, &names, 0);
 
@@ -218,20 +165,4 @@ fn a_transaction_that_packs_the_last_step_ends_the_request() {
 
     progress.clear_planned("upgrade");
     assert!(progress.steps.values().all(|record| record.planned().is_none()));
-}
-
-fn pin(kind: IndexKind, id: &str, tier: u8) -> Pin {
-    Pin { kind, id: id.to_owned(), tier, deprecation: None }
-}
-
-#[test]
-fn refuses_a_step_implementation_above_the_flows_tier() {
-    let request =
-        [pin(IndexKind::Interface, "o/token.transfer@1.0.0", 0), pin(IndexKind::Implementation, "o/flow@1.0.0", 2)];
-    let within =
-        [pin(IndexKind::Interface, "o/private.shield@1.0.0", 0), pin(IndexKind::Implementation, "o/shield@1.0.0", 2)];
-    let above = [pin(IndexKind::Implementation, "o/shield@1.1.0", 3)];
-
-    assert!(check_step_tiers(&request, &within).is_ok());
-    assert_eq!(check_step_tiers(&request, &above).unwrap_err().code, "stepTier");
 }

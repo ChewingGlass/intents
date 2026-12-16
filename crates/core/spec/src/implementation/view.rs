@@ -43,6 +43,11 @@ impl<'a> Implementation<'a> {
         self.fixed().recipe_kind.get()
     }
 
+    /// The recipe's trust tier, which the recipe kind fixes.
+    pub fn tier(&self) -> Result<u8, SpecError> {
+        Ok(self.recipe()?.tier())
+    }
+
     pub fn message(&self) -> Result<Template<'a>, SpecError> {
         Ok(Template::unchecked(self.text(self.fixed().message)?, TemplateScope::VALUES))
     }

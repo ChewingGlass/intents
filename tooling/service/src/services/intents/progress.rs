@@ -1,5 +1,5 @@
-//! `progress`: the record of a flow that the chain cannot show (`DESIGN.md`, 4.19). The caller stores
-//! the latest one and sends it back unchanged.
+//! `progress`: the record of a request that the chain cannot show. The caller stores the latest one
+//! and sends it back unchanged.
 
 use std::collections::BTreeMap;
 
@@ -17,37 +17,17 @@ pub struct Progress {
     pub pins: VersionPins,
     #[serde(default)]
     pub steps: BTreeMap<String, StepRecord>,
-    /// The caller asked to stop the flow. It stops once no planned step can still land.
-    #[serde(default, skip_serializing_if = "core::ops::Not::not")]
-    pub stopping: bool,
-    /// How many steps had landed when the flow stopped.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub stopped: Option<usize>,
-    /// For each event condition, the newest signature that a search read and found nothing in, so
-    /// that the next search stops there.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub searched: BTreeMap<String, String>,
-    /// The outcome that ended the flow, once a search found it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub outcome: Option<Value>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct VersionPins {
     pub request: Vec<IntentVersions>,
-    pub steps: Vec<StepVersions>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct IntentVersions {
     pub interface: String,
     pub implementation: String,
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct StepVersions {
-    pub intent: IntentVersions,
-    pub recovery: Option<IntentVersions>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]

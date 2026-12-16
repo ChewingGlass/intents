@@ -23,8 +23,6 @@ wire_code! {
         /// and its segments are the asset, the amount, and a note's data. The first account is the
         /// spender.
         Shielded = 5,
-        /// Steps that each name an interface (`DESIGN.md`, 4.19).
-        Flow = 6,
         /// A read interface's outputs, computed from accounts (`DESIGN.md`, 4.20).
         Read = 7,
         /// An endpoint that returns a read interface's outputs.
@@ -35,29 +33,24 @@ wire_code! {
 impl RecipeKind {
     /// The trust tier of `DESIGN.md`, 4.16: 1 when `begin_intent` rebuilds the instructions, 2 when
     /// only the assertions bound them, and 3 when only a simulation checks them. A shielded spend is 2:
-    /// `begin_intent` limits it to the pool, and the assertions bound its public effects. A flow has
-    /// no tier of its own. `Implementation::declared_flow_tier` reads the tier that its author states. A read proves
+    /// `begin_intent` limits it to the pool, and the assertions bound its public effects. A read proves
     /// nothing onchain, so its tier says only whom it trusts: the registry, or an operator.
-    pub fn fixed_tier(self) -> Option<u8> {
+    pub fn tier(self) -> u8 {
         match self {
-            Self::Static | Self::Program | Self::Read => Some(1),
-            Self::Remote | Self::Shielded => Some(2),
-            Self::RemoteTransaction | Self::RemoteOutputs => Some(3),
-            Self::Flow => None,
+            Self::Static | Self::Program | Self::Read => 1,
+            Self::Remote | Self::Shielded => 2,
+            Self::RemoteTransaction | Self::RemoteOutputs => 3,
         }
     }
 
-    /// A flow, a read, and remote outputs build no instructions.
+    /// A read and remote outputs build no instructions.
     pub fn builds_instructions(self) -> bool {
         match self {
             Self::Static | Self::Program | Self::Remote | Self::RemoteTransaction | Self::Shielded => true,
-            Self::Flow | Self::Read | Self::RemoteOutputs => false,
+            Self::Read | Self::RemoteOutputs => false,
         }
     }
 }
-
-/// The worst trust tier.
-pub const MAX_TIER: u8 = 3;
 
 wire_code! {
     #[derive(bytemuck::CheckedBitPattern, bytemuck::NoUninit)]

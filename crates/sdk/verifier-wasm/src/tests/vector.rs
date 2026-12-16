@@ -136,7 +136,7 @@ fn plan(intent: &[u8], versions: VersionAddresses, system: Address, text: &str) 
         &RENT_CAP.to_le_bytes(),
         &[0, 1, 0],
         &EXPIRES_AT.to_le_bytes(),
-        &[0; 8],
+        &[0; 4],
     ]
     .concat();
     let readonly = |address| AccountMeta { address, role: AccountRole::Readonly };
@@ -184,7 +184,6 @@ fn plan(intent: &[u8], versions: VersionAddresses, system: Address, text: &str) 
         units_consumed: 0,
         units_by_instruction: Vec::new(),
         frozen: None,
-        flow_intent: None,
     }
 }
 

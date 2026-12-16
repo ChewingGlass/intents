@@ -42,7 +42,7 @@ pub async fn verify(service: &Service, body: &crate::requests::planning::VerifyR
         .ok_or_else(|| ServiceError::invalid_request("a provider's transaction needs its `request`"))?;
     let frozen = remote::frozen_from_parts(&message, presigned, &tables)?;
     let answer = RemoteAnswer::transaction(frozen, Vec::new());
-    let replanned = match planned(service, request, None, Some(answer)).await? {
+    let replanned = match planned(service, request, Some(answer)).await? {
         Planning::Planned(planned) => VerifiedProvider::of(planned.plan, message.bytes())?,
         Planning::Build(_) => return Err(needs_build()),
     };

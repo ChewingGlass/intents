@@ -31,7 +31,7 @@ use super::render::{
     as_signed, intent_json, legacy_if_signed, page_calls, Era, EraRendered, IntentCall, PageCall, SignedText,
     MAX_RENDER_ROUNDS,
 };
-use super::{cover, failure_reason, signed_by_wallet, Cover, PageQuery, MAX_PAGE};
+use super::{failure_reason, signed_by_wallet, PageQuery, MAX_PAGE};
 
 const TRANSFER_IN: &str = include_str!("fixtures/transfer-in.json");
 const TRANSFER_IN_SIGNATURE: &str =
@@ -40,11 +40,15 @@ const VAULT: &str = "5UqYG6WdyDzcf4NdSNNAgVh1tgNDRPy5oE61fvD1V6qB";
 const VECTOR_EXECUTE: &str = include_str!("fixtures/vector-execute.json");
 const VECTOR_EXECUTE_ACCOUNTS: &str = include_str!("fixtures/vector-execute-accounts.json");
 /// The wallet that executed, and the multisig's vault and the recipient that its book labels.
-const VOTER: &str = "EsPz4ktR67U5Qp8d1RzYPbrGyHCAzMAgosnMu4pdJCsC";
-const MULTISIG_VAULT: &str = "J1MLqZzxoRf598QPHSr16JbEa7kf1KRi3xxGaqPTXa4E";
+const VOTER: &str = "2ESBwPXT3iZsAGjTBzRx3vYEMqowSRms6SCk55PVV4dL";
+const MULTISIG_VAULT: &str = "HP7dWp1sRQ1F8N7cRPUfajJoab8PS44J9jCoGXF4GZK9";
 const RECIPIENT: &str = "1117mWrzzrZr312ebPDHu8tbfMwFNvCvMbr6WepCNG";
-/// The address that the registry's tests load the text verifier at.
-const FIXTURE_VERIFIER: Address = Address([0x83; 32]);
+/// The address that the registry's tests load the text verifier at, `text_ed25519::ID`
+/// (`3ugByV8AwyDqogygjeoizisxANiNqexbnws2zBzSjjUM`).
+const FIXTURE_VERIFIER: Address = Address([
+    43, 53, 227, 38, 19, 24, 95, 18, 177, 177, 95, 202, 145, 193, 6, 169, 58, 122, 23, 137, 219, 196, 192, 200, 196,
+    125, 48, 85, 181, 227, 89, 218,
+]);
 
 fn vault() -> Address {
     from_base58(VAULT).unwrap()
@@ -129,16 +133,6 @@ fn a_text_verifier_runs_the_wallets_call_and_squads_runs_the_stored_check() {
 
     assert_eq!(by_verifier, [true, false]);
     assert!(read.calls.iter().all(|call| call.parent.is_some()), "each intent call is an inner call");
-    let own = from_base58(VOTER).unwrap();
-    let localnet = VectorPrograms::for_cluster(Cluster::Localnet);
-
-    assert!(
-        read.calls
-            .iter()
-            .filter_map(|call| call.parent.as_ref())
-            .all(|parent| cover(parent, &localnet, &own) == Cover::Uncovered),
-        "the registry's own verifier address is not the fixture's"
-    );
 }
 
 #[test]

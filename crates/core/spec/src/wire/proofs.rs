@@ -11,7 +11,7 @@ use crate::{
     AddressSource, Applies, Circuit, CircuitDoc, ComputeNode, Display, Encoding, EventType, Implementation,
     ImplementationDoc, InputOrOutput, InputSource, InstructionV1, Intent, IntentCheckV1, IntentDoc, Interface,
     InterfaceDoc, InterfaceReadV1, LandedSource, NameAddress, PostCondition, ProofSystem, RecipeKind, Segment,
-    ShieldedProtocol, StepV1, ValueRef, ValueType,
+    ShieldedProtocol, ValueRef, ValueType,
 };
 
 /// A read of `N` symbolic bytes as an `E` never panics, and a value that it reads writes back the
@@ -112,7 +112,6 @@ fn the_implementation_accessors_stay_inside_the_bytes() {
     let bytes: [u8; IMPLEMENTATION_LEN] = kani::any();
     let Ok(implementation) = Implementation::parse_published(&bytes) else { return };
     let instruction: InstructionV1 = bytemuck::cast(kani::any::<[u8; 5]>());
-    let step: StepV1 = bytemuck::cast(kani::any::<[u8; core::mem::size_of::<StepV1>()]>());
 
     check(implementation.applies_checks(), &bytes);
     check(implementation.implementation_post_conditions(), &bytes);
@@ -126,9 +125,6 @@ fn the_implementation_accessors_stay_inside_the_bytes() {
     check(implementation.names(), &bytes);
     check(implementation.computed_outputs(), &bytes);
     check(implementation.implementation_inputs(), &bytes);
-    check(implementation.steps(), &bytes);
-    check(implementation.step_inputs(&step), &bytes);
-    check(implementation.recover_inputs(&step), &bytes);
     check(implementation.text(Text::from_bytes(kani::any())), &bytes);
 }
 

@@ -90,7 +90,6 @@ impl Compiled {
             implementation: &self.implementation,
             intent: &self.intent,
             witnesses: &[],
-            stated_steps: &[],
         }
     }
 
@@ -181,7 +180,6 @@ pub(crate) fn request<'a>(intents: &[&'a Compiled], priority_fee_lamports: u64) 
         priority_fee_lamports,
         valid_for_seconds: intents_compiler::DEFAULT_VALID_FOR_SECONDS,
         expires_at: None,
-        flow: None,
         labels: None,
         display_names: &[],
     }

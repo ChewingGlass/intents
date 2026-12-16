@@ -1,18 +1,14 @@
 //! The message of an intent's stated intent input, from the documents in the registry's version
-//! accounts, the outputs of its build, and the mints that its amounts name. A stated flow's message
-//! holds each step's. `begin_intent` checks that each implementation is approved
-//! (`programs/core/registry/src/verify/nested.rs`).
+//! accounts, the outputs of its build, and the mints that its amounts name. `begin_intent` checks
+//! that its implementation is approved (`programs/core/registry/src/verify/nested.rs`).
 
 use intents_engine::{Chain, Payers, Recipe};
-use intents_render::{
-    stated_flow_message_in, stated_intent_display, stated_intent_message_in, stated_step_intent, Column, Name,
-    Publisher, StatedIntent, Values,
-};
-use intents_spec::builder::{StatedBuild, StatedSteps};
-use intents_spec::{Address, Intent, RecipeKind};
+use intents_render::{stated_intent_display, stated_intent_message_in, Column, Name, Publisher, StatedIntent, Values};
+use intents_spec::builder::StatedBuild;
+use intents_spec::Address;
 
 use crate::plan::organization;
-use crate::registry::{intent_versions, read_version};
+use crate::registry::read_version;
 use crate::PlanError;
 
 /// The accounts that the message still needs, or the message, which is `None` when the intent
@@ -59,43 +55,12 @@ pub(crate) fn stated_message<C: Chain>(
     };
     let [interface, implementation] = own_documents.as_slice() else { return Err(PlanError::StatedRecipe) };
     let [interface, implementation] = [*interface, *implementation];
-    let flow = intents_spec::Implementation::parse(implementation)?.recipe()? == RecipeKind::Flow;
-
-    let steps = match (flow, build) {
-        (true, Some(build)) => StatedSteps::read(build)?.collect::<Result<Vec<_>, _>>()?,
-        (true, None) => return Err(PlanError::StatedRecipe),
-        (false, _) => Vec::new(),
-    };
-    let step_intents = steps
-        .iter()
-        .zip(0u8..)
-        .map(|(step, position)| stated_step_intent(implementation, stated.document, position, step.intent))
-        .collect::<Result<Vec<_>, _>>()?;
-    let step_versions =
-        step_intents.iter().map(|intent| intent_versions(&Intent::parse(intent)?)).collect::<Result<Vec<_>, _>>()?;
-    let step_documents = match documents(chain, &step_versions.concat())? {
-        Documents::Missing(missing) => return Ok(StatedMessage::Missing(missing)),
-        Documents::Read(documents) => documents,
-    };
-
-    let outputs = match (flow, build) {
-        (false, Some(build)) => StatedBuild::read(build)?.outputs,
-        _ => &[],
+    let outputs = match build {
+        Some(build) => StatedBuild::read(build)?.outputs,
+        None => &[],
     };
     let own = StatedIntent { interface, implementation, intent: stated.document, outputs };
-    let stated_steps: Vec<StatedIntent<'_>> = step_documents
-        .chunks(2)
-        .zip(steps.iter().zip(&step_intents))
-        .map(|(documents, (step, intent))| match documents {
-            [interface, implementation] => {
-                Ok(StatedIntent { interface, implementation, intent, outputs: step.build.outputs })
-            }
-            _ => Err(PlanError::StatedRecipe),
-        })
-        .collect::<Result<_, _>>()?;
-
-    let mints = core::iter::once(&own).chain(&stated_steps).map(|intent| amount_mints(intent, chain));
-    let mints: Vec<Address> = mints.collect::<Result<Vec<_>, _>>()?.concat();
+    let mints = amount_mints(&own, chain)?;
 
     if !mints.is_empty() {
         return Ok(StatedMessage::Missing(mints));
@@ -105,41 +70,16 @@ pub(crate) fn stated_message<C: Chain>(
         return Ok(StatedMessage::rendered(stated_intent_display(&own, chain, names)?, Vec::new()));
     }
 
-    let publisher_addresses = stated_publishers(&own, &stated_steps)?;
-    let missing: Vec<Address> =
-        publisher_addresses.iter().filter(|address| chain.account(address).is_none()).copied().collect();
+    let publisher = intents_spec::Implementation::parse_published(implementation)?.id().publisher;
 
-    if !missing.is_empty() {
-        return Ok(StatedMessage::Missing(missing));
+    if chain.account(&publisher).is_none() {
+        return Ok(StatedMessage::Missing(vec![publisher]));
     }
 
-    let publishers = publisher_addresses
-        .iter()
-        .map(|address| Ok(Publisher { address: *address, name: organization(chain, address)? }))
-        .collect::<Result<Vec<_>, PlanError>>()?;
-    let message = match flow {
-        true => stated_flow_message_in(&own, &stated_steps, chain, names, &publishers, column)?,
-        false => stated_intent_message_in(&own, chain, names, &publishers, column)?,
-    };
+    let publishers = [Publisher { address: publisher, name: organization(chain, &publisher)? }];
+    let message = stated_intent_message_in(&own, chain, names, &publishers, column)?;
 
-    Ok(StatedMessage::rendered(message, publisher_addresses))
-}
-
-/// The publishers of the stated intent's implementation and of each step's, once each. The text
-/// names them, so the registry reads them among the message accounts.
-fn stated_publishers(own: &StatedIntent<'_>, steps: &[StatedIntent<'_>]) -> Result<Vec<Address>, PlanError> {
-    let publishers = core::iter::once(own)
-        .chain(steps)
-        .map(|stated| Ok(intents_spec::Implementation::parse_published(stated.implementation)?.id().publisher))
-        .collect::<Result<Vec<Address>, PlanError>>()?;
-
-    Ok(publishers.into_iter().fold(Vec::new(), |mut unique, publisher| {
-        if !unique.contains(&publisher) {
-            unique.push(publisher);
-        }
-
-        unique
-    }))
+    Ok(StatedMessage::rendered(message, vec![publisher]))
 }
 
 enum Documents<'c> {

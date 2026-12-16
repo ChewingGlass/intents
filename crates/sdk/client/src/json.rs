@@ -54,7 +54,6 @@ pub fn plan(prepared: &Prepared, request: Value) -> Value {
         ("request", request),
         ("message", json!(plan.message)),
         ("intents", plan.intents.iter().map(intent_json).collect::<Value>()),
-        ("flowIntent", plan.flow_intent.as_deref().map_or(Value::Null, |intent| json!(base64(intent)))),
         ("signers", Value::Array(signers)),
         ("priorityFeeLamports", json!(plan.transaction.priority_fee_lamports.to_string())),
     ]
@@ -129,12 +128,9 @@ pub fn known_intents(list: Option<&Value>) -> Result<Vec<Vec<u8>>, String> {
         .collect()
 }
 
-/// Every whole intent that a plan's JSON holds: each of its `intents`, then its `flowIntent`.
+/// Every whole intent of a plan's JSON `intents`.
 pub fn plan_known_intents(plan: &Value) -> Result<Vec<Vec<u8>>, String> {
-    let flow_intent = plan.get("flowIntent").filter(|intent| !intent.is_null()).map(|intent| json!([intent]));
-    let flow_intent = known_intents(flow_intent.as_ref())?;
-
-    Ok([known_intents(plan.get("intents"))?, flow_intent].concat())
+    known_intents(plan.get("intents"))
 }
 
 /// The signer's book of labels that a body or a plan request names as `labels`, in base58.

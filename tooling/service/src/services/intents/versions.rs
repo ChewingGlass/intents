@@ -1,55 +1,15 @@
 use super::{
-    flow::{Flow, FlowStep, Steps},
-    guarantees,
-    progress::{IntentVersions, Progress, StepVersions, VersionPins},
+    progress::{IntentVersions, Progress, VersionPins},
     IndexKind, Pin,
 };
 use crate::{
     registry::{pick, IndexKey, Registry},
     Service, ServiceError,
 };
-use base64::Engine as _;
 use intents_compiler::IdRange;
-use serde_json::Value;
 
-/// The request's steps. A request of one intent whose implementation is a flow has the flow's steps.
-pub(super) async fn steps(service: &Service, progress: &Progress) -> Result<Steps, ServiceError> {
-    let [intent] = progress.pins.request.as_slice() else {
-        return Ok(Steps::Single);
-    };
-    let exact = &intent.implementation;
-
-    let intent = progress.request.intents.first().ok_or_else(missing_pin)?;
-    let pinned = check_exact(intent.implementation.as_deref().ok_or_else(missing_pin)?, exact)?;
-    let published =
-        crate::resources::version(&service.chain, IndexKey::implementation(&pinned.id), pinned.lowest).await?;
-
-    match published.pointer("/document/recipe/kind").and_then(Value::as_str) {
-        Some("flow") => {
-            let listed = published.pointer("/document/recipe/steps").cloned().unwrap_or_default();
-            let steps: Vec<FlowStep> = serde_json::from_value(listed)
-                .map_err(|error| ServiceError::refused("flow", format!("the flow's steps do not read: {error}")))?;
-            let object =
-                |pointer: &str| published.pointer(pointer).and_then(Value::as_object).cloned().unwrap_or_default();
-            let bytes = published
-                .get("bytes")
-                .and_then(Value::as_str)
-                .and_then(|text| base64::engine::general_purpose::STANDARD.decode(text).ok())
-                .ok_or_else(|| ServiceError::refused("flow", "the flow's document is not base64"))?;
-
-            Ok(Steps::Flow(Flow {
-                steps,
-                outcomes: object("/document/recipe/outcomes"),
-                events: object("/document/events"),
-                bytes,
-            }))
-        }
-        _ => Ok(Steps::Single),
-    }
-}
-
-/// The exact version of each interface and implementation that the request and its flow name, so
-/// that a new version cannot change a flow that has started.
+/// The exact version of each interface and implementation that the request names, so that a new
+/// version cannot change a request that has started.
 pub(super) async fn pins(service: &Service, progress: &Progress) -> Result<Pinned, ServiceError> {
     let ranges = progress
         .request
@@ -59,33 +19,9 @@ pub(super) async fn pins(service: &Service, progress: &Progress) -> Result<Pinne
         .collect::<Result<Vec<_>, _>>()?;
     let request_pins = exact_all(service, &ranges).await?;
     let request_versions = request_pins.as_chunks::<2>().0.iter().map(exact_pair).collect();
-    let versions = VersionPins { request: request_versions, steps: Vec::new() };
-    let pinned = Progress { pins: versions.clone(), ..progress.clone() };
-    let Steps::Flow(flow) = steps(service, &pinned).await? else {
-        return Ok(Pinned { versions, documents: request_pins });
-    };
+    let versions = VersionPins { request: request_versions };
 
-    let step_ranges = flow
-        .steps
-        .iter()
-        .flat_map(|step| [Some(&step.intent), step.recover.as_ref()])
-        .flatten()
-        .flat_map(|intent| VersionRange::of(&intent.interface, intent.implementation.as_deref()))
-        .collect::<Result<Vec<_>, _>>()?;
-    let step_pins = exact_all(service, &step_ranges).await?;
-    check_step_tiers(&request_pins, &step_pins)?;
-
-    let mut pairs = step_pins.as_chunks::<2>().0.iter().map(exact_pair);
-    let mut next = || pairs.next().ok_or_else(missing_pin);
-    let steps = flow
-        .steps
-        .iter()
-        .map(|step| Ok(StepVersions { intent: next()?, recovery: step.recover.as_ref().map(|_| next()).transpose()? }))
-        .collect::<Result<Vec<_>, ServiceError>>()?;
-    let versions = VersionPins { steps, ..versions };
-    guarantees::check_pinned(service, &versions).await?;
-
-    Ok(Pinned { versions, documents: request_pins.into_iter().chain(step_pins).collect() })
+    Ok(Pinned { versions, documents: request_pins })
 }
 
 pub(super) struct Pinned {
@@ -128,24 +64,6 @@ pub(super) async fn deprecation_warnings(service: &Service, pins: &[Pin]) -> Res
         .collect())
 }
 
-/// A flow's index entry holds the worst tier of its steps when it was published. A step version
-/// published later above that tier is refused, so the interface's approval keeps its meaning.
-pub(super) fn check_step_tiers(request_pins: &[Pin], step_pins: &[Pin]) -> Result<(), ServiceError> {
-    let flow = request_pins
-        .iter()
-        .find(|pin| pin.kind == IndexKind::Implementation)
-        .ok_or_else(|| ServiceError::refused("flow", "the flow request names no implementation"))?;
-    let above = step_pins.iter().find(|pin| pin.kind == IndexKind::Implementation && pin.tier > flow.tier);
-
-    match above {
-        Some(step) => Err(ServiceError::refused(
-            "stepTier",
-            format!("{} is tier {}, above the tier {} of the flow {}", step.id, step.tier, flow.tier, flow.id),
-        )),
-        None => Ok(()),
-    }
-}
-
 struct VersionRange {
     kind: IndexKind,
     text: String,
@@ -184,7 +102,7 @@ impl ParsedRange {
         let entry = pick(&view, &self.range)?;
         let id = format!("{}@{}", self.range.id, entry.version);
 
-        Ok(Pin { kind: self.kind, id, tier: entry.tier, deprecation: view.deprecation() })
+        Ok(Pin { id, deprecation: view.deprecation() })
     }
 }
 

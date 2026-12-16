@@ -89,61 +89,6 @@ impl MessagePart {
             .collect::<Vec<_>>()
             .join("\n")
     }
-
-    /// The nested text of a step under `flow`. A step whose checks are the flow's states none.
-    fn nested_text_under(&self, flow: &MessagePart) -> String {
-        match self.details == flow.details {
-            true => MessagePart { details: String::new(), ..self.clone() }.nested_text(),
-            false => self.nested_text(),
-        }
-    }
-}
-
-/// A nested flow: its own nested text, then each step's, indented under it.
-pub fn flow_text(flow: &MessagePart, steps: &[MessagePart]) -> String {
-    if repeats_implementation(steps) {
-        return format!("{}\n{}", flow.nested_text(), indented(&grouped_steps(steps, &flow.details)));
-    }
-
-    let steps = steps.iter().map(|step| format!("\n{}", indented(&step.nested_text_under(flow))));
-
-    core::iter::once(flow.nested_text()).chain(steps).collect()
-}
-
-#[cfg(not(target_os = "solana"))]
-pub fn flow_steps_text(steps: &[MessagePart]) -> String {
-    if repeats_implementation(steps) {
-        return grouped_steps(steps, "");
-    }
-
-    steps.iter().map(MessagePart::text).collect::<Vec<_>>().join("\n\n")
-}
-
-fn repeats_implementation(steps: &[MessagePart]) -> bool {
-    steps.windows(2).any(|pair| matches!(pair, [left, right] if left.implementation == right.implementation))
-}
-
-fn grouped_steps(steps: &[MessagePart], shared_checks: &str) -> String {
-    let mut text = String::from("Steps:");
-    let mut previous = "";
-
-    for step in steps {
-        if previous != step.implementation {
-            text.push_str("\n  ");
-            text.push_str(&step.implementation);
-            previous = &step.implementation;
-        }
-
-        text.push_str("\n    > ");
-        text.push_str(&step.outcome.replace('\n', "\n      "));
-
-        if !step.details.is_empty() && step.details != shared_checks {
-            text.push_str("\n    | ");
-            text.push_str(&step.details.replace('\n', "\n      "));
-        }
-    }
-
-    text
 }
 
 /// Each line of `text` two spaces in. A value holds no line break, so only the renderer starts a
@@ -177,8 +122,7 @@ pub fn checks_text(implementation: Implementation<'_>, options: IntentOptions) -
 }
 
 /// A nested intent states its checks even when they are full. They run in a later transaction,
-/// only when a stored check runs them, so the text says whether one does. A nested flow states the
-/// checks of a step that rebuilds its instructions, which each such step shares.
+/// only when a stored check runs them, so the text says whether one does.
 fn checked_text(
     implementation: Implementation<'_>,
     options: IntentOptions,
@@ -194,8 +138,6 @@ fn checked_text(
         RecipeKind::Remote => (format!("\nBuilder: {}", url()?), false),
         RecipeKind::RemoteTransaction => (format!("\nBuilder: {} (signed transaction)", url()?), false),
         RecipeKind::Shielded => ("\nBuilder: private spend".to_owned(), false),
-        RecipeKind::Flow if place != Place::Top => (String::new(), true),
-        RecipeKind::Flow => return Err(RenderError::FlowRecipe),
         RecipeKind::Read | RecipeKind::RemoteOutputs => {
             return Err(RenderError::Engine(intents_engine::EngineError::ReadRecipe))
         }
@@ -244,7 +186,6 @@ impl<C: Chain> Values<'_, '_, C> {
 
     /// The part of a nested intent, whose [`MessagePart::nested_text`] an outer message prints. Its
     /// id is the publisher's name in `publishers`, and the name and version of the implementation.
-    /// A flow's part states the checks that its steps share (`flow_text`).
     pub fn nested_part(
         &self,
         publishers: &[Publisher],
@@ -254,22 +195,7 @@ impl<C: Chain> Values<'_, '_, C> {
         let implementation = self.recipe.implementation();
         let organization = Publisher::name_of(publishers, &implementation.id().publisher)?;
 
-        match implementation.recipe()? {
-            RecipeKind::Flow => Ok(MessagePart {
-                implementation: implementation_id(organization, *implementation)?,
-                outcome: self.render(implementation.message()?, column)?,
-                details: checked_text(*implementation, self.recipe.intent().options()?, Place::Nested(checks))?,
-                #[cfg(not(target_os = "solana"))]
-                payers: PayerNames::default(),
-            }),
-            RecipeKind::Static
-            | RecipeKind::Program
-            | RecipeKind::Remote
-            | RecipeKind::RemoteTransaction
-            | RecipeKind::Shielded
-            | RecipeKind::Read
-            | RecipeKind::RemoteOutputs => self.part(organization, column, Place::Nested(checks)),
-        }
+        self.part(organization, column, Place::Nested(checks))
     }
 
     fn part(&self, organization: &str, column: Column, place: Place) -> Result<MessagePart, RenderError> {
@@ -329,44 +255,5 @@ impl Publisher {
         let publisher = publishers.iter().find(|publisher| publisher.address == *address);
 
         publisher.map(|publisher| publisher.name.as_str()).ok_or(RenderError::Unresolved)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn part(implementation: &str, details: &str) -> MessagePart {
-        MessagePart {
-            implementation: implementation.into(),
-            outcome: "outcome".into(),
-            details: details.into(),
-            payers: PayerNames::default(),
-        }
-    }
-
-    #[test]
-    fn a_flow_step_states_only_checks_that_differ_from_the_flow() {
-        let full = "Checked: guarantees, instructions";
-        let remote = "Checked: guarantees, programs\nBuilder: https://builder.example";
-        let text = flow_text(&part("flow", full), &[part("rebuilt", full), part("remote", remote)]);
-
-        let expected = format!(
-            "flow\noutcome\n{full}\n  rebuilt\n  outcome\n  remote\n  outcome\n  {}",
-            remote.replace('\n', "\n  ")
-        );
-        assert_eq!(text, expected);
-    }
-
-    #[test]
-    fn a_flow_groups_consecutive_steps_with_the_same_exact_implementation() {
-        let flow = part("flow", "");
-        let steps = [part("send@1", ""), part("send@1", ""), part("send@2", "different checks"), part("send@1", "")];
-        let text = flow_text(&flow, &steps);
-
-        assert_eq!(
-            text,
-            "flow\noutcome\n  Steps:\n    send@1\n      > outcome\n      > outcome\n    send@2\n      > outcome\n      | different checks\n    send@1\n      > outcome"
-        );
     }
 }

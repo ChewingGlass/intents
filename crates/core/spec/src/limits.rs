@@ -23,14 +23,9 @@ pub const INSTRUCTIONS: usize = 12;
 pub const INSTRUCTION_ACCOUNTS: usize = 128;
 pub const SEGMENTS: usize = 48;
 pub const NAMES: usize = 32;
-pub const STEPS: usize = 8;
-pub const STEP_INPUTS: usize = 128;
 pub const EVENTS: usize = 8;
 pub const EVENT_FIELDS: usize = 64;
 pub const EVENT_TYPES: usize = 64;
-pub const EVENT_FILTERS: usize = 16;
-pub const OUTCOMES: usize = 4;
-pub const OUTCOME_OUTPUTS: usize = 32;
 pub const SOURCES: usize = 8;
 pub const READS: usize = 8;
 pub const READ_INPUTS: usize = 32;
@@ -100,13 +95,6 @@ pub fn check_implementation(implementation: &Implementation<'_>) -> Result<(), L
         .try_for_each(|name| Bound::text("bytes of a name's label", &name.label, TEMPLATE_BYTES).check())
 }
 
-pub fn check_implementation_hints(implementation: &Implementation<'_>) -> Result<(), LimitError> {
-    implementation
-        .outcomes()?
-        .iter()
-        .try_for_each(|outcome| Bound::text("bytes of an outcome's message", &outcome.message, TEMPLATE_BYTES).check())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -131,14 +119,9 @@ mod tests {
             INSTRUCTION_ACCOUNTS,
             SEGMENTS,
             NAMES,
-            STEPS,
-            STEP_INPUTS,
             EVENTS,
             EVENT_FIELDS,
             EVENT_TYPES,
-            EVENT_FILTERS,
-            OUTCOMES,
-            OUTCOME_OUTPUTS,
             SOURCES,
             READS,
             READ_INPUTS,
@@ -154,8 +137,8 @@ mod tests {
         assert_eq!(
             limits,
             [
-                10_000, 4_096, 256, 32, 32, 16, 32, 4, 32, 32, 32, 12, 128, 48, 32, 8, 128, 8, 64, 64, 16, 4, 32, 8, 8,
-                32, 64, 8, 8, 4, 8, 8, 40
+                10_000, 4_096, 256, 32, 32, 16, 32, 4, 32, 32, 32, 12, 128, 48, 32, 8, 64, 64, 8, 8, 32, 64, 8, 8, 4,
+                8, 8, 40
             ]
         );
     }

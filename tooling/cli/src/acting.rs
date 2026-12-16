@@ -233,7 +233,6 @@ impl CompiledWitness {
             implementation: &self.implementation,
             intent: &self.intent,
             rent_payer: self.rent_payer,
-            steps: &[],
         }
     }
 }

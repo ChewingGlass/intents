@@ -26,7 +26,6 @@ impl RemoteBuild {
             | RecipeKind::Program
             | RecipeKind::RemoteTransaction
             | RecipeKind::Shielded
-            | RecipeKind::Flow
             | RecipeKind::Read
             | RecipeKind::RemoteOutputs => None,
         }

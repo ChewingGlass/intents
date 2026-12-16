@@ -37,8 +37,6 @@ pub(crate) struct BeginIntent<'v> {
     pub(crate) rent_cap: u64,
     /// The Unix time after which `begin_intent` refuses to run.
     pub(crate) expires_at: u64,
-    /// A flow step's position and the flow's intent, or empty.
-    pub(crate) flow: &'v [u8],
     /// The accounts that the span can change, which the assertions guard.
     pub(crate) guarded: &'v [Address],
     /// The guarded accounts that a later segment writes. `begin_intent` names them writable, so
@@ -50,8 +48,6 @@ pub(crate) struct BeginIntent<'v> {
     pub(crate) witnesses: &'v [PlannedWitness],
     /// The stated intent's build as a borsh `Vec<u8>`, or empty for a static recipe.
     pub(crate) stated_build: &'v [u8],
-    /// The step intents of a stated flow.
-    pub(crate) stated_steps: &'v [Vec<u8>],
     pub(crate) program_data: &'v [Address],
 }
 
@@ -81,25 +77,13 @@ impl BeginIntent<'_> {
             interface_version,
             implementation_version,
         ];
-        let stated_indexes = stated_indexes(recipe, self.stated_steps)?;
+        let stated_indexes = stated_indexes(recipe)?;
         let table_len = recipe.implementation().accounts()?.len();
         let table = (0u8..)
             .take(table_len)
             .map(|account| recipe.address(intents_spec::Index::new(account)).copied().ok_or(PlanError::Unresolved))
             .collect::<Result<Vec<_>, _>>()?;
 
-        let flow_accounts = match self.flow.split_first() {
-            Some((_, flow_intent)) => {
-                let flow_intent = intents_spec::Intent::parse(flow_intent)?;
-
-                vec![
-                    version_address(DocumentKind::Implementation, flow_intent.implementation())?,
-                    index_address(DocumentKind::Interface, flow_intent.interface())?,
-                    index_address(DocumentKind::Implementation, flow_intent.implementation())?,
-                ]
-            }
-            None => Vec::new(),
-        };
         let readonly = |address: Address| AccountMeta { address, role: AccountRole::Readonly };
         let guarded = self.guarded.iter().map(|address| match self.written_later.contains(address) {
             true => AccountMeta { address: *address, role: AccountRole::Writable },
@@ -113,24 +97,23 @@ impl BeginIntent<'_> {
             .chain(table.into_iter().chain(self.extra_accounts.iter().copied()).map(readonly))
             .chain(guarded)
             .chain(
-                flow_accounts
-                    .into_iter()
-                    .chain(self.witnesses.iter().flat_map(|witness| witness.accounts.iter().copied()))
+                self.witnesses
+                    .iter()
+                    .flat_map(|witness| witness.accounts.iter().copied())
                     .chain(stated_indexes.iter().flatten().copied())
                     .chain(self.program_data.iter().copied())
                     .map(readonly),
             )
             .collect();
 
-        Ok(Instruction { program: REGISTRY_PROGRAM, accounts, data: self.data(stated_indexes.len())? })
+        Ok(Instruction { program: REGISTRY_PROGRAM, accounts, data: self.data(stated_indexes.is_some())? })
     }
 
     /// The Anchor discriminator, then each argument in borsh: the intent, the builder roles, and the
     /// outputs as a `u32` length and the bytes, then the layout: the rent cap, the count of guarded
-    /// accounts, the count of built instructions, the asserted flag, and the expiry, then the flow
-    /// context and the witnesses,
-    /// each as a `Vec<u8>`. The witnesses are their count, then each one, or nothing.
-    fn data(&self, stated_intents: usize) -> Result<Vec<u8>, PlanError> {
+    /// accounts, the count of built instructions, the asserted flag, and the expiry, then the
+    /// witnesses as a `Vec<u8>`. The witnesses are their count, then each one, or nothing.
+    fn data(&self, stated: bool) -> Result<Vec<u8>, PlanError> {
         let length = |bytes: &[u8]| u32::try_from(bytes.len()).map_err(|_| PlanError::too_long(bytes.len()));
         let discriminator = begin_intent_discriminator();
         let guarded = u8::try_from(self.guarded.len()).map_err(|_| PlanError::DoesNotFit {
@@ -138,7 +121,7 @@ impl BeginIntent<'_> {
             used: self.guarded.len(),
             max: usize::from(u8::MAX),
         })?;
-        let nested = nested(self.witnesses, stated_intents, self.stated_build)?;
+        let nested = nested(self.witnesses, stated, self.stated_build)?;
         let nested = with_program_data(nested, self.program_data.len())?;
 
         Ok([
@@ -156,8 +139,6 @@ impl BeginIntent<'_> {
             &self.rent_cap.to_le_bytes(),
             &[guarded, self.counts.built, u8::from(self.counts.asserted)],
             &self.expires_at.to_le_bytes(),
-            &length(self.flow)?.to_le_bytes(),
-            self.flow,
             &length(&nested)?.to_le_bytes(),
             &nested,
         ]
@@ -204,49 +185,33 @@ pub(crate) fn scratch_address(payer: &Address) -> Result<Address, PlanError> {
 }
 
 /// The nested intents as `begin_intent` takes them, the registry's `NestedArgsV1` in borsh: the
-/// witnesses as a `Vec`, then an option of the count of stated intents, a stated flow's steps
-/// included, and the stated intent's build. Nothing when there are neither.
-pub(crate) fn nested(
-    witnesses: &[PlannedWitness],
-    stated_intents: usize,
-    stated_build: &[u8],
-) -> Result<Vec<u8>, PlanError> {
-    if witnesses.is_empty() && stated_intents == 0 {
+/// witnesses as a `Vec`, then an option of the stated intent's build. Nothing when there are
+/// neither.
+pub(crate) fn nested(witnesses: &[PlannedWitness], stated: bool, stated_build: &[u8]) -> Result<Vec<u8>, PlanError> {
+    if witnesses.is_empty() && !stated {
         return Ok(Vec::new());
     }
 
     let witness_bytes: Vec<u8> = witnesses.iter().flat_map(|witness| witness.bytes.iter().copied()).collect();
     // The planner's stated build is already a borsh `Vec<u8>`.
-    let stated = match stated_intents {
-        0 => vec![0],
-        count => {
-            let count = u8::try_from(count).map_err(|_| PlanError::DoesNotFit {
-                limit: Limit::Accounts,
-                used: count,
-                max: usize::from(u8::MAX),
-            })?;
-
-            [&[1, count][..], stated_build].concat()
-        }
+    let stated = match stated {
+        false => vec![0],
+        true => [&[1][..], stated_build].concat(),
     };
 
     Ok([&borsh_len(witnesses.len())?[..], &witness_bytes, &stated].concat())
 }
 
-/// The interface index and the implementation index of the stated intent, and of each step of a
-/// stated flow, whose approval `begin_intent` checks.
-fn stated_indexes(recipe: &Recipe<'_>, steps: &[Vec<u8>]) -> Result<Vec<[Address; 2]>, PlanError> {
-    let Some(stated) = recipe.stated_intent()? else { return Ok(Vec::new()) };
-    let indexes = |intent: &[u8]| -> Result<[Address; 2], PlanError> {
-        let intent = intents_spec::Intent::parse(intent)?;
+/// The interface index and the implementation index of the stated intent, whose approval
+/// `begin_intent` checks.
+fn stated_indexes(recipe: &Recipe<'_>) -> Result<Option<[Address; 2]>, PlanError> {
+    let Some(stated) = recipe.stated_intent()? else { return Ok(None) };
+    let intent = intents_spec::Intent::parse(stated.document)?;
 
-        Ok([
-            index_address(DocumentKind::Interface, intent.interface())?,
-            index_address(DocumentKind::Implementation, intent.implementation())?,
-        ])
-    };
-
-    core::iter::once(stated.document).chain(steps.iter().map(Vec::as_slice)).map(indexes).collect()
+    Ok(Some([
+        index_address(DocumentKind::Interface, intent.interface())?,
+        index_address(DocumentKind::Implementation, intent.implementation())?,
+    ]))
 }
 
 /// The Anchor discriminator of `begin_intent`: the first 8 bytes of the SHA-256 of

@@ -1,5 +1,5 @@
 //! The recipe: a static list of instructions, a builder call, a remote endpoint, a shielded spend, or a
-//! flow of steps.
+//! read.
 
 use intents_spec::wire::{Accounts, ImplementationAddresses, Segments};
 use intents_spec::{AccountV1, DocumentRefV1, InstructionV1, OutputBindingV1, SegmentV1, ShieldedV1};
@@ -14,7 +14,7 @@ use crate::encoding::Shape;
 use crate::reader::{list, Node, Object};
 use crate::suggest::closest;
 
-const KINDS: [&str; 6] = ["static", "program", "remote", "shielded", "flow", "read"];
+const KINDS: [&str; 5] = ["static", "program", "remote", "shielded", "read"];
 
 pub(super) struct Recipe {
     pub(super) kind: RecipeKind,
@@ -34,7 +34,6 @@ impl Build<'_, '_> {
             "program" => self.read_program(&mut object),
             "remote" => self.read_remote(&mut object),
             "shielded" => self.read_shielded(&mut object),
-            "flow" => self.read_flow(&mut object),
             "read" => self.read_static_read(&mut object),
             _ => {
                 let diagnostic =

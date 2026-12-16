@@ -98,7 +98,7 @@ const _: () = assert!(core::mem::align_of::<AccountKindV1>() == 1);
 impl<'a> Implementation<'a> {
     /// A slot's program and a kind's owner are an address or an account. A prefix and a discriminator
     /// hold at most 8 bytes. A kind has a name that a signer reads and at least one authority, and
-    /// each key fits after its tag in a `u16` offset. A flow, a read, and remote outputs build no
+    /// each key fits after its tag in a `u16` offset. A read and remote outputs build no
     /// instructions, so they declare nothing.
     pub(super) fn validate_declarations(&self, counts: Counts) -> Result<(), SpecError> {
         let slots = self.funder_slots()?;

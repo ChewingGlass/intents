@@ -6,8 +6,8 @@
 use bytemuck::{Pod, Zeroable};
 
 use super::account::AddressSource;
+use super::document_ref::DocumentRefV1;
 use super::entries::{RecipeKind, SegmentV1};
-use super::flow::DocumentRefV1;
 use super::segment::Segment;
 use super::view::Implementation;
 use crate::wire::code::wire_code;

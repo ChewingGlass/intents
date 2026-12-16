@@ -91,8 +91,6 @@ pub enum RegistryError {
     IntentExpired,
     #[msg("The replacement is not another index of the same kind and interface")]
     WrongReplacement,
-    #[msg("The intent is not the flow's step at its position, with the inputs that the flow binds")]
-    NotTheFlowStep,
     #[msg("A postcondition of the intent does not hold after its instructions")]
     PostconditionFailed,
     #[msg("A built instruction names a signer that is no payer, no signer input, and no builder account")]

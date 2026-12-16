@@ -22,19 +22,11 @@ pub struct StoredAccounts {
     pub(crate) new_accounts: Vec<Address>,
 }
 
-/// A stated flow: its intent, which the first check holds, and its implementation's version
-/// account, which each check names to derive its step.
-pub struct StoredFlow<'f> {
-    pub(crate) intent: &'f [u8],
-    pub(crate) implementation: Address,
-}
-
 /// What every stored check of one proposal shares. `expires_at` is the proposer's expiry, or
 /// `NO_EXPIRY`, and `rent_cap` the most that the vault spends on new accounts in each segment. The
 /// stored message loads keys from `tables`, and each check names them to read it.
 pub struct StoredProposal<'p> {
     pub(crate) accounts: StoredAccounts,
-    pub(crate) flow: Option<StoredFlow<'p>>,
     pub(crate) expires_at: u64,
     pub(crate) rent_cap: u64,
     pub(crate) tables: &'p [LookupTable<'p>],
@@ -48,9 +40,9 @@ pub fn compile(segments: &[CheckedSegment], proposal: &StoredProposal<'_>) -> Re
 
     let mut stored = Vec::new();
 
-    for (position, segment) in segments.iter().enumerate() {
+    for segment in segments {
         let at = u8::try_from(stored.len()).map_err(|_| Refusal::TooLarge)?;
-        stored.push(stored_check(segment, at, proposal, position == 0)?);
+        stored.push(stored_check(segment, at, proposal)?);
         stored.extend(segment.instructions.iter().cloned());
 
         stored.push(end_intent(segment, &proposal.accounts));
@@ -98,18 +90,8 @@ pub fn guard_raised_writes(segments: &mut [CheckedSegment], vault: &Address) {
 }
 
 /// The segment's `verify_intent_v1` at position `at` of the stored message.
-fn stored_check(
-    segment: &CheckedSegment,
-    at: u8,
-    proposal: &StoredProposal<'_>,
-    first: bool,
-) -> Result<BuiltInstruction, Refusal> {
+fn stored_check(segment: &CheckedSegment, at: u8, proposal: &StoredProposal<'_>) -> Result<BuiltInstruction, Refusal> {
     let accounts = &proposal.accounts;
-    let flow = proposal.flow.as_ref();
-    let witness = match flow {
-        Some(flow) if first => flow.intent,
-        Some(_) | None => &[],
-    };
     let roles: Vec<u8> = segment.named().map(|(_, role)| u8::from(role)).collect();
     let check = StoredCheck {
         at,
@@ -125,7 +107,6 @@ fn stored_check(
         outputs: &segment.outputs,
         bumps: &segment.bumps,
         builder_bumps: &segment.builder_bumps,
-        witness,
     };
     let readonly = |address: &Address| (*address, AccountRole::Readonly);
     let own =
@@ -135,7 +116,6 @@ fn stored_check(
     let passed: Vec<(Address, AccountRole)> = own
         .into_iter()
         .chain(proposal.tables.iter().map(|table| readonly(&table.address)))
-        .chain(flow.map(|flow| readonly(&flow.implementation)))
         .chain(payers)
         .chain(segment.indexes_and_versions.iter().map(readonly))
         .chain(scratch)

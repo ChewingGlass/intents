@@ -20,14 +20,9 @@ pub enum VerifyError {
     PayersDiffer,
     /// The `begin_intent` instructions name different expiries.
     ExpiriesDiffer,
-    /// The `begin_intent` instructions name different flows, or steps that are not consecutive.
-    FlowsDiffer,
     /// The `begin_intent` at this position holds a private intent with its private inputs
     /// blanked, and the caller knows no intent that blanks to it, so the message cannot be read.
     PrivateIntentUnknown(usize),
-    /// The flow's intent goes onchain with the inputs that the step does not show blanked, and the
-    /// caller knows no flow intent that blanks to it.
-    FlowIntentUnknown(usize),
     /// The account is not the registry's version account of the document that the intent names.
     NotAVersion(Address),
     /// The `begin_intent` at this position, or its `end_intent`, names a scratch account other than
@@ -53,14 +48,9 @@ impl core::fmt::Display for VerifyError {
             Self::WrongFeePayer(position) => write!(f, "the begin_intent at {position} names another fee payer"),
             Self::PayersDiffer => f.write_str("the begin_intent instructions name different rent payers"),
             Self::ExpiriesDiffer => f.write_str("the begin_intent instructions name different expiries"),
-            Self::FlowsDiffer => f.write_str("the begin_intent instructions name different flows"),
             Self::PrivateIntentUnknown(position) => write!(
                 f,
                 "the begin_intent at {position} holds a private intent, and the caller knows none that it blanks"
-            ),
-            Self::FlowIntentUnknown(position) => write!(
-                f,
-                "the begin_intent at {position} holds a blanked flow intent, and the caller knows none that it blanks"
             ),
             Self::NotAVersion(address) => write!(f, "{} is not the version account of its document", base58(address)),
             Self::WrongScratch(position) => {

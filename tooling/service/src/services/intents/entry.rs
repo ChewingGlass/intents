@@ -13,23 +13,14 @@ use std::collections::BTreeMap;
 pub(crate) async fn start(service: &Service, request: PlanRequest, tamper: bool) -> Result<Value, ServiceError> {
     crate::planning::check_request(service, &request).await?;
 
-    let unpinned = Progress {
-        v: VERSION,
-        request,
-        pins: Default::default(),
-        steps: BTreeMap::new(),
-        stopping: false,
-        stopped: None,
-        searched: BTreeMap::new(),
-        outcome: None,
-    };
+    let unpinned = Progress { v: VERSION, request, pins: Default::default(), steps: BTreeMap::new() };
     let pinned = pins(service, &unpinned).await?;
     let warnings = deprecation_warnings(service, &pinned.documents).await?;
 
     let mut answered = advance(
         service,
         Progress { pins: pinned.versions, ..unpinned },
-        Advance { signatures: Vec::new(), built: None, tamper, stop: false },
+        Advance { signatures: Vec::new(), built: None, tamper },
     )
     .await?;
     if let Some(answered) = answered.as_object_mut() {
@@ -40,14 +31,14 @@ pub(crate) async fn start(service: &Service, request: PlanRequest, tamper: bool)
 }
 
 pub(crate) async fn resume(service: &Service, body: ContinueRequest, tamper: bool) -> Result<Value, ServiceError> {
-    let ContinueRequest { progress, signatures, built, stop } = body;
+    let ContinueRequest { progress, signatures, built } = body;
     progress.validate()?;
     let built = match built {
         Some(built) => Some(Built::read(service, built).await?),
         None => None,
     };
 
-    advance(service, progress, Advance { signatures, built, tamper, stop }).await
+    advance(service, progress, Advance { signatures, built, tamper }).await
 }
 
 impl Built {

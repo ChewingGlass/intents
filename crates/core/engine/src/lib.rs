@@ -95,7 +95,7 @@ pub use message_form::{message_form, MessageInstruction};
 pub use payers::{FunderSlot, Payers};
 pub use pda::{associated_token_account, find_program_address, program_address, ASSOCIATED_TOKEN_PROGRAM};
 #[cfg(not(target_os = "solana"))]
-pub use private::{blank_flow_intent, blank_private_inputs};
+pub use private::blank_private_inputs;
 pub use recipe::{Bumps, Missing, NamedAta, Recipe, Resolution, StatedIntent};
 #[cfg(not(target_os = "solana"))]
 pub use rent::{rent_exempt_minimum, Rent, RENT_SYSVAR};

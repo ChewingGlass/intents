@@ -42,13 +42,11 @@ impl<'a> SegmentPlanner<'a> {
             recipe,
             intent: documents.intent,
             witnesses: documents.witnesses,
-            stated_steps: documents.stated_steps,
             digests,
             priority_fee_lamports,
             funder,
             written_later: Vec::new(),
             expires_at: 0,
-            flow: Vec::new(),
             scratch: place.scratch,
             labels: place.labels,
             display_names: place.display_names,
@@ -125,7 +123,6 @@ impl<'a> SegmentPlanner<'a> {
                         RecipeKind::Static
                         | RecipeKind::Program
                         | RecipeKind::Shielded
-                        | RecipeKind::Flow
                         | RecipeKind::Read
                         | RecipeKind::RemoteOutputs,
                         _,
@@ -224,13 +221,12 @@ impl<'a> SegmentPlanner<'a> {
 
         match self.recipe.implementation().recipe()? {
             RecipeKind::Static => self.simulate_segment(Built::from_static(&self.recipe, earlier.chain)?, earlier),
-            RecipeKind::Program => match StatedBuildPlanner::new(&self.recipe, self.stated_steps)? {
+            RecipeKind::Program => match StatedBuildPlanner::new(&self.recipe)? {
                 Some(stating) if self.stated_build.is_none() => self.plan_stated_build(stating, earlier),
                 _ => self.simulate_builder(earlier),
             },
             RecipeKind::Remote | RecipeKind::RemoteTransaction => self.call_remote(),
             RecipeKind::Shielded => self.call_shielded(earlier),
-            RecipeKind::Flow => Err(PlanError::FlowRecipe),
             RecipeKind::Read | RecipeKind::RemoteOutputs => Err(PlanError::ReadInterface),
         }
     }

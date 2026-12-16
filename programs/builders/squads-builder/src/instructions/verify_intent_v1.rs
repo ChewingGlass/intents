@@ -10,7 +10,7 @@
 //!
 //! Anyone can send lamports to an ephemeral signer before the transaction runs. A program that
 //! creates an account there then fails, and the registry refuses a binding signer that holds
-//! lamports as the scratch account. So the first check moves those lamports to the vault. Squads signs for
+//! lamports as the scratch account. So the check moves those lamports to the vault. Squads signs for
 //! each ephemeral signer while it executes the transaction, and only the vault gains.
 //!
 //! `begin_inner_intent` writes the guards to the binding signer as the intent scratch account,
@@ -18,12 +18,10 @@
 //! registry's `end_intent` after the segment evaluates them. The check requires that
 //! instruction, so a stored intent's guarantees hold whenever Squads executes it.
 //!
-//! The check verifies the intent that a vote binds (`squads_builder_layout::BoundIntent`). A flow's
-//! step derives from the version account that the flow intent's implementation id derives, which
-//! must hold a flow.
+//! The check verifies the intent that a vote binds (`squads_builder_layout::BoundIntent`).
 //!
 //! The accounts are the transaction, the binding signer, the registry, the stored message's lookup
-//! tables, a stated flow's implementation version, then the accounts of `begin_inner_intent`: the
+//! tables, then the accounts of `begin_inner_intent`: the
 //! vault as both payers, the two indexes, the two versions, the binding signer as the scratch
 //! account, the System program, the chain, the guarded accounts, and every other account that the
 //! segment or its text names.
@@ -32,15 +30,12 @@ use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
 use intents_builder::account::is_uninitialized;
-use intents_engine::version_address;
-use intents_render::stated_step_intent;
-use intents_spec::builder::{IndexedHeaderV1, IndexedMetaV1, StepIntent};
-use intents_spec::wire::DocumentKind;
+use intents_spec::builder::{IndexedHeaderV1, IndexedMetaV1};
 use intents_spec::wire::PodU16;
-use intents_spec::{AccountRole, Address as SpecAddress, Implementation, Intent, RecipeKind, VERSION_HEADER_LEN};
+use intents_spec::{AccountRole, Address as SpecAddress};
 use pinocchio::cpi::invoke_with_slice;
 use pinocchio::instruction::{InstructionAccount, InstructionView};
-use squads_builder_layout::{BoundIntent, ExpandedCheck, StoredCheck};
+use squads_builder_layout::{ExpandedCheck, StoredCheck};
 
 use crate::error::VerifyError;
 use crate::message::{LoadedInstruction, StoredMessage};
@@ -105,33 +100,25 @@ pub(crate) fn handler(ctx: &mut Context<VerifyIntentV1>, args: VerifyIntentV1Arg
         return Err(VerifyError::Uncovered.into());
     };
 
-    let step = segments.iter().position(|segment| segment.check == usize::from(args.at));
-    let (step, segment) = step.and_then(|step| Some((step, segments.get(step)?))).ok_or(VerifyError::Uncovered)?;
-    let first = segments.first().and_then(|first| instructions.get(first.check)).ok_or(VerifyError::Uncovered)?;
-    let first_accounts: Vec<SpecAddress> = first.accounts.iter().map(|key| key.address).collect();
-    let first = ExpandedCheck::read(first.data, &first_accounts).map_err(|_| VerifyError::BadData)?;
-    let first = first.check().map_err(|_| VerifyError::BadData)?;
-    let bound = BoundIntent::of(&first, &args, step, segments.len()).map_err(|_| VerifyError::BadData)?;
-    let checked = CheckedIntent::of(bound, rest)?;
+    let [segment] = segments.as_slice() else { return Err(VerifyError::Uncovered.into()) };
+    require!(segment.check == usize::from(args.at), VerifyError::Uncovered);
 
-    let payers = checked.accounts.get(..2).ok_or(VerifyError::WrongAccount)?;
+    let payers = rest.get(..2).ok_or(VerifyError::WrongAccount)?;
     require!(payers.iter().all(|payer| payer.address().as_array() == &vault.0), VerifyError::NotTheVault);
 
-    if step == 0 {
-        sweep(&ephemeral_signers, &vault, &remaining)?;
-    }
+    sweep(&ephemeral_signers, &vault, &remaining)?;
 
-    let scratch = checked.accounts.get(SCRATCH).ok_or(VerifyError::WrongAccount)?;
+    let scratch = rest.get(SCRATCH).ok_or(VerifyError::WrongAccount)?;
     require!(args.asserted, VerifyError::Uncovered);
     require!(scratch.address().as_array() == &binding.0, VerifyError::WrongAccount);
     let end = instructions.get(segment.assert).ok_or(VerifyError::Uncovered)?;
     require!(ends(end, &vault, scratch), VerifyError::WrongAccount);
 
     let built = instructions.get(segment.span.clone()).ok_or(VerifyError::Uncovered)?;
-    let passed = checked.accounts.get(CHECK_FIXED_ACCOUNTS..).ok_or(VerifyError::WrongAccount)?;
+    let passed = rest.get(CHECK_FIXED_ACCOUNTS..).ok_or(VerifyError::WrongAccount)?;
     let indexed = Segment { built, roles: args.roles, vault: &vault }.indexed(passed)?;
 
-    call_check(checked.accounts, &check_data(&args, &checked.intent, &indexed)?)
+    call_check(rest, &check_data(&args, &indexed)?)
 }
 
 /// Moves the lamports of each ephemeral signer that someone funded to the vault. An ephemeral signer
@@ -160,56 +147,6 @@ fn transfer(from: &AccountView, to: &AccountView, system: &AccountView, lamports
     let instruction = InstructionView { program_id: &SYSTEM_PROGRAM, accounts: &metas, data: &data };
 
     invoke_with_slice(&instruction, &[from, to, system])
-}
-
-/// The intent that the registry checks, and the accounts of `begin_inner_intent`.
-struct CheckedIntent<'a> {
-    intent: Vec<u8>,
-    accounts: &'a [AccountView],
-}
-
-impl<'a> CheckedIntent<'a> {
-    /// A flow's step names the flow's implementation version before the accounts of
-    /// `begin_inner_intent`, and derives its intent from the flow's.
-    fn of(bound: BoundIntent<'_>, accounts: &'a [AccountView]) -> Result<Self> {
-        let (flow_intent, position, step) = match bound {
-            BoundIntent::Whole(intent) => return Ok(Self { intent: intent.to_vec(), accounts }),
-            BoundIntent::Step { flow_intent, position, step } => (flow_intent, position, step),
-        };
-
-        let (flow, accounts) = accounts.split_first().ok_or(VerifyError::WrongAccount)?;
-        let flow = FlowVersion::of(flow, flow_intent)?;
-        let flow = flow.data()?;
-        let document = flow.get(VERSION_HEADER_LEN..).ok_or(VerifyError::WrongAccount)?;
-        let is_flow = Implementation::parse_published(document)
-            .and_then(|implementation| implementation.recipe())
-            .is_ok_and(|kind| kind == RecipeKind::Flow);
-        require!(is_flow, VerifyError::NotAFlow);
-
-        let tagged = StepIntent::read_tagged(step).map_err(|_| VerifyError::BadData)?;
-        let intent = stated_step_intent(document, flow_intent, position, tagged).map_err(|_| VerifyError::BadData)?;
-
-        Ok(Self { intent: intent.into_owned(), accounts })
-    }
-}
-
-/// The registry's version account of the implementation that a flow intent names. Its one
-/// constructor derives the address from that id, so no other account of the registry reads as it.
-struct FlowVersion<'v>(&'v AccountView);
-
-impl<'v> FlowVersion<'v> {
-    fn of(view: &'v AccountView, flow_intent: &[u8]) -> Result<Self> {
-        let intent = Intent::parse(flow_intent).map_err(|_| VerifyError::BadData)?;
-        let address = version_address(DocumentKind::Implementation, intent.implementation());
-        let derived = address.is_some_and(|address| view.address().as_array() == &address.0);
-        require!(derived && view.owned_by(&REGISTRY), VerifyError::WrongAccount);
-
-        Ok(Self(view))
-    }
-
-    fn data(&self) -> Result<pinocchio::account::Ref<'v, [u8]>> {
-        self.0.try_borrow()
-    }
 }
 
 /// The instructions of one segment, with the builder's role of each account.
@@ -287,7 +224,7 @@ fn ends(end: &LoadedInstruction<'_>, vault: &SpecAddress, scratch: &AccountView)
 
 /// `begin_inner_intent`'s data: the stored check's fields, its layout, the indexed instructions,
 /// and the output policy. A stored intent has no witnesses and no labels.
-fn check_data(args: &StoredCheck<'_>, intent: &[u8], instructions: &[u8]) -> Result<Vec<u8>> {
+fn check_data(args: &StoredCheck<'_>, instructions: &[u8]) -> Result<Vec<u8>> {
     let vec = |bytes: &[u8]| -> Result<Vec<u8>> {
         let len = u32::try_from(bytes.len()).map_err(|_| VerifyError::BadData)?;
 
@@ -298,7 +235,7 @@ fn check_data(args: &StoredCheck<'_>, intent: &[u8], instructions: &[u8]) -> Res
 
     Ok([
         &BEGIN_INNER_INTENT[..],
-        &vec(intent)?,
+        &vec(args.intent)?,
         &vec(args.outputs)?,
         &vec(args.bumps)?,
         &vec(args.builder_bumps)?,

@@ -69,7 +69,6 @@ impl Documents {
             priority_fee_lamports: 0,
             valid_for_seconds: intents_compiler::DEFAULT_VALID_FOR_SECONDS,
             expires_at: None,
-            flow: None,
             labels: None,
             display_names: &[],
         }
@@ -81,7 +80,6 @@ impl Documents {
             implementation: &self.implementation,
             intent: &self.intent,
             witnesses: &[],
-            stated_steps: &[],
         }
     }
 }
@@ -89,12 +87,6 @@ impl Documents {
 impl Documents {
     /// This intent as the witness of another intent's output, with `rent_payer` paying its rent.
     pub fn as_witness(&self, rent_payer: Address) -> Witness<'_> {
-        Witness {
-            interface: &self.interface,
-            implementation: &self.implementation,
-            intent: &self.intent,
-            rent_payer,
-            steps: &[],
-        }
+        Witness { interface: &self.interface, implementation: &self.implementation, intent: &self.intent, rent_payer }
     }
 }

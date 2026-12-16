@@ -15,8 +15,6 @@ use crate::RenderError;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Value<'v> {
     Absent,
-    /// An input that the signed transaction does not bind, which prints as [`UNBOUND`].
-    Unbound,
     Unsigned(u128),
     Signed(i128),
     Bool(bool),
@@ -45,18 +43,12 @@ pub struct Values<'r, 'a, C> {
     pub stated_intent: Option<&'r str>,
     /// The labels that the message prints in place of their addresses (`names.rs`).
     pub names: &'r [crate::Name],
-    /// The inputs that the signed transaction does not bind, such as a flow's inputs that a later
-    /// step sets. Each prints as [`UNBOUND`], because no byte that the signer checks holds it.
-    pub unbound: u64,
 }
-
-/// What a message prints for an input that the signed transaction does not bind.
-pub const UNBOUND: &str = "(set by a later step)";
 
 impl<'r, 'a, C> Values<'r, 'a, C> {
     /// The values of `recipe` on `chain`, with no outputs, intent witnesses, stated intent, or names.
     pub fn new(recipe: &'r Recipe<'a>, chain: &'r C) -> Self {
-        Self { recipe, chain, outputs: &[], intents: &[], stated_intent: None, names: &[], unbound: 0 }
+        Self { recipe, chain, outputs: &[], intents: &[], stated_intent: None, names: &[] }
     }
 }
 
@@ -73,10 +65,6 @@ impl<'r, C: Chain> Values<'r, '_, C> {
         let inputs = self.recipe.interface().inputs()?;
         let input = inputs.get(usize::from(index)).ok_or(SpecError::BadIndex)?;
         let value_type = input.value_type()?;
-
-        if self.unbound.checked_shr(u32::from(u8::from(index))).is_some_and(|bits| bits & 1 == 1) {
-            return Ok(Typed { value: Value::Unbound, base: BaseType::String, decimals: None });
-        }
 
         if value_type.base == BaseType::StatedIntent {
             let message = self.stated_intent.ok_or(RenderError::NoWitness)?;
@@ -142,7 +130,6 @@ impl<'r, C: Chain> Values<'r, '_, C> {
         match typed {
             Value::Address(address) => Ok(address),
             Value::Absent
-            | Value::Unbound
             | Value::Unsigned(_)
             | Value::Signed(_)
             | Value::Bool(_)
@@ -193,7 +180,6 @@ impl<'r, C: Chain> Values<'r, '_, C> {
         match typed {
             Value::Unsigned(integer) => Ok(integer),
             Value::Absent
-            | Value::Unbound
             | Value::Signed(_)
             | Value::Bool(_)
             | Value::Address(_)

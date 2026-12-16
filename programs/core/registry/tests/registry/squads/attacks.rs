@@ -3,19 +3,16 @@
 //!
 //! | Shape | Refused by |
 //! | :-- | :-- |
-//! | A check verifies a carried intent under another witness | the vote, the read's match, `verify_intent_v1` |
 //! | A witness builds the instructions but is not what the checks verify | `begin_intent` of the vote |
 //! | The stored message raises a write that no check states | the vote, the registry's guards |
 
 use anchor_v2_testing::{Keypair, Signer};
 use intents_engine::{index_address, version_address};
-use intents_message::MessageKey;
 use intents_spec::wire::DocumentKind;
-use intents_spec::{AccountRole, Address as SpecAddress, Intent};
+use intents_spec::{AccountRole, Intent};
 use intents_squads::ALL_PERMISSIONS;
-use squads_builder_layout::{ExpandedCheck, StoredCheck, StoredSegment};
 
-use super::checked::{execute_directly, failed_in, store_and_approve, stored_read, Compact, CompactInstruction};
+use super::checked::{execute_directly, failed_in, store_and_approve, Compact};
 use super::*;
 use crate::svm::send_plan;
 use crate::token::{associated_token_account, set_mint, set_token_account};
@@ -31,93 +28,10 @@ fn proposed_transfer(setup: &mut Setup, member: &Keypair, amount: u64) -> Result
     let mut catalog = catalog(&setup.organization);
     catalog.compile_interface(definitions::TOKEN_TRANSFER).map_err(report)?;
     catalog.compile_implementation(definitions::SYSTEM_TRANSFER).map_err(report)?;
-    let plan = propose(setup, catalog, &transaction, &member.pubkey(), &[], &ProposalOptions::default())?;
+    let plan = propose(setup, catalog, &transaction, &member.pubkey(), &ProposalOptions::default())?;
     send_plan(&mut setup.svm, &plan, &[member])?;
 
     Compact::of_plan(&plan)
-}
-
-/// The message with its one check rewritten: `witness` is what the read and a vote show, and the
-/// check holds `carried` as a carried step. The check names `flow` as the flow's implementation
-/// version, a key that the message gains when it holds none.
-fn with_carried_step(
-    message: &Compact,
-    witness: &[u8],
-    carried: &[u8],
-    flow: &SpecAddress,
-) -> Result<Compact, Failure> {
-    let bad = |error: squads_builder_layout::BadStoredCheck| failure(format!("{error:?}"));
-    let flow_key = MessageKey { address: *flow, role: AccountRole::Readonly };
-    let keys: Vec<MessageKey> = message.keys.iter().copied().chain([flow_key]).collect();
-    let flow_index = u8::try_from(message.keys.len()).map_err(|error| failure(error.to_string()))?;
-    let addresses = |instruction: &CompactInstruction| -> Result<Vec<SpecAddress>, Failure> {
-        let address = |index: &u8| keys.get(usize::from(*index)).map(|key| key.address);
-
-        instruction.accounts.iter().map(address).collect::<Option<_>>().ok_or_else(|| failure("no key".to_owned()))
-    };
-    let instructions = message
-        .instructions
-        .iter()
-        .map(|instruction| {
-            if StoredSegment::of(&instruction.data).is_none() {
-                return Ok(instruction.clone());
-            }
-
-            let expanded = ExpandedCheck::read(&instruction.data, &addresses(instruction)?).map_err(bad)?;
-            let check = expanded.check().map_err(bad)?;
-            let mut accounts = instruction.accounts.clone();
-            // The transaction, the binding signer and the registry, then the flow's version.
-            accounts.insert(3, flow_index);
-            let intent = [&[intents_spec::builder::CARRIED][..], carried].concat();
-            let forged = StoredCheck { witness, intent: &intent, ..check };
-            let changed = CompactInstruction { accounts, ..instruction.clone() };
-            let data = forged.write(&addresses(&changed)?).map_err(bad)?;
-
-            Ok(CompactInstruction { data, ..changed })
-        })
-        .collect::<Result<_, Failure>>()?;
-
-    Ok(Compact { keys, instructions })
-}
-
-/// A member stores a check whose witness is the overdrawn transfer, which a vote shows with its
-/// guards of 1 SOL, and whose carried step is the transfer of 2 SOL. The read's match, the vote and
-/// the execution refuse it, whether the flow's account is any account of the registry or the
-/// witness's own implementation version, which is no flow.
-#[test]
-fn a_check_verifies_a_carried_intent_under_another_witness() {
-    let (mut setup, member) = keypair_setup(ALL_PERMISSIONS).unwrap();
-    let honest = proposed_transfer(&mut setup, &member, 2 * SOL).unwrap();
-    let shown = witness_documents(&setup, Transfer::Overdrawn, SOL).unwrap();
-    let checked = witness_documents(&setup, Transfer::Static, 2 * SOL).unwrap().intent;
-    let shown_version =
-        version_address(DocumentKind::Implementation, Intent::parse(&shown.intent).unwrap().implementation());
-    let interface_index = index_address(DocumentKind::Interface, Intent::parse(&checked).unwrap().interface());
-
-    for (offset, flow, refusal) in [
-        (1, interface_index.unwrap(), squads_builder::VerifyError::WrongAccount),
-        (2, shown_version.unwrap(), squads_builder::VerifyError::NotAFlow),
-    ] {
-        let index = NEXT_INDEX + offset;
-        let forged =
-            with_carried_step(&honest.at_index(index, &setup).unwrap(), &shown.intent, &checked, &flow).unwrap();
-        store_and_approve(&mut setup, index, &forged).unwrap();
-
-        let read = stored_read(&setup, index).unwrap();
-        assert_eq!(read.intent, shown.intent);
-        let witness = shown.as_witness(read.rent_payer);
-        let proposer = spec_address(&setup.proposer.pubkey());
-        let matches =
-            intents_program_testing::check_stated(&setup.svm, &witness, read.instructions_hash, proposer).unwrap();
-        assert!(!matches);
-
-        let vote = vote_plan_of(&setup, Vote::Execute, index, &member.pubkey(), Transfer::Overdrawn).unwrap_err();
-        assert!(vote.to_string().contains("WitnessDiffers"), "{vote}");
-
-        let failed = execute_directly(&mut setup, index, &forged, &member).unwrap_err();
-        assert!(failed.is(refusal) && failed_in(&failed, &squads_builder::ID), "{failed}");
-        assert_eq!(lamports(&setup.svm, &setup.to), 0);
-    }
 }
 
 /// The overdrawn transfer of 1 SOL builds the same instructions as the stored transfer of 2 SOL, and
@@ -132,8 +46,7 @@ fn a_witness_that_builds_the_instructions_is_not_what_the_check_verifies() {
     assert_eq!(honest.intent.len(), swapped.intent.len());
 
     let documents = vote_documents(&setup, Vote::Approve, NEXT_INDEX, &member.pubkey()).unwrap();
-    let mut plan =
-        prepare_for_voter(&setup, &documents, &[honest.as_witness(spec_address(&setup.vault))], &[]).unwrap();
+    let mut plan = prepare_for_voter(&setup, &documents, &[honest.as_witness(spec_address(&setup.vault))]).unwrap();
     let id = |intent: &[u8]| *Intent::parse(intent).unwrap().implementation();
     let [honest_id, swapped_id] = [id(&honest.intent), id(&swapped.intent)];
     let renamed = [
@@ -184,7 +97,7 @@ fn a_stored_message_raises_a_write_that_no_check_states() {
     let mut catalog = catalog(&setup.organization);
     catalog.compile_interface(definitions::TOKEN_TRANSFER).map_err(report).unwrap();
     catalog.compile_implementation(definitions::SPL_TOKEN_TRANSFER).map_err(report).unwrap();
-    let plan = propose(&setup, catalog, &transaction, &member.pubkey(), &[], &ProposalOptions::default()).unwrap();
+    let plan = propose(&setup, catalog, &transaction, &member.pubkey(), &ProposalOptions::default()).unwrap();
     send_plan(&mut setup.svm, &plan, &[&member]).unwrap();
     let honest = Compact::of_plan(&plan).unwrap();
 
@@ -209,7 +122,7 @@ fn a_stored_message_raises_a_write_that_no_check_states() {
     )
     .unwrap();
     let documents = vote_documents(&setup, Vote::Execute, index, &member.pubkey()).unwrap();
-    let vote = prepare_for_voter(&setup, &documents, &[witness.as_witness(spec_address(&setup.vault))], &[]);
+    let vote = prepare_for_voter(&setup, &documents, &[witness.as_witness(spec_address(&setup.vault))]);
     assert!(vote.is_err_and(|failed| failed.to_string().contains("WitnessDiffers")));
 
     let failed = execute_directly(&mut setup, index, &raised, &member).unwrap_err();

@@ -2,15 +2,14 @@
 //! hold, such as a multisig's stored transaction, and what checks them when they run
 //! (`intents_engine::intent_output`). Its witness is the intent that should build them. The
 //! registry builds the witness as `begin_inner_intent` builds any intent, and compares the output with
-//! the witness's instructions and either nothing or the witness itself as what checks them. A flow
-//! witness's steps are as the stored checks hold them. It renders the witness's nested text, so a
-//! signer reads the implementation, what the accounts hold, and what checks it when it runs. A
+//! the witness's instructions and either nothing or the witness itself as what checks them. It
+//! renders the witness's nested text, so a signer reads the implementation, what the accounts hold, and what checks it when it runs. A
 //! witness's own instructions do not run here, so its postconditions are not checked.
 //!
 //! A stated intent input is checked in `stated.rs`.
 //!
 //! The data is [`NestedArgsV1`] in borsh, or empty for none. Each witness's accounts end the
-//! instruction's accounts, in the same order. Two indexes for each stated intent follow them. A
+//! instruction's accounts, in the same order. The stated intent's two indexes follow them. A
 //! stated intent's versions are among the recipe's accounts. A witness or a stated intent cannot
 //! hold an intent of its own.
 
@@ -32,7 +31,6 @@ use crate::verify::program_recipe::BuilderApproval;
 use crate::verify::registry::{ApprovedRecipe, ApprovedVersions, StatedBumps};
 use crate::verify::span::{self, SpanCheck, SpanInstruction, SpanKind};
 use crate::verify::stated::{Stated, StatedText};
-use crate::verify::witness_flow::StepArgsV1;
 use crate::verify::{refused, resolve};
 use intents_spec::registry::scope::Scope;
 
@@ -59,15 +57,11 @@ struct WitnessArgsV1<'a> {
     bumps: &'a [u8],
     builder_bumps: &'a [u8],
     instructions: &'a [u8],
-    /// The steps of a witnessed flow, or none (`witness_flow.rs`).
-    steps: Vec<StepArgsV1<'a>>,
 }
 
 #[derive(AnchorDeserialize)]
 #[cfg_attr(test, derive(AnchorSerialize))]
 struct StatedArgsV1<'a> {
-    /// The stated intents, a stated flow's steps included.
-    intents: u8,
     /// The build that the recipe's builder checks.
     build: &'a [u8],
 }
@@ -82,11 +76,11 @@ impl<'a> NestedArgsV1<'a> {
         wincode::config::deserialize_exact(nested, BORSH_CONFIG).map_err(|_| RegistryError::WrongWitness.into())
     }
 
-    fn stated_intents(&self) -> Result<usize> {
-        match &self.stated {
-            None => Ok(0),
-            Some(stated) if stated.intents == 0 => Err(RegistryError::WrongWitness.into()),
-            Some(stated) => Ok(usize::from(stated.intents)),
+    /// The stated intent's interface index and implementation index, or none.
+    fn stated_indexes(&self) -> usize {
+        match self.stated {
+            None => 0,
+            Some(_) => 2,
         }
     }
 
@@ -124,7 +118,7 @@ impl<'a> Witnesses<'a> {
         let (passed, program_data) = passed.split_at(ordinary);
         let args = NestedArgsV1::parse(nested)?;
         let stated_build = args.stated_build()?;
-        let stated_len = args.stated_intents()?.saturating_mul(2);
+        let stated_len = args.stated_indexes();
         let nested_accounts = args
             .witnesses
             .iter()
@@ -250,12 +244,7 @@ impl Witness<'_> {
 
         let span = span::from_indexed(&built, rest)?;
         let form_hash = message_form_hash(&span)?;
-        // Every step binds the output, and `witness_flow::check` checks that the flow names each one.
-        let tagged_steps: Vec<&[u8]> = args.steps.iter().map(|step| step.intent).collect();
-        let checked_by = match tagged_steps.is_empty() {
-            true => CheckedBy::Intent(args.intent),
-            false => CheckedBy::Flow { intent: args.intent, steps: &tagged_steps },
-        };
+        let checked_by = CheckedBy::Intent(args.intent);
         let output_of = |checked_by: &CheckedBy<'_>| intent_output(&form_hash, checked_by).map_err(refused);
         let checks = match output_of(&checked_by)? == *output {
             true => NestedChecks::Own,
@@ -268,15 +257,11 @@ impl Witness<'_> {
         };
         let shown = Shown { names: context.names, checks, program_data: context.program_data, scope: context.scope };
 
-        match args.steps.is_empty() {
-            true => Ok(part.check(&span, rest, rent_payer, None, shown)?.nested_text()),
-            false => crate::verify::witness_flow::check(&part, &args.steps, &span, rest, rent_payer, shown),
-        }
+        Ok(part.check(&span, rest, rent_payer, shown)?.nested_text())
     }
 }
 
-/// One intent whose instructions a witness holds: the witness, or a step of a witnessed flow. Its
-/// two indexes and two versions, its implementation's table and a builder's last round.
+/// The intent whose instructions a witness holds. Its two indexes and two versions, its implementation's table and a builder's last round.
 pub(crate) struct Part<'a> {
     pub(crate) intent: &'a [u8],
     pub(crate) outputs: &'a [u8],
@@ -296,13 +281,6 @@ pub(crate) struct Shown<'n> {
     pub(crate) scope: Option<&'n Scope<'n>>,
 }
 
-/// The flow that a part is a step of, which binds the part's inputs.
-pub(crate) struct StepOf<'f> {
-    pub(crate) flow: intents_spec::Implementation<'f>,
-    pub(crate) flow_intent: intents_spec::Intent<'f>,
-    pub(crate) step: u8,
-}
-
 impl Part<'_> {
     /// Checks `built` against what the part builds, and renders the part's nested part as `shown`
     /// says. `accounts` are the accounts that the instructions index.
@@ -311,7 +289,6 @@ impl Part<'_> {
         built: &[SpanInstruction<'_>],
         accounts: &[AccountView],
         rent_payer: &AccountView,
-        step_of: Option<&StepOf<'_>>,
         shown: Shown<'_>,
     ) -> Result<MessagePart> {
         let payer = spec_address(rent_payer.address());
@@ -322,22 +299,6 @@ impl Part<'_> {
         super::scope::check(shown.scope, &recipe)?;
         let nested = intent_outputs(&recipe, self.outputs).map_err(|_| RegistryError::WrongOutputs)?;
         require!(nested.is_empty(), RegistryError::NestedIntent);
-
-        if let Some(step_of) = step_of {
-            let binding = intents_spec::StepBinding {
-                flow: step_of.flow,
-                flow_intent: step_of.flow_intent,
-                step: intents_spec::Index::new(step_of.step),
-                recovery: false,
-                fee_payer: &payer,
-                rent_payer: &payer,
-                blanked: 0,
-            };
-            let options = |intent: &intents_spec::Intent<'_>| intent.options().map_err(|error| refused(error.into()));
-            let bound = intents_spec::check_step_binding(&binding, recipe.intent()).is_ok()
-                && options(recipe.intent())? == options(&step_of.flow_intent)?;
-            require!(bound, RegistryError::NotTheFlowStep);
-        }
 
         let chain = PassedAccounts::borrow(self.chain)?;
         resolve(&mut recipe, &chain)?;
@@ -359,7 +320,6 @@ impl Part<'_> {
             intents: &[],
             stated_intent: None,
             names: shown.names,
-            unbound: 0,
         };
         let publishers = [publisher(accounts, *recipe.implementation())?];
         values.nested_part(&publishers, Column::Message, shown.checks).map_err(not_rendered)
@@ -407,7 +367,7 @@ mod tests {
 
     #[test]
     fn nested_arguments_with_a_trailing_byte_fail() {
-        let mut bytes = written(Some(StatedArgsV1 { intents: 1, build: &[7, 8] }));
+        let mut bytes = written(Some(StatedArgsV1 { build: &[7, 8] }));
         assert!(NestedArgsV1::parse(&bytes).is_ok());
 
         bytes.push(0);
@@ -417,18 +377,11 @@ mod tests {
     /// The recipe's builder reads `{builder.intent}` as a borsh `Vec<u8>`.
     #[test]
     fn the_stated_build_keeps_its_borsh_length() {
-        let bytes = written(Some(StatedArgsV1 { intents: 1, build: &[7, 8] }));
+        let bytes = written(Some(StatedArgsV1 { build: &[7, 8] }));
         let args = NestedArgsV1::parse(&bytes).unwrap();
 
         assert_eq!(args.stated_build().unwrap(), [2, 0, 0, 0, 7, 8]);
-        assert_eq!(args.stated_intents().unwrap(), 1);
-    }
-
-    #[test]
-    fn a_stated_build_without_a_stated_intent_fails() {
-        let bytes = written(Some(StatedArgsV1 { intents: 0, build: &[7, 8] }));
-
-        assert!(NestedArgsV1::parse(&bytes).unwrap().stated_intents().is_err());
+        assert_eq!(args.stated_indexes(), 2);
     }
 
     #[test]
@@ -437,7 +390,7 @@ mod tests {
 
         assert!(args.witnesses.is_empty());
         assert!(args.stated_build().unwrap().is_empty());
-        assert_eq!(args.stated_intents().unwrap(), 0);
-        assert_eq!(NestedArgsV1::parse(&written(None)).unwrap().stated_intents().unwrap(), 0);
+        assert_eq!(args.stated_indexes(), 0);
+        assert_eq!(NestedArgsV1::parse(&written(None)).unwrap().stated_indexes(), 0);
     }
 }

@@ -21,16 +21,9 @@ fn post_condition_subject(condition: &PostConditionV1) -> Option<u8> {
 }
 
 impl Build<'_, '_> {
-    pub(super) fn read_recipe_names(&mut self, object: &mut Object<'_>, recipe: Option<&recipe::Recipe>) {
+    pub(super) fn read_recipe_names(&mut self, object: &mut Object<'_>) {
         if let Some(names) = object.field("names") {
             self.read_names(&names);
-
-            if recipe.is_some_and(|recipe| recipe.kind == RecipeKind::Flow) {
-                self.sink.push(
-                    Diagnostic::new(Code::InvalidValue, &names.pointer, "a flow has no names")
-                        .help("name the address in the implementation of the step that derives it"),
-                );
-            }
         }
     }
 
@@ -136,16 +129,10 @@ impl Build<'_, '_> {
 
     /// Reports each input that the message leaves out (`intents_spec::values::message_coverage`).
     /// `publish` refuses the same implementation.
-    pub(super) fn check_message_coverage(
-        &mut self,
-        recipe: RecipeKind,
-        message: &[u8],
-        interface: &[u8],
-        pointer: &str,
-    ) {
+    pub(super) fn check_message_coverage(&mut self, message: &[u8], interface: &[u8], pointer: &str) {
         let Ok(interface) = Interface::parse(interface) else { return };
         let Ok(template) = Template::parse(message, TemplateScope::VALUES) else { return };
-        let Ok(unprinted) = unprinted_inputs(&interface, recipe, template, &self.applies) else { return };
+        let Ok(unprinted) = unprinted_inputs(&interface, template, &self.applies) else { return };
         let unprinted: Vec<String> = unprinted
             .filter_map(|index| self.schema.inputs.get(usize::from(index)).map(|field| field.name.clone()))
             .collect();
@@ -213,12 +200,7 @@ impl Build<'_, '_> {
             ("instructions", self.instructions.len(), limits::INSTRUCTIONS),
             ("instruction accounts", self.instruction_accounts.len(), limits::INSTRUCTION_ACCOUNTS),
             ("segments", self.segments.len(), limits::SEGMENTS),
-            ("steps", self.steps.len(), limits::STEPS),
-            ("step inputs", self.step_inputs.len(), limits::STEP_INPUTS),
             ("events", self.events.len(), limits::EVENTS),
-            ("event filters", self.event_filters.len(), limits::EVENT_FILTERS),
-            ("outcomes", self.outcomes.len(), limits::OUTCOMES),
-            ("outcome outputs", self.outcome_outputs.len(), limits::OUTCOME_OUTPUTS),
             ("names", self.names.len(), limits::NAMES),
         ];
 

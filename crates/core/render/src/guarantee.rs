@@ -48,7 +48,6 @@ fn remote_build(recipe: RecipeKind) -> Option<&'static str> {
         RecipeKind::Static
         | RecipeKind::Program
         | RecipeKind::Shielded
-        | RecipeKind::Flow
         | RecipeKind::Read
         | RecipeKind::RemoteOutputs => None,
     }

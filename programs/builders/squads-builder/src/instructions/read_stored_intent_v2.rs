@@ -1,8 +1,8 @@
 //! `read_stored_intent_v2`: the intent that a vault transaction's stored checks verify, the vault
 //! that pays its rent, and the intent output of the stored segments, for the
-//! `multisig.storedIntent` read. The intent is the one check's intent, or the flow whose
-//! steps the checks hold (`squads_builder_layout::BoundIntents`). The output binds the stored
-//! instructions and each check's intent, so a witness that does not name what the checks verify
+//! `multisig.storedIntent` read. The intent is the one check's intent
+//! (`squads_builder_layout::BoundIntent`). The output binds the stored instructions and the check's
+//! intent, so a witness that does not name what the checks verify
 //! does not match it. A vote takes the intent and the vault as its witness, and the vote's builder
 //! computes the output again. A stored message that loads keys from lookup tables takes a
 //! `MoreAccounts` round for them.
@@ -10,7 +10,7 @@
 use anchor_lang::prelude::*;
 use intents_builder::Build;
 use intents_spec::Address as SpecAddress;
-use squads_builder_layout::BoundIntents;
+use squads_builder_layout::BoundIntent;
 
 use crate::instructions::vote::loaded;
 use crate::message::StoredMessage;
@@ -66,9 +66,9 @@ fn read_stored_intent(
 
     let read = ReadChecks::read(&instructions, &segments)?;
     let checks = read.checks()?;
-    let bound = BoundIntents::of(&checks).map_err(|_| Refusal::BadCheck)?;
+    let bound = BoundIntent::of(&checks).map_err(|_| Refusal::BadCheck)?;
 
-    build.output_bytes(bound.witness())?;
+    build.output_bytes(bound.intent())?;
     build.output(&vault.0);
     build.output_bytes(&message.checked_output(&read.stated(&checks)?, &vault, &bound.checked_by())?)?;
 

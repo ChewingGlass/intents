@@ -111,7 +111,7 @@ mod tests {
 
         let mut witness = decompile_intent(&compiled.bytes, documents, &organizations).unwrap();
         witness["rentPayer"] = Value::from(bs58::encode([3; 32]).into_string());
-        let recompiled = crate::nested::compile_witnesses(&catalog, &[witness], &[]).unwrap();
+        let recompiled = crate::nested::compile_witnesses(&catalog, &[witness]).unwrap();
 
         assert_eq!(recompiled.first().map(|witness| witness.intent.as_slice()), Some(compiled.bytes.as_slice()));
     }

@@ -6,8 +6,7 @@
 //! The accounts are the instructions sysvar, the fee payer, the rent payer, the two indexes, the
 //! two version accounts, the fee payer's scratch account, the System program, every account of the
 //! implementation's account table in order, for a program
-//! recipe the accounts of the builder's last `MoreAccounts` round, then the guarded accounts, and
-//! for a flow's step, last, the flow's implementation version and its two indexes.
+//! recipe the accounts of the builder's last `MoreAccounts` round, then the guarded accounts.
 //!
 //! The data is the intent in binary form, the builder's role of each account of its instructions
 //! for a program recipe, the interface's outputs, the bump of each program address of the implementation,
@@ -36,20 +35,19 @@ mod span;
 mod stated;
 mod stated_build;
 mod static_recipe;
-mod witness_flow;
 
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
 use intents_engine::{EngineError, Payers, Recipe, Resolution};
 use intents_guards::guarded_addresses;
-use intents_spec::wire::DocumentKind;
+
 use intents_spec::{Address as SpecAddress, Intent, IntentOptions, RecipeKind};
 
 use crate::error::RegistryError;
 use crate::instructions::{BeginIntent, BeginIntentArgs};
 use crate::state::scratch::{NewScratch, PdaScratch, ScratchContents};
-use crate::state::{spec_address, version};
+use crate::state::spec_address;
 use chain::PassedAccounts;
 use guards::SegmentGuards;
 use position::BuiltSpan;
@@ -109,16 +107,9 @@ pub fn begin_intent(
     let ApprovedRecipe { mut recipe, pin } = versions.recipe(args.intent, payers, bumps)?;
 
     let layout = args.layout;
-    let flow_accounts = if args.flow.is_empty() { 0 } else { FLOW_ACCOUNTS };
-    let implementation_len = passed
-        .len()
-        .checked_sub(usize::from(layout.guarded_accounts))
-        .and_then(|len| len.checked_sub(flow_accounts))
-        .ok_or(RegistryError::WrongGuardedAccounts)?;
-    let (implementation, rest) = passed.split_at(implementation_len);
-    let (guarded, flow_accounts) = rest.split_at(usize::from(layout.guarded_accounts));
-    let blanked = recipe.private_inputs().map_err(refused)?;
-    check_flow(args.flow, flow_accounts, args.intent, payers, blanked)?;
+    let implementation_len =
+        passed.len().checked_sub(usize::from(layout.guarded_accounts)).ok_or(RegistryError::WrongGuardedAccounts)?;
+    let (implementation, guarded) = passed.split_at(implementation_len);
     let chain = PassedAccounts::borrow(implementation)?;
     resolve(&mut recipe, &chain)?;
 
@@ -241,51 +232,6 @@ fn check_options(intent: &[u8]) -> Result<IntentOptions> {
     require!(options.verify_intent, RegistryError::VerificationOff);
 
     Ok(options)
-}
-
-/// The accounts of a flow context: the flow's implementation version, then its interface's and its
-/// implementation's indexes.
-const FLOW_ACCOUNTS: usize = 3;
-
-/// A flow context is a step's position and the flow's intent. The flow's implementation version
-/// and its indexes are the last accounts, and the flow must name this intent as its step at that
-/// position, with the inputs that it binds. A version account that the registry owns holds the
-/// document of its id, so matching the flow intent's id is enough. The flow's implementation must
-/// be approved, as a step's is: a step of an unapproved flow runs only what that flow binds.
-/// `blanked` is the step's private inputs, which its intent holds blanked.
-fn check_flow(
-    flow: &[u8],
-    flow_accounts: &[AccountView],
-    intent: &[u8],
-    payers: Payers<'_>,
-    blanked: u64,
-) -> Result<()> {
-    let Some((&position, flow_intent)) = flow.split_first() else { return Ok(()) };
-    let [version_account, interface_index, implementation_index] =
-        flow_accounts.first_chunk::<FLOW_ACCOUNTS>().ok_or(RegistryError::WrongAccount)?;
-    let flow_intent = Intent::parse(flow_intent).map_err(|error| refused(error.into()))?;
-    let data = version::load(version_account, DocumentKind::Implementation)?;
-    let flow = intents_spec::Implementation::parse_published(version::document(&data)?)
-        .map_err(|error| refused(error.into()))?;
-    let ids = registry::DocumentIds {
-        interface: flow_intent.interface(),
-        implementation: flow_intent.implementation(),
-        implements: flow.implements(),
-    };
-    registry::check_passed_indexes(interface_index, implementation_index, ids)?;
-
-    let binding = intents_spec::StepBinding {
-        flow,
-        flow_intent,
-        step: intents_spec::Index::new(position & !intents_spec::RECOVERY_BIT),
-        recovery: position & intents_spec::RECOVERY_BIT != 0,
-        fee_payer: payers.fee,
-        rent_payer: payers.rent,
-        blanked,
-    };
-    let step_intent = Intent::parse(intent).map_err(|error| refused(error.into()))?;
-
-    intents_spec::check_step_binding(&binding, &step_intent).map_err(|_| RegistryError::NotTheFlowStep.into())
 }
 
 /// One `resolve` completes, because every account is in the instruction. Each resolved address

@@ -9,8 +9,6 @@ pub(crate) struct ContinueRequest {
     #[serde(default, deserialize_with = "null_strings")]
     pub signatures: Vec<String>,
     pub built: Option<BuiltRequest>,
-    #[serde(default)]
-    pub stop: bool,
 }
 
 #[derive(Deserialize)]

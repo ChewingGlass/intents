@@ -211,11 +211,9 @@ impl<'a> Reader<'a> {
 
                 Ok(ReadStep::Call(remote::call(&self.recipe, 0)?))
             }
-            RecipeKind::Static
-            | RecipeKind::Remote
-            | RecipeKind::RemoteTransaction
-            | RecipeKind::Shielded
-            | RecipeKind::Flow => Err(PlanError::Engine(EngineError::ReadRecipe)),
+            RecipeKind::Static | RecipeKind::Remote | RecipeKind::RemoteTransaction | RecipeKind::Shielded => {
+                Err(PlanError::Engine(EngineError::ReadRecipe))
+            }
         }
     }
 

@@ -191,10 +191,10 @@ impl<'v, 'a> Verification<'v, 'a> {
         };
 
         // `begin_intent` holds the payers of every span that it compares to funder slots. A provider
-        // signs a remote transaction, and a flow or a read builds nothing.
+        // signs a remote transaction, and a read builds nothing.
         let compared_span = match self.values.recipe.implementation().recipe()? {
             RecipeKind::Static | RecipeKind::Program | RecipeKind::Remote | RecipeKind::Shielded => true,
-            RecipeKind::RemoteTransaction | RecipeKind::Flow | RecipeKind::Read | RecipeKind::RemoteOutputs => false,
+            RecipeKind::RemoteTransaction | RecipeKind::Read | RecipeKind::RemoteOutputs => false,
         };
 
         if compared_span && self.instructions.iter().enumerate().any(outside_a_funder_slot) {

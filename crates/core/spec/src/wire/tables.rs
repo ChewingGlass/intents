@@ -14,10 +14,10 @@ macro_rules! markers {
 
 markers! {
     AccountKinds, Accounts, Addresses, AppliesChecks, AppliesMessages, Authorities, ComputeNodes, ComputedOutputs,
-    EventFields, EventFilters, EventTypes, Events, FunderSlots, ImplementationAddresses, ImplementationInputKinds,
+    EventFields, EventTypes, Events, FunderSlots, ImplementationAddresses, ImplementationInputKinds,
     ImplementationInputSources, ImplementationInputs, ImplementationLiterals, ImplementationPostConditions,
     ImplementationReadInputs, InputKinds, InputSources, Inputs, InstructionAccounts, Instructions, IntentChecks,
     IntentInputs,
-    Keywords, LabelKinds, Landed, LandedOutputs, Literals, Names, OutcomeOutputs, Outcomes, OutputBindings, Outputs,
-    PostConditions, ReadBindings, ReadInputs, Reads, Seeds, Segments, Sources, StepInputs, Steps, WitnessSources,
+    Keywords, LabelKinds, Landed, LandedOutputs, Literals, Names, OutputBindings, Outputs, PostConditions,
+    ReadBindings, ReadInputs, Reads, Seeds, Segments, Sources, WitnessSources,
 }

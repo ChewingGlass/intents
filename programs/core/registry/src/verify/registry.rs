@@ -2,8 +2,8 @@
 //! implementation version is approved. No intent can waive the approval. [`check_passed_indexes`]
 //! also checks the kinds of the indexes and the interface of the implementation index, which the
 //! begin calls' account types and constraints check too. Every intent that a check uses passes its
-//! two indexes here: its own, a flow's and each step's, each stated intent's and each witness's. So
-//! one paused flag stops each of them.
+//! two indexes here: its own, each stated intent's and each witness's. So one paused flag stops
+//! each of them.
 //!
 //! The engine's `bind` checks that the documents are the ones that the intent names. A version
 //! account that the registry owns holds the document of the id in it, because `publish` creates
@@ -22,8 +22,8 @@ use crate::state::{compare_versions, spec_address, stored_version, version};
 use crate::verify::refused;
 
 /// The two version accounts of an intent, borrowed in place, and its two indexes. `begin_intent`,
-/// `begin_inner_intent` and each witness load their own intent here. A stated intent and a flow
-/// find their accounts in other ways, so they do not.
+/// `begin_inner_intent` and each witness load their own intent here. A stated intent finds its
+/// accounts in another way, so it does not.
 pub struct ApprovedVersions<'v> {
     indexes: [&'v AccountView; 2],
     interface: Ref<'v, [u8]>,

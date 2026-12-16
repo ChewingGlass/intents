@@ -1,5 +1,4 @@
-//! The instructions of one stated intent, or of each step of a stated flow (`flow.rs`). A program
-//! recipe's build comes from the planner (`program.rs`). The registry checks the planner's build,
+//! The instructions of one stated intent. A program recipe's build comes from the planner (`program.rs`). The registry checks the planner's build,
 //! the outputs of a static recipe included.
 
 use alloc::boxed::Box;
@@ -41,33 +40,19 @@ pub struct Versions<'d> {
 }
 
 /// Builds the stated intent from the planner's build of it
-/// (`intents_spec::builder::StatedBuild`). A stated flow builds each step (`flow.rs`).
+/// (`intents_spec::builder::StatedBuild`).
 pub fn build_stated(
     stating: Stating<'_, '_>,
     versions: Versions<'_>,
     intent: &[u8],
     stated_build: &[u8],
 ) -> Result<Resolved, Stop> {
-    let [_, implementation] = versions.documents;
-    let kind = intents_spec::Implementation::parse_published(implementation).and_then(|parsed| parsed.recipe());
+    let build = StatedBuild::read(stated_build).map_err(|_| Refusal::BadBuild)?;
 
-    match kind.map_err(|_| Refusal::BadIntent)? {
-        RecipeKind::Flow => super::flow::build_flow(stating, versions.documents, intent, stated_build),
-        RecipeKind::Static
-        | RecipeKind::Program
-        | RecipeKind::Remote
-        | RecipeKind::RemoteTransaction
-        | RecipeKind::Shielded
-        | RecipeKind::Read
-        | RecipeKind::RemoteOutputs => {
-            let build = StatedBuild::read(stated_build).map_err(|_| Refusal::BadBuild)?;
-
-            Ok(match build_one(stating, versions, intent, &build)? {
-                Built::Segment(segment) => Resolved::Built(alloc::vec![*segment]),
-                Built::MoreAccounts(addresses) => Resolved::MoreAccounts(addresses),
-            })
-        }
-    }
+    Ok(match build_one(stating, versions, intent, &build)? {
+        Built::Segment(segment) => Resolved::Built(alloc::vec![*segment]),
+        Built::MoreAccounts(addresses) => Resolved::MoreAccounts(addresses),
+    })
 }
 
 /// One intent's segment, or the accounts of the next round.
@@ -76,7 +61,7 @@ pub enum Built<T = CheckedSegment> {
     MoreAccounts(Vec<Address>),
 }
 
-/// Builds one stated intent, or a step of a stated flow. A static recipe builds here.
+/// Builds one stated intent. A static recipe builds here.
 pub fn build_one(
     stating: Stating<'_, '_>,
     versions: Versions<'_>,
@@ -102,7 +87,6 @@ pub fn build_one(
         RecipeKind::Remote
         | RecipeKind::RemoteTransaction
         | RecipeKind::Shielded
-        | RecipeKind::Flow
         | RecipeKind::Read
         | RecipeKind::RemoteOutputs => return Err(Refusal::NotBuildable.into()),
     };

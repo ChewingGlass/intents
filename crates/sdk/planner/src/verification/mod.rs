@@ -19,7 +19,6 @@ use intents_render::MessagePart;
 
 mod decode;
 mod error;
-mod flow;
 mod landed_call;
 mod message;
 mod movement;
@@ -91,8 +90,6 @@ struct DecodedVerify<'t> {
     bumps: &'t [u8],
     rent_cap: u64,
     expires_at: u64,
-    /// A flow step's position and the flow's intent, or empty.
-    flow: &'t [u8],
     /// The witnesses of the intent outputs, whose accounts end the instruction's accounts.
     nested: &'t [u8],
     segment: Range<usize>,

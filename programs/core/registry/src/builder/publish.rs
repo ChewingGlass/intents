@@ -73,9 +73,8 @@ struct Document<'a> {
     kind: DocumentKind,
     id: &'a DocumentIdV1,
     name: DocumentName<'a>,
-    /// The interface that an implementation names, and the implementation's trust tier: the tier
-    /// that its recipe kind fixes, or `None` for a flow, whose tier no document proves.
-    implements: Option<(&'a DocumentIdV1, Option<u8>)>,
+    /// The interface that an implementation names, and the implementation's trust tier.
+    implements: Option<(&'a DocumentIdV1, u8)>,
 }
 
 impl<'a> Document<'a> {
@@ -92,8 +91,8 @@ impl<'a> Document<'a> {
         }
 
         if let Ok(implementation) = Implementation::parse_without_hints(bytes) {
-            let implements = Some((implementation.implements(), implementation.fixed_tier().map_err(bad)?));
-            let name = implementation.bind_names::<ProgramHasher>().map_err(bad)?;
+            let implements = Some((implementation.implements(), implementation.tier().map_err(bad)?));
+            let name = implementation.bound_name::<ProgramHasher>().map_err(bad)?;
             return Ok(Self { kind: DocumentKind::Implementation, id: implementation.id(), name, implements });
         }
 
@@ -241,7 +240,7 @@ impl<'a> Target<'a> {
 
     /// Whether the interface's policy approves the new version (`Index::policy_approves`), as
     /// `publish` decides it.
-    fn approval_text(&self, tier: Option<u8>) -> core::result::Result<&'static str, Stop> {
+    fn approval_text(&self, tier: u8) -> core::result::Result<&'static str, Stop> {
         let approved = match (&self.interface, &self.index) {
             (Some(interface), Some(index)) => {
                 interface.index.index()?.policy_approves(&self.index_address, &index.index()?, tier)

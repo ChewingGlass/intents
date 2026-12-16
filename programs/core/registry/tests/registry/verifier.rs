@@ -162,7 +162,7 @@ fn begin_intent_refuses_a_layout_or_outputs_that_lie() {
     for (change, refusal) in [(-1, RegistryError::WrongSegmentLayout), (1, RegistryError::RegistryInstructionInSpan)] {
         let mut lying = plan.clone();
         let data = &mut lying.transaction.instructions[verify_position].data;
-        let built = data.len() - 18;
+        let built = data.len() - 14;
         data[built] = data[built].saturating_add_signed(change);
         let failed = send_plan(&mut setup.svm, &lying, &signers).unwrap_err();
         assert!(failed.is(refusal), "{failed}");
@@ -173,7 +173,7 @@ fn begin_intent_refuses_a_layout_or_outputs_that_lie() {
     // The SOL transfer's implementation has no program address and no builder, so both bump vectors are
     // empty: 4 bytes each before the 19-byte layout, the 4-byte empty flow context, and the 4-byte
     // empty witnesses.
-    let bumps = data.len() - 4 - 19 - 4 - 4 - 4;
+    let bumps = data.len() - 4 - 19 - 4 - 4;
     let outputs = bumps - 4;
     let rest = data.split_off(bumps);
     data.truncate(outputs);
@@ -204,7 +204,7 @@ fn begin_intent_refuses_an_expired_intent() {
     let plan = plan(&setup, &[(SOL, "{}")]).unwrap();
     let signers = [&setup.fee_payer, &setup.from];
     let data = &plan.transaction.instructions[plan.intents[0].verify.unwrap()].data;
-    let expires_at = u64::from_le_bytes(data[data.len() - 16..data.len() - 8].try_into().unwrap());
+    let expires_at = u64::from_le_bytes(data[data.len() - 12..data.len() - 4].try_into().unwrap());
     assert!(!plan.message.contains("Expires:"));
 
     let clock: Address = "SysvarC1ock11111111111111111111111111111111".parse().unwrap();
@@ -214,60 +214,4 @@ fn begin_intent_refuses_an_expired_intent() {
 
     let failed = send_plan(&mut setup.svm, &plan, &signers).unwrap_err();
     assert!(failed.is(RegistryError::IntentExpired), "{failed}");
-}
-
-/// A flow's step names the flow in its message, and `begin_intent` refuses the step when its
-/// flow context names a step that the flow does not have, or a flow that is not approved (F7).
-#[test]
-fn begin_intent_checks_a_step_against_its_flow() {
-    let mut setup = setup().unwrap();
-    let organization = &setup.published.organization;
-    let interface_index = setup.published.accounts.interface_index;
-    let flow_index = organization.index(DocumentKind::Implementation, "flow-transfer");
-    let first = crate::flows::interface_document(organization, "1.0.0").unwrap();
-    organization.publish(&mut setup.svm, "token.transfer", &first, None).unwrap();
-    let (catalog, flow) = crate::flows::flow_catalog(organization, "1.0.0", false).unwrap();
-    organization.publish(&mut setup.svm, "flow-transfer", &flow, Some(interface_index)).unwrap();
-
-    let flow_text =
-        intent(&setup, SOL, "{}").replace("chewing.glass/system.token.transfer@^1", "chewing.glass/flow-transfer@^1");
-    let flow_intent = catalog.compile_intent(&flow_text).unwrap().bytes;
-    let step = setup.published.compile(&intent(&setup, SOL, "{}"), &setup.fee_payer.pubkey()).unwrap();
-    let context = intents_planner::FlowStep {
-        interface: &step.interface,
-        implementation: &flow,
-        intent: &flow_intent,
-        step: 0,
-        recovery: false,
-    };
-    let unapproved = intents_program_testing::prepare_flow_step(&setup.svm, &step, context).unwrap_err();
-    assert!(format!("{unapproved:?}").contains("Custom(6016)"), "{unapproved:?}");
-
-    let version = crate::fixture::DocumentTarget::of(&flow).unwrap().version;
-    organization.approve(&mut setup.svm, &organization.approval(&interface_index, &flow_index), &version).unwrap();
-    let plan = intents_program_testing::prepare_flow_step(&setup.svm, &step, context).unwrap();
-    assert!(plan.message.contains("Step: 1 of 1"), "{}", plan.message);
-    assert!(plan.message.contains("\nFlow: chewing.glass/flow-transfer@1.0.0\ntransfer 1 of "), "{}", plan.message);
-    assert!(plan.message.contains("\nApprovals: 1\n\nFee: "), "{}", plan.message);
-    let known = [flow_intent.as_slice()];
-    let verified = intents_program_testing::verify_known(&setup.svm, &plan.transaction, &known).unwrap();
-    assert_eq!(verified.message, plan.message);
-
-    // `begin_inner_intent` takes no flow context, so a span that a PDA signs cannot run a flow step.
-    // Before the refusal, the call placed the guarded accounts one slot off, and the registry
-    // refused it after the owner signed.
-    use intents_check_call::check_call::CheckCall;
-    let pda = spec_address(&setup.from.pubkey());
-    let refused = CheckCall::from_plan(&plan, &[], &pda).unwrap_err();
-    assert!(refused.contains("flow"), "{refused}");
-
-    let signers = [&setup.fee_payer, &setup.from];
-    let mut another_step = plan.clone();
-    let data = &mut another_step.transaction.instructions[plan.intents[0].verify.unwrap()].data;
-    let step_position = data.len() - 4 - flow_intent.len() - 1;
-    data[step_position] = 1;
-    let failed = send_plan(&mut setup.svm, &another_step, &signers).unwrap_err();
-    assert!(failed.is(RegistryError::NotTheFlowStep), "{failed}");
-
-    send_plan(&mut setup.svm, &plan, &signers).unwrap();
 }

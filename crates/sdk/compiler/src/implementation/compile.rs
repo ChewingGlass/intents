@@ -40,7 +40,7 @@ fn compile(value: &Value, catalog: &Catalog, sink: &mut Sink) -> Option<Compiled
 
     if let (Some(recipe), Some(message)) = (recipe.as_ref(), message.as_ref()) {
         build.check_printed_inputs(recipe.kind, message, &implements.interface.bytes, &pointer);
-        build.check_message_coverage(recipe.kind, message, &implements.interface.bytes, &pointer);
+        build.check_message_coverage(message, &implements.interface.bytes, &pointer);
         build.check_own_inputs_printed(message, &pointer);
     }
 
@@ -113,7 +113,7 @@ fn read_sections(
 
     build.read_post_conditions(object);
 
-    build.read_recipe_names(object, recipe.as_ref());
+    build.read_recipe_names(object);
 
     if let Some(slots) = object.field("funderSlots") {
         build.read_funder_slots(&slots);

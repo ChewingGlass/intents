@@ -13,18 +13,13 @@ impl<'n> StepList<'n> {
     pub(super) fn new(progress: &Progress, names: &'n [String], current: usize) -> Self {
         let through = current.saturating_add(progress.packed_after(names, current));
 
-        Self { names, current, through, stopped: false }
+        Self { names, current, through }
     }
 
-    pub(super) fn stopped(names: &'n [String], current: usize) -> Self {
-        Self { names, current, through: current, stopped: true }
-    }
-
-    /// Each step's name and state, so a caller can show the flow as a wizard.
+    /// Each step's name and state.
     pub(super) fn json(&self) -> Value {
         let state = |position: usize| match position {
             _ if position < self.current => "done",
-            _ if self.stopped => "stopped",
             _ if position <= self.through => "current",
             _ => "pending",
         };
@@ -36,10 +31,9 @@ impl<'n> StepList<'n> {
             .collect()
     }
 
-    /// After the last step lands, or a stopped flow's recovery, the request is done, so the caller
-    /// need not call `continue`.
+    /// After the last step lands, the request is done, so the caller need not call `continue`.
     pub(super) fn then(&self) -> &'static str {
-        match self.stopped || self.through.saturating_add(1) >= self.names.len() {
+        match self.through.saturating_add(1) >= self.names.len() {
             true => "done",
             false => "continue",
         }
@@ -85,8 +79,7 @@ pub(super) fn landing_wait(name: &str, planned: &PlannedStep, expires: Expiry) -
     })
 }
 
-/// The `done` of a request whose steps all landed and that names no outcome. A flow that ends with
-/// an outcome answers its name and outputs in the same fields (`events::outcome`).
+/// The `done` of a request whose steps all landed.
 pub(super) fn done() -> Value {
     json!({ "kind": "done", "outcome": null, "outputs": {}, "message": "every step landed" })
 }

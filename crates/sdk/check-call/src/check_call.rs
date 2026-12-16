@@ -37,12 +37,6 @@ impl<'p> CheckablePlan<'p> {
         let begin = plan.transaction.instructions.get(position).ok_or("no begin_intent")?;
         let arguments = VerifyArgsView::parse(&begin.data).map_err(text)?;
 
-        if arguments.is_flow_step() {
-            return Err(
-                "a step of a flow has no check call, because begin_inner_intent takes no flow context".to_owned()
-            );
-        }
-
         Ok(Self { plan, intent, position, arguments })
     }
 }

@@ -93,7 +93,7 @@ fn registry_fixture(intent: &Value) -> RegistryFixture {
         &[0; 8],
         &[0, 1, 0],
         &300u64.to_le_bytes(),
-        &[0; 8],
+        &[0; 4],
     ]
     .concat();
     let scratch = scratch_address(&FEE_PAYER).unwrap();

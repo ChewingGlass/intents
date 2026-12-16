@@ -6,7 +6,7 @@ use intents_planner::{
     witnessed_requests, Instruction, REGISTRY_PROGRAM,
 };
 use intents_registry_client::instruction_discriminator;
-use intents_spec::{invocation::verify_args::VerifyArgsView, Address, Implementation, Intent, Interface, RecipeKind};
+use intents_spec::{invocation::verify_args::VerifyArgsView, Address, Implementation, Intent, Interface};
 use serde_json::{json, Value};
 
 use crate::amounts::{base_unit_request, AmountReview};
@@ -47,38 +47,18 @@ pub(crate) fn review(input: &Input, decoded: &Decoded, request: &Value) -> Resul
         .get("labels")
         .map(|book| book.as_str().and_then(from_base58).ok_or("the requested label book is invalid"))
         .transpose()?;
+    if instructions.len() != expected.len() {
+        return Err("the transaction has another number of checked intents".to_owned());
+    }
+
     let mut known = Vec::new();
-    let flow = match flow_transaction(&instructions)? {
-        Some(steps) => {
-            let [expected] = expected.as_slice() else {
-                return Err("the request has another number of intents".to_owned());
-            };
 
-            match crate::flow_review::bind(input, request, &steps, expected, payers)? {
-                crate::flow_review::Binding::Fetch(addresses) => return Ok(Review::Fetch(addresses)),
-                crate::flow_review::Binding::Known(binding) => {
-                    known = binding.intents;
-                    Some(binding.progress)
-                }
-            }
+    for (instruction, expected) in instructions.into_iter().zip(expected) {
+        match bind(input, instruction, expected, payers)? {
+            Binding::Fetch(addresses) => return Ok(Review::Fetch(addresses)),
+            Binding::Known(whole) => known.push(whole),
         }
-        None if request.pointer("/flow/key").and_then(Value::as_str).is_some() => {
-            return Err("the transaction leaves the requested flow".to_owned());
-        }
-        None if instructions.len() != expected.len() => {
-            return Err("the transaction has another number of checked intents".to_owned());
-        }
-        None => {
-            for (instruction, expected) in instructions.into_iter().zip(expected) {
-                match bind(input, instruction, expected, payers)? {
-                    Binding::Fetch(addresses) => return Ok(Review::Fetch(addresses)),
-                    Binding::Known(whole) => known.push(whole),
-                }
-            }
-
-            None
-        }
-    };
+    }
 
     let allowed = requested_signers(input, &known, payers)?;
 
@@ -89,7 +69,6 @@ pub(crate) fn review(input: &Input, decoded: &Decoded, request: &Value) -> Resul
             "signers": wire_signers.iter().filter(|key| allowed.contains(key)).map(base58).collect::<Vec<_>>(),
             "known": known.iter().map(|bytes| base64::engine::general_purpose::STANDARD.encode(bytes)).collect::<Vec<_>>(),
             "book": book.as_ref().map(base58),
-            "flow": flow,
         }))),
         Step::Verified(_) => Err("the transaction contains instructions outside the checked intents".to_owned()),
     }
@@ -141,31 +120,11 @@ fn requested_signers(input: &Input, known: &[Vec<u8>], payers: Payers<'_>) -> Re
         let intent = Intent::parse(bytes).map_err(error)?;
         let documents = VersionAddresses::for_intent(&intent)?.documents(input)?;
         let recipe = Recipe::parse(documents.interface, documents.implementation, bytes, payers).map_err(error)?;
-        if recipe.implementation().recipe().map_err(error)? != RecipeKind::Flow {
-            let signers =
-                recipe.present_signer_inputs().map_err(error)?.collect::<Result<Vec<_>, _>>().map_err(error)?;
-            allowed.extend(signers);
-        }
+        let signers = recipe.present_signer_inputs().map_err(error)?.collect::<Result<Vec<_>, _>>().map_err(error)?;
+        allowed.extend(signers);
     }
 
     Ok(allowed)
-}
-
-fn flow_transaction<'a>(instructions: &[&'a Instruction]) -> Result<Option<Vec<crate::flow_review::Step<'a>>>, String> {
-    let steps = instructions
-        .iter()
-        .map(|instruction| crate::flow_review::Step::read(instruction))
-        .collect::<Result<Vec<_>, _>>()?;
-
-    if steps.iter().all(Option::is_none) {
-        return Ok(None);
-    }
-
-    steps
-        .into_iter()
-        .collect::<Option<Vec<_>>>()
-        .map(Some)
-        .ok_or("the message mixes flow and standalone intents".to_owned())
 }
 
 fn is_begin(instruction: &Instruction) -> bool {
@@ -183,10 +142,6 @@ fn bind(input: &Input, instruction: &Instruction, expected: &Value, payers: Paye
     }
 
     let args = VerifyArgsView::parse(&instruction.data).map_err(error)?;
-    if args.is_flow_step() {
-        return Err("the signing review cannot establish the local flow position".to_owned());
-    }
-
     let witnesses = witnessed_requests(instruction).map_err(error)?;
     let expected_witnesses = match expected.get("witnesses") {
         Some(value) => value.as_array().ok_or("the request has invalid output witnesses")?.as_slice(),

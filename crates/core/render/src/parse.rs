@@ -8,14 +8,11 @@ use alloc::vec::Vec;
 use intents_spec::template::unambiguous::{Slot, ValueSlot};
 use intents_spec::{Placeholder, SpecError, Template, TemplatePart};
 
-use crate::UNBOUND;
-
 /// What one placeholder printed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Printed {
     /// An optional segment that the text leaves out.
     Omitted,
-    Unbound,
     /// A plain token, such as `none`, `1.5`, `true` or a base58 address.
     Token(String),
     /// Text in quotes, with its escapes removed.
@@ -124,10 +121,6 @@ fn read_value(text: &str, value: ValueSlot) -> Option<(Printed, &str)> {
 }
 
 fn read_item(text: &str, address: bool) -> Option<(Printed, &str)> {
-    if let Some(rest) = text.strip_prefix(UNBOUND) {
-        return Some((Printed::Unbound, rest));
-    }
-
     let (printed, rest) = match read_printed(text)? {
         (PrintedText::Quoted(quoted), rest) => (Printed::Quoted(quoted), rest),
         (PrintedText::Token(token), rest) => (Printed::Token(token), rest),

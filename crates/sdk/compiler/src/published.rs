@@ -82,7 +82,7 @@ impl Catalog {
         let view = Implementation::parse(&bytes)?;
         let document_id = *view.id();
         let implements = *view.implements();
-        let id = self.published_id(organization, &document_id.publisher, view.bind_names::<Sha256Hasher>()?)?;
+        let id = self.published_id(organization, &document_id.publisher, view.bound_name::<Sha256Hasher>()?)?;
 
         let own_inputs = crate::implementation::own_input_fields(&view)?;
         let implementation =
