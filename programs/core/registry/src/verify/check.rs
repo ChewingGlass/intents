@@ -63,7 +63,6 @@ pub fn begin_inner_intent(
     position::check_inner()?;
 
     let fee_payer = accounts.fee_payer.account();
-    require!(fee_payer.is_writable(), RegistryError::FeePayerNotSigner);
 
     if matches!(args.unchecked_outputs, UncheckedOutputs::PreviewSignedText { .. }) {
         let part = checked_part(accounts, passed, &args)?;

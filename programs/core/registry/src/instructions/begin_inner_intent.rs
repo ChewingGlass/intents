@@ -9,6 +9,7 @@ use crate::verify::{self, SegmentLayout, UncheckedOutputs};
 /// account is the fee payer's PDA or a new account that signs, which `verify::check` tells apart.
 #[derive(Accounts)]
 pub struct BeginInnerIntent {
+    #[account(mut)]
     pub fee_payer: Signer,
     pub rent_payer: UncheckedAccount,
     #[account(address = implementation_index.header()?.interface @ RegistryError::WrongAccount)]

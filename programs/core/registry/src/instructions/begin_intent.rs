@@ -10,10 +10,8 @@ use crate::verify::{self, SegmentLayout};
 #[derive(Accounts)]
 pub struct BeginIntent {
     pub instructions: Sysvar<SysvarInstructions>,
-    /// The role check lets the fee payer be a writable signer. Only a writable signer can be the
-    /// fee payer, so any other account fails.
-    #[account(constraint = fee_payer.is_signer() && fee_payer.is_writable() @ RegistryError::FeePayerNotSigner)]
-    pub fee_payer: UncheckedAccount,
+    #[account(mut)]
+    pub fee_payer: Signer,
     pub rent_payer: UncheckedAccount,
     #[account(address = implementation_index.header()?.interface @ RegistryError::WrongAccount)]
     pub interface_index: InterfaceIndex,

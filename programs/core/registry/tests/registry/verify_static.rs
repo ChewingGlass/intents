@@ -211,7 +211,7 @@ fn refuses_payer_registry_and_implementation_accounts_that_do_not_fit_the_intent
     let mut unsigned_fee_payer = verified.verify.clone();
     unsigned_fee_payer.accounts[1].address = intents_spec::Address(setup.wallets.to.pubkey().to_bytes());
     let failed = send_plan(&mut setup.svm, &with_verify(&verified.plan, unsigned_fee_payer), &signers).unwrap_err();
-    assert!(failed.is(RegistryError::FeePayerNotSigner), "{failed}");
+    assert!(failed.error.contains("MissingRequiredSignature"), "{failed}");
 
     let mut other_recipient = verified.verify.clone();
     other_recipient.accounts[10].address = intents_spec::Address([9; 32]);

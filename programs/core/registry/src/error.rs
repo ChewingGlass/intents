@@ -64,6 +64,7 @@ pub enum RegistryError {
     WrongRole,
     #[msg("The version was removed. A removed version cannot be published, approved, or made the head again.")]
     VersionRemoved,
+    /// No check returns it. It keeps the codes of the variants after it.
     #[msg("The fee payer of a begin call is not a writable signer")]
     FeePayerNotSigner,
     #[msg("The guarded accounts are not the accounts that the span can change")]
