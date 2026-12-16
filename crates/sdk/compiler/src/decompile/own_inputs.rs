@@ -23,9 +23,11 @@ pub(super) fn own_inputs(view: &Implementation<'_>, names: &Names<'_>) -> Result
         .zip(0u8..)
         .map(|((input, name), index)| {
             let from = match view.implementation_input_source(index)? {
-                Some(InputSource::From { read, output }) => {
-                    Some(Value::from(format!("{{reads.{}.outputs.{}}}", read_name(read)?, utf8(view.text(output)?)?)))
-                }
+                Some(InputSource::From { read, output }) => Some(Value::from(format!(
+                    "{{reads.{}.outputs.{}}}",
+                    read_name(read.into())?,
+                    utf8(view.text(output)?)?
+                ))),
                 Some(InputSource::Default(_) | InputSource::New) => {
                     return Err(DecompileError::Unrepresentable("an implementation input with a default or `new`"))
                 }

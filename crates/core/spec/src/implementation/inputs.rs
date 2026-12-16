@@ -14,7 +14,7 @@ use crate::interface::INPUT_OPTIONAL;
 use crate::{
     counts::{check_index, Counts},
     input_checks::{check_input_kinds, check_one_source_each},
-    InputKindV1, InputSource, InputSourceV1,
+    InputKindV1, InputSource, SourcedInputV1,
 };
 use crate::{BaseType, InputV1, Placeholder, SpecError, ValueSource};
 
@@ -40,7 +40,7 @@ impl<'a> Implementation<'a> {
     }
 
     #[cfg(not(target_os = "solana"))]
-    pub fn implementation_input_sources(&self) -> Result<&'a [InputSourceV1], SpecError> {
+    pub fn implementation_input_sources(&self) -> Result<&'a [SourcedInputV1], SpecError> {
         self.table(self.fixed().own_input_sources)
     }
 
@@ -50,7 +50,7 @@ impl<'a> Implementation<'a> {
     pub fn implementation_input_source(&self, input: u8) -> Result<Option<InputSource>, SpecError> {
         let sources = self.implementation_input_sources()?;
 
-        sources.iter().find(|entry| u8::from(entry.input) == input).map(InputSourceV1::source).transpose()
+        sources.iter().find(|entry| u8::from(entry.input) == input).map(SourcedInputV1::source).transpose()
     }
 
     /// The rules of implementation inputs that a document can show alone. A name that the interface also
@@ -162,7 +162,7 @@ mod tests {
             }],
             inputs: vec![InputV1 { name: pool, value_type: ADDRESS, flags: INPUT_OPTIONAL, ..InputV1::default() }],
             kinds: vec![InputKindV1 { input: 0, kind }],
-            sources: vec![InputSourceV1::new(0, InputSource::From { read: 0, output: pool })],
+            sources: vec![SourcedInputV1::new(0, InputSource::From { read: crate::Index::new(0), output: pool })],
             read_inputs: vec![ReadInputV1 {
                 name: sell,
                 value: ValueRefV1 { source: ValueSource::Input.into(), index: 0 },
@@ -190,7 +190,9 @@ mod tests {
         assert_eq!(implementation.text(pool.name).unwrap(), b"pool");
         assert_eq!(pool.value_type(), ValueType::try_from(ADDRESS));
         assert_eq!(implementation.implementation_input_kind(0), Ok(Some("pool")));
-        assert!(matches!(implementation.implementation_input_source(0), Ok(Some(InputSource::From { read: 0, .. }))));
+        assert!(
+            matches!(implementation.implementation_input_source(0), Ok(Some(InputSource::From { read, .. })) if u8::from(read) == 0)
+        );
 
         let binding = implementation.read_bindings().unwrap().first().copied().unwrap();
         let bound = implementation.read_inputs(&binding).unwrap();
@@ -258,14 +260,15 @@ mod tests {
     fn refuses_a_source_that_is_not_a_bound_read() {
         let mut fixture = with_pool();
         let output = fixture.own_inputs.inputs.first().unwrap().name;
-        fixture.own_inputs.sources = vec![InputSourceV1::new(0, InputSource::From { read: 1, output })];
+        fixture.own_inputs.sources =
+            vec![SourcedInputV1::new(0, InputSource::From { read: crate::Index::new(1), output })];
         assert_eq!(parse(&fixture), Err(SpecError::BadIndex));
 
         let literal = ValueRef { source: ValueSource::Input, index: 1 };
-        fixture.own_inputs.sources = vec![InputSourceV1::new(0, InputSource::Default(literal))];
+        fixture.own_inputs.sources = vec![SourcedInputV1::new(0, InputSource::Default(literal))];
         assert_eq!(parse(&fixture), Err(SpecError::BadCode));
 
-        fixture.own_inputs.sources = vec![InputSourceV1::new(0, InputSource::New)];
+        fixture.own_inputs.sources = vec![SourcedInputV1::new(0, InputSource::New)];
         assert_eq!(parse(&fixture), Err(SpecError::BadCode));
     }
 

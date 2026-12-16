@@ -3,7 +3,7 @@
 //! output takes its witness from a read's `intent` output, whose intent check names the rent payer.
 
 use intents_spec::wire::{
-    DocumentIdV1, DocumentRefV1, InputSourceV1, InterfaceReadV1, LiteralV1, ReadInputV1, WitnessSourceV1,
+    DocumentIdV1, DocumentRefV1, InterfaceReadV1, LiteralV1, ReadInputV1, SourcedInputV1, WitnessSourceV1,
 };
 use intents_spec::{BaseType, Index, InputSource, InputTable, Interface, ValueRef, ValueSource, ValueType};
 
@@ -42,7 +42,7 @@ struct ResolvedRead<'c> {
 pub(super) struct SourceTables {
     pub(super) reads: Vec<InterfaceReadV1>,
     pub(super) read_inputs: Vec<ReadInputV1>,
-    pub(super) input_sources: Vec<InputSourceV1>,
+    pub(super) input_sources: Vec<SourcedInputV1>,
     pub(super) literals: Vec<LiteralV1>,
     pub(super) witness_sources: Vec<WitnessSourceV1>,
 }
@@ -95,7 +95,7 @@ impl Build {
 
         for (draft, index) in drafts.iter().zip(0u8..) {
             if let Some(source) = self.input_source(draft, index, &resolved, names, &mut tables) {
-                tables.input_sources.push(InputSourceV1::new(index, source));
+                tables.input_sources.push(SourcedInputV1::new(index, source));
             }
         }
 
@@ -284,7 +284,7 @@ impl Build {
     ) -> Option<InputSource> {
         let found = self.read_output_reference(node, value_type, reads)?;
 
-        Some(InputSource::From { read: found.read, output: found.output })
+        Some(InputSource::From { read: intents_spec::Index::new(found.read), output: found.output })
     }
 
     /// `{reads.quote.outputs.minOut}`: an output of a read, of type `value_type`.

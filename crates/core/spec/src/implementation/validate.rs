@@ -15,8 +15,8 @@ use super::wire::{
 use crate::counts::{check_index, Counts};
 use crate::post_condition::check_post_condition;
 use crate::wire::{
-    ComputeNodeV1, EventFieldV1, EventFilterV1, EventTypeV1, EventV1, InputKindV1, InputSourceV1, LandedV1, OutcomeV1,
-    ReadBindingV1, ReadInputV1,
+    ComputeNodeV1, EventFieldV1, EventFilterV1, EventTypeV1, EventV1, InputKindV1, LandedV1, OutcomeV1, ReadBindingV1,
+    ReadInputV1, SourcedInputV1,
 };
 use crate::{InputTable, PostConditionV1, SpecError, Stater, Text, ValueRef};
 
@@ -87,7 +87,7 @@ impl<'a> Implementation<'a> {
         self.table::<u8>(fixed.computed_outputs)?;
         self.table::<ReadBindingV1>(fixed.read_bindings)?;
         self.table::<InputKindV1>(fixed.own_input_kinds)?;
-        self.table::<InputSourceV1>(fixed.own_input_sources)?;
+        self.table::<SourcedInputV1>(fixed.own_input_sources)?;
         self.table::<ReadInputV1>(fixed.read_inputs)?;
 
         Ok(())

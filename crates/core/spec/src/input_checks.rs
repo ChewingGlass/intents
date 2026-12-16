@@ -5,7 +5,7 @@ use crate::counts::Counts;
 use crate::document::Texts;
 use crate::refs::InputTable;
 use crate::repeat::repeated_after;
-use crate::wire::{InputKindV1, InputSourceV1, ReadInputV1, OUTPUT_KIND};
+use crate::wire::{InputKindV1, ReadInputV1, SourcedInputV1, OUTPUT_KIND};
 use crate::{SpecError, ValueRef, ValueSource};
 
 /// Each input of a read is named once by an id part, and each value is a literal or an input of
@@ -68,7 +68,7 @@ pub(crate) fn check_input_kinds<'a>(
 }
 
 /// An input has one source at most.
-pub(crate) fn check_one_source_each(sources: &[InputSourceV1]) -> Result<(), SpecError> {
+pub(crate) fn check_one_source_each(sources: &[SourcedInputV1]) -> Result<(), SpecError> {
     let repeated = (0..sources.len()).any(|position| repeated_after(sources, position, |entry| entry.input));
 
     match repeated {

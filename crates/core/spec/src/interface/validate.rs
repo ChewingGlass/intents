@@ -247,7 +247,7 @@ impl<'a> Interface<'a> {
 mod tests {
     use crate::limits::{Exceeded, LimitError};
     use crate::test_support::InterfaceFixture;
-    use crate::wire::{InputSourceV1, InterfaceDocV1};
+    use crate::wire::{InterfaceDocV1, SourcedInputV1};
     use crate::{CheckKind, Interface, SpecError, ValueRefV1};
 
     fn publish(fixture: &InterfaceFixture) -> Result<(), SpecError> {
@@ -262,7 +262,8 @@ mod tests {
         fixture.display = fixture.text(b"Send {i3} {i2}");
         assert_eq!(publish(&fixture), Err(SpecError::BadIndex));
 
-        fixture.input_sources = vec![InputSourceV1 { input: crate::Index::new(1), kind: 9, payload: [0; 6] }];
+        fixture.input_sources =
+            vec![SourcedInputV1 { input: crate::Index::new(1), source: bytemuck::cast([9u8, 0, 0, 0, 0, 0, 0]) }];
         assert_eq!(publish(&fixture), Ok(()));
         assert_eq!(Interface::parse(&fixture.build()).err(), Some(SpecError::BadCode));
     }

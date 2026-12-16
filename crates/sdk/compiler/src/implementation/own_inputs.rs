@@ -2,7 +2,7 @@
 //! such as the pool of an Orca swap. Each one is optional, and the message prints it. A client fills
 //! it `from` a read that the implementation binds, and a person can state another value.
 
-use intents_spec::wire::{InputKindV1, InputSourceV1, InputV1, ValueRefV1};
+use intents_spec::wire::{InputKindV1, InputV1, SourcedInputV1, ValueRefV1};
 use intents_spec::{InputSource, Placeholder, Template, TemplateScope, ValueType};
 
 use super::Build;
@@ -97,7 +97,7 @@ impl Build<'_, '_> {
             let source = draft.from.as_ref().and_then(|from| self.own_input_source(from, draft.field.shape.value_type));
 
             if let Some(source) = source {
-                self.own_input_sources.push(InputSourceV1::new(index, source));
+                self.own_input_sources.push(SourcedInputV1::new(index, source));
             }
         }
     }
@@ -110,7 +110,7 @@ impl Build<'_, '_> {
         let found = read_output_reference(node, value_type, &reads, self.sink)?;
         let read = self.fit(found.read, "read bindings")?;
 
-        Some(InputSource::From { read, output: self.pool.add(found.output.as_bytes()) })
+        Some(InputSource::From { read: intents_spec::Index::new(read), output: self.pool.add(found.output.as_bytes()) })
     }
 
     /// The message prints every implementation input, so the signed text names each value. The
@@ -195,7 +195,9 @@ mod tests {
         );
         assert_eq!(implementation.implementation_inputs().unwrap().len(), 1);
         assert_eq!(implementation.implementation_input_kind(0), Ok(Some("pool")));
-        assert!(matches!(implementation.implementation_input_source(0), Ok(Some(InputSource::From { read: 0, .. }))));
+        assert!(
+            matches!(implementation.implementation_input_source(0), Ok(Some(InputSource::From { read, .. })) if u8::from(read) == 0)
+        );
     }
 
     #[test]

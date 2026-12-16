@@ -5,7 +5,7 @@
 use bytemuck::{bytes_of, cast_slice, Pod};
 
 use crate::layout::{Index, Range};
-use crate::wire::{EventFieldV1, EventTypeV1, EventV1, InputKindV1, InputSourceV1, ReadBindingV1, ReadInputV1};
+use crate::wire::{EventFieldV1, EventTypeV1, EventV1, InputKindV1, ReadBindingV1, ReadInputV1, SourcedInputV1};
 use crate::{
     AccountSourceKind, AccountV1, Address, AppliesV1, CheckKind, DocumentHeaderV1, DocumentKind, Encoding,
     ImplementationDocV1, InputV1, InstructionV1, IntentDocV1, InterfaceBuilder, LiteralV1, OutputBindingV1, OutputV1,
@@ -59,7 +59,7 @@ pub(crate) struct OwnInputs {
     pub(crate) read_bindings: Vec<ReadBindingV1>,
     pub(crate) inputs: Vec<InputV1>,
     pub(crate) kinds: Vec<InputKindV1>,
-    pub(crate) sources: Vec<InputSourceV1>,
+    pub(crate) sources: Vec<SourcedInputV1>,
     pub(crate) read_inputs: Vec<ReadInputV1>,
 }
 
@@ -150,7 +150,7 @@ pub(crate) struct InterfaceFixture {
     pub(crate) inputs: Vec<InputV1>,
     pub(crate) outputs: Vec<OutputV1>,
     pub(crate) post_conditions: Vec<PostConditionV1>,
-    pub(crate) input_sources: Vec<InputSourceV1>,
+    pub(crate) input_sources: Vec<SourcedInputV1>,
     pub(crate) keywords: Vec<Text>,
     pub(crate) version: crate::wire::SemverV1,
     name: Text,

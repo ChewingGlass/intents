@@ -102,11 +102,11 @@ pub use implementation::{
 pub use implementation::{BinaryOp, ComputeNode, ComputeOp, EventLayout, EventTypeKind, LandedKind, LandedSource};
 pub use input_schema::{InputField, InputSchema};
 pub use intent::{Intent, IntentOptions};
-pub use intents_spec_derive::document;
+pub use intents_spec_derive::{document, wire_enum};
 #[cfg(not(target_os = "solana"))]
 pub use interface::{
-    bound_rank, check_keywords, display_verb, rank_faults, InputSource, InputSourceKind, KeywordError, RankFault,
-    RankFinding, RankedInput, MAX_KEYWORD_LEN,
+    bound_rank, check_keywords, display_verb, rank_faults, InputSource, KeywordError, RankFault, RankFinding,
+    RankedInput, MAX_KEYWORD_LEN,
 };
 pub use interface::{check_minor_successor, AmountUnit, CompatError, Interface, Rank};
 pub use layout::{Index, Range, Table, TableOf, Text};
@@ -135,7 +135,7 @@ pub mod wire {
     pub use crate::interface::InterfaceBuilder;
     pub use crate::interface::{
         InputKindV1, InputSourceV1, InputV1, InterfaceDoc, InterfaceDocV1, InterfaceReadV1, LandedOutputV1, OutputV1,
-        ReadInputV1, INTERFACE_READ, OUTPUT_KIND, OUTPUT_OPTIONAL,
+        ReadInputV1, SourcedInputV1, INTERFACE_READ, OUTPUT_KIND, OUTPUT_OPTIONAL,
     };
     pub use crate::interface::{IntentCheckV1, WitnessSourceV1};
     pub use crate::layout::{Index, Range, Table, Text};

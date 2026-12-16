@@ -43,6 +43,18 @@ macro_rules! wire_code {
                 code.code()
             }
         }
+
+        impl $crate::layout::WirePart for $name {
+            const LEN: usize = 1;
+
+            fn read(reader: &mut $crate::layout::PayloadReader<'_>) -> Result<Self, $crate::SpecError> {
+                Self::try_from(reader.part::<u8>()?)
+            }
+
+            fn write(self, writer: &mut $crate::layout::PayloadWriter<'_>) {
+                writer.part(self.code());
+            }
+        }
     };
 }
 

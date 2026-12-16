@@ -7,6 +7,7 @@ mod descriptor;
 mod proofs;
 mod refs;
 mod tables;
+mod tagged;
 #[cfg(not(target_os = "solana"))]
 mod writer;
 
@@ -16,6 +17,7 @@ pub use descriptor::describe;
 pub use descriptor::{FieldLayout, Form};
 pub use refs::{Index, Range, Table, TableOf, Text};
 pub use tables::*;
+pub use tagged::{PayloadReader, PayloadWriter, WirePart};
 #[cfg(not(target_os = "solana"))]
 pub use writer::Overflow;
 #[cfg(not(target_os = "solana"))]

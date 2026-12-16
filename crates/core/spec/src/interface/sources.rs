@@ -7,19 +7,17 @@ use bytemuck::{Pod, Zeroable};
 use super::view::Interface;
 #[cfg(not(target_os = "solana"))]
 use super::wire::InputV1;
-use crate::layout::{Index, Inputs, Range, ReadInputs};
+use crate::layout::{Index, Inputs, Range, ReadInputs, Reads};
 use crate::wire::DocumentRefV1;
 #[cfg(not(target_os = "solana"))]
 use crate::{
-    code::wire_code,
-    counts::{check_index, Counts},
+    counts::Counts,
     input_checks::{check_one_source_each, check_read_inputs},
-    payload::require_zero,
     refs::InputTable,
     repeat::repeated_after,
-    Place, SpecError, ValueRef, ValueSource, ValueType,
+    Place, ValueSource, ValueType,
 };
-use crate::{Text, ValueRefV1};
+use crate::{wire_enum, SpecError, Text, ValueRef, ValueRefV1};
 
 /// A read interface that the client runs before it plans, by name. `interface` names the lowest
 /// version that it accepts, as `implements` does.
@@ -39,82 +37,40 @@ pub struct ReadInputV1 {
     pub value: ValueRefV1,
 }
 
+/// The source of input `input`.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
-pub struct InputSourceV1 {
+pub struct SourcedInputV1 {
     pub input: Index<Inputs>,
-    pub kind: u8,
-    pub payload: [u8; 6],
+    pub source: InputSourceV1,
+}
+
+/// Where a client takes an input's value from.
+#[wire_enum(payload = 6)]
+pub enum InputSource {
+    /// The client fills the input from output `output` of read `read`, and never asks the person.
+    From { read: Index<Reads>, output: Text } = 1,
+    /// The client fills the input with this value and offers it as an option the person can change.
+    Default(ValueRef) = 2,
+    /// The client makes a fresh key for the input, which signs.
+    New = 3,
 }
 
 const _: () = assert!(core::mem::size_of::<InterfaceReadV1>() == 80);
 const _: () = assert!(core::mem::offset_of!(InterfaceReadV1, interface) == 4);
 const _: () = assert!(core::mem::offset_of!(InterfaceReadV1, inputs) == 78);
 const _: () = assert!(core::mem::size_of::<ReadInputV1>() == 6);
-const _: () = assert!(core::mem::size_of::<InputSourceV1>() == 8);
+const _: () = assert!(core::mem::size_of::<SourcedInputV1>() == 8);
 const _: () = assert!(core::mem::align_of::<InterfaceReadV1>() == 1);
-const _: () = assert!(core::mem::align_of::<InputSourceV1>() == 1);
+const _: () = assert!(core::mem::align_of::<SourcedInputV1>() == 1);
 
-#[cfg(not(target_os = "solana"))]
-wire_code! {
-    pub enum InputSourceKind {
-        /// The payload holds the read's index and the output's name.
-        From = 1,
-        /// The payload holds a `ValueRefV1`: another input, or a literal.
-        Default = 2,
-        New = 3,
-    }
-}
-
-/// A decoded [`InputSourceV1`].
-#[cfg(not(target_os = "solana"))]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum InputSource {
-    /// The client fills the input from output `output` of read `read`, and never asks the person.
-    From { read: u8, output: Text },
-    /// The client fills the input with this value and offers it as an option the person can change.
-    Default(ValueRef),
-    /// The client makes a fresh key for the input, which signs.
-    New,
-}
-
-#[cfg(not(target_os = "solana"))]
-impl InputSourceV1 {
+impl SourcedInputV1 {
     pub fn new(input: u8, source: InputSource) -> Self {
-        let (kind, payload) = match source {
-            InputSource::From { read, output } => {
-                let [offset_low, offset_high, len_low, len_high] = output.to_bytes();
-
-                (InputSourceKind::From, [read, offset_low, offset_high, len_low, len_high, 0])
-            }
-            InputSource::Default(value) => {
-                let ValueRefV1 { source, index } = value.into();
-
-                (InputSourceKind::Default, [source, index, 0, 0, 0, 0])
-            }
-            InputSource::New => (InputSourceKind::New, [0; 6]),
-        };
-
-        Self { input: Index::new(input), kind: kind.into(), payload }
+        Self { input: Index::new(input), source: source.into() }
     }
 
     pub fn source(&self) -> Result<InputSource, SpecError> {
-        let [first, second, third, fourth, fifth, sixth] = self.payload;
-        let unused = match InputSourceKind::try_from(self.kind)? {
-            InputSourceKind::From => {
-                let output = Text::from_bytes([second, third, fourth, fifth]);
-
-                return require_zero(&[sixth]).map(|()| InputSource::From { read: first, output });
-            }
-            InputSourceKind::Default => {
-                let value = ValueRef::try_from(ValueRefV1 { source: first, index: second })?;
-
-                return require_zero(&[third, fourth, fifth, sixth]).map(|()| InputSource::Default(value));
-            }
-            InputSourceKind::New => self.payload,
-        };
-
-        require_zero(&unused).map(|()| InputSource::New)
+        self.source.decode()
     }
 }
 
@@ -122,7 +78,11 @@ impl<'a> Interface<'a> {
     /// The source of input `input`, or `None` when the person states it.
     #[cfg(not(target_os = "solana"))]
     pub fn input_source(&self, input: u8) -> Result<Option<InputSource>, SpecError> {
-        self.input_sources()?.iter().find(|entry| u8::from(entry.input) == input).map(InputSourceV1::source).transpose()
+        self.input_sources()?
+            .iter()
+            .find(|entry| u8::from(entry.input) == input)
+            .map(SourcedInputV1::source)
+            .transpose()
     }
 
     /// Each reference resolves, each name is text, and each value fits the input it fills. A read
@@ -171,14 +131,14 @@ impl<'a> Interface<'a> {
     /// A signer takes only a fresh key, and only a signer takes one, because a client signs only
     /// with a key that it holds.
     #[cfg(not(target_os = "solana"))]
-    fn check_input_source(&self, counts: Counts, entry: &InputSourceV1) -> Result<(), SpecError> {
+    fn check_input_source(&self, counts: Counts, entry: &SourcedInputV1) -> Result<(), SpecError> {
         let input = self.entry(entry.input)?;
         let value_type = input.value_type()?;
 
         let fits = match entry.source()? {
             InputSource::New => input.signer() && is_key(value_type),
             InputSource::From { read, output } => {
-                check_index(read, self.reads()?.len())?;
+                self.entry(read)?;
                 let name = self.text(output)?;
 
                 !input.signer() && !self.is_read() && crate::is_id_part(name)
@@ -234,21 +194,22 @@ mod tests {
     fn each_source_round_trips() {
         let output = Text::new(300, 6);
         let sources = [
-            InputSource::From { read: 1, output },
+            InputSource::From { read: Index::new(1), output },
             InputSource::Default(ValueRef { source: ValueSource::Literal, index: 2 }),
             InputSource::New,
         ];
 
         for source in sources {
-            assert_eq!(InputSourceV1::new(4, source).source(), Ok(source));
+            assert_eq!(SourcedInputV1::new(4, source).source(), Ok(source));
         }
     }
 
     #[test]
     fn refuses_a_stray_payload_byte() {
-        let entry =
-            InputSourceV1 { input: Index::new(0), kind: InputSourceKind::New.into(), payload: [0, 0, 0, 0, 0, 1] };
+        let stray: InputSourceV1 = bytemuck::cast([3u8, 0, 0, 0, 0, 0, 1]);
+        let unknown: InputSourceV1 = bytemuck::cast([9u8, 0, 0, 0, 0, 0, 0]);
 
-        assert_eq!(entry.source(), Err(SpecError::BadCode));
+        assert_eq!(stray.decode(), Err(SpecError::BadCode));
+        assert_eq!(unknown.decode(), Err(SpecError::BadCode));
     }
 }

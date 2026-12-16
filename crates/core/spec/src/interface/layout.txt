@@ -8,7 +8,7 @@
   93   3 post_conditions: table of PostConditionV1 (9 bytes), max 16
   96   3 addresses: table of Address (32 bytes), max 32
   99   3 literals: table of LiteralV1 (5 bytes), max 32
- 102   3 input_sources: table of InputSourceV1 (8 bytes), max 32
+ 102   3 input_sources: table of SourcedInputV1 (8 bytes), max 32
  105  32 suggestions_owner: value, hint
  137   4 suggestions_name: text, max 256 bytes, hint
  141   3 input_kinds: table of InputKindV1 (5 bytes), max 32, hint

@@ -31,8 +31,8 @@ pub use keywords::{check_keywords, display_verb, KeywordError, MAX_KEYWORD_LEN};
 #[cfg(not(target_os = "solana"))]
 pub use rank::{bound_rank, rank_faults, RankFault, RankFinding, RankedInput};
 #[cfg(not(target_os = "solana"))]
-pub use sources::{InputSource, InputSourceKind};
-pub use sources::{InputSourceV1, InterfaceReadV1, ReadInputV1};
+pub use sources::InputSource;
+pub use sources::{InputSourceV1, InterfaceReadV1, ReadInputV1, SourcedInputV1};
 pub use view::{AmountUnit, Interface};
 pub(crate) use wire::INPUT_OPTIONAL;
 pub use wire::{InputKindV1, InputV1, LandedOutputV1, OutputV1, Rank, INTERFACE_READ, OUTPUT_KIND, OUTPUT_OPTIONAL};
@@ -61,7 +61,7 @@ pub struct InterfaceDoc {
     pub literals: Table<LiteralV1>,
     /// `publish` reads only which inputs have a source.
     #[table(max = INPUTS)]
-    pub input_sources: Table<InputSourceV1>,
+    pub input_sources: Table<SourcedInputV1>,
 
     /// The owner of the labels list that suggests input values, or zero for none.
     #[hint]

@@ -4,8 +4,8 @@
 
 use super::refs::{Table, TableOf};
 use crate::wire::{
-    AccountV1, AuthorityV1, EventFieldV1, EventFilterV1, EventV1, ImplementationDocV1, InputV1, LandedV1, ReadInputV1,
-    SegmentV1, StepInputV1,
+    AccountV1, AuthorityV1, EventFieldV1, EventFilterV1, EventV1, ImplementationDocV1, InputV1, LandedV1,
+    ReadBindingV1, ReadInputV1, SegmentV1, StepInputV1,
 };
 use crate::Address;
 
@@ -44,6 +44,7 @@ implementation_tables! {
     Addresses => addresses: Address,
     Inputs => own_inputs: InputV1,
     ReadInputs => read_inputs: ReadInputV1,
+    Reads => read_bindings: ReadBindingV1,
     Accounts => accounts: AccountV1,
     InstructionAccounts => instruction_accounts: u8,
     Segments => segments: SegmentV1,
