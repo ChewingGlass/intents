@@ -1,9 +1,10 @@
-use bytemuck::{Pod, Zeroable};
+use bytemuck::{CheckedBitPattern, NoUninit, Pod, Zeroable};
 
 use crate::wire::code::wire_code;
 use crate::wire::document::DocumentIdV1;
 use crate::wire::pod::{PodU16, PodU32, PodU64};
 use crate::wire::region::Region;
+use crate::wire::{Checked, Reserved};
 use crate::{Address, SpecError, ValueType};
 
 pub const SCOPE_SEED: &[u8] = b"scope";
@@ -30,6 +31,7 @@ pub const GUARD_CONFIG_SEED: &[u8] = b"guard";
 pub const GUARD_COUNTER_SEED: &[u8] = b"breaker";
 
 wire_code! {
+    #[derive(CheckedBitPattern, NoUninit)]
     pub enum ScopeLock {
         Editable = 0,
         NarrowOnly = 1,
@@ -38,6 +40,7 @@ wire_code! {
 }
 
 wire_code! {
+    #[derive(CheckedBitPattern, NoUninit)]
     pub enum ScopeOp {
         Equal = 0,
         Less = 1,
@@ -58,7 +61,7 @@ pub struct GuardTarget {
 #[derive(Clone, Copy, Pod, Zeroable)]
 pub struct GuardIntentV1 {
     pub version: u8,
-    pub reserved: [u8; 3],
+    pub reserved: Reserved<3>,
     pub digest: [u8; 32],
     pub interface: DocumentIdV1,
     pub implementation: DocumentIdV1,
@@ -79,7 +82,7 @@ const _: () = {
 impl GuardIntentV1 {
     pub fn parse(bytes: &[u8]) -> Result<&Self, SpecError> {
         let intent: &Self = bytemuck::try_from_bytes(bytes).map_err(|_| SpecError::LengthMismatch)?;
-        if intent.version != SCOPE_VERSION || intent.reserved != [0; 3] {
+        if intent.version != SCOPE_VERSION || !intent.reserved.is_zero() {
             return Err(SpecError::UnsupportedVersion);
         }
 
@@ -98,7 +101,7 @@ pub struct GuardReceiptV1 {
     pub wallet: Address,
     pub accounts_hash: [u8; 32],
     pub accounts_count: u8,
-    pub reserved: [u8; 7],
+    pub reserved: Reserved<7>,
 }
 
 const _: () = {
@@ -127,7 +130,7 @@ impl<'a> GuardedScratch<'a> {
         };
         let region = Region::new(bytes);
         let receipt: &GuardReceiptV1 = region.fixed(0)?;
-        if receipt.claim.version != SCOPE_VERSION || receipt.claim.reserved != [0; 3] || receipt.reserved != [0; 7] {
+        if receipt.claim.version != SCOPE_VERSION || !receipt.claim.reserved.is_zero() || !receipt.reserved.is_zero() {
             return Err(SpecError::UnsupportedVersion);
         }
 
@@ -141,7 +144,7 @@ impl<'a> GuardedScratch<'a> {
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Pod, Zeroable)]
 pub struct ScopeHeader {
     pub version: u8,
-    pub lock: u8,
+    pub lock: Checked<ScopeLock, 1>,
     /// The hours that a loosening of an editable scope waits before it applies. Zero applies it at once.
     pub loosen_delay_hours: PodU16,
     pub creator: Address,
@@ -155,7 +158,7 @@ pub struct ScopeHeader {
 
 impl ScopeHeader {
     pub fn lock(&self) -> Result<ScopeLock, SpecError> {
-        ScopeLock::try_from(self.lock)
+        self.lock.get()
     }
 
     pub fn guard(&self) -> Result<Option<GuardTarget>, SpecError> {
@@ -173,14 +176,14 @@ impl ScopeHeader {
 pub struct ScopeLimit {
     pub input: [u8; 32],
     pub value: [u8; 32],
-    pub op: u8,
+    pub op: Checked<ScopeOp, 1>,
     pub value_type: u8,
     pub reserved: [u8; 2],
 }
 
 impl ScopeLimit {
     pub fn op(&self) -> Result<ScopeOp, SpecError> {
-        ScopeOp::try_from(self.op)
+        self.op.get()
     }
 
     pub fn value_type(&self) -> Result<ValueType, SpecError> {
@@ -257,7 +260,7 @@ const _: () = {
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Pod, Zeroable)]
 pub struct ScopeDefaultsHeader {
     pub version: u8,
-    pub reserved: [u8; 3],
+    pub reserved: Reserved<3>,
     pub maximum_age: PodU32,
     pub entries: PodU16,
 }
@@ -284,7 +287,7 @@ impl<'a> ScopeDefaults<'a> {
         }
 
         let header: &ScopeDefaultsHeader = region.fixed(8)?;
-        if header.version != SCOPE_DEFAULTS_VERSION || header.reserved != [0; 3] {
+        if header.version != SCOPE_DEFAULTS_VERSION || !header.reserved.is_zero() {
             return Err(SpecError::UnsupportedVersion);
         }
 

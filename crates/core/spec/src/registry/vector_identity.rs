@@ -1,12 +1,38 @@
+use bytemuck::{CheckedBitPattern, NoUninit, Pod, Zeroable};
+
 use crate::registry::scope::own_scope_seeds;
+use crate::wire::code::wire_code;
+use crate::wire::{Checked, PodU16};
 use crate::{Address, SpecError};
 
 pub const VECTOR_IDENTITY_TAIL_LEN: usize = 35;
 pub const VECTOR_KEY_OFFSET: usize = 112;
 pub const VECTOR_VERIFIER_OFFSET: usize = 64;
 
-const OWN_TAG: u8 = 0;
-const SHARED_TAG: u8 = 1;
+wire_code! {
+    #[derive(CheckedBitPattern, NoUninit)]
+    pub enum VectorScopeTag {
+        Own = 0,
+        Shared = 1,
+    }
+}
+
+/// The identity tail as it is stored. An own scope stores a zero address.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
+pub struct VectorIdentityTailV1 {
+    pub scope_tag: Checked<VectorScopeTag, 1>,
+    pub shared_scope: Address,
+    pub index: PodU16,
+}
+
+const _: () = {
+    assert!(core::mem::size_of::<VectorIdentityTailV1>() == VECTOR_IDENTITY_TAIL_LEN);
+    assert!(core::mem::align_of::<VectorIdentityTailV1>() == 1);
+    assert!(core::mem::offset_of!(VectorIdentityTailV1, scope_tag) == 0);
+    assert!(core::mem::offset_of!(VectorIdentityTailV1, shared_scope) == 1);
+    assert!(core::mem::offset_of!(VectorIdentityTailV1, index) == 33);
+};
 
 /// The scope that governs a Vector wallet.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -39,32 +65,26 @@ pub struct VectorIdentityTail {
 
 impl VectorIdentityTail {
     pub fn parse(bytes: &[u8]) -> Result<Self, SpecError> {
-        let [tag, rest @ ..] = bytes else { return Err(SpecError::LengthMismatch) };
-        let (address, index) = rest.split_first_chunk::<32>().ok_or(SpecError::LengthMismatch)?;
-        let index: [u8; 2] = (*index).try_into().map_err(|_| SpecError::LengthMismatch)?;
-        let address = Address(*address);
-        let scope = match *tag {
-            OWN_TAG if address == Address::default() => VectorScope::Own,
-            SHARED_TAG if address != Address::default() => VectorScope::Shared(address),
-            _ => return Err(SpecError::BadCode),
+        let stored: &VectorIdentityTailV1 = bytemuck::try_from_bytes(bytes).map_err(|_| SpecError::LengthMismatch)?;
+        let shared = stored.shared_scope;
+        let scope = match stored.scope_tag.get()? {
+            VectorScopeTag::Own if shared == Address::default() => VectorScope::Own,
+            VectorScopeTag::Shared if shared != Address::default() => VectorScope::Shared(shared),
+            VectorScopeTag::Own | VectorScopeTag::Shared => return Err(SpecError::BadCode),
         };
 
-        Ok(Self { scope, index: u16::from_le_bytes(index) })
+        Ok(Self { scope, index: stored.index.get() })
     }
 
     pub fn bytes(self) -> [u8; VECTOR_IDENTITY_TAIL_LEN] {
-        let (tag, address) = match self.scope {
-            VectorScope::Own => (OWN_TAG, Address::default()),
-            VectorScope::Shared(address) => (SHARED_TAG, address),
+        let (scope_tag, shared_scope) = match self.scope {
+            VectorScope::Own => (VectorScopeTag::Own, Address::default()),
+            VectorScope::Shared(address) => (VectorScopeTag::Shared, address),
         };
-        let mut bytes = [0; VECTOR_IDENTITY_TAIL_LEN];
-        let (tag_byte, rest) = bytes.split_at_mut(1);
-        let (address_bytes, index) = rest.split_at_mut(32);
-        tag_byte.copy_from_slice(&[tag]);
-        address_bytes.copy_from_slice(&address.0);
-        index.copy_from_slice(&self.index.to_le_bytes());
+        let stored =
+            VectorIdentityTailV1 { scope_tag: Checked::new(scope_tag), shared_scope, index: PodU16::new(self.index) };
 
-        bytes
+        bytemuck::cast(stored)
     }
 }
 

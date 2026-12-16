@@ -5,6 +5,7 @@ use anchor_lang::prelude::*;
 use intents_engine::Recipe;
 use intents_spec::invocation::cursor::ByteCursor;
 use intents_spec::registry::scope::{Scope, ScopeEntry, ScopeLimit, ScopeOp};
+use intents_spec::wire::Checked;
 use intents_spec::InputV1;
 use intents_vector_text::candidate_keys;
 
@@ -120,7 +121,7 @@ fn require_mint_limit(interface: &Interface<'_>, input: &InputV1, limits: &[Scop
             let name = interface.text(mint.name).map_err(|_| RegistryError::InvalidScopeLimit)?;
             let key = anchor_lang::sha256(name);
             require!(
-                limits.iter().any(|limit| limit.input == key && limit.op == u8::from(ScopeOp::Equal)),
+                limits.iter().any(|limit| limit.input == key && limit.op == Checked::new(ScopeOp::Equal)),
                 RegistryError::InvalidScopeLimit
             );
 
@@ -304,7 +305,7 @@ mod tests {
     }
 
     fn limit(kind: ValueType, op: ScopeOp, value: [u8; 32]) -> ScopeLimit {
-        ScopeLimit { input: [7; 32], value, op: u8::from(op), value_type: u8::from(kind), reserved: [0; 2] }
+        ScopeLimit { input: [7; 32], value, op: Checked::new(op), value_type: u8::from(kind), reserved: [0; 2] }
     }
 
     fn is_upper_bound(op: ScopeOp) -> bool {

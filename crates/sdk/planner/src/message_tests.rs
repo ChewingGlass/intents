@@ -72,7 +72,9 @@ fn book(entries: &[(&str, &str)]) -> Account {
     let kind = KindV1::new("wallet").unwrap();
     let entries: Vec<LabelV1> = entries
         .iter()
-        .map(|(address, label)| LabelV1::new(&account(FROM), account(address), 0, label).unwrap())
+        .map(|(address, label)| {
+            LabelV1::new(&account(FROM), account(address), intents_spec::wire::Index::new(0), label).unwrap()
+        })
         .collect();
     let header = LabelsHeaderV1 {
         authority: account(FROM),

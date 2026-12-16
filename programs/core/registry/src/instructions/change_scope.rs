@@ -6,7 +6,7 @@ use intents_spec::registry::scope::{
     Scope, ScopeEntry, ScopeHeader, ScopeLimit, ScopeLock, MAX_LIMITS, SCOPE_DISCRIMINATOR, SCOPE_ENTRY_LEN,
     SCOPE_HEADER_LEN, SCOPE_SEED, SCOPE_VERSION,
 };
-use intents_spec::wire::{DocumentKind, PodU16, PodU32};
+use intents_spec::wire::{Checked, DocumentKind, PodU16, PodU32};
 use intents_spec::{Implementation, Interface};
 use intents_vector_text::{MessageAge, ScopeKind, ScopeRule};
 
@@ -87,7 +87,7 @@ pub fn scope_create(ctx: &mut Context<CreateScope>, args: CreateScopeArgs) -> Re
     let creator = ctx.accounts.creator.account();
     let header = ScopeHeader {
         version: SCOPE_VERSION,
-        lock: u8::from(lock),
+        lock: Checked::new(lock),
         loosen_delay_hours: PodU16::new(0),
         creator: spec_address(creator.address()),
         index: PodU16::new(args.index),
@@ -209,9 +209,10 @@ pub fn scope_set_guard(ctx: &mut Context<LoosenScope>, guard: Option<ScopeGuardA
 
 pub fn scope_set_lock(ctx: &mut Context<ChangeScope>, lock: u8) -> Result<()> {
     let mut edit = ScopeEdit::load(&ctx.accounts.scope)?;
-    ScopeLock::try_from(lock).map_err(|_| RegistryError::InvalidScope)?;
-    require!(edit.lock()? != ScopeLock::Frozen && lock > edit.header.lock, RegistryError::ScopeLocked);
-    edit.header.lock = lock;
+    let lock = ScopeLock::try_from(lock).map_err(|_| RegistryError::InvalidScope)?;
+    let current = edit.lock()?;
+    require!(current != ScopeLock::Frozen && lock.code() > current.code(), RegistryError::ScopeLocked);
+    edit.header.lock = Checked::new(lock);
 
     edit.save(&ctx.accounts.scope, &ctx.accounts.authority)
 }
@@ -325,7 +326,7 @@ fn compile_entry(args: &ScopeEntryArgs, remaining: &[AccountView]) -> Result<Sco
         *limit = ScopeLimit {
             input: input.input,
             value: input.value,
-            op: input.operator,
+            op: Checked::from_bytes([input.operator]),
             value_type: input.value_type,
             reserved: [0; 2],
         };

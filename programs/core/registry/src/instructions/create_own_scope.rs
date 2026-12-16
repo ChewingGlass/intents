@@ -2,7 +2,7 @@ use anchor_lang::prelude::*;
 use intents_spec::registry::scope::{
     Scope, ScopeDefaults, ScopeHeader, ScopeLock, SCOPE_DEFAULTS_SEED, SCOPE_DISCRIMINATOR, SCOPE_SEED, SCOPE_VERSION,
 };
-use intents_spec::wire::PodU16;
+use intents_spec::wire::{Checked, PodU16};
 
 use crate::error::RegistryError;
 use crate::instructions::change_scope::{scope_len, write_scope};
@@ -39,7 +39,7 @@ pub fn create_own_scope(ctx: &mut Context<CreateOwnScope>) -> Result<()> {
     let owner = spec_address(ctx.accounts.owner.address());
     let header = ScopeHeader {
         version: SCOPE_VERSION,
-        lock: u8::from(ScopeLock::Editable),
+        lock: Checked::new(ScopeLock::Editable),
         loosen_delay_hours: PodU16::new(0),
         creator: owner,
         index: PodU16::new(0),

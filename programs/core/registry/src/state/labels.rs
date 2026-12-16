@@ -11,7 +11,7 @@ use intents_spec::registry::labels::{
     label_taken, KindV1, LabelV1, Labels, LabelsHeaderV1, ENTRY_LEN, HEADER_LEN, KIND_LEN, LABELS_DISCRIMINATOR,
     MAX_KINDS,
 };
-use intents_spec::wire::PodU32;
+use intents_spec::wire::{Index, LabelKinds, PodU32};
 use intents_spec::{account_fixed, Address as SpecAddress};
 use pinocchio::account::RefMut;
 
@@ -109,7 +109,7 @@ pub fn remove(view: &mut AccountView, recipient: &AccountView, address: &SpecAdd
 /// What `add` found in the list before it changes it.
 struct Found {
     owner: SpecAddress,
-    kind: Option<u8>,
+    kind: Option<Index<LabelKinds>>,
     entry: Option<usize>,
     kinds: usize,
 }
@@ -122,7 +122,7 @@ struct Gap {
 }
 
 /// Appends a kind after the others. The entries move by one kind's length.
-fn push_kind(view: &mut AccountView, payer: &AccountView, text: &str, kinds: usize) -> Result<u8> {
+fn push_kind(view: &mut AccountView, payer: &AccountView, text: &str, kinds: usize) -> Result<Index<LabelKinds>> {
     require!(kinds < MAX_KINDS, RegistryError::TooManyKinds);
     let kind = KindV1::new(text).map_err(|_| RegistryError::BadLabel)?;
 
@@ -143,7 +143,7 @@ fn push_kind(view: &mut AccountView, payer: &AccountView, text: &str, kinds: usi
     let mut header = header_mut(view)?;
     header.kind_count = header.kind_count.checked_add(1).ok_or(RegistryError::TooManyKinds)?;
 
-    u8::try_from(kinds).map_err(|_| RegistryError::TooManyKinds.into())
+    u8::try_from(kinds).map(Index::new).map_err(|_| RegistryError::TooManyKinds.into())
 }
 
 fn push_entry(view: &mut AccountView, payer: &AccountView, entry: &LabelV1) -> Result<()> {

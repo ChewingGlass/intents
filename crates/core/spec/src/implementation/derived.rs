@@ -4,7 +4,7 @@
 //! in place of the whole intent. The bytes are the ones that `intents-compiler` writes for the
 //! same intent.
 
-use bytemuck::bytes_of;
+use bytemuck::{Pod, Zeroable};
 
 use super::flow::StepValue;
 use super::view::Implementation;
@@ -16,31 +16,29 @@ const FIXED_LEN: usize = core::mem::size_of::<IntentDoc>();
 const POOL_REF_LEN: usize = core::mem::size_of::<Text>();
 
 /// The exact versions of a step's interface and implementation.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
 pub struct StepVersions {
     pub interface: SemverV1,
     pub implementation: SemverV1,
 }
 
+const _: () = {
+    assert!(StepVersions::LEN == 12);
+    assert!(core::mem::align_of::<StepVersions>() == 1);
+    assert!(core::mem::offset_of!(StepVersions, interface) == 0);
+    assert!(core::mem::offset_of!(StepVersions, implementation) == 6);
+};
+
 impl StepVersions {
-    pub const LEN: usize = 12;
+    pub const LEN: usize = core::mem::size_of::<Self>();
 
     pub fn to_bytes(self) -> [u8; Self::LEN] {
-        let mut bytes = [0; Self::LEN];
-        let (interface, implementation) = bytes.split_at_mut(6);
-        interface.copy_from_slice(bytes_of(&self.interface));
-        implementation.copy_from_slice(bytes_of(&self.implementation));
-
-        bytes
+        bytemuck::cast(self)
     }
 
     pub fn from_bytes(bytes: &[u8; Self::LEN]) -> Self {
-        let (interface, implementation) = bytes.split_at(6);
-
-        Self {
-            interface: bytemuck::pod_read_unaligned(interface),
-            implementation: bytemuck::pod_read_unaligned(implementation),
-        }
+        bytemuck::cast(*bytes)
     }
 }
 

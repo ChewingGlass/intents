@@ -6,7 +6,7 @@ use intents_guards::{guarded_addresses, Meta};
 use intents_spec::registry::scope::{
     GuardIntentV1, GuardReceiptV1, GuardTarget, GUARD_AFTER, GUARD_BEFORE, SCOPE_VERSION,
 };
-use intents_spec::wire::PodU64;
+use intents_spec::wire::{PodU64, Reserved};
 use intents_spec::Address as SpecAddress;
 use pinocchio::cpi::invoke_signed_with_slice;
 use pinocchio::instruction::{InstructionAccount, InstructionView};
@@ -70,7 +70,7 @@ impl<'a> GuardInputs<'a> {
     ) -> Result<Box<GuardStart<'a>>> {
         let claim = GuardIntentV1 {
             version: SCOPE_VERSION,
-            reserved: [0; 3],
+            reserved: Reserved::ZERO,
             digest: anchor_lang::sha256(intent),
             interface: *recipe.interface().id(),
             implementation: *recipe.implementation().id(),
@@ -85,7 +85,7 @@ impl<'a> GuardInputs<'a> {
             wallet: spec_address(self.wallet.address()),
             accounts_hash: accounts_hash(&tracked),
             accounts_count: u8::try_from(tracked.len()).map_err(|_| RegistryError::ScopeGuardUnavailable)?,
-            reserved: [0; 7],
+            reserved: Reserved::ZERO,
         };
 
         Ok(Box::new(GuardStart { receipt, inputs: self, tracked, proof }))

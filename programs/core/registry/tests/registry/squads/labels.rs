@@ -35,7 +35,7 @@ pub(super) fn write_book(
     let entries = labels
         .iter()
         .map(|(address, label)| {
-            LabelV1::new(&spec_address(owner), spec_address(address), 0, label)
+            LabelV1::new(&spec_address(owner), spec_address(address), intents_spec::wire::Index::new(0), label)
                 .map_err(|error| failure(error.to_string()))
         })
         .collect::<Result<Vec<_>, _>>()?;

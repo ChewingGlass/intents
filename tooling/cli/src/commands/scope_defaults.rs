@@ -89,7 +89,7 @@ mod tests {
     use intents_spec::registry::scope::{
         ScopeDefaultsHeader, ScopeEntry, SCOPE_DEFAULTS_DISCRIMINATOR, SCOPE_DEFAULTS_VERSION,
     };
-    use intents_spec::wire::{PodU16, PodU32};
+    use intents_spec::wire::{PodU16, PodU32, Reserved};
 
     use super::*;
 
@@ -97,7 +97,7 @@ mod tests {
         let rules = cluster.scope_default_rules();
         let header = ScopeDefaultsHeader {
             version: SCOPE_DEFAULTS_VERSION,
-            reserved: [0; 3],
+            reserved: Reserved::ZERO,
             maximum_age: PodU32::new(maximum_age),
             entries: PodU16::new(u16::try_from(rules.len()).unwrap()),
         };

@@ -18,6 +18,6 @@ markers! {
     ImplementationInputSources, ImplementationInputs, ImplementationLiterals, ImplementationPostConditions,
     ImplementationReadInputs, InputKinds, InputSources, Inputs, InstructionAccounts, Instructions, IntentChecks,
     IntentInputs,
-    Keywords, Landed, LandedOutputs, Literals, Names, OutcomeOutputs, Outcomes, OutputBindings, Outputs,
+    Keywords, LabelKinds, Landed, LandedOutputs, Literals, Names, OutcomeOutputs, Outcomes, OutputBindings, Outputs,
     PostConditions, ReadBindings, ReadInputs, Reads, Seeds, Segments, Sources, StepInputs, Steps, WitnessSources,
 }

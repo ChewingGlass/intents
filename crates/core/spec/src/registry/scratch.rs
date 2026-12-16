@@ -13,6 +13,7 @@ use bytemuck::{Pod, Zeroable};
 
 use crate::wire::pod::{PodU32, PodU64};
 use crate::wire::region::Region;
+use crate::wire::Reserved;
 use crate::{Address, SpecError};
 
 /// The seed of the fee payer's scratch account, before the payer's address.
@@ -26,7 +27,7 @@ pub const INTENT_SCRATCH_VERSION: u8 = 1;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
 pub struct IntentScratchHeaderV1 {
     pub version: u8,
-    pub reserved: [u8; 3],
+    pub reserved: Reserved<3>,
     /// The account that funded the scratch account, which takes the rent back.
     pub payer: Address,
     /// The slot of the begin call that wrote the account.
@@ -56,7 +57,7 @@ impl IntentScratchHeaderV1 {
     pub fn new(payer: Address, slot: u64, guards_len: usize, text_len: usize) -> Option<Self> {
         Some(Self {
             version: INTENT_SCRATCH_VERSION,
-            reserved: [0; 3],
+            reserved: Reserved::ZERO,
             payer,
             slot: PodU64::new(slot),
             guards_len: PodU32::new(u32::try_from(guards_len).ok()?),
@@ -94,7 +95,7 @@ impl<'a> IntentScratch<'a> {
             return Err(SpecError::UnsupportedVersion);
         }
 
-        if header.reserved != [0; 3] {
+        if !header.reserved.is_zero() {
             return Err(SpecError::BadCode);
         }
 

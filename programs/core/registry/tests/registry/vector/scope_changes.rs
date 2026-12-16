@@ -206,7 +206,7 @@ fn set_lock_moves_the_lock_and_names_the_lock_that_it_replaces() {
         text.contains(&format!("set lock of scope {scope} to narrowOnly as {vault}, in place of editable")),
         "{text}"
     );
-    assert_eq!(changes.stored(&scope).unwrap().header.lock, u8::from(ScopeLock::NarrowOnly));
+    assert_eq!(changes.stored(&scope).unwrap().header.lock(), Ok(ScopeLock::NarrowOnly));
     let refused = changes.run("setLock", &format!(r#"{{"authority":"{vault}","scope":"{scope}","lock":"open"}}"#));
     assert!(refused.unwrap_err().to_string().contains("badScopeLock"));
 }

@@ -11,6 +11,7 @@ use bytemuck::{Pod, Zeroable};
 
 use crate::wire::pod::PodU32;
 use crate::wire::region::Region;
+use crate::wire::{Index, LabelKinds};
 use crate::{Address, SpecError};
 
 pub const LABELS_SEED: &[u8] = b"labels";
@@ -63,8 +64,7 @@ pub struct KindV1 {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
 pub struct LabelV1 {
     pub address: Address,
-    /// The index of the entry's kind.
-    pub kind: u8,
+    pub kind: Index<LabelKinds>,
     pub label_len: u8,
     pub label: [u8; MAX_LABEL_LEN],
 }
@@ -72,6 +72,26 @@ pub struct LabelV1 {
 pub const HEADER_LEN: usize = 8 + core::mem::size_of::<LabelsHeaderV1>();
 pub const KIND_LEN: usize = core::mem::size_of::<KindV1>();
 pub const ENTRY_LEN: usize = core::mem::size_of::<LabelV1>();
+
+const _: () = {
+    assert!(core::mem::size_of::<LabelsHeaderV1>() == 101);
+    assert!(core::mem::align_of::<LabelsHeaderV1>() == 1);
+    assert!(core::mem::offset_of!(LabelsHeaderV1, authority) == 0);
+    assert!(core::mem::offset_of!(LabelsHeaderV1, owner) == 32);
+    assert!(core::mem::offset_of!(LabelsHeaderV1, name_hash) == 64);
+    assert!(core::mem::offset_of!(LabelsHeaderV1, kind_count) == 96);
+    assert!(core::mem::offset_of!(LabelsHeaderV1, count) == 97);
+    assert!(KIND_LEN == 32);
+    assert!(core::mem::align_of::<KindV1>() == 1);
+    assert!(core::mem::offset_of!(KindV1, len) == 0);
+    assert!(core::mem::offset_of!(KindV1, text) == 1);
+    assert!(ENTRY_LEN == 64);
+    assert!(core::mem::align_of::<LabelV1>() == 1);
+    assert!(core::mem::offset_of!(LabelV1, address) == 0);
+    assert!(core::mem::offset_of!(LabelV1, kind) == 32);
+    assert!(core::mem::offset_of!(LabelV1, label_len) == 33);
+    assert!(core::mem::offset_of!(LabelV1, label) == 34);
+};
 
 impl KindV1 {
     pub fn new(text: &str) -> Result<Self, LabelError> {
@@ -91,7 +111,12 @@ impl KindV1 {
 
 impl LabelV1 {
     /// An entry of the book of `book_owner`.
-    pub fn new(book_owner: &Address, address: Address, kind: u8, label: &str) -> Result<Self, LabelError> {
+    pub fn new(
+        book_owner: &Address,
+        address: Address,
+        kind: Index<LabelKinds>,
+        label: &str,
+    ) -> Result<Self, LabelError> {
         check_label_for_address(&address, label, Some(book_owner))?;
         let mut stored = [0; MAX_LABEL_LEN];
         stored.get_mut(..label.len()).ok_or(LabelError::LabelLength)?.copy_from_slice(label.as_bytes());
@@ -167,10 +192,10 @@ impl<'a> Labels<'a> {
         self.kinds.get(usize::from(entry.kind)).ok_or(SpecError::BadIndex)?.text()
     }
 
-    pub fn kind_index(&self, text: &str) -> Option<u8> {
+    pub fn kind_index(&self, text: &str) -> Option<Index<LabelKinds>> {
         let position = self.kinds.iter().position(|kind| kind.text() == Ok(text))?;
 
-        u8::try_from(position).ok()
+        u8::try_from(position).ok().map(Index::new)
     }
 }
 
@@ -300,8 +325,10 @@ mod tests {
     #[test]
     fn reads_an_entry_by_its_hint() {
         let usdc = Address([1; 32]);
-        let data =
-            account(&[KindV1::new("mint").unwrap()], &[LabelV1::new(&Address([9; 32]), usdc, 0, "USDC").unwrap()]);
+        let data = account(
+            &[KindV1::new("mint").unwrap()],
+            &[LabelV1::new(&Address([9; 32]), usdc, Index::new(0), "USDC").unwrap()],
+        );
         let labels = Labels::parse(&data).unwrap();
         let entry = labels.hinted(0, &usdc).unwrap();
 
@@ -316,7 +343,8 @@ mod tests {
 
     #[test]
     fn refuses_a_length_that_does_not_fit_the_counts() {
-        let mut data = account(&[], &[LabelV1::new(&Address([9; 32]), Address([1; 32]), 0, "USDC").unwrap()]);
+        let mut data =
+            account(&[], &[LabelV1::new(&Address([9; 32]), Address([1; 32]), Index::new(0), "USDC").unwrap()]);
         data.push(0);
 
         assert!(Labels::parse(&data).is_err());
@@ -348,10 +376,10 @@ mod tests {
             assert_eq!(check_label_for_address(&owner, label, Some(&owner)), Ok(()));
             assert_eq!(check_label_for_address(&other, label, Some(&owner)), Err(LabelError::OwnLabel));
             assert_eq!(check_label_for_address(&owner, label, None), Err(LabelError::OwnLabel));
-            assert_eq!(LabelV1::new(&owner, other, 0, label), Err(LabelError::OwnLabel));
+            assert_eq!(LabelV1::new(&owner, other, Index::new(0), label), Err(LabelError::OwnLabel));
         }
 
-        assert!(LabelV1::new(&owner, owner, 0, OWN_LABEL).is_ok());
+        assert!(LabelV1::new(&owner, owner, Index::new(0), OWN_LABEL).is_ok());
         assert_eq!(check_label_for_address(&other, "my vaults", Some(&owner)), Ok(()));
     }
 

@@ -65,6 +65,19 @@ impl<E, const N: usize> PartialEq for Checked<E, N> {
 
 impl<E, const N: usize> Eq for Checked<E, N> {}
 
+/// The order of the stored bytes, so that an account can sort its entries without a decode.
+impl<E, const N: usize> Ord for Checked<E, N> {
+    fn cmp(&self, other: &Self) -> core::cmp::Ordering {
+        self.bytes.cmp(&other.bytes)
+    }
+}
+
+impl<E, const N: usize> PartialOrd for Checked<E, N> {
+    fn partial_cmp(&self, other: &Self) -> Option<core::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
 /// Zero bytes, as a zero raw code was before. They need not be an `E`, so `get` can refuse them.
 impl<E, const N: usize> Default for Checked<E, N> {
     fn default() -> Self {

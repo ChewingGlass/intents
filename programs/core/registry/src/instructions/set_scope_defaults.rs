@@ -6,7 +6,7 @@ use intents_spec::registry::scope::{
     ScopeDefaultsHeader, SCOPE_DEFAULTS_DISCRIMINATOR, SCOPE_DEFAULTS_HEADER_LEN, SCOPE_DEFAULTS_SEED,
     SCOPE_DEFAULTS_VERSION, SCOPE_ENTRY_LEN,
 };
-use intents_spec::wire::PodU16;
+use intents_spec::wire::{PodU16, Reserved};
 
 use crate::error::RegistryError;
 use crate::instructions::change_scope::{compile_entries, entry_count, maximum_age, ScopeEntryArgs};
@@ -38,7 +38,7 @@ pub fn set_scope_defaults(ctx: &mut Context<SetScopeDefaults>, args: SetScopeDef
     let mut entries = compile_entries(&args.entries, &remaining)?;
     let header = ScopeDefaultsHeader {
         version: SCOPE_DEFAULTS_VERSION,
-        reserved: [0; 3],
+        reserved: Reserved::ZERO,
         maximum_age: maximum_age(args.maximum_age)?,
         entries: PodU16::new(entry_count(&mut entries)?),
     };
