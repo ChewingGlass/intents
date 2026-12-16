@@ -102,7 +102,7 @@ impl Published {
         svm: &LiteSVM,
         documents: &Documents,
         extra_accounts: &[Address],
-        builder_roles: &[u8],
+        builder_roles: &[registry::intent_args::BuilderRole],
         layout: SegmentLayout,
     ) -> Result<Instruction, Failure> {
         let accounts = &self.accounts;
@@ -132,7 +132,8 @@ impl Published {
             bumps: &bumps,
             builder_bumps: &[],
             layout,
-            nested: &[],
+            nested: registry::intent_args::EncodedNestedIntents::NONE,
+            builder_program_data: 0,
         };
         let data = anchor_lang::InstructionData::data(&registry::instruction::BeginIntent { args });
 
@@ -167,11 +168,13 @@ pub fn built_count(plan: &Plan) -> u8 {
 
 /// The role of each account of the plan's instructions, in order. A builder's plan holds the roles
 /// of the builder's own instructions.
-pub fn builder_roles(plan: &Plan) -> Vec<u8> {
+pub fn builder_roles(plan: &Plan) -> Vec<registry::intent_args::BuilderRole> {
     plan.transaction
         .instructions
         .iter()
-        .flat_map(|instruction| instruction.accounts.iter().map(|meta| u8::from(meta.role)))
+        .flat_map(|instruction| {
+            instruction.accounts.iter().map(|meta| registry::intent_args::BuilderRole::new(meta.role))
+        })
         .collect()
 }
 

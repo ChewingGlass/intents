@@ -2,6 +2,7 @@ use anchor_lang::prelude::*;
 use intents_spec::registry::scratch::INTENT_SCRATCH_SEED;
 
 use crate::error::RegistryError;
+use crate::intent_args::{BuilderRole, EncodedNestedIntents};
 use crate::state::index::{ImplementationIndex, InterfaceIndex};
 use crate::state::version::{ImplementationVersion, InterfaceVersion};
 use crate::verify::{self, SegmentLayout};
@@ -29,9 +30,11 @@ pub struct BeginIntent {
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
 pub struct BeginIntentArgs<'a> {
+    /// The intent in its compact binary form (`intents_spec::Intent`).
     pub intent: &'a [u8],
-    pub builder_roles: &'a [u8],
-    /// The interface's outputs, in borsh.
+    /// The role of each account of the built instructions, for a program or a remote recipe.
+    pub builder_roles: &'a [BuilderRole],
+    /// The interface's outputs, each in borsh, in interface order.
     pub outputs: &'a [u8],
     /// The canonical bump of each program address of the implementation, in implementation order, so that each
     /// derives with one hash. The signer's verifier checks offchain that each bump is canonical.
@@ -40,8 +43,9 @@ pub struct BeginIntentArgs<'a> {
     /// builder as `{builder.bumps}`. The builder refuses any bump that is not canonical.
     pub builder_bumps: &'a [u8],
     pub layout: SegmentLayout,
-    /// The witness of each intent output (`verify::nested`).
-    pub nested: &'a [u8],
+    pub nested: EncodedNestedIntents<'a>,
+    /// The program data accounts that end the accounts, which approve the builder's pin.
+    pub builder_program_data: u8,
 }
 
 pub fn begin_intent(ctx: &mut Context<BeginIntent>, args: BeginIntentArgs<'_>) -> Result<()> {

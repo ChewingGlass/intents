@@ -80,12 +80,14 @@ pub struct PlannedLabels {
 }
 
 impl PlannedLabels {
-    /// The `labels` argument of `begin_inner_intent`: the book, then
-    /// each hint as a `u16`. Empty when the plan passes no book.
-    pub fn check_argument(labels: Option<&Self>) -> Vec<u8> {
-        labels.map_or_else(Vec::new, |labels| {
-            labels.book.0.iter().copied().chain(labels.hints.iter().flat_map(|hint| hint.to_le_bytes())).collect()
-        })
+    /// `begin_inner_intent`'s `labels` in borsh: `0`, or `1`, the book, the count of hints and
+    /// each hint.
+    pub fn check_argument(labels: Option<&Self>) -> Result<Vec<u8>, PlanError> {
+        let Some(labels) = labels else { return Ok(vec![0]) };
+        let count = crate::witness::borsh_len(labels.hints.len())?;
+        let hints = labels.hints.iter().flat_map(|hint| hint.to_le_bytes());
+
+        Ok([1].into_iter().chain(labels.book.0).chain(count).chain(hints).collect())
     }
 }
 
@@ -104,7 +106,7 @@ mod tests {
 
         let labels = planned_labels(Some(&book), &names, "transfer 1 of USDC to someone").unwrap();
         assert_eq!(labels.hints, [0]);
-        assert_eq!(PlannedLabels::check_argument(Some(&labels)).len(), 34);
+        assert_eq!(PlannedLabels::check_argument(Some(&labels)).unwrap().len(), 1 + 32 + 4 + 2);
         assert_eq!(planned_labels(Some(&book), &names, "nothing").map(|labels| labels.hints), Some(Vec::new()));
         assert!(planned_labels(None, &names, "USDC").is_none());
     }

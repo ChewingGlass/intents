@@ -14,10 +14,11 @@ use intents_engine::{Chain, Payers, Recipe, Resolution};
 use intents_owner_schemes::{Ed25519, OwnerScheme, OwnerSignature};
 use intents_registry_client::instruction_discriminator;
 use intents_render::{Column, Name, Values};
-use intents_spec::invocation::verify_args::{VerifyArgsView, INNER_SIGNED_TEXT_POLICY, SEGMENT_LAYOUT_LEN};
+use intents_spec::invocation::cursor::ByteCursor;
+use intents_spec::invocation::verify_args::{InnerArgsView, NestedView, VerifyArgsView, INNER_SIGNED_TEXT_POLICY};
 use intents_spec::registry::scope::Scope;
 use intents_spec::wire::DocumentKind;
-use intents_spec::{AccountRole, Address, Intent};
+use intents_spec::{AccountRole, Address, Intent, SpecError};
 
 use crate::registry::{INSTRUCTIONS_SYSVAR, REGISTRY_PROGRAM};
 use crate::{AccountMeta, Instruction, PlanError};
@@ -29,7 +30,6 @@ use super::{
     DecodedVerify, Part, RecipeAccounts, VerifyError, FEE_PAYER, IMPLEMENTATION_VERSION, INTERFACE_VERSION, RENT_PAYER,
 };
 use crate::stated::{stated_message, StatedMessage};
-use crate::witness::decode_witnesses;
 
 /// A call of the registry that holds an intent, decoded from its data and its accounts.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -40,7 +40,7 @@ pub struct LandedCall<'d> {
     rent_cap: u64,
     check_rent_cap: u64,
     expires_at: u64,
-    nested: &'d [u8],
+    nested: NestedView<'d>,
     book: Option<Address>,
     hints: Option<Vec<u16>>,
     /// The scope that a text verifier names. Its account ends the call's accounts, after the
@@ -169,9 +169,7 @@ impl<'d> LandedCall<'d> {
 
     /// Whether a witness of the call holds `intent`.
     pub fn witnesses_intent(&self, intent: &[u8]) -> bool {
-        let witnesses = decode_witnesses(self.nested).map(|nested| nested.witnesses).unwrap_or_default();
-
-        witnesses.iter().any(|witness| witness.intent == intent)
+        self.nested.witnesses.iter().any(|witness| witness.intent == intent)
     }
 
     /// The call with the book and the hints of `parent`, whose witness holds the call's intent. The
@@ -219,20 +217,9 @@ impl<'d> LandedCall<'d> {
     /// text: the program's suffix states it.
     fn check(data: &'d [u8], accounts: Vec<AccountMeta>, kind: CallKind) -> Result<Self, VerifyError> {
         let bad = || VerifyError::BadBeginIntent(0);
-        let mut reader = Reader(data.get(8..).ok_or_else(bad)?);
-        let intent = reader.bytes().ok_or_else(bad)?;
-        let outputs = reader.bytes().ok_or_else(bad)?;
-        let bumps = reader.bytes().ok_or_else(bad)?;
-        let _builder_bumps = reader.bytes().ok_or_else(bad)?;
-        let layout = reader.take(SEGMENT_LAYOUT_LEN).ok_or_else(bad)?;
-        let _chain_len = reader.array::<1>().ok_or_else(bad)?;
-        let _instructions = reader.bytes().ok_or_else(bad)?;
-        let nested = reader.bytes().ok_or_else(bad)?;
-        let labels = match reader.array::<1>().ok_or_else(bad)? {
-            [0] => CheckLabels::default(),
-            [1] => CheckLabels::read(reader.bytes().ok_or_else(bad)?).ok_or_else(bad)?,
-            _ => return Err(bad()),
-        };
+        let mut cursor = ByteCursor::new(data.get(8..).ok_or_else(bad)?, SpecError::Truncated);
+        let args = InnerArgsView::read(&mut cursor).map_err(|_| bad())?;
+        let mut reader = Reader(cursor.rest());
         let mut scope = None;
         let authorization = match kind {
             CallKind::Authorize => Some(authorization(core::mem::take(&mut reader.0)).ok_or_else(bad)?),
@@ -253,15 +240,15 @@ impl<'d> LandedCall<'d> {
         }
 
         Ok(Self {
-            intent,
-            outputs,
-            bumps,
+            intent: args.intent,
+            outputs: args.outputs,
+            bumps: args.bumps,
             rent_cap: 0,
-            check_rent_cap: layout.first_chunk::<8>().map(|bytes| u64::from_le_bytes(*bytes)).ok_or_else(bad)?,
-            expires_at: layout.last_chunk::<8>().map(|bytes| u64::from_le_bytes(*bytes)).ok_or_else(bad)?,
-            nested,
-            book: labels.book,
-            hints: labels.hints,
+            check_rent_cap: args.layout.rent_cap_lamports(),
+            expires_at: args.layout.expires_at(),
+            nested: args.nested,
+            book: args.labels.map(|labels| labels.book),
+            hints: args.labels.map(|labels| labels.entries.iter().map(|entry| entry.get()).collect()),
             scope,
             accounts,
             labeling_accounts: Vec::new(),
@@ -316,25 +303,6 @@ fn check_accounts(accounts: &[Address]) -> Vec<AccountMeta> {
     let meta = |address: &Address| AccountMeta { address: *address, role: AccountRole::Readonly };
 
     core::iter::once(meta(&INSTRUCTIONS_SYSVAR)).chain(accounts.iter().map(meta)).collect()
-}
-
-/// A check's `labels`: the book, then the index of each entry that the message prints.
-#[derive(Default)]
-struct CheckLabels {
-    book: Option<Address>,
-    hints: Option<Vec<u16>>,
-}
-
-impl CheckLabels {
-    fn read(bytes: &[u8]) -> Option<Self> {
-        let (book, hints) = bytes.split_first_chunk::<32>()?;
-        let (hints, rest) = hints.as_chunks::<2>();
-
-        rest.is_empty().then(|| Self {
-            book: Some(Address(*book)),
-            hints: Some(hints.iter().map(|hint| u16::from_le_bytes(*hint)).collect()),
-        })
-    }
 }
 
 /// The owner, the signature, the suffix and the envelope that end an authorization. A registry
@@ -430,7 +398,7 @@ fn render_call<C: Chain>(
         bumps: call.bumps,
         rent_cap: call.rent_cap,
         expires_at: call.expires_at,
-        nested: call.nested,
+        nested: call.nested.clone(),
         segment: 0..1,
         built: 1..1,
         recipe_accounts,
@@ -517,9 +485,9 @@ fn display<C: Chain>(
         .into_iter()
         .chain(display_names.iter().cloned())
         .collect();
-    let nested = decode_witnesses(verify.nested).ok_or_else(bad)?;
+    let nested = &verify.nested;
     let rendering = Rendering { names: &names, column: Column::Display, outputs: &[] };
-    let Witnessed::Rendered(intents) = witness_messages(verify, &nested, chain, rendering)? else { return Err(bad()) };
+    let Witnessed::Rendered(intents) = witness_messages(verify, nested, chain, rendering)? else { return Err(bad()) };
     let StatedMessage::Rendered(stated) = stated_message(&recipe, nested.stated_build, chain, &names, Column::Display)?
     else {
         return Err(bad());

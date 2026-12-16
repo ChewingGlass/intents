@@ -222,6 +222,11 @@ fn ends(end: &LoadedInstruction<'_>, vault: &SpecAddress, scratch: &AccountView)
     payer.address == *vault && named.address.0 == scratch.address().to_bytes()
 }
 
+/// An empty `nested` and no builder program data in `begin_inner_intent`'s data.
+const NO_NESTED_INTENTS: [u8; 5] = [0, 0, 0, 0, 0];
+/// `None` for `begin_inner_intent`'s labels.
+const NO_LABELS: [u8; 1] = [0];
+
 /// `begin_inner_intent`'s data: the stored check's fields, its layout, the indexed instructions,
 /// and the output policy. A stored intent has no witnesses and no labels.
 fn check_data(args: &StoredCheck<'_>, instructions: &[u8]) -> Result<Vec<u8>> {
@@ -244,8 +249,8 @@ fn check_data(args: &StoredCheck<'_>, instructions: &[u8]) -> Result<Vec<u8>> {
         &args.expires_at.to_le_bytes(),
         &[args.chain_len],
         &vec(instructions)?,
-        &vec(&[])?,
-        &[0],
+        &NO_NESTED_INTENTS,
+        &NO_LABELS,
         &[UNCHECKED_OUTPUTS_ALLOWED],
     ]
     .concat())

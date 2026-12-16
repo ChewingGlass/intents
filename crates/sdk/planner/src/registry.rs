@@ -26,7 +26,8 @@ pub(crate) struct BeginIntent<'v> {
     pub(crate) extra_accounts: &'v [Address],
     /// The builder's role of each account of its instructions, in order. A static recipe has none.
     pub(crate) builder_roles: Vec<u8>,
-    /// The interface's outputs, in borsh, which `begin_intent` checks against the implementation.
+    /// The interface's outputs, each in borsh, which `begin_intent` checks against the
+    /// implementation.
     pub(crate) outputs: &'v [u8],
     /// The canonical bump of each program address of the implementation, in implementation order.
     pub(crate) bumps: &'v [u8],
@@ -109,10 +110,8 @@ impl BeginIntent<'_> {
         Ok(Instruction { program: REGISTRY_PROGRAM, accounts, data: self.data(stated_indexes.is_some())? })
     }
 
-    /// The Anchor discriminator, then each argument in borsh: the intent, the builder roles, and the
-    /// outputs as a `u32` length and the bytes, then the layout: the rent cap, the count of guarded
-    /// accounts, the count of built instructions, the asserted flag, and the expiry, then the
-    /// witnesses as a `Vec<u8>`. The witnesses are their count, then each one, or nothing.
+    /// The Anchor discriminator, then the registry's `BeginIntentArgs` in borsh, which
+    /// `intents_spec::invocation::verify_args` reads back.
     fn data(&self, stated: bool) -> Result<Vec<u8>, PlanError> {
         let length = |bytes: &[u8]| u32::try_from(bytes.len()).map_err(|_| PlanError::too_long(bytes.len()));
         let discriminator = begin_intent_discriminator();
@@ -121,8 +120,7 @@ impl BeginIntent<'_> {
             used: self.guarded.len(),
             max: usize::from(u8::MAX),
         })?;
-        let nested = nested(self.witnesses, stated, self.stated_build)?;
-        let nested = with_program_data(nested, self.program_data.len())?;
+        let nested = nested(self.witnesses, stated.then_some(self.stated_build), self.program_data.len())?;
 
         Ok([
             &discriminator[..],
@@ -139,26 +137,10 @@ impl BeginIntent<'_> {
             &self.rent_cap.to_le_bytes(),
             &[guarded, self.counts.built, u8::from(self.counts.asserted)],
             &self.expires_at.to_le_bytes(),
-            &length(&nested)?.to_le_bytes(),
             &nested,
         ]
         .concat())
     }
-}
-
-fn with_program_data(nested: Vec<u8>, count: usize) -> Result<Vec<u8>, PlanError> {
-    if count == 0 {
-        return Ok(nested);
-    }
-
-    let count = u8::try_from(count).map_err(|_| PlanError::DoesNotFit {
-        limit: Limit::Accounts,
-        used: count,
-        max: usize::from(u8::MAX),
-    })?;
-    let marker = intents_spec::invocation::verify_args::BUILDER_PIN_ACCOUNTS;
-
-    Ok([marker.as_slice(), &[count], &nested].concat())
 }
 
 /// `end_intent`: the fee payer, which takes the scratch account's rent back, the scratch account, and
@@ -184,22 +166,30 @@ pub(crate) fn scratch_address(payer: &Address) -> Result<Address, PlanError> {
     intents_registry_client::scratch_address(payer).map_err(|_| PlanError::NoRegistryAddress)
 }
 
-/// The nested intents as `begin_intent` takes them, the registry's `NestedArgsV1` in borsh: the
-/// witnesses as a `Vec`, then an option of the stated intent's build. Nothing when there are
-/// neither.
-pub(crate) fn nested(witnesses: &[PlannedWitness], stated: bool, stated_build: &[u8]) -> Result<Vec<u8>, PlanError> {
-    if witnesses.is_empty() && !stated {
-        return Ok(Vec::new());
-    }
-
+/// The registry's `nested` and `builder_program_data` in borsh. `nested` is empty with no
+/// witness and no stated intent. `stated_build` is already a borsh `Vec<u8>`.
+pub(crate) fn nested(
+    witnesses: &[PlannedWitness],
+    stated_build: Option<&[u8]>,
+    program_data: usize,
+) -> Result<Vec<u8>, PlanError> {
     let witness_bytes: Vec<u8> = witnesses.iter().flat_map(|witness| witness.bytes.iter().copied()).collect();
-    // The planner's stated build is already a borsh `Vec<u8>`.
-    let stated = match stated {
-        false => vec![0],
-        true => [&[1][..], stated_build].concat(),
+    let stated = match stated_build {
+        None => vec![0],
+        Some(build) => [&[1][..], build].concat(),
+    };
+    let program_data = u8::try_from(program_data).map_err(|_| PlanError::DoesNotFit {
+        limit: Limit::Accounts,
+        used: program_data,
+        max: usize::from(u8::MAX),
+    })?;
+
+    let nested = match witnesses.is_empty() && stated_build.is_none() {
+        true => Vec::new(),
+        false => [&borsh_len(witnesses.len())?[..], &witness_bytes, &stated].concat(),
     };
 
-    Ok([&borsh_len(witnesses.len())?[..], &witness_bytes, &stated].concat())
+    Ok([&borsh_len(nested.len())?[..], &nested, &[program_data]].concat())
 }
 
 /// The interface index and the implementation index of the stated intent, whose approval

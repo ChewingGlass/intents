@@ -127,6 +127,9 @@ fn requested(system: Address) -> Value {
 }
 
 /// The plan that the service checks: `begin_intent`, then the transfer from the system wallet.
+/// An empty `nested` and no builder program data.
+const NO_NESTED_INTENT: [u8; 5] = [0; 5];
+
 fn plan(intent: &[u8], versions: VersionAddresses, system: Address, text: &str) -> Plan {
     let data = [
         instruction_discriminator("begin_intent").as_slice(),
@@ -136,7 +139,7 @@ fn plan(intent: &[u8], versions: VersionAddresses, system: Address, text: &str) 
         &RENT_CAP.to_le_bytes(),
         &[0, 1, 0],
         &EXPIRES_AT.to_le_bytes(),
-        &[0; 4],
+        &NO_NESTED_INTENT,
     ]
     .concat();
     let readonly = |address| AccountMeta { address, role: AccountRole::Readonly };

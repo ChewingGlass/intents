@@ -8,11 +8,9 @@
 //! implementation's account table in order, for a program
 //! recipe the accounts of the builder's last `MoreAccounts` round, then the guarded accounts.
 //!
-//! The data is the intent in binary form, the builder's role of each account of its instructions
-//! for a program recipe, the interface's outputs, the bump of each program address of the implementation,
-//! the bumps of a builder's program addresses, and the [`SegmentLayout`]. A static recipe holds
-//! no roles, because `begin_intent` builds its instructions itself. A remote recipe holds the roles
-//! that its endpoint stated, and [`remote_recipe`] checks what holds for any instructions.
+//! The data is [`BeginIntentArgs`]. A static recipe holds no builder roles, because `begin_intent`
+//! builds its instructions itself. A remote recipe holds the roles that its endpoint stated, and
+//! [`remote_recipe`] checks what holds for any instructions.
 //!
 //! The outputs and the counts of the layout are what a signer reads to render the message and to
 //! find the segment, so `begin_intent` refuses any that differ from what it derives. An intent
@@ -68,6 +66,7 @@ pub struct SegmentLayout {
     pub rent_cap: u64,
     /// The guarded accounts, which end the accounts of the instruction.
     pub guarded_accounts: u8,
+    /// The instructions after the begin call that it checks.
     pub built: u8,
     /// Whether the begin call writes guards that `end_intent` evaluates. It must be the intent's
     /// `assertions` option.
@@ -83,7 +82,7 @@ pub fn begin_intent(
     passed: &[AccountView],
     args: BeginIntentArgs<'_>,
 ) -> Result<()> {
-    let witnesses = nested::Witnesses::split(passed, args.nested, None)?;
+    let witnesses = nested::Witnesses::split(passed, args.nested, args.builder_program_data, None)?;
     let passed = witnesses.own;
     let sysvar = &accounts.instructions;
     position::check_top_level(sysvar)?;

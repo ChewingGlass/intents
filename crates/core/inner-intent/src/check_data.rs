@@ -1,6 +1,8 @@
 use core::ops::Range;
 
-use intents_spec::invocation::verify_args::{SegmentLayoutView, SEGMENT_LAYOUT_LEN};
+use intents_spec::invocation::cursor::ByteCursor;
+use intents_spec::invocation::verify_args::{skip_nested, LabelHintsView, SegmentLayoutView, SEGMENT_LAYOUT_LEN};
+use intents_spec::SpecError;
 
 use crate::InnerError;
 
@@ -18,8 +20,8 @@ pub(crate) struct CheckData<'a> {
 
 impl<'a> CheckData<'a> {
     /// The intent, the outputs, the bumps, and the builder's bumps, each a `Vec<u8>`, then the
-    /// layout, `chain_len`, the instructions, the witnesses of the intent outputs, which only the
-    /// registry reads, and the labels: the book, then the hints. The output policy that ends the
+    /// layout, `chain_len`, the instructions, the nested intents, which only the registry reads,
+    /// and the labels: the book, then the hints. The output policy that ends the
     /// registry's arguments is not part of it, because the calling program adds it.
     pub(crate) fn read(check: &'a [u8]) -> Result<Self, InnerError> {
         let mut reader = Reader { bytes: check, at: 8 };
@@ -34,14 +36,15 @@ impl<'a> CheckData<'a> {
         layout.asserted().ok_or(InnerError::BadData)?;
         let [chain_len] = *reader.take(1)?.first_chunk::<1>().ok_or(InnerError::BadData)?;
         let instructions = reader.vec()?;
-        reader.vec()?;
-        let book = match reader.take(1)? {
-            [0] => None,
-            [1] => Some(*reader.vec()?.first_chunk::<32>().ok_or(InnerError::BadData)?),
-            _ => return Err(InnerError::BadData),
+        let mut cursor =
+            ByteCursor::new(reader.bytes.get(reader.at..).ok_or(InnerError::BadData)?, SpecError::Truncated);
+        skip_nested(&mut cursor).map_err(|_| InnerError::BadData)?;
+        let labels = match cursor.option_tag().map_err(|_| InnerError::BadData)? {
+            true => Some(LabelHintsView::read(&mut cursor).map_err(|_| InnerError::BadData)?),
+            false => None,
         };
 
-        if reader.at != check.len() {
+        if !cursor.rest().is_empty() {
             return Err(InnerError::BadData);
         }
 
@@ -52,7 +55,7 @@ impl<'a> CheckData<'a> {
             chain_len: usize::from(chain_len),
             guarded: usize::from(layout.guarded()),
             instructions,
-            book,
+            book: labels.map(|labels| labels.book.0),
         })
     }
 

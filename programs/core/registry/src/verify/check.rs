@@ -30,6 +30,7 @@ use intents_vector_text::{vector_rent_block, MessageAge, MessageWindow};
 
 use crate::error::RegistryError;
 use crate::instructions::{BeginInnerIntent, BeginInnerIntentArgs};
+use crate::intent_args::LabelHints;
 use crate::state::organization::OrganizationV1;
 use crate::state::scratch::{scratch_address, NewScratch, PdaScratch, ScratchContents};
 use crate::state::{owned_data, spec_address};
@@ -148,7 +149,7 @@ fn checked_part<'a>(
         scope.as_ref().map(|scope| scope.header.guard()).transpose().map_err(|_| RegistryError::InvalidScope)?;
     let guard = GuardSpan::split(scoped.passed, target.flatten(), scoped.scope, signed.as_ref())?;
     let payers = CheckPayers::from_accounts(accounts);
-    let witnesses = Witnesses::split(guard.remaining, args.nested, scope.as_ref())?;
+    let witnesses = Witnesses::split(guard.remaining, args.nested, args.builder_program_data, scope.as_ref())?;
     let payers = payers.borrow();
     let Checked { recipe, guards, tracked } =
         checked(&witnesses, args, &versions, payers, accounts, guard.inputs.as_ref())?;
@@ -180,7 +181,7 @@ fn render_part(
     // The signer's labels come first, so that they win over a derived name. They apply to every
     // message of the intent, nested ones included, as the planner renders them.
     let label_owner = args.unchecked_outputs.signed_text().map(|signed| spec_address(&signed.label_owner));
-    let labeled: Vec<Name> = book_names(&chain, args.labels.unwrap_or_default(), recipe, label_owner)?
+    let labeled: Vec<Name> = book_names(&chain, args.labels.as_ref(), recipe, label_owner)?
         .into_iter()
         .chain(names(recipe, &chain)?)
         .collect();
@@ -259,20 +260,14 @@ fn names(recipe: &Recipe<'_>, chain: &PassedAccounts<'_>) -> Result<Vec<Name>> {
     values.own_names().map_err(not_rendered)
 }
 
-/// The label hints carry the signer's book address and the index of each entry.
 fn book_names(
     chain: &PassedAccounts<'_>,
-    labels: &[u8],
+    labels: Option<&LabelHints<'_>>,
     recipe: &Recipe<'_>,
     label_owner: Option<SpecAddress>,
 ) -> Result<Vec<Name>> {
-    let Some((book, hints)) = labels.split_first_chunk::<32>() else {
-        require!(labels.is_empty(), RegistryError::WrongLabelHint);
-        return Ok(Vec::new());
-    };
-
-    let (hints, rest) = hints.as_chunks::<2>();
-    require!(rest.is_empty(), RegistryError::WrongLabelHint);
+    let Some(LabelHints { book, entries: hints }) = labels else { return Ok(Vec::new()) };
+    let book = book.as_array();
 
     let owner = match label_owner {
         Some(owner) => {
@@ -298,7 +293,7 @@ fn book_names(
     let hinted = hints
         .iter()
         .map(|hint| {
-            let entry = entries.get(usize::from(u16::from_le_bytes(*hint))).ok_or(RegistryError::WrongLabelHint)?;
+            let entry = entries.get(hint.position()).ok_or(RegistryError::WrongLabelHint)?;
             let label = entry.label().map_err(|_| RegistryError::WrongAccount)?;
 
             Ok(Name { address: entry.address, label: label.to_owned(), source: NameSource::SignersBook { owner } })

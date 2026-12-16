@@ -6,11 +6,11 @@ use crate::labels::book_names;
 use crate::plan::organization;
 use crate::shielded::{self};
 use crate::stated::{stated_message, StatedMessage};
-use crate::witness::{decode_witnesses, DecodedWitness};
 use crate::PlanError;
 use intents_engine::{intent_output, CheckedBy};
 use intents_render::{intent_outputs, Column, MessagePart, Name, NameSource, NestedChecks, Publisher, Values};
 use intents_spec::builder::IndexedInstructions;
+use intents_spec::invocation::verify_args::{NestedView, WitnessView};
 
 use super::decode::{account, document};
 use super::{
@@ -104,10 +104,10 @@ pub(super) fn part<C: Chain>(
     }
 
     let names = labeled.names(chain, &recipe)?;
-    let nested = decode_witnesses(verify.nested).ok_or(VerifyError::BadBeginIntent(verify.position))?;
+    let nested = &verify.nested;
     let expected = intent_outputs(&recipe, verify.outputs).map_err(PlanError::from)?;
     let rendering = Rendering { names: &names, column: labeled.column, outputs: &expected };
-    let intents = match witness_messages(verify, &nested, chain, rendering)? {
+    let intents = match witness_messages(verify, nested, chain, rendering)? {
         Witnessed::Missing(addresses) => return Ok(Part::Missing(addresses)),
         Witnessed::Rendered(messages) => messages,
     };
@@ -178,7 +178,7 @@ struct WitnessRendering<'n> {
 /// documents and accounts.
 pub(super) fn witness_messages<C: Chain>(
     verify: &DecodedVerify<'_>,
-    nested: &crate::witness::DecodedNested<'_>,
+    nested: &NestedView<'_>,
     chain: &C,
     rendering: Rendering<'_>,
 ) -> Result<Witnessed, VerifyError> {
@@ -188,7 +188,7 @@ pub(super) fn witness_messages<C: Chain>(
     let mut messages = Vec::new();
 
     for (at, witness) in nested.witnesses.iter().enumerate() {
-        let (own, tail) = witnesses.split_at_checked(witness.accounts_len).ok_or_else(bad)?;
+        let (own, tail) = witnesses.split_at_checked(usize::from(witness.accounts_len)).ok_or_else(bad)?;
         witnesses = tail;
         let checks = match (rendering.column, rendering.outputs.get(at)) {
             (Column::Display, _) => NestedChecks::Own,
@@ -210,10 +210,11 @@ pub(super) fn witness_messages<C: Chain>(
 
 fn witness_accounts<'a>(
     accounts: &'a [crate::AccountMeta],
-    nested: &crate::witness::DecodedNested<'_>,
+    nested: &NestedView<'_>,
 ) -> Option<&'a [crate::AccountMeta]> {
-    let total: usize = nested.witnesses.iter().map(|witness| witness.accounts_len).sum();
-    let end = accounts.len().checked_sub(nested.stated_accounts())?;
+    let total: usize = nested.witnesses.iter().map(|witness| usize::from(witness.accounts_len)).sum();
+    let end =
+        accounts.len().checked_sub(nested.stated_indexes())?.checked_sub(usize::from(nested.builder_program_data))?;
 
     accounts.get(end.checked_sub(total)?..end)
 }
@@ -227,17 +228,19 @@ pub struct WitnessedRequest<'a> {
 pub fn witnessed_requests(instruction: &crate::Instruction) -> Result<Vec<WitnessedRequest<'_>>, VerifyError> {
     let bad = || VerifyError::BadBeginIntent(0);
     let args = intents_spec::invocation::verify_args::VerifyArgsView::parse(&instruction.data).map_err(|_| bad())?;
-    let nested = decode_witnesses(args.nested).ok_or_else(bad)?;
+    let nested = args.nested;
     let mut accounts = witness_accounts(&instruction.accounts, &nested).ok_or_else(bad)?;
 
     nested
         .witnesses
         .into_iter()
         .map(|witness| {
-            let (own, tail) = accounts.split_at_checked(witness.accounts_len).ok_or_else(bad)?;
+            let (own, tail) = accounts.split_at_checked(usize::from(witness.accounts_len)).ok_or_else(bad)?;
             accounts = tail;
-            let rent_payer =
-                own.get(WITNESS_FIXED_ACCOUNTS.saturating_add(witness.rent_payer)).ok_or_else(bad)?.address;
+            let rent_payer = own
+                .get(WITNESS_FIXED_ACCOUNTS.saturating_add(usize::from(witness.rent_payer)))
+                .ok_or_else(bad)?
+                .address;
 
             Ok(WitnessedRequest { intent: witness.intent, rent_payer })
         })
@@ -252,7 +255,7 @@ const WITNESS_FIXED_ACCOUNTS: usize = 4;
 /// What checks a witness's instructions when they run: the witness itself when its intent output
 /// binds it, or else nothing. `begin_intent` refuses an output that binds neither.
 fn witness_checks(
-    witness: &DecodedWitness<'_>,
+    witness: &WitnessView<'_>,
     accounts: &[crate::AccountMeta],
     output: &[u8; 32],
     position: usize,
@@ -286,7 +289,7 @@ fn witness_checks(
 }
 
 fn witness_message<C: Chain>(
-    witness: &DecodedWitness<'_>,
+    witness: &WitnessView<'_>,
     accounts: &[crate::AccountMeta],
     chain: &C,
     position: usize,
@@ -294,7 +297,7 @@ fn witness_message<C: Chain>(
 ) -> Result<Witnessed, VerifyError> {
     let address =
         |index: usize| accounts.get(index).map(|meta| meta.address).ok_or(VerifyError::BadBeginIntent(position));
-    let rent_payer = address(WITNESS_FIXED_ACCOUNTS.saturating_add(witness.rent_payer))?;
+    let rent_payer = address(WITNESS_FIXED_ACCOUNTS.saturating_add(usize::from(witness.rent_payer)))?;
     let payers = Payers { fee: &rent_payer, rent: &rent_payer };
     let own = WitnessedIntent { intent: witness.intent, outputs: witness.outputs };
 

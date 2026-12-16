@@ -64,7 +64,9 @@ mod tests {
     fn begin_intent(rent_cap: u64) -> Instruction {
         let empty = 0u32.to_le_bytes();
         let layout = [&rent_cap.to_le_bytes()[..], &[0; 11]].concat();
-        let data = [&instruction_discriminator("begin_intent")[..], &empty.repeat(5), &layout, &empty].concat();
+        let no_nested_intent = [0; 5];
+        let data =
+            [&instruction_discriminator("begin_intent")[..], &empty.repeat(5), &layout, &no_nested_intent].concat();
 
         Instruction { program: REGISTRY_PROGRAM, accounts: Vec::new(), data }
     }

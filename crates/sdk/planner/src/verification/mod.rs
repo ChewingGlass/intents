@@ -11,6 +11,7 @@
 
 use core::ops::Range;
 
+use intents_spec::invocation::verify_args::NestedView;
 use intents_spec::Address;
 
 use crate::shielded::ShieldedSpend;
@@ -91,7 +92,7 @@ struct DecodedVerify<'t> {
     rent_cap: u64,
     expires_at: u64,
     /// The witnesses of the intent outputs, whose accounts end the instruction's accounts.
-    nested: &'t [u8],
+    nested: NestedView<'t>,
     segment: Range<usize>,
     built: Range<usize>,
     recipe_accounts: RecipeAccounts,

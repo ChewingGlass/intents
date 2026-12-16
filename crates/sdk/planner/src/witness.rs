@@ -420,91 +420,6 @@ pub(crate) fn message_form_hash(instructions: &[Instruction]) -> Result<[u8; 32]
     Ok(hasher.finalize().into())
 }
 
-/// A witness as `begin_intent` holds it, before its accounts are sliced.
-pub(crate) struct DecodedWitness<'d> {
-    pub(crate) accounts_len: usize,
-    pub(crate) rent_payer: usize,
-    pub(crate) intent: &'d [u8],
-    pub(crate) outputs: &'d [u8],
-    /// The stored instructions, indexed into the accounts after the two indexes and two versions.
-    pub(crate) instructions: &'d [u8],
-}
-
-/// `begin_intent`'s nested intents: each witness, then the stated intent's build as a borsh
-/// `Vec<u8>`, whose two indexes end the accounts.
-pub(crate) struct DecodedNested<'d> {
-    pub(crate) witnesses: Vec<DecodedWitness<'d>>,
-    pub(crate) stated_build: Option<&'d [u8]>,
-}
-
-impl DecodedNested<'_> {
-    /// The stated intent's interface index and implementation index.
-    pub(crate) fn stated_accounts(&self) -> usize {
-        match self.stated_build {
-            None => 0,
-            Some(_) => 2,
-        }
-    }
-}
-
-/// Reads the registry's `NestedArgsV1`: the witnesses, then an option of the stated intent's
-/// build. Empty `nested` holds neither.
-pub(crate) fn decode_witnesses(nested: &[u8]) -> Option<DecodedNested<'_>> {
-    if nested.is_empty() {
-        return Some(DecodedNested { witnesses: Vec::new(), stated_build: None });
-    }
-
-    let mut rest = nested;
-    let witnesses = (0..take_len(&mut rest)?).map(|_| decode_witness(&mut rest)).collect::<Option<Vec<_>>>()?;
-
-    match rest {
-        [0] => Some(DecodedNested { witnesses, stated_build: None }),
-        [1, build @ ..] => {
-            let mut tail = build;
-            take_vec(&mut tail)?;
-
-            tail.is_empty().then_some(DecodedNested { witnesses, stated_build: Some(build) })
-        }
-        _ => None,
-    }
-}
-
-/// The header and five `Vec<u8>` of one witness.
-fn decode_witness<'d>(rest: &mut &'d [u8]) -> Option<DecodedWitness<'d>> {
-    let ([accounts_len, _chain_len, rent_payer], tail) =
-        rest.split_first_chunk::<3>().map(|(header, tail)| (*header, tail))?;
-    *rest = tail;
-    let intent = take_vec(rest)?;
-    let outputs = take_vec(rest)?;
-    (0..2).try_for_each(|_| take_vec(rest).map(drop))?;
-    let instructions = take_vec(rest)?;
-
-    Some(DecodedWitness {
-        accounts_len: usize::from(accounts_len),
-        rent_payer: usize::from(rent_payer),
-        intent,
-        outputs,
-        instructions,
-    })
-}
-
-/// The `u32` length of a borsh `Vec` from the front of `rest`.
-fn take_len(rest: &mut &[u8]) -> Option<u32> {
-    let (len, tail) = rest.split_first_chunk::<4>()?;
-    *rest = tail;
-
-    Some(u32::from_le_bytes(*len))
-}
-
-/// A borsh `Vec<u8>` from the front of `rest`.
-fn take_vec<'d>(rest: &mut &'d [u8]) -> Option<&'d [u8]> {
-    let len = usize::try_from(take_len(rest)?).ok()?;
-    let (bytes, tail) = rest.split_at_checked(len)?;
-    *rest = tail;
-
-    Some(bytes)
-}
-
 #[cfg(test)]
 mod tests {
     use intents_spec::invocation::verify_args::{VerifyArgsView, DISCRIMINATOR_LEN, SEGMENT_LAYOUT_LEN};
@@ -526,43 +441,45 @@ mod tests {
         let empty = [0u8; 4];
         let fields = [&[0; DISCRIMINATOR_LEN][..], &empty, &empty, &empty, &empty, &empty, &[0; SEGMENT_LAYOUT_LEN]];
 
-        [&fields.concat()[..], &prefixed(nested).unwrap()].concat()
+        [&fields.concat()[..], nested].concat()
     }
 
     /// What the planner writes, the planner's verifier and `VerifyArgsView` read back. The registry
-    /// reads the same bytes as `NestedArgsV1` (`programs/core/registry/src/verify/nested.rs`).
+    /// reads the same bytes as `BeginIntentArgs` (`programs/core/registry/src/intent_args.rs`).
     #[test]
     fn written_witnesses_read_back() {
         let first = witness_bytes([9, 0, 3], [b"first", b"", b"", b"", b"ix"]);
         let lone = witness_bytes([5, 2, 1], [b"lone", b"o", b"b", b"bb", b"ix"]);
         let build = prefixed(b"build").unwrap();
         let witnesses = [planned(first.unwrap()), planned(lone.unwrap())];
-        let nested = crate::registry::nested(&witnesses, true, &build).unwrap();
+        let nested = crate::registry::nested(&witnesses, Some(&build), 1).unwrap();
+        let data = verify_data(&nested);
+        let args = VerifyArgsView::parse(&data).unwrap();
 
-        let decoded = decode_witnesses(&nested).unwrap();
-        let read: Vec<_> = decoded
+        let read: Vec<_> = args
+            .nested
             .witnesses
             .iter()
             .map(|witness| (witness.accounts_len, witness.rent_payer, witness.intent))
             .collect();
         assert_eq!(read, [(9, 3, &b"first"[..]), (5, 1, &b"lone"[..])]);
-        assert_eq!(decoded.stated_build, Some(build.as_slice()));
-
-        let data = verify_data(&nested);
-        assert_eq!(VerifyArgsView::parse(&data).unwrap().witness_accounts(), Ok(9 + 5 + 2));
-        assert!(decode_witnesses(&[nested.as_slice(), &[0]].concat()).is_none());
+        assert_eq!(args.nested.witnesses[1].outputs, b"o");
+        assert_eq!(args.nested.stated_build, Some(build.as_slice()));
+        assert_eq!(args.nested.accounts(), Ok(9 + 5 + 2 + 1));
+        assert!(VerifyArgsView::parse(&[data.as_slice(), &[0]].concat()).is_err());
     }
 
     #[test]
-    fn no_witness_and_no_stated_intent_write_nothing() {
-        let nested = crate::registry::nested(&[], false, b"ignored").unwrap();
-        assert!(nested.is_empty());
-        assert!(decode_witnesses(&nested).unwrap().witnesses.is_empty());
+    fn no_witness_and_no_stated_intent_hold_no_account() {
+        let data = verify_data(&crate::registry::nested(&[], None, 0).unwrap());
+        let args = VerifyArgsView::parse(&data).unwrap();
+        assert!(args.nested.witnesses.is_empty());
+        assert_eq!(args.nested.accounts(), Ok(0));
 
         let lone = witness_bytes([5, 0, 0], [b"lone", b"", b"", b"", b""]).unwrap();
-        let nested = crate::registry::nested(&[planned(lone)], false, b"ignored").unwrap();
-        assert_eq!(nested.last(), Some(&0));
-        assert_eq!(decode_witnesses(&nested).unwrap().stated_build, None);
-        assert_eq!(VerifyArgsView::parse(&verify_data(&nested)).unwrap().witness_accounts(), Ok(5));
+        let data = verify_data(&crate::registry::nested(&[planned(lone)], None, 0).unwrap());
+        let args = VerifyArgsView::parse(&data).unwrap();
+        assert_eq!(args.nested.stated_build, None);
+        assert_eq!(args.nested.accounts(), Ok(5));
     }
 }

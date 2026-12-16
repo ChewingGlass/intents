@@ -13,10 +13,14 @@ use intents_spec::builder::pin::BuilderPin;
 use intents_spec::chain::loader::program_data_slot;
 use intents_spec::invocation::verify_args::VerifyArgsView;
 use intents_spec::wire::{PodU16, SemverV1};
+use intents_spec::AccountRole;
+use registry::intent_args::BuilderRole;
 use registry::RegistryError;
 
 use crate::intents::{builder_roles, built_count, publish_transfer, spec_address, unguarded, with_verify, Published};
 use crate::svm::{failure, funded, send, send_plan, svm, units_consumed, Failure, SOL};
+
+const WRITABLE_SIGNER: BuilderRole = BuilderRole::new(AccountRole::WritableSigner);
 
 const IMPLEMENTATION: &str = include_str!("../../../../testing/test-builder/fixtures/test-builder-transfer.json");
 
@@ -61,7 +65,12 @@ fn plan_and_verify(setup: &Setup, amount: u64, extra: bool) -> Result<Plan, Fail
 }
 
 /// `plan_and_verify`, with `roles` in place of the builder's roles in `begin_intent` when set.
-fn plan_and_verify_with_roles(setup: &Setup, amount: u64, extra: bool, roles: Option<&[u8]>) -> Result<Plan, Failure> {
+fn plan_and_verify_with_roles(
+    setup: &Setup,
+    amount: u64,
+    extra: bool,
+    roles: Option<&[BuilderRole]>,
+) -> Result<Plan, Failure> {
     let planned = setup.published.compile(
         &intent(setup, amount, r#"{ "assertions": false, "verifyIntent": false }"#),
         &setup.fee_payer.pubkey(),
@@ -77,7 +86,7 @@ fn plan_and_verify_with_roles(setup: &Setup, amount: u64, extra: bool, roles: Op
     }
 
     let extra_accounts = if extra { vec![test_builder::EXTRA_ACCOUNT] } else { Vec::new() };
-    let roles = roles.map_or_else(|| builder_roles(&plan), <[u8]>::to_vec);
+    let roles = roles.map_or_else(|| builder_roles(&plan), <[BuilderRole]>::to_vec);
     let layout = unguarded(&setup.svm, built_count(&plan), 0);
     let verify = setup.published.verify_instruction(&setup.svm, &verified, &extra_accounts, &roles, layout)?;
 
@@ -89,8 +98,8 @@ fn plan_and_verify_with_roles(setup: &Setup, amount: u64, extra: bool, roles: Op
 #[test]
 fn refuses_builder_roles_that_the_builder_did_not_write() {
     let mut setup = setup().unwrap();
-    let lying = plan_and_verify_with_roles(&setup, 2 * SOL, true, Some(&[3, 3])).unwrap();
-    let short = plan_and_verify_with_roles(&setup, 2 * SOL, true, Some(&[3])).unwrap();
+    let lying = plan_and_verify_with_roles(&setup, 2 * SOL, true, Some(&[WRITABLE_SIGNER, WRITABLE_SIGNER])).unwrap();
+    let short = plan_and_verify_with_roles(&setup, 2 * SOL, true, Some(&[WRITABLE_SIGNER])).unwrap();
     let signers = [&setup.fee_payer, &setup.from];
 
     let failed = send_plan(&mut setup.svm, &lying, &signers).unwrap_err();
@@ -217,7 +226,7 @@ fn an_approved_builder_pin_checks_the_deployment_before_the_builder_runs() {
     let accepted = prepare_verified(&setup, SOL).unwrap();
     let begin = &accepted.transaction.instructions[accepted.intents[0].verify.unwrap()];
     assert_eq!(begin.accounts.last().unwrap().address, program_data);
-    assert_eq!(VerifyArgsView::parse(&begin.data).unwrap().witness_accounts(), Ok(1));
+    assert_eq!(VerifyArgsView::parse(&begin.data).unwrap().nested.accounts(), Ok(1));
     let inner = CheckCall::from_plan(&accepted, &[], &spec_address(&setup.from.pubkey())).unwrap();
     assert_eq!(inner.accounts.last().unwrap().address, program_data);
     send_plan(&mut setup.svm, &accepted, &signers).unwrap();

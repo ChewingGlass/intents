@@ -12,6 +12,7 @@ use anchor_lang::prelude::*;
 mod builder;
 mod error;
 pub mod instructions;
+pub mod intent_args;
 mod limits;
 pub mod state;
 mod verify;

@@ -8,8 +8,8 @@
 //!
 //! A stated intent input is checked in `stated.rs`.
 //!
-//! The data is [`NestedArgsV1`] in borsh, or empty for none. Each witness's accounts end the
-//! instruction's accounts, in the same order. The stated intent's two indexes follow them. A
+//! The data is [`EncodedNestedIntents`]. Each witness's accounts end the instruction's accounts, in the same
+//! order. The stated intent's two indexes follow them. A
 //! stated intent's versions are among the recipe's accounts. A witness or a stated intent cannot
 //! hold an intent of its own.
 
@@ -17,13 +17,12 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
-use anchor_lang::{wincode, BORSH_CONFIG};
 use intents_engine::{intent_output, message_form, CheckedBy, Payers, Recipe};
 use intents_render::{intent_outputs, Column, MessagePart, Name, NestedChecks, Values};
 use intents_spec::builder::IndexedInstructions;
-use intents_spec::invocation::verify_args::BuilderPinAccounts;
 
 use crate::error::RegistryError;
+use crate::intent_args::{EncodedNestedIntents, StatedArgsV1, WitnessArgsV1};
 use crate::state::spec_address;
 use crate::verify::chain::PassedAccounts;
 use crate::verify::check::{not_rendered, publisher};
@@ -34,63 +33,20 @@ use crate::verify::stated::{Stated, StatedText};
 use crate::verify::{refused, resolve};
 use intents_spec::registry::scope::Scope;
 
-/// `nested` of the begin calls.
-#[derive(AnchorDeserialize)]
-#[cfg_attr(test, derive(AnchorSerialize))]
-struct NestedArgsV1<'a> {
-    /// Each witness, in the order of the intent outputs.
-    witnesses: Vec<WitnessArgsV1<'a>>,
-    stated: Option<StatedArgsV1<'a>>,
+/// The stated build behind its 4-byte length, because the builder reads `{builder.intent}` as a
+/// borsh `Vec<u8>`. Empty with no stated intent.
+fn stated_build(stated: Option<StatedArgsV1<'_>>) -> Result<Vec<u8>> {
+    let Some(stated) = stated else { return Ok(Vec::new()) };
+    let len = u32::try_from(stated.build.len()).map_err(|_| RegistryError::WrongWitness)?;
+
+    Ok([&len.to_le_bytes()[..], stated.build].concat())
 }
 
-/// A witness. Its accounts are the two indexes, the two versions, the implementation's table and a
-/// builder's last round (`chain_len`), then any other account that its instructions or its message
-/// name. `rent_payer` and the instructions index the accounts after the versions.
-#[derive(AnchorDeserialize)]
-#[cfg_attr(test, derive(AnchorSerialize))]
-struct WitnessArgsV1<'a> {
-    accounts_len: u8,
-    chain_len: u8,
-    rent_payer: u8,
-    intent: &'a [u8],
-    outputs: &'a [u8],
-    bumps: &'a [u8],
-    builder_bumps: &'a [u8],
-    instructions: &'a [u8],
-}
-
-#[derive(AnchorDeserialize)]
-#[cfg_attr(test, derive(AnchorSerialize))]
-struct StatedArgsV1<'a> {
-    /// The build that the recipe's builder checks.
-    build: &'a [u8],
-}
-
-impl<'a> NestedArgsV1<'a> {
-    /// The whole of `nested` must be the arguments.
-    fn parse(nested: &'a [u8]) -> Result<Self> {
-        if nested.is_empty() {
-            return Ok(Self { witnesses: Vec::new(), stated: None });
-        }
-
-        wincode::config::deserialize_exact(nested, BORSH_CONFIG).map_err(|_| RegistryError::WrongWitness.into())
-    }
-
-    /// The stated intent's interface index and implementation index, or none.
-    fn stated_indexes(&self) -> usize {
-        match self.stated {
-            None => 0,
-            Some(_) => 2,
-        }
-    }
-
-    /// The stated build behind its 4-byte length, because the builder reads `{builder.intent}` as a
-    /// borsh `Vec<u8>`. Empty with no stated intent.
-    fn stated_build(&self) -> Result<Vec<u8>> {
-        let Some(stated) = &self.stated else { return Ok(Vec::new()) };
-        let len = u32::try_from(stated.build.len()).map_err(|_| RegistryError::WrongWitness)?;
-
-        Ok([&len.to_le_bytes()[..], stated.build].concat())
+/// The stated intent's interface index and implementation index, or none.
+fn stated_indexes(stated: Option<StatedArgsV1<'_>>) -> usize {
+    match stated {
+        None => 0,
+        Some(_) => 2,
     }
 }
 
@@ -111,22 +67,24 @@ pub struct Witnesses<'a> {
 }
 
 impl<'a> Witnesses<'a> {
-    pub fn split(passed: &'a [AccountView], nested: &'a [u8], scope: Option<&'a Scope<'a>>) -> Result<Self> {
-        let BuilderPinAccounts { count, nested } =
-            BuilderPinAccounts::parse(nested).ok_or(RegistryError::WrongWitness)?;
-        let ordinary = passed.len().checked_sub(count).ok_or(RegistryError::WrongWitness)?;
+    pub fn split(
+        passed: &'a [AccountView],
+        nested: EncodedNestedIntents<'a>,
+        builder_program_data: u8,
+        scope: Option<&'a Scope<'a>>,
+    ) -> Result<Self> {
+        let nested = nested.decode().map_err(|_| RegistryError::WrongWitness)?;
+        let ordinary =
+            passed.len().checked_sub(usize::from(builder_program_data)).ok_or(RegistryError::WrongWitness)?;
         let (passed, program_data) = passed.split_at(ordinary);
-        let args = NestedArgsV1::parse(nested)?;
-        let stated_build = args.stated_build()?;
-        let stated_len = args.stated_indexes();
-        let nested_accounts = args
-            .witnesses
-            .iter()
-            .try_fold(stated_len, |total, witness| total.checked_add(usize::from(witness.accounts_len)));
+        let stated_build = stated_build(nested.stated)?;
+        let nested_accounts = nested.witnesses.iter().try_fold(stated_indexes(nested.stated), |total, witness| {
+            total.checked_add(usize::from(witness.accounts_len))
+        });
         let own_len =
             nested_accounts.and_then(|total| passed.len().checked_sub(total)).ok_or(RegistryError::WrongWitness)?;
         let (own, mut rest) = passed.split_at(own_len);
-        let witnesses = args
+        let witnesses = nested
             .witnesses
             .into_iter()
             .map(|args| {
@@ -335,6 +293,8 @@ fn message_form_hash(span: &[SpanInstruction<'_>]) -> Result<[u8; 32]> {
 
 #[cfg(test)]
 mod tests {
+    use anchor_lang::{wincode, BORSH_CONFIG};
+
     use super::*;
 
     #[test]
@@ -361,36 +321,13 @@ mod tests {
         }
     }
 
-    fn written(stated: Option<StatedArgsV1<'_>>) -> Vec<u8> {
-        wincode::config::serialize(&NestedArgsV1 { witnesses: Vec::new(), stated }, BORSH_CONFIG).unwrap()
-    }
-
-    #[test]
-    fn nested_arguments_with_a_trailing_byte_fail() {
-        let mut bytes = written(Some(StatedArgsV1 { build: &[7, 8] }));
-        assert!(NestedArgsV1::parse(&bytes).is_ok());
-
-        bytes.push(0);
-        assert!(NestedArgsV1::parse(&bytes).is_err());
-    }
-
-    /// The recipe's builder reads `{builder.intent}` as a borsh `Vec<u8>`.
     #[test]
     fn the_stated_build_keeps_its_borsh_length() {
-        let bytes = written(Some(StatedArgsV1 { build: &[7, 8] }));
-        let args = NestedArgsV1::parse(&bytes).unwrap();
+        let stated = Some(StatedArgsV1 { build: &[7, 8] });
 
-        assert_eq!(args.stated_build().unwrap(), [2, 0, 0, 0, 7, 8]);
-        assert_eq!(args.stated_indexes(), 2);
-    }
-
-    #[test]
-    fn empty_nested_arguments_hold_nothing() {
-        let args = NestedArgsV1::parse(&[]).unwrap();
-
-        assert!(args.witnesses.is_empty());
-        assert!(args.stated_build().unwrap().is_empty());
-        assert_eq!(args.stated_indexes(), 0);
-        assert_eq!(NestedArgsV1::parse(&written(None)).unwrap().stated_indexes(), 0);
+        assert_eq!(stated_build(stated).unwrap(), [2, 0, 0, 0, 7, 8]);
+        assert_eq!(stated_indexes(stated), 2);
+        assert!(stated_build(None).unwrap().is_empty());
+        assert_eq!(stated_indexes(None), 0);
     }
 }

@@ -162,7 +162,7 @@ fn begin_intent_refuses_a_layout_or_outputs_that_lie() {
     for (change, refusal) in [(-1, RegistryError::WrongSegmentLayout), (1, RegistryError::RegistryInstructionInSpan)] {
         let mut lying = plan.clone();
         let data = &mut lying.transaction.instructions[verify_position].data;
-        let built = data.len() - 14;
+        let built = data.len() - 15;
         data[built] = data[built].saturating_add_signed(change);
         let failed = send_plan(&mut setup.svm, &lying, &signers).unwrap_err();
         assert!(failed.is(refusal), "{failed}");
@@ -171,9 +171,8 @@ fn begin_intent_refuses_a_layout_or_outputs_that_lie() {
     let mut other_outputs = plan.clone();
     let data = &mut other_outputs.transaction.instructions[verify_position].data;
     // The SOL transfer's implementation has no program address and no builder, so both bump vectors are
-    // empty: 4 bytes each before the 19-byte layout, the 4-byte empty flow context, and the 4-byte
-    // empty witnesses.
-    let bumps = data.len() - 4 - 19 - 4 - 4;
+    // empty: 4 bytes each before the 19-byte layout and the 5 bytes of no nested intent.
+    let bumps = data.len() - 5 - 19 - 4 - 4;
     let outputs = bumps - 4;
     let rest = data.split_off(bumps);
     data.truncate(outputs);
@@ -204,7 +203,7 @@ fn begin_intent_refuses_an_expired_intent() {
     let plan = plan(&setup, &[(SOL, "{}")]).unwrap();
     let signers = [&setup.fee_payer, &setup.from];
     let data = &plan.transaction.instructions[plan.intents[0].verify.unwrap()].data;
-    let expires_at = u64::from_le_bytes(data[data.len() - 12..data.len() - 4].try_into().unwrap());
+    let expires_at = u64::from_le_bytes(data[data.len() - 13..data.len() - 5].try_into().unwrap());
     assert!(!plan.message.contains("Expires:"));
 
     let clock: Address = "SysvarC1ock11111111111111111111111111111111".parse().unwrap();

@@ -123,7 +123,7 @@ impl CheckCall {
         let fixed = begin.accounts.get(1..BEGIN_FIXED_ACCOUNTS).ok_or(too_few)?;
         let scratch = begin.accounts.get(BEGIN_SCRATCH).ok_or(too_few)?.address;
         let tail = begin.accounts.get(BEGIN_FIXED_ACCOUNTS..).ok_or(too_few)?;
-        let witnesses = arguments.witness_accounts().map_err(text)?;
+        let witnesses = arguments.nested.accounts().map_err(text)?;
         let witness_start = tail.len().checked_sub(witnesses).ok_or("the witnesses are wrong")?;
         let (tail, witness_accounts) = tail.split_at(witness_start);
         let chain_len =
@@ -206,8 +206,8 @@ fn check_data(
         &arguments.layout.with_guarded(u8::try_from(guarded).map_err(text)?),
         &[u8::try_from(chain_len).map_err(text)?],
         &vec_bytes(&indexed.bytes)?,
-        &vec_bytes(arguments.nested)?,
-        &option_bytes(labels.map(|labels| PlannedLabels::check_argument(Some(labels))))?,
+        arguments.nested.bytes,
+        &PlannedLabels::check_argument(labels).map_err(text)?,
     ]
     .concat())
 }
@@ -277,14 +277,6 @@ fn role(writable: bool, signer: bool) -> AccountRole {
         (false, true) => AccountRole::ReadonlySigner,
         (true, false) => AccountRole::Writable,
         (false, false) => AccountRole::Readonly,
-    }
-}
-
-/// A borsh `Option<Vec<u8>>`: `0`, or `1` and the vector.
-fn option_bytes(bytes: Option<Vec<u8>>) -> Result<Vec<u8>, String> {
-    match bytes {
-        None => Ok(vec![0]),
-        Some(bytes) => Ok([vec![1], vec_bytes(&bytes)?].concat()),
     }
 }
 

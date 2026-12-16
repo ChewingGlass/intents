@@ -16,6 +16,7 @@ use intents_spec::{AccountRole, Address as SpecAddress, RecipeKind};
 use pinocchio::sysvars::instructions::IntrospectedInstruction;
 
 use crate::error::RegistryError;
+use crate::intent_args::BuilderRole;
 use crate::state::spec_address;
 use crate::verify::chain::PassedAccounts;
 use crate::verify::{position, program_recipe, refused, remote_recipe, static_recipe};
@@ -106,7 +107,7 @@ pub enum SpanKind<'r> {
     /// `begin_intent`. `builder_roles` is what the caller claims. The builder's hash proves it for a
     /// program recipe, and nothing does for a remote one, so `CheckedRoles` checks it against the
     /// sysvar.
-    TopLevel { builder_roles: &'r [u8], assertions: bool },
+    TopLevel { builder_roles: &'r [BuilderRole], assertions: bool },
     /// `begin_inner_intent`. The caller runs each instruction with the roles of the span.
     Inner,
     /// A witness of an intent output, whose instructions a multisig runs later.
@@ -216,7 +217,7 @@ impl SpanCheck<'_, '_> {
     fn check_remote(
         &self,
         span: &[SpanInstruction<'_>],
-        builder_roles: &[u8],
+        builder_roles: &[BuilderRole],
         assertions: bool,
     ) -> Result<CheckedSpan> {
         require!(assertions, RegistryError::RemoteNeedsAssertions);
@@ -228,14 +229,14 @@ impl SpanCheck<'_, '_> {
 }
 
 /// Each account of the span with the role at its place in `roles`, one for each account.
-fn with_roles(span: &[SpanInstruction<'_>], roles: &[u8]) -> Result<Vec<Meta>> {
+fn with_roles(span: &[SpanInstruction<'_>], roles: &[BuilderRole]) -> Result<Vec<Meta>> {
     let addresses = span.iter().flat_map(|instruction| &instruction.accounts).map(|meta| meta.address);
     require!(addresses.clone().count() == roles.len(), RegistryError::WrongBuilderRoles);
 
     addresses
         .zip(roles)
         .map(|(address, role)| {
-            let role = AccountRole::try_from(*role).map_err(|_| RegistryError::WrongBuilderRoles)?;
+            let role = role.role().map_err(|_| RegistryError::WrongBuilderRoles)?;
 
             Ok(Meta { address, role })
         })
@@ -366,7 +367,8 @@ mod tests {
         [instruction(SpecAddress([3; 32]), &[Meta { address: VAULT, role: AccountRole::ReadonlySigner }], &[])]
     }
 
-    const TOP_LEVEL: SpanKind<'static> = SpanKind::TopLevel { builder_roles: &[0], assertions: true };
+    const TOP_LEVEL: SpanKind<'static> =
+        SpanKind::TopLevel { builder_roles: &[BuilderRole::new(AccountRole::Readonly)], assertions: true };
 
     #[test]
     fn only_the_top_level_skips_the_role_compare() {

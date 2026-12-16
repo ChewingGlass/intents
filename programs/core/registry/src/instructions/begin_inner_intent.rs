@@ -1,6 +1,7 @@
 use anchor_lang::prelude::*;
 
 use crate::error::RegistryError;
+use crate::intent_args::{EncodedNestedIntents, LabelHints};
 use crate::state::index::{ImplementationIndex, InterfaceIndex};
 use crate::state::version::{ImplementationVersion, InterfaceVersion};
 use crate::verify::{self, SegmentLayout, UncheckedOutputs};
@@ -25,18 +26,23 @@ pub struct BeginInnerIntent {
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
 pub struct BeginInnerIntentArgs<'a> {
+    /// The intent in its compact binary form (`intents_spec::Intent`).
     pub intent: &'a [u8],
+    /// The interface's outputs, each in borsh, in interface order.
     pub outputs: &'a [u8],
     pub bumps: &'a [u8],
     pub builder_bumps: &'a [u8],
     pub layout: SegmentLayout,
+    /// The implementation's table and a builder's last round, which start the remaining accounts.
     pub chain_len: u8,
+    /// `intents_spec::builder::IndexedInstructions`, which the calling program runs.
     pub instructions: &'a [u8],
-    /// The witness of each intent output (`verify::nested`), whose accounts end the accounts.
-    pub nested: &'a [u8],
-    /// The signer's book, then the index of each entry that the text prints as a `u16`. An option
-    /// costs one byte when a text prints no label, and a v1 transaction has few bytes to spare.
-    pub labels: Option<&'a [u8]>,
+    pub nested: EncodedNestedIntents<'a>,
+    /// The program data accounts that end the accounts, which approve the builder's pin.
+    pub builder_program_data: u8,
+    /// `None` costs one byte when a text prints no label, and a v1 transaction has few bytes to
+    /// spare.
+    pub labels: Option<LabelHints<'a>>,
     /// The calling program picks it from its own state, never from the request.
     pub unchecked_outputs: UncheckedOutputs,
 }
