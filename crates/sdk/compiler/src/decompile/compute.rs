@@ -8,7 +8,7 @@ use serde_json::Value;
 
 use super::implementation::{account_names, Document};
 use super::json::object;
-use super::names::Names;
+use super::names::{AddressTable, Names};
 use super::{DecompileError, Organizations};
 use crate::encoding::ADDRESS_TEXT_LENGTHS;
 
@@ -22,7 +22,8 @@ pub fn decompile_expression(implementation: &[u8], interface: &[u8], node: u8) -
     let view = Implementation::parse(implementation)?;
     let interface = Interface::parse(interface)?;
     let names =
-        Names::new(&interface, account_names(&view)?, view.implementation_addresses()?)?.with_implementation(&view)?;
+        Names::new(&interface, account_names(&view)?, AddressTable::Implementation(view.implementation_addresses()?))?
+            .with_implementation(&view)?;
     let organizations = Organizations::new();
 
     Document { view, names: &names, organizations: &organizations }.expression(Index::new(node))

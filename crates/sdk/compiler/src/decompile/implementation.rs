@@ -3,7 +3,7 @@ use intents_spec::{Applies, Implementation, Interface, SpecError};
 use serde_json::Value;
 
 use super::json::{hex, non_empty, object, sparse_object, utf8};
-use super::names::Names;
+use super::names::{AddressTable, Names};
 use super::post_condition::post_condition;
 use super::{document_name, DecompileError, Organizations};
 use crate::envelope::SPEC;
@@ -53,7 +53,8 @@ pub fn decompile_implementation(
     }
 
     let names =
-        Names::new(&interface, account_names(&view)?, view.implementation_addresses()?)?.with_implementation(&view)?;
+        Names::new(&interface, account_names(&view)?, AddressTable::Implementation(view.implementation_addresses()?))?
+            .with_implementation(&view)?;
     let document = Document { view, names: &names, organizations };
     let labels: Vec<Value> = view
         .names()?

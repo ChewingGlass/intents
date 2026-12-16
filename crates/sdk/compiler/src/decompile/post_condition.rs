@@ -67,7 +67,7 @@ fn arguments(
 fn program_list(programs: Range<ImplementationAddresses>, names: &Names<'_>) -> Result<Value, DecompileError> {
     let first = usize::from(programs.first());
     let end = first.saturating_add(usize::from(programs.count()));
-    let programs = names.addresses.get(first..end).ok_or(SpecError::OutOfBounds)?;
+    let programs = names.implementation_addresses()?.get(first..end).ok_or(SpecError::OutOfBounds)?;
 
     Ok(Value::Array(programs.iter().map(|program| Value::from(base58(program))).collect()))
 }

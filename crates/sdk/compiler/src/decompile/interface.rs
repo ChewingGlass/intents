@@ -3,14 +3,14 @@ use intents_spec::{AmountUnit, Interface, Rank};
 use serde_json::Value;
 
 use super::json::{flag, object, sparse_object, value_type};
-use super::names::Names;
+use super::names::{AddressTable, Names};
 use super::post_condition::post_condition;
 use super::{document_name, DecompileError, Organizations};
 use crate::envelope::SPEC;
 
 pub fn decompile_interface(bytes: &[u8], organizations: &Organizations) -> Result<Value, DecompileError> {
     let interface = Interface::parse(bytes)?;
-    let names = Names::new(&interface, Vec::new(), interface.addresses()?)?;
+    let names = Names::new(&interface, Vec::new(), AddressTable::Interface(interface.addresses()?))?;
 
     let inputs: Vec<Value> = interface
         .inputs()?

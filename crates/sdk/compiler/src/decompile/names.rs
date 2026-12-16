@@ -1,7 +1,7 @@
 //! Names in place of positions: a `ValueRef` becomes `{inputs.amount}`, and a compiled template
 //! becomes the template that JSON writes.
 
-use intents_spec::layout::{Accounts, ImplementationAddresses};
+use intents_spec::layout::{Accounts, Addresses, ImplementationAddresses};
 use intents_spec::wire::InputV1;
 use intents_spec::Index;
 use intents_spec::{Address, Implementation, Interface, Placeholder, SpecError, Template, TemplatePart, ValueRef};
@@ -13,6 +13,14 @@ use crate::reference::is_name;
 
 const PAYERS: [&str; 2] = ["fee", "rent"];
 
+/// The addresses table of the document that the names were read from. An entry names only the
+/// addresses of its own document.
+#[derive(Clone, Copy, Debug)]
+pub(super) enum AddressTable<'d> {
+    Interface(&'d [Address]),
+    Implementation(&'d [Address]),
+}
+
 /// The names that a reference in one document can resolve to.
 pub(super) struct Names<'d> {
     pub(super) inputs: Vec<String>,
@@ -21,14 +29,14 @@ pub(super) struct Names<'d> {
     pub(super) outputs: Vec<String>,
     pub(super) landed: Vec<String>,
     pub(super) accounts: Vec<String>,
-    pub(super) addresses: &'d [Address],
+    pub(super) addresses: AddressTable<'d>,
 }
 
 impl<'d> Names<'d> {
     pub(super) fn new(
         interface: &Interface<'_>,
         accounts: Vec<String>,
-        addresses: &'d [Address],
+        addresses: AddressTable<'d>,
     ) -> Result<Self, DecompileError> {
         let text = |name| interface.text(name).map_err(DecompileError::from).and_then(utf8).map(str::to_owned);
 
@@ -82,11 +90,10 @@ impl<'d> Names<'d> {
         }
     }
 
-    /// A reference, or the base58 text of an address from the addresses table of the document
-    /// that the names were read from.
+    /// A reference, or the base58 text of an address.
     pub(super) fn value(&self, value: ValueRef) -> Result<String, DecompileError> {
         match value {
-            ValueRef::Address(address) => self.address(Index::new(u8::from(address))),
+            ValueRef::Address(address) => self.interface_address(address),
             ValueRef::ImplementationAddress(address) => self.address(address),
             ValueRef::None(_)
             | ValueRef::Input(_)
@@ -103,13 +110,30 @@ impl<'d> Names<'d> {
         }
     }
 
+    /// An address of the implementation. The names of an interface have none.
     pub(super) fn address(&self, index: Index<ImplementationAddresses>) -> Result<String, DecompileError> {
-        self.addresses.get(usize::from(index)).map(base58).ok_or(DecompileError::Spec(SpecError::BadIndex))
+        self.implementation_addresses()?.get(usize::from(index)).map(base58).ok_or(SpecError::BadIndex.into())
+    }
+
+    /// An address of the interface. The names of an implementation have none.
+    fn interface_address(&self, index: Index<Addresses>) -> Result<String, DecompileError> {
+        let AddressTable::Interface(addresses) = self.addresses else { return Err(SpecError::BadIndex.into()) };
+
+        addresses.get(usize::from(index)).map(base58).ok_or(SpecError::BadIndex.into())
+    }
+
+    pub(super) fn implementation_addresses(&self) -> Result<&'d [Address], DecompileError> {
+        match self.addresses {
+            AddressTable::Implementation(addresses) => Ok(addresses),
+            AddressTable::Interface(_) => Err(SpecError::BadIndex.into()),
+        }
     }
 
     /// The address that `bytes` spell, when the document names that address elsewhere.
     pub(super) fn named_address(&self, bytes: &[u8]) -> Option<String> {
-        self.addresses.iter().find(|address| address.0.as_slice() == bytes).map(base58)
+        let (AddressTable::Interface(addresses) | AddressTable::Implementation(addresses)) = self.addresses;
+
+        addresses.iter().find(|address| address.0.as_slice() == bytes).map(base58)
     }
 
     /// An account's name, as an instruction's account list or an output binding writes it.
@@ -196,7 +220,7 @@ mod tests {
             outputs: Vec::new(),
             landed: vec!["paid".to_owned()],
             accounts: accounts.iter().map(|name| (*name).to_owned()).collect(),
-            addresses: &[],
+            addresses: AddressTable::Implementation(&[]),
         }
     }
 
@@ -231,5 +255,18 @@ mod tests {
         assert!(matches!(names.account_reference(Index::new(2)), Err(DecompileError::Unrepresentable(_))));
         assert!(matches!(names.account_reference(Index::new(3)), Err(DecompileError::Unrepresentable(_))));
         assert_eq!(names.account(Index::new(2)), Ok("my-vault"));
+    }
+
+    #[test]
+    fn an_address_reads_the_table_of_its_own_document() {
+        let addresses = [Address([1; 32]), Address([2; 32])];
+        let implementation = Names { addresses: AddressTable::Implementation(&addresses), ..names(&[]) };
+        let interface = Names { addresses: AddressTable::Interface(&addresses), ..names(&[]) };
+        let second = base58(&addresses[1]);
+
+        assert_eq!(implementation.value(ValueRef::ImplementationAddress(Index::new(1))), Ok(second.clone()));
+        assert_eq!(interface.value(ValueRef::Address(Index::new(1))), Ok(second));
+        assert_eq!(implementation.value(ValueRef::Address(Index::new(1))), Err(SpecError::BadIndex.into()));
+        assert_eq!(interface.value(ValueRef::ImplementationAddress(Index::new(1))), Err(SpecError::BadIndex.into()));
     }
 }
