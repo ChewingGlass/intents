@@ -1,14 +1,15 @@
-//! Kani harnesses: for symbolic bytes, a table read, the derived accessors of an interface and
-//! `parse_published` never panic, and each returns only a slice inside the bytes. The derived code
-//! of every kind is the same bounds-checked slice code, so these harnesses cover its shape. Each
-//! stored enum reads each value from one encoding only.
+//! Kani harnesses: for symbolic bytes, a table read, the derived accessors of an interface and of
+//! an implementation, and `parse_published` never panic, and each returns only a slice inside the
+//! bytes. The derived code of every kind is the same bounds-checked slice code, so these harnesses
+//! cover its shape. Each stored enum reads each value from one encoding only.
 
 use bytemuck::{CheckedBitPattern, NoUninit};
 
 use super::{Checked, Table, Text};
 use crate::region::Region;
 use crate::wire::{Display, InputOrOutput, IntentCheckV1, InterfaceDoc, InterfaceReadV1, PostCondition};
-use crate::{InputSource, Interface, ValueRef, ValueType};
+use crate::wire::{ImplementationDoc, InstructionV1, StepV1};
+use crate::{Implementation, InputSource, Interface, RecipeKind, ValueRef, ValueType};
 
 /// A read of `N` symbolic bytes as an `E` never panics, and a value that it reads writes back the
 /// same bytes, so one value has one encoding.
@@ -28,6 +29,7 @@ fn each_stored_enum_has_one_encoding() {
     check_one_encoding::<InputSource, 7>();
     check_one_encoding::<InputOrOutput, 2>();
     check_one_encoding::<PostCondition, 9>();
+    check_one_encoding::<RecipeKind, 1>();
 }
 
 /// The bytes that `found` holds lie inside `bytes`.
@@ -86,4 +88,41 @@ fn the_interface_layout_check_never_panics() {
     let Ok(interface) = Interface::parse_published(&bytes) else { return };
 
     let _ = interface.check_layout();
+}
+
+const IMPLEMENTATION_LEN: usize = core::mem::size_of::<ImplementationDoc>() + 16;
+
+#[kani::proof]
+#[kani::unwind(64)]
+fn the_implementation_accessors_stay_inside_the_bytes() {
+    let bytes: [u8; IMPLEMENTATION_LEN] = kani::any();
+    let Ok(implementation) = Implementation::parse_published(&bytes) else { return };
+    let instruction: InstructionV1 = bytemuck::cast(kani::any::<[u8; 5]>());
+    let step: StepV1 = bytemuck::cast(kani::any::<[u8; core::mem::size_of::<StepV1>()]>());
+
+    check(implementation.applies(), &bytes);
+    check(implementation.implementation_post_conditions(), &bytes);
+    check(implementation.implementation_addresses(), &bytes);
+    check(implementation.accounts(), &bytes);
+    check(implementation.seeds(), &bytes);
+    check(implementation.instructions(), &bytes);
+    check(implementation.instruction_accounts(&instruction), &bytes);
+    check(implementation.instruction_segments(&instruction), &bytes);
+    check(implementation.implementation_literals(), &bytes);
+    check(implementation.names(), &bytes);
+    check(implementation.computed_outputs(), &bytes);
+    check(implementation.implementation_inputs(), &bytes);
+    check(implementation.steps(), &bytes);
+    check(implementation.step_inputs(&step), &bytes);
+    check(implementation.recover_inputs(&step), &bytes);
+    check(implementation.text(Text::from_bytes(kani::any())), &bytes);
+}
+
+#[kani::proof]
+#[kani::unwind(64)]
+fn the_implementation_layout_check_never_panics() {
+    let bytes: [u8; IMPLEMENTATION_LEN] = kani::any();
+    let Ok(implementation) = Implementation::parse_published(&bytes) else { return };
+
+    let _ = implementation.check_layout();
 }
