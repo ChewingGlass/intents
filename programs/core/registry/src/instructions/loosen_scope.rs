@@ -164,6 +164,7 @@ pub fn scope_set_loosen_delay(ctx: &mut Context<LoosenScope>, hours: u16) -> Res
 
     edit.header.loosen_delay_hours = PodU16::new(hours);
     edit.save(&ctx.accounts.scope, &ctx.accounts.authority)?;
+    ctx.accounts.finish(gate)?;
 
     match hours {
         0 => ctx.accounts.close_pending(),

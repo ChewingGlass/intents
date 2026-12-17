@@ -156,3 +156,21 @@ fn a_shorter_delay_and_a_removed_guard_wait_for_the_delay() {
     delayed.change(ix::ScopeSetGuard { guard: None }).unwrap();
     assert_eq!(delayed.header().unwrap().guard_program, Default::default());
 }
+
+/// An applied shortening clears its pending change. A later raise is then not undone by the same
+/// shortening in one run.
+#[test]
+fn an_applied_shorter_delay_cannot_apply_again_after_a_raise() {
+    let mut delayed = Delayed::new().unwrap();
+    delayed.change(ix::ScopeSetLoosenDelay { hours: 2 * DELAY_HOURS }).unwrap();
+    delayed.change(ix::ScopeSetLoosenDelay { hours: DELAY_HOURS }).unwrap();
+    delayed.advance(2 * DELAY_SECONDS);
+    delayed.change(ix::ScopeSetLoosenDelay { hours: DELAY_HOURS }).unwrap();
+    assert_eq!(delayed.header().unwrap().loosen_delay_hours.get(), DELAY_HOURS);
+    assert!(!delayed.pending());
+
+    delayed.change(ix::ScopeSetLoosenDelay { hours: 720 }).unwrap();
+    delayed.change(ix::ScopeSetLoosenDelay { hours: DELAY_HOURS }).unwrap();
+    assert_eq!(delayed.header().unwrap().loosen_delay_hours.get(), 720);
+    assert!(delayed.pending());
+}
