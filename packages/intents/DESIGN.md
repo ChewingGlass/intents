@@ -1788,6 +1788,7 @@ text that the registry rendered.
 | :-- | :-- |
 | The signature covers exactly the rendered part and the suffix | Kani: `signature_accepts_only_the_raw_text` (`programs/core/text-ed25519/src/scheme/proofs.rs`) |
 | The owner output intent exists only after the scheme accepted the signature | Kani: `the_owner_check_needs_an_accepted_signature` |
+| An entry of a signing address only adds the signer role: it keeps the writable role and each signer role | Kani: `a_running_role_only_adds_the_signer_role_of_a_signing_address` (`crates/core/spec/src/values/role.rs`) and `stored_check_accepts_only_the_raised_role_of_a_signing_address` (`programs/core/registry/src/verify/proofs.rs`) |
 | The `Passthrough` reader stays in bounds for any input | Kani: `call_reader_stays_in_bounds` (`crates/core/vector-text/src/passthrough/proofs.rs`) |
 | Vector's program ID, the `Advance` and `Passthrough` discriminators, and the `VectorAccount` and `NonceAccount` offsets | Pinning tests against `vector.so` at the pinned Vector commit |
 

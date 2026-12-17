@@ -47,6 +47,36 @@ impl AccountRole {
     }
 }
 
+#[cfg(kani)]
+mod proofs {
+    use super::AccountRole;
+    use crate::Address;
+
+    fn any_role() -> AccountRole {
+        AccountRole::new(kani::any(), kani::any())
+    }
+
+    /// For any address and a signing set of one or two addresses, an admitted role keeps the
+    /// writable role, keeps each signer role, and adds the signer role only for an address in the set.
+    #[kani::proof]
+    #[kani::unwind(34)]
+    fn a_running_role_only_adds_the_signer_role_of_a_signing_address() {
+        let [first, second] = [Address(kani::any()), Address(kani::any())];
+        let two: bool = kani::any();
+        let address = Address(kani::any());
+        let signs = address == first || (two && address == second);
+        let (approved, running) = (any_role(), any_role());
+
+        if approved.admits(running, signs) {
+            assert!(running.writable() == approved.writable());
+            assert!(running.signer() || !approved.signer());
+            assert!(running == approved || signs);
+        }
+
+        assert!(approved.admits(approved.signed_if(signs), signs));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

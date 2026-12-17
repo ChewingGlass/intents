@@ -4,6 +4,8 @@
 
 use alloc::vec::Vec;
 
+use intents_spec::{AccountRole, Address as SpecAddress};
+
 use super::program_recipe::Hashed;
 
 const SECTION_MAX: usize = 8;
@@ -24,6 +26,35 @@ fn stored_check_accepts_only_the_expected_section() {
     };
 
     assert_eq!(hashed.check_section(actual).is_ok(), actual == expected);
+}
+
+/// One entry of a builder's section, modelled as its role byte. The builder states `built` and
+/// raises it for a signing set of one or two addresses. The registry hashes the running role as it
+/// is. An accepted role keeps the writable role, keeps each signer role, and adds the signer role
+/// only for an address in the set.
+#[kani::proof]
+#[kani::stub(anchor_lang::sha256, injective_hash)]
+#[kani::unwind(34)]
+fn stored_check_accepts_only_the_raised_role_of_a_signing_address() {
+    let [first, second] = [SpecAddress(kani::any()), SpecAddress(kani::any())];
+    let two: bool = kani::any();
+    let address = SpecAddress(kani::any());
+    let signs = address == first || (two && address == second);
+    let built = AccountRole::new(kani::any(), kani::any());
+    let running = AccountRole::new(kani::any(), kani::any());
+
+    let hashed = Hashed {
+        num_instructions: 1,
+        instructions_hash: injective_hash(&[u8::from(built.signed_if(signs))]),
+        signers: Vec::new(),
+        outputs: Vec::new(),
+    };
+
+    if hashed.check_section(&[u8::from(running)]).is_ok() {
+        assert!(running.writable() == built.writable());
+        assert!(running.signer() || !built.signer());
+        assert!(running == built || signs);
+    }
 }
 
 /// Up to `N` symbolic bytes.

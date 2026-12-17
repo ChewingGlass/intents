@@ -147,6 +147,9 @@ jobs:
           cargo install --locked kani-verifier --version '=0.68.0'
           cargo kani setup
 
+      - name: Spec proofs
+        run: cargo kani -p intents-spec
+
       - name: Renderer
         run: cargo kani -p intents-render
 
