@@ -1,11 +1,32 @@
-use intents_message::MessageKey;
-use intents_planner::{AccountMeta, Instruction};
+use intents_message::{MessageKey, MessageVersion, WireMessage};
+use intents_planner::{AccountMeta, Budget, Instruction, Limit, Transaction};
 use intents_registry_client::borsh_bytes;
 use intents_spec::{AccountRole, Address};
 use squads_builder_layout::{squads_message, SquadsMessage, SquadsMessageError};
 
 use crate::instructions::{instruction, meta, readonly, writable};
 use crate::{approve, proposal_address, transaction_address, vault_address, SYSTEM_PROGRAM};
+
+/// The runtime locks at most 64 accounts in one transaction.
+const MAX_ACCOUNTS: usize = 64;
+
+/// The transaction of a vault transaction that is over a limit of a v1 transaction.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DoesNotFit {
+    pub step: VaultStep,
+    pub limit: Limit,
+    pub used: usize,
+    pub max: usize,
+}
+
+/// `vault_transaction_create` holds the message in its data. `vault_transaction_execute` names
+/// every account of the message.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VaultStep {
+    Create,
+    Execute,
+}
+
 /// A vault transaction that runs `instructions` with the vault as their signer.
 pub struct VaultTransaction<'v> {
     pub multisig: &'v Address,
@@ -53,6 +74,41 @@ impl VaultTransaction<'_> {
         );
 
         Ok(vec![create, proposal])
+    }
+
+    /// The first v1 limit that the proposer's create transaction or execute transaction is over.
+    pub fn exceeded_limit(&self) -> Result<Option<DoesNotFit>, String> {
+        let message = vault_message(self.instructions, &vault_address(self.multisig)?)?;
+        let execute = execute(self.multisig, self.index, self.proposer, &message.keys)?;
+        let steps = [(VaultStep::Create, self.create()?), (VaultStep::Execute, vec![execute])];
+
+        for (step, instructions) in steps {
+            let transaction = Transaction {
+                fee_payer: *self.proposer,
+                instructions,
+                budget: Budget::MAXIMUM,
+                priority_fee_lamports: 0,
+            };
+            let accounts = transaction.accounts().len();
+
+            if accounts > MAX_ACCOUNTS {
+                return Ok(Some(DoesNotFit { step, limit: Limit::Accounts, used: accounts, max: MAX_ACCOUNTS }));
+            }
+
+            let wire = WireMessage::compile(&transaction, Default::default(), MessageVersion::V1, &[])
+                .map_err(|error| error.to_string())?;
+
+            if wire.signed_len() > wire.size_limit() {
+                return Ok(Some(DoesNotFit {
+                    step,
+                    limit: Limit::Bytes,
+                    used: wire.signed_len(),
+                    max: wire.size_limit(),
+                }));
+            }
+        }
+
+        Ok(None)
     }
 
     /// Approves the proposal and executes the vault transaction. The proposer must meet the

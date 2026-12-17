@@ -17,7 +17,7 @@ pub use addresses::{
 };
 pub use instructions::{approve, create_multisig, reject, Member};
 pub use state::{transaction_index, treasury};
-pub use vault::{execute, VaultTransaction};
+pub use vault::{execute, DoesNotFit, VaultStep, VaultTransaction};
 
 /// `SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf`.
 pub const SQUADS_PROGRAM: Address = Address([
@@ -53,5 +53,27 @@ mod tests {
     fn the_constants_are_squads_and_its_builder() {
         assert_eq!(bs58::encode(SQUADS_PROGRAM.0).into_string(), "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf");
         assert_eq!(bs58::encode(SQUADS_BUILDER_PROGRAM.0).into_string(), "Sqbdxhm8iPDKepzu9rwNCFLevBeZjB1oSDZhFouLYBr");
+    }
+
+    #[test]
+    fn a_vault_transaction_fits_until_a_v1_limit_of_its_create_or_execute_transaction() {
+        use intents_planner::{AccountMeta, Instruction, Limit};
+        use intents_spec::AccountRole;
+
+        let (multisig, proposer) = (Address([4; 32]), Address([3; 32]));
+        let writing = |seed: u8| Instruction {
+            program: Address([9; 32]),
+            accounts: vec![AccountMeta { address: Address([seed; 32]), role: AccountRole::Writable }],
+            data: Vec::new(),
+        };
+        let exceeded = |instructions: &[Instruction]| {
+            let transaction = VaultTransaction { multisig: &multisig, index: 1, proposer: &proposer, instructions };
+            transaction.exceeded_limit().unwrap().map(|exceeded| (exceeded.step, exceeded.limit))
+        };
+        let long_data = Instruction { data: vec![7; 4_000], ..writing(10) };
+
+        assert_eq!(exceeded(&(10..20).map(writing).collect::<Vec<_>>()), None);
+        assert_eq!(exceeded(&(10..80).map(writing).collect::<Vec<_>>()), Some((VaultStep::Execute, Limit::Accounts)));
+        assert_eq!(exceeded(&[long_data]), Some((VaultStep::Create, Limit::Bytes)));
     }
 }

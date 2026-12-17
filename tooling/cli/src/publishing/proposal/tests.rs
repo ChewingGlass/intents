@@ -1,7 +1,12 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
+use base64::Engine as _;
 use serde_json::Value;
+
+use intents_client::json::from_base58;
+use intents_compiler::Catalog;
+use intents_planner::Account;
 
 use super::*;
 use crate::lint::compile_tree;
@@ -11,10 +16,39 @@ const WRITER: Address = Address([1; 32]);
 const MEMBER: Address = Address([3; 32]);
 const MULTISIG: Address = Address([4; 32]);
 
+fn root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn catalog() -> Catalog {
+    compile_tree(&Tree::read(&root().join("definitions")).unwrap()).catalog
+}
+
 fn registry_idl() -> Value {
-    let path =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../definitions/chewing.glass/programs/registry/idl.json");
+    let path = root().join("definitions/chewing.glass/programs/registry/idl.json");
     serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+}
+
+fn base64(text: &str) -> Vec<u8> {
+    base64::engine::general_purpose::STANDARD.decode(text.trim()).unwrap()
+}
+
+/// The registry accounts that `fixtures/landing/registry.json` recorded on devnet.
+fn recorded_registry() -> HashMap<Address, Account> {
+    let fixture: Value =
+        serde_json::from_str(&std::fs::read_to_string(root().join("fixtures/landing/registry.json")).unwrap()).unwrap();
+    let account = |value: &Value| Account {
+        owner: from_base58(value["owner"].as_str().unwrap()).unwrap(),
+        lamports: value["lamports"].as_u64().unwrap(),
+        data: base64(value["data"].as_str().unwrap()),
+    };
+
+    fixture["accounts"]
+        .as_object()
+        .unwrap()
+        .iter()
+        .map(|(address, value)| (from_base58(address).unwrap(), account(value)))
+        .collect()
 }
 
 /// The IDL name of a registry instruction, after a check that its account count fits the IDL.
@@ -34,33 +68,40 @@ fn idl_name(idl: &Value, instruction: &Instruction) -> String {
     found["name"].as_str().unwrap().to_owned()
 }
 
-#[test]
-fn the_landing_proposes_the_stage_and_both_flips_as_vault_transactions() {
-    let tree = Tree::read(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../definitions")).unwrap();
-    let compiled = compile_tree(&tree);
-    let id = Id { organization: "chewing.glass".into(), name: "splToken.transfer".into() };
-    let next = compiled.catalog.implementations().find(|implementation| implementation.id == id).unwrap().version;
-    let vault = intents_squads::vault_address(&MULTISIG).unwrap();
-    let accounts = HashMap::new();
-    let sync = Sync {
-        catalog: &compiled.catalog,
+fn sync<'s>(catalog: &'s Catalog, accounts: &'s HashMap<Address, Account>) -> Sync<'s> {
+    Sync {
+        catalog,
         organizations: &[],
         indexes: &[],
         lists: &[],
-        accounts: &accounts,
+        accounts,
         writer: WRITER,
-        authority: vault,
+        authority: intents_squads::vault_address(&MULTISIG).unwrap(),
         organization: None,
-    };
-    let change = Change {
+    }
+}
+
+/// A change of a `chewing.glass` implementation from `1.0.0` to its version in the tree.
+fn change_to_current(catalog: &Catalog, name: &str, interface: &str) -> Change {
+    let id = Id { organization: "chewing.glass".into(), name: name.into() };
+    let next = catalog.implementations().find(|implementation| implementation.id == id).unwrap().version;
+
+    Change {
         id: id.to_string(),
         head: Some("1.0.0".into()),
         next: next.to_string(),
-        interface: Some("chewing.glass/token.transfer".into()),
-    };
+        interface: Some(format!("chewing.glass/{interface}")),
+    }
+}
+
+#[test]
+fn the_landing_proposes_the_stage_and_both_flips_as_vault_transactions() {
+    let catalog = catalog();
+    let accounts = HashMap::new();
+    let change = change_to_current(&catalog, "splToken.transfer", "token.transfer");
     let landing = LandingVault { multisig: MULTISIG, member: MEMBER, first_index: 7, upgrade: None };
 
-    let proposals = sync.landing_proposals(&[change], &landing).unwrap();
+    let proposals = sync(&catalog, &accounts).landing_proposals(&[change], &landing).unwrap();
     let idl = registry_idl();
     let names = |phase: &Phase| phase.inner.iter().map(|instruction| idl_name(&idl, instruction)).collect::<Vec<_>>();
 
@@ -68,16 +109,98 @@ fn the_landing_proposes_the_stage_and_both_flips_as_vault_transactions() {
     let [stage, first, second] = proposals.phases.as_slice() else { panic!("three phases") };
     assert_eq!(
         (stage.name, stage.index, names(stage)),
-        ("stage", 7, vec!["update_approvals".to_owned(), "publish".into()])
+        (PhaseName::Stage, 7, vec!["update_approvals".to_owned(), "publish".into()])
     );
-    assert_eq!((first.name, first.index, names(first)), ("transaction1", 8, vec!["unapprove".to_owned()]));
+    assert_eq!((first.name, first.index, names(first)), (PhaseName::Transaction1, 8, vec!["unapprove".to_owned()]));
     assert_eq!(
         (second.name, second.index, names(second)),
-        ("transaction2", 9, vec!["update_index".to_owned(), "approve".into(), "update_approvals".into()])
+        (PhaseName::Transaction2, 9, vec!["update_index".to_owned(), "approve".into(), "update_approvals".into()])
     );
     assert!(proposals
         .phases
         .iter()
         .all(|phase| phase.proposal.iter().all(|outer| outer.program == intents_squads::SQUADS_PROGRAM)));
     assert!(first.inner.first().unwrap().data.ends_with(&[1, 1, 0, 0, 0, 0, 0]));
+}
+
+/// The recorded account is a devnet document, whose cluster differs from the tree's.
+#[test]
+fn the_landing_refuses_a_version_that_the_registry_holds_with_other_bytes() {
+    let catalog = catalog();
+    let changes = [
+        change_to_current(&catalog, "marinade.liquid.value", "stake.liquid.value"),
+        change_to_current(&catalog, "splToken.transfer", "token.transfer"),
+    ];
+    let landing = LandingVault { multisig: MULTISIG, member: MEMBER, first_index: 0, upgrade: None };
+    let idl = registry_idl();
+    let publishes = |accounts: &HashMap<Address, Account>| {
+        let proposals = sync(&catalog, accounts).landing_proposals(&changes, &landing)?;
+        let stage = proposals.phases.into_iter().filter(|phase| phase.name == PhaseName::Stage);
+        Ok::<_, String>(stage.flat_map(|phase| phase.inner).filter(|inner| idl_name(&idl, inner) == "publish").count())
+    };
+
+    assert_eq!(publishes(&HashMap::new()), Ok(2));
+    assert_eq!(
+        publishes(&recorded_registry()),
+        Err("the registry holds another document at chewing.glass/marinade.liquid.value@1.0.3. Publish a new version."
+            .into())
+    );
+}
+
+#[test]
+fn transaction1_ends_with_the_upgrade_and_the_idl_write_in_the_stored_format() {
+    let catalog = catalog();
+    let accounts = HashMap::new();
+    let program = from_base58("stakecNP3FpiExZPCgZfqRgumVzi6dNqnfrjwXyTgeH").unwrap();
+    let recorded = base64(&std::fs::read_to_string(root().join("fixtures/drift/oreStake.metadata.base64")).unwrap());
+    let idl_format = StoredFormat::read(&program, &recorded).unwrap();
+    let upgrade = ProgramUpgrade { program, buffer: Address([5; 32]), idl_buffer: Address([6; 32]), idl_format };
+    let landing = LandingVault { multisig: MULTISIG, member: MEMBER, first_index: 0, upgrade: Some(upgrade) };
+    let change = change_to_current(&catalog, "splToken.transfer", "token.transfer");
+
+    let proposals = sync(&catalog, &accounts).landing_proposals(&[change], &landing).unwrap();
+    let first = proposals.phases.iter().find(|phase| phase.name == PhaseName::Transaction1).unwrap();
+    let [unapprove, loader_upgrade, set_data] = first.inner.as_slice() else { panic!("three instructions") };
+    let metadata = crate::commands::drift::metadata_address(&program).unwrap();
+
+    assert_eq!(idl_name(&registry_idl(), unapprove), "unapprove");
+    assert_eq!(loader_upgrade.program, UPGRADEABLE_LOADER);
+    assert_eq!(set_data.program, from_base58(PROGRAM_METADATA).unwrap());
+    assert_eq!(set_data.data, [&[SET_DATA][..], &recorded[83..86], &[DIRECT]].concat());
+    assert_eq!(set_data.accounts.first().map(|meta| meta.address), Some(metadata));
+    assert!(StoredFormat::read(&Address([7; 32]), &recorded).is_err());
+}
+
+#[test]
+fn a_phase_over_the_v1_limits_splits_into_vault_transactions_that_fit() {
+    let catalog = catalog();
+    let accounts = HashMap::new();
+    let changes: Vec<Change> = catalog
+        .implementations()
+        .filter(|implementation| implementation.id.organization == "chewing.glass")
+        .filter_map(|implementation| {
+            let interface = catalog.interfaces().find(|interface| {
+                interface.id.organization == "chewing.glass"
+                    && interface.id.name_hash() == implementation.implements.name_hash
+            })?;
+            Some(change_to_current(&catalog, &implementation.id.name, &interface.id.name))
+        })
+        .take(40)
+        .collect();
+    let landing = LandingVault { multisig: MULTISIG, member: MEMBER, first_index: 3, upgrade: None };
+
+    let proposals = sync(&catalog, &accounts).landing_proposals(&changes, &landing).unwrap();
+    let stages = proposals.phases.iter().filter(|phase| phase.name == PhaseName::Stage).count();
+    let indexes: Vec<u64> = proposals.phases.iter().map(|phase| phase.index).collect();
+    let fits = |phase: &Phase| {
+        let transaction =
+            VaultTransaction { multisig: &MULTISIG, index: phase.index, proposer: &MEMBER, instructions: &phase.inner };
+        transaction.exceeded_limit().unwrap().is_none()
+    };
+
+    assert_eq!(changes.len(), 40);
+    assert!(stages > 1, "{stages} stage transactions");
+    assert_eq!(indexes, (3..).take(proposals.phases.len()).collect::<Vec<_>>());
+    assert!(proposals.phases.iter().all(fits));
+    assert!(proposals.phases.windows(2).all(|pair| matches!(pair, [earlier, later] if earlier.name <= later.name)));
 }

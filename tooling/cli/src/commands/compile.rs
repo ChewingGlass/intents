@@ -4,14 +4,13 @@
 
 use std::path::{Path, PathBuf};
 
-use std::collections::HashMap;
-
 use serde_json::{json, Value};
 
 use intents_spec::Address;
 
 use crate::args::{address, rpc_url};
-use crate::publishing::proposal::{LandingVault, ProgramUpgrade};
+use crate::commands::drift::metadata_address;
+use crate::publishing::proposal::{LandingVault, ProgramUpgrade, StoredFormat};
 use crate::publishing::Sync;
 use crate::registry::read_accounts;
 
@@ -69,15 +68,19 @@ pub struct ProposalArgs {
     #[arg(long, value_parser = address, requires = "multisig")]
     writer: Option<Address>,
 
-    /// The upgraded program and the buffer that holds its new build, for transaction 1.
-    #[arg(long, value_parser = address, requires = "program_buffer")]
+    /// The upgraded program, the buffer that holds its new build, and the Program Metadata buffer
+    /// that holds its new IDL, for transaction 1.
+    #[arg(long, value_parser = address, requires_all = ["program_buffer", "idl_buffer"])]
     program: Option<Address>,
 
     #[arg(long, value_parser = address, requires = "program")]
     program_buffer: Option<Address>,
 
-    /// Reads the registry, so that a publish names the live versions beside it.
-    #[arg(long, value_parser = rpc_url)]
+    #[arg(long, value_parser = address, requires = "program")]
+    idl_buffer: Option<Address>,
+
+    /// The cluster whose registry and IDL account the proposals read.
+    #[arg(long, env = "RPC_URL", hide_env_values = true, value_parser = rpc_url)]
     rpc: Option<String>,
 }
 
@@ -119,17 +122,15 @@ pub fn print_landing(args: &LandingArgs) -> Result<Outcome, String> {
     Ok(Outcome::Clean)
 }
 
+/// The proposals read the registry, so that each publish names the live versions beside it, and
+/// skips a version that the registry holds.
 fn proposals(args: &ProposalArgs, multisig: Address, catalog: &Catalog, changes: &[Change]) -> Result<Value, String> {
     let member = args.member.ok_or("--multisig needs --member")?;
-    let accounts = match &args.rpc {
-        Some(rpc) => {
-            let client = intents_client::Client::new(rpc);
-            let mut accounts = read_accounts(&client, Sync::addresses(catalog)?)?;
-            accounts.extend(read_accounts(&client, Sync::neighbour_addresses(catalog, &accounts)?)?);
-            accounts
-        }
-        None => HashMap::new(),
-    };
+    let rpc = args.rpc.as_deref().ok_or("--multisig reads the registry: pass --rpc or set RPC_URL")?;
+    let client = intents_client::Client::new(rpc);
+    let mut accounts = read_accounts(&client, Sync::addresses(catalog)?)?;
+    accounts.extend(read_accounts(&client, Sync::neighbour_addresses(catalog, &accounts)?)?);
+
     let sync = Sync {
         catalog,
         organizations: &[],
@@ -140,10 +141,25 @@ fn proposals(args: &ProposalArgs, multisig: Address, catalog: &Catalog, changes:
         authority: intents_squads::vault_address(&multisig)?,
         organization: None,
     };
-    let upgrade = args.program.zip(args.program_buffer).map(|(program, buffer)| ProgramUpgrade { program, buffer });
+    let upgrade = program_upgrade(args, &client)?;
     let vault = LandingVault { multisig, member, first_index: args.index.unwrap_or(0), upgrade };
 
     Ok(sync.landing_proposals(changes, &vault)?.json())
+}
+
+/// The upgrade of `--program`, which keeps the stored format of its canonical IDL account.
+fn program_upgrade(args: &ProposalArgs, client: &intents_client::Client) -> Result<Option<ProgramUpgrade>, String> {
+    let (Some(program), Some(buffer), Some(idl_buffer)) = (args.program, args.program_buffer, args.idl_buffer) else {
+        return Ok(None);
+    };
+
+    let metadata = metadata_address(&program)?;
+    let account = read_accounts(client, vec![metadata])?.remove(&metadata).ok_or(
+        "the program has no canonical Program Metadata IDL account. A first release creates it before the landing",
+    )?;
+    let idl_format = StoredFormat::read(&program, &account.data)?;
+
+    Ok(Some(ProgramUpgrade { program, buffer, idl_buffer, idl_format }))
 }
 
 pub fn run(args: &CompileArgs) -> Result<Outcome, String> {

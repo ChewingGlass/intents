@@ -1,7 +1,10 @@
-//! The multisig proposals of a staged landing ([`super::landing`]). Each phase is one Squads vault
-//! transaction, signed by the vault, at consecutive transaction indexes. The writer sends the buffer
-//! writes of the stage before the stage executes. Transaction 1 holds the program upgrade when the
-//! landing names a buffer. The IDL write is not part of it.
+//! The multisig proposals of a staged landing ([`super::landing`]). Each phase is one or more Squads
+//! vault transactions, signed by the vault, at consecutive transaction indexes. A phase splits where
+//! the next instruction would put the create or the execute transaction over a v1 limit. The writer
+//! sends the buffer writes of the stage before the stage executes.
+//!
+//! Transaction 1 ends with the program upgrade and the Program Metadata `SetData` of its IDL. So when
+//! transaction 1 splits, each old version is refused before the upgrade.
 
 use std::collections::BTreeSet;
 
@@ -13,7 +16,7 @@ use intents_planner::{AccountMeta, Instruction};
 use intents_registry_client::{self as registry, RegistryInstruction, UPGRADEABLE_LOADER};
 use intents_spec::wire::DocumentKind;
 use intents_spec::{AccountRole, Address};
-use intents_squads::VaultTransaction;
+use intents_squads::{DoesNotFit, VaultStep, VaultTransaction};
 
 use super::landing::Change;
 use super::{implemented_index, implemented_version, index_of, place, Document, StepSigner, Sync};
@@ -21,6 +24,12 @@ use crate::registry::instruction;
 
 const RENT_SYSVAR: &str = "SysvarRent111111111111111111111111111111111";
 const CLOCK_SYSVAR: &str = "SysvarC1ock11111111111111111111111111111111";
+const PROGRAM_METADATA: &str = "ProgM6JCCvbYkfKqJYHePx4xxSUSqJp7rh8Lyv7nk7S";
+/// The first byte of a Program Metadata account that holds data, as opposed to a buffer.
+const METADATA_ACCOUNT: u8 = 2;
+/// `SetData` with the `direct` data source, which copies the bytes of the buffer.
+const SET_DATA: u8 = 3;
+const DIRECT: u8 = 0;
 
 /// The multisig whose vault is the registry authority, and the member who proposes.
 pub struct LandingVault {
@@ -31,14 +40,63 @@ pub struct LandingVault {
     pub upgrade: Option<ProgramUpgrade>,
 }
 
-/// A loader-v3 upgrade of `program` from `buffer`, with the vault as its upgrade authority.
+/// A loader-v3 upgrade of `program` from `buffer`, and the write of its IDL from `idl_buffer`. The
+/// vault is the upgrade authority and the authority of the IDL buffer.
 pub struct ProgramUpgrade {
     pub program: Address,
     pub buffer: Address,
+    pub idl_buffer: Address,
+    pub idl_format: StoredFormat,
 }
 
+/// The encoding, compression and format bytes of the canonical `idl` account. `SetData` writes them
+/// again, so the account keeps them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StoredFormat {
+    encoding: u8,
+    compression: u8,
+    format: u8,
+}
+
+impl StoredFormat {
+    /// Reads the mutable Program Metadata account of `program`. The header holds the discriminator,
+    /// the program at 1, the mutable flag at 65, and the encoding, compression and format at 83.
+    pub fn read(program: &Address, data: &[u8]) -> Result<Self, String> {
+        let byte = |at: usize| data.get(at).copied().ok_or("the IDL account is shorter than its header");
+
+        if byte(0)? != METADATA_ACCOUNT || data.get(1..33) != Some(program.0.as_slice()) {
+            return Err("the IDL account is not the Program Metadata account of the program".into());
+        }
+
+        if byte(65)? != 1 {
+            return Err("the IDL account is immutable".into());
+        }
+
+        Ok(Self { encoding: byte(83)?, compression: byte(84)?, format: byte(85)? })
+    }
+}
+
+/// The phases in the order that they run.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum PhaseName {
+    Stage,
+    Transaction1,
+    Transaction2,
+}
+
+impl PhaseName {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Stage => "stage",
+            Self::Transaction1 => "transaction1",
+            Self::Transaction2 => "transaction2",
+        }
+    }
+}
+
+/// One vault transaction of a phase.
 pub struct Phase {
-    pub name: &'static str,
+    pub name: PhaseName,
     pub index: u64,
     pub inner: Vec<Instruction>,
     pub proposal: Vec<Instruction>,
@@ -58,7 +116,11 @@ impl LandingProposals {
                 "proposal": phase.proposal.iter().map(instruction_json).collect::<Vec<_>>(),
             })
         };
-        let phases = self.phases.iter().map(|each| (each.name.to_owned(), phase(each)));
+        let named = |name: PhaseName| {
+            let transactions = self.phases.iter().filter(|each| each.name == name).map(phase).collect::<Vec<_>>();
+            (name.as_str().to_owned(), Value::from(transactions))
+        };
+        let phases = [PhaseName::Stage, PhaseName::Transaction1, PhaseName::Transaction2].map(named);
 
         Value::Object(
             std::iter::once((
@@ -91,8 +153,8 @@ fn instruction_json(instruction: &Instruction) -> Value {
 }
 
 impl Sync<'_> {
-    /// The buffer writes and the three vault transactions of the landing of `changes`. The sync's
-    /// authority is the vault.
+    /// The buffer writes and the vault transactions of the landing of `changes`. The sync's authority
+    /// is the vault. A phase without instructions takes no vault transaction.
     pub fn landing_proposals(&self, changes: &[Change], vault: &LandingVault) -> Result<LandingProposals, String> {
         let policies: BTreeSet<&str> = changes
             .iter()
@@ -103,35 +165,45 @@ impl Sync<'_> {
             policies.iter().map(|interface| self.policy(interface, on)).collect()
         };
 
-        let mut writes = Vec::new();
-        let mut stage = policy(false)?;
-        for change in changes {
-            let published = self.publication(change)?;
-            writes.extend(published.writes);
-            stage.extend(published.publish);
-        }
+        let interfaces_first = changes
+            .iter()
+            .filter(|change| change.interface.is_none())
+            .chain(changes.iter().filter(|change| change.interface.is_some()));
+        let published = interfaces_first.map(|change| self.publication(change)).collect::<Result<Vec<_>, String>>()?;
+        let writes = published.iter().flat_map(|each| &each.writes).map(instruction).collect();
+        let stage = [policy(false)?, published.into_iter().flat_map(|each| each.publish).collect()].concat();
 
-        let upgrade = vault.upgrade.as_ref().map(|upgrade| self.upgrade(upgrade)).transpose()?;
         let close = changes.iter().map(|change| self.close(change)).collect::<Result<Vec<_>, String>>()?;
         let open = changes.iter().map(|change| self.open(change)).collect::<Result<Vec<_>, String>>()?;
+        let upgrade = vault.upgrade.as_ref().map(|upgrade| self.upgrade(upgrade)).transpose()?.unwrap_or_default();
 
         let registry_only = |list: Vec<RegistryInstruction>| list.iter().map(instruction).collect::<Vec<_>>();
-        let first: Vec<Instruction> = upgrade.into_iter().chain(registry_only(close.concat())).collect();
+        let first: Vec<Instruction> = registry_only(close.concat()).into_iter().chain(upgrade).collect();
         let second = registry_only([open.concat(), policy(true)?].concat());
-        let named = [("stage", registry_only(stage)), ("transaction1", first), ("transaction2", second)];
-        let phases = named
+        let named = [
+            (PhaseName::Stage, registry_only(stage)),
+            (PhaseName::Transaction1, first),
+            (PhaseName::Transaction2, second),
+        ];
+
+        let parts = named
             .into_iter()
+            .map(|(name, inner)| Ok(vault_transaction_parts(vault, inner)?.into_iter().map(move |part| (name, part))))
+            .collect::<Result<Vec<_>, String>>()?;
+        let phases = parts
+            .into_iter()
+            .flatten()
             .zip(vault.first_index..)
             .map(|((name, inner), index)| self.phase(vault, name, index, inner))
             .collect::<Result<Vec<_>, String>>()?;
 
-        Ok(LandingProposals { writes: writes.iter().map(instruction).collect(), phases })
+        Ok(LandingProposals { writes, phases })
     }
 
     fn phase(
         &self,
         vault: &LandingVault,
-        name: &'static str,
+        name: PhaseName,
         index: u64,
         inner: Vec<Instruction>,
     ) -> Result<Phase, String> {
@@ -228,25 +300,80 @@ impl Sync<'_> {
         self.approval(&interface, &index_of(DocumentKind::Interface, &interface)?, implementation)
     }
 
-    /// `Upgrade` of the upgradeable loader: program data, program, buffer, spill, rent, clock, and
-    /// the upgrade authority.
-    fn upgrade(&self, upgrade: &ProgramUpgrade) -> Result<Instruction, String> {
+    /// `Upgrade` of the upgradeable loader, then `SetData` of the program's canonical IDL account.
+    fn upgrade(&self, upgrade: &ProgramUpgrade) -> Result<Vec<Instruction>, String> {
         let program_data =
             registry::builder_program_data_address(&upgrade.program).map_err(|error| error.to_string())?;
-        let sysvar = |text: &str| intents_client::json::from_base58(text).ok_or("a sysvar address does not decode");
+        let decoded = |text: &str| intents_client::json::from_base58(text).ok_or("a fixed address does not decode");
         let meta = |address: Address, role: AccountRole| AccountMeta { address, role };
-        let accounts = vec![
+
+        let loader_accounts = vec![
             meta(program_data, AccountRole::Writable),
             meta(upgrade.program, AccountRole::Writable),
             meta(upgrade.buffer, AccountRole::Writable),
             meta(self.authority, AccountRole::Writable),
-            meta(sysvar(RENT_SYSVAR)?, AccountRole::Readonly),
-            meta(sysvar(CLOCK_SYSVAR)?, AccountRole::Readonly),
+            meta(decoded(RENT_SYSVAR)?, AccountRole::Readonly),
+            meta(decoded(CLOCK_SYSVAR)?, AccountRole::Readonly),
             meta(self.authority, AccountRole::ReadonlySigner),
         ];
+        let loader_upgrade =
+            Instruction { program: UPGRADEABLE_LOADER, accounts: loader_accounts, data: 3u32.to_le_bytes().to_vec() };
 
-        Ok(Instruction { program: UPGRADEABLE_LOADER, accounts, data: 3u32.to_le_bytes().to_vec() })
+        let metadata = crate::commands::drift::metadata_address(&upgrade.program)?;
+        let format = upgrade.idl_format;
+        let set_data = Instruction {
+            program: decoded(PROGRAM_METADATA)?,
+            accounts: vec![
+                meta(metadata, AccountRole::Writable),
+                meta(self.authority, AccountRole::ReadonlySigner),
+                meta(upgrade.idl_buffer, AccountRole::Readonly),
+                meta(upgrade.program, AccountRole::Readonly),
+                meta(program_data, AccountRole::Readonly),
+            ],
+            data: vec![SET_DATA, format.encoding, format.compression, format.format, DIRECT],
+        };
+
+        Ok(vec![loader_upgrade, set_data])
     }
+}
+
+/// The instructions of one phase, in order, in as few vault transactions as the v1 limits allow.
+fn vault_transaction_parts(vault: &LandingVault, inner: Vec<Instruction>) -> Result<Vec<Vec<Instruction>>, String> {
+    let exceeded = |instructions: &[Instruction]| {
+        let transaction = VaultTransaction {
+            multisig: &vault.multisig,
+            index: vault.first_index,
+            proposer: &vault.member,
+            instructions,
+        };
+        transaction.exceeded_limit()
+    };
+
+    inner.into_iter().try_fold(Vec::<Vec<Instruction>>::new(), |mut parts, next| {
+        let extended = parts.last().map(|last| [last.as_slice(), std::slice::from_ref(&next)].concat());
+
+        match (extended, parts.last_mut()) {
+            (Some(extended), Some(last)) if exceeded(&extended)?.is_none() => *last = extended,
+            _ => {
+                if let Some(over) = exceeded(std::slice::from_ref(&next))? {
+                    return Err(format!("one instruction alone is over a v1 limit: {}", describe(&over)));
+                }
+
+                parts.push(vec![next]);
+            }
+        }
+
+        Ok(parts)
+    })
+}
+
+fn describe(over: &DoesNotFit) -> String {
+    let step = match over.step {
+        VaultStep::Create => "vault_transaction_create",
+        VaultStep::Execute => "vault_transaction_execute",
+    };
+
+    format!("the {step} transaction uses {} of {} {}", over.used, over.max, over.limit.as_text())
 }
 
 struct Published {

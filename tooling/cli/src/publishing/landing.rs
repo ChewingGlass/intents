@@ -4,8 +4,9 @@
 //!
 //! 1. Stage: turn off the approval policy of each interface whose approve authority is ours, then
 //!    publish each new version above its head, unapproved. No client plans a version above the head.
-//! 2. Transaction 1, with the upgrade: unapprove each changed head, so the old versions are refused.
-//!    Where another organization approves, move the head and remove the old version instead.
+//! 2. Transaction 1: unapprove each changed head, so the old versions are refused, then upgrade the
+//!    program and write its IDL. Where another organization approves, move the head and remove the
+//!    old version instead.
 //! 3. Transaction 2, a slot later: move each head to the new version and approve it, then turn each
 //!    approval policy back on.
 
@@ -67,7 +68,7 @@ pub fn landing(changes: &[Change]) -> Value {
         .collect();
 
     let upgrade = ["upgrade the program", "write the IDL with SetData"].map(str::to_owned);
-    let first: Vec<String> = upgrade.into_iter().chain(close).collect();
+    let first: Vec<String> = close.into_iter().chain(upgrade).collect();
 
     json!({ "stage": stage, "transaction1": first, "transaction2": open })
 }
@@ -100,11 +101,11 @@ mod tests {
                     "publish acme.xyz/vault.swap@1.3.0 unapproved",
                 ],
                 "transaction1": [
-                    "upgrade the program",
-                    "write the IDL with SetData",
                     "unapprove acme.xyz/vault.deposit@1.0.0",
                     "set_head acme.xyz/vault.swap@1.3.0",
                     "remove acme.xyz/vault.swap@1.2.0",
+                    "upgrade the program",
+                    "write the IDL with SetData",
                 ],
                 "transaction2": [
                     "set_head acme.xyz/vault.deposit@1.0.1",
