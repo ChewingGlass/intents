@@ -553,6 +553,48 @@ fn a_built_span_signs_each_entry_of_the_wallet() {
     assert_eq!(lamports(&setup.svm, &setup.recipient), 2 * SOL);
 }
 
+/// A static recipe that names the wallet as a readonly account in a note, then transfers from it.
+const WITNESSED_TRANSFER: &str = r#"{
+  "spec": "intents@1",
+  "kind": "implementation",
+  "id": "chewing.glass/witnessed-transfer",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "chewing.glass/token.transfer@^1.1",
+  "applies": [{ "value": "{inputs.mint}", "equals": "11111111111111111111111111111111" }, { "value": "{inputs.memo}", "present": false }],
+  "message": "transfer {inputs.amount} SOL from {inputs.from} to {inputs.to}, and note {inputs.from}",
+  "recipe": {
+    "kind": "static",
+    "accounts": [
+      { "name": "from", "address": "{inputs.from}", "writable": true, "signer": true },
+      { "name": "to", "address": "{inputs.to}", "writable": true },
+      { "name": "witness", "address": "{inputs.from}" }
+    ],
+    "instructions": [
+      { "program": "4nYmBfPS3y66obVLJzRpXZvnj7TjsrLykNj5CWGu4MyS", "accounts": ["witness"], "data": [{ "value": "6630d6f635ff82cb", "encoding": "hex" }] },
+      {
+        "program": "11111111111111111111111111111111",
+        "accounts": ["from", "to"],
+        "data": [{ "value": "02000000", "encoding": "hex" }, { "value": "{inputs.amount}", "encoding": "u64le" }]
+      }
+    ]
+  }
+}"#;
+
+/// The passthrough signs each entry of the wallet, also the note's readonly entry that the static
+/// recipe states without the signer role.
+#[test]
+fn a_static_span_that_names_the_wallet_without_the_signer_role_runs() {
+    let mut setup = Setup::new(WITNESSED_TRANSFER).unwrap();
+    let source = setup.wallet.system_address();
+    setup.svm.airdrop(&source, 3 * SOL).unwrap();
+    let plan = setup.plan("witnessed-transfer", source, Address::default(), SOL).unwrap();
+    let transaction = setup.signed(&plan, None).unwrap();
+
+    send(&mut setup.svm, &transaction, &[&setup.payer]).unwrap();
+    assert_eq!(lamports(&setup.svm, &source), 2 * SOL);
+}
+
 #[test]
 fn each_flow_step_closes_the_scratch_account_inside_its_passthrough() {
     let mut setup = Setup::new(definitions::SYSTEM_TRANSFER).unwrap();

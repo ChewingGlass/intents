@@ -115,8 +115,9 @@ pub enum SpanKind<'r> {
 }
 
 impl SpanKind<'_> {
-    /// Whether each role of the span must equal the built one. A sysvar role is the union of the
-    /// account's roles in the transaction, so the top level checks it in `CheckedRoles` instead.
+    /// Whether each role of the span must equal the built one, as [`static_recipe::compare`] gives
+    /// it. A sysvar role is the union of the account's roles in the transaction, so the top level
+    /// checks it in `CheckedRoles` instead.
     pub fn compares_roles(self) -> bool {
         match self {
             SpanKind::TopLevel { .. } => false,

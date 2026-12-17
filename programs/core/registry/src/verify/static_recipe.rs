@@ -1,13 +1,15 @@
 //! A static recipe: the engine builds the instructions, and each one must equal the span's
 //! instruction at its place: the program, each account, and the data, byte for byte. At the top
 //! level each account's role must be its role in the transaction, as [`super::roles`] checks it.
-//! Elsewhere each role must equal the built one.
+//! Elsewhere each role must equal the built one, or add the signer role to an address that a signer
+//! account of the recipe names. A Vector passthrough signs each entry of such an address.
 
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
 use intents_engine::{Chain, Recipe};
 use intents_guards::Meta;
+use intents_spec::AccountRole;
 
 use crate::error::RegistryError;
 use crate::verify::refused;
@@ -51,7 +53,12 @@ pub fn compare<C: Chain>(
         expected.accounts().zip(&actual.accounts).try_for_each(|(account, meta)| {
             let account = account.map_err(refused)?;
             require!(meta.address == *account.address, RegistryError::WrongInstruction);
-            require!(!compares_roles || meta.role == account.role, RegistryError::WrongInstruction);
+            let role_matches = !compares_roles
+                || meta.role == account.role
+                || (meta.role == account.role.union(AccountRole::ReadonlySigner)
+                    && expected.names_signer(account.address).map_err(refused)?);
+
+            require!(role_matches, RegistryError::WrongInstruction);
 
             named.push(Meta { address: *account.address, role: account.role });
 
