@@ -1,0 +1,12 @@
+{
+  "program": "CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d",
+  "format": "codama",
+  "fetch": {
+    "url": "https://raw.githubusercontent.com/metaplex-foundation/mpl-core/c85a8f2749db92dba69111b79916df1cf523fded/idls/mpl_core.json"
+  },
+  "sha256": "ba75e3dbc1c332f63ddfd0ad4224590c725559679c5aa84eb8c43b6067bd3471",
+  "tree": {
+    "importer": "@codama/nodes-from-anchor@2.0.0-rc.1",
+    "sha256": "61dc755fca774380ec8633766a4091e92d1ea1df3d23eefab4173844721f0832"
+  }
+}

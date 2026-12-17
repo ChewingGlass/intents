@@ -1,0 +1,13 @@
+{
+  "program": "MarBmsSgKXdrN1egZf5sqe1TMai9K1rChYNDJgjq7aD",
+  "format": "anchor",
+  "fetch": {
+    "account": "9jWC3EixD3D7ChMrrSRw3opnGHQ8YxZGJqGkzcup3tAn",
+    "layout": "anchorIdl"
+  },
+  "sha256": "65934fb1343212eb6d3aefaceea7ff8abbfc3ef1892e2fd200593bf836eb2d22",
+  "convert": {
+    "tool": "anchor-cli@1.1.2 idl convert",
+    "sha256": "7da9024f4b6c597c8ad2b82ceeb41a53f16a8fe7bf33a61272bc8b94da82f1c7"
+  }
+}

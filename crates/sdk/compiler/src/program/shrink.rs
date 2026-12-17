@@ -8,7 +8,7 @@
 use serde_json::{json, Map, Value};
 
 use super::equivalence::planned_instructions;
-use super::idl::{DataField, FieldType, Idl, IdlInstruction};
+use super::idl::{Absent, DataField, FieldType, Idl, IdlAccount, IdlInstruction};
 use super::{camel, resolve_program, IdlTexts, ProgramText};
 use crate::catalog::Catalog;
 
@@ -57,19 +57,20 @@ pub fn shrink_with(
     let data = call.data;
 
     let only = idl.instructions.len() == 1;
-    let instruction = idl
+    let (instruction, layout) = idl
         .instructions
         .iter()
-        .find(|instruction| takes_accounts(instruction, names.len()) && (only || starts_with_head(instruction, &data)))
+        .filter(|instruction| only || starts_with_head(instruction, &data))
+        .find_map(|instruction| Some((instruction, align(instruction, &names)?)))
         .ok_or("no IDL instruction has this discriminator and account count")?;
 
-    let mut draft = Draft { entry: Map::new(), renames: Vec::new(), flags };
+    let mut draft = Draft { entry: Map::new(), renames: Vec::new(), flags, program: &idl.program };
     if call.builder {
         draft.entry.insert("builder".into(), Value::from(instruction.name.clone()));
         draft.entry.extend(document.pointer("/recipe/outputs").map(|outputs| ("outputs".to_owned(), outputs.clone())));
     }
 
-    draft.bind_accounts(instruction, &names, &table);
+    draft.bind_accounts(instruction, &layout, &table);
     draft.remaining_accounts(instruction, &names, &table);
     draft.bind_data(instruction, &data);
     draft.pass_keys(document);
@@ -80,10 +81,10 @@ pub fn shrink_with(
     let trial = |entry: &Map<String, Value>| resolve_one(&instruction.name, entry, target, catalog);
     let plan = |document: &Value| planned_instructions(document, catalog);
     let expected = plan(document);
-    draft.override_differing(instruction, &names, &table, None, None);
+    draft.override_differing(instruction, &layout, &table, None, None);
     let first = trial(&draft.entry);
     let first_planned = first.as_ref().and_then(plan);
-    draft.override_differing(instruction, &names, &table, expected.as_ref(), first_planned.as_ref());
+    draft.override_differing(instruction, &layout, &table, expected.as_ref(), first_planned.as_ref());
 
     let planned = trial(&draft.entry).as_ref().and_then(plan);
     match planned.zip(expected).is_some_and(|(planned, expected)| plans_match(&planned, &expected, flags)) {
@@ -144,12 +145,26 @@ fn single_call(document: &Value) -> Result<SingleCall, String> {
     }
 }
 
-/// Whether the instruction takes `count` accounts: its named accounts, then any remaining accounts.
-fn takes_accounts(instruction: &IdlInstruction, count: usize) -> bool {
-    match instruction.remaining {
-        Some(_) => instruction.accounts.len() <= count,
-        None => instruction.accounts.len() == count,
-    }
+/// The name that the explicit call gives each IDL account, or `None` for an optional account that
+/// the call leaves out. An omitted strategy leaves out the last optional accounts. `None` when the
+/// call's accounts do not fit the instruction.
+fn align<'n>(instruction: &IdlInstruction, names: &[&'n str]) -> Option<Vec<Option<&'n str>>> {
+    let optional: Vec<usize> = (0..instruction.accounts.len())
+        .filter(|at| instruction.accounts.get(*at).is_some_and(|account| account.optional))
+        .collect();
+    let left_out: &[usize] = match (instruction.accounts.len().checked_sub(names.len()), instruction.absent) {
+        (Some(0), _) => &[],
+        (Some(missing), Absent::Omitted) => optional.get(optional.len().checked_sub(missing)?..)?,
+        (None, _) if instruction.remaining.is_some() => &[],
+        (Some(_), Absent::ProgramId) | (None, _) => return None,
+    };
+    let mut present = names.iter();
+
+    Some(
+        (0..instruction.accounts.len())
+            .map(|at| (!left_out.contains(&at)).then(|| present.next().copied()).flatten())
+            .collect(),
+    )
 }
 
 /// Whether the data starts with the instruction's discriminator and its leading constant fields.
@@ -174,11 +189,13 @@ fn literal_bytes(segment: &Value) -> Option<Vec<u8>> {
     }
 }
 
-struct Draft {
+struct Draft<'p> {
     entry: Map<String, Value>,
     /// Each account's name in the explicit document, and its name in the short form.
     renames: Vec<Rename>,
     flags: FlagMatch,
+    /// The IDL's program, which stands in the slot of an absent optional account.
+    program: &'p str,
 }
 
 struct Rename {
@@ -186,9 +203,17 @@ struct Rename {
     to: String,
 }
 
-impl Draft {
-    fn bind_accounts(&mut self, instruction: &IdlInstruction, names: &[&str], table: &[Value]) {
-        for (account, name) in instruction.accounts.iter().zip(names) {
+impl Draft<'_> {
+    fn bind_accounts(&mut self, instruction: &IdlInstruction, layout: &[Option<&str>], table: &[Value]) {
+        for (account, name) in instruction.accounts.iter().zip(layout) {
+            let Some(name) = name.filter(|name| !self.placeholder(account, table, name)) else {
+                self.insert("accounts", &account.name, Value::Null);
+                if let Some(name) = name {
+                    self.renames.push(Rename { from: (*name).to_owned(), to: camel(&account.name) });
+                }
+                continue;
+            };
+
             let address = table_entry(table, name).and_then(|entry| entry.get("address"));
             let bound = |input: &str| self.entry.get("inputs").and_then(|inputs| inputs.get(input)).is_some();
             let unbound_input = address.and_then(Value::as_str).and_then(input_name).filter(|input| !bound(input));
@@ -200,8 +225,15 @@ impl Draft {
                 None => camel(&account.name),
             };
 
-            self.renames.push(Rename { from: (*name).to_owned(), to });
+            self.renames.push(Rename { from: name.to_owned(), to });
         }
+    }
+
+    /// Whether the named account is the program's address in the slot of an optional account.
+    fn placeholder(&self, account: &IdlAccount, table: &[Value], name: &str) -> bool {
+        let address = table_entry(table, name).and_then(|entry| entry.get("address"));
+
+        account.optional && address.and_then(Value::as_str) == Some(self.program)
     }
 
     /// Writes each account after the IDL's named accounts in `remainingAccounts`, with the flags
@@ -286,7 +318,7 @@ impl Draft {
     fn override_differing(
         &mut self,
         instruction: &IdlInstruction,
-        names: &[&str],
+        layout: &[Option<&str>],
         table: &[Value],
         expected: Option<&Value>,
         trial_planned: Option<&Value>,
@@ -295,7 +327,12 @@ impl Draft {
             planned.and_then(|planned| planned.pointer(&format!("/0/accounts/{at}"))).cloned()
         };
 
-        for (at, (account, name)) in instruction.accounts.iter().zip(names).enumerate() {
+        let present = instruction.accounts.iter().zip(layout).filter_map(|(account, name)| Some((account, (*name)?)));
+        for (at, (account, name)) in present.enumerate() {
+            if self.entry.get("accounts").and_then(|accounts| accounts.get(&account.name)) == Some(&Value::Null) {
+                continue;
+            }
+
             let bound = self.entry.get("inputs").and_then(Value::as_object).is_some_and(|inputs| {
                 inputs.values().any(|slot| slot.as_str() == Some(&format!("accounts.{}", account.name)))
             });

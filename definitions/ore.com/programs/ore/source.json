@@ -1,0 +1,12 @@
+{
+  "program": "oreV3EG1i9BEgiAJ8b177Z2S2rMarzak4NMv1kULvWv",
+  "format": "codama",
+  "fetch": {
+    "url": "https://raw.githubusercontent.com/regolith-labs/ore/0dcb5c73efff8aecffccbcdfbc04d59faafb671c/api/idl.json"
+  },
+  "sha256": "7e8ac63e0aa0265dc733299a4f31bbb128bdedb773761c4fe5585bd623d05cba",
+  "tree": {
+    "importer": "@codama/nodes-from-anchor@2.0.0-rc.1",
+    "sha256": "9cc43ceb5e8510d1e939f3d5624f589163168458ecb71de2d2b7dd3b7899a3b2"
+  }
+}

@@ -2,39 +2,113 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/metaplex.core.mint",
-  "version": "1.1.2",
+  "version": "1.1.3",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/collectible.mint@^1.3",
-  "reads": { "quote": "chewing.glass/metaplex.core.mint.quote@^1.0.1" },
   "annotations": {
     "release": "Metaplex Core CreateV2, as idls/mpl_core.json of metaplex-foundation/mpl-core states it. A missing optional account is the Core program's own address."
+  },
+  "implements": "chewing.glass/collectible.mint@^1.3",
+  "reads": {
+    "quote": "chewing.glass/metaplex.core.mint.quote@^1.0.1"
   },
   "message": "mint Metaplex Core collectible {inputs.name} at {inputs.asset} with metadata {inputs.uri}, owned by {inputs.owner}, who holds its update authority, pays its rent, and pays at most {inputs.maxPrice} SOL in Core fee",
   "recipe": {
     "kind": "static",
     "accounts": [
-      { "name": "owner", "address": "{inputs.owner}", "writable": true, "signer": true },
-      { "name": "asset", "address": "{inputs.asset}", "writable": true, "signer": true },
-      { "name": "core", "address": "CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d" },
-      { "name": "systemProgram", "address": "11111111111111111111111111111111" }
+      {
+        "name": "asset",
+        "address": "{inputs.asset}",
+        "writable": true,
+        "signer": true
+      },
+      {
+        "name": "collection",
+        "address": "CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d"
+      },
+      {
+        "name": "authority",
+        "address": "CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d"
+      },
+      {
+        "name": "owner",
+        "address": "{inputs.owner}",
+        "writable": true,
+        "signer": true
+      },
+      {
+        "name": "ownerAccount",
+        "address": "{inputs.owner}",
+        "writable": true,
+        "signer": true
+      },
+      {
+        "name": "updateAuthority",
+        "address": "CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d"
+      },
+      {
+        "name": "systemProgram",
+        "address": "11111111111111111111111111111111"
+      },
+      {
+        "name": "logWrapper",
+        "address": "CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d"
+      }
     ],
     "instructions": [
       {
         "program": "CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d",
-        "accounts": ["asset", "core", "core", "owner", "owner", "core", "systemProgram", "core"],
+        "accounts": [
+          "asset",
+          "collection",
+          "authority",
+          "owner",
+          "ownerAccount",
+          "updateAuthority",
+          "systemProgram",
+          "logWrapper"
+        ],
         "data": [
-          { "value": "1400", "encoding": "hex" },
-          { "value": "{inputs.name}", "encoding": "borsh" },
-          { "value": "{inputs.uri}", "encoding": "borsh" },
-          { "value": "0000", "encoding": "hex" }
+          {
+            "value": "1400",
+            "encoding": "hex"
+          },
+          {
+            "value": "{inputs.name}",
+            "encoding": "borsh"
+          },
+          {
+            "value": "{inputs.uri}",
+            "encoding": "borsh"
+          },
+          {
+            "value": "0000",
+            "encoding": "hex"
+          }
         ]
       }
     ]
   },
   "postConditions": [
-    { "invokesOnly": ["CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d"] }
+    {
+      "invokesOnly": [
+        "CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d"
+      ]
+    }
   ],
   "accountKinds": [
-    { "name": "Core asset", "owner": "CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d", "discriminator": "01", "authorities": [{ "offset": "1" }, { "offset": "34", "tag": "01" }] }
+    {
+      "name": "Core asset",
+      "owner": "CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d",
+      "discriminator": "01",
+      "authorities": [
+        {
+          "offset": "1"
+        },
+        {
+          "offset": "34",
+          "tag": "01"
+        }
+      ]
+    }
   ]
 }

@@ -7,7 +7,9 @@
 
 use serde_json::{json, Map, Value};
 
-use super::idl::{AccountDefault, DataField, FieldType, Idl, IdlAccount, IdlInstruction, Refusal, SeedValue, Variant};
+use super::idl::{
+    Absent, AccountDefault, DataField, FieldType, Idl, IdlAccount, IdlInstruction, Refusal, SeedValue, Variant,
+};
 use super::{camel, Entry, Slot};
 use crate::diagnostic::{Code, Diagnostic, Remedy};
 use crate::reader::Sink;
@@ -45,7 +47,15 @@ impl Lowering<'_, '_> {
 
         self.check_names();
 
-        let named: Option<Vec<Value>> = self.instruction.accounts.iter().map(|account| self.account(account)).collect();
+        let omitted = |account: &&IdlAccount| self.instruction.absent == Absent::Omitted && self.absent(account);
+        let present: Vec<&IdlAccount> = self.instruction.accounts.iter().filter(|account| !omitted(account)).collect();
+        let named: Option<Vec<Value>> = present
+            .into_iter()
+            .map(|account| match self.absent(account) {
+                true => Some(self.placeholder(account)),
+                false => self.account(account),
+            })
+            .collect();
         let remaining = self.remaining_accounts();
         let accounts = named.zip(remaining).map(|(named, remaining)| [named, remaining].concat());
         let fields: Option<Vec<Vec<Piece>>> = match self.entry.data_segments.is_empty() {
@@ -99,6 +109,11 @@ impl Lowering<'_, '_> {
         self.current = self.position(&account.name);
         let pointer = format!("{}/accounts/{}", self.entry.pointer, account.name);
         let refined = self.entry.accounts.get(&account.name);
+        if refined == Some(&Value::Null) {
+            let message = format!("`{}` is not optional, so it cannot be absent", account.name);
+            return self.refuse(Code::InvalidValue, &pointer, message, Remedy::Json("give the account"));
+        }
+
         let field = |key: &str| refined.and_then(|value| value.get(key)).and_then(Value::as_bool);
         let address = match refined.and_then(override_address) {
             Some(address) => address.clone(),
@@ -120,6 +135,18 @@ impl Lowering<'_, '_> {
         let others = others.map(|(key, value)| (key.clone(), value.clone())).collect();
 
         Some(account_entry(&self.account_name(&account.name), address, flags, others))
+    }
+
+    /// Whether the entry sets the optional account to `null`.
+    fn absent(&self, account: &IdlAccount) -> bool {
+        account.optional && self.entry.accounts.get(&account.name) == Some(&Value::Null)
+    }
+
+    /// The program's address in the slot of an absent optional account.
+    fn placeholder(&self, account: &IdlAccount) -> Value {
+        let flags = Flags { writable: false, signer: false };
+
+        account_entry(&self.account_name(&account.name), Value::from(self.idl.program.clone()), flags, Map::new())
     }
 
     /// The entry's `remainingAccounts`, each with the roles of the IDL's remaining accounts unless it

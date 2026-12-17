@@ -1,0 +1,13 @@
+{
+  "program": "stakecNP3FpiExZPCgZfqRgumVzi6dNqnfrjwXyTgeH",
+  "format": "codama",
+  "fetch": {
+    "account": "2nB5QpAVwNEMX71oDNzcL2UxYsyAaEobcsJ1dSFfzy9n",
+    "layout": "programMetadata"
+  },
+  "sha256": "4ddfbe79a2458e5d642ddc2dabb29895c83e2fc0f66de242be8a3194af08be7f",
+  "tree": {
+    "importer": "@codama/nodes-from-anchor@2.0.0-rc.1",
+    "sha256": "463eb256baa4d184b6c2dcaaed16aa3a53388e65d09ead8e1c998b176ea161ea"
+  }
+}

@@ -325,7 +325,9 @@ mod tests {
 
     const SPL_QUOTE: &str = "implementations/splToken/create/quote";
     const TOKEN_2022_QUOTE: &str = "implementations/token2022/create/quote";
-    const BINDING: &str = r#""reads": { "quote": "chewing.glass/splToken.create.quote@^1.0.1" },"#;
+    const BINDING: &str = r#""reads": {
+    "quote": "chewing.glass/splToken.create.quote@^1.0.1"
+  },"#;
 
     fn codes(catalog: &mut Catalog, text: &str) -> Vec<Code> {
         catalog.compile_implementation(text).err().map(|report| report.codes()).unwrap_or_default()
@@ -350,7 +352,7 @@ mod tests {
         assert_eq!(codes(&mut catalog, &other).first(), Some(&Code::InvalidValue));
         assert!(!codes(&mut catalog, &other).contains(&Code::MissingReadBinding));
 
-        let undeclared = edit(&bound, r#"{ "quote":"#, r#"{ "price":"#);
+        let undeclared = edit(&bound, r#""quote": "chewing"#, r#""price": "chewing"#);
         assert!(codes(&mut catalog, &undeclared).contains(&Code::UnknownReference));
     }
 }

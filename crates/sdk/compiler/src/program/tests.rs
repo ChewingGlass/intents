@@ -138,6 +138,19 @@ fn remaining_accounts_on_an_instruction_without_them_are_refused() {
 }
 
 #[test]
+fn only_an_optional_account_can_be_absent() {
+    let program = shortcut("system", |value| {
+        value["instructions"]["transferSol"]["inputs"].as_object_mut().unwrap().remove("to");
+        value["instructions"]["transferSol"]["accounts"] = json!({ "destination": null });
+    });
+
+    assert_eq!(
+        findings(&program, "system"),
+        [(Code::InvalidValue, "/instructions/transferSol/accounts/destination".into())]
+    );
+}
+
+#[test]
 fn an_account_with_no_default_and_no_input_is_refused() {
     let program = shortcut("system", |value| {
         value["instructions"]["transferSol"]["inputs"].as_object_mut().unwrap().remove("to");

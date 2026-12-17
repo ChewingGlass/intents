@@ -8,7 +8,7 @@ use anchor_lang_idl_spec as spec;
 use spec::{IdlInstructionAccountItem, IdlSeed, IdlType, IdlTypeDefTy};
 
 use super::idl::{
-    integer, AccountDefault, DataField, FieldType, Idl, IdlAccount, IdlInstruction, Refusal, SeedValue, Variant,
+    integer, Absent, AccountDefault, DataField, FieldType, Idl, IdlAccount, IdlInstruction, Refusal, SeedValue, Variant,
 };
 use crate::diagnostic::Feature;
 
@@ -35,20 +35,7 @@ fn read_instruction(idl: &spec::Idl, instruction: &spec::IdlInstruction) -> IdlI
         })
         .collect();
     let composite = instruction.accounts.iter().any(|item| matches!(item, IdlInstructionAccountItem::Composite(_)));
-    let optional = instruction.accounts.iter().find_map(|item| match item {
-        IdlInstructionAccountItem::Single(account) if account.optional => Some(account.name.as_str()),
-        IdlInstructionAccountItem::Single(_) | IdlInstructionAccountItem::Composite(_) => None,
-    });
-
-    let unsupported = match (composite, optional) {
-        (true, _) => Some(Refusal::builder(&format!("{node}.accounts"), "a composite account list")),
-        (false, Some(name)) => Some(Refusal::json(
-            &format!("{node}.accounts.{name}"),
-            "an optional account",
-            "write the entry with an explicit \"recipe\" for each presence case",
-        )),
-        (false, None) => None,
-    };
+    let unsupported = composite.then(|| Refusal::builder(&format!("{node}.accounts"), "a composite account list"));
 
     IdlInstruction {
         name: instruction.name.clone(),
@@ -56,6 +43,7 @@ fn read_instruction(idl: &spec::Idl, instruction: &spec::IdlInstruction) -> IdlI
         accounts,
         data,
         remaining: None,
+        absent: Absent::ProgramId,
         message: None,
         unsupported,
     }
@@ -72,7 +60,13 @@ fn read_account(account: &spec::IdlInstructionAccount, data: &[DataField], node:
         (None, None) => None,
     };
 
-    IdlAccount { name: account.name.clone(), writable: account.writable, signer: Some(account.signer), default }
+    IdlAccount {
+        name: account.name.clone(),
+        optional: account.optional,
+        writable: account.writable,
+        signer: Some(account.signer),
+        default,
+    }
 }
 
 fn read_seed(seed: &IdlSeed, data: &[DataField], node: &str) -> SeedValue {

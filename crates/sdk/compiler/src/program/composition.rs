@@ -195,7 +195,7 @@ impl Merge<'_> {
             names.push(call_names);
         }
 
-        Some(Merged { table, names })
+        Some(Merged { table: in_reference_order(table), names })
     }
 
     /// The value with every account reference replaced by the address that it names.
@@ -272,19 +272,56 @@ impl TableEntry {
     }
 }
 
-/// `value` with each derivation that an earlier entry holds as `{accounts.<name>}`.
+/// `value` with each derivation, and each account that a `read` names, that an earlier entry
+/// holds as `{accounts.<name>}`.
 fn referenced(value: &Value, earlier: &[&TableEntry]) -> Value {
-    if value.is_object() {
+    referenced_at(value, None, earlier)
+}
+
+fn referenced_at(value: &Value, key: Option<&str>, earlier: &[&TableEntry]) -> Value {
+    if names_an_account(value, key) {
         if let Some(entry) = earlier.iter().find(|entry| &entry.address == value) {
             return Value::from(format!("{{accounts.{}}}", entry.name));
         }
     }
 
     match value {
-        Value::Object(object) => {
-            Value::Object(object.iter().map(|(key, inner)| (key.clone(), referenced(inner, earlier))).collect())
-        }
-        Value::Array(list) => Value::Array(list.iter().map(|inner| referenced(inner, earlier)).collect()),
+        Value::Object(object) => Value::Object(
+            object.iter().map(|(key, inner)| (key.clone(), referenced_at(inner, Some(key), earlier))).collect(),
+        ),
+        Value::Array(list) => Value::Array(list.iter().map(|inner| referenced_at(inner, None, earlier)).collect()),
         Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => value.clone(),
     }
+}
+
+/// Whether a value inside an address must name a table entry: a derivation, or the account of a
+/// `read`.
+fn names_an_account(value: &Value, key: Option<&str>) -> bool {
+    value.is_object() || (value.is_string() && key == Some("account"))
+}
+
+/// Whether `value` holds `address` below its top, where [`referenced`] writes a reference.
+fn holds(value: &Value, address: &Value) -> bool {
+    let inner =
+        |inner: &Value, key: Option<&str>| (names_an_account(inner, key) && inner == address) || holds(inner, address);
+
+    match value {
+        Value::Object(object) => object.iter().any(|(key, value)| inner(value, Some(key))),
+        Value::Array(list) => list.iter().any(|value| inner(value, None)),
+        Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => false,
+    }
+}
+
+/// The table with each entry after the entries that its address names, and otherwise in order.
+fn in_reference_order(mut pending: Vec<TableEntry>) -> Vec<TableEntry> {
+    let mut placed = Vec::with_capacity(pending.len());
+    while !pending.is_empty() {
+        let ready = |entry: &TableEntry| {
+            !pending.iter().any(|other| other.name != entry.name && holds(&entry.address, &other.address))
+        };
+        let at = pending.iter().position(ready).unwrap_or(0);
+        placed.push(pending.remove(at));
+    }
+
+    placed
 }

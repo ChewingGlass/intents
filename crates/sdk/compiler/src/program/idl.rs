@@ -41,10 +41,19 @@ pub(crate) struct IdlInstruction {
     pub data: Vec<DataField>,
     /// The list of accounts after the named ones, which an entry fixes in `remainingAccounts`.
     pub remaining: Option<RemainingAccounts>,
+    /// What stands in the slot of an optional account that the entry sets to `null`.
+    pub absent: Absent,
     /// The display text, with `${data.<path>}` and `${accounts.<name>}` placeholders.
     pub message: Option<String>,
     /// A construct of the instruction that has no static form.
     pub unsupported: Option<Refusal>,
+}
+
+/// The slot of an absent optional account: the program's address, or no account at all.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Absent {
+    ProgramId,
+    Omitted,
 }
 
 /// The roles of each remaining account. `signer` is `None` when either may stand there.
@@ -56,6 +65,8 @@ pub(crate) struct RemainingAccounts {
 
 pub(crate) struct IdlAccount {
     pub name: String,
+    /// The entry may set the account to `null`, which leaves it [`Absent`].
+    pub optional: bool,
     pub writable: bool,
     /// `None` when either a signer or a plain account may stand here.
     pub signer: Option<bool>,

@@ -1,8 +1,21 @@
 {
+  "idl": {
+    "path": "tree.json",
+    "program": "oreV3EG1i9BEgiAJ8b177Z2S2rMarzak4NMv1kULvWv",
+    "format": "codama"
+  },
   "idls": {
     "builder": {
       "path": "builder.json",
       "program": "7FDpNbtErVsSsugrLBTuphDDU1WWeN2FeTZqVijr5yUR"
+    },
+    "associatedToken": {
+      "path": "../../../chewing.glass/programs/associatedToken/tree.json",
+      "program": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+    },
+    "oreStake": {
+      "path": "../oreStake/tree.json",
+      "program": "stakecNP3FpiExZPCgZfqRgumVzi6dNqnfrjwXyTgeH"
     }
   },
   "organization": "ore.com",
@@ -493,84 +506,40 @@
       ]
     },
     "stake.claim": {
-      "implements": "ore.com/stake.claim@^1.1",
-      "annotations": {
-        "release": "ORE Stake 0.3.0, source commit 7628af733d9338e9560b353ef731a66efe9db3c8, which OtterSec verified against the mainnet program."
-      },
-      "message": "claim all of the ORE staking yield of {inputs.owner}, for at least {inputs.minAmount} ORE",
-      "recipe": {
-        "kind": "static",
-        "accounts": [
-          {
-            "name": "rentPayer",
-            "address": "{payers.rent}",
-            "writable": true,
-            "signer": true
-          },
-          {
-            "name": "owner",
-            "address": "{inputs.owner}",
-            "writable": true,
-            "signer": true
-          },
-          {
-            "name": "stakeProgram",
-            "address": "stakecNP3FpiExZPCgZfqRgumVzi6dNqnfrjwXyTgeH"
-          },
-          {
-            "name": "systemProgram",
-            "address": "11111111111111111111111111111111"
-          },
-          {
-            "name": "tokenProgram",
-            "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
-          },
-          {
-            "name": "associatedTokenProgram",
-            "address": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
-          },
-          {
-            "name": "mint",
-            "address": "oreoU2P8bN6jkk3jbaiVxYnG1dCXcYxwhwyK9jSybcp"
-          },
-          {
-            "name": "treasury",
-            "address": "F3ajpARUkbMnYsrbAmgnsjyp991DVbGYRzfaVXy1Dfvu",
-            "writable": true
-          },
-          {
-            "name": "vesting",
-            "address": "8dPF5obsJxPsZeecAFqJbSWPEw9FkR1XGyRSJbry8B21",
-            "writable": true
-          },
-          {
-            "name": "treasuryOre",
-            "writable": true,
-            "address": {
-              "ata": {
-                "owner": "{accounts.treasury}",
-                "mint": "{accounts.mint}",
-                "tokenProgram": "{accounts.tokenProgram}"
-              }
-            }
-          },
-          {
-            "name": "ownerOre",
-            "writable": true,
-            "address": {
+      "instructions": [
+        {
+          "label": "createIdempotent",
+          "idl": "associatedToken",
+          "name": "createIdempotent",
+          "accounts": {
+            "funder": "{payers.rent}",
+            "associatedTokenAccount": {
               "ata": {
                 "owner": "{inputs.owner}",
                 "mint": "{accounts.mint}",
                 "tokenProgram": "{accounts.tokenProgram}"
               }
-            }
-          },
-          {
-            "name": "stake",
-            "writable": true,
-            "address": {
+            },
+            "mint": "oreoU2P8bN6jkk3jbaiVxYnG1dCXcYxwhwyK9jSybcp",
+            "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+          }
+        },
+        {
+          "label": "claim",
+          "idl": "oreStake",
+          "name": "claim",
+          "accounts": {
+            "mint": "oreoU2P8bN6jkk3jbaiVxYnG1dCXcYxwhwyK9jSybcp",
+            "recipient": {
+              "ata": {
+                "owner": "{inputs.owner}",
+                "mint": "{accounts.mint}",
+                "tokenProgram": "{accounts.tokenProgram}"
+              }
+            },
+            "stake": {
               "pda": {
-                "program": "{accounts.stakeProgram}",
+                "program": "{accounts.oreStakeProgram}",
                 "seeds": [
                   {
                     "value": "stake",
@@ -582,55 +551,33 @@
                   }
                 ]
               }
-            }
-          }
-        ],
-        "instructions": [
-          {
-            "program": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
-            "accounts": [
-              "rentPayer",
-              "ownerOre",
-              "owner",
-              "mint",
-              "systemProgram",
-              "tokenProgram"
-            ],
-            "data": [
-              {
-                "value": "01",
-                "encoding": "hex"
+            },
+            "treasury": "F3ajpARUkbMnYsrbAmgnsjyp991DVbGYRzfaVXy1Dfvu",
+            "treasuryTokens": {
+              "ata": {
+                "owner": "{accounts.treasury}",
+                "mint": "{accounts.mint}",
+                "tokenProgram": "{accounts.tokenProgram}"
               }
-            ]
+            },
+            "vesting": "8dPF5obsJxPsZeecAFqJbSWPEw9FkR1XGyRSJbry8B21",
+            "associatedTokenProgram": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
+            "oreStakeProgram": "stakecNP3FpiExZPCgZfqRgumVzi6dNqnfrjwXyTgeH",
+            "signer": "{inputs.owner}"
           },
-          {
-            "program": "stakecNP3FpiExZPCgZfqRgumVzi6dNqnfrjwXyTgeH",
-            "accounts": [
-              "owner",
-              "mint",
-              "ownerOre",
-              "stake",
-              "treasury",
-              "treasuryOre",
-              "vesting",
-              "systemProgram",
-              "tokenProgram",
-              "associatedTokenProgram",
-              "stakeProgram"
-            ],
-            "data": [
-              {
-                "value": "0c",
-                "encoding": "hex"
-              },
-              {
-                "value": "ffffffffffffffff",
-                "encoding": "hex"
-              }
-            ]
+          "data": {
+            "amount": 18446744073709551615
           }
-        ]
+        }
+      ],
+      "inputs": {
+        "owner": "instructions.createIdempotent.accounts.wallet"
       },
+      "implements": "ore.com/stake.claim@^1.1",
+      "annotations": {
+        "release": "ORE Stake 0.3.0, source commit 7628af733d9338e9560b353ef731a66efe9db3c8, which OtterSec verified against the mainnet program."
+      },
+      "message": "claim all of the ORE staking yield of {inputs.owner}, for at least {inputs.minAmount} ORE",
       "postConditions": [
         {
           "invokesOnly": [
@@ -729,73 +676,40 @@
       ]
     },
     "stake.withdraw": {
-      "implements": "ore.com/stake.withdraw@^1.1",
-      "annotations": {
-        "release": "ORE Stake 0.3.0, source commit 7628af733d9338e9560b353ef731a66efe9db3c8, which OtterSec verified against the mainnet program."
-      },
-      "message": "withdraw {inputs.amount} ORE of {inputs.owner} from ORE staking. The unclaimed yield stays in its stake account.",
-      "recipe": {
-        "kind": "static",
-        "accounts": [
-          {
-            "name": "rentPayer",
-            "address": "{payers.rent}",
-            "writable": true,
-            "signer": true
-          },
-          {
-            "name": "owner",
-            "address": "{inputs.owner}",
-            "writable": true,
-            "signer": true
-          },
-          {
-            "name": "stakeProgram",
-            "address": "stakecNP3FpiExZPCgZfqRgumVzi6dNqnfrjwXyTgeH"
-          },
-          {
-            "name": "systemProgram",
-            "address": "11111111111111111111111111111111"
-          },
-          {
-            "name": "tokenProgram",
-            "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
-          },
-          {
-            "name": "associatedTokenProgram",
-            "address": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
-          },
-          {
-            "name": "mint",
-            "address": "oreoU2P8bN6jkk3jbaiVxYnG1dCXcYxwhwyK9jSybcp"
-          },
-          {
-            "name": "treasury",
-            "address": "F3ajpARUkbMnYsrbAmgnsjyp991DVbGYRzfaVXy1Dfvu",
-            "writable": true
-          },
-          {
-            "name": "vesting",
-            "address": "8dPF5obsJxPsZeecAFqJbSWPEw9FkR1XGyRSJbry8B21",
-            "writable": true
-          },
-          {
-            "name": "ownerOre",
-            "writable": true,
-            "address": {
+      "instructions": [
+        {
+          "label": "createIdempotent",
+          "idl": "associatedToken",
+          "name": "createIdempotent",
+          "accounts": {
+            "funder": "{payers.rent}",
+            "associatedTokenAccount": {
               "ata": {
                 "owner": "{inputs.owner}",
                 "mint": "{accounts.mint}",
                 "tokenProgram": "{accounts.tokenProgram}"
               }
-            }
-          },
-          {
-            "name": "stake",
-            "writable": true,
-            "address": {
+            },
+            "mint": "oreoU2P8bN6jkk3jbaiVxYnG1dCXcYxwhwyK9jSybcp",
+            "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+          }
+        },
+        {
+          "label": "withdraw",
+          "idl": "oreStake",
+          "name": "withdraw",
+          "accounts": {
+            "mint": "oreoU2P8bN6jkk3jbaiVxYnG1dCXcYxwhwyK9jSybcp",
+            "recipient": {
+              "ata": {
+                "owner": "{inputs.owner}",
+                "mint": "{accounts.mint}",
+                "tokenProgram": "{accounts.tokenProgram}"
+              }
+            },
+            "stake": {
               "pda": {
-                "program": "{accounts.stakeProgram}",
+                "program": "{accounts.oreStakeProgram}",
                 "seeds": [
                   {
                     "value": "stake",
@@ -807,66 +721,31 @@
                   }
                 ]
               }
-            }
-          },
-          {
-            "name": "stakeOre",
-            "writable": true,
-            "address": {
+            },
+            "stakeTokens": {
               "ata": {
                 "owner": "{accounts.stake}",
                 "mint": "{accounts.mint}",
                 "tokenProgram": "{accounts.tokenProgram}"
               }
-            }
+            },
+            "treasury": "F3ajpARUkbMnYsrbAmgnsjyp991DVbGYRzfaVXy1Dfvu",
+            "vesting": "8dPF5obsJxPsZeecAFqJbSWPEw9FkR1XGyRSJbry8B21",
+            "associatedTokenProgram": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
+            "oreStakeProgram": "stakecNP3FpiExZPCgZfqRgumVzi6dNqnfrjwXyTgeH",
+            "signer": "{inputs.owner}"
           }
-        ],
-        "instructions": [
-          {
-            "program": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
-            "accounts": [
-              "rentPayer",
-              "ownerOre",
-              "owner",
-              "mint",
-              "systemProgram",
-              "tokenProgram"
-            ],
-            "data": [
-              {
-                "value": "01",
-                "encoding": "hex"
-              }
-            ]
-          },
-          {
-            "program": "stakecNP3FpiExZPCgZfqRgumVzi6dNqnfrjwXyTgeH",
-            "accounts": [
-              "owner",
-              "mint",
-              "ownerOre",
-              "stake",
-              "stakeOre",
-              "treasury",
-              "vesting",
-              "systemProgram",
-              "tokenProgram",
-              "associatedTokenProgram",
-              "stakeProgram"
-            ],
-            "data": [
-              {
-                "value": "0b",
-                "encoding": "hex"
-              },
-              {
-                "value": "{inputs.amount}",
-                "encoding": "u64le"
-              }
-            ]
-          }
-        ]
+        }
+      ],
+      "inputs": {
+        "owner": "instructions.createIdempotent.accounts.wallet",
+        "amount": "instructions.withdraw.data.amount"
       },
+      "implements": "ore.com/stake.withdraw@^1.1",
+      "annotations": {
+        "release": "ORE Stake 0.3.0, source commit 7628af733d9338e9560b353ef731a66efe9db3c8, which OtterSec verified against the mainnet program."
+      },
+      "message": "withdraw {inputs.amount} ORE of {inputs.owner} from ORE staking. The unclaimed yield stays in its stake account.",
       "postConditions": [
         {
           "invokesOnly": [

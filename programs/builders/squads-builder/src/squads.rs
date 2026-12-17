@@ -323,17 +323,24 @@ mod tests {
         let squads = "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf";
 
         assert_eq!(SQUADS, Address::from_str_const(squads));
-        alloc::format!(r#"{{ "program": "{squads}", "dataPrefix": "{hex}", "account": "{account}" }}"#)
+        alloc::format!(r#"{{"program":"{squads}","dataPrefix":"{hex}","account":"{account}"}}"#)
+    }
+
+    /// The document's text without whitespace, so that its layout does not matter to a search.
+    fn compact(text: &str) -> alloc::string::String {
+        text.split_whitespace().collect()
     }
 
     /// Each implementation that builds a Squads instruction with the rent payer declares its slot.
     #[test]
     fn the_implementations_declare_the_squads_funder_slots() {
-        let propose = include_str!("../../../../definitions/chewing.glass/implementations/squads/v4/propose.json");
-        let threshold =
-            include_str!("../../../../definitions/chewing.glass/implementations/squads/v4/proposeThreshold.json");
+        let propose =
+            compact(include_str!("../../../../definitions/chewing.glass/implementations/squads/v4/propose.json"));
+        let threshold = compact(include_str!(
+            "../../../../definitions/chewing.glass/implementations/squads/v4/proposeThreshold.json"
+        ));
         let execute_config =
-            include_str!("../../../../definitions/chewing.glass/implementations/squads/v4/executeConfig.json");
+            compact(include_str!("../../../../definitions/chewing.glass/implementations/squads/v4/executeConfig.json"));
 
         assert!(propose.contains(&funder_slot(&VAULT_TRANSACTION_CREATE, 3)));
         assert!(propose.contains(&funder_slot(&PROPOSAL_CREATE, 3)));

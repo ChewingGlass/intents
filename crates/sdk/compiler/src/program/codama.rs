@@ -6,14 +6,14 @@
 
 use codama_nodes::{
     BytesEncoding, ConstantPdaSeedValue, DefaultValueStrategy, DiscriminatorNode, Endianness, HasKind,
-    InstructionAccountNode, InstructionInputValueNode, InstructionNode, IntegerTypeNode, IsSigner, PdaNode,
-    PdaSeedNode, PdaSeedValueValue, PdaValueNode, PdaValuePda, PdaValueProgramId, ProgramNode, RootNode, Text,
-    TransformNode, TypeNode, ValueNode,
+    InstructionAccountNode, InstructionInputValueNode, InstructionNode, IntegerTypeNode, IsSigner,
+    OptionalAccountStrategy, PdaNode, PdaSeedNode, PdaSeedValueValue, PdaValueNode, PdaValuePda, PdaValueProgramId,
+    ProgramNode, RootNode, Text, TransformNode, TypeNode, ValueNode,
 };
 
 use super::idl::{
-    hex, integer, AccountDefault, DataField, FieldType, Idl, IdlAccount, IdlInstruction, Refusal, RemainingAccounts,
-    SeedValue,
+    hex, integer, Absent, AccountDefault, DataField, FieldType, Idl, IdlAccount, IdlInstruction, Refusal,
+    RemainingAccounts, SeedValue,
 };
 use crate::diagnostic::Feature;
 
@@ -41,20 +41,12 @@ fn read_instruction(program: &ProgramNode, instruction: &InstructionNode) -> Idl
 
     // An optional list of remaining accounts, such as multisig signers, is empty in a static recipe.
     let required_remaining = instruction.remaining_accounts.iter().any(|remaining| remaining.is_optional != Some(true));
-    let unsupported = [
-        discriminator_unsupported,
-        instruction.accounts.iter().find(|account| account.is_optional == Some(true)).map(|account| {
-            Refusal::json(
-                &format!("{node}.[instructionAccountNode]{}", account.identifier.as_ref()),
-                "an optional account",
-                "write the entry with an explicit \"recipe\" for each presence case",
-            )
-        }),
-        required_remaining.then(|| Refusal::builder(&node, "remaining accounts")),
-    ]
-    .into_iter()
-    .flatten()
-    .next();
+    let unsupported =
+        discriminator_unsupported.or(required_remaining.then(|| Refusal::builder(&node, "remaining accounts")));
+    let absent = match instruction.optional_account_strategy {
+        Some(OptionalAccountStrategy::Omitted) => Absent::Omitted,
+        _ => Absent::ProgramId,
+    };
 
     let remaining = instruction.remaining_accounts.first().map(|remaining| RemainingAccounts {
         name: remaining.identifier.as_ref().to_owned(),
@@ -66,7 +58,16 @@ fn read_instruction(program: &ProgramNode, instruction: &InstructionNode) -> Idl
         },
     });
 
-    IdlInstruction { name, discriminator, accounts, data, remaining, message: display_text(instruction), unsupported }
+    IdlInstruction {
+        name,
+        discriminator,
+        accounts,
+        data,
+        remaining,
+        absent,
+        message: display_text(instruction),
+        unsupported,
+    }
 }
 
 /// The fields, with a string that has no length prefix refused unless it is the last field.
@@ -120,7 +121,7 @@ fn read_account(program: &ProgramNode, account: &InstructionAccountNode, data: &
     };
     let default = (*account.default_value).as_ref().map(|value| account_default(program, value, data, &node));
 
-    IdlAccount { name, writable: account.is_writable, signer, default }
+    IdlAccount { name, optional: account.is_optional == Some(true), writable: account.is_writable, signer, default }
 }
 
 fn account_default(
