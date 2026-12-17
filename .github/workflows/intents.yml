@@ -58,6 +58,9 @@ jobs:
       - name: Definitions
         run: cargo run -q -p intents-cli -- lint
 
+      - name: Definition snapshots
+        run: cargo run -q -p intents-cli -- compile --check
+
   programs:
     name: Intents programs
     runs-on: ubuntu-latest

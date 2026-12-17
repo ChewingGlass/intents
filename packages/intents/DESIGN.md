@@ -2305,23 +2305,37 @@ without a `vault.withdraw` implementation for the same vaults.
 
 ### 4.13 Definitions and CLI
 
-The definitions live in `definitions/<organization>/` as JSON: an `organization.json`, and
-a folder for `interfaces`, `implementations`, and `circuits`. A dot in a name is a folder, and a part
-of a name is camelCase. An implementation's name is its protocol, then its product when it has one,
-then the interface that it implements, such as `kamino.vault.withdraw` and
+The definitions live in `definitions/<organization>/` as JSON: an `organization.json`, the sources,
+the snapshots, `versions.lock.json`, `circuits/`, and `labels/`. A dot in a name is a folder, and a
+part of a name is camelCase. An implementation's name is its protocol, then its product when it has
+one, then the interface that it implements, such as `kamino.vault.withdraw` and
 `jupiter.lend.vault.withdraw`. A protocol that serves one interface family leaves the family out,
 such as `squads.v4.propose` and `splToken.transfer`.
 
-A document with one version is one file, such as `implementations/kamino/vault/withdraw.json`, and
-that version is the head. A document with several versions is a folder of `<version>.json` files.
-The `index` key of one file holds the registry settings: the authorities, the approval policy, the
-approvals, and the deprecation. In a folder, `"head": true` in it marks the head. The compiler skips
-`index`. The catalog keeps every version, and a range resolves to the highest version that it
-covers, in semver order. An organization's labels lists are `<organization>/labels/<name>.json` (4.5). The registry
-follows the repository.
+The sources are one program file per program, `programs/<program>/program.json`, and one interface
+group file per theme, `interfaces/<theme>.json`, keyed by name. A program file can reference the
+program's IDL, an Anchor IDL or a Codama v2 tree, through `idl.path`. An entry of its
+`instructions` map then states only what the IDL does not know: the message, `applies`,
+postconditions, and the binding of a shared interface's inputs to the instruction's slots. An entry
+with no `implements` compiles to a generated interface. The `implementations` map holds the
+documents that are not one instruction, with an explicit `recipe`. A vendored IDL has `source.json`
+beside it, with its origin and SHA-256. `BUILDER_MACRO_DESIGN.md` has the format.
+
+Each document has a snapshot at the place of its id, such as `implementations/kamino/vault/withdraw.json`.
+`intents compile` writes the snapshots and `versions.lock.json`, and the other commands and
+programs read the snapshots. A document that states no version takes a computed one: the locked
+version while its bytes do not change, and otherwise the next major, minor or patch (design 3.8). The
+`index` key holds the registry settings: the authorities, the approval policy, the approvals, and
+the deprecation. The compiler skips `index`. The catalog keeps every version, and a range resolves to
+the highest version that it covers, in semver order. An organization's labels lists are
+`<organization>/labels/<name>.json` (4.5). The registry follows the repository.
 
 | Command | Effect |
 | :-- | :-- |
+| `intents compile [--check]` | Resolves every program file and interface group file, and writes the snapshots and `versions.lock.json`. `--check` writes nothing and fails on a snapshot that is not current. |
+| `intents init <idl>` | Writes a program file with an entry per instruction, or adds an entry for each instruction that has none. An instruction with no display text gets a `TODO:` message, which `lint` warns on and `plan` refuses. |
+| `intents shrink <document> --idl <idl>` | Prints the short entry of an explicit implementation of one instruction, which plans the same instructions. |
+| `intents explain <program file> [instruction]` | Prints each resolved document with the origin of each value. |
 | `intents lint` | Checks the schema, the round trip, references, encodings, `implements`, version bumps, and approvals. The tree must deploy to an empty registry: the lower bound of each `implements` range and of each read binding is the version that the tree holds. |
 | `intents plan` | Prints the steps that make the registry hold the definitions. It refuses a tree that `lint` refuses, and a published version whose bytes differ. |
 | `intents apply [--multisig <multisig>]` | Sends those steps. With `--multisig`, each step that needs the authority is a registry intent (4.10) nested in `multisig.propose`, and `--execute` approves and executes it with the keypair. A publish then creates its index, and an approval lists its implementation. A gated organization's creation, an authority move, a deprecation, and a labels change are registry intents too. Only a buffer write needs the writer's key. |

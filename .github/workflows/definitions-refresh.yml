@@ -1,0 +1,56 @@
+name: Definitions refresh
+
+# Fetches each vendored IDL once a day. A changed IDL opens a pull request with the new IDL, the
+# snapshots that `intents compile` writes from it, and the `intents init` stubs of new
+# instructions. When the program files no longer resolve, the job fails, and the log names the keys.
+
+permissions:
+  contents: write
+  pull-requests: write
+
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: definitions-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    name: Refresh vendored IDLs
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install the toolchain of rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - name: Set up Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+
+      - name: Fetch the IDLs
+        run: |
+          npm install --no-save --ignore-scripts @codama/upgrade@2.0.0-rc.1
+          node scripts/refresh-idls.mjs | tee changed.txt
+
+      - name: Compile the definitions
+        run: cargo run -q -p intents-cli -- compile
+
+      - name: Open a pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet -- definitions; then exit 0; fi
+          branch="definitions-refresh/$(date -u +%Y-%m-%d)"
+          git switch -c "$branch"
+          git add definitions
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com \
+            commit -m "chore(definitions): refresh the vendored IDLs"
+          git push -u origin HEAD
+          gh pr create --title "chore(definitions): refresh the vendored IDLs" \
+            --body "$(printf 'The vendored IDLs changed upstream.\n\n%s\n\nReview the snapshot diff before merging.' "$(cat changed.txt)")"

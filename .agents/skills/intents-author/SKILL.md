@@ -95,13 +95,22 @@ to copy. A new builder:
 
 - `definitions/<organization>/organization.json`, when the organization is new. It holds
   `{ "authority": "<base58>" }`, or `{}` for the key that runs `apply`.
-- For each interface and implementation, one file at the folders of its dotted name, such as
-  `interfaces/vault/withdraw.json`. An implementation's name is its protocol, then its product
+- Interfaces go in the theme file `interfaces/<theme>.json`, an `interfaces` map keyed by the
+  dotted name, such as `vault.withdraw`. Implementations go in the program file
+  `programs/<program>/program.json`. An implementation's name is its protocol, then its product
   when it has one, then the interface, such as `kamino.vault.withdraw`. A protocol that serves one
   interface family leaves the family out, such as `squads.v4.propose` and `splToken.transfer`.
-  Each part is camelCase, with no dash. Copy the shape of a neighbour of the same kind, such as
-  `chewing.glass/implementations/hastra/wylds/vault/cancelRequest.json` for a static recipe and
-  `chewing.glass/implementations/kamino/vault/deposit.json` for a builder.
+  Each part is camelCase, with no dash.
+- When the program has an IDL, vendor it beside the program file with a `source.json`, and run
+  `intents init <idl> --program programs/<program>/program.json`. An entry of one instruction then
+  states only `implements`, its `inputs` bound to `accounts.<name>` or `data.<path>`, the message,
+  `applies` and postconditions. `intents shrink <document> --idl <idl> --program-name <name>`
+  moves an explicit draft to that form. Copy the shape of a neighbour of the same kind, such as
+  `chewing.glass/programs/system/program.json` for a short entry and the `implementations` map of
+  `chewing.glass/programs/kamino/program.json` for a builder.
+- Run `intents compile` after each edit. It writes the snapshot of each document at the folders of
+  its dotted name, such as `implementations/kamino/vault/withdraw.json`, and the computed versions
+  in `versions.lock.json`. Never edit a snapshot.
 - The interface's `index` key holds its approvals, such as
   `"index": { "approveNewVersions": false, "approvals": { "chewing.glass/kamino.vault.withdraw": ["1.0.0"] } }`.
 - The interface's `display` reads as an active command: a verb, then its inputs, such as
@@ -198,7 +207,7 @@ to copy. A new builder:
 Run each command on its own, from the repository root. The `just` recipes are in `justfile`. Run
 their commands directly when `just` is not installed.
 
-1. `cargo run -q -p intents-cli -- lint`. It blocks every UX finding of a new document or a new
+1. `cargo run -q -p intents-cli -- compile`, then `cargo run -q -p intents-cli -- lint`. It blocks every UX finding of a new document or a new
    version. Never add an entry to `definitions/ux-baseline.json`: it holds only documents that
    the registry published before the UX rules.
 2. `pnpm --dir ../packages/intents-command exec vitest run src/typing/examples.test.ts`. It types

@@ -13,3 +13,12 @@
 - A commit that only removes code needs only the checks of the code it touches.
 - Run `pnpm install --frozen-lockfile` in a new worktree, and in the main checkout after a change
   adds a package. Ship's check fails with `tsc: not found` without it.
+
+## Definitions
+
+- The sources of `definitions/` are `<organization>/programs/<program>/program.json` and
+  `<organization>/interfaces/<theme>.json`. The files at the document places are snapshots. Edit a
+  source, then run `cargo run -q -p intents-cli -- compile`. Lint fails on a snapshot that is not
+  current.
+- `scripts/refresh-idls.mjs` refetches the vendored IDLs. The daily `definitions-refresh` workflow
+  runs it.
