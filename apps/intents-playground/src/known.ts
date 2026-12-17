@@ -9,8 +9,8 @@ const PROGRAM_ERRORS: Record<string, Record<string, string>> = {
       "WrongAssert: end_intent does not follow the instructions with the payer's scratch account",
     "0x1788": "WrongInstruction: an instruction differs from what the implementation builds",
     "0x178a": "WrongInstructionsHash: the instructions do not hash to the builder's hash",
-    "0x179d": "PostconditionFailed: a guarantee does not hold after the instructions",
-    "0x17ab": "ScratchInSpan: an instruction names the intent scratch account of its segment",
+    "0x179b": "PostconditionFailed: a guarantee does not hold after the instructions",
+    "0x17a9": "ScratchInSpan: an instruction names the intent scratch account of its segment",
   },
 };
 

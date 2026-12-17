@@ -37,11 +37,100 @@ mod tests {
     fn the_table_follows_the_enum_from_6000() {
         assert_eq!(registry_error(6000).map(|error| error.name), Some("BadName"));
         assert_eq!(
-            registry_error(6053),
+            registry_error(6052),
             Some(&RegistryErrorText { name: "LabelTaken", message: "The list holds this label for another address" })
         );
         assert_eq!(registry_error(5999), None);
         assert_eq!(registry_error(6000 + u32::try_from(ERRORS.len()).unwrap_or(u32::MAX)), None);
+    }
+
+    /// Clients and indexers name an error by its code. A change to this list is a deliberate break of them.
+    const PINNED_NAMES: [&str; 78] = [
+        "BadName",
+        "WrongNameHash",
+        "WrongAuthority",
+        "WrongAccount",
+        "WrongIndexKind",
+        "WrongBuffer",
+        "OutOfBuffer",
+        "DocumentTooLarge",
+        "WrongDocumentHash",
+        "BadDocument",
+        "WrongDocumentId",
+        "InterfaceVersionNotPublished",
+        "AlreadyPublished",
+        "VersionNotPublished",
+        "RemovesHead",
+        "AlreadyApproved",
+        "NotApproved",
+        "NotTopLevel",
+        "SpanPastEnd",
+        "VerificationOff",
+        "WrongAssert",
+        "RecipeRefused",
+        "WrongRecipeAccount",
+        "RegistryInstructionInSpan",
+        "WrongInstruction",
+        "BadBuilderResult",
+        "WrongInstructionsHash",
+        "UnsignedBuilderSigner",
+        "WrongBuilderRoles",
+        "WrongRole",
+        "VersionRemoved",
+        "WrongGuardedAccounts",
+        "AssertionsRefused",
+        "WrongSegmentLayout",
+        "WrongOutputs",
+        "RemoteNeedsAssertions",
+        "ProgramNotListed",
+        "WrongRecipeKind",
+        "WrongCluster",
+        "OrganizationsGated",
+        "NotUpgradeAuthority",
+        "IntentExpired",
+        "WrongReplacement",
+        "PostconditionFailed",
+        "UnexpectedSigner",
+        "BadMessage",
+        "WrongNestedIntent",
+        "OutputIntentDiffers",
+        "NestedIntent",
+        "NoStatedPayer",
+        "WrongStatedBuild",
+        "BadLabel",
+        "LabelTaken",
+        "TooManyKinds",
+        "UnknownLabel",
+        "WrongLabelHint",
+        "UnevenLabels",
+        "ScratchInSpan",
+        "IncompatibleVersion",
+        "PayerOutsideFunderSlot",
+        "ScratchNotNew",
+        "UncheckedOutput",
+        "InterfaceNotResolved",
+        "ScratchExists",
+        "InnerIntentAtTopLevel",
+        "DefinitionPaused",
+        "NotPauseAuthority",
+        "AmbiguousMessage",
+        "UnprintedInput",
+        "BuilderDeployment",
+        "BuilderPinExists",
+        "NotPauseAdmin",
+        "OutOfScope",
+        "InvalidScope",
+        "ScopeLocked",
+        "InvalidScopeLimit",
+        "ScopeGuardUnavailable",
+        "ScopeChangeNotReady",
+    ];
+
+    #[test]
+    fn every_code_is_pinned_by_name() {
+        let names: Vec<&str> = ERRORS.iter().map(|error| error.name).collect();
+
+        assert_eq!(names, PINNED_NAMES);
     }
 
     #[test]
@@ -51,7 +140,7 @@ mod tests {
             vec![
                 format!("Program {program} invoke [2]"),
                 "Program log: add_labels: the list holds \"bnkr\", in some case, for another address".to_owned(),
-                format!("Program {program} failed: custom program error: 0x17a5"),
+                format!("Program {program} failed: custom program error: 0x17a4"),
             ]
         };
 
