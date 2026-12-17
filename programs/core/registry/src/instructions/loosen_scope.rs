@@ -1,7 +1,7 @@
 //! A loosening of an editable scope: wider entries, a longer maximum message age, a guard that is
 //! removed or replaced, a shorter loosening delay, or a new authority. While the scope's delay is nonzero, the first
-//! run of a loosening records it as pending, and only a second run of the same change at or after
-//! the delay applies it. The scope authority cancels a pending change. A tightening applies at once.
+//! run of a loosening records it as pending, and only a second run of the same change between one
+//! and two delays later applies it. The scope authority cancels a pending change. A tightening applies at once.
 //! The pending account exists while the scope has a delay, so a loosening moves no lamports. A
 //! definition that loosens a scope then needs no rent allowance.
 
@@ -13,7 +13,7 @@ use intents_spec::wire::PodU16;
 use crate::error::RegistryError;
 use crate::instructions::change_scope::{ScopeEdit, ScopeGuardArgs};
 use crate::state::scope::ScopeAccount;
-use crate::state::scope_change::{ScopeChangeV1, SCOPE_CHANGE_SEED};
+use crate::state::scope_change::{Readiness, ScopeChangeV1, SCOPE_CHANGE_SEED};
 use crate::state::{close, owned_fixed_mut, write_fixed};
 
 const SECONDS_PER_HOUR: u64 = 3_600;
@@ -75,9 +75,9 @@ pub enum Gate {
 }
 
 impl LoosenScope {
-    /// The gate of `change` under a delay of `delay_hours`. A run of the change that is pending and
-    /// whose delay passed applies it. A run before then refuses. Any other run records the change as
-    /// pending, in place of the one that waited.
+    /// The gate of `change` under a delay of `delay_hours`. A run of the pending change while it is
+    /// ready applies it. A run before then refuses. Any other run records the change as pending, in
+    /// place of the one that waited.
     pub fn gate(&mut self, delay_hours: u16, change: &Loosening<'_>, bump: u8) -> Result<Gate> {
         if delay_hours == 0 {
             return Ok(Gate::Apply);
@@ -85,17 +85,19 @@ impl LoosenScope {
 
         let digest = change.digest();
         let now = u64::try_from(Clock::get()?.unix_timestamp).map_err(|_| RegistryError::InvalidScope)?;
+        let delay = u64::from(delay_hours).checked_mul(SECONDS_PER_HOUR).ok_or(ProgramError::ArithmeticOverflow)?;
         self.open_pending(bump)?;
         let mut pending = *self.pending.account();
         let mut stored = owned_fixed_mut::<ScopeChangeV1>(&mut pending, ScopeChangeV1::DISCRIMINATOR)?;
         if stored.is_valid() && stored.digest == digest {
-            require!(now >= stored.ready_at.get(), RegistryError::ScopeChangeNotReady);
-
-            return Ok(Gate::ApplyPending);
+            match stored.readiness(now, delay)? {
+                Readiness::Waiting => return Err(RegistryError::ScopeChangeNotReady.into()),
+                Readiness::Ready => return Ok(Gate::ApplyPending),
+                Readiness::Expired => (),
+            }
         }
 
-        let delay = u64::from(delay_hours).checked_mul(SECONDS_PER_HOUR).ok_or(ProgramError::ArithmeticOverflow)?;
-        *stored = ScopeChangeV1::new(digest, now.checked_add(delay).ok_or(ProgramError::ArithmeticOverflow)?);
+        *stored = ScopeChangeV1::new(digest, now);
 
         Ok(Gate::Wait)
     }

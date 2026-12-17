@@ -174,3 +174,38 @@ fn an_applied_shorter_delay_cannot_apply_again_after_a_raise() {
     assert_eq!(delayed.header().unwrap().loosen_delay_hours.get(), 720);
     assert!(delayed.pending());
 }
+
+/// A pending change waits for the delay of the scope at the time of the run, not for the delay
+/// when it was recorded.
+#[test]
+fn a_raised_delay_also_delays_a_pending_loosening() {
+    let mut delayed = Delayed::new().unwrap();
+    delayed.change(widen()).unwrap();
+    delayed.change(ix::ScopeSetLoosenDelay { hours: 2 * DELAY_HOURS }).unwrap();
+
+    delayed.advance(DELAY_SECONDS);
+    let early = delayed.change(widen()).unwrap_err();
+    assert!(early.is(RegistryError::ScopeChangeNotReady), "{early}");
+    assert_eq!(delayed.entries().unwrap(), 1);
+
+    delayed.advance(DELAY_SECONDS);
+    delayed.change(widen()).unwrap();
+    assert_eq!(delayed.entries().unwrap(), 2);
+}
+
+/// A ready change stays ready for one delay. A later run records it again.
+#[test]
+fn a_ready_loosening_expires_one_delay_after_it_is_ready() {
+    let mut delayed = Delayed::new().unwrap();
+    delayed.change(widen()).unwrap();
+
+    delayed.advance(2 * DELAY_SECONDS);
+    delayed.change(widen()).unwrap();
+    assert_eq!(delayed.entries().unwrap(), 1);
+    assert!(delayed.pending());
+
+    delayed.advance(DELAY_SECONDS);
+    delayed.change(widen()).unwrap();
+    assert_eq!(delayed.entries().unwrap(), 2);
+}
+
