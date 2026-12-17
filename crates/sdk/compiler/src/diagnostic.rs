@@ -55,6 +55,10 @@ pub enum Code {
     UnresolvedSlot,
     /// An IDL construct has no static form.
     NoStaticForm,
+    /// A message is the `TODO:` stub that `intents init` wrote.
+    StubMessage,
+    /// A snapshot or a locked version differs from what the sources compile to.
+    StaleSnapshot,
     Internal,
 }
 
@@ -104,6 +108,8 @@ impl Code {
             Self::UnboundedBuilder => "unboundedBuilder",
             Self::UnresolvedSlot => "unresolvedSlot",
             Self::NoStaticForm => "noStaticForm",
+            Self::StubMessage => "stubMessage",
+            Self::StaleSnapshot => "staleSnapshot",
             Self::Internal => "internal",
         }
     }

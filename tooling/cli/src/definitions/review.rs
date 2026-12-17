@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use serde_json::Value;
 
 use intents_compiler::diagnostic::{Code, Diagnostic, Report};
+use intents_compiler::STUB_PREFIX;
 
 use crate::lint::{is_read, serves_read, stated, FileReport};
 use crate::tree::{Kind, Tree};
@@ -23,14 +24,28 @@ pub fn builder_warnings<'t>(tree: &'t Tree, uncompiled: &[PathBuf]) -> Vec<FileR
 
     tree.of_kind(Kind::Implementation)
         .filter(|definition| !uncompiled.contains(&definition.path))
-        .filter(|definition| !serves_read(&definition.text, &read_ids))
-        .filter(|definition| builds_unbounded(&definition.text))
-        .map(|definition| FileReport {
-            path: &definition.path,
-            text: &definition.text,
-            report: Report { diagnostics: vec![unbounded_builder()], syntax: None },
+        .filter_map(|definition| {
+            let unbounded = (!serves_read(&definition.text, &read_ids) && builds_unbounded(&definition.text))
+                .then(unbounded_builder);
+            let stub = stated(&definition.text, "/message")
+                .filter(|message| message.starts_with(STUB_PREFIX))
+                .map(|_| stub_message());
+            let diagnostics: Vec<Diagnostic> = unbounded.into_iter().chain(stub).collect();
+
+            (!diagnostics.is_empty()).then(|| FileReport {
+                path: &definition.path,
+                text: &definition.text,
+                report: Report { diagnostics, syntax: None },
+            })
         })
         .collect()
+}
+
+/// `plan` and `apply` refuse a stub, so it never reaches the registry.
+fn stub_message() -> Diagnostic {
+    Diagnostic::new(Code::StubMessage, "/message", "the message is the stub that `intents init` wrote")
+        .warning()
+        .help("write the message; `plan` and `apply` refuse a stub")
 }
 
 fn builds_unbounded(text: &str) -> bool {

@@ -102,8 +102,15 @@ pub fn lint(tree: &Tree, level: UxLevel) -> Linted<'_> {
     let uncompiled: Vec<PathBuf> = compiled.reports.iter().map(|report| report.path.to_path_buf()).collect();
     let ux = ux_reports(tree, &uncompiled, level);
     let warnings = builder_warnings(tree, &uncompiled);
+    let sources = tree.source_reports.iter().map(|source| FileReport {
+        path: &source.path,
+        text: &source.text,
+        report: source.report.clone(),
+    });
+    let snapshots = crate::snapshots::stale_reports(tree, &compiled.catalog);
 
-    let reports = compiled.reports.into_iter().chain(settings).chain(ux.reports).collect();
+    let reports =
+        compiled.reports.into_iter().chain(settings).chain(ux.reports).chain(sources).chain(snapshots).collect();
 
     Linted { reports, warnings, catalog: compiled.catalog, uncompiled, ux_held: ux.held }
 }
@@ -150,7 +157,9 @@ impl Findings<'_> {
 /// file, an index, a labels list, or the UX baseline, no UX finding that the baseline does not
 /// hold, and no file at a place that holds no definition.
 pub fn check(tree: &Tree) -> Result<CheckedTree, Findings<'_>> {
-    let Linted { reports, catalog, .. } = lint(tree, UxLevel::Baseline);
+    let Linted { reports, warnings, catalog, .. } = lint(tree, UxLevel::Baseline);
+    let stubs = warnings.into_iter().filter(|warning| warning.report.codes().contains(&Code::StubMessage));
+    let reports: Vec<FileReport<'_>> = reports.into_iter().chain(stubs).collect();
     let strays: Vec<&Path> = tree.strays.iter().map(PathBuf::as_path).collect();
 
     if !reports.is_empty() || !strays.is_empty() {
@@ -410,6 +419,9 @@ mod tests {
             labels: Vec::new(),
             strays: Vec::new(),
             index_problems: Vec::new(),
+            snapshots: Vec::new(),
+            sources: crate::sources::Sources::default(),
+            source_reports: Vec::new(),
         }
     }
 

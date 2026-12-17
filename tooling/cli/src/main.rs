@@ -7,8 +7,8 @@ mod args;
 mod commands;
 mod definitions;
 mod publishing;
-use commands::{config, lint, multisig, prepare, program, registry, scope_defaults, sign};
-use definitions::{bounds, indexes, labels, review, round_trip, settings, tree, ux_baseline};
+use commands::{compile, config, lint, multisig, prepare, program, registry, scope_defaults, sign};
+use definitions::{bounds, indexes, labels, review, round_trip, settings, snapshots, sources, tree, ux_baseline};
 use publishing as sync;
 mod output;
 mod proposing;
@@ -34,6 +34,8 @@ struct Cli {
 enum Command {
     /// Checks every definition, and exits with an error on a finding.
     Lint(LintArgs),
+    /// Writes the snapshots and the version lock that the program and interface files resolve to.
+    Compile(compile::CompileArgs),
     /// Writes a program file from an IDL, or adds an entry for each instruction that has none.
     Init(program::InitArgs),
     /// Prints the short program file entry of an explicit implementation of one instruction.
@@ -66,6 +68,7 @@ enum Command {
 fn main() -> ExitCode {
     let outcome = match Cli::parse().command {
         Command::Lint(args) => lint::run(&args),
+        Command::Compile(args) => compile::run(&args),
         Command::Init(args) => program::init(&args),
         Command::Shrink(args) => program::shrink_document(&args),
         Command::Explain(args) => program::explain(&args),

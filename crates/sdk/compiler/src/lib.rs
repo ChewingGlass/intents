@@ -81,8 +81,8 @@ pub use intent::CompiledIntent;
 pub use interface::CompiledInterface;
 pub use plan::{CompiledPlan, PlanOutput, PlanPayers, DEFAULT_VALID_FOR_SECONDS};
 pub use program::{
-    idl_text, planned_instructions, resolve_program, shrink, stubs, CompiledProgram, Origin, ProgramText,
-    ResolvedDocument, ShrinkTarget, Shrunk, Stub, Stubs, STUB_PREFIX,
+    idl_text, planned_instructions, resolve_interface_group, resolve_program, shrink, stubs, CompiledProgram, Origin,
+    ProgramText, ResolvedDocument, ShrinkTarget, Shrunk, Stub, Stubs, STUB_PREFIX,
 };
 pub use published::PublishedError;
 pub use scope::Field;

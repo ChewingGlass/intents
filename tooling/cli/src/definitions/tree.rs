@@ -9,6 +9,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::indexes::{index_files, IndexProblem};
+use crate::sources::{is_snapshot, read_lock, resolve_sources, SourceReport, Sources, LOCK_FILE};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Kind {
@@ -154,6 +155,16 @@ pub struct Tree {
     pub ux_baseline: Option<UxBaselineFile>,
     /// The documents whose files do not say which one holds the settings or is the head.
     pub index_problems: Vec<IndexProblem>,
+    /// The snapshots on disk, which `intents compile --check` compares with the resolved documents.
+    pub snapshots: Vec<SnapshotFile>,
+    pub sources: Sources,
+    /// The source files that did not resolve.
+    pub source_reports: Vec<SourceReport>,
+}
+
+pub struct SnapshotFile {
+    pub path: PathBuf,
+    pub text: String,
 }
 
 impl Tree {
@@ -163,11 +174,22 @@ impl Tree {
         let mut labels = Vec::new();
         let mut strays = Vec::new();
         let mut ux_baseline = None;
+        let mut snapshots = Vec::new();
+        let mut sources = Sources::default();
 
         for path in json_files(root)? {
             let place = path.strip_prefix(root).ok().map(Place::parse).unwrap_or(Place::Stray);
 
             match place {
+                Place::Program => sources.programs.push(path),
+                Place::InterfaceGroup => sources.groups.push(path),
+                Place::Lock { organization } => {
+                    sources.locks.insert(organization, read_lock(&read(&path)?));
+                }
+                Place::SourceSupport => {}
+                Place::Definition(_) if is_snapshot(&read(&path)?) => {
+                    snapshots.push(SnapshotFile { text: read(&path)?, path });
+                }
                 Place::Organization { organization } => {
                     organizations.push(OrganizationFile { text: read(&path)?, path, organization });
                 }
@@ -180,6 +202,10 @@ impl Tree {
             }
         }
 
+        let interfaces: Vec<&Definition> =
+            definitions.iter().filter(|definition| definition.position.kind == Kind::Interface).collect();
+        let resolved = resolve_sources(root, &sources, &interfaces);
+        definitions.extend(resolved.definitions);
         let found = index_files(&definitions);
 
         Ok(Self {
@@ -190,6 +216,9 @@ impl Tree {
             strays,
             ux_baseline,
             index_problems: found.problems,
+            snapshots,
+            sources,
+            source_reports: resolved.reports,
         })
     }
 
@@ -211,8 +240,20 @@ pub const UX_BASELINE: &str = "ux-baseline.json";
 /// What a file is, from where it sits: `<organization>/organization.json`, a labels list, or a
 /// definition.
 enum Place {
-    Organization { organization: String },
-    Labels { organization: String, name: String },
+    Program,
+    InterfaceGroup,
+    Lock {
+        organization: String,
+    },
+    /// A file that a program file reads: an IDL, an include, or the origin of a vendored IDL.
+    SourceSupport,
+    Organization {
+        organization: String,
+    },
+    Labels {
+        organization: String,
+        name: String,
+    },
     Definition(Position),
     UxBaseline,
     Stray,
@@ -225,6 +266,10 @@ impl Place {
             Some([organization, "organization.json"]) => {
                 Self::Organization { organization: (*organization).to_owned() }
             }
+            Some([organization, LOCK_FILE]) => Self::Lock { organization: (*organization).to_owned() },
+            Some([_, "programs", _, "program.json"]) => Self::Program,
+            Some([_, "programs", ..]) => Self::SourceSupport,
+            Some([_, "interfaces", _]) => Self::InterfaceGroup,
             Some([organization, "labels", folders @ .., file]) => {
                 let parts: Vec<&str> = folders.iter().copied().chain(file.strip_suffix(".json")).collect();
 

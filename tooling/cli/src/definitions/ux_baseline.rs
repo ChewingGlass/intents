@@ -147,6 +147,9 @@ mod tests {
             ux_baseline: baseline
                 .map(|text| UxBaselineFile { path: PathBuf::from("ux-baseline.json"), text: text.to_owned() }),
             index_problems: Vec::new(),
+            snapshots: Vec::new(),
+            sources: crate::sources::Sources::default(),
+            source_reports: Vec::new(),
         }
     }
 
