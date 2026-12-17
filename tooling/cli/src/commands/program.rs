@@ -63,26 +63,15 @@ pub fn init(args: &InitArgs) -> Result<Outcome, String> {
     };
 
     let value: Value = serde_json::from_str(&existing).map_err(|error| error.to_string())?;
-    let instructions = value.get("instructions").cloned().unwrap_or_else(|| json!({}));
-    let directory = instructions.get("include").and_then(Value::as_str);
-    let base = args.program.parent().unwrap_or(Path::new("."));
-    let has_entry = |name: &str| {
-        instructions.get(name).is_some()
-            || directory.is_some_and(|folder| base.join(folder).join(format!("{name}.json")).exists())
-    };
-    let added: Vec<_> = generated.stubs.into_iter().filter(|stub| !has_entry(&stub.instruction)).collect();
+    let added: Vec<(String, Value)> = generated
+        .stubs
+        .into_iter()
+        .filter(|stub| value.pointer(&format!("/instructions/{}", stub.instruction)).is_none())
+        .map(|stub| (stub.instruction, stub.entry))
+        .collect();
 
-    match directory {
-        Some(folder) => added.iter().try_for_each(|stub| {
-            write(&base.join(folder).join(format!("{}.json", stub.instruction)), &pretty(&stub.entry, ""))?;
-            Ok::<_, String>(())
-        })?,
-        None if !added.is_empty() => {
-            let entries: Vec<(String, Value)> =
-                added.iter().map(|stub| (stub.instruction.clone(), stub.entry.clone())).collect();
-            write(&args.program, &append_entries(&existing, &entries)?)?;
-        }
-        None => {}
+    if !added.is_empty() {
+        write(&args.program, &append_entries(&existing, &added)?)?;
     }
 
     eprintln!("init added {} entries", added.len());
@@ -155,15 +144,9 @@ pub fn explain(args: &ExplainArgs) -> Result<Outcome, String> {
 
     let explained: Vec<Value> = documents
         .iter()
-        .filter(|document| {
-            args.instruction.as_ref().is_none_or(|key| document.origin.pointer.split('/').nth(2) == Some(key))
-        })
+        .filter(|document| args.instruction.as_ref().is_none_or(|key| document.pointer.split('/').nth(2) == Some(key)))
         .map(|document| {
-            let place = format!(
-                "{} {}",
-                document.origin.file.as_deref().unwrap_or(&args.program).display(),
-                document.origin.pointer
-            );
+            let place = format!("{} {}", args.program.display(), document.pointer);
             let values: Map<String, Value> = document
                 .value
                 .as_object()

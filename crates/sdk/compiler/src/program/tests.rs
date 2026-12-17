@@ -157,53 +157,6 @@ fn an_explicit_field_overrides_the_idl() {
     assert_eq!(account, &json!({ "name": "config", "address": account["address"] }));
 }
 
-fn file_findings(name: &str) -> Vec<(Code, String, Option<String>)> {
-    let path = Path::new(ROOT).join(format!("fixtures/programs/include/{name}.json"));
-    let report = catalog().compile_program_file(&path).unwrap_err();
-    let file = |diagnostic: &crate::diagnostic::Diagnostic| {
-        diagnostic.file().and_then(|file| Some(file.file_name()?.to_str()?.to_owned()))
-    };
-
-    report
-        .diagnostics
-        .iter()
-        .map(|diagnostic| (diagnostic.code, diagnostic.pointer.clone(), file(diagnostic)))
-        .collect()
-}
-
-#[test]
-fn entries_split_by_includes_compile_to_the_same_bytes() {
-    let path = Path::new(ROOT).join("fixtures/programs/include/program.json");
-    let mut split: Vec<Vec<u8>> = catalog()
-        .compile_program_file(&path)
-        .unwrap()
-        .implementations
-        .into_iter()
-        .map(|compiled| compiled.bytes)
-        .collect();
-    let mut inline = resolved("registry.shortcut", Some("registry"));
-    split.sort();
-    inline.sort();
-
-    assert_eq!(split, inline);
-}
-
-#[test]
-fn a_key_written_twice_names_both_files() {
-    let findings = file_findings("duplicate");
-
-    assert_eq!(findings, [(Code::DuplicateName, String::new(), Some("set_config.json".into()))]);
-}
-
-#[test]
-fn an_include_that_leaves_the_program_directory_or_forms_a_cycle_is_refused() {
-    let outside = file_findings("outside");
-    let cycle = file_findings("cycle");
-
-    assert_eq!(outside, [(Code::InvalidValue, "/instructions/set_config/include".into(), Some("outside.json".into()))]);
-    assert_eq!(cycle, [(Code::InvalidValue, "/include".into(), Some("cycle_b.json".into()))]);
-}
-
 #[test]
 fn a_finding_of_the_compile_points_into_the_entry() {
     let program = shortcut("system", |value| {

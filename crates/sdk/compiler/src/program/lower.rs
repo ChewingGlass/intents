@@ -22,7 +22,7 @@ pub(super) struct Lowered {
 }
 
 /// One part of the data before adjacent constants join.
-pub(super) enum Piece {
+enum Piece {
     Bytes(Vec<u8>),
     Segment(Value),
 }
@@ -58,8 +58,8 @@ impl Lowering<'_, '_> {
                 Some(self.entry.data_segments.iter().map(|segment| vec![Piece::Segment(segment.clone())]).collect())
             }
         };
-        let discriminator = self.entry.discriminator.clone().unwrap_or_else(|| self.instruction.discriminator.clone());
-        let pieces = std::iter::once(Piece::Bytes(discriminator)).chain(fields?.into_iter().flatten());
+        let pieces =
+            std::iter::once(Piece::Bytes(self.instruction.discriminator.clone())).chain(fields?.into_iter().flatten());
 
         Some(Lowered { accounts: accounts?, data: join_constants(pieces) })
     }
@@ -323,7 +323,7 @@ fn override_address(value: &Value) -> Option<&Value> {
 }
 
 /// The pieces in order, with each run of constant bytes as one `hex` segment.
-pub(super) fn join_constants(pieces: impl Iterator<Item = Piece>) -> Vec<Value> {
+fn join_constants(pieces: impl Iterator<Item = Piece>) -> Vec<Value> {
     let (mut segments, open) = pieces.fold((Vec::new(), Vec::<u8>::new()), |(mut segments, mut open), piece| {
         match piece {
             Piece::Bytes(bytes) => open.extend(bytes),

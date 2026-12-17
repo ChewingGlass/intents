@@ -15,20 +15,37 @@
           ]
         }
       ],
-      "program": "vectorcLBXJ2TuoKuUygkEi6FWqvBnbHDEDWoYamfjV",
-      "discriminator": "04",
-      "accounts": {
-        "vector": {
-          "address": "{inputs.vector}",
-          "writable": true,
-          "signer": true
-        },
-        "receiver": {
-          "address": "{inputs.receiver}",
-          "writable": true
-        }
-      },
-      "data": []
+      "recipe": {
+        "kind": "static",
+        "accounts": [
+          {
+            "name": "vector",
+            "address": "{inputs.vector}",
+            "writable": true,
+            "signer": true
+          },
+          {
+            "name": "receiver",
+            "address": "{inputs.receiver}",
+            "writable": true
+          }
+        ],
+        "instructions": [
+          {
+            "program": "vectorcLBXJ2TuoKuUygkEi6FWqvBnbHDEDWoYamfjV",
+            "accounts": [
+              "vector",
+              "receiver"
+            ],
+            "data": [
+              {
+                "value": "04",
+                "encoding": "hex"
+              }
+            ]
+          }
+        ]
+      }
     },
     "closeNonce": {
       "id": "chewing.glass/vector.account.closeNonce",
@@ -42,23 +59,42 @@
           ]
         }
       ],
-      "program": "vectorcLBXJ2TuoKuUygkEi6FWqvBnbHDEDWoYamfjV",
-      "discriminator": "06",
-      "accounts": {
-        "vector": {
-          "address": "{inputs.vector}",
-          "signer": true
-        },
-        "nonce": {
-          "address": "{inputs.nonce}",
-          "writable": true
-        },
-        "receiver": {
-          "address": "{inputs.receiver}",
-          "writable": true
-        }
-      },
-      "data": []
+      "recipe": {
+        "kind": "static",
+        "accounts": [
+          {
+            "name": "vector",
+            "address": "{inputs.vector}",
+            "signer": true
+          },
+          {
+            "name": "nonce",
+            "address": "{inputs.nonce}",
+            "writable": true
+          },
+          {
+            "name": "receiver",
+            "address": "{inputs.receiver}",
+            "writable": true
+          }
+        ],
+        "instructions": [
+          {
+            "program": "vectorcLBXJ2TuoKuUygkEi6FWqvBnbHDEDWoYamfjV",
+            "accounts": [
+              "vector",
+              "nonce",
+              "receiver"
+            ],
+            "data": [
+              {
+                "value": "06",
+                "encoding": "hex"
+              }
+            ]
+          }
+        ]
+      }
     }
   }
 }

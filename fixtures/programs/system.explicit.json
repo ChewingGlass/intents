@@ -29,25 +29,41 @@
           }
         }
       ],
-      "program": "11111111111111111111111111111111",
-      "discriminator": "02000000",
-      "accounts": {
-        "from": {
-          "address": "{inputs.from}",
-          "writable": true,
-          "signer": true
-        },
-        "to": {
-          "address": "{inputs.to}",
-          "writable": true
-        }
-      },
-      "data": [
-        {
-          "value": "{inputs.amount}",
-          "encoding": "u64le"
-        }
-      ]
+      "recipe": {
+        "kind": "static",
+        "accounts": [
+          {
+            "name": "from",
+            "address": "{inputs.from}",
+            "writable": true,
+            "signer": true
+          },
+          {
+            "name": "to",
+            "address": "{inputs.to}",
+            "writable": true
+          }
+        ],
+        "instructions": [
+          {
+            "program": "11111111111111111111111111111111",
+            "accounts": [
+              "from",
+              "to"
+            ],
+            "data": [
+              {
+                "value": "02000000",
+                "encoding": "hex"
+              },
+              {
+                "value": "{inputs.amount}",
+                "encoding": "u64le"
+              }
+            ]
+          }
+        ]
+      }
     }
   }
 }

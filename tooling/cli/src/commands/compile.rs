@@ -162,12 +162,7 @@ fn missing_entries(tree: &Tree) -> Vec<String> {
                 .pointer("/idl/path")
                 .and_then(Value::as_str)
                 .and_then(|idl| std::fs::read_to_string(base.join(idl)).ok());
-            let instructions = value.get("instructions").cloned().unwrap_or_default();
-            let directory = instructions.get("include").and_then(Value::as_str).map(|folder| base.join(folder));
-            let has_entry = |name: &str| {
-                instructions.get(name).is_some()
-                    || directory.as_ref().is_some_and(|folder| folder.join(format!("{name}.json")).exists())
-            };
+            let has_entry = |name: &str| value.pointer(&format!("/instructions/{name}")).is_some();
             let names = idl.and_then(|idl| stubs(&idl).ok()).map(|generated| generated.stubs).unwrap_or_default();
 
             names

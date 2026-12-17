@@ -15,34 +15,50 @@
           ]
         }
       ],
-      "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
-      "discriminator": "fbb20380ba846d41",
-      "accounts": {
-        "config": {
-          "writable": true,
-          "address": {
-            "pda": {
-              "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
-              "seeds": [
-                {
-                  "value": "config",
-                  "encoding": "utf8"
-                }
-              ]
+      "recipe": {
+        "kind": "static",
+        "accounts": [
+          {
+            "name": "config",
+            "writable": true,
+            "address": {
+              "pda": {
+                "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
+                "seeds": [
+                  {
+                    "value": "config",
+                    "encoding": "utf8"
+                  }
+                ]
+              }
             }
+          },
+          {
+            "name": "pauseAdmin",
+            "address": "{inputs.pauseAdmin}",
+            "signer": true
           }
-        },
-        "pauseAdmin": {
-          "address": "{inputs.pauseAdmin}",
-          "signer": true
-        }
-      },
-      "data": [
-        {
-          "value": "{inputs.newPauseAuthority}",
-          "encoding": "address"
-        }
-      ]
+        ],
+        "instructions": [
+          {
+            "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
+            "accounts": [
+              "config",
+              "pauseAdmin"
+            ],
+            "data": [
+              {
+                "value": "fbb20380ba846d41",
+                "encoding": "hex"
+              },
+              {
+                "value": "{inputs.newPauseAuthority}",
+                "encoding": "address"
+              }
+            ]
+          }
+        ]
+      }
     },
     "set_config": {
       "id": "chewing.glass/intents.registry.setAdmin",
@@ -56,38 +72,54 @@
           ]
         }
       ],
-      "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
-      "discriminator": "6c9e9aafd462344201",
-      "accounts": {
-        "config": {
-          "writable": true,
-          "address": {
-            "pda": {
-              "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
-              "seeds": [
-                {
-                  "value": "config",
-                  "encoding": "utf8"
-                }
-              ]
+      "recipe": {
+        "kind": "static",
+        "accounts": [
+          {
+            "name": "config",
+            "writable": true,
+            "address": {
+              "pda": {
+                "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
+                "seeds": [
+                  {
+                    "value": "config",
+                    "encoding": "utf8"
+                  }
+                ]
+              }
             }
+          },
+          {
+            "name": "admin",
+            "address": "{inputs.admin}",
+            "signer": true
           }
-        },
-        "admin": {
-          "address": "{inputs.admin}",
-          "signer": true
-        }
-      },
-      "data": [
-        {
-          "value": "{inputs.newAdmin}",
-          "encoding": "address"
-        },
-        {
-          "value": "00",
-          "encoding": "hex"
-        }
-      ]
+        ],
+        "instructions": [
+          {
+            "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
+            "accounts": [
+              "config",
+              "admin"
+            ],
+            "data": [
+              {
+                "value": "6c9e9aafd462344201",
+                "encoding": "hex"
+              },
+              {
+                "value": "{inputs.newAdmin}",
+                "encoding": "address"
+              },
+              {
+                "value": "00",
+                "encoding": "hex"
+              }
+            ]
+          }
+        ]
+      }
     }
   }
 }
