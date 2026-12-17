@@ -27,18 +27,19 @@ impl RelayFee {
     /// amounts deliberately use base units and the full mint, so a relay cannot supply a false
     /// symbol or scale.
     pub fn line(&self) -> String {
+        let digits = self.amount.get().to_string();
         let amount = if self.mint == Address([0; 32]) {
-            format!("{} SOL", with_decimals(self.amount.to_string(), Some(9)))
+            [with_decimals(digits, Some(9)).as_str(), " SOL"].concat()
         } else {
-            format!("{} base units of token {}", self.amount, base58(&self.mint))
+            [digits.as_str(), " base units of token ", &base58(&self.mint)].concat()
         };
 
-        format!("Relay: {amount} to {}", base58(&self.recipient))
+        ["Relay: ", &amount, " to ", &base58(&self.recipient)].concat()
     }
 }
 
 pub fn vector_message_suffix(cluster: Cluster, effective_nonce: &[u8; 32]) -> String {
-    format!("\nNetwork: {}\nNonce: {}", cluster.network(), base58(&Address(*effective_nonce)))
+    ["\nNetwork: ", cluster.network(), "\nNonce: ", &base58(&Address(*effective_nonce))].concat()
 }
 
 /// The text that moves one nonce and runs nothing as the wallet. A cancel has no `Valid:` line, so no
@@ -63,7 +64,7 @@ pub fn vector_cancel_message(
 pub fn vector_rent_block(rent_cap: u64, payer: &Address, label: Option<&str>) -> String {
     match rent_cap {
         0 => String::new(),
-        _ => format!("{}\n", rent_line(rent_cap, &label.map_or_else(|| base58(payer), printed_text))),
+        _ => [rent_line(rent_cap, &label.map_or_else(|| base58(payer), printed_text)).as_str(), "\n"].concat(),
     }
 }
 
@@ -80,7 +81,7 @@ pub fn vector_relay_message(
     let suffix = vector_message_suffix(cluster, effective_nonce);
     let fee = RelayFee { mint: Address::default(), amount, recipient: payer };
 
-    Some(format!("{head}\n{}{suffix}\nValid: {valid}", fee.line()))
+    Some([head, "\n", &fee.line(), &suffix, "\nValid: ", valid].concat())
 }
 
 /// The whole text of an intent: the rendered part, the `Relay:` lines of a paid text, and the suffix.

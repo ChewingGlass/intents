@@ -68,7 +68,7 @@ impl<C: Chain> Values<'_, '_, C> {
 
         Some(match (column, book) {
             (Column::Message, true) => printed_text(&name.label),
-            (Column::Message, false) => format!("{} ({})", base58(address), quoted(&name.label)),
+            (Column::Message, false) => [base58(address).as_str(), " (", &quoted(&name.label), ")"].concat(),
             (Column::LegacyMessage, _) | (Column::BareMessage | Column::Display, true) => name.label.clone(),
             (Column::BareMessage | Column::Display, false) => format!("{} ({:?})", base58(address), name.label),
         })

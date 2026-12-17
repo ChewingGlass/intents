@@ -1,5 +1,4 @@
 use alloc::borrow::ToOwned;
-use alloc::format;
 use alloc::string::String;
 use core::num::NonZeroU32;
 use intents_render::utc_time;
@@ -71,8 +70,8 @@ impl MessageWindow {
         let (from, to) = (DateTime::of(self.issued_at), DateTime::of(self.expires_at));
 
         match from.date == to.date {
-            true => format!("Valid: until {} UTC", to.time),
-            false => format!("Valid: until {} {} UTC", to.date, to.time),
+            true => ["Valid: until ", &to.time, " UTC"].concat(),
+            false => ["Valid: until ", &to.date, " ", &to.time, " UTC"].concat(),
         }
     }
 }

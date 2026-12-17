@@ -2,7 +2,6 @@
 //! lines that a signed text adds.
 
 use alloc::borrow::ToOwned;
-use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 
@@ -98,7 +97,7 @@ fn signed_text(
 
     let rent = parts.rent_block(&spec_address(&signed.label_owner), args.layout.rent_cap);
 
-    Ok(format!("{text}\n\n{rent}{}", window.text()))
+    Ok([text.as_str(), "\n\n", &rent, &window.text()].concat())
 }
 
 /// The implementation's names. Each address derives here, so each label comes from the approved

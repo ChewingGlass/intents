@@ -10,7 +10,7 @@ use intents_engine::Chain;
 use intents_spec::values::mint::NATIVE_MINT_DECIMALS;
 use intents_spec::{Address, Implementation, IntentOptions, RecipeKind};
 
-use crate::template::{with_decimals, Column};
+use crate::template::{push_integer, with_decimals, Column};
 use crate::values::Values;
 use crate::RenderError;
 
@@ -56,8 +56,8 @@ impl MessagePart {
     /// details ends at its outcome.
     pub fn text(&self) -> String {
         match self.details.is_empty() {
-            true => format!("{}\n\n{}", self.implementation, self.outcome),
-            false => format!("{}\n\n{}\n\n{}", self.implementation, self.outcome, self.details),
+            true => [self.implementation.as_str(), "\n\n", &self.outcome].concat(),
+            false => [self.implementation.as_str(), "\n\n", &self.outcome, "\n\n", &self.details].concat(),
         }
     }
 }
@@ -103,9 +103,9 @@ pub fn rent_line(rent_cap: u64, payer: &str) -> String {
 }
 
 fn rent_text(rent_cap: u64, payer: Option<&str>) -> String {
-    let from = payer.map_or_else(String::new, |payer| format!(" from {payer}"));
+    let from = payer.map_or("", |_| " from ");
 
-    format!("Rent: up to {} SOL{from}", sol(rent_cap))
+    ["Rent: up to ", &sol(rent_cap), " SOL", from, payer.unwrap_or_default()].concat()
 }
 
 /// Lamports as SOL, such as `0.00148844`.
@@ -237,9 +237,21 @@ impl<C: Chain> Values<'_, '_, C> {
     }
 }
 
-/// `organization/name@version`, the line that names one implementation document.
+/// `organization/name@version`, the line that names one implementation document. The longest
+/// version, `65535.65535.65535`, has 17 bytes.
 fn implementation_id(organization: &str, implementation: Implementation<'_>) -> Result<String, RenderError> {
-    Ok(format!("{organization}/{}@{}", printable(implementation.name()?)?, implementation.id().version))
+    let name = printable(implementation.name()?)?;
+    let version = implementation.id().version;
+    let mut id = String::with_capacity(organization.len().saturating_add(name.len()).saturating_add(19));
+
+    id.extend([organization, "/", name, "@"]);
+    push_integer(&mut id, version.major.get().into(), 1);
+    id.push('.');
+    push_integer(&mut id, version.minor.get().into(), 1);
+    id.push('.');
+    push_integer(&mut id, version.patch.get().into(), 1);
+
+    Ok(id)
 }
 
 /// An organization's name, as its registry account at `address` holds it. A caller reads each from
