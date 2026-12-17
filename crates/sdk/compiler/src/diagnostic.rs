@@ -51,6 +51,8 @@ pub enum Code {
     UnstatedSettlement,
     StaleUxBaseline,
     UnboundedBuilder,
+    /// A listed instruction calls a program that the account table does not name.
+    UnnamedProgram,
     /// A key of a program file names nothing in the IDL, or an account or field has no value.
     UnresolvedSlot,
     /// An IDL construct has no static form.
@@ -106,6 +108,7 @@ impl Code {
             Self::UnstatedSettlement => "unstatedSettlement",
             Self::StaleUxBaseline => "staleUxBaseline",
             Self::UnboundedBuilder => "unboundedBuilder",
+            Self::UnnamedProgram => "unnamedProgram",
             Self::UnresolvedSlot => "unresolvedSlot",
             Self::NoStaticForm => "noStaticForm",
             Self::StubMessage => "stubMessage",

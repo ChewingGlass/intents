@@ -12,6 +12,7 @@ use intents_compiler::Catalog;
 use intents_spec::Address;
 
 use crate::bounds::TreeVersions;
+use crate::called_programs::unnamed_program_reports;
 use crate::labels::LabelsList;
 use crate::output::{self, Format};
 use crate::review::builder_warnings;
@@ -108,9 +109,17 @@ pub fn lint(tree: &Tree, level: UxLevel) -> Linted<'_> {
         report: source.report.clone(),
     });
     let snapshots = crate::snapshots::stale_reports(tree, &compiled.catalog);
+    let unnamed_programs = unnamed_program_reports(tree, &compiled.catalog);
 
-    let reports =
-        compiled.reports.into_iter().chain(settings).chain(ux.reports).chain(sources).chain(snapshots).collect();
+    let reports = compiled
+        .reports
+        .into_iter()
+        .chain(settings)
+        .chain(ux.reports)
+        .chain(sources)
+        .chain(snapshots)
+        .chain(unnamed_programs)
+        .collect();
 
     Linted { reports, warnings, catalog: compiled.catalog, uncompiled, ux_held: ux.held }
 }

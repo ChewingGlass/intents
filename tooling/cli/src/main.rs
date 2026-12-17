@@ -8,7 +8,9 @@ mod commands;
 mod definitions;
 mod publishing;
 use commands::{compile, config, drift, lint, multisig, prepare, program, registry, scope_defaults, sign};
-use definitions::{bounds, indexes, labels, review, round_trip, settings, snapshots, sources, tree, ux_baseline};
+use definitions::{
+    bounds, called_programs, indexes, labels, review, round_trip, settings, snapshots, sources, tree, ux_baseline,
+};
 use publishing as sync;
 mod output;
 mod proposing;

@@ -28,6 +28,7 @@
 //! view of `intents-spec`, so a document that compiles also parses onchain.
 
 mod borsh;
+mod called_programs;
 mod catalog;
 mod circuit;
 mod decimal;
@@ -64,6 +65,7 @@ mod payment_tests;
 mod test_support;
 
 pub use borsh::borsh_from_json;
+pub use called_programs::{unnamed_calls, UnnamedCall};
 pub use catalog::Catalog;
 pub use circuit::CompiledCircuit;
 pub use decimal::{
