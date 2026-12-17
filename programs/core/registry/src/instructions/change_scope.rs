@@ -314,28 +314,31 @@ fn compile_entry(args: &ScopeEntryArgs, remaining: &[AccountView]) -> Result<Sco
     require!(rule.kind() != ScopeKind::Wrapper, RegistryError::InvalidScope);
     let organization = anchor_lang::sha256(rule.organization().as_bytes());
     let publisher = Address::find_program_address(&[ORGANIZATION_SEED, &organization], &crate::ID).0;
-    let key = rule.key(&spec_address(&publisher));
     let mut entry = ScopeEntry::zeroed();
+    entry.key = rule.key(&spec_address(&publisher));
+
     let len = args.rule.len();
     entry.rule.get_mut(..len).ok_or(RegistryError::InvalidScope)?.copy_from_slice(args.rule.as_bytes());
     entry.rule_len = u8::try_from(len).map_err(|_| RegistryError::InvalidScope)?;
-    entry.key = key;
+
     require!(args.limits.len() <= MAX_LIMITS, RegistryError::InvalidScopeLimit);
     entry.limit_count = u8::try_from(args.limits.len()).map_err(|_| RegistryError::InvalidScopeLimit)?;
-    for (limit, input) in entry.limits.iter_mut().zip(&args.limits) {
-        *limit = ScopeLimit {
-            input: input.input,
-            value: input.value,
-            op: Checked::from_bytes([input.operator]),
-            value_type: input.value_type,
-            reserved: [0; 2],
-        };
-    }
-
+    entry.limits.iter_mut().zip(&args.limits).for_each(|(limit, input)| *limit = scope_limit(input));
     entry.limits.get_mut(..args.limits.len()).ok_or(RegistryError::InvalidScopeLimit)?.sort_unstable();
+
     validate_entry(&entry, rule.kind(), args, remaining)?;
 
     Ok(entry)
+}
+
+fn scope_limit(input: &ScopeLimitArgs) -> ScopeLimit {
+    ScopeLimit {
+        input: input.input,
+        value: input.value,
+        op: Checked::from_bytes([input.operator]),
+        value_type: input.value_type,
+        reserved: [0; 2],
+    }
 }
 
 fn limits(entry: &ScopeEntry) -> Result<&[ScopeLimit]> {
@@ -360,23 +363,7 @@ fn validate_entry(entry: &ScopeEntry, kind: ScopeKind, args: &ScopeEntryArgs, re
 
             intents_vector_text::interface_key(&id.publisher, &id.name_hash, id.version.major.get())
         }
-        ScopeKind::Implementation => {
-            let view = args.implementation.and_then(|index| remaining.get(usize::from(index)));
-            let data = version::load(view.ok_or(RegistryError::InvalidScopeLimit)?, DocumentKind::Implementation)?;
-            let implementation = Implementation::parse_published(version::document(&data)?)
-                .map_err(|_| RegistryError::InvalidScopeLimit)?;
-            let implements = implementation.implements();
-            let id = interface.id();
-            require!(
-                implements.publisher == id.publisher
-                    && implements.name_hash == id.name_hash
-                    && implements.version.major == id.version.major,
-                RegistryError::InvalidScopeLimit
-            );
-
-            let [_, _, exact, _] = intents_vector_text::candidate_keys(implementation.id(), id);
-            exact
-        }
+        ScopeKind::Implementation => implementation_key(args, remaining, &interface)?,
         ScopeKind::Organization | ScopeKind::Wrapper => return Err(RegistryError::InvalidScopeLimit.into()),
     };
     require!(key == entry.key, RegistryError::InvalidScopeLimit);
@@ -386,4 +373,25 @@ fn validate_entry(entry: &ScopeEntry, kind: ScopeKind, args: &ScopeEntryArgs, re
     );
 
     scope::validate_limits(&interface, limits)
+}
+
+/// The exact key of the implementation that `args` names, which must implement the major of
+/// `interface`.
+fn implementation_key(args: &ScopeEntryArgs, remaining: &[AccountView], interface: &Interface<'_>) -> Result<[u8; 32]> {
+    let view = args.implementation.and_then(|index| remaining.get(usize::from(index)));
+    let data = version::load(view.ok_or(RegistryError::InvalidScopeLimit)?, DocumentKind::Implementation)?;
+    let implementation =
+        Implementation::parse_published(version::document(&data)?).map_err(|_| RegistryError::InvalidScopeLimit)?;
+    let implements = implementation.implements();
+    let id = interface.id();
+    require!(
+        implements.publisher == id.publisher
+            && implements.name_hash == id.name_hash
+            && implements.version.major == id.version.major,
+        RegistryError::InvalidScopeLimit
+    );
+
+    let [_, _, exact, _] = intents_vector_text::candidate_keys(implementation.id(), id);
+
+    Ok(exact)
 }
