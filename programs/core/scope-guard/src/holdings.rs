@@ -16,30 +16,25 @@ pub const SOL: SpecAddress = SpecAddress([0; 32]);
 pub struct HoldingReader;
 
 impl HoldingReader {
+    /// What `wallet` holds in the account at `view`.
     pub fn read(view: &AccountView, wallet: &SpecAddress) -> Result<Holding> {
         let key = address(view);
         let owner = SpecAddress(view.owner().to_bytes());
         let data = view.try_borrow()?;
-        let mut holding = Holding::zeroed();
-        if key == *wallet {
-            if owner == SOL && data.is_empty() {
-                holding.lamports = PodU64::new(view.lamports());
-            }
 
-            return Ok(holding);
+        if key == *wallet {
+            let system_account = owner == SOL && data.is_empty();
+
+            return Ok(lamports_holding(if system_account { view.lamports() } else { 0 }));
         }
 
         if view.owned_by(&VECTOR) {
-            holding.lamports = PodU64::new(wallet_vector_lamports(view, &data, wallet)?);
-
-            return Ok(holding);
+            return Ok(lamports_holding(wallet_vector_lamports(view, &data, wallet)?));
         }
 
         let account = GuardedAccount { address: key, owner, lamports: view.lamports(), data: &data };
         let controls = sol_controllers(&account, &[]).map_err(|_| ProgramError::InvalidAccountData)?;
-        if controls.contains(wallet) {
-            holding.lamports = PodU64::new(view.lamports());
-        }
+        let holding = lamports_holding(if controls.contains(wallet) { view.lamports() } else { 0 });
 
         let Some(token) = TokenAccount::parse(&owner, &data) else {
             // A Token-2022 mint or multisig can hold the wallet's tokens, so the guard refuses it. An
@@ -49,35 +44,49 @@ impl HoldingReader {
             return Ok(holding);
         };
 
-        let identity = token.identity().ok_or(ProgramError::InvalidAccountData)?;
-        if identity.authority != *wallet {
-            return Ok(holding);
-        }
-
-        let close = token.close_authority().ok_or(ProgramError::InvalidAccountData)?;
-        let delegation = token.delegation().ok_or(ProgramError::InvalidAccountData)?;
-        let (delegate, allowance) = match delegation {
-            DelegationState::None => (SOL, 0),
-            DelegationState::Some(delegation) => (delegation.delegate, delegation.allowance),
-        };
-
-        holding.mint = identity.mint;
-        holding.closes = CloseAuthorityCode::new(match close.unwrap_or(*wallet) == *wallet {
-            true => CloseAuthority::Wallet,
-            false => CloseAuthority::Other,
-        });
-        holding.token_kind = TokenKindCode::new(match identity.program {
-            TokenProgram::Spl => TokenKind::Spl,
-            TokenProgram::Token2022 => TokenKind::Token2022,
-        });
-        holding.delegate = delegate;
-        holding.allowance = PodU64::new(allowance);
-        if holding.mint != WRAPPED_SOL {
-            holding.tokens = PodU64::new(token.balance().ok_or(ProgramError::InvalidAccountData)?);
-        }
-
-        Ok(holding)
+        with_tokens(holding, &token, wallet)
     }
+}
+
+fn lamports_holding(lamports: u64) -> Holding {
+    Holding { lamports: PodU64::new(lamports), ..Holding::zeroed() }
+}
+
+/// `holding` with the mint, the authorities and the balance of `token`, when `wallet` owns it.
+fn with_tokens(holding: Holding, token: &TokenAccount<'_>, wallet: &SpecAddress) -> Result<Holding> {
+    let identity = token.identity().ok_or(ProgramError::InvalidAccountData)?;
+    if identity.authority != *wallet {
+        return Ok(holding);
+    }
+
+    let close = token.close_authority().ok_or(ProgramError::InvalidAccountData)?;
+    let closes = match close.unwrap_or(*wallet) == *wallet {
+        true => CloseAuthority::Wallet,
+        false => CloseAuthority::Other,
+    };
+    let token_kind = match identity.program {
+        TokenProgram::Spl => TokenKind::Spl,
+        TokenProgram::Token2022 => TokenKind::Token2022,
+    };
+    let delegation = token.delegation().ok_or(ProgramError::InvalidAccountData)?;
+    let (delegate, allowance) = match delegation {
+        DelegationState::None => (SOL, 0),
+        DelegationState::Some(delegation) => (delegation.delegate, delegation.allowance),
+    };
+    let tokens = match identity.mint == WRAPPED_SOL {
+        true => 0,
+        false => token.balance().ok_or(ProgramError::InvalidAccountData)?,
+    };
+
+    Ok(Holding {
+        mint: identity.mint,
+        closes: CloseAuthorityCode::new(closes),
+        token_kind: TokenKindCode::new(token_kind),
+        delegate,
+        allowance: PodU64::new(allowance),
+        tokens: PodU64::new(tokens),
+        ..holding
+    })
 }
 
 /// The lamports of `wallet`'s own Vector account, which `Withdraw` and `Close` can take. `Close` takes
