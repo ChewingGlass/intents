@@ -230,8 +230,9 @@ macro_rules! program {
 
         /// The program's entrypoint. Vector's `Initialize` calls `Expand` with the Vector account and
         /// no data, so no Anchor discriminator can match it. This entrypoint answers `Expand` and
-        /// sends every other instruction to Anchor's dispatch.
-        #[cfg(target_os = "solana")]
+        /// sends every other instruction to Anchor's dispatch. A crate that calls the verifier by CPI
+        /// turns on `cpi`, so it links its own entrypoint and allocator.
+        #[cfg(all(target_os = "solana", not(feature = "cpi")))]
         #[allow(unsafe_code, reason = "an entrypoint reads the runtime's input region")]
         mod entrypoint {
             use core::mem::MaybeUninit;
