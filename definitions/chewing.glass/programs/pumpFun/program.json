@@ -4,6 +4,12 @@
     "program": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
     "format": "anchor"
   },
+  "idls": {
+    "associatedToken": {
+      "path": "../associatedToken/tree.json",
+      "program": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+    }
+  },
   "organization": "chewing.glass",
   "programName": "pumpFun",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
@@ -701,6 +707,69 @@
       }
     },
     "curve.swap.buy": {
+      "instructions": [
+        {
+          "label": "createIdempotent",
+          "idl": "associatedToken",
+          "name": "createIdempotent",
+          "accounts": {
+            "associatedTokenAccount": {
+              "ata": {
+                "owner": "{inputs.owner}",
+                "mint": "{accounts.buy}",
+                "tokenProgram": "{accounts.tokenProgram}"
+              }
+            },
+            "wallet": {
+              "address": "{inputs.owner}",
+              "writable": true,
+              "signer": true
+            },
+            "tokenProgram": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
+          }
+        },
+        {
+          "label": "buyExactQuoteInV3",
+          "name": "buy_exact_quote_in_v3",
+          "accounts": {
+            "quote_mint": "So11111111111111111111111111111111111111112",
+            "base_token_program": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+            "quote_token_program": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+            "associated_base_user": {
+              "ata": {
+                "owner": "{inputs.owner}",
+                "mint": "{accounts.buy}",
+                "tokenProgram": "{accounts.baseTokenProgram}"
+              }
+            },
+            "associated_quote_user": {
+              "ata": {
+                "owner": "{inputs.owner}",
+                "mint": "{accounts.quoteMint}",
+                "tokenProgram": "{accounts.quoteTokenProgram}"
+              }
+            },
+            "buyback_fee_recipient": {
+              "read": {
+                "account": "{accounts.global}",
+                "owner": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
+                "offset": "741"
+              }
+            },
+            "base_mint": "{inputs.buy}",
+            "user": "{inputs.owner}"
+          },
+          "data": {
+            "partial_fill": false
+          }
+        }
+      ],
+      "inputs": {
+        "owner": "instructions.createIdempotent.accounts.funder",
+        "buy": "instructions.createIdempotent.accounts.mint",
+        "amount": "instructions.buyExactQuoteInV3.data.spendable_quote_in",
+        "minOut": "instructions.buyExactQuoteInV3.data.min_tokens_out"
+      },
       "implements": "chewing.glass/token.swap@^2.1",
       "reads": {
         "quote": "chewing.glass/pumpFun.curve.swap.buy.quote@^2"
@@ -721,239 +790,6 @@
         }
       ],
       "message": "buy at least {inputs.minOut} of {inputs.buy} for {inputs.owner} with {inputs.amount} SOL, fees included, on coin pump.fun bonding curve",
-      "recipe": {
-        "kind": "static",
-        "accounts": [
-          {
-            "name": "owner",
-            "address": "{inputs.owner}",
-            "writable": true,
-            "signer": true
-          },
-          {
-            "name": "coin",
-            "address": "{inputs.buy}"
-          },
-          {
-            "name": "pump",
-            "address": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P"
-          },
-          {
-            "name": "systemProgram",
-            "address": "11111111111111111111111111111111"
-          },
-          {
-            "name": "token2022",
-            "address": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
-          },
-          {
-            "name": "tokenProgram",
-            "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
-          },
-          {
-            "name": "wrappedSol",
-            "address": "So11111111111111111111111111111111111111112"
-          },
-          {
-            "name": "global",
-            "address": {
-              "pda": {
-                "program": "{accounts.pump}",
-                "seeds": [
-                  {
-                    "value": "global",
-                    "encoding": "utf8"
-                  }
-                ]
-              }
-            }
-          },
-          {
-            "name": "eventAuthority",
-            "address": {
-              "pda": {
-                "program": "{accounts.pump}",
-                "seeds": [
-                  {
-                    "value": "__event_authority",
-                    "encoding": "utf8"
-                  }
-                ]
-              }
-            }
-          },
-          {
-            "name": "bondingCurve",
-            "writable": true,
-            "address": {
-              "pda": {
-                "program": "{accounts.pump}",
-                "seeds": [
-                  {
-                    "value": "bonding-curve",
-                    "encoding": "utf8"
-                  },
-                  {
-                    "value": "{inputs.buy}",
-                    "encoding": "address"
-                  }
-                ]
-              }
-            }
-          },
-          {
-            "name": "curveTokens",
-            "writable": true,
-            "address": {
-              "ata": {
-                "owner": "{accounts.bondingCurve}",
-                "mint": "{accounts.coin}",
-                "tokenProgram": "{accounts.token2022}"
-              }
-            }
-          },
-          {
-            "name": "curveQuote",
-            "writable": true,
-            "address": {
-              "ata": {
-                "owner": "{accounts.bondingCurve}",
-                "mint": "{accounts.wrappedSol}",
-                "tokenProgram": "{accounts.tokenProgram}"
-              }
-            }
-          },
-          {
-            "name": "ownerTokens",
-            "writable": true,
-            "address": {
-              "ata": {
-                "owner": "{inputs.owner}",
-                "mint": "{accounts.coin}",
-                "tokenProgram": "{accounts.token2022}"
-              }
-            }
-          },
-          {
-            "name": "ownerQuote",
-            "writable": true,
-            "address": {
-              "ata": {
-                "owner": "{inputs.owner}",
-                "mint": "{accounts.wrappedSol}",
-                "tokenProgram": "{accounts.tokenProgram}"
-              }
-            }
-          },
-          {
-            "name": "ownerVolume",
-            "writable": true,
-            "address": {
-              "pda": {
-                "program": "{accounts.pump}",
-                "seeds": [
-                  {
-                    "value": "user_volume_accumulator",
-                    "encoding": "utf8"
-                  },
-                  {
-                    "value": "{inputs.owner}",
-                    "encoding": "address"
-                  }
-                ]
-              }
-            }
-          },
-          {
-            "name": "feeConfig",
-            "address": {
-              "pda": {
-                "program": "pfeeUxB6jkeY1Hxd7CsFCAjcbHA9rWtchMGdZ6VojVZ",
-                "seeds": [
-                  {
-                    "value": "fee_config",
-                    "encoding": "utf8"
-                  },
-                  {
-                    "value": "{accounts.pump}",
-                    "encoding": "address"
-                  }
-                ]
-              }
-            }
-          },
-          {
-            "name": "buybackFeeRecipient",
-            "writable": true,
-            "address": {
-              "read": {
-                "account": "{accounts.global}",
-                "owner": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
-                "offset": "741"
-              }
-            }
-          }
-        ],
-        "instructions": [
-          {
-            "program": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
-            "accounts": [
-              "owner",
-              "ownerTokens",
-              "owner",
-              "coin",
-              "systemProgram",
-              "token2022"
-            ],
-            "data": [
-              {
-                "value": "01",
-                "encoding": "hex"
-              }
-            ]
-          },
-          {
-            "program": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
-            "accounts": [
-              "global",
-              "coin",
-              "wrappedSol",
-              "token2022",
-              "tokenProgram",
-              "bondingCurve",
-              "curveTokens",
-              "curveQuote",
-              "owner",
-              "ownerTokens",
-              "ownerQuote",
-              "ownerVolume",
-              "feeConfig",
-              "buybackFeeRecipient",
-              "systemProgram",
-              "eventAuthority",
-              "pump"
-            ],
-            "data": [
-              {
-                "value": "e1f7501ed5b38488",
-                "encoding": "hex"
-              },
-              {
-                "value": "{inputs.amount}",
-                "encoding": "u64le"
-              },
-              {
-                "value": "{inputs.minOut}",
-                "encoding": "u64le"
-              },
-              {
-                "value": "00",
-                "encoding": "hex"
-              }
-            ]
-          }
-        ]
-      },
       "postConditions": [
         {
           "invokesOnly": [

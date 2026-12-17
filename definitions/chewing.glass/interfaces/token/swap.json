@@ -7,7 +7,7 @@
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/pumpFun.curve.swap.buy": ["2.0.0"],
+      "chewing.glass/pumpFun.curve.swap.buy": ["2.0.1"],
       "chewing.glass/pumpFun.curve.swap.sell": ["2.0.0"],
       "chewing.glass/orca.whirlpools.swap": ["2.0.0"],
       "chewing.glass/orca.whirlpools.swap.fromSol": ["2.0.0"],

@@ -22,6 +22,7 @@
 
 mod anchor;
 mod codama;
+mod composition;
 mod equivalence;
 mod generated;
 mod group;
@@ -31,6 +32,7 @@ mod include;
 mod lower;
 mod message;
 mod shrink;
+mod shrink_composition;
 mod stub;
 #[cfg(test)]
 mod tests;
@@ -46,6 +48,7 @@ use crate::diagnostic::{Code, Diagnostic, Remedy, Report};
 use crate::envelope::parse_json;
 use crate::id::IdRange;
 use crate::reader::Sink;
+use composition::Call;
 pub use equivalence::planned_instructions;
 pub use group::resolve_interface_group;
 use idl::Idl;
@@ -55,6 +58,7 @@ pub use include::Origin;
 use include::{Includes, RawEntry};
 use lower::{Lowered, Lowering};
 pub use shrink::{shrink, ShrinkTarget, Shrunk};
+pub use shrink_composition::{shrink_composition, CompositionTarget};
 pub use stub::{stubs, Stub, Stubs, STUB_PREFIX};
 
 /// The order of the keys of an implementation, as the decompiler writes them. Other keys follow.
@@ -81,7 +85,7 @@ const KEY_ORDER: [&str; 19] = [
 ];
 
 /// Keys that the resolver reads. The entry passes every other key to the implementation.
-const RESOLVER_KEYS: [&str; 6] = ["inputs", "accounts", "data", "builder", "instruction", "outputs"];
+const RESOLVER_KEYS: [&str; 7] = ["inputs", "accounts", "data", "builder", "instruction", "instructions", "outputs"];
 
 /// A slot of the instruction that an interface input binds.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -90,9 +94,28 @@ pub(crate) enum Slot {
     Data(String),
 }
 
+#[derive(Clone)]
 pub(crate) struct Binding {
     pub input: String,
     pub slot: Slot,
+    /// The label of the composition call whose slot it binds.
+    pub label: Option<String>,
+}
+
+/// The label and the slot of `instructions.<label>.accounts.<name>`, `accounts.<name>`,
+/// `instructions.<label>.data.<path>` or `data.<path>`.
+fn binding(input: &str, text: &str) -> Option<Binding> {
+    let (label, slot) = match text.strip_prefix("instructions.").and_then(|rest| rest.split_once('.')) {
+        Some((label, slot)) => (Some(label.to_owned()), slot),
+        None => (None, text),
+    };
+    let slot = match slot.split_once('.')? {
+        ("accounts", name) => Slot::Account(name.to_owned()),
+        ("data", path) => Slot::Data(path.to_owned()),
+        _ => return None,
+    };
+
+    Some(Binding { input: input.to_owned(), slot, label })
 }
 
 /// One entry of the `instructions` map, as the resolver reads it.
@@ -107,6 +130,8 @@ pub(crate) struct Entry {
     pub builder: bool,
     /// The `outputs` of a `program` recipe: the values that the builder reports.
     pub outputs: Option<Value>,
+    /// The calls of a composition, or none.
+    pub calls: Vec<Call>,
     pub bindings: Vec<Binding>,
     /// The interface inputs that may be absent, which an option field takes in borsh.
     pub optional_inputs: Vec<String>,
@@ -126,7 +151,7 @@ impl Entry {
     }
 
     /// An entry of `instruction` that writes nothing.
-    fn empty(instruction: &str) -> Self {
+    pub(crate) fn empty(instruction: &str) -> Self {
         Self {
             pointer: String::new(),
             file: None,
@@ -134,6 +159,7 @@ impl Entry {
             instruction: instruction.to_owned(),
             builder: false,
             outputs: None,
+            calls: Vec::new(),
             bindings: Vec::new(),
             optional_inputs: Vec::new(),
             accounts: Map::new(),
@@ -318,8 +344,9 @@ fn read_entry(entry: &ProgramEntry, catalog: &Catalog, sink: &mut Sink) -> Optio
     let pointer = &origin.pointer;
     let builder = raw.get("builder").and_then(Value::as_str);
     let named_instruction = raw.get("instruction").and_then(Value::as_str);
+    let composition = raw.get("instructions").is_some();
 
-    if entry.standalone && !raw.contains_key("recipe") && builder.or(named_instruction).is_none() {
+    if entry.standalone && !raw.contains_key("recipe") && builder.or(named_instruction).is_none() && !composition {
         sink.push(
             Diagnostic::new(Code::MissingKey, pointer, "missing the key `recipe`, `builder` or `instruction`")
                 .remedy(Remedy::Json("write the recipe; a document that is one instruction goes in \"instructions\"")),
@@ -346,19 +373,17 @@ fn read_entry(entry: &ProgramEntry, catalog: &Catalog, sink: &mut Sink) -> Optio
         .into_iter()
         .flatten()
         .filter_map(|(input, slot)| {
-            let slot = match slot.as_str().and_then(|slot| slot.split_once('.')) {
-                Some(("accounts", name)) => Slot::Account(name.to_owned()),
-                Some(("data", path)) => Slot::Data(path.to_owned()),
-                _ => {
-                    let message = format!("the slot of `{input}` is not `accounts.<name>` or `data.<path>`");
-                    sink.push(Diagnostic::new(Code::InvalidValue, &format!("{pointer}/inputs/{input}"), message));
-                    return None;
-                }
-            };
+            let bound = slot.as_str().and_then(|text| binding(input, text));
+            if bound.is_none() {
+                let message = format!("the slot of `{input}` is not `accounts.<name>` or `data.<path>`");
+                sink.push(Diagnostic::new(Code::InvalidValue, &format!("{pointer}/inputs/{input}"), message));
+            }
 
-            Some(Binding { input: input.clone(), slot })
+            bound
         })
         .collect();
+    let optional_inputs = optional_inputs(raw, catalog);
+    let calls = composition::calls(raw, pointer, &bindings, &optional_inputs, sink)?;
     let object = |key: &str| raw.get(key).and_then(Value::as_object).cloned().unwrap_or_default();
 
     Some(Entry {
@@ -368,8 +393,9 @@ fn read_entry(entry: &ProgramEntry, catalog: &Catalog, sink: &mut Sink) -> Optio
         instruction: builder.or(named_instruction).unwrap_or(key).to_owned(),
         builder: builder.is_some(),
         outputs: raw.get("outputs").cloned(),
-        optional_inputs: optional_inputs(raw, catalog),
-        bindings,
+        optional_inputs,
+        bindings: bindings.into_iter().filter(|binding| binding.label.is_none()).collect(),
+        calls,
         accounts: object("accounts"),
         data: object("data"),
         data_segments: raw.get("data").and_then(Value::as_array).cloned().unwrap_or_default(),
@@ -403,7 +429,10 @@ fn resolve_entry(
     sink: &mut Sink,
 ) -> Option<Vec<ResolvedDocument>> {
     let idl = if entry.builder { idls.builder() } else { idls.main() };
-    let generates = !entry.passed.contains_key("implements") && !entry.passed.contains_key("recipe") && !entry.builder;
+    let generates = !entry.passed.contains_key("implements")
+        && !entry.passed.contains_key("recipe")
+        && !entry.builder
+        && entry.calls.is_empty();
     let target = idl.and_then(|idl| idl.instruction(&entry.instruction));
     let generated = target.filter(|_| generates).map(|instruction| generated::inputs(instruction, &entry));
     let interface_id = format!("{}/{}.generated.{}", file.organization, file.program_name, camel(&entry.key));
@@ -413,7 +442,7 @@ fn resolve_entry(
         generated::bind(&mut entry, inputs, &interface_id);
     }
 
-    let implementation = implementation(file, &entry, idl, sink)?;
+    let implementation = implementation(file, &entry, idls, sink)?;
     let implementation = ResolvedDocument { written: written.keys().cloned().collect(), ..implementation };
     let Some(inputs) = generated else { return Some(vec![implementation]) };
 
@@ -433,14 +462,13 @@ fn resolve_entry(
     Some(vec![interface, implementation])
 }
 
-fn implementation(
-    file: &ProgramFile<'_>,
-    entry: &Entry,
-    idl: Option<&Idl>,
-    sink: &mut Sink,
-) -> Option<ResolvedDocument> {
+fn implementation(file: &ProgramFile<'_>, entry: &Entry, idls: &Idls, sink: &mut Sink) -> Option<ResolvedDocument> {
+    let idl = if entry.builder { idls.builder() } else { idls.main() };
     let lowered = match (entry.passed.contains_key("recipe"), idl) {
         (true, _) => None,
+        _ if !entry.calls.is_empty() => {
+            Some(Resolved { recipe: composition::recipe(&entry.calls, idls, sink)?, display_text: None })
+        }
         (false, Some(idl)) => Some(from_idl(entry, idl, sink)?),
         (false, None) => {
             let diagnostic = Diagnostic::new(Code::MissingKey, &entry.pointer, "missing the key `recipe`");
@@ -468,7 +496,8 @@ fn implementation(
     document.insert("version".into(), Value::from("1.0.0"));
     document.extend(entry.passed.clone());
     document.extend(message.map(|text| ("message".to_owned(), Value::from(text))));
-    if let (Some(idl), None) = (idl.filter(|_| lowered.is_some() && !entry.builder), document.get("postConditions")) {
+    let single = lowered.is_some() && !entry.builder && entry.calls.is_empty();
+    if let (Some(idl), None) = (idl.filter(|_| single), document.get("postConditions")) {
         document.insert("postConditions".into(), serde_json::json!([{ "invokesOnly": [idl.program] }]));
     }
 

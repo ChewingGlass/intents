@@ -4,6 +4,12 @@
     "program": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
     "format": "codama"
   },
+  "idls": {
+    "associatedToken": {
+      "path": "../associatedToken/tree.json",
+      "program": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+    }
+  },
   "organization": "chewing.glass",
   "programName": "splToken",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
@@ -55,6 +61,34 @@
       }
     },
     "burn": {
+      "instruction": "burnChecked",
+      "inputs": {
+        "mint": "accounts.mint",
+        "owner": "accounts.authority",
+        "amount": "data.amount"
+      },
+      "accounts": {
+        "account": {
+          "ata": {
+            "owner": "{inputs.owner}",
+            "mint": "{inputs.mint}",
+            "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+          }
+        },
+        "authority": {
+          "signer": true
+        }
+      },
+      "data": {
+        "decimals": {
+          "read": {
+            "account": "{accounts.mint}",
+            "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+            "offset": "44",
+            "length": "1"
+          }
+        }
+      },
       "implements": "chewing.glass/token.burn@^1.1",
       "applies": [
         {
@@ -68,72 +102,7 @@
           "message": "the mint is not an SPL Token mint"
         }
       ],
-      "message": "burn {inputs.amount} of SPL Token mint {inputs.mint} from {inputs.owner}",
-      "recipe": {
-        "kind": "static",
-        "accounts": [
-          {
-            "name": "owner",
-            "address": "{inputs.owner}",
-            "signer": true
-          },
-          {
-            "name": "mint",
-            "address": "{inputs.mint}",
-            "writable": true
-          },
-          {
-            "name": "tokenProgram",
-            "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
-          },
-          {
-            "name": "source",
-            "writable": true,
-            "address": {
-              "ata": {
-                "owner": "{inputs.owner}",
-                "mint": "{inputs.mint}",
-                "tokenProgram": "{accounts.tokenProgram}"
-              }
-            }
-          }
-        ],
-        "instructions": [
-          {
-            "program": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
-            "accounts": [
-              "source",
-              "mint",
-              "owner"
-            ],
-            "data": [
-              {
-                "value": "0f",
-                "encoding": "hex"
-              },
-              {
-                "value": "{inputs.amount}",
-                "encoding": "u64le"
-              },
-              {
-                "read": {
-                  "account": "{accounts.mint}",
-                  "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
-                  "offset": "44",
-                  "length": "1"
-                }
-              }
-            ]
-          }
-        ]
-      },
-      "postConditions": [
-        {
-          "invokesOnly": [
-            "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
-          ]
-        }
-      ]
+      "message": "burn {inputs.amount} of SPL Token mint {inputs.mint} from {inputs.owner}"
     },
     "close": {
       "implements": "chewing.glass/token.close@^1.1",

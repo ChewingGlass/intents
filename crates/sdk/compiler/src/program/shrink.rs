@@ -8,12 +8,12 @@
 use serde_json::{json, Map, Value};
 
 use super::equivalence::planned_instructions;
-use super::idl::{AccountDefault, DataField, FieldType, Idl, IdlInstruction};
+use super::idl::{DataField, FieldType, Idl, IdlInstruction};
 use super::{camel, resolve_program, IdlTexts, ProgramText};
 use crate::catalog::Catalog;
 
 /// The keys of an explicit document that the program file states, or the IDL replaces.
-const DROPPED_KEYS: [&str; 4] = ["spec", "kind", "cluster", "recipe"];
+pub(super) const DROPPED_KEYS: [&str; 4] = ["spec", "kind", "cluster", "recipe"];
 
 /// The short entry, and the IDL name of the instruction that it calls.
 pub struct Shrunk {
@@ -31,13 +31,11 @@ pub struct ShrinkTarget<'t> {
 pub fn shrink(document: &Value, target: &ShrinkTarget<'_>, catalog: &Catalog) -> Result<Shrunk, String> {
     let idl = Idl::parse(target.idl)?;
     let call = single_call(document)?;
-    let table = document.pointer("/recipe/accounts").and_then(Value::as_array).cloned().unwrap_or_default();
     let names: Vec<&str> = call.accounts.iter().filter_map(Value::as_str).collect();
+    let written = document.pointer("/recipe/accounts").and_then(Value::as_array).cloned().unwrap_or_default();
+    let elsewhere = Elsewhere { table: &written, call: &names };
+    let table: Vec<Value> = written.iter().map(|entry| elsewhere.inline(entry, 0)).collect();
     let data = call.data;
-
-    if table.iter().any(|entry| !names.contains(&entry.get("name").and_then(Value::as_str).unwrap_or_default())) {
-        return Err("the recipe holds an account that the instruction does not take".into());
-    }
 
     let instruction = idl
         .instructions
@@ -61,6 +59,7 @@ pub fn shrink(document: &Value, target: &ShrinkTarget<'_>, catalog: &Catalog) ->
     let trial = |entry: &Map<String, Value>| resolve_one(&instruction.name, entry, target, catalog);
     let plan = |document: &Value| planned_instructions(document, catalog);
     let expected = plan(document);
+    draft.override_differing(instruction, &names, &table, None, None);
     let first = trial(&draft.entry);
     let first_planned = first.as_ref().and_then(plan);
     draft.override_differing(instruction, &names, &table, expected.as_ref(), first_planned.as_ref());
@@ -208,13 +207,17 @@ impl Draft {
             let extra: Vec<(String, Value)> = others.map(|(key, value)| (key.clone(), value.clone())).collect();
 
             if !bound && (differs || account.default.is_none() || !extra.is_empty()) {
-                let address = fixed_inlined(&self.rename(entry.get("address").unwrap_or(&Value::Null)), instruction);
+                let address = self.rename(entry.get("address").unwrap_or(&Value::Null));
                 let differing_flags =
                     flags.iter().filter(|(_, written, idl)| written != idl || account.signer.is_none());
                 let fields = std::iter::once(("address".to_owned(), address))
                     .chain(differing_flags.map(|(key, written, _)| ((*key).to_owned(), Value::Bool(*written))))
                     .chain(extra);
-                self.insert("accounts", &account.name, Value::Object(fields.collect()));
+                let fields: Map<String, Value> = fields.collect();
+                let bare = fields.get("address").filter(|_| fields.len() == 1).cloned();
+                self.insert("accounts", &account.name, bare.unwrap_or(Value::Object(fields)));
+            } else if bound && account.signer.is_none() {
+                self.insert("accounts", &account.name, json!({ "signer": flag("signer") }));
             }
         }
     }
@@ -242,18 +245,33 @@ impl Draft {
     }
 }
 
-/// The value with each reference to an account of a fixed address as that address, so an override
-/// never names an account that comes later in the table.
-fn fixed_inlined(value: &Value, instruction: &IdlInstruction) -> Value {
-    let fixed = instruction.accounts.iter().filter_map(|account| match &account.default {
-        Some(AccountDefault::Address(address)) => Some((format!("{{accounts.{}}}", camel(&account.name)), address)),
-        Some(_) | None => None,
-    });
-    let text = value.to_string();
-    let inlined = fixed
-        .fold(text, |text, (reference, address)| text.replace(&format!("\"{reference}\""), &format!("\"{address}\"")));
+/// The accounts of the table that the call does not take. A reference to one of them inlines its
+/// address, because the short entry has no name for it.
+struct Elsewhere<'t> {
+    table: &'t [Value],
+    call: &'t [&'t str],
+}
 
-    serde_json::from_str(&inlined).unwrap_or_else(|_| value.clone())
+impl Elsewhere<'_> {
+    fn inline(&self, value: &Value, depth: u8) -> Value {
+        match value {
+            Value::String(text) => {
+                let name = text.strip_prefix("{accounts.").and_then(|rest| rest.strip_suffix('}'));
+                let outside = name.filter(|name| !self.call.contains(name) && depth < 16);
+                let address =
+                    outside.and_then(|name| table_entry(self.table, name)).and_then(|entry| entry.get("address"));
+                match address {
+                    Some(address) => self.inline(address, depth.saturating_add(1)),
+                    None => value.clone(),
+                }
+            }
+            Value::Array(list) => Value::Array(list.iter().map(|inner| self.inline(inner, depth)).collect()),
+            Value::Object(object) => {
+                Value::Object(object.iter().map(|(key, inner)| (key.clone(), self.inline(inner, depth))).collect())
+            }
+            Value::Null | Value::Bool(_) | Value::Number(_) => value.clone(),
+        }
+    }
 }
 
 fn table_entry<'t>(table: &'t [Value], name: &str) -> Option<&'t Value> {
@@ -360,6 +378,10 @@ impl Pieces {
     }
 
     fn take_reference(&mut self, encoding: &str) -> Option<FieldValue> {
+        if self.literal.is_empty() && self.rest.first()?.get("read").is_some() {
+            return Some(FieldValue::Fixed(self.rest.remove(0)));
+        }
+
         let written = self.rest.first()?.get("encoding")?.as_str()?;
         if !self.literal.is_empty() || (written != encoding && written != "borsh") {
             return None;

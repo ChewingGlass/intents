@@ -80,7 +80,9 @@ fn value_type(field_type: &FieldType) -> Option<&'static str> {
 /// `entry` bound to its generated interface `id`: each input binds its slot, and the interface keys
 /// leave the implementation.
 pub(super) fn bind(entry: &mut Entry, inputs: &[GeneratedInput], id: &str) {
-    entry.bindings.extend(inputs.iter().map(|input| Binding { input: input.name.clone(), slot: input.slot.clone() }));
+    let bindings =
+        inputs.iter().map(|input| Binding { input: input.name.clone(), slot: input.slot.clone(), label: None });
+    entry.bindings.extend(bindings);
     entry.optional_inputs.extend(inputs.iter().filter(|input| input.optional).map(|input| input.name.clone()));
     entry.passed.retain(|key, _| !INTERFACE_KEYS.contains(&key.as_str()));
     entry.passed.insert("implements".into(), Value::from(format!("{id}@^1")));

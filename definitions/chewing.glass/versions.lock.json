@@ -708,8 +708,8 @@
     "facets": "321350ff0f055fb16bad53efba5de66533b0de9a608ab2da7ae635893c916f32"
   },
   "chewing.glass/pumpFun.curve.swap.buy": {
-    "version": "2.0.0",
-    "sha256": "5a4a3da1abca37fa17b5617c3fcf121774a1ce0c6b9805cb3b51a52cd09f6862",
+    "version": "2.0.1",
+    "sha256": "b7bd55f24748e0d0517b5572c92283507cd50adeca2380d485c572bd232b201b",
     "implements": "chewing.glass/token.swap@^2.1",
     "facets": "454c5cbab27a172bd85b5e3d8ac29ecaf08d2cae53e1f2ca1b72666201bf0423"
   },
@@ -906,8 +906,8 @@
     "facets": "36d7db4615a34b43ccc298d1a7a41a19d460c4fc1b0109be89d22869a022604a"
   },
   "chewing.glass/splToken.burn": {
-    "version": "1.0.3",
-    "sha256": "0fb9a0e635229942296f5659ab128dcc1d8d9d79b829accd68b6db32dc8e5bf8",
+    "version": "1.0.4",
+    "sha256": "3f407981891bc6be9b904eab0e3be5487ac96461d3004dc5c8300fd8e7ec782a",
     "implements": "chewing.glass/token.burn@^1.1",
     "facets": "cc8ec97d10d56bae4ec501e952e3a2acfe6d9fea14ae554505e4eeac85a19301"
   },
@@ -1254,8 +1254,8 @@
     "facets": "4542ffc356ca49768a8d5204d624b848b03a3f9c5eb5d78a4818fcfd7abffe86"
   },
   "chewing.glass/token2022.burn": {
-    "version": "1.0.3",
-    "sha256": "b0d06eb162fdbf16f2a6151d7639dad6160e960a9df8f529727107e4f0258ad5",
+    "version": "1.0.4",
+    "sha256": "27041576727a5b582c634882703e18955e3c11f48dd158c5d2b01cc1ac7ce995",
     "implements": "chewing.glass/token.burn@^1.1",
     "facets": "0496389b3ee0e3d187cc073f80fd10aeeb654f2fc610688b5701aa2866ae2973"
   },

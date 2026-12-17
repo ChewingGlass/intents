@@ -6,7 +6,10 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{json, Map, Value};
 
-use intents_compiler::{idl_texts, resolve_program, shrink, stubs, Catalog, ProgramText, ShrinkTarget, SpanIndex};
+use intents_compiler::{
+    idl_texts, resolve_program, shrink, shrink_composition, stubs, Catalog, CompositionTarget, IdlTexts, ProgramText,
+    ShrinkTarget, SpanIndex,
+};
 
 use crate::lint::Outcome;
 
@@ -43,6 +46,10 @@ pub struct ShrinkArgs {
     /// The program name of the program file that takes the entry.
     #[arg(long)]
     program_name: String,
+
+    /// More IDLs, as `<name>=<path>`, for the other programs of a composition.
+    #[arg(long = "idls")]
+    named_idls: Vec<String>,
 
     /// The definitions tree, whose interfaces give the shapes of the inputs.
     #[arg(long, default_value = "definitions")]
@@ -145,7 +152,22 @@ pub fn shrink_document(args: &ShrinkArgs) -> Result<Outcome, String> {
         document.get("id").and_then(Value::as_str).and_then(|id| id.split('/').next()).unwrap_or_default();
     let target = ShrinkTarget { idl: &idl, organization, program_name: &args.program_name };
     let tree = crate::tree::Tree::read(&args.root)?;
-    let shrunk = shrink(&document, &target, &crate::lint::compile_tree(&tree).catalog)?;
+    let catalog = crate::lint::compile_tree(&tree).catalog;
+    let calls = document.pointer("/recipe/instructions").and_then(Value::as_array).map_or(0, Vec::len);
+
+    if calls > 1 {
+        let named = args.named_idls.iter().map(|pair| {
+            let (name, path) = pair.split_once('=').ok_or_else(|| format!("`{pair}` is not <name>=<path>"))?;
+            Ok((name.to_owned(), read(Path::new(path))?))
+        });
+        let idls = IdlTexts { main: Some(idl.clone()), named: named.collect::<Result<_, String>>()? };
+        let target = CompositionTarget { idls: &idls, organization, program_name: &args.program_name };
+        let entry = shrink_composition(&document, &target, &catalog)?;
+        print!("{}", pretty(&json!({ "composition": entry }), ""));
+        return Ok(Outcome::Clean);
+    }
+
+    let shrunk = shrink(&document, &target, &catalog)?;
 
     print!("{}", pretty(&json!({ shrunk.instruction: shrunk.entry }), ""));
     Ok(Outcome::Clean)

@@ -37,6 +37,8 @@ fn read_instruction(program: &ProgramNode, instruction: &InstructionNode) -> Idl
     let accounts = instruction.accounts.iter().map(|account| read_account(program, account, &data, &node)).collect();
     let (discriminator, discriminator_unsupported) = discriminator(instruction, &node);
 
+    // An optional list of remaining accounts, such as multisig signers, is empty in a static recipe.
+    let required_remaining = instruction.remaining_accounts.iter().any(|remaining| remaining.is_optional != Some(true));
     let unsupported = [
         discriminator_unsupported,
         instruction.accounts.iter().find(|account| account.is_optional == Some(true)).map(|account| {
@@ -46,7 +48,7 @@ fn read_instruction(program: &ProgramNode, instruction: &InstructionNode) -> Idl
                 "write the entry with an explicit \"recipe\" for each presence case",
             )
         }),
-        (!instruction.remaining_accounts.is_empty()).then(|| Refusal::builder(&node, "remaining accounts")),
+        required_remaining.then(|| Refusal::builder(&node, "remaining accounts")),
     ]
     .into_iter()
     .flatten()

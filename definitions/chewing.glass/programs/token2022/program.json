@@ -61,6 +61,34 @@
       }
     },
     "burn": {
+      "instruction": "burnChecked",
+      "inputs": {
+        "mint": "accounts.mint",
+        "owner": "accounts.authority",
+        "amount": "data.amount"
+      },
+      "accounts": {
+        "account": {
+          "ata": {
+            "owner": "{inputs.owner}",
+            "mint": "{inputs.mint}",
+            "tokenProgram": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
+          }
+        },
+        "authority": {
+          "signer": true
+        }
+      },
+      "data": {
+        "decimals": {
+          "read": {
+            "account": "{accounts.mint}",
+            "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+            "offset": "44",
+            "length": "1"
+          }
+        }
+      },
       "implements": "chewing.glass/token.burn@^1.1",
       "applies": [
         {
@@ -74,72 +102,7 @@
           "message": "the mint is not a Token-2022 mint"
         }
       ],
-      "message": "burn {inputs.amount} of Token-2022 mint {inputs.mint} from {inputs.owner}",
-      "recipe": {
-        "kind": "static",
-        "accounts": [
-          {
-            "name": "owner",
-            "address": "{inputs.owner}",
-            "signer": true
-          },
-          {
-            "name": "mint",
-            "address": "{inputs.mint}",
-            "writable": true
-          },
-          {
-            "name": "tokenProgram",
-            "address": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
-          },
-          {
-            "name": "source",
-            "writable": true,
-            "address": {
-              "ata": {
-                "owner": "{inputs.owner}",
-                "mint": "{inputs.mint}",
-                "tokenProgram": "{accounts.tokenProgram}"
-              }
-            }
-          }
-        ],
-        "instructions": [
-          {
-            "program": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
-            "accounts": [
-              "source",
-              "mint",
-              "owner"
-            ],
-            "data": [
-              {
-                "value": "0f",
-                "encoding": "hex"
-              },
-              {
-                "value": "{inputs.amount}",
-                "encoding": "u64le"
-              },
-              {
-                "read": {
-                  "account": "{accounts.mint}",
-                  "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
-                  "offset": "44",
-                  "length": "1"
-                }
-              }
-            ]
-          }
-        ]
-      },
-      "postConditions": [
-        {
-          "invokesOnly": [
-            "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
-          ]
-        }
-      ]
+      "message": "burn {inputs.amount} of Token-2022 mint {inputs.mint} from {inputs.owner}"
     },
     "close": {
       "implements": "chewing.glass/token.close@^1.1",

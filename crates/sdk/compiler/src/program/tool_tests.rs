@@ -3,7 +3,10 @@
 use serde_json::{json, Value};
 
 use super::tests::{catalog, read};
-use super::{planned_instructions, resolve_program, shrink, stubs, IdlTexts, ProgramText, ShrinkTarget};
+use super::{
+    planned_instructions, resolve_program, shrink, shrink_composition, stubs, CompositionTarget, IdlTexts, ProgramText,
+    ShrinkTarget,
+};
 use crate::diagnostic::Code;
 
 fn shrunk(document: &str, idl: &str, program_name: &str) -> Value {
@@ -71,4 +74,22 @@ fn each_stub_compiles_or_names_a_remedy() {
             }
         }
     }
+}
+
+#[test]
+fn a_token_transfer_shrinks_to_a_composition_of_two_idl_instructions() {
+    let document: Value =
+        serde_json::from_str(&read("definitions/chewing.glass/implementations/splToken/transfer.json")).unwrap();
+    let programs = "definitions/chewing.glass/programs";
+    let idls = IdlTexts {
+        main: Some(read(&format!("{programs}/splToken/tree.json"))),
+        named: [("associatedToken".to_owned(), read(&format!("{programs}/associatedToken/tree.json")))].into(),
+    };
+    let target = CompositionTarget { idls: &idls, organization: "chewing.glass", program_name: "splToken" };
+
+    let entry = shrink_composition(&document, &target, &catalog()).unwrap();
+
+    let names: Vec<&Value> = entry["instructions"].as_array().unwrap().iter().map(|call| &call["name"]).collect();
+    assert_eq!(names, [&json!("createIdempotent"), &json!("transferChecked")]);
+    assert_eq!(entry["inputs"]["from"], "instructions.transferChecked.accounts.authority");
 }

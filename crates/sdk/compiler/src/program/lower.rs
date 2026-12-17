@@ -113,25 +113,12 @@ impl Lowering<'_, '_> {
             );
         };
 
-        let writable = field("writable").unwrap_or(account.writable);
-        let flags = [("writable", writable), ("signer", signer)]
-            .into_iter()
-            .filter(|(_, set)| *set)
-            .map(|(flag, _)| (flag.to_owned(), Value::Bool(true)));
-        let name = ("name".to_owned(), Value::from(self.account_name(&account.name)));
+        let flags = Flags { writable: field("writable").unwrap_or(account.writable), signer };
         let other_keys = refined.and_then(Value::as_object).filter(|_| refined.and_then(override_address) != refined);
         let others = other_keys.into_iter().flatten().filter(|(key, _)| !ACCOUNT_FIELDS.contains(&key.as_str()));
-        let others: Vec<(String, Value)> = others.map(|(key, value)| (key.clone(), value.clone())).collect();
+        let others = others.map(|(key, value)| (key.clone(), value.clone())).collect();
 
-        // The decompiler writes the flags after an address text, and before an address object.
-        let entry: Map<String, Value> = match address.is_string() {
-            true => [name, ("address".to_owned(), address)].into_iter().chain(flags).chain(others).collect(),
-            false => {
-                std::iter::once(name).chain(flags).chain(others).chain([("address".to_owned(), address)]).collect()
-            }
-        };
-
-        Some(Value::Object(entry))
+        Some(account_entry(&self.account_name(&account.name), address, flags, others))
     }
 
     fn default_address(&mut self, account: &IdlAccount, pointer: &str) -> Option<Value> {
@@ -388,6 +375,28 @@ impl Lowering<'_, '_> {
     }
 }
 
+/// The roles of an account in a call.
+pub(super) struct Flags {
+    pub writable: bool,
+    pub signer: bool,
+}
+
+/// An entry of the account table. The decompiler writes the flags after an address text, and before
+/// an address object.
+pub(super) fn account_entry(name: &str, address: Value, flags: Flags, others: Map<String, Value>) -> Value {
+    let set = [("writable", flags.writable), ("signer", flags.signer)]
+        .into_iter()
+        .filter(|(_, set)| *set)
+        .map(|(flag, _)| (flag.to_owned(), Value::Bool(true)));
+    let name = ("name".to_owned(), Value::from(name));
+    let entry: Map<String, Value> = match address.is_string() {
+        true => [name, ("address".to_owned(), address)].into_iter().chain(set).chain(others).collect(),
+        false => std::iter::once(name).chain(set).chain(others).chain([("address".to_owned(), address)]).collect(),
+    };
+
+    Value::Object(entry)
+}
+
 /// The keys of an account override that are not its address.
 const ACCOUNT_FIELDS: [&str; 3] = ["address", "writable", "signer"];
 
@@ -433,12 +442,14 @@ fn hex_segment(bytes: &[u8]) -> Value {
     json!({ "value": bytes.iter().map(|byte| format!("{byte:02x}")).collect::<String>(), "encoding": "hex" })
 }
 
-/// A constant seed, as `utf8` when its bytes are printable text.
+/// A constant seed, as `utf8` when its bytes are printable text, and as an address when it is 32 bytes,
+/// as the decompiler writes them.
 fn constant_segment(bytes: &[u8]) -> Value {
     match std::str::from_utf8(bytes) {
         Ok(text) if !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_graphic()) => {
             json!({ "value": text, "encoding": "utf8" })
         }
+        _ if bytes.len() == 32 => json!({ "value": bs58::encode(bytes).into_string(), "encoding": "address" }),
         _ => hex_segment(bytes),
     }
 }
