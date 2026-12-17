@@ -1,5 +1,5 @@
-//! The guard's state for one wallet under one scope: the holdings at the start of the open span, the
-//! debts of the spending limits, the cooldown stamps and the scheduled intents.
+//! The guard's state for one wallet under one scope: the holdings at the start of the open `execute`
+//! call, the debts of the spending limits, the cooldown stamps and the scheduled intents.
 
 use anchor_lang::prelude::*;
 use bytemuck::{Pod, Zeroable};
@@ -61,11 +61,11 @@ impl Scheduled {
 pub struct CounterV1 {
     pub version: u8,
     pub active: u8,
-    pub count: u8,
+    pub step_count: u8,
     pub reserved: [u8; 5],
     pub scope: SpecAddress,
     pub wallet: SpecAddress,
-    pub scratch: SpecAddress,
+    pub tracked_hash: [u8; 32],
     pub slot: PodU64,
     pub config: ConfigV1,
     pub holdings: [Holding; MAX_TRACKED],
@@ -75,7 +75,7 @@ pub struct CounterV1 {
 }
 
 impl CounterV1 {
-    /// Whether this version wrote the counter. `active` is 1 inside a span and 0 outside one.
+    /// Whether this version wrote the counter. `active` is 1 between the hooks of a call and 0 outside.
     pub fn is_valid(&self) -> bool {
         self.version == VERSION && self.active <= 1 && self.reserved == [0; 5]
     }
@@ -129,6 +129,7 @@ const _: () = {
     assert!(core::mem::size_of::<CounterV1>() == 8_152);
     assert!(core::mem::align_of::<CounterV1>() == 1);
     assert!(core::mem::offset_of!(CounterV1, wallet) == 40);
+    assert!(core::mem::offset_of!(CounterV1, tracked_hash) == 72);
     assert!(core::mem::offset_of!(CounterV1, holdings) == 856);
     assert!(COUNTER_LEN <= 10_240);
 };

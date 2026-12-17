@@ -1,0 +1,465 @@
+//! The v2 hooks in LiteSVM. The SVM checks no signatures, so a top-level hook names the executor
+//! PDA as a signer, as the registry's `invoke_signed` does. A system or token transfer of the
+//! principal between the two hooks stands in for the steps of an `execute` call.
+
+use anchor_lang::solana_program::instruction::{AccountMeta, Instruction};
+use anchor_lang::Address;
+use anchor_v2_testing::litesvm::LiteSVM;
+use anchor_v2_testing::{Keypair, Message, Signer, VersionedMessage, VersionedTransaction};
+use bytemuck::{bytes_of, Zeroable};
+use intents_spec::registry::guard_hook::{
+    GuardClaimHeadV2, GuardStepV2, EXECUTOR_SEED, GUARD_AFTER_V2, GUARD_BEFORE_V2, GUARD_CLAIM_VERSION,
+};
+use intents_spec::registry::scope::{ScopeHeader, SCOPE_DISCRIMINATOR, SCOPE_VERSION};
+use intents_spec::wire::{DocumentIdV1, PodU32, PodU64};
+use intents_spec::Address as SpecAddress;
+use scope_guard::state::{config_address, counter_address, ConfigV1, MintRule, TimingRule, REGISTRY, VERSION};
+use scope_guard::GuardError;
+
+const GUARD: &[u8] = include_bytes!("../../../target/deploy/scope_guard.so");
+const SOL: u64 = 1_000_000_000;
+const TOKEN_PROGRAM: Address = Address::from_str_const("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
+/// The program logs of a transaction that landed.
+type Logs = Vec<String>;
+
+const USDC: Address = Address::from_str_const("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v");
+
+struct Harness {
+    svm: LiteSVM,
+    payer: Keypair,
+    authority: Keypair,
+    principal: Keypair,
+    scope: Address,
+    recipient: Address,
+}
+
+impl Harness {
+    fn new(rules: &[MintRule], timings: &[TimingRule]) -> Result<Self, String> {
+        let mut svm = LiteSVM::new().with_sigverify(false);
+        svm.add_program(scope_guard::ID, GUARD).map_err(debug)?;
+        let (payer, authority, principal) = (Keypair::new(), Keypair::new(), Keypair::new());
+        for key in [&payer, &authority, &principal] {
+            svm.airdrop(&key.pubkey(), 5 * SOL).map_err(|failed| debug(failed.err))?;
+        }
+
+        let scope = Address::new_unique();
+        let header = ScopeHeader {
+            version: SCOPE_VERSION,
+            authority: SpecAddress(authority.pubkey().to_bytes()),
+            ..ScopeHeader::zeroed()
+        };
+        let data = [SCOPE_DISCRIMINATOR.as_slice(), bytes_of(&header)].concat();
+        svm.set_account(scope, account(REGISTRY, SOL, data)).map_err(debug)?;
+        let mut harness = Self { svm, payer, authority, principal, scope, recipient: Address::new_unique() };
+        harness.configure(rules, timings)?;
+        harness.register()?;
+
+        Ok(harness)
+    }
+
+    fn configure(&mut self, rules: &[MintRule], timings: &[TimingRule]) -> Result<Logs, String> {
+        let mut config = ConfigV1 { version: VERSION, scope: spec(&self.scope), ..ConfigV1::zeroed() };
+        config.mint_count = u8::try_from(rules.len()).map_err(debug)?;
+        config.timing_count = u8::try_from(timings.len()).map_err(debug)?;
+        config.mints.iter_mut().zip(rules).for_each(|(slot, rule)| *slot = *rule);
+        config.timings.iter_mut().zip(timings).for_each(|(slot, timing)| *slot = *timing);
+        let accounts = vec![
+            AccountMeta::new(self.authority.pubkey(), true),
+            AccountMeta::new_readonly(self.scope, false),
+            AccountMeta::new(config_address(&self.scope), false),
+            AccountMeta::new_readonly(Address::default(), false),
+        ];
+        let data = [scope_guard::CONFIGURE.as_slice(), bytes_of(&config)].concat();
+
+        self.send(&[Instruction { program_id: scope_guard::ID, accounts, data }])
+    }
+
+    fn register(&mut self) -> Result<Logs, String> {
+        let accounts = vec![
+            AccountMeta::new(self.payer.pubkey(), true),
+            AccountMeta::new_readonly(self.scope, false),
+            AccountMeta::new_readonly(config_address(&self.scope), false),
+            AccountMeta::new_readonly(self.principal.pubkey(), false),
+            AccountMeta::new(self.counter(), false),
+            AccountMeta::new_readonly(Address::default(), false),
+        ];
+
+        self.send(&[Instruction { program_id: scope_guard::ID, accounts, data: scope_guard::REGISTER.to_vec() }])
+    }
+
+    fn schedule(&mut self, digest: [u8; 32], window_seconds: u32) -> Result<Logs, String> {
+        let accounts = vec![
+            AccountMeta::new_readonly(self.principal.pubkey(), true),
+            AccountMeta::new_readonly(self.scope, false),
+            AccountMeta::new(self.counter(), false),
+        ];
+        let data = [scope_guard::SCHEDULE.as_slice(), &digest, &window_seconds.to_le_bytes()].concat();
+
+        self.send(&[Instruction { program_id: scope_guard::ID, accounts, data }])
+    }
+
+    fn cancel(&mut self, authority: Address, digest: [u8; 32]) -> Result<Logs, String> {
+        let accounts = vec![
+            AccountMeta::new_readonly(authority, true),
+            AccountMeta::new_readonly(self.scope, false),
+            AccountMeta::new(self.counter(), false),
+        ];
+        let data = [scope_guard::CANCEL.as_slice(), &digest].concat();
+
+        self.send(&[Instruction { program_id: scope_guard::ID, accounts, data }])
+    }
+
+    fn counter(&self) -> Address {
+        counter_address(&self.scope, &self.principal.pubkey())
+    }
+
+    fn head(&self, step_count: usize, tracked: &[Address], relay_fee: u64) -> Result<GuardClaimHeadV2, String> {
+        let keys: Vec<u8> = tracked.iter().flat_map(|address| address.to_bytes()).collect();
+
+        Ok(GuardClaimHeadV2 {
+            version: GUARD_CLAIM_VERSION,
+            step_count: u8::try_from(step_count).map_err(debug)?,
+            tracked_count: u8::try_from(tracked.len()).map_err(debug)?,
+            relay_fee: PodU64::new(relay_fee),
+            principal: spec(&self.principal.pubkey()),
+            scope: spec(&self.scope),
+            tracked_hash: anchor_lang::sha256(&keys),
+            ..GuardClaimHeadV2::zeroed()
+        })
+    }
+
+    fn hook(&self, data: Vec<u8>, tracked: &[Address]) -> Instruction {
+        let executor = Address::find_program_address(&[EXECUTOR_SEED, scope_guard::ID.as_ref()], &REGISTRY).0;
+        let mut accounts = vec![
+            AccountMeta::new_readonly(executor, true),
+            AccountMeta::new_readonly(self.scope, false),
+            AccountMeta::new_readonly(config_address(&self.scope), false),
+            AccountMeta::new(self.counter(), false),
+            AccountMeta::new_readonly(self.principal.pubkey(), false),
+        ];
+        accounts.extend(tracked.iter().map(|address| AccountMeta::new_readonly(*address, false)));
+
+        Instruction { program_id: scope_guard::ID, accounts, data }
+    }
+
+    fn before(&self, head: &GuardClaimHeadV2, steps: &[GuardStepV2], tracked: &[Address]) -> Instruction {
+        let mut data = [GUARD_BEFORE_V2.as_slice(), bytes_of(head)].concat();
+        steps.iter().for_each(|step| data.extend_from_slice(bytes_of(step)));
+        steps.iter().for_each(|_| data.extend_from_slice(&[0, 0]));
+
+        self.hook(data, tracked)
+    }
+
+    fn after(&self, head: &GuardClaimHeadV2, tracked: &[Address]) -> Instruction {
+        self.hook([GUARD_AFTER_V2.as_slice(), bytes_of(head)].concat(), tracked)
+    }
+
+    /// One `execute` call of `steps` around `transfer`, with the recipient as the tracked account.
+    fn call(&mut self, steps: &[GuardStepV2], transfer: Instruction, relay_fee: u64) -> Result<Logs, String> {
+        let tracked = [self.recipient];
+        let head = self.head(steps.len(), &tracked, relay_fee)?;
+        let instructions = [self.before(&head, steps, &tracked), transfer, self.after(&head, &tracked)];
+
+        self.send(&instructions)
+    }
+
+    fn send_sol(&mut self, lamports: u64, relay_fee: u64) -> Result<Logs, String> {
+        let transfer = system_transfer(&self.principal.pubkey(), &self.recipient, lamports);
+
+        self.call(&[step(1, 1)], transfer, relay_fee)
+    }
+
+    /// Sends `instructions` with the payer as the fee payer. No signature is checked.
+    fn send(&mut self, instructions: &[Instruction]) -> Result<Logs, String> {
+        let message =
+            Message::new_with_blockhash(instructions, Some(&self.payer.pubkey()), &self.svm.latest_blockhash());
+        let signatures = vec![Default::default(); usize::from(message.header.num_required_signatures)];
+        let transaction = VersionedTransaction { signatures, message: VersionedMessage::Legacy(message) };
+        let sent = self.svm.send_transaction(transaction);
+        self.svm.expire_blockhash();
+
+        sent.map(|sent| sent.logs).map_err(|failed| debug(failed.err))
+    }
+
+    fn advance_seconds(&mut self, seconds: i64) {
+        let mut clock = self.svm.get_sysvar::<solana_clock::Clock>();
+        clock.unix_timestamp = clock.unix_timestamp.saturating_add(seconds);
+        self.svm.set_sysvar(&clock);
+    }
+}
+
+fn debug(error: impl core::fmt::Debug) -> String {
+    format!("{error:?}")
+}
+
+fn spec(address: &Address) -> SpecAddress {
+    SpecAddress(address.to_bytes())
+}
+
+fn account(owner: Address, lamports: u64, data: Vec<u8>) -> solana_account::Account {
+    solana_account::Account { lamports, data, owner, executable: false, rent_epoch: 0 }
+}
+
+fn system_transfer(from: &Address, to: &Address, lamports: u64) -> Instruction {
+    let accounts = vec![AccountMeta::new(*from, true), AccountMeta::new(*to, false)];
+    let data = [2u32.to_le_bytes().as_slice(), &lamports.to_le_bytes()].concat();
+
+    Instruction { program_id: Address::default(), accounts, data }
+}
+
+fn step(interface: u8, digest: u8) -> GuardStepV2 {
+    let id = DocumentIdV1 { publisher: SpecAddress([interface; 32]), name_hash: [interface; 32], ..Default::default() };
+
+    GuardStepV2 { digest: [digest; 32], interface: id, implementation: id }
+}
+
+fn cap(mint: Address, amount: u64) -> MintRule {
+    MintRule {
+        mint: spec(&mint),
+        window_seconds: PodU32::new(20),
+        mode: MintRule::AMOUNT,
+        reserved: [0; 3],
+        limit: PodU64::new(amount),
+    }
+}
+
+fn timing(interface: u8, delay: u32, cooldown: u32) -> TimingRule {
+    TimingRule {
+        interface: scope_guard::interface_key(&step(interface, 0).interface),
+        delay: PodU32::new(delay),
+        cooldown: PodU32::new(cooldown),
+    }
+}
+
+fn refused_by(failed: &Result<Logs, String>, error: GuardError) -> bool {
+    failed.as_ref().is_err_and(|error_text| error_text.contains(&format!("Custom({})", error.code())))
+}
+
+fn refused_with(failed: &Result<Logs, String>, error: &str) -> bool {
+    failed.as_ref().is_err_and(|error_text| error_text.contains(error))
+}
+
+#[test]
+fn the_breaker_refuses_a_second_send_until_the_window_decays() {
+    let mut harness = Harness::new(&[cap(Address::default(), SOL)], &[]).unwrap();
+    harness.send_sol(800_000_000, 0).unwrap();
+
+    assert!(refused_by(&harness.send_sol(800_000_000, 0), GuardError::SpendLimit));
+    harness.advance_seconds(20);
+    harness.send_sol(800_000_000, 0).unwrap();
+}
+
+#[test]
+fn the_relay_fee_counts_against_the_breaker() {
+    let mut harness = Harness::new(&[cap(Address::default(), SOL)], &[]).unwrap();
+
+    assert!(refused_by(&harness.send_sol(SOL, 1), GuardError::SpendLimit));
+    harness.send_sol(SOL, 0).unwrap();
+}
+
+#[test]
+fn a_hook_needs_the_signature_of_its_own_executor() {
+    let mut harness = Harness::new(&[cap(Address::default(), SOL)], &[]).unwrap();
+    let head = harness.head(1, &[], 0).unwrap();
+    let mut unsigned = harness.before(&head, &[step(1, 1)], &[]);
+    unsigned.accounts[0].is_signer = false;
+    assert!(refused_with(&harness.send(&[unsigned]), "MissingRequiredSignature"));
+
+    let other = Address::find_program_address(&[EXECUTOR_SEED, Address::new_unique().as_ref()], &REGISTRY).0;
+    let mut foreign = harness.before(&head, &[step(1, 1)], &[]);
+    foreign.accounts[0].pubkey = other;
+    assert!(refused_with(&harness.send(&[foreign]), "InvalidSeeds"));
+}
+
+#[test]
+fn a_claim_of_another_scope_or_principal_fails() {
+    let mut harness = Harness::new(&[cap(Address::default(), SOL)], &[]).unwrap();
+    let head = harness.head(1, &[], 0).unwrap();
+
+    for claimed in [
+        GuardClaimHeadV2 { principal: SpecAddress([9; 32]), ..head },
+        GuardClaimHeadV2 { scope: SpecAddress([9; 32]), ..head },
+    ] {
+        let before = harness.before(&claimed, &[step(1, 1)], &[]);
+        assert!(refused_with(&harness.send(&[before]), "InvalidArgument"));
+    }
+}
+
+#[test]
+fn the_after_hook_needs_an_open_before_hook() {
+    let mut harness = Harness::new(&[cap(Address::default(), SOL)], &[]).unwrap();
+    let after = harness.after(&harness.head(1, &[], 0).unwrap(), &[]);
+
+    assert!(refused_with(&harness.send(&[after]), "UninitializedAccount"));
+}
+
+#[test]
+fn the_after_hook_needs_the_tracked_set_and_the_step_count_of_the_before_hook() {
+    let mut harness = Harness::new(&[cap(Address::default(), SOL)], &[]).unwrap();
+    let tracked = [harness.recipient];
+    let before = harness.before(&harness.head(1, &tracked, 0).unwrap(), &[step(1, 1)], &tracked);
+
+    let untracked = harness.after(&harness.head(1, &[], 0).unwrap(), &[]);
+    assert!(refused_with(&harness.send(&[before.clone(), untracked]), "InvalidAccountData"));
+    let recounted = harness.after(&harness.head(2, &tracked, 0).unwrap(), &tracked);
+    assert!(refused_with(&harness.send(&[before, recounted]), "InvalidAccountData"));
+}
+
+#[test]
+fn the_tracked_accounts_must_match_the_claimed_hash_and_counts() {
+    let mut harness = Harness::new(&[cap(Address::default(), SOL)], &[]).unwrap();
+    let tracked = [harness.recipient];
+    let head = harness.head(1, &tracked, 0).unwrap();
+
+    let swapped = harness.before(&head, &[step(1, 1)], &[Address::new_unique()]);
+    assert!(refused_with(&harness.send(&[swapped]), "InvalidArgument"));
+    let tailed = harness.before(&GuardClaimHeadV2 { tail_count: 1, ..head }, &[step(1, 1)], &tracked);
+    assert!(refused_with(&harness.send(&[tailed]), "InvalidArgument"));
+}
+
+#[test]
+fn an_interface_cannot_run_again_inside_its_cooldown() {
+    let mut harness = Harness::new(&[cap(Address::default(), 3 * SOL)], &[timing(1, 0, 12)]).unwrap();
+    harness.send_sol(SOL, 0).unwrap();
+
+    assert!(refused_by(&harness.send_sol(SOL, 0), GuardError::Cooldown));
+    harness.advance_seconds(12);
+    harness.send_sol(SOL, 0).unwrap();
+}
+
+#[test]
+fn two_steps_of_one_interface_in_one_call_meet_its_cooldown() {
+    let mut harness = Harness::new(&[cap(Address::default(), 3 * SOL)], &[timing(1, 0, 12)]).unwrap();
+    let transfer = system_transfer(&harness.principal.pubkey(), &harness.recipient, 100_000_000);
+
+    assert!(refused_by(&harness.call(&[step(1, 1), step(1, 2)], transfer.clone(), 0), GuardError::Cooldown));
+    harness.call(&[step(1, 1), step(2, 2)], transfer, 0).unwrap();
+}
+
+#[test]
+fn the_delay_uses_a_scheduled_intent_digest_once() {
+    let mut harness = Harness::new(&[cap(Address::default(), 3 * SOL)], &[timing(1, 10, 0)]).unwrap();
+    assert!(refused_by(&harness.send_sol(SOL, 0), GuardError::Delay));
+
+    harness.schedule([1; 32], 600).unwrap();
+    assert!(refused_by(&harness.send_sol(SOL, 0), GuardError::Delay));
+    harness.advance_seconds(10);
+    harness.send_sol(SOL, 0).unwrap();
+    assert!(refused_by(&harness.send_sol(SOL, 0), GuardError::Delay));
+}
+
+#[test]
+fn each_delayed_step_needs_its_own_schedule() {
+    let mut harness = Harness::new(&[cap(Address::default(), 3 * SOL)], &[timing(1, 10, 0)]).unwrap();
+    harness.schedule([1; 32], 600).unwrap();
+    harness.advance_seconds(10);
+    let transfer = system_transfer(&harness.principal.pubkey(), &harness.recipient, 100_000_000);
+
+    assert!(refused_by(&harness.call(&[step(1, 1), step(1, 2)], transfer.clone(), 0), GuardError::Delay));
+    harness.schedule([2; 32], 600).unwrap();
+    harness.advance_seconds(10);
+    harness.call(&[step(1, 1), step(1, 2)], transfer, 0).unwrap();
+}
+
+/// The guard limits only what it measures. The principal's outflow counts, and the account of an
+/// unknown kind that receives it counts nothing.
+#[test]
+fn a_call_that_writes_an_account_of_an_unknown_kind_passes_uncounted() {
+    let mut harness = Harness::new(&[cap(Address::default(), SOL)], &[]).unwrap();
+    let pool = account(Address::new_from_array([0x55; 32]), SOL, vec![1, 2, 3]);
+    harness.svm.set_account(harness.recipient, pool).unwrap();
+
+    harness.send_sol(600_000_000, 0).unwrap();
+    assert_eq!(harness.svm.get_account(&harness.recipient).map(|pool| pool.lamports), Some(SOL + 600_000_000));
+    assert!(refused_by(&harness.send_sol(600_000_000, 0), GuardError::SpendLimit));
+}
+
+#[test]
+fn a_token_send_counts_against_the_limit_of_its_mint() {
+    let mut harness = Harness::new(&[cap(USDC, 2_000_000)], &[]).unwrap();
+    let source = Address::new_unique();
+    let destination = harness.recipient;
+    let token = |owner: &Address, amount: u64| {
+        let data = [USDC.as_ref(), owner.as_ref(), &amount.to_le_bytes(), &[0; 36], &[1], &[0; 56]].concat();
+        account(TOKEN_PROGRAM, 2_039_280, data)
+    };
+    harness.svm.set_account(source, token(&harness.principal.pubkey(), 5_000_000)).unwrap();
+    harness.svm.set_account(destination, token(&Address::new_unique(), 0)).unwrap();
+    let transfer = |amount: u64| {
+        let accounts = vec![
+            AccountMeta::new(source, false),
+            AccountMeta::new(destination, false),
+            AccountMeta::new_readonly(harness.principal.pubkey(), true),
+        ];
+        let data = [[3u8].as_slice(), &amount.to_le_bytes()].concat();
+        Instruction { program_id: TOKEN_PROGRAM, accounts, data }
+    };
+    let (first, second) = (transfer(1_000_000), transfer(1_500_000));
+
+    let tracked = [source, destination];
+    let head = harness.head(1, &tracked, 0).unwrap();
+    let call = |transfer| [harness.before(&head, &[step(1, 1)], &tracked), transfer, harness.after(&head, &tracked)];
+    let (first, second) = (call(first), call(second));
+    harness.send(&first).unwrap();
+    assert!(refused_by(&harness.send(&second), GuardError::SpendLimit));
+}
+
+#[test]
+fn an_assignment_of_the_principal_counts_its_entire_balance() {
+    let mut harness = Harness::new(&[cap(Address::default(), SOL)], &[]).unwrap();
+    let principal = harness.principal.pubkey();
+    let data = [1u32.to_le_bytes().as_slice(), scope_guard::ID.as_ref()].concat();
+    let assign =
+        Instruction { program_id: Address::default(), accounts: vec![AccountMeta::new(principal, true)], data };
+
+    assert!(refused_by(&harness.call(&[step(1, 1)], assign, 0), GuardError::SpendLimit));
+    assert_eq!(harness.svm.get_account(&principal).map(|wallet| wallet.owner), Some(Address::default()));
+}
+
+#[test]
+fn an_expired_schedule_cannot_run_and_its_digest_schedules_again() {
+    let mut harness = Harness::new(&[cap(Address::default(), 3 * SOL)], &[timing(1, 10, 0)]).unwrap();
+    harness.schedule([1; 32], 30).unwrap();
+    harness.advance_seconds(30);
+    assert!(refused_by(&harness.send_sol(SOL, 0), GuardError::Delay));
+
+    harness.schedule([1; 32], 30).unwrap();
+    harness.advance_seconds(10);
+    harness.send_sol(SOL, 0).unwrap();
+}
+
+#[test]
+fn only_the_scope_authority_cancels_a_schedule_and_a_cancelled_schedule_cannot_run() {
+    let mut harness = Harness::new(&[cap(Address::default(), 3 * SOL)], &[timing(1, 10, 0)]).unwrap();
+    harness.schedule([1; 32], 600).unwrap();
+    harness.advance_seconds(10);
+
+    let principal = harness.principal.pubkey();
+    assert!(refused_with(&harness.cancel(principal, [1; 32]), "MissingRequiredSignature"));
+    harness.cancel(harness.authority.pubkey(), [1; 32]).unwrap();
+    assert!(refused_by(&harness.send_sol(SOL, 0), GuardError::Delay));
+}
+
+#[test]
+fn an_expired_schedule_frees_its_slot_for_a_ninth_digest() {
+    let mut harness = Harness::new(&[cap(Address::default(), SOL)], &[]).unwrap();
+    for digest in 1..=8 {
+        harness.schedule([digest; 32], 5).unwrap();
+    }
+
+    assert!(refused_with(&harness.schedule([9; 32], 5), "AccountDataTooSmall"));
+    harness.advance_seconds(5);
+    harness.schedule([9; 32], 5).unwrap();
+}
+
+/// The units of each hook of a SOL send. The bounds are the measured costs, rounded up.
+#[test]
+fn the_hooks_of_a_sol_send_stay_inside_their_budget() {
+    let mut harness = Harness::new(&[cap(Address::default(), SOL)], &[]).unwrap();
+    let logs = harness.send_sol(500_000_000, 0).unwrap();
+    let prefix = format!("Program {} consumed ", scope_guard::ID);
+    let units: Vec<u64> =
+        logs.iter().filter_map(|line| line.strip_prefix(&prefix)?.split_once(' ')?.0.parse().ok()).collect();
+
+    assert!(matches!(units.as_slice(), [before, after] if *before <= 2_500 && *after <= 2_400), "{units:?}");
+}

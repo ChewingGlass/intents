@@ -3169,12 +3169,12 @@ name = "scope-guard"
 version = "0.1.0"
 dependencies = [
  "anchor-lang",
+ "anchor-v2-testing",
  "bytemuck",
  "intents-guards",
  "intents-spec",
- "pinocchio",
- "solana-instruction 4.0.0",
- "vector-interface",
+ "solana-account",
+ "solana-clock 4.0.0",
  "vector-signer",
 ]
 

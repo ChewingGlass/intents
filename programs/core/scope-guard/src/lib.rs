@@ -1,14 +1,14 @@
 //! The scope guard: delay, cooldown and spending limits for registry scopes. The registry calls
-//! `GuardBefore` and `GuardAfter` around each span of a scope that names this program as its guard.
+//! `GuardBefore` and `GuardAfter` around the steps of each `execute` call of a scope that names this
+//! program as a guard.
 //! The guard limits only the value that it can measure. An account of a kind that it does not know
 //! passes, and its value is not counted.
 
 use anchor_lang::prelude::*;
 use anchor_lang::{AccountCursor, TryAccounts};
 use intents_spec::chain::cluster::Cluster;
-use intents_spec::registry::scope::{GUARD_AFTER, GUARD_BEFORE};
+use intents_spec::registry::guard_hook::{AfterClaim, BeforeClaim, GUARD_AFTER_V2, GUARD_BEFORE_V2};
 
-mod authenticate;
 mod breaker;
 mod clock;
 mod code;
@@ -70,26 +70,27 @@ pub fn route(program_id: &Address, cursor: &mut AccountCursor, data: &[u8], acco
 /// slice, which pinocchio's parser fills faster than Anchor's cursor.
 #[cfg_attr(not(target_os = "solana"), allow(dead_code, reason = "only the SBF entrypoint routes hooks"))]
 pub(crate) fn is_hook(data: &[u8]) -> bool {
-    data == GUARD_BEFORE || data == GUARD_AFTER
+    data.starts_with(&GUARD_BEFORE_V2) || data.starts_with(&GUARD_AFTER_V2)
 }
 
-/// Sends a hook of the registry to its handler. The registry calls both hooks in every guarded span.
+/// Sends a hook of the registry to its handler. The registry calls both hooks in every guarded call.
 /// The hook handlers are not public, so the compiler inlines them here. Public handlers cost about 100
 /// CU more per hook.
 #[cfg_attr(not(target_os = "solana"), allow(dead_code, reason = "only the SBF entrypoint routes hooks"))]
 pub(crate) fn route_hook(program_id: &Address, accounts: &mut [AccountView], data: &[u8]) -> Result<()> {
     require!(program_id == &ID, ProgramError::IncorrectProgramId);
 
-    if data == GUARD_BEFORE {
+    if data.starts_with(&GUARD_BEFORE_V2) {
+        let claim = BeforeClaim::parse(data).map_err(|_| ProgramError::InvalidInstructionData)?;
         let mut hook = Hook::<GuardBefore>::load(program_id, accounts)?;
-        guard_before(&mut hook.accounts, hook.remaining)?;
+        guard_before(&mut hook.accounts, hook.remaining, &claim)?;
 
         return hook.accounts.exit_accounts(data);
     }
 
-    require!(data == GUARD_AFTER, ProgramError::InvalidInstructionData);
+    let claim = AfterClaim::parse(data).map_err(|_| ProgramError::InvalidInstructionData)?;
     let mut hook = Hook::<GuardAfter>::load(program_id, accounts)?;
-    guard_after(&mut hook.accounts, hook.remaining)?;
+    guard_after(&mut hook.accounts, hook.remaining, &claim)?;
 
     hook.accounts.exit_accounts(data)
 }

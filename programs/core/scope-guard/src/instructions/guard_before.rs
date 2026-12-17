@@ -1,22 +1,19 @@
 use anchor_lang::prelude::*;
+use intents_spec::registry::guard_hook::{BeforeClaim, EXECUTOR_SEED};
 use intents_spec::wire::PodU64;
-use intents_spec::REGISTRY_PROGRAM;
 
-use crate::authenticate::authenticate_vector;
 use crate::breaker;
 use crate::clock::now;
-use crate::hook::ReceiptAccounts;
-use crate::state::{address, ConfigV1, CounterV1};
+use crate::hook::ClaimedAccounts;
+use crate::state::{ConfigV1, CounterV1, REGISTRY};
 
-const REGISTRY: Address = Address::new_from_array(REGISTRY_PROGRAM.0);
-
-/// The registry's hook before a guarded span. It records the holdings of the wallet and checks the
-/// delay and cooldown of the interface. The tracked accounts, the Vector account and the
-/// instructions sysvar follow these accounts.
+/// The registry's hook before the steps of an `execute` call. It records the holdings of the
+/// principal, and checks and records the delay and cooldown of each step. The tracked accounts and
+/// the tail follow these accounts.
 #[derive(Accounts)]
 pub struct GuardBefore {
-    #[account(owner = REGISTRY @ ProgramError::InvalidAccountOwner)]
-    pub scratch: UncheckedAccount,
+    #[account(seeds = [EXECUTOR_SEED, crate::ID.as_ref()], bump, seeds::program = REGISTRY)]
+    pub executor: Signer,
     #[account(address = config.scope_address() @ ProgramError::InvalidArgument)]
     pub scope: UncheckedAccount,
     #[account(constraint = config.is_valid() @ ProgramError::InvalidAccountData)]
@@ -29,34 +26,31 @@ pub struct GuardBefore {
     )]
     pub counter: Account<CounterV1>,
     #[account(address = counter.wallet_address() @ ProgramError::InvalidArgument)]
-    pub wallet: UncheckedAccount,
+    pub principal: UncheckedAccount,
 }
 
-pub(crate) fn guard_before(accounts: &mut GuardBefore, remaining: &[AccountView]) -> Result<()> {
-    let (tracked, [vector, sysvar]) = remaining.split_last_chunk().ok_or(ProgramError::NotEnoughAccountKeys)?;
-    let named = ReceiptAccounts {
-        scope: *accounts.scope,
-        config: *accounts.config.account(),
-        counter: *accounts.counter.account(),
-        wallet: *accounts.wallet,
-    };
-    let scratch = accounts.scratch.try_borrow()?;
-    let receipt = named.receipt(&scratch, tracked)?;
-    authenticate_vector(vector, sysvar, receipt)?;
+/// The after claim lists no steps, so this hook stamps each step's schedule and cooldown. A call
+/// that fails after it reverts the stamps with the rest of the transaction.
+pub(crate) fn guard_before(accounts: &mut GuardBefore, remaining: &[AccountView], claim: &BeforeClaim) -> Result<()> {
+    let counter_view = *accounts.counter.account();
+    let named = ClaimedAccounts { scope: &accounts.scope, counter: &counter_view, principal: &accounts.principal };
+    let tracked = named.tracked(claim.head(), remaining)?;
 
-    let config = &*accounts.config;
+    let now = now()?;
     let counter = &mut *accounts.counter;
-    breaker::check_timing(config, counter, &receipt.claim, now()?)?;
-
-    let views = core::iter::once(&named.wallet).chain(tracked);
-    for (holding, view) in counter.holdings.iter_mut().zip(views) {
-        *holding = named.holding(view, receipt)?;
+    counter.config = *accounts.config;
+    for step in claim.steps() {
+        breaker::check_timing(&counter.config, counter, step, now)?;
+        breaker::complete(counter, step, now)?;
     }
 
-    counter.count = receipt.accounts_count;
-    counter.scratch = address(&accounts.scratch);
+    for (holding, view) in counter.holdings.iter_mut().zip(named.holders(tracked)) {
+        *holding = named.holding(view)?;
+    }
+
+    counter.step_count = claim.head().step_count;
+    counter.tracked_hash = claim.head().tracked_hash;
     counter.slot = PodU64::new(Clock::get()?.slot);
-    counter.config = *config;
     counter.active = 1;
 
     Ok(())

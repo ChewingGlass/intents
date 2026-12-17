@@ -17,14 +17,15 @@ mainnet = []
 [dependencies]
 anchor-lang.workspace = true
 bytemuck.workspace = true
-pinocchio = { workspace = true, features = ["alloc"] }
 intents-guards = { path = "../../../crates/core/guards" }
 intents-spec.workspace = true
 
-vector-interface = { git = "https://github.com/blueshift-gg/vector", rev = "4a6177ecf1fe335c7172674c7c448b2b55312e51", default-features = false }
 vector-signer = { git = "https://github.com/blueshift-gg/vector", rev = "4a6177ecf1fe335c7172674c7c448b2b55312e51", default-features = false }
 
-solana-instruction.workspace = true
+[dev-dependencies]
+anchor-v2-testing.workspace = true
+solana-account = "=4.7.0"
+solana-clock = { version = "=4.0.0", features = ["wincode"] }
 
 [lints]
 workspace = true

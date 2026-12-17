@@ -4,9 +4,8 @@ use core::ops::Deref;
 
 use anchor_lang::prelude::*;
 use intents_spec::registry::scope::{Scope, ScopeHeader};
-use intents_spec::REGISTRY_PROGRAM;
 
-const REGISTRY: Address = Address::new_from_array(REGISTRY_PROGRAM.0);
+use super::REGISTRY;
 
 pub struct RegistryScope {
     view: AccountView,

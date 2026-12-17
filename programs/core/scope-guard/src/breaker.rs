@@ -1,6 +1,6 @@
 use anchor_lang::prelude::*;
 use bytemuck::Zeroable;
-use intents_spec::registry::scope::GuardIntentV1;
+use intents_spec::registry::guard_hook::GuardStepV2;
 use intents_spec::wire::{DocumentIdV1, PodU64};
 use intents_spec::Address as SpecAddress;
 
@@ -14,15 +14,15 @@ pub fn interface_key(id: &DocumentIdV1) -> [u8; 32] {
     anchor_lang::sha256(&bytes)
 }
 
-pub fn check_timing(config: &ConfigV1, counter: &CounterV1, claim: &GuardIntentV1, now: u64) -> Result<()> {
-    let key = interface_key(&claim.interface);
+pub fn check_timing(config: &ConfigV1, counter: &CounterV1, step: &GuardStepV2, now: u64) -> Result<()> {
+    let key = interface_key(&step.interface);
     let Some(timing) = config.timing(&key)? else { return Ok(()) };
     let delay = u64::from(timing.delay.get());
     if delay != 0 {
         let stamp = counter
             .scheduled
             .iter()
-            .find(|stamp| stamp.key == claim.digest && !stamp.is_expired(now))
+            .find(|stamp| stamp.key == step.digest && !stamp.is_expired(now))
             .ok_or(GuardError::Delay)?;
         if now.saturating_sub(stamp.at.get()) < delay {
             return Err(GuardError::Delay.into());
@@ -38,11 +38,11 @@ pub fn check_timing(config: &ConfigV1, counter: &CounterV1, claim: &GuardIntentV
     Ok(())
 }
 
-pub fn complete(counter: &mut CounterV1, claim: &GuardIntentV1, now: u64) -> Result<()> {
-    let key = interface_key(&claim.interface);
+pub fn complete(counter: &mut CounterV1, step: &GuardStepV2, now: u64) -> Result<()> {
+    let key = interface_key(&step.interface);
     let Some(timing) = counter.config.timing(&key)? else { return Ok(()) };
     if timing.delay.get() != 0 {
-        let stamp = counter.scheduled.iter_mut().find(|stamp| stamp.key == claim.digest).ok_or(GuardError::Delay)?;
+        let stamp = counter.scheduled.iter_mut().find(|stamp| stamp.key == step.digest).ok_or(GuardError::Delay)?;
         *stamp = Scheduled::zeroed();
     }
 
