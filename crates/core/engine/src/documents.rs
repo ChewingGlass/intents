@@ -180,7 +180,7 @@ impl<'a> Documents<'a> {
         schema.check_intent(&self.intent).map_err(|_| EngineError::WrongDocument)?;
         schema.check_names().map_err(|_| EngineError::WrongDocument)?;
 
-        let used = self.used_inputs()?;
+        let mut used_inputs = None;
 
         schema.references()?.try_for_each(|value| {
             let input = self.input(value)?;
@@ -190,8 +190,16 @@ impl<'a> Documents<'a> {
                 return Err(EngineError::BadInput { input: input.position });
             }
 
-            if optional && input.bytes.first() == Some(&1) && !used.contains(value) {
-                return Err(EngineError::UnusedInput { input: input.position });
+            // Most intents state no optional input, so the recipe walk runs only for the first one.
+            if optional && input.bytes.first() == Some(&1) {
+                let used = match used_inputs {
+                    Some(used) => used,
+                    None => *used_inputs.insert(self.used_inputs()?),
+                };
+
+                if !used.contains(value) {
+                    return Err(EngineError::UnusedInput { input: input.position });
+                }
             }
 
             Ok(())
