@@ -7,7 +7,7 @@ mod args;
 mod commands;
 mod definitions;
 mod publishing;
-use commands::{config, lint, multisig, prepare, registry, scope_defaults, sign};
+use commands::{config, lint, multisig, prepare, program, registry, scope_defaults, sign};
 use definitions::{bounds, indexes, labels, review, round_trip, settings, tree, ux_baseline};
 use publishing as sync;
 mod output;
@@ -34,6 +34,12 @@ struct Cli {
 enum Command {
     /// Checks every definition, and exits with an error on a finding.
     Lint(LintArgs),
+    /// Writes a program file from an IDL, or adds an entry for each instruction that has none.
+    Init(program::InitArgs),
+    /// Prints the short program file entry of an explicit implementation of one instruction.
+    Shrink(program::ShrinkArgs),
+    /// Prints each resolved document of a program file, with the origin of each value.
+    Explain(program::ExplainArgs),
     /// Prints the steps that make the registry hold the definitions.
     Plan(SyncArgs),
     /// Sends the steps that make the registry hold the definitions.
@@ -60,6 +66,9 @@ enum Command {
 fn main() -> ExitCode {
     let outcome = match Cli::parse().command {
         Command::Lint(args) => lint::run(&args),
+        Command::Init(args) => program::init(&args),
+        Command::Shrink(args) => program::shrink_document(&args),
+        Command::Explain(args) => program::explain(&args),
         Command::Plan(args) => registry::plan(&args),
         Command::Apply(args) => registry::apply(&args),
         Command::Prepare(args) => prepare::run(&args),

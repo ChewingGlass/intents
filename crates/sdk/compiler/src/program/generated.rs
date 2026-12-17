@@ -90,7 +90,7 @@ pub(super) struct InterfaceParts<'p> {
     pub implementation: &'p str,
     pub version: &'p str,
     pub display: &'p str,
-    pub words: Vec<&'p str>,
+    pub words: Vec<String>,
 }
 
 /// The interface document. `entry` is the entry before [`bind`] moved its interface keys out.
@@ -125,6 +125,29 @@ pub(super) fn interface(parts: &InterfaceParts<'_>, inputs: &[GeneratedInput], e
         "keywords": keywords,
         "postConditions": entry.get("postConditions").cloned().unwrap_or_else(|| json!([])),
         "examples": examples,
+    })
+}
+
+/// The words of the program and instruction names, in lowercase, each once and never the display's
+/// verb: `transferSol` and `transfer_sol` both give `transfer` and `sol`.
+pub(super) fn keywords(program_name: &str, instruction: &str, display: &str) -> Vec<String> {
+    let verb: String = intents_spec::display_verb(display.as_bytes()).map(char::from).collect();
+    let spaced: String = format!("{program_name} {instruction}")
+        .chars()
+        .flat_map(|character| match character.is_ascii_uppercase() {
+            true => vec![' ', character.to_ascii_lowercase()],
+            false if character.is_ascii_lowercase() => vec![character],
+            false => vec![' '],
+        })
+        .collect();
+
+    spaced.split_whitespace().fold(Vec::new(), |mut words, word| {
+        let fits = word.len() <= 24 && words.len() < intents_spec::limits::KEYWORDS;
+        if fits && word != verb && !words.iter().any(|known| known == word) {
+            words.push(word.to_owned());
+        }
+
+        words
     })
 }
 

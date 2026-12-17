@@ -13,14 +13,14 @@ use crate::diagnostic::Code;
 use crate::test_support::publishers;
 use crate::Catalog;
 
-const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../..");
+pub(super) const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../..");
 
-fn read(path: &str) -> String {
+pub(super) fn read(path: &str) -> String {
     std::fs::read_to_string(format!("{ROOT}/{path}")).unwrap()
 }
 
 /// Every `chewing.glass` interface, and the read implementations that an implementation binds.
-fn catalog() -> Catalog {
+pub(super) fn catalog() -> Catalog {
     let interfaces = definition_texts(Path::new(&format!("{ROOT}/definitions/chewing.glass/interfaces")));
     let mut catalog = publishers();
     for _ in 0..3 {

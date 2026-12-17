@@ -12,13 +12,18 @@
 
 mod anchor;
 mod codama;
+mod equivalence;
 mod generated;
 mod idl;
 mod include;
 mod lower;
 mod message;
+mod shrink;
+mod stub;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tool_tests;
 
 use std::path::{Path, PathBuf};
 
@@ -29,10 +34,13 @@ use crate::diagnostic::{Code, Diagnostic, Remedy, Report};
 use crate::envelope::parse_json;
 use crate::id::IdRange;
 use crate::reader::Sink;
+pub use equivalence::planned_instructions;
 use idl::Idl;
 pub use include::Origin;
 use include::{Includes, RawEntry};
 use lower::{join_constants, Lowered, Lowering, Piece};
+pub use shrink::{shrink, ShrinkTarget, Shrunk};
+pub use stub::{stubs, Stub, Stubs, STUB_PREFIX};
 
 /// Keys that the resolver reads. The entry passes every other key to the implementation.
 const RESOLVER_KEYS: [&str; 5] = ["inputs", "accounts", "data", "discriminator", "program"];
@@ -71,10 +79,15 @@ impl Entry {
     fn explicit(entry: &ProgramEntry, passed: Map<String, Value>) -> Self {
         let RawEntry { key, origin, .. } = &entry.raw;
 
+        Self { pointer: origin.pointer.clone(), file: origin.file.clone(), passed, ..Self::empty(key) }
+    }
+
+    /// An entry of `instruction` that writes nothing.
+    fn empty(instruction: &str) -> Self {
         Self {
-            pointer: origin.pointer.clone(),
-            file: origin.file.clone(),
-            instruction: key.clone(),
+            pointer: String::new(),
+            file: None,
+            instruction: instruction.to_owned(),
             bindings: Vec::new(),
             optional_inputs: Vec::new(),
             accounts: Map::new(),
@@ -82,7 +95,7 @@ impl Entry {
             data_segments: Vec::new(),
             discriminator: None,
             program: None,
-            passed,
+            passed: Map::new(),
         }
     }
 
@@ -120,7 +133,7 @@ pub struct ResolvedDocument {
     pub value: Value,
     pub origin: Origin,
     /// The keys that the entry wrote. A finding below one of them keeps its pointer below the entry.
-    written: Vec<String>,
+    pub written: Vec<String>,
 }
 
 impl ResolvedDocument {
@@ -387,7 +400,8 @@ fn resolve_entry(
     let implementation = ResolvedDocument { written: written.keys().cloned().collect(), ..implementation };
     let Some((_, inputs)) = generated else { return Some(vec![implementation]) };
 
-    let words = file.program_name.split('.').chain(entry.instruction.split('_')).collect();
+    let display = implementation.value.get("message").and_then(Value::as_str).unwrap_or_default();
+    let words = generated::keywords(file.program_name, &entry.instruction, display);
     let field = |key: &str| implementation.value.get(key).and_then(Value::as_str).unwrap_or_default();
     let parts = generated::InterfaceParts {
         id: &interface_id,
