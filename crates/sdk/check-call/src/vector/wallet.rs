@@ -72,18 +72,29 @@ pub fn pause_address(verifier: &Address) -> Result<Address, String> {
 
 /// The pause is the verifier's Anchor account `PauseV1`: an 8-byte discriminator, the version, the
 /// `paused` byte, two keys and 6 reserved bytes.
-const PAUSED_OFFSET: usize = 9;
+const PAUSE_DISCRIMINATOR: [u8; 8] = [22, 85, 66, 63, 210, 12, 140, 102];
+const PAUSE_VERSION: u8 = 1;
 const PAUSE_LEN: usize = 80;
+const PAUSE_KEYS_LEN: usize = 64;
 
 /// Whether the pause account `data` of a verifier holds a set pause, or `None` for another account.
+/// It refuses what the chain's `PauseV1::running` refuses: another version, or reserved bytes that
+/// are not zero.
 pub fn verifier_paused(data: &[u8]) -> Option<bool> {
-    if data.len() != PAUSE_LEN {
+    let (discriminator, fields) = data.split_first_chunk::<8>()?;
+    let (&[version, paused], rest) = fields.split_first_chunk::<2>()?;
+    let reserved = rest.get(PAUSE_KEYS_LEN..)?;
+    let is_pause = data.len() == PAUSE_LEN
+        && discriminator == &PAUSE_DISCRIMINATOR
+        && version == PAUSE_VERSION
+        && reserved.iter().all(|byte| *byte == 0);
+    if !is_pause {
         return None;
     }
 
-    match data.get(PAUSED_OFFSET) {
-        Some(0) => Some(false),
-        Some(1) => Some(true),
+    match paused {
+        0 => Some(false),
+        1 => Some(true),
         _ => None,
     }
 }
@@ -261,6 +272,33 @@ mod tests {
         let (devnet, _) = after_mainnet.split_once('"').unwrap();
 
         assert_eq!(SolanaAddress::from_str_const(devnet).to_bytes(), Cluster::Devnet.vector().0);
+    }
+
+    fn pause(version: u8, paused: u8, reserved: u8) -> Vec<u8> {
+        let fields = [version, paused].into_iter().chain([7; PAUSE_KEYS_LEN]).chain([reserved; 6]);
+
+        PAUSE_DISCRIMINATOR.into_iter().chain(fields).collect()
+    }
+
+    #[test]
+    fn the_pause_discriminator_is_anchors_of_pause_v1() {
+        let digest = Sha256::digest(b"account:PauseV1");
+
+        assert_eq!(digest.get(..8), Some(&PAUSE_DISCRIMINATOR[..]));
+    }
+
+    #[test]
+    fn a_pause_reads_only_where_the_chain_reads_it() {
+        assert_eq!(verifier_paused(&pause(1, 0, 0)), Some(false));
+        assert_eq!(verifier_paused(&pause(1, 1, 0)), Some(true));
+        assert_eq!(verifier_paused(&pause(2, 0, 0)), None);
+        assert_eq!(verifier_paused(&pause(1, 0, 1)), None);
+        assert_eq!(verifier_paused(&pause(1, 2, 0)), None);
+
+        let other_account = [[0; 8].as_slice(), &pause(1, 0, 0)[8..]].concat();
+        assert_eq!(verifier_paused(&other_account), None);
+        assert_eq!(verifier_paused(&[pause(1, 0, 0), vec![0]].concat()), None);
+        assert_eq!(verifier_paused(&pause(1, 0, 0)[..PAUSE_LEN - 1]), None);
     }
 
     #[test]
