@@ -1098,8 +1098,8 @@
     "facets": "cfa15d8b3901c151396ce15894ee56f3c69be7f3454877481fb87ff0f0a83dc3"
   },
   "chewing.glass/stakeProgram.deactivate": {
-    "version": "1.0.4",
-    "sha256": "e5c0fa25a72c1e6f072eab9ac52758ccf1805739545e4a70c3aa90f2d5f5b020",
+    "version": "1.0.5",
+    "sha256": "689bb146979a2c2f85e273c8681dd90409370ceaffbb949517e3bdda53ed75a5",
     "implements": "chewing.glass/stake.deactivate@^1.3",
     "facets": "460d430a739ffd405fba68baa933a6fa80f0e36ca9a595eb008ba314006f92e1"
   },

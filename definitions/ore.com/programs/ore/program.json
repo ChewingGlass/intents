@@ -25,7 +25,8 @@
     "miner.claim.ore": {
       "implements": "ore.com/miner.claim@^1.1",
       "annotations": {
-        "release": "ORE 3.x, source commit 48c203bd75db3cc45105ec29d8f8db719e5a2263, which OtterSec verified against the mainnet program."
+        "release": "ORE 3.x, source commit 48c203bd75db3cc45105ec29d8f8db719e5a2263, which OtterSec verified against the mainnet program.",
+        "recipe": "Explicit: the ORE IDL names 6 checkpoint accounts, and the program takes 8."
       },
       "applies": [
         {
@@ -254,7 +255,8 @@
     "miner.claim.sol": {
       "implements": "ore.com/miner.claim@^1.1",
       "annotations": {
-        "release": "ORE 3.x, source commit 48c203bd75db3cc45105ec29d8f8db719e5a2263, which OtterSec verified against the mainnet program."
+        "release": "ORE 3.x, source commit 48c203bd75db3cc45105ec29d8f8db719e5a2263, which OtterSec verified against the mainnet program.",
+        "recipe": "Explicit: the ORE IDL names 6 checkpoint accounts, and the program takes 8."
       },
       "applies": [
         {
