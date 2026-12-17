@@ -274,6 +274,8 @@ pub struct DocumentIdV1 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::wire::describe;
+    use crate::{CircuitDoc, ImplementationDoc, IntentDoc, InterfaceDoc};
 
     #[test]
     fn layout_is_pinned() {
@@ -281,6 +283,23 @@ mod tests {
         assert_eq!(core::mem::size_of::<DocumentIdV1>(), 70);
         assert_eq!(SPEC_VERSION, 1);
         assert_eq!(&MAGIC, b"INTN");
+    }
+
+    /// The registry reads a published document without its layout checks, so a stored document must
+    /// keep the layout of its version. A layout change needs a decision on `SPEC_VERSION`: bump it, or
+    /// deploy to fresh registry state. Then update this pin.
+    #[test]
+    fn the_document_layouts_are_pinned_with_the_spec_version() {
+        use sha2::{Digest, Sha256};
+
+        let layouts = [CircuitDoc::LAYOUT, ImplementationDoc::LAYOUT, IntentDoc::LAYOUT, InterfaceDoc::LAYOUT];
+        let digest = layouts.iter().fold(Sha256::new(), |hasher, layout| hasher.chain_update(describe(layout)));
+        let hex: alloc::string::String = digest.finalize().iter().map(|byte| alloc::format!("{byte:02x}")).collect();
+
+        assert_eq!(
+            (SPEC_VERSION, hex.as_str()),
+            (1, "b80e4d5760b4462ff215b1e31475f31a5c0e17a8abba8bcee62ffe0c62b68f98")
+        );
     }
 
     #[test]

@@ -25,3 +25,10 @@
   short form.
 - `scripts/refresh-idls.mjs` refetches the vendored IDLs. The daily `definitions-refresh` workflow
   runs it.
+
+## Deploys
+
+- The registry deploy of the current spec version needs fresh registry state, such as a devnet
+  wipe. Earlier builds stored documents with another layout under the same version byte.
+- `the_document_layouts_are_pinned_with_the_spec_version` fails on a document layout change. Bump
+  `SPEC_VERSION` or plan another wipe, then update the pin.

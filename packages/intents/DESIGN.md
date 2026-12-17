@@ -1870,6 +1870,12 @@ byte `1`. A reader refuses any other version, so a document has one encoding. Th
 spec version, because the ids fix it. A reader rejects an unknown key or code, because an ignored
 check is a loosened check.
 
+`parse_published` does not check the layout again, so a published document must keep the layout of
+its version. A layout change bumps the version, or deploys to fresh registry state. A test pins a
+hash of each document layout next to the version byte, so CI fails on a layout change without that
+decision. The first release of the version byte `1` deploys to fresh registry state, because earlier
+builds wrote documents with another layout under the same byte.
+
 **Value types.** `u8` to `u128`, `i8` to `i128`, `bool`, `address`, `mint`, `string`, `bytes`, and
 arrays of them, and `intent` (4.7). An `intent` input is an intent that the signer states, at most
 one for each interface. An `intent` output is one that the recipe's accounts hold. In JSON an
