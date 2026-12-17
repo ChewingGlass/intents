@@ -12,7 +12,7 @@ use solana_program_error::ProgramError;
 
 use crate::accounts::{PassedAccount, ScopeRoles};
 use crate::error::VectorTextError;
-use crate::passthrough::{Call, Passthrough, SigningMode};
+use crate::passthrough::{Call, Calls, Passthrough, SigningMode};
 use crate::shape::Shape;
 use crate::transaction::Instruction;
 use crate::vector::{is_close, is_wallet_instruction};
@@ -44,61 +44,47 @@ pub fn build(
     wallet: &Wallet,
     terms: Terms<'_>,
 ) -> Result<CheckedSpan, ProgramError> {
+    let mode = signing_mode(shape, &passthrough)?;
+    let mut span = Span::new(shape, accounts, wallet, mode, terms.rent_payer);
+    let mut calls = passthrough.calls();
+    let written = span.write_calls(&mut calls, &terms)?;
+
+    let end = EndCall::read(&shape.operation, next_call(&mut calls)?, written.end)?;
+    let extra = passthrough.call_count().checked_sub(terms.count).ok_or(ProgramError::InvalidInstructionData)?;
+    let fee = match extra {
+        1 if end.accounts.end == shape.operation.account_count() => None,
+        2 if terms.allow_relay && mode == SigningMode::System => {
+            Some(relay::read(shape, next_call(&mut calls)?, end.accounts.end, span.authority, terms.payer)?)
+        }
+        _ => return Err(ProgramError::InvalidInstructionData),
+    };
+
+    Ok(CheckedSpan { instructions: written.indexed, mode, fee, end, closes_vector: span.closes_vector })
+}
+
+/// The first call of a span that Vector itself runs is a call of Vector. The `Passthrough` must
+/// state that mode.
+fn signing_mode(shape: &Shape<'_>, passthrough: &Passthrough<'_>) -> Result<SigningMode, ProgramError> {
     let mode = match shape.operation.key(FIRST_CALL)? == shape.operation.program_id() {
         true => SigningMode::Vector,
         false => SigningMode::System,
     };
 
-    if mode != passthrough.mode {
-        return Err(ProgramError::InvalidInstructionData);
+    match mode == passthrough.mode {
+        true => Ok(mode),
+        false => Err(ProgramError::InvalidInstructionData),
     }
+}
 
-    let authority = match mode {
-        SigningMode::Vector => wallet.address(),
-        SigningMode::System => wallet.system(),
-    };
-    let lane_book = shape.has_lane.then(|| {
-        Address::find_program_address(&[LABELS_SEED, wallet.system().as_ref(), &OWN_BOOK_NAME_HASH], &REGISTRY).0
-    });
-    let mut span = Span {
-        operation: &shape.operation,
-        accounts,
-        authority,
-        mode,
-        lane_book,
-        rent_payer: terms.rent_payer,
-        signer_named: false,
-        closes_vector: false,
-    };
-    let mut at = FIRST_CALL;
-    let mut writes = Writes::new(terms.writes);
-    let mut indexed = alloc::vec![terms.count];
-    let mut calls = passthrough.calls();
+fn next_call<'a>(calls: &mut Calls<'a>) -> Result<Call<'a>, ProgramError> {
+    calls.next().ok_or(ProgramError::InvalidInstructionData)?
+}
 
-    for _ in 0..terms.count {
-        let call = calls.next().ok_or(ProgramError::InvalidInstructionData)??;
-        at = span.write_call(call, at, &mut writes, &mut indexed)?;
-    }
-
-    if !span.signer_named {
-        return Err(ProgramError::InvalidInstructionData);
-    }
-
-    writes.finish()?;
-    let end = EndCall::read(&shape.operation, calls.next().ok_or(ProgramError::InvalidInstructionData)??, at)?;
-    let at = end.accounts.end;
-    let extra = passthrough.call_count().checked_sub(terms.count).ok_or(ProgramError::InvalidInstructionData)?;
-    let fee = match extra {
-        1 if at == shape.operation.account_count() => None,
-        2 if terms.allow_relay && mode == SigningMode::System => {
-            let transfer = calls.next().ok_or(ProgramError::InvalidInstructionData)??;
-
-            Some(relay::read(shape, transfer, at, authority, terms.payer)?)
-        }
-        _ => return Err(ProgramError::InvalidInstructionData),
-    };
-
-    Ok(CheckedSpan { instructions: indexed, mode, fee, end, closes_vector: span.closes_vector })
+/// The indexed instructions of the span's calls, and the position of the operation's account after
+/// them.
+struct WrittenCalls {
+    indexed: Vec<u8>,
+    end: usize,
 }
 
 /// The registry's `end_intent` call that ends the span, and the range of its accounts.
@@ -167,7 +153,50 @@ struct Span<'s, 'w> {
     closes_vector: bool,
 }
 
-impl Span<'_, '_> {
+impl<'s, 'w> Span<'s, 'w> {
+    fn new(
+        shape: &'s Shape<'s>,
+        accounts: &'s [PassedAccount],
+        wallet: &'w Wallet,
+        mode: SigningMode,
+        rent_payer: &'s Address,
+    ) -> Self {
+        let authority = match mode {
+            SigningMode::Vector => wallet.address(),
+            SigningMode::System => wallet.system(),
+        };
+        let lane_book = shape.has_lane.then(|| {
+            Address::find_program_address(&[LABELS_SEED, wallet.system().as_ref(), &OWN_BOOK_NAME_HASH], &REGISTRY).0
+        });
+
+        Self {
+            operation: &shape.operation,
+            accounts,
+            authority,
+            mode,
+            lane_book,
+            rent_payer,
+            signer_named: false,
+            closes_vector: false,
+        }
+    }
+
+    /// Writes the first `terms.count` calls. One of them must name the signing authority.
+    fn write_calls(&mut self, calls: &mut Calls<'_>, terms: &Terms<'_>) -> Result<WrittenCalls, ProgramError> {
+        let mut writes = Writes::new(terms.writes);
+        let mut indexed = alloc::vec![terms.count];
+        let end = (0..terms.count)
+            .try_fold(FIRST_CALL, |at, _| self.write_call(next_call(calls)?, at, &mut writes, &mut indexed))?;
+
+        if !self.signer_named {
+            return Err(ProgramError::InvalidInstructionData);
+        }
+
+        writes.finish()?;
+
+        Ok(WrittenCalls { indexed, end })
+    }
+
     fn write_call(
         &mut self,
         call: Call<'_>,
@@ -194,32 +223,40 @@ impl Span<'_, '_> {
         at = at.checked_add(1).ok_or(ProgramError::ArithmeticOverflow)?;
 
         for _ in 0..count {
-            let actual = self.operation.meta(at)?;
-            let signs = actual.key == self.authority;
-            self.signer_named |= signs;
-            let account = self.resolve(actual.key)?;
-            let writable = writes.read()?;
-
-            if actual.is_signer() && !signs && actual.key != self.rent_payer && !account.account.new_signer {
-                return Err(VectorTextError::SignerNotNew.into());
-            }
-
-            if (writable && !actual.is_writable()) || (account.account.writable != actual.is_writable()) {
-                return Err(VectorTextError::WrongWritable.into());
-            }
-
-            if actual.is_writable() && self.lane_book.as_ref() == Some(actual.key) {
-                return Err(VectorTextError::LaneWritesOwnBook.into());
-            }
-
-            let role = AccountRole::new(writable, signs || actual.is_signer());
-            indexed.extend_from_slice(&[account.index, role.into()]);
+            self.write_account(at, writes, indexed)?;
             at = at.checked_add(1).ok_or(ProgramError::ArithmeticOverflow)?;
         }
 
         indexed.extend_from_slice(call.data);
 
         Ok(at)
+    }
+
+    /// Writes the operation's account at `at` as one account of a call, with the role that the
+    /// span gives it.
+    fn write_account(&mut self, at: usize, writes: &mut Writes<'_>, indexed: &mut Vec<u8>) -> Result<(), ProgramError> {
+        let actual = self.operation.meta(at)?;
+        let signs = actual.key == self.authority;
+        self.signer_named |= signs;
+        let account = self.resolve(actual.key)?;
+        let writable = writes.read()?;
+
+        if actual.is_signer() && !signs && actual.key != self.rent_payer && !account.account.new_signer {
+            return Err(VectorTextError::SignerNotNew.into());
+        }
+
+        if (writable && !actual.is_writable()) || (account.account.writable != actual.is_writable()) {
+            return Err(VectorTextError::WrongWritable.into());
+        }
+
+        if actual.is_writable() && self.lane_book.as_ref() == Some(actual.key) {
+            return Err(VectorTextError::LaneWritesOwnBook.into());
+        }
+
+        let role = AccountRole::new(writable, signs || actual.is_signer());
+        indexed.extend_from_slice(&[account.index, role.into()]);
+
+        Ok(())
     }
 
     fn resolve(&self, address: &Address) -> Result<Resolved<'_>, ProgramError> {

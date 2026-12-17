@@ -118,36 +118,51 @@ fn check_other_vector_instructions(
     steps: u8,
 ) -> Result<(), ProgramError> {
     let current = transaction.current_index();
-    let next = current.checked_add(1).ok_or(ProgramError::ArithmeticOverflow)?;
-    let passthrough = current.checked_add(2).ok_or(ProgramError::ArithmeticOverflow)?;
-    let step_width = usize::from(STAGED_STEP_INSTRUCTIONS);
-
-    let is_operation = |index: usize| {
-        index.checked_sub(passthrough).is_some_and(|offset| {
-            offset.checked_rem(step_width) == Some(0)
-                && offset.checked_div(step_width).is_some_and(|step| step < usize::from(steps))
-        })
+    let advance = current.checked_add(1).ok_or(ProgramError::ArithmeticOverflow)?;
+    let operations = OperationSlots {
+        first: current.checked_add(2).ok_or(ProgramError::ArithmeticOverflow)?,
+        steps: usize::from(steps),
     };
 
-    for index in (0..transaction.len()).filter(|index| *index != next && !is_operation(*index)) {
-        let instruction = transaction.at(index)?;
+    (0..transaction.len())
+        .filter(|index| *index != advance && !operations.holds(*index))
+        .try_for_each(|index| check_other_instruction(&transaction.at(index)?, program, vector))
+}
 
-        if instruction.program_id() != program {
-            continue;
-        }
+/// The positions of the `Passthrough` of each span: one at the start of each staged step.
+struct OperationSlots {
+    first: usize,
+    steps: usize,
+}
 
-        match instruction.data() {
-            [ADVANCE, ..] => return Err(ProgramError::InvalidInstructionData),
-            [PASSTHROUGH, count, ..] => {
-                for index in 1..=usize::from(*count) {
-                    if instruction.key(index)? == vector {
-                        return Err(ProgramError::InvalidInstructionData);
-                    }
-                }
-            }
-            _ => {}
-        }
+impl OperationSlots {
+    fn holds(&self, index: usize) -> bool {
+        let width = usize::from(STAGED_STEP_INSTRUCTIONS);
+
+        index.checked_sub(self.first).is_some_and(|offset| {
+            offset.checked_rem(width) == Some(0) && offset.checked_div(width).is_some_and(|step| step < self.steps)
+        })
+    }
+}
+
+/// Another instruction of Vector may not advance a nonce, and may not pass `vector` through.
+fn check_other_instruction(
+    instruction: &Instruction<'_>,
+    program: &Address,
+    vector: &Address,
+) -> Result<(), ProgramError> {
+    if instruction.program_id() != program {
+        return Ok(());
     }
 
-    Ok(())
+    match instruction.data() {
+        [ADVANCE, ..] => Err(ProgramError::InvalidInstructionData),
+        [PASSTHROUGH, count, ..] => {
+            (1..=usize::from(*count)).try_for_each(|index| match instruction.key(index)? == vector {
+                true => Err(ProgramError::InvalidInstructionData),
+                false => Ok(()),
+            })
+        }
+        _ => Ok(()),
+    }
 }
