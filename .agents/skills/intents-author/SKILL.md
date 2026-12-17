@@ -92,6 +92,7 @@ to copy. A new builder:
   and finds any other remaining account only by its address. It never reads the remaining accounts
   by position, such as all accounts before the last one: the signing accounts sit before the last.
   It never states the signer role of a signer input or the rent payer. The library adds that role.
+  A reviewer checks these rules before approval (DESIGN.md 5, Builder review).
 - Has LiteSVM tests in `tests/` against the mainnet program and accounts of one slot. Copy
   `ore-builder/fixtures/dump.mjs`, and pin each program file in `programs/tools/fixture-programs.json`.
 

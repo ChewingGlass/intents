@@ -3264,6 +3264,21 @@ postcondition. A reviewer pins the builder's deployment or adds the postconditio
 the version. The warning blocks neither `lint` nor a publish, because a pin is registry state that
 `lint` cannot read.
 
+**Builder review.** Before the approve authority approves a version whose recipe calls a builder,
+a reviewer checks these items in the builder's source. The repository test
+`remaining_by_position.rs` covers only the builders in this repository.
+
+1. The builder pins its deployment or the recipe states `invokesOnly`, as above.
+2. The builder reads the accounts of earlier rounds only with `Build::earlier_accounts` or
+   `Build::require_accounts`. It finds any other remaining account by its address. It never reads
+   the remaining accounts by position.
+3. The builder uses the current call layout (4.2). The signing accounts sit between the earlier
+   accounts and the last account, and the first byte of `{builder.bumps}` counts them. A builder
+   that reads by position can take the user's wallet for another account. The registry then
+   accepts its section, because the builder's own output defines the hash. A builder for the old
+   layout reads the count as a bump and fails closed.
+4. The builder never states the signer role of a signer input or the rent payer.
+
 **Keys.** The service holds no signing key. Explicit relay execution calls the configured Kora signer. A shielded spend comes from the caller's
 own wallet or custody, which signs only a pool instruction that it built from the intent's statement
 (4.17, prototype item 6). A forged `build` gets nothing signed. The service never reads a private
