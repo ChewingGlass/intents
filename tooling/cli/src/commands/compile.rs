@@ -18,9 +18,9 @@ use intents_compiler::{stubs, Catalog};
 
 use crate::lint::{compile_tree, FileReport, Outcome};
 use crate::output::{self, Format};
-use crate::publishing::landing::{landing, Change};
+use crate::publishing::landing::{landing, Change, DeployedLock, DeployedRelease};
 use crate::snapshots::{lock_of, next_versions, resolved, stale_reports};
-use crate::sources::{lock_text, read_lock, LOCK_FILE};
+use crate::sources::{lock_text, LOCK_FILE};
 use crate::tree::Tree;
 
 #[derive(clap::Args)]
@@ -40,10 +40,11 @@ pub struct LandingArgs {
     #[arg(long, default_value = "definitions")]
     root: PathBuf,
 
-    /// The `versions.lock.json` of the deployed release, which holds the heads that the registry
-    /// serves.
-    #[arg(long)]
-    from: PathBuf,
+    /// The `versions.lock.json` of each organization that lands, from the deployed release. It
+    /// holds the heads that the registry serves. Repeat it for several organizations. The landing
+    /// plans only the documents of these organizations.
+    #[arg(long, required = true)]
+    from: Vec<PathBuf>,
 
     #[command(flatten)]
     proposals: ProposalArgs,
@@ -88,27 +89,15 @@ pub struct ProposalArgs {
 pub fn print_landing(args: &LandingArgs) -> Result<Outcome, String> {
     let tree = Tree::read(&args.root)?;
     let catalog = compile_tree(&tree).catalog;
-    let deployed = read_lock(&std::fs::read_to_string(&args.from).map_err(|error| error.to_string())?);
-    let current = lock_of(&tree, &catalog);
-
-    let changes: Vec<Change> = resolved(&tree)
+    let locks = args
+        .from
         .iter()
-        .filter_map(|document| {
-            let organization = document.id.split('/').next()?;
-            let head = current.get(organization)?.get(&document.id)?;
-            let old = deployed.get(&document.id);
-            let interface = serde_json::from_str::<Value>(&document.definition.text)
-                .ok()
-                .and_then(|value| Some(value.get("implements")?.as_str()?.split('@').next()?.to_owned()));
-
-            (old.map(|old| &old.sha256) != Some(&head.sha256)).then(|| Change {
-                id: document.id.clone(),
-                head: old.map(|old| old.version.clone()),
-                next: head.version.clone(),
-                interface,
-            })
+        .map(|path| {
+            let text = std::fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))?;
+            Ok(DeployedLock { path: path.clone(), text })
         })
-        .collect();
+        .collect::<Result<Vec<_>, String>>()?;
+    let changes = landing_changes(&tree, &catalog, &DeployedRelease::read(&locks)?);
 
     let staged = landing(&changes);
     let printed = match &args.proposals.multisig {
@@ -120,6 +109,31 @@ pub fn print_landing(args: &LandingArgs) -> Result<Outcome, String> {
 
     println!("{}", serde_json::to_string_pretty(&printed).unwrap_or_default());
     Ok(Outcome::Clean)
+}
+
+/// Each document of a landing organization whose bytes differ from the deployed release.
+fn landing_changes(tree: &Tree, catalog: &Catalog, deployed: &DeployedRelease) -> Vec<Change> {
+    let current = lock_of(tree, catalog);
+
+    resolved(tree)
+        .iter()
+        .filter(|document| deployed.lands(&document.id))
+        .filter_map(|document| {
+            let organization = document.id.split('/').next()?;
+            let head = current.get(organization)?.get(&document.id)?;
+            let old = deployed.heads.get(&document.id);
+            let interface = serde_json::from_str::<Value>(&document.definition.text)
+                .ok()
+                .and_then(|value| Some(value.get("implements")?.as_str()?.split('@').next()?.to_owned()));
+
+            (old.map(|old| &old.sha256) != Some(&head.sha256)).then(|| Change {
+                id: document.id.clone(),
+                head: old.map(|old| old.version.clone()),
+                next: head.version.clone(),
+                interface,
+            })
+        })
+        .collect()
 }
 
 /// The proposals read the registry, so that each publish names the live versions beside it, and
@@ -279,4 +293,34 @@ fn missing_entries(tree: &Tree) -> Vec<String> {
                 .collect::<Vec<_>>()
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use super::{landing_changes, DeployedLock, DeployedRelease};
+    use crate::lint::compile_tree;
+    use crate::tree::Tree;
+
+    #[test]
+    fn a_landing_plans_only_the_documents_of_the_organizations_that_land() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../definitions");
+        let tree = Tree::read(&root).unwrap();
+        let catalog = compile_tree(&tree).catalog;
+        let path = root.join("chewing.glass/versions.lock.json");
+        let current = std::fs::read_to_string(&path).unwrap();
+        let without_transfer = {
+            let mut lock: serde_json::Map<String, serde_json::Value> = serde_json::from_str(&current).unwrap();
+            lock.remove("chewing.glass/splToken.transfer");
+            serde_json::Value::Object(lock).to_string()
+        };
+        let planned = |text: String| {
+            let release = DeployedRelease::read(&[DeployedLock { path: path.clone(), text }]).unwrap();
+            landing_changes(&tree, &catalog, &release).into_iter().map(|change| change.id).collect::<Vec<_>>()
+        };
+
+        assert_eq!(planned(current), Vec::<String>::new());
+        assert_eq!(planned(without_transfer), ["chewing.glass/splToken.transfer"]);
+    }
 }
