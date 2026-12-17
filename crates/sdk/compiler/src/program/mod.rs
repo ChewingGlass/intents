@@ -12,6 +12,7 @@
 
 mod anchor;
 mod codama;
+mod generated;
 mod idl;
 mod include;
 mod lower;
@@ -66,6 +67,25 @@ pub(crate) struct Entry {
 }
 
 impl Entry {
+    /// An entry with a `recipe`, whose keys all pass to the implementation unread.
+    fn explicit(entry: &ProgramEntry, passed: Map<String, Value>) -> Self {
+        let RawEntry { key, origin, .. } = &entry.raw;
+
+        Self {
+            pointer: origin.pointer.clone(),
+            file: origin.file.clone(),
+            instruction: key.clone(),
+            bindings: Vec::new(),
+            optional_inputs: Vec::new(),
+            accounts: Map::new(),
+            data: Map::new(),
+            data_segments: Vec::new(),
+            discriminator: None,
+            program: None,
+            passed,
+        }
+    }
+
     pub fn bound(&self, slot: &Slot) -> Option<&str> {
         self.bindings.iter().find(|binding| &binding.slot == slot).map(|binding| binding.input.as_str())
     }
@@ -77,7 +97,21 @@ struct ProgramFile<'v> {
     program_name: &'v str,
     cluster: &'v Value,
     idl_program: Option<&'v str>,
-    entries: Vec<RawEntry>,
+    entries: Vec<ProgramEntry>,
+}
+
+/// An entry of the `instructions` map, or of the `implementations` map, which holds the documents
+/// that are not one instruction. Those are explicit, with a `recipe`.
+struct ProgramEntry {
+    raw: RawEntry,
+    standalone: bool,
+}
+
+/// The documents of a program file: generated interfaces, then implementations.
+#[derive(Debug)]
+pub struct CompiledProgram {
+    pub interfaces: Vec<crate::CompiledInterface>,
+    pub implementations: Vec<crate::CompiledImplementation>,
 }
 
 /// An implementation document that one entry resolved to.
@@ -120,17 +154,13 @@ struct Resolved {
 impl Catalog {
     /// Resolves every entry of a program file against `idl`, and compiles each implementation. The
     /// text has no path, so an include is refused.
-    pub fn compile_program(
-        &mut self,
-        program: &str,
-        idl: Option<&str>,
-    ) -> Result<Vec<crate::CompiledImplementation>, Report> {
+    pub fn compile_program(&mut self, program: &str, idl: Option<&str>) -> Result<CompiledProgram, Report> {
         self.compile_resolved(ProgramText { text: program, path: None }, idl)
     }
 
     /// Reads the program file at `path`, its includes and the IDL that `idl.path` names, and compiles
     /// each implementation.
-    pub fn compile_program_file(&mut self, path: &Path) -> Result<Vec<crate::CompiledImplementation>, Report> {
+    pub fn compile_program_file(&mut self, path: &Path) -> Result<CompiledProgram, Report> {
         let unreadable = |error: std::io::Error| Report {
             diagnostics: vec![Diagnostic::new(Code::InvalidJson, "", format!("{}: {error}", path.display()))],
             syntax: None,
@@ -141,21 +171,27 @@ impl Catalog {
         self.compile_resolved(program, idl_text(program)?.as_deref())
     }
 
-    fn compile_resolved(
-        &mut self,
-        program: ProgramText<'_>,
-        idl: Option<&str>,
-    ) -> Result<Vec<crate::CompiledImplementation>, Report> {
+    fn compile_resolved(&mut self, program: ProgramText<'_>, idl: Option<&str>) -> Result<CompiledProgram, Report> {
         let documents = resolve_program(program, idl, self)?;
+        let (interfaces, implementations): (Vec<_>, Vec<_>) =
+            documents.iter().partition(|document| document.value.get("kind").is_some_and(|kind| kind == "interface"));
 
-        documents
+        let interfaces = interfaces
+            .iter()
+            .map(|document| {
+                self.compile_interface(&document.value.to_string()).cloned().map_err(|report| document.locate(report))
+            })
+            .collect::<Result<_, _>>()?;
+        let implementations = implementations
             .iter()
             .map(|document| {
                 self.compile_implementation(&document.value.to_string())
                     .cloned()
                     .map_err(|report| document.locate(report))
             })
-            .collect()
+            .collect::<Result<_, _>>()?;
+
+        Ok(CompiledProgram { interfaces, implementations })
     }
 }
 
@@ -199,15 +235,15 @@ pub fn resolve_program(
     let documents = read_file(&value, program.path, &mut sink).map(|file| {
         file.entries
             .iter()
-            .filter_map(|raw| {
+            .flat_map(|entry| {
                 let mut entry_sink = Sink::default();
-                let resolved = read_entry(raw, catalog, &mut entry_sink)
-                    .and_then(|entry| resolve_entry(&file, &entry, idl.as_ref(), &mut entry_sink));
+                let resolved = read_entry(entry, catalog, &mut entry_sink)
+                    .and_then(|read| resolve_entry(&file, read, idl.as_ref(), &mut entry_sink));
                 entry_sink
                     .into_diagnostics()
                     .into_iter()
-                    .for_each(|finding| sink.push(finding.in_file(raw.origin.file.clone())));
-                resolved
+                    .for_each(|finding| sink.push(finding.in_file(entry.raw.origin.file.clone())));
+                resolved.unwrap_or_default()
             })
             .collect::<Vec<_>>()
     });
@@ -217,16 +253,22 @@ pub fn resolve_program(
 
 fn read_file<'v>(value: &'v Value, path: Option<&Path>, sink: &mut Sink) -> Option<ProgramFile<'v>> {
     let string = |key: &str| value.get(key).and_then(Value::as_str);
-    let missing =
-        ["organization", "programName", "cluster", "instructions"].into_iter().find(|key| value.get(key).is_none());
+    let missing = ["organization", "programName", "cluster"].into_iter().find(|key| value.get(key).is_none());
 
     if let Some(key) = missing {
         sink.push(Diagnostic::new(Code::MissingKey, "", format!("missing the key `{key}`")));
         return None;
     }
 
-    let origin = Origin { file: path.map(Path::to_path_buf), pointer: "/instructions".to_owned() };
-    let entries = Includes::new(path, sink).entries(value.get("instructions")?, &origin);
+    let mut includes = Includes::new(path, sink);
+    let entries = [("instructions", false), ("implementations", true)]
+        .into_iter()
+        .filter_map(|(key, standalone)| Some((value.get(key)?, key, standalone)))
+        .flat_map(|(map, key, standalone)| {
+            let origin = Origin { file: path.map(Path::to_path_buf), pointer: format!("/{key}") };
+            includes.entries(map, &origin).into_iter().map(move |raw| ProgramEntry { raw, standalone })
+        })
+        .collect();
 
     Some(ProgramFile {
         organization: string("organization")?,
@@ -237,9 +279,22 @@ fn read_file<'v>(value: &'v Value, path: Option<&Path>, sink: &mut Sink) -> Opti
     })
 }
 
-fn read_entry(raw_entry: &RawEntry, catalog: &Catalog, sink: &mut Sink) -> Option<Entry> {
-    let RawEntry { key: instruction, object: raw, origin } = raw_entry;
+fn read_entry(entry: &ProgramEntry, catalog: &Catalog, sink: &mut Sink) -> Option<Entry> {
+    let RawEntry { key: instruction, object: raw, origin } = &entry.raw;
     let pointer = &origin.pointer;
+
+    if entry.standalone && !raw.contains_key("recipe") {
+        sink.push(
+            Diagnostic::new(Code::MissingKey, pointer, "missing the key `recipe`")
+                .remedy(Remedy::Json("write the recipe; a document that is one instruction goes in \"instructions\"")),
+        );
+        return None;
+    }
+
+    if raw.contains_key("recipe") {
+        return Some(Entry::explicit(entry, raw.clone()));
+    }
+
     let wrong_type = [("inputs", false), ("accounts", false), ("data", true)]
         .into_iter()
         .find(|(key, list)| raw.get(*key).is_some_and(|value| !value.is_object() && !(*list && value.is_array())));
@@ -309,7 +364,45 @@ fn optional_inputs(raw: &Map<String, Value>, catalog: &Catalog) -> Vec<String> {
         .collect()
 }
 
+/// The documents of one entry: its generated interface when it has no `implements`, then its
+/// implementation.
 fn resolve_entry(
+    file: &ProgramFile<'_>,
+    mut entry: Entry,
+    idl: Option<&Idl>,
+    sink: &mut Sink,
+) -> Option<Vec<ResolvedDocument>> {
+    let generates = !entry.passed.contains_key("implements") && !entry.passed.contains_key("recipe");
+    let target = idl.and_then(|idl| Some((idl, idl.instruction(&entry.instruction)?)));
+    let generated =
+        target.filter(|_| generates).map(|(idl, instruction)| (idl, generated::inputs(instruction, &entry)));
+    let interface_id = format!("{}/{}.generated.{}", file.organization, file.program_name, camel(&entry.instruction));
+    let written = entry.passed.clone();
+
+    if let Some((idl, inputs)) = &generated {
+        generated::bind(&mut entry, inputs, &interface_id, &idl.program);
+    }
+
+    let implementation = implementation(file, &entry, idl, sink)?;
+    let implementation = ResolvedDocument { written: written.keys().cloned().collect(), ..implementation };
+    let Some((_, inputs)) = generated else { return Some(vec![implementation]) };
+
+    let words = file.program_name.split('.').chain(entry.instruction.split('_')).collect();
+    let field = |key: &str| implementation.value.get(key).and_then(Value::as_str).unwrap_or_default();
+    let parts = generated::InterfaceParts {
+        id: &interface_id,
+        implementation: field("id"),
+        version: field("version"),
+        display: field("message"),
+        words,
+    };
+    let interface = generated::interface(&parts, &inputs, &written);
+    let interface = ResolvedDocument { value: interface, origin: implementation.origin.clone(), written: Vec::new() };
+
+    Some(vec![interface, implementation])
+}
+
+fn implementation(
     file: &ProgramFile<'_>,
     entry: &Entry,
     idl: Option<&Idl>,
@@ -337,6 +430,7 @@ fn resolve_entry(
     document.insert("kind".into(), Value::from("implementation"));
     document.insert("id".into(), Value::from(id));
     document.insert("cluster".into(), file.cluster.clone());
+    document.insert("version".into(), Value::from("1.0.0"));
     document.extend(entry.passed.clone());
     document.extend(message.map(|text| ("message".to_owned(), Value::from(text))));
     document.extend(lowered.map(|resolved| ("recipe".to_owned(), resolved.recipe)));

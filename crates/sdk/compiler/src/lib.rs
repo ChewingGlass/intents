@@ -80,7 +80,7 @@ pub use implementation::CompiledImplementation;
 pub use intent::CompiledIntent;
 pub use interface::CompiledInterface;
 pub use plan::{CompiledPlan, PlanOutput, PlanPayers, DEFAULT_VALID_FOR_SECONDS};
-pub use program::{idl_text, resolve_program, Origin, ProgramText, ResolvedDocument};
+pub use program::{idl_text, resolve_program, CompiledProgram, Origin, ProgramText, ResolvedDocument};
 pub use published::PublishedError;
 pub use scope::Field;
 pub use ux::ux_findings;

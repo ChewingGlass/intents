@@ -46,6 +46,7 @@ fn resolved(program: &str, idl: Option<&str>) -> Vec<Vec<u8>> {
         .unwrap_or_else(|report| {
             panic!("{}", report.render(program, &read(&format!("fixtures/programs/{program}.json"))))
         })
+        .implementations
         .into_iter()
         .map(|implementation| implementation.bytes)
         .collect()
@@ -168,8 +169,13 @@ fn file_findings(name: &str) -> Vec<(Code, String, Option<String>)> {
 #[test]
 fn entries_split_by_includes_compile_to_the_same_bytes() {
     let path = Path::new(ROOT).join("fixtures/programs/include/program.json");
-    let mut split: Vec<Vec<u8>> =
-        catalog().compile_program_file(&path).unwrap().into_iter().map(|compiled| compiled.bytes).collect();
+    let mut split: Vec<Vec<u8>> = catalog()
+        .compile_program_file(&path)
+        .unwrap()
+        .implementations
+        .into_iter()
+        .map(|compiled| compiled.bytes)
+        .collect();
     let mut inline = resolved("registry.shortcut", Some("registry"));
     split.sort();
     inline.sort();
@@ -201,4 +207,48 @@ fn a_finding_of_the_compile_points_into_the_entry() {
     let report = catalog().compile_program(&program.to_string(), Some(&read("fixtures/idl/system.json"))).unwrap_err();
 
     assert!(report.diagnostics.iter().all(|diagnostic| diagnostic.pointer.starts_with("/instructions/transferSol")));
+}
+
+#[test]
+fn an_entry_without_implements_generates_its_interface() {
+    let program = shortcut("registry", |value| {
+        value["instructions"] = json!({
+            "set_definition_pause_authority": {
+                "message": "set definition pause authority to {inputs.newPauseAuthority} as {inputs.pauseAdmin}",
+                "postConditions": [{ "noOtherOutflows": { "from": "{inputs.pauseAdmin}" } }]
+            }
+        });
+    });
+    let idl = read("fixtures/idl/registry.json");
+    let text = program.to_string();
+    let documents = resolve_program(ProgramText { text: &text, path: None }, Some(&idl), &catalog()).unwrap();
+    let compiled = catalog().compile_program(&text, Some(&idl)).unwrap();
+
+    assert_eq!(documents[0].value["id"], "chewing.glass/intents.registry.generated.setDefinitionPauseAuthority");
+    assert_eq!(
+        documents[0].value["inputs"],
+        json!([{ "name": "newPauseAuthority", "type": "address" }, { "name": "pauseAdmin", "type": "address", "signer": true }])
+    );
+    assert_eq!(
+        documents[1].value["implements"],
+        "chewing.glass/intents.registry.generated.setDefinitionPauseAuthority@^1"
+    );
+    assert_eq!((compiled.interfaces.len(), compiled.implementations.len()), (1, 1));
+}
+
+#[test]
+fn an_implementations_entry_with_a_recipe_compiles_to_todays_bytes() {
+    let today_text = read("definitions/chewing.glass/implementations/system/token/transfer.json");
+    let mut entry: Value = serde_json::from_str(&today_text).unwrap();
+    entry.as_object_mut().unwrap().retain(|key, _| !["spec", "kind", "cluster"].contains(&key.as_str()));
+    let program = json!({
+        "organization": "chewing.glass",
+        "programName": "system",
+        "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+        "implementations": { "token.transfer": entry }
+    });
+
+    let compiled = catalog().compile_program(&program.to_string(), None).unwrap();
+
+    assert_eq!(compiled.implementations[0].bytes, today("system/token/transfer.json"));
 }
