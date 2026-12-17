@@ -1,8 +1,8 @@
-//! The witness of each intent output: the intent that the recipe's accounts hold, such as a
+//! The output intent of each intent output: the intent that the recipe's accounts hold, such as a
 //! multisig's stored transaction. The planner resolves and builds it as it does any intent, with
 //! its rent payer as both payers, and refuses it unless the output binds its instructions and,
-//! when the stored transaction holds checks, the witness as what checks them. `begin_intent`
-//! checks the witness again (`programs/core/registry/src/verify/nested.rs`). A witness's instructions do
+//! when the stored transaction holds checks, the output intent as what checks them. `begin_intent`
+//! checks the output intent again (`programs/core/registry/src/verify/nested.rs`). An output intent's instructions do
 //! not run in the plan, so the planner simulates only its builder.
 
 use sha2::{Digest as _, Sha256};
@@ -15,29 +15,29 @@ use intents_spec::{AccountRole, Address, RecipeKind};
 use crate::plan::{organization, Built};
 use crate::registry::fixed_accounts;
 use crate::segment::{Earlier, MAX_BUILDER_SIMULATIONS};
-use crate::{Instruction, PlanError, Simulation, SimulationResult, Witness};
+use crate::{Instruction, OutputIntent, PlanError, Simulation, SimulationResult};
 
-/// A witness as `begin_intent` takes it.
+/// An output intent as `begin_intent` takes it.
 #[derive(Clone, Debug)]
-pub(crate) struct PlannedWitness {
-    /// The witness's header and arguments, as `nested.rs` reads them.
+pub(crate) struct PlannedOutputIntent {
+    /// The output intent's header and arguments, as `nested.rs` reads them.
     pub(crate) bytes: Vec<u8>,
     pub(crate) accounts: Vec<Address>,
     pub(crate) program_implementations: Vec<DocumentIdV1>,
-    /// The witness's outcome, which the outer message shows in place of its output.
+    /// The output intent's outcome, which the outer message shows in place of its output.
     pub(crate) message: String,
-    /// The witness's interface display, which the outer display shows in place of its output.
+    /// The output intent's interface display, which the outer display shows in place of its output.
     pub(crate) display: String,
 }
 
-pub(crate) enum WitnessStep {
+pub(crate) enum OutputIntentStep {
     Fetch(Vec<Address>),
     Simulate(Simulation),
-    Planned(PlannedWitness),
+    Planned(PlannedOutputIntent),
 }
 
-pub(crate) struct WitnessPlanner<'a> {
-    witness: &'a Witness<'a>,
+pub(crate) struct OutputIntentPlanner<'a> {
+    output_intent: &'a OutputIntent<'a>,
     expected: [u8; 32],
     part: PartPlan,
     /// The builder that runs.
@@ -45,7 +45,7 @@ pub(crate) struct WitnessPlanner<'a> {
     /// The builder's result, which `build` reads against the chain. A bound output names an
     /// account of the recipe, so the result needs the resolved recipe.
     answered: Option<Answered>,
-    /// The outer message's names, which the witness's message prints.
+    /// The outer message's names, which the output intent's message prints.
     names: Vec<Name>,
 }
 
@@ -87,18 +87,22 @@ impl PartPlan {
     }
 }
 
-impl<'a> WitnessPlanner<'a> {
-    pub(crate) fn new(witness: &'a Witness<'a>, expected: [u8; 32], names: Vec<Name>) -> Result<Self, PlanError> {
+impl<'a> OutputIntentPlanner<'a> {
+    pub(crate) fn new(
+        output_intent: &'a OutputIntent<'a>,
+        expected: [u8; 32],
+        names: Vec<Name>,
+    ) -> Result<Self, PlanError> {
         let part = PartPlan {
-            interface: witness.interface.to_vec(),
-            implementation: witness.implementation.to_vec(),
-            intent: witness.intent.to_vec(),
+            interface: output_intent.interface.to_vec(),
+            implementation: output_intent.implementation.to_vec(),
+            intent: output_intent.intent.to_vec(),
             extra_accounts: Vec::new(),
             builder_simulations: 0,
             built: None,
         };
 
-        Ok(Self { witness, expected, part, awaiting: None, answered: None, names })
+        Ok(Self { output_intent, expected, part, awaiting: None, answered: None, names })
     }
 
     pub(crate) fn next<C: Chain>(
@@ -106,20 +110,20 @@ impl<'a> WitnessPlanner<'a> {
         earlier: &Earlier<'_, C>,
         funder: Address,
         scratch: Address,
-    ) -> Result<WitnessStep, PlanError> {
+    ) -> Result<OutputIntentStep, PlanError> {
         match self.build(earlier, funder, scratch)? {
             Some(step) => Ok(step),
             None => self.planned(earlier),
         }
     }
 
-    /// The next fetch or builder simulation, or `None` once the witness is built.
+    /// The next fetch or builder simulation, or `None` once the output intent is built.
     pub(crate) fn build<C: Chain>(
         &mut self,
         earlier: &Earlier<'_, C>,
         funder: Address,
         scratch: Address,
-    ) -> Result<Option<WitnessStep>, PlanError> {
+    ) -> Result<Option<OutputIntentStep>, PlanError> {
         if self.awaiting.is_some() {
             return Err(PlanError::OutOfOrder);
         }
@@ -143,7 +147,7 @@ impl<'a> WitnessPlanner<'a> {
 
     fn stage<C: Chain>(&mut self, answered: Answered, chain: &C) -> Result<(), PlanError> {
         let Answered { builder, result } = answered;
-        let rent_payer = self.witness.rent_payer;
+        let rent_payer = self.output_intent.rent_payer;
         let part = &mut self.part;
         let staged = crate::segment::staged(&part.resolved(&rent_payer, chain)?, builder, result)?;
 
@@ -160,13 +164,13 @@ impl<'a> WitnessPlanner<'a> {
         earlier: &Earlier<'_, C>,
         funder: Address,
         scratch: Address,
-    ) -> Result<Option<WitnessStep>, PlanError> {
-        let rent_payer = self.witness.rent_payer;
+    ) -> Result<Option<OutputIntentStep>, PlanError> {
+        let rent_payer = self.output_intent.rent_payer;
         let part = &mut self.part;
         let mut recipe = part.recipe(&rent_payer)?;
 
         if let Resolution::Missing(missing) = recipe.resolve(earlier.chain)? {
-            return Ok(Some(WitnessStep::Fetch(missing.addresses().copied().collect())));
+            return Ok(Some(OutputIntentStep::Fetch(missing.addresses().copied().collect())));
         }
 
         match recipe.implementation().recipe()? {
@@ -187,18 +191,18 @@ impl<'a> WitnessPlanner<'a> {
                 part.builder_simulations = part.builder_simulations.saturating_add(1);
                 self.awaiting = Some(builder);
 
-                Ok(Some(WitnessStep::Simulate(simulation)))
+                Ok(Some(OutputIntentStep::Simulate(simulation)))
             }
             RecipeKind::Remote
             | RecipeKind::RemoteTransaction
             | RecipeKind::Shielded
             | RecipeKind::Read
-            | RecipeKind::RemoteOutputs => Err(PlanError::WitnessRecipe),
+            | RecipeKind::RemoteOutputs => Err(PlanError::OutputIntentRecipe),
         }
     }
 
-    /// Whether the built witness is a witness of the output: its instructions, and either nothing or
-    /// the witness as what checks them (`intents_engine::intent_output`). A witness that holds an
+    /// Whether the built output intent is an output intent of the output: its instructions, and either nothing or
+    /// the output intent as what checks them (`intents_engine::intent_output`). An output intent that holds an
     /// intent output or names a signer cannot be one.
     pub(crate) fn builds_expected(&self) -> Result<bool, PlanError> {
         Ok(self.checks()?.is_some())
@@ -207,7 +211,7 @@ impl<'a> WitnessPlanner<'a> {
     /// What checks the built instructions when they run, as the output binds it, or `None` when the
     /// output binds other instructions.
     fn checks(&self) -> Result<Option<NestedChecks>, PlanError> {
-        let rent_payer = self.witness.rent_payer;
+        let rent_payer = self.output_intent.rent_payer;
         let part = &self.part;
         let built = part.built.as_ref().ok_or(PlanError::OutOfOrder)?;
 
@@ -216,11 +220,11 @@ impl<'a> WitnessPlanner<'a> {
         }
 
         if !built.signers.is_empty() {
-            return Err(PlanError::WitnessRecipe);
+            return Err(PlanError::OutputIntentRecipe);
         }
 
         let form_hash = message_form_hash(part.stored()?)?;
-        let checked_by = CheckedBy::Intent(self.witness.intent);
+        let checked_by = CheckedBy::Intent(self.output_intent.intent);
         let output = |checked_by: &CheckedBy<'_>| intent_output(&form_hash, checked_by);
 
         match (output(&checked_by)? == self.expected, output(&CheckedBy::Nothing)? == self.expected) {
@@ -230,13 +234,13 @@ impl<'a> WitnessPlanner<'a> {
         }
     }
 
-    /// Fetches the accounts that the witness's message reads, then compares and encodes it.
-    fn planned<C: Chain>(&mut self, earlier: &Earlier<'_, C>) -> Result<WitnessStep, PlanError> {
-        let rent_payer = self.witness.rent_payer;
+    /// Fetches the accounts that the output intent's message reads, then compares and encodes it.
+    fn planned<C: Chain>(&mut self, earlier: &Earlier<'_, C>) -> Result<OutputIntentStep, PlanError> {
+        let rent_payer = self.output_intent.rent_payer;
         let chain = earlier.chain;
         let part = &self.part;
 
-        let checks = self.checks()?.ok_or(PlanError::WitnessDiffers)?;
+        let checks = self.checks()?.ok_or(PlanError::OutputIntentDiffers)?;
         let recipe = part.resolved(&rent_payer, chain)?;
         let built = part.built.as_ref().ok_or(PlanError::OutOfOrder)?;
         let values = Values { outputs: &built.outputs, names: &self.names, ..Values::new(&recipe, chain) };
@@ -245,7 +249,7 @@ impl<'a> WitnessPlanner<'a> {
             message_accounts.iter().filter(|address| chain.account(address).is_none()).copied().collect();
 
         if !missing.is_empty() {
-            return Ok(WitnessStep::Fetch(missing));
+            return Ok(OutputIntentStep::Fetch(missing));
         }
 
         let publishers = [publisher(chain, &recipe.implementation().id().publisher)?];
@@ -256,7 +260,7 @@ impl<'a> WitnessPlanner<'a> {
         let program_implementations =
             crate::builder_pins::program_implementation(implementation)?.into_iter().collect();
 
-        Ok(WitnessStep::Planned(PlannedWitness {
+        Ok(OutputIntentStep::Planned(PlannedOutputIntent {
             bytes: encoded.bytes(self, chain)?,
             accounts: encoded.accounts,
             program_implementations,
@@ -266,7 +270,7 @@ impl<'a> WitnessPlanner<'a> {
     }
 }
 
-/// A witness's accounts and indexed instructions. The accounts after the two indexes and the two
+/// An output intent's accounts and indexed instructions. The accounts after the two indexes and the two
 /// versions start with its chain: its table and a builder's last round. They grow by each address
 /// that the instructions or the message name.
 struct Encoded {
@@ -277,8 +281,12 @@ struct Encoded {
 }
 
 impl Encoded {
-    fn new<C: Chain>(planner: &WitnessPlanner<'_>, message_accounts: &[Address], chain: &C) -> Result<Self, PlanError> {
-        let rent_payer = planner.witness.rent_payer;
+    fn new<C: Chain>(
+        planner: &OutputIntentPlanner<'_>,
+        message_accounts: &[Address],
+        chain: &C,
+    ) -> Result<Self, PlanError> {
+        let rent_payer = planner.output_intent.rent_payer;
         let part = &planner.part;
         let recipe = part.resolved(&rent_payer, chain)?;
         let table_len = recipe.implementation().accounts()?.len();
@@ -292,7 +300,7 @@ impl Encoded {
         message_accounts.iter().try_for_each(|address| indexed.index(*address).map(drop))?;
         let rent_payer = indexed.index(rent_payer)?;
 
-        let own = planner.witness;
+        let own = planner.output_intent;
         let payers = Payers { fee: &own.rent_payer, rent: &own.rent_payer };
         let fixed = fixed_accounts(&Recipe::parse(own.interface, own.implementation, own.intent, payers)?)?;
         let accounts: Vec<Address> = fixed.into_iter().chain(indexed.addresses).collect();
@@ -306,19 +314,19 @@ impl Encoded {
 
     /// The account count, `chain_len`, and `rent_payer`, then the intent, the outputs, the bumps, the
     /// builder's bumps and the instructions.
-    fn bytes<C: Chain>(&self, planner: &WitnessPlanner<'_>, chain: &C) -> Result<Vec<u8>, PlanError> {
+    fn bytes<C: Chain>(&self, planner: &OutputIntentPlanner<'_>, chain: &C) -> Result<Vec<u8>, PlanError> {
         let part = &planner.part;
         let built = part.built.as_ref().ok_or(PlanError::OutOfOrder)?;
-        let bumps = part.resolved(&planner.witness.rent_payer, chain)?.bumps()?.as_slice().to_vec();
+        let bumps = part.resolved(&planner.output_intent.rent_payer, chain)?.bumps()?.as_slice().to_vec();
         let accounts_len = u8::try_from(self.accounts.len()).map_err(|_| too_many(self.accounts.len()))?;
         let header = [accounts_len, self.chain_len, self.rent_payer];
 
-        witness_bytes(header, [&part.intent, &built.outputs, &bumps, &built.builder_bumps, &self.instructions])
+        output_intent_bytes(header, [&part.intent, &built.outputs, &bumps, &built.builder_bumps, &self.instructions])
     }
 }
 
-/// The registry's `WitnessArgsV1`: the header, then five `Vec<u8>`.
-fn witness_bytes(header: [u8; 3], fields: [&[u8]; 5]) -> Result<Vec<u8>, PlanError> {
+/// The registry's `OutputIntentArgsV1`: the header, then five `Vec<u8>`.
+fn output_intent_bytes(header: [u8; 3], fields: [&[u8]; 5]) -> Result<Vec<u8>, PlanError> {
     let fields = fields.iter().map(|field| prefixed(field)).collect::<Result<Vec<_>, _>>()?;
 
     Ok([header.to_vec(), fields.concat()].concat())
@@ -426,8 +434,8 @@ mod tests {
 
     use super::*;
 
-    fn planned(bytes: Vec<u8>) -> PlannedWitness {
-        PlannedWitness {
+    fn planned(bytes: Vec<u8>) -> PlannedOutputIntent {
+        PlannedOutputIntent {
             bytes,
             accounts: Vec::new(),
             program_implementations: Vec::new(),
@@ -447,36 +455,38 @@ mod tests {
     /// What the planner writes, the planner's verifier and `VerifyArgsView` read back. The registry
     /// reads the same bytes as `BeginIntentArgs` (`programs/core/registry/src/intent_args.rs`).
     #[test]
-    fn written_witnesses_read_back() {
-        let first = witness_bytes([9, 0, 3], [b"first", b"", b"", b"", b"ix"]);
-        let lone = witness_bytes([5, 2, 1], [b"lone", b"o", b"b", b"bb", b"ix"]);
+    fn written_output_intents_read_back() {
+        let first = output_intent_bytes([9, 0, 3], [b"first", b"", b"", b"", b"ix"]);
+        let lone = output_intent_bytes([5, 2, 1], [b"lone", b"o", b"b", b"bb", b"ix"]);
         let build = prefixed(b"build").unwrap();
-        let witnesses = [planned(first.unwrap()), planned(lone.unwrap())];
-        let nested = crate::registry::nested(&witnesses, Some(&build), 1).unwrap();
+        let output_intents = [planned(first.unwrap()), planned(lone.unwrap())];
+        let nested = crate::registry::nested(&output_intents, Some(&build), 1).unwrap();
         let data = verify_data(&nested);
         let args = VerifyArgsView::parse(&data).unwrap();
 
         let read: Vec<_> = args
             .nested
-            .witnesses
+            .output_intents
             .iter()
-            .map(|witness| (witness.accounts_len.count(), witness.rent_payer.position(), witness.intent))
+            .map(|output_intent| {
+                (output_intent.accounts_len.count(), output_intent.rent_payer.position(), output_intent.intent)
+            })
             .collect();
         assert_eq!(read, [(9, 3, &b"first"[..]), (5, 1, &b"lone"[..])]);
-        assert_eq!(args.nested.witnesses[1].outputs, b"o");
+        assert_eq!(args.nested.output_intents[1].outputs, b"o");
         assert_eq!(args.nested.stated_build, Some(build.as_slice()));
         assert_eq!(args.nested.accounts(), Ok(9 + 5 + 2 + 1));
         assert!(VerifyArgsView::parse(&[data.as_slice(), &[0]].concat()).is_err());
     }
 
     #[test]
-    fn no_witness_and_no_stated_intent_hold_no_account() {
+    fn no_output_intent_and_no_stated_intent_hold_no_account() {
         let data = verify_data(&crate::registry::nested(&[], None, 0).unwrap());
         let args = VerifyArgsView::parse(&data).unwrap();
-        assert!(args.nested.witnesses.is_empty());
+        assert!(args.nested.output_intents.is_empty());
         assert_eq!(args.nested.accounts(), Ok(0));
 
-        let lone = witness_bytes([5, 0, 0], [b"lone", b"", b"", b"", b""]).unwrap();
+        let lone = output_intent_bytes([5, 0, 0], [b"lone", b"", b"", b"", b""]).unwrap();
         let data = verify_data(&crate::registry::nested(&[planned(lone)], None, 0).unwrap());
         let args = VerifyArgsView::parse(&data).unwrap();
         assert_eq!(args.nested.stated_build, None);

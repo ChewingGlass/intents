@@ -35,7 +35,7 @@ pub async fn read(service: &Service, body: &crate::requests::planning::ReadReque
     read_with(service, body, body.allow_unapproved).await
 }
 
-/// [`read`] with an approved implementation alone, whatever the body states. A plan takes a witness
+/// [`read`] with an approved implementation alone, whatever the body states. A plan takes an output intent
 /// or a stated input only from such a read, so an unapproved implementation never names what a
 /// signer approves.
 pub(crate) async fn approved(

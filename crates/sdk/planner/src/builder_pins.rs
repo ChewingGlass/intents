@@ -3,8 +3,8 @@ use intents_registry_client::{builder_program_data_address, IndexView, REGISTRY_
 use intents_spec::wire::{DocumentIdV1, DocumentKind};
 use intents_spec::{Address, Implementation, Intent, RecipeKind};
 
+use crate::output_intent::PlannedOutputIntent;
 use crate::registry::{index_address, read_version, version_address};
-use crate::witness::PlannedWitness;
 use crate::PlanError;
 
 pub(crate) enum PinAccounts {
@@ -14,7 +14,7 @@ pub(crate) enum PinAccounts {
 
 pub(crate) fn for_segment<C: Chain>(
     recipe: &Recipe<'_>,
-    witnesses: &[PlannedWitness],
+    output_intents: &[PlannedOutputIntent],
     chain: &C,
 ) -> Result<PinAccounts, PlanError> {
     if !recipe.intent().options()?.verify_intent {
@@ -36,7 +36,7 @@ pub(crate) fn for_segment<C: Chain>(
     let ids = own
         .into_iter()
         .chain(stated.into_iter().flatten())
-        .chain(witnesses.iter().flat_map(|witness| witness.program_implementations.iter().copied()));
+        .chain(output_intents.iter().flat_map(|output_intent| output_intent.program_implementations.iter().copied()));
 
     pins(ids, chain)
 }

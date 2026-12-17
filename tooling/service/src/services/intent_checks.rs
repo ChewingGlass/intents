@@ -6,7 +6,7 @@
 //!
 //! The answer adds `"matches"` to the intent's JSON: `true`, `false`, or `null` with `"unchecked"`, the
 //! reason that the service could not build the intent. A read proves nothing, so a vote that takes
-//! the intent as its witness still builds it, and `begin_intent` builds it again onchain.
+//! the intent as its output intent still builds it, and `begin_intent` builds it again onchain.
 //!
 //! RPC: with the documents cached, a static recipe adds no call to the read, which takes one
 //! `getMultipleAccounts`, unless it resolves an account from data. Cold, the stated intent's two
@@ -64,19 +64,19 @@ async fn builds(
     claim: &Claim,
     funder: Option<Funder>,
 ) -> Result<bool, ServiceError> {
-    let mut witness: Map<String, Value> = ["interface", "implementation", "inputs", "options"]
+    let mut output_intent: Map<String, Value> = ["interface", "implementation", "inputs", "options"]
         .iter()
         .filter_map(|key| Some(((*key).to_owned(), stated.get(*key)?.clone())))
         .collect();
-    witness.insert("rentPayer".to_owned(), Value::from(base58(&claim.rent_payer)));
-    let witness = Value::Object(witness);
+    output_intent.insert("rentPayer".to_owned(), Value::from(base58(&claim.rent_payer)));
+    let output_intent = Value::Object(output_intent);
 
-    let references = [reference(&witness)?];
+    let references = [reference(&output_intent)?];
     let documents = Registry { chain: &service.chain }.intent_documents(&references).await?;
     let catalog = catalog(documents.iter().flat_map(|intent| [&intent.interface, &intent.implementation]))?;
-    let compiled = crate::nested::compile_witnesses(&catalog, core::slice::from_ref(&witness))?;
+    let compiled = crate::nested::compile_output_intents(&catalog, core::slice::from_ref(&output_intent))?;
     let compiled = compiled.first().ok_or_else(|| ServiceError::refused("intent", "the intent does not compile"))?;
-    let stated = compiled.as_witness();
+    let stated = compiled.as_output_intent();
 
     let funded = service.simulation_fee_payer().unwrap_or(claim.rent_payer);
     let funder = funder.unwrap_or(Funder::Account(funded));

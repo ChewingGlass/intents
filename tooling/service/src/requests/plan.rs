@@ -75,7 +75,7 @@ pub struct IntentRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub options: Option<IntentOptions>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub witnesses: Option<Vec<WitnessRequest>>,
+    pub output_intents: Option<Vec<OutputIntentRequest>>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }
@@ -93,7 +93,7 @@ pub struct IntentOptions {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct WitnessRequest {
+pub struct OutputIntentRequest {
     #[serde(flatten)]
     pub intent: IntentRequest,
     pub rent_payer: String,

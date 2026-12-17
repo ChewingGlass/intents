@@ -12,12 +12,12 @@ mod hints;
 mod intent_checks;
 #[cfg(not(target_os = "solana"))]
 mod keywords;
+mod output_intents;
 #[cfg(not(target_os = "solana"))]
 mod rank;
 mod sources;
 mod validate;
 mod view;
-mod witnesses;
 
 use crate::limits::{
     ADDRESSES, INPUTS, KEYWORDS, LITERALS, OUTPUTS, POST_CONDITIONS, READS, READ_INPUTS, TEMPLATE_BYTES,
@@ -33,11 +33,11 @@ pub use entries::{
 pub use intent_checks::IntentCheckV1;
 #[cfg(not(target_os = "solana"))]
 pub use keywords::{check_keywords, display_verb, KeywordError, MAX_KEYWORD_LEN};
+pub use output_intents::OutputIntentSourceV1;
 #[cfg(not(target_os = "solana"))]
 pub use rank::{bound_rank, rank_faults, RankFault, RankFinding, RankedInput};
 pub use sources::{InputSource, InterfaceReadV1, ReadInputV1, SourcedInputV1};
 pub use view::{AmountUnit, Interface};
-pub use witnesses::WitnessSourceV1;
 
 /// An interface: the inputs, the outputs, the display, and the postconditions of an intent. This
 /// struct is the fixed part as it is stored. `layout.txt` beside it lists each field's offset and
@@ -83,7 +83,7 @@ pub struct InterfaceDoc {
     #[table(max = KEYWORDS, hint)]
     pub keywords: Table<Text>,
     #[table(max = OUTPUTS, hint)]
-    pub witness_sources: Table<WitnessSourceV1>,
+    pub output_intent_sources: Table<OutputIntentSourceV1>,
     #[table(max = OUTPUTS, hint)]
     pub intent_checks: Table<IntentCheckV1>,
     pub reserved: Reserved<8>,

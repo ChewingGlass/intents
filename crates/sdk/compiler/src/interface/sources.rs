@@ -1,10 +1,10 @@
 //! An interface's input sources (`DESIGN.md`, 4.21): the read interfaces that a client runs before it
 //! plans, and for each input a read's output, a default, or a fresh key. An intent
-//! output takes its witness from a read's `intent` output, whose intent check names the rent payer.
+//! output takes its output intent from a read's `intent` output, whose intent check names the rent payer.
 
 use intents_spec::wire::DocumentIdV1;
 use intents_spec::{BaseType, Index, InputSource, InputTable, Interface, ValueRef, ValueType};
-use intents_spec::{DocumentRefV1, InterfaceReadV1, LiteralV1, ReadInputV1, SourcedInputV1, WitnessSourceV1};
+use intents_spec::{DocumentRefV1, InterfaceReadV1, LiteralV1, OutputIntentSourceV1, ReadInputV1, SourcedInputV1};
 
 use crate::catalog::Catalog;
 use crate::diagnostic::{Code, Diagnostic};
@@ -43,7 +43,7 @@ pub(super) struct SourceTables {
     pub(super) read_inputs: Vec<ReadInputV1>,
     pub(super) input_sources: Vec<SourcedInputV1>,
     pub(super) literals: Vec<LiteralV1>,
-    pub(super) witness_sources: Vec<WitnessSourceV1>,
+    pub(super) output_intent_sources: Vec<OutputIntentSourceV1>,
 }
 
 /// `"from"`, `"default"`, or `"new": true`, at most one of them.
@@ -99,30 +99,30 @@ impl Build {
         }
 
         for (draft, output) in outputs.iter().zip(0u8..) {
-            let Some(from) = &draft.witness else { continue };
+            let Some(from) = &draft.output_intent else { continue };
 
-            if let Some(source) = self.witness_source(draft, output, from, &resolved) {
-                tables.witness_sources.push(source);
+            if let Some(source) = self.output_intent_source(draft, output, from, &resolved) {
+                tables.output_intent_sources.push(source);
             }
         }
 
         tables
     }
 
-    /// An intent output's witness is a read's `intent` output, which states the account that pays
-    /// the witness's rent in its intent check.
-    fn witness_source(
+    /// An intent output's output intent is a read's `intent` output, which states the account that pays
+    /// the output intent's rent in its intent check.
+    fn output_intent_source(
         &mut self,
         draft: &OutputDraft<'_>,
         output: u8,
         from: &Node<'_>,
         reads: &[ResolvedRead<'_>],
-    ) -> Option<WitnessSourceV1> {
+    ) -> Option<OutputIntentSourceV1> {
         if draft.field.shape.value_type != (ValueType { base: BaseType::Intent, array: false }) {
             self.sink.push(Diagnostic::new(
                 Code::InvalidValue,
                 &from.pointer,
-                "only an `intent` output takes a witness",
+                "only an `intent` output takes an output intent",
             ));
             return None;
         }
@@ -142,7 +142,7 @@ impl Build {
             return None;
         }
 
-        Some(WitnessSourceV1 { output: Index::new(output), read: Index::new(intent.read), intent: intent.output })
+        Some(OutputIntentSourceV1 { output: Index::new(output), read: Index::new(intent.read), intent: intent.output })
     }
 
     fn reads<'c>(

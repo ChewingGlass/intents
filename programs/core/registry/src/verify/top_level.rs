@@ -14,7 +14,7 @@
 //!
 //! The outputs and the counts of the layout are what a signer reads to render the message and to
 //! find the segment, so `begin_intent` refuses any that differ from what it derives. An intent
-//! output also needs its witness ([`super::nested`]), whose accounts end the accounts.
+//! output also needs its output intent ([`super::nested`]), whose accounts end the accounts.
 
 use alloc::vec::Vec;
 
@@ -28,7 +28,7 @@ use crate::intent_args::AccountCount;
 use crate::state::scratch::{NewScratch, PdaScratch, ScratchContents};
 use crate::verify::chain::PassedAccounts;
 use crate::verify::guards::{check_guarded, SegmentGuards};
-use crate::verify::nested::{UncheckedOutputs, Witnesses};
+use crate::verify::nested::{NestedIntentAccounts, UncheckedOutputs};
 use crate::verify::position::{self, BuiltSpan};
 use crate::verify::program_recipe::BuilderApproval;
 use crate::verify::registry::{ApprovedRecipe, ApprovedVersions, StatedBumps};
@@ -43,7 +43,7 @@ pub fn begin_intent(
     passed: &[AccountView],
     args: BeginIntentArgs<'_>,
 ) -> Result<()> {
-    let witnesses = Witnesses::split(passed, args.nested, args.builder_program_data, None)?;
+    let nested = NestedIntentAccounts::split(passed, args.nested, args.builder_program_data, None)?;
     position::check_top_level(&accounts.instructions)?;
     check_unexpired(args.layout.expires_at)?;
     let options = check_options(args.intent)?;
@@ -53,15 +53,15 @@ pub fn begin_intent(
     let bumps = StatedBumps { implementation: args.bumps, builder: args.builder_bumps };
     let ApprovedRecipe { mut recipe, pin } = versions.recipe(args.intent, payers.borrow(), bumps)?;
 
-    let own = OwnAccounts::split(witnesses.own, args.layout.guarded_accounts)?;
+    let own = OwnAccounts::split(nested.own, args.layout.guarded_accounts)?;
     let chain = PassedAccounts::borrow(own.chain)?;
     resolve(&mut recipe, &chain)?;
 
     let segment = TopLevelSegment { accounts, args: &args, options, recipe: &recipe, guarded: own.guarded };
-    let approval = BuilderApproval { pin, program_data: witnesses.program_data };
-    let guards = segment.check(&chain, approval, &witnesses.stated_build)?;
-    witnesses.check_stated(&recipe, StatedText::Skipped)?;
-    witnesses.check(&recipe, args.outputs, &[], UncheckedOutputs::Allowed)?;
+    let approval = BuilderApproval { pin, program_data: nested.program_data };
+    let guards = segment.check(&chain, approval, &nested.stated_build)?;
+    nested.check_stated(&recipe, StatedText::Skipped)?;
+    nested.check_output_intents(&recipe, args.outputs, &[], UncheckedOutputs::Allowed)?;
 
     // The System program writes the fee payer, which the implementation's table can hold.
     drop(chain);

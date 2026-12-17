@@ -118,7 +118,7 @@ pub(crate) fn intent_source(expected: &Value) -> Result<Value, String> {
     let mut command = expected.as_object().cloned().ok_or("the request has no intent")?;
     command.insert("spec".to_owned(), json!("intents@1"));
     command.insert("kind".to_owned(), json!("intent"));
-    command.remove("witnesses");
+    command.remove("outputIntents");
 
     Ok(Value::Object(command))
 }

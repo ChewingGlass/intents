@@ -90,7 +90,7 @@ fn the_interface_accessors_stay_inside_the_bytes() {
     check(interface.reads(), &bytes);
     check(interface.read_inputs(&read), &bytes);
     check(interface.keywords(), &bytes);
-    check(interface.witness_sources(), &bytes);
+    check(interface.output_intent_sources(), &bytes);
     check(interface.intent_checks(), &bytes);
     check(interface.text(Text::from_bytes(kani::any())), &bytes);
 }

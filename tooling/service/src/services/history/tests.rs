@@ -207,7 +207,7 @@ fn a_call_that_needs_more_reads_to_drop_its_labels_is_an_error() {
 }
 
 /// The stored check of an executed proposal prints the transfer with the labels of the wallet's
-/// text, whose witness holds the same intent. It drops them when the wallet's labels are unproven.
+/// text, whose output intent holds the same intent. It drops them when the wallet's labels are unproven.
 #[test]
 fn a_nested_intent_prints_the_labels_of_its_parents_text_only_when_they_are_proven() {
     let read = vector_execute();

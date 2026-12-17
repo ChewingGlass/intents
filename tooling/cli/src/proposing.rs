@@ -34,7 +34,7 @@ pub struct Proposer<'a> {
 
 impl Proposer<'_> {
     /// Proposes `intent` at the multisig's next index, with the vault as its signer. The vote's
-    /// witness is the proposed intent, which the vault pays for.
+    /// output intent is the proposed intent, which the vault pays for.
     pub fn propose(&self, intent: &RegistryIntent) -> Result<(), String> {
         let registry = self.actor.action(intent.interface)?;
         let vault = Value::from(base58(&self.multisig.vault));
@@ -54,16 +54,16 @@ impl Proposer<'_> {
             return Ok(());
         }
 
-        let mut witness = stated;
+        let mut output_intent = stated;
 
-        if let Some(fields) = witness.as_object_mut() {
+        if let Some(fields) = output_intent.as_object_mut() {
             fields.insert("rentPayer".to_owned(), vault);
         }
 
         for vote in ["multisig.approve", "multisig.execute"] {
             let action = self.actor.action(vote)?;
             let intent = self.actor.intent(&action, self.inputs(&[("transactionIndex", index.clone())]))?;
-            let sent = self.actor.send(intent, core::slice::from_ref(&witness), &[])?;
+            let sent = self.actor.send(intent, core::slice::from_ref(&output_intent), &[])?;
             println!("  {vote}: {}", sent.signature);
         }
 

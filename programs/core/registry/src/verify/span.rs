@@ -1,6 +1,6 @@
 //! The instructions that a begin call checks, read once into one shape. `begin_intent` reads them
 //! from the instructions sysvar, where each role is the account's role in the whole transaction.
-//! `begin_inner_intent` and a witness read them from `IndexedInstructions`, where each role is the
+//! `begin_inner_intent` and an output intent read them from `IndexedInstructions`, where each role is the
 //! role that the caller runs the instruction with. Each rule that differs between the three is a
 //! `match` on [`SpanKind`].
 
@@ -110,8 +110,8 @@ pub enum SpanKind<'r> {
     TopLevel { builder_roles: &'r [BuilderRole], assertions: bool },
     /// `begin_inner_intent`. The caller runs each instruction with the roles of the span.
     Inner,
-    /// A witness of an intent output, whose instructions a multisig runs later.
-    Witness,
+    /// An output intent of an intent output, whose instructions a multisig runs later.
+    OutputIntent,
 }
 
 impl SpanKind<'_> {
@@ -120,22 +120,22 @@ impl SpanKind<'_> {
     pub fn compares_roles(self) -> bool {
         match self {
             SpanKind::TopLevel { .. } => false,
-            SpanKind::Inner | SpanKind::Witness => true,
+            SpanKind::Inner | SpanKind::OutputIntent => true,
         }
     }
 
-    /// A multisig holds no key of a builder's signer, so a witness's builder can have none.
+    /// A multisig holds no key of a builder's signer, so an output intent's builder can have none.
     fn allows_builder_signers(self) -> bool {
         match self {
             SpanKind::TopLevel { .. } | SpanKind::Inner => true,
-            SpanKind::Witness => false,
+            SpanKind::OutputIntent => false,
         }
     }
 
     fn refuses_reads(self) -> bool {
         match self {
             SpanKind::TopLevel { .. } | SpanKind::Inner => true,
-            SpanKind::Witness => false,
+            SpanKind::OutputIntent => false,
         }
     }
 
@@ -144,7 +144,7 @@ impl SpanKind<'_> {
     fn section_roles(self, span: &[SpanInstruction<'_>]) -> Result<Vec<Meta>> {
         match self {
             SpanKind::TopLevel { builder_roles, .. } => with_roles(span, builder_roles),
-            SpanKind::Inner | SpanKind::Witness => Ok(roles(span)),
+            SpanKind::Inner | SpanKind::OutputIntent => Ok(roles(span)),
         }
     }
 }
@@ -179,7 +179,7 @@ impl SpanCheck<'_, '_> {
             RecipeKind::Program => self.check_program(span, kind),
             RecipeKind::Remote | RecipeKind::Shielded => match kind {
                 SpanKind::TopLevel { builder_roles, assertions } => self.check_remote(span, builder_roles, assertions),
-                SpanKind::Inner | SpanKind::Witness => Err(RegistryError::WrongRecipeKind.into()),
+                SpanKind::Inner | SpanKind::OutputIntent => Err(RegistryError::WrongRecipeKind.into()),
             },
             RecipeKind::RemoteTransaction | RecipeKind::Read | RecipeKind::RemoteOutputs => {
                 Err(RegistryError::WrongRecipeKind.into())
@@ -190,7 +190,7 @@ impl SpanCheck<'_, '_> {
     fn check_static(&self, span: &[SpanInstruction<'_>], kind: SpanKind<'_>) -> Result<CheckedSpan> {
         let roles_claimed = match kind {
             SpanKind::TopLevel { builder_roles, .. } => !builder_roles.is_empty(),
-            SpanKind::Inner | SpanKind::Witness => false,
+            SpanKind::Inner | SpanKind::OutputIntent => false,
         };
         require!(!roles_claimed, RegistryError::WrongBuilderRoles);
         require!(static_recipe::outputs(self.recipe)? == self.outputs, RegistryError::WrongOutputs);
@@ -374,14 +374,14 @@ mod tests {
     fn only_the_top_level_skips_the_role_compare() {
         assert!(!TOP_LEVEL.compares_roles());
         assert!(SpanKind::Inner.compares_roles());
-        assert!(SpanKind::Witness.compares_roles());
+        assert!(SpanKind::OutputIntent.compares_roles());
     }
 
     #[test]
-    fn a_witness_refuses_a_builder_signer() {
+    fn a_output_intent_refuses_a_builder_signer() {
         assert!(TOP_LEVEL.allows_builder_signers());
         assert!(SpanKind::Inner.allows_builder_signers());
-        assert!(!SpanKind::Witness.allows_builder_signers());
+        assert!(!SpanKind::OutputIntent.allows_builder_signers());
     }
 
     /// At the top level the section takes the caller's claim, which the builder's hash then proves,
@@ -392,7 +392,7 @@ mod tests {
         let claimed = TOP_LEVEL.section_roles(&span).unwrap();
         assert_eq!(claimed, [Meta { address: VAULT, role: AccountRole::Readonly }]);
 
-        for kind in [SpanKind::Inner, SpanKind::Witness] {
+        for kind in [SpanKind::Inner, SpanKind::OutputIntent] {
             assert_eq!(kind.section_roles(&span).unwrap(), roles(&span));
         }
 

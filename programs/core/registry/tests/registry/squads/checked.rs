@@ -93,7 +93,7 @@ fn borsh_vec(bytes: &[u8]) -> Option<(&[u8], &[u8])> {
     rest.split_at_checked(usize::try_from(u32::from_le_bytes(*len)).ok()?)
 }
 
-/// The intent that the stored transaction at `index` holds for a vote's witness.
+/// The intent that the stored transaction at `index` holds for a vote's output intent.
 pub(super) fn stored_intent(setup: &Setup, index: u64) -> Result<Vec<u8>, Failure> {
     Ok(stored_read(setup, index)?.intent)
 }
@@ -113,8 +113,8 @@ fn a_vote_says_that_the_registry_checks_a_proposed_transaction_when_it_runs() {
     let (mut setup, member) = keypair_setup(ALL_PERMISSIONS).unwrap();
     proposed(&mut setup, &member).unwrap();
 
-    let witness = witness_documents(&setup, Transfer::Static, SOL).unwrap();
-    assert_eq!(stored_intent(&setup, NEXT_INDEX).unwrap(), witness.intent);
+    let output_intent = output_intent_documents(&setup, Transfer::Static, SOL).unwrap();
+    assert_eq!(stored_intent(&setup, NEXT_INDEX).unwrap(), output_intent.intent);
 
     let vote = vote_plan(&setup, Vote::Approve, NEXT_INDEX, &member.pubkey()).unwrap();
     let expected = setup.transfer_block(CHECKED);
@@ -133,12 +133,12 @@ fn the_read_tells_whether_the_stated_intent_builds_the_stored_instructions() {
     let message = message.at_index(NEXT_INDEX + 1, &setup).unwrap();
     store_and_approve(&mut setup, NEXT_INDEX + 1, &message).unwrap();
 
-    let witness = witness_documents(&setup, Transfer::Static, SOL).unwrap();
+    let output_intent = output_intent_documents(&setup, Transfer::Static, SOL).unwrap();
     let builds = |index: u64| {
         let read = stored_read(&setup, index).unwrap();
-        assert_eq!(read.intent, witness.intent);
+        assert_eq!(read.intent, output_intent.intent);
         assert_eq!(read.rent_payer, spec_address(&setup.vault));
-        let stated = witness.as_witness(read.rent_payer);
+        let stated = output_intent.as_output_intent(read.rent_payer);
 
         intents_program_testing::check_stated(
             &setup.svm,

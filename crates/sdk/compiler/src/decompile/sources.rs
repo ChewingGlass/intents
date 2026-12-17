@@ -75,7 +75,7 @@ pub(super) fn input_source(
     }))
 }
 
-/// The outputs that an `intent` output names: the read output that fills its witness, as
+/// The outputs that an `intent` output names: the read output that fills its output intent, as
 /// `{reads.<read>.outputs.<output>}` under `from`, or a read's own outputs that state what it builds
 /// and who pays its rent, as `{outputs.<output>}` under `builds` and `rentPayer`.
 pub(super) struct OutputReferences {
@@ -84,11 +84,11 @@ pub(super) struct OutputReferences {
     pub(super) rent_payer: Option<String>,
 }
 
-pub(super) fn witness_source(
+pub(super) fn output_intent_source(
     interface: &Interface<'_>,
     output: u8,
 ) -> Result<Option<OutputReferences>, DecompileError> {
-    let Some(source) = interface.witness_source(intents_spec::Index::new(output))? else { return Ok(None) };
+    let Some(source) = interface.output_intent_source(intents_spec::Index::new(output))? else { return Ok(None) };
     let read = interface.reads()?.get(usize::from(source.read)).ok_or(SpecError::BadIndex)?;
     let read_name = utf8(interface.text(read.name)?)?;
     let intent = format!("{{reads.{read_name}.outputs.{}}}", utf8(interface.text(source.intent)?)?);

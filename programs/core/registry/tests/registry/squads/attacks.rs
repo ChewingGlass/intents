@@ -3,7 +3,7 @@
 //!
 //! | Shape | Refused by |
 //! | :-- | :-- |
-//! | A witness builds the instructions but is not what the checks verify | `begin_intent` of the vote |
+//! | An output intent builds the instructions but is not what the checks verify | `begin_intent` of the vote |
 //! | The stored message raises a write that no check states | the vote, the registry's guards |
 
 use anchor_v2_testing::{Keypair, Signer};
@@ -35,18 +35,19 @@ fn proposed_transfer(setup: &mut Setup, member: &Keypair, amount: u64) -> Result
 }
 
 /// The overdrawn transfer of 1 SOL builds the same instructions as the stored transfer of 2 SOL, and
-/// a vote names it as the witness in place of the stored check's intent. `begin_intent` refuses
+/// a vote names it as the output intent in place of the stored check's intent. `begin_intent` refuses
 /// it, because the vote's output binds what the check verifies.
 #[test]
-fn a_witness_that_builds_the_instructions_is_not_what_the_check_verifies() {
+fn a_output_intent_that_builds_the_instructions_is_not_what_the_check_verifies() {
     let (mut setup, member) = keypair_setup(ALL_PERMISSIONS).unwrap();
     proposed_transfer(&mut setup, &member, 2 * SOL).unwrap();
-    let honest = witness_documents(&setup, Transfer::Static, 2 * SOL).unwrap();
-    let swapped = witness_documents(&setup, Transfer::Overdrawn, SOL).unwrap();
+    let honest = output_intent_documents(&setup, Transfer::Static, 2 * SOL).unwrap();
+    let swapped = output_intent_documents(&setup, Transfer::Overdrawn, SOL).unwrap();
     assert_eq!(honest.intent.len(), swapped.intent.len());
 
     let documents = vote_documents(&setup, Vote::Approve, NEXT_INDEX, &member.pubkey()).unwrap();
-    let mut plan = prepare_for_voter(&setup, &documents, &[honest.as_witness(spec_address(&setup.vault))]).unwrap();
+    let mut plan =
+        prepare_for_voter(&setup, &documents, &[honest.as_output_intent(spec_address(&setup.vault))]).unwrap();
     let id = |intent: &[u8]| *Intent::parse(intent).unwrap().implementation();
     let [honest_id, swapped_id] = [id(&honest.intent), id(&swapped.intent)];
     let renamed = [
@@ -71,11 +72,11 @@ fn a_witness_that_builds_the_instructions_is_not_what_the_check_verifies() {
     }
 
     let failed = send_plan(&mut setup.svm, &plan, &[&member]).unwrap_err();
-    assert!(failed.is(registry::RegistryError::WitnessDiffers) && failed_in(&failed, &registry::ID), "{failed}");
+    assert!(failed.is(registry::RegistryError::OutputIntentDiffers) && failed_in(&failed, &registry::ID), "{failed}");
 }
 
 /// A token transfer from the vault to `to`, whose token account exists, as a proposal's stated
-/// intent or as a vote's witness.
+/// intent or as a vote's output intent.
 fn token_transfer_inputs(setup: &mut Setup) -> Result<String, Failure> {
     let (vault, to, mint) = (setup.vault, setup.to, Address::new_unique());
     set_mint(&mut setup.svm, &mint, 6)?;
@@ -87,7 +88,7 @@ fn token_transfer_inputs(setup: &mut Setup) -> Result<String, Failure> {
 
 /// A member stores a proposed token transfer with the recipient's wallet made writable in the
 /// message, which the transfer names readonly, so Squads runs the transfer with it writable. The
-/// vote binds the message's roles, so no witness matches it, and the registry guards the raised
+/// vote binds the message's roles, so no output intent matches it, and the registry guards the raised
 /// write, which the stored check's guarded accounts leave out.
 #[test]
 fn a_stored_message_raises_a_write_that_no_check_states() {
@@ -109,21 +110,21 @@ fn a_stored_message_raises_a_write_that_no_check_states() {
     key.role = AccountRole::Writable;
     store_and_approve(&mut setup, index, &raised).unwrap();
 
-    let witness = format!(
+    let output_intent = format!(
         r#"{{ "spec": "intents@1", "kind": "intent", "interface": "chewing.glass/token.transfer@^1",
              "implementation": "chewing.glass/splToken.transfer@^1", "inputs": {inputs} }}"#
     );
-    let witness = compile(
+    let output_intent = compile(
         &setup.organization,
         definitions::TOKEN_TRANSFER,
         definitions::SPL_TOKEN_TRANSFER,
-        &witness,
+        &output_intent,
         &setup.vault,
     )
     .unwrap();
     let documents = vote_documents(&setup, Vote::Execute, index, &member.pubkey()).unwrap();
-    let vote = prepare_for_voter(&setup, &documents, &[witness.as_witness(spec_address(&setup.vault))]);
-    assert!(vote.is_err_and(|failed| failed.to_string().contains("WitnessDiffers")));
+    let vote = prepare_for_voter(&setup, &documents, &[output_intent.as_output_intent(spec_address(&setup.vault))]);
+    assert!(vote.is_err_and(|failed| failed.to_string().contains("OutputIntentDiffers")));
 
     let failed = execute_directly(&mut setup, index, &raised, &member).unwrap_err();
     assert!(failed.is(registry::RegistryError::WrongGuardedAccounts) && failed_in(&failed, &registry::ID), "{failed}");

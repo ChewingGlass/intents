@@ -41,7 +41,7 @@ impl<'a> SegmentPlanner<'a> {
         Ok(Self {
             recipe,
             intent: documents.intent,
-            witnesses: documents.witnesses,
+            output_intents: documents.output_intents,
             digests,
             priority_fee_lamports,
             funder,
@@ -63,7 +63,9 @@ impl<'a> SegmentPlanner<'a> {
             State::Stating(stating) => self.plan_stated_build(*stating, earlier),
             State::Building => self.simulate_builder(earlier),
             State::Built(built) => self.simulate_segment(*built, earlier),
-            State::Witnessing(witnessing) => self.plan_witness(*witnessing, earlier),
+            State::OutputIntentPlanning(output_intent_planning) => {
+                self.plan_output_intent(*output_intent_planning, earlier)
+            }
             State::Planned(segment) => Ok(SegmentStep::Planned(segment)),
             awaiting @ (State::AwaitingBuilder { .. }
             | State::AwaitingChecks(_)
@@ -86,9 +88,9 @@ impl<'a> SegmentPlanner<'a> {
 
                 Ok(())
             }
-            State::Witnessing(mut witnessing) => {
-                witnessing.current.simulated(result)?;
-                self.state = State::Witnessing(witnessing);
+            State::OutputIntentPlanning(mut output_intent_planning) => {
+                output_intent_planning.current.simulated(result)?;
+                self.state = State::OutputIntentPlanning(output_intent_planning);
                 Ok(())
             }
             other @ (State::Resolving
@@ -141,7 +143,7 @@ impl<'a> SegmentPlanner<'a> {
             | State::Building
             | State::AwaitingBuilder { .. }
             | State::Built(_)
-            | State::Witnessing(_)
+            | State::OutputIntentPlanning(_)
             | State::AwaitingChecks(_)
             | State::Planned(_)
             | State::Finished) => {

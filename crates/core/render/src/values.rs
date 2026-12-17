@@ -36,8 +36,8 @@ pub struct Values<'r, 'a, C> {
     pub chain: &'r C,
     /// The interface's outputs, in order, in borsh.
     pub outputs: &'r [u8],
-    /// The nested text of each intent output's witness ([`crate::MessagePart::nested_text`]), in
-    /// the order of the outputs. The caller checked each witness against its output first.
+    /// The nested text of each intent output's output intent ([`crate::MessagePart::nested_text`]), in
+    /// the order of the outputs. The caller checked each output intent against its output first.
     pub intents: &'r [String],
     /// The nested text of the stated intent input, which [`crate::stated_intent_message`] renders.
     pub stated_intent: Option<&'r str>,
@@ -46,7 +46,7 @@ pub struct Values<'r, 'a, C> {
 }
 
 impl<'r, 'a, C> Values<'r, 'a, C> {
-    /// The values of `recipe` on `chain`, with no outputs, intent witnesses, stated intent, or names.
+    /// The values of `recipe` on `chain`, with no outputs, intent output intents, stated intent, or names.
     pub fn new(recipe: &'r Recipe<'a>, chain: &'r C) -> Self {
         Self { recipe, chain, outputs: &[], intents: &[], stated_intent: None, names: &[] }
     }
@@ -67,7 +67,7 @@ impl<'r, C: Chain> Values<'r, '_, C> {
         let value_type = input.value_type()?;
 
         if value_type.base == BaseType::StatedIntent {
-            let message = self.stated_intent.ok_or(RenderError::NoWitness)?;
+            let message = self.stated_intent.ok_or(RenderError::NoNestedIntent)?;
 
             return Ok(Typed { value: Value::Text(message), base: BaseType::StatedIntent, decimals: None });
         }
@@ -78,7 +78,7 @@ impl<'r, C: Chain> Values<'r, '_, C> {
         Ok(Typed { value, base: value_type.base, decimals })
     }
 
-    /// An intent output reads as its witness's message.
+    /// An intent output reads as its output intent's message.
     pub fn output(&self, index: Index<Outputs>) -> Result<Typed<'r>, RenderError> {
         let mut reader = Reader(self.outputs);
         let mut intents = self.intents.iter();
@@ -91,13 +91,13 @@ impl<'r, C: Chain> Values<'r, '_, C> {
             reader.read(value_type, output.optional())?;
 
             if value_type.base == BaseType::Intent {
-                intents.next().ok_or(RenderError::NoWitness)?;
+                intents.next().ok_or(RenderError::NoNestedIntent)?;
             }
         }
 
         let value_type = output.value_type()?;
         let value = match (reader.read(value_type, output.optional())?, value_type.base) {
-            (_, BaseType::Intent) => Value::Text(intents.next().ok_or(RenderError::NoWitness)?),
+            (_, BaseType::Intent) => Value::Text(intents.next().ok_or(RenderError::NoNestedIntent)?),
             (value, _) => value,
         };
         let decimals = self.unit_decimals(output.amount_mint()?)?;
@@ -115,10 +115,10 @@ impl<'r, C: Chain> Values<'r, '_, C> {
             ValueRef::Address(address) => Value::Address(*self.recipe.interface().entry(address)?),
             ValueRef::ImplementationAddress(address) => Value::Address(*self.recipe.implementation().entry(address)?),
             ValueRef::IntentInterface(_) => {
-                Value::Address(self.recipe.stated_intent()?.ok_or(RenderError::NoWitness)?.versions.interface)
+                Value::Address(self.recipe.stated_intent()?.ok_or(RenderError::NoNestedIntent)?.versions.interface)
             }
             ValueRef::IntentImplementation(_) => {
-                Value::Address(self.recipe.stated_intent()?.ok_or(RenderError::NoWitness)?.versions.implementation)
+                Value::Address(self.recipe.stated_intent()?.ok_or(RenderError::NoNestedIntent)?.versions.implementation)
             }
             ValueRef::None(_)
             | ValueRef::Literal(_)
@@ -276,7 +276,7 @@ impl<'r, C: Chain> Values<'r, '_, C> {
     }
 }
 
-/// The value of each intent output, in order: the SHA-256 that its witness must match. The outputs
+/// The value of each intent output, in order: the SHA-256 that its output intent must match. The outputs
 /// are borsh, so the reader walks every output to find them.
 pub fn intent_outputs(recipe: &Recipe<'_>, outputs: &[u8]) -> Result<Vec<[u8; 32]>, RenderError> {
     let mut reader = Reader(outputs);

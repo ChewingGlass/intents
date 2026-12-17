@@ -69,15 +69,15 @@ fn a_proposal_signature_does_not_authorize_a_lookalike_transfer() {
 }
 
 /// The stored transaction holds the check of `system.token.transfer`, so the lookalike builds the
-/// same instructions and is no witness. The planner refuses it, and the honest witness lands.
+/// same instructions and is no output intent. The planner refuses it, and the honest output intent lands.
 #[test]
-fn a_stored_check_refuses_a_lookalike_witness() {
+fn a_stored_check_refuses_a_lookalike_output_intent() {
     let mut member = Member::with_permissions(Scoping::Open, INITIATE | VOTE).unwrap();
     member.propose(NEXT_INDEX).unwrap();
     let fee_payer = member.payer().pubkey();
 
     let refused = vote_plan_of(&member.squads, Vote::Approve, NEXT_INDEX, &fee_payer, Transfer::Lookalike);
-    assert!(refused.is_err_and(|failed| failed.error.contains("WitnessDiffers")));
+    assert!(refused.is_err_and(|failed| failed.error.contains("OutputIntentDiffers")));
     assert_ne!(proposal_status(&member.squads, NEXT_INDEX), Some(APPROVED));
 
     let honest = vote_plan_of(&member.squads, Vote::Approve, NEXT_INDEX, &fee_payer, Transfer::Static).unwrap();
@@ -85,10 +85,10 @@ fn a_stored_check_refuses_a_lookalike_witness() {
     assert_eq!(proposal_status(&member.squads, NEXT_INDEX), Some(APPROVED));
 }
 
-/// A keypair member's plan of the lookalike lands, so the lookalike is a valid witness and only the
+/// A keypair member's plan of the lookalike lands, so the lookalike is a valid output intent and only the
 /// text tells the two apart.
 #[test]
-fn a_member_approves_with_a_lookalike_witness() {
+fn a_member_approves_with_a_lookalike_output_intent() {
     let (mut setup, voter) = keypair_setup(VOTE).unwrap();
     let plan = vote_plan_of(&setup, Vote::Approve, TRANSACTION_INDEX, &voter.pubkey(), Transfer::Lookalike).unwrap();
     assert!(plan.message.contains(LOOKALIKE_TRANSFER_ID), "{}", plan.message);

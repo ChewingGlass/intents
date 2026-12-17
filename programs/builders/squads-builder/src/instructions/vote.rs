@@ -1,7 +1,7 @@
 //! A vote on a stored transaction: an approval, a rejection, a cancellation or an execution. A vault
 //! transaction's vote outputs the transaction as an intent output (`intents_engine::intent_output`),
-//! which the registry checks the witness against, and what checks it when it runs. A transaction with
-//! stored checks binds its segments' instructions and the intent that each check verifies, so a witness
+//! which the registry checks the output intent against, and what checks it when it runs. A transaction with
+//! stored checks binds its segments' instructions and the intent that each check verifies, so an output intent
 //! matches only the intents that the execution checks. A config transaction's vote outputs the change in
 //! words. A rejection and a cancellation output nothing: each names the proposal by its multisig and
 //! index, and authorizes nothing that the transaction holds, so it reads neither kind of transaction.

@@ -1,6 +1,6 @@
 //! A Vector account's scope against real intents: a send, a paid send, a Squads vote and proposal,
-//! and a stated or witnessed flow. The registry checks every implementation version account that it
-//! reads, and a scoped account refuses a witness that nothing checks when it runs.
+//! and a stated intent or an output intent. The registry checks every implementation version account that it
+//! reads, and a scoped account refuses an output intent that nothing checks when it runs.
 
 use anchor_v2_testing::Signer;
 use core::num::NonZeroU64;
@@ -94,7 +94,7 @@ fn each_kind_of_entry_permits_the_send_and_another_entry_refuses_it() {
 fn a_version_account_that_the_registry_does_not_own_never_passes() {
     let in_scope = exact(TEST_BUILDER_TRANSFER);
     let mut member = scoped(VOTE, &[in_scope.as_str()]).unwrap();
-    let builder = witness_documents(&member.squads, Transfer::Builder, SOL).unwrap();
+    let builder = output_intent_documents(&member.squads, Transfer::Builder, SOL).unwrap();
     let builder_id = *Intent::parse(&builder.intent).unwrap().implementation();
     let builder_version = version_address(DocumentKind::Implementation, &builder_id).unwrap();
     let real = spec_address(&member.wallet.setup().published.accounts.implementation_version);
@@ -239,13 +239,18 @@ fn a_paused_stated_intent_stops_the_proposal() {
 
 const REJECT: &str = "interface:chewing.glass/multisig.reject@^1";
 
-/// The rejection by `setup.voter` of the transaction at `index`. It has no witness.
+/// The rejection by `setup.voter` of the transaction at `index`. It has no output intent.
 fn reject_plan(setup: &Setup, index: u64, fee_payer: &Address) -> Result<Plan, Failure> {
-    unwitnessed_vote_plan(setup, "reject", index, fee_payer)
+    without_output_intents_vote_plan(setup, "reject", index, fee_payer)
 }
 
 /// The vote `verb` by `setup.voter` on the transaction at `index`, which reads no stored intent.
-fn unwitnessed_vote_plan(setup: &Setup, verb: &str, index: u64, fee_payer: &Address) -> Result<Plan, Failure> {
+fn without_output_intents_vote_plan(
+    setup: &Setup,
+    verb: &str,
+    index: u64,
+    fee_payer: &Address,
+) -> Result<Plan, Failure> {
     let intent = format!(
         r#"{{ "spec": "intents@1", "kind": "intent", "interface": "chewing.glass/multisig.{verb}@^1",
              "implementation": "chewing.glass/squads.v4.{verb}@^1",
@@ -315,10 +320,10 @@ const CANCELLED: u8 = 6;
 fn a_scoped_member_cancels_an_approved_proposal() {
     let mut member = scoped(VOTE, &[CANCEL]).unwrap();
     let fee_payer = member.payer().pubkey();
-    assert!(unwitnessed_vote_plan(&member.squads, "cancel", TRANSACTION_INDEX, &fee_payer).is_err());
+    assert!(without_output_intents_vote_plan(&member.squads, "cancel", TRANSACTION_INDEX, &fee_payer).is_err());
 
     approve_as_proposer(&mut member.squads).unwrap();
-    let cancel = unwitnessed_vote_plan(&member.squads, "cancel", TRANSACTION_INDEX, &fee_payer).unwrap();
+    let cancel = without_output_intents_vote_plan(&member.squads, "cancel", TRANSACTION_INDEX, &fee_payer).unwrap();
     let setup = &member.squads;
     let cancels = format!("\ncancel tx {TRANSACTION_INDEX} of {} as {}", setup.multisig, setup.voter);
     assert!(member.text(&cancel).unwrap().contains(&cancels));

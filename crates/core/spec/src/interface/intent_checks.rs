@@ -1,7 +1,7 @@
 //! What a read's `intent` output must build (`DESIGN.md`, 4.20): a `bytes` output
 //! of the same read that holds the SHA-256 of the instructions in message form, and an address output
 //! that pays the intent's rent. A reader builds the stated intent with that payer and compares the
-//! hash. No check reads the declaration, because a vote builds its witness again.
+//! hash. No check reads the declaration, because a vote builds its output intent again.
 
 use crate::Entry;
 use bytemuck::{Pod, Zeroable};

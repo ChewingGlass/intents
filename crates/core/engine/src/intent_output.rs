@@ -1,6 +1,6 @@
 //! The value of an intent output (`DESIGN.md`, 4.7.1): what a stored transaction holds, and what
 //! checks it when it runs. A vote's builder computes it from the stored transaction, and the
-//! registry computes it from the witness. So a witness matches only when it names the instructions
+//! registry computes it from the output intent. So an output intent matches only when it names the instructions
 //! and the intents that the stored checks verify.
 //!
 //! allow-verbose: a vote's builder, the registry and the planner each build these bytes.

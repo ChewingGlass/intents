@@ -64,8 +64,8 @@ mod stated_check;
 mod transaction;
 mod verification;
 use verification as verifier;
+mod output_intent;
 mod verify;
-mod witness;
 
 #[cfg(test)]
 mod input_default_tests;
@@ -107,13 +107,13 @@ pub use shielded::{ShieldedCall, ShieldedCircuit, ShieldedLeg, ShieldedNote, Shi
 pub use simulation::{FixedMessage, ReturnData, Simulation, SimulationResult};
 pub use transaction::{estimated_fee, Budget, RequiredSignature, SignerRole, Transaction, COMPUTE_BUDGET_PROGRAM};
 pub use verifier::{
-    render_landed_call, render_legacy_landed_call, render_review_call, verify_transaction, verify_transaction_labeled,
-    verify_transaction_labeled_with_fee, witnessed_requests, CallAuthorization, LandedCall, LandedCallStep,
-    MovementDirection, RenderedCall, ReviewedMovement, VerifiedIntent, VerifiedTransaction, VerifyError, VerifyStep,
-    WitnessedRequest, LEGACY_REGISTRY_CALLS,
+    passed_output_intents, render_landed_call, render_legacy_landed_call, render_review_call, verify_transaction,
+    verify_transaction_labeled, verify_transaction_labeled_with_fee, CallAuthorization, LandedCall, LandedCallStep,
+    MovementDirection, PassedOutputIntent, RenderedCall, ReviewedMovement, VerifiedIntent, VerifiedTransaction,
+    VerifyError, VerifyStep, LEGACY_REGISTRY_CALLS,
 };
 
-pub use witness::IndexedInstructionsWriter;
+pub use output_intent::IndexedInstructionsWriter;
 
 /// The compiled documents of one intent.
 #[derive(Clone, Copy, Debug)]
@@ -122,13 +122,13 @@ pub struct IntentDocuments<'a> {
     pub implementation: &'a [u8],
     pub intent: &'a [u8],
     /// The intent that each intent output's accounts hold, in the order of the outputs.
-    pub witnesses: &'a [Witness<'a>],
+    pub output_intents: &'a [OutputIntent<'a>],
 }
 
 /// An intent that a recipe's accounts hold, such as a multisig's stored transaction, and the
 /// account that pays its rent when it runs.
 #[derive(Clone, Copy, Debug)]
-pub struct Witness<'a> {
+pub struct OutputIntent<'a> {
     pub interface: &'a [u8],
     pub implementation: &'a [u8],
     pub intent: &'a [u8],

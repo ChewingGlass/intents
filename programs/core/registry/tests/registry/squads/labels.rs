@@ -61,10 +61,10 @@ pub(super) fn write_book(
 /// The approve vote of the Vector account's vault, planned with `book` as the signer's book.
 fn labeled_vote(setup: &Setup, fee_payer: &Address, book: intents_spec::Address) -> Result<Plan, Failure> {
     let documents = vote_documents(setup, Vote::Approve, NEXT_INDEX, fee_payer)?;
-    let witness = witness_documents(setup, Transfer::Static, SOL)?;
-    let witnesses = [witness.as_witness(spec_address(&setup.vault))];
+    let output_intent = output_intent_documents(setup, Transfer::Static, SOL)?;
+    let output_intents = [output_intent.as_output_intent(spec_address(&setup.vault))];
     let request = PlanRequest {
-        intents: vec![IntentDocuments { witnesses: &witnesses, ..documents.as_intent() }],
+        intents: vec![IntentDocuments { output_intents: &output_intents, ..documents.as_intent() }],
         labels: Some(book),
         ..documents.request()
     };

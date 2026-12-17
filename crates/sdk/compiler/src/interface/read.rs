@@ -499,7 +499,7 @@ fn read_output<'v>(node: &Node<'v>, sink: &mut Sink) -> Option<OutputDraft<'v>> 
     let amount_unit = object.field("display").and_then(|display| read_display(&display, sink));
     let label_kind = object.field("labelKind").and_then(|kind| read_label_kind(&kind, sink));
     let optional = object.field("optional").and_then(|optional| optional.bool(sink)).unwrap_or(false);
-    let (witness, check) = match object.field("builds") {
+    let (output_intent, check) = match object.field("builds") {
         Some(builds) => (None, super::intent_checks::read_check(builds, object.field("rentPayer"), sink)),
         None => (object.field("from"), None),
     };
@@ -508,10 +508,10 @@ fn read_output<'v>(node: &Node<'v>, sink: &mut Sink) -> Option<OutputDraft<'v>> 
     let display = amount_unit.zip(name_node).map(|(unit, name)| AmountDisplay { name_pointer: name.pointer, unit });
     let field = Field { name: name?, shape: Shape { value_type: value_type?, optional } };
 
-    Some(OutputDraft { field, witness, check, display, label_kind })
+    Some(OutputDraft { field, output_intent, check, display, label_kind })
 }
 
-/// A read's `intent` output holds a stated intent's document, which a client takes as a witness.
+/// A read's `intent` output holds a stated intent's document, which a client takes as an output intent.
 fn read_output_type(draft: OutputDraft<'_>, read: bool) -> OutputDraft<'_> {
     let value_type = draft.field.shape.value_type;
 

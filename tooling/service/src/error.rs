@@ -158,13 +158,13 @@ impl From<PlanError> for ServiceError {
             | PlanError::ShieldedSpend
             | PlanError::ShieldedCircuit
             | PlanError::ShieldedNotAlone
-            | PlanError::NoWitness
-            | PlanError::WitnessDiffers
-            | PlanError::WitnessRecipe
+            | PlanError::NoNestedIntent
+            | PlanError::OutputIntentDiffers
+            | PlanError::OutputIntentRecipe
             | PlanError::NestedIntent
             | PlanError::StatedRecipe
             | PlanError::NotAVersion(_)
-            | PlanError::WitnessCount { .. }
+            | PlanError::OutputIntentCount { .. }
             | PlanError::RemoteTransaction(_)
             | PlanError::RemoteAnswerKind
             | PlanError::FrozenUnused

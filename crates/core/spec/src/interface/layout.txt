@@ -41,7 +41,7 @@
            4   2 value: Checked<ValueRef, 2>
  153   3 keywords: table of Text (4 bytes), max 8, hint
            0   4 raw: TextRefV1
- 156   3 witness_sources: table of WitnessSourceV1 (6 bytes), max 32, hint
+ 156   3 output_intent_sources: table of OutputIntentSourceV1 (6 bytes), max 32, hint
            0   1 output: Index<Outputs>
            1   1 read: Index<Reads>
            2   4 intent: Text

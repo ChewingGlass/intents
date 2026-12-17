@@ -1,7 +1,7 @@
 //! `chewing.glass/squads.v4.approve` and `chewing.glass/squads.v4.execute` against the mainnet Squads v4
 //! program: a member votes for or executes a vault transaction, and `begin_intent` proves that the
 //! transaction is the intent in the message. The vault transaction sends SOL from the vault, and its
-//! witness is `chewing.glass/system.token.transfer`. The member is a keypair, or a Vector account whose owner
+//! output intent is `chewing.glass/system.token.transfer`. The member is a keypair, or a Vector account whose owner
 //! signs the text.
 
 mod administration;
@@ -90,14 +90,14 @@ impl Setup {
     }
 }
 
-/// Plans `documents` for the voter, with each witness.
+/// Plans `documents` for the voter, with each output intent.
 fn prepare_for_voter(
     setup: &Setup,
     documents: &Documents,
-    witnesses: &[intents_planner::Witness<'_>],
+    output_intents: &[intents_planner::OutputIntent<'_>],
 ) -> Result<Plan, Failure> {
     let request = intents_planner::PlanRequest {
-        intents: vec![intents_planner::IntentDocuments { witnesses, ..documents.as_intent() }],
+        intents: vec![intents_planner::IntentDocuments { output_intents, ..documents.as_intent() }],
         ..documents.request()
     };
 
@@ -427,13 +427,13 @@ fn vote_documents(setup: &Setup, vote: Vote, index: u64, fee_payer: &Address) ->
     compile(&setup.organization, vote.interface(), vote.implementation(), &intent, fee_payer)
 }
 
-/// The plan of `vote` on the transaction at `index`, with the transfer of 1 SOL as its witness.
+/// The plan of `vote` on the transaction at `index`, with the transfer of 1 SOL as its output intent.
 fn vote_plan(setup: &Setup, vote: Vote, index: u64, fee_payer: &Address) -> Result<Plan, Failure> {
     vote_plan_of(setup, vote, index, fee_payer, Transfer::Static)
 }
 
 /// The plan of `vote` on the transaction at `index`, with the transfer that `transfer` builds as its
-/// witness.
+/// output intent.
 fn vote_plan_of(
     setup: &Setup,
     vote: Vote,
@@ -442,9 +442,9 @@ fn vote_plan_of(
     transfer: Transfer,
 ) -> Result<Plan, Failure> {
     let documents = vote_documents(setup, vote, index, fee_payer)?;
-    let witness = witness_documents(setup, transfer, SOL)?;
+    let output_intent = output_intent_documents(setup, transfer, SOL)?;
 
-    prepare_for_voter(setup, &documents, &[witness.as_witness(spec_address(&setup.vault))])
+    prepare_for_voter(setup, &documents, &[output_intent.as_output_intent(spec_address(&setup.vault))])
 }
 
 /// The proposer approves the proposal itself, which meets the threshold of 1.
@@ -457,8 +457,8 @@ fn approve_as_proposer(setup: &mut Setup) -> Result<(), Failure> {
     send(&mut setup.svm, &proposer, &[approve], &[&proposer])
 }
 
-/// A SOL transfer of `amount` from the vault, as the witness of the vote's output.
-fn witness_documents(setup: &Setup, transfer: Transfer, amount: u64) -> Result<Documents, Failure> {
+/// A SOL transfer of `amount` from the vault, as the output intent of the vote's output.
+fn output_intent_documents(setup: &Setup, transfer: Transfer, amount: u64) -> Result<Documents, Failure> {
     let intent = format!(
         r#"{{
   "spec": "intents@1",

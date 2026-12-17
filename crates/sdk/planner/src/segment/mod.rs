@@ -13,12 +13,12 @@ use intents_spec::Address;
 
 use crate::labels::PlannedLabels;
 use crate::onchain::OnchainChecks;
+use crate::output_intent::OutputIntentPlanner;
 use crate::plan::{Built, PlannedIntent};
 use crate::remote::RemoteCall;
 use crate::shielded::{ShieldedCall, ShieldedSpend};
 use crate::stated_build::StatedBuildPlanner;
-use crate::witness::WitnessPlanner;
-use crate::{Account, Digests, FrozenTransaction, Instruction, RequiredSignature, Simulation, Witness};
+use crate::{Account, Digests, FrozenTransaction, Instruction, OutputIntent, RequiredSignature, Simulation};
 use intents_render::MessagePart;
 
 /// A builder asks for accounts in at most 4 rounds.
@@ -76,7 +76,7 @@ pub(crate) struct SegmentPlace<'a> {
 pub(crate) struct SegmentPlanner<'a> {
     recipe: Recipe<'a>,
     intent: &'a [u8],
-    witnesses: &'a [Witness<'a>],
+    output_intents: &'a [OutputIntent<'a>],
     digests: Digests,
     priority_fee_lamports: u64,
     /// The account that pays a builder simulation's fee and scratch rent.
@@ -112,16 +112,16 @@ enum State<'a> {
     /// The caller has not built the spend of this statement yet.
     AwaitingSpend(Box<ShieldedSpend>),
     Built(Box<Built>),
-    /// The segment is built, and the planner plans the witness of its next intent output.
-    Witnessing(Box<Witnessing<'a>>),
+    /// The segment is built, and the planner plans the output intent of its next intent output.
+    OutputIntentPlanning(Box<OutputIntentPlanning<'a>>),
     AwaitingChecks(Box<Checking>),
     Planned(Box<Segment>),
     Finished,
 }
 
-struct Witnessing<'a> {
+struct OutputIntentPlanning<'a> {
     built: Built,
-    current: WitnessPlanner<'a>,
+    current: OutputIntentPlanner<'a>,
 }
 
 /// The segment, simulated after the earlier segments, with what the plan needs once the simulation

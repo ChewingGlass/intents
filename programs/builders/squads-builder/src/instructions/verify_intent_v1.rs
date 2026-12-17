@@ -52,7 +52,7 @@ const CHECK_FIXED_ACCOUNTS: usize = intents_spec::invocation::verify_args::INNER
 const SCRATCH: usize = 6;
 /// The Anchor discriminator of the registry's `begin_inner_intent`.
 const BEGIN_INNER_INTENT: [u8; 8] = [211, 254, 226, 7, 227, 103, 172, 233];
-/// The registry's `UncheckedOutputs::Allowed`: a stored intent's witness may match an intent output
+/// The registry's `UncheckedOutputs::Allowed`: a stored intent's output intent may match an intent output
 /// that nothing checks, as a proposal's text shows it.
 const UNCHECKED_OUTPUTS_ALLOWED: u8 = 0;
 
@@ -231,7 +231,7 @@ const NO_NESTED_INTENTS: [u8; 5] = [0, 0, 0, 0, 0];
 const NO_LABELS: [u8; 1] = [0];
 
 /// `begin_inner_intent`'s data: the stored check's fields, its layout, the indexed instructions,
-/// and the output policy. A stored intent has no witnesses and no labels.
+/// and the output policy. A stored intent has no output intents and no labels.
 fn check_data(args: &StoredCheck<'_>, instructions: &[u8]) -> Result<Vec<u8>> {
     let vec = |bytes: &[u8]| -> Result<Vec<u8>> {
         let len = u32::try_from(bytes.len()).map_err(|_| VerifyError::BadData)?;

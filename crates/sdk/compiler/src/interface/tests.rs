@@ -255,10 +255,10 @@ const STORED_INTENT_TREE: &str =
     include_str!("../../../../../definitions/chewing.glass/interfaces/multisig/storedIntent.json");
 const APPROVE: &str = include_str!("../../../../../definitions/chewing.glass/interfaces/multisig/approve.json");
 
-/// A witness names the read's `intent` output alone. The read's check of that output names the
-/// rent payer, so a read without a check gives no witness.
+/// An output intent names the read's `intent` output alone. The read's check of that output names the
+/// rent payer, so a read without a check gives no output intent.
 #[test]
-fn a_witness_comes_from_a_read_whose_check_names_the_rent_payer() {
+fn a_output_intent_comes_from_a_read_whose_check_names_the_rent_payer() {
     let check = r#", "builds": "{outputs.instructionsHash}", "rentPayer": "{outputs.rentPayer}""#;
     let unchecked = edit(STORED_INTENT_TREE, check, "");
     let paid_twice = edit(

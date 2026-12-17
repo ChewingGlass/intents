@@ -48,7 +48,7 @@ static ACCEPTED: AtomicBool = AtomicBool::new(false);
 #[kani::proof]
 #[kani::stub(<Ed25519 as OwnerScheme>::verify, accepts_or_refuses)]
 #[kani::unwind(33)]
-fn the_owner_witness_needs_an_accepted_signature() {
+fn the_owner_check_needs_an_accepted_signature() {
     let part: [u8; 2] = kani::any();
     let key: [u8; 33] = kani::any();
     let added: [u8; 1] = kani::any();

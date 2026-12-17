@@ -35,12 +35,12 @@ pub struct BegunIntent<'a> {
     intent: InnerIntent<'a>,
 }
 
-/// Whether the registry may match a witness to an intent output that nothing checks when it runs.
+/// Whether the registry may match an output intent to an intent output that nothing checks when it runs.
 /// `CheckedOnly` refuses one, such as a Squads transaction with no stored checks. The program picks
 /// it from its own state, never from the request.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OutputPolicy {
-    AnyWitness,
+    AnyOutputIntent,
     CheckedOnly,
 }
 
@@ -48,7 +48,7 @@ impl OutputPolicy {
     /// The borsh byte of the registry's `UncheckedOutputs`.
     fn byte(self) -> u8 {
         match self {
-            Self::AnyWitness => 0,
+            Self::AnyOutputIntent => 0,
             Self::CheckedOnly => 1,
         }
     }

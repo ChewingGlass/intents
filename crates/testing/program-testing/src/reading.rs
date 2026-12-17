@@ -1,4 +1,6 @@
-use intents_planner::{AccountMap, CheckStep, Funder, ReadRequest, ReadResult, ReadStep, Reader, StatedCheck, Witness};
+use intents_planner::{
+    AccountMap, CheckStep, Funder, OutputIntent, ReadRequest, ReadResult, ReadStep, Reader, StatedCheck,
+};
 use intents_spec::Address;
 use litesvm::LiteSVM;
 
@@ -43,7 +45,7 @@ pub fn read(svm: &LiteSVM, documents: &Documents) -> Result<ReadRun, String> {
 /// read's `intent` output. `funder` pays a builder's simulation.
 pub fn check_stated(
     svm: &LiteSVM,
-    stated: &Witness<'_>,
+    stated: &OutputIntent<'_>,
     instructions_hash: [u8; 32],
     funder: Address,
 ) -> Result<bool, String> {

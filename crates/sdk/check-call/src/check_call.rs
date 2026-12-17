@@ -38,7 +38,7 @@ impl<'p> CheckablePlan<'p> {
     }
 }
 
-/// Whether the registry may match a witness to an intent output that nothing checks when it runs.
+/// Whether the registry may match an output intent to an intent output that nothing checks when it runs.
 /// The calling program picks it from its own state, and adds it after [`CheckCall::data`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UncheckedOutputs {
@@ -123,9 +123,9 @@ impl CheckCall {
         let fixed = begin.accounts.get(1..BEGIN_FIXED_ACCOUNTS).ok_or(too_few)?;
         let scratch = begin.accounts.get(BEGIN_SCRATCH).ok_or(too_few)?.address;
         let tail = begin.accounts.get(BEGIN_FIXED_ACCOUNTS..).ok_or(too_few)?;
-        let witnesses = arguments.nested.accounts().map_err(text)?;
-        let witness_start = tail.len().checked_sub(witnesses).ok_or("the witnesses are wrong")?;
-        let (tail, witness_accounts) = tail.split_at(witness_start);
+        let output_intents = arguments.nested.accounts().map_err(text)?;
+        let output_intent_start = tail.len().checked_sub(output_intents).ok_or("the output intents are wrong")?;
+        let (tail, output_intent_accounts) = tail.split_at(output_intent_start);
         let chain_len =
             tail.len().checked_sub(usize::from(arguments.layout.guarded())).ok_or("the guarded count is wrong")?;
         let built = built_span(&arguments, position)?;
@@ -163,7 +163,9 @@ impl CheckCall {
                 meta(address, role(writable, signs(&address)))
             })
             .chain(extra.into_iter().map(|address| meta(address, role(false, signs(&address)))))
-            .chain(witness_accounts.iter().map(|witness| meta(witness.address, AccountRole::Readonly)))
+            .chain(
+                output_intent_accounts.iter().map(|output_intent| meta(output_intent.address, AccountRole::Readonly)),
+            )
             .collect::<Vec<_>>();
 
         if accounts.first().map(|meta| meta.address) != Some(fee_payer) {

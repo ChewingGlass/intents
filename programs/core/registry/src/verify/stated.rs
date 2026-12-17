@@ -59,7 +59,7 @@ impl Stated<'_> {
     pub fn check(&self, recipe: &Recipe<'_>, text: StatedText<'_>) -> Result<Option<String>> {
         let stated = recipe.stated_intent().map_err(refused)?;
         let Some(stated) = stated else {
-            require!(self.indexes.is_empty(), RegistryError::WrongWitness);
+            require!(self.indexes.is_empty(), RegistryError::WrongNestedIntent);
 
             return Ok(None);
         };
@@ -73,7 +73,7 @@ impl Stated<'_> {
         };
         let own = self.load(&chain, stated.document)?;
         let pin = self.approved(&own, stated.document)?;
-        let build = self.build.get(4..).ok_or(RegistryError::WrongWitness)?;
+        let build = self.build.get(4..).ok_or(RegistryError::WrongNestedIntent)?;
         let build = StatedBuild::read(build).map_err(refused_spec)?;
         builds.check([own.interface()?, own.implementation()?], stated.document, &build, pin)?;
 
@@ -91,11 +91,11 @@ impl Stated<'_> {
 
     /// Both documents that `intent` names, from the version accounts among the passed accounts.
     fn load<'v>(&self, chain: &PassedAccounts<'v>, intent: &[u8]) -> Result<Loaded<'v>> {
-        let parsed = Intent::parse(intent).map_err(|_| RegistryError::WrongWitness)?;
+        let parsed = Intent::parse(intent).map_err(|_| RegistryError::WrongNestedIntent)?;
         let view = |kind: DocumentKind, id| {
-            let address = intents_engine::version_address(kind, id).ok_or(RegistryError::WrongWitness)?;
+            let address = intents_engine::version_address(kind, id).ok_or(RegistryError::WrongNestedIntent)?;
 
-            chain.view(&address).ok_or(RegistryError::WrongWitness)
+            chain.view(&address).ok_or(RegistryError::WrongNestedIntent)
         };
         let interface = version::load(view(DocumentKind::Interface, parsed.interface())?, DocumentKind::Interface)?;
         let implementation =
@@ -112,7 +112,7 @@ impl Stated<'_> {
             .map_err(refused)?;
         super::scope::check(self.scope, &recipe)?;
         let [interface_index, implementation_index] = self.indexes else {
-            return Err(RegistryError::WrongWitness.into());
+            return Err(RegistryError::WrongNestedIntent.into());
         };
 
         registry::check_passed_indexes(interface_index, implementation_index, registry::DocumentIds::of(&recipe))

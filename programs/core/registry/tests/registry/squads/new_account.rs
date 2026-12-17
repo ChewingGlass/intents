@@ -128,9 +128,9 @@ fn proposed_account(setup: &Setup) -> Result<Address, Failure> {
 fn create_vote(setup: &Setup, vote: Vote, member: &Address, account: &Address) -> Result<Plan, Failure> {
     let documents = vote_documents(setup, vote, NEXT_INDEX, member)?;
     let creation = Creation { payer: &setup.vault, account, owner: &OWNER, fee_payer: &setup.vault };
-    let witness = create_documents(setup, &creation)?;
+    let output_intent = create_documents(setup, &creation)?;
 
-    prepare_for_voter(setup, &documents, &[witness.as_witness(spec_address(&setup.vault))])
+    prepare_for_voter(setup, &documents, &[output_intent.as_output_intent(spec_address(&setup.vault))])
 }
 
 /// The programs of the wallet of `setup`, with its verifier at its test address.

@@ -7,7 +7,7 @@ use intents_engine::{AccountData, Chain, Recipe};
 use intents_spec::wire::{DocumentIdV1, DocumentKind};
 use intents_spec::{AccountRole, Address, Intent};
 
-use crate::witness::{borsh_len, PlannedWitness};
+use crate::output_intent::{borsh_len, PlannedOutputIntent};
 use crate::{AccountMeta, Instruction, Limit, PlanError};
 
 pub use intents_registry_client::REGISTRY_PROGRAM;
@@ -45,8 +45,8 @@ pub(crate) struct BeginIntent<'v> {
     /// transaction gives them.
     pub(crate) written_later: &'v [Address],
     pub(crate) counts: SegmentCounts,
-    /// The witness of each intent output, whose accounts end the accounts.
-    pub(crate) witnesses: &'v [PlannedWitness],
+    /// The output intent of each intent output, whose accounts end the accounts.
+    pub(crate) output_intents: &'v [PlannedOutputIntent],
     /// The stated intent's build as a borsh `Vec<u8>`, or empty for a static recipe.
     pub(crate) stated_build: &'v [u8],
     pub(crate) program_data: &'v [Address],
@@ -98,9 +98,9 @@ impl BeginIntent<'_> {
             .chain(table.into_iter().chain(self.extra_accounts.iter().copied()).map(readonly))
             .chain(guarded)
             .chain(
-                self.witnesses
+                self.output_intents
                     .iter()
-                    .flat_map(|witness| witness.accounts.iter().copied())
+                    .flat_map(|output_intent| output_intent.accounts.iter().copied())
                     .chain(stated_indexes.iter().flatten().copied())
                     .chain(self.program_data.iter().copied())
                     .map(readonly),
@@ -120,7 +120,7 @@ impl BeginIntent<'_> {
             used: self.guarded.len(),
             max: usize::from(u8::MAX),
         })?;
-        let nested = nested(self.witnesses, stated.then_some(self.stated_build), self.program_data.len())?;
+        let nested = nested(self.output_intents, stated.then_some(self.stated_build), self.program_data.len())?;
 
         Ok([
             &discriminator[..],
@@ -167,13 +167,14 @@ pub(crate) fn scratch_address(payer: &Address) -> Result<Address, PlanError> {
 }
 
 /// The registry's `nested` and `builder_program_data` in borsh. `nested` is empty with no
-/// witness and no stated intent. `stated_build` is already a borsh `Vec<u8>`.
+/// output intent and no stated intent. `stated_build` is already a borsh `Vec<u8>`.
 pub(crate) fn nested(
-    witnesses: &[PlannedWitness],
+    output_intents: &[PlannedOutputIntent],
     stated_build: Option<&[u8]>,
     program_data: usize,
 ) -> Result<Vec<u8>, PlanError> {
-    let witness_bytes: Vec<u8> = witnesses.iter().flat_map(|witness| witness.bytes.iter().copied()).collect();
+    let output_intent_bytes: Vec<u8> =
+        output_intents.iter().flat_map(|output_intent| output_intent.bytes.iter().copied()).collect();
     let stated = match stated_build {
         None => vec![0],
         Some(build) => [&[1][..], build].concat(),
@@ -184,9 +185,9 @@ pub(crate) fn nested(
         max: usize::from(u8::MAX),
     })?;
 
-    let nested = match witnesses.is_empty() && stated_build.is_none() {
+    let nested = match output_intents.is_empty() && stated_build.is_none() {
         true => Vec::new(),
-        false => [&borsh_len(witnesses.len())?[..], &witness_bytes, &stated].concat(),
+        false => [&borsh_len(output_intents.len())?[..], &output_intent_bytes, &stated].concat(),
     };
 
     Ok([&borsh_len(nested.len())?[..], &nested, &[program_data]].concat())

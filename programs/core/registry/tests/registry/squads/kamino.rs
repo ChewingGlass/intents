@@ -169,12 +169,12 @@ fn deposit_elsewhere(setup: &mut Setup, lend: &Lend, amount: u64) -> Result<(), 
     send_plan(&mut setup.svm, &plan, &[&depositor]).map(drop)
 }
 
-/// `vote` on the stored intent, with the intent as its witness.
+/// `vote` on the stored intent, with the intent as its output intent.
 fn lend_vote(setup: &Setup, lend: &Lend, step: Move, vote: Vote, member: &Keypair) -> Result<Plan, Failure> {
     let documents = vote_documents(setup, vote, NEXT_INDEX, &member.pubkey())?;
-    let witness = lend.documents(setup, step, &setup.vault, AMOUNT)?;
+    let output_intent = lend.documents(setup, step, &setup.vault, AMOUNT)?;
 
-    prepare_for_voter(setup, &documents, &[witness.as_witness(spec_address(&setup.vault))])
+    prepare_for_voter(setup, &documents, &[output_intent.as_output_intent(spec_address(&setup.vault))])
 }
 
 /// The member proposes `step` of [`AMOUNT`], another wallet deposits, and slots pass. The member

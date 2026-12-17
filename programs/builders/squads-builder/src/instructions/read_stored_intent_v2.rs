@@ -2,8 +2,8 @@
 //! that pays its rent, and the intent output of the stored segments, for the
 //! `multisig.storedIntent` read. The intent is the one check's intent
 //! (`squads_builder_layout::BoundIntent`). The output binds the stored instructions and the check's
-//! intent, so a witness that does not name what the checks verify
-//! does not match it. A vote takes the intent and the vault as its witness, and the vote's builder
+//! intent, so an output intent that does not name what the checks verify
+//! does not match it. A vote takes the intent and the vault as its output intent, and the vote's builder
 //! computes the output again. A stored message that loads keys from lookup tables takes a
 //! `MoreAccounts` round for them.
 

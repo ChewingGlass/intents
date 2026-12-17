@@ -19,5 +19,5 @@ markers! {
     ImplementationReadInputs, InputKinds, InputSources, Inputs, InstructionAccounts, Instructions, IntentChecks,
     IntentInputs,
     Keywords, LabelKinds, Landed, LandedOutputs, Literals, Names, OutputBindings, Outputs, PostConditions,
-    ReadBindings, ReadInputs, Reads, Seeds, Segments, Sources, WitnessSources,
+    ReadBindings, ReadInputs, Reads, Seeds, Segments, Sources, OutputIntentSources,
 }

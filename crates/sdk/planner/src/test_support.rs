@@ -89,7 +89,7 @@ impl Compiled {
             interface: &self.interface,
             implementation: &self.implementation,
             intent: &self.intent,
-            witnesses: &[],
+            output_intents: &[],
         }
     }
 

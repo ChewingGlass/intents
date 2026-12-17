@@ -4,15 +4,15 @@ use intents_spec::Address;
 use crate::builder_pins::{self, PinAccounts};
 use crate::labels::{book_names, planned_labels};
 use crate::onchain::PLACEHOLDER_RENT_CAP;
+use crate::output_intent::{OutputIntentPlanner, OutputIntentStep};
 use crate::plan::{message_part, signatures, signer_inputs, Built};
 use crate::remote::{self};
 use crate::stated::{stated_message, StatedMessage, StatedText};
-use crate::witness::{WitnessPlanner, WitnessStep};
 use crate::{Account, FixedMessage, PlanError, Simulation, Transaction};
 use intents_render::{intent_outputs, Column, Name, Values};
 
 use super::result::snapshot_of;
-use super::{Checking, Earlier, SegmentPlanner, SegmentStep, State, Witnessing};
+use super::{Checking, Earlier, OutputIntentPlanning, SegmentPlanner, SegmentStep, State};
 impl<'a> SegmentPlanner<'a> {
     /// Renders what needs account data, then simulates the segment after the earlier segments. The
     /// fee payer and the segment's writable accounts are snapshot first, because only they can
@@ -39,14 +39,18 @@ impl<'a> SegmentPlanner<'a> {
         let book = book_names(earlier.chain, self.labels.as_ref(), &signers)?;
         let names: Vec<Name> = book.iter().cloned().chain(self.names(earlier.chain)?).collect();
 
-        if expected.len() != self.witnesses.len() {
-            return Err(PlanError::WitnessCount { outputs: expected.len(), witnesses: self.witnesses.len() });
+        if expected.len() != self.output_intents.len() {
+            return Err(PlanError::OutputIntentCount {
+                outputs: expected.len(),
+                output_intents: self.output_intents.len(),
+            });
         }
 
-        if let Some((witness, output)) = self.witnesses.iter().zip(&expected).nth(built.witnesses.len()) {
-            let current = WitnessPlanner::new(witness, *output, names)?;
+        if let Some((output_intent, output)) = self.output_intents.iter().zip(&expected).nth(built.output_intents.len())
+        {
+            let current = OutputIntentPlanner::new(output_intent, *output, names)?;
 
-            return self.plan_witness(Witnessing { built, current }, earlier);
+            return self.plan_output_intent(OutputIntentPlanning { built, current }, earlier);
         }
 
         let stated_intent =
@@ -70,7 +74,7 @@ impl<'a> SegmentPlanner<'a> {
                 StatedMessage::Rendered(display) => StatedMessage::text(display),
             };
 
-        let program_data = match builder_pins::for_segment(&self.recipe, &built.witnesses, earlier.chain)? {
+        let program_data = match builder_pins::for_segment(&self.recipe, &built.output_intents, earlier.chain)? {
             PinAccounts::Fetch(addresses) => {
                 self.state = State::Built(Box::new(built));
 
@@ -97,7 +101,8 @@ impl<'a> SegmentPlanner<'a> {
         let fee_payer = *self.recipe.payers().fee;
         let segment = Transaction::unbudgeted(fee_payer, built.instructions.clone());
         let observe = segment.changeable_after(earlier.instructions, &self.written_later);
-        let intents: Vec<String> = built.witnesses.iter().map(|witness| witness.message.clone()).collect();
+        let intents: Vec<String> =
+            built.output_intents.iter().map(|output_intent| output_intent.message.clone()).collect();
         let values = Values {
             recipe: &self.recipe,
             chain: earlier.chain,
@@ -129,10 +134,11 @@ impl<'a> SegmentPlanner<'a> {
 
         let guarantees = values.guarantees()?;
         let message = message_part(&values)?;
-        let witness_displays: Vec<String> = built.witnesses.iter().map(|witness| witness.display.clone()).collect();
+        let output_intent_displays: Vec<String> =
+            built.output_intents.iter().map(|output_intent| output_intent.display.clone()).collect();
         let display_names: Vec<Name> = book.iter().chain(self.display_names).chain(&names).cloned().collect();
         let shown = Values {
-            intents: &witness_displays,
+            intents: &output_intent_displays,
             stated_intent: stated_display.as_deref(),
             names: &display_names,
             ..values
@@ -193,22 +199,22 @@ impl<'a> SegmentPlanner<'a> {
         Ok(Simulation { transaction, observe, fixed, state: earlier.state.to_vec() })
     }
 
-    pub(super) fn plan_witness<C: Chain>(
+    pub(super) fn plan_output_intent<C: Chain>(
         &mut self,
-        mut witnessing: Witnessing<'a>,
+        mut output_intent_planning: OutputIntentPlanning<'a>,
         earlier: &Earlier<'_, C>,
     ) -> Result<SegmentStep, PlanError> {
-        let step = match witnessing.current.next(earlier, self.funder, self.scratch)? {
-            WitnessStep::Fetch(addresses) => SegmentStep::Fetch(addresses),
-            WitnessStep::Simulate(simulation) => SegmentStep::Simulate(simulation),
-            WitnessStep::Planned(planned) => {
-                witnessing.built.witnesses.push(planned);
+        let step = match output_intent_planning.current.next(earlier, self.funder, self.scratch)? {
+            OutputIntentStep::Fetch(addresses) => SegmentStep::Fetch(addresses),
+            OutputIntentStep::Simulate(simulation) => SegmentStep::Simulate(simulation),
+            OutputIntentStep::Planned(planned) => {
+                output_intent_planning.built.output_intents.push(planned);
 
-                return self.simulate_segment(witnessing.built, earlier);
+                return self.simulate_segment(output_intent_planning.built, earlier);
             }
         };
 
-        self.state = State::Witnessing(Box::new(witnessing));
+        self.state = State::OutputIntentPlanning(Box::new(output_intent_planning));
 
         Ok(step)
     }

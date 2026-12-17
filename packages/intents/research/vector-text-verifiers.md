@@ -327,7 +327,7 @@ Every intent adds its scope next, before the registry check accounts. A later
    Check its writable payer, scratch, and guarded accounts. Use the system PDA for the label book.
    Read the scope from the verified Vector account and require that exact registry account.
    For `Own`, derive `["scope", system wallet]`. The verifier refuses the span when that account does not exist.
-   Pass the scope address in the signed text policy, with its account after the witness accounts.
+   Pass the scope address in the signed text policy, with its account after the output intent accounts.
 5. Call `begin_inner_intent` for the first step. Preview each later step through the registry
    without writing a scratch account. Check each preview against its staged text hash.
 6. Verify the owner's signature over the complete ordered text, network, and nonce.
@@ -606,7 +606,7 @@ pub struct ScopeLimit {
   when one entry passes.
 - A limit fails when the input has no value in the intent at the check. A private input of a
   shielded intent and an input that a step output fills when it runs both have no value.
-- Limits apply to every intent in the tree: flow steps, stated intents and witnessed intents.
+- Limits apply to every intent in the tree: flow steps, stated intents and output intents.
 - A `scope.narrow` that replaces limits keeps the rule. Each old limit needs a new limit on the
   same input, in the same direction, that is equal or stricter. New limits can be added.
 - Limits hold for one intent at a time. Spending over time belongs to the scope's guard.
@@ -698,7 +698,7 @@ pub struct ScopeLimit {
     account cannot migrate away from the guard.
 - **Squads builder (4.7.1)**: no change. A Vector member is five frames deep: `Passthrough`, Squads,
   `squads-builder`, the registry, the builder. That equals a bunker member today. A member's scope
-  and limits apply to each stored intent that its vote witnesses. `Passthrough` takes at most 64
+  and limits apply to each stored intent that its vote output intents. `Passthrough` takes at most 64
   accounts for each instruction. Phase 0 measures the largest Squads `execute` against that limit.
 - A scope binds only a signer that acts through intents alone. A Squads vault or a keypair signs
   raw transactions, so a scope does not bind it.

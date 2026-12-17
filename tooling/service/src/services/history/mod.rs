@@ -5,7 +5,7 @@
 //! that `intents_planner::LEGACY_REGISTRY_CALLS` names, such as `authorize_intent`. The
 //! registry keeps every published version, so each intent renders from the exact documents that it
 //! names. A call that holds no labels, such as a Squads stored
-//! check, prints the labels of the call in its transaction whose witness holds its intent. A
+//! check, prints the labels of the call in its transaction whose output intent holds its intent. A
 //! transaction with no registry call is `other`.
 //!
 //! A page costs one `getSignaturesForAddress`, one `getTransaction` for each signature that the

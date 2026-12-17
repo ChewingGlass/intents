@@ -223,7 +223,7 @@ impl InterfaceFixture {
             reads: &[],
             read_inputs: &[],
             keywords: &self.keywords,
-            witness_sources: &[],
+            output_intent_sources: &[],
             intent_checks: &[],
             pool: &self.pool.bytes,
         };

@@ -1,5 +1,5 @@
 //! `chewing.glass/squads.v4.propose`: a keypair or a Vector account proposes the transfer at the next index.
-//! The stored transaction then holds the intent, so a vote on it plans with the same witness.
+//! The stored transaction then holds the intent, so a vote on it plans with the same output intent.
 
 use anchor_v2_testing::Signer;
 use intents_squads::{EXECUTE, INITIATE, VOTE};
@@ -26,7 +26,7 @@ fn a_member_proposes_a_transaction_that_the_message_names() {
 
 /// The test builder builds the stated transfer, over a round that asks for an extra account. The
 /// planner passes its build to the Squads builder, which checks it against the test builder. The
-/// proposal is then approved and executed, with the test builder's transfer as the witness.
+/// proposal is then approved and executed, with the test builder's transfer as the output intent.
 #[test]
 fn a_member_proposes_an_intent_that_a_builder_builds() {
     let (mut setup, member) = keypair_setup(INITIATE | VOTE | EXECUTE).unwrap();

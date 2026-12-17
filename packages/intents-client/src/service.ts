@@ -102,7 +102,7 @@ export function boundImplementation(binding: string | ReadBinding): string {
 export type PostCondition = Record<string, unknown>;
 
 /// An output, and the kind of label that a client keeps for its address, such as
-/// `multisig`. An `intent` output can name the read output that gives its witness,
+/// `multisig`. An `intent` output can name the read output that gives its output intent,
 /// which the service fills. A read's `intent` output names its rent payer.
 export interface InterfaceOutput {
   name: string;
@@ -311,9 +311,9 @@ export interface PlannedInstruction {
   data: string;
 }
 
-/// The witness of an intent output, which the service read through the read that the interface
+/// The output intent of an intent output, which the service read through the read that the interface
 /// names for the output (`DESIGN.md`, 4.21). Its amounts are in base units.
-export interface FoundWitness {
+export interface FoundOutputIntent {
   interface: string;
   implementation: string;
   inputs: Record<string, unknown>;
@@ -338,9 +338,9 @@ export interface Plan {
     verify: number | null;
     span: { start: number; end: number };
     builderSimulations: number;
-    /// The witnesses that the request did not hold, which the service read from the stored
+    /// The output intents that the request did not hold, which the service read from the stored
     /// transaction's first check.
-    foundWitnesses?: FoundWitness[];
+    foundOutputIntents?: FoundOutputIntent[];
   }[];
   request: unknown;
   signers: { address: string; role: string }[];

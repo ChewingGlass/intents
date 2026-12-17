@@ -150,8 +150,8 @@ pub(crate) struct Built {
     pub(crate) builder_bumps: Vec<u8>,
     /// The provider's transaction of a remote recipe that returns one.
     pub(crate) frozen: Option<FrozenTransaction>,
-    /// The witness of each intent output, in order.
-    pub(crate) witnesses: Vec<crate::witness::PlannedWitness>,
+    /// The output intent of each intent output, in order.
+    pub(crate) output_intents: Vec<crate::output_intent::PlannedOutputIntent>,
 }
 
 impl Built {
@@ -172,7 +172,7 @@ impl Built {
             outputs: outputs.concat(),
             builder_bumps: Vec::new(),
             frozen: None,
-            witnesses: Vec::new(),
+            output_intents: Vec::new(),
         })
     }
 
@@ -193,7 +193,7 @@ impl Built {
             outputs: ready.outputs().to_vec(),
             builder_bumps: ready.bumps().to_vec(),
             frozen: None,
-            witnesses: Vec::new(),
+            output_intents: Vec::new(),
         })
     }
 

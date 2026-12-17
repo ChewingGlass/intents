@@ -112,10 +112,10 @@ fn record_the_labeled_vector_execute() {
     let book = write_book(&mut member.squads, &voter, &labels).unwrap();
 
     let documents = vote_documents(&member.squads, Vote::Execute, NEXT_INDEX, &fee_payer).unwrap();
-    let witness = witness_documents(&member.squads, Transfer::Static, SOL).unwrap();
-    let witnesses = [witness.as_witness(spec_address(&vault))];
+    let output_intent = output_intent_documents(&member.squads, Transfer::Static, SOL).unwrap();
+    let output_intents = [output_intent.as_output_intent(spec_address(&vault))];
     let request = PlanRequest {
-        intents: vec![IntentDocuments { witnesses: &witnesses, ..documents.as_intent() }],
+        intents: vec![IntentDocuments { output_intents: &output_intents, ..documents.as_intent() }],
         labels: Some(book),
         ..documents.request()
     };

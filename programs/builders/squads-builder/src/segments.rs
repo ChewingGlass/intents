@@ -87,7 +87,7 @@ fn is_end_intent(instruction: &LoadedInstruction<'_>) -> bool {
 }
 
 /// Each segment's check, expanded once, for what a vote says and for the intent output that a
-/// witness matches.
+/// output intent matches.
 pub struct ReadChecks {
     expanded: Vec<ExpandedCheck>,
     spans: Vec<Range<usize>>,

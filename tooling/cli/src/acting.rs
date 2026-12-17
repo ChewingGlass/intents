@@ -9,7 +9,7 @@ use serde_json::{json, Map, Value};
 use intents_client::json::{base58, from_base58};
 use intents_client::{plan_request, set_stated_signers, Client, Keypair, Signer as _};
 use intents_compiler::{decompile_implementation, decompile_interface, Catalog, IdRange, Organizations};
-use intents_planner::{outputs_json, Funder, ReadRequest, Witness};
+use intents_planner::{outputs_json, Funder, OutputIntent, ReadRequest};
 use intents_spec::{Address, Interface};
 
 use crate::lint::publisher;
@@ -102,19 +102,23 @@ impl Actor<'_> {
         outputs_json(&interface, &result.outputs).map_err(|error| error.to_string())
     }
 
-    /// Plans `intent` with its witnesses, then signs it with the keypair and `new_keys` and sends it.
-    pub fn send(&self, mut intent: Value, witnesses: &[Value], new_keys: &[&Keypair]) -> Result<Sent, String> {
+    /// Plans `intent` with its output intents, then signs it with the keypair and `new_keys` and sends it.
+    pub fn send(&self, mut intent: Value, output_intents: &[Value], new_keys: &[&Keypair]) -> Result<Sent, String> {
         let payer = base58(&self.address());
         let mut request = json!({ "spec": "intents@1", "kind": "plan", "payers": { "fee": payer, "rent": payer }, "intents": [intent.take()] });
         set_stated_signers(self.catalog, &mut request)?;
         let text = request.to_string();
         let plan = self.catalog.compile_plan(&text).map_err(|report| report.render("the request", &text))?;
-        let compiled = witnesses.iter().map(|witness| self.compile_witness(witness)).collect::<Result<Vec<_>, _>>()?;
-        let witnesses: Vec<Witness<'_>> = compiled.iter().map(CompiledWitness::as_witness).collect();
+        let compiled = output_intents
+            .iter()
+            .map(|output_intent| self.compile_output_intent(output_intent))
+            .collect::<Result<Vec<_>, _>>()?;
+        let output_intents: Vec<OutputIntent<'_>> =
+            compiled.iter().map(CompiledOutputIntent::as_output_intent).collect();
         let mut planner_request = plan_request(&plan);
 
         if let Some(first) = planner_request.intents.first_mut() {
-            first.witnesses = &witnesses;
+            first.output_intents = &output_intents;
         }
 
         let prepared = self.client.prepare(&planner_request).map_err(|error| error.to_string())?;
@@ -130,16 +134,17 @@ impl Actor<'_> {
         Ok(Sent { signature: signature.to_string(), message: planned.text.clone(), outputs })
     }
 
-    fn compile_witness(&self, witness: &Value) -> Result<CompiledWitness, String> {
-        let rent_payer = witness.get("rentPayer").and_then(Value::as_str).and_then(from_base58);
-        let rent_payer = rent_payer.ok_or("a witness names its `rentPayer`")?;
-        let text = json!({ "spec": "intents@1", "kind": "intent", "interface": witness.get("interface"),
-                           "implementation": witness.get("implementation"), "inputs": witness.get("inputs"),
-                           "options": witness.get("options").cloned().unwrap_or_else(|| json!({})) })
+    fn compile_output_intent(&self, output_intent: &Value) -> Result<CompiledOutputIntent, String> {
+        let rent_payer = output_intent.get("rentPayer").and_then(Value::as_str).and_then(from_base58);
+        let rent_payer = rent_payer.ok_or("an output intent names its `rentPayer`")?;
+        let text = json!({ "spec": "intents@1", "kind": "intent", "interface": output_intent.get("interface"),
+                           "implementation": output_intent.get("implementation"), "inputs": output_intent.get("inputs"),
+                           "options": output_intent.get("options").cloned().unwrap_or_else(|| json!({})) })
         .to_string();
-        let compiled = self.catalog.compile_intent(&text).map_err(|report| report.render("the witness", &text))?;
+        let compiled =
+            self.catalog.compile_intent(&text).map_err(|report| report.render("the output intent", &text))?;
 
-        Ok(CompiledWitness {
+        Ok(CompiledOutputIntent {
             interface: compiled.interface.bytes.clone(),
             implementation: compiled.implementation.bytes.clone(),
             intent: compiled.bytes,
@@ -218,17 +223,17 @@ struct Described {
     implementation: Value,
 }
 
-/// A witness compiled against the tree.
-struct CompiledWitness {
+/// An output intent compiled against the tree.
+struct CompiledOutputIntent {
     interface: Vec<u8>,
     implementation: Vec<u8>,
     intent: Vec<u8>,
     rent_payer: Address,
 }
 
-impl CompiledWitness {
-    fn as_witness(&self) -> Witness<'_> {
-        Witness {
+impl CompiledOutputIntent {
+    fn as_output_intent(&self) -> OutputIntent<'_> {
+        OutputIntent {
             interface: &self.interface,
             implementation: &self.implementation,
             intent: &self.intent,

@@ -1,9 +1,9 @@
 //! A proposal of `chewing.glass/bpf.program.release`, which upgrades a program whose upgrade
 //! authority is the multisig's vault and sets its IDL, in one stored transaction. A vote and the
-//! execution take the release as their witness.
+//! execution take the release as their output intent.
 
 use anchor_v2_testing::Signer;
-use intents_planner::{Plan, Witness};
+use intents_planner::{OutputIntent, Plan};
 use intents_program_testing::Documents;
 use intents_squads::{EXECUTE, INITIATE, VOTE};
 
@@ -68,14 +68,14 @@ pub(super) fn vote_on_release(
     fee_payer: &Address,
 ) -> Result<Plan, Failure> {
     let documents = vote_documents(setup, vote, NEXT_INDEX, fee_payer)?;
-    let witness = Witness {
+    let output_intent = OutputIntent {
         interface: &intents.intent.interface,
         implementation: &intents.intent.implementation,
         intent: &intents.intent.intent,
         rent_payer: spec_address(&setup.vault),
     };
 
-    prepare_for_voter(setup, &documents, &[witness])
+    prepare_for_voter(setup, &documents, &[output_intent])
 }
 
 /// The release's nested block, with both hashes in its message.

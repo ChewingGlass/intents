@@ -20,7 +20,7 @@ code that lives in one builder, and copied constants (rent, curated mints and pr
 | Id | Sev | What | Where | Generic replacement | Cost |
 | :-- | :-- | :-- | :-- | :-- | :-- |
 | F1 | H | Payer funder slots are a hard-coded program table, compiled into the registry | `engine/src/payers.rs:91-127` `PROGRAM_FUNDER_SLOTS`; `builder/src/payer.rs` (sealed trait) | Implementation field `funderSlots: [{ program, dataPrefix, account }]`, read by the registry and planner from the approved implementation | 2-3 d, one registry upgrade |
-| F2 | H | Squads is in the service planning path | `service/src/services/proposals.rs:31` `SQUADS_VOTES`; `crates/builders/squads/src/new_accounts.rs:15`; `planning/step.rs`; `/v1/multisigs/.../intent` | A witness input source (`from: {reads.stored.outputs.intent}`) and a derived `new` source (PDA seeds in the implementation) | 3-5 d |
+| F2 | H | Squads is in the service planning path | `service/src/services/proposals.rs:31` `SQUADS_VOTES`; `crates/builders/squads/src/new_accounts.rs:15`; `planning/step.rs`; `/v1/multisigs/.../intent` | An output intent input source (`from: {reads.stored.outputs.intent}`) and a derived `new` source (PDA seeds in the implementation) | 3-5 d |
 | F3 | M | Squads message and stored check in the shared engine; Squads layout copied four times | `engine/src/squads_message.rs`, `squads_check.rs`; `crates/builders/squads/src/stored.rs`; `squads-builder/src/message.rs`; wallet `squads-accounts.ts` | Move `ResolvedKeys` to `crates/sdk/message`; Squads code into a library that squads-builder owns | 1 d |
 | F4 | M | Generic stated-intent scaffolding lives in squads-builder | `squads-builder/src/{stated_intent,flow,stated_build,view_chain}.rs` (~480 lines) | `intents-builder::stated` | 1 d |
 | F5 | M | Token-2022 hook and extension support in one builder only | `token-2022-builder/src/{hook,extra_metas,token_data,preconditions}.rs` (~1,150 lines) | `intents-builder::token2022` | 1-2 d |
@@ -75,8 +75,8 @@ shows its deposits as positions.
 
 Steps 1 to 4 are done. Step 4 removed Squads from the service, the planner, and the engine:
 
-- F2: spec 1.10 adds witness sources, a read's `intent` output, and stated signers. The service fills
-  a vote's witness from `multisig.storedIntent` (`squads.v4.storedIntent`, a program read of
+- F2: spec 1.10 adds output intent sources, a read's `intent` output, and stated signers. The service fills
+  a vote's output intent from `multisig.storedIntent` (`squads.v4.storedIntent`, a program read of
   `squads-builder`), and a client fills a proposal's new accounts from `squads.v4.propose`'s stated
   signers. `proposals.rs`, `new_accounts.rs`, and `/v1/multisigs/.../intent` are gone.
 - F3: `ResolvedKeys` is in `intents-message`. The compact message and the stored check are in

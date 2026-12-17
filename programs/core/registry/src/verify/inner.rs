@@ -32,7 +32,7 @@ use crate::state::{owned_data, spec_address};
 use crate::verify::chain::PassedAccounts;
 use crate::verify::guards::{check_guarded, SegmentGuards};
 use crate::verify::inner_text::render_part;
-use crate::verify::nested::{SignedText, Witnesses};
+use crate::verify::nested::{NestedIntentAccounts, SignedText};
 use crate::verify::program_recipe::BuilderApproval;
 use crate::verify::registry::{ApprovedRecipe, ApprovedVersions, StatedBumps};
 use crate::verify::scope_guard::{GuardInputs, GuardSpan, GuardStart};
@@ -142,16 +142,16 @@ fn checked_part<'a>(
     let scoped = ScopeAccounts::split(passed, signed.as_ref().and_then(|signed| signed.scope))?;
     let scope = scoped.parse()?;
     let guard = GuardSpan::split(scoped.passed, guard_target(scope.as_ref())?, scoped.scope, signed.as_ref())?;
-    let witnesses = Witnesses::split(guard.remaining, args.nested, args.builder_program_data, scope.as_ref())?;
+    let nested = NestedIntentAccounts::split(guard.remaining, args.nested, args.builder_program_data, scope.as_ref())?;
 
     let payers = PayerAddresses::of(accounts.fee_payer.address(), accounts.rent_payer.address());
     let Checked { recipe, assertions, tracked } =
-        checked(&witnesses, args, &versions, payers.borrow(), accounts, guard.inputs())?;
+        checked(&nested, args, &versions, payers.borrow(), accounts, guard.inputs())?;
     super::scope::check(scope.as_ref(), &recipe)?;
     let outflow = signed.as_ref().and_then(|signed| signed.declared_outflow);
     let scope_guard = guard.start(&recipe, args.intent, outflow, tracked)?;
 
-    let text = render_part(&recipe, &witnesses, args, scope.as_ref(), payers.borrow().rent)?;
+    let text = render_part(&recipe, &nested, args, scope.as_ref(), payers.borrow().rent)?;
 
     Ok(CheckedPart { text, assertions, scope_guard })
 }
@@ -167,7 +167,7 @@ struct Checked<'d> {
 /// The checks of `begin_inner_intent`, and the recipe that they resolved.
 #[inline(never)]
 fn checked<'d>(
-    witnesses: &Witnesses<'_>,
+    nested: &NestedIntentAccounts<'_>,
     args: &BeginInnerIntentArgs<'d>,
     versions: &'d ApprovedVersions<'_>,
     payers: Payers<'d>,
@@ -180,7 +180,7 @@ fn checked<'d>(
 
     let bumps = StatedBumps { implementation: args.bumps, builder: args.builder_bumps };
     let ApprovedRecipe { mut recipe, pin } = versions.recipe(args.intent, payers, bumps)?;
-    let parts = parts(witnesses.own, args)?;
+    let parts = parts(nested.own, args)?;
     let chain = PassedAccounts::borrow(parts.chain)?;
     resolve(&mut recipe, &chain)?;
 
@@ -188,9 +188,9 @@ fn checked<'d>(
         recipe: &recipe,
         chain: &chain,
         rent_payer: accounts.rent_payer.account(),
-        stated_build: &witnesses.stated_build,
+        stated_build: &nested.stated_build,
         outputs: args.outputs,
-        builder_approval: BuilderApproval { pin, program_data: witnesses.program_data },
+        builder_approval: BuilderApproval { pin, program_data: nested.program_data },
     };
     let builder_signers = check.check(&parts.span, SpanKind::Inner)?.builder_signers;
 

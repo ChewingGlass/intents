@@ -103,6 +103,6 @@ pub use implementation::{
 pub use intent::{IntentDoc, IntentFlags};
 pub use interface::{
     Display, InputFlags, InputKindV1, InputOrOutput, InputV1, IntentCheckV1, InterfaceDoc, InterfaceFlags,
-    InterfaceReadV1, LandedOutputV1, OutputFlags, OutputV1, ReadInputV1, SourcedInputV1, WitnessSourceV1,
+    InterfaceReadV1, LandedOutputV1, OutputFlags, OutputIntentSourceV1, OutputV1, ReadInputV1, SourcedInputV1,
 };
 pub use values::literal::LiteralV1;

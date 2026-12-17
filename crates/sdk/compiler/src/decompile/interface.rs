@@ -47,9 +47,9 @@ pub fn decompile_interface(bytes: &[u8], organizations: &Organizations) -> Resul
             let unit = interface.amount_unit(interface.output_amount_mint(intents_spec::Index::new(index))?)?;
             let described =
                 Described { kind: interface.output_kind(intents_spec::Index::new(index))?, unit, source: None };
-            let witness = super::sources::witness_source(&interface, index)?;
-            let references =
-                witness.map_or_else(|| super::sources::intent_check(&interface, index), |found| Ok(Some(found)))?;
+            let output_intent = super::sources::output_intent_source(&interface, index)?;
+            let references = output_intent
+                .map_or_else(|| super::sources::intent_check(&interface, index), |found| Ok(Some(found)))?;
 
             output_entry(output, name, described, references, &names)
         })

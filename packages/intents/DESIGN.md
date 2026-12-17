@@ -683,7 +683,7 @@ pin, or list an account.
 | Cached accounts | 256 MiB, least recently read first. The followed and pinned accounts stay. |
 | Followed accounts | One websocket for all. 4,096 accounts from the start-up read, which refuses more, and the 64 programs that simulations ran most recently. |
 | LiteSVM | A new one after 512 MiB of written accounts. |
-| History | An event search reads 2 pages and 20 transactions. A witness search reads 2 pages. |
+| History | An event search reads 2 pages and 20 transactions. An output intent search reads 2 pages. |
 | Remote answers | 2 MiB (4.16). |
 | Private bunker (4.17) | 2 chain reads at once, each at most 10 pages and 200 new transactions of a history that the service keeps, and 4 circuit files streamed at once. |
 
@@ -1021,7 +1021,7 @@ the expiry. It checks:
    signature that another instruction raises fails, because the span could use the key's authority
    and no postcondition of the intent bounds it. A raised write makes the account guarded (rule 1
    of the assertions).
-8. Each intent output's witness builds the instructions that the output hashes (4.7).
+8. Each intent output's output intent builds the instructions that the output hashes (4.7).
 
 A span that runs past the transaction fails, and so does a span that holds a registry instruction
 that checks intents (4.10). A state change between `prepare` and landing fails the transaction.
@@ -1073,7 +1073,7 @@ span. Its eight fixed accounts are the fee payer, the rent payer, the
 two indexes, the two versions, the scratch account and the System program. The scratch account is
 the fee payer's PDA or a new account that signs. The call always writes the guards and the intent's
 part of the text to the scratch account, because return data holds at most 1,024 bytes and a text
-can be longer. The last argument is the output policy: it allows or refuses a witness of an output
+can be longer. The last argument is the output policy: it allows or refuses an output intent of an output
 that nothing checks. The calling program picks it from its own state, never from the request. The
 caller runs the instructions, then calls `end_intent`, which evaluates the guards and closes the
 scratch account to its payer. No built instruction may name the scratch account. A built signer
@@ -1374,19 +1374,19 @@ what checks them when they run (`intents_engine::intent_output`):
 - one intent: `SHA-256(1 ‖ len ‖ intent ‖ form)`.
 
 `form` is the SHA-256 of the message form. The stored checks, the `verify_intent_v1` instructions of
-4.7.1, are not in the form, because the bound intents stand for them. The witness's `Checked:` line
+4.7.1, are not in the form, because the bound intents stand for them. The output intent's `Checked:` line
 says what checks the transaction when it runs. The registry derives it from the output: the
-witness's own checks when the output binds the witness, and `none` when it binds nothing.
-The transaction carries a witness: the intent that builds those instructions, and its accounts.
-`begin_intent` and `begin_inner_intent` build the witness as `begin_inner_intent` builds any intent,
-and accept it only when the output binds its instructions and either nothing or the witness itself.
-So a witness that builds the stored instructions but is not what the stored checks verify does not
+output intent's own checks when the output binds the output intent, and `none` when it binds nothing.
+The transaction carries an output intent: the intent that builds those instructions, and its accounts.
+`begin_intent` and `begin_inner_intent` build the output intent as `begin_inner_intent` builds any intent,
+and accept it only when the output binds its instructions and either nothing or the output intent itself.
+So an output intent that builds the stored instructions but is not what the stored checks verify does not
 match, and the vote never renders an intent that the execution does not
 check. The message renders the outcome where the message names the output.
 
-For a transaction that an intent proposed, the service takes the witness from the read that the
+For a transaction that an intent proposed, the service takes the output intent from the read that the
 interface names for the output (4.21): the intent that the first stored check holds, with the vault
-as the rent payer. Any other transaction needs the caller's witness. A member,
+as the rent payer. Any other transaction needs the caller's output intent. A member,
 or a bunker's owner, reads what the vote is for:
 
 ```
@@ -1417,7 +1417,7 @@ registry.
 
 1. A stored transaction holds a check before each intent's instructions (4.7.1). A nested message
    states its implementation, its outcome, and what checks it when it runs.
-2. A witness or a stated intent has a static or a program recipe. It
+2. An output intent or a stated intent has a static or a program recipe. It
    holds no intent, and its builder names no signer. A stated intent's message names no account
    and no payer.
 3. A stored transaction that loads keys from lookup tables takes a `MoreAccounts` round for the
@@ -1426,7 +1426,7 @@ registry.
    readonly. `ResolvedKeys` (`intents-engine`) owns both orders. A proposal loads keys from the
    proposer's tables (4.7.1). The builder refuses a proposal that does not fit one Squads
    transaction. Batches wait for a design of approvals across transactions.
-4. An approval with its witness is about 1,560 bytes, so it needs a v1 transaction.
+4. An approval with its output intent is about 1,560 bytes, so it needs a v1 transaction.
 5. A proposal of `bpf.program.release` is 3,280 bytes, 3,143 under a Vector account, and its
    execution uses 389,256 compute units. A Vector propose of a stored transfer is 2,189 bytes. Each fits a v1 transaction's 4,096 bytes. The
    tests refuse to send a larger transaction, because LiteSVM runs one of any size.
@@ -1503,11 +1503,11 @@ each intent when every segment is guarded. The text prints each in an optional s
 `, expiry <unix time>` and `, rent cap <lamports> lamports`. The vote's `transaction` output binds the segments' instructions and the intent that each
 check verifies, from `BoundIntent` (4.7). Each account takes its role in the message, so a write
 that the message raises shows, except the vault's: a check raises the vault to a writable signer to
-fund the scratch account, so the vault takes the roles that the checks state. The vote's witness is the
+fund the scratch account, so the vault takes the roles that the checks state. The vote's output intent is the
 one check's intent. `multisig.approve` and `multisig.execute`
 name it as the `intent` output of the `multisig.storedIntent` read (4.21), which
 `squads.v4.storedIntent` serves, so the service fills it and a caller names none. A transaction without checks, such as one from the Squads app, needs the
-caller's witness, and its block states `Checked: none`.
+caller's output intent, and its block states `Checked: none`.
 
 **Proposer's options.** `multisig.propose` takes three optional inputs:
 
@@ -1592,7 +1592,7 @@ The tests (`squads/checked.rs`) execute directly through Squads, and refuse a st
 that the intent does not build, a check that reads another transaction of the vault, a check at
 another position, roles that differ from the builder's, a check after its expiry, and a stored
 intent whose instructions move more than its outflow, which `end_intent` fails. `squads/attacks.rs` holds the shapes that an audit proved, each refused: a check that
-verifies a carried intent under another witness, a witness that builds the instructions but is not
+verifies a carried intent under another output intent, an output intent that builds the instructions but is not
 what the checks verify, a stored message that raises a write that no check states, and the relay
 shapes of 4.5. A stored message that loads keys from a table executes, and a table that loads no key is
 refused (`squads/lookup.rs`). A Vector member proposes, approves and executes five frames deep, guarded and
@@ -1652,7 +1652,7 @@ SHA-256, so a stale edit cannot select another entry.
 2. An ordered limit on an amount requires an `==` limit on its mint in the same entry.
 3. A limit fails when the input has no value at the check, such as a private input or an input that
    a step output fills.
-4. Limits apply to every intent in the tree: stated intents and witnessed intents.
+4. Limits apply to every intent in the tree: stated intents and output intents.
 5. Limits hold for one intent at a time. Spending over time belongs to the guard (4.7.5).
 
 **Check.** An intent passes an entry when it matches the rule and every limit holds. It passes the
@@ -1662,7 +1662,7 @@ refuses unchecked outputs, so a raw Squads proposal with no stored check fails w
 `UncheckedOutput`. The registry checks a scope when an intent runs, so a narrowed scope refuses an
 unsent text that it does not permit.
 
-**Nesting.** A Squads vote binds the stored intents that its witness names. So a scope of
+**Nesting.** A Squads vote binds the stored intents that its output intent names. So a scope of
 `{multisig.approve@^2, token.transfer@^1}` lets the vault approve only proposals whose stored intents
 are transfers. A Squads configuration change is an interface of its own, such as
 `multisig.proposeAddMember`.
@@ -1762,7 +1762,7 @@ text that the registry rendered.
 | Property | How it is proven |
 | :-- | :-- |
 | The signature covers exactly the rendered part and the suffix | Kani: `signature_accepts_only_the_raw_text` (`programs/core/text-ed25519/src/scheme/proofs.rs`) |
-| The owner witness exists only after the scheme accepted the signature | Kani: `the_owner_witness_needs_an_accepted_signature` |
+| The owner output intent exists only after the scheme accepted the signature | Kani: `the_owner_check_needs_an_accepted_signature` |
 | The `Passthrough` reader stays in bounds for any input | Kani: `call_reader_stays_in_bounds` (`crates/core/vector-text/src/passthrough/proofs.rs`) |
 | Vector's program ID, the `Advance` and `Passthrough` discriminators, and the `VectorAccount` and `NonceAccount` offsets | Pinning tests against `vector.so` at the pinned Vector commit |
 
@@ -1855,7 +1855,7 @@ range, which resolves against the head (4.10). `prepare` pins the exact version.
 | Change | Interface | Implementation |
 | :-- | :-- | :-- |
 | Major | An input or output removed or retyped, or a postcondition loosened | A new builder, call, or endpoint, a changed static instruction, or a loosened postcondition |
-| Minor | An optional input added, a postcondition tightened, or input sources, witness sources, intent checks, label kinds, or `"affects": false` added or changed | A postcondition tightened, an optional input handled, or a funder slot, an account kind, or stated signers added |
+| Minor | An optional input added, a postcondition tightened, or input sources, output intent sources, intent checks, label kinds, or `"affects": false` added or changed | A postcondition tightened, an optional input handled, or a funder slot, an account kind, or stated signers added |
 | Patch | Display wording | Message wording, or a read binding added or changed |
 
 An implementation binds its interface's inputs and outputs by position, so a later version in a
@@ -1898,7 +1898,7 @@ The registry and onchain readers use only the binary form.
    document that the registry published. An accessor still fails on an index out of bounds.
    `parse` builds only off chain. `publish` calls `parse_without_hints`, which reads each
    client-hint table as opaque bytes: the table lies inside the document, and its count is within
-   its limit. The client hints are the input sources and reads, the witness sources, the intent
+   its limit. The client hints are the input sources and reads, the output intent sources, the intent
    checks, the keywords, the rank rule, the suggestions and input kinds, the landed outputs, the
    events, the compute nodes, the read bindings, and the `applies` messages. No program
    reads one. A document whose hints fail `parse` still publishes, and every client refuses it.
@@ -1937,7 +1937,7 @@ pub struct InterfaceDocV1 {
     pub read_inputs: TableRefV1,
     pub input_sources: TableRefV1,
     pub keywords: TableRefV1,
-    pub witness_sources: TableRefV1,
+    pub output_intent_sources: TableRefV1,
     pub intent_checks: TableRefV1,
     pub pool: PoolRefV1,
     pub flags: u8,
@@ -2001,7 +2001,7 @@ pub struct ImplementationDocV1 {
 #[repr(C)] pub struct InterfaceReadV1 { pub name: PoolRefV1, pub interface: DocumentRefV1, pub inputs: RangeV1 }
 #[repr(C)] pub struct ReadInputV1 { pub name: PoolRefV1, pub value: ValueRefV1 }
 #[repr(C)] pub struct InputSourceV1 { pub input: u8, pub kind: u8, pub payload: [u8; 6] }
-#[repr(C)] pub struct WitnessSourceV1 { pub output: u8, pub read: u8, pub intent: PoolRefV1 }
+#[repr(C)] pub struct OutputIntentSourceV1 { pub output: u8, pub read: u8, pub intent: PoolRefV1 }
 #[repr(C)] pub struct IntentCheckV1 { pub output: u8, pub builds: u8, pub rent_payer: u8 }
 
 #[repr(C)] pub struct ComputeNodeV1 { pub op: u8, pub value_type: u8, pub payload: [u8; 6] }
@@ -2030,7 +2030,7 @@ part, 169 bytes for an interface and 361 for an implementation, and its offsets.
 - `InterfaceReadV1` names a read interface at its lowest version, and a range of `ReadInputV1`, each
   bound to an input or a literal (4.21). `InputSourceV1` holds `1` from (the read's index and the
   output's name), `2` default (a `ValueRefV1`), or `3` new.
-- A `WitnessSourceV1` names a read and its `intent` output. Each `IntentCheckV1` holds three indexes
+- A `OutputIntentSourceV1` names a read and its `intent` output. Each `IntentCheckV1` holds three indexes
   into the read's own outputs (4.20).
 - `applies_messages` holds no entry, or one `PoolRefV1` for each `applies` hint. A bound hint holds
   its `u64` bound in `discriminator`, and an extension hint a Token-2022 extension type as a `u16`.
@@ -2193,7 +2193,7 @@ fast, such as a malicious builder. It is separate from each interface's approve 
    `set_config` only changes the registry admin and organization gating.
 3. `check_indexes` refuses a paused interface or implementation with `DefinitionPaused`. Every intent
    that a check uses passes its two indexes there: its own, each stated intent's and each
-   witness's. A Squads stored check passes the same indexes when Squads executes,
+   output intent's. A Squads stored check passes the same indexes when Squads executes,
    so a pause after a proposal stops its execution. The check fails closed: an index that does not
    parse refuses.
 4. The registry builder builds `registry.setDefinitionPaused` for the pause authority.
@@ -2970,11 +2970,11 @@ check's indexes 1 more. A program recipe's check adds 1 call for each builder ro
 **What an `intent` output builds.** A read's `intent` output can name a `bytes`
 output of the same read that holds an intent output (4.7.1), and an address output that pays the
 intent's rent. `POST /v1/read` then builds the stated intent with that payer,
-as a vote builds its witness, and adds `matches` to the intent's JSON: `true`, `false`, or `null`
+as a vote builds its output intent, and adds `matches` to the intent's JSON: `true`, `false`, or `null`
 with `unchecked`, the reason that the build failed. A client names a stored transaction by its
 intent only when `matches` is `true`, which also means that the stored checks verify that intent.
-The check is advisory as the read is, and a vote still builds its witness. The service takes a
-witness only from a read of an approved implementation, whatever `allowUnapproved` a direct read
+The check is advisory as the read is, and a vote still builds its output intent. The service takes a
+output intent only from a read of an approved implementation, whatever `allowUnapproved` a direct read
 states.
 
 ```json
@@ -3071,10 +3071,10 @@ add the address that a landed intent output. No message prints it. A read's arra
 lists the entries of that kind, such as `stake.list`'s `accounts` of `stake.account`, so a client
 finds the read by the kind of its input.
 
-**Witness sources.** An `intent` output names where its witness comes from: an `intent` output of
-a read. The read's intent check names the output that pays the witness's rent (4.20). The
+**Output intent sources.** An `intent` output names where its output intent comes from: an `intent` output of
+a read. The read's intent check names the output that pays the output intent's rent (4.20). The
 implementation binds the read as it binds any read. The service runs the read for an intent that
-holds no `witnesses`. The witness proves nothing until `begin_intent` builds it and compares it with
+holds no `outputIntents`. The output intent proves nothing until `begin_intent` builds it and compares it with
 the output, so a wrong read fails the plan.
 
 ```json
@@ -3324,7 +3324,7 @@ proposal, approval or execution. Two approved implementations can render one sen
 names only the outer implementation lets one signature cover either inner one. Each nested block now
 starts with its implementation id. The registry takes the name and version from the version account
 that the intent's ids derive, and the organization name from the registry account at that
-document's publisher. A caller cannot supply either. The `Checked:` line of a witness comes from the
+document's publisher. A caller cannot supply either. The `Checked:` line of an output intent comes from the
 intent output that the registry compares, not from a builder's text. The planner passes the stated
 intent's publishers to a check that renders a text, and `begin_intent` skips that text. A signature
 for the old layout does not authorize the new one. The change adds no dependency.
@@ -3371,7 +3371,7 @@ The wallet-policy size assertions cover 32-bit WebAssembly and 64-bit native tar
 | Spoofing | A false builder, version, or name, or a squatted organization name | Organizations created only by the admin at launch, approvals, and immutable versions |
 | Tampering | Builder, remote, or RPC output, and instructions outside every span | `begin_intent`, the assertions, and the signer's verifier |
 | Repudiation | Which code built a transaction | Exact versions and the builder in the plan |
-| Information disclosure | Inputs to a remote endpoint, private balances, and a spend that the service proves | Only inputs and payers go out. The service holds no viewing key and keeps no witness, and the caller can prove in its own host. |
+| Information disclosure | Inputs to a remote endpoint, private balances, and a spend that the service proves | Only inputs and payers go out. The service holds no viewing key and keeps no output intent, and the caller can prove in its own host. |
 | Denial of service | Slow simulation, RPC, or endpoint, and a request that names many ids, accounts, or a busy history | Round and compute limits, an RPC budget for each request, a concurrency limit and a timeout, and caches of fixed capacity (4.4) |
 | Elevation of privilege | A payer or signer input in a built instruction | The builder account rule (4.2) and rule 5 (4.5) |
 
@@ -3522,17 +3522,17 @@ Production is a separate project with its own design document.
 | The intents ring program with share notes and a float, `begin_inner_intent`, `end_intent`, and projected state | Private Kamino and Jupiter Lend positions enter and exit on a mainnet fork (4.17). The float refuses a lower balance, a new buffer token account above its bound, a closed one, and a new delegate (`experiments/private-bunker/programs/private-earn/src/buffer.rs`). |
 | The Vector Bunker (4.7): both text verifiers, `begin_inner_intent`, relay fees, flows, cancels and the pause | In LiteSVM, SOL and USDC sends land from a text signature for Ed25519 and ML-DSA-44. Other text, a replay, another key, a mixed span, an extra `Passthrough` and a changed fee fail (`programs/core/registry/tests/registry/vector`). On devnet, `e2e/vector.mjs` sends through an external payer, through Kora, from a guarded scope and from an ML-DSA-44 wallet, and cancels unsent texts. |
 | Opening, discovery, page-side reviews and co-signed relays (4.7) | `e2e/vector.mjs` opens a bunker with `bunker.open`, migrates it to a new key, and mints a Token-2022 token with a generated key through `/v1/vector-wallets/relay`, inline and through the signature buffer. The hosted run asserts that the service's create and setup pass the page's review. |
-| Squads v4 propose, approve, and execute, for a keypair member and a Vector member | Each lands in LiteSVM with the mainnet Squads v4 program, for a Vector member guarded and unguarded. A witness, a stated intent, a stored transaction, or a bunker text that differs fails (`programs/core/registry/tests/registry/squads`). |
+| Squads v4 propose, approve, and execute, for a keypair member and a Vector member | Each lands in LiteSVM with the mainnet Squads v4 program, for a Vector member guarded and unguarded. An output intent, a stated intent, a stored transaction, or a bunker text that differs fails (`programs/core/registry/tests/registry/squads`). |
 | The stored check of 4.7.1 with its guards (stage 2), the proposer's expiry and rent cap, and lookup tables | A direct Squads execution runs it. A changed instruction, a check that reads another transaction, a moved check, changed roles, an expired check, and a stored intent that moves more than its outflow fail, and a remote recipe is refused (`squads/checked.rs`). A checked message that loads keys from a table executes (`squads/lookup.rs`). A Kamino Lend deposit and withdrawal execute after the reserve changes (`squads/kamino.rs`). A Token-2022 send executes after someone creates the recipient's account, and fails after its hook's meta list changes (`squads/token2022.rs`). |
 | Program upgrades and IDLs as intents | Both land in LiteSVM with their hashes in the message. The builder refuses an IDL buffer that another key controls (`programs/core/registry/tests/registry/upgrade.rs`). |
 | Funder slots and account kinds in the implementation (4.5) | In LiteSVM a declared slot funds a new label book, and an undeclared one fails with `PayerOutsideFunderSlot`. `end_intent` refuses a declared authority that changes (`verify_remote.rs`). On devnet a keypair member proposes through Squads while another key pays the rent from the declared slots. |
-| Witness sources, `intent` read outputs, and stated signers (4.21) | On devnet the wallet proposes, approves, and executes a vault send with an expiry and a member's addition and removal through the service, which fills each vote's witness from `multisig.storedIntent` and each new account from the stated signers. A stored transaction whose transfer changed after the proposal fails onchain with `WrongInstruction`, and the service refuses its vote. `apply --multisig` publishes a document and sets its head through a two-member multisig. LiteSVM: `squads/checked.rs`, `squads/lookup.rs`, and `squads-builder/tests/read.rs`. |
+| Output intent sources, `intent` read outputs, and stated signers (4.21) | On devnet the wallet proposes, approves, and executes a vault send with an expiry and a member's addition and removal through the service, which fills each vote's output intent from `multisig.storedIntent` and each new account from the stated signers. A stored transaction whose transfer changed after the proposal fails onchain with `WrongInstruction`, and the service refuses its vote. `apply --multisig` publishes a document and sets its head through a two-member multisig. LiteSVM: `squads/checked.rs`, `squads/lookup.rs`, and `squads-builder/tests/read.rs`. |
 | What a read's `intent` output builds (4.20) | On devnet `multisig.storedIntent` 2.0.0 answers `matches: false` for proposal 7 of the "team" multisig, whose stored transfer of 0.003 SOL states 0.002 SOL, and `matches: true` for proposal 6. The wallet names a proposal by its intent only on a match. LiteSVM: `squads/checked.rs` reads a stored transfer of 2 SOL under a stated 1 SOL. |
 | Every registry authority as an intent (4.10) | On devnet the two-member "team.test" multisig moved the registry admin from its vault back to the deploy key with `set-registry-admin --multisig`, and moved the update authority of `team.test/note.balance` with `apply --multisig`. LiteSVM: `configuration.rs` creates an organization, gates, moves the admin, and changes a labels list. `squads/administration.rs` moves the admin through Squads. |
 | The registry's administration as intents (4.10) | Each change lands in LiteSVM and on a mainnet fork, and on devnet through a multisig proposal. A buffer that changes after the plan fails (`programs/core/registry/tests/registry/administration.rs`). |
 | Reads (4.20) | On a mainnet fork, `token.balance` takes 2 RPC calls, and `kamino.vault.position` 6. On devnet the wallet reads its token names, positions, stake accounts, and multisigs only through `POST /v1/reads`. A cold load of the test vault sends 2 to 4 batches, which take 5 to 9 `getMultipleAccounts` in all. |
 | `bpf.program.release` as one program recipe | One transaction upgrades a program and sets its IDL, with one `begin_intent` (`e2e/squads.mjs`, `upgrade.rs`) |
-| A stated release and its witness in Squads v4, and `begin_inner_intent` | A keypair member proposes, approves, and executes `bpf.program.release` in LiteSVM, and the Squads suite runs a Vector member five frames deep (4.7.1) |
+| A stated release and its output intent in Squads v4, and `begin_inner_intent` | A keypair member proposes, approves, and executes `bpf.program.release` in LiteSVM, and the Squads suite runs a Vector member five frames deep (4.7.1) |
 | Registry scopes, own scopes and the scope guard (4.7.2, 4.7.5) | In LiteSVM, a scoped wallet sends, proposes and approves only in-scope intents. An out-of-scope send or stored intent fails with `OutOfScope`, a raw proposal with `UncheckedOutput`, a transfer over its limit fails, and every forbidden change fails with `ScopeLocked` (`vector/scope.rs`, `vector/own_scope.rs`, `squads/scope.rs`). The guard refuses a transfer over the breaker, a run before its delay and a run inside its cooldown (`vector/guard`). On devnet a wallet widens its own scope and adds and removes entries in one text. |
 | A bunker's private spends | On a mainnet fork, an owner registers, shields USDC, pays another owner, and enters Kamino. A proof of other text, or a text that names another amount, fails (`experiments/private-bunker/spike/tests/bunker.rs`). In LiteSVM, a replayed registration, a private text with a book, and the buffer or the vault as a payer fail (`experiments/private-bunker/programs/private-earn/tests`). |
 | New accounts that sign (4.5, 4.7.1) | In LiteSVM, a Vector wallet creates an account with a key that its caller generated, and a member proposes, approves, and executes one at ephemeral signer 1. A new account that existed, and an address other than the ephemeral signer, fail (`squads/new_account.rs`). |

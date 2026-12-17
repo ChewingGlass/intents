@@ -11,8 +11,8 @@ pub enum RenderError {
     /// A value names an account that the caller did not load.
     Unresolved,
     NotAMint(Address),
-    /// An intent output has no witness message.
-    NoWitness,
+    /// An intent output has no output intent message.
+    NoNestedIntent,
     /// A stated intent does not bind to its documents.
     Engine(intents_engine::EngineError),
 }
@@ -38,7 +38,7 @@ impl fmt::Display for RenderError {
             Self::UnsafeText => f.write_str("the message holds text that is not printable ASCII"),
             Self::Unresolved => f.write_str("a value names an account that is not loaded"),
             Self::NotAMint(address) => write!(f, "{} is not a mint", crate::base58(address)),
-            Self::NoWitness => f.write_str("an intent output has no witness"),
+            Self::NoNestedIntent => f.write_str("an intent output has no output intent"),
             Self::Engine(error) => write!(f, "{error}"),
         }
     }

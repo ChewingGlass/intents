@@ -30,7 +30,7 @@ pub use landed_call::{
     render_landed_call, render_legacy_landed_call, render_review_call, CallAuthorization, LandedCall, LandedCallStep,
     RenderedCall, LEGACY_REGISTRY_CALLS,
 };
-pub use message::{witnessed_requests, WitnessedRequest};
+pub use message::{passed_output_intents, PassedOutputIntent};
 pub use movement::{MovementDirection, ReviewedMovement};
 pub use transaction::{verify_transaction, verify_transaction_labeled, verify_transaction_labeled_with_fee};
 /// A version account holds the 8-byte discriminator, the version, and the publish slot, then the
@@ -91,7 +91,7 @@ struct DecodedVerify<'t> {
     bumps: &'t [u8],
     rent_cap: u64,
     expires_at: u64,
-    /// The witnesses of the intent outputs, whose accounts end the instruction's accounts.
+    /// The output intents of the intent outputs, whose accounts end the instruction's accounts.
     nested: NestedView<'t>,
     segment: Range<usize>,
     built: Range<usize>,

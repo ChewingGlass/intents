@@ -24,7 +24,7 @@ use crate::registry::{INSTRUCTIONS_SYSVAR, REGISTRY_PROGRAM};
 use crate::{AccountMeta, Instruction, PlanError};
 
 use super::decode::{account, document, full_intent, Reader};
-use super::message::{part, state_recipe_accounts, witness_messages, Labeled, Rendering, Witnessed};
+use super::message::{output_intent_messages, part, state_recipe_accounts, Labeled, OutputIntentTexts, Rendering};
 use super::movement::{movements, ReviewedMovement};
 use super::{
     DecodedVerify, Part, RecipeAccounts, VerifyError, FEE_PAYER, IMPLEMENTATION_VERSION, INTERFACE_VERSION, RENT_PAYER,
@@ -167,12 +167,12 @@ impl<'d> LandedCall<'d> {
         Self { hints: self.hints.as_ref().map(|_| Vec::new()), ..self.clone() }
     }
 
-    /// Whether a witness of the call holds `intent`.
-    pub fn witnesses_intent(&self, intent: &[u8]) -> bool {
-        self.nested.witnesses.iter().any(|witness| witness.intent == intent)
+    /// Whether an output intent of the call holds `intent`.
+    pub fn output_intents_intent(&self, intent: &[u8]) -> bool {
+        self.nested.output_intents.iter().any(|output_intent| output_intent.intent == intent)
     }
 
-    /// The call with the book and the hints of `parent`, whose witness holds the call's intent. The
+    /// The call with the book and the hints of `parent`, whose output intent holds the call's intent. The
     /// parent's signed text printed this intent with those labels, such as a Squads transfer that a
     /// stored check runs after the proposal's execution.
     pub fn with_labels_of(&self, parent: &Self) -> Self {
@@ -272,7 +272,7 @@ fn signed_text_tail(reader: &mut Reader<'_>) -> Option<Option<Address>> {
     Some(scope)
 }
 
-/// The accounts that a scope adds after the witnesses' accounts: the guard's six, then the scope.
+/// The accounts that a scope adds after the output intents' accounts: the guard's six, then the scope.
 const GUARD_ACCOUNTS: usize = 6;
 
 /// A call's accounts without the ones that its scope adds, or the scope account that the call
@@ -487,7 +487,9 @@ fn display<C: Chain>(
         .collect();
     let nested = &verify.nested;
     let rendering = Rendering { names: &names, column: Column::Display, outputs: &[] };
-    let Witnessed::Rendered(intents) = witness_messages(verify, nested, chain, rendering)? else { return Err(bad()) };
+    let OutputIntentTexts::Rendered(intents) = output_intent_messages(verify, nested, chain, rendering)? else {
+        return Err(bad());
+    };
     let StatedMessage::Rendered(stated) = stated_message(&recipe, nested.stated_build, chain, &names, Column::Display)?
     else {
         return Err(bad());

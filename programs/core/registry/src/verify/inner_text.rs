@@ -20,19 +20,19 @@ use crate::intent_args::LabelHints;
 use crate::state::organization::OrganizationV1;
 use crate::state::{owned_data, spec_address};
 use crate::verify::chain::PassedAccounts;
-use crate::verify::nested::Witnesses;
+use crate::verify::nested::NestedIntentAccounts;
 use crate::verify::refused;
 use crate::verify::stated::StatedText;
 
 #[inline(never)]
 pub(super) fn render_part(
     recipe: &Recipe<'_>,
-    witnesses: &Witnesses<'_>,
+    nested: &NestedIntentAccounts<'_>,
     args: &BeginInnerIntentArgs<'_>,
     scope: Option<&Scope<'_>>,
     rent_payer: &SpecAddress,
 ) -> Result<String> {
-    let own = witnesses.own;
+    let own = nested.own;
     let chain = PassedAccounts::borrow(own)?;
 
     // The signer's labels come first, so that they win over a derived name. They apply to every
@@ -42,8 +42,8 @@ pub(super) fn render_part(
         .into_iter()
         .chain(names(recipe, &chain)?)
         .collect();
-    let intents = witnesses.check(recipe, args.outputs, &labeled, args.unchecked_outputs)?;
-    let stated_intent = witnesses.check_stated(recipe, StatedText::Rendered { names: &labeled })?;
+    let intents = nested.check_output_intents(recipe, args.outputs, &labeled, args.unchecked_outputs)?;
+    let stated_intent = nested.check_stated(recipe, StatedText::Rendered { names: &labeled })?;
     let organization = organization_name(own, &recipe.implementation().id().publisher)?;
     let values = Values {
         recipe,

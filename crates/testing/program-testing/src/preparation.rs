@@ -1,15 +1,21 @@
 use anchor_v2_testing::litesvm::LiteSVM;
 
 use intents_planner::{
-    AccountMap, Instruction, IntentDocuments, Plan, PlanError, PlanRequest, Planner, RemoteAnswer, SimulationResult,
-    Step, Witness,
+    AccountMap, Instruction, IntentDocuments, OutputIntent, Plan, PlanError, PlanRequest, Planner, RemoteAnswer,
+    SimulationResult, Step,
 };
 
 use crate::{fetch, simulate, Documents, SCRATCH};
-/// [`prepare`] for an intent whose interface has intent outputs, with the witness of each.
-pub fn prepare_witnessed(svm: &LiteSVM, documents: &Documents, witnesses: &[Witness<'_>]) -> Result<Plan, PlanError> {
-    let request =
-        PlanRequest { intents: vec![IntentDocuments { witnesses, ..documents.as_intent() }], ..documents.request() };
+/// [`prepare`] for an intent whose interface has intent outputs, with the output intent of each.
+pub fn prepare_with_output_intents(
+    svm: &LiteSVM,
+    documents: &Documents,
+    output_intents: &[OutputIntent<'_>],
+) -> Result<Plan, PlanError> {
+    let request = PlanRequest {
+        intents: vec![IntentDocuments { output_intents, ..documents.as_intent() }],
+        ..documents.request()
+    };
 
     prepare_request(svm, &request, Vec::new())
 }

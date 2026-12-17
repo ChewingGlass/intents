@@ -43,7 +43,7 @@ const INTENT_EXAMPLE = `{
   "inputs": { "from": "…", "to": "…", "mint": "11111111111111111111111111111111", "amount": "100000000" }
 }`;
 
-/// A JSON box for a nested intent: a stated intent input, or the witness of an intent output.
+/// A JSON box for a nested intent: a stated intent input, or the output intent of an intent output.
 export function IntentJsonField(props: {
   id: string;
   label: string;

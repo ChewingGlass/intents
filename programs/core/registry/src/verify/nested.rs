@@ -1,16 +1,16 @@
-//! Witnesses of intent outputs. An intent output binds the instructions that the recipe's accounts
+//! Output intents of intent outputs. An intent output binds the instructions that the recipe's accounts
 //! hold, such as a multisig's stored transaction, and what checks them when they run
-//! (`intents_engine::intent_output`). Its witness is the intent that should build them. The
-//! registry builds the witness as `begin_inner_intent` builds any intent, and compares the output with
-//! the witness's instructions and either nothing or the witness itself as what checks them. It
-//! renders the witness's nested text, so a signer reads the implementation, what the accounts hold, and what checks it when it runs. A
-//! witness's own instructions do not run here, so its postconditions are not checked.
+//! (`intents_engine::intent_output`). Its output intent is the intent that should build them. The
+//! registry builds the output intent as `begin_inner_intent` builds any intent, and compares the output with
+//! the output intent's instructions and either nothing or the output intent itself as what checks them. It
+//! renders the output intent's nested text, so a signer reads the implementation, what the accounts hold, and what checks it when it runs. A
+//! output intent's own instructions do not run here, so its postconditions are not checked.
 //!
 //! A stated intent input is checked in `stated.rs`.
 //!
-//! The data is [`EncodedNestedIntents`]. Each witness's accounts end the instruction's accounts, in the same
+//! The data is [`EncodedNestedIntents`]. Each output intent's accounts end the instruction's accounts, in the same
 //! order. The stated intent's two indexes follow them. A
-//! stated intent's versions are among the recipe's accounts. A witness or a stated intent cannot
+//! stated intent's versions are among the recipe's accounts. An output intent or a stated intent cannot
 //! hold an intent of its own.
 
 use alloc::string::String;
@@ -22,7 +22,7 @@ use intents_render::{intent_outputs, Column, MessagePart, Name, NestedChecks, Va
 use intents_spec::builder::IndexedInstructions;
 
 use crate::error::RegistryError;
-use crate::intent_args::{AccountCount, EncodedNestedIntents, StatedArgsV1, WitnessArgsV1};
+use crate::intent_args::{AccountCount, EncodedNestedIntents, OutputIntentArgsV1, StatedArgsV1};
 use crate::state::spec_address;
 use crate::verify::chain::PassedAccounts;
 use crate::verify::inner_text::{not_rendered, publisher};
@@ -37,7 +37,7 @@ use intents_spec::registry::scope::Scope;
 /// borsh `Vec<u8>`. Empty with no stated intent.
 fn stated_build(stated: Option<StatedArgsV1<'_>>) -> Result<Vec<u8>> {
     let Some(stated) = stated else { return Ok(Vec::new()) };
-    let len = u32::try_from(stated.build.len()).map_err(|_| RegistryError::WrongWitness)?;
+    let len = u32::try_from(stated.build.len()).map_err(|_| RegistryError::WrongNestedIntent)?;
 
     Ok([&len.to_le_bytes()[..], stated.build].concat())
 }
@@ -50,15 +50,15 @@ fn stated_indexes(stated: Option<StatedArgsV1<'_>>) -> usize {
     }
 }
 
-struct Witness<'a> {
-    args: WitnessArgsV1<'a>,
+struct OutputIntent<'a> {
+    args: OutputIntentArgsV1<'a>,
     accounts: &'a [AccountView],
 }
 
-/// The accounts before the nested intents' accounts, each witness, and the stated intents' indexes.
-pub struct Witnesses<'a> {
+/// The accounts before the nested intents' accounts, each output intent, and the stated intents' indexes.
+pub struct NestedIntentAccounts<'a> {
     pub own: &'a [AccountView],
-    witnesses: Vec<Witness<'a>>,
+    output_intents: Vec<OutputIntent<'a>>,
     stated_indexes: &'a [AccountView],
     pub program_data: &'a [AccountView],
     /// The stated intent's build as a borsh `Vec<u8>`, which the recipe's builder checks, or empty.
@@ -66,36 +66,38 @@ pub struct Witnesses<'a> {
     scope: Option<&'a Scope<'a>>,
 }
 
-impl<'a> Witnesses<'a> {
+impl<'a> NestedIntentAccounts<'a> {
     pub fn split(
         passed: &'a [AccountView],
         nested: EncodedNestedIntents<'a>,
         builder_program_data: AccountCount,
         scope: Option<&'a Scope<'a>>,
     ) -> Result<Self> {
-        let nested = nested.decode().map_err(|_| RegistryError::WrongWitness)?;
-        let ordinary = passed.len().checked_sub(builder_program_data.count()).ok_or(RegistryError::WrongWitness)?;
+        let nested = nested.decode().map_err(|_| RegistryError::WrongNestedIntent)?;
+        let ordinary =
+            passed.len().checked_sub(builder_program_data.count()).ok_or(RegistryError::WrongNestedIntent)?;
         let (passed, program_data) = passed.split_at(ordinary);
         let stated_build = stated_build(nested.stated)?;
-        let nested_accounts = nested
-            .witnesses
-            .iter()
-            .try_fold(stated_indexes(nested.stated), |total, witness| total.checked_add(witness.accounts_len.count()));
-        let own_len =
-            nested_accounts.and_then(|total| passed.len().checked_sub(total)).ok_or(RegistryError::WrongWitness)?;
+        let nested_accounts =
+            nested.output_intents.iter().try_fold(stated_indexes(nested.stated), |total, output_intent| {
+                total.checked_add(output_intent.accounts_len.count())
+            });
+        let own_len = nested_accounts
+            .and_then(|total| passed.len().checked_sub(total))
+            .ok_or(RegistryError::WrongNestedIntent)?;
         let (own, mut rest) = passed.split_at(own_len);
-        let witnesses = nested
-            .witnesses
+        let output_intents = nested
+            .output_intents
             .into_iter()
             .map(|args| {
                 let (accounts, tail) = rest.split_at(args.accounts_len.count());
                 rest = tail;
 
-                Witness { args, accounts }
+                OutputIntent { args, accounts }
             })
             .collect();
 
-        Ok(Self { own, witnesses, stated_indexes: rest, stated_build, program_data, scope })
+        Ok(Self { own, output_intents, stated_indexes: rest, stated_build, program_data, scope })
     }
 
     /// The stated intent's text, once each implementation is approved (`stated.rs`).
@@ -110,9 +112,9 @@ impl<'a> Witnesses<'a> {
         .check(recipe, text)
     }
 
-    /// Checks each witness against its intent output, and returns each witness's message in order,
+    /// Checks each output intent against its intent output, and returns each output intent's message in order,
     /// with the outer message's `names`.
-    pub fn check(
+    pub fn check_output_intents(
         &self,
         recipe: &Recipe<'_>,
         outputs: &[u8],
@@ -120,15 +122,19 @@ impl<'a> Witnesses<'a> {
         unchecked: UncheckedOutputs,
     ) -> Result<Vec<String>> {
         let expected = intent_outputs(recipe, outputs).map_err(|_| RegistryError::WrongOutputs)?;
-        require!(expected.len() == self.witnesses.len(), RegistryError::WrongWitness);
+        require!(expected.len() == self.output_intents.len(), RegistryError::WrongNestedIntent);
 
-        let context = WitnessContext { names, unchecked, program_data: self.program_data, scope: self.scope };
+        let context = OutputIntentContext { names, unchecked, program_data: self.program_data, scope: self.scope };
 
-        expected.iter().zip(&self.witnesses).map(|(output, witness)| witness.check(output, &context)).collect()
+        expected
+            .iter()
+            .zip(&self.output_intents)
+            .map(|(output, output_intent)| output_intent.check(output, &context))
+            .collect()
     }
 }
 
-/// Whether a witness may match an intent output that nothing checks when it runs, such as a
+/// Whether an output intent may match an intent output that nothing checks when it runs, such as a
 /// transaction from the Squads app. A calling program whose scope limits the intents that it runs
 /// passes `Refused`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, AnchorSerialize, AnchorDeserialize, IdlType)]
@@ -174,35 +180,35 @@ pub(super) struct SignedText {
     pub declared_outflow: Option<u64>,
 }
 
-struct WitnessContext<'a> {
+struct OutputIntentContext<'a> {
     names: &'a [Name],
     unchecked: UncheckedOutputs,
     program_data: &'a [AccountView],
     scope: Option<&'a Scope<'a>>,
 }
 
-impl Witness<'_> {
-    /// Its own frame: inlined into the iteration of [`Witnesses::check`], it overflows the 4 KB frame.
+impl OutputIntent<'_> {
+    /// Its own frame: inlined into the iteration of [`NestedIntentAccounts::check_output_intents`], it overflows the 4 KB frame.
     #[inline(never)]
-    fn check(&self, output: &[u8; 32], context: &WitnessContext<'_>) -> Result<String> {
+    fn check(&self, output: &[u8; 32], context: &OutputIntentContext<'_>) -> Result<String> {
         let args = &self.args;
         let [interface_index, implementation_index, interface_version, implementation_version, rest @ ..] =
             self.accounts
         else {
-            return Err(RegistryError::WrongWitness.into());
+            return Err(RegistryError::WrongNestedIntent.into());
         };
-        let rent_payer = args.rent_payer.of(rest).ok_or(RegistryError::WrongWitness)?;
+        let rent_payer = args.rent_payer.of(rest).ok_or(RegistryError::WrongNestedIntent)?;
         let built = IndexedInstructions::parse(args.instructions)
-            .map_err(|_| RegistryError::WrongWitness)?
+            .map_err(|_| RegistryError::WrongNestedIntent)?
             .collect::<core::result::Result<Vec<_>, _>>()
-            .map_err(|_| RegistryError::WrongWitness)?;
+            .map_err(|_| RegistryError::WrongNestedIntent)?;
         let part = Part {
             intent: args.intent,
             outputs: args.outputs,
             bumps: args.bumps,
             builder_bumps: args.builder_bumps,
             fixed: [interface_index, implementation_index, interface_version, implementation_version],
-            chain: args.chain_len.first(rest).ok_or(RegistryError::WrongWitness)?,
+            chain: args.chain_len.first(rest).ok_or(RegistryError::WrongNestedIntent)?,
         };
 
         let span = span::from_indexed(&built, rest)?;
@@ -212,7 +218,7 @@ impl Witness<'_> {
         let checks = match output_of(&checked_by)? == *output {
             true => NestedChecks::Own,
             false => {
-                require!(output_of(&CheckedBy::Nothing)? == *output, RegistryError::WitnessDiffers);
+                require!(output_of(&CheckedBy::Nothing)? == *output, RegistryError::OutputIntentDiffers);
                 require!(context.unchecked == UncheckedOutputs::Allowed, RegistryError::UncheckedOutput);
 
                 NestedChecks::Nothing
@@ -224,7 +230,7 @@ impl Witness<'_> {
     }
 }
 
-/// The intent whose instructions a witness holds. Its two indexes and two versions, its implementation's table and a builder's last round.
+/// The intent whose instructions an output intent holds. Its two indexes and two versions, its implementation's table and a builder's last round.
 pub(crate) struct Part<'a> {
     pub(crate) intent: &'a [u8],
     pub(crate) outputs: &'a [u8],
@@ -234,7 +240,7 @@ pub(crate) struct Part<'a> {
     pub(crate) chain: &'a [AccountView],
 }
 
-/// How a witness's text shows: with the outer message's names, and what checks its instructions
+/// How an output intent's text shows: with the outer message's names, and what checks its instructions
 /// when they run, as its intent output binds it.
 #[derive(Clone, Copy)]
 pub(crate) struct Shown<'n> {
@@ -274,7 +280,7 @@ impl Part<'_> {
             outputs: self.outputs,
             builder_approval: BuilderApproval { pin, program_data: shown.program_data },
         };
-        check.check(built, SpanKind::Witness)?;
+        check.check(built, SpanKind::OutputIntent)?;
 
         let values = Values {
             recipe: &recipe,

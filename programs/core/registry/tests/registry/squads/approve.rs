@@ -2,7 +2,7 @@
 
 use anchor_v2_testing::{Keypair, Signer};
 use intents_planner::PlanError;
-use intents_program_testing::prepare_witnessed;
+use intents_program_testing::prepare_with_output_intents;
 use intents_squads::{self as squads, INITIATE, VOTE};
 use intents_vector_text::VectorTextError;
 use registry::RegistryError;
@@ -28,20 +28,24 @@ fn a_member_approves_a_transaction_that_the_message_names() {
 }
 
 #[test]
-fn the_planner_refuses_a_witness_that_the_transaction_does_not_hold() {
+fn the_planner_refuses_a_output_intent_that_the_transaction_does_not_hold() {
     let (setup, voter) = keypair_setup(VOTE).unwrap();
     let approve = vote_documents(&setup, Vote::Approve, TRANSACTION_INDEX, &voter.pubkey()).unwrap();
-    let witness = witness_documents(&setup, Transfer::Static, 2 * SOL).unwrap();
+    let output_intent = output_intent_documents(&setup, Transfer::Static, 2 * SOL).unwrap();
 
-    let refused = prepare_witnessed(&setup.svm, &approve, &[witness.as_witness(spec_address(&setup.vault))]);
+    let refused = prepare_with_output_intents(
+        &setup.svm,
+        &approve,
+        &[output_intent.as_output_intent(spec_address(&setup.vault))],
+    );
 
-    assert!(matches!(refused, Err(PlanError::WitnessDiffers)), "{refused:?}");
+    assert!(matches!(refused, Err(PlanError::OutputIntentDiffers)), "{refused:?}");
 }
 
-/// The witness that `begin_intent` carries sends 2 SOL in its intent and its instructions, so it
+/// The output intent that `begin_intent` carries sends 2 SOL in its intent and its instructions, so it
 /// builds, and its message form differs from the stored transaction's.
 #[test]
-fn begin_intent_refuses_a_witness_that_the_transaction_does_not_hold() {
+fn begin_intent_refuses_a_output_intent_that_the_transaction_does_not_hold() {
     let (mut setup, voter) = keypair_setup(VOTE).unwrap();
     let plan = vote_plan(&setup, Vote::Approve, TRANSACTION_INDEX, &voter.pubkey()).unwrap();
 
@@ -51,7 +55,7 @@ fn begin_intent_refuses_a_witness_that_the_transaction_does_not_hold() {
     assert_eq!(replaced, 2);
 
     let failed = send_plan(&mut setup.svm, &lying, &[&voter]).unwrap_err();
-    assert!(failed.is(RegistryError::WitnessDiffers), "{failed}");
+    assert!(failed.is(RegistryError::OutputIntentDiffers), "{failed}");
     assert_ne!(proposal_status(&setup, TRANSACTION_INDEX), Some(APPROVED));
 }
 

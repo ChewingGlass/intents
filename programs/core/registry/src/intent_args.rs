@@ -1,6 +1,6 @@
 //! The argument types that `begin_intent` and `begin_inner_intent` share. Anchor reads them with
 //! wincode. A slice of a `#[repr(C)]` type of bytes is a cast of the data, so no field here
-//! allocates except the list of witnesses.
+//! allocates except the list of output intents.
 //!
 //! The intent and the indexed instructions stay bytes. Each is a document with its own decoder
 //! (`intents_spec::Intent`, `intents_spec::builder::IndexedInstructions`), which reads it in place.
@@ -28,7 +28,7 @@ impl BuilderRole {
     }
 }
 
-/// A number of passed accounts that form one run, such as the accounts of a witness.
+/// A number of passed accounts that form one run, such as the accounts of an output intent.
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, AnchorSerialize, AnchorDeserialize, IdlType)]
 pub struct AccountCount {
@@ -68,11 +68,11 @@ impl AccountSlot {
     }
 }
 
-/// The witness of one intent output: the intent that builds the instructions that the output
+/// The output intent of one intent output: the intent that builds the instructions that the output
 /// binds. Its accounts are the two indexes, the two versions, the implementation's table and a
 /// builder's last round, then any other account that its instructions or its message name.
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
-pub struct WitnessArgsV1<'a> {
+pub struct OutputIntentArgsV1<'a> {
     pub accounts_len: AccountCount,
     /// The implementation's table and a builder's last round, after the versions.
     pub chain_len: AccountCount,
@@ -88,7 +88,7 @@ pub struct WitnessArgsV1<'a> {
     pub instructions: &'a [u8],
 }
 
-/// The stated intent of a builder, whose two indexes follow the witnesses' accounts.
+/// The stated intent of a builder, whose two indexes follow the output intents' accounts.
 #[derive(Clone, Copy, AnchorSerialize, AnchorDeserialize, IdlType)]
 pub struct StatedArgsV1<'a> {
     /// The build that the recipe's builder checks.
@@ -115,16 +115,16 @@ impl LabelEntryIndex {
     }
 }
 
-/// The witnesses and the stated intent, whose accounts follow the begin call's own accounts.
+/// The output intents and the stated intent, whose accounts follow the begin call's own accounts.
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
 pub struct NestedIntents<'a> {
-    /// The witness of each intent output (`verify::nested`), in output order.
-    pub witnesses: Vec<WitnessArgsV1<'a>>,
+    /// The output intent of each intent output (`verify::nested`), in output order.
+    pub output_intents: Vec<OutputIntentArgsV1<'a>>,
     pub stated: Option<StatedArgsV1<'a>>,
 }
 
 /// [`NestedIntents`] in borsh, or empty for none. It is decoded only when it is not empty: as a
-/// field of the arguments, the list of witnesses costs each begin call about 160 CU.
+/// field of the arguments, the list of output intents costs each begin call about 160 CU.
 #[derive(Clone, Copy, AnchorSerialize, AnchorDeserialize, IdlType)]
 pub struct EncodedNestedIntents<'a> {
     bytes: &'a [u8],
@@ -135,7 +135,7 @@ impl<'a> EncodedNestedIntents<'a> {
 
     pub fn decode(self) -> core::result::Result<NestedIntents<'a>, wincode::ReadError> {
         if self.bytes.is_empty() {
-            return Ok(NestedIntents { witnesses: Vec::new(), stated: None });
+            return Ok(NestedIntents { output_intents: Vec::new(), stated: None });
         }
 
         wincode::config::deserialize_exact(self.bytes, BORSH_CONFIG)

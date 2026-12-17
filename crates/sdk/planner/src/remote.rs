@@ -199,7 +199,7 @@ impl Built {
             outputs: bound_outputs(recipe, answered_outputs)?,
             builder_bumps: Vec::new(),
             frozen: None,
-            witnesses: Vec::new(),
+            output_intents: Vec::new(),
         })
     }
 
@@ -249,7 +249,7 @@ impl Built {
             outputs,
             builder_bumps: Vec::new(),
             frozen: Some(frozen),
-            witnesses: Vec::new(),
+            output_intents: Vec::new(),
         })
     }
 }

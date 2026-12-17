@@ -52,24 +52,24 @@ pub enum PlanError {
     ShieldedCircuit,
     /// A plan holds a shielded intent and another remote or shielded intent.
     ShieldedNotAlone,
-    /// An intent output needs the intent that the recipe's accounts hold, as a witness.
-    NoWitness,
-    /// The witness of an intent output builds other instructions than the accounts hold.
-    WitnessDiffers,
-    /// A witness's recipe is not static or program, or its builder names a signer, so `begin_intent`
+    /// An intent output needs the intent that the recipe's accounts hold, as an output intent.
+    NoNestedIntent,
+    /// The output intent of an intent output builds other instructions than the accounts hold.
+    OutputIntentDiffers,
+    /// An output intent's recipe is not static or program, or its builder names a signer, so `begin_intent`
     /// cannot check it or a multisig cannot sign it.
-    WitnessRecipe,
-    /// A witness holds an intent output of its own.
+    OutputIntentRecipe,
+    /// An output intent holds an intent output of its own.
     NestedIntent,
     /// A stated intent's recipe is not static or program, or its builder names a signer, so a
     /// multisig's builder cannot build it.
     StatedRecipe,
     /// The account at a stated intent's version address is not the registry's.
     NotAVersion(intents_spec::Address),
-    /// The request holds another count of witnesses than the interface has intent outputs.
-    WitnessCount {
+    /// The request holds another count of output intents than the interface has intent outputs.
+    OutputIntentCount {
         outputs: usize,
-        witnesses: usize,
+        output_intents: usize,
     },
     /// The provider's transaction breaks a rule of `DESIGN.md`, 4.16, which the text names.
     RemoteTransaction(&'static str),
@@ -172,7 +172,7 @@ impl From<RenderError> for PlanError {
             RenderError::UnsafeText => Self::UnsafeText,
             RenderError::Unresolved => Self::Unresolved,
             RenderError::NotAMint(address) => Self::NotAMint(address),
-            RenderError::NoWitness => Self::NoWitness,
+            RenderError::NoNestedIntent => Self::NoNestedIntent,
             RenderError::Engine(error) => Self::Engine(error),
         }
     }
@@ -225,20 +225,20 @@ impl fmt::Display for PlanError {
             Self::ShieldedCircuit => {
                 f.write_str("the recipe's circuit is not a published circuit of its protocol in the registry")
             }
-            Self::NoWitness => f.write_str("an intent output needs the intent that the accounts hold, as a witness"),
-            Self::WitnessRecipe => f.write_str("a witness needs a static or program recipe whose builder names no signer"),
-            Self::NestedIntent => f.write_str("a witness holds an intent output of its own"),
+            Self::NoNestedIntent => f.write_str("an intent output needs the intent that the accounts hold, as an output intent"),
+            Self::OutputIntentRecipe => f.write_str("an output intent needs a static or program recipe whose builder names no signer"),
+            Self::NestedIntent => f.write_str("an output intent holds an intent output of its own"),
             Self::StatedRecipe => {
                 f.write_str("a stated intent needs a static or program recipe whose builder names no signer")
             }
             Self::NotAVersion(address) => {
                 write!(f, "{} is not a version account of the registry", base58(address))
             }
-            Self::WitnessCount { outputs, witnesses } => {
-                write!(f, "the interface has {outputs} intent outputs, and the request holds {witnesses} witnesses")
+            Self::OutputIntentCount { outputs, output_intents } => {
+                write!(f, "the interface has {outputs} intent outputs, and the request holds {output_intents} output intents")
             }
-            Self::WitnessDiffers => {
-                f.write_str("the witness builds other instructions than the accounts hold, so it is not their intent")
+            Self::OutputIntentDiffers => {
+                f.write_str("the output intent builds other instructions than the accounts hold, so it is not their intent")
             }
             Self::OutOfOrder => f.write_str("the planner steps ran out of order"),
             Self::Unavailable(option) => write!(

@@ -93,7 +93,7 @@ impl OnchainInputs<'_, '_> {
             guarded,
             written_later: self.written_later,
             counts,
-            witnesses: &self.built.witnesses,
+            output_intents: &self.built.output_intents,
             stated_build: self.stated_build.unwrap_or_default(),
             program_data: self.program_data,
         };

@@ -101,8 +101,8 @@ fn a_proposal_stores_checks_and_instructions_that_load_keys_from_a_table() {
     assert_eq!(plain_len - table_len, 31 * loadable.len() - 67, "{table_len} of {plain_len}");
     send_plan(&mut setup.svm, &plan, &[&member]).unwrap();
 
-    let witness = witness_documents(&setup, Transfer::Static, SOL).unwrap();
-    assert_eq!(stored_intent(&setup, NEXT_INDEX).unwrap(), witness.intent);
+    let output_intent = output_intent_documents(&setup, Transfer::Static, SOL).unwrap();
+    assert_eq!(stored_intent(&setup, NEXT_INDEX).unwrap(), output_intent.intent);
 
     let approve = vote_plan(&setup, Vote::Approve, NEXT_INDEX, &member.pubkey()).unwrap();
     assert!(approve.message.contains(CHECKED), "{}", approve.message);

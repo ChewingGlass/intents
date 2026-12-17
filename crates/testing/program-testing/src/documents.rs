@@ -1,5 +1,5 @@
 use intents_compiler::{Catalog, CompiledIntent};
-use intents_planner::{IntentDocuments, Payers, PlanRequest, Witness};
+use intents_planner::{IntentDocuments, OutputIntent, Payers, PlanRequest};
 use intents_spec::Address;
 
 use crate::ORGANIZATIONS;
@@ -79,14 +79,19 @@ impl Documents {
             interface: &self.interface,
             implementation: &self.implementation,
             intent: &self.intent,
-            witnesses: &[],
+            output_intents: &[],
         }
     }
 }
 
 impl Documents {
-    /// This intent as the witness of another intent's output, with `rent_payer` paying its rent.
-    pub fn as_witness(&self, rent_payer: Address) -> Witness<'_> {
-        Witness { interface: &self.interface, implementation: &self.implementation, intent: &self.intent, rent_payer }
+    /// This intent as the output intent of another intent's output, with `rent_payer` paying its rent.
+    pub fn as_output_intent(&self, rent_payer: Address) -> OutputIntent<'_> {
+        OutputIntent {
+            interface: &self.interface,
+            implementation: &self.implementation,
+            intent: &self.intent,
+            rent_payer,
+        }
     }
 }

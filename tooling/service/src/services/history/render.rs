@@ -19,7 +19,7 @@ use crate::registry::VersionChoice;
 use crate::ServiceError;
 
 /// A call reads its versions first, then the accounts that its recipe resolves, its mints, and
-/// the signer's book. Nested witnesses take a round each.
+/// the signer's book. Nested output intents take a round each.
 pub const MAX_RENDER_ROUNDS: usize = 6;
 
 /// A registry call that holds an intent. `by_verifier` is set when the call ran inside the `Verify`
@@ -31,7 +31,7 @@ pub struct IntentCall<'d> {
 }
 
 /// A call of a page, and the position of the call whose owner's signature covers the labels that it
-/// prints: its own, or the call whose witness holds its intent.
+/// prints: its own, or the call whose output intent holds its intent.
 pub struct PageCall<'d> {
     pub call: LandedCall<'d>,
     labeled_by: usize,
@@ -39,7 +39,7 @@ pub struct PageCall<'d> {
 }
 
 /// The calls of each transaction, in order. A call that holds no labels takes those of the call in
-/// its transaction whose witness holds its intent ([`LandedCall::with_labels_of`]).
+/// its transaction whose output intent holds its intent ([`LandedCall::with_labels_of`]).
 pub fn page_calls<'d>(transactions: &[Vec<Result<IntentCall<'d>, String>>]) -> Vec<PageCall<'d>> {
     let decoded: Vec<Vec<&IntentCall<'d>>> =
         transactions.iter().map(|calls| calls.iter().filter_map(|call| call.as_ref().ok()).collect()).collect();
@@ -57,7 +57,7 @@ pub fn page_calls<'d>(transactions: &[Vec<Result<IntentCall<'d>, String>>]) -> V
             calls.iter().enumerate().map(move |(at, intent_call)| {
                 let call = &intent_call.call;
                 let parent = calls.iter().map(|parent| &parent.call).position(|parent| {
-                    call.book().is_none() && parent.book().is_some() && parent.witnesses_intent(call.intent())
+                    call.book().is_none() && parent.book().is_some() && parent.output_intents_intent(call.intent())
                 });
                 let labeled =
                     parent.and_then(|parent| calls.get(parent)).map(|parent| call.with_labels_of(&parent.call));

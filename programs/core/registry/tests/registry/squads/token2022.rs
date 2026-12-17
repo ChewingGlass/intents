@@ -221,14 +221,14 @@ impl TokenSend {
         propose(setup, catalog, &transaction, fee_payer, &ProposalOptions { rent_cap, ..options })
     }
 
-    /// The plan of `vote` on the proposal, with the send as its witness.
+    /// The plan of `vote` on the proposal, with the send as its output intent.
     fn vote_plan(&self, setup: &Setup, vote: Vote, fee_payer: &Address) -> Result<Plan, Failure> {
         let documents = vote_documents(setup, vote, NEXT_INDEX, fee_payer)?;
         let intent = crate::intents::intent_text("token.transfer", self.name, &self.inputs(setup));
-        let witness =
+        let output_intent =
             compile(&setup.organization, definitions::TOKEN_TRANSFER, self.implementation, &intent, &setup.vault)?;
 
-        prepare_for_voter(setup, &documents, &[witness.as_witness(spec_address(&setup.vault))])
+        prepare_for_voter(setup, &documents, &[output_intent.as_output_intent(spec_address(&setup.vault))])
     }
 }
 
@@ -242,7 +242,7 @@ impl Token2022 {
         Ok(plan)
     }
 
-    /// `vote` on the proposal, with the send as its witness.
+    /// `vote` on the proposal, with the send as its output intent.
     fn vote(&mut self, vote: Vote) -> Result<(), Failure> {
         let plan = TokenSend::token_2022(self.mint).vote_plan(&self.setup, vote, &self.member.pubkey())?;
 

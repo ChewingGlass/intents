@@ -20,7 +20,7 @@ impl<'a> BoundIntent<'a> {
         }
     }
 
-    /// The intent that a vote takes as its witness.
+    /// The intent that a vote takes as its output intent.
     pub fn intent(&self) -> &'a [u8] {
         self.0
     }

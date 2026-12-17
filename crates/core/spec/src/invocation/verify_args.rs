@@ -50,9 +50,9 @@ pub struct VerifyArgsView<'a> {
 #[cfg(not(target_os = "solana"))]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NestedView<'a> {
-    pub witnesses: Vec<WitnessView<'a>>,
+    pub output_intents: Vec<OutputIntentView<'a>>,
     /// The build that the recipe's builder checks, as a borsh `Vec<u8>` with its length, as the
-    /// builder reads it. The stated intent's two indexes follow the witnesses' accounts.
+    /// builder reads it. The stated intent's two indexes follow the output intents' accounts.
     pub stated_build: Option<&'a [u8]>,
     pub builder_program_data: AccountCount,
     /// The three fields as the data holds them.
@@ -83,10 +83,10 @@ pub struct LabelHintsView<'a> {
     pub entries: &'a [PodU16],
 }
 
-/// The registry's `WitnessArgsV1`.
+/// The registry's `OutputIntentArgsV1`.
 #[cfg(not(target_os = "solana"))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct WitnessView<'a> {
+pub struct OutputIntentView<'a> {
     pub accounts_len: AccountCount,
     pub chain_len: AccountCount,
     /// The rent payer's position in the accounts after the two indexes and the two versions.
@@ -205,25 +205,26 @@ impl<'a> NestedView<'a> {
         let start = cursor.rest();
         let encoded = cursor.u32_vec()?;
         let builder_program_data = AccountCount::new(cursor.byte()?);
-        let (witnesses, stated_build) = match encoded.is_empty() {
+        let (output_intents, stated_build) = match encoded.is_empty() {
             true => (Vec::new(), None),
             false => {
                 let mut nested = ByteCursor::new(encoded, SpecError::Truncated);
                 let count = nested.u32()?;
-                let witnesses = (0..count).map(|_| WitnessView::read(&mut nested)).collect::<Result<Vec<_>, _>>()?;
+                let output_intents =
+                    (0..count).map(|_| OutputIntentView::read(&mut nested)).collect::<Result<Vec<_>, _>>()?;
                 let stated_build = nested.option_tag()?.then(|| with_length(&mut nested)).transpose()?;
 
                 if !nested.rest().is_empty() {
                     return Err(SpecError::LengthMismatch);
                 }
 
-                (witnesses, stated_build)
+                (output_intents, stated_build)
             }
         };
         let read = start.len().checked_sub(cursor.rest().len()).ok_or(SpecError::Truncated)?;
         let bytes = start.get(..read).ok_or(SpecError::Truncated)?;
 
-        Ok(Self { witnesses, stated_build, builder_program_data, bytes })
+        Ok(Self { output_intents, stated_build, builder_program_data, bytes })
     }
 
     /// The stated intent's interface index and implementation index, or none.
@@ -238,17 +239,17 @@ impl<'a> NestedView<'a> {
     pub fn accounts(&self) -> Result<usize, SpecError> {
         let fixed = self.stated_indexes().checked_add(self.builder_program_data.count());
 
-        self.witnesses
+        self.output_intents
             .iter()
-            .try_fold(fixed.ok_or(SpecError::OutOfBounds)?, |total, witness| {
-                total.checked_add(witness.accounts_len.count())
+            .try_fold(fixed.ok_or(SpecError::OutOfBounds)?, |total, output_intent| {
+                total.checked_add(output_intent.accounts_len.count())
             })
             .ok_or(SpecError::OutOfBounds)
     }
 }
 
 #[cfg(not(target_os = "solana"))]
-impl<'a> WitnessView<'a> {
+impl<'a> OutputIntentView<'a> {
     fn read(cursor: &mut ByteCursor<'a, SpecError>) -> Result<Self, SpecError> {
         let &[accounts_len, chain_len, rent_payer] = cursor.array::<3>()?;
 
@@ -349,18 +350,18 @@ mod tests {
         [&u32::try_from(bytes.len()).unwrap().to_le_bytes()[..], bytes].concat()
     }
 
-    fn witness(accounts_len: u8, intent: &[u8], outputs: &[u8]) -> Vec<u8> {
+    fn output_intent(accounts_len: u8, intent: &[u8], outputs: &[u8]) -> Vec<u8> {
         let fields = [borsh(intent), borsh(outputs), borsh(b"b"), borsh(b""), borsh(b"ix")];
 
         [&[accounts_len, 1, 2][..], &fields.concat()].concat()
     }
 
-    fn nested(witnesses: &[Vec<u8>], stated: Option<&[u8]>, builder_program_data: u8) -> Vec<u8> {
-        let count = u32::try_from(witnesses.len()).unwrap().to_le_bytes();
+    fn nested(output_intents: &[Vec<u8>], stated: Option<&[u8]>, builder_program_data: u8) -> Vec<u8> {
+        let count = u32::try_from(output_intents.len()).unwrap().to_le_bytes();
         let stated = stated.map_or_else(|| std::vec![0], |build| [&[1][..], &borsh(build)].concat());
-        let encoded = match witnesses.is_empty() && stated == [0] {
+        let encoded = match output_intents.is_empty() && stated == [0] {
             true => Vec::new(),
-            false => [&count[..], &witnesses.concat(), &stated].concat(),
+            false => [&count[..], &output_intents.concat(), &stated].concat(),
         };
 
         [&borsh(&encoded)[..], &[builder_program_data]].concat()
@@ -406,14 +407,18 @@ mod tests {
 
     #[test]
     fn nested_intents_read_back() {
-        let written = nested(&[witness(9, b"first", b""), witness(5, b"lone", b"o")], Some(b"build"), 3);
+        let written = nested(&[output_intent(9, b"first", b""), output_intent(5, b"lone", b"o")], Some(b"build"), 3);
         let bytes = data([b"", b"", b"", b"", b""], [0; SEGMENT_LAYOUT_LEN], &written);
         let args = VerifyArgsView::parse(&bytes).unwrap();
-        let read: Vec<_> =
-            args.nested.witnesses.iter().map(|witness| (witness.accounts_len.count(), witness.intent)).collect();
+        let read: Vec<_> = args
+            .nested
+            .output_intents
+            .iter()
+            .map(|output_intent| (output_intent.accounts_len.count(), output_intent.intent))
+            .collect();
 
         assert_eq!(read, [(9, &b"first"[..]), (5, &b"lone"[..])]);
-        assert_eq!(args.nested.witnesses[1].outputs, b"o");
+        assert_eq!(args.nested.output_intents[1].outputs, b"o");
         assert_eq!(args.nested.stated_build, Some(borsh(b"build").as_slice()));
         assert_eq!(args.nested.bytes, written.as_slice());
         assert_eq!(args.nested.accounts(), Ok(9 + 5 + 2 + 3));

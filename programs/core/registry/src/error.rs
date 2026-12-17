@@ -97,11 +97,11 @@ pub enum RegistryError {
     UnexpectedSigner,
     #[msg("The intent's message does not render: an account is missing, or the text is not printable")]
     BadMessage,
-    #[msg("The witnesses of the intent outputs do not parse, or their count or accounts are wrong")]
-    WrongWitness,
-    #[msg("A witness builds other instructions than the accounts of its intent output hold")]
-    WitnessDiffers,
-    #[msg("A witness holds an intent output of its own")]
+    #[msg("The output intents of the intent outputs do not parse, or their count or accounts are wrong")]
+    WrongNestedIntent,
+    #[msg("An output intent builds other instructions than the accounts of its intent output hold")]
+    OutputIntentDiffers,
+    #[msg("An output intent holds an intent output of its own")]
     NestedIntent,
     #[msg("A stated intent needs its builder, and the implementation names no stated payer")]
     NoStatedPayer,
@@ -129,7 +129,7 @@ pub enum RegistryError {
     PayerOutsideFunderSlot,
     #[msg("An intent scratch account that signs must be new: no lamports, no data, and owned by System")]
     ScratchNotNew,
-    #[msg("A witness matches its intent output only as instructions that nothing checks when they run")]
+    #[msg("An output intent matches its intent output only as instructions that nothing checks when they run")]
     UncheckedOutput,
     #[msg("The intent names an interface version other than the one that the implementation's range resolves to under the head")]
     InterfaceNotResolved,

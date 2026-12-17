@@ -1,7 +1,7 @@
 // A Vector wallet as a member of a Squads v4 multisig on a surfnet that forks mainnet, through the
 // service: the owner signs the text of a proposal, an approval, and an execution of a SOL transfer
 // from the multisig's vault, and the treasury pays. The proposal states the transfer as an intent.
-// The vote and the execution send no witness: the service reads it from the stored transaction's
+// The vote and the execution send no output intent: the service reads it from the stored transaction's
 // check. The wallet's system address is the member. Then the wallet proposes, approves, and
 // executes a release of a program whose upgrade authority is the vault: one intent that upgrades
 // the program and sets its IDL. At the same time, a keypair authority releases a program through
@@ -240,9 +240,9 @@ async function proposals() {
   });
 
   const previewed = await call(SERVICE, "/v1/prepare", plan(vote("approve")));
-  const [found] = previewed.intents[0].foundWitnesses ?? [];
+  const [found] = previewed.intents[0].foundOutputIntents ?? [];
   expect(found?.implementation?.startsWith("chewing.glass/system.token.transfer@") && found?.inputs.to === bob.address, "the service finds the transfer in the stored check");
-  expect(found?.rentPayer === vault, "the multisig's vault pays the witness's rent");
+  expect(found?.rentPayer === vault, "the multisig's vault pays the output intent's rent");
   expect(previewed.message.includes(transferText), "the vote's message shows the transfer");
 
   log("the wallet approves it");

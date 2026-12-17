@@ -1,31 +1,34 @@
 use intents_compiler::{Catalog, CompiledPlan};
-use intents_planner::{IntentDocuments, Payers, PlanRequest, Witness};
+use intents_planner::{IntentDocuments, OutputIntent, Payers, PlanRequest};
 use serde_json::Value;
 
-use crate::{nested::CompiledWitness, ServiceError};
+use crate::{nested::CompiledOutputIntent, ServiceError};
 
 pub(super) struct Evidence {
-    compiled: Vec<Vec<CompiledWitness>>,
+    compiled: Vec<Vec<CompiledOutputIntent>>,
 }
 
 impl Evidence {
-    pub fn compile(catalog: &Catalog, witnesses: &[Vec<Value>]) -> Result<Self, ServiceError> {
-        let compiled = witnesses
+    pub fn compile(catalog: &Catalog, output_intents: &[Vec<Value>]) -> Result<Self, ServiceError> {
+        let compiled = output_intents
             .iter()
-            .map(|witnesses| crate::nested::compile_witnesses(catalog, witnesses))
+            .map(|output_intents| crate::nested::compile_output_intents(catalog, output_intents))
             .collect::<Result<Vec<_>, _>>()?;
 
         Ok(Self { compiled })
     }
 
-    pub fn witnesses(&self) -> Vec<Vec<Witness<'_>>> {
-        self.compiled.iter().map(|witnesses| witnesses.iter().map(CompiledWitness::as_witness).collect()).collect()
+    pub fn output_intents(&self) -> Vec<Vec<OutputIntent<'_>>> {
+        self.compiled
+            .iter()
+            .map(|output_intents| output_intents.iter().map(CompiledOutputIntent::as_output_intent).collect())
+            .collect()
     }
 }
 
 pub(super) struct PlannerInputs<'a, 'c> {
     pub compiled: &'a CompiledPlan<'c>,
-    pub witnesses: &'a [Vec<Witness<'a>>],
+    pub output_intents: &'a [Vec<OutputIntent<'a>>],
     pub display_names: &'a [intents_planner::Name],
     pub expires_at: Option<u64>,
 }
@@ -41,7 +44,7 @@ impl<'a> PlannerInputs<'a, '_> {
                 interface: &intent.interface.bytes,
                 implementation: &intent.implementation.bytes,
                 intent: &intent.bytes,
-                witnesses: self.witnesses.get(index).map(Vec::as_slice).unwrap_or_default(),
+                output_intents: self.output_intents.get(index).map(Vec::as_slice).unwrap_or_default(),
             })
             .collect();
 

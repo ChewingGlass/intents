@@ -314,7 +314,7 @@ mod tests {
     #[test]
     fn publish_refuses_a_hint_table_outside_the_document() {
         let end = u16::try_from(InterfaceFixture::token_transfer().build().len()).unwrap();
-        let bytes = changed(|fixed| fixed.witness_sources = crate::Table::new(end, 1));
+        let bytes = changed(|fixed| fixed.output_intent_sources = crate::Table::new(end, 1));
 
         assert_eq!(Interface::parse_without_hints(&bytes).err(), Some(SpecError::NotCanonical));
     }

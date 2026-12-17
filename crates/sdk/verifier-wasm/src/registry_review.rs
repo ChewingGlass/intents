@@ -3,7 +3,7 @@ use intents_compiler::Catalog;
 use intents_engine::{blank_private_inputs, Payers, Recipe};
 use intents_planner::{
     json::{base58, from_base58},
-    witnessed_requests, Instruction, REGISTRY_PROGRAM,
+    passed_output_intents, Instruction, REGISTRY_PROGRAM,
 };
 use intents_registry_client::instruction_discriminator;
 use intents_spec::{invocation::verify_args::VerifyArgsView, Address, Implementation, Intent, Interface};
@@ -138,29 +138,29 @@ fn bind(input: &Input, instruction: &Instruction, expected: &Value, payers: Paye
     }
 
     let args = VerifyArgsView::parse(&instruction.data).map_err(error)?;
-    let witnesses = witnessed_requests(instruction).map_err(error)?;
-    let expected_witnesses = match expected.get("witnesses") {
-        Some(value) => value.as_array().ok_or("the request has invalid output witnesses")?.as_slice(),
+    let output_intents = passed_output_intents(instruction).map_err(error)?;
+    let expected_output_intents = match expected.get("outputIntents") {
+        Some(value) => value.as_array().ok_or("the request has invalid output intents")?.as_slice(),
         None => &[],
     };
-    if witnesses.len() != expected_witnesses.len() {
-        return Err("the transaction has another number of output witnesses".to_owned());
+    if output_intents.len() != expected_output_intents.len() {
+        return Err("the transaction has another number of output intents".to_owned());
     }
 
-    for (witness, expected) in witnesses.iter().zip(expected_witnesses) {
+    for (output_intent, expected) in output_intents.iter().zip(expected_output_intents) {
         let payer = address(expected, "rentPayer")?;
-        if payer != witness.rent_payer {
-            return Err("the output witness names another rent payer".to_owned());
+        if payer != output_intent.rent_payer {
+            return Err("the output intent names another rent payer".to_owned());
         }
 
-        let mut expected = expected.as_object().cloned().ok_or("the output witness is invalid")?;
+        let mut expected = expected.as_object().cloned().ok_or("the output intent is invalid")?;
         expected.remove("rentPayer");
         let expected = Value::Object(expected);
         let payers = Payers { fee: &payer, rent: &payer };
-        match whole_request(input, witness.intent, &expected, payers)? {
+        match whole_request(input, output_intent.intent, &expected, payers)? {
             Binding::Fetch(addresses) => return Ok(Binding::Fetch(addresses)),
-            Binding::Known(whole) if whole == witness.intent => {}
-            Binding::Known(_) => return Err("the output witness changes the locally requested intent".to_owned()),
+            Binding::Known(whole) if whole == output_intent.intent => {}
+            Binding::Known(_) => return Err("the output intent changes the locally requested intent".to_owned()),
         }
     }
 

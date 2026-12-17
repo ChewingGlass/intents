@@ -84,7 +84,7 @@ impl PlannedLabels {
     /// each hint.
     pub fn check_argument(labels: Option<&Self>) -> Result<Vec<u8>, PlanError> {
         let Some(labels) = labels else { return Ok(vec![0]) };
-        let count = crate::witness::borsh_len(labels.hints.len())?;
+        let count = crate::output_intent::borsh_len(labels.hints.len())?;
         let hints = labels.hints.iter().flat_map(|hint| hint.to_le_bytes());
 
         Ok([1].into_iter().chain(labels.book.0).chain(count).chain(hints).collect())
