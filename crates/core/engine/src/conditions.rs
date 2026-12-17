@@ -62,9 +62,10 @@ impl<'a> Recipe<'a> {
 
     /// The addresses that sign the intent at each entry that names them: `signer_inputs`, which
     /// [`Recipe::present_signer_inputs`] gives, then the rent payer. A transaction and a Vector
-    /// passthrough give each key one signer role, so the builder library and the registry raise each
-    /// entry of such an address to the signer role. A planner's recipe without payers holds the
-    /// default address, which names no rent payer.
+    /// passthrough give each key one signer role, so the builder library gives each entry of such an
+    /// address the signer role, and a static span may add it ([`intents_spec::AccountRole::admits`]).
+    /// No entry of such an address may run without a signer role that the recipe builds. A
+    /// planner's recipe without payers holds the default address, which names no rent payer.
     pub fn signing_addresses<'s>(&'s self, signer_inputs: &'s [Address]) -> impl Iterator<Item = &'s Address> + 's {
         let rent = Some(self.payers().rent).filter(|rent| **rent != Address::default());
 

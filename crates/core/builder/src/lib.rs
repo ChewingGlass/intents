@@ -60,8 +60,9 @@
 //!   an owner who pays the rent.
 //! - A transaction gives each key one signer role, and a Vector passthrough signs each entry of its
 //!   authority. So the section gives the signer role to each entry of an address that signs at one
-//!   entry of the build, or that a signing account holds. The registry hashes the span by the same
-//!   rule, so a builder never states the signer role of an address that signs the intent.
+//!   entry of the build, or that a signing account holds. The registry hashes the span's roles as
+//!   they are, so an entry of such an address that runs without the signer role fails the hash. A
+//!   builder never states the signer role of an address that signs the intent.
 //! - [`account::slot`] and [`token::token_slot`] tell an account that a program has not created yet
 //!   from one that it has, by the owner and the data. An address that holds only lamports is not
 //!   created yet, because a create allocates and assigns over the lamports.

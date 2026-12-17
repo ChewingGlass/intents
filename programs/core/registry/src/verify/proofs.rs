@@ -20,7 +20,6 @@ fn stored_check_accepts_only_the_expected_section() {
         num_instructions: 1,
         instructions_hash: injective_hash(expected),
         signers: Vec::new(),
-        signing: Vec::new(),
         outputs: Vec::new(),
     };
 

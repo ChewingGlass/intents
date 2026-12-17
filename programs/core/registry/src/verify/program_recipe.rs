@@ -30,9 +30,6 @@ struct BuilderCall<'a> {
     program: Address,
     data: Vec<u8>,
     accounts: Vec<&'a AccountView>,
-    /// The accounts that sign the intent. They end the accounts before the rent payer, and the
-    /// first byte of `{builder.bumps}` counts them.
-    signing: Vec<&'a AccountView>,
 }
 
 #[derive(Clone, Copy)]
@@ -55,8 +52,6 @@ pub struct Hashed {
     pub num_instructions: usize,
     pub(crate) instructions_hash: [u8; 32],
     pub(crate) signers: Vec<intents_spec::Address>,
-    /// The call's accounts that sign the intent, which the builder raises to the signer role.
-    pub(crate) signing: Vec<intents_spec::Address>,
     /// The interface's outputs, in borsh.
     pub outputs: Vec<u8>,
 }
@@ -109,7 +104,6 @@ pub(crate) fn call_with<'a>(
 ) -> Result<Hashed> {
     let recipe = called.recipe;
     let call = builder_call(called, chain, extra_accounts, rent_payer, stated_build)?;
-    let signing: Vec<intents_spec::Address> = call.signing.iter().map(|view| spec_address(view.address())).collect();
     approval.check(&call.program, chain)?;
     call.invoke()?;
 
@@ -127,7 +121,6 @@ pub(crate) fn call_with<'a>(
         num_instructions: usize::from(hashed.fixed.num_instructions),
         instructions_hash: hashed.fixed.instructions_hash,
         signers: hashed.signers.to_vec(),
-        signing,
         outputs: hashed.outputs.to_vec(),
     })
 }
@@ -170,9 +163,9 @@ fn builder_call<'a>(
     let signing_count = u8::try_from(signing.len()).map_err(|_| RegistryError::WrongBuilderRoles)?;
     require!(recipe.builder_bumps().first() == Some(&signing_count), RegistryError::WrongBuilderRoles);
 
-    let accounts = called.into_iter().chain(signing.iter().copied()).chain([rent_payer]).collect();
+    let accounts = called.into_iter().chain(signing).chain([rent_payer]).collect();
 
-    Ok(BuilderCall { program: Address::new_from_array(call.program.0), data, accounts, signing })
+    Ok(BuilderCall { program: Address::new_from_array(call.program.0), data, accounts })
 }
 
 impl BuilderCall<'_> {

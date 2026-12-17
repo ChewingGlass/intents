@@ -21,6 +21,7 @@ use crate::intents::{builder_roles, built_count, publish_transfer, spec_address,
 use crate::svm::{failure, funded, send, send_plan, svm, units_consumed, Failure, SOL};
 
 const WRITABLE_SIGNER: BuilderRole = BuilderRole::new(AccountRole::WritableSigner);
+const WRITABLE: BuilderRole = BuilderRole::new(AccountRole::Writable);
 
 const IMPLEMENTATION: &str = include_str!("../../../../testing/test-builder/fixtures/test-builder-transfer.json");
 
@@ -107,6 +108,17 @@ fn refuses_builder_roles_that_the_builder_did_not_write() {
 
     let failed = send_plan(&mut setup.svm, &short, &signers).unwrap_err();
     assert!(failed.is(RegistryError::WrongBuilderRoles), "{failed}");
+}
+
+/// `from` is a signer input, so the builder's section gives it the signer role. A claim that drops
+/// that role fails the hash, also where the transaction signs `from`.
+#[test]
+fn refuses_a_claim_that_drops_the_signer_role_of_a_signer_input() {
+    let mut setup = setup().unwrap();
+    let dropped = plan_and_verify_with_roles(&setup, 2 * SOL, true, Some(&[WRITABLE, WRITABLE])).unwrap();
+
+    let failed = send_plan(&mut setup.svm, &dropped, &[&setup.fee_payer, &setup.from]).unwrap_err();
+    assert!(failed.is(RegistryError::WrongInstructionsHash), "{failed}");
 }
 
 #[test]

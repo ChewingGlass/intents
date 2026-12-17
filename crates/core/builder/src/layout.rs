@@ -58,7 +58,7 @@ impl Section {
                     true => &self.rent_payer,
                     false => meta.address(),
                 };
-                let role = AccountRole::new(meta.role().writable(), signers.contains(&meta.address()));
+                let role = meta.role().signed_if(signers.contains(&meta.address()));
 
                 Ok(AccountMetaV1 { address: spec_address(address), role: role.into() })
             });

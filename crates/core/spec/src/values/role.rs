@@ -33,6 +33,18 @@ impl AccountRole {
     pub fn union(self, other: Self) -> Self {
         Self::new(self.writable() || other.writable(), self.signer() || other.signer())
     }
+
+    /// The role with the signer role added when `signs` holds.
+    pub fn signed_if(self, signs: bool) -> Self {
+        Self::new(self.writable(), self.signer() || signs)
+    }
+
+    /// Whether an entry that the approved instruction builds with this role may run with `running`.
+    /// An entry of an address that signs the intent may add the signer role. No entry may add the
+    /// writable role or drop a role.
+    pub fn admits(self, running: Self, signs_intent: bool) -> bool {
+        running == self || running == self.signed_if(signs_intent)
+    }
 }
 
 #[cfg(test)]
@@ -45,5 +57,16 @@ mod tests {
         assert_eq!(u8::from(AccountRole::new(false, true)), 2);
         assert!(AccountRole::Writable.writable() && !AccountRole::Writable.signer());
         assert_eq!(AccountRole::Writable.union(AccountRole::ReadonlySigner), AccountRole::WritableSigner);
+    }
+
+    #[test]
+    fn a_signing_address_only_adds_the_signer_role() {
+        assert!(AccountRole::Readonly.admits(AccountRole::ReadonlySigner, true));
+        assert!(AccountRole::Writable.admits(AccountRole::WritableSigner, true));
+        assert!(AccountRole::Readonly.admits(AccountRole::Readonly, true));
+        assert!(!AccountRole::ReadonlySigner.admits(AccountRole::Readonly, true));
+        assert!(!AccountRole::WritableSigner.admits(AccountRole::Writable, true));
+        assert!(!AccountRole::Readonly.admits(AccountRole::ReadonlySigner, false));
+        assert!(!AccountRole::Readonly.admits(AccountRole::WritableSigner, true));
     }
 }

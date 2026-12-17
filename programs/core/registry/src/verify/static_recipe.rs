@@ -1,8 +1,8 @@
 //! A static recipe: the engine builds the instructions, and each one must equal the span's
 //! instruction at its place: the program, each account, and the data, byte for byte. At the top
 //! level each account's role must be its role in the transaction, as [`super::roles`] checks it.
-//! Elsewhere each role must equal the built one, except the signer role of an address that signs
-//! the intent ([`intents_engine::Recipe::signs_intent`]). A builder's section takes the same rule.
+//! Elsewhere each role must be one that the built role admits ([`intents_spec::AccountRole::admits`]):
+//! an address that signs the intent may add the signer role, and no entry drops one.
 
 use alloc::vec::Vec;
 
@@ -54,8 +54,7 @@ pub fn compare<C: Chain>(
             require!(meta.address == *account.address, RegistryError::WrongInstruction);
             let role_matches = !compares_roles
                 || meta.role == account.role
-                || (meta.role.writable() == account.role.writable()
-                    && recipe.signs_intent(account.address).map_err(refused)?);
+                || account.role.admits(meta.role, recipe.signs_intent(account.address).map_err(refused)?);
 
             require!(role_matches, RegistryError::WrongInstruction);
 
@@ -78,4 +77,74 @@ pub fn compare<C: Chain>(
     })?;
 
     Ok(named)
+}
+
+#[cfg(test)]
+mod tests {
+    use alloc::borrow::Cow;
+
+    use intents_compiler::Catalog;
+    use intents_engine::{NoAccounts, Payers, Resolution};
+    use intents_spec::{AccountRole, Address as SpecAddress};
+
+    use super::*;
+
+    const DEFINITIONS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../definitions/chewing.glass");
+    const INTERFACE: &str = include_str!("../../../../../definitions/chewing.glass/interfaces/token/transfer.json");
+    const IMPLEMENTATION: &str =
+        include_str!("../../../../../definitions/chewing.glass/implementations/system/token/transfer.json");
+    const INTENT: &str = include_str!("../../../../../fixtures/intents/system-transfer.json");
+    const AMOUNT: u64 = 250_000_000;
+
+    struct Compiled {
+        interface: Vec<u8>,
+        implementation: Vec<u8>,
+        intent: Vec<u8>,
+        payer: SpecAddress,
+    }
+
+    fn compiled() -> Compiled {
+        let interfaces = std::path::PathBuf::from(DEFINITIONS).join("interfaces");
+        let mut catalog = Catalog::default()
+            .with_publisher("chewing.glass", SpecAddress([7; 32]))
+            .compile_read_interfaces(&interfaces);
+
+        Compiled {
+            interface: catalog.compile_interface(INTERFACE).unwrap().bytes.clone(),
+            implementation: catalog.compile_implementation(IMPLEMENTATION).unwrap().bytes.clone(),
+            intent: catalog.compile_intent(INTENT).unwrap().bytes,
+            payer: SpecAddress([9; 32]),
+        }
+    }
+
+    fn address(text: &str) -> SpecAddress {
+        SpecAddress(text.parse::<Address>().unwrap().to_bytes())
+    }
+
+    /// The recipe's System transfer with the roles `from` and `to`.
+    fn transfer(from: AccountRole, to: AccountRole) -> [SpanInstruction<'static>; 1] {
+        let accounts = alloc::vec![
+            Meta { address: address("7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU"), role: from },
+            Meta { address: address("9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"), role: to },
+        ];
+        let data = [&2u32.to_le_bytes()[..], &AMOUNT.to_le_bytes()].concat();
+
+        [SpanInstruction { program: SpecAddress([0; 32]), accounts, data: Cow::Owned(data) }]
+    }
+
+    /// `from` is a signer input that the recipe builds as a signer. An inner span may not drop that
+    /// role, and may not add the signer role to `to`, which signs nothing.
+    #[test]
+    fn an_inner_span_may_add_the_signer_role_only_and_never_drop_it() {
+        let compiled = compiled();
+        let payers = Payers { fee: &compiled.payer, rent: &compiled.payer };
+        let mut recipe =
+            Recipe::parse(&compiled.interface, &compiled.implementation, &compiled.intent, payers).unwrap();
+        assert!(matches!(recipe.resolve(&NoAccounts), Ok(Resolution::Complete)));
+        let compares = |span: &[SpanInstruction<'_>]| compare(&recipe, &NoAccounts, span, SpanKind::Inner).is_ok();
+
+        assert!(compares(&transfer(AccountRole::WritableSigner, AccountRole::Writable)));
+        assert!(!compares(&transfer(AccountRole::Writable, AccountRole::Writable)));
+        assert!(!compares(&transfer(AccountRole::WritableSigner, AccountRole::WritableSigner)));
+    }
 }
