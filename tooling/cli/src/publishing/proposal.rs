@@ -1,10 +1,8 @@
-//! The multisig proposals of a staged landing ([`super::landing`]). Each phase is one or more Squads
-//! vault transactions, signed by the vault, at consecutive transaction indexes. A phase splits where
-//! the next instruction would put the create or the execute transaction over a v1 limit. The writer
-//! sends the buffer writes of the stage before the stage executes.
-//!
-//! Transaction 1 ends with the program upgrade and the Program Metadata `SetData` of its IDL. So when
-//! transaction 1 splits, each old version is refused before the upgrade.
+//! The multisig proposals of a staged landing ([`super::landing`]), as Squads vault transactions
+//! signed by the vault at consecutive transaction indexes. The stage splits where the next publish
+//! would put the create or the execute transaction over a v1 limit, and each part begins with the
+//! policy changes. The flip is one vault transaction, so a flip over a v1 limit is refused. The
+//! writer sends the buffer writes of the stage before the stage executes.
 
 use std::collections::BTreeSet;
 
@@ -35,7 +33,7 @@ const DIRECT: u8 = 0;
 pub struct LandingVault {
     pub multisig: Address,
     pub member: Address,
-    /// The transaction index of the stage. The flips take the next two.
+    /// The transaction index of the first stage transaction. The flip takes the index after the stage.
     pub first_index: u64,
     pub upgrade: Option<ProgramUpgrade>,
 }
@@ -80,16 +78,14 @@ impl StoredFormat {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum PhaseName {
     Stage,
-    Transaction1,
-    Transaction2,
+    Flip,
 }
 
 impl PhaseName {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Stage => "stage",
-            Self::Transaction1 => "transaction1",
-            Self::Transaction2 => "transaction2",
+            Self::Flip => "flip",
         }
     }
 }
@@ -120,7 +116,7 @@ impl LandingProposals {
             let transactions = self.phases.iter().filter(|each| each.name == name).map(phase).collect::<Vec<_>>();
             (name.as_str().to_owned(), Value::from(transactions))
         };
-        let phases = [PhaseName::Stage, PhaseName::Transaction1, PhaseName::Transaction2].map(named);
+        let phases = [PhaseName::Stage, PhaseName::Flip].map(named);
 
         Value::Object(
             std::iter::once((
@@ -154,15 +150,19 @@ fn instruction_json(instruction: &Instruction) -> Value {
 
 impl Sync<'_> {
     /// The buffer writes and the vault transactions of the landing of `changes`. The sync's authority
-    /// is the vault. A phase without instructions takes no vault transaction.
+    /// is the vault. A landing with nothing to flip takes no flip transaction.
     pub fn landing_proposals(&self, changes: &[Change], vault: &LandingVault) -> Result<LandingProposals, String> {
         let policies: BTreeSet<&str> = changes
             .iter()
             .filter(|change| change.approved_by_us())
             .filter_map(|change| change.interface.as_deref())
             .collect();
-        let policy = |on: bool| -> Result<Vec<RegistryInstruction>, String> {
-            policies.iter().map(|interface| self.policy(interface, on)).collect()
+        let policy = |on: bool| -> Result<Vec<Instruction>, String> {
+            policies.iter().map(|interface| Ok(instruction(&self.policy(interface, on)?))).collect()
+        };
+        let registry_only = |list: Vec<RegistryInstruction>| list.iter().map(instruction).collect::<Vec<_>>();
+        let each = |step: &dyn Fn(&Change) -> Result<Vec<RegistryInstruction>, String>| {
+            changes.iter().map(step).collect::<Result<Vec<_>, String>>().map(|lists| registry_only(lists.concat()))
         };
 
         let interfaces_first = changes
@@ -171,30 +171,24 @@ impl Sync<'_> {
             .chain(changes.iter().filter(|change| change.interface.is_some()));
         let published = interfaces_first.map(|change| self.publication(change)).collect::<Result<Vec<_>, String>>()?;
         let writes = published.iter().flat_map(|each| &each.writes).map(instruction).collect();
-        let stage = [policy(false)?, published.into_iter().flat_map(|each| each.publish).collect()].concat();
+        let publishes = registry_only(published.into_iter().flat_map(|each| each.publish).collect());
+        let stage = vault_transaction_parts(vault, &policy(false)?, publishes)?;
 
-        let close = changes.iter().map(|change| self.close(change)).collect::<Result<Vec<_>, String>>()?;
-        let open = changes.iter().map(|change| self.open(change)).collect::<Result<Vec<_>, String>>()?;
         let upgrade = vault.upgrade.as_ref().map(|upgrade| self.upgrade(upgrade)).transpose()?.unwrap_or_default();
+        let flip =
+            [each(&|change| self.refuse(change))?, upgrade, each(&|change| self.open(change))?, policy(true)?].concat();
+        let flip_index = vault.first_index.checked_add(u64::try_from(stage.len()).map_err(|error| error.to_string())?);
+        let flip_index = flip_index.ok_or("the transaction index overflows")?;
 
-        let registry_only = |list: Vec<RegistryInstruction>| list.iter().map(instruction).collect::<Vec<_>>();
-        let first: Vec<Instruction> = registry_only(close.concat()).into_iter().chain(upgrade).collect();
-        let second = registry_only([open.concat(), policy(true)?].concat());
-        let named = [
-            (PhaseName::Stage, registry_only(stage)),
-            (PhaseName::Transaction1, first),
-            (PhaseName::Transaction2, second),
-        ];
+        if let Some(over) = exceeded(vault, &flip)? {
+            return Err(format!("the flip must be one vault transaction, and {}", describe(&over)));
+        }
 
-        let parts = named
+        let phases = stage
             .into_iter()
-            .map(|(name, inner)| Ok(vault_transaction_parts(vault, inner)?.into_iter().map(move |part| (name, part))))
-            .collect::<Result<Vec<_>, String>>()?;
-        let phases = parts
-            .into_iter()
-            .flatten()
             .zip(vault.first_index..)
-            .map(|((name, inner), index)| self.phase(vault, name, index, inner))
+            .map(|(inner, index)| self.phase(vault, PhaseName::Stage, index, inner))
+            .chain((!flip.is_empty()).then(|| self.phase(vault, PhaseName::Flip, flip_index, flip)))
             .collect::<Result<Vec<_>, String>>()?;
 
         Ok(LandingProposals { writes, phases })
@@ -257,41 +251,41 @@ impl Sync<'_> {
         Ok(Published { writes: flatten(writer), publish: flatten(authority) })
     }
 
-    /// Transaction 1: refuse the old head of a changed implementation.
-    fn close(&self, change: &Change) -> Result<Vec<RegistryInstruction>, String> {
-        let (Some(interface), Some(head)) = (change.interface.as_deref(), change.head.as_deref()) else {
-            return Ok(Vec::new());
-        };
+    /// Refuses the old head of a changed implementation. Where another organization approves, the
+    /// head moves to the new version, and the old version is removed.
+    fn refuse(&self, change: &Change) -> Result<Vec<RegistryInstruction>, String> {
+        let Some(interface) = change.interface.as_deref() else { return Ok(Vec::new()) };
 
         let id = parse_id(&change.id)?;
-        let head = parse_version(head).map_err(|error| error.to_string())?;
+        let head = change.head.as_deref().map(parse_version).transpose().map_err(|error| error.to_string())?;
         let next = parse_version(&change.next).map_err(|error| error.to_string())?;
-        let index = index_of(DocumentKind::Implementation, &id)?;
+        let indexed = self.change(&id, index_of(DocumentKind::Implementation, &id)?);
 
-        match change.approved_by_us() {
-            true => Ok(vec![self.approval_of(interface, &id)?.unapprove(&self.authority, Some(&head))]),
-            false => {
+        match (change.approved_by_us(), head) {
+            (true, Some(head)) => Ok(vec![self.approval_of(interface, &id)?.unapprove(&self.authority, Some(&head))]),
+            (true, None) => Ok(Vec::new()),
+            (false, None) => Ok(vec![indexed.set_head(&next)]),
+            (false, Some(head)) => {
                 let version_account = place(DocumentKind::Implementation, &id, &head)?.version;
-                let indexed = self.change(&id, index);
                 Ok(vec![indexed.set_head(&next), indexed.remove(&head, &version_account, &self.authority)])
             }
         }
     }
 
-    /// Transaction 2: move the head of a changed implementation that we approve, and approve it.
+    /// Moves the head of a changed interface, or of an implementation that we approve, and approves
+    /// the implementation.
     fn open(&self, change: &Change) -> Result<Vec<RegistryInstruction>, String> {
-        let Some(interface) = change.interface.as_deref().filter(|_| change.approved_by_us()) else {
-            return Ok(Vec::new());
-        };
-
         let id = parse_id(&change.id)?;
         let next = parse_version(&change.next).map_err(|error| error.to_string())?;
-        let index = index_of(DocumentKind::Implementation, &id)?;
 
-        Ok(vec![
-            self.change(&id, index).set_head(&next),
-            self.approval_of(interface, &id)?.approve(&self.authority, &next),
-        ])
+        match change.interface.as_deref() {
+            None => Ok(vec![self.change(&id, index_of(DocumentKind::Interface, &id)?).set_head(&next)]),
+            Some(_) if !change.approved_by_us() => Ok(Vec::new()),
+            Some(interface) => Ok(vec![
+                self.change(&id, index_of(DocumentKind::Implementation, &id)?).set_head(&next),
+                self.approval_of(interface, &id)?.approve(&self.authority, &next),
+            ]),
+        }
     }
 
     fn approval_of(&self, interface: &str, implementation: &Id) -> Result<registry::Approval, String> {
@@ -337,29 +331,30 @@ impl Sync<'_> {
     }
 }
 
-/// The instructions of one phase, in order, in as few vault transactions as the v1 limits allow.
-fn vault_transaction_parts(vault: &LandingVault, inner: Vec<Instruction>) -> Result<Vec<Vec<Instruction>>, String> {
-    let exceeded = |instructions: &[Instruction]| {
-        let transaction = VaultTransaction {
-            multisig: &vault.multisig,
-            index: vault.first_index,
-            proposer: &vault.member,
-            instructions,
-        };
-        transaction.exceeded_limit()
-    };
+fn exceeded(vault: &LandingVault, instructions: &[Instruction]) -> Result<Option<DoesNotFit>, String> {
+    let transaction =
+        VaultTransaction { multisig: &vault.multisig, index: vault.first_index, proposer: &vault.member, instructions };
+    transaction.exceeded_limit()
+}
 
-    inner.into_iter().try_fold(Vec::<Vec<Instruction>>::new(), |mut parts, next| {
+/// `body` in order, in as few vault transactions as the v1 limits allow, each one after `prefix`.
+fn vault_transaction_parts(
+    vault: &LandingVault,
+    prefix: &[Instruction],
+    body: Vec<Instruction>,
+) -> Result<Vec<Vec<Instruction>>, String> {
+    body.into_iter().try_fold(Vec::<Vec<Instruction>>::new(), |mut parts, next| {
         let extended = parts.last().map(|last| [last.as_slice(), std::slice::from_ref(&next)].concat());
 
         match (extended, parts.last_mut()) {
-            (Some(extended), Some(last)) if exceeded(&extended)?.is_none() => *last = extended,
+            (Some(extended), Some(last)) if exceeded(vault, &extended)?.is_none() => *last = extended,
             _ => {
-                if let Some(over) = exceeded(std::slice::from_ref(&next))? {
+                let alone = [prefix, std::slice::from_ref(&next)].concat();
+                if let Some(over) = exceeded(vault, &alone)? {
                     return Err(format!("one instruction alone is over a v1 limit: {}", describe(&over)));
                 }
 
-                parts.push(vec![next]);
+                parts.push(alone);
             }
         }
 

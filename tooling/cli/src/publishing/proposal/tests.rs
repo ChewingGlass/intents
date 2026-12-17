@@ -95,7 +95,7 @@ fn change_to_current(catalog: &Catalog, name: &str, interface: &str) -> Change {
 }
 
 #[test]
-fn the_landing_proposes_the_stage_and_both_flips_as_vault_transactions() {
+fn the_landing_proposes_the_stage_and_the_flip_as_vault_transactions() {
     let catalog = catalog();
     let accounts = HashMap::new();
     let change = change_to_current(&catalog, "splToken.transfer", "token.transfer");
@@ -106,21 +106,20 @@ fn the_landing_proposes_the_stage_and_both_flips_as_vault_transactions() {
     let names = |phase: &Phase| phase.inner.iter().map(|instruction| idl_name(&idl, instruction)).collect::<Vec<_>>();
 
     assert!(proposals.writes.iter().all(|write| idl_name(&idl, write) == "write_buffer"));
-    let [stage, first, second] = proposals.phases.as_slice() else { panic!("three phases") };
+    let [stage, flip] = proposals.phases.as_slice() else { panic!("two phases") };
     assert_eq!(
         (stage.name, stage.index, names(stage)),
         (PhaseName::Stage, 7, vec!["update_approvals".to_owned(), "publish".into()])
     );
-    assert_eq!((first.name, first.index, names(first)), (PhaseName::Transaction1, 8, vec!["unapprove".to_owned()]));
     assert_eq!(
-        (second.name, second.index, names(second)),
-        (PhaseName::Transaction2, 9, vec!["update_index".to_owned(), "approve".into(), "update_approvals".into()])
+        (flip.name, flip.index, names(flip)),
+        (PhaseName::Flip, 8, ["unapprove", "update_index", "approve", "update_approvals"].map(str::to_owned).to_vec())
     );
     assert!(proposals
         .phases
         .iter()
         .all(|phase| phase.proposal.iter().all(|outer| outer.program == intents_squads::SQUADS_PROGRAM)));
-    assert!(first.inner.first().unwrap().data.ends_with(&[1, 1, 0, 0, 0, 0, 0]));
+    assert!(flip.inner.first().unwrap().data.ends_with(&[1, 1, 0, 0, 0, 0, 0]));
 }
 
 /// The recorded account is a devnet document, whose cluster differs from the tree's.
@@ -148,7 +147,7 @@ fn the_landing_refuses_a_version_that_the_registry_holds_with_other_bytes() {
 }
 
 #[test]
-fn transaction1_ends_with_the_upgrade_and_the_idl_write_in_the_stored_format() {
+fn the_flip_upgrades_and_writes_the_idl_in_the_stored_format_after_the_refusals() {
     let catalog = catalog();
     let accounts = HashMap::new();
     let program = from_base58("stakecNP3FpiExZPCgZfqRgumVzi6dNqnfrjwXyTgeH").unwrap();
@@ -159,11 +158,18 @@ fn transaction1_ends_with_the_upgrade_and_the_idl_write_in_the_stored_format() {
     let change = change_to_current(&catalog, "splToken.transfer", "token.transfer");
 
     let proposals = sync(&catalog, &accounts).landing_proposals(&[change], &landing).unwrap();
-    let first = proposals.phases.iter().find(|phase| phase.name == PhaseName::Transaction1).unwrap();
-    let [unapprove, loader_upgrade, set_data] = first.inner.as_slice() else { panic!("three instructions") };
+    let flip = proposals.phases.iter().find(|phase| phase.name == PhaseName::Flip).unwrap();
+    let [unapprove, loader_upgrade, set_data, set_head, approve, policy] = flip.inner.as_slice() else {
+        panic!("six instructions")
+    };
     let metadata = crate::commands::drift::metadata_address(&program).unwrap();
 
-    assert_eq!(idl_name(&registry_idl(), unapprove), "unapprove");
+    let idl = registry_idl();
+    assert_eq!(idl_name(&idl, unapprove), "unapprove");
+    assert_eq!(
+        [set_head, approve, policy].map(|instruction| idl_name(&idl, instruction)),
+        ["update_index", "approve", "update_approvals"]
+    );
     assert_eq!(loader_upgrade.program, UPGRADEABLE_LOADER);
     assert_eq!(set_data.program, from_base58(PROGRAM_METADATA).unwrap());
     assert_eq!(set_data.data, [&[SET_DATA][..], &recorded[83..86], &[DIRECT]].concat());
@@ -171,11 +177,9 @@ fn transaction1_ends_with_the_upgrade_and_the_idl_write_in_the_stored_format() {
     assert!(StoredFormat::read(&Address([7; 32]), &recorded).is_err());
 }
 
-#[test]
-fn a_phase_over_the_v1_limits_splits_into_vault_transactions_that_fit() {
-    let catalog = catalog();
-    let accounts = HashMap::new();
-    let changes: Vec<Change> = catalog
+/// Changes of `chewing.glass` implementations of `chewing.glass` interfaces, from `1.0.0`.
+fn changes(catalog: &Catalog, count: usize) -> Vec<Change> {
+    catalog
         .implementations()
         .filter(|implementation| implementation.id.organization == "chewing.glass")
         .filter_map(|implementation| {
@@ -183,24 +187,52 @@ fn a_phase_over_the_v1_limits_splits_into_vault_transactions_that_fit() {
                 interface.id.organization == "chewing.glass"
                     && interface.id.name_hash() == implementation.implements.name_hash
             })?;
-            Some(change_to_current(&catalog, &implementation.id.name, &interface.id.name))
+            Some(change_to_current(catalog, &implementation.id.name, &interface.id.name))
         })
-        .take(40)
-        .collect();
+        .take(count)
+        .collect()
+}
+
+fn fits(phase: &Phase) -> bool {
+    let transaction =
+        VaultTransaction { multisig: &MULTISIG, index: phase.index, proposer: &MEMBER, instructions: &phase.inner };
+    transaction.exceeded_limit().unwrap().is_none()
+}
+
+#[test]
+fn a_stage_over_the_v1_limits_splits_and_each_part_turns_the_policies_off_first() {
+    let catalog = catalog();
+    let accounts = HashMap::new();
+    let changes = changes(&catalog, 12);
     let landing = LandingVault { multisig: MULTISIG, member: MEMBER, first_index: 3, upgrade: None };
 
     let proposals = sync(&catalog, &accounts).landing_proposals(&changes, &landing).unwrap();
-    let stages = proposals.phases.iter().filter(|phase| phase.name == PhaseName::Stage).count();
-    let indexes: Vec<u64> = proposals.phases.iter().map(|phase| phase.index).collect();
-    let fits = |phase: &Phase| {
-        let transaction =
-            VaultTransaction { multisig: &MULTISIG, index: phase.index, proposer: &MEMBER, instructions: &phase.inner };
-        transaction.exceeded_limit().unwrap().is_none()
-    };
+    let idl = registry_idl();
+    let names = |phase: &Phase| phase.inner.iter().map(|instruction| idl_name(&idl, instruction)).collect::<Vec<_>>();
+    let (stages, flips): (Vec<&Phase>, Vec<&Phase>) =
+        proposals.phases.iter().partition(|phase| phase.name == PhaseName::Stage);
+    let policies = names(stages.first().unwrap()).iter().take_while(|name| *name == "update_approvals").count();
+    let flip = names(flips.first().unwrap());
+    let count = |name: &str| flip.iter().filter(|each| *each == name).count();
 
-    assert_eq!(changes.len(), 40);
-    assert!(stages > 1, "{stages} stage transactions");
+    assert_eq!(changes.len(), 12);
+    assert!(stages.len() > 1, "{} stage transactions", stages.len());
+    assert!(policies > 0);
+    assert!(stages.iter().all(|stage| names(stage)[..policies].iter().all(|name| name == "update_approvals")));
+    assert_eq!(flips.len(), 1);
+    assert_eq!((count("unapprove"), count("update_index"), count("approve")), (12, 12, 12));
+    let indexes: Vec<u64> = proposals.phases.iter().map(|phase| phase.index).collect();
     assert_eq!(indexes, (3..).take(proposals.phases.len()).collect::<Vec<_>>());
     assert!(proposals.phases.iter().all(fits));
-    assert!(proposals.phases.windows(2).all(|pair| matches!(pair, [earlier, later] if earlier.name <= later.name)));
+}
+
+#[test]
+fn a_flip_over_the_v1_limits_is_refused() {
+    let catalog = catalog();
+    let accounts = HashMap::new();
+    let landing = LandingVault { multisig: MULTISIG, member: MEMBER, first_index: 0, upgrade: None };
+
+    let refused = sync(&catalog, &accounts).landing_proposals(&changes(&catalog, 40), &landing).err().unwrap();
+
+    assert!(refused.starts_with("the flip must be one vault transaction, and the "), "{refused}");
 }

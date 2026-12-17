@@ -1,14 +1,16 @@
-//! The staged landing of a program upgrade with its changed documents (design section 4.4). Every
-//! window fails closed: a changed implementation is refused between the two flips, and never runs
-//! with documents of the other program.
+//! The staged landing of a program upgrade with its changed documents (design section 4.4).
 //!
-//! 1. Stage: turn off the approval policy of each interface whose approve authority is ours, then
-//!    publish each new version above its head, unapproved. No client plans a version above the head.
-//! 2. Transaction 1: unapprove each changed head, so the old versions are refused, then upgrade the
-//!    program and write its IDL. Where another organization approves, move the head and remove the
-//!    old version instead.
-//! 3. Transaction 2, a slot later: move each head to the new version and approve it, then turn each
-//!    approval policy back on.
+//! 1. Stage: publish each new version above its head, unapproved, interfaces first. Each vault
+//!    transaction of the stage begins by turning off the approval policy of each interface whose
+//!    approve authority is ours, so no publish approves a version, in any execution order.
+//! 2. Flip, one vault transaction: refuse each old head, upgrade the program, write its IDL, move
+//!    each head to the new version, approve the new versions, and turn the policies back on.
+//!
+//! The order needs no Squads feature. The flip is atomic, so the upgrade and the new documents land
+//! together or not at all. The flip moves the head of every changed document, and the registry moves
+//! a head only to a published version that is not removed. So the flip fails until every stage
+//! transaction has executed. Loader v3 makes the upgrade effective in the next slot. Until then the
+//! program cannot run, so no transaction runs a new document with the old program.
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -81,10 +83,12 @@ pub fn landing(changes: &[Change]) -> Value {
         .filter(|change| change.approved_by_us())
         .filter_map(|change| change.interface.as_deref())
         .collect();
+    let policy = |on: &'static str| {
+        policies.iter().map(move |interface| format!("update_approvals {interface}: approveNewVersions {on}"))
+    };
+    let set_head = |change: &&Change| format!("set_head {}@{}", change.id, change.next);
 
-    let stage: Vec<String> = policies
-        .iter()
-        .map(|interface| format!("update_approvals {interface}: approveNewVersions off"))
+    let stage: Vec<String> = policy("off")
         .chain(
             interfaces
                 .iter()
@@ -92,27 +96,24 @@ pub fn landing(changes: &[Change]) -> Value {
                 .map(|change| format!("publish {}@{} unapproved", change.id, change.next)),
         )
         .collect();
-    let close: Vec<String> = implementations
-        .iter()
-        .filter_map(|change| Some((change, change.head.as_deref()?)))
-        .flat_map(|(change, head)| match change.approved_by_us() {
-            true => vec![format!("unapprove {}@{head}", change.id)],
-            false => vec![format!("set_head {}@{}", change.id, change.next), format!("remove {}@{head}", change.id)],
-        })
-        .collect();
-    let open: Vec<String> = implementations
-        .iter()
-        .filter(|change| change.approved_by_us())
-        .flat_map(|change| {
-            [format!("set_head {}@{}", change.id, change.next), format!("approve {}@{}", change.id, change.next)]
-        })
-        .chain(policies.iter().map(|interface| format!("update_approvals {interface}: approveNewVersions on")))
-        .collect();
 
+    let ours = || implementations.iter().filter(|change| change.approved_by_us());
+    let refuse = implementations.iter().flat_map(|change| match (change.approved_by_us(), change.head.as_deref()) {
+        (true, Some(head)) => vec![format!("unapprove {}@{head}", change.id)],
+        (true, None) => Vec::new(),
+        (false, head) => {
+            std::iter::once(set_head(change)).chain(head.map(|head| format!("remove {}@{head}", change.id))).collect()
+        }
+    });
     let upgrade = ["upgrade the program", "write the IDL with SetData"].map(str::to_owned);
-    let first: Vec<String> = close.into_iter().chain(upgrade).collect();
+    let flip: Vec<String> = refuse
+        .chain(upgrade)
+        .chain(interfaces.iter().chain(ours()).map(set_head))
+        .chain(ours().map(|change| format!("approve {}@{}", change.id, change.next)))
+        .chain(policy("on"))
+        .collect();
 
-    json!({ "stage": stage, "transaction1": first, "transaction2": open })
+    json!({ "stage": stage, "flip": flip })
 }
 
 #[cfg(test)]
@@ -160,11 +161,12 @@ mod tests {
     }
 
     #[test]
-    fn the_first_flip_only_refuses_and_the_second_only_enables() {
+    fn the_flip_moves_the_head_of_every_changed_document() {
         let changes = [
             change("acme.xyz/vault.generated.deposit", Some("1.0.0"), "2.0.0", None),
             change("acme.xyz/vault.deposit", Some("1.0.0"), "1.0.1", Some("acme.xyz/vault.generated.deposit")),
             change("acme.xyz/vault.swap", Some("1.2.0"), "1.3.0", Some("chewing.glass/token.swap")),
+            change("acme.xyz/vault.send", None, "1.0.0", Some("chewing.glass/token.transfer")),
         ];
 
         assert_eq!(
@@ -175,15 +177,16 @@ mod tests {
                     "publish acme.xyz/vault.generated.deposit@2.0.0 unapproved",
                     "publish acme.xyz/vault.deposit@1.0.1 unapproved",
                     "publish acme.xyz/vault.swap@1.3.0 unapproved",
+                    "publish acme.xyz/vault.send@1.0.0 unapproved",
                 ],
-                "transaction1": [
+                "flip": [
                     "unapprove acme.xyz/vault.deposit@1.0.0",
                     "set_head acme.xyz/vault.swap@1.3.0",
                     "remove acme.xyz/vault.swap@1.2.0",
+                    "set_head acme.xyz/vault.send@1.0.0",
                     "upgrade the program",
                     "write the IDL with SetData",
-                ],
-                "transaction2": [
+                    "set_head acme.xyz/vault.generated.deposit@2.0.0",
                     "set_head acme.xyz/vault.deposit@1.0.1",
                     "approve acme.xyz/vault.deposit@1.0.1",
                     "update_approvals acme.xyz/vault.generated.deposit: approveNewVersions on",

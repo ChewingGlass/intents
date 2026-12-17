@@ -70,7 +70,7 @@ pub struct ProposalArgs {
     writer: Option<Address>,
 
     /// The upgraded program, the buffer that holds its new build, and the Program Metadata buffer
-    /// that holds its new IDL, for transaction 1.
+    /// that holds its new IDL, for the flip.
     #[arg(long, value_parser = address, requires_all = ["program_buffer", "idl_buffer"])]
     program: Option<Address>,
 
