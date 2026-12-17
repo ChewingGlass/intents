@@ -1,8 +1,8 @@
 name: Definitions refresh
 
-# Fetches each vendored IDL once a day. A changed IDL opens a pull request with the new IDL, the
-# snapshots that `intents compile` writes from it, and the `intents init` stubs of new
-# instructions. When the program files no longer resolve, the job fails, and the log names the keys.
+# Fetches each vendored IDL, and builds the IDL of each of our programs, once a day. A changed IDL
+# opens a pull request with the new IDL, the snapshots that `intents compile` writes from it, and
+# the `intents init` stubs of new instructions. When the program files no longer resolve, the job fails, and the log names the keys.
 
 permissions:
   contents: write
@@ -33,9 +33,12 @@ jobs:
         with:
           node-version: 24
 
+      - name: Build the IDLs of our programs
+        run: cd programs && cargo run -q -p intents-idl
+
       - name: Fetch the IDLs
         run: |
-          npm install --no-save --ignore-scripts @codama/upgrade@2.0.0-rc.1
+          npm install --no-save --ignore-scripts @codama/upgrade@2.0.0-rc.1 @codama/nodes-from-anchor@2.0.0-rc.1
           node scripts/refresh-idls.mjs | tee changed.txt
 
       - name: Compile the definitions

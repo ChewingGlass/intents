@@ -14,6 +14,7 @@ path = "src/main.rs"
 [dependencies]
 base64.workspace = true
 clap.workspace = true
+flate2.workspace = true
 intents-client.workspace = true
 intents-compiler.workspace = true
 intents-engine.workspace = true

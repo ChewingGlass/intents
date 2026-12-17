@@ -46,7 +46,7 @@ impl Sync<'_> {
                 && settings.approve_new_versions
                 && implementation_index.as_ref().is_some_and(|view| !view.has_builder_pins());
 
-            for version in &implementation.versions {
+            for version in &implementation.current_versions(self.catalog) {
                 let entry = implementation_index.as_ref().and_then(|view| view.entry(version));
                 let approved_at_publish = entry.is_none() && autoapprove;
 

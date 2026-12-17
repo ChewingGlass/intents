@@ -22,7 +22,7 @@ pub(crate) fn read(value: serde_json::Value) -> Result<Idl, String> {
     let program = &root.program;
     let instructions = program.instructions.iter().map(|instruction| read_instruction(program, instruction)).collect();
 
-    Ok(Idl { program: program.public_key.clone(), instructions })
+    Ok(Idl { program: program.public_key.clone(), instructions, accounts: Vec::new() })
 }
 
 fn read_instruction(program: &ProgramNode, instruction: &InstructionNode) -> IdlInstruction {

@@ -256,3 +256,32 @@ fn the_plan_refuses_a_minor_version_that_adds_an_output() {
     let steps = sync_of(&same_outputs, &accounts).steps().unwrap();
     assert!(steps.iter().any(|step| step.description == "publish chewing.glass/test.proposals@1.1.0"));
 }
+
+/// The registry holds 1.2.0, which another checkout published, so a tree at 1.1.0 plans nothing.
+#[test]
+fn the_plan_refuses_a_stale_version_lock() {
+    let tree = proposals("1.1.0", 1);
+    let held = SemverV1 { major: 1.into(), minor: 2.into(), patch: 0.into() };
+    let interface = tree.interfaces().next().unwrap();
+    let at = place(DocumentKind::Interface, &interface.id, &interface.version).unwrap();
+    let mut accounts = config(SIGNER, true);
+    accounts.insert(at.index, registry_account(held_index(&held)));
+
+    let error = sync_of(&tree, &accounts).steps().err().unwrap();
+
+    assert!(error.starts_with("versions.lock.json is stale"), "{error}");
+    assert!(error.contains("chewing.glass/test.proposals: the registry holds 1.2.0"), "{error}");
+}
+
+/// An approval of a version that `intents compile` bumped approves the bumped version.
+#[test]
+fn an_approval_names_the_computed_version() {
+    let tree = definitions();
+    let compiled = compile_tree(&tree);
+    let id = Id { organization: "chewing.glass".into(), name: "splToken.transfer".into() };
+    let current = compiled.catalog.implementations().find(|implementation| implementation.id == id).unwrap().version;
+    let earlier = SemverV1 { major: current.major, minor: 0.into(), patch: 0.into() };
+    let approved = crate::settings::ApprovedImplementation { id, versions: vec![earlier] };
+
+    assert_eq!(approved.current_versions(&compiled.catalog), [current]);
+}

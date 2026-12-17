@@ -4,6 +4,7 @@
 //! A construct that has no static form reads as a [`Refusal`]. The resolver refuses it only when an
 //! entry uses that instruction.
 
+use super::layout::{self, AccountLayout};
 use super::{anchor, codama};
 use crate::diagnostic::{Feature, Remedy};
 
@@ -32,6 +33,7 @@ impl Refusal {
 pub(crate) struct Idl {
     pub program: String,
     pub instructions: Vec<IdlInstruction>,
+    pub accounts: Vec<AccountLayout>,
 }
 
 pub(crate) struct IdlInstruction {
@@ -189,10 +191,13 @@ impl Idl {
     pub fn parse(text: &str) -> Result<Self, String> {
         let value: serde_json::Value = serde_json::from_str(text).map_err(|error| error.to_string())?;
 
-        match value.get("kind").and_then(serde_json::Value::as_str) {
+        let accounts = layout::accounts(&value);
+        let idl = match value.get("kind").and_then(serde_json::Value::as_str) {
             Some("rootNode") => codama::read(value),
             _ => anchor::read(value),
-        }
+        };
+
+        idl.map(|idl| Self { accounts, ..idl })
     }
 
     pub fn instruction(&self, name: &str) -> Option<&IdlInstruction> {

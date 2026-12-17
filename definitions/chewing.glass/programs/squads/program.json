@@ -808,8 +808,7 @@
               {
                 "u64": {
                   "account": "{accounts.multisig}",
-                  "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-                  "offset": "78"
+                  "field": "Multisig.transaction_index"
                 }
               },
               "1"

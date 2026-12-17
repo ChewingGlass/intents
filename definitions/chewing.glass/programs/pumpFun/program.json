@@ -363,8 +363,7 @@
                   {
                     "u64": {
                       "account": "{accounts.global}",
-                      "owner": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
-                      "offset": "73"
+                      "field": "Global.initial_virtual_token_reserves"
                     }
                   },
                   {
@@ -372,15 +371,13 @@
                       {
                         "u64": {
                           "account": "{accounts.global}",
-                          "owner": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
-                          "offset": "81"
+                          "field": "Global.initial_virtual_sol_reserves"
                         }
                       },
                       {
                         "u64": {
                           "account": "{accounts.global}",
-                          "owner": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
-                          "offset": "73"
+                          "field": "Global.initial_virtual_token_reserves"
                         }
                       },
                       {
@@ -388,8 +385,7 @@
                           {
                             "u64": {
                               "account": "{accounts.global}",
-                              "owner": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
-                              "offset": "81"
+                              "field": "Global.initial_virtual_sol_reserves"
                             }
                           },
                           {
@@ -403,15 +399,13 @@
                                       {
                                         "u64": {
                                           "account": "{accounts.global}",
-                                          "owner": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
-                                          "offset": "105"
+                                          "field": "Global.fee_basis_points"
                                         }
                                       },
                                       {
                                         "u64": {
                                           "account": "{accounts.global}",
-                                          "owner": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
-                                          "offset": "154"
+                                          "field": "Global.creator_fee_basis_points"
                                         }
                                       }
                                     ]
@@ -584,8 +578,7 @@
                   {
                     "u64": {
                       "account": "{accounts.curve}",
-                      "owner": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
-                      "offset": "8"
+                      "field": "BondingCurve.virtual_token_reserves"
                     }
                   },
                   {
@@ -593,15 +586,13 @@
                       {
                         "u64": {
                           "account": "{accounts.curve}",
-                          "owner": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
-                          "offset": "16"
+                          "field": "BondingCurve.virtual_quote_reserves"
                         }
                       },
                       {
                         "u64": {
                           "account": "{accounts.curve}",
-                          "owner": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
-                          "offset": "8"
+                          "field": "BondingCurve.virtual_token_reserves"
                         }
                       },
                       {
@@ -609,8 +600,7 @@
                           {
                             "u64": {
                               "account": "{accounts.curve}",
-                              "owner": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
-                              "offset": "16"
+                              "field": "BondingCurve.virtual_quote_reserves"
                             }
                           },
                           {
@@ -624,15 +614,13 @@
                                       {
                                         "u64": {
                                           "account": "{accounts.global}",
-                                          "owner": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
-                                          "offset": "105"
+                                          "field": "Global.fee_basis_points"
                                         }
                                       },
                                       {
                                         "u64": {
                                           "account": "{accounts.global}",
-                                          "owner": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
-                                          "offset": "154"
+                                          "field": "Global.creator_fee_basis_points"
                                         }
                                       }
                                     ]
@@ -714,8 +702,7 @@
                       {
                         "u64": {
                           "account": "{accounts.curve}",
-                          "owner": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
-                          "offset": "16"
+                          "field": "BondingCurve.virtual_quote_reserves"
                         }
                       },
                       {
@@ -723,15 +710,13 @@
                           {
                             "u64": {
                               "account": "{accounts.curve}",
-                              "owner": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
-                              "offset": "8"
+                              "field": "BondingCurve.virtual_token_reserves"
                             }
                           },
                           {
                             "u64": {
                               "account": "{accounts.curve}",
-                              "owner": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
-                              "offset": "16"
+                              "field": "BondingCurve.virtual_quote_reserves"
                             }
                           },
                           {
@@ -739,8 +724,7 @@
                               {
                                 "u64": {
                                   "account": "{accounts.curve}",
-                                  "owner": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
-                                  "offset": "8"
+                                  "field": "BondingCurve.virtual_token_reserves"
                                 }
                               },
                               "{inputs.amount}"
@@ -758,15 +742,13 @@
                           {
                             "u64": {
                               "account": "{accounts.global}",
-                              "owner": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
-                              "offset": "105"
+                              "field": "Global.fee_basis_points"
                             }
                           },
                           {
                             "u64": {
                               "account": "{accounts.global}",
-                              "owner": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
-                              "offset": "154"
+                              "field": "Global.creator_fee_basis_points"
                             }
                           }
                         ]

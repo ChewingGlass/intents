@@ -85,6 +85,12 @@ impl Sync<'_> {
 
     /// Fails when the registry refuses any publish. The error names every refusal.
     pub fn steps(&self) -> Result<Vec<Step>, String> {
+        let stale = self.stale_documents()?;
+        if !stale.is_empty() {
+            let lines: String = stale.iter().map(|line| format!("\n  {line}")).collect();
+            return Err(format!("versions.lock.json is stale, so the plan sends nothing:{lines}"));
+        }
+
         let refusals = self.refusals()?;
 
         if !refusals.is_empty() {

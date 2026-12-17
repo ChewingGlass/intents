@@ -46,6 +46,7 @@ rust-version = "1.95"
 # Reads Anchor IDLs in the compiler's IDL resolver. Offchain only.
 anchor-lang-idl-spec = "=0.1.0"
 base64 = "=0.23.1"
+flate2 = "=1.1.11"
 bs58 = "=0.5.1"
 # Reads Codama v2 trees in the compiler's IDL resolver. Offchain only.
 codama-nodes = "=2.0.0-rc.0"

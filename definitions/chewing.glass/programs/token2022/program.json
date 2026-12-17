@@ -58,8 +58,7 @@
               {
                 "u64": {
                   "account": "{accounts.tokenAccount}",
-                  "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
-                  "offset": "64"
+                  "field": "token.amount"
                 }
               },
               "0"

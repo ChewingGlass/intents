@@ -45,6 +45,30 @@ pub struct ApprovedImplementation {
     pub versions: Vec<SemverV1>,
 }
 
+impl ApprovedImplementation {
+    /// Each listed version as the tree holds it now. `intents compile` bumps a changed
+    /// implementation, so a listed version that the tree lacks stands for the tree's highest
+    /// version of the same major above it. A version with no such successor stays as written.
+    pub fn current_versions(&self, catalog: &Catalog) -> Vec<SemverV1> {
+        let held: Vec<SemverV1> = catalog
+            .implementations()
+            .filter(|implementation| implementation.id == self.id)
+            .map(|implementation| implementation.version)
+            .collect();
+        let current = |listed: &SemverV1| match held.contains(listed) {
+            true => *listed,
+            false => {
+                let successors = held.iter().filter(|version| version.major == listed.major && *version > listed);
+                successors.max().copied().unwrap_or(*listed)
+            }
+        };
+        let mut versions: Vec<SemverV1> = self.versions.iter().map(current).collect();
+        versions.dedup();
+
+        versions
+    }
+}
+
 /// Every organization and index file of the tree.
 pub struct TreeSettings {
     pub organizations: Vec<OrganizationSettings>,
@@ -149,11 +173,11 @@ pub fn check_references(settings: &IndexSettings, catalog: &Catalog) -> Vec<Diag
             )
         });
         let missing = approved
-            .versions
-            .iter()
+            .current_versions(catalog)
+            .into_iter()
             .filter(|version| implements && !in_tree(Kind::Implementation, &approved.id, version))
             .map(|version| {
-                Diagnostic::new(Code::InvalidValue, &pointer, format!("{} has no version {}", approved.id, *version))
+                Diagnostic::new(Code::InvalidValue, &pointer, format!("{} has no version {}", approved.id, version))
             })
             .collect::<Vec<_>>();
 

@@ -29,6 +29,7 @@ mod group;
 mod idl;
 mod idls;
 mod include;
+mod layout;
 mod lower;
 mod message;
 mod shrink;
@@ -511,6 +512,18 @@ fn implementation(file: &ProgramFile<'_>, entry: &Entry, idls: &Idls, sink: &mut
     }
 
     document.extend(lowered.map(|resolved| ("recipe".to_owned(), resolved.recipe)));
+    let document = match idls.main() {
+        Some(main) => match layout::resolve_fields(&Value::Object(document), &main.program, &main.accounts) {
+            Ok(Value::Object(resolved)) => resolved,
+            Ok(_) => return None,
+            Err(message) => {
+                let diagnostic = Diagnostic::new(Code::UnresolvedSlot, &entry.pointer, message);
+                sink.push(diagnostic.remedy(Remedy::Json("name a fixed-offset field of an IDL account")));
+                return None;
+            }
+        },
+        None => document,
+    };
     let known = KEY_ORDER.iter().filter_map(|key| Some(((*key).to_owned(), document.get(*key)?.clone())));
     let others = document.iter().filter(|(key, _)| !KEY_ORDER.contains(&key.as_str()));
     let ordered: Map<String, Value> = known.chain(others.map(|(key, value)| (key.clone(), value.clone()))).collect();

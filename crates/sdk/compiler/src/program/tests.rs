@@ -351,3 +351,19 @@ fn an_instruction_entry_takes_its_key_as_name_and_invokes_only_its_program() {
         json!([{ "invokesOnly": [document["recipe"]["instructions"][0]["program"]] }])
     );
 }
+
+#[test]
+fn a_read_names_an_account_field_by_its_idl_path() {
+    let idl = super::idl::Idl::parse(&read("definitions/chewing.glass/programs/pumpFun/upstream.json")).unwrap();
+    let field = |path: &str, key: &str| {
+        let read = json!({ key: { "account": "{accounts.curve}", "field": path } });
+        super::layout::resolve_fields(&read, &idl.program, &idl.accounts)
+    };
+
+    assert_eq!(
+        field("BondingCurve.virtual_token_reserves", "read").unwrap(),
+        json!({ "read": { "account": "{accounts.curve}", "owner": idl.program, "offset": "8", "length": "8" } })
+    );
+    assert_eq!(field("BondingCurve.virtual_token_reserves", "u64").unwrap()["u64"]["offset"], "8");
+    assert!(field("BondingCurve.nothing", "u64").is_err());
+}

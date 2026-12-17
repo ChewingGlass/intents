@@ -16,7 +16,7 @@ pub(crate) fn read(value: serde_json::Value) -> Result<Idl, String> {
     let idl: spec::Idl = serde_json::from_value(value).map_err(|error| format!("not an Anchor IDL: {error}"))?;
     let instructions = idl.instructions.iter().map(|instruction| read_instruction(&idl, instruction)).collect();
 
-    Ok(Idl { program: idl.address.clone(), instructions })
+    Ok(Idl { program: idl.address.clone(), instructions, accounts: Vec::new() })
 }
 
 fn read_instruction(idl: &spec::Idl, instruction: &spec::IdlInstruction) -> IdlInstruction {

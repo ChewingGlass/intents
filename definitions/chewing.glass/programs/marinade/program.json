@@ -190,8 +190,7 @@
                   {
                     "u64": {
                       "account": "{accounts.state}",
-                      "owner": "MarBmsSgKXdrN1egZf5sqe1TMai9K1rChYNDJgjq7aD",
-                      "offset": "512"
+                      "field": "State.msol_price"
                     }
                   }
                 ]
@@ -208,8 +207,7 @@
           "liquidMint": {
             "address": {
               "account": "{accounts.state}",
-              "owner": "MarBmsSgKXdrN1egZf5sqe1TMai9K1rChYNDJgjq7aD",
-              "offset": "8"
+              "field": "State.msol_mint"
             }
           }
         }
@@ -243,8 +241,7 @@
               {
                 "u64": {
                   "account": "{accounts.state}",
-                  "owner": "MarBmsSgKXdrN1egZf5sqe1TMai9K1rChYNDJgjq7aD",
-                  "offset": "512"
+                  "field": "State.msol_price"
                 }
               },
               "4294967296"
@@ -253,8 +250,7 @@
           "liquidMint": {
             "address": {
               "account": "{accounts.state}",
-              "owner": "MarBmsSgKXdrN1egZf5sqe1TMai9K1rChYNDJgjq7aD",
-              "offset": "8"
+              "field": "State.msol_mint"
             }
           }
         }

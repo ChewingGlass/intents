@@ -7,7 +7,7 @@ mod args;
 mod commands;
 mod definitions;
 mod publishing;
-use commands::{compile, config, lint, multisig, prepare, program, registry, scope_defaults, sign};
+use commands::{compile, config, drift, lint, multisig, prepare, program, registry, scope_defaults, sign};
 use definitions::{bounds, indexes, labels, review, round_trip, settings, snapshots, sources, tree, ux_baseline};
 use publishing as sync;
 mod output;
@@ -44,6 +44,8 @@ enum Command {
     Shrink(program::ShrinkArgs),
     /// Prints each resolved document of a program file, with the origin of each value.
     Explain(program::ExplainArgs),
+    /// Warns about each program file that its program's current onchain IDL would change.
+    Drift(drift::DriftArgs),
     /// Prints the steps that make the registry hold the definitions.
     Plan(SyncArgs),
     /// Sends the steps that make the registry hold the definitions.
@@ -75,6 +77,7 @@ fn main() -> ExitCode {
         Command::Init(args) => program::init(&args),
         Command::Shrink(args) => program::shrink_document(&args),
         Command::Explain(args) => program::explain(&args),
+        Command::Drift(args) => drift::run(&args),
         Command::Plan(args) => registry::plan(&args),
         Command::Apply(args) => registry::apply(&args),
         Command::Prepare(args) => prepare::run(&args),

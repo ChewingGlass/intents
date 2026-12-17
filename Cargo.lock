@@ -2649,6 +2649,7 @@ dependencies = [
  "base64 0.23.1",
  "bytemuck",
  "clap",
+ "flate2",
  "intents-client",
  "intents-compiler",
  "intents-engine",
