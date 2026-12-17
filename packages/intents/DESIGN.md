@@ -1031,6 +1031,25 @@ the expiry. It checks:
 A span that runs past the transaction fails, and so does a span that holds a registry instruction
 that checks intents (4.10). A state change between `prepare` and landing fails the transaction.
 
+**Signer role of a signing address.** A signing address is a present signer input or the rent
+payer (`Recipe::signing_addresses`). An entry of a signing address may run with a signer role that
+the recipe does not build. No entry may drop a signer role that the recipe builds, and no entry may
+add the writable role (`AccountRole::admits`). A builder's section gives each entry of a signing
+address the signer role, so a built span signs each of those entries. The rule matches a Vector
+`Passthrough`, which signs the authority and each signer of the outer transaction at each entry. In
+another inner span the caller sets each role, so a signer input may sign any entry of that span.
+These bounds hold:
+
+- The key signs the intent. No span or builder makes another account a signer, because the set
+  comes from the approved recipe and never from request data.
+- The writable role never changes.
+- `check_signers` allows only signer inputs, payers and builder signers.
+- A guarded rent payer stays in funder slots at each entry, whatever its role
+  (`SpanPayers::check_slots`).
+- The postconditions guard the signer inputs.
+- The top level is not affected. `CheckedRoles` requires each signer flag in the sysvar to equal
+  the union of the stated roles.
+
 **Bumps.** Only the canonical bump is supported, and the plan states the bump of each PDA and ATA.
 `begin_intent` derives each address with one SHA-256, and checks that the hash is off the curve and
 that the hash of each higher bump is on it, about one extra pair. Any other bump fails the plan, and

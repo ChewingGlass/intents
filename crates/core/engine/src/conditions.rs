@@ -60,12 +60,17 @@ impl<'a> Recipe<'a> {
         Ok(self.present_signers()?.map(|signer| signer.map(|signer| signer.address)))
     }
 
-    /// The addresses that sign the intent at each entry that names them: `signer_inputs`, which
-    /// [`Recipe::present_signer_inputs`] gives, then the rent payer. A transaction and a Vector
-    /// passthrough give each key one signer role, so the builder library gives each entry of such an
-    /// address the signer role, and a static span may add it ([`intents_spec::AccountRole::admits`]).
-    /// No entry of such an address may run without a signer role that the recipe builds. A
-    /// planner's recipe without payers holds the default address, which names no rent payer.
+    /// The addresses that sign the intent: `signer_inputs`, which [`Recipe::present_signer_inputs`]
+    /// gives, then the rent payer. A planner's recipe without payers holds the default address,
+    /// which names no rent payer.
+    ///
+    /// allow-verbose: the role rule of every span check reads this set, and DESIGN.md 4.6 states it.
+    /// An entry of such an address may add the signer role, and no entry may drop one
+    /// ([`intents_spec::AccountRole::admits`]). The builder library gives each of its entries the
+    /// signer role. A Vector `Passthrough` signs the authority and each signer of the outer
+    /// transaction at each entry. In another inner span the caller sets each role, so a signer input
+    /// may sign any entry. The rule never adds the writable role. A guarded rent payer stays in
+    /// funder slots at each entry, and the postconditions guard the signer inputs.
     pub fn signing_addresses<'s>(&'s self, signer_inputs: &'s [Address]) -> impl Iterator<Item = &'s Address> + 's {
         let rent = Some(self.payers().rent).filter(|rent| **rent != Address::default());
 
