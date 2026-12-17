@@ -7,6 +7,7 @@
 //! line and ends the template.
 
 use crate::template::text::is_token_byte;
+use crate::template::Parts;
 use crate::{
     AppliesKind, BaseType, CheckedInputs, Implementation, InputSchema, Interface, Placeholder, SpecError, Template,
     TemplatePart, ValueRef, ValueType,
@@ -98,10 +99,10 @@ pub enum Ambiguity {
     Template(SpecError),
 }
 
-/// What the text after a point of a template can start with.
-#[derive(Clone, Copy)]
+/// What the text after a point of a template can start with. `rest` holds the parts after `text`.
+#[derive(Clone)]
 enum Next<'t> {
-    Text { text: &'t str, position: usize },
+    Text { text: &'t str, rest: Parts<'t> },
     Slot(Slot),
     End,
 }
@@ -128,26 +129,24 @@ pub fn check_message(interface: Interface<'_>, implementation: Implementation<'_
 /// Checks that each value of `template` ends where the walk can see it end. `slot` says how each
 /// placeholder prints.
 pub fn check(template: Template<'_>, slot: impl Fn(Placeholder) -> Result<Slot, SpecError>) -> Result<(), Ambiguity> {
-    let parts = template.parts();
+    let mut parts = template.parts();
     let mut segment = Segment::Outside;
 
-    for (position, part) in parts.clone().enumerate() {
+    while let Some(part) = parts.next() {
         match part.map_err(Ambiguity::Template)? {
             TemplatePart::Placeholder(placeholder) => match slot(placeholder).map_err(Ambiguity::Template)? {
-                Slot::Block
-                    if segment != Segment::Outside || parts.clone().nth(position.saturating_add(1)).is_some() =>
-                {
+                Slot::Block if segment != Segment::Outside || parts.clone().next().is_some() => {
                     return Err(Ambiguity::BlockPosition);
                 }
                 Slot::Block => {}
                 Slot::Value(value) if value.list && value.optional && segment != Segment::SingleValue => {
                     return Err(Ambiguity::AbsentList);
                 }
-                Slot::Value(value) => check_value_boundary(template, position, &slot, value)?,
+                Slot::Value(value) => check_value_boundary(parts.clone(), &slot, value)?,
             },
             TemplatePart::OptionalStart => {
-                let body = parts.clone().skip(position.saturating_add(1));
-                let placeholders = body
+                let placeholders = parts
+                    .clone()
                     .take_while(|part| *part != Ok(TemplatePart::OptionalEnd))
                     .filter(|part| matches!(part, Ok(TemplatePart::Placeholder(_))));
                 segment = match placeholders.count() {
@@ -155,12 +154,12 @@ pub fn check(template: Template<'_>, slot: impl Fn(Placeholder) -> Result<Slot, 
                     _ => Segment::MultipleValues,
                 };
 
-                let start = match parts.clone().nth(position.saturating_add(1)) {
+                let start = match parts.clone().next() {
                     Some(Ok(TemplatePart::Literal(text))) => text,
                     _ => return Err(Ambiguity::SegmentStart),
                 };
 
-                after(template, segment_end(template, position)?, &slot, &mut |next| after_segment(start, next))?;
+                after(segment_end(parts.clone())?, &slot, &mut |next| after_segment(start, next))?;
             }
             TemplatePart::OptionalEnd => segment = Segment::Outside,
             TemplatePart::Literal(_) | TemplatePart::Brace(_) => {}
@@ -170,32 +169,30 @@ pub fn check(template: Template<'_>, slot: impl Fn(Placeholder) -> Result<Slot, 
     Ok(())
 }
 
+/// `rest` holds the parts after the value.
 fn check_value_boundary(
-    template: Template<'_>,
-    position: usize,
+    rest: Parts<'_>,
     slot: &impl Fn(Placeholder) -> Result<Slot, SpecError>,
     value: ValueSlot,
 ) -> Result<(), Ambiguity> {
-    after(template, position, slot, &mut |next| {
-        after_value(value, next)?;
+    after(rest, slot, &mut |next| {
+        after_value(value, &next)?;
 
         match next {
-            Next::Text { text: " ", position } if value.address => {
-                after(template, position, slot, &mut |following| match following {
-                    Next::Text { text, .. } if text.starts_with('(') => Err(Ambiguity::NameAfterAddress),
-                    Next::Text { .. } | Next::Slot(_) | Next::End => Ok(()),
-                })
-            }
+            Next::Text { text: " ", rest } if value.address => after(rest, slot, &mut |following| match following {
+                Next::Text { text, .. } if text.starts_with('(') => Err(Ambiguity::NameAfterAddress),
+                Next::Text { .. } | Next::Slot(_) | Next::End => Ok(()),
+            }),
             Next::Text { .. } | Next::Slot(_) | Next::End => Ok(()),
         }
     })
 }
 
-fn after_value(value: ValueSlot, next: Next<'_>) -> Result<(), Ambiguity> {
+fn after_value(value: ValueSlot, next: &Next<'_>) -> Result<(), Ambiguity> {
     let text = match next {
         Next::Slot(Slot::Block) | Next::End => return Ok(()),
         Next::Slot(Slot::Value(_)) => return Err(Ambiguity::ValuesTouch),
-        Next::Text { text, .. } => text,
+        Next::Text { text, .. } => *text,
     };
 
     match text.as_bytes() {
@@ -221,38 +218,35 @@ fn after_segment(start: &str, next: Next<'_>) -> Result<(), Ambiguity> {
     }
 }
 
-/// Visits what the text after part `position` can start with. A segment can be present or absent,
-/// so the walk visits both its start and what follows it.
-fn after(
-    template: Template<'_>,
-    position: usize,
+/// Visits what the text of `rest` can start with. A segment can be present or absent, so the walk
+/// visits both its start and what follows it.
+fn after<'t>(
+    mut rest: Parts<'t>,
     slot: &impl Fn(Placeholder) -> Result<Slot, SpecError>,
-    visit: &mut impl FnMut(Next<'_>) -> Result<(), Ambiguity>,
+    visit: &mut impl FnMut(Next<'t>) -> Result<(), Ambiguity>,
 ) -> Result<(), Ambiguity> {
-    let next = position.saturating_add(1);
-
-    match template.parts().nth(next).transpose().map_err(Ambiguity::Template)? {
+    match rest.next().transpose().map_err(Ambiguity::Template)? {
         None => visit(Next::End),
-        Some(TemplatePart::Literal(text)) => visit(Next::Text { text, position: next }),
-        Some(TemplatePart::Brace(brace)) => visit(Next::Text { text: brace_text(brace), position: next }),
+        Some(TemplatePart::Literal(text)) => visit(Next::Text { text, rest }),
+        Some(TemplatePart::Brace(brace)) => visit(Next::Text { text: brace_text(brace), rest }),
         Some(TemplatePart::Placeholder(placeholder)) => {
             visit(Next::Slot(slot(placeholder).map_err(Ambiguity::Template)?))
         }
-        Some(TemplatePart::OptionalEnd) => after(template, next, slot, visit),
+        Some(TemplatePart::OptionalEnd) => after(rest, slot, visit),
         Some(TemplatePart::OptionalStart) => {
-            after(template, next, slot, visit)?;
-            after(template, segment_end(template, next)?, slot, visit)
+            after(rest.clone(), slot, visit)?;
+            after(segment_end(rest)?, slot, visit)
         }
     }
 }
 
-/// The position of the `]` that closes the segment that opens at `start`. A segment holds no other.
-fn segment_end(template: Template<'_>, start: usize) -> Result<usize, Ambiguity> {
-    let closes =
-        |(_, part): &(usize, Result<TemplatePart<'_>, SpecError>)| matches!(part, Ok(TemplatePart::OptionalEnd));
-    let found = template.parts().enumerate().skip(start).find(closes);
-
-    found.map(|(position, _)| position).ok_or(Ambiguity::Template(SpecError::BadText))
+/// The parts after the `]` that closes the segment whose body `body` starts. A segment holds no
+/// other.
+fn segment_end(mut body: Parts<'_>) -> Result<Parts<'_>, Ambiguity> {
+    match body.any(|part| part == Ok(TemplatePart::OptionalEnd)) {
+        true => Ok(body),
+        false => Err(Ambiguity::Template(SpecError::BadText)),
+    }
 }
 
 fn brace_text(brace: char) -> &'static str {
