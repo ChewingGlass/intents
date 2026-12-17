@@ -1,5 +1,5 @@
 //! The builder library. A builder is an instruction that returns the instructions of one operation,
-//! in the layouts of `intents_spec::builder`. The service simulates it, and `begin_intent` calls
+//! in the layouts of `intents_spec::builder`. The service simulates it, and the registry calls
 //! it by CPI. The library writes the layouts and picks the mode, so a builder author writes only the
 //! operation, the same way for both modes:
 //!
@@ -36,39 +36,41 @@
 //! }
 //! ```
 //!
-//! - The accounts after the implementation's are the accounts of earlier rounds, then the accounts
-//!   that sign the intent, then one last account. The first byte of `{builder.bumps}` counts the
+//! - The accounts after the implementation's are the implementation's accounts again, the accounts
+//!   of earlier rounds, the accounts that sign the intent, then one last account. The first byte of `{builder.bumps}` counts the
 //!   signing accounts. A builder reads the earlier accounts with [`Build::earlier_accounts`] or
 //!   [`Build::require_accounts`], and finds an account in the remaining accounts only by its
 //!   address. It never reads them by position, such as all accounts before the last one, because
 //!   the signing accounts sit between the earlier accounts and the last account.
+//! - A `BuiltV1` names each program and account by its position in the builder instruction's
+//!   accounts, and any other address inline. The rent payer's placeholder is the last account. Both
+//!   modes give the same result for the same accounts.
 //! - In staged mode, a top-level instruction that only a simulation sends, the last account is
 //!   scratch. `finish` writes the result there, and a `ResultPointerV1` in return data.
-//! - In hashed mode, under CPI, the last account is the rent payer. `finish` writes a `HashedReadyV1`
-//!   in return data: the SHA-256 of the instruction section with the rent payer's address, then the
-//!   outputs.
+//! - In executed mode, under CPI, the last account is the rent payer. `finish` writes the `BuiltV1`
+//!   in return data, and the registry runs its instructions. A result past 1,024 bytes is a
+//!   `HashedReadyV1` instead: the SHA-256 of the instruction section, and the outputs. The caller
+//!   then supplies the instructions.
 //! - `require_accounts` returns accounts that the static language cannot derive. In staged mode an
 //!   account that the caller did not pass stops the build with `Stop::Pending`. `refusal::finish`
-//!   then ends the round with `MoreAccounts`, and the service calls again with it. In hashed mode
-//!   it is an error, because `begin_intent` passes the last round's.
+//!   then ends the round with `MoreAccounts`, and the service calls again with it. In executed mode
+//!   it is an error, because the registry passes the last round's accounts.
 //! - A builder never names the fee payer. It names the rent payer only where the payer funds a new
 //!   account: through a funded-create helper such as [`Build::create_account_funded_by_payer`], or
 //!   with [`Meta::rent_payer`] in a slot that the implementation declares in `funderSlots`.
 //!   `Build::instruction` refuses a rent payer that `Meta::rent_payer` did not place, and the
-//!   registry and the planner refuse one outside a declared slot. The library writes the rent
-//!   payer's address in hashed mode, so a builder can also name that address as an input, such as
-//!   an owner who pays the rent.
+//!   registry and the planner refuse one outside a declared slot. A builder can also name the rent
+//!   payer's address as an input, such as an owner who pays the rent.
 //! - A transaction gives each key one signer role, and a Vector passthrough signs each entry of its
-//!   authority. So the section gives the signer role to each entry of an address that signs at one
-//!   entry of the build, or that a signing account holds. The registry hashes the span's roles as
-//!   they are, so an entry of such an address that runs without the signer role fails the hash. A
-//!   builder never states the signer role of an address that signs the intent.
+//!   authority. So the result gives the signer role to each entry of an address that signs at one
+//!   entry of the build, or that a signing account holds. The registry runs each entry with that
+//!   role. A builder never states the signer role of an address that signs the intent.
 //! - [`account::slot`] and [`token::token_slot`] tell an account that a program has not created yet
 //!   from one that it has, by the owner and the data. An address that holds only lamports is not
 //!   created yet, because a create allocates and assigns over the lamports.
 //! - [`Build::program_address`] and [`Build::associated_token_address`] derive addresses. In staged
 //!   mode each searches for the canonical bump, and the result returns the bumps in order. In
-//!   hashed mode each takes the next bump that `begin_intent` passes as `{builder.bumps}`, and
+//!   executed mode each takes the next bump that the registry passes as `{builder.bumps}`, and
 //!   derives with one hash instead of a search. A bump that is missing, not canonical, or left over
 //!   fails the builder.
 

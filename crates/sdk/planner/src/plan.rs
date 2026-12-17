@@ -2,11 +2,11 @@ use core::ops::Range;
 use intents_spec::{Address, Index, ValueRef};
 
 use intents_engine::{Chain, Recipe};
-use intents_spec::builder::Ready;
 
 use intents_render::{base58, network_name, sol, Column, MessagePart, Values};
 
-use crate::{FrozenTransaction, Instruction, PlanError, RequiredSignature, SignerRole, Transaction};
+use crate::simulation::StagedBuild;
+use crate::{AccountMeta, FrozenTransaction, Instruction, PlanError, RequiredSignature, SignerRole, Transaction};
 
 /// The plan of one or more intents: what the signers read, and the transaction they sign.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -177,21 +177,29 @@ impl Built {
     }
 
     /// A builder's result. Each output that the implementation binds must be the address of its
-    /// account.
-    pub(crate) fn from_ready(recipe: &Recipe<'_>, ready: &Ready<'_>) -> Result<Self, PlanError> {
-        recipe.check_bound_outputs(ready.outputs())?;
+    /// account. The rent payer's placeholder becomes the rent payer.
+    pub(crate) fn from_staged(recipe: &Recipe<'_>, built: StagedBuild) -> Result<Self, PlanError> {
+        recipe.check_bound_outputs(&built.outputs)?;
 
         let payers = recipe.payers();
-        let instructions = ready
-            .instructions()
-            .map(|instruction| instruction.and_then(|instruction| Instruction::ready(&instruction, payers)))
-            .collect::<Result<Vec<_>, _>>()?;
+        let instructions = built
+            .instructions
+            .into_iter()
+            .map(|instruction| Instruction {
+                accounts: instruction
+                    .accounts
+                    .into_iter()
+                    .map(|meta| AccountMeta { address: *payers.replace_placeholder(&meta.address), ..meta })
+                    .collect(),
+                ..instruction
+            })
+            .collect();
 
         Ok(Self {
             instructions,
-            signers: ready.signers().to_vec(),
-            outputs: ready.outputs().to_vec(),
-            builder_bumps: ready.bumps().to_vec(),
+            signers: Vec::new(),
+            outputs: built.outputs,
+            builder_bumps: built.stated,
             frozen: None,
             output_intents: Vec::new(),
         })

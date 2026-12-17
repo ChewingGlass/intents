@@ -10,22 +10,22 @@ const ERROR_BASE: u32 = 0x5d1b_0000;
 pub enum BuildError {
     /// In staged mode the last account must be scratch: writable, and owned by the builder.
     NoScratch,
-    /// The result is larger than scratch, or than the 1,024 bytes of return data in hashed mode.
+    /// The result is larger than scratch, or than the 1,024 bytes of return data in executed mode.
     TooLarge,
     /// The caller passed other accounts than the ones that `require_accounts` names.
     WrongAccounts,
-    /// In hashed mode, the caller did not pass an account that `require_accounts` names.
+    /// In executed mode, the caller did not pass an account that `require_accounts` names.
     MissingAccounts,
     /// The builder added an instruction after it asked for accounts.
     AfterRequest,
-    /// The builder refused in hashed mode. In staged mode a refusal is a result, not an error.
+    /// The builder refused in executed mode. In staged mode a refusal is a result, not an error.
     Refused,
     /// Scratch is borrowed elsewhere.
     ScratchBorrowed,
-    /// In hashed mode, a stated bump is missing, is not canonical, or was not used. In staged mode,
+    /// In executed mode, a stated bump is missing, is not canonical, or was not used. In staged mode,
     /// the caller stated bumps.
     WrongBumps,
-    /// In hashed mode the last account must be the rent payer, and there is no account.
+    /// In executed mode the last account must be the rent payer, and there is no account.
     NoRentPayer,
     /// An instruction names the rent payer in a meta that `Meta::rent_payer` did not make.
     PayerOutsideFunderSlot,

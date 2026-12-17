@@ -1,7 +1,9 @@
 //! The simulations that the planner asks for, and the answers it reads.
 
 use intents_engine::{BuiltInstruction, Chain, EngineError, Recipe, Rent};
-use intents_spec::builder::{Ready, StagedResult};
+use intents_spec::builder::{
+    Built, BuiltAddress, IndexedInstruction, IndexedMetaV1, StagedResult, PAYER_RENT_PLACEHOLDER,
+};
 use intents_spec::{AccountRole, Address};
 
 use crate::{Account, AccountMeta, Instruction, PlanError, Transaction};
@@ -45,37 +47,74 @@ pub struct SimulationResult {
     pub fee: Option<u64>,
 }
 
+/// The builder of a staged simulation, and the accounts of its call, into which its result's indexes
+/// point. The last account is the rent payer's placeholder in place of scratch.
+#[derive(Clone, Debug)]
+pub(crate) struct StagedCall {
+    pub(crate) builder: Address,
+    accounts: Vec<Address>,
+}
+
 /// What a builder wrote in a staged simulation: its return data, which points into scratch, and
 /// the data of scratch.
 pub(crate) struct BuilderAnswer {
+    call: StagedCall,
     return_data: Vec<u8>,
     scratch: Vec<u8>,
 }
 
 /// A builder's staged result that is not a refusal.
 pub(crate) enum BuilderResult<'a> {
-    Ready(Ready<'a>),
+    Built(StagedBuild),
     MoreAccounts(&'a [Address]),
+}
+
+/// A builder's instructions with each index looked up in its call's accounts, its outputs, and the
+/// bytes that the registry states back.
+pub(crate) struct StagedBuild {
+    pub(crate) instructions: Vec<Instruction>,
+    pub(crate) outputs: Vec<u8>,
+    pub(crate) stated: Vec<u8>,
+}
+
+impl StagedBuild {
+    fn of(built: &Built<'_>, accounts: &[Address]) -> Result<Self, PlanError> {
+        let address = |index: intents_spec::builder::PassedAccountIndex| match built.locate(index, accounts) {
+            Some(BuiltAddress::Account(address) | BuiltAddress::Inline(address)) => Ok(*address),
+            None => Err(PlanError::NoBuilderResult),
+        };
+        let meta = |meta: &IndexedMetaV1| Ok(AccountMeta { address: address(meta.account)?, role: meta.role()? });
+        let instruction = |indexed: IndexedInstruction<'_>| -> Result<Instruction, PlanError> {
+            Ok(Instruction {
+                program: address(indexed.program)?,
+                accounts: indexed.accounts.iter().map(meta).collect::<Result<_, PlanError>>()?,
+                data: indexed.data.to_vec(),
+            })
+        };
+        let instructions = built.instructions.map(|indexed| instruction(indexed?)).collect::<Result<_, _>>()?;
+
+        Ok(Self { instructions, outputs: built.outputs.to_vec(), stated: built.stated.to_vec() })
+    }
 }
 
 impl BuilderAnswer {
     /// The answer of `builder` in a staged simulation. A failed simulation is an error.
-    pub(crate) fn read(builder: Address, result: SimulationResult) -> Result<Self, PlanError> {
+    pub(crate) fn read(call: StagedCall, result: SimulationResult) -> Result<Self, PlanError> {
         if let Some(error) = result.error {
             return Err(PlanError::Simulation { error, logs: result.logs });
         }
 
         let return_data =
-            result.return_data.filter(|data| data.program == builder).ok_or(PlanError::NoBuilderResult)?;
+            result.return_data.filter(|data| data.program == call.builder).ok_or(PlanError::NoBuilderResult)?;
         let scratch = result.accounts.into_iter().next().flatten().ok_or(PlanError::NoScratch)?;
 
-        Ok(Self { return_data: return_data.data, scratch: scratch.data })
+        Ok(Self { call, return_data: return_data.data, scratch: scratch.data })
     }
 
     /// The staged result. A refusal is an error.
     pub(crate) fn result(&self) -> Result<BuilderResult<'_>, PlanError> {
         match StagedResult::parse(&self.return_data, &self.scratch)? {
-            StagedResult::Ready(ready) => Ok(BuilderResult::Ready(ready)),
+            StagedResult::Built(built) => Ok(BuilderResult::Built(StagedBuild::of(&built, &self.call.accounts)?)),
             StagedResult::MoreAccounts(addresses) => Ok(BuilderResult::MoreAccounts(addresses)),
             StagedResult::Refused(refused) => {
                 let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
@@ -193,6 +232,15 @@ impl Simulation {
         let transaction = Transaction::unbudgeted(funder, instructions);
 
         Ok(Self { transaction, observe: vec![scratch], fixed: None, state: Vec::new() })
+    }
+
+    /// The call of a staged simulation, its last instruction.
+    pub(crate) fn staged_call(&self) -> Result<StagedCall, PlanError> {
+        let call = self.transaction.instructions.last().ok_or(PlanError::NoBuilderResult)?;
+        let (_, named) = call.accounts.split_last().ok_or(PlanError::NoBuilderResult)?;
+        let accounts = named.iter().map(|meta| meta.address).chain([PAYER_RENT_PLACEHOLDER]).collect();
+
+        Ok(StagedCall { builder: call.program, accounts })
     }
 }
 

@@ -115,7 +115,7 @@ pub fn declared_prefund(declared: &[FunderSlot<'_>], program: &Address, data: &[
 }
 
 /// The fee payer and the rent payer of the plan that holds the intent. A builder names the rent payer with a placeholder,
-/// and never names the fee payer. In hashed mode it hashes the rent payer's address in place of the placeholder.
+/// and never names the fee payer. Under CPI it writes the rent payer's address in place of the placeholder.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Payers<'a> {
     pub fee: &'a Address,

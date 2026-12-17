@@ -4,7 +4,7 @@ use bytemuck::bytes_of;
 use intents_spec::builder::ResultKind;
 use pinocchio::account::AccountView;
 use pinocchio::address::Address;
-use pinocchio::cpi::set_return_data;
+use pinocchio::cpi::{set_return_data, MAX_RETURN_DATA};
 use solana_instruction::syscalls::get_stack_height;
 
 use crate::layout::{self, Section};
@@ -18,9 +18,7 @@ const TRANSACTION_LEVEL_STACK_HEIGHT: usize = 1;
 /// The result of one builder instruction, as the handler adds to it.
 pub struct Build<'a> {
     mode: Mode,
-    /// The accounts that earlier `MoreAccounts` rounds asked for, after the implementation's accounts.
-    extra_accounts: &'a [AccountView],
-    returned: usize,
+    accounts: PassedAccounts<'a>,
     requested: Vec<Address>,
     section: Section,
     outputs: Vec<u8>,
@@ -28,29 +26,59 @@ pub struct Build<'a> {
 }
 
 /// The bumps of the builder's program addresses. A simulation finds each canonical bump and
-/// returns it in the result. `begin_intent` states the bumps back, so each address derives with
+/// returns it in the result. The registry states the bumps back, so each address derives with
 /// one hash, and a bump that is missing, not canonical, or not used fails the builder.
-/// The bytes that a simulation records and that `begin_intent` states back, in the order that the
+/// The bytes that a simulation records and that the registry states back, in the order that the
 /// build reads them: each program address's bump, and each value of [`Build::stated`].
 enum StatedBytes<'a> {
     Found(Vec<u8>),
     Stated { bytes: &'a [u8], used: usize },
 }
 
+/// The accounts of the builder instruction after the implementation's: the implementation's
+/// accounts again, the extra accounts, the signing accounts, then the last account. A result names
+/// each address by its position in the builder instruction.
+struct PassedAccounts<'a> {
+    implementation_accounts: usize,
+    /// Every account but the last one.
+    named: &'a [AccountView],
+    /// The accounts that earlier `MoreAccounts` rounds asked for.
+    extra: &'a [AccountView],
+}
+
+impl PassedAccounts<'_> {
+    /// The position of `address` in the builder instruction. The rent payer's placeholder is the
+    /// last account.
+    fn index(&self, address: &Address) -> Option<u8> {
+        let position = match *address == RENT_PAYER {
+            true => self.named.len(),
+            false => self.named.iter().position(|account| account.address() == address)?,
+        };
+
+        u8::try_from(self.implementation_accounts.checked_add(position)?).ok()
+    }
+
+    /// The count of the builder instruction's accounts, the last one included.
+    fn count(&self) -> usize {
+        self.implementation_accounts.saturating_add(self.named.len()).saturating_add(1)
+    }
+}
+
 enum Mode {
     /// Scratch is account `scratch_index` of the instruction, its last.
     Staged { scratch: AccountView, scratch_index: u8 },
-    /// The rent payer is the last account. The hash covers its address in place of the placeholder,
-    /// so the caller compares real addresses and never maps one back.
-    Hashed { rent_payer: Address },
+    /// The rent payer is the last account. The result names its address in place of the
+    /// placeholder, so the caller runs each instruction as it is.
+    Executed { rent_payer: Address },
 }
 
 impl<'a> Build<'a> {
     /// Reads the mode from the stack height. `implementation_accounts` is the number of accounts that the
     /// implementation names, which in Anchor v2 is `<T as TryAccounts>::HEADER_SIZE`. `accounts` are the ones
-    /// after them: the extra accounts, then scratch in staged mode or the rent payer in hashed mode. `bumps`
+    /// after them: those accounts again, the extra accounts, the signing accounts, then scratch in staged
+    /// mode or the rent payer in executed mode. `bumps`
     /// is the argument that the implementation passes as `{builder.bumps}`: empty in a simulation, and the
-    /// bumps that the simulation found under `begin_intent`.
+    /// bumps that the simulation found under the registry.
     pub fn new(
         program_id: &Address,
         implementation_accounts: usize,
@@ -58,42 +86,35 @@ impl<'a> Build<'a> {
         bumps: &'a [u8],
     ) -> Result<Self, BuildError> {
         let (&signing_count, stated_bumps) = bumps.split_first().ok_or(BuildError::WrongBumps)?;
-        let (mode, passed) = if get_stack_height() == TRANSACTION_LEVEL_STACK_HEIGHT {
-            let (scratch, passed) = accounts.split_last().ok_or(BuildError::NoScratch)?;
+        let (last, named) = accounts.split_last().ok_or(BuildError::NoRentPayer)?;
+        let last_index = implementation_accounts.checked_add(named.len()).ok_or(BuildError::TooLarge)?;
+        let last_index = u8::try_from(last_index).map_err(|_| BuildError::TooLarge)?;
 
-            if !scratch.owned_by(program_id) || !scratch.is_writable() {
-                return Err(BuildError::NoScratch);
-            }
-
-            let scratch_index = implementation_accounts.checked_add(passed.len()).ok_or(BuildError::TooLarge)?;
-            let scratch_index = u8::try_from(scratch_index).map_err(|_| BuildError::TooLarge)?;
-
-            (Mode::Staged { scratch: *scratch, scratch_index }, passed)
-        } else {
-            let (rent_payer, passed) = accounts.split_last().ok_or(BuildError::NoRentPayer)?;
-
-            (Mode::Hashed { rent_payer: *rent_payer.address() }, passed)
+        let mode = match get_stack_height() == TRANSACTION_LEVEL_STACK_HEIGHT {
+            true if !last.owned_by(program_id) || !last.is_writable() => return Err(BuildError::NoScratch),
+            true => Mode::Staged { scratch: *last, scratch_index: last_index },
+            false => Mode::Executed { rent_payer: *last.address() },
         };
 
+        let passed = named.get(implementation_accounts..).ok_or(BuildError::WrongAccounts)?;
         let extra_count = passed.len().checked_sub(usize::from(signing_count)).ok_or(BuildError::WrongAccounts)?;
-        let (extra_accounts, signing) = passed.split_at(extra_count);
+        let (extra, signing) = passed.split_at(extra_count);
         let signing = signing.iter().map(|account| *account.address()).collect();
 
         let rent_payer = match mode {
             Mode::Staged { .. } => RENT_PAYER,
-            Mode::Hashed { rent_payer } => rent_payer,
+            Mode::Executed { rent_payer } => rent_payer,
         };
 
         let bumps = match mode {
             Mode::Staged { .. } if !stated_bumps.is_empty() => return Err(BuildError::WrongBumps),
             Mode::Staged { .. } => StatedBytes::Found(alloc::vec![signing_count]),
-            Mode::Hashed { .. } => StatedBytes::Stated { bytes: stated_bumps, used: 0 },
+            Mode::Executed { .. } => StatedBytes::Stated { bytes: stated_bumps, used: 0 },
         };
 
         Ok(Self {
             mode,
-            extra_accounts,
-            returned: 0,
+            accounts: PassedAccounts { implementation_accounts, named, extra },
             requested: Vec::new(),
             section: Section::new(rent_payer, signing),
             outputs: Vec::new(),
@@ -102,7 +123,7 @@ impl<'a> Build<'a> {
     }
 
     /// The program address of `seeds` under `program`. A simulation searches for the canonical
-    /// bump. Under `begin_intent` the next stated bump derives it with one hash, and fails unless
+    /// bump. Under the registry the next stated bump derives it with one hash, and fails unless
     /// it is canonical.
     pub fn program_address(&mut self, seeds: &[&[u8]], program: &Address) -> Result<Address, BuildError> {
         match &mut self.bumps {
@@ -125,8 +146,8 @@ impl<'a> Build<'a> {
     }
 
     /// A choice that the build made from live state, such as which accounts of a range to name. A
-    /// simulation records `chosen` with the bumps. Under `begin_intent` it returns the stated bytes
-    /// instead, so the hashed build makes the same choice. The planner states them, so the builder
+    /// simulation records `chosen` with the bumps. Under the registry it returns the stated bytes
+    /// instead, so the executed build makes the same choice. The planner states them, so the builder
     /// checks them against live state, and uses them only for a choice that another program checks.
     pub fn stated<const N: usize>(&mut self, chosen: [u8; N]) -> Result<[u8; N], BuildError> {
         match &mut self.bumps {
@@ -145,40 +166,30 @@ impl<'a> Build<'a> {
         }
     }
 
-    /// The accounts at `addresses`, in order, when the caller passed them after the ones that earlier
-    /// calls returned. When the caller did not pass them, the build records the request and stops
-    /// with `Stop::Pending`, and `refusal::finish` asks for them with `MoreAccounts`. In hashed mode
-    /// that is an error.
+    /// The accounts at `addresses`, in order, when an earlier round asked for them. When the caller
+    /// did not pass them, the build records the request and stops with `Stop::Pending`, and
+    /// `refusal::finish` asks for them with `MoreAccounts`. In executed mode that is an error.
     pub fn require_accounts<R>(&mut self, addresses: &[Address]) -> Result<&'a [AccountView], Stop<R>> {
-        let rest = self.extra_accounts.get(self.returned..).unwrap_or_default();
-
         if addresses.is_empty() {
             return Ok(&[]);
         }
 
-        if rest.is_empty() {
-            if matches!(self.mode, Mode::Hashed { .. }) {
-                return Err(BuildError::MissingAccounts.into());
+        let names = |window: &&[AccountView]| window.iter().map(AccountView::address).eq(addresses);
+
+        match self.accounts.extra.windows(addresses.len()).find(names) {
+            Some(given) => Ok(given),
+            None if matches!(self.mode, Mode::Executed { .. }) => Err(BuildError::MissingAccounts.into()),
+            None => {
+                self.requested.extend_from_slice(addresses);
+
+                Err(Stop::Pending)
             }
-
-            self.requested.extend_from_slice(addresses);
-            return Err(Stop::Pending);
         }
-
-        let given = rest.get(..addresses.len()).ok_or(BuildError::WrongAccounts)?;
-
-        if given.iter().zip(addresses).any(|(account, address)| account.address() != address) {
-            return Err(BuildError::WrongAccounts.into());
-        }
-
-        self.returned = self.returned.saturating_add(addresses.len());
-
-        Ok(given)
     }
 
     /// The accounts that earlier rounds asked for, which the caller passed in this round.
     pub fn earlier_accounts(&self) -> &'a [AccountView] {
-        self.extra_accounts
+        self.accounts.extra
     }
 
     pub fn instruction(&mut self, program: &Address, accounts: &[Meta], data: &[u8]) -> Result<(), BuildError> {
@@ -214,36 +225,44 @@ impl<'a> Build<'a> {
 
     /// Writes `MoreAccounts` when the builder asked for accounts, and the instructions otherwise.
     pub fn finish(self) -> Result<(), BuildError> {
-        let found = match &self.bumps {
+        let stated = match &self.bumps {
             StatedBytes::Found(found) => found.as_slice(),
-            StatedBytes::Stated { bytes, used } if *used == bytes.len() => &[],
+            StatedBytes::Stated { bytes, used } if *used == bytes.len() => bytes,
             StatedBytes::Stated { .. } => return Err(BuildError::WrongBumps),
+        };
+        let account_count = self.accounts.count();
+        let built = || {
+            layout::built(&self.section, &self.outputs, stated, |address| self.accounts.index(address), account_count)
         };
 
         match self.mode {
             Mode::Staged { scratch, scratch_index } if self.requested.is_empty() => {
-                let ready = layout::ready(&self.section, &self.outputs, found)?;
-
-                write_staged(scratch, scratch_index, ResultKind::Ready, &ready)
+                write_staged(scratch, scratch_index, ResultKind::Built, &built()?)
             }
             Mode::Staged { scratch, scratch_index } => {
                 write_staged(scratch, scratch_index, ResultKind::MoreAccounts, &layout::more_accounts(&self.requested)?)
             }
-            Mode::Hashed { .. } => {
-                set_return_data(&layout::hashed(&self.section, &self.outputs)?);
+            Mode::Executed { .. } => {
+                let result = built()?;
+                let result = match result.len() <= MAX_RETURN_DATA {
+                    true => result,
+                    false => layout::hashed(&self.section, &self.outputs)?,
+                };
+                set_return_data(&result);
+
                 Ok(())
             }
         }
     }
 
-    /// A precondition that does not hold, such as `vaultPaused`. In hashed mode it fails the
+    /// A precondition that does not hold, such as `vaultPaused`. In executed mode it fails the
     /// instruction, because the state changed since the simulation.
     pub fn refuse(self, code: &str, message: &str) -> Result<(), BuildError> {
         match self.mode {
             Mode::Staged { scratch, scratch_index } => {
                 write_staged(scratch, scratch_index, ResultKind::Refused, &layout::refused(code, message)?)
             }
-            Mode::Hashed { .. } => Err(BuildError::Refused),
+            Mode::Executed { .. } => Err(BuildError::Refused),
         }
     }
 }

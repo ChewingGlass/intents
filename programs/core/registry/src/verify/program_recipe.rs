@@ -1,21 +1,16 @@
-//! A program recipe: the builder runs again by CPI in hashed mode. Its result gives the length of
-//! the built span and the outputs, and its hash must equal the SHA-256 of the built span in the
-//! layout of the instruction section.
-//!
-//! The rent payer is the builder's last account, and the builder hashes its address in place of the
-//! placeholder. So the section holds each address as it is, and nothing maps back.
-//!
-//! The sysvar holds each account's role in the transaction, which can differ from its role in the
-//! builder's instruction. So the data of `begin_intent` holds the builder's roles, one byte for each
-//! account of the section. The section takes those roles, so the hash proves them, and each
-//! account's role in the sysvar must be their union, as [`super::roles`] gives it.
+//! A program recipe: the builder runs again by CPI in executed mode, and returns its instructions
+//! and outputs in `BuiltV1`, with each account as its position in the builder call. A list too large for return data comes back as the SHA-256 of the
+//! instruction section in `HashedReadyV1`, and the caller supplies the instructions. The rent payer
+//! is the builder's last account, so the placeholder is that position.
 
+use alloc::borrow::Cow;
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
 use intents_engine::Recipe;
+use intents_guards::Meta;
 use intents_spec::builder::pin::BuilderPin;
-use intents_spec::builder::HashedReady;
+use intents_spec::builder::{Built as BuiltV1, BuiltAddress, HashedReady, IndexedInstruction, PassedAccountIndex};
 use pinocchio::cpi::{get_return_data, invoke_with_slice};
 use pinocchio::instruction::{InstructionAccount, InstructionView};
 
@@ -24,6 +19,7 @@ use crate::state::builder_deployment::check_deployment;
 use crate::state::spec_address;
 use crate::verify::chain::PassedAccounts;
 use crate::verify::refused;
+use crate::verify::span::{self, SpanInstruction};
 
 /// The call of the builder, in the form that a CPI takes.
 struct BuilderCall<'a> {
@@ -47,23 +43,36 @@ impl BuilderApproval<'_> {
     }
 }
 
-/// What the builder returned in hashed mode.
-pub struct Hashed {
-    pub num_instructions: usize,
-    pub(crate) instructions_hash: [u8; 32],
-    pub(crate) signers: Vec<intents_spec::Address>,
-    /// The interface's outputs, in borsh.
+/// What the builder returned in executed mode: its instructions, and the interface's outputs in
+/// borsh.
+pub struct Built {
+    pub instructions: BuiltList,
     pub outputs: Vec<u8>,
 }
 
-impl Hashed {
-    /// The section must hash to the builder's hash. `proofs.rs` checks it. It is inlined, so the
-    /// callers pay no extra call.
-    #[inline(always)]
-    pub(super) fn check_section(&self, section: &[u8]) -> Result<()> {
-        require!(anchor_lang::sha256(section) == self.instructions_hash, RegistryError::WrongInstructionsHash);
+pub enum BuiltList {
+    Listed(Vec<SpanInstruction<'static>>),
+    /// The SHA-256 of the instruction section, and the count of its instructions.
+    Hashed {
+        hash: [u8; 32],
+        count: usize,
+    },
+}
 
-        Ok(())
+impl Built {
+    pub fn len(&self) -> usize {
+        match &self.instructions {
+            BuiltList::Listed(instructions) => instructions.len(),
+            BuiltList::Hashed { count, .. } => *count,
+        }
+    }
+
+    /// Whether `section`, in the layout of the instruction section, holds the built instructions.
+    pub fn holds(&self, section: &[u8]) -> Result<bool> {
+        Ok(match &self.instructions {
+            BuiltList::Listed(instructions) => span::section(instructions, &span::roles(instructions))? == section,
+            BuiltList::Hashed { hash, .. } => anchor_lang::sha256(section) == *hash,
+        })
     }
 }
 
@@ -83,7 +92,7 @@ pub fn call<'a>(
     rent_payer: &'a AccountView,
     stated_build: &[u8],
     approval: BuilderApproval<'_>,
-) -> Result<Hashed> {
+) -> Result<Built> {
     let table_len = called.recipe.implementation().accounts().map_err(|error| refused(error.into()))?.len();
     let extra_accounts: Vec<intents_spec::Address> =
         chain.views.get(table_len..).unwrap_or_default().iter().map(|view| spec_address(view.address())).collect();
@@ -92,8 +101,7 @@ pub fn call<'a>(
 }
 
 /// Calls the builder with the accounts of its last round in `extra_accounts`. Each output that the
-/// implementation binds must be the address of its account. A builder's signer is an account that
-/// the builder creates, so it is never a payer, whose key signs for other reasons.
+/// implementation binds must be the address of its account.
 pub(crate) fn call_with<'a>(
     called: CalledRecipe<'_>,
     chain: &PassedAccounts<'a>,
@@ -101,7 +109,7 @@ pub(crate) fn call_with<'a>(
     rent_payer: &'a AccountView,
     stated_build: &[u8],
     approval: BuilderApproval<'_>,
-) -> Result<Hashed> {
+) -> Result<Built> {
     let recipe = called.recipe;
     let call = builder_call(called, chain, extra_accounts, rent_payer, stated_build)?;
     approval.check(&call.program, chain)?;
@@ -110,19 +118,51 @@ pub(crate) fn call_with<'a>(
     let return_data = get_return_data().ok_or(RegistryError::BadBuilderResult)?;
     require!(*return_data.program_id() == call.program, RegistryError::BadBuilderResult);
 
-    let hashed = HashedReady::parse(return_data.as_slice()).map_err(|_| RegistryError::BadBuilderResult)?;
-    recipe.check_bound_outputs(hashed.outputs).map_err(|_| RegistryError::WrongOutputs)?;
+    let built = match BuiltV1::parse(return_data.as_slice()) {
+        Ok(built) => listed(&built, &call.accounts),
+        Err(_) => hashed(return_data.as_slice()),
+    }?;
+    recipe.check_bound_outputs(&built.outputs).map_err(|_| RegistryError::WrongOutputs)?;
 
-    let payers = recipe.payers();
-    let pays = |signer: &intents_spec::Address| signer == payers.fee || signer == payers.rent;
-    require!(!hashed.signers.iter().any(pays), RegistryError::UnexpectedSigner);
+    Ok(built)
+}
 
-    Ok(Hashed {
-        num_instructions: usize::from(hashed.fixed.num_instructions),
-        instructions_hash: hashed.fixed.instructions_hash,
-        signers: hashed.signers.to_vec(),
-        outputs: hashed.outputs.to_vec(),
-    })
+/// Each index of the build is a position in the builder call's `accounts`, or an inline address.
+fn listed(built: &BuiltV1<'_>, accounts: &[&AccountView]) -> Result<Built> {
+    let address = |index: PassedAccountIndex| match built.locate(index, accounts) {
+        Some(BuiltAddress::Account(view)) => Ok(spec_address(view.address())),
+        Some(BuiltAddress::Inline(address)) => Ok(*address),
+        None => Err(RegistryError::BadBuilderResult),
+    };
+    let instruction = |indexed: core::result::Result<IndexedInstruction<'_>, intents_spec::SpecError>| {
+        let indexed = indexed.map_err(|_| RegistryError::BadBuilderResult)?;
+        let metas = indexed.accounts.iter().map(|meta| {
+            Ok(Meta {
+                address: address(meta.account)?,
+                role: meta.role().map_err(|_| RegistryError::BadBuilderResult)?,
+            })
+        });
+
+        Ok(SpanInstruction {
+            program: address(indexed.program)?,
+            accounts: metas.collect::<Result<_>>()?,
+            data: Cow::Owned(indexed.data.to_vec()),
+        })
+    };
+    let instructions = built.instructions.map(instruction).collect::<Result<_>>()?;
+
+    Ok(Built { instructions: BuiltList::Listed(instructions), outputs: built.outputs.to_vec() })
+}
+
+/// The builder library writes no signer, so a result that names one is not the library's.
+fn hashed(return_data: &[u8]) -> Result<Built> {
+    let hashed = HashedReady::parse(return_data).map_err(|_| RegistryError::BadBuilderResult)?;
+    require!(hashed.signers.is_empty(), RegistryError::BadBuilderResult);
+
+    let list =
+        BuiltList::Hashed { hash: hashed.fixed.instructions_hash, count: usize::from(hashed.fixed.num_instructions) };
+
+    Ok(Built { instructions: list, outputs: hashed.outputs.to_vec() })
 }
 
 fn builder_call<'a>(

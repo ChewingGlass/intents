@@ -670,16 +670,17 @@ mod tests {
     #[test]
     fn more_accounts_run_another_round_and_the_placeholder_becomes_the_rent_payer() {
         let documents = Compiled::token_2022_transfer();
-        let (mut planner, mut accounts) = builder_planner(&documents);
+        let (mut planner, accounts) = builder_planner(&documents);
         let hook = Address([8; 32]);
 
         planner.simulated(more_accounts(&[hook])).unwrap();
         let second = simulation(planner.next(&accounts).unwrap());
         let call = &second.transaction.instructions[1];
-        assert_eq!(call.accounts.get(5), Some(&AccountMeta { address: hook, role: AccountRole::Readonly }));
+        assert_eq!(call.accounts.get(10), Some(&AccountMeta { address: hook, role: AccountRole::Readonly }));
+        let last = u8::try_from(call.accounts.len() - 1).unwrap();
 
-        planner.simulated(ready_with_rent_payer()).unwrap();
-        let final_run = simulation(fetch(&mut planner, &mut accounts, |_| Some(wallet(SOL))));
+        planner.simulated(built_with_rent_payer(last)).unwrap();
+        let final_run = simulation(planner.next(&accounts).unwrap());
         let transfer = final_run.transaction.instructions.first().unwrap();
 
         assert_eq!(transfer.accounts.first().map(|meta| meta.address), Some(account(FROM)));

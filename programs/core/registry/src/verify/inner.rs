@@ -8,8 +8,7 @@
 //! (`chain_len`), then the guarded accounts, then any other account that the instructions or the
 //! text name, such as the amount mints and the implementation's publisher. The instructions name
 //! each account by its index in them ([`IndexedInstructions`]). A static or a program recipe is
-//! checked. The caller signs for a PDA, so a built signer must be a payer, a signer input, or an
-//! account that the builder creates.
+//! checked. The caller signs for a PDA, so a built signer must be a payer or a signer input.
 
 use alloc::borrow::Cow;
 use alloc::boxed::Box;
@@ -194,14 +193,14 @@ fn checked<'d>(
         outputs: args.outputs,
         builder_approval: BuilderApproval { pin, program_data: nested.program_data },
     };
-    let builder_signers = check.check(&parts.span, SpanKind::Inner)?.builder_signers;
+    check.check(&parts.span, SpanKind::Inner)?;
 
     // The guards read the accounts again, and the implementation's table can hold them.
     drop(chain);
 
     let signed = args.unchecked_outputs.signed_text();
     check_signed_text_payers(signed.as_ref(), payers, &signers, &parts.span, options.assertions)?;
-    let named = checked_roles(&recipe, &parts, payers, signers, builder_signers)?;
+    let named = checked_roles(&recipe, &parts, payers, signers)?;
     check_guarded(parts.guarded, &named, payers.fee, options.assertions)?;
 
     let scratch = spec_address(accounts.scratch.address());
@@ -251,12 +250,10 @@ fn checked_roles(
     parts: &Parts<'_>,
     payers: Payers<'_>,
     signers: Vec<SpecAddress>,
-    builder_signers: Vec<SpecAddress>,
 ) -> Result<Vec<Meta>> {
     SpanPayers::of(recipe, &signers)?.check_slots(&parts.span)?;
 
-    let allowed: Vec<SpecAddress> =
-        signers.into_iter().chain([*payers.fee, *payers.rent]).chain(builder_signers).collect();
+    let allowed: Vec<SpecAddress> = signers.into_iter().chain([*payers.fee, *payers.rent]).collect();
     let named = span::roles(&parts.span);
     check_signers(&named, &allowed)?;
 
@@ -264,14 +261,16 @@ fn checked_roles(
 }
 
 /// The caller signs each instruction for a PDA, so an account that a built instruction names as a
-/// signer must be a payer, a signer input, or an account that the builder creates. Otherwise a PDA
-/// that no postcondition guards could sign.
+/// signer must be in `allowed`. Otherwise a PDA that no postcondition guards could sign.
 fn check_signers(named: &[Meta], allowed: &[SpecAddress]) -> Result<()> {
-    named.iter().filter(|meta| meta.role.signer()).try_for_each(|meta| {
-        require!(allowed.contains(&meta.address), RegistryError::UnexpectedSigner);
+    require!(signers_allowed(named, allowed), RegistryError::UnexpectedSigner);
 
-        Ok(())
-    })
+    Ok(())
+}
+
+/// Whether every signer of `named` is in `allowed`. `proofs.rs` proves it.
+pub(super) fn signers_allowed(named: &[Meta], allowed: &[SpecAddress]) -> bool {
+    named.iter().filter(|meta| meta.role.signer()).all(|meta| allowed.contains(&meta.address))
 }
 
 /// Each account with the role that the instructions run with. The caller passes an account

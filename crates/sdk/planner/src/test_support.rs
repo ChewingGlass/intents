@@ -2,9 +2,7 @@
 
 use bytemuck::bytes_of;
 use intents_compiler::Catalog;
-use intents_spec::builder::{
-    AccountMetaV1, InstructionHeaderV1, ReadyHeaderV1, ResultKind, ResultPointerV1, PAYER_RENT_PLACEHOLDER,
-};
+use intents_spec::builder::{BuiltHeaderV1, ResultKind, ResultPointerV1};
 use intents_spec::wire::{PodU16, PodU32};
 use intents_spec::{AccountRole, Address};
 
@@ -213,17 +211,19 @@ pub(crate) fn more_accounts(addresses: &[Address]) -> SimulationResult {
     staged(ResultKind::MoreAccounts, &[&[u8::try_from(addresses.len()).unwrap()][..], &bytes].concat())
 }
 
-/// A `Ready` result with one transfer that the rent payer funds through the placeholder.
-pub(crate) fn ready_with_rent_payer() -> SimulationResult {
-    let header = ReadyHeaderV1 { num_instructions: 1, num_signers: 0, outputs_len: PodU16::new(0), num_bumps: 0 };
-    let instruction = InstructionHeaderV1 { program: Address::default(), num_accounts: 2, data_len: PodU16::new(1) };
-    let payer = AccountMetaV1 { address: PAYER_RENT_PLACEHOLDER, role: AccountRole::WritableSigner.into() };
-    let other = AccountMetaV1 { address: Address([3; 32]), role: AccountRole::Writable.into() };
+/// A `BuiltV1` result with one instruction of the call's first account. The rent payer funds it from
+/// its slot, the call's account at `last`, and the call's second account is writable.
+pub(crate) fn built_with_rent_payer(last: u8) -> SimulationResult {
+    let header = BuiltHeaderV1 {
+        kind: ResultKind::Built.into(),
+        outputs_len: PodU16::new(0),
+        stated_len: PodU16::new(0),
+        inline_count: 0,
+    };
+    let instruction =
+        [1, 0, 2, 1, 0, last, u8::from(AccountRole::WritableSigner), 1, u8::from(AccountRole::Writable), 9];
 
-    staged(
-        ResultKind::Ready,
-        &[bytes_of(&header), bytes_of(&instruction), bytes_of(&payer), bytes_of(&other), &[9]].concat(),
-    )
+    staged(ResultKind::Built, &[bytes_of(&header), &instruction].concat())
 }
 
 pub(crate) fn refused(code: &str, message: &str) -> SimulationResult {

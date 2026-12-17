@@ -23,6 +23,10 @@ impl PassedAccountIndex {
         Self(position)
     }
 
+    pub fn position(self) -> usize {
+        usize::from(self.0)
+    }
+
     /// The account at this position of `accounts`, or `None` when `accounts` is shorter.
     pub fn of<T>(self, accounts: &[T]) -> Option<&T> {
         accounts.get(usize::from(self.0))

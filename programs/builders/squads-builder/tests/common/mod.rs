@@ -7,7 +7,7 @@ use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Signer};
 use intents_planner::{AccountMeta, Budget, Instruction, Simulation, Transaction};
 use intents_program_testing::{send_instructions, simulate};
-use intents_spec::builder::StagedResult;
+use intents_spec::builder::{BuiltAddress, PassedAccountIndex, StagedResult, PAYER_RENT_PLACEHOLDER};
 use intents_spec::{AccountRole, Address};
 use intents_squads::{self as squads, Member, ALL_PERMISSIONS};
 
@@ -111,8 +111,8 @@ pub fn staged_build(
     let mut extra: Vec<Address> = Vec::new();
 
     loop {
-        let metas =
-            accounts.iter().chain(&extra).map(|address| AccountMeta { address: *address, role: AccountRole::Readonly });
+        let named: Vec<Address> = accounts.iter().chain(accounts).chain(&extra).copied().collect();
+        let metas = named.iter().map(|address| AccountMeta { address: *address, role: AccountRole::Readonly });
         let scratch_meta = AccountMeta { address: scratch, role: AccountRole::Writable };
         let call = Instruction {
             program: Address(squads_builder::ID.to_bytes()),
@@ -137,18 +137,30 @@ pub fn staged_build(
         match StagedResult::parse(&return_data, &scratch_data).map_err(debug)? {
             StagedResult::MoreAccounts(requested) => extra.extend_from_slice(requested),
             StagedResult::Refused(refused) => return Err(String::from_utf8_lossy(refused.code).into_owned()),
-            StagedResult::Ready(ready) => {
-                return ready
-                    .instructions()
+            StagedResult::Built(built) => {
+                let called: Vec<Address> = named.iter().copied().chain([PAYER_RENT_PLACEHOLDER]).collect();
+                let address = |index: PassedAccountIndex| match built.locate(index, &called) {
+                    Some(BuiltAddress::Account(address) | BuiltAddress::Inline(address)) => Ok(*address),
+                    None => Err("an index past the call and the inline addresses"),
+                };
+
+                return built
+                    .instructions
                     .map(|instruction| {
                         let instruction = instruction.map_err(debug)?;
                         let accounts = instruction
                             .accounts
                             .iter()
-                            .map(|meta| Ok(AccountMeta { address: meta.address, role: meta.role().map_err(debug)? }))
+                            .map(|meta| {
+                                Ok(AccountMeta { address: address(meta.account)?, role: meta.role().map_err(debug)? })
+                            })
                             .collect::<Result<_, String>>()?;
 
-                        Ok(Instruction { program: *instruction.program, accounts, data: instruction.data.to_vec() })
+                        Ok(Instruction {
+                            program: address(instruction.program)?,
+                            accounts,
+                            data: instruction.data.to_vec(),
+                        })
                     })
                     .collect();
             }

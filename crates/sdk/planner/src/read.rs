@@ -10,8 +10,8 @@ use intents_spec::{Address, RecipeKind, ValueType};
 
 use crate::read_json::encode_outputs;
 use crate::remote::{self, RemoteCall};
-use crate::segment::MAX_BUILDER_SIMULATIONS;
-use crate::simulation::{state_signing_accounts, BuilderAnswer, BuilderResult};
+use crate::segment::MAX_BUILDER_ROUNDS;
+use crate::simulation::{state_signing_accounts, BuilderAnswer, BuilderResult, StagedCall};
 use crate::{Account, PlanError, Simulation, SimulationResult};
 
 /// A read has no payer. The engine binds every recipe with payers, and no read recipe names one.
@@ -101,9 +101,7 @@ pub struct Reader<'a> {
 
 enum ReadState {
     Resolving,
-    AwaitingBuilder {
-        builder: Address,
-    },
+    AwaitingBuilder(StagedCall),
     AwaitingRemote,
     /// The outputs are read, and the reader renders them once the chain holds the mints that the
     /// templates name.
@@ -135,7 +133,7 @@ impl<'a> Reader<'a> {
         match core::mem::replace(&mut self.state, ReadState::Finished) {
             ReadState::Resolving => self.resolve(chain),
             ReadState::Read(outputs) => self.render(outputs, chain),
-            awaiting @ (ReadState::AwaitingBuilder { .. } | ReadState::AwaitingRemote) => {
+            awaiting @ (ReadState::AwaitingBuilder(_) | ReadState::AwaitingRemote) => {
                 self.state = awaiting;
                 Err(PlanError::OutOfOrder)
             }
@@ -145,17 +143,15 @@ impl<'a> Reader<'a> {
 
     /// Takes the builder's result. A read's builder returns outputs and no instruction or signer.
     pub fn simulated(&mut self, result: SimulationResult) -> Result<(), PlanError> {
-        let ReadState::AwaitingBuilder { builder } = core::mem::replace(&mut self.state, ReadState::Finished) else {
+        let ReadState::AwaitingBuilder(call) = core::mem::replace(&mut self.state, ReadState::Finished) else {
             return Err(PlanError::OutOfOrder);
         };
 
-        let answer = BuilderAnswer::read(builder, result)?;
+        let answer = BuilderAnswer::read(call, result)?;
 
         self.state = match answer.result()? {
-            BuilderResult::Ready(ready) if ready.instruction_section().is_empty() && ready.signers().is_empty() => {
-                ReadState::Read(ready.outputs().to_vec())
-            }
-            BuilderResult::Ready(_) => return Err(PlanError::ReadBuilt),
+            BuilderResult::Built(built) if built.instructions.is_empty() => ReadState::Read(built.outputs),
+            BuilderResult::Built(_) => return Err(PlanError::ReadBuilt),
             BuilderResult::MoreAccounts(addresses) => {
                 self.extra_accounts.extend_from_slice(addresses);
                 ReadState::Resolving
@@ -224,19 +220,18 @@ impl<'a> Reader<'a> {
     }
 
     fn simulate_builder<C: Chain>(&mut self, chain: &C) -> Result<ReadStep, PlanError> {
-        if self.builder_simulations == MAX_BUILDER_SIMULATIONS {
+        if self.builder_simulations == MAX_BUILDER_ROUNDS {
             return Err(PlanError::TooManyRounds);
         }
 
         let funder = self.funder.ok_or(PlanError::NoFunder)?;
         let signing = state_signing_accounts(&mut self.recipe, chain, &self.extra_accounts, &[])?;
         let call = self.recipe.builder_call(chain, &self.extra_accounts)?;
-        let builder = *call.program;
         let staged = Simulation::staged(&call, &signing, &[], funder.address(), self.scratch)?;
         let simulation = Simulation { state: funder.state(), ..staged };
 
         self.builder_simulations = self.builder_simulations.saturating_add(1);
-        self.state = ReadState::AwaitingBuilder { builder };
+        self.state = ReadState::AwaitingBuilder(simulation.staged_call()?);
 
         Ok(ReadStep::Simulate(simulation))
     }

@@ -1,9 +1,10 @@
 //! Views of the builder results. Each `parse` checks the whole layout once, so a result that parses
 //! has no byte that its fields do not account for.
 
-use super::stored::{AccountMetaV1, HashedReadyV1, InstructionHeaderV1, ResultKind};
+use super::indexed::{IndexedInstructions, PassedAccountIndex};
+use super::stored::{AccountMetaV1, BuiltHeaderV1, HashedReadyV1, InstructionHeaderV1, ResultKind};
 #[cfg(not(target_os = "solana"))]
-use super::stored::{MoreAccountsHeaderV1, ReadyHeaderV1, RefusedHeaderV1, ResultPointerV1};
+use super::stored::{MoreAccountsHeaderV1, RefusedHeaderV1, ResultPointerV1};
 use crate::wire::region::Cursor;
 use crate::{AccountRole, Address, SpecError};
 
@@ -11,7 +12,7 @@ use crate::{AccountRole, Address, SpecError};
 #[cfg(not(target_os = "solana"))]
 #[derive(Clone, Copy)]
 pub enum StagedResult<'a> {
-    Ready(Ready<'a>),
+    Built(Built<'a>),
     MoreAccounts(&'a [Address]),
     Refused(Refused<'a>),
 }
@@ -30,7 +31,7 @@ impl<'a> StagedResult<'a> {
         let bytes = scratch.get(offset..end).ok_or(SpecError::OutOfBounds)?;
 
         match pointer.kind.get()? {
-            ResultKind::Ready => Ready::parse(bytes).map(Self::Ready),
+            ResultKind::Built => Built::parse(bytes).map(Self::Built),
             ResultKind::MoreAccounts => more_accounts(bytes).map(Self::MoreAccounts),
             ResultKind::Refused => Refused::parse(bytes).map(Self::Refused),
             ResultKind::HashedReady => Err(SpecError::WrongKind),
@@ -68,74 +69,11 @@ impl<'a> Refused<'a> {
     }
 }
 
-/// A `Ready` result: the outputs, the signers, and the instruction section.
-#[cfg(not(target_os = "solana"))]
-#[derive(Clone, Copy)]
-pub struct Ready<'a> {
-    num_instructions: u8,
-    outputs: &'a [u8],
-    signers: &'a [Address],
-    bumps: &'a [u8],
-    instruction_section: &'a [u8],
-}
-
-#[cfg(not(target_os = "solana"))]
-impl<'a> Ready<'a> {
-    pub fn parse(bytes: &'a [u8]) -> Result<Self, SpecError> {
-        let mut cursor = Cursor::new(bytes);
-        let header: &ReadyHeaderV1 = cursor.fixed()?;
-        let ready = Self {
-            num_instructions: header.num_instructions,
-            outputs: cursor.take(usize::from(header.outputs_len.get()))?,
-            signers: cursor.entries(usize::from(header.num_signers))?,
-            bumps: cursor.take(usize::from(header.num_bumps))?,
-            instruction_section: cursor.rest(),
-        };
-
-        ready
-            .instructions()
-            .try_for_each(|instruction| instruction.and_then(|instruction| instruction.check_roles()))?;
-        ready.instructions().end()?;
-
-        Ok(ready)
-    }
-
-    /// The interface's outputs, in order, in borsh.
-    pub fn outputs(&self) -> &'a [u8] {
-        self.outputs
-    }
-
-    pub fn signers(&self) -> &'a [Address] {
-        self.signers
-    }
-
-    /// The canonical bump of each program address that the builder derived, in order.
-    pub fn bumps(&self) -> &'a [u8] {
-        self.bumps
-    }
-
-    /// The bytes that `HashedReadyV1::instructions_hash` covers.
-    pub fn instruction_section(&self) -> &'a [u8] {
-        self.instruction_section
-    }
-
-    pub fn instructions(&self) -> ReadyInstructions<'a> {
-        ReadyInstructions::new(self.instruction_section, self.num_instructions)
-    }
-}
-
 #[derive(Clone, Copy, Debug)]
 pub struct ReadyInstruction<'a> {
     pub program: &'a Address,
     pub accounts: &'a [AccountMetaV1],
     pub data: &'a [u8],
-}
-
-#[cfg(not(target_os = "solana"))]
-impl ReadyInstruction<'_> {
-    fn check_roles(&self) -> Result<(), SpecError> {
-        self.accounts.iter().try_for_each(|account| account.role().map(|_| ()))
-    }
 }
 
 impl AccountMetaV1 {
@@ -203,7 +141,7 @@ impl<'a> Iterator for ReadyInstructions<'a> {
     }
 }
 
-/// The return data of a builder under CPI.
+/// The return data of a builder under CPI whose `BuiltV1` does not fit.
 #[derive(Clone, Copy)]
 pub struct HashedReady<'a> {
     pub fixed: &'a HashedReadyV1,
@@ -228,11 +166,61 @@ impl<'a> HashedReady<'a> {
     }
 }
 
+/// A parsed `BuiltV1`, the result of a builder: the outputs, the stated bytes, the inline addresses,
+/// and the instructions. The caller resolves each index with [`Built::locate`]. `parse` checks every
+/// length and role once.
+#[derive(Clone, Copy)]
+pub struct Built<'a> {
+    pub outputs: &'a [u8],
+    /// The bumps and the choices that the build records, which the caller states back.
+    pub stated: &'a [u8],
+    inline: &'a [Address],
+    pub instructions: IndexedInstructions<'a>,
+}
+
+/// Where an index of a [`Built`] points.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BuiltAddress<'v, 'a, T> {
+    /// An account of the builder instruction.
+    Account(&'v T),
+    Inline(&'a Address),
+}
+
+impl<'a> Built<'a> {
+    pub fn parse(bytes: &'a [u8]) -> Result<Self, SpecError> {
+        let mut cursor = Cursor::new(bytes);
+        let header: &BuiltHeaderV1 = cursor.fixed()?;
+
+        if header.kind.get()? != ResultKind::Built {
+            return Err(SpecError::WrongKind);
+        }
+
+        let outputs = cursor.take(usize::from(header.outputs_len.get()))?;
+        let stated = cursor.take(usize::from(header.stated_len.get()))?;
+        let inline = cursor.entries(usize::from(header.inline_count))?;
+
+        Ok(Self { outputs, stated, inline, instructions: IndexedInstructions::parse(cursor.rest())? })
+    }
+
+    /// The account or the inline address at `index`, where `accounts` are the builder instruction's.
+    pub fn locate<'v, T>(&self, index: PassedAccountIndex, accounts: &'v [T]) -> Option<BuiltAddress<'v, 'a, T>> {
+        match index.of(accounts) {
+            Some(account) => Some(BuiltAddress::Account(account)),
+            None => {
+                let inline = index.position().checked_sub(accounts.len())?;
+
+                self.inline.get(inline).map(BuiltAddress::Inline)
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use bytemuck::bytes_of;
 
     use super::*;
+    use crate::builder::PassedAccountIndex;
     use crate::wire::{Checked, PodU16, PodU32};
 
     fn instruction(program: u8, accounts: &[(u8, u8)], data: &[u8]) -> Vec<u8> {
@@ -249,45 +237,18 @@ mod tests {
         bytes_of(&header).iter().copied().chain(metas).chain(data.iter().copied()).collect()
     }
 
-    fn ready(section: &[u8], num_instructions: u8) -> Vec<u8> {
-        let header = ReadyHeaderV1 { num_instructions, num_signers: 1, outputs_len: PodU16::new(2), num_bumps: 1 };
-
-        [bytes_of(&header), &[7, 7], &[5; 32], &[254], section].concat()
-    }
-
     #[test]
-    fn reads_a_ready_result_in_place() {
+    fn reads_a_section_to_its_end() {
         let section = [instruction(1, &[(2, 1), (3, 2)], &[12, 0]), instruction(4, &[], &[1])].concat();
-        let bytes = ready(&section, 2);
-        let ready = Ready::parse(&bytes).unwrap();
+        let first = ReadyInstructions::until_end(&section).next().unwrap().unwrap();
 
-        assert_eq!(ready.outputs(), [7, 7]);
-        assert_eq!(ready.signers(), [Address([5; 32])]);
-        assert_eq!(ready.bumps(), [254]);
-        assert_eq!(ready.instruction_section(), section.as_slice());
-
-        let first = ready.instructions().next().unwrap().unwrap();
         assert_eq!(first.program, &Address([1; 32]));
         assert_eq!(first.accounts[1].role(), Ok(AccountRole::ReadonlySigner));
         assert_eq!(first.data, [12, 0]);
-        assert_eq!(ready.instructions().count(), 2);
 
         let truncated = &section[..section.len() - 1];
         assert_eq!(ReadyInstructions::until_end(&section).filter(Result::is_ok).count(), 2);
         assert_eq!(ReadyInstructions::until_end(truncated).last().unwrap().err(), Some(SpecError::Truncated));
-    }
-
-    #[test]
-    fn refuses_bytes_after_the_last_instruction_and_a_bad_role() {
-        let section = instruction(1, &[(2, 1)], &[]);
-
-        assert_eq!(
-            Ready::parse(&ready(&[section.as_slice(), &[0]].concat(), 1)).err(),
-            Some(SpecError::LengthMismatch)
-        );
-
-        assert_eq!(Ready::parse(&ready(&instruction(1, &[(2, 4)], &[]), 1)).err(), Some(SpecError::BadCode));
-        assert_eq!(Ready::parse(&ready(&section, 2)).err(), Some(SpecError::Truncated));
     }
 
     #[test]
@@ -339,5 +300,37 @@ mod tests {
         assert_eq!(hashed.outputs, [4]);
         assert_eq!(hashed.fixed.instructions_hash, [8; 32]);
         assert_eq!(hashed.fixed.num_instructions, 2);
+    }
+
+    #[test]
+    fn reads_a_built_result_in_place() {
+        let header = BuiltHeaderV1 {
+            kind: ResultKind::Built.into(),
+            outputs_len: PodU16::new(1),
+            stated_len: PodU16::new(2),
+            inline_count: 1,
+        };
+        let bytes = [bytes_of(&header), &[4], &[254, 1], &[6; 32], &[1, 2, 1, 1, 0, 0, 3, 9]].concat();
+        let built = Built::parse(&bytes).unwrap();
+        let instruction = { built.instructions }.next().unwrap().unwrap();
+
+        assert_eq!(built.outputs, [4]);
+        assert_eq!(built.stated, [254, 1]);
+        assert_eq!(instruction.program, PassedAccountIndex::new(2));
+        assert_eq!(instruction.accounts[0].role(), Ok(AccountRole::WritableSigner));
+        assert_eq!(instruction.data, [9]);
+        assert_eq!(built.locate(instruction.program, &[10, 11]), Some(BuiltAddress::Inline(&Address([6; 32]))));
+        assert_eq!(built.locate(instruction.accounts[0].account, &[10, 11]), Some(BuiltAddress::Account(&10)));
+        assert_eq!(built.locate(PassedAccountIndex::new(3), &[10, 11]), None);
+
+        assert_eq!(Built::parse(&bytes[..bytes.len() - 1]).err(), Some(SpecError::Truncated));
+        assert_eq!(Built::parse(&[bytes.as_slice(), &[0]].concat()).err(), Some(SpecError::LengthMismatch));
+    }
+
+    proptest::proptest! {
+        #[test]
+        fn arbitrary_bytes_never_panic(bytes in proptest::collection::vec(proptest::prelude::any::<u8>(), 0..96)) {
+            let _ = Built::parse(&bytes).map(|built| built.instructions.count());
+        }
     }
 }

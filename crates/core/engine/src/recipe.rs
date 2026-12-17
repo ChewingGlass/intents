@@ -394,7 +394,7 @@ impl<'a> Recipe<'a> {
         Instructions::new(self.context(RecipeKind::Shielded, chain)?)
     }
 
-    /// The builder call of a program recipe: the implementation's accounts, then `extra_accounts`, which
+    /// The builder call of a program recipe: the implementation's accounts, again readonly, then `extra_accounts`, which
     /// the builder asked for in earlier rounds. Every extra account is readonly, and none is a
     /// payer, so the builder can change nothing.
     pub fn builder_call<'r, C: Chain>(
@@ -419,7 +419,7 @@ impl<'a> Recipe<'a> {
             .instructions()?
             .first()
             .ok_or(EngineError::WrongRecipe { expected: RecipeKind::Program })?;
-        let built = build(context, call, extra_accounts)?;
+        let built = build(context, call, extra_accounts, true)?;
 
         if built.accounts_len() > MAX_BUILDER_ACCOUNTS {
             return Err(EngineError::TooManyAccounts);

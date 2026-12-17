@@ -1,6 +1,6 @@
 //! `begin_intent` for a program recipe: the test builder asks for one account in its first round,
 //! so the plan takes two builder simulations. `begin_intent` passes that account, calls the
-//! builder in hashed mode, and compares the hash with the transaction's instructions.
+//! builder in executed mode, and compares its instructions with the transaction's.
 
 use anchor_lang::solana_program::instruction::{AccountMeta, Instruction};
 use anchor_lang::Address;
@@ -94,8 +94,8 @@ fn plan_and_verify_with_roles(
     Ok(with_verify(&plan, verify))
 }
 
-/// The hash covers the builder's roles, so roles that the builder did not write fail it, and a
-/// count that does not match the accounts fails first.
+/// The claimed roles must be the builder's, and a count that does not match the accounts fails
+/// first.
 #[test]
 fn refuses_builder_roles_that_the_builder_did_not_write() {
     let mut setup = setup().unwrap();
@@ -104,21 +104,21 @@ fn refuses_builder_roles_that_the_builder_did_not_write() {
     let signers = [&setup.fee_payer, &setup.from];
 
     let failed = send_plan(&mut setup.svm, &lying, &signers).unwrap_err();
-    assert!(failed.is(RegistryError::WrongInstructionsHash), "{failed}");
+    assert!(failed.is(RegistryError::WrongInstruction), "{failed}");
 
     let failed = send_plan(&mut setup.svm, &short, &signers).unwrap_err();
     assert!(failed.is(RegistryError::WrongBuilderRoles), "{failed}");
 }
 
-/// `from` is a signer input, so the builder's section gives it the signer role. A claim that drops
-/// that role fails the hash, also where the transaction signs `from`.
+/// `from` is a signer input, so the builder gives it the signer role. A claim that drops that role
+/// fails, also where the transaction signs `from`.
 #[test]
 fn refuses_a_claim_that_drops_the_signer_role_of_a_signer_input() {
     let mut setup = setup().unwrap();
     let dropped = plan_and_verify_with_roles(&setup, 2 * SOL, true, Some(&[WRITABLE, WRITABLE])).unwrap();
 
     let failed = send_plan(&mut setup.svm, &dropped, &[&setup.fee_payer, &setup.from]).unwrap_err();
-    assert!(failed.is(RegistryError::WrongInstructionsHash), "{failed}");
+    assert!(failed.is(RegistryError::WrongInstruction), "{failed}");
 }
 
 #[test]
@@ -143,7 +143,7 @@ fn refuses_instructions_that_differ_from_the_builder() {
     let mut more = plan.clone();
     more.transaction.instructions[1].data[4..12].copy_from_slice(&(3 * SOL).to_le_bytes());
     let failed = send_plan(&mut setup.svm, &more, &signers).unwrap_err();
-    assert!(failed.is(RegistryError::WrongInstructionsHash), "{failed}");
+    assert!(failed.is(RegistryError::WrongInstruction), "{failed}");
 
     let mut removed = plan.clone();
     removed.transaction.instructions.pop();
@@ -163,7 +163,7 @@ fn the_builder_fails_without_the_accounts_of_its_last_round() {
     assert_eq!(failed.custom_code(), Some(BUILDER_MISSING_ACCOUNTS), "{failed}");
 }
 
-/// The builder hashes the rent payer's address in place of the placeholder, so an owner who also
+/// The builder writes the rent payer's address in place of the placeholder, so an owner who also
 /// pays the rent verifies.
 #[test]
 fn verifies_a_builder_that_names_the_rent_payer() {

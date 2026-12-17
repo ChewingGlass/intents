@@ -6,11 +6,11 @@ use intents_spec::{Address, RecipeKind};
 use crate::plan::{builder_program, Built};
 use crate::remote::{self, RemoteAnswer, RemoteBody};
 use crate::shielded::{self};
-use crate::simulation::{state_signing_accounts, BuilderAnswer, BuilderResult};
+use crate::simulation::{state_signing_accounts, BuilderAnswer, BuilderResult, StagedCall};
 use crate::stated_build::{StatedBuildPlanner, StatedBuildStep};
 use crate::{Digests, IntentDocuments, PlanError, Simulation, SimulationResult};
 
-use super::{Earlier, SegmentPlace, SegmentPlanner, SegmentStep, State, MAX_BUILDER_SIMULATIONS};
+use super::{Earlier, SegmentPlace, SegmentPlanner, SegmentStep, State, MAX_BUILDER_ROUNDS};
 /// What a segment would fetch now: whether its recipe resolves without more accounts, and the
 /// accounts that it names and the chain does not hold.
 pub(crate) struct FetchNeed {
@@ -67,7 +67,7 @@ impl<'a> SegmentPlanner<'a> {
                 self.plan_output_intent(*output_intent_planning, earlier)
             }
             State::Planned(segment) => Ok(SegmentStep::Planned(segment)),
-            awaiting @ (State::AwaitingBuilder { .. }
+            awaiting @ (State::AwaitingBuilder(_)
             | State::AwaitingChecks(_)
             | State::AwaitingRemote
             | State::AwaitingSpend(_)) => {
@@ -80,7 +80,7 @@ impl<'a> SegmentPlanner<'a> {
 
     pub(crate) fn simulated(&mut self, result: SimulationResult) -> Result<(), PlanError> {
         match core::mem::replace(&mut self.state, State::Finished) {
-            State::AwaitingBuilder { builder } => self.builder_result(builder, result),
+            State::AwaitingBuilder(call) => self.builder_result(call, result),
             State::AwaitingChecks(checking) => self.checked(*checking, result),
             State::Stating(mut stating) => {
                 stating.simulated(result)?;
@@ -141,7 +141,7 @@ impl<'a> SegmentPlanner<'a> {
             other @ (State::Resolving
             | State::Stating(_)
             | State::Building
-            | State::AwaitingBuilder { .. }
+            | State::AwaitingBuilder(_)
             | State::Built(_)
             | State::OutputIntentPlanning(_)
             | State::AwaitingChecks(_)
@@ -234,21 +234,20 @@ impl<'a> SegmentPlanner<'a> {
     }
 
     pub(super) fn simulate_builder<C: Chain>(&mut self, earlier: &Earlier<'_, C>) -> Result<SegmentStep, PlanError> {
-        if self.builder_simulations == MAX_BUILDER_SIMULATIONS {
+        if self.builder_simulations == MAX_BUILDER_ROUNDS {
             return Err(PlanError::TooManyRounds);
         }
 
         let stated_build = self.stated_build.as_deref().unwrap_or_default();
         let signing = state_signing_accounts(&mut self.recipe, earlier.chain, &self.extra_accounts, stated_build)?;
         let call = self.recipe.stated_builder_call(earlier.chain, &self.extra_accounts, stated_build)?;
-        let builder = *call.program;
         let simulation = Simulation {
             state: earlier.state.to_vec(),
             ..Simulation::staged(&call, &signing, earlier.instructions, self.funder, self.scratch)?
         };
 
         self.builder_simulations = self.builder_simulations.saturating_add(1);
-        self.state = State::AwaitingBuilder { builder };
+        self.state = State::AwaitingBuilder(simulation.staged_call()?);
 
         Ok(SegmentStep::Simulate(simulation))
     }
@@ -273,8 +272,8 @@ impl<'a> SegmentPlanner<'a> {
         Ok(step)
     }
 
-    pub(super) fn builder_result(&mut self, builder: Address, result: SimulationResult) -> Result<(), PlanError> {
-        match staged(&self.recipe, builder, result)? {
+    pub(super) fn builder_result(&mut self, call: StagedCall, result: SimulationResult) -> Result<(), PlanError> {
+        match staged(&self.recipe, call, result)? {
             Staged::Ready(built) => self.state = State::Built(built),
             Staged::MoreAccounts(addresses) => {
                 self.extra_accounts.extend(addresses);
@@ -295,10 +294,11 @@ pub(crate) enum Staged {
     MoreAccounts(Vec<Address>),
 }
 
-/// Reads the result that `builder` wrote to scratch in a staged simulation. A refusal is an error.
-pub(crate) fn staged(recipe: &Recipe<'_>, builder: Address, result: SimulationResult) -> Result<Staged, PlanError> {
-    match BuilderAnswer::read(builder, result)?.result()? {
-        BuilderResult::Ready(ready) => Ok(Staged::Ready(Box::new(Built::from_ready(recipe, &ready)?))),
+/// Reads the result that the builder of `call` wrote to scratch in a staged simulation. A refusal is
+/// an error.
+pub(crate) fn staged(recipe: &Recipe<'_>, call: StagedCall, result: SimulationResult) -> Result<Staged, PlanError> {
+    match BuilderAnswer::read(call, result)?.result()? {
+        BuilderResult::Built(built) => Ok(Staged::Ready(Box::new(Built::from_staged(recipe, built)?))),
         BuilderResult::MoreAccounts(addresses) => Ok(Staged::MoreAccounts(addresses.to_vec())),
     }
 }

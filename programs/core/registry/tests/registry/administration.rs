@@ -404,10 +404,11 @@ fn the_update_authority_publishes_a_buffer_that_the_message_names() {
 
 /// The writer changes the buffer after the plan. The builder reads other bytes under
 /// `begin_intent`, so the publish fails and the version stays unpublished. The new version has
-/// another version address. Its bump can differ from the stated bump, and the builder then refuses
-/// before `begin_intent` compares the outputs.
+/// another version address, which the plan does not pass, or a bump that differs from the stated
+/// bump. The builder then refuses before `begin_intent` compares the outputs.
 #[test]
 fn begin_intent_refuses_a_publish_after_the_buffer_changed() {
+    const MISSING_ACCOUNTS: u32 = 0x5d1b_0003;
     const WRONG_BUMPS: u32 = 0x5d1b_0007;
     let mut setup = setup().unwrap();
     let document = bpf_upgrade_document(&setup.organization, BPF_UPGRADE, "2.2.0").unwrap();
@@ -422,7 +423,8 @@ fn begin_intent_refuses_a_publish_after_the_buffer_changed() {
     send(&mut setup.svm, &[rewrite], &[&payer]).unwrap();
 
     let failed = setup.send(&plan).unwrap_err();
-    assert!(failed.is(registry::RegistryError::WrongOutputs) || failed.custom_code() == Some(WRONG_BUMPS), "{failed}");
+    let builder_refused = [Some(MISSING_ACCOUNTS), Some(WRONG_BUMPS)].contains(&failed.custom_code());
+    assert!(failed.is(registry::RegistryError::WrongOutputs) || builder_refused, "{failed}");
     let data = setup.index_data(&setup.implementation_index);
     assert!(Index::parse(&data).unwrap().entry(&semver(2, 2, 0)).is_none());
 }

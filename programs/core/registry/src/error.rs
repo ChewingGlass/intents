@@ -52,12 +52,8 @@ pub enum RegistryError {
     RegistryInstructionInSpan,
     #[msg("An instruction differs from what the implementation builds")]
     WrongInstruction,
-    #[msg("The builder returned no HashedReadyV1")]
+    #[msg("The builder returned no BuiltV1")]
     BadBuilderResult,
-    #[msg("The instructions do not hash to the builder's hash")]
-    WrongInstructionsHash,
-    #[msg("A builder signer does not sign a built instruction")]
-    UnsignedBuilderSigner,
     #[msg("The builder roles do not name one role for each account of the built instructions")]
     WrongBuilderRoles,
     #[msg("An account's role is not the union of its roles in the span and the fee payer slot")]

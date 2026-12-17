@@ -3,7 +3,7 @@
 //! recipe's builder uses that build as it is, and the registry checks it here.
 //!
 //! A static recipe's build must hold the outputs that the engine binds. A program recipe's builder
-//! runs again by CPI, with the stated payer as the rent payer. Its hash must equal the SHA-256 of the
+//! runs again by CPI, with the stated payer as the rent payer. Its instructions must equal the
 //! build's section with each reference expanded, and its outputs must equal the build's. The
 //! registry calls the builder, not the recipe's builder, so a builder of the registry can build a
 //! stated intent: the runtime refuses a call back into the registry from another program.
@@ -86,7 +86,7 @@ impl StatedBuilds<'_, '_> {
         let approval = program_recipe::BuilderApproval { pin, program_data: self.program_data };
         let signer_inputs = super::signer_inputs(&recipe)?;
         let called = program_recipe::CalledRecipe { recipe: &recipe, signer_inputs: &signer_inputs };
-        let hashed = program_recipe::call_with(called, self.chain, &extra_accounts, payer_view, &[], approval)?;
+        let built = program_recipe::call_with(called, self.chain, &extra_accounts, payer_view, &[], approval)?;
 
         let call = recipe.builder_call(self.chain, &extra_accounts).map_err(refused)?;
         let called = call.accounts().map(|account| account.map(|account| *account.address));
@@ -96,10 +96,7 @@ impl StatedBuilds<'_, '_> {
             called.into_iter().chain([payer]).chain(addresses.iter().copied()).collect();
         let section = expand_section(build.section, &references).map_err(|_| RegistryError::WrongStatedBuild)?;
 
-        let matches = hashed.signers.is_empty()
-            && hashed.outputs == build.outputs
-            && hashed.instructions_hash == anchor_lang::sha256(&section);
-        require!(matches, RegistryError::WrongStatedBuild);
+        require!(built.outputs == build.outputs && built.holds(&section)?, RegistryError::WrongStatedBuild);
 
         Ok(())
     }

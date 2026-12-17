@@ -79,7 +79,7 @@ fn begin_intent_refuses_a_proposal_of_another_intent() {
     assert_eq!(replace_all(verify, &SOL.to_le_bytes(), &(2 * SOL).to_le_bytes()), 1);
 
     let failed = send_plan(&mut setup.svm, &lying, &[&proposer]).unwrap_err();
-    assert!(failed.is(registry::RegistryError::WrongInstructionsHash), "{failed}");
+    assert!(failed.is(registry::RegistryError::WrongInstruction), "{failed}");
     assert_eq!(proposal_status(&setup, NEXT_INDEX), None);
 }
 

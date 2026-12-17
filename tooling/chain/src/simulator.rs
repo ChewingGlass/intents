@@ -139,7 +139,7 @@ impl CachedRpc {
     /// Every account that the transaction names, the lookup tables of a fixed message, the observed
     /// accounts, and every sysvar, then the program data of each upgradeable program among them. A
     /// builder reads a sysvar such as Rent without naming it, so each simulation takes the cluster's,
-    /// and a staged build and its hashed rebuild read the same values. An
+    /// and a staged build and its executed rebuild read the same values. An
     /// account that `known` holds is taken from it, and the others from the cache. Each program and
     /// program data account joins the follower's program set, so a later simulation reads it from
     /// the cache.

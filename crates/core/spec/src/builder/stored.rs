@@ -16,7 +16,7 @@ pub const MAX_HASHED_TAIL: usize = 987;
 wire_code! {
     #[derive(CheckedBitPattern, NoUninit)]
     pub enum ResultKind {
-        Ready = 1,
+        Built = 1,
         MoreAccounts = 2,
         Refused = 3,
         HashedReady = 4,
@@ -32,18 +32,6 @@ pub struct ResultPointerV1 {
     pub account_index: u8,
     pub offset: PodU32,
     pub len: PodU32,
-}
-
-/// The start of a `Ready` result. The outputs follow, then 32 bytes for each signer, then one byte
-/// for each bump, then the instruction section. The bumps are the canonical bump of each program
-/// address that the builder derived, in order. `begin_intent` passes them back to the builder.
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
-pub struct ReadyHeaderV1 {
-    pub num_instructions: u8,
-    pub num_signers: u8,
-    pub outputs_len: PodU16,
-    pub num_bumps: u8,
 }
 
 /// The start of one instruction in the instruction section. `num_accounts` entries of
@@ -78,7 +66,8 @@ pub struct RefusedHeaderV1 {
     pub message_len: PodU16,
 }
 
-/// The return data of a builder under CPI. 32 bytes for each signer follow, then the outputs.
+/// The return data of a builder under CPI when its `BuiltV1` passes 1,024 bytes. 32 bytes for each
+/// signer follow, then the outputs. The caller supplies the instructions.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
 pub struct HashedReadyV1 {
@@ -86,10 +75,23 @@ pub struct HashedReadyV1 {
     /// The SHA-256 of the instruction section, with the rent payer that the caller passes in place of
     /// the placeholder.
     pub instructions_hash: [u8; 32],
-    /// The number of instructions in the section. `begin_intent` takes the span's length from it.
     pub num_instructions: u8,
     pub num_signers: u8,
     pub outputs_len: PodU16,
+}
+
+/// The start of `BuiltV1`, a builder's instructions: the return data under CPI, and the result in
+/// scratch in a simulation. The outputs follow, then the stated bytes, then 32 bytes for each inline
+/// address, then the instructions in the layout of `IndexedInstructions`. An index below the count of
+/// the builder instruction's accounts is a position in them. A higher index is a position in the
+/// inline addresses, after those accounts.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
+pub struct BuiltHeaderV1 {
+    pub kind: Checked<ResultKind, 1>,
+    pub outputs_len: PodU16,
+    pub stated_len: PodU16,
+    pub inline_count: u8,
 }
 
 const _: () = {
@@ -99,11 +101,6 @@ const _: () = {
     assert!(offset_of!(ResultPointerV1, account_index) == 1);
     assert!(offset_of!(ResultPointerV1, offset) == 2);
     assert!(offset_of!(ResultPointerV1, len) == 6);
-
-    assert!(size_of::<ReadyHeaderV1>() == 5 && align_of::<ReadyHeaderV1>() == 1);
-    assert!(offset_of!(ReadyHeaderV1, num_signers) == 1);
-    assert!(offset_of!(ReadyHeaderV1, outputs_len) == 2);
-    assert!(offset_of!(ReadyHeaderV1, num_bumps) == 4);
 
     assert!(size_of::<InstructionHeaderV1>() == 35 && align_of::<InstructionHeaderV1>() == 1);
     assert!(offset_of!(InstructionHeaderV1, num_accounts) == 32);
@@ -122,4 +119,9 @@ const _: () = {
     assert!(offset_of!(HashedReadyV1, num_instructions) == 33);
     assert!(offset_of!(HashedReadyV1, num_signers) == 34);
     assert!(offset_of!(HashedReadyV1, outputs_len) == 35);
+
+    assert!(size_of::<BuiltHeaderV1>() == 6 && align_of::<BuiltHeaderV1>() == 1);
+    assert!(offset_of!(BuiltHeaderV1, outputs_len) == 1);
+    assert!(offset_of!(BuiltHeaderV1, stated_len) == 3);
+    assert!(offset_of!(BuiltHeaderV1, inline_count) == 5);
 };

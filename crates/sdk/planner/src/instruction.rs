@@ -1,6 +1,5 @@
-use intents_engine::{BuiltInstruction, Chain, EngineError, Payers};
-use intents_spec::builder::ReadyInstruction;
-use intents_spec::{AccountRole, Address, SpecError};
+use intents_engine::{BuiltInstruction, Chain, EngineError};
+use intents_spec::{AccountRole, Address};
 
 /// An instruction that the planner owns, for a simulation or a plan.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -31,16 +30,5 @@ impl Instruction {
             built.data().map(|bytes| bytes.map(|bytes| bytes.as_slice().to_vec())).collect::<Result<Vec<_>, _>>()?;
 
         Ok(Self { program: *built.program, accounts, data: data.concat() })
-    }
-
-    /// An instruction of a builder's result. The rent placeholder becomes the rent payer.
-    pub(crate) fn ready(ready: &ReadyInstruction<'_>, payers: Payers<'_>) -> Result<Self, SpecError> {
-        let accounts = ready
-            .accounts
-            .iter()
-            .map(|meta| Ok(AccountMeta { address: *payers.replace_placeholder(&meta.address), role: meta.role()? }))
-            .collect::<Result<Vec<_>, SpecError>>()?;
-
-        Ok(Self { program: *ready.program, accounts, data: ready.data.to_vec() })
     }
 }

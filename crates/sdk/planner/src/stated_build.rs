@@ -5,14 +5,14 @@
 //! (`intents_builder::stated`). A static recipe's build holds only its outputs.
 
 use intents_engine::{Chain, Recipe, Resolution};
-use intents_spec::builder::{INLINE, PAYER_RENT_PLACEHOLDER};
+use intents_spec::builder::{write_instruction, AccountMetaV1, INLINE, PAYER_RENT_PLACEHOLDER};
 use intents_spec::{Address, Intent, RecipeKind};
 
 use crate::plan::Built;
 use crate::registry::{intent_versions, read_version};
-use crate::segment::{Earlier, MAX_BUILDER_SIMULATIONS};
-use crate::simulation::{state_signing_accounts, BuilderAnswer, BuilderResult};
-use crate::{PlanError, Simulation, SimulationResult};
+use crate::segment::{Earlier, MAX_BUILDER_ROUNDS};
+use crate::simulation::{state_signing_accounts, BuilderAnswer, BuilderResult, StagedCall};
+use crate::{Instruction, PlanError, Simulation, SimulationResult};
 
 pub(crate) enum StatedBuildStep {
     Fetch(Vec<Address>),
@@ -26,7 +26,7 @@ pub(crate) struct StatedBuildPlanner {
     /// The account that the outer recipe names to pay for the stated intent, or the default address.
     stated_payer: Address,
     builder_simulations: usize,
-    awaiting: Option<Address>,
+    awaiting: Option<StagedCall>,
 }
 
 /// The stated intent, and what its build found so far.
@@ -93,20 +93,19 @@ impl StatedBuildPlanner {
 
     /// Takes the builder's result. `next` then returns the build, or the next simulation.
     pub(crate) fn simulated(&mut self, result: SimulationResult) -> Result<(), PlanError> {
-        let builder = self.awaiting.take().ok_or(PlanError::OutOfOrder)?;
+        let call = self.awaiting.take().ok_or(PlanError::OutOfOrder)?;
         let unit = &mut self.unit;
 
-        let answer = BuilderAnswer::read(builder, result)?;
+        let answer = BuilderAnswer::read(call, result)?;
 
         match answer.result()? {
-            BuilderResult::Ready(ready) if ready.signers().is_empty() => {
-                let section = compact_section(ready.instruction_section(), &unit.references)?;
-                unit.build = Some(build_bytes(&section, ready.bumps(), &unit.extra_accounts, ready.outputs())?);
+            BuilderResult::Built(built) => {
+                let section = compact_section(&section_bytes(&built.instructions)?, &unit.references)?;
+                unit.build = Some(build_bytes(&section, &built.stated, &unit.extra_accounts, &built.outputs)?);
                 self.builder_simulations = 0;
 
                 Ok(())
             }
-            BuilderResult::Ready(_) => Err(PlanError::StatedRecipe),
             BuilderResult::MoreAccounts(addresses) => {
                 unit.extra_accounts.extend_from_slice(addresses);
 
@@ -137,7 +136,7 @@ impl StatedBuildPlanner {
 
                 self.next(earlier, funder, scratch)
             }
-            RecipeKind::Program if self.builder_simulations == MAX_BUILDER_SIMULATIONS => Err(PlanError::TooManyRounds),
+            RecipeKind::Program if self.builder_simulations == MAX_BUILDER_ROUNDS => Err(PlanError::TooManyRounds),
             RecipeKind::Program => {
                 let signing = state_signing_accounts(&mut recipe, earlier.chain, &unit.extra_accounts, &[])?;
                 let call = recipe.builder_call(earlier.chain, &unit.extra_accounts)?;
@@ -146,7 +145,7 @@ impl StatedBuildPlanner {
                     ..Simulation::staged(&call, &signing, earlier.instructions, funder, scratch)?
                 };
                 self.builder_simulations = self.builder_simulations.saturating_add(1);
-                self.awaiting = Some(*call.program);
+                self.awaiting = Some(simulation.staged_call()?);
                 unit.references = references(&recipe, call.accounts())?;
 
                 Ok(StatedBuildStep::Simulate(simulation))
@@ -225,6 +224,23 @@ fn documents_in<C: Chain>(chain: &C, versions: &[Address; 2]) -> Result<[Vec<u8>
     let [interface, implementation] = versions;
 
     Ok([read_version(chain, interface)?.to_vec(), read_version(chain, implementation)?.to_vec()])
+}
+
+/// The instructions in the layout of the instruction section.
+fn section_bytes(instructions: &[Instruction]) -> Result<Vec<u8>, PlanError> {
+    instructions.iter().try_fold(Vec::new(), |mut bytes, instruction| {
+        let metas =
+            instruction.accounts.iter().map(|meta| Ok(AccountMetaV1 { address: meta.address, role: meta.role.into() }));
+        write_instruction(
+            &mut |piece| bytes.extend_from_slice(piece),
+            instruction.program,
+            metas,
+            &instruction.data,
+            || PlanError::too_long(instruction.data.len()),
+        )?;
+
+        Ok(bytes)
+    })
 }
 
 fn build_bytes(section: &[u8], bumps: &[u8], extra: &[Address], outputs: &[u8]) -> Result<Vec<u8>, PlanError> {

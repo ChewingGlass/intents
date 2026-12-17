@@ -1,6 +1,5 @@
-//! The instruction section of a stated build (`intents_spec::builder::CompactSection`) in the
-//! layout that a builder hashes in hashed mode. The registry hashes it to check the build, and the
-//! recipe's builder reads its instructions from it.
+//! The instruction section of a stated build (`intents_spec::builder::CompactSection`), expanded.
+//! The registry compares it with the build, and the recipe's builder reads its instructions from it.
 
 use alloc::vec::Vec;
 

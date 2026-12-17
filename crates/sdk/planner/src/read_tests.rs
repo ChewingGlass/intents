@@ -3,7 +3,7 @@
 use serde_json::json;
 
 use intents_compiler::Catalog;
-use intents_spec::builder::{ReadyHeaderV1, ResultKind};
+use intents_spec::builder::{BuiltHeaderV1, ResultKind};
 use intents_spec::wire::PodU16;
 use intents_spec::Address;
 
@@ -242,7 +242,7 @@ fn a_program_read_refuses_a_builder_that_builds() {
 
     fetch_until_done(&mut reader, &mut chain(), &held).unwrap();
 
-    assert_eq!(reader.simulated(crate::test_support::ready_with_rent_payer()), Err(PlanError::ReadBuilt));
+    assert_eq!(reader.simulated(crate::test_support::built_with_rent_payer(1)), Err(PlanError::ReadBuilt));
 }
 
 #[test]
@@ -297,12 +297,12 @@ fn a_plan_refuses_a_read_interface() {
 
 fn ready_with_outputs(outputs: &[&[u8]]) -> SimulationResult {
     let outputs = outputs.concat();
-    let header = ReadyHeaderV1 {
-        num_instructions: 0,
-        num_signers: 0,
+    let header = BuiltHeaderV1 {
+        kind: ResultKind::Built.into(),
         outputs_len: PodU16::new(u16::try_from(outputs.len()).unwrap()),
-        num_bumps: 0,
+        stated_len: PodU16::new(0),
+        inline_count: 0,
     };
 
-    staged(ResultKind::Ready, &[bytemuck::bytes_of(&header), &outputs].concat())
+    staged(ResultKind::Built, &[bytemuck::bytes_of(&header), &outputs, &[0]].concat())
 }

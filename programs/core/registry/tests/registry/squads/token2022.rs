@@ -304,7 +304,7 @@ fn a_build_that_changed_after_the_proposal_fails_the_execution() {
     let member = token.member.insecure_clone();
     let failed = execute_directly(&mut token.setup, NEXT_INDEX, &message, &member).unwrap_err();
 
-    assert!(failed.is(registry::RegistryError::WrongInstructionsHash) && failed_in(&failed, &registry::ID), "{failed}");
+    assert!(failed.is(registry::RegistryError::WrongInstruction) && failed_in(&failed, &registry::ID), "{failed}");
     assert_eq!(proposal_status(&token.setup, NEXT_INDEX), Some(APPROVED));
     assert_eq!(token.balance(&token.setup.vault), Some(FUNDED));
 }

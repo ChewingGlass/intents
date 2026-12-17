@@ -124,14 +124,6 @@ impl SpanKind<'_> {
         }
     }
 
-    /// A multisig holds no key of a builder's signer, so an output intent's builder can have none.
-    fn allows_builder_signers(self) -> bool {
-        match self {
-            SpanKind::TopLevel { .. } | SpanKind::Inner => true,
-            SpanKind::OutputIntent => false,
-        }
-    }
-
     fn refuses_reads(self) -> bool {
         match self {
             SpanKind::TopLevel { .. } | SpanKind::Inner => true,
@@ -139,7 +131,7 @@ impl SpanKind<'_> {
         }
     }
 
-    /// The role of each account of the span that the builder's section takes: at the top level the
+    /// The role of each account of the span that must equal the built role: at the top level the
     /// roles that the caller claims, and elsewhere the roles of the span.
     fn section_roles(self, span: &[SpanInstruction<'_>]) -> Result<Vec<Meta>> {
         match self {
@@ -162,11 +154,10 @@ pub struct SpanCheck<'v, 'a> {
     pub builder_approval: program_recipe::BuilderApproval<'a>,
 }
 
-/// The role that the recipe or the builder states for each account of the span, and the
-/// builder's signers. At the top level the stated roles are not yet checked against the sysvar.
+/// The role that the recipe or the builder states for each account of the span. At the top level
+/// the stated roles are not yet checked against the sysvar.
 pub struct CheckedSpan {
     pub stated: Vec<Meta>,
-    pub builder_signers: Vec<SpecAddress>,
 }
 
 impl SpanCheck<'_, '_> {
@@ -203,24 +194,23 @@ impl SpanCheck<'_, '_> {
 
         let stated = static_recipe::compare(self.recipe, self.chain, span, kind)?;
 
-        Ok(CheckedSpan { stated, builder_signers: Vec::new() })
+        Ok(CheckedSpan { stated })
     }
 
     /// The builder library gives each entry of an address that signs the intent the signer role
-    /// ([`intents_spec::AccountRole::signed_if`]). So the span's roles hash as they are, and an entry of
-    /// such an address that runs without the signer role fails the hash.
+    /// ([`intents_spec::AccountRole::signed_if`]). So an entry of such an address that runs without
+    /// the signer role differs from the build.
     fn check_program(&self, span: &[SpanInstruction<'_>], kind: SpanKind<'_>) -> Result<CheckedSpan> {
-        let hashed =
+        let built =
             program_recipe::call(self.called(), self.chain, self.rent_payer, self.stated_build, self.builder_approval)?;
-        require!(hashed.outputs == self.outputs, RegistryError::WrongOutputs);
-        require!(span.len() == hashed.num_instructions, RegistryError::WrongSegmentLayout);
+        require!(built.outputs == self.outputs, RegistryError::WrongOutputs);
+
+        require!(span.len() == built.len(), RegistryError::WrongSegmentLayout);
 
         let stated = kind.section_roles(span)?;
-        hashed.check_section(&section(span, &stated)?)?;
-        require!(kind.allows_builder_signers() || hashed.signers.is_empty(), RegistryError::UnexpectedSigner);
-        require!(hashed.signers.iter().all(|signer| signs(span, signer)), RegistryError::UnsignedBuilderSigner);
+        require!(built.holds(&section(span, &stated)?)?, RegistryError::WrongInstruction);
 
-        Ok(CheckedSpan { stated, builder_signers: hashed.signers })
+        Ok(CheckedSpan { stated })
     }
 
     fn check_remote(
@@ -233,7 +223,7 @@ impl SpanCheck<'_, '_> {
         remote_recipe::check_outputs(self.recipe, self.outputs)?;
         remote_recipe::check_programs(self.recipe, span)?;
 
-        Ok(CheckedSpan { stated: with_roles(span, builder_roles)?, builder_signers: Vec::new() })
+        Ok(CheckedSpan { stated: with_roles(span, builder_roles)? })
     }
 }
 
@@ -253,7 +243,7 @@ fn with_roles(span: &[SpanInstruction<'_>], roles: &[BuilderRole]) -> Result<Vec
 }
 
 /// The span in the layout of the builder's instruction section, with the roles of `stated`.
-fn section(span: &[SpanInstruction<'_>], stated: &[Meta]) -> Result<Vec<u8>> {
+pub fn section(span: &[SpanInstruction<'_>], stated: &[Meta]) -> Result<Vec<u8>> {
     let mut stated = stated.iter();
     let mut bytes = Vec::new();
 
@@ -273,10 +263,6 @@ fn section(span: &[SpanInstruction<'_>], stated: &[Meta]) -> Result<Vec<u8>> {
     }
 
     Ok(bytes)
-}
-
-fn signs(span: &[SpanInstruction<'_>], signer: &SpecAddress) -> bool {
-    span.iter().flat_map(|instruction| &instruction.accounts).any(|meta| meta.role.signer() && meta.address == *signer)
 }
 
 /// The fee payer, the payers that may sit only in a funder slot, and the slots that the approved
@@ -386,15 +372,8 @@ mod tests {
         assert!(SpanKind::OutputIntent.compares_roles());
     }
 
-    #[test]
-    fn a_output_intent_refuses_a_builder_signer() {
-        assert!(TOP_LEVEL.allows_builder_signers());
-        assert!(SpanKind::Inner.allows_builder_signers());
-        assert!(!SpanKind::OutputIntent.allows_builder_signers());
-    }
-
-    /// At the top level the section takes the caller's claim, which the builder's hash then proves,
-    /// and never the sysvar's union. Elsewhere it takes the roles that the caller runs with.
+    /// At the top level the build is compared with the caller's claim, and never with the sysvar's
+    /// union. Elsewhere it is compared with the roles that the caller runs with.
     #[test]
     fn the_top_level_hashes_the_claimed_roles_and_never_the_sysvar_roles() {
         let span = signed_by_the_vault();

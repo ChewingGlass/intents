@@ -3,7 +3,7 @@ use intents_spec::AccountRole;
 use pinocchio::address::Address;
 
 /// The rent payer in a built instruction. In staged mode the result holds it, and the service puts
-/// the intent's rent payer in its place. In hashed mode the library writes the rent payer that the
+/// the intent's rent payer in its place. In executed mode the library writes the rent payer that the
 /// caller passes. `Build::instruction` refuses it in a meta that [`Meta::rent_payer`] did not make,
 /// such as one copied from a stored message.
 pub const RENT_PAYER: Address = Address::new_from_array(PAYER_RENT_PLACEHOLDER.0);

@@ -19,6 +19,10 @@ pub struct BuiltInstruction<'r, C> {
     account_indexes: &'r [Index<Accounts>],
     /// The accounts that a builder asked for in earlier rounds, after the implementation's accounts.
     extra_accounts: &'r [Address],
+    /// A builder call names the implementation's accounts again, readonly, before the extra accounts.
+    /// The builder library sees only the accounts after the implementation's, and indexes each
+    /// address of its result into the call's accounts.
+    repeats_declared: bool,
     segments: &'r [SegmentV1],
     context: Context<'r, C>,
 }
@@ -26,23 +30,30 @@ pub struct BuiltInstruction<'r, C> {
 impl<'r, C: Chain> BuiltInstruction<'r, C> {
     pub fn accounts(&self) -> impl Iterator<Item = Result<BuiltAccount<'r>, EngineError>> + use<'r, C> {
         let context = self.context;
-        let extra_accounts =
-            self.extra_accounts.iter().map(|address| Ok(BuiltAccount { address, role: AccountRole::Readonly }));
+        let readonly = |address| Ok(BuiltAccount { address, role: AccountRole::Readonly });
+        let declared = move |&index| {
+            let account = context.documents.implementation.accounts()?.get(usize::from(index));
+            let account = account.ok_or(EngineError::Unresolved { account: index })?;
+            let address = context.addresses.get(index).ok_or(EngineError::Unresolved { account: index })?;
 
-        self.account_indexes
-            .iter()
-            .map(move |&index| {
-                let account = context.documents.implementation.accounts()?.get(usize::from(index));
-                let account = account.ok_or(EngineError::Unresolved { account: index })?;
-                let address = context.addresses.get(index).ok_or(EngineError::Unresolved { account: index })?;
+            Ok(BuiltAccount { address, role: AccountRole::new(account.writable(), account.signer()) })
+        };
+        let repeated = self.account_indexes.iter().take(self.repeated_len()).map(declared).map(|account| {
+            account.map(|account: BuiltAccount<'r>| BuiltAccount { role: AccountRole::Readonly, ..account })
+        });
 
-                Ok(BuiltAccount { address, role: AccountRole::new(account.writable(), account.signer()) })
-            })
-            .chain(extra_accounts)
+        self.account_indexes.iter().map(declared).chain(repeated).chain(self.extra_accounts.iter().map(readonly))
     }
 
     pub fn accounts_len(&self) -> usize {
-        self.account_indexes.len().saturating_add(self.extra_accounts.len())
+        self.account_indexes.len().saturating_add(self.repeated_len()).saturating_add(self.extra_accounts.len())
+    }
+
+    fn repeated_len(&self) -> usize {
+        match self.repeats_declared {
+            true => self.account_indexes.len(),
+            false => 0,
+        }
     }
 
     /// The segments of the data, in order. The data is their concatenation.
@@ -78,7 +89,7 @@ impl<'r, C: Chain> Iterator for Instructions<'r, C> {
     fn next(&mut self) -> Option<Self::Item> {
         let instruction = self.instructions.next()?;
 
-        Some(build(self.context, instruction, &[]))
+        Some(build(self.context, instruction, &[], false))
     }
 }
 
@@ -86,6 +97,7 @@ pub(crate) fn build<'r, C: Chain>(
     context: Context<'r, C>,
     instruction: &'r InstructionV1,
     extra_accounts: &'r [Address],
+    repeats_declared: bool,
 ) -> Result<BuiltInstruction<'r, C>, EngineError> {
     let implementation = context.documents.implementation;
     let program = instruction.program;
@@ -94,6 +106,7 @@ pub(crate) fn build<'r, C: Chain>(
         program: context.addresses.get(program).ok_or(EngineError::Unresolved { account: program })?,
         account_indexes: implementation.instruction_accounts(instruction)?,
         extra_accounts,
+        repeats_declared,
         segments: implementation.instruction_segments(instruction)?,
         context,
     })
@@ -211,7 +224,7 @@ mod tests {
     }
 
     #[test]
-    fn a_builder_call_appends_the_accounts_of_earlier_rounds() {
+    fn a_builder_call_repeats_its_accounts_then_appends_the_accounts_of_earlier_rounds() {
         let documents = Compiled::compile(TOKEN_2022_TRANSFER, INTENT_TOKEN_2022_TRANSFER);
         let mut chain = MapChain::default();
         let resolved = resolved_token_2022(&mut chain, &documents);
@@ -220,9 +233,11 @@ mod tests {
         let call = resolved.recipe.builder_call(&chain, &hook_accounts).unwrap();
         let accounts = accounts_of(&call);
 
-        assert_eq!(accounts.len(), 7);
+        let repeated = accounts.iter().take(5).map(|meta| account(meta.address, Readonly));
+        assert!(repeated.eq(accounts.iter().skip(5).take(5).copied()));
+        assert_eq!(accounts.len(), 12);
         assert_eq!(
-            accounts.get(5..),
+            accounts.get(10..),
             Some(&[account(&hook_accounts[0], Readonly), account(&hook_accounts[1], Readonly)][..])
         );
     }

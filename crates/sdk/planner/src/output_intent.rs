@@ -14,8 +14,8 @@ use intents_spec::{AccountRole, Address, RecipeKind};
 
 use crate::plan::{organization, Built};
 use crate::registry::fixed_accounts;
-use crate::segment::{Earlier, MAX_BUILDER_SIMULATIONS};
-use crate::simulation::state_signing_accounts;
+use crate::segment::{Earlier, MAX_BUILDER_ROUNDS};
+use crate::simulation::{state_signing_accounts, StagedCall};
 use crate::{Instruction, OutputIntent, PlanError, Simulation, SimulationResult};
 
 /// An output intent as `begin_intent` takes it.
@@ -41,8 +41,8 @@ pub(crate) struct OutputIntentPlanner<'a> {
     output_intent: &'a OutputIntent<'a>,
     expected: [u8; 32],
     part: PartPlan,
-    /// The builder that runs.
-    awaiting: Option<Address>,
+    /// The builder call that runs.
+    awaiting: Option<StagedCall>,
     /// The builder's result, which `build` reads against the chain. A bound output names an
     /// account of the recipe, so the result needs the resolved recipe.
     answered: Option<Answered>,
@@ -51,7 +51,7 @@ pub(crate) struct OutputIntentPlanner<'a> {
 }
 
 struct Answered {
-    builder: Address,
+    call: StagedCall,
     result: SimulationResult,
 }
 
@@ -140,17 +140,17 @@ impl<'a> OutputIntentPlanner<'a> {
     }
 
     pub(crate) fn simulated(&mut self, result: SimulationResult) -> Result<(), PlanError> {
-        let builder = self.awaiting.take().ok_or(PlanError::OutOfOrder)?;
-        self.answered = Some(Answered { builder, result });
+        let call = self.awaiting.take().ok_or(PlanError::OutOfOrder)?;
+        self.answered = Some(Answered { call, result });
 
         Ok(())
     }
 
     fn stage<C: Chain>(&mut self, answered: Answered, chain: &C) -> Result<(), PlanError> {
-        let Answered { builder, result } = answered;
+        let Answered { call, result } = answered;
         let rent_payer = self.output_intent.rent_payer;
         let part = &mut self.part;
-        let staged = crate::segment::staged(&part.resolved(&rent_payer, chain)?, builder, result)?;
+        let staged = crate::segment::staged(&part.resolved(&rent_payer, chain)?, call, result)?;
 
         match staged {
             crate::segment::Staged::Ready(built) => part.built = Some(*built),
@@ -181,17 +181,16 @@ impl<'a> OutputIntentPlanner<'a> {
 
                 self.build(earlier, funder, scratch)
             }
-            RecipeKind::Program if part.builder_simulations == MAX_BUILDER_SIMULATIONS => Err(PlanError::TooManyRounds),
+            RecipeKind::Program if part.builder_simulations == MAX_BUILDER_ROUNDS => Err(PlanError::TooManyRounds),
             RecipeKind::Program => {
                 let signing = state_signing_accounts(&mut recipe, earlier.chain, &part.extra_accounts, &[])?;
                 let call = recipe.builder_call(earlier.chain, &part.extra_accounts)?;
-                let builder = *call.program;
                 let simulation = Simulation {
                     state: earlier.state.to_vec(),
                     ..Simulation::staged(&call, &signing, earlier.instructions, funder, scratch)?
                 };
                 part.builder_simulations = part.builder_simulations.saturating_add(1);
-                self.awaiting = Some(builder);
+                self.awaiting = Some(simulation.staged_call()?);
 
                 Ok(Some(OutputIntentStep::Simulate(simulation)))
             }

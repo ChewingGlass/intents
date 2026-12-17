@@ -17,12 +17,13 @@ use crate::output_intent::OutputIntentPlanner;
 use crate::plan::{Built, PlannedIntent};
 use crate::remote::RemoteCall;
 use crate::shielded::{ShieldedCall, ShieldedSpend};
+use crate::simulation::StagedCall;
 use crate::stated_build::StatedBuildPlanner;
 use crate::{Account, Digests, FrozenTransaction, Instruction, OutputIntent, RequiredSignature, Simulation};
 use intents_render::MessagePart;
 
-/// A builder asks for accounts in at most 4 rounds.
-pub(crate) const MAX_BUILDER_SIMULATIONS: usize = 4;
+/// A builder asks for accounts in at most 4 rounds. The census needs at most 3.
+pub(crate) const MAX_BUILDER_ROUNDS: usize = 4;
 
 /// The segments before this one: their instructions, the fee of their simulation, and the chain
 /// after them.
@@ -103,10 +104,8 @@ enum State<'a> {
     /// The planner builds the stated intent before the builder runs.
     Stating(Box<StatedBuildPlanner>),
     Building,
-    /// A simulation of a call to `builder` has no answer yet.
-    AwaitingBuilder {
-        builder: Address,
-    },
+    /// A simulation of a builder call has no answer yet.
+    AwaitingBuilder(StagedCall),
     /// The remote endpoint has no answer yet.
     AwaitingRemote,
     /// The caller has not built the spend of this statement yet.
