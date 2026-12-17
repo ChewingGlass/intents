@@ -1,0 +1,64 @@
+{
+  "organization": "chewing.glass",
+  "programName": "vector",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "instructions": {
+    "close": {
+      "id": "chewing.glass/vector.account.close",
+      "version": "1.0.0",
+      "implements": "chewing.glass/vector.close@^1",
+      "message": "close Vector account {inputs.vector} and send its lamports to {inputs.receiver}",
+      "postConditions": [
+        {
+          "invokesOnly": [
+            "vectorcLBXJ2TuoKuUygkEi6FWqvBnbHDEDWoYamfjV"
+          ]
+        }
+      ],
+      "program": "vectorcLBXJ2TuoKuUygkEi6FWqvBnbHDEDWoYamfjV",
+      "discriminator": "04",
+      "accounts": {
+        "vector": {
+          "address": "{inputs.vector}",
+          "writable": true,
+          "signer": true
+        },
+        "receiver": {
+          "address": "{inputs.receiver}",
+          "writable": true
+        }
+      },
+      "data": []
+    },
+    "closeNonce": {
+      "id": "chewing.glass/vector.account.closeNonce",
+      "version": "1.0.0",
+      "implements": "chewing.glass/vector.closeNonce@^1",
+      "message": "close Vector nonce {inputs.nonce} of {inputs.vector} and send its lamports to {inputs.receiver}",
+      "postConditions": [
+        {
+          "invokesOnly": [
+            "vectorcLBXJ2TuoKuUygkEi6FWqvBnbHDEDWoYamfjV"
+          ]
+        }
+      ],
+      "program": "vectorcLBXJ2TuoKuUygkEi6FWqvBnbHDEDWoYamfjV",
+      "discriminator": "06",
+      "accounts": {
+        "vector": {
+          "address": "{inputs.vector}",
+          "signer": true
+        },
+        "nonce": {
+          "address": "{inputs.nonce}",
+          "writable": true
+        },
+        "receiver": {
+          "address": "{inputs.receiver}",
+          "writable": true
+        }
+      },
+      "data": []
+    }
+  }
+}

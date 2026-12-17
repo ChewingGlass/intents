@@ -43,8 +43,12 @@ publish = false
 rust-version = "1.95"
 
 [workspace.dependencies]
+# Reads Anchor IDLs in the compiler's IDL resolver. Offchain only.
+anchor-lang-idl-spec = "=0.1.0"
 base64 = "=0.23.1"
 bs58 = "=0.5.1"
+# Reads Codama v2 trees in the compiler's IDL resolver. Offchain only.
+codama-nodes = "=2.0.0-rc.0"
 clap = { version = "=4.6.7", features = ["derive", "env"] }
 # Property tests of the parsers and the compiler. Tests only.
 proptest = "=1.7.0"

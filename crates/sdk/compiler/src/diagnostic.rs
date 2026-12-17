@@ -50,6 +50,10 @@ pub enum Code {
     UnstatedSettlement,
     StaleUxBaseline,
     UnboundedBuilder,
+    /// A key of a program file names nothing in the IDL, or an account or field has no value.
+    UnresolvedSlot,
+    /// An IDL construct has no static form.
+    NoStaticForm,
     Internal,
 }
 
@@ -97,6 +101,8 @@ impl Code {
             Self::UnstatedSettlement => "unstatedSettlement",
             Self::StaleUxBaseline => "staleUxBaseline",
             Self::UnboundedBuilder => "unboundedBuilder",
+            Self::UnresolvedSlot => "unresolvedSlot",
+            Self::NoStaticForm => "noStaticForm",
             Self::Internal => "internal",
         }
     }

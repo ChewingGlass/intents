@@ -1,0 +1,72 @@
+{
+  "idl": {
+    "path": "../idl/pump.json",
+    "program": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
+    "format": "anchor"
+  },
+  "organization": "chewing.glass",
+  "programName": "pumpFun",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "instructions": {
+    "sell_v3": {
+      "id": "chewing.glass/pumpFun.curve.swap.sell",
+      "version": "2.0.0",
+      "implements": "chewing.glass/token.swap@^2.1",
+      "reads": {
+        "quote": "chewing.glass/pumpFun.curve.swap.sell.quote@^2"
+      },
+      "applies": [
+        {
+          "value": "{inputs.buy}",
+          "equals": "11111111111111111111111111111111",
+          "message": "pump.fun sells only for SOL"
+        },
+        {
+          "account": "{inputs.sell}",
+          "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+          "message": "the token is not a pump.fun coin"
+        }
+      ],
+      "message": "sell {inputs.amount} of {inputs.sell} from {inputs.owner} for at least {inputs.minOut} SOL, fees included, on coin pump.fun bonding curve",
+      "postConditions": [
+        {
+          "invokesOnly": [
+            "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P"
+          ]
+        }
+      ],
+      "inputs": {
+        "owner": "accounts.user",
+        "sell": "accounts.base_mint",
+        "amount": "data.amount",
+        "minOut": "data.min_sol_output"
+      },
+      "accounts": {
+        "quote_mint": "So11111111111111111111111111111111111111112",
+        "base_token_program": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+        "quote_token_program": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+        "associated_base_user": {
+          "ata": {
+            "owner": "{inputs.owner}",
+            "mint": "{inputs.sell}",
+            "tokenProgram": "{accounts.baseTokenProgram}"
+          }
+        },
+        "associated_quote_user": {
+          "ata": {
+            "owner": "{inputs.owner}",
+            "mint": "{accounts.quoteMint}",
+            "tokenProgram": "{accounts.quoteTokenProgram}"
+          }
+        },
+        "buyback_fee_recipient": {
+          "read": {
+            "account": "{accounts.global}",
+            "owner": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
+            "offset": "741"
+          }
+        }
+      }
+    }
+  }
+}

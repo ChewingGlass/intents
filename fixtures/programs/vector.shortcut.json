@@ -1,0 +1,47 @@
+{
+  "idl": {
+    "path": "../idl/vector.json",
+    "program": "vectorcLBXJ2TuoKuUygkEi6FWqvBnbHDEDWoYamfjV",
+    "format": "codama"
+  },
+  "organization": "chewing.glass",
+  "programName": "vector",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "instructions": {
+    "close": {
+      "id": "chewing.glass/vector.account.close",
+      "version": "1.0.0",
+      "implements": "chewing.glass/vector.close@^1",
+      "message": "close Vector account {inputs.vector} and send its lamports to {inputs.receiver}",
+      "postConditions": [
+        {
+          "invokesOnly": [
+            "vectorcLBXJ2TuoKuUygkEi6FWqvBnbHDEDWoYamfjV"
+          ]
+        }
+      ],
+      "inputs": {
+        "vector": "accounts.vector",
+        "receiver": "accounts.receiver"
+      }
+    },
+    "closeNonce": {
+      "id": "chewing.glass/vector.account.closeNonce",
+      "version": "1.0.0",
+      "implements": "chewing.glass/vector.closeNonce@^1",
+      "message": "close Vector nonce {inputs.nonce} of {inputs.vector} and send its lamports to {inputs.receiver}",
+      "postConditions": [
+        {
+          "invokesOnly": [
+            "vectorcLBXJ2TuoKuUygkEi6FWqvBnbHDEDWoYamfjV"
+          ]
+        }
+      ],
+      "inputs": {
+        "vector": "accounts.vector",
+        "nonce": "accounts.nonceAccount",
+        "receiver": "accounts.receiver"
+      }
+    }
+  }
+}

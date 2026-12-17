@@ -1,0 +1,93 @@
+{
+  "organization": "chewing.glass",
+  "programName": "intents.registry",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "instructions": {
+    "set_definition_pause_authority": {
+      "id": "chewing.glass/intents.registry.setDefinitionPauseAuthority",
+      "version": "2.0.0",
+      "implements": "chewing.glass/registry.setDefinitionPauseAuthority@^2",
+      "message": "set definition pause authority to {inputs.newPauseAuthority} as definition pause admin {inputs.pauseAdmin}",
+      "postConditions": [
+        {
+          "invokesOnly": [
+            "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky"
+          ]
+        }
+      ],
+      "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
+      "discriminator": "fbb20380ba846d41",
+      "accounts": {
+        "config": {
+          "writable": true,
+          "address": {
+            "pda": {
+              "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
+              "seeds": [
+                {
+                  "value": "config",
+                  "encoding": "utf8"
+                }
+              ]
+            }
+          }
+        },
+        "pauseAdmin": {
+          "address": "{inputs.pauseAdmin}",
+          "signer": true
+        }
+      },
+      "data": [
+        {
+          "value": "{inputs.newPauseAuthority}",
+          "encoding": "address"
+        }
+      ]
+    },
+    "set_config": {
+      "id": "chewing.glass/intents.registry.setAdmin",
+      "version": "1.0.1",
+      "implements": "chewing.glass/registry.setAdmin@^1",
+      "message": "move the registry admin from {inputs.admin} to {inputs.newAdmin}",
+      "postConditions": [
+        {
+          "invokesOnly": [
+            "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky"
+          ]
+        }
+      ],
+      "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
+      "discriminator": "6c9e9aafd462344201",
+      "accounts": {
+        "config": {
+          "writable": true,
+          "address": {
+            "pda": {
+              "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
+              "seeds": [
+                {
+                  "value": "config",
+                  "encoding": "utf8"
+                }
+              ]
+            }
+          }
+        },
+        "admin": {
+          "address": "{inputs.admin}",
+          "signer": true
+        }
+      },
+      "data": [
+        {
+          "value": "{inputs.newAdmin}",
+          "encoding": "address"
+        },
+        {
+          "value": "00",
+          "encoding": "hex"
+        }
+      ]
+    }
+  }
+}

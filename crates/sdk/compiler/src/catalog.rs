@@ -313,7 +313,7 @@ macro_rules! versioned {
 versioned!(CompiledInterface, CompiledImplementation, CompiledCircuit);
 
 /// The text of every file in the folder `root` and below, sorted.
-fn definition_texts(root: &std::path::Path) -> Vec<String> {
+pub(crate) fn definition_texts(root: &std::path::Path) -> Vec<String> {
     let mut folders = vec![root.to_path_buf()];
     let mut texts = Vec::new();
 

@@ -1,0 +1,256 @@
+//! Reads a Codama v2 tree into the resolver's model.
+//!
+//! The IDL's enums belong to another crate and can gain variants. A construct that this reader does
+//! not name reads as unsupported, and the resolver refuses it.
+#![allow(clippy::wildcard_enum_match_arm, reason = "the IDL enums are foreign; an unnamed construct is refused")]
+
+use codama_nodes::{
+    BytesEncoding, ConstantPdaSeedValue, DefaultValueStrategy, DiscriminatorNode, Endianness, HasKind,
+    InstructionAccountNode, InstructionInputValueNode, InstructionNode, IntegerTypeNode, IsSigner, PdaNode,
+    PdaSeedNode, PdaSeedValueValue, PdaValueNode, PdaValuePda, PdaValueProgramId, ProgramNode, RootNode, Text,
+    TransformNode, TypeNode, ValueNode,
+};
+
+use super::idl::{hex, integer, AccountDefault, DataField, FieldType, Idl, IdlAccount, IdlInstruction, SeedValue};
+
+pub(crate) fn read(value: serde_json::Value) -> Result<Idl, String> {
+    let root: RootNode = serde_json::from_value(value).map_err(|error| format!("not a Codama v2 tree: {error}"))?;
+    let program = &root.program;
+    let instructions = program.instructions.iter().map(|instruction| read_instruction(program, instruction)).collect();
+
+    Ok(Idl { program: program.public_key.clone(), instructions })
+}
+
+fn read_instruction(program: &ProgramNode, instruction: &InstructionNode) -> IdlInstruction {
+    let name = instruction.identifier.as_ref().to_owned();
+    let node = format!("[instructionNode]{name}");
+    let data = match &*instruction.data {
+        Some(TypeNode::Struct(data)) => {
+            data.fields.iter().flat_map(|field| struct_field(field, "", &node)).collect::<Vec<_>>()
+        }
+        Some(other) => vec![unsupported_field(&format!("{node}.data: {}", other.kind()))],
+        None => Vec::new(),
+    };
+    let accounts = instruction.accounts.iter().map(|account| read_account(program, account, &data, &node)).collect();
+    let (discriminator, discriminator_unsupported) = discriminator(instruction, &node);
+
+    let unsupported = [
+        discriminator_unsupported,
+        instruction.accounts.iter().find(|account| account.is_optional == Some(true)).map(|account| {
+            format!("{node}.[instructionAccountNode]{}: an optional account", account.identifier.as_ref())
+        }),
+        (!instruction.remaining_accounts.is_empty()).then(|| format!("{node}: remaining accounts")),
+    ]
+    .into_iter()
+    .flatten()
+    .next();
+
+    IdlInstruction { name, discriminator, accounts, data, message: display_text(instruction), unsupported }
+}
+
+/// The constant prefix, and a construct that has no static form. A field discriminator needs no
+/// prefix, because its field holds a constant.
+fn discriminator(instruction: &InstructionNode, node: &str) -> (Vec<u8>, Option<String>) {
+    instruction.discriminators.iter().fold((Vec::new(), None), |(prefix, unsupported), discriminator| {
+        match discriminator {
+            DiscriminatorNode::Field(_) => (prefix, unsupported),
+            DiscriminatorNode::Constant(constant) => {
+                match (constant.offset, constant_bytes(&constant.constant.value)) {
+                    (0, Some(bytes)) => (bytes, unsupported),
+                    _ => (prefix, Some(format!("{node}: a constant discriminator that is not hex at offset 0"))),
+                }
+            }
+            other => (prefix, Some(format!("{node}: {}", other.kind()))),
+        }
+    })
+}
+
+fn display_text(instruction: &InstructionNode) -> Option<String> {
+    match instruction.display.as_ref()?.interpolated_intent.as_ref()? {
+        Text::String(text) => Some(text.clone()),
+        Text::Node(node) => Some(node.content.clone()),
+    }
+}
+
+fn read_account(program: &ProgramNode, account: &InstructionAccountNode, data: &[DataField], node: &str) -> IdlAccount {
+    let name = account.identifier.as_ref().to_owned();
+    let node = format!("{node}.[instructionAccountNode]{name}");
+    let signer = match account.is_signer {
+        IsSigner::True => Some(true),
+        IsSigner::False => Some(false),
+        _ => None,
+    };
+    let default = (*account.default_value).as_ref().map(|value| account_default(program, value, data, &node));
+
+    IdlAccount { name, writable: account.is_writable, signer, default }
+}
+
+fn account_default(
+    program: &ProgramNode,
+    value: &InstructionInputValueNode,
+    data: &[DataField],
+    node: &str,
+) -> AccountDefault {
+    match value {
+        InstructionInputValueNode::PublicKeyValue(key) => AccountDefault::Address(key.public_key.clone()),
+        InstructionInputValueNode::ProgramIdValue(_) => AccountDefault::Address(program.public_key.clone()),
+        InstructionInputValueNode::AccountValue(account) => {
+            AccountDefault::Account(account.identifier.as_ref().to_owned())
+        }
+        InstructionInputValueNode::PdaValue(pda) => pda_default(program, pda, data, node),
+        other => AccountDefault::Unsupported(format!("{node}: {}", other.kind())),
+    }
+}
+
+fn pda_default(program: &ProgramNode, value: &PdaValueNode, data: &[DataField], node: &str) -> AccountDefault {
+    let pda: Option<&PdaNode> = match &*value.pda {
+        PdaValuePda::Pda(pda) => Some(pda),
+        PdaValuePda::PdaLink(link) => program.pdas.iter().find(|pda| pda.identifier == link.identifier),
+        _ => None,
+    };
+    let Some(pda) = pda else { return AccountDefault::Unsupported(format!("{node}: a link to a missing pdaNode")) };
+
+    let program_id = match &*value.program_id {
+        Some(PdaValueProgramId::AccountValue(account)) => {
+            Some(SeedValue::Account(account.identifier.as_ref().to_owned()))
+        }
+        Some(_) => Some(SeedValue::Unsupported(format!("{node}: a program that is not an account"))),
+        None => pda.program_id.as_deref().map(|key| key_seed(key, node)),
+    };
+    let seeds = pda
+        .seeds
+        .iter()
+        .map(|seed| match seed {
+            PdaSeedNode::Constant(constant) => constant_seed(&constant.value, program, node),
+            PdaSeedNode::Variable(variable) => {
+                let bound = value.seeds.iter().find(|bound| bound.identifier == variable.identifier);
+                variable_seed(bound.map(|bound| &*bound.value), data, node)
+            }
+            other => SeedValue::Unsupported(format!("{node}: {}", other.kind())),
+        })
+        .collect();
+
+    AccountDefault::Pda { program: program_id, seeds }
+}
+
+fn constant_seed(value: &ConstantPdaSeedValue, program: &ProgramNode, node: &str) -> SeedValue {
+    match value {
+        ConstantPdaSeedValue::StringValue(text) => SeedValue::Bytes(text.string.as_bytes().to_vec()),
+        ConstantPdaSeedValue::PublicKeyValue(key) => key_seed(&key.public_key, node),
+        ConstantPdaSeedValue::ProgramIdValue(_) => key_seed(&program.public_key, node),
+        ConstantPdaSeedValue::BytesValue(bytes) if bytes.encoding == BytesEncoding::Base16 => {
+            hex(&bytes.data).map_or_else(|| SeedValue::Unsupported(format!("{node}: bad hex")), SeedValue::Bytes)
+        }
+        other => SeedValue::Unsupported(format!("{node}: a constant seed {}", other.kind())),
+    }
+}
+
+fn variable_seed(value: Option<&PdaSeedValueValue>, data: &[DataField], node: &str) -> SeedValue {
+    match value {
+        Some(PdaSeedValueValue::AccountValue(account)) => SeedValue::Account(account.identifier.as_ref().to_owned()),
+        Some(PdaSeedValueValue::DataValue(path)) => match data.iter().find(|field| field.path == path.path.as_str()) {
+            Some(field) => SeedValue::Data { path: field.path.clone(), field_type: field.field_type.clone() },
+            None => SeedValue::Unsupported(format!("{node}: the seed `{}` names no data field", path.path)),
+        },
+        Some(other) => SeedValue::Unsupported(format!("{node}: a variable seed {}", other.kind())),
+        None => SeedValue::Unsupported(format!("{node}: a variable seed with no value")),
+    }
+}
+
+fn struct_field(field: &codama_nodes::StructFieldTypeNode, prefix: &str, node: &str) -> Vec<DataField> {
+    let path = format!("{prefix}{}", field.identifier.as_ref());
+    let node = format!("{node}.data.{path}");
+
+    match &*field.r#type {
+        TypeNode::Struct(inner) => {
+            inner.fields.iter().flat_map(|inner| struct_field(inner, &format!("{path}."), &node)).collect()
+        }
+        other => {
+            let field_type = field_type(other, &node);
+            let omitted = field.default_value_strategy == Some(DefaultValueStrategy::Omitted);
+            let constant =
+                (*field.default_value).as_ref().filter(|_| omitted).map(|value| match (value, &field_type) {
+                    (ValueNode::Integer(value), FieldType::Integer(encoding)) => {
+                        integer_bytes(&value.value.to_string(), encoding)
+                    }
+                    _ => None,
+                });
+
+            match constant {
+                Some(None) => vec![unsupported_field(&format!("{node}: a constant that is not an integer"))],
+                Some(bytes) => vec![DataField { path, field_type, constant: bytes }],
+                None => vec![DataField { path, field_type, constant: None }],
+            }
+        }
+    }
+}
+
+fn field_type(type_node: &TypeNode, node: &str) -> FieldType {
+    let unsupported = || FieldType::Unsupported(format!("{node}: {}", type_node.kind()));
+
+    match type_node {
+        TypeNode::Integer(integer_node) => scalar_integer(integer_node).unwrap_or_else(unsupported),
+        TypeNode::Boolean(boolean) if boolean.transforms.is_empty() && is_u8(&boolean.size) => FieldType::Boolean,
+        TypeNode::PublicKey(key) if key.transforms.is_empty() => FieldType::PublicKey,
+        TypeNode::String(text) if text.encoding == BytesEncoding::Utf8 && has_u32_prefix(&text.transforms) => {
+            FieldType::String
+        }
+        TypeNode::Option(option)
+            if option.fixed != Some(true) && option.transforms.is_empty() && is_u8(&option.prefix) =>
+        {
+            FieldType::Option(Box::new(field_type(&option.item, node)))
+        }
+        _ => unsupported(),
+    }
+}
+
+fn scalar_integer(node: &IntegerTypeNode) -> Option<FieldType> {
+    let little_endian = node.endian != Some(Endianness::Be);
+    let format = serde_json::to_value(node.format).ok()?;
+
+    integer(format.as_str()?).filter(|_| little_endian && node.transforms.is_empty())
+}
+
+fn is_u8(node: &IntegerTypeNode) -> bool {
+    scalar_integer(node) == Some(FieldType::Integer("u8"))
+}
+
+fn has_u32_prefix(transforms: &[TransformNode]) -> bool {
+    matches!(transforms, [TransformNode::SizePrefix(prefix)] if scalar_integer(&prefix.prefix) == Some(FieldType::Integer("u32le")))
+}
+
+fn unsupported_field(reason: &str) -> DataField {
+    DataField { path: String::new(), field_type: FieldType::Unsupported(reason.to_owned()), constant: None }
+}
+
+/// The little-endian bytes of a decimal integer at the width of `encoding`.
+fn integer_bytes(decimal: &str, encoding: &str) -> Option<Vec<u8>> {
+    let width = match encoding.trim_start_matches(['u', 'i']).trim_end_matches("le") {
+        "8" => 1,
+        "16" => 2,
+        "32" => 4,
+        "64" => 8,
+        "128" => 16,
+        _ => return None,
+    };
+    let bytes = match encoding.starts_with('i') {
+        true => decimal.parse::<i128>().ok()?.to_le_bytes(),
+        false => decimal.parse::<u128>().ok()?.to_le_bytes(),
+    };
+
+    bytes.get(..width).map(<[u8]>::to_vec)
+}
+
+fn constant_bytes(value: &ValueNode) -> Option<Vec<u8>> {
+    match value {
+        ValueNode::Bytes(bytes) if bytes.encoding == BytesEncoding::Base16 => hex(&bytes.data),
+        _ => None,
+    }
+}
+
+fn key_seed(key: &str, node: &str) -> SeedValue {
+    match bs58::decode(key).into_vec() {
+        Ok(bytes) if bytes.len() == 32 => SeedValue::Bytes(bytes),
+        _ => SeedValue::Unsupported(format!("{node}: the public key `{key}` does not decode")),
+    }
+}

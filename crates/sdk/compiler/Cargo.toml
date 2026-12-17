@@ -8,8 +8,10 @@ publish.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+anchor-lang-idl-spec.workspace = true
 bs58.workspace = true
 bytemuck.workspace = true
+codama-nodes.workspace = true
 intents-spec.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
