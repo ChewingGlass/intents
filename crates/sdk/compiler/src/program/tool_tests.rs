@@ -21,7 +21,10 @@ fn shrunk(document: &str, idl: &str, program_name: &str) -> Value {
     let text = program.to_string();
     let resolved = resolve_program(ProgramText { text: &text, path: None }, Some(&idl), &catalog()).unwrap();
 
-    assert_eq!(planned_instructions(&resolved.last().unwrap().value), planned_instructions(&document));
+    assert_eq!(
+        planned_instructions(&resolved.last().unwrap().value, &catalog()),
+        planned_instructions(&document, &catalog())
+    );
     shrunk.entry
 }
 

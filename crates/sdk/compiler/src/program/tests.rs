@@ -88,7 +88,11 @@ fn pump_sell_explicit_and_shortcut_plan_the_instructions_of_the_snapshot() {
         let text = read(&format!("fixtures/programs/{program}.json"));
         let documents = resolve_program(ProgramText { text: &text, path: None }, idl, &catalog()).unwrap();
 
-        assert_eq!(planned_instructions(&documents[0].value), planned_instructions(&snapshot), "{program}");
+        assert_eq!(
+            planned_instructions(&documents[0].value, &catalog()),
+            planned_instructions(&snapshot, &catalog()),
+            "{program}"
+        );
     }
 }
 

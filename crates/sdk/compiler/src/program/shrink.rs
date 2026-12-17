@@ -52,11 +52,13 @@ pub fn shrink(document: &Value, target: &ShrinkTarget<'_>, catalog: &Catalog) ->
     draft.pass_keys(document);
 
     let trial = |entry: &Map<String, Value>| resolve_one(&instruction.name, entry, target, catalog);
-    let expected = planned_instructions(document);
+    let plan = |document: &Value| planned_instructions(document, catalog);
+    let expected = plan(document);
     let first = trial(&draft.entry);
-    draft.override_differing(instruction, &names, &table, expected.as_ref(), first.as_ref());
+    let first_planned = first.as_ref().and_then(plan);
+    draft.override_differing(instruction, &names, &table, expected.as_ref(), first_planned.as_ref());
 
-    match trial(&draft.entry).as_ref().and_then(planned_instructions) == expected {
+    match trial(&draft.entry).as_ref().and_then(plan) == expected {
         true => Ok(Shrunk { instruction: instruction.name.clone(), entry: Value::Object(draft.entry) }),
         false => Err("the short entry plans other instructions".into()),
     }
@@ -166,18 +168,17 @@ impl Draft {
         names: &[&str],
         table: &[Value],
         expected: Option<&Value>,
-        trial: Option<&Value>,
+        trial_planned: Option<&Value>,
     ) {
         let planned_account = |planned: Option<&Value>, at: usize| {
             planned.and_then(|planned| planned.pointer(&format!("/0/accounts/{at}"))).cloned()
         };
-        let trial_planned = trial.and_then(planned_instructions);
 
         for (at, (account, name)) in instruction.accounts.iter().zip(names).enumerate() {
             let bound = self.entry.get("inputs").and_then(Value::as_object).is_some_and(|inputs| {
                 inputs.values().any(|slot| slot.as_str() == Some(&format!("accounts.{}", account.name)))
             });
-            let differs = planned_account(expected, at) != planned_account(trial_planned.as_ref(), at);
+            let differs = planned_account(expected, at) != planned_account(trial_planned, at);
             let entry = table_entry(table, name).cloned().unwrap_or_default();
 
             if !bound && (differs || account.default.is_none()) {

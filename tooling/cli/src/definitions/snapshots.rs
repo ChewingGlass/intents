@@ -212,7 +212,7 @@ mod tests {
     const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/migration/planned.json");
 
     /// Each implementation's id, and the SHA-256 of what it plans: the planned instructions of a
-    /// static recipe, or else the compiled bytes.
+    /// static or program recipe, or else the compiled bytes.
     fn corpus_digests() -> BTreeMap<String, String> {
         let tree = Tree::read(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../definitions")).unwrap();
         let catalog = compile_tree(&tree).catalog;
@@ -221,7 +221,7 @@ mod tests {
             .filter_map(|definition| {
                 let value: Value = serde_json::from_str(&definition.text).ok()?;
                 let id = value.get("id")?.as_str()?.to_owned();
-                let digest = match planned_instructions(&value) {
+                let digest = match planned_instructions(&value, &catalog) {
                     Some(planned) => hex_sha256(planned.to_string().as_bytes()),
                     None => {
                         let version = intents_compiler::parse_version(value.get("version")?.as_str()?).ok()?;

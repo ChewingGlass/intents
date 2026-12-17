@@ -1,23 +1,45 @@
-//! The instructions that a static recipe plans, in a form where two recipes that plan the same
-//! instructions for every input are equal: each account reference inlined, names dropped, and each
-//! literal as hex. A migrated definition may rename and reorder its accounts, and it must still plan
-//! the same programs, accounts by address and role, and data bytes.
+//! The instructions that a recipe plans, in a form where two recipes that plan the same
+//! instructions for every input are equal: each account reference inlined, names dropped, each
+//! literal as hex, and each `borsh` reference to a scalar input in the encoding of its type, which
+//! writes the same bytes. A migrated definition may rename and reorder its accounts, and it must
+//! still plan the same programs, accounts by address and role, and data bytes.
+//!
+//! A `program` recipe plans the call of its builder program, with the table as its accounts.
 
+use intents_spec::BaseType;
 use serde_json::{json, Map, Value};
 
-/// The planned instructions of an implementation's recipe, or `None` for a recipe that is not static.
-pub fn planned_instructions(implementation: &Value) -> Option<Value> {
+use crate::catalog::Catalog;
+use crate::encoding::Shape;
+use crate::id::IdRange;
+use crate::implementation::segments::fitting;
+use crate::scope::Field;
+
+/// The planned instructions of an implementation's recipe, or `None` for a recipe that is not
+/// `static` or `program`. The catalog gives the shapes of the implemented interface's inputs.
+pub fn planned_instructions(implementation: &Value, catalog: &Catalog) -> Option<Value> {
     let recipe = implementation.get("recipe")?;
     let table = recipe.get("accounts").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
-    let planner = Planner { table };
-    let instructions = recipe.get("instructions")?.as_array()?;
+    let range = implementation.get("implements").and_then(Value::as_str).and_then(|text| IdRange::parse(text).ok());
+    let interface = range.and_then(|range| catalog.interface(&range));
+    let shapes = interface.map(|interface| interface.schema.inputs.as_slice()).unwrap_or_default();
+    let planner = Planner { table, shapes };
 
-    (recipe.get("kind")? == "static")
-        .then(|| Value::Array(instructions.iter().map(|call| planner.call(call)).collect()))
+    let calls = match recipe.get("kind")?.as_str()? {
+        "static" => recipe.get("instructions")?.as_array()?.clone(),
+        "program" => {
+            let names: Vec<Value> = table.iter().filter_map(|entry| entry.get("name").cloned()).collect();
+            vec![json!({ "program": recipe.get("program")?, "accounts": names, "data": recipe.get("data")? })]
+        }
+        _ => return None,
+    };
+
+    Some(Value::Array(calls.iter().map(|call| planner.call(call)).collect()))
 }
 
 struct Planner<'r> {
     table: &'r [Value],
+    shapes: &'r [Field],
 }
 
 impl Planner<'_> {
@@ -76,10 +98,10 @@ impl Planner<'_> {
         }
     }
 
-    /// The segments with each literal as hex, and adjacent literals joined.
+    /// The segments with each literal as hex, adjacent literals joined, and each encoding canonical.
     fn segments(&self, segments: &[Value]) -> Value {
         let joined = segments.iter().fold(Vec::<PlannedSegment>::new(), |mut joined, segment| {
-            let inlined = self.inline(segment);
+            let inlined = self.canonical(self.inline(segment));
             match (literal_hex(&inlined), joined.last_mut()) {
                 (Some(bytes), Some(PlannedSegment::Literal(open))) => open.push_str(&bytes),
                 (Some(bytes), _) => joined.push(PlannedSegment::Literal(bytes)),
@@ -97,6 +119,26 @@ impl Planner<'_> {
             })
             .collect()
     }
+
+    /// A `borsh` reference to a scalar input that is not a string, in the encoding of its type.
+    fn canonical(&self, mut segment: Value) -> Value {
+        let text = segment.get("value").and_then(Value::as_str);
+        let input = text.and_then(|text| text.strip_prefix("{inputs.")?.strip_suffix('}'));
+        let field = input.and_then(|name| self.shapes.iter().find(|field| field.name == name));
+        let scalar = field.map(|field| field.shape).filter(|shape| is_scalar(*shape));
+
+        let borsh = segment.get("encoding").and_then(Value::as_str) == Some("borsh");
+        if let (Some(shape), true, Some(object)) = (scalar, borsh, segment.as_object_mut()) {
+            object.insert("encoding".into(), Value::from(fitting(shape)));
+        }
+
+        segment
+    }
+}
+
+/// Whether `borsh` writes a value of `shape` as the encoding of its type does.
+fn is_scalar(shape: Shape) -> bool {
+    !shape.optional && !shape.value_type.array && shape.value_type.base != BaseType::String
 }
 
 enum PlannedSegment {

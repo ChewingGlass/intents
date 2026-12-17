@@ -151,7 +151,7 @@ struct NamedEncoding {
 }
 
 /// The encoding that holds every value of `shape` with no extra bytes.
-fn fitting(shape: Shape) -> &'static str {
+pub(crate) fn fitting(shape: Shape) -> &'static str {
     let encoding = match shape.value_type.base {
         _ if shape.optional || shape.value_type.array => Encoding::Borsh,
         BaseType::Bool => Encoding::Bool,

@@ -12,7 +12,7 @@ mod own_inputs;
 mod read;
 mod read_bindings;
 mod recipe;
-mod segments;
+pub(crate) mod segments;
 #[cfg(test)]
 mod tests;
 mod validation;
