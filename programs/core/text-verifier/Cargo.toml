@@ -14,6 +14,7 @@ idl-build = []
 anchor-lang.workspace = true
 pinocchio.workspace = true
 intents-inner-intent = { path = "../../../crates/core/inner-intent" }
+intents-owner-schemes = { path = "../../../crates/core/owner-schemes" }
 intents-spec.workspace = true
 intents-vector-text = { path = "../../../crates/core/vector-text" }
 solana-instruction.workspace = true

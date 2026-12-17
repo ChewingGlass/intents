@@ -5440,6 +5440,7 @@ version = "0.1.0"
 dependencies = [
  "anchor-lang",
  "intents-inner-intent",
+ "intents-owner-schemes",
  "intents-spec",
  "intents-vector-text",
  "pinocchio",
