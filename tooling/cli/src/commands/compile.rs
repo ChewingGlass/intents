@@ -4,7 +4,16 @@
 
 use std::path::{Path, PathBuf};
 
-use serde_json::Value;
+use std::collections::HashMap;
+
+use serde_json::{json, Value};
+
+use intents_spec::Address;
+
+use crate::args::{address, rpc_url};
+use crate::publishing::proposal::{LandingVault, ProgramUpgrade};
+use crate::publishing::Sync;
+use crate::registry::read_accounts;
 
 use intents_compiler::{stubs, Catalog};
 
@@ -36,6 +45,40 @@ pub struct LandingArgs {
     /// serves.
     #[arg(long)]
     from: PathBuf,
+
+    #[command(flatten)]
+    proposals: ProposalArgs,
+}
+
+/// The multisig whose vault is the registry authority. With `--multisig`, the landing also prints
+/// the buffer writes and the vault transaction of each phase.
+#[derive(clap::Args)]
+pub struct ProposalArgs {
+    #[arg(long, value_parser = address)]
+    multisig: Option<Address>,
+
+    /// The member who proposes and pays each vault transaction's rent.
+    #[arg(long, value_parser = address, requires = "multisig")]
+    member: Option<Address>,
+
+    /// The multisig's next transaction index, which the stage takes.
+    #[arg(long, requires = "multisig")]
+    index: Option<u64>,
+
+    /// The key that writes the document buffers. The member by default.
+    #[arg(long, value_parser = address, requires = "multisig")]
+    writer: Option<Address>,
+
+    /// The upgraded program and the buffer that holds its new build, for transaction 1.
+    #[arg(long, value_parser = address, requires = "program_buffer")]
+    program: Option<Address>,
+
+    #[arg(long, value_parser = address, requires = "program")]
+    program_buffer: Option<Address>,
+
+    /// Reads the registry, so that a publish names the live versions beside it.
+    #[arg(long, value_parser = rpc_url)]
+    rpc: Option<String>,
 }
 
 /// Prints the staged landing of the documents that changed since the deployed release (design 4.4).
@@ -64,8 +107,43 @@ pub fn print_landing(args: &LandingArgs) -> Result<Outcome, String> {
         })
         .collect();
 
-    println!("{}", serde_json::to_string_pretty(&landing(&changes)).unwrap_or_default());
+    let staged = landing(&changes);
+    let printed = match &args.proposals.multisig {
+        Some(multisig) => {
+            json!({ "landing": staged, "proposals": proposals(&args.proposals, *multisig, &catalog, &changes)? })
+        }
+        None => staged,
+    };
+
+    println!("{}", serde_json::to_string_pretty(&printed).unwrap_or_default());
     Ok(Outcome::Clean)
+}
+
+fn proposals(args: &ProposalArgs, multisig: Address, catalog: &Catalog, changes: &[Change]) -> Result<Value, String> {
+    let member = args.member.ok_or("--multisig needs --member")?;
+    let accounts = match &args.rpc {
+        Some(rpc) => {
+            let client = intents_client::Client::new(rpc);
+            let mut accounts = read_accounts(&client, Sync::addresses(catalog)?)?;
+            accounts.extend(read_accounts(&client, Sync::neighbour_addresses(catalog, &accounts)?)?);
+            accounts
+        }
+        None => HashMap::new(),
+    };
+    let sync = Sync {
+        catalog,
+        organizations: &[],
+        indexes: &[],
+        lists: &[],
+        accounts: &accounts,
+        writer: args.writer.unwrap_or(member),
+        authority: intents_squads::vault_address(&multisig)?,
+        organization: None,
+    };
+    let upgrade = args.program.zip(args.program_buffer).map(|(program, buffer)| ProgramUpgrade { program, buffer });
+    let vault = LandingVault { multisig, member, first_index: args.index.unwrap_or(0), upgrade };
+
+    Ok(sync.landing_proposals(changes, &vault)?.json())
 }
 
 pub fn run(args: &CompileArgs) -> Result<Outcome, String> {

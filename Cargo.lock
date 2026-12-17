@@ -2657,6 +2657,7 @@ dependencies = [
  "intents-registry-client",
  "intents-render",
  "intents-spec",
+ "intents-squads",
  "proptest",
  "serde_json",
  "sha2 0.11.1",

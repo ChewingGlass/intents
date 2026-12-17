@@ -118,6 +118,7 @@ mod labels;
 pub(crate) mod landing;
 mod organizations;
 mod plan;
+pub(crate) mod proposal;
 mod refusals;
 mod stale;
 #[cfg(test)]

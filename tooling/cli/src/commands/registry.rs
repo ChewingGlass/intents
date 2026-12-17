@@ -210,7 +210,7 @@ fn planned(args: &SyncArgs, client: &Client) -> Result<Planned, String> {
 }
 
 /// The accounts that exist, in one batched read. An empty list sends no request.
-fn read_accounts(client: &Client, addresses: Vec<Address>) -> Result<HashMap<Address, Account>, String> {
+pub(crate) fn read_accounts(client: &Client, addresses: Vec<Address>) -> Result<HashMap<Address, Account>, String> {
     let fetched = client.accounts(&addresses).map_err(|error| error.to_string())?;
 
     Ok(addresses

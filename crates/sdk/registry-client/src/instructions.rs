@@ -160,6 +160,14 @@ impl IndexChange {
         self.update_index(&args, replacement)
     }
 
+    /// Removes the live `version`, whose account is `version_account`, and pays its rent to
+    /// `recipient`.
+    pub fn remove(&self, version: &SemverV1, version_account: &Address, recipient: &Address) -> RegistryInstruction {
+        let accounts = [self.accounts(), vec![writable(version_account), writable(recipient)]].concat();
+
+        instruction("remove", &[&version.major.0, &version.minor.0, &version.patch.0], accounts)
+    }
+
     /// Anchor names an absent optional account by the program's own address.
     fn update_index(&self, args: &[&[u8]], replacement: Option<Address>) -> RegistryInstruction {
         let replacement = readonly(&replacement.unwrap_or(REGISTRY_PROGRAM));
@@ -235,6 +243,24 @@ impl Approval {
         ];
 
         instruction("approve", &[&version.major.0, &version.minor.0, &version.patch.0], accounts)
+    }
+
+    /// Withdraws the approval of `version`, or of the implementation from the interface's list
+    /// when `version` is `None`. Freed rent goes to `recipient`.
+    pub fn unapprove(&self, recipient: &Address, version: Option<&SemverV1>) -> RegistryInstruction {
+        let accounts = vec![
+            signer(&self.authority),
+            readonly(&self.organization),
+            writable(&self.interface_index),
+            writable(&self.implementation_index),
+            writable(recipient),
+        ];
+        let args: Vec<u8> = match version {
+            Some(version) => [&[1u8][..], &version.major.0, &version.minor.0, &version.patch.0].concat(),
+            None => vec![0],
+        };
+
+        instruction("unapprove", &[&args], accounts)
     }
 
     /// Pins a published version to a loader-v3 program at the reviewed deployment slot.

@@ -24,7 +24,7 @@ pub struct Change {
 
 impl Change {
     /// Whether this organization approves the implementation, so a flip can approve it.
-    fn approved_by_us(&self) -> bool {
+    pub(super) fn approved_by_us(&self) -> bool {
         let organization = |id: &str| id.split('/').next().map(str::to_owned);
         self.interface.as_deref().is_some_and(|interface| organization(interface) == organization(&self.id))
     }
