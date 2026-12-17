@@ -86,6 +86,7 @@ pub use values::post_condition::{
     Allowance, Check, CheckKind, DelegateRule, Holding, Movement, PostCondition, PostConditionV1, Stater,
 };
 pub use values::refs::{InputRef, InputTable, Place, ValueRef};
+pub use values::result_value::{ResultValueV1, RESULT_VALUE_LEN};
 pub use values::role::AccountRole;
 pub use values::value_type::{BaseType, ValueType};
 pub use wire::address::Address;
