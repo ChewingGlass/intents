@@ -262,11 +262,7 @@ fn only_one_builder_account_pays_for_the_stated_intent() {
 
 #[test]
 fn reports_every_finding_in_one_pass() {
-    let text = edit(
-        SPL_TOKEN_TRANSFER,
-        r#""accounts": ["source", "mint", "destination", "from"]"#,
-        r#""accounts": ["sorce", "mint", "destination", "from"]"#,
-    );
+    let text = edit(SPL_TOKEN_TRANSFER, r#""name": "source""#, r#""name": "sorce""#);
 
     let text = edit(&text, r#""message": "transfer"#, r#""mesage": "transfer"#);
     let report = compile_implementation(&text, &catalog()).unwrap_err();
@@ -442,11 +438,10 @@ fn an_owner_hint_names_an_account_of_the_recipe() {
     let compiled = named("{accounts.source}").unwrap();
     let implementation = Implementation::parse(&compiled.bytes).unwrap();
     let [hint, _] = implementation.applies_checks().unwrap() else { panic!("two hints") };
-    let source = implementation.accounts().unwrap().iter().position(|account| {
-        account.address().is_ok_and(|address| matches!(address, intents_spec::AddressSource::Ata { .. }))
-    });
+    let subject = hint.applies().unwrap().subject().account().map(usize::from).unwrap();
+    let account = implementation.accounts().unwrap().get(subject).unwrap();
 
-    assert_eq!(hint.applies().unwrap().subject().account().map(usize::from), source);
+    assert!(account.address().is_ok_and(|address| matches!(address, intents_spec::AddressSource::Ata { .. })));
     assert!(named("{accounts.nothing}").is_err());
 }
 

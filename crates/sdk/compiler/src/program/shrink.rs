@@ -28,7 +28,26 @@ pub struct ShrinkTarget<'t> {
     pub program_name: &'t str,
 }
 
+/// How the flags of a short entry's planned accounts must match the explicit document.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum FlagMatch {
+    /// Each flag is equal.
+    Exact,
+    /// A flag that the explicit document sets may stay clear. A call of a composition uses it,
+    /// because the table holds the flags of all calls, and the composition merges them again.
+    Within,
+}
+
 pub fn shrink(document: &Value, target: &ShrinkTarget<'_>, catalog: &Catalog) -> Result<Shrunk, String> {
+    shrink_with(document, target, FlagMatch::Exact, catalog)
+}
+
+pub fn shrink_with(
+    document: &Value,
+    target: &ShrinkTarget<'_>,
+    flags: FlagMatch,
+    catalog: &Catalog,
+) -> Result<Shrunk, String> {
     let idl = Idl::parse(target.idl)?;
     let call = single_call(document)?;
     let names: Vec<&str> = call.accounts.iter().filter_map(Value::as_str).collect();
@@ -43,7 +62,7 @@ pub fn shrink(document: &Value, target: &ShrinkTarget<'_>, catalog: &Catalog) ->
         .find(|instruction| instruction.accounts.len() == names.len() && starts_with_head(instruction, &data))
         .ok_or("no IDL instruction has this discriminator and account count")?;
 
-    let mut draft = Draft { entry: Map::new(), renames: Vec::new() };
+    let mut draft = Draft { entry: Map::new(), renames: Vec::new(), flags };
     if call.builder {
         draft.entry.insert("builder".into(), Value::from(instruction.name.clone()));
         draft.entry.extend(document.pointer("/recipe/outputs").map(|outputs| ("outputs".to_owned(), outputs.clone())));
@@ -64,10 +83,38 @@ pub fn shrink(document: &Value, target: &ShrinkTarget<'_>, catalog: &Catalog) ->
     let first_planned = first.as_ref().and_then(plan);
     draft.override_differing(instruction, &names, &table, expected.as_ref(), first_planned.as_ref());
 
-    match trial(&draft.entry).as_ref().and_then(plan) == expected {
+    let planned = trial(&draft.entry).as_ref().and_then(plan);
+    match planned.zip(expected).is_some_and(|(planned, expected)| plans_match(&planned, &expected, flags)) {
         true => Ok(Shrunk { instruction: instruction.name.clone(), entry: Value::Object(draft.entry) }),
         false => Err("the short entry plans other instructions".into()),
     }
+}
+
+fn plans_match(planned: &Value, expected: &Value, flags: FlagMatch) -> bool {
+    match (flags, planned, expected) {
+        (FlagMatch::Within, Value::Object(planned), Value::Object(expected)) if is_flag_pair(planned) => {
+            planned.iter().all(|(key, value)| match (value, expected.get(key)) {
+                (Value::Bool(false), Some(Value::Bool(_))) => true,
+                (value, other) => Some(value) == other,
+            }) && planned.len() == expected.len()
+        }
+        (FlagMatch::Within, Value::Object(planned), Value::Object(expected)) => {
+            planned.len() == expected.len()
+                && planned
+                    .iter()
+                    .all(|(key, value)| expected.get(key).is_some_and(|other| plans_match(value, other, flags)))
+        }
+        (FlagMatch::Within, Value::Array(planned), Value::Array(expected)) => {
+            planned.len() == expected.len()
+                && planned.iter().zip(expected).all(|(value, other)| plans_match(value, other, flags))
+        }
+        _ => planned == expected,
+    }
+}
+
+/// Whether the object is a planned account: an address and its two flags.
+fn is_flag_pair(object: &Map<String, Value>) -> bool {
+    object.len() == 3 && ["address", "writable", "signer"].iter().all(|key| object.contains_key(*key))
 }
 
 /// The accounts and the data of the one instruction that a recipe plans.
@@ -121,6 +168,7 @@ struct Draft {
     entry: Map<String, Value>,
     /// Each account's name in the explicit document, and its name in the short form.
     renames: Vec<Rename>,
+    flags: FlagMatch,
 }
 
 struct Rename {
@@ -166,7 +214,10 @@ impl Draft {
         match value {
             FieldValue::Input(input) => self.insert("inputs", &input, Value::from(format!("data.{path}"))),
             FieldValue::Fixed(segment) if segment.get("value") == Some(&Value::from("{builder.bumps}")) => {}
-            FieldValue::Fixed(segment) => self.insert("data", path, segment),
+            FieldValue::Fixed(segment) => {
+                let renamed = self.rename(&segment);
+                self.insert("data", path, renamed);
+            }
             FieldValue::Variant(name) => self.insert("data", path, Value::from(name)),
         }
     }
@@ -202,6 +253,10 @@ impl Draft {
                 ("writable", flag("writable"), account.writable),
                 ("signer", flag("signer"), account.signer == Some(true)),
             ];
+            let wanted = |written: bool, idl: bool| match self.flags {
+                FlagMatch::Exact => written != idl,
+                FlagMatch::Within => idl && !written,
+            };
             let others =
                 entry.iter().filter(|(key, _)| !["name", "address", "writable", "signer"].contains(&key.as_str()));
             let extra: Vec<(String, Value)> = others.map(|(key, value)| (key.clone(), value.clone())).collect();
@@ -209,15 +264,22 @@ impl Draft {
             if !bound && (differs || account.default.is_none() || !extra.is_empty()) {
                 let address = self.rename(entry.get("address").unwrap_or(&Value::Null));
                 let differing_flags =
-                    flags.iter().filter(|(_, written, idl)| written != idl || account.signer.is_none());
+                    flags.iter().filter(|(_, written, idl)| wanted(*written, *idl) || account.signer.is_none());
                 let fields = std::iter::once(("address".to_owned(), address))
                     .chain(differing_flags.map(|(key, written, _)| ((*key).to_owned(), Value::Bool(*written))))
                     .chain(extra);
                 let fields: Map<String, Value> = fields.collect();
                 let bare = fields.get("address").filter(|_| fields.len() == 1).cloned();
                 self.insert("accounts", &account.name, bare.unwrap_or(Value::Object(fields)));
-            } else if bound && account.signer.is_none() {
-                self.insert("accounts", &account.name, json!({ "signer": flag("signer") }));
+            } else if bound {
+                let differing_flags = flags.iter().filter(|(key, written, idl)| {
+                    wanted(*written, *idl) || (*key == "signer" && account.signer.is_none())
+                });
+                let fields: Map<String, Value> =
+                    differing_flags.map(|(key, written, _)| ((*key).to_owned(), Value::Bool(*written))).collect();
+                if !fields.is_empty() {
+                    self.insert("accounts", &account.name, Value::Object(fields));
+                }
             }
         }
     }

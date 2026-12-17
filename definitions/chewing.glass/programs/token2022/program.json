@@ -8,6 +8,14 @@
     "builder": {
       "path": "builder.json",
       "program": "Tk22pBzCsdH4AcUTTfqRgUAfNufH5frak16PuJUZxHp"
+    },
+    "associatedToken": {
+      "path": "../associatedToken/tree.json",
+      "program": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+    },
+    "system": {
+      "path": "../system/tree.json",
+      "program": "11111111111111111111111111111111"
     }
   },
   "organization": "chewing.glass",
@@ -105,6 +113,65 @@
       "message": "burn {inputs.amount} of Token-2022 mint {inputs.mint} from {inputs.owner}"
     },
     "close": {
+      "instructions": [
+        {
+          "label": "burnChecked",
+          "name": "burnChecked",
+          "accounts": {
+            "account": {
+              "ata": {
+                "owner": "{inputs.owner}",
+                "mint": "{inputs.mint}",
+                "tokenProgram": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
+              }
+            },
+            "authority": {
+              "signer": true
+            }
+          },
+          "data": {
+            "amount": {
+              "read": {
+                "account": "{accounts.account}",
+                "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+                "offset": "64",
+                "length": "8"
+              }
+            },
+            "decimals": {
+              "read": {
+                "account": "{accounts.mint}",
+                "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+                "offset": "44",
+                "length": "1"
+              }
+            }
+          }
+        },
+        {
+          "label": "closeAccount",
+          "name": "closeAccount",
+          "accounts": {
+            "account": {
+              "ata": {
+                "owner": "{inputs.owner}",
+                "mint": "{inputs.mint}",
+                "tokenProgram": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
+              }
+            },
+            "owner": {
+              "address": "{inputs.owner}",
+              "writable": true,
+              "signer": true
+            },
+            "destination": "{inputs.owner}"
+          }
+        }
+      ],
+      "inputs": {
+        "mint": "instructions.burnChecked.accounts.mint",
+        "owner": "instructions.burnChecked.accounts.authority"
+      },
       "implements": "chewing.glass/token.close@^1.1",
       "annotations": {
         "amount": "The burn reads the whole balance at byte 64 of the account when the plan builds it. verify_intent reads it again when the transaction runs, so a balance that changed in between fails the transaction."
@@ -122,83 +189,6 @@
         }
       ],
       "message": "burn whole balance of Token-2022 mint {inputs.mint} from {inputs.owner}, then close its account and return rent to {inputs.owner}",
-      "recipe": {
-        "kind": "static",
-        "accounts": [
-          {
-            "name": "owner",
-            "address": "{inputs.owner}",
-            "writable": true,
-            "signer": true
-          },
-          {
-            "name": "mint",
-            "address": "{inputs.mint}",
-            "writable": true
-          },
-          {
-            "name": "tokenProgram",
-            "address": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
-          },
-          {
-            "name": "source",
-            "writable": true,
-            "address": {
-              "ata": {
-                "owner": "{inputs.owner}",
-                "mint": "{inputs.mint}",
-                "tokenProgram": "{accounts.tokenProgram}"
-              }
-            }
-          }
-        ],
-        "instructions": [
-          {
-            "program": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
-            "accounts": [
-              "source",
-              "mint",
-              "owner"
-            ],
-            "data": [
-              {
-                "value": "0f",
-                "encoding": "hex"
-              },
-              {
-                "read": {
-                  "account": "{accounts.source}",
-                  "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
-                  "offset": "64",
-                  "length": "8"
-                }
-              },
-              {
-                "read": {
-                  "account": "{accounts.mint}",
-                  "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
-                  "offset": "44",
-                  "length": "1"
-                }
-              }
-            ]
-          },
-          {
-            "program": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
-            "accounts": [
-              "source",
-              "owner",
-              "owner"
-            ],
-            "data": [
-              {
-                "value": "09",
-                "encoding": "hex"
-              }
-            ]
-          }
-        ]
-      },
       "postConditions": [
         {
           "invokesOnly": [
@@ -208,6 +198,135 @@
       ]
     },
     "create": {
+      "instructions": [
+        {
+          "label": "createAccount",
+          "idl": "system",
+          "name": "createAccount",
+          "data": {
+            "space": 234,
+            "programAddress": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
+          }
+        },
+        {
+          "label": "initializeMetadataPointer",
+          "name": "initializeMetadataPointer",
+          "accounts": {
+            "mint": "{inputs.mint}"
+          },
+          "data": [
+            {
+              "value": "2700",
+              "encoding": "hex"
+            },
+            {
+              "value": "{inputs.creator}",
+              "encoding": "address"
+            },
+            {
+              "value": "{inputs.mint}",
+              "encoding": "address"
+            }
+          ]
+        },
+        {
+          "label": "initializeMint2",
+          "name": "initializeMint2",
+          "accounts": {
+            "mint": "{inputs.mint}"
+          },
+          "data": {
+            "mintAuthority": {
+              "value": "{inputs.creator}",
+              "encoding": "address"
+            }
+          }
+        },
+        {
+          "label": "initializeTokenMetadata",
+          "name": "initializeTokenMetadata",
+          "accounts": {
+            "mint": "{inputs.mint}",
+            "mintAuthority": "{inputs.creator}",
+            "metadata": "{inputs.mint}",
+            "updateAuthority": "{inputs.creator}"
+          }
+        },
+        {
+          "label": "createIdempotent",
+          "idl": "associatedToken",
+          "name": "createIdempotent",
+          "accounts": {
+            "funder": "{payers.rent}",
+            "associatedTokenAccount": {
+              "ata": {
+                "owner": "{inputs.creator}",
+                "mint": "{inputs.mint}",
+                "tokenProgram": "{accounts.tokenProgram}"
+              }
+            },
+            "tokenProgram": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+            "wallet": "{inputs.creator}",
+            "mint": "{inputs.mint}"
+          }
+        },
+        {
+          "label": "mintToChecked",
+          "name": "mintToChecked",
+          "accounts": {
+            "token": {
+              "ata": {
+                "owner": "{inputs.creator}",
+                "mint": "{inputs.mint}",
+                "tokenProgram": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
+              }
+            },
+            "mint": "{inputs.mint}",
+            "mintAuthority": {
+              "signer": true,
+              "address": "{inputs.creator}"
+            }
+          },
+          "data": {
+            "decimals": {
+              "value": "{inputs.decimals}",
+              "encoding": "u8"
+            }
+          }
+        },
+        {
+          "label": "setAuthority",
+          "name": "setAuthority",
+          "accounts": {
+            "owned": "{inputs.mint}",
+            "owner": {
+              "signer": true,
+              "address": "{inputs.creator}"
+            }
+          },
+          "data": [
+            {
+              "value": "0600",
+              "encoding": "hex"
+            },
+            {
+              "value": "{inputs.mintAuthority}",
+              "encoding": "borsh"
+            }
+          ]
+        }
+      ],
+      "inputs": {
+        "creator": "instructions.createAccount.accounts.payer",
+        "mint": "instructions.createAccount.accounts.newAccount",
+        "mintRent": "instructions.createAccount.data.lamports",
+        "decimals": "instructions.initializeMint2.data.decimals",
+        "freezeAuthority": "instructions.initializeMint2.data.freezeAuthority",
+        "name": "instructions.initializeTokenMetadata.data.name",
+        "symbol": "instructions.initializeTokenMetadata.data.symbol",
+        "uri": "instructions.initializeTokenMetadata.data.uri",
+        "supply": "instructions.mintToChecked.data.amount"
+      },
       "implements": "chewing.glass/token.create@^3.3",
       "reads": {
         "quote": "chewing.glass/token2022.create.quote@^1.0.1"
@@ -217,202 +336,6 @@
         "rent": "The creator funds the mint with mintRent lamports. The mint grows when the metadata is written, so mintRent must be the rent of its final size: 319 bytes plus the UTF-8 bytes of the name, the symbol and the uri. The rent payer funds the creator's token account."
       },
       "message": "create Token-2022 mint {inputs.mint} with {inputs.decimals} decimals and metadata {inputs.name} ({inputs.symbol}) at {inputs.uri}, mint {inputs.supply} of it to {inputs.creator}, and leave it with mint authority {inputs.mintAuthority}, freeze authority {inputs.freezeAuthority} and metadata update authority {inputs.creator}; mint rent {inputs.mintRent}, total cost up to {inputs.maxCost} SOL",
-      "recipe": {
-        "kind": "static",
-        "accounts": [
-          {
-            "name": "rentPayer",
-            "address": "{payers.rent}",
-            "writable": true,
-            "signer": true
-          },
-          {
-            "name": "creator",
-            "address": "{inputs.creator}",
-            "writable": true,
-            "signer": true
-          },
-          {
-            "name": "mint",
-            "address": "{inputs.mint}",
-            "writable": true,
-            "signer": true
-          },
-          {
-            "name": "systemProgram",
-            "address": "11111111111111111111111111111111"
-          },
-          {
-            "name": "token2022",
-            "address": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
-          },
-          {
-            "name": "creatorTokens",
-            "writable": true,
-            "address": {
-              "ata": {
-                "owner": "{inputs.creator}",
-                "mint": "{inputs.mint}",
-                "tokenProgram": "{accounts.token2022}"
-              }
-            }
-          }
-        ],
-        "instructions": [
-          {
-            "program": "11111111111111111111111111111111",
-            "accounts": [
-              "creator",
-              "mint"
-            ],
-            "data": [
-              {
-                "value": "00000000",
-                "encoding": "hex"
-              },
-              {
-                "value": "{inputs.mintRent}",
-                "encoding": "u64le"
-              },
-              {
-                "value": "ea00000000000000",
-                "encoding": "hex"
-              },
-              {
-                "value": "06ddf6e1ee758fde18425dbce46ccddab61afc4d83b90d27febdf928d8a18bfc",
-                "encoding": "hex"
-              }
-            ]
-          },
-          {
-            "program": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
-            "accounts": [
-              "mint"
-            ],
-            "data": [
-              {
-                "value": "2700",
-                "encoding": "hex"
-              },
-              {
-                "value": "{inputs.creator}",
-                "encoding": "address"
-              },
-              {
-                "value": "{inputs.mint}",
-                "encoding": "address"
-              }
-            ]
-          },
-          {
-            "program": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
-            "accounts": [
-              "mint"
-            ],
-            "data": [
-              {
-                "value": "14",
-                "encoding": "hex"
-              },
-              {
-                "value": "{inputs.decimals}",
-                "encoding": "u8"
-              },
-              {
-                "value": "{inputs.creator}",
-                "encoding": "address"
-              },
-              {
-                "value": "{inputs.freezeAuthority}",
-                "encoding": "borsh"
-              }
-            ]
-          },
-          {
-            "program": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
-            "accounts": [
-              "mint",
-              "creator",
-              "mint",
-              "creator"
-            ],
-            "data": [
-              {
-                "value": "d2e11ea258b84d8d",
-                "encoding": "hex"
-              },
-              {
-                "value": "{inputs.name}",
-                "encoding": "borsh"
-              },
-              {
-                "value": "{inputs.symbol}",
-                "encoding": "borsh"
-              },
-              {
-                "value": "{inputs.uri}",
-                "encoding": "borsh"
-              }
-            ]
-          },
-          {
-            "program": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
-            "accounts": [
-              "rentPayer",
-              "creatorTokens",
-              "creator",
-              "mint",
-              "systemProgram",
-              "token2022"
-            ],
-            "data": [
-              {
-                "value": "01",
-                "encoding": "hex"
-              }
-            ]
-          },
-          {
-            "program": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
-            "accounts": [
-              "mint",
-              "creatorTokens",
-              "creator"
-            ],
-            "data": [
-              {
-                "value": "0e",
-                "encoding": "hex"
-              },
-              {
-                "value": "{inputs.supply}",
-                "encoding": "u64le"
-              },
-              {
-                "value": "{inputs.decimals}",
-                "encoding": "u8"
-              }
-            ]
-          },
-          {
-            "program": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
-            "accounts": [
-              "mint",
-              "creator"
-            ],
-            "data": [
-              {
-                "value": "0600",
-                "encoding": "hex"
-              },
-              {
-                "value": "{inputs.mintAuthority}",
-                "encoding": "borsh"
-              }
-            ]
-          }
-        ]
-      },
       "postConditions": [
         {
           "invokesOnly": [
@@ -499,6 +422,57 @@
       "message": "name, symbol and metadata URI of {inputs.mint} from its Token-2022 metadata extension"
     },
     "mint": {
+      "instructions": [
+        {
+          "label": "createIdempotent",
+          "idl": "associatedToken",
+          "name": "createIdempotent",
+          "accounts": {
+            "funder": "{payers.rent}",
+            "associatedTokenAccount": {
+              "ata": {
+                "owner": "{inputs.to}",
+                "mint": "{inputs.mint}",
+                "tokenProgram": "{accounts.tokenProgram}"
+              }
+            },
+            "tokenProgram": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
+          }
+        },
+        {
+          "label": "mintToChecked",
+          "name": "mintToChecked",
+          "accounts": {
+            "token": {
+              "ata": {
+                "owner": "{inputs.to}",
+                "mint": "{inputs.mint}",
+                "tokenProgram": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
+              }
+            },
+            "mintAuthority": {
+              "signer": true
+            },
+            "mint": "{inputs.mint}"
+          },
+          "data": {
+            "decimals": {
+              "read": {
+                "account": "{accounts.mint}",
+                "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+                "offset": "44",
+                "length": "1"
+              }
+            }
+          }
+        }
+      ],
+      "inputs": {
+        "to": "instructions.createIdempotent.accounts.wallet",
+        "mint": "instructions.createIdempotent.accounts.mint",
+        "authority": "instructions.mintToChecked.accounts.mintAuthority",
+        "amount": "instructions.mintToChecked.data.amount"
+      },
       "implements": "chewing.glass/token.mint@^1.3",
       "applies": [
         {
@@ -513,95 +487,6 @@
         }
       ],
       "message": "mint {inputs.amount} of Token-2022 mint {inputs.mint} to {inputs.to}, signed by its mint authority {inputs.authority}",
-      "recipe": {
-        "kind": "static",
-        "accounts": [
-          {
-            "name": "rentPayer",
-            "address": "{payers.rent}",
-            "writable": true,
-            "signer": true
-          },
-          {
-            "name": "authority",
-            "address": "{inputs.authority}",
-            "signer": true
-          },
-          {
-            "name": "to",
-            "address": "{inputs.to}"
-          },
-          {
-            "name": "mint",
-            "address": "{inputs.mint}",
-            "writable": true
-          },
-          {
-            "name": "systemProgram",
-            "address": "11111111111111111111111111111111"
-          },
-          {
-            "name": "tokenProgram",
-            "address": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
-          },
-          {
-            "name": "destination",
-            "writable": true,
-            "address": {
-              "ata": {
-                "owner": "{inputs.to}",
-                "mint": "{inputs.mint}",
-                "tokenProgram": "{accounts.tokenProgram}"
-              }
-            }
-          }
-        ],
-        "instructions": [
-          {
-            "program": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
-            "accounts": [
-              "rentPayer",
-              "destination",
-              "to",
-              "mint",
-              "systemProgram",
-              "tokenProgram"
-            ],
-            "data": [
-              {
-                "value": "01",
-                "encoding": "hex"
-              }
-            ]
-          },
-          {
-            "program": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
-            "accounts": [
-              "mint",
-              "destination",
-              "authority"
-            ],
-            "data": [
-              {
-                "value": "0e",
-                "encoding": "hex"
-              },
-              {
-                "value": "{inputs.amount}",
-                "encoding": "u64le"
-              },
-              {
-                "read": {
-                  "account": "{accounts.mint}",
-                  "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
-                  "offset": "44",
-                  "length": "1"
-                }
-              }
-            ]
-          }
-        ]
-      },
       "postConditions": [
         {
           "invokesOnly": [
@@ -667,6 +552,90 @@
       ]
     },
     "paymentAll": {
+      "instructions": [
+        {
+          "label": "createIdempotent",
+          "idl": "associatedToken",
+          "name": "createIdempotent",
+          "accounts": {
+            "funder": "{payers.rent}",
+            "associatedTokenAccount": {
+              "ata": {
+                "owner": "{inputs.to}",
+                "mint": "{inputs.mint}",
+                "tokenProgram": "{accounts.tokenProgram}"
+              }
+            },
+            "tokenProgram": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
+          }
+        },
+        {
+          "label": "transferChecked",
+          "name": "transferChecked",
+          "accounts": {
+            "source": {
+              "ata": {
+                "owner": "{inputs.from}",
+                "mint": "{inputs.mint}",
+                "tokenProgram": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
+              }
+            },
+            "destination": {
+              "ata": {
+                "owner": "{inputs.to}",
+                "mint": "{inputs.mint}",
+                "tokenProgram": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
+              }
+            },
+            "authority": {
+              "signer": true
+            },
+            "mint": "{inputs.mint}"
+          },
+          "data": {
+            "amount": {
+              "read": {
+                "account": "{accounts.source}",
+                "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+                "offset": "64",
+                "length": "8"
+              }
+            },
+            "decimals": {
+              "read": {
+                "account": "{accounts.mint}",
+                "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+                "offset": "44",
+                "length": "1"
+              }
+            }
+          }
+        },
+        {
+          "label": "closeAccount",
+          "name": "closeAccount",
+          "accounts": {
+            "account": {
+              "ata": {
+                "owner": "{inputs.from}",
+                "mint": "{inputs.mint}",
+                "tokenProgram": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
+              }
+            },
+            "owner": {
+              "address": "{inputs.from}",
+              "writable": true,
+              "signer": true
+            },
+            "destination": "{inputs.from}"
+          }
+        }
+      ],
+      "inputs": {
+        "to": "instructions.createIdempotent.accounts.wallet",
+        "mint": "instructions.createIdempotent.accounts.mint",
+        "from": "instructions.transferChecked.accounts.authority"
+      },
       "implements": "chewing.glass/token.paymentAll@^1",
       "applies": [
         {
@@ -681,125 +650,6 @@
         }
       ],
       "message": "pay the whole balance of {inputs.mint} from {inputs.from} to {inputs.to}, with at least {inputs.minReceived} credited, then close the source and return its rent to {inputs.from}",
-      "recipe": {
-        "kind": "static",
-        "accounts": [
-          {
-            "name": "rentPayer",
-            "address": "{payers.rent}",
-            "writable": true,
-            "signer": true
-          },
-          {
-            "name": "from",
-            "address": "{inputs.from}",
-            "writable": true,
-            "signer": true
-          },
-          {
-            "name": "to",
-            "address": "{inputs.to}"
-          },
-          {
-            "name": "mint",
-            "address": "{inputs.mint}"
-          },
-          {
-            "name": "systemProgram",
-            "address": "11111111111111111111111111111111"
-          },
-          {
-            "name": "tokenProgram",
-            "address": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
-          },
-          {
-            "name": "source",
-            "writable": true,
-            "address": {
-              "ata": {
-                "owner": "{inputs.from}",
-                "mint": "{inputs.mint}",
-                "tokenProgram": "{accounts.tokenProgram}"
-              }
-            }
-          },
-          {
-            "name": "destination",
-            "writable": true,
-            "address": {
-              "ata": {
-                "owner": "{inputs.to}",
-                "mint": "{inputs.mint}",
-                "tokenProgram": "{accounts.tokenProgram}"
-              }
-            }
-          }
-        ],
-        "instructions": [
-          {
-            "program": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
-            "accounts": [
-              "rentPayer",
-              "destination",
-              "to",
-              "mint",
-              "systemProgram",
-              "tokenProgram"
-            ],
-            "data": [
-              {
-                "value": "01",
-                "encoding": "hex"
-              }
-            ]
-          },
-          {
-            "program": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
-            "accounts": [
-              "source",
-              "mint",
-              "destination",
-              "from"
-            ],
-            "data": [
-              {
-                "value": "0c",
-                "encoding": "hex"
-              },
-              {
-                "read": {
-                  "account": "{accounts.source}",
-                  "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
-                  "offset": "64",
-                  "length": "8"
-                }
-              },
-              {
-                "read": {
-                  "account": "{accounts.mint}",
-                  "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
-                  "offset": "44",
-                  "length": "1"
-                }
-              }
-            ]
-          },
-          {
-            "program": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
-            "accounts": [
-              "source",
-              "from",
-              "from"
-            ],
-            "data": [
-              {
-                "value": "09",
-                "encoding": "hex"
-              }
-            ]
-          }
-        ]
-      },
       "postConditions": [
         {
           "invokesOnly": [
@@ -921,6 +771,90 @@
       ]
     },
     "transferAll": {
+      "instructions": [
+        {
+          "label": "createIdempotent",
+          "idl": "associatedToken",
+          "name": "createIdempotent",
+          "accounts": {
+            "funder": "{payers.rent}",
+            "associatedTokenAccount": {
+              "ata": {
+                "owner": "{inputs.to}",
+                "mint": "{inputs.mint}",
+                "tokenProgram": "{accounts.tokenProgram}"
+              }
+            },
+            "tokenProgram": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
+          }
+        },
+        {
+          "label": "transferChecked",
+          "name": "transferChecked",
+          "accounts": {
+            "source": {
+              "ata": {
+                "owner": "{inputs.from}",
+                "mint": "{inputs.mint}",
+                "tokenProgram": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
+              }
+            },
+            "destination": {
+              "ata": {
+                "owner": "{inputs.to}",
+                "mint": "{inputs.mint}",
+                "tokenProgram": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
+              }
+            },
+            "authority": {
+              "signer": true
+            },
+            "mint": "{inputs.mint}"
+          },
+          "data": {
+            "amount": {
+              "read": {
+                "account": "{accounts.source}",
+                "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+                "offset": "64",
+                "length": "8"
+              }
+            },
+            "decimals": {
+              "read": {
+                "account": "{accounts.mint}",
+                "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+                "offset": "44",
+                "length": "1"
+              }
+            }
+          }
+        },
+        {
+          "label": "closeAccount",
+          "name": "closeAccount",
+          "accounts": {
+            "account": {
+              "ata": {
+                "owner": "{inputs.from}",
+                "mint": "{inputs.mint}",
+                "tokenProgram": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
+              }
+            },
+            "owner": {
+              "address": "{inputs.from}",
+              "writable": true,
+              "signer": true
+            },
+            "destination": "{inputs.from}"
+          }
+        }
+      ],
+      "inputs": {
+        "to": "instructions.createIdempotent.accounts.wallet",
+        "mint": "instructions.createIdempotent.accounts.mint",
+        "from": "instructions.transferChecked.accounts.authority"
+      },
       "implements": "chewing.glass/token.transferAll@^1.1",
       "annotations": {
         "amount": "The transfer reads the whole balance at byte 64 of the account when the plan builds it. verify_intent reads it again when the transaction runs, so a balance that changed in between fails the transaction.",
@@ -935,125 +869,6 @@
         }
       ],
       "message": "send whole balance of Token-2022 mint {inputs.mint} from {inputs.from} to {inputs.to}, then close account of {inputs.from} and return rent to {inputs.from}",
-      "recipe": {
-        "kind": "static",
-        "accounts": [
-          {
-            "name": "rentPayer",
-            "address": "{payers.rent}",
-            "writable": true,
-            "signer": true
-          },
-          {
-            "name": "from",
-            "address": "{inputs.from}",
-            "writable": true,
-            "signer": true
-          },
-          {
-            "name": "to",
-            "address": "{inputs.to}"
-          },
-          {
-            "name": "mint",
-            "address": "{inputs.mint}"
-          },
-          {
-            "name": "systemProgram",
-            "address": "11111111111111111111111111111111"
-          },
-          {
-            "name": "tokenProgram",
-            "address": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
-          },
-          {
-            "name": "source",
-            "writable": true,
-            "address": {
-              "ata": {
-                "owner": "{inputs.from}",
-                "mint": "{inputs.mint}",
-                "tokenProgram": "{accounts.tokenProgram}"
-              }
-            }
-          },
-          {
-            "name": "destination",
-            "writable": true,
-            "address": {
-              "ata": {
-                "owner": "{inputs.to}",
-                "mint": "{inputs.mint}",
-                "tokenProgram": "{accounts.tokenProgram}"
-              }
-            }
-          }
-        ],
-        "instructions": [
-          {
-            "program": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
-            "accounts": [
-              "rentPayer",
-              "destination",
-              "to",
-              "mint",
-              "systemProgram",
-              "tokenProgram"
-            ],
-            "data": [
-              {
-                "value": "01",
-                "encoding": "hex"
-              }
-            ]
-          },
-          {
-            "program": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
-            "accounts": [
-              "source",
-              "mint",
-              "destination",
-              "from"
-            ],
-            "data": [
-              {
-                "value": "0c",
-                "encoding": "hex"
-              },
-              {
-                "read": {
-                  "account": "{accounts.source}",
-                  "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
-                  "offset": "64",
-                  "length": "8"
-                }
-              },
-              {
-                "read": {
-                  "account": "{accounts.mint}",
-                  "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
-                  "offset": "44",
-                  "length": "1"
-                }
-              }
-            ]
-          },
-          {
-            "program": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
-            "accounts": [
-              "source",
-              "from",
-              "from"
-            ],
-            "data": [
-              {
-                "value": "09",
-                "encoding": "hex"
-              }
-            ]
-          }
-        ]
-      },
       "postConditions": [
         {
           "invokesOnly": [
@@ -1064,6 +879,90 @@
       ]
     },
     "transferAll.withTransferFee": {
+      "instructions": [
+        {
+          "label": "createIdempotent",
+          "idl": "associatedToken",
+          "name": "createIdempotent",
+          "accounts": {
+            "funder": "{payers.rent}",
+            "associatedTokenAccount": {
+              "ata": {
+                "owner": "{inputs.to}",
+                "mint": "{inputs.mint}",
+                "tokenProgram": "{accounts.tokenProgram}"
+              }
+            },
+            "tokenProgram": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
+          }
+        },
+        {
+          "label": "transferChecked",
+          "name": "transferChecked",
+          "accounts": {
+            "source": {
+              "ata": {
+                "owner": "{inputs.from}",
+                "mint": "{inputs.mint}",
+                "tokenProgram": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
+              }
+            },
+            "destination": {
+              "ata": {
+                "owner": "{inputs.to}",
+                "mint": "{inputs.mint}",
+                "tokenProgram": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
+              }
+            },
+            "authority": {
+              "signer": true
+            },
+            "mint": "{inputs.mint}"
+          },
+          "data": {
+            "amount": {
+              "read": {
+                "account": "{accounts.source}",
+                "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+                "offset": "64",
+                "length": "8"
+              }
+            },
+            "decimals": {
+              "read": {
+                "account": "{accounts.mint}",
+                "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+                "offset": "44",
+                "length": "1"
+              }
+            }
+          }
+        },
+        {
+          "label": "closeAccount",
+          "name": "closeAccount",
+          "accounts": {
+            "account": {
+              "ata": {
+                "owner": "{inputs.from}",
+                "mint": "{inputs.mint}",
+                "tokenProgram": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
+              }
+            },
+            "owner": {
+              "address": "{inputs.from}",
+              "writable": true,
+              "signer": true
+            },
+            "destination": "{inputs.from}"
+          }
+        }
+      ],
+      "inputs": {
+        "to": "instructions.createIdempotent.accounts.wallet",
+        "mint": "instructions.createIdempotent.accounts.mint",
+        "from": "instructions.transferChecked.accounts.authority"
+      },
       "implements": "chewing.glass/token.transferAll@^1.1",
       "annotations": {
         "amount": "The transfer reads the whole balance at byte 64 of the account when the plan builds it. verify_intent reads it again when the transaction runs, so a balance that changed in between fails the transaction.",
@@ -1078,125 +977,6 @@
         }
       ],
       "message": "send whole balance of Token-2022 mint {inputs.mint} from {inputs.from} to {inputs.to}, less transfer fee that mint withholds, then close account of {inputs.from} and return rent to {inputs.from}",
-      "recipe": {
-        "kind": "static",
-        "accounts": [
-          {
-            "name": "rentPayer",
-            "address": "{payers.rent}",
-            "writable": true,
-            "signer": true
-          },
-          {
-            "name": "from",
-            "address": "{inputs.from}",
-            "writable": true,
-            "signer": true
-          },
-          {
-            "name": "to",
-            "address": "{inputs.to}"
-          },
-          {
-            "name": "mint",
-            "address": "{inputs.mint}"
-          },
-          {
-            "name": "systemProgram",
-            "address": "11111111111111111111111111111111"
-          },
-          {
-            "name": "tokenProgram",
-            "address": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
-          },
-          {
-            "name": "source",
-            "writable": true,
-            "address": {
-              "ata": {
-                "owner": "{inputs.from}",
-                "mint": "{inputs.mint}",
-                "tokenProgram": "{accounts.tokenProgram}"
-              }
-            }
-          },
-          {
-            "name": "destination",
-            "writable": true,
-            "address": {
-              "ata": {
-                "owner": "{inputs.to}",
-                "mint": "{inputs.mint}",
-                "tokenProgram": "{accounts.tokenProgram}"
-              }
-            }
-          }
-        ],
-        "instructions": [
-          {
-            "program": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
-            "accounts": [
-              "rentPayer",
-              "destination",
-              "to",
-              "mint",
-              "systemProgram",
-              "tokenProgram"
-            ],
-            "data": [
-              {
-                "value": "01",
-                "encoding": "hex"
-              }
-            ]
-          },
-          {
-            "program": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
-            "accounts": [
-              "source",
-              "mint",
-              "destination",
-              "from"
-            ],
-            "data": [
-              {
-                "value": "0c",
-                "encoding": "hex"
-              },
-              {
-                "read": {
-                  "account": "{accounts.source}",
-                  "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
-                  "offset": "64",
-                  "length": "8"
-                }
-              },
-              {
-                "read": {
-                  "account": "{accounts.mint}",
-                  "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
-                  "offset": "44",
-                  "length": "1"
-                }
-              }
-            ]
-          },
-          {
-            "program": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
-            "accounts": [
-              "source",
-              "from",
-              "from"
-            ],
-            "data": [
-              {
-                "value": "09",
-                "encoding": "hex"
-              }
-            ]
-          }
-        ]
-      },
       "postConditions": [
         {
           "invokesOnly": [

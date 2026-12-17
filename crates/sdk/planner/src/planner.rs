@@ -524,7 +524,7 @@ mod tests {
         assert_eq!(
             plan.message,
             format!(
-                "chewing.glass/splToken.transfer@1.0.4\n\ntransfer 100 {USDC} from {FROM} to {TO}\n\nChecked: none (simulation only)\nRent: up to 0.00203928 SOL from {FEE_PAYER}\n\nFee: 0.000015 SOL from \
+                "chewing.glass/splToken.transfer@1.0.5\n\ntransfer 100 {USDC} from {FROM} to {TO}\n\nChecked: none (simulation only)\nRent: up to 0.00203928 SOL from {FEE_PAYER}\n\nFee: 0.000015 SOL from \
                  {FEE_PAYER}\nNetwork: Mainnet"
             )
         );

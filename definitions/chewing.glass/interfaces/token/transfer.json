@@ -11,7 +11,7 @@
       "chewing.glass/system.token.transfer": ["1.0.3"],
       "chewing.glass/system.token.transfer.memo": ["1.0.3"],
       "chewing.glass/splToken.transfer.memo": ["1.0.4"],
-      "chewing.glass/splToken.transfer": ["1.0.4"],
+      "chewing.glass/splToken.transfer": ["1.0.5"],
       "chewing.glass/token2022.transfer": ["1.1.2"],
       "chewing.glass/token2022.transfer.withTransferFee": ["1.0.2"],
       "chewing.glass/privacyRings.token.transfer": ["1.1.2"]

@@ -2,13 +2,13 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/token2022.transferAll",
-  "version": "1.1.2",
+  "version": "1.1.3",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/token.transferAll@^1.1",
   "annotations": {
     "amount": "The transfer reads the whole balance at byte 64 of the account when the plan builds it. verify_intent reads it again when the transaction runs, so a balance that changed in between fails the transaction.",
     "extensions": "A Token-2022 mint with a transfer hook needs accounts that a static recipe cannot name, so its transfer fails. A mint with a transfer fee config takes token2022.transferAll.withTransferFee."
   },
+  "implements": "chewing.glass/token.transferAll@^1.1",
   "applies": [
     {
       "account": "{inputs.mint}",
@@ -22,16 +22,21 @@
     "kind": "static",
     "accounts": [
       {
-        "name": "rentPayer",
+        "name": "funder",
         "address": "{payers.rent}",
         "writable": true,
         "signer": true
       },
       {
-        "name": "from",
-        "address": "{inputs.from}",
+        "name": "associatedTokenAccount",
         "writable": true,
-        "signer": true
+        "address": {
+          "ata": {
+            "owner": "{inputs.to}",
+            "mint": "{inputs.mint}",
+            "tokenProgram": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
+          }
+        }
       },
       {
         "name": "to",
@@ -56,28 +61,23 @@
           "ata": {
             "owner": "{inputs.from}",
             "mint": "{inputs.mint}",
-            "tokenProgram": "{accounts.tokenProgram}"
+            "tokenProgram": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
           }
         }
       },
       {
-        "name": "destination",
+        "name": "from",
+        "address": "{inputs.from}",
         "writable": true,
-        "address": {
-          "ata": {
-            "owner": "{inputs.to}",
-            "mint": "{inputs.mint}",
-            "tokenProgram": "{accounts.tokenProgram}"
-          }
-        }
+        "signer": true
       }
     ],
     "instructions": [
       {
         "program": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
         "accounts": [
-          "rentPayer",
-          "destination",
+          "funder",
+          "associatedTokenAccount",
           "to",
           "mint",
           "systemProgram",
@@ -95,7 +95,7 @@
         "accounts": [
           "source",
           "mint",
-          "destination",
+          "associatedTokenAccount",
           "from"
         ],
         "data": [

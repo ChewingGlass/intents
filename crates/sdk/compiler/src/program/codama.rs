@@ -189,11 +189,14 @@ fn struct_field(field: &codama_nodes::StructFieldTypeNode, prefix: &str, node: &
                     (ValueNode::Integer(value), FieldType::Integer(encoding)) => {
                         integer_bytes(&value.value.to_string(), encoding)
                     }
+                    (ValueNode::Bytes(_), _) if matches!(other, TypeNode::Bytes(_)) => constant_bytes(value),
                     _ => None,
                 });
 
             match constant {
-                Some(None) => vec![unsupported_field(Refusal::builder(&node, "a constant that is not an integer"))],
+                Some(None) => {
+                    vec![unsupported_field(Refusal::builder(&node, "a constant that is not an integer or hex bytes"))]
+                }
                 Some(bytes) => vec![DataField { path, field_type, constant: bytes }],
                 None => vec![DataField { path, field_type, constant: None }],
             }

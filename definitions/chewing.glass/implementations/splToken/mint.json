@@ -2,11 +2,15 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/splToken.mint",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/token.mint@^1.3",
   "applies": [
-    { "value": "{inputs.mint}", "notEquals": "11111111111111111111111111111111", "message": "SOL cannot be minted" },
+    {
+      "value": "{inputs.mint}",
+      "notEquals": "11111111111111111111111111111111",
+      "message": "SOL cannot be minted"
+    },
     {
       "account": "{inputs.mint}",
       "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
@@ -18,15 +22,21 @@
     "kind": "static",
     "accounts": [
       {
-        "name": "rentPayer",
+        "name": "funder",
         "address": "{payers.rent}",
         "writable": true,
         "signer": true
       },
       {
-        "name": "authority",
-        "address": "{inputs.authority}",
-        "signer": true
+        "name": "associatedTokenAccount",
+        "writable": true,
+        "address": {
+          "ata": {
+            "owner": "{inputs.to}",
+            "mint": "{inputs.mint}",
+            "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+          }
+        }
       },
       {
         "name": "to",
@@ -46,23 +56,17 @@
         "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
       },
       {
-        "name": "destination",
-        "writable": true,
-        "address": {
-          "ata": {
-            "owner": "{inputs.to}",
-            "mint": "{inputs.mint}",
-            "tokenProgram": "{accounts.tokenProgram}"
-          }
-        }
+        "name": "authority",
+        "address": "{inputs.authority}",
+        "signer": true
       }
     ],
     "instructions": [
       {
         "program": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
         "accounts": [
-          "rentPayer",
-          "destination",
+          "funder",
+          "associatedTokenAccount",
           "to",
           "mint",
           "systemProgram",
@@ -79,7 +83,7 @@
         "program": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
         "accounts": [
           "mint",
-          "destination",
+          "associatedTokenAccount",
           "authority"
         ],
         "data": [

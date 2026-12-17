@@ -2,85 +2,205 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/token2022.create",
-  "version": "3.1.6",
+  "version": "3.1.7",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/token.create@^3.3",
-  "reads": { "quote": "chewing.glass/token2022.create.quote@^1.0.1" },
   "annotations": {
     "release": "Token-2022 with the metadata pointer and token metadata extensions, as spl-token-2022 and spl-token-metadata-interface state them.",
     "rent": "The creator funds the mint with mintRent lamports. The mint grows when the metadata is written, so mintRent must be the rent of its final size: 319 bytes plus the UTF-8 bytes of the name, the symbol and the uri. The rent payer funds the creator's token account."
+  },
+  "implements": "chewing.glass/token.create@^3.3",
+  "reads": {
+    "quote": "chewing.glass/token2022.create.quote@^1.0.1"
   },
   "message": "create Token-2022 mint {inputs.mint} with {inputs.decimals} decimals and metadata {inputs.name} ({inputs.symbol}) at {inputs.uri}, mint {inputs.supply} of it to {inputs.creator}, and leave it with mint authority {inputs.mintAuthority}, freeze authority {inputs.freezeAuthority} and metadata update authority {inputs.creator}; mint rent {inputs.mintRent}, total cost up to {inputs.maxCost} SOL",
   "recipe": {
     "kind": "static",
     "accounts": [
-      { "name": "rentPayer", "address": "{payers.rent}", "writable": true, "signer": true },
-      { "name": "creator", "address": "{inputs.creator}", "writable": true, "signer": true },
-      { "name": "mint", "address": "{inputs.mint}", "writable": true, "signer": true },
-      { "name": "systemProgram", "address": "11111111111111111111111111111111" },
-      { "name": "token2022", "address": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb" },
-      { "name": "creatorTokens", "writable": true, "address": { "ata": { "owner": "{inputs.creator}", "mint": "{inputs.mint}", "tokenProgram": "{accounts.token2022}" } } }
+      {
+        "name": "creator",
+        "address": "{inputs.creator}",
+        "writable": true,
+        "signer": true
+      },
+      {
+        "name": "mint",
+        "address": "{inputs.mint}",
+        "writable": true,
+        "signer": true
+      },
+      {
+        "name": "funder",
+        "address": "{payers.rent}",
+        "writable": true,
+        "signer": true
+      },
+      {
+        "name": "associatedTokenAccount",
+        "writable": true,
+        "address": {
+          "ata": {
+            "owner": "{inputs.creator}",
+            "mint": "{inputs.mint}",
+            "tokenProgram": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
+          }
+        }
+      },
+      {
+        "name": "systemProgram",
+        "address": "11111111111111111111111111111111"
+      },
+      {
+        "name": "tokenProgram",
+        "address": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
+      }
     ],
     "instructions": [
       {
         "program": "11111111111111111111111111111111",
-        "accounts": ["creator", "mint"],
+        "accounts": [
+          "creator",
+          "mint"
+        ],
         "data": [
-          { "value": "00000000", "encoding": "hex" },
-          { "value": "{inputs.mintRent}", "encoding": "u64le" },
-          { "value": "ea00000000000000", "encoding": "hex" },
-          { "value": "06ddf6e1ee758fde18425dbce46ccddab61afc4d83b90d27febdf928d8a18bfc", "encoding": "hex" }
+          {
+            "value": "00000000",
+            "encoding": "hex"
+          },
+          {
+            "value": "{inputs.mintRent}",
+            "encoding": "u64le"
+          },
+          {
+            "value": "ea0000000000000006ddf6e1ee758fde18425dbce46ccddab61afc4d83b90d27febdf928d8a18bfc",
+            "encoding": "hex"
+          }
         ]
       },
       {
         "program": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
-        "accounts": ["mint"],
+        "accounts": [
+          "mint"
+        ],
         "data": [
-          { "value": "2700", "encoding": "hex" },
-          { "value": "{inputs.creator}", "encoding": "address" },
-          { "value": "{inputs.mint}", "encoding": "address" }
+          {
+            "value": "2700",
+            "encoding": "hex"
+          },
+          {
+            "value": "{inputs.creator}",
+            "encoding": "address"
+          },
+          {
+            "value": "{inputs.mint}",
+            "encoding": "address"
+          }
         ]
       },
       {
         "program": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
-        "accounts": ["mint"],
+        "accounts": [
+          "mint"
+        ],
         "data": [
-          { "value": "14", "encoding": "hex" },
-          { "value": "{inputs.decimals}", "encoding": "u8" },
-          { "value": "{inputs.creator}", "encoding": "address" },
-          { "value": "{inputs.freezeAuthority}", "encoding": "borsh" }
+          {
+            "value": "14",
+            "encoding": "hex"
+          },
+          {
+            "value": "{inputs.decimals}",
+            "encoding": "u8"
+          },
+          {
+            "value": "{inputs.creator}",
+            "encoding": "address"
+          },
+          {
+            "value": "{inputs.freezeAuthority}",
+            "encoding": "borsh"
+          }
         ]
       },
       {
         "program": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
-        "accounts": ["mint", "creator", "mint", "creator"],
+        "accounts": [
+          "mint",
+          "creator",
+          "mint",
+          "creator"
+        ],
         "data": [
-          { "value": "d2e11ea258b84d8d", "encoding": "hex" },
-          { "value": "{inputs.name}", "encoding": "borsh" },
-          { "value": "{inputs.symbol}", "encoding": "borsh" },
-          { "value": "{inputs.uri}", "encoding": "borsh" }
+          {
+            "value": "d2e11ea258b84d8d",
+            "encoding": "hex"
+          },
+          {
+            "value": "{inputs.name}",
+            "encoding": "borsh"
+          },
+          {
+            "value": "{inputs.symbol}",
+            "encoding": "borsh"
+          },
+          {
+            "value": "{inputs.uri}",
+            "encoding": "borsh"
+          }
         ]
       },
       {
         "program": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
-        "accounts": ["rentPayer", "creatorTokens", "creator", "mint", "systemProgram", "token2022"],
-        "data": [{ "value": "01", "encoding": "hex" }]
-      },
-      {
-        "program": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
-        "accounts": ["mint", "creatorTokens", "creator"],
+        "accounts": [
+          "funder",
+          "associatedTokenAccount",
+          "creator",
+          "mint",
+          "systemProgram",
+          "tokenProgram"
+        ],
         "data": [
-          { "value": "0e", "encoding": "hex" },
-          { "value": "{inputs.supply}", "encoding": "u64le" },
-          { "value": "{inputs.decimals}", "encoding": "u8" }
+          {
+            "value": "01",
+            "encoding": "hex"
+          }
         ]
       },
       {
         "program": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
-        "accounts": ["mint", "creator"],
+        "accounts": [
+          "mint",
+          "associatedTokenAccount",
+          "creator"
+        ],
         "data": [
-          { "value": "0600", "encoding": "hex" },
-          { "value": "{inputs.mintAuthority}", "encoding": "borsh" }
+          {
+            "value": "0e",
+            "encoding": "hex"
+          },
+          {
+            "value": "{inputs.supply}",
+            "encoding": "u64le"
+          },
+          {
+            "value": "{inputs.decimals}",
+            "encoding": "u8"
+          }
+        ]
+      },
+      {
+        "program": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+        "accounts": [
+          "mint",
+          "creator"
+        ],
+        "data": [
+          {
+            "value": "0600",
+            "encoding": "hex"
+          },
+          {
+            "value": "{inputs.mintAuthority}",
+            "encoding": "borsh"
+          }
         ]
       }
     ]
