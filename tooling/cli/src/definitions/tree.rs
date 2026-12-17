@@ -283,7 +283,7 @@ enum Place {
     Lock {
         organization: String,
     },
-    /// A file that a program file reads: an IDL, or the origin of a vendored IDL.
+    /// A file that a program file reads: an IDL, an include, or the origin of a vendored IDL.
     SourceSupport,
     Organization {
         organization: String,

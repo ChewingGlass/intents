@@ -1,0 +1,17 @@
+{
+  "id": "chewing.glass/intents.registry.setDefinitionPauseAuthority",
+  "version": "2.0.0",
+  "implements": "chewing.glass/registry.setDefinitionPauseAuthority@^2",
+  "message": "set definition pause authority to {inputs.newPauseAuthority} as definition pause admin {inputs.pauseAdmin}",
+  "postConditions": [
+    {
+      "invokesOnly": [
+        "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky"
+      ]
+    }
+  ],
+  "inputs": {
+    "pauseAdmin": "accounts.pause_admin",
+    "newPauseAuthority": "data.new_pause_authority"
+  }
+}

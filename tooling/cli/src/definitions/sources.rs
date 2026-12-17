@@ -95,10 +95,7 @@ pub struct Resolved {
 /// entry can bind an interface's optional inputs.
 pub fn resolve_sources(root: &Path, sources: &Sources, interfaces: &[&Definition]) -> Resolved {
     let mut reports = Vec::new();
-    let groups = sources
-        .groups
-        .iter()
-        .filter_map(|path| resolved(path, &mut reports, |group| resolve_interface_group(group.text)));
+    let groups = sources.groups.iter().filter_map(|path| resolved(path, &mut reports, resolve_interface_group));
     let group_documents: Vec<ResolvedDocument> = groups.flatten().collect();
 
     let mut catalog = Catalog::default();

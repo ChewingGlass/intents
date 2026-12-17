@@ -3,6 +3,7 @@
 //! value, in the style of `rustc`.
 
 use std::fmt::Write as _;
+use std::path::PathBuf;
 
 use crate::spans::{Span, SpanIndex};
 
@@ -196,8 +197,16 @@ pub struct Diagnostic {
     pub message: String,
     pub help: Option<String>,
     pub remedy: Option<Remedy>,
+    pub elsewhere: Option<Box<Elsewhere>>,
+}
+
+/// Where a finding sits beyond the pointer in the report's own file.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Elsewhere {
+    /// The file of the pointer, such as an included file.
+    pub file: Option<PathBuf>,
     /// The IDL node that the finding is about, such as `[instructionNode]close.data.amount`.
-    pub idl_node: Option<Box<str>>,
+    pub node: Option<String>,
 }
 
 impl Diagnostic {
@@ -210,7 +219,7 @@ impl Diagnostic {
             message: message.into(),
             help: None,
             remedy: None,
-            idl_node: None,
+            elsewhere: None,
         }
     }
 
@@ -235,8 +244,25 @@ impl Diagnostic {
     }
 
     pub fn at_node(mut self, node: impl Into<String>) -> Self {
-        self.idl_node = Some(node.into().into_boxed_str());
+        self.elsewhere.get_or_insert_default().node = Some(node.into());
         self
+    }
+
+    /// The finding in `file`, unless it already names a file.
+    pub fn in_file(mut self, file: Option<PathBuf>) -> Self {
+        if self.file().is_none() && file.is_some() {
+            self.elsewhere.get_or_insert_default().file = file;
+        }
+
+        self
+    }
+
+    pub fn file(&self) -> Option<&std::path::Path> {
+        self.elsewhere.as_ref()?.file.as_deref()
+    }
+
+    pub fn idl_node(&self) -> Option<&str> {
+        self.elsewhere.as_ref()?.node.as_deref()
     }
 
     /// The remedy's text, or else the help.
@@ -298,7 +324,13 @@ impl Report {
         }
 
         for diagnostic in &self.diagnostics {
-            render_one(&mut out, diagnostic, path, text, &index);
+            match diagnostic.file() {
+                Some(file) => {
+                    let text = std::fs::read_to_string(file).unwrap_or_default();
+                    render_one(&mut out, diagnostic, &file.display().to_string(), &text, &SpanIndex::build(&text));
+                }
+                None => render_one(&mut out, diagnostic, path, text, &index),
+            }
         }
 
         out
@@ -350,7 +382,7 @@ fn render_one(out: &mut String, diagnostic: &Diagnostic, path: &str, text: &str,
     let pointer = if diagnostic.pointer.is_empty() { "/" } else { diagnostic.pointer.as_str() };
     let _ = writeln!(out, "   = at {pointer}");
 
-    if let Some(node) = &diagnostic.idl_node {
+    if let Some(node) = diagnostic.idl_node() {
         let _ = writeln!(out, "   = idl: {node}");
     }
 

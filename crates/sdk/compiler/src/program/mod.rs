@@ -27,6 +27,7 @@ mod generated;
 mod group;
 mod idl;
 mod idls;
+mod include;
 mod lower;
 mod message;
 mod shrink;
@@ -36,7 +37,7 @@ mod tests;
 #[cfg(test)]
 mod tool_tests;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value};
 
@@ -50,6 +51,8 @@ pub use group::resolve_interface_group;
 use idl::Idl;
 use idls::Idls;
 pub use idls::{idl_texts, IdlTexts};
+pub use include::Origin;
+use include::{Includes, RawEntry};
 use lower::{Lowered, Lowering};
 pub use shrink::{shrink, ShrinkTarget, Shrunk};
 pub use stub::{stubs, Stub, Stubs, STUB_PREFIX};
@@ -95,6 +98,7 @@ pub(crate) struct Binding {
 /// One entry of the `instructions` map, as the resolver reads it.
 pub(crate) struct Entry {
     pub pointer: String,
+    pub file: Option<PathBuf>,
     /// The key of the entry, which names the document.
     pub key: String,
     /// The IDL instruction that the entry calls.
@@ -116,13 +120,16 @@ pub(crate) struct Entry {
 impl Entry {
     /// An entry with a `recipe`, whose keys all pass to the implementation unread.
     fn explicit(raw: &RawEntry) -> Self {
-        Self { pointer: raw.pointer.clone(), passed: raw.object.clone(), ..Self::empty(&raw.key) }
+        let Origin { file, pointer } = raw.origin.clone();
+
+        Self { pointer, file, passed: raw.object.clone(), ..Self::empty(&raw.key) }
     }
 
     /// An entry of `instruction` that writes nothing.
     fn empty(instruction: &str) -> Self {
         Self {
             pointer: String::new(),
+            file: None,
             key: instruction.to_owned(),
             instruction: instruction.to_owned(),
             builder: false,
@@ -156,40 +163,6 @@ struct ProgramEntry {
     standalone: bool,
 }
 
-/// One object of a map, with the key that holds it. A key can hold a list of objects.
-pub(crate) struct RawEntry {
-    pub key: String,
-    pub object: Map<String, Value>,
-    pub pointer: String,
-}
-
-/// The objects of every entry of `map`, in the order of the map.
-pub(crate) fn raw_entries(map: &Value, pointer: &str, sink: &mut Sink) -> Vec<RawEntry> {
-    let Some(object) = map.as_object() else {
-        sink.push(Diagnostic::new(Code::WrongType, pointer, "expected an object"));
-        return Vec::new();
-    };
-
-    let objects = object.iter().flat_map(|(key, value)| {
-        let pointer = format!("{pointer}/{key}");
-        let listed = value.as_array().map(|list| {
-            list.iter().enumerate().map(|(at, value)| (key, value, format!("{pointer}/{at}"))).collect::<Vec<_>>()
-        });
-
-        listed.unwrap_or_else(|| vec![(key, value, pointer)])
-    });
-
-    objects
-        .filter_map(|(key, value, pointer)| match value.as_object() {
-            Some(object) => Some(RawEntry { key: key.clone(), object: object.clone(), pointer }),
-            None => {
-                sink.push(Diagnostic::new(Code::WrongType, &pointer, "expected an object or a list of objects"));
-                None
-            }
-        })
-        .collect()
-}
-
 /// The documents of a program file: generated interfaces, then implementations.
 #[derive(Debug)]
 pub struct CompiledProgram {
@@ -201,8 +174,7 @@ pub struct CompiledProgram {
 #[derive(Debug)]
 pub struct ResolvedDocument {
     pub value: Value,
-    /// The pointer of the entry in the program file.
-    pub pointer: String,
+    pub origin: Origin,
     /// The keys that the entry wrote. A finding below one of them keeps its pointer below the entry.
     pub written: Vec<String>,
 }
@@ -214,10 +186,10 @@ impl ResolvedDocument {
             let key = diagnostic.pointer.split('/').nth(1).unwrap_or_default();
             let written = self.written.iter().any(|written| written == key);
             let pointer = match written {
-                true => format!("{}{}", self.pointer, diagnostic.pointer),
-                false => self.pointer.clone(),
+                true => format!("{}{}", self.origin.pointer, diagnostic.pointer),
+                false => self.origin.pointer.clone(),
             };
-            let located = Diagnostic { pointer, ..diagnostic };
+            let located = Diagnostic { pointer, ..diagnostic }.in_file(self.origin.file.clone());
 
             match !written && key == "message" {
                 true => located.at_node("the display text of the IDL"),
@@ -236,9 +208,26 @@ struct Resolved {
 }
 
 impl Catalog {
-    /// Resolves every entry of a program file against `idl`, and compiles each document.
+    /// Resolves every entry of a program file against `idl`, and compiles each document. The text has
+    /// no path, so an include is refused.
     pub fn compile_program(&mut self, program: &str, idl: Option<&str>) -> Result<CompiledProgram, Report> {
-        let documents = resolve_program(ProgramText { text: program, path: None }, &IdlTexts::main(idl), self)?;
+        self.compile_resolved(ProgramText { text: program, path: None }, &IdlTexts::main(idl))
+    }
+
+    /// Reads the program file at `path`, its includes and its IDLs, and compiles each document.
+    pub fn compile_program_file(&mut self, path: &Path) -> Result<CompiledProgram, Report> {
+        let unreadable = |error: std::io::Error| Report {
+            diagnostics: vec![Diagnostic::new(Code::InvalidJson, "", format!("{}: {error}", path.display()))],
+            syntax: None,
+        };
+        let text = std::fs::read_to_string(path).map_err(unreadable)?;
+        let program = ProgramText { text: &text, path: Some(path) };
+
+        self.compile_resolved(program, &idl_texts(program)?)
+    }
+
+    fn compile_resolved(&mut self, program: ProgramText<'_>, idls: &IdlTexts) -> Result<CompiledProgram, Report> {
+        let documents = resolve_program(program, idls, self)?;
         let (interfaces, implementations): (Vec<_>, Vec<_>) =
             documents.iter().partition(|document| document.value.get("kind").is_some_and(|kind| kind == "interface"));
 
@@ -261,7 +250,8 @@ impl Catalog {
     }
 }
 
-/// A program file's text, and its path when it was read from disk. `idl.path` resolves from the path.
+/// A program file's text, and its path when it was read from disk. Includes and IDLs resolve from the
+/// path.
 #[derive(Clone, Copy)]
 pub struct ProgramText<'t> {
     pub text: &'t str,
@@ -277,13 +267,18 @@ pub fn resolve_program(
     let value = parse_json(program.text)?;
     let mut sink = Sink::default();
     let idls = Idls::parse(idls, &value, &mut sink);
-    let documents = read_file(&value, &mut sink).map(|file| {
+    let documents = read_file(&value, program.path, &mut sink).map(|file| {
         file.entries
             .iter()
             .flat_map(|entry| {
-                read_entry(entry, catalog, &mut sink)
-                    .and_then(|read| resolve_entry(&file, read, &idls, &mut sink))
-                    .unwrap_or_default()
+                let mut entry_sink = Sink::default();
+                let resolved = read_entry(entry, catalog, &mut entry_sink)
+                    .and_then(|read| resolve_entry(&file, read, &idls, &mut entry_sink));
+                entry_sink
+                    .into_diagnostics()
+                    .into_iter()
+                    .for_each(|finding| sink.push(finding.in_file(entry.raw.origin.file.clone())));
+                resolved.unwrap_or_default()
             })
             .collect::<Vec<_>>()
     });
@@ -291,7 +286,7 @@ pub fn resolve_program(
     sink.into_result(documents)
 }
 
-fn read_file<'v>(value: &'v Value, sink: &mut Sink) -> Option<ProgramFile<'v>> {
+fn read_file<'v>(value: &'v Value, path: Option<&Path>, sink: &mut Sink) -> Option<ProgramFile<'v>> {
     let string = |key: &str| value.get(key).and_then(Value::as_str);
     let missing = ["organization", "programName", "cluster"].into_iter().find(|key| value.get(key).is_none());
 
@@ -300,11 +295,13 @@ fn read_file<'v>(value: &'v Value, sink: &mut Sink) -> Option<ProgramFile<'v>> {
         return None;
     }
 
+    let mut includes = Includes::new(path, sink);
     let entries = [("instructions", false), ("implementations", true)]
         .into_iter()
         .filter_map(|(key, standalone)| Some((value.get(key)?, key, standalone)))
         .flat_map(|(map, key, standalone)| {
-            raw_entries(map, &format!("/{key}"), sink).into_iter().map(move |raw| ProgramEntry { raw, standalone })
+            let origin = Origin { file: path.map(Path::to_path_buf), pointer: format!("/{key}") };
+            includes.entries(map, &origin).into_iter().map(move |raw| ProgramEntry { raw, standalone })
         })
         .collect();
 
@@ -317,7 +314,8 @@ fn read_file<'v>(value: &'v Value, sink: &mut Sink) -> Option<ProgramFile<'v>> {
 }
 
 fn read_entry(entry: &ProgramEntry, catalog: &Catalog, sink: &mut Sink) -> Option<Entry> {
-    let RawEntry { key, object: raw, pointer } = &entry.raw;
+    let RawEntry { key, object: raw, origin } = &entry.raw;
+    let pointer = &origin.pointer;
     let builder = raw.get("builder").and_then(Value::as_str);
     let named_instruction = raw.get("instruction").and_then(Value::as_str);
 
@@ -365,6 +363,7 @@ fn read_entry(entry: &ProgramEntry, catalog: &Catalog, sink: &mut Sink) -> Optio
 
     Some(Entry {
         pointer: pointer.clone(),
+        file: origin.file.clone(),
         key: key.clone(),
         instruction: builder.or(named_instruction).unwrap_or(key).to_owned(),
         builder: builder.is_some(),
@@ -429,7 +428,7 @@ fn resolve_entry(
         words,
     };
     let interface = generated::interface(&parts, &inputs, &written);
-    let interface = ResolvedDocument { value: interface, pointer: implementation.pointer.clone(), written: Vec::new() };
+    let interface = ResolvedDocument { value: interface, origin: implementation.origin.clone(), written: Vec::new() };
 
     Some(vec![interface, implementation])
 }
@@ -484,7 +483,7 @@ fn implementation(
 
     Some(ResolvedDocument {
         value: Value::Object(ordered),
-        pointer: entry.pointer.clone(),
+        origin: Origin { file: entry.file.clone(), pointer: entry.pointer.clone() },
         written: entry.passed.keys().cloned().collect(),
     })
 }

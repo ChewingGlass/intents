@@ -82,7 +82,7 @@ pub use interface::CompiledInterface;
 pub use plan::{CompiledPlan, PlanOutput, PlanPayers, DEFAULT_VALID_FOR_SECONDS};
 pub use program::{
     idl_texts, planned_instructions, resolve_interface_group, resolve_program, shrink, stubs, CompiledProgram,
-    IdlTexts, ProgramText, ResolvedDocument, ShrinkTarget, Shrunk, Stub, Stubs, STUB_PREFIX,
+    IdlTexts, Origin, ProgramText, ResolvedDocument, ShrinkTarget, Shrunk, Stub, Stubs, STUB_PREFIX,
 };
 pub use published::PublishedError;
 pub use scope::Field;
