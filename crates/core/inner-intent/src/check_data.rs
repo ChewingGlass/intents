@@ -53,7 +53,7 @@ impl<'a> CheckData<'a> {
             rent_cap_lamports: layout.rent_cap_lamports(),
             expires_at: layout.expires_at(),
             chain_len: usize::from(chain_len),
-            guarded: usize::from(layout.guarded()),
+            guarded: layout.guarded().count(),
             instructions,
             book: labels.map(|labels| labels.book.0),
         })

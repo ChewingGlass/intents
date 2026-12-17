@@ -9,7 +9,7 @@ use intents_planner::{
     AccountMeta, IndexedInstructionsWriter, Instruction, Plan, PlannedLabels, SignerInput, SignerRole,
 };
 use intents_registry_client::{borsh_bytes, instruction_discriminator};
-use intents_spec::invocation::verify_args::VerifyArgsView;
+use intents_spec::invocation::verify_args::{AccountCount, VerifyArgsView};
 use intents_spec::{AccountRole, Address, END_INTENT, REGISTRY_PROGRAM};
 
 use crate::text;
@@ -127,7 +127,7 @@ impl CheckCall {
         let output_intent_start = tail.len().checked_sub(output_intents).ok_or("the output intents are wrong")?;
         let (tail, output_intent_accounts) = tail.split_at(output_intent_start);
         let chain_len =
-            tail.len().checked_sub(usize::from(arguments.layout.guarded())).ok_or("the guarded count is wrong")?;
+            tail.len().checked_sub(arguments.layout.guarded().count()).ok_or("the guarded count is wrong")?;
         let built = built_span(&arguments, position)?;
         let segment = instructions.get(built).ok_or("the segment is past the transaction")?;
 
@@ -205,7 +205,7 @@ fn check_data(
         &vec_bytes(arguments.outputs)?,
         &vec_bytes(arguments.bumps)?,
         &vec_bytes(arguments.builder_bumps)?,
-        &arguments.layout.with_guarded(u8::try_from(guarded).map_err(text)?),
+        &arguments.layout.with_guarded(AccountCount::of_len(guarded).ok_or("too many guarded accounts")?),
         &[u8::try_from(chain_len).map_err(text)?],
         &vec_bytes(&indexed.bytes)?,
         arguments.nested.bytes,

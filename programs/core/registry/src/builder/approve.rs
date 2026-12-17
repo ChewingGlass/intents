@@ -11,7 +11,7 @@ use intents_builder::{Build, RENT_PAYER};
 use intents_spec::wire::DocumentKind;
 
 use crate::builder::accounts::{index_address, organization_address, push_instruction, IndexAccount};
-use crate::builder::document_id::DocumentId;
+use crate::builder::document_id::{DocumentId, VersionedId};
 use crate::builder::refusal::{Refusal, Stop};
 use crate::builder::text::{approved_text, later_versions_text};
 use crate::builder::version_args;
@@ -22,7 +22,7 @@ pub fn approve(
     authority: &Address,
     change: &ApprovalChangeV1<'_>,
 ) -> core::result::Result<(), Stop> {
-    let (implementation_id, version) = DocumentId::versioned(change.implementation)?;
+    let VersionedId { id: implementation_id, version } = DocumentId::versioned(change.implementation)?;
     let approval = Approval::find(build, change.interface, &implementation_id)?;
 
     let implementation = approval.implementation.index()?;

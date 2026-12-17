@@ -7,7 +7,7 @@ use anchor_lang::InstructionData;
 use intents_builder::Build;
 
 use crate::builder::accounts::{push_instruction, version_address, Located};
-use crate::builder::document_id::DocumentId;
+use crate::builder::document_id::{DocumentId, VersionedId};
 use crate::builder::refusal::Stop;
 use crate::builder::text::kind_text;
 use crate::builder::version_args;
@@ -18,7 +18,7 @@ pub fn remove(
     authority: &Address,
     change: &VersionChangeV1<'_>,
 ) -> core::result::Result<(), Stop> {
-    let (id, version) = DocumentId::versioned(change.document)?;
+    let VersionedId { id, version } = DocumentId::versioned(change.document)?;
     let located = Located::find(build, &id)?;
 
     let version_account =

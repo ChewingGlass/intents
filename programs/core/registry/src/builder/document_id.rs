@@ -35,10 +35,10 @@ impl<'a> DocumentId<'a> {
     }
 
     /// An id of one version.
-    pub fn versioned(text: &'a [u8]) -> Result<(Self, SemverV1), Refusal> {
+    pub fn versioned(text: &'a [u8]) -> Result<VersionedId<'a>, Refusal> {
         let id = Self::parse(text)?;
 
-        id.version.map(|version| (id, version)).ok_or(Refusal::NoVersion)
+        id.version.map(|version| VersionedId { id, version }).ok_or(Refusal::NoVersion)
     }
 
     /// An id of a whole document, with no version.
@@ -54,6 +54,13 @@ impl<'a> DocumentId<'a> {
     pub fn name_hash(&self) -> [u8; 32] {
         anchor_lang::sha256(self.name)
     }
+}
+
+/// A document id that names one version.
+#[derive(Clone, Copy)]
+pub struct VersionedId<'a> {
+    pub id: DocumentId<'a>,
+    pub version: SemverV1,
 }
 
 /// An organization name alone, such as `chewing.glass`.

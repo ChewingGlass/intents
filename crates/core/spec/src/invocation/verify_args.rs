@@ -113,6 +113,11 @@ impl AccountCount {
         usize::from(self.0)
     }
 
+    /// The count of `len` accounts, or `None` when one byte cannot hold it.
+    pub fn of_len(len: usize) -> Option<Self> {
+        u8::try_from(len).ok().map(Self)
+    }
+
     /// The run at the start of `accounts`, or `None` when `accounts` is shorter.
     pub fn first<T>(self, accounts: &[T]) -> Option<&[T]> {
         accounts.get(..self.count())
@@ -290,15 +295,15 @@ impl<'a> SegmentLayoutView<'a> {
         self.bytes
     }
 
-    pub fn guarded(&self) -> u8 {
-        self.count(GUARDED_AT)
+    pub fn guarded(&self) -> AccountCount {
+        AccountCount::new(self.count(GUARDED_AT))
     }
 
     #[cfg(not(target_os = "solana"))]
-    pub fn with_guarded(&self, count: u8) -> [u8; SEGMENT_LAYOUT_LEN] {
+    pub fn with_guarded(&self, count: AccountCount) -> [u8; SEGMENT_LAYOUT_LEN] {
         let mut bytes = *self.bytes;
         if let Some(slot) = bytes.get_mut(GUARDED_AT) {
-            *slot = count;
+            *slot = count.0;
         }
 
         bytes
@@ -376,9 +381,9 @@ mod tests {
     #[test]
     fn with_guarded_changes_only_the_guarded_count() {
         let bytes: [u8; SEGMENT_LAYOUT_LEN] = core::array::from_fn(|index| u8::try_from(index).unwrap() + 1);
-        let changed = SegmentLayoutView::from_bytes(&bytes).with_guarded(200);
+        let changed = SegmentLayoutView::from_bytes(&bytes).with_guarded(AccountCount::new(200));
 
-        assert_eq!(SegmentLayoutView::from_bytes(&changed).guarded(), 200);
+        assert_eq!(SegmentLayoutView::from_bytes(&changed).guarded(), AccountCount::new(200));
         assert!(changed.iter().zip(&bytes).enumerate().all(|(index, (new, old))| index == GUARDED_AT || new == old));
     }
 
@@ -393,7 +398,7 @@ mod tests {
 
         assert_eq!((args.intent, args.bumps, args.builder_bumps), (&b"intent"[..], &b"b"[..], &b"bb"[..]));
         assert_eq!(args.outputs, b"out");
-        assert_eq!([args.layout.guarded(), args.layout.built()], [3, 4]);
+        assert_eq!([args.layout.guarded().count(), usize::from(args.layout.built())], [3, 4]);
         assert_eq!(args.layout.asserted(), Some(true));
         let mut other = layout;
         other[ASSERTED_AT] = 2;
