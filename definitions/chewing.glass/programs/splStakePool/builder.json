@@ -1,0 +1,164 @@
+{
+  "address": "StakvrG4XjXkQ9GQYVstZNXQ6fA3eHtJQ4CrrfmzjiA",
+  "metadata": {
+    "name": "stake_builder",
+    "version": "0.1.0",
+    "spec": "0.1.0",
+    "description": "Builds native stake delegations for chewing.glass/stakeProgram.delegate, and SPL stake pool deposits for chewing.glass/splStakePool.liquid with the pool's epoch update when it is due"
+  },
+  "instructions": [
+    {
+      "name": "build_delegate_v1",
+      "discriminator": [
+        92,
+        10,
+        55,
+        12,
+        222,
+        25,
+        6,
+        96
+      ],
+      "accounts": [
+        {
+          "name": "owner"
+        },
+        {
+          "name": "validator"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "BuildDelegateV1Args"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "build_pool_deposit_v1",
+      "discriminator": [
+        11,
+        42,
+        207,
+        152,
+        241,
+        147,
+        38,
+        146
+      ],
+      "accounts": [
+        {
+          "name": "owner"
+        },
+        {
+          "name": "pool"
+        },
+        {
+          "name": "validator_list"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        },
+        {
+          "name": "pool_mint",
+          "docs": [
+            "The `liquidMint` output's account. The build names the mint that the pool holds."
+          ]
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "BuildPoolDepositV1Args"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "read_stakes_v1",
+      "discriminator": [
+        91,
+        100,
+        225,
+        87,
+        52,
+        17,
+        170,
+        185
+      ],
+      "accounts": [
+        {
+          "name": "owner"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "ReadStakesV1Args"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "types": [
+    {
+      "name": "BuildDelegateV1Args",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "amount",
+            "type": "u64"
+          },
+          {
+            "name": "bumps",
+            "type": "bytes"
+          }
+        ]
+      }
+    },
+    {
+      "name": "BuildPoolDepositV1Args",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "amount",
+            "type": "u64"
+          },
+          {
+            "name": "bumps",
+            "type": "bytes"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ReadStakesV1Args",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "bumps",
+            "type": "bytes"
+          }
+        ]
+      }
+    }
+  ]
+}

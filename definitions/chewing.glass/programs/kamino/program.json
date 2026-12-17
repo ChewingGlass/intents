@@ -1,9 +1,64 @@
 {
+  "idls": {
+    "builder": {
+      "path": "builder.json",
+      "program": "Kmno87sLqfeVMMXmcvcGcj2HeMk9BvjqDj7D2zjohdu"
+    }
+  },
   "organization": "chewing.glass",
   "programName": "kamino",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implementations": {
     "lend.vault.deposit": {
+      "builder": "build_lend_deposit_v1",
+      "inputs": {
+        "vault": "accounts.reserve",
+        "owner": "accounts.owner",
+        "asset": "accounts.asset",
+        "amount": "data.args.amount",
+        "minShares": "data.args.min_shares"
+      },
+      "accounts": {
+        "token_program": {
+          "address": {
+            "read": {
+              "account": "{accounts.vault}",
+              "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
+              "offset": "408"
+            }
+          }
+        },
+        "share_mint": {
+          "address": {
+            "read": {
+              "account": "{accounts.vault}",
+              "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
+              "offset": "2560"
+            }
+          }
+        },
+        "owner_asset_account": {
+          "address": {
+            "ata": {
+              "owner": "{inputs.owner}",
+              "mint": "{inputs.asset}",
+              "tokenProgram": "{accounts.tokenProgram}"
+            }
+          }
+        },
+        "owner_share_account": {
+          "address": {
+            "ata": {
+              "owner": "{inputs.owner}",
+              "mint": "{accounts.shareMint}",
+              "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+            }
+          }
+        }
+      },
+      "outputs": {
+        "shareMint": "shareMint"
+      },
       "implements": "chewing.glass/vault.deposit@^1.3",
       "reads": {
         "quote": "chewing.glass/kamino.lend.vault.deposit.quote@^1.1.2"
@@ -25,85 +80,6 @@
         }
       ],
       "message": "deposit {inputs.amount} of {inputs.asset} from {inputs.owner} into Kamino Lend reserve {inputs.vault} for at least {inputs.minShares} of {outputs.shareMint}",
-      "recipe": {
-        "kind": "program",
-        "program": "Kmno87sLqfeVMMXmcvcGcj2HeMk9BvjqDj7D2zjohdu",
-        "accounts": [
-          {
-            "name": "reserve",
-            "address": "{inputs.vault}"
-          },
-          {
-            "name": "owner",
-            "address": "{inputs.owner}"
-          },
-          {
-            "name": "asset",
-            "address": "{inputs.asset}"
-          },
-          {
-            "name": "tokenProgram",
-            "address": {
-              "read": {
-                "account": "{accounts.reserve}",
-                "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-                "offset": "408"
-              }
-            }
-          },
-          {
-            "name": "shareMint",
-            "address": {
-              "read": {
-                "account": "{accounts.reserve}",
-                "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-                "offset": "2560"
-              }
-            }
-          },
-          {
-            "name": "ownerAssetAccount",
-            "address": {
-              "ata": {
-                "owner": "{inputs.owner}",
-                "mint": "{inputs.asset}",
-                "tokenProgram": "{accounts.tokenProgram}"
-              }
-            }
-          },
-          {
-            "name": "ownerShareAccount",
-            "address": {
-              "ata": {
-                "owner": "{inputs.owner}",
-                "mint": "{accounts.shareMint}",
-                "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
-              }
-            }
-          }
-        ],
-        "data": [
-          {
-            "value": "46cfd92e1308a25a",
-            "encoding": "hex"
-          },
-          {
-            "value": "{inputs.amount}",
-            "encoding": "u64le"
-          },
-          {
-            "value": "{inputs.minShares}",
-            "encoding": "u64le"
-          },
-          {
-            "value": "{builder.bumps}",
-            "encoding": "borsh"
-          }
-        ],
-        "outputs": {
-          "shareMint": "shareMint"
-        }
-      },
       "landed": {
         "sharesMinted": {
           "delta": {
@@ -308,6 +284,55 @@
       }
     },
     "lend.vault.deposit.sol": {
+      "builder": "build_lend_deposit_v1",
+      "inputs": {
+        "vault": "accounts.reserve",
+        "owner": "accounts.owner",
+        "asset": "accounts.asset",
+        "amount": "data.args.amount",
+        "minShares": "data.args.min_shares"
+      },
+      "accounts": {
+        "token_program": {
+          "address": {
+            "read": {
+              "account": "{accounts.vault}",
+              "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
+              "offset": "408"
+            }
+          }
+        },
+        "share_mint": {
+          "address": {
+            "read": {
+              "account": "{accounts.vault}",
+              "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
+              "offset": "2560"
+            }
+          }
+        },
+        "owner_asset_account": {
+          "address": {
+            "ata": {
+              "owner": "{inputs.owner}",
+              "mint": "So11111111111111111111111111111111111111112",
+              "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+            }
+          }
+        },
+        "owner_share_account": {
+          "address": {
+            "ata": {
+              "owner": "{inputs.owner}",
+              "mint": "{accounts.shareMint}",
+              "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+            }
+          }
+        }
+      },
+      "outputs": {
+        "shareMint": "shareMint"
+      },
       "implements": "chewing.glass/vault.deposit@^1.3",
       "reads": {
         "quote": "chewing.glass/kamino.lend.vault.deposit.quote@^1.1.2"
@@ -329,85 +354,6 @@
         }
       ],
       "message": "deposit {inputs.amount} SOL from {inputs.owner} into Kamino Lend reserve {inputs.vault} for at least {inputs.minShares} of {outputs.shareMint}",
-      "recipe": {
-        "kind": "program",
-        "program": "Kmno87sLqfeVMMXmcvcGcj2HeMk9BvjqDj7D2zjohdu",
-        "accounts": [
-          {
-            "name": "reserve",
-            "address": "{inputs.vault}"
-          },
-          {
-            "name": "owner",
-            "address": "{inputs.owner}"
-          },
-          {
-            "name": "asset",
-            "address": "{inputs.asset}"
-          },
-          {
-            "name": "tokenProgram",
-            "address": {
-              "read": {
-                "account": "{accounts.reserve}",
-                "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-                "offset": "408"
-              }
-            }
-          },
-          {
-            "name": "shareMint",
-            "address": {
-              "read": {
-                "account": "{accounts.reserve}",
-                "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-                "offset": "2560"
-              }
-            }
-          },
-          {
-            "name": "ownerAssetAccount",
-            "address": {
-              "ata": {
-                "owner": "{inputs.owner}",
-                "mint": "So11111111111111111111111111111111111111112",
-                "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
-              }
-            }
-          },
-          {
-            "name": "ownerShareAccount",
-            "address": {
-              "ata": {
-                "owner": "{inputs.owner}",
-                "mint": "{accounts.shareMint}",
-                "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
-              }
-            }
-          }
-        ],
-        "data": [
-          {
-            "value": "46cfd92e1308a25a",
-            "encoding": "hex"
-          },
-          {
-            "value": "{inputs.amount}",
-            "encoding": "u64le"
-          },
-          {
-            "value": "{inputs.minShares}",
-            "encoding": "u64le"
-          },
-          {
-            "value": "{builder.bumps}",
-            "encoding": "borsh"
-          }
-        ],
-        "outputs": {
-          "shareMint": "shareMint"
-        }
-      },
       "landed": {
         "sharesMinted": {
           "delta": {
@@ -460,6 +406,30 @@
       ]
     },
     "lend.vault.position": {
+      "builder": "read_lend_position_v1",
+      "inputs": {
+        "vault": "accounts.reserve"
+      },
+      "accounts": {
+        "share_mint": {
+          "address": {
+            "read": {
+              "account": "{accounts.vault}",
+              "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
+              "offset": "2560"
+            }
+          }
+        },
+        "owner_share_account": {
+          "address": {
+            "ata": {
+              "owner": "{inputs.owner}",
+              "mint": "{accounts.shareMint}",
+              "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+            }
+          }
+        }
+      },
       "implements": "chewing.glass/vault.position@^1.2",
       "annotations": {
         "assets": "kamino-builder prices the collateral as klend redeems it, as kamino.lend.vault.withdraw.quote does. The asset of a wrapped SOL reserve is the System program, for SOL."
@@ -472,49 +442,58 @@
           "message": "the vault is not a Kamino Lend reserve"
         }
       ],
-      "message": "{inputs.owner} holds {outputs.shares} collateral of Kamino Lend reserve {inputs.vault}, which redeems for about {outputs.assets} of {outputs.asset}",
-      "recipe": {
-        "kind": "program",
-        "program": "Kmno87sLqfeVMMXmcvcGcj2HeMk9BvjqDj7D2zjohdu",
-        "accounts": [
-          {
-            "name": "reserve",
-            "address": "{inputs.vault}"
-          },
-          {
-            "name": "shareMint",
-            "address": {
-              "read": {
-                "account": "{accounts.reserve}",
-                "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-                "offset": "2560"
-              }
-            }
-          },
-          {
-            "name": "ownerShareAccount",
-            "address": {
-              "ata": {
-                "owner": "{inputs.owner}",
-                "mint": "{accounts.shareMint}",
-                "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
-              }
-            }
-          }
-        ],
-        "data": [
-          {
-            "value": "8c4070d1202a2d2e",
-            "encoding": "hex"
-          },
-          {
-            "value": "{builder.bumps}",
-            "encoding": "borsh"
-          }
-        ]
-      }
+      "message": "{inputs.owner} holds {outputs.shares} collateral of Kamino Lend reserve {inputs.vault}, which redeems for about {outputs.assets} of {outputs.asset}"
     },
     "lend.vault.withdraw": {
+      "builder": "build_lend_withdraw_v1",
+      "inputs": {
+        "vault": "accounts.reserve",
+        "owner": "accounts.owner",
+        "asset": "accounts.asset",
+        "shares": "data.args.shares",
+        "minAmount": "data.args.min_amount"
+      },
+      "accounts": {
+        "token_program": {
+          "address": {
+            "read": {
+              "account": "{accounts.vault}",
+              "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
+              "offset": "408"
+            }
+          }
+        },
+        "share_mint": {
+          "address": {
+            "read": {
+              "account": "{accounts.vault}",
+              "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
+              "offset": "2560"
+            }
+          }
+        },
+        "owner_asset_account": {
+          "address": {
+            "ata": {
+              "owner": "{inputs.owner}",
+              "mint": "{inputs.asset}",
+              "tokenProgram": "{accounts.tokenProgram}"
+            }
+          }
+        },
+        "owner_share_account": {
+          "address": {
+            "ata": {
+              "owner": "{inputs.owner}",
+              "mint": "{accounts.shareMint}",
+              "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+            }
+          }
+        }
+      },
+      "outputs": {
+        "shareMint": "shareMint"
+      },
       "implements": "chewing.glass/vault.withdraw@^1.4",
       "reads": {
         "quote": "chewing.glass/kamino.lend.vault.withdraw.quote@^1.1.2"
@@ -536,85 +515,6 @@
         }
       ],
       "message": "withdraw {inputs.shares} of {outputs.shareMint} from Kamino Lend reserve {inputs.vault} to {inputs.owner} for at least {inputs.minAmount} of {inputs.asset}",
-      "recipe": {
-        "kind": "program",
-        "program": "Kmno87sLqfeVMMXmcvcGcj2HeMk9BvjqDj7D2zjohdu",
-        "accounts": [
-          {
-            "name": "reserve",
-            "address": "{inputs.vault}"
-          },
-          {
-            "name": "owner",
-            "address": "{inputs.owner}"
-          },
-          {
-            "name": "asset",
-            "address": "{inputs.asset}"
-          },
-          {
-            "name": "tokenProgram",
-            "address": {
-              "read": {
-                "account": "{accounts.reserve}",
-                "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-                "offset": "408"
-              }
-            }
-          },
-          {
-            "name": "shareMint",
-            "address": {
-              "read": {
-                "account": "{accounts.reserve}",
-                "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-                "offset": "2560"
-              }
-            }
-          },
-          {
-            "name": "ownerAssetAccount",
-            "address": {
-              "ata": {
-                "owner": "{inputs.owner}",
-                "mint": "{inputs.asset}",
-                "tokenProgram": "{accounts.tokenProgram}"
-              }
-            }
-          },
-          {
-            "name": "ownerShareAccount",
-            "address": {
-              "ata": {
-                "owner": "{inputs.owner}",
-                "mint": "{accounts.shareMint}",
-                "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
-              }
-            }
-          }
-        ],
-        "data": [
-          {
-            "value": "5af1ef4c4f861227",
-            "encoding": "hex"
-          },
-          {
-            "value": "{inputs.shares}",
-            "encoding": "u64le"
-          },
-          {
-            "value": "{inputs.minAmount}",
-            "encoding": "u64le"
-          },
-          {
-            "value": "{builder.bumps}",
-            "encoding": "borsh"
-          }
-        ],
-        "outputs": {
-          "shareMint": "shareMint"
-        }
-      },
       "landed": {
         "sharesBurned": {
           "delta": {
@@ -812,6 +712,55 @@
       }
     },
     "lend.vault.withdraw.sol": {
+      "builder": "build_lend_withdraw_v1",
+      "inputs": {
+        "vault": "accounts.reserve",
+        "owner": "accounts.owner",
+        "asset": "accounts.asset",
+        "shares": "data.args.shares",
+        "minAmount": "data.args.min_amount"
+      },
+      "accounts": {
+        "token_program": {
+          "address": {
+            "read": {
+              "account": "{accounts.vault}",
+              "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
+              "offset": "408"
+            }
+          }
+        },
+        "share_mint": {
+          "address": {
+            "read": {
+              "account": "{accounts.vault}",
+              "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
+              "offset": "2560"
+            }
+          }
+        },
+        "owner_asset_account": {
+          "address": {
+            "ata": {
+              "owner": "{inputs.owner}",
+              "mint": "So11111111111111111111111111111111111111112",
+              "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+            }
+          }
+        },
+        "owner_share_account": {
+          "address": {
+            "ata": {
+              "owner": "{inputs.owner}",
+              "mint": "{accounts.shareMint}",
+              "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+            }
+          }
+        }
+      },
+      "outputs": {
+        "shareMint": "shareMint"
+      },
       "implements": "chewing.glass/vault.withdraw@^1.4",
       "reads": {
         "quote": "chewing.glass/kamino.lend.vault.withdraw.quote@^1.1.2"
@@ -833,85 +782,6 @@
         }
       ],
       "message": "withdraw {inputs.shares} of {outputs.shareMint} from Kamino Lend reserve {inputs.vault} to {inputs.owner} for at least {inputs.minAmount} SOL",
-      "recipe": {
-        "kind": "program",
-        "program": "Kmno87sLqfeVMMXmcvcGcj2HeMk9BvjqDj7D2zjohdu",
-        "accounts": [
-          {
-            "name": "reserve",
-            "address": "{inputs.vault}"
-          },
-          {
-            "name": "owner",
-            "address": "{inputs.owner}"
-          },
-          {
-            "name": "asset",
-            "address": "{inputs.asset}"
-          },
-          {
-            "name": "tokenProgram",
-            "address": {
-              "read": {
-                "account": "{accounts.reserve}",
-                "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-                "offset": "408"
-              }
-            }
-          },
-          {
-            "name": "shareMint",
-            "address": {
-              "read": {
-                "account": "{accounts.reserve}",
-                "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-                "offset": "2560"
-              }
-            }
-          },
-          {
-            "name": "ownerAssetAccount",
-            "address": {
-              "ata": {
-                "owner": "{inputs.owner}",
-                "mint": "So11111111111111111111111111111111111111112",
-                "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
-              }
-            }
-          },
-          {
-            "name": "ownerShareAccount",
-            "address": {
-              "ata": {
-                "owner": "{inputs.owner}",
-                "mint": "{accounts.shareMint}",
-                "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
-              }
-            }
-          }
-        ],
-        "data": [
-          {
-            "value": "5af1ef4c4f861227",
-            "encoding": "hex"
-          },
-          {
-            "value": "{inputs.shares}",
-            "encoding": "u64le"
-          },
-          {
-            "value": "{inputs.minAmount}",
-            "encoding": "u64le"
-          },
-          {
-            "value": "{builder.bumps}",
-            "encoding": "borsh"
-          }
-        ],
-        "outputs": {
-          "shareMint": "shareMint"
-        }
-      },
       "landed": {
         "sharesBurned": {
           "delta": {
@@ -964,6 +834,55 @@
       ]
     },
     "vault.deposit": {
+      "builder": "build_deposit_v1",
+      "inputs": {
+        "vault": "accounts.vault",
+        "owner": "accounts.owner",
+        "asset": "accounts.asset",
+        "amount": "data.args.amount",
+        "minShares": "data.args.min_shares"
+      },
+      "accounts": {
+        "token_program": {
+          "address": {
+            "read": {
+              "account": "{accounts.vault}",
+              "owner": "KvauGMspG5k6rtzrqqn7WNn3oZdyKqLKwK2XWQ8FLjd",
+              "offset": "152"
+            }
+          }
+        },
+        "share_mint": {
+          "address": {
+            "read": {
+              "account": "{accounts.vault}",
+              "owner": "KvauGMspG5k6rtzrqqn7WNn3oZdyKqLKwK2XWQ8FLjd",
+              "offset": "184"
+            }
+          }
+        },
+        "owner_asset_account": {
+          "address": {
+            "ata": {
+              "owner": "{inputs.owner}",
+              "mint": "{inputs.asset}",
+              "tokenProgram": "{accounts.tokenProgram}"
+            }
+          }
+        },
+        "owner_share_account": {
+          "address": {
+            "ata": {
+              "owner": "{inputs.owner}",
+              "mint": "{accounts.shareMint}",
+              "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+            }
+          }
+        }
+      },
+      "outputs": {
+        "shareMint": "shareMint"
+      },
       "implements": "chewing.glass/vault.deposit@^1.3",
       "annotations": {
         "builder": "The address is a placeholder until kamino-builder is deployed."
@@ -994,85 +913,6 @@
               "u64"
             ]
           ]
-        }
-      },
-      "recipe": {
-        "kind": "program",
-        "program": "Kmno87sLqfeVMMXmcvcGcj2HeMk9BvjqDj7D2zjohdu",
-        "accounts": [
-          {
-            "name": "vault",
-            "address": "{inputs.vault}"
-          },
-          {
-            "name": "owner",
-            "address": "{inputs.owner}"
-          },
-          {
-            "name": "asset",
-            "address": "{inputs.asset}"
-          },
-          {
-            "name": "tokenProgram",
-            "address": {
-              "read": {
-                "account": "{accounts.vault}",
-                "owner": "KvauGMspG5k6rtzrqqn7WNn3oZdyKqLKwK2XWQ8FLjd",
-                "offset": "152"
-              }
-            }
-          },
-          {
-            "name": "shareMint",
-            "address": {
-              "read": {
-                "account": "{accounts.vault}",
-                "owner": "KvauGMspG5k6rtzrqqn7WNn3oZdyKqLKwK2XWQ8FLjd",
-                "offset": "184"
-              }
-            }
-          },
-          {
-            "name": "ownerAssetAccount",
-            "address": {
-              "ata": {
-                "owner": "{inputs.owner}",
-                "mint": "{inputs.asset}",
-                "tokenProgram": "{accounts.tokenProgram}"
-              }
-            }
-          },
-          {
-            "name": "ownerShareAccount",
-            "address": {
-              "ata": {
-                "owner": "{inputs.owner}",
-                "mint": "{accounts.shareMint}",
-                "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
-              }
-            }
-          }
-        ],
-        "data": [
-          {
-            "value": "3b3ea155eec4ff43",
-            "encoding": "hex"
-          },
-          {
-            "value": "{inputs.amount}",
-            "encoding": "u64le"
-          },
-          {
-            "value": "{inputs.minShares}",
-            "encoding": "u64le"
-          },
-          {
-            "value": "{builder.bumps}",
-            "encoding": "borsh"
-          }
-        ],
-        "outputs": {
-          "shareMint": "shareMint"
         }
       },
       "landed": {
@@ -1110,6 +950,30 @@
       }
     },
     "vault.position": {
+      "builder": "read_position_v1",
+      "inputs": {
+        "vault": "accounts.vault"
+      },
+      "accounts": {
+        "share_mint": {
+          "address": {
+            "read": {
+              "account": "{accounts.vault}",
+              "owner": "KvauGMspG5k6rtzrqqn7WNn3oZdyKqLKwK2XWQ8FLjd",
+              "offset": "184"
+            }
+          }
+        },
+        "owner_share_account": {
+          "address": {
+            "ata": {
+              "owner": "{inputs.owner}",
+              "mint": "{accounts.shareMint}",
+              "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+            }
+          }
+        }
+      },
       "implements": "chewing.glass/vault.position@^1.2",
       "annotations": {
         "assets": "kamino-builder prices the shares as build_withdraw_v1 does, before the withdrawal penalty."
@@ -1122,49 +986,58 @@
           "message": "the vault is not a Kamino vault"
         }
       ],
-      "message": "{inputs.owner} holds {outputs.shares} shares of Kamino vault {inputs.vault}, worth about {outputs.assets} of {outputs.asset}",
-      "recipe": {
-        "kind": "program",
-        "program": "Kmno87sLqfeVMMXmcvcGcj2HeMk9BvjqDj7D2zjohdu",
-        "accounts": [
-          {
-            "name": "vault",
-            "address": "{inputs.vault}"
-          },
-          {
-            "name": "shareMint",
-            "address": {
-              "read": {
-                "account": "{accounts.vault}",
-                "owner": "KvauGMspG5k6rtzrqqn7WNn3oZdyKqLKwK2XWQ8FLjd",
-                "offset": "184"
-              }
-            }
-          },
-          {
-            "name": "ownerShareAccount",
-            "address": {
-              "ata": {
-                "owner": "{inputs.owner}",
-                "mint": "{accounts.shareMint}",
-                "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
-              }
-            }
-          }
-        ],
-        "data": [
-          {
-            "value": "3d099bf64da208b6",
-            "encoding": "hex"
-          },
-          {
-            "value": "{builder.bumps}",
-            "encoding": "borsh"
-          }
-        ]
-      }
+      "message": "{inputs.owner} holds {outputs.shares} shares of Kamino vault {inputs.vault}, worth about {outputs.assets} of {outputs.asset}"
     },
     "vault.withdraw": {
+      "builder": "build_withdraw_v1",
+      "inputs": {
+        "vault": "accounts.vault",
+        "owner": "accounts.owner",
+        "asset": "accounts.asset",
+        "shares": "data.args.shares",
+        "minAmount": "data.args.min_amount"
+      },
+      "accounts": {
+        "token_program": {
+          "address": {
+            "read": {
+              "account": "{accounts.vault}",
+              "owner": "KvauGMspG5k6rtzrqqn7WNn3oZdyKqLKwK2XWQ8FLjd",
+              "offset": "152"
+            }
+          }
+        },
+        "share_mint": {
+          "address": {
+            "read": {
+              "account": "{accounts.vault}",
+              "owner": "KvauGMspG5k6rtzrqqn7WNn3oZdyKqLKwK2XWQ8FLjd",
+              "offset": "184"
+            }
+          }
+        },
+        "owner_asset_account": {
+          "address": {
+            "ata": {
+              "owner": "{inputs.owner}",
+              "mint": "{inputs.asset}",
+              "tokenProgram": "{accounts.tokenProgram}"
+            }
+          }
+        },
+        "owner_share_account": {
+          "address": {
+            "ata": {
+              "owner": "{inputs.owner}",
+              "mint": "{accounts.shareMint}",
+              "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+            }
+          }
+        }
+      },
+      "outputs": {
+        "shareMint": "shareMint"
+      },
       "implements": "chewing.glass/vault.withdraw@^1.4",
       "annotations": {
         "builder": "The address is a placeholder until kamino-builder is deployed."
@@ -1199,85 +1072,6 @@
               "u64"
             ]
           ]
-        }
-      },
-      "recipe": {
-        "kind": "program",
-        "program": "Kmno87sLqfeVMMXmcvcGcj2HeMk9BvjqDj7D2zjohdu",
-        "accounts": [
-          {
-            "name": "vault",
-            "address": "{inputs.vault}"
-          },
-          {
-            "name": "owner",
-            "address": "{inputs.owner}"
-          },
-          {
-            "name": "asset",
-            "address": "{inputs.asset}"
-          },
-          {
-            "name": "tokenProgram",
-            "address": {
-              "read": {
-                "account": "{accounts.vault}",
-                "owner": "KvauGMspG5k6rtzrqqn7WNn3oZdyKqLKwK2XWQ8FLjd",
-                "offset": "152"
-              }
-            }
-          },
-          {
-            "name": "shareMint",
-            "address": {
-              "read": {
-                "account": "{accounts.vault}",
-                "owner": "KvauGMspG5k6rtzrqqn7WNn3oZdyKqLKwK2XWQ8FLjd",
-                "offset": "184"
-              }
-            }
-          },
-          {
-            "name": "ownerAssetAccount",
-            "address": {
-              "ata": {
-                "owner": "{inputs.owner}",
-                "mint": "{inputs.asset}",
-                "tokenProgram": "{accounts.tokenProgram}"
-              }
-            }
-          },
-          {
-            "name": "ownerShareAccount",
-            "address": {
-              "ata": {
-                "owner": "{inputs.owner}",
-                "mint": "{accounts.shareMint}",
-                "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
-              }
-            }
-          }
-        ],
-        "data": [
-          {
-            "value": "86507a42ca1c0af6",
-            "encoding": "hex"
-          },
-          {
-            "value": "{inputs.shares}",
-            "encoding": "u64le"
-          },
-          {
-            "value": "{inputs.minAmount}",
-            "encoding": "u64le"
-          },
-          {
-            "value": "{builder.bumps}",
-            "encoding": "borsh"
-          }
-        ],
-        "outputs": {
-          "shareMint": "shareMint"
         }
       },
       "landed": {

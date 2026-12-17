@@ -1,0 +1,99 @@
+{
+  "address": "MpxydA8J2zRA2LGEGZtXp3jYRnDRTfVXyYLFsY5ABhK",
+  "metadata": {
+    "name": "metaplex_builder",
+    "version": "0.1.0",
+    "spec": "0.1.0",
+    "description": "The reads of Metaplex Token Metadata and Core accounts: a token's name, symbol and metadata URI, and a Core asset's owner, name and metadata URI"
+  },
+  "instructions": [
+    {
+      "name": "read_core_asset_v1",
+      "discriminator": [
+        193,
+        161,
+        105,
+        201,
+        213,
+        3,
+        16,
+        176
+      ],
+      "accounts": [
+        {
+          "name": "asset"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "ReadCoreAssetV1Args"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "read_token_metadata_v1",
+      "discriminator": [
+        163,
+        93,
+        185,
+        240,
+        166,
+        148,
+        104,
+        230
+      ],
+      "accounts": [
+        {
+          "name": "mint"
+        },
+        {
+          "name": "metadata"
+        },
+        {
+          "name": "edition"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "ReadTokenMetadataV1Args"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "types": [
+    {
+      "name": "ReadCoreAssetV1Args",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "bumps",
+            "type": "bytes"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ReadTokenMetadataV1Args",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "bumps",
+            "type": "bytes"
+          }
+        ]
+      }
+    }
+  ]
+}

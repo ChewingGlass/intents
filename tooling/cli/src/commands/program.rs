@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{json, Map, Value};
 
-use intents_compiler::{idl_text, resolve_program, shrink, stubs, Catalog, ProgramText, ShrinkTarget, SpanIndex};
+use intents_compiler::{idl_texts, resolve_program, shrink, stubs, Catalog, ProgramText, ShrinkTarget, SpanIndex};
 
 use crate::lint::Outcome;
 
@@ -43,6 +43,10 @@ pub struct ShrinkArgs {
     /// The program name of the program file that takes the entry.
     #[arg(long)]
     program_name: String,
+
+    /// The definitions tree, whose interfaces give the shapes of the inputs.
+    #[arg(long, default_value = "definitions")]
+    root: PathBuf,
 }
 
 #[derive(clap::Args)]
@@ -129,7 +133,8 @@ pub fn shrink_document(args: &ShrinkArgs) -> Result<Outcome, String> {
     let organization =
         document.get("id").and_then(Value::as_str).and_then(|id| id.split('/').next()).unwrap_or_default();
     let target = ShrinkTarget { idl: &idl, organization, program_name: &args.program_name };
-    let shrunk = shrink(&document, &target, &Catalog::default())?;
+    let tree = crate::tree::Tree::read(&args.root)?;
+    let shrunk = shrink(&document, &target, &crate::lint::compile_tree(&tree).catalog)?;
 
     print!("{}", pretty(&json!({ shrunk.instruction: shrunk.entry }), ""));
     Ok(Outcome::Clean)
@@ -138,8 +143,8 @@ pub fn shrink_document(args: &ShrinkArgs) -> Result<Outcome, String> {
 pub fn explain(args: &ExplainArgs) -> Result<Outcome, String> {
     let text = read(&args.program)?;
     let program = ProgramText { text: &text, path: Some(&args.program) };
-    let idl = idl_text(program).map_err(|report| report.render(&args.program.display().to_string(), &text))?;
-    let documents = resolve_program(program, idl.as_deref(), &Catalog::default())
+    let idls = idl_texts(program).map_err(|report| report.render(&args.program.display().to_string(), &text))?;
+    let documents = resolve_program(program, &idls, &Catalog::default())
         .map_err(|report| report.render(&args.program.display().to_string(), &text))?;
 
     let explained: Vec<Value> = documents

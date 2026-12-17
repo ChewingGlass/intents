@@ -7,15 +7,15 @@
   "organization": "chewing.glass",
   "programName": "pumpFun",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "instructions": {
-    "sell_v3": {
+  "implementations": {
+    "curve.swap.sell": {
+      "instruction": "sell_v3",
       "inputs": {
         "sell": "accounts.base_mint",
         "owner": "accounts.user",
         "amount": "data.amount",
         "minOut": "data.min_sol_output"
       },
-      "id": "chewing.glass/pumpFun.curve.swap.sell",
       "implements": "chewing.glass/token.swap@^2.1",
       "reads": {
         "quote": "chewing.glass/pumpFun.curve.swap.sell.quote@^2"
@@ -36,13 +36,6 @@
         }
       ],
       "message": "sell {inputs.amount} of {inputs.sell} from {inputs.owner} for at least {inputs.minOut} SOL, fees included, on coin pump.fun bonding curve",
-      "postConditions": [
-        {
-          "invokesOnly": [
-            "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P"
-          ]
-        }
-      ],
       "accounts": {
         "global": {
           "address": {
@@ -212,9 +205,7 @@
           "signer": false
         }
       }
-    }
-  },
-  "implementations": {
+    },
     "curve.launch": {
       "implements": "chewing.glass/token.launch@^1.3",
       "reads": {

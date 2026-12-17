@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use intents_compiler::stubs;
+use intents_compiler::{stubs, Catalog};
 
 use crate::lint::{compile_tree, FileReport, Outcome};
 use crate::output::{self, Format};
@@ -105,13 +105,19 @@ pub fn run(args: &CompileArgs) -> Result<Outcome, String> {
             }
         }
 
+        // The bumped versions resolve into the documents only when the tree is read again.
         write_locks(&args.root, &locks)?;
-        return run(args);
+        let tree = Tree::read(&args.root)?;
+        return write_tree(&args.root, &tree, &compile_tree(&tree).catalog);
     }
 
-    write_snapshots(&tree)?;
-    write_locks(&args.root, &lock_of(&tree, &compiled.catalog))?;
-    eprintln!("compiled {} documents", resolved(&tree).len());
+    write_tree(&args.root, &tree, &compiled.catalog)
+}
+
+fn write_tree(root: &Path, tree: &Tree, catalog: &Catalog) -> Result<Outcome, String> {
+    write_snapshots(tree)?;
+    write_locks(root, &lock_of(tree, catalog))?;
+    eprintln!("compiled {} documents", resolved(tree).len());
 
     Ok(Outcome::Clean)
 }

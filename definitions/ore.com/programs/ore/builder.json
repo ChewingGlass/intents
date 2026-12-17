@@ -1,0 +1,133 @@
+{
+  "address": "7FDpNbtErVsSsugrLBTuphDDU1WWeN2FeTZqVijr5yUR",
+  "metadata": {
+    "name": "ore_builder",
+    "version": "0.1.0",
+    "spec": "0.1.0",
+    "description": "Builds ORE deploys, with the checkpoint of the miner's last round, for ore.com/miner.deploy, and ORE Stake deposits for ore.com/stake.deposit"
+  },
+  "instructions": [
+    {
+      "name": "build_deploy_v1",
+      "discriminator": [
+        211,
+        170,
+        52,
+        210,
+        70,
+        143,
+        37,
+        251
+      ],
+      "accounts": [
+        {
+          "name": "owner"
+        },
+        {
+          "name": "board"
+        },
+        {
+          "name": "miner"
+        },
+        {
+          "name": "automation"
+        },
+        {
+          "name": "round",
+          "docs": [
+            "The round of the board, which the implementation derives from the board's round id."
+          ]
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "BuildDeployV1Args"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "build_stake_deposit_v1",
+      "discriminator": [
+        182,
+        154,
+        79,
+        100,
+        77,
+        139,
+        96,
+        12
+      ],
+      "accounts": [
+        {
+          "name": "owner"
+        },
+        {
+          "name": "owner_ore"
+        },
+        {
+          "name": "stake"
+        },
+        {
+          "name": "stake_ore"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "BuildStakeDepositV1Args"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "types": [
+    {
+      "name": "BuildDeployV1Args",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "amount",
+            "type": "u64"
+          },
+          {
+            "name": "squares",
+            "type": "bytes"
+          },
+          {
+            "name": "max_spend",
+            "type": "u64"
+          },
+          {
+            "name": "bumps",
+            "type": "bytes"
+          }
+        ]
+      }
+    },
+    {
+      "name": "BuildStakeDepositV1Args",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "amount",
+            "type": "u64"
+          },
+          {
+            "name": "bumps",
+            "type": "bytes"
+          }
+        ]
+      }
+    }
+  ]
+}

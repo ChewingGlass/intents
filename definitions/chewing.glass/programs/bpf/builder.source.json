@@ -1,0 +1,8 @@
+{
+  "program": "ProgsxUXqXPTULNTyRnRyNd9fiPGER3BsLjPH9MN1mc",
+  "format": "anchor",
+  "fetch": {
+    "build": "programs/builders/program-builder"
+  },
+  "sha256": "9a2866deadf044718cb39c15b7be29ce2141a5de47710ab23a54705aa2c01a93"
+}

@@ -7,164 +7,102 @@
   "organization": "chewing.glass",
   "programName": "intents",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "instructions": {
-    "set_config": [
-      {
-        "inputs": {
-          "admin": "accounts.admin",
-          "newAdmin": "data.change.admin"
-        },
-        "data": {
-          "change.organizations_gated": {
-            "kind": "noneValueNode"
-          }
-        },
-        "id": "chewing.glass/intents.registry.setAdmin",
-        "implements": "chewing.glass/registry.setAdmin@^1",
-        "message": "move the registry admin from {inputs.admin} to {inputs.newAdmin}",
-        "postConditions": [
-          {
-            "invokesOnly": [
-              "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky"
-            ]
-          }
-        ]
+  "implementations": {
+    "registry.setAdmin": {
+      "instruction": "set_config",
+      "inputs": {
+        "admin": "accounts.admin",
+        "newAdmin": "data.change.admin"
       },
-      {
-        "inputs": {
-          "admin": "accounts.admin",
-          "gated": "data.change.organizations_gated"
-        },
-        "data": {
-          "change.admin": {
-            "kind": "noneValueNode"
-          }
-        },
-        "id": "chewing.glass/intents.registry.setOrganizationsGated",
-        "implements": "chewing.glass/registry.setOrganizationsGated@^1",
-        "message": "set whether only the registry admin {inputs.admin} creates organizations to {inputs.gated}",
-        "postConditions": [
-          {
-            "invokesOnly": [
-              "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky"
-            ]
-          }
-        ]
-      }
-    ],
-    "set_definition_pause_authority": {
+      "data": {
+        "change.organizations_gated": null
+      },
+      "implements": "chewing.glass/registry.setAdmin@^1",
+      "message": "move the registry admin from {inputs.admin} to {inputs.newAdmin}"
+    },
+    "registry.setOrganizationsGated": {
+      "instruction": "set_config",
+      "inputs": {
+        "admin": "accounts.admin",
+        "gated": "data.change.organizations_gated"
+      },
+      "data": {
+        "change.admin": null
+      },
+      "implements": "chewing.glass/registry.setOrganizationsGated@^1",
+      "message": "set whether only the registry admin {inputs.admin} creates organizations to {inputs.gated}"
+    },
+    "registry.setDefinitionPauseAuthority": {
+      "instruction": "set_definition_pause_authority",
       "inputs": {
         "pauseAdmin": "accounts.pause_admin",
         "newPauseAuthority": "data.new_pause_authority"
       },
-      "id": "chewing.glass/intents.registry.setDefinitionPauseAuthority",
       "implements": "chewing.glass/registry.setDefinitionPauseAuthority@^2",
-      "message": "set definition pause authority to {inputs.newPauseAuthority} as definition pause admin {inputs.pauseAdmin}",
-      "postConditions": [
-        {
-          "invokesOnly": [
-            "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky"
-          ]
-        }
-      ]
-    }
-  },
-  "implementations": {
+      "message": "set definition pause authority to {inputs.newPauseAuthority} as definition pause admin {inputs.pauseAdmin}"
+    },
     "bunker.open": {
-      "implements": "chewing.glass/bunker.open@^1.0.1",
-      "message": "open bunker {inputs.owner} as {inputs.name}, where the name is public on-chain",
-      "recipe": {
-        "kind": "static",
-        "accounts": [
-          {
-            "name": "payer",
-            "address": "{payers.rent}",
-            "writable": true,
-            "signer": true
-          },
-          {
-            "name": "owner",
-            "address": "{inputs.owner}",
-            "signer": true
-          },
-          {
-            "name": "book",
-            "writable": true,
-            "address": {
-              "pda": {
-                "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
-                "seeds": [
-                  {
-                    "value": "labels",
-                    "encoding": "utf8"
-                  },
-                  {
-                    "value": "{inputs.owner}",
-                    "encoding": "address"
-                  },
-                  {
-                    "value": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-                    "encoding": "hex"
-                  }
-                ]
-              }
-            }
-          },
-          {
-            "name": "system",
-            "address": "11111111111111111111111111111111"
-          }
-        ],
-        "instructions": [
-          {
-            "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
-            "accounts": [
-              "payer",
-              "owner",
-              "owner",
-              "book",
-              "system"
-            ],
-            "data": [
-              {
-                "value": "880dca9679708eff",
-                "encoding": "hex"
-              },
-              {
-                "value": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-                "encoding": "hex"
-              },
-              {
-                "value": "01000000",
-                "encoding": "hex"
-              },
-              {
-                "value": "{inputs.owner}",
-                "encoding": "address"
-              },
-              {
-                "value": "01000000",
-                "encoding": "hex"
-              },
-              {
-                "value": "{inputs.name}",
-                "encoding": "borsh"
-              },
-              {
-                "value": "010000000600000077616c6c6574",
-                "encoding": "hex"
-              }
-            ]
-          }
-        ]
+      "instruction": "add_labels",
+      "inputs": {
+        "owner": "accounts.authority"
       },
-      "postConditions": [
+      "accounts": {
+        "payer": {
+          "address": "{payers.rent}"
+        },
+        "owner": {
+          "address": "{inputs.owner}",
+          "signer": true
+        },
+        "labels": {
+          "address": {
+            "pda": {
+              "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
+              "seeds": [
+                {
+                  "value": "labels",
+                  "encoding": "utf8"
+                },
+                {
+                  "value": "{inputs.owner}",
+                  "encoding": "address"
+                },
+                {
+                  "value": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                  "encoding": "hex"
+                }
+              ]
+            }
+          }
+        },
+        "system_program": {
+          "address": "11111111111111111111111111111111"
+        }
+      },
+      "data": [
         {
-          "invokesOnly": [
-            "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky"
-          ]
+          "value": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b85501000000",
+          "encoding": "hex"
+        },
+        {
+          "value": "{inputs.owner}",
+          "encoding": "address"
+        },
+        {
+          "value": "01000000",
+          "encoding": "hex"
+        },
+        {
+          "value": "{inputs.name}",
+          "encoding": "borsh"
+        },
+        {
+          "value": "010000000600000077616c6c6574",
+          "encoding": "hex"
         }
       ],
+      "implements": "chewing.glass/bunker.open@^1.0.1",
+      "message": "open bunker {inputs.owner} as {inputs.name}, where the name is public on-chain",
       "funderSlots": [
         {
           "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
@@ -173,92 +111,63 @@
       ]
     },
     "labels.add": {
-      "implements": "chewing.glass/labels.add@^1.2",
-      "message": "label {inputs.addresses} as {inputs.labels} of kinds {inputs.kinds} in book of {inputs.owner}, where these names are public on-chain",
-      "recipe": {
-        "kind": "static",
-        "accounts": [
-          {
-            "name": "payer",
-            "address": "{payers.rent}",
-            "writable": true,
-            "signer": true
-          },
-          {
-            "name": "owner",
-            "address": "{inputs.owner}",
-            "signer": true
-          },
-          {
-            "name": "book",
-            "writable": true,
-            "address": {
-              "pda": {
-                "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
-                "seeds": [
-                  {
-                    "value": "labels",
-                    "encoding": "utf8"
-                  },
-                  {
-                    "value": "{inputs.owner}",
-                    "encoding": "address"
-                  },
-                  {
-                    "value": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-                    "encoding": "hex"
-                  }
-                ]
-              }
-            }
-          },
-          {
-            "name": "system",
-            "address": "11111111111111111111111111111111"
-          }
-        ],
-        "instructions": [
-          {
-            "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
-            "accounts": [
-              "payer",
-              "owner",
-              "owner",
-              "book",
-              "system"
-            ],
-            "data": [
-              {
-                "value": "880dca9679708eff",
-                "encoding": "hex"
-              },
-              {
-                "value": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-                "encoding": "hex"
-              },
-              {
-                "value": "{inputs.addresses}",
-                "encoding": "borsh"
-              },
-              {
-                "value": "{inputs.labels}",
-                "encoding": "borsh"
-              },
-              {
-                "value": "{inputs.kinds}",
-                "encoding": "borsh"
-              }
-            ]
-          }
-        ]
+      "instruction": "add_labels",
+      "inputs": {
+        "owner": "accounts.authority"
       },
-      "postConditions": [
+      "accounts": {
+        "payer": {
+          "address": "{payers.rent}"
+        },
+        "owner": {
+          "address": "{inputs.owner}",
+          "signer": true
+        },
+        "labels": {
+          "address": {
+            "pda": {
+              "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
+              "seeds": [
+                {
+                  "value": "labels",
+                  "encoding": "utf8"
+                },
+                {
+                  "value": "{inputs.owner}",
+                  "encoding": "address"
+                },
+                {
+                  "value": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                  "encoding": "hex"
+                }
+              ]
+            }
+          }
+        },
+        "system_program": {
+          "address": "11111111111111111111111111111111"
+        }
+      },
+      "data": [
         {
-          "invokesOnly": [
-            "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky"
-          ]
+          "value": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "encoding": "hex"
+        },
+        {
+          "value": "{inputs.addresses}",
+          "encoding": "borsh"
+        },
+        {
+          "value": "{inputs.labels}",
+          "encoding": "borsh"
+        },
+        {
+          "value": "{inputs.kinds}",
+          "encoding": "borsh"
         }
       ],
+      "implements": "chewing.glass/labels.add@^1.2",
+      "message": "label {inputs.addresses} as {inputs.labels} of kinds {inputs.kinds} in book of {inputs.owner}, where these names are public on-chain",
       "funderSlots": [
         {
           "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
@@ -267,78 +176,52 @@
       ]
     },
     "labels.remove": {
-      "implements": "chewing.glass/labels.remove@^1.2",
-      "message": "forget labels of {inputs.addresses} in book of {inputs.owner}",
-      "recipe": {
-        "kind": "static",
-        "accounts": [
-          {
-            "name": "recipient",
-            "address": "{payers.rent}",
-            "writable": true
-          },
-          {
-            "name": "owner",
-            "address": "{inputs.owner}",
-            "signer": true
-          },
-          {
-            "name": "book",
-            "writable": true,
-            "address": {
-              "pda": {
-                "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
-                "seeds": [
-                  {
-                    "value": "labels",
-                    "encoding": "utf8"
-                  },
-                  {
-                    "value": "{inputs.owner}",
-                    "encoding": "address"
-                  },
-                  {
-                    "value": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-                    "encoding": "hex"
-                  }
-                ]
-              }
+      "instruction": "remove_labels",
+      "inputs": {
+        "owner": "accounts.authority"
+      },
+      "accounts": {
+        "recipient": {
+          "address": "{payers.rent}"
+        },
+        "owner": {
+          "address": "{inputs.owner}",
+          "signer": true
+        },
+        "labels": {
+          "address": {
+            "pda": {
+              "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
+              "seeds": [
+                {
+                  "value": "labels",
+                  "encoding": "utf8"
+                },
+                {
+                  "value": "{inputs.owner}",
+                  "encoding": "address"
+                },
+                {
+                  "value": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                  "encoding": "hex"
+                }
+              ]
             }
           }
-        ],
-        "instructions": [
-          {
-            "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
-            "accounts": [
-              "recipient",
-              "owner",
-              "owner",
-              "book"
-            ],
-            "data": [
-              {
-                "value": "e4e5ab571b2056ee",
-                "encoding": "hex"
-              },
-              {
-                "value": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-                "encoding": "hex"
-              },
-              {
-                "value": "{inputs.addresses}",
-                "encoding": "borsh"
-              }
-            ]
-          }
-        ]
+        }
       },
-      "postConditions": [
+      "data": [
         {
-          "invokesOnly": [
-            "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky"
-          ]
+          "value": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "encoding": "hex"
+        },
+        {
+          "value": "{inputs.addresses}",
+          "encoding": "borsh"
         }
       ],
+      "implements": "chewing.glass/labels.remove@^1.2",
+      "message": "forget labels of {inputs.addresses} in book of {inputs.owner}",
       "funderSlots": [
         {
           "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
@@ -347,48 +230,20 @@
       ]
     },
     "registry.addLabels": {
+      "builder": "build_admin_v1",
+      "inputs": {
+        "authority": "accounts.authority",
+        "organization": "data.args.change.organization",
+        "list": "data.args.change.list",
+        "addresses": "data.args.change.addresses",
+        "labels": "data.args.change.labels",
+        "kinds": "data.args.change.kinds"
+      },
+      "data": {
+        "args.change": "AddLabels"
+      },
       "implements": "chewing.glass/registry.addLabels@^1",
       "message": "label {inputs.addresses} as {inputs.labels} of kinds {inputs.kinds} in list {inputs.list} of {inputs.organization}, as {inputs.authority}",
-      "recipe": {
-        "kind": "program",
-        "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
-        "accounts": [
-          {
-            "name": "authority",
-            "address": "{inputs.authority}"
-          }
-        ],
-        "data": [
-          {
-            "value": "9b0feb4c966816b70a",
-            "encoding": "hex"
-          },
-          {
-            "value": "{inputs.organization}",
-            "encoding": "borsh"
-          },
-          {
-            "value": "{inputs.list}",
-            "encoding": "borsh"
-          },
-          {
-            "value": "{inputs.addresses}",
-            "encoding": "borsh"
-          },
-          {
-            "value": "{inputs.labels}",
-            "encoding": "borsh"
-          },
-          {
-            "value": "{inputs.kinds}",
-            "encoding": "borsh"
-          },
-          {
-            "value": "{builder.bumps}",
-            "encoding": "borsh"
-          }
-        ]
-      },
       "postConditions": [
         {
           "invokesOnly": [
@@ -405,36 +260,17 @@
       ]
     },
     "registry.approve": {
+      "builder": "build_admin_v1",
+      "inputs": {
+        "authority": "accounts.authority",
+        "interface": "data.args.change.interface",
+        "implementation": "data.args.change.implementation"
+      },
+      "data": {
+        "args.change": "Approve"
+      },
       "implements": "chewing.glass/registry.approve@^1.2",
       "message": "approve {inputs.implementation} for {inputs.interface} as {inputs.authority}; approved versions after: {outputs.approved}; {outputs.laterVersions}",
-      "recipe": {
-        "kind": "program",
-        "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
-        "accounts": [
-          {
-            "name": "authority",
-            "address": "{inputs.authority}"
-          }
-        ],
-        "data": [
-          {
-            "value": "9b0feb4c966816b700",
-            "encoding": "hex"
-          },
-          {
-            "value": "{inputs.interface}",
-            "encoding": "borsh"
-          },
-          {
-            "value": "{inputs.implementation}",
-            "encoding": "borsh"
-          },
-          {
-            "value": "{builder.bumps}",
-            "encoding": "borsh"
-          }
-        ]
-      },
       "postConditions": [
         {
           "invokesOnly": [
@@ -450,36 +286,17 @@
       ]
     },
     "registry.createOrganization": {
+      "builder": "build_admin_v1",
+      "inputs": {
+        "creator": "accounts.authority",
+        "name": "data.args.change.name",
+        "authority": "data.args.change.organization_authority"
+      },
+      "data": {
+        "args.change": "CreateOrganization"
+      },
       "implements": "chewing.glass/registry.createOrganization@^1",
       "message": "create the organization {inputs.name} with the authority {inputs.authority}, as {inputs.creator}",
-      "recipe": {
-        "kind": "program",
-        "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
-        "accounts": [
-          {
-            "name": "authority",
-            "address": "{inputs.creator}"
-          }
-        ],
-        "data": [
-          {
-            "value": "9b0feb4c966816b709",
-            "encoding": "hex"
-          },
-          {
-            "value": "{inputs.name}",
-            "encoding": "borsh"
-          },
-          {
-            "value": "{inputs.authority}",
-            "encoding": "address"
-          },
-          {
-            "value": "{builder.bumps}",
-            "encoding": "borsh"
-          }
-        ]
-      },
       "postConditions": [
         {
           "invokesOnly": [
@@ -496,44 +313,19 @@
       ]
     },
     "registry.deprecate": {
+      "builder": "build_admin_v1",
+      "inputs": {
+        "authority": "accounts.authority",
+        "document": "data.args.change.document",
+        "replacement": "data.args.change.replacement",
+        "endOfLife": "data.args.change.end_of_life"
+      },
+      "data": {
+        "args.change": "SetDeprecation",
+        "args.change.deprecated": true
+      },
       "implements": "chewing.glass/registry.deprecate@^1.1",
       "message": "deprecate {outputs.kind} {inputs.document} as {inputs.authority}; replaced by {inputs.replacement}; end of life {outputs.endOfLife}; stated end of life {inputs.endOfLife}",
-      "recipe": {
-        "kind": "program",
-        "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
-        "accounts": [
-          {
-            "name": "authority",
-            "address": "{inputs.authority}"
-          }
-        ],
-        "data": [
-          {
-            "value": "9b0feb4c966816b704",
-            "encoding": "hex"
-          },
-          {
-            "value": "{inputs.document}",
-            "encoding": "borsh"
-          },
-          {
-            "value": "01",
-            "encoding": "hex"
-          },
-          {
-            "value": "{inputs.replacement}",
-            "encoding": "borsh"
-          },
-          {
-            "value": "{inputs.endOfLife}",
-            "encoding": "borsh"
-          },
-          {
-            "value": "{builder.bumps}",
-            "encoding": "borsh"
-          }
-        ]
-      },
       "postConditions": [
         {
           "invokesOnly": [
@@ -543,32 +335,16 @@
       ]
     },
     "registry.publish": {
+      "builder": "build_admin_v1",
+      "inputs": {
+        "authority": "accounts.authority",
+        "buffer": "data.args.change.buffer"
+      },
+      "data": {
+        "args.change": "Publish"
+      },
       "implements": "chewing.glass/registry.publish@^1.2",
       "message": "publish {outputs.kind} {outputs.document} from buffer {inputs.buffer} as {inputs.authority}; its SHA-256 is {outputs.documentHash}; {outputs.effects}",
-      "recipe": {
-        "kind": "program",
-        "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
-        "accounts": [
-          {
-            "name": "authority",
-            "address": "{inputs.authority}"
-          }
-        ],
-        "data": [
-          {
-            "value": "9b0feb4c966816b708",
-            "encoding": "hex"
-          },
-          {
-            "value": "{inputs.buffer}",
-            "encoding": "address"
-          },
-          {
-            "value": "{builder.bumps}",
-            "encoding": "borsh"
-          }
-        ]
-      },
       "postConditions": [
         {
           "invokesOnly": [
@@ -589,32 +365,16 @@
       ]
     },
     "registry.remove": {
+      "builder": "build_admin_v1",
+      "inputs": {
+        "authority": "accounts.authority",
+        "document": "data.args.change.document"
+      },
+      "data": {
+        "args.change": "Remove"
+      },
       "implements": "chewing.glass/registry.remove@^1.1",
       "message": "remove {outputs.kind} {inputs.document} as {inputs.authority}: it no longer plans, it cannot be published again, and its rent goes to {inputs.authority}",
-      "recipe": {
-        "kind": "program",
-        "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
-        "accounts": [
-          {
-            "name": "authority",
-            "address": "{inputs.authority}"
-          }
-        ],
-        "data": [
-          {
-            "value": "9b0feb4c966816b703",
-            "encoding": "hex"
-          },
-          {
-            "value": "{inputs.document}",
-            "encoding": "borsh"
-          },
-          {
-            "value": "{builder.bumps}",
-            "encoding": "borsh"
-          }
-        ]
-      },
       "postConditions": [
         {
           "invokesOnly": [
@@ -624,40 +384,18 @@
       ]
     },
     "registry.removeLabels": {
+      "builder": "build_admin_v1",
+      "inputs": {
+        "authority": "accounts.authority",
+        "organization": "data.args.change.organization",
+        "list": "data.args.change.list",
+        "addresses": "data.args.change.addresses"
+      },
+      "data": {
+        "args.change": "RemoveLabels"
+      },
       "implements": "chewing.glass/registry.removeLabels@^1",
       "message": "remove the labels of {inputs.addresses} from list {inputs.list} of {inputs.organization}, as {inputs.authority}, who takes back their rent",
-      "recipe": {
-        "kind": "program",
-        "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
-        "accounts": [
-          {
-            "name": "authority",
-            "address": "{inputs.authority}"
-          }
-        ],
-        "data": [
-          {
-            "value": "9b0feb4c966816b70b",
-            "encoding": "hex"
-          },
-          {
-            "value": "{inputs.organization}",
-            "encoding": "borsh"
-          },
-          {
-            "value": "{inputs.list}",
-            "encoding": "borsh"
-          },
-          {
-            "value": "{inputs.addresses}",
-            "encoding": "borsh"
-          },
-          {
-            "value": "{builder.bumps}",
-            "encoding": "borsh"
-          }
-        ]
-      },
       "postConditions": [
         {
           "invokesOnly": [
@@ -667,36 +405,17 @@
       ]
     },
     "registry.setApprovalPolicy": {
+      "builder": "build_admin_v1",
+      "inputs": {
+        "authority": "accounts.authority",
+        "interface": "data.args.change.interface",
+        "approveNewVersions": "data.args.change.approve_new_versions"
+      },
+      "data": {
+        "args.change": "SetApprovalPolicy"
+      },
       "implements": "chewing.glass/registry.setApprovalPolicy@^1.2",
       "message": "set approval policy of interface {inputs.interface} as {inputs.authority}, approving new versions {inputs.approveNewVersions}, to: {outputs.policy}; in place of: {outputs.previous}",
-      "recipe": {
-        "kind": "program",
-        "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
-        "accounts": [
-          {
-            "name": "authority",
-            "address": "{inputs.authority}"
-          }
-        ],
-        "data": [
-          {
-            "value": "9b0feb4c966816b706",
-            "encoding": "hex"
-          },
-          {
-            "value": "{inputs.interface}",
-            "encoding": "borsh"
-          },
-          {
-            "value": "{inputs.approveNewVersions}",
-            "encoding": "borsh"
-          },
-          {
-            "value": "{builder.bumps}",
-            "encoding": "borsh"
-          }
-        ]
-      },
       "postConditions": [
         {
           "invokesOnly": [
@@ -706,40 +425,18 @@
       ]
     },
     "registry.setAuthority": {
+      "builder": "build_admin_v1",
+      "inputs": {
+        "authority": "accounts.authority",
+        "document": "data.args.change.document",
+        "role": "data.args.change.role",
+        "newAuthority": "data.args.change.new_authority"
+      },
+      "data": {
+        "args.change": "SetAuthority"
+      },
       "implements": "chewing.glass/registry.setAuthority@^1.2",
       "message": "set {inputs.role} authority of {outputs.kind} {inputs.document} to {outputs.next} as {inputs.authority}, in place of {outputs.previous}; stated new authority {inputs.newAuthority}",
-      "recipe": {
-        "kind": "program",
-        "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
-        "accounts": [
-          {
-            "name": "authority",
-            "address": "{inputs.authority}"
-          }
-        ],
-        "data": [
-          {
-            "value": "9b0feb4c966816b705",
-            "encoding": "hex"
-          },
-          {
-            "value": "{inputs.document}",
-            "encoding": "borsh"
-          },
-          {
-            "value": "{inputs.role}",
-            "encoding": "borsh"
-          },
-          {
-            "value": "{inputs.newAuthority}",
-            "encoding": "borsh"
-          },
-          {
-            "value": "{builder.bumps}",
-            "encoding": "borsh"
-          }
-        ]
-      },
       "postConditions": [
         {
           "invokesOnly": [
@@ -749,36 +446,17 @@
       ]
     },
     "registry.setDefinitionPaused": {
+      "builder": "build_admin_v1",
+      "inputs": {
+        "authority": "accounts.authority",
+        "document": "data.args.change.document",
+        "paused": "data.args.change.paused"
+      },
+      "data": {
+        "args.change": "SetDefinitionPaused"
+      },
       "implements": "chewing.glass/registry.setDefinitionPaused@^1",
       "message": "set paused of {outputs.kind} {inputs.document} to {inputs.paused} as definition pause authority {inputs.authority}; while it is paused, no intent that uses it begins",
-      "recipe": {
-        "kind": "program",
-        "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
-        "accounts": [
-          {
-            "name": "authority",
-            "address": "{inputs.authority}"
-          }
-        ],
-        "data": [
-          {
-            "value": "9b0feb4c966816b707",
-            "encoding": "hex"
-          },
-          {
-            "value": "{inputs.document}",
-            "encoding": "borsh"
-          },
-          {
-            "value": "{inputs.paused}",
-            "encoding": "borsh"
-          },
-          {
-            "value": "{builder.bumps}",
-            "encoding": "borsh"
-          }
-        ]
-      },
       "postConditions": [
         {
           "invokesOnly": [
@@ -788,32 +466,16 @@
       ]
     },
     "registry.setHead": {
+      "builder": "build_admin_v1",
+      "inputs": {
+        "authority": "accounts.authority",
+        "document": "data.args.change.document"
+      },
+      "data": {
+        "args.change": "SetHead"
+      },
       "implements": "chewing.glass/registry.setHead@^1.3",
       "message": "make {outputs.kind} {inputs.document} head as {inputs.authority}, in place of {outputs.previous}",
-      "recipe": {
-        "kind": "program",
-        "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
-        "accounts": [
-          {
-            "name": "authority",
-            "address": "{inputs.authority}"
-          }
-        ],
-        "data": [
-          {
-            "value": "9b0feb4c966816b702",
-            "encoding": "hex"
-          },
-          {
-            "value": "{inputs.document}",
-            "encoding": "borsh"
-          },
-          {
-            "value": "{builder.bumps}",
-            "encoding": "borsh"
-          }
-        ]
-      },
       "postConditions": [
         {
           "invokesOnly": [
@@ -823,36 +485,17 @@
       ]
     },
     "registry.unapprove": {
+      "builder": "build_admin_v1",
+      "inputs": {
+        "authority": "accounts.authority",
+        "interface": "data.args.change.interface",
+        "implementation": "data.args.change.implementation"
+      },
+      "data": {
+        "args.change": "Unapprove"
+      },
       "implements": "chewing.glass/registry.unapprove@^1.2",
       "message": "unapprove {inputs.implementation} for {inputs.interface} as {inputs.authority}; approved versions after: {outputs.approved}",
-      "recipe": {
-        "kind": "program",
-        "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
-        "accounts": [
-          {
-            "name": "authority",
-            "address": "{inputs.authority}"
-          }
-        ],
-        "data": [
-          {
-            "value": "9b0feb4c966816b701",
-            "encoding": "hex"
-          },
-          {
-            "value": "{inputs.interface}",
-            "encoding": "borsh"
-          },
-          {
-            "value": "{inputs.implementation}",
-            "encoding": "borsh"
-          },
-          {
-            "value": "{builder.bumps}",
-            "encoding": "borsh"
-          }
-        ]
-      },
       "postConditions": [
         {
           "invokesOnly": [
@@ -862,44 +505,19 @@
       ]
     },
     "registry.undeprecate": {
+      "builder": "build_admin_v1",
+      "inputs": {
+        "authority": "accounts.authority",
+        "document": "data.args.change.document"
+      },
+      "data": {
+        "args.change": "SetDeprecation",
+        "args.change.deprecated": false,
+        "args.change.replacement": null,
+        "args.change.end_of_life": null
+      },
       "implements": "chewing.glass/registry.undeprecate@^1.2",
       "message": "clear deprecation of {outputs.kind} {inputs.document} as {inputs.authority}",
-      "recipe": {
-        "kind": "program",
-        "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
-        "accounts": [
-          {
-            "name": "authority",
-            "address": "{inputs.authority}"
-          }
-        ],
-        "data": [
-          {
-            "value": "9b0feb4c966816b704",
-            "encoding": "hex"
-          },
-          {
-            "value": "{inputs.document}",
-            "encoding": "borsh"
-          },
-          {
-            "value": "00",
-            "encoding": "hex"
-          },
-          {
-            "value": "00",
-            "encoding": "hex"
-          },
-          {
-            "value": "00",
-            "encoding": "hex"
-          },
-          {
-            "value": "{builder.bumps}",
-            "encoding": "borsh"
-          }
-        ]
-      },
       "postConditions": [
         {
           "invokesOnly": [
@@ -909,32 +527,16 @@
       ]
     },
     "scope.cancelChange": {
+      "builder": "build_admin_v1",
+      "inputs": {
+        "authority": "accounts.authority",
+        "scope": "data.args.change.scope"
+      },
+      "data": {
+        "args.change": "CancelScopeChange"
+      },
       "implements": "chewing.glass/scope.cancelChange@^1",
       "message": "cancel the pending loosening of scope {inputs.scope} as {inputs.authority}",
-      "recipe": {
-        "kind": "program",
-        "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
-        "accounts": [
-          {
-            "name": "authority",
-            "address": "{inputs.authority}"
-          }
-        ],
-        "data": [
-          {
-            "value": "9b0feb4c966816b714",
-            "encoding": "hex"
-          },
-          {
-            "value": "{inputs.scope}",
-            "encoding": "borsh"
-          },
-          {
-            "value": "{builder.bumps}",
-            "encoding": "borsh"
-          }
-        ]
-      },
       "postConditions": [
         {
           "invokesOnly": [
@@ -944,48 +546,20 @@
       ]
     },
     "scope.create": {
+      "builder": "build_admin_v1",
+      "inputs": {
+        "creator": "accounts.authority",
+        "index": "data.args.change.index",
+        "authority": "data.args.change.authority",
+        "lock": "data.args.change.lock",
+        "maxMessageAge": "data.args.change.maximum_age",
+        "entries": "data.args.change.entries"
+      },
+      "data": {
+        "args.change": "CreateScope"
+      },
       "implements": "chewing.glass/scope.create@^1",
       "message": "create scope {inputs.index} of {inputs.creator} with authority {inputs.authority}, lock {inputs.lock}, maximum message age {inputs.maxMessageAge} seconds, and rules: {inputs.entries}; pay at most {inputs.maxRent} SOL of rent",
-      "recipe": {
-        "kind": "program",
-        "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
-        "accounts": [
-          {
-            "name": "authority",
-            "address": "{inputs.creator}"
-          }
-        ],
-        "data": [
-          {
-            "value": "9b0feb4c966816b70c",
-            "encoding": "hex"
-          },
-          {
-            "value": "{inputs.index}",
-            "encoding": "borsh"
-          },
-          {
-            "value": "{inputs.authority}",
-            "encoding": "borsh"
-          },
-          {
-            "value": "{inputs.lock}",
-            "encoding": "borsh"
-          },
-          {
-            "value": "{inputs.maxMessageAge}",
-            "encoding": "borsh"
-          },
-          {
-            "value": "{inputs.entries}",
-            "encoding": "borsh"
-          },
-          {
-            "value": "{builder.bumps}",
-            "encoding": "borsh"
-          }
-        ]
-      },
       "postConditions": [
         {
           "invokesOnly": [
@@ -995,40 +569,18 @@
       ]
     },
     "scope.narrow": {
+      "builder": "build_admin_v1",
+      "inputs": {
+        "authority": "accounts.authority",
+        "scope": "data.args.change.scope",
+        "remove": "data.args.change.remove",
+        "replace": "data.args.change.replace"
+      },
+      "data": {
+        "args.change": "NarrowScope"
+      },
       "implements": "chewing.glass/scope.narrow@^1",
       "message": "narrow scope {inputs.scope} as {inputs.authority}: remove every entry of rules {inputs.remove}; replace the limits of {inputs.replace}",
-      "recipe": {
-        "kind": "program",
-        "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
-        "accounts": [
-          {
-            "name": "authority",
-            "address": "{inputs.authority}"
-          }
-        ],
-        "data": [
-          {
-            "value": "9b0feb4c966816b70e",
-            "encoding": "hex"
-          },
-          {
-            "value": "{inputs.scope}",
-            "encoding": "borsh"
-          },
-          {
-            "value": "{inputs.remove}",
-            "encoding": "borsh"
-          },
-          {
-            "value": "{inputs.replace}",
-            "encoding": "borsh"
-          },
-          {
-            "value": "{builder.bumps}",
-            "encoding": "borsh"
-          }
-        ]
-      },
       "postConditions": [
         {
           "invokesOnly": [
@@ -1038,36 +590,17 @@
       ]
     },
     "scope.setAuthority": {
+      "builder": "build_admin_v1",
+      "inputs": {
+        "authority": "accounts.authority",
+        "scope": "data.args.change.scope",
+        "newAuthority": "data.args.change.new_authority"
+      },
+      "data": {
+        "args.change": "SetScopeAuthority"
+      },
       "implements": "chewing.glass/scope.setAuthority@^1",
       "message": "set authority of scope {inputs.scope} to {inputs.newAuthority} as {inputs.authority}, in place of {outputs.previous}",
-      "recipe": {
-        "kind": "program",
-        "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
-        "accounts": [
-          {
-            "name": "authority",
-            "address": "{inputs.authority}"
-          }
-        ],
-        "data": [
-          {
-            "value": "9b0feb4c966816b712",
-            "encoding": "hex"
-          },
-          {
-            "value": "{inputs.scope}",
-            "encoding": "borsh"
-          },
-          {
-            "value": "{inputs.newAuthority}",
-            "encoding": "borsh"
-          },
-          {
-            "value": "{builder.bumps}",
-            "encoding": "borsh"
-          }
-        ]
-      },
       "postConditions": [
         {
           "invokesOnly": [
@@ -1077,40 +610,18 @@
       ]
     },
     "scope.setGuard": {
+      "builder": "build_admin_v1",
+      "inputs": {
+        "authority": "accounts.authority",
+        "scope": "data.args.change.scope",
+        "program": "data.args.change.program",
+        "config": "data.args.change.config"
+      },
+      "data": {
+        "args.change": "SetScopeGuard"
+      },
       "implements": "chewing.glass/scope.setGuard@^1",
       "message": "set guard of scope {inputs.scope} to program {inputs.program} with config {inputs.config} as {inputs.authority}, in place of {outputs.previous}",
-      "recipe": {
-        "kind": "program",
-        "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
-        "accounts": [
-          {
-            "name": "authority",
-            "address": "{inputs.authority}"
-          }
-        ],
-        "data": [
-          {
-            "value": "9b0feb4c966816b711",
-            "encoding": "hex"
-          },
-          {
-            "value": "{inputs.scope}",
-            "encoding": "borsh"
-          },
-          {
-            "value": "{inputs.program}",
-            "encoding": "borsh"
-          },
-          {
-            "value": "{inputs.config}",
-            "encoding": "borsh"
-          },
-          {
-            "value": "{builder.bumps}",
-            "encoding": "borsh"
-          }
-        ]
-      },
       "postConditions": [
         {
           "invokesOnly": [
@@ -1120,36 +631,17 @@
       ]
     },
     "scope.setLock": {
+      "builder": "build_admin_v1",
+      "inputs": {
+        "authority": "accounts.authority",
+        "scope": "data.args.change.scope",
+        "lock": "data.args.change.lock"
+      },
+      "data": {
+        "args.change": "SetScopeLock"
+      },
       "implements": "chewing.glass/scope.setLock@^1",
       "message": "set lock of scope {inputs.scope} to {inputs.lock} as {inputs.authority}, in place of {outputs.previous}",
-      "recipe": {
-        "kind": "program",
-        "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
-        "accounts": [
-          {
-            "name": "authority",
-            "address": "{inputs.authority}"
-          }
-        ],
-        "data": [
-          {
-            "value": "9b0feb4c966816b70f",
-            "encoding": "hex"
-          },
-          {
-            "value": "{inputs.scope}",
-            "encoding": "borsh"
-          },
-          {
-            "value": "{inputs.lock}",
-            "encoding": "borsh"
-          },
-          {
-            "value": "{builder.bumps}",
-            "encoding": "borsh"
-          }
-        ]
-      },
       "postConditions": [
         {
           "invokesOnly": [
@@ -1159,36 +651,17 @@
       ]
     },
     "scope.setLoosenDelay": {
+      "builder": "build_admin_v1",
+      "inputs": {
+        "authority": "accounts.authority",
+        "scope": "data.args.change.scope",
+        "hours": "data.args.change.hours"
+      },
+      "data": {
+        "args.change": "SetScopeLoosenDelay"
+      },
       "implements": "chewing.glass/scope.setLoosenDelay@^1",
       "message": "set loosening delay of scope {inputs.scope} to {inputs.hours} hours as {inputs.authority}, in place of {outputs.previous} hours; pay at most {inputs.maxRent} SOL of rent",
-      "recipe": {
-        "kind": "program",
-        "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
-        "accounts": [
-          {
-            "name": "authority",
-            "address": "{inputs.authority}"
-          }
-        ],
-        "data": [
-          {
-            "value": "9b0feb4c966816b713",
-            "encoding": "hex"
-          },
-          {
-            "value": "{inputs.scope}",
-            "encoding": "borsh"
-          },
-          {
-            "value": "{inputs.hours}",
-            "encoding": "borsh"
-          },
-          {
-            "value": "{builder.bumps}",
-            "encoding": "borsh"
-          }
-        ]
-      },
       "postConditions": [
         {
           "invokesOnly": [
@@ -1198,36 +671,17 @@
       ]
     },
     "scope.setMaxMessageAge": {
+      "builder": "build_admin_v1",
+      "inputs": {
+        "authority": "accounts.authority",
+        "scope": "data.args.change.scope",
+        "seconds": "data.args.change.seconds"
+      },
+      "data": {
+        "args.change": "SetScopeMaximumAge"
+      },
       "implements": "chewing.glass/scope.setMaxMessageAge@^1",
       "message": "set maximum message age of scope {inputs.scope} to {inputs.seconds} seconds as {inputs.authority}, in place of {outputs.previous} seconds",
-      "recipe": {
-        "kind": "program",
-        "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
-        "accounts": [
-          {
-            "name": "authority",
-            "address": "{inputs.authority}"
-          }
-        ],
-        "data": [
-          {
-            "value": "9b0feb4c966816b710",
-            "encoding": "hex"
-          },
-          {
-            "value": "{inputs.scope}",
-            "encoding": "borsh"
-          },
-          {
-            "value": "{inputs.seconds}",
-            "encoding": "borsh"
-          },
-          {
-            "value": "{builder.bumps}",
-            "encoding": "borsh"
-          }
-        ]
-      },
       "postConditions": [
         {
           "invokesOnly": [
@@ -1237,36 +691,17 @@
       ]
     },
     "scope.widen": {
+      "builder": "build_admin_v1",
+      "inputs": {
+        "authority": "accounts.authority",
+        "scope": "data.args.change.scope",
+        "entries": "data.args.change.entries"
+      },
+      "data": {
+        "args.change": "WidenScope"
+      },
       "implements": "chewing.glass/scope.widen@^1",
       "message": "add rules to scope {inputs.scope} as {inputs.authority}: {inputs.entries}; pay at most {inputs.maxRent} SOL of rent",
-      "recipe": {
-        "kind": "program",
-        "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
-        "accounts": [
-          {
-            "name": "authority",
-            "address": "{inputs.authority}"
-          }
-        ],
-        "data": [
-          {
-            "value": "9b0feb4c966816b70d",
-            "encoding": "hex"
-          },
-          {
-            "value": "{inputs.scope}",
-            "encoding": "borsh"
-          },
-          {
-            "value": "{inputs.entries}",
-            "encoding": "borsh"
-          },
-          {
-            "value": "{builder.bumps}",
-            "encoding": "borsh"
-          }
-        ]
-      },
       "postConditions": [
         {
           "invokesOnly": [

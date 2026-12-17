@@ -1,0 +1,8 @@
+{
+  "program": "WhrfN9jPK87HKgvgGpNVwykWTXcwXDAnYtgZZCbSv3U",
+  "format": "anchor",
+  "fetch": {
+    "build": "programs/builders/orca-builder"
+  },
+  "sha256": "50590851b398c4ecf2387558c247747306d3917b22d71b0d175955b7be2a0999"
+}

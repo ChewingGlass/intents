@@ -1,0 +1,8 @@
+{
+  "program": "Kmno87sLqfeVMMXmcvcGcj2HeMk9BvjqDj7D2zjohdu",
+  "format": "anchor",
+  "fetch": {
+    "build": "programs/builders/kamino-builder"
+  },
+  "sha256": "de2ac3b7754d6891cff548a6bdf4046c2ddd401c25ca9f91a57653695a870441"
+}

@@ -2,7 +2,7 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/intents.scope.widen",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/scope.widen@^1",
   "message": "add rules to scope {inputs.scope} as {inputs.authority}: {inputs.entries}; pay at most {inputs.maxRent} SOL of rent",
@@ -22,7 +22,7 @@
       },
       {
         "value": "{inputs.scope}",
-        "encoding": "borsh"
+        "encoding": "address"
       },
       {
         "value": "{inputs.entries}",

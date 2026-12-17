@@ -7,64 +7,61 @@
   "organization": "chewing.glass",
   "programName": "system",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "instructions": {
-    "transferSol": [
-      {
-        "inputs": {
-          "from": "accounts.source",
-          "to": "accounts.destination",
-          "amount": "data.amount"
-        },
-        "id": "chewing.glass/system.token.payment",
-        "implements": "chewing.glass/token.payment@^1",
-        "applies": [
-          {
-            "value": "{inputs.mint}",
-            "equals": "11111111111111111111111111111111",
-            "message": "the mint is not SOL"
-          },
-          {
-            "value": "{inputs.amount}",
-            "atLeast": "1",
-            "message": "the amount is zero"
-          }
-        ],
-        "message": "pay {inputs.amount} of {inputs.mint} from {inputs.from} to {inputs.to}"
-      },
-      {
-        "inputs": {
-          "from": "accounts.source",
-          "to": "accounts.destination",
-          "amount": "data.amount"
-        },
-        "id": "chewing.glass/system.token.transfer",
-        "implements": "chewing.glass/token.transfer@^1.1",
-        "applies": [
-          {
-            "value": "{inputs.mint}",
-            "equals": "11111111111111111111111111111111",
-            "message": "the mint is not SOL"
-          },
-          {
-            "value": "{inputs.memo}",
-            "present": false,
-            "message": "a transfer with a memo runs through system.token.transfer.memo"
-          }
-        ],
-        "message": "transfer {inputs.amount} SOL from {inputs.from} to {inputs.to}",
-        "postConditions": [
-          {
-            "inflow": {
-              "to": "{inputs.to}",
-              "mint": "{inputs.mint}",
-              "min": "{inputs.amount}"
-            }
-          }
-        ]
-      }
-    ]
-  },
   "implementations": {
+    "token.payment": {
+      "instruction": "transferSol",
+      "inputs": {
+        "from": "accounts.source",
+        "to": "accounts.destination",
+        "amount": "data.amount"
+      },
+      "implements": "chewing.glass/token.payment@^1",
+      "applies": [
+        {
+          "value": "{inputs.mint}",
+          "equals": "11111111111111111111111111111111",
+          "message": "the mint is not SOL"
+        },
+        {
+          "value": "{inputs.amount}",
+          "atLeast": "1",
+          "message": "the amount is zero"
+        }
+      ],
+      "message": "pay {inputs.amount} of {inputs.mint} from {inputs.from} to {inputs.to}",
+      "postConditions": []
+    },
+    "token.transfer": {
+      "instruction": "transferSol",
+      "inputs": {
+        "from": "accounts.source",
+        "to": "accounts.destination",
+        "amount": "data.amount"
+      },
+      "implements": "chewing.glass/token.transfer@^1.1",
+      "applies": [
+        {
+          "value": "{inputs.mint}",
+          "equals": "11111111111111111111111111111111",
+          "message": "the mint is not SOL"
+        },
+        {
+          "value": "{inputs.memo}",
+          "present": false,
+          "message": "a transfer with a memo runs through system.token.transfer.memo"
+        }
+      ],
+      "message": "transfer {inputs.amount} SOL from {inputs.from} to {inputs.to}",
+      "postConditions": [
+        {
+          "inflow": {
+            "to": "{inputs.to}",
+            "mint": "{inputs.mint}",
+            "min": "{inputs.amount}"
+          }
+        }
+      ]
+    },
     "token.transfer.memo": {
       "implements": "chewing.glass/token.transfer@^1.1",
       "applies": [

@@ -2,7 +2,7 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/intents.registry.undeprecate",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/registry.undeprecate@^1.2",
   "message": "clear deprecation of {outputs.kind} {inputs.document} as {inputs.authority}",
@@ -25,15 +25,7 @@
         "encoding": "borsh"
       },
       {
-        "value": "00",
-        "encoding": "hex"
-      },
-      {
-        "value": "00",
-        "encoding": "hex"
-      },
-      {
-        "value": "00",
+        "value": "000000",
         "encoding": "hex"
       },
       {

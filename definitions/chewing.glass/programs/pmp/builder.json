@@ -1,0 +1,131 @@
+{
+  "address": "ProgsxUXqXPTULNTyRnRyNd9fiPGER3BsLjPH9MN1mc",
+  "metadata": {
+    "name": "program_builder",
+    "version": "0.1.0",
+    "spec": "0.1.0",
+    "description": "The builder of chewing.glass/bpf.program.upgrade: a program upgrade from a buffer, with the executable hash and the verify record in its message"
+  },
+  "instructions": [
+    {
+      "name": "build_release_v1",
+      "discriminator": [
+        54,
+        151,
+        172,
+        229,
+        252,
+        56,
+        51,
+        179
+      ],
+      "accounts": [
+        {
+          "name": "authority"
+        },
+        {
+          "name": "program"
+        },
+        {
+          "name": "buffer"
+        },
+        {
+          "name": "spill"
+        },
+        {
+          "name": "program_data"
+        },
+        {
+          "name": "verify_record"
+        },
+        {
+          "name": "idl_buffer"
+        },
+        {
+          "name": "metadata"
+        }
+      ],
+      "args": [
+        {
+          "name": "bumps",
+          "type": "bytes"
+        }
+      ]
+    },
+    {
+      "name": "build_set_idl_v1",
+      "discriminator": [
+        173,
+        153,
+        23,
+        24,
+        233,
+        50,
+        82,
+        158
+      ],
+      "accounts": [
+        {
+          "name": "authority"
+        },
+        {
+          "name": "program"
+        },
+        {
+          "name": "buffer"
+        },
+        {
+          "name": "metadata"
+        },
+        {
+          "name": "program_data"
+        }
+      ],
+      "args": [
+        {
+          "name": "bumps",
+          "type": "bytes"
+        }
+      ]
+    },
+    {
+      "name": "build_upgrade_v1",
+      "discriminator": [
+        208,
+        163,
+        4,
+        195,
+        40,
+        237,
+        79,
+        190
+      ],
+      "accounts": [
+        {
+          "name": "authority"
+        },
+        {
+          "name": "program"
+        },
+        {
+          "name": "buffer"
+        },
+        {
+          "name": "spill"
+        },
+        {
+          "name": "program_data"
+        },
+        {
+          "name": "verify_record"
+        }
+      ],
+      "args": [
+        {
+          "name": "bumps",
+          "type": "bytes"
+        }
+      ]
+    }
+  ]
+}

@@ -1,9 +1,170 @@
 {
+  "idls": {
+    "builder": {
+      "path": "builder.json",
+      "program": "koLiHYTtLE26sbQgv5P51J3ap6m8GLUUMoKtQgLb1Hw"
+    }
+  },
   "organization": "chewing.glass",
   "programName": "jupiter",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implementations": {
     "lend.vault.deposit": {
+      "builder": "build_deposit_v1",
+      "inputs": {
+        "vault": "accounts.vault",
+        "asset": "accounts.asset",
+        "owner": "accounts.owner",
+        "amount": "data.args.amount",
+        "minShares": "data.args.min_shares"
+      },
+      "accounts": {
+        "share_mint": {
+          "address": {
+            "pda": {
+              "program": "jup3YeL8QhtSx1e253b2FDvsMNC87fDrgQZivbrndc9",
+              "seeds": [
+                {
+                  "value": "f_token_mint",
+                  "encoding": "utf8"
+                },
+                {
+                  "value": "{inputs.asset}",
+                  "encoding": "address"
+                }
+              ]
+            }
+          }
+        },
+        "lending_admin": {
+          "address": {
+            "pda": {
+              "program": "jup3YeL8QhtSx1e253b2FDvsMNC87fDrgQZivbrndc9",
+              "seeds": [
+                {
+                  "value": "lending_admin",
+                  "encoding": "utf8"
+                }
+              ]
+            }
+          }
+        },
+        "token_reserve": {
+          "address": {
+            "pda": {
+              "program": "jupeiUmn818Jg1ekPURTpr4mFo29p46vygyykFJ3wZC",
+              "seeds": [
+                {
+                  "value": "reserve",
+                  "encoding": "utf8"
+                },
+                {
+                  "value": "{inputs.asset}",
+                  "encoding": "address"
+                }
+              ]
+            }
+          }
+        },
+        "supply_position": {
+          "address": {
+            "pda": {
+              "program": "jupeiUmn818Jg1ekPURTpr4mFo29p46vygyykFJ3wZC",
+              "seeds": [
+                {
+                  "value": "user_supply_position",
+                  "encoding": "utf8"
+                },
+                {
+                  "value": "{inputs.asset}",
+                  "encoding": "address"
+                },
+                {
+                  "value": "{inputs.vault}",
+                  "encoding": "address"
+                }
+              ]
+            }
+          }
+        },
+        "rate_model": {
+          "address": {
+            "pda": {
+              "program": "jupeiUmn818Jg1ekPURTpr4mFo29p46vygyykFJ3wZC",
+              "seeds": [
+                {
+                  "value": "rate_model",
+                  "encoding": "utf8"
+                },
+                {
+                  "value": "{inputs.asset}",
+                  "encoding": "address"
+                }
+              ]
+            }
+          }
+        },
+        "liquidity": {
+          "address": {
+            "pda": {
+              "program": "jupeiUmn818Jg1ekPURTpr4mFo29p46vygyykFJ3wZC",
+              "seeds": [
+                {
+                  "value": "liquidity",
+                  "encoding": "utf8"
+                }
+              ]
+            }
+          }
+        },
+        "liquidity_vault": {
+          "address": {
+            "ata": {
+              "owner": "{accounts.liquidity}",
+              "mint": "{inputs.asset}",
+              "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+            }
+          }
+        },
+        "rewards_rate_model": {
+          "address": {
+            "pda": {
+              "program": "jup7TthsMgcR9Y3L277b8Eo9uboVSmu1utkuXHNUKar",
+              "seeds": [
+                {
+                  "value": "lending_rewards_rate_model",
+                  "encoding": "utf8"
+                },
+                {
+                  "value": "{inputs.asset}",
+                  "encoding": "address"
+                }
+              ]
+            }
+          }
+        },
+        "owner_asset_account": {
+          "address": {
+            "ata": {
+              "owner": "{inputs.owner}",
+              "mint": "{inputs.asset}",
+              "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+            }
+          }
+        },
+        "owner_share_account": {
+          "address": {
+            "ata": {
+              "owner": "{inputs.owner}",
+              "mint": "{accounts.shareMint}",
+              "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+            }
+          }
+        }
+      },
+      "outputs": {
+        "shareMint": "shareMint"
+      },
       "implements": "chewing.glass/vault.deposit@^1.3",
       "annotations": {
         "builder": "The address is a placeholder until jupiter-lend-builder is deployed."
@@ -22,197 +183,6 @@
         }
       ],
       "message": "deposit {inputs.amount} of {inputs.asset} from {inputs.owner} into Jupiter Lend vault {inputs.vault} for at least {inputs.minShares} of {outputs.shareMint}",
-      "recipe": {
-        "kind": "program",
-        "program": "koLiHYTtLE26sbQgv5P51J3ap6m8GLUUMoKtQgLb1Hw",
-        "accounts": [
-          {
-            "name": "vault",
-            "address": "{inputs.vault}"
-          },
-          {
-            "name": "asset",
-            "address": "{inputs.asset}"
-          },
-          {
-            "name": "shareMint",
-            "address": {
-              "pda": {
-                "program": "jup3YeL8QhtSx1e253b2FDvsMNC87fDrgQZivbrndc9",
-                "seeds": [
-                  {
-                    "value": "f_token_mint",
-                    "encoding": "utf8"
-                  },
-                  {
-                    "value": "{inputs.asset}",
-                    "encoding": "address"
-                  }
-                ]
-              }
-            }
-          },
-          {
-            "name": "lendingAdmin",
-            "address": {
-              "pda": {
-                "program": "jup3YeL8QhtSx1e253b2FDvsMNC87fDrgQZivbrndc9",
-                "seeds": [
-                  {
-                    "value": "lending_admin",
-                    "encoding": "utf8"
-                  }
-                ]
-              }
-            }
-          },
-          {
-            "name": "tokenReserve",
-            "address": {
-              "pda": {
-                "program": "jupeiUmn818Jg1ekPURTpr4mFo29p46vygyykFJ3wZC",
-                "seeds": [
-                  {
-                    "value": "reserve",
-                    "encoding": "utf8"
-                  },
-                  {
-                    "value": "{inputs.asset}",
-                    "encoding": "address"
-                  }
-                ]
-              }
-            }
-          },
-          {
-            "name": "supplyPosition",
-            "address": {
-              "pda": {
-                "program": "jupeiUmn818Jg1ekPURTpr4mFo29p46vygyykFJ3wZC",
-                "seeds": [
-                  {
-                    "value": "user_supply_position",
-                    "encoding": "utf8"
-                  },
-                  {
-                    "value": "{inputs.asset}",
-                    "encoding": "address"
-                  },
-                  {
-                    "value": "{inputs.vault}",
-                    "encoding": "address"
-                  }
-                ]
-              }
-            }
-          },
-          {
-            "name": "rateModel",
-            "address": {
-              "pda": {
-                "program": "jupeiUmn818Jg1ekPURTpr4mFo29p46vygyykFJ3wZC",
-                "seeds": [
-                  {
-                    "value": "rate_model",
-                    "encoding": "utf8"
-                  },
-                  {
-                    "value": "{inputs.asset}",
-                    "encoding": "address"
-                  }
-                ]
-              }
-            }
-          },
-          {
-            "name": "liquidity",
-            "address": {
-              "pda": {
-                "program": "jupeiUmn818Jg1ekPURTpr4mFo29p46vygyykFJ3wZC",
-                "seeds": [
-                  {
-                    "value": "liquidity",
-                    "encoding": "utf8"
-                  }
-                ]
-              }
-            }
-          },
-          {
-            "name": "liquidityVault",
-            "address": {
-              "ata": {
-                "owner": "{accounts.liquidity}",
-                "mint": "{inputs.asset}",
-                "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
-              }
-            }
-          },
-          {
-            "name": "rewardsRateModel",
-            "address": {
-              "pda": {
-                "program": "jup7TthsMgcR9Y3L277b8Eo9uboVSmu1utkuXHNUKar",
-                "seeds": [
-                  {
-                    "value": "lending_rewards_rate_model",
-                    "encoding": "utf8"
-                  },
-                  {
-                    "value": "{inputs.asset}",
-                    "encoding": "address"
-                  }
-                ]
-              }
-            }
-          },
-          {
-            "name": "owner",
-            "address": "{inputs.owner}"
-          },
-          {
-            "name": "ownerAssetAccount",
-            "address": {
-              "ata": {
-                "owner": "{inputs.owner}",
-                "mint": "{inputs.asset}",
-                "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
-              }
-            }
-          },
-          {
-            "name": "ownerShareAccount",
-            "address": {
-              "ata": {
-                "owner": "{inputs.owner}",
-                "mint": "{accounts.shareMint}",
-                "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
-              }
-            }
-          }
-        ],
-        "data": [
-          {
-            "value": "3b3ea155eec4ff43",
-            "encoding": "hex"
-          },
-          {
-            "value": "{inputs.amount}",
-            "encoding": "u64le"
-          },
-          {
-            "value": "{inputs.minShares}",
-            "encoding": "u64le"
-          },
-          {
-            "value": "{builder.bumps}",
-            "encoding": "borsh"
-          }
-        ],
-        "outputs": {
-          "shareMint": "shareMint"
-        }
-      },
       "postConditions": [
         {
           "invokesOnly": [
@@ -223,6 +193,182 @@
       ]
     },
     "lend.vault.withdraw": {
+      "builder": "build_withdraw_v1",
+      "inputs": {
+        "vault": "accounts.vault",
+        "asset": "accounts.asset",
+        "owner": "accounts.owner",
+        "shares": "data.args.shares",
+        "minAmount": "data.args.min_amount"
+      },
+      "accounts": {
+        "share_mint": {
+          "address": {
+            "pda": {
+              "program": "jup3YeL8QhtSx1e253b2FDvsMNC87fDrgQZivbrndc9",
+              "seeds": [
+                {
+                  "value": "f_token_mint",
+                  "encoding": "utf8"
+                },
+                {
+                  "value": "{inputs.asset}",
+                  "encoding": "address"
+                }
+              ]
+            }
+          }
+        },
+        "lending_admin": {
+          "address": {
+            "pda": {
+              "program": "jup3YeL8QhtSx1e253b2FDvsMNC87fDrgQZivbrndc9",
+              "seeds": [
+                {
+                  "value": "lending_admin",
+                  "encoding": "utf8"
+                }
+              ]
+            }
+          }
+        },
+        "token_reserve": {
+          "address": {
+            "pda": {
+              "program": "jupeiUmn818Jg1ekPURTpr4mFo29p46vygyykFJ3wZC",
+              "seeds": [
+                {
+                  "value": "reserve",
+                  "encoding": "utf8"
+                },
+                {
+                  "value": "{inputs.asset}",
+                  "encoding": "address"
+                }
+              ]
+            }
+          }
+        },
+        "supply_position": {
+          "address": {
+            "pda": {
+              "program": "jupeiUmn818Jg1ekPURTpr4mFo29p46vygyykFJ3wZC",
+              "seeds": [
+                {
+                  "value": "user_supply_position",
+                  "encoding": "utf8"
+                },
+                {
+                  "value": "{inputs.asset}",
+                  "encoding": "address"
+                },
+                {
+                  "value": "{inputs.vault}",
+                  "encoding": "address"
+                }
+              ]
+            }
+          }
+        },
+        "rate_model": {
+          "address": {
+            "pda": {
+              "program": "jupeiUmn818Jg1ekPURTpr4mFo29p46vygyykFJ3wZC",
+              "seeds": [
+                {
+                  "value": "rate_model",
+                  "encoding": "utf8"
+                },
+                {
+                  "value": "{inputs.asset}",
+                  "encoding": "address"
+                }
+              ]
+            }
+          }
+        },
+        "liquidity": {
+          "address": {
+            "pda": {
+              "program": "jupeiUmn818Jg1ekPURTpr4mFo29p46vygyykFJ3wZC",
+              "seeds": [
+                {
+                  "value": "liquidity",
+                  "encoding": "utf8"
+                }
+              ]
+            }
+          }
+        },
+        "liquidity_vault": {
+          "address": {
+            "ata": {
+              "owner": "{accounts.liquidity}",
+              "mint": "{inputs.asset}",
+              "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+            }
+          }
+        },
+        "rewards_rate_model": {
+          "address": {
+            "pda": {
+              "program": "jup7TthsMgcR9Y3L277b8Eo9uboVSmu1utkuXHNUKar",
+              "seeds": [
+                {
+                  "value": "lending_rewards_rate_model",
+                  "encoding": "utf8"
+                },
+                {
+                  "value": "{inputs.asset}",
+                  "encoding": "address"
+                }
+              ]
+            }
+          }
+        },
+        "owner_asset_account": {
+          "address": {
+            "ata": {
+              "owner": "{inputs.owner}",
+              "mint": "{inputs.asset}",
+              "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+            }
+          }
+        },
+        "owner_share_account": {
+          "address": {
+            "ata": {
+              "owner": "{inputs.owner}",
+              "mint": "{accounts.shareMint}",
+              "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+            }
+          }
+        },
+        "claim_account": {
+          "address": {
+            "pda": {
+              "program": "jupeiUmn818Jg1ekPURTpr4mFo29p46vygyykFJ3wZC",
+              "seeds": [
+                {
+                  "value": "user_claim",
+                  "encoding": "utf8"
+                },
+                {
+                  "value": "{accounts.lendingAdmin}",
+                  "encoding": "address"
+                },
+                {
+                  "value": "{inputs.asset}",
+                  "encoding": "address"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "outputs": {
+        "shareMint": "shareMint"
+      },
       "implements": "chewing.glass/vault.withdraw@^1.4",
       "annotations": {
         "builder": "The address is a placeholder until jupiter-lend-builder is deployed."
@@ -241,219 +387,6 @@
         }
       ],
       "message": "withdraw {inputs.shares} of {outputs.shareMint} from Jupiter Lend vault {inputs.vault} to {inputs.owner} for at least {inputs.minAmount} of {inputs.asset}",
-      "recipe": {
-        "kind": "program",
-        "program": "koLiHYTtLE26sbQgv5P51J3ap6m8GLUUMoKtQgLb1Hw",
-        "accounts": [
-          {
-            "name": "vault",
-            "address": "{inputs.vault}"
-          },
-          {
-            "name": "asset",
-            "address": "{inputs.asset}"
-          },
-          {
-            "name": "shareMint",
-            "address": {
-              "pda": {
-                "program": "jup3YeL8QhtSx1e253b2FDvsMNC87fDrgQZivbrndc9",
-                "seeds": [
-                  {
-                    "value": "f_token_mint",
-                    "encoding": "utf8"
-                  },
-                  {
-                    "value": "{inputs.asset}",
-                    "encoding": "address"
-                  }
-                ]
-              }
-            }
-          },
-          {
-            "name": "lendingAdmin",
-            "address": {
-              "pda": {
-                "program": "jup3YeL8QhtSx1e253b2FDvsMNC87fDrgQZivbrndc9",
-                "seeds": [
-                  {
-                    "value": "lending_admin",
-                    "encoding": "utf8"
-                  }
-                ]
-              }
-            }
-          },
-          {
-            "name": "tokenReserve",
-            "address": {
-              "pda": {
-                "program": "jupeiUmn818Jg1ekPURTpr4mFo29p46vygyykFJ3wZC",
-                "seeds": [
-                  {
-                    "value": "reserve",
-                    "encoding": "utf8"
-                  },
-                  {
-                    "value": "{inputs.asset}",
-                    "encoding": "address"
-                  }
-                ]
-              }
-            }
-          },
-          {
-            "name": "supplyPosition",
-            "address": {
-              "pda": {
-                "program": "jupeiUmn818Jg1ekPURTpr4mFo29p46vygyykFJ3wZC",
-                "seeds": [
-                  {
-                    "value": "user_supply_position",
-                    "encoding": "utf8"
-                  },
-                  {
-                    "value": "{inputs.asset}",
-                    "encoding": "address"
-                  },
-                  {
-                    "value": "{inputs.vault}",
-                    "encoding": "address"
-                  }
-                ]
-              }
-            }
-          },
-          {
-            "name": "rateModel",
-            "address": {
-              "pda": {
-                "program": "jupeiUmn818Jg1ekPURTpr4mFo29p46vygyykFJ3wZC",
-                "seeds": [
-                  {
-                    "value": "rate_model",
-                    "encoding": "utf8"
-                  },
-                  {
-                    "value": "{inputs.asset}",
-                    "encoding": "address"
-                  }
-                ]
-              }
-            }
-          },
-          {
-            "name": "liquidity",
-            "address": {
-              "pda": {
-                "program": "jupeiUmn818Jg1ekPURTpr4mFo29p46vygyykFJ3wZC",
-                "seeds": [
-                  {
-                    "value": "liquidity",
-                    "encoding": "utf8"
-                  }
-                ]
-              }
-            }
-          },
-          {
-            "name": "liquidityVault",
-            "address": {
-              "ata": {
-                "owner": "{accounts.liquidity}",
-                "mint": "{inputs.asset}",
-                "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
-              }
-            }
-          },
-          {
-            "name": "rewardsRateModel",
-            "address": {
-              "pda": {
-                "program": "jup7TthsMgcR9Y3L277b8Eo9uboVSmu1utkuXHNUKar",
-                "seeds": [
-                  {
-                    "value": "lending_rewards_rate_model",
-                    "encoding": "utf8"
-                  },
-                  {
-                    "value": "{inputs.asset}",
-                    "encoding": "address"
-                  }
-                ]
-              }
-            }
-          },
-          {
-            "name": "owner",
-            "address": "{inputs.owner}"
-          },
-          {
-            "name": "ownerAssetAccount",
-            "address": {
-              "ata": {
-                "owner": "{inputs.owner}",
-                "mint": "{inputs.asset}",
-                "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
-              }
-            }
-          },
-          {
-            "name": "ownerShareAccount",
-            "address": {
-              "ata": {
-                "owner": "{inputs.owner}",
-                "mint": "{accounts.shareMint}",
-                "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
-              }
-            }
-          },
-          {
-            "name": "claimAccount",
-            "address": {
-              "pda": {
-                "program": "jupeiUmn818Jg1ekPURTpr4mFo29p46vygyykFJ3wZC",
-                "seeds": [
-                  {
-                    "value": "user_claim",
-                    "encoding": "utf8"
-                  },
-                  {
-                    "value": "{accounts.lendingAdmin}",
-                    "encoding": "address"
-                  },
-                  {
-                    "value": "{inputs.asset}",
-                    "encoding": "address"
-                  }
-                ]
-              }
-            }
-          }
-        ],
-        "data": [
-          {
-            "value": "86507a42ca1c0af6",
-            "encoding": "hex"
-          },
-          {
-            "value": "{inputs.shares}",
-            "encoding": "u64le"
-          },
-          {
-            "value": "{inputs.minAmount}",
-            "encoding": "u64le"
-          },
-          {
-            "value": "{builder.bumps}",
-            "encoding": "borsh"
-          }
-        ],
-        "outputs": {
-          "shareMint": "shareMint"
-        }
-      },
       "postConditions": [
         {
           "invokesOnly": [

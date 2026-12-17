@@ -1,0 +1,8 @@
+{
+  "program": "Tk22pBzCsdH4AcUTTfqRgUAfNufH5frak16PuJUZxHp",
+  "format": "anchor",
+  "fetch": {
+    "build": "programs/builders/token-2022-builder"
+  },
+  "sha256": "0aebdcbeb223ea709e872d284401146cef7d59d71937ef79862e92bcc2f7bb4c"
+}

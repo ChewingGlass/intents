@@ -3,7 +3,7 @@
 use serde_json::{json, Value};
 
 use super::tests::{catalog, read};
-use super::{planned_instructions, resolve_program, shrink, stubs, ProgramText, ShrinkTarget};
+use super::{planned_instructions, resolve_program, shrink, stubs, IdlTexts, ProgramText, ShrinkTarget};
 use crate::diagnostic::Code;
 
 fn shrunk(document: &str, idl: &str, program_name: &str) -> Value {
@@ -19,7 +19,8 @@ fn shrunk(document: &str, idl: &str, program_name: &str) -> Value {
         "instructions": { shrunk.instruction: shrunk.entry },
     });
     let text = program.to_string();
-    let resolved = resolve_program(ProgramText { text: &text, path: None }, Some(&idl), &catalog()).unwrap();
+    let resolved =
+        resolve_program(ProgramText { text: &text, path: None }, &IdlTexts::main(Some(&idl)), &catalog()).unwrap();
 
     assert_eq!(
         planned_instructions(&resolved.last().unwrap().value, &catalog()),

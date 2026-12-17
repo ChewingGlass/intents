@@ -2,7 +2,7 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/intents.registry.createOrganization",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/registry.createOrganization@^1",
   "message": "create the organization {inputs.name} with the authority {inputs.authority}, as {inputs.creator}",
@@ -11,7 +11,7 @@
     "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
     "accounts": [
       {
-        "name": "authority",
+        "name": "creator",
         "address": "{inputs.creator}"
       }
     ],

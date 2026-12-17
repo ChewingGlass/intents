@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{json, Map, Value};
 
 use intents_compiler::diagnostic::Report;
-use intents_compiler::{idl_text, resolve_interface_group, resolve_program, Catalog, ProgramText, ResolvedDocument};
+use intents_compiler::{idl_texts, resolve_interface_group, resolve_program, Catalog, ProgramText, ResolvedDocument};
 
 use crate::lint::publisher;
 use crate::tree::{Definition, Position};
@@ -117,10 +117,7 @@ pub fn resolve_sources(root: &Path, sources: &Sources, interfaces: &[&Definition
     }
 
     let programs = sources.programs.iter().filter_map(|path| {
-        resolved(path, &mut reports, |program| {
-            let idl = idl_text(program)?;
-            resolve_program(program, idl.as_deref(), &catalog)
-        })
+        resolved(path, &mut reports, |program| resolve_program(program, &idl_texts(program)?, &catalog))
     });
     let documents: Vec<ResolvedDocument> = group_documents.into_iter().chain(programs.flatten()).collect();
 

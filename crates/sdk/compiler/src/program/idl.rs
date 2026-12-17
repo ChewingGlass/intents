@@ -69,6 +69,7 @@ pub(crate) enum SeedValue {
 
 /// One field of the instruction data, in order. A struct field reads as its own fields, with the
 /// path joined by `.`.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct DataField {
     pub path: String,
     pub field_type: FieldType,
@@ -86,7 +87,38 @@ pub(crate) enum FieldType {
     String,
     /// An option with a one-byte tag.
     Option(Box<FieldType>),
+    /// A value that only `borsh` writes whole, such as a vector or Anchor `bytes`.
+    Borsh,
+    /// An enum with a one-byte tag. The entry names the variant in `data`.
+    Enum(Vec<Variant>),
     Unsupported(Refusal),
+}
+
+/// One variant of an enum, with its fields at the paths below the enum's path.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Variant {
+    pub name: String,
+    pub fields: Vec<DataField>,
+}
+
+impl DataField {
+    /// The paths of this field and of every field below it, in every variant.
+    pub fn paths(&self) -> Vec<&str> {
+        let below = match &self.field_type {
+            FieldType::Enum(variants) => {
+                variants.iter().flat_map(|variant| &variant.fields).flat_map(DataField::paths).collect()
+            }
+            FieldType::Integer(_)
+            | FieldType::Boolean
+            | FieldType::PublicKey
+            | FieldType::String
+            | FieldType::Option(_)
+            | FieldType::Borsh
+            | FieldType::Unsupported(_) => Vec::new(),
+        };
+
+        std::iter::once(self.path.as_str()).chain(below).collect()
+    }
 }
 
 impl FieldType {
@@ -96,8 +128,8 @@ impl FieldType {
             Self::Integer(encoding) => Some(encoding),
             Self::Boolean => Some("bool"),
             Self::PublicKey => Some("address"),
-            Self::String | Self::Option(_) => Some("borsh"),
-            Self::Unsupported(_) => None,
+            Self::String | Self::Option(_) | Self::Borsh => Some("borsh"),
+            Self::Enum(_) | Self::Unsupported(_) => None,
         }
     }
 }
@@ -119,6 +151,13 @@ pub(crate) fn integer(format: &str) -> Option<FieldType> {
     };
 
     Some(FieldType::Integer(encoding))
+}
+
+impl IdlInstruction {
+    /// Whether some data field, in any variant, has `path`.
+    pub fn has_field(&self, path: &str) -> bool {
+        self.data.iter().any(|field| field.paths().contains(&path))
+    }
 }
 
 impl Idl {

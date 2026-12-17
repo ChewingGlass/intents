@@ -1,0 +1,369 @@
+{
+  "address": "Kmno87sLqfeVMMXmcvcGcj2HeMk9BvjqDj7D2zjohdu",
+  "metadata": {
+    "name": "kamino_builder",
+    "version": "0.1.0",
+    "spec": "0.1.0",
+    "description": "Builds Kamino vault and Kamino Lend reserve deposits and withdrawals for vault.deposit and vault.withdraw"
+  },
+  "instructions": [
+    {
+      "name": "build_deposit_v1",
+      "discriminator": [
+        59,
+        62,
+        161,
+        85,
+        238,
+        196,
+        255,
+        67
+      ],
+      "accounts": [
+        {
+          "name": "vault"
+        },
+        {
+          "name": "owner"
+        },
+        {
+          "name": "asset"
+        },
+        {
+          "name": "token_program"
+        },
+        {
+          "name": "share_mint"
+        },
+        {
+          "name": "owner_asset_account"
+        },
+        {
+          "name": "owner_share_account"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "BuildDepositV1Args"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "build_lend_deposit_v1",
+      "discriminator": [
+        70,
+        207,
+        217,
+        46,
+        19,
+        8,
+        162,
+        90
+      ],
+      "accounts": [
+        {
+          "name": "reserve"
+        },
+        {
+          "name": "owner"
+        },
+        {
+          "name": "asset"
+        },
+        {
+          "name": "token_program"
+        },
+        {
+          "name": "share_mint"
+        },
+        {
+          "name": "owner_asset_account"
+        },
+        {
+          "name": "owner_share_account"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "BuildLendDepositV1Args"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "build_lend_withdraw_v1",
+      "discriminator": [
+        90,
+        241,
+        239,
+        76,
+        79,
+        134,
+        18,
+        39
+      ],
+      "accounts": [
+        {
+          "name": "reserve"
+        },
+        {
+          "name": "owner"
+        },
+        {
+          "name": "asset"
+        },
+        {
+          "name": "token_program"
+        },
+        {
+          "name": "share_mint"
+        },
+        {
+          "name": "owner_asset_account"
+        },
+        {
+          "name": "owner_share_account"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "BuildLendWithdrawV1Args"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "build_withdraw_v1",
+      "discriminator": [
+        134,
+        80,
+        122,
+        66,
+        202,
+        28,
+        10,
+        246
+      ],
+      "accounts": [
+        {
+          "name": "vault"
+        },
+        {
+          "name": "owner"
+        },
+        {
+          "name": "asset"
+        },
+        {
+          "name": "token_program"
+        },
+        {
+          "name": "share_mint"
+        },
+        {
+          "name": "owner_asset_account"
+        },
+        {
+          "name": "owner_share_account"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "BuildWithdrawV1Args"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "read_lend_position_v1",
+      "discriminator": [
+        140,
+        64,
+        112,
+        209,
+        32,
+        42,
+        45,
+        46
+      ],
+      "accounts": [
+        {
+          "name": "reserve"
+        },
+        {
+          "name": "share_mint"
+        },
+        {
+          "name": "owner_share_account"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "ReadLendPositionV1Args"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "read_position_v1",
+      "discriminator": [
+        61,
+        9,
+        155,
+        246,
+        77,
+        162,
+        8,
+        182
+      ],
+      "accounts": [
+        {
+          "name": "vault"
+        },
+        {
+          "name": "share_mint"
+        },
+        {
+          "name": "owner_share_account"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "ReadPositionV1Args"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "types": [
+    {
+      "name": "BuildDepositV1Args",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "amount",
+            "type": "u64"
+          },
+          {
+            "name": "min_shares",
+            "type": "u64"
+          },
+          {
+            "name": "bumps",
+            "type": "bytes"
+          }
+        ]
+      }
+    },
+    {
+      "name": "BuildLendDepositV1Args",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "amount",
+            "type": "u64"
+          },
+          {
+            "name": "min_shares",
+            "type": "u64"
+          },
+          {
+            "name": "bumps",
+            "type": "bytes"
+          }
+        ]
+      }
+    },
+    {
+      "name": "BuildLendWithdrawV1Args",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "shares",
+            "type": "u64"
+          },
+          {
+            "name": "min_amount",
+            "type": "u64"
+          },
+          {
+            "name": "bumps",
+            "type": "bytes"
+          }
+        ]
+      }
+    },
+    {
+      "name": "BuildWithdrawV1Args",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "shares",
+            "type": "u64"
+          },
+          {
+            "name": "min_amount",
+            "type": "u64"
+          },
+          {
+            "name": "bumps",
+            "type": "bytes"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ReadLendPositionV1Args",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "bumps",
+            "type": "bytes"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ReadPositionV1Args",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "bumps",
+            "type": "bytes"
+          }
+        ]
+      }
+    }
+  ]
+}

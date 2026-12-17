@@ -2,25 +2,47 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/intents.labels.remove",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/labels.remove@^1.2",
   "message": "forget labels of {inputs.addresses} in book of {inputs.owner}",
   "recipe": {
     "kind": "static",
     "accounts": [
-      { "name": "recipient", "address": "{payers.rent}", "writable": true },
-      { "name": "owner", "address": "{inputs.owner}", "signer": true },
       {
-        "name": "book",
+        "name": "recipient",
+        "address": "{payers.rent}",
+        "writable": true
+      },
+      {
+        "name": "owner",
+        "address": "{inputs.owner}",
+        "signer": true
+      },
+      {
+        "name": "ownerAccount",
+        "address": "{inputs.owner}",
+        "signer": true
+      },
+      {
+        "name": "labels",
         "writable": true,
         "address": {
           "pda": {
             "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
             "seeds": [
-              { "value": "labels", "encoding": "utf8" },
-              { "value": "{inputs.owner}", "encoding": "address" },
-              { "value": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "encoding": "hex" }
+              {
+                "value": "labels",
+                "encoding": "utf8"
+              },
+              {
+                "value": "{inputs.owner}",
+                "encoding": "address"
+              },
+              {
+                "value": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "encoding": "hex"
+              }
             ]
           }
         }
@@ -29,19 +51,40 @@
     "instructions": [
       {
         "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
-        "accounts": ["recipient", "owner", "owner", "book"],
+        "accounts": [
+          "recipient",
+          "owner",
+          "ownerAccount",
+          "labels"
+        ],
         "data": [
-          { "value": "e4e5ab571b2056ee", "encoding": "hex" },
-          { "value": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "encoding": "hex" },
-          { "value": "{inputs.addresses}", "encoding": "borsh" }
+          {
+            "value": "e4e5ab571b2056ee",
+            "encoding": "hex"
+          },
+          {
+            "value": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "encoding": "hex"
+          },
+          {
+            "value": "{inputs.addresses}",
+            "encoding": "borsh"
+          }
         ]
       }
     ]
   },
   "postConditions": [
-    { "invokesOnly": ["RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky"] }
+    {
+      "invokesOnly": [
+        "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky"
+      ]
+    }
   ],
   "funderSlots": [
-    { "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky", "account": "0" }
+    {
+      "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
+      "account": "0"
+    }
   ]
 }

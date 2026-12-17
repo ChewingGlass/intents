@@ -6,6 +6,16 @@
 //! the IDL, and the message from its display text. A key that the entry writes overrides the IDL
 //! for that field. An entry with a `recipe` is explicit and needs no IDL.
 //!
+//! The `implementations` map holds the documents that the entry key names:
+//! - `"instruction": "<name>"` calls that instruction of the main IDL, as an `instructions` entry.
+//! - `"builder": "<name>"` calls that instruction of the builder IDL ([`idls`]). The document is a
+//!   `program` recipe, and a `bytes` field named `bumps` takes `{builder.bumps}`.
+//! - `"recipe"` is explicit.
+//!
+//! An entry that calls an instruction of the main IDL and writes no `postConditions` gets
+//! `invokesOnly` of the IDL's program. A builder entry gets none, because a read has none. An entry
+//! that writes `"postConditions": []` gets none.
+//!
 //! The result is the implementation JSON that `compile_implementation` reads, so the explicit form
 //! and the shortcut form go through the same checks and give the same bytes. A finding of that
 //! compile maps back to the entry that the author edits ([`ResolvedDocument::locate`]).
@@ -16,6 +26,7 @@ mod equivalence;
 mod generated;
 mod group;
 mod idl;
+mod idls;
 mod lower;
 mod message;
 mod shrink;
@@ -37,6 +48,8 @@ use crate::reader::Sink;
 pub use equivalence::planned_instructions;
 pub use group::resolve_interface_group;
 use idl::Idl;
+use idls::Idls;
+pub use idls::{idl_texts, IdlTexts};
 use lower::{Lowered, Lowering};
 pub use shrink::{shrink, ShrinkTarget, Shrunk};
 pub use stub::{stubs, Stub, Stubs, STUB_PREFIX};
@@ -65,7 +78,7 @@ const KEY_ORDER: [&str; 19] = [
 ];
 
 /// Keys that the resolver reads. The entry passes every other key to the implementation.
-const RESOLVER_KEYS: [&str; 3] = ["inputs", "accounts", "data"];
+const RESOLVER_KEYS: [&str; 6] = ["inputs", "accounts", "data", "builder", "instruction", "outputs"];
 
 /// A slot of the instruction that an interface input binds.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -82,7 +95,14 @@ pub(crate) struct Binding {
 /// One entry of the `instructions` map, as the resolver reads it.
 pub(crate) struct Entry {
     pub pointer: String,
+    /// The key of the entry, which names the document.
+    pub key: String,
+    /// The IDL instruction that the entry calls.
     pub instruction: String,
+    /// The entry calls a builder program, so its document is a `program` recipe.
+    pub builder: bool,
+    /// The `outputs` of a `program` recipe: the values that the builder reports.
+    pub outputs: Option<Value>,
     pub bindings: Vec<Binding>,
     /// The interface inputs that may be absent, which an option field takes in borsh.
     pub optional_inputs: Vec<String>,
@@ -103,7 +123,10 @@ impl Entry {
     fn empty(instruction: &str) -> Self {
         Self {
             pointer: String::new(),
+            key: instruction.to_owned(),
             instruction: instruction.to_owned(),
+            builder: false,
+            outputs: None,
             bindings: Vec::new(),
             optional_inputs: Vec::new(),
             accounts: Map::new(),
@@ -123,7 +146,6 @@ struct ProgramFile<'v> {
     organization: &'v str,
     program_name: &'v str,
     cluster: &'v Value,
-    idl_program: Option<&'v str>,
     entries: Vec<ProgramEntry>,
 }
 
@@ -216,7 +238,7 @@ struct Resolved {
 impl Catalog {
     /// Resolves every entry of a program file against `idl`, and compiles each document.
     pub fn compile_program(&mut self, program: &str, idl: Option<&str>) -> Result<CompiledProgram, Report> {
-        let documents = resolve_program(ProgramText { text: program, path: None }, idl, self)?;
+        let documents = resolve_program(ProgramText { text: program, path: None }, &IdlTexts::main(idl), self)?;
         let (interfaces, implementations): (Vec<_>, Vec<_>) =
             documents.iter().partition(|document| document.value.get("kind").is_some_and(|kind| kind == "interface"));
 
@@ -246,42 +268,21 @@ pub struct ProgramText<'t> {
     pub path: Option<&'t Path>,
 }
 
-/// The text of the IDL that `idl.path` names, relative to the program file.
-pub fn idl_text(program: ProgramText<'_>) -> Result<Option<String>, Report> {
-    let value = parse_json(program.text)?;
-    let Some(relative) = value.get("idl").and_then(|idl| idl.get("path")).and_then(Value::as_str) else {
-        return Ok(None);
-    };
-
-    let base = program.path.and_then(Path::parent).unwrap_or(Path::new("."));
-    let read = std::fs::read_to_string(base.join(relative));
-    let finding = |error: std::io::Error| Diagnostic::new(Code::InvalidValue, "/idl/path", error.to_string());
-
-    read.map(Some).map_err(|error| Report { diagnostics: vec![finding(error)], syntax: None })
-}
-
 /// The implementation JSON of each entry, in file order.
 pub fn resolve_program(
     program: ProgramText<'_>,
-    idl: Option<&str>,
+    idls: &IdlTexts,
     catalog: &Catalog,
 ) -> Result<Vec<ResolvedDocument>, Report> {
     let value = parse_json(program.text)?;
     let mut sink = Sink::default();
-    let idl = idl.and_then(|text| match Idl::parse(text) {
-        Ok(idl) => Some(idl),
-        Err(error) => {
-            let diagnostic = Diagnostic::new(Code::InvalidValue, "/idl", error);
-            sink.push(diagnostic.remedy(Remedy::Json("give an Anchor IDL or a Codama v2 tree")));
-            None
-        }
-    });
+    let idls = Idls::parse(idls, &value, &mut sink);
     let documents = read_file(&value, &mut sink).map(|file| {
         file.entries
             .iter()
             .flat_map(|entry| {
                 read_entry(entry, catalog, &mut sink)
-                    .and_then(|read| resolve_entry(&file, read, idl.as_ref(), &mut sink))
+                    .and_then(|read| resolve_entry(&file, read, &idls, &mut sink))
                     .unwrap_or_default()
             })
             .collect::<Vec<_>>()
@@ -311,17 +312,18 @@ fn read_file<'v>(value: &'v Value, sink: &mut Sink) -> Option<ProgramFile<'v>> {
         organization: string("organization")?,
         program_name: string("programName")?,
         cluster: value.get("cluster")?,
-        idl_program: value.get("idl").and_then(|idl| idl.get("program")).and_then(Value::as_str),
         entries,
     })
 }
 
 fn read_entry(entry: &ProgramEntry, catalog: &Catalog, sink: &mut Sink) -> Option<Entry> {
-    let RawEntry { key: instruction, object: raw, pointer } = &entry.raw;
+    let RawEntry { key, object: raw, pointer } = &entry.raw;
+    let builder = raw.get("builder").and_then(Value::as_str);
+    let named_instruction = raw.get("instruction").and_then(Value::as_str);
 
-    if entry.standalone && !raw.contains_key("recipe") {
+    if entry.standalone && !raw.contains_key("recipe") && builder.or(named_instruction).is_none() {
         sink.push(
-            Diagnostic::new(Code::MissingKey, pointer, "missing the key `recipe`")
+            Diagnostic::new(Code::MissingKey, pointer, "missing the key `recipe`, `builder` or `instruction`")
                 .remedy(Remedy::Json("write the recipe; a document that is one instruction goes in \"instructions\"")),
         );
         return None;
@@ -363,7 +365,10 @@ fn read_entry(entry: &ProgramEntry, catalog: &Catalog, sink: &mut Sink) -> Optio
 
     Some(Entry {
         pointer: pointer.clone(),
-        instruction: instruction.clone(),
+        key: key.clone(),
+        instruction: builder.or(named_instruction).unwrap_or(key).to_owned(),
+        builder: builder.is_some(),
+        outputs: raw.get("outputs").cloned(),
         optional_inputs: optional_inputs(raw, catalog),
         bindings,
         accounts: object("accounts"),
@@ -395,23 +400,23 @@ fn optional_inputs(raw: &Map<String, Value>, catalog: &Catalog) -> Vec<String> {
 fn resolve_entry(
     file: &ProgramFile<'_>,
     mut entry: Entry,
-    idl: Option<&Idl>,
+    idls: &Idls,
     sink: &mut Sink,
 ) -> Option<Vec<ResolvedDocument>> {
-    let generates = !entry.passed.contains_key("implements") && !entry.passed.contains_key("recipe");
-    let target = idl.and_then(|idl| Some((idl, idl.instruction(&entry.instruction)?)));
-    let generated =
-        target.filter(|_| generates).map(|(idl, instruction)| (idl, generated::inputs(instruction, &entry)));
-    let interface_id = format!("{}/{}.generated.{}", file.organization, file.program_name, camel(&entry.instruction));
+    let idl = if entry.builder { idls.builder() } else { idls.main() };
+    let generates = !entry.passed.contains_key("implements") && !entry.passed.contains_key("recipe") && !entry.builder;
+    let target = idl.and_then(|idl| idl.instruction(&entry.instruction));
+    let generated = target.filter(|_| generates).map(|instruction| generated::inputs(instruction, &entry));
+    let interface_id = format!("{}/{}.generated.{}", file.organization, file.program_name, camel(&entry.key));
     let written = entry.passed.clone();
 
-    if let Some((idl, inputs)) = &generated {
-        generated::bind(&mut entry, inputs, &interface_id, &idl.program);
+    if let Some(inputs) = &generated {
+        generated::bind(&mut entry, inputs, &interface_id);
     }
 
     let implementation = implementation(file, &entry, idl, sink)?;
     let implementation = ResolvedDocument { written: written.keys().cloned().collect(), ..implementation };
-    let Some((_, inputs)) = generated else { return Some(vec![implementation]) };
+    let Some(inputs) = generated else { return Some(vec![implementation]) };
 
     let display = implementation.value.get("message").and_then(Value::as_str).unwrap_or_default();
     let words = generated::keywords(file.program_name, &entry.instruction, display);
@@ -437,7 +442,7 @@ fn implementation(
 ) -> Option<ResolvedDocument> {
     let lowered = match (entry.passed.contains_key("recipe"), idl) {
         (true, _) => None,
-        (false, Some(idl)) => Some(from_idl(file, entry, idl, sink)?),
+        (false, Some(idl)) => Some(from_idl(entry, idl, sink)?),
         (false, None) => {
             let diagnostic = Diagnostic::new(Code::MissingKey, &entry.pointer, "missing the key `recipe`");
             sink.push(diagnostic.remedy(Remedy::Json("add an \"idl\" to the program file, or write the recipe")));
@@ -455,7 +460,7 @@ fn implementation(
         _ => None,
     };
 
-    let id = format!("{}/{}.{}", file.organization, file.program_name, camel(&entry.instruction));
+    let id = format!("{}/{}.{}", file.organization, file.program_name, camel(&entry.key));
     let mut document = Map::new();
     document.insert("spec".into(), Value::from("intents@1"));
     document.insert("kind".into(), Value::from("implementation"));
@@ -464,6 +469,14 @@ fn implementation(
     document.insert("version".into(), Value::from("1.0.0"));
     document.extend(entry.passed.clone());
     document.extend(message.map(|text| ("message".to_owned(), Value::from(text))));
+    if let (Some(idl), None) = (idl.filter(|_| lowered.is_some() && !entry.builder), document.get("postConditions")) {
+        document.insert("postConditions".into(), serde_json::json!([{ "invokesOnly": [idl.program] }]));
+    }
+
+    if document.get("postConditions") == Some(&serde_json::json!([])) {
+        document.remove("postConditions");
+    }
+
     document.extend(lowered.map(|resolved| ("recipe".to_owned(), resolved.recipe)));
     let known = KEY_ORDER.iter().filter_map(|key| Some(((*key).to_owned(), document.get(*key)?.clone())));
     let others = document.iter().filter(|(key, _)| !KEY_ORDER.contains(&key.as_str()));
@@ -476,14 +489,7 @@ fn implementation(
     })
 }
 
-fn from_idl(file: &ProgramFile<'_>, entry: &Entry, idl: &Idl, sink: &mut Sink) -> Option<Resolved> {
-    if file.idl_program.is_some_and(|program| program != idl.program) {
-        let message = format!("the IDL is of program {}", idl.program);
-        let diagnostic = Diagnostic::new(Code::InvalidValue, "/idl/program", message);
-        sink.push(diagnostic.remedy(Remedy::Json("give the IDL of this program")));
-        return None;
-    }
-
+fn from_idl(entry: &Entry, idl: &Idl, sink: &mut Sink) -> Option<Resolved> {
     let Some(instruction) = idl.instruction(&entry.instruction) else {
         let message = format!("the IDL has no instruction `{}`", entry.instruction);
         let pointer = &entry.pointer;
@@ -498,10 +504,24 @@ fn from_idl(file: &ProgramFile<'_>, entry: &Entry, idl: &Idl, sink: &mut Sink) -
     let program = Value::from(idl.program.clone());
     let lowered = Lowering { idl, instruction, entry, sink, current: 0 }.lower()?;
 
-    Some(Resolved { recipe: recipe(program, lowered), display_text: instruction.message.clone() })
+    let recipe = match entry.builder {
+        true => {
+            let recipe = serde_json::json!({
+                "kind": "program",
+                "program": program,
+                "accounts": lowered.accounts,
+                "data": lowered.data,
+            });
+            let outputs = entry.outputs.clone().map(|outputs| ("outputs".to_owned(), outputs));
+            Value::Object(recipe.as_object().cloned().unwrap_or_default().into_iter().chain(outputs).collect())
+        }
+        false => static_recipe(program, lowered),
+    };
+
+    Some(Resolved { recipe, display_text: instruction.message.clone() })
 }
 
-fn recipe(program: Value, lowered: Lowered) -> Value {
+fn static_recipe(program: Value, lowered: Lowered) -> Value {
     let names: Vec<Value> = lowered.accounts.iter().filter_map(|account| account.get("name").cloned()).collect();
 
     serde_json::json!({

@@ -1,9 +1,47 @@
 {
+  "idls": {
+    "builder": {
+      "path": "builder.json",
+      "program": "StakvrG4XjXkQ9GQYVstZNXQ6fA3eHtJQ4CrrfmzjiA"
+    }
+  },
   "organization": "chewing.glass",
   "programName": "splStakePool",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implementations": {
     "liquid": {
+      "builder": "build_pool_deposit_v1",
+      "inputs": {
+        "owner": "accounts.owner",
+        "pool": "accounts.pool",
+        "amount": "data.args.amount"
+      },
+      "accounts": {
+        "validator_list": {
+          "address": {
+            "read": {
+              "account": "{accounts.pool}",
+              "owner": "SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy",
+              "offset": "98"
+            }
+          }
+        },
+        "system_program": {
+          "address": "11111111111111111111111111111111"
+        },
+        "pool_mint": {
+          "address": {
+            "read": {
+              "account": "{accounts.pool}",
+              "owner": "SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy",
+              "offset": "162"
+            }
+          }
+        }
+      },
+      "outputs": {
+        "liquidMint": "poolMint"
+      },
       "implements": "chewing.glass/stake.liquid@^2",
       "reads": {
         "quote": "chewing.glass/splStakePool.liquid.quote@^2"
@@ -21,61 +59,6 @@
         }
       ],
       "message": "deposit {inputs.amount} SOL from {inputs.owner} into stake pool {inputs.pool} for at least {inputs.minOut} of pool token {outputs.liquidMint}, first running epoch update of pool when due",
-      "recipe": {
-        "kind": "program",
-        "program": "StakvrG4XjXkQ9GQYVstZNXQ6fA3eHtJQ4CrrfmzjiA",
-        "accounts": [
-          {
-            "name": "owner",
-            "address": "{inputs.owner}"
-          },
-          {
-            "name": "pool",
-            "address": "{inputs.pool}"
-          },
-          {
-            "name": "validatorList",
-            "address": {
-              "read": {
-                "account": "{accounts.pool}",
-                "owner": "SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy",
-                "offset": "98"
-              }
-            }
-          },
-          {
-            "name": "systemProgram",
-            "address": "11111111111111111111111111111111"
-          },
-          {
-            "name": "poolMint",
-            "address": {
-              "read": {
-                "account": "{accounts.pool}",
-                "owner": "SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy",
-                "offset": "162"
-              }
-            }
-          }
-        ],
-        "data": [
-          {
-            "value": "0b2acf98f1932692",
-            "encoding": "hex"
-          },
-          {
-            "value": "{inputs.amount}",
-            "encoding": "u64le"
-          },
-          {
-            "value": "{builder.bumps}",
-            "encoding": "borsh"
-          }
-        ],
-        "outputs": {
-          "liquidMint": "poolMint"
-        }
-      },
       "postConditions": [
         {
           "invokesOnly": [

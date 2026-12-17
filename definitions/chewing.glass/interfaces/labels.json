@@ -7,7 +7,7 @@
         "approveNewVersions": false,
         "approvals": {
           "chewing.glass/intents.labels.add": [
-            "1.1.3"
+            "1.1.4"
           ]
         }
       },
@@ -73,7 +73,7 @@
         "approveNewVersions": false,
         "approvals": {
           "chewing.glass/intents.labels.remove": [
-            "1.1.1"
+            "1.1.2"
           ]
         }
       },

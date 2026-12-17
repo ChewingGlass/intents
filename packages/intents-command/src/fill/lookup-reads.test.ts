@@ -146,7 +146,7 @@ describe("lookups of a withdrawal", () => {
       kind: "ready",
       prepared: {
         intent: {
-          implementation: "chewing.glass/kamino.lend.vault.withdraw@1.3.3",
+          implementation: "chewing.glass/kamino.lend.vault.withdraw@1.3.4",
           inputs: { asset: USDC_MINT, shares: "5000000", minAmount: { decimal: "5.1" } },
         },
       },
@@ -163,7 +163,7 @@ describe("lookups of a withdrawal", () => {
       kind: "ready",
       prepared: {
         intent: {
-          implementation: "chewing.glass/kamino.lend.vault.withdraw.sol@1.4.3",
+          implementation: "chewing.glass/kamino.lend.vault.withdraw.sol@1.4.4",
           inputs: { asset: SOL },
         },
       },

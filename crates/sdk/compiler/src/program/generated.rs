@@ -3,7 +3,7 @@
 //! Its inputs are the instruction's data fields that no constant and no `data` value fixes, then
 //! the accounts that the IDL cannot derive and the entry does not set. Each input binds its own slot,
 //! named in lowerCamel. The entry's `postConditions`, `keywords` and `examples` belong to the
-//! interface. The implementation calls only the target program.
+//! interface.
 
 use serde_json::{json, Map, Value};
 
@@ -37,6 +37,8 @@ pub(super) fn inputs(instruction: &IdlInstruction, entry: &Entry) -> Vec<Generat
                 | FieldType::Boolean
                 | FieldType::PublicKey
                 | FieldType::String
+                | FieldType::Borsh
+                | FieldType::Enum(_)
                 | FieldType::Unsupported(_)) => (other, false),
             };
             let name = camel(&field.path.replace('.', "_"));
@@ -71,18 +73,17 @@ fn value_type(field_type: &FieldType) -> Option<&'static str> {
         FieldType::Boolean => Some("bool"),
         FieldType::PublicKey => Some("address"),
         FieldType::String => Some("string"),
-        FieldType::Option(_) | FieldType::Unsupported(_) => None,
+        FieldType::Option(_) | FieldType::Borsh | FieldType::Enum(_) | FieldType::Unsupported(_) => None,
     }
 }
 
 /// `entry` bound to its generated interface `id`: each input binds its slot, and the interface keys
 /// leave the implementation.
-pub(super) fn bind(entry: &mut Entry, inputs: &[GeneratedInput], id: &str, program: &str) {
+pub(super) fn bind(entry: &mut Entry, inputs: &[GeneratedInput], id: &str) {
     entry.bindings.extend(inputs.iter().map(|input| Binding { input: input.name.clone(), slot: input.slot.clone() }));
     entry.optional_inputs.extend(inputs.iter().filter(|input| input.optional).map(|input| input.name.clone()));
     entry.passed.retain(|key, _| !INTERFACE_KEYS.contains(&key.as_str()));
     entry.passed.insert("implements".into(), Value::from(format!("{id}@^1")));
-    entry.passed.entry("postConditions").or_insert_with(|| json!([{ "invokesOnly": [program] }]));
 }
 
 pub(super) struct InterfaceParts<'p> {

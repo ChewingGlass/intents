@@ -7,175 +7,145 @@
   "organization": "chewing.glass",
   "programName": "vector",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "instructions": {
-    "close": {
+  "implementations": {
+    "account.close": {
+      "instruction": "close",
       "inputs": {
         "vector": "accounts.vector",
         "receiver": "accounts.receiver"
       },
-      "id": "chewing.glass/vector.account.close",
       "implements": "chewing.glass/vector.close@^1",
-      "message": "close Vector account {inputs.vector} and send its lamports to {inputs.receiver}",
-      "postConditions": [
-        {
-          "invokesOnly": [
-            "vectorcLBXJ2TuoKuUygkEi6FWqvBnbHDEDWoYamfjV"
-          ]
-        }
-      ]
+      "message": "close Vector account {inputs.vector} and send its lamports to {inputs.receiver}"
     },
-    "closeNonce": {
+    "account.closeNonce": {
+      "instruction": "closeNonce",
       "inputs": {
         "vector": "accounts.vector",
         "nonce": "accounts.nonceAccount",
         "receiver": "accounts.receiver"
       },
-      "id": "chewing.glass/vector.account.closeNonce",
       "implements": "chewing.glass/vector.closeNonce@^1",
-      "message": "close Vector nonce {inputs.nonce} of {inputs.vector} and send its lamports to {inputs.receiver}",
-      "postConditions": [
-        {
-          "invokesOnly": [
-            "vectorcLBXJ2TuoKuUygkEi6FWqvBnbHDEDWoYamfjV"
-          ]
-        }
-      ]
+      "message": "close Vector nonce {inputs.nonce} of {inputs.vector} and send its lamports to {inputs.receiver}"
     },
-    "migrate": [
-      {
-        "inputs": {
-          "vector": "accounts.vector",
-          "verifier": "accounts.verifier"
-        },
-        "data": [
-          {
-            "value": "07",
-            "encoding": "hex"
-          },
-          {
-            "value": "{inputs.key}",
-            "encoding": "address"
-          },
-          {
-            "value": "01",
-            "encoding": "hex"
-          },
-          {
-            "value": "{inputs.scope}",
-            "encoding": "address"
-          },
-          {
-            "value": "{inputs.walletIndex}",
-            "encoding": "u16le"
-          }
-        ],
-        "id": "chewing.glass/vector.account.migrate",
-        "implements": "chewing.glass/vector.migrate@^2",
-        "applies": [
-          {
-            "value": "{inputs.scope}",
-            "present": true,
-            "message": "a migration without a scope runs through vector.account.migrateOwn"
-          }
-        ],
-        "message": "migrate Vector account {inputs.vector} to verifier {inputs.verifier} with key {inputs.key} and shared scope {inputs.scope} at wallet index {inputs.walletIndex}",
-        "postConditions": [
-          {
-            "invokesOnly": [
-              "vectorcLBXJ2TuoKuUygkEi6FWqvBnbHDEDWoYamfjV"
-            ]
-          }
-        ],
-        "funderSlots": [
-          {
-            "program": "vectorcLBXJ2TuoKuUygkEi6FWqvBnbHDEDWoYamfjV",
-            "account": "0"
-          }
-        ],
-        "accounts": {
-          "payer": {
-            "address": "{payers.rent}",
-            "writable": true,
-            "signer": true
-          },
-          "systemProgram": {
-            "address": "11111111111111111111111111111111",
-            "writable": false,
-            "signer": false
-          }
-        }
+    "account.migrate": {
+      "instruction": "migrate",
+      "inputs": {
+        "vector": "accounts.vector",
+        "verifier": "accounts.verifier"
       },
-      {
-        "inputs": {
-          "vector": "accounts.vector",
-          "verifier": "accounts.verifier"
+      "data": [
+        {
+          "value": "07",
+          "encoding": "hex"
         },
-        "data": [
-          {
-            "value": "07",
-            "encoding": "hex"
-          },
-          {
-            "value": "{inputs.key}",
-            "encoding": "address"
-          },
-          {
-            "value": "00",
-            "encoding": "hex"
-          },
-          {
-            "value": "0000000000000000000000000000000000000000000000000000000000000000",
-            "encoding": "hex"
-          },
-          {
-            "value": "{inputs.walletIndex}",
-            "encoding": "u16le"
-          }
-        ],
-        "id": "chewing.glass/vector.account.migrateOwn",
-        "implements": "chewing.glass/vector.migrate@^2",
-        "applies": [
-          {
-            "value": "{inputs.scope}",
-            "present": false,
-            "message": "a migration with a scope runs through vector.account.migrate"
-          }
-        ],
-        "message": "migrate Vector account {inputs.vector} to verifier {inputs.verifier} with key {inputs.key} and its own scope at wallet index {inputs.walletIndex}",
-        "postConditions": [
-          {
-            "invokesOnly": [
-              "vectorcLBXJ2TuoKuUygkEi6FWqvBnbHDEDWoYamfjV"
-            ]
-          }
-        ],
-        "funderSlots": [
-          {
-            "program": "vectorcLBXJ2TuoKuUygkEi6FWqvBnbHDEDWoYamfjV",
-            "account": "0"
-          }
-        ],
-        "accounts": {
-          "payer": {
-            "address": "{payers.rent}",
-            "writable": true,
-            "signer": true
-          },
-          "systemProgram": {
-            "address": "11111111111111111111111111111111",
-            "writable": false,
-            "signer": false
-          }
+        {
+          "value": "{inputs.key}",
+          "encoding": "address"
+        },
+        {
+          "value": "01",
+          "encoding": "hex"
+        },
+        {
+          "value": "{inputs.scope}",
+          "encoding": "address"
+        },
+        {
+          "value": "{inputs.walletIndex}",
+          "encoding": "u16le"
+        }
+      ],
+      "implements": "chewing.glass/vector.migrate@^2",
+      "applies": [
+        {
+          "value": "{inputs.scope}",
+          "present": true,
+          "message": "a migration without a scope runs through vector.account.migrateOwn"
+        }
+      ],
+      "message": "migrate Vector account {inputs.vector} to verifier {inputs.verifier} with key {inputs.key} and shared scope {inputs.scope} at wallet index {inputs.walletIndex}",
+      "funderSlots": [
+        {
+          "program": "vectorcLBXJ2TuoKuUygkEi6FWqvBnbHDEDWoYamfjV",
+          "account": "0"
+        }
+      ],
+      "accounts": {
+        "payer": {
+          "address": "{payers.rent}",
+          "writable": true,
+          "signer": true
+        },
+        "systemProgram": {
+          "address": "11111111111111111111111111111111",
+          "writable": false,
+          "signer": false
         }
       }
-    ],
-    "withdraw": {
+    },
+    "account.migrateOwn": {
+      "instruction": "migrate",
+      "inputs": {
+        "vector": "accounts.vector",
+        "verifier": "accounts.verifier"
+      },
+      "data": [
+        {
+          "value": "07",
+          "encoding": "hex"
+        },
+        {
+          "value": "{inputs.key}",
+          "encoding": "address"
+        },
+        {
+          "value": "00",
+          "encoding": "hex"
+        },
+        {
+          "value": "0000000000000000000000000000000000000000000000000000000000000000",
+          "encoding": "hex"
+        },
+        {
+          "value": "{inputs.walletIndex}",
+          "encoding": "u16le"
+        }
+      ],
+      "implements": "chewing.glass/vector.migrate@^2",
+      "applies": [
+        {
+          "value": "{inputs.scope}",
+          "present": false,
+          "message": "a migration with a scope runs through vector.account.migrate"
+        }
+      ],
+      "message": "migrate Vector account {inputs.vector} to verifier {inputs.verifier} with key {inputs.key} and its own scope at wallet index {inputs.walletIndex}",
+      "funderSlots": [
+        {
+          "program": "vectorcLBXJ2TuoKuUygkEi6FWqvBnbHDEDWoYamfjV",
+          "account": "0"
+        }
+      ],
+      "accounts": {
+        "payer": {
+          "address": "{payers.rent}",
+          "writable": true,
+          "signer": true
+        },
+        "systemProgram": {
+          "address": "11111111111111111111111111111111",
+          "writable": false,
+          "signer": false
+        }
+      }
+    },
+    "account.withdraw": {
+      "instruction": "withdraw",
       "inputs": {
         "from": "accounts.vector",
         "to": "accounts.receiver",
         "amount": "data.lamports"
       },
-      "id": "chewing.glass/vector.account.withdraw",
       "implements": "chewing.glass/token.transfer@^1.1",
       "applies": [
         {

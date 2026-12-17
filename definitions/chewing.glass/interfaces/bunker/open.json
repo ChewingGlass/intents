@@ -5,7 +5,7 @@
   "version": "1.0.1",
   "index": {
     "approveNewVersions": false,
-    "approvals": { "chewing.glass/intents.bunker.open": ["1.0.1"] }
+    "approvals": { "chewing.glass/intents.bunker.open": ["1.0.2"] }
   },
   "inputs": [
     { "name": "owner", "type": "address", "signer": true },

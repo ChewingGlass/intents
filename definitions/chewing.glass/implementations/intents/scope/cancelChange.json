@@ -2,7 +2,7 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/intents.scope.cancelChange",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/scope.cancelChange@^1",
   "message": "cancel the pending loosening of scope {inputs.scope} as {inputs.authority}",
@@ -22,7 +22,7 @@
       },
       {
         "value": "{inputs.scope}",
-        "encoding": "borsh"
+        "encoding": "address"
       },
       {
         "value": "{builder.bumps}",

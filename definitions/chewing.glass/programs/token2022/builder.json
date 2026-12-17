@@ -1,0 +1,115 @@
+{
+  "address": "Tk22pBzCsdH4AcUTTfqRgUAfNufH5frak16PuJUZxHp",
+  "metadata": {
+    "name": "token_2022_builder",
+    "version": "0.1.0",
+    "spec": "0.1.0",
+    "description": "The builder of chewing.glass/token2022.transfer: a Token-2022 transfer, with what the mint's extensions need"
+  },
+  "instructions": [
+    {
+      "name": "build_transfer_v1",
+      "discriminator": [
+        189,
+        28,
+        154,
+        219,
+        140,
+        162,
+        98,
+        60
+      ],
+      "accounts": [
+        {
+          "name": "mint"
+        },
+        {
+          "name": "from"
+        },
+        {
+          "name": "to"
+        },
+        {
+          "name": "source"
+        },
+        {
+          "name": "destination"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "BuildTransferV1Args"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "read_metadata_v1",
+      "discriminator": [
+        223,
+        165,
+        217,
+        89,
+        70,
+        70,
+        83,
+        201
+      ],
+      "accounts": [
+        {
+          "name": "mint"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "ReadMetadataV1Args"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "types": [
+    {
+      "name": "BuildTransferV1Args",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "amount",
+            "type": "u64"
+          },
+          {
+            "name": "memo",
+            "type": {
+              "option": "string"
+            }
+          },
+          {
+            "name": "bumps",
+            "type": "bytes"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ReadMetadataV1Args",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "bumps",
+            "type": "bytes"
+          }
+        ]
+      }
+    }
+  ]
+}

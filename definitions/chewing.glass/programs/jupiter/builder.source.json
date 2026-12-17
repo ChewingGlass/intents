@@ -1,0 +1,8 @@
+{
+  "program": "koLiHYTtLE26sbQgv5P51J3ap6m8GLUUMoKtQgLb1Hw",
+  "format": "anchor",
+  "fetch": {
+    "build": "programs/builders/jupiter-lend-builder"
+  },
+  "sha256": "d3150beef2a1c78d56d100c031dc759560aebe690825f7edc73019164f9edcb5"
+}

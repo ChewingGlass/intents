@@ -7,7 +7,7 @@
         "approveNewVersions": false,
         "approvals": {
           "chewing.glass/intents.scope.cancelChange": [
-            "1.0.0"
+            "1.0.1"
           ]
         }
       },
@@ -50,7 +50,7 @@
         "approveNewVersions": false,
         "approvals": {
           "chewing.glass/intents.scope.create": [
-            "1.0.0"
+            "1.0.1"
           ]
         }
       },
@@ -129,7 +129,7 @@
         "approveNewVersions": false,
         "approvals": {
           "chewing.glass/intents.scope.narrow": [
-            "1.0.0"
+            "1.0.1"
           ]
         }
       },
@@ -189,7 +189,7 @@
         "approveNewVersions": false,
         "approvals": {
           "chewing.glass/intents.scope.setAuthority": [
-            "1.0.0"
+            "1.0.1"
           ]
         }
       },
@@ -242,7 +242,7 @@
         "approveNewVersions": false,
         "approvals": {
           "chewing.glass/intents.scope.setGuard": [
-            "1.0.0"
+            "1.0.1"
           ]
         }
       },
@@ -302,7 +302,7 @@
         "approveNewVersions": false,
         "approvals": {
           "chewing.glass/intents.scope.setLock": [
-            "1.0.0"
+            "1.0.1"
           ]
         }
       },
@@ -355,7 +355,7 @@
         "approveNewVersions": false,
         "approvals": {
           "chewing.glass/intents.scope.setLoosenDelay": [
-            "1.0.0"
+            "1.0.1"
           ]
         }
       },
@@ -420,7 +420,7 @@
         "approveNewVersions": false,
         "approvals": {
           "chewing.glass/intents.scope.setMaxMessageAge": [
-            "1.0.0"
+            "1.0.1"
           ]
         }
       },
@@ -473,7 +473,7 @@
         "approveNewVersions": false,
         "approvals": {
           "chewing.glass/intents.scope.widen": [
-            "1.0.0"
+            "1.0.1"
           ]
         }
       },

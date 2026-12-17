@@ -2,7 +2,7 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/intents.scope.create",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/scope.create@^1",
   "message": "create scope {inputs.index} of {inputs.creator} with authority {inputs.authority}, lock {inputs.lock}, maximum message age {inputs.maxMessageAge} seconds, and rules: {inputs.entries}; pay at most {inputs.maxRent} SOL of rent",
@@ -11,7 +11,7 @@
     "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
     "accounts": [
       {
-        "name": "authority",
+        "name": "creator",
         "address": "{inputs.creator}"
       }
     ],
@@ -22,11 +22,11 @@
       },
       {
         "value": "{inputs.index}",
-        "encoding": "borsh"
+        "encoding": "u16le"
       },
       {
         "value": "{inputs.authority}",
-        "encoding": "borsh"
+        "encoding": "address"
       },
       {
         "value": "{inputs.lock}",
@@ -34,7 +34,7 @@
       },
       {
         "value": "{inputs.maxMessageAge}",
-        "encoding": "borsh"
+        "encoding": "u32le"
       },
       {
         "value": "{inputs.entries}",

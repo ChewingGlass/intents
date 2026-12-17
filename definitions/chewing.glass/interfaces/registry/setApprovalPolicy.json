@@ -6,7 +6,7 @@
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/intents.registry.setApprovalPolicy": ["1.1.1"]
+      "chewing.glass/intents.registry.setApprovalPolicy": ["1.1.2"]
     }
   },
   "inputs": [

@@ -7,7 +7,9 @@
 use anchor_lang_idl_spec as spec;
 use spec::{IdlInstructionAccountItem, IdlSeed, IdlType, IdlTypeDefTy};
 
-use super::idl::{integer, AccountDefault, DataField, FieldType, Idl, IdlAccount, IdlInstruction, Refusal, SeedValue};
+use super::idl::{
+    integer, AccountDefault, DataField, FieldType, Idl, IdlAccount, IdlInstruction, Refusal, SeedValue, Variant,
+};
 use crate::diagnostic::Feature;
 
 pub(crate) fn read(value: serde_json::Value) -> Result<Idl, String> {
@@ -98,14 +100,45 @@ fn fields(idl: &spec::Idl, path: &str, idl_type: &IdlType, node: &str) -> Vec<Da
         _ => None,
     };
 
-    match defined.map(|defined| &defined.ty) {
-        Some(IdlTypeDefTy::Struct { fields: Some(spec::IdlDefinedFields::Named(named)) }) => named
+    let field_type = match defined.map(|defined| &defined.ty) {
+        Some(IdlTypeDefTy::Struct { fields: Some(defined) }) => return defined_fields(idl, path, defined, node),
+        Some(IdlTypeDefTy::Enum { variants }) => FieldType::Enum(
+            variants
+                .iter()
+                .map(|variant| Variant {
+                    name: variant.name.clone(),
+                    fields: variant
+                        .fields
+                        .as_ref()
+                        .map(|defined| defined_fields(idl, path, defined, node))
+                        .unwrap_or_default(),
+                })
+                .collect(),
+        ),
+        _ => field_type(idl_type, node),
+    };
+
+    vec![DataField { path: path.to_owned(), field_type, constant: None }]
+}
+
+/// The fields of a struct or of an enum variant, below `path`. A variant that holds one struct reads
+/// as the fields of that struct.
+fn defined_fields(idl: &spec::Idl, path: &str, defined: &spec::IdlDefinedFields, node: &str) -> Vec<DataField> {
+    match defined {
+        spec::IdlDefinedFields::Named(named) => named
             .iter()
             .flat_map(|field| {
                 fields(idl, &format!("{path}.{}", field.name), &field.ty, &format!("{node}.{}", field.name))
             })
             .collect(),
-        _ => vec![DataField { path: path.to_owned(), field_type: field_type(idl_type, node), constant: None }],
+        spec::IdlDefinedFields::Tuple(types) if types.len() == 1 => {
+            types.iter().flat_map(|inner| fields(idl, path, inner, node)).collect()
+        }
+        spec::IdlDefinedFields::Tuple(types) => types
+            .iter()
+            .enumerate()
+            .flat_map(|(at, inner)| fields(idl, &format!("{path}.{at}"), inner, &format!("{node}.{at}")))
+            .collect(),
     }
 }
 
@@ -127,7 +160,7 @@ fn field_type(idl_type: &IdlType, node: &str) -> FieldType {
         IdlType::Pubkey => FieldType::PublicKey,
         IdlType::String => FieldType::String,
         IdlType::Option(inner) => FieldType::Option(Box::new(field_type(inner, node))),
-        IdlType::Bytes => FieldType::Unsupported(Refusal::feature(node, "bytes", Feature::SizePrefixes)),
+        IdlType::Bytes | IdlType::Vec(_) => FieldType::Borsh,
         IdlType::Array(_, _) => FieldType::Unsupported(Refusal::feature(node, "a fixed array", Feature::FixedSizes)),
         other => FieldType::Unsupported(Refusal::builder(node, format!("the type {other:?}"))),
     }

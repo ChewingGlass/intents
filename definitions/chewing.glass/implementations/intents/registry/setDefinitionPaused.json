@@ -2,7 +2,7 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/intents.registry.setDefinitionPaused",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/registry.setDefinitionPaused@^1",
   "message": "set paused of {outputs.kind} {inputs.document} to {inputs.paused} as definition pause authority {inputs.authority}; while it is paused, no intent that uses it begins",
@@ -26,7 +26,7 @@
       },
       {
         "value": "{inputs.paused}",
-        "encoding": "borsh"
+        "encoding": "bool"
       },
       {
         "value": "{builder.bumps}",

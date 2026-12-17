@@ -1,0 +1,513 @@
+{
+  "address": "WhrfN9jPK87HKgvgGpNVwykWTXcwXDAnYtgZZCbSv3U",
+  "metadata": {
+    "name": "orca_builder",
+    "version": "0.1.0",
+    "spec": "0.1.0",
+    "description": "Builds Orca Whirlpool swaps for token.swap"
+  },
+  "instructions": [
+    {
+      "name": "build_close_position_v1",
+      "discriminator": [
+        86,
+        90,
+        33,
+        249,
+        155,
+        3,
+        199,
+        59
+      ],
+      "accounts": [
+        {
+          "name": "owner"
+        },
+        {
+          "name": "position"
+        },
+        {
+          "name": "position_account"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "BuildClosePositionV1Args"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "build_collect_fees_v1",
+      "discriminator": [
+        113,
+        17,
+        152,
+        36,
+        168,
+        122,
+        215,
+        89
+      ],
+      "accounts": [
+        {
+          "name": "owner"
+        },
+        {
+          "name": "position"
+        },
+        {
+          "name": "position_account"
+        },
+        {
+          "name": "token_a"
+        },
+        {
+          "name": "token_b"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "BuildCollectFeesV1Args"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "build_decrease_liquidity_v1",
+      "discriminator": [
+        150,
+        191,
+        153,
+        188,
+        254,
+        219,
+        208,
+        175
+      ],
+      "accounts": [
+        {
+          "name": "owner"
+        },
+        {
+          "name": "position"
+        },
+        {
+          "name": "position_account"
+        },
+        {
+          "name": "token_a"
+        },
+        {
+          "name": "token_b"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "BuildDecreaseLiquidityV1Args"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "build_increase_liquidity_v1",
+      "discriminator": [
+        250,
+        170,
+        219,
+        116,
+        26,
+        94,
+        187,
+        9
+      ],
+      "accounts": [
+        {
+          "name": "owner"
+        },
+        {
+          "name": "position"
+        },
+        {
+          "name": "position_account"
+        },
+        {
+          "name": "token_a"
+        },
+        {
+          "name": "token_b"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "BuildIncreaseLiquidityV1Args"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "build_open_position_v1",
+      "discriminator": [
+        229,
+        212,
+        158,
+        55,
+        125,
+        48,
+        8,
+        225
+      ],
+      "accounts": [
+        {
+          "name": "owner"
+        },
+        {
+          "name": "position"
+        },
+        {
+          "name": "pool"
+        },
+        {
+          "name": "token_a"
+        },
+        {
+          "name": "token_b"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "BuildOpenPositionV1Args"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "build_swap_v1",
+      "discriminator": [
+        30,
+        235,
+        78,
+        162,
+        96,
+        92,
+        126,
+        246
+      ],
+      "accounts": [
+        {
+          "name": "owner"
+        },
+        {
+          "name": "input_mint"
+        },
+        {
+          "name": "output_mint"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "BuildSwapV1Args"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "quote_collect_fees_v1",
+      "discriminator": [
+        233,
+        76,
+        4,
+        216,
+        143,
+        89,
+        214,
+        209
+      ],
+      "accounts": [
+        {
+          "name": "position"
+        },
+        {
+          "name": "position_account"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "QuoteCollectFeesV1Args"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "quote_decrease_liquidity_v1",
+      "discriminator": [
+        160,
+        63,
+        245,
+        123,
+        186,
+        54,
+        19,
+        140
+      ],
+      "accounts": [
+        {
+          "name": "position"
+        },
+        {
+          "name": "position_account"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "QuoteDecreaseLiquidityV1Args"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "read_position_v1",
+      "discriminator": [
+        61,
+        9,
+        155,
+        246,
+        77,
+        162,
+        8,
+        182
+      ],
+      "accounts": [
+        {
+          "name": "position"
+        },
+        {
+          "name": "position_account"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "ReadPositionV1Args"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "types": [
+    {
+      "name": "BuildClosePositionV1Args",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "bumps",
+            "type": "bytes"
+          }
+        ]
+      }
+    },
+    {
+      "name": "BuildCollectFeesV1Args",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "bumps",
+            "type": "bytes"
+          }
+        ]
+      }
+    },
+    {
+      "name": "BuildDecreaseLiquidityV1Args",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "share_bps",
+            "type": "u16"
+          },
+          {
+            "name": "min_a",
+            "type": "u64"
+          },
+          {
+            "name": "min_b",
+            "type": "u64"
+          },
+          {
+            "name": "bumps",
+            "type": "bytes"
+          }
+        ]
+      }
+    },
+    {
+      "name": "BuildIncreaseLiquidityV1Args",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "max_a",
+            "type": "u64"
+          },
+          {
+            "name": "max_b",
+            "type": "u64"
+          },
+          {
+            "name": "slippage_bps",
+            "type": "u16"
+          },
+          {
+            "name": "bumps",
+            "type": "bytes"
+          }
+        ]
+      }
+    },
+    {
+      "name": "BuildOpenPositionV1Args",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "lower_price",
+            "type": "u64"
+          },
+          {
+            "name": "upper_price",
+            "type": "u64"
+          },
+          {
+            "name": "max_a",
+            "type": "u64"
+          },
+          {
+            "name": "max_b",
+            "type": "u64"
+          },
+          {
+            "name": "slippage_bps",
+            "type": "u16"
+          },
+          {
+            "name": "bumps",
+            "type": "bytes"
+          }
+        ]
+      }
+    },
+    {
+      "name": "BuildSwapV1Args",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "amount",
+            "type": "u64"
+          },
+          {
+            "name": "min_output",
+            "type": "u64"
+          },
+          {
+            "name": "pool",
+            "type": {
+              "option": {
+                "array": [
+                  "u8",
+                  32
+                ]
+              }
+            }
+          },
+          {
+            "name": "bumps",
+            "type": "bytes"
+          }
+        ]
+      }
+    },
+    {
+      "name": "QuoteCollectFeesV1Args",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "bumps",
+            "type": "bytes"
+          }
+        ]
+      }
+    },
+    {
+      "name": "QuoteDecreaseLiquidityV1Args",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "share_bps",
+            "type": "u16"
+          },
+          {
+            "name": "slippage_bps",
+            "type": "u16"
+          },
+          {
+            "name": "bumps",
+            "type": "bytes"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ReadPositionV1Args",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "bumps",
+            "type": "bytes"
+          }
+        ]
+      }
+    }
+  ]
+}

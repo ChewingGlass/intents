@@ -7,7 +7,7 @@ use std::path::Path;
 
 use serde_json::{json, Value};
 
-use super::{planned_instructions, resolve_program, ProgramText};
+use super::{planned_instructions, resolve_program, IdlTexts, ProgramText};
 use crate::catalog::definition_texts;
 use crate::diagnostic::Code;
 use crate::test_support::publishers;
@@ -86,7 +86,8 @@ fn pump_sell_explicit_and_shortcut_plan_the_instructions_of_the_snapshot() {
 
     for (program, idl) in [("pump.explicit", None), ("pump.shortcut", Some(idl.as_str()))] {
         let text = read(&format!("fixtures/programs/{program}.json"));
-        let documents = resolve_program(ProgramText { text: &text, path: None }, idl, &catalog()).unwrap();
+        let documents =
+            resolve_program(ProgramText { text: &text, path: None }, &IdlTexts::main(idl), &catalog()).unwrap();
 
         assert_eq!(
             planned_instructions(&documents[0].value, &catalog()),
@@ -106,7 +107,8 @@ fn shortcut(program: &str, edit: impl Fn(&mut Value)) -> Value {
 fn findings(program: &Value, idl: &str) -> Vec<(Code, String)> {
     let idl = read(&format!("fixtures/idl/{idl}.json"));
     let text = program.to_string();
-    let report = resolve_program(ProgramText { text: &text, path: None }, Some(&idl), &catalog()).unwrap_err();
+    let report =
+        resolve_program(ProgramText { text: &text, path: None }, &IdlTexts::main(Some(&idl)), &catalog()).unwrap_err();
 
     report.diagnostics.into_iter().map(|diagnostic| (diagnostic.code, diagnostic.pointer)).collect()
 }
@@ -142,7 +144,8 @@ fn the_default_message_is_the_display_text_with_the_bound_inputs() {
     });
     let idl = read("fixtures/idl/system.json");
     let text = program.to_string();
-    let documents = resolve_program(ProgramText { text: &text, path: None }, Some(&idl), &catalog()).unwrap();
+    let documents =
+        resolve_program(ProgramText { text: &text, path: None }, &IdlTexts::main(Some(&idl)), &catalog()).unwrap();
 
     assert_eq!(documents[0].value["message"], "Transfer {inputs.amount} from {inputs.from} to {inputs.to}");
 }
@@ -155,7 +158,8 @@ fn an_explicit_field_overrides_the_idl() {
     });
     let idl = read("fixtures/idl/registry.json");
     let text = program.to_string();
-    let documents = resolve_program(ProgramText { text: &text, path: None }, Some(&idl), &catalog()).unwrap();
+    let documents =
+        resolve_program(ProgramText { text: &text, path: None }, &IdlTexts::main(Some(&idl)), &catalog()).unwrap();
     let account = &documents[0].value["recipe"]["accounts"][0];
 
     assert_eq!(account, &json!({ "name": "config", "address": account["address"] }));
@@ -183,7 +187,8 @@ fn an_entry_without_implements_generates_its_interface() {
     });
     let idl = read("fixtures/idl/registry.json");
     let text = program.to_string();
-    let documents = resolve_program(ProgramText { text: &text, path: None }, Some(&idl), &catalog()).unwrap();
+    let documents =
+        resolve_program(ProgramText { text: &text, path: None }, &IdlTexts::main(Some(&idl)), &catalog()).unwrap();
     let compiled = catalog().compile_program(&text, Some(&idl)).unwrap();
 
     assert_eq!(documents[0].value["id"], "chewing.glass/intents.registry.generated.setDefinitionPauseAuthority");
@@ -213,4 +218,64 @@ fn an_implementations_entry_with_a_recipe_compiles_to_todays_bytes() {
     let compiled = catalog().compile_program(&program.to_string(), None).unwrap();
 
     assert_eq!(compiled.implementations[0].bytes, today("system/token/transfer.json"));
+}
+
+fn resolved_entry(key: &str, entry: Value) -> Value {
+    let program = json!({
+        "organization": "chewing.glass",
+        "programName": "intents",
+        "cluster": "mainnet",
+        "implementations": { key: entry },
+    });
+    let text = program.to_string();
+    let idl = read("definitions/chewing.glass/programs/registry/idl.json");
+    let documents =
+        resolve_program(ProgramText { text: &text, path: None }, &IdlTexts::main(Some(&idl)), &Catalog::default());
+
+    documents.unwrap().remove(0).value
+}
+
+#[test]
+fn a_builder_entry_names_the_variant_and_takes_the_bumps() {
+    let document = resolved_entry(
+        "registry.deprecate",
+        json!({
+            "builder": "build_admin_v1",
+            "inputs": {
+                "authority": "accounts.authority",
+                "document": "data.args.change.document",
+                "replacement": "data.args.change.replacement",
+                "endOfLife": "data.args.change.end_of_life"
+            },
+            "data": { "args.change": "SetDeprecation", "args.change.deprecated": true },
+            "message": "deprecate {inputs.document}"
+        }),
+    );
+    let recipe = &document["recipe"];
+
+    assert_eq!(recipe["kind"], "program");
+    assert_eq!(recipe["data"][0], json!({ "value": "9b0feb4c966816b704", "encoding": "hex" }));
+    assert_eq!(recipe["data"][2], json!({ "value": "0101", "encoding": "hex" }));
+    assert_eq!(recipe["data"].as_array().unwrap().last().unwrap()["value"], "{builder.bumps}");
+    assert_eq!(document.get("postConditions"), None);
+}
+
+#[test]
+fn an_instruction_entry_takes_its_key_as_name_and_invokes_only_its_program() {
+    let document = resolved_entry(
+        "registry.setAdmin",
+        json!({
+            "instruction": "set_config",
+            "implements": "chewing.glass/registry.setAdmin@^1",
+            "inputs": { "admin": "accounts.admin", "newAdmin": "data.change.admin" },
+            "data": { "change.organizations_gated": null },
+            "message": "set admin {inputs.newAdmin} as {inputs.admin}"
+        }),
+    );
+
+    assert_eq!(document["id"], "chewing.glass/intents.registry.setAdmin");
+    assert_eq!(
+        document["postConditions"],
+        json!([{ "invokesOnly": [document["recipe"]["instructions"][0]["program"]] }])
+    );
 }

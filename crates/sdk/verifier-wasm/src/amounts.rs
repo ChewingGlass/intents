@@ -159,7 +159,7 @@ mod tests {
         let payer = base58(&PAYER);
         let intent = json!({
             "interface": "chewing.glass/vault.deposit@1.3.0",
-            "implementation": "chewing.glass/kamino.lend.vault.deposit@1.3.2",
+            "implementation": "chewing.glass/kamino.lend.vault.deposit@1.3.3",
             "inputs": { "owner": payer, "vault": RESERVE, "asset": ASSET,
                 "amount": "1000000", "minShares": { "decimal": "0.95" } },
         });

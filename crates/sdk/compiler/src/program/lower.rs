@@ -7,7 +7,7 @@
 
 use serde_json::{json, Map, Value};
 
-use super::idl::{AccountDefault, FieldType, Idl, IdlAccount, IdlInstruction, Refusal, SeedValue};
+use super::idl::{AccountDefault, DataField, FieldType, Idl, IdlAccount, IdlInstruction, Refusal, SeedValue, Variant};
 use super::{camel, Entry, Slot};
 use crate::diagnostic::{Code, Diagnostic, Remedy};
 use crate::reader::Sink;
@@ -48,12 +48,7 @@ impl Lowering<'_, '_> {
         let accounts: Option<Vec<Value>> =
             self.instruction.accounts.iter().map(|account| self.account(account)).collect();
         let fields: Option<Vec<Vec<Piece>>> = match self.entry.data_segments.is_empty() {
-            true => self
-                .instruction
-                .data
-                .iter()
-                .map(|field| self.field(&field.path, &field.field_type, field.constant.as_deref()))
-                .collect(),
+            true => self.instruction.data.iter().map(|field| self.field(field)).collect(),
             false => {
                 Some(self.entry.data_segments.iter().map(|segment| vec![Piece::Segment(segment.clone())]).collect())
             }
@@ -77,7 +72,7 @@ impl Lowering<'_, '_> {
             .entry
             .data
             .keys()
-            .filter(|path| !self.instruction.data.iter().any(|field| &field.path == *path))
+            .filter(|path| !self.instruction.has_field(path))
             .map(|path| format!("{}/data/{path}", self.entry.pointer))
             .collect();
         let unknown_slots: Vec<String> = self
@@ -86,7 +81,7 @@ impl Lowering<'_, '_> {
             .iter()
             .filter(|binding| match &binding.slot {
                 Slot::Account(name) => !self.instruction.accounts.iter().any(|account| &account.name == name),
-                Slot::Data(path) => !self.instruction.data.iter().any(|field| &field.path == path),
+                Slot::Data(path) => !self.instruction.has_field(path),
             })
             .map(|binding| format!("{}/inputs/{}", self.entry.pointer, binding.input))
             .collect();
@@ -124,11 +119,16 @@ impl Lowering<'_, '_> {
             .filter(|(_, set)| *set)
             .map(|(flag, _)| (flag.to_owned(), Value::Bool(true)));
         let name = ("name".to_owned(), Value::from(self.account_name(&account.name)));
+        let other_keys = refined.and_then(Value::as_object).filter(|_| refined.and_then(override_address) != refined);
+        let others = other_keys.into_iter().flatten().filter(|(key, _)| !ACCOUNT_FIELDS.contains(&key.as_str()));
+        let others: Vec<(String, Value)> = others.map(|(key, value)| (key.clone(), value.clone())).collect();
 
         // The decompiler writes the flags after an address text, and before an address object.
         let entry: Map<String, Value> = match address.is_string() {
-            true => [name, ("address".to_owned(), address)].into_iter().chain(flags).collect(),
-            false => std::iter::once(name).chain(flags).chain([("address".to_owned(), address)]).collect(),
+            true => [name, ("address".to_owned(), address)].into_iter().chain(flags).chain(others).collect(),
+            false => {
+                std::iter::once(name).chain(flags).chain(others).chain([("address".to_owned(), address)]).collect()
+            }
         };
 
         Some(Value::Object(entry))
@@ -242,32 +242,47 @@ impl Lowering<'_, '_> {
         self.instruction.accounts.iter().position(|account| account.name == name).unwrap_or(usize::MAX)
     }
 
+    /// The input that binds the account, or else its IDL name in lowerCamel. A name that an input of
+    /// another account already takes gets the suffix `Account`.
     fn account_name(&self, name: &str) -> String {
-        self.entry.bound(&Slot::Account(name.to_owned())).map_or_else(|| camel(name), str::to_owned)
+        let taken = |camel: &str| {
+            self.entry.bindings.iter().any(|binding| binding.input == camel && matches!(binding.slot, Slot::Account(_)))
+        };
+        let unbound = || match camel(name) {
+            camel if taken(&camel) => format!("{camel}Account"),
+            camel => camel,
+        };
+
+        self.entry.bound(&Slot::Account(name.to_owned())).map_or_else(unbound, str::to_owned)
     }
 
-    fn field(&mut self, path: &str, field_type: &FieldType, constant: Option<&[u8]>) -> Option<Vec<Piece>> {
+    fn field(&mut self, field: &DataField) -> Option<Vec<Piece>> {
+        let DataField { path, field_type, constant } = field;
         let pointer = format!("{}/data/{path}", self.entry.pointer);
+        let written = self.entry.data.get(path);
+
+        if let FieldType::Enum(variants) = field_type {
+            return self.variant(path, variants, written, &pointer);
+        }
+
+        if let Some(value) = written {
+            return self.written(value, field_type, &pointer);
+        }
+
+        if let Some(bytes) = constant {
+            return Some(vec![Piece::Bytes(bytes.clone())]);
+        }
+
+        // The `intents-builder` crate names the bump bytes of every builder instruction `bumps`.
+        if self.entry.builder && *field_type == FieldType::Borsh && path.rsplit('.').next() == Some("bumps") {
+            return Some(vec![Piece::Segment(json!({ "value": "{builder.bumps}", "encoding": "borsh" }))]);
+        }
 
         if let FieldType::Unsupported(refusal) = field_type {
             return self.refused(&pointer, refusal);
         }
 
-        if let Some(value) = self.entry.data.get(path) {
-            return match (value.get("kind").and_then(Value::as_str), field_type) {
-                (Some("noneValueNode"), FieldType::Option(_)) => Some(vec![Piece::Bytes(vec![0])]),
-                (Some(kind), _) => {
-                    self.refuse(Code::NoStaticForm, &pointer, format!("`{kind}` here"), Remedy::Json("write a segment"))
-                }
-                (None, _) => Some(vec![Piece::Segment(value.clone())]),
-            };
-        }
-
-        if let Some(bytes) = constant {
-            return Some(vec![Piece::Bytes(bytes.to_vec())]);
-        }
-
-        let Some(input) = self.entry.bound(&Slot::Data(path.to_owned())) else {
+        let Some(input) = self.entry.bound(&Slot::Data(path.clone())) else {
             let message = format!("the field `{path}` has no input and no value");
             return self.refuse(
                 Code::UnresolvedSlot,
@@ -286,6 +301,69 @@ impl Lowering<'_, '_> {
         }
 
         Some(vec![Piece::Segment(json!({ "value": value, "encoding": self.encoding(field_type, &pointer)? }))])
+    }
+
+    /// The bytes of a value that the entry writes in `data`: `null` for an absent option, a number, a
+    /// `bool` or a text as a literal of the field's type, or a segment object as written.
+    fn written(&mut self, value: &Value, field_type: &FieldType, pointer: &str) -> Option<Vec<Piece>> {
+        let text = match value {
+            Value::Null if matches!(field_type, FieldType::Option(_)) => return Some(vec![Piece::Bytes(vec![0])]),
+            Value::Object(_) => return Some(vec![Piece::Segment(value.clone())]),
+            Value::String(text) => text.clone(),
+            Value::Bool(_) | Value::Number(_) => value.to_string(),
+            Value::Null | Value::Array(_) => {
+                let message = "the value does not fit the field".to_owned();
+                return self.refuse(
+                    Code::WrongType,
+                    pointer,
+                    message,
+                    Remedy::Json("write a value of the field's type"),
+                );
+            }
+        };
+        let (tag, inner) = match field_type {
+            FieldType::Option(inner) => (vec![1], inner.as_ref()),
+            other @ (FieldType::Integer(_)
+            | FieldType::Boolean
+            | FieldType::PublicKey
+            | FieldType::String
+            | FieldType::Borsh
+            | FieldType::Enum(_)
+            | FieldType::Unsupported(_)) => (Vec::new(), other),
+        };
+        let encoding = self.encoding(inner, pointer)?;
+        let bytes = crate::encoding::parse(encoding)
+            .ok_or_else(|| encoding.to_owned())
+            .and_then(|name| crate::encoding::literal_bytes(name, &text));
+
+        match bytes {
+            Ok(bytes) => Some(vec![Piece::Bytes(tag.into_iter().chain(bytes).collect())]),
+            Err(error) => {
+                self.refuse(Code::InvalidValue, pointer, error, Remedy::Json("write a value of the field's type"))
+            }
+        }
+    }
+
+    /// The tag of the variant that the entry names in `data`, then the variant's fields.
+    fn variant(
+        &mut self,
+        path: &str,
+        variants: &[Variant],
+        written: Option<&Value>,
+        pointer: &str,
+    ) -> Option<Vec<Piece>> {
+        let name = written.and_then(Value::as_str);
+        let Some((tag, variant)) = variants.iter().enumerate().find(|(_, variant)| Some(variant.name.as_str()) == name)
+        else {
+            let names: Vec<&str> = variants.iter().map(|variant| variant.name.as_str()).collect();
+            let message = format!("the enum `{path}` needs one of the variants {}", names.join(", "));
+            return self.refuse(Code::UnresolvedSlot, pointer, message, Remedy::Json("name the variant in \"data\""));
+        };
+
+        let tag = u8::try_from(tag).ok()?;
+        let fields: Option<Vec<Vec<Piece>>> = variant.fields.iter().map(|inner| self.field(inner)).collect();
+
+        Some(std::iter::once(Piece::Bytes(vec![tag])).chain(fields?.into_iter().flatten()).collect())
     }
 
     fn encoding(&mut self, field_type: &FieldType, pointer: &str) -> Option<&'static str> {
@@ -310,11 +388,16 @@ impl Lowering<'_, '_> {
     }
 }
 
-/// The address an account override writes: the value itself, or its `address` key.
+/// The keys of an account override that are not its address.
+const ACCOUNT_FIELDS: [&str; 3] = ["address", "writable", "signer"];
+
+/// The address an account override writes: the value itself, or its `address` key. An override with
+/// an `address` key, or with only flags, is a set of fields, and passes its other keys, such as
+/// `statedPayer`, to the account.
 fn override_address(value: &Value) -> Option<&Value> {
-    let fields_only = value
-        .as_object()
-        .is_some_and(|object| object.keys().all(|key| ["address", "writable", "signer"].contains(&key.as_str())));
+    let fields_only = value.as_object().is_some_and(|object| {
+        object.contains_key("address") || object.keys().all(|key| ACCOUNT_FIELDS.contains(&key.as_str()))
+    });
 
     match fields_only {
         true => value.get("address"),

@@ -1,0 +1,187 @@
+{
+  "address": "koLiHYTtLE26sbQgv5P51J3ap6m8GLUUMoKtQgLb1Hw",
+  "metadata": {
+    "name": "jupiter_lend_builder",
+    "version": "0.1.0",
+    "spec": "0.1.0",
+    "description": "A builder for Jupiter Lend Earn deposits and withdrawals, for the vault.deposit and vault.withdraw interfaces"
+  },
+  "instructions": [
+    {
+      "name": "build_deposit_v1",
+      "discriminator": [
+        59,
+        62,
+        161,
+        85,
+        238,
+        196,
+        255,
+        67
+      ],
+      "accounts": [
+        {
+          "name": "vault"
+        },
+        {
+          "name": "asset"
+        },
+        {
+          "name": "share_mint"
+        },
+        {
+          "name": "lending_admin"
+        },
+        {
+          "name": "token_reserve"
+        },
+        {
+          "name": "supply_position"
+        },
+        {
+          "name": "rate_model"
+        },
+        {
+          "name": "liquidity"
+        },
+        {
+          "name": "liquidity_vault"
+        },
+        {
+          "name": "rewards_rate_model"
+        },
+        {
+          "name": "owner"
+        },
+        {
+          "name": "owner_asset_account"
+        },
+        {
+          "name": "owner_share_account"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "BuildDepositV1Args"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "build_withdraw_v1",
+      "discriminator": [
+        134,
+        80,
+        122,
+        66,
+        202,
+        28,
+        10,
+        246
+      ],
+      "accounts": [
+        {
+          "name": "vault"
+        },
+        {
+          "name": "asset"
+        },
+        {
+          "name": "share_mint"
+        },
+        {
+          "name": "lending_admin"
+        },
+        {
+          "name": "token_reserve"
+        },
+        {
+          "name": "supply_position"
+        },
+        {
+          "name": "rate_model"
+        },
+        {
+          "name": "liquidity"
+        },
+        {
+          "name": "liquidity_vault"
+        },
+        {
+          "name": "rewards_rate_model"
+        },
+        {
+          "name": "owner"
+        },
+        {
+          "name": "owner_asset_account"
+        },
+        {
+          "name": "owner_share_account"
+        },
+        {
+          "name": "claim_account",
+          "docs": [
+            "The liquidity program's claim account of the lending admin for the asset."
+          ]
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "BuildWithdrawV1Args"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "types": [
+    {
+      "name": "BuildDepositV1Args",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "amount",
+            "type": "u64"
+          },
+          {
+            "name": "min_shares",
+            "type": "u64"
+          },
+          {
+            "name": "bumps",
+            "type": "bytes"
+          }
+        ]
+      }
+    },
+    {
+      "name": "BuildWithdrawV1Args",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "shares",
+            "type": "u64"
+          },
+          {
+            "name": "min_amount",
+            "type": "u64"
+          },
+          {
+            "name": "bumps",
+            "type": "bytes"
+          }
+        ]
+      }
+    }
+  ]
+}

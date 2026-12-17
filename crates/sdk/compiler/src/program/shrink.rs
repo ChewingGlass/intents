@@ -8,8 +8,8 @@
 use serde_json::{json, Map, Value};
 
 use super::equivalence::planned_instructions;
-use super::idl::{AccountDefault, FieldType, Idl, IdlInstruction};
-use super::{camel, resolve_program, ProgramText};
+use super::idl::{AccountDefault, DataField, FieldType, Idl, IdlInstruction};
+use super::{camel, resolve_program, IdlTexts, ProgramText};
 use crate::catalog::Catalog;
 
 /// The keys of an explicit document that the program file states, or the IDL replaces.
@@ -32,9 +32,8 @@ pub fn shrink(document: &Value, target: &ShrinkTarget<'_>, catalog: &Catalog) ->
     let idl = Idl::parse(target.idl)?;
     let call = single_call(document)?;
     let table = document.pointer("/recipe/accounts").and_then(Value::as_array).cloned().unwrap_or_default();
-    let names: Vec<&str> =
-        call.get("accounts").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).collect();
-    let data: Vec<Value> = call.get("data").and_then(Value::as_array).cloned().unwrap_or_default();
+    let names: Vec<&str> = call.accounts.iter().filter_map(Value::as_str).collect();
+    let data = call.data;
 
     if table.iter().any(|entry| !names.contains(&entry.get("name").and_then(Value::as_str).unwrap_or_default())) {
         return Err("the recipe holds an account that the instruction does not take".into());
@@ -47,9 +46,17 @@ pub fn shrink(document: &Value, target: &ShrinkTarget<'_>, catalog: &Catalog) ->
         .ok_or("no IDL instruction has this discriminator and account count")?;
 
     let mut draft = Draft { entry: Map::new(), renames: Vec::new() };
+    if call.builder {
+        draft.entry.insert("builder".into(), Value::from(instruction.name.clone()));
+        draft.entry.extend(document.pointer("/recipe/outputs").map(|outputs| ("outputs".to_owned(), outputs.clone())));
+    }
+
     draft.bind_accounts(instruction, &names, &table);
     draft.bind_data(instruction, &data);
     draft.pass_keys(document);
+    if !call.builder && draft.entry.get("postConditions") == Some(&json!([{ "invokesOnly": [idl.program] }])) {
+        draft.entry.remove("postConditions");
+    }
 
     let trial = |entry: &Map<String, Value>| resolve_one(&instruction.name, entry, target, catalog);
     let plan = |document: &Value| planned_instructions(document, catalog);
@@ -64,13 +71,28 @@ pub fn shrink(document: &Value, target: &ShrinkTarget<'_>, catalog: &Catalog) ->
     }
 }
 
-fn single_call(document: &Value) -> Result<&Value, String> {
-    let kind = document.pointer("/recipe/kind").and_then(Value::as_str);
-    let calls = document.pointer("/recipe/instructions").and_then(Value::as_array).map(Vec::as_slice);
+/// The accounts and the data of the one instruction that a recipe plans.
+struct SingleCall {
+    accounts: Vec<Value>,
+    data: Vec<Value>,
+    /// The recipe is a `program` recipe, which calls a builder program.
+    builder: bool,
+}
 
-    match (kind, calls) {
-        (Some("static"), Some([call])) => Ok(call),
-        _ => Err("not a static recipe of one instruction".into()),
+fn single_call(document: &Value) -> Result<SingleCall, String> {
+    let recipe = document.get("recipe").ok_or("no recipe")?;
+    let list = |value: Option<&Value>| value.and_then(Value::as_array).cloned().unwrap_or_default();
+    let calls = recipe.get("instructions").and_then(Value::as_array).map(Vec::as_slice);
+
+    match (recipe.get("kind").and_then(Value::as_str), calls) {
+        (Some("static"), Some([call])) => {
+            Ok(SingleCall { accounts: list(call.get("accounts")), data: list(call.get("data")), builder: false })
+        }
+        (Some("program"), _) => {
+            let names = list(recipe.get("accounts")).iter().filter_map(|entry| entry.get("name").cloned()).collect();
+            Ok(SingleCall { accounts: names, data: list(recipe.get("data")), builder: true })
+        }
+        _ => Err("not a static recipe of one instruction, nor a program recipe".into()),
     }
 }
 
@@ -111,7 +133,9 @@ impl Draft {
     fn bind_accounts(&mut self, instruction: &IdlInstruction, names: &[&str], table: &[Value]) {
         for (account, name) in instruction.accounts.iter().zip(names) {
             let address = table_entry(table, name).and_then(|entry| entry.get("address"));
-            let to = match address.and_then(Value::as_str).and_then(input_name) {
+            let bound = |input: &str| self.entry.get("inputs").and_then(|inputs| inputs.get(input)).is_some();
+            let unbound_input = address.and_then(Value::as_str).and_then(input_name).filter(|input| !bound(input));
+            let to = match unbound_input {
                 Some(input) => {
                     self.insert("inputs", input, Value::from(format!("accounts.{}", account.name)));
                     input.to_owned()
@@ -127,15 +151,7 @@ impl Draft {
     fn bind_data(&mut self, instruction: &IdlInstruction, data: &[Value]) {
         let head_length = instruction.discriminator.len();
         let mut pieces = Pieces::new(data, head_length);
-        let fields: Option<Vec<BoundField>> = instruction
-            .data
-            .iter()
-            .filter_map(|field| match pieces.take(&field.field_type, field.constant.as_deref()) {
-                Some(Some(value)) => Some(Some(BoundField { path: field.path.clone(), value })),
-                Some(None) => None,
-                None => Some(None),
-            })
-            .collect();
+        let fields = pieces.bind(&instruction.data);
 
         match fields.filter(|_| pieces.is_empty()) {
             Some(fields) => fields.into_iter().for_each(|field| self.bind_field(&field.path, field.value)),
@@ -150,7 +166,9 @@ impl Draft {
     fn bind_field(&mut self, path: &str, value: FieldValue) {
         match value {
             FieldValue::Input(input) => self.insert("inputs", &input, Value::from(format!("data.{path}"))),
+            FieldValue::Fixed(segment) if segment.get("value") == Some(&Value::from("{builder.bumps}")) => {}
             FieldValue::Fixed(segment) => self.insert("data", path, segment),
+            FieldValue::Variant(name) => self.insert("data", path, Value::from(name)),
         }
     }
 
@@ -179,13 +197,24 @@ impl Draft {
                 inputs.values().any(|slot| slot.as_str() == Some(&format!("accounts.{}", account.name)))
             });
             let differs = planned_account(expected, at) != planned_account(trial_planned, at);
-            let entry = table_entry(table, name).cloned().unwrap_or_default();
+            let entry = table_entry(table, name).and_then(Value::as_object).cloned().unwrap_or_default();
+            let flag = |key: &str| entry.get(key).and_then(Value::as_bool).unwrap_or(false);
+            let flags = [
+                ("writable", flag("writable"), account.writable),
+                ("signer", flag("signer"), account.signer == Some(true)),
+            ];
+            let others =
+                entry.iter().filter(|(key, _)| !["name", "address", "writable", "signer"].contains(&key.as_str()));
+            let extra: Vec<(String, Value)> = others.map(|(key, value)| (key.clone(), value.clone())).collect();
 
-            if !bound && (differs || account.default.is_none()) {
+            if !bound && (differs || account.default.is_none() || !extra.is_empty()) {
                 let address = fixed_inlined(&self.rename(entry.get("address").unwrap_or(&Value::Null)), instruction);
-                let flag = |key: &str| Value::Bool(entry.get(key).and_then(Value::as_bool).unwrap_or(false));
-                let fields = json!({ "address": address, "writable": flag("writable"), "signer": flag("signer") });
-                self.insert("accounts", &account.name, fields);
+                let differing_flags =
+                    flags.iter().filter(|(_, written, idl)| written != idl || account.signer.is_none());
+                let fields = std::iter::once(("address".to_owned(), address))
+                    .chain(differing_flags.map(|(key, written, _)| ((*key).to_owned(), Value::Bool(*written))))
+                    .chain(extra);
+                self.insert("accounts", &account.name, Value::Object(fields.collect()));
             }
         }
     }
@@ -241,10 +270,12 @@ struct BoundField {
     value: FieldValue,
 }
 
-/// What the explicit data writes at one field: an input that binds it, or a fixed segment.
+/// What the explicit data writes at one field: an input that binds it, a fixed segment, or the
+/// variant of an enum.
 enum FieldValue {
     Input(String),
     Fixed(Value),
+    Variant(String),
 }
 
 /// The explicit data after the head, as literal bytes and reference segments.
@@ -274,16 +305,41 @@ impl Pieces {
         literal.into_iter().chain(self.rest).collect()
     }
 
-    /// The value at the next field, `Some(None)` for a constant that the IDL states, or `None` when the
-    /// data does not align with the field.
+    /// The value at each field, in order, and at each field of the variant that an enum's tag names.
+    /// `None` when the data does not align with the fields.
+    fn bind(&mut self, fields: &[DataField]) -> Option<Vec<BoundField>> {
+        let bound = fields.iter().map(|field| {
+            let value = self.take(&field.field_type, field.constant.as_deref())?;
+            let FieldType::Enum(variants) = &field.field_type else {
+                return Some(value.map(|value| BoundField { path: field.path.clone(), value }).into_iter().collect());
+            };
+
+            let variant = variants.get(usize::from(*self.take_literal(1)?.first()?))?;
+            let chosen = BoundField { path: field.path.clone(), value: FieldValue::Variant(variant.name.clone()) };
+            Some(std::iter::once(chosen).chain(self.bind(&variant.fields)?).collect::<Vec<_>>())
+        });
+
+        bound.collect::<Option<Vec<Vec<BoundField>>>>().map(|lists| lists.into_iter().flatten().collect())
+    }
+
+    /// The value at the next field, `Some(None)` for a constant that the IDL states or an enum, whose
+    /// tag [`Self::bind`] reads, or `None` when the data does not align with the field.
     fn take(&mut self, field_type: &FieldType, constant: Option<&[u8]>) -> Option<Option<FieldValue>> {
         if let Some(bytes) = constant {
             return (self.take_literal(bytes.len())? == bytes).then_some(None);
         }
 
+        if let FieldType::Enum(_) = field_type {
+            return Some(None);
+        }
+
         if let FieldType::Option(inner) = field_type {
+            if self.literal.is_empty() {
+                return self.take_reference("borsh").map(Some);
+            }
+
             return match self.take_literal(1)?.as_slice() {
-                [0] => Some(Some(FieldValue::Fixed(json!({ "kind": "noneValueNode" })))),
+                [0] => Some(Some(FieldValue::Fixed(Value::Null))),
                 [1] => self.take_reference(inner.encoding()?).map(Some),
                 _ => None,
             };
@@ -293,8 +349,7 @@ impl Pieces {
         match (size, self.literal.is_empty()) {
             (Some(size), false) => {
                 let bytes = self.take_literal(size)?;
-                let hex: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
-                Some(Some(FieldValue::Fixed(json!({ "value": hex, "encoding": "hex" }))))
+                Some(Some(FieldValue::Fixed(plain(field_type, &bytes))))
             }
             _ => self.take_reference(field_type.encoding()?).map(Some),
         }
@@ -305,7 +360,8 @@ impl Pieces {
     }
 
     fn take_reference(&mut self, encoding: &str) -> Option<FieldValue> {
-        if !self.literal.is_empty() || self.rest.first()?.get("encoding")?.as_str()? != encoding {
+        let written = self.rest.first()?.get("encoding")?.as_str()?;
+        if !self.literal.is_empty() || (written != encoding && written != "borsh") {
             return None;
         }
 
@@ -317,6 +373,28 @@ impl Pieces {
             Some(input) => Some(FieldValue::Input(input.to_owned())),
             None => Some(FieldValue::Fixed(segment)),
         }
+    }
+}
+
+/// The literal bytes of a fixed-size field as a plain JSON value: a number, a `bool` or an address.
+fn plain(field_type: &FieldType, bytes: &[u8]) -> Value {
+    let negative = bytes.last().is_some_and(|byte| byte & 0x80 != 0);
+    let mut wide = [if negative { 0xff } else { 0 }; 16];
+    wide.iter_mut().zip(bytes).for_each(|(slot, byte)| *slot = *byte);
+
+    match (field_type, bytes) {
+        (FieldType::Boolean, [flag @ (0 | 1)]) => Value::Bool(*flag == 1),
+        (FieldType::PublicKey, _) => Value::from(bs58::encode(bytes).into_string()),
+        (FieldType::Integer(encoding), _) if encoding.starts_with('i') => {
+            let value = i128::from_le_bytes(wide);
+            i64::try_from(value).map_or_else(|_| Value::from(value.to_string()), Value::from)
+        }
+        (FieldType::Integer(_), _) => {
+            wide.iter_mut().skip(bytes.len()).for_each(|slot| *slot = 0);
+            let value = u128::from_le_bytes(wide);
+            u64::try_from(value).map_or_else(|_| Value::from(value.to_string()), Value::from)
+        }
+        _ => json!({ "value": bytes.iter().map(|byte| format!("{byte:02x}")).collect::<String>(), "encoding": "hex" }),
     }
 }
 
@@ -332,7 +410,11 @@ fn fixed_size(field_type: &FieldType) -> Option<usize> {
         },
         FieldType::Boolean => Some(1),
         FieldType::PublicKey => Some(32),
-        FieldType::String | FieldType::Option(_) | FieldType::Unsupported(_) => None,
+        FieldType::String
+        | FieldType::Option(_)
+        | FieldType::Borsh
+        | FieldType::Enum(_)
+        | FieldType::Unsupported(_) => None,
     }
 }
 
@@ -347,10 +429,11 @@ fn resolve_one(
         "organization": target.organization,
         "programName": target.program_name,
         "cluster": "mainnet",
-        "instructions": { instruction: entry },
+        "instructions": if entry.contains_key("builder") { json!({}) } else { json!({ instruction: entry }) },
+        "implementations": if entry.contains_key("builder") { json!({ instruction: entry }) } else { json!({}) },
     });
     let text = program.to_string();
-    let resolved = resolve_program(ProgramText { text: &text, path: None }, Some(target.idl), catalog);
+    let resolved = resolve_program(ProgramText { text: &text, path: None }, &IdlTexts::main(Some(target.idl)), catalog);
 
     resolved.ok().and_then(|documents| documents.into_iter().last()).map(|document| document.value)
 }

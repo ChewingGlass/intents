@@ -189,7 +189,7 @@ describe("quotes of stated bounds", () => {
     const resolver: CommandService["resolveIntentAmounts"] = async (intent, payer) => {
       expect(payer).toBe(BOB);
       expect(intent).toMatchObject({
-        implementation: "chewing.glass/kamino.lend.vault.deposit@1.3.2",
+        implementation: "chewing.glass/kamino.lend.vault.deposit@1.3.3",
         inputs: { owner: BOB, amount: "1000000", minShares: { decimal: "0.95" } },
       });
       return { ...intent.inputs, minShares: "950000" };

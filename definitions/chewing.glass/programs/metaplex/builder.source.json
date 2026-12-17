@@ -1,0 +1,8 @@
+{
+  "program": "MpxydA8J2zRA2LGEGZtXp3jYRnDRTfVXyYLFsY5ABhK",
+  "format": "anchor",
+  "fetch": {
+    "build": "programs/builders/metaplex-builder"
+  },
+  "sha256": "b034172ca5739f391689ab0e225e63b08e2e8f8dcc517d86dd5b4efd8fe19cd3"
+}

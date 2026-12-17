@@ -1,0 +1,638 @@
+{
+  "address": "Sqbdxhm8iPDKepzu9rwNCFLevBeZjB1oSDZhFouLYBr",
+  "metadata": {
+    "name": "squads_builder",
+    "version": "0.1.0",
+    "spec": "0.1.0",
+    "description": "The builder of chewing.glass/squads.v4.approve: a Squads v4 vote, with the stored transaction it approves as an intent output"
+  },
+  "instructions": [
+    {
+      "name": "build_approve_config_v1",
+      "discriminator": [
+        104,
+        26,
+        2,
+        246,
+        212,
+        250,
+        13,
+        238
+      ],
+      "accounts": [
+        {
+          "name": "multisig"
+        },
+        {
+          "name": "member"
+        },
+        {
+          "name": "transaction"
+        },
+        {
+          "name": "proposal"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "BuildVoteV1Args"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "build_approve_v1",
+      "discriminator": [
+        84,
+        5,
+        238,
+        76,
+        251,
+        169,
+        78,
+        235
+      ],
+      "accounts": [
+        {
+          "name": "multisig"
+        },
+        {
+          "name": "member"
+        },
+        {
+          "name": "transaction"
+        },
+        {
+          "name": "proposal"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "BuildVoteV1Args"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "build_cancel_v1",
+      "docs": [
+        "Squads' `proposal_cancel` takes a vault and a config transaction alike, so one cancellation",
+        "serves both."
+      ],
+      "discriminator": [
+        36,
+        92,
+        8,
+        211,
+        234,
+        176,
+        235,
+        91
+      ],
+      "accounts": [
+        {
+          "name": "multisig"
+        },
+        {
+          "name": "member"
+        },
+        {
+          "name": "transaction"
+        },
+        {
+          "name": "proposal"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "BuildVoteV1Args"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "build_create_v1",
+      "discriminator": [
+        168,
+        109,
+        25,
+        216,
+        248,
+        113,
+        240,
+        207
+      ],
+      "accounts": [
+        {
+          "name": "creator"
+        },
+        {
+          "name": "program_config"
+        },
+        {
+          "name": "create_key"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "BuildCreateV1Args"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "build_execute_config_v1",
+      "discriminator": [
+        151,
+        30,
+        57,
+        77,
+        150,
+        30,
+        66,
+        112
+      ],
+      "accounts": [
+        {
+          "name": "multisig"
+        },
+        {
+          "name": "member"
+        },
+        {
+          "name": "transaction"
+        },
+        {
+          "name": "proposal"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "BuildVoteV1Args"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "build_execute_v1",
+      "discriminator": [
+        226,
+        246,
+        255,
+        212,
+        97,
+        122,
+        19,
+        167
+      ],
+      "accounts": [
+        {
+          "name": "multisig"
+        },
+        {
+          "name": "member"
+        },
+        {
+          "name": "transaction"
+        },
+        {
+          "name": "proposal"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "BuildVoteV1Args"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "build_propose_v1",
+      "discriminator": [
+        66,
+        170,
+        6,
+        175,
+        238,
+        62,
+        27,
+        237
+      ],
+      "accounts": [
+        {
+          "name": "multisig"
+        },
+        {
+          "name": "member"
+        },
+        {
+          "name": "transaction"
+        },
+        {
+          "name": "proposal"
+        },
+        {
+          "name": "interface"
+        },
+        {
+          "name": "implementation"
+        },
+        {
+          "name": "vault"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "BuildProposeV1Args"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "build_reject_v1",
+      "docs": [
+        "Squads' `proposal_reject` takes a vault and a config transaction alike, so one rejection",
+        "serves both."
+      ],
+      "discriminator": [
+        251,
+        232,
+        196,
+        79,
+        203,
+        16,
+        132,
+        75
+      ],
+      "accounts": [
+        {
+          "name": "multisig"
+        },
+        {
+          "name": "member"
+        },
+        {
+          "name": "transaction"
+        },
+        {
+          "name": "proposal"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "BuildVoteV1Args"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "read_multisig_v1",
+      "discriminator": [
+        75,
+        145,
+        30,
+        169,
+        143,
+        137,
+        182,
+        239
+      ],
+      "accounts": [
+        {
+          "name": "multisig"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "ReadMultisigV1Args"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "read_proposals_v2",
+      "discriminator": [
+        187,
+        72,
+        20,
+        16,
+        92,
+        41,
+        130,
+        109
+      ],
+      "accounts": [
+        {
+          "name": "multisig"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "ReadProposalsV2Args"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "read_stored_intent_v2",
+      "discriminator": [
+        221,
+        47,
+        154,
+        224,
+        77,
+        184,
+        233,
+        29
+      ],
+      "accounts": [
+        {
+          "name": "multisig"
+        },
+        {
+          "name": "transaction"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "ReadStoredIntentV2Args"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "verify_intent_v1",
+      "discriminator": [
+        229,
+        58,
+        26,
+        117,
+        21,
+        172,
+        90,
+        185
+      ],
+      "accounts": [
+        {
+          "name": "transaction"
+        },
+        {
+          "name": "binding",
+          "signer": true
+        },
+        {
+          "name": "registry",
+          "address": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "VerifyIntentV1Args"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "errors": [
+    {
+      "code": 6000,
+      "name": "WrongTransaction",
+      "msg": "The transaction account is not the Squads vault transaction that executes"
+    },
+    {
+      "code": 6001,
+      "name": "NotBound",
+      "msg": "The binding signer is not the executing transaction's first ephemeral signer"
+    },
+    {
+      "code": 6002,
+      "name": "NotTheVault",
+      "msg": "The payer of the check is not the transaction's vault"
+    },
+    {
+      "code": 6003,
+      "name": "Uncovered",
+      "msg": "An instruction of the stored transaction is outside every checked segment, or a segment is malformed"
+    },
+    {
+      "code": 6004,
+      "name": "WrongRole",
+      "msg": "A role in the stored transaction differs from the role that the check states"
+    },
+    {
+      "code": 6005,
+      "name": "WrongAccount",
+      "msg": "An account of a segment is not among the check's accounts"
+    },
+    {
+      "code": 6006,
+      "name": "BadData",
+      "msg": "The check's data does not parse"
+    }
+  ],
+  "types": [
+    {
+      "name": "BuildCreateV1Args",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "members",
+            "type": {
+              "vec": {
+                "array": [
+                  "u8",
+                  32
+                ]
+              }
+            }
+          },
+          {
+            "name": "threshold",
+            "type": "u16"
+          },
+          {
+            "name": "bumps",
+            "type": "bytes"
+          }
+        ]
+      }
+    },
+    {
+      "name": "BuildProposeV1Args",
+      "docs": [
+        "`intent` is the stated intent's document, which names the interface and the implementation in",
+        "the version accounts. `expires_at` is the Unix time after which the stored checks refuse to run.",
+        "The stored message loads keys from `lookup_tables`. `rent_cap` is the most that the vault spends",
+        "on new accounts in each segment, zero when it is absent. `stated_build` is the planner's build of",
+        "a program recipe."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "transaction_index",
+            "type": "u64"
+          },
+          {
+            "name": "intent",
+            "type": "bytes"
+          },
+          {
+            "name": "expires_at",
+            "type": {
+              "option": "u64"
+            }
+          },
+          {
+            "name": "lookup_tables",
+            "type": {
+              "option": {
+                "vec": {
+                  "array": [
+                    "u8",
+                    32
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "name": "rent_cap",
+            "type": {
+              "option": "u64"
+            }
+          },
+          {
+            "name": "stated_build",
+            "type": "bytes"
+          },
+          {
+            "name": "bumps",
+            "type": "bytes"
+          }
+        ]
+      }
+    },
+    {
+      "name": "BuildVoteV1Args",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "transaction_index",
+            "type": "u64"
+          },
+          {
+            "name": "bumps",
+            "type": "bytes"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ReadMultisigV1Args",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "bumps",
+            "type": "bytes"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ReadProposalsV2Args",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "bumps",
+            "type": "bytes"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ReadStoredIntentV2Args",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "transaction_index",
+            "type": "u64"
+          },
+          {
+            "name": "bumps",
+            "type": "bytes"
+          }
+        ]
+      }
+    },
+    {
+      "name": "VerifyIntentV1Args",
+      "docs": [
+        "The stored check (`squads_builder_layout::StoredCheck`), which references the instruction's",
+        "accounts."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "check",
+            "type": "bytes"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -2,48 +2,125 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/kamino.lend.vault.deposit.sol",
-  "version": "1.3.2",
+  "version": "1.3.3",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/vault.deposit@^1.3",
-  "reads": { "quote": "chewing.glass/kamino.lend.vault.deposit.quote@^1.1.2" },
   "annotations": {
     "rent": "The owner funds a new wrapped SOL account, and the close returns that rent to the owner in the same transaction. The owner's lamports fall by the amount. The rent cap counts only the collateral account, which the rent payer funds."
   },
+  "implements": "chewing.glass/vault.deposit@^1.3",
+  "reads": {
+    "quote": "chewing.glass/kamino.lend.vault.deposit.quote@^1.1.2"
+  },
   "applies": [
-    { "account": "{inputs.vault}", "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD", "discriminator": "2bf2ccca1af73b7f", "message": "the vault is not a Kamino Lend reserve" },
-    { "value": "{inputs.asset}", "equals": "11111111111111111111111111111111", "message": "a token deposit runs through kamino.lend.vault.deposit" }
+    {
+      "account": "{inputs.vault}",
+      "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
+      "discriminator": "2bf2ccca1af73b7f",
+      "message": "the vault is not a Kamino Lend reserve"
+    },
+    {
+      "value": "{inputs.asset}",
+      "equals": "11111111111111111111111111111111",
+      "message": "a token deposit runs through kamino.lend.vault.deposit"
+    }
   ],
   "message": "deposit {inputs.amount} SOL from {inputs.owner} into Kamino Lend reserve {inputs.vault} for at least {inputs.minShares} of {outputs.shareMint}",
   "recipe": {
     "kind": "program",
     "program": "Kmno87sLqfeVMMXmcvcGcj2HeMk9BvjqDj7D2zjohdu",
     "accounts": [
-      { "name": "reserve", "address": "{inputs.vault}" },
-      { "name": "owner", "address": "{inputs.owner}" },
-      { "name": "asset", "address": "{inputs.asset}" },
-      { "name": "tokenProgram", "address": { "read": { "account": "{accounts.reserve}", "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD", "offset": "408" } } },
-      { "name": "shareMint", "address": { "read": { "account": "{accounts.reserve}", "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD", "offset": "2560" } } },
-      { "name": "ownerAssetAccount", "address": { "ata": { "owner": "{inputs.owner}", "mint": "So11111111111111111111111111111111111111112", "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA" } } },
-      { "name": "ownerShareAccount", "address": { "ata": { "owner": "{inputs.owner}", "mint": "{accounts.shareMint}", "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA" } } }
+      {
+        "name": "vault",
+        "address": "{inputs.vault}"
+      },
+      {
+        "name": "owner",
+        "address": "{inputs.owner}"
+      },
+      {
+        "name": "asset",
+        "address": "{inputs.asset}"
+      },
+      {
+        "name": "tokenProgram",
+        "address": {
+          "read": {
+            "account": "{accounts.vault}",
+            "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
+            "offset": "408"
+          }
+        }
+      },
+      {
+        "name": "shareMint",
+        "address": {
+          "read": {
+            "account": "{accounts.vault}",
+            "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
+            "offset": "2560"
+          }
+        }
+      },
+      {
+        "name": "ownerAssetAccount",
+        "address": {
+          "ata": {
+            "owner": "{inputs.owner}",
+            "mint": "So11111111111111111111111111111111111111112",
+            "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+          }
+        }
+      },
+      {
+        "name": "ownerShareAccount",
+        "address": {
+          "ata": {
+            "owner": "{inputs.owner}",
+            "mint": "{accounts.shareMint}",
+            "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+          }
+        }
+      }
     ],
     "data": [
-      { "value": "46cfd92e1308a25a", "encoding": "hex" },
-      { "value": "{inputs.amount}", "encoding": "u64le" },
-      { "value": "{inputs.minShares}", "encoding": "u64le" },
-      { "value": "{builder.bumps}", "encoding": "borsh" }
+      {
+        "value": "46cfd92e1308a25a",
+        "encoding": "hex"
+      },
+      {
+        "value": "{inputs.amount}",
+        "encoding": "u64le"
+      },
+      {
+        "value": "{inputs.minShares}",
+        "encoding": "u64le"
+      },
+      {
+        "value": "{builder.bumps}",
+        "encoding": "borsh"
+      }
     ],
-    "outputs": { "shareMint": "shareMint" }
+    "outputs": {
+      "shareMint": "shareMint"
+    }
   },
   "landed": {
-    "sharesMinted": { "delta": { "owner": "{inputs.owner}", "mint": "{outputs.shareMint}" } }
+    "sharesMinted": {
+      "delta": {
+        "owner": "{inputs.owner}",
+        "mint": "{outputs.shareMint}"
+      }
+    }
   },
   "postConditions": [
-    { "invokesOnly": [
+    {
+      "invokesOnly": [
         "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
         "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
         "11111111111111111111111111111111",
         "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
-      ] }
+      ]
+    }
   ],
   "names": [
     {
@@ -51,8 +128,14 @@
         "pda": {
           "program": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
           "seeds": [
-            { "value": "reserve_coll_mint", "encoding": "utf8" },
-            { "value": "{inputs.vault}", "encoding": "address" }
+            {
+              "value": "reserve_coll_mint",
+              "encoding": "utf8"
+            },
+            {
+              "value": "{inputs.vault}",
+              "encoding": "address"
+            }
           ]
         }
       },
@@ -60,6 +143,15 @@
     }
   ],
   "accountKinds": [
-    { "name": "Kamino obligation", "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD", "discriminator": "a8ce8d6a584caca7", "authorities": [{ "offset": "64" }] }
+    {
+      "name": "Kamino obligation",
+      "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
+      "discriminator": "a8ce8d6a584caca7",
+      "authorities": [
+        {
+          "offset": "64"
+        }
+      ]
+    }
   ]
 }

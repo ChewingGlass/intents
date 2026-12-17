@@ -1,0 +1,8 @@
+{
+  "program": "7FDpNbtErVsSsugrLBTuphDDU1WWeN2FeTZqVijr5yUR",
+  "format": "anchor",
+  "fetch": {
+    "build": "programs/builders/ore-builder"
+  },
+  "sha256": "e2088f70bc763485d1a316edad77e0adb8e746fa971f33832af2def62f67aa0d"
+}

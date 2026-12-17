@@ -2,7 +2,7 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/intents.scope.setLock",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/scope.setLock@^1",
   "message": "set lock of scope {inputs.scope} to {inputs.lock} as {inputs.authority}, in place of {outputs.previous}",
@@ -22,7 +22,7 @@
       },
       {
         "value": "{inputs.scope}",
-        "encoding": "borsh"
+        "encoding": "address"
       },
       {
         "value": "{inputs.lock}",

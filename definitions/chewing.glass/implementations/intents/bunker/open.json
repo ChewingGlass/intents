@@ -2,7 +2,7 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/intents.bunker.open",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/bunker.open@^1.0.1",
   "message": "open bunker {inputs.owner} as {inputs.name}, where the name is public on-chain",
@@ -21,7 +21,12 @@
         "signer": true
       },
       {
-        "name": "book",
+        "name": "ownerAccount",
+        "address": "{inputs.owner}",
+        "signer": true
+      },
+      {
+        "name": "labels",
         "writable": true,
         "address": {
           "pda": {
@@ -44,7 +49,7 @@
         }
       },
       {
-        "name": "system",
+        "name": "systemProgram",
         "address": "11111111111111111111111111111111"
       }
     ],
@@ -54,9 +59,9 @@
         "accounts": [
           "payer",
           "owner",
-          "owner",
-          "book",
-          "system"
+          "ownerAccount",
+          "labels",
+          "systemProgram"
         ],
         "data": [
           {
@@ -64,11 +69,7 @@
             "encoding": "hex"
           },
           {
-            "value": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-            "encoding": "hex"
-          },
-          {
-            "value": "01000000",
+            "value": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b85501000000",
             "encoding": "hex"
           },
           {

@@ -4,6 +4,12 @@
     "program": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
     "format": "codama"
   },
+  "idls": {
+    "builder": {
+      "path": "builder.json",
+      "program": "Tk22pBzCsdH4AcUTTfqRgUAfNufH5frak16PuJUZxHp"
+    }
+  },
   "organization": "chewing.glass",
   "programName": "token2022",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
@@ -511,6 +517,10 @@
       }
     },
     "metadata": {
+      "builder": "read_metadata_v1",
+      "inputs": {
+        "mint": "accounts.mint"
+      },
       "implements": "chewing.glass/token.metadata@^1",
       "annotations": {
         "layout": "token-2022-builder reads the mint's token metadata extension. A mint without it states empty texts.",
@@ -523,27 +533,7 @@
           "message": "the mint is not a Token-2022 mint"
         }
       ],
-      "message": "name, symbol and metadata URI of {inputs.mint} from its Token-2022 metadata extension",
-      "recipe": {
-        "kind": "program",
-        "program": "Tk22pBzCsdH4AcUTTfqRgUAfNufH5frak16PuJUZxHp",
-        "accounts": [
-          {
-            "name": "mint",
-            "address": "{inputs.mint}"
-          }
-        ],
-        "data": [
-          {
-            "value": "dfa5d959464653c9",
-            "encoding": "hex"
-          },
-          {
-            "value": "{builder.bumps}",
-            "encoding": "borsh"
-          }
-        ]
-      }
+      "message": "name, symbol and metadata URI of {inputs.mint} from its Token-2022 metadata extension"
     },
     "mint": {
       "implements": "chewing.glass/token.mint@^1.3",
@@ -659,6 +649,36 @@
       ]
     },
     "netPayment": {
+      "builder": "build_transfer_v1",
+      "inputs": {
+        "mint": "accounts.mint",
+        "from": "accounts.from",
+        "to": "accounts.to",
+        "amount": "data.args.amount"
+      },
+      "accounts": {
+        "source": {
+          "address": {
+            "ata": {
+              "owner": "{inputs.from}",
+              "mint": "{inputs.mint}",
+              "tokenProgram": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
+            }
+          }
+        },
+        "destination": {
+          "address": {
+            "ata": {
+              "owner": "{inputs.to}",
+              "mint": "{inputs.mint}",
+              "tokenProgram": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
+            }
+          }
+        }
+      },
+      "data": {
+        "args.memo": null
+      },
       "implements": "chewing.glass/token.netPayment@^1",
       "applies": [
         {
@@ -673,62 +693,6 @@
         }
       ],
       "message": "transfer {inputs.amount} of {inputs.mint} from {inputs.from} to {inputs.to}, with a minimum recipient credit of {inputs.minReceived} after the transfer fee",
-      "recipe": {
-        "kind": "program",
-        "program": "Tk22pBzCsdH4AcUTTfqRgUAfNufH5frak16PuJUZxHp",
-        "accounts": [
-          {
-            "name": "mint",
-            "address": "{inputs.mint}"
-          },
-          {
-            "name": "from",
-            "address": "{inputs.from}"
-          },
-          {
-            "name": "to",
-            "address": "{inputs.to}"
-          },
-          {
-            "name": "source",
-            "address": {
-              "ata": {
-                "owner": "{inputs.from}",
-                "mint": "{inputs.mint}",
-                "tokenProgram": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
-              }
-            }
-          },
-          {
-            "name": "destination",
-            "address": {
-              "ata": {
-                "owner": "{inputs.to}",
-                "mint": "{inputs.mint}",
-                "tokenProgram": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
-              }
-            }
-          }
-        ],
-        "data": [
-          {
-            "value": "bd1c9adb8ca2623c",
-            "encoding": "hex"
-          },
-          {
-            "value": "{inputs.amount}",
-            "encoding": "u64le"
-          },
-          {
-            "value": "00",
-            "encoding": "hex"
-          },
-          {
-            "value": "{builder.bumps}",
-            "encoding": "borsh"
-          }
-        ]
-      },
       "postConditions": [
         {
           "invokesOnly": [
@@ -883,6 +847,34 @@
       ]
     },
     "transfer": {
+      "builder": "build_transfer_v1",
+      "inputs": {
+        "mint": "accounts.mint",
+        "from": "accounts.from",
+        "to": "accounts.to",
+        "amount": "data.args.amount",
+        "memo": "data.args.memo"
+      },
+      "accounts": {
+        "source": {
+          "address": {
+            "ata": {
+              "owner": "{inputs.from}",
+              "mint": "{inputs.mint}",
+              "tokenProgram": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
+            }
+          }
+        },
+        "destination": {
+          "address": {
+            "ata": {
+              "owner": "{inputs.to}",
+              "mint": "{inputs.mint}",
+              "tokenProgram": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
+            }
+          }
+        }
+      },
       "implements": "chewing.glass/token.transfer@^1.1",
       "annotations": {
         "builder": "The address is the id of the token-2022-builder program. The program is not deployed yet."
@@ -896,62 +888,6 @@
         }
       ],
       "message": "transfer {inputs.amount} {inputs.mint} from {inputs.from} to {inputs.to}[; memo {inputs.memo}]",
-      "recipe": {
-        "kind": "program",
-        "program": "Tk22pBzCsdH4AcUTTfqRgUAfNufH5frak16PuJUZxHp",
-        "accounts": [
-          {
-            "name": "mint",
-            "address": "{inputs.mint}"
-          },
-          {
-            "name": "from",
-            "address": "{inputs.from}"
-          },
-          {
-            "name": "to",
-            "address": "{inputs.to}"
-          },
-          {
-            "name": "source",
-            "address": {
-              "ata": {
-                "owner": "{inputs.from}",
-                "mint": "{inputs.mint}",
-                "tokenProgram": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
-              }
-            }
-          },
-          {
-            "name": "destination",
-            "address": {
-              "ata": {
-                "owner": "{inputs.to}",
-                "mint": "{inputs.mint}",
-                "tokenProgram": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
-              }
-            }
-          }
-        ],
-        "data": [
-          {
-            "value": "bd1c9adb8ca2623c",
-            "encoding": "hex"
-          },
-          {
-            "value": "{inputs.amount}",
-            "encoding": "u64le"
-          },
-          {
-            "value": "{inputs.memo}",
-            "encoding": "borsh"
-          },
-          {
-            "value": "{builder.bumps}",
-            "encoding": "borsh"
-          }
-        ]
-      },
       "postConditions": [
         {
           "inflow": {
@@ -970,6 +906,34 @@
       ]
     },
     "transfer.withTransferFee": {
+      "builder": "build_transfer_v1",
+      "inputs": {
+        "mint": "accounts.mint",
+        "from": "accounts.from",
+        "to": "accounts.to",
+        "amount": "data.args.amount",
+        "memo": "data.args.memo"
+      },
+      "accounts": {
+        "source": {
+          "address": {
+            "ata": {
+              "owner": "{inputs.from}",
+              "mint": "{inputs.mint}",
+              "tokenProgram": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
+            }
+          }
+        },
+        "destination": {
+          "address": {
+            "ata": {
+              "owner": "{inputs.to}",
+              "mint": "{inputs.mint}",
+              "tokenProgram": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
+            }
+          }
+        }
+      },
       "implements": "chewing.glass/token.transfer@^1.1",
       "annotations": {
         "builder": "The address is the id of the token-2022-builder program. The program is not deployed yet."
@@ -983,62 +947,6 @@
         }
       ],
       "message": "transfer {inputs.amount} {inputs.mint} from {inputs.from} to {inputs.to}, less transfer fee that mint withholds[; memo {inputs.memo}]",
-      "recipe": {
-        "kind": "program",
-        "program": "Tk22pBzCsdH4AcUTTfqRgUAfNufH5frak16PuJUZxHp",
-        "accounts": [
-          {
-            "name": "mint",
-            "address": "{inputs.mint}"
-          },
-          {
-            "name": "from",
-            "address": "{inputs.from}"
-          },
-          {
-            "name": "to",
-            "address": "{inputs.to}"
-          },
-          {
-            "name": "source",
-            "address": {
-              "ata": {
-                "owner": "{inputs.from}",
-                "mint": "{inputs.mint}",
-                "tokenProgram": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
-              }
-            }
-          },
-          {
-            "name": "destination",
-            "address": {
-              "ata": {
-                "owner": "{inputs.to}",
-                "mint": "{inputs.mint}",
-                "tokenProgram": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
-              }
-            }
-          }
-        ],
-        "data": [
-          {
-            "value": "bd1c9adb8ca2623c",
-            "encoding": "hex"
-          },
-          {
-            "value": "{inputs.amount}",
-            "encoding": "u64le"
-          },
-          {
-            "value": "{inputs.memo}",
-            "encoding": "borsh"
-          },
-          {
-            "value": "{builder.bumps}",
-            "encoding": "borsh"
-          }
-        ]
-      },
       "postConditions": [
         {
           "invokesOnly": [

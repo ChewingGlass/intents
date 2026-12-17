@@ -4,6 +4,12 @@
     "program": "Stake11111111111111111111111111111111111111",
     "format": "codama"
   },
+  "idls": {
+    "builder": {
+      "path": "builder.json",
+      "program": "StakvrG4XjXkQ9GQYVstZNXQ6fA3eHtJQ4CrrfmzjiA"
+    }
+  },
   "organization": "chewing.glass",
   "programName": "stakeProgram",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
@@ -62,6 +68,12 @@
       ]
     },
     "delegate": {
+      "builder": "build_delegate_v1",
+      "inputs": {
+        "owner": "accounts.owner",
+        "validator": "accounts.validator",
+        "amount": "data.args.amount"
+      },
       "implements": "chewing.glass/stake.delegate@^2",
       "annotations": {
         "builder": "The address is a placeholder until stake-builder is deployed."
@@ -79,38 +91,6 @@
         }
       ],
       "message": "stake {inputs.amount} SOL from {inputs.owner} in new stake account {outputs.stakeAccount}, delegated to vote account {inputs.validator}, with {inputs.owner} as its staker and withdrawer",
-      "recipe": {
-        "kind": "program",
-        "program": "StakvrG4XjXkQ9GQYVstZNXQ6fA3eHtJQ4CrrfmzjiA",
-        "accounts": [
-          {
-            "name": "owner",
-            "address": "{inputs.owner}"
-          },
-          {
-            "name": "validator",
-            "address": "{inputs.validator}"
-          },
-          {
-            "name": "systemProgram",
-            "address": "11111111111111111111111111111111"
-          }
-        ],
-        "data": [
-          {
-            "value": "5c0a370cde190660",
-            "encoding": "hex"
-          },
-          {
-            "value": "{inputs.amount}",
-            "encoding": "u64le"
-          },
-          {
-            "value": "{builder.bumps}",
-            "encoding": "borsh"
-          }
-        ]
-      },
       "postConditions": [
         {
           "invokesOnly": [
@@ -121,32 +101,16 @@
       ]
     },
     "list": {
+      "builder": "read_stakes_v1",
+      "inputs": {
+        "owner": "accounts.owner"
+      },
       "implements": "chewing.glass/stake.list@^1.1",
       "annotations": {
         "seeds": "stake-builder reads every seed that stakeProgram.delegate allocates, stake:0 to stake:27, and lists each delegated stake account.",
         "statuses": "activating, active or deactivating, at the cluster's current epoch."
       },
-      "message": "delegated stake accounts at the stake seeds of {inputs.owner}",
-      "recipe": {
-        "kind": "program",
-        "program": "StakvrG4XjXkQ9GQYVstZNXQ6fA3eHtJQ4CrrfmzjiA",
-        "accounts": [
-          {
-            "name": "owner",
-            "address": "{inputs.owner}"
-          }
-        ],
-        "data": [
-          {
-            "value": "5b64e1573411aab9",
-            "encoding": "hex"
-          },
-          {
-            "value": "{builder.bumps}",
-            "encoding": "borsh"
-          }
-        ]
-      }
+      "message": "delegated stake accounts at the stake seeds of {inputs.owner}"
     }
   }
 }

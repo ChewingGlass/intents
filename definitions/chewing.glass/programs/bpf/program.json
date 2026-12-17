@@ -1,9 +1,78 @@
 {
+  "idls": {
+    "builder": {
+      "path": "builder.json",
+      "program": "ProgsxUXqXPTULNTyRnRyNd9fiPGER3BsLjPH9MN1mc"
+    }
+  },
   "organization": "chewing.glass",
   "programName": "bpf",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implementations": {
     "program.release": {
+      "builder": "build_release_v1",
+      "inputs": {
+        "authority": "accounts.authority",
+        "program": "accounts.program",
+        "buffer": "accounts.buffer",
+        "idlBuffer": "accounts.idl_buffer"
+      },
+      "accounts": {
+        "spill": {
+          "address": "{inputs.authority}"
+        },
+        "program_data": {
+          "address": {
+            "pda": {
+              "program": "BPFLoaderUpgradeab1e11111111111111111111111",
+              "seeds": [
+                {
+                  "value": "{inputs.program}",
+                  "encoding": "address"
+                }
+              ]
+            }
+          }
+        },
+        "verify_record": {
+          "address": {
+            "pda": {
+              "program": "verifycLy8mB96wd9wqq3WDXQwM4oU6r42Th37Db9fC",
+              "seeds": [
+                {
+                  "value": "otter_verify",
+                  "encoding": "utf8"
+                },
+                {
+                  "value": "{inputs.authority}",
+                  "encoding": "address"
+                },
+                {
+                  "value": "{inputs.program}",
+                  "encoding": "address"
+                }
+              ]
+            }
+          }
+        },
+        "metadata": {
+          "address": {
+            "pda": {
+              "program": "ProgM6JCCvbYkfKqJYHePx4xxSUSqJp7rh8Lyv7nk7S",
+              "seeds": [
+                {
+                  "value": "{inputs.program}",
+                  "encoding": "address"
+                },
+                {
+                  "value": "69646c00000000000000000000000000",
+                  "encoding": "hex"
+                }
+              ]
+            }
+          }
+        }
+      },
       "implements": "chewing.glass/program.release@^2.1",
       "applies": [
         {
@@ -18,96 +87,6 @@
         }
       ],
       "message": "upgrade program {inputs.program} to executable with SHA-256 {outputs.executableHash} from buffer {inputs.buffer}; its upgrade authority's verify record names {outputs.repository} at commit {outputs.commit}; set its IDL to {outputs.format} bytes with SHA-256 {outputs.idlHash} from buffer {inputs.idlBuffer}",
-      "recipe": {
-        "kind": "program",
-        "program": "ProgsxUXqXPTULNTyRnRyNd9fiPGER3BsLjPH9MN1mc",
-        "accounts": [
-          {
-            "name": "authority",
-            "address": "{inputs.authority}"
-          },
-          {
-            "name": "program",
-            "address": "{inputs.program}"
-          },
-          {
-            "name": "buffer",
-            "address": "{inputs.buffer}"
-          },
-          {
-            "name": "spill",
-            "address": "{inputs.authority}"
-          },
-          {
-            "name": "programData",
-            "address": {
-              "pda": {
-                "program": "BPFLoaderUpgradeab1e11111111111111111111111",
-                "seeds": [
-                  {
-                    "value": "{inputs.program}",
-                    "encoding": "address"
-                  }
-                ]
-              }
-            }
-          },
-          {
-            "name": "verifyRecord",
-            "address": {
-              "pda": {
-                "program": "verifycLy8mB96wd9wqq3WDXQwM4oU6r42Th37Db9fC",
-                "seeds": [
-                  {
-                    "value": "otter_verify",
-                    "encoding": "utf8"
-                  },
-                  {
-                    "value": "{inputs.authority}",
-                    "encoding": "address"
-                  },
-                  {
-                    "value": "{inputs.program}",
-                    "encoding": "address"
-                  }
-                ]
-              }
-            }
-          },
-          {
-            "name": "idlBuffer",
-            "address": "{inputs.idlBuffer}"
-          },
-          {
-            "name": "metadata",
-            "address": {
-              "pda": {
-                "program": "ProgM6JCCvbYkfKqJYHePx4xxSUSqJp7rh8Lyv7nk7S",
-                "seeds": [
-                  {
-                    "value": "{inputs.program}",
-                    "encoding": "address"
-                  },
-                  {
-                    "value": "69646c00000000000000000000000000",
-                    "encoding": "hex"
-                  }
-                ]
-              }
-            }
-          }
-        ],
-        "data": [
-          {
-            "value": "3697ace5fc3833b3",
-            "encoding": "hex"
-          },
-          {
-            "value": "{builder.bumps}",
-            "encoding": "borsh"
-          }
-        ]
-      },
       "postConditions": [
         {
           "invokesOnly": [
@@ -118,6 +97,51 @@
       ]
     },
     "program.upgrade": {
+      "builder": "build_upgrade_v1",
+      "inputs": {
+        "authority": "accounts.authority",
+        "program": "accounts.program",
+        "buffer": "accounts.buffer"
+      },
+      "accounts": {
+        "spill": {
+          "address": "{inputs.authority}"
+        },
+        "program_data": {
+          "address": {
+            "pda": {
+              "program": "BPFLoaderUpgradeab1e11111111111111111111111",
+              "seeds": [
+                {
+                  "value": "{inputs.program}",
+                  "encoding": "address"
+                }
+              ]
+            }
+          }
+        },
+        "verify_record": {
+          "address": {
+            "pda": {
+              "program": "verifycLy8mB96wd9wqq3WDXQwM4oU6r42Th37Db9fC",
+              "seeds": [
+                {
+                  "value": "otter_verify",
+                  "encoding": "utf8"
+                },
+                {
+                  "value": "{inputs.authority}",
+                  "encoding": "address"
+                },
+                {
+                  "value": "{inputs.program}",
+                  "encoding": "address"
+                }
+              ]
+            }
+          }
+        }
+      },
       "implements": "chewing.glass/program.upgrade@^2",
       "applies": [
         {
@@ -127,74 +151,6 @@
         }
       ],
       "message": "upgrade program {inputs.program} to executable with SHA-256 {outputs.executableHash} from buffer {inputs.buffer}; its upgrade authority's verify record names {outputs.repository} at commit {outputs.commit}",
-      "recipe": {
-        "kind": "program",
-        "program": "ProgsxUXqXPTULNTyRnRyNd9fiPGER3BsLjPH9MN1mc",
-        "accounts": [
-          {
-            "name": "authority",
-            "address": "{inputs.authority}"
-          },
-          {
-            "name": "program",
-            "address": "{inputs.program}"
-          },
-          {
-            "name": "buffer",
-            "address": "{inputs.buffer}"
-          },
-          {
-            "name": "spill",
-            "address": "{inputs.authority}"
-          },
-          {
-            "name": "programData",
-            "address": {
-              "pda": {
-                "program": "BPFLoaderUpgradeab1e11111111111111111111111",
-                "seeds": [
-                  {
-                    "value": "{inputs.program}",
-                    "encoding": "address"
-                  }
-                ]
-              }
-            }
-          },
-          {
-            "name": "verifyRecord",
-            "address": {
-              "pda": {
-                "program": "verifycLy8mB96wd9wqq3WDXQwM4oU6r42Th37Db9fC",
-                "seeds": [
-                  {
-                    "value": "otter_verify",
-                    "encoding": "utf8"
-                  },
-                  {
-                    "value": "{inputs.authority}",
-                    "encoding": "address"
-                  },
-                  {
-                    "value": "{inputs.program}",
-                    "encoding": "address"
-                  }
-                ]
-              }
-            }
-          }
-        ],
-        "data": [
-          {
-            "value": "d0a304c328ed4fbe",
-            "encoding": "hex"
-          },
-          {
-            "value": "{builder.bumps}",
-            "encoding": "borsh"
-          }
-        ]
-      },
       "postConditions": [
         {
           "invokesOnly": [

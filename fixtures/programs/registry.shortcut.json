@@ -42,9 +42,7 @@
         "newAdmin": "data.change.admin"
       },
       "data": {
-        "change.organizations_gated": {
-          "kind": "noneValueNode"
-        }
+        "change.organizations_gated": null
       }
     }
   }
