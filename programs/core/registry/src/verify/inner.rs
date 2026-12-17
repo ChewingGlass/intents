@@ -77,7 +77,7 @@ fn new_scratch<'v>(scratch: &'v AccountView, fee_payer: &AccountView) -> Result<
         return Ok(NewScratch::Fresh(FreshAccount::of(scratch).ok_or(RegistryError::ScratchNotNew)?));
     }
 
-    let (address, bump) = scratch_address(fee_payer.address());
+    let (address, bump) = scratch_address(fee_payer.address())?;
     require!(*scratch.address() == address, RegistryError::WrongAccount);
 
     Ok(NewScratch::Pda(PdaScratch::new(scratch, bump)))

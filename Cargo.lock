@@ -2936,6 +2936,7 @@ name = "intents-vector-text"
 version = "0.1.0"
 dependencies = [
  "bytemuck",
+ "intents-engine",
  "intents-render",
  "intents-spec",
  "proptest",

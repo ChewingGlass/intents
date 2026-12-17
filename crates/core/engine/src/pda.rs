@@ -1,8 +1,8 @@
-//! Derives program addresses. Offchain code finds the canonical bump with `curve25519` in Rust. A
-//! program takes the bump that the plan states, because a search costs 1,500 compute units for
-//! each bump that it tries. Only the canonical bump is supported: a stated bump derives an address
-//! only when its hash is off the curve and the hash of each higher bump is on it. Any other bump
-//! derives nothing, so the plan fails.
+//! Derives program addresses with one SHA-256 and one curve check for each bump, as the runtime
+//! does. In a program, both are syscalls that cost far less than the 1,500 compute units of the
+//! runtime's address syscalls. A program takes the bump that the plan states. Only the canonical
+//! bump is supported: a stated bump derives an address only when the search finds that bump. Any
+//! other bump derives nothing, so the plan fails.
 
 use intents_spec::Address;
 
@@ -23,21 +23,27 @@ const PDA_MARKER: &[u8] = b"ProgramDerivedAddress";
 
 /// A program address and its canonical bump.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Derived {
-    pub(crate) address: Address,
-    pub(crate) bump: u8,
+pub struct ProgramAddress {
+    pub address: Address,
+    pub bump: u8,
 }
 
+/// The highest bump whose address is off the curve, as the runtime's `try_find_program_address`.
 /// `None` when the seeds break a runtime limit or no bump gives an address off the curve.
-pub(crate) fn find<S: AsRef<[u8]>>(seeds: &[S], program: &Address) -> Option<Derived> {
-    let mut storage: [&[u8]; MAX_SEEDS] = [&[]; MAX_SEEDS];
-    let parts = storage.get_mut(..seeds.len())?;
-    parts.iter_mut().zip(seeds).for_each(|(part, seed)| *part = seed.as_ref());
+pub(crate) fn find<S: AsRef<[u8]>>(seeds: &[S], program: &Address) -> Option<ProgramAddress> {
+    (0..=u8::MAX).rev().find_map(|bump| Some(ProgramAddress { address: create(seeds, bump, program)?, bump }))
+}
 
-    let program = solana_address::Address::new_from_array(program.0);
-    let (address, bump) = solana_address::Address::try_find_program_address(parts, &program)?;
+/// The address of `seeds` with any `bump`, as the runtime's `create_program_address`. `None` when
+/// the seeds break a runtime limit or the address is on the curve.
+fn create<S: AsRef<[u8]>>(seeds: &[S], bump: u8, program: &Address) -> Option<Address> {
+    if seeds.len() >= MAX_SEEDS || seeds.iter().any(|seed| seed.as_ref().len() > MAX_SEED_LEN) {
+        return None;
+    }
 
-    Some(Derived { address: Address(address.to_bytes()), bump })
+    let address = candidate(seeds, bump, program);
+
+    (!solana_address::bytes_are_curve_point(address.0)).then_some(address)
 }
 
 /// `with_bump` for seeds as byte slices, as a builder holds them.
@@ -45,25 +51,25 @@ pub fn program_address(seeds: &[&[u8]], bump: u8, program: &Address) -> Option<A
     with_bump(seeds, bump, program)
 }
 
-/// The address of `seeds` under `program` with the canonical bump, which a search finds.
-pub fn find_program_address(seeds: &[&[u8]], program: &Address) -> Option<Address> {
-    find(seeds, program).map(|derived| derived.address)
+/// `create` for seeds as byte slices. Like the runtime, it accepts a bump that is not canonical.
+pub fn create_program_address(seeds: &[&[u8]], bump: u8, program: &Address) -> Option<Address> {
+    create(seeds, bump, program)
 }
 
-/// The address of `seeds` with `bump` under `program`, when `bump` is the canonical bump. Each
-/// candidate is one SHA-256 and one curve check, which cost far less than the search's 1,500
-/// compute units for each bump.
+/// The address of `seeds` under `program` with the canonical bump, which a search finds.
+pub fn find_program_address(seeds: &[&[u8]], program: &Address) -> Option<Address> {
+    find(seeds, program).map(|found| found.address)
+}
+
+/// [`find_program_address`] with the canonical bump, for a program that signs with the seeds.
+pub fn find_program_address_and_bump(seeds: &[&[u8]], program: &Address) -> Option<ProgramAddress> {
+    find(seeds, program)
+}
+
+/// The address of `seeds` with `bump` under `program`, when `bump` is the canonical bump. It costs
+/// the same hashes as the search, because a canonical bump needs each higher bump on the curve.
 pub(crate) fn with_bump<S: AsRef<[u8]>>(seeds: &[S], bump: u8, program: &Address) -> Option<Address> {
-    if seeds.len() >= MAX_SEEDS || seeds.iter().any(|seed| seed.as_ref().len() > MAX_SEED_LEN) {
-        return None;
-    }
-
-    let higher_on_curve = (u16::from(bump).saturating_add(1)..=255)
-        .filter_map(|higher| u8::try_from(higher).ok())
-        .all(|higher| solana_address::bytes_are_curve_point(candidate(seeds, higher, program).0));
-    let address = candidate(seeds, bump, program);
-
-    (higher_on_curve && !solana_address::bytes_are_curve_point(address.0)).then_some(address)
+    find(seeds, program).filter(|found| found.bump == bump).map(|found| found.address)
 }
 
 /// The SHA-256 of the seeds, the bump, the program, and the marker, as the runtime derives an
@@ -85,7 +91,7 @@ pub(crate) fn ata_seeds<'s>(owner: &'s Address, mint: &'s Address, token_program
 
 /// The associated token account of `owner` for `mint`, under `token_program`.
 pub fn associated_token_account(owner: &Address, mint: &Address, token_program: &Address) -> Option<Address> {
-    find(&ata_seeds(owner, mint, token_program), &ASSOCIATED_TOKEN_PROGRAM).map(|derived| derived.address)
+    find(&ata_seeds(owner, mint, token_program), &ASSOCIATED_TOKEN_PROGRAM).map(|found| found.address)
 }
 
 #[cfg(test)]
@@ -116,6 +122,32 @@ mod tests {
         let found = find(&seeds, &ASSOCIATED_TOKEN_PROGRAM).unwrap();
 
         assert_eq!(with_bump(&seeds, found.bump, &ASSOCIATED_TOKEN_PROGRAM), Some(found.address));
+    }
+
+    /// The search and the derivation give the runtime's address and bump for each bump and set of
+    /// seeds, and the same refusals.
+    #[test]
+    fn derives_as_the_runtime() {
+        let program = solana_address::Address::new_from_array([7; 32]);
+        let long = [9; 33];
+        let empty: &[u8] = &[];
+        let seed_sets: [&[&[u8]]; 6] =
+            [&[], &[b"vector"], &[b"intent_scratch", &[3; 32]], &[&[0; 32], &[255; 32]], &[&long], &[empty; 16]];
+
+        for seeds in seed_sets {
+            let runtime_find = solana_address::Address::try_find_program_address(seeds, &program);
+            let found = find(seeds, &Address(program.to_bytes()));
+            let found = found.map(|found| (found.address.0, found.bump));
+            assert_eq!(found, runtime_find.map(|(address, bump)| (address.to_bytes(), bump)));
+
+            for bump in 0..=u8::MAX {
+                let bump_seed = [bump];
+                let with_bump: alloc::vec::Vec<&[u8]> = seeds.iter().copied().chain([&bump_seed[..]]).collect();
+                let runtime = solana_address::Address::create_program_address(&with_bump, &program).ok();
+                let created = create(seeds, bump, &Address(program.to_bytes()));
+                assert_eq!(created.map(|address| address.0), runtime.map(|address| address.to_bytes()));
+            }
+        }
     }
 
     /// A bump below the canonical one derives nothing, even when its hash is off the curve, and so

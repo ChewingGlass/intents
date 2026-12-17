@@ -165,7 +165,7 @@ fn a_begin_call_refuses_a_scratch_account_of_its_own_slot() {
     let mut setup = setup().unwrap();
     let relay = setup.relay.pubkey();
     let plan = prepare(&setup.svm, &transfer(&setup, &relay, SOL.div_euclid(10), &relay).unwrap()).unwrap();
-    let scratch = registry::state::scratch::scratch_address(&relay).0;
+    let scratch = registry::state::scratch::scratch_address(&relay).unwrap().0;
     let existing = left_open(&relay, current_slot(&setup), &[], SOL).unwrap();
     setup.svm.set_account(scratch, existing.clone()).unwrap();
 
@@ -186,7 +186,7 @@ fn a_begin_call_closes_a_stale_scratch_account_to_its_recorded_payer() {
     let mut setup = setup().unwrap();
     let (relay, victim) = (setup.relay.pubkey(), setup.victim.pubkey());
     let plan = prepare(&setup.svm, &transfer(&setup, &victim, SOL, &relay).unwrap()).unwrap();
-    let scratch = registry::state::scratch::scratch_address(&relay).0;
+    let scratch = registry::state::scratch::scratch_address(&relay).unwrap().0;
     let slot = current_slot(&setup);
     setup.svm.set_account(scratch, left_open(&relay, slot, b"guards", SOL).unwrap()).unwrap();
     setup.svm.warp_to_slot(slot + 1);
@@ -205,7 +205,7 @@ fn a_stale_scratch_account_of_another_payer_is_refused() {
     let mut setup = setup().unwrap();
     let relay = setup.relay.pubkey();
     let plan = prepare(&setup.svm, &transfer(&setup, &relay, SOL.div_euclid(10), &relay).unwrap()).unwrap();
-    let scratch = registry::state::scratch::scratch_address(&relay).0;
+    let scratch = registry::state::scratch::scratch_address(&relay).unwrap().0;
     let slot = current_slot(&setup);
     let other = left_open(&Address::new_unique(), slot, &[], SOL).unwrap();
     setup.svm.set_account(scratch, other.clone()).unwrap();
@@ -223,7 +223,7 @@ fn a_scratch_account_whose_guards_fail_stops_its_pda_for_one_slot_at_most() {
     let mut setup = setup().unwrap();
     let relay = setup.relay.pubkey();
     let plan = prepare(&setup.svm, &transfer(&setup, &relay, SOL.div_euclid(10), &relay).unwrap()).unwrap();
-    let scratch = registry::state::scratch::scratch_address(&relay).0;
+    let scratch = registry::state::scratch::scratch_address(&relay).unwrap().0;
     let slot = current_slot(&setup);
     let failing = left_open(&relay, slot, b"no guards parse from these bytes", SOL).unwrap();
     setup.svm.set_account(scratch, failing.clone()).unwrap();

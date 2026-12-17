@@ -9,6 +9,7 @@ rust-version.workspace = true
 
 [dependencies]
 bytemuck.workspace = true
+intents-engine.workspace = true
 intents-render.workspace = true
 intents-spec.workspace = true
 solana-address = { workspace = true, features = ["bytemuck", "curve25519", "decode"] }

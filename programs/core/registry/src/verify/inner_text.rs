@@ -120,7 +120,7 @@ fn book_names(
 
     let owner = match label_owner {
         Some(owner) => {
-            require!(own_book(&owner).to_bytes() == *book, RegistryError::WrongLabelHint);
+            require!(own_book(&owner) == Some(SpecAddress(*book)), RegistryError::WrongLabelHint);
 
             owner
         }
@@ -166,15 +166,15 @@ fn book_names(
 fn book_owner(book: &[u8; 32], recipe: &Recipe<'_>) -> Result<SpecAddress> {
     let mut signers = recipe.present_signer_inputs().map_err(refused)?;
     let owner = signers.find_map(|signer| match signer {
-        Ok(signer) if own_book(&signer).to_bytes() != *book => None,
+        Ok(signer) if own_book(&signer) != Some(SpecAddress(*book)) => None,
         found => Some(found),
     });
 
     owner.ok_or(RegistryError::WrongLabelHint)?.map_err(refused)
 }
 
-fn own_book(owner: &SpecAddress) -> Address {
-    Address::find_program_address(&[LABELS_SEED, &owner.0, &OWN_BOOK_NAME_HASH], &crate::ID).0
+fn own_book(owner: &SpecAddress) -> Option<SpecAddress> {
+    intents_engine::find_program_address(&[LABELS_SEED, &owner.0, &OWN_BOOK_NAME_HASH], &spec_address(&crate::ID))
 }
 
 /// The publisher of a nested intent's implementation, with the name that its organization account

@@ -11,7 +11,7 @@ rust-version.workspace = true
 bytemuck.workspace = true
 intents-spec.workspace = true
 
-# A program derives addresses through the syscalls. Elsewhere `curve25519` derives them in Rust.
+# A program checks an address against the curve through the syscall. Elsewhere `curve25519` checks it in Rust.
 # `solana-sha256-hasher` hashes with the syscall in a program, and with `sha2` elsewhere.
 [target.'cfg(target_os = "solana")'.dependencies]
 solana-address = { workspace = true, features = ["syscalls"] }

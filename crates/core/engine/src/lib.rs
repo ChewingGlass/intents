@@ -93,7 +93,10 @@ pub use kinds::{DeclaredAuthority, DeclaredKind};
 pub use landed::{decode_event, Absence, DecodedEvent, Emitted, EventField, Landed, Landing, Scalar, TokenBalance};
 pub use message_form::{message_form, MessageInstruction};
 pub use payers::{FunderSlot, Payers};
-pub use pda::{associated_token_account, find_program_address, program_address, ASSOCIATED_TOKEN_PROGRAM};
+pub use pda::{
+    associated_token_account, create_program_address, find_program_address, find_program_address_and_bump,
+    program_address, ProgramAddress, ASSOCIATED_TOKEN_PROGRAM,
+};
 #[cfg(not(target_os = "solana"))]
 pub use private::blank_private_inputs;
 pub use recipe::{Bumps, Missing, NamedAta, Recipe, Resolution, StatedIntent};

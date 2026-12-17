@@ -567,7 +567,7 @@ fn each_flow_step_closes_the_scratch_account_inside_its_passthrough() {
 
     send(&mut setup.svm, &transaction, &[&setup.payer]).unwrap();
     assert_eq!(lamports(&setup.svm, &setup.recipient), 3 * SOL);
-    let scratch = registry::state::scratch::scratch_address(&payer).0;
+    let scratch = registry::state::scratch::scratch_address(&payer).unwrap().0;
     assert_eq!(lamports(&setup.svm, &scratch), 0);
 }
 

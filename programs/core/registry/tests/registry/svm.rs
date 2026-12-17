@@ -30,6 +30,12 @@ impl std::fmt::Display for Failure {
     }
 }
 
+impl From<anchor_lang::prelude::ProgramError> for Failure {
+    fn from(error: anchor_lang::prelude::ProgramError) -> Self {
+        Self { error: error.to_string(), logs: Vec::new() }
+    }
+}
+
 impl Failure {
     pub fn custom_code(&self) -> Option<u32> {
         let (_, rest) = self.error.split_once("Custom(")?;

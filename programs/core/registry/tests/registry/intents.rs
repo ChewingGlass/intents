@@ -116,7 +116,7 @@ impl Published {
             accounts.interface_version,
             accounts.implementation_version,
         ];
-        let scratch = registry::state::scratch::scratch_address(&fee_payer).0;
+        let scratch = registry::state::scratch::scratch_address(&fee_payer)?.0;
         let scratch = [
             AccountMeta { address: spec_address(&scratch), role: AccountRole::Writable },
             AccountMeta { address: intents_spec::Address::default(), role: AccountRole::Readonly },

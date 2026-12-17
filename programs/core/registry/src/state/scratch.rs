@@ -18,9 +18,9 @@ use intents_spec::Address as SpecAddress;
 use pinocchio::account::Ref;
 
 use crate::error::RegistryError;
-use crate::state::close;
 use crate::state::validated::{Layout, Validated};
 use crate::state::wire::{PodU32, PodU64};
+use crate::state::{close, spec_address};
 
 #[account]
 pub struct IntentScratchV1 {
@@ -70,8 +70,12 @@ impl Validated<IntentScratchV1> {
 }
 
 /// The scratch account's address for `payer`, with its bump.
-pub fn scratch_address(payer: &Address) -> (Address, u8) {
-    Address::find_program_address(&[INTENT_SCRATCH_SEED, payer.as_ref()], &crate::ID)
+pub fn scratch_address(payer: &Address) -> Result<(Address, u8)> {
+    let seeds: &[&[u8]] = &[INTENT_SCRATCH_SEED, payer.as_ref()];
+    let found = intents_engine::find_program_address_and_bump(seeds, &spec_address(&crate::ID))
+        .ok_or(RegistryError::WrongAccount)?;
+
+    Ok((Address::new_from_array(found.address.0), found.bump))
 }
 
 /// What a begin call writes: the guards, empty when the intent turns its assertions off, and the

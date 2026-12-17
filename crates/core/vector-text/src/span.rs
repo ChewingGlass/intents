@@ -5,8 +5,9 @@ use alloc::vec::Vec;
 use core::num::NonZeroU64;
 use core::ops::Range;
 
+use intents_engine::find_program_address;
 use intents_spec::registry::labels::{LABELS_SEED, OWN_BOOK_NAME_HASH};
-use intents_spec::{AccountRole, END_INTENT};
+use intents_spec::{AccountRole, END_INTENT, REGISTRY_PROGRAM};
 use solana_address::Address;
 use solana_program_error::ProgramError;
 
@@ -165,9 +166,11 @@ impl<'s, 'w> Span<'s, 'w> {
             SigningMode::Vector => wallet.address(),
             SigningMode::System => wallet.system(),
         };
-        let lane_book = shape.has_lane.then(|| {
-            Address::find_program_address(&[LABELS_SEED, wallet.system().as_ref(), &OWN_BOOK_NAME_HASH], &REGISTRY).0
-        });
+        let own_book_seeds: &[&[u8]] = &[LABELS_SEED, wallet.system().as_ref(), &OWN_BOOK_NAME_HASH];
+        let lane_book = match shape.has_lane {
+            true => find_program_address(own_book_seeds, &REGISTRY_PROGRAM).map(|book| Address::new_from_array(book.0)),
+            false => None,
+        };
 
         Self {
             operation: &shape.operation,

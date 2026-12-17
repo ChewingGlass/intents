@@ -44,7 +44,7 @@ fn sol_send_text_fits_with_or_without_a_lane_or_relay_fee() {
         report(path, &setup.payer, &instructions, &sent).unwrap();
 
         assert_eq!(lamports(&setup.svm, &setup.recipient), 2 * SOL);
-        let scratch = registry::state::scratch::scratch_address(&payer).0;
+        let scratch = registry::state::scratch::scratch_address(&payer).unwrap().0;
         assert_eq!(lamports(&setup.svm, &scratch), 0);
         let amount = if pay_relay { FEE } else { 0 };
         assert_eq!(lamports(&setup.svm, &source), SOL - amount);

@@ -26,7 +26,7 @@ fn signed_vote() -> Result<SignedVote, Failure> {
     member.propose(NEXT_INDEX)?;
     let plan = member.vote_plan(Vote::Approve, NEXT_INDEX)?;
     let instructions = member.signed(&plan)?;
-    let scratch = registry::state::scratch::scratch_address(&member.payer().pubkey()).0;
+    let scratch = registry::state::scratch::scratch_address(&member.payer().pubkey())?.0;
 
     Ok(SignedVote { member, instructions, scratch })
 }
@@ -99,7 +99,7 @@ fn a_stale_scratch_account_does_not_stop_the_vote() {
 fn the_registry_reads_no_scratch_account_that_its_begin_call_did_not_create() {
     let SignedVote { mut member, instructions, scratch } = signed_vote().unwrap();
     let other = Keypair::new();
-    let elsewhere = registry::state::scratch::scratch_address(&other.pubkey()).0;
+    let elsewhere = registry::state::scratch::scratch_address(&other.pubkey()).unwrap().0;
     let text = written_elsewhere(&other.pubkey(), 0, b"chewing.glass/multisig.approve").unwrap();
     member.squads.svm.set_account(elsewhere, text).unwrap();
 

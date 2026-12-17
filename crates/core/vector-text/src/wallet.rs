@@ -1,12 +1,13 @@
 //! The Vector account of a verifier: its identity, its addresses, its scope and its nonces.
 
+use intents_engine::{create_program_address, find_program_address};
 use intents_spec::registry::vector_identity::{VectorIdentityTail, VectorScope};
-use intents_spec::Address as SpecAddress;
+use intents_spec::{Address as SpecAddress, REGISTRY_PROGRAM};
 use solana_address::Address;
 use solana_program_error::ProgramError;
 
 use crate::vector::{IdentityBytes, NonceAccount, VectorHeader, VECTOR_SEED};
-use crate::{Deployment, REGISTRY};
+use crate::Deployment;
 
 /// The identity of a verifier: `key || scope || index`, then what `Expand` added.
 pub struct Identity<'a> {
@@ -58,13 +59,15 @@ impl Wallet {
     ) -> Result<Self, ProgramError> {
         let scope = Identity::of_verifier(data, deployment, key_len)?.scope;
         let header = VectorHeader::read_initialized(data)?;
-        let seeds: &[&[u8]] = &[VECTOR_SEED, &header.seed, &[header.bump]];
+        let vector = SpecAddress(deployment.vector.to_bytes());
+        let main = create_program_address(&[VECTOR_SEED, &header.seed], header.bump, &vector);
 
-        if Address::create_program_address(seeds, deployment.vector)? != *address {
+        if main != Some(SpecAddress(address.to_bytes())) {
             return Err(ProgramError::InvalidSeeds);
         }
 
-        let system = Address::create_program_address(&[address.as_ref(), &[header.system_bump]], deployment.vector)?;
+        let system = create_program_address(&[address.as_ref()], header.system_bump, &vector);
+        let system = Address::new_from_array(system.ok_or(ProgramError::InvalidSeeds)?.0);
 
         Ok(Self { address: *address, main_nonce: header.nonce, system, scope })
     }
@@ -81,8 +84,7 @@ impl Wallet {
     /// account must exist: the registry refuses a missing or foreign account.
     pub fn scope(&self) -> Result<Address, ProgramError> {
         let system = SpecAddress(self.system.to_bytes());
-        let derive_own =
-            |seeds: &[&[u8]]| Some(SpecAddress(Address::find_program_address(seeds, &REGISTRY).0.to_bytes()));
+        let derive_own = |seeds: &[&[u8]]| find_program_address(seeds, &REGISTRY_PROGRAM);
         let scope = self.scope.address(&system, derive_own).map_err(|_| ProgramError::InvalidSeeds)?;
 
         Ok(Address::new_from_array(scope.0))
