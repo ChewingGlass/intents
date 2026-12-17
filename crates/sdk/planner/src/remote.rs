@@ -144,7 +144,7 @@ pub(crate) fn call(recipe: &Recipe<'_>, priority_fee_lamports: u64) -> Result<Re
             let value =
                 Reader(schema.value(recipe.intent(), reference)?).read(input.value_type()?, input.optional())?;
 
-            Ok(RemoteInput { name: text(field.name), value: InputValue::from(value) })
+            Ok(RemoteInput { name: text(schema.name(reference)?), value: InputValue::from(value) })
         })
         .collect::<Result<Vec<_>, PlanError>>()?;
 

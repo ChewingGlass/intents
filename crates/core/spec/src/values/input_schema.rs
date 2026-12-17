@@ -15,7 +15,6 @@ pub struct InputSchema<'a> {
 #[derive(Clone, Copy, Debug)]
 pub struct InputField<'a> {
     pub declaration: &'a InputV1,
-    pub name: &'a [u8],
     pub position: Index<IntentInputs>,
 }
 
@@ -50,7 +49,7 @@ impl<'a> InputSchema<'a> {
             ValueRef::Input(input) => {
                 let declaration = self.interface.entry(input)?;
 
-                Ok(InputField { declaration, name: self.interface.text(declaration.name)?, position: input.into() })
+                Ok(InputField { declaration, position: input.into() })
             }
             ValueRef::ImplementationInput(input) => {
                 let declaration = self.implementation.entry(input)?;
@@ -58,7 +57,7 @@ impl<'a> InputSchema<'a> {
                 let position = interface_inputs.checked_add(usize::from(input)).ok_or(SpecError::OutOfBounds)?;
                 let position = Index::new(u8::try_from(position).map_err(|_| SpecError::OutOfBounds)?);
 
-                Ok(InputField { declaration, name: self.implementation.text(declaration.name)?, position })
+                Ok(InputField { declaration, position })
             }
             ValueRef::None(_)
             | ValueRef::Output(_)
@@ -72,6 +71,16 @@ impl<'a> InputSchema<'a> {
             | ValueRef::IntentInterface(_)
             | ValueRef::IntentImplementation(_)
             | ValueRef::StatedBuild(_) => Err(SpecError::BadIndex),
+        }
+    }
+
+    /// The name of the input that `value` names.
+    pub fn name(&self, value: ValueRef) -> Result<&'a [u8], SpecError> {
+        let declaration = self.field(value)?.declaration;
+
+        match matches!(value, ValueRef::ImplementationInput(_)) {
+            true => self.implementation.text(declaration.name),
+            false => self.interface.text(declaration.name),
         }
     }
 

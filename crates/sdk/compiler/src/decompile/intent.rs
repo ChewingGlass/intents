@@ -39,7 +39,7 @@ pub fn decompile_intent(
             let input = field.declaration;
             let value = input_value(intent.input(field.position)?, input.value_type()?, input.optional())?;
 
-            Ok((utf8(field.name)?.to_owned(), value))
+            Ok((utf8(schema.name(reference)?)?.to_owned(), value))
         })
         .collect::<Result<Map<_, _>, DecompileError>>()?;
 

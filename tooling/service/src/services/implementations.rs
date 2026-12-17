@@ -318,7 +318,7 @@ fn failed(interface: &Document, implementation: &Document, reference: &str, erro
         let sentence = applies_text(&implementation, stored, &names).ok()?;
         let check = stored.applies().ok()?;
         let schema = intents_spec::InputSchema::new(interface, implementation);
-        let input = schema.field(check.subject()).ok().map(|field| String::from_utf8_lossy(field.name).into_owned());
+        let input = schema.name(check.subject()).ok().map(|name| String::from_utf8_lossy(name).into_owned());
         let kind = check.kind();
         let stated =
             implementation.applies_message(applies).ok()?.map(|text| String::from_utf8_lossy(text).into_owned());
