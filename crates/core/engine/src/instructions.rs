@@ -41,15 +41,6 @@ impl<'r, C: Chain> BuiltInstruction<'r, C> {
             .chain(extra_accounts)
     }
 
-    /// Whether a signer account of the implementation names `address`. A transaction and a Vector
-    /// passthrough give each key one signer role, so each entry of that address can sign.
-    pub fn names_signer(&self, address: &Address) -> Result<bool, EngineError> {
-        let accounts = self.context.documents.implementation.accounts()?;
-        let mut signers = accounts.iter().zip(0u8..).filter(|(account, _)| account.signer());
-
-        Ok(signers.any(|(_, index)| self.context.addresses.get(Index::new(index)) == Some(address)))
-    }
-
     pub fn accounts_len(&self) -> usize {
         self.account_indexes.len().saturating_add(self.extra_accounts.len())
     }

@@ -115,9 +115,8 @@ pub enum SpanKind<'r> {
 }
 
 impl SpanKind<'_> {
-    /// Whether each role of the span must equal the built one, as [`static_recipe::compare`] gives
-    /// it. A sysvar role is the union of the account's roles in the transaction, so the top level
-    /// checks it in `CheckedRoles` instead.
+    /// Whether each role of the span must equal the built one. A sysvar role is the union of the
+    /// account's roles in the transaction, so the top level checks it in `CheckedRoles` instead.
     pub fn compares_roles(self) -> bool {
         match self {
             SpanKind::TopLevel { .. } => false,
@@ -153,6 +152,8 @@ impl SpanKind<'_> {
 /// What a span is checked against besides its instructions.
 pub struct SpanCheck<'v, 'a> {
     pub recipe: &'v Recipe<'v>,
+    /// The present signer inputs of `recipe`, which the caller reads once.
+    pub signer_inputs: &'v [SpecAddress],
     pub chain: &'v PassedAccounts<'a>,
     pub rent_payer: &'a AccountView,
     /// The stated intent's build, which the builder names as `{builder.intent}`, or empty.
@@ -188,6 +189,10 @@ impl SpanCheck<'_, '_> {
         }
     }
 
+    fn called(&self) -> program_recipe::CalledRecipe<'_> {
+        program_recipe::CalledRecipe { recipe: self.recipe, signer_inputs: self.signer_inputs }
+    }
+
     fn check_static(&self, span: &[SpanInstruction<'_>], kind: SpanKind<'_>) -> Result<CheckedSpan> {
         let roles_claimed = match kind {
             SpanKind::TopLevel { builder_roles, .. } => !builder_roles.is_empty(),
@@ -203,11 +208,12 @@ impl SpanCheck<'_, '_> {
 
     fn check_program(&self, span: &[SpanInstruction<'_>], kind: SpanKind<'_>) -> Result<CheckedSpan> {
         let hashed =
-            program_recipe::call(self.recipe, self.chain, self.rent_payer, self.stated_build, self.builder_approval)?;
+            program_recipe::call(self.called(), self.chain, self.rent_payer, self.stated_build, self.builder_approval)?;
         require!(hashed.outputs == self.outputs, RegistryError::WrongOutputs);
         require!(span.len() == hashed.num_instructions, RegistryError::WrongSegmentLayout);
 
-        let stated = kind.section_roles(span)?;
+        let stated: Vec<Meta> =
+            kind.section_roles(span)?.into_iter().map(|meta| signed_where_signing(meta, &hashed.signing)).collect();
         hashed.check_section(&section(span, &stated)?)?;
         require!(kind.allows_builder_signers() || hashed.signers.is_empty(), RegistryError::UnexpectedSigner);
         require!(hashed.signers.iter().all(|signer| signs(span, signer)), RegistryError::UnsignedBuilderSigner);
@@ -227,6 +233,14 @@ impl SpanCheck<'_, '_> {
 
         Ok(CheckedSpan { stated: with_roles(span, builder_roles)?, builder_signers: Vec::new() })
     }
+}
+
+/// `meta` with the signer role when `signing` holds its address. The builder library raises its
+/// section by the same rule ([`intents_engine::Recipe::signs_intent`]).
+pub fn signed_where_signing(meta: Meta, signing: &[SpecAddress]) -> Meta {
+    let signer = meta.role.signer() || signing.contains(&meta.address);
+
+    Meta { address: meta.address, role: AccountRole::new(meta.role.writable(), signer) }
 }
 
 /// Each account of the span with the role at its place in `roles`, one for each account.

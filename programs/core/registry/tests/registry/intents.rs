@@ -123,6 +123,7 @@ impl Published {
         ];
         let implementation = implementation_accounts(svm, documents)?;
         let bumps = implementation.bumps;
+        let builder_bumps = implementation.builder_bumps;
         let implementation = implementation.addresses;
         let readonly = |address: &Address| AccountMeta { address: spec_address(address), role: AccountRole::Readonly };
         let args = registry::BeginIntentArgs {
@@ -130,7 +131,7 @@ impl Published {
             builder_roles,
             outputs: &[],
             bumps: &bumps,
-            builder_bumps: &[],
+            builder_bumps: &builder_bumps,
             layout,
             nested: registry::intent_args::EncodedNestedIntents::NONE,
             builder_program_data: registry::intent_args::AccountCount::new(0),
@@ -222,6 +223,8 @@ struct ImplementationAccounts {
     addresses: Vec<Address>,
     /// The canonical bump of each program address of the table.
     bumps: Vec<u8>,
+    /// The builder bumps of a program recipe with no program address: the signing count only.
+    builder_bumps: Vec<u8>,
 }
 
 fn implementation_accounts(svm: &LiteSVM, documents: &Documents) -> Result<ImplementationAccounts, Failure> {
@@ -248,8 +251,31 @@ fn implementation_accounts(svm: &LiteSVM, documents: &Documents) -> Result<Imple
         .collect::<Option<Vec<_>>>()
         .ok_or_else(|| failure("an account is not resolved".into()))?;
     let bumps = recipe.bumps().map_err(|error| failure(error.to_string()))?.as_slice().to_vec();
+    let builder_bumps = match recipe.implementation().recipe() {
+        Ok(intents_spec::RecipeKind::Program) => vec![signing_count(&recipe, &chain)?],
+        _ => Vec::new(),
+    };
 
-    Ok(ImplementationAccounts { addresses, bumps })
+    Ok(ImplementationAccounts { addresses, bumps, builder_bumps })
+}
+
+/// The count of the builder call's accounts that sign the intent, which starts `{builder.bumps}`.
+fn signing_count(recipe: &Recipe<'_>, chain: &AccountMap) -> Result<u8, Failure> {
+    let call = recipe.builder_call(chain, &[]).map_err(|error| failure(error.to_string()))?;
+    let addresses: Vec<intents_spec::Address> = call
+        .accounts()
+        .map(|account| account.map(|account| *account.address))
+        .collect::<Result<_, _>>()
+        .map_err(|error| failure(error.to_string()))?;
+    let signing = addresses.iter().fold(Vec::new(), |mut signing, address| {
+        if !signing.contains(&address) && recipe.signs_intent(address).unwrap_or(false) {
+            signing.push(address);
+        }
+
+        signing
+    });
+
+    u8::try_from(signing.len()).map_err(|error| failure(error.to_string()))
 }
 
 pub fn spec_address(address: &Address) -> intents_spec::Address {

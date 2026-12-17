@@ -60,6 +60,26 @@ impl<'a> Recipe<'a> {
         Ok(self.present_signers()?.map(|signer| signer.map(|signer| signer.address)))
     }
 
+    /// The addresses that sign the intent at each entry that names them: `signer_inputs`, which
+    /// [`Recipe::present_signer_inputs`] gives, then the rent payer. A transaction and a Vector
+    /// passthrough give each key one signer role, so the builder library and the registry raise each
+    /// entry of such an address to the signer role. A planner's recipe without payers holds the
+    /// default address, which names no rent payer.
+    pub fn signing_addresses<'s>(&'s self, signer_inputs: &'s [Address]) -> impl Iterator<Item = &'s Address> + 's {
+        let rent = Some(self.payers().rent).filter(|rent| **rent != Address::default());
+
+        signer_inputs.iter().chain(rent)
+    }
+
+    /// Whether [`Recipe::signing_addresses`] holds `address`.
+    pub fn signs_intent(&self, address: &Address) -> Result<bool, EngineError> {
+        if self.signing_addresses(&[]).any(|signer| signer == address) {
+            return Ok(true);
+        }
+
+        self.present_signer_inputs()?.try_fold(false, |found, signer| Ok(found || signer? == *address))
+    }
+
     /// [`Recipe::present_signer_inputs`], with each signer's input index in the interface.
     pub fn present_signers(
         &self,

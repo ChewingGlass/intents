@@ -11,7 +11,7 @@ use intents_spec::{Address, RecipeKind, ValueType};
 use crate::read_json::encode_outputs;
 use crate::remote::{self, RemoteCall};
 use crate::segment::MAX_BUILDER_SIMULATIONS;
-use crate::simulation::{BuilderAnswer, BuilderResult};
+use crate::simulation::{state_signing_accounts, BuilderAnswer, BuilderResult};
 use crate::{Account, PlanError, Simulation, SimulationResult};
 
 /// A read has no payer. The engine binds every recipe with payers, and no read recipe names one.
@@ -229,10 +229,11 @@ impl<'a> Reader<'a> {
         }
 
         let funder = self.funder.ok_or(PlanError::NoFunder)?;
+        let signing = state_signing_accounts(&mut self.recipe, chain, &self.extra_accounts, &[])?;
         let call = self.recipe.builder_call(chain, &self.extra_accounts)?;
         let builder = *call.program;
-        let simulation =
-            Simulation { state: funder.state(), ..Simulation::staged(&call, &[], funder.address(), self.scratch)? };
+        let staged = Simulation::staged(&call, &signing, &[], funder.address(), self.scratch)?;
+        let simulation = Simulation { state: funder.state(), ..staged };
 
         self.builder_simulations = self.builder_simulations.saturating_add(1);
         self.state = ReadState::AwaitingBuilder { builder };

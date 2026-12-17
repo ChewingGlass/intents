@@ -53,6 +53,8 @@ const NOW: u64 = 1_798_000_000;
 const BUDGET: intents_planner::Budget = intents_planner::Budget::MAXIMUM;
 const TEST_BUILDER_NAMED_TWICE_TRANSFER: &str =
     include_str!("../../../../testing/test-builder/fixtures/test-builder-named-twice-transfer.json");
+const TEST_BUILDER_UNSIGNED_TRANSFER: &str =
+    include_str!("../../../../testing/test-builder/fixtures/test-builder-unsigned-transfer.json");
 
 pub(crate) struct Setup {
     pub(crate) svm: LiteSVM,
@@ -550,6 +552,42 @@ fn a_built_span_signs_each_entry_of_the_wallet() {
 
     send(&mut setup.svm, &transaction, &[&setup.payer]).unwrap();
     assert_eq!(lamports(&setup.svm, &source), 2 * SOL);
+    assert_eq!(lamports(&setup.svm, &setup.recipient), 2 * SOL);
+}
+
+/// The builder names the wallet only without the signer role. The wallet is a signer input, so the
+/// section and the registry give each of its entries the signer role, as the passthrough signs it.
+#[test]
+fn a_built_span_that_never_signs_the_wallet_runs() {
+    let mut setup = Setup::new(TEST_BUILDER_UNSIGNED_TRANSFER).unwrap();
+    let source = setup.wallet.system_address();
+    setup.svm.airdrop(&source, 3 * SOL).unwrap();
+    let plan = setup.plan("test-builder-unsigned-transfer", source, Address::default(), SOL).unwrap();
+    let transaction = setup.signed(&plan, None).unwrap();
+
+    send(&mut setup.svm, &transaction, &[&setup.payer]).unwrap();
+    assert_eq!(lamports(&setup.svm, &source), 2 * SOL);
+    assert_eq!(lamports(&setup.svm, &setup.recipient), 2 * SOL);
+}
+
+/// The wallet is also the rent payer. The rent payer signs the intent, so its entries sign too.
+#[test]
+fn a_built_span_that_never_signs_the_rent_paying_wallet_runs() {
+    let mut setup = Setup::new(TEST_BUILDER_UNSIGNED_TRANSFER).unwrap();
+    let source = setup.wallet.system_address();
+    setup.svm.airdrop(&source, 3 * SOL).unwrap();
+    let recipient = setup.recipient;
+    let request = format!(
+        r#"{{"spec":"intents@1","kind":"intent","interface":"chewing.glass/token.transfer@^1",
+            "implementation":"chewing.glass/test-builder-unsigned-transfer@^1",
+            "inputs":{{"from":"{source}","to":"{recipient}","mint":"{}","amount":"{SOL}"}}}}"#,
+        Address::default()
+    );
+    let documents = setup.published.compile(&request, &setup.payer.pubkey()).unwrap().with_rent_payer(&source);
+    let plan = prepare(&setup.svm, &documents).unwrap();
+    let transaction = setup.signed(&plan, None).unwrap();
+
+    send(&mut setup.svm, &transaction, &[&setup.payer]).unwrap();
     assert_eq!(lamports(&setup.svm, &setup.recipient), 2 * SOL);
 }
 

@@ -11,7 +11,7 @@ use intents_spec::{Address, Intent, RecipeKind};
 use crate::plan::Built;
 use crate::registry::{intent_versions, read_version};
 use crate::segment::{Earlier, MAX_BUILDER_SIMULATIONS};
-use crate::simulation::{BuilderAnswer, BuilderResult};
+use crate::simulation::{state_signing_accounts, BuilderAnswer, BuilderResult};
 use crate::{PlanError, Simulation, SimulationResult};
 
 pub(crate) enum StatedBuildStep {
@@ -137,10 +137,11 @@ impl StatedBuildPlanner {
             }
             RecipeKind::Program if self.builder_simulations == MAX_BUILDER_SIMULATIONS => Err(PlanError::TooManyRounds),
             RecipeKind::Program => {
+                let signing = state_signing_accounts(&mut recipe, earlier.chain, &unit.extra_accounts, &[])?;
                 let call = recipe.builder_call(earlier.chain, &unit.extra_accounts)?;
                 let simulation = Simulation {
                     state: earlier.state.to_vec(),
-                    ..Simulation::staged(&call, earlier.instructions, funder, scratch)?
+                    ..Simulation::staged(&call, &signing, earlier.instructions, funder, scratch)?
                 };
                 self.builder_simulations = self.builder_simulations.saturating_add(1);
                 self.awaiting = Some(*call.program);

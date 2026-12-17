@@ -68,7 +68,7 @@ fn a_member_executes_a_transaction_whose_first_table_loads_only_a_readonly_key()
     let approve = squads::approve(&squad.multisig, TRANSACTION_INDEX, &proposer).unwrap();
     send(&mut squad.svm, &member, &[approve], &[&member]).unwrap();
 
-    let data = [&BUILD_EXECUTE[..], &TRANSACTION_INDEX.to_le_bytes(), &0u32.to_le_bytes()].concat();
+    let data = [&BUILD_EXECUTE[..], &TRANSACTION_INDEX.to_le_bytes(), &1u32.to_le_bytes(), &[0]].concat();
     let accounts = [
         squad.multisig,
         proposer,

@@ -15,6 +15,7 @@ use intents_spec::{AccountRole, Address, RecipeKind};
 use crate::plan::{organization, Built};
 use crate::registry::fixed_accounts;
 use crate::segment::{Earlier, MAX_BUILDER_SIMULATIONS};
+use crate::simulation::state_signing_accounts;
 use crate::{Instruction, OutputIntent, PlanError, Simulation, SimulationResult};
 
 /// An output intent as `begin_intent` takes it.
@@ -182,11 +183,12 @@ impl<'a> OutputIntentPlanner<'a> {
             }
             RecipeKind::Program if part.builder_simulations == MAX_BUILDER_SIMULATIONS => Err(PlanError::TooManyRounds),
             RecipeKind::Program => {
+                let signing = state_signing_accounts(&mut recipe, earlier.chain, &part.extra_accounts, &[])?;
                 let call = recipe.builder_call(earlier.chain, &part.extra_accounts)?;
                 let builder = *call.program;
                 let simulation = Simulation {
                     state: earlier.state.to_vec(),
-                    ..Simulation::staged(&call, earlier.instructions, funder, scratch)?
+                    ..Simulation::staged(&call, &signing, earlier.instructions, funder, scratch)?
                 };
                 part.builder_simulations = part.builder_simulations.saturating_add(1);
                 self.awaiting = Some(builder);

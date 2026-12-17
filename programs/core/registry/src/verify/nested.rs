@@ -272,8 +272,10 @@ impl Part<'_> {
         let chain = PassedAccounts::borrow(self.chain)?;
         resolve(&mut recipe, &chain)?;
 
+        let signer_inputs = super::signer_inputs(&recipe)?;
         let check = SpanCheck {
             recipe: &recipe,
+            signer_inputs: &signer_inputs,
             chain: &chain,
             rent_payer,
             stated_build: &[],

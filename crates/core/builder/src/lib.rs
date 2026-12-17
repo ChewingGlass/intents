@@ -36,6 +36,9 @@
 //! }
 //! ```
 //!
+//! - The accounts after the implementation's are the accounts of earlier rounds, then the accounts
+//!   that sign the intent, then one last account. The first byte of `{builder.bumps}` counts the
+//!   signing accounts. A builder reads the earlier accounts with [`Build::earlier_accounts`].
 //! - In staged mode, a top-level instruction that only a simulation sends, the last account is
 //!   scratch. `finish` writes the result there, and a `ResultPointerV1` in return data.
 //! - In hashed mode, under CPI, the last account is the rent payer. `finish` writes a `HashedReadyV1`
@@ -54,7 +57,8 @@
 //!   an owner who pays the rent.
 //! - A transaction gives each key one signer role, and a Vector passthrough signs each entry of its
 //!   authority. So the section gives the signer role to each entry of an address that signs at one
-//!   entry of the build, in any instruction.
+//!   entry of the build, or that a signing account holds. The registry hashes the span by the same
+//!   rule, so a builder never states the signer role of an address that signs the intent.
 //! - [`account::slot`] and [`token::token_slot`] tell an account that a program has not created yet
 //!   from one that it has, by the owner and the data. An address that holds only lamports is not
 //!   created yet, because a create allocates and assigns over the lamports.

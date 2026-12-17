@@ -172,15 +172,14 @@ impl Proposed<'_> {
         }
     }
 
-    /// The stated intent's segments. The accounts of earlier rounds precede the last account, which
-    /// is scratch or the rent payer.
+    /// The stated intent's segments.
     fn stated_segments(
         &self,
         build: &mut Build<'_>,
         vault: &intents_spec::Address,
     ) -> core::result::Result<StatedSegments, Stop> {
         let accounts = self.accounts;
-        let earlier = self.remaining.split_last().map_or(&[][..], |(_, earlier)| earlier);
+        let earlier = build.earlier_accounts();
         let earlier_addresses: Vec<Address> = earlier.iter().map(|view| *view.address()).collect();
         build.require_accounts(&earlier_addresses)?;
 

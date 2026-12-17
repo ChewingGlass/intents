@@ -104,8 +104,10 @@ impl TopLevelSegment<'_, '_> {
         stated_build: &[u8],
     ) -> Result<Option<Vec<u8>>> {
         let built = self.built()?;
+        let signer_inputs = signer_inputs(self.recipe)?;
         let check = SpanCheck {
             recipe: self.recipe,
+            signer_inputs: &signer_inputs,
             chain,
             rent_payer: self.accounts.rent_payer.account(),
             stated_build,
@@ -115,7 +117,7 @@ impl TopLevelSegment<'_, '_> {
         let kind = SpanKind::TopLevel { builder_roles: self.args.builder_roles, assertions: self.options.assertions };
         let stated = check.check(built.instructions(), kind)?.stated;
 
-        let payers = SpanPayers::of(self.recipe, &signer_inputs(self.recipe)?)?;
+        let payers = SpanPayers::of(self.recipe, &signer_inputs)?;
         let roles = CheckedRoles::check(&built, &payers, stated)?;
 
         self.guards(&roles, &built)

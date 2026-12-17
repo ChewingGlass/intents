@@ -51,8 +51,6 @@ pub enum Code {
     UnstatedSettlement,
     StaleUxBaseline,
     UnboundedBuilder,
-    /// A static recipe names a signer input, and no account gives it the signer role.
-    UnsignedSignerInput,
     /// A key of a program file names nothing in the IDL, or an account or field has no value.
     UnresolvedSlot,
     /// An IDL construct has no static form.
@@ -108,7 +106,6 @@ impl Code {
             Self::UnstatedSettlement => "unstatedSettlement",
             Self::StaleUxBaseline => "staleUxBaseline",
             Self::UnboundedBuilder => "unboundedBuilder",
-            Self::UnsignedSignerInput => "unsignedSignerInput",
             Self::UnresolvedSlot => "unresolvedSlot",
             Self::NoStaticForm => "noStaticForm",
             Self::StubMessage => "stubMessage",

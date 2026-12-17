@@ -15,11 +15,13 @@ use crate::meta::RENT_PAYER;
 use crate::{BuildError, Meta};
 
 /// The instruction section: each `InstructionHeaderV1`, its `AccountMetaV1` entries, and its data.
-/// [`Section::bytes`] gives the signer role to each entry of an address that signs at one entry.
-/// It compares the addresses that the builder names, so the staged and the hashed sections are equal.
+/// [`Section::bytes`] gives the signer role to each entry of an address that signs at one entry, or
+/// that `signing` holds. It compares the addresses that the builder names, so the staged and the
+/// hashed sections are equal.
 pub(crate) struct Section {
     instructions: Vec<SectionInstruction>,
     rent_payer: Address,
+    signing: Vec<Address>,
     pub(crate) count: u8,
 }
 
@@ -31,8 +33,9 @@ struct SectionInstruction {
 
 impl Section {
     /// `rent_payer` is the address that the section writes where a meta names the rent payer.
-    pub(crate) fn new(rent_payer: Address) -> Self {
-        Self { instructions: Vec::new(), rent_payer, count: 0 }
+    /// `signing` holds the addresses that sign the intent, which the caller passes.
+    pub(crate) fn new(rent_payer: Address, signing: Vec<Address>) -> Self {
+        Self { instructions: Vec::new(), rent_payer, signing, count: 0 }
     }
 
     /// Only a meta that [`Meta::rent_payer`] made names the rent payer, as a writable signer.
@@ -46,7 +49,8 @@ impl Section {
 
     pub(crate) fn bytes(&self) -> Result<Vec<u8>, BuildError> {
         let entries = self.instructions.iter().flat_map(|instruction| &instruction.accounts);
-        let signers: Vec<&Address> = entries.filter(|meta| meta.role().signer()).map(Meta::address).collect();
+        let named_signers = entries.filter(|meta| meta.role().signer()).map(Meta::address);
+        let signers: Vec<&Address> = named_signers.chain(&self.signing).collect();
 
         self.instructions.iter().try_fold(Vec::new(), |mut bytes, instruction| {
             let accounts = instruction.accounts.iter().map(|meta| {
@@ -155,7 +159,7 @@ mod tests {
     use super::*;
 
     fn transfer_section() -> Section {
-        let mut section = Section::new(RENT_PAYER);
+        let mut section = Section::new(RENT_PAYER, Vec::new());
         let program = Address::new_from_array([1; 32]);
         let metas = [Meta::writable(&Address::new_from_array([2; 32])), Meta::rent_payer()];
         section.push(&program, &metas, &[12, 0]).unwrap();
@@ -166,7 +170,7 @@ mod tests {
     #[test]
     fn a_section_writes_the_rent_payer_for_the_placeholder() {
         let rent_payer = Address::new_from_array([9; 32]);
-        let mut section = Section::new(rent_payer);
+        let mut section = Section::new(rent_payer, Vec::new());
         let owner = Address::new_from_array([2; 32]);
         let metas = [Meta::writable_signer(&owner), Meta::rent_payer(), Meta::writable_signer(&rent_payer)];
         section.push(&Address::new_from_array([1; 32]), &metas, &[]).unwrap();
@@ -184,7 +188,8 @@ mod tests {
     #[test]
     fn a_section_refuses_the_rent_payer_that_no_builder_placed() {
         let program = Address::new_from_array([1; 32]);
-        let push = |metas: &[Meta]| Section::new(Address::new_from_array([9; 32])).push(&program, metas, &[]);
+        let push =
+            |metas: &[Meta]| Section::new(Address::new_from_array([9; 32]), Vec::new()).push(&program, metas, &[]);
 
         assert_eq!(push(&[Meta::writable(&RENT_PAYER)]), Err(BuildError::PayerOutsideFunderSlot));
         assert_eq!(push(&[Meta::writable_signer(&RENT_PAYER)]), Err(BuildError::PayerOutsideFunderSlot));
@@ -204,7 +209,7 @@ mod tests {
         let program = Address::new_from_array([1; 32]);
         let signer = Address::new_from_array([2; 32]);
         let other = Address::new_from_array([3; 32]);
-        let mut section = Section::new(RENT_PAYER);
+        let mut section = Section::new(RENT_PAYER, Vec::new());
         section.push(&program, &[Meta::readonly(&signer)], &[]).unwrap();
         section
             .push(&program, &[Meta::writable_signer(&signer), Meta::writable(&other), Meta::readonly(&signer)], &[])
@@ -226,7 +231,7 @@ mod tests {
     #[test]
     fn the_rent_payer_does_not_sign_where_its_address_is_named() {
         let rent_payer = Address::new_from_array([9; 32]);
-        let mut section = Section::new(rent_payer);
+        let mut section = Section::new(rent_payer, Vec::new());
         section
             .push(&Address::new_from_array([1; 32]), &[Meta::rent_payer(), Meta::readonly(&rent_payer)], &[])
             .unwrap();

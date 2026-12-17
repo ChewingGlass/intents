@@ -255,7 +255,7 @@ fn the_builder_fails_a_vault_that_kvault_does_not_own() {
     let fee_payer = wallets.fee_payer.pubkey();
     let named = [USDC, owner, USDC, TOKEN_PROGRAM, SHARE_MINT, owner, owner, fee_payer];
     let accounts = named.iter().map(|address| AccountMeta::new_readonly(*address, false)).collect();
-    let data = [&DEPOSIT_DISCRIMINATOR[..], &USDC_UNIT.to_le_bytes(), &0u64.to_le_bytes(), &0u32.to_le_bytes()];
+    let data = [&DEPOSIT_DISCRIMINATOR[..], &USDC_UNIT.to_le_bytes(), &0u64.to_le_bytes(), &[1, 0, 0, 0, 0]];
     let instruction = Instruction { program_id: kamino_builder::id(), accounts, data: data.concat() };
 
     let message = Message::new_with_blockhash(&[instruction], Some(&fee_payer), &svm.latest_blockhash());

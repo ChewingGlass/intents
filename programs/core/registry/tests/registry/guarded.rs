@@ -208,12 +208,12 @@ fn a_builder_refuses_a_bump_that_it_does_not_use() {
 
     let mut extra = plan.clone();
     let data = &mut extra.transaction.instructions[verify_position].data;
-    // The empty builder bumps, a 4-byte length, come before the layout and the 5 bytes of no nested
-    // intent.
-    let builder_bumps = data.len() - 5 - 19 - 4;
-    let layout = data.split_off(builder_bumps + 4);
+    // The builder bumps, a 4-byte length and the signing count of `from`, come before the layout
+    // and the 5 bytes of no nested intent.
+    let builder_bumps = data.len() - 5 - 19 - 5;
+    let layout = data.split_off(builder_bumps + 5);
     data.truncate(builder_bumps);
-    data.extend([&1u32.to_le_bytes()[..], &[255], &layout].concat());
+    data.extend([&2u32.to_le_bytes()[..], &[1, 255], &layout].concat());
 
     let failed = send_plan(&mut setup.svm, &extra, &[&setup.fee_payer, &setup.from]).unwrap_err();
     assert_eq!(failed.custom_code(), Some(WRONG_BUMPS), "{failed}");

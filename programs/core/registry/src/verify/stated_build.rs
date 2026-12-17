@@ -88,7 +88,9 @@ impl StatedBuilds<'_, '_> {
         let extra_accounts: Vec<intents_spec::Address> =
             build.extra_accounts.iter().map(|address| intents_spec::Address(*address)).collect();
         let approval = program_recipe::BuilderApproval { pin, program_data: self.program_data };
-        let hashed = program_recipe::call_with(&recipe, self.chain, &extra_accounts, payer_view, &[], approval)?;
+        let signer_inputs = super::signer_inputs(&recipe)?;
+        let called = program_recipe::CalledRecipe { recipe: &recipe, signer_inputs: &signer_inputs };
+        let hashed = program_recipe::call_with(called, self.chain, &extra_accounts, payer_view, &[], approval)?;
 
         let call = recipe.builder_call(self.chain, &extra_accounts).map_err(refused)?;
         let called = call.accounts().map(|account| account.map(|account| *account.address));

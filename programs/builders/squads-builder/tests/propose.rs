@@ -32,12 +32,13 @@ fn refusal_with(discriminators: [[u8; 8]; 2]) -> Result<String, String> {
         set_account(&mut squad.svm, &solana(address), &REGISTRY_PROGRAM, data)?;
     }
 
-    let empty = 0u32.to_le_bytes();
+    // `{builder.bumps}` holds only the signing count, and the call passes no signing account.
+    let bumps = [1, 0, 0, 0, 0];
     let intent = [&4u32.to_le_bytes()[..], &[1; 4]].concat();
     let none = [0u8];
     // A build of four empty lists, so the builder reaches the documents.
     let stated_build = [&16u32.to_le_bytes()[..], &[0; 16]].concat();
-    let args = [&TRANSACTION_INDEX.to_le_bytes()[..], &intent, &none, &none, &none, &stated_build, &empty].concat();
+    let args = [&TRANSACTION_INDEX.to_le_bytes()[..], &intent, &none, &none, &none, &stated_build, &bumps].concat();
     let accounts = [
         squad.multisig,
         member,

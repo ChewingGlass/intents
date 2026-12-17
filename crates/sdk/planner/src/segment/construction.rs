@@ -6,7 +6,7 @@ use intents_spec::{Address, RecipeKind};
 use crate::plan::{builder_program, Built};
 use crate::remote::{self, RemoteAnswer, RemoteBody};
 use crate::shielded::{self};
-use crate::simulation::{BuilderAnswer, BuilderResult};
+use crate::simulation::{state_signing_accounts, BuilderAnswer, BuilderResult};
 use crate::stated_build::{StatedBuildPlanner, StatedBuildStep};
 use crate::{Digests, IntentDocuments, PlanError, Simulation, SimulationResult};
 
@@ -239,11 +239,12 @@ impl<'a> SegmentPlanner<'a> {
         }
 
         let stated_build = self.stated_build.as_deref().unwrap_or_default();
+        let signing = state_signing_accounts(&mut self.recipe, earlier.chain, &self.extra_accounts, stated_build)?;
         let call = self.recipe.stated_builder_call(earlier.chain, &self.extra_accounts, stated_build)?;
         let builder = *call.program;
         let simulation = Simulation {
             state: earlier.state.to_vec(),
-            ..Simulation::staged(&call, earlier.instructions, self.funder, self.scratch)?
+            ..Simulation::staged(&call, &signing, earlier.instructions, self.funder, self.scratch)?
         };
 
         self.builder_simulations = self.builder_simulations.saturating_add(1);

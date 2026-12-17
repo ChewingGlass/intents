@@ -71,7 +71,7 @@ fn build(
     discriminator: [u8; 8],
     member: &Keypair,
 ) -> Result<Vec<intents_planner::Instruction>, String> {
-    let data = [&discriminator[..], &TRANSACTION_INDEX.to_le_bytes(), &0u32.to_le_bytes()].concat();
+    let data = [&discriminator[..], &TRANSACTION_INDEX.to_le_bytes(), &1u32.to_le_bytes(), &[0]].concat();
     let member = spec(&member.pubkey());
     let accounts = [
         squad.multisig,

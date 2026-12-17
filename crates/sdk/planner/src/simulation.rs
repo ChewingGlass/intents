@@ -1,6 +1,6 @@
 //! The simulations that the planner asks for, and the answers it reads.
 
-use intents_engine::{BuiltInstruction, Chain, EngineError, Rent};
+use intents_engine::{BuiltInstruction, Chain, EngineError, Recipe, Rent};
 use intents_spec::builder::{Ready, StagedResult};
 use intents_spec::{AccountRole, Address};
 
@@ -161,10 +161,11 @@ impl Tally {
 
 impl Simulation {
     /// A staged builder call. The transaction runs `earlier`, then creates scratch, owned by the
-    /// builder, then calls the builder with scratch as its last account. `funder` pays the fee and
+    /// builder, then calls the builder with `signing`, then scratch, as its last accounts. `funder` pays the fee and
     /// the scratch rent.
     pub(crate) fn staged<C: Chain>(
         call: &BuiltInstruction<'_, C>,
+        signing: &[Address],
         earlier: &[Instruction],
         funder: Address,
         scratch: Address,
@@ -184,6 +185,8 @@ impl Simulation {
         };
 
         let mut call = Instruction::built(call)?;
+        let signing = signing.iter().map(|address| AccountMeta { address: *address, role: AccountRole::Readonly });
+        call.accounts.extend(signing);
         call.accounts.push(AccountMeta { address: scratch, role: AccountRole::Writable });
 
         let instructions = earlier.iter().cloned().chain([create_scratch, call]).collect();
@@ -191,4 +194,28 @@ impl Simulation {
 
         Ok(Self { transaction, observe: vec![scratch], fixed: None, state: Vec::new() })
     }
+}
+
+/// States `{builder.bumps}` as the count of the builder call's accounts that sign the intent
+/// ([`Recipe::signs_intent`]), and returns those accounts once each. The registry passes the same
+/// accounts in its call, so the builder raises the same entries in both modes.
+pub(crate) fn state_signing_accounts<C: Chain>(
+    recipe: &mut Recipe<'_>,
+    chain: &C,
+    extra_accounts: &[Address],
+    stated_build: &[u8],
+) -> Result<Vec<Address>, EngineError> {
+    let call = recipe.stated_builder_call(chain, extra_accounts, stated_build)?;
+    let signing = call.accounts().try_fold(Vec::new(), |mut signing: Vec<Address>, account| {
+        let address = *account?.address;
+        if !signing.contains(&address) && recipe.signs_intent(&address)? {
+            signing.push(address);
+        }
+
+        Ok::<_, EngineError>(signing)
+    })?;
+    let count = u8::try_from(signing.len()).map_err(|_| EngineError::TooManyAccounts)?;
+    recipe.state_builder_bumps(&[count])?;
+
+    Ok(signing)
 }

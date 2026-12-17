@@ -36,6 +36,11 @@ pub mod test_builder {
         instructions::named_twice::build_named_twice_transfer(ctx, args)
     }
 
+    /// A transfer that names `from` without the signer role.
+    pub fn build_unsigned_transfer_v1(ctx: &mut Context<BuildTransferV1>, args: BuildTransferV1Args<'_>) -> Result<()> {
+        instructions::named_twice::build_unsigned_transfer(ctx, args)
+    }
+
     pub fn note_v1(_ctx: &mut Context<NoteV1>) -> Result<()> {
         Ok(())
     }

@@ -19,7 +19,8 @@ fn create_data(members: &[Address], threshold: u16) -> Vec<u8> {
     let count = u32::try_from(members.len()).unwrap_or(u32::MAX).to_le_bytes();
     let listed: Vec<u8> = members.iter().flat_map(|member| member.0).collect();
 
-    [&BUILD_CREATE[..], &count, &listed, &threshold.to_le_bytes(), &0u32.to_le_bytes()].concat()
+    // `{builder.bumps}` holds only the signing count, and the call passes no signing account.
+    [&BUILD_CREATE[..], &count, &listed, &threshold.to_le_bytes(), &1u32.to_le_bytes(), &[0]].concat()
 }
 
 #[test]

@@ -57,23 +57,27 @@ impl<'a> Build<'a> {
         accounts: &'a [AccountView],
         bumps: &'a [u8],
     ) -> Result<Self, BuildError> {
-        let (mode, extra_accounts) = if get_stack_height() == TRANSACTION_LEVEL_STACK_HEIGHT {
-            let (scratch, extra_accounts) = accounts.split_last().ok_or(BuildError::NoScratch)?;
+        let (&signing_count, stated_bumps) = bumps.split_first().ok_or(BuildError::WrongBumps)?;
+        let (mode, passed) = if get_stack_height() == TRANSACTION_LEVEL_STACK_HEIGHT {
+            let (scratch, passed) = accounts.split_last().ok_or(BuildError::NoScratch)?;
 
             if !scratch.owned_by(program_id) || !scratch.is_writable() {
                 return Err(BuildError::NoScratch);
             }
 
-            let scratch_index =
-                implementation_accounts.checked_add(extra_accounts.len()).ok_or(BuildError::TooLarge)?;
+            let scratch_index = implementation_accounts.checked_add(passed.len()).ok_or(BuildError::TooLarge)?;
             let scratch_index = u8::try_from(scratch_index).map_err(|_| BuildError::TooLarge)?;
 
-            (Mode::Staged { scratch: *scratch, scratch_index }, extra_accounts)
+            (Mode::Staged { scratch: *scratch, scratch_index }, passed)
         } else {
-            let (rent_payer, extra_accounts) = accounts.split_last().ok_or(BuildError::NoRentPayer)?;
+            let (rent_payer, passed) = accounts.split_last().ok_or(BuildError::NoRentPayer)?;
 
-            (Mode::Hashed { rent_payer: *rent_payer.address() }, extra_accounts)
+            (Mode::Hashed { rent_payer: *rent_payer.address() }, passed)
         };
+
+        let extra_count = passed.len().checked_sub(usize::from(signing_count)).ok_or(BuildError::WrongAccounts)?;
+        let (extra_accounts, signing) = passed.split_at(extra_count);
+        let signing = signing.iter().map(|account| *account.address()).collect();
 
         let rent_payer = match mode {
             Mode::Staged { .. } => RENT_PAYER,
@@ -81,9 +85,9 @@ impl<'a> Build<'a> {
         };
 
         let bumps = match mode {
-            Mode::Staged { .. } if !bumps.is_empty() => return Err(BuildError::WrongBumps),
-            Mode::Staged { .. } => StatedBytes::Found(Vec::new()),
-            Mode::Hashed { .. } => StatedBytes::Stated { bytes: bumps, used: 0 },
+            Mode::Staged { .. } if !stated_bumps.is_empty() => return Err(BuildError::WrongBumps),
+            Mode::Staged { .. } => StatedBytes::Found(alloc::vec![signing_count]),
+            Mode::Hashed { .. } => StatedBytes::Stated { bytes: stated_bumps, used: 0 },
         };
 
         Ok(Self {
@@ -91,7 +95,7 @@ impl<'a> Build<'a> {
             extra_accounts,
             returned: 0,
             requested: Vec::new(),
-            section: Section::new(rent_payer),
+            section: Section::new(rent_payer, signing),
             outputs: Vec::new(),
             bumps,
         })
@@ -170,6 +174,11 @@ impl<'a> Build<'a> {
         self.returned = self.returned.saturating_add(addresses.len());
 
         Ok(given)
+    }
+
+    /// The accounts that earlier rounds asked for, which the caller passed in this round.
+    pub fn earlier_accounts(&self) -> &'a [AccountView] {
+        self.extra_accounts
     }
 
     pub fn instruction(&mut self, program: &Address, accounts: &[Meta], data: &[u8]) -> Result<(), BuildError> {

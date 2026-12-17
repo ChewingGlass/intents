@@ -217,6 +217,11 @@ impl<'a> Recipe<'a> {
         Ok(())
     }
 
+    /// The builder bumps that [`Recipe::state_builder_bumps`] stated, without their borsh length.
+    pub fn builder_bumps(&self) -> &[u8] {
+        self.addresses.builder_bumps().get(4..).unwrap_or_default()
+    }
+
     /// States the canonical bumps of the builder's program addresses, which the builder call names
     /// as `{builder.bumps}`. A program states the bumps that the builder returned in the
     /// simulation. The builder refuses any bump that is not canonical.

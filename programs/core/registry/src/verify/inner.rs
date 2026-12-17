@@ -184,8 +184,10 @@ fn checked<'d>(
     let chain = PassedAccounts::borrow(parts.chain)?;
     resolve(&mut recipe, &chain)?;
 
+    let signers = signer_inputs(&recipe)?;
     let check = SpanCheck {
         recipe: &recipe,
+        signer_inputs: &signers,
         chain: &chain,
         rent_payer: accounts.rent_payer.account(),
         stated_build: &nested.stated_build,
@@ -197,7 +199,6 @@ fn checked<'d>(
     // The guards read the accounts again, and the implementation's table can hold them.
     drop(chain);
 
-    let signers = signer_inputs(&recipe)?;
     let signed = args.unchecked_outputs.signed_text();
     check_signed_text_payers(signed.as_ref(), payers, &signers, &parts.span, options.assertions)?;
     let named = checked_roles(&recipe, &parts, payers, signers, builder_signers)?;
