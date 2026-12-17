@@ -1,13 +1,14 @@
-//! The six fixtures of the proof stage. Each is written fully explicit and in shortcut form, and
-//! both must compile to the bytes of today's definition. The IDLs in `fixtures/idl` are subsets of
-//! the upstream files: the system and Vector Codama trees after `@codama/upgrade`, Pump's Anchor
-//! IDL from `pump-fun/pump-public-docs`, and the registry's own Anchor IDL.
+//! The fixtures of the proof stage. The system, Vector and registry programs are each written fully
+//! explicit and in shortcut form, and both must compile to the bytes of today's definition. The
+//! IDLs in `fixtures/idl` are subsets of the upstream files: the system and Vector Codama trees
+//! after `@codama/upgrade`, Pump's Anchor IDL from `pump-fun/pump-public-docs`, and the registry's
+//! own Anchor IDL.
 
 use std::path::Path;
 
 use serde_json::{json, Value};
 
-use super::{planned_instructions, resolve_program, IdlTexts, ProgramText};
+use super::{resolve_program, IdlTexts, ProgramText};
 use crate::catalog::definition_texts;
 use crate::diagnostic::Code;
 use crate::test_support::publishers;
@@ -74,27 +75,6 @@ fn registry_set_definition_pause_authority_and_set_admin_compile_to_todays_bytes
     let documents = ["intents/registry/setDefinitionPauseAuthority.json", "intents/registry/setAdmin.json"];
 
     assert_both_forms("registry", "registry", &documents);
-}
-
-/// The Pump snapshot is the short form that the migration wrote from Pump's upstream IDL. The
-/// explicit fixture, today's hand-written file, and the shortcut fixture plan its instructions.
-#[test]
-fn pump_sell_explicit_and_shortcut_plan_the_instructions_of_the_snapshot() {
-    let snapshot: Value =
-        serde_json::from_str(&read("definitions/chewing.glass/implementations/pumpFun/curve/swap/sell.json")).unwrap();
-    let idl = read("fixtures/idl/pump.json");
-
-    for (program, idl) in [("pump.explicit", None), ("pump.shortcut", Some(idl.as_str()))] {
-        let text = read(&format!("fixtures/programs/{program}.json"));
-        let documents =
-            resolve_program(ProgramText { text: &text, path: None }, &IdlTexts::main(idl), &catalog()).unwrap();
-
-        assert_eq!(
-            planned_instructions(&documents[0].value, &catalog()),
-            planned_instructions(&snapshot, &catalog()),
-            "{program}"
-        );
-    }
 }
 
 fn shortcut(program: &str, edit: impl Fn(&mut Value)) -> Value {

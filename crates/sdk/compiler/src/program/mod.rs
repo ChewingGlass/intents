@@ -23,7 +23,6 @@
 mod anchor;
 mod codama;
 mod composition;
-mod equivalence;
 mod generated;
 mod group;
 mod idl;
@@ -32,8 +31,6 @@ mod include;
 mod layout;
 mod lower;
 mod message;
-mod shrink;
-mod shrink_composition;
 mod stub;
 #[cfg(test)]
 mod tests;
@@ -50,7 +47,6 @@ use crate::envelope::parse_json;
 use crate::id::IdRange;
 use crate::reader::Sink;
 use composition::Call;
-pub use equivalence::planned_instructions;
 pub use group::resolve_interface_group;
 use idl::Idl;
 use idls::Idls;
@@ -58,8 +54,6 @@ pub use idls::{idl_texts, IdlTexts};
 pub use include::Origin;
 use include::{Includes, RawEntry};
 use lower::{Lowered, Lowering};
-pub use shrink::{shrink, ShrinkTarget, Shrunk};
-pub use shrink_composition::{shrink_composition, CompositionTarget};
 pub use stub::{stubs, Stub, Stubs, STUB_PREFIX};
 
 /// The order of the keys of an implementation, as the decompiler writes them. Other keys follow.

@@ -104,8 +104,8 @@ to copy. A new builder:
 - When the program has an IDL, vendor it beside the program file with a `source.json`, and run
   `intents init <idl> --program programs/<program>/program.json`. An entry of one instruction then
   states only `implements`, its `inputs` bound to `accounts.<name>` or `data.<path>`, the message,
-  `applies` and postconditions. `intents shrink <document> --idl <idl> --program-name <name>`
-  moves an explicit draft to that form. Copy the shape of a neighbour of the same kind, such as
+  `applies` and postconditions. A new protocol starts with `intents init`, never with an explicit
+  recipe. Copy the shape of a neighbour of the same kind, such as
   `chewing.glass/programs/system/program.json` for a short entry and the `implementations` map of
   `chewing.glass/programs/kamino/program.json` for a builder.
 - Run `intents compile` after each edit. It writes the snapshot of each document at the folders of

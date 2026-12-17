@@ -2334,10 +2334,10 @@ the highest version that it covers, in semver order. An organization's labels li
 | :-- | :-- |
 | `intents compile [--check]` | Resolves every program file and interface group file, and writes the snapshots and `versions.lock.json`. `--check` writes nothing and fails on a snapshot that is not current. |
 | `intents init <idl>` | Writes a program file with an entry per instruction, or adds an entry for each instruction that has none. An instruction with no display text gets a `TODO:` message, which `lint` warns on and `plan` refuses. |
-| `intents shrink <document> --idl <idl>` | Prints the short entry of an explicit implementation of one instruction, which plans the same instructions. |
+| `intents drift [--rpc <url>]` | Lowers each program file against its program's current onchain IDL, and warns about each document that it changes. |
 | `intents explain <program file> [instruction]` | Prints each resolved document with the origin of each value. |
 | `intents lint` | Checks the schema, the round trip, references, encodings, `implements`, version bumps, and approvals. The tree must deploy to an empty registry: the lower bound of each `implements` range and of each read binding is the version that the tree holds. |
-| `intents plan` | Prints the steps that make the registry hold the definitions. It refuses a tree that `lint` refuses, and a published version whose bytes differ. |
+| `intents plan` | Prints the steps that make the registry hold the definitions. It refuses a tree that `lint` refuses, a published version whose bytes differ, and a stale `versions.lock.json`. An approval of a version that `compile` bumped approves the bumped version. |
 | `intents apply [--multisig <multisig>]` | Sends those steps. With `--multisig`, each step that needs the authority is a registry intent (4.10) nested in `multisig.propose`, and `--execute` approves and executes it with the keypair. A publish then creates its index, and an approval lists its implementation. A gated organization's creation, an authority move, a deprecation, and a labels change are registry intents too. Only a buffer write needs the writer's key. |
 | `intents multisig-create [--member <address>] [--threshold <n>]` | Creates a multisig through `multisig.create` |
 | `intents init-registry --admin <key> --pause-authority <key> --pause-admin <address>` | Creates the config, signed by the upgrade authority, once |

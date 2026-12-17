@@ -20,5 +20,8 @@
   `<organization>/interfaces/<theme>.json`. The files at the document places are snapshots. Edit a
   source, then run `cargo run -q -p intents-cli -- compile`. Lint fails on a snapshot that is not
   current.
+- A new protocol starts with `intents init <idl> --program programs/<program>/program.json`, which
+  writes a short entry for each instruction. There is no tool that moves an explicit recipe to the
+  short form.
 - `scripts/refresh-idls.mjs` refetches the vendored IDLs. The daily `definitions-refresh` workflow
   runs it.

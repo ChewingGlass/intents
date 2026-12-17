@@ -1,15 +1,11 @@
 //! The commands that write and read program files (design section 3.7): `init` writes or extends a
-//! program file from an IDL, `shrink` moves an explicit document to a short entry, and `explain`
-//! prints each resolved value with its origin.
+//! program file from an IDL, and `explain` prints each resolved value with its origin.
 
 use std::path::{Path, PathBuf};
 
 use serde_json::{json, Map, Value};
 
-use intents_compiler::{
-    idl_texts, resolve_program, shrink, shrink_composition, stubs, Catalog, CompositionTarget, IdlTexts, ProgramText,
-    ShrinkTarget, SpanIndex,
-};
+use intents_compiler::{idl_texts, resolve_program, stubs, Catalog, ProgramText, SpanIndex};
 
 use crate::lint::Outcome;
 
@@ -32,28 +28,6 @@ pub struct InitArgs {
 
     #[arg(long, default_value = "mainnet")]
     cluster: String,
-}
-
-#[derive(clap::Args)]
-pub struct ShrinkArgs {
-    /// An explicit implementation document of one instruction.
-    document: PathBuf,
-
-    /// The IDL of the program that the document calls.
-    #[arg(long)]
-    idl: PathBuf,
-
-    /// The program name of the program file that takes the entry.
-    #[arg(long)]
-    program_name: String,
-
-    /// More IDLs, as `<name>=<path>`, for the other programs of a composition.
-    #[arg(long = "idls")]
-    named_idls: Vec<String>,
-
-    /// The definitions tree, whose interfaces give the shapes of the inputs.
-    #[arg(long, default_value = "definitions")]
-    root: PathBuf,
 }
 
 #[derive(clap::Args)]
@@ -143,34 +117,6 @@ fn append_entries(text: &str, entries: &[(String, Value)]) -> Result<String, Str
     let before = text.get(..span.start).unwrap_or_default();
 
     Ok(format!("{before}{last}{added}{closing}{}", text.get(span.end..).unwrap_or_default()))
-}
-
-pub fn shrink_document(args: &ShrinkArgs) -> Result<Outcome, String> {
-    let document: Value = serde_json::from_str(&read(&args.document)?).map_err(|error| error.to_string())?;
-    let idl = read(&args.idl)?;
-    let organization =
-        document.get("id").and_then(Value::as_str).and_then(|id| id.split('/').next()).unwrap_or_default();
-    let target = ShrinkTarget { idl: &idl, organization, program_name: &args.program_name };
-    let tree = crate::tree::Tree::read(&args.root)?;
-    let catalog = crate::lint::compile_tree(&tree).catalog;
-    let calls = document.pointer("/recipe/instructions").and_then(Value::as_array).map_or(0, Vec::len);
-
-    if calls > 1 {
-        let named = args.named_idls.iter().map(|pair| {
-            let (name, path) = pair.split_once('=').ok_or_else(|| format!("`{pair}` is not <name>=<path>"))?;
-            Ok((name.to_owned(), read(Path::new(path))?))
-        });
-        let idls = IdlTexts { main: Some(idl.clone()), named: named.collect::<Result<_, String>>()? };
-        let target = CompositionTarget { idls: &idls, organization, program_name: &args.program_name };
-        let entry = shrink_composition(&document, &target, &catalog)?;
-        print!("{}", pretty(&json!({ "composition": entry }), ""));
-        return Ok(Outcome::Clean);
-    }
-
-    let shrunk = shrink(&document, &target, &catalog)?;
-
-    print!("{}", pretty(&json!({ shrunk.instruction: shrunk.entry }), ""));
-    Ok(Outcome::Clean)
 }
 
 pub fn explain(args: &ExplainArgs) -> Result<Outcome, String> {
