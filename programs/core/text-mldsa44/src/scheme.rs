@@ -2,17 +2,15 @@
 //! polynomial at a time, so that `Verify` reads a prepared key in place.
 
 use anchor_lang::prelude::*;
-use intents_owner_schemes::ml_dsa_44::message_mu;
+use intents_owner_schemes::ml_dsa_44::{message_mu, PreparedKey, PreparedPoly, Signature, VerifyingKey};
 use intents_spec::registry::vector_identity::VECTOR_IDENTITY_TAIL_LEN;
 use intents_vector_text::signature::SignatureLocation;
 use intents_vector_text::vector::IDENTITY_OFFSET;
 use intents_vector_text::VectorTextError;
 use pinocchio::cpi::{set_return_data, MAX_RETURN_DATA};
-use solana_ml_dsa::ml_dsa_44::{PreparedPoly, PreparedVerifyingKey, Signature, VerifyingKey};
 
 use text_verifier::{Envelopes, SignatureScheme};
 
-type PreparedKey = PreparedVerifyingKey<false>;
 const POLY_BYTES: usize = core::mem::size_of::<PreparedPoly>();
 pub const KEY_LEN: usize = VerifyingKey::<false>::BYTE_LEN;
 pub const SIGNATURE_LEN: usize = Signature::BYTE_LEN;

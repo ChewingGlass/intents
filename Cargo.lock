@@ -5290,9 +5290,8 @@ dependencies = [
 
 [[package]]
 name = "solana-ml-dsa"
-version = "0.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a3b2840a15081fc4be37b89d0bb5f38e37816db317eda08a9304ecc6143d736f"
+version = "0.2.0"
+source = "git+https://github.com/blueshift-gg/solana-ml-dsa?rev=5a9aec2807e35b76722894cb6c93c11a219c6d3a#5a9aec2807e35b76722894cb6c93c11a219c6d3a"
 dependencies = [
  "solana-shake",
 ]

@@ -19,8 +19,8 @@ use crate::OwnerSignature;
 const PREPARED_WORDS: usize = 5_136;
 const _: () = assert!(PREPARED_WORDS * 4 == MlDsa44::PREPARED_LEN);
 
-/// The account lengths after each of the three calls that register a key, less the header and
-/// the key: one row, then three rows, then the whole form.
+/// The lengths of the prepared form after each of three calls. The first two end inside a
+/// polynomial.
 const GROWN: [usize; 3] = [8_920, 19_160, 20_544];
 
 fn unhex(text: &str) -> Vec<u8> {
@@ -177,4 +177,31 @@ fn the_public_key_verifies_what_the_owner_signed_and_nothing_else() {
     assert_eq!(verify_public_key(&owner.public_key, b"send one SOL", &signature), Ok(()));
     assert_eq!(verify_public_key(&owner.public_key, b"send two SOL", &signature), Err(SchemeError::WrongSignature));
     assert_eq!(verify_public_key(&owner.public_key[1..], b"send one SOL", &signature), Err(SchemeError::WrongKey));
+}
+
+/// The wallet signer of `packages/owner-keys` made these signatures with Noble.
+#[test]
+fn the_wallet_signatures_verify_with_the_key_and_with_its_prepared_form() {
+    let fixture: Value = serde_json::from_str(include_str!(
+        "../../../../../packages/owner-keys/src/signers/fixtures/ml-dsa-44-signatures.json"
+    ))
+    .unwrap();
+    let public_key = field(&fixture, "publicKey");
+    let words = prepared_in_parts(&public_key).unwrap();
+    let entries = fixture["signed"].as_array().unwrap();
+    assert_eq!(entries.len(), 2);
+
+    for entry in entries {
+        let text = entry["text"].as_str().unwrap().as_bytes();
+        let signature = field(entry, "signature");
+        let other_text = [text, b"."].concat();
+
+        assert_eq!(verify_public_key(&public_key, text, &signature), Ok(()));
+        assert_eq!(signed(&signature).verify::<MlDsa44>(identity(&words), &[text]), Ok(()));
+        assert_eq!(verify_public_key(&public_key, &other_text, &signature), Err(SchemeError::WrongSignature));
+        assert_eq!(
+            signed(&signature).verify::<MlDsa44>(identity(&words), &[&other_text]),
+            Err(SchemeError::WrongSignature)
+        );
+    }
 }

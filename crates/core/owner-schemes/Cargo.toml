@@ -11,9 +11,10 @@ rust-version.workspace = true
 # `fast-sha512` hashes in the program: mainnet has no `sol_sha512` syscall yet. A host build always
 # hashes in software.
 brine-ed25519 = { version = "=0.10.0", default-features = false, features = ["fast-sha512"] }
-# Verifies ML-DSA-44 with a prepared key, and hashes the signed message in parts with SHAKE256. Not
-# audited yet. The same code verifies in the Vector text verifiers and in the planner.
-solana-ml-dsa = "=0.1.0"
+# Verifies ML-DSA-44 with a prepared key. Not audited yet. `text-mldsa44` uses this declaration
+# through the re-exports of `ml_dsa_44`, so the program and the host code prepare the same key.
+# crates.io has only 0.1.0, which keeps the prepared key in another layout. The commit is 0.2.0.
+solana-ml-dsa = { git = "https://github.com/blueshift-gg/solana-ml-dsa", rev = "5a9aec2807e35b76722894cb6c93c11a219c6d3a" }
 solana-shake = "=0.1.1"
 solana-address.workspace = true
 # Reads the off-chain message header in place.

@@ -13,6 +13,7 @@ use anchor_v2_testing::litesvm::types::TransactionMetadata;
 use anchor_v2_testing::{Keypair, Signer};
 use fips204::ml_dsa_44::{self, PrivateKey};
 use fips204::traits::{KeyGen, SerDes, Signer as MlSigner};
+use intents_owner_schemes::{MlDsa44, StoredKeyScheme};
 use intents_planner::Plan;
 use intents_program_testing::definitions;
 use intents_spec::registry::vector_identity::VectorScope;
@@ -186,6 +187,31 @@ fn funded_stranger(ready: &mut Ready) -> Keypair {
     ready.setup.svm.airdrop(&stranger.pubkey(), SOL).unwrap();
 
     stranger
+}
+
+/// The key of the wallet signer in `packages/owner-keys`, which its fixture pins.
+fn wallet_signer_key() -> Vec<u8> {
+    let fixture: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../../../../packages/owner-keys/src/signers/fixtures/ml-dsa-44-signatures.json"
+    ))
+    .unwrap();
+    let hex = fixture["publicKey"].as_str().unwrap().as_bytes();
+
+    hex.chunks(2).map(|pair| u8::from_str_radix(core::str::from_utf8(pair).unwrap(), 16).unwrap()).collect()
+}
+
+/// `text-mldsa44` tests that the host form verifies the signatures of the wallet signer.
+#[test]
+fn vector_expands_the_key_of_the_wallet_signer_to_the_form_that_the_host_prepares() {
+    let key = wallet_signer_key();
+    let mut setup = Setup::new(definitions::SYSTEM_TRANSFER).unwrap();
+    setup.initialize_mldsa44(&key).unwrap();
+    let data = setup.svm.get_account(&setup.wallet.address()).unwrap().data;
+    let prepared_start = VectorAccount::HEADER_LEN + identity(&key, VectorScope::Own, 0).len() + PADDING;
+    let mut host = vec![0; MlDsa44::PREPARED_LEN];
+    MlDsa44::prepare(&key, &mut host, 0).unwrap();
+
+    assert_eq!(data[prepared_start..], host[..]);
 }
 
 #[test]

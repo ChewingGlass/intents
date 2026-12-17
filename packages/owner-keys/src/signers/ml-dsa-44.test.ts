@@ -1,9 +1,8 @@
 // biome-ignore-all lint/security/noSecrets: a pinned public test value.
 import { sha256 } from "@noble/hashes/sha2.js";
-import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
+import { bytesToHex, hexToBytes, utf8ToBytes } from "@noble/hashes/utils.js";
 import { ml_dsa44 } from "@noble/post-quantum/ml-dsa.js";
 import { describe, expect, it } from "vitest";
-
 import { derive } from "#/derive";
 import { DEFAULT_DERIVATION_PATH, DerivationPath } from "#/path";
 import {
@@ -14,6 +13,7 @@ import {
   OWNER_ML_DSA_44,
 } from "#/signers/ml-dsa-44";
 import { BIP39_TEST_MNEMONIC } from "#/test-mnemonic";
+import signatures from "./fixtures/ml-dsa-44-signatures.json";
 
 const seed = derive(BIP39_TEST_MNEMONIC, "ML-DSA-44", DEFAULT_DERIVATION_PATH);
 const signer = {
@@ -79,6 +79,15 @@ describe("ML-DSA-44", () => {
     expect(
       signed.signed.every(({ message, signature }) =>
         ml_dsa44.verify(signature, message, signer.publicKey)
+      )
+    ).toBe(true);
+  });
+
+  it("pins the key and the signatures that the Rust verifiers check", () => {
+    expect(bytesToHex(signer.publicKey)).toBe(signatures.publicKey);
+    expect(
+      signatures.signed.every(({ text, signature }) =>
+        ml_dsa44.verify(hexToBytes(signature), utf8ToBytes(text), signer.publicKey)
       )
     ).toBe(true);
   });
