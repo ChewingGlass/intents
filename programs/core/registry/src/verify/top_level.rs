@@ -46,12 +46,12 @@ pub fn begin_intent(
     let nested = NestedIntentAccounts::split(passed, args.nested, args.builder_program_data, None)?;
     position::check_top_level(&accounts.instructions)?;
     check_unexpired(args.layout.expires_at)?;
-    let options = check_options(args.intent)?;
 
     let versions = ApprovedVersions::load(accounts.versions())?;
     let payers = PayerAddresses::of(accounts.fee_payer.address(), accounts.rent_payer.address());
     let bumps = StatedBumps { implementation: args.bumps, builder: args.builder_bumps };
     let ApprovedRecipe { mut recipe, pin } = versions.recipe(args.intent, payers.borrow(), bumps)?;
+    let options = check_options(&recipe)?;
 
     let own = OwnAccounts::split(nested.own, args.layout.guarded_accounts)?;
     let chain = PassedAccounts::borrow(own.chain)?;

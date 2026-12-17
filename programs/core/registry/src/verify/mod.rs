@@ -31,7 +31,7 @@ use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
 use intents_engine::{EngineError, Payers, Recipe, Resolution};
-use intents_spec::{Address as SpecAddress, Intent, IntentOptions, RecipeKind};
+use intents_spec::{Address as SpecAddress, IntentOptions, RecipeKind};
 
 use crate::error::RegistryError;
 use crate::intent_args::AccountCount;
@@ -90,8 +90,8 @@ fn check_unexpired(expires_at: u64) -> Result<()> {
     Ok(())
 }
 
-fn check_options(intent: &[u8]) -> Result<IntentOptions> {
-    let options = Intent::parse(intent).and_then(|intent| intent.options()).map_err(|error| refused(error.into()))?;
+fn check_options(recipe: &Recipe<'_>) -> Result<IntentOptions> {
+    let options = recipe.intent().options().map_err(|error| refused(error.into()))?;
     require!(options.verify_intent, RegistryError::VerificationOff);
 
     Ok(options)

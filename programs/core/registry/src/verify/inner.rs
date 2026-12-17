@@ -175,11 +175,11 @@ fn checked<'d>(
     guard: Option<&GuardInputs<'_>>,
 ) -> Result<Checked<'d>> {
     check_unexpired(args.layout.expires_at)?;
-    let options = check_options(args.intent)?;
-    require!(args.layout.asserted == options.assertions, RegistryError::WrongSegmentLayout);
 
     let bumps = StatedBumps { implementation: args.bumps, builder: args.builder_bumps };
     let ApprovedRecipe { mut recipe, pin } = versions.recipe(args.intent, payers, bumps)?;
+    let options = check_options(&recipe)?;
+    require!(args.layout.asserted == options.assertions, RegistryError::WrongSegmentLayout);
     let parts = parts(nested.own, args)?;
     let chain = PassedAccounts::borrow(parts.chain)?;
     resolve(&mut recipe, &chain)?;
