@@ -1,0 +1,158 @@
+{
+  "organization": "ore.com",
+  "interfaces": {
+    "stake.claim": {
+      "version": "1.1.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "ore.com/ore.stake.claim": [
+            "1.1.1"
+          ]
+        }
+      },
+      "inputs": [
+        {
+          "name": "owner",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "minAmount",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "oreoU2P8bN6jkk3jbaiVxYnG1dCXcYxwhwyK9jSybcp"
+            }
+          }
+        }
+      ],
+      "outputs": [],
+      "display": "Claim ORE staking yield of at least {inputs.minAmount} ORE",
+      "postConditions": [
+        {
+          "inflow": {
+            "to": "{inputs.owner}",
+            "mint": "oreoU2P8bN6jkk3jbaiVxYnG1dCXcYxwhwyK9jSybcp",
+            "min": "{inputs.minAmount}"
+          }
+        },
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.owner}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "minAmount": "1"
+          },
+          "sentence": "Claim ORE staking yield of at least 1 ORE"
+        }
+      ]
+    },
+    "stake.deposit": {
+      "version": "1.1.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "ore.com/ore.stake.deposit": [
+            "1.1.1"
+          ]
+        }
+      },
+      "inputs": [
+        {
+          "name": "owner",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "amount",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "oreoU2P8bN6jkk3jbaiVxYnG1dCXcYxwhwyK9jSybcp"
+            }
+          }
+        }
+      ],
+      "outputs": [],
+      "display": "Stake in ORE staking {inputs.amount} ORE",
+      "postConditions": [
+        {
+          "outflow": {
+            "from": "{inputs.owner}",
+            "mint": "oreoU2P8bN6jkk3jbaiVxYnG1dCXcYxwhwyK9jSybcp",
+            "max": "{inputs.amount}"
+          }
+        },
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.owner}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "amount": "1"
+          },
+          "sentence": "Stake in ORE staking 1 ORE"
+        }
+      ]
+    },
+    "stake.withdraw": {
+      "version": "1.1.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "ore.com/ore.stake.withdraw": [
+            "1.1.1"
+          ]
+        }
+      },
+      "inputs": [
+        {
+          "name": "owner",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "amount",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "oreoU2P8bN6jkk3jbaiVxYnG1dCXcYxwhwyK9jSybcp"
+            }
+          }
+        }
+      ],
+      "outputs": [],
+      "display": "Withdraw from ORE staking {inputs.amount} ORE",
+      "postConditions": [
+        {
+          "inflow": {
+            "to": "{inputs.owner}",
+            "mint": "oreoU2P8bN6jkk3jbaiVxYnG1dCXcYxwhwyK9jSybcp",
+            "min": "{inputs.amount}"
+          }
+        },
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.owner}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "amount": "1"
+          },
+          "sentence": "Withdraw from ORE staking 1 ORE"
+        }
+      ]
+    }
+  }
+}

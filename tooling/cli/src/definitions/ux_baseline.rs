@@ -149,6 +149,7 @@ mod tests {
             index_problems: Vec::new(),
             snapshots: Vec::new(),
             sources: crate::sources::Sources::default(),
+            sourced: Vec::new(),
             source_reports: Vec::new(),
         }
     }

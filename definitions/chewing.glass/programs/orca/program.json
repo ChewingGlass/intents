@@ -1,0 +1,934 @@
+{
+  "organization": "chewing.glass",
+  "programName": "orca",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implementations": {
+    "whirlpools.liquidity.add": {
+      "implements": "chewing.glass/liquidity.add@^2",
+      "annotations": {
+        "release": "Whirlpool 8.0.0: increase_liquidity_by_token_amounts_v2, which buys the most liquidity that the maximums allow at the live price. The builder refuses mints that are not the pool's two mints in order, and an owner that does not hold the position token."
+      },
+      "message": "add liquidity to Orca Whirlpool position {inputs.position} of {inputs.owner}: deposit at most {inputs.maxA} of {inputs.tokenA} and {inputs.maxB} of {inputs.tokenB} at price within {inputs.slippageBps} bps of plan price, Q64.64 sqrt {outputs.planSqrtPrice}",
+      "recipe": {
+        "kind": "program",
+        "program": "WhrfN9jPK87HKgvgGpNVwykWTXcwXDAnYtgZZCbSv3U",
+        "accounts": [
+          {
+            "name": "owner",
+            "address": "{inputs.owner}"
+          },
+          {
+            "name": "position",
+            "address": "{inputs.position}"
+          },
+          {
+            "name": "positionAccount",
+            "address": {
+              "pda": {
+                "program": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
+                "seeds": [
+                  {
+                    "value": "position",
+                    "encoding": "utf8"
+                  },
+                  {
+                    "value": "{inputs.position}",
+                    "encoding": "address"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "name": "tokenA",
+            "address": "{inputs.tokenA}"
+          },
+          {
+            "name": "tokenB",
+            "address": "{inputs.tokenB}"
+          }
+        ],
+        "data": [
+          {
+            "value": "faaadb741a5ebb09",
+            "encoding": "hex"
+          },
+          {
+            "value": "{inputs.maxA}",
+            "encoding": "u64le"
+          },
+          {
+            "value": "{inputs.maxB}",
+            "encoding": "u64le"
+          },
+          {
+            "value": "{inputs.slippageBps}",
+            "encoding": "u16le"
+          },
+          {
+            "value": "{builder.bumps}",
+            "encoding": "borsh"
+          }
+        ]
+      },
+      "postConditions": [
+        {
+          "invokesOnly": [
+            "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
+            "11111111111111111111111111111111",
+            "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+          ]
+        }
+      ]
+    },
+    "whirlpools.liquidity.close": {
+      "implements": "chewing.glass/liquidity.close@^1",
+      "annotations": {
+        "release": "Whirlpool 8.0.0: close_position_with_token_extensions for a Token-2022 position mint, and close_position for an SPL Token one, which leaves the mint. The builder refuses a position that holds liquidity, fees or rewards."
+      },
+      "message": "close empty Orca Whirlpool position {inputs.position} of {inputs.owner}: burn position token and close position, its mint and token account, with rent to {inputs.owner}",
+      "recipe": {
+        "kind": "program",
+        "program": "WhrfN9jPK87HKgvgGpNVwykWTXcwXDAnYtgZZCbSv3U",
+        "accounts": [
+          {
+            "name": "owner",
+            "address": "{inputs.owner}"
+          },
+          {
+            "name": "position",
+            "address": "{inputs.position}"
+          },
+          {
+            "name": "positionAccount",
+            "address": {
+              "pda": {
+                "program": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
+                "seeds": [
+                  {
+                    "value": "position",
+                    "encoding": "utf8"
+                  },
+                  {
+                    "value": "{inputs.position}",
+                    "encoding": "address"
+                  }
+                ]
+              }
+            }
+          }
+        ],
+        "data": [
+          {
+            "value": "565a21f99b03c73b",
+            "encoding": "hex"
+          },
+          {
+            "value": "{builder.bumps}",
+            "encoding": "borsh"
+          }
+        ]
+      },
+      "postConditions": [
+        {
+          "invokesOnly": [
+            "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc"
+          ]
+        }
+      ]
+    },
+    "whirlpools.liquidity.collect": {
+      "implements": "chewing.glass/liquidity.collect@^1",
+      "reads": {
+        "quote": "chewing.glass/orca.whirlpools.liquidity.collect.quote@^1.0.1"
+      },
+      "annotations": {
+        "release": "Whirlpool 8.0.0: update_fees_and_rewards when the position holds liquidity, then collect_fees_v2, then collect_reward_v2 for each initialized reward that the position owes or that emits while it holds liquidity. A decrease updates what the position owes, so a collect after the last decrease pays every reward. The owner's token account of a reward is created when it is missing."
+      },
+      "message": "collect fees and rewards of Orca Whirlpool position {inputs.position} to {inputs.owner} for at least {inputs.minA} of {inputs.tokenA} and {inputs.minB} of {inputs.tokenB}, plus the pool's reward tokens",
+      "recipe": {
+        "kind": "program",
+        "program": "WhrfN9jPK87HKgvgGpNVwykWTXcwXDAnYtgZZCbSv3U",
+        "accounts": [
+          {
+            "name": "owner",
+            "address": "{inputs.owner}"
+          },
+          {
+            "name": "position",
+            "address": "{inputs.position}"
+          },
+          {
+            "name": "positionAccount",
+            "address": {
+              "pda": {
+                "program": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
+                "seeds": [
+                  {
+                    "value": "position",
+                    "encoding": "utf8"
+                  },
+                  {
+                    "value": "{inputs.position}",
+                    "encoding": "address"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "name": "tokenA",
+            "address": "{inputs.tokenA}"
+          },
+          {
+            "name": "tokenB",
+            "address": "{inputs.tokenB}"
+          }
+        ],
+        "data": [
+          {
+            "value": "71119824a87ad759",
+            "encoding": "hex"
+          },
+          {
+            "value": "{builder.bumps}",
+            "encoding": "borsh"
+          }
+        ]
+      },
+      "postConditions": [
+        {
+          "invokesOnly": [
+            "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
+            "11111111111111111111111111111111",
+            "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+            "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+            "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+          ]
+        }
+      ]
+    },
+    "whirlpools.liquidity.collect.quote": {
+      "implements": "chewing.glass/liquidity.collect.quote@^1",
+      "annotations": {
+        "fees": "The fees at the position's checkpoint and the fee growth inside its range since then, as collect_fees_quote of orca_whirlpools_core computes them. Fees only grow until a collect. Wrapped SOL reads as the System program."
+      },
+      "message": "quote fees {outputs.minA} of {outputs.tokenA} and {outputs.minB} of {outputs.tokenB} owed by Orca Whirlpool position {inputs.position}",
+      "recipe": {
+        "kind": "program",
+        "program": "WhrfN9jPK87HKgvgGpNVwykWTXcwXDAnYtgZZCbSv3U",
+        "accounts": [
+          {
+            "name": "position",
+            "address": "{inputs.position}"
+          },
+          {
+            "name": "positionAccount",
+            "address": {
+              "pda": {
+                "program": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
+                "seeds": [
+                  {
+                    "value": "position",
+                    "encoding": "utf8"
+                  },
+                  {
+                    "value": "{inputs.position}",
+                    "encoding": "address"
+                  }
+                ]
+              }
+            }
+          }
+        ],
+        "data": [
+          {
+            "value": "e94c04d88f59d6d1",
+            "encoding": "hex"
+          },
+          {
+            "value": "{builder.bumps}",
+            "encoding": "borsh"
+          }
+        ]
+      }
+    },
+    "whirlpools.liquidity.open": {
+      "implements": "chewing.glass/liquidity.open@^2",
+      "reads": {
+        "quote": "chewing.glass/orca.whirlpools.liquidity.open.quote@^1.0.2"
+      },
+      "annotations": {
+        "release": "Whirlpool 8.0.0: open_position_with_token_extensions with Orca's token metadata, then increase_liquidity_by_token_amounts_v2, which buys the most liquidity that the maximums allow at the live price. initialize_dynamic_tick_array, idempotent, creates each tick array of the range that does not exist.",
+        "range": "A price is in base units of token B for one whole token A. The lower price rounds down and the upper price rounds up to the pool's tick spacing, so the position's range holds the typed range.",
+        "rent": "The rent payer funds the position, the position mint, the position token account and each new tick array. Whirlpool funds the position account, which holds 216 bytes, as an account of 440 bytes. The prefund of the open slot is 3,953,280 lamports, the rent of 440 bytes at the highest rate that a cluster charges, so it bounds that extra rent on every cluster. A SOL side moves through the owner's temporary wrapped SOL account, which the owner funds and the transaction closes."
+      },
+      "applies": [
+        {
+          "account": "{inputs.pool}",
+          "owner": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
+          "message": "the pool is not an Orca Whirlpool"
+        }
+      ],
+      "message": "open Whirlpool position {inputs.position} for {inputs.owner} in pool {inputs.pool}, range {inputs.lowerPrice} to {inputs.upperPrice} of {inputs.tokenB} per {inputs.tokenA} widened to tick spacing; deposit at most {inputs.maxA} of {inputs.tokenA} and {inputs.maxB} of {inputs.tokenB} at price within {inputs.slippageBps} bps of plan price, Q64.64 sqrt {outputs.planSqrtPrice}; receive at least {inputs.minPositionTokens} position tokens",
+      "recipe": {
+        "kind": "program",
+        "program": "WhrfN9jPK87HKgvgGpNVwykWTXcwXDAnYtgZZCbSv3U",
+        "accounts": [
+          {
+            "name": "owner",
+            "address": "{inputs.owner}"
+          },
+          {
+            "name": "position",
+            "address": "{inputs.position}"
+          },
+          {
+            "name": "pool",
+            "address": "{inputs.pool}"
+          },
+          {
+            "name": "tokenA",
+            "address": "{inputs.tokenA}"
+          },
+          {
+            "name": "tokenB",
+            "address": "{inputs.tokenB}"
+          }
+        ],
+        "data": [
+          {
+            "value": "e5d49e377d3008e1",
+            "encoding": "hex"
+          },
+          {
+            "value": "{inputs.lowerPrice}",
+            "encoding": "u64le"
+          },
+          {
+            "value": "{inputs.upperPrice}",
+            "encoding": "u64le"
+          },
+          {
+            "value": "{inputs.maxA}",
+            "encoding": "u64le"
+          },
+          {
+            "value": "{inputs.maxB}",
+            "encoding": "u64le"
+          },
+          {
+            "value": "{inputs.slippageBps}",
+            "encoding": "u16le"
+          },
+          {
+            "value": "{builder.bumps}",
+            "encoding": "borsh"
+          }
+        ]
+      },
+      "postConditions": [
+        {
+          "invokesOnly": [
+            "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
+            "11111111111111111111111111111111",
+            "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+          ]
+        }
+      ],
+      "funderSlots": [
+        {
+          "program": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
+          "dataPrefix": "d42f5f5c726683fa",
+          "account": "0",
+          "prefund": {
+            "maxLamports": "3953280"
+          }
+        },
+        {
+          "program": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
+          "dataPrefix": "2921a5c878e78e32",
+          "account": "1"
+        }
+      ]
+    },
+    "whirlpools.liquidity.open.quote": {
+      "implements": "chewing.glass/liquidity.open.quote@^1",
+      "annotations": {
+        "tokens": "Whirlpool 8.0.0: token_mint_a at 101 and token_mint_b at 181. SOL as the System program reads as wrapped SOL. The quote fails unless token A and token B are the pool's two mints in that order. An open mints one position token."
+      },
+      "applies": [
+        {
+          "account": "{inputs.pool}",
+          "owner": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
+          "message": "the pool is not an Orca Whirlpool"
+        }
+      ],
+      "message": "quote {outputs.minPositionTokens} position token for Orca pool {inputs.pool} of {inputs.tokenA} and {inputs.tokenB}",
+      "recipe": {
+        "kind": "read",
+        "accounts": [
+          {
+            "name": "pool",
+            "address": "{inputs.pool}"
+          },
+          {
+            "name": "systemProgram",
+            "address": "11111111111111111111111111111111"
+          }
+        ],
+        "outputs": {
+          "minPositionTokens": {
+            "ensure": [
+              {
+                "and": [
+                  {
+                    "equals": [
+                      {
+                        "select": [
+                          {
+                            "equals": [
+                              "{inputs.tokenA}",
+                              "{accounts.systemProgram}"
+                            ]
+                          },
+                          "So11111111111111111111111111111111111111112",
+                          "{inputs.tokenA}"
+                        ]
+                      },
+                      {
+                        "address": {
+                          "account": "{accounts.pool}",
+                          "owner": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
+                          "offset": "101"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "equals": [
+                      {
+                        "select": [
+                          {
+                            "equals": [
+                              "{inputs.tokenB}",
+                              "{accounts.systemProgram}"
+                            ]
+                          },
+                          "So11111111111111111111111111111111111111112",
+                          "{inputs.tokenB}"
+                        ]
+                      },
+                      {
+                        "address": {
+                          "account": "{accounts.pool}",
+                          "owner": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
+                          "offset": "181"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              "1"
+            ]
+          }
+        }
+      }
+    },
+    "whirlpools.liquidity.position": {
+      "implements": "chewing.glass/liquidity.position@^1",
+      "annotations": {
+        "value": "The amounts are what the liquidity holds at the pool's price, rounded down as a withdrawal rounds them. A price is in base units of token B for one whole token A. Wrapped SOL reads as the System program. The fees are what the position owes now, which a collect pays at least."
+      },
+      "applies": [
+        {
+          "account": "{accounts.positionAccount}",
+          "owner": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
+          "discriminator": "aabc8fe47a40f7d0",
+          "message": "This is not an Orca Whirlpool position"
+        }
+      ],
+      "message": "Orca Whirlpool position {inputs.position} holds about {outputs.amountA} of {outputs.tokenA} and {outputs.amountB} of {outputs.tokenB} in price range {outputs.lowerPrice} to {outputs.upperPrice}, in range {outputs.inRange}",
+      "recipe": {
+        "kind": "program",
+        "program": "WhrfN9jPK87HKgvgGpNVwykWTXcwXDAnYtgZZCbSv3U",
+        "accounts": [
+          {
+            "name": "position",
+            "address": "{inputs.position}"
+          },
+          {
+            "name": "positionAccount",
+            "address": {
+              "pda": {
+                "program": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
+                "seeds": [
+                  {
+                    "value": "position",
+                    "encoding": "utf8"
+                  },
+                  {
+                    "value": "{inputs.position}",
+                    "encoding": "address"
+                  }
+                ]
+              }
+            }
+          }
+        ],
+        "data": [
+          {
+            "value": "3d099bf64da208b6",
+            "encoding": "hex"
+          },
+          {
+            "value": "{builder.bumps}",
+            "encoding": "borsh"
+          }
+        ]
+      }
+    },
+    "whirlpools.liquidity.remove": {
+      "implements": "chewing.glass/liquidity.remove@^1",
+      "reads": {
+        "quote": "chewing.glass/orca.whirlpools.liquidity.remove.quote@^1.0.1"
+      },
+      "annotations": {
+        "release": "Whirlpool 8.0.0: decrease_liquidity_v2 of the share of the position's liquidity, with minA and minB as the program's minimums. Fees stay in the position until a collect."
+      },
+      "message": "withdraw {inputs.shareBps} bps of liquidity of Orca Whirlpool position {inputs.position} to {inputs.owner} for at least {inputs.minA} of {inputs.tokenA} and {inputs.minB} of {inputs.tokenB}",
+      "recipe": {
+        "kind": "program",
+        "program": "WhrfN9jPK87HKgvgGpNVwykWTXcwXDAnYtgZZCbSv3U",
+        "accounts": [
+          {
+            "name": "owner",
+            "address": "{inputs.owner}"
+          },
+          {
+            "name": "position",
+            "address": "{inputs.position}"
+          },
+          {
+            "name": "positionAccount",
+            "address": {
+              "pda": {
+                "program": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
+                "seeds": [
+                  {
+                    "value": "position",
+                    "encoding": "utf8"
+                  },
+                  {
+                    "value": "{inputs.position}",
+                    "encoding": "address"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "name": "tokenA",
+            "address": "{inputs.tokenA}"
+          },
+          {
+            "name": "tokenB",
+            "address": "{inputs.tokenB}"
+          }
+        ],
+        "data": [
+          {
+            "value": "96bf99bcfedbd0af",
+            "encoding": "hex"
+          },
+          {
+            "value": "{inputs.shareBps}",
+            "encoding": "u16le"
+          },
+          {
+            "value": "{inputs.minA}",
+            "encoding": "u64le"
+          },
+          {
+            "value": "{inputs.minB}",
+            "encoding": "u64le"
+          },
+          {
+            "value": "{builder.bumps}",
+            "encoding": "borsh"
+          }
+        ]
+      },
+      "postConditions": [
+        {
+          "invokesOnly": [
+            "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
+            "11111111111111111111111111111111",
+            "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+            "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+          ]
+        }
+      ]
+    },
+    "whirlpools.liquidity.remove.quote": {
+      "implements": "chewing.glass/liquidity.remove.quote@^1",
+      "annotations": {
+        "price": "The amounts of the share of the liquidity at the pool's price, rounded down, less the slippage. Wrapped SOL reads as the System program. The builder refuses a mint that is not a Whirlpool position."
+      },
+      "message": "quote at least {outputs.minA} of {outputs.tokenA} and {outputs.minB} of {outputs.tokenB} for {inputs.shareBps} bps of Orca Whirlpool position {inputs.position}, less {inputs.slippageBps} bps",
+      "recipe": {
+        "kind": "program",
+        "program": "WhrfN9jPK87HKgvgGpNVwykWTXcwXDAnYtgZZCbSv3U",
+        "accounts": [
+          {
+            "name": "position",
+            "address": "{inputs.position}"
+          },
+          {
+            "name": "positionAccount",
+            "address": {
+              "pda": {
+                "program": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
+                "seeds": [
+                  {
+                    "value": "position",
+                    "encoding": "utf8"
+                  },
+                  {
+                    "value": "{inputs.position}",
+                    "encoding": "address"
+                  }
+                ]
+              }
+            }
+          }
+        ],
+        "data": [
+          {
+            "value": "a03ff57bba36138c",
+            "encoding": "hex"
+          },
+          {
+            "value": "{inputs.shareBps}",
+            "encoding": "u16le"
+          },
+          {
+            "value": "{inputs.slippageBps}",
+            "encoding": "u16le"
+          },
+          {
+            "value": "{builder.bumps}",
+            "encoding": "borsh"
+          }
+        ]
+      }
+    },
+    "whirlpools.swap": {
+      "implements": "chewing.glass/token.swap@^2.1",
+      "inputs": [
+        {
+          "name": "pool",
+          "type": "address",
+          "optional": true,
+          "labelKind": "pool",
+          "from": "{reads.route.outputs.pool}"
+        }
+      ],
+      "reads": {
+        "route": "chewing.glass/orca.whirlpools.swap.route@^1",
+        "quote": {
+          "implementation": "chewing.glass/orca.whirlpools.swap.quote@^2",
+          "inputs": {
+            "pool": "{inputs.pool}"
+          }
+        }
+      },
+      "annotations": {
+        "builder": "The address is a placeholder until orca-builder is deployed."
+      },
+      "applies": [
+        {
+          "value": "{inputs.pool}",
+          "present": true,
+          "message": "no Orca pool trades these two tokens"
+        },
+        {
+          "value": "{inputs.sell}",
+          "notEquals": "11111111111111111111111111111111",
+          "message": "a SOL swap runs through orca.whirlpools.swap.fromSol"
+        },
+        {
+          "value": "{inputs.buy}",
+          "notEquals": "11111111111111111111111111111111",
+          "message": "a SOL swap runs through orca.whirlpools.swap.toSol"
+        }
+      ],
+      "message": "swap {inputs.amount} of {inputs.sell} from {inputs.owner} for at least {inputs.minOut} of {inputs.buy} in Orca pool {inputs.pool}",
+      "recipe": {
+        "kind": "program",
+        "program": "WhrfN9jPK87HKgvgGpNVwykWTXcwXDAnYtgZZCbSv3U",
+        "accounts": [
+          {
+            "name": "owner",
+            "address": "{inputs.owner}"
+          },
+          {
+            "name": "sell",
+            "address": "{inputs.sell}"
+          },
+          {
+            "name": "buy",
+            "address": "{inputs.buy}"
+          }
+        ],
+        "data": [
+          {
+            "value": "1eeb4ea2605c7ef6",
+            "encoding": "hex"
+          },
+          {
+            "value": "{inputs.amount}",
+            "encoding": "u64le"
+          },
+          {
+            "value": "{inputs.minOut}",
+            "encoding": "u64le"
+          },
+          {
+            "value": "{inputs.pool}",
+            "encoding": "borsh"
+          },
+          {
+            "value": "{builder.bumps}",
+            "encoding": "borsh"
+          }
+        ]
+      },
+      "postConditions": [
+        {
+          "invokesOnly": [
+            "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
+            "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+          ]
+        }
+      ]
+    },
+    "whirlpools.swap.fromSol": {
+      "implements": "chewing.glass/token.swap@^2.1",
+      "inputs": [
+        {
+          "name": "pool",
+          "type": "address",
+          "optional": true,
+          "labelKind": "pool",
+          "from": "{reads.route.outputs.pool}"
+        }
+      ],
+      "reads": {
+        "route": "chewing.glass/orca.whirlpools.swap.route@^1",
+        "quote": {
+          "implementation": "chewing.glass/orca.whirlpools.swap.quote@^2",
+          "inputs": {
+            "pool": "{inputs.pool}"
+          }
+        }
+      },
+      "annotations": {
+        "rent": "The owner funds a new wrapped SOL account, and the close returns that rent to the owner in the same transaction. The owner's lamports fall by the amount. The rent cap counts only the output token account, which the rent payer funds."
+      },
+      "applies": [
+        {
+          "value": "{inputs.sell}",
+          "equals": "11111111111111111111111111111111",
+          "message": "the swap does not sell SOL"
+        },
+        {
+          "value": "{inputs.pool}",
+          "present": true,
+          "message": "no Orca pool trades these two tokens"
+        }
+      ],
+      "message": "swap {inputs.amount} SOL from {inputs.owner} for at least {inputs.minOut} of {inputs.buy} in Orca pool {inputs.pool}",
+      "recipe": {
+        "kind": "program",
+        "program": "WhrfN9jPK87HKgvgGpNVwykWTXcwXDAnYtgZZCbSv3U",
+        "accounts": [
+          {
+            "name": "owner",
+            "address": "{inputs.owner}"
+          },
+          {
+            "name": "sell",
+            "address": "{inputs.sell}"
+          },
+          {
+            "name": "buy",
+            "address": "{inputs.buy}"
+          }
+        ],
+        "data": [
+          {
+            "value": "1eeb4ea2605c7ef6",
+            "encoding": "hex"
+          },
+          {
+            "value": "{inputs.amount}",
+            "encoding": "u64le"
+          },
+          {
+            "value": "{inputs.minOut}",
+            "encoding": "u64le"
+          },
+          {
+            "value": "{inputs.pool}",
+            "encoding": "borsh"
+          },
+          {
+            "value": "{builder.bumps}",
+            "encoding": "borsh"
+          }
+        ]
+      },
+      "postConditions": [
+        {
+          "invokesOnly": [
+            "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
+            "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
+            "11111111111111111111111111111111",
+            "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+          ]
+        }
+      ]
+    },
+    "whirlpools.swap.quote": {
+      "implements": "chewing.glass/token.swap.quote@^2",
+      "inputs": [
+        {
+          "name": "pool",
+          "type": "address",
+          "optional": true
+        }
+      ],
+      "annotations": {
+        "endpoint": "The service prices the amount over the pool's tick arrays, the five that the swap's build names, with the route's pricing. The devnet tree points at https://bunker.chewing.glass/api/v1/endpoints/orca/whirlpools/quote."
+      },
+      "applies": [
+        {
+          "value": "{inputs.pool}",
+          "present": true,
+          "message": "no Orca pool is named"
+        },
+        {
+          "account": "{inputs.pool}",
+          "owner": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
+          "message": "the pool is not an Orca Whirlpool"
+        }
+      ],
+      "message": "quote {outputs.minOut} of {inputs.buy} for {inputs.amount} of {inputs.sell} in Orca pool {inputs.pool}, as the service prices it over the pool's ticks, less {inputs.slippageBps} bps",
+      "recipe": {
+        "kind": "remote",
+        "url": "http://127.0.0.1:8790/v1/endpoints/orca/whirlpools/quote",
+        "returns": "outputs"
+      }
+    },
+    "whirlpools.swap.route": {
+      "implements": "chewing.glass/token.swap.route@^1",
+      "annotations": {
+        "endpoint": "The service lists the Whirlpools of the two mints in both orders, prices the amount over each pool's tick arrays, and returns the pool with the most output. The devnet tree points at https://bunker.chewing.glass/api/v1/endpoints/orca/whirlpools/route."
+      },
+      "message": "Orca pool {outputs.pool} for {inputs.amount} of {inputs.sell} to {inputs.buy}, as the service prices it",
+      "recipe": {
+        "kind": "remote",
+        "url": "http://127.0.0.1:8790/v1/endpoints/orca/whirlpools/route",
+        "returns": "outputs"
+      }
+    },
+    "whirlpools.swap.toSol": {
+      "implements": "chewing.glass/token.swap@^2.1",
+      "inputs": [
+        {
+          "name": "pool",
+          "type": "address",
+          "optional": true,
+          "labelKind": "pool",
+          "from": "{reads.route.outputs.pool}"
+        }
+      ],
+      "reads": {
+        "route": "chewing.glass/orca.whirlpools.swap.route@^1",
+        "quote": {
+          "implementation": "chewing.glass/orca.whirlpools.swap.quote@^2",
+          "inputs": {
+            "pool": "{inputs.pool}"
+          }
+        }
+      },
+      "annotations": {
+        "rent": "The owner funds a temporary wrapped SOL account, and the close returns that rent to the owner in the same transaction. The owner's lamports rise by the SOL that the pool pays. The rent payer funds nothing."
+      },
+      "applies": [
+        {
+          "value": "{inputs.buy}",
+          "equals": "11111111111111111111111111111111",
+          "message": "the swap does not buy SOL"
+        },
+        {
+          "value": "{inputs.pool}",
+          "present": true,
+          "message": "no Orca pool trades these two tokens"
+        }
+      ],
+      "message": "swap {inputs.amount} of {inputs.sell} from {inputs.owner} for at least {inputs.minOut} SOL in Orca pool {inputs.pool}",
+      "recipe": {
+        "kind": "program",
+        "program": "WhrfN9jPK87HKgvgGpNVwykWTXcwXDAnYtgZZCbSv3U",
+        "accounts": [
+          {
+            "name": "owner",
+            "address": "{inputs.owner}"
+          },
+          {
+            "name": "sell",
+            "address": "{inputs.sell}"
+          },
+          {
+            "name": "buy",
+            "address": "{inputs.buy}"
+          }
+        ],
+        "data": [
+          {
+            "value": "1eeb4ea2605c7ef6",
+            "encoding": "hex"
+          },
+          {
+            "value": "{inputs.amount}",
+            "encoding": "u64le"
+          },
+          {
+            "value": "{inputs.minOut}",
+            "encoding": "u64le"
+          },
+          {
+            "value": "{inputs.pool}",
+            "encoding": "borsh"
+          },
+          {
+            "value": "{builder.bumps}",
+            "encoding": "borsh"
+          }
+        ]
+      },
+      "postConditions": [
+        {
+          "invokesOnly": [
+            "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
+            "11111111111111111111111111111111",
+            "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+          ]
+        }
+      ]
+    }
+  }
+}

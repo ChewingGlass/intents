@@ -44,6 +44,29 @@ use lower::{join_constants, Lowered, Lowering, Piece};
 pub use shrink::{shrink, ShrinkTarget, Shrunk};
 pub use stub::{stubs, Stub, Stubs, STUB_PREFIX};
 
+/// The order of the keys of an implementation, as the decompiler writes them. Other keys follow.
+const KEY_ORDER: [&str; 19] = [
+    "spec",
+    "kind",
+    "id",
+    "version",
+    "cluster",
+    "index",
+    "annotations",
+    "implements",
+    "inputs",
+    "reads",
+    "applies",
+    "message",
+    "events",
+    "recipe",
+    "landed",
+    "postConditions",
+    "names",
+    "funderSlots",
+    "accountKinds",
+];
+
 /// Keys that the resolver reads. The entry passes every other key to the implementation.
 const RESOLVER_KEYS: [&str; 5] = ["inputs", "accounts", "data", "discriminator", "program"];
 
@@ -450,9 +473,12 @@ fn implementation(
     document.extend(entry.passed.clone());
     document.extend(message.map(|text| ("message".to_owned(), Value::from(text))));
     document.extend(lowered.map(|resolved| ("recipe".to_owned(), resolved.recipe)));
+    let known = KEY_ORDER.iter().filter_map(|key| Some(((*key).to_owned(), document.get(*key)?.clone())));
+    let others = document.iter().filter(|(key, _)| !KEY_ORDER.contains(&key.as_str()));
+    let ordered: Map<String, Value> = known.chain(others.map(|(key, value)| (key.clone(), value.clone()))).collect();
 
     Some(ResolvedDocument {
-        value: Value::Object(document),
+        value: Value::Object(ordered),
         origin: Origin { file: entry.file.clone(), pointer: entry.pointer.clone() },
         written: entry.passed.keys().cloned().collect(),
     })
@@ -478,7 +504,7 @@ fn from_idl(file: &ProgramFile<'_>, entry: &Entry, idl: &Idl, sink: &mut Sink) -
     };
 
     let program = entry.program.clone().unwrap_or_else(|| Value::from(idl.program.clone()));
-    let lowered = Lowering { idl, instruction, entry, sink }.lower()?;
+    let lowered = Lowering { idl, instruction, entry, sink, current: 0 }.lower()?;
 
     Some(Resolved { recipe: recipe(program, lowered), display_text: instruction.message.clone() })
 }

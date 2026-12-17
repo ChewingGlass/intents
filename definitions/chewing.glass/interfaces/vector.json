@@ -1,0 +1,139 @@
+{
+  "organization": "chewing.glass",
+  "interfaces": {
+    "vector.close": {
+      "version": "1.0.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/vector.account.close": [
+            "1.0.0"
+          ]
+        }
+      },
+      "inputs": [
+        {
+          "name": "vector",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "receiver",
+          "type": "address"
+        }
+      ],
+      "outputs": [],
+      "display": "Close Vector account {inputs.vector} and send its lamports to {inputs.receiver}",
+      "postConditions": [],
+      "examples": [
+        {
+          "inputs": {
+            "vector": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+            "receiver": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+          },
+          "sentence": "Close Vector account 9WzD…AWWM and send its lamports to Toke…Q5DA"
+        }
+      ]
+    },
+    "vector.closeNonce": {
+      "version": "1.0.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/vector.account.closeNonce": [
+            "1.0.0"
+          ]
+        }
+      },
+      "inputs": [
+        {
+          "name": "vector",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "nonce",
+          "type": "address"
+        },
+        {
+          "name": "receiver",
+          "type": "address"
+        }
+      ],
+      "outputs": [],
+      "display": "Close Vector nonce {inputs.nonce} and send its lamports to {inputs.receiver}",
+      "postConditions": [],
+      "examples": [
+        {
+          "inputs": {
+            "nonce": "So11111111111111111111111111111111111111112",
+            "receiver": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+          },
+          "sentence": "Close Vector nonce So11…1112 and send its lamports to Toke…Q5DA"
+        }
+      ]
+    },
+    "vector.migrate": {
+      "version": "2.0.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/vector.account.migrate": [
+            "2.0.0"
+          ],
+          "chewing.glass/vector.account.migrateOwn": [
+            "1.0.0"
+          ]
+        }
+      },
+      "inputs": [
+        {
+          "name": "vector",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "verifier",
+          "type": "address"
+        },
+        {
+          "name": "key",
+          "type": "address"
+        },
+        {
+          "name": "scope",
+          "type": "address",
+          "optional": true
+        },
+        {
+          "name": "walletIndex",
+          "type": "u16"
+        }
+      ],
+      "outputs": [],
+      "display": "Migrate Vector account {inputs.vector} to verifier {inputs.verifier}, key {inputs.key} at wallet index {inputs.walletIndex}",
+      "postConditions": [],
+      "examples": [
+        {
+          "inputs": {
+            "vector": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+            "verifier": "Sysvar1nstructions1111111111111111111111111",
+            "key": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+            "scope": "11111111111111111111111111111111",
+            "walletIndex": "2"
+          },
+          "sentence": "Migrate Vector account 9WzD…AWWM to verifier Sysv…1111, key EPjF…Dt1v at wallet index 2"
+        },
+        {
+          "inputs": {
+            "vector": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+            "verifier": "Sysvar1nstructions1111111111111111111111111",
+            "key": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+            "walletIndex": "2"
+          },
+          "sentence": "Migrate Vector account 9WzD…AWWM to verifier Sysv…1111, key EPjF…Dt1v at wallet index 2"
+        }
+      ]
+    }
+  }
+}

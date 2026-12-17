@@ -8,7 +8,7 @@
 use serde_json::{json, Map, Value};
 
 use super::equivalence::planned_instructions;
-use super::idl::{FieldType, Idl, IdlInstruction};
+use super::idl::{AccountDefault, FieldType, Idl, IdlInstruction};
 use super::{camel, resolve_program, ProgramText};
 use crate::catalog::Catalog;
 
@@ -181,7 +181,7 @@ impl Draft {
             let entry = table_entry(table, name).cloned().unwrap_or_default();
 
             if !bound && (differs || account.default.is_none()) {
-                let address = self.rename(entry.get("address").unwrap_or(&Value::Null));
+                let address = fixed_inlined(&self.rename(entry.get("address").unwrap_or(&Value::Null)), instruction);
                 let flag = |key: &str| Value::Bool(entry.get(key).and_then(Value::as_bool).unwrap_or(false));
                 let fields = json!({ "address": address, "writable": flag("writable"), "signer": flag("signer") });
                 self.insert("accounts", &account.name, fields);
@@ -210,6 +210,20 @@ impl Draft {
             Value::Null | Value::Bool(_) | Value::Number(_) => value.clone(),
         }
     }
+}
+
+/// The value with each reference to an account of a fixed address as that address, so an override
+/// never names an account that comes later in the table.
+fn fixed_inlined(value: &Value, instruction: &IdlInstruction) -> Value {
+    let fixed = instruction.accounts.iter().filter_map(|account| match &account.default {
+        Some(AccountDefault::Address(address)) => Some((format!("{{accounts.{}}}", camel(&account.name)), address)),
+        Some(_) | None => None,
+    });
+    let text = value.to_string();
+    let inlined = fixed
+        .fold(text, |text, (reference, address)| text.replace(&format!("\"{reference}\""), &format!("\"{address}\"")));
+
+    serde_json::from_str(&inlined).unwrap_or_else(|_| value.clone())
 }
 
 fn table_entry<'t>(table: &'t [Value], name: &str) -> Option<&'t Value> {

@@ -17,8 +17,8 @@ use intents_compiler::diagnostic::{Code, Diagnostic, Report};
 use intents_compiler::{parse_version, Catalog};
 
 use crate::lint::FileReport;
-use crate::sources::{is_snapshot, Lock, LockedHead};
-use crate::tree::{Definition, Tree};
+use crate::sources::{Lock, LockedHead};
+use crate::tree::{same_value, Definition, Tree};
 
 /// The parts of an implementation that a signer reads or that bind it.
 const IMPLEMENTATION_FACETS: [&str; 5] = ["message", "applies", "postConditions", "implements", "inputs"];
@@ -34,7 +34,7 @@ pub struct Resolved<'t> {
 pub fn resolved(tree: &Tree) -> Vec<Resolved<'_>> {
     tree.definitions
         .iter()
-        .filter(|definition| is_snapshot(&definition.text))
+        .filter(|definition| tree.sourced.contains(&definition.path))
         .filter_map(|definition| {
             let value: Value = serde_json::from_str(&definition.text).ok()?;
             let field = |key: &str| value.get(key).and_then(Value::as_str).map(str::to_owned);
@@ -177,7 +177,7 @@ pub fn stale_reports<'t>(tree: &'t Tree, catalog: &Catalog) -> Vec<FileReport<'t
 
     let differing = documents.iter().filter_map(|document| {
         let snapshot = tree.snapshots.iter().find(|snapshot| snapshot.path == document.definition.path);
-        let current = snapshot.is_some_and(|snapshot| snapshot.text == document.definition.text);
+        let current = snapshot.is_some_and(|snapshot| same_value(&snapshot.text, &document.definition.text));
         (!current).then(|| stale(&document.definition.path, &document.definition.text, "the snapshot is not current"))
     });
     let orphans = tree.snapshots.iter().filter_map(|snapshot| {

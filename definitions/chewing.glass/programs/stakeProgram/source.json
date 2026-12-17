@@ -1,0 +1,12 @@
+{
+  "program": "Stake11111111111111111111111111111111111111",
+  "format": "codama",
+  "fetch": {
+    "url": "https://raw.githubusercontent.com/solana-program/stake/5df06a81c8d4021def9f7771edd350aad8d51269/idl.json"
+  },
+  "sha256": "ac2df8529faed628da7b8c4cd7c6d224cd8797ab7f54d446a189e8290276afad",
+  "tree": {
+    "upgrade": "@codama/upgrade@2.0.0-rc.1",
+    "sha256": "0bf8335af2a7dafd23b5a5ca888369785ea0cc00523df2fa447418f2b88e3b8b"
+  }
+}

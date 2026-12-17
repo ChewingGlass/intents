@@ -36,7 +36,7 @@ pub(crate) const OPERATIONS: [(&str, &str); 11] = [
     ("registry.setApprovalPolicy", "intents.registry.setApprovalPolicy"),
     ("registry.publish", "intents.registry.publish"),
     ("registry.setDefinitionPaused", "intents.registry.setDefinitionPaused"),
-    ("registry.setDefinitionPauseAuthority@2.0.0", "intents.registry.setDefinitionPauseAuthority@2.0.0"),
+    ("registry.setDefinitionPauseAuthority", "intents.registry.setDefinitionPauseAuthority"),
 ];
 
 /// `bpf.program.upgrade` at another version, or under another name.

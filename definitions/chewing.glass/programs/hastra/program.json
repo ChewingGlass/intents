@@ -1,0 +1,855 @@
+{
+  "organization": "chewing.glass",
+  "programName": "hastra",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implementations": {
+    "prime.vault.deposit": {
+      "implements": "chewing.glass/vault.deposit@^1.3",
+      "annotations": {
+        "release": "Hastra v0.0.6, source commit 121e4cc600b976a97faa018359e00bda48113ec2. vault-mint mints wYLDS 1:1 for USDC, so vault-stake stakes the same amount."
+      },
+      "applies": [
+        {
+          "value": "{inputs.vault}",
+          "equals": "3b8X44fLF9ooXaUm3hhSgjpmVs6rZZ3pPoGnGahc3Uu7",
+          "message": "the vault is not Hastra PRIME"
+        },
+        {
+          "value": "{inputs.asset}",
+          "equals": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+          "message": "Hastra PRIME takes only USDC"
+        }
+      ],
+      "message": "deposit {inputs.amount} of {inputs.asset} from {inputs.owner} into Hastra PRIME for at least {inputs.minShares} of {outputs.shareMint}",
+      "recipe": {
+        "kind": "static",
+        "accounts": [
+          {
+            "name": "rentPayer",
+            "address": "{payers.rent}",
+            "writable": true,
+            "signer": true
+          },
+          {
+            "name": "owner",
+            "address": "{inputs.owner}",
+            "signer": true
+          },
+          {
+            "name": "usdc",
+            "address": "{inputs.asset}"
+          },
+          {
+            "name": "wylds",
+            "address": "8fr7WGTVFszfyNWRMXj6fRjZZAnDwmXwEpCrtzmUkdih",
+            "writable": true
+          },
+          {
+            "name": "prime",
+            "address": "{inputs.vault}",
+            "writable": true
+          },
+          {
+            "name": "mintProgram",
+            "address": "9WUyNREiPDMgwMh5Gt81Fd3JpiCKxpjZ5Dpq9Bo1RhMV"
+          },
+          {
+            "name": "stakeProgram",
+            "address": "97V7JsExNC6yFWu5KjK1FLfVkNVvtMpAFL5QkLWKEGxY"
+          },
+          {
+            "name": "systemProgram",
+            "address": "11111111111111111111111111111111"
+          },
+          {
+            "name": "tokenProgram",
+            "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+          },
+          {
+            "name": "mintConfig",
+            "address": {
+              "pda": {
+                "program": "{accounts.mintProgram}",
+                "seeds": [
+                  {
+                    "value": "config",
+                    "encoding": "utf8"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "name": "mintVaultConfig",
+            "address": {
+              "pda": {
+                "program": "{accounts.mintProgram}",
+                "seeds": [
+                  {
+                    "value": "vault_token_account_config",
+                    "encoding": "utf8"
+                  },
+                  {
+                    "value": "{accounts.mintConfig}",
+                    "encoding": "address"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "name": "mintVault",
+            "writable": true,
+            "address": {
+              "read": {
+                "account": "{accounts.mintVaultConfig}",
+                "owner": "9WUyNREiPDMgwMh5Gt81Fd3JpiCKxpjZ5Dpq9Bo1RhMV",
+                "offset": "8"
+              }
+            }
+          },
+          {
+            "name": "mintAuthority",
+            "address": {
+              "pda": {
+                "program": "{accounts.mintProgram}",
+                "seeds": [
+                  {
+                    "value": "mint_authority",
+                    "encoding": "utf8"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "name": "stakeConfig",
+            "address": {
+              "pda": {
+                "program": "{accounts.stakeProgram}",
+                "seeds": [
+                  {
+                    "value": "stake_config",
+                    "encoding": "utf8"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "name": "stakeVaultConfig",
+            "address": {
+              "pda": {
+                "program": "{accounts.stakeProgram}",
+                "seeds": [
+                  {
+                    "value": "stake_vault_token_account_config",
+                    "encoding": "utf8"
+                  },
+                  {
+                    "value": "{accounts.stakeConfig}",
+                    "encoding": "address"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "name": "stakeVault",
+            "writable": true,
+            "address": {
+              "read": {
+                "account": "{accounts.stakeVaultConfig}",
+                "owner": "97V7JsExNC6yFWu5KjK1FLfVkNVvtMpAFL5QkLWKEGxY",
+                "offset": "8"
+              }
+            }
+          },
+          {
+            "name": "stakeVaultAuthority",
+            "address": {
+              "pda": {
+                "program": "{accounts.stakeProgram}",
+                "seeds": [
+                  {
+                    "value": "vault_authority",
+                    "encoding": "utf8"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "name": "stakeMintAuthority",
+            "address": {
+              "pda": {
+                "program": "{accounts.stakeProgram}",
+                "seeds": [
+                  {
+                    "value": "mint_authority",
+                    "encoding": "utf8"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "name": "stakePriceConfig",
+            "address": {
+              "pda": {
+                "program": "{accounts.stakeProgram}",
+                "seeds": [
+                  {
+                    "value": "stake_price_config",
+                    "encoding": "utf8"
+                  },
+                  {
+                    "value": "{accounts.stakeConfig}",
+                    "encoding": "address"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "name": "ownerUsdc",
+            "writable": true,
+            "address": {
+              "ata": {
+                "owner": "{inputs.owner}",
+                "mint": "{accounts.usdc}",
+                "tokenProgram": "{accounts.tokenProgram}"
+              }
+            }
+          },
+          {
+            "name": "ownerWylds",
+            "writable": true,
+            "address": {
+              "ata": {
+                "owner": "{inputs.owner}",
+                "mint": "{accounts.wylds}",
+                "tokenProgram": "{accounts.tokenProgram}"
+              }
+            }
+          },
+          {
+            "name": "ownerPrime",
+            "writable": true,
+            "address": {
+              "ata": {
+                "owner": "{inputs.owner}",
+                "mint": "{accounts.prime}",
+                "tokenProgram": "{accounts.tokenProgram}"
+              }
+            }
+          }
+        ],
+        "instructions": [
+          {
+            "program": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
+            "accounts": [
+              "rentPayer",
+              "ownerWylds",
+              "owner",
+              "wylds",
+              "systemProgram",
+              "tokenProgram"
+            ],
+            "data": [
+              {
+                "value": "01",
+                "encoding": "hex"
+              }
+            ]
+          },
+          {
+            "program": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
+            "accounts": [
+              "rentPayer",
+              "ownerPrime",
+              "owner",
+              "prime",
+              "systemProgram",
+              "tokenProgram"
+            ],
+            "data": [
+              {
+                "value": "01",
+                "encoding": "hex"
+              }
+            ]
+          },
+          {
+            "program": "9WUyNREiPDMgwMh5Gt81Fd3JpiCKxpjZ5Dpq9Bo1RhMV",
+            "accounts": [
+              "mintConfig",
+              "mintVaultConfig",
+              "mintVault",
+              "wylds",
+              "mintAuthority",
+              "owner",
+              "ownerUsdc",
+              "ownerWylds",
+              "tokenProgram"
+            ],
+            "data": [
+              {
+                "value": "f223c68952e1f2b6",
+                "encoding": "hex"
+              },
+              {
+                "value": "{inputs.amount}",
+                "encoding": "u64le"
+              }
+            ]
+          },
+          {
+            "program": "97V7JsExNC6yFWu5KjK1FLfVkNVvtMpAFL5QkLWKEGxY",
+            "accounts": [
+              "stakeConfig",
+              "stakeVaultConfig",
+              "stakeVault",
+              "stakeVaultAuthority",
+              "prime",
+              "wylds",
+              "stakeMintAuthority",
+              "owner",
+              "ownerWylds",
+              "ownerPrime",
+              "stakePriceConfig",
+              "tokenProgram"
+            ],
+            "data": [
+              {
+                "value": "f223c68952e1f2b6",
+                "encoding": "hex"
+              },
+              {
+                "value": "{inputs.amount}",
+                "encoding": "u64le"
+              }
+            ]
+          }
+        ],
+        "outputs": {
+          "shareMint": "prime"
+        }
+      },
+      "postConditions": [
+        {
+          "invokesOnly": [
+            "9WUyNREiPDMgwMh5Gt81Fd3JpiCKxpjZ5Dpq9Bo1RhMV",
+            "97V7JsExNC6yFWu5KjK1FLfVkNVvtMpAFL5QkLWKEGxY",
+            "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+          ]
+        }
+      ]
+    },
+    "prime.vault.withdraw": {
+      "implements": "chewing.glass/vault.withdraw@^1.4",
+      "annotations": {
+        "release": "Hastra v0.0.6, source commit 121e4cc600b976a97faa018359e00bda48113ec2.",
+        "legacyTicket": "vault-stake takes an optional legacy ticket. The program address in its place means none, as Anchor reads it."
+      },
+      "applies": [
+        {
+          "value": "{inputs.vault}",
+          "equals": "3b8X44fLF9ooXaUm3hhSgjpmVs6rZZ3pPoGnGahc3Uu7",
+          "message": "the vault is not Hastra PRIME"
+        },
+        {
+          "value": "{inputs.asset}",
+          "equals": "8fr7WGTVFszfyNWRMXj6fRjZZAnDwmXwEpCrtzmUkdih",
+          "message": "Hastra PRIME pays only wYLDS"
+        }
+      ],
+      "message": "unstake {inputs.shares} of {outputs.shareMint} from Hastra to {inputs.owner} for at least {inputs.minAmount} of {inputs.asset}",
+      "recipe": {
+        "kind": "static",
+        "accounts": [
+          {
+            "name": "rentPayer",
+            "address": "{payers.rent}",
+            "writable": true,
+            "signer": true
+          },
+          {
+            "name": "owner",
+            "address": "{inputs.owner}",
+            "signer": true,
+            "writable": true
+          },
+          {
+            "name": "wylds",
+            "address": "8fr7WGTVFszfyNWRMXj6fRjZZAnDwmXwEpCrtzmUkdih",
+            "writable": true
+          },
+          {
+            "name": "prime",
+            "address": "{inputs.vault}",
+            "writable": true
+          },
+          {
+            "name": "stakeProgram",
+            "address": "97V7JsExNC6yFWu5KjK1FLfVkNVvtMpAFL5QkLWKEGxY"
+          },
+          {
+            "name": "systemProgram",
+            "address": "11111111111111111111111111111111"
+          },
+          {
+            "name": "tokenProgram",
+            "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+          },
+          {
+            "name": "stakeConfig",
+            "address": {
+              "pda": {
+                "program": "{accounts.stakeProgram}",
+                "seeds": [
+                  {
+                    "value": "stake_config",
+                    "encoding": "utf8"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "name": "stakeVaultConfig",
+            "address": {
+              "pda": {
+                "program": "{accounts.stakeProgram}",
+                "seeds": [
+                  {
+                    "value": "stake_vault_token_account_config",
+                    "encoding": "utf8"
+                  },
+                  {
+                    "value": "{accounts.stakeConfig}",
+                    "encoding": "address"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "name": "stakeVault",
+            "writable": true,
+            "address": {
+              "read": {
+                "account": "{accounts.stakeVaultConfig}",
+                "owner": "97V7JsExNC6yFWu5KjK1FLfVkNVvtMpAFL5QkLWKEGxY",
+                "offset": "8"
+              }
+            }
+          },
+          {
+            "name": "stakeVaultAuthority",
+            "address": {
+              "pda": {
+                "program": "{accounts.stakeProgram}",
+                "seeds": [
+                  {
+                    "value": "vault_authority",
+                    "encoding": "utf8"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "name": "stakePriceConfig",
+            "address": {
+              "pda": {
+                "program": "{accounts.stakeProgram}",
+                "seeds": [
+                  {
+                    "value": "stake_price_config",
+                    "encoding": "utf8"
+                  },
+                  {
+                    "value": "{accounts.stakeConfig}",
+                    "encoding": "address"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "name": "ownerWylds",
+            "writable": true,
+            "address": {
+              "ata": {
+                "owner": "{inputs.owner}",
+                "mint": "{accounts.wylds}",
+                "tokenProgram": "{accounts.tokenProgram}"
+              }
+            }
+          },
+          {
+            "name": "ownerPrime",
+            "writable": true,
+            "address": {
+              "ata": {
+                "owner": "{inputs.owner}",
+                "mint": "{accounts.prime}",
+                "tokenProgram": "{accounts.tokenProgram}"
+              }
+            }
+          }
+        ],
+        "instructions": [
+          {
+            "program": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
+            "accounts": [
+              "rentPayer",
+              "ownerWylds",
+              "owner",
+              "wylds",
+              "systemProgram",
+              "tokenProgram"
+            ],
+            "data": [
+              {
+                "value": "01",
+                "encoding": "hex"
+              }
+            ]
+          },
+          {
+            "program": "97V7JsExNC6yFWu5KjK1FLfVkNVvtMpAFL5QkLWKEGxY",
+            "accounts": [
+              "stakeConfig",
+              "stakeVaultConfig",
+              "stakeVault",
+              "stakeVaultAuthority",
+              "owner",
+              "stakeProgram",
+              "ownerWylds",
+              "ownerPrime",
+              "prime",
+              "wylds",
+              "stakePriceConfig",
+              "tokenProgram"
+            ],
+            "data": [
+              {
+                "value": "b80c569546c461e1",
+                "encoding": "hex"
+              },
+              {
+                "value": "{inputs.shares}",
+                "encoding": "u64le"
+              }
+            ]
+          }
+        ],
+        "outputs": {
+          "shareMint": "prime"
+        }
+      },
+      "postConditions": [
+        {
+          "invokesOnly": [
+            "97V7JsExNC6yFWu5KjK1FLfVkNVvtMpAFL5QkLWKEGxY",
+            "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+          ]
+        }
+      ]
+    },
+    "wylds.vault.cancelRequest": {
+      "implements": "chewing.glass/vault.cancelRequest@^1.2",
+      "annotations": {
+        "release": "Hastra v0.0.6, source commit 121e4cc600b976a97faa018359e00bda48113ec2."
+      },
+      "applies": [
+        {
+          "value": "{inputs.vault}",
+          "equals": "8fr7WGTVFszfyNWRMXj6fRjZZAnDwmXwEpCrtzmUkdih",
+          "message": "the vault is not wYLDS"
+        }
+      ],
+      "message": "cancel Hastra redemption request {outputs.request} of {inputs.owner} at {inputs.vault}, which returns its rent",
+      "recipe": {
+        "kind": "static",
+        "accounts": [
+          {
+            "name": "owner",
+            "address": "{inputs.owner}",
+            "writable": true,
+            "signer": true
+          },
+          {
+            "name": "wylds",
+            "address": "8fr7WGTVFszfyNWRMXj6fRjZZAnDwmXwEpCrtzmUkdih"
+          },
+          {
+            "name": "mintProgram",
+            "address": "9WUyNREiPDMgwMh5Gt81Fd3JpiCKxpjZ5Dpq9Bo1RhMV"
+          },
+          {
+            "name": "tokenProgram",
+            "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+          },
+          {
+            "name": "mintConfig",
+            "address": {
+              "pda": {
+                "program": "{accounts.mintProgram}",
+                "seeds": [
+                  {
+                    "value": "config",
+                    "encoding": "utf8"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "name": "redeemVaultAuthority",
+            "address": {
+              "pda": {
+                "program": "{accounts.mintProgram}",
+                "seeds": [
+                  {
+                    "value": "redeem_vault_authority",
+                    "encoding": "utf8"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "name": "request",
+            "writable": true,
+            "address": {
+              "pda": {
+                "program": "{accounts.mintProgram}",
+                "seeds": [
+                  {
+                    "value": "redemption_request",
+                    "encoding": "utf8"
+                  },
+                  {
+                    "value": "{inputs.owner}",
+                    "encoding": "address"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "name": "ownerWylds",
+            "writable": true,
+            "address": {
+              "ata": {
+                "owner": "{inputs.owner}",
+                "mint": "{accounts.wylds}",
+                "tokenProgram": "{accounts.tokenProgram}"
+              }
+            }
+          }
+        ],
+        "instructions": [
+          {
+            "program": "9WUyNREiPDMgwMh5Gt81Fd3JpiCKxpjZ5Dpq9Bo1RhMV",
+            "accounts": [
+              "owner",
+              "ownerWylds",
+              "request",
+              "redeemVaultAuthority",
+              "mintConfig",
+              "tokenProgram"
+            ],
+            "data": [
+              {
+                "value": "6f4ce83227af30f2",
+                "encoding": "hex"
+              }
+            ]
+          }
+        ],
+        "outputs": {
+          "escrowMint": "wylds",
+          "request": "request"
+        }
+      },
+      "postConditions": [
+        {
+          "invokesOnly": [
+            "9WUyNREiPDMgwMh5Gt81Fd3JpiCKxpjZ5Dpq9Bo1RhMV"
+          ]
+        }
+      ]
+    },
+    "wylds.vault.redemption": {
+      "implements": "chewing.glass/vault.redemption@^1",
+      "annotations": {
+        "release": "Hastra v0.0.6, source commit 121e4cc600b976a97faa018359e00bda48113ec2. A request escrows wYLDS itself and pays USDC."
+      },
+      "applies": [
+        {
+          "value": "{inputs.vault}",
+          "equals": "8fr7WGTVFszfyNWRMXj6fRjZZAnDwmXwEpCrtzmUkdih",
+          "message": "the vault is not wYLDS"
+        }
+      ],
+      "message": "a redemption request of Hastra vault {inputs.vault} escrows {outputs.escrowMint} and pays {outputs.payoutMint}",
+      "recipe": {
+        "kind": "read",
+        "accounts": [],
+        "outputs": {
+          "escrowMint": "8fr7WGTVFszfyNWRMXj6fRjZZAnDwmXwEpCrtzmUkdih",
+          "payoutMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+        }
+      }
+    },
+    "wylds.vault.requestWithdrawal": {
+      "implements": "chewing.glass/vault.requestWithdrawal@^1.2",
+      "reads": {
+        "redemption": "chewing.glass/hastra.wylds.vault.redemption@^1"
+      },
+      "annotations": {
+        "release": "Hastra v0.0.6, source commit 121e4cc600b976a97faa018359e00bda48113ec2.",
+        "rent": "request_redeem makes the owner pay the request account's rent, so the plan names the owner as the rent payer."
+      },
+      "applies": [
+        {
+          "value": "{inputs.vault}",
+          "equals": "8fr7WGTVFszfyNWRMXj6fRjZZAnDwmXwEpCrtzmUkdih",
+          "message": "the vault is not wYLDS"
+        },
+        {
+          "value": "{inputs.asset}",
+          "equals": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+          "message": "wYLDS pays only USDC"
+        }
+      ],
+      "message": "request Hastra redemption of {inputs.amount} of {outputs.escrowMint} from {inputs.owner} for {inputs.asset} at par, in request {outputs.request}; Hastra pays later, with no deadline, and owner can cancel until then",
+      "recipe": {
+        "kind": "static",
+        "accounts": [
+          {
+            "name": "owner",
+            "address": "{inputs.owner}",
+            "writable": true,
+            "signer": true
+          },
+          {
+            "name": "wylds",
+            "address": "8fr7WGTVFszfyNWRMXj6fRjZZAnDwmXwEpCrtzmUkdih"
+          },
+          {
+            "name": "mintProgram",
+            "address": "9WUyNREiPDMgwMh5Gt81Fd3JpiCKxpjZ5Dpq9Bo1RhMV"
+          },
+          {
+            "name": "systemProgram",
+            "address": "11111111111111111111111111111111"
+          },
+          {
+            "name": "tokenProgram",
+            "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+          },
+          {
+            "name": "mintConfig",
+            "address": {
+              "pda": {
+                "program": "{accounts.mintProgram}",
+                "seeds": [
+                  {
+                    "value": "config",
+                    "encoding": "utf8"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "name": "redeemVaultAuthority",
+            "address": {
+              "pda": {
+                "program": "{accounts.mintProgram}",
+                "seeds": [
+                  {
+                    "value": "redeem_vault_authority",
+                    "encoding": "utf8"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "name": "request",
+            "writable": true,
+            "address": {
+              "pda": {
+                "program": "{accounts.mintProgram}",
+                "seeds": [
+                  {
+                    "value": "redemption_request",
+                    "encoding": "utf8"
+                  },
+                  {
+                    "value": "{inputs.owner}",
+                    "encoding": "address"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "name": "ownerWylds",
+            "writable": true,
+            "address": {
+              "ata": {
+                "owner": "{inputs.owner}",
+                "mint": "{accounts.wylds}",
+                "tokenProgram": "{accounts.tokenProgram}"
+              }
+            }
+          }
+        ],
+        "instructions": [
+          {
+            "program": "9WUyNREiPDMgwMh5Gt81Fd3JpiCKxpjZ5Dpq9Bo1RhMV",
+            "accounts": [
+              "owner",
+              "ownerWylds",
+              "request",
+              "redeemVaultAuthority",
+              "wylds",
+              "mintConfig",
+              "systemProgram",
+              "tokenProgram"
+            ],
+            "data": [
+              {
+                "value": "69312c26cff121ad",
+                "encoding": "hex"
+              },
+              {
+                "value": "{inputs.amount}",
+                "encoding": "u64le"
+              }
+            ]
+          }
+        ],
+        "outputs": {
+          "escrowMint": "wylds",
+          "escrowDelegate": "redeemVaultAuthority",
+          "request": "request"
+        }
+      },
+      "postConditions": [
+        {
+          "invokesOnly": [
+            "9WUyNREiPDMgwMh5Gt81Fd3JpiCKxpjZ5Dpq9Bo1RhMV"
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -7,7 +7,7 @@ use std::path::Path;
 
 use serde_json::{json, Value};
 
-use super::{resolve_program, ProgramText};
+use super::{planned_instructions, resolve_program, ProgramText};
 use crate::catalog::definition_texts;
 use crate::diagnostic::Code;
 use crate::test_support::publishers;
@@ -71,20 +71,25 @@ fn vector_close_and_close_nonce_compile_to_todays_bytes() {
 
 #[test]
 fn registry_set_definition_pause_authority_and_set_admin_compile_to_todays_bytes() {
-    let documents = ["intents/registry/setDefinitionPauseAuthority/2.0.0.json", "intents/registry/setAdmin.json"];
+    let documents = ["intents/registry/setDefinitionPauseAuthority.json", "intents/registry/setAdmin.json"];
 
     assert_both_forms("registry", "registry", &documents);
 }
 
-/// Today's Pump file names its accounts by hand, orders its table by kind, and names the program
-/// through `{accounts.pump}` where the IDL gives a constant. The shortcut form takes the IDL's order
-/// and values, so it compiles to a different document.
+/// The Pump snapshot is the short form that the migration wrote from Pump's upstream IDL. The
+/// explicit fixture, today's hand-written file, and the shortcut fixture plan its instructions.
 #[test]
-fn pump_sell_explicit_compiles_to_todays_bytes_and_the_shortcut_compiles() {
-    let expected = today("pumpFun/curve/swap/sell.json");
+fn pump_sell_explicit_and_shortcut_plan_the_instructions_of_the_snapshot() {
+    let snapshot: Value =
+        serde_json::from_str(&read("definitions/chewing.glass/implementations/pumpFun/curve/swap/sell.json")).unwrap();
+    let idl = read("fixtures/idl/pump.json");
 
-    assert_eq!(resolved("pump.explicit", None), std::slice::from_ref(&expected));
-    assert_ne!(resolved("pump.shortcut", Some("pump")), [expected]);
+    for (program, idl) in [("pump.explicit", None), ("pump.shortcut", Some(idl.as_str()))] {
+        let text = read(&format!("fixtures/programs/{program}.json"));
+        let documents = resolve_program(ProgramText { text: &text, path: None }, idl, &catalog()).unwrap();
+
+        assert_eq!(planned_instructions(&documents[0].value), planned_instructions(&snapshot), "{program}");
+    }
 }
 
 fn shortcut(program: &str, edit: impl Fn(&mut Value)) -> Value {

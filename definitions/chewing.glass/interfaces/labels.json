@@ -1,0 +1,118 @@
+{
+  "organization": "chewing.glass",
+  "interfaces": {
+    "labels.add": {
+      "version": "1.2.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/intents.labels.add": [
+            "1.1.3"
+          ]
+        }
+      },
+      "inputs": [
+        {
+          "name": "owner",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "addresses",
+          "type": {
+            "array": "address"
+          }
+        },
+        {
+          "name": "labels",
+          "type": {
+            "array": "string"
+          }
+        },
+        {
+          "name": "kinds",
+          "type": {
+            "array": "string"
+          },
+          "default": [
+            "wallet"
+          ]
+        }
+      ],
+      "outputs": [],
+      "display": "Label {inputs.addresses} as {inputs.labels}",
+      "keywords": [
+        "name",
+        "contact",
+        "save address"
+      ],
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.owner}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "addresses": [
+              "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"
+            ],
+            "labels": [
+              "Alice"
+            ]
+          },
+          "sentence": "Label 9WzD…AWWM as Alice"
+        }
+      ]
+    },
+    "labels.remove": {
+      "version": "1.2.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/intents.labels.remove": [
+            "1.1.1"
+          ]
+        }
+      },
+      "inputs": [
+        {
+          "name": "owner",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "addresses",
+          "type": {
+            "array": "address"
+          }
+        }
+      ],
+      "outputs": [],
+      "display": "Forget {inputs.addresses}",
+      "keywords": [
+        "unlabel",
+        "delete contact"
+      ],
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.owner}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "addresses": [
+              "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"
+            ]
+          },
+          "sentence": "Forget 9WzD…AWWM"
+        }
+      ]
+    }
+  }
+}

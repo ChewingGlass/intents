@@ -1,0 +1,730 @@
+{
+  "organization": "chewing.glass",
+  "interfaces": {
+    "vault.cancelRequest": {
+      "version": "1.2.0",
+      "suggestions": "chewing.glass/assets",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/hastra.wylds.vault.cancelRequest": [
+            "1.0.4"
+          ]
+        }
+      },
+      "inputs": [
+        {
+          "name": "owner",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "vault",
+          "type": "address",
+          "labelKind": "vault"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "escrowMint",
+          "type": "mint"
+        },
+        {
+          "name": "request",
+          "type": "address"
+        }
+      ],
+      "display": "Cancel withdrawal request {outputs.request} of {inputs.vault}",
+      "postConditions": [
+        {
+          "noDelegate": {
+            "from": "{inputs.owner}",
+            "mint": "{outputs.escrowMint}"
+          }
+        },
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.owner}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "vault": "Kamino Lend USDC"
+          },
+          "outputs": {
+            "request": "CSifu3kDAzyFX9iVh7SytZa9qLnT9YmKs1b46KsHhTC9"
+          },
+          "sentence": "Cancel withdrawal request CSif…hTC9 of Kamino Lend USDC"
+        }
+      ]
+    },
+    "vault.deposit": {
+      "version": "1.3.0",
+      "suggestions": "chewing.glass/assets",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/jupiter.lend.vault.deposit": [
+            "1.0.4"
+          ],
+          "chewing.glass/kamino.vault.deposit": [
+            "1.0.4"
+          ],
+          "chewing.glass/kamino.lend.vault.deposit": [
+            "1.3.2"
+          ],
+          "chewing.glass/kamino.lend.vault.deposit.sol": [
+            "1.3.2"
+          ],
+          "chewing.glass/ondo.usdy.vault.deposit": [
+            "1.0.4"
+          ],
+          "chewing.glass/hastra.prime.vault.deposit": [
+            "1.0.4"
+          ]
+        }
+      },
+      "reads": [
+        {
+          "name": "quote",
+          "interface": "chewing.glass/vault.deposit.quote@^1",
+          "inputs": {
+            "vault": "{inputs.vault}",
+            "asset": "{inputs.asset}",
+            "amount": "{inputs.amount}"
+          }
+        }
+      ],
+      "unranked": "The vault names the one implementation that applies, so no two routes compete.",
+      "inputs": [
+        {
+          "name": "owner",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "vault",
+          "type": "address",
+          "labelKind": "vault"
+        },
+        {
+          "name": "asset",
+          "type": "mint",
+          "labelKind": "mint"
+        },
+        {
+          "name": "amount",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{inputs.asset}"
+            }
+          }
+        },
+        {
+          "name": "minShares",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{outputs.shareMint}"
+            }
+          },
+          "from": "{reads.quote.outputs.minShares}"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "shareMint",
+          "type": "mint"
+        }
+      ],
+      "landedOutputs": [
+        {
+          "name": "sharesMinted",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{outputs.shareMint}"
+            }
+          }
+        },
+        {
+          "name": "assetsDeposited",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{inputs.asset}"
+            }
+          }
+        }
+      ],
+      "display": "Deposit {inputs.amount} {inputs.asset} into {inputs.vault}",
+      "keywords": [
+        "earn",
+        "lend",
+        "yield",
+        "save"
+      ],
+      "postConditions": [
+        {
+          "outflow": {
+            "from": "{inputs.owner}",
+            "mint": "{inputs.asset}",
+            "max": "{inputs.amount}"
+          }
+        },
+        {
+          "inflow": {
+            "to": "{inputs.owner}",
+            "mint": "{outputs.shareMint}",
+            "min": "{inputs.minShares}"
+          }
+        },
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.owner}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "vault": "Kamino Lend USDC",
+            "asset": "USDC",
+            "amount": "10",
+            "minShares": "9.5"
+          },
+          "outputs": {
+            "shareMint": "Kamino USDC shares"
+          },
+          "sentence": "Deposit 10 USDC into Kamino Lend USDC"
+        }
+      ]
+    },
+    "vault.deposit.quote": {
+      "version": "1.0.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/kamino.lend.vault.deposit.quote": [
+            "1.1.2"
+          ]
+        }
+      },
+      "read": true,
+      "inputs": [
+        {
+          "name": "vault",
+          "type": "address"
+        },
+        {
+          "name": "asset",
+          "type": "mint"
+        },
+        {
+          "name": "amount",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{inputs.asset}"
+            }
+          }
+        },
+        {
+          "name": "slippageBps",
+          "type": "u16",
+          "default": "100"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "minShares",
+          "type": "u64"
+        },
+        {
+          "name": "shareMint",
+          "type": "mint"
+        }
+      ],
+      "display": "Quote deposit of {inputs.amount} {inputs.asset} into {inputs.vault}",
+      "postConditions": []
+    },
+    "vault.list": {
+      "version": "1.0.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/kamino.vault.list": [
+            "1.0.1"
+          ]
+        }
+      },
+      "read": true,
+      "inputs": [
+        {
+          "name": "asset",
+          "type": "mint"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "vaults",
+          "type": {
+            "array": "address"
+          }
+        }
+      ],
+      "display": "Vaults of {inputs.asset}",
+      "postConditions": []
+    },
+    "vault.position": {
+      "version": "1.2.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/kamino.vault.position": [
+            "1.0.3"
+          ],
+          "chewing.glass/kamino.lend.vault.position": [
+            "1.0.3"
+          ]
+        }
+      },
+      "read": true,
+      "suggestions": "chewing.glass/assets",
+      "inputs": [
+        {
+          "name": "owner",
+          "type": "address"
+        },
+        {
+          "name": "vault",
+          "type": "address",
+          "labelKind": "vault"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "shares",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{outputs.shareMint}"
+            }
+          }
+        },
+        {
+          "name": "assets",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{outputs.asset}"
+            }
+          }
+        },
+        {
+          "name": "shareMint",
+          "type": "mint",
+          "labelKind": "position"
+        },
+        {
+          "name": "asset",
+          "type": "mint"
+        }
+      ],
+      "display": "Position of {inputs.owner} in vault {inputs.vault}",
+      "postConditions": []
+    },
+    "vault.redemption": {
+      "version": "1.0.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/hastra.wylds.vault.redemption": [
+            "1.0.0"
+          ]
+        }
+      },
+      "read": true,
+      "suggestions": "chewing.glass/assets",
+      "inputs": [
+        {
+          "name": "vault",
+          "type": "address",
+          "labelKind": "vault"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "escrowMint",
+          "type": "mint"
+        },
+        {
+          "name": "payoutMint",
+          "type": "mint"
+        }
+      ],
+      "display": "Redemption terms of vault {inputs.vault}",
+      "postConditions": []
+    },
+    "vault.requestDeposit": {
+      "version": "1.2.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/testProvider.vault.requestDeposit": [
+            "1.0.4"
+          ]
+        }
+      },
+      "suggestions": "chewing.glass/assets",
+      "inputs": [
+        {
+          "name": "owner",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "vault",
+          "type": "address",
+          "labelKind": "vault"
+        },
+        {
+          "name": "asset",
+          "type": "mint",
+          "labelKind": "mint"
+        },
+        {
+          "name": "amount",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{inputs.asset}"
+            }
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "shareMint",
+          "type": "mint"
+        }
+      ],
+      "display": "Request deposit of {inputs.amount} {inputs.asset} into {inputs.vault}, paid later in {outputs.shareMint}",
+      "postConditions": [
+        {
+          "outflow": {
+            "from": "{inputs.owner}",
+            "mint": "{inputs.asset}",
+            "max": "{inputs.amount}"
+          }
+        },
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.owner}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "vault": "Kamino Lend USDC",
+            "asset": "USDC",
+            "amount": "10"
+          },
+          "outputs": {
+            "shareMint": "Kamino USDC shares"
+          },
+          "sentence": "Request deposit of 10 USDC into Kamino Lend USDC, paid later in Kamino USDC shares"
+        }
+      ]
+    },
+    "vault.requestWithdrawal": {
+      "version": "1.2.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/hastra.wylds.vault.requestWithdrawal": [
+            "1.0.4"
+          ]
+        }
+      },
+      "suggestions": "chewing.glass/assets",
+      "reads": [
+        {
+          "name": "redemption",
+          "interface": "chewing.glass/vault.redemption@^1",
+          "inputs": {
+            "vault": "{inputs.vault}"
+          }
+        }
+      ],
+      "inputs": [
+        {
+          "name": "owner",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "vault",
+          "type": "address",
+          "labelKind": "vault"
+        },
+        {
+          "name": "asset",
+          "type": "mint",
+          "labelKind": "mint",
+          "from": "{reads.redemption.outputs.payoutMint}"
+        },
+        {
+          "name": "amount",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{outputs.escrowMint}"
+            }
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "escrowMint",
+          "type": "mint"
+        },
+        {
+          "name": "escrowDelegate",
+          "type": "address"
+        },
+        {
+          "name": "request",
+          "type": "address"
+        }
+      ],
+      "display": "Request withdrawal of {inputs.amount} {outputs.escrowMint} from {inputs.vault}, paid later in {inputs.asset}",
+      "postConditions": [
+        {
+          "delegates": {
+            "from": "{inputs.owner}",
+            "mint": "{outputs.escrowMint}",
+            "to": "{outputs.escrowDelegate}",
+            "max": "{inputs.amount}"
+          }
+        },
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.owner}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "vault": "Kamino Lend USDC",
+            "asset": "USDC",
+            "amount": "5"
+          },
+          "outputs": {
+            "escrowMint": "Kamino USDC shares"
+          },
+          "sentence": "Request withdrawal of 5 Kamino USDC shares from Kamino Lend USDC, paid later in USDC"
+        }
+      ]
+    },
+    "vault.withdraw": {
+      "version": "1.4.0",
+      "suggestions": "chewing.glass/assets",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/jupiter.lend.vault.withdraw": [
+            "1.0.5"
+          ],
+          "chewing.glass/kamino.vault.withdraw": [
+            "1.0.5"
+          ],
+          "chewing.glass/kamino.lend.vault.withdraw": [
+            "1.3.3"
+          ],
+          "chewing.glass/kamino.lend.vault.withdraw.sol": [
+            "1.4.3"
+          ],
+          "chewing.glass/ondo.usdy.vault.withdraw": [
+            "1.0.5"
+          ],
+          "chewing.glass/hastra.prime.vault.withdraw": [
+            "1.0.5"
+          ]
+        }
+      },
+      "reads": [
+        {
+          "name": "position",
+          "interface": "chewing.glass/vault.position@^1",
+          "inputs": {
+            "owner": "{inputs.owner}",
+            "vault": "{inputs.vault}"
+          }
+        },
+        {
+          "name": "quote",
+          "interface": "chewing.glass/vault.withdraw.quote@^1",
+          "inputs": {
+            "vault": "{inputs.vault}",
+            "asset": "{inputs.asset}",
+            "shares": "{inputs.shares}"
+          }
+        }
+      ],
+      "unranked": "The vault names the one implementation that applies, so no two routes compete.",
+      "inputs": [
+        {
+          "name": "owner",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "vault",
+          "type": "address",
+          "labelKind": "vault"
+        },
+        {
+          "name": "asset",
+          "type": "mint",
+          "labelKind": "mint",
+          "from": "{reads.position.outputs.asset}"
+        },
+        {
+          "name": "shares",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{outputs.shareMint}"
+            }
+          }
+        },
+        {
+          "name": "minAmount",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{inputs.asset}"
+            }
+          },
+          "from": "{reads.quote.outputs.minAmount}"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "shareMint",
+          "type": "mint"
+        }
+      ],
+      "landedOutputs": [
+        {
+          "name": "sharesBurned",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{outputs.shareMint}"
+            }
+          }
+        },
+        {
+          "name": "assetsPaid",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{inputs.asset}"
+            }
+          }
+        }
+      ],
+      "display": "Withdraw {inputs.shares} shares from {inputs.vault} for at least {inputs.minAmount} {inputs.asset}",
+      "keywords": [
+        "redeem",
+        "unlend"
+      ],
+      "postConditions": [
+        {
+          "outflow": {
+            "from": "{inputs.owner}",
+            "mint": "{outputs.shareMint}",
+            "max": "{inputs.shares}"
+          }
+        },
+        {
+          "inflow": {
+            "to": "{inputs.owner}",
+            "mint": "{inputs.asset}",
+            "min": "{inputs.minAmount}"
+          }
+        },
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.owner}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "vault": "Kamino Lend USDC",
+            "asset": "USDC",
+            "shares": "5",
+            "minAmount": "5.1"
+          },
+          "outputs": {
+            "shareMint": "Kamino USDC shares"
+          },
+          "sentence": "Withdraw 5 shares from Kamino Lend USDC for at least 5.1 USDC"
+        }
+      ]
+    },
+    "vault.withdraw.quote": {
+      "version": "1.0.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/kamino.lend.vault.withdraw.quote": [
+            "1.1.2"
+          ]
+        }
+      },
+      "read": true,
+      "inputs": [
+        {
+          "name": "vault",
+          "type": "address"
+        },
+        {
+          "name": "asset",
+          "type": "mint"
+        },
+        {
+          "name": "shares",
+          "type": "u64"
+        },
+        {
+          "name": "slippageBps",
+          "type": "u16",
+          "default": "100"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "minAmount",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{inputs.asset}"
+            }
+          }
+        }
+      ],
+      "display": "Quote withdrawal of {inputs.shares} shares from {inputs.vault} in {inputs.asset}",
+      "postConditions": []
+    }
+  }
+}

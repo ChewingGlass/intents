@@ -1,0 +1,3956 @@
+{
+  "address": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
+  "metadata": {
+    "name": "registry",
+    "version": "0.1.0",
+    "spec": "0.1.0",
+    "description": "The intents registry: organizations, interfaces, implementations, their versions and approvals, and the intent checks"
+  },
+  "instructions": [
+    {
+      "name": "add_labels",
+      "discriminator": [
+        136,
+        13,
+        202,
+        150,
+        121,
+        112,
+        142,
+        255
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "authority",
+          "signer": true
+        },
+        {
+          "name": "owner",
+          "docs": [
+            "The authority itself or an organization, so no one account type fits."
+          ]
+        },
+        {
+          "name": "labels",
+          "docs": [
+            "Created here when it is missing, because a list grows past any size that `init` fixes."
+          ],
+          "writable": true
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "ChangeLabelsArgs"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "approve",
+      "discriminator": [
+        69,
+        74,
+        217,
+        36,
+        115,
+        117,
+        97,
+        76
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "authority",
+          "signer": true
+        },
+        {
+          "name": "organization"
+        },
+        {
+          "name": "interface_index",
+          "writable": true
+        },
+        {
+          "name": "implementation_index",
+          "writable": true
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "VersionArgs"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "begin_inner_intent",
+      "docs": [
+        "`begin_intent` for instructions passed as data, which the calling program runs by CPI. It",
+        "writes the guards and the intent's part of the text to the intent scratch account."
+      ],
+      "discriminator": [
+        211,
+        254,
+        226,
+        7,
+        227,
+        103,
+        172,
+        233
+      ],
+      "accounts": [
+        {
+          "name": "fee_payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "rent_payer",
+          "docs": [
+            "Address only. The intent names it as the rent payer."
+          ]
+        },
+        {
+          "name": "interface_index"
+        },
+        {
+          "name": "implementation_index"
+        },
+        {
+          "name": "interface_version"
+        },
+        {
+          "name": "implementation_version"
+        },
+        {
+          "name": "scratch",
+          "writable": true
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "BeginInnerIntentArgs"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "begin_intent",
+      "docs": [
+        "Checks that the instructions after it in the transaction are what the implementation builds",
+        "for the intent, and writes their guards to the fee payer's intent scratch account."
+      ],
+      "discriminator": [
+        171,
+        152,
+        26,
+        25,
+        176,
+        113,
+        237,
+        72
+      ],
+      "accounts": [
+        {
+          "name": "instructions",
+          "address": "Sysvar1nstructions1111111111111111111111111"
+        },
+        {
+          "name": "fee_payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "rent_payer",
+          "docs": [
+            "Address only. The intent names it as the rent payer."
+          ]
+        },
+        {
+          "name": "interface_index"
+        },
+        {
+          "name": "implementation_index"
+        },
+        {
+          "name": "interface_version"
+        },
+        {
+          "name": "implementation_version"
+        },
+        {
+          "name": "scratch",
+          "docs": [
+            "The fee payer's intent scratch account (`state::scratch`), which `begin_intent` creates when",
+            "the intent keeps its assertions. Only the PDA is accepted, so the account is never one that",
+            "holds a signer's lamports."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  105,
+                  110,
+                  116,
+                  101,
+                  110,
+                  116,
+                  95,
+                  115,
+                  99,
+                  114,
+                  97,
+                  116,
+                  99,
+                  104
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "fee_payer"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "BeginIntentArgs"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "build_admin_v1",
+      "discriminator": [
+        155,
+        15,
+        235,
+        76,
+        150,
+        104,
+        22,
+        183
+      ],
+      "accounts": [
+        {
+          "name": "authority"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "BuildAdminV1Args"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "close_buffer",
+      "discriminator": [
+        46,
+        114,
+        179,
+        58,
+        57,
+        45,
+        194,
+        172
+      ],
+      "accounts": [
+        {
+          "name": "writer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "buffer",
+          "writable": true
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "create_organization",
+      "discriminator": [
+        60,
+        173,
+        177,
+        39,
+        122,
+        23,
+        68,
+        185
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "creator",
+          "signer": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "organization",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  111,
+                  114,
+                  103
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "_name_hash"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "CreateOrganizationArgs"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "create_own_scope",
+      "discriminator": [
+        103,
+        116,
+        220,
+        12,
+        187,
+        50,
+        120,
+        224
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "owner",
+          "docs": [
+            "Address only. It seeds the scope."
+          ]
+        },
+        {
+          "name": "defaults",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  99,
+                  111,
+                  112,
+                  101,
+                  32,
+                  100,
+                  101,
+                  102,
+                  97,
+                  117,
+                  108,
+                  116,
+                  115
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "scope",
+          "docs": [
+            "Created here when it is missing. Its size follows the defaults."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  99,
+                  111,
+                  112,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "owner"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "end_intent",
+      "docs": [
+        "Evaluates the guards that a begin call wrote, after the instructions, and closes the",
+        "intent scratch account to its payer."
+      ],
+      "discriminator": [
+        80,
+        207,
+        37,
+        20,
+        172,
+        58,
+        24,
+        2
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true
+        },
+        {
+          "name": "scratch",
+          "writable": true
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "initialize_config",
+      "discriminator": [
+        208,
+        127,
+        21,
+        1,
+        194,
+        190,
+        196,
+        70
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "authority",
+          "signer": true
+        },
+        {
+          "name": "program_data",
+          "address": "ANTwx1E9616rCayMWk68AkJZ1HZkcuxWcZxBVh7KpEka"
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "InitializeConfigArgs"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "publish",
+      "discriminator": [
+        129,
+        177,
+        182,
+        160,
+        184,
+        224,
+        219,
+        5
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "authority",
+          "signer": true
+        },
+        {
+          "name": "organization"
+        },
+        {
+          "name": "index",
+          "docs": [
+            "The document's index. The first version creates it."
+          ],
+          "writable": true
+        },
+        {
+          "name": "buffer",
+          "writable": true
+        },
+        {
+          "name": "buffer_writer",
+          "docs": [
+            "Receives the rent of the buffer."
+          ],
+          "writable": true
+        },
+        {
+          "name": "version",
+          "writable": true
+        },
+        {
+          "name": "interface_index",
+          "optional": true
+        },
+        {
+          "name": "interface_version",
+          "optional": true
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        },
+        {
+          "name": "lower_version",
+          "docs": [
+            "For an interface, the version accounts of its live versions on each side of the new one in",
+            "its major. The handler derives their addresses from the index."
+          ],
+          "optional": true
+        },
+        {
+          "name": "higher_version",
+          "optional": true
+        }
+      ],
+      "args": [
+        {
+          "name": "document_hash",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "remove",
+      "discriminator": [
+        199,
+        186,
+        9,
+        79,
+        96,
+        129,
+        24,
+        106
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "signer": true
+        },
+        {
+          "name": "organization"
+        },
+        {
+          "name": "index",
+          "writable": true
+        },
+        {
+          "name": "version",
+          "writable": true
+        },
+        {
+          "name": "recipient",
+          "writable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "VersionArgs"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "remove_labels",
+      "discriminator": [
+        228,
+        229,
+        171,
+        87,
+        27,
+        32,
+        86,
+        238
+      ],
+      "accounts": [
+        {
+          "name": "recipient",
+          "docs": [
+            "Receives the rent of the entries that the list drops."
+          ],
+          "writable": true
+        },
+        {
+          "name": "authority",
+          "signer": true
+        },
+        {
+          "name": "owner",
+          "docs": [
+            "The authority itself or an organization, so no one account type fits."
+          ]
+        },
+        {
+          "name": "labels",
+          "docs": [
+            "Its size follows the entries, so no fixed-size account type fits."
+          ],
+          "writable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "RemoveLabelsArgs"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "scope_cancel_change",
+      "discriminator": [
+        170,
+        50,
+        212,
+        24,
+        240,
+        205,
+        199,
+        219
+      ],
+      "accounts": [
+        {
+          "name": "scope"
+        },
+        {
+          "name": "authority",
+          "signer": true
+        },
+        {
+          "name": "pending",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  99,
+                  111,
+                  112,
+                  101,
+                  95,
+                  99,
+                  104,
+                  97,
+                  110,
+                  103,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "scope"
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "scope_create",
+      "discriminator": [
+        145,
+        35,
+        17,
+        221,
+        253,
+        77,
+        112,
+        106
+      ],
+      "accounts": [
+        {
+          "name": "creator",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "scope",
+          "docs": [
+            "Created here. Its size follows the entries."
+          ],
+          "writable": true
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "CreateScopeArgs"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "scope_narrow",
+      "discriminator": [
+        227,
+        65,
+        55,
+        56,
+        203,
+        192,
+        171,
+        243
+      ],
+      "accounts": [
+        {
+          "name": "scope",
+          "writable": true
+        },
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "NarrowScopeArgs"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "scope_set_authority",
+      "discriminator": [
+        10,
+        50,
+        197,
+        34,
+        82,
+        94,
+        51,
+        67
+      ],
+      "accounts": [
+        {
+          "name": "scope",
+          "writable": true
+        },
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        },
+        {
+          "name": "pending",
+          "docs": [
+            "Exists while the scope has a delay."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  99,
+                  111,
+                  112,
+                  101,
+                  95,
+                  99,
+                  104,
+                  97,
+                  110,
+                  103,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "scope"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "authority",
+          "type": "pubkey"
+        }
+      ]
+    },
+    {
+      "name": "scope_set_guard",
+      "discriminator": [
+        210,
+        122,
+        110,
+        192,
+        233,
+        76,
+        45,
+        45
+      ],
+      "accounts": [
+        {
+          "name": "scope",
+          "writable": true
+        },
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        },
+        {
+          "name": "pending",
+          "docs": [
+            "Exists while the scope has a delay."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  99,
+                  111,
+                  112,
+                  101,
+                  95,
+                  99,
+                  104,
+                  97,
+                  110,
+                  103,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "scope"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "guard",
+          "type": {
+            "option": {
+              "defined": {
+                "name": "ScopeGuardArgs"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "scope_set_lock",
+      "discriminator": [
+        30,
+        233,
+        109,
+        241,
+        164,
+        211,
+        237,
+        184
+      ],
+      "accounts": [
+        {
+          "name": "scope",
+          "writable": true
+        },
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "lock",
+          "type": "u8"
+        }
+      ]
+    },
+    {
+      "name": "scope_set_loosen_delay",
+      "discriminator": [
+        251,
+        71,
+        230,
+        190,
+        185,
+        168,
+        145,
+        69
+      ],
+      "accounts": [
+        {
+          "name": "scope",
+          "writable": true
+        },
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        },
+        {
+          "name": "pending",
+          "docs": [
+            "Exists while the scope has a delay."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  99,
+                  111,
+                  112,
+                  101,
+                  95,
+                  99,
+                  104,
+                  97,
+                  110,
+                  103,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "scope"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "hours",
+          "type": "u16"
+        }
+      ]
+    },
+    {
+      "name": "scope_set_maximum_age",
+      "discriminator": [
+        130,
+        126,
+        76,
+        74,
+        71,
+        127,
+        24,
+        109
+      ],
+      "accounts": [
+        {
+          "name": "scope",
+          "writable": true
+        },
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        },
+        {
+          "name": "pending",
+          "docs": [
+            "Exists while the scope has a delay."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  99,
+                  111,
+                  112,
+                  101,
+                  95,
+                  99,
+                  104,
+                  97,
+                  110,
+                  103,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "scope"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "seconds",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "name": "scope_widen",
+      "discriminator": [
+        171,
+        155,
+        209,
+        187,
+        47,
+        90,
+        134,
+        175
+      ],
+      "accounts": [
+        {
+          "name": "scope",
+          "writable": true
+        },
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        },
+        {
+          "name": "pending",
+          "docs": [
+            "Exists while the scope has a delay."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  99,
+                  111,
+                  112,
+                  101,
+                  95,
+                  99,
+                  104,
+                  97,
+                  110,
+                  103,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "scope"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "vec": {
+              "defined": {
+                "name": "ScopeEntryArgs"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "set_builder_pin",
+      "discriminator": [
+        42,
+        10,
+        9,
+        115,
+        229,
+        234,
+        231,
+        159
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "authority",
+          "signer": true
+        },
+        {
+          "name": "organization"
+        },
+        {
+          "name": "interface_index"
+        },
+        {
+          "name": "implementation_index",
+          "writable": true
+        },
+        {
+          "name": "implementation_version"
+        },
+        {
+          "name": "builder"
+        },
+        {
+          "name": "program_data"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "SetBuilderPinArgs"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "set_config",
+      "discriminator": [
+        108,
+        158,
+        154,
+        175,
+        212,
+        98,
+        52,
+        66
+      ],
+      "accounts": [
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "admin",
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        }
+      ],
+      "args": [
+        {
+          "name": "change",
+          "type": {
+            "defined": {
+              "name": "ConfigChange"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "set_definition_pause_admin",
+      "discriminator": [
+        15,
+        162,
+        38,
+        39,
+        193,
+        139,
+        70,
+        222
+      ],
+      "accounts": [
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "authority",
+          "signer": true
+        },
+        {
+          "name": "program_data",
+          "address": "ANTwx1E9616rCayMWk68AkJZ1HZkcuxWcZxBVh7KpEka"
+        }
+      ],
+      "args": [
+        {
+          "name": "pause_admin",
+          "type": "pubkey"
+        }
+      ]
+    },
+    {
+      "name": "set_definition_pause_authority",
+      "discriminator": [
+        251,
+        178,
+        3,
+        128,
+        186,
+        132,
+        109,
+        65
+      ],
+      "accounts": [
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "pause_admin",
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        }
+      ],
+      "args": [
+        {
+          "name": "new_pause_authority",
+          "type": "pubkey"
+        }
+      ]
+    },
+    {
+      "name": "set_definition_paused",
+      "discriminator": [
+        60,
+        171,
+        93,
+        250,
+        196,
+        131,
+        226,
+        128
+      ],
+      "accounts": [
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "pause_authority",
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "index",
+          "writable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "paused",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "name": "set_organization_authority",
+      "discriminator": [
+        1,
+        108,
+        212,
+        200,
+        216,
+        214,
+        113,
+        45
+      ],
+      "accounts": [
+        {
+          "name": "organization",
+          "writable": true
+        },
+        {
+          "name": "authority",
+          "signer": true,
+          "relations": [
+            "organization"
+          ]
+        }
+      ],
+      "args": [
+        {
+          "name": "new_authority",
+          "type": "pubkey"
+        }
+      ]
+    },
+    {
+      "name": "set_scope_defaults",
+      "discriminator": [
+        112,
+        66,
+        71,
+        120,
+        165,
+        197,
+        184,
+        57
+      ],
+      "accounts": [
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "admin",
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "defaults",
+          "docs": [
+            "Created or resized here."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  99,
+                  111,
+                  112,
+                  101,
+                  32,
+                  100,
+                  101,
+                  102,
+                  97,
+                  117,
+                  108,
+                  116,
+                  115
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "SetScopeDefaultsArgs"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "unapprove",
+      "discriminator": [
+        5,
+        92,
+        229,
+        161,
+        250,
+        166,
+        122,
+        171
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "signer": true
+        },
+        {
+          "name": "organization"
+        },
+        {
+          "name": "interface_index",
+          "writable": true
+        },
+        {
+          "name": "implementation_index",
+          "writable": true
+        },
+        {
+          "name": "recipient",
+          "writable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "version",
+          "type": {
+            "option": {
+              "defined": {
+                "name": "VersionArgs"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "update_approvals",
+      "discriminator": [
+        203,
+        21,
+        36,
+        55,
+        193,
+        0,
+        141,
+        225
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "signer": true
+        },
+        {
+          "name": "organization"
+        },
+        {
+          "name": "index",
+          "writable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "update",
+          "type": {
+            "defined": {
+              "name": "ApprovalUpdate"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "update_index",
+      "discriminator": [
+        102,
+        132,
+        25,
+        95,
+        6,
+        162,
+        53,
+        33
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "signer": true
+        },
+        {
+          "name": "organization"
+        },
+        {
+          "name": "index",
+          "writable": true
+        },
+        {
+          "name": "replacement",
+          "optional": true
+        }
+      ],
+      "args": [
+        {
+          "name": "update",
+          "type": {
+            "defined": {
+              "name": "IndexUpdate"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "write_buffer",
+      "discriminator": [
+        164,
+        194,
+        69,
+        154,
+        75,
+        169,
+        228,
+        85
+      ],
+      "accounts": [
+        {
+          "name": "writer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "buffer",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  117,
+                  102,
+                  102,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "writer"
+              },
+              {
+                "kind": "arg",
+                "path": "_buffer_id"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "WriteBufferArgs"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "accounts": [
+    {
+      "name": "OrganizationV1",
+      "discriminator": [
+        179,
+        162,
+        27,
+        240,
+        122,
+        53,
+        153,
+        129
+      ]
+    },
+    {
+      "name": "RegistryConfigV1",
+      "discriminator": [
+        54,
+        17,
+        171,
+        183,
+        128,
+        65,
+        162,
+        34
+      ]
+    },
+    {
+      "name": "ScopeChangeV1",
+      "discriminator": [
+        122,
+        192,
+        219,
+        243,
+        246,
+        89,
+        144,
+        162
+      ]
+    }
+  ],
+  "errors": [
+    {
+      "code": 6000,
+      "name": "BadName",
+      "msg": "A name holds 1 to 64 letters, digits, '.', '-', and '_'"
+    },
+    {
+      "code": 6001,
+      "name": "WrongNameHash",
+      "msg": "The name hash is not the SHA-256 of the name"
+    },
+    {
+      "code": 6002,
+      "name": "WrongAuthority",
+      "msg": "The signer is not the authority that the instruction needs"
+    },
+    {
+      "code": 6003,
+      "name": "WrongAccount",
+      "msg": "An account is not the registry account that the instruction needs"
+    },
+    {
+      "code": 6004,
+      "name": "WrongIndexKind",
+      "msg": "The index is of another kind"
+    },
+    {
+      "code": 6005,
+      "name": "WrongBuffer",
+      "msg": "The buffer is written by another key, or its length differs"
+    },
+    {
+      "code": 6006,
+      "name": "OutOfBuffer",
+      "msg": "The bytes reach past the end of the buffer"
+    },
+    {
+      "code": 6007,
+      "name": "DocumentTooLarge",
+      "msg": "The document is larger than 10,000 bytes"
+    },
+    {
+      "code": 6008,
+      "name": "WrongDocumentHash",
+      "msg": "The buffer does not hash to the hash in the instruction"
+    },
+    {
+      "code": 6009,
+      "name": "BadDocument",
+      "msg": "The document does not parse, or breaks a limit"
+    },
+    {
+      "code": 6010,
+      "name": "WrongDocumentId",
+      "msg": "The document's id does not match the index"
+    },
+    {
+      "code": 6011,
+      "name": "InterfaceVersionNotPublished",
+      "msg": "The interface index does not list the interface version that the implementation names"
+    },
+    {
+      "code": 6012,
+      "name": "AlreadyPublished",
+      "msg": "The version is published already"
+    },
+    {
+      "code": 6013,
+      "name": "VersionNotPublished",
+      "msg": "The index does not list the version"
+    },
+    {
+      "code": 6014,
+      "name": "RemovesHead",
+      "msg": "The head version cannot be removed. Move the head first."
+    },
+    {
+      "code": 6015,
+      "name": "AlreadyApproved",
+      "msg": "The interface approves the implementation already"
+    },
+    {
+      "code": 6016,
+      "name": "NotApproved",
+      "msg": "The implementation or the version is not approved"
+    },
+    {
+      "code": 6017,
+      "name": "NotTopLevel",
+      "msg": "begin_intent runs only as a top-level instruction"
+    },
+    {
+      "code": 6018,
+      "name": "SpanPastEnd",
+      "msg": "The span of begin_intent runs past the end of the transaction"
+    },
+    {
+      "code": 6019,
+      "name": "VerificationOff",
+      "msg": "The intent turns off verifyIntent"
+    },
+    {
+      "code": 6020,
+      "name": "WrongAssert",
+      "msg": "The instruction after the span is not end_intent with the fee payer's intent scratch account"
+    },
+    {
+      "code": 6021,
+      "name": "RecipeRefused",
+      "msg": "The implementation refuses the intent"
+    },
+    {
+      "code": 6022,
+      "name": "WrongRecipeAccount",
+      "msg": "An account differs from the one that the implementation derives at its place"
+    },
+    {
+      "code": 6023,
+      "name": "RegistryInstructionInSpan",
+      "msg": "A registry instruction that checks intents is in the span of begin_intent"
+    },
+    {
+      "code": 6024,
+      "name": "WrongInstruction",
+      "msg": "An instruction differs from what the implementation builds"
+    },
+    {
+      "code": 6025,
+      "name": "BadBuilderResult",
+      "msg": "The builder returned no HashedReadyV1"
+    },
+    {
+      "code": 6026,
+      "name": "WrongInstructionsHash",
+      "msg": "The instructions do not hash to the builder's hash"
+    },
+    {
+      "code": 6027,
+      "name": "UnsignedBuilderSigner",
+      "msg": "A builder signer does not sign a built instruction"
+    },
+    {
+      "code": 6028,
+      "name": "WrongBuilderRoles",
+      "msg": "The builder roles do not name one role for each account of the built instructions"
+    },
+    {
+      "code": 6029,
+      "name": "WrongRole",
+      "msg": "An account's role is not the union of its roles in the span and the fee payer slot"
+    },
+    {
+      "code": 6030,
+      "name": "VersionRemoved",
+      "msg": "The version was removed. A removed version cannot be published, approved, or made the head again."
+    },
+    {
+      "code": 6031,
+      "name": "FeePayerNotSigner",
+      "msg": "The fee payer of a begin call is not a writable signer"
+    },
+    {
+      "code": 6032,
+      "name": "WrongGuardedAccounts",
+      "msg": "The guarded accounts are not the accounts that the span can change"
+    },
+    {
+      "code": 6033,
+      "name": "AssertionsRefused",
+      "msg": "The registry cannot guard the postconditions of the intent"
+    },
+    {
+      "code": 6034,
+      "name": "WrongSegmentLayout",
+      "msg": "The layout states other counts than the segment holds"
+    },
+    {
+      "code": 6035,
+      "name": "WrongOutputs",
+      "msg": "The outputs differ from the implementation's or the builder's"
+    },
+    {
+      "code": 6036,
+      "name": "RemoteNeedsAssertions",
+      "msg": "A remote recipe needs the assertions, because begin_intent cannot rebuild its instructions"
+    },
+    {
+      "code": 6037,
+      "name": "ProgramNotListed",
+      "msg": "A built instruction calls a program that the implementation's invokesOnly does not list"
+    },
+    {
+      "code": 6038,
+      "name": "WrongRecipeKind",
+      "msg": "A begin call cannot check a recipe that returns a whole transaction"
+    },
+    {
+      "code": 6039,
+      "name": "WrongCluster",
+      "msg": "The implementation is for another cluster than the registry serves"
+    },
+    {
+      "code": 6040,
+      "name": "OrganizationsGated",
+      "msg": "Only the registry admin creates organizations while the registry gates them"
+    },
+    {
+      "code": 6041,
+      "name": "NotUpgradeAuthority",
+      "msg": "The signer is not the upgrade authority of the registry program"
+    },
+    {
+      "code": 6042,
+      "name": "IntentExpired",
+      "msg": "The intent expired: the cluster's clock is past the layout's expiry"
+    },
+    {
+      "code": 6043,
+      "name": "WrongReplacement",
+      "msg": "The replacement is not another index of the same kind and interface"
+    },
+    {
+      "code": 6044,
+      "name": "PostconditionFailed",
+      "msg": "A postcondition of the intent does not hold after its instructions"
+    },
+    {
+      "code": 6045,
+      "name": "UnexpectedSigner",
+      "msg": "A built instruction names a signer that is no payer, no signer input, and no builder account"
+    },
+    {
+      "code": 6046,
+      "name": "BadMessage",
+      "msg": "The intent's message does not render: an account is missing, or the text is not printable"
+    },
+    {
+      "code": 6047,
+      "name": "WrongWitness",
+      "msg": "The witnesses of the intent outputs do not parse, or their count or accounts are wrong"
+    },
+    {
+      "code": 6048,
+      "name": "WitnessDiffers",
+      "msg": "A witness builds other instructions than the accounts of its intent output hold"
+    },
+    {
+      "code": 6049,
+      "name": "NestedIntent",
+      "msg": "A witness holds an intent output of its own"
+    },
+    {
+      "code": 6050,
+      "name": "NoStatedPayer",
+      "msg": "A stated intent needs its builder, and the implementation names no stated payer"
+    },
+    {
+      "code": 6051,
+      "name": "WrongStatedBuild",
+      "msg": "The stated build differs from what the stated intent's own recipe builds"
+    },
+    {
+      "code": 6052,
+      "name": "BadLabel",
+      "msg": "A label is 1 to 30 printable characters without '|', '{', or '}', and a kind is 1 to 31 of a-z, 0-9, and '.'"
+    },
+    {
+      "code": 6053,
+      "name": "LabelTaken",
+      "msg": "The list holds this label for another address"
+    },
+    {
+      "code": 6054,
+      "name": "TooManyKinds",
+      "msg": "A list holds at most 255 kinds"
+    },
+    {
+      "code": 6055,
+      "name": "UnknownLabel",
+      "msg": "The list does not hold this address"
+    },
+    {
+      "code": 6056,
+      "name": "WrongLabelHint",
+      "msg": "A label hint names no entry of the list for that address, or names an address twice"
+    },
+    {
+      "code": 6057,
+      "name": "UnevenLabels",
+      "msg": "The lists of addresses, labels, and kinds differ in length"
+    },
+    {
+      "code": 6058,
+      "name": "ScratchInSpan",
+      "msg": "A built instruction names the intent scratch account of the segment"
+    },
+    {
+      "code": 6059,
+      "name": "IncompatibleVersion",
+      "msg": "A minor version of an interface moves or changes an input, an output, or a postcondition of another"
+    },
+    {
+      "code": 6060,
+      "name": "PayerOutsideFunderSlot",
+      "msg": "A built instruction names a payer outside a funder slot, where it could pay more than rent"
+    },
+    {
+      "code": 6061,
+      "name": "ScratchNotNew",
+      "msg": "An intent scratch account that signs must be new: no lamports, no data, and owned by System"
+    },
+    {
+      "code": 6062,
+      "name": "UncheckedOutput",
+      "msg": "A witness matches its intent output only as instructions that nothing checks when they run"
+    },
+    {
+      "code": 6063,
+      "name": "InterfaceNotResolved",
+      "msg": "The intent names an interface version other than the one that the implementation's range resolves to under the head"
+    },
+    {
+      "code": 6064,
+      "name": "ScratchExists",
+      "msg": "A begin call of this slot wrote the intent scratch account: only a begin call of this transaction creates it"
+    },
+    {
+      "code": 6065,
+      "name": "InnerIntentAtTopLevel",
+      "msg": "begin_inner_intent runs only by CPI, from the program that runs its instructions"
+    },
+    {
+      "code": 6066,
+      "name": "DefinitionPaused",
+      "msg": "The definition pause authority paused an interface or an implementation that the intent uses"
+    },
+    {
+      "code": 6067,
+      "name": "NotPauseAuthority",
+      "msg": "The signer is not the definition pause authority"
+    },
+    {
+      "code": 6068,
+      "name": "AmbiguousMessage",
+      "msg": "The message can print the same text for two intents, because a value can run into the text after it"
+    },
+    {
+      "code": 6069,
+      "name": "UnprintedInput",
+      "msg": "The message does not print an interface input that can change what the transaction does"
+    },
+    {
+      "code": 6070,
+      "name": "BuilderDeployment",
+      "msg": "The builder does not match the approved deployment"
+    },
+    {
+      "code": 6071,
+      "name": "BuilderPinExists",
+      "msg": "This implementation version already has an immutable builder pin"
+    },
+    {
+      "code": 6072,
+      "name": "NotPauseAdmin",
+      "msg": "The signer is not the definition pause admin"
+    },
+    {
+      "code": 6073,
+      "name": "OutOfScope",
+      "msg": "This intent is outside the scope"
+    },
+    {
+      "code": 6074,
+      "name": "InvalidScope",
+      "msg": "A scope account or rule is invalid"
+    },
+    {
+      "code": 6075,
+      "name": "ScopeLocked",
+      "msg": "The scope lock refuses this change"
+    },
+    {
+      "code": 6076,
+      "name": "InvalidScopeLimit",
+      "msg": "The scope limit is invalid for this interface"
+    },
+    {
+      "code": 6077,
+      "name": "ScopeGuardUnavailable",
+      "msg": "The scope guard is unavailable"
+    },
+    {
+      "code": 6078,
+      "name": "ScopeChangeNotReady",
+      "msg": "The scope's loosening delay has not passed"
+    }
+  ],
+  "types": [
+    {
+      "name": "AdminChangeV1",
+      "docs": [
+        "One administration change. Its borsh tag is the byte after the discriminator, and each",
+        "implementation document states it as a literal, so a new variant goes at the end."
+      ],
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Approve",
+            "fields": [
+              {
+                "defined": {
+                  "name": "ApprovalChangeV1"
+                }
+              }
+            ]
+          },
+          {
+            "name": "Unapprove",
+            "fields": [
+              {
+                "defined": {
+                  "name": "ApprovalChangeV1"
+                }
+              }
+            ]
+          },
+          {
+            "name": "SetHead",
+            "fields": [
+              {
+                "defined": {
+                  "name": "VersionChangeV1"
+                }
+              }
+            ]
+          },
+          {
+            "name": "Remove",
+            "fields": [
+              {
+                "defined": {
+                  "name": "VersionChangeV1"
+                }
+              }
+            ]
+          },
+          {
+            "name": "SetDeprecation",
+            "fields": [
+              {
+                "defined": {
+                  "name": "DeprecationChangeV1"
+                }
+              }
+            ]
+          },
+          {
+            "name": "SetAuthority",
+            "fields": [
+              {
+                "defined": {
+                  "name": "AuthorityChangeV1"
+                }
+              }
+            ]
+          },
+          {
+            "name": "SetApprovalPolicy",
+            "fields": [
+              {
+                "defined": {
+                  "name": "ApprovalPolicyChangeV1"
+                }
+              }
+            ]
+          },
+          {
+            "name": "SetDefinitionPaused",
+            "fields": [
+              {
+                "defined": {
+                  "name": "DefinitionPausedChangeV1"
+                }
+              }
+            ]
+          },
+          {
+            "name": "Publish",
+            "fields": [
+              {
+                "defined": {
+                  "name": "PublicationV1"
+                }
+              }
+            ]
+          },
+          {
+            "name": "CreateOrganization",
+            "fields": [
+              {
+                "defined": {
+                  "name": "NewOrganizationV1"
+                }
+              }
+            ]
+          },
+          {
+            "name": "AddLabels",
+            "fields": [
+              {
+                "defined": {
+                  "name": "LabelsAdditionV1"
+                }
+              }
+            ]
+          },
+          {
+            "name": "RemoveLabels",
+            "fields": [
+              {
+                "defined": {
+                  "name": "LabelsRemovalV1"
+                }
+              }
+            ]
+          },
+          {
+            "name": "CreateScope",
+            "fields": [
+              {
+                "defined": {
+                  "name": "ScopeCreationV1"
+                }
+              }
+            ]
+          },
+          {
+            "name": "WidenScope",
+            "fields": [
+              {
+                "defined": {
+                  "name": "ScopeWideningV1"
+                }
+              }
+            ]
+          },
+          {
+            "name": "NarrowScope",
+            "fields": [
+              {
+                "defined": {
+                  "name": "ScopeNarrowingV1"
+                }
+              }
+            ]
+          },
+          {
+            "name": "SetScopeLock",
+            "fields": [
+              {
+                "defined": {
+                  "name": "ScopeLockChangeV1"
+                }
+              }
+            ]
+          },
+          {
+            "name": "SetScopeMaximumAge",
+            "fields": [
+              {
+                "defined": {
+                  "name": "ScopeAgeChangeV1"
+                }
+              }
+            ]
+          },
+          {
+            "name": "SetScopeGuard",
+            "fields": [
+              {
+                "defined": {
+                  "name": "ScopeGuardChangeV1"
+                }
+              }
+            ]
+          },
+          {
+            "name": "SetScopeAuthority",
+            "fields": [
+              {
+                "defined": {
+                  "name": "ScopeAuthorityChangeV1"
+                }
+              }
+            ]
+          },
+          {
+            "name": "SetScopeLoosenDelay",
+            "fields": [
+              {
+                "defined": {
+                  "name": "ScopeDelayChangeV1"
+                }
+              }
+            ]
+          },
+          {
+            "name": "CancelScopeChange",
+            "fields": [
+              {
+                "defined": {
+                  "name": "ScopeChangeCancelV1"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "ApprovalChangeV1",
+      "docs": [
+        "An implementation, such as `chewing.glass/bpf.program.upgrade@1.1.0`, and the interface that",
+        "approves it, such as `chewing.glass/program.upgrade`."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "interface",
+            "type": "bytes"
+          },
+          {
+            "name": "implementation",
+            "type": "bytes"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ApprovalPolicyChangeV1",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "interface",
+            "type": "bytes"
+          },
+          {
+            "name": "approve_new_versions",
+            "type": "bool"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ApprovalUpdate",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "SetApproveAuthority",
+            "fields": [
+              "pubkey"
+            ]
+          },
+          {
+            "name": "SetApprovalPolicy",
+            "fields": [
+              "bool"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "AuthorityChangeV1",
+      "docs": [
+        "The role is `update` or `approve` of a document, or `organization` of an organization, which",
+        "`document` then names, such as `chewing.glass`."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "document",
+            "type": "bytes"
+          },
+          {
+            "name": "role",
+            "type": "bytes"
+          },
+          {
+            "name": "new_authority",
+            "type": {
+              "option": "pubkey"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "BeginInnerIntentArgs",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "intent",
+            "docs": [
+              "The intent in its compact binary form (`intents_spec::Intent`)."
+            ],
+            "type": "bytes"
+          },
+          {
+            "name": "outputs",
+            "docs": [
+              "The interface's outputs, each in borsh, in interface order."
+            ],
+            "type": "bytes"
+          },
+          {
+            "name": "bumps",
+            "type": "bytes"
+          },
+          {
+            "name": "builder_bumps",
+            "type": "bytes"
+          },
+          {
+            "name": "layout",
+            "type": {
+              "defined": {
+                "name": "SegmentLayout"
+              }
+            }
+          },
+          {
+            "name": "chain_len",
+            "docs": [
+              "The implementation's table and a builder's last round, which start the remaining accounts."
+            ],
+            "type": "u8"
+          },
+          {
+            "name": "instructions",
+            "docs": [
+              "`intents_spec::builder::IndexedInstructions`, which the calling program runs."
+            ],
+            "type": "bytes"
+          },
+          {
+            "name": "witnesses",
+            "docs": [
+              "The witness of each intent output (`verify::nested`), whose accounts end the accounts."
+            ],
+            "type": {
+              "vec": {
+                "defined": {
+                  "name": "WitnessArgsV1"
+                }
+              }
+            }
+          },
+          {
+            "name": "stated",
+            "type": {
+              "option": {
+                "defined": {
+                  "name": "StatedArgsV1"
+                }
+              }
+            }
+          },
+          {
+            "name": "builder_program_data",
+            "docs": [
+              "The program data accounts that end the accounts, which approve the builder's pin."
+            ],
+            "type": "u8"
+          },
+          {
+            "name": "labels",
+            "docs": [
+              "`None` costs one byte when a text prints no label, and a v1 transaction has few bytes to",
+              "spare."
+            ],
+            "type": {
+              "option": {
+                "defined": {
+                  "name": "LabelHints"
+                }
+              }
+            }
+          },
+          {
+            "name": "unchecked_outputs",
+            "docs": [
+              "The calling program picks it from its own state, never from the request."
+            ],
+            "type": {
+              "defined": {
+                "name": "UncheckedOutputs"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "BeginIntentArgs",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "intent",
+            "docs": [
+              "The intent in its compact binary form (`intents_spec::Intent`)."
+            ],
+            "type": "bytes"
+          },
+          {
+            "name": "builder_roles",
+            "docs": [
+              "The role of each account of the built instructions, for a program or a remote recipe."
+            ],
+            "type": {
+              "vec": {
+                "defined": {
+                  "name": "BuilderRole"
+                }
+              }
+            }
+          },
+          {
+            "name": "outputs",
+            "docs": [
+              "The interface's outputs, each in borsh, in interface order."
+            ],
+            "type": "bytes"
+          },
+          {
+            "name": "bumps",
+            "docs": [
+              "The canonical bump of each program address of the implementation, in implementation order, so that each",
+              "derives with one hash. The signer's verifier checks offchain that each bump is canonical."
+            ],
+            "type": "bytes"
+          },
+          {
+            "name": "builder_bumps",
+            "docs": [
+              "The canonical bumps of a builder's program addresses, which `begin_intent` passes to the",
+              "builder as `{builder.bumps}`. The builder refuses any bump that is not canonical."
+            ],
+            "type": "bytes"
+          },
+          {
+            "name": "layout",
+            "type": {
+              "defined": {
+                "name": "SegmentLayout"
+              }
+            }
+          },
+          {
+            "name": "witnesses",
+            "docs": [
+              "The witness of each intent output (`verify::nested`), in output order."
+            ],
+            "type": {
+              "vec": {
+                "defined": {
+                  "name": "WitnessArgsV1"
+                }
+              }
+            }
+          },
+          {
+            "name": "stated",
+            "type": {
+              "option": {
+                "defined": {
+                  "name": "StatedArgsV1"
+                }
+              }
+            }
+          },
+          {
+            "name": "builder_program_data",
+            "docs": [
+              "The program data accounts that end the accounts, which approve the builder's pin."
+            ],
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "BuildAdminV1Args",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "change",
+            "type": {
+              "defined": {
+                "name": "AdminChangeV1"
+              }
+            }
+          },
+          {
+            "name": "bumps",
+            "type": "bytes"
+          }
+        ]
+      }
+    },
+    {
+      "name": "BuilderRole",
+      "docs": [
+        "The role of one account of the built instructions, as the caller states it."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "code",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ChangeLabelsArgs",
+      "docs": [
+        "Three lists of one length: the addresses, their labels, and their kinds. Static recipes encode",
+        "each list as an input array in borsh."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "name_hash",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "addresses",
+            "type": {
+              "vec": {
+                "array": [
+                  "u8",
+                  32
+                ]
+              }
+            }
+          },
+          {
+            "name": "labels",
+            "type": {
+              "vec": "string"
+            }
+          },
+          {
+            "name": "kinds",
+            "type": {
+              "vec": "string"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "ConfigChange",
+      "docs": [
+        "Separate instructions govern changes to the pause authority and pause admin."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "admin",
+            "type": {
+              "option": "pubkey"
+            }
+          },
+          {
+            "name": "organizations_gated",
+            "type": {
+              "option": "bool"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "CreateOrganizationArgs",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "name_hash",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "name",
+            "type": "bytes"
+          },
+          {
+            "name": "authority",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "CreateScopeArgs",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "index",
+            "type": "u16"
+          },
+          {
+            "name": "authority",
+            "type": "pubkey"
+          },
+          {
+            "name": "lock",
+            "type": "u8"
+          },
+          {
+            "name": "maximum_age",
+            "type": "u32"
+          },
+          {
+            "name": "entries",
+            "type": {
+              "vec": {
+                "defined": {
+                  "name": "ScopeEntryArgs"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "DefinitionPausedChangeV1",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "document",
+            "type": "bytes"
+          },
+          {
+            "name": "paused",
+            "type": "bool"
+          }
+        ]
+      }
+    },
+    {
+      "name": "DeprecationChangeV1",
+      "docs": [
+        "`deprecated` is a literal of each implementation. Clearing the mark ignores the replacement",
+        "and the end of life."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "document",
+            "type": "bytes"
+          },
+          {
+            "name": "deprecated",
+            "type": "bool"
+          },
+          {
+            "name": "replacement",
+            "type": {
+              "option": "bytes"
+            }
+          },
+          {
+            "name": "end_of_life",
+            "docs": [
+              "Unix seconds."
+            ],
+            "type": {
+              "option": "u64"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "IndexUpdate",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "SetHead",
+            "fields": [
+              {
+                "defined": {
+                  "name": "VersionArgs"
+                }
+              }
+            ]
+          },
+          {
+            "name": "SetUpdateAuthority",
+            "fields": [
+              "pubkey"
+            ]
+          },
+          {
+            "name": "SetDeprecation",
+            "fields": [
+              {
+                "defined": {
+                  "name": "SetDeprecationArgs"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "InitializeConfigArgs",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "admin",
+            "type": "pubkey"
+          },
+          {
+            "name": "pause_authority",
+            "type": "pubkey"
+          },
+          {
+            "name": "pause_admin",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "LabelEntryIndex",
+      "docs": [
+        "The position of an entry in a label book."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "le_bytes",
+            "type": {
+              "array": [
+                "u8",
+                2
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "LabelHints",
+      "docs": [
+        "The signer's label book and the entries of it that the text prints."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "book",
+            "type": "pubkey"
+          },
+          {
+            "name": "entries",
+            "type": {
+              "vec": {
+                "defined": {
+                  "name": "LabelEntryIndex"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "LabelsAdditionV1",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "organization",
+            "type": "bytes"
+          },
+          {
+            "name": "list",
+            "type": "bytes"
+          },
+          {
+            "name": "addresses",
+            "type": {
+              "vec": {
+                "array": [
+                  "u8",
+                  32
+                ]
+              }
+            }
+          },
+          {
+            "name": "labels",
+            "type": {
+              "vec": "string"
+            }
+          },
+          {
+            "name": "kinds",
+            "type": {
+              "vec": "string"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "LabelsRemovalV1",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "organization",
+            "type": "bytes"
+          },
+          {
+            "name": "list",
+            "type": "bytes"
+          },
+          {
+            "name": "addresses",
+            "type": {
+              "vec": {
+                "array": [
+                  "u8",
+                  32
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "NarrowScopeArgs",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "remove",
+            "type": {
+              "vec": {
+                "array": [
+                  "u8",
+                  32
+                ]
+              }
+            }
+          },
+          {
+            "name": "replace",
+            "type": {
+              "vec": {
+                "defined": {
+                  "name": "ScopeReplacement"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "NewOrganizationV1",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "name",
+            "type": "bytes"
+          },
+          {
+            "name": "organization_authority",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "OrganizationV1",
+      "docs": [
+        "An organization, such as `chewing.glass`. Its address is the PDA of `\"org\"` and the SHA-256 of the",
+        "name, so each name has one organization. Documents name it as their `publisher`."
+      ],
+      "serialization": "bytemuck",
+      "repr": {
+        "kind": "c"
+      },
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "authority",
+            "type": "pubkey"
+          },
+          {
+            "name": "name_hash",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "name_len",
+            "type": "u8"
+          },
+          {
+            "name": "name",
+            "type": {
+              "array": [
+                "u8",
+                64
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "PodBool",
+      "type": {
+        "kind": "type",
+        "alias": "bool"
+      }
+    },
+    {
+      "name": "PodU64",
+      "type": {
+        "kind": "type",
+        "alias": "u64"
+      }
+    },
+    {
+      "name": "PublicationV1",
+      "docs": [
+        "The buffer whose document the change publishes."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "buffer",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "RegistryConfigV1",
+      "docs": [
+        "The registry's own settings, at the PDA of `\"config\"`. While `organizations_gated` holds, only",
+        "`admin` creates organizations, so no one takes a name such as `solana` before its owner.",
+        "The pause admin can replace the pause authority. The registry admin cannot change either role."
+      ],
+      "serialization": "bytemuck",
+      "repr": {
+        "kind": "c"
+      },
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "admin",
+            "type": "pubkey"
+          },
+          {
+            "name": "organizations_gated",
+            "type": {
+              "defined": {
+                "name": "PodBool"
+              }
+            }
+          },
+          {
+            "name": "pause_authority",
+            "type": "pubkey"
+          },
+          {
+            "name": "pause_admin",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "RemoveLabelsArgs",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "name_hash",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "addresses",
+            "type": {
+              "vec": {
+                "array": [
+                  "u8",
+                  32
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "ScopeAgeChangeV1",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "scope",
+            "type": "pubkey"
+          },
+          {
+            "name": "seconds",
+            "type": "u32"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ScopeAuthorityChangeV1",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "scope",
+            "type": "pubkey"
+          },
+          {
+            "name": "new_authority",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ScopeChangeCancelV1",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "scope",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ScopeChangeV1",
+      "docs": [
+        "`digest` names the change. A second run of the same change at or after `ready_at` applies it. A",
+        "zero digest marks no change, because no SHA-256 of a change is zero."
+      ],
+      "serialization": "bytemuck",
+      "repr": {
+        "kind": "c"
+      },
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "version",
+            "type": "u8"
+          },
+          {
+            "name": "reserved",
+            "type": {
+              "array": [
+                "u8",
+                7
+              ]
+            }
+          },
+          {
+            "name": "digest",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "ready_at",
+            "type": {
+              "defined": {
+                "name": "PodU64"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "ScopeCreationV1",
+      "docs": [
+        "A new scope `[\"scope\", creator, index]`. `lock` is `editable`, `narrowOnly` or `frozen`. Each",
+        "entry is `<rule>` or `<rule> where <input> <op> <value> and ...`, as `scope_entries` reads it."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "index",
+            "type": "u16"
+          },
+          {
+            "name": "authority",
+            "type": "pubkey"
+          },
+          {
+            "name": "lock",
+            "type": "bytes"
+          },
+          {
+            "name": "maximum_age",
+            "type": "u32"
+          },
+          {
+            "name": "entries",
+            "type": {
+              "vec": "string"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "ScopeDelayChangeV1",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "scope",
+            "type": "pubkey"
+          },
+          {
+            "name": "hours",
+            "type": "u16"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ScopeEntryArgs",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "rule",
+            "type": "string"
+          },
+          {
+            "name": "limits",
+            "type": {
+              "vec": {
+                "defined": {
+                  "name": "ScopeLimitArgs"
+                }
+              }
+            }
+          },
+          {
+            "name": "interface",
+            "type": {
+              "option": "u8"
+            }
+          },
+          {
+            "name": "implementation",
+            "type": {
+              "option": "u8"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "ScopeGuardArgs",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "program",
+            "type": "pubkey"
+          },
+          {
+            "name": "config",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ScopeGuardChangeV1",
+      "docs": [
+        "Both addresses, or neither to clear the guard."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "scope",
+            "type": "pubkey"
+          },
+          {
+            "name": "program",
+            "type": {
+              "option": "pubkey"
+            }
+          },
+          {
+            "name": "config",
+            "type": {
+              "option": "pubkey"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "ScopeLimitArgs",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "input",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "value",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "operator",
+            "type": "u8"
+          },
+          {
+            "name": "value_type",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ScopeLockChangeV1",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "scope",
+            "type": "pubkey"
+          },
+          {
+            "name": "lock",
+            "type": "bytes"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ScopeNarrowingV1",
+      "docs": [
+        "`remove` names rules, and drops every entry of each. `replace` holds entries, and each one",
+        "replaces the limits of the one entry of its rule."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "scope",
+            "type": "pubkey"
+          },
+          {
+            "name": "remove",
+            "type": {
+              "vec": "string"
+            }
+          },
+          {
+            "name": "replace",
+            "type": {
+              "vec": "string"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "ScopeReplacement",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "entry_hash",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "new_entry",
+            "type": {
+              "defined": {
+                "name": "ScopeEntryArgs"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "ScopeWideningV1",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "scope",
+            "type": "pubkey"
+          },
+          {
+            "name": "entries",
+            "type": {
+              "vec": "string"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "SegmentLayout",
+      "docs": [
+        "The rent cap, the counts of the accounts and the instructions of the segment, whether its guards",
+        "wait in the scratch account, and the expiry."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "rent_cap",
+            "docs": [
+              "The most that the rent payer spends on new accounts in the segment."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "guarded_accounts",
+            "docs": [
+              "The guarded accounts, which end the accounts of the instruction."
+            ],
+            "type": "u8"
+          },
+          {
+            "name": "built",
+            "type": "u8"
+          },
+          {
+            "name": "asserted",
+            "docs": [
+              "Whether the begin call writes guards that `end_intent` evaluates. It must be the intent's",
+              "`assertions` option."
+            ],
+            "type": "bool"
+          },
+          {
+            "name": "expires_at",
+            "docs": [
+              "The Unix time after which a begin call refuses to run. The message shows it, so a signer",
+              "knows how long the signed transaction can land."
+            ],
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "SetBuilderPinArgs",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "version",
+            "type": {
+              "defined": {
+                "name": "VersionArgs"
+              }
+            }
+          },
+          {
+            "name": "deployment_slot",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "SetDeprecationArgs",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "deprecated",
+            "type": "bool"
+          },
+          {
+            "name": "end_of_life",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "SetScopeDefaultsArgs",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "maximum_age",
+            "type": "u32"
+          },
+          {
+            "name": "entries",
+            "type": {
+              "vec": {
+                "defined": {
+                  "name": "ScopeEntryArgs"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "StatedArgsV1",
+      "docs": [
+        "The stated intent of a builder, whose two indexes follow the witnesses' accounts."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "build",
+            "docs": [
+              "The build that the recipe's builder checks."
+            ],
+            "type": "bytes"
+          }
+        ]
+      }
+    },
+    {
+      "name": "UncheckedOutputs",
+      "docs": [
+        "Whether a witness may match an intent output that nothing checks when it runs, such as a",
+        "transaction from the Squads app. A calling program whose scope limits the intents that it runs",
+        "passes `Refused`."
+      ],
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Allowed"
+          },
+          {
+            "name": "Refused"
+          },
+          {
+            "name": "SignedText",
+            "fields": [
+              {
+                "name": "label_owner",
+                "type": "pubkey"
+              },
+              {
+                "name": "issued_at",
+                "type": "u64"
+              },
+              {
+                "name": "scope",
+                "type": {
+                  "option": "pubkey"
+                }
+              },
+              {
+                "name": "declared_outflow",
+                "type": {
+                  "option": "u64"
+                }
+              }
+            ]
+          },
+          {
+            "name": "PreviewSignedText",
+            "fields": [
+              {
+                "name": "label_owner",
+                "type": "pubkey"
+              },
+              {
+                "name": "issued_at",
+                "type": "u64"
+              },
+              {
+                "name": "scope",
+                "type": {
+                  "option": "pubkey"
+                }
+              },
+              {
+                "name": "declared_outflow",
+                "type": {
+                  "option": "u64"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "VersionArgs",
+      "docs": [
+        "The version that `update_index`, `remove`, `approve` and `unapprove` name."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "major",
+            "type": "u16"
+          },
+          {
+            "name": "minor",
+            "type": "u16"
+          },
+          {
+            "name": "patch",
+            "type": "u16"
+          }
+        ]
+      }
+    },
+    {
+      "name": "VersionChangeV1",
+      "docs": [
+        "A change to one version, such as `chewing.glass/bpf.program.upgrade@1.1.0`."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "document",
+            "type": "bytes"
+          }
+        ]
+      }
+    },
+    {
+      "name": "WitnessArgsV1",
+      "docs": [
+        "The witness of one intent output: the intent that builds the instructions that the output",
+        "binds. Its accounts are the two indexes, the two versions, the implementation's table and a",
+        "builder's last round, then any other account that its instructions or its message name."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "accounts_len",
+            "type": "u8"
+          },
+          {
+            "name": "chain_len",
+            "docs": [
+              "The implementation's table and a builder's last round, after the versions."
+            ],
+            "type": "u8"
+          },
+          {
+            "name": "rent_payer",
+            "docs": [
+              "The rent payer's position in the accounts after the versions."
+            ],
+            "type": "u8"
+          },
+          {
+            "name": "intent",
+            "docs": [
+              "The intent in its compact binary form."
+            ],
+            "type": "bytes"
+          },
+          {
+            "name": "outputs",
+            "docs": [
+              "Each output in borsh, in interface order."
+            ],
+            "type": "bytes"
+          },
+          {
+            "name": "bumps",
+            "type": "bytes"
+          },
+          {
+            "name": "builder_bumps",
+            "type": "bytes"
+          },
+          {
+            "name": "instructions",
+            "docs": [
+              "`intents_spec::builder::IndexedInstructions`, which index the accounts after the versions."
+            ],
+            "type": "bytes"
+          }
+        ]
+      }
+    },
+    {
+      "name": "WriteBufferArgs",
+      "docs": [
+        "Where a part goes in the document, and its bytes."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "buffer_id",
+            "type": "u32"
+          },
+          {
+            "name": "document_len",
+            "type": "u16"
+          },
+          {
+            "name": "offset",
+            "type": "u16"
+          },
+          {
+            "name": "bytes",
+            "type": "bytes"
+          }
+        ]
+      }
+    }
+  ]
+}

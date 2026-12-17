@@ -1,0 +1,191 @@
+{
+  "organization": "chewing.glass",
+  "interfaces": {
+    "program.release": {
+      "version": "2.1.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/bpf.program.release": [
+            "2.1.0"
+          ]
+        }
+      },
+      "inputs": [
+        {
+          "name": "authority",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "program",
+          "type": "address"
+        },
+        {
+          "name": "buffer",
+          "type": "address"
+        },
+        {
+          "name": "idlBuffer",
+          "type": "address"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "executableHash",
+          "type": "bytes"
+        },
+        {
+          "name": "repository",
+          "type": "string"
+        },
+        {
+          "name": "commit",
+          "type": "string"
+        },
+        {
+          "name": "idlHash",
+          "type": "bytes"
+        },
+        {
+          "name": "format",
+          "type": "string"
+        }
+      ],
+      "display": "Release {inputs.program} from {inputs.buffer} with IDL in {inputs.idlBuffer}",
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.authority}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "program": "CSifu3kDAzyFX9iVh7SytZa9qLnT9YmKs1b46KsHhTC9",
+            "buffer": "2iEfJCtSV2C7AdBwKEhBemP2tk2FMSnV31mqDZrztfKk",
+            "idlBuffer": "E9NsoyZA7Bkz57UpeRt8RvrzhLTjGfjRuZbCEx71x9G8"
+          },
+          "sentence": "Release CSif…hTC9 from 2iEf…tfKk with IDL in E9Ns…x9G8"
+        }
+      ]
+    },
+    "program.setIdl": {
+      "version": "1.2.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/pmp.program.setIdl": [
+            "1.0.6"
+          ]
+        }
+      },
+      "inputs": [
+        {
+          "name": "authority",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "program",
+          "type": "address"
+        },
+        {
+          "name": "buffer",
+          "type": "address"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "idlHash",
+          "type": "bytes"
+        },
+        {
+          "name": "format",
+          "type": "string"
+        }
+      ],
+      "display": "Set IDL of {inputs.program} to {outputs.idlHash} from {inputs.buffer}",
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.authority}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "program": "CSifu3kDAzyFX9iVh7SytZa9qLnT9YmKs1b46KsHhTC9",
+            "buffer": "2iEfJCtSV2C7AdBwKEhBemP2tk2FMSnV31mqDZrztfKk"
+          },
+          "outputs": {
+            "idlHash": "3f2a9c1d"
+          },
+          "sentence": "Set IDL of CSif…hTC9 to 3f2a9c1d from 2iEf…tfKk"
+        }
+      ]
+    },
+    "program.upgrade": {
+      "version": "2.0.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/bpf.program.upgrade": [
+            "2.0.1"
+          ]
+        }
+      },
+      "inputs": [
+        {
+          "name": "authority",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "program",
+          "type": "address"
+        },
+        {
+          "name": "buffer",
+          "type": "address"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "executableHash",
+          "type": "bytes"
+        },
+        {
+          "name": "repository",
+          "type": "string"
+        },
+        {
+          "name": "commit",
+          "type": "string"
+        }
+      ],
+      "display": "Upgrade {inputs.program} to executable {outputs.executableHash} from {inputs.buffer}",
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.authority}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "program": "CSifu3kDAzyFX9iVh7SytZa9qLnT9YmKs1b46KsHhTC9",
+            "buffer": "2iEfJCtSV2C7AdBwKEhBemP2tk2FMSnV31mqDZrztfKk"
+          },
+          "outputs": {
+            "executableHash": "8b1e44d0"
+          },
+          "sentence": "Upgrade CSif…hTC9 to executable 8b1e44d0 from 2iEf…tfKk"
+        }
+      ]
+    }
+  }
+}

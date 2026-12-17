@@ -1,0 +1,819 @@
+{
+  "organization": "chewing.glass",
+  "interfaces": {
+    "registry.addLabels": {
+      "version": "1.0.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/intents.registry.addLabels": [
+            "1.0.2"
+          ]
+        }
+      },
+      "inputs": [
+        {
+          "name": "authority",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "organization",
+          "type": "string"
+        },
+        {
+          "name": "list",
+          "type": "string"
+        },
+        {
+          "name": "addresses",
+          "type": {
+            "array": "address"
+          }
+        },
+        {
+          "name": "labels",
+          "type": {
+            "array": "string"
+          }
+        },
+        {
+          "name": "kinds",
+          "type": {
+            "array": "string"
+          }
+        }
+      ],
+      "outputs": [],
+      "display": "Label {inputs.addresses} as {inputs.labels}, of kinds {inputs.kinds}, in list {inputs.list} of {inputs.organization}",
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.authority}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "organization": "chewing.glass",
+            "list": "assets",
+            "addresses": [
+              "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"
+            ],
+            "labels": [
+              "Alice"
+            ],
+            "kinds": [
+              "wallet"
+            ]
+          },
+          "sentence": "Label 9WzD…AWWM as Alice, of kinds wallet, in list assets of chewing.glass"
+        }
+      ]
+    },
+    "registry.approve": {
+      "version": "1.2.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/intents.registry.approve": [
+            "1.1.1"
+          ]
+        }
+      },
+      "inputs": [
+        {
+          "name": "authority",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "interface",
+          "type": "string"
+        },
+        {
+          "name": "implementation",
+          "type": "string"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "approved",
+          "type": "string"
+        },
+        {
+          "name": "laterVersions",
+          "type": "string"
+        }
+      ],
+      "display": "Approve implementation {inputs.implementation} for {inputs.interface}",
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.authority}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "interface": "chewing.glass/token.transfer",
+            "implementation": "chewing.glass/system.token.transfer@1.0.2"
+          },
+          "sentence": "Approve implementation chewing.glass/system.token.transfer@1.0.2 for chewing.glass/token.transfer"
+        }
+      ]
+    },
+    "registry.createOrganization": {
+      "version": "1.0.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/intents.registry.createOrganization": [
+            "1.0.1"
+          ]
+        }
+      },
+      "inputs": [
+        {
+          "name": "creator",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "authority",
+          "type": "address"
+        }
+      ],
+      "outputs": [],
+      "display": "Create the organization {inputs.name} with the authority {inputs.authority}",
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.creator}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "name": "acme",
+            "authority": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"
+          },
+          "sentence": "Create the organization acme with the authority 9WzD…AWWM"
+        }
+      ]
+    },
+    "registry.deprecate": {
+      "version": "1.1.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/intents.registry.deprecate": [
+            "1.1.1"
+          ]
+        }
+      },
+      "inputs": [
+        {
+          "name": "authority",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "document",
+          "type": "string"
+        },
+        {
+          "name": "replacement",
+          "type": "string",
+          "optional": true
+        },
+        {
+          "name": "endOfLife",
+          "type": "u64",
+          "optional": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "kind",
+          "type": "string"
+        },
+        {
+          "name": "endOfLife",
+          "type": "string"
+        }
+      ],
+      "display": "Deprecate {inputs.document}",
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.authority}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "document": "chewing.glass/token.transfer@1.0.0"
+          },
+          "sentence": "Deprecate chewing.glass/token.transfer@1.0.0"
+        }
+      ]
+    },
+    "registry.publish": {
+      "version": "1.2.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/intents.registry.publish": [
+            "1.2.1"
+          ]
+        }
+      },
+      "inputs": [
+        {
+          "name": "authority",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "buffer",
+          "type": "address"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "kind",
+          "type": "string"
+        },
+        {
+          "name": "document",
+          "type": "string"
+        },
+        {
+          "name": "documentHash",
+          "type": "bytes"
+        },
+        {
+          "name": "effects",
+          "type": "string"
+        }
+      ],
+      "display": "Publish {outputs.document} from {inputs.buffer}",
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.authority}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "buffer": "CSifu3kDAzyFX9iVh7SytZa9qLnT9YmKs1b46KsHhTC9"
+          },
+          "outputs": {
+            "document": "chewing.glass/token.transfer@1.2.0"
+          },
+          "sentence": "Publish chewing.glass/token.transfer@1.2.0 from CSif…hTC9"
+        }
+      ]
+    },
+    "registry.remove": {
+      "version": "1.1.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/intents.registry.remove": [
+            "1.0.2"
+          ]
+        }
+      },
+      "inputs": [
+        {
+          "name": "authority",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "document",
+          "type": "string"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "kind",
+          "type": "string"
+        }
+      ],
+      "display": "Remove {inputs.document}",
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.authority}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "document": "chewing.glass/token.transfer@1.0.0"
+          },
+          "sentence": "Remove chewing.glass/token.transfer@1.0.0"
+        }
+      ]
+    },
+    "registry.removeLabels": {
+      "version": "1.0.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/intents.registry.removeLabels": [
+            "1.0.1"
+          ]
+        }
+      },
+      "inputs": [
+        {
+          "name": "authority",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "organization",
+          "type": "string"
+        },
+        {
+          "name": "list",
+          "type": "string"
+        },
+        {
+          "name": "addresses",
+          "type": {
+            "array": "address"
+          }
+        }
+      ],
+      "outputs": [],
+      "display": "Remove the labels of {inputs.addresses} from list {inputs.list} of {inputs.organization}",
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.authority}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "organization": "chewing.glass",
+            "list": "assets",
+            "addresses": [
+              "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"
+            ]
+          },
+          "sentence": "Remove the labels of 9WzD…AWWM from list assets of chewing.glass"
+        }
+      ]
+    },
+    "registry.setAdmin": {
+      "version": "1.0.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/intents.registry.setAdmin": [
+            "1.0.1"
+          ]
+        }
+      },
+      "inputs": [
+        {
+          "name": "admin",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "newAdmin",
+          "type": "address"
+        }
+      ],
+      "outputs": [],
+      "display": "Make {inputs.newAdmin} the registry admin",
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.admin}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "newAdmin": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"
+          },
+          "sentence": "Make 9WzD…AWWM the registry admin"
+        }
+      ]
+    },
+    "registry.setApprovalPolicy": {
+      "version": "1.2.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/intents.registry.setApprovalPolicy": [
+            "1.1.1"
+          ]
+        }
+      },
+      "inputs": [
+        {
+          "name": "authority",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "interface",
+          "type": "string"
+        },
+        {
+          "name": "approveNewVersions",
+          "type": "bool"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "policy",
+          "type": "string"
+        },
+        {
+          "name": "previous",
+          "type": "string"
+        }
+      ],
+      "display": "Set approval policy of {inputs.interface} to approve new versions {inputs.approveNewVersions}",
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.authority}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "interface": "chewing.glass/token.transfer",
+            "approveNewVersions": "yes"
+          },
+          "sentence": "Set approval policy of chewing.glass/token.transfer to approve new versions yes"
+        }
+      ]
+    },
+    "registry.setAuthority": {
+      "version": "1.2.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/intents.registry.setAuthority": [
+            "1.1.1"
+          ]
+        }
+      },
+      "inputs": [
+        {
+          "name": "authority",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "document",
+          "type": "string"
+        },
+        {
+          "name": "role",
+          "type": "string"
+        },
+        {
+          "name": "newAuthority",
+          "type": "address",
+          "optional": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "kind",
+          "type": "string"
+        },
+        {
+          "name": "previous",
+          "type": "string"
+        },
+        {
+          "name": "next",
+          "type": "string"
+        }
+      ],
+      "display": "Set the authority {inputs.role} of {inputs.document}",
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.authority}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "document": "chewing.glass/token.transfer",
+            "role": "approval",
+            "newAuthority": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"
+          },
+          "sentence": "Set the authority approval of chewing.glass/token.transfer"
+        }
+      ]
+    },
+    "registry.setDefinitionPauseAuthority": {
+      "version": "2.0.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/intents.registry.setDefinitionPauseAuthority": [
+            "2.0.0"
+          ]
+        }
+      },
+      "inputs": [
+        {
+          "name": "pauseAdmin",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "newPauseAuthority",
+          "type": "address"
+        }
+      ],
+      "outputs": [],
+      "display": "Set definition pause authority to {inputs.newPauseAuthority}",
+      "keywords": [
+        "pause authority",
+        "kill switch"
+      ],
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.pauseAdmin}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "newPauseAuthority": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"
+          },
+          "sentence": "Set definition pause authority to 9WzD…AWWM"
+        }
+      ]
+    },
+    "registry.setDefinitionPaused": {
+      "version": "1.0.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/intents.registry.setDefinitionPaused": [
+            "1.0.0"
+          ]
+        }
+      },
+      "inputs": [
+        {
+          "name": "authority",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "document",
+          "type": "string"
+        },
+        {
+          "name": "paused",
+          "type": "bool"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "kind",
+          "type": "string"
+        }
+      ],
+      "display": "Set {inputs.document} paused {inputs.paused}",
+      "keywords": [
+        "pause",
+        "unpause",
+        "kill switch"
+      ],
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.authority}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "document": "chewing.glass/token.transfer",
+            "paused": "yes"
+          },
+          "sentence": "Set chewing.glass/token.transfer paused yes"
+        }
+      ]
+    },
+    "registry.setHead": {
+      "version": "1.3.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/intents.registry.setHead": [
+            "1.1.1"
+          ]
+        }
+      },
+      "inputs": [
+        {
+          "name": "authority",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "document",
+          "type": "string"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "kind",
+          "type": "string"
+        },
+        {
+          "name": "previous",
+          "type": "string"
+        }
+      ],
+      "display": "Set head to {inputs.document}",
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.authority}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "document": "chewing.glass/token.transfer@1.1.0"
+          },
+          "sentence": "Set head to chewing.glass/token.transfer@1.1.0"
+        }
+      ]
+    },
+    "registry.setOrganizationsGated": {
+      "version": "1.0.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/intents.registry.setOrganizationsGated": [
+            "1.0.1"
+          ]
+        }
+      },
+      "inputs": [
+        {
+          "name": "admin",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "gated",
+          "type": "bool"
+        }
+      ],
+      "outputs": [],
+      "display": "Let only the registry admin create organizations: {inputs.gated}",
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.admin}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "gated": "yes"
+          },
+          "sentence": "Let only the registry admin create organizations: yes"
+        }
+      ]
+    },
+    "registry.unapprove": {
+      "version": "1.2.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/intents.registry.unapprove": [
+            "1.0.3"
+          ]
+        }
+      },
+      "inputs": [
+        {
+          "name": "authority",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "interface",
+          "type": "string"
+        },
+        {
+          "name": "implementation",
+          "type": "string"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "approved",
+          "type": "string"
+        }
+      ],
+      "display": "Unapprove implementation {inputs.implementation} for {inputs.interface}",
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.authority}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "interface": "chewing.glass/token.transfer",
+            "implementation": "chewing.glass/system.token.transfer@1.0.2"
+          },
+          "sentence": "Unapprove implementation chewing.glass/system.token.transfer@1.0.2 for chewing.glass/token.transfer"
+        }
+      ]
+    },
+    "registry.undeprecate": {
+      "version": "1.2.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/intents.registry.undeprecate": [
+            "1.1.1"
+          ]
+        }
+      },
+      "inputs": [
+        {
+          "name": "authority",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "document",
+          "type": "string"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "kind",
+          "type": "string"
+        }
+      ],
+      "display": "Undeprecate {inputs.document}",
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.authority}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "document": "chewing.glass/token.transfer@1.0.0"
+          },
+          "sentence": "Undeprecate chewing.glass/token.transfer@1.0.0"
+        }
+      ]
+    }
+  }
+}

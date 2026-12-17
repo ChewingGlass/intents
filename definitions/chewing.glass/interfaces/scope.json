@@ -1,0 +1,535 @@
+{
+  "organization": "chewing.glass",
+  "interfaces": {
+    "scope.cancelChange": {
+      "version": "1.0.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/intents.scope.cancelChange": [
+            "1.0.0"
+          ]
+        }
+      },
+      "inputs": [
+        {
+          "name": "authority",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "scope",
+          "type": "address"
+        }
+      ],
+      "outputs": [],
+      "display": "Cancel the pending loosening of scope {inputs.scope}",
+      "keywords": [
+        "timelock",
+        "cancel"
+      ],
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.authority}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"
+          },
+          "sentence": "Cancel the pending loosening of scope 9WzD…AWWM"
+        }
+      ]
+    },
+    "scope.create": {
+      "version": "1.0.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/intents.scope.create": [
+            "1.0.0"
+          ]
+        }
+      },
+      "inputs": [
+        {
+          "name": "creator",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "index",
+          "type": "u16"
+        },
+        {
+          "name": "authority",
+          "type": "address",
+          "default": "{inputs.creator}"
+        },
+        {
+          "name": "lock",
+          "type": "string",
+          "default": "editable"
+        },
+        {
+          "name": "maxMessageAge",
+          "type": "u32",
+          "default": "300"
+        },
+        {
+          "name": "entries",
+          "type": {
+            "array": "string"
+          }
+        },
+        {
+          "name": "maxRent",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "11111111111111111111111111111111"
+            }
+          },
+          "default": "50000000"
+        }
+      ],
+      "outputs": [],
+      "display": "Create scope {inputs.index} with rules {inputs.entries}",
+      "keywords": [
+        "limit",
+        "restrict"
+      ],
+      "postConditions": [
+        {
+          "outflow": {
+            "from": "{inputs.creator}",
+            "mint": "11111111111111111111111111111111",
+            "max": "{inputs.maxRent}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "index": "0",
+            "entries": [
+              "org:chewing.glass"
+            ]
+          },
+          "sentence": "Create scope 0 with rules org:chewing.glass"
+        }
+      ]
+    },
+    "scope.narrow": {
+      "version": "1.0.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/intents.scope.narrow": [
+            "1.0.0"
+          ]
+        }
+      },
+      "inputs": [
+        {
+          "name": "authority",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "scope",
+          "type": "address"
+        },
+        {
+          "name": "remove",
+          "type": {
+            "array": "string"
+          },
+          "default": []
+        },
+        {
+          "name": "replace",
+          "type": {
+            "array": "string"
+          },
+          "default": []
+        }
+      ],
+      "outputs": [],
+      "display": "Narrow scope {inputs.scope}",
+      "keywords": [
+        "restrict",
+        "revoke"
+      ],
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.authority}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+            "remove": [
+              "org:chewing.glass"
+            ]
+          },
+          "sentence": "Narrow scope 9WzD…AWWM"
+        }
+      ]
+    },
+    "scope.setAuthority": {
+      "version": "1.0.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/intents.scope.setAuthority": [
+            "1.0.0"
+          ]
+        }
+      },
+      "inputs": [
+        {
+          "name": "authority",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "scope",
+          "type": "address"
+        },
+        {
+          "name": "newAuthority",
+          "type": "address"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "previous",
+          "type": "string"
+        }
+      ],
+      "display": "Set the authority of scope {inputs.scope} to {inputs.newAuthority}",
+      "keywords": [
+        "owner",
+        "transfer control"
+      ],
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.authority}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+            "newAuthority": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+          },
+          "sentence": "Set the authority of scope 9WzD…AWWM to EPjF…Dt1v"
+        }
+      ]
+    },
+    "scope.setGuard": {
+      "version": "1.0.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/intents.scope.setGuard": [
+            "1.0.0"
+          ]
+        }
+      },
+      "inputs": [
+        {
+          "name": "authority",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "scope",
+          "type": "address"
+        },
+        {
+          "name": "program",
+          "type": "address",
+          "optional": true
+        },
+        {
+          "name": "config",
+          "type": "address",
+          "optional": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "previous",
+          "type": "string"
+        }
+      ],
+      "display": "Set the guard of scope {inputs.scope}",
+      "keywords": [
+        "spending limit",
+        "guard"
+      ],
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.authority}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+            "program": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+            "config": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"
+          },
+          "sentence": "Set the guard of scope 9WzD…AWWM"
+        }
+      ]
+    },
+    "scope.setLock": {
+      "version": "1.0.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/intents.scope.setLock": [
+            "1.0.0"
+          ]
+        }
+      },
+      "inputs": [
+        {
+          "name": "authority",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "scope",
+          "type": "address"
+        },
+        {
+          "name": "lock",
+          "type": "string"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "previous",
+          "type": "string"
+        }
+      ],
+      "display": "Set the lock of scope {inputs.scope} to {inputs.lock}",
+      "keywords": [
+        "freeze",
+        "lock"
+      ],
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.authority}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+            "lock": "frozen"
+          },
+          "sentence": "Set the lock of scope 9WzD…AWWM to frozen"
+        }
+      ]
+    },
+    "scope.setLoosenDelay": {
+      "version": "1.0.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/intents.scope.setLoosenDelay": [
+            "1.0.0"
+          ]
+        }
+      },
+      "inputs": [
+        {
+          "name": "authority",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "scope",
+          "type": "address"
+        },
+        {
+          "name": "hours",
+          "type": "u16"
+        },
+        {
+          "name": "maxRent",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "11111111111111111111111111111111"
+            }
+          },
+          "default": "2000000"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "previous",
+          "type": "string"
+        }
+      ],
+      "display": "Set the loosening delay of scope {inputs.scope} to {inputs.hours} hours",
+      "keywords": [
+        "timelock",
+        "delay"
+      ],
+      "postConditions": [
+        {
+          "outflow": {
+            "from": "{inputs.authority}",
+            "mint": "11111111111111111111111111111111",
+            "max": "{inputs.maxRent}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+            "hours": "24"
+          },
+          "sentence": "Set the loosening delay of scope 9WzD…AWWM to 24 hours"
+        }
+      ]
+    },
+    "scope.setMaxMessageAge": {
+      "version": "1.0.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/intents.scope.setMaxMessageAge": [
+            "1.0.0"
+          ]
+        }
+      },
+      "inputs": [
+        {
+          "name": "authority",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "scope",
+          "type": "address"
+        },
+        {
+          "name": "seconds",
+          "type": "u32"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "previous",
+          "type": "string"
+        }
+      ],
+      "display": "Set the maximum message age of scope {inputs.scope} to {inputs.seconds} seconds",
+      "keywords": [
+        "expiry",
+        "validity"
+      ],
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.authority}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+            "seconds": "120"
+          },
+          "sentence": "Set the maximum message age of scope 9WzD…AWWM to 120 seconds"
+        }
+      ]
+    },
+    "scope.widen": {
+      "version": "1.0.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/intents.scope.widen": [
+            "1.0.0"
+          ]
+        }
+      },
+      "inputs": [
+        {
+          "name": "authority",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "scope",
+          "type": "address"
+        },
+        {
+          "name": "entries",
+          "type": {
+            "array": "string"
+          }
+        },
+        {
+          "name": "maxRent",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "11111111111111111111111111111111"
+            }
+          },
+          "default": "50000000"
+        }
+      ],
+      "outputs": [],
+      "display": "Add {inputs.entries} to scope {inputs.scope}",
+      "keywords": [
+        "allow",
+        "permit"
+      ],
+      "postConditions": [
+        {
+          "outflow": {
+            "from": "{inputs.authority}",
+            "mint": "11111111111111111111111111111111",
+            "max": "{inputs.maxRent}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+            "entries": [
+              "org:chewing.glass"
+            ]
+          },
+          "sentence": "Add org:chewing.glass to scope 9WzD…AWWM"
+        }
+      ]
+    }
+  }
+}

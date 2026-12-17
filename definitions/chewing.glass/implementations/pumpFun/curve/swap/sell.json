@@ -4,67 +4,243 @@
   "id": "chewing.glass/pumpFun.curve.swap.sell",
   "version": "2.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/token.swap@^2.1",
-  "reads": { "quote": "chewing.glass/pumpFun.curve.swap.sell.quote@^2" },
   "annotations": {
     "release": "Pump sell_v3, as pump-fun/pump-public-docs of 2026-11-27 states it, checked against devnet and mainnet transactions."
   },
+  "implements": "chewing.glass/token.swap@^2.1",
+  "reads": {
+    "quote": "chewing.glass/pumpFun.curve.swap.sell.quote@^2"
+  },
   "applies": [
-    { "value": "{inputs.buy}", "equals": "11111111111111111111111111111111", "message": "pump.fun sells only for SOL" },
-    { "account": "{inputs.sell}", "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb", "message": "the token is not a pump.fun coin" }
+    {
+      "value": "{inputs.buy}",
+      "equals": "11111111111111111111111111111111",
+      "message": "pump.fun sells only for SOL"
+    },
+    {
+      "account": "{inputs.sell}",
+      "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+      "message": "the token is not a pump.fun coin"
+    }
   ],
   "message": "sell {inputs.amount} of {inputs.sell} from {inputs.owner} for at least {inputs.minOut} SOL, fees included, on coin pump.fun bonding curve",
   "recipe": {
     "kind": "static",
     "accounts": [
-      { "name": "owner", "address": "{inputs.owner}", "writable": true, "signer": true },
-      { "name": "coin", "address": "{inputs.sell}" },
-      { "name": "pump", "address": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P" },
-      { "name": "systemProgram", "address": "11111111111111111111111111111111" },
-      { "name": "token2022", "address": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb" },
-      { "name": "tokenProgram", "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA" },
-      { "name": "wrappedSol", "address": "So11111111111111111111111111111111111111112" },
-      { "name": "global", "address": { "pda": { "program": "{accounts.pump}", "seeds": [
-        { "value": "global", "encoding": "utf8" }
-      ] } } },
-      { "name": "eventAuthority", "address": { "pda": { "program": "{accounts.pump}", "seeds": [
-        { "value": "__event_authority", "encoding": "utf8" }
-      ] } } },
-      { "name": "bondingCurve", "writable": true, "address": { "pda": { "program": "{accounts.pump}", "seeds": [
-        { "value": "bonding-curve", "encoding": "utf8" },
-        { "value": "{inputs.sell}", "encoding": "address" }
-      ] } } },
-      { "name": "curveTokens", "writable": true, "address": { "ata": { "owner": "{accounts.bondingCurve}", "mint": "{accounts.coin}", "tokenProgram": "{accounts.token2022}" } } },
-      { "name": "curveQuote", "writable": true, "address": { "ata": { "owner": "{accounts.bondingCurve}", "mint": "{accounts.wrappedSol}", "tokenProgram": "{accounts.tokenProgram}" } } },
-      { "name": "ownerTokens", "writable": true, "address": { "ata": { "owner": "{inputs.owner}", "mint": "{accounts.coin}", "tokenProgram": "{accounts.token2022}" } } },
-      { "name": "ownerQuote", "writable": true, "address": { "ata": { "owner": "{inputs.owner}", "mint": "{accounts.wrappedSol}", "tokenProgram": "{accounts.tokenProgram}" } } },
-      { "name": "ownerVolume", "writable": true, "address": { "pda": { "program": "{accounts.pump}", "seeds": [
-        { "value": "user_volume_accumulator", "encoding": "utf8" },
-        { "value": "{inputs.owner}", "encoding": "address" }
-      ] } } },
-      { "name": "feeConfig", "address": { "pda": { "program": "pfeeUxB6jkeY1Hxd7CsFCAjcbHA9rWtchMGdZ6VojVZ", "seeds": [
-        { "value": "fee_config", "encoding": "utf8" },
-        { "value": "{accounts.pump}", "encoding": "address" }
-      ] } } },
-      { "name": "buybackFeeRecipient", "writable": true, "address": { "read": { "account": "{accounts.global}", "owner": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P", "offset": "741" } } }
+      {
+        "name": "global",
+        "address": {
+          "pda": {
+            "program": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
+            "seeds": [
+              {
+                "value": "global",
+                "encoding": "utf8"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "name": "sell",
+        "address": "{inputs.sell}"
+      },
+      {
+        "name": "quoteMint",
+        "address": "So11111111111111111111111111111111111111112"
+      },
+      {
+        "name": "baseTokenProgram",
+        "address": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
+      },
+      {
+        "name": "quoteTokenProgram",
+        "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+      },
+      {
+        "name": "bondingCurve",
+        "writable": true,
+        "address": {
+          "pda": {
+            "program": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
+            "seeds": [
+              {
+                "value": "bonding-curve",
+                "encoding": "utf8"
+              },
+              {
+                "value": "{inputs.sell}",
+                "encoding": "address"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "name": "associatedBaseBondingCurve",
+        "writable": true,
+        "address": {
+          "ata": {
+            "owner": "{accounts.bondingCurve}",
+            "mint": "{accounts.sell}",
+            "tokenProgram": "{accounts.baseTokenProgram}"
+          }
+        }
+      },
+      {
+        "name": "associatedQuoteBondingCurve",
+        "writable": true,
+        "address": {
+          "ata": {
+            "owner": "{accounts.bondingCurve}",
+            "mint": "{accounts.quoteMint}",
+            "tokenProgram": "{accounts.quoteTokenProgram}"
+          }
+        }
+      },
+      {
+        "name": "owner",
+        "address": "{inputs.owner}",
+        "writable": true,
+        "signer": true
+      },
+      {
+        "name": "associatedBaseUser",
+        "writable": true,
+        "address": {
+          "ata": {
+            "owner": "{inputs.owner}",
+            "mint": "{accounts.sell}",
+            "tokenProgram": "{accounts.baseTokenProgram}"
+          }
+        }
+      },
+      {
+        "name": "associatedQuoteUser",
+        "writable": true,
+        "address": {
+          "ata": {
+            "owner": "{inputs.owner}",
+            "mint": "{accounts.quoteMint}",
+            "tokenProgram": "{accounts.quoteTokenProgram}"
+          }
+        }
+      },
+      {
+        "name": "userVolumeAccumulator",
+        "writable": true,
+        "address": {
+          "pda": {
+            "program": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
+            "seeds": [
+              {
+                "value": "user_volume_accumulator",
+                "encoding": "utf8"
+              },
+              {
+                "value": "{inputs.owner}",
+                "encoding": "address"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "name": "feeConfig",
+        "address": {
+          "pda": {
+            "program": "pfeeUxB6jkeY1Hxd7CsFCAjcbHA9rWtchMGdZ6VojVZ",
+            "seeds": [
+              {
+                "value": "fee_config",
+                "encoding": "utf8"
+              },
+              {
+                "value": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
+                "encoding": "address"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "name": "buybackFeeRecipient",
+        "writable": true,
+        "address": {
+          "read": {
+            "account": "{accounts.global}",
+            "owner": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
+            "offset": "741"
+          }
+        }
+      },
+      {
+        "name": "systemProgram",
+        "address": "11111111111111111111111111111111"
+      },
+      {
+        "name": "eventAuthority",
+        "address": {
+          "pda": {
+            "program": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
+            "seeds": [
+              {
+                "value": "__event_authority",
+                "encoding": "utf8"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "name": "program",
+        "address": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P"
+      }
     ],
     "instructions": [
       {
         "program": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
         "accounts": [
-          "global", "coin", "wrappedSol", "token2022", "tokenProgram", "bondingCurve", "curveTokens", "curveQuote",
-          "owner", "ownerTokens", "ownerQuote", "ownerVolume", "feeConfig", "buybackFeeRecipient",
-          "systemProgram", "eventAuthority", "pump"
+          "global",
+          "sell",
+          "quoteMint",
+          "baseTokenProgram",
+          "quoteTokenProgram",
+          "bondingCurve",
+          "associatedBaseBondingCurve",
+          "associatedQuoteBondingCurve",
+          "owner",
+          "associatedBaseUser",
+          "associatedQuoteUser",
+          "userVolumeAccumulator",
+          "feeConfig",
+          "buybackFeeRecipient",
+          "systemProgram",
+          "eventAuthority",
+          "program"
         ],
         "data": [
-          { "value": "1c92de7726c469d5", "encoding": "hex" },
-          { "value": "{inputs.amount}", "encoding": "u64le" },
-          { "value": "{inputs.minOut}", "encoding": "u64le" }
+          {
+            "value": "1c92de7726c469d5",
+            "encoding": "hex"
+          },
+          {
+            "value": "{inputs.amount}",
+            "encoding": "u64le"
+          },
+          {
+            "value": "{inputs.minOut}",
+            "encoding": "u64le"
+          }
         ]
       }
     ]
   },
   "postConditions": [
-    { "invokesOnly": ["6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P"] }
+    {
+      "invokesOnly": [
+        "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P"
+      ]
+    }
   ]
 }

@@ -318,9 +318,11 @@ pub(crate) fn definition_texts(root: &std::path::Path) -> Vec<String> {
     let mut texts = Vec::new();
 
     while let Some(folder) = folders.pop() {
-        for path in std::fs::read_dir(folder).into_iter().flatten().flatten().map(|entry| entry.path()) {
+        for path in std::fs::read_dir(&folder).into_iter().flatten().flatten().map(|entry| entry.path()) {
             match path.is_dir() {
                 true => folders.push(path),
+                // A file directly in the root is an interface group file, not a document.
+                false if folder == root => {}
                 false => texts.extend(std::fs::read_to_string(path)),
             }
         }

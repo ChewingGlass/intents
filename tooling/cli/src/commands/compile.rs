@@ -85,7 +85,13 @@ fn write_snapshots(tree: &Tree) -> Result<(), String> {
             .map_err(|error| format!("cannot remove `{}`: {error}", snapshot.path.display()))?;
     }
 
-    documents.iter().try_for_each(|document| {
+    let current = |document: &&crate::snapshots::Resolved<'_>| {
+        tree.snapshots
+            .iter()
+            .any(|snapshot| snapshot.path == document.definition.path && snapshot.text == document.definition.text)
+    };
+
+    documents.iter().filter(|document| !current(document)).try_for_each(|document| {
         let path = &document.definition.path;
         path.parent().map(std::fs::create_dir_all).transpose().map_err(|error| error.to_string())?;
         std::fs::write(path, &document.definition.text)

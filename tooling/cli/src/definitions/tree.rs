@@ -9,7 +9,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::indexes::{index_files, IndexProblem};
-use crate::sources::{is_snapshot, read_lock, resolve_sources, SourceReport, Sources, LOCK_FILE};
+use crate::sources::{read_lock, resolve_sources, SourceReport, Sources, LOCK_FILE};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Kind {
@@ -158,6 +158,8 @@ pub struct Tree {
     /// The snapshots on disk, which `intents compile --check` compares with the resolved documents.
     pub snapshots: Vec<SnapshotFile>,
     pub sources: Sources,
+    /// The places of the definitions that the sources resolved to.
+    pub sourced: Vec<PathBuf>,
     /// The source files that did not resolve.
     pub source_reports: Vec<SourceReport>,
 }
@@ -174,7 +176,6 @@ impl Tree {
         let mut labels = Vec::new();
         let mut strays = Vec::new();
         let mut ux_baseline = None;
-        let mut snapshots = Vec::new();
         let mut sources = Sources::default();
 
         for path in json_files(root)? {
@@ -187,9 +188,6 @@ impl Tree {
                     sources.locks.insert(organization, read_lock(&read(&path)?));
                 }
                 Place::SourceSupport => {}
-                Place::Definition(_) if is_snapshot(&read(&path)?) => {
-                    snapshots.push(SnapshotFile { text: read(&path)?, path });
-                }
                 Place::Organization { organization } => {
                     organizations.push(OrganizationFile { text: read(&path)?, path, organization });
                 }
@@ -202,10 +200,28 @@ impl Tree {
             }
         }
 
+        // In an organization with sources, each interface and implementation file is a snapshot. A
+        // circuit has no source. A tree with no
+        // sources, such as the devnet tree, holds its definitions as files.
+        let has_sources = |path: &Path| {
+            let organization = path.strip_prefix(root).ok().and_then(|relative| relative.components().next());
+            sources.programs.iter().chain(&sources.groups).any(|source| {
+                source.strip_prefix(root).ok().and_then(|relative| relative.components().next()) == organization
+            })
+        };
+        let (files, kept): (Vec<Definition>, Vec<Definition>) = definitions
+            .into_iter()
+            .partition(|definition| definition.position.kind != Kind::Circuit && has_sources(&definition.path));
+        let snapshots: Vec<SnapshotFile> =
+            files.into_iter().map(|file| SnapshotFile { path: file.path, text: file.text }).collect();
+        let mut definitions = kept;
+
         let interfaces: Vec<&Definition> =
             definitions.iter().filter(|definition| definition.position.kind == Kind::Interface).collect();
         let resolved = resolve_sources(root, &sources, &interfaces);
-        definitions.extend(resolved.definitions);
+        let sourced = resolved.definitions.iter().map(|definition| definition.path.clone()).collect();
+        definitions
+            .extend(resolved.definitions.into_iter().map(|definition| with_snapshot_text(definition, &snapshots)));
         let found = index_files(&definitions);
 
         Ok(Self {
@@ -218,6 +234,7 @@ impl Tree {
             index_problems: found.problems,
             snapshots,
             sources,
+            sourced,
             source_reports: resolved.reports,
         })
     }
@@ -229,10 +246,31 @@ impl Tree {
     pub fn organizations(&self) -> Vec<&str> {
         let mut organizations: Vec<&str> =
             self.definitions.iter().map(|definition| definition.position.organization.as_str()).collect();
+        organizations.sort_unstable();
         organizations.dedup();
 
         organizations
     }
+}
+
+/// The definition with its snapshot's text when the snapshot holds the same value, so findings
+/// point at the lines of the file on disk.
+fn with_snapshot_text(definition: Definition, snapshots: &[SnapshotFile]) -> Definition {
+    let current = snapshots
+        .iter()
+        .find(|snapshot| snapshot.path == definition.path && same_value(&snapshot.text, &definition.text));
+
+    match current {
+        Some(snapshot) => Definition { text: snapshot.text.clone(), ..definition },
+        None => definition,
+    }
+}
+
+/// Whether two JSON texts hold the same value, with object keys in any order.
+pub fn same_value(left: &str, right: &str) -> bool {
+    let parse = |text: &str| serde_json::from_str::<serde_json::Value>(text).ok();
+
+    parse(left).is_some() && parse(left) == parse(right)
 }
 
 pub const UX_BASELINE: &str = "ux-baseline.json";
@@ -363,8 +401,10 @@ mod tests {
 
         while let Some(folder) = folders.pop() {
             for path in std::fs::read_dir(&folder).into_iter().flatten().map(|entry| entry.unwrap().path()) {
+                let at_kind = path.parent().and_then(Path::file_name).is_some_and(|parent| parent == kind);
                 match path.is_dir() {
                     true => folders.push(path),
+                    false if at_kind => {}
                     false => count = count.saturating_add(usize::from(path.extension().is_some_and(|e| e == "json"))),
                 }
             }

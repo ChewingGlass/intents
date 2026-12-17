@@ -1,0 +1,1289 @@
+{
+  "idl": {
+    "path": "tree.json",
+    "program": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+    "format": "codama"
+  },
+  "organization": "chewing.glass",
+  "programName": "splToken",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implementations": {
+    "balance": {
+      "implements": "chewing.glass/token.balance@^1",
+      "annotations": {
+        "layout": "A SPL Token account holds its amount as a u64 at byte 64. A missing associated token account holds nothing."
+      },
+      "applies": [
+        {
+          "account": "{inputs.mint}",
+          "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+          "message": "the mint is not an SPL Token mint"
+        }
+      ],
+      "message": "{inputs.owner} holds {outputs.amount} of {inputs.mint} in its associated token account",
+      "recipe": {
+        "kind": "read",
+        "accounts": [
+          {
+            "name": "tokenAccount",
+            "address": {
+              "ata": {
+                "owner": "{inputs.owner}",
+                "mint": "{inputs.mint}",
+                "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+              }
+            }
+          }
+        ],
+        "outputs": {
+          "amount": {
+            "select": [
+              {
+                "exists": "{accounts.tokenAccount}"
+              },
+              {
+                "u64": {
+                  "account": "{accounts.tokenAccount}",
+                  "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+                  "offset": "64"
+                }
+              },
+              "0"
+            ]
+          }
+        }
+      }
+    },
+    "burn": {
+      "implements": "chewing.glass/token.burn@^1.1",
+      "applies": [
+        {
+          "value": "{inputs.mint}",
+          "notEquals": "11111111111111111111111111111111",
+          "message": "SOL cannot be burned"
+        },
+        {
+          "account": "{inputs.mint}",
+          "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+          "message": "the mint is not an SPL Token mint"
+        }
+      ],
+      "message": "burn {inputs.amount} of SPL Token mint {inputs.mint} from {inputs.owner}",
+      "recipe": {
+        "kind": "static",
+        "accounts": [
+          {
+            "name": "owner",
+            "address": "{inputs.owner}",
+            "signer": true
+          },
+          {
+            "name": "mint",
+            "address": "{inputs.mint}",
+            "writable": true
+          },
+          {
+            "name": "tokenProgram",
+            "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+          },
+          {
+            "name": "source",
+            "writable": true,
+            "address": {
+              "ata": {
+                "owner": "{inputs.owner}",
+                "mint": "{inputs.mint}",
+                "tokenProgram": "{accounts.tokenProgram}"
+              }
+            }
+          }
+        ],
+        "instructions": [
+          {
+            "program": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+            "accounts": [
+              "source",
+              "mint",
+              "owner"
+            ],
+            "data": [
+              {
+                "value": "0f",
+                "encoding": "hex"
+              },
+              {
+                "value": "{inputs.amount}",
+                "encoding": "u64le"
+              },
+              {
+                "read": {
+                  "account": "{accounts.mint}",
+                  "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+                  "offset": "44",
+                  "length": "1"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "postConditions": [
+        {
+          "invokesOnly": [
+            "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+          ]
+        }
+      ]
+    },
+    "close": {
+      "implements": "chewing.glass/token.close@^1.1",
+      "annotations": {
+        "amount": "The burn reads the whole balance at byte 64 of the account when the plan builds it. verify_intent reads it again when the transaction runs, so a balance that changed in between fails the transaction."
+      },
+      "applies": [
+        {
+          "value": "{inputs.mint}",
+          "notEquals": "11111111111111111111111111111111",
+          "message": "SOL has no token account to close"
+        },
+        {
+          "account": "{inputs.mint}",
+          "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+          "message": "the mint is not an SPL Token mint"
+        }
+      ],
+      "message": "burn whole balance of SPL Token mint {inputs.mint} from {inputs.owner}, then close its account and return rent to {inputs.owner}",
+      "recipe": {
+        "kind": "static",
+        "accounts": [
+          {
+            "name": "owner",
+            "address": "{inputs.owner}",
+            "writable": true,
+            "signer": true
+          },
+          {
+            "name": "mint",
+            "address": "{inputs.mint}",
+            "writable": true
+          },
+          {
+            "name": "tokenProgram",
+            "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+          },
+          {
+            "name": "source",
+            "writable": true,
+            "address": {
+              "ata": {
+                "owner": "{inputs.owner}",
+                "mint": "{inputs.mint}",
+                "tokenProgram": "{accounts.tokenProgram}"
+              }
+            }
+          }
+        ],
+        "instructions": [
+          {
+            "program": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+            "accounts": [
+              "source",
+              "mint",
+              "owner"
+            ],
+            "data": [
+              {
+                "value": "0f",
+                "encoding": "hex"
+              },
+              {
+                "read": {
+                  "account": "{accounts.source}",
+                  "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+                  "offset": "64",
+                  "length": "8"
+                }
+              },
+              {
+                "read": {
+                  "account": "{accounts.mint}",
+                  "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+                  "offset": "44",
+                  "length": "1"
+                }
+              }
+            ]
+          },
+          {
+            "program": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+            "accounts": [
+              "source",
+              "owner",
+              "owner"
+            ],
+            "data": [
+              {
+                "value": "09",
+                "encoding": "hex"
+              }
+            ]
+          }
+        ]
+      },
+      "postConditions": [
+        {
+          "invokesOnly": [
+            "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+          ]
+        }
+      ]
+    },
+    "create": {
+      "implements": "chewing.glass/token.create@^3.3",
+      "reads": {
+        "quote": "chewing.glass/splToken.create.quote@^1.0.1"
+      },
+      "annotations": {
+        "release": "SPL Token InitializeMint2 and Metaplex Token Metadata CreateMetadataAccountV3, as mpl-token-metadata states it.",
+        "rent": "The creator funds the mint with mintRent lamports, the rent of 82 bytes, and pays Token Metadata for the metadata account's rent and its creation fee. maxCost bounds all three. The rent payer funds the creator's token account."
+      },
+      "message": "create SPL Token mint {inputs.mint} with {inputs.decimals} decimals and Metaplex metadata {inputs.name} ({inputs.symbol}) at {inputs.uri}, mint {inputs.supply} of it to {inputs.creator}, and leave it with mint authority {inputs.mintAuthority}, freeze authority {inputs.freezeAuthority} and metadata update authority {inputs.creator}; mint rent {inputs.mintRent}, total cost up to {inputs.maxCost} SOL",
+      "recipe": {
+        "kind": "static",
+        "accounts": [
+          {
+            "name": "rentPayer",
+            "address": "{payers.rent}",
+            "writable": true,
+            "signer": true
+          },
+          {
+            "name": "creator",
+            "address": "{inputs.creator}",
+            "writable": true,
+            "signer": true
+          },
+          {
+            "name": "mint",
+            "address": "{inputs.mint}",
+            "writable": true,
+            "signer": true
+          },
+          {
+            "name": "systemProgram",
+            "address": "11111111111111111111111111111111"
+          },
+          {
+            "name": "tokenProgram",
+            "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+          },
+          {
+            "name": "tokenMetadata",
+            "address": "metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s"
+          },
+          {
+            "name": "metadata",
+            "writable": true,
+            "address": {
+              "pda": {
+                "program": "{accounts.tokenMetadata}",
+                "seeds": [
+                  {
+                    "value": "metadata",
+                    "encoding": "utf8"
+                  },
+                  {
+                    "value": "{accounts.tokenMetadata}",
+                    "encoding": "address"
+                  },
+                  {
+                    "value": "{inputs.mint}",
+                    "encoding": "address"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "name": "creatorTokens",
+            "writable": true,
+            "address": {
+              "ata": {
+                "owner": "{inputs.creator}",
+                "mint": "{inputs.mint}",
+                "tokenProgram": "{accounts.tokenProgram}"
+              }
+            }
+          }
+        ],
+        "instructions": [
+          {
+            "program": "11111111111111111111111111111111",
+            "accounts": [
+              "creator",
+              "mint"
+            ],
+            "data": [
+              {
+                "value": "00000000",
+                "encoding": "hex"
+              },
+              {
+                "value": "{inputs.mintRent}",
+                "encoding": "u64le"
+              },
+              {
+                "value": "5200000000000000",
+                "encoding": "hex"
+              },
+              {
+                "value": "06ddf6e1d765a193d9cbe146ceeb79ac1cb485ed5f5b37913a8cf5857eff00a9",
+                "encoding": "hex"
+              }
+            ]
+          },
+          {
+            "program": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+            "accounts": [
+              "mint"
+            ],
+            "data": [
+              {
+                "value": "14",
+                "encoding": "hex"
+              },
+              {
+                "value": "{inputs.decimals}",
+                "encoding": "u8"
+              },
+              {
+                "value": "{inputs.creator}",
+                "encoding": "address"
+              },
+              {
+                "value": "{inputs.freezeAuthority}",
+                "encoding": "borsh"
+              }
+            ]
+          },
+          {
+            "program": "metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s",
+            "accounts": [
+              "metadata",
+              "mint",
+              "creator",
+              "creator",
+              "creator",
+              "systemProgram"
+            ],
+            "data": [
+              {
+                "value": "21",
+                "encoding": "hex"
+              },
+              {
+                "value": "{inputs.name}",
+                "encoding": "borsh"
+              },
+              {
+                "value": "{inputs.symbol}",
+                "encoding": "borsh"
+              },
+              {
+                "value": "{inputs.uri}",
+                "encoding": "borsh"
+              },
+              {
+                "value": "00000000000100",
+                "encoding": "hex"
+              }
+            ]
+          },
+          {
+            "program": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
+            "accounts": [
+              "rentPayer",
+              "creatorTokens",
+              "creator",
+              "mint",
+              "systemProgram",
+              "tokenProgram"
+            ],
+            "data": [
+              {
+                "value": "01",
+                "encoding": "hex"
+              }
+            ]
+          },
+          {
+            "program": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+            "accounts": [
+              "mint",
+              "creatorTokens",
+              "creator"
+            ],
+            "data": [
+              {
+                "value": "0e",
+                "encoding": "hex"
+              },
+              {
+                "value": "{inputs.supply}",
+                "encoding": "u64le"
+              },
+              {
+                "value": "{inputs.decimals}",
+                "encoding": "u8"
+              }
+            ]
+          },
+          {
+            "program": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+            "accounts": [
+              "mint",
+              "creator"
+            ],
+            "data": [
+              {
+                "value": "0600",
+                "encoding": "hex"
+              },
+              {
+                "value": "{inputs.mintAuthority}",
+                "encoding": "borsh"
+              }
+            ]
+          }
+        ]
+      },
+      "postConditions": [
+        {
+          "invokesOnly": [
+            "11111111111111111111111111111111",
+            "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+            "metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s",
+            "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+          ]
+        }
+      ]
+    },
+    "create.quote": {
+      "implements": "chewing.glass/token.create.quote@^1",
+      "annotations": {
+        "size": "A classic mint holds 82 bytes. Token Metadata's largest metadata account holds 679 bytes, and its fee for a new one is 0.01 SOL, as of December 2026."
+      },
+      "message": "quote mint rent {outputs.mintRent} lamports and cost at most {outputs.maxCost} lamports for SPL Token mint {inputs.name} with Token Metadata account",
+      "recipe": {
+        "kind": "read",
+        "accounts": [
+          {
+            "name": "rent",
+            "address": "SysvarRent111111111111111111111111111111111"
+          }
+        ],
+        "outputs": {
+          "mintRent": {
+            "rent": {
+              "bytes": "82",
+              "sysvar": "{accounts.rent}"
+            }
+          },
+          "maxCost": {
+            "add": [
+              {
+                "rent": {
+                  "bytes": "82",
+                  "sysvar": "{accounts.rent}"
+                }
+              },
+              {
+                "rent": {
+                  "bytes": "679",
+                  "sysvar": "{accounts.rent}"
+                }
+              },
+              "10000000"
+            ]
+          }
+        }
+      }
+    },
+    "mint": {
+      "implements": "chewing.glass/token.mint@^1.3",
+      "applies": [
+        {
+          "value": "{inputs.mint}",
+          "notEquals": "11111111111111111111111111111111",
+          "message": "SOL cannot be minted"
+        },
+        {
+          "account": "{inputs.mint}",
+          "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+          "message": "the mint is not an SPL Token mint"
+        }
+      ],
+      "message": "mint {inputs.amount} of SPL Token mint {inputs.mint} to {inputs.to}, signed by its mint authority {inputs.authority}",
+      "recipe": {
+        "kind": "static",
+        "accounts": [
+          {
+            "name": "rentPayer",
+            "address": "{payers.rent}",
+            "writable": true,
+            "signer": true
+          },
+          {
+            "name": "authority",
+            "address": "{inputs.authority}",
+            "signer": true
+          },
+          {
+            "name": "to",
+            "address": "{inputs.to}"
+          },
+          {
+            "name": "mint",
+            "address": "{inputs.mint}",
+            "writable": true
+          },
+          {
+            "name": "systemProgram",
+            "address": "11111111111111111111111111111111"
+          },
+          {
+            "name": "tokenProgram",
+            "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+          },
+          {
+            "name": "destination",
+            "writable": true,
+            "address": {
+              "ata": {
+                "owner": "{inputs.to}",
+                "mint": "{inputs.mint}",
+                "tokenProgram": "{accounts.tokenProgram}"
+              }
+            }
+          }
+        ],
+        "instructions": [
+          {
+            "program": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
+            "accounts": [
+              "rentPayer",
+              "destination",
+              "to",
+              "mint",
+              "systemProgram",
+              "tokenProgram"
+            ],
+            "data": [
+              {
+                "value": "01",
+                "encoding": "hex"
+              }
+            ]
+          },
+          {
+            "program": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+            "accounts": [
+              "mint",
+              "destination",
+              "authority"
+            ],
+            "data": [
+              {
+                "value": "0e",
+                "encoding": "hex"
+              },
+              {
+                "value": "{inputs.amount}",
+                "encoding": "u64le"
+              },
+              {
+                "read": {
+                  "account": "{accounts.mint}",
+                  "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+                  "offset": "44",
+                  "length": "1"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "postConditions": [
+        {
+          "invokesOnly": [
+            "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+            "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+          ]
+        }
+      ]
+    },
+    "payment": {
+      "implements": "chewing.glass/token.payment@^1",
+      "applies": [
+        {
+          "account": "{inputs.mint}",
+          "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+          "message": "the mint is not an SPL Token mint"
+        },
+        {
+          "value": "{inputs.amount}",
+          "atLeast": "1",
+          "message": "the amount is zero"
+        }
+      ],
+      "message": "pay {inputs.amount} of {inputs.mint} from {inputs.from} to {inputs.to}",
+      "recipe": {
+        "kind": "static",
+        "accounts": [
+          {
+            "name": "rentPayer",
+            "address": "{payers.rent}",
+            "writable": true,
+            "signer": true
+          },
+          {
+            "name": "from",
+            "address": "{inputs.from}",
+            "signer": true
+          },
+          {
+            "name": "to",
+            "address": "{inputs.to}"
+          },
+          {
+            "name": "mint",
+            "address": "{inputs.mint}"
+          },
+          {
+            "name": "systemProgram",
+            "address": "11111111111111111111111111111111"
+          },
+          {
+            "name": "tokenProgram",
+            "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+          },
+          {
+            "name": "source",
+            "writable": true,
+            "address": {
+              "ata": {
+                "owner": "{inputs.from}",
+                "mint": "{inputs.mint}",
+                "tokenProgram": "{accounts.tokenProgram}"
+              }
+            }
+          },
+          {
+            "name": "destination",
+            "writable": true,
+            "address": {
+              "ata": {
+                "owner": "{inputs.to}",
+                "mint": "{inputs.mint}",
+                "tokenProgram": "{accounts.tokenProgram}"
+              }
+            }
+          }
+        ],
+        "instructions": [
+          {
+            "program": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
+            "accounts": [
+              "rentPayer",
+              "destination",
+              "to",
+              "mint",
+              "systemProgram",
+              "tokenProgram"
+            ],
+            "data": [
+              {
+                "value": "01",
+                "encoding": "hex"
+              }
+            ]
+          },
+          {
+            "program": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+            "accounts": [
+              "source",
+              "mint",
+              "destination",
+              "from"
+            ],
+            "data": [
+              {
+                "value": "0c",
+                "encoding": "hex"
+              },
+              {
+                "value": "{inputs.amount}",
+                "encoding": "u64le"
+              },
+              {
+                "read": {
+                  "account": "{accounts.mint}",
+                  "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+                  "offset": "44",
+                  "length": "1"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "paymentAll": {
+      "implements": "chewing.glass/token.paymentAll@^1",
+      "applies": [
+        {
+          "account": "{inputs.mint}",
+          "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+          "message": "the mint is not an SPL Token mint"
+        },
+        {
+          "value": "{inputs.minReceived}",
+          "atLeast": "1",
+          "message": "the minimum received is zero"
+        }
+      ],
+      "message": "pay the whole balance of {inputs.mint} from {inputs.from} to {inputs.to}, with at least {inputs.minReceived} credited, then close the source and return its rent to {inputs.from}",
+      "recipe": {
+        "kind": "static",
+        "accounts": [
+          {
+            "name": "rentPayer",
+            "address": "{payers.rent}",
+            "writable": true,
+            "signer": true
+          },
+          {
+            "name": "from",
+            "address": "{inputs.from}",
+            "writable": true,
+            "signer": true
+          },
+          {
+            "name": "to",
+            "address": "{inputs.to}"
+          },
+          {
+            "name": "mint",
+            "address": "{inputs.mint}"
+          },
+          {
+            "name": "systemProgram",
+            "address": "11111111111111111111111111111111"
+          },
+          {
+            "name": "tokenProgram",
+            "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+          },
+          {
+            "name": "source",
+            "writable": true,
+            "address": {
+              "ata": {
+                "owner": "{inputs.from}",
+                "mint": "{inputs.mint}",
+                "tokenProgram": "{accounts.tokenProgram}"
+              }
+            }
+          },
+          {
+            "name": "destination",
+            "writable": true,
+            "address": {
+              "ata": {
+                "owner": "{inputs.to}",
+                "mint": "{inputs.mint}",
+                "tokenProgram": "{accounts.tokenProgram}"
+              }
+            }
+          }
+        ],
+        "instructions": [
+          {
+            "program": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
+            "accounts": [
+              "rentPayer",
+              "destination",
+              "to",
+              "mint",
+              "systemProgram",
+              "tokenProgram"
+            ],
+            "data": [
+              {
+                "value": "01",
+                "encoding": "hex"
+              }
+            ]
+          },
+          {
+            "program": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+            "accounts": [
+              "source",
+              "mint",
+              "destination",
+              "from"
+            ],
+            "data": [
+              {
+                "value": "0c",
+                "encoding": "hex"
+              },
+              {
+                "read": {
+                  "account": "{accounts.source}",
+                  "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+                  "offset": "64",
+                  "length": "8"
+                }
+              },
+              {
+                "read": {
+                  "account": "{accounts.mint}",
+                  "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+                  "offset": "44",
+                  "length": "1"
+                }
+              }
+            ]
+          },
+          {
+            "program": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+            "accounts": [
+              "source",
+              "from",
+              "from"
+            ],
+            "data": [
+              {
+                "value": "09",
+                "encoding": "hex"
+              }
+            ]
+          }
+        ]
+      },
+      "postConditions": [
+        {
+          "invokesOnly": [
+            "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+            "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+          ]
+        }
+      ]
+    },
+    "transfer": {
+      "implements": "chewing.glass/token.transfer@^1.1",
+      "applies": [
+        {
+          "account": "{inputs.mint}",
+          "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+          "message": "the mint is not an SPL Token mint"
+        },
+        {
+          "value": "{inputs.memo}",
+          "present": false,
+          "message": "a transfer with a memo runs through splToken.transfer.memo"
+        }
+      ],
+      "message": "transfer {inputs.amount} {inputs.mint} from {inputs.from} to {inputs.to}",
+      "recipe": {
+        "kind": "static",
+        "accounts": [
+          {
+            "name": "rentPayer",
+            "address": "{payers.rent}",
+            "writable": true,
+            "signer": true
+          },
+          {
+            "name": "from",
+            "address": "{inputs.from}",
+            "signer": true
+          },
+          {
+            "name": "to",
+            "address": "{inputs.to}"
+          },
+          {
+            "name": "mint",
+            "address": "{inputs.mint}"
+          },
+          {
+            "name": "systemProgram",
+            "address": "11111111111111111111111111111111"
+          },
+          {
+            "name": "tokenProgram",
+            "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+          },
+          {
+            "name": "source",
+            "writable": true,
+            "address": {
+              "ata": {
+                "owner": "{inputs.from}",
+                "mint": "{inputs.mint}",
+                "tokenProgram": "{accounts.tokenProgram}"
+              }
+            }
+          },
+          {
+            "name": "destination",
+            "writable": true,
+            "address": {
+              "ata": {
+                "owner": "{inputs.to}",
+                "mint": "{inputs.mint}",
+                "tokenProgram": "{accounts.tokenProgram}"
+              }
+            }
+          }
+        ],
+        "instructions": [
+          {
+            "program": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
+            "accounts": [
+              "rentPayer",
+              "destination",
+              "to",
+              "mint",
+              "systemProgram",
+              "tokenProgram"
+            ],
+            "data": [
+              {
+                "value": "01",
+                "encoding": "hex"
+              }
+            ]
+          },
+          {
+            "program": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+            "accounts": [
+              "source",
+              "mint",
+              "destination",
+              "from"
+            ],
+            "data": [
+              {
+                "value": "0c",
+                "encoding": "hex"
+              },
+              {
+                "value": "{inputs.amount}",
+                "encoding": "u64le"
+              },
+              {
+                "read": {
+                  "account": "{accounts.mint}",
+                  "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+                  "offset": "44",
+                  "length": "1"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "postConditions": [
+        {
+          "inflow": {
+            "to": "{inputs.to}",
+            "mint": "{inputs.mint}",
+            "min": "{inputs.amount}"
+          }
+        }
+      ]
+    },
+    "transfer.memo": {
+      "implements": "chewing.glass/token.transfer@^1.1",
+      "applies": [
+        {
+          "account": "{inputs.mint}",
+          "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+          "message": "the mint is not an SPL Token mint"
+        },
+        {
+          "value": "{inputs.memo}",
+          "present": true,
+          "message": "a transfer without a memo runs through splToken.transfer"
+        }
+      ],
+      "message": "transfer {inputs.amount} {inputs.mint} from {inputs.from} to {inputs.to} with memo {inputs.memo}",
+      "recipe": {
+        "kind": "static",
+        "accounts": [
+          {
+            "name": "rentPayer",
+            "address": "{payers.rent}",
+            "writable": true,
+            "signer": true
+          },
+          {
+            "name": "from",
+            "address": "{inputs.from}",
+            "signer": true
+          },
+          {
+            "name": "to",
+            "address": "{inputs.to}"
+          },
+          {
+            "name": "mint",
+            "address": "{inputs.mint}"
+          },
+          {
+            "name": "systemProgram",
+            "address": "11111111111111111111111111111111"
+          },
+          {
+            "name": "tokenProgram",
+            "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+          },
+          {
+            "name": "source",
+            "writable": true,
+            "address": {
+              "ata": {
+                "owner": "{inputs.from}",
+                "mint": "{inputs.mint}",
+                "tokenProgram": "{accounts.tokenProgram}"
+              }
+            }
+          },
+          {
+            "name": "destination",
+            "writable": true,
+            "address": {
+              "ata": {
+                "owner": "{inputs.to}",
+                "mint": "{inputs.mint}",
+                "tokenProgram": "{accounts.tokenProgram}"
+              }
+            }
+          }
+        ],
+        "instructions": [
+          {
+            "program": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
+            "accounts": [
+              "rentPayer",
+              "destination",
+              "to",
+              "mint",
+              "systemProgram",
+              "tokenProgram"
+            ],
+            "data": [
+              {
+                "value": "01",
+                "encoding": "hex"
+              }
+            ]
+          },
+          {
+            "program": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+            "accounts": [
+              "source",
+              "mint",
+              "destination",
+              "from"
+            ],
+            "data": [
+              {
+                "value": "0c",
+                "encoding": "hex"
+              },
+              {
+                "value": "{inputs.amount}",
+                "encoding": "u64le"
+              },
+              {
+                "read": {
+                  "account": "{accounts.mint}",
+                  "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+                  "offset": "44",
+                  "length": "1"
+                }
+              }
+            ]
+          },
+          {
+            "program": "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr",
+            "accounts": [
+              "from"
+            ],
+            "data": [
+              {
+                "value": "{inputs.memo}",
+                "encoding": "utf8"
+              }
+            ]
+          }
+        ]
+      },
+      "postConditions": [
+        {
+          "inflow": {
+            "to": "{inputs.to}",
+            "mint": "{inputs.mint}",
+            "min": "{inputs.amount}"
+          }
+        }
+      ]
+    },
+    "transferAll": {
+      "implements": "chewing.glass/token.transferAll@^1.1",
+      "annotations": {
+        "amount": "The transfer reads the whole balance at byte 64 of the account when the plan builds it. verify_intent reads it again when the transaction runs, so a balance that changed in between fails the transaction.",
+        "extensions": "A Token-2022 mint with a transfer hook needs accounts that a static recipe cannot name, so its transfer fails. A transfer fee reaches the recipient less the fee, and withheld fees keep the account from closing, which fails the transaction."
+      },
+      "applies": [
+        {
+          "account": "{inputs.mint}",
+          "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+          "message": "the mint is not an SPL Token mint"
+        }
+      ],
+      "message": "send whole balance of SPL Token mint {inputs.mint} from {inputs.from} to {inputs.to}, then close account of {inputs.from} and return rent to {inputs.from}",
+      "recipe": {
+        "kind": "static",
+        "accounts": [
+          {
+            "name": "rentPayer",
+            "address": "{payers.rent}",
+            "writable": true,
+            "signer": true
+          },
+          {
+            "name": "from",
+            "address": "{inputs.from}",
+            "writable": true,
+            "signer": true
+          },
+          {
+            "name": "to",
+            "address": "{inputs.to}"
+          },
+          {
+            "name": "mint",
+            "address": "{inputs.mint}"
+          },
+          {
+            "name": "systemProgram",
+            "address": "11111111111111111111111111111111"
+          },
+          {
+            "name": "tokenProgram",
+            "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+          },
+          {
+            "name": "source",
+            "writable": true,
+            "address": {
+              "ata": {
+                "owner": "{inputs.from}",
+                "mint": "{inputs.mint}",
+                "tokenProgram": "{accounts.tokenProgram}"
+              }
+            }
+          },
+          {
+            "name": "destination",
+            "writable": true,
+            "address": {
+              "ata": {
+                "owner": "{inputs.to}",
+                "mint": "{inputs.mint}",
+                "tokenProgram": "{accounts.tokenProgram}"
+              }
+            }
+          }
+        ],
+        "instructions": [
+          {
+            "program": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
+            "accounts": [
+              "rentPayer",
+              "destination",
+              "to",
+              "mint",
+              "systemProgram",
+              "tokenProgram"
+            ],
+            "data": [
+              {
+                "value": "01",
+                "encoding": "hex"
+              }
+            ]
+          },
+          {
+            "program": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+            "accounts": [
+              "source",
+              "mint",
+              "destination",
+              "from"
+            ],
+            "data": [
+              {
+                "value": "0c",
+                "encoding": "hex"
+              },
+              {
+                "read": {
+                  "account": "{accounts.source}",
+                  "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+                  "offset": "64",
+                  "length": "8"
+                }
+              },
+              {
+                "read": {
+                  "account": "{accounts.mint}",
+                  "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+                  "offset": "44",
+                  "length": "1"
+                }
+              }
+            ]
+          },
+          {
+            "program": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+            "accounts": [
+              "source",
+              "from",
+              "from"
+            ],
+            "data": [
+              {
+                "value": "09",
+                "encoding": "hex"
+              }
+            ]
+          }
+        ]
+      },
+      "postConditions": [
+        {
+          "invokesOnly": [
+            "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+            "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "program": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+  "format": "codama",
+  "fetch": {
+    "url": "https://raw.githubusercontent.com/solana-program/token-2022/23050008d15d60009e59f751df398b20ee801fa8/idl.json"
+  },
+  "sha256": "8ab5002283f879c79531e6f8b78aceb5a35d5fbfc4d0330d6ead138ba3fc5f43",
+  "tree": {
+    "upgrade": "@codama/upgrade@2.0.0-rc.1",
+    "sha256": "aa7809eec164c2a89ff4a01980bcdbb39d7b1b6cbe3bc65e6ce1f5a228f40f30"
+  }
+}

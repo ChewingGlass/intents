@@ -1,0 +1,152 @@
+{
+  "idl": {
+    "path": "tree.json",
+    "program": "Stake11111111111111111111111111111111111111",
+    "format": "codama"
+  },
+  "organization": "chewing.glass",
+  "programName": "stakeProgram",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implementations": {
+    "deactivate": {
+      "implements": "chewing.glass/stake.deactivate@^1.3",
+      "applies": [
+        {
+          "account": "{inputs.stakeAccount}",
+          "owner": "Stake11111111111111111111111111111111111111",
+          "message": "this address is not a stake account"
+        }
+      ],
+      "message": "deactivate stake in stake account {inputs.stakeAccount}, whose staker is {inputs.owner}",
+      "recipe": {
+        "kind": "static",
+        "accounts": [
+          {
+            "name": "owner",
+            "address": "{inputs.owner}",
+            "signer": true
+          },
+          {
+            "name": "stakeAccount",
+            "address": "{inputs.stakeAccount}",
+            "writable": true
+          },
+          {
+            "name": "clock",
+            "address": "SysvarC1ock11111111111111111111111111111111"
+          }
+        ],
+        "instructions": [
+          {
+            "program": "Stake11111111111111111111111111111111111111",
+            "accounts": [
+              "stakeAccount",
+              "clock",
+              "owner"
+            ],
+            "data": [
+              {
+                "value": "05000000",
+                "encoding": "hex"
+              }
+            ]
+          }
+        ]
+      },
+      "postConditions": [
+        {
+          "invokesOnly": [
+            "Stake11111111111111111111111111111111111111"
+          ]
+        }
+      ]
+    },
+    "delegate": {
+      "implements": "chewing.glass/stake.delegate@^2",
+      "annotations": {
+        "builder": "The address is a placeholder until stake-builder is deployed."
+      },
+      "applies": [
+        {
+          "account": "{inputs.validator}",
+          "owner": "Vote111111111111111111111111111111111111111",
+          "message": "the validator is not a vote account"
+        },
+        {
+          "value": "{inputs.amount}",
+          "atLeast": "1000000000",
+          "message": "the stake program delegates at least 1 SOL"
+        }
+      ],
+      "message": "stake {inputs.amount} SOL from {inputs.owner} in new stake account {outputs.stakeAccount}, delegated to vote account {inputs.validator}, with {inputs.owner} as its staker and withdrawer",
+      "recipe": {
+        "kind": "program",
+        "program": "StakvrG4XjXkQ9GQYVstZNXQ6fA3eHtJQ4CrrfmzjiA",
+        "accounts": [
+          {
+            "name": "owner",
+            "address": "{inputs.owner}"
+          },
+          {
+            "name": "validator",
+            "address": "{inputs.validator}"
+          },
+          {
+            "name": "systemProgram",
+            "address": "11111111111111111111111111111111"
+          }
+        ],
+        "data": [
+          {
+            "value": "5c0a370cde190660",
+            "encoding": "hex"
+          },
+          {
+            "value": "{inputs.amount}",
+            "encoding": "u64le"
+          },
+          {
+            "value": "{builder.bumps}",
+            "encoding": "borsh"
+          }
+        ]
+      },
+      "postConditions": [
+        {
+          "invokesOnly": [
+            "11111111111111111111111111111111",
+            "Stake11111111111111111111111111111111111111"
+          ]
+        }
+      ]
+    },
+    "list": {
+      "implements": "chewing.glass/stake.list@^1.1",
+      "annotations": {
+        "seeds": "stake-builder reads every seed that stakeProgram.delegate allocates, stake:0 to stake:27, and lists each delegated stake account.",
+        "statuses": "activating, active or deactivating, at the cluster's current epoch."
+      },
+      "message": "delegated stake accounts at the stake seeds of {inputs.owner}",
+      "recipe": {
+        "kind": "program",
+        "program": "StakvrG4XjXkQ9GQYVstZNXQ6fA3eHtJQ4CrrfmzjiA",
+        "accounts": [
+          {
+            "name": "owner",
+            "address": "{inputs.owner}"
+          }
+        ],
+        "data": [
+          {
+            "value": "5b64e1573411aab9",
+            "encoding": "hex"
+          },
+          {
+            "value": "{builder.bumps}",
+            "encoding": "borsh"
+          }
+        ]
+      }
+    }
+  }
+}

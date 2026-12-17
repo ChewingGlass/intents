@@ -30,7 +30,7 @@ fn each_fixture_document_shrinks_to_an_entry_that_plans_the_same_instructions() 
     let system = shrunk("system/token/transfer.json", "system", "system");
     shrunk("vector/account/close.json", "vector", "vector");
     shrunk("vector/account/closeNonce.json", "vector", "vector");
-    shrunk("intents/registry/setDefinitionPauseAuthority/2.0.0.json", "registry", "intents.registry");
+    shrunk("intents/registry/setDefinitionPauseAuthority.json", "registry", "intents.registry");
     shrunk("intents/registry/setAdmin.json", "registry", "intents.registry");
     shrunk("pumpFun/curve/swap/sell.json", "pump", "pumpFun");
 

@@ -3,8 +3,8 @@
 //! An organization's sources are its interface group files, `<organization>/interfaces/<theme>.json`,
 //! and its program files, `<organization>/programs/<program>/program.json`. Each document that they
 //! resolve to has a snapshot at the place of its id, which `intents compile` writes and
-//! `intents compile --check` compares. A snapshot holds `annotations.generated`, and the tree reads
-//! it only to compare it. A document that states no `version` takes the version that
+//! `intents compile --check` compares by value. In an organization with sources, every document
+//! file is a snapshot. A document that states no `version` takes the version that
 //! `<organization>/versions.lock.json` holds for its id, or `1.0.0`.
 
 use std::collections::BTreeMap;
@@ -17,9 +17,6 @@ use intents_compiler::{idl_text, resolve_interface_group, resolve_program, Catal
 
 use crate::lint::publisher;
 use crate::tree::{Definition, Position};
-
-/// The text of `annotations.generated` in a snapshot.
-pub const GENERATED: &str = "resolved from the program and interface files; run `intents compile`";
 
 pub const LOCK_FILE: &str = "versions.lock.json";
 
@@ -153,8 +150,6 @@ fn definition(root: &Path, document: ResolvedDocument, locks: &BTreeMap<String, 
     let folder = if kind == "interface" { "interfaces" } else { "implementations" };
     let relative = PathBuf::from(organization).join(folder).join(format!("{}.json", name.replace('.', "/")));
     let position = Position::parse(&relative)?;
-    let annotations = value.as_object_mut()?.entry("annotations").or_insert_with(|| json!({}));
-    annotations["generated"] = Value::from(GENERATED);
 
     let text = format!("{}\n", serde_json::to_string_pretty(&value).ok()?);
     Some(Definition { path: root.join(relative), position, text })
@@ -193,9 +188,4 @@ fn apply_lock(value: &mut Value, written: &[String], locks: &BTreeMap<String, Lo
 
 fn text_id(text: &str) -> Option<String> {
     serde_json::from_str::<Value>(text).ok()?.get("id")?.as_str().map(str::to_owned)
-}
-
-/// Whether a file's text is a snapshot.
-pub fn is_snapshot(text: &str) -> bool {
-    serde_json::from_str::<Value>(text).ok().is_some_and(|value| value.pointer("/annotations/generated").is_some())
 }

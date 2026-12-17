@@ -1,0 +1,952 @@
+{
+  "organization": "chewing.glass",
+  "interfaces": {
+    "multisig.approve": {
+      "version": "2.0.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/squads.v4.approve": [
+            "2.0.1"
+          ]
+        }
+      },
+      "reads": [
+        {
+          "name": "stored",
+          "interface": "chewing.glass/multisig.storedIntent@^2",
+          "inputs": {
+            "multisig": "{inputs.multisig}",
+            "transactionIndex": "{inputs.transactionIndex}"
+          }
+        }
+      ],
+      "inputs": [
+        {
+          "name": "member",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "multisig",
+          "type": "address",
+          "labelKind": "multisig"
+        },
+        {
+          "name": "transactionIndex",
+          "type": "u64",
+          "labelKind": "proposal"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "transaction",
+          "type": "intent",
+          "from": "{reads.stored.outputs.intent}"
+        },
+        {
+          "name": "expiresAt",
+          "type": "u64",
+          "optional": true
+        },
+        {
+          "name": "rentCap",
+          "type": "u64",
+          "optional": true
+        }
+      ],
+      "display": "Approve transaction {inputs.transactionIndex} of {inputs.multisig}: {outputs.transaction}",
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.member}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "multisig": "Team",
+            "transactionIndex": "1"
+          },
+          "outputs": {
+            "transaction": "send 0.001 SOL to Alice"
+          },
+          "sentence": "Approve transaction 1 of Team: send 0.001 SOL to Alice"
+        }
+      ]
+    },
+    "multisig.approveConfig": {
+      "version": "1.2.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/squads.v4.approveConfig": [
+            "1.0.6"
+          ]
+        }
+      },
+      "inputs": [
+        {
+          "name": "member",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "multisig",
+          "type": "address",
+          "labelKind": "multisig"
+        },
+        {
+          "name": "transactionIndex",
+          "type": "u64",
+          "labelKind": "proposal"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "change",
+          "type": "string"
+        }
+      ],
+      "display": "Approve change {inputs.transactionIndex} of {inputs.multisig}: {outputs.change}",
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.member}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "multisig": "Team",
+            "transactionIndex": "2"
+          },
+          "outputs": {
+            "change": "add member 9WzD…AWWM"
+          },
+          "sentence": "Approve change 2 of Team: add member 9WzD…AWWM"
+        }
+      ]
+    },
+    "multisig.cancel": {
+      "version": "1.0.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/squads.v4.cancel": [
+            "1.0.1"
+          ]
+        }
+      },
+      "inputs": [
+        {
+          "name": "member",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "multisig",
+          "type": "address",
+          "labelKind": "multisig"
+        },
+        {
+          "name": "transactionIndex",
+          "type": "u64",
+          "labelKind": "proposal"
+        }
+      ],
+      "outputs": [],
+      "display": "Cancel transaction {inputs.transactionIndex} of {inputs.multisig}",
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.member}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "multisig": "Team",
+            "transactionIndex": "1"
+          },
+          "sentence": "Cancel transaction 1 of Team"
+        }
+      ]
+    },
+    "multisig.create": {
+      "version": "2.1.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/squads.v4.create": [
+            "2.0.4"
+          ]
+        }
+      },
+      "inputs": [
+        {
+          "name": "creator",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "createKey",
+          "type": "address",
+          "signer": true,
+          "new": true
+        },
+        {
+          "name": "members",
+          "type": {
+            "array": "address"
+          }
+        },
+        {
+          "name": "threshold",
+          "type": "u16"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "multisig",
+          "type": "address",
+          "labelKind": "multisig"
+        }
+      ],
+      "display": "Create multisig of {inputs.members} needing {inputs.threshold} approvals, at {outputs.multisig}",
+      "keywords": [
+        "squad",
+        "safe"
+      ],
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.creator}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "members": [
+              "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+              "CSifu3kDAzyFX9iVh7SytZa9qLnT9YmKs1b46KsHhTC9"
+            ],
+            "threshold": "2"
+          },
+          "outputs": {
+            "multisig": "2iEfJCtSV2C7AdBwKEhBemP2tk2FMSnV31mqDZrztfKk"
+          },
+          "sentence": "Create multisig of 9WzD…AWWM, CSif…hTC9 needing 2 approvals, at 2iEf…tfKk"
+        }
+      ]
+    },
+    "multisig.execute": {
+      "version": "2.0.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/squads.v4.execute": [
+            "2.0.1"
+          ]
+        }
+      },
+      "reads": [
+        {
+          "name": "stored",
+          "interface": "chewing.glass/multisig.storedIntent@^2",
+          "inputs": {
+            "multisig": "{inputs.multisig}",
+            "transactionIndex": "{inputs.transactionIndex}"
+          }
+        }
+      ],
+      "inputs": [
+        {
+          "name": "member",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "multisig",
+          "type": "address",
+          "labelKind": "multisig"
+        },
+        {
+          "name": "transactionIndex",
+          "type": "u64",
+          "labelKind": "proposal"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "transaction",
+          "type": "intent",
+          "from": "{reads.stored.outputs.intent}"
+        },
+        {
+          "name": "expiresAt",
+          "type": "u64",
+          "optional": true
+        },
+        {
+          "name": "rentCap",
+          "type": "u64",
+          "optional": true
+        }
+      ],
+      "display": "Execute transaction {inputs.transactionIndex} of {inputs.multisig}: {outputs.transaction}",
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.member}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "multisig": "Team",
+            "transactionIndex": "1"
+          },
+          "outputs": {
+            "transaction": "send 0.001 SOL to Alice"
+          },
+          "sentence": "Execute transaction 1 of Team: send 0.001 SOL to Alice"
+        }
+      ]
+    },
+    "multisig.executeConfig": {
+      "version": "1.2.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/squads.v4.executeConfig": [
+            "1.1.4"
+          ]
+        }
+      },
+      "inputs": [
+        {
+          "name": "member",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "multisig",
+          "type": "address",
+          "labelKind": "multisig"
+        },
+        {
+          "name": "transactionIndex",
+          "type": "u64",
+          "labelKind": "proposal"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "change",
+          "type": "string"
+        }
+      ],
+      "display": "Execute change {inputs.transactionIndex} of {inputs.multisig}: {outputs.change}",
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.member}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "multisig": "Team",
+            "transactionIndex": "2"
+          },
+          "outputs": {
+            "change": "set threshold to 2"
+          },
+          "sentence": "Execute change 2 of Team: set threshold to 2"
+        }
+      ]
+    },
+    "multisig.proposals": {
+      "version": "2.0.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/squads.v4.proposals": [
+            "1.1.1"
+          ]
+        }
+      },
+      "read": true,
+      "inputs": [
+        {
+          "name": "multisig",
+          "type": "address",
+          "labelKind": "multisig"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "indexes",
+          "type": {
+            "array": "u64"
+          },
+          "labelKind": "proposal"
+        },
+        {
+          "name": "statuses",
+          "type": {
+            "array": "string"
+          }
+        },
+        {
+          "name": "approvalCounts",
+          "type": {
+            "array": "u16"
+          }
+        },
+        {
+          "name": "approvers",
+          "type": {
+            "array": "address"
+          }
+        },
+        {
+          "name": "transactions",
+          "type": {
+            "array": "address"
+          }
+        },
+        {
+          "name": "changes",
+          "type": {
+            "array": "string"
+          }
+        },
+        {
+          "name": "rejectionCounts",
+          "type": {
+            "array": "u16"
+          }
+        },
+        {
+          "name": "rejecters",
+          "type": {
+            "array": "address"
+          }
+        },
+        {
+          "name": "executable",
+          "type": {
+            "array": "bool"
+          }
+        }
+      ],
+      "display": "Open proposals of multisig {inputs.multisig}",
+      "postConditions": []
+    },
+    "multisig.propose": {
+      "version": "1.5.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/squads.v4.propose": [
+            "1.4.2"
+          ]
+        }
+      },
+      "reads": [
+        {
+          "name": "next",
+          "interface": "chewing.glass/multisig.propose.quote@^1",
+          "inputs": {
+            "multisig": "{inputs.multisig}"
+          }
+        }
+      ],
+      "inputs": [
+        {
+          "name": "member",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "multisig",
+          "type": "address",
+          "labelKind": "multisig"
+        },
+        {
+          "name": "transactionIndex",
+          "type": "u64",
+          "from": "{reads.next.outputs.transactionIndex}"
+        },
+        {
+          "name": "transaction",
+          "type": "intent"
+        },
+        {
+          "name": "expiresAt",
+          "type": "u64",
+          "optional": true
+        },
+        {
+          "name": "lookupTables",
+          "type": {
+            "array": "address"
+          },
+          "optional": true,
+          "affects": false
+        },
+        {
+          "name": "rentCap",
+          "type": "u64",
+          "optional": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "checks",
+          "type": "string"
+        }
+      ],
+      "display": "Propose transaction {inputs.transaction} as number {inputs.transactionIndex} of {inputs.multisig}",
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.member}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "multisig": "Team",
+            "transactionIndex": "3",
+            "transaction": "send 0.001 SOL to vault 0"
+          },
+          "sentence": "Propose transaction send 0.001 SOL to vault 0 as number 3 of Team"
+        }
+      ]
+    },
+    "multisig.propose.quote": {
+      "version": "1.0.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/squads.v4.propose.quote": [
+            "1.0.3"
+          ]
+        }
+      },
+      "read": true,
+      "inputs": [
+        {
+          "name": "multisig",
+          "type": "address"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "transactionIndex",
+          "type": "u64"
+        }
+      ],
+      "display": "Quote next transaction index of {inputs.multisig}",
+      "postConditions": []
+    },
+    "multisig.proposeAddMember": {
+      "version": "1.2.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/squads.v4.proposeAddMember": [
+            "1.1.3"
+          ]
+        }
+      },
+      "reads": [
+        {
+          "name": "next",
+          "interface": "chewing.glass/multisig.propose.quote@^1",
+          "inputs": {
+            "multisig": "{inputs.multisig}"
+          }
+        }
+      ],
+      "inputs": [
+        {
+          "name": "member",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "multisig",
+          "type": "address",
+          "labelKind": "multisig"
+        },
+        {
+          "name": "transactionIndex",
+          "type": "u64",
+          "from": "{reads.next.outputs.transactionIndex}"
+        },
+        {
+          "name": "newMember",
+          "type": "address"
+        },
+        {
+          "name": "permissions",
+          "type": "u8",
+          "default": "7"
+        }
+      ],
+      "outputs": [],
+      "display": "Propose adding {inputs.newMember} to {inputs.multisig}",
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.member}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "multisig": "Team",
+            "transactionIndex": "3",
+            "newMember": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"
+          },
+          "sentence": "Propose adding 9WzD…AWWM to Team"
+        }
+      ]
+    },
+    "multisig.proposeRemoveMember": {
+      "version": "1.2.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/squads.v4.proposeRemoveMember": [
+            "1.1.3"
+          ]
+        }
+      },
+      "reads": [
+        {
+          "name": "next",
+          "interface": "chewing.glass/multisig.propose.quote@^1",
+          "inputs": {
+            "multisig": "{inputs.multisig}"
+          }
+        }
+      ],
+      "inputs": [
+        {
+          "name": "member",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "multisig",
+          "type": "address",
+          "labelKind": "multisig"
+        },
+        {
+          "name": "transactionIndex",
+          "type": "u64",
+          "from": "{reads.next.outputs.transactionIndex}"
+        },
+        {
+          "name": "oldMember",
+          "type": "address"
+        }
+      ],
+      "outputs": [],
+      "display": "Propose removing {inputs.oldMember} from {inputs.multisig}",
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.member}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "multisig": "Team",
+            "transactionIndex": "3",
+            "oldMember": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"
+          },
+          "sentence": "Propose removing 9WzD…AWWM from Team"
+        }
+      ]
+    },
+    "multisig.proposeThreshold": {
+      "version": "1.2.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/squads.v4.proposeThreshold": [
+            "1.1.3"
+          ]
+        }
+      },
+      "reads": [
+        {
+          "name": "next",
+          "interface": "chewing.glass/multisig.propose.quote@^1",
+          "inputs": {
+            "multisig": "{inputs.multisig}"
+          }
+        }
+      ],
+      "inputs": [
+        {
+          "name": "member",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "multisig",
+          "type": "address",
+          "labelKind": "multisig"
+        },
+        {
+          "name": "transactionIndex",
+          "type": "u64",
+          "from": "{reads.next.outputs.transactionIndex}"
+        },
+        {
+          "name": "threshold",
+          "type": "u16"
+        }
+      ],
+      "outputs": [],
+      "display": "Propose threshold {inputs.threshold} for {inputs.multisig}",
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.member}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "multisig": "Team",
+            "transactionIndex": "3",
+            "threshold": "2"
+          },
+          "sentence": "Propose threshold 2 for Team"
+        }
+      ]
+    },
+    "multisig.proposeTimeLock": {
+      "version": "1.2.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/squads.v4.proposeTimeLock": [
+            "1.1.3"
+          ]
+        }
+      },
+      "reads": [
+        {
+          "name": "next",
+          "interface": "chewing.glass/multisig.propose.quote@^1",
+          "inputs": {
+            "multisig": "{inputs.multisig}"
+          }
+        }
+      ],
+      "inputs": [
+        {
+          "name": "member",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "multisig",
+          "type": "address",
+          "labelKind": "multisig"
+        },
+        {
+          "name": "transactionIndex",
+          "type": "u64",
+          "from": "{reads.next.outputs.transactionIndex}"
+        },
+        {
+          "name": "seconds",
+          "type": "u32"
+        }
+      ],
+      "outputs": [],
+      "display": "Propose time lock of {inputs.seconds} seconds for {inputs.multisig}",
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.member}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "multisig": "Team",
+            "transactionIndex": "3",
+            "seconds": "3600"
+          },
+          "sentence": "Propose time lock of 3600 seconds for Team"
+        }
+      ]
+    },
+    "multisig.reject": {
+      "version": "1.0.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/squads.v4.reject": [
+            "1.0.3"
+          ]
+        }
+      },
+      "inputs": [
+        {
+          "name": "member",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "multisig",
+          "type": "address",
+          "labelKind": "multisig"
+        },
+        {
+          "name": "transactionIndex",
+          "type": "u64",
+          "labelKind": "proposal"
+        }
+      ],
+      "outputs": [],
+      "display": "Reject transaction {inputs.transactionIndex} of {inputs.multisig}",
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.member}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "multisig": "Team",
+            "transactionIndex": "1"
+          },
+          "sentence": "Reject transaction 1 of Team"
+        }
+      ]
+    },
+    "multisig.state": {
+      "version": "1.0.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/squads.v4.state": [
+            "1.0.3"
+          ]
+        }
+      },
+      "read": true,
+      "inputs": [
+        {
+          "name": "multisig",
+          "type": "address",
+          "labelKind": "multisig"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "members",
+          "type": {
+            "array": "address"
+          }
+        },
+        {
+          "name": "permissions",
+          "type": {
+            "array": "u8"
+          }
+        },
+        {
+          "name": "threshold",
+          "type": "u16"
+        },
+        {
+          "name": "timeLock",
+          "type": "u32"
+        },
+        {
+          "name": "configAuthority",
+          "type": "address"
+        },
+        {
+          "name": "nextTransactionIndex",
+          "type": "u64"
+        },
+        {
+          "name": "vault",
+          "type": "address"
+        }
+      ],
+      "display": "State of multisig {inputs.multisig}",
+      "postConditions": []
+    },
+    "multisig.storedIntent": {
+      "version": "2.0.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/squads.v4.storedIntent": [
+            "2.0.3"
+          ]
+        }
+      },
+      "read": true,
+      "inputs": [
+        {
+          "name": "multisig",
+          "type": "address",
+          "labelKind": "multisig"
+        },
+        {
+          "name": "transactionIndex",
+          "type": "u64",
+          "labelKind": "proposal"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "intent",
+          "type": "intent",
+          "builds": "{outputs.instructionsHash}",
+          "rentPayer": "{outputs.rentPayer}"
+        },
+        {
+          "name": "rentPayer",
+          "type": "address"
+        },
+        {
+          "name": "instructionsHash",
+          "type": "bytes"
+        }
+      ],
+      "display": "Intent of transaction {inputs.transactionIndex} of {inputs.multisig}",
+      "postConditions": []
+    }
+  }
+}

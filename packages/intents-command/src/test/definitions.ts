@@ -12,10 +12,13 @@ import { NO_PROBES } from "#/probes";
 import { NO_QUOTES } from "#/quotes";
 import { testWallet } from "#/test/wallet";
 
-const INTERFACES = import.meta.glob("../../../../definitions/chewing.glass/interfaces/**/*.json", {
-  eager: true,
-  import: "default",
-});
+const INTERFACES = import.meta.glob(
+  "../../../../definitions/chewing.glass/interfaces/*/**/*.json",
+  {
+    eager: true,
+    import: "default",
+  }
+);
 const IMPLEMENTATIONS = import.meta.glob(
   "../../../../definitions/chewing.glass/implementations/**/*.json",
   { eager: true, import: "default" }

@@ -1,0 +1,12 @@
+{
+  "program": "vectorcLBXJ2TuoKuUygkEi6FWqvBnbHDEDWoYamfjV",
+  "format": "codama",
+  "fetch": {
+    "url": "https://raw.githubusercontent.com/blueshift-gg/vector/4a6177ecf1fe335c7172674c7c448b2b55312e51/idl.json"
+  },
+  "sha256": "c41bf7a78fc74a39e714f960ff3f9852c13de5f93d5e67736f0667ff1abefbbc",
+  "tree": {
+    "upgrade": "@codama/upgrade@2.0.0-rc.1",
+    "sha256": "765f3a1a6a3f86cdc15b12f65e1b2d425fe076ab44fb52715789f72190946c6c"
+  }
+}

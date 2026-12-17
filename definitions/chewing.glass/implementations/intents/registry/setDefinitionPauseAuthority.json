@@ -2,10 +2,10 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/intents.registry.setDefinitionPauseAuthority",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/registry.setDefinitionPauseAuthority@^1",
-  "message": "move the definition pause authority from {inputs.pauseAuthority} to {inputs.newPauseAuthority}",
+  "implements": "chewing.glass/registry.setDefinitionPauseAuthority@^2",
+  "message": "set definition pause authority to {inputs.newPauseAuthority} as definition pause admin {inputs.pauseAdmin}",
   "recipe": {
     "kind": "static",
     "accounts": [
@@ -25,8 +25,8 @@
         }
       },
       {
-        "name": "pauseAuthority",
-        "address": "{inputs.pauseAuthority}",
+        "name": "pauseAdmin",
+        "address": "{inputs.pauseAdmin}",
         "signer": true
       }
     ],
@@ -35,7 +35,7 @@
         "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
         "accounts": [
           "config",
-          "pauseAuthority"
+          "pauseAdmin"
         ],
         "data": [
           {

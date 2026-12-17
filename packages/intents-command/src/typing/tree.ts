@@ -8,7 +8,7 @@ import { z } from "zod";
 import type { OfferedImplementation } from "#/model/offered";
 import { InterfaceFile } from "#/test/definitions";
 
-const INTERFACES = import.meta.glob("../../../../definitions/*/interfaces/**/*.json", {
+const INTERFACES = import.meta.glob("../../../../definitions/*/interfaces/*/**/*.json", {
   eager: true,
   import: "default",
 });

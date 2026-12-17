@@ -1,0 +1,8 @@
+{
+  "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
+  "format": "anchor",
+  "fetch": {
+    "build": "programs/core/registry"
+  },
+  "sha256": "bbd424c890c2409d80f2c4a6ed0052349292b05fc9ab7f7cc247d00e8c68ab8b"
+}

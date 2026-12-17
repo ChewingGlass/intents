@@ -32,6 +32,9 @@ pub(super) struct Lowering<'e, 's> {
     pub instruction: &'e IdlInstruction,
     pub entry: &'e Entry,
     pub sink: &'s mut Sink,
+    /// The position of the account being lowered. A reference to a later account with a fixed
+    /// address takes the address, because an account can name only the accounts before it.
+    pub current: usize,
 }
 
 impl Lowering<'_, '_> {
@@ -97,6 +100,7 @@ impl Lowering<'_, '_> {
     }
 
     fn account(&mut self, account: &IdlAccount) -> Option<Value> {
+        self.current = self.position(&account.name);
         let pointer = format!("{}/accounts/{}", self.entry.pointer, account.name);
         let refined = self.entry.accounts.get(&account.name);
         let field = |key: &str| refined.and_then(|value| value.get(key)).and_then(Value::as_bool);
@@ -114,16 +118,18 @@ impl Lowering<'_, '_> {
             );
         };
 
-        let mut entry = Map::new();
-        entry.insert("name".into(), Value::from(self.account_name(&account.name)));
-        entry.insert("address".into(), address);
-        if field("writable").unwrap_or(account.writable) {
-            entry.insert("writable".into(), Value::Bool(true));
-        }
+        let writable = field("writable").unwrap_or(account.writable);
+        let flags = [("writable", writable), ("signer", signer)]
+            .into_iter()
+            .filter(|(_, set)| *set)
+            .map(|(flag, _)| (flag.to_owned(), Value::Bool(true)));
+        let name = ("name".to_owned(), Value::from(self.account_name(&account.name)));
 
-        if signer {
-            entry.insert("signer".into(), Value::Bool(true));
-        }
+        // The decompiler writes the flags after an address text, and before an address object.
+        let entry: Map<String, Value> = match address.is_string() {
+            true => [name, ("address".to_owned(), address)].into_iter().chain(flags).collect(),
+            false => std::iter::once(name).chain(flags).chain([("address".to_owned(), address)]).collect(),
+        };
 
         Some(Value::Object(entry))
     }
@@ -215,15 +221,25 @@ impl Lowering<'_, '_> {
             return Some(Value::from(format!("{{inputs.{input}}}")));
         }
 
-        match self.instruction.accounts.iter().any(|account| account.name == name) {
-            true => Some(Value::from(format!("{{accounts.{}}}", self.account_name(name)))),
-            false => self.refuse(
+        let fixed = self.instruction.accounts.iter().find_map(|account| match &account.default {
+            Some(AccountDefault::Address(address)) if account.name == name => Some(address.clone()),
+            Some(_) | None => None,
+        });
+
+        match (self.instruction.accounts.iter().any(|account| account.name == name), fixed) {
+            (true, Some(address)) if self.position(name) > self.current => Some(Value::from(address)),
+            (true, _) => Some(Value::from(format!("{{accounts.{}}}", self.account_name(name)))),
+            (false, _) => self.refuse(
                 Code::UnresolvedSlot,
                 pointer,
                 format!("`{name}` names no account"),
                 Remedy::Tree("fix the IDL"),
             ),
         }
+    }
+
+    fn position(&self, name: &str) -> usize {
+        self.instruction.accounts.iter().position(|account| account.name == name).unwrap_or(usize::MAX)
     }
 
     fn account_name(&self, name: &str) -> String {

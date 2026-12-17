@@ -249,7 +249,7 @@ function definitionCounts() {
       organizations
         .map((organization) => `${root}${organization.name}/${kind}`)
         .filter((path) => existsSync(path))
-        .flatMap((path) => readdirSync(path, { recursive: true }).map((file) => `${path}/${file}`))
+        .flatMap((path) => readdirSync(path, { recursive: true }).filter((file) => file.includes("/")).map((file) => `${path}/${file}`))
         .filter((file) => file.endsWith(".json"))
         .map(document),
     ).size;

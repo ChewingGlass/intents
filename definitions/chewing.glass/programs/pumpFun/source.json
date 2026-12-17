@@ -1,0 +1,8 @@
+{
+  "program": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
+  "format": "anchor",
+  "fetch": {
+    "url": "https://raw.githubusercontent.com/pump-fun/pump-public-docs/e244b35ba70864c029411e81ed1bbd4dee4d2926/idl/pump.json"
+  },
+  "sha256": "a6c28543705f154d55215f6b12ecebdd1208bde6b68ea3b0dd30021b522a09c7"
+}

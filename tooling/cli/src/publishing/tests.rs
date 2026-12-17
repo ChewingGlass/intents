@@ -95,11 +95,10 @@ fn plans_an_empty_registry_in_the_order_that_it_accepts() {
             < position("approve chewing.glass/system.token.transfer@1.0.3")
     );
 
-    for version in ["1.0.0", "2.0.0"] {
-        let interface = format!("publish chewing.glass/registry.setDefinitionPauseAuthority@{version}");
-        let implementation = format!("publish chewing.glass/intents.registry.setDefinitionPauseAuthority@{version}");
-        assert!(position(&interface) < position(&implementation));
-    }
+    assert!(
+        position("publish chewing.glass/registry.setDefinitionPauseAuthority@2.0.0")
+            < position("publish chewing.glass/intents.registry.setDefinitionPauseAuthority@2.0.0")
+    );
 
     assert!(steps.last().is_some_and(|step| step.starts_with("set the head of ")));
     assert_eq!(steps.iter().collect::<std::collections::HashSet<_>>().len(), steps.len());

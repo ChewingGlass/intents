@@ -79,10 +79,11 @@ impl Planner<'_> {
     /// The segments with each literal as hex, and adjacent literals joined.
     fn segments(&self, segments: &[Value]) -> Value {
         let joined = segments.iter().fold(Vec::<PlannedSegment>::new(), |mut joined, segment| {
-            match (literal_hex(segment), joined.last_mut()) {
+            let inlined = self.inline(segment);
+            match (literal_hex(&inlined), joined.last_mut()) {
                 (Some(bytes), Some(PlannedSegment::Literal(open))) => open.push_str(&bytes),
                 (Some(bytes), _) => joined.push(PlannedSegment::Literal(bytes)),
-                (None, _) => joined.push(PlannedSegment::Value(self.inline(segment))),
+                (None, _) => joined.push(PlannedSegment::Value(inlined)),
             }
 
             joined
@@ -110,6 +111,9 @@ fn literal_hex(segment: &Value) -> Option<String> {
     match segment.get("encoding")?.as_str()? {
         "hex" if !value.starts_with('{') => Some(value.to_ascii_lowercase()),
         "utf8" if !value.starts_with('{') => Some(value.bytes().map(|byte| format!("{byte:02x}")).collect()),
+        "address" if !value.starts_with('{') => {
+            Some(bs58::decode(value).into_vec().ok()?.iter().map(|byte| format!("{byte:02x}")).collect())
+        }
         _ => None,
     }
 }

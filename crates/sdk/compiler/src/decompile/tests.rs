@@ -77,6 +77,7 @@ fn files(folder: &str) -> Vec<SourceFile> {
         .into_iter()
         .filter(|path| path.extension().is_some_and(|extension| extension == "json"))
         .filter(|path| path.file_name().is_some_and(|name| name != "index.json"))
+        .filter(|path| path.parent().and_then(Path::file_name).is_none_or(|parent| parent != folder))
         .map(|path| {
             let relative = path.strip_prefix(DEFINITIONS).unwrap().to_string_lossy().into_owned();
 

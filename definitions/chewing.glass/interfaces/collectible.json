@@ -1,0 +1,154 @@
+{
+  "organization": "chewing.glass",
+  "interfaces": {
+    "collectible.metadata": {
+      "version": "1.0.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/metaplex.core.metadata": [
+            "1.0.2"
+          ]
+        }
+      },
+      "read": true,
+      "inputs": [
+        {
+          "name": "asset",
+          "type": "address"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "owner",
+          "type": "address"
+        },
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "uri",
+          "type": "string"
+        }
+      ],
+      "display": "Metadata of collectible {inputs.asset}",
+      "postConditions": []
+    },
+    "collectible.mint": {
+      "version": "1.3.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/metaplex.core.mint": [
+            "1.1.2"
+          ],
+          "chewing.glass/metaplex.tokenMetadata.mint": [
+            "1.0.5"
+          ]
+        }
+      },
+      "reads": [
+        {
+          "name": "quote",
+          "interface": "chewing.glass/collectible.mint.quote@^1",
+          "inputs": {
+            "name": "{inputs.name}"
+          }
+        }
+      ],
+      "inputs": [
+        {
+          "name": "owner",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "asset",
+          "type": "address",
+          "signer": true,
+          "new": true
+        },
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "uri",
+          "type": "string",
+          "labelKind": "metadata"
+        },
+        {
+          "name": "maxPrice",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "11111111111111111111111111111111"
+            }
+          },
+          "rank": "lower",
+          "from": "{reads.quote.outputs.maxPrice}"
+        }
+      ],
+      "outputs": [],
+      "display": "Mint collectible {inputs.name} with metadata {inputs.uri} to {inputs.owner} for at most {inputs.maxPrice} SOL",
+      "keywords": [
+        "nft"
+      ],
+      "postConditions": [
+        {
+          "outflow": {
+            "from": "{inputs.owner}",
+            "mint": "11111111111111111111111111111111",
+            "max": "{inputs.maxPrice}"
+          }
+        },
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.owner}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "name": "Glass Cat",
+            "uri": "https://example.com/cat.json",
+            "owner": "Vault 0",
+            "maxPrice": "0.01"
+          },
+          "sentence": "Mint collectible Glass Cat with metadata https://example.com/cat.json to Vault 0 for at most 0.01 SOL"
+        }
+      ]
+    },
+    "collectible.mint.quote": {
+      "version": "1.0.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/metaplex.core.mint.quote": [
+            "1.0.1"
+          ],
+          "chewing.glass/metaplex.tokenMetadata.mint.quote": [
+            "1.0.1"
+          ]
+        }
+      },
+      "read": true,
+      "inputs": [
+        {
+          "name": "name",
+          "type": "string"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "maxPrice",
+          "type": "u64"
+        }
+      ],
+      "display": "Quote collectible mint of {inputs.name}",
+      "postConditions": []
+    }
+  }
+}

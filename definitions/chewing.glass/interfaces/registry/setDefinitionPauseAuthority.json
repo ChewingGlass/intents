@@ -4,10 +4,11 @@
   "id": "chewing.glass/registry.setDefinitionPauseAuthority",
   "version": "2.0.0",
   "index": {
-    "head": true,
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/intents.registry.setDefinitionPauseAuthority": ["2.0.0"]
+      "chewing.glass/intents.registry.setDefinitionPauseAuthority": [
+        "2.0.0"
+      ]
     }
   },
   "inputs": [
@@ -23,7 +24,10 @@
   ],
   "outputs": [],
   "display": "Set definition pause authority to {inputs.newPauseAuthority}",
-  "keywords": ["pause authority", "kill switch"],
+  "keywords": [
+    "pause authority",
+    "kill switch"
+  ],
   "postConditions": [
     {
       "noOtherOutflows": {
@@ -32,6 +36,11 @@
     }
   ],
   "examples": [
-    {"inputs": {"newPauseAuthority": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"}, "sentence": "Set definition pause authority to 9WzD…AWWM"}
+    {
+      "inputs": {
+        "newPauseAuthority": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"
+      },
+      "sentence": "Set definition pause authority to 9WzD…AWWM"
+    }
   ]
 }
