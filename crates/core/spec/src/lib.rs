@@ -52,8 +52,10 @@ pub mod chain;
 mod error;
 pub mod invocation;
 pub mod limits;
+mod message_window;
 pub mod registry;
 pub mod template;
+pub mod time;
 pub mod values;
 pub mod wire;
 
@@ -79,6 +81,9 @@ pub use interface::{
     MAX_KEYWORD_LEN,
 };
 pub use interface::{check_minor_successor, AmountUnit, CompatError, InputSource, Interface, Rank};
+#[cfg(not(target_os = "solana"))]
+pub use message_window::CLOCK_SKEW_SECONDS;
+pub use message_window::{MessageAge, MessageWindow, LONGEST_MAXIMUM_SECONDS, SHORTEST_MAXIMUM_SECONDS};
 pub use registry::{is_id_part, version_seeds, END_INTENT, REGISTRY_PROGRAM, VERSION_HEADER_LEN};
 pub use template::{PayerRole, Placeholder, Template, TemplatePart, TemplateScope};
 pub use values::input_schema::{InputField, InputSchema};

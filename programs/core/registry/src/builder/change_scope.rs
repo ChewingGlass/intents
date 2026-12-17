@@ -14,7 +14,7 @@ use intents_builder::programs::SYSTEM;
 use intents_builder::Build;
 use intents_render::base58;
 use intents_spec::registry::scope::{Scope, ScopeEntry, ScopeHeader, ScopeLock, SCOPE_DISCRIMINATOR, SCOPE_SEED};
-use intents_vector_text::ScopeRule;
+use intents_spec::registry::scope_rule::ScopeRule;
 
 use crate::builder::accounts::{push_instruction_with, REGISTRY};
 use crate::builder::refusal::{Refusal, Stop};

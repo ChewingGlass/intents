@@ -4,8 +4,8 @@
 //! instruction data, the instructions sysvar, the Vector accounts and the registry documents.
 //! It holds no account and calls no program.
 //!
-//! The registry and each client build the same text from `text`, `policy` and `scope`: the lines
-//! after the intent's part, the validity window and the scope rules.
+//! The registry and each client build the same text from `text` and the spec's message window and
+//! scope rules: the lines after the intent's part, the validity window and the scope rules.
 //!
 //! An item that no program calls builds only off chain, under `cfg(not(target_os = "solana"))`.
 //! A program that calls one does not compile.
@@ -25,9 +25,8 @@ mod execution;
 pub mod flow;
 pub mod operation;
 pub mod passthrough;
-mod policy;
 mod relay;
-mod scope;
+mod scope_key;
 pub mod shape;
 pub mod signature;
 mod span;
@@ -42,14 +41,12 @@ pub use error::VectorTextError;
 #[cfg(not(target_os = "solana"))]
 pub use execution::has_execution_commitment;
 pub use intents_spec::chain::cluster::Cluster;
+pub use intents_spec::registry::scope_rule::{ExactVersion, ScopeError, ScopeKind, ScopeRule};
 #[cfg(not(target_os = "solana"))]
-pub use policy::CLOCK_SKEW_SECONDS;
-pub use policy::{MessageAge, MessageWindow, LONGEST_MAXIMUM_SECONDS, SHORTEST_MAXIMUM_SECONDS};
+pub use intents_spec::CLOCK_SKEW_SECONDS;
+pub use intents_spec::{MessageAge, MessageWindow, LONGEST_MAXIMUM_SECONDS, SHORTEST_MAXIMUM_SECONDS};
 pub use relay::SYSTEM_TRANSFER;
-pub use scope::{
-    candidate_keys, implementation_key, interface_key, organization_key, wrapper_key, ExactVersion, ScopeError,
-    ScopeKind, ScopeRule,
-};
+pub use scope_key::{candidate_keys, implementation_key, interface_key, organization_key, wrapper_key};
 pub use text::{vector_cancel_message, vector_message_suffix, vector_relay_message, vector_rent_block, RelayFee};
 
 pub const REGISTRY: Address = Address::new_from_array(intents_spec::REGISTRY_PROGRAM.0);

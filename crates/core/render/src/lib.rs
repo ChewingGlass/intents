@@ -25,7 +25,6 @@ mod printed;
 mod proofs;
 mod stated;
 mod template;
-mod time;
 mod values;
 
 pub use error::RenderError;
@@ -35,10 +34,10 @@ pub use guarantee::REMOTE_BUILD;
 #[cfg(not(target_os = "solana"))]
 pub use intent::{checks_text, PayerNames};
 pub use intent::{network_name, printable, rent_line, sol, MessagePart, NestedChecks, Publisher};
+pub use intents_spec::time::utc_time;
 pub use names::{Name, NameSource};
 #[cfg(not(target_os = "solana"))]
 pub use stated::stated_intent_display;
 pub use stated::{stated_intent_message, stated_intent_message_in, StatedIntent};
 pub use template::{base58, decimal_digits, hex_bytes, hex_text, printed_text, quoted, with_decimals, Column};
-pub use time::utc_time;
 pub use values::{intent_outputs, Reader, Typed, Value, Values};

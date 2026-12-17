@@ -1,9 +1,9 @@
 use alloc::borrow::ToOwned;
 use alloc::string::String;
 use core::num::NonZeroU32;
-use intents_render::utc_time;
 
-use intents_spec::SpecError;
+use crate::time::utc_time;
+use crate::SpecError;
 
 /// How far before the Clock that it reads a text's `Valid from` starts. A load-balanced RPC's nodes
 /// can lag one another, and a node behind the one that the planner read still accepts the text.

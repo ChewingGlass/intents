@@ -18,10 +18,10 @@ use anchor_lang::prelude::*;
 use intents_builder::Build;
 use intents_render::{base58, decimal_digits, hex_bytes, with_decimals};
 use intents_spec::registry::scope::{ScopeOp, MAX_LIMITS};
+use intents_spec::registry::scope_rule::ScopeRule;
 use intents_spec::values::mint::{mint_decimals, MintAccount, NATIVE_MINT};
 use intents_spec::wire::DocumentKind;
 use intents_spec::InputV1;
-use intents_vector_text::ScopeRule;
 use pinocchio::account::{AccountView, Ref};
 
 use crate::builder::accounts::{index_address, organization_address, version_address, IndexAccount};

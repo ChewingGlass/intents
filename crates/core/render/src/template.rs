@@ -335,20 +335,6 @@ pub fn decimal_digits(token: &str, decimals: Option<u8>) -> Option<String> {
     String::from_utf8(out).ok()
 }
 
-/// Appends `value` in decimal with at least `width` digits, so `5` with width 2 is `05`. A width
-/// above 20, the digits of `u64::MAX`, prints 20.
-pub(crate) fn push_integer(text: &mut String, value: u64, width: usize) {
-    let low_first = core::iter::successors(Some(value), |rest| (*rest >= 10).then(|| rest.div_euclid(10)));
-    let mut digits = [b'0'; 20];
-    let len = digits.iter_mut().zip(low_first).map(|(digit, rest)| *digit = ascii_digit(rest)).count();
-
-    text.extend(digits.iter().take(len.max(width)).rev().map(|digit| char::from(*digit)));
-}
-
-fn ascii_digit(value: u64) -> u8 {
-    u8::try_from(value.rem_euclid(10)).map_or(b'0', |digit| b'0'.saturating_add(digit))
-}
-
 /// `100000000` with 6 decimals is `100`, and `1500000` is `1.5`.
 pub fn with_decimals(digits: String, decimals: Option<u8>) -> String {
     let Some(decimals) = decimals.map(usize::from).filter(|decimals| *decimals > 0) else {
@@ -374,29 +360,6 @@ mod tests {
         assert_eq!(with_decimals("1500000".into(), Some(6)), "1.5");
         assert_eq!(with_decimals("5".into(), Some(9)), "0.000000005");
         assert_eq!(with_decimals("42".into(), None), "42");
-    }
-
-    #[test]
-    fn an_integer_pads_to_its_width() {
-        let pushed = |value, width| {
-            let mut text = String::from("x");
-            push_integer(&mut text, value, width);
-            text
-        };
-
-        assert_eq!(pushed(0, 1), "x0");
-        assert_eq!(pushed(5, 2), "x05");
-        assert_eq!(pushed(1234, 2), "x1234");
-        assert_eq!(pushed(u64::MAX, 4), alloc::format!("x{}", u64::MAX));
-    }
-
-    proptest! {
-        #[test]
-        fn an_integer_prints_as_the_formatter(value in any::<u64>(), width in 0..=20usize) {
-            let mut text = String::new();
-            push_integer(&mut text, value, width);
-            prop_assert_eq!(text, alloc::format!("{value:0width$}"));
-        }
     }
 
     #[test]

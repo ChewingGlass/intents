@@ -5,16 +5,18 @@ use anchor_lang::prelude::*;
 use intents_engine::Recipe;
 use intents_spec::invocation::cursor::ByteCursor;
 use intents_spec::registry::scope::{Scope, ScopeEntry, ScopeLimit, ScopeOp};
+use intents_spec::registry::scope_rule::candidate_keys;
 use intents_spec::wire::Checked;
 use intents_spec::InputV1;
-use intents_vector_text::candidate_keys;
 
 use crate::error::RegistryError;
+use crate::state::ProgramHasher;
 
 pub fn check(scope: Option<&Scope<'_>>, recipe: &Recipe<'_>) -> Result<()> {
     let Some(scope) = scope else { return Ok(()) };
     let implementation = recipe.implementation();
-    let [organization, interface, exact, _] = candidate_keys(implementation.id(), recipe.interface().id());
+    let [organization, interface, exact, _] =
+        candidate_keys::<ProgramHasher>(implementation.id(), recipe.interface().id());
     let private = recipe.private_inputs().map_err(|_| RegistryError::OutOfScope)?;
 
     for key in [organization, interface, exact] {

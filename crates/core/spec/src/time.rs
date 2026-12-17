@@ -1,8 +1,6 @@
-//! UTC times as ISO 8601 text, from Unix seconds.
+//! UTC times as ISO 8601 text, from Unix seconds, and the decimal digits that they use.
 
 use alloc::string::String;
-
-use crate::template::push_integer;
 
 /// The length of a time whose year has four digits.
 const UTC_TIME_LEN: usize = 20;
@@ -12,6 +10,20 @@ struct CivilDate {
     year: u64,
     month: u64,
     day: u64,
+}
+
+/// Appends `value` in decimal with at least `width` digits, so `5` with width 2 is `05`. A width
+/// above 20, the digits of `u64::MAX`, prints 20.
+pub fn push_integer(text: &mut String, value: u64, width: usize) {
+    let low_first = core::iter::successors(Some(value), |rest| (*rest >= 10).then(|| rest.div_euclid(10)));
+    let mut digits = [b'0'; 20];
+    let len = digits.iter_mut().zip(low_first).map(|(digit, rest)| *digit = ascii_digit(rest)).count();
+
+    text.extend(digits.iter().take(len.max(width)).rev().map(|digit| char::from(*digit)));
+}
+
+fn ascii_digit(value: u64) -> u8 {
+    u8::try_from(value.rem_euclid(10)).map_or(b'0', |digit| b'0'.saturating_add(digit))
 }
 
 /// `2026-11-15T11:42:10Z`.
@@ -60,7 +72,32 @@ fn civil_date(days: u64) -> CivilDate {
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
+
     use super::*;
+
+    #[test]
+    fn an_integer_pads_to_its_width() {
+        let pushed = |value, width| {
+            let mut text = String::from("x");
+            push_integer(&mut text, value, width);
+            text
+        };
+
+        assert_eq!(pushed(0, 1), "x0");
+        assert_eq!(pushed(5, 2), "x05");
+        assert_eq!(pushed(1234, 2), "x1234");
+        assert_eq!(pushed(u64::MAX, 4), alloc::format!("x{}", u64::MAX));
+    }
+
+    proptest! {
+        #[test]
+        fn an_integer_prints_as_the_formatter(value in any::<u64>(), width in 0..=20usize) {
+            let mut text = String::new();
+            push_integer(&mut text, value, width);
+            prop_assert_eq!(text, alloc::format!("{value:0width$}"));
+        }
+    }
 
     #[test]
     fn writes_a_utc_time() {

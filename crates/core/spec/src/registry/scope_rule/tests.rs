@@ -1,12 +1,25 @@
 use alloc::format;
 use alloc::string::{String, ToString};
 
-use intents_spec::wire::{DocumentIdV1, PodU16, SemverV1};
+use crate::wire::{DocumentIdV1, PodU16, SemverV1};
 use proptest::prelude::*;
+use sha2::{Digest, Sha256};
 
 use super::*;
 
 const PUBLISHER: Address = Address([7; 32]);
+
+struct Sha2;
+
+impl NameHasher for Sha2 {
+    fn sha256(bytes: &[u8]) -> [u8; 32] {
+        Sha256::digest(bytes).into()
+    }
+}
+
+fn sha256(bytes: &[u8]) -> [u8; 32] {
+    Sha2::sha256(bytes)
+}
 
 fn hex(bytes: &[u8; 32]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
@@ -23,14 +36,17 @@ fn the_key_inputs_are_pinned() {
     let wrapper = [SCOPE_KEY_TAG, &[4], &PUBLISHER.0, &name_hash, &[1, 0], &[2, 0], &[3, 1]].concat();
 
     assert_eq!(SCOPE_KEY_TAG, b"intents-bunker/scope/v1");
-    assert_eq!(organization_key(&PUBLISHER), sha256(&organization));
-    assert_eq!(interface_key(&PUBLISHER, &name_hash, 1), sha256(&interface));
+    assert_eq!(organization_key::<Sha2>(&PUBLISHER), sha256(&organization));
+    assert_eq!(interface_key::<Sha2>(&PUBLISHER, &name_hash, 1), sha256(&interface));
     let version = ExactVersion { major: 1, minor: 2, patch: 259 };
-    assert_eq!(implementation_key(&PUBLISHER, &name_hash, version), sha256(&implementation));
+    assert_eq!(implementation_key::<Sha2>(&PUBLISHER, &name_hash, version), sha256(&implementation));
     let wrapper_rule = ScopeRule::Wrapper { organization: "chewing.glass", name: "token.transfer", version };
-    assert_eq!(wrapper_rule.key(&PUBLISHER), sha256(&wrapper));
-    assert_eq!(wrapper_key(&id(b"token.transfer", [1, 2, 259])), sha256(&wrapper));
-    assert_eq!(hex(&organization_key(&PUBLISHER)), "737625567047ff643c466fa452289826a756a36976058998c8a4b191d291008e");
+    assert_eq!(wrapper_rule.key::<Sha2>(&PUBLISHER), sha256(&wrapper));
+    assert_eq!(wrapper_key::<Sha2>(&id(b"token.transfer", [1, 2, 259])), sha256(&wrapper));
+    assert_eq!(
+        hex(&organization_key::<Sha2>(&PUBLISHER)),
+        "737625567047ff643c466fa452289826a756a36976058998c8a4b191d291008e"
+    );
 }
 
 #[test]
@@ -77,7 +93,7 @@ fn a_rule_parses_only_in_its_canonical_form() {
 fn a_rules_key_is_one_of_its_implementations_candidates() {
     let implementation = id(b"orca.whirlpools.swap", [1, 0, 4]);
     let implements = id(b"token.swap", [1, 3, 0]);
-    let candidates = candidate_keys(&implementation, &implements);
+    let candidates = candidate_keys::<Sha2>(&implementation, &implements);
 
     let rules = [
         "org:chewing.glass",
@@ -86,7 +102,7 @@ fn a_rules_key_is_one_of_its_implementations_candidates() {
         "wrapper:chewing.glass/orca.whirlpools.swap@1.0.4",
     ];
     for (rule, candidate) in rules.iter().zip(&candidates) {
-        assert_eq!(ScopeRule::parse(rule).unwrap().key(&PUBLISHER), *candidate, "{rule}");
+        assert_eq!(ScopeRule::parse(rule).unwrap().key::<Sha2>(&PUBLISHER), *candidate, "{rule}");
     }
 
     for other in [
@@ -101,7 +117,7 @@ fn a_rules_key_is_one_of_its_implementations_candidates() {
             "chewing.glass" => PUBLISHER,
             _ => Address([8; 32]),
         };
-        assert!(!candidates.contains(&rule.key(&publisher)), "{other}");
+        assert!(!candidates.contains(&rule.key::<Sha2>(&publisher)), "{other}");
     }
 }
 

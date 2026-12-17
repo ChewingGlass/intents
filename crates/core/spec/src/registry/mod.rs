@@ -3,6 +3,7 @@
 
 pub mod labels;
 pub mod scope;
+pub mod scope_rule;
 pub mod scratch;
 mod seeds;
 pub mod vector_flow;

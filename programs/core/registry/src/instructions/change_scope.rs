@@ -6,14 +6,15 @@ use intents_spec::registry::scope::{
     Scope, ScopeEntry, ScopeHeader, ScopeLimit, ScopeLock, MAX_LIMITS, SCOPE_DISCRIMINATOR, SCOPE_ENTRY_LEN,
     SCOPE_HEADER_LEN, SCOPE_SEED, SCOPE_VERSION,
 };
+use intents_spec::registry::scope_rule::{ScopeKind, ScopeRule};
 use intents_spec::wire::{Checked, DocumentKind, PodU16, PodU32};
+use intents_spec::MessageAge;
 use intents_spec::{Implementation, Interface};
-use intents_vector_text::{MessageAge, ScopeKind, ScopeRule};
 
 use crate::error::RegistryError;
 use crate::instructions::loosen_scope::{Gate, LoosenScope, Loosening};
 use crate::state::scope::ScopeAccount;
-use crate::state::{spec_address, version, ORGANIZATION_SEED};
+use crate::state::{spec_address, version, ProgramHasher, ORGANIZATION_SEED};
 use crate::verify::scope;
 
 #[derive(Accounts)]
@@ -320,7 +321,7 @@ fn compile_entry(args: &ScopeEntryArgs, remaining: &[AccountView]) -> Result<Sco
     let organization = anchor_lang::sha256(rule.organization().as_bytes());
     let publisher = Address::find_program_address(&[ORGANIZATION_SEED, &organization], &crate::ID).0;
     let mut entry = ScopeEntry::zeroed();
-    entry.key = rule.key(&spec_address(&publisher));
+    entry.key = rule.key::<ProgramHasher>(&spec_address(&publisher));
 
     let len = args.rule.len();
     entry.rule.get_mut(..len).ok_or(RegistryError::InvalidScope)?.copy_from_slice(args.rule.as_bytes());
@@ -366,7 +367,11 @@ fn validate_entry(entry: &ScopeEntry, kind: ScopeKind, args: &ScopeEntryArgs, re
             require!(args.implementation.is_none(), RegistryError::InvalidScopeLimit);
             let id = interface.id();
 
-            intents_vector_text::interface_key(&id.publisher, &id.name_hash, id.version.major.get())
+            intents_spec::registry::scope_rule::interface_key::<ProgramHasher>(
+                &id.publisher,
+                &id.name_hash,
+                id.version.major.get(),
+            )
         }
         ScopeKind::Implementation => implementation_key(args, remaining, &interface)?,
         ScopeKind::Organization | ScopeKind::Wrapper => return Err(RegistryError::InvalidScopeLimit.into()),
@@ -396,7 +401,7 @@ fn implementation_key(args: &ScopeEntryArgs, remaining: &[AccountView], interfac
         RegistryError::InvalidScopeLimit
     );
 
-    let [_, _, exact, _] = intents_vector_text::candidate_keys(implementation.id(), id);
+    let [_, _, exact, _] = intents_spec::registry::scope_rule::candidate_keys::<ProgramHasher>(implementation.id(), id);
 
     Ok(exact)
 }

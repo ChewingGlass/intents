@@ -8,8 +8,8 @@
 use alloc::string::ToString;
 use core::fmt;
 
-use intents_spec::wire::DocumentIdV1;
-use intents_spec::{is_id_part, Address};
+use crate::wire::DocumentIdV1;
+use crate::{is_id_part, Address, NameHasher};
 
 /// The domain of every scope key. A key hashes it, the kind, the organization's account, the
 /// SHA-256 of the name, and the version rule as little-endian `u16`s.
@@ -126,15 +126,15 @@ impl<'a> ScopeRule<'a> {
     }
 
     /// The key, with `publisher` the registry account of [`Self::organization`].
-    pub fn key(&self, publisher: &Address) -> [u8; 32] {
+    pub fn key<H: NameHasher>(&self, publisher: &Address) -> [u8; 32] {
         match self {
-            Self::Organization { .. } => organization_key(publisher),
-            Self::Interface { name, major, .. } => interface_key(publisher, &sha256(name.as_bytes()), *major),
+            Self::Organization { .. } => organization_key::<H>(publisher),
+            Self::Interface { name, major, .. } => interface_key::<H>(publisher, &H::sha256(name.as_bytes()), *major),
             Self::Implementation { name, version, .. } => {
-                implementation_key(publisher, &sha256(name.as_bytes()), *version)
+                implementation_key::<H>(publisher, &H::sha256(name.as_bytes()), *version)
             }
             Self::Wrapper { name, version, .. } => {
-                exact_key(ScopeKind::Wrapper, publisher, &sha256(name.as_bytes()), *version)
+                exact_key::<H>(ScopeKind::Wrapper, publisher, &H::sha256(name.as_bytes()), *version)
             }
         }
     }
@@ -191,27 +191,32 @@ fn number(digits: &str) -> Result<u16, ScopeError> {
     }
 }
 
-pub fn organization_key(publisher: &Address) -> [u8; 32] {
-    hash(&[SCOPE_KEY_TAG, &[ScopeKind::Organization.get()], &publisher.0])
+pub fn organization_key<H: NameHasher>(publisher: &Address) -> [u8; 32] {
+    hash::<H>(&[SCOPE_KEY_TAG, &[ScopeKind::Organization.get()], &publisher.0])
 }
 
-pub fn interface_key(publisher: &Address, name_hash: &[u8; 32], major: u16) -> [u8; 32] {
-    hash(&[SCOPE_KEY_TAG, &[ScopeKind::Interface.get()], &publisher.0, name_hash, &major.to_le_bytes()])
+pub fn interface_key<H: NameHasher>(publisher: &Address, name_hash: &[u8; 32], major: u16) -> [u8; 32] {
+    hash::<H>(&[SCOPE_KEY_TAG, &[ScopeKind::Interface.get()], &publisher.0, name_hash, &major.to_le_bytes()])
 }
 
-pub fn implementation_key(publisher: &Address, name_hash: &[u8; 32], version: ExactVersion) -> [u8; 32] {
-    exact_key(ScopeKind::Implementation, publisher, name_hash, version)
+pub fn implementation_key<H: NameHasher>(publisher: &Address, name_hash: &[u8; 32], version: ExactVersion) -> [u8; 32] {
+    exact_key::<H>(ScopeKind::Implementation, publisher, name_hash, version)
 }
 
 /// The key of the `wrapper:` rule of the implementation `id`.
-pub fn wrapper_key(id: &DocumentIdV1) -> [u8; 32] {
-    exact_key(ScopeKind::Wrapper, &id.publisher, &id.name_hash, exact_version(id))
+pub fn wrapper_key<H: NameHasher>(id: &DocumentIdV1) -> [u8; 32] {
+    exact_key::<H>(ScopeKind::Wrapper, &id.publisher, &id.name_hash, exact_version(id))
 }
 
-fn exact_key(kind: ScopeKind, publisher: &Address, name_hash: &[u8; 32], version: ExactVersion) -> [u8; 32] {
+fn exact_key<H: NameHasher>(
+    kind: ScopeKind,
+    publisher: &Address,
+    name_hash: &[u8; 32],
+    version: ExactVersion,
+) -> [u8; 32] {
     let ExactVersion { major, minor, patch } = version;
 
-    hash(&[
+    hash::<H>(&[
         SCOPE_KEY_TAG,
         &[kind.get()],
         &publisher.0,
@@ -229,21 +234,26 @@ fn exact_version(id: &DocumentIdV1) -> ExactVersion {
 /// The keys that permit an implementation: its organization, the interface that it implements at
 /// that major version, itself, and itself as a wrapper. `implementation` and `implements` come from
 /// the implementation's registry version account.
-pub fn candidate_keys(implementation: &DocumentIdV1, implements: &DocumentIdV1) -> [[u8; 32]; 4] {
+pub fn candidate_keys<H: NameHasher>(implementation: &DocumentIdV1, implements: &DocumentIdV1) -> [[u8; 32]; 4] {
     [
-        organization_key(&implementation.publisher),
-        interface_key(&implements.publisher, &implements.name_hash, implements.version.major.get()),
-        implementation_key(&implementation.publisher, &implementation.name_hash, exact_version(implementation)),
-        wrapper_key(implementation),
+        organization_key::<H>(&implementation.publisher),
+        interface_key::<H>(&implements.publisher, &implements.name_hash, implements.version.major.get()),
+        implementation_key::<H>(&implementation.publisher, &implementation.name_hash, exact_version(implementation)),
+        wrapper_key::<H>(implementation),
     ]
 }
 
-fn hash(parts: &[&[u8]]) -> [u8; 32] {
-    solana_sha256_hasher::hashv(parts).to_bytes()
-}
+/// The longest hash input: the tag, the kind, the organization's account, the name hash and three
+/// `u16` version parts.
+const KEY_INPUT_MAX: usize = SCOPE_KEY_TAG.len() + 1 + 32 + 32 + 3 * 2;
 
-fn sha256(bytes: &[u8]) -> [u8; 32] {
-    solana_sha256_hasher::hash(bytes).to_bytes()
+/// Hashes the parts joined. A key input fits `KEY_INPUT_MAX`, so the join needs no allocation.
+fn hash<H: NameHasher>(parts: &[&[u8]]) -> [u8; 32] {
+    let mut joined = [0u8; KEY_INPUT_MAX];
+    let len =
+        parts.iter().flat_map(|part| part.iter()).zip(joined.iter_mut()).map(|(byte, slot)| *slot = *byte).count();
+
+    H::sha256(joined.get(..len).unwrap_or_default())
 }
 
 #[cfg(test)]

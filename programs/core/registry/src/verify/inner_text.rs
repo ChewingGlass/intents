@@ -11,7 +11,8 @@ use intents_render::{printable, Name, NameSource, Publisher, RenderError, Values
 use intents_spec::registry::labels::{repeats_a_label, Labels, LABELS_SEED, OWN_BOOK_NAME_HASH};
 use intents_spec::registry::scope::Scope;
 use intents_spec::{account_fixed, Address as SpecAddress};
-use intents_vector_text::{vector_rent_block, MessageAge, MessageWindow};
+use intents_spec::{MessageAge, MessageWindow};
+use intents_vector_text::vector_rent_block;
 
 use crate::error::RegistryError;
 use crate::instructions::BeginInnerIntentArgs;
