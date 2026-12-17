@@ -12,7 +12,7 @@ use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
 use intents_builder::stated::expand_section;
-use intents_engine::{Payers, Recipe, Resolution};
+use intents_engine::{Recipe, Resolution};
 use intents_spec::builder::pin::BuilderPin;
 use intents_spec::builder::StatedBuild;
 use intents_spec::RecipeKind;
@@ -47,9 +47,7 @@ impl StatedBuilds<'_, '_> {
         match kind {
             RecipeKind::Static => {
                 let payer = self.payer.map(|view| spec_address(view.address())).unwrap_or_default();
-                let mut recipe =
-                    Recipe::parse_published(interface, implementation, intent, Payers { fee: &payer, rent: &payer })
-                        .map_err(refused)?;
+                let mut recipe = Recipe::parse_stated(interface, implementation, intent, &payer).map_err(refused)?;
                 resolve(&mut recipe, self.chain)?;
                 let only_outputs =
                     build.section.is_empty() && build.bumps.is_empty() && build.extra_accounts.is_empty();
@@ -79,9 +77,7 @@ impl StatedBuilds<'_, '_> {
     ) -> Result<()> {
         let payer_view = self.payer.ok_or(RegistryError::NoStatedPayer)?;
         let payer = spec_address(payer_view.address());
-        let mut recipe =
-            Recipe::parse_published(interface, implementation, intent, Payers { fee: &payer, rent: &payer })
-                .map_err(refused)?;
+        let mut recipe = Recipe::parse_stated(interface, implementation, intent, &payer).map_err(refused)?;
         resolve(&mut recipe, self.chain)?;
         recipe.state_builder_bumps(build.bumps).map_err(refused)?;
 

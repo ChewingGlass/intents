@@ -88,6 +88,10 @@ to copy. A new builder:
   planner refuses an instruction that names the rent payer and creates nothing, except an
   idempotent associated token account create. Outside the library's System and ATA creates, it
   places the payer with `Meta::rent_payer()`, and the implementation declares that slot.
+- Reads the accounts of earlier rounds with `build.earlier_accounts()` or `build.require_accounts`,
+  and finds any other remaining account only by its address. It never reads the remaining accounts
+  by position, such as all accounts before the last one: the signing accounts sit before the last.
+  It never states the signer role of a signer input or the rent payer. The library adds that role.
 - Has LiteSVM tests in `tests/` against the mainnet program and accounts of one slot. Copy
   `ore-builder/fixtures/dump.mjs`, and pin each program file in `programs/tools/fixture-programs.json`.
 

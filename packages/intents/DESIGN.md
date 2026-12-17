@@ -527,7 +527,11 @@ checks. A reused discriminator with a new meaning passes the simulation, within 
 over pinocchio, writes the results. The intents builders use Anchor v2, which reads arguments as
 borsh.
 
-1. Accounts: the implementation's accounts, then those of earlier `MoreAccounts` rounds.
+1. Accounts: the implementation's accounts, then those of earlier `MoreAccounts` rounds, then
+   each account that signs the intent (a present signer input or the rent payer), once. The first
+   byte of `{builder.bumps}` counts the signing accounts. The library gives each entry of a signing
+   address the signer role, and the registry hashes the span by the same rule. A builder reads the
+   earlier accounts with `Build::earlier_accounts`, never by position in the remaining accounts.
    `MoreAccounts` is only for data that the static language cannot read, such as a TLV extension.
 2. Every account is readonly, and none is a payer. A built instruction names the rent payer with
    `PAYER_RENT_PLACEHOLDER`, only in a funder slot. No instruction names the fee payer. In hashed

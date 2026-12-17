@@ -4,7 +4,7 @@
 //! its result. The recipe's builder checks it against the stated intent's builder by CPI
 //! (`intents_builder::stated`). A static recipe's build holds only its outputs.
 
-use intents_engine::{Chain, Payers, Recipe, Resolution};
+use intents_engine::{Chain, Recipe, Resolution};
 use intents_spec::builder::{INLINE, PAYER_RENT_PLACEHOLDER};
 use intents_spec::{Address, Intent, RecipeKind};
 
@@ -23,6 +23,8 @@ pub(crate) enum StatedBuildStep {
 
 pub(crate) struct StatedBuildPlanner {
     unit: Unit,
+    /// The account that the outer recipe names to pay for the stated intent, or the default address.
+    stated_payer: Address,
     builder_simulations: usize,
     awaiting: Option<Address>,
 }
@@ -57,7 +59,9 @@ impl StatedBuildPlanner {
     pub(crate) fn new(recipe: &Recipe<'_>) -> Result<Option<Self>, PlanError> {
         let Some(stated) = recipe.stated_intent()? else { return Ok(None) };
 
-        Ok(Some(Self { unit: Unit::new(stated.document)?, builder_simulations: 0, awaiting: None }))
+        let stated_payer = recipe.stated_payer()?.copied().unwrap_or_default();
+
+        Ok(Some(Self { unit: Unit::new(stated.document)?, stated_payer, builder_simulations: 0, awaiting: None }))
     }
 
     pub(crate) fn next<C: Chain>(
@@ -120,9 +124,7 @@ impl StatedBuildPlanner {
     ) -> Result<StatedBuildStep, PlanError> {
         let unit = &mut self.unit;
         let [interface, implementation] = unit.documents.as_ref().ok_or(PlanError::OutOfOrder)?;
-        let nobody = Address::default();
-        let mut recipe =
-            Recipe::parse_published(interface, implementation, &unit.intent, Payers { fee: &nobody, rent: &nobody })?;
+        let mut recipe = Recipe::parse_stated(interface, implementation, &unit.intent, &self.stated_payer)?;
 
         if let Resolution::Missing(missing) = recipe.resolve(earlier.chain)? {
             return Ok(StatedBuildStep::Fetch(missing.addresses().copied().collect()));
@@ -159,8 +161,8 @@ impl StatedBuildPlanner {
 }
 
 /// The builder call's accounts, the rent payer as the placeholder, then the implementation's
-/// addresses. The planner's recipe has no payers, so an account at the default address stays out:
-/// the builder that expands the section holds the vault there.
+/// addresses. An account at the default address stays out: the builder that expands the section
+/// holds the vault there.
 fn references<'a>(
     recipe: &Recipe<'_>,
     accounts: impl Iterator<Item = Result<intents_engine::BuiltAccount<'a>, intents_engine::EngineError>>,

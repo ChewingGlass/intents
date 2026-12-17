@@ -38,7 +38,10 @@
 //!
 //! - The accounts after the implementation's are the accounts of earlier rounds, then the accounts
 //!   that sign the intent, then one last account. The first byte of `{builder.bumps}` counts the
-//!   signing accounts. A builder reads the earlier accounts with [`Build::earlier_accounts`].
+//!   signing accounts. A builder reads the earlier accounts with [`Build::earlier_accounts`] or
+//!   [`Build::require_accounts`], and finds an account in the remaining accounts only by its
+//!   address. It never reads them by position, such as all accounts before the last one, because
+//!   the signing accounts sit between the earlier accounts and the last account.
 //! - In staged mode, a top-level instruction that only a simulation sends, the last account is
 //!   scratch. `finish` writes the result there, and a `ResultPointerV1` in return data.
 //! - In hashed mode, under CPI, the last account is the rent payer. `finish` writes a `HashedReadyV1`

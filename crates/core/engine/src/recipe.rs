@@ -122,6 +122,18 @@ impl<'a> Recipe<'a> {
             .transpose()
     }
 
+    /// [`Recipe::parse_published`] for a stated intent's build. The stated payer pays both fees, so
+    /// the registry and the planner raise the same entries ([`Recipe::signing_addresses`]). The
+    /// default address names no payer.
+    pub fn parse_stated(
+        interface: &'a [u8],
+        implementation: &'a [u8],
+        intent: &'a [u8],
+        stated_payer: &'a Address,
+    ) -> Result<Self, EngineError> {
+        Self::parse_published(interface, implementation, intent, Payers { fee: stated_payer, rent: stated_payer })
+    }
+
     /// Parses the intent, and reads the two documents that the registry published without its
     /// checks, then binds them. A program reads the documents from the registry's version accounts.
     pub fn parse_published(

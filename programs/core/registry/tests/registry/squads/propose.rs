@@ -120,3 +120,24 @@ fn a_vector_member_proposes_an_intent_that_a_builder_builds() {
     member.land(&plan).unwrap();
     assert_eq!(proposal_status(&member.squads, NEXT_INDEX), Some(ACTIVE));
 }
+
+/// The stated transfer from ephemeral signer 1 pays the vault, which the outer recipe names as the
+/// stated payer. The registry and the planner parse the stated intent with the same payer, so both
+/// pass the vault to the test builder as an account that signs the intent, and the proposal lands.
+#[test]
+fn a_stated_builder_that_names_the_stated_payer_is_proposed() {
+    let (mut setup, member) = keypair_setup(INITIATE).unwrap();
+    let transaction = intents_squads::transaction_address(&spec_address(&setup.multisig), NEXT_INDEX).unwrap();
+    let sender = solana(&intents_squads::ephemeral_signer_address(&transaction, 1).unwrap());
+    let inputs = format!(
+        r#"{{ "from": "{sender}", "to": "{}", "mint": "11111111111111111111111111111111", "amount": "{SOL}" }}"#,
+        setup.vault,
+    );
+    let transaction = stated_text("token.transfer", Transfer::Builder.name(), &inputs);
+    let mut catalog = catalog(&setup.organization);
+    catalog.compile_interface(definitions::TOKEN_TRANSFER).unwrap();
+    catalog.compile_implementation(Transfer::Builder.implementation()).unwrap();
+
+    let plan = propose(&setup, catalog, &transaction, &member.pubkey(), &ProposalOptions::default()).unwrap();
+    send_plan(&mut setup.svm, &plan, &[&member]).unwrap();
+}
