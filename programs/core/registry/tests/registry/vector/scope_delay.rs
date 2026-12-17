@@ -209,3 +209,22 @@ fn a_ready_loosening_expires_one_delay_after_it_is_ready() {
     assert_eq!(delayed.entries().unwrap(), 2);
 }
 
+/// An invalid loosening fails on its first run, so it never waits as pending.
+#[test]
+fn an_invalid_loosening_is_refused_before_it_waits() {
+    let mut delayed = Delayed::new().unwrap();
+    delayed.change(widen()).unwrap();
+    delayed.advance(DELAY_SECONDS);
+    delayed.change(widen()).unwrap();
+
+    let duplicate = delayed.change(widen()).unwrap_err();
+    assert!(duplicate.is(RegistryError::InvalidScope), "{duplicate}");
+    let age = delayed.change(ix::ScopeSetMaximumAge { seconds: u32::MAX }).unwrap_err();
+    assert!(age.is(RegistryError::InvalidScope), "{age}");
+    let guard = registry::ScopeGuardArgs { program: scope_guard::ID, config: Address::new_unique() };
+    delayed.change(ix::ScopeSetGuard { guard: Some(guard) }).unwrap();
+    let guard = registry::ScopeGuardArgs { program: registry::ID, config: Address::new_unique() };
+    let registry_guard = delayed.change(ix::ScopeSetGuard { guard: Some(guard) }).unwrap_err();
+    assert!(registry_guard.is(RegistryError::InvalidScope), "{registry_guard}");
+    assert!(!delayed.pending());
+}

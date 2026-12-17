@@ -107,9 +107,11 @@ pub fn scope_create(ctx: &mut Context<CreateScope>, args: CreateScopeArgs) -> Re
 
 pub fn scope_widen(ctx: &mut Context<LoosenScope>, args: Vec<ScopeEntryArgs>) -> Result<()> {
     let remaining = ctx.remaining_accounts();
-    let mut added = compile_entries(&args, &remaining)?;
+    let added = compile_entries(&args, &remaining)?;
     let mut edit = ScopeEdit::load(&ctx.accounts.scope)?;
     require!(edit.lock()? == ScopeLock::Editable, RegistryError::ScopeLocked);
+    edit.entries.extend_from_slice(&added);
+    entry_count(&mut edit.entries)?;
 
     let delay = edit.header.loosen_delay_hours.get();
     let gate = ctx.accounts.gate(delay, &Loosening::Widen(&added), ctx.bumps.pending)?;
@@ -117,7 +119,6 @@ pub fn scope_widen(ctx: &mut Context<LoosenScope>, args: Vec<ScopeEntryArgs>) ->
         return Ok(());
     }
 
-    edit.entries.append(&mut added);
     edit.save(&ctx.accounts.scope, &ctx.accounts.authority)?;
 
     ctx.accounts.finish(gate)
@@ -146,6 +147,7 @@ pub fn scope_narrow(ctx: &mut Context<ChangeScope>, args: NarrowScopeArgs) -> Re
 }
 
 pub fn scope_set_maximum_age(ctx: &mut Context<LoosenScope>, seconds: u32) -> Result<()> {
+    let age = maximum_age(seconds)?;
     let mut edit = ScopeEdit::load(&ctx.accounts.scope)?;
     let longer = seconds > edit.header.maximum_age.get();
     match edit.lock()? {
@@ -163,7 +165,7 @@ pub fn scope_set_maximum_age(ctx: &mut Context<LoosenScope>, seconds: u32) -> Re
         return Ok(());
     }
 
-    edit.header.maximum_age = maximum_age(seconds)?;
+    edit.header.maximum_age = age;
     edit.save(&ctx.accounts.scope, &ctx.accounts.authority)?;
 
     ctx.accounts.finish(gate)
@@ -171,6 +173,14 @@ pub fn scope_set_maximum_age(ctx: &mut Context<LoosenScope>, seconds: u32) -> Re
 
 /// Adding a guard to a scope that has none is a tightening. Removing or replacing one loosens it.
 pub fn scope_set_guard(ctx: &mut Context<LoosenScope>, guard: Option<ScopeGuardArgs>) -> Result<()> {
+    if let Some(guard) = &guard {
+        require!(guard.program != crate::ID, RegistryError::InvalidScope);
+        require!(
+            guard.program != Address::default() && guard.config != Address::default(),
+            RegistryError::InvalidScope
+        );
+    }
+
     let mut edit = ScopeEdit::load(&ctx.accounts.scope)?;
     let original = edit.header.guard().map_err(|_| RegistryError::InvalidScope)?;
     let adds = original.is_none() && guard.is_some();
@@ -190,11 +200,6 @@ pub fn scope_set_guard(ctx: &mut Context<LoosenScope>, guard: Option<ScopeGuardA
     }
 
     if let Some(guard) = guard {
-        require!(guard.program != crate::ID, RegistryError::InvalidScope);
-        require!(
-            guard.program != Address::default() && guard.config != Address::default(),
-            RegistryError::InvalidScope
-        );
         edit.header.guard_program = spec_address(&guard.program);
         edit.header.guard_config = spec_address(&guard.config);
     } else {

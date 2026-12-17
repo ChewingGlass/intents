@@ -2,6 +2,7 @@
 //! removed or replaced, a shorter loosening delay, or a new authority. While the scope's delay is nonzero, the first
 //! run of a loosening records it as pending, and only a second run of the same change between one
 //! and two delays later applies it. The scope authority cancels a pending change. A tightening applies at once.
+//! Each loosening checks its inputs before the gate, so an invalid change never waits as pending.
 //! The pending account exists while the scope has a delay, so a loosening moves no lamports. A
 //! definition that loosens a scope then needs no rent allowance.
 
