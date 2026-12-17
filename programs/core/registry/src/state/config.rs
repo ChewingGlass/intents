@@ -4,7 +4,8 @@ use crate::state::wire::PodBool;
 
 /// The registry's own settings, at the PDA of `"config"`. While `organizations_gated` holds, only
 /// `admin` creates organizations, so no one takes a name such as `solana` before its owner.
-/// The pause admin can replace the pause authority. The registry admin cannot change either role.
+/// The pause authority only pauses. The pause admin pauses, unpauses, and replaces the pause
+/// authority. The registry admin cannot change either role.
 #[account]
 pub struct RegistryConfigV1 {
     pub admin: Address,

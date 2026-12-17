@@ -1,6 +1,6 @@
 //! The pause of the verifier. While it is set, the verifier refuses every intent and every relayed
 //! cancel. An unpaid cancel never reads it. The upgrade authority creates it and names its admin.
-//! The admin names the pause authority, which sets and clears the pause. `program!` stamps the
+//! The admin names the pause authority, which only sets the pause. The admin sets and clears it. `program!` stamps the
 //! account, because Anchor ties its owner to `crate::ID`.
 
 use anchor_lang::prelude::*;

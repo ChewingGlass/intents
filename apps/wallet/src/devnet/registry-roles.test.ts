@@ -44,7 +44,7 @@ describe("registry roles", () => {
 
     const pauseAdminOffer = signableOffer(OFFERED, registry(VAULT, false), "pause-admin");
     expect(pauseAdminOffer.definitions.has("chewing.glass/registry.setDefinitionPaused")).toBe(
-      false
+      true
     );
     expect(
       pauseAdminOffer.definitions.has("chewing.glass/registry.setDefinitionPauseAuthority")

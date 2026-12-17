@@ -1,5 +1,5 @@
 //! The program upgrade authority creates the pause and names its admin. The pause authority starts
-//! a pause and ends it. The admin names the pause authority. A pause has no expiry.
+//! a pause. The admin starts and ends a pause, and names the pause authority. A pause has no expiry.
 #![allow(
     clippy::unwrap_used,
     clippy::indexing_slicing,
@@ -109,7 +109,7 @@ fn only_the_upgrade_authority_creates_the_pause_once() {
 }
 
 #[test]
-fn a_pause_holds_until_the_pause_authority_ends_it() {
+fn a_pause_holds_until_the_admin_ends_it() {
     let Paused { mut setup, transaction } = paused_setup().unwrap();
     let stranger = funded(&mut setup);
     let source = setup.wallet.system_address();
@@ -152,4 +152,24 @@ fn only_the_admin_replaces_the_pause_authority_and_only_the_upgrade_authority_re
     assert!(refused_with(&old_authority.unwrap_err(), UNAUTHORIZED));
     send(&mut setup.svm, &[set_paused(setup.pause, true, &next)], &[&next]).unwrap();
     assert!(is_paused(&mut setup, &transaction));
+}
+
+#[test]
+fn the_pause_authority_only_pauses_and_the_admin_pauses_and_unpauses() {
+    let Paused { mut setup, transaction } = paused_setup().unwrap();
+    let [admin, authority] = [(); 2].map(|()| funded(&mut setup));
+    let paused = |setup: &Setup| verifier_paused(&setup.svm.get_account(&setup.pause).unwrap().data);
+    send(&mut setup.svm, &[set_admin(setup.pause, &admin.pubkey(), &setup.payer)], &[&setup.payer]).unwrap();
+    send(&mut setup.svm, &[set_authority(setup.pause, &authority.pubkey(), &admin)], &[&admin]).unwrap();
+
+    send(&mut setup.svm, &[set_paused(setup.pause, true, &authority)], &[&authority]).unwrap();
+    let refused = send(&mut setup.svm, &[set_paused(setup.pause, false, &authority)], &[&authority]).unwrap_err();
+    assert!(refused_with(&refused, UNAUTHORIZED), "{refused}");
+    assert!(is_paused(&mut setup, &transaction));
+
+    send(&mut setup.svm, &[set_paused(setup.pause, false, &admin)], &[&admin]).unwrap();
+    assert_eq!(paused(&setup), Some(false));
+
+    send(&mut setup.svm, &[set_paused(setup.pause, true, &admin)], &[&admin]).unwrap();
+    assert_eq!(paused(&setup), Some(true));
 }

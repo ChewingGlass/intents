@@ -34,7 +34,7 @@ pub struct InitArgs {
     #[arg(long)]
     admin: String,
 
-    /// The key that pauses and unpauses definitions.
+    /// The key that pauses definitions. Only the pause admin unpauses them.
     #[arg(long)]
     pause_authority: String,
 

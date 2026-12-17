@@ -231,8 +231,9 @@ fn a_paused_stated_intent_stops_the_proposal() {
     assert!(failed.is(RegistryError::DefinitionPaused), "{failed}");
     assert_eq!(proposal_status(&member.squads, NEXT_INDEX), None);
 
-    let unpause = crate::client::set_definition_paused(&pauser.pubkey(), &index, false);
-    crate::svm::send(&mut member.squads.svm, &[unpause], &[&pauser]).unwrap();
+    let pause_admin = crate::svm::pause_admin();
+    let unpause = crate::client::set_definition_paused(&pause_admin.pubkey(), &index, false);
+    crate::svm::send(&mut member.squads.svm, &[unpause], &[&pause_admin]).unwrap();
     member.land(&plan).unwrap();
     assert_eq!(proposal_status(&member.squads, NEXT_INDEX), Some(ACTIVE));
 }

@@ -7,7 +7,8 @@ import type { Offered } from "@intents/command/model/offered";
 
 /// `admin`: the registry's admin. `gatedAdmin`: the admin while the registry gates organizations,
 /// else anyone. `organization`: an organization's authority, such as a list's owner. `approve` and
-/// `update`: an index's approve and update authority. `pause` and `pauseAdmin`: the definition pause roles.
+/// `update`: an index's approve and update authority. `pause`: either definition pause role, because
+/// both pause. `pauseAdmin`: the definition pause admin.
 export type RegistryAuthority =
   | "admin"
   | "gatedAdmin"
@@ -52,7 +53,10 @@ export function holds(registry: Registry, vault: string, authority: RegistryAuth
     case "update":
       return indexes.some((listed) => listed.updateAuthority === vault);
     case "pause":
-      return registry.config?.definitionPauseAuthority === vault;
+      return [
+        registry.config?.definitionPauseAuthority,
+        registry.config?.definitionPauseAdmin,
+      ].includes(vault);
     case "pauseAdmin":
       return registry.config?.definitionPauseAdmin === vault;
   }

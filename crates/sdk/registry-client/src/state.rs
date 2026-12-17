@@ -234,7 +234,7 @@ impl<'a> IndexView<'a> {
         })
     }
 
-    /// Whether the definition pause authority paused the document, so that no intent of it begins.
+    /// Whether a definition pause role paused the document, so that no intent of it begins.
     pub fn paused(&self) -> bool {
         self.fixed.paused.get()
     }

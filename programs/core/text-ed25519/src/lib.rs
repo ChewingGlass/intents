@@ -43,13 +43,13 @@ pub mod text_ed25519 {
     }
 
     #[discrim = 0x81]
-    pub fn pause(ctx: &mut Context<SetPaused>) -> Result<()> {
-        pause::set_paused(ctx, true)
+    pub fn pause(ctx: &mut Context<Pause>) -> Result<()> {
+        pause::pause(ctx)
     }
 
     #[discrim = 0x82]
-    pub fn unpause(ctx: &mut Context<SetPaused>) -> Result<()> {
-        pause::set_paused(ctx, false)
+    pub fn unpause(ctx: &mut Context<Unpause>) -> Result<()> {
+        pause::unpause(ctx)
     }
 
     #[discrim = 0x83]

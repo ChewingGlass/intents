@@ -1483,10 +1483,7 @@
         },
         {
           "name": "pause_authority",
-          "signer": true,
-          "relations": [
-            "config"
-          ]
+          "signer": true
         },
         {
           "name": "index",

@@ -1309,7 +1309,8 @@ and `SignedByOwner` rent, which the `Rent:` line binds and `end_intent` enforces
 of 4.17 uses `NoLabels` and `ExternalOnly`, because anyone can write the buffer's book.
 
 **Pause.** Each verifier has a pause PDA `["pause"]`. The upgrade authority creates it once,
-unpaused. The pause authority pauses and resumes, and the pause admin sets a new pause authority.
+unpaused. The pause authority only pauses. The pause admin pauses, resumes, and sets a new pause
+authority.
 Every verifier has the same pause authority and pause admin, so the runbook pauses all of them at
 once.
 
@@ -2184,7 +2185,7 @@ pub struct VersionIndexV1 {
 | `begin_intent` | None | Checks the instructions after it in the transaction, and writes the guards to the fee payer's scratch account (4.6) |
 | `begin_inner_intent` | None | Checks an intent against instructions passed as data, and writes its guards and its part of the text to the scratch account. A program calls it by CPI (4.7) |
 | `end_intent` | None | Evaluates the guards after the span or the caller runs, and closes the scratch account to its payer (4.5) |
-| `set_definition_paused` | Definition pause authority | Pauses or unpauses one interface or implementation |
+| `set_definition_paused` | Definition pause authority to pause, definition pause admin to pause or unpause | Pauses or unpauses one interface or implementation |
 | `set_definition_pause_authority` | Definition pause admin | Replaces the definition pause authority |
 | `set_definition_pause_admin` | Registry program upgrade authority | Replaces the definition pause admin |
 
@@ -2202,7 +2203,8 @@ fast, such as a malicious builder. It is separate from each interface's approve 
    output intent's. A Squads stored check passes the same indexes when Squads executes,
    so a pause after a proposal stops its execution. The check fails closed: an index that does not
    parse refuses.
-4. The registry builder builds `registry.setDefinitionPaused` for the pause authority.
+4. The registry builder builds `registry.setDefinitionPaused` for the pause authority or the pause
+   admin.
    The static recipe for `registry.setDefinitionPauseAuthority` 2.0.0 names the pause admin as signer.
    If a pause intent's own document is paused, its signer calls the instruction directly.
 5. While a document is paused, every other intent runs, and so does each administration
@@ -2210,9 +2212,10 @@ fast, such as a malicious builder. It is separate from each interface's approve 
    (`paused`), lists `paused` beside the deprecation, and leaves a paused implementation out of
    matches. The planner's simulation fails with `DefinitionPaused`.
 
-A stolen pause authority can pause or unpause any definition. A stolen pause admin can appoint its
-own pause authority. If either role is lost, its replacement can act. Only the upgrade authority can
-replace a lost pause admin. Missing or invalid ProgramData prevents pause admin changes.
+A stolen pause authority can pause any definition. It cannot unpause one, so only the pause admin
+ends a pause. A stolen pause admin can unpause, and can appoint its own pause authority. If either
+role is lost, its replacement can act. Only the upgrade authority can replace a lost pause admin.
+Missing or invalid ProgramData prevents pause admin changes.
 
 **Administration as intents.** The `registry.*` interfaces of `chewing.glass` make each change that an
 authority signs an intent: approve, unapprove, set the head, remove, deprecate, clear the
@@ -3432,11 +3435,11 @@ Designed, not built.
 
 A monitor watches every finalized transaction of the text verifiers, the scope guard and the Vector
 program, checks it again independently of the programs, and holds the verifiers' pause authority
-(4.7). So it can pause without a person. It never unpauses on its own, holds no other key, and
-cannot move funds. It alerts when the Vector program data hash changes. Its checks, thresholds and
-code are in a separate private repository. Anyone who knows exactly what starts a pause could aim at
-it to halt the protocol, so they are not public. Run the monitor on devnet first, and record an alert
-receipt before mainnet.
+(4.7). So it can pause without a person. The programs refuse an unpause from it. It holds no other
+key, and cannot move funds. It alerts when the Vector program data hash changes. Its checks,
+thresholds and code are in a separate private repository. Anyone who knows exactly what starts a
+pause could aim at it to halt the protocol, so they are not public. Run the monitor on devnet first,
+and record an alert receipt before mainnet.
 
 ### Kora fee payer
 
@@ -3481,10 +3484,10 @@ Each of these alerts pages the on-call owner:
 | Text verifier, scope guard and registry program upgrade | Devnet deployer listed in the [devnet runbook](../../devnet/README.md) | Reviewed 4-of-7 upgrade multisig with a 24-hour timelock |
 | Foundation-published builders, including Kamino, Squads, Token-2022, program and stake builders | Devnet deployer for the programs in `devnet/programs.json` | Record the upgrade authority for each builder. Apply the same multisig and timelock to Foundation-controlled upgrades. |
 | Registry admin, and the organization, update and approve authorities of `solana.org` and `chewing.glass` | Devnet deployer | 4-of-7 multisig with a 24-hour timelock. Each authority moves in one step, so the timelock gives the signers and the alerts time to catch a wrong move. |
-| Registry definition pause authority | Key in the registry config | The monitor key pauses and unpauses definitions. |
-| Registry definition pause admin | Key in the registry config | The pause admin multisig replaces the pause authority. The registry upgrade authority sets the pause admin. |
-| Verifier pause authority | Key in each verifier's pause account | The monitor key pauses and unpauses every text verifier. |
-| Verifier pause admin | Key in each verifier's pause account | The pause admin multisig sets a new pause authority. |
+| Registry definition pause authority | Key in the registry config | The monitor key pauses definitions. It cannot unpause them. |
+| Registry definition pause admin | Key in the registry config | The pause admin multisig pauses and unpauses definitions, and replaces the pause authority. The registry upgrade authority sets the pause admin. |
+| Verifier pause authority | Key in each verifier's pause account | The monitor key pauses every text verifier. It cannot unpause them. |
+| Verifier pause admin | Key in each verifier's pause account | The pause admin multisig pauses and unpauses, and sets a new pause authority. |
 | Scope defaults | Registry admin | The registry admin multisig. A change applies only to own scopes created later. |
 | Vector program upgrade | Blueshift. Devnet uses a separate instance under the development upgrade authority. | A frozen core, or a pinned fixed version, after the Vector 2.0 audit |
 

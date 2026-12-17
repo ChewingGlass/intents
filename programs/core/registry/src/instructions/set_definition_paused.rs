@@ -6,13 +6,21 @@ use crate::state::index::{self, IndexAccount};
 use crate::state::wire::PodBool;
 use crate::state::CONFIG_SEED;
 
-/// The definition pause authority pauses or unpauses one interface or implementation. It never
-/// calls `begin_intent`, so it runs while any document is paused, the pause intents' own too.
+/// Pauses or unpauses one interface or implementation. The pause admin does both. The pause
+/// authority only pauses, so a stolen hot key cannot end a pause. The instruction never calls
+/// `begin_intent`, so it runs while any document is paused, the pause intents' own too.
 #[derive(Accounts)]
+// Anchor's exit hook binds the argument and does not read it. The underscore keeps that from a
+// warning.
+#[instruction(_paused: bool)]
 pub struct SetDefinitionPaused {
     #[account(seeds = [CONFIG_SEED], bump)]
     pub config: Account<RegistryConfigV1>,
-    #[account(address = config.pause_authority @ RegistryError::NotPauseAuthority)]
+    #[account(
+        constraint = _paused || *pause_authority.address() == config.pause_admin @ RegistryError::NotPauseAdmin,
+        constraint = [config.pause_authority, config.pause_admin].contains(pause_authority.address())
+            @ RegistryError::NotPauseAuthority
+    )]
     pub pause_authority: Signer,
     #[account(mut)]
     pub index: IndexAccount,

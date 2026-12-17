@@ -41,7 +41,7 @@ pub struct VersionIndexV1 {
     pub replaced_by: Address,
     /// The Unix time after which the publisher stops supporting the document, or zero.
     pub end_of_life: PodU64,
-    /// Set by the definition pause authority. While it holds, no intent that uses the document begins.
+    /// Set by a definition pause role. While it holds, no intent that uses the document begins.
     pub paused: PodBool,
 }
 

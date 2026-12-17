@@ -171,13 +171,25 @@ macro_rules! program {
                 pub program_data: UncheckedAccount,
             }
 
-            /// The pause authority sets or clears the pause.
+            /// The pause authority or the admin sets the pause.
             #[derive(Accounts)]
-            pub struct SetPaused {
+            pub struct Pause {
                 #[account(mut, seeds = [PAUSE_SEED], bump)]
                 pub pause: Account<PauseV1>,
-                #[account(address = pause.authority @ ProgramError::MissingRequiredSignature)]
+                #[account(
+                    constraint = [pause.authority, pause.admin].contains(authority.address())
+                        @ ProgramError::MissingRequiredSignature
+                )]
                 pub authority: Signer,
+            }
+
+            /// Only the admin clears the pause, so a stolen pause authority cannot end a pause.
+            #[derive(Accounts)]
+            pub struct Unpause {
+                #[account(mut, seeds = [PAUSE_SEED], bump)]
+                pub pause: Account<PauseV1>,
+                #[account(address = pause.admin @ ProgramError::MissingRequiredSignature)]
+                pub admin: Signer,
             }
 
             /// The admin names the pause authority.
@@ -207,8 +219,14 @@ macro_rules! program {
                 Ok(())
             }
 
-            pub fn set_paused(ctx: &mut Context<SetPaused>, paused: bool) -> Result<()> {
-                ctx.accounts.pause.paused = PodBool::from(paused);
+            pub fn pause(ctx: &mut Context<Pause>) -> Result<()> {
+                ctx.accounts.pause.paused = PodBool::from(true);
+
+                Ok(())
+            }
+
+            pub fn unpause(ctx: &mut Context<Unpause>) -> Result<()> {
+                ctx.accounts.pause.paused = PodBool::from(false);
 
                 Ok(())
             }

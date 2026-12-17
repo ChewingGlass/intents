@@ -252,7 +252,8 @@ export interface ListedImplementation extends ListedIndex {
 export interface RegistryConfig {
   admin: string;
   organizationsGated: boolean;
-  /// The key that pauses and unpauses any definition, or `null` before the admin names one.
+  /// The key that pauses any definition, or `null` before the admin names one. Only the pause
+  /// admin unpauses.
   definitionPauseAuthority: string | null;
   definitionPauseAdmin: string | null;
 }

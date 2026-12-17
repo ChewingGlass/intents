@@ -184,10 +184,11 @@ fn a_definition_paused_after_the_proposal_stops_its_execution() {
     assert!(refused.is(registry::RegistryError::DefinitionPaused), "{refused}");
     assert_eq!(lamports(&setup.svm, &setup.to), 0);
 
+    let pause_admin = crate::svm::pause_admin();
     crate::svm::send(
         &mut setup.svm,
-        &[crate::client::set_definition_paused(&pauser.pubkey(), &index, false)],
-        &[&pauser],
+        &[crate::client::set_definition_paused(&pause_admin.pubkey(), &index, false)],
+        &[&pause_admin],
     )
     .unwrap();
     execute_directly(&mut setup, NEXT_INDEX, &message, &member).unwrap();

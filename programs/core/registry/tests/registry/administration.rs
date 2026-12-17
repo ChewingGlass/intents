@@ -554,16 +554,46 @@ fn the_pause_authority_pauses_a_definition_and_begin_intent_refuses_it() -> Resu
     assert!(setup.plan(OPERATIONS[7], &policy).is_err());
 
     let index = setup.organization.index(DocumentKind::Implementation, "intents.registry.setApprovalPolicy");
-    let resume = client::set_definition_paused(&pauser.pubkey(), &index, false);
-    send(&mut setup.svm, &[resume], &[&pauser])?;
+    let resume = client::set_definition_paused(&admin.pubkey(), &index, false);
+    send(&mut setup.svm, &[resume], &[&admin])?;
     setup.send(&signed_before)
 }
 
 fn assert_pause_toggle_refused(svm: &mut LiteSVM, signer: &Keypair, index: &Address, paused: bool) {
     let instruction = client::set_definition_paused(&signer.pubkey(), index, paused);
     let refused = send(svm, &[instruction], &[signer]).err();
+    let expected =
+        if paused { registry::RegistryError::NotPauseAuthority } else { registry::RegistryError::NotPauseAdmin };
 
-    assert!(refused.is_some_and(|err| err.is(registry::RegistryError::NotPauseAuthority)));
+    assert!(refused.is_some_and(|err| err.is(expected)));
+}
+
+fn is_paused(svm: &LiteSVM, index: &Address) -> Result<bool, Failure> {
+    let stored = svm.get_account(index).ok_or_else(|| failure("missing index".into()))?;
+    let view = intents_registry_client::IndexView::parse(&stored.data).map_err(|error| failure(error.to_string()))?;
+
+    Ok(view.paused())
+}
+
+#[test]
+fn the_pause_authority_only_pauses_and_the_pause_admin_pauses_and_unpauses() -> Result<(), Failure> {
+    let mut setup = setup()?;
+    let admin = pause_admin();
+    let authority = pause_authority();
+    let index = setup.implementation_index;
+
+    send(&mut setup.svm, &[client::set_definition_paused(&authority.pubkey(), &index, true)], &[&authority])?;
+    assert!(is_paused(&setup.svm, &index)?);
+    assert_pause_toggle_refused(&mut setup.svm, &authority, &index, false);
+    assert!(is_paused(&setup.svm, &index)?);
+
+    send(&mut setup.svm, &[client::set_definition_paused(&admin.pubkey(), &index, false)], &[&admin])?;
+    assert!(!is_paused(&setup.svm, &index)?);
+
+    send(&mut setup.svm, &[client::set_definition_paused(&admin.pubkey(), &index, true)], &[&admin])?;
+    assert!(is_paused(&setup.svm, &index)?);
+
+    Ok(())
 }
 
 #[test]
@@ -574,9 +604,7 @@ fn the_pause_admin_rotates_the_pause_authority_without_unpausing_a_definition() 
     let outsider = funded(&mut setup.svm, SOL)?;
     let next = funded(&mut setup.svm, SOL)?;
     let index = setup.implementation_index;
-    for signer in [&admin, &outsider] {
-        assert_pause_toggle_refused(&mut setup.svm, signer, &index, true);
-    }
+    assert_pause_toggle_refused(&mut setup.svm, &outsider, &index, true);
 
     let pause = client::set_definition_paused(&authority.pubkey(), &index, true);
     send(&mut setup.svm, &[pause], &[&authority])?;
@@ -587,7 +615,6 @@ fn the_pause_admin_rotates_the_pause_authority_without_unpausing_a_definition() 
         assert!(refused.is_some_and(|err| err.is(registry::RegistryError::NotPauseAdmin)));
     }
 
-    assert_pause_toggle_refused(&mut setup.svm, &admin, &index, false);
     assert_pause_toggle_refused(&mut setup.svm, &outsider, &index, false);
     let inputs = format!(r#"{{ "pauseAdmin": "{}", "newPauseAuthority": "{}" }}"#, admin.pubkey(), next.pubkey());
     let plan = setup.plan(OPERATIONS[10], &inputs)?;
@@ -601,10 +628,8 @@ fn the_pause_admin_rotates_the_pause_authority_without_unpausing_a_definition() 
     assert_pause_toggle_refused(&mut setup.svm, &authority, &index, false);
     assert_pause_toggle_refused(&mut setup.svm, &authority, &index, true);
 
-    for paused in [false, true] {
-        let instruction = client::set_definition_paused(&next.pubkey(), &index, paused);
-        send(&mut setup.svm, &[instruction], &[&next])?;
-    }
+    assert_pause_toggle_refused(&mut setup.svm, &next, &index, false);
+    send(&mut setup.svm, &[client::set_definition_paused(&next.pubkey(), &index, true)], &[&next])?;
 
     Ok(())
 }
@@ -636,7 +661,7 @@ fn only_the_upgrade_authority_replaces_the_pause_admin() -> Result<(), Failure> 
         intents_registry_client::ConfigView::parse(&stored.data).map_err(|error| failure(error.to_string()))?;
     assert_eq!(config.pause_admin().0, next.pubkey().to_bytes());
     assert_eq!(config.pause_authority().0, authority.pubkey().to_bytes());
-    assert_pause_toggle_refused(&mut setup.svm, &next, &index, false);
+    assert_pause_toggle_refused(&mut setup.svm, &old, &index, false);
 
     let stale = client::set_definition_pause_authority(&old.pubkey(), &next.pubkey());
     let refused = send(&mut setup.svm, &[stale], &[&old]).err();
