@@ -78,3 +78,16 @@ fn an_onchain_idl_that_changes_an_account_role_changes_its_documents() {
 fn a_legacy_idl_does_not_lower() {
     assert!(parses(r#"{ "version": "0.1.0", "name": "legacy", "instructions": [] }"#).is_err());
 }
+
+#[test]
+fn an_idl_from_a_published_file_has_no_onchain_origin() {
+    let origin = |program: &str| {
+        let path = root().join(format!("definitions/chewing.glass/programs/{program}/program.json"));
+        let text = std::fs::read_to_string(&path).unwrap();
+        ProgramFile::read(&path, &text).unwrap().origin
+    };
+
+    assert!(matches!(origin("pumpFun"), IdlOrigin::Published(url) if url.contains("pump-fun/pump-public-docs")));
+    assert_eq!(origin("squads"), IdlOrigin::Onchain);
+    assert_eq!(origin("registry"), IdlOrigin::Onchain);
+}

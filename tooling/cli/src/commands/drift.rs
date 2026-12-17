@@ -5,6 +5,10 @@
 //! The onchain IDL is the Program Metadata `idl` account of the program, or else its Anchor IDL
 //! account. An IDL with the SHA-256 of the vendored copy is current. A legacy Anchor or Shank IDL
 //! does not lower without a conversion, so drift names it as changed and stops there.
+//!
+//! Drift reads only the origin that `source.json` names. An IDL vendored from a published file has
+//! no onchain origin: an onchain IDL account of that program can be older than the program, as
+//! Pump's Anchor IDL account is.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -57,6 +61,12 @@ pub fn run(args: &DriftArgs) -> Result<Outcome, String> {
     for path in program_files(&args.root) {
         let text = std::fs::read_to_string(&path).map_err(|error| format!("{}: {error}", path.display()))?;
         let Some(file) = ProgramFile::read(&path, &text) else { continue };
+
+        if let IdlOrigin::Published(url) = &file.origin {
+            println!("{}: vendored from {url}; drift compares only an onchain origin", path.display());
+            continue;
+        }
+
         let addresses = [metadata_address(&file.program)?, anchor_idl_address(&file.program)?];
         let accounts = client.accounts(&addresses).map_err(|error| error.to_string())?;
         let [metadata, anchor] = [0, 1].map(|at| accounts.get(at).cloned().flatten().map(|account| account.data));
@@ -110,11 +120,21 @@ fn snapshot_values(tree: &Tree) -> HashMap<String, Value> {
         .collect()
 }
 
-/// A program file with a main IDL, and the SHA-256 that its `source.json` records.
+/// Where `source.json` fetches the main IDL from.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum IdlOrigin {
+    /// An onchain IDL account, or the IDL that our own program publishes.
+    Onchain,
+    /// A published file at this URL.
+    Published(String),
+}
+
+/// A program file with a main IDL, and the origin and the SHA-256 that its `source.json` records.
 pub(crate) struct ProgramFile<'t> {
     path: &'t Path,
     text: &'t str,
     program: Address,
+    origin: IdlOrigin,
     vendored_sha256: Option<String>,
 }
 
@@ -125,9 +145,11 @@ impl<'t> ProgramFile<'t> {
         let idl_path = path.parent()?.join(value.pointer("/idl/path")?.as_str()?);
         let source = std::fs::read_to_string(idl_path.parent()?.join("source.json")).ok();
         let source: Option<Value> = source.and_then(|text| serde_json::from_str(&text).ok());
+        let url = source.as_ref().and_then(|source| Some(source.pointer("/fetch/url")?.as_str()?.to_owned()));
+        let origin = url.map_or(IdlOrigin::Onchain, IdlOrigin::Published);
         let vendored_sha256 = source.and_then(|source| Some(source.get("sha256")?.as_str()?.to_owned()));
 
-        Some(Self { path, text, program, vendored_sha256 })
+        Some(Self { path, text, program, origin, vendored_sha256 })
     }
 
     pub(crate) fn drift(&self, onchain: &[u8], catalog: &Catalog, snapshots: &HashMap<String, Value>) -> Drift {
