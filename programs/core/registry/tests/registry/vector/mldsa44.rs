@@ -375,6 +375,23 @@ fn an_expand_with_the_padding_changed_or_on_another_account_fails() {
     assert!(ready.send(&[expand]).is_err());
 }
 
+/// The entrypoint takes an instruction without data as `Expand` only with exactly one account.
+#[test]
+fn an_expand_with_another_account_count_fails() {
+    let mut ready = Ready::new();
+    let vector = AccountMeta::new_readonly(ready.setup.wallet.address(), false);
+    let payer = AccountMeta::new_readonly(ready.setup.payer.pubkey(), false);
+
+    for accounts in [vec![], vec![vector.clone(), payer]] {
+        let count = accounts.len();
+        let expand = Instruction { program_id: ready.setup.verifier, accounts, data: Vec::new() };
+        let failed = ready.send(&[expand]).unwrap_err();
+        assert!(failed.error.contains("InvalidInstructionData"), "{count}: {failed}");
+    }
+
+    ready.expand().unwrap();
+}
+
 /// The verifier refuses any envelope, a well-formed off-chain message header among them.
 #[test]
 fn an_envelope_fails() {

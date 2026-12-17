@@ -185,6 +185,29 @@ fn the_breaker_refuses_a_second_send_until_the_window_decays() {
     guarded.send_sol(800_000_000, None).unwrap();
 }
 
+/// `GuardAfter` has no caller check. Outside the `end_intent` of a guarded span, it finds the
+/// counter inactive and fails.
+#[test]
+fn guard_after_outside_end_intent_fails() {
+    let mut guarded = Guarded::new(definitions::SYSTEM_TRANSFER).unwrap();
+    guarded.set_rules(&[cap(Address::default(), SOL)], &[]).unwrap();
+    guarded.send_sol(100_000_000, None).unwrap();
+
+    let [_, config, counter, wallet] = guarded.setup.guard.unwrap();
+    let after = guard_ix(
+        [
+            AccountMeta::new_readonly(guarded.scope.key, false),
+            AccountMeta::new_readonly(guarded.scope.key, false),
+            AccountMeta::new_readonly(config, false),
+            AccountMeta::new(counter, false),
+            AccountMeta::new_readonly(wallet, false),
+        ],
+        &intents_spec::registry::scope::GUARD_AFTER,
+    );
+    let failed = send(&mut guarded.setup.svm, &[after], &[&guarded.setup.payer]).unwrap_err();
+    assert!(failed.error.contains("UninitializedAccount"), "{failed}");
+}
+
 #[test]
 fn a_loosening_delay_lets_the_guard_config_only_narrow() {
     let mut guarded = Guarded::new(definitions::SYSTEM_TRANSFER).unwrap();
