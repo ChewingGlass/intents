@@ -46,7 +46,7 @@ pub fn build(
     terms: Terms<'_>,
 ) -> Result<CheckedSpan, ProgramError> {
     let mode = signing_mode(shape, &passthrough)?;
-    let mut span = Span::new(shape, accounts, wallet, mode, terms.rent_payer);
+    let mut span = Span::new(shape, accounts, wallet, mode, terms.rent_payer)?;
     let mut calls = passthrough.calls();
     let written = span.write_calls(&mut calls, &terms)?;
 
@@ -161,27 +161,23 @@ impl<'s, 'w> Span<'s, 'w> {
         wallet: &'w Wallet,
         mode: SigningMode,
         rent_payer: &'s Address,
-    ) -> Self {
+    ) -> Result<Self, ProgramError> {
         let authority = match mode {
             SigningMode::Vector => wallet.address(),
             SigningMode::System => wallet.system(),
         };
         let own_book_seeds: &[&[u8]] = &[LABELS_SEED, wallet.system().as_ref(), &OWN_BOOK_NAME_HASH];
-        let lane_book = match shape.has_lane {
-            true => find_program_address(own_book_seeds, &REGISTRY_PROGRAM).map(|book| Address::new_from_array(book.0)),
-            false => None,
-        };
 
-        Self {
+        Ok(Self {
             operation: &shape.operation,
             accounts,
             authority,
             mode,
-            lane_book,
+            lane_book: lane_book(shape.has_lane, own_book_seeds)?,
             rent_payer,
             signer_named: false,
             closes_vector: false,
-        }
+        })
     }
 
     /// Writes the first `terms.count` calls. One of them must name the signing authority.
@@ -316,9 +312,31 @@ impl<'a> Writes<'a> {
     }
 }
 
+/// The book that a lane span may not write, when the span has a lane. A failed search is an error,
+/// so it never skips `LaneWritesOwnBook`.
+fn lane_book(has_lane: bool, seeds: &[&[u8]]) -> Result<Option<Address>, ProgramError> {
+    if !has_lane {
+        return Ok(None);
+    }
+
+    let book = find_program_address(seeds, &REGISTRY_PROGRAM).ok_or(ProgramError::InvalidSeeds)?;
+
+    Ok(Some(Address::new_from_array(book.0)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A seed longer than 32 bytes makes the search fail, as an exhausted bump search does.
+    #[test]
+    fn a_failed_lane_book_search_is_an_error() {
+        let too_long: &[u8] = &[0; 33];
+
+        assert_eq!(lane_book(true, &[too_long]), Err(ProgramError::InvalidSeeds));
+        assert_eq!(lane_book(false, &[too_long]), Ok(None));
+        assert!(lane_book(true, &[LABELS_SEED]).is_ok_and(|book| book.is_some()));
+    }
 
     #[test]
     fn writable_bits_require_a_complete_bitmap_with_zero_padding() -> Result<(), ProgramError> {
