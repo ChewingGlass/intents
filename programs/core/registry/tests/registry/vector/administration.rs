@@ -1,5 +1,7 @@
 use crate::intents::intent_text;
 
+use super::scope::{entry, Scopes};
+
 use super::*;
 
 const CLOSE: &str = include_str!("../../../../../../definitions/chewing.glass/interfaces/vector/close.json");
@@ -43,7 +45,7 @@ fn close_sends_the_vector_accounts_lamports_to_the_signed_recipient() {
 fn close_of_a_migrated_vector_account_is_refused() {
     let mut setup = Setup::for_definition(CLOSE, CLOSE_RECIPE).unwrap();
     let vector = setup.wallet.address();
-    migrate_in_place(&mut setup, Keypair::new()).unwrap();
+    migrate_in_place(&mut setup, Keypair::new(), VectorScope::Own).unwrap();
 
     let receiver = setup.recipient;
     let plan = plan(&mut setup, "close", &format!(r#"{{"vector":"{vector}","receiver":"{receiver}"}}"#)).unwrap();
@@ -55,11 +57,34 @@ fn close_of_a_migrated_vector_account_is_refused() {
     assert_eq!(lamports(&setup.svm, &vector), balance);
 }
 
-/// Writes the identity of `owner` over the stored one, as `Migrate` does, and keeps the seed.
-fn migrate_in_place(setup: &mut Setup, owner: Keypair) -> Result<(), Failure> {
+/// The seed commits to the whole stored key, scope tail included. A `Migrate` that changes only the
+/// scope therefore also makes the `Close` fail.
+#[test]
+fn close_after_a_migrate_of_the_scope_only_is_refused() {
+    let mut setup = Setup::for_definition(CLOSE, CLOSE_RECIPE).unwrap();
+    let vector = setup.wallet.address();
+    let scope = Scopes::new();
+    scope.create(&mut setup, vec![entry("org:chewing.glass", vec![])], 300).unwrap();
+    let owner = setup.owner.insecure_clone();
+    migrate_in_place(&mut setup, owner, VectorScope::Shared(spec_address(&scope.key))).unwrap();
+    setup.scope = Some(scope.key);
+
+    let receiver = setup.recipient;
+    let plan = plan(&mut setup, "close", &format!(r#"{{"vector":"{vector}","receiver":"{receiver}"}}"#)).unwrap();
+    let balance = lamports(&setup.svm, &vector);
+    let transaction = setup.signed(&plan, None).unwrap();
+
+    let error = send(&mut setup.svm, &transaction, &[&setup.payer]).unwrap_err();
+    assert!(error.is(VectorTextError::MigratedClose), "{error}");
+    assert_eq!(lamports(&setup.svm, &vector), balance);
+}
+
+/// Writes the identity of `owner` under `scope` over the stored one, as `Migrate` does, and keeps
+/// the seed.
+fn migrate_in_place(setup: &mut Setup, owner: Keypair, scope: VectorScope) -> Result<(), Failure> {
     let vector = setup.wallet.address();
     let mut account = setup.svm.get_account(&vector).ok_or_else(|| failure("missing Vector account".into()))?;
-    let identity = identity(owner.pubkey().as_ref(), VectorScope::Own, 0);
+    let identity = identity(owner.pubkey().as_ref(), scope, 0);
     let Some(stored) = account.data.get_mut(VECTOR_KEY_OFFSET..).and_then(|rest| rest.get_mut(..identity.len())) else {
         return Err(failure("the Vector account holds no identity".into()));
     };

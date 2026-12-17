@@ -47,7 +47,9 @@ pub fn check_operation(
 }
 
 /// Refuses a `Close` of a Vector account that `Migrate` moved. Vector lets the first key create
-/// the address again, and with it the system wallet and all that it holds or controls.
+/// the address again, and with it the system wallet and all that it holds or controls. The seed
+/// commits to the whole stored key, scope tail included, so a `Migrate` that changes only the scope
+/// also makes every later `Close` fail. `Withdraw` still moves the lamports out.
 fn require_unmigrated(wallet: &Wallet, accounts: &[AccountView]) -> Result<()> {
     let vector =
         accounts.iter().find(|view| view.address() == wallet.address()).ok_or(ProgramError::NotEnoughAccountKeys)?;
