@@ -22,7 +22,7 @@ use pinocchio::account::Ref;
 use crate::error::RegistryError;
 use crate::state::version;
 use crate::verify::chain::PassedAccounts;
-use crate::verify::check::{not_rendered, publisher};
+use crate::verify::inner_text::{not_rendered, publisher};
 use crate::verify::stated_build::StatedBuilds;
 use crate::verify::{refused, registry};
 

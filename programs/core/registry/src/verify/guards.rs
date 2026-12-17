@@ -6,8 +6,9 @@ use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
 use intents_engine::Recipe;
-use intents_guards::{span_signers, Guard, GuardedAccount, Meta, SnapshotView};
+use intents_guards::{guarded_addresses, span_signers, Guard, GuardedAccount, Meta, SnapshotView};
 use intents_spec::registry::scope::GuardedScratch;
+use intents_spec::Address as SpecAddress;
 use pinocchio::account::Ref;
 
 use crate::error::RegistryError;
@@ -46,6 +47,19 @@ impl SegmentGuards<'_, '_> {
             RegistryError::AssertionsRefused.into()
         })
     }
+}
+
+/// Fails unless `guarded` holds the accounts that the built instructions can change, as
+/// `guarded_addresses` orders them, and none when the intent turns its assertions off.
+pub fn check_guarded(guarded: &[AccountView], named: &[Meta], fee_payer: &SpecAddress, assertions: bool) -> Result<()> {
+    let expected = match assertions {
+        true => guarded_addresses(named.iter().copied(), fee_payer),
+        false => Vec::new(),
+    };
+    let passed: Vec<_> = guarded.iter().map(|view| spec_address(view.address())).collect();
+    require!(passed == expected, RegistryError::WrongGuardedAccounts);
+
+    Ok(())
 }
 
 /// Returns the scratch account's rent to `payer`, then evaluates its guards against `passed`, which

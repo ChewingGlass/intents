@@ -1,24 +1,16 @@
-//! `begin_intent`: proves in the transaction that its segment is what the implementation builds for
-//! the intent, guarded by its postconditions, so a signer needs only the transaction bytes. It writes
-//! the guards to the fee payer's intent scratch account, and `end_intent` after the span evaluates
-//! them ([`guards`]). [`position`] gives where the segment is.
+//! The intent checks. A reader starts at the handler of each instruction:
 //!
-//! The accounts are the instructions sysvar, the fee payer, the rent payer, the two indexes, the
-//! two version accounts, the fee payer's scratch account, the System program, every account of the
-//! implementation's account table in order, for a program
-//! recipe the accounts of the builder's last `MoreAccounts` round, then the guarded accounts.
+//! - `begin_intent`: [`top_level`].
+//! - `begin_inner_intent`: [`inner`], which renders its text in [`inner_text`].
+//! - `end_intent`: [`guards`].
 //!
-//! The data is [`BeginIntentArgs`]. A static recipe holds no builder roles, because `begin_intent`
-//! builds its instructions itself. A remote recipe holds the roles that its endpoint stated, and
-//! [`remote_recipe`] checks what holds for any instructions.
-//!
-//! The outputs and the counts of the layout are what a signer reads to render the message and to
-//! find the segment, so `begin_intent` refuses any that differ from what it derives. An intent
-//! output also needs its witness ([`nested`]), whose accounts end the accounts.
+//! Each begin call loads its intent's documents in [`registry`], checks the built instructions in
+//! [`span`], and checks each nested intent in [`nested`] and [`stated`].
 
 mod chain;
-mod check;
 mod guards;
+mod inner;
+mod inner_text;
 mod nested;
 mod position;
 mod program_recipe;
@@ -33,31 +25,23 @@ mod span;
 mod stated;
 mod stated_build;
 mod static_recipe;
+mod top_level;
 
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
 use intents_engine::{EngineError, Payers, Recipe, Resolution};
-use intents_guards::guarded_addresses;
-
 use intents_spec::{Address as SpecAddress, Intent, IntentOptions, RecipeKind};
 
 use crate::error::RegistryError;
-use crate::instructions::{BeginIntent, BeginIntentArgs};
 use crate::intent_args::AccountCount;
-use crate::state::scratch::{NewScratch, PdaScratch, ScratchContents};
 use crate::state::spec_address;
 use chain::PassedAccounts;
-use guards::SegmentGuards;
-use position::BuiltSpan;
-use program_recipe::BuilderApproval;
-use registry::{ApprovedRecipe, ApprovedVersions, StatedBumps};
-use roles::CheckedRoles;
-use span::{SpanCheck, SpanKind, SpanPayers};
 
-pub use check::*;
 pub use guards::end_intent;
+pub use inner::begin_inner_intent;
 pub use nested::UncheckedOutputs;
+pub use top_level::begin_intent;
 
 /// The rent cap, the counts of the accounts and the instructions of the segment, whether its guards
 /// wait in the scratch account, and the expiry.
@@ -77,140 +61,19 @@ pub struct SegmentLayout {
     pub expires_at: u64,
 }
 
-pub fn begin_intent(
-    accounts: &BeginIntent,
-    scratch_bump: u8,
-    passed: &[AccountView],
-    args: BeginIntentArgs<'_>,
-) -> Result<()> {
-    let witnesses = nested::Witnesses::split(passed, args.nested, args.builder_program_data, None)?;
-    let passed = witnesses.own;
-    let sysvar = &accounts.instructions;
-    position::check_top_level(sysvar)?;
-
-    check_unexpired(args.layout.expires_at)?;
-
-    let options = check_options(args.intent)?;
-
-    let versions = ApprovedVersions::load([
-        &accounts.interface_index,
-        &accounts.implementation_index,
-        &accounts.interface_version,
-        &accounts.implementation_version,
-    ])?;
-
-    let fee_payer = spec_address(accounts.fee_payer.address());
-    let rent_payer = spec_address(accounts.rent_payer.address());
-    let payers = Payers { fee: &fee_payer, rent: &rent_payer };
-
-    let bumps = StatedBumps { implementation: args.bumps, builder: args.builder_bumps };
-    let ApprovedRecipe { mut recipe, pin } = versions.recipe(args.intent, payers, bumps)?;
-
-    let layout = args.layout;
-    let implementation_len =
-        passed.len().checked_sub(layout.guarded_accounts.count()).ok_or(RegistryError::WrongGuardedAccounts)?;
-    let (implementation, guarded) = passed.split_at(implementation_len);
-    let chain = PassedAccounts::borrow(implementation)?;
-    resolve(&mut recipe, &chain)?;
-
-    let span_payers = SpanPayers::of(&recipe, &signer_inputs(&recipe)?)?;
-
-    let first = position::first_after(sysvar)?;
-    let builder_approval = BuilderApproval { pin, program_data: witnesses.program_data };
-    let ends = SegmentEnds { options, recipe: &recipe, guarded, layout, first, accounts, builder_approval };
-
-    let guards = ends.verify_span(sysvar, &chain, &args, &span_payers, &witnesses.stated_build)?;
-    witnesses.check_stated(&recipe, stated::StatedText::Skipped)?;
-    witnesses.check(&recipe, args.outputs, &[], nested::UncheckedOutputs::Allowed)?;
-
-    // The System program writes the fee payer, which the implementation's table can hold.
-    drop(chain);
-    let scratch = NewScratch::Pda(PdaScratch::new(accounts.scratch.account(), scratch_bump));
-
-    guards.map_or(Ok(()), |guards| {
-        scratch.write(accounts.fee_payer.account(), &ScratchContents { guards: &guards, text: &[] })
-    })
+/// The fee payer's and the rent payer's addresses, which the engine's [`Payers`] borrows.
+struct PayerAddresses {
+    fee: SpecAddress,
+    rent: SpecAddress,
 }
 
-/// What the end of a segment depends on besides its built instructions.
-struct SegmentEnds<'v, 'a> {
-    options: IntentOptions,
-    recipe: &'v Recipe<'a>,
-    guarded: &'v [AccountView],
-    layout: SegmentLayout,
-    /// The position after `begin_intent`, where the built instructions start.
-    first: usize,
-    accounts: &'v BeginIntent,
-    builder_approval: BuilderApproval<'v>,
-}
-
-impl SegmentEnds<'_, '_> {
-    fn verify_span(
-        &self,
-        sysvar: &SysvarInstructions,
-        chain: &PassedAccounts<'_>,
-        args: &BeginIntentArgs<'_>,
-        span_payers: &SpanPayers<'_>,
-        stated_build: &[u8],
-    ) -> Result<Option<Vec<u8>>> {
-        let built = self.built(sysvar)?;
-        let check = SpanCheck {
-            recipe: self.recipe,
-            chain,
-            rent_payer: self.accounts.rent_payer.account(),
-            stated_build,
-            outputs: args.outputs,
-            builder_approval: self.builder_approval,
-        };
-        let kind = SpanKind::TopLevel { builder_roles: args.builder_roles, assertions: self.options.assertions };
-        let checked = check.check(built.instructions(), kind)?;
-        let roles = CheckedRoles::check(&built, span_payers, checked.stated)?;
-
-        self.end(sysvar, &roles, args.outputs, &built)
+impl PayerAddresses {
+    fn of(fee: &Address, rent: &Address) -> Self {
+        Self { fee: spec_address(fee), rent: spec_address(rent) }
     }
 
-    /// The built span after `begin_intent`, as long as the layout states. The span check then
-    /// requires the length that the implementation or the builder gives.
-    fn built(&self, sysvar: &SysvarInstructions) -> Result<BuiltSpan> {
-        require!(self.layout.asserted == self.options.assertions, RegistryError::WrongSegmentLayout);
-
-        let scratch = self.options.assertions.then_some(self.accounts.scratch.address());
-
-        BuiltSpan::new(sysvar, self.first, usize::from(self.layout.built), scratch)
-    }
-
-    /// The guards that `begin_intent` writes once it releases the accounts that it reads, after it
-    /// checks that `end_intent` evaluates them. `None` when the intent turns assertions off.
-    fn end(
-        &self,
-        sysvar: &SysvarInstructions,
-        roles: &CheckedRoles,
-        outputs: &[u8],
-        built: &BuiltSpan,
-    ) -> Result<Option<Vec<u8>>> {
-        let built = built.range();
-
-        if !self.options.assertions {
-            require!(self.guarded.is_empty(), RegistryError::WrongGuardedAccounts);
-
-            return Ok(None);
-        }
-
-        let fee_payer = self.recipe.payers().fee;
-        let expected = guarded_addresses(roles.named().iter().copied(), fee_payer);
-        let passed: Vec<_> = self.guarded.iter().map(|view| spec_address(view.address())).collect();
-        require!(passed == expected, RegistryError::WrongGuardedAccounts);
-
-        let guards = SegmentGuards {
-            recipe: self.recipe,
-            outputs,
-            named: roles.named(),
-            guarded: self.guarded,
-            rent_cap: self.layout.rent_cap,
-        };
-        position::check_end(sysvar, built.end, self.accounts.scratch.address())?;
-
-        guards.snapshot().map(Some)
+    fn borrow(&self) -> Payers<'_> {
+        Payers { fee: &self.fee, rent: &self.rent }
     }
 }
 

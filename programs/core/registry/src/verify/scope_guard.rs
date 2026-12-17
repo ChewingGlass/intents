@@ -30,10 +30,16 @@ pub struct GuardInputs<'a> {
     wallet: &'a AccountView,
 }
 
+/// The remaining accounts, and the scope guard's accounts that end them when the scope has a guard.
 pub struct GuardSpan<'a> {
     pub remaining: &'a [AccountView],
-    pub inputs: Option<GuardInputs<'a>>,
-    pub proof: Option<[&'a AccountView; 2]>,
+    guard: Option<GuardAccounts<'a>>,
+}
+
+/// The scope guard's accounts, and the two accounts that prove the guard's subject.
+struct GuardAccounts<'a> {
+    inputs: GuardInputs<'a>,
+    proof: [&'a AccountView; 2],
 }
 
 impl<'a> GuardSpan<'a> {
@@ -43,7 +49,7 @@ impl<'a> GuardSpan<'a> {
         scope: Option<&'a AccountView>,
         signed: Option<&SignedText>,
     ) -> Result<Self> {
-        let Some(guard) = guard else { return Ok(Self { remaining: passed, inputs: None, proof: None }) };
+        let Some(guard) = guard else { return Ok(Self { remaining: passed, guard: None }) };
         let signed = signed.ok_or(RegistryError::ScopeGuardUnavailable)?;
         let scope = scope.ok_or(RegistryError::InvalidScope)?;
         let (remaining, accounts) = passed.split_last_chunk().ok_or(RegistryError::ScopeGuardUnavailable)?;
@@ -54,13 +60,31 @@ impl<'a> GuardSpan<'a> {
         require!(*wallet.address() == signed.label_owner, RegistryError::ScopeGuardUnavailable);
         inputs.validate()?;
 
-        Ok(Self { remaining, inputs: Some(inputs), proof: Some([subject, proof]) })
+        Ok(Self { remaining, guard: Some(GuardAccounts { inputs, proof: [subject, proof] }) })
+    }
+
+    pub fn inputs(&self) -> Option<&GuardInputs<'a>> {
+        self.guard.as_ref().map(|guard| &guard.inputs)
+    }
+
+    /// The guard's start for the checked span, or `None` when the scope has no guard or the check
+    /// tracks no accounts for it.
+    pub fn start(
+        self,
+        recipe: &Recipe<'_>,
+        intent: &[u8],
+        declared_outflow: Option<u64>,
+        tracked: Option<Vec<AccountView>>,
+    ) -> Result<Option<Box<GuardStart<'a>>>> {
+        let (Some(guard), Some(tracked)) = (self.guard, tracked) else { return Ok(None) };
+
+        guard.inputs.for_span(recipe, intent, declared_outflow, tracked, guard.proof).map(Some)
     }
 }
 
 impl<'a> GuardInputs<'a> {
     #[inline(never)]
-    pub fn for_span(
+    fn for_span(
         self,
         recipe: &Recipe<'_>,
         intent: &[u8],

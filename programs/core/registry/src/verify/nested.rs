@@ -25,7 +25,7 @@ use crate::error::RegistryError;
 use crate::intent_args::{AccountCount, EncodedNestedIntents, StatedArgsV1, WitnessArgsV1};
 use crate::state::spec_address;
 use crate::verify::chain::PassedAccounts;
-use crate::verify::check::{not_rendered, publisher};
+use crate::verify::inner_text::{not_rendered, publisher};
 use crate::verify::program_recipe::BuilderApproval;
 use crate::verify::registry::{ApprovedRecipe, ApprovedVersions, StatedBumps};
 use crate::verify::span::{self, SpanCheck, SpanInstruction, SpanKind};
@@ -151,6 +151,11 @@ pub enum UncheckedOutputs {
 }
 
 impl UncheckedOutputs {
+    /// Whether the caller asks for the text only, with no account written.
+    pub(super) fn previews(self) -> bool {
+        matches!(self, Self::PreviewSignedText { .. })
+    }
+
     pub(super) fn signed_text(self) -> Option<SignedText> {
         match self {
             Self::SignedText { label_owner, issued_at, scope, declared_outflow }

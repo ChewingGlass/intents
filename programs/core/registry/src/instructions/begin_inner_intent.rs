@@ -24,6 +24,14 @@ pub struct BeginInnerIntent {
     pub system_program: Program<System>,
 }
 
+impl BeginInnerIntent {
+    /// The interface index, the implementation index, the interface version, then the
+    /// implementation version.
+    pub fn versions(&self) -> [&AccountView; 4] {
+        [&self.interface_index, &self.implementation_index, &self.interface_version, &self.implementation_version]
+    }
+}
+
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
 pub struct BeginInnerIntentArgs<'a> {
     /// The intent in its compact binary form (`intents_spec::Intent`).
