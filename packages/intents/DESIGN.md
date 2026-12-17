@@ -3518,6 +3518,12 @@ Each of these alerts pages the on-call owner:
 | New dependencies (§3.2.2) | Anchor v2 (`otter-sec/anchor`, by git revision), the Squads v4 client, `wincode`, `bytemuck`, `spl-token-2022`, `spl-tlv-account-resolution`, `kvault-interface`, `klend-interface`, `brine-ed25519` (the verifier checks signatures without the precompile's 5,000-lamport fee), Blueshift's Vector at a pinned commit, `solana-ml-dsa` at a pinned revision, `litesvm` (with `precompiles` in tests), `axum`, `vite`, and `react`. All pinned exactly. |
 | Deployment (§3.5) | Local Surfpool and a public devnet prototype |
 
+**Review: `solana-ml-dsa`.** The ML-DSA-44 verifier takes `solana-ml-dsa` from git at revision
+`5a9aec2807e35b76722894cb6c93c11a219c6d3a`. No one has audited this code, and it holds `unsafe`
+blocks. A git source has no crates.io checksum. Its dependency `solana-shake` is a caret requirement
+(`0.1.1`), so only the lockfile pins it. Before mainnet, mirror both crates under the Foundation's
+organization, audit them, and keep `--locked` in CI.
+
 | Authority | Devnet | Production requirement |
 | :-- | :-- | :-- |
 | Text verifier, scope guard and registry program upgrade | Devnet deployer listed in the [devnet runbook](../../devnet/README.md) | Reviewed 4-of-7 upgrade multisig with a 24-hour timelock |
