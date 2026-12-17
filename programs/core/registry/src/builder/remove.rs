@@ -24,13 +24,7 @@ pub fn remove(
     let version_account =
         version_address(build, located.kind, located.organization.address(), &id.name_hash(), &version)?;
     build.output_bytes(kind_text(located.kind).as_bytes())?;
-    let accounts = crate::accounts::Remove {
-        authority: *authority,
-        organization: *located.organization.address(),
-        index: *located.index.address(),
-        version: version_account,
-        recipient: *authority,
-    };
+    let accounts = located.remove(authority, version_account);
 
     push_instruction(build, &accounts, &crate::instruction::Remove { args: version_args(&version) }.data())
 }

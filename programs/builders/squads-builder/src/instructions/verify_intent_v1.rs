@@ -30,7 +30,7 @@ use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
 use intents_builder::account::is_uninitialized;
-use intents_spec::builder::{IndexedHeaderV1, IndexedMetaV1};
+use intents_spec::builder::{IndexedHeaderV1, IndexedMetaV1, PassedAccountIndex};
 use intents_spec::wire::PodU16;
 use intents_spec::{AccountRole, Address as SpecAddress};
 use pinocchio::cpi::invoke_with_slice;
@@ -164,7 +164,10 @@ impl Segment<'_, '_> {
         let index = |address: &SpecAddress| {
             let position = passed.iter().position(|view| view.address().as_array() == &address.0);
 
-            position.and_then(|position| u8::try_from(position).ok()).ok_or(VerifyError::WrongAccount)
+            position
+                .and_then(|position| u8::try_from(position).ok())
+                .map(PassedAccountIndex::new)
+                .ok_or(VerifyError::WrongAccount)
         };
         let count = u8::try_from(self.built.len()).map_err(|_| VerifyError::BadData)?;
         let mut roles = stated.iter();

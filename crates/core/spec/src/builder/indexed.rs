@@ -12,10 +12,27 @@ use crate::wire::region::Cursor;
 use crate::wire::{Checked, PodU16};
 use crate::{AccountRole, SpecError};
 
+/// The position of an account among the accounts of the instruction that carries the indexed
+/// instructions.
+#[repr(transparent)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
+pub struct PassedAccountIndex(u8);
+
+impl PassedAccountIndex {
+    pub const fn new(position: u8) -> Self {
+        Self(position)
+    }
+
+    /// The account at this position of `accounts`, or `None` when `accounts` is shorter.
+    pub fn of<T>(self, accounts: &[T]) -> Option<&T> {
+        accounts.get(usize::from(self.0))
+    }
+}
+
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
 pub struct IndexedHeaderV1 {
-    pub program: u8,
+    pub program: PassedAccountIndex,
     pub num_accounts: u8,
     pub data_len: PodU16,
 }
@@ -23,7 +40,7 @@ pub struct IndexedHeaderV1 {
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
 pub struct IndexedMetaV1 {
-    pub account: u8,
+    pub account: PassedAccountIndex,
     pub role: Checked<AccountRole, 1>,
 }
 
@@ -35,7 +52,7 @@ impl IndexedMetaV1 {
 
 #[derive(Clone, Copy, Debug)]
 pub struct IndexedInstruction<'a> {
-    pub program: u8,
+    pub program: PassedAccountIndex,
     pub accounts: &'a [IndexedMetaV1],
     pub data: &'a [u8],
 }
@@ -95,6 +112,7 @@ impl<'a> Iterator for IndexedInstructions<'a> {
 const _: () = {
     use core::mem::{align_of, offset_of, size_of};
 
+    assert!(size_of::<PassedAccountIndex>() == 1);
     assert!(size_of::<IndexedHeaderV1>() == 4 && align_of::<IndexedHeaderV1>() == 1);
     assert!(offset_of!(IndexedHeaderV1, num_accounts) == 1);
     assert!(offset_of!(IndexedHeaderV1, data_len) == 2);
@@ -112,8 +130,11 @@ mod tests {
         let instructions: Vec<_> = IndexedInstructions::parse(&bytes).unwrap().map(Result::unwrap).collect();
 
         assert_eq!(instructions.len(), 1);
-        assert_eq!(instructions[0].program, 7);
-        assert_eq!(instructions[0].accounts[1], IndexedMetaV1 { account: 1, role: AccountRole::WritableSigner.into() });
+        assert_eq!(instructions[0].program, PassedAccountIndex::new(7));
+        assert_eq!(
+            instructions[0].accounts[1],
+            IndexedMetaV1 { account: PassedAccountIndex::new(1), role: AccountRole::WritableSigner.into() }
+        );
         assert_eq!(instructions[0].data, [0xaa, 0xbb]);
         assert_eq!(IndexedInstructions::parse(&[&bytes[..], &[0]].concat()).err(), Some(SpecError::LengthMismatch));
     }

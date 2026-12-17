@@ -283,8 +283,7 @@ fn raise_writes(
     passed: &[AccountView],
     payers: Payers<'_>,
 ) -> Result<Vec<Meta>> {
-    let views =
-        built.iter().flat_map(|instruction| instruction.accounts).map(|meta| passed.get(usize::from(meta.account)));
+    let views = built.iter().flat_map(|instruction| instruction.accounts).map(|meta| meta.account.of(passed));
 
     named
         .into_iter()

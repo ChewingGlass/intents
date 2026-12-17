@@ -9,7 +9,7 @@ mod section;
 mod stated;
 mod stored;
 
-pub use indexed::{IndexedHeaderV1, IndexedInstruction, IndexedInstructions, IndexedMetaV1};
+pub use indexed::{IndexedHeaderV1, IndexedInstruction, IndexedInstructions, IndexedMetaV1, PassedAccountIndex};
 
 pub use compact::{CompactAddress, CompactInstruction, CompactSection, INLINE};
 pub use result::{HashedReady, ReadyInstruction, ReadyInstructions};

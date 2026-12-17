@@ -173,4 +173,25 @@ impl<'a> Located<'a> {
             replacement,
         }
     }
+
+    /// The accounts of `remove` of the located index's `version` account. The rent goes to the
+    /// authority.
+    pub fn remove(&self, authority: &Address, version: Address) -> crate::accounts::Remove {
+        crate::accounts::Remove {
+            authority: *authority,
+            organization: *self.organization.address(),
+            index: *self.index.address(),
+            version,
+            recipient: *authority,
+        }
+    }
+
+    /// The accounts of `set_definition_paused` on the located index.
+    pub fn set_definition_paused(
+        &self,
+        config: Address,
+        pause_authority: &Address,
+    ) -> crate::accounts::SetDefinitionPaused {
+        crate::accounts::SetDefinitionPaused { config, pause_authority: *pause_authority, index: *self.index.address() }
+    }
 }

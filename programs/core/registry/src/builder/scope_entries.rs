@@ -16,7 +16,7 @@ use intents_spec::{AmountUnit, BaseType, Implementation, Interface, ValueRef, Va
 
 use anchor_lang::prelude::*;
 use intents_builder::Build;
-use intents_render::{base58, decimal_digits, with_decimals};
+use intents_render::{base58, decimal_digits, hex_bytes, with_decimals};
 use intents_spec::registry::scope::{ScopeOp, MAX_LIMITS};
 use intents_spec::values::mint::{mint_decimals, MintAccount, NATIVE_MINT};
 use intents_spec::wire::DocumentKind;
@@ -475,7 +475,7 @@ fn print_value(kind: ValueType, text: &str, places: Option<u8>) -> core::result:
         }
         BaseType::String => Ok(PrintedValue { value: anchor_lang::sha256(text.as_bytes()), text: text.into() }),
         BaseType::Bytes => {
-            let bytes = parse_hex(text)?;
+            let bytes = hex_bytes(text).ok_or(Refusal::BadScopeLimit)?;
 
             Ok(PrintedValue { value: anchor_lang::sha256(&bytes), text: text.into() })
         }
@@ -566,23 +566,6 @@ fn parse_address(text: &str) -> core::result::Result<Address, Refusal> {
 }
 
 /// Lowercase hex, two digits for each byte.
-fn parse_hex(text: &str) -> core::result::Result<Vec<u8>, Refusal> {
-    let nibble = |byte: u8| match byte {
-        b'0'..=b'9' => byte.checked_sub(b'0'),
-        b'a'..=b'f' => byte.checked_sub(b'a').and_then(|value| value.checked_add(10)),
-        _ => None,
-    };
-
-    text.as_bytes()
-        .chunks(2)
-        .map(|pair| match pair {
-            [high, low] => nibble(*high)?.checked_mul(16)?.checked_add(nibble(*low)?),
-            _ => None,
-        })
-        .collect::<Option<Vec<u8>>>()
-        .ok_or(Refusal::BadScopeLimit)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

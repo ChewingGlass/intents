@@ -460,7 +460,7 @@ mod tests {
             .nested
             .witnesses
             .iter()
-            .map(|witness| (witness.accounts_len, witness.rent_payer, witness.intent))
+            .map(|witness| (witness.accounts_len.count(), witness.rent_payer.position(), witness.intent))
             .collect();
         assert_eq!(read, [(9, 3, &b"first"[..]), (5, 1, &b"lone"[..])]);
         assert_eq!(args.nested.witnesses[1].outputs, b"o");

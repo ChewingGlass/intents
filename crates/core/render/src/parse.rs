@@ -155,12 +155,12 @@ pub fn read_printed(text: &str) -> Option<(PrintedText, &str)> {
     Some((printed, text.get(read.consumed..)?))
 }
 
-pub use crate::template::decimal_digits;
+pub use crate::template::{decimal_digits, hex_bytes};
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{printed_text, with_decimals};
+    use crate::{hex_text, printed_text, with_decimals};
     use intents_spec::TemplateScope;
 
     #[test]
@@ -188,6 +188,16 @@ mod tests {
         assert_eq!(decimal_digits("01", Some(6)), None);
         assert_eq!(decimal_digits("1.", Some(6)), None);
         assert_eq!(decimal_digits("0.0000001", Some(6)), None);
+    }
+
+    #[test]
+    fn bytes_read_back_from_their_hex_text() {
+        for bytes in [&[][..], &[0], &[0x0a, 0xff, 0x10]] {
+            assert_eq!(hex_bytes(&hex_text(bytes)).as_deref(), Some(bytes));
+        }
+
+        assert_eq!(hex_bytes("0A"), None);
+        assert_eq!(hex_bytes("abc"), None);
     }
 
     #[test]

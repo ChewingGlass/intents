@@ -54,7 +54,7 @@ pub struct NestedView<'a> {
     /// The build that the recipe's builder checks, as a borsh `Vec<u8>` with its length, as the
     /// builder reads it. The stated intent's two indexes follow the witnesses' accounts.
     pub stated_build: Option<&'a [u8]>,
-    pub builder_program_data: u8,
+    pub builder_program_data: AccountCount,
     /// The three fields as the data holds them.
     pub bytes: &'a [u8],
 }
@@ -69,7 +69,7 @@ pub struct InnerArgsView<'a> {
     pub bumps: &'a [u8],
     pub builder_bumps: &'a [u8],
     pub layout: SegmentLayoutView<'a>,
-    pub chain_len: u8,
+    pub chain_len: AccountCount,
     /// `IndexedInstructions`, which the calling program runs.
     pub instructions: &'a [u8],
     pub nested: NestedView<'a>,
@@ -87,10 +87,10 @@ pub struct LabelHintsView<'a> {
 #[cfg(not(target_os = "solana"))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct WitnessView<'a> {
-    pub accounts_len: u8,
-    pub chain_len: u8,
+    pub accounts_len: AccountCount,
+    pub chain_len: AccountCount,
     /// The rent payer's position in the accounts after the two indexes and the two versions.
-    pub rent_payer: u8,
+    pub rent_payer: AccountSlot,
     pub intent: &'a [u8],
     /// The interface's outputs, each in borsh.
     pub outputs: &'a [u8],
@@ -98,6 +98,40 @@ pub struct WitnessView<'a> {
     pub builder_bumps: &'a [u8],
     /// `IndexedInstructions`, which index the accounts after the two indexes and the two versions.
     pub instructions: &'a [u8],
+}
+
+/// A number of passed accounts that form one run, as the registry's `AccountCount` holds it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct AccountCount(u8);
+
+impl AccountCount {
+    pub const fn new(count: u8) -> Self {
+        Self(count)
+    }
+
+    pub fn count(self) -> usize {
+        usize::from(self.0)
+    }
+
+    /// The run at the start of `accounts`, or `None` when `accounts` is shorter.
+    pub fn first<T>(self, accounts: &[T]) -> Option<&[T]> {
+        accounts.get(..self.count())
+    }
+}
+
+/// The position of one account in a run of passed accounts, as the registry's `AccountSlot` holds
+/// it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct AccountSlot(u8);
+
+impl AccountSlot {
+    pub const fn new(position: u8) -> Self {
+        Self(position)
+    }
+
+    pub fn position(self) -> usize {
+        usize::from(self.0)
+    }
 }
 
 /// The segment layout of `begin_intent`: the rent cap, the guarded accounts, the built
@@ -139,7 +173,7 @@ impl<'a> InnerArgsView<'a> {
             bumps: cursor.u32_vec()?,
             builder_bumps: cursor.u32_vec()?,
             layout: SegmentLayoutView::from_bytes(cursor.array::<SEGMENT_LAYOUT_LEN>()?),
-            chain_len: cursor.byte()?,
+            chain_len: AccountCount::new(cursor.byte()?),
             instructions: cursor.u32_vec()?,
             nested: NestedView::read(cursor)?,
             labels: cursor.option_tag()?.then(|| LabelHintsView::read(cursor)).transpose()?,
@@ -170,7 +204,7 @@ impl<'a> NestedView<'a> {
     pub fn read(cursor: &mut ByteCursor<'a, SpecError>) -> Result<Self, SpecError> {
         let start = cursor.rest();
         let encoded = cursor.u32_vec()?;
-        let builder_program_data = cursor.byte()?;
+        let builder_program_data = AccountCount::new(cursor.byte()?);
         let (witnesses, stated_build) = match encoded.is_empty() {
             true => (Vec::new(), None),
             false => {
@@ -202,12 +236,12 @@ impl<'a> NestedView<'a> {
 
     /// How many accounts the nested intents take at the end of the instruction's accounts.
     pub fn accounts(&self) -> Result<usize, SpecError> {
-        let fixed = self.stated_indexes().checked_add(usize::from(self.builder_program_data));
+        let fixed = self.stated_indexes().checked_add(self.builder_program_data.count());
 
         self.witnesses
             .iter()
             .try_fold(fixed.ok_or(SpecError::OutOfBounds)?, |total, witness| {
-                total.checked_add(usize::from(witness.accounts_len))
+                total.checked_add(witness.accounts_len.count())
             })
             .ok_or(SpecError::OutOfBounds)
     }
@@ -219,9 +253,9 @@ impl<'a> WitnessView<'a> {
         let &[accounts_len, chain_len, rent_payer] = cursor.array::<3>()?;
 
         Ok(Self {
-            accounts_len,
-            chain_len,
-            rent_payer,
+            accounts_len: AccountCount::new(accounts_len),
+            chain_len: AccountCount::new(chain_len),
+            rent_payer: AccountSlot::new(rent_payer),
             intent: cursor.u32_vec()?,
             outputs: cursor.u32_vec()?,
             bumps: cursor.u32_vec()?,
@@ -375,7 +409,8 @@ mod tests {
         let written = nested(&[witness(9, b"first", b""), witness(5, b"lone", b"o")], Some(b"build"), 3);
         let bytes = data([b"", b"", b"", b"", b""], [0; SEGMENT_LAYOUT_LEN], &written);
         let args = VerifyArgsView::parse(&bytes).unwrap();
-        let read: Vec<_> = args.nested.witnesses.iter().map(|witness| (witness.accounts_len, witness.intent)).collect();
+        let read: Vec<_> =
+            args.nested.witnesses.iter().map(|witness| (witness.accounts_len.count(), witness.intent)).collect();
 
         assert_eq!(read, [(9, &b"first"[..]), (5, &b"lone"[..])]);
         assert_eq!(args.nested.witnesses[1].outputs, b"o");
@@ -406,7 +441,7 @@ mod tests {
             prop_assert_eq!(args.intent, intent.as_slice());
             prop_assert_eq!(args.builder_roles, roles.as_slice());
             prop_assert_eq!(args.outputs, outputs.as_slice());
-            prop_assert_eq!(args.nested.builder_program_data, builder_program_data);
+            prop_assert_eq!(args.nested.builder_program_data, AccountCount::new(builder_program_data));
             prop_assert_eq!(*args.layout.as_bytes(), layout);
         }
     }

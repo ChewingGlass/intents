@@ -11,7 +11,7 @@ use anchor_lang::prelude::*;
 use intents_engine::payers::{is_funder_slot, system_funding, FunderSlot, SystemCall};
 use intents_engine::{MessageInstruction, Recipe};
 use intents_guards::Meta;
-use intents_spec::builder::{write_instruction, AccountMetaV1, IndexedInstruction};
+use intents_spec::builder::{write_instruction, AccountMetaV1, IndexedInstruction, PassedAccountIndex};
 use intents_spec::{AccountRole, Address as SpecAddress, RecipeKind};
 use pinocchio::sysvars::instructions::IntrospectedInstruction;
 
@@ -63,8 +63,8 @@ pub fn from_indexed<'d>(
     built: &[IndexedInstruction<'d>],
     accounts: &[AccountView],
 ) -> Result<Vec<SpanInstruction<'d>>> {
-    let address = |index: u8| {
-        accounts.get(usize::from(index)).map(|view| spec_address(view.address())).ok_or(RegistryError::WrongInstruction)
+    let address = |index: PassedAccountIndex| {
+        index.of(accounts).map(|view| spec_address(view.address())).ok_or(RegistryError::WrongInstruction)
     };
 
     built

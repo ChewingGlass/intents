@@ -1,7 +1,7 @@
 use alloc::vec::Vec;
 use core::num::NonZeroU64;
 
-use intents_spec::builder::{IndexedInstruction, IndexedInstructions, IndexedMetaV1};
+use intents_spec::builder::{IndexedInstruction, IndexedInstructions, IndexedMetaV1, PassedAccountIndex};
 use intents_spec::invocation::verify_args::{INNER_FIXED_ACCOUNTS, INNER_SIGNED_TEXT_POLICY};
 use intents_spec::registry::scratch::IntentScratch;
 use intents_spec::END_INTENT;
@@ -218,7 +218,7 @@ impl<'a> InnerIntent<'a> {
 
             for meta in instruction.accounts {
                 let role = meta.role().map_err(|_| InnerError::BadData)?;
-                let view = indexed.get(usize::from(meta.account)).ok_or(InnerError::WrongAccount)?;
+                let view = meta.account.of(indexed).ok_or(InnerError::WrongAccount)?;
 
                 if role.signer() && view.address() != self.pda.address() && FreshAccount::of(view).is_none() {
                     return Err(InnerError::SignerNotNew.into());
@@ -237,7 +237,7 @@ impl<'a> InnerIntent<'a> {
         instruction: &IndexedInstruction<'_>,
         indexed: &[AccountView],
     ) -> ProgramResult {
-        let view = |index: u8| indexed.get(usize::from(index)).ok_or(InnerError::WrongAccount);
+        let view = |index: PassedAccountIndex| index.of(indexed).ok_or(InnerError::WrongAccount);
         let program = view(instruction.program)?.address();
 
         if program == self.pda.program() {
@@ -354,7 +354,8 @@ mod tests {
 
         for address in [&pda, &fresh] {
             for (role, writable, signer) in roles {
-                let meta = cpi_meta(&IndexedMetaV1 { account: 0, role: role.into() }, address)?;
+                let meta =
+                    cpi_meta(&IndexedMetaV1 { account: PassedAccountIndex::new(0), role: role.into() }, address)?;
                 assert_eq!(meta.address, address);
                 assert_eq!(meta.is_writable, writable);
                 assert_eq!(meta.is_signer, signer);

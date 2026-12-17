@@ -23,8 +23,7 @@ pub fn set_paused(
     let located = Located::find(build, &id)?;
 
     build.output_bytes(kind_text(located.kind).as_bytes())?;
-    let accounts =
-        crate::accounts::SetDefinitionPaused { config, pause_authority: *authority, index: *located.index.address() };
+    let accounts = located.set_definition_paused(config, authority);
 
     push_instruction(build, &accounts, &crate::instruction::SetDefinitionPaused { paused: change.paused }.data())
 }

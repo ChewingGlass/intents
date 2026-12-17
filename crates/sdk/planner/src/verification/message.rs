@@ -9,7 +9,7 @@ use crate::stated::{stated_message, StatedMessage};
 use crate::PlanError;
 use intents_engine::{intent_output, CheckedBy};
 use intents_render::{intent_outputs, Column, MessagePart, Name, NameSource, NestedChecks, Publisher, Values};
-use intents_spec::builder::IndexedInstructions;
+use intents_spec::builder::{IndexedInstructions, PassedAccountIndex};
 use intents_spec::invocation::verify_args::{NestedView, WitnessView};
 
 use super::decode::{account, document};
@@ -188,7 +188,7 @@ pub(super) fn witness_messages<C: Chain>(
     let mut messages = Vec::new();
 
     for (at, witness) in nested.witnesses.iter().enumerate() {
-        let (own, tail) = witnesses.split_at_checked(usize::from(witness.accounts_len)).ok_or_else(bad)?;
+        let (own, tail) = witnesses.split_at_checked(witness.accounts_len.count()).ok_or_else(bad)?;
         witnesses = tail;
         let checks = match (rendering.column, rendering.outputs.get(at)) {
             (Column::Display, _) => NestedChecks::Own,
@@ -212,9 +212,8 @@ fn witness_accounts<'a>(
     accounts: &'a [crate::AccountMeta],
     nested: &NestedView<'_>,
 ) -> Option<&'a [crate::AccountMeta]> {
-    let total: usize = nested.witnesses.iter().map(|witness| usize::from(witness.accounts_len)).sum();
-    let end =
-        accounts.len().checked_sub(nested.stated_indexes())?.checked_sub(usize::from(nested.builder_program_data))?;
+    let total: usize = nested.witnesses.iter().map(|witness| witness.accounts_len.count()).sum();
+    let end = accounts.len().checked_sub(nested.stated_indexes())?.checked_sub(nested.builder_program_data.count())?;
 
     accounts.get(end.checked_sub(total)?..end)
 }
@@ -235,12 +234,10 @@ pub fn witnessed_requests(instruction: &crate::Instruction) -> Result<Vec<Witnes
         .witnesses
         .into_iter()
         .map(|witness| {
-            let (own, tail) = accounts.split_at_checked(usize::from(witness.accounts_len)).ok_or_else(bad)?;
+            let (own, tail) = accounts.split_at_checked(witness.accounts_len.count()).ok_or_else(bad)?;
             accounts = tail;
-            let rent_payer = own
-                .get(WITNESS_FIXED_ACCOUNTS.saturating_add(usize::from(witness.rent_payer)))
-                .ok_or_else(bad)?
-                .address;
+            let rent_payer =
+                own.get(WITNESS_FIXED_ACCOUNTS.saturating_add(witness.rent_payer.position())).ok_or_else(bad)?.address;
 
             Ok(WitnessedRequest { intent: witness.intent, rent_payer })
         })
@@ -262,7 +259,7 @@ fn witness_checks(
 ) -> Result<NestedChecks, VerifyError> {
     let bad = || VerifyError::BadBeginIntent(position);
     let indexed = accounts.get(WITNESS_FIXED_ACCOUNTS..).ok_or_else(bad)?;
-    let address = |index: u8| indexed.get(usize::from(index)).map(|meta| meta.address).ok_or_else(bad);
+    let address = |index: PassedAccountIndex| index.of(indexed).map(|meta| meta.address).ok_or_else(bad);
     let instructions = IndexedInstructions::parse(witness.instructions)
         .map_err(|_| bad())?
         .map(|instruction| {
@@ -297,7 +294,7 @@ fn witness_message<C: Chain>(
 ) -> Result<Witnessed, VerifyError> {
     let address =
         |index: usize| accounts.get(index).map(|meta| meta.address).ok_or(VerifyError::BadBeginIntent(position));
-    let rent_payer = address(WITNESS_FIXED_ACCOUNTS.saturating_add(usize::from(witness.rent_payer)))?;
+    let rent_payer = address(WITNESS_FIXED_ACCOUNTS.saturating_add(witness.rent_payer.position()))?;
     let payers = Payers { fee: &rent_payer, rent: &rent_payer };
     let own = WitnessedIntent { intent: witness.intent, outputs: witness.outputs };
 

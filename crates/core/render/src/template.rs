@@ -223,7 +223,7 @@ fn render_value(
         Value::Text(text) if column == Column::Message => printed_text(text),
         Value::Text(text) => (*text).to_owned(),
         Value::Bytes([]) if column == Column::Message => printed_text(""),
-        Value::Bytes(bytes) => bytes.iter().map(|byte| format!("{byte:02x}")).collect(),
+        Value::Bytes(bytes) => hex_text(bytes),
         Value::List(items) => {
             let items = items
                 .iter()
@@ -300,6 +300,28 @@ fn shortened(text: &str) -> String {
     let tail: String = text.chars().rev().take(4).collect::<Vec<_>>().into_iter().rev().collect();
 
     format!("{head}…{tail}")
+}
+
+/// Bytes as the text prints them: two lowercase hex digits for each byte.
+pub fn hex_text(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// The bytes that [`hex_text`] printed as `text`, or `None` for a text that it never prints.
+pub fn hex_bytes(text: &str) -> Option<Vec<u8>> {
+    let nibble = |byte: u8| match byte {
+        b'0'..=b'9' => byte.checked_sub(b'0'),
+        b'a'..=b'f' => byte.checked_sub(b'a').and_then(|value| value.checked_add(10)),
+        _ => None,
+    };
+
+    text.as_bytes()
+        .chunks(2)
+        .map(|pair| match pair {
+            [high, low] => nibble(*high)?.checked_mul(16)?.checked_add(nibble(*low)?),
+            _ => None,
+        })
+        .collect()
 }
 
 /// The digits in base units that [`with_decimals`] printed as `token`, or `None` for a token that it
