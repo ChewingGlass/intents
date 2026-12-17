@@ -10,8 +10,9 @@ use intents_compiler::stubs;
 
 use crate::lint::{compile_tree, FileReport, Outcome};
 use crate::output::{self, Format};
+use crate::publishing::landing::{landing, Change};
 use crate::snapshots::{lock_of, next_versions, resolved, stale_reports};
-use crate::sources::{lock_text, LOCK_FILE};
+use crate::sources::{lock_text, read_lock, LOCK_FILE};
 use crate::tree::Tree;
 
 #[derive(clap::Args)]
@@ -23,6 +24,48 @@ pub struct CompileArgs {
     /// Compares the snapshots and the locks with the sources, and writes nothing.
     #[arg(long)]
     check: bool,
+}
+
+#[derive(clap::Args)]
+pub struct LandingArgs {
+    /// The folder that holds the definitions of the release.
+    #[arg(long, default_value = "definitions")]
+    root: PathBuf,
+
+    /// The `versions.lock.json` of the deployed release, which holds the heads that the registry
+    /// serves.
+    #[arg(long)]
+    from: PathBuf,
+}
+
+/// Prints the staged landing of the documents that changed since the deployed release (design 4.4).
+pub fn print_landing(args: &LandingArgs) -> Result<Outcome, String> {
+    let tree = Tree::read(&args.root)?;
+    let catalog = compile_tree(&tree).catalog;
+    let deployed = read_lock(&std::fs::read_to_string(&args.from).map_err(|error| error.to_string())?);
+    let current = lock_of(&tree, &catalog);
+
+    let changes: Vec<Change> = resolved(&tree)
+        .iter()
+        .filter_map(|document| {
+            let organization = document.id.split('/').next()?;
+            let head = current.get(organization)?.get(&document.id)?;
+            let old = deployed.get(&document.id);
+            let interface = serde_json::from_str::<Value>(&document.definition.text)
+                .ok()
+                .and_then(|value| Some(value.get("implements")?.as_str()?.split('@').next()?.to_owned()));
+
+            (old.map(|old| &old.sha256) != Some(&head.sha256)).then(|| Change {
+                id: document.id.clone(),
+                head: old.map(|old| old.version.clone()),
+                next: head.version.clone(),
+                interface,
+            })
+        })
+        .collect();
+
+    println!("{}", serde_json::to_string_pretty(&landing(&changes)).unwrap_or_default());
+    Ok(Outcome::Clean)
 }
 
 pub fn run(args: &CompileArgs) -> Result<Outcome, String> {

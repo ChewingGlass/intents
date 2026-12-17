@@ -36,6 +36,8 @@ enum Command {
     Lint(LintArgs),
     /// Writes the snapshots and the version lock that the program and interface files resolve to.
     Compile(compile::CompileArgs),
+    /// Prints the staged landing of the documents that changed since a deployed release.
+    Landing(compile::LandingArgs),
     /// Writes a program file from an IDL, or adds an entry for each instruction that has none.
     Init(program::InitArgs),
     /// Prints the short program file entry of an explicit implementation of one instruction.
@@ -69,6 +71,7 @@ fn main() -> ExitCode {
     let outcome = match Cli::parse().command {
         Command::Lint(args) => lint::run(&args),
         Command::Compile(args) => compile::run(&args),
+        Command::Landing(args) => compile::print_landing(&args),
         Command::Init(args) => program::init(&args),
         Command::Shrink(args) => program::shrink_document(&args),
         Command::Explain(args) => program::explain(&args),
