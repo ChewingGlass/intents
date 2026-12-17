@@ -7,9 +7,9 @@
 
 use serde_json::{json, Map, Value};
 
-use super::idl::{AccountDefault, FieldType, Idl, IdlAccount, IdlInstruction, SeedValue};
+use super::idl::{AccountDefault, FieldType, Idl, IdlAccount, IdlInstruction, Refusal, SeedValue};
 use super::{camel, Entry, Slot};
-use crate::diagnostic::{Code, Diagnostic};
+use crate::diagnostic::{Code, Diagnostic, Remedy};
 use crate::reader::Sink;
 
 /// The associated token program, whose PDA of owner, token program and mint is an `ata`.
@@ -36,8 +36,8 @@ pub(super) struct Lowering<'e, 's> {
 
 impl Lowering<'_, '_> {
     pub fn lower(&mut self) -> Option<Lowered> {
-        if let Some(reason) = &self.instruction.unsupported {
-            return self.refuse(Code::NoStaticForm, &self.entry.pointer, reason.clone(), "add a \"builder\"");
+        if let Some(refusal) = &self.instruction.unsupported {
+            return self.refused(&self.entry.pointer.clone(), refusal);
         }
 
         self.check_names();
@@ -91,8 +91,8 @@ impl Lowering<'_, '_> {
         for pointer in unknown_accounts.iter().chain(&unknown_data).chain(&unknown_slots) {
             let message =
                 format!("`{}` names nothing in the IDL instruction `{}`", last(pointer), self.instruction.name);
-            self.sink
-                .push(Diagnostic::new(Code::UnresolvedSlot, pointer, message).help("fix the name, or remove the key"));
+            let diagnostic = Diagnostic::new(Code::UnresolvedSlot, pointer, message);
+            self.sink.push(diagnostic.remedy(Remedy::Json("fix the name, or remove the key")));
         }
     }
 
@@ -106,7 +106,12 @@ impl Lowering<'_, '_> {
         };
 
         let Some(signer) = field("signer").or(account.signer) else {
-            return self.refuse(Code::NoStaticForm, &pointer, "either a signer or not".into(), "set \"signer\"");
+            return self.refuse(
+                Code::NoStaticForm,
+                &pointer,
+                "either a signer or not".into(),
+                Remedy::Json("set \"signer\""),
+            );
         };
 
         let mut entry = Map::new();
@@ -132,17 +137,12 @@ impl Lowering<'_, '_> {
             Some(AccountDefault::Address(address)) => Some(Value::from(address.clone())),
             Some(AccountDefault::Account(name)) => self.account_ref(name, pointer),
             Some(AccountDefault::Pda { program, seeds }) => self.pda(program.as_ref(), seeds, pointer),
-            Some(AccountDefault::Unsupported(reason)) => self.refuse(
-                Code::NoStaticForm,
-                pointer,
-                reason.clone(),
-                "set the account in \"accounts\", or add a \"builder\"",
-            ),
+            Some(AccountDefault::Unsupported(refusal)) => self.refused(pointer, refusal),
             None => self.refuse(
                 Code::UnresolvedSlot,
                 pointer,
                 format!("the account `{}` has no default in the IDL", account.name),
-                "bind it in \"inputs\", or set it in \"accounts\"",
+                Remedy::Json("bind it in \"inputs\", or set it in \"accounts\""),
             ),
         }
     }
@@ -189,7 +189,7 @@ impl Lowering<'_, '_> {
                         Code::UnresolvedSlot,
                         pointer,
                         format!("the seed `{path}` has no input"),
-                        "bind it in \"inputs\"",
+                        Remedy::Json("bind it in \"inputs\""),
                     );
                 };
 
@@ -198,19 +198,14 @@ impl Lowering<'_, '_> {
                         Code::NoStaticForm,
                         pointer,
                         format!("the optional seed `{path}`"),
-                        "add a \"builder\"",
+                        Remedy::Builder,
                     );
                 }
 
                 let encoding = self.encoding(field_type, pointer)?;
                 Some(json!({ "value": format!("{{inputs.{input}}}"), "encoding": encoding }))
             }
-            SeedValue::Unsupported(reason) => self.refuse(
-                Code::NoStaticForm,
-                pointer,
-                reason.clone(),
-                "set the account in \"accounts\", or add a \"builder\"",
-            ),
+            SeedValue::Unsupported(refusal) => self.refused(pointer, refusal),
         }
     }
 
@@ -222,7 +217,12 @@ impl Lowering<'_, '_> {
 
         match self.instruction.accounts.iter().any(|account| account.name == name) {
             true => Some(Value::from(format!("{{accounts.{}}}", self.account_name(name)))),
-            false => self.refuse(Code::UnresolvedSlot, pointer, format!("`{name}` names no account"), "fix the IDL"),
+            false => self.refuse(
+                Code::UnresolvedSlot,
+                pointer,
+                format!("`{name}` names no account"),
+                Remedy::Tree("fix the IDL"),
+            ),
         }
     }
 
@@ -233,20 +233,15 @@ impl Lowering<'_, '_> {
     fn field(&mut self, path: &str, field_type: &FieldType, constant: Option<&[u8]>) -> Option<Vec<Piece>> {
         let pointer = format!("{}/data/{path}", self.entry.pointer);
 
-        if let FieldType::Unsupported(reason) = field_type {
-            return self.refuse(
-                Code::NoStaticForm,
-                &pointer,
-                reason.clone(),
-                "set the field in \"data\", or add a \"builder\"",
-            );
+        if let FieldType::Unsupported(refusal) = field_type {
+            return self.refused(&pointer, refusal);
         }
 
         if let Some(value) = self.entry.data.get(path) {
             return match (value.get("kind").and_then(Value::as_str), field_type) {
                 (Some("noneValueNode"), FieldType::Option(_)) => Some(vec![Piece::Bytes(vec![0])]),
                 (Some(kind), _) => {
-                    self.refuse(Code::NoStaticForm, &pointer, format!("`{kind}` here"), "write a segment")
+                    self.refuse(Code::NoStaticForm, &pointer, format!("`{kind}` here"), Remedy::Json("write a segment"))
                 }
                 (None, _) => Some(vec![Piece::Segment(value.clone())]),
             };
@@ -262,7 +257,7 @@ impl Lowering<'_, '_> {
                 Code::UnresolvedSlot,
                 &pointer,
                 message,
-                "bind it in \"inputs\", or set it in \"data\"",
+                Remedy::Json("bind it in \"inputs\", or set it in \"data\""),
             );
         };
 
@@ -280,18 +275,20 @@ impl Lowering<'_, '_> {
     fn encoding(&mut self, field_type: &FieldType, pointer: &str) -> Option<&'static str> {
         match (field_type.encoding(), field_type) {
             (Some(encoding), _) => Some(encoding),
-            (None, FieldType::Unsupported(reason)) => self.refuse(
-                Code::NoStaticForm,
-                pointer,
-                reason.clone(),
-                "set the field in \"data\", or add a \"builder\"",
-            ),
-            (None, other) => self.refuse(Code::NoStaticForm, pointer, format!("{other:?}"), "add a \"builder\""),
+            (None, FieldType::Unsupported(refusal)) => self.refused(pointer, refusal),
+            (None, other) => self.refuse(Code::NoStaticForm, pointer, format!("{other:?}"), Remedy::Builder),
         }
     }
 
-    fn refuse<T>(&mut self, code: Code, pointer: &str, message: String, help: &str) -> Option<T> {
-        self.sink.push(Diagnostic::new(code, pointer, message).help(help));
+    fn refuse<T>(&mut self, code: Code, pointer: &str, message: String, remedy: Remedy) -> Option<T> {
+        self.sink.push(Diagnostic::new(code, pointer, message).remedy(remedy));
+
+        None
+    }
+
+    fn refused<T>(&mut self, pointer: &str, refusal: &Refusal) -> Option<T> {
+        let diagnostic = Diagnostic::new(Code::NoStaticForm, pointer, refusal.construct.clone());
+        self.sink.push(diagnostic.at_node(refusal.node.clone()).remedy(refusal.remedy));
 
         None
     }

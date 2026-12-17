@@ -11,7 +11,10 @@ use codama_nodes::{
     TransformNode, TypeNode, ValueNode,
 };
 
-use super::idl::{hex, integer, AccountDefault, DataField, FieldType, Idl, IdlAccount, IdlInstruction, SeedValue};
+use super::idl::{
+    hex, integer, AccountDefault, DataField, FieldType, Idl, IdlAccount, IdlInstruction, Refusal, SeedValue,
+};
+use crate::diagnostic::Feature;
 
 pub(crate) fn read(value: serde_json::Value) -> Result<Idl, String> {
     let root: RootNode = serde_json::from_value(value).map_err(|error| format!("not a Codama v2 tree: {error}"))?;
@@ -28,7 +31,7 @@ fn read_instruction(program: &ProgramNode, instruction: &InstructionNode) -> Idl
         Some(TypeNode::Struct(data)) => {
             data.fields.iter().flat_map(|field| struct_field(field, "", &node)).collect::<Vec<_>>()
         }
-        Some(other) => vec![unsupported_field(&format!("{node}.data: {}", other.kind()))],
+        Some(other) => vec![unsupported_field(Refusal::builder(&format!("{node}.data"), other.kind()))],
         None => Vec::new(),
     };
     let accounts = instruction.accounts.iter().map(|account| read_account(program, account, &data, &node)).collect();
@@ -37,9 +40,13 @@ fn read_instruction(program: &ProgramNode, instruction: &InstructionNode) -> Idl
     let unsupported = [
         discriminator_unsupported,
         instruction.accounts.iter().find(|account| account.is_optional == Some(true)).map(|account| {
-            format!("{node}.[instructionAccountNode]{}: an optional account", account.identifier.as_ref())
+            Refusal::json(
+                &format!("{node}.[instructionAccountNode]{}", account.identifier.as_ref()),
+                "an optional account",
+                "write the entry with an explicit \"recipe\" for each presence case",
+            )
         }),
-        (!instruction.remaining_accounts.is_empty()).then(|| format!("{node}: remaining accounts")),
+        (!instruction.remaining_accounts.is_empty()).then(|| Refusal::builder(&node, "remaining accounts")),
     ]
     .into_iter()
     .flatten()
@@ -50,17 +57,17 @@ fn read_instruction(program: &ProgramNode, instruction: &InstructionNode) -> Idl
 
 /// The constant prefix, and a construct that has no static form. A field discriminator needs no
 /// prefix, because its field holds a constant.
-fn discriminator(instruction: &InstructionNode, node: &str) -> (Vec<u8>, Option<String>) {
+fn discriminator(instruction: &InstructionNode, node: &str) -> (Vec<u8>, Option<Refusal>) {
     instruction.discriminators.iter().fold((Vec::new(), None), |(prefix, unsupported), discriminator| {
         match discriminator {
             DiscriminatorNode::Field(_) => (prefix, unsupported),
             DiscriminatorNode::Constant(constant) => {
                 match (constant.offset, constant_bytes(&constant.constant.value)) {
                     (0, Some(bytes)) => (bytes, unsupported),
-                    _ => (prefix, Some(format!("{node}: a constant discriminator that is not hex at offset 0"))),
+                    _ => (prefix, Some(Refusal::builder(node, "a constant discriminator that is not hex at offset 0"))),
                 }
             }
-            other => (prefix, Some(format!("{node}: {}", other.kind()))),
+            other => (prefix, Some(Refusal::builder(node, other.kind()))),
         }
     })
 }
@@ -98,7 +105,10 @@ fn account_default(
             AccountDefault::Account(account.identifier.as_ref().to_owned())
         }
         InstructionInputValueNode::PdaValue(pda) => pda_default(program, pda, data, node),
-        other => AccountDefault::Unsupported(format!("{node}: {}", other.kind())),
+        InstructionInputValueNode::AccountBumpValue(_) => {
+            AccountDefault::Unsupported(Refusal::feature(node, "accountBumpValueNode", Feature::AccountBump))
+        }
+        other => AccountDefault::Unsupported(Refusal::json(node, other.kind(), "set the account in \"accounts\"")),
     }
 }
 
@@ -108,13 +118,15 @@ fn pda_default(program: &ProgramNode, value: &PdaValueNode, data: &[DataField], 
         PdaValuePda::PdaLink(link) => program.pdas.iter().find(|pda| pda.identifier == link.identifier),
         _ => None,
     };
-    let Some(pda) = pda else { return AccountDefault::Unsupported(format!("{node}: a link to a missing pdaNode")) };
+    let Some(pda) = pda else {
+        return AccountDefault::Unsupported(Refusal::builder(node, "a link to a missing pdaNode"));
+    };
 
     let program_id = match &*value.program_id {
         Some(PdaValueProgramId::AccountValue(account)) => {
             Some(SeedValue::Account(account.identifier.as_ref().to_owned()))
         }
-        Some(_) => Some(SeedValue::Unsupported(format!("{node}: a program that is not an account"))),
+        Some(_) => Some(SeedValue::Unsupported(Refusal::builder(node, "a program that is not an account"))),
         None => pda.program_id.as_deref().map(|key| key_seed(key, node)),
     };
     let seeds = pda
@@ -126,7 +138,7 @@ fn pda_default(program: &ProgramNode, value: &PdaValueNode, data: &[DataField], 
                 let bound = value.seeds.iter().find(|bound| bound.identifier == variable.identifier);
                 variable_seed(bound.map(|bound| &*bound.value), data, node)
             }
-            other => SeedValue::Unsupported(format!("{node}: {}", other.kind())),
+            other => SeedValue::Unsupported(Refusal::builder(node, other.kind())),
         })
         .collect();
 
@@ -139,9 +151,9 @@ fn constant_seed(value: &ConstantPdaSeedValue, program: &ProgramNode, node: &str
         ConstantPdaSeedValue::PublicKeyValue(key) => key_seed(&key.public_key, node),
         ConstantPdaSeedValue::ProgramIdValue(_) => key_seed(&program.public_key, node),
         ConstantPdaSeedValue::BytesValue(bytes) if bytes.encoding == BytesEncoding::Base16 => {
-            hex(&bytes.data).map_or_else(|| SeedValue::Unsupported(format!("{node}: bad hex")), SeedValue::Bytes)
+            hex(&bytes.data).map_or_else(|| SeedValue::Unsupported(Refusal::builder(node, "bad hex")), SeedValue::Bytes)
         }
-        other => SeedValue::Unsupported(format!("{node}: a constant seed {}", other.kind())),
+        other => SeedValue::Unsupported(Refusal::builder(node, format!("a constant seed {}", other.kind()))),
     }
 }
 
@@ -150,10 +162,12 @@ fn variable_seed(value: Option<&PdaSeedValueValue>, data: &[DataField], node: &s
         Some(PdaSeedValueValue::AccountValue(account)) => SeedValue::Account(account.identifier.as_ref().to_owned()),
         Some(PdaSeedValueValue::DataValue(path)) => match data.iter().find(|field| field.path == path.path.as_str()) {
             Some(field) => SeedValue::Data { path: field.path.clone(), field_type: field.field_type.clone() },
-            None => SeedValue::Unsupported(format!("{node}: the seed `{}` names no data field", path.path)),
+            None => {
+                SeedValue::Unsupported(Refusal::builder(node, format!("the seed `{}` names no data field", path.path)))
+            }
         },
-        Some(other) => SeedValue::Unsupported(format!("{node}: a variable seed {}", other.kind())),
-        None => SeedValue::Unsupported(format!("{node}: a variable seed with no value")),
+        Some(other) => SeedValue::Unsupported(Refusal::builder(node, format!("a variable seed {}", other.kind()))),
+        None => SeedValue::Unsupported(Refusal::builder(node, "a variable seed with no value")),
     }
 }
 
@@ -177,7 +191,7 @@ fn struct_field(field: &codama_nodes::StructFieldTypeNode, prefix: &str, node: &
                 });
 
             match constant {
-                Some(None) => vec![unsupported_field(&format!("{node}: a constant that is not an integer"))],
+                Some(None) => vec![unsupported_field(Refusal::builder(&node, "a constant that is not an integer"))],
                 Some(bytes) => vec![DataField { path, field_type, constant: bytes }],
                 None => vec![DataField { path, field_type, constant: None }],
             }
@@ -186,7 +200,7 @@ fn struct_field(field: &codama_nodes::StructFieldTypeNode, prefix: &str, node: &
 }
 
 fn field_type(type_node: &TypeNode, node: &str) -> FieldType {
-    let unsupported = || FieldType::Unsupported(format!("{node}: {}", type_node.kind()));
+    let unsupported = || FieldType::Unsupported(type_refusal(type_node, node));
 
     match type_node {
         TypeNode::Integer(integer_node) => scalar_integer(integer_node).unwrap_or_else(unsupported),
@@ -219,8 +233,30 @@ fn has_u32_prefix(transforms: &[TransformNode]) -> bool {
     matches!(transforms, [TransformNode::SizePrefix(prefix)] if scalar_integer(&prefix.prefix) == Some(FieldType::Integer("u32le")))
 }
 
-fn unsupported_field(reason: &str) -> DataField {
-    DataField { path: String::new(), field_type: FieldType::Unsupported(reason.to_owned()), constant: None }
+fn unsupported_field(refusal: Refusal) -> DataField {
+    DataField { path: String::new(), field_type: FieldType::Unsupported(refusal), constant: None }
+}
+
+/// The static feature that a type with no static form needs, by the census of design section 2.4.
+fn type_refusal(type_node: &TypeNode, node: &str) -> Refusal {
+    let feature = match type_node {
+        TypeNode::Integer(integer) if integer.endian == Some(Endianness::Be) => Some(Feature::BigEndianIntegers),
+        TypeNode::String(text) => Some(prefix_feature(&text.transforms)),
+        TypeNode::Bytes(bytes) => Some(prefix_feature(&bytes.transforms)),
+        _ => None,
+    };
+
+    match feature {
+        Some(feature) => Refusal::feature(node, type_node.kind(), feature),
+        None => Refusal::builder(node, type_node.kind()),
+    }
+}
+
+fn prefix_feature(transforms: &[TransformNode]) -> Feature {
+    match transforms.iter().any(|transform| matches!(transform, TransformNode::FixedSize(_))) {
+        true => Feature::FixedSizes,
+        false => Feature::SizePrefixes,
+    }
 }
 
 /// The little-endian bytes of a decimal integer at the width of `encoding`.
@@ -251,6 +287,6 @@ fn constant_bytes(value: &ValueNode) -> Option<Vec<u8>> {
 fn key_seed(key: &str, node: &str) -> SeedValue {
     match bs58::decode(key).into_vec() {
         Ok(bytes) if bytes.len() == 32 => SeedValue::Bytes(bytes),
-        _ => SeedValue::Unsupported(format!("{node}: the public key `{key}` does not decode")),
+        _ => SeedValue::Unsupported(Refusal::builder(node, format!("the public key `{key}` does not decode"))),
     }
 }

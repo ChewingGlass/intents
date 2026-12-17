@@ -83,7 +83,7 @@ impl ServiceError {
         let findings: Vec<Value> = report
             .diagnostics
             .iter()
-            .map(|finding| json!({ "pointer": finding.pointer, "message": finding.message, "help": finding.help }))
+            .map(|finding| json!({ "pointer": finding.pointer, "message": finding.message, "help": finding.help_text() }))
             .collect();
 
         Self {

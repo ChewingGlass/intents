@@ -7,7 +7,8 @@
 use anchor_lang_idl_spec as spec;
 use spec::{IdlInstructionAccountItem, IdlSeed, IdlType, IdlTypeDefTy};
 
-use super::idl::{integer, AccountDefault, DataField, FieldType, Idl, IdlAccount, IdlInstruction, SeedValue};
+use super::idl::{integer, AccountDefault, DataField, FieldType, Idl, IdlAccount, IdlInstruction, Refusal, SeedValue};
+use crate::diagnostic::Feature;
 
 pub(crate) fn read(value: serde_json::Value) -> Result<Idl, String> {
     let idl: spec::Idl = serde_json::from_value(value).map_err(|error| format!("not an Anchor IDL: {error}"))?;
@@ -38,8 +39,12 @@ fn read_instruction(idl: &spec::Idl, instruction: &spec::IdlInstruction) -> IdlI
     });
 
     let unsupported = match (composite, optional) {
-        (true, _) => Some(format!("{node}.accounts: a composite account list")),
-        (false, Some(name)) => Some(format!("{node}.accounts.{name}: an optional account")),
+        (true, _) => Some(Refusal::builder(&format!("{node}.accounts"), "a composite account list")),
+        (false, Some(name)) => Some(Refusal::json(
+            &format!("{node}.accounts.{name}"),
+            "an optional account",
+            "write the entry with an explicit \"recipe\" for each presence case",
+        )),
         (false, None) => None,
     };
 
@@ -71,10 +76,17 @@ fn read_seed(seed: &IdlSeed, data: &[DataField], node: &str) -> SeedValue {
     match seed {
         IdlSeed::Const(constant) => SeedValue::Bytes(constant.value.clone()),
         IdlSeed::Account(account) if !account.path.contains('.') => SeedValue::Account(account.path.clone()),
-        IdlSeed::Account(account) => SeedValue::Unsupported(format!("{node}.pda: the nested seed `{}`", account.path)),
+        IdlSeed::Account(account) => SeedValue::Unsupported(Refusal::json(
+            &format!("{node}.pda"),
+            format!("the nested seed `{}`", account.path),
+            "set the account in \"accounts\"",
+        )),
         IdlSeed::Arg(arg) => match data.iter().find(|field| field.path == arg.path) {
             Some(field) => SeedValue::Data { path: arg.path.clone(), field_type: field.field_type.clone() },
-            None => SeedValue::Unsupported(format!("{node}.pda: the seed `{}` names no argument", arg.path)),
+            None => SeedValue::Unsupported(Refusal::builder(
+                &format!("{node}.pda"),
+                format!("the seed `{}` names no argument", arg.path),
+            )),
         },
     }
 }
@@ -98,7 +110,7 @@ fn fields(idl: &spec::Idl, path: &str, idl_type: &IdlType, node: &str) -> Vec<Da
 }
 
 fn field_type(idl_type: &IdlType, node: &str) -> FieldType {
-    let named = |name: &str| integer(name).unwrap_or_else(|| FieldType::Unsupported(format!("{node}: {name}")));
+    let named = |name: &str| integer(name).unwrap_or_else(|| FieldType::Unsupported(Refusal::builder(node, name)));
 
     match idl_type {
         IdlType::Bool => FieldType::Boolean,
@@ -115,6 +127,8 @@ fn field_type(idl_type: &IdlType, node: &str) -> FieldType {
         IdlType::Pubkey => FieldType::PublicKey,
         IdlType::String => FieldType::String,
         IdlType::Option(inner) => FieldType::Option(Box::new(field_type(inner, node))),
-        other => FieldType::Unsupported(format!("{node}: the type {other:?}")),
+        IdlType::Bytes => FieldType::Unsupported(Refusal::feature(node, "bytes", Feature::SizePrefixes)),
+        IdlType::Array(_, _) => FieldType::Unsupported(Refusal::feature(node, "a fixed array", Feature::FixedSizes)),
+        other => FieldType::Unsupported(Refusal::builder(node, format!("the type {other:?}"))),
     }
 }

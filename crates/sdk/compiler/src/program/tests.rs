@@ -7,7 +7,7 @@ use std::path::Path;
 
 use serde_json::{json, Value};
 
-use super::resolve_program;
+use super::{resolve_program, ProgramText};
 use crate::catalog::definition_texts;
 use crate::diagnostic::Code;
 use crate::test_support::publishers;
@@ -95,7 +95,8 @@ fn shortcut(program: &str, edit: impl Fn(&mut Value)) -> Value {
 
 fn findings(program: &Value, idl: &str) -> Vec<(Code, String)> {
     let idl = read(&format!("fixtures/idl/{idl}.json"));
-    let report = resolve_program(&program.to_string(), Some(&idl), &catalog()).unwrap_err();
+    let text = program.to_string();
+    let report = resolve_program(ProgramText { text: &text, path: None }, Some(&idl), &catalog()).unwrap_err();
 
     report.diagnostics.into_iter().map(|diagnostic| (diagnostic.code, diagnostic.pointer)).collect()
 }
@@ -130,9 +131,10 @@ fn the_default_message_is_the_display_text_with_the_bound_inputs() {
         value["instructions"]["transferSol"].as_object_mut().unwrap().remove("message");
     });
     let idl = read("fixtures/idl/system.json");
-    let documents = resolve_program(&program.to_string(), Some(&idl), &catalog()).unwrap();
+    let text = program.to_string();
+    let documents = resolve_program(ProgramText { text: &text, path: None }, Some(&idl), &catalog()).unwrap();
 
-    assert_eq!(documents[0]["message"], "Transfer {inputs.amount} from {inputs.from} to {inputs.to}");
+    assert_eq!(documents[0].value["message"], "Transfer {inputs.amount} from {inputs.from} to {inputs.to}");
 }
 
 #[test]
@@ -142,10 +144,61 @@ fn an_explicit_field_overrides_the_idl() {
             json!({ "config": { "writable": false } });
     });
     let idl = read("fixtures/idl/registry.json");
-    let documents = resolve_program(&program.to_string(), Some(&idl), &catalog()).unwrap();
+    let text = program.to_string();
+    let documents = resolve_program(ProgramText { text: &text, path: None }, Some(&idl), &catalog()).unwrap();
+    let account = &documents[0].value["recipe"]["accounts"][0];
 
-    assert_eq!(
-        documents[0]["recipe"]["accounts"][0],
-        json!({ "name": "config", "address": documents[0]["recipe"]["accounts"][0]["address"] })
-    );
+    assert_eq!(account, &json!({ "name": "config", "address": account["address"] }));
+}
+
+fn file_findings(name: &str) -> Vec<(Code, String, Option<String>)> {
+    let path = Path::new(ROOT).join(format!("fixtures/programs/include/{name}.json"));
+    let report = catalog().compile_program_file(&path).unwrap_err();
+    let file = |diagnostic: &crate::diagnostic::Diagnostic| {
+        diagnostic.file().and_then(|file| Some(file.file_name()?.to_str()?.to_owned()))
+    };
+
+    report
+        .diagnostics
+        .iter()
+        .map(|diagnostic| (diagnostic.code, diagnostic.pointer.clone(), file(diagnostic)))
+        .collect()
+}
+
+#[test]
+fn entries_split_by_includes_compile_to_the_same_bytes() {
+    let path = Path::new(ROOT).join("fixtures/programs/include/program.json");
+    let mut split: Vec<Vec<u8>> =
+        catalog().compile_program_file(&path).unwrap().into_iter().map(|compiled| compiled.bytes).collect();
+    let mut inline = resolved("registry.shortcut", Some("registry"));
+    split.sort();
+    inline.sort();
+
+    assert_eq!(split, inline);
+}
+
+#[test]
+fn a_key_written_twice_names_both_files() {
+    let findings = file_findings("duplicate");
+
+    assert_eq!(findings, [(Code::DuplicateName, String::new(), Some("set_config.json".into()))]);
+}
+
+#[test]
+fn an_include_that_leaves_the_program_directory_or_forms_a_cycle_is_refused() {
+    let outside = file_findings("outside");
+    let cycle = file_findings("cycle");
+
+    assert_eq!(outside, [(Code::InvalidValue, "/instructions/set_config/include".into(), Some("outside.json".into()))]);
+    assert_eq!(cycle, [(Code::InvalidValue, "/include".into(), Some("cycle_b.json".into()))]);
+}
+
+#[test]
+fn a_finding_of_the_compile_points_into_the_entry() {
+    let program = shortcut("system", |value| {
+        value["instructions"]["transferSol"]["message"] = json!("Transfer {inputs.nope}");
+    });
+    let report = catalog().compile_program(&program.to_string(), Some(&read("fixtures/idl/system.json"))).unwrap_err();
+
+    assert!(report.diagnostics.iter().all(|diagnostic| diagnostic.pointer.starts_with("/instructions/transferSol")));
 }

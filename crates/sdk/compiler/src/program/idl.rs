@@ -1,10 +1,33 @@
 //! The parts of an IDL that the resolver reads. An Anchor IDL and a Codama tree both read into this
 //! model, so the lowering does not know which format it came from.
 //!
-//! A construct that has no static form reads as `Unsupported` with the IDL node path. The resolver
-//! refuses it only when an entry uses that instruction.
+//! A construct that has no static form reads as a [`Refusal`]. The resolver refuses it only when an
+//! entry uses that instruction.
 
 use super::{anchor, codama};
+use crate::diagnostic::{Feature, Remedy};
+
+/// A construct that has no static form, the IDL node that holds it, and where the author fixes it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Refusal {
+    pub node: String,
+    pub construct: String,
+    pub remedy: Remedy,
+}
+
+impl Refusal {
+    pub fn builder(node: &str, construct: impl Into<String>) -> Self {
+        Self { node: node.to_owned(), construct: construct.into(), remedy: Remedy::Builder }
+    }
+
+    pub fn feature(node: &str, construct: impl Into<String>, feature: Feature) -> Self {
+        Self { node: node.to_owned(), construct: construct.into(), remedy: Remedy::Feature(feature) }
+    }
+
+    pub fn json(node: &str, construct: impl Into<String>, fix: &'static str) -> Self {
+        Self { node: node.to_owned(), construct: construct.into(), remedy: Remedy::Json(fix) }
+    }
+}
 
 pub(crate) struct Idl {
     pub program: String,
@@ -18,8 +41,8 @@ pub(crate) struct IdlInstruction {
     pub data: Vec<DataField>,
     /// The display text, with `${data.<path>}` and `${accounts.<name>}` placeholders.
     pub message: Option<String>,
-    /// A construct of the instruction that has no static form, with its IDL node path.
-    pub unsupported: Option<String>,
+    /// A construct of the instruction that has no static form.
+    pub unsupported: Option<Refusal>,
 }
 
 pub(crate) struct IdlAccount {
@@ -34,14 +57,14 @@ pub(crate) enum AccountDefault {
     Address(String),
     Account(String),
     Pda { program: Option<SeedValue>, seeds: Vec<SeedValue> },
-    Unsupported(String),
+    Unsupported(Refusal),
 }
 
 pub(crate) enum SeedValue {
     Bytes(Vec<u8>),
     Account(String),
     Data { path: String, field_type: FieldType },
-    Unsupported(String),
+    Unsupported(Refusal),
 }
 
 /// One field of the instruction data, in order. A struct field reads as its own fields, with the
@@ -63,7 +86,7 @@ pub(crate) enum FieldType {
     String,
     /// An option with a one-byte tag.
     Option(Box<FieldType>),
-    Unsupported(String),
+    Unsupported(Refusal),
 }
 
 impl FieldType {

@@ -73,7 +73,7 @@ fn github(reports: &[FileReport<'_>], strays: &[&Path]) -> String {
 
 /// The help goes on its own line, and the pointer on the last, as `Report::render` shows them.
 fn message(diagnostic: &Diagnostic) -> String {
-    let help = diagnostic.help.as_ref().map(|help| format!("\nhelp: {help}")).unwrap_or_default();
+    let help = diagnostic.help_text().map(|help| format!("\nhelp: {help}")).unwrap_or_default();
     let pointer = if diagnostic.pointer.is_empty() { "/" } else { diagnostic.pointer.as_str() };
 
     format!("{}{help}\nat {pointer}", diagnostic.message)

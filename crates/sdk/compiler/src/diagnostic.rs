@@ -3,6 +3,7 @@
 //! value, in the style of `rustc`.
 
 use std::fmt::Write as _;
+use std::path::PathBuf;
 
 use crate::spans::{Span, SpanIndex};
 
@@ -132,6 +133,55 @@ pub enum Part {
     Key,
 }
 
+/// A static recipe feature that the engine does not have. Design section 2.6 numbers them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Feature {
+    BigEndianIntegers,
+    SizePrefixes,
+    FixedSizes,
+    AccountBump,
+    ScalarApplies,
+    DisplayKinds,
+    FixedBytesInput,
+}
+
+impl Feature {
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::BigEndianIntegers => "F1",
+            Self::SizePrefixes => "F2",
+            Self::FixedSizes => "F3",
+            Self::AccountBump => "F4",
+            Self::ScalarApplies => "F5",
+            Self::DisplayKinds => "F6",
+            Self::FixedBytesInput => "F7",
+        }
+    }
+}
+
+/// Where the author fixes a finding.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Remedy {
+    /// A change to a key of the JSON, which the text names.
+    Json(&'static str),
+    /// A change to the text of the IDL, which the text names.
+    Tree(&'static str),
+    /// A builder program. No static recipe expresses the construct.
+    Builder,
+    /// A static recipe feature that the engine does not have.
+    Feature(Feature),
+}
+
+impl Remedy {
+    pub fn text(self) -> String {
+        match self {
+            Self::Json(text) | Self::Tree(text) => text.to_owned(),
+            Self::Builder => "add a \"builder\"".to_owned(),
+            Self::Feature(feature) => format!("add a \"builder\"; static feature {} would express it", feature.id()),
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Diagnostic {
     pub severity: Severity,
@@ -140,6 +190,17 @@ pub struct Diagnostic {
     pub part: Part,
     pub message: String,
     pub help: Option<String>,
+    pub remedy: Option<Remedy>,
+    pub elsewhere: Option<Box<Elsewhere>>,
+}
+
+/// Where a finding sits beyond the pointer in the report's own file.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Elsewhere {
+    /// The file of the pointer, such as an included file.
+    pub file: Option<PathBuf>,
+    /// The IDL node that the finding is about, such as `[instructionNode]close.data.amount`.
+    pub node: Option<String>,
 }
 
 impl Diagnostic {
@@ -151,6 +212,8 @@ impl Diagnostic {
             part: Part::Value,
             message: message.into(),
             help: None,
+            remedy: None,
+            elsewhere: None,
         }
     }
 
@@ -167,6 +230,38 @@ impl Diagnostic {
     pub fn help(mut self, help: impl Into<String>) -> Self {
         self.help = Some(help.into());
         self
+    }
+
+    pub fn remedy(mut self, remedy: Remedy) -> Self {
+        self.remedy = Some(remedy);
+        self
+    }
+
+    pub fn at_node(mut self, node: impl Into<String>) -> Self {
+        self.elsewhere.get_or_insert_default().node = Some(node.into());
+        self
+    }
+
+    /// The finding in `file`, unless it already names a file.
+    pub fn in_file(mut self, file: Option<PathBuf>) -> Self {
+        if self.file().is_none() && file.is_some() {
+            self.elsewhere.get_or_insert_default().file = file;
+        }
+
+        self
+    }
+
+    pub fn file(&self) -> Option<&std::path::Path> {
+        self.elsewhere.as_ref()?.file.as_deref()
+    }
+
+    pub fn idl_node(&self) -> Option<&str> {
+        self.elsewhere.as_ref()?.node.as_deref()
+    }
+
+    /// The remedy's text, or else the help.
+    pub fn help_text(&self) -> Option<String> {
+        self.remedy.map(Remedy::text).or_else(|| self.help.clone())
     }
 }
 
@@ -222,7 +317,16 @@ impl Report {
             let _ = writeln!(out, "  --> {path}:{}:{}", syntax.line, syntax.column);
         }
 
-        self.diagnostics.iter().for_each(|diagnostic| render_one(&mut out, diagnostic, path, text, &index));
+        for diagnostic in &self.diagnostics {
+            match diagnostic.file() {
+                Some(file) => {
+                    let text = std::fs::read_to_string(file).unwrap_or_default();
+                    render_one(&mut out, diagnostic, &file.display().to_string(), &text, &SpanIndex::build(&text));
+                }
+                None => render_one(&mut out, diagnostic, path, text, &index),
+            }
+        }
+
         out
     }
 
@@ -272,7 +376,11 @@ fn render_one(out: &mut String, diagnostic: &Diagnostic, path: &str, text: &str,
     let pointer = if diagnostic.pointer.is_empty() { "/" } else { diagnostic.pointer.as_str() };
     let _ = writeln!(out, "   = at {pointer}");
 
-    if let Some(help) = &diagnostic.help {
+    if let Some(node) = diagnostic.idl_node() {
+        let _ = writeln!(out, "   = idl: {node}");
+    }
+
+    if let Some(help) = diagnostic.help_text() {
         let _ = writeln!(out, "   = help: {help}");
     }
 

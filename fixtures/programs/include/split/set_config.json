@@ -1,0 +1,22 @@
+{
+  "id": "chewing.glass/intents.registry.setAdmin",
+  "version": "1.0.1",
+  "implements": "chewing.glass/registry.setAdmin@^1",
+  "message": "move the registry admin from {inputs.admin} to {inputs.newAdmin}",
+  "postConditions": [
+    {
+      "invokesOnly": [
+        "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky"
+      ]
+    }
+  ],
+  "inputs": {
+    "admin": "accounts.admin",
+    "newAdmin": "data.change.admin"
+  },
+  "data": {
+    "change.organizations_gated": {
+      "kind": "noneValueNode"
+    }
+  }
+}

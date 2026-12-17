@@ -2,7 +2,7 @@
 //! binds its slot. The compile then runs the signing checks on it, as on a written message.
 
 use super::{Entry, Slot};
-use crate::diagnostic::{Code, Diagnostic};
+use crate::diagnostic::{Code, Diagnostic, Remedy};
 use crate::reader::Sink;
 
 /// `text` with `${data.<path>}` and `${accounts.<name>}` as `{inputs.<input>}`, or `None` with a
@@ -33,7 +33,7 @@ pub(super) fn translate(text: &str, entry: &Entry, sink: &mut Sink) -> Option<St
 fn refuse(entry: &Entry, sink: &mut Sink, message: String) -> Option<String> {
     sink.push(
         Diagnostic::new(Code::UnresolvedSlot, &entry.pointer, message)
-            .help("bind it in \"inputs\", or write the \"message\""),
+            .remedy(Remedy::Json("bind it in \"inputs\", or write the \"message\"")),
     );
 
     None
