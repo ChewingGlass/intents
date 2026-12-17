@@ -148,6 +148,8 @@ impl Assembly {
             written.insert("accounts".into(), Value::Object(accounts));
         }
 
+        let remaining = shrunk.entry.get("remainingAccounts").cloned();
+        written.extend(remaining.map(|remaining| ("remainingAccounts".to_owned(), remaining)));
         written.extend(data.map(|data| ("data".to_owned(), data)));
         self.calls.push(Value::Object(written));
 

@@ -45,8 +45,9 @@ impl Lowering<'_, '_> {
 
         self.check_names();
 
-        let accounts: Option<Vec<Value>> =
-            self.instruction.accounts.iter().map(|account| self.account(account)).collect();
+        let named: Option<Vec<Value>> = self.instruction.accounts.iter().map(|account| self.account(account)).collect();
+        let remaining = self.remaining_accounts();
+        let accounts = named.zip(remaining).map(|(named, remaining)| [named, remaining].concat());
         let fields: Option<Vec<Vec<Piece>>> = match self.entry.data_segments.is_empty() {
             true => self.instruction.data.iter().map(|field| self.field(field)).collect(),
             false => {
@@ -119,6 +120,42 @@ impl Lowering<'_, '_> {
         let others = others.map(|(key, value)| (key.clone(), value.clone())).collect();
 
         Some(account_entry(&self.account_name(&account.name), address, flags, others))
+    }
+
+    /// The entry's `remainingAccounts`, each with the roles of the IDL's remaining accounts unless it
+    /// sets them.
+    fn remaining_accounts(&mut self) -> Option<Vec<Value>> {
+        let pointer = format!("{}/remainingAccounts", self.entry.pointer);
+        let written = &self.entry.remaining_accounts;
+        let remaining = match (self.instruction.remaining.as_ref(), written.is_empty()) {
+            (_, true) => return Some(Vec::new()),
+            (Some(remaining), false) => remaining,
+            (None, false) => {
+                let message = format!("the IDL instruction `{}` takes no remaining accounts", self.instruction.name);
+                return self.refuse(Code::UnresolvedSlot, &pointer, message, Remedy::Json("remove the key"));
+            }
+        };
+
+        let lowered = written.iter().enumerate().map(|(at, value)| {
+            let field = |key: &str| value.get(key).and_then(Value::as_bool);
+            let address = override_address(value)?.clone();
+            let signer = field("signer").or(remaining.signer)?;
+            let flags = Flags { writable: field("writable").unwrap_or(remaining.writable), signer };
+            let name = format!("{}{}", camel(&remaining.name), at.saturating_add(1));
+
+            Some(account_entry(&name, address, flags, Map::new()))
+        });
+        let lowered: Option<Vec<Value>> = lowered.collect();
+
+        match lowered {
+            Some(accounts) => Some(accounts),
+            None => self.refuse(
+                Code::NoStaticForm,
+                &pointer,
+                "a remaining account needs an address, and a signer flag where the IDL leaves it open".into(),
+                Remedy::Json("write \"address\" and \"signer\""),
+            ),
+        }
     }
 
     fn default_address(&mut self, account: &IdlAccount, pointer: &str) -> Option<Value> {
@@ -314,6 +351,7 @@ impl Lowering<'_, '_> {
             | FieldType::Boolean
             | FieldType::PublicKey
             | FieldType::String
+            | FieldType::Utf8Rest
             | FieldType::Borsh
             | FieldType::Enum(_)
             | FieldType::Unsupported(_)) => (Vec::new(), other),

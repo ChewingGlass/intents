@@ -126,6 +126,18 @@ fn a_key_that_names_nothing_in_the_idl_is_refused_at_that_key() {
 }
 
 #[test]
+fn remaining_accounts_on_an_instruction_without_them_are_refused() {
+    let program = shortcut("system", |value| {
+        value["instructions"]["transferSol"]["remainingAccounts"] = json!(["{inputs.from}"]);
+    });
+
+    assert_eq!(
+        findings(&program, "system"),
+        [(Code::UnresolvedSlot, "/instructions/transferSol/remainingAccounts".into())]
+    );
+}
+
+#[test]
 fn an_account_with_no_default_and_no_input_is_refused() {
     let program = shortcut("system", |value| {
         value["instructions"]["transferSol"]["inputs"].as_object_mut().unwrap().remove("to");

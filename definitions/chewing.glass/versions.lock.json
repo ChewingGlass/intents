@@ -954,8 +954,8 @@
     "facets": "12df80f0289052d516fd2dbc74e9d43cdc0806b518f6c49096c4804727e72d2a"
   },
   "chewing.glass/splToken.transfer.memo": {
-    "version": "1.0.4",
-    "sha256": "c3dcfd6b39b0c720316929c78d1bbfc496a98550c5fe1df7d03d0eecdfd2a149",
+    "version": "1.0.5",
+    "sha256": "736f0c5b2eb7d2a1a8157d644510f6db716a6d8827c8605a8674611ae1d9ebcc",
     "implements": "chewing.glass/token.transfer@^1.1",
     "facets": "c193c6450e49e464f78373558c3005da5faf33aab1b8005b1b3e11936d115f59"
   },

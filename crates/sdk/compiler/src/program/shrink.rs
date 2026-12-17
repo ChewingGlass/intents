@@ -56,10 +56,11 @@ pub fn shrink_with(
     let table: Vec<Value> = written.iter().map(|entry| elsewhere.inline(entry, 0)).collect();
     let data = call.data;
 
+    let only = idl.instructions.len() == 1;
     let instruction = idl
         .instructions
         .iter()
-        .find(|instruction| instruction.accounts.len() == names.len() && starts_with_head(instruction, &data))
+        .find(|instruction| takes_accounts(instruction, names.len()) && (only || starts_with_head(instruction, &data)))
         .ok_or("no IDL instruction has this discriminator and account count")?;
 
     let mut draft = Draft { entry: Map::new(), renames: Vec::new(), flags };
@@ -69,6 +70,7 @@ pub fn shrink_with(
     }
 
     draft.bind_accounts(instruction, &names, &table);
+    draft.remaining_accounts(instruction, &names, &table);
     draft.bind_data(instruction, &data);
     draft.pass_keys(document);
     if !call.builder && draft.entry.get("postConditions") == Some(&json!([{ "invokesOnly": [idl.program] }])) {
@@ -142,6 +144,14 @@ fn single_call(document: &Value) -> Result<SingleCall, String> {
     }
 }
 
+/// Whether the instruction takes `count` accounts: its named accounts, then any remaining accounts.
+fn takes_accounts(instruction: &IdlInstruction, count: usize) -> bool {
+    match instruction.remaining {
+        Some(_) => instruction.accounts.len() <= count,
+        None => instruction.accounts.len() == count,
+    }
+}
+
 /// Whether the data starts with the instruction's discriminator and its leading constant fields.
 fn starts_with_head(instruction: &IdlInstruction, data: &[Value]) -> bool {
     let leading_constants = instruction.data.iter().map_while(|field| field.constant.as_deref()).flatten();
@@ -191,6 +201,49 @@ impl Draft {
             };
 
             self.renames.push(Rename { from: (*name).to_owned(), to });
+        }
+    }
+
+    /// Writes each account after the IDL's named accounts in `remainingAccounts`, with the flags
+    /// that differ from the IDL's remaining accounts.
+    fn remaining_accounts(&mut self, instruction: &IdlInstruction, names: &[&str], table: &[Value]) {
+        let Some(remaining) = &instruction.remaining else { return };
+        let written: Vec<Value> = names
+            .iter()
+            .skip(instruction.accounts.len())
+            .map(|name| {
+                let entry = table_entry(table, name).and_then(Value::as_object).cloned().unwrap_or_default();
+                let flag = |key: &str| entry.get(key).and_then(Value::as_bool).unwrap_or(false);
+                let address = self.rename(entry.get("address").unwrap_or(&Value::Null));
+                let flags = [
+                    ("writable", flag("writable"), remaining.writable),
+                    ("signer", flag("signer"), remaining.signer == Some(true)),
+                ];
+                let differing = flags.iter().filter(|(key, written, idl)| {
+                    self.wanted(*written, *idl) || (*key == "signer" && remaining.signer.is_none())
+                });
+                let fields: Map<String, Value> = std::iter::once(("address".to_owned(), address))
+                    .chain(differing.map(|(key, written, _)| ((*key).to_owned(), Value::Bool(*written))))
+                    .collect();
+
+                match fields.len() {
+                    1 => fields.get("address").cloned().unwrap_or_default(),
+                    _ => Value::Object(fields),
+                }
+            })
+            .collect();
+
+        if !written.is_empty() {
+            self.entry.insert("remainingAccounts".into(), Value::Array(written));
+        }
+    }
+
+    /// Whether a short entry writes a flag that the explicit document sets to `written`, where the
+    /// IDL gives `idl`.
+    fn wanted(&self, written: bool, idl: bool) -> bool {
+        match self.flags {
+            FlagMatch::Exact => written != idl,
+            FlagMatch::Within => idl && !written,
         }
     }
 
@@ -253,10 +306,6 @@ impl Draft {
                 ("writable", flag("writable"), account.writable),
                 ("signer", flag("signer"), account.signer == Some(true)),
             ];
-            let wanted = |written: bool, idl: bool| match self.flags {
-                FlagMatch::Exact => written != idl,
-                FlagMatch::Within => idl && !written,
-            };
             let others =
                 entry.iter().filter(|(key, _)| !["name", "address", "writable", "signer"].contains(&key.as_str()));
             let extra: Vec<(String, Value)> = others.map(|(key, value)| (key.clone(), value.clone())).collect();
@@ -264,7 +313,7 @@ impl Draft {
             if !bound && (differs || account.default.is_none() || !extra.is_empty()) {
                 let address = self.rename(entry.get("address").unwrap_or(&Value::Null));
                 let differing_flags =
-                    flags.iter().filter(|(_, written, idl)| wanted(*written, *idl) || account.signer.is_none());
+                    flags.iter().filter(|(_, written, idl)| self.wanted(*written, *idl) || account.signer.is_none());
                 let fields = std::iter::once(("address".to_owned(), address))
                     .chain(differing_flags.map(|(key, written, _)| ((*key).to_owned(), Value::Bool(*written))))
                     .chain(extra);
@@ -273,7 +322,7 @@ impl Draft {
                 self.insert("accounts", &account.name, bare.unwrap_or(Value::Object(fields)));
             } else if bound {
                 let differing_flags = flags.iter().filter(|(key, written, idl)| {
-                    wanted(*written, *idl) || (*key == "signer" && account.signer.is_none())
+                    self.wanted(*written, *idl) || (*key == "signer" && account.signer.is_none())
                 });
                 let fields: Map<String, Value> =
                     differing_flags.map(|(key, written, _)| ((*key).to_owned(), Value::Bool(*written))).collect();
@@ -495,6 +544,7 @@ fn fixed_size(field_type: &FieldType) -> Option<usize> {
         FieldType::Boolean => Some(1),
         FieldType::PublicKey => Some(32),
         FieldType::String
+        | FieldType::Utf8Rest
         | FieldType::Option(_)
         | FieldType::Borsh
         | FieldType::Enum(_)

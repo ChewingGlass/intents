@@ -55,6 +55,7 @@ fn read_instruction(idl: &spec::Idl, instruction: &spec::IdlInstruction) -> IdlI
         discriminator: instruction.discriminator.clone(),
         accounts,
         data,
+        remaining: None,
         message: None,
         unsupported,
     }

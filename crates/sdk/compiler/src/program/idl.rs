@@ -39,10 +39,19 @@ pub(crate) struct IdlInstruction {
     pub discriminator: Vec<u8>,
     pub accounts: Vec<IdlAccount>,
     pub data: Vec<DataField>,
+    /// The list of accounts after the named ones, which an entry fixes in `remainingAccounts`.
+    pub remaining: Option<RemainingAccounts>,
     /// The display text, with `${data.<path>}` and `${accounts.<name>}` placeholders.
     pub message: Option<String>,
     /// A construct of the instruction that has no static form.
     pub unsupported: Option<Refusal>,
+}
+
+/// The roles of each remaining account. `signer` is `None` when either may stand there.
+pub(crate) struct RemainingAccounts {
+    pub name: String,
+    pub writable: bool,
+    pub signer: Option<bool>,
 }
 
 pub(crate) struct IdlAccount {
@@ -85,6 +94,8 @@ pub(crate) enum FieldType {
     PublicKey,
     /// A string with a `u32` length prefix.
     String,
+    /// A UTF-8 string with no length prefix, as the last field. It runs to the end of the data.
+    Utf8Rest,
     /// An option with a one-byte tag.
     Option(Box<FieldType>),
     /// A value that only `borsh` writes whole, such as a vector or Anchor `bytes`.
@@ -112,6 +123,7 @@ impl DataField {
             | FieldType::Boolean
             | FieldType::PublicKey
             | FieldType::String
+            | FieldType::Utf8Rest
             | FieldType::Option(_)
             | FieldType::Borsh
             | FieldType::Unsupported(_) => Vec::new(),
@@ -128,6 +140,7 @@ impl FieldType {
             Self::Integer(encoding) => Some(encoding),
             Self::Boolean => Some("bool"),
             Self::PublicKey => Some("address"),
+            Self::Utf8Rest => Some("utf8"),
             Self::String | Self::Option(_) | Self::Borsh => Some("borsh"),
             Self::Enum(_) | Self::Unsupported(_) => None,
         }

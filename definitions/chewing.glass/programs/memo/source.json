@@ -1,0 +1,12 @@
+{
+  "program": "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr",
+  "format": "codama",
+  "fetch": {
+    "url": "https://raw.githubusercontent.com/solana-program/memo/3f19b6535749f0d5b8b99fdce012c3f95726ab9d/idl.json"
+  },
+  "sha256": "d3f10aac6889e2082015b0b8842c158dc93fab88d37a26de6df4ef2853cefffe",
+  "tree": {
+    "upgrade": "@codama/upgrade@2.0.0-rc.1",
+    "sha256": "e41af1d2d97c4abe5edcdec50c96ece98158751afd2278b6d52f1d35cfa4208b"
+  }
+}

@@ -69,6 +69,7 @@ fn read_call(
         bindings: own.map(|binding| Binding { label: None, ..binding.clone() }).collect(),
         optional_inputs: optional_inputs.to_vec(),
         accounts: object("accounts"),
+        remaining_accounts: call.get("remainingAccounts").and_then(Value::as_array).cloned().unwrap_or_default(),
         data: object("data"),
         data_segments: call.get("data").and_then(Value::as_array).cloned().unwrap_or_default(),
         ..Entry::empty(name)

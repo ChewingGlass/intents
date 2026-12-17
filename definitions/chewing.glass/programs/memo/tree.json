@@ -1,0 +1,48 @@
+{
+  "kind": "rootNode",
+  "standard": "codama",
+  "version": "2.0.0",
+  "program": {
+    "kind": "programNode",
+    "identifier": "memo",
+    "publicKey": "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr",
+    "version": "3.0.1",
+    "instructions": [
+      {
+        "kind": "instructionNode",
+        "identifier": "addMemo",
+        "optionalAccountStrategy": "programId",
+        "data": {
+          "kind": "structTypeNode",
+          "fields": [
+            {
+              "kind": "structFieldTypeNode",
+              "identifier": "memo",
+              "type": {
+                "kind": "stringTypeNode",
+                "encoding": "utf8"
+              }
+            }
+          ]
+        },
+        "remainingAccounts": [
+          {
+            "kind": "instructionRemainingAccountsNode",
+            "identifier": "signers",
+            "isOptional": true,
+            "isSigner": true,
+            "display": {
+              "kind": "instructionAccountDisplayNode",
+              "label": "Signers"
+            }
+          }
+        ],
+        "display": {
+          "kind": "instructionDisplayNode",
+          "intent": "Add memo",
+          "interpolatedIntent": "Add memo \"${data.memo}\""
+        }
+      }
+    ]
+  }
+}

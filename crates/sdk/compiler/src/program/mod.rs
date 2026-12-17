@@ -85,7 +85,8 @@ const KEY_ORDER: [&str; 19] = [
 ];
 
 /// Keys that the resolver reads. The entry passes every other key to the implementation.
-const RESOLVER_KEYS: [&str; 7] = ["inputs", "accounts", "data", "builder", "instruction", "instructions", "outputs"];
+const RESOLVER_KEYS: [&str; 8] =
+    ["inputs", "accounts", "remainingAccounts", "data", "builder", "instruction", "instructions", "outputs"];
 
 /// A slot of the instruction that an interface input binds.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -136,6 +137,8 @@ pub(crate) struct Entry {
     /// The interface inputs that may be absent, which an option field takes in borsh.
     pub optional_inputs: Vec<String>,
     pub accounts: Map<String, Value>,
+    /// The accounts after the IDL's named accounts, as account overrides.
+    pub remaining_accounts: Vec<Value>,
     pub data: Map<String, Value>,
     /// The whole data when `data` is a list. It replaces the layout of the IDL.
     pub data_segments: Vec<Value>,
@@ -163,6 +166,7 @@ impl Entry {
             bindings: Vec::new(),
             optional_inputs: Vec::new(),
             accounts: Map::new(),
+            remaining_accounts: Vec::new(),
             data: Map::new(),
             data_segments: Vec::new(),
             passed: Map::new(),
@@ -397,6 +401,7 @@ fn read_entry(entry: &ProgramEntry, catalog: &Catalog, sink: &mut Sink) -> Optio
         bindings: bindings.into_iter().filter(|binding| binding.label.is_none()).collect(),
         calls,
         accounts: object("accounts"),
+        remaining_accounts: raw.get("remainingAccounts").and_then(Value::as_array).cloned().unwrap_or_default(),
         data: object("data"),
         data_segments: raw.get("data").and_then(Value::as_array).cloned().unwrap_or_default(),
         passed: raw

@@ -37,6 +37,7 @@ pub(super) fn inputs(instruction: &IdlInstruction, entry: &Entry) -> Vec<Generat
                 | FieldType::Boolean
                 | FieldType::PublicKey
                 | FieldType::String
+                | FieldType::Utf8Rest
                 | FieldType::Borsh
                 | FieldType::Enum(_)
                 | FieldType::Unsupported(_)) => (other, false),
@@ -72,7 +73,7 @@ fn value_type(field_type: &FieldType) -> Option<&'static str> {
         FieldType::Integer(encoding) => Some(encoding.trim_end_matches("le")),
         FieldType::Boolean => Some("bool"),
         FieldType::PublicKey => Some("address"),
-        FieldType::String => Some("string"),
+        FieldType::String | FieldType::Utf8Rest => Some("string"),
         FieldType::Option(_) | FieldType::Borsh | FieldType::Enum(_) | FieldType::Unsupported(_) => None,
     }
 }

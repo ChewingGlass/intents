@@ -12,7 +12,8 @@ use codama_nodes::{
 };
 
 use super::idl::{
-    hex, integer, AccountDefault, DataField, FieldType, Idl, IdlAccount, IdlInstruction, Refusal, SeedValue,
+    hex, integer, AccountDefault, DataField, FieldType, Idl, IdlAccount, IdlInstruction, Refusal, RemainingAccounts,
+    SeedValue,
 };
 use crate::diagnostic::Feature;
 
@@ -34,6 +35,7 @@ fn read_instruction(program: &ProgramNode, instruction: &InstructionNode) -> Idl
         Some(other) => vec![unsupported_field(Refusal::builder(&format!("{node}.data"), other.kind()))],
         None => Vec::new(),
     };
+    let data = rest_string_last(data, &node);
     let accounts = instruction.accounts.iter().map(|account| read_account(program, account, &data, &node)).collect();
     let (discriminator, discriminator_unsupported) = discriminator(instruction, &node);
 
@@ -54,7 +56,34 @@ fn read_instruction(program: &ProgramNode, instruction: &InstructionNode) -> Idl
     .flatten()
     .next();
 
-    IdlInstruction { name, discriminator, accounts, data, message: display_text(instruction), unsupported }
+    let remaining = instruction.remaining_accounts.first().map(|remaining| RemainingAccounts {
+        name: remaining.identifier.as_ref().to_owned(),
+        writable: remaining.is_writable == Some(true),
+        signer: match remaining.is_signer {
+            Some(IsSigner::True) => Some(true),
+            Some(IsSigner::False) | None => Some(false),
+            Some(_) => None,
+        },
+    });
+
+    IdlInstruction { name, discriminator, accounts, data, remaining, message: display_text(instruction), unsupported }
+}
+
+/// The fields, with a string that has no length prefix refused unless it is the last field.
+fn rest_string_last(data: Vec<DataField>, node: &str) -> Vec<DataField> {
+    let last = data.len().saturating_sub(1);
+
+    data.into_iter()
+        .enumerate()
+        .map(|(at, field)| match field.field_type == FieldType::Utf8Rest && at != last {
+            true => {
+                let refusal =
+                    Refusal::feature(&format!("{node}.data.{}", field.path), "stringTypeNode", Feature::SizePrefixes);
+                DataField { field_type: FieldType::Unsupported(refusal), ..field }
+            }
+            false => field,
+        })
+        .collect()
 }
 
 /// The constant prefix, and a construct that has no static form. A field discriminator needs no
@@ -213,6 +242,9 @@ fn field_type(type_node: &TypeNode, node: &str) -> FieldType {
         TypeNode::PublicKey(key) if key.transforms.is_empty() => FieldType::PublicKey,
         TypeNode::String(text) if text.encoding == BytesEncoding::Utf8 && has_u32_prefix(&text.transforms) => {
             FieldType::String
+        }
+        TypeNode::String(text) if text.encoding == BytesEncoding::Utf8 && text.transforms.is_empty() => {
+            FieldType::Utf8Rest
         }
         TypeNode::Option(option)
             if option.fixed != Some(true) && option.transforms.is_empty() && is_u8(&option.prefix) =>
