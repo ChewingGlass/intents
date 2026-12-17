@@ -20,6 +20,9 @@ pub trait Layout: Discriminator {
     fn check(data: &[u8]) -> Result<()>;
 }
 
+/// `load_mut` takes no exclusive borrow, so Anchor does not refuse one account passed for two
+/// mutable fields. Two mutable fields of one struct must read layouts that cannot load the same
+/// account. The test `mutable_accounts` checks each accounts struct for this.
 pub struct Validated<T> {
     view: AccountView,
     layout: PhantomData<T>,

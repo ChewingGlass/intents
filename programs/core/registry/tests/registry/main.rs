@@ -10,6 +10,7 @@ mod flows;
 mod guarded;
 mod intents;
 mod labels;
+mod mutable_accounts;
 mod orca;
 mod payment;
 mod plans;
