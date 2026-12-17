@@ -81,6 +81,9 @@ jobs:
         with:
           node-version: 24.22.1
 
+      - name: IDL refresh tests
+        run: node --test scripts/refresh-idls.test.mjs
+
       - name: Format
         working-directory: programs
         run: cargo fmt --all -- --check

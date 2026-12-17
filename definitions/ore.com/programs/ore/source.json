@@ -2,7 +2,8 @@
   "program": "oreV3EG1i9BEgiAJ8b177Z2S2rMarzak4NMv1kULvWv",
   "format": "codama",
   "fetch": {
-    "url": "https://raw.githubusercontent.com/regolith-labs/ore/0dcb5c73efff8aecffccbcdfbc04d59faafb671c/api/idl.json"
+    "url": "https://raw.githubusercontent.com/regolith-labs/ore/0dcb5c73efff8aecffccbcdfbc04d59faafb671c/api/idl.json",
+    "branch": "master"
   },
   "sha256": "7e8ac63e0aa0265dc733299a4f31bbb128bdedb773761c4fe5585bd623d05cba",
   "tree": {

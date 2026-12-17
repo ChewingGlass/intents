@@ -1,11 +1,15 @@
 // Fetches the IDL of each vendored program and updates it when its SHA-256 changed:
 //
-//     node scripts/refresh-idls.mjs [--root definitions] [--rpc https://api.mainnet-beta.solana.com]
+//     node scripts/refresh-idls.mjs [--root definitions] [--rpc <url>] [--compile]
 //
 // Each `definitions/<organization>/programs/<program>/source.json` names the origin of the
 // program's IDL in `fetch`, and each `builder.source.json` names the origin of its builder's IDL:
 //
-// - `url`: a published file, written to `upstream.json`.
+// - `url` and `branch`: a file at a commit of a GitHub repository, written to `upstream.json`. The
+//   script reads the last commit on `branch` that changed the file. When the file at that commit
+//   has other bytes, `url` moves to that commit.
+// - `url` and `pinned`: a file that stays at its commit. `pinned` says why. The script checks the
+//   SHA-256.
 // - `account` and `layout`: an onchain IDL account, read over RPC and written to `upstream.json`.
 //   The layout is `anchorIdl` or `programMetadata`.
 // - `build`: our own program, whose IDL `cargo run -p intents-idl` writes to `programs/target/idl`.
@@ -13,38 +17,84 @@
 //
 // `tree.upgrade` upgrades a Codama v1 tree, and `tree.importer` imports a legacy Anchor or Shank IDL.
 // Both write `tree.json`. A `convert` step needs `anchor idl convert`, so the script only names the
-// program. The script prints each program whose IDL changed. The fetched IDL is data: nothing runs it.
+// program. The script prints each file that it wrote. With `--compile`, it then runs
+// `intents compile` and `intents compile --check`, which fail with the resolver's refusal when a
+// program file no longer resolves. The fetched IDL is data: nothing runs it.
 
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { gunzipSync, inflateSync } from "node:zlib";
 
-const { values } = parseArgs({
-  options: {
-    root: { type: "string", default: "definitions" },
-    rpc: { type: "string", default: "https://api.mainnet-beta.solana.com" },
-  },
-});
+const RAW_ORIGIN = "https://raw.githubusercontent.com";
+
+/// The origins that a refresh reads. Tests replace the GitHub origins with a local server.
+export const ORIGINS = {
+  rpc: "https://api.mainnet-beta.solana.com",
+  githubApi: "https://api.github.com",
+  raw: RAW_ORIGIN,
+};
+
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
-const sources = readdirSync(values.root, { withFileTypes: true })
-  .filter((organization) => organization.isDirectory())
-  .map((organization) => join(values.root, organization.name, "programs"))
-  .filter((programs) => existsSync(programs))
-  .flatMap((programs) => readdirSync(programs).map((program) => join(programs, program)))
-  .flatMap((folder) => ["source.json", "builder.source.json"].map((name) => join(folder, name)))
-  .filter((path) => existsSync(path));
+function sourcePaths(root) {
+  return readdirSync(root, { withFileTypes: true })
+    .filter((organization) => organization.isDirectory())
+    .map((organization) => join(root, organization.name, "programs"))
+    .filter((programs) => existsSync(programs))
+    .flatMap((programs) => readdirSync(programs).map((program) => join(programs, program)))
+    .flatMap((folder) => ["source.json", "builder.source.json"].map((name) => join(folder, name)))
+    .filter((path) => existsSync(path));
+}
 
-async function accountData(address) {
+/// The repository, commit and path of a `raw.githubusercontent.com` URL.
+export function githubFile(url) {
+  const pattern = /^https:\/\/raw\.githubusercontent\.com\/([^/]+)\/([^/]+)\/([0-9a-f]{40})\/(.+)$/;
+  const match = url.match(pattern);
+  if (!match) throw new Error(`${url}: not a raw.githubusercontent.com URL at a commit`);
+
+  const [, owner, repository, commit, path] = match;
+  return { owner, repository, commit, path };
+}
+
+const rawUrl = (origin, file, commit) =>
+  `${origin}/${file.owner}/${file.repository}/${commit}/${file.path}`;
+
+async function fetchBytes(url, headers = {}) {
+  const response = await fetch(url, { headers });
+  if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
+  return Buffer.from(await response.arrayBuffer());
+}
+
+/// The last commit on `branch` that changed the file.
+async function lastCommit(origins, file, branch) {
+  const query = new URLSearchParams({ sha: branch, path: file.path, per_page: "1" });
+  const url = `${origins.githubApi}/repos/${file.owner}/${file.repository}/commits?${query}`;
+  const token = process.env.GITHUB_TOKEN;
+  const headers = token ? { authorization: `Bearer ${token}` } : {};
+  const [commit] = JSON.parse((await fetchBytes(url, headers)).toString("utf8"));
+  if (!commit?.sha) throw new Error(`${url}: no commit on ${branch} changes ${file.path}`);
+
+  return commit.sha;
+}
+
+/// The address that an IDL names, in the Codama, Anchor, or legacy Anchor and Shank form.
+function idlProgram(bytes) {
+  const idl = JSON.parse(bytes.toString("utf8"));
+  return idl.program?.publicKey ?? idl.address ?? idl.metadata?.address;
+}
+
+async function accountData(origins, address) {
   const body = {
     jsonrpc: "2.0",
     id: 1,
     method: "getAccountInfo",
     params: [address, { encoding: "base64" }],
   };
-  const response = await fetch(values.rpc, {
+  const response = await fetch(origins.rpc, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
@@ -66,18 +116,42 @@ function idlBytes(layout, data) {
   return decompress(stored);
 }
 
-async function fetched(source) {
-  if (source.fetch.url) {
-    const response = await fetch(source.fetch.url);
-    if (!response.ok) throw new Error(`${source.fetch.url}: HTTP ${response.status}`);
-    return Buffer.from(await response.arrayBuffer());
+/// The file of a `url` source at the commit to vendor, or `undefined` when the branch did not move.
+async function published(origins, path, source) {
+  const file = githubFile(source.fetch.url);
+
+  if (source.fetch.pinned) {
+    const bytes = await fetchBytes(rawUrl(origins.raw, file, file.commit));
+    if (sha256(bytes) !== source.sha256)
+      throw new Error(`${path}: the file at pinned commit ${file.commit} has other bytes`);
+
+    return { bytes, url: source.fetch.url };
   }
 
+  if (!source.fetch.branch) throw new Error(`${path}: a url source names a branch or pinned`);
+
+  const commit = await lastCommit(origins, file, source.fetch.branch);
+  if (commit === file.commit) return undefined;
+
+  const bytes = await fetchBytes(rawUrl(origins.raw, file, commit));
+  const named = idlProgram(bytes);
+  if (named !== source.program)
+    throw new Error(`${path}: the IDL at ${commit} names ${named}, not ${source.program}`);
+
+  return { bytes, url: rawUrl(RAW_ORIGIN, file, commit) };
+}
+
+/// The bytes to vendor, and for a `url` source the URL that names them.
+async function fetched(origins, path, source) {
+  if (source.fetch.url) return published(origins, path, source);
+
   if (source.fetch.account)
-    return idlBytes(source.fetch.layout, await accountData(source.fetch.account));
+    return {
+      bytes: idlBytes(source.fetch.layout, await accountData(origins, source.fetch.account)),
+    };
 
   const crate = basename(source.fetch.build).replaceAll("-", "_");
-  return readFileSync(join("programs/target/idl", `${crate}.json`));
+  return { bytes: readFileSync(join("programs/target/idl", `${crate}.json`)) };
 }
 
 async function tree(source, bytes) {
@@ -92,30 +166,59 @@ async function tree(source, bytes) {
   return rootNodeFromAnchor(idl);
 }
 
-const changed = [];
+function vendoredName(path, source) {
+  if (path.endsWith("builder.source.json")) return "builder.json";
+  return source.fetch.build ? "idl.json" : "upstream.json";
+}
 
-for (const path of sources) {
+/// Writes a changed IDL, its tree and its source file, and returns the paths that it wrote.
+async function refreshSource(origins, path) {
   const source = JSON.parse(readFileSync(path, "utf8"));
-  const bytes = await fetched(source);
-  if (sha256(bytes) === source.sha256) continue;
+  const found = await fetched(origins, path, source);
+  if (!found || sha256(found.bytes) === source.sha256) return [];
 
-  const folder = path.slice(0, -basename(path).length);
-  const target = path.endsWith("builder.source.json")
-    ? "builder.json"
-    : source.fetch.build
-      ? "idl.json"
-      : "upstream.json";
-  writeFileSync(join(folder, target), bytes);
-  source.sha256 = sha256(bytes);
+  const folder = dirname(path);
+  const vendored = join(folder, vendoredName(path, source));
+  writeFileSync(vendored, found.bytes);
+  source.sha256 = sha256(found.bytes);
+  if (found.url) source.fetch.url = found.url;
 
+  const treePath = join(folder, "tree.json");
   if (source.tree) {
-    const text = `${JSON.stringify(await tree(source, bytes), null, 2)}\n`;
-    writeFileSync(join(folder, "tree.json"), text);
+    const text = `${JSON.stringify(await tree(source, found.bytes), null, 2)}\n`;
+    writeFileSync(treePath, text);
     source.tree.sha256 = sha256(text);
   }
 
   writeFileSync(path, `${JSON.stringify(source, null, 2)}\n`);
-  changed.push(source.convert ? `${folder} (run ${source.convert.tool} on upstream.json)` : folder);
+  if (source.convert) console.log(`${folder}: run ${source.convert.tool} on upstream.json`);
+
+  return [path, vendored, ...(source.tree ? [treePath] : [])];
 }
 
-for (const folder of changed) console.log(`changed: ${folder}`);
+/// Refreshes each source under `root` in turn, and returns the paths that it wrote.
+export async function refresh(root, origins = ORIGINS) {
+  const written = [];
+  for (const path of sourcePaths(root)) written.push(...(await refreshSource(origins, path)));
+  return written;
+}
+
+function compile() {
+  const cli = ["run", "-q", "--locked", "-p", "intents-cli", "--"];
+  execFileSync("cargo", [...cli, "compile"], { stdio: "inherit" });
+  execFileSync("cargo", [...cli, "compile", "--check"], { stdio: "inherit" });
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const { values } = parseArgs({
+    options: {
+      root: { type: "string", default: "definitions" },
+      rpc: { type: "string", default: ORIGINS.rpc },
+      compile: { type: "boolean", default: false },
+    },
+  });
+
+  const written = await refresh(values.root, { ...ORIGINS, rpc: values.rpc });
+  for (const path of written) console.log(`changed: ${path}`);
+  if (values.compile && written.length > 0) compile();
+}

@@ -8,7 +8,7 @@
 //!
 //! Drift reads only the origin that `source.json` names. An IDL vendored from a published file has
 //! no onchain origin: an onchain IDL account of that program can be older than the program, as
-//! Pump's Anchor IDL account is.
+//! Pump's Anchor IDL account is. `scripts/refresh-idls.mjs` follows the branch of such a file.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -63,7 +63,7 @@ pub fn run(args: &DriftArgs) -> Result<Outcome, String> {
         let Some(file) = ProgramFile::read(&path, &text) else { continue };
 
         if let IdlOrigin::Published(url) = &file.origin {
-            println!("{}: vendored from {url}; drift compares only an onchain origin", path.display());
+            println!("{}: vendored from {url}; the IDL refresh follows its branch", path.display());
             continue;
         }
 

@@ -2,7 +2,8 @@
   "program": "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr",
   "format": "codama",
   "fetch": {
-    "url": "https://raw.githubusercontent.com/solana-program/memo/3f19b6535749f0d5b8b99fdce012c3f95726ab9d/idl.json"
+    "url": "https://raw.githubusercontent.com/solana-program/memo/3f19b6535749f0d5b8b99fdce012c3f95726ab9d/idl.json",
+    "pinned": "Later commits on main describe Memo4c2pN8afCj432Lb7RMVKi9PbQnnW7ewFFaV3oAH, not this program."
   },
   "sha256": "d3f10aac6889e2082015b0b8842c158dc93fab88d37a26de6df4ef2853cefffe",
   "tree": {

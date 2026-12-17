@@ -2,7 +2,8 @@
   "program": "vectorcLBXJ2TuoKuUygkEi6FWqvBnbHDEDWoYamfjV",
   "format": "codama",
   "fetch": {
-    "url": "https://raw.githubusercontent.com/blueshift-gg/vector/4a6177ecf1fe335c7172674c7c448b2b55312e51/idl.json"
+    "url": "https://raw.githubusercontent.com/blueshift-gg/vector/4a6177ecf1fe335c7172674c7c448b2b55312e51/idl.json",
+    "branch": "master"
   },
   "sha256": "c41bf7a78fc74a39e714f960ff3f9852c13de5f93d5e67736f0667ff1abefbbc",
   "tree": {

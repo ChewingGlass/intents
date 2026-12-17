@@ -2,7 +2,8 @@
   "program": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
   "format": "codama",
   "fetch": {
-    "url": "https://raw.githubusercontent.com/solana-program/associated-token-account/efac70a21530802adc55b61259469d8c309b5d09/idl.json"
+    "url": "https://raw.githubusercontent.com/solana-program/associated-token-account/efac70a21530802adc55b61259469d8c309b5d09/idl.json",
+    "branch": "main"
   },
   "sha256": "e47349065e84f1737791464c08c8984bcf97341742487a9dba941acc7a62da67",
   "tree": {

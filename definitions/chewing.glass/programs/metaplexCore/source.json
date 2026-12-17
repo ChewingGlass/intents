@@ -2,7 +2,8 @@
   "program": "CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d",
   "format": "codama",
   "fetch": {
-    "url": "https://raw.githubusercontent.com/metaplex-foundation/mpl-core/c85a8f2749db92dba69111b79916df1cf523fded/idls/mpl_core.json"
+    "url": "https://raw.githubusercontent.com/metaplex-foundation/mpl-core/c85a8f2749db92dba69111b79916df1cf523fded/idls/mpl_core.json",
+    "branch": "main"
   },
   "sha256": "ba75e3dbc1c332f63ddfd0ad4224590c725559679c5aa84eb8c43b6067bd3471",
   "tree": {

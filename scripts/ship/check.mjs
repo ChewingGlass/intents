@@ -1,5 +1,5 @@
 // The checks before a deploy: format, Clippy and tests of both Cargo workspaces, the definitions
-// lint, and each TypeScript package's typecheck, Biome and tests. `changed` runs only what the diff
+// lint, the tests of the IDL refresh, and each TypeScript package's typecheck, Biome and tests. `changed` runs only what the diff
 // against `origin/main` touches.
 //
 // Each workspace runs its Cargo tasks in a chain, because they share one build lock. The programs'
@@ -11,6 +11,11 @@ import { join } from "node:path";
 import { cargoGraph, cargoTouched, changedFiles, pnpmGraph, pnpmTouched } from "./changed.mjs";
 
 const PNPM_CHECKS = ["typecheck", "lint", "test"];
+
+const REFRESH_TEST = {
+  name: "refresh-idls test",
+  command: ["node", "--test", "scripts/refresh-idls.test.mjs"],
+};
 
 /// `-p` flags for `members`, or the whole workspace when `members` is `undefined`.
 const packageFlags = (members) =>
@@ -143,6 +148,7 @@ export function checkPlan({ repo, changed }) {
       scope: ["every package of both Cargo workspaces and of the pnpm workspace"],
       tasks: [
         ...intentsTasks(repo, undefined),
+        { ...REFRESH_TEST, cwd: repo },
         ...programTasks(repo, undefined, undefined, programsGraph),
         ...pnpmTasks(repo, npm, undefined),
       ],
@@ -164,6 +170,9 @@ export function checkPlan({ repo, changed }) {
     ],
     tasks: [
       ...intentsTasks(repo, intentsTouched.members),
+      ...(files.some((file) => file.startsWith("scripts/refresh-idls"))
+        ? [{ ...REFRESH_TEST, cwd: repo }]
+        : []),
       ...programTasks(repo, programsTouched.members, programsTouched.libraries, programsGraph),
       ...pnpmTasks(repo, npm, npmTouched),
     ],

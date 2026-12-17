@@ -1,8 +1,9 @@
 name: Definitions refresh
 
-# Fetches each vendored IDL, and builds the IDL of each of our programs, once a day. A changed IDL
-# opens a pull request with the new IDL, the snapshots that `intents compile` writes from it, and
-# the `intents init` stubs of new instructions. When the program files no longer resolve, the job fails, and the log names the keys.
+# Fetches each vendored IDL, and builds the IDL of each of our programs, once a day. A file vendored
+# from GitHub follows the branch that its source.json names. A changed IDL opens a pull request
+# with the new IDL, its new commit, and the snapshots that `intents compile` writes from it. When
+# the program files no longer resolve, the job fails, and the log shows the resolver's refusal.
 
 permissions:
   contents: write
@@ -36,13 +37,14 @@ jobs:
       - name: Build the IDLs of our programs
         run: cd programs && cargo run -q -p intents-idl
 
-      - name: Fetch the IDLs
+      # An explicit bash runs with pipefail, so a failed compile fails the step through `tee`.
+      - name: Fetch the IDLs and compile the definitions
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           npm install --no-save --ignore-scripts @codama/upgrade@2.0.0-rc.1 @codama/nodes-from-anchor@2.0.0-rc.1
-          node scripts/refresh-idls.mjs | tee changed.txt
-
-      - name: Compile the definitions
-        run: cargo run -q -p intents-cli -- compile
+          node scripts/refresh-idls.mjs --compile | tee changed.txt
 
       - name: Open a pull request
         env:

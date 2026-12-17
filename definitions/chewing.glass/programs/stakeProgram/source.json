@@ -2,7 +2,8 @@
   "program": "Stake11111111111111111111111111111111111111",
   "format": "codama",
   "fetch": {
-    "url": "https://raw.githubusercontent.com/solana-program/stake/5df06a81c8d4021def9f7771edd350aad8d51269/idl.json"
+    "url": "https://raw.githubusercontent.com/solana-program/stake/5df06a81c8d4021def9f7771edd350aad8d51269/idl.json",
+    "branch": "main"
   },
   "sha256": "ac2df8529faed628da7b8c4cd7c6d224cd8797ab7f54d446a189e8290276afad",
   "tree": {
