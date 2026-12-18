@@ -1,10 +1,9 @@
 //! `GET /v1/wallets/{address}/history`: the wallet's landed transactions, newest first, with the
-//! text that the owner signed for each intent. A transaction carries its intents in its registry
-//! calls: a top-level `begin_intent`, or a `begin_inner_intent` that a program makes by CPI, which
-//! RPC lists among the inner instructions. A transaction from before these calls holds the legacy calls
-//! that `intents_planner::LEGACY_REGISTRY_CALLS` names, such as `authorize_intent`. The
-//! registry keeps every published version, so each intent renders from the exact documents that it
-//! names. A call that holds no labels, such as a Squads stored
+//! text that the owner signed for each intent. A transaction carries its intents in the steps of
+//! its registry `execute`: a top-level one, or one that a program makes by CPI, such as a Vector
+//! `Passthrough`, which RPC lists among the inner instructions. The registry keeps every published
+//! version, so each intent renders from the exact documents that it names. A call that holds no
+//! labels, such as a Squads stored
 //! check, prints the labels of the call in its transaction whose output intent holds its intent. A
 //! transaction with no registry call is `other`.
 //!
@@ -31,7 +30,6 @@ use intents_client::json::from_base58;
 use intents_planner::{LandedCall, Name};
 use intents_registry_client::find_program_address;
 
-use intents_spec::registry::vector_flow::BEGIN_FLOW_STEP;
 use intents_spec::Address;
 
 use crate::{Service, ServiceError};
@@ -220,14 +218,23 @@ impl Landed<'_> {
         calls
             .iter()
             .zip(signed_by_wallet(calls, programs, wallet))
-            .filter_map(|(call, signed)| {
-                LandedCall::parse(&call.data, &call.accounts)
-                    .map(|parsed| parsed.map(|call| IntentCall { call, by_verifier: landed && signed }))
-                    .map_err(|error| error.to_string())
-                    .transpose()
+            .flat_map(|(call, signed)| match LandedCall::parse(&call.data, &call.accounts) {
+                Ok(steps) => steps.into_iter().map(|step| Ok(intent_call(step, landed && signed))).collect(),
+                Err(error) => vec![Err(error.to_string())],
             })
             .collect()
     }
+}
+
+/// A step that a text verifier covered states its rent in the text's own `Rent:` line, so its part
+/// has none.
+fn intent_call(step: LandedCall<'_>, by_verifier: bool) -> IntentCall<'_> {
+    let call = match by_verifier {
+        true => step.without_rent(),
+        false => step,
+    };
+
+    IntentCall { call, by_verifier }
 }
 
 /// The first byte of a text verifier's `Verify` data.
@@ -240,14 +247,18 @@ enum Cover {
     OwnVerify,
     /// The `Verify` of a text verifier, for another wallet.
     OtherVerify,
-    /// A later step of a flow, which the first step's `Verify` covers.
-    FlowStep,
+    /// A Vector `Passthrough`, which the `Verify` before it covers.
+    Passthrough,
     Uncovered,
 }
 
 /// The `Verify` account that names the Vector wallet. A verifier checks the wallet's signature over
 /// the text of the intents that it passes to the registry, and the transaction fails when the check fails.
 fn cover(call: &ProgramCall, programs: &VectorPrograms, wallet: &Address) -> Cover {
+    if call.program == programs.core {
+        return Cover::Passthrough;
+    }
+
     if ![programs.ed25519, programs.mldsa44].contains(&call.program) {
         return Cover::Uncovered;
     }
@@ -257,7 +268,6 @@ fn cover(call: &ProgramCall, programs: &VectorPrograms, wallet: &Address) -> Cov
             Cover::OwnVerify
         }
         Some(&VERIFY_TAG) => Cover::OtherVerify,
-        Some(&BEGIN_FLOW_STEP) => Cover::FlowStep,
         Some(_) | None => Cover::Uncovered,
     }
 }
@@ -268,10 +278,10 @@ fn is_wallet(vector: &Address, wallet: &Address, programs: &VectorPrograms) -> b
     vector == wallet || find_program_address(&[&vector.0], &programs.core).is_ok_and(|system| &system == wallet)
 }
 
-/// For each registry call, whether the signature of `wallet` covers it. A flow step takes the result
-/// of the last `Verify` before it, because the first step's `Verify` carries the signature of the flow.
+/// For each registry call, whether the signature of `wallet` covers it. The `execute` of a
+/// `Passthrough` takes the result of the last `Verify` before it, whose check rendered its text.
 fn signed_by_wallet(calls: &[landed::RegistryCall], programs: &VectorPrograms, wallet: &Address) -> Vec<bool> {
-    let mut first_step_signed = false;
+    let mut verify_signed = false;
 
     calls
         .iter()
@@ -279,12 +289,12 @@ fn signed_by_wallet(calls: &[landed::RegistryCall], programs: &VectorPrograms, w
             let covered = call.parent.as_ref().map_or(Cover::Uncovered, |parent| cover(parent, programs, wallet));
 
             match covered {
-                Cover::OwnVerify => first_step_signed = true,
-                Cover::OtherVerify => first_step_signed = false,
-                Cover::FlowStep | Cover::Uncovered => {}
+                Cover::OwnVerify => verify_signed = true,
+                Cover::OtherVerify => verify_signed = false,
+                Cover::Passthrough | Cover::Uncovered => {}
             }
 
-            covered != Cover::Uncovered && first_step_signed
+            covered != Cover::Uncovered && verify_signed
         })
         .collect()
 }

@@ -9,20 +9,20 @@ use solana_signature::Signature;
 use intents_chain::{Freshness, RecentBlockhash};
 use intents_check_call::relay_payer::RELAY_BUDGET;
 use intents_check_call::vector::{
-    bind_message, derive_wallet, initialize_steps, GuardAccounts, MessageAge, SignatureSlot, VectorCall,
-    VectorPrograms, VectorTerms, VectorWallet, CLOCK_SKEW_SECONDS,
+    bind_message, derive_wallet, initialize_steps, CallError, GuardAccounts, MessageAge, SignatureSlot, VectorPrograms,
+    VectorTerms, VectorTransaction, VectorWallet, CLOCK_SKEW_SECONDS,
 };
 use intents_client::json::{base58, base64, from_base58};
 use intents_client::message::{LookupTable, MessageVersion, WireMessage};
 use intents_engine::Rent;
 use intents_owner_schemes::ml_dsa_44::verify_public_key;
-use intents_planner::{with_decimals, Budget, Instruction, Transaction};
+use intents_planner::{with_decimals, Budget, Instruction, Plan, Transaction};
 use intents_registry_client::find_program_address;
 use intents_spec::registry::scope::Scope;
 use intents_spec::registry::vector_identity::{VectorIdentityTail, VectorScope};
 use intents_spec::{Address, REGISTRY_PROGRAM};
 
-use crate::planning::{lookup_tables, planned_until, rent_cap, Planned, Planning};
+use crate::planning::{lookup_tables, planned_until, rent_cap, PlanTerms, Planned, Planning};
 use crate::requests::plan::{JsonInteger, PlanOptions, PlanRequest};
 use crate::{Service, ServiceError};
 
@@ -98,9 +98,9 @@ pub(crate) async fn create(service: &Service, request: Create) -> Result<Value, 
             let policy = scope_policy(service, scope_address, ScopeKind::Shared, wallet.system).await?;
 
             policy
-                .guard
-                .map(|guard| super::setup::guard_registration(payer, scope_address, wallet.system, guard))
+                .guards
                 .into_iter()
+                .map(|guard| super::setup::guard_registration(payer, policy.governing, wallet.system, guard))
                 .collect()
         }
     };
@@ -206,15 +206,12 @@ pub(crate) async fn prepare(service: &Service, request: Prepare) -> Result<Value
     }
     let setup = migration_setup(service, &wallet, &plan).await?;
     let now = chain_time(service).await?;
-    let steps = planned_steps(service, &plan, now).await?;
-    let plans: Vec<_> = steps.iter().map(|step| step.plan.clone()).collect();
+    let issued_at = now.saturating_sub(CLOCK_SKEW_SECONDS);
+    let plan_terms =
+        PlanTerms { expires_at: None, principal: Some(wallet.addresses.system), issued_at, relay_fee: relay };
+    let planned = planned_text(service, &plan, plan_terms, now).await?.plan;
     if let RentPayer::System(system) = rent {
-        let cap = steps.iter().try_fold(0_u64, |total, step| {
-            let cap = rent_cap(&step.plan.transaction)?;
-
-            total.checked_add(cap).ok_or_else(|| refused("the rent caps overflow"))
-        })?;
-        require_rent_funds(service, &system, cap, relay).await?;
+        require_rent_funds(service, &system, rent_cap(&planned.transaction)?, relay).await?;
     }
 
     let signature_writer = request.signature_writer.as_deref().map(address).transpose()?;
@@ -228,24 +225,22 @@ pub(crate) async fn prepare(service: &Service, request: Prepare) -> Result<Value
     }
 
     let mut terms = VectorTerms {
-        core: programs.core,
-        wallet,
-        signature: SignatureSlot::Inline,
         cluster: service.cluster,
-        issued_at: now.saturating_sub(CLOCK_SKEW_SECONDS),
+        signature: SignatureSlot::Inline,
+        issued_at,
         now,
         maximum_age: settings.maximum_age,
-        relay,
-        guard: settings.guard,
+        relay_fee: relay,
+        lane: None,
     };
-    let mut call = VectorCall::from_plans(&plans, &terms).map_err(refused)?;
+    let mut call = vector_transaction(&planned, &wallet, &terms).map_err(refused)?;
     if scheme == Scheme::MlDsa44 {
         let sized = submitted_transaction(&call.transaction, request.relay, &setup.instructions);
         if !holds_inline_signature(&sized, !tables.is_empty())? {
             let relay_payer = request.relay.then(|| relay_quote(service)).transpose()?.map(|quote| quote.payer);
             let writer = buffer_writer(relay_payer, signature_writer, call.transaction.fee_payer)?;
             terms.signature = SignatureSlot::Buffer { writer };
-            call = VectorCall::from_plans(&plans, &terms).map_err(refused)?;
+            call = vector_transaction(&planned, &wallet, &terms).map_err(refused)?;
         }
     }
 
@@ -254,8 +249,7 @@ pub(crate) async fn prepare(service: &Service, request: Prepare) -> Result<Value
     // The unsigned transaction that a wallet reviews the text against. A zero blockhash cannot land.
     let unsigned =
         WireMessage::compile(&call.transaction, intents_client::Blockhash::default(), MessageVersion::V1, &[])?;
-    let shown: Vec<Value> =
-        plans.iter().flat_map(|plan| &plan.intents).map(intents_client::json::intent_json).collect();
+    let shown: Vec<Value> = planned.intents.iter().map(intents_client::json::intent_json).collect();
     let list = |name: &str| {
         Value::Array(
             shown.iter().filter_map(|intent| intent.get(name)).filter_map(Value::as_array).flatten().cloned().collect(),
@@ -272,7 +266,7 @@ pub(crate) async fn prepare(service: &Service, request: Prepare) -> Result<Value
         "guarantees": list("guarantees"),
         "keptOutputs": list("keptOutputs"),
         "preview": preview,
-        "text": call.text,
+        "text": call.text.signed,
         "message": base64(unsigned.bytes()),
         "scheme": scheme,
         "signer": scheme.key_text(&call.key),
@@ -295,23 +289,32 @@ pub(crate) async fn prepare(service: &Service, request: Prepare) -> Result<Value
     Ok(answer)
 }
 
-/// The checked plan of each intent of the request. One text approves them together as an atomic flow.
-/// Plans each intent as its own step. Every step expires at one time, because the flow's text shows
-/// one validity window.
-async fn planned_steps(service: &Service, plan: &PlanRequest, now: u64) -> Result<Vec<Planned>, ServiceError> {
+/// The checked plan of every intent of the request, as one `execute` that one text approves.
+async fn planned_text(
+    service: &Service,
+    plan: &PlanRequest,
+    terms: PlanTerms,
+    now: u64,
+) -> Result<Planned, ServiceError> {
     let lifetime = plan.options.as_ref().and_then(|options| options.valid_for_seconds.as_ref());
     let expires_at = lifetime.map(JsonInteger::number).transpose()?.and_then(|seconds| now.checked_add(seconds));
-    let mut steps = Vec::new();
-    for intent in &plan.intents {
-        let step = PlanRequest { intents: vec![intent.clone()], ..plan.clone() };
-        let Planning::Planned(planned) = planned_until(service, &step, None, expires_at).await? else {
-            return Err(refused("a wallet preview needs a checked plan"));
-        };
-
-        steps.push(*planned);
+    match planned_until(service, plan, None, PlanTerms { expires_at, ..terms }).await? {
+        Planning::Planned(planned) => Ok(*planned),
+        Planning::Build(_) => Err(refused("a wallet preview needs a checked plan")),
     }
+}
 
-    Ok(steps)
+/// The plan as a Vector transaction: a `runs: direct` intent as its built instructions, and any
+/// other plan as its `execute`.
+fn vector_transaction(
+    plan: &Plan,
+    wallet: &VectorWallet<'_>,
+    terms: &VectorTerms,
+) -> Result<VectorTransaction, CallError> {
+    match plan.intents.iter().any(|intent| intent.direct.is_some()) {
+        true => VectorTransaction::direct(plan, wallet, terms),
+        false => VectorTransaction::execute(plan, wallet, terms),
+    }
 }
 
 pub(crate) async fn submit(service: &Service, request: Submit) -> Result<Value, ServiceError> {
@@ -653,7 +656,7 @@ fn refuse_priority_fee(options: &PlanOptions) -> Result<(), ServiceError> {
 }
 
 /// The Unix time of the Clock sysvar, which the program that checks a text's window reads.
-async fn chain_time(service: &Service) -> Result<u64, ServiceError> {
+pub(super) async fn chain_time(service: &Service) -> Result<u64, ServiceError> {
     let clock =
         Address(solana_address::Address::from_str_const("SysvarC1ock11111111111111111111111111111111").to_bytes());
     let accounts = service.chain.accounts(&[clock], Freshness::Live).await?;
@@ -682,26 +685,34 @@ pub(super) async fn account(service: &Service, address: &Address) -> Result<inte
         .ok_or_else(|| refused("the on-chain account does not exist"))
 }
 
-struct ScopePolicy {
-    maximum_age: MessageAge,
-    guard: Option<GuardAccounts>,
+/// The settings of the scope that governs a wallet: its own scope, or the scope that it follows.
+pub(super) struct ScopePolicy {
+    pub(super) governing: Address,
+    pub(super) maximum_age: MessageAge,
+    guards: Vec<GuardAccounts>,
 }
 
-async fn scope_policy(
+pub(super) async fn scope_policy(
     service: &Service,
     address: Address,
     kind: ScopeKind,
     system: Address,
 ) -> Result<ScopePolicy, ServiceError> {
-    let scope = scope_account(service, &address, kind).await?;
-    let scope = Scope::parse(&scope.data).map_err(|error| refused(error.to_string()))?;
+    let own = scope_account(service, &address, kind).await?;
+    let follows = Scope::parse(&own.data).map_err(|error| refused(error.to_string()))?.header.follows();
+    let governing = follows.unwrap_or(address);
+    let account = match follows {
+        Some(followed) => scope_account(service, &followed, ScopeKind::Shared).await?,
+        None => own,
+    };
+    let scope = Scope::parse(&account.data).map_err(|error| refused(error.to_string()))?;
     let maximum_age =
         MessageAge::try_from(scope.header.maximum_age.get()).map_err(|error| refused(error.to_string()))?;
     let guards = scope.header.guards().map_err(|error| refused(error.to_string()))?;
-    let guard =
-        guards.first().map(|guard| GuardAccounts::derive(*guard, &address, &system)).transpose().map_err(refused)?;
+    let guards: Result<Vec<_>, _> =
+        guards.iter().map(|guard| GuardAccounts::derive(*guard, &governing, &system)).collect();
 
-    Ok(ScopePolicy { maximum_age, guard })
+    Ok(ScopePolicy { governing, maximum_age, guards: guards.map_err(refused)? })
 }
 
 /// The registry account of a scope, or the reason it is not one.
@@ -796,18 +807,15 @@ async fn migration_setup(
         }
         VectorScope::Shared(_) => {
             let policy = scope_policy(service, scope, ScopeKind::Shared, system).await?;
-            let Some(guard) = policy.guard else { return Ok(MigrationSetup::default()) };
-            let counter =
-                service.chain.accounts(&[guard.counter], Freshness::Uncached).await?.into_iter().next().flatten();
-            if counter.is_some() {
-                return Ok(MigrationSetup::default());
-            }
+            let counters: Vec<Address> = policy.guards.iter().map(|guard| guard.counter).collect();
+            let held = service.chain.accounts(&counters, Freshness::Uncached).await?;
+            let missing = policy.guards.iter().zip(held).filter(|(_, held)| held.is_none());
+            let instructions: Vec<Instruction> = missing
+                .map(|(guard, _)| super::setup::guard_registration(payer, policy.governing, system, *guard))
+                .collect();
+            let guard_counter = !instructions.is_empty();
 
-            Ok(MigrationSetup {
-                instructions: vec![super::setup::guard_registration(payer, scope, system, guard)],
-                own_scope: false,
-                guard_counter: true,
-            })
+            Ok(MigrationSetup { instructions, own_scope: false, guard_counter })
         }
     }
 }

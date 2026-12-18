@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use intents_check_call::vector::VectorCall;
+use intents_check_call::vector::VectorTransaction;
 use intents_planner::Instruction;
 use intents_spec::Address;
 
@@ -41,7 +41,7 @@ pub(super) struct MigrationTarget {
 
 #[derive(Clone)]
 pub(super) struct Pending {
-    pub call: VectorCall,
+    pub call: VectorTransaction,
     pub relay: bool,
     pub verifier: Address,
     pub vector: Address,

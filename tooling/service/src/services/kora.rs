@@ -419,13 +419,14 @@ mod tests {
     #[test]
     fn the_payment_uses_the_actual_source_and_recipient() {
         let wallet = relay().wallet().unwrap();
-        let mut transaction = relay().transaction().unwrap();
+        let direct = || relay().transaction_with(transfer(wallet, Address([3; 32]), 1)).unwrap();
+        let mut transaction = direct();
         let passthrough = transaction.instructions.last_mut().unwrap();
         let recipient = passthrough.accounts.iter_mut().rev().find(|meta| meta.address == PAYER).unwrap();
         recipient.address = Address([8; 32]);
         assert_eq!(refusal(&transaction), Some("wrong Vector relay payment".to_owned()));
 
-        let mut transaction = relay().transaction().unwrap();
+        let mut transaction = direct();
         let passthrough = transaction.instructions.last_mut().unwrap();
         let source = passthrough.accounts.iter_mut().rev().find(|meta| meta.address == wallet).unwrap();
         source.address = Address([8; 32]);
@@ -509,7 +510,7 @@ mod tests {
     fn refuses_another_fee_payer() {
         let transaction = Transaction { fee_payer: Address([8; 32]), ..relay().transaction().unwrap() };
 
-        assert_eq!(refusal(&transaction), Some("Kora must sign first, as the fee payer".to_owned()));
+        assert_eq!(refusal(&transaction), Some("the relayer is not the fee payer".to_owned()));
     }
 
     /// A `Verify` of `verifier` whose buffer slot names `slot`.

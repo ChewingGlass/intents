@@ -1,5 +1,5 @@
 use super::execution::{plan, Answered};
-use super::inputs::{Evidence, PlannerInputs};
+use super::inputs::{Evidence, PlanTerms, PlannerInputs};
 use super::references::references;
 use crate::registry::{catalog, Registry};
 use crate::requests::plan::PlanRequest as ApiPlanRequest;
@@ -155,16 +155,15 @@ pub(super) async fn planned(
     request: &ApiPlanRequest,
     answer: Option<RemoteAnswer>,
 ) -> Result<Planning, ServiceError> {
-    planned_until(service, request, answer, None).await
+    planned_until(service, request, answer, PlanTerms::default()).await
 }
 
-/// As [`planned`]. A set `expires_at` is the Clock time after which the plan cannot land, so that
-/// the steps of one signed text expire together.
+/// As [`planned`], with the terms that a signed text states beside its intents.
 pub(crate) async fn planned_until(
     service: &Service,
     request: &ApiPlanRequest,
     answer: Option<RemoteAnswer>,
-    expires_at: Option<u64>,
+    terms: PlanTerms,
 ) -> Result<Planning, ServiceError> {
     let display_lists = request.display_lists.clone();
     let mut request = request.value()?;
@@ -180,12 +179,8 @@ pub(crate) async fn planned_until(
     let evidence = Evidence::compile(&catalog, &output_intents)?;
     let output_intents = evidence.output_intents();
     let display_names = crate::labels::display_names(service, &display_lists).await?;
-    let inputs = PlannerInputs {
-        compiled: &compiled,
-        output_intents: &output_intents,
-        display_names: &display_names,
-        expires_at,
-    };
+    let inputs =
+        PlannerInputs { compiled: &compiled, output_intents: &output_intents, display_names: &display_names, terms };
     let plan_request = inputs.request();
 
     Ok(match plan(service, &plan_request, answer).await? {

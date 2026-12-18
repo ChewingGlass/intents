@@ -95,7 +95,7 @@ impl RelayFixture {
         let instructions = vec![
             Instruction { program: verifier, accounts: vec![readonly(VECTOR)], data: [&[0][..], &head].concat() },
             Instruction { program: self.programs.core, accounts: vec![writable(VECTOR)], data: vec![0] },
-            passthrough(self.programs.core, calls)?,
+            passthrough(self.programs.core, self.wallet()?, calls)?,
         ];
 
         Ok(Transaction { fee_payer: self.payer, instructions, budget: RELAY_BUDGET, priority_fee_lamports: 0 })
@@ -110,8 +110,9 @@ pub fn transfer(from: Address, to: Address, lamports: u64) -> Instruction {
     }
 }
 
-/// A Passthrough of `calls` that the Vector account makes as its system wallet.
-fn passthrough(core: Address, calls: &[Instruction]) -> Result<Instruction, &'static str> {
+/// A Passthrough of `calls` that the Vector account makes as its system wallet `wallet`, which
+/// signs by seeds.
+fn passthrough(core: Address, wallet: Address, calls: &[Instruction]) -> Result<Instruction, &'static str> {
     let count = u8::try_from(calls.len()).map_err(|_| "too many calls")?;
     let encoded = calls
         .iter()
@@ -122,8 +123,13 @@ fn passthrough(core: Address, calls: &[Instruction]) -> Result<Instruction, &'st
             Ok([&[accounts][..], &len.to_le_bytes(), &call.data].concat())
         })
         .collect::<Result<Vec<_>, &'static str>>()?;
-    let call_accounts =
-        calls.iter().flat_map(|call| core::iter::once(readonly(call.program)).chain(call.accounts.iter().copied()));
+    let unsigned = |meta: &AccountMeta| AccountMeta {
+        role: AccountRole::new(meta.role.writable(), meta.role.signer() && meta.address != wallet),
+        ..*meta
+    };
+    let call_accounts = calls
+        .iter()
+        .flat_map(|call| core::iter::once(readonly(call.program)).chain(call.accounts.iter().map(unsigned)));
 
     Ok(Instruction {
         program: core,

@@ -1,8 +1,8 @@
 //! The cancel of a Vector wallet's unsent texts. A cancel moves the main nonce, which stops every
 //! unsent text, or one lane's nonce. `submit` finishes it as it finishes an intent. A relayed cancel
-//! pays the relay fee from the system wallet inside the signed text. The verifier admits it only
-//! under an editable own scope with no guard while it runs, so the service checks that first. An
-//! unpaid cancel has no such condition, and its fee payer signs and pays.
+//! pays the relay fee from the system wallet through an `execute` with no step, which the registry
+//! checks and the scope's guards count. The verifier admits it only while it runs. An unpaid cancel
+//! has no such condition, and its fee payer signs and pays.
 
 use std::time::Instant;
 
@@ -12,18 +12,19 @@ use serde_json::{json, Value};
 use intents_chain::Freshness;
 use intents_check_call::relay_payer::RELAY_BUDGET;
 use intents_check_call::vector::{
-    pause_address, verifier_paused, SignatureSlot, VectorCall, VectorCancel, VectorLane, VectorPrograms, VectorWallet,
+    pause_address, verifier_paused, CancelPayment, SignatureSlot, VectorLane, VectorPrograms, VectorTerms,
+    VectorTransaction, VectorWallet, CLOCK_SKEW_SECONDS,
 };
 use intents_client::json::{base58, base64};
 use intents_client::message::{MessageVersion, WireMessage};
-use intents_planner::Account;
-use intents_spec::registry::scope::{Scope, ScopeLock};
-use intents_spec::registry::vector_identity::VectorScope;
+use intents_planner::{fee_only_execute, Account, AccountMap, FeeOnlyWindow, Instruction};
 use intents_spec::Address;
 
 use crate::{Service, ServiceError};
 
-use super::execution::{account, address, relay_quote, require_rent_funds, scope_account, scope_address, ScopeKind};
+use super::execution::{
+    account, address, chain_time, relay_quote, require_rent_funds, scope_address, scope_policy, ScopeKind,
+};
 use super::refused;
 use super::scheme::Scheme;
 use super::slot::holds_inline_signature;
@@ -59,20 +60,24 @@ pub(crate) async fn cancel(service: &Service, request: Cancel) -> Result<Value, 
         false => None,
     };
     let fee_payer = match (&relay, request.payer.as_deref()) {
-        (Some(quote), _) => quote.payer,
+        (Some(relay), _) => relay.payer,
         (None, Some(payer)) => address(payer)?,
         (None, None) => return Err(refused("an unpaid cancel needs a fee payer")),
     };
-    let mut cancel = VectorCancel {
-        core: programs.core,
-        wallet,
-        signature: SignatureSlot::Inline,
-        cluster: service.cluster,
-        lane,
-        fee_payer,
-        relay: relay.as_ref().map(|quote| quote.amount),
+    let payment = match &relay {
+        Some(relay) => CancelPayment::Relayed(&relay.execute),
+        None => CancelPayment::FeePayer(fee_payer),
     };
-    let mut call = VectorCall::cancel(&cancel).map_err(refused)?;
+    let mut terms = VectorTerms {
+        cluster: service.cluster,
+        signature: SignatureSlot::Inline,
+        issued_at: relay.as_ref().map_or(0, |relay| relay.issued_at),
+        now: relay.as_ref().map_or(0, |relay| relay.issued_at),
+        maximum_age: intents_check_call::vector::MessageAge::DEFAULT,
+        relay_fee: relay.as_ref().map(|relay| relay.amount),
+        lane,
+    };
+    let mut call = VectorTransaction::cancel(&wallet, &terms, payment).map_err(refused)?;
     if scheme == Scheme::MlDsa44 {
         let mut sized = call.transaction.clone();
         if relay.is_some() {
@@ -84,8 +89,8 @@ pub(crate) async fn cancel(service: &Service, request: Cancel) -> Result<Value, 
                 return Err(refused("the cancel does not hold the ML-DSA-44 signature; send an unpaid cancel"));
             }
 
-            cancel.signature = SignatureSlot::Buffer { writer: fee_payer };
-            call = VectorCall::cancel(&cancel).map_err(refused)?;
+            terms.signature = SignatureSlot::Buffer { writer: fee_payer };
+            call = VectorTransaction::cancel(&wallet, &terms, payment).map_err(refused)?;
         }
     }
 
@@ -94,7 +99,7 @@ pub(crate) async fn cancel(service: &Service, request: Cancel) -> Result<Value, 
     let preview = base58(&intents_client::fresh_address());
     let answer = json!({
         "preview": preview,
-        "text": call.text,
+        "text": call.text.signed,
         "message": base64(unsigned.bytes()),
         "scheme": scheme,
         "signer": scheme.key_text(&call.key),
@@ -143,13 +148,21 @@ pub(super) fn read_lane(
     }
 }
 
-/// The relay's quote, when the wallet's scope and verifier admit a relayed cancel. The refusal names
+/// The relay's quote and the `execute` that pays it.
+struct RelayedCancel {
+    payer: Address,
+    amount: core::num::NonZeroU64,
+    issued_at: u64,
+    execute: Instruction,
+}
+
+/// The relay's quote and its `execute`, when the verifier admits a relayed cancel. The refusal names
 /// the unpaid cancel, which has no such condition.
 async fn relayed_cancel(
     service: &Service,
     wallet: &VectorWallet<'_>,
     requested_payer: Option<&str>,
-) -> Result<super::execution::RelayQuote, ServiceError> {
+) -> Result<RelayedCancel, ServiceError> {
     let quote = relay_quote(service)?;
     if let Some(payer) = requested_payer {
         if address(payer)? != quote.payer {
@@ -158,24 +171,24 @@ async fn relayed_cancel(
     }
 
     let unpaid = |reason: &str| refused(format!("{reason}; send an unpaid cancel"));
-    if !matches!(wallet.tail.scope, VectorScope::Own) {
-        return Err(unpaid("a relayed cancel needs the wallet's own scope"));
-    }
-
-    let system = wallet.addresses.system;
-    let scope = scope_account(service, &scope_address(&wallet.tail.scope, &system)?, ScopeKind::Own).await?;
-    let scope = Scope::parse(&scope.data).map_err(|error| refused(error.to_string()))?;
-    let guarded = !scope.header.guards().map_err(|error| refused(error.to_string()))?.is_empty();
-    if guarded || !matches!(scope.header.lock(), Ok(ScopeLock::Editable)) {
-        return Err(unpaid("a relayed cancel needs an editable scope with no guard"));
-    }
-
     let pause = account(service, &pause_address(&wallet.verifier).map_err(refused)?).await?;
     if verifier_paused(&pause.data) != Some(false) {
         return Err(unpaid("the verifier is paused"));
     }
 
+    let system = wallet.addresses.system;
     require_rent_funds(service, &system, 0, Some(quote.amount)).await?;
 
-    Ok(quote)
+    let own = scope_address(&wallet.tail.scope, &system)?;
+    let policy = scope_policy(service, own, ScopeKind::Own, system).await?;
+    let scopes: Vec<Address> = [own].into_iter().chain((policy.governing != own).then_some(policy.governing)).collect();
+    let mut chain = AccountMap::default();
+    chain.insert_fetched(&scopes, service.chain.accounts(&scopes, Freshness::Uncached).await?);
+    let issued_at = chain_time(service).await?.saturating_sub(CLOCK_SKEW_SECONDS);
+    let expires_at = issued_at.saturating_add(u64::from(policy.maximum_age.seconds()));
+    let window = FeeOnlyWindow { issued_at, expires_at };
+    let execute = fee_only_execute(&quote.payer, &system, quote.amount, window, &chain);
+    let execute = execute.map_err(|error| refused(error.to_string()))?;
+
+    Ok(RelayedCancel { payer: quote.payer, amount: quote.amount, issued_at, execute })
 }

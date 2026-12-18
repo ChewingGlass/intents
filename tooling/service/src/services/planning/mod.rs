@@ -6,6 +6,7 @@ mod references;
 mod step;
 mod verification;
 
+pub(crate) use inputs::PlanTerms;
 pub(crate) use proposal_rent::{proposal_rent, rent_cap};
 pub(crate) use step::{check_request, prepare, Prepared, StepContext, StepInput};
 pub(crate) use step::{planned_until, Planned, Planning};

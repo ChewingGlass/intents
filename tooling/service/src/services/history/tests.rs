@@ -27,10 +27,7 @@ use intents_spec::chain::cluster::Cluster;
 use intents_spec::Address;
 
 use super::landed::{LandedRead, ProgramCall, RegistryCall};
-use super::render::{
-    as_signed, intent_json, legacy_if_signed, page_calls, Era, EraRendered, IntentCall, PageCall, SignedText,
-    MAX_RENDER_ROUNDS,
-};
+use super::render::{as_signed, intent_json, labels_covered, page_calls, IntentCall, PageCall, MAX_RENDER_ROUNDS};
 use super::{failure_reason, signed_by_wallet, PageQuery, MAX_PAGE};
 
 const TRANSFER_IN: &str = include_str!("fixtures/transfer-in.json");
@@ -70,10 +67,10 @@ fn vector_calls(read: &LandedRead) -> Vec<Result<IntentCall<'_>, String>> {
     read.calls
         .iter()
         .zip(signed)
-        .filter_map(|(registry, by_verifier)| {
-            let call = LandedCall::parse(&registry.data, &registry.accounts).unwrap()?;
+        .flat_map(|(registry, by_verifier)| {
+            let steps = LandedCall::parse(&registry.data, &registry.accounts).unwrap();
 
-            Some(Ok(IntentCall { call, by_verifier }))
+            steps.into_iter().map(move |call| Ok(IntentCall { call, by_verifier }))
         })
         .collect()
 }
@@ -92,7 +89,6 @@ fn recorded_account(recorded: &Value) -> Option<Account> {
 /// accounts that it read.
 struct Recorded {
     rendered: RenderedCall,
-    era: Era,
     accounts: AccountMap,
 }
 
@@ -102,11 +98,7 @@ fn recorded(call: &LandedCall<'_>) -> Recorded {
 
     for _ in 0..=MAX_RENDER_ROUNDS {
         match render_landed_call(call, &accounts, &[]).unwrap() {
-            LandedCallStep::Done(rendered) => {
-                let EraRendered { rendered, era } = legacy_if_signed(call, *rendered, &accounts, &[]);
-
-                return Recorded { rendered, era, accounts };
-            }
+            LandedCallStep::Done(rendered) => return Recorded { rendered: *rendered, accounts },
             LandedCallStep::Fetch(addresses) => {
                 let unrecorded: Vec<String> =
                     addresses.iter().map(base58).filter(|address| !recorded.contains_key(address)).collect();
@@ -140,7 +132,7 @@ fn the_verifiers_check_marks_a_call_as_signed_and_a_call_without_one_is_not() {
     let read = vector_execute();
     let calls = vector_calls(&read);
     let [execute, transfer] = execute_and_transfer(&calls);
-    let Recorded { rendered, accounts, .. } = recorded(&execute.call);
+    let Recorded { rendered, accounts } = recorded(&execute.call);
     let signed = |call: &LandedCall<'_>, by_verifier| {
         let rendered = Ok(recorded(call).rendered);
 
@@ -160,11 +152,9 @@ fn a_verified_call_renders_with_no_hinted_label() {
     let read = vector_execute();
     let calls = vector_calls(&read);
     let [execute, _] = execute_and_transfer(&calls);
-    let Recorded { rendered, era, accounts } = recorded(&execute.call);
-    let covered = SignedText::by(&rendered.text, execute.call.authorization.as_ref()).labels_covered(true);
-    let render = |covered| {
-        as_signed(&execute.call, EraRendered { rendered: rendered.clone(), era }, &accounts, &[], covered).unwrap()
-    };
+    let Recorded { rendered, accounts } = recorded(&execute.call);
+    let covered = labels_covered(true);
+    let render = |covered| as_signed(&execute.call, rendered.clone(), &accounts, &[], covered).unwrap();
 
     assert_eq!(covered, Some(false));
     assert!(rendered.text.contains("\"Ops multisig\""), "{}", rendered.text);
@@ -182,14 +172,11 @@ fn a_call_with_no_verifier_keeps_its_labels() {
     let read = vector_execute();
     let calls = vector_calls(&read);
     let [execute, _] = execute_and_transfer(&calls);
-    let Recorded { rendered, era, accounts } = recorded(&execute.call);
-    let covered = SignedText::by(&rendered.text, None).labels_covered(false);
+    let Recorded { rendered, accounts } = recorded(&execute.call);
+    let covered = labels_covered(false);
 
     assert_eq!(covered, None);
-    assert_eq!(
-        as_signed(&execute.call, EraRendered { rendered: rendered.clone(), era }, &accounts, &[], covered).unwrap(),
-        rendered
-    );
+    assert_eq!(as_signed(&execute.call, rendered.clone(), &accounts, &[], covered).unwrap(), rendered);
 }
 
 /// A call that cannot render without the labels is an error. It never prints the labeled text.
@@ -198,10 +185,9 @@ fn a_call_that_needs_more_reads_to_drop_its_labels_is_an_error() {
     let read = vector_execute();
     let calls = vector_calls(&read);
     let [execute, _] = execute_and_transfer(&calls);
-    let Recorded { rendered, era, .. } = recorded(&execute.call);
+    let Recorded { rendered, .. } = recorded(&execute.call);
 
-    let refused =
-        as_signed(&execute.call, EraRendered { rendered, era }, &AccountMap::default(), &[], Some(false)).unwrap_err();
+    let refused = as_signed(&execute.call, rendered, &AccountMap::default(), &[], Some(false)).unwrap_err();
 
     assert_eq!(refused, "the text cannot render without the labels of today's book");
 }
@@ -214,11 +200,9 @@ fn a_nested_intent_prints_the_labels_of_its_parents_text_only_when_they_are_prov
     let calls = vector_calls(&read);
     let [execute, transfer] = execute_and_transfer(&calls);
     let alone = calls[1].as_ref().unwrap();
-    let Recorded { rendered, era, accounts } = recorded(&transfer.call);
+    let Recorded { rendered, accounts } = recorded(&transfer.call);
     let labeled = "transfer 1 SOL from treasury to Bob";
-    let render = |covered| {
-        as_signed(&transfer.call, EraRendered { rendered: rendered.clone(), era }, &accounts, &[], covered).unwrap()
-    };
+    let render = |covered| as_signed(&transfer.call, rendered.clone(), &accounts, &[], covered).unwrap();
 
     assert!(rendered.text.contains(labeled), "{}", rendered.text);
     assert!(!recorded(&alone.call).rendered.text.contains("Bob"), "the stored check holds no labels");
@@ -320,15 +304,19 @@ fn the_wallets_own_text_signs_its_call() {
     assert_eq!(signed_flags(vec![verifier_call(&[0, 7], Address([1; 32]))]), [true]);
 }
 
+/// The `execute` of a `Passthrough` takes the result of the `Verify` before it, whose check
+/// rendered its text.
 #[test]
-fn later_flow_steps_carry_the_first_steps_result() {
-    let step =
-        |wallet| verifier_call(&[intents_spec::registry::vector_flow::BEGIN_FLOW_STEP, 7], Address([wallet; 32]));
+fn a_passthrough_execute_carries_the_result_of_its_verify() {
+    let passthrough = ProgramCall { program: fixture_programs().core, data: vec![1], accounts: Vec::new() };
 
-    assert_eq!(signed_flags(vec![verifier_call(&[0], Address([1; 32])), step(1), step(1)]), [true, true, true]);
-    assert_eq!(signed_flags(vec![verifier_call(&[0], Address([2; 32])), step(2), step(2)]), [false, false, false]);
-    assert_eq!(signed_flags(vec![step(1)]), [false], "a step with no Verify before it is not signed");
+    let own = signed_flags(vec![verifier_call(&[0], Address([1; 32])), passthrough.clone()]);
+    assert_eq!(own, [true, true]);
+    let other = signed_flags(vec![verifier_call(&[0], Address([2; 32])), passthrough.clone()]);
+    assert_eq!(other, [false, false]);
+    assert_eq!(signed_flags(vec![passthrough]), [false], "a Passthrough with no Verify before it is not signed");
 }
+
 #[test]
 fn the_wallets_system_address_names_its_vector_account() {
     let vector = Address([1; 32]);
