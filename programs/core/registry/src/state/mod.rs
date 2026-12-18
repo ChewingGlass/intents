@@ -7,6 +7,7 @@
 pub mod buffer;
 pub mod builder_deployment;
 pub mod config;
+pub mod fresh;
 pub mod index;
 pub mod labels;
 pub mod organization;

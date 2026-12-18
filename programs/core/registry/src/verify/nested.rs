@@ -25,11 +25,11 @@ use crate::error::RegistryError;
 use crate::intent_args::{AccountCount, EncodedNestedIntents, OutputIntentArgsV1, StatedArgsV1};
 use crate::state::spec_address;
 use crate::verify::chain::PassedAccounts;
-use crate::verify::inner_text::{not_rendered, publisher};
 use crate::verify::program_recipe::BuilderApproval;
 use crate::verify::registry::{ApprovedRecipe, ApprovedVersions, StatedBumps};
 use crate::verify::span::{self, SpanCheck, SpanInstruction, SpanKind};
 use crate::verify::stated::{Stated, StatedText};
+use crate::verify::text::{not_rendered, publisher};
 use crate::verify::{refused, resolve};
 use intents_spec::registry::scope::Scope;
 
@@ -135,49 +135,11 @@ impl<'a> NestedIntentAccounts<'a> {
 }
 
 /// Whether an output intent may match an intent output that nothing checks when it runs, such as a
-/// transaction from the Squads app. A calling program whose scope limits the intents that it runs
-/// passes `Refused`.
+/// transaction from the Squads app. A check under a scope passes `Refused`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, AnchorSerialize, AnchorDeserialize, IdlType)]
 pub enum UncheckedOutputs {
     Allowed,
     Refused,
-    /// The caller chooses the label owner. The registry refuses unchecked outputs.
-    SignedText {
-        label_owner: Address,
-        issued_at: u64,
-        scope: Option<Address>,
-        declared_outflow: Option<u64>,
-    },
-    PreviewSignedText {
-        label_owner: Address,
-        issued_at: u64,
-        scope: Option<Address>,
-        declared_outflow: Option<u64>,
-    },
-}
-
-impl UncheckedOutputs {
-    /// Whether the caller asks for the text only, with no account written.
-    pub(super) fn previews(self) -> bool {
-        matches!(self, Self::PreviewSignedText { .. })
-    }
-
-    pub(super) fn signed_text(self) -> Option<SignedText> {
-        match self {
-            Self::SignedText { label_owner, issued_at, scope, declared_outflow }
-            | Self::PreviewSignedText { label_owner, issued_at, scope, declared_outflow } => {
-                Some(SignedText { label_owner, issued_at, scope, declared_outflow })
-            }
-            Self::Allowed | Self::Refused => None,
-        }
-    }
-}
-
-pub(super) struct SignedText {
-    pub label_owner: Address,
-    pub issued_at: u64,
-    pub scope: Option<Address>,
-    pub declared_outflow: Option<u64>,
 }
 
 struct OutputIntentContext<'a> {
@@ -306,33 +268,7 @@ fn message_form_hash(span: &[SpanInstruction<'_>]) -> Result<[u8; 32]> {
 
 #[cfg(test)]
 mod tests {
-    use anchor_lang::{wincode, BORSH_CONFIG};
-
     use super::*;
-
-    #[test]
-    fn signed_text_policy_has_the_inner_intent_discriminator() {
-        use intents_spec::invocation::verify_args::{INNER_PREVIEW_SIGNED_TEXT_POLICY, INNER_SIGNED_TEXT_POLICY};
-
-        let label_owner = Address::new_from_array([9; 32]);
-        let issued_at = 7u64;
-        for (policy, discriminator) in [
-            (
-                UncheckedOutputs::SignedText { label_owner, issued_at, scope: None, declared_outflow: None },
-                INNER_SIGNED_TEXT_POLICY,
-            ),
-            (
-                UncheckedOutputs::PreviewSignedText { label_owner, issued_at, scope: None, declared_outflow: None },
-                INNER_PREVIEW_SIGNED_TEXT_POLICY,
-            ),
-        ] {
-            let encoded = wincode::config::serialize(&policy, BORSH_CONFIG).unwrap();
-            assert_eq!(
-                encoded.as_slice(),
-                [&[discriminator][..], &[9; 32], &issued_at.to_le_bytes(), &[0, 0]].concat()
-            );
-        }
-    }
 
     #[test]
     fn the_stated_build_keeps_its_borsh_length() {

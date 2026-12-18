@@ -46,8 +46,8 @@ const SYSTEM_PROGRAM: Address = Address::new_from_array([0; 32]);
 const SYSTEM_SPEC: SpecAddress = SpecAddress([0; 32]);
 const TRANSFER: u32 = 2;
 /// The vault as the fee payer and the rent payer, the two indexes, the two versions, the scratch
-/// account, and the System program.
-const CHECK_FIXED_ACCOUNTS: usize = intents_spec::invocation::verify_args::INNER_FIXED_ACCOUNTS;
+/// account, and the System program. A registry test pins it to `BeginInnerIntent`.
+pub const CHECK_FIXED_ACCOUNTS: usize = 8;
 /// The scratch account, the binding signer.
 const SCRATCH: usize = 6;
 /// The Anchor discriminator of the registry's `begin_inner_intent`.

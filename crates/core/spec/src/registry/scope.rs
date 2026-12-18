@@ -1,8 +1,7 @@
 use bytemuck::{CheckedBitPattern, NoUninit, Pod, Zeroable};
 
 use crate::wire::code::wire_code;
-use crate::wire::document::DocumentIdV1;
-use crate::wire::pod::{PodU16, PodU32, PodU64};
+use crate::wire::pod::{PodU16, PodU32};
 use crate::wire::region::Region;
 use crate::wire::{Checked, Reserved};
 use crate::{Address, SpecError, ValueType};
@@ -21,12 +20,9 @@ pub const SCOPE_DEFAULTS_DISCRIMINATOR: [u8; 8] = [188, 13, 147, 34, 65, 207, 10
 pub const SCOPE_DEFAULTS_VERSION: u8 = 1;
 pub const SCOPE_DEFAULTS_HEADER_LEN: usize = 18;
 pub const SCOPE_DISCRIMINATOR: [u8; 8] = [212, 27, 141, 63, 221, 164, 102, 214];
-pub const GUARD_BEFORE: [u8; 8] = [142, 55, 129, 79, 39, 84, 216, 227];
-pub const GUARD_AFTER: [u8; 8] = [234, 183, 18, 167, 66, 97, 101, 226];
 pub const SCOPE_VERSION: u8 = 2;
 pub const MAX_LIMITS: usize = 4;
 pub const RULE_LEN: usize = 94;
-pub const GUARD_SCRATCH: &[u8; 8] = b"ScopeGRD";
 pub const GUARD_CONFIG_SEED: &[u8] = b"guard";
 pub const GUARD_COUNTER_SEED: &[u8] = b"breaker";
 
@@ -144,90 +140,6 @@ impl ScopeGuardsV2 {
         let mut kept = listed.iter().enumerate().filter(|(index, _)| *index != at).map(|(_, guard)| *guard);
 
         kept.try_fold(Self::NONE, |list, guard| list.with_added(guard))
-    }
-}
-
-/// The bytes after `GUARD_BEFORE`. The accounts supply the wallet, scope and guard config.
-#[repr(C)]
-#[derive(Clone, Copy, Pod, Zeroable)]
-pub struct GuardIntentV1 {
-    pub version: u8,
-    pub reserved: Reserved<3>,
-    pub digest: [u8; 32],
-    pub interface: DocumentIdV1,
-    pub implementation: DocumentIdV1,
-    pub declared_outflow: PodU64,
-}
-
-const _: () = {
-    assert!(core::mem::size_of::<GuardIntentV1>() == 184);
-    assert!(core::mem::align_of::<GuardIntentV1>() == 1);
-    assert!(core::mem::offset_of!(GuardIntentV1, version) == 0);
-    assert!(core::mem::offset_of!(GuardIntentV1, reserved) == 1);
-    assert!(core::mem::offset_of!(GuardIntentV1, digest) == 4);
-    assert!(core::mem::offset_of!(GuardIntentV1, interface) == 36);
-    assert!(core::mem::offset_of!(GuardIntentV1, implementation) == 106);
-    assert!(core::mem::offset_of!(GuardIntentV1, declared_outflow) == 176);
-};
-
-impl GuardIntentV1 {
-    pub fn parse(bytes: &[u8]) -> Result<&Self, SpecError> {
-        let intent: &Self = bytemuck::try_from_bytes(bytes).map_err(|_| SpecError::LengthMismatch)?;
-        if intent.version != SCOPE_VERSION || !intent.reserved.is_zero() {
-            return Err(SpecError::UnsupportedVersion);
-        }
-
-        Ok(intent)
-    }
-}
-
-#[repr(C)]
-#[derive(Clone, Copy, Pod, Zeroable)]
-pub struct GuardReceiptV1 {
-    pub claim: GuardIntentV1,
-    pub scope: Address,
-    pub program: Address,
-    pub config: Address,
-    pub counter: Address,
-    pub wallet: Address,
-    pub accounts_hash: [u8; 32],
-    pub accounts_count: u8,
-    pub reserved: Reserved<7>,
-}
-
-const _: () = {
-    assert!(core::mem::size_of::<GuardReceiptV1>() == 384);
-    assert!(core::mem::align_of::<GuardReceiptV1>() == 1);
-    assert!(core::mem::offset_of!(GuardReceiptV1, claim) == 0);
-    assert!(core::mem::offset_of!(GuardReceiptV1, scope) == 184);
-    assert!(core::mem::offset_of!(GuardReceiptV1, program) == 216);
-    assert!(core::mem::offset_of!(GuardReceiptV1, config) == 248);
-    assert!(core::mem::offset_of!(GuardReceiptV1, counter) == 280);
-    assert!(core::mem::offset_of!(GuardReceiptV1, wallet) == 312);
-    assert!(core::mem::offset_of!(GuardReceiptV1, accounts_hash) == 344);
-    assert!(core::mem::offset_of!(GuardReceiptV1, accounts_count) == 376);
-    assert!(core::mem::offset_of!(GuardReceiptV1, reserved) == 377);
-};
-
-pub struct GuardedScratch<'a> {
-    pub receipt: Option<&'a GuardReceiptV1>,
-    pub assertions: &'a [u8],
-}
-
-impl<'a> GuardedScratch<'a> {
-    pub fn parse(bytes: &'a [u8]) -> Result<Self, SpecError> {
-        let Some(bytes) = bytes.strip_prefix(GUARD_SCRATCH) else {
-            return Ok(Self { receipt: None, assertions: bytes });
-        };
-        let region = Region::new(bytes);
-        let receipt: &GuardReceiptV1 = region.fixed(0)?;
-        if receipt.claim.version != SCOPE_VERSION || !receipt.claim.reserved.is_zero() || !receipt.reserved.is_zero() {
-            return Err(SpecError::UnsupportedVersion);
-        }
-
-        let assertions = bytes.get(core::mem::size_of::<GuardReceiptV1>()..).ok_or(SpecError::Truncated)?;
-
-        Ok(Self { receipt: Some(receipt), assertions })
     }
 }
 
@@ -453,8 +365,6 @@ mod tests {
         for (name, discriminator) in [
             ("account:ScopeV1", SCOPE_DISCRIMINATOR),
             ("account:ScopeDefaultsV1", SCOPE_DEFAULTS_DISCRIMINATOR),
-            ("global:before", GUARD_BEFORE),
-            ("global:after", GUARD_AFTER),
         ] {
             assert_eq!(Sha256::digest(name).get(..8), Some(discriminator.as_slice()));
         }

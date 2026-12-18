@@ -6,7 +6,6 @@
 resolver = "2"
 members = [
     "../crates/core/builder",
-    "../crates/core/inner-intent",
     "../crates/testing/program-testing",
     "builders/*",
     "builders/squads-builder/layout",

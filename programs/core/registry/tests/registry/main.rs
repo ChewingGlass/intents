@@ -2,12 +2,16 @@
 //! recipes against plans from the real planner.
 
 mod administration;
+mod check_direct;
+mod check_render;
 mod client;
 mod closing;
 mod configuration;
 mod execute;
 mod fixture;
 mod flows;
+mod follows;
+mod guard_hooks;
 mod guarded;
 mod intents;
 mod labels;
@@ -17,6 +21,7 @@ mod payment;
 mod plans;
 mod publish;
 mod registry_client;
+mod relay_fee;
 mod remote_authority;
 mod result_account;
 mod scratch;

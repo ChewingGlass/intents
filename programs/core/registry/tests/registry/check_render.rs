@@ -1,0 +1,240 @@
+//! `check_render_v1`, called at the top level as a verifier calls it, with the `execute` call that
+//! the owner's text covers. The principal is `from`, in an own scope that admits `chewing.glass` and
+//! that nobody enforced. The step parts come from the planner, which renders them off chain.
+#![allow(
+    clippy::unwrap_used,
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
+    reason = "the fixtures panic like the tests that call them"
+)]
+
+use anchor_v2_testing::Signer;
+use intents_planner::{AccountMeta, IndexedInstructionsWriter, Instruction, Plan};
+use intents_program_testing::{definitions, prepare};
+use intents_render::{bundle_text, RelayLine, StepText};
+use intents_spec::registry::checks::{check_render_data, BundleForm};
+use intents_spec::{AccountRole, MessageAge, MessageWindow};
+use registry::RegistryError;
+
+use crate::client::system_program;
+use crate::execute::{single_plan, BundleTerms, TestStep, Transfer};
+use crate::follows::{follow, scope_with};
+use crate::intents::{spec_address, system_transfer};
+use crate::svm::{failure, funded, send_plan, Failure, SOL};
+use crate::vector::own_scope;
+
+const NOW: i64 = 1_700_000_000;
+const RELAY_FEE: u64 = 5_000;
+
+pub struct Rendered {
+    pub setup: Transfer,
+}
+
+impl Rendered {
+    pub fn new() -> Self {
+        let mut setup = Transfer::new(definitions::SYSTEM_TRANSFER).unwrap();
+        let mut clock = setup.svm.get_sysvar::<solana_clock::Clock>();
+        clock.unix_timestamp = NOW;
+        setup.svm.set_sysvar(&clock);
+        own_scope::set_defaults(&mut setup.svm, &["org:chewing.glass"]).unwrap();
+        own_scope::create(&mut setup.svm, &setup.fee_payer, &setup.from.pubkey()).unwrap();
+
+        Self { setup }
+    }
+
+    /// `from` as the principal, with a window of a minute from now.
+    pub fn terms(&self) -> BundleTerms {
+        BundleTerms {
+            principal: Some(self.setup.from.pubkey()),
+            issued_at: now(),
+            expires_at: Some(now() + 60),
+            ..BundleTerms::default()
+        }
+    }
+
+    /// The step of a transfer, with the publisher's organization, which the text names.
+    pub fn step(&self, amount: u64) -> TestStep {
+        let step = self.setup.step("system.token.transfer", &system_program(), amount).unwrap();
+
+        TestStep { message_accounts: vec![spec_address(&self.setup.published.organization.address)], ..step }
+    }
+
+    /// The intent's part as the planner renders it.
+    pub fn part(&self, amount: u64) -> String {
+        let text = self.setup.intent("system.token.transfer", &system_program(), amount);
+        let documents = self.setup.published.compile(&text, &self.setup.fee_payer.pubkey()).unwrap();
+        let plan = prepare(&self.setup.svm, &documents).unwrap();
+
+        plan.intents[0].text.clone()
+    }
+
+    /// The bundle text of `parts` under `terms`, with no rent line: the fee payer pays the rent.
+    pub fn text(&self, parts: &[String], terms: &BundleTerms) -> String {
+        let steps: Vec<StepText<'_>> = parts.iter().map(|part| StepText { part, rent: None }).collect();
+        let fee_payer = spec_address(&self.setup.fee_payer.pubkey());
+        let relay = terms.relay_fee.map(|lamports| RelayLine { lamports, recipient: &fee_payer });
+        let window = MessageWindow::new(terms.issued_at, terms.expires_at.unwrap(), now(), MessageAge::DEFAULT);
+
+        bundle_text(&spec_address(&self.setup.from.pubkey()), &steps, relay, &window.unwrap().text()).unwrap()
+    }
+
+    pub fn check(&mut self, bundle: &Plan, form: BundleForm, text: &str) -> Result<(), Failure> {
+        let calls = bundle.transaction.instructions.iter().take(1);
+        self.check_calls(calls, form, text)
+    }
+
+    /// Calls `check_render_v1` with `calls` over the accounts that they name, each readonly.
+    pub fn check_calls<'i>(
+        &mut self,
+        calls: impl ExactSizeIterator<Item = &'i Instruction>,
+        form: BundleForm,
+        text: &str,
+    ) -> Result<(), Failure> {
+        let writer = IndexedInstructionsWriter::new(Vec::new(), calls).map_err(|error| failure(error.to_string()))?;
+        let readonly = |address: &intents_spec::Address| AccountMeta { address: *address, role: AccountRole::Readonly };
+        let principal = spec_address(&self.setup.from.pubkey());
+        let data = check_render_data(&principal, form, &writer.bytes, text.as_bytes())
+            .map_err(|error| failure(format!("{error:?}")))?;
+        let check = Instruction {
+            program: spec_address(&registry::ID),
+            accounts: writer.addresses.iter().map(readonly).collect(),
+            data,
+        };
+        let plan = single_plan(spec_address(&self.setup.fee_payer.pubkey()), check);
+
+        send_plan(&mut self.setup.svm, &plan, &[&self.setup.fee_payer]).map(drop)
+    }
+}
+
+fn now() -> u64 {
+    u64::try_from(NOW).unwrap()
+}
+
+#[test]
+fn check_render_accepts_the_text_of_one_step_and_of_a_flow() {
+    let mut rendered = Rendered::new();
+    let terms = rendered.terms();
+    let one = rendered.setup.bundle_with(&[rendered.step(SOL)], &terms).unwrap();
+    let text = rendered.text(&[rendered.part(SOL)], &terms);
+    rendered.check(&one, BundleForm::Steps, &text).unwrap();
+
+    let flow = rendered.setup.bundle_with(&[rendered.step(SOL), rendered.step(2 * SOL)], &terms).unwrap();
+    let text = rendered.text(&[rendered.part(SOL), rendered.part(2 * SOL)], &terms);
+
+    rendered.check(&flow, BundleForm::Steps, &text).unwrap();
+}
+
+#[test]
+fn check_render_refuses_a_text_that_differs_by_one_byte() {
+    let mut rendered = Rendered::new();
+    let terms = rendered.terms();
+    let bundle = rendered.setup.bundle_with(&[rendered.step(SOL)], &terms).unwrap();
+    let mut text = rendered.text(&[rendered.part(SOL)], &terms).into_bytes();
+    let last = text.last_mut().unwrap();
+    *last = last.wrapping_add(1);
+
+    let failed = rendered.check(&bundle, BundleForm::Steps, &String::from_utf8(text).unwrap()).unwrap_err();
+
+    assert!(failed.is(RegistryError::TextDiffers), "{failed}");
+}
+
+/// A principal with no scope fails closed, even though `execute` would run its bundle.
+#[test]
+fn check_render_refuses_a_principal_without_a_scope() {
+    let mut rendered = Rendered { setup: Transfer::new(definitions::SYSTEM_TRANSFER).unwrap() };
+    let terms = BundleTerms { issued_at: 0, expires_at: Some(60), ..rendered.terms() };
+    let bundle = rendered.setup.bundle_with(&[rendered.step(SOL)], &terms).unwrap();
+
+    let failed = rendered.check(&bundle, BundleForm::Steps, "text").unwrap_err();
+
+    assert!(failed.is(RegistryError::ScopeMissing), "{failed}");
+}
+
+/// `from` is a signer input that is neither the principal nor a new account.
+#[test]
+fn check_render_refuses_a_signer_input_that_is_another_key() {
+    let mut rendered = Rendered::new();
+    let other = funded(&mut rendered.setup.svm, SOL).unwrap();
+    own_scope::create(&mut rendered.setup.svm, &rendered.setup.fee_payer, &other.pubkey()).unwrap();
+    let scope =
+        AccountMeta { address: spec_address(&own_scope::address(&other.pubkey())), role: AccountRole::Readonly };
+    let terms = BundleTerms { principal: Some(other.pubkey()), accounts: vec![scope], ..rendered.terms() };
+    let bundle = rendered.setup.bundle_with(&[rendered.step(SOL)], &terms).unwrap();
+    rendered.setup.from = other;
+
+    let failed = rendered.check(&bundle, BundleForm::Steps, "text").unwrap_err();
+
+    assert!(failed.is(RegistryError::UnexpectedSigner), "{failed}");
+}
+
+#[test]
+fn check_render_refuses_a_window_longer_than_the_scope_allows() {
+    let mut rendered = Rendered::new();
+    let longest = u64::from(MessageAge::DEFAULT.seconds());
+    let terms = BundleTerms { expires_at: Some(now() + longest + 1), ..rendered.terms() };
+    let bundle = rendered.setup.bundle_with(&[rendered.step(SOL)], &terms).unwrap();
+
+    let failed = rendered.check(&bundle, BundleForm::Steps, "text").unwrap_err();
+
+    assert!(failed.is(RegistryError::IntentExpired), "{failed}");
+}
+
+#[test]
+fn check_render_refuses_an_expired_window() {
+    let mut rendered = Rendered::new();
+    let terms = BundleTerms { issued_at: now() - 60, expires_at: Some(now()), ..rendered.terms() };
+    let bundle = rendered.setup.bundle_with(&[rendered.step(SOL)], &terms).unwrap();
+
+    let failed = rendered.check(&bundle, BundleForm::Steps, "text").unwrap_err();
+
+    assert!(failed.is(RegistryError::IntentExpired), "{failed}");
+}
+
+/// A fee-only form passes with no step, and either form fails against the other bundle.
+#[test]
+fn check_render_refuses_a_fee_only_form_with_steps_and_the_reverse() {
+    let mut rendered = Rendered::new();
+    let terms = BundleTerms { relay_fee: Some(RELAY_FEE), ..rendered.terms() };
+    let fee_only = rendered.setup.bundle_with(&[], &terms).unwrap();
+    let text = rendered.text(&[], &terms);
+    rendered.check(&fee_only, BundleForm::FeeOnly, &text).unwrap();
+
+    let failed = rendered.check(&fee_only, BundleForm::Steps, &text).unwrap_err();
+    assert!(failed.is(RegistryError::WrongBundleForm), "{failed}");
+
+    let stepped = rendered.setup.bundle_with(&[rendered.step(SOL)], &terms).unwrap();
+    let failed = rendered.check(&stepped, BundleForm::FeeOnly, &text).unwrap_err();
+
+    assert!(failed.is(RegistryError::WrongBundleForm), "{failed}");
+}
+
+/// `from`'s own scope is not enforced, and it follows a scope that refuses the transfer.
+#[test]
+fn check_render_checks_the_followed_scope_and_ignores_enforcement() {
+    let mut rendered = Rendered::new();
+    let refusing = scope_with(&mut rendered.setup, &["org:solana.org"]);
+    follow(&mut rendered.setup.svm, &rendered.setup.from.pubkey(), &refusing);
+    let followed = AccountMeta { address: spec_address(&refusing), role: AccountRole::Readonly };
+    let terms = BundleTerms { accounts: vec![followed], ..rendered.terms() };
+    let bundle = rendered.setup.bundle_with(&[rendered.step(SOL)], &terms).unwrap();
+    let text = rendered.text(&[rendered.part(SOL)], &terms);
+
+    let failed = rendered.check(&bundle, BundleForm::Steps, &text).unwrap_err();
+
+    assert!(failed.is(RegistryError::OutOfScope), "{failed}");
+}
+
+#[test]
+fn check_render_refuses_a_call_that_is_not_execute() {
+    let mut rendered = Rendered::new();
+    let transfer = system_transfer(&rendered.setup.from.pubkey(), &rendered.setup.to.pubkey(), SOL);
+    let failed = rendered.check_calls([&transfer].into_iter(), BundleForm::Steps, "text").unwrap_err();
+    assert!(failed.is(RegistryError::WrongInstruction), "{failed}");
+
+    let terms = rendered.terms();
+    let bundle = rendered.setup.bundle_with(&[rendered.step(SOL)], &terms).unwrap();
+    let execute = &bundle.transaction.instructions[0];
+    let failed = rendered.check_calls([execute, execute].into_iter(), BundleForm::Steps, "text").unwrap_err();
+
+    assert!(failed.is(RegistryError::WrongInstruction), "{failed}");
+}

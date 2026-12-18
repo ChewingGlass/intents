@@ -14,6 +14,7 @@ use anchor_lang::AnchorAccount;
 use intents_engine::{Payers, Recipe};
 use intents_spec::builder::pin::BuilderPin;
 use intents_spec::wire::{DocumentIdV1, DocumentKind};
+use intents_spec::{Implementation, Interface, Runs};
 use pinocchio::account::Ref;
 
 use crate::error::RegistryError;
@@ -53,6 +54,23 @@ impl<'v> ApprovedVersions<'v> {
             interface: version::load(interface, DocumentKind::Interface)?,
             implementation: version::load(implementation, DocumentKind::Implementation)?,
         })
+    }
+
+    /// The ids of the interface and the implementation, before any approval check. A guard's claim
+    /// names them, and the step checks the approval later in the same call.
+    pub fn ids(&self) -> Result<[DocumentIdV1; 2]> {
+        let interface = Interface::parse_published(version::document(&self.interface)?);
+        let implementation = Implementation::parse_published(version::document(&self.implementation)?);
+        let spec = |error: intents_spec::SpecError| refused(error.into());
+
+        Ok([*interface.map_err(spec)?.id(), *implementation.map_err(spec)?.id()])
+    }
+
+    /// Where the implementation runs: in `execute`, or as a direct op.
+    pub fn runs(&self) -> Result<Runs> {
+        let implementation = Implementation::parse_published(version::document(&self.implementation)?);
+
+        implementation.and_then(|implementation| implementation.runs()).map_err(|error| refused(error.into()))
     }
 
     /// The recipe of `intent` with the stated bumps, once the indexes approve it.

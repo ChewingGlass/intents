@@ -1,9 +1,11 @@
-//! Kani harness for the signer rule: a built instruction names a signer only from the allowed list.
-//! Run it from `programs` with `cargo kani -p registry -Z stubbing`.
+//! Kani harnesses for the signer rule, under which a built instruction names a signer only from the
+//! allowed list, and for the role rule of a direct op.
+//! Run them from `programs` with `cargo kani -p registry -Z stubbing`.
 
 use intents_guards::Meta;
 use intents_spec::{AccountRole, Address as SpecAddress};
 
+use super::check_direct::direct_role_matches;
 use super::inner::signers_allowed;
 
 /// An address whose first byte is symbolic. Two such addresses are equal exactly when that byte is,
@@ -25,4 +27,22 @@ fn a_cpi_signer_is_an_allowed_signer() {
     let every_signer_allowed = named.iter().all(|meta| !meta.role.signer() || allowed.contains(&meta.address));
 
     assert_eq!(signers_allowed(&named, &allowed), every_signer_allowed);
+}
+
+/// A supplied role passes only when it is the built role, or the built role with the signer flag at
+/// the authority. So a direct op's calls never gain a write, and never sign as another account.
+#[kani::proof]
+#[kani::unwind(34)]
+fn direct_roles_raise_only_the_authority() {
+    let built = Meta { address: any_address(), role: AccountRole::new(kani::any(), kani::any()) };
+    let supplied = Meta { address: any_address(), role: AccountRole::new(kani::any(), kani::any()) };
+    let authority = any_address();
+
+    let same = supplied == built;
+    let signs_as_authority = supplied.address == built.address
+        && supplied.address == authority
+        && supplied.role.writable() == built.role.writable()
+        && supplied.role.signer();
+
+    assert_eq!(direct_role_matches(built, supplied, &authority), same || signs_as_authority);
 }

@@ -1,5 +1,6 @@
 //! The registry of intents: organizations, interfaces, implementations, their versions and
-//! approvals, and the intent checks `begin_intent`, `begin_inner_intent` and `end_intent`.
+//! approvals, and the intent checks: `execute`, the verifier's `check_render_v1` and
+//! `check_direct_v1`, and the Squads hook path `begin_inner_intent` and `end_intent`.
 //! `packages/intents/DESIGN.md`, sections 4.6 and 4.10, gives the design. The registry renders
 //! and checks an intent. It holds no key and verifies no signature.
 //!
@@ -172,14 +173,8 @@ pub mod registry {
         instructions::unapprove(ctx, version)
     }
 
-    /// Checks that the instructions after it in the transaction are what the implementation builds
-    /// for the intent, and writes their guards to the fee payer's intent scratch account.
-    pub fn begin_intent(ctx: &mut Context<BeginIntent>, args: BeginIntentArgs<'_>) -> Result<()> {
-        instructions::begin_intent(ctx, args)
-    }
-
-    /// `begin_intent` for instructions passed as data, which the calling program runs by CPI. It
-    /// writes the guards and the intent's part of the text to the intent scratch account.
+    /// Checks instructions passed as data, which the calling program runs by CPI, and writes their
+    /// guards to the intent scratch account.
     pub fn begin_inner_intent(ctx: &mut Context<BeginInnerIntent>, args: BeginInnerIntentArgs<'_>) -> Result<()> {
         instructions::begin_inner_intent(ctx, args)
     }
@@ -193,6 +188,17 @@ pub mod registry {
     /// Builds each step and runs its instructions by CPI, under the step's postconditions.
     pub fn execute(ctx: &mut Context<Execute>, args: ExecuteArgs<'_>) -> Result<()> {
         instructions::execute(ctx, args)
+    }
+
+    /// Renders the text of one `execute` call and compares it with the text that the owner signed.
+    pub fn check_render_v1(ctx: &mut Context<CheckRender>, args: CheckRenderArgs<'_>) -> Result<()> {
+        instructions::check_render_v1(ctx, args)
+    }
+
+    /// Checks that a direct op's calls are what the implementation builds, and compares their text
+    /// with the text that the owner signed.
+    pub fn check_direct_v1(ctx: &mut Context<CheckDirect>, args: CheckDirectArgs<'_>) -> Result<()> {
+        instructions::check_direct_v1(ctx, args)
     }
 
     pub fn build_admin_v1(ctx: &mut Context<BuildAdminV1>, args: BuildAdminV1Args<'_>) -> Result<()> {

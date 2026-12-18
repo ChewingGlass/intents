@@ -1,0 +1,125 @@
+//! `check_render_v1`: a verifier passes the one `execute` call that the owner's text covers, and the
+//! registry renders the text of that call and compares it. It calls no builder of a step, writes no
+//! account, sets no return data and checks no signature. `execute` checks the builds, the signer
+//! flags and the postconditions when the call runs.
+
+use alloc::vec::Vec;
+
+use anchor_lang::prelude::*;
+use anchor_lang::{wincode, BORSH_CONFIG};
+use intents_render::RelayLine;
+use intents_spec::builder::IndexedInstructions;
+use intents_spec::registry::scope::Scope;
+use intents_spec::registry::EXECUTE;
+use intents_spec::{Address as SpecAddress, Runs};
+
+use crate::error::RegistryError;
+use crate::instructions::{BundleForm, CheckRenderArgs, ExecuteArgs, StepArgs};
+use crate::intent_args::LabelHints;
+use crate::state::spec_address;
+use crate::verify::chain::PassedAccounts;
+use crate::verify::registry::ApprovedRecipe;
+use crate::verify::step::{check_signer_inputs, LoadedStep, Lookup};
+use crate::verify::text::{self, RenderedStep, StepPart};
+use crate::verify::{resolve, scope, signer_inputs, PayerAddresses};
+
+pub fn check_render(passed: &[AccountView], args: &CheckRenderArgs<'_>) -> Result<()> {
+    let call = ExecuteCall::parse(passed, args.calls)?;
+    let execute = call.args()?;
+    let lookup = call.lookup()?;
+
+    let slot = execute.principal.ok_or(RegistryError::WrongAccount)?;
+    let declared = slot.of(lookup.remaining).ok_or(RegistryError::WrongStepAccounts)?;
+    require!(*declared.address() == args.principal, RegistryError::WrongAccount);
+    require!((args.form == BundleForm::FeeOnly) == execute.steps.is_empty(), RegistryError::WrongBundleForm);
+
+    let principal = spec_address(&args.principal);
+    let governing = scope::governing(&principal, |address| lookup.view(address))?.ok_or(RegistryError::ScopeMissing)?;
+    let window = text::window(execute.issued_at, execute.expires_at, governing.maximum_age()?)?;
+    let scope_data = governing.data()?;
+    let bundle = RenderedBundle {
+        lookup: &lookup,
+        scope: &scope::parse(&scope_data)?,
+        principal: &principal,
+        labels: execute.labels.as_ref(),
+    };
+    let steps = execute.steps.iter().map(|step| bundle.step(step)).collect::<Result<Vec<_>>>()?;
+
+    let fee_payer = spec_address(lookup.fee_payer().address());
+    let relay = execute.relay_fee.map(|lamports| RelayLine { lamports, recipient: &fee_payer });
+
+    text::compare(&principal, &steps, relay, window, args.text)
+}
+
+/// The one call of `calls`, which must be the registry's `execute`, with each account looked up.
+struct ExecuteCall<'a> {
+    data: &'a [u8],
+    accounts: Vec<AccountView>,
+}
+
+impl<'a> ExecuteCall<'a> {
+    fn parse(passed: &[AccountView], calls: &'a [u8]) -> Result<Self> {
+        let parsed = IndexedInstructions::parse(calls).map_err(|_| RegistryError::WrongInstruction)?;
+        let calls = parsed.collect::<core::result::Result<Vec<_>, _>>().map_err(|_| RegistryError::WrongInstruction)?;
+        let [call] = calls.as_slice() else { return Err(RegistryError::WrongInstruction.into()) };
+
+        let program = call.program.of(passed).ok_or(RegistryError::WrongInstruction)?;
+        require!(*program.address() == crate::ID && call.data.starts_with(&EXECUTE), RegistryError::WrongInstruction);
+
+        let account = |meta: &intents_spec::builder::IndexedMetaV1| meta.account.of(passed).copied();
+        let accounts = call.accounts.iter().map(account).collect::<Option<Vec<_>>>();
+
+        Ok(Self { data: call.data, accounts: accounts.ok_or(RegistryError::WrongInstruction)? })
+    }
+
+    /// The arguments, read with the decoder that `execute` uses.
+    fn args(&self) -> Result<ExecuteArgs<'a>> {
+        let body = self.data.get(EXECUTE.len()..).ok_or(RegistryError::WrongInstruction)?;
+
+        Ok(wincode::config::deserialize_exact(body, BORSH_CONFIG).map_err(|_| RegistryError::WrongInstruction)?)
+    }
+
+    /// The first three accounts are the fixed accounts of `execute`, and the rest are its
+    /// remaining accounts.
+    fn lookup(&self) -> Result<Lookup<'_>> {
+        let [fee_payer, rent_payer, system_program, remaining @ ..] = self.accounts.as_slice() else {
+            return Err(RegistryError::WrongInstruction.into());
+        };
+
+        Ok(Lookup { fixed: [*fee_payer, *rent_payer, *system_program], remaining })
+    }
+}
+
+/// What every step of the bundle renders with.
+struct RenderedBundle<'b> {
+    lookup: &'b Lookup<'b>,
+    scope: &'b Scope<'b>,
+    principal: &'b SpecAddress,
+    labels: Option<&'b LabelHints<'b>>,
+}
+
+impl RenderedBundle<'_> {
+    /// The step's text, once it is approved, unpaused and allowed by the scope, and each signer input
+    /// is the principal or a new account.
+    #[inline(never)]
+    fn step(&self, step: &StepArgs<'_>) -> Result<RenderedStep> {
+        let passed = self.lookup.step_accounts(step.accounts)?;
+        let loaded = LoadedStep::load(&passed, step, Some(self.scope))?;
+        let payers = PayerAddresses::of(self.lookup.fee_payer().address(), self.lookup.rent_payer().address());
+        let ApprovedRecipe { mut recipe, .. } = loaded.recipe(step, payers.borrow(), Runs::Execute)?;
+
+        resolve(&mut recipe, &PassedAccounts::borrow(loaded.chain)?)?;
+        check_signer_inputs(&signer_inputs(&recipe)?, &[*self.principal], |address| self.lookup.view(address))?;
+        scope::check(Some(self.scope), &recipe)?;
+
+        let part = StepPart {
+            recipe: &recipe,
+            nested: &loaded.nested,
+            outputs: step.outputs,
+            labels: self.labels,
+            principal: self.principal,
+        };
+
+        part.render(&spec_address(self.lookup.rent_payer().address()), step.rent_cap)
+    }
+}

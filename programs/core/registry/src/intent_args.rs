@@ -1,4 +1,4 @@
-//! The argument types that `begin_intent` and `begin_inner_intent` share. Anchor reads them with
+//! The argument types that `execute`, the checks and `begin_inner_intent` share. Anchor reads them with
 //! wincode. A slice of a `#[repr(C)]` type of bytes is a cast of the data, so no field here
 //! allocates except the list of output intents.
 //!
@@ -9,24 +9,6 @@ use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
 use anchor_lang::{wincode, BORSH_CONFIG};
-use intents_spec::{AccountRole, SpecError};
-
-/// The role of one account of the built instructions, as the caller states it.
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, AnchorSerialize, AnchorDeserialize, IdlType)]
-pub struct BuilderRole {
-    code: u8,
-}
-
-impl BuilderRole {
-    pub const fn new(role: AccountRole) -> Self {
-        Self { code: role.code() }
-    }
-
-    pub fn role(self) -> core::result::Result<AccountRole, SpecError> {
-        AccountRole::try_from(self.code)
-    }
-}
 
 /// A number of passed accounts that form one run, such as the accounts of an output intent.
 #[repr(transparent)]
@@ -143,7 +125,6 @@ impl<'a> EncodedNestedIntents<'a> {
 }
 
 const _: () = {
-    assert!(size_of::<BuilderRole>() == 1);
     assert!(size_of::<LabelEntryIndex>() == 2);
     assert!(size_of::<AccountCount>() == 1);
     assert!(size_of::<AccountSlot>() == 1);
