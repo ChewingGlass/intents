@@ -4,22 +4,10 @@
 
 use alloc::format;
 use alloc::string::String;
-#[cfg(not(target_os = "solana"))]
-use core::num::NonZeroU64;
 
 use intents_render::base58;
 use intents_spec::chain::cluster::Cluster;
 use intents_spec::Address;
-
-/// An optional, exact payment from the wallet to a relay. The system-program address names SOL;
-/// every other asset is a token mint, and `amount` is always in base units.
-#[cfg(not(target_os = "solana"))]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct RelayFee {
-    pub mint: Address,
-    pub amount: NonZeroU64,
-    pub recipient: Address,
-}
 
 pub fn vector_message_suffix(cluster: Cluster, effective_nonce: &[u8; 32]) -> String {
     ["\nNetwork: ", cluster.network(), "\nNonce: ", &base58(&Address(*effective_nonce))].concat()

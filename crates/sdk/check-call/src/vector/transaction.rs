@@ -18,7 +18,7 @@ use intents_spec::chain::cluster::Cluster;
 use intents_spec::invocation::execute_args::{ExecuteArgsView, ExecuteArgsWriter, LabelHintsView, StepView};
 use intents_spec::wire::PodU16;
 use intents_spec::{AccountRole, Address, EXECUTE, REGISTRY_PROGRAM};
-use intents_vector_text::{vector_cancel_message, vector_message_suffix, MessageAge, MessageWindow, RelayFee};
+use intents_vector_text::{vector_cancel_message, vector_message_suffix, MessageAge, MessageWindow};
 
 use super::direct_args::DirectArgs;
 use super::instructions::{advance, passthrough, read, transfer, VerifyRequest, SYSVAR};
@@ -49,6 +49,15 @@ pub struct VectorTerms {
     pub relay_fee: Option<NonZeroU64>,
     /// The nonce account whose nonce the text names, or the main nonce.
     pub lane: Option<VectorLane>,
+}
+
+/// A relay's quote: an exact payment from the wallet to `recipient`. The System program address
+/// names SOL, and any other address names a token mint. `amount` is in base units.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RelayFee {
+    pub mint: Address,
+    pub amount: NonZeroU64,
+    pub recipient: Address,
 }
 
 /// Who pays a cancel.
@@ -311,9 +320,9 @@ impl VectorTransaction {
             }
         };
 
-        let relay = terms.relay_fee.map(|amount| RelayFee { mint: Address::default(), amount, recipient: fee_payer });
-        let signed = vector_cancel_message(terms.cluster, lane.as_ref(), &nonce, relay.as_ref());
-        let registry = relay.map(|fee| relay_line(fee.amount.get(), &fee_payer)).unwrap_or_default();
+        let relay = terms.relay_fee.map(|fee| relay_line(fee.get(), &fee_payer));
+        let signed = vector_cancel_message(terms.cluster, lane.as_ref(), &nonce, relay.as_deref());
+        let registry = relay.unwrap_or_default();
         let (verify, payment) = match relayed {
             None => (build.instruction(&fixed, &VerifyRequest::Cancel)?, None),
             Some(execute) => {

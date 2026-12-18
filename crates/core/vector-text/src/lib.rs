@@ -18,8 +18,6 @@ extern crate alloc;
 pub mod args;
 pub mod calls;
 mod error;
-#[cfg(not(target_os = "solana"))]
-mod execution;
 pub mod passthrough;
 pub mod shape;
 pub mod signature;
@@ -31,14 +29,10 @@ pub mod wallet;
 use solana_address::Address;
 
 pub use error::VectorTextError;
-#[cfg(not(target_os = "solana"))]
-pub use execution::has_execution_commitment;
 pub use intents_spec::chain::cluster::Cluster;
 #[cfg(not(target_os = "solana"))]
 pub use intents_spec::CLOCK_SKEW_SECONDS;
 pub use intents_spec::{MessageAge, MessageWindow, LONGEST_MAXIMUM_SECONDS, SHORTEST_MAXIMUM_SECONDS};
-#[cfg(not(target_os = "solana"))]
-pub use text::RelayFee;
 pub use text::{vector_cancel_message, vector_message_suffix};
 
 pub const REGISTRY: Address = Address::new_from_array(intents_spec::REGISTRY_PROGRAM.0);
