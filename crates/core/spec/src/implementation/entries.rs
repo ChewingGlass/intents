@@ -53,6 +53,16 @@ impl RecipeKind {
 }
 
 wire_code! {
+    /// How an implementation runs. `execute` refuses a direct implementation, and `check_direct`
+    /// refuses any other. A document without the byte holds zero, so it runs through `execute`.
+    #[derive(bytemuck::CheckedBitPattern, bytemuck::NoUninit)]
+    pub enum Runs {
+        Execute = 0,
+        Direct = 1,
+    }
+}
+
+wire_code! {
     #[derive(bytemuck::CheckedBitPattern, bytemuck::NoUninit)]
     pub enum Encoding {
         U8 = 1,
@@ -78,6 +88,9 @@ wire_flags! {
         SIGNER = 2,
         /// The account that pays for the stated intent, which a program recipe's builder states.
         STATED_PAYER = 4,
+        /// The account that a program recipe's builder writes its result into. The registry passes it
+        /// writable. Its address is the PDA `["result", rent payer]` of the builder program.
+        RESULT = 8,
     }
 }
 
@@ -124,5 +137,12 @@ mod tests {
         assert_eq!(size_of::<SegmentV1>(), 8);
         assert_eq!(size_of::<InstructionV1>(), 5);
         assert_eq!(size_of::<OutputBindingV1>(), 2);
+    }
+
+    #[test]
+    fn codes_and_flags_are_pinned() {
+        assert_eq!([Runs::Execute.code(), Runs::Direct.code()], [0, 1]);
+        assert_eq!(AccountFlags::STATED_PAYER.bits(), 4);
+        assert_eq!(AccountFlags::RESULT.bits(), 8);
     }
 }

@@ -7,7 +7,7 @@ use crate::wire::{Index, PodU16, Range};
 use crate::{
     AccountV1, Address, AddressSource, AppliesV1, Encoding, EventFieldV1, EventTypeV1, EventV1, ImplementationDoc,
     ImplementationInputKindV1, InputV1, InstructionV1, LiteralV1, OutputBindingV1, OutputV1, PostConditionV1,
-    ReadBindingV1, ReadInputV1, RecipeKind, Segment, SegmentV1, SourcedInputV1, Text, ValueRef,
+    ReadBindingV1, ReadInputV1, RecipeKind, Runs, Segment, SegmentV1, SourcedInputV1, Text, ValueRef,
 };
 
 /// A byte pool that fixtures add text to.
@@ -44,6 +44,7 @@ pub(crate) struct Fixture {
     pub(crate) event_fields: Vec<EventFieldV1>,
     pub(crate) event_types: Vec<EventTypeV1>,
     pub(crate) own_inputs: OwnInputs,
+    pub(crate) runs: Runs,
     pool: Pool,
 }
 
@@ -97,6 +98,7 @@ impl Fixture {
             event_fields: Vec::new(),
             event_types: Vec::new(),
             own_inputs: OwnInputs::default(),
+            runs: Runs::Execute,
             pool,
         }
     }
@@ -142,6 +144,7 @@ impl Fixture {
             implementation_input_sources: &self.own_inputs.sources,
             implementation_read_inputs: &self.own_inputs.read_inputs,
             shielded: crate::ShieldedV1::default(),
+            runs: self.runs.into(),
             pool: &self.pool.bytes,
         };
 

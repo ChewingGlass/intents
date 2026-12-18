@@ -24,11 +24,11 @@ impl<T: FixedPart> DocumentView<'_, T> {
     /// Checks what follows the last table, which ends at `tables_end`: the pool, which fills the
     /// rest of the document, the texts of the fixed part, which lie in the pool, and the reserved
     /// bytes.
-    pub(crate) fn check_canonical_end(
+    pub(crate) fn check_canonical_end<const N: usize>(
         &self,
         tables_end: usize,
         texts: &[Text],
-        reserved: &Reserved<8>,
+        reserved: &Reserved<N>,
     ) -> Result<(), SpecError> {
         let pool_len = self.len().checked_sub(tables_end);
         let text_fits = |text: &Text, pool_len: usize| {

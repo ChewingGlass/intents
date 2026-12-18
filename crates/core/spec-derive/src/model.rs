@@ -131,7 +131,7 @@ fn check_frame(fields: &[Field], item: &DeriveInput) -> syn::Result<()> {
         true => Ok(()),
         false => Err(syn::Error::new(
             item.span(),
-            "a document starts with `header: DocumentHeaderV1` and ends with `reserved: Reserved<8>`",
+            "a document starts with `header: DocumentHeaderV1` and ends with `reserved: Reserved<N>`",
         )),
     }
 }

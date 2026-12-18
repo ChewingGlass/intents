@@ -1,4 +1,4 @@
-use super::entries::{AccountV1, RecipeKind, SegmentV1};
+use super::entries::{AccountV1, RecipeKind, Runs, SegmentV1};
 use super::ImplementationDoc;
 use crate::template::{Template, TemplateScope};
 use crate::wire::document::{DocumentView, NamedPart, RecipePart};
@@ -41,6 +41,10 @@ impl<'a> Implementation<'a> {
 
     pub fn recipe(&self) -> Result<RecipeKind, SpecError> {
         self.fixed().recipe_kind.get()
+    }
+
+    pub fn runs(&self) -> Result<Runs, SpecError> {
+        self.fixed().runs.get()
     }
 
     /// The recipe's trust tier, which the recipe kind fixes.
@@ -117,6 +121,30 @@ mod tests {
 
         assert!(Implementation::parse_published(&bytes).is_ok());
         assert!(Implementation::parse(&bytes).is_err());
+    }
+
+    /// A document written before `runs` holds zero in the byte, so it runs through `execute`.
+    #[test]
+    fn runs_reads_its_byte_and_refuses_an_unknown_one() {
+        let mut fixture = Fixture::system_transfer();
+        assert_eq!(Implementation::parse(&fixture.build()).unwrap().runs(), Ok(Runs::Execute));
+
+        fixture.runs = Runs::Direct;
+        let mut bytes = fixture.build();
+        assert_eq!(Implementation::parse(&bytes).unwrap().runs(), Ok(Runs::Direct));
+
+        bytes[core::mem::offset_of!(ImplementationDoc, runs)] = 2;
+        assert_eq!(Implementation::parse(&bytes).err(), Some(crate::SpecError::BadCode));
+    }
+
+    #[test]
+    fn parse_accepts_the_result_flag_and_refuses_an_unknown_bit() {
+        let mut fixture = Fixture::system_transfer();
+        fixture.accounts[1] = fixture.accounts[1].with_result();
+        assert!(Implementation::parse(&fixture.build()).unwrap().accounts().unwrap()[1].result());
+
+        fixture.accounts[1].flags = crate::AccountFlags::from_bits(16);
+        assert_eq!(Implementation::parse(&fixture.build()).err(), Some(crate::SpecError::BadCode));
     }
 
     #[test]

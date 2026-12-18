@@ -51,11 +51,22 @@ impl Build<'_, '_> {
 
         let name_node = object.required("name", self.sink);
         let name = name_node.as_ref().and_then(|name| name.str(self.sink)).unwrap_or_default().to_owned();
-        let writable = self.read_flag(object.field("writable"), table, Code::BuilderAccountWritable);
+        let result = object.field("result").is_some_and(|node| self.read_result(&node, table));
+        // The result account is the one account of a builder's call that the builder writes.
+        let writable_table = if result { Table::Static } else { table };
+        let writable = self.read_flag(object.field("writable"), writable_table, Code::BuilderAccountWritable);
         let signer = self.read_flag(object.field("signer"), table, Code::BuilderAccountSigner);
         let stated_payer = object.field("statedPayer").is_some_and(|node| self.read_stated_payer(&node, table));
         let address = object.required("address", self.sink).and_then(|address| self.read_address(&address, table));
+        let pointer = object.pointer().to_owned();
         object.finish(self.sink);
+
+        if result && !writable {
+            self.sink.push(
+                Diagnostic::new(Code::ResultAccount, &pointer, "the result account is not `writable`")
+                    .help("the builder writes its result into the account, so mark it `writable`"),
+            );
+        }
 
         if let Some(name_node) = name_node.filter(|_| self.account_names.contains(&name)) {
             self.sink.push(Diagnostic::new(
@@ -67,6 +78,7 @@ impl Build<'_, '_> {
 
         let account = address.map(|address| AccountV1::new(self.pool.add(name.as_bytes()), writable, signer, address));
         let account = account.map(|account| if stated_payer { account.with_stated_payer() } else { account });
+        let account = account.map(|account| if result { account.with_result() } else { account });
         self.push_account(name, account.unwrap_or_default());
     }
 
@@ -107,6 +119,26 @@ impl Build<'_, '_> {
                     "only one account of a builder's call can be `statedPayer`",
                 )
                 .help("the stated payer is the account that pays for the stated intent, such as a multisig's vault."),
+            );
+        }
+
+        value
+    }
+
+    /// Only a builder's call names the account that the builder writes its result into, and only one
+    /// does.
+    fn read_result(&mut self, node: &Node<'_>, table: Table) -> bool {
+        let value = node.bool(self.sink).unwrap_or(false);
+        let earlier = self.accounts.iter().any(AccountV1::result);
+
+        if value && (table != Table::Builder || earlier) {
+            self.sink.push(
+                Diagnostic::new(
+                    Code::ResultAccount,
+                    &node.pointer,
+                    "only one account of a builder's call can be `result`",
+                )
+                .help("the result account is the PDA `[\"result\", {payers.rent}]` of the builder program"),
             );
         }
 

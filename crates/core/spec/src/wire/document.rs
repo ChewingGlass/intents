@@ -298,7 +298,7 @@ mod tests {
 
         assert_eq!(
             (SPEC_VERSION, hex.as_str()),
-            (1, "b80e4d5760b4462ff215b1e31475f31a5c0e17a8abba8bcee62ffe0c62b68f98")
+            (1, "62eba50559d634cf12e331e5d13b5fc87438915ab2577a14cf663084950ab6f4")
         );
     }
 

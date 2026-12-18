@@ -31,7 +31,7 @@ pub use declarations::{
     MAX_KIND_NAME_BYTES, MAX_MATCH_BYTES, MAX_TAG_BYTES,
 };
 pub use document_ref::DocumentRefV1;
-pub use entries::{AccountFlags, AccountV1, Encoding, InstructionV1, OutputBindingV1, RecipeKind, SegmentV1};
+pub use entries::{AccountFlags, AccountV1, Encoding, InstructionV1, OutputBindingV1, RecipeKind, Runs, SegmentV1};
 pub use inputs::ImplementationInputKindV1;
 pub use landed::{EventFieldV1, EventType, EventTypeV1, EventV1, LandedSource, LandedV1, PATH_SEPARATOR};
 #[cfg(not(target_os = "solana"))]
@@ -131,7 +131,8 @@ pub struct ImplementationDoc {
     #[table(max = READ_INPUTS, hint, owned_by(ReadBindingV1::inputs = read_inputs))]
     pub implementation_read_inputs: Table<ReadInputV1>,
     pub shielded: ShieldedV1,
-    pub reserved: Reserved<8>,
+    pub runs: Checked<Runs, 1>,
+    pub reserved: Reserved<7>,
 }
 
 #[cfg(test)]

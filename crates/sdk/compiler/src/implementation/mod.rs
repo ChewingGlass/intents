@@ -12,6 +12,8 @@ mod own_inputs;
 mod read;
 mod read_bindings;
 mod recipe;
+mod result_account;
+mod runs;
 pub(crate) mod segments;
 #[cfg(test)]
 mod tests;
@@ -28,7 +30,7 @@ use intents_spec::{
     NameV1, OutputBindingV1, PostConditionV1, ReadBindingV1, SegmentV1, StatedSignersV1,
 };
 use intents_spec::{ImplementationInputKindV1, ImplementationSourcedInputV1, InputV1, ReadInputV1};
-use intents_spec::{Index, SpecError};
+use intents_spec::{Index, Runs, SpecError};
 
 use crate::catalog::Catalog;
 use crate::event_layout::EventLayout;
@@ -101,6 +103,7 @@ struct Build<'c, 's> {
     account_kinds: Vec<AccountKindV1>,
     authorities: Vec<AuthorityV1>,
     stated_signers: Option<StatedSignersV1>,
+    runs: Runs,
     own_inputs: Vec<InputV1>,
     own_input_kinds: Vec<ImplementationInputKindV1>,
     own_input_sources: Vec<ImplementationSourcedInputV1>,
@@ -141,6 +144,7 @@ impl<'c, 's> Build<'c, 's> {
             account_kinds: Vec::new(),
             authorities: Vec::new(),
             stated_signers: None,
+            runs: Runs::Execute,
             own_inputs: Vec::new(),
             own_input_kinds: Vec::new(),
             own_input_sources: Vec::new(),

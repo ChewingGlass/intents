@@ -1,6 +1,6 @@
 use intents_spec::wire::SemverV1;
 use intents_spec::AppliesV1;
-use intents_spec::{Applies, Implementation, Interface, SpecError};
+use intents_spec::{Applies, Implementation, Interface, Runs, SpecError};
 use serde_json::Value;
 
 use super::json::{hex, non_empty, object, sparse_object, utf8};
@@ -99,6 +99,7 @@ pub fn decompile_implementation(
         ("version", Some(Value::from(view.id().version.to_string()))),
         ("cluster", Some(Value::from(cluster_text(view.cluster())))),
         ("implements", Some(Value::from(implements))),
+        ("runs", (view.runs()? == Runs::Direct).then(|| Value::from("direct"))),
         ("inputs", non_empty(own_inputs)),
         ("reads", (!reads.is_empty()).then(|| Value::Object(reads.into_iter().collect()))),
         ("applies", non_empty(applies)),

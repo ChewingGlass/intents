@@ -78,6 +78,14 @@ impl AccountV1 {
         Self { flags: self.flags | AccountFlags::STATED_PAYER, ..self }
     }
 
+    pub fn result(&self) -> bool {
+        self.flags.contains(AccountFlags::RESULT)
+    }
+
+    pub fn with_result(self) -> Self {
+        Self { flags: self.flags | AccountFlags::RESULT, ..self }
+    }
+
     pub fn address(&self) -> Result<AddressSource, SpecError> {
         self.address.get()
     }

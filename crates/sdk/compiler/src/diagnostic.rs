@@ -31,6 +31,8 @@ pub enum Code {
     BuilderAccountSigner,
     BuilderAccountPayer,
     StatedPayer,
+    /// A `result` account that is not the one writable PDA `["result", {payers.rent}]` of a builder's call.
+    ResultAccount,
     LimitExceeded,
     PathMismatch,
     DuplicateVersion,
@@ -88,6 +90,7 @@ impl Code {
             Self::BuilderAccountSigner => "builderAccountSigner",
             Self::BuilderAccountPayer => "builderAccountPayer",
             Self::StatedPayer => "statedPayer",
+            Self::ResultAccount => "resultAccount",
             Self::LimitExceeded => "limitExceeded",
             Self::PathMismatch => "pathMismatch",
             Self::DuplicateVersion => "duplicateVersion",

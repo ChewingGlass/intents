@@ -24,6 +24,7 @@ impl Document<'_, '_> {
         let writable = flag(account.writable());
         let signer = flag(account.signer());
         let stated_payer = flag(account.stated_payer());
+        let result = flag(account.result());
 
         if address.is_object() {
             return Ok(sparse_object([
@@ -31,6 +32,7 @@ impl Document<'_, '_> {
                 ("writable", writable),
                 ("signer", signer),
                 ("statedPayer", stated_payer),
+                ("result", result),
                 ("address", Some(address)),
             ]));
         }
@@ -41,6 +43,7 @@ impl Document<'_, '_> {
             ("writable", writable),
             ("signer", signer),
             ("statedPayer", stated_payer),
+            ("result", result),
         ]))
     }
 

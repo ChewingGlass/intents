@@ -431,3 +431,41 @@ fn an_integer_literal_of_an_address_length_does_not_decompile() {
         Err(DecompileError::Unrepresentable("an integer literal of an address's length"))
     );
 }
+
+/// The Token-2022 builder call, run direct, with a result account. An implementation that runs
+/// through `execute` decompiles without `runs`, so the definitions keep their text.
+#[test]
+fn runs_and_the_result_account_compile_back_to_their_bytes() {
+    let mut json: Value = serde_json::from_str(crate::test_support::TOKEN_2022_TRANSFER).unwrap();
+    let result = serde_json::json!({
+        "name": "result",
+        "writable": true,
+        "result": true,
+        "address": { "pda": {
+            "program": "Tk22pBzCsdH4AcUTTfqRgUAfNufH5frak16PuJUZxHp",
+            "seeds": [
+                { "value": "result", "encoding": "utf8" },
+                { "value": "{payers.rent}", "encoding": "address" }
+            ]
+        } }
+    });
+    json.pointer_mut("/recipe/accounts").and_then(Value::as_array_mut).unwrap().push(result);
+    json.as_object_mut().unwrap().insert("runs".to_owned(), Value::from("direct"));
+
+    let mut catalog = crate::test_support::catalog();
+    let interface = catalog.interfaces().next().unwrap().bytes.clone();
+    let organizations = Organizations::from([(crate::test_support::SOLANA_ORG, "chewing.glass".to_owned())]);
+    let bytes = catalog.compile_implementation(&json.to_string()).unwrap().bytes.clone();
+    let mut execute_catalog = crate::test_support::catalog();
+    let execute =
+        execute_catalog.compile_implementation(crate::test_support::TOKEN_2022_TRANSFER).unwrap().bytes.clone();
+
+    let decompiled = decompile_implementation(&bytes, &interface, &organizations).unwrap();
+    let recompiled = catalog.compile_implementation(&decompiled.to_string()).unwrap();
+    let execute_json = decompile_implementation(&execute, &interface, &organizations).unwrap();
+
+    assert_eq!(decompiled.pointer("/runs"), Some(&Value::from("direct")));
+    assert_eq!(decompiled.pointer("/recipe/accounts/5/result"), Some(&Value::Bool(true)));
+    assert_eq!(recompiled.bytes, bytes);
+    assert_eq!(execute_json.pointer("/runs"), None);
+}

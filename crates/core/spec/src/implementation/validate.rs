@@ -44,6 +44,7 @@ impl<'a> Implementation<'a> {
         crate::wire::name::check_id_part(self.name()?)?;
         self.validate_recipe()?;
         self.validate_recipe_parts()?;
+        self.runs()?;
 
         let counts = self.counts()?;
         let pool = self.pool()?;

@@ -10,7 +10,9 @@ use crate::scope::{Allowed, Names, Schema};
 use crate::template::compile_template;
 
 use super::own_inputs::{read_own_inputs, OwnInputDraft};
+use super::runs::read_runs;
 use super::{read_cluster, Build, CompiledImplementation};
+
 pub(crate) fn compile_implementation(text: &str, catalog: &Catalog) -> Result<CompiledImplementation, Report> {
     let value = parse_json(text)?;
     let mut sink = Sink::default();
@@ -24,6 +26,7 @@ fn compile(value: &Value, catalog: &Catalog, sink: &mut Sink) -> Option<Compiled
     let envelope = read_envelope(&mut object, "implementation", catalog, sink);
 
     let cluster = object.required("cluster", sink).and_then(|cluster| read_cluster(&cluster, sink));
+    let runs = read_runs(object.field("runs"), sink);
 
     let implements = object.required("implements", sink).and_then(|node| read_implements(&node, catalog, sink))?;
     let interface_schema = &implements.interface.schema;
@@ -53,6 +56,7 @@ fn compile(value: &Value, catalog: &Catalog, sink: &mut Sink) -> Option<Compiled
     let message = message?;
     let recipe = recipe?;
     let cluster = cluster?;
+    build.runs = runs?;
 
     if !build.sink.is_empty() {
         return None;
@@ -60,6 +64,7 @@ fn compile(value: &Value, catalog: &Catalog, sink: &mut Sink) -> Option<Compiled
 
     let bytes = build.write(&envelope, &implements, &message, recipe, cluster)?;
     build.check_unambiguous_message(&bytes, &implements.interface.bytes, &pointer);
+    build.check_result_account(&bytes, &pointer);
 
     if !build.sink.is_empty() {
         return None;

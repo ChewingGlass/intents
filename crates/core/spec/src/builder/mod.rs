@@ -21,3 +21,22 @@ pub use stored::{
     AccountMetaV1, BuiltHeaderV1, HashedReadyV1, InstructionHeaderV1, MoreAccountsHeaderV1, RefusedHeaderV1,
     ResultKind, ResultPointerV1, MAX_HASHED_TAIL, PAYER_RENT_PLACEHOLDER,
 };
+
+/// The first seed of the result account, the PDA `["result", rent payer]` of the builder program.
+pub const RESULT_SEED: &[u8] = b"result";
+
+/// The data length of the result account. The builder allocates it once, and each build reuses it.
+pub const RESULT_ACCOUNT_LEN: usize = 4_096;
+
+#[cfg(test)]
+mod tests {
+    use super::{RESULT_ACCOUNT_LEN, RESULT_SEED};
+
+    /// The builder library derives the account from the seed, and the registry tops it up for this
+    /// length.
+    #[test]
+    fn the_result_account_is_pinned() {
+        assert_eq!(RESULT_SEED, b"result");
+        assert_eq!(RESULT_ACCOUNT_LEN, 4_096);
+    }
+}

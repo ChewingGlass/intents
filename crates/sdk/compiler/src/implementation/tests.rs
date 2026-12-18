@@ -1,4 +1,4 @@
-use intents_spec::{AddressSource, Encoding, Implementation, Index, NameAddress, RecipeKind, Segment, ValueRef};
+use intents_spec::{AddressSource, Encoding, Implementation, Index, NameAddress, RecipeKind, Runs, Segment, ValueRef};
 
 use super::compile_implementation;
 use crate::diagnostic::Code;
@@ -470,4 +470,103 @@ fn an_owner_hint_names_a_token_2022_extension() {
         let codes = compile_implementation(&with(text), &catalog()).unwrap_err().codes();
         assert!(codes.contains(&Code::InvalidValue), "{text}: {codes:?}");
     }
+}
+
+const TOKEN_2022_BUILDER: &str = "Tk22pBzCsdH4AcUTTfqRgUAfNufH5frak16PuJUZxHp";
+const RESULT_SEEDS: &str =
+    r#"[{ "value": "result", "encoding": "utf8" }, { "value": "{payers.rent}", "encoding": "address" }]"#;
+
+/// The Token-2022 builder call with `account` after its last account.
+fn with_builder_account(account: &str) -> String {
+    let last = r#""tokenProgram": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb" } } }
+    ],"#;
+
+    edit(TOKEN_2022_TRANSFER, last, &last.replace("} } }\n", &format!("}} }} }},\n      {account}\n")))
+}
+
+fn result_account(name: &str, flags: &str, program: &str, seeds: &str) -> String {
+    format!(
+        r#"{{ "name": "{name}", {flags}, "address": {{ "pda": {{ "program": "{program}", "seeds": {seeds} }} }} }}"#
+    )
+}
+
+fn compiled_codes(text: &str) -> Vec<Code> {
+    compile_implementation(text, &catalog()).unwrap_err().codes()
+}
+
+#[test]
+fn a_builder_call_names_one_writable_result_account() {
+    let account = result_account("result", r#""writable": true, "result": true"#, TOKEN_2022_BUILDER, RESULT_SEEDS);
+    let compiled = compile_implementation(&with_builder_account(&account), &catalog()).unwrap();
+    let implementation = Implementation::parse(&compiled.bytes).unwrap();
+    let result = implementation.accounts().unwrap().get(5).unwrap();
+
+    assert!(result.result() && result.writable() && !result.signer());
+}
+
+#[test]
+fn a_result_account_is_writable_and_in_a_builder_call() {
+    let readonly = result_account("result", r#""result": true"#, TOKEN_2022_BUILDER, RESULT_SEEDS);
+    let in_static = edit(SYSTEM_TRANSFER, r#""writable": true }"#, r#""writable": true, "result": true }"#);
+
+    assert_eq!(compiled_codes(&with_builder_account(&readonly)), [Code::ResultAccount]);
+    assert_eq!(compiled_codes(&in_static), [Code::ResultAccount]);
+}
+
+#[test]
+fn only_one_account_of_a_builder_call_is_the_result_account() {
+    let flags = r#""writable": true, "result": true"#;
+    let first = result_account("result", flags, TOKEN_2022_BUILDER, RESULT_SEEDS);
+    let second = result_account("other", flags, TOKEN_2022_BUILDER, RESULT_SEEDS);
+
+    assert_eq!(compiled_codes(&with_builder_account(&format!("{first}, {second}"))), [Code::ResultAccount]);
+}
+
+#[test]
+fn the_result_account_is_the_result_pda_of_the_builder_program() {
+    let flags = r#""writable": true, "result": true"#;
+    let token_program = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
+    let swapped = r#"[{ "value": "{payers.rent}", "encoding": "address" }, { "value": "result", "encoding": "utf8" }]"#;
+    let other_seed =
+        r#"[{ "value": "results", "encoding": "utf8" }, { "value": "{payers.rent}", "encoding": "address" }]"#;
+    let extra_seed = RESULT_SEEDS.replace("}]", r#"}, { "value": "00", "encoding": "hex" }]"#);
+
+    let wrong = [
+        result_account("result", flags, token_program, RESULT_SEEDS),
+        result_account("result", flags, TOKEN_2022_BUILDER, swapped),
+        result_account("result", flags, TOKEN_2022_BUILDER, other_seed),
+        result_account("result", flags, TOKEN_2022_BUILDER, &extra_seed),
+        format!(r#"{{ "name": "result", {flags}, "address": "{{inputs.to}}" }}"#),
+    ];
+
+    for account in wrong {
+        let report = compile_implementation(&with_builder_account(&account), &catalog()).unwrap_err();
+        let [diagnostic] = report.diagnostics.as_slice() else { panic!("{account}: {:?}", report.diagnostics) };
+
+        assert_eq!(diagnostic.code, Code::ResultAccount, "{account}");
+        assert_eq!(diagnostic.pointer, "/recipe/accounts/5/address", "{account}");
+    }
+}
+
+#[test]
+fn runs_is_execute_unless_the_implementation_runs_direct() {
+    let direct = edit(SYSTEM_TRANSFER, r#""implements""#, r#""runs": "direct", "implements""#);
+    let execute = edit(SYSTEM_TRANSFER, r#""implements""#, r#""runs": "execute", "implements""#);
+    let unknown = edit(SYSTEM_TRANSFER, r#""implements""#, r#""runs": "later", "implements""#);
+    let direct_bytes = compile_implementation(&direct, &catalog()).unwrap().bytes;
+    let default_bytes = compile_implementation(SYSTEM_TRANSFER, &catalog()).unwrap().bytes;
+
+    assert_eq!(Implementation::parse(&direct_bytes).unwrap().runs(), Ok(Runs::Direct));
+    assert_eq!(Implementation::parse(&default_bytes).unwrap().runs(), Ok(Runs::Execute));
+    assert_eq!(compile_implementation(&execute, &catalog()).unwrap().bytes, default_bytes);
+    assert_eq!(compiled_codes(&unknown), [Code::InvalidValue]);
+}
+
+/// `check_direct` has no fee payer, so a direct implementation must not name one (trap 15).
+#[test]
+fn a_direct_implementation_cannot_name_the_fee_payer() {
+    let direct = edit(SYSTEM_TRANSFER, r#""implements""#, r#""runs": "direct", "implements""#);
+    let fee_payer = edit(&direct, r#""address": "{inputs.to}""#, r#""address": "{payers.fee}""#);
+
+    assert_eq!(compiled_codes(&fee_payer), [Code::ReferenceNotAllowed]);
 }
