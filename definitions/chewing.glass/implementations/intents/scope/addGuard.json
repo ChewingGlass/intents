@@ -1,11 +1,11 @@
 {
   "spec": "intents@1",
   "kind": "implementation",
-  "id": "chewing.glass/intents.scope.setGuard",
-  "version": "1.0.1",
+  "id": "chewing.glass/intents.scope.addGuard",
+  "version": "1.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/scope.setGuard@^1",
-  "message": "set guard of scope {inputs.scope} to program {inputs.program} with config {inputs.config} as {inputs.authority}, in place of {outputs.previous}",
+  "implements": "chewing.glass/scope.addGuard@^1",
+  "message": "add guard {inputs.program} with config {inputs.config} to scope {inputs.scope} as {inputs.authority}, in place of {outputs.previous}",
   "recipe": {
     "kind": "program",
     "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
@@ -26,11 +26,11 @@
       },
       {
         "value": "{inputs.program}",
-        "encoding": "borsh"
+        "encoding": "address"
       },
       {
         "value": "{inputs.config}",
-        "encoding": "borsh"
+        "encoding": "address"
       },
       {
         "value": "{builder.bumps}",

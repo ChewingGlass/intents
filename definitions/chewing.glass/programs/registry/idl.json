@@ -503,6 +503,49 @@
       "args": []
     },
     {
+      "name": "execute",
+      "docs": [
+        "Builds each step and runs its instructions by CPI, under the step's postconditions."
+      ],
+      "discriminator": [
+        130,
+        221,
+        242,
+        154,
+        13,
+        193,
+        189,
+        29
+      ],
+      "accounts": [
+        {
+          "name": "fee_payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "rent_payer",
+          "docs": [
+            "Address only. Each step names it as its rent payer."
+          ]
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "ExecuteArgs"
+            }
+          }
+        }
+      ]
+    },
+    {
       "name": "initialize_config",
       "discriminator": [
         208,
@@ -741,6 +784,44 @@
       ]
     },
     {
+      "name": "scope_add_guard",
+      "discriminator": [
+        155,
+        58,
+        68,
+        38,
+        31,
+        112,
+        0,
+        177
+      ],
+      "accounts": [
+        {
+          "name": "scope",
+          "writable": true
+        },
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "guard",
+          "type": {
+            "defined": {
+              "name": "ScopeGuardArgs"
+            }
+          }
+        }
+      ]
+    },
+    {
       "name": "scope_cancel_change",
       "discriminator": [
         170,
@@ -872,6 +953,72 @@
       ]
     },
     {
+      "name": "scope_remove_guard",
+      "discriminator": [
+        165,
+        14,
+        130,
+        120,
+        87,
+        93,
+        175,
+        81
+      ],
+      "accounts": [
+        {
+          "name": "scope",
+          "writable": true
+        },
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        },
+        {
+          "name": "pending",
+          "docs": [
+            "Exists while the scope has a delay."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  99,
+                  111,
+                  112,
+                  101,
+                  95,
+                  99,
+                  104,
+                  97,
+                  110,
+                  103,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "scope"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "program",
+          "type": "pubkey"
+        }
+      ]
+    },
+    {
       "name": "scope_set_authority",
       "discriminator": [
         10,
@@ -938,16 +1085,16 @@
       ]
     },
     {
-      "name": "scope_set_guard",
+      "name": "scope_set_follows",
       "discriminator": [
-        210,
-        122,
-        110,
-        192,
-        233,
-        76,
-        45,
-        45
+        238,
+        143,
+        8,
+        157,
+        8,
+        211,
+        195,
+        37
       ],
       "accounts": [
         {
@@ -998,13 +1145,9 @@
       ],
       "args": [
         {
-          "name": "guard",
+          "name": "follows",
           "type": {
-            "option": {
-              "defined": {
-                "name": "ScopeGuardArgs"
-              }
-            }
+            "option": "pubkey"
           }
         }
       ]
@@ -1937,298 +2080,293 @@
     },
     {
       "code": 6019,
-      "name": "VerificationOff",
-      "msg": "The intent turns off verifyIntent"
-    },
-    {
-      "code": 6020,
       "name": "WrongAssert",
       "msg": "The instruction after the span is not end_intent with the fee payer's intent scratch account"
     },
     {
-      "code": 6021,
+      "code": 6020,
       "name": "RecipeRefused",
       "msg": "The implementation refuses the intent"
     },
     {
-      "code": 6022,
+      "code": 6021,
       "name": "WrongRecipeAccount",
       "msg": "An account differs from the one that the implementation derives at its place"
     },
     {
-      "code": 6023,
+      "code": 6022,
       "name": "RegistryInstructionInSpan",
       "msg": "A registry instruction that checks intents is in the span of begin_intent"
     },
     {
-      "code": 6024,
+      "code": 6023,
       "name": "WrongInstruction",
       "msg": "An instruction differs from what the implementation builds"
     },
     {
-      "code": 6025,
+      "code": 6024,
       "name": "BadBuilderResult",
-      "msg": "The builder returned no HashedReadyV1"
+      "msg": "The builder returned no BuiltV1"
     },
     {
-      "code": 6026,
-      "name": "WrongInstructionsHash",
-      "msg": "The instructions do not hash to the builder's hash"
-    },
-    {
-      "code": 6027,
-      "name": "UnsignedBuilderSigner",
-      "msg": "A builder signer does not sign a built instruction"
-    },
-    {
-      "code": 6028,
+      "code": 6025,
       "name": "WrongBuilderRoles",
       "msg": "The builder roles do not name one role for each account of the built instructions"
     },
     {
-      "code": 6029,
+      "code": 6026,
       "name": "WrongRole",
       "msg": "An account's role is not the union of its roles in the span and the fee payer slot"
     },
     {
-      "code": 6030,
+      "code": 6027,
       "name": "VersionRemoved",
       "msg": "The version was removed. A removed version cannot be published, approved, or made the head again."
     },
     {
-      "code": 6031,
+      "code": 6028,
       "name": "WrongGuardedAccounts",
       "msg": "The guarded accounts are not the accounts that the span can change"
     },
     {
-      "code": 6032,
+      "code": 6029,
       "name": "AssertionsRefused",
       "msg": "The registry cannot guard the postconditions of the intent"
     },
     {
-      "code": 6033,
+      "code": 6030,
       "name": "WrongSegmentLayout",
       "msg": "The layout states other counts than the segment holds"
     },
     {
-      "code": 6034,
+      "code": 6031,
       "name": "WrongOutputs",
       "msg": "The outputs differ from the implementation's or the builder's"
     },
     {
-      "code": 6035,
-      "name": "RemoteNeedsAssertions",
-      "msg": "A remote recipe needs the assertions, because begin_intent cannot rebuild its instructions"
-    },
-    {
-      "code": 6036,
+      "code": 6032,
       "name": "ProgramNotListed",
       "msg": "A built instruction calls a program that the implementation's invokesOnly does not list"
     },
     {
-      "code": 6037,
+      "code": 6033,
       "name": "WrongRecipeKind",
       "msg": "A begin call cannot check a recipe that returns a whole transaction"
     },
     {
-      "code": 6038,
+      "code": 6034,
       "name": "WrongCluster",
       "msg": "The implementation is for another cluster than the registry serves"
     },
     {
-      "code": 6039,
+      "code": 6035,
       "name": "OrganizationsGated",
       "msg": "Only the registry admin creates organizations while the registry gates them"
     },
     {
-      "code": 6040,
+      "code": 6036,
       "name": "NotUpgradeAuthority",
       "msg": "The signer is not the upgrade authority of the registry program"
     },
     {
-      "code": 6041,
+      "code": 6037,
       "name": "IntentExpired",
       "msg": "The intent expired: the cluster's clock is past the layout's expiry"
     },
     {
-      "code": 6042,
+      "code": 6038,
       "name": "WrongReplacement",
       "msg": "The replacement is not another index of the same kind and interface"
     },
     {
-      "code": 6043,
+      "code": 6039,
       "name": "PostconditionFailed",
       "msg": "A postcondition of the intent does not hold after its instructions"
     },
     {
-      "code": 6044,
+      "code": 6040,
       "name": "UnexpectedSigner",
       "msg": "A built instruction names a signer that is no payer, no signer input, and no builder account"
     },
     {
-      "code": 6045,
+      "code": 6041,
       "name": "BadMessage",
       "msg": "The intent's message does not render: an account is missing, or the text is not printable"
     },
     {
-      "code": 6046,
+      "code": 6042,
       "name": "WrongNestedIntent",
       "msg": "The output intents of the intent outputs do not parse, or their count or accounts are wrong"
     },
     {
-      "code": 6047,
+      "code": 6043,
       "name": "OutputIntentDiffers",
       "msg": "An output intent builds other instructions than the accounts of its intent output hold"
     },
     {
-      "code": 6048,
+      "code": 6044,
       "name": "NestedIntent",
       "msg": "An output intent holds an intent output of its own"
     },
     {
-      "code": 6049,
+      "code": 6045,
       "name": "NoStatedPayer",
       "msg": "A stated intent needs its builder, and the implementation names no stated payer"
     },
     {
-      "code": 6050,
+      "code": 6046,
       "name": "WrongStatedBuild",
       "msg": "The stated build differs from what the stated intent's own recipe builds"
     },
     {
-      "code": 6051,
+      "code": 6047,
       "name": "BadLabel",
       "msg": "A label is 1 to 30 printable characters without '|', '{', or '}', and a kind is 1 to 31 of a-z, 0-9, and '.'"
     },
     {
-      "code": 6052,
+      "code": 6048,
       "name": "LabelTaken",
       "msg": "The list holds this label for another address"
     },
     {
-      "code": 6053,
+      "code": 6049,
       "name": "TooManyKinds",
       "msg": "A list holds at most 255 kinds"
     },
     {
-      "code": 6054,
+      "code": 6050,
       "name": "UnknownLabel",
       "msg": "The list does not hold this address"
     },
     {
-      "code": 6055,
+      "code": 6051,
       "name": "WrongLabelHint",
       "msg": "A label hint names no entry of the list for that address, or names an address twice"
     },
     {
-      "code": 6056,
+      "code": 6052,
       "name": "UnevenLabels",
       "msg": "The lists of addresses, labels, and kinds differ in length"
     },
     {
-      "code": 6057,
+      "code": 6053,
       "name": "ScratchInSpan",
       "msg": "A built instruction names the intent scratch account of the segment"
     },
     {
-      "code": 6058,
+      "code": 6054,
       "name": "IncompatibleVersion",
       "msg": "A minor version of an interface moves or changes an input, an output, or a postcondition of another"
     },
     {
-      "code": 6059,
+      "code": 6055,
       "name": "PayerOutsideFunderSlot",
       "msg": "A built instruction names a payer outside a funder slot, where it could pay more than rent"
     },
     {
-      "code": 6060,
+      "code": 6056,
       "name": "ScratchNotNew",
       "msg": "An intent scratch account that signs must be new: no lamports, no data, and owned by System"
     },
     {
-      "code": 6061,
+      "code": 6057,
       "name": "UncheckedOutput",
       "msg": "An output intent matches its intent output only as instructions that nothing checks when they run"
     },
     {
-      "code": 6062,
+      "code": 6058,
       "name": "InterfaceNotResolved",
       "msg": "The intent names an interface version other than the one that the implementation's range resolves to under the head"
     },
     {
-      "code": 6063,
+      "code": 6059,
       "name": "ScratchExists",
       "msg": "A begin call of this slot wrote the intent scratch account: only a begin call of this transaction creates it"
     },
     {
-      "code": 6064,
+      "code": 6060,
       "name": "InnerIntentAtTopLevel",
       "msg": "begin_inner_intent runs only by CPI, from the program that runs its instructions"
     },
     {
-      "code": 6065,
+      "code": 6061,
       "name": "DefinitionPaused",
       "msg": "The definition pause authority paused an interface or an implementation that the intent uses"
     },
     {
-      "code": 6066,
+      "code": 6062,
       "name": "NotPauseAuthority",
       "msg": "The signer is not the definition pause authority"
     },
     {
-      "code": 6067,
+      "code": 6063,
       "name": "AmbiguousMessage",
       "msg": "The message can print the same text for two intents, because a value can run into the text after it"
     },
     {
-      "code": 6068,
+      "code": 6064,
       "name": "UnprintedInput",
       "msg": "The message does not print an interface input that can change what the transaction does"
     },
     {
-      "code": 6069,
+      "code": 6065,
       "name": "BuilderDeployment",
       "msg": "The builder does not match the approved deployment"
     },
     {
-      "code": 6070,
+      "code": 6066,
       "name": "BuilderPinExists",
       "msg": "This implementation version already has an immutable builder pin"
     },
     {
-      "code": 6071,
+      "code": 6067,
       "name": "NotPauseAdmin",
       "msg": "The signer is not the definition pause admin"
     },
     {
-      "code": 6072,
+      "code": 6068,
       "name": "OutOfScope",
       "msg": "This intent is outside the scope"
     },
     {
-      "code": 6073,
+      "code": 6069,
       "name": "InvalidScope",
       "msg": "A scope account or rule is invalid"
     },
     {
-      "code": 6074,
+      "code": 6070,
       "name": "ScopeLocked",
       "msg": "The scope lock refuses this change"
     },
     {
-      "code": 6075,
+      "code": 6071,
       "name": "InvalidScopeLimit",
       "msg": "The scope limit is invalid for this interface"
     },
     {
-      "code": 6076,
+      "code": 6072,
       "name": "ScopeGuardUnavailable",
       "msg": "The scope guard is unavailable"
     },
     {
-      "code": 6077,
+      "code": 6073,
       "name": "ScopeChangeNotReady",
       "msg": "The scope's loosening delay has not passed"
+    },
+    {
+      "code": 6074,
+      "name": "NoSteps",
+      "msg": "execute holds no step"
+    },
+    {
+      "code": 6075,
+      "name": "WrongStepAccounts",
+      "msg": "A step names an account position past the remaining accounts, or fewer than its four documents"
+    },
+    {
+      "code": 6076,
+      "name": "ScopeMissing",
+      "msg": "A principal's own scope account is not among the accounts"
     }
   ],
   "types": [
@@ -2242,6 +2380,21 @@
         "fields": [
           {
             "name": "count",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "AccountSlot",
+      "docs": [
+        "The position of one account in a run of passed accounts."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "position",
             "type": "u8"
           }
         ]
@@ -2427,11 +2580,11 @@
             ]
           },
           {
-            "name": "SetScopeGuard",
+            "name": "AddScopeGuard",
             "fields": [
               {
                 "defined": {
-                  "name": "ScopeGuardChangeV1"
+                  "name": "ScopeGuardAdditionV1"
                 }
               }
             ]
@@ -2462,6 +2615,26 @@
               {
                 "defined": {
                   "name": "ScopeChangeCancelV1"
+                }
+              }
+            ]
+          },
+          {
+            "name": "RemoveScopeGuard",
+            "fields": [
+              {
+                "defined": {
+                  "name": "ScopeGuardRemovalV1"
+                }
+              }
+            ]
+          },
+          {
+            "name": "SetScopeFollows",
+            "fields": [
+              {
+                "defined": {
+                  "name": "ScopeFollowsChangeV1"
                 }
               }
             ]
@@ -2958,6 +3131,112 @@
       }
     },
     {
+      "name": "ExecuteArgs",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "steps",
+            "type": {
+              "vec": {
+                "defined": {
+                  "name": "StepArgs"
+                }
+              }
+            }
+          },
+          {
+            "name": "expires_at",
+            "docs": [
+              "The Unix time after which `execute` refuses to run."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "issued_at",
+            "docs": [
+              "The start of the validity window. Only `check_render` and `check_direct` read it."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "principal",
+            "docs": [
+              "The account whose governing scope supplies the guards and that pays the relay fee."
+            ],
+            "type": {
+              "option": {
+                "defined": {
+                  "name": "AccountSlot"
+                }
+              }
+            }
+          },
+          {
+            "name": "relay_fee",
+            "docs": [
+              "Lamports from the principal to the fee payer, paid after the after hooks."
+            ],
+            "type": {
+              "option": "u64"
+            }
+          },
+          {
+            "name": "guards",
+            "docs": [
+              "One entry for each guard of the principal's governing scope, in scope order."
+            ],
+            "type": {
+              "vec": {
+                "defined": {
+                  "name": "GuardArgs"
+                }
+              }
+            }
+          },
+          {
+            "name": "labels",
+            "docs": [
+              "Render-only. `execute` ignores it."
+            ],
+            "type": {
+              "option": {
+                "defined": {
+                  "name": "LabelHints"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "GuardArgs",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "counter",
+            "docs": [
+              "The guard's counter in the remaining accounts. The guard program must own it."
+            ],
+            "type": {
+              "defined": {
+                "name": "AccountSlot"
+              }
+            }
+          },
+          {
+            "name": "tail",
+            "docs": [
+              "The positions of the accounts that the guard reads after the tracked accounts."
+            ],
+            "type": "bytes"
+          }
+        ]
+      }
+    },
+    {
       "name": "IndexUpdate",
       "type": {
         "kind": "enum",
@@ -3243,7 +3522,8 @@
       "docs": [
         "The registry's own settings, at the PDA of `\"config\"`. While `organizations_gated` holds, only",
         "`admin` creates organizations, so no one takes a name such as `solana` before its owner.",
-        "The pause admin can replace the pause authority. The registry admin cannot change either role."
+        "The pause authority only pauses. The pause admin pauses, unpauses, and replaces the pause",
+        "authority. The registry admin cannot change either role."
       ],
       "serialization": "bytemuck",
       "repr": {
@@ -3477,6 +3757,47 @@
       }
     },
     {
+      "name": "ScopeFollowsChangeV1",
+      "docs": [
+        "`None` makes the scope follow no scope."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "scope",
+            "type": "pubkey"
+          },
+          {
+            "name": "follows",
+            "type": {
+              "option": "pubkey"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "ScopeGuardAdditionV1",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "scope",
+            "type": "pubkey"
+          },
+          {
+            "name": "program",
+            "type": "pubkey"
+          },
+          {
+            "name": "config",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
       "name": "ScopeGuardArgs",
       "type": {
         "kind": "struct",
@@ -3493,10 +3814,7 @@
       }
     },
     {
-      "name": "ScopeGuardChangeV1",
-      "docs": [
-        "Both addresses, or neither to clear the guard."
-      ],
+      "name": "ScopeGuardRemovalV1",
       "type": {
         "kind": "struct",
         "fields": [
@@ -3506,15 +3824,7 @@
           },
           {
             "name": "program",
-            "type": {
-              "option": "pubkey"
-            }
-          },
-          {
-            "name": "config",
-            "type": {
-              "option": "pubkey"
-            }
+            "type": "pubkey"
           }
         ]
       }
@@ -3643,8 +3953,7 @@
     {
       "name": "SegmentLayout",
       "docs": [
-        "The rent cap, the counts of the accounts and the instructions of the segment, whether its guards",
-        "wait in the scratch account, and the expiry."
+        "The rent cap, the counts of the accounts and the instructions of the segment, and the expiry."
       ],
       "type": {
         "kind": "struct",
@@ -3673,14 +3982,6 @@
               "The instructions after the begin call that it checks."
             ],
             "type": "u8"
-          },
-          {
-            "name": "asserted",
-            "docs": [
-              "Whether the begin call writes guards that `end_intent` evaluates. It must be the intent's",
-              "`assertions` option."
-            ],
-            "type": "bool"
           },
           {
             "name": "expires_at",
@@ -3745,6 +4046,93 @@
                 "defined": {
                   "name": "ScopeEntryArgs"
                 }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "StepArgs",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "intent",
+            "docs": [
+              "The intent in its compact binary form, with its private inputs blanked."
+            ],
+            "type": "bytes"
+          },
+          {
+            "name": "outputs",
+            "docs": [
+              "The interface's outputs in borsh. The step fails when the build's outputs differ."
+            ],
+            "type": "bytes"
+          },
+          {
+            "name": "bumps",
+            "type": "bytes"
+          },
+          {
+            "name": "builder_bumps",
+            "type": "bytes"
+          },
+          {
+            "name": "rent_cap",
+            "docs": [
+              "The most that the rent payer spends on new accounts in this step."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "accounts",
+            "docs": [
+              "The position of each account of the step in the remaining accounts: the two indexes and the",
+              "two versions, `chain_len` accounts, any other account that the step reads, then the nested",
+              "intents' accounts and `builder_program_data` accounts. A position may repeat across steps."
+            ],
+            "type": "bytes"
+          },
+          {
+            "name": "chain_len",
+            "docs": [
+              "The implementation's table and a builder's last `MoreAccounts` round."
+            ],
+            "type": {
+              "defined": {
+                "name": "AccountCount"
+              }
+            }
+          },
+          {
+            "name": "supplied",
+            "docs": [
+              "`IndexedInstructions` over the step's accounts. A remote or a shielded recipe supplies its",
+              "instructions here, and a builder whose result does not fit return data names its hash."
+            ],
+            "type": "bytes"
+          },
+          {
+            "name": "nested",
+            "docs": [
+              "The output intents and the stated intent of a Squads step."
+            ],
+            "type": {
+              "defined": {
+                "name": "EncodedNestedIntents"
+              }
+            }
+          },
+          {
+            "name": "builder_program_data",
+            "docs": [
+              "The program data accounts that end the step's accounts, which approve the builder's pin."
+            ],
+            "type": {
+              "defined": {
+                "name": "AccountCount"
               }
             }
           }

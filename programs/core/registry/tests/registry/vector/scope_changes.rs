@@ -3,7 +3,9 @@
 //! created.
 
 use anchor_lang::InstructionData;
-use intents_spec::registry::scope::{Scope, ScopeLock, SCOPE_SEED};
+use intents_spec::registry::scope::{
+    GuardTarget, Scope, ScopeGuardsV2, ScopeHeader, ScopeLock, SCOPE_HEADER_LEN, SCOPE_SEED,
+};
 use registry::instruction as ix;
 use registry::{CreateScopeArgs, ScopeEntryArgs};
 
@@ -91,6 +93,15 @@ impl ScopeChanges {
         send(&mut self.setup.svm, &[instruction], &[&self.setup.payer])?;
 
         Ok(scope)
+    }
+
+    /// Writes a change of the scope's header straight into its account.
+    fn edit_header(&mut self, scope: &Address, edit: impl FnOnce(&mut ScopeHeader)) -> Result<(), Failure> {
+        let mut account = self.setup.svm.get_account(scope).ok_or_else(|| failure("missing scope".into()))?;
+        let bytes = account.data.get_mut(8..SCOPE_HEADER_LEN).ok_or_else(|| failure("short scope".into()))?;
+        edit(bytemuck::from_bytes_mut(bytes));
+
+        self.setup.svm.set_account(*scope, account).map_err(|error| failure(format!("{error:?}")))
     }
 
     fn stored(&self, scope: &Address) -> Result<StoredScope, Failure> {
@@ -225,27 +236,73 @@ fn set_max_message_age_names_the_age_that_it_replaces() {
 }
 
 #[test]
-fn set_guard_sets_and_clears_the_guard() {
-    let mut changes = ScopeChanges::new(scope_definitions!("setGuard")).unwrap();
+fn add_guard_names_the_guards_that_it_replaces() {
+    let mut changes = ScopeChanges::new(scope_definitions!("addGuard")).unwrap();
     let scope = changes.payer_scope(vec![]).unwrap();
     let vault = changes.vault();
-    let (program, config) = (Address::new_unique(), Address::new_unique());
-    let set = format!(r#"{{"authority":"{vault}","scope":"{scope}","program":"{program}","config":"{config}"}}"#);
-    let text = changes.run("setGuard", &set).unwrap();
+    let [first, second] = [guard_target(), guard_target()];
+    let text = changes.run("addGuard", &guard_inputs(&vault, &scope, &first)).unwrap();
+    assert!(text.contains(r#"in place of "no guard""#), "{text}");
 
-    assert!(
-        text.contains(&format!("program {program} with config {config}")) && text.contains(r#"in place of "none""#),
-        "{text}"
-    );
-    assert_eq!(changes.stored(&scope).unwrap().header.guard_program.0, program.to_bytes());
-    let text = changes.run("setGuard", &format!(r#"{{"authority":"{vault}","scope":"{scope}"}}"#)).unwrap();
-    assert!(
-        text.contains(&format!(
-            r#"to program none with config none as {vault}, in place of "program {program} with config {config}""#
-        )),
-        "{text}"
-    );
-    assert_eq!(changes.stored(&scope).unwrap().header.guard_program.0, [0; 32]);
+    let text = changes.run("addGuard", &guard_inputs(&vault, &scope, &second)).unwrap();
+    assert!(text.contains(&format!(r#"in place of "{}""#, guard_text(&first))), "{text}");
+    assert_eq!(changes.stored(&scope).unwrap().header.guards(), Ok(&[first, second][..]));
+}
+
+#[test]
+fn remove_guard_keeps_the_other_guards_in_order() {
+    let mut changes = ScopeChanges::new(scope_definitions!("removeGuard")).unwrap();
+    let scope = changes.payer_scope(vec![]).unwrap();
+    let vault = changes.vault();
+    let [first, second] = [guard_target(), guard_target()];
+    changes
+        .edit_header(&scope, |header| {
+            header.guards = ScopeGuardsV2::NONE.with_added(first).and_then(|guards| guards.with_added(second)).unwrap();
+        })
+        .unwrap();
+    let program = Address::new_from_array(first.program.0);
+    let text = changes
+        .run("removeGuard", &format!(r#"{{"authority":"{vault}","scope":"{scope}","program":"{program}"}}"#))
+        .unwrap();
+
+    let listed = format!("{}, {}", guard_text(&first), guard_text(&second));
+    assert!(text.contains(&format!(r#"in place of "{listed}""#)), "{text}");
+    assert_eq!(changes.stored(&scope).unwrap().header.guards(), Ok(&[second][..]));
+}
+
+#[test]
+fn follow_names_the_scope_that_it_replaces() {
+    let mut changes = ScopeChanges::new(scope_definitions!("follow")).unwrap();
+    let scope = changes.payer_scope(vec![]).unwrap();
+    let vault = changes.vault();
+    let followed = Address::new_unique();
+    let account = changes.setup.svm.get_account(&scope).unwrap();
+    changes.setup.svm.set_account(followed, account).unwrap();
+    let text = changes
+        .run("follow", &format!(r#"{{"authority":"{vault}","scope":"{scope}","follows":"{followed}"}}"#))
+        .unwrap();
+
+    assert!(text.contains(&format!("to follow {followed}")) && text.contains(r#"in place of "no scope""#), "{text}");
+    assert_eq!(changes.stored(&scope).unwrap().header.follows(), Some(spec_address(&followed)));
+    let text = changes.run("follow", &format!(r#"{{"authority":"{vault}","scope":"{scope}"}}"#)).unwrap();
+    assert!(text.contains(&format!("to follow none as {vault}, in place of {followed}")), "{text}");
+    assert_eq!(changes.stored(&scope).unwrap().header.follows(), None);
+}
+
+fn guard_target() -> GuardTarget {
+    GuardTarget { program: spec_address(&Address::new_unique()), config: spec_address(&Address::new_unique()) }
+}
+
+fn guard_inputs(vault: &Address, scope: &Address, guard: &GuardTarget) -> String {
+    let [program, config] = [guard.program, guard.config].map(|address| Address::new_from_array(address.0));
+
+    format!(r#"{{"authority":"{vault}","scope":"{scope}","program":"{program}","config":"{config}"}}"#)
+}
+
+fn guard_text(guard: &GuardTarget) -> String {
+    let [program, config] = [guard.program, guard.config].map(|address| Address::new_from_array(address.0));
+
+    format!("guard {program} (config {config})")
 }
 
 #[test]

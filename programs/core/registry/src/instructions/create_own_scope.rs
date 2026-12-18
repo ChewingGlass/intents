@@ -1,9 +1,9 @@
 use anchor_lang::prelude::*;
 use intents_spec::registry::scope::{
-    Enforcement, Scope, ScopeDefaults, ScopeHeader, ScopeLock, SCOPE_DEFAULTS_SEED, SCOPE_DISCRIMINATOR, SCOPE_SEED,
-    SCOPE_VERSION,
+    Enforcement, Scope, ScopeDefaults, ScopeGuardsV2, ScopeHeader, ScopeLock, SCOPE_DEFAULTS_SEED, SCOPE_DISCRIMINATOR,
+    SCOPE_SEED, SCOPE_VERSION,
 };
-use intents_spec::wire::{Checked, PodU16};
+use intents_spec::wire::{Checked, PodU16, Reserved};
 
 use crate::error::RegistryError;
 use crate::instructions::change_scope::{scope_len, write_scope};
@@ -46,10 +46,11 @@ pub fn create_own_scope(ctx: &mut Context<CreateOwnScope>) -> Result<()> {
         index: PodU16::new(0),
         authority: owner,
         maximum_age: defaults.header.maximum_age,
-        guard_program: Default::default(),
-        guard_config: Default::default(),
         entries: defaults.header.entries,
         enforcement: Checked::new(Enforcement::Unenforced),
+        reserved: Reserved::ZERO,
+        follows: Default::default(),
+        guards: ScopeGuardsV2::NONE,
     };
     let seeds = [SCOPE_SEED, ctx.accounts.owner.address().as_ref(), &[ctx.bumps.scope]];
     let size = scope_len(defaults.entries.len())?;

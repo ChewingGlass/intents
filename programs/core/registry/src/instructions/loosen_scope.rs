@@ -1,5 +1,5 @@
 //! A loosening of an editable scope: wider entries, a longer maximum message age, a guard that is
-//! removed or replaced, a shorter loosening delay, or a new authority. While the scope's delay is nonzero, the first
+//! removed, a change of the followed scope, a shorter loosening delay, or a new authority. While the scope's delay is nonzero, the first
 //! run of a loosening records it as pending, and only a second run of the same change between one
 //! and two delays later applies it. The scope authority cancels a pending change. A tightening applies at once.
 //! Each loosening checks its inputs before the gate, so an invalid change never waits as pending.
@@ -12,7 +12,7 @@ use intents_spec::registry::scope::{ScopeEntry, ScopeLock};
 use intents_spec::wire::PodU16;
 
 use crate::error::RegistryError;
-use crate::instructions::change_scope::{ScopeEdit, ScopeGuardArgs};
+use crate::instructions::change_scope::ScopeEdit;
 use crate::state::scope::ScopeAccount;
 use crate::state::scope_change::{Readiness, ScopeChangeV1, SCOPE_CHANGE_SEED};
 use crate::state::{close, owned_fixed_mut, write_fixed};
@@ -45,7 +45,8 @@ pub struct CancelScopeChange {
 pub enum Loosening<'a> {
     Widen(&'a [ScopeEntry]),
     MaximumAge(u32),
-    Guard(Option<&'a ScopeGuardArgs>),
+    RemoveGuard(&'a Address),
+    Follows(Option<&'a Address>),
     Delay(u16),
     Authority(&'a Address),
 }
@@ -56,8 +57,9 @@ impl Loosening<'_> {
         let bytes = match self {
             Self::Widen(entries) => [&[1][..], cast_slice(entries)].concat(),
             Self::MaximumAge(seconds) => [&[2][..], &seconds.to_le_bytes()].concat(),
-            Self::Guard(Some(guard)) => [&[3][..], guard.program.as_ref(), guard.config.as_ref()].concat(),
-            Self::Guard(None) => [&[3][..], &zero, &zero].concat(),
+            Self::RemoveGuard(program) => [&[3][..], program.as_ref()].concat(),
+            Self::Follows(Some(scope)) => [&[6][..], scope.as_ref()].concat(),
+            Self::Follows(None) => [&[6][..], &zero].concat(),
             Self::Delay(hours) => [&[4][..], &hours.to_le_bytes()].concat(),
             Self::Authority(authority) => [&[5][..], authority.as_ref()].concat(),
         };

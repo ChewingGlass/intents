@@ -1,0 +1,57 @@
+{
+  "spec": "intents@1",
+  "kind": "interface",
+  "id": "chewing.glass/scope.follow",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "chewing.glass/intents.scope.follow": [
+        "1.0.0"
+      ]
+    }
+  },
+  "inputs": [
+    {
+      "name": "authority",
+      "type": "address",
+      "signer": true
+    },
+    {
+      "name": "scope",
+      "type": "address"
+    },
+    {
+      "name": "follows",
+      "type": "address",
+      "optional": true
+    }
+  ],
+  "outputs": [
+    {
+      "name": "previous",
+      "type": "string"
+    }
+  ],
+  "display": "Make scope {inputs.scope} follow another scope",
+  "keywords": [
+    "shared scope",
+    "follow"
+  ],
+  "postConditions": [
+    {
+      "noOtherOutflows": {
+        "from": "{inputs.authority}"
+      }
+    }
+  ],
+  "examples": [
+    {
+      "inputs": {
+        "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+        "follows": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+      },
+      "sentence": "Make scope 9WzD…AWWM follow another scope"
+    }
+  ]
+}

@@ -98,8 +98,8 @@ impl Guarded {
         );
         send(&mut self.setup.svm, &[register], &[&self.scope.admin])?;
 
-        let guard = Some(registry::ScopeGuardArgs { program: scope_guard::ID, config });
-        self.scope.change(&mut self.setup, ix::ScopeSetGuard { guard }, &self.scope.admin)?;
+        let guard = registry::ScopeGuardArgs { program: scope_guard::ID, config };
+        self.scope.change(&mut self.setup, ix::ScopeAddGuard { guard }, &self.scope.admin)?;
         self.setup.guard = Some([scope_guard::ID, config, counter, wallet]);
 
         Ok(())

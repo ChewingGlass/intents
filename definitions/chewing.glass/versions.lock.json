@@ -191,6 +191,12 @@
     "implements": "chewing.glass/registry.undeprecate@^1.2",
     "facets": "bd39f111947b30386f268359d959b6c331f012674d33597ab6f6ff7d2be66b9d"
   },
+  "chewing.glass/intents.scope.addGuard": {
+    "version": "1.0.0",
+    "sha256": "859f5b392a120f3fa2dd953ba9377acfeaa22a59adf011bad7472013474965b4",
+    "implements": "chewing.glass/scope.addGuard@^1",
+    "facets": "f5072d29655d0cefd2c5321b0cfaaab40b605ef1e747c321b45f180fa667b1fd"
+  },
   "chewing.glass/intents.scope.cancelChange": {
     "version": "1.0.1",
     "sha256": "f505b9aeada21d7e0dbdf2b6c44fc3da3b94b7e344bde1a9d327b353754616d7",
@@ -203,23 +209,29 @@
     "implements": "chewing.glass/scope.create@^1",
     "facets": "c422263187888b7e3ec50112991ea909398517f67c277122bf9025c5da09f2c0"
   },
+  "chewing.glass/intents.scope.follow": {
+    "version": "1.0.0",
+    "sha256": "b555398d85907222fbc16c17137e3216a1cc207b74b6b871e390f9b7fdfdae07",
+    "implements": "chewing.glass/scope.follow@^1",
+    "facets": "c4c9898868e90245bb2c180c01fc3bf6586ac7cd22ff35e8561eebe5ec969395"
+  },
   "chewing.glass/intents.scope.narrow": {
     "version": "1.0.1",
     "sha256": "f11669131a7e6445eac657b1bc3a23090913b8dff1599b43c399ce40697b91c3",
     "implements": "chewing.glass/scope.narrow@^1",
     "facets": "3c1fff215117199c3e1fdf2e3c970c19c0675a722fa0431a1439296779e1b541"
   },
+  "chewing.glass/intents.scope.removeGuard": {
+    "version": "1.0.0",
+    "sha256": "b3d89144860c64df12892857e32f02f365fcad3e0e0427f73bf79e292e07391e",
+    "implements": "chewing.glass/scope.removeGuard@^1",
+    "facets": "cbe62a0e7d0e4634167b2e1f189613e8ef1f82001eeb3e5641eb87dfb8b56e63"
+  },
   "chewing.glass/intents.scope.setAuthority": {
     "version": "1.0.1",
     "sha256": "f12a0e47224a24cc9e2bc5637ad01e0f998651be34da2d53557165a99ca5148a",
     "implements": "chewing.glass/scope.setAuthority@^1",
     "facets": "991d1104014ff08dd279e3e8a165c7aebaf57cd7160f18acfedbb7ee9f97105e"
-  },
-  "chewing.glass/intents.scope.setGuard": {
-    "version": "1.0.1",
-    "sha256": "cccb0ad2997f16294366cca8cfd3bf71289689a306b93643e9d9119f3e8a20ab",
-    "implements": "chewing.glass/scope.setGuard@^1",
-    "facets": "ecca7036f019e8028aa26d6a03c1ed9b7ec1ca5db577a6818044328460c9d1c9"
   },
   "chewing.glass/intents.scope.setLock": {
     "version": "1.0.1",
@@ -827,6 +839,12 @@
     "implements": "",
     "facets": "a860a569866e50c48ec1e048ec826dbf5e900641dbff47093cdaa44e923a2acd"
   },
+  "chewing.glass/scope.addGuard": {
+    "version": "1.0.0",
+    "sha256": "65ec435aaf013dc8e79c71a50b1a963adf0bbdcb0cbadb6a14f44db4870d5aa6",
+    "implements": "",
+    "facets": "115f96f87936d62a32ec1b3913d335e4523fddc9b3537c27cdc39f78f8d5530c"
+  },
   "chewing.glass/scope.cancelChange": {
     "version": "1.0.0",
     "sha256": "cb4d658c3f552ad03caac273db1920cd9780aaebc8c324eb248ab80779b4714e",
@@ -839,23 +857,29 @@
     "implements": "",
     "facets": "554020f83e8c31b6a6678be1d02c4963222a91bd0db4c754eac4e2e10dd7b974"
   },
+  "chewing.glass/scope.follow": {
+    "version": "1.0.0",
+    "sha256": "c8c2eb2de4e866e0ad61803b7f1398c7d6fdd83877b2c381ae19aa453d245e9e",
+    "implements": "",
+    "facets": "7024ba09fd30f57c091b4b816db9ca39bff2132d40d73aea8d90f71a37e6747a"
+  },
   "chewing.glass/scope.narrow": {
     "version": "1.0.0",
     "sha256": "1c442aa7daed4cfb378ea3144f5d2f7e592b0ffd0ccdb0f7979b44da804d22b0",
     "implements": "",
     "facets": "1b6b7ae2abf40876f11b2fe13ed2e01e166e23cdd29aaecff0a6e99057cd4cd1"
   },
+  "chewing.glass/scope.removeGuard": {
+    "version": "1.0.0",
+    "sha256": "b6962bd517d74537c65836d13cbdacaf5ab7c5aa8192ae42931cd8d2aa8bc571",
+    "implements": "",
+    "facets": "bc225c4b5831ed1a1c8257894f203d16851cfdc0228900fedfd07c2b7faa8680"
+  },
   "chewing.glass/scope.setAuthority": {
     "version": "1.0.0",
     "sha256": "d5a6c07a71cdb20eb75a886e74d8b071271ae6723144e3e9b8b1ec419a453e15",
     "implements": "",
     "facets": "17a9d433d67b063f8c406d8eddf193e767af3370add75c80ccaf4c71f8f2fd8a"
-  },
-  "chewing.glass/scope.setGuard": {
-    "version": "1.0.0",
-    "sha256": "de057deffe09308d7373b3eadedf2218bc8053bb0fb418193cb945441a6b7367",
-    "implements": "",
-    "facets": "b420c08fa39126f5a9ae048c0645e6a4eb2e2d6077d22105347d4000b0e50864"
   },
   "chewing.glass/scope.setLock": {
     "version": "1.0.0",

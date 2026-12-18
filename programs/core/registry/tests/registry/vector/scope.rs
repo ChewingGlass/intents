@@ -82,7 +82,8 @@ fn loosens(data: &[u8]) -> bool {
     [
         ix::ScopeWiden::DISCRIMINATOR,
         ix::ScopeSetMaximumAge::DISCRIMINATOR,
-        ix::ScopeSetGuard::DISCRIMINATOR,
+        ix::ScopeRemoveGuard::DISCRIMINATOR,
+        ix::ScopeSetFollows::DISCRIMINATOR,
         ix::ScopeSetLoosenDelay::DISCRIMINATOR,
         ix::ScopeSetAuthority::DISCRIMINATOR,
     ]

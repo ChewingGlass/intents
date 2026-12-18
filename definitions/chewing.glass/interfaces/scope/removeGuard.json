@@ -1,0 +1,56 @@
+{
+  "spec": "intents@1",
+  "kind": "interface",
+  "id": "chewing.glass/scope.removeGuard",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "chewing.glass/intents.scope.removeGuard": [
+        "1.0.0"
+      ]
+    }
+  },
+  "inputs": [
+    {
+      "name": "authority",
+      "type": "address",
+      "signer": true
+    },
+    {
+      "name": "scope",
+      "type": "address"
+    },
+    {
+      "name": "program",
+      "type": "address"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "previous",
+      "type": "string"
+    }
+  ],
+  "display": "Remove guard {inputs.program} from scope {inputs.scope}",
+  "keywords": [
+    "spending limit",
+    "guard"
+  ],
+  "postConditions": [
+    {
+      "noOtherOutflows": {
+        "from": "{inputs.authority}"
+      }
+    }
+  ],
+  "examples": [
+    {
+      "inputs": {
+        "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+        "program": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+      },
+      "sentence": "Remove guard EPjF…Dt1v from scope 9WzD…AWWM"
+    }
+  ]
+}

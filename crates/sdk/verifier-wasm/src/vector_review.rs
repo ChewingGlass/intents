@@ -141,9 +141,10 @@ impl ScopePolicy {
         let maximum_age = MessageAge::try_from(parsed.header.maximum_age.get()).map_err(error)?;
         let guard = parsed
             .header
-            .guard()
+            .guards()
             .map_err(error)?
-            .map(|target| GuardAccounts::derive(target, &scope, &wallet.addresses.system))
+            .first()
+            .map(|target| GuardAccounts::derive(*target, &scope, &wallet.addresses.system))
             .transpose()?;
 
         Ok(Ready::Value(Self { scope, maximum_age, guard }))

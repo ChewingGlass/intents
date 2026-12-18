@@ -27,7 +27,8 @@ impl Configure {
 #[access_control(next.validate(), ctx.accounts.require_scope(next))]
 pub fn configure(ctx: &mut Context<Configure>, next: &ConfigV1) -> Result<()> {
     let header = ctx.accounts.scope.header()?;
-    let guard = header.guard().map_err(|_| ProgramError::InvalidAccountData)?;
+    let guards = header.guards().map_err(|_| ProgramError::InvalidAccountData)?;
+    let guard = guards.iter().find(|target| target.program == SpecAddress(crate::ID.to_bytes())).copied();
     let config = &mut ctx.accounts.config;
     let in_force = guard.is_some_and(|target| target.config == address(config.account()));
     let lock = effective_lock(

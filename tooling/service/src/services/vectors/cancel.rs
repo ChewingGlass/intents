@@ -165,7 +165,7 @@ async fn relayed_cancel(
     let system = wallet.addresses.system;
     let scope = scope_account(service, &scope_address(&wallet.tail.scope, &system)?, ScopeKind::Own).await?;
     let scope = Scope::parse(&scope.data).map_err(|error| refused(error.to_string()))?;
-    let guarded = scope.header.guard().map_err(|error| refused(error.to_string()))?.is_some();
+    let guarded = !scope.header.guards().map_err(|error| refused(error.to_string()))?.is_empty();
     if guarded || !matches!(scope.header.lock(), Ok(ScopeLock::Editable)) {
         return Err(unpaid("a relayed cancel needs an editable scope with no guard"));
     }

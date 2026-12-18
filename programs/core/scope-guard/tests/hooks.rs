@@ -10,7 +10,7 @@ use bytemuck::{bytes_of, Zeroable};
 use intents_spec::registry::guard_hook::{
     GuardClaimHeadV2, GuardStepV2, EXECUTOR_SEED, GUARD_AFTER_V2, GUARD_BEFORE_V2, GUARD_CLAIM_VERSION,
 };
-use intents_spec::registry::scope::{ScopeHeader, SCOPE_DISCRIMINATOR, SCOPE_VERSION};
+use intents_spec::registry::scope::{ScopeGuardsV2, ScopeHeader, SCOPE_DISCRIMINATOR, SCOPE_VERSION};
 use intents_spec::wire::{DocumentIdV1, PodU32, PodU64};
 use intents_spec::Address as SpecAddress;
 use scope_guard::state::{config_address, counter_address, ConfigV1, MintRule, TimingRule, REGISTRY, VERSION};
@@ -46,6 +46,7 @@ impl Harness {
         let header = ScopeHeader {
             version: SCOPE_VERSION,
             authority: SpecAddress(authority.pubkey().to_bytes()),
+            guards: ScopeGuardsV2::NONE,
             ..ScopeHeader::zeroed()
         };
         let data = [SCOPE_DISCRIMINATOR.as_slice(), bytes_of(&header)].concat();

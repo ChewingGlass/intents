@@ -133,12 +133,24 @@ pub struct ScopeAgeChangeV1 {
     pub seconds: u32,
 }
 
-/// Both addresses, or neither to clear the guard.
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
-pub struct ScopeGuardChangeV1 {
+pub struct ScopeGuardAdditionV1 {
     pub scope: Address,
-    pub program: Option<Address>,
-    pub config: Option<Address>,
+    pub program: Address,
+    pub config: Address,
+}
+
+#[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
+pub struct ScopeGuardRemovalV1 {
+    pub scope: Address,
+    pub program: Address,
+}
+
+/// `None` makes the scope follow no scope.
+#[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
+pub struct ScopeFollowsChangeV1 {
+    pub scope: Address,
+    pub follows: Option<Address>,
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
@@ -179,10 +191,12 @@ pub enum AdminChangeV1<'a> {
     NarrowScope(ScopeNarrowingV1),
     SetScopeLock(ScopeLockChangeV1<'a>),
     SetScopeMaximumAge(ScopeAgeChangeV1),
-    SetScopeGuard(ScopeGuardChangeV1),
+    AddScopeGuard(ScopeGuardAdditionV1),
     SetScopeAuthority(ScopeAuthorityChangeV1),
     SetScopeLoosenDelay(ScopeDelayChangeV1),
     CancelScopeChange(ScopeChangeCancelV1),
+    RemoveScopeGuard(ScopeGuardRemovalV1),
+    SetScopeFollows(ScopeFollowsChangeV1),
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
@@ -225,12 +239,14 @@ pub fn build_admin_v1(ctx: &mut Context<BuildAdminV1>, args: BuildAdminV1Args<'_
         AdminChangeV1::SetScopeMaximumAge(change) => {
             builder::change_scope::set_maximum_age(&mut build, authority, change)
         }
-        AdminChangeV1::SetScopeGuard(change) => builder::change_scope::set_guard(&mut build, authority, change),
+        AdminChangeV1::AddScopeGuard(change) => builder::change_scope::add_guard(&mut build, authority, change),
         AdminChangeV1::SetScopeAuthority(change) => builder::change_scope::set_authority(&mut build, authority, change),
         AdminChangeV1::SetScopeLoosenDelay(change) => {
             builder::change_scope::set_loosen_delay(&mut build, authority, change)
         }
         AdminChangeV1::CancelScopeChange(change) => builder::change_scope::cancel_change(&mut build, authority, change),
+        AdminChangeV1::RemoveScopeGuard(change) => builder::change_scope::remove_guard(&mut build, authority, change),
+        AdminChangeV1::SetScopeFollows(change) => builder::change_scope::set_follows(&mut build, authority, change),
     };
 
     finish(built, build)

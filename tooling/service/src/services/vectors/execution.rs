@@ -697,8 +697,9 @@ async fn scope_policy(
     let scope = Scope::parse(&scope.data).map_err(|error| refused(error.to_string()))?;
     let maximum_age =
         MessageAge::try_from(scope.header.maximum_age.get()).map_err(|error| refused(error.to_string()))?;
-    let target = scope.header.guard().map_err(|error| refused(error.to_string()))?;
-    let guard = target.map(|guard| GuardAccounts::derive(guard, &address, &system)).transpose().map_err(refused)?;
+    let guards = scope.header.guards().map_err(|error| refused(error.to_string()))?;
+    let guard =
+        guards.first().map(|guard| GuardAccounts::derive(*guard, &address, &system)).transpose().map_err(refused)?;
 
     Ok(ScopePolicy { maximum_age, guard })
 }

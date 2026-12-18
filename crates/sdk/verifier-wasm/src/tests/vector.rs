@@ -61,9 +61,10 @@ fn organization() -> Account {
 fn own_scope(system: &Address) -> (Address, Option<Account>) {
     let mut data = vec![0; intents_spec::registry::scope::SCOPE_HEADER_LEN];
     data[..8].copy_from_slice(&intents_spec::registry::scope::SCOPE_DISCRIMINATOR);
-    data[8] = 1;
+    data[8] = intents_spec::registry::scope::SCOPE_VERSION;
     data[9] = 2;
     data[78..82].copy_from_slice(&300u32.to_le_bytes());
+    data[8 + 110] = intents_spec::registry::scope::SCOPE_GUARDS_VERSION;
 
     (intents_registry_client::own_scope_address(system).unwrap(), Some(account(REGISTRY_PROGRAM, data)))
 }

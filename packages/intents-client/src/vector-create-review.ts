@@ -332,12 +332,12 @@ export function guardRegistration(
 }
 
 const SCOPE_ACCOUNT_DISCRIMINATOR = [212, 27, 141, 63, 221, 164, 102, 214];
-const SCOPE_GUARD_PROGRAM_OFFSET = 8 + 74;
-const SCOPE_GUARD_CONFIG_OFFSET = 8 + 106;
-const SCOPE_HEADER_END = 149;
+const SCOPE_GUARD_COUNT_OFFSET = 8 + 111;
+const SCOPE_FIRST_GUARD_OFFSET = 8 + 118;
+const SCOPE_HEADER_END = 382;
 
-/// The guard of a registry scope account, or `null` for a scope without one. Throws on bytes that
-/// are no scope account, or a guard that names a program without a config.
+/// The first guard of a registry scope account, or `null` for a scope without one. Throws on bytes
+/// that are no scope account.
 export function scopeGuardOf(data: Uint8Array): GuardTarget | null {
   if (
     data.length < SCOPE_HEADER_END ||
@@ -346,13 +346,10 @@ export function scopeGuardOf(data: Uint8Array): GuardTarget | null {
     throw new VectorCreateRefused("the scope account is not a registry scope");
   }
 
-  const program = data.slice(SCOPE_GUARD_PROGRAM_OFFSET, SCOPE_GUARD_PROGRAM_OFFSET + 32);
-  const config = data.slice(SCOPE_GUARD_CONFIG_OFFSET, SCOPE_GUARD_CONFIG_OFFSET + 32);
-  const none = (address: Uint8Array) => address.every((byte) => byte === 0);
-  if (none(program) && none(config)) return null;
-  if (none(program) || none(config)) {
-    throw new VectorCreateRefused("the scope names a guard program or a guard config, not both");
-  }
+  if (data[SCOPE_GUARD_COUNT_OFFSET] === 0) return null;
+
+  const program = data.slice(SCOPE_FIRST_GUARD_OFFSET, SCOPE_FIRST_GUARD_OFFSET + 32);
+  const config = data.slice(SCOPE_FIRST_GUARD_OFFSET + 32, SCOPE_FIRST_GUARD_OFFSET + 64);
 
   return { program: base58(program), config: base58(config) };
 }

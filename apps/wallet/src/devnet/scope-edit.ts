@@ -18,7 +18,8 @@ export type ScopeEdit =
   | { kind: "narrow"; remove: readonly string[] }
   | { kind: "setLock"; lock: ScopeLock }
   | { kind: "setMaxMessageAge"; seconds: number }
-  | { kind: "setGuard"; guard: { program: string; config: string } | null }
+  | { kind: "addGuard"; guard: { program: string; config: string } }
+  | { kind: "removeGuard"; program: string }
   | { kind: "setAuthority"; authority: string };
 
 /// What one signed text does to the wallet's scope.
@@ -33,7 +34,8 @@ export type ScopeAction =
 const EDIT_ORDER: readonly ScopeEdit["kind"][] = [
   "widen",
   "setMaxMessageAge",
-  "setGuard",
+  "removeGuard",
+  "addGuard",
   "narrow",
   "setLock",
   "setAuthority",
@@ -51,12 +53,10 @@ function changeOf(edit: ScopeEdit): { name: string; inputs: Record<string, unkno
       return { name: "scope.setLock", inputs: { lock: edit.lock } };
     case "setMaxMessageAge":
       return { name: "scope.setMaxMessageAge", inputs: { seconds: String(edit.seconds) } };
-    case "setGuard":
-      return {
-        name: "scope.setGuard",
-        inputs:
-          edit.guard === null ? {} : { program: edit.guard.program, config: edit.guard.config },
-      };
+    case "addGuard":
+      return { name: "scope.addGuard", inputs: { ...edit.guard } };
+    case "removeGuard":
+      return { name: "scope.removeGuard", inputs: { program: edit.program } };
     case "setAuthority":
       return { name: "scope.setAuthority", inputs: { newAuthority: edit.authority } };
     default:
@@ -96,7 +96,8 @@ export function composedEdits(edits: readonly ScopeEdit[]): ScopeEdit[] {
         ];
       case "setLock":
       case "setMaxMessageAge":
-      case "setGuard":
+      case "addGuard":
+      case "removeGuard":
       case "setAuthority":
         return [last];
       default:
@@ -115,8 +116,10 @@ export function describeEdit(edit: ScopeEdit): string {
       return `Set the lock to ${SCOPE_LOCK_LABEL[edit.lock]}.`;
     case "setMaxMessageAge":
       return `Allow a signed text to stay valid for ${edit.seconds} seconds at most.`;
-    case "setGuard":
-      return edit.guard === null ? "Remove the guard." : `Set the guard to ${edit.guard.program}.`;
+    case "addGuard":
+      return `Add the guard ${edit.guard.program}.`;
+    case "removeGuard":
+      return `Remove the guard ${edit.program}.`;
     case "setAuthority":
       return `Give the scope to ${edit.authority}.`;
     default:
@@ -124,15 +127,15 @@ export function describeEdit(edit: ScopeEdit): string {
   }
 }
 
-/// Whether the lock lets the authority run `edit`. `narrowOnly` refuses a widening, and `frozen`
-/// refuses every change but a new authority. The lock does not judge the age or the guard here,
-/// because the registry compares them with the stored values.
+/// Whether the lock lets the authority run `edit`. `narrowOnly` refuses a widening and a removed
+/// guard, and `frozen` refuses every change but a new authority. The lock does not judge the age
+/// here, because the registry compares it with the stored value.
 export function lockPermits(lock: ScopeLock, edit: ScopeEdit): boolean {
   switch (lock) {
     case "editable":
       return true;
     case "narrowOnly":
-      return edit.kind !== "widen";
+      return edit.kind !== "widen" && edit.kind !== "removeGuard";
     case "frozen":
       return edit.kind === "setAuthority";
     default:
@@ -253,7 +256,7 @@ export function rulesOf(text: string): string[] {
 /// answers no edits and no reason.
 export function draftEdits(
   draft: ScopeDraft,
-  current: { lock: ScopeLock; maximumAge: number }
+  current: { lock: ScopeLock; maximumAge: number; guard: { program: string } | null }
 ): { edits: ScopeEdit[]; problem: string | null } {
   const add = rulesOf(draft.add);
   const seconds = draft.seconds.trim();
@@ -276,17 +279,17 @@ export function draftEdits(
     ...(seconds === "" || Number(seconds) === current.maximumAge
       ? []
       : [{ kind: "setMaxMessageAge", seconds: Number(seconds) } satisfies ScopeEdit]),
-    ...(draft.guard === "keep"
+    ...(draft.guard === "keep" || current.guard === null
       ? []
-      : [
+      : [{ kind: "removeGuard", program: current.guard.program } satisfies ScopeEdit]),
+    ...(draft.guard === "set"
+      ? [
           {
-            kind: "setGuard",
-            guard:
-              draft.guard === "clear"
-                ? null
-                : { program: draft.guardProgram.trim(), config: draft.guardConfig.trim() },
+            kind: "addGuard",
+            guard: { program: draft.guardProgram.trim(), config: draft.guardConfig.trim() },
           } satisfies ScopeEdit,
-        ]),
+        ]
+      : []),
     ...(authority === "" ? [] : [{ kind: "setAuthority", authority } satisfies ScopeEdit]),
   ];
 

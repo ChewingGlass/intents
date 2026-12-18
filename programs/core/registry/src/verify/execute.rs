@@ -345,7 +345,7 @@ fn check_scope(recipe: &Recipe<'_>, principal: &SpecAddress, lookup: &Lookup<'_>
     }
 
     require!(
-        stored.header.guard().map_err(|_| RegistryError::InvalidScope)?.is_none(),
+        stored.header.guards().map_err(|_| RegistryError::InvalidScope)?.is_empty(),
         RegistryError::ScopeGuardUnavailable
     );
 

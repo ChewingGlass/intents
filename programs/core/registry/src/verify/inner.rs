@@ -122,10 +122,11 @@ impl<'a> ScopeAccounts<'a> {
     }
 }
 
+/// The v1 hook path calls only the first guard. The cutover replaces it with the v2 hooks.
 fn guard_target(scope: Option<&Scope<'_>>) -> Result<Option<GuardTarget>> {
-    let target = scope.map(|scope| scope.header.guard()).transpose().map_err(|_| RegistryError::InvalidScope)?;
+    let guards = scope.map(|scope| scope.header.guards()).transpose().map_err(|_| RegistryError::InvalidScope)?;
 
-    Ok(target.flatten())
+    Ok(guards.and_then(|guards| guards.first().copied()))
 }
 
 /// Its own frame, as [`checked`] has: inlined into the handler, the check and the text overflow the

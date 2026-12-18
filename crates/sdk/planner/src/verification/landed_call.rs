@@ -291,8 +291,9 @@ fn without_scope_accounts<C: Chain>(call: &LandedCall<'_>, chain: &C) -> Result<
         return Err(bad());
     }
 
-    let guard = Scope::parse(account.data).and_then(|parsed| parsed.header.guard()).map_err(|_| bad())?;
-    let added = if guard.is_some() { GUARD_ACCOUNTS.saturating_add(1) } else { 1 };
+    let stored = Scope::parse(account.data).map_err(|_| bad())?;
+    let guarded = !stored.header.guards().map_err(|_| bad())?.is_empty();
+    let added = if guarded { GUARD_ACCOUNTS.saturating_add(1) } else { 1 };
     let kept = call.accounts.len().checked_sub(added).ok_or_else(bad)?;
 
     call.accounts.get(..kept).map(|kept| CheckedAccounts::Ready(kept.to_vec())).ok_or_else(bad)

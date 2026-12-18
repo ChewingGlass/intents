@@ -53,7 +53,7 @@ impl<'a> CancelTransfer<'a> {
 /// that the account is the wallet's own scope.
 pub fn require_editable_unguarded_scope(data: &[u8]) -> Result<(), ProgramError> {
     let scope = Scope::parse(data).map_err(|_| ProgramError::InvalidAccountData)?;
-    let unguarded = scope.header.guard().map_err(|_| ProgramError::InvalidAccountData)?.is_none();
+    let unguarded = scope.header.guards().map_err(|_| ProgramError::InvalidAccountData)?.is_empty();
     let editable = matches!(scope.header.lock(), Ok(ScopeLock::Editable));
 
     (unguarded && editable).then_some(()).ok_or_else(|| VectorTextError::CancelRelayScope.into())

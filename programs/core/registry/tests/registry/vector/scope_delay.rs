@@ -9,16 +9,16 @@ use registry::RegistryError;
 use super::scope::{capped, entry, Scopes};
 use super::*;
 
-const DELAY_HOURS: u16 = 24;
-const DELAY_SECONDS: i64 = 24 * 3_600;
+pub(super) const DELAY_HOURS: u16 = 24;
+pub(super) const DELAY_SECONDS: i64 = 24 * 3_600;
 
-struct Delayed {
-    setup: Setup,
-    scope: Scopes,
+pub(super) struct Delayed {
+    pub(super) setup: Setup,
+    pub(super) scope: Scopes,
 }
 
 impl Delayed {
-    fn new() -> Result<Self, Failure> {
+    pub(super) fn new() -> Result<Self, Failure> {
         let mut setup = Setup::new(definitions::SYSTEM_TRANSFER)?;
         let scope = Scopes::new();
         scope.create(&mut setup, vec![capped(SOL)], 300)?;
@@ -28,7 +28,7 @@ impl Delayed {
         Ok(delayed)
     }
 
-    fn change(&mut self, change: impl anchor_lang::InstructionData) -> Result<TransactionMetadata, Failure> {
+    pub(super) fn change(&mut self, change: impl anchor_lang::InstructionData) -> Result<TransactionMetadata, Failure> {
         self.scope.change(&mut self.setup, change, &self.scope.admin)
     }
 
@@ -46,7 +46,7 @@ impl Delayed {
         send(&mut self.setup.svm, &[instruction], &[&self.scope.admin])
     }
 
-    fn header(&self) -> Result<ScopeHeader, Failure> {
+    pub(super) fn header(&self) -> Result<ScopeHeader, Failure> {
         let data = self.setup.svm.get_account(&self.scope.key).ok_or_else(|| failure("missing scope".into()))?.data;
 
         Ok(*Scope::parse(&data).map_err(|error| failure(format!("{error:?}")))?.header)
@@ -59,7 +59,7 @@ impl Delayed {
     }
 
     /// Whether a change waits. The pending account holds the zero digest when none does.
-    fn pending(&self) -> bool {
+    pub(super) fn pending(&self) -> bool {
         let digest = self
             .setup
             .svm
@@ -69,7 +69,7 @@ impl Delayed {
         digest.is_some_and(|digest| digest != [0; 32])
     }
 
-    fn advance(&mut self, seconds: i64) {
+    pub(super) fn advance(&mut self, seconds: i64) {
         let mut clock = self.setup.svm.get_sysvar::<solana_clock::Clock>();
         clock.unix_timestamp = clock.unix_timestamp.saturating_add(seconds);
         self.setup.svm.set_sysvar(&clock);
@@ -141,11 +141,11 @@ fn a_new_authority_waits_for_the_delay() {
 fn a_shorter_delay_and_a_removed_guard_wait_for_the_delay() {
     let mut delayed = Delayed::new().unwrap();
     let guard = registry::ScopeGuardArgs { program: scope_guard::ID, config: Address::new_unique() };
-    delayed.change(ix::ScopeSetGuard { guard: Some(guard) }).unwrap();
-    assert!(delayed.header().unwrap().guard_program != Default::default());
+    delayed.change(ix::ScopeAddGuard { guard }).unwrap();
+    assert_eq!(guard_count(&delayed).unwrap(), 1);
 
-    delayed.change(ix::ScopeSetGuard { guard: None }).unwrap();
-    assert!(delayed.header().unwrap().guard_program != Default::default());
+    delayed.change(ix::ScopeRemoveGuard { program: scope_guard::ID }).unwrap();
+    assert_eq!(guard_count(&delayed).unwrap(), 1);
     delayed.change(ix::ScopeSetLoosenDelay { hours: 0 }).unwrap();
     assert_eq!(delayed.header().unwrap().loosen_delay_hours.get(), DELAY_HOURS);
 
@@ -153,8 +153,12 @@ fn a_shorter_delay_and_a_removed_guard_wait_for_the_delay() {
     delayed.change(ix::ScopeSetLoosenDelay { hours: 0 }).unwrap();
     assert_eq!(delayed.header().unwrap().loosen_delay_hours.get(), 0);
     assert!(delayed.setup.svm.get_account(&delayed.scope.pending()).is_none_or(|account| account.lamports == 0));
-    delayed.change(ix::ScopeSetGuard { guard: None }).unwrap();
-    assert_eq!(delayed.header().unwrap().guard_program, Default::default());
+    delayed.change(ix::ScopeRemoveGuard { program: scope_guard::ID }).unwrap();
+    assert_eq!(guard_count(&delayed).unwrap(), 0);
+}
+
+fn guard_count(delayed: &Delayed) -> Result<usize, Failure> {
+    delayed.header()?.guards().map(<[_]>::len).map_err(|error| failure(format!("{error:?}")))
 }
 
 /// An applied shortening clears its pending change. A later raise is then not undone by the same
@@ -222,9 +226,9 @@ fn an_invalid_loosening_is_refused_before_it_waits() {
     let age = delayed.change(ix::ScopeSetMaximumAge { seconds: u32::MAX }).unwrap_err();
     assert!(age.is(RegistryError::InvalidScope), "{age}");
     let guard = registry::ScopeGuardArgs { program: scope_guard::ID, config: Address::new_unique() };
-    delayed.change(ix::ScopeSetGuard { guard: Some(guard) }).unwrap();
+    delayed.change(ix::ScopeAddGuard { guard }).unwrap();
     let guard = registry::ScopeGuardArgs { program: registry::ID, config: Address::new_unique() };
-    let registry_guard = delayed.change(ix::ScopeSetGuard { guard: Some(guard) }).unwrap_err();
+    let registry_guard = delayed.change(ix::ScopeAddGuard { guard }).unwrap_err();
     assert!(registry_guard.is(RegistryError::InvalidScope), "{registry_guard}");
     assert!(!delayed.pending());
 }

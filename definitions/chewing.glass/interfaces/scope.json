@@ -236,13 +236,13 @@
         }
       ]
     },
-    "scope.setGuard": {
+    "scope.addGuard": {
       "version": "1.0.0",
       "index": {
         "approveNewVersions": false,
         "approvals": {
-          "chewing.glass/intents.scope.setGuard": [
-            "1.0.1"
+          "chewing.glass/intents.scope.addGuard": [
+            "1.0.0"
           ]
         }
       },
@@ -258,13 +258,11 @@
         },
         {
           "name": "program",
-          "type": "address",
-          "optional": true
+          "type": "address"
         },
         {
           "name": "config",
-          "type": "address",
-          "optional": true
+          "type": "address"
         }
       ],
       "outputs": [
@@ -273,7 +271,7 @@
           "type": "string"
         }
       ],
-      "display": "Set the guard of scope {inputs.scope}",
+      "display": "Add guard {inputs.program} with config {inputs.config} to scope {inputs.scope}",
       "keywords": [
         "spending limit",
         "guard"
@@ -292,7 +290,114 @@
             "program": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
             "config": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"
           },
-          "sentence": "Set the guard of scope 9WzD…AWWM"
+          "sentence": "Add guard EPjF…Dt1v with config 9WzD…AWWM to scope 9WzD…AWWM"
+        }
+      ]
+    },
+    "scope.follow": {
+      "version": "1.0.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/intents.scope.follow": [
+            "1.0.0"
+          ]
+        }
+      },
+      "inputs": [
+        {
+          "name": "authority",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "scope",
+          "type": "address"
+        },
+        {
+          "name": "follows",
+          "type": "address",
+          "optional": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "previous",
+          "type": "string"
+        }
+      ],
+      "display": "Make scope {inputs.scope} follow another scope",
+      "keywords": [
+        "shared scope",
+        "follow"
+      ],
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.authority}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+            "follows": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+          },
+          "sentence": "Make scope 9WzD…AWWM follow another scope"
+        }
+      ]
+    },
+    "scope.removeGuard": {
+      "version": "1.0.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "chewing.glass/intents.scope.removeGuard": [
+            "1.0.0"
+          ]
+        }
+      },
+      "inputs": [
+        {
+          "name": "authority",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "scope",
+          "type": "address"
+        },
+        {
+          "name": "program",
+          "type": "address"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "previous",
+          "type": "string"
+        }
+      ],
+      "display": "Remove guard {inputs.program} from scope {inputs.scope}",
+      "keywords": [
+        "spending limit",
+        "guard"
+      ],
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.authority}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+            "program": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+          },
+          "sentence": "Remove guard EPjF…Dt1v from scope 9WzD…AWWM"
         }
       ]
     },

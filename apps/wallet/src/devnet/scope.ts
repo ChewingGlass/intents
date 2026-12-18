@@ -12,7 +12,10 @@ import type { Session } from "@/devnet/session";
 
 const DISCRIMINATOR = [212, 27, 141, 63, 221, 164, 102, 214];
 const ACCOUNT_PREFIX = 8;
-const HEADER_LENGTH = 149;
+const HEADER_LENGTH = 382;
+const ENTRY_COUNT_OFFSET = ACCOUNT_PREFIX + 74;
+const GUARD_COUNT_OFFSET = ACCOUNT_PREFIX + 111;
+const FIRST_GUARD_OFFSET = ACCOUNT_PREFIX + 118;
 export const ENTRY_LENGTH = 400;
 const RULE_OFFSET = 32;
 const RULE_LENGTH_OFFSET = 126;
@@ -23,7 +26,6 @@ const LIMIT_VALUE_OFFSET = 32;
 const LIMIT_OP_OFFSET = 64;
 const LIMIT_TYPE_OFFSET = 65;
 const WORD = 32;
-const EMPTY = new Uint8Array(32);
 
 export type ScopeLock = "editable" | "narrowOnly" | "frozen";
 
@@ -63,11 +65,11 @@ function malformed(): never {
   return fail({ kind: "wallet", reason: "The registry scope account is invalid." });
 }
 
-/// The scope account at `address`, as the registry lays it out: an 8-byte discriminator, a 140-byte
-/// header, then 400-byte entries.
+/// The scope account at `address`, as the registry lays it out: an 8-byte discriminator, a 374-byte
+/// header, then 400-byte entries. `guard` is the first guard of the list.
 export function parseScope(address: string, bytes: Uint8Array): ScopeView {
   const view = dataView(bytes);
-  const entryCount = bytes.length < HEADER_LENGTH ? 0 : view.getUint16(ACCOUNT_PREFIX + 138, true);
+  const entryCount = bytes.length < HEADER_LENGTH ? 0 : view.getUint16(ENTRY_COUNT_OFFSET, true);
   const lock = LOCKS[bytes[ACCOUNT_PREFIX + 1] ?? LOCKS.length];
   if (
     lock === undefined ||
@@ -76,9 +78,9 @@ export function parseScope(address: string, bytes: Uint8Array): ScopeView {
   )
     return malformed();
 
-  const guardProgram = bytes.subarray(ACCOUNT_PREFIX + 74, ACCOUNT_PREFIX + 106);
-  const guardConfig = bytes.subarray(ACCOUNT_PREFIX + 106, ACCOUNT_PREFIX + 138);
-  const noGuard = guardProgram.every((byte, i) => byte === EMPTY[i]);
+  const guardProgram = bytes.subarray(FIRST_GUARD_OFFSET, FIRST_GUARD_OFFSET + WORD);
+  const guardConfig = bytes.subarray(FIRST_GUARD_OFFSET + WORD, FIRST_GUARD_OFFSET + 2 * WORD);
+  const noGuard = bytes[GUARD_COUNT_OFFSET] === 0;
 
   return {
     address,

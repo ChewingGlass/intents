@@ -69,8 +69,16 @@ pub mod registry {
         instructions::scope_set_maximum_age(ctx, seconds)
     }
 
-    pub fn scope_set_guard(ctx: &mut Context<LoosenScope>, guard: Option<ScopeGuardArgs>) -> Result<()> {
-        instructions::scope_set_guard(ctx, guard)
+    pub fn scope_add_guard(ctx: &mut Context<ChangeScope>, guard: ScopeGuardArgs) -> Result<()> {
+        instructions::scope_add_guard(ctx, guard)
+    }
+
+    pub fn scope_remove_guard(ctx: &mut Context<LoosenScope>, program: Address) -> Result<()> {
+        instructions::scope_remove_guard(ctx, program)
+    }
+
+    pub fn scope_set_follows(ctx: &mut Context<LoosenScope>, follows: Option<Address>) -> Result<()> {
+        instructions::scope_set_follows(ctx, follows)
     }
 
     pub fn scope_set_lock(ctx: &mut Context<ChangeScope>, lock: u8) -> Result<()> {

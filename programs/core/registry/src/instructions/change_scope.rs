@@ -3,11 +3,11 @@ use alloc::vec::Vec;
 use anchor_lang::prelude::*;
 use bytemuck::{bytes_of, cast_slice, Zeroable};
 use intents_spec::registry::scope::{
-    Enforcement, Scope, ScopeEntry, ScopeHeader, ScopeLimit, ScopeLock, MAX_LIMITS, SCOPE_DISCRIMINATOR,
-    SCOPE_ENTRY_LEN, SCOPE_HEADER_LEN, SCOPE_SEED, SCOPE_VERSION,
+    Enforcement, GuardTarget, Scope, ScopeEntry, ScopeGuardsV2, ScopeHeader, ScopeLimit, ScopeLock, MAX_LIMITS,
+    SCOPE_DISCRIMINATOR, SCOPE_ENTRY_LEN, SCOPE_HEADER_LEN, SCOPE_SEED, SCOPE_VERSION,
 };
 use intents_spec::registry::scope_rule::{ScopeKind, ScopeRule};
-use intents_spec::wire::{Checked, DocumentKind, PodU16, PodU32};
+use intents_spec::wire::{Checked, DocumentKind, PodU16, PodU32, Reserved};
 use intents_spec::MessageAge;
 use intents_spec::{Implementation, Interface};
 
@@ -94,10 +94,11 @@ pub fn scope_create(ctx: &mut Context<CreateScope>, args: CreateScopeArgs) -> Re
         index: PodU16::new(args.index),
         authority: spec_address(&args.authority),
         maximum_age: maximum_age(args.maximum_age)?,
-        guard_program: Default::default(),
-        guard_config: Default::default(),
         entries: PodU16::new(entry_count(&mut entries)?),
         enforcement: Checked::new(Enforcement::Enforced),
+        reserved: Reserved::ZERO,
+        follows: Default::default(),
+        guards: ScopeGuardsV2::NONE,
     };
 
     let mut view = *ctx.accounts.scope.account();
@@ -173,42 +174,55 @@ pub fn scope_set_maximum_age(ctx: &mut Context<LoosenScope>, seconds: u32) -> Re
     ctx.accounts.finish(gate)
 }
 
-/// Adding a guard to a scope that has none is a tightening. Removing or replacing one loosens it.
-pub fn scope_set_guard(ctx: &mut Context<LoosenScope>, guard: Option<ScopeGuardArgs>) -> Result<()> {
-    if let Some(guard) = &guard {
-        require!(guard.program != crate::ID, RegistryError::InvalidScope);
-        require!(
-            guard.program != Address::default() && guard.config != Address::default(),
-            RegistryError::InvalidScope
-        );
-    }
-
+/// A new guard is a tightening, so it applies at once, also under `NarrowOnly`.
+pub fn scope_add_guard(ctx: &mut Context<ChangeScope>, guard: ScopeGuardArgs) -> Result<()> {
+    require!(guard.program != crate::ID, RegistryError::InvalidScope);
     let mut edit = ScopeEdit::load(&ctx.accounts.scope)?;
-    let original = edit.header.guard().map_err(|_| RegistryError::InvalidScope)?;
-    let adds = original.is_none() && guard.is_some();
-    match edit.lock()? {
-        ScopeLock::Editable => (),
-        ScopeLock::NarrowOnly => require!(adds, RegistryError::ScopeLocked),
-        ScopeLock::Frozen => return Err(RegistryError::ScopeLocked.into()),
-    }
+    require!(edit.lock()? != ScopeLock::Frozen, RegistryError::ScopeLocked);
+    let target = GuardTarget { program: spec_address(&guard.program), config: spec_address(&guard.config) };
+    edit.header.guards = edit.header.guards.with_added(target).map_err(|_| RegistryError::InvalidScope)?;
+
+    edit.save(&ctx.accounts.scope, &ctx.accounts.authority)
+}
+
+pub fn scope_remove_guard(ctx: &mut Context<LoosenScope>, program: Address) -> Result<()> {
+    let mut edit = ScopeEdit::load(&ctx.accounts.scope)?;
+    require!(edit.lock()? == ScopeLock::Editable, RegistryError::ScopeLocked);
+    let guards = edit.header.guards.without(&spec_address(&program)).map_err(|_| RegistryError::InvalidScope)?;
 
     let delay = edit.header.loosen_delay_hours.get();
-    let gate = match adds {
-        true => Gate::Apply,
-        false => ctx.accounts.gate(delay, &Loosening::Guard(guard.as_ref()), ctx.bumps.pending)?,
-    };
+    let gate = ctx.accounts.gate(delay, &Loosening::RemoveGuard(&program), ctx.bumps.pending)?;
     if gate == Gate::Wait {
         return Ok(());
     }
 
-    if let Some(guard) = guard {
-        edit.header.guard_program = spec_address(&guard.program);
-        edit.header.guard_config = spec_address(&guard.config);
-    } else {
-        edit.header.guard_program = Default::default();
-        edit.header.guard_config = Default::default();
+    edit.header.guards = guards;
+    edit.save(&ctx.accounts.scope, &ctx.accounts.authority)?;
+
+    ctx.accounts.finish(gate)
+}
+
+/// A followed scope replaces every setting of this one, so a change of it always loosens. The first
+/// remaining account is the followed scope, which must itself follow no scope.
+pub fn scope_set_follows(ctx: &mut Context<LoosenScope>, follows: Option<Address>) -> Result<()> {
+    let mut edit = ScopeEdit::load(&ctx.accounts.scope)?;
+    require!(edit.lock()? == ScopeLock::Editable, RegistryError::ScopeLocked);
+    if let Some(target) = &follows {
+        require!(target != ctx.accounts.scope.address(), RegistryError::InvalidScope);
+        let remaining = ctx.remaining_accounts();
+        let account = remaining.first().filter(|account| account.address() == target && account.owned_by(&crate::ID));
+        let data = account.ok_or(RegistryError::InvalidScope)?.try_borrow()?;
+        let followed = Scope::parse(&data).map_err(|_| RegistryError::InvalidScope)?;
+        require!(followed.header.follows().is_none(), RegistryError::InvalidScope);
     }
 
+    let delay = edit.header.loosen_delay_hours.get();
+    let gate = ctx.accounts.gate(delay, &Loosening::Follows(follows.as_ref()), ctx.bumps.pending)?;
+    if gate == Gate::Wait {
+        return Ok(());
+    }
+
+    edit.header.follows = follows.as_ref().map(spec_address).unwrap_or_default();
     edit.save(&ctx.accounts.scope, &ctx.accounts.authority)?;
 
     ctx.accounts.finish(gate)

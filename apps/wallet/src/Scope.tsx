@@ -275,7 +275,7 @@ function EditScope(props: { scope: ScopeView; onLanded: (landed: Landed) => void
   const [draft, setDraft] = useState<ScopeDraft>(EMPTY_DRAFT);
   const [action, setAction] = useState<ScopeAction | null>(null);
   const governs = scope.authority === session.wallet.vault;
-  const ready = draftEdits(draft, { lock: scope.lock, maximumAge: scope.maximumAge });
+  const ready = draftEdits(draft, scope);
   const change = (next: Partial<ScopeDraft>) => {
     setAction(null);
     setDraft({ ...draft, ...next });

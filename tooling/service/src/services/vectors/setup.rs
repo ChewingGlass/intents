@@ -146,8 +146,13 @@ impl ScopeSetup {
         }
     }
 
+    /// A new guard tightens the scope, so the change names no pending loosening.
     fn attach(&self, config: Address) -> Result<Instruction, ServiceError> {
-        self.change([&instruction_discriminator("scope_set_guard")[..], &[1], &GUARD.0, &config.0].concat())
+        Ok(Instruction {
+            program: REGISTRY_PROGRAM,
+            accounts: vec![write(self.scope), payer(self.payer), read(Address::default())],
+            data: [&instruction_discriminator("scope_add_guard")[..], &GUARD.0, &config.0].concat(),
+        })
     }
 
     fn authority(&self) -> Result<Instruction, ServiceError> {

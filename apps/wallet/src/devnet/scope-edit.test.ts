@@ -25,7 +25,7 @@ const session = {
   },
 } as unknown as Session;
 
-const current = { lock: "editable" as const, maximumAge: 300 };
+const current = { lock: "editable" as const, maximumAge: 300, guard: { program: "Old" } };
 
 describe("a flow of scope edits", () => {
   it("joins the entries of like edits and orders the flow so the authority changes last", () => {
@@ -51,13 +51,13 @@ describe("a flow of scope edits", () => {
       kind: "edit",
       edits: [
         { kind: "widen", add: ["org:ore.com"] },
-        { kind: "setGuard", guard: null },
+        { kind: "removeGuard", program: "Prog" },
       ],
     });
 
     expect(intents.map(({ interface: name }) => name)).toEqual([
       "chewing.glass/scope.widen@^1",
-      "chewing.glass/scope.setGuard@^1",
+      "chewing.glass/scope.removeGuard@^1",
     ]);
     expect(
       intents.every(({ inputs }) => inputs.authority === VAULT && inputs.scope === SCOPE)
@@ -91,9 +91,30 @@ describe("a form of scope edits", () => {
     expect(edits.map(({ kind }) => kind)).toEqual([
       "widen",
       "setMaxMessageAge",
-      "setGuard",
+      "removeGuard",
+      "addGuard",
       "narrow",
       "setLock",
+    ]);
+  });
+
+  it("removes the current guard before it adds a new one, and adds only to an unguarded scope", () => {
+    const set = {
+      ...EMPTY_DRAFT,
+      guard: "set" as const,
+      guardProgram: "Prog",
+      guardConfig: "Conf",
+    };
+
+    expect(draftEdits(set, current).edits).toEqual([
+      { kind: "removeGuard", program: "Old" },
+      { kind: "addGuard", guard: { program: "Prog", config: "Conf" } },
+    ]);
+    expect(draftEdits(set, { ...current, guard: null }).edits).toEqual([
+      { kind: "addGuard", guard: { program: "Prog", config: "Conf" } },
+    ]);
+    expect(draftEdits({ ...EMPTY_DRAFT, guard: "clear" }, current).edits).toEqual([
+      { kind: "removeGuard", program: "Old" },
     ]);
   });
 

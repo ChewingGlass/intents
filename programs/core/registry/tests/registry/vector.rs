@@ -43,6 +43,7 @@ mod rent;
 pub(crate) mod scope;
 mod scope_changes;
 mod scope_delay;
+mod scope_guards;
 mod signature;
 mod text_length;
 

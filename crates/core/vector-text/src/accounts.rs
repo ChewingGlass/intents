@@ -29,9 +29,11 @@ impl ScopeRoles {
     }
 }
 
-/// The guard that the scope in `data` names, if it names one.
+/// The first guard that the scope in `data` names, if it names one. The v1 hooks call only that
+/// guard, until the cutover moves Vector onto the v2 hooks.
 pub fn scope_guard(data: &[u8]) -> Result<Option<GuardTarget>, ProgramError> {
     let scope = Scope::parse(data).map_err(|_| ProgramError::InvalidAccountData)?;
+    let guards = scope.header.guards().map_err(|_| ProgramError::InvalidAccountData)?;
 
-    scope.header.guard().map_err(|_| ProgramError::InvalidAccountData)
+    Ok(guards.first().copied())
 }

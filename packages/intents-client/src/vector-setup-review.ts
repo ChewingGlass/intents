@@ -34,7 +34,6 @@ const GUARD_WINDOW_SECONDS = 60;
 const GUARD_CONFIG_VERSION = [1, 1, 0, 0, 0, 0, 0, 0];
 const GUARD_CONFIG_PADDING_BYTES = 656;
 const SOL_MINT = new Uint8Array(32);
-const GUARD_SET_FLAG = 1;
 const ENTRY_WITHOUT_LIMITS_AND_PINS = new Uint8Array(6);
 
 /// What the page asked `POST /v1/vector-wallets/setup` to create. The owner is an Ed25519 key that
@@ -97,8 +96,7 @@ export async function reviewScopeSetup(
             payer,
             systemWallet
           ),
-          await registryChange(change, "scope_set_guard", [
-            GUARD_SET_FLAG,
+          await registryTightening(change, "scope_add_guard", [
             ...fromBase58(guard.target.program),
             ...fromBase58(guard.target.config),
           ]),
@@ -230,6 +228,20 @@ async function registryChange(
     name: `registry ${name}`,
     program: registry,
     accounts: [writable(scope), signerWritable(payer), readonly(SYSTEM_PROGRAM), writable(pending)],
+    data: concat([await discriminator(name), Uint8Array.from(argument)]),
+  };
+}
+
+/// A change that only tightens the scope, so it names no pending loosening.
+async function registryTightening(
+  { registry, payer, scope }: ScopeChangeAccounts,
+  name: string,
+  argument: number[]
+): Promise<ExpectedInstruction> {
+  return {
+    name: `registry ${name}`,
+    program: registry,
+    accounts: [writable(scope), signerWritable(payer), readonly(SYSTEM_PROGRAM)],
     data: concat([await discriminator(name), Uint8Array.from(argument)]),
   };
 }

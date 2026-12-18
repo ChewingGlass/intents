@@ -250,7 +250,8 @@ fn the_own_scope_holds_the_defaults_and_names_the_system_wallet_as_authority() {
     assert_eq!(stored.header.index.get(), 0);
     assert_eq!(stored.header.lock(), Ok(ScopeLock::Editable));
     assert_eq!(stored.header.maximum_age.get(), MAXIMUM_AGE);
-    assert_eq!(stored.header.guard(), Ok(None));
+    assert_eq!(stored.header.guards(), Ok(&[][..]));
+    assert_eq!(stored.header.follows(), None);
     assert_eq!(rules_of(&data), expected);
 }
 

@@ -609,7 +609,7 @@
         }
       ]
     },
-    "scope.setGuard": {
+    "scope.addGuard": {
       "builder": "build_admin_v1",
       "inputs": {
         "authority": "accounts.authority",
@@ -618,10 +618,50 @@
         "config": "data.args.change.config"
       },
       "data": {
-        "args.change": "SetScopeGuard"
+        "args.change": "AddScopeGuard"
       },
-      "implements": "chewing.glass/scope.setGuard@^1",
-      "message": "set guard of scope {inputs.scope} to program {inputs.program} with config {inputs.config} as {inputs.authority}, in place of {outputs.previous}",
+      "implements": "chewing.glass/scope.addGuard@^1",
+      "message": "add guard {inputs.program} with config {inputs.config} to scope {inputs.scope} as {inputs.authority}, in place of {outputs.previous}",
+      "postConditions": [
+        {
+          "invokesOnly": [
+            "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky"
+          ]
+        }
+      ]
+    },
+    "scope.follow": {
+      "builder": "build_admin_v1",
+      "inputs": {
+        "authority": "accounts.authority",
+        "scope": "data.args.change.scope",
+        "follows": "data.args.change.follows"
+      },
+      "data": {
+        "args.change": "SetScopeFollows"
+      },
+      "implements": "chewing.glass/scope.follow@^1",
+      "message": "set scope {inputs.scope} to follow {inputs.follows} as {inputs.authority}, in place of {outputs.previous}",
+      "postConditions": [
+        {
+          "invokesOnly": [
+            "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky"
+          ]
+        }
+      ]
+    },
+    "scope.removeGuard": {
+      "builder": "build_admin_v1",
+      "inputs": {
+        "authority": "accounts.authority",
+        "scope": "data.args.change.scope",
+        "program": "data.args.change.program"
+      },
+      "data": {
+        "args.change": "RemoveScopeGuard"
+      },
+      "implements": "chewing.glass/scope.removeGuard@^1",
+      "message": "remove guard {inputs.program} from scope {inputs.scope} as {inputs.authority}, in place of {outputs.previous}",
       "postConditions": [
         {
           "invokesOnly": [

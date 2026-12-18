@@ -23,8 +23,8 @@ use crate::state::owned_data;
 use crate::state::scope_change::SCOPE_CHANGE_SEED;
 use crate::{
     CreateScopeArgs, NarrowScopeArgs, ScopeAgeChangeV1, ScopeAuthorityChangeV1, ScopeChangeCancelV1, ScopeCreationV1,
-    ScopeDelayChangeV1, ScopeGuardArgs, ScopeGuardChangeV1, ScopeLockChangeV1, ScopeNarrowingV1, ScopeReplacement,
-    ScopeWideningV1,
+    ScopeDelayChangeV1, ScopeFollowsChangeV1, ScopeGuardAdditionV1, ScopeGuardArgs, ScopeGuardRemovalV1,
+    ScopeLockChangeV1, ScopeNarrowingV1, ScopeReplacement, ScopeWideningV1,
 };
 
 type Built = core::result::Result<(), Stop>;
@@ -93,19 +93,36 @@ pub fn set_maximum_age(build: &mut Build<'_>, authority: &Address, change: &Scop
     push_loosening(build, authority, &change.scope, &[], &data)
 }
 
-pub fn set_guard(build: &mut Build<'_>, authority: &Address, change: &ScopeGuardChangeV1) -> Built {
-    let guard = match (change.program, change.config) {
-        (Some(program), Some(config)) => Some(ScopeGuardArgs { program, config }),
-        (None, None) => None,
-        (Some(_), None) | (None, Some(_)) => return Err(Refusal::BadScopeGuard.into()),
-    };
+/// The output names the guards that the scope has before the change.
+pub fn add_guard(build: &mut Build<'_>, authority: &Address, change: &ScopeGuardAdditionV1) -> Built {
     let stored = StoredScope::read(build, &change.scope)?;
-    let previous = stored.header.guard().map_err(|_| Refusal::NoScope)?;
-    let previous = previous.map(|target| guard_text(&target.program.0, &target.config.0));
+    build.output_bytes(stored.guards_text()?.as_bytes())?;
 
-    build.output_bytes(previous.unwrap_or("none".into()).as_bytes())?;
+    let guard = ScopeGuardArgs { program: change.program, config: change.config };
 
-    push_loosening(build, authority, &change.scope, &[], &crate::instruction::ScopeSetGuard { guard }.data())
+    push_change(build, authority, &change.scope, &[], &crate::instruction::ScopeAddGuard { guard }.data())
+}
+
+pub fn remove_guard(build: &mut Build<'_>, authority: &Address, change: &ScopeGuardRemovalV1) -> Built {
+    let stored = StoredScope::read(build, &change.scope)?;
+    build.output_bytes(stored.guards_text()?.as_bytes())?;
+
+    let data = crate::instruction::ScopeRemoveGuard { program: change.program }.data();
+
+    push_loosening(build, authority, &change.scope, &[], &data)
+}
+
+/// The followed scope is the first account after the instruction's own, where the registry checks
+/// that it follows no scope.
+pub fn set_follows(build: &mut Build<'_>, authority: &Address, change: &ScopeFollowsChangeV1) -> Built {
+    let stored = StoredScope::read(build, &change.scope)?;
+    let previous = stored.header.follows().map(|scope| base58(&scope));
+    build.output_bytes(previous.as_deref().unwrap_or("no scope").as_bytes())?;
+
+    let followed: Vec<Address> = change.follows.into_iter().collect();
+    let data = crate::instruction::ScopeSetFollows { follows: change.follows }.data();
+
+    push_loosening(build, authority, &change.scope, &followed, &data)
 }
 
 pub fn set_loosen_delay(build: &mut Build<'_>, authority: &Address, change: &ScopeDelayChangeV1) -> Built {
@@ -210,9 +227,18 @@ fn lock_text(lock: ScopeLock) -> &'static str {
     }
 }
 
-fn guard_text(program: &[u8; 32], config: &[u8; 32]) -> String {
-    let program = base58(&intents_spec::Address(*program));
-    let config = base58(&intents_spec::Address(*config));
+impl StoredScope {
+    /// `guard P (config C)` for each guard, joined by a comma, or `no guard`.
+    fn guards_text(&self) -> core::result::Result<String, Refusal> {
+        let guards = self.header.guards().map_err(|_| Refusal::NoScope)?;
+        let texts: Vec<String> = guards
+            .iter()
+            .map(|guard| format!("guard {} (config {})", base58(&guard.program), base58(&guard.config)))
+            .collect();
 
-    format!("program {program} with config {config}")
+        Ok(match texts.is_empty() {
+            true => "no guard".into(),
+            false => texts.join(", "),
+        })
+    }
 }
