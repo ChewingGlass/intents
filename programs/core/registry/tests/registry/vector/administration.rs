@@ -97,11 +97,9 @@ fn migrate_in_place(setup: &mut Setup, owner: Keypair, scope: VectorScope) -> Re
     Ok(())
 }
 
-/// `Advance` writes the Vector account, and the instructions sysvar gives each account the flags of
-/// the whole transaction. So the `Passthrough` names the Vector account writable, `CloseNonce` names
-/// it readonly, and `check_direct_v1` refuses the write that the build does not hold.
+/// `Advance` writes the Vector account, so the `Passthrough` names it writable, and `CloseNonce`
+/// builds it readonly. `check_direct_v1` lets the authority gain the writable flag.
 #[test]
-#[ignore = "check_direct_v1 refuses a direct op whose authority is readonly in the build (DirectDiffers)"]
 fn close_nonce_sends_the_lane_accounts_lamports_to_the_signed_recipient() {
     let mut setup = Setup::for_definition(CLOSE_NONCE, CLOSE_NONCE_RECIPE).unwrap();
     let nonce = initialize_lane(&mut setup, &Keypair::new()).unwrap();

@@ -29,8 +29,8 @@ fn a_cpi_signer_is_an_allowed_signer() {
     assert_eq!(signers_allowed(&named, &allowed), every_signer_allowed);
 }
 
-/// A supplied role passes only when it is the built role, or the built role with the signer flag at
-/// the authority. So a direct op's calls never gain a write, and never sign as another account.
+/// A supplied role passes only when it is the built role, or the built role with more flags at the
+/// authority. So only the authority gains the signer or writable flag, and no role drops.
 #[kani::proof]
 #[kani::unwind(34)]
 fn direct_roles_raise_only_the_authority() {
@@ -39,10 +39,9 @@ fn direct_roles_raise_only_the_authority() {
     let authority = any_address();
 
     let same = supplied == built;
-    let signs_as_authority = supplied.address == built.address
-        && supplied.address == authority
-        && supplied.role.writable() == built.role.writable()
-        && supplied.role.signer();
+    let keeps_each_flag =
+        (supplied.role.writable() || !built.role.writable()) && (supplied.role.signer() || !built.role.signer());
+    let raised_at_authority = supplied.address == built.address && supplied.address == authority && keeps_each_flag;
 
-    assert_eq!(direct_role_matches(built, supplied, &authority), same || signs_as_authority);
+    assert_eq!(direct_role_matches(built, supplied, &authority), same || raised_at_authority);
 }

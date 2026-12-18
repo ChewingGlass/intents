@@ -404,6 +404,36 @@ fn a_guarded_vector_member_votes_and_executes() {
     assert_eq!(member.transferred(), SOL);
 }
 
+/// The relay transfer writes the member in the whole transaction, so `Passthrough` names it
+/// writable in the Squads execute, which builds it readonly.
+#[test]
+fn a_vector_member_executes_and_pays_the_relay_fee() {
+    let mut member = Member::new(Scoping::Open).unwrap();
+    member.propose(NEXT_INDEX).unwrap();
+    member.vote(Vote::Approve, NEXT_INDEX).unwrap();
+    let fee = NonZeroU64::new(5_000).unwrap();
+    member.pay_relay_fee(Some(fee));
+    let voter = member.squads.voter;
+    let before = lamports(&member.squads.svm, &voter);
+
+    member.vote(Vote::Execute, NEXT_INDEX).unwrap();
+    assert_eq!(member.transferred(), SOL);
+    assert_eq!(before - lamports(&member.squads.svm, &voter), fee.get());
+}
+
+/// The guarded-direct rule reads the built roles. The relay transfer makes the member writable in
+/// the transaction, but the Squads execute builds it readonly, so the guarded scope lets it run.
+#[test]
+fn a_guarded_vector_member_executes_and_pays_the_relay_fee() {
+    let mut member = Member::new(Scoping::Guarded).unwrap();
+    member.propose(NEXT_INDEX).unwrap();
+    member.vote(Vote::Approve, NEXT_INDEX).unwrap();
+    member.pay_relay_fee(NonZeroU64::new(5_000));
+
+    member.vote(Vote::Execute, NEXT_INDEX).unwrap();
+    assert_eq!(member.transferred(), SOL);
+}
+
 /// A Vector member proposes and approves the stored transfer, then executes it.
 #[test]
 #[ignore]
