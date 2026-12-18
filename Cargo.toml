@@ -29,7 +29,6 @@ members = [
 # `experiments` holds its own workspaces.
 exclude = [
     "crates/core/builder",
-    "crates/core/inner-intent",
     "crates/testing/program-testing",
     "experiments",
     "programs",

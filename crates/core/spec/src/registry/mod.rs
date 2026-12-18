@@ -1,6 +1,6 @@
 //! The accounts of the registry program and of the programs that read them: the seeds and names of
 //! the registry, its checks for a verifier, a wallet's scope, the guard hook ABI, the scratch account, labels, and the Vector
-//! identity and flow.
+//! identity.
 
 pub mod checks;
 pub mod guard_hook;
@@ -9,7 +9,6 @@ pub mod scope;
 pub mod scope_rule;
 pub mod scratch;
 mod seeds;
-pub mod vector_flow;
 pub mod vector_identity;
 
 pub use seeds::{

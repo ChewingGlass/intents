@@ -2,10 +2,10 @@
 
 use alloc::vec::Vec;
 
-use super::compact::MAX_EXPANDED_CHECK;
 use crate::{Address, SpecError};
 
 const FORMAT_VERSION: u8 = 1;
+const MAX_EXPANDED_CHECK: usize = 8192;
 
 /// Replaces each 32-byte value of `bytes` that is one of `accounts` with a reference to it. A
 /// Squads stored check uses the same form (`intents_engine::StoredCheck`).
