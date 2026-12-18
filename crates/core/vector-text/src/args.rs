@@ -2,8 +2,8 @@
 //! tag 0 starts it and the owner's signature ends it. So a fixed head and the slices after it
 //! describe the data, not a borsh struct.
 
-use bytemuck::{Pod, Zeroable};
-use intents_spec::wire::{PodU16, PodU64};
+use bytemuck::{CheckedBitPattern, NoUninit, Pod, Zeroable};
+use intents_spec::wire::{PodU16, PodU64, Zero2, Zero4};
 use solana_program_error::ProgramError;
 
 use crate::error::VectorTextError;
@@ -31,6 +31,23 @@ const _: () = {
     assert!(size_of::<StepHeadV1>() == 40);
     assert!(core::mem::offset_of!(StepHeadV1, text_hash) == 8);
 };
+
+/// The head of `Verify`'s data. The envelope, the text, the direct arguments and the signature
+/// follow, in that order. The signature runs to the end, or a buffer holds it.
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, CheckedBitPattern, NoUninit)]
+pub enum VerifyRequestV2 {
+    /// A `Passthrough` of one registry `execute`, which `check_render` renders.
+    Execute { envelope_len: PodU16, text_len: PodU16, zero: Zero2 } = 1,
+    /// A `Passthrough` of a direct op, which `check_direct` compares and renders.
+    Direct { envelope_len: PodU16, text_len: PodU16, direct_len: PodU16 } = 2,
+    /// Moves the nonce and runs nothing. No `Passthrough` follows.
+    Cancel { envelope_len: PodU16, zero: Zero4 } = 3,
+    /// Moves the nonce and pays the relay fee through an `execute` with no steps.
+    RelayedCancel { envelope_len: PodU16, text_len: PodU16, zero: Zero2 } = 4,
+}
+
+const _: () = assert!(core::mem::size_of::<VerifyRequestV2>() == 7);
 
 /// The SHA-256 of the text of a flow step.
 #[repr(transparent)]
@@ -178,6 +195,46 @@ mod tests {
 
     fn read(data: &[u8]) -> Result<Request<'_>, ProgramError> {
         VerifyData::read(data)?.args(4)?.request()
+    }
+
+    fn decode(head: &[u8]) -> Result<VerifyRequestV2, bytemuck::checked::CheckedCastError> {
+        bytemuck::checked::try_from_bytes(head).copied()
+    }
+
+    /// `check-call`, `signature.rs` and `vector-submit-review.ts` read these offsets.
+    #[test]
+    fn the_request_head_follows_the_vector_tag_and_the_envelope_follows_the_head() {
+        let data = [0, 1, 3, 0, 2, 0, 0, 0, 7, 7, 7, 5, 5];
+        let head =
+            VerifyRequestV2::Execute { envelope_len: PodU16::new(3), text_len: PodU16::new(2), zero: Zero2::default() };
+
+        assert_eq!(data.first(), Some(&0));
+        assert_eq!(data.get(1..8).map(decode), Some(Ok(head)));
+        assert_eq!(data.get(8..11), Some(&[7; 3][..]));
+    }
+
+    #[test]
+    fn each_request_variant_keeps_its_bytes() {
+        let len = PodU16::new;
+        let requests = [
+            VerifyRequestV2::Execute { envelope_len: len(0x0102), text_len: len(0x0304), zero: Zero2::default() },
+            VerifyRequestV2::Direct { envelope_len: len(0x0102), text_len: len(0x0304), direct_len: len(0x0506) },
+            VerifyRequestV2::Cancel { envelope_len: len(0x0102), zero: Zero4::default() },
+            VerifyRequestV2::RelayedCancel { envelope_len: len(0x0102), text_len: len(0x0304), zero: Zero2::default() },
+        ];
+        let bytes = [[1, 2, 1, 4, 3, 0, 0], [2, 2, 1, 4, 3, 6, 5], [3, 2, 1, 0, 0, 0, 0], [4, 2, 1, 4, 3, 0, 0]];
+
+        for (request, bytes) in requests.iter().zip(bytes) {
+            assert_eq!(bytemuck::bytes_of(request), bytes);
+            assert_eq!(decode(&bytes), Ok(*request));
+        }
+    }
+
+    #[test]
+    fn an_unknown_tag_or_a_padding_byte_does_not_decode() {
+        for head in [[0, 2, 1, 4, 3, 0, 0], [5, 2, 1, 4, 3, 0, 0], [1, 2, 1, 4, 3, 0, 1], [3, 2, 1, 1, 0, 0, 0]] {
+            assert!(decode(&head).is_err());
+        }
     }
 
     #[test]
