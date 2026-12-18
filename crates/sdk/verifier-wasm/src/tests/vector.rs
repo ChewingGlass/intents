@@ -59,7 +59,7 @@ fn organization() -> Account {
 
 /// The own scope of `system`, without entries, as the registry stores it.
 fn own_scope(system: &Address) -> (Address, Option<Account>) {
-    let mut data = vec![0; 148];
+    let mut data = vec![0; intents_spec::registry::scope::SCOPE_HEADER_LEN];
     data[..8].copy_from_slice(&intents_spec::registry::scope::SCOPE_DISCRIMINATOR);
     data[8] = 1;
     data[9] = 2;

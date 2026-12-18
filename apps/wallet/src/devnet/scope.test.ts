@@ -7,7 +7,7 @@ import { lockPermits } from "./scope-edit";
 
 /// A frozen scope with no authority.
 function frozenScopeAccount(rules: readonly string[]): Uint8Array {
-  const bytes = new Uint8Array(148 + rules.length * 400);
+  const bytes = new Uint8Array(149 + rules.length * 400);
   bytes.set([212, 27, 141, 63, 221, 164, 102, 214]);
   bytes[8] = 1;
   bytes[9] = 2;
@@ -15,7 +15,7 @@ function frozenScopeAccount(rules: readonly string[]): Uint8Array {
   view.setUint32(8 + 70, 300, true);
   view.setUint16(8 + 138, rules.length, true);
   rules.forEach((rule, index) => {
-    const start = 148 + index * 400;
+    const start = 149 + index * 400;
     bytes.set(new TextEncoder().encode(rule), start + 32);
     bytes[start + 126] = rule.length;
   });

@@ -3,8 +3,8 @@ use alloc::vec::Vec;
 use anchor_lang::prelude::*;
 use bytemuck::{bytes_of, cast_slice, Zeroable};
 use intents_spec::registry::scope::{
-    Scope, ScopeEntry, ScopeHeader, ScopeLimit, ScopeLock, MAX_LIMITS, SCOPE_DISCRIMINATOR, SCOPE_ENTRY_LEN,
-    SCOPE_HEADER_LEN, SCOPE_SEED, SCOPE_VERSION,
+    Enforcement, Scope, ScopeEntry, ScopeHeader, ScopeLimit, ScopeLock, MAX_LIMITS, SCOPE_DISCRIMINATOR,
+    SCOPE_ENTRY_LEN, SCOPE_HEADER_LEN, SCOPE_SEED, SCOPE_VERSION,
 };
 use intents_spec::registry::scope_rule::{ScopeKind, ScopeRule};
 use intents_spec::wire::{Checked, DocumentKind, PodU16, PodU32};
@@ -97,6 +97,7 @@ pub fn scope_create(ctx: &mut Context<CreateScope>, args: CreateScopeArgs) -> Re
         guard_program: Default::default(),
         guard_config: Default::default(),
         entries: PodU16::new(entry_count(&mut entries)?),
+        enforcement: Checked::new(Enforcement::Enforced),
     };
 
     let mut view = *ctx.accounts.scope.account();
@@ -266,8 +267,10 @@ impl ScopeEdit {
     }
 
     /// Writes the change to `scope`. `payer` pays for a larger account and takes the rent of a smaller one.
+    /// The authority signs every change, so the scope binds from now on.
     pub fn save(mut self, scope: &ScopeAccount, payer: &Signer) -> Result<()> {
         self.header.entries = PodU16::new(entry_count(&mut self.entries)?);
+        self.header.enforcement = Checked::new(Enforcement::Enforced);
         let mut view = *scope.account();
         let size = scope_len(self.entries.len())?;
         if size != view.data_len() {

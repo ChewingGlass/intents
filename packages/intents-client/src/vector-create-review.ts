@@ -334,7 +334,7 @@ export function guardRegistration(
 const SCOPE_ACCOUNT_DISCRIMINATOR = [212, 27, 141, 63, 221, 164, 102, 214];
 const SCOPE_GUARD_PROGRAM_OFFSET = 8 + 74;
 const SCOPE_GUARD_CONFIG_OFFSET = 8 + 106;
-const SCOPE_HEADER_END = 148;
+const SCOPE_HEADER_END = 149;
 
 /// The guard of a registry scope account, or `null` for a scope without one. Throws on bytes that
 /// are no scope account, or a guard that names a program without a config.

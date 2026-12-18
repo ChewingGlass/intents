@@ -40,6 +40,16 @@ wire_code! {
 }
 
 wire_code! {
+    /// Whether `execute` enforces the scope. Anyone can create a principal's own scope, so the scope
+    /// binds only after its authority signs a change.
+    #[derive(CheckedBitPattern, NoUninit)]
+    pub enum Enforcement {
+        Unenforced = 0,
+        Enforced = 1,
+    }
+}
+
+wire_code! {
     #[derive(CheckedBitPattern, NoUninit)]
     pub enum ScopeOp {
         Equal = 0,
@@ -154,11 +164,16 @@ pub struct ScopeHeader {
     pub guard_program: Address,
     pub guard_config: Address,
     pub entries: PodU16,
+    pub enforcement: Checked<Enforcement, 1>,
 }
 
 impl ScopeHeader {
     pub fn lock(&self) -> Result<ScopeLock, SpecError> {
         self.lock.get()
+    }
+
+    pub fn enforcement(&self) -> Result<Enforcement, SpecError> {
+        self.enforcement.get()
     }
 
     pub fn guard(&self) -> Result<Option<GuardTarget>, SpecError> {
@@ -223,7 +238,7 @@ impl ScopeEntry {
     }
 }
 
-pub const SCOPE_HEADER_LEN: usize = 148;
+pub const SCOPE_HEADER_LEN: usize = 149;
 pub const SCOPE_ENTRY_LEN: usize = 400;
 
 const _: () = {
@@ -239,6 +254,7 @@ const _: () = {
     assert!(core::mem::offset_of!(ScopeHeader, guard_program) == 74);
     assert!(core::mem::offset_of!(ScopeHeader, guard_config) == 106);
     assert!(core::mem::offset_of!(ScopeHeader, entries) == 138);
+    assert!(core::mem::offset_of!(ScopeHeader, enforcement) == 140);
     assert!(core::mem::size_of::<ScopeEntry>() == SCOPE_ENTRY_LEN);
     assert!(core::mem::align_of::<ScopeEntry>() == 1);
     assert!(core::mem::offset_of!(ScopeEntry, key) == 0);
@@ -321,6 +337,7 @@ impl<'a> Scope<'a> {
 
         header.lock()?;
         header.guard()?;
+        header.enforcement()?;
         let entries: &[ScopeEntry] =
             bytemuck::try_cast_slice(bytes.get(SCOPE_HEADER_LEN..).ok_or(SpecError::Truncated)?)
                 .map_err(|_| SpecError::LengthMismatch)?;
@@ -401,19 +418,32 @@ mod tests {
             authority in any::<[u8; 32]>(),
             age in 120u32..=2_592_000,
             delay in any::<u16>(),
+            enforced in any::<bool>(),
         ) {
+            let enforcement = if enforced { Enforcement::Enforced } else { Enforcement::Unenforced };
             let header = ScopeHeader {
                 version: SCOPE_VERSION,
                 loosen_delay_hours: PodU16::new(delay),
                 index: PodU16::new(index),
                 authority: Address(authority),
                 maximum_age: PodU32::new(age),
+                enforcement: Checked::new(enforcement),
                 ..ScopeHeader::zeroed()
             };
             let bytes = [SCOPE_DISCRIMINATOR.as_slice(), bytes_of(&header)].concat();
             let scope = Scope::parse(&bytes).unwrap();
             prop_assert_eq!(scope.header, &header);
+            prop_assert_eq!(scope.header.enforcement(), Ok(enforcement));
             prop_assert!(scope.entries.is_empty());
         }
+    }
+
+    #[test]
+    fn refuses_an_enforcement_that_names_no_state() {
+        let header = ScopeHeader { version: SCOPE_VERSION, ..ScopeHeader::zeroed() };
+        let mut bytes = [SCOPE_DISCRIMINATOR.as_slice(), bytes_of(&header)].concat();
+        bytes[SCOPE_HEADER_LEN - 1] = 2;
+
+        assert!(Scope::parse(&bytes).is_err());
     }
 }

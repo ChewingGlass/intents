@@ -4,7 +4,7 @@
 
 use anchor_lang::InstructionData;
 use intents_spec::registry::scope::{
-    Scope, ScopeDefaults, ScopeLock, SCOPE_DEFAULTS_DISCRIMINATOR, SCOPE_DEFAULTS_SEED, SCOPE_SEED,
+    Enforcement, Scope, ScopeDefaults, ScopeLock, SCOPE_DEFAULTS_DISCRIMINATOR, SCOPE_DEFAULTS_SEED, SCOPE_SEED,
 };
 use registry::instruction as ix;
 use registry::{CreateScopeArgs, RegistryError, SetScopeDefaultsArgs};
@@ -288,7 +288,9 @@ fn a_wallet_widens_its_own_scope_without_a_migrate() {
     let inputs = format!(r#"{{"authority":"{system}","scope":"{scope}","entries":["org:chewing.glass"]}}"#);
     let published = acting.published_copy();
     acting.run(&published, ("scope.widen", "intents.scope.widen"), &inputs).unwrap();
-    assert_eq!(rules_of(&acting.setup.svm.get_account(&scope).unwrap().data).len(), 2);
+    let widened = acting.setup.svm.get_account(&scope).unwrap().data;
+    assert_eq!(rules_of(&widened).len(), 2);
+    assert_eq!(Scope::parse(&widened).unwrap().header.enforcement(), Ok(Enforcement::Enforced));
     assert_eq!(acting.setup.scope, None);
 
     sol_send(&mut acting.setup).unwrap();
@@ -369,6 +371,7 @@ fn a_third_party_creates_only_the_default_entries_with_the_owner_as_authority() 
     assert_eq!(stored.header.creator, spec_address(&system));
     assert_eq!(stored.header.lock(), Ok(ScopeLock::Editable));
     assert_eq!(stored.header.maximum_age.get(), MAXIMUM_AGE);
+    assert_eq!(stored.header.enforcement(), Ok(Enforcement::Unenforced));
     assert_eq!(rules_of(&account.data), {
         let mut rules: Vec<_> = Cluster::Localnet.scope_default_rules().iter().map(|rule| (*rule).to_owned()).collect();
         rules.sort_unstable();

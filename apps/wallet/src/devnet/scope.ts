@@ -12,7 +12,7 @@ import type { Session } from "@/devnet/session";
 
 const DISCRIMINATOR = [212, 27, 141, 63, 221, 164, 102, 214];
 const ACCOUNT_PREFIX = 8;
-const HEADER_LENGTH = 148;
+const HEADER_LENGTH = 149;
 export const ENTRY_LENGTH = 400;
 const RULE_OFFSET = 32;
 const RULE_LENGTH_OFFSET = 126;

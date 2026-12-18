@@ -1,6 +1,7 @@
 use anchor_lang::prelude::*;
 use intents_spec::registry::scope::{
-    Scope, ScopeDefaults, ScopeHeader, ScopeLock, SCOPE_DEFAULTS_SEED, SCOPE_DISCRIMINATOR, SCOPE_SEED, SCOPE_VERSION,
+    Enforcement, Scope, ScopeDefaults, ScopeHeader, ScopeLock, SCOPE_DEFAULTS_SEED, SCOPE_DISCRIMINATOR, SCOPE_SEED,
+    SCOPE_VERSION,
 };
 use intents_spec::wire::{Checked, PodU16};
 
@@ -48,6 +49,7 @@ pub fn create_own_scope(ctx: &mut Context<CreateOwnScope>) -> Result<()> {
         guard_program: Default::default(),
         guard_config: Default::default(),
         entries: defaults.header.entries,
+        enforcement: Checked::new(Enforcement::Unenforced),
     };
     let seeds = [SCOPE_SEED, ctx.accounts.owner.address().as_ref(), &[ctx.bumps.scope]];
     let size = scope_len(defaults.entries.len())?;
