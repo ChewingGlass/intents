@@ -3,10 +3,8 @@
 //! its registry `execute`: a top-level one, or one that a program makes by CPI, such as a Vector
 //! `Passthrough`, which RPC lists among the inner instructions. A Vector direct op carries its one
 //! step in the `check_direct_v1` that its `Verify` makes. The registry keeps every published
-//! version, so each intent renders from the exact documents that it names. A call that holds no
-//! labels, such as a Squads stored
-//! check, prints the labels of the call in its transaction whose output intent holds its intent. A
-//! transaction with no registry call is `other`.
+//! version, so each intent renders from the exact documents that it names. A Squads stored check
+//! holds no step. A transaction with no step is `other`.
 //!
 //! A page costs one `getSignaturesForAddress`, one `getTransaction` for each signature that the
 //! service has not read, at most `READS_AT_ONCE` at a time, and at most

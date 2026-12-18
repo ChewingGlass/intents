@@ -28,9 +28,6 @@ pub struct LandedCall<'d> {
     step: DecodedVerify<'d>,
     book: Option<Address>,
     hints: Option<Vec<u16>>,
-    /// The accounts of the call whose labels this call takes ([`LandedCall::with_labels_of`]). One
-    /// of them owns the book.
-    labeling_accounts: Vec<Address>,
 }
 
 /// The intent's part of the message, as the registry renders it, and the interface's display.
@@ -84,7 +81,6 @@ impl<'d> LandedCall<'d> {
             step: DecodedVerify { recipe_accounts: RecipeAccounts::Landed, ..step },
             book: labels.map(|labels| labels.book),
             hints: labels.map(|labels| labels.entries.iter().map(|entry| entry.get()).collect()),
-            labeling_accounts: Vec::new(),
         }
     }
 
@@ -118,23 +114,6 @@ impl<'d> LandedCall<'d> {
     /// The call with no hinted entry, so that its text prints no label of the book.
     pub fn without_hints(&self) -> Self {
         Self { hints: self.hints.as_ref().map(|_| Vec::new()), ..self.clone() }
-    }
-
-    /// Whether an output intent of the call holds `intent`.
-    pub fn output_intents_intent(&self, intent: &[u8]) -> bool {
-        self.step.nested.output_intents.iter().any(|output_intent| output_intent.intent == intent)
-    }
-
-    /// The call with the book and the hints of `parent`, whose output intent holds the call's intent. The
-    /// parent's signed text printed this intent with those labels, such as a Squads transfer that a
-    /// stored check runs after the proposal's execution.
-    pub fn with_labels_of(&self, parent: &Self) -> Self {
-        Self {
-            book: parent.book,
-            hints: parent.hints.clone(),
-            labeling_accounts: parent.step.accounts.iter().map(|meta| meta.address).collect(),
-            ..self.clone()
-        }
     }
 
     /// The label that a hinted entry of the call's book in `chain` gives `address`.
@@ -191,8 +170,7 @@ fn render_call<C: Chain>(
     let [fee, rent] = [FEE_PAYER, RENT_PAYER].map(|index| account(verify, index));
     let (fee, rent) = (fee?, rent?);
     let payers = Payers { fee: &fee, rent: &rent };
-    let signers: Vec<Address> =
-        verify.accounts.iter().map(|meta| meta.address).chain(call.labeling_accounts.iter().copied()).collect();
+    let signers: Vec<Address> = verify.accounts.iter().map(|meta| meta.address).collect();
     let labeled =
         Labeled { book: call.book.as_ref(), signers: &signers, hints: call.hints.as_deref(), column: Column::Message };
     let whole = full_intent(verify, chain, &[])?;

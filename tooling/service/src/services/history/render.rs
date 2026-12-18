@@ -20,58 +20,22 @@ pub const MAX_RENDER_ROUNDS: usize = 6;
 /// A registry call that holds an intent. `by_verifier` is set when the call ran inside the `Verify`
 /// of a Vector text verifier in a transaction that landed. The verifier checked the owner's
 /// signature over the text that it built from this intent.
+#[derive(Clone)]
 pub struct IntentCall<'d> {
     pub call: LandedCall<'d>,
     pub by_verifier: bool,
 }
 
-/// A call of a page, and the position of the call whose owner's signature covers the labels that it
-/// prints: its own, or the call whose output intent holds its intent.
-pub struct PageCall<'d> {
-    pub call: LandedCall<'d>,
-    labeled_by: usize,
-    by_verifier: bool,
-}
-
-/// The calls of each transaction, in order. A call that holds no labels takes those of the call in
-/// its transaction whose output intent holds its intent ([`LandedCall::with_labels_of`]).
-pub fn page_calls<'d>(transactions: &[Vec<Result<IntentCall<'d>, String>>]) -> Vec<PageCall<'d>> {
-    let decoded: Vec<Vec<&IntentCall<'d>>> =
-        transactions.iter().map(|calls| calls.iter().filter_map(|call| call.as_ref().ok()).collect()).collect();
-    let starts = decoded.iter().scan(0usize, |next, calls| {
-        let start = *next;
-        *next = next.saturating_add(calls.len());
-
-        Some(start)
-    });
-
-    decoded
-        .iter()
-        .zip(starts)
-        .flat_map(|(calls, start)| {
-            calls.iter().enumerate().map(move |(at, intent_call)| {
-                let call = &intent_call.call;
-                let parent = calls.iter().map(|parent| &parent.call).position(|parent| {
-                    call.book().is_none() && parent.book().is_some() && parent.output_intents_intent(call.intent())
-                });
-                let labeled =
-                    parent.and_then(|parent| calls.get(parent)).map(|parent| call.with_labels_of(&parent.call));
-
-                PageCall {
-                    call: labeled.unwrap_or_else(|| call.clone()),
-                    labeled_by: start.saturating_add(parent.unwrap_or(at)),
-                    by_verifier: intent_call.by_verifier,
-                }
-            })
-        })
-        .collect()
+/// The decoded calls of each transaction, in order.
+pub fn page_calls<'d>(transactions: &[Vec<Result<IntentCall<'d>, String>>]) -> Vec<IntentCall<'d>> {
+    transactions.iter().flatten().filter_map(|call| call.as_ref().ok()).cloned().collect()
 }
 
 /// Each call's intent as JSON, its text, and its display, in the order of `calls`.
 /// `display_names` are labels that only the displays print, after the signer's own.
 pub async fn render_page(
     chain: &CachedRpc,
-    calls: &[PageCall<'_>],
+    calls: &[IntentCall<'_>],
     display_names: &[Name],
 ) -> Result<Vec<Value>, ServiceError> {
     let mut accounts = AccountMap::default();
@@ -111,7 +75,7 @@ pub async fn render_page(
         .iter()
         .zip(rendered)
         .map(|(page, rendered)| {
-            let labels_signed = labels_covered(calls.get(page.labeled_by).is_some_and(|labeling| labeling.by_verifier));
+            let labels_signed = labels_covered(page.by_verifier);
             let rendered =
                 rendered.and_then(|rendered| as_signed(&page.call, rendered, &accounts, display_names, labels_signed));
 
@@ -154,7 +118,7 @@ pub(super) fn as_signed(
 
 /// The version accounts and the publishers of every call, which every render and every intent's
 /// JSON reads.
-fn documents_and_publishers(calls: &[PageCall<'_>]) -> Vec<Address> {
+fn documents_and_publishers(calls: &[IntentCall<'_>]) -> Vec<Address> {
     let mut addresses: Vec<Address> = calls
         .iter()
         .filter_map(|page| Intent::parse(page.call.intent()).ok())

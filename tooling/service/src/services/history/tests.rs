@@ -1,12 +1,13 @@
 //! `transfer-in.json` is a recorded devnet transaction that is a plain transfer of SOL into the
 //! wallet `5UqY…V6qB`. It is the `getTransaction` answer, in base64 with `maxSupportedTransactionVersion` 1.
 //!
-//! `vector-execute.json` is the `execute` of a Vector wallet that approves a Squads proposal. The
+//! `vector-vote.json` is the `execute` of a Vector wallet that approves a Squads proposal. The
 //! wallet's book labels the multisig, the wallet, the multisig's vault and the recipient of the
 //! stored transfer. The verifier checked the wallet's text, and the `Passthrough` ran the `execute`.
-//! `vector-execute-accounts.json` holds each account that the call renders from, as
-//! `getMultipleAccounts` answers it. The `squads::history_fixture` test of the registry's integration
-//! tests writes both files. A new registry layout needs a new recording, because a landed intent keeps
+//! `vector-vote-accounts.json` holds each account that the call renders from, as
+//! `getMultipleAccounts` answers it. `vector-squads-execute.json` and its accounts are the same
+//! wallet's Squads execute of the proposal, a direct op. The `squads::history_fixture` test of the
+//! registry's integration tests writes the four files. A new registry layout needs a new recording, because a landed intent keeps
 //! the layout that it was sent under.
 
 use std::collections::BTreeMap;
@@ -28,15 +29,17 @@ use intents_spec::chain::cluster::Cluster;
 use intents_spec::Address;
 
 use super::landed::{LandedRead, ProgramCall, RegistryCall};
-use super::render::{as_signed, intent_json, labels_covered, page_calls, IntentCall, PageCall, MAX_RENDER_ROUNDS};
-use super::{failure_reason, signed_by_wallet, PageQuery, MAX_PAGE};
+use super::render::{as_signed, intent_json, labels_covered, page_calls, IntentCall, MAX_RENDER_ROUNDS};
+use super::{failure_reason, landed_steps, signed_by_wallet, PageQuery, MAX_PAGE};
 
 const TRANSFER_IN: &str = include_str!("fixtures/transfer-in.json");
 const TRANSFER_IN_SIGNATURE: &str =
     "48LypJwkkJWy8LZy3Cy4Tfcg3UYYCBBZ62yqPZf2ASYkL6QLaiavAPtQQkpYov2dreHkeKvoXbsWadqTCfQB9zHV";
 const VAULT: &str = "5UqYG6WdyDzcf4NdSNNAgVh1tgNDRPy5oE61fvD1V6qB";
-const VECTOR_EXECUTE: &str = include_str!("fixtures/vector-execute.json");
-const VECTOR_EXECUTE_ACCOUNTS: &str = include_str!("fixtures/vector-execute-accounts.json");
+const VECTOR_VOTE: &str = include_str!("fixtures/vector-vote.json");
+const VECTOR_VOTE_ACCOUNTS: &str = include_str!("fixtures/vector-vote-accounts.json");
+const VECTOR_SQUADS_EXECUTE: &str = include_str!("fixtures/vector-squads-execute.json");
+const VECTOR_SQUADS_EXECUTE_ACCOUNTS: &str = include_str!("fixtures/vector-squads-execute-accounts.json");
 /// The wallet that approved, and the multisig's vault and the recipient that its book labels.
 const VOTER: &str = "2ESBwPXT3iZsAGjTBzRx3vYEMqowSRms6SCk55PVV4dL";
 const MULTISIG_VAULT: &str = "873Czy5qfJHJtaoJS3k6shAa7cqpi2ivdWaCoWBa5dbK";
@@ -56,11 +59,15 @@ fn fixture_programs() -> VectorPrograms {
     VectorPrograms { ed25519: FIXTURE_VERIFIER, ..VectorPrograms::for_cluster(Cluster::Localnet) }
 }
 
-fn vector_execute() -> LandedRead {
-    LandedRead::read(&serde_json::from_str(VECTOR_EXECUTE).unwrap(), &from_base58(VOTER).unwrap()).unwrap()
+fn vector_read(answer: &str) -> LandedRead {
+    LandedRead::read(&serde_json::from_str(answer).unwrap(), &from_base58(VOTER).unwrap()).unwrap()
 }
 
-/// The intent calls of the recording: the wallet's own `execute`, whose text a verifier checked.
+fn vector_vote() -> LandedRead {
+    vector_read(VECTOR_VOTE)
+}
+
+/// The intent calls of a recording: the wallet's own steps, whose text a verifier checked.
 fn vector_calls(read: &LandedRead) -> Vec<Result<IntentCall<'_>, String>> {
     let signed = signed_by_wallet(&read.calls, &fixture_programs(), &from_base58(VOTER).unwrap());
 
@@ -68,7 +75,7 @@ fn vector_calls(read: &LandedRead) -> Vec<Result<IntentCall<'_>, String>> {
         .iter()
         .zip(signed)
         .flat_map(|(registry, by_verifier)| {
-            let steps = LandedCall::parse(&registry.data, &registry.accounts).unwrap();
+            let steps = landed_steps(registry).unwrap();
 
             steps.into_iter().map(move |call| Ok(IntentCall { call, by_verifier }))
         })
@@ -93,7 +100,11 @@ struct Recorded {
 }
 
 fn recorded(call: &LandedCall<'_>) -> Recorded {
-    let recorded: BTreeMap<String, Value> = serde_json::from_str(VECTOR_EXECUTE_ACCOUNTS).unwrap();
+    recorded_from(call, VECTOR_VOTE_ACCOUNTS)
+}
+
+fn recorded_from(call: &LandedCall<'_>, recording: &str) -> Recorded {
+    let recorded: BTreeMap<String, Value> = serde_json::from_str(recording).unwrap();
     let mut accounts = AccountMap::default();
 
     for _ in 0..=MAX_RENDER_ROUNDS {
@@ -113,15 +124,15 @@ fn recorded(call: &LandedCall<'_>) -> Recorded {
     panic!("the text needs more than {MAX_RENDER_ROUNDS} rounds")
 }
 
-fn wallet_call<'d>(calls: &Vec<Result<IntentCall<'d>, String>>) -> PageCall<'d> {
-    let [call] = <[PageCall<'d>; 1]>::try_from(page_calls(std::slice::from_ref(calls))).ok().unwrap();
+fn wallet_call<'d>(calls: &Vec<Result<IntentCall<'d>, String>>) -> IntentCall<'d> {
+    let [call] = <[IntentCall<'d>; 1]>::try_from(page_calls(std::slice::from_ref(calls))).ok().unwrap();
 
     call
 }
 
 #[test]
 fn a_text_verifier_checks_the_wallets_call() {
-    let read = vector_execute();
+    let read = vector_vote();
     let calls = vector_calls(&read);
     let by_verifier: Vec<bool> = calls.iter().map(|call| call.as_ref().unwrap().by_verifier).collect();
 
@@ -131,7 +142,7 @@ fn a_text_verifier_checks_the_wallets_call() {
 
 #[test]
 fn the_verifiers_check_marks_a_call_as_signed_and_a_call_without_one_is_not() {
-    let read = vector_execute();
+    let read = vector_vote();
     let calls = vector_calls(&read);
     let approve = wallet_call(&calls);
     let Recorded { rendered, accounts } = recorded(&approve.call);
@@ -150,7 +161,7 @@ fn the_verifiers_check_marks_a_call_as_signed_and_a_call_without_one_is_not() {
 /// known to be the signed one. The call renders with no hinted label.
 #[test]
 fn a_verified_call_renders_with_no_hinted_label() {
-    let read = vector_execute();
+    let read = vector_vote();
     let calls = vector_calls(&read);
     let approve = wallet_call(&calls);
     let Recorded { rendered, accounts } = recorded(&approve.call);
@@ -170,7 +181,7 @@ fn a_verified_call_renders_with_no_hinted_label() {
 /// A call that no verifier ran has no signature to check. Its labels print as before.
 #[test]
 fn a_call_with_no_verifier_keeps_its_labels() {
-    let read = vector_execute();
+    let read = vector_vote();
     let calls = vector_calls(&read);
     let approve = wallet_call(&calls);
     let Recorded { rendered, accounts } = recorded(&approve.call);
@@ -183,7 +194,7 @@ fn a_call_with_no_verifier_keeps_its_labels() {
 /// A call that cannot render without the labels is an error. It never prints the labeled text.
 #[test]
 fn a_call_that_needs_more_reads_to_drop_its_labels_is_an_error() {
-    let read = vector_execute();
+    let read = vector_vote();
     let calls = vector_calls(&read);
     let approve = wallet_call(&calls);
     let Recorded { rendered, .. } = recorded(&approve.call);
@@ -197,7 +208,7 @@ fn a_call_that_needs_more_reads_to_drop_its_labels_is_an_error() {
 /// drops them when the wallet's labels are unproven.
 #[test]
 fn a_nested_intent_prints_the_labels_of_its_parents_text_only_when_they_are_proven() {
-    let read = vector_execute();
+    let read = vector_vote();
     let calls = vector_calls(&read);
     let approve = wallet_call(&calls);
     let Recorded { rendered, accounts } = recorded(&approve.call);
@@ -211,6 +222,22 @@ fn a_nested_intent_prints_the_labels_of_its_parents_text_only_when_they_are_prov
 
     assert!(!unlabeled.text.contains("Bob") && !unlabeled.text.contains("treasury"), "{}", unlabeled.text);
     assert!(unlabeled.text.contains(MULTISIG_VAULT) && unlabeled.text.contains(RECIPIENT), "{}", unlabeled.text);
+}
+
+/// The step of a direct op is in the `check_direct_v1` of its `Verify`. The stored check that the
+/// Squads execute runs holds no step, and the execute's text prints the stored transfer.
+#[test]
+fn a_direct_op_renders_from_the_check_of_its_verify() {
+    let read = vector_read(VECTOR_SQUADS_EXECUTE);
+    let calls = vector_calls(&read);
+    let by_verifier: Vec<bool> = calls.iter().map(|call| call.as_ref().unwrap().by_verifier).collect();
+    let execute = wallet_call(&calls);
+
+    let Recorded { rendered, .. } = recorded_from(&execute.call, VECTOR_SQUADS_EXECUTE_ACCOUNTS);
+
+    assert_eq!(by_verifier, [true]);
+    assert!(rendered.text.contains("execute tx 2 of"), "{}", rendered.text);
+    assert!(rendered.text.contains("transfer 1 SOL from treasury to Bob"), "{}", rendered.text);
 }
 
 #[test]

@@ -1,6 +1,6 @@
-//! Records a Vector wallet's labeled approval of a Squads proposal for the history tests of the
-//! service: the `getTransaction` answer with the transaction in base64, and each account that renders
-//! its `execute`, as `getMultipleAccounts` answers it. Run it after a change that moves either:
+//! Records a Vector wallet's labeled approval and execution of a Squads proposal for the history tests
+//! of the service: each `getTransaction` answer with the transaction in base64, and each account that
+//! renders its intent, as `getMultipleAccounts` answers it. Run it after a change that moves either:
 //!
 //! `cargo test -p registry --test registry squads::history_fixture -- --ignored`
 #![allow(
@@ -8,12 +8,15 @@
     clippy::indexing_slicing,
     clippy::arithmetic_side_effects,
     clippy::as_conversions,
-    reason = "the helpers panic like the tests that call them"
+    clippy::panic,
+    clippy::print_stdout,
+    reason = "the helpers panic like the tests that call them, and the recorder prints what it wrote"
 )]
 
 use std::collections::BTreeMap;
 
 use anchor_v2_testing::{Message, VersionedMessage, VersionedTransaction};
+use intents_check_call::vector::CheckDirectView;
 use intents_planner::{
     render_landed_call, Account, AccountMap, IntentDocuments, LandedCall, LandedCallStep, PlanRequest,
 };
@@ -99,20 +102,27 @@ fn registry_calls(
 
 #[test]
 #[ignore = "writes the fixtures of the service's history tests"]
-fn record_the_labeled_vector_execute() {
+fn record_the_labeled_vector_votes() {
     let mut member = Member::new(Scoping::Open).unwrap();
     member.propose(NEXT_INDEX).unwrap();
 
-    let fee_payer = member.payer().pubkey();
     let voter = member.squads.voter;
     let multisig = member.squads.multisig;
     let (vault, to) = (member.squads.vault, member.squads.to);
     let labels = [(multisig, "Ops multisig"), (voter, "my vault"), (vault, "treasury"), (to, "Bob")];
     let book = write_book(&mut member.squads, &voter, &labels).unwrap();
 
-    let documents = vote_documents(&member.squads, Vote::Approve, NEXT_INDEX, &fee_payer).unwrap();
+    record(&mut member, Vote::Approve, book, "vector-vote");
+    record(&mut member, Vote::Execute, book, "vector-squads-execute");
+    println!("voter {voter}\nmultisig {multisig}\nvault {vault}\nto {to}");
+}
+
+/// Lands the member's labeled `vote`, then writes `<name>.json` and `<name>-accounts.json`.
+fn record(member: &mut Member, vote: Vote, book: intents_spec::Address, name: &str) {
+    let fee_payer = member.payer().pubkey();
+    let documents = vote_documents(&member.squads, vote, NEXT_INDEX, &fee_payer).unwrap();
     let output_intent = output_intent_documents(&member.squads, Transfer::Static, SOL).unwrap();
-    let output_intents = [output_intent.as_output_intent(spec_address(&vault))];
+    let output_intents = [output_intent.as_output_intent(spec_address(&member.squads.vault))];
     let request = PlanRequest {
         intents: vec![IntentDocuments { output_intents: &output_intents, ..documents.as_intent() }],
         labels: Some(book),
@@ -128,9 +138,29 @@ fn record_the_labeled_vector_execute() {
     let transaction = VersionedTransaction::try_new(message.clone(), &[&payer]).unwrap();
     let wire = [&[1u8][..], transaction.signatures[0].as_ref(), &message.serialize()].concat();
     let meta = svm.send_transaction(transaction).unwrap();
+    println!("{name} signature {}", meta.signature);
 
-    let inner: Vec<Value> = meta
-        .inner_instructions
+    let answer = json!({
+        "slot": 1,
+        "blockTime": 1_796_418_101,
+        "transaction": [base64(&wire), "base64"],
+        "meta": {
+            "err": null,
+            "innerInstructions": inner_instructions(&meta),
+            "loadedAddresses": { "writable": [], "readonly": [] },
+        },
+    });
+    let recorded = rendered_accounts(svm, &registry_calls(&message, &meta));
+
+    let write = |name: &str, value: &Value| {
+        std::fs::write(format!("{FIXTURES}/{name}"), serde_json::to_string_pretty(value).unwrap() + "\n").unwrap();
+    };
+    write(&format!("{name}.json"), &answer);
+    write(&format!("{name}-accounts.json"), &json!(recorded));
+}
+
+fn inner_instructions(meta: &anchor_v2_testing::litesvm::types::TransactionMetadata) -> Vec<Value> {
+    meta.inner_instructions
         .iter()
         .enumerate()
         .filter(|(_, group)| !group.is_empty())
@@ -150,25 +180,29 @@ fn record_the_labeled_vector_execute() {
 
             json!({ "index": index, "instructions": instructions })
         })
-        .collect();
-    let answer = json!({
-        "slot": 1,
-        "blockTime": 1_796_418_101,
-        "transaction": [base64(&wire), "base64"],
-        "meta": {
-            "err": null,
-            "innerInstructions": inner,
-            "loadedAddresses": { "writable": [], "readonly": [] },
-        },
-    });
+        .collect()
+}
 
-    let calls = registry_calls(&message, &meta);
-    let parsed: Vec<LandedCall<'_>> =
-        calls.iter().flat_map(|(data, accounts)| LandedCall::parse(data, accounts).unwrap()).collect();
-    let [execute] = parsed.as_slice() else { panic!("expected one intent call, found {}", parsed.len()) };
+/// The steps of a registry call as the service's history reads them: an `execute`'s, or the one
+/// step of a direct op's `check_direct_v1`.
+fn landed_steps<'d>(data: &'d [u8], accounts: &[intents_spec::Address]) -> Vec<LandedCall<'d>> {
+    match CheckDirectView::parse(data) {
+        Some(direct) => {
+            let CheckDirectView { authority, args } = direct.unwrap();
+
+            vec![LandedCall::direct(args.step, args.expires_at, authority, accounts, args.labels).unwrap()]
+        }
+        None => LandedCall::parse(data, accounts).unwrap(),
+    }
+}
+
+/// Each account that renders the one intent of `calls`, with and without its labels.
+fn rendered_accounts(svm: &LiteSVM, calls: &[(Vec<u8>, Vec<intents_spec::Address>)]) -> BTreeMap<String, Value> {
+    let parsed: Vec<LandedCall<'_>> = calls.iter().flat_map(|(data, accounts)| landed_steps(data, accounts)).collect();
+    let [call] = parsed.as_slice() else { panic!("expected one intent call, found {}", parsed.len()) };
 
     let mut recorded: BTreeMap<String, Value> = BTreeMap::new();
-    for call in [execute, &execute.without_hints()] {
+    for call in [call, &call.without_hints()] {
         let mut accounts = AccountMap::default();
 
         for _ in 0..MAX_ROUNDS {
@@ -200,10 +234,5 @@ fn record_the_labeled_vector_execute() {
         }
     }
 
-    let write = |name: &str, value: &Value| {
-        std::fs::write(format!("{FIXTURES}/{name}"), serde_json::to_string_pretty(value).unwrap() + "\n").unwrap();
-    };
-    write("vector-execute.json", &answer);
-    write("vector-execute-accounts.json", &json!(recorded));
-    println!("signature {}\nvoter {voter}\nmultisig {multisig}\nvault {vault}\nto {to}", meta.signature);
+    recorded
 }
