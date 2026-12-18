@@ -234,7 +234,6 @@ describe("discovering the wallets of an ML-DSA-44 owner", () => {
       address: wallet.address,
       systemWallet: wallet.systemWallet,
       scope: await ownScopeAddress(wallet.systemWallet),
-      scopeKind: "own",
       index,
       migrated: false,
     };
@@ -245,7 +244,7 @@ describe("discovering the wallets of an ML-DSA-44 owner", () => {
     const found = await card(2);
     service.answer = () => ({ wallets: [found] });
 
-    const wallets = await discoverWallets(route, [], []);
+    const wallets = await discoverWallets(route, []);
 
     expect(wallets.map((wallet) => wallet.address)).toEqual([found.address]);
   });
@@ -255,7 +254,7 @@ describe("discovering the wallets of an ML-DSA-44 owner", () => {
     const hashed = await card(2, createHash("sha256").update(PUBLIC_KEY).digest());
     service.answer = () => ({ wallets: [hashed] });
 
-    expect(await discoverWallets(route, [], [])).toEqual([]);
+    expect(await discoverWallets(route, [])).toEqual([]);
   });
 });
 

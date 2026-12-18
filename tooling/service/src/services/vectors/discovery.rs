@@ -11,7 +11,6 @@ use intents_spec::Address;
 
 use crate::{Service, ServiceError};
 
-use super::execution::ScopeKind;
 use super::refused;
 use super::scheme::Scheme;
 use super::state::MigrationTarget;
@@ -24,8 +23,6 @@ pub(crate) struct Discovery {
     scheme: Scheme,
     through: u16,
     #[serde(default)]
-    scopes: Vec<String>,
-    #[serde(default)]
     wallets: Vec<String>,
 }
 
@@ -35,7 +32,6 @@ pub(super) struct WalletCard {
     address: String,
     system_wallet: String,
     scope: String,
-    scope_kind: ScopeKind,
     index: u16,
     migrated: bool,
 }
@@ -47,7 +43,6 @@ impl WalletCard {
             address: base58(&wallet.addresses.vector),
             system_wallet: base58(&wallet.addresses.system),
             scope: base58(&wallet.scope_address().map_err(refused)?),
-            scope_kind: ScopeKind::of(&wallet.tail.scope),
             index: wallet.tail.index,
             migrated,
         })
@@ -56,16 +51,9 @@ impl WalletCard {
 
 pub(crate) async fn discover(service: &Service, request: Discovery) -> Result<Value, ServiceError> {
     let owner = request.scheme.parse_key(&request.owner)?;
-    let shared = request.scopes.iter().map(|text| {
-        from_base58(text)
-            .filter(|scope| *scope != Address::default())
-            .map(VectorScope::Shared)
-            .ok_or_else(|| refused("invalid scope"))
-    });
-    let scopes: HashSet<_> = shared.chain([Ok(VectorScope::Own)]).collect::<Result<_, _>>()?;
     let programs = VectorPrograms::for_cluster(service.cluster);
     let verifier = request.scheme.verifier(&programs);
-    let mut candidates = derive_known(programs, verifier, &owner, &scopes, request.through)?;
+    let mut candidates = derive_known(programs, verifier, &owner, request.through)?;
     candidates.extend(
         request
             .wallets
@@ -90,7 +78,7 @@ pub(crate) async fn discover(service: &Service, request: Discovery) -> Result<Va
         .filter_map(|(address, account)| {
             let account = account?;
             let wallet = VectorWallet::read(programs, address, account.owner, &account.data).ok()?;
-            (wallet.verifier == verifier && wallet.key == owner.as_slice() && in_scope(&wallet, &scopes))
+            (wallet.verifier == verifier && wallet.key == owner.as_slice() && wallet.tail.scope == VectorScope::Own)
                 .then(|| WalletCard::of(wallet, &programs.core))
         })
         .collect::<Result<Vec<_>, _>>()?;
@@ -111,58 +99,20 @@ pub(crate) async fn discover(service: &Service, request: Discovery) -> Result<Va
     Ok(json!({ "wallets": wallets }))
 }
 
-/// A wallet lists only under its own scope or a scope that the request names, so a wallet that a
-/// third party scoped never reaches the caller through a recorded migration or the `wallets` list.
-fn in_scope(wallet: &VectorWallet<'_>, scopes: &HashSet<VectorScope>) -> bool {
-    scopes.contains(&wallet.tail.scope)
-}
-
 fn derive_known(
     programs: VectorPrograms,
     verifier: Address,
     owner: &[u8],
-    scopes: &HashSet<VectorScope>,
     through: u16,
 ) -> Result<Vec<Address>, ServiceError> {
-    let count = usize::from(through).saturating_add(1).saturating_mul(scopes.len());
-    if count > 100 {
+    if through >= 100 {
         return Err(refused("one discovery batch can ask for up to 100 derived addresses"));
     }
 
-    scopes
-        .iter()
-        .flat_map(|scope| (0..=through).map(move |index| VectorIdentityTail { scope: *scope, index }))
+    (0..=through)
+        .map(|index| VectorIdentityTail { scope: VectorScope::Own, index })
         .map(|tail| {
             derive_wallet(&programs.core, &verifier, owner, tail).map(|addresses| addresses.vector).map_err(refused)
         })
         .collect()
-}
-
-#[cfg(test)]
-mod tests {
-    use intents_check_call::vector::VectorAddresses;
-
-    use super::*;
-
-    fn wallet(scope: VectorScope) -> VectorWallet<'static> {
-        let addresses = VectorAddresses { vector: Address([1; 32]), system: Address([2; 32]) };
-
-        VectorWallet {
-            addresses,
-            verifier: Address([3; 32]),
-            key: &[4; 32],
-            tail: VectorIdentityTail { scope, index: 0 },
-            nonce: [5; 32],
-        }
-    }
-
-    #[test]
-    fn a_wallet_lists_only_under_an_own_or_requested_scope() {
-        let requested = Address([7; 32]);
-        let scopes = HashSet::from([VectorScope::Own, VectorScope::Shared(requested)]);
-
-        assert!(in_scope(&wallet(VectorScope::Own), &scopes));
-        assert!(in_scope(&wallet(VectorScope::Shared(requested)), &scopes));
-        assert!(!in_scope(&wallet(VectorScope::Shared(Address([8; 32]))), &scopes));
-    }
 }

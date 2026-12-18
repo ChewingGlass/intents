@@ -151,9 +151,7 @@ export function WalletMenu() {
             checked={mode}
             onChange={bunkerMode.set}
           />
-          {mode && connected !== null && vector !== null && (
-            <BunkerSettings key={vector.address} bunker={vector} />
-          )}
+          {mode && connected !== null && vector !== null && <BunkerSettings key={vector.address} />}
         </div>
       )}
     </div>

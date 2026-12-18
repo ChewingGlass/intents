@@ -19,9 +19,6 @@ export interface CreateVectorWalletRequest {
   fundLamports?: string | number;
 }
 
-/// An `own` scope belongs to one wallet. A `shared` scope is an account that other wallets can name.
-export type ScopeKind = "own" | "shared";
-
 interface CreatedVectorWallet {
   wallet: string;
   systemWallet: string;
@@ -48,7 +45,6 @@ export interface DiscoverVectorWalletsRequest {
   owner: string;
   scheme?: OwnerScheme;
   through: number;
-  scopes?: string[];
   wallets?: string[];
 }
 
@@ -56,7 +52,6 @@ export interface VectorWalletCard {
   address: string;
   systemWallet: string;
   scope: string;
-  scopeKind: ScopeKind;
   index: number;
   migrated: boolean;
 }

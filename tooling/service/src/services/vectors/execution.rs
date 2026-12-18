@@ -2,7 +2,7 @@ use std::num::NonZeroU64;
 use std::time::Instant;
 
 use base64::Engine as _;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use serde_json::{json, Value};
 use solana_signature::Signature;
 
@@ -17,7 +17,7 @@ use intents_client::message::{LookupTable, MessageVersion, WireMessage};
 use intents_engine::Rent;
 use intents_owner_schemes::ml_dsa_44::verify_public_key;
 use intents_planner::{with_decimals, Budget, Instruction, Plan, Transaction};
-use intents_registry_client::find_program_address;
+use intents_registry_client::own_scope_address;
 use intents_spec::registry::scope::Scope;
 use intents_spec::registry::vector_identity::{VectorIdentityTail, VectorScope};
 use intents_spec::{Address, REGISTRY_PROGRAM};
@@ -89,12 +89,12 @@ pub(crate) async fn create(service: &Service, request: Create) -> Result<Value, 
     let verifier = request.scheme.verifier(&programs);
     let tail = VectorIdentityTail { scope: VectorScope::Own, index: request.index };
     let wallet = derive_wallet(&programs.core, &verifier, &key, tail).map_err(refused)?;
-    let scope_address = scope_address(&VectorScope::Own, &wallet.system)?;
+    let scope_address = own_scope(&wallet.system)?;
     let steps = initialize_steps(programs, verifier, payer, &key, tail).map_err(refused)?;
     let followed = request.follows.as_deref().map(address).transpose()?;
     let guards = match followed {
         Some(scope) => {
-            scope_policy(service, scope, ScopeKind::Shared, wallet.system).await?.registrations(payer, wallet.system)
+            scope_policy(service, scope, wallet.system).await?.registrations(payer, wallet.system)
         }
         None => Vec::new(),
     };
@@ -133,35 +133,10 @@ pub(crate) async fn create(service: &Service, request: Create) -> Result<Value, 
     })
 }
 
-/// The registry account address of a wallet's scope.
-pub(super) fn scope_address(scope: &VectorScope, system: &Address) -> Result<Address, ServiceError> {
-    scope
-        .address(system, |seeds| find_program_address(seeds, &REGISTRY_PROGRAM).ok())
-        .map_err(|error| refused(error.to_string()))
-}
-
-/// Whether the scope belongs to one wallet or other wallets can name it.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(super) enum ScopeKind {
-    Own,
-    Shared,
-}
-
-impl ScopeKind {
-    pub(super) fn of(scope: &VectorScope) -> Self {
-        match scope {
-            VectorScope::Own => Self::Own,
-            VectorScope::Shared(_) => Self::Shared,
-        }
-    }
-
-    fn missing(self) -> &'static str {
-        match self {
-            Self::Own => "the wallet's own scope does not exist; create the own scope first",
-            Self::Shared => "the scope does not exist",
-        }
-    }
+/// The registry account address of a wallet's own scope, which the registry reads as the scope of
+/// the system wallet.
+pub(super) fn own_scope(system: &Address) -> Result<Address, ServiceError> {
+    own_scope_address(system).map_err(|error| refused(error.to_string()))
 }
 
 /// The base64 v1 message of `instructions` that `payer` pays for and signs. Two steps that differ only
@@ -186,8 +161,8 @@ pub(crate) async fn prepare(service: &Service, request: Prepare) -> Result<Value
     let wallet = VectorWallet::read(programs, vector, account.owner, &account.data).map_err(refused)?;
     let scheme =
         Scheme::of_verifier(&programs, &wallet.verifier).ok_or_else(|| refused("unsupported Vector verifier"))?;
-    let scope = scope_address(&wallet.tail.scope, &wallet.addresses.system)?;
-    let settings = scope_policy(service, scope, ScopeKind::of(&wallet.tail.scope), wallet.addresses.system).await?;
+    let scope = own_scope(&wallet.addresses.system)?;
+    let settings = scope_policy(service, scope, wallet.addresses.system).await?;
     let migration = migration_target(&request.plan)?;
     let mut plan = request.plan;
     let rent = match migration {
@@ -693,14 +668,13 @@ pub(super) struct ScopePolicy {
 pub(super) async fn scope_policy(
     service: &Service,
     address: Address,
-    kind: ScopeKind,
     system: Address,
 ) -> Result<ScopePolicy, ServiceError> {
-    let own = scope_account(service, &address, kind).await?;
+    let own = scope_account(service, &address).await?;
     let follows = Scope::parse(&own.data).map_err(|error| refused(error.to_string()))?.header.follows();
     let governing = follows.unwrap_or(address);
     let account = match follows {
-        Some(followed) => scope_account(service, &followed, ScopeKind::Shared).await?,
+        Some(followed) => scope_account(service, &followed).await?,
         None => own,
     };
     let scope = Scope::parse(&account.data).map_err(|error| refused(error.to_string()))?;
@@ -727,7 +701,6 @@ impl ScopePolicy {
 pub(super) async fn scope_account(
     service: &Service,
     address: &Address,
-    kind: ScopeKind,
 ) -> Result<intents_planner::Account, ServiceError> {
     let account = service
         .chain
@@ -736,7 +709,7 @@ pub(super) async fn scope_account(
         .into_iter()
         .next()
         .flatten()
-        .ok_or_else(|| refused(kind.missing()))?;
+        .ok_or_else(|| refused(format!("the scope {} does not exist", base58(address))))?;
     if account.owner != REGISTRY_PROGRAM || Scope::parse(&account.data).is_err() {
         return Err(refused("the account is not a scope"));
     }
@@ -768,7 +741,7 @@ async fn follow_setup(
 
     let scope = address(follows.as_str().ok_or_else(|| refused("the followed scope is a base58 address"))?)?;
     let system = wallet.addresses.system;
-    let policy = scope_policy(service, scope, ScopeKind::Shared, system).await?;
+    let policy = scope_policy(service, scope, system).await?;
     let counters: Vec<Address> = policy.guards.iter().map(|guard| guard.counter).collect();
     let held = service.chain.accounts(&counters, Freshness::Uncached).await?;
     let missing = ScopePolicy {
@@ -829,29 +802,10 @@ mod tests {
     }
 
     #[test]
-    fn an_own_scope_derives_from_the_system_wallet_and_a_shared_scope_is_named() {
-        let system = Address([5; 32]);
-        let shared = Address([6; 32]);
-
-        assert_eq!(scope_address(&VectorScope::Shared(shared), &system).ok(), Some(shared));
-        assert_eq!(
-            scope_address(&VectorScope::Own, &system).ok(),
-            intents_registry_client::own_scope_address(&system).ok()
-        );
-        assert_ne!(scope_address(&VectorScope::Own, &system).ok(), scope_address(&VectorScope::Own, &shared).ok());
-    }
-
-    #[test]
     fn the_default_lifetime_is_two_minutes_within_the_scope_window() {
         let shortest = MessageAge::try_from(intents_vector_text::SHORTEST_MAXIMUM_SECONDS).ok();
 
         assert_eq!(default_lifetime(MessageAge::DEFAULT), 120);
         assert_eq!(shortest.map(default_lifetime), Some(90));
-    }
-
-    #[test]
-    fn the_scope_kind_names_the_wallet_scope() {
-        assert_eq!(json!(ScopeKind::of(&VectorScope::Own)), json!("own"));
-        assert_eq!(json!(ScopeKind::of(&VectorScope::Shared(Address([1; 32])))), json!("shared"));
     }
 }

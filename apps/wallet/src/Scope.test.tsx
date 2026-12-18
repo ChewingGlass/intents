@@ -11,7 +11,7 @@ import { installDomStubs } from "@/test/dom";
 const VAULT = "Vau1t11111111111111111111111111111111111111";
 const OTHER = "0ther1111111111111111111111111111111111111";
 
-const state = vi.hoisted(() => ({ kind: "own" as "own" | "shared", authority: "" }));
+const state = vi.hoisted(() => ({ authority: "" }));
 
 vi.mock("@/devnet/session-context", () => ({
   useSession: () => ({
@@ -20,7 +20,7 @@ vi.mock("@/devnet/session-context", () => ({
       address: "Vector",
       vault: "Vau1t11111111111111111111111111111111111111",
       index: 0,
-      scope: { kind: state.kind, address: "Scope" },
+      scope: { kind: "own", address: "Scope" },
     },
     wallets: [],
   }),
@@ -55,7 +55,6 @@ function renderPage() {
 
 describe("the scope page", () => {
   it("offers the edit of an own scope, which can follow a shared scope", () => {
-    state.kind = "own";
     state.authority = VAULT;
     renderPage();
 
@@ -67,8 +66,7 @@ describe("the scope page", () => {
     expect(screen.getByLabelText("Followed scope")).toBeTruthy();
   });
 
-  it("names the authority of a shared scope that another account governs and disables the edit", () => {
-    state.kind = "shared";
+  it("names the authority of a scope that another account governs and disables the edit", () => {
     state.authority = OTHER;
     renderPage();
 

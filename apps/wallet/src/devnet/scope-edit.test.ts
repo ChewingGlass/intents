@@ -22,7 +22,7 @@ const session = {
     address: "Vector1111111111111111111111111111111111111",
     vault: VAULT,
     index: 3,
-    scope: { kind: "shared", address: SCOPE },
+    scope: { kind: "own", address: SCOPE },
   },
 } as unknown as Session;
 

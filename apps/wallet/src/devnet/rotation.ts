@@ -12,7 +12,7 @@ import { fail } from "@/devnet/errors";
 import { plan, run, signPlanned } from "@/devnet/intent";
 import { OWNER_ED25519, type OwnerSigner } from "@/devnet/owner";
 import type { Session } from "@/devnet/session";
-import { ED25519_VERIFIER, identityScopeOf } from "@/devnet/vector";
+import { ED25519_VERIFIER } from "@/devnet/vector";
 import { recordWallet, rememberActiveWallet } from "@/devnet/wallet-records";
 import { ownerOf } from "@/devnet/wallets";
 
@@ -59,34 +59,21 @@ export async function signRotationTestMessage(signer: OwnerSigner): Promise<void
     fail({ kind: "wallet", reason: `${signer.wallet.name} did not sign the test message.` });
 }
 
-/// The `Migrate` intent that moves the session's account to `newOwner`. A shared scope names its
-/// account in `scope`. An own scope leaves `scope` out, and the own-scope implementation runs.
+/// The `Migrate` intent that moves the session's account to `newOwner`. The account keeps its own
+/// scope, so the own-scope implementation runs.
 export function migrateIntent(session: Session, newOwner: string) {
   const { wallet } = session;
-  const scope = identityScopeOf(wallet.scope);
-  const inputs = {
-    vector: wallet.address,
-    verifier: ED25519_VERIFIER,
-    key: newOwner,
-    walletIndex: String(wallet.index),
-  };
 
-  switch (scope.kind) {
-    case "own":
-      return {
-        interface: "chewing.glass/vector.migrate@^2",
-        implementation: "chewing.glass/vector.account.migrateOwn@^1",
-        inputs,
-      };
-    case "shared":
-      return {
-        interface: "chewing.glass/vector.migrate@^2",
-        implementation: "chewing.glass/vector.account.migrate@^2",
-        inputs: { ...inputs, scope: scope.address },
-      };
-    default:
-      return scope satisfies never;
-  }
+  return {
+    interface: "chewing.glass/vector.migrate@^2",
+    implementation: "chewing.glass/vector.account.migrateOwn@^1",
+    inputs: {
+      vector: wallet.address,
+      verifier: ED25519_VERIFIER,
+      key: newOwner,
+      walletIndex: String(wallet.index),
+    },
+  };
 }
 
 /// Signs and runs the `Migrate`, and returns the signature of the landed transaction and the session

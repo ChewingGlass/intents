@@ -31,13 +31,10 @@ const DISCOVERY_THROUGH = 9;
 /// system wallet, and a shared scope is an account that other wallets can name too.
 export type IdentityScope = { kind: "own" } | { kind: "shared"; address: string };
 
-/// The scope of a wallet that exists, with the address of its account.
-export type WalletScope = { kind: "own"; address: string } | { kind: "shared"; address: string };
+/// The own scope of a wallet that exists, with the address of its account.
+export type WalletScope = { kind: "own"; address: string };
 
 export const OWN_SCOPE: IdentityScope = { kind: "own" };
-
-export const identityScopeOf = (scope: WalletScope): IdentityScope =>
-  scope.kind === "own" ? OWN_SCOPE : { kind: "shared", address: scope.address };
 
 /// The account of the own scope of the wallet whose system wallet is `vault`.
 export function ownScopeAddress(vault: string): Promise<string> {
@@ -60,7 +57,6 @@ const Card = z.object({
   address: z.string(),
   systemWallet: z.string(),
   scope: z.string(),
-  scopeKind: z.enum(["own", "shared"]),
   index: z.number().int().min(0).max(65_535),
   migrated: z.boolean(),
 });
@@ -162,7 +158,6 @@ export async function deriveWallet({
 /// wallet that a `Migrate` moved here cannot be derived from this key, so only its vault is checked.
 export async function discoverWallets(
   route: OwnerRoute,
-  scopes: readonly string[],
   recorded: readonly string[]
 ): Promise<VectorWallet[]> {
   const found = await serviceCall(() =>
@@ -172,7 +167,6 @@ export async function discoverWallets(
         owner: route.owner,
         scheme: route.scheme,
         through: DISCOVERY_THROUGH,
-        scopes,
         wallets: recorded,
       },
       Discovered
@@ -188,7 +182,7 @@ export async function discoverWallets(
 
       const own = await deriveWallet({
         owner: ownerOf(route),
-        scope: identityScopeOf(scope),
+        scope: OWN_SCOPE,
         index: card.index,
       });
       if (!card.migrated && own.address !== card.address) return null;
@@ -206,13 +200,11 @@ export async function discoverWallets(
   return checked.filter((wallet): wallet is VectorWallet => wallet !== null);
 }
 
-/// The scope that a card names, or `null` when an own scope is not the account at the wallet's vault.
+/// The scope that a card names, or `null` when it is not the own scope at the wallet's vault.
 async function confirmedScope(
-  card: Pick<z.infer<typeof Card>, "scope" | "scopeKind">,
+  card: Pick<z.infer<typeof Card>, "scope">,
   vault: string
 ): Promise<WalletScope | null> {
-  if (card.scopeKind === "shared") return { kind: "shared", address: card.scope };
-
   return card.scope === (await ownScopeAddress(vault))
     ? { kind: "own", address: card.scope }
     : null;

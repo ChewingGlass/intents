@@ -47,8 +47,8 @@ const LOCKS: readonly ScopeLock[] = ["editable", "narrowOnly", "frozen"];
 
 /// The account's scope: the rules that its intents must match, the lock on changing them, the
 /// guards and the scope that it follows. Each action is one text that the owner reviews and signs.
-/// The authority of an own scope is the bunker, so the owner edits it. A shared scope belongs to
-/// its authority.
+/// The authority of an own scope is the bunker, so the owner edits it, until the bunker moves the
+/// authority to another account.
 export function ScopePage(props: {
   onLanded: (landed: Landed) => void;
   onOpened: (session: Session) => void;
@@ -97,9 +97,7 @@ function CurrentScope(props: { scope: ScopeView }) {
     <Card.Root size="sm" className="min-w-0">
       <div className="flex items-center gap-2xs">
         <Card.Description>Scope</Card.Description>
-        <Badge tone={session.wallet.scope.kind === "own" ? "success" : "info"}>
-          {session.wallet.scope.kind === "own" ? "Own scope" : "Shared scope"}
-        </Badge>
+        <Badge tone="success">Own scope</Badge>
         <Badge tone="neutral">{SCOPE_LOCK_LABEL[scope.lock]}</Badge>
         {scope.guards.length > 0 && <Badge tone="info">Guarded</Badge>}
       </div>
@@ -281,7 +279,7 @@ function Review(props: {
   );
 }
 
-/// The edits of the form, as one text. Another account governs a shared scope, so the form is
+/// The edits of the form, as one text. When another account governs the scope, the form is
 /// disabled and names the authority.
 function EditScope(props: { scope: ScopeView; onLanded: (landed: Landed) => void }) {
   const { scope } = props;

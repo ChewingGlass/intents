@@ -113,11 +113,6 @@ async function openCustom(
   }
 
   const wallet = existing;
-  if (wallet.scope.kind !== "own")
-    return fail({
-      kind: "wallet",
-      reason: "Only a wallet with an own scope takes custom entries.",
-    });
 
   const session = sessionOf(owner, wallet, access);
   const current = await landedRules(wallet.scope.address);

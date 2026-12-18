@@ -33,7 +33,7 @@ const WALLET_INDEX = 0;
 const DISCOVER_THROUGH = 99;
 
 /// The Vector wallet that Bunker mode acts through. `systemWallet` is the address that funds sit in.
-export type Bunker = Pick<VectorWalletCard, "address" | "systemWallet" | "scope" | "scopeKind">;
+export type Bunker = Pick<VectorWalletCard, "address" | "systemWallet" | "scope">;
 
 /// Whether the browser wallet acts through its Vector wallet. The browser keeps it across reloads,
 /// and it starts off where the browser keeps nothing.
@@ -127,7 +127,6 @@ export async function bunkerOf(connected: Connected): Promise<Bunker> {
     address: reviewed.wallet,
     systemWallet: reviewed.systemWallet,
     scope: reviewed.scope,
-    scopeKind: "own",
   };
 }
 

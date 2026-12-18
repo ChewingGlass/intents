@@ -1,5 +1,4 @@
 import { Address } from "@solana/ui/address";
-import { Badge } from "@solana/ui/badge";
 import { Button } from "@solana/ui/button";
 import { Card } from "@solana/ui/card";
 import { Field } from "@solana/ui/field";
@@ -108,10 +107,7 @@ function WalletRow(props: {
   return (
     <List.Item>
       <span className="flex min-w-0 flex-1 flex-col gap-2xs">
-        <span className="type-body-sm-strong">
-          {label}
-          {props.wallet.scope.kind === "shared" && <Badge tone="info"> Shared scope</Badge>}
-        </span>
+        <span className="type-body-sm-strong">{label}</span>
         <Address value={props.wallet.vault} />
       </span>
       <Button

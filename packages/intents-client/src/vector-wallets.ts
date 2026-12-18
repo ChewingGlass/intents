@@ -41,7 +41,6 @@ interface Wallet {
   systemWallet: string;
   index: number;
   scope: string;
-  scopeKind: "own" | "shared";
 }
 
 type Preview = {
@@ -174,17 +173,10 @@ class VectorPageController {
   private async discover(): Promise<void> {
     this.clearPreview();
     const owner = this.owner().account.address;
-    const scopes = this.scope.value === "" ? [] : [this.scope.value];
-    const through = scopes.length === 0 ? 99 : 49;
     const answer = await post<{ wallets: Wallet[] }>(
       this.page.service,
       "/v1/vector-wallets/discover",
-      {
-        owner,
-        through,
-        scopes,
-        wallets: recordedWallets(owner),
-      }
+      { owner, through: 99, wallets: recordedWallets(owner) }
     );
     this.wallets = answer.wallets;
     this.selected.replaceChildren(

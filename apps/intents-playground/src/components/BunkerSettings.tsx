@@ -1,6 +1,5 @@
 import { parseWhole } from "@intents/client/decimal";
 import { useState } from "react";
-import type { Bunker } from "@/bunker";
 import { lifetimeProblem, settingsRuns } from "@/settings-run";
 
 const PRESETS = [
@@ -13,9 +12,8 @@ const PRESETS = [
 
 const DEFAULT_LIFETIME_SECONDS = 3600;
 
-/// The Vector wallet's own scope: its message lifetime, and access for chewing.glass intents. A
-/// shared scope has another authority, so the wallet's system wallet cannot change it.
-export function BunkerSettings({ bunker }: { bunker: Bunker }) {
+/// The Vector wallet's own scope: its message lifetime, and access for chewing.glass intents.
+export function BunkerSettings() {
   const [draft, setDraft] = useState<string | null>(null);
   const value = draft ?? String(DEFAULT_LIFETIME_SECONDS);
   const typed = parseWhole(value);
@@ -23,14 +21,6 @@ export function BunkerSettings({ bunker }: { bunker: Bunker }) {
     typed.kind === "empty"
       ? `A lifetime is required. The default is ${DEFAULT_LIFETIME_SECONDS} seconds.`
       : lifetimeProblem(typed.kind === "valid" ? Number(typed.text) : Number.NaN);
-
-  if (bunker.scopeKind !== "own") {
-    return (
-      <div className="section-sub">
-        The wallet's scope is shared, so its owner cannot change it here.
-      </div>
-    );
-  }
 
   return (
     <div className="bunker-settings">

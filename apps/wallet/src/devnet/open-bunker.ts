@@ -100,10 +100,7 @@ export async function openAnotherBunker(
 /// The index after the highest own index. Every new wallet names its own scope, so the own scopes
 /// share one index line.
 export const nextOwnIndex = (wallets: readonly VectorWallet[]): number =>
-  Math.max(
-    -1,
-    ...wallets.filter((wallet) => wallet.scope.kind === "own").map((wallet) => wallet.index)
-  ) + 1;
+  Math.max(-1, ...wallets.map((wallet) => wallet.index)) + 1;
 
 async function scopeRules(address: string): Promise<string[]> {
   return (await readScope(address)).rules.map(({ rule }) => rule);

@@ -69,31 +69,22 @@ const VAULT_MINIMUM_LAMPORTS = 10_000_000n;
 const WALLET_RESERVE_LAMPORTS = 5_000n + 7_000_000n + 890_880n;
 const FUNDS_POLL_MS = 3000;
 
-/// The accounts that the owner's key opens with an own scope and in each shared scope that it chose.
+/// The accounts that the owner's key opens.
 export function findWallets(
   owner: OwnerSigner,
   access?: PostQuantumAccess
 ): Promise<VectorWallet[]> {
-  return discoverWallets(
-    routeOf(owner, access),
-    chosenScopes(owner.address),
-    recordedWallets(owner.address)
-  );
+  return discoverWallets(routeOf(owner, access), recordedWallets(owner.address));
 }
 
-/// The account to act as: the one that the owner used last, then the lowest index with an own scope.
+/// The account to act as: the one that the owner used last, then the first.
 export function accountToStart(
   owner: OwnerSigner,
   wallets: readonly VectorWallet[]
 ): VectorWallet | null {
   const last = lastActiveWallet(owner.address);
 
-  return (
-    wallets.find((wallet) => wallet.address === last) ??
-    wallets.find((wallet) => wallet.scope.kind === "own") ??
-    wallets[0] ??
-    null
-  );
+  return wallets.find((wallet) => wallet.address === last) ?? wallets[0] ?? null;
 }
 
 /// Opens the account at index 0 with an own scope. The owner's wallet signs and pays the transaction,

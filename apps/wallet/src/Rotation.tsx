@@ -212,12 +212,6 @@ function Migrate(props: {
         Move the private balances of your Privacy Rings first. A ring that the current key opened
         stays with that key.
       </Warning>
-      {session.wallet.scope.kind === "shared" && (
-        <Warning>
-          This bunker is in a shared scope. The scope must allow the Vector Migrate intent, or the
-          move is refused.
-        </Warning>
-      )}
       {migrating.isError && (
         <TransactionFailure error={migrating.error} lead="The migration failed: " />
       )}

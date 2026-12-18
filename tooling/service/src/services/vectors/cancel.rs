@@ -23,7 +23,7 @@ use intents_spec::Address;
 use crate::{Service, ServiceError};
 
 use super::execution::{
-    account, address, chain_time, relay_quote, require_rent_funds, scope_address, scope_policy, ScopeKind,
+    account, address, chain_time, own_scope, relay_quote, require_rent_funds, scope_policy,
 };
 use super::refused;
 use super::scheme::Scheme;
@@ -179,8 +179,8 @@ async fn relayed_cancel(
     let system = wallet.addresses.system;
     require_rent_funds(service, &system, 0, Some(quote.amount)).await?;
 
-    let own = scope_address(&wallet.tail.scope, &system)?;
-    let policy = scope_policy(service, own, ScopeKind::Own, system).await?;
+    let own = own_scope(&system)?;
+    let policy = scope_policy(service, own, system).await?;
     let scopes: Vec<Address> = [own].into_iter().chain((policy.governing != own).then_some(policy.governing)).collect();
     let mut chain = AccountMap::default();
     chain.insert_fetched(&scopes, service.chain.accounts(&scopes, Freshness::Uncached).await?);
