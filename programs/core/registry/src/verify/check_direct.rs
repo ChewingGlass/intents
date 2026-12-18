@@ -175,6 +175,7 @@ impl DirectOp<'_> {
             outputs: self.step.outputs,
             labels: self.labels,
             principal: &self.principal,
+            text_accounts: self.passed,
         };
 
         part.render(&self.authority, 0)
