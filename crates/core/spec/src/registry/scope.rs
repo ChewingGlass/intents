@@ -362,10 +362,9 @@ mod tests {
 
     #[test]
     fn discriminators_match_their_names() {
-        for (name, discriminator) in [
-            ("account:ScopeV1", SCOPE_DISCRIMINATOR),
-            ("account:ScopeDefaultsV1", SCOPE_DEFAULTS_DISCRIMINATOR),
-        ] {
+        for (name, discriminator) in
+            [("account:ScopeV1", SCOPE_DISCRIMINATOR), ("account:ScopeDefaultsV1", SCOPE_DEFAULTS_DISCRIMINATOR)]
+        {
             assert_eq!(Sha256::digest(name).get(..8), Some(discriminator.as_slice()));
         }
     }
