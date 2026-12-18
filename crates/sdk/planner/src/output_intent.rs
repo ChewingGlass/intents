@@ -1,7 +1,7 @@
 //! The output intent of each intent output: the intent that the recipe's accounts hold, such as a
 //! multisig's stored transaction. The planner resolves and builds it as it does any intent, with
 //! its rent payer as both payers, and refuses it unless the output binds its instructions and,
-//! when the stored transaction holds checks, the output intent as what checks them. `begin_intent`
+//! when the stored transaction holds checks, the output intent as what checks them. `execute`
 //! checks the output intent again (`programs/core/registry/src/verify/nested.rs`). An output intent's instructions do
 //! not run in the plan, so the planner simulates only its builder.
 
@@ -18,7 +18,7 @@ use crate::segment::{Earlier, MAX_BUILDER_ROUNDS};
 use crate::simulation::{state_signing_accounts, StagedCall};
 use crate::{Instruction, OutputIntent, PlanError, Simulation, SimulationResult};
 
-/// An output intent as `begin_intent` takes it.
+/// An output intent as `execute` takes it.
 #[derive(Clone, Debug)]
 pub(crate) struct PlannedOutputIntent {
     /// The output intent's header and arguments, as `nested.rs` reads them.

@@ -80,7 +80,7 @@ pub struct PlannedLabels {
 }
 
 impl PlannedLabels {
-    /// `begin_inner_intent`'s `labels` in borsh: `0`, or `1`, the book, the count of hints and
+    /// `execute`'s `labels` in borsh: `0`, or `1`, the book, the count of hints and
     /// each hint.
     pub fn check_argument(labels: Option<&Self>) -> Result<Vec<u8>, PlanError> {
         let Some(labels) = labels else { return Ok(vec![0]) };

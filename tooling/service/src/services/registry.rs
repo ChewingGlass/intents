@@ -241,7 +241,7 @@ pub fn choose(
 
 /// The version that `range` resolves to: the highest that it covers, that is not removed, and
 /// that is not above the head. An exact version can be above the head, so that a publisher can test
-/// it before `set_head`. A paused document plans no version, because `begin_intent` refuses it.
+/// it before `set_head`. A paused document plans no version, because `execute` refuses it.
 pub fn pick(index: &IndexView<'_>, range: &IdRange) -> Result<VersionEntry, ServiceError> {
     if index.paused() {
         return Err(ServiceError::refused(

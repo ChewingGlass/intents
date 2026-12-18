@@ -31,8 +31,7 @@ pub struct PlannedIntent {
     /// The whole intent document. A private intent goes onchain with its private inputs blanked,
     /// so a signer's verifier reads its message from this.
     pub intent: Vec<u8>,
-    /// The intent's canonical text without rent, as the registry's
-    /// `begin_inner_intent` renders it.
+    /// The intent's canonical text without rent, as the registry renders it.
     pub text: String,
     /// The amount mints and document publishers that the renderer reads.
     pub message_accounts: Vec<Address>,
@@ -58,7 +57,7 @@ pub struct PlannedIntent {
     /// The step of a `runs: direct` intent as a one-step `execute`, which the transaction does not
     /// hold. A Vector call reads the step's arguments and accounts from it.
     pub direct: Option<Instruction>,
-    /// The signer's labels that the message prints, which `begin_inner_intent` takes as hints.
+    /// The signer's labels that the message prints, which `execute` takes as hints.
     pub labels: Option<crate::labels::PlannedLabels>,
     /// Each present signer input of the interface, in the interface's order.
     pub signer_inputs: Vec<SignerInput>,

@@ -56,7 +56,7 @@ impl<'d> LandedCall<'d> {
         }
 
         let args = data.get(EXECUTE.len()..).map(ExecuteArgsView::parse);
-        let labels = args.and_then(Result::ok).ok_or(VerifyError::BadBeginIntent(0))?.labels;
+        let labels = args.and_then(Result::ok).ok_or(VerifyError::BadExecute(0))?.labels;
 
         Ok(decode_execute(0, data, &readonly(accounts))?.into_iter().map(|step| Self::labeled(step, labels)).collect())
     }
@@ -190,7 +190,7 @@ fn render_call<C: Chain>(
 
             Ok(LandedCallStep::Done(Box::new(details)))
         }
-        (Part::Rendered(_), None) => Err(VerifyError::BadBeginIntent(0)),
+        (Part::Rendered(_), None) => Err(VerifyError::BadExecute(0)),
     }
 }
 
@@ -216,7 +216,7 @@ fn display<C: Chain>(
     chain: &C,
     shown: Shown<'_>,
 ) -> Result<DisplayedCall, VerifyError> {
-    let bad = || VerifyError::BadBeginIntent(0);
+    let bad = || VerifyError::BadExecute(0);
     let intent = Intent::parse(whole).map_err(|_| bad())?;
     let document_of = |index, kind, id| {
         let address = account(verify, index)?;

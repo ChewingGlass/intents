@@ -36,7 +36,7 @@ pub(super) fn decode_execute<'t>(
     data: &'t [u8],
     accounts: &[AccountMeta],
 ) -> Result<Vec<DecodedVerify<'t>>, VerifyError> {
-    let bad = || VerifyError::BadBeginIntent(position);
+    let bad = || VerifyError::BadExecute(position);
     let args = data.get(EXECUTE.len()..).map(ExecuteArgsView::parse).ok_or_else(bad)?.map_err(|_| bad())?;
     let [fee_payer, rent_payer, _system, remaining @ ..] = accounts else { return Err(bad()) };
     let payers = StepPayers { fee: *fee_payer, rent: *rent_payer };
@@ -61,7 +61,7 @@ pub(super) fn decode_step<'t>(
     payers: StepPayers,
     remaining: &[AccountMeta],
 ) -> Result<DecodedVerify<'t>, VerifyError> {
-    let bad = || VerifyError::BadBeginIntent(position);
+    let bad = || VerifyError::BadExecute(position);
     let own = step.accounts.iter().map(|at| remaining.get(usize::from(*at)).copied().ok_or_else(bad));
 
     Ok(DecodedVerify {
@@ -112,7 +112,7 @@ pub(super) fn full_intent<C: Chain>(
     chain: &C,
     known: &[&[u8]],
 ) -> Result<Option<Vec<u8>>, VerifyError> {
-    let bad = || VerifyError::BadBeginIntent(verify.position);
+    let bad = || VerifyError::BadExecute(verify.position);
     let intent = Intent::parse(verify.intent).map_err(|_| bad())?;
     let interface_version = account(verify, INTERFACE_VERSION)?;
     let implementation_version = account(verify, IMPLEMENTATION_VERSION)?;
@@ -162,5 +162,5 @@ pub(super) fn document<'c>(
 }
 
 pub(super) fn account(verify: &DecodedVerify<'_>, index: usize) -> Result<Address, VerifyError> {
-    verify.accounts.get(index).map(|meta| meta.address).ok_or(VerifyError::BadBeginIntent(verify.position))
+    verify.accounts.get(index).map(|meta| meta.address).ok_or(VerifyError::BadExecute(verify.position))
 }

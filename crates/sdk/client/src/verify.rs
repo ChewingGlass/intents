@@ -14,7 +14,7 @@ use crate::message::{LookupTable, WireMessage};
 use crate::verify_rpc::VerificationAccounts;
 use crate::{Client, ClientError};
 
-/// Each `begin_intent` needs its two version accounts, then the accounts that its recipe and its
+/// Each `execute` needs its two version accounts, then the accounts that its recipe and its
 /// message read. A plan of many intents asks for each kind in one call.
 const MAX_FETCH_ROUNDS: usize = 8;
 
@@ -42,7 +42,7 @@ pub struct ProvenTransaction {
 }
 
 impl ProvenTransaction {
-    /// A transaction with no `begin_intent` proves nothing, whatever message it renders.
+    /// A transaction with no `execute` proves nothing, whatever message it renders.
     fn new(verified: VerifiedTransaction, expected: &str) -> Result<Self, Unproven> {
         if verified.intents.is_empty() {
             return Err(Unproven::NoIntent);
@@ -80,7 +80,7 @@ pub enum Unproven {
 impl fmt::Display for Unproven {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::NoIntent => write!(f, "no begin_intent proves it"),
+            Self::NoIntent => write!(f, "no execute proves it"),
             Self::OutsideSegments(positions) => {
                 let positions: Vec<String> = positions.iter().map(usize::to_string).collect();
                 write!(f, "instructions {} are outside every checked segment", positions.join(", "))
@@ -237,7 +237,7 @@ mod tests {
     }
 
     #[test]
-    fn a_transaction_with_no_begin_intent_refuses_even_when_its_message_matches() {
+    fn a_transaction_with_no_execute_refuses_even_when_its_message_matches() {
         let refused = ProvenTransaction::new(verified(0, vec![]), "transfer").map(|_| ());
 
         assert_eq!(refused, Err(Unproven::NoIntent));

@@ -1,5 +1,5 @@
 //! The message of an intent's stated intent input, from the documents in the registry's version
-//! accounts, the outputs of its build, and the mints that its amounts name. `begin_intent` checks
+//! accounts, the outputs of its build, and the mints that its amounts name. `execute` checks
 //! that its implementation is approved (`programs/core/registry/src/verify/nested.rs`).
 
 use intents_engine::{Chain, Payers, Recipe};

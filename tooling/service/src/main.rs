@@ -45,7 +45,7 @@ struct Args {
     #[arg(long)]
     simulate_on_rpc: bool,
 
-    /// Honors `x-intents-tamper: 1`, which the playground uses to show `begin_intent` refusing a
+    /// Honors `x-intents-tamper: 1`, which the playground uses to show `execute` refusing a
     /// plan.
     #[arg(long)]
     allow_tamper: bool,

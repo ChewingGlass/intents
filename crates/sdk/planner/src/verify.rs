@@ -198,7 +198,7 @@ impl<'v, 'a> Verification<'v, 'a> {
             })
         };
 
-        // `begin_intent` holds the payers of every span that it compares to funder slots. A provider
+        // `execute` holds the payers of every span that it compares to funder slots. A provider
         // signs a remote transaction, and a read builds nothing.
         let compared_span = match self.values.recipe.implementation().recipe()? {
             RecipeKind::Static | RecipeKind::Program | RecipeKind::Remote | RecipeKind::Shielded => true,
@@ -240,7 +240,7 @@ impl<'v, 'a> Verification<'v, 'a> {
         Ok(())
     }
 
-    /// The guards of rule 3 that `end_intent` evaluates, with the same evaluator: the authorities
+    /// The guards of rule 3 that `execute` evaluates, with the same evaluator: the authorities
     /// of each native kind, the supply of each mint of a signer, and the accounts that held nothing.
     fn check_kept_authorities(&self) -> Result<(), PlanError> {
         let named = self.instructions.iter().flat_map(|instruction| {
@@ -531,7 +531,7 @@ impl<'v, 'a> Verification<'v, 'a> {
     }
 
     /// What `address` loses of its SOL: its own lamports, and the SOL of each account whose lamports
-    /// it can withdraw or close, other than a token account that a `closes` names. `end_intent`
+    /// it can withdraw or close, other than a token account that a `closes` names. `execute`
     /// bounds the same sum.
     fn sol_loss(&self, address: &Address) -> Result<u64, PlanError> {
         let closes = self.closes_conditions();

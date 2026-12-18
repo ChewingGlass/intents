@@ -56,7 +56,7 @@ pub enum PlanError {
     NoNestedIntent,
     /// The output intent of an intent output builds other instructions than the accounts hold.
     OutputIntentDiffers,
-    /// An output intent's recipe is not static or program, or its builder names a signer, so `begin_intent`
+    /// An output intent's recipe is not static or program, or its builder names a signer, so `execute`
     /// cannot check it or a multisig cannot sign it.
     OutputIntentRecipe,
     /// An output intent holds an intent output of its own.

@@ -72,7 +72,7 @@ pub(super) fn part<C: Chain>(
     labeled: Labeled<'_>,
 ) -> Result<Part, VerifyError> {
     let book = labeled.book;
-    let intent = Intent::parse(verify.intent).map_err(|_| VerifyError::BadBeginIntent(verify.position))?;
+    let intent = Intent::parse(verify.intent).map_err(|_| VerifyError::BadExecute(verify.position))?;
     let interface_version = account(verify, INTERFACE_VERSION)?;
     let implementation_version = account(verify, IMPLEMENTATION_VERSION)?;
 
@@ -85,7 +85,7 @@ pub(super) fn part<C: Chain>(
     let interface = document(&interface_version, &interface, DocumentKind::Interface, intent.interface())?;
     let implementation =
         document(&implementation_version, &implementation, DocumentKind::Implementation, intent.implementation())?;
-    let whole = whole.ok_or(VerifyError::BadBeginIntent(verify.position))?;
+    let whole = whole.ok_or(VerifyError::BadExecute(verify.position))?;
     let mut recipe = Recipe::parse(interface, implementation, whole, payers).map_err(PlanError::from)?;
     state_recipe_accounts(&mut recipe, verify)?;
 
@@ -180,7 +180,7 @@ pub(super) fn output_intent_messages<C: Chain>(
     chain: &C,
     rendering: Rendering<'_>,
 ) -> Result<OutputIntentTexts, VerifyError> {
-    let bad = || VerifyError::BadBeginIntent(verify.position);
+    let bad = || VerifyError::BadExecute(verify.position);
     let mut output_intents = output_intent_accounts(&verify.accounts, nested).ok_or_else(bad)?;
     let mut missing = Vec::new();
     let mut messages = Vec::new();
@@ -252,7 +252,7 @@ fn step_supplied(verify: &DecodedVerify<'_>) -> Result<Vec<crate::Instruction>, 
 }
 
 fn passed_step<'a>(verify: &DecodedVerify<'a>) -> Result<PassedStep<'a>, VerifyError> {
-    let bad = || VerifyError::BadBeginIntent(verify.position);
+    let bad = || VerifyError::BadExecute(verify.position);
     let mut accounts = output_intent_accounts(&verify.accounts, &verify.nested).ok_or_else(bad)?;
     let output_intents = verify
         .nested
@@ -286,7 +286,7 @@ fn output_intent_checks(
     output: &[u8; 32],
     position: usize,
 ) -> Result<NestedChecks, VerifyError> {
-    let bad = || VerifyError::BadBeginIntent(position);
+    let bad = || VerifyError::BadExecute(position);
     let indexed = accounts.get(OUTPUT_INTENT_FIXED_ACCOUNTS..).ok_or_else(bad)?;
     let instructions = indexed_instructions(output_intent.instructions, indexed, bad)?;
     let form_hash = crate::output_intent::message_form_hash(&instructions)?;
@@ -306,8 +306,7 @@ fn output_intent_message<C: Chain>(
     position: usize,
     rendering: OutputIntentRendering<'_>,
 ) -> Result<OutputIntentTexts, VerifyError> {
-    let address =
-        |index: usize| accounts.get(index).map(|meta| meta.address).ok_or(VerifyError::BadBeginIntent(position));
+    let address = |index: usize| accounts.get(index).map(|meta| meta.address).ok_or(VerifyError::BadExecute(position));
     let rent_payer = address(OUTPUT_INTENT_FIXED_ACCOUNTS.saturating_add(output_intent.rent_payer.position()))?;
     let payers = Payers { fee: &rent_payer, rent: &rent_payer };
     let own = OutputIntentBytes { intent: output_intent.intent, outputs: output_intent.outputs };
@@ -343,9 +342,8 @@ fn output_intent_part<C: Chain>(
     shown: OutputIntentRendering<'_>,
 ) -> Result<PartText, VerifyError> {
     let rendering = shown.rendering;
-    let address =
-        |index: usize| accounts.get(index).map(|meta| meta.address).ok_or(VerifyError::BadBeginIntent(position));
-    let intent = Intent::parse(output_intent.intent).map_err(|_| VerifyError::BadBeginIntent(position))?;
+    let address = |index: usize| accounts.get(index).map(|meta| meta.address).ok_or(VerifyError::BadExecute(position));
+    let intent = Intent::parse(output_intent.intent).map_err(|_| VerifyError::BadExecute(position))?;
     let interface_version = address(OUTPUT_INTENT_INTERFACE_VERSION)?;
     let implementation_version = address(OUTPUT_INTENT_IMPLEMENTATION_VERSION)?;
 

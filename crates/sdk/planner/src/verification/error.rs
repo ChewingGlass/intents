@@ -6,21 +6,21 @@ use crate::PlanError;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum VerifyError {
     Plan(PlanError),
-    /// The `begin_intent` at this position has data or accounts that do not decode.
-    BadBeginIntent(usize),
-    /// The segment of the `begin_intent` at this position ends past the transaction, or holds
-    /// another `begin_intent`.
+    /// The `execute` at this position has data or accounts that do not decode.
+    BadExecute(usize),
+    /// A step of the `execute` at this position is not whole: its supplied instructions do not
+    /// decode, or its part does not render.
     BadSegment(usize),
-    /// The `begin_intent` at this position states a bump that is not the canonical bump of a
+    /// A step of the `execute` at this position states a bump that is not the canonical bump of a
     /// program address of its implementation.
     NonCanonicalBump(usize),
-    /// A `begin_intent` names another fee payer than the transaction's.
+    /// An `execute` names another fee payer than the transaction's.
     WrongFeePayer(usize),
-    /// The `begin_intent` instructions name different rent payers.
+    /// The `execute` instructions name different rent payers.
     PayersDiffer,
-    /// The `begin_intent` instructions name different expiries.
+    /// The `execute` instructions name different expiries.
     ExpiriesDiffer,
-    /// The `begin_intent` at this position holds a private intent with its private inputs
+    /// A step of the `execute` at this position holds a private intent with its private inputs
     /// blanked, and the caller knows no intent that blanks to it, so the message cannot be read.
     PrivateIntentUnknown(usize),
     /// The account is not the registry's version account of the document that the intent names.
@@ -37,18 +37,17 @@ impl core::fmt::Display for VerifyError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::Plan(error) => write!(f, "{error}"),
-            Self::BadBeginIntent(position) => write!(f, "the begin_intent at {position} does not decode"),
-            Self::BadSegment(position) => write!(f, "the segment of the begin_intent at {position} is not whole"),
+            Self::BadExecute(position) => write!(f, "the execute at {position} does not decode"),
+            Self::BadSegment(position) => write!(f, "a step of the execute at {position} is not whole"),
             Self::NonCanonicalBump(position) => {
-                write!(f, "the begin_intent at {position} states a bump that is not canonical")
+                write!(f, "the execute at {position} states a bump that is not canonical")
             }
-            Self::WrongFeePayer(position) => write!(f, "the begin_intent at {position} names another fee payer"),
-            Self::PayersDiffer => f.write_str("the begin_intent instructions name different rent payers"),
-            Self::ExpiriesDiffer => f.write_str("the begin_intent instructions name different expiries"),
-            Self::PrivateIntentUnknown(position) => write!(
-                f,
-                "the begin_intent at {position} holds a private intent, and the caller knows none that it blanks"
-            ),
+            Self::WrongFeePayer(position) => write!(f, "the execute at {position} names another fee payer"),
+            Self::PayersDiffer => f.write_str("the execute instructions name different rent payers"),
+            Self::ExpiriesDiffer => f.write_str("the execute instructions name different expiries"),
+            Self::PrivateIntentUnknown(position) => {
+                write!(f, "the execute at {position} holds a private intent, and the caller knows none that it blanks")
+            }
             Self::NotAVersion(address) => write!(f, "{} is not the version account of its document", base58(address)),
         }
     }
