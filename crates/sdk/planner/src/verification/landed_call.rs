@@ -7,14 +7,14 @@
 
 use intents_engine::{Chain, Payers, Recipe, Resolution};
 use intents_render::{Column, Name, Values};
-use intents_spec::invocation::execute_args::ExecuteArgsView;
+use intents_spec::invocation::execute_args::{ExecuteArgsView, LabelHintsView, StepView};
 use intents_spec::wire::DocumentKind;
 use intents_spec::{AccountRole, Address, Intent, EXECUTE};
 
 use crate::registry::REGISTRY_PROGRAM;
 use crate::{AccountMeta, PlanError};
 
-use super::decode::{account, decode_execute, document, full_intent};
+use super::decode::{account, decode_execute, decode_step, document, full_intent, StepPayers};
 use super::message::{output_intent_messages, part, state_recipe_accounts, Labeled, OutputIntentTexts, Rendering};
 use super::movement::{movements, ReviewedMovement};
 use super::{
@@ -58,21 +58,34 @@ impl<'d> LandedCall<'d> {
             return Ok(Vec::new());
         }
 
-        let metas: Vec<AccountMeta> =
-            accounts.iter().map(|address| AccountMeta { address: *address, role: AccountRole::Readonly }).collect();
         let args = data.get(EXECUTE.len()..).map(ExecuteArgsView::parse);
         let labels = args.and_then(Result::ok).ok_or(VerifyError::BadBeginIntent(0))?.labels;
-        let hints: Option<Vec<u16>> = labels.map(|labels| labels.entries.iter().map(|entry| entry.get()).collect());
 
-        Ok(decode_execute(0, data, &metas)?
-            .into_iter()
-            .map(|step| Self {
-                step: DecodedVerify { recipe_accounts: RecipeAccounts::Landed, ..step },
-                book: labels.map(|labels| labels.book),
-                hints: hints.clone(),
-                labeling_accounts: Vec::new(),
-            })
-            .collect())
+        Ok(decode_execute(0, data, &readonly(accounts))?.into_iter().map(|step| Self::labeled(step, labels)).collect())
+    }
+
+    /// The step of a direct op, which `check_direct_v1` builds with `authority` as both payers. Its
+    /// accounts are positions in `remaining`.
+    pub fn direct(
+        step: StepView<'d>,
+        expires_at: u64,
+        authority: Address,
+        remaining: &[Address],
+        labels: Option<LabelHintsView<'d>>,
+    ) -> Result<Self, VerifyError> {
+        let authority = AccountMeta { address: authority, role: AccountRole::Readonly };
+        let payers = StepPayers { fee: authority, rent: authority };
+
+        Ok(Self::labeled(decode_step(0, step, expires_at, payers, &readonly(remaining))?, labels))
+    }
+
+    fn labeled(step: DecodedVerify<'d>, labels: Option<LabelHintsView<'_>>) -> Self {
+        Self {
+            step: DecodedVerify { recipe_accounts: RecipeAccounts::Landed, ..step },
+            book: labels.map(|labels| labels.book),
+            hints: labels.map(|labels| labels.entries.iter().map(|entry| entry.get()).collect()),
+            labeling_accounts: Vec::new(),
+        }
     }
 
     /// The intent as the call holds it. A private intent holds its private inputs blanked.
@@ -132,6 +145,10 @@ impl<'d> LandedCall<'d> {
 
         entry.label().ok().map(ToOwned::to_owned)
     }
+}
+
+fn readonly(accounts: &[Address]) -> Vec<AccountMeta> {
+    accounts.iter().map(|address| AccountMeta { address: *address, role: AccountRole::Readonly }).collect()
 }
 
 /// Renders `call` from `chain`, or names the accounts that it still needs.

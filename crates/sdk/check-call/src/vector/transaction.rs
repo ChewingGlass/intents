@@ -4,8 +4,8 @@
 //! `check_render_v1` or `check_direct_v1` with the tail of its accounts (`DESIGN.md`, 8.3).
 //!
 //! The tail holds every account that the calls name and that the registry's text reads, each
-//! once. A direct op's tail starts with the remaining accounts of its one-step `execute`, so the
-//! positions of the step index the tail unchanged.
+//! once, and starts with the registry program. A direct op's tail continues with the remaining
+//! accounts of its one-step `execute`, so each position of the step moves by one.
 
 use std::collections::BTreeSet;
 use std::num::NonZeroU64;
@@ -13,7 +13,6 @@ use std::num::NonZeroU64;
 use solana_address::Address as SolanaAddress;
 
 use intents_planner::{AccountMeta, Instruction, Plan, PlannedIntent, PlannedLabels, SignerInput, Transaction};
-use intents_registry_client::borsh_bytes;
 use intents_render::{base58, bundle_text, printed_text, relay_line, RelayLine, RentLine, StepText};
 use intents_spec::chain::cluster::Cluster;
 use intents_spec::invocation::execute_args::{ExecuteArgsView, ExecuteArgsWriter, LabelHintsView, StepView};
@@ -21,6 +20,7 @@ use intents_spec::wire::PodU16;
 use intents_spec::{AccountRole, Address, EXECUTE, REGISTRY_PROGRAM};
 use intents_vector_text::{vector_cancel_message, vector_message_suffix, MessageAge, MessageWindow, RelayFee};
 
+use super::direct_args::DirectArgs;
 use super::instructions::{advance, passthrough, read, transfer, VerifyRequest, SYSVAR};
 use super::MESSAGE_PLACEHOLDER;
 use super::{pause_address, signature_buffer, VectorAddresses, VectorLane, VectorPrograms, VectorWallet};
@@ -217,7 +217,7 @@ impl VectorTransaction {
         let registry = build.registry_text(&steps, call.args.expires_at, plan.transaction.fee_payer, system)?;
 
         let execute = with_labels(planned, &call, labels.as_ref())?;
-        let tail = tail(&execute.accounts, &[REGISTRY_PROGRAM], &plan.intents, labels.as_ref());
+        let tail = tail(&execute.accounts, &[], &plan.intents, labels.as_ref());
         let verify = build.verify(&VerifyRequest::Execute { text: &registry }, &tail)?;
         let inputs: Vec<&SignerInput> = plan.intents.iter().flat_map(|intent| &intent.signer_inputs).collect();
         let new_signers = new_signers(&inputs, system, &plan.transaction.fee_payer)?;
@@ -256,16 +256,20 @@ impl VectorTransaction {
             fee_payer,
             authority,
         )?;
-        let direct = DirectArgs { step, call: &call, relay_fee: terms.relay_fee, labels: labels.as_ref() }.bytes()?;
-        let called =
-            calls.iter().flat_map(|call| core::iter::once(read(call.program)).chain(call.accounts.iter().copied()));
-        let called: Vec<AccountMeta> = called.collect();
-        let tail = tail(
-            call.remaining,
-            &called.iter().map(|meta| meta.address).collect::<Vec<_>>(),
-            &plan.intents,
-            labels.as_ref(),
-        );
+        let positions = step.accounts.iter().map(|at| at.checked_add(1)).collect::<Option<Vec<u8>>>();
+        let positions = positions.ok_or("a direct op names too many accounts")?;
+        let direct = DirectArgs {
+            step: StepView { accounts: &positions, ..step },
+            expires_at: call.args.expires_at,
+            issued_at: call.args.issued_at,
+            relay_fee: terms.relay_fee.map(NonZeroU64::get),
+            labels: labels.as_ref(),
+        }
+        .bytes()?;
+        let called = calls
+            .iter()
+            .flat_map(|call| core::iter::once(call.program).chain(call.accounts.iter().map(|meta| meta.address)));
+        let tail = tail(call.remaining, &called.collect::<Vec<_>>(), &plan.intents, labels.as_ref());
         let verify = build.verify(&VerifyRequest::Direct { text: &registry, direct: &direct }, &tail)?;
         let new_signers = new_signers(&intent.signer_inputs.iter().collect::<Vec<_>>(), authority, &fee_payer)?;
 
@@ -314,7 +318,7 @@ impl VectorTransaction {
             None => (build.instruction(&fixed, &VerifyRequest::Cancel)?, None),
             Some(execute) => {
                 let relay_accounts = [pause_address(&wallet.verifier)?, REGISTRY_PROGRAM];
-                let tail = tail(&execute.accounts, &[REGISTRY_PROGRAM], &[], None);
+                let tail = tail(&execute.accounts, &[], &[], None);
                 let accounts: Vec<Address> = fixed.iter().copied().chain(relay_accounts).chain(tail).collect();
                 let passthrough = passthrough(
                     build.core,
@@ -498,45 +502,8 @@ fn with_labels(
     Ok(Instruction { data: writer.instruction_data().map_err(crate::text)?, ..planned.clone() })
 }
 
-/// The borsh `DirectArgs` of `check_direct_v1`: the step with no rent cap and no supplied
-/// instructions, the window, the relay fee and the labels.
-struct DirectArgs<'d> {
-    step: StepView<'d>,
-    call: &'d ExecuteCall<'d>,
-    relay_fee: Option<NonZeroU64>,
-    labels: Option<&'d PlannedLabels>,
-}
-
-impl DirectArgs<'_> {
-    fn bytes(&self) -> Result<Vec<u8>, CallError> {
-        let step = self.step;
-        let vec = |bytes: &[u8]| borsh_bytes(bytes).ok_or("a direct argument is too long");
-        let relay_fee = match self.relay_fee {
-            None => vec![0],
-            Some(fee) => [&[1][..], &fee.get().to_le_bytes()].concat(),
-        };
-
-        Ok([
-            vec(step.intent)?,
-            vec(step.outputs)?,
-            vec(step.bumps)?,
-            vec(step.builder_bumps)?,
-            0u64.to_le_bytes().to_vec(),
-            vec(step.accounts)?,
-            vec![step.chain_len.get()],
-            vec(&[])?,
-            step.nested.to_vec(),
-            self.call.args.expires_at.to_le_bytes().to_vec(),
-            self.call.args.issued_at.to_le_bytes().to_vec(),
-            relay_fee,
-            PlannedLabels::check_argument(self.labels).map_err(crate::text)?,
-        ]
-        .concat())
-    }
-}
-
-/// `first` in order, then each address of `called`, of the intents' message accounts and of the
-/// book that `first` does not hold, each once.
+/// The registry program, `first` in order, then each address of `called`, of the intents' message
+/// accounts and of the book, each once.
 fn tail(
     first: &[AccountMeta],
     called: &[Address],
@@ -546,7 +513,7 @@ fn tail(
     let message_accounts = intents.iter().flat_map(|intent| intent.message_accounts.iter().copied());
     let named = first.iter().map(|meta| meta.address).chain(called.iter().copied()).chain(message_accounts);
 
-    named.chain(labels.map(|labels| labels.book)).fold(Vec::new(), |mut unique, address| {
+    named.chain(labels.map(|labels| labels.book)).fold(vec![REGISTRY_PROGRAM], |mut unique, address| {
         if !unique.contains(&address) {
             unique.push(address);
         }

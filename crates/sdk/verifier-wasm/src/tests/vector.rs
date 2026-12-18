@@ -1,6 +1,6 @@
 use base64::Engine as _;
 use intents_check_call::vector::{
-    signature_buffer, SignatureSlot, VectorCall, VectorPrograms, VectorTerms, VectorWallet, ML_DSA_44_SIGNATURE,
+    signature_buffer, SignatureSlot, VectorPrograms, VectorTerms, VectorTransaction, VectorWallet, ML_DSA_44_SIGNATURE,
 };
 use intents_compiler::Catalog;
 use intents_planner::{json::from_base58, AccountMeta, Digests, Plan, PlannedIntent};
@@ -9,7 +9,7 @@ use intents_registry_client::{
     REGISTRY_PROGRAM, VERSION_DOCUMENT_OFFSET,
 };
 use intents_spec::chain::cluster::Cluster;
-use intents_spec::invocation::execute_args::{AccountCount, ExecuteArgsWriter, StepView};
+use intents_spec::invocation::execute_args::{AccountCount, AccountSlot, ExecuteArgsWriter, StepView};
 use intents_spec::registry::vector_identity::{VectorIdentityTail, VectorScope, VECTOR_KEY_OFFSET};
 use intents_spec::{AccountRole, Intent};
 use intents_vector_text::MessageAge;
@@ -31,7 +31,7 @@ const RENT_CAP: u64 = 2_039_280;
 
 struct Fixture {
     system: Address,
-    call: VectorCall,
+    call: VectorTransaction,
     message: WireMessage,
     chain: Vec<(Address, Option<Account>)>,
     request: Value,
@@ -127,11 +127,19 @@ fn requested(system: Address) -> Value {
     })
 }
 
-/// The plan that the service checks: one `execute` of the transfer from the system wallet.
 /// An empty `nested` and no builder program data.
 const NO_NESTED_INTENT: [u8; 5] = [0; 5];
+/// The system wallet's position in the remaining accounts of the plan's `execute`.
+const PRINCIPAL: u8 = 5;
 
-fn plan(intent: &[u8], versions: VersionAddresses, system: Address, text: &str) -> Plan {
+/// What the plan's `execute` states beside its steps.
+struct Bundle {
+    steps: usize,
+    relay: Option<NonZeroU64>,
+}
+
+/// The plan that the service checks: one `execute` of `bundle.steps` transfers from the system wallet.
+fn plan(intent: &[u8], versions: VersionAddresses, system: Address, text: &str, bundle: &Bundle) -> Plan {
     let step = StepView {
         intent,
         outputs: &[],
@@ -144,11 +152,11 @@ fn plan(intent: &[u8], versions: VersionAddresses, system: Address, text: &str) 
         nested: &NO_NESTED_INTENT,
     };
     let args = ExecuteArgsWriter {
-        steps: vec![step],
+        steps: vec![step; bundle.steps],
         expires_at: EXPIRES_AT,
-        issued_at: 0,
-        principal: None,
-        relay_fee: None,
+        issued_at: ISSUED_AT,
+        principal: Some(AccountSlot::new(PRINCIPAL)),
+        relay_fee: bundle.relay.map(NonZeroU64::get),
         guards: Vec::new(),
         labels: None,
     };
@@ -191,7 +199,7 @@ fn plan(intent: &[u8], versions: VersionAddresses, system: Address, text: &str) 
 
     Plan {
         message: String::new(),
-        intents: vec![planned],
+        intents: vec![planned; bundle.steps],
         transaction: Transaction { instructions: vec![execute], ..transaction() },
         signatures: Vec::new(),
         units_consumed: 0,
@@ -205,12 +213,12 @@ impl Fixture {
         Self::with_steps(1)
     }
 
-    /// A call whose transaction holds `steps` copies of the transfer, as one atomic flow when there are several.
+    /// A transaction whose `execute` holds `steps` copies of the transfer.
     fn with_steps(steps: usize) -> Self {
         Self::with_relay(steps, None)
     }
 
-    /// [`Self::with_steps`] that pays `relay` lamports to the fee payer after its last step.
+    /// [`Self::with_steps`] that pays `relay` lamports to the fee payer.
     fn with_relay(steps: usize, relay: Option<NonZeroU64>) -> Self {
         let programs = VectorPrograms::for_cluster(CLUSTER);
 
@@ -245,19 +253,17 @@ impl Fixture {
             base58(&system),
             base58(&RECIPIENT)
         );
-        let plan = plan(&compiled.bytes, versions, system, &text);
+        let plan = plan(&compiled.bytes, versions, system, &text, &Bundle { steps, relay });
         let terms = VectorTerms {
-            signature: slot,
-            core: programs.core,
-            wallet,
             cluster: CLUSTER,
+            signature: slot,
             issued_at: ISSUED_AT,
             now: NOW,
             maximum_age: MessageAge::DEFAULT,
-            relay,
-            guard: None,
+            relay_fee: relay,
+            lane: None,
         };
-        let call = VectorCall::from_plans(&vec![plan; steps], &terms).unwrap();
+        let call = VectorTransaction::execute(&plan, &wallet, &terms).unwrap();
         let message = WireMessage::compile(&call.transaction, Hash::default(), MessageVersion::V1, &[]).unwrap();
         let chain = vec![
             (vector, Some(wallet_account.clone())),
@@ -278,7 +284,7 @@ impl Fixture {
             },
             "relay": relay.is_some(),
             "plan": { "payers": { "fee": base58(&FEE_PAYER) }, "intents": vec![request_intent; steps] },
-            "text": call.text,
+            "text": call.text.signed,
         });
 
         Self { system, call, message, chain, request }
@@ -341,7 +347,7 @@ fn a_vector_text_that_says_the_request_passes() {
 }
 
 #[test]
-fn the_steps_of_a_flow_review_as_one_text() {
+fn the_steps_of_a_bundle_review_as_one_text() {
     let fixture = Fixture::with_steps(2);
     let answer = fixture.review(&fixture.request);
     let text = answer["reviewed"]["text"].as_str().unwrap_or_else(|| panic!("{answer}"));
@@ -362,7 +368,7 @@ fn the_steps_of_a_flow_review_as_one_text() {
 }
 
 #[test]
-fn a_flow_reviews_with_the_relay_fee_after_its_last_step() {
+fn a_bundle_reviews_with_one_relay_line_before_the_window() {
     let relay = NonZeroU64::new(1_000);
     let fixture = Fixture::with_relay(2, relay);
     let answer = fixture.review(&fixture.request);
@@ -370,6 +376,7 @@ fn a_flow_reviews_with_the_relay_fee_after_its_last_step() {
 
     assert_eq!(text, fixture.request["text"]);
     assert_eq!(text.matches("\nRelay: ").count(), 1, "{text}");
+    assert!(text.contains(&format!("\nRelay: 0.000001 SOL to {}\nValid: ", base58(&FEE_PAYER))), "{text}");
     assert_eq!(answer["reviewed"]["serviceChosen"]["relayLamports"], "1000");
 
     let mut unpaid = fixture.request.clone();
@@ -377,19 +384,22 @@ fn a_flow_reviews_with_the_relay_fee_after_its_last_step() {
     assert_eq!(fixture.review(&unpaid)["error"]["code"], "signingReview");
 }
 
+/// The registry compares the text in `Verify` with the text that it renders, so the review renders
+/// it from the `execute` and refuses a `Verify` that holds another text, even one that the service
+/// also states.
 #[test]
-fn a_flow_review_refuses_a_relay_fee_on_a_step_that_is_not_the_last() {
-    let single_paid = Fixture::with_relay(1, NonZeroU64::new(1_000));
-    let mut fixture = Fixture::with_steps(2);
-    fixture.call.transaction.instructions[2] = single_paid.call.transaction.instructions[2].clone();
+fn a_verify_text_that_differs_from_the_rendered_text_fails() {
+    let mut fixture = Fixture::new();
+    let verify = &mut fixture.call.transaction.instructions[0];
+    let at = verify.data.windows(3).position(|window| window == b"1.5").unwrap();
+    verify.data[at + 2] = b'6';
     fixture.message =
         WireMessage::compile(&fixture.call.transaction, Hash::default(), MessageVersion::V1, &[]).unwrap();
     let mut request = fixture.request.clone();
-    request["relay"] = json!(true);
+    request["text"] = json!(request["text"].as_str().unwrap().replace("1.5 SOL", "1.6 SOL"));
 
     let answer = fixture.review(&request);
-    assert_eq!(answer["error"]["code"], "signingReview");
-    assert!(answer["error"]["message"].as_str().unwrap().contains("only the last step"), "{answer}");
+    assert!(answer["error"]["message"].as_str().unwrap().contains("another text"), "{answer}");
 }
 
 #[test]

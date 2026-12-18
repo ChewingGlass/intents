@@ -7,33 +7,30 @@
 //! inside the wallet's lifetime and the relay fee. The text shows both, and the answer lists them.
 
 use base64::Engine as _;
-use intents_check_call::vector::{flow_text, step_text_hash, GuardAccounts, VectorPrograms, VectorWallet};
+use intents_check_call::vector::{VectorPrograms, VectorWallet};
 use intents_compiler::Catalog;
 use intents_engine::{Payers, Recipe};
 use intents_planner::{
     json::{base58, from_base58},
     render_review_call, AccountMap, LandedCall, LandedCallStep, Transaction,
 };
-use intents_registry_client::{instruction_discriminator, labels_address};
+use intents_registry_client::labels_address;
+use intents_render::{bundle_text, printed_text, RelayLine, RentLine, StepText};
 use intents_spec::chain::cluster::Cluster;
-use intents_spec::invocation::{document_id, VersionIds};
 use intents_spec::{registry::scope::Scope, Address, Intent, Interface, REGISTRY_PROGRAM};
-use intents_vector_text::{vector_message_suffix, vector_relay_message, vector_rent_block, MessageAge, MessageWindow};
+use intents_vector_text::{vector_message_suffix, MessageAge, MessageWindow};
 use serde_json::{json, Value};
 
 use crate::amounts::{base_unit_request, AmountReview};
 use crate::relay::reviewed_commitment;
 use crate::request_documents::{error, match_compiled, nested_request, Documents, VersionAddresses};
 use crate::review::{address, text, Review};
-use crate::vector_transaction::{VectorLayout, VectorOperation, VectorStep};
+use crate::vector_transaction::{VectorLayout, VectorOperation};
 use crate::verification::Decoded;
 use crate::Input;
 
 const CLOCK: &str = "SysvarC1ock11111111111111111111111111111111";
 const SYSVAR_OWNER: &str = "Sysvar1111111111111111111111111111111111111";
-const INTERFACE_ACCOUNT: usize = 4;
-const IMPLEMENTATION_ACCOUNT: usize = 5;
-const RENT_ACCOUNT: usize = 1;
 
 pub(crate) fn review(input: &Input, decoded: &Decoded, request: &Value) -> Result<Review, String> {
     let expected = Expected::read(request)?;
@@ -57,13 +54,7 @@ pub(crate) fn review(input: &Input, decoded: &Decoded, request: &Value) -> Resul
         true => expected.signature_writer,
         false => Some(decoded.transaction.fee_payer),
     };
-    let layout = VectorLayout {
-        core: programs.core,
-        wallet: &wallet,
-        scope: policy.scope,
-        guard: policy.guard,
-        signature_writer,
-    };
+    let layout = VectorLayout { core: programs.core, wallet: &wallet, signature_writer };
     let operation = layout.read(&decoded.transaction)?;
     let review = VectorReview { input, expected, transaction: &decoded.transaction, wallet, policy, operation };
 
@@ -122,32 +113,31 @@ impl<'r> Expected<'r> {
     }
 }
 
+/// The scope that governs the wallet: its own scope, or the scope that its own scope follows.
 struct ScopePolicy {
-    scope: Address,
     maximum_age: MessageAge,
-    guard: Option<GuardAccounts>,
 }
 
 impl ScopePolicy {
     fn read(input: &Input, wallet: &VectorWallet<'_>) -> Result<Ready<Self>, String> {
-        let scope = wallet.scope_address()?;
-        let missing = input.missing([scope]);
+        let own = wallet.scope_address()?;
+        let missing = input.missing([own]);
         if !missing.is_empty() {
             return Ok(Ready::Fetch(missing));
         }
 
-        let account = input.owned(&scope, &REGISTRY_PROGRAM)?;
+        let follows = Scope::parse(&input.owned(&own, &REGISTRY_PROGRAM)?.data).map_err(error)?.header.follows();
+        let governing = follows.unwrap_or(own);
+        let missing = input.missing([governing]);
+        if !missing.is_empty() {
+            return Ok(Ready::Fetch(missing));
+        }
+
+        let account = input.owned(&governing, &REGISTRY_PROGRAM)?;
         let parsed = Scope::parse(&account.data).map_err(error)?;
         let maximum_age = MessageAge::try_from(parsed.header.maximum_age.get()).map_err(error)?;
-        let guard = parsed
-            .header
-            .guards()
-            .map_err(error)?
-            .first()
-            .map(|target| GuardAccounts::derive(*target, &scope, &wallet.addresses.system))
-            .transpose()?;
 
-        Ok(Ready::Value(Self { scope, maximum_age, guard }))
+        Ok(Ready::Value(Self { maximum_age }))
     }
 }
 
@@ -157,16 +147,16 @@ struct VectorReview<'a> {
     transaction: &'a Transaction,
     wallet: VectorWallet<'a>,
     policy: ScopePolicy,
-    operation: VectorOperation,
+    operation: VectorOperation<'a>,
 }
 
 /// A step of the transaction as the review renders it.
 struct ReviewedStep {
-    /// The step's text with its rent block and validity window, before any flow or relay wrapper.
-    text: String,
+    /// The intent's part, before its rent line and the window.
+    part: String,
+    rent_cap: u64,
     display: String,
     guarantees: Vec<String>,
-    expires_at: u64,
     co_signers: Vec<Address>,
 }
 
@@ -176,9 +166,10 @@ impl VectorReview<'_> {
             return Err("the plan has another number of intents than the transaction has steps".to_owned());
         }
 
+        let rent = self.rent_payer()?;
         let mut reviewed = Vec::new();
         for (intent, step) in self.expected.intents.iter().zip(&self.operation.steps) {
-            match self.step(intent, step)? {
+            match self.step(intent, step, rent)? {
                 Ready::Fetch(addresses) => return Ok(Review::Fetch(addresses)),
                 Ready::Value(done) => reviewed.push(done),
             }
@@ -191,52 +182,43 @@ impl VectorReview<'_> {
         self.finish(&reviewed)
     }
 
-    fn step(&self, intent: &Value, step: &VectorStep) -> Result<Ready<ReviewedStep>, String> {
-        let rent = self.rent_payer(step)?;
+    fn step(&self, intent: &Value, step: &LandedCall<'_>, rent: Address) -> Result<Ready<ReviewedStep>, String> {
         let payers = Payers { fee: &self.transaction.fee_payer, rent: &rent };
-        let versions = VersionAddresses {
-            interface: step_account(step, INTERFACE_ACCOUNT)?,
-            implementation: step_account(step, IMPLEMENTATION_ACCOUNT)?,
+        let documents = match self.documents(step)? {
+            Ready::Fetch(addresses) => return Ok(Ready::Fetch(addresses)),
+            Ready::Value(versions) => versions,
         };
-        let missing = self.input.missing(versions.all());
-        if !missing.is_empty() {
-            return Ok(Ready::Fetch(missing));
-        }
+        let documents = documents.documents(self.input)?;
 
-        let documents = versions.documents(self.input)?;
-        let ids = VersionIds {
-            interface: document_id(documents.interface).map_err(error)?,
-            implementation: document_id(documents.implementation).map_err(error)?,
-        };
-        let discriminator = instruction_discriminator("begin_inner_intent");
-        let passed = step.invocation.passed_span().map_err(error)?;
-        let check = passed.expand(ids, &discriminator, &step.span).map_err(error)?;
-        let call = LandedCall::from_check(&check, &step.check_accounts).map_err(error)?;
-
-        if let Ready::Fetch(addresses) = self.bind_request(intent, &documents, &call, payers)? {
+        if let Ready::Fetch(addresses) = self.bind_request(intent, &documents, step, payers)? {
             return Ok(Ready::Fetch(addresses));
         }
 
-        let co_signers = match self.signer_inputs(&documents, &call, payers)? {
+        let co_signers = match self.signer_inputs(&documents, step, payers)? {
             Ready::Fetch(addresses) => return Ok(Ready::Fetch(addresses)),
             Ready::Value(co_signers) => co_signers,
         };
 
-        self.render(&call, step, co_signers)
+        self.render(step, co_signers)
     }
 
-    /// The fee payer that the request names, unless a relay pays. The wallet's system wallet pays the
-    /// rent. A span that the Vector account signs, such as a Migrate, takes the external fee payer.
-    fn rent_payer(&self, step: &VectorStep) -> Result<Address, String> {
+    /// The version accounts of the documents that `step` names, once the input holds them.
+    fn documents(&self, step: &LandedCall<'_>) -> Result<Ready<VersionAddresses>, String> {
+        let versions = VersionAddresses::for_intent(&Intent::parse(step.intent()).map_err(error)?)?;
+        let missing = self.input.missing(versions.all());
+
+        Ok(match missing.is_empty() {
+            true => Ready::Value(versions),
+            false => Ready::Fetch(missing),
+        })
+    }
+
+    /// The fee payer that the request names, unless a relay pays. The system wallet pays the rent of
+    /// an intent. A direct op takes its signing address as both payers.
+    fn rent_payer(&self) -> Result<Address, String> {
         let fee = self.transaction.fee_payer;
         let expected = &self.expected;
-        let vector_signs = self.operation.authority == self.wallet.addresses.vector;
-        let rent = match (vector_signs, expected.relay) {
-            (false, _) => self.wallet.addresses.system,
-            (true, false) => fee,
-            (true, true) => return Err("a span that the Vector account signs needs an external fee payer".to_owned()),
-        };
-
+        let operation = &self.operation;
         match (expected.relay, expected.fee_payer) {
             (true, None) => {}
             (true | false, Some(requested)) if requested == fee => {}
@@ -245,19 +227,17 @@ impl VectorReview<'_> {
             }
         }
 
-        if expected.rent_payer.is_some_and(|requested| requested != rent) {
-            return Err("the request names another rent payer than the wallet's".to_owned());
-        }
-
-        if expected.relay != self.operation.relay_lamports.is_some() {
+        if expected.relay != operation.relay_lamports.is_some() {
             return Err("the transaction adds or drops the relay payment".to_owned());
         }
 
-        if step_account(step, RENT_ACCOUNT)? != rent {
+        let wallet_pays =
+            operation.rent_payer == self.wallet.addresses.system || operation.rent_payer == operation.authority;
+        if !wallet_pays || expected.rent_payer.is_some_and(|requested| requested != operation.rent_payer) {
             return Err("the transaction has another rent payer than the wallet's".to_owned());
         }
 
-        Ok(rent)
+        Ok(operation.rent_payer)
     }
 
     fn bind_request(
@@ -335,64 +315,66 @@ impl VectorReview<'_> {
         Ok(Ready::Value(()))
     }
 
-    fn render(
-        &self,
-        call: &LandedCall<'_>,
-        step: &VectorStep,
-        co_signers: Vec<Address>,
-    ) -> Result<Ready<ReviewedStep>, String> {
+    fn render(&self, call: &LandedCall<'_>, co_signers: Vec<Address>) -> Result<Ready<ReviewedStep>, String> {
         let system = self.wallet.addresses.system;
         let book = labels_address(&system, "").map_err(error)?;
         if call.book().is_some_and(|used| used != book) {
             return Err("the check uses another label book than the wallet's".to_owned());
         }
 
+        let rendered = match render_review_call(&call.without_rent(), &self.accounts(), self.operation.authority) {
+            Ok(LandedCallStep::Fetch(addresses)) => return Ok(Ready::Fetch(self.input.missing(addresses))),
+            Ok(LandedCallStep::Done(rendered)) => rendered,
+            Err(failure) => return Err(error(failure)),
+        };
+
+        Ok(Ready::Value(ReviewedStep {
+            part: rendered.text,
+            rent_cap: call.rent_cap(),
+            display: rendered.display,
+            guarantees: rendered.guarantees,
+            co_signers,
+        }))
+    }
+
+    fn accounts(&self) -> AccountMap {
         let mut accounts = AccountMap::default();
         for (address, account) in &self.input.accounts {
             accounts.insert_fetched(&[*address], vec![account.clone()]);
         }
 
-        let rendered = match render_review_call(call, &accounts, self.operation.authority).map_err(error)? {
-            LandedCallStep::Fetch(addresses) => return Ok(Ready::Fetch(self.input.missing(addresses))),
-            LandedCallStep::Done(rendered) => rendered,
-        };
-        let window =
-            MessageWindow::new(self.operation.issued_at, call.expires_at(), self.now()?, self.policy.maximum_age)
-                .map_err(|_| "the validity window is outside the wallet's message lifetime".to_owned())?;
-        let rent = match call.rent_payer() == Some(system) {
-            true => vector_rent_block(call.check_rent_cap(), &system, call.hinted_label(&accounts, &system).as_deref()),
-            false => String::new(),
-        };
-        let text = format!("{}\n\n{rent}{}", rendered.text, window.text());
-        if step.text_hash.is_some_and(|hash| hash != step_text_hash(&text)) {
-            return Err("a BeginFlowStep holds the hash of another text than the review renders".to_owned());
-        }
-
-        Ok(Ready::Value(ReviewedStep {
-            text,
-            display: rendered.display,
-            guarantees: rendered.guarantees,
-            expires_at: call.expires_at(),
-            co_signers,
-        }))
+        accounts
     }
 
-    /// The signed text: the one step or the steps as an atomic flow, with the relay fee if the last step pays one.
+    /// The text that the registry renders from the steps, which `Verify` must hold, with the
+    /// wallet's suffix after it.
     fn finish(&self, steps: &[ReviewedStep]) -> Result<Review, String> {
         let system = self.wallet.addresses.system;
-        let cluster = self.expected.cluster;
-        let nonce = &self.wallet.nonce;
-        let parts: Vec<&str> = steps.iter().map(|step| step.text.as_str()).collect();
-        let unpaid_text = match parts.as_slice() {
-            [part] => (*part).to_owned(),
-            _ => flow_text(&self.operation.authority, &parts)?,
-        };
-        let text = match self.operation.relay_lamports {
-            Some(amount) => vector_relay_message(&unpaid_text, cluster, nonce, amount, self.transaction.fee_payer)
-                .ok_or("the text has no validity window")?,
-            None => format!("{unpaid_text}{}", vector_message_suffix(cluster, nonce)),
-        };
+        let operation = &self.operation;
+        let window =
+            MessageWindow::new(operation.issued_at, operation.expires_at, self.now()?, self.policy.maximum_age)
+                .map_err(|_| "the validity window is outside the wallet's message lifetime".to_owned())?;
+        let label = operation.steps.first().and_then(|step| step.hinted_label(&self.accounts(), &system));
+        let rent_payer = (operation.rent_payer == system)
+            .then(|| label.map_or_else(|| base58(&system), |label| printed_text(&label)));
+        let texts: Vec<StepText<'_>> = steps
+            .iter()
+            .map(|step| StepText {
+                part: &step.part,
+                rent: rent_payer
+                    .as_deref()
+                    .filter(|_| step.rent_cap > 0)
+                    .map(|payer| RentLine { lamports: step.rent_cap, payer }),
+            })
+            .collect();
+        let fee_payer = self.transaction.fee_payer;
+        let relay = operation.relay_lamports.map(|fee| RelayLine { lamports: fee.get(), recipient: &fee_payer });
+        let registry = bundle_text(&operation.authority, &texts, relay, &window.text()).map_err(error)?;
+        if registry != operation.text {
+            return Err("the Verify holds another text than the review renders".to_owned());
+        }
 
+        let text = [registry.as_str(), &vector_message_suffix(self.expected.cluster, &self.wallet.nonce)].concat();
         if text != self.expected.service_text {
             return Err("the service's text differs from the text that the review renders".to_owned());
         }
@@ -405,12 +387,12 @@ impl VectorReview<'_> {
             "display": display,
             "guarantees": guarantees,
             "systemWallet": base58(&system),
-            "feePayer": base58(&self.transaction.fee_payer),
+            "feePayer": base58(&fee_payer),
             "commitment": reviewed_commitment(self.transaction)?,
             "serviceChosen": {
-                "issuedAt": self.operation.issued_at,
-                "expiresAt": steps.first().map(|step| step.expires_at),
-                "relayLamports": self.operation.relay_lamports.map(|amount| amount.get().to_string()),
+                "issuedAt": operation.issued_at,
+                "expiresAt": operation.expires_at,
+                "relayLamports": operation.relay_lamports.map(|amount| amount.get().to_string()),
             },
         })))
     }
@@ -422,10 +404,6 @@ impl VectorReview<'_> {
 
         u64::try_from(i64::from_le_bytes(*timestamp)).map_err(|_| "the Clock time is invalid".to_owned())
     }
-}
-
-fn step_account(step: &VectorStep, position: usize) -> Result<Address, String> {
-    step.check_accounts.get(position).copied().ok_or_else(|| "the check has too few accounts".to_owned())
 }
 
 /// The owner key as the service's `signer` field writes it: Base58 for Ed25519, else Base64.

@@ -2949,6 +2949,7 @@ version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
  "bs58",
+ "bytemuck",
  "intents-check-call",
  "intents-compiler",
  "intents-engine",
@@ -2956,6 +2957,7 @@ dependencies = [
  "intents-owner-schemes",
  "intents-planner",
  "intents-registry-client",
+ "intents-render",
  "intents-spec",
  "intents-vector-text",
  "serde_json",

@@ -1,6 +1,6 @@
 use intents_engine::{blank_private_inputs, Chain};
 use intents_spec::builder::{IndexedInstructions, PassedAccountIndex};
-use intents_spec::invocation::execute_args::ExecuteArgsView;
+use intents_spec::invocation::execute_args::{ExecuteArgsView, StepView};
 use intents_spec::wire::DocumentKind;
 use intents_spec::{Address, Implementation, Intent, Interface, EXECUTE};
 
@@ -39,27 +39,44 @@ pub(super) fn decode_execute<'t>(
     let bad = || VerifyError::BadBeginIntent(position);
     let args = data.get(EXECUTE.len()..).map(ExecuteArgsView::parse).ok_or_else(bad)?.map_err(|_| bad())?;
     let [fee_payer, rent_payer, _system, remaining @ ..] = accounts else { return Err(bad()) };
+    let payers = StepPayers { fee: *fee_payer, rent: *rent_payer };
 
     args.steps()
-        .map(|step| {
-            let step = step.map_err(|_| bad())?;
-            let own = step.accounts.iter().map(|at| remaining.get(usize::from(*at)).copied().ok_or_else(bad));
-
-            Ok(DecodedVerify {
-                position,
-                accounts: [Ok(*fee_payer), Ok(*rent_payer)].into_iter().chain(own).collect::<Result<_, _>>()?,
-                intent: step.intent,
-                outputs: step.outputs,
-                bumps: step.bumps,
-                rent_cap: step.rent_cap,
-                expires_at: args.expires_at,
-                nested: step.nested().map_err(|_| bad())?,
-                supplied: step.supplied,
-                segment: position..position.saturating_add(1),
-                recipe_accounts: RecipeAccounts::Derived,
-            })
-        })
+        .map(|step| decode_step(position, step.map_err(|_| bad())?, args.expires_at, payers, remaining))
         .collect()
+}
+
+/// The payers that start a step's accounts.
+#[derive(Clone, Copy)]
+pub(super) struct StepPayers {
+    pub(super) fee: AccountMeta,
+    pub(super) rent: AccountMeta,
+}
+
+/// `step` with its accounts looked up in `remaining` by their positions.
+pub(super) fn decode_step<'t>(
+    position: usize,
+    step: StepView<'t>,
+    expires_at: u64,
+    payers: StepPayers,
+    remaining: &[AccountMeta],
+) -> Result<DecodedVerify<'t>, VerifyError> {
+    let bad = || VerifyError::BadBeginIntent(position);
+    let own = step.accounts.iter().map(|at| remaining.get(usize::from(*at)).copied().ok_or_else(bad));
+
+    Ok(DecodedVerify {
+        position,
+        accounts: [Ok(payers.fee), Ok(payers.rent)].into_iter().chain(own).collect::<Result<_, _>>()?,
+        intent: step.intent,
+        outputs: step.outputs,
+        bumps: step.bumps,
+        rent_cap: step.rent_cap,
+        expires_at,
+        nested: step.nested().map_err(|_| bad())?,
+        supplied: step.supplied,
+        segment: position..position.saturating_add(1),
+        recipe_accounts: RecipeAccounts::Derived,
+    })
 }
 
 /// `IndexedInstructions` over `accounts`, as instructions.
