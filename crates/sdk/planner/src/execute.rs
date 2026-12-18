@@ -7,12 +7,13 @@
 
 use std::num::NonZeroU64;
 
-use intents_engine::{blank_private_inputs, find_program_address, Chain, Payers, Recipe};
+use intents_engine::{blank_private_inputs, find_program_address, Chain, Payers, Recipe, Rent};
 use intents_guards::{guarded_addresses, span_signers, Guard, GuardedAccount, Meta};
+use intents_spec::builder::RESULT_ACCOUNT_LEN;
 use intents_spec::invocation::execute_args::{AccountCount, AccountSlot, ExecuteArgsWriter, GuardView, StepView};
 use intents_spec::registry::guard_hook::executor_seeds;
 use intents_spec::registry::scope::{Enforcement, Scope, GUARD_COUNTER_SEED};
-use intents_spec::{AccountRole, Address, Index, RecipeKind};
+use intents_spec::{AccountRole, AccountV1, Address, Index, RecipeKind};
 
 use crate::output_intent::IndexedInstructionsWriter;
 use crate::plan::Built;
@@ -37,6 +38,31 @@ pub(crate) struct ExecuteStep {
     /// instructions give it.
     accounts: Vec<AccountMeta>,
     principals: Vec<Address>,
+    /// `execute` moves lamports from the rent payer to the result account, so the rent payer signs.
+    tops_up: bool,
+}
+
+/// A builder's result account, which `execute` tops up from the rent payer before the build.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct ResultTopUp {
+    pub(crate) address: Address,
+    pub(crate) lamports: u64,
+}
+
+impl ResultTopUp {
+    /// The implementation's result account, and the lamports that bring it to the rent-exempt
+    /// minimum of `RESULT_ACCOUNT_LEN`. The step's rent cap counts them.
+    pub(crate) fn of<C: Chain>(recipe: &Recipe<'_>, chain: &C, rent: &Rent) -> Result<Option<Self>, PlanError> {
+        let accounts = recipe.implementation().accounts()?;
+        let Some(position) = accounts.iter().position(AccountV1::result) else { return Ok(None) };
+        let index = u8::try_from(position).map_err(|_| too_many(position))?;
+        let address = *recipe.address(Index::new(index)).ok_or(PlanError::Unresolved)?;
+        let held = chain.account(&address).map_or(0, |account| account.lamports);
+        let len = u64::try_from(RESULT_ACCOUNT_LEN).map_err(|_| too_many(RESULT_ACCOUNT_LEN))?;
+        let minimum = rent.exempt_minimum(len).ok_or(PlanError::Unresolved)?;
+
+        Ok(Some(Self { address, lamports: minimum.saturating_sub(held) }))
+    }
 }
 
 /// What a segment knows of its step.
@@ -50,11 +76,13 @@ pub(crate) struct StepInputs<'s, 'a> {
     pub(crate) program_data: &'s [Address],
     /// The signer inputs that are neither a payer nor a new account.
     pub(crate) principals: Vec<Address>,
+    pub(crate) result: Option<ResultTopUp>,
 }
 
 impl StepInputs<'_, '_> {
     /// The intent goes onchain with its private inputs blanked. A remote or a shielded recipe
-    /// supplies its instructions, and so does a builder whose result does not fit return data.
+    /// supplies its instructions, and so does a builder whose result fits neither return data nor
+    /// a result account.
     pub(crate) fn step(self) -> Result<ExecuteStep, PlanError> {
         let chain = self.chain()?;
         let chain_len = AccountCount::of_len(chain.len()).ok_or_else(|| too_many(chain.len()))?;
@@ -74,7 +102,7 @@ impl StepInputs<'_, '_> {
 
         let supplies = match self.recipe.implementation().recipe()? {
             RecipeKind::Remote | RecipeKind::Shielded => true,
-            RecipeKind::Program => self.built.hashed_under_cpi,
+            RecipeKind::Program => self.built.hashed_under_cpi && self.result.is_none(),
             RecipeKind::Static | RecipeKind::RemoteTransaction | RecipeKind::Read | RecipeKind::RemoteOutputs => false,
         };
         let mut intent = self.intent.to_vec();
@@ -95,6 +123,7 @@ impl StepInputs<'_, '_> {
             )?,
             accounts: accounts.collect(),
             principals: self.principals,
+            tops_up: self.result.is_some_and(|result| result.lamports > 0),
         })
     }
 
@@ -109,10 +138,18 @@ impl StepInputs<'_, '_> {
             .collect()
     }
 
+    /// The union of the roles that the built instructions give `address`. The builder writes its
+    /// result account.
     fn role(&self, address: &Address) -> AccountRole {
         let named = self.built.instructions.iter().flat_map(|instruction| &instruction.accounts);
+        let built = named
+            .filter(|meta| meta.address == *address)
+            .fold(AccountRole::Readonly, |role, meta| role.union(meta.role));
 
-        named.filter(|meta| meta.address == *address).fold(AccountRole::Readonly, |role, meta| role.union(meta.role))
+        match self.result.is_some_and(|result| result.address == *address) {
+            true => built.union(AccountRole::Writable),
+            false => built,
+        }
     }
 }
 
@@ -208,7 +245,10 @@ impl BundleTerms {
                 .collect(),
             labels: None,
         };
-        let rent_role = remaining.role_of(payers.rent);
+        let rent_role = match steps.iter().any(|step| step.tops_up) {
+            true => AccountRole::WritableSigner,
+            false => remaining.role_of(payers.rent),
+        };
         let fixed = [
             AccountMeta { address: *payers.fee, role: AccountRole::WritableSigner },
             AccountMeta { address: *payers.rent, role: rent_role },

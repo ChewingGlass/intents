@@ -1,7 +1,7 @@
 use intents_engine::{Chain, NoAccounts, Recipe};
 use intents_spec::{Address, RecipeKind};
 
-use crate::execute::{ExecuteStep, StepInputs};
+use crate::execute::{ExecuteStep, ResultTopUp, StepInputs};
 use crate::plan::{checked_by_store, Built, PlannedIntent, SignerInput};
 use crate::remote::{self};
 use crate::verify::{Snapshot, Verification};
@@ -16,6 +16,7 @@ pub(super) struct StepPart<'p> {
     pub(super) built: &'p Built,
     pub(super) program_data: &'p [Address],
     pub(super) signer_inputs: &'p [SignerInput],
+    pub(super) result: Option<ResultTopUp>,
 }
 impl<'a> SegmentPlanner<'a> {
     /// Checks the postconditions and the payer rules, then builds the step with the rent cap that
@@ -30,7 +31,8 @@ impl<'a> SegmentPlanner<'a> {
             &checking.built.instructions,
             fee.saturating_sub(checking.earlier_fee),
             checking.rent,
-        )?;
+        )?
+        .with_result_top_up(checking.result.map_or(0, |result| result.lamports));
 
         verification.check(&checking.guarantees)?;
         check_provider_signers(&self.recipe, &checking.built, &snapshots)?;
@@ -41,6 +43,7 @@ impl<'a> SegmentPlanner<'a> {
             built: &checking.built,
             program_data: &checking.program_data,
             signer_inputs: &checking.signer_inputs,
+            result: checking.result,
         };
         let (delivered, message) = match self.form {
             SegmentForm::BuiltOnly => (Delivered::BuiltOnly, message),
@@ -68,6 +71,7 @@ impl<'a> SegmentPlanner<'a> {
             stated_build: self.stated_build.as_deref(),
             program_data: part.program_data,
             principals: principals.map(|input| input.address).collect(),
+            result: part.result,
         };
 
         inputs.step()

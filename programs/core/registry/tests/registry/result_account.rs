@@ -1,155 +1,38 @@
 //! The result account: in `execute`, the Squads builder writes its proposal into the PDA
-//! `["result", rent payer]` that the registry tops up, and the registry reads it from there. Each
-//! keypair proposal comes from the planner's `begin_intent` plan, as one `execute` step with the
-//! same arguments and accounts.
+//! `["result", rent payer]` that the registry tops up, and the registry reads it from there. The
+//! planner lists the account writable and counts the top-up in the step's rent cap.
 
 use anchor_lang::Address;
 use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::Signer;
-use intents_planner::{AccountMeta, Instruction, Plan};
+use intents_planner::Plan;
 use intents_spec::builder::{Built, RESULT_ACCOUNT_LEN, RESULT_SEED};
-use intents_spec::invocation::execute_args::{AccountCount, ExecuteArgsWriter, StepView};
-use intents_spec::invocation::verify_args::VerifyArgsView;
-use intents_spec::AccountRole;
+use intents_spec::invocation::execute_args::{ExecuteArgsView, StepView};
 use intents_squads::{INITIATE, VOTE};
 use registry::RegistryError;
 
 use crate::client::system_program;
-use crate::intents::spec_address;
+use crate::intents::with_steps;
 use crate::squads::token2022::{token2022_setup, Extensions, Token2022, TokenSend};
 use crate::squads::{keypair_setup, proposal_status, propose_plan, ProposalOptions, Setup, ACTIVE, NEXT_INDEX};
 use crate::svm::{failure, lamports, send_plan, Failure};
 
-/// `begin_intent`'s accounts before the remaining ones, and its payers and documents among them.
-const BEGIN_FIXED_ACCOUNTS: usize = 9;
-const BEGIN_FEE_PAYER: usize = 1;
-const BEGIN_RENT_PAYER: usize = 2;
-const BEGIN_DOCUMENTS: core::ops::Range<usize> = 3..7;
 const MAX_RETURN_DATA: usize = 1_024;
-
-/// The remaining accounts of `execute`, each address once with the union of its roles.
-#[derive(Default)]
-struct BundleAccounts(Vec<AccountMeta>);
-
-impl BundleAccounts {
-    fn position(&mut self, meta: &AccountMeta) -> Result<u8, Failure> {
-        let found = self.0.iter().position(|named| named.address == meta.address).unwrap_or(self.0.len());
-
-        if found == self.0.len() {
-            self.0.push(AccountMeta { address: meta.address, role: AccountRole::Readonly });
-        }
-
-        if let Some(named) = self.0.get_mut(found) {
-            named.role = named.role.union(meta.role);
-        }
-
-        u8::try_from(found).map_err(|error| failure(error.to_string()))
-    }
-}
 
 fn result_address(rent_payer: &Address) -> Address {
     Address::find_program_address(&[RESULT_SEED, rent_payer.as_ref()], &squads_builder::ID).0
 }
 
-fn begin_intent(plan: &Plan) -> Result<&Instruction, Failure> {
-    let verify = plan.intents.first().and_then(|intent| intent.verify);
-
-    verify.and_then(|at| plan.transaction.instructions.get(at)).ok_or_else(|| failure("no begin_intent".into()))
-}
-
-fn begin_args(begin: &Instruction) -> Result<VerifyArgsView<'_>, Failure> {
-    VerifyArgsView::parse(&begin.data).map_err(|error| failure(format!("{error:?}")))
-}
-
+/// The rent cap of the plan's one step.
 fn planned_rent_cap(plan: &Plan) -> Result<u64, Failure> {
-    Ok(begin_args(begin_intent(plan)?)?.layout.rent_cap_lamports())
-}
+    let execute = plan.intents.first().and_then(|intent| intent.verify);
+    let execute =
+        execute.and_then(|at| plan.transaction.instructions.get(at)).ok_or_else(|| failure("no execute".into()))?;
+    let data = execute.data.strip_prefix(&intents_spec::EXECUTE[..]).ok_or_else(|| failure("not execute".into()))?;
+    let args = ExecuteArgsView::parse(data).map_err(|error| failure(format!("{error:?}")))?;
+    let step = args.steps().next().ok_or_else(|| failure("no step".into()))?;
 
-/// The plan's `begin_intent` as one `execute` step with the same arguments, and the result account
-/// writable. The step names the documents, the implementation's table and the nested accounts. The
-/// guarded accounts and the built instructions' accounts join the remaining accounts.
-fn execute_of(plan: &Plan, rent_cap: u64) -> Result<Plan, Failure> {
-    let missing = |what: &str| failure(format!("the plan holds no {what}"));
-    let begin = begin_intent(plan)?;
-    let args = begin_args(begin)?;
-    let payer = |at: usize| begin.accounts.get(at).map(|meta| meta.address).ok_or_else(|| missing("payer"));
-    let [fee_payer, rent_payer] = [payer(BEGIN_FEE_PAYER)?, payer(BEGIN_RENT_PAYER)?];
-
-    let documents = begin.accounts.get(BEGIN_DOCUMENTS).ok_or_else(|| missing("documents"))?;
-    let tail = begin.accounts.get(BEGIN_FIXED_ACCOUNTS..).ok_or_else(|| missing("tail"))?;
-    let nested_len = args.nested.accounts().map_err(|error| failure(format!("{error:?}")))?;
-    let own_len = tail.len().checked_sub(nested_len).ok_or_else(|| missing("own accounts"))?;
-    let chain_len = own_len.checked_sub(args.layout.guarded().count()).ok_or_else(|| missing("chain"))?;
-    let chain = tail.get(..chain_len).ok_or_else(|| missing("chain"))?;
-    let nested = tail.get(own_len..).ok_or_else(|| missing("nested accounts"))?;
-    let intent = plan.intents.first().ok_or_else(|| missing("intent"))?;
-    let built = plan.transaction.instructions.get(intent.span.clone()).ok_or_else(|| missing("built span"))?;
-
-    let result = spec_address(&result_address(&Address::new_from_array(rent_payer.0)));
-    let mut accounts = BundleAccounts::default();
-    accounts.position(&AccountMeta { address: result, role: AccountRole::Writable })?;
-    let positions = documents.iter().chain(chain).chain(nested).map(|meta| accounts.position(meta));
-    let positions = positions.collect::<Result<Vec<u8>, _>>()?;
-    let built_accounts = built.iter().flat_map(|instruction| {
-        let program = AccountMeta { address: instruction.program, role: AccountRole::Readonly };
-
-        instruction.accounts.iter().copied().chain([program])
-    });
-
-    built_accounts.chain(tail.iter().copied()).try_for_each(|meta| accounts.position(&meta).map(drop))?;
-
-    let step = StepView {
-        intent: args.intent,
-        outputs: args.outputs,
-        bumps: args.bumps,
-        builder_bumps: args.builder_bumps,
-        rent_cap,
-        accounts: &positions,
-        chain_len: AccountCount::of_len(chain_len).ok_or_else(|| missing("short chain"))?,
-        supplied: &[],
-        nested: args.nested.bytes,
-    };
-
-    execute_plan([fee_payer, rent_payer], step, accounts.0)
-}
-
-/// `execute` of one step, with the fee payer and the rent payer of `payers`.
-fn execute_plan(
-    payers: [intents_spec::Address; 2],
-    step: StepView<'_>,
-    remaining: Vec<AccountMeta>,
-) -> Result<Plan, Failure> {
-    let writer = ExecuteArgsWriter {
-        steps: vec![step],
-        expires_at: u64::MAX,
-        issued_at: 0,
-        principal: None,
-        relay_fee: None,
-        guards: Vec::new(),
-        labels: None,
-    };
-    let data = writer.instruction_data().map_err(|error| failure(format!("{error:?}")))?;
-    let [fee_payer, rent_payer] = payers;
-    let fixed = [
-        AccountMeta { address: fee_payer, role: AccountRole::WritableSigner },
-        AccountMeta { address: rent_payer, role: AccountRole::Readonly },
-        AccountMeta { address: spec_address(&system_program()), role: AccountRole::Readonly },
-    ];
-    let accounts = fixed.into_iter().chain(remaining).collect();
-    let execute = Instruction { program: spec_address(&registry::ID), accounts, data };
-    let budget = intents_planner::Budget { heap_size: 256 * 1024, ..intents_planner::Budget::MAXIMUM };
-    let transaction =
-        intents_planner::Transaction { fee_payer, instructions: vec![execute], budget, priority_fee_lamports: 0 };
-
-    Ok(Plan {
-        message: String::new(),
-        intents: Vec::new(),
-        transaction,
-        signatures: Vec::new(),
-        units_consumed: 0,
-        units_by_instruction: Vec::new(),
-        frozen: None,
-    })
+    step.map(|step| step.rent_cap).map_err(|error| failure(format!("{error:?}")))
 }
 
 /// The length of the `BuiltV1` at the start of `data`: the one prefix that parses whole.
@@ -172,14 +55,13 @@ fn result_rent(svm: &LiteSVM) -> u64 {
 /// `execute`. Its build is larger than return data.
 fn hooked_send(token: &Token2022, index: u64) -> Result<Plan, Failure> {
     let options = ProposalOptions::at(index);
-    let plan = TokenSend::token_2022(token.mint).propose(&token.setup, &token.member.pubkey(), options)?;
 
-    execute_of(&plan, u64::MAX)
+    TokenSend::token_2022(token.mint).propose(&token.setup, &token.member.pubkey(), options)
 }
 
-/// The keypair member's proposal of a SOL transfer through `execute`.
+/// The keypair member's proposal of a SOL transfer through `execute`, with `rent_cap` in its step.
 fn transfer_proposal(setup: &Setup, member: &Address, rent_cap: u64) -> Result<Plan, Failure> {
-    execute_of(&propose_plan(setup, member)?, rent_cap)
+    with_steps(&propose_plan(setup, member)?, |step| StepView { rent_cap, ..step })
 }
 
 /// The registry funds only the shortfall of the result account, so lamports that it already holds
@@ -235,8 +117,8 @@ fn a_result_account_that_the_builder_does_not_own_fails() {
         rent_epoch: 0,
     };
 
+    let plan = propose_plan(&setup, &member.pubkey()).unwrap();
     setup.svm.set_account(result_address(&member.pubkey()), foreign).unwrap();
-    let plan = transfer_proposal(&setup, &member.pubkey(), u64::MAX).unwrap();
 
     let failed = send_plan(&mut setup.svm, &plan, &[&member]).unwrap_err();
 
@@ -244,16 +126,17 @@ fn a_result_account_that_the_builder_does_not_own_fails() {
     assert_eq!(proposal_status(&setup, NEXT_INDEX), None);
 }
 
-/// The planner's cap covers the proposal's own accounts. The step needs the top-up on top of it.
+/// The planner's cap covers the proposal's own accounts and the top-up. A cap without the top-up
+/// fails.
 #[test]
 fn the_top_up_counts_against_the_step_rent_cap() {
     let (mut setup, member) = keypair_setup(INITIATE | VOTE).unwrap();
     let planned = planned_rent_cap(&propose_plan(&setup, &member.pubkey()).unwrap()).unwrap();
-    let plan = transfer_proposal(&setup, &member.pubkey(), planned).unwrap();
+    let plan = transfer_proposal(&setup, &member.pubkey(), planned - result_rent(&setup.svm)).unwrap();
     let failed = send_plan(&mut setup.svm, &plan, &[&member]).unwrap_err();
     assert!(failed.is(RegistryError::RentCapExceeded), "{failed}");
 
-    let plan = transfer_proposal(&setup, &member.pubkey(), planned + result_rent(&setup.svm)).unwrap();
+    let plan = propose_plan(&setup, &member.pubkey()).unwrap();
     send_plan(&mut setup.svm, &plan, &[&member]).unwrap();
 
     assert_eq!(proposal_status(&setup, NEXT_INDEX), Some(ACTIVE));

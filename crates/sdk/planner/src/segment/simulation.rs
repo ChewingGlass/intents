@@ -2,7 +2,7 @@ use intents_engine::{Chain, Rent, RENT_SYSVAR};
 use intents_spec::Address;
 
 use crate::builder_pins::{self, PinAccounts};
-use crate::execute::{scope_reads, GuardInputs, PLACEHOLDER_RENT_CAP};
+use crate::execute::{scope_reads, GuardInputs, ResultTopUp, PLACEHOLDER_RENT_CAP};
 use crate::labels::{book_names, planned_labels};
 use crate::output_intent::{OutputIntentPlanner, OutputIntentStep};
 use crate::plan::{message_part, signatures, signer_inputs, Built};
@@ -101,6 +101,9 @@ impl<'a> SegmentPlanner<'a> {
 
         let fee_payer = *self.recipe.payers().fee;
         let segment = Transaction::unbudgeted(fee_payer, built.instructions.clone());
+        let rent = earlier.chain.account(&RENT_SYSVAR).ok_or(PlanError::Unresolved)?;
+        let rent = Rent::from_sysvar(rent.data)?;
+        let result = ResultTopUp::of(&self.recipe, earlier.chain, &rent)?.filter(|_| self.form == SegmentForm::Execute);
         let observe = segment.changeable_after(earlier.instructions);
         let intents: Vec<String> =
             built.output_intents.iter().map(|output_intent| output_intent.message.clone()).collect();
@@ -155,14 +158,14 @@ impl<'a> SegmentPlanner<'a> {
             GuardInputs { recipe: &self.recipe, built: &built, observed: &observe, before: &before }.check()?;
         }
 
-        let step = StepPart { built: &built, program_data: &program_data, signer_inputs: &signer_inputs };
+        let step = StepPart { built: &built, program_data: &program_data, signer_inputs: &signer_inputs, result };
         let simulation = self.checks_simulation(step, earlier, observe.clone())?;
 
         let labels = planned_labels(self.labels.as_ref(), &book, &message.text());
         let message_accounts = message_accounts.into_iter().chain(labels.as_ref().map(|labels| labels.book)).collect();
-        let rent = earlier.chain.account(&RENT_SYSVAR).ok_or(PlanError::Unresolved)?;
         let checking = Checking {
-            rent: Rent::from_sysvar(rent.data)?,
+            rent,
+            result,
             estimated_fee: simulation.transaction.fee(),
             earlier_fee: earlier.fee,
             built,

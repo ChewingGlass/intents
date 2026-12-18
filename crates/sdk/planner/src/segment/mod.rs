@@ -148,6 +148,7 @@ struct Checking {
     program_data: Vec<Address>,
     /// The cluster's rent, which bounds what a payer funds.
     rent: Rent,
+    result: Option<crate::execute::ResultTopUp>,
     earlier_fee: u64,
     /// The fee of the transaction up to this segment, for a simulation that reports none.
     estimated_fee: u64,

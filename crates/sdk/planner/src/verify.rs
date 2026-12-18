@@ -100,6 +100,8 @@ pub(crate) struct Verification<'v, 'a> {
     funder_slots: Vec<FunderSlot<'a>>,
     account_kinds: Vec<DeclaredKind<'a>>,
     rent: Rent,
+    /// The lamports that `execute` moves from the rent payer to the builder's result account.
+    result_top_up: u64,
 }
 
 /// The instructions where a payer funds new accounts.
@@ -131,7 +133,13 @@ impl<'v, 'a> Verification<'v, 'a> {
             funder_slots,
             account_kinds,
             rent,
+            result_top_up: 0,
         })
+    }
+
+    /// The rent payer also funds this top-up of the builder's result account.
+    pub(crate) fn with_result_top_up(self, lamports: u64) -> Self {
+        Self { result_top_up: lamports, ..self }
     }
 
     /// `guarantees` holds the message of each postcondition, in the order of `conditions`, for the
@@ -423,7 +431,8 @@ impl<'v, 'a> Verification<'v, 'a> {
     /// in a funder slot. Each is the rise in the rent-exempt minimum, or the lamports that the account
     /// gained when they are fewer. Lamports above that minimum are a transfer, not rent, except up to
     /// the prefund that the slots of the payer's instructions declare. A payer in no funder slot funds
-    /// nothing, unless it is a signer input, so another account's rent credits no payer (F33).
+    /// nothing, unless it is a signer input, so another account's rent credits no payer (F33). The
+    /// top-up of a result account counts too.
     fn funded_rent(&self) -> u64 {
         let funding = self.payer_funding();
         let in_any = |instructions: &[&Instruction], address: &Address| {
@@ -442,7 +451,7 @@ impl<'v, 'a> Verification<'v, 'a> {
             .map(|snapshot| snapshot.prefunded(&self.rent))
             .fold(0u64, u64::saturating_add);
 
-        minimums.saturating_add(prefunded.min(funding.prefund_lamports))
+        minimums.saturating_add(prefunded.min(funding.prefund_lamports)).saturating_add(self.result_top_up)
     }
 
     /// The instructions that name a payer in a funder slot, and of those, the ones whose slot
