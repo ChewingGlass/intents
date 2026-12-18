@@ -27,8 +27,10 @@ import {
 /// The message account of `Verify` before `submit` binds it (`MESSAGE_PLACEHOLDER` in `check-call`).
 const MESSAGE_PLACEHOLDER = base58(new Uint8Array(32).fill(255));
 const MESSAGE_ACCOUNT = 1;
-const ENVELOPE_LENGTH_START = 9;
-const ENVELOPE_LENGTH_END = 11;
+/// The `VerifyRequestV2` head: the envelope length at bytes 2..4, and the envelope at byte 8.
+const ENVELOPE_LENGTH_START = 2;
+const ENVELOPE_LENGTH_END = 4;
+const ENVELOPE_START = 8;
 const MAX_ENVELOPE_BYTES = 0xffff;
 
 export class VectorSubmitRefused extends Error {
@@ -118,12 +120,12 @@ const bindingTo =
   (account: DecodedAccount): DecodedAccount =>
     account.address === MESSAGE_PLACEHOLDER ? { ...account, address: boundMessage } : account;
 
-/// The prepared `Verify` data with the envelope at its length field, and the owner's signature at
-/// its end unless the signature buffer holds it. `signed_text.rs` in `check-call` writes it so.
+/// The prepared `Verify` data with the envelope after its head, and the owner's signature at its
+/// end unless the signature buffer holds it. `signed_text.rs` in `check-call` writes it so.
 function signedData(verify: DecodedInstruction, request: VectorSubmitRequest): Uint8Array {
   const { data } = verify;
   const emptyEnvelope = data.slice(ENVELOPE_LENGTH_START, ENVELOPE_LENGTH_END);
-  if (emptyEnvelope.length !== 2 || emptyEnvelope.some((byte) => byte !== 0))
+  if (data.length < ENVELOPE_START || emptyEnvelope.some((byte) => byte !== 0))
     throw new VectorSubmitRefused("the prepared Verify has no empty envelope");
 
   if (request.envelope.length > MAX_ENVELOPE_BYTES)
@@ -138,8 +140,9 @@ function signedData(verify: DecodedInstruction, request: VectorSubmitRequest): U
   return concat([
     data.slice(0, ENVELOPE_LENGTH_START),
     length,
+    data.slice(ENVELOPE_LENGTH_END, ENVELOPE_START),
     request.envelope,
-    data.slice(ENVELOPE_LENGTH_END),
+    data.slice(ENVELOPE_START),
     buffered ? new Uint8Array() : request.signature,
   ]);
 }

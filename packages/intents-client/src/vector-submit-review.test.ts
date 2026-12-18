@@ -26,8 +26,10 @@ const SYSVAR = "Sysvar1nstructions1111111111111111111111111";
 const SYSTEM = "11111111111111111111111111111111";
 const SIGNATURE = new Uint8Array(64).fill(6);
 const ENVELOPE = Uint8Array.from([255, 115, 111, 108]);
-const VERIFY_HEAD = [0, 1, 2, 3, 4, 5, 6, 7, 8];
-const INVOCATION = [21, 22, 23];
+const TEXT = [21, 22, 23];
+
+/// Vector's `Verify` tag and an `Execute` head: the envelope length, the text length, two zeros.
+const verifyHead = (envelopeLength: number) => [0, 1, envelopeLength, 0, TEXT.length, 0, 0, 0];
 
 let verifier: Verifier;
 
@@ -73,7 +75,7 @@ function passthrough(recipient = RECIPIENT, lamports = 5): DecodedInstruction {
 }
 
 const preparedVerify = (extra: string[] = []) =>
-  verify(PLACEHOLDER, [...VERIFY_HEAD, 0, 0, ...INVOCATION], extra);
+  verify(PLACEHOLDER, [...verifyHead(0), ...TEXT], extra);
 
 /// The Verify that `submit` builds: the bound message account, the envelope and the signature.
 const signedVerify = (
@@ -83,7 +85,7 @@ const signedVerify = (
 ) =>
   verify(
     BOUND_MESSAGE,
-    [...VERIFY_HEAD, envelope.length, 0, ...envelope, ...INVOCATION, ...signature],
+    [...verifyHead(envelope.length), ...envelope, ...TEXT, ...signature],
     extra
   );
 
@@ -206,6 +208,13 @@ describe("reviewVectorSubmit refuses", () => {
       },
       /instruction 1/
     );
+  });
+
+  it("a prepared Verify whose head already holds an envelope", () => {
+    const enveloped = verify(PLACEHOLDER, [...verifyHead(1), 0, ...TEXT]);
+    const prepared = v1Message([enveloped, advance, passthrough()], { payer: OWNER });
+
+    refuses({ ...request(honest()), prepared }, /no empty envelope/);
   });
 
   it("a priority fee, and bytes that are no v1 message", () => {

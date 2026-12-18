@@ -180,9 +180,14 @@ async function setupsBeforeVerify(
     typeof targetScope === "string" ? current.address === targetScope : current.kind === "own";
   if (migrate === undefined || staying) return [[]];
 
+  // The service registers the wallet with the first guard of a shared scope only.
   const target: CreateScope =
     typeof targetScope === "string"
-      ? { kind: "shared", address: targetScope, guard: (await readScope(targetScope)).guard }
+      ? {
+          kind: "shared",
+          address: targetScope,
+          guard: (await readScope(targetScope)).guards[0] ?? null,
+        }
       : { kind: "own" };
   const payer = session.postQuantum?.payer.address ?? session.owner.address;
 

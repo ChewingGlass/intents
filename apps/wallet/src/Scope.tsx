@@ -1,3 +1,4 @@
+import type { GuardTarget } from "@intents/client/vector-create-review";
 import { RiAlertFill } from "@remixicon/react";
 import { Address } from "@solana/ui/address";
 import { Alert } from "@solana/ui/alert";
@@ -44,9 +45,10 @@ import { RefreshButton, RefreshedChanges, useValidity, ValidityNote } from "./Va
 
 const LOCKS: readonly ScopeLock[] = ["editable", "narrowOnly", "frozen"];
 
-/// The account's scope: the rules that its intents must match, the lock on changing them, and the
-/// guard. Each action is one text that the owner reviews and signs. The authority of an own scope is
-/// the bunker, so the owner edits it. A shared scope belongs to its authority.
+/// The account's scope: the rules that its intents must match, the lock on changing them, the
+/// guards and the scope that it follows. Each action is one text that the owner reviews and signs.
+/// The authority of an own scope is the bunker, so the owner edits it. A shared scope belongs to
+/// its authority.
 export function ScopePage(props: {
   onLanded: (landed: Landed) => void;
   onOpened: (session: Session) => void;
@@ -100,7 +102,7 @@ function CurrentScope(props: { scope: ScopeView }) {
           {session.wallet.scope.kind === "own" ? "Own scope" : "Shared scope"}
         </Badge>
         <Badge tone="neutral">{SCOPE_LOCK_LABEL[scope.lock]}</Badge>
-        {scope.guard !== null && <Badge tone="info">Guarded</Badge>}
+        {scope.guards.length > 0 && <Badge tone="info">Guarded</Badge>}
       </div>
       <Card.Description className="wrap-anywhere">
         Scope <Address value={scope.address} />. Governed by{" "}
@@ -129,13 +131,25 @@ function CurrentScope(props: { scope: ScopeView }) {
           ))}
         </List.Root>
       )}
-      {scope.guard !== null && (
+      {scope.follows !== null && (
         <Card.Description className="wrap-anywhere">
-          Guard <Address value={scope.guard.program} /> with its config{" "}
-          <Address value={scope.guard.config} />.
+          Follows <Address value={scope.follows} />. The registry enforces the rules, limits and
+          guards of that scope instead of these.
         </Card.Description>
       )}
-      {scope.guard !== null && <GuardCoverage rules={scope.rules.map(({ rule }) => rule)} />}
+      {scope.guards.length > 0 && (
+        <List.Root aria-label="Scope guards">
+          {scope.guards.map((guard) => (
+            <List.Item key={guard.program}>
+              <span className="min-w-0 flex-1 wrap-anywhere type-body-sm">
+                Guard <Address value={guard.program} /> with its config{" "}
+                <Address value={guard.config} />.
+              </span>
+            </List.Item>
+          ))}
+        </List.Root>
+      )}
+      {scope.guards.length > 0 && <GuardCoverage rules={scope.rules.map(({ rule }) => rule)} />}
     </Card.Root>
   );
 }
@@ -267,7 +281,7 @@ function Review(props: {
   );
 }
 
-/// The edits of the form, as one flow. Another account governs a shared scope, so the form is
+/// The edits of the form, as one text. Another account governs a shared scope, so the form is
 /// disabled and names the authority.
 function EditScope(props: { scope: ScopeView; onLanded: (landed: Landed) => void }) {
   const { scope } = props;
@@ -355,7 +369,8 @@ function EditScope(props: { scope: ScopeView; onLanded: (landed: Landed) => void
             <Field.Description>Empty keeps {scope.maximumAge} seconds.</Field.Description>
           )}
         </Field.Root>
-        <GuardFields draft={draft} guarded={scope.guard !== null} change={change} />
+        <GuardFields draft={draft} guards={scope.guards} change={change} />
+        <FollowFields draft={draft} follows={scope.follows} change={change} />
         <Field.Root>
           <Field.Label>New authority</Field.Label>
           <Input
@@ -391,21 +406,73 @@ function EditScope(props: { scope: ScopeView; onLanded: (landed: Landed) => void
   );
 }
 
+/// The guards of the scope, each one with a toggle that removes it, and the addresses of a guard
+/// to add.
 function GuardFields(props: {
   draft: ScopeDraft;
-  guarded: boolean;
+  guards: readonly GuardTarget[];
+  change: (next: Partial<ScopeDraft>) => void;
+}) {
+  const { draft, change } = props;
+  const toggle = (program: string) =>
+    change({
+      removeGuards: draft.removeGuards.includes(program)
+        ? draft.removeGuards.filter((entry) => entry !== program)
+        : [...draft.removeGuards, program],
+    });
+
+  return (
+    <Field.Root>
+      <Field.Label>Guards</Field.Label>
+      {props.guards.length > 0 && (
+        <div className="flex flex-wrap gap-2xs">
+          {props.guards.map(({ program }) => (
+            <Button
+              key={program}
+              size="xs"
+              variant={draft.removeGuards.includes(program) ? "primary" : "secondary"}
+              aria-pressed={draft.removeGuards.includes(program)}
+              aria-label={`Remove the guard ${program}`}
+              onClick={() => toggle(program)}
+            >
+              Remove the guard {program}
+            </Button>
+          ))}
+        </div>
+      )}
+      <Input
+        id="guard-program"
+        value={draft.guardProgram}
+        placeholder="Program of a guard to add"
+        onChange={(e) => change({ guardProgram: e.target.value })}
+      />
+      <Input
+        id="guard-config"
+        value={draft.guardConfig}
+        placeholder="Config of the guard to add"
+        onChange={(e) => change({ guardConfig: e.target.value })}
+      />
+      <Field.Description>Empty adds no guard. A scope holds at most four guards.</Field.Description>
+    </Field.Root>
+  );
+}
+
+/// The scope that this scope follows. The registry then enforces that scope's settings.
+function FollowFields(props: {
+  draft: ScopeDraft;
+  follows: string | null;
   change: (next: Partial<ScopeDraft>) => void;
 }) {
   const { draft, change } = props;
 
   return (
     <Field.Root>
-      <Field.Label>Guard</Field.Label>
+      <Field.Label>Followed scope</Field.Label>
       <RadioGroup
-        value={draft.guard}
-        aria-label="Guard"
+        value={draft.follows}
+        aria-label="Followed scope"
         onValueChange={(next) =>
-          change({ guard: next === "clear" || next === "set" ? next : "keep" })
+          change({ follows: next === "stop" || next === "set" ? next : "keep" })
         }
       >
         <Field.Item>
@@ -414,36 +481,28 @@ function GuardFields(props: {
           </Radio.Root>
           <Field.Label>Keep</Field.Label>
         </Field.Item>
-        {props.guarded && (
+        {props.follows !== null && (
           <Field.Item>
-            <Radio.Root value="clear">
+            <Radio.Root value="stop">
               <Radio.Indicator />
             </Radio.Root>
-            <Field.Label>Remove the guard</Field.Label>
+            <Field.Label>Stop following</Field.Label>
           </Field.Item>
         )}
         <Field.Item>
           <Radio.Root value="set">
             <Radio.Indicator />
           </Radio.Root>
-          <Field.Label>Set a guard</Field.Label>
+          <Field.Label>Follow a scope</Field.Label>
         </Field.Item>
       </RadioGroup>
-      {draft.guard === "set" && (
-        <>
-          <Input
-            id="guard-program"
-            value={draft.guardProgram}
-            placeholder="Guard program address"
-            onChange={(e) => change({ guardProgram: e.target.value })}
-          />
-          <Input
-            id="guard-config"
-            value={draft.guardConfig}
-            placeholder="Guard config address"
-            onChange={(e) => change({ guardConfig: e.target.value })}
-          />
-        </>
+      {draft.follows === "set" && (
+        <Input
+          id="followed-scope"
+          value={draft.followedScope}
+          placeholder="Address of the scope to follow"
+          onChange={(e) => change({ followedScope: e.target.value })}
+        />
       )}
     </Field.Root>
   );

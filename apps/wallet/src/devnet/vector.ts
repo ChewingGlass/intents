@@ -261,9 +261,12 @@ export async function createWallet(
   if (messages.length === 0)
     throw new Error("The service returned no message that opens the wallet.");
 
+  // The service registers a wallet of a shared scope with the scope's first guard only.
   const own = await reviewVectorCreate({
     scope:
-      scope.kind === "own" ? scope : { ...scope, guard: (await readScope(scope.address)).guard },
+      scope.kind === "own"
+        ? scope
+        : { ...scope, guard: (await readScope(scope.address)).guards[0] ?? null },
     owner: ownerOf(route),
     index,
     payer,
@@ -351,7 +354,7 @@ export interface PrepareRequest {
   owner: string;
   /// The key that pays when the owner sends the transaction. Default: the owner.
   feePayer?: string;
-  /// One intent, or the intents of one flow that the owner signs once.
+  /// One intent, or several intents that the owner signs as one text.
   intents: readonly unknown[];
   /// Kora sends the transaction and the vault pays its fee. Without it, the owner pays.
   relay: boolean;

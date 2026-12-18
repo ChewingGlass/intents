@@ -1,12 +1,16 @@
 // The owner's cancel of every text that has not run. It moves the Vector account's main nonce. Each
 // lane's text hashes the main nonce, so no text that the owner signed before the cancel can run. Kora
-// sends the cancel and the vault pays the relay fee, which the text states. The verifier admits that
-// only under an editable own scope with no guard while it runs. Otherwise the service refuses, and
-// the owner's wallet sends an unpaid cancel and pays. The page reads the transaction and refuses
-// any payment other than the relay fee that the text states.
+// sends the cancel, and the vault pays the relay fee, which the text states, through a registry
+// `execute` with no step. When the service refuses the relay, the owner's wallet sends an unpaid
+// cancel and pays. The page reads the transaction and refuses any payment other than the relay fee
+// that the text states.
 
 import { base58, fromBase64 } from "@intents/client/encoding";
-import { VectorCancelRefused } from "@intents/client/vector-cancel-review";
+import {
+  type CancelRelayFee,
+  relayLine,
+  VectorCancelRefused,
+} from "@intents/client/vector-cancel-review";
 import { z } from "zod";
 
 import { CLUSTER } from "@/devnet/config";
@@ -43,37 +47,17 @@ const Prepared = z.object({
   lane: z.string().nullable(),
 });
 
-/// The relay fee that a cancel pays from the vault, which the service chose.
-export interface RelayFee {
-  lamports: bigint;
-  recipient: string;
-}
-
-const LAMPORTS_PER_SOL = 1_000_000_000n;
-const SOL_DECIMALS = 9;
-
-/// An amount of SOL as the text renders it: the whole part, then the fraction without trailing zeros.
-function solText(lamports: bigint): string {
-  const fraction = (lamports % LAMPORTS_PER_SOL)
-    .toString()
-    .padStart(SOL_DECIMALS, "0")
-    .replace(/0+$/, "");
-  const whole = (lamports / LAMPORTS_PER_SOL).toString();
-
-  return fraction === "" ? whole : `${whole}.${fraction}`;
-}
-
 /// The text that the verifier checks for a cancel, as `vector_cancel_message` renders it. A relayed
 /// cancel has the `Relay:` line before the network.
 export function cancelText(
   cluster: string,
   nonce: Uint8Array,
   lane: string | null = null,
-  relay: RelayFee | null = null
+  relay: CancelRelayFee | null = null
 ): string {
   const line =
     lane === null ? "cancel every unsent text" : `cancel every unsent text in lane ${lane}`;
-  const fee = relay === null ? "" : `\nRelay: ${solText(relay.lamports)} SOL to ${relay.recipient}`;
+  const fee = relay === null ? "" : `\n${relayLine(relay)}`;
 
   return `${line}${fee}\nNetwork: ${NETWORK_NAMES[cluster] ?? cluster}\nNonce: ${base58(nonce)}`;
 }

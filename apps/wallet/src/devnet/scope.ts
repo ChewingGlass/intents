@@ -3,6 +3,7 @@
 // creator chose.
 
 import { base58, fromBase64 } from "@intents/client/encoding";
+import type { GuardTarget } from "@intents/client/vector-create-review";
 import { useQuery } from "@tanstack/react-query";
 
 import { dataView } from "@/devnet/bytes";
@@ -14,8 +15,11 @@ const DISCRIMINATOR = [212, 27, 141, 63, 221, 164, 102, 214];
 const ACCOUNT_PREFIX = 8;
 const HEADER_LENGTH = 382;
 const ENTRY_COUNT_OFFSET = ACCOUNT_PREFIX + 74;
+const FOLLOWS_OFFSET = ACCOUNT_PREFIX + 78;
 const GUARD_COUNT_OFFSET = ACCOUNT_PREFIX + 111;
-const FIRST_GUARD_OFFSET = ACCOUNT_PREFIX + 118;
+const GUARDS_OFFSET = ACCOUNT_PREFIX + 118;
+const GUARD_LENGTH = 64;
+const MAX_GUARDS = 4;
 export const ENTRY_LENGTH = 400;
 const RULE_OFFSET = 32;
 const RULE_LENGTH_OFFSET = 126;
@@ -57,7 +61,9 @@ export interface ScopeView {
   authority: string;
   /// How long a signed text stays valid, in seconds, at most.
   maximumAge: number;
-  guard: { program: string; config: string } | null;
+  /// The scope whose settings the registry enforces instead of this one, or `null`.
+  follows: string | null;
+  guards: GuardTarget[];
   rules: ScopeRule[];
 }
 
@@ -66,28 +72,36 @@ function malformed(): never {
 }
 
 /// The scope account at `address`, as the registry lays it out: an 8-byte discriminator, a 374-byte
-/// header, then 400-byte entries. `guard` is the first guard of the list.
+/// header, then 400-byte entries.
 export function parseScope(address: string, bytes: Uint8Array): ScopeView {
   const view = dataView(bytes);
   const entryCount = bytes.length < HEADER_LENGTH ? 0 : view.getUint16(ENTRY_COUNT_OFFSET, true);
   const lock = LOCKS[bytes[ACCOUNT_PREFIX + 1] ?? LOCKS.length];
+  const guardCount = bytes[GUARD_COUNT_OFFSET] ?? 0;
   if (
     lock === undefined ||
+    guardCount > MAX_GUARDS ||
     !DISCRIMINATOR.every((byte, index) => bytes[index] === byte) ||
     bytes.length !== HEADER_LENGTH + entryCount * ENTRY_LENGTH
   )
     return malformed();
 
-  const guardProgram = bytes.subarray(FIRST_GUARD_OFFSET, FIRST_GUARD_OFFSET + WORD);
-  const guardConfig = bytes.subarray(FIRST_GUARD_OFFSET + WORD, FIRST_GUARD_OFFSET + 2 * WORD);
-  const noGuard = bytes[GUARD_COUNT_OFFSET] === 0;
+  const follows = bytes.subarray(FOLLOWS_OFFSET, FOLLOWS_OFFSET + WORD);
 
   return {
     address,
     lock,
     authority: base58(bytes.subarray(ACCOUNT_PREFIX + 38, ACCOUNT_PREFIX + 70)),
     maximumAge: view.getUint32(ACCOUNT_PREFIX + 70, true),
-    guard: noGuard ? null : { program: base58(guardProgram), config: base58(guardConfig) },
+    follows: follows.every((byte) => byte === 0) ? null : base58(follows),
+    guards: Array.from({ length: guardCount }, (_, slot) => {
+      const at = GUARDS_OFFSET + slot * GUARD_LENGTH;
+
+      return {
+        program: base58(bytes.subarray(at, at + WORD)),
+        config: base58(bytes.subarray(at + WORD, at + 2 * WORD)),
+      };
+    }),
     rules: Array.from({ length: entryCount }, (_, index) => {
       const start = HEADER_LENGTH + index * ENTRY_LENGTH;
       const length = bytes[start + RULE_LENGTH_OFFSET];

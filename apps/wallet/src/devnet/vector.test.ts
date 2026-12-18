@@ -56,7 +56,7 @@ vi.mock("@/devnet/verifier", async () => {
 });
 
 vi.mock("@/devnet/scope", () => ({
-  readScope: async () => ({ guard: null }),
+  readScope: async () => ({ guards: [] }),
 }));
 
 vi.mock("@/devnet/service-http", () => ({

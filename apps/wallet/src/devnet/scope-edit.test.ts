@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   actionIntents,
+  type CurrentScope,
   composedEdits,
   draftEdits,
   EMPTY_DRAFT,
@@ -25,7 +26,12 @@ const session = {
   },
 } as unknown as Session;
 
-const current = { lock: "editable" as const, maximumAge: 300, guard: { program: "Old" } };
+const current: CurrentScope = {
+  lock: "editable",
+  maximumAge: 300,
+  follows: null,
+  guards: [{ program: "Old" }],
+};
 
 describe("a flow of scope edits", () => {
   it("joins the entries of like edits and orders the flow so the authority changes last", () => {
@@ -43,6 +49,18 @@ describe("a flow of scope edits", () => {
       { kind: "narrow", remove: ["org:a", "org:c"] },
       { kind: "setLock", lock: "frozen" },
       { kind: "setAuthority", authority: OWNER },
+    ]);
+  });
+
+  it("keeps one edit for each guard program, the last one", () => {
+    const guard = (program: string, config: string): ScopeEdit => ({
+      kind: "addGuard",
+      guard: { program, config },
+    });
+
+    expect(composedEdits([guard("A", "1"), guard("B", "2"), guard("A", "3")])).toEqual([
+      guard("B", "2"),
+      guard("A", "3"),
     ]);
   });
 
@@ -81,9 +99,11 @@ describe("a form of scope edits", () => {
         remove: ["org:old"],
         lock: "narrowOnly",
         seconds: "120",
-        guard: "set",
+        removeGuards: ["Old"],
         guardProgram: "Prog",
         guardConfig: "Conf",
+        follows: "set",
+        followedScope: "Followed",
       },
       current
     );
@@ -91,6 +111,7 @@ describe("a form of scope edits", () => {
     expect(edits.map(({ kind }) => kind)).toEqual([
       "widen",
       "setMaxMessageAge",
+      "follow",
       "removeGuard",
       "addGuard",
       "narrow",
@@ -98,31 +119,55 @@ describe("a form of scope edits", () => {
     ]);
   });
 
-  it("removes the current guard before it adds a new one, and adds only to an unguarded scope", () => {
-    const set = {
-      ...EMPTY_DRAFT,
-      guard: "set" as const,
-      guardProgram: "Prog",
-      guardConfig: "Conf",
-    };
+  it("removes the marked guards before it adds one, and keeps the other guards", () => {
+    const guarded = { ...current, guards: [{ program: "Old" }, { program: "Kept" }] };
+    const add = { ...EMPTY_DRAFT, guardProgram: "Prog", guardConfig: "Conf" };
 
-    expect(draftEdits(set, current).edits).toEqual([
+    expect(draftEdits({ ...add, removeGuards: ["Old"] }, guarded).edits).toEqual([
       { kind: "removeGuard", program: "Old" },
       { kind: "addGuard", guard: { program: "Prog", config: "Conf" } },
     ]);
-    expect(draftEdits(set, { ...current, guard: null }).edits).toEqual([
+    expect(draftEdits(add, { ...current, guards: [] }).edits).toEqual([
       { kind: "addGuard", guard: { program: "Prog", config: "Conf" } },
     ]);
-    expect(draftEdits({ ...EMPTY_DRAFT, guard: "clear" }, current).edits).toEqual([
+    expect(draftEdits({ ...EMPTY_DRAFT, removeGuards: ["Old", "Gone"] }, guarded).edits).toEqual([
       { kind: "removeGuard", program: "Old" },
     ]);
   });
 
+  it("follows a scope, stops following it, and states no edit for the same scope", () => {
+    const following = { ...current, follows: "Followed" };
+    const follow = (followedScope: string) => ({
+      ...EMPTY_DRAFT,
+      follows: "set" as const,
+      followedScope,
+    });
+
+    expect(draftEdits(follow("Followed"), current).edits).toEqual([
+      { kind: "follow", follows: "Followed" },
+    ]);
+    expect(draftEdits(follow("Followed"), following).edits).toEqual([]);
+    expect(draftEdits({ ...EMPTY_DRAFT, follows: "stop" }, following).edits).toEqual([
+      { kind: "follow", follows: null },
+    ]);
+    expect(draftEdits({ ...EMPTY_DRAFT, follows: "stop" }, current).edits).toEqual([]);
+  });
+
   it("refuses an age that is not a whole number and a guard without both addresses", () => {
     expect(draftEdits({ ...EMPTY_DRAFT, seconds: "1.5" }, current).problem).toContain("seconds");
-    expect(
-      draftEdits({ ...EMPTY_DRAFT, guard: "set", guardProgram: "Prog" }, current).problem
-    ).toContain("guard");
+    expect(draftEdits({ ...EMPTY_DRAFT, guardProgram: "Prog" }, current).problem).toContain(
+      "guard"
+    );
+  });
+
+  it("refuses a guard that the scope has, a fifth guard and a follow without a scope", () => {
+    const full = { ...current, guards: ["A", "B", "C", "D"].map((program) => ({ program })) };
+    const add = (guardProgram: string) => ({ ...EMPTY_DRAFT, guardProgram, guardConfig: "Conf" });
+
+    expect(draftEdits(add("Old"), current).problem).toContain("already has");
+    expect(draftEdits(add("E"), full).problem).toContain("at most 4");
+    expect(draftEdits({ ...add("E"), removeGuards: ["A"] }, full).problem).toBeNull();
+    expect(draftEdits({ ...EMPTY_DRAFT, follows: "set" }, current).problem).toContain("follow");
   });
 });
 
@@ -148,5 +193,9 @@ describe("a lock", () => {
     expect(lockPermits("narrowOnly", widen)).toBe(false);
     expect(lockPermits("frozen", widen)).toBe(false);
     expect(lockPermits("frozen", authority)).toBe(true);
+    expect(lockPermits("narrowOnly", { kind: "follow", follows: "Other" })).toBe(false);
+    expect(
+      lockPermits("narrowOnly", { kind: "addGuard", guard: { program: "P", config: "C" } })
+    ).toBe(true);
   });
 });

@@ -32,20 +32,34 @@ describe("a frozen scope", () => {
     expect(scope.lock).toBe("frozen");
     expect(scope.authority).toBe(base58(new Uint8Array(32)));
     expect(scope.maximumAge).toBe(300);
-    expect(scope.guard).toBeNull();
+    expect(scope.guards).toEqual([]);
+    expect(scope.follows).toBeNull();
     expect(scope.rules.map(({ rule }) => rule)).toEqual(rules);
     expect(lockPermits(scope.lock, { kind: "widen", add: ["org:ore.com"] })).toBe(false);
   });
 
-  it("reads the first guard of the list", () => {
+  it("reads every guard of the list and the scope that it follows", () => {
     const bytes = frozenScopeAccount([]);
-    bytes[8 + 111] = 1;
+    bytes[8 + 111] = 2;
     bytes.fill(3, 8 + 118, 8 + 150);
     bytes.fill(4, 8 + 150, 8 + 182);
+    bytes.fill(5, 8 + 182, 8 + 214);
+    bytes.fill(6, 8 + 214, 8 + 246);
+    bytes.fill(7, 8 + 78, 8 + 110);
+    const address = (byte: number) => base58(new Uint8Array(32).fill(byte));
+    const scope = parseScope("guarded", bytes);
 
-    expect(parseScope("guarded", bytes).guard).toEqual({
-      program: base58(new Uint8Array(32).fill(3)),
-      config: base58(new Uint8Array(32).fill(4)),
-    });
+    expect(scope.guards).toEqual([
+      { program: address(3), config: address(4) },
+      { program: address(5), config: address(6) },
+    ]);
+    expect(scope.follows).toBe(address(7));
+  });
+
+  it("refuses a guard count above the registry's four", () => {
+    const bytes = frozenScopeAccount([]);
+    bytes[8 + 111] = 5;
+
+    expect(() => parseScope("guarded", bytes)).toThrow();
   });
 });
