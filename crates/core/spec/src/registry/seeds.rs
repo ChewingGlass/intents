@@ -29,6 +29,12 @@ pub const END_INTENT: [u8; 8] = [80, 207, 37, 20, 172, 58, 24, 2];
 /// The Anchor discriminator of `execute`.
 pub const EXECUTE: [u8; 8] = [130, 221, 242, 154, 13, 193, 189, 29];
 
+/// The Anchor discriminator of `check_render_v1`.
+pub const CHECK_RENDER_V1: [u8; 8] = [63, 2, 176, 116, 207, 127, 166, 18];
+
+/// The Anchor discriminator of `check_direct_v1`.
+pub const CHECK_DIRECT_V1: [u8; 8] = [39, 123, 146, 141, 218, 98, 39, 186];
+
 /// The seeds of the version account of `id`, before the bump. An intent has no version account.
 pub fn version_seeds(kind: DocumentKind, id: &DocumentIdV1) -> Option<[&[u8]; 6]> {
     let seed = match kind {
@@ -57,5 +63,7 @@ mod tests {
 
         assert_eq!(discriminator("end_intent"), Some(super::END_INTENT.to_vec()));
         assert_eq!(discriminator("execute"), Some(super::EXECUTE.to_vec()));
+        assert_eq!(discriminator("check_render_v1"), Some(super::CHECK_RENDER_V1.to_vec()));
+        assert_eq!(discriminator("check_direct_v1"), Some(super::CHECK_DIRECT_V1.to_vec()));
     }
 }

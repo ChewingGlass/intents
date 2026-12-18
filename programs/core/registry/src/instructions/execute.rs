@@ -1,6 +1,6 @@
 use anchor_lang::prelude::*;
 
-use crate::intent_args::{AccountCount, EncodedNestedIntents};
+use crate::intent_args::{AccountCount, AccountSlot, EncodedNestedIntents, LabelHints};
 use crate::verify;
 
 /// `verify::execute` reads the remaining accounts through each step's `accounts`.
@@ -18,6 +18,24 @@ pub struct ExecuteArgs<'a> {
     pub steps: Vec<StepArgs<'a>>,
     /// The Unix time after which `execute` refuses to run.
     pub expires_at: u64,
+    /// The start of the validity window. Only `check_render` and `check_direct` read it.
+    pub issued_at: u64,
+    /// The account whose governing scope supplies the guards and that pays the relay fee.
+    pub principal: Option<AccountSlot>,
+    /// Lamports from the principal to the fee payer, paid after the after hooks.
+    pub relay_fee: Option<u64>,
+    /// One entry for each guard of the principal's governing scope, in scope order.
+    pub guards: Vec<GuardArgs<'a>>,
+    /// Render-only. `execute` ignores it.
+    pub labels: Option<LabelHints<'a>>,
+}
+
+#[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
+pub struct GuardArgs<'a> {
+    /// The guard's counter in the remaining accounts. The guard program must own it.
+    pub counter: AccountSlot,
+    /// The positions of the accounts that the guard reads after the tracked accounts.
+    pub tail: &'a [u8],
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
@@ -49,4 +67,46 @@ pub fn execute(ctx: &mut Context<Execute>, args: ExecuteArgs<'_>) -> Result<()> 
     let remaining = ctx.remaining_accounts();
 
     verify::execute(&ctx.accounts, &remaining, &args)
+}
+
+#[cfg(test)]
+mod tests {
+    use anchor_lang::{wincode, InstructionData, BORSH_CONFIG};
+    use intents_spec::invocation::execute_args::{self as view, ExecuteArgsView, ExecuteArgsWriter, LabelHintsView};
+    use intents_spec::wire::PodU16;
+
+    use super::*;
+
+    #[test]
+    fn the_execute_view_reads_what_anchor_writes() {
+        let entries = [PodU16::new(3), PodU16::new(4)];
+        let step = view::StepView {
+            intent: b"intent",
+            outputs: b"out",
+            bumps: &[1],
+            builder_bumps: &[2],
+            rent_cap: 5,
+            accounts: &[0, 1, 2],
+            chain_len: view::AccountCount::new(1),
+            supplied: &[],
+            nested: &[0, 0, 0, 0, 2],
+        };
+        let written = ExecuteArgsWriter {
+            steps: alloc::vec![step],
+            expires_at: 6,
+            issued_at: 7,
+            principal: Some(view::AccountSlot::new(8)),
+            relay_fee: Some(9),
+            guards: alloc::vec![view::GuardView { counter: view::AccountSlot::new(10), tail: &[11, 12] }],
+            labels: Some(LabelHintsView { book: intents_spec::Address([13; 32]), entries: &entries }),
+        };
+        let data = written.instruction_data().unwrap();
+        let body = &data[8..];
+        let args: ExecuteArgs<'_> = wincode::config::deserialize_exact(body, BORSH_CONFIG).unwrap();
+        let parsed = ExecuteArgsView::parse(body).unwrap();
+
+        assert_eq!(crate::instruction::Execute { args }.data(), data);
+        assert_eq!(parsed.steps().collect::<core::result::Result<alloc::vec::Vec<_>, _>>().unwrap(), written.steps);
+        assert_eq!(parsed.labels, written.labels);
+    }
 }

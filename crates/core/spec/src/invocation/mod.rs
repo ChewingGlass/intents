@@ -1,11 +1,13 @@
-//! The bytes of a call to a verifier: the arguments of `begin_intent`, the compact invocation that
-//! a Vector verifier expands, and a cursor that reads a program's instruction data in place.
+//! The bytes of a call to the registry: the arguments of `execute` and `begin_intent`, the compact
+//! invocation that a Vector verifier expands, and a cursor that reads a program's instruction data in
+//! place.
 
 mod account_refs;
 mod compact;
 #[cfg(test)]
 mod compact_tests;
 pub mod cursor;
+pub mod execute_args;
 mod passed_span;
 pub mod verify_args;
 

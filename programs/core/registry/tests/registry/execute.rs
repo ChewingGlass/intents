@@ -120,7 +120,15 @@ pub fn execute_plan(
         accounts.position(scope, AccountRole::Readonly)?;
     }
 
-    let args = registry::ExecuteArgs { steps: step_args, expires_at: u64::MAX };
+    let args = registry::ExecuteArgs {
+        steps: step_args,
+        expires_at: u64::MAX,
+        issued_at: 0,
+        principal: None,
+        relay_fee: None,
+        guards: Vec::new(),
+        labels: None,
+    };
     let data = anchor_lang::InstructionData::data(&registry::instruction::Execute { args });
     let fee_payer = spec_address(fee_payer);
     let fixed = [
