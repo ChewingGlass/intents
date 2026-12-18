@@ -234,6 +234,23 @@ pub fn passed_steps(instruction: &crate::Instruction) -> Result<Vec<PassedStep<'
     decode(0, instruction)?.iter().map(passed_step).collect()
 }
 
+/// The instructions that each step of `execute` supplies, over the step's recipe accounts, in the
+/// order of the steps. A step that supplies none has an empty list.
+pub fn supplied_instructions(instruction: &crate::Instruction) -> Result<Vec<Vec<crate::Instruction>>, VerifyError> {
+    decode(0, instruction)?.iter().map(step_supplied).collect()
+}
+
+fn step_supplied(verify: &DecodedVerify<'_>) -> Result<Vec<crate::Instruction>, VerifyError> {
+    if verify.supplied.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let bad = || VerifyError::BadSegment(verify.position);
+    let recipe_accounts = verify.accounts.get(RECIPE_ACCOUNTS..).ok_or_else(bad)?;
+
+    indexed_instructions(verify.supplied, recipe_accounts, bad)
+}
+
 fn passed_step<'a>(verify: &DecodedVerify<'a>) -> Result<PassedStep<'a>, VerifyError> {
     let bad = || VerifyError::BadBeginIntent(verify.position);
     let mut accounts = output_intent_accounts(&verify.accounts, &verify.nested).ok_or_else(bad)?;

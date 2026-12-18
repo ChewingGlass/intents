@@ -35,7 +35,7 @@ pub use address::fresh_address;
 pub use client::Client;
 pub use error::ClientError;
 pub use intents_check_call::set_stated_signers;
-pub use intents_check_call::{check_call, landed, vector};
+pub use intents_check_call::vector;
 pub use intents_message as message;
 pub use intents_message::{MessageError, MessageVersion, WireMessage};
 pub use prepared::{instructions_only, plan_request, prepared, Compiled, Prepared};

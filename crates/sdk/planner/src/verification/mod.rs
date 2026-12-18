@@ -26,7 +26,7 @@ mod transaction;
 
 pub use error::VerifyError;
 pub use landed_call::{render_landed_call, render_review_call, LandedCall, LandedCallStep, RenderedCall};
-pub use message::{passed_steps, PassedOutputIntent, PassedStep};
+pub use message::{passed_steps, supplied_instructions, PassedOutputIntent, PassedStep};
 pub use movement::{MovementDirection, ReviewedMovement};
 pub use transaction::{verify_transaction, verify_transaction_labeled, verify_transaction_labeled_with_fee};
 /// A step's accounts as the verifier reads them: the fee payer, the rent payer, the two indexes,
