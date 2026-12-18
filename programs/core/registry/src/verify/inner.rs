@@ -251,7 +251,7 @@ fn checked_roles(
 
 /// The caller signs each instruction for a PDA, so an account that a built instruction names as a
 /// signer must be in `allowed`. Otherwise a PDA that no postcondition guards could sign.
-fn check_signers(named: &[Meta], allowed: &[SpecAddress]) -> Result<()> {
+pub(super) fn check_signers(named: &[Meta], allowed: &[SpecAddress]) -> Result<()> {
     require!(signers_allowed(named, allowed), RegistryError::UnexpectedSigner);
 
     Ok(())

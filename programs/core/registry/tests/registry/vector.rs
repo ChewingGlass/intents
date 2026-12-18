@@ -34,7 +34,7 @@ pub(crate) mod guard;
 mod host;
 pub(crate) mod mldsa44;
 mod open_bunker;
-mod own_scope;
+pub(crate) mod own_scope;
 mod pause;
 mod relay;
 mod relay_flow;

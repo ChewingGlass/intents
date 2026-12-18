@@ -32,7 +32,7 @@ const MIGRATE_OWN_RECIPE: &str =
 /// The scope defaults that allow only the `scope.widen` implementation.
 const WIDEN_ONLY: [&str; 1] = ["impl:chewing.glass/intents.scope.widen@1.0.1"];
 
-pub(super) fn address(system: &Address) -> Address {
+pub(crate) fn address(system: &Address) -> Address {
     Address::find_program_address(&[SCOPE_SEED, system.as_ref()], &registry::ID).0
 }
 
@@ -41,7 +41,7 @@ fn defaults_address() -> Address {
 }
 
 /// Writes the scope defaults as the registry admin does.
-pub(super) fn set_defaults(svm: &mut LiteSVM, rules: &[&str]) -> Result<(), Failure> {
+pub(crate) fn set_defaults(svm: &mut LiteSVM, rules: &[&str]) -> Result<(), Failure> {
     let admin = registry_admin();
     let args = SetScopeDefaultsArgs {
         maximum_age: MAXIMUM_AGE,
@@ -79,7 +79,7 @@ pub(super) fn create_instruction(payer: &Address, owner: &Address) -> Instructio
 }
 
 /// Creates the own scope of the wallet whose system wallet is `owner`.
-pub(super) fn create(svm: &mut LiteSVM, payer: &Keypair, owner: &Address) -> Result<(), Failure> {
+pub(crate) fn create(svm: &mut LiteSVM, payer: &Keypair, owner: &Address) -> Result<(), Failure> {
     send(svm, &[create_instruction(&payer.pubkey(), owner)], &[payer]).map(|_| ())
 }
 

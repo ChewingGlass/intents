@@ -79,7 +79,7 @@ pub fn end_intent(payer: &AccountView, scratch: &ScratchAccount, passed: &[Accou
     evaluate(assertions, core::iter::once(payer).chain(passed))
 }
 
-fn evaluate<'v>(snapshot: &[u8], views: impl Iterator<Item = &'v AccountView> + Clone) -> Result<()> {
+pub(super) fn evaluate<'v>(snapshot: &[u8], views: impl Iterator<Item = &'v AccountView> + Clone) -> Result<()> {
     let data = views.clone().map(AccountView::try_borrow).collect::<core::result::Result<Vec<Ref<'_, [u8]>>, _>>()?;
     let after: Vec<GuardedAccount<'_>> = views.zip(&data).map(|(view, data)| guarded(view, data)).collect();
 

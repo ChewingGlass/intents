@@ -45,11 +45,12 @@ impl BuilderApproval<'_> {
     }
 }
 
-/// What the builder returned in executed mode: its instructions, and the interface's outputs in
-/// borsh.
+/// What the builder returned in executed mode: its instructions, the interface's outputs in borsh,
+/// and the builder's program.
 pub struct Built {
     pub instructions: BuiltList,
     pub outputs: Vec<u8>,
+    pub builder: intents_spec::Address,
 }
 
 pub enum BuiltList {
@@ -126,7 +127,7 @@ pub(crate) fn call_with<'a>(
     }?;
     recipe.check_bound_outputs(&built.outputs).map_err(|_| RegistryError::WrongOutputs)?;
 
-    Ok(built)
+    Ok(Built { builder: spec_address(&call.program), ..built })
 }
 
 /// The fee payer, unless it signs the intent as a signer input or as the rent payer
@@ -169,7 +170,11 @@ fn listed(built: &BuiltV1<'_>, accounts: &[&AccountView], guarded: &[intents_spe
     };
     let instructions = built.instructions.map(instruction).collect::<Result<_>>()?;
 
-    Ok(Built { instructions: BuiltList::Listed(instructions), outputs: built.outputs.to_vec() })
+    Ok(Built {
+        instructions: BuiltList::Listed(instructions),
+        outputs: built.outputs.to_vec(),
+        builder: Default::default(),
+    })
 }
 
 /// The builder library writes no signer, so a result that names one is not the library's.
@@ -180,7 +185,7 @@ fn hashed(return_data: &[u8]) -> Result<Built> {
     let list =
         BuiltList::Hashed { hash: hashed.fixed.instructions_hash, count: usize::from(hashed.fixed.num_instructions) };
 
-    Ok(Built { instructions: list, outputs: hashed.outputs.to_vec() })
+    Ok(Built { instructions: list, outputs: hashed.outputs.to_vec(), builder: Default::default() })
 }
 
 fn builder_call<'a>(

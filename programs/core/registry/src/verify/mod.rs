@@ -8,6 +8,7 @@
 //! [`span`], and checks each nested intent in [`nested`] and [`stated`].
 
 mod chain;
+mod execute;
 mod guards;
 mod inner;
 mod inner_text;
@@ -38,6 +39,7 @@ use crate::intent_args::AccountCount;
 use crate::state::spec_address;
 use chain::PassedAccounts;
 
+pub use execute::execute;
 pub use guards::end_intent;
 pub use inner::begin_inner_intent;
 pub use nested::UncheckedOutputs;

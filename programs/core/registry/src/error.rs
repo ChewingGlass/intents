@@ -154,4 +154,10 @@ pub enum RegistryError {
     ScopeGuardUnavailable,
     #[msg("The scope's loosening delay has not passed")]
     ScopeChangeNotReady,
+    #[msg("execute holds no step")]
+    NoSteps,
+    #[msg("A step names an account position past the remaining accounts, or fewer than its four documents")]
+    WrongStepAccounts,
+    #[msg("A principal's own scope account is not among the accounts")]
+    ScopeMissing,
 }

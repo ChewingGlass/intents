@@ -1,0 +1,411 @@
+//! `execute` as a client builds it by hand: each step names its accounts by their positions in one
+//! account list. The registry builds each step and runs it by CPI under its postconditions.
+
+use anchor_lang::Address;
+use anchor_v2_testing::litesvm::LiteSVM;
+use anchor_v2_testing::{Keypair, Signer};
+use intents_planner::{AccountMeta, IndexedInstructionsWriter, Instruction, Plan};
+use intents_program_testing::{definitions, prepare, Documents};
+use intents_spec::AccountRole;
+use registry::RegistryError;
+
+use crate::client::system_program;
+use crate::intents::{implementation_accounts, publish_transfer, spec_address, system_transfer, Published};
+use crate::svm::{failure, funded, send_plan, svm, units_consumed, Failure, SOL};
+use crate::token::{associated_token_account, set_mint, set_token_account, token_amount};
+use crate::vector::own_scope;
+
+/// One step as the test states it: its documents, the instructions that its recipe builds, and
+/// whether the step supplies them.
+pub struct TestStep {
+    /// The interface index, the implementation index, then the two versions.
+    pub fixed: [Address; 4],
+    pub documents: Documents,
+    pub built: Vec<Instruction>,
+    pub extra_accounts: Vec<intents_spec::Address>,
+    pub rent_cap: u64,
+    pub supplied: bool,
+}
+
+/// The step's own accounts: the implementation's table, the builder's last round, then every
+/// other address that a built instruction names.
+struct OwnAccounts {
+    addresses: Vec<intents_spec::Address>,
+    supplied: Vec<u8>,
+    bumps: crate::intents::ImplementationAccounts,
+    positions: Vec<u8>,
+}
+
+impl TestStep {
+    fn own(&self, svm: &LiteSVM) -> Result<OwnAccounts, Failure> {
+        let bumps = implementation_accounts(svm, &self.documents)?;
+        let first = bumps.addresses.iter().map(spec_address).chain(self.extra_accounts.iter().copied()).collect();
+        let writer =
+            IndexedInstructionsWriter::new(first, self.built.iter()).map_err(|error| failure(error.to_string()))?;
+        let supplied = if self.supplied { writer.bytes } else { Vec::new() };
+
+        Ok(OwnAccounts { addresses: writer.addresses, supplied, bumps, positions: Vec::new() })
+    }
+
+    fn chain_len(&self, svm: &LiteSVM) -> Result<u8, Failure> {
+        let table = implementation_accounts(svm, &self.documents)?.addresses.len();
+
+        let len = table.checked_add(self.extra_accounts.len()).ok_or_else(|| failure("too many accounts".into()))?;
+
+        u8::try_from(len).map_err(|error| failure(error.to_string()))
+    }
+}
+
+/// The remaining accounts of `execute`, each address once with the union of its roles.
+#[derive(Default)]
+struct BundleAccounts(Vec<AccountMeta>);
+
+impl BundleAccounts {
+    fn position(&mut self, address: intents_spec::Address, role: AccountRole) -> Result<u8, Failure> {
+        let found = self.0.iter().position(|meta| meta.address == address).unwrap_or(self.0.len());
+
+        if found == self.0.len() {
+            self.0.push(AccountMeta { address, role: AccountRole::Readonly });
+        }
+
+        if let Some(meta) = self.0.get_mut(found) {
+            meta.role = meta.role.union(role);
+        }
+
+        u8::try_from(found).map_err(|error| failure(error.to_string()))
+    }
+
+    /// The step's arguments, with each of its accounts as a position here.
+    fn step<'s>(
+        &mut self,
+        svm: &LiteSVM,
+        step: &'s TestStep,
+        own: &'s mut OwnAccounts,
+    ) -> Result<registry::StepArgs<'s>, Failure> {
+        let documents = step.fixed.iter().map(|address| (spec_address(address), AccountRole::Readonly));
+        let named = own.addresses.iter().map(|address| (*address, built_role(&step.built, address)));
+        own.positions =
+            documents.chain(named).map(|(address, role)| self.position(address, role)).collect::<Result<_, _>>()?;
+
+        Ok(registry::StepArgs {
+            intent: &step.documents.intent,
+            outputs: &[],
+            bumps: &own.bumps.bumps,
+            builder_bumps: &own.bumps.builder_bumps,
+            rent_cap: step.rent_cap,
+            accounts: &own.positions,
+            chain_len: registry::intent_args::AccountCount::new(step.chain_len(svm)?),
+            supplied: &own.supplied,
+            nested: registry::intent_args::EncodedNestedIntents::NONE,
+            builder_program_data: registry::intent_args::AccountCount::new(0),
+        })
+    }
+}
+
+/// `execute` of `steps` paid by `fee_payer`, with the scope account of each of `principals`.
+pub fn execute_plan(
+    svm: &LiteSVM,
+    fee_payer: &Address,
+    steps: &[TestStep],
+    principals: &[Address],
+) -> Result<Plan, Failure> {
+    let mut accounts = BundleAccounts::default();
+    let mut owns = steps.iter().map(|step| step.own(svm)).collect::<Result<Vec<_>, _>>()?;
+    let step_args =
+        steps.iter().zip(&mut owns).map(|(step, own)| accounts.step(svm, step, own)).collect::<Result<_, _>>()?;
+
+    for principal in principals {
+        let scope = intents_registry_client::own_scope_address(&spec_address(principal))
+            .map_err(|error| failure(error.to_string()))?;
+        accounts.position(scope, AccountRole::Readonly)?;
+    }
+
+    let args = registry::ExecuteArgs { steps: step_args, expires_at: u64::MAX };
+    let data = anchor_lang::InstructionData::data(&registry::instruction::Execute { args });
+    let fee_payer = spec_address(fee_payer);
+    let fixed = [
+        AccountMeta { address: fee_payer, role: AccountRole::WritableSigner },
+        AccountMeta { address: fee_payer, role: AccountRole::Readonly },
+        AccountMeta { address: spec_address(&system_program()), role: AccountRole::Readonly },
+    ];
+    let accounts = fixed.into_iter().chain(accounts.0).collect();
+    let execute = Instruction { program: spec_address(&registry::ID), accounts, data };
+    let budget = intents_planner::Budget { heap_size: 256 * 1024, ..intents_planner::Budget::MAXIMUM };
+    let transaction =
+        intents_planner::Transaction { fee_payer, instructions: vec![execute], budget, priority_fee_lamports: 0 };
+
+    Ok(Plan {
+        message: String::new(),
+        intents: Vec::new(),
+        transaction,
+        signatures: Vec::new(),
+        units_consumed: 0,
+        units_by_instruction: Vec::new(),
+        frozen: None,
+    })
+}
+
+/// The union of the roles that the built instructions give `address`.
+fn built_role(built: &[Instruction], address: &intents_spec::Address) -> AccountRole {
+    built
+        .iter()
+        .flat_map(|instruction| &instruction.accounts)
+        .filter(|meta| meta.address == *address)
+        .fold(AccountRole::Readonly, |role, meta| role.union(meta.role))
+}
+
+const TEST_BUILDER_TRANSFER: &str =
+    include_str!("../../../../testing/test-builder/fixtures/test-builder-transfer.json");
+
+struct Transfer {
+    svm: LiteSVM,
+    published: Published,
+    fee_payer: Keypair,
+    from: Keypair,
+    to: Keypair,
+}
+
+impl Transfer {
+    fn new(implementation: &'static str) -> Result<Self, Failure> {
+        let mut svm = svm()?;
+        let published = publish_transfer(&mut svm, implementation, true)?;
+        let fee_payer = funded(&mut svm, SOL)?;
+        let from = funded(&mut svm, 10 * SOL)?;
+
+        Ok(Self { svm, published, fee_payer, from, to: Keypair::new() })
+    }
+
+    fn intent(&self, implementation: &str, mint: &Address, amount: u64) -> String {
+        format!(
+            r#"{{ "spec": "intents@1", "kind": "intent", "interface": "chewing.glass/token.transfer@^1",
+                 "implementation": "chewing.glass/{implementation}@^1",
+                 "inputs": {{ "from": "{}", "to": "{}", "mint": "{mint}", "amount": "{amount}" }} }}"#,
+            self.from.pubkey(),
+            self.to.pubkey(),
+        )
+    }
+
+    /// The step of the intent, with the instructions of its built-only plan.
+    fn step(&self, implementation: &str, mint: &Address, amount: u64) -> Result<TestStep, Failure> {
+        let text = self.intent(implementation, mint, amount);
+        let planned = self.published.compile(&text, &self.fee_payer.pubkey())?.built_only();
+        let plan = prepare(&self.svm, &planned).map_err(|error| failure(error.to_string()))?;
+
+        self.supplied_step(&text, plan.transaction.instructions, false)
+    }
+
+    fn supplied_step(&self, text: &str, built: Vec<Instruction>, supplied: bool) -> Result<TestStep, Failure> {
+        let documents = self.published.compile(text, &self.fee_payer.pubkey())?;
+        let accounts = &self.published.accounts;
+
+        Ok(TestStep {
+            fixed: [
+                accounts.interface_index,
+                accounts.implementation_index,
+                accounts.interface_version,
+                accounts.implementation_version,
+            ],
+            documents,
+            built,
+            extra_accounts: Vec::new(),
+            rent_cap: u64::MAX,
+            supplied,
+        })
+    }
+
+    fn bundle(&self, steps: &[TestStep]) -> Result<Plan, Failure> {
+        execute_plan(&self.svm, &self.fee_payer.pubkey(), steps, &[self.from.pubkey()])
+    }
+
+    fn send(&mut self, plan: &Plan) -> Result<(), Failure> {
+        send_plan(&mut self.svm, plan, &[&self.fee_payer, &self.from]).map(|_| ())
+    }
+}
+
+#[test]
+fn execute_runs_a_static_transfer() {
+    let mut setup = Transfer::new(definitions::SYSTEM_TRANSFER).unwrap();
+    let step = setup.step("system.token.transfer", &system_program(), 2 * SOL).unwrap();
+    let bundle = setup.bundle(&[step]).unwrap();
+
+    let sent = send_plan(&mut setup.svm, &bundle, &[&setup.fee_payer, &setup.from]).unwrap();
+    let units = units_consumed(&sent.logs, &registry::ID).unwrap();
+    println!("execute, system.token.transfer: {units} CU");
+
+    assert_eq!(setup.svm.get_account(&setup.to.pubkey()).map(|account| account.lamports), Some(2 * SOL));
+}
+
+/// The transfer writes the destination token account, which the step's table holds. The CPI fails
+/// if a borrow of the table outlives the checks.
+#[test]
+fn execute_releases_every_borrow_before_the_calls() {
+    let mut setup = Transfer::new(definitions::SPL_TOKEN_TRANSFER).unwrap();
+    let mint = Keypair::new().pubkey();
+    let source = associated_token_account(&setup.from.pubkey(), &mint);
+    let destination = associated_token_account(&setup.to.pubkey(), &mint);
+    set_mint(&mut setup.svm, &mint, 6).unwrap();
+    set_token_account(&mut setup.svm, &source, &mint, &setup.from.pubkey(), 500_000_000).unwrap();
+    set_token_account(&mut setup.svm, &destination, &mint, &setup.to.pubkey(), 0).unwrap();
+    let step = setup.step("splToken.transfer", &mint, 100_000_000).unwrap();
+    let bundle = setup.bundle(&[step]).unwrap();
+
+    setup.send(&bundle).unwrap();
+
+    assert_eq!(token_amount(&setup.svm, &destination), Some(100_000_000));
+}
+
+/// Each step snapshots and evaluates its own guards. Together the two steps send more than either
+/// transfer's bound, so a guard of one step that saw the other's transfer would fail.
+#[test]
+fn each_step_evaluates_only_its_own_guards() {
+    let mut setup = Transfer::new(definitions::SYSTEM_TRANSFER).unwrap();
+    let first = setup.step("system.token.transfer", &system_program(), SOL).unwrap();
+    let second = setup.step("system.token.transfer", &system_program(), 2 * SOL).unwrap();
+    let bundle = setup.bundle(&[first, second]).unwrap();
+
+    setup.send(&bundle).unwrap();
+
+    assert_eq!(setup.svm.get_account(&setup.to.pubkey()).map(|account| account.lamports), Some(3 * SOL));
+}
+
+/// The rent that a step spends is bounded by its rent cap.
+#[test]
+fn a_step_that_spends_more_rent_than_its_cap_fails() {
+    let mut setup = Transfer::new(definitions::SPL_TOKEN_TRANSFER).unwrap();
+    let mint = Keypair::new().pubkey();
+    let source = associated_token_account(&setup.from.pubkey(), &mint);
+    set_mint(&mut setup.svm, &mint, 6).unwrap();
+    set_token_account(&mut setup.svm, &source, &mint, &setup.from.pubkey(), 500_000_000).unwrap();
+    let step = setup.step("splToken.transfer", &mint, 100_000_000).unwrap();
+    let capped = TestStep { rent_cap: 0, ..step };
+    let bundle = setup.bundle(&[capped]).unwrap();
+
+    let failed = setup.send(&bundle).unwrap_err();
+
+    assert!(failed.is(RegistryError::PostconditionFailed), "{failed}");
+}
+
+/// Each principal's own scope account must be among the accounts, even when it holds no scope.
+#[test]
+fn a_step_without_its_principals_scope_account_fails() {
+    let mut setup = Transfer::new(definitions::SYSTEM_TRANSFER).unwrap();
+    let step = setup.step("system.token.transfer", &system_program(), SOL).unwrap();
+    let bundle = execute_plan(&setup.svm, &setup.fee_payer.pubkey(), &[step], &[]).unwrap();
+
+    let failed = setup.send(&bundle).unwrap_err();
+
+    assert!(failed.is(RegistryError::ScopeMissing), "{failed}");
+}
+
+#[test]
+fn a_bundle_with_no_step_or_a_position_past_the_accounts_fails() {
+    let mut setup = Transfer::new(definitions::SYSTEM_TRANSFER).unwrap();
+    let step = setup.step("system.token.transfer", &system_program(), SOL).unwrap();
+    let empty = execute_plan(&setup.svm, &setup.fee_payer.pubkey(), &[], &[]).unwrap();
+    let failed = send_plan(&mut setup.svm, &empty, &[&setup.fee_payer]).unwrap_err();
+    assert!(failed.is(RegistryError::NoSteps), "{failed}");
+
+    let mut bundle = setup.bundle(&[step]).unwrap();
+    let execute = &mut bundle.transaction.instructions[0];
+    execute.accounts.truncate(4);
+    let failed = send_plan(&mut setup.svm, &bundle, &[&setup.fee_payer]).unwrap_err();
+
+    assert!(failed.is(RegistryError::WrongStepAccounts), "{failed}");
+}
+
+/// A static step supplies no instructions: the registry builds them.
+#[test]
+fn a_static_step_refuses_supplied_instructions() {
+    let mut setup = Transfer::new(definitions::SYSTEM_TRANSFER).unwrap();
+    let step = setup.step("system.token.transfer", &system_program(), SOL).unwrap();
+    let bundle = setup.bundle(&[TestStep { supplied: true, ..step }]).unwrap();
+
+    let failed = setup.send(&bundle).unwrap_err();
+
+    assert!(failed.is(RegistryError::WrongRecipeKind), "{failed}");
+}
+
+/// The narrow that the scope's authority signs with no change, which makes the scope bind.
+fn enforce(svm: &mut LiteSVM, authority: &Keypair) -> Result<(), Failure> {
+    let narrow = anchor_lang::solana_program::instruction::Instruction {
+        program_id: registry::ID,
+        accounts: vec![
+            anchor_lang::solana_program::instruction::AccountMeta::new(own_scope::address(&authority.pubkey()), false),
+            anchor_lang::solana_program::instruction::AccountMeta::new(authority.pubkey(), true),
+            anchor_lang::solana_program::instruction::AccountMeta::new_readonly(system_program(), false),
+        ],
+        data: anchor_lang::InstructionData::data(&registry::instruction::ScopeNarrow {
+            args: registry::NarrowScopeArgs { remove: Vec::new(), replace: Vec::new() },
+        }),
+    };
+
+    crate::svm::send(svm, &[narrow], &[authority]).map(drop)
+}
+
+/// A scope that a stranger creates binds nothing. Once its authority signs a change, it binds, and
+/// the transfer is outside its entries.
+#[test]
+fn a_scope_binds_only_after_its_authority_signs_a_change() {
+    let mut setup = Transfer::new(definitions::SYSTEM_TRANSFER).unwrap();
+    own_scope::set_defaults(&mut setup.svm, &["org:solana.org"]).unwrap();
+    let stranger = funded(&mut setup.svm, SOL).unwrap();
+    own_scope::create(&mut setup.svm, &stranger, &setup.from.pubkey()).unwrap();
+    let step = setup.step("system.token.transfer", &system_program(), SOL).unwrap();
+    let bundle = setup.bundle(&[step]).unwrap();
+
+    setup.send(&bundle).unwrap();
+
+    enforce(&mut setup.svm, &setup.from).unwrap();
+    let step = setup.step("system.token.transfer", &system_program(), SOL).unwrap();
+    let bundle = setup.bundle(&[step]).unwrap();
+    let failed = setup.send(&bundle).unwrap_err();
+
+    assert!(failed.is(RegistryError::OutOfScope), "{failed}");
+}
+
+/// A remote step supplies its instructions. They run under the postconditions, so a larger amount
+/// fails.
+#[test]
+fn a_remote_step_runs_its_supplied_instructions_under_the_postconditions() {
+    let mut setup = Transfer::new(crate::verify_remote::IMPLEMENTATION).unwrap();
+    let text = setup.intent("remote-transfer", &system_program(), SOL);
+    let larger = system_transfer(&setup.from.pubkey(), &setup.to.pubkey(), 2 * SOL);
+    let bundle = setup.bundle(&[setup.supplied_step(&text, vec![larger], true).unwrap()]).unwrap();
+    let failed = setup.send(&bundle).unwrap_err();
+    assert!(failed.is(RegistryError::PostconditionFailed), "{failed}");
+
+    let honest = system_transfer(&setup.from.pubkey(), &setup.to.pubkey(), SOL);
+    let bundle = setup.bundle(&[setup.supplied_step(&text, vec![honest], true).unwrap()]).unwrap();
+    setup.send(&bundle).unwrap();
+
+    assert_eq!(setup.svm.get_account(&setup.to.pubkey()).map(|account| account.lamports), Some(SOL));
+}
+
+/// A built signer must be a signer input, a payer, or a fresh account. The recipient signs the
+/// transaction, and the intent does not name it as a signer.
+#[test]
+fn a_step_refuses_a_built_signer_that_is_no_signer_input() {
+    let mut setup = Transfer::new(crate::verify_remote::IMPLEMENTATION).unwrap();
+    setup.svm.airdrop(&setup.to.pubkey(), SOL).unwrap();
+    let text = setup.intent("remote-transfer", &system_program(), SOL);
+    let honest = system_transfer(&setup.from.pubkey(), &setup.to.pubkey(), SOL);
+    let back = system_transfer(&setup.to.pubkey(), &setup.from.pubkey(), 1);
+    let bundle = setup.bundle(&[setup.supplied_step(&text, vec![honest, back], true).unwrap()]).unwrap();
+
+    let failed = send_plan(&mut setup.svm, &bundle, &[&setup.fee_payer, &setup.from, &setup.to]).unwrap_err();
+
+    assert!(failed.is(RegistryError::UnexpectedSigner), "{failed}");
+}
+
+/// A program step calls the builder by CPI and runs what it returns.
+#[test]
+fn a_program_step_runs_what_its_builder_returns() {
+    let mut setup = Transfer::new(TEST_BUILDER_TRANSFER).unwrap();
+    let step = setup.step("test-builder-transfer", &system_program(), 2 * SOL).unwrap();
+    let step = TestStep { extra_accounts: vec![spec_address(&test_builder::EXTRA_ACCOUNT)], ..step };
+    let bundle = setup.bundle(&[step]).unwrap();
+
+    setup.send(&bundle).unwrap();
+
+    assert_eq!(setup.svm.get_account(&setup.to.pubkey()).map(|account| account.lamports), Some(2 * SOL));
+}

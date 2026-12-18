@@ -4,6 +4,7 @@
 //! Elsewhere each role must be one that the built role admits ([`intents_spec::AccountRole::admits`]):
 //! an address that signs the intent may add the signer role, and no entry drops one.
 
+use alloc::borrow::Cow;
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
@@ -29,6 +30,33 @@ pub fn outputs(recipe: &Recipe<'_>) -> Result<Vec<u8>> {
         .map(|output| recipe.output_address(output).map(|address| address.0).map_err(refused))
         .collect::<Result<Vec<_>>>()
         .map(|addresses| addresses.concat())
+}
+
+/// The implementation's instructions, each account with its built role.
+pub fn build<C: Chain>(recipe: &Recipe<'_>, chain: &C) -> Result<Vec<SpanInstruction<'static>>> {
+    recipe
+        .instructions(chain)
+        .map_err(refused)?
+        .map(|built| {
+            let built = built.map_err(refused)?;
+            let account = |account: core::result::Result<_, _>| -> Result<Meta> {
+                let account: intents_engine::BuiltAccount<'_> = account.map_err(refused)?;
+
+                Ok(Meta { address: *account.address, role: account.role })
+            };
+            let data = built.data().try_fold(Vec::new(), |mut data, segment| {
+                data.extend_from_slice(segment.map_err(refused)?.as_slice());
+
+                Ok::<Vec<u8>, anchor_lang::Error>(data)
+            })?;
+
+            Ok(SpanInstruction {
+                program: *built.program,
+                accounts: built.accounts().map(account).collect::<Result<_>>()?,
+                data: Cow::Owned(data),
+            })
+        })
+        .collect()
 }
 
 /// Builds the implementation's instructions once, and compares each with the span's instruction at
@@ -81,8 +109,6 @@ pub fn compare<C: Chain>(
 
 #[cfg(test)]
 mod tests {
-    use alloc::borrow::Cow;
-
     use intents_compiler::Catalog;
     use intents_engine::{NoAccounts, Payers, Resolution};
     use intents_spec::{AccountRole, Address as SpecAddress};

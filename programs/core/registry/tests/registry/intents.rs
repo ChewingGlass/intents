@@ -246,16 +246,16 @@ pub fn around(plan: &Plan, before: Instruction, after: Instruction) -> Plan {
 }
 
 /// The implementation's accounts as the engine resolves them against `svm`.
-struct ImplementationAccounts {
+pub struct ImplementationAccounts {
     /// The address of each account of the implementation's table.
-    addresses: Vec<Address>,
+    pub addresses: Vec<Address>,
     /// The canonical bump of each program address of the table.
-    bumps: Vec<u8>,
+    pub bumps: Vec<u8>,
     /// The builder bumps of a program recipe with no program address: the signing count only.
-    builder_bumps: Vec<u8>,
+    pub builder_bumps: Vec<u8>,
 }
 
-fn implementation_accounts(svm: &LiteSVM, documents: &Documents) -> Result<ImplementationAccounts, Failure> {
+pub fn implementation_accounts(svm: &LiteSVM, documents: &Documents) -> Result<ImplementationAccounts, Failure> {
     let payers = Payers { fee: &documents.fee_payer, rent: &documents.fee_payer };
     let mut recipe = Recipe::parse(&documents.interface, &documents.implementation, &documents.intent, payers)
         .map_err(|error| failure(error.to_string()))?;

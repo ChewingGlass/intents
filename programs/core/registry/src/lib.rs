@@ -182,6 +182,11 @@ pub mod registry {
         instructions::end_intent(ctx)
     }
 
+    /// Builds each step and runs its instructions by CPI, under the step's postconditions.
+    pub fn execute(ctx: &mut Context<Execute>, args: ExecuteArgs<'_>) -> Result<()> {
+        instructions::execute(ctx, args)
+    }
+
     pub fn build_admin_v1(ctx: &mut Context<BuildAdminV1>, args: BuildAdminV1Args<'_>) -> Result<()> {
         instructions::build_admin_v1(ctx, args)
     }

@@ -12,7 +12,7 @@ use crate::svm::{failure, funded, send_plan, svm, Failure, SOL};
 
 /// `token.transfer` of SOL by an endpoint. The implementation adds the recipient's inflow, because the
 /// interface does not promise it, and only the postconditions hold for a remote recipe.
-const IMPLEMENTATION: &str = r#"{
+pub(crate) const IMPLEMENTATION: &str = r#"{
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/remote-transfer",

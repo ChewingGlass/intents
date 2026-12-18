@@ -141,10 +141,12 @@ mod tests {
 
     #[test]
     fn an_intent_endpoint_checks_intents_and_an_administration_call_does_not() {
-        let intent_calls: [&[u8]; 3] = [
+        let intent_calls: [&[u8]; 5] = [
             registry::BeginIntent::DISCRIMINATOR,
             registry::BeginInnerIntent::DISCRIMINATOR,
             registry::EndIntent::DISCRIMINATOR,
+            registry::Execute::DISCRIMINATOR,
+            registry::BuildAdminV1::DISCRIMINATOR,
         ];
 
         for data in intent_calls {

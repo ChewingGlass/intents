@@ -26,6 +26,9 @@ pub const CIRCUIT_SEED: &[u8] = b"circuit";
 /// The Anchor discriminator of `end_intent`, which takes no arguments.
 pub const END_INTENT: [u8; 8] = [80, 207, 37, 20, 172, 58, 24, 2];
 
+/// The Anchor discriminator of `execute`.
+pub const EXECUTE: [u8; 8] = [130, 221, 242, 154, 13, 193, 189, 29];
+
 /// The seeds of the version account of `id`, before the bump. An intent has no version account.
 pub fn version_seeds(kind: DocumentKind, id: &DocumentIdV1) -> Option<[&[u8]; 6]> {
     let seed = match kind {
@@ -53,5 +56,6 @@ mod tests {
         let discriminator = |name: &str| Sha256::digest(format!("global:{name}")).get(..8).map(<[u8]>::to_vec);
 
         assert_eq!(discriminator("end_intent"), Some(super::END_INTENT.to_vec()));
+        assert_eq!(discriminator("execute"), Some(super::EXECUTE.to_vec()));
     }
 }
